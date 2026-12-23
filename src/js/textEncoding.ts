@@ -14,9 +14,10 @@ const BOMS = {
 
 /** @purity pure */
 export function detectBom(bytes: Uint8Array): "utf-8" | "utf-16le" | "utf-16be" | null {
-  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return "utf-8";
-  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) return "utf-16le";
-  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) return "utf-16be";
+  const startsWithBomOf = (encoding: keyof typeof BOMS) => BOMS[encoding].every((byte, index) => bytes[index] === byte);
+  if (startsWithBomOf("utf-8")) return "utf-8";
+  if (startsWithBomOf("utf-16le")) return "utf-16le";
+  if (startsWithBomOf("utf-16be")) return "utf-16be";
   return null;
 }
 
@@ -70,7 +71,8 @@ export function decodeFileBytes(bytes: Uint8Array): { text: string; encoding: st
 
   const sjis = decodeStrict(bytes, "shift_jis");
   const euc = decodeStrict(bytes, "euc-jp");
-  if (sjis !== null && (euc === null || halfWidthKanaCount(sjis) <= halfWidthKanaCount(euc))) {
+  const isShiftJisLikelier = sjis !== null && (euc === null || halfWidthKanaCount(sjis) <= halfWidthKanaCount(euc));
+  if (isShiftJisLikelier) {
     return { text: sjis, encoding: "shift_jis", bom: false, valid: false };
   }
   if (euc !== null) return { text: euc, encoding: "euc-jp", bom: false, valid: false };
@@ -102,7 +104,8 @@ const byteLists: Map<string, Int32Array> = new Map();
 function decodeOne(decoder: TextDecoder, seq: number[]): number {
   const s = decoder.decode(Uint8Array.from(seq));
   const cp = s.codePointAt(0);
-  if (cp === undefined || cp === 0xfffd || String.fromCodePoint(cp).length !== s.length) return -1;
+  const isOneCharacter = cp !== undefined && cp !== 0xfffd && String.fromCodePoint(cp).length === s.length;
+  if (!isOneCharacter) return -1;
   return cp;
 }
 

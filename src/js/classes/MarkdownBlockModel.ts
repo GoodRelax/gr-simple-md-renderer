@@ -106,7 +106,8 @@ function gapToken(body: string, pos: number, lexer: BlockLexer): DocumentToken |
   if (blank < 0 && pos + GAP_WINDOW_MAX < body.length) return null;
   const end = blank < 0 ? body.length : pos + blank + 2;
   const first = lexer(body.slice(pos, end))[0];
-  if (!first || (first.type !== "def" && first.type !== "space")) return null;
+  const isGap = first && (first.type === "def" || first.type === "space");
+  if (!isGap) return null;
   const raw = rawAt(body, pos, first.raw);
   return raw === null ? null : { ...first, raw };
 }
@@ -213,7 +214,8 @@ function sameLinks(kept: BlockLinks, fresh: BlockLinks): BlockLinks {
   for (const key of keys) {
     const a = kept[key];
     const b = fresh[key];
-    if (!a || a.href !== b.href || a.title !== b.title) return fresh;
+    const isSameLink = a && a.href === b.href && a.title === b.title;
+    if (!isSameLink) return fresh;
   }
   return kept;
 }
@@ -531,7 +533,8 @@ export default class MarkdownBlockModel {
       return null;
     }
     const only = split.blocks[0];
-    if (split.leading !== "" || split.blocks.length !== 1 || only.type !== "table" || only.raw !== raw) return null;
+    const isStillOneTable = split.leading === "" && split.blocks.length === 1 && only.type === "table" && only.raw === raw;
+    if (!isStillOneTable) return null;
     if (Object.keys(split.links).length > 0) return null;
     const blocks = this._blocks.map((b, i) => (i === index ? { ...b, raw } : b));
     return new MarkdownBlockModel(this._leading, blocks, this._nextBlockId, this.links, this.isWholeDocument);
@@ -600,7 +603,8 @@ export default class MarkdownBlockModel {
     /** @purity pure */
     return numbered.map((b) => {
       const same = old.get(b.id);
-      if (same && same.raw === b.raw && same.type === b.type && same.separatorAfter === b.separatorAfter) return same;
+      const isUnchanged = same && same.raw === b.raw && same.type === b.type && same.separatorAfter === b.separatorAfter;
+      if (isUnchanged) return same;
       return { ...b, raw: ownString(b.raw), separatorAfter: ownString(b.separatorAfter) };
     });
   }

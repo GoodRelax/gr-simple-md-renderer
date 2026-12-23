@@ -199,7 +199,8 @@ export default class InlineRuns {
     context: InlineContext = {},
   ): InlineEdit | null {
     const offsets = InlineRuns._offsets(runs);
-    if (op.strictEnds && (InlineRuns._cutsRun(offsets, start) || InlineRuns._cutsRun(offsets, end))) return null;
+    const isRunCut = op.strictEnds && (InlineRuns._cutsRun(offsets, start) || InlineRuns._cutsRun(offsets, end));
+    if (isRunCut) return null;
     /** @purity pure */
     const isPicked = (_: InlineRun, k: number) => InlineRuns._touches(offsets, k, start, end);
     const isCaret = start === end && op.kind === "unlink";
@@ -259,7 +260,8 @@ export default class InlineRuns {
     const added = Array.from(label).map(run);
     const out = [...runs.slice(0, i).map(copy), ...added, ...runs.slice(i).map(copy)];
     const before = out[i - 1];
-    if (before?.type === "text" && before.text === "\\" && before.src === "\\") before.src = "\\\\";
+    const isBareBackslash = before?.type === "text" && before.text === "\\" && before.src === "\\";
+    if (isBareBackslash) before.src = "\\\\";
     InlineRuns._escapeBeforeLink(out, i);
     InlineRuns._normalize(out, context);
     const after = InlineRuns._offsets(out);
@@ -271,7 +273,8 @@ export default class InlineRuns {
    * @purity pure
    */
   static canInsertLinkAt(runs: InlineRun[], i: number): boolean {
-    if (!Number.isInteger(i) || i < 0 || i > runs.length) return false;
+    const isRunBoundary = Number.isInteger(i) && i >= 0 && i <= runs.length;
+    if (!isRunBoundary) return false;
     const link = runs[i - 1]?.marks.link;
     return !link || runs[i]?.marks.link !== link;
   }
@@ -456,16 +459,19 @@ export default class InlineRuns {
     for (const run of out.slice(i, j)) {
       const old = run.marks.link;
       if (old && old === replaced) continue;
-      replaced = old && (old.kind === "bare" || old.kind === "autolink") && op.url ? old : null;
+      const isUrlShownAsText: boolean = (old?.kind === "bare" || old?.kind === "autolink") && Boolean(op.url);
+      replaced = isUrlShownAsText ? (old as InlineLink) : null;
       run.marks.link = op.link as InlineLink;
       if (replaced) {
         for (const ch of Array.from(op.url as string)) middle.push({ type: "text", text: ch, src: null, marks: { ...run.marks } });
         continue;
       }
       // Why: A bracket written as it was would close or open the link's text.
-      if (run.type === "text" && (run.src === "[" || run.src === "]")) run.src = null;
+      const isWrittenBracket = run.type === "text" && (run.src === "[" || run.src === "]");
+      if (isWrittenBracket) run.src = null;
       // Why: A "(" after such a "]" would start a link destination, so _sourceOf writes it as \(.
-      if (run.type === "text" && run.src === "(" && middle[middle.length - 1]?.text === "]") run.src = null;
+      const isParenAfterBracket = run.type === "text" && run.src === "(" && middle[middle.length - 1]?.text === "]";
+      if (isParenAfterBracket) run.src = null;
       middle.push(run);
     }
     const runs = [...out.slice(0, i), ...middle, ...out.slice(j)];
@@ -483,7 +489,8 @@ export default class InlineRuns {
   static _escapeBeforeLink(out: InlineRun[], i: number) {
     const isBang = (run: InlineRun) => run.type === "text" && run.text === "!" && (run.src ?? "!") === "!";
     const end = i > 0 && isBang(out[i - 1]) ? i - 1 : i;
-    const start = startOfRun(out, end, (run) => run.type === "text" && LITERAL_DELIMITERS.has(run.text) && run.src === run.text);
+    const isUnescapedDelimiter = (run: InlineRun) => run.type === "text" && LITERAL_DELIMITERS.has(run.text) && run.src === run.text;
+    const start = startOfRun(out, end, isUnescapedDelimiter);
     for (const run of out.slice(start, i)) run.src = `\\${run.text}`;
   }
 
@@ -558,7 +565,8 @@ export default class InlineRuns {
     for (const m of text.matchAll(/www\./gi)) targets.add(m.index + 3);
     for (const m of text.matchAll(/@/g)) targets.add(m.index);
     for (const [n, run] of runs.entries()) {
-      if (run.type !== "text" || run.text.length !== 1 || !targets.has(at[n])) continue;
+      const isAutolinkMark = run.type === "text" && run.text.length === 1 && targets.has(at[n]);
+      if (!isAutolinkMark) continue;
       if (typeof run.src === "string" && run.src.startsWith("\\")) continue; // Why: The run is escaped already, so it is not escaped twice.
       run.src = `\\${run.text}`;
     }
@@ -626,8 +634,10 @@ export default class InlineRuns {
         case "del": {
           const inner = rawOf(token.tokens);
           const d = (token.raw.length - inner.length) / 2;
-          if (token.tokens && Number.isInteger(d) && d > 0 && token.raw.slice(d, token.raw.length - d) === inner) {
-            InlineRuns._collect(token.tokens, from + d, { ...marks, [token.type]: true }, colors, runs, at);
+          const children = token.tokens;
+          const isBetweenMarkers = children && Number.isInteger(d) && d > 0 && token.raw.slice(d, token.raw.length - d) === inner;
+          if (isBetweenMarkers) {
+            InlineRuns._collect(children, from + d, { ...marks, [token.type]: true }, colors, runs, at);
           } else {
             add("atom", token.raw, token.raw);
           }
@@ -650,7 +660,8 @@ export default class InlineRuns {
         case "html": {
           add("atom", token.raw, token.raw);
           const tag = HTML_TAG.exec(token.raw);
-          if (tag && !VOID_ELEMENTS.has(tag[2].toLowerCase()) && !/\/>$/.test(token.raw)) {
+          const isPairedTag = tag && !VOID_ELEMENTS.has(tag[2].toLowerCase()) && !/\/>$/.test(token.raw);
+          if (isPairedTag) {
             runs[runs.length - 1].tag = { name: tag[2].toLowerCase(), closing: tag[1] === "/" };
           }
           const span = InlineRuns._spanTag(token.raw, colors);
@@ -844,7 +855,8 @@ export default class InlineRuns {
     let i = 1;
     // Why: The offsets are in UTF-16 units, so the text is cut into units, not code points.
     for (const unit of inner.split("")) {
-      const source = (unit === "[" || unit === "]") && raw[i] === "\\" ? `\\${unit}` : unit;
+      const isEscapedBracket = (unit === "[" || unit === "]") && raw[i] === "\\";
+      const source = isEscapedBracket ? `\\${unit}` : unit;
       if (!raw.startsWith(source, i)) return null;
       i += source.length;
       map.push(i - 1);
@@ -1018,7 +1030,8 @@ export default class InlineRuns {
         }
         const shown = runs.slice(i, j);
         const text = shown.map((r) => r.text).join("");
-        const plain = shown.every((r) => r.type === "text" && !r.marks.del && !r.marks.strong && !r.marks.em);
+        const isPlainText = (r: InlineRun) => r.type === "text" && !r.marks.del && !r.marks.strong && !r.marks.em;
+        const plain = shown.every(isPlainText);
         if (plain && options.isLinkableUrl?.(text)) {
           InlineRuns._appendLayout(out, InlineRuns._plainLayout(runs, i, j, options), angle ? "<" : "", angle ? ">" : "", i, j);
           return;
@@ -1091,12 +1104,15 @@ export default class InlineRuns {
     const run = runs[i];
     if (run.src !== null && run.src !== undefined) return run.src;
     switch (run.type) {
-      case "text":
+      case "text": {
         // Why: A "!" right before a link's "[" would make it an image.
-        if (run.text === "!" && runs[i + 1]?.marks.link && runs[i + 1].marks.link !== run.marks.link) return "\\!";
+        const isBangBeforeLink = run.text === "!" && runs[i + 1]?.marks.link && runs[i + 1].marks.link !== run.marks.link;
+        if (isBangBeforeLink) return "\\!";
         // Why: In a link's text marked reads \[ \] as brackets before lexing it, so "\[x\](y)" would be a link inside the link, and "(" after "]" is written \(.
-        if (run.text === "(" && run.marks.link && runs[i - 1]?.type === "text" && runs[i - 1].text === "]" && runs[i - 1].marks.link === run.marks.link) return "\\(";
+        const isParenAfterBracket = run.text === "(" && run.marks.link && runs[i - 1]?.type === "text" && runs[i - 1].text === "]" && runs[i - 1].marks.link === run.marks.link;
+        if (isParenAfterBracket) return "\\(";
         return InlineRuns._escapeChar(run.text, runs[i - 1], runs[i + 1]);
+      }
       case "code":
         return InlineRuns._codeSpan(options.inTableCell ? run.text.replace(/\|/g, "\\|") : run.text);
       case "br":
@@ -1127,7 +1143,8 @@ export default class InlineRuns {
   static _codeSpan(content: string): string {
     const longest = Math.max(0, ...(content.match(/`+/g) ?? []).map((m) => m.length));
     const fence = "`".repeat(longest + 1);
-    const pad = /^`|`$/.test(content) || (/^ /.test(content) && / $/.test(content) && content.trim() !== "") ? " " : "";
+    const isPadNeeded = /^`|`$/.test(content) || (/^ /.test(content) && / $/.test(content) && content.trim() !== "");
+    const pad = isPadNeeded ? " " : "";
     return fence + pad + content + pad + fence;
   }
 }

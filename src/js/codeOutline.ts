@@ -199,7 +199,8 @@ function pythonOutline(lines: string[]): { line: number; level: 1 | 2; label: st
  */
 function assignmentAt(s: string, i: number): number {
   const isPart = (character: string | undefined, others: string) => character !== undefined && others.includes(character);
-  const at = firstIndexIn(i, s.length, (index) => s[index] === "=" && !isPart(s[index + 1], "=>") && !isPart(s[index - 1], "=!<>"));
+  const isAssignment = (index: number) => s[index] === "=" && !isPart(s[index + 1], "=>") && !isPart(s[index - 1], "=!<>");
+  const at = firstIndexIn(i, s.length, isAssignment);
   return at < s.length ? at : -1;
 }
 
