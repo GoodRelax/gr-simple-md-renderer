@@ -8,30 +8,33 @@ import { flowchart } from "@mermaid-js/diagram-flowchart";
 import { handDrawn } from "@mermaid-js/plugin-hand-drawn";
 import { json } from "@mermaid-js/diagram-json";
 import { venn } from "@mermaid-js/diagram-venn";
+import { indexRange } from "../ranges.ts";
 import type { MermaidPlugin } from "mermaid";
 
-/**
- * Why: Above these values, a text of a few hundred characters stops the page for seconds.
- * Why: A YAML file with more aliases than this is ordinary, so it is drawn without the lines from its aliases, and a shape above the length is drawn with a plain outline.
- */
-export const SLOW_KINDS = Object.freeze({ vennParts: 40, laneEdges: 50, jsonOutsideRun: 250, jsonOutside: 2000, yamlAliasLines: 10, handDrawnPx: 100_000 });
+/** Why: Above these values, a text of a few hundred characters stops the page for seconds; a shape above the length is drawn with a plain outline. */
+export const SLOW_KINDS = Object.freeze({ vennParts: 40, laneEdges: 50, jsonOutsideRun: 250, jsonOutside: 2000, handDrawnPx: 80_000 });
 
-type JsonModel = Parameters<typeof json.layout>[0];
-type JsonValue = NonNullable<JsonModel["root"]>;
+type JsonValue = NonNullable<Parameters<typeof json.layout>[0]["root"]>;
 type Outline = NonNullable<typeof handDrawn.outline>;
 
-/** Summary: The type shall count what the diagrams of one drawing have used up. */
-export type Spent = { vennParts: number; aliasLines: number; handDrawnPx: number };
+// Summary: The object shall count what the diagrams of one drawing have used up.
+const spent = { vennParts: 0, laneEdges: 0, handDrawnPx: 0 };
+
+// Why: The kinds are changed in place (limitKinds), so their own functions are kept here.
+const PLAIN = { parseVenn: venn.parse, layoutVenn: venn.layout, parseFlowchart: flowchart.parse, layoutFlowchart: flowchart.layout, parseJson: json.parse, layoutJson: json.layout };
+
+/** @purity non-pure */
+export const startDrawing = () => void Object.assign(spent, { vennParts: 0, laneEdges: 0, handDrawnPx: 0 });
 
 // Section: venn and swimlane
 
 /** @purity pure */
-const parseVenn: typeof venn.parse = (text, context) => venn.parse(text, { ...context, limits: { ...resolveLimits(), ...context.limits, maxNodes: SLOW_KINDS.vennParts } });
+const parseVenn: typeof venn.parse = (text, context) => PLAIN.parseVenn(text, { ...context, limits: { ...resolveLimits(), ...context.limits, maxNodes: SLOW_KINDS.vennParts } });
 
 /** @purity pure */
 const parseFlowchart: typeof flowchart.parse = (text, context) => {
   const isLanes = detectFlowchart(text, context.preprocessed) === "swimlane";
-  return flowchart.parse(text, isLanes ? { ...context, limits: { ...resolveLimits(), ...context.limits, maxEdges: SLOW_KINDS.laneEdges } } : context);
+  return PLAIN.parseFlowchart(text, isLanes ? { ...context, limits: { ...resolveLimits(), ...context.limits, maxEdges: SLOW_KINDS.laneEdges } } : context);
 };
 
 // Section: JSON and YAML
@@ -88,71 +91,122 @@ const parseJson: typeof json.parse = (text, context) => {
   if (isSlow(text, context.preprocessed?.bodyStart)) {
     throw new LimitError("maxSourceLength", SLOW_KINDS.jsonOutsideRun, undefined, `Too many characters stand outside the JSON or YAML value: at most ${SLOW_KINDS.jsonOutsideRun} on a line and ${SLOW_KINDS.jsonOutside} in all.`);
   }
-  return json.parse(text, context);
+  return PLAIN.parseJson(text, context);
 };
 
 /**
- * Summary: The function shall return the values of a YAML diagram in which an alias that hasLine() refuses is cut off from what it names, so that it shows its name without a line.
- * @purity non-pure
+ * Summary: The function shall return the values of a YAML diagram with every alias cut off from what it names, so that it shows its name without a line.
+ * @purity pure
  */
-function withoutAliasLines(value: JsonValue, hasLine: () => boolean): JsonValue {
-  if (value.type === "alias") return value.scalar || hasLine() ? value : { ...value, target: "" };
-  if (value.type === "array") return { ...value, items: value.items.map((item) => withoutAliasLines(item, hasLine)) };
-  if (value.type === "object") return { ...value, members: value.members.map((member) => ({ ...member, value: withoutAliasLines(member.value, hasLine) })) };
+function withoutAliasLines(value: JsonValue): JsonValue {
+  if (value.type === "alias") return { ...value, target: "" };
+  if (value.type === "array") return { ...value, items: value.items.map(withoutAliasLines) };
+  if (value.type === "object") return { ...value, members: value.members.map((member) => ({ ...member, value: withoutAliasLines(member.value) })) };
   return value;
 }
 
-// Section: the hand-drawn look
-
-/** @purity pure */
-const lengthOfNumbers = (numbers: readonly number[]) => numbers.reduce((longest, value) => Math.max(longest, Math.abs(value)), 0) * 2;
-
 /**
- * Summary: The function shall return about how long a shape is, in px.
- * Why: The number of strokes that fill a hand-drawn shape grows with it, whatever its text is.
+ * Why: The line from an alias goes around every box of the diagram, so its time grows with the size of the file, and one alias is enough to stop the page.
  * @purity pure
  */
-function shapeLength(attributes: Parameters<Outline["draw"]>[2]): number {
-  const sides = ["width", "height", "r", "rx", "ry"].map((name) => Number(attributes[name as keyof typeof attributes]) || 0);
-  const { d, points } = attributes as { d?: unknown; points?: unknown };
-  const outline = [d, points].flatMap((given) => (Array.isArray(given) ? given : String(given ?? "").match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi) ?? [])).map(Number).filter(Number.isFinite);
-  return sides.reduce((sum, side) => sum + side, 0) * 2 + lengthOfNumbers(outline);
+const layoutJson: typeof json.layout = (model, context) => PLAIN.layoutJson(model.root ? { ...model, root: withoutAliasLines(model.root) } : model, context);
+
+// Section: the hand-drawn look
+
+type Range = { min: number; max: number };
+
+/** @purity pure */
+const lengthOf = (values: readonly number[]) => {
+  const range = values.reduce<Range>(({ min, max }, value) => ({ min: Math.min(min, value), max: Math.max(max, value) }), { min: Infinity, max: -Infinity });
+  return Math.max(0, range.max - range.min);
+};
+
+// Why: Each command of a path that ends at a point has it in its last two numbers, and an arc has the size of its corner in seven.
+const NUMBERS_OF: Record<string, number> = { M: 2, L: 2, T: 2, S: 4, Q: 4, C: 6, A: 7, H: 1, V: 1 };
+
+/**
+ * Summary: The function shall return the points at which the commands of a path end.
+ * @purity pure
+ */
+function pointsOfPath(path: string): { x: number; y: number }[] {
+  const points: { x: number; y: number }[] = [];
+  let at = { x: 0, y: 0 };
+  for (const [, command, rest] of path.matchAll(/([MLTSQCAHV])([^A-DF-Za-df-z]*)/gi)) {
+    const numbers = (rest.match(/-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi) ?? []).map(Number);
+    const kind = command.toUpperCase();
+    const from = command === kind ? { x: 0, y: 0 } : null; // Why: The numbers of a small letter count from the point before.
+    const size = NUMBERS_OF[kind];
+    for (const step of indexRange(0, Math.floor(numbers.length / size))) {
+      const end = (step + 1) * size;
+      const last = numbers[end - 1];
+      const { x, y } = from ?? at;
+      if (kind === "H") at = { x: x + last, y: at.y };
+      else if (kind === "V") at = { x: at.x, y: y + last };
+      else at = { x: x + numbers[end - 2], y: y + last };
+      points.push(at);
+    }
+  }
+  return points;
+}
+
+/**
+ * Summary: The function shall return the width and the height of a shape together, in px, or 0 for one without a filling.
+ * Why: The strokes that fill a hand-drawn shape stand 1.5 px apart, so their number grows with this length and not with the text; an outline takes a few strokes at any length.
+ * @purity pure
+ */
+export function filledLength(tag: string, attributes: Readonly<Record<string, unknown>>): number {
+  const { fill, points, d } = attributes;
+  if (fill === undefined || fill === "none") return 0;
+  /** @purity pure */
+  const sizeOf = (name: string) => Math.abs(Number(attributes[name]) || 0);
+  if (tag === "circle") return sizeOf("r") * 4;
+  if (tag === "ellipse") return (sizeOf("rx") + sizeOf("ry")) * 2;
+  if (tag === "polygon" && Array.isArray(points)) return lengthOf(points.filter((_, i) => i % 2 === 0)) + lengthOf(points.filter((_, i) => i % 2 === 1));
+  if (tag !== "path") return sizeOf("width") + sizeOf("height");
+  const ends = pointsOfPath(String(d ?? ""));
+  return lengthOf(ends.map(({ x }) => x)) + lengthOf(ends.map(({ y }) => y));
 }
 
 // Section: all of them
 
 /**
- * Summary: The function shall return the kinds with their limits, which add to what the drawing has spent.
- * @purity pure
+ * @throws {LimitError} the venn diagrams of this drawing have too many parts together
+ * @purity non-pure
  */
-export function limitedKinds(spent: Spent): { kinds: MermaidPlugin[]; look: MermaidPlugin } {
-  /**
-   * @throws {LimitError} the venn diagrams of this drawing have too many parts together
-   * @purity non-pure
-   */
-  const layoutVenn: typeof venn.layout = (model, context) => {
-    spent.vennParts += model.subsets.length + model.textNodes.length;
-    if (spent.vennParts > SLOW_KINDS.vennParts) throw new LimitError("maxNodes", SLOW_KINDS.vennParts, spent.vennParts, `The venn diagrams of one diagram have more than ${SLOW_KINDS.vennParts} parts.`);
-    return venn.layout(model, context);
-  };
-  /** @purity non-pure */
-  const countAlias = () => void spent.aliasLines++;
-  /** @purity non-pure */
-  const layoutJson: typeof json.layout = (model, context) => {
-    const { root } = model;
-    if (!root) return json.layout(model, context);
-    withoutAliasLines(root, () => (countAlias(), true));
-    const hasLines = spent.aliasLines <= SLOW_KINDS.yamlAliasLines;
-    return json.layout(hasLines ? model : { ...model, root: withoutAliasLines(root, () => false) }, context);
-  };
-  const { active, draw } = handDrawn.outline as Outline;
-  /** @purity non-pure */
-  const drawOutline: Outline["draw"] = (role, tag, attributes, sink, context) => {
-    spent.handDrawnPx += shapeLength(attributes);
-    return spent.handDrawnPx <= SLOW_KINDS.handDrawnPx && draw(role, tag, attributes, sink, context);
-  };
-  return {
-    kinds: [{ ...venn, parse: parseVenn, layout: layoutVenn }, { ...flowchart, parse: parseFlowchart }, { ...json, parse: parseJson, layout: layoutJson }] as MermaidPlugin[],
-    look: { ...handDrawn, outline: { active, draw: drawOutline } } as MermaidPlugin,
-  };
+const layoutVenn: typeof venn.layout = (model, context) => {
+  spent.vennParts += model.subsets.length + model.textNodes.length;
+  if (spent.vennParts > SLOW_KINDS.vennParts) throw new LimitError("maxNodes", SLOW_KINDS.vennParts, spent.vennParts, `The venn diagrams of one diagram have more than ${SLOW_KINDS.vennParts} parts.`);
+  return PLAIN.layoutVenn(model, context);
+};
+
+/**
+ * @throws {LimitError} the swimlane diagrams of this drawing have too many edges together
+ * @purity non-pure
+ */
+const layoutFlowchart: typeof flowchart.layout = (model, context) => {
+  if (model.swimlane) spent.laneEdges += model.edges.length;
+  if (spent.laneEdges > SLOW_KINDS.laneEdges) throw new LimitError("maxEdges", SLOW_KINDS.laneEdges, spent.laneEdges, `The swimlane diagrams of one diagram have more than ${SLOW_KINDS.laneEdges} edges.`);
+  return PLAIN.layoutFlowchart(model, context);
+};
+
+/**
+ * Summary: The function shall give three kinds of mermaid their limits.
+ * Why: The kinds are changed in place, because registerPlugins({ replace: true }) loses the layout that mermaid keeps beside a kind, and a swimlane diagram then has no lanes.
+ * @purity non-pure
+ */
+export function limitKinds() {
+  Object.assign(venn, { parse: parseVenn, layout: layoutVenn });
+  Object.assign(flowchart, { parse: parseFlowchart, layout: layoutFlowchart });
+  Object.assign(json, { parse: parseJson, layout: layoutJson });
 }
+
+const { active, draw } = handDrawn.outline as Outline;
+
+/** @purity non-pure */
+const drawOutline: Outline["draw"] = (role, tag, attributes, sink, context) => {
+  if (role !== "edge") spent.handDrawnPx += filledLength(tag, attributes);
+  return spent.handDrawnPx <= SLOW_KINDS.handDrawnPx && draw(role, tag, attributes, sink, context);
+};
+
+/** Summary: The part shall draw the hand-drawn look, and plain outlines after a length. */
+export const limitedLook = { ...handDrawn, outline: { active, draw: drawOutline } } as MermaidPlugin;
