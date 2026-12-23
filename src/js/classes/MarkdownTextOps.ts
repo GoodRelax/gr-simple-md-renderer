@@ -630,10 +630,27 @@ export default class MarkdownTextOps {
   static _widenBeforeLink(tokens: Tok[], runs: Run[], region: Region, colors: string[]): Region {
     const prev = runs[region.from - 1];
     const isUnescapedMark = prev && prev.type === "text" && prev.src === prev.text && ["!", "*", "_", "~"].includes(prev.text);
-    if (!isUnescapedMark) return region;
-    const ta = MarkdownTextOps._tokenGroups(tokens, colors)[prev.top];
-    const from = startOfRun(runs, region.from, (run) => run.top >= ta);
-    return { from, to: region.to, srcFrom: rawOf(tokens.slice(0, ta)).length, srcTo: region.srcTo };
+    return isUnescapedMark ? MarkdownTextOps._withRunBefore(tokens, runs, region, colors) : region;
+  }
+
+  /**
+   * Spec: INV-69.
+   * Why: A backslash right before the region would escape the marker that the region starts with, so it is written again too (InlineRuns._sourceOf doubles it).
+   * @purity pure
+   */
+  static _widenAtBackslash(tokens: Tok[], runs: Run[], region: Region, colors: string[]): Region {
+    const before = runs[region.from - 1];
+    return before && InlineRuns.isBareBackslash(before) ? MarkdownTextOps._withRunBefore(tokens, runs, region, colors) : region;
+  }
+
+  /**
+   * Summary: The method shall return the region with the top-level tokens of the run right before it.
+   * @purity pure
+   */
+  static _withRunBefore(tokens: Tok[], runs: Run[], region: Region, colors: string[]): Region {
+    const group = MarkdownTextOps._tokenGroups(tokens, colors)[runs[region.from - 1].top];
+    const from = startOfRun(runs, region.from, (run) => run.top >= group);
+    return { from, to: region.to, srcFrom: rawOf(tokens.slice(0, group)).length, srcTo: region.srcTo };
   }
 
   /**
@@ -688,9 +705,10 @@ export default class MarkdownTextOps {
     let strict = MarkdownTextOps._regionOf(tokens, runs, picked, colors, op, false);
     if (op.kind === "link") strict = MarkdownTextOps._widenBeforeLink(tokens, runs, strict, colors);
     if (op.kind === "unlink") strict = MarkdownTextOps._widenAroundUnlink(tokens, runs, strict, colors);
+    strict = MarkdownTextOps._widenAtBackslash(tokens, runs, strict, colors);
     const edit = MarkdownTextOps._rewrite(work, strict);
     if (edit) return edit;
-    const loose = MarkdownTextOps._regionOf(tokens, runs, picked, colors, op, true);
+    const loose = MarkdownTextOps._widenAtBackslash(tokens, runs, MarkdownTextOps._regionOf(tokens, runs, picked, colors, op, true), colors);
     if (loose.from === strict.from && loose.to === strict.to) return null;
     return MarkdownTextOps._rewrite(work, loose);
   }

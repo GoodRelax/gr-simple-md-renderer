@@ -130,11 +130,19 @@ describe("AT-BEC-35 pasteLink / removeLink / canPasteLink / canRemoveLink in the
     expect(ta.value.endsWith("[https://y.example/](https://y.example/)")).toBe(true);
   });
 
-  it("should use the URL as the text when the link text cannot go in as written (it would make a reference link inside)", async () => {
+  it("should take the brackets of a link text as letters when the text names a definition", async () => {
     s = await setupEdit("One two.\n\n[docs]: https://d.example/\n");
     const ta = openAndSelect("One", "");
     ta.setSelectionRange(0, 0);
     expect(s.bec.pasteLink(URL_A, "[docs]")).toBe(true);
+    expect(ta.value).toBe("[\\[docs\\]](https://example.com/)One two.");
+  });
+
+  it("should take the URL as the text when the link text cannot go in as written, for it holds a line break", async () => {
+    s = await setupEdit("One two.\n");
+    const ta = openAndSelect("One", "");
+    ta.setSelectionRange(0, 0);
+    expect(s.bec.pasteLink(URL_A, "two\nlines")).toBe(true);
     expect(ta.value).toBe("[https://example.com/](https://example.com/)One two.");
   });
 
@@ -376,5 +384,17 @@ describe("AT-TCE-23 a cell's buttons: pasteLink / removeLink, and the cell's tar
     expect(s.bec.linkTarget()).not.toEqual(target);
     keydown(td, "Tab");
     expect(s.bec.linkTarget()).toMatchObject({ kind: "cell", row: 1, col: 1 });
+  });
+});
+
+describe("AT-BEC-41 a word after a backslash (INV-69)", () => {
+  it("should link the word on a paste of a URL, and give the text back with one Undo", async () => {
+    s = await setupEdit("In C:\\temp here.\n");
+    const ta = openAndSelect("In", "temp");
+    expect(paste(ta, "https://u.example/").defaultPrevented).toBe(true);
+    expect(ta.value).toBe("In C:\\\\[temp](https://u.example/) here.");
+    s.bec.dispatch("undoRequested");
+    expect(s.orchestrator.getBody()).toBe("In C:\\temp here.\n");
+    expect(s.orchestrator.canUndo()).toBe(false);
   });
 });

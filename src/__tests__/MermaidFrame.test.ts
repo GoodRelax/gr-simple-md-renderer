@@ -344,7 +344,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     return token.type === "html" || token.type === "escape" ? token.text : token.raw;
   };
 
-  // Why: Mermaid 11.17.2 brings marked 16.4.2, and the values are what that one gives, except "&#39;", which it left as it is written.
+  // Why: Mermaid 11.17.2 brings marked 16.4.2, and the values are what that one gives, except "&#39;", which it left as it is written, and the spaces of "  lead", which it kept.
   it.each([
     ["**bold** text", "<p><strong>bold</strong> text</p>"],
     ["*it* and `code`", "<p><em>it</em> and `code`</p>"],
@@ -383,7 +383,7 @@ describe("AT-MMF MermaidFrame: mermaid draws in a hidden frame that loads nothin
     ["snake_case_name", "<p>snake_case_name</p>"],
     ["2 * 3 * 4", "<p>2 * 3 * 4</p>"],
     ["a\\*b", "<p>a*b</p>"],
-    ["  lead", "<p>  lead</p>"],
+    ["  lead", "<p>lead</p>"], // Why: The core's marked takes the spaces off the start of a line, which HTML does not show either.
     ["trail  ", "<p>trail  </p>"],
     ["- a\n  - b", "- a\n  - b"],
   ])("AT-MMF-18 should split an ordinary label with the core's marked as the marked of mermaid does: %j", (label, expected) => {
