@@ -1,6 +1,6 @@
 import { CONFIG } from "../config.ts";
 import { cell, row, selectCell } from "../stateTable.ts";
-import { isPointerlessClick } from "../utils.ts";
+import { isInsideBox, isPointerlessClick } from "../utils.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import EventTimer from "./EventTimer.ts";
 import ModalController from "./ModalController.ts";
@@ -87,6 +87,12 @@ export default class HelpPress {
       e.preventDefault();
       this._events.post("touchReleased");
     }));
+    // Why: A finger has no mouseleave, so the slide off the button is seen in its moves. Nothing is prevented here, so the page scrolls without waiting (passive).
+    /** @purity non-pure */
+    this.helpBtn.addEventListener("touchmove", this.turn.entry((e: TouchEvent) => {
+      const hasLeft = [...e.changedTouches].some((touch) => !isInsideBox(this.helpBtn, touch));
+      if (hasLeft) this._events.post("touchCanceled");
+    }), { passive: true });
     this.helpBtn.addEventListener("touchcancel", this.turn.entry(() => this._events.post("touchCanceled")));
     this.helpBtn.addEventListener("click", this.turn.entry((e: MouseEvent) => this._events.post(isPointerlessClick(e) ? "keyClicked" : "pointerClicked", e)));
   }

@@ -272,7 +272,7 @@
 
 **改訂:** 2026-12-23 — **起動とライブラリの出来事を列に入れる (11-g の改め。指摘の台帳の RVF-68 の一部。ca-ports の段 C5-e の 2 つ目)。** 動きと画面は変えない。`LibraryLoader` の 2 つの表は、自分の列を 1 本使う。描画の側の処理が送った出来事は、その遷移が終わってから動く。依存の追加はない (付録A 不変)。
 
-**改訂:** 2026-12-23 — **[?] の押し方の不具合を直す (11-n の改め。指摘の台帳の RVF-67・RVF-96。ca-ports の段 C5-u の [?] の分)。** (1) 長押しの時計は、押している間だけ動く。2 本目の指、`touchcancel`、押している間の Enter の後に、プロンプトの窓が遅れて開かない。(2) 長押しの窓を閉じた後、1 回目の Enter がヘルプを開く。(3) 押していない時の `touchend` は、何も開かない。[?] の出来事は、画面の列に入る。依存の追加はない (付録A 不変)。
+**改訂:** 2026-12-23 — **[?] の押し方の不具合を直す (11-n の改め。指摘の台帳の RVF-67・RVF-96。ca-ports の段 C5-u の [?] の分)。** (1) 長押しの時計は、[?] を押している間だけ動く。2 本目の指、`touchcancel`、[?] の外へ滑らせた指、押している間の Enter の後に、プロンプトの窓が遅れて開かない。(2) 長押しの窓を閉じた後、1 回目の Enter がヘルプを開く。(3) 押していない時の `touchend` は、何も開かない。[?] の出来事は、画面の列に入る。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-23 — **残りの時計を `EventTimer` にする (11-d・11-o・11-p・INV-114 の流れの改め。指摘の台帳の RVF-67。ca-ports の段 C5-u)。** 動きと画面は変えない。グリップの長押し、スペルの窓で `click` を待つ時間、編集欄の波線の調べの間を、1 つのクラスが数える。スペルの窓の出来事は、画面の列に入る。11-o に `pointerLifted` を足した。依存の追加はない (付録A 不変)。
 
@@ -3658,7 +3658,7 @@ stateDiagram-v2
 | longPressElapsed (押した時から `CONFIG.ui.longPressDuration` が過ぎた) | — | → promptOpened / openPrompt | — |
 | pointerReleased (`mouseup`、`mouseleave`) | — | → released / stopLongPressTimer | — |
 | touchReleased (`touchend`) | — | → released / stopLongPressTimer, openHelp | → released |
-| touchCanceled (`touchcancel`。ブラウザが指の押下を取り上げた) | — | → released / stopLongPressTimer | → released |
+| touchCanceled (`touchcancel` (ブラウザが指の押下を取り上げた)、[?] の外へ出た `touchmove`) | — | → released / stopLongPressTimer | → released |
 | pointerClicked (マウス・指・ペンの `click`) | → released / openHelp | → released / stopLongPressTimer, openHelp | → released / stopClick |
 | keyClicked (Enter・Space・補助技術の `click` (`utils.isPointerlessClick`)) | → released / openHelp | → released / stopLongPressTimer, openHelp | → released / openHelp |
 
@@ -3666,14 +3666,14 @@ stateDiagram-v2
 - 処理: `startLongPressTimer` は、`CONFIG.ui.longPressDuration` の時計 (11-p の `EventTimer`) を始める。前の押下の時計が動いていれば、止めてから始める。`stopLongPressTimer` は、時計を止める。`openHelp` は、ヘルプの窓を開く。`openPrompt` は、プロンプトの窓を開く。`stopClick` は、`click` の既定の動きと伝わりを止める。
 - 出来事は、画面の列 (3.3 の「イベントの列」) に入る。`openHelp` と `openPrompt` は、窓を開く仕事を列に足し、遷移の後に開く。窓はフォーカスを動かし、ほかのステートマシンがその事象を受けるためである。
 - 時計は `pressing` の間だけ動く。`pressing` を出る処理は、どれも時計を止める。そのため、時計が残って後から窓が開くことは無い。2 本目の指で押すと、時間は 2 本目から数える。
-- `touchCanceled` は、ブラウザが指の押下を取り上げた時 (スクロール、システムの長押し) に起きる。システムは、何も開かずに `released` に戻る。
+- `touchCanceled` は、ブラウザが指の押下を取り上げた時 (スクロール、システムの長押し) と、指が [?] の枠の外へ出た時に起きる。システムは、何も開かずに `released` に戻る。マウスが [?] から外れた時 (`mouseleave`) と同じである。指の事象は、外へ出た後も [?] に届くので、位置を枠と比べる (`utils.isInsideBox`)。
 - マウスの長押しの `click` と、Enter の `click` を、`utils.isPointerlessClick` で見分ける。`promptOpened` のマウスの `click` は、長押しの続きなので止める。Enter・Space・補助技術の `click` は、新しい頼みなので、ヘルプを開く。
 - どちらの窓も、閉じた時のフォーカスの戻り先は [?] である (5.11)。
 - `touchend` は、どの状態でも `preventDefault()` する。互換の `click` が、開いた窓のオーバーレイに当たって窓を閉じないためである (FS-11)。
 - `released` の `touchReleased` は、何も開かない。2 本の指を続けて離した時と、押下を取り上げられた後に起きる。
 - 状態は、処理より先に次の状態へ移る。
 - 故障の扱い: 11-n は故障の出来事を持たない。処理は窓と時計だけに触れ、ファイル・通信・ライブラリを待たない。
-- 試験: AT-HPM (`HelpPress.stateMachine.test.ts`。21 の交点のすべて、図と表の一致、2 本の指、`touchcancel`、Enter)。ブラウザでは eventOrder.e2e.js。
+- 試験: AT-HPM (`HelpPress.stateMachine.test.ts`。21 の交点のすべて、図と表の一致、2 本の指、`touchcancel`、外へ滑らせた指、Enter)。ブラウザでは eventOrder.e2e.js。
 
 **11-o スペルの窓の調べ直しのステートマシン (2026-12-23、INV-113 (7))**
 
@@ -8272,6 +8272,7 @@ async function waitForDOMStability(element, timeout = CONFIG.rendering.stability
 | `shortcutLetter(e, isApple)` | `@purity pure`。INV-14 の判定式で、主の修飾キーの組み合わせの文字 (`a`〜`z`) を返す。当たらなければ `null` (UIController と TableCellEditor の Redo の判定で共有する) |
 | `isSecondSaveAsKey(e, isApple)` | `@purity semi-pure-mutable`。Save as の 2 つ目のキー (`CONFIG.secondSaveAsKey`) かを返す。Mac、IME の変換中、AltGr (`getModifierState("AltGraph")`)、`event.key` が `s` でない時は偽 (INV-58) |
 | `isTypingTarget(el)` | `@purity semi-pure-mutable`。INV-14 の入力要素の判定 (`input`・`textarea`・`contenteditable`・`role="toolbar"` の中)。同じ判定でブロックの範囲 (INV-74 (1)) を作らない |
+| `isInsideBox(element, at)` | `@purity semi-pure-mutable`。ポインタか指の位置が、要素の枠の中か (縁を含む)。押している間の事象は、外へ出ても押した要素に届くので、パレットのボタン (INV-34) と [?] (11-n) が使う |
 | `isPastActivation(from, to)` | `@purity pure`。押した点からの移動が `CONFIG.pan.activationThresholdPx` を超えたか (ちょうどは超えない)。タップとドラッグを分ける 1 つの決まり (INV-29、INV-68、INV-74 (2)、図のパン。3.5) |
 | `isImeKey(e)` | `@purity semi-pure-immutable`。キーの押下が IME のものか (`isComposing` が真、または `keyCode` が 229)。INV-27・INV-28・INV-64 の「IME の変換中」の判定 |
 | `SVG_NAMESPACE` | SVG の名前空間の URI。SVG の要素を作る所と見分ける所が使う |

@@ -299,6 +299,17 @@ export function isPastActivation(from: { x: number; y: number }, to: { x: number
 }
 
 /**
+ * Spec: INV-34, 11-n.
+ * Summary: The function shall tell whether a pointer or a finger is inside the box of an element.
+ * Why: While a press is held, the browser sends its events to the element where it began, wherever the pointer is.
+ * @purity semi-pure-mutable
+ */
+export function isInsideBox(element: Element, at: { clientX: number; clientY: number }): boolean {
+  const box = element.getBoundingClientRect();
+  return at.clientX >= box.left && at.clientX <= box.right && at.clientY >= box.top && at.clientY <= box.bottom;
+}
+
+/**
  * Spec: INV-30, 3.5.
  * Summary: The function shall return true for the click that Enter, Space or a script makes, and false for the click of a mouse, a finger or a pen.
  * Why: Firefox gives Enter on a link the detail 1 of a real press, and only its pointerType is empty (measured 2026-12-21). An old browser whose click has no pointerType at all is judged by the detail alone.

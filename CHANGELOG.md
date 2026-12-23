@@ -72,8 +72,8 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 - The `[?]` button: after the prompt of a long press was closed, the first
   Enter opens the help (before, only the second one did). The prompt no longer
-  opens late after a touch with two fingers, or after the browser took the
-  touch away.
+  opens late after a touch with two fingers, after a finger slid off the
+  button, or after the browser took the touch away.
 - A Gantt chart written in Mermaid is as wide as the page; before, every
   one was drawn 300 pixels wide, with names and dates on top of each other.
   The name of the vertical axis of an XY chart no longer covers its numbers.

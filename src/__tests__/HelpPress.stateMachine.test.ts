@@ -153,6 +153,18 @@ describe("AT-HPM 11-n the press of [?]", () => {
     expect(opened).toEqual(["helpModal"]);
   });
 
+  it.each([
+    ["off the button", { clientX: 10, clientY: 41 }, []],
+    ["inside the button", { clientX: 40, clientY: 40 }, ["promptModal"]],
+  ])("AT-HPM-07 should open the prompt of a long touch only while the finger is on the button: a move %s", (_where, touch, expected) => {
+    vi.spyOn(button, "getBoundingClientRect").mockReturnValue({ left: 0, right: 40, top: 0, bottom: 40 } as DOMRect);
+    send("touchstart");
+    button.dispatchEvent(Object.assign(new Event("touchmove", { bubbles: true }), { changedTouches: [touch] }));
+    waitLongPress();
+    send("touchend");
+    expect(opened).toEqual(expected);
+  });
+
   it("AT-HPM-06 should open the help alone at Enter while [?] is held, and at the first Enter after the prompt of a long press", () => {
     send("mousedown");
     send("click");

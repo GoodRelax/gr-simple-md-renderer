@@ -231,7 +231,7 @@
 
 > v2.110 の変更 (2026-12-23、ビルドと試験の道具と highlight.js の新しい版。仕様の 5.17.1): AT の目録の AT-CSP・AT-FAST と background.e2e.js を改め、遅い色付けの例を `.cs` の文章から、1 つの語の `.ts` に替えた。
 
-> v2.111 の変更 (2026-12-23、[?] の押し方の不具合の直し。仕様の 11-n、台帳の RVF-67・RVF-96): AT の目録の AT-HPM を 21 の交点に改め、04〜06 を足した。eventOrder.e2e.js の「長押しの窓を閉じた後の 1 回目の Enter」は、ヘルプを開くことを見る。手で行うケースは変わらない。
+> v2.111 の変更 (2026-12-23、[?] の押し方の不具合の直し。仕様の 11-n、台帳の RVF-67・RVF-96): AT の目録の AT-HPM を 21 の交点に改め、04〜07 を足した。eventOrder.e2e.js の「長押しの窓を閉じた後の 1 回目の Enter」は、ヘルプを開くことを見る。手で行うケースは変わらない。
 
 > v2.112 の変更 (2026-12-23、ブロック編集・上の入力欄・コード編集の出来事を列に入れる。仕様の 3.3 の「イベントの列」・11-c・11-h・11-i・11-k・11-l): AT の目録の AT-BSM (40 を足した)・AT-EVQ (24・25 を足し、12・13・20 を除いた)・AT-CEM・AT-VSM を改めた。出来事の順番の記録 (AT-ORD) は変えない。
 
@@ -5687,7 +5687,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-VSM | 11-i 閲覧の種類のステートマシン (原本 `spec/data/state-machines.json` の、4 つの出来事 × 3 つの状態のすべての交点を `RendererOrchestrator` の 4 つのメソッドで通り、状態は `isPreRenderState()` と `isCodeViewActive()` で外から判じる。動いた処理の名と順、処理ごとの外から見える結果、ほかの遷移の途中の呼び出しは断る、`_currentViewState` を書く所が 2 つだけ、仕様の表・図とコードの表の一致) | 11-i | RendererOrchestrator.viewStateMachine.test.ts | (族の名前) |
 | AT-TSM | 11-m テーマのステートマシン (原本 `spec/data/state-machines.json` の、2 つの出来事 × 2 つの状態のすべての交点を `RendererOrchestrator.requestTheme` で通り、`currentThemeState` と `body` の class を見る。仕様の図とコードの表の一致、テーマを書き、画面に当てる所が 1 つだけ) | 11-m、SC-08、INV-12、FS-06 | RendererOrchestrator.themeStateMachine.test.ts | (族の名前) |
 | AT-ETM | 11-p 時計のステートマシン (01: 仕様の図と表の一致、02: 3 つの出来事 × 2 つの状態のすべての交点、ブラウザのタイマーの数、持ち主に知らせる時、03: 持ち主の遷移の中の `start` と `stop` は、その後の出来事になる、04: `yieldsToMessages` の時だけ、もう届いている知らせが先に来て、時計を止められる) | 11-p、R4 | EventTimer.test.ts | 01〜04 |
-| AT-HPM | 11-n [?] の押し方のステートマシン (01: 原本 `spec/data/state-machines.json` の、7 つの出来事 × 3 つの状態のすべての交点を通る。開いた窓、タイマーの数、`click` を止めたかを見る。仕様の図とコードの表の一致、02: 左でないマウスのボタンは何も始めない、03: マウスの長押しの `click` はヘルプを開かず、次の `click` が開く、04: 2 本の指では、時間を 2 本目から数え、窓は 1 つだけ開く、05: `touchcancel` の後は何も開かず、次の押下は働く、06: 押している間の Enter はヘルプだけを開き、長押しの後の 1 回目の Enter もヘルプを開く) | 11-n、SC-16、SC-17 | HelpPress.stateMachine.test.ts | 01〜06 |
+| AT-HPM | 11-n [?] の押し方のステートマシン (01: 原本 `spec/data/state-machines.json` の、7 つの出来事 × 3 つの状態のすべての交点を通る。開いた窓、タイマーの数、`click` を止めたかを見る。仕様の図とコードの表の一致、02: 左でないマウスのボタンは何も始めない、03: マウスの長押しの `click` はヘルプを開かず、次の `click` が開く、04: 2 本の指では、時間を 2 本目から数え、窓は 1 つだけ開く、05: `touchcancel` の後は何も開かず、次の押下は働く、06: 押している間の Enter はヘルプだけを開き、長押しの後の 1 回目の Enter もヘルプを開く、07: [?] の外へ滑らせた指は何も開かず、中で動いた指は長押しのままである) | 11-n、SC-16、SC-17 | HelpPress.stateMachine.test.ts | 01〜07 |
 | AT-PRC | `PromptCopy` (01: 文をクリップボードに書き、ボタンに知らせ、窓を閉じる、02: クリップボードが無いか断られた時は、選んだ文を `execCommand` で写す、03: それも失敗した時は alert で知らせ、窓を残す) | SC-17 | PromptCopy.test.ts | 01〜03 |
 | AT-BGT | `BackgroundTask` と 11-j 裏の仕事のステートマシン (01: 21 の交点のすべてと処理、02: 仕様の図と表の一致、03: 結果と後始末、04: 時間の上限、05: Worker を使えないブラウザ、06: 仕事の失敗、07: 次の仕事とやめる、08: 仕事の結果が主スレッドの色・一致・置換と同じ、09: blob の URL、10: WebKit が自分からやめた式 (文字の終わりの確かめで見分け、時間によらない)、11: highlight.js が受けた誤り)、12: 置換は見つけた位置だけで式を動かし、展開はブラウザと同じ、13: 位置の無い置換は、WebKit だけが見張り付きの式を、ほかは `exec` を差し替えない式をブラウザの置換に渡す、14: WebKit が置換の途中でやめたら仕事は失敗になり、途中までの文字を返さない、15: 今の一致が途中にある [All] は、今の一致が動いた字数を返し、式は 1 つの一致に 1 回だけ動く、16: Worker を作れない時の `workerFailed` は、`taskRequested` の後の別の遷移になる、17: Worker の `terminate` か URL の解放が例外を投げても、仕事に答え、次の仕事を始める | 11-j、INV-127〜INV-129、INV-46 (試験 15) | BackgroundTask.test.ts | 01〜17 |
 | AT-CCP | `CodeCommandPalette` (箱の名前とボタン、開閉とフォーカス、命令で閉じない、Esc・外の押下、無効、リスナー) | INV-92 (5) | CodeCommandPalette.test.ts | 01〜07 |

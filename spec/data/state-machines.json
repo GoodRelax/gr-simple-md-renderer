@@ -814,7 +814,7 @@
         {"trigger": "longPressElapsed", "note": {"ja": "押した時から `CONFIG.ui.longPressDuration` が過ぎた"}},
         {"trigger": "pointerReleased", "note": {"ja": "`mouseup`、`mouseleave`"}},
         {"trigger": "touchReleased", "note": {"ja": "`touchend`"}},
-        {"trigger": "touchCanceled", "note": {"ja": "`touchcancel`。ブラウザが指の押下を取り上げた"}},
+        {"trigger": "touchCanceled", "note": {"ja": "`touchcancel` (ブラウザが指の押下を取り上げた)、[?] の外へ出た `touchmove`"}},
         {"trigger": "pointerClicked", "note": {"ja": "マウス・指・ペンの `click`"}},
         {"trigger": "keyClicked", "note": {"ja": "Enter・Space・補助技術の `click` (`utils.isPointerlessClick`)"}}
       ],

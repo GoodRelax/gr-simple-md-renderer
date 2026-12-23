@@ -1,5 +1,5 @@
 import { CONFIG } from "../config.ts";
-import { nextFrame, cancelFrame, isImeKey, isPastActivation } from "../utils.ts";
+import { cancelFrame, isImeKey, isInsideBox, isPastActivation, nextFrame } from "../utils.ts";
 import { clamp } from "../clamp.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
@@ -946,14 +946,14 @@ export default class EditPalette {
     }
     if (e.pointerId !== (this._gesture as PaletteGesture).pointerId) return;
     // Why: The press is outside the button by coordinates, not by pointerleave, because of the pointer capture.
-    const left = this._currentPaletteGestureState === PRESS && !this._isInside((this._gesture as PaletteGesture).button as HTMLElement, e);
+    const left = this._currentPaletteGestureState === PRESS && !isInsideBox((this._gesture as PaletteGesture).button as HTMLElement, e);
     this.dispatch(left ? "pointerLeftPressedButton" : "pointerMoved", input);
   }
 
   /** @purity non-pure */
   _handlePointerUp(e: PointerEvent) {
     if (this._currentPaletteGestureState !== IDLE && e.pointerId !== (this._gesture as PaletteGesture).pointerId) return;
-    const inside = this._currentPaletteGestureState === PRESS && this._isInside((this._gesture as PaletteGesture).button as HTMLElement, e);
+    const inside = this._currentPaletteGestureState === PRESS && isInsideBox((this._gesture as PaletteGesture).button as HTMLElement, e);
     this.dispatch(inside ? "pointerReleasedInsideButton" : "pointerReleased");
   }
 
@@ -989,12 +989,6 @@ export default class EditPalette {
   _buttonAt(node: EventTarget | null): HTMLButtonElement | null {
     const button = node instanceof Element ? node.closest("button") : null;
     return button && this._buttons.has(button) ? button : null;
-  }
-
-  /** @purity semi-pure-mutable */
-  _isInside(el: HTMLElement, e: { clientX: number; clientY: number }): boolean {
-    const rect = el.getBoundingClientRect();
-    return e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
   }
 
   // Section: layout
