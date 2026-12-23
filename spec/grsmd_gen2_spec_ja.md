@@ -272,6 +272,8 @@
 
 **改訂:** 2026-12-23 — **起動とライブラリの出来事を列に入れる (11-g の改め。指摘の台帳の RVF-68 の一部。ca-ports の段 C5-e の 2 つ目)。** 動きと画面は変えない。`LibraryLoader` の 2 つの表は、自分の列を 1 本使う。描画の側の処理が送った出来事は、その遷移が終わってから動く。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-23 — **[?] の押し方の不具合を直す (11-n の改め。指摘の台帳の RVF-67・RVF-96。ca-ports の段 C5-u の [?] の分)。** (1) 長押しの時計は、押している間だけ動く。2 本目の指、`touchcancel`、押している間の Enter の後に、プロンプトの窓が遅れて開かない。(2) 長押しの窓を閉じた後、1 回目の Enter がヘルプを開く。(3) 押していない時の `touchend` は、何も開かない。[?] の出来事は、画面の列に入る。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -1926,9 +1928,9 @@ classDiagram
         -helpBtn : HTMLButtonElement
         -helpModal : HTMLElement
         -promptModal : HTMLElement
+        -turn : EventTurn
         -currentHelpPressState : string
         +listen() void
-        -_dispatch(event, click) void
     }
 
     class PromptCopy {
@@ -2427,6 +2429,7 @@ classDiagram
     UIController --> HelpPress : owns
     UIController --> PromptCopy : owns
     HelpPress ..> ModalController : static calls
+    HelpPress --> EventTimer : long press time
     PromptCopy ..> ModalController : static calls
     TopEditor --> RendererOrchestrator : reads the body, renders
     TopEditor --> ApplicationState : writes the text
@@ -2642,7 +2645,7 @@ classDiagram
 | `ScrollAnchor` (新しい値の型) | `{ offsetTop : number }` (押下・確定の時点の、基準のブロックの上端の画面上の位置)。描画の時点の基準の要素は `ModelChange.anchorBlockId` で決める (INV-46) |
 | `UIController` | `+onDrawFailed() void` (`ModelChangedPort` の実装。INV-121 (2) のトースト) / `+toggleEditPalette() void` / `+requestSave() Promise` / `+requestSaveAs() Promise` / `+confirmOverwrite({reason, baselineTime, diskTime}) Promise~boolean~` (`OverwriteConfirmPort` の実装。`SaveConflictDialog.ask` に渡し、保存の変化の窓 `saveConflictModal` を出す。`reason` は `"changed"` か `"unreadable"`。時刻はミリ秒か null (不明)。INV-111) / `+onModelChanged(change) void` (`ModelChangedPort` の実装。同期で `topEditor.followModel(body)` を呼び、未保存の印を更新する) / `+onBlockSplitFailed() void` (`ModelChangedPort` の実装。本文をブロックに分けられず全体を 1 ブロックにしたことを `messages.edit.blockSplitFailed` のトーストで知らせる。5.14.2) / `-_confirmDiscardIfDirty() boolean` / `-_isDocumentDirty() boolean` / `-documents : DocumentLifecycle` / `-topEditor : TopEditor` |
 | `TopEditor` (Framework 層) | コンストラクタ `(editor, orchestrator, state, host)`。責務: 上部の入力欄 (`#editor`) の文字を、文書の本文とそろえることだけ (5.7)。`host` は UIController が渡す `TopEditorHost` = `{dispatchBlockEdit(event), refreshDirtyMark(), showMarkdownView(), toast(message), turn}` (`turn` は画面のイベントの列。`event` は 11-c の `editorFocused`・`fullRenderRequested`・`topEditorChanged`・`topEditorMatched` のどれか)。文字と本文の関係は、11-l の `topEditorStateMachine` で持つ。`listen()` (`#editor` の `beforeinput`・`dragenter`・`input`・`focusin` を受ける。UIController の `setupEventListeners` が 1 回呼ぶ) / `isChangedSinceRender()` (`#editor` に未描画の変更があるか。INV-45) / `followModel(body)` (確定・Undo・挿入の後に本文を `#editor` へ書き、印を下ろす。`CONFIG.edit.editorSyncMaxChars` を超える本文は、`#editor` を使えるようになる前まで遅らせる。INV-47) / `setText(text)` (システムの書き込み。印を下ろす。5.7 (6)) / `text()` (遅らせている間は本文、ほかは `#editor` の文字) / `confirmIntoDocument()` (INV-56 の確認。偽なら始めない) / `confirmTypedText()` (保存と置換の前に、未描画の文字がある時だけ同じ確認をする) / `takeTypedText(theme)` (未描画の文字がある時だけ `takeIntoModel` を行う) / `takeIntoModel(theme)` (改行の正規化だけでモデルに取り込み、描画の Promise を返す) / `renderIntoDocument(theme)` (開いている編集欄を確定し、取り込み、Markdown ビューを出す) / `renderFirst()` (INV-45 の全体描画とトースト) |
-| `HelpPress` (Framework 層) | コンストラクタ `(helpBtn, helpModal, promptModal)`。`listen()` が [?] のマウス・タッチ・`click` の事象を 11-n の出来事にする。責務: [?] の押し方を、ヘルプとプロンプトの窓に分けることだけ (11-n) |
+| `HelpPress` (Framework 層) | コンストラクタ `(helpBtn, helpModal, promptModal, turn)` (`turn` は画面の列)。長押しの時計 (`EventTimer`) を 1 つ持つ。`listen()` が [?] のマウス・タッチ・`click` の事象を 11-n の出来事にする。責務: [?] の押し方を、ヘルプとプロンプトの窓に分けることだけ (11-n) |
 | `PromptCopy` (Framework 層) | コンストラクタ `(copyBtn, promptText, promptModal)`。`fillPromptText()` が欄に文を入れ、`listen()` が [Copy to Clipboard] の押下を受ける。責務: プロンプトの文をクリップボードへ写すことだけ (FS-11) |
 | `DocumentLifecycle` | `+session : DocumentSession` / `+location : DocumentLocation` / `+currentSaveOperationState : string` (読み取りだけ。`RunOneSave` の値) / `-_nextDocumentId : number` / `+openFile(fileText, hasBom, lastModified, fileName, fileHandle) void` / `+reloadTarget() object\|null` / `+readFile(target, check) Promise` (`check(file)` は中身を読む前に呼ぶ確かめ。INV-18 (8)) / `+isStale(target) boolean` / `+reload(loaded) void` / `+startPasted(bodyText) void` / `+close() void` / `+save(event, steps) Promise` / `+finishSave(outcome) SaveResult\|null` |
 
@@ -2728,7 +2731,7 @@ classDiagram
 | `CodeEditHistory` | Entity | コードの編集の Undo と Redo の記録を持つ | INV-88 |
 | `DocumentSession` | Entity | 編集中の文書の値を持つ | INV-55 |
 | `EventDispatcher` | Entity | 部品のイベントを列に入れ、1 つずつ遷移として渡す | SC-22, SC-23 |
-| `EventTimer` | Entity | ステートマシンの時計を持ち、時間が過ぎたら持ち主に 1 回知らせる | SC-38 |
+| `EventTimer` | Entity | ステートマシンの時計を持ち、時間が過ぎたら持ち主に 1 回知らせる | SC-17, SC-38 |
 | `EventTurn` | Entity | 1 回の操作で起きる仕事を、1 本の列で順に動かす | SC-22, SC-23 |
 | `InlineRuns` | Entity | 書式の並びを原文と行き来させる | INV-67, INV-72 |
 | `MarkdownBlockModel` | Entity | 本文とブロックの対応を持つ | INV-41 |
@@ -3605,36 +3608,42 @@ stateDiagram-v2
     released --> pressing : pressStarted
     pressing --> pressing : pressStarted
     promptOpened --> pressing : pressStarted
-    released --> promptOpened : longPressElapsed
     pressing --> promptOpened : longPressElapsed
-    promptOpened --> promptOpened : longPressElapsed
-    released --> released : pointerReleased
     pressing --> released : pointerReleased
-    promptOpened --> promptOpened : pointerReleased
-    released --> released : touchReleased
     pressing --> released : touchReleased
     promptOpened --> released : touchReleased
-    released --> released : clicked
-    pressing --> pressing : clicked
-    promptOpened --> released : clicked
+    pressing --> released : touchCanceled
+    promptOpened --> released : touchCanceled
+    released --> released : pointerClicked
+    pressing --> released : pointerClicked
+    promptOpened --> released : pointerClicked
+    released --> released : keyClicked
+    pressing --> released : keyClicked
+    promptOpened --> released : keyClicked
 ```
 
 | 出来事 \ 今の状態 | released | pressing | promptOpened |
 | --- | --- | --- | --- |
 | pressStarted (左のボタンの `mousedown`、`touchstart`) | → pressing / startLongPressTimer | → pressing / startLongPressTimer | → pressing / startLongPressTimer |
-| longPressElapsed (押した時から `CONFIG.ui.longPressDuration` が過ぎた) | → promptOpened / openPrompt | → promptOpened / openPrompt | → promptOpened / openPrompt |
-| pointerReleased (`mouseup`、`mouseleave`) | → released / stopLongPressTimer | → released / stopLongPressTimer | → promptOpened / stopLongPressTimer |
-| touchReleased (`touchend`) | → released / stopLongPressTimer, openHelp | → released / stopLongPressTimer, openHelp | → released / stopLongPressTimer |
-| clicked (`click`。キーボードの Enter と Space を含む) | → released / openHelp | → pressing / openHelp | → released / stopClick |
+| longPressElapsed (押した時から `CONFIG.ui.longPressDuration` が過ぎた) | — | → promptOpened / openPrompt | — |
+| pointerReleased (`mouseup`、`mouseleave`) | — | → released / stopLongPressTimer | — |
+| touchReleased (`touchend`) | — | → released / stopLongPressTimer, openHelp | → released |
+| touchCanceled (`touchcancel`。ブラウザが指の押下を取り上げた) | — | → released / stopLongPressTimer | → released |
+| pointerClicked (マウス・指・ペンの `click`) | → released / openHelp | → released / stopLongPressTimer, openHelp | → released / stopClick |
+| keyClicked (Enter・Space・補助技術の `click` (`utils.isPointerlessClick`)) | → released / openHelp | → released / stopLongPressTimer, openHelp | → released / openHelp |
 
-- 交点は 15 で、`—` は無い。ガードは無い。
-- 処理: `startLongPressTimer` は、`CONFIG.ui.longPressDuration` のタイマーを始める。`stopLongPressTimer` は、最後に始めたタイマーを止める。`openHelp` は、ヘルプの窓を開く。`openPrompt` は、プロンプトの窓を開く。`stopClick` は、`click` の既定の動きと伝わりを止める。
+- 交点は 21 で、`—` は 6 つ。ガードは無い。
+- 処理: `startLongPressTimer` は、`CONFIG.ui.longPressDuration` の時計 (11-p の `EventTimer`) を始める。前の押下の時計が動いていれば、止めてから始める。`stopLongPressTimer` は、時計を止める。`openHelp` は、ヘルプの窓を開く。`openPrompt` は、プロンプトの窓を開く。`stopClick` は、`click` の既定の動きと伝わりを止める。
+- 出来事は、画面の列 (3.3 の「イベントの列」) に入る。`openHelp` と `openPrompt` は、窓を開く仕事を列に足し、遷移の後に開く。窓はフォーカスを動かし、ほかのステートマシンがその事象を受けるためである。
+- 時計は `pressing` の間だけ動く。`pressing` を出る処理は、どれも時計を止める。そのため、時計が残って後から窓が開くことは無い。2 本目の指で押すと、時間は 2 本目から数える。
+- `touchCanceled` は、ブラウザが指の押下を取り上げた時 (スクロール、システムの長押し) に起きる。システムは、何も開かずに `released` に戻る。
+- マウスの長押しの `click` と、Enter の `click` を、`utils.isPointerlessClick` で見分ける。`promptOpened` のマウスの `click` は、長押しの続きなので止める。Enter・Space・補助技術の `click` は、新しい頼みなので、ヘルプを開く。
 - どちらの窓も、閉じた時のフォーカスの戻り先は [?] である (5.11)。
 - `touchend` は、どの状態でも `preventDefault()` する。互換の `click` が、開いた窓のオーバーレイに当たって窓を閉じないためである (FS-11)。
-- `released` と `promptOpened` でも `longPressElapsed` が起きる。2 本目の指で押すと、1 本目の指のタイマーが残るためである。
+- `released` の `touchReleased` は、何も開かない。2 本の指を続けて離した時と、押下を取り上げられた後に起きる。
 - 状態は、処理より先に次の状態へ移る。
-- 故障の扱い: 11-n は故障の出来事を持たない。処理は窓とタイマーだけに触れ、ファイル・通信・ライブラリを待たない。
-- 試験: AT-HPM (`HelpPress.stateMachine.test.ts`。15 の交点のすべてをブラウザの事象で、図と表の一致)。ブラウザでは eventOrder.e2e.js。
+- 故障の扱い: 11-n は故障の出来事を持たない。処理は窓と時計だけに触れ、ファイル・通信・ライブラリを待たない。
+- 試験: AT-HPM (`HelpPress.stateMachine.test.ts`。21 の交点のすべて、図と表の一致、2 本の指、`touchcancel`、Enter)。ブラウザでは eventOrder.e2e.js。
 
 **11-o スペルの窓の調べ直しのステートマシン (2026-12-23、INV-113 (7))**
 
@@ -3680,7 +3689,7 @@ stateDiagram-v2
 
 **11-p 時計のステートマシン (2026-12-23、R4 ステートマシン（処理とタイマー）)**
 
-定義の名前は `eventTimerStateMachine`、今の状態を持つ変数は `currentEventTimerState` (`EventTimer` の `_currentEventTimerState`)。ほかのステートマシンの時計を、独立したステートマシンにする。状態: `stopped` (止まっている)、`running` (数えている)。はじめの状態は `stopped`。使うのは 11-j の時間の上限である。
+定義の名前は `eventTimerStateMachine`、今の状態を持つ変数は `currentEventTimerState` (`EventTimer` の `_currentEventTimerState`)。ほかのステートマシンの時計を、独立したステートマシンにする。状態: `stopped` (止まっている)、`running` (数えている)。はじめの状態は `stopped`。使うのは、11-j の時間の上限と、11-n の長押しである。
 
 **Event timer state machine:**
 
