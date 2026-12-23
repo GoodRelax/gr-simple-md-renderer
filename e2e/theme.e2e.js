@@ -185,7 +185,7 @@ test("INV-53 should print no ground of a block editor without the marks layer wh
   // Why: Over CONFIG.edit.invisibleMarkMaxChars (50,000) there is no marks layer, so the editor has the dark ground #010409 itself on screen.
   const { editor, look } = await openDarkEditor(page, "a".repeat(50001));
   await expect(editor).not.toHaveClass(/\bmd-block-editor-overlaid\b/);
-  expect((await look()).ground).toBe("rgb(1, 4, 9)");
+  await expect.poll(async () => (await look()).ground).toBe("rgb(1, 4, 9)");
   await page.emulateMedia({ media: "print" });
   // Why: A print takes the page as it is at that moment, so a later read would hide what fades or goes only after it.
   expect(await look()).toEqual({ ground: TRANSPARENT, border: "none", outline: "none" });
@@ -249,7 +249,7 @@ test("PRT-AH01, 5.8.1 should not print the key hint and toasts", async ({ page }
   });
   const display = () =>
     page.evaluate(() => ["#keyHint", "#toastContainer"].map((sel) => getComputedStyle(document.querySelector(sel)).display));
-  await expect.poll(() => display()).toEqual(["block", "flex"]); // Why: Both show on the screen before the print.
+  await expect.poll(() => display()).toEqual(["block", "flex"]); // Why: What is hidden already would pass the check of the print without its rule.
   await page.emulateMedia({ media: "print" });
   // Why: A print takes the page as it is at that moment, so a later read would hide what fades or goes only after it.
   expect(await display()).toEqual(["none", "none"]);
@@ -275,7 +275,7 @@ test("INV-70 should take the ground of an invisible character's mark away in pri
       const cs = getComputedStyle(document.getElementById("e2eMark"));
       return { ground: cs.backgroundColor, shadow: cs.boxShadow, display: cs.display };
     });
-  expect((await look()).ground).toBe("rgba(187, 128, 9, 0.15)"); // Why: The ground on screen is #bb800926.
+  await expect.poll(async () => (await look()).ground).toBe("rgba(187, 128, 9, 0.15)"); // Why: The ground on screen is #bb800926.
   await page.emulateMedia({ media: "print" });
   // Why: A print takes the page as it is at that moment, so a later read would hide what fades or goes only after it.
   expect(await look()).toEqual({ ground: TRANSPARENT, shadow: "none", display: "inline" });

@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import CodeEditController from "../js/classes/CodeEditController.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import { inTurn } from "./helpers/inTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
-import hljs from "highlight.js/lib/common";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
 import ColorStandOff from "../js/classes/ColorStandOff.ts";
@@ -15,7 +15,6 @@ import { refusedBackground } from "./helpers/fakeWorker.ts";
 import { fakeFileAccess, fakeFileHandle, domError, deferred } from "./helpers/fakeFs.ts";
 import MarkdownFileAccess from "../js/classes/MarkdownFileAccess.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
-import type { HLJSApi } from "highlight.js";
 import type { Mock, Mocked } from "vitest";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type CodeDocument from "../js/classes/CodeDocument.ts";
@@ -38,7 +37,7 @@ let dialog: Mocked<Pick<CodeFileDialog, "askOpen" | "askSaveEncoding" | "askSave
 let host: Record<
   "toast" | "offerDownload" | "codeFileSaved" | "codeEditModeChanged" | "showCodeText" | "codeTextChanged" | "codeTextSettled",
   Mock
-> & { turn: EventTurn; confirmOverwrite: Mock<() => Promise<boolean>>; reopenAsMarkdown: Mock<(file: File, fileHandle: FileSystemFileHandle) => Promise<void>> };
+> & { turn: EventTurn; openFind: Mock<() => void>; confirmOverwrite: Mock<() => Promise<boolean>>; reopenAsMarkdown: Mock<(file: File, fileHandle: FileSystemFileHandle) => Promise<void>> };
 let ctrl: CodeEditController;
 const turn = new EventTurn();
 
@@ -47,6 +46,7 @@ beforeEach(() => {
   dialog = { askOpen: vi.fn(async () => null), askSaveEncoding: vi.fn(async () => null), askSaveUtf8: vi.fn(async () => false) };
   host = {
     turn,
+    openFind: vi.fn(),
     toast: vi.fn(),
     offerDownload: vi.fn(),
     confirmOverwrite: vi.fn(async () => true),
@@ -241,8 +241,8 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect(host.toast).toHaveBeenCalledWith(m.edit.saved("renamed.py"));
     expect(ctrl.fileName()).toBe("renamed.py");
     expect(host.codeFileSaved.mock.calls[0][1]).toBe(picked);
-    expect(host.codeFileSaved.mock.calls[0][2]).toBe(false); // Why: From .py to .py the language stays the same.
-    // Why: The next Save writes the chosen file in place.
+    expect(host.codeFileSaved.mock.calls[0][2]).toEqual({ languageChanged: false, isViewStale: false }); // Why: From .py to .py the language stays the same.
+    // Why: The chosen handle must take the place of the old one, or the next Save would write the old file.
     await ctrl.save();
     expect(access.writes.map((w) => w.handle)).toEqual([picked, picked]);
   });
@@ -291,7 +291,6 @@ describe("CodeEditController: Save (INV-90)", () => {
     await ctrl.save();
     expect(dialog.askSaveEncoding).toHaveBeenCalledTimes(1);
     expect(access.writes).toHaveLength(2);
-    // Why: Save as asks although Save remembers, and its answer is not remembered.
     dialog.askSaveEncoding.mockResolvedValue(null);
     await ctrl.saveAs();
     await ctrl.saveAs();
@@ -329,7 +328,6 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect(window.alert).not.toHaveBeenCalled();
     expect(access.calls).toEqual([]);
     expect([(ctrl.document as CodeDocument).saveEncoding, (ctrl.document as CodeDocument).encoding]).toEqual([null, "shift_jis"]);
-    // Why: With more than 10 lines the dialog gets the first 10, then "...".
     ctrl.updateText(Array.from({ length: 12 }, () => EMOJI).join("\n"));
     await ctrl.save();
     expect(dialog.askSaveUtf8).toHaveBeenLastCalledWith("shift_jis", "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, ...");
@@ -351,7 +349,6 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect(bytesOf(access.writes[0].text)).toEqual(bytesOf(utf8(`${A}${EMOJI}\n`)));
     expect(host.toast.mock.calls).toEqual([[m.edit.saved("a.txt")]]);
     expect([(ctrl.document as CodeDocument).encoding, ctrl.isDirty()]).toEqual(["utf-8", false]);
-    // Why: The next Save is in UTF-8 with no question.
     await ctrl.save();
     expect([dialog.askSaveEncoding.mock.calls.length, dialog.askSaveUtf8.mock.calls.length, access.writes.length]).toEqual([1, 1, 2]);
   });
@@ -369,7 +366,6 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect([(ctrl.document as CodeDocument).saveEncoding, (ctrl.document as CodeDocument).encoding]).toEqual(["utf-8", "shift_jis"]);
     await ctrl.save();
     expect([dialog.askSaveEncoding.mock.calls.length, dialog.askSaveUtf8.mock.calls.length, access.downloads.length]).toEqual([1, 1, 2]);
-    // Why: The next case is UTF-8 with a lone surrogate.
     await open(utf8("a\n"), { name: "b.txt" });
     ctrl.updateText("a\n\ud800\n");
     await ctrl.save();
@@ -571,7 +567,6 @@ describe("CodeEditController: Save (INV-90)", () => {
     await ctrl.save();
     expect(dialog.askSaveEncoding).toHaveBeenCalledTimes(2);
     expect(bytesOf(access.downloads[3].text)).toEqual(bytesOf(utf8(`${A}\r\n`)));
-    // Why: Save as asks each time and is not remembered.
     await ctrl.saveAs();
     expect(dialog.askSaveEncoding).toHaveBeenCalledTimes(3);
   });
@@ -760,7 +755,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     const preview = document.createElement("div");
     document.body.replaceChildren(preview, Object.assign(document.createElement("div"), { id: "toastContainer" }));
     vi.stubGlobal("scrollTo", vi.fn());
-    const renderer = new SourceFileRenderer(CONFIG, preview, hljs as HLJSApi, true, showToast, null, refusedBackground());
+    const renderer = new SourceFileRenderer(CONFIG, preview, new HljsColorizer(), true, showToast, null, refusedBackground());
     const text = `const a = "${"x".repeat(100)}";\n`.repeat(600); // Why: jsdom takes its time for each line, so the text is over 48 KB with few lines.
     withEditor((shown, language) => renderer.highlightText(shown, language));
     ctrl._isColoringOff = (shown, language) => renderer.isColoringOff(shown, language);
@@ -792,7 +787,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
   });
 
   it("AT-CEC-67 (INV-130 (7)) should keep a .txt with a long line that stands off plain with no toast, and tell on a Save as to a language with colors, with the real SourceFileRenderer (highlight.js gives plaintext back as it is, not null) (review H4)", async () => {
-    const renderer = new SourceFileRenderer(CONFIG, document.createElement("div"), hljs as HLJSApi, false, vi.fn());
+    const renderer = new SourceFileRenderer(CONFIG, document.createElement("div"), new HljsColorizer(), false, vi.fn());
     const picked = fakeFileHandle({ name: "notes.py", calls: access.calls });
     access = fakeFileAccess({ picker: Promise.resolve(picked), calls: access.calls });
     vi.spyOn(ColorStandOff.prototype, "standsOff").mockReturnValue(true);
@@ -894,6 +889,16 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     await open(text);
     ctrl.toggleEdit();
     expect(host.toast).toHaveBeenCalledTimes(2);
+
+    await open(utf8("x".repeat(CONFIG.codeEdit.highlightMaxChars + 1)));
+    ctrl.toggleEdit();
+    expect(host.toast.mock.calls.slice(2)).toEqual([[colorsOff]]);
+    ctrl.toggleEdit();
+    ctrl.updateText("a = 1\n");
+    standsOff.mockReturnValue(true);
+    ctrl.toggleEdit();
+    expect((ctrl.editor as CodeEditor).plainReason).toBe("longLine");
+    expect(host.toast).toHaveBeenCalledTimes(3);
   });
 
   it("AT-CEC-27 should do nothing on toggleEdit without an editor factory (or a document)", async () => {
@@ -917,8 +922,13 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     turn.run(() => reader.commit());
     ctrl.toggleEdit();
     expect([textarea().value, ctrl.canUndo()]).toEqual(["r\n", false]);
+    type("rs\n");
+    await open(utf8("other\n"), { name: "b.py" });
+    ctrl.toggleEdit();
+    expect([textarea().value, ctrl.canUndo()]).toEqual(["other\n", false]);
+    type("others\n");
     ctrl.close();
-    expect([ctrl.isEditing(), host.codeEditModeChanged.mock.calls.at(-1)]).toEqual([false, [false]]);
+    expect([ctrl.isEditing(), ctrl.canUndo(), host.codeEditModeChanged.mock.calls.at(-1)]).toEqual([false, false, [false]]);
   });
 
   it("AT-CEC-29 should write the editor's text on Save while editing, and stay in edit mode", async () => {
@@ -938,7 +948,11 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     type("b\n");
     await open(utf8("other\n"), { name: "b.py" });
     expect([ctrl.isEditing(), textarea(), host.showCodeText.mock.calls.length]).toEqual([false, null, 0]);
-    expect(host.codeEditModeChanged.mock.calls).toEqual([[true], [false]]);
+    ctrl.toggleEdit();
+    type("c\n");
+    ctrl.close();
+    expect([ctrl.isEditing(), textarea(), host.showCodeText.mock.calls.length]).toEqual([false, null, 0]);
+    expect(host.codeEditModeChanged.mock.calls).toEqual([[true], [false], [true], [false]]);
   });
 
   it("AT-CEC-31 should change the text shown and not the document on a fold in the view (not unsaved), and start edit mode from the document's text", async () => {
@@ -1007,12 +1021,12 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const compare = vi.spyOn(Object.getPrototypeOf(ctrl.document), "isDirty");
     type("samX\n"); // Why: This text has the same length as the saved text.
-    type("same\n"); // Why: This types the text back.
+    type("same\n");
     expect(ctrl.isDirty(true)).toBe(true); // Why: The mark while typing is not compared yet.
     expect(compare).not.toHaveBeenCalled();
     expect(ctrl.isDirty()).toBe(false); // Why: INV-21 asks, so the texts are compared now.
     expect(compare).toHaveBeenCalledTimes(1);
-    type("same!\n"); // Why: Another length is unsaved without a comparison.
+    type("same!\n"); // Why: A text of another length differs for sure, so no comparison is needed.
     expect([ctrl.isDirty(true), ctrl.isDirty(), compare.mock.calls.length]).toEqual([true, true, 1]);
   });
 
@@ -1100,7 +1114,6 @@ describe("CodeEditController: a .md name is written in UTF-8 (INV-90 (6); NE-30)
     expect(host.toast.mock.calls).toEqual([[m.edit.saved("notes.MD")], [m.codeEdit.savedMarkdownUtf8]]);
     const [reopened] = host.reopenAsMarkdown.mock.calls[0];
     expect(await reopened.text()).toBe(`# ${A}\r\n`);
-    // Why: With UTF-8 chosen there is no such toast.
     await sjisDoc(`# ${A}\n`);
     host.toast.mockClear();
     dialog.askSaveEncoding.mockResolvedValue("utf-8");
@@ -1122,7 +1135,7 @@ describe("CodeEditController: a .md name is written in UTF-8 (INV-90 (6); NE-30)
     await ctrl.saveAs();
     expect(access.calls).toEqual(["startSavePicker:old.txt", "writeFile:notes.md"]);
     expect(bytesOf(access.writes[0].text)).toEqual(bytesOf(utf8(`${EMOJI}\r\n`)));
-    expect(host.toast.mock.calls).toEqual([[m.edit.saved("notes.md")]]); // Why: With UTF-8 chosen there is no .md toast.
+    expect(host.toast.mock.calls).toEqual([[m.edit.saved("notes.md")]]);
     expect(window.alert).not.toHaveBeenCalled();
   });
 
@@ -1149,9 +1162,9 @@ describe("CodeEditController: a .md name is written in UTF-8 (INV-90 (6); NE-30)
     await open(utf8("{}\n"));
     await ctrl.saveAs();
     expect(host.codeFileSaved.mock.calls[0][0].name).toBe("data.json");
-    expect(host.codeFileSaved.mock.calls[0][2]).toBe(true);
+    expect(host.codeFileSaved.mock.calls[0][2]).toEqual({ languageChanged: true, isViewStale: true });
     await ctrl.save();
-    expect(host.codeFileSaved.mock.calls[1][2]).toBe(false);
+    expect(host.codeFileSaved.mock.calls[1][2]).toEqual({ languageChanged: false, isViewStale: false });
   });
 });
 

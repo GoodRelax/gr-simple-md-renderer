@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import hljs from "highlight.js/lib/common";
 import DOMPurify from "dompurify";
-import MarkdownRenderer, { PURIFY_CONFIG } from "../js/classes/MarkdownRenderer.ts";
+import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
+import DompurifyDocumentSanitizer, { PURIFY_CONFIG } from "../js/classes/DompurifyDocumentSanitizer.ts";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
+import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { Config } from "dompurify";
 
@@ -14,8 +16,9 @@ function setup() {
   document.body.appendChild(preview);
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
-  const renderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
-  return { preview, marked, renderer };
+  const sanitizer = new DompurifyDocumentSanitizer();
+  const renderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), sanitizer);
+  return { preview, marked, renderer, sanitizer };
 }
 
 afterEach(() => {
@@ -41,15 +44,15 @@ const CORPUS = [
 describe("the private DOMPurify instance is configured once (render speed, OS-14)", () => {
   it("should forbid <style> and keep MathML annotation on a call without a config, as the instance holds PURIFY_CONFIG", () => {
     const { renderer } = setup();
-    expect(renderer.purify.sanitize("<p>a</p><style>x</style>")).toBe("<p>a</p>");
-    expect(renderer.purify.sanitize('<math><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>')).toContain(
+    expect(renderer.sanitizer.sanitize("<p>a</p><style>x</style>")).toBe("<p>a</p>");
+    expect(renderer.sanitizer.sanitize('<math><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>')).toContain(
       '<annotation encoding="application/x-tex">x</annotation>',
     );
   });
 
   it("should never pass a config per call from renderBlocks and documentHtml", () => {
-    const { renderer, marked } = setup();
-    const sanitize = vi.spyOn(renderer.purify, "sanitize");
+    const { renderer, marked, sanitizer } = setup();
+    const sanitize = vi.spyOn(sanitizer._purify, "sanitize");
     const body = "# A\n\nText with <b>b</b>.\n\n```js\nlet x = 1;\n```\n\n<div>raw</div>\n";
     renderer.renderBlocks(MarkdownBlockModel.fromBody(body, (s) => marked.lexer(s), 1));
     renderer.documentHtml(body);
@@ -61,23 +64,65 @@ describe("the private DOMPurify instance is configured once (render speed, OS-14
     const { renderer } = setup();
     const reference = DOMPurify(window);
     reference.addHook("afterSanitizeAttributes", (node) => renderer.imageGate.neutralize(node));
-    expect(renderer.purify.sanitize(html)).toBe(reference.sanitize(html, PURIFY_CONFIG as Config));
+    expect(renderer.sanitizer.sanitize(html)).toBe(reference.sanitize(html, PURIFY_CONFIG as Config));
   });
 
   it("should still gate an external image (INV-19)", () => {
     const { renderer } = setup();
-    expect(renderer.purify.sanitize('<img src="https://example.com/a.png" alt="e">')).not.toMatch(/\ssrc="https:/);
+    expect(renderer.sanitizer.sanitize('<img src="https://example.com/a.png" alt="e">')).not.toMatch(/\ssrc="https:/);
   });
 
   // Why: A named window would let the page that a link opens reach this tab.
   it("should open in this tab, without the name, a link of the document that names a window", () => {
     const { renderer } = setup();
-    expect(renderer.purify.sanitize('<a href="https://example.com/" target="x" rel="opener">a</a>')).not.toContain("target");
+    expect(renderer.sanitizer.sanitize('<a href="https://example.com/" target="x" rel="opener">a</a>')).not.toContain("target");
   });
 
   it("should keep the own defaults of the shared DOMPurify (mermaid's)", () => {
     setup();
     expect(DOMPurify.sanitize("<p>a</p><style>x</style>")).toContain("<style>");
+  });
+
+  // Spec: INV-19, INV-81 (5), 5.28.
+  it("should run the check of the renderer on the document's instance only, which takes the app's id away and holds the image", () => {
+    const { renderer } = setup();
+    const html = '<img id="grsmd-lib-katex" src="https://example.com/a.png" alt="e">';
+    const drawing = `<svg id="grsmd-lib-katex"><a href="https://example.com/">x</a></svg>`;
+    expect(renderer.sanitizer.sanitize(html)).not.toMatch(/grsmd-lib|\ssrc="https:/);
+    expect(new DompurifyDocumentSanitizer().sanitize(html)).toContain('id="grsmd-lib-katex"');
+    expect(new DompurifyDiagramSanitizer().sanitize(drawing).querySelector("svg")?.id).toBe("grsmd-lib-katex");
+    expect(DOMPurify.sanitize(html)).toBe(html);
+  });
+
+  // Spec: CON-14, 5.28.
+  // Why: A hook on the instance that mermaid shares stands for anything that mermaid does to its own, which must not reach the two instances of the app.
+  it("should give the same document and the same drawing whatever hook the shared DOMPurify has", () => {
+    const html = "<p>a <b>b</b></p>";
+    const drawing = "<svg><g><text>a</text></g></svg>";
+    const cleaned = () => {
+      const box = document.createElement("div");
+      box.append(new DompurifyDiagramSanitizer().sanitize(drawing));
+      return [new DompurifyDocumentSanitizer().sanitize(html), box.innerHTML];
+    };
+    const before = cleaned();
+    DOMPurify.addHook("afterSanitizeAttributes", (node) => node.setAttribute?.("data-hooked", "1"));
+    try {
+      expect(DOMPurify.sanitize(html)).toContain("data-hooked");
+      expect(cleaned()).toEqual(before);
+    } finally {
+      DOMPurify.removeAllHooks();
+    }
+  });
+
+  // Spec: 5.28, CON-12.
+  it("should clean a drawing as a fragment that keeps the labels and the targets of the links, and drops scripts and images", () => {
+    const drawing = '<svg><foreignObject><p>a<img src="x"></p></foreignObject><a target="_blank" href="https://example.com/"><text dominant-baseline="middle">b</text></a><script>alert(1)</script></svg>';
+    const cleaned = new DompurifyDiagramSanitizer().sanitize(drawing);
+    expect(cleaned).toBeInstanceOf(DocumentFragment);
+    expect(cleaned.querySelector("foreignObject p")?.textContent).toBe("a");
+    expect(cleaned.querySelector("a")?.getAttribute("target")).toBe("_blank");
+    expect(cleaned.querySelector("text")?.getAttribute("dominant-baseline")).toBe("middle");
+    expect(cleaned.querySelector("img, script")).toBeNull();
   });
 });
 

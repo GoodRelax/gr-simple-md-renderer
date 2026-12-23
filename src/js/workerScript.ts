@@ -3,9 +3,9 @@
 // Why: highlight.js comes after this text as the page's own data block, which hands itself over through __grsmdBoot.provide, so the file holds it once.
 
 import { runTask } from "./backgroundTasks.ts";
-import type { HLJSApi } from "highlight.js";
 import type { GrsmdBoot } from "./boot.ts";
 import type { Library } from "./libraryNames.ts";
+import type { CodeColorizerPort } from "./libraryPorts.ts";
 import type { WorkerMessage } from "./backgroundTasks.ts";
 
 const provided = new Map<string, Library>();
@@ -20,7 +20,7 @@ function answer(message: WorkerMessage) {
 self.onmessage = (e: MessageEvent) => {
   let message: WorkerMessage;
   try {
-    message = { kind: "answered", value: runTask(e.data, (provided.get("hljs") as HLJSApi | undefined) ?? null) };
+    message = { kind: "answered", value: runTask(e.data, (provided.get("hljs") as CodeColorizerPort | undefined) ?? null) };
   } catch {
     message = { kind: "failed" }; // Why: The error's message can hold text of the document, and an uncaught one the browser writes to the console (CON-03).
   }

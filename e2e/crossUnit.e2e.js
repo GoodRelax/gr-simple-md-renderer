@@ -38,8 +38,8 @@ test("INV-64, INV-65 should keep Align column and Format open while a changed ce
     await page.locator("#paletteRow").click();
     await expect(cell(page, 3, 1)).toHaveClass(/grsmd-cell-editing/);
     await expect(page.locator(menu), `${opener} after Insert row`).toBeVisible();
-    await page.keyboard.press("Escape"); // Why: The first Esc closes the popover.
-    await page.keyboard.press("Escape"); // Why: The second Esc closes the cell.
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape"); // Why: An Esc closes only the popover while one is open, so the cell needs its own.
     await expect(openCell(page)).toHaveCount(0);
   }
 });
@@ -109,11 +109,11 @@ test("PRT-U20, INV-46 should not scroll the preview at a move without a button a
 
 test("PRT-U10, PRT-M04 should not style a document's own app classes, show a pointer on the band, and draw math at 1.5 times the text (N2, N3, M04)", async ({ page }) => {
   await openEditMode(page, ['Text <span class="grsmd-table-tab">mine</span> and <span class="md-block-hidden">also mine</span>.', "", "<!-- note -->", "", "Math $x^2$ here.", ""].join("\n"));
-  await page.locator("#editBtn").click(); // Why: This press ends edit mode.
+  await page.locator("#editBtn").click(); // Why: Edit mode shows the bands of hidden blocks, so the document's own classes are looked at outside it.
   await expect(page.locator("#preview p", { hasText: "Text" })).toHaveText("Text mine and also mine.");
   await expect(page.locator("#preview p .grsmd-table-tab")).toBeVisible();
   await expect(page.locator("#preview p .md-block-hidden")).toBeVisible();
-  await page.locator("#editBtn").click(); // Why: This press starts edit mode again.
+  await page.locator("#editBtn").click(); // Why: The band is shown in edit mode only.
   const band = page.locator("#preview > .md-block-hidden");
   await band.hover();
   await expect(band).toHaveCSS("cursor", "pointer");
@@ -217,6 +217,7 @@ test("PRT-X08 should move no block in edit mode, and put each tab right above it
       return { height: tab.height, gap: Math.round((table.top - tab.bottom) * 100) / 100 };
     }),
   );
+  expect(placement).toHaveLength(3);
   for (const p of placement) {
     expect(p.height).toBe(16);
     expect(p.gap).toBe(0);

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
+import InlineRuns from "../js/classes/InlineRuns.ts";
 import type { InlineOp } from "../js/classes/InlineRuns.ts";
 import type { TextEdit } from "../js/classes/MarkdownTextOps.ts";
 
@@ -291,6 +292,59 @@ describe("AT-FR the selection after a format (5.14.14)", () => {
 // Why: The end spaces of a line are found from the first of their run, in time linear in the line (review of the render hang, ReDoS), because /[ \t]+$/ read a long run of spaces again from every start in it when the run was not at the end, and 100,000 spaces took several seconds per line.
 // Why: This check runs always (as AT-WRAP-20), as it now takes a few ms, so the budget leaves a wide margin on a loaded machine.
 const LONG_RUN_BUDGET_MS = 1000;
+
+// Spec: INV-67, INV-69.
+// Why: The marker of a format right after a backslash would be escaped by it, so the backslash is written escaped too, which shows the same.
+describe("AT-FR a backslash right beside the selection", () => {
+  const LINK: InlineOp = { kind: "link", link: InlineRuns.inlineLink("https://u.example"), url: "https://u.example", strictEnds: true };
+  const COLOR: InlineOp = { kind: "color", value: RED };
+  const textOf = (text: string, part: string, op: InlineOp) => format(text, part, op)?.text;
+
+  it.each([
+    ["Bold", STRONG, "**temp**"],
+    ["Italic", EM, "*temp*"],
+    ["a text color", COLOR, `<span style="color: ${RED}">temp</span>`],
+    ["a link", LINK, "[temp](https://u.example)"],
+  ])("AT-FR-68 should double the one backslash before the selection for %s", (_name, op, written) => {
+    expect(textOf("C:\\temp x", "temp", op)).toBe(`C:\\\\${written} x`);
+  });
+
+  it.each([
+    ["keep two backslashes, an escaped one, as they are", "C:\\\\temp x", "C:\\\\**temp** x"],
+    ["write three backslashes as four", "C:\\\\\\temp x", "C:\\\\\\\\**temp** x"],
+    ["double a backslash at the start of the line", "\\temp x", "\\\\**temp** x"],
+    ["keep the backslash of a hard break", "a\\\ntemp x", "a\\\n**temp** x"],
+    ["keep the backslash of an escape", "\\*temp x", "\\***temp** x"],
+    ["keep a backslash in a code span", "`C:\\`temp", "`C:\\`**temp**"],
+    ["keep a backslash in math", "$C:\\$temp", "$C:\\$**temp**"],
+    ["double a backslash in a table cell", "| a | b |\n| --- | --- |\n| C:\\temp | d |", "| a | b |\n| --- | --- |\n| C:\\\\**temp** | d |"],
+    ["leave the text before the backslash as written", "__a__ C:\\temp", "__a__ C:\\\\**temp**"],
+  ])("AT-FR-69 should make the word bold and %s", (_name, text, written) => {
+    expect(textOf(text, "temp", STRONG)).toBe(written);
+  });
+
+  it("AT-FR-70 should double a backslash at the end of the selection, which would escape the closing marker", () => {
+    expect(textOf("x C:\\", "C:\\", STRONG)).toBe("x **C:\\\\**");
+    expect(textOf("C:\\temp x", "C:\\", LINK)).toBe("[C:\\\\](https://u.example)temp x");
+  });
+
+  it("AT-FR-71 should select the same text after the backslash was doubled", () => {
+    const edit = format("C:\\temp x", "temp", STRONG) as TextEdit;
+    expect(edit.text.slice(edit.selStart, edit.selEnd)).toBe("temp");
+  });
+
+  it("AT-FR-72 should keep the backslash of a URL shown as text, which belongs to the URL", () => {
+    expect(textOf("https://a.example\\<b>temp</b>", "<b>temp</b>", STRONG)).toBe("https://a.example\\**<b>temp</b>**");
+  });
+
+  it("AT-FR-73 should leave the backslash doubled when the format is taken off, and add none when it is put on again", () => {
+    const turn = (edit: TextEdit) => MarkdownTextOps.formatRange(edit.text, edit.selStart, edit.selEnd, STRONG, ctx) as TextEdit;
+    const on = format("C:\\temp x", "temp", STRONG) as TextEdit;
+    const off = turn(on);
+    expect(off.text).toBe("C:\\\\temp x");
+    expect(turn(off).text).toBe(on.text);
+  });
+});
 
 describe("AT-FR a long run of spaces inside a line (linear end-space search)", () => {
   const run = " ".repeat(100000);

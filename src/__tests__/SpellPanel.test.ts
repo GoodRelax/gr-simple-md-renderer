@@ -123,7 +123,7 @@ describe("SpellPanel (INV-113)", () => {
     expect(button.disabled).toBe(true);
   });
 
-  it("AT-SPP-02 should list one row per word in lowercase, in the order they first appear, with the count, and at most maxListed", () => {
+  it("AT-SPP-02 should list one row per word whatever its case, as it is written where it first appears and in that order, with the count, and at most maxListed", () => {
     const { panel, rows } = setup("Some langauge text.\n\nRecieve this langauge and recieve Langauge here.");
     panel.open();
     expect(rows()).toEqual(["langauge (3)", "Recieve (2)"]);
@@ -209,17 +209,20 @@ describe("SpellPanel (INV-113)", () => {
   });
 
   it("AT-SPP-07 should check a change again once, when idle, and only while shown", () => {
-    const { panel, doc, rows, runIdle } = setup("Some text here.");
+    const { panel, doc, rows, runIdle, spelling } = setup("Some text here.");
+    const read = vi.spyOn(spelling, "lex");
     panel.refresh();
     runIdle();
     panel.open();
     expect(rows()).toEqual([]);
     doc.body = "Some wierd text.";
+    read.mockClear();
     panel.refresh();
     panel.refresh();
     expect(rows()).toEqual([]);
     runIdle();
     expect(rows()).toEqual(["wierd"]);
+    expect(read).toHaveBeenCalledTimes(1);
     panel.hide();
     doc.body = "Some wierd and qqqqq text.";
     panel.refresh();
@@ -320,7 +323,7 @@ describe("SpellPanel (INV-113)", () => {
       word.click();
       expect(rows()).toEqual(["langauge", "wordds"]);
 
-      // Why: With no click the timer ends the press and the check runs.
+      // Why: A finger that leaves the row lifts with no click, so only the timer can end the press.
       doc.body = "Some langauge text.\n\nSome qqqqq here.";
       ((row("langauge") as Element).querySelector(".spell-word") as Element).dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
       window.dispatchEvent(new MouseEvent("pointerup", { button: 0 }));
@@ -346,7 +349,6 @@ describe("SpellPanel (INV-113)", () => {
       runIdle();
       expect(rows()).toEqual(["langauge", "zzzzz"]);
 
-      // Why: A right button press does not hold the check.
       doc.body = "Some langauge text.";
       ((row("langauge") as Element).querySelector(".spell-word") as Element).dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 2 }));
       panel.refresh();

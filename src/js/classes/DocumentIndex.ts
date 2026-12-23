@@ -222,7 +222,9 @@ export default class DocumentIndex {
       const isSame = (a: { level: number; label: string } | undefined, b: { level: number; label: string }) => a?.level === b.level && a.label === b.label;
       const longer = old.length - entries.length;
       const head = endOfRun(entries, 0, (entry, index) => isSame(old[index], entry));
-      const tail = startOfRun(entries, entries.length, (entry, index) => index >= head && index + longer >= head && isSame(old[index + longer], entry));
+      /** @purity semi-pure-immutable */
+      const isSameFromEnd = (entry: { level: number; label: string }, index: number) => index >= head && index + longer >= head && isSame(old[index + longer], entry);
+      const tail = startOfRun(entries, entries.length, isSameFromEnd);
       const oldTail = tail + longer;
       for (const button of buttons.slice(head, oldTail)) button.remove();
       const made = entries.slice(head, tail).map((entry) => this._codeEntry(entry));

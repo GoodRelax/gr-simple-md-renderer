@@ -1,0 +1,53 @@
+[the palette] palette shown, menu open: none; buttons on: Format Row RowDelete Column ColumnDelete TableOptions Undo AlignLeft AlignCenter AlignRight AlignNone; buttons pressed: AlignNone
+[Edit]: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; palette hidden; edit mode off
+e: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; palette hidden; edit mode off
+[Save]: file: startPermissionRequest; cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+S (kept): file: startPermissionRequest; cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+Shift+S (kept): file: startSavePicker:doc.md; cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; file: writeFile:picked.md; toast Saved: picked.md; unsaved mark off
+[Reload]: file: readFile; question unsavedConfirm; cell closed; unsaved mark off; drawn: 4 blocks out, 4 in
+r: file: readFile; question unsavedConfirm; cell closed; unsaved mark off; drawn: 4 blocks out, 4 in
+[Light]: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; drawn: 4 blocks out, 4 in
+[Dark]: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; drawn: 4 blocks out, 4 in; theme dark
+l: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; drawn: 4 blocks out, 4 in
+d: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; drawn: 4 blocks out, 4 in; theme dark
+[Clear]: question unsavedConfirm; cell closed; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; start screen drawn; view-unrendered; unsaved mark off
+c: question unsavedConfirm; cell closed; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; start screen drawn; view-unrendered; unsaved mark off
+Esc: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text
+Esc held: nothing
+Esc in an IME: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text
+ArrowUp (kept): scroll -1
+ArrowDown (kept): scroll 1
+i: index shown
+f (kept): focus: #findInput; find shown
+n: new tab
+p: nothing
+Delete: nothing
+Backspace held: nothing
+Ctrl+F (kept): focus: #findInput; find shown
+Ctrl+Z (kept): cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; model: line 5, "| A       | B   | / | ------- | --- | / | changed | y   |" -> "| A | B | / |---|---| / | x | y |"; #editor gets the document's text; unsaved mark off; drawn: 1 blocks out, 1 in
+Ctrl+Z held (kept): nothing
+Ctrl+Shift+Z (kept): nothing
+Ctrl+Y (kept): nothing
+Ctrl+C: nothing
+Ctrl+X: nothing
+Ctrl+B (kept): nothing
+Ctrl+I (kept): nothing
+Ctrl+Left: nothing
+Ctrl+Right: nothing
+copy event: nothing
+paste event: nothing
+click on the page: nothing
+double click: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; block editor opened: "Para one."; focus: block editor
+closing the tab (kept): nothing
+palette: undo: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; model: line 5, "| A       | B   | / | ------- | --- | / | changed | y   |" -> "| A | B | / |---|---| / | x | y |"; #editor gets the document's text; unsaved mark off; drawn: 1 blocks out, 1 in
+palette: redo: nothing
+palette: find: focus: #findInput; find shown
+palette: bold: nothing
+palette: insertRow: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; model: line 8, "" -> "|         |     |"; #editor gets the document's text; cell "" opened; focus: cell ""
+palette: insertColumn: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; model: line 5, "| A       | B   | / | ------- | --- | / | changed | y   |" -> "| A       |     | B   | / | ------- | --- | --- | / | change..."; #editor gets the document's text; cell "" opened; focus: cell ""
+palette: rowDelete: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; model: line 5, "| A       | B   | / | ------- | --- | / | changed | y   |" -> "| A   | B   | / | --- | --- |"; #editor gets the document's text; cell "A" opened; focus: cell "A"
+palette: columnDelete: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; model: line 5, "| A       | B   | / | ------- | --- | / | changed | y   |" -> "| B   | / | --- | / | y   |"; #editor gets the document's text; cell "y" opened; focus: cell "y"
+palette: alignColumn: cell closed; model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A       | B   | / | ------- | --- | / | changed | y   |"; #editor gets the document's text; model: line 6, "| ------- | --- |" -> "| :------ | --- |"; #editor gets the document's text; cell "changed" opened; focus: cell "changed"
+palette: insertTable: nothing
+palette: insertMermaid: nothing
+palette: insertMathBox: nothing

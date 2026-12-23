@@ -1,6 +1,6 @@
 import { test, expect } from "./fixtures.js";
 
-// Spec: INV-01, INV-20.
+// Spec: INV-01, INV-20, PRT-R01.
 // Why: Each guard of fixtures.js must record what it is there to catch, so these tests opt out of the checks at the teardown and look at the lists themselves.
 
 test.describe("guard check", () => {
@@ -19,7 +19,7 @@ test.describe("guard check", () => {
       .toBe(true);
   });
 
-  test("should record console.error and uncaught errors in pageProblems", async ({ page, pageProblems }) => {
+  test("PRT-R01 should record console.error and uncaught errors in pageProblems", async ({ page, pageProblems }) => {
     await page.goto("/");
     await page.evaluate(() => {
       console.error("e2e-console-check");
@@ -32,6 +32,8 @@ test.describe("guard check", () => {
   });
 
   test("INV-01 should record an external request in externalRequests and abort it", async ({ page, externalRequests }) => {
+    const failed = [];
+    page.on("requestfailed", (request) => failed.push(request.url()));
     await page.goto("/");
     const url = "https://example.com/e2e-route-check.png";
     await page.evaluate((src) => {
@@ -40,5 +42,6 @@ test.describe("guard check", () => {
       document.body.appendChild(img);
     }, url);
     await expect.poll(() => externalRequests).toContain(url);
+    await expect.poll(() => failed).toContain(url);
   });
 });

@@ -103,7 +103,6 @@ describe("ModalController keys and focus (AT-HLP-07..11)", () => {
     expect(ModalController.isOpen(modal)).toBe(false);
     expect(modal.style.display).toBe("none");
     expect(seen).toEqual([]);
-    // Why: With the modal closed, Esc is the app's again.
     press(document.body, "Escape");
     expect(seen).toEqual(["Escape"]);
   });
@@ -173,7 +172,7 @@ describe("ModalController keys and focus (AT-HLP-07..11)", () => {
       visited.push(document.activeElement);
     }
     expect(visited.every((el) => help.contains(el) && !(el as Element).closest("[hidden]"))).toBe(true);
-    expect(visited[shown.length - 1]).toBe(shown[0]); // Why: After the last one comes the first.
+    expect(visited[shown.length - 1]).toBe(shown[0]);
     (shown[0] as HTMLElement).focus();
     tab({ shiftKey: true });
     expect(document.activeElement).toBe(shown[shown.length - 1]);
@@ -181,7 +180,6 @@ describe("ModalController keys and focus (AT-HLP-07..11)", () => {
     helpBtn.focus();
     tab();
     expect(help.contains(document.activeElement)).toBe(true);
-    // Why: With the modal closed, Tab is the browser's again.
     ModalController.hide(help);
     expect(tab().defaultPrevented).toBe(false);
   });
@@ -264,7 +262,6 @@ describe("ModalController keys and focus (AT-HLP-07..11)", () => {
     ModalController.hide(lower);
     press(document.body, "Escape");
     expect(ModalController.isOpen(upper)).toBe(false);
-    // Why: With nothing open, Esc is the page's again.
     const event = press(document.body, "Escape");
     expect(event.defaultPrevented).toBe(false);
   });

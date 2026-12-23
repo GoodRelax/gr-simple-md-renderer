@@ -1,3 +1,4 @@
+import { CONFIG } from "../src/js/config.ts";
 import { test, expect, renderMarkdown, settled, drawAllDiagrams } from "./fixtures.js";
 
 // Spec: INV-77, INV-78.
@@ -25,6 +26,8 @@ async function headingTop(page, text) {
   }, text);
 }
 
+const expectAtTop = (page, text) => expect.poll(async () => Math.abs((await headingTop(page, text)) - 8)).toBeLessThanOrEqual(1);
+
 test("INV-77 (1)(3)(4)(6) should show the headings over the preview, scroll by itself, jump and stay open", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await renderMarkdown(page, sections(60));
@@ -48,10 +51,10 @@ test("INV-77 (1)(3)(4)(6) should show the headings over the preview, scroll by i
   expect(look.scrolls).toBe(true);
 
   await panel.getByRole("button", { name: "Section 40", exact: true }).click();
-  expect(Math.abs((await headingTop(page, "Section 40")) - 8)).toBeLessThanOrEqual(1);
+  await expectAtTop(page, "Section 40");
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "Sub 3.1", exact: true }).click();
-  expect(Math.abs((await headingTop(page, "Sub 3.1")) - 8)).toBeLessThanOrEqual(1);
+  await expectAtTop(page, "Sub 3.1");
 
   await button.click();
   await expect(panel).toBeHidden();
@@ -92,10 +95,10 @@ ${DIAGRAMS}`,
   await settled(page);
   await drawAllDiagrams(page);
   await expect(page.locator("#preview .mermaid > svg")).toHaveCount(DIAGRAM_COUNT);
-  expect(Math.abs((await headingTop(page, "Section 30")) - 8)).toBeLessThanOrEqual(1);
+  await expectAtTop(page, "Section 30");
 });
 
-test("INV-77 (4), INV-30 should close the palette first and the Index last at Esc, and apply a block edit at a press on an entry", async ({ page }) => {
+test("INV-77 (4), INV-30, INV-46 should apply a block edit at a press on an entry and stay at its heading, and close the palette first and the Index last at Esc", async ({ page }) => {
   await renderMarkdown(page, sections(10));
   await settled(page);
   await page.locator("#indexBtn").click();
@@ -106,10 +109,13 @@ test("INV-77 (4), INV-30 should close the palette first and the Index last at Es
   await expect(editor).toBeVisible();
 
   // Why: A press on an entry is a press outside the editor, so it commits before it jumps.
-  await editor.fill("Changed text.");
-  await page.locator("#indexPanel").getByRole("button", { name: "Section 9", exact: true }).click();
+  await editor.fill("Changed text.\n\nOne more.\n\nAnd one more.");
+  await page.locator("#indexPanel").getByRole("button", { name: "Section 5", exact: true }).click();
   await expect(editor).toHaveCount(0);
   await expect(page.locator("#preview p").first()).toHaveText("Changed text.");
+  await expectAtTop(page, "Section 5");
+  await page.waitForTimeout(CONFIG.rendering.stabilityTimeout + 100); // Why: The render of the commit puts its place back at most stabilityTimeout later, and nothing tells that it did.
+  await expectAtTop(page, "Section 5");
 
   await page.keyboard.press("Escape");
   await expect(page.locator(".edit-palette")).toBeHidden();
@@ -155,7 +161,7 @@ test("INV-77 (6)(7) should place the Index again on a resize, keep the focus on 
   await page.setViewportSize({ width: 900, height: 500 });
   // Why: The gap at the right reads 8 even before the resize event, because the column is placed from the window's right, so the wait is for the height, which needs the event.
   await expect.poll(async () => (await place()).below).toBeGreaterThanOrEqual(7);
-  expect(Math.abs((await place()).gap - 8)).toBeLessThanOrEqual(1);
+  await expect.poll(async () => Math.abs((await place()).gap - 8)).toBeLessThanOrEqual(1);
 
   // Why: WebKit moves the focus with Tab to text fields only (Safari's default).
   const first = panel.getByRole("button", { name: "Section 20", exact: true });
@@ -167,10 +173,10 @@ test("INV-77 (6)(7) should place the Index again on a resize, keep the focus on 
   }
   await expect(first).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect.poll(async () => Math.abs((await headingTop(page, "Section 20")) - 8)).toBeLessThanOrEqual(1);
+  await expectAtTop(page, "Section 20");
   await panel.getByRole("button", { name: "Section 5", exact: true }).focus();
   await page.keyboard.press(" ");
-  await expect.poll(async () => Math.abs((await headingTop(page, "Section 5")) - 8)).toBeLessThanOrEqual(1);
+  await expectAtTop(page, "Section 5");
 });
 
 test("INV-77 (2) should build the entries of its block only at a commit, and keep the shown entries where they are", async ({ page }) => {

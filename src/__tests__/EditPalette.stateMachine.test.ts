@@ -322,7 +322,7 @@ describe("AT-PSM-11 grip double click and double tap (INV-68, PD1-PD3)", () => {
     pointer(el.grip() as HTMLElement, "pointerup", { x: h.x, y: h.y });
     tapGrip();
     dblclick(el.grip() as HTMLElement);
-    expect(palette.isMinimized()).toBe(true); // Why: There is no second toggle.
+    expect(palette.isMinimized()).toBe(true);
   });
 
   it("should cancel the mouse pair on a press on a palette button or the gap between the taps", () => {
@@ -351,7 +351,7 @@ describe("AT-PSM-11 grip double click and double tap (INV-68, PD1-PD3)", () => {
     vi.advanceTimersByTime(D);
     tapGrip(type);
     expect(palette.isMinimized()).toBe(true);
-    expect(vi.getTimerCount()).toBe(0); // Why: The long press timer of the second press is gone.
+    expect(vi.getTimerCount()).toBe(0);
     // Why: The browser may also send a dblclick for the double tap, and that makes no second toggle.
     dblclick(el.grip() as HTMLElement);
     expect(palette.isMinimized()).toBe(true);
@@ -390,6 +390,18 @@ describe("AT-PSM-11 grip double click and double tap (INV-68, PD1-PD3)", () => {
     pointer(el.grip() as HTMLElement, "pointerup", { x: g.x - T - 10, y: g.y, pointerType: "touch" });
     tapGrip("touch");
     expect(palette.isMinimized()).toBe(false);
+
+    vi.advanceTimersByTime(D + 1);
+    tapGrip("touch");
+    const held = centerOf(el.grip() as HTMLElement);
+    pointer(el.grip() as HTMLElement, "pointerdown", { x: held.x, y: held.y, pointerType: "touch" });
+    // Why: The time of a long press is that of a double tap, so the tap before it would still be quick enough for a pair.
+    expect(CONFIG.edit.paletteLongPressMs).toBeLessThanOrEqual(D);
+    vi.advanceTimersByTime(CONFIG.edit.paletteLongPressMs);
+    pointer(el.grip() as HTMLElement, "pointerup", { x: held.x, y: held.y, pointerType: "touch" });
+    expect(palette.isMinimized()).toBe(true);
+    tapGrip("touch");
+    expect(palette.isMinimized()).toBe(true);
   });
 
   // Why: Only two presses in a row on the grip count, and a press anywhere else in between breaks the pair (owner rulings PD1, PD2 and the coordinator's ruling Q1, 2026-10-29).

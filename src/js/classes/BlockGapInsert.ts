@@ -134,14 +134,16 @@ export default class BlockGapInsert {
     const style = getComputedStyle(this.preview);
     const left = area.left + parseFloat(style.paddingLeft || "0");
     const right = area.right - parseFloat(style.paddingRight || "0");
-    if (x < left || x > right || y < area.top || y > area.bottom) return null;
+    const isOutside = x < left || x > right || y < area.top || y > area.bottom;
+    if (isOutside) return null;
     const wrappers = this._solidElements();
     if (wrappers.length === 0) return null;
     const below = firstInOrder(0, wrappers.length, (index) => wrappers[index].getBoundingClientRect().top > y);
     for (const k of [below, below - 1]) {
       if (k < 0 || k > wrappers.length) continue;
       const zone = this._zone(wrappers, k, area);
-      if (zone && y >= zone.top && y <= zone.bottom) {
+      const isInZone = zone && y >= zone.top && y <= zone.bottom;
+      if (isInZone) {
         // Spec: INV-29 (b).
         // Why: A table's tab sits in the gap above it, so the line stops short of it and the tab stays the tab's.
         const tab = k < wrappers.length ? this._tableTab(wrappers[k]) : null;
@@ -204,7 +206,8 @@ export default class BlockGapInsert {
     const hit = CONFIG.edit.gapHitPx;
     const above = k > 0 ? elements[k - 1] : null;
     const below = k < elements.length ? elements[k] : null;
-    if ((above && !this._isBlock(above)) || (below && !this._isBlock(below))) return null;
+    const isBesideGapEditor = (above && !this._isBlock(above)) || (below && !this._isBlock(below));
+    if (isBesideGapEditor) return null;
     const a = above?.getBoundingClientRect() ?? null;
     const b = below?.getBoundingClientRect() ?? null;
     const upper = a ? a.bottom : Math.max(area.top, (b as DOMRect).top - 2 * hit);

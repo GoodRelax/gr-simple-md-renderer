@@ -13,9 +13,9 @@ vi.mock("../js/utils.ts", async () => {
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import katex from "katex";
-import hljs from "highlight.js/lib/common";
-import DOMPurify from "dompurify";
-import { lazyMath, MATH_PENDING_CLASS } from "../js/lazyMath.ts";
+import { KATEX_OPTIONS, lazyMath, MATH_PENDING_CLASS } from "../js/lazyMath.ts";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
@@ -34,8 +34,7 @@ import { viewPortOf } from "./helpers/viewPort.ts";
 import type { DiagramDrawer } from "../js/classes/MermaidFrame.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
-import type { PlantUmlEncoder } from "../js/classes/PlantUMLRenderer.ts";
-import type { HLJSApi } from "highlight.js";
+import type { CodeColorizerPort, PlantUmlEncoderPort } from "../js/libraryPorts.ts";
 import type { ReadingPlace } from "../js/classes/ScrollMemento.ts";
 
 const settle = async () => {
@@ -97,15 +96,15 @@ function stack(libs = {}) {
   preview.id = "preview";
   document.body.replaceChildren(preview);
   const mermaidLib = fakeMermaid();
-  const all = { katex, hljs, mermaid: mermaidLib, plantuml: { encode: (c: string) => `enc(${c.length})` }, ...libs };
+  const all = { katex, hljs: new HljsColorizer(), mermaid: mermaidLib, plantuml: { encode: (c: string) => `enc(${c.length})` }, ...libs };
   const libraries = realLibraries(all);
   const marked = new Marked();
   const math = lazyMath(markedKatex, { throwOnError: false });
   marked.use(math.extension);
-  const markdownRenderer = new MarkdownRenderer(preview, marked, null, DOMPurify, undefined, math);
+  const markdownRenderer = new MarkdownRenderer(preview, marked, null, new DompurifyDocumentSanitizer(), undefined, math);
   const mermaidRenderer = new MermaidRenderer(preview, null);
   const plantumlRenderer = new PlantUMLRenderer(preview, null);
-  const sourceFileRenderer = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<HLJSApi>);
+  const sourceFileRenderer = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>);
   const scrollManager = new ScrollMemento(preview);
   const state = new ApplicationState();
   const orchestrator = new RendererOrchestrator(state, markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, viewPortOf(preview), sourceFileRenderer, new EventTurn(), libraries);
@@ -156,6 +155,75 @@ describe("lazyMath (INV-81 (3))", () => {
   });
 });
 
+describe("formulas at the start of a line (INV-81 (3))", () => {
+  const formulasOf = (text: string) => {
+    const marked = new Marked();
+    marked.use(lazyMath(markedKatex, KATEX_OPTIONS).extension);
+    const found: string[] = [];
+    marked.walkTokens(marked.lexer(text), (token) => {
+      if (token.type === "inlineKatex") found.push(token.raw);
+    });
+    return found;
+  };
+
+  it.each([
+    ["the second line of a paragraph", "one\n$x$ two", ["$x$"]],
+    ["an indented line", "one\n   $x$ two", ["$x$"]],
+    ["a line of a list item", "- one\n  $x$ two", ["$x$"]],
+    ["a line after a formula", "a $x$ b\n$y$ c $z$", ["$x$", "$y$", "$z$"]],
+    ["a line with a space on both inner sides", "one\n$ x $ two", ["$ x $"]],
+    ["a Japanese sentence without a space before the formula", "$G$ \u3092\u5b9a\u7fa9\u3059\u308b\u3002$V$ \u306f\u96c6\u5408 $E$ \u306e\u5024", ["$G$", "$V$", "$E$"]],
+  ])("AT-FAST-66 (INV-81) should read the formula in %s", (_name, text, formulas) => {
+    expect(formulasOf(text)).toEqual(formulas);
+  });
+
+  it.each([
+    ["two amounts of money", "It costs\n$90k a year (L1), $ only, not the why"],
+    ["one amount of money", "It costs\n$5 a day"],
+    ["two amounts of money in a list item", "- It costs\n  $90k a year (L1), $ only"],
+    ["two amounts of money in a quote", "> It costs\n> $90k a year (L1), $ only"],
+    ["two amounts of money in Japanese text", "\u8cbb\u7528\u306f\n$90k \u304b\u3089 $100k \u307e\u3067"],
+    ["two amounts of money in Japanese text of a list item", "- \u8cbb\u7528\u306f\n  $90k \u304b\u3089 $100k \u307e\u3067"],
+    ["two amounts of money in Japanese text of a quote", "> \u8cbb\u7528\u306f\n> $90k \u304b\u3089 $100k \u307e\u3067"],
+    ["two amounts of money in a table cell", "| \u8cbb\u7528 |\n| --- |\n| $90k \u304b\u3089 $100k \u307e\u3067 |"],
+    ["shell variables", "Set\n$HOME and $PATH first"],
+  ])("AT-FAST-67 (INV-81) should leave %s at the start of a line as text", (_name, text) => {
+    expect(formulasOf(text)).toEqual([]);
+  });
+});
+
+describe("the search for the next formula (INV-81 (3))", () => {
+  it("AT-FAST-70 (INV-81) should keep an amount of money at the start of a line as text when a formula follows it", () => {
+    const marked = new Marked();
+    marked.use(lazyMath(markedKatex, KATEX_OPTIONS).extension);
+    expect(marked.parse("Prices\n$8k b $ a $x$ b")).toMatch(/^<p>Prices\n\$8k b /);
+  });
+
+  it.each([
+    ["no formula", ""],
+    ["one formula at the end", " $x$"],
+  ])("AT-FAST-71 (INV-81) should try each dollar sign a few times only in a long paragraph with %s", (_name, end) => {
+    const LINES = 3000;
+    let tries = 0;
+    const counted: typeof markedKatex = (options) => {
+      const extension = markedKatex(options);
+      for (const ext of extension.extensions as { tokenizer: (...args: unknown[]) => unknown }[]) {
+        const { tokenizer } = ext;
+        ext.tokenizer = (...args) => {
+          if ((args[0] as string).startsWith("$")) tries++;
+          return tokenizer(...args);
+        };
+      }
+      return extension;
+    };
+    const marked = new Marked();
+    marked.use(lazyMath(counted, KATEX_OPTIONS).extension);
+    marked.lexer("$HOME *x*\n".repeat(LINES) + end);
+    expect(tries).toBeGreaterThan(LINES);
+    expect(tries).toBeLessThan(LINES * 5);
+  });
+});
+
 describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)", () => {
   it("AT-FAST-16 should show TeX source, plain code and a Loading box, and run nothing, when nothing has arrived", async () => {
     const { preview, libraries, orchestrator } = stack();
@@ -179,7 +247,7 @@ describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)"
     await settle();
     expect(count(preview, `.${MATH_PENDING_CLASS}`)).toBe(0);
     expect(count(preview, ".katex")).toBe(3);
-    expect(preview.querySelector("h1")).not.toBe(heading); // Why: The block was drawn again.
+    expect(preview.querySelector("h1")).not.toBe(heading);
     libraries.arrive("hljs");
     await settle();
     expect(count(preview, "code.hljs .hljs-keyword")).toBe(1);
@@ -218,8 +286,7 @@ describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)"
     await orchestrator.renderAll();
     expect(libraries.ran).toEqual([]);
     const para = (orchestrator.getModel() as MarkdownBlockModel).getBlocks()[1];
-    orchestrator.commitBlock(para.id, "Para $y$.\n");
-    await settle();
+    await orchestrator.commitBlock(para.id, "Para $y$.\n"); // Why: A formula that a later redraw brings would still be a pending box here.
     expect(count(preview, ".katex")).toBe(1);
     expect(count(preview, `.${MATH_PENDING_CLASS}`)).toBe(0);
     expect(libraries.ran).toEqual(["katex"]);
@@ -437,7 +504,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     expect(ask).toHaveBeenCalledTimes(1);
     expect(preview.querySelector(".plantuml-loading")).toBeNull();
     expect((preview.querySelector("img") as HTMLImageElement).src).toBe(`${CONFIG.plantuml.serverUrl}ENC`);
-    await expect(r.runWaiting()).resolves.toBe(false); // Why: The dialog came once.
+    await expect(r.runWaiting()).resolves.toBe(false);
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
@@ -486,13 +553,13 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
 
   it("AT-FAST-27 should wait for highlight.js in the code view and draw it once, colored, with its language (owner ruling 2026-10-25)", async () => {
     const preview = document.createElement("div");
-    const load = deferred<HLJSApi | null>();
+    const load = deferred<CodeColorizerPort | null>();
     const r = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => load.promise);
     const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
     const rendering = r.render(file, null);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(preview.innerHTML).toBe("");
-    load.resolve(hljs);
+    load.resolve(new HljsColorizer());
     const meta = await rendering as CodeViewMeta;
     expect(meta.language).not.toBe("plaintext");
     expect(preview.querySelector(".hljs-keyword")).not.toBeNull();
@@ -560,7 +627,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     vi.useFakeTimers();
     try {
       const preview = document.createElement("div");
-      const load = deferred<HLJSApi | null>();
+      const load = deferred<CodeColorizerPort | null>();
       const r = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => load.promise);
       const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
       expect(r.isWaitingForHljs()).toBe(false);
@@ -570,11 +637,11 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
       expect(r.isWaitingForHljs()).toBe(true);
       await vi.advanceTimersByTimeAsync(CONFIG.codeView.highlightWaitMs - 1000);
       await expect(first).resolves.toBeNull(); // Why: The first wait is over, with nothing shown.
-      expect(r.isWaitingForHljs()).toBe(true); // Why: The second still waits.
+      expect(r.isWaitingForHljs()).toBe(true);
       await vi.advanceTimersByTimeAsync(1000);
       await expect(second).resolves.toMatchObject({ language: "plaintext" });
       expect(r.isWaitingForHljs()).toBe(true); // Why: The code is shown plain.
-      r.useLibrary("hljs", hljs);
+      r.useLibrary("hljs", new HljsColorizer());
       expect(r.isWaitingForHljs()).toBe(false);
     } finally {
       vi.useRealTimers();
@@ -820,15 +887,15 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     const preview = document.createElement("div");
     preview.id = "preview";
     document.body.replaceChildren(preview);
-    const provided = { katex, hljs, mermaid: fakeMermaid(), plantuml: { encode: (c: string) => `enc(${c.length})` } };
+    const provided = { katex, hljs: new HljsColorizer(), mermaid: fakeMermaid(), plantuml: { encode: (c: string) => `enc(${c.length})` } };
     const libraries = new LibraryLoader(fakeBoot({ provided }), document.implementation.createHTMLDocument(""), { idle: (t) => setTimeout(t, 0) });
     const marked = new Marked();
     const math = lazyMath(markedKatex, { throwOnError: false });
     marked.use(math.extension);
-    const markdownRenderer = new MarkdownRenderer(preview, marked, null, DOMPurify, undefined, math);
-    const plantumlRenderer = new PlantUMLRenderer(preview, libraries.peek("plantuml") as unknown as PlantUmlEncoder);
+    const markdownRenderer = new MarkdownRenderer(preview, marked, null, new DompurifyDocumentSanitizer(), undefined, math);
+    const plantumlRenderer = new PlantUMLRenderer(preview, libraries.peek("plantuml") as unknown as PlantUmlEncoderPort);
     const sent = sentCodes(plantumlRenderer);
-    const orchestrator = new RendererOrchestrator(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<HLJSApi>), new EventTurn(), libraries);
+    const orchestrator = new RendererOrchestrator(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>), new EventTurn(), libraries);
     libraries.connect(orchestrator);
     libraries.dispatchPage("coreStarted", {});
     expect(libraries.isSettled()).toBe(true);

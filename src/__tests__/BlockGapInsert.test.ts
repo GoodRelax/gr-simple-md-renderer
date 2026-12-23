@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { trackListeners } from "./helpers/editDom.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import BlockGapInsert from "../js/classes/BlockGapInsert.ts";
 import { CONFIG } from "../js/config.ts";
@@ -260,14 +261,17 @@ describe("AT-GAP-02 the line", () => {
   });
 
   it("should hide on a scroll and remove the listeners on disable()", () => {
+    const listeners = trackListeners();
     t = setup([[20, 60], [80, 120]]);
+    const active = () => listeners.active((target) => target === document || target === window || target === t.preview);
+    expect(active()).toBe(3);
     t.gaps.show(t.gaps.gapAt(100, 70) as GapShown);
     t.preview.dispatchEvent(new Event("scroll"));
     expect(t.gaps.shownGap()).toBeNull();
     t.gaps.disable();
-    move(t.wrappers[0], 100, 70);
-    t.frame();
-    expect(t.gaps.shownGap()).toBeNull();
+    // Why: gapAt gives no gap after disable(), so a listener left behind would show nowhere else.
+    expect(active()).toBe(0);
+    listeners.restore();
   });
 });
 

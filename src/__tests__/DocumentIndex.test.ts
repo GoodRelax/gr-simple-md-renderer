@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import hljs from "highlight.js/lib/common";
-import DOMPurify from "dompurify";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
@@ -61,7 +61,7 @@ beforeEach(() => {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
   lexer = (src) => marked.lexer(src);
-  renderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
+  renderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
   setup();
 });
 
@@ -167,7 +167,7 @@ describe("DocumentIndex (INV-77)", () => {
     blocks[0].before(blockWith(1, "Top"));
     await frame();
     expect(texts()).toEqual(["Top", "A", "B", "C2", "D", "E"]);
-    expect(entriesOf).toHaveBeenCalledTimes(3); // Why: Only the three new blocks are read.
+    expect(entriesOf).toHaveBeenCalledTimes(3); // Why: Reading every block again would cost time that grows with the document.
     const after = entries();
     expect(after[1]).toBe(before[0]);
     expect(after[2]).toBe(before[1]);

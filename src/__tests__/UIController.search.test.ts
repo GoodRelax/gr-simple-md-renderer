@@ -80,6 +80,9 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     await withFile("code.py", "print(1)\n");
     expect(app.searchEl.button.disabled).toBe(false);
     expect(app.searchEl.replaceRow.hidden).toBe(true);
+    expect(app.search.isShown()).toBe(false);
+    keydown(document.body, "f");
+    expect(app.search.isShown()).toBe(true);
   });
 
   it("(b) INV-80 (7): should open Search on Ctrl+F (Mac: Cmd+F) in edit mode only, also from a block editor, and leave the key to the browser outside edit mode (S6)", async () => {
@@ -99,6 +102,14 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     editor.focus();
     const inEditor = keydown(editor, "f", { ctrlKey: true, code: "KeyF" });
     expect(inEditor.defaultPrevented).toBe(true);
+    expect(app.search.isShown()).toBe(true);
+    app.teardown();
+    app = await setupApp({ withSearch: true, isApple: true });
+    await withFile("doc.md", "# A\n\nsome text\n");
+    keydown(document.body, "e");
+    expect(keydown(document.body, "f", { ctrlKey: true, code: "KeyF" }).defaultPrevented).toBe(false);
+    expect(app.search.isShown()).toBe(false);
+    expect(keydown(document.body, "f", { metaKey: true, code: "KeyF" }).defaultPrevented).toBe(true);
     expect(app.search.isShown()).toBe(true);
   });
 
@@ -142,7 +153,7 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
-  it("(d) INV-80 (5)(7), 11-c should apply the open block first on a replace (11-c searchReplaceRequested) as one Undo, leave Ctrl+Z in the box to the box, and let replace follow edit mode (S4)", async () => {
+  it("(d) INV-80 (5)(7), 11-c should apply the open block first on a replace (11-c commitRequested) as one Undo, leave Ctrl+Z in the box to the box, and let replace follow edit mode (S4)", async () => {
     await withFile("doc.md", "# A\n\nsome text\n\nmore text\n");
     keydown(document.body, "f");
     expect(app.searchEl.replaceOne.disabled).toBe(true);
@@ -166,7 +177,7 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     app.searchEl.replaceInput.value = "words";
     app.searchEl.replaceAll.click();
     await settle();
-    expect(dispatch).toHaveBeenCalledWith("searchReplaceRequested", null, expect.any(Function), undefined);
+    expect(dispatch).toHaveBeenCalledWith("commitRequested", null, expect.any(Function), undefined);
     expect(app.orchestrator.getBody()).toBe("# A\n\nsome edited words\n\nmore words\n");
     expect(showToast).toHaveBeenCalledWith(CONFIG.messages.find.replaced(2), expect.anything());
 

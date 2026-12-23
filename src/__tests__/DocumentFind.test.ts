@@ -3,8 +3,8 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import hljs from "highlight.js/lib/common";
-import DOMPurify from "dompurify";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
@@ -116,7 +116,7 @@ beforeEach(() => {
   const markedLib = new Marked();
   markedLib.use(markedKatex({ throwOnError: false }));
   lexer = (src) => markedLib.lexer(src);
-  renderer = new MarkdownRenderer(preview, markedLib, hljs, DOMPurify);
+  renderer = new MarkdownRenderer(preview, markedLib, new HljsColorizer(), new DompurifyDocumentSanitizer());
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.stubGlobal("Highlight", FakeHighlight);
   vi.stubGlobal("CSS", { highlights: new Map() });
@@ -329,14 +329,14 @@ describe("DocumentFind (INV-80)", () => {
     expect(els.count.textContent).toBe(M.stale);
     expect(M.stale).toBe("Down: search again");
     expect(marked()).toBeNull();
-    search.refresh(); // Why: With the same text again the search still waits for Down.
+    search.refresh();
     expect(els.count.textContent).toBe(M.stale);
     key("ArrowDown");
     await frame();
     expect(run).toHaveBeenCalledTimes(1);
     expect(els.count.textContent).toBe(M.count(1, "5"));
 
-    els.regex.click(); // Why: The click turns the query plain again.
+    els.regex.click(); // Why: Only a plain query is searched again by itself (INV-80 (3)).
     type("cat");
     run.mockClear();
     render(`${DOC}\nTwo more cat cat.\n`);

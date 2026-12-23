@@ -18,6 +18,7 @@
 //     (INV-115 (2), spec 5.22.4)
 // The functions here are pure; vite.config.js runs them on the build output.
 
+import { parseAst } from "vite";
 import { DATA_ID_PREFIX, DICTIONARY_NAMES, LIBRARY_NAMES } from "../src/js/libraryNames.ts";
 
 export { DATA_ID_PREFIX };
@@ -97,11 +98,36 @@ export function endsAtItsEndTag(text) {
   return !double;
 }
 
+/** Summary: The pattern shall find the text of a script that escapeScriptData writes another way. */
+const NEEDS_ESCAPE_RE = /<\/script|\0/i;
+
+/**
+ * Summary: The function shall return the texts, as written, of all tagged templates in a syntax tree.
+ * @purity pure
+ * @param {any} tree
+ * @returns {string[]}
+ */
+function taggedTexts(tree) {
+  const texts = [];
+  const nodes = [tree];
+  while (nodes.length > 0) {
+    const node = nodes.pop();
+    if (node.type === "TaggedTemplateExpression") {
+      for (const part of node.quasi.quasis) texts.push(part.value.raw);
+    }
+    for (const value of Object.values(node)) {
+      if (value && typeof value === "object") nodes.push(value);
+    }
+  }
+  return texts;
+}
+
 /**
  * Summary: The function shall return a script's code as the text of a <script> element, with every "</script" written "<\/script" (the same code in a string, a template, a regular expression or a comment, where it can only be).
  * Summary: The function shall write a NUL character of the code as "\x00".
  * Why: The minifier writes "\0" in a string as the character itself, and the HTML parser puts U+FFFD in its place, so the script would be another one than the build hashed for the CSP and the browser would not run it.
  * Why: A backslash before the character has no meaning of its own, so it goes with it.
+ * Why: Only a tagged template (String.raw) reads its text as written, so there the escape would change the value; such a template fails the build.
  * Why: Text that the parser would not end at the element's end tag would take the rest of the page with it, so it fails the build.
  * @purity pure
  * @param {string} code
@@ -109,6 +135,9 @@ export function endsAtItsEndTag(text) {
  * @returns {string}
  */
 export function escapeScriptData(code, name) {
+  if (NEEDS_ESCAPE_RE.test(code) && taggedTexts(parseAst(code)).some((text) => NEEDS_ESCAPE_RE.test(text))) {
+    throw new Error(`${name}: a tagged template (String.raw) holds "</script" or a NUL character, and its escape would change the text`);
+  }
   const text = code
     .replace(/<\/(script)/gi, "<\\/$1")
     .replace(/(\\*)\0/g, (_match, slashes) => `${slashes.slice(slashes.length % 2)}\\x00`);

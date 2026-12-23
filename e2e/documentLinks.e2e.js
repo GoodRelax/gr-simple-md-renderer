@@ -102,6 +102,7 @@ async function openAnchors(page) {
 const belowTop = (locator) => locator.evaluate((el) => Math.round(el.getBoundingClientRect().top - document.querySelector("#preview").getBoundingClientRect().top));
 
 /** Summary: The function shall check that the element is at the place of a jump (8 px below the top; a browser rounds the scroll by up to 1 px). */
+// Why: Every caller has waited for the end of what moves the view, and a view that comes to the place only later would show only here.
 const expectJumpedTo = async (locator) => expect(Math.abs((await belowTop(locator)) - 8)).toBeLessThanOrEqual(1);
 
 test("AT-LNK-15 (INV-126) should go to headings, to an anchor in HTML and into closed details from a link there as the Index does, and keep the address and the history", async ({ page }) => {
@@ -127,6 +128,7 @@ test("AT-LNK-15 (INV-126) should go to headings, to an anchor in HTML and into c
   const byIndex = await belowTop(headings.nth(0));
   await page.locator("#preview").evaluate((el) => (el.scrollTop = 0));
   await link(page, "two").click();
+  // Why: The jump is made in the press itself, and a view that comes to the place only later would show only here.
   expect(Math.abs((await belowTop(headings.nth(0))) - byIndex)).toBeLessThanOrEqual(1);
   // Why: Every jump has ended, so an address or an entry of the history that one of them made stands by now.
   expect(await page.evaluate(() => [window.location.href, window.history.length])).toEqual(before);

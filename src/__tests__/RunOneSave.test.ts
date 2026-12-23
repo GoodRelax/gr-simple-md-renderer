@@ -17,6 +17,7 @@ const NEXT: Record<SaveEvent, Record<SaveOperationState, SaveOperationState | nu
   downloadStarted: { idle: null, preparing: null, writingFile: "idle" },
   writeFailed: { idle: null, preparing: "idle", writingFile: "idle" },
   saveCanceled: { idle: null, preparing: "idle", writingFile: "idle" },
+  replaceRequested: { idle: null, preparing: "preparing", writingFile: "writingFile" },
 };
 const CELLS = Object.entries(NEXT).flatMap(([event, row]) => Object.entries(row).map(([state, next]) => [event, state, next] as [SaveEvent, SaveOperationState, SaveOperationState | null]));
 
@@ -35,11 +36,10 @@ describe("RunOneSave (11-e)", () => {
     expect(oneSave.currentSaveOperationState).toBe(next ?? state);
   });
 
-  it.each(["idle", "preparing", "writingFile"] as const)("AT-SSM-11 (INV-54) should tell in isSaving whether a replace is refused, and change nothing, for replaceRequested x %s", (state) => {
+  it.each(["idle", "preparing", "writingFile"] as const)("AT-SSM-11 (INV-54) should tell in isSaving whether a replace is refused, which the table answers by staying in the state, for replaceRequested x %s", (state) => {
     const oneSave = saveIn(state);
     const entry = saveOperationStateMachine.replaceRequested[state] as { to: string } | null;
     expect(oneSave.isSaving()).toBe(state !== "idle");
     expect(entry?.to ?? null).toBe(state === "idle" ? null : state);
-    expect(oneSave.currentSaveOperationState).toBe(state);
   });
 });

@@ -263,12 +263,38 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   | Package | Version |
   |---------|---------|
   | highlight.js | 11.12.0 -> 11.13.0 |
+  | katex | 0.18.11 -> 0.19.1 (an override in package.json, because marked-katex-extension still says `<0.19`) |
+  | marked | 18.1.0 -> 18.4.4 |
   | es-toolkit (used by mermaid) | 1.49.0 -> 1.54.0 |
   | vite | 8.3.4 -> 8.4.4 |
   | vite-plugin-singlefile | 2.3.3 -> 2.3.4 |
   | vitest | 5.0.3 -> 5.1.2 |
   | jsdom | 28.1.0 -> 29.1.1 (30 and later need Node 24.15) |
 
+  - marked reads Markdown closer to CommonMark and GFM. What you may see:
+    - `www.` addresses become links only at the start of a line, after a
+      space or after `*`, `_`, `~` or `(`, as on GitHub. Before, they did so
+      after any character, for example a Japanese comma.
+    - A line under a list item that holds only `=` is text, not a heading.
+    - An indented line right after a link definition is text, not code.
+    - A line after an empty quote or an empty list item is outside of it.
+    - A table that starts on the line right after a list item or a quote,
+      without an indent, is text. Put an empty line before the table.
+    - In a code block inside a list item, a line without the indent of the
+      item ends the item and its code, and what follows can turn into code.
+      Indent that line.
+    - A repeated link definition is a block of its own in edit mode. Before,
+      a new block near it could only go to the end.
+    - A code span in the text of a link keeps its backslashes.
+    - Bold on a punctuation mark right after italics (`*i***.** text`) shows
+      its `**`. Before, the mark was bold. GRSMD could write such text
+      before; now it does not. Write the italics as `_i_` there.
+    - A link text in brackets that names a link definition can be pasted as
+      it is. Before, the address took its place.
+  - A formula at the start of a line of a paragraph (`$x$`) is drawn. Before,
+    it needed a space before it. From the second line of a paragraph on, two
+    amounts of money (`$90k a year, $ only`) are still text there.
+  - Known limits of the new marked are in the spec, section 5.13.4.
   - Code colors are finer in some languages, for example calls in Python
     and options of shell commands. The 36 languages stay the same.
   - `npm audit`: 1 critical and 3 high findings are gone (vite, es-toolkit,

@@ -522,9 +522,10 @@ export default class CodeEditor {
     this._host.onTextChanged(text);
     // Why: The selection after is read only when needed, because reading it costs WebKit time that grows with the text.
     if (!runEditStep("history", () => (this._history as CodeEditHistory).recordTyping(text, null, null, before))) this._restartHistory(text);
-    if (this._composing && e?.inputType === "insertCompositionText" && typeof e.data === "string") {
-      this._composing.end = this._composing.start + e.data.length;
-    }
+    const composing = this._composing;
+    const typed = e?.data;
+    const isComposedText = composing && e?.inputType === "insertCompositionText" && typeof typed === "string";
+    if (isComposedText) composing.end = composing.start + typed.length;
     if (!runEditStep("layer", () => this._followTyping(e, text, before))) this._hideLayer();
     runEditStep("pause", () => this._scheduleSettle());
   }
@@ -545,7 +546,8 @@ export default class CodeEditor {
     if (!e) return "";
     if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") return "\n";
     if (typeof e.data === "string") return e.data;
-    if (before && typeof e.inputType === "string" && e.inputType.startsWith("insert")) {
+    const isInsertWithoutData = before && typeof e.inputType === "string" && e.inputType.startsWith("insert");
+    if (isInsertWithoutData) {
       return text.slice(before[0], Math.max(before[0], (this._input as HTMLTextAreaElement).selectionEnd));
     }
     return "";
@@ -587,7 +589,8 @@ export default class CodeEditor {
     const next = text.indexOf("\n", at + inserted.length);
     const end = next < 0 ? text.length : next;
     const now = end - start <= CONFIG.codeEdit.typedColorMaxChars;
-    if (!span || (!now && !this._writeInText(span, first, change))) {
+    const isFollowed = span && (now || this._writeInText(span, first, change));
+    if (!isFollowed) {
       this._leaveLayer(lineFeedsIn(inserted) - lineFeedsIn(removed));
       return;
     }
@@ -630,7 +633,8 @@ export default class CodeEditor {
     while (node) {
       if (seen + node.data.length > offset) break;
       const after = walker.nextNode() as Text | null;
-      if (seen + node.data.length === offset && (!node.data.endsWith("\n") || !after)) break;
+      const isPlaceAtNodeEnd = seen + node.data.length === offset && (!node.data.endsWith("\n") || !after);
+      if (isPlaceAtNodeEnd) break;
       seen += node.data.length;
       node = after;
     }
@@ -761,7 +765,8 @@ export default class CodeEditor {
     const oldElements = blocks.slice(span.from, span.to).map(({ el }) => el);
     const coloredPlaces = this._colors?.readColoredPlaces(oldElements);
     this._colors?.releaseChunks(oldElements);
-    if (oldElements.length === 1 && count <= size && (count === 1 || !lines.some(isChunkedLine))) {
+    const canRewriteInPlace = oldElements.length === 1 && count <= size && (count === 1 || !lines.some(isChunkedLine));
+    if (canRewriteInPlace) {
       block.el.innerHTML = blockInnerHtml(lines); // Spec: INV-19.
       block.count = count;
       this._colors?.putChunks([block.el], coloredPlaces as Map<number, Set<number>>, edit);
@@ -920,14 +925,16 @@ export default class CodeEditor {
     }
     const letter = shortcutLetter(e, this._isApple);
     const isRedo = (letter === "z" && e.shiftKey) || (letter === "y" && !e.shiftKey && !this._isApple);
-    if ((letter === "z" && !e.shiftKey) || isRedo) {
+    const isUndo = letter === "z" && !e.shiftKey;
+    if (isUndo || isRedo) {
       e.preventDefault();
       if (e.repeat) return;
       if (isRedo) this.redo();
       else this.undo();
       return;
     }
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const hasModifier = e.ctrlKey || e.metaKey || e.altKey;
+    if (hasModifier) return;
     if (e.key === "Tab") {
       e.preventDefault();
       this._indent(e.shiftKey);
@@ -946,10 +953,10 @@ export default class CodeEditor {
    * @purity semi-pure-immutable
    */
   _foldDirection(e: KeyboardEvent): "fold" | "unfold" | null {
-    const held = this._isApple
-      ? e.metaKey && e.altKey && !e.ctrlKey && !e.shiftKey
-      : e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey;
-    if (!held) return null;
+    const hasMacModifiers = e.metaKey && e.altKey && !e.ctrlKey && !e.shiftKey;
+    const hasOtherModifiers = e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey;
+    const isHeld = this._isApple ? hasMacModifiers : hasOtherModifiers;
+    if (!isHeld) return null;
     if (e.code === "BracketLeft") return "fold";
     if (e.code === "BracketRight") return "unfold";
     return null;

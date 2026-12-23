@@ -1,4 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 vi.mock("../js/utils.ts", async () => {
   const actual = await vi.importActual("../js/utils.ts");
@@ -34,7 +37,7 @@ describe("the wavy lines on the layer (INV-114 (2))", () => {
   const flush = () => frames.splice(0).forEach((fn) => fn());
   const layer = () => wrapper.querySelector(".md-invisible-overlay") as Element;
 
-  it("AT-SPO-01 should draw the marks as .spell-miss, with the text unchanged and transparent and invisible marks beside them", () => {
+  it("AT-SPO-01 should draw the marks as .spell-miss, with the text unchanged and the invisible marks beside them", () => {
     const { overlay } = setup("I recieve\u00a0the langauge");
     overlay.attach();
     overlay.setSpellMarks("I recieve\u00a0the langauge", [{ start: 14, length: 8 }, { start: 2, length: 7 }]);
@@ -57,6 +60,8 @@ describe("the wavy lines on the layer (INV-114 (2))", () => {
     overlay.setSpellMarks("wrongg", [{ start: 0, length: 6 }]);
     flush();
     expect(layer().classList.contains("md-invisible-overlay-spell")).toBe(true);
+    const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../css/style.css"), "utf8");
+    expect(css).toMatch(/\.md-invisible-overlay-spell\s*\{[^}]*overflow:\s*visible/);
     overlay.setSpellMarks("wrongg", []);
     flush();
     expect(layer()).toBeNull();

@@ -8,6 +8,7 @@ import { duplicateTestIds, testIdsOfRoot, testIdsOfSource } from "../../tools/te
 import { CONFIG } from "../js/config.ts";
 import { handCountedLoops } from "./helpers/indexLoops.ts";
 import { listFiles } from "./helpers/listFiles.ts";
+import { read as readModule } from "./helpers/moduleReads.ts";
 import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
 import type { AstNode } from "./helpers/runtimeAst.ts";
 import type { ESTree } from "vite";
@@ -630,8 +631,10 @@ describe("style.css for in-place editing", () => {
       expect(print, sel).toContain(sel);
     }
     expect(ruleBody(print, ".edit-palette")).toMatch(/display:\s*none/);
+    expect(ruleBody(print, ".edit-palette-popover")).toMatch(/display:\s*none/);
     expect(ruleBody(print, "#preview > .md-block-hidden")).toMatch(/display:\s*none/);
-    expect(ruleBody(print, ".md-block-editor")).toMatch(/border:\s*none/);
+    // Why: The frame is an outline (INV-83), a thicker one while the editor has the focus.
+    for (const sel of [".md-block-editor", ".md-block-editor:focus"]) expect(ruleBody(print, sel), sel).toMatch(/outline:\s*none/);
   });
 
   it("should make the block editor border-box and full width with no inner scroll bar (INV-40)", () => {
@@ -757,9 +760,10 @@ describe("style.css: the marks layer has the block editor's text box (INV-70)", 
     expect(layer.border).toBe("0");
   });
 
-  it("AT-STA-09 should give the layer the editor's ground (light and dark) and make the overlaid editor transparent", () => {
+  it("AT-STA-09 should give the layer the editor's ground (light and dark) and transparent text, and make the ground of the overlaid editor transparent", () => {
     expect(declarations(".md-invisible-overlay").background).toBe(declarations(".md-block-editor").background);
     expect(declarations(".dark .md-invisible-overlay").background).toBe(declarations(".dark .md-block-editor").background);
+    expect(declarations(".md-invisible-overlay").color).toBe("transparent");
     expect(declarations(".md-block-editor.md-block-editor-overlaid").background).toBe("transparent");
     // Why: Firefox throws away a textarea's undo history when its position changes, so the layer coming or going must not change it (INV-59).
     expect(declarations(".md-block-editor").position).toBe("relative");
@@ -928,5 +932,89 @@ describe("AT-STA-26 only ranges.ts moves an index by hand (review standard R3 \"
     const found = FILES.flatMap((f) => handCountedLoops(read(f)).map(({ line, names }) => ({ file: rel(f), line, names })));
     expect(found.filter(({ file }) => file === "ranges.ts").length).toBeGreaterThan(0);
     expect(found.filter(({ file }) => file !== "ranges.ts")).toEqual([]);
+  });
+});
+
+/** Summary: The table shall name, for each library, the files of src/js that may import it, as the table of the spec (5.16.7) does. */
+const LIBRARY_FILES: Record<string, string[]> = {
+  dompurify: ["classes/DompurifyDiagramSanitizer.ts", "classes/DompurifyDocumentSanitizer.ts", "sharedPackages.ts"],
+  "highlight.js": ["classes/HljsColorizer.ts"],
+  katex: ["lazy/dev.ts", "lazy/katex.ts", "lazyMath.ts", "main.ts"],
+  marked: ["classes/MarkdownRenderer.ts", "lazyMath.ts", "longTextRules.ts", "main.ts", "nestingLimit.ts", "sharedPackages.ts"],
+  "marked-katex-extension": ["lazyMath.ts", "main.ts"],
+  mermaid: ["classes/MermaidFrame.ts", "lazy/mermaid.ts", "libraryNames.ts"],
+  "plantuml-encoder": ["classes/PlantUmlTextEncoder.ts"],
+};
+
+/** Summary: The function shall return the npm packages that a source imports, by their name or by a path into node_modules, without the paths inside them and without the modules that the build makes. */
+function librariesOf(source: string): string[] {
+  const isLibrary = (specifier: string) => !/^(?:\.|grsmd-)/.test(specifier);
+  const specifiers = readModule(source).imports.map((specifier) => specifier.replace(/^.*\/node_modules\//, ""));
+  return [...new Set(specifiers.filter(isLibrary).map((specifier) => (/^(?:@[^/]+\/)?[^/]+/.exec(specifier) as RegExpExecArray)[0]))].sort();
+}
+
+describe("AT-STA-29 only the files that the spec names import a library (5.16.7)", () => {
+  it("AT-STA-29a should find in the check the library of a value, a type, a run-time and a passed-on import and of a path into node_modules, and skip the app's own files and the modules of the build", () => {
+    const source = [
+      'import hljs from "highlight.js/lib/common";',
+      'import type { Marked } from "marked";',
+      'const load = () => import("mermaid");',
+      'export { sanitize } from "@scope/dompurify/dist/a.js";',
+      'type Katex = typeof import("katex");',
+      'import d from "../../node_modules/plantuml-encoder/dist/plantuml-encoder.js";',
+      'import a from "./a.ts"; import b from "../b.ts"; import c from "grsmd-worker-source";',
+    ].join("\n");
+    expect(librariesOf(source)).toEqual(["@scope/dompurify", "highlight.js", "katex", "marked", "mermaid", "plantuml-encoder"]);
+  });
+
+  it("AT-STA-29b should find each library in exactly the files of the table", () => {
+    const found: Record<string, string[]> = {};
+    for (const file of FILES) for (const library of librariesOf(read(file))) (found[library] ??= []).push(rel(file));
+    for (const files of Object.values(found)) files.sort();
+    expect(found).toEqual(LIBRARY_FILES);
+  });
+});
+
+// Section: imports that lead back (AT-STA-30)
+
+/** Summary: The function shall return the files that an import, of a value or of a type, leads back to themselves. */
+function filesInCircles(imports: ReadonlyMap<string, readonly string[]>): string[] {
+  const reachedFrom = (file: string) => {
+    const reached = new Set<string>();
+    const queue = [...(imports.get(file) ?? [])];
+    for (const next of queue) {
+      if (reached.has(next)) continue;
+      reached.add(next);
+      queue.push(...(imports.get(next) ?? []));
+    }
+    return reached;
+  };
+  return [...imports.keys()].filter((file) => reachedFrom(file).has(file));
+}
+
+describe("AT-STA-30 no import leads back to its own file, types included (R2 CA, 5.16)", () => {
+  it("AT-STA-30a should find a circle of one, two and three files, and pass two ways to one file", () => {
+    const graph = (edges: Record<string, string[]>) => new Map(Object.entries(edges));
+    expect(filesInCircles(graph({ a: ["a"], b: ["a"] }))).toEqual(["a"]);
+    expect(filesInCircles(graph({ a: ["b"], b: ["a"], c: ["a"] }))).toEqual(["a", "b"]);
+    expect(filesInCircles(graph({ a: ["b"], b: ["c"], c: ["a"], d: [] }))).toEqual(["a", "b", "c"]);
+    expect(filesInCircles(graph({ a: ["b", "c"], b: ["d"], c: ["d"], d: [] }))).toEqual([]);
+  });
+
+  // Why: The library script hands over a DiagramDrawer, so the names of the libraries know the type of the frame, which takes one name from there; only a type leads back.
+  const KNOWN_CIRCLE = ["classes/MermaidFrame.ts", "libraryNames.ts"];
+
+  it("AT-STA-30b should find no file of src/js in a circle but the known two", () => {
+    const importsOf = (file: string) => {
+      const found: string[] = [];
+      for (const node of parseAst(read(file), { lang: "ts" }).body) {
+        const source = "source" in node && node.source ? (node.source as { value: string }).value : "";
+        if (source.startsWith(".")) found.push(rel(resolve(dirname(file), source)));
+      }
+      return found;
+    };
+    const imports = new Map(FILES.map((file) => [rel(file), importsOf(file)]));
+    expect(imports.get("main.ts")).toContain("classes/UIController.ts");
+    expect(filesInCircles(imports)).toEqual(KNOWN_CIRCLE);
   });
 });

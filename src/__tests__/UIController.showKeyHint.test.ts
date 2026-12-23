@@ -173,26 +173,19 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
     ctrl.showKeyHint("code");
     document.dispatchEvent(new Event("touchmove", { bubbles: true }));
 
-    // Why: After the dismiss, _clearKeyHintDismiss should have removed all listeners.
-    expect(previewRemove).toHaveBeenCalledWith(
-      "scroll",
-      expect.any(Function),
-    );
-    expect(docRemove).toHaveBeenCalledWith(
-      "touchmove",
-      expect.any(Function),
-    );
+    expect(previewRemove).toHaveBeenCalledWith("scroll", expect.any(Function));
+    for (const type of ["keydown", "click", "touchmove"]) expect(docRemove).toHaveBeenCalledWith(type, expect.any(Function));
   });
 
-  it("should not double-fire, so that a preview scroll then touchmove is harmless", () => {
+  it("should dismiss only once, so that a touchmove after a preview scroll writes nothing to the hint", () => {
     const ctrl = createController();
     ctrl.showKeyHint("markdown");
 
     mockElements.preview.dispatchEvent(new Event("scroll"));
     expect(mockElements.keyHint.style.opacity).toBe("0");
 
-    // Why: A second dismiss event should not throw or cause issues.
+    mockElements.keyHint.style.opacity = "0.5"; // Why: A second dismiss would write 0 over it.
     document.dispatchEvent(new Event("touchmove", { bubbles: true }));
-    expect(mockElements.keyHint.style.opacity).toBe("0");
+    expect(mockElements.keyHint.style.opacity).toBe("0.5");
   });
 });

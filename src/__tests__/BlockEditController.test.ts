@@ -36,7 +36,7 @@ function openBlock(pred: (block: MarkdownBlock) => boolean) {
 }
 
 describe("AT-BEC opening the editor (INV-29)", () => {
-  it("AT-BEC-01 should open a textarea at the paragraph's place with the raw text, focused, monospace, on a click on it", async () => {
+  it("AT-BEC-01 should open a textarea at the paragraph's place with the raw text, focused, on a click on it", async () => {
     s = await setupEdit(DOC);
     const { el } = s.block(isPara("Hello"));
     tap(el.firstElementChild as HTMLElement);
@@ -47,7 +47,6 @@ describe("AT-BEC opening the editor (INV-29)", () => {
     expect(el.contains(ta)).toBe(true);
     expect(ta.value).toBe("Hello world.");
     expect(document.activeElement).toBe(ta);
-    expect(ta.classList.contains("md-block-editor")).toBe(true); // Why: The font comes from the CSS rule (staticChecks).
     expect(s.bec.isEditing()).toBe(true);
   });
 
@@ -327,7 +326,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     target.remove();
   });
 
-  it.each(["editor", "palette", "popover"])("AT-BEC-11 should not commit and should keep focus and selection on pointerdown on the %s", async (which) => {
+  it.each(["editor", "palette", "popover"])("AT-BEC-11 should not commit and should leave the open editor and its selection alone on pointerdown on the %s", async (which) => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
@@ -470,7 +469,7 @@ describe("AT-BEC keys in the editor (INV-27, INV-28, INV-53)", () => {
     expect(ta.value).toBe("Hello changed.");
   });
 
-  it("AT-BEC-15b should cancel again on Esc after compositionend", async () => {
+  it("AT-BEC-15b should close the editor on Esc again after compositionend", async () => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     ta.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
@@ -854,9 +853,13 @@ describe("AT-BEC-37 the mousedown that the browser sends after a tap (INV-131)",
     tap(paraOf("Hello"));
     expect(s.editor()).not.toBeNull();
     expect(isStopped(s.preview)).toBe(false);
-    tap(paraOf("Third"), { pointerType: "touch" });
-    pointer(s.preview, "pointerdown", { pointerType: "mouse", button: 2 });
-    expect(isStopped(s.preview)).toBe(false);
+    for (const [start, press] of [["Third", { pointerType: "mouse", button: 2 }], ["Hello", { pointerType: "touch" }], ["Third", { pointerType: "pen" }]] as const) {
+      tap(paraOf(start), { pointerType: "touch" });
+      expect(s.editor().value.startsWith(start)).toBe(true);
+      pointer(s.preview, "pointerdown", press);
+      expect(isStopped(s.preview), press.pointerType).toBe(false);
+      pointer(s.preview, "pointercancel", press);
+    }
   });
 
   it("should leave alone a finger that moved (a scroll) or a tap that opens nothing", async () => {

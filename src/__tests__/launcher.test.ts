@@ -230,7 +230,7 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
     }
     expect(seen).toHaveLength(1);
     await new Promise((resolve) => setTimeout(resolve, 1000));
-    expect(copies(dir)).toEqual(seen); // Why: The copy is still there while the launcher waits.
+    expect(copies(dir)).toEqual(seen);
     expect(stdout).not.toContain("Deleted the temporary copy");
     expect(await ended).toBe(0);
     expect(Date.now() - started).toBeGreaterThanOrEqual(3000);
@@ -249,7 +249,7 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
     const result = run(shell, dir, ["a.md", "-NoStart", "-KeepSeconds", "0"]);
     expect(result.status).toBe(0);
     expect(copies(dir).sort()).toEqual([future, ...others].sort());
-    // Why: The swept copy is told, and only that one (FR-L31).
+    // Why: The swept copy is told, and only that one (FR-L31); a sweep after the write would take this run's own copy too, which is kept for 0 s.
     expect(result.stdout.split(/\r?\n/).filter((l) => l.startsWith("Deleted an old temporary copy: "))).toEqual([`Deleted an old temporary copy: ${join(tempOf(dir), past)}`]);
   }, RUN_TIMEOUT);
 

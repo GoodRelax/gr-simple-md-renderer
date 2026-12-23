@@ -220,6 +220,18 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     expect([app.codeEdit.isEditing(), app.codeEdit.currentText(), app.preview.textContent?.includes("111")]).toEqual([false, EDITED, true]);
   });
 
+  it("AT-UI-132 (INV-137 (5), 11-h) should keep the editor open with its text when the palette could not show while the document cannot take the text", async () => {
+    await openForEditing();
+    BREAKS["the text of the document"]();
+    typeIn(EDITED);
+    app.ui.turn.run(() => app.codeEdit.leaveWithoutPalette());
+    expect([textarea()?.value, app.codeEdit.isEditing(), uncaught]).toEqual([EDITED, true, []]);
+    expect(logged.mock.lastCall).toEqual(['Step "edit mode" of an edit in the code editor failed:', "Error"]);
+    vi.restoreAllMocks();
+    app.ui.turn.run(() => app.codeEdit.leaveWithoutPalette());
+    expect([app.codeEdit.isEditing(), app.codeEdit.currentText()]).toEqual([false, EDITED]);
+  });
+
   it("AT-UI-130 (INV-137 (5), 11-h) should stop a Reload and keep the editor with its text while the document cannot take the text", async () => {
     await openForEditing();
     BREAKS["the text of the document"]();
