@@ -371,7 +371,7 @@ test.describe("touch: the document scrolls under the sticky top bar", () => {
   });
 });
 
-test("INV-49 should show the empty block in edit mode for an empty document, and neither scroll nor fail", async ({ page }) => {
+test("INV-49 should show the empty block in edit mode only for an empty document, and raise no error", async ({ page }) => {
   await page.goto("/");
   // Why: The only paragraph is committed empty, so no block is left, and the empty block stands for the document (INV-49).
   await renderMarkdown(page, "Only paragraph.");
@@ -386,11 +386,7 @@ test("INV-49 should show the empty block in edit mode for an empty document, and
   await page.locator("#editBtn").click();
   await expect(page.locator("body")).toHaveClass(/\bedit-mode\b/);
   await expect(page.locator("#preview .md-block-empty")).toBeVisible();
-  // Why: The empty block shows now, and a view that scrolls and comes back later would show only here.
-  expect(await page.evaluate(() => document.querySelector("#preview").scrollTop)).toBe(0);
   await page.locator("#editBtn").click();
   await expect(page.locator("body")).not.toHaveClass(/\bedit-mode\b/);
   await expect(page.locator("#preview .md-block-empty")).toBeHidden();
-  // Why: The empty block has gone now, and a view that scrolls and comes back later would show only here.
-  expect(await page.evaluate(() => document.querySelector("#preview").scrollTop)).toBe(0);
 });

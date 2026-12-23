@@ -74,6 +74,7 @@ function hoverTitle() {
 
 describe("the [Save] button (INV-105)", () => {
   it("AT-LAUNCH-37a should put the full path of a launched document on the clipboard and then open the save dialog with the file name", async () => {
+    clipboard = { writeText: vi.fn(async () => void access.calls.push("writeText")) };
     await start();
     await launch("# A\n", "note.md", FULL_PATH);
     expect(app.elements.saveBtn.disabled).toBe(false);
@@ -81,7 +82,7 @@ describe("the [Save] button (INV-105)", () => {
     app.elements.saveBtn.click();
     await settle();
     expect(clipboard.writeText).toHaveBeenCalledWith(FULL_PATH);
-    expect(access.calls[0]).toBe("startSavePicker:note.md");
+    expect(access.calls.slice(0, 2)).toEqual(["writeText", "startSavePicker:note.md"]);
   });
 
   it("AT-LAUNCH-37b should offer no path and show the plain tooltip when the document has its file after the first save", async () => {

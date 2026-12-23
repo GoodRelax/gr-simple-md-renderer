@@ -32,6 +32,8 @@ test.describe("guard check", () => {
   });
 
   test("INV-01 should record an external request in externalRequests and abort it", async ({ page, externalRequests }) => {
+    const failed = [];
+    page.on("requestfailed", (request) => failed.push(request.url()));
     await page.goto("/");
     const url = "https://example.com/e2e-route-check.png";
     await page.evaluate((src) => {
@@ -40,5 +42,6 @@ test.describe("guard check", () => {
       document.body.appendChild(img);
     }, url);
     await expect.poll(() => externalRequests).toContain(url);
+    await expect.poll(() => failed).toContain(url);
   });
 });

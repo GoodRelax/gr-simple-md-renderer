@@ -87,7 +87,7 @@ function expectMarkdownKept(handle: FakeFileHandle) {
   expect(app.orchestrator.getBody()).toBe("# Kept\n\nChanged.\n");
   expect((app.preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("Kept");
   expect((app.documents.location as DocumentLocation).fileHandle).toBe(handle);
-  expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE); // Why: The document is still unsaved.
+  expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
   expect(window.confirm).not.toHaveBeenCalled(); // Why: The file is refused before the unsaved question.
   expect(toasts()).not.toContain(CONFIG.messages.edit.reloadFailed);
 }
@@ -96,11 +96,11 @@ describe("AT-FT-17 INV-18 (1), INV-21 Reload: a Markdown file now over 5 MB is r
   it("should show the tooLarge alert, not read the text, and keep the document, its save target and the unsaved state", async () => {
     const handle = await openUnsavedMarkdown();
     handle.state.content = [tooBig()];
-    const text = vi.spyOn(Blob.prototype, "text");
+    const read = vi.spyOn(Blob.prototype, "arrayBuffer");
     await app.ui.handleReload();
     await settle();
     expect(window.alert).toHaveBeenCalledWith(messages.tooLarge);
-    expect(text).not.toHaveBeenCalled(); // Why: The size is checked before the read.
+    expect(read).not.toHaveBeenCalled(); // Why: The size is checked before the read.
     expectMarkdownKept(handle);
   });
 });
@@ -127,7 +127,7 @@ describe("AT-FT-19 INV-18 (5), INV-21 Reload: a Markdown file whose text now hol
     handle.state.content = ["# New\n"];
     await app.ui.handleReload();
     await settle();
-    expect(window.confirm).toHaveBeenCalledTimes(1); // Why: The unsaved question is asked, then the reload runs.
+    expect(window.confirm).toHaveBeenCalledTimes(1);
     expect((app.preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("New");
   });
 });
@@ -268,7 +268,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     app.sourceFileRenderer.reload.mockImplementation(async (isCurrent, readText) =>
       reload(isCurrent, async (file: File) => {
         await drop(content, name); // Why: The drop asks about the unsaved code (OK).
-        if (name.endsWith(".js")) keydown(document.body, "e"); // Why: The new code document is edited.
+        if (name.endsWith(".js")) keydown(document.body, "e");
         vi.mocked(window.confirm).mockClear();
         return readText(file);
       }),

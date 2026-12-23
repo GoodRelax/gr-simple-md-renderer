@@ -56,14 +56,12 @@ describe("AT-BCM-02 renderedPlaceFor: the inverse of sourceOffsetFor", () => {
     ["- one\n- two words", "one\ntwo words", "list"],
     ["```\nx = 1\ny = 2\n```", "x = 1\ny = 2\n", "code"],
   ])("should bring every caret in the rendered text back to the same place for %j", (source, rendered, type) => {
-    let count = 0;
     for (let i = 0; i <= rendered.length; i++) {
       const before = rendered.slice(0, i);
-      count = before.replace(/\s/g, "").length;
+      const count = before.replace(/\s/g, "").length;
       const afterSpace = before.length === 0 || /\s$/.test(before);
-      const offset = M.sourceOffsetFor(source, rendered, type, count, afterSpace);
-      const place = M.renderedPlaceFor(source, rendered, type, offset);
-      expect(place.count, `caret at ${i}`).toBe(count);
+      const offset = M.sourceOffsetFor(source, rendered, type, count, afterSpace, i); // Why: A click gives the caret's index too.
+      expect(M.renderedPlaceFor(source, rendered, type, offset), `caret at ${i}`).toEqual({ count, afterSpace });
     }
   });
 
@@ -158,6 +156,11 @@ describe("AT-BCM-06 a code block shows its source as it is: the offset is found 
     expect(M.renderedPlaceFor(source, rendered, "code", 6)).toEqual({ count: 0, afterSpace: true });
     expect(M.renderedPlaceFor(source, rendered, "code", source.indexOf("// two"))).toEqual({ count: 9, afterSpace: true });
     expect(M.renderedPlaceFor(source, rendered, "code", source.indexOf(" = 2"))).toEqual({ count: 24, afterSpace: false });
+    for (let index = 0; index <= rendered.length; index++) {
+      const before = rendered.slice(0, index);
+      const place = { count: before.replace(/\s/g, "").length, afterSpace: index === 0 || /\s$/.test(before) };
+      expect(M.renderedPlaceFor(source, rendered, "code", 6 + index), `index ${index}`).toEqual(place);
+    }
   });
 });
 
@@ -213,7 +216,7 @@ describe("AT-BCM-09 the editor measures the caret's line by the same character a
 describe("AT-BCM-10 the match reads no more of the shown text than it needs (INV-84)", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("a caret near the start of a long code block reads the shown characters up to the place and a few after it", () => {
+  it("should read, for a caret near the start of a long code block, the shown characters up to the place and a few after it", () => {
     const shown = "word ".repeat(20_000);
     const source = `\`\`\`\n${shown}\`\`\``;
     const reads = vi.spyOn(String.prototype, "charCodeAt");

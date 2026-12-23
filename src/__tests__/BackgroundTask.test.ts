@@ -308,7 +308,7 @@ describe("BackgroundTask (11-j)", () => {
     const { release } = startScriptWorker(["first()", "second() // end"]);
     expect(started).toHaveBeenCalledWith("blob:1");
     expect(made[0].type).toBe("text/javascript");
-    expect(made[0].size).toBe("first()\n;\nsecond() // end".length);
+    expect(new TextDecoder().decode(await made[0].arrayBuffer())).toBe("first()\n;\nsecond() // end");
     expect(revoked).toEqual([]);
     release();
     expect(revoked).toEqual(["blob:1"]);

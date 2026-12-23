@@ -193,7 +193,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     gate.resolve();
     await Promise.all([p1, p3]);
     const renders = t.markdownRenderer.replaceBlocks.mock.calls;
-    expect(renders.length).toBeLessThanOrEqual(3);
+    expect(renders).toHaveLength(2); // Why: The first render was at work already, and the two commits after it share one.
     expect(renders.at(-1)?.[1]).toBe(t.orchestrator.getModel());
     const lastRestores = t.scrollManager.restoreAnchor.mock.calls.slice(-2);
     for (const [, el] of lastRestores) expect(el).toBe(t.elements.get(lastAnchorId));
@@ -267,14 +267,14 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     await t.orchestrator.undoLastCommit();
     expect(t.orchestrator.getBody()).toBe("A\n\nB\n\nC\n");
     expect(t.orchestrator.canUndo()).toBe(false);
-    await t.orchestrator.undoLastCommit(); // Why: With nothing left there is no change.
+    await t.orchestrator.undoLastCommit();
     expect(t.orchestrator.getBody()).toBe("A\n\nB\n\nC\n");
     await t.orchestrator.redoLastCommit();
     expect(t.orchestrator.getBody()).toBe("A2\n\nB\n\nC\n");
     await t.orchestrator.redoLastCommit();
     expect(t.orchestrator.getBody()).toBe("A2\n\nB\n\nC2\n");
     expect(t.orchestrator.canRedo()).toBe(false);
-    await t.orchestrator.redoLastCommit(); // Why: Nothing is left.
+    await t.orchestrator.redoLastCommit();
     expect(t.orchestrator.getBody()).toBe("A2\n\nB\n\nC2\n");
     expect(t.orchestrator.canUndo()).toBe(true);
   });
@@ -307,14 +307,18 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     expect(t.orchestrator.canRedo()).toBe(true);
     await t.orchestrator.commitBlock(t.idOf("B"), "B2");
     expect(t.orchestrator.canRedo()).toBe(false);
-    await t.orchestrator.undoLastCommit();
-    expect(t.orchestrator.canRedo()).toBe(true);
+    const records = () => [t.orchestrator.canUndo(), t.orchestrator.canRedo()];
+    const fillBothRecords = async (texts: string[]) => {
+      for (const text of texts) await t.orchestrator.commitBlock(t.ids()[0], text);
+      await t.orchestrator.undoLastCommit();
+      expect(records()).toEqual([true, true]);
+    };
+    await fillBothRecords(["One", "Two"]);
     await t.orchestrator.renderAll();
-    expect([t.orchestrator.canUndo(), t.orchestrator.canRedo()]).toEqual([false, false]);
-    await t.orchestrator.commitBlock(t.idOf("C"), "C2");
-    await t.orchestrator.undoLastCommit();
+    expect(records()).toEqual([false, false]);
+    await fillBothRecords(["Three", "Four"]);
     t.orchestrator.clearDocument();
-    expect([t.orchestrator.canUndo(), t.orchestrator.canRedo()]).toEqual([false, false]);
+    expect(records()).toEqual([false, false]);
   });
 
   it("AT-ORC-09d should keep the id counter in a redone model: ids given after it are larger than every id before (R4)", async () => {
@@ -536,7 +540,7 @@ describe("AT-ORC-T table commits (INV-42 / 46 / 47 / 48, INV-62)", () => {
     const before = t.orchestrator.getModel();
     const plan = t.orchestrator.planTableReplace(id, "| a | b |\n| --- | --- |\n| 1x | 2 |") as BlockChange & { keptId: boolean } & { base: MarkdownBlockModel };
     expect(plan.keptId).toBe(true);
-    expect(t.orchestrator.getModel()).toBe(before); // Why: Planning changes nothing.
+    expect(t.orchestrator.getModel()).toBe(before);
     t.orchestrator.replaceTableBlock(id, plan);
     expect(t.orchestrator.getModel()).toBe(plan.model);
     expect(tableId(t)).toBe(id);
@@ -565,7 +569,7 @@ describe("AT-ORC-T table commits (INV-42 / 46 / 47 / 48, INV-62)", () => {
     t.orchestrator.replaceTableBlock(id, commit);
     t.orchestrator.replaceTableBlock(id, op);
     expect(t.orchestrator.getBody()).toContain("|   |   |");
-    t.orchestrator.undoLastCommit(); // Why: This undoes the operation only.
+    t.orchestrator.undoLastCommit();
     expect(t.orchestrator.getBody()).toContain("| 9 | 2 |\n\nEnd");
   });
 
@@ -578,7 +582,7 @@ describe("AT-ORC-T table commits (INV-42 / 46 / 47 / 48, INV-62)", () => {
     expect(t.orchestrator.writeHeldInterior(id, write)).toBe(false); // Why: The block is not held.
     expect(write).not.toHaveBeenCalled();
     t.orchestrator.holdBlock(id);
-    expect(t.orchestrator.writeHeldInterior(t.idOf("End"), write)).toBe(false); // Why: This is another block.
+    expect(t.orchestrator.writeHeldInterior(t.idOf("End"), write)).toBe(false);
     expect(t.orchestrator.writeHeldInterior(id, write)).toBe(true);
     expect(write).toHaveBeenCalledTimes(1);
     expect(markWrittenInPlace).toHaveBeenCalledWith(expect.objectContaining({ id }), (t.orchestrator.getModel() as MarkdownBlockModel).links);
@@ -709,7 +713,6 @@ describe("AT-ORC-R holdReadingPosition (5.1, PRT-X08, INV-46)", () => {
       await flush();
       // Why: The block's top moved with the place (-22), and the caret line, 30 px below it in the editor, is 7 px below it in the rendered block.
       expect(t.scrollManager.restoreAnchor.mock.lastCall?.[0]).toEqual({ offsetTop: 100 - 22 + 30 - 7 });
-      // Why: The place is found once for the rendered block and then reused.
       expect(placeOfLine).toHaveBeenCalledTimes(1);
     } finally {
       placeOfLine.mockRestore();

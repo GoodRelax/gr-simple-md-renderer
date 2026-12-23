@@ -40,9 +40,14 @@ describe("DiskChangeNotice (INV-112)", () => {
     await t.notice.checkNow();
     expect(t.deps.check.inspect).toHaveBeenCalledWith(t.target.fileHandle, t.target.baselineBytes);
     expect(t.deps.notify.mock.calls).toEqual([[t.target]]); // Spec: INV-112.
+    // Why: An event that comes during a check is dropped (INV-112 (3)), so each event comes after the check before it has ended.
+    const checkEnded = () => new Promise((resolve) => setTimeout(resolve, 0));
     t.env.fire("focus");
+    await checkEnded();
+    expect(t.deps.check.inspect).toHaveBeenCalledTimes(2);
     t.env.fire("visibilitychange");
-    await vi.waitFor(() => expect(t.deps.check.inspect).toHaveBeenCalledTimes(2));
+    await checkEnded();
+    expect(t.deps.check.inspect).toHaveBeenCalledTimes(3);
   });
 
   it("AT-DCN-02 (INV-112 (4)) should tell the same version on disk once, and a new version again", async () => {

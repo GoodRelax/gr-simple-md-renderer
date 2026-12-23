@@ -151,25 +151,45 @@ describe("AT-UI-70 INV-47 a large body is not written into #editor on every comm
 
   it("should defer Undo and insert the same way, and write the current body on a later focus", async () => {
     await withDocument();
+    // Why: After two commits and one undo the body is neither the old text of #editor nor the one before the undo.
     commit("Hello", "Hello changed.");
+    commit("Second", "Second changed.");
     app.ui._runPaletteCommand("undo");
-    expect(app.orchestrator.getBody()).toBe(DOC);
-    app.elements.editor.focus();
+    expect(app.orchestrator.getBody()).toBe(COMMITTED);
     expect(app.elements.editor.value).toBe(DOC);
+    app.elements.editor.focus();
+    expect(app.elements.editor.value).toBe(COMMITTED);
+    app.elements.editor.blur();
+    app.ui._runPaletteCommand("insertMathBox");
+    const inserted = app.orchestrator.getBody();
+    expect(inserted.length).toBeGreaterThan(COMMITTED.length);
+    expect(app.elements.editor.value).toBe(COMMITTED);
+    app.elements.editor.focus();
+    expect(app.elements.editor.value).toBe(inserted);
   });
 
   it("should read the model in the INV-56 check while #editor is stale, so that an old empty-looking #editor does not ask", async () => {
     await withDocument();
     commit("Hello", "Hello changed.");
-    expect(app.ui.topEditor.text()).toBe(COMMITTED);
+    app.elements.editor.value = ""; // Why: A document that was empty before a large change leaves #editor empty, and no input event comes.
+    await app.ui.handleRender("light");
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(app.orchestrator.getBody()).toBe(COMMITTED);
   });
 
-  it("should write #editor on a new document (drop) or Clear and end the stale state", async () => {
+  const NEXT = "# Next\n\nA document over the limit.\n";
+  it.each([
+    ["a new document (drop)", () => void document.dispatchEvent(dropEvent(new File([NEXT], "next.md", { lastModified: 1000 }))), NEXT],
+    ["Clear", () => app.ui.doClear(), ""],
+  ])("should write #editor on %s and end the stale state", async (_name, replace, text) => {
     await withDocument();
     commit("Hello", "Hello changed.");
-    app.ui.doClear();
+    replace();
     await settle();
-    expect(app.elements.editor.value).toBe("");
-    expect(app.ui.topEditor.text()).toBe("");
+    expect(app.elements.editor.value).toBe(text);
+    // Why: Only a stale #editor refuses an input that comes with no focus.
+    const e = new InputEvent("beforeinput", { inputType: "insertText", data: "x", bubbles: true, cancelable: true });
+    app.elements.editor.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
   });
 });

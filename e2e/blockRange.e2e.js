@@ -275,6 +275,8 @@ test("INV-74 (2) should stop the release's default (no Edge mini menu) and let t
   await page.mouse.move(svg.x + svg.width / 2, svg.y + svg.height / 2);
   await page.mouse.down();
   await page.mouse.move(svg.x + svg.width / 2 + 40, svg.y + svg.height / 2 + 10, { steps: 4 });
+  // Why: This diagram has no room to move, so only the hand of the pan shows that the drag pans.
+  await expect(page.locator("#preview .mermaid").first()).toHaveCSS("cursor", "grabbing");
   await page.mouse.up();
   // Why: takeUps empties the list, and a selection that goes away later would hide that the pan made one.
   expect(await takeUps()).not.toContain(true);

@@ -86,6 +86,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     type("a\nb\nc\n");
     expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
     expect(keydown(textarea(), "Escape").defaultPrevented).toBe(true);
+    expect(document.activeElement).not.toBe(textarea());
     expect(app.codeEdit.isEditing()).toBe(true);
     keydown(document.body, "e");
     expect([app.codeEdit.isEditing(), app.ui.palette.isShown(), document.body.classList.contains("code-edit")]).toEqual([false, false, false]);
@@ -207,7 +208,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     await drop(le, "x.txt");
     expect(alert).not.toHaveBeenCalled();
     expect([app.codeEdit.currentText(), (app.codeEdit.fileInfo() as { encoding: string; bom: boolean; lineEndingMode: string }).encoding]).toEqual(["a\n", "utf-16le"]);
-    await drop(Uint8Array.from([0x61, 0x00, 0x62]), "y.txt");
+    await drop(le.slice(2), "y.txt");
     expect(alert).toHaveBeenCalledWith(CONFIG.fileDrop.messages.binaryFile);
     expect(app.codeEdit.currentText()).toBe("a\n");
   });
@@ -226,6 +227,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     keydown(document.body, "Escape");
     expect([(app.ui.codeCommands as CodeCommandPalette).isShown(), app.search.isShown(), app.index.isShown()]).toEqual([false, true, true]);
     keydown(document.body, "Escape");
+    expect([app.search.isShown(), app.index.isShown()]).toEqual([false, true]);
     keydown(document.body, "Escape");
     expect([app.search.isShown(), app.index.isShown(), app.codeEdit.isEditing(), app.ui.palette.isShown()]).toEqual([false, false, true, true]);
   });
@@ -299,14 +301,16 @@ describe("UIController: JSON fold keys and the command palette (INV-92)", () => 
 });
 
 describe("UIController: code edit behaviour of the spec without a test before (INV-14, INV-58, INV-91, INV-92; review L22)", () => {
-  it("AT-UI-103 (INV-92 (4)) should take a held Ctrl+Left on the page and fold once, and not take it during IME composition", async () => {
+  it("AT-UI-103 (INV-92 (4)) should take a held Ctrl+Left and Ctrl+Right on the page and fold once, and not take Ctrl+Left during IME composition", async () => {
     await start();
     await drop(JSON_TEXT, "a.json");
     expect(keydown(document.body, "ArrowLeft", { ctrlKey: true, isComposing: true }).defaultPrevented).toBe(false);
     expect(lines().join("\n")).toBe(JSON_TEXT);
     keydown(document.body, "ArrowLeft", { ctrlKey: true });
-    expect(keydown(document.body, "ArrowRight", { ctrlKey: true, repeat: true }).defaultPrevented).toBe(true);
-    expect(lines().join("\n")).toBe(JSON_FOLDED);
+    for (const key of ["ArrowLeft", "ArrowRight"]) {
+      expect(keydown(document.body, key, { ctrlKey: true, repeat: true }).defaultPrevented, key).toBe(true);
+      expect(lines().join("\n"), key).toBe(JSON_FOLDED);
+    }
   });
 
   it("AT-UI-104 (5.19.7, INV-14) should leave e and p typed in the editor as characters (edit mode and the command palette stay as they are)", async () => {
@@ -396,11 +400,11 @@ describe("UIController: the Index and Search of a code file (INV-91, INV-80)", (
   it("AT-UI-97b (INV-80 (5)) should make Replace follow the palette's own paths around the code edit mode (the view switch, Esc, Clear; beta7 fix)", async () => {
     await start();
     await drop("# A\n\nsome text\n", "a.md");
-    keydown(document.body, "e"); // Why: This starts the Markdown edit mode.
+    keydown(document.body, "e");
     expect(app.searchEl.replaceOne.disabled).toBe(false);
     await drop("cat dog\n", "a.txt"); // Why: The switch to the code view hides the palette (11-c viewSwitchedToCode).
     expect([app.ui.palette.isShown(), app.searchEl.replaceOne.disabled]).toEqual([false, true]);
-    keydown(document.body, "e"); // Why: This starts the code edit mode.
+    keydown(document.body, "e");
     expect(app.searchEl.replaceOne.disabled).toBe(false);
     keydown(document.body, "Escape"); // Why: The code edit mode stays at Esc (SC-27).
     expect([app.codeEdit.isEditing(), app.searchEl.replaceOne.disabled]).toEqual([true, false]);
@@ -489,23 +493,42 @@ describe("UIController: the open checks of a dropped file (INV-18; owner rulings
   });
 });
 
-// Spec: INV-80 (4), INV-127 (1), AT-UI-113.
-it("AT-UI-113 should tell Search when the code view is drawn again with its late colors, so that it marks the current match again", async () => {
-  await start();
-  await drop("a = 1\n", "a.py");
-  const refresh = vi.spyOn(app.search, "refresh");
-  app.ui.onCodeViewRecolored({ fileName: "a.py", fileSize: 6, lineCount: 2, language: "python", updatedAtStr: "" });
-  expect(refresh).toHaveBeenCalledTimes(1);
-});
-
-// Spec: INV-80 (3), INV-90 (7), AT-UI-114.
-it.each([["edit mode", true], ["the view", false]])("AT-UI-114 should mark the current match again, and keep the view and the selection, when a Save as that changes the language writes the text again in %s", async (_where, isEditing) => {
+/** Summary: The function shall give the page a registry of highlights, whose ranges marked() reads. */
+function stubHighlights() {
   vi.stubGlobal("Highlight", class extends Set<Range> {
     constructor(...ranges: Range[]) {
       super(ranges);
     }
   });
   vi.stubGlobal("CSS", { highlights: new Map() });
+}
+
+/** Summary: The function shall return the text of each mark of the current match, and whether the mark is on a line of the page. */
+const marked = () => [...((CSS.highlights as unknown as Map<string, Set<Range>>).get("grsmd-find-current") ?? [])].map((range) => [range.toString(), range.startContainer.isConnected]);
+
+// Spec: INV-80 (4), INV-127 (1), AT-UI-113.
+it("AT-UI-113 should mark the current match of Search again when the code view is drawn again with its late colors", async () => {
+  stubHighlights();
+  Range.prototype.getBoundingClientRect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }) as DOMRect;
+  try {
+    await start();
+    await drop("a = 1\n", "a.py");
+    vi.spyOn(app.search.scrollMemento, "scrollTargetTo").mockImplementation(() => {});
+    app.search.open();
+    app.searchEl.input.value = "a";
+    app.search._search();
+    app.sourceFileRenderer.showText("a = 1\n"); // Why: The late colors replace the lines, and the mark loses its text with the old ones.
+    expect(marked().map(([text]) => text)).toEqual([""]);
+    app.ui.onCodeViewRecolored({ fileName: "a.py", fileSize: 6, lineCount: 2, language: "python", updatedAtStr: "" });
+    expect(marked()).toEqual([["a", true]]);
+  } finally {
+    delete (Range.prototype as Partial<Range>).getBoundingClientRect;
+  }
+});
+
+// Spec: INV-80 (3), INV-90 (7), AT-UI-114.
+it.each([["edit mode", true], ["the view", false]])("AT-UI-114 should mark the current match again, and keep the view and the selection, when a Save as that changes the language writes the text again in %s", async (_where, isEditing) => {
+  stubHighlights();
   Range.prototype.getBoundingClientRect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }) as DOMRect;
   try {
     await start();
@@ -515,7 +538,6 @@ it.each([["edit mode", true], ["the view", false]])("AT-UI-114 should mark the c
     app.search.open();
     app.searchEl.input.value = "cat";
     app.search._search();
-    const marked = () => [...((CSS.highlights as unknown as Map<string, Set<Range>>).get("grsmd-find-current") ?? [])].map((range) => [range.toString(), range.startContainer.isConnected]);
     expect(marked()).toEqual([["cat", true]]);
     const moves = scrollTargetTo.mock.calls.length;
     access.startSavePicker = async () => fakeFileHandle({ name: "b.py", calls: access.calls }) as unknown as FileSystemFileHandle;

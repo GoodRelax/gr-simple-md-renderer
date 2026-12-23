@@ -160,7 +160,7 @@ async function checkLibraryAction(action: string, { loader, boot, host, idle, tr
       expect(trace[1]).toMatchObject({ machine: "library", event: "libraryRan" }); // Why: This comes after the step, not nested in it.
       break;
     case "requestIdleTurn":
-      expect(idle.length).toBe(1); // Why: There is one reservation.
+      expect(idle.length).toBe(1);
       break;
     case "handToRenderers":
       expect(host.handToRenderers).toHaveBeenCalledWith(LIB, LIB_OBJECT);
@@ -404,14 +404,14 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     expect(loader.currentPageStartupState).toBe("loading");
     const { arriveData } = await import("./helpers/fakeBoot.ts");
     for (const name of LIBRARY_NAMES) arriveData(boot, name, { name });
-    // Why: The coreStarted reservation is still the only one.
+    // Why: The data that arrives asks for no turn of its own while the turn asked for at coreStarted has not come (INV-81 (2)).
     expect(idle).toHaveLength(1);
-    const ran = [];
+    const ran: [ready: number, page: string][] = [];
     while (idle.length > 0) {
       (idle.shift() as () => void)();
-      ran.push(LIBRARY_NAMES.filter((n) => loader.libraryState(n) === "ready").length);
+      ran.push([LIBRARY_NAMES.filter((n) => loader.libraryState(n) === "ready").length, loader.currentPageStartupState]);
     }
-    expect(ran).toEqual([1, 2, 3, 4, 4]); // Why: The last turn finds no arrived library and sends nothing.
+    expect(ran).toEqual([[1, "loading"], [2, "loading"], [3, "loading"], [4, "answering"], [4, "answering"]]); // Why: The last turn finds no arrived library and sends nothing.
     expect(host.handToRenderers.mock.calls.map((c) => c[0])).toEqual(LIBRARY_NAMES);
     expect(loader.currentPageStartupState).toBe("answering");
     expect(host.runWaitingPlantUml).toHaveBeenCalledTimes(1);

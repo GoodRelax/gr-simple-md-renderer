@@ -295,7 +295,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     ]);
   });
 
-  it("AT-COL-13 should not break the run at other preprocessor lines in cpp, and outline namespace, template class, members and Class::method", () => {
+  it("AT-COL-13 should not break the run at other preprocessor lines in cpp, and outline template class, members and Class::method, also inside a namespace, which is no entry", () => {
     const text = lines(
       "#pragma once",
       "#include <vector>",
@@ -332,7 +332,7 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     ]);
   });
 
-  it("AT-COL-14 should outline in csharp the using directives (not using statements), namespace, class, record, interface and members", () => {
+  it("AT-COL-14 should outline in csharp the using directives (not using statements), class, record, interface and members, also inside a namespace, which is no entry", () => {
     const text = lines(
       "using System;",
       "using System.Collections.Generic;",
@@ -464,11 +464,16 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     const samples = {
       python: "class C:\n    def m(self):\n        return 1\n\ndef f():\n    pass\n",
       javascript: "export class C {\n  m() {\n    return 1;\n  }\n}\nfunction f() {}\n",
+      typescript: "interface A {\n  x: number;\n}\nclass C {\n  m(): void {\n    f(1);\n  }\n}\n",
       json: '  "k": {\n    "a": [\n      1\n    ]\n  },\n',
       yaml: "key:\n  sub: 1\n  list:\n    - a\n",
       java: "public class C {\n    void m() {\n        call(1);\n    }\n}\n",
       go: "func f() {\n\tx := g(1)\n}\n",
+      c: "#include <a.h>\nint f(int x)\n{\n    g(1);\n    return 0;\n}\n",
+      cpp: "class S {\n    void push(int v);\n};\nint S::size() const {\n    return 1;\n}\n",
+      csharp: "class W\n{\n    void Run() { }\n}\n",
     };
+    expect(Object.keys(samples).filter(hasCodeOutline)).toHaveLength(10);
     for (const [lang, unit] of Object.entries(samples)) {
       const reps = Math.ceil(1000000 / unit.length);
       const text = lang === "json" ? "{\n" + unit.repeat(reps) + '  "z": 0\n}' : unit.repeat(reps);
