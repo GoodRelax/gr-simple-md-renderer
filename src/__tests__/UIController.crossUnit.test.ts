@@ -482,11 +482,11 @@ describe("AT-UI-66 review L3 / L4 / L5", () => {
     press(btn("paletteFormat"));
     press(popoverButton("Paste copied link"));
     expect(pending.read).toHaveBeenCalledTimes(1);
-    expect(app.ui._isReadingClipboard).toBe(true);
+    expect(app.ui.blockClipboard.isReading).toBe(true);
     keydown(ta, "Escape");
     leave(); // Why: This leaves edit mode.
     expect(app.ui.palette.isShown()).toBe(false);
-    expect(app.ui._isReadingClipboard).toBe(false);
+    expect(app.ui.blockClipboard.isReading).toBe(false);
   });
 
   it("should not end the wait of a newer read when a read given up settles late (one read at a time) (L5)", async () => {
@@ -514,7 +514,7 @@ describe("AT-UI-66 review L3 / L4 / L5", () => {
     vi.mocked(showToast).mockClear();
     releaseFirst(); // Why: There is no URL in it, and given up, it shows nothing.
     await settle();
-    expect(app.ui._isReadingClipboard).toBe(true);
+    expect(app.ui.blockClipboard.isReading).toBe(true);
     expect(showToast).not.toHaveBeenCalled();
   });
 });

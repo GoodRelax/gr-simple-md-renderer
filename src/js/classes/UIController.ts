@@ -8,7 +8,7 @@ import ViewModeChrome from "./ViewModeChrome.ts";
 import HelpPress from "./HelpPress.ts";
 import PromptCopy from "./PromptCopy.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
-import ClipboardLink from "./ClipboardLink.ts";
+import BlockClipboard from "./BlockClipboard.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED, dropHandlePromise, isOtherField, pasteStartsDocument } from "../earlyInput.ts";
 import { findAnchor, openDetailsAround } from "../documentAnchors.ts";
 import { INPUT_ROUTES } from "../inputRoutes.ts";
@@ -138,18 +138,15 @@ export default class UIController {
   declare elements: UIElements;
   declare scrollEngine: SmoothScrollEngine;
   declare chrome: ViewModeChrome;
+  declare blockClipboard: BlockClipboard;
   declare documents: DocumentLifecycle;
   declare _saveConflict: SaveConflictDialog | null;
   declare documentIndex: DocumentIndex | null;
   declare _isApple: boolean;
   declare _grsmdUrl: string | null;
-  declare _clipboard: () => Clipboard | null;
   declare _paletteStatesPending: boolean;
   declare _askedMark: "exact" | "typing" | null;
   declare _askedButtons: boolean;
-  declare _isReadingClipboard: boolean;
-  declare _clipboardRead: number;
-  declare _clipboardTextWaiting: string | null;
   declare _baseTitle: string;
   declare _lastPressPointerType: string | null;
   declare _chosenTheme: { theme: 'light' | 'dark' } | null;
@@ -199,13 +196,9 @@ export default class UIController {
     this.documentIndex = services.documentIndex ?? null;
     this._isApple = Boolean(services.isApple);
     this._grsmdUrl = services.grsmdUrl ?? null; // Summary: The field shall hold the URL of the GRSMD.html that the launcher copied, or null (INV-125).
-    this._clipboard = "clipboard" in services ? () => services.clipboard ?? null : () => navigator.clipboard ?? null;
     this._paletteStatesPending = false; // Summary: The field shall be true while a frame is asked for (INV-51).
     this._askedMark = null; // Summary: The field shall hold how the unsaved mark is to show at the end of this operation, exact or as for a key typed in the code editor, or null.
     this._askedButtons = false; // Summary: The field shall be true when the button states are to show at the end of this operation.
-    this._isReadingClipboard = false; // Summary: The field shall be true while Paste link waits for the clipboard (INV-69).
-    this._clipboardRead = 0; // Summary: The field shall hold the number of the latest clipboard read, the only one that ends the wait.
-    this._clipboardTextWaiting = null; // Summary: The field shall hold a block range's source for the copy event that execCommand fires (INV-74).
     this._baseTitle = document.title;
     this._chosenTheme = null; // Summary: The field shall hold the theme pressed last since [Clear], a new object for each press, or null (11-m).
     this._lastPressPointerType = null; // Summary: The field shall hold the last press on the preview, so that a dblclick from it counts for the mouse only, not touch or a pen (AQ3, AQ13).
@@ -215,6 +208,16 @@ export default class UIController {
     this.promptCopy = new PromptCopy(elements.copyPromptBtn, elements.promptText, elements.promptModal);
     this.palette = services.createPalette(this._paletteHost());
     this.blockEdit = services.createBlockEdit(this._blockEditHost());
+    this.blockClipboard = new BlockClipboard({
+      turn: this.turn,
+      blockEdit: this.blockEdit,
+      palette: this.palette,
+      clipboard: "clipboard" in services ? () => services.clipboard ?? null : () => navigator.clipboard ?? null,
+      offerCopy: (range) => this._offer("blockRangeCopyRequested", range),
+      refreshDirtyMark: () => this._refreshDirtyMark(),
+      updatePaletteStates: () => this._updatePaletteStates(),
+      toast: (message) => this._toast(message),
+    });
     this.documentFind = services.createFind ? services.createFind(this._findHost()) : null;
     this.spellPanel = services.createSpell ? services.createSpell(this._spellHost()) : null;
     this.codeEdit = services.createCodeEdit ? services.createCodeEdit(this._codeEditHost()) : null;
@@ -251,7 +254,7 @@ export default class UIController {
     this.setupFileDrop();
     this.setupAutoRenderOnPaste();
     this.setupKeyboard();
-    this.setupBlockRangeCopy();
+    this.blockClipboard.listen();
     this.setupTouchPasteAssist();
     this.topEditor.listen();
     this.setupSelectionStates();
@@ -409,7 +412,7 @@ export default class UIController {
    */
   saveFromButton(): Promise<void> {
     const path = this._savePathToOffer();
-    if (path && !this._writeClipboardNow(path)) void this._writeClipboardLater(path);
+    if (path && !this.blockClipboard.writeNow(path)) void this.blockClipboard.writeLater(path);
     return this.requestSave();
   }
 
@@ -1056,70 +1059,6 @@ export default class UIController {
     if (range) this._offer("blockRangeDeleteRequested", range, { accept: () => this._acceptChange(e), isHeld: e.repeat });
   }
 
-  /**
-   * Spec: INV-74 (4).
-   * Why: Owner ruling 2026-10-25: while blocks are selected in edit mode, every copy writes their source, also one that the browser starts (the context menu, the callout of a phone, the Edit menu of a Mac).
-   * Summary: The method shall send such a copy event through 11-c as the key's copy and write its own clipboardData, and give the copy event that writeClipboardNow fires the text waiting for it, with nothing read.
-   * @purity non-pure
-   */
-  setupBlockRangeCopy() {
-    /** @purity non-pure */
-    document.addEventListener(
-      "copy",
-      this.turn.entry((e) => {
-        if (!e.clipboardData) return;
-        if (this._clipboardTextWaiting !== null) {
-          e.clipboardData.setData("text/plain", this._clipboardTextWaiting);
-          e.preventDefault();
-          this._clipboardTextWaiting = null; // Why: The text is written, so nothing waits.
-          return;
-        }
-        if (e.defaultPrevented || isTypingTarget(document.activeElement)) return;
-        const range = this.blockEdit.readBlockRange();
-        if (range) this._offer("blockRangeCopyRequested", { ...range, copyEvent: e });
-      }),
-      true,
-    );
-  }
-
-  /**
-   * Spec: INV-74 (4).
-   * Summary: In a copy event the method shall put the text into its clipboardData, and otherwise fire one with execCommand("copy"), which setupBlockRangeCopy gives the text (no permission, nothing read).
-   * @purity non-pure
-   * @param copyEvent - the copy event the browser started, or null
-   * @returns true when written
-   */
-  _writeClipboardNow(text: string, copyEvent: ClipboardEvent | null = null): boolean {
-    if (copyEvent) {
-      (copyEvent.clipboardData as DataTransfer).setData("text/plain", text);
-      copyEvent.preventDefault();
-      return true;
-    }
-    this._clipboardTextWaiting = text;
-    try {
-      if (typeof document.execCommand === "function") document.execCommand("copy");
-    } catch {
-      // Why: Refused, so the text is still waiting and was not written.
-    }
-    const isWritten = this._clipboardTextWaiting === null;
-    this._clipboardTextWaiting = null;
-    return isWritten;
-  }
-
-  /**
-   * Spec: INV-74 (4).
-   * @purity non-pure
-   * @returns whether it was written
-   */
-  _writeClipboardLater(text: string): Promise<boolean> {
-    const clipboard = this._clipboard();
-    if (typeof clipboard?.writeText !== "function") return Promise.resolve(false);
-    return clipboard.writeText(text).then(
-      () => true,
-      () => false,
-    );
-  }
-
   // Section: In-place editing (SC-22 to SC-24)
 
   /**
@@ -1462,7 +1401,7 @@ export default class UIController {
       textColor: canFormat,
       // Spec: INV-69, INV-51.
       // Why: Lexing the inline range costs time, so it runs only while the format popover is open, and it is off while a read of the clipboard waits (one at a time).
-      linkPaste: isLinkMenuOpen && !this._isReadingClipboard && this.blockEdit.canPasteLink(),
+      linkPaste: isLinkMenuOpen && !this.blockClipboard.isReading && this.blockEdit.canPasteLink(),
       linkRemove: isLinkMenuOpen && this.blockEdit.canRemoveLink(),
       // Spec: INV-51.
       // Why: The place of inline math is lexed only while the format popover is open, as the links.
@@ -1589,7 +1528,7 @@ export default class UIController {
       showPalette: (failed: () => void) => this._movePalette(true, failed),
       /** @purity non-pure */
       hidePalette: (failed: () => void) => {
-        this._endClipboardWait(); // Summary: On Esc, Clear and the code view, this shall end the wait (11-c hidePalette).
+        this.blockClipboard.endWait(); // Summary: On Esc, Clear and the code view, this shall end the wait (11-c hidePalette).
         this._movePalette(false, failed);
       },
       // Spec: INV-108 (4).
@@ -1608,8 +1547,8 @@ export default class UIController {
         if (this.blockEdit.canFormatSelection()) this._runPaletteCommand(command); // Spec: INV-60.
       },
       isApple: this._isApple, // Summary: isApple shall give the cell's Redo keys (TableCellEditor) and the bar's tooltips (INV-14).
-      writeClipboardNow: (text: string, copyEvent?: ClipboardEvent | null) => this._writeClipboardNow(text, copyEvent), // Summary: The host shall write a block range's source with it (INV-74).
-      writeClipboardLater: (text: string) => this._writeClipboardLater(text),
+      writeClipboardNow: (text: string, copyEvent?: ClipboardEvent | null) => this.blockClipboard.writeNow(text, copyEvent), // Summary: The host shall write a block range's source with it (INV-74).
+      writeClipboardLater: (text: string) => this.blockClipboard.writeLater(text),
     };
   }
 
@@ -1648,7 +1587,7 @@ export default class UIController {
         this._formatInBlock({ kind: "color", value: (CONFIG.edit.textColors as Record<string, { light: string } | undefined>)[arg as string]?.light ?? null });
         break;
       case "linkPaste":
-        void this._pasteLinkFromClipboard(); // Summary: The palette shall start it in the button's pointerup (INV-69).
+        void this.blockClipboard.pasteLink(); // Summary: The palette shall start it in the button's pointerup (INV-69).
         break;
       case "linkRemove":
         if (this.blockEdit.removeLink()) this._refreshDirtyMark();
@@ -1737,62 +1676,6 @@ export default class UIController {
     // Spec: INV-71.
     // Why: A huge block's buttons are on without checking, so a toast says why nothing changed (owner ruling Q-f).
     else if (this.blockEdit.isHugeBlock()) this._toast(CONFIG.messages.edit.formatNotApplicable);
-  }
-
-  /**
-   * Spec: INV-69.
-   * Why: The clipboard is read now, inside the button's pointerup, because the read needs user activation and the browser may ask for its permission.
-   * Summary: The method shall note the target now (the open editor or cell, its selection and edit generation) and compare it when the read has ended, and for a changed target, a clipboard without a URL or a refused read change nothing and show a toast.
-   * Why: One read at a time, so a press while one waits is ignored (the button is off meanwhile).
-   * @purity non-pure
-   */
-  async _pasteLinkFromClipboard(): Promise<void> {
-    if (this._isReadingClipboard) return;
-    const target = this.blockEdit.linkTarget();
-    if (!target) return;
-    this._isReadingClipboard = true;
-    const read = ++this._clipboardRead;
-    this._updatePaletteStates();
-    let found;
-    try {
-      found = await ClipboardLink.readUrlAndText(this._clipboard(), ClipboardLink.urlOptions());
-    } finally {
-      // Why: Only the latest read ends the wait, because an older one, given up when edit mode ended, may settle while a newer one waits.
-      /** @purity non-pure */
-      this.turn.run(() => {
-        if (read !== this._clipboardRead) return;
-        this._isReadingClipboard = false;
-        if (this.palette.isShown()) this._updatePaletteStates();
-      });
-    }
-    /** @purity non-pure */
-    this.turn.run(() => {
-      if (read !== this._clipboardRead) return; // Summary: A read that was given up shall end silently.
-      if (!found) this._toast(CONFIG.messages.edit.noUrlInClipboard);
-      else if (!UIController.isSameLinkTarget(target, this.blockEdit.linkTarget())) this._toast(CONFIG.messages.edit.linkTargetChanged);
-      else if (this.blockEdit.pasteLink(found.url, found.text)) this._refreshDirtyMark();
-      else this._toast(CONFIG.messages.edit.linkNotPastable); // Why: Owner ruling F-R2.
-    });
-  }
-
-  /**
-   * Spec: INV-69.
-   * Summary: The method shall free Paste link from a read that never settles (a prompt not answered), whose late answer then changes nothing and shows nothing.
-   * @purity non-pure
-   */
-  _endClipboardWait() {
-    this._isReadingClipboard = false;
-    this._clipboardRead++;
-  }
-
-  /** @purity pure */
-  static isSameLinkTarget(
-    a: ReturnType<BlockEditController["linkTarget"]>,
-    b: ReturnType<BlockEditController["linkTarget"]>,
-  ): boolean {
-    if (!a || !b) return false;
-    const keys = ["kind", "blockId", "row", "col", "generation", "start", "end"];
-    return keys.every((k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]);
   }
 
   /**
