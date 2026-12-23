@@ -8,7 +8,8 @@ vi.mock("../js/utils.ts", async () => {
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import hljs from "highlight.js/lib/common";
-import DOMPurify from "dompurify";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
@@ -39,7 +40,7 @@ function realStack() {
   const marked = new Marked();
   marked.use(markedKatex({ throwOnError: false }));
   const mermaidLib = fakeDrawer();
-  const markdownRenderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
+  const markdownRenderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
   const orchestrator = new RendererOrchestrator(
     new ApplicationState(),
     markdownRenderer,
@@ -73,7 +74,7 @@ describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", ()
       .getModel() as MarkdownBlockModel)
       .getBlocks()
       .find((b) => b.type === "paragraph" && b.raw.length > 40) as Readonly<MarkdownBlock>;
-    const sanitize = vi.spyOn(stack.markdownRenderer.purify, "sanitize");
+    const sanitize = vi.spyOn(stack.markdownRenderer.sanitizer, "sanitize");
     const highlight = vi.spyOn(hljs, "highlightElement");
     stack.mermaidLib.draw.mockClear();
     vi.mocked(window.confirm).mockClear();
@@ -346,7 +347,7 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
       s.bec.dispatch("blockInsertRequested", { kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" });
       await drawn(s);
       times.push(performance.now() - t0);
-      expect(s.bec.isEditingCell()).toBe(true);
+      expect(s.bec.cellState() !== null).toBe(true);
       s.bec.dispatch("escapePressed");
     }
     times.sort((a, b) => a - b);

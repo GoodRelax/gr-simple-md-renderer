@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
-import DOMPurify from "dompurify";
+import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
 import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
 import MermaidDrawer, { preparedSource } from "../js/classes/MermaidDrawer.ts";
 import { CONFIG } from "../js/config.ts";
@@ -65,7 +65,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     document.head.innerHTML = "";
   });
 
-  const open = (library: MermaidLibrary) => new MermaidDrawer(library, DOMPurify, gate);
+  const open = (library: MermaidLibrary) => new MermaidDrawer(library, new DompurifyDiagramSanitizer(), gate);
   const draw = (drawer: MermaidDrawer, source: string, theme = "light") => drawer.draw(source, box, 500, theme);
   const htmlOf = ({ content }: Drawing) => {
     const holder = document.createElement("div");

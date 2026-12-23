@@ -106,8 +106,8 @@
         "ja": "setViewMode"
       },
       "definition": {
-        "en": "A method of UIController. It manages in one place the UI chrome that follows the view state (body classes, #fileInfo, #editor state).",
-        "ja": "UIController のメソッド。ビュー状態に応じた UI chrome (body クラス、#fileInfo、#editor 状態) を一元管理する。"
+        "en": "A method of ViewModeChrome. It manages in one place the UI chrome that follows the view state (body classes, #fileInfo, #editor state).",
+        "ja": "ViewModeChrome のメソッド。ビュー状態に応じた UI chrome (body クラス、#fileInfo、#editor 状態) を一元管理する。"
       }
     },
     {
@@ -118,8 +118,8 @@
         "ja": "showKeyHint"
       },
       "definition": {
-        "en": "A method of UIController. It shows a shortcut hint in the #keyHint element and fades it out after a set time.",
-        "ja": "UIController のメソッド。#keyHint 要素にショートカットヒントを表示し、一定時間後にフェードアウトする。"
+        "en": "A method of ViewModeChrome. It shows a shortcut hint in the #keyHint element and fades it out after a set time.",
+        "ja": "ViewModeChrome のメソッド。#keyHint 要素にショートカットヒントを表示し、一定時間後にフェードアウトする。"
       }
     },
     {

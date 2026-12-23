@@ -92,12 +92,14 @@ describe("CodeCommandPalette (INV-92, NE-13)", () => {
 
   it("AT-CCP-05 should close at a press outside (no focus moved), and not at a press in the box or on the button", () => {
     make();
+    other.focus();
     palette.show();
     pointer(commands()[1], "pointerdown");
     pointer(button, "pointerdown");
     expect(palette.isShown()).toBe(true);
     pointer(document.body, "pointerdown");
     expect(palette.isShown()).toBe(false);
+    expect(document.activeElement).toBe(commands()[0]);
   });
 
   it("AT-CCP-06 should disable the button, close the box and not open it when off (not a JSON file, not the code view)", () => {
@@ -112,10 +114,13 @@ describe("CodeCommandPalette (INV-92, NE-13)", () => {
 
   it("AT-CCP-07 should leave no document or window listener when closed", () => {
     const listeners = trackListeners();
+    const onDocument = () => listeners.active((t) => t === document);
+    const onWindow = () => listeners.active((t) => t === window);
     make();
     palette.show();
+    expect([onDocument(), onWindow()]).toEqual([1, 1]);
     palette.hide();
-    expect(listeners.active((t) => t === document || t === window)).toBe(0);
+    expect([onDocument(), onWindow()]).toEqual([0, 0]);
     listeners.restore();
   });
 });

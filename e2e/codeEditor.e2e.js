@@ -281,7 +281,7 @@ test("INV-87 (1), INV-88 should write only the lines they change (no assignment 
     ta.addEventListener("input", () => window.__inputs++);
     const v = ta.value;
     const from = v.indexOf("\n", v.length >> 1) + 1;
-    ta.setSelectionRange(from, v.indexOf("\n", v.indexOf("\n", from) + 1)); // Why: The selection holds two lines.
+    ta.setSelectionRange(from, v.indexOf("\n", v.indexOf("\n", from) + 1));
     return from;
   });
   const lines = text.slice(at, text.indexOf("\n", text.indexOf("\n", at) + 1));
@@ -291,11 +291,11 @@ test("INV-87 (1), INV-88 should write only the lines they change (no assignment 
   await expect.poll(() => editor(page).evaluate((ta) => ta.value.length)).toBe(indented.length);
   await page.keyboard.press("Shift+Tab");
   await expect.poll(() => editor(page).evaluate((ta) => ta.value.length)).toBe(text.length);
-  await page.keyboard.press(`${k.primary}+z`); // Why: This undoes the Shift+Tab.
+  await page.keyboard.press(`${k.primary}+z`);
   await expect.poll(() => editor(page).evaluate((ta) => ta.value.length)).toBe(indented.length);
-  await page.keyboard.press(`${k.primary}+z`); // Why: This undoes the Tab.
+  await page.keyboard.press(`${k.primary}+z`);
   await expect.poll(() => editor(page).evaluate((ta) => ta.value.length)).toBe(text.length);
-  await page.keyboard.press(`${k.primary}+Shift+z`); // Why: This redoes the Tab.
+  await page.keyboard.press(`${k.primary}+Shift+z`);
   await expect.poll(() => editor(page).evaluate((ta) => ta.value.length)).toBe(indented.length);
   const result = await page.evaluate(
     ({ indented }) => {
@@ -358,7 +358,7 @@ async function watchKeys(page) {
 
 // Why: One test for each theme, each with twice the default time: in one test the two rounds of keys in 40 KB did not end within 30 s in WebKit on a loaded machine.
 for (const theme of ["dark", "light"]) {
-  test(`INV-86 should keep the layer shown, the textarea's text transparent and the text in the layer (the typed text colored at once) on every key in a colored 40 KB file, ${theme}, write one or two lines of the layer and never the gutter on a key, and bring the gutter after and leave the textarea unscrolled and as large as its text when typing stops (BI-26)`, async ({ page }) => {
+  test(`INV-86 should keep the layer shown, the textarea's text transparent and the text in the layer (the typed text colored at once) on every key in a colored 40 KB file, ${theme}, write one or two blocks of lines of the layer and never the gutter on a key, and bring the gutter after and leave the textarea unscrolled and as large as its text when typing stops (BI-26)`, async ({ page }) => {
     test.setTimeout(60000);
     await page.goto("/");
     const line = "const value = 1234567890; // a line of a big file\n";
@@ -372,6 +372,10 @@ for (const theme of ["dark", "light"]) {
     await page.evaluate(() => {
       const ta = document.querySelector("#codeEditBody textarea");
       ta.setSelectionRange(ta.value.length, ta.value.length);
+      // Why: This listener runs after the app's own, so it holds the typed line as the key itself left it.
+      window.__typedLine = [];
+      const index = ta.value.split("\n").length - 1;
+      window.addEventListener("input", () => window.__typedLine.push(window.__layerLineAt(index)));
     });
     // Why: Some keys come within one pause and some each after a pause, because the flicker came at each key after a pause.
     const [name, digit] = theme === "dark" ? ["z", "5"] : ["w", "7"];
@@ -388,9 +392,9 @@ for (const theme of ["dark", "light"]) {
       expect(key.placesWritten).toBeGreaterThanOrEqual(1);
       expect(key.placesWritten).toBeLessThanOrEqual(2);
     }
-    const typed = await page.evaluate((needle) => window.__layerLine(needle), `const ${name} = ${digit};`);
-    expect(typed).toContain('<span class="hljs-keyword">const</span>');
-    expect(typed).toContain(`<span class="hljs-number">${digit}</span>`);
+    const typed = await page.evaluate(() => window.__typedLine);
+    expect(typed[5]).toContain('<span class="hljs-keyword">const</span>'); // Why: The sixth key is the space behind the word.
+    expect(typed[11]).toContain(`<span class="hljs-number">${digit}</span>`);
     await expect(page.locator("#codeEditBody")).not.toHaveClass(/code-edit-typing/);
     // Why: The gutter gets the new lines only after the pause.
     const lines = await editor(page).evaluate((ta) => ta.value.split("\n").length);
@@ -409,7 +413,7 @@ for (const theme of ["dark", "light"]) {
     });
     expect(after).toEqual({ unscrolled: true, fits: true, layerHeight: true });
     await page.keyboard.press("Escape"); // Why: Esc takes the focus out of the textarea, so that the next key is a shortcut.
-    await page.keyboard.press("e"); // Why: The "e" ends edit mode.
+    await page.keyboard.press("e");
     await expect(page.locator("#codeEditBody")).toHaveCount(0);
   });
 }
@@ -499,6 +503,7 @@ test("INV-86 (b)(e) should write the characters of each key, Enter and Backspace
     // Spec: INV-86 (e).
     window.addEventListener("input", () => {
       const layer = document.querySelector("#codeEditBody .code-edit-layer");
+      window.__blockAtKey = layer.querySelector(".code-edit-block");
       window.__colored.push(tokens(layer) >= 4000 && window.__colorsAtCaret().length > 0);
     });
   });
@@ -518,6 +523,7 @@ test("INV-86 (b)(e) should write the characters of each key, Enter and Backspace
   expect(keys).toHaveLength(5);
   // Why: the Backspace joins the two lines' blocks (a long line has a block of its own), so two places
   keys.forEach((key, index) => expect(key).toEqual({ layerShown: true, textTransparent: true, layerHoldsText: true, gutterWrites: 0, placesWritten: index === 4 ? 2 : 1 }));
-  // Why: After the pause the typed name is colored as one string.
+  // Why: The key colors its text already, so only a new block shows that the pause colored the line again.
+  await expect.poll(() => page.evaluate(() => window.__blockAtKey.isConnected)).toBe(false);
   await expect.poll(() => page.evaluate(() => window.__colorsAtCaret())).toContain('"itemabc500"');
 });

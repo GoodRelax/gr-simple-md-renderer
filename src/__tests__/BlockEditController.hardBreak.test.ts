@@ -155,7 +155,7 @@ describe("AT-HBK-16 a block above invisibleMarkMaxChars is not lexed per key (ow
   it("should not lex it for the format and link states, which are on for a selection, and apply Bold when pressed", async () => {
     s = await setupEdit(huge());
     const ta = open(byStart("word"));
-    const can = vi.spyOn(MarkdownTextOps, "canFormatRange");
+    const lexers = vi.spyOn(s.bec, "_textLexers"); // Why: Each check of a place gets its lexers here.
     ta.setSelectionRange(0, 4);
     expect(s.bec.canFormatSelection()).toBe(true);
     expect(s.bec.canPasteLink()).toBe(true);
@@ -164,7 +164,7 @@ describe("AT-HBK-16 a block above invisibleMarkMaxChars is not lexed per key (ow
     expect(s.bec.canFormatSelection()).toBe(false);
     expect(s.bec.canPasteLink()).toBe(false);
     expect(s.bec.canRemoveLink()).toBe(false);
-    expect(can).not.toHaveBeenCalled();
+    expect(lexers).not.toHaveBeenCalled();
     ta.setSelectionRange(0, 4);
     expect(s.bec.formatSelection({ kind: "strong" })).toBe(true);
     expect(ta.value.startsWith("**word** word")).toBe(true);
@@ -319,7 +319,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     try {
       for (let i = 0; i < 3; i++) expect(s.bec.canFormatSelection()).toBe(true);
       s.bec.canRemoveLink();
-      expect(map.mock.calls.length).toBeLessThanOrEqual(1);
+      expect(map).toHaveBeenCalledTimes(1);
     } finally {
       map.mockRestore();
     }
@@ -388,6 +388,9 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     enterAtEnd(empty, "abc");
     await frame();
     expect(marks()).toEqual([S]);
+    typeText(empty, `\`\`\`\nc${S}`);
+    await frame();
+    expect(marks()).toEqual([]);
   });
 });
 
@@ -420,12 +423,16 @@ describe("AT-HBK the trailing spaces on commit (INV-71 (6))", () => {
     expect(s.orchestrator.canUndo()).toBe(false);
   });
 
-  it("AT-HBK-10 should commit other block types as typed", async () => {
-    s = await setupEdit(DOC);
-    const ta = open(byStart("```"));
-    typeText(ta, `\`\`\`\ncode${S}\n\`\`\``);
+  it.each([
+    ["a code block", "```", `\`\`\`\ncode${S}\n\`\`\``],
+    ["a heading", "# Head", `# Head${S}`],
+    ["an HTML block", "<div>", `<div>\nx${S}\n</div>`],
+  ])("AT-HBK-10 should commit %s as typed, with its end spaces", async (_name, start, typed) => {
+    s = await setupEdit(`${DOC}\n<div>\nx\n</div>\n`);
+    const ta = open(byStart(start));
+    typeText(ta, typed);
     commit();
-    expect(s.orchestrator.getBody()).toContain(`code${S}\n`);
+    expect(s.orchestrator.getBody()).toContain(`${typed}\n`);
   });
 });
 

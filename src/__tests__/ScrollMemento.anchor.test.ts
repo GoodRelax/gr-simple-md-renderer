@@ -153,9 +153,11 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
 
   it("AT-SM-08 should do nothing with no children or no anchor", () => {
     stubMatchMedia(false);
-    const memento = new ScrollMemento({ scrollTop: 0, getBoundingClientRect: () => ({ top: 0 }), children: [] } as unknown as HTMLElement);
+    const container = { scrollTop: 30, getBoundingClientRect: () => ({ top: 0 }), children: [] };
+    const memento = new ScrollMemento(container as unknown as HTMLElement);
     expect(memento.captureReadingAnchor()).toBeNull();
-    expect(() => memento.restoreReadingAnchor(null)).not.toThrow();
+    memento.restoreReadingAnchor(null);
+    expect(container.scrollTop).toBe(30);
   });
 
   it("AT-SM-09 should pass over children without a box (hidden blocks while browsing) and find the same place as looking at every child", () => {
@@ -721,6 +723,11 @@ describe("ScrollMemento user moves (INV-78)", () => {
     expect(moves.place()).toBeNull(); // Why: A move is noted at the scroll it makes.
     scroll();
     expect(moves.place()).toBe(PLACE);
+    const last = { element: {}, anchor: { offsetTop: 90 } } as unknown as ReadingPlace;
+    vi.mocked(memento.captureReadingAnchor).mockReturnValue(last);
+    act();
+    scroll();
+    expect(moves.place()).toBe(last);
     moves.stop();
   });
 
@@ -771,7 +778,7 @@ describe("ScrollMemento user moves (INV-78)", () => {
     scroll();
     expect(after.place()).toBeNull();
     vi.mocked(memento.captureReadingAnchor).mockClear();
-    memento.scrollTargetTo({} as unknown as Element | Range, 8); // Why: With no watch nothing is noted.
+    memento.scrollTargetTo({} as unknown as Element | Range, 8);
     expect(memento.captureReadingAnchor).not.toHaveBeenCalled();
   });
 

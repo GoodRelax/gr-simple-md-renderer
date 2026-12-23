@@ -96,7 +96,7 @@ describe("AT-RNG which blocks a selection stands for (INV-74 (1), U2, U4, U5)", 
     expect(s.bec.readBlockRange()).toMatchObject({ firstId: id("Hello"), lastId: id("Hello") });
     select(hello, hello.data.length, textIn(el("Last")) as Node, 2);
     expect(s.bec.readBlockRange()).toMatchObject({ firstId: id("Second"), lastId: id("Last") });
-    // Why: Nothing of any block is selected, so there is no range, no bar and no frame.
+    // Why: Both ends touch no text of their block, and no block is between them.
     select(hello, hello.data.length, second, 0);
     expect(s.bec.readBlockRange()).toBeNull();
     s.frame();
@@ -154,7 +154,7 @@ describe("AT-RNG which blocks a selection stands for (INV-74 (1), U2, U4, U5)", 
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 2);
     expect(s.bec.readBlockRange()).toBeNull();
     expect(bar()).toBeNull();
-    s.bec.dispatch("paletteShown");
+    s.bec.dispatch("editModeToggled");
     expect(s.bec.readBlockRange()).not.toBeNull();
     s.frame();
     (window.getSelection() as Selection).removeAllRanges();
@@ -169,7 +169,7 @@ describe("AT-RNG which blocks a selection stands for (INV-74 (1), U2, U4, U5)", 
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 2);
     expect(s.bec.readBlockRange()).not.toBeNull();
     s.frame();
-    s.bec.dispatch("paletteHidden");
+    s.bec.dispatch("editModeToggled");
     expect(framed()).toEqual([]);
     expect(bar().hidden).toBe(true);
     expect((window.getSelection() as Selection).isCollapsed).toBe(false);
@@ -207,11 +207,11 @@ describe("AT-RNG-52 the release of a mouse drag that selected in the preview has
     s = await setupEdit(DOC);
     const hello = (textIn(el("Hello")) as Node).parentNode as ParentNode;
     expect(drag(hello, hello).defaultPrevented).toBe(true); // Why: This drag makes a range.
-    // Why: This is a press on the selected text and a release without a move.
+    // Why: The browser clears the selection at a click on it, and a stopped release would keep it (H1).
     pointer(hello, "pointerdown");
     pointer(hello, "pointerup");
     expect(mouseup(hello).defaultPrevented).toBe(false);
-    // Why: This press moved within the threshold, with the selection still there.
+    // Why: A hand moves a little at a click, so a move within the threshold is a click still.
     pointer(hello, "pointerdown");
     move(hello, t);
     pointer(hello, "pointerup", { x: 10 + t });
@@ -220,7 +220,6 @@ describe("AT-RNG-52 the release of a mouse drag that selected in the preview has
     pointer(hello, "pointerdown");
     move(hello, t + 1);
     expect(mouseup(hello).defaultPrevented).toBe(true);
-    // Why: Nothing is selected.
     (window.getSelection() as Selection).removeAllRanges();
     pointer(hello, "pointerdown");
     move(hello, 40);
@@ -251,7 +250,7 @@ describe("AT-RNG-52 the release of a mouse drag that selected in the preview has
     s = await setupEdit(DOC, { editMode: false });
     const hello = () => (textIn(el("Hello")) as Node).parentNode as ParentNode;
     expect(drag(hello(), hello()).defaultPrevented).toBe(false);
-    s.bec.dispatch("paletteShown");
+    s.bec.dispatch("editModeToggled");
     expect(drag(hello(), hello()).defaultPrevented).toBe(true);
     (window.getSelection() as Selection).removeAllRanges();
     // Why: A drag in the open editor stays the browser's.
@@ -267,7 +266,7 @@ describe("AT-RNG-52 the release of a mouse drag that selected in the preview has
     expect(s.bec.isEditing()).toBe(false);
     expect(s.bec.readBlockRange()).not.toBeNull();
     s.bec.dispatch("escapePressed");
-    s.bec.dispatch("paletteHidden");
+    s.bec.dispatch("editModeToggled");
     expect(drag(hello(), hello()).defaultPrevented).toBe(false);
   });
 });
@@ -277,6 +276,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     s = await setupEdit(DOC);
     select(textIn(el("Hello")) as Node, 0, textIn(el("Hello")) as Node, 3);
     s.frame();
+    expect([...bar().querySelectorAll("button")].map((b) => b.querySelectorAll("svg").length)).toEqual([1, 1, 1]);
     const messages = CONFIG.messages.blockRange;
     const mod = CONFIG.messages.palette.modifier.other;
     expect(bar().getAttribute("role")).toBe("toolbar");
@@ -307,7 +307,13 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     s = await setupEdit(DOC);
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 1);
     s.frame();
+    let bodyAtWrite = "";
+    s.host.writeClipboardNow.mockImplementation(() => {
+      bodyAtWrite = s.orchestrator.getBody();
+      return true;
+    });
     press(button(1));
+    expect(bodyAtWrite).toBe(DOC);
     expect(s.host.writeClipboardNow).toHaveBeenCalledWith("Hello world.\n\nSecond para.");
     expect(s.orchestrator.getBody()).toBe("# Title\n\n- a\n- b\n\nLast para.\n");
   });

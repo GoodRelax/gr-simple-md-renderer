@@ -1,8 +1,8 @@
-import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { CONFIG } from "../src/js/config.ts";
 import { test, expect } from "./fixtures.js";
 
@@ -12,55 +12,76 @@ import { test, expect } from "./fixtures.js";
 
 const BUILD = join(process.cwd(), "output", "e2e", "index.html");
 const SCRIPT = join(process.cwd(), "launcher", "Open-Grsmd.ps1");
-const hasPowerShell = process.platform === "win32" && spawnSync("powershell.exe", ["-NoProfile", "-Command", "exit 0"], { stdio: "ignore" }).status === 0;
+// Why: A look for the file, because each worker and each run of any e2e file loads this one, and a start of PowerShell only to ask costs as much as the launcher.
+const POWERSHELL = join(process.env.SystemRoot ?? "", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+const NOTE = "# Launched heading\n\nInline $x^2$ math.\n\n```mermaid\ngraph LR\n  A --> B\n```\n";
 
-test.skip(({ browserName }) => browserName !== "chromium" || !hasPowerShell, "the launcher runs on Windows; the copy is checked in Chromium");
+test.skip(({ browserName }) => browserName !== "chromium" || process.platform !== "win32" || !existsSync(POWERSHELL), "the launcher runs on Windows; the copy is checked in Chromium");
+// Why: The tests share one worker and so the launches of beforeAll; fullyParallel started a PowerShell for each test, all at the same time.
+test.describe.configure({ mode: "default" });
 
 let dir;
 let launcher;
-test.beforeEach(() => {
+/** @type {Record<string, string>} */
+const copies = {}; // Summary: The object shall hold the path of the launcher's copy for each launched file.
+test.beforeAll(async () => {
+  // Why: The antivirus scans a new 5 MB page at its first read by another program: 2 to 3 s on the quiet reference PC, up to 12 s on the busy one (Defender, 2026-12-24). GRSMD.html and the three copies take four scans, so 48 s at worst; the limit is over twice that.
+  test.setTimeout(120_000);
   dir = mkdtempSync(join(tmpdir(), "grsmd-launcher-e2e-"));
   copyFileSync(SCRIPT, join(dir, "Open-Grsmd.ps1"));
   copyFileSync(BUILD, join(dir, "GRSMD.html"));
-  mkdirSync(join(dir, "tmp"));
+  copies["note.md"] = await launch("note.md", NOTE);
+  copies["app.js"] = await launch("app.js", "function hello() {\n  return 'world';\n}\n");
+  copies["image.png"] = await launch("image.png", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52]));
 });
-test.afterEach(async () => {
-  if (launcher && launcher.exitCode === null) {
-    const ended = new Promise((resolve) => launcher.on("exit", resolve));
-    launcher.kill();
-    await ended;
-  }
-  launcher = null;
-  rmSync(dir, { recursive: true, force: true });
+test.afterAll(() => {
+  launcher?.kill();
+  if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
 /**
  * Summary: The function shall open the copy.
  * Why: The fixtures' guard aborts every request outside the test server, so a page route, which wins over the guard's context route, lets through this one file:/// URL and nothing else.
  */
-async function openCopy(page, url) {
+async function openCopy(page, path) {
+  const url = pathToFileURL(path).href;
   await page.route(url, (route) => route.continue());
   await page.goto(url);
 }
 
-/** Summary: The function shall run the launcher with -NoStart and return the file:/// URL of its copy. */
-async function launch(fileName, text) {
-  writeFileSync(join(dir, fileName), text);
-  launcher = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(dir, "Open-Grsmd.ps1"), join(dir, fileName), "-NoStart", "-KeepSeconds", "60"], {
-    env: { ...process.env, TEMP: join(dir, "tmp"), TMP: join(dir, "tmp") }, // Why: The copy goes under TEMP (PL-14), so the launcher gets a TEMP of the test and not the real one.
+/**
+ * Summary: The function shall run the launcher with -NoStart, end it as soon as its copy is written, and return the path of the copy.
+ * Why: A launcher that is killed deletes nothing, so the copy stays for the tests however long they take, and no launcher waits beside them.
+ */
+async function launch(fileName, content) {
+  writeFileSync(join(dir, fileName), content);
+  const temp = join(dir, `tmp-${fileName}`);
+  mkdirSync(temp);
+  const child = (launcher = spawn(POWERSHELL, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(dir, "Open-Grsmd.ps1"), join(dir, fileName), "-NoStart", "-KeepSeconds", "60"], {
+    env: { ...process.env, TEMP: temp, TMP: temp }, // Why: The copy goes under TEMP (PL-14), so the launcher gets a TEMP of the test and not the real one.
+  }));
+  const ended = new Promise((resolve) => child.on("exit", resolve));
+  const copy = await new Promise((resolve, reject) => {
+    let stdout = "";
+    let stderr = "";
+    child.stderr.on("data", (d) => (stderr += d));
+    child.stdout.on("data", (d) => {
+      stdout += d;
+      const written = /Temporary copy: (.+\.html)\r?\n/.exec(stdout);
+      if (written) resolve(written[1]);
+    });
+    child.on("close", (code) => reject(new Error(`the launcher ended with exit code ${code} and no copy: ${stderr}`)));
   });
-  let stdout = "";
-  launcher.stdout.on("data", (d) => (stdout += d));
-  await expect.poll(() => /Temporary copy: (.+\.html)/.test(stdout), { timeout: 20_000 }).toBe(true);
-  const copy = /Temporary copy: (.+\.html)/.exec(stdout)[1].trim();
+  child.kill();
+  await ended;
   expect(existsSync(copy)).toBe(true);
-  expect(readdirSync(join(dir, "tmp", "grsmd-launcher"))).toHaveLength(1);
-  return pathToFileURL(copy).href;
+  expect(readdirSync(join(temp, "grsmd-launcher"))).toHaveLength(1);
+  readFileSync(copy); // Why: The antivirus scans the copy here and not inside a test, whose limit then measures GRSMD.
+  return copy;
 }
 
 test("AT-LAUNCH-40 (SC-L01) should open a .md file with a diagram and math as a dropped file, with the launch block gone", async ({ page }) => {
-  const url = await launch("note.md", "# Launched heading\n\nInline $x^2$ math.\n\n```mermaid\ngraph LR\n  A --> B\n```\n");
-  await openCopy(page, url);
+  await openCopy(page, copies["note.md"]);
   await expect(page.locator("body")).toHaveClass(/\bview-markdown\b/);
   await expect(page.locator("#preview h1")).toHaveText("Launched heading");
   await expect(page.locator("#preview .katex").first()).toBeVisible();
@@ -69,22 +90,19 @@ test("AT-LAUNCH-40 (SC-L01) should open a .md file with a diagram and math as a 
 });
 
 test("AT-LAUNCH-41 (SC-L07) should open another text file in the code view", async ({ page }) => {
-  const url = await launch("app.js", "function hello() {\n  return 'world';\n}\n");
-  await openCopy(page, url);
+  await openCopy(page, copies["app.js"]);
   await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
   await expect(page.locator("#fileInfo")).toContainText("app.js");
   await expect(page.locator("#preview")).toContainText("function hello()");
 });
 
 test("AT-LAUNCH-42 (SC-L07, INV-18) should refuse a file of a type GRSMD does not open (.png) with its message, as on a drop", async ({ page }) => {
-  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52]);
-  const url = await launch("image.png", png);
   const messages = [];
   page.on("dialog", (dialog) => {
     messages.push(dialog.message());
     dialog.accept();
   });
-  await openCopy(page, url);
+  await openCopy(page, copies["image.png"]);
   await expect.poll(() => messages).toEqual([CONFIG.fileDrop.messages.notAllowed]);
   await expect(page.locator("body")).not.toHaveClass(/\bview-(markdown|code)\b/);
   await expect(page.locator("#grsmd-launch-file")).toHaveCount(0);
@@ -124,8 +142,7 @@ test("AT-LAUNCH-44 (INV-105) should put the launched file's full path on the cli
       };
     };
   });
-  const url = await launch("note.md", "# Launched heading\n");
-  await openCopy(page, url);
+  await openCopy(page, copies["note.md"]);
   await expect(page.locator("#preview h1")).toHaveText("Launched heading");
   await page.evaluate(() => {
     window.__copied = [];
@@ -155,10 +172,11 @@ for (const [id, how, press] of /** @type {[string, string, (page: import("@playw
   test(`AT-LAUNCH-${id} (SC-L10, INV-125) should open the GRSMD.html of the launch after the copy is gone, and keep the first tab, with ${how}`, async ({ page, context }) => {
     const original = pathToFileURL(join(dir, "GRSMD.html")).href;
     await context.route(original, (route) => route.continue()); // Why: The new tab is another page, so the route is on the context.
-    const url = await launch("note.md", "# Launched heading\n");
-    await openCopy(page, url);
+    const copy = join(dir, `copy-${id}.html`);
+    linkSync(copies["note.md"], copy); // Why: The test deletes its copy, which the other tests need; a second name of the same file is not scanned again.
+    await openCopy(page, copy);
     await expect(page.locator("#preview h1")).toHaveText("Launched heading");
-    rmSync(fileURLToPath(url));
+    rmSync(copy);
     const opened = context.waitForEvent("page");
     await press(page);
     const tab = await opened;

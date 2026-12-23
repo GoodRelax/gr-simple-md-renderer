@@ -47,7 +47,6 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
     expect(s.preview.textContent).toContain("First two.");
     expect(s.preview.textContent).toContain("Second two.");
 
-    // Why: One Undo takes the whole replace back, and one Redo brings it again.
     expect(o.canUndo()).toBe(true);
     await o.undoLastCommit();
     await flush();
@@ -57,13 +56,12 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
     await flush();
     expect(o.getBody()).toBe(replaced);
 
-    // Why: With the same body there is no change and nothing is recorded.
     changed.mockClear();
     await o.replaceBody(replaced, 0);
     expect(changed).not.toHaveBeenCalled();
     await o.undoLastCommit();
     await flush();
-    expect(o.getBody()).toBe(body); // Why: The Undo was the replace's, not a new one.
+    expect(o.getBody()).toBe(body); // Why: A record of the replace without a change would have been undone first and left the replaced body.
   });
 
   // Why: jsdom has no layout, so each block says the place it wants kept by the element asked for.

@@ -5,6 +5,8 @@ vi.mock("../js/utils.ts", async () => {
   return { ...actual, applyTheme: vi.fn(), waitForDOMStability: vi.fn().mockResolvedValue(true) };
 });
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { CONFIG } from "../js/config.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import MarkdownTable from "../js/classes/MarkdownTable.ts";
@@ -62,7 +64,7 @@ describe("AT-TCE-01 INV-62 (1) the structure check when the table session starts
     s = await setupEdit("| A | B |\n| --- | --- |\n| a</td><td>z | y |\n");
     expect(tableEl().rows[1].cells.length).toBe(3);
     tap(cellEl(0, 0));
-    expect(s.bec.isEditingCell()).toBe(false);
+    expect(s.bec.cellState() !== null).toBe(false);
     expect(s.editor().value).toContain("| A | B |"); // Why: The table's source opens instead.
     expect(s.host.showToast).toHaveBeenCalledWith(CONFIG.messages.edit.tableNotCellEditable);
   });
@@ -72,7 +74,7 @@ describe("AT-TCE-01 INV-62 (1) the structure check when the table session starts
     s = await setupEdit(`| A | B |\n| --- | --- |\n${rows}\n`);
     const inline = vi.spyOn(s.markdownRenderer, "inlineHtml");
     openCell(5, 1);
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
     expect(inline.mock.calls.length).toBeLessThanOrEqual(2);
   });
 });
@@ -85,6 +87,9 @@ describe("AT-TCE-02 INV-62 (2) a cell opens as rendered (WYSIWYG) or as its text
     expect(td.classList.contains("grsmd-cell-editing")).toBe(true);
     expect(td.classList.contains("grsmd-cell-raw")).toBe(false);
     expect(td.contentEditable).toBe("plaintext-only");
+    // Why: jsdom loads no style sheet, so the rule of the class is read from the file.
+    const css = readFileSync(resolve(import.meta.dirname, "../css/style.css"), "utf8");
+    expect(css).toMatch(/#preview td\.grsmd-cell-editing,\s*#preview th\.grsmd-cell-editing \{\s*white-space: pre-wrap;/);
     expect(td.contains((window.getSelection() as Selection).anchorNode)).toBe(true);
   });
 
@@ -99,11 +104,15 @@ describe("AT-TCE-02 INV-62 (2) a cell opens as rendered (WYSIWYG) or as its text
     expect(td.textContent).toBe(raw);
   });
 
-  it("should read an escaped pipe and a pipe in code back the same in WYSIWYG, giving the same source when unchanged", async () => {
-    s = await setupEdit(DOC);
-    const td = openCell(2, 1);
+  it.each([
+    ["an escaped pipe", "a\\|b", null],
+    ["a pipe in code", "`a\\|b`", "a|b"],
+  ])("should show %s as a pipe in WYSIWYG, and give the same source when unchanged", async (_name, cell, code) => {
+    s = await setupEdit(`| A |\n| --- |\n| ${cell} |\n`);
+    const td = openCell(1, 0);
     expect(td.classList.contains("grsmd-cell-raw")).toBe(false);
-    expect((td.querySelector("code") as HTMLElement).textContent).toBe("a|b");
+    expect([td.textContent, td.querySelector("code")?.textContent ?? null]).toEqual(["a|b", code]);
+    expect(s.bec.hasUncommittedChange()).toBe(false);
     const before = s.orchestrator.getBody();
     pointer(document.body, "pointerdown");
     expect(s.orchestrator.getBody()).toBe(before);
@@ -172,7 +181,7 @@ describe("AT-TCE-03 closing: unchanged and cancelled cells get their children ba
     expect(tableRaw()).toBe("| Name        | Note     |\n| ----------- | -------- |\n| Yamada Taro | **bold** |\n| Suzuki      | `a\\|b`   |");
     expect(cellEl(1, 0).textContent).toBe("Yamada Taro");
     expect(cellEl(1, 0).getAttribute("contenteditable")).toBeNull();
-    expect(cellEl(1, 1).classList.contains("grsmd-cell-editing")).toBe(true); // Why: Tab opens the next cell.
+    expect(cellEl(1, 1).classList.contains("grsmd-cell-editing")).toBe(true);
     expect(tableBlock().el).toBe(wrapper);
     expect(s.orchestrator.canUndo()).toBe(true);
   });
@@ -190,12 +199,12 @@ describe("AT-TCE-04 UIR-01: cells committed one after another keep the table's e
     td = cellEl(1, 1);
     const strong = td.querySelector("strong") as HTMLElement;
     typeText(strong.firstChild as ChildNode, "B1");
-    keydown(td, "Enter"); // Why: Enter opens the cell below.
+    keydown(td, "Enter");
     await flush();
     expect(tableBlock().el).toBe(wrapper);
     expect(tableEl()).toBe(table);
     expect(tableBlock().block.id).toBe(id);
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
     expect(cellEl(2, 1).classList.contains("grsmd-cell-editing")).toBe(true);
     expect(tableRaw()).toContain("| A1     | **B1** |");
     s.bec.dispatch("escapePressed"); // Why: The open cell is unchanged, so nothing more happens.
@@ -265,7 +274,7 @@ describe("AT-TCE-06 INV-72 the notation of a changed cell", () => {
     expect(tableRaw()).toContain("[hello](https://c.example/)");
   });
 
-  it("should escape new text (a pipe, a dollar, an asterisk) and make an entity its character (INV-72 (d))", async () => {
+  it("should escape new text (a pipe, a dollar, an asterisk) (INV-72 (d))", async () => {
     s = await setupEdit("| A |\n| --- |\n| x &amp; y |\n");
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "a|b $5 *c*");
@@ -436,14 +445,14 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     expect(keydown(td, "z", { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(true);
     expect(keydown(td, "y", { ctrlKey: true }).defaultPrevented).toBe(true);
     expect(dispatch.mock.calls.map((c) => c[0])).toEqual(["redoRequested", "redoRequested"]);
-    expect(s.bec.isEditingCell()).toBe(true); // Why: A changed cell has nothing to redo (R2).
+    expect(s.bec.cellState() !== null).toBe(true); // Why: A changed cell has nothing to redo (R2).
     expect(td.textContent).toBe("changed");
     // Why: A held key acts once.
     expect(keydown(td, "y", { ctrlKey: true, repeat: true }).defaultPrevented).toBe(true);
     expect(dispatch).toHaveBeenCalledTimes(2);
     expect(keydown(td, "z", { ctrlKey: true }).defaultPrevented).toBe(false);
     expect(keydown(td, "b", { ctrlKey: true }).defaultPrevented).toBe(false);
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
   });
 
   it("should end the table session and redo the last undone unit on Redo in an unchanged cell (R2)", async () => {
@@ -466,7 +475,7 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     expect(keydown(td, "Enter").defaultPrevented).toBe(false);
     expect(keydown(td, "Escape").defaultPrevented).toBe(false);
     s.bec.dispatch("escapePressed"); // Why: isImeIdle is false, so nothing happens.
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
     td.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
     expect(keydown(td, "Escape").defaultPrevented).toBe(true);
     expect(s.bec.isEditing()).toBe(false);
@@ -504,6 +513,7 @@ describe("AT-TCE-10 INV-65 row and column operations", () => {
     openCell(1, 0);
     op("insertColumn");
     expect(tableEl().rows[0].cells.length).toBe(3);
+    expect(tableRaw().split("\n")[1]).toMatch(/^\| -+ \| -+ \| -+ \|$/);
     expect(cellEl(1, 1).classList.contains("grsmd-cell-editing")).toBe(true);
     op("deleteColumn");
     expect(tableEl().rows[0].cells.length).toBe(2);
@@ -535,7 +545,7 @@ describe("AT-TCE-10 INV-65 row and column operations", () => {
     expect(s.bec.cellState()).toMatchObject({ row: 1, col: 1, alignment: "center", columns: 2 });
     s.bec.dispatch("escapePressed");
     s.bec.dispatch("undoRequested");
-    expect(tableRaw().split("\n")[1]).toMatch(/^\| -+ \| -+ \|$/); // Why: The alignment is undone.
+    expect(tableRaw().split("\n")[1]).toMatch(/^\| -+ \| -+ \|$/);
     expect(tableRaw()).toContain("**B**"); // Why: The cell commit stays (its own unit, overwritten).
   });
 });
@@ -548,7 +558,7 @@ describe("AT-TCE-11 formats in a cell (INV-66 / 67)", () => {
     expect(s.bec.canFormatSelection()).toBe(true);
     expect(s.bec.formatSelection({ kind: "strong" })).toBe(true);
     expect((td.querySelector("strong") as HTMLElement).textContent).toBe("Yam");
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
     pointer(document.body, "pointerdown");
     expect(tableRaw()).toContain("**Yam**ada");
   });
@@ -602,6 +612,7 @@ describe("AT-TCE-12 INV-70 marks in a cell", () => {
     const marks = new WeakSet([root.firstChild as ChildNode]);
     const tree = snapshotNodes(root, { links: new Map(), marks, fillers: new WeakSet() });
     expect(tree.map((n) => n.kind)).toEqual(["mark", "a", "span", "em"]);
+    expect(tree[0].children).toEqual([{ kind: "text", text: "x" }]);
     expect(tree[1].link).toBeNull(); // Why: The link was not there when the cell opened, so there is no link.
     expect(tree[2].style).toBe("color: #0550AE");
   });
@@ -645,7 +656,7 @@ describe("AT-TCE-14 unsaved and hasUncommittedChange (INV-21 b')", () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     expect(s.bec.isEditing()).toBe(true);
-    expect(s.bec.isEditingCell()).toBe(true);
+    expect(s.bec.cellState() !== null).toBe(true);
     expect(s.bec.isCellElement(td.firstChild)).toBe(true);
     expect(s.bec.hasUncommittedChange()).toBe(false);
     typeText(td.firstChild as ChildNode, "x");
@@ -893,15 +904,18 @@ describe("AT-TCE-17 a tapped table that the commit before took away (11-c, INV-4
     expect(s.host.showToast).not.toHaveBeenCalled();
   });
 
-  it("should keep the table's place for a cell or the tab tapped while a block above is open (INV-46)", async () => {
+  it.each([
+    ["a cell", () => cellEl(1, 0), () => s.bec.cellState() !== null],
+    ["the tab", () => tableBlock().el.querySelector(":scope > .grsmd-table-tab") as HTMLElement, () => s.editor().value.startsWith("| A")],
+  ])("should keep the table's place for %s tapped while a block above is open (INV-46)", async (_name, target, isOpen) => {
     s = await setupEdit("Para.\n\n| A |\n| --- |\n| x |\n");
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild as HTMLElement);
     s.editor().value = "Para.\n\nMore.";
     const restore = vi.spyOn(s.scrollMemento, "restoreAnchor");
     const retarget = vi.spyOn(s.orchestrator, "retargetPendingAnchor");
     const wrapper = tableBlock().el;
-    tap(cellEl(1, 0), { pointerType: "touch" });
-    expect(s.bec.isEditingCell()).toBe(true);
+    tap(target(), { pointerType: "touch" });
+    expect(isOpen()).toBe(true);
     expect(restore).toHaveBeenCalledWith(expect.anything(), wrapper);
     expect(retarget).toHaveBeenCalledWith(tableBlock().block.id);
   });
@@ -1008,12 +1022,15 @@ describe("AT-TCE-21 spaces typed at the ends of a cell (INV-61, INV-62)", () => 
     expect(td.classList.contains("grsmd-cell-raw")).toBe(false);
   });
 
-  it("should keep a no-break space or an ideographic space at the end as content", async () => {
+  it.each([
+    ["a no-break space", "\u00a0"],
+    ["an ideographic space", "\u3000"],
+  ])("should keep %s at the end as content", async (_name, space) => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
-    typeText(td.firstChild as ChildNode, "Yamada\u3000");
+    typeText(td.firstChild as ChildNode, `Yamada${space}`);
     pointer(document.body, "pointerdown");
-    expect(tableRaw()).toContain("| Yamada\u3000 |");
+    expect(tableRaw()).toContain(`| Yamada${space} |`);
   });
 
   it("should bring the children back, with no change, for only spaces typed after the text", async () => {

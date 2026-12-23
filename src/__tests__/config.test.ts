@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import * as configModule from "../js/config.ts";
 import { CONFIG, EXT_TO_HLJS, FILE_TYPES } from "../js/config.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "../js/earlyInput.ts";
+import { UI_TEXTS } from "../js/uiTexts.ts";
 
 describe("AT-CFG-11 INV-11, INV-18, CON-08: CONFIG file drop settings", () => {
   it("should have no unused unsupportedType key in CONFIG.fileDrop.messages", () => {
@@ -58,7 +59,7 @@ describe("CONFIG UI texts in plain English", () => {
     expect(CONFIG.codeView.reloadNoFileMsg).toBe("No file to reload. Drop a file first.");
   });
 
-  it("AT-CFG-09b should keep a toast short: 40 characters or less without the file name (R11)", () => {
+  it("AT-CFG-09b should keep the toasts of editing, saving and reloading (T02 to T20, and Saved) short: 40 characters or less without the file name (R11)", () => {
     const toasts = [
       E.saved(""), E.downloadStarted(""), E.savingInProgress, E.reloadFailed, E.reloadCanceled,
       E.saveFailed, E.saveDenied, E.saveNotFound, E.saveActivationLost, E.editorRenderedFirst,
@@ -126,6 +127,7 @@ describe("CONFIG UI texts in plain English", () => {
       else if (typeof v === "function") texts.push(String(v("X", "Y")));
       else if (v && typeof v === "object") Object.values(v).forEach(collect);
     };
+    collect(UI_TEXTS);
     collect(CONFIG.messages);
     collect(CONFIG.fileDrop.messages);
     expect(texts.length).toBeGreaterThan(50);

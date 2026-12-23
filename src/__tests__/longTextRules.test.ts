@@ -14,10 +14,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Lexer, Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import DOMPurify from "dompurify";
 import { CONFIG } from "../js/config.ts";
 import { BLOCK_SETS, INLINE_SETS, takeRuns, useLongTextRules } from "../js/longTextRules.ts";
 import { nestingLimit } from "../js/nestingLimit.ts";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupEdit, flush } from "./helpers/editStack.ts";
@@ -106,7 +106,7 @@ describe("AT-LTX a very long text (INV-136)", () => {
 
   it("AT-LTX-02 should take such a picture too in the inline reading alone (a table cell, the runs of a block)", () => {
     useLongTextRules();
-    const renderer = new MarkdownRenderer(document.createElement("div"), makeMarked(), null, DOMPurify);
+    const renderer = new MarkdownRenderer(document.createElement("div"), makeMarked(), null, new DompurifyDocumentSanitizer());
     const text = `a ${picture()} b`;
     const tokens = renderer.lexInline(text);
     expect(tokens.map((t) => t.type)).toEqual(["text", "image", "text"]);

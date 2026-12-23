@@ -8,7 +8,7 @@ import { dirname, resolve } from "node:path";
 import type { Tokens } from "marked";
 
 describe("CONFIG.edit (spec 5.2)", () => {
-  it("AT-CFG-01 (5.2, INV-68, INV-57) should hold the agreed values and no double-tap values (owner ruling AQ3)", () => {
+  it("AT-CFG-01 (5.2, INV-68, INV-57) should hold the agreed values, and no double-tap values for the preview (owner ruling AQ3)", () => {
     const e = CONFIG.edit;
     expect(e.paletteMarginPx).toBe(16);
     expect(e.paletteLongPressMs).toBe(500); // Spec: INV-68.

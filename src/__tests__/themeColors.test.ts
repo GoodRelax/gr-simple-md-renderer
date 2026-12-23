@@ -340,7 +340,6 @@ describe("theme colors in style.css (spec 5.8.1, 5.15.2)", () => {
     expect(light["border-radius"]).toBe("6px");
     expect(light.padding).toBe("0.2em 0.4em");
     expect(value(".dark #preview code:not(pre code)", "background")).toBe("#656c7633");
-    // Why: No other rule gives code a ground (code inside pre keeps the pre's ground).
     for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const selectors = m[1].split(",").map((s) => s.trim());
       if (selectors.some((s) => /(^|[\s>])code\b/.test(s) && !/code:not\(pre code\)$/.test(s))) {
@@ -425,6 +424,10 @@ describe("print keeps the light colors (spec 5.8.1, owner ruling 2026-10-22)", (
 describe("print hides the transient screen messages (spec 5.8.1)", () => {
   it.each(["#keyHint", "#toastContainer"])("AT-THM-19 should hide %s in print (over the inline display)", (selector) => {
     expect(declarations(selector, printCss).display).toBe("none !important");
+  });
+
+  it.each(["::highlight(grsmd-find)", "::highlight(grsmd-find-current)"])("AT-THM-26 (INV-80 (8)) should give %s no ground and no color of its own in print", (selector) => {
+    expect(declarations(selector, printCss)).toEqual({ "background-color": "transparent", color: "inherit" });
   });
 
   it("AT-THM-20 should drop the mark of .grsmd-invisible in print (no ground, no shadow; !important beats the dark rule) but keep the character in the layout (INV-70)", () => {

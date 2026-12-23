@@ -3,8 +3,8 @@ import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import { lazyMath } from "../js/lazyMath.ts";
 import katex from "katex";
-import hljs from "highlight.js/lib/common";
-import DOMPurify from "dompurify";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
+import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import { CONFIG } from "../js/config.ts";
@@ -93,7 +93,7 @@ describe("AT-MATH-01 inline math goes in at the caret, with a space only where i
     expectInserted(insert(bold, 6), `**bold ${M} text**`);
   });
 
-  it("(g) should put it in at the end of a selection and keep the selected text", () => {
+  it("(g) should put it in after the last word, where a selection of the words ends, and keep them", () => {
     // Why: BlockEditController passes the selection end (INV-52).
     expectInserted(insert("alpha beta", 10), `alpha beta ${M}`);
   });
@@ -206,7 +206,7 @@ describe("AT-MATH-05 the templates render with KaTeX without an error", () => {
     const preview = document.createElement("div");
     const marked = new Marked();
     marked.use(markedKatex({ throwOnError: false }));
-    new MarkdownRenderer(preview, marked, hljs, DOMPurify).render(`${boxes}\n\nNapier: ${M}\n`);
+    new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer()).render(`${boxes}\n\nNapier: ${M}\n`);
     expect(preview.querySelectorAll(".katex-display")).toHaveLength(3);
     expect(preview.querySelectorAll(".katex")).toHaveLength(4);
     expect(preview.querySelector(".katex-error")).toBeNull();

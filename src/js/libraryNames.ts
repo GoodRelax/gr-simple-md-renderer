@@ -1,6 +1,6 @@
 import type { RenderResult, SvgRenderOptions, renderErrorSvg } from "mermaid";
 import type { DiagramDrawer } from "./classes/MermaidDrawer.ts";
-import type { HLJSApi } from "highlight.js";
+import type { CodeColorizerPort, PlantUmlEncoderPort } from "./libraryPorts.ts";
 import type { KatexLike } from "./lazyMath.ts";
 import type { PackedDictionary } from "./spellPack.ts";
 
@@ -45,9 +45,9 @@ export type MermaidLibrary = {
  */
 type LibraryByName = {
   mermaid: MermaidLibrary | DiagramDrawer; // Why: The script hands mermaid over, and the loader puts what draws with it in its place (5.28).
-  hljs: HLJSApi;
+  hljs: CodeColorizerPort;
   katex: KatexLike;
-  plantuml: { encode(text: string): string };
+  plantuml: PlantUmlEncoderPort;
   spell: { packed: PackedDictionary };
 };
 

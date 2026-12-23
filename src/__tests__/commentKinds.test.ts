@@ -353,7 +353,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
       expect(marks(text)).toEqual([item]);
     });
 
-    it("should fail any mark while the list is empty, as the real spec files are today", () => {
+    it("should fail any mark while the list is empty", () => {
       expect(judgeOpenItemMark("OPI-1", { openItems: new Set(), openItemMentions: new Set() }).map((v) => v.item)).toEqual(["open-item"]);
       expect(judgeOpenItemMark("OPI-1", {}).map((v) => v.item)).toEqual(["open-item"]);
     });

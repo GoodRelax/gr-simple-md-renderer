@@ -533,9 +533,10 @@ describe("AT-HB-66 the clean-up with the block lexer: a text of many blocks is d
     expect(strip(`x\n\n${line}${S}`)).toBe(`x\n\n${line}${S}`);
   });
 
-  it("should change nothing with the block lexer for one block (the whole text, as before)", () => {
+  it("should give the same text with the block lexer as without it for one block", () => {
     const raw = `a${S}\nb${S}`;
     expect(stripByBlock(raw)).toBe(`a${S}\nb`);
+    expect(strip(raw)).toBe(`a${S}\nb`);
   });
 
   it("should lex one block at a time, under 3 times the text in all, for 400 blocks where a group cannot go at once (the whole text was lexed over 5 times)", () => {
@@ -575,6 +576,7 @@ describe("AT-HB-67 the clean-up gives develop's text letter by letter, but for t
   };
   const expected = (raw: string) => developOf(raw).text;
   // Why: develop tries the $ / $$ lines too, and when they fail it may reach its 8 lexings before other lines are decided; then this branch decides more lines, so each line is develop's or the original without its end spaces, and the breaks and tokens stay
+  /** @returns whether develop reached its cap */
   const checkAgainstDevelop = (raw: string, outs: string[]) => {
     const develop = developOf(raw);
     const before = raw.split("\n");
@@ -591,6 +593,7 @@ describe("AT-HB-67 the clean-up gives develop's text letter by letter, but for t
       });
       expect(shape(out), JSON.stringify(raw)).toEqual(shape(raw));
     }
+    return develop.capped;
   };
 
   it.each([
@@ -610,7 +613,7 @@ describe("AT-HB-67 the clean-up gives develop's text letter by letter, but for t
     expect(strip(raw)).toBe(expected(raw));
   });
 
-  it("should give the same text as develop both ways for 600 random documents (seed 20261113)", () => {
+  it("should give the same text as develop both ways for 600 random documents (seed 20261113), and its lines, its breaks and its tokens where develop reached its cap", () => {
     let seed = 20261113;
     // Why: mulberry32, a small seeded generator, so a failure comes back the same
     const random = () => {
@@ -640,6 +643,7 @@ describe("AT-HB-67 the clean-up gives develop's text letter by letter, but for t
       () => `\`a\n${words()}\``,
     ];
     const ends = ["", "", S, `${S} `];
+    let cappedCount = 0;
     for (let doc = 0; doc < 600; doc++) {
       const parts = Array.from({ length: 2 + Math.floor(random() * 5) }, () => pick(blocks)());
       const raw = parts
@@ -647,7 +651,8 @@ describe("AT-HB-67 the clean-up gives develop's text letter by letter, but for t
         .split("\n")
         .map((line) => `${line}${pick(ends)}`)
         .join("\n");
-      checkAgainstDevelop(raw, [stripByBlock(raw), strip(raw)]);
+      if (checkAgainstDevelop(raw, [stripByBlock(raw), strip(raw)])) cappedCount++;
     }
+    expect(cappedCount).toBeLessThan(60); // Why: The looser check is for a few documents (24 here), not for most.
   });
 });

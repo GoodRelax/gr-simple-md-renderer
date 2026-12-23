@@ -165,7 +165,7 @@ describe("splitMarkdownWrapper: many leading blank lines (5.13 rule 1, ReDoS)", 
     expect(ms).toBeLessThan(LEADING_BUDGET_MS);
   });
 
-  it("AT-WRAP-21 should put 10,000 leading blank and whitespace-only lines before a wrapper into the prefix", () => {
+  it("AT-WRAP-21 should put 10,000 leading blank and whitespace-only lines before a wrapper into the prefix within 1,000 ms", () => {
     const lead = "\n  \n\t \n".repeat(3333) + "\n";
     const text = lead + "```markdown\n# Hello\n```\n";
     const { r, ms } = timed(text);

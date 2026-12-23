@@ -3,7 +3,6 @@
 // Summary: The core shall hold marked, DOMPurify and the math tokenizer, while mermaid, highlight.js, KaTeX and the PlantUML encoder sit in the file after the core and run on demand (LibraryLoader; src/js/lazy/), with no runtime CDN fetch.
 import { marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import DOMPurify from "dompurify";
 
 // Spec: 5.8.1.
 // Why: The CSS is inlined into the single file with the katex fonts as data URIs;
@@ -25,6 +24,8 @@ import LibraryLoader from "./classes/LibraryLoader.ts";
 import BackgroundTask from "./classes/BackgroundTask.ts";
 import ApplicationState from "./classes/ApplicationState.ts";
 import ScrollMemento from "./classes/ScrollMemento.ts";
+import DompurifyDiagramSanitizer from "./classes/DompurifyDiagramSanitizer.ts";
+import DompurifyDocumentSanitizer from "./classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
 import MermaidDrawer from "./classes/MermaidDrawer.ts";
 import MermaidRenderer from "./classes/MermaidRenderer.ts";
@@ -61,10 +62,9 @@ import CodeEditor from "./classes/CodeEditor.ts";
 import CodeCommandPalette from "./classes/CodeCommandPalette.ts";
 import EventTurn from "./classes/EventTurn.ts";
 import type { UIElements } from "./classes/UIController.ts";
-import type { PlantUmlEncoder } from "./classes/PlantUMLRenderer.ts";
 import type { MermaidLibrary } from "./libraryNames.ts";
 import type { ViewPort } from "./renderingPorts.ts";
-import type { HLJSApi } from "highlight.js";
+import type { CodeColorizerPort, PlantUmlEncoderPort } from "./libraryPorts.ts";
 
 // Section: Initialization
 
@@ -99,7 +99,7 @@ const boot = window.__grsmdBoot;
 const libraries = new LibraryLoader(boot, document, {
   adapters: {
     // Spec: 5.28.
-    mermaid: (library) => new MermaidDrawer(library as MermaidLibrary, DOMPurify, markdownRenderer.imageGate),
+    mermaid: (library) => new MermaidDrawer(library as MermaidLibrary, new DompurifyDiagramSanitizer(), markdownRenderer.imageGate),
   },
 });
 
@@ -114,7 +114,7 @@ const markdownRenderer = new MarkdownRenderer(
   elements.preview,
   marked,
   null,
-  DOMPurify,
+  new DompurifyDocumentSanitizer(),
   undefined,
   math,
 );
@@ -123,7 +123,7 @@ const mermaidRenderer = new MermaidRenderer(elements.preview, null, nearView);
 // Spec: 11-g.
 // Why: The built page hands the encoder over when it runs (handToRenderers), but the dev
 // server provides it before the core, so it is read here too.
-const plantumlRenderer = new PlantUMLRenderer(elements.preview, libraries.peek("plantuml") as PlantUmlEncoder | null);
+const plantumlRenderer = new PlantUMLRenderer(elements.preview, libraries.peek("plantuml") as PlantUmlEncoderPort | null);
 
 // Spec: INV-127, INV-128.
 // Why: The search needs no highlight.js, so it works before that library has arrived and starts faster.
@@ -141,7 +141,7 @@ const sourceFileRenderer = new SourceFileRenderer(
   null,
   FILE_SYSTEM_HANDLE_SUPPORTED,
   showToast,
-  () => libraries.get("hljs") as Promise<HLJSApi | null>,
+  () => libraries.get("hljs") as Promise<CodeColorizerPort | null>,
   coloring,
 );
 
@@ -336,9 +336,9 @@ sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit?.tellColors
 
 // Spec: INV-112.
 new DiskChangeNotice(window, document, {
-  target: () => ui.diskTarget(),
+  target: () => ui.saving.diskTarget(),
   check: new FileChangeCheck(fileAccess),
-  notify: turn.entry((target) => ui.notifyDiskChanged(target)),
+  notify: turn.entry((target) => ui.saving.notifyDiskChanged(target)),
 });
 
 // Spec: SC-16.

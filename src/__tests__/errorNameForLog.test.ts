@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, relative, resolve } from "node:path";
 import { errorNameForLog } from "../js/textTransforms.ts";
-import DOMPurify from "dompurify";
 import { Marked } from "marked";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
@@ -14,12 +14,12 @@ import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { listFiles } from "./helpers/listFiles.ts";
 import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
+import type { CodeColorizerPort } from "../js/libraryPorts.ts";
 import type { ESTree } from "vite";
 import type { AstNode } from "./helpers/runtimeAst.ts";
 import { drawingOf } from "./helpers/fakeDrawer.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
 import type { DiagramDrawer } from "../js/classes/MermaidDrawer.ts";
-import type { HLJSApi } from "highlight.js";
 import type ScrollMemento from "../js/classes/ScrollMemento.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 
@@ -137,8 +137,8 @@ describe("AT-ELN a console line of an error names its step and the item it was a
   it("AT-ELN-14 CON-03 should name the block, the document or the code block in the line for a failed parse of a block, of a table cell and of the document, and a failed coloring of a code block", async () => {
     const marked = new Marked();
     const preview = document.createElement("div");
-    const hljs = { getLanguage: () => ({}), highlightElement: fail } as unknown as HLJSApi;
-    const renderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
+    const colorizer: CodeColorizerPort = { knows: () => true, detect: () => null, color: fail, namesLanguage: () => true, colorBlock: fail };
+    const renderer = new MarkdownRenderer(preview, marked, colorizer, new DompurifyDocumentSanitizer());
     const model = MarkdownBlockModel.fromBody("secret one\n\n```js\nsecret two\n```\n", (src) => marked.lexer(src), 7);
     expect(await linesOf(() => renderer.renderBlocks(model))).toEqual([["Coloring of code block 1 in block 8 failed:", "RangeError"]]);
     vi.spyOn(marked, "Lexer").mockImplementation(fail);
@@ -179,6 +179,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
  */
 const LISTED_VALUES: Record<string, string[]> = {
   "attemptEach.ts": ["number", "count", "where"],
+  "classes/BackgroundTask.ts": ["kind"],
   "classes/BlockEditController.ts": ["opened", "blockId"],
   "classes/CodeEditController.ts": ["generation"],
   "classes/DiagramCopyController.ts": ["place"],
@@ -190,6 +191,7 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/RendererOrchestrator.ts": ["step", "generation", "id"],
   "classes/SaveDocumentAs.ts": ["documentId"],
   "classes/SaveTrace.ts": ["line"],
+  "editSteps.ts": ["step"],
   "utils.ts": ["timeout"],
 };
 

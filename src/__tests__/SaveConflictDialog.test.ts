@@ -13,11 +13,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const INDEX_HTML = readExpandedIndexHtml(resolve(here, "../.."));
 const M = CONFIG.messages.edit.saveConflict;
 
-function setup() {
+function setup(messages = M) {
   const doc = new DOMParser().parseFromString(INDEX_HTML, "text/html");
   const modal = document.importNode(doc.getElementById("saveConflictModal") as HTMLElement, true);
   document.body.appendChild(modal);
-  const dialog = new SaveConflictDialog(modal, M);
+  const dialog = new SaveConflictDialog(modal, messages);
   const el = (id: string) => modal.querySelector(`#${id}`);
   return { dialog, modal, el };
 }
@@ -95,10 +95,16 @@ describe("SaveConflictDialog (INV-111)", () => {
     await expect(second).resolves.toBe(true);
   });
 
-  it("AT-SCD-06 (INV-19) should put the text in as textContent, with no markup in the modal's text parts", async () => {
-    const t = setup();
-    const asked = t.dialog.ask({ reason: "changed", baselineTime: T1, diskTime: T2 });
-    for (const id of ["saveConflictTitle", "saveConflictBody", "saveConflictBaselineTime", "saveConflictDiskTime"]) {
+  it.each([
+    ["changed", "changedTitle", "changedBody"],
+    ["unreadable", "unreadableTitle", "unreadableBody"],
+  ] as const)("AT-SCD-06 (INV-19) should show markup in a text of the modal as written and make no element of it, for %s", async (reason, title, body) => {
+    // Why: The app's own texts hold no markup, so only texts with markup show whether the modal reads them as HTML.
+    const evil = (part: string) => `<img src="x" alt="${part}"> <b>${part}</b>`;
+    const t = setup({ ...M, [title]: evil("title"), [body]: evil("body"), baselineTime: () => evil("before"), diskTime: () => evil("now") });
+    const asked = t.dialog.ask({ reason, baselineTime: T1, diskTime: T2 });
+    for (const [id, part] of [["saveConflictTitle", "title"], ["saveConflictBody", "body"], ["saveConflictBaselineTime", "before"], ["saveConflictDiskTime", "now"]]) {
+      expect((t.el(id) as Element).textContent, id).toBe(evil(part));
       expect((t.el(id) as Element).children, id).toHaveLength(0);
     }
     (t.el("saveConflictCancelBtn") as HTMLElement).click();

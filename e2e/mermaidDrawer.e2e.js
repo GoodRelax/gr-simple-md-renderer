@@ -119,13 +119,17 @@ test.describe("5.28 (4)(5): the images of a diagram", () => {
   const SIZED = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="70"><rect width="120" height="70" fill="teal"/></svg>';
   const image = page => page.locator("#preview .mermaid image");
 
-  test("5.28 (4)(5) should keep an external image waiting for the consent under its diagram, then ask for it once and draw it in proportion, and keep it at a theme switch", async ({ context, page, connections }) => {
+  test("5.28 (4)(5) should keep an external image waiting for the consent under its diagram, then ask for the consent once and draw it in proportion, and keep it at a theme switch", async ({ context, page, connections }) => {
     const asked = [];
     await context.route(`https://${HOST}/**`, (route) => {
       asked.push(route.request().url());
       return route.fulfill({ contentType: "image/svg+xml", headers: { "cache-control": "max-age=600" }, body: SIZED });
     });
-    page.on("dialog", (dialog) => dialog.accept());
+    let questions = 0;
+    page.on("dialog", (dialog) => {
+      questions++;
+      return dialog.accept();
+    });
     await openPage(context, page);
     await renderMarkdown(page, doc([`flowchart LR\n  A@{ img: "${u("shape")}", label: "x" } --> B`, "flowchart LR\n  C --> D"]));
     await diagramsOnScreenDrawn(page);
@@ -143,6 +147,7 @@ test.describe("5.28 (4)(5): the images of a diagram", () => {
     await afterFullRender(page, () => page.locator("#renderDark").click());
     await expect(image(page)).toHaveAttribute("href", u("shape"));
     await expect(placeholder).toHaveCount(0);
+    expect(questions).toBe(1);
     expect(connections.hosts).toEqual([]);
   });
 
@@ -174,6 +179,13 @@ test("5.28 (3) should open a link of a node in another tab, without a way back t
   const link = page.locator("#preview .mermaid a");
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", /\bnoopener\b/);
+  await context.route("https://ok.invalid/", (route) => route.fulfill({ contentType: "text/html", body: "<title>Other</title>" }));
+  const opened = context.waitForEvent("page");
+  await link.click();
+  const other = await opened;
+  await expect(other).toHaveTitle("Other");
+  await expect.poll(() => other.evaluate(() => window.opener)).toBeNull();
+  await expect(link).toBeVisible();
 });
 
 test("5.28 (3) should show HTML in a label as text, but for the tags that mermaid draws itself", async ({ context, page }) => {
@@ -205,6 +217,7 @@ test("5.28 (8) should show the tooltip of a node as a title with its text as wri
   await expect(page.locator("#preview .mermaid g:has(> title)")).toContainText("Node_A");
   await expect(page.locator("#preview .mermaid g > title")).toHaveJSProperty("textContent", "one <b>two</b>");
   await page.locator("#preview .mermaid .node", { hasText: "Node_A" }).hover();
+  await page.waitForTimeout(SETTLE_MS); // Why: Nothing tells that no tooltip element comes.
   await expect(page.locator(".mermaidTooltip")).toHaveCount(0);
 });
 

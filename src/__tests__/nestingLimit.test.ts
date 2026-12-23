@@ -17,12 +17,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Marked, Tokenizer } from "marked";
 import markedKatex from "marked-katex-extension";
-import DOMPurify from "dompurify";
 import katex from "katex";
 import { CONFIG } from "../js/config.ts";
 import { nestingLimit } from "../js/nestingLimit.ts";
 import { KATEX_OPTIONS, lazyMath } from "../js/lazyMath.ts";
 import { spellWordsOf } from "../js/spellWords.ts";
+import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupEdit, flush } from "./helpers/editStack.ts";
@@ -110,7 +110,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
     ["em in link text", "[*a ".repeat(4000) + "x" + "b*](u)".repeat(4000), "em", null],
     ["a run of stars", "*".repeat(8000) + "a" + "*".repeat(8000), "strong", null],
   ])("AT-NST-03 should draw a paragraph of very many nested spans (%s)", (_name, text, tag, levels) => {
-    const renderer = new MarkdownRenderer(document.createElement("div"), makeMarked(), null, DOMPurify);
+    const renderer = new MarkdownRenderer(document.createElement("div"), makeMarked(), null, new DompurifyDocumentSanitizer());
     for (const result of [renderer.blockHtml(text), renderer.documentHtml(text)]) {
       expect(result.error).toBeNull();
       const shown = count(result.html, tag);
@@ -265,7 +265,7 @@ describe("AT-NST a formula of very many levels (INV-122 (5))", () => {
     marked.use(math.extension);
     marked.use(nestingLimit(CONFIG.nesting));
     const preview = document.createElement("div");
-    const renderer = new MarkdownRenderer(preview, marked, null, DOMPurify, undefined, math);
+    const renderer = new MarkdownRenderer(preview, marked, null, new DompurifyDocumentSanitizer(), undefined, math);
     const body = `${raw}\n\nafter *it* $y$\n`;
     const model = MarkdownBlockModel.fromBody(body, (text) => renderer.lex(text));
     renderer.renderBlocks(model);

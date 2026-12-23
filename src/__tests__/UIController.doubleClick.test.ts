@@ -92,10 +92,10 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     dblclick(td);
     expect(app.ui.palette.isShown()).toBe(true);
     expect(app.blockEditor()).toBeNull();
-    expect(app.ui.blockEdit.isEditingCell()).toBe(true);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(true);
     expect(td.classList.contains("grsmd-cell-editing")).toBe(true);
     app.ui.blockEdit.dispatch("escapePressed");
-    app.ui.blockEdit.dispatch("paletteHidden");
+    app.ui.blockEdit.dispatch("editModeToggled");
     app.ui.palette.hide();
     dblclick(el); // Why: The double click falls on the table block's margin.
     expect(app.ui.palette.isShown()).toBe(true);
@@ -109,13 +109,13 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     selectWordIn(td);
     dblclick(td);
     expect(app.ui.palette.isShown()).toBe(true);
-    expect(app.ui.blockEdit.isEditingCell()).toBe(false);
+    expect(app.ui.blockEdit.cellState() !== null).toBe(false);
     expect(app.blockEditor()?.value).toContain("| A | B |");
     expect(showToast).toHaveBeenCalledWith(CONFIG.messages.edit.tableNotCellEditable, CONFIG.codeView.toastDurationMs);
     expect((window.getSelection() as Selection).isCollapsed).toBe(true);
   });
 
-  it("AT-DBL-04 should do nothing on a diagram, a link or a button (the diagram keeps its zoom reset)", async () => {
+  it("AT-DBL-04 should do nothing on a diagram, a link, a button, a summary or the placeholder of an external image (the diagram keeps its zoom reset)", async () => {
     await withDocument();
     const container = document.createElement("div");
     container.className = "mermaid";
@@ -131,6 +131,15 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
       mermaidBlock().appendChild(el);
       dblclick(el);
       expect(app.ui.palette.isShown(), cls).toBe(false);
+    }
+    const paragraph = app.block(isPara).el.firstElementChild as Element;
+    for (const html of ["<button>b</button>", "<details><summary>s</summary></details>", '<span class="external-image-placeholder">i</span>']) {
+      const holder = document.createElement("div");
+      holder.innerHTML = html;
+      paragraph.append(holder);
+      const control = holder.querySelector("button, summary, .external-image-placeholder") as HTMLElement;
+      dblclick(control);
+      expect([app.ui.palette.isShown(), app.blockEditor()], html).toEqual([false, null]);
     }
   });
 

@@ -11,7 +11,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 }));
 
 import { CONFIG } from "../js/config.ts";
-import { isRelativeLink, linkedFileName } from "../js/utils.ts";
+import { isRelativeLink, linkedFileName, showToast } from "../js/utils.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { tap } from "./helpers/editDom.ts";
 import type { TestApp } from "./helpers/appStack.ts";
@@ -149,9 +149,11 @@ describe("a press on a link of the document (INV-124)", () => {
 
   it("AT-LNK-29 should move nothing and say nothing for a link to a place that the document does not have", async () => {
     const jump = await openForJumps("[x](#nowhere)\n\n## Chapter 2\n");
+    vi.mocked(showToast).mockClear();
     expect(press("a")).toBe(true);
     expect(jump).not.toHaveBeenCalled();
     expect(alertSpy).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it("AT-LNK-30 should go to the heading for a link in a drawn diagram too", async () => {
@@ -172,7 +174,7 @@ describe("a press on a link of the document (INV-124)", () => {
     expect(editor.value).toBe("EDITED");
   });
 
-  it("AT-LNK-34 should keep the block jumped to, not the block committed by the press, in a render still to come after a jump by a link, the Index or Find (INV-46, INV-77 (3), INV-80 (4))", async () => {
+  it("AT-LNK-34 should hand the block jumped to by a link, the Index or Find to a render still to come, as the block to keep in place (INV-46, INV-77 (3), INV-80 (4))", async () => {
     await open("[x](#far)\n\npara\n\n## Far\n\nNEEDLE **bold**\n", { withIndex: true, withSearch: true });
     // Why: jsdom's Range has no boxes, and Find goes to a range.
     Range.prototype.getClientRects = () => [] as unknown as DOMRectList;

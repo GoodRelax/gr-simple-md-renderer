@@ -4,8 +4,8 @@ import { fakeDrawer } from "./fakeDrawer.ts";
 import type { Mock } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import hljs from "highlight.js/lib/common";
-import DOMPurify from "dompurify";
+import DompurifyDocumentSanitizer from "../../js/classes/DompurifyDocumentSanitizer.ts";
+import HljsColorizer from "../../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
 import MermaidRenderer from "../../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../../js/classes/PlantUMLRenderer.ts";
@@ -76,6 +76,8 @@ export function fakeHost() {
     onEditorInput: vi.fn(),
     onEditStateChanged: vi.fn(),
     showToast: vi.fn(),
+    openFind: vi.fn(),
+    runFormat: vi.fn((_command: string) => {}),
     writeClipboardNow: vi.fn((_text: string) => true), // Spec: INV-74.
     writeClipboardLater: vi.fn((_text: string) => Promise.resolve(true)),
   };
@@ -95,7 +97,7 @@ export async function drawn(s: EditStack) {
 /**
  * Summary: The function shall set up a BlockEditController with a fake host on the real renderers and the real orchestrator.
  * @param md - document to load
- * @param opts - editMode: the palette is shown (paletteShown dispatched)
+ * @param opts - editMode: the palette is shown (editModeToggled dispatched)
  */
 export async function setupEdit(md: string | null, { editMode = true }: { editMode?: boolean } = {}): Promise<EditStack> {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
@@ -107,7 +109,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   useLongTextRules();
   marked.use(nestingLimit(CONFIG.nesting));
   const mermaidLib = fakeDrawer();
-  const markdownRenderer = new MarkdownRenderer(preview, marked, hljs, DOMPurify);
+  const markdownRenderer = new MarkdownRenderer(preview, marked, new HljsColorizer(), new DompurifyDocumentSanitizer());
   const scrollMemento = new ScrollMemento(preview);
   const host = fakeHost();
   const orchestrator = new RendererOrchestrator(
@@ -132,7 +134,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   if (md !== null) await orchestrator.loadMarkdown(md, "light");
   if (editMode) {
     host.shown = true; // Why: UIController shows the palette first, and then tells the controller.
-    bec.dispatch("paletteShown");
+    bec.dispatch("editModeToggled");
   }
   const s = { preview, orchestrator, markdownRenderer, scrollMemento, mermaidLib, host, bec, ranges } as unknown as EditStack;
   /** Summary: The function shall run the frames asked for so far, and then show the selection now (BlockRangeSelection.update). */

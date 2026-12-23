@@ -1,7 +1,7 @@
 import { APP_ID_PREFIX } from "../libraryNames.ts";
 import type ExternalImageGate from "./ExternalImageGate.ts";
 import type { MermaidLibrary } from "../libraryNames.ts";
-import type { DOMPurify } from "dompurify";
+import type { DiagramSanitizerPort } from "../libraryPorts.ts";
 import type { MermaidError } from "mermaid";
 
 /** Summary: The type shall be what one drawing gives: the content of the box (null: nothing could be drawn). */
@@ -18,15 +18,6 @@ export interface DiagramDrawer {
 }
 
 const HREFS = ["href", "xlink:href"];
-/**
- * Spec: 5.28 (3), CON-12.
- * Why: Mermaid's pictures hold SVG only and, with colors written as values, no style sheet, so nothing of HTML and no style is let in.
- */
-const SVG_CONFIG = {
-  ADD_ATTR: ["dominant-baseline", "target"], // Why: Without its target, a link of a label opens in the place of GRSMD.
-  FORBID_TAGS: ["img", "foreignobject", "foreignObject", "style"],
-  RETURN_DOM_FRAGMENT: true as const,
-};
 
 /**
  * Why: The text of a diagram in a list or a quote keeps its indent, and mermaid's own run() takes the common one off, which renderSync() does not.
@@ -46,14 +37,14 @@ export function preparedSource(source: string): string {
  */
 export default class MermaidDrawer implements DiagramDrawer {
   declare gate: ExternalImageGate;
-  declare _purify: DOMPurify;
+  declare _sanitizer: DiagramSanitizerPort;
   declare _mermaid: MermaidLibrary;
   declare _nextId: number;
 
   /** @purity non-pure */
-  constructor(mermaid: MermaidLibrary, purify: DOMPurify, gate: ExternalImageGate) {
+  constructor(mermaid: MermaidLibrary, sanitizer: DiagramSanitizerPort, gate: ExternalImageGate) {
     this.gate = gate;
-    this._purify = purify(window);
+    this._sanitizer = sanitizer;
     this._mermaid = mermaid;
     this._nextId = Date.now(); // Why: Diagrams of one page need ids of their own that no heading has.
   }
@@ -76,7 +67,7 @@ export default class MermaidDrawer implements DiagramDrawer {
         error = failure;
         markup = this._mermaid.renderErrorSvg(failure as MermaidError);
       }
-      const content = this._purify.sanitize(markup, SVG_CONFIG) as DocumentFragment;
+      const content = this._sanitizer.sanitize(markup);
       const held = this._putImages(this._clean(content));
       return { content: content.childElementCount > 0 ? content : null, error, ...(held.length > 0 && { held: (redraw) => this.gate.placeholderOf(held, redraw) }) };
     } catch (failure) {

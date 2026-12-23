@@ -1,9 +1,9 @@
 import { CONFIG } from "../config.ts";
 import { placeIn, replaceCodeBlock, queryAllIn } from "../utils.ts";
 import { errorNameForLog } from "../textTransforms.ts";
+import type { PlantUmlEncoderPort } from "../libraryPorts.ts";
 import type { PlantUmlDrawingPort } from "../renderingPorts.ts";
 
-export type PlantUmlEncoder = { encode(text: string): string };
 type PendingEntry = { code: string; theme: string };
 type WaitingEntry = { code: string; theme: string; later: "consent" | "render" };
 
@@ -21,7 +21,7 @@ function isKeptForRender(keepRender: Map<string, Set<string>> | null, code: stri
 
 export default class PlantUMLRenderer implements PlantUmlDrawingPort {
   declare preview: HTMLElement;
-  declare encoder: PlantUmlEncoder | null;
+  declare encoder: PlantUmlEncoderPort | null;
   declare _pending: WeakMap<Element, PendingEntry>;
   declare _waiting: WeakMap<Element, WaitingEntry>;
 
@@ -29,12 +29,12 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
    * Spec: 11-g, INV-81 (3).
    * Why: PlantUML is drawn only after the four libraries are settled (owner ruling AQ7), so the encoder is then ready or failed, never awaited.
    * Summary: While the page is loading, hold() shall show "Loading diagram...", and runWaiting() deals with those boxes once, in answering (its one dialog comes before the page is settled).
-   * @param plantumlEncoder - null until the encoder has run (useLibrary)
+   * @param encoder - null until the encoder has run (useLibrary)
    * @purity non-pure
    */
-  constructor(preview: HTMLElement, plantumlEncoder: PlantUmlEncoder | null) {
+  constructor(preview: HTMLElement, encoder: PlantUmlEncoderPort | null) {
     this.preview = preview;
-    this.encoder = plantumlEncoder;
+    this.encoder = encoder;
     // Spec: INV-23.
     // Why: Only the placeholders created here ({ code, theme }) are in this map, so a
     // user-written .plantuml-pending element is never taken for one and never sends.
@@ -192,7 +192,7 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
   }
 
   /** @purity non-pure */
-  useLibrary(name: string, library: PlantUmlEncoder) {
+  useLibrary(name: string, library: PlantUmlEncoderPort) {
     if (name === "plantuml") this.encoder = library;
   }
 
@@ -283,7 +283,7 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
 
   /** @purity non-pure */
   createImage(code: string): HTMLImageElement {
-    const encoded = (this.encoder as PlantUmlEncoder).encode(code);
+    const encoded = (this.encoder as PlantUmlEncoderPort).encode(code);
     const img = document.createElement("img");
     img.src = `${CONFIG.plantuml.serverUrl}${encoded}`;
     img.alt = CONFIG.messages.plantuml.diagramAlt;
