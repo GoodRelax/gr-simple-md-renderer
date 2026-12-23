@@ -1,5 +1,5 @@
 import { CONFIG } from "../config.ts";
-import { nextFrame, cancelFrame, isPastActivation } from "../utils.ts";
+import { nextFrame, cancelFrame, isImeKey, isPastActivation } from "../utils.ts";
 import { clamp } from "../clamp.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
@@ -905,7 +905,7 @@ export default class EditPalette {
    */
   _handleDocumentKeyDown(e: KeyboardEvent) {
     if (e.key !== "Escape" || !this._openPopoverKey()) return;
-    if (e.isComposing || e.keyCode === 229) return;
+    if (isImeKey(e)) return;
     e.preventDefault();
     e.stopPropagation();
     if (!e.repeat) this.dispatchDisplay("popoverEscapePressed"); // Why: A held Esc acts once (ruling Q-a).

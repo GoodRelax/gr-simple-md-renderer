@@ -1,6 +1,6 @@
 import { CONFIG } from "../config.ts";
 import { errorNameForLog } from "../textTransforms.ts";
-import { placeIn } from "../utils.ts";
+import { SVG_NAMESPACE, placeIn } from "../utils.ts";
 
 const DIAGRAM_SELECTOR = ".mermaid, .plantuml-wrapper";
 const D = CONFIG.messages.diagram;
@@ -53,7 +53,7 @@ function readLabel(foreignObject: Element): Label | null {
  * @purity semi-pure-immutable
  */
 function svgTextOf({ box, text, fontSize, fontFamily, fill }: Label): Element {
-  const textEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  const textEl = document.createElementNS(SVG_NAMESPACE, "text");
   textEl.setAttribute("text-anchor", "middle");
   textEl.setAttribute("dominant-baseline", "middle");
   textEl.setAttribute("font-size", fontSize);
@@ -68,7 +68,7 @@ function svgTextOf({ box, text, fontSize, fontFamily, fill }: Label): Element {
   } else {
     /** @purity non-pure */
     lines.forEach((line, j) => {
-      const tspan = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
+      const tspan = document.createElementNS(SVG_NAMESPACE, "tspan");
       tspan.setAttribute("x", String(x));
       tspan.setAttribute("dy", j === 0 ? "0" : String(lineHeight));
       tspan.textContent = line;
@@ -190,7 +190,7 @@ export default class DiagramCopyController {
     const clone = this.inlineSvgStyles(svg);
     this.convertForeignObjects(clone, svg);
     if (!clone.getAttribute("xmlns"))
-      clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      clone.setAttribute("xmlns", SVG_NAMESPACE);
     const bbox = svg.getBoundingClientRect();
     clone.setAttribute("width", String(bbox.width));
     clone.setAttribute("height", String(bbox.height));

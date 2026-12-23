@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { escapeHtml, formatDateTime } from "../js/textTransforms.ts";
-import { formatTime, applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, isPastActivation, isPointerlessClick, diagramControllersFor, showActionToast, isInActionToast } from "../js/utils.ts";
+import { formatTime, applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, isPastActivation, isPointerlessClick, isImeKey, diagramControllersFor, showActionToast, isInActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 
 describe("AT-PAN-04 isPastActivation (INV-29, INV-68, INV-74 (2), 3.5 diagram pan: the one rule of a tap versus a drag)", () => {
@@ -188,6 +188,17 @@ describe("AT-UTL-07 isTypingTarget (INV-14; also INV-74 (1): one check for both,
     expect(isTypingTarget(select)).toBe(false); // as INV-14 lists them
     expect(isTypingTarget(null)).toBe(false);
     box.remove();
+  });
+});
+
+describe("AT-UTL-11 isImeKey (INV-27, INV-28, INV-64)", () => {
+  it.each([
+    ["take", "a press while a word is composed", { isComposing: true, keyCode: 27 }, true],
+    ["take", "a press with the key code of the IME, when the browser tells no composition", { isComposing: false, keyCode: 229 }, true],
+    ["leave", "Esc without a composition", { isComposing: false, keyCode: 27 }, false],
+    ["leave", "a press that tells neither", {}, false],
+  ])("AT-UTL-11 should %s %s", (_answer, _press, event, isTaken) => {
+    expect(isImeKey(event)).toBe(isTaken);
   });
 });
 

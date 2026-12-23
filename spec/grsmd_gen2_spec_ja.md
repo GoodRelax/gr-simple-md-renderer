@@ -242,6 +242,8 @@
 
 **改訂:** 2026-12-23 — **長い条件に名前を付け、残りを試験で数える (5.16.9 (新)。指摘の台帳の RVF-43 の一部)。** 動きは変えない。`src/js` の 25 ファイルの 64 か所の条件を、意味を表す名前の変数か関数に置いた。IME のキーかを答える `isImeKey` を `utils.ts` に足した。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-23 — **写しの多い 2 つの決まりを 1 か所に置く (5.12 の改め。指摘の台帳の RVF-40 の一部)。** 動きは変えない。IME のキーかの判定を `isImeKey` に、SVG の名前空間の URI を `SVG_NAMESPACE` に置いた。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -8040,6 +8042,8 @@ async function waitForDOMStability(element, timeout = CONFIG.rendering.stability
 | `isSecondSaveAsKey(e, isApple)` | `@purity semi-pure-mutable`。Save as の 2 つ目のキー (`CONFIG.secondSaveAsKey`) かを返す。Mac、IME の変換中、AltGr (`getModifierState("AltGraph")`)、`event.key` が `s` でない時は偽 (INV-58) |
 | `isTypingTarget(el)` | `@purity semi-pure-mutable`。INV-14 の入力要素の判定 (`input`・`textarea`・`contenteditable`・`role="toolbar"` の中)。同じ判定でブロックの範囲 (INV-74 (1)) を作らない |
 | `isPastActivation(from, to)` | `@purity pure`。押した点からの移動が `CONFIG.pan.activationThresholdPx` を超えたか (ちょうどは超えない)。タップとドラッグを分ける 1 つの決まり (INV-29、INV-68、INV-74 (2)、図のパン。3.5) |
+| `isImeKey(e)` | `@purity semi-pure-immutable`。キーの押下が IME のものか (`isComposing` が真、または `keyCode` が 229)。INV-27・INV-28・INV-64 の「IME の変換中」の判定 |
+| `SVG_NAMESPACE` | SVG の名前空間の URI。SVG の要素を作る所と見分ける所が使う |
 | `isPointerlessClick(e)` | `@purity pure`。`click` が Enter・Space かスクリプトの物か。`detail` が 0 か、`pointerType` が空なら真 (Firefox はリンクの Enter に `detail` の 1 を付ける)。`click` に `pointerType` を持たない古いブラウザでは、`detail` だけで決める (INV-30、3.5) |
 | `diagramControllersFor({fine, anyCoarse})` | `@purity pure`。`main.ts` が作る図の部品を、ポインタの問い合わせ (`(pointer: fine)` と `(any-pointer: coarse)` の結果) から決める。`zoomAndCopy` は `fine` (INV-16)、`pan` は `fine` かつ `anyCoarse` でない (INV-16b) |
 | `isAnchorLink(href)` | `@purity pure`。行き先が `#` で始まるか (INV-126。両端は `stripUrlEnds` に従う) |

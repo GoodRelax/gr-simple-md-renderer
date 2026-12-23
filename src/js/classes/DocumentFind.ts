@@ -4,7 +4,7 @@
 
 import { placeSidePanels } from "../sidePanels.ts";
 import { searchPattern, findMatches, occurrences, countOccurrences, replaceOne, replaceAll } from "../textSearch.ts";
-import { nextFrame, cancelFrame } from "../utils.ts";
+import { nextFrame, cancelFrame, isImeKey } from "../utils.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import { CONFIG } from "../config.ts";
@@ -237,7 +237,7 @@ export default class DocumentFind {
     // at once (S11).
     /** @purity non-pure */
     el.panel.addEventListener("keydown", (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) return; // Why: The IME's own keys (choosing, canceling) must not act as panel keys.
+      if (isImeKey(e)) return; // Why: The IME's own keys (choosing, canceling) must not act as panel keys.
       if (e.key === "Escape") {
         e.preventDefault();
         this.hide();
