@@ -57,7 +57,7 @@ describe("AT-DCC-01 DiagramCopyController attaches bars to added diagram contain
     expect(all).not.toHaveBeenCalled();
   });
 
-  it("should leave a bar in the preview when the same container is moved to the top", async () => {
+  it("should give no second bar to the same container when it is moved to the top", async () => {
     setup();
     const m = document.createElement("div");
     m.className = "mermaid";
@@ -65,8 +65,8 @@ describe("AT-DCC-01 DiagramCopyController attaches bars to added diagram contain
     await tick();
     preview.insertBefore(m, preview.firstChild);
     await tick();
-    expect(preview.querySelectorAll(".diagram-copy-bar").length).toBeGreaterThanOrEqual(1);
-    expect(hasBar(m) || m.previousElementSibling === null).toBe(true);
+    expect(preview.querySelectorAll(".diagram-copy-bar")).toHaveLength(1);
+    expect(hasBar(m)).toBe(true);
   });
 });
 
