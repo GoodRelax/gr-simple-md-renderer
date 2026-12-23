@@ -89,6 +89,31 @@ function readPositionsIn(root: unknown): Set<string> {
   return names;
 }
 
+const COMPARES_ORDER = new Set(["<", "<=", ">", ">="]);
+
+/** Summary: The function shall return the names that a condition compares with a limit: each is a position, wherever its next value comes from. */
+function limitedIn(test: unknown): Set<string> {
+  const names = new Set<string>();
+  visitTree(test, (node) => {
+    if (node.type !== "BinaryExpression" || !COMPARES_ORDER.has(node.operator)) return;
+    for (const side of [node.left, node.right]) {
+      const name = nameOf(side);
+      if (name !== null) names.add(name);
+    }
+  });
+  return names;
+}
+
+/** Summary: The function shall return the names below a node that get a new value. */
+function assignedIn(root: unknown): string[] {
+  const names: string[] = [];
+  visitTree(root, (node) => {
+    const name = node.type === "AssignmentExpression" ? nameOf(node.left) : null;
+    if (name !== null) names.push(name);
+  });
+  return names;
+}
+
 /** Summary: The function shall return the names that a node hands to a function as they are. */
 function handedOnIn(root: unknown): Set<string> {
   const names = new Set<string>();
@@ -111,8 +136,9 @@ function movesIn(roots: unknown[], ranges: Set<string>): Move[] {
     if (node.type === "UpdateExpression") moves.push({ name: nameOf(node.argument) ?? "", step: "fixed" });
     if (node.type !== "AssignmentExpression") return;
     const name = nameOf(node.left) ?? "";
-    if (node.operator === "+=" || node.operator === "-=") moves.push({ name, step: isNumber(node.right) ? "fixed" : "sum" });
+    const isPlusOrMinus = node.operator === "+=" || node.operator === "-=";
     if (node.operator === "=") values.push({ name, value: node.right });
+    else moves.push({ name, step: isPlusOrMinus && isNumber(node.right) ? "fixed" : "sum" });
   };
   for (const root of roots) visitTree(root, read);
 
@@ -145,7 +171,10 @@ function movedByLoop(loop: CountingLoop, ranges: Set<string>): string[] {
   const parts = [loop.body, loop.test, loop.type === "ForStatement" ? loop.update : null];
   // Why: A value that a function takes and gives back until it stays the same is no position by that alone.
   const isPosition = ({ name, step }: Move) => positions.has(name) || (step !== "call" && handedOn.has(name));
-  return movesIn(parts, ranges).filter((move) => isPosition(move) && !inTurn.has(move.name)).map(({ name }) => name);
+  const moved = movesIn(parts, ranges).filter(isPosition).map(({ name }) => name);
+  const limited = limitedIn(loop.test);
+  const jumped = parts.flatMap(assignedIn).filter((name) => limited.has(name));
+  return [...moved, ...jumped].filter((name) => !inTurn.has(name));
 }
 
 /** Summary: The function shall return the counters beside an iterator loop, or in a callback, that go on by a fixed step and read a sequence. */

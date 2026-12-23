@@ -527,13 +527,12 @@ export default class InlineRuns {
    */
   static _groupsOf(runs: InlineRun[], from: number, to: number, isSame: (first: InlineRun, run: InlineRun) => boolean): Array<{ from: number; to: number }> {
     const groups: Array<{ from: number; to: number }> = [];
-    let start = from;
-    while (start < to) {
-      const first = runs[start];
-      const end = endOfRun(runs, start, (run, k) => k < to && isSame(first, run));
+    /** @purity non-pure */
+    walkWhile(from, to, (start) => {
+      const end = firstIndexIn(start + 1, to, (index) => !isSame(runs[start], runs[index]));
       groups.push({ from: start, to: end });
-      start = end;
-    }
+      return end;
+    });
     return groups;
   }
 

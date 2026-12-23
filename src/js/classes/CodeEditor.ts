@@ -134,9 +134,9 @@ function gutterText(count: number): string {
  * @returns where the line's number starts in gutterText
  */
 function gutterOffset(line: number): number {
-  let offset = line; // Why: a line feed stands before each number but the first.
-  for (let first = 1; first <= line; first *= 10) offset += line - first + 1;
-  return offset;
+  // Summary: The list shall hold, for each digit place, how many of the numbers before the line's own have a digit there.
+  const digits = indexRange(0, String(line).length).map((place) => line - 10 ** place + 1);
+  return digits.reduce((sum, count) => sum + count, line); // Why: a line feed stands before each number but the first.
 }
 
 /**

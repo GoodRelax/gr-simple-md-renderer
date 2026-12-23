@@ -61,6 +61,20 @@ function wordAt(s: string, i: number): { word: string; end: number } {
   return { word, end: at + word.length };
 }
 
+/**
+ * @purity pure
+ * @param i - where to start
+ * @returns the first word from i on that is none of the passed ones
+ */
+function wordPast(s: string, i: number, passed: Set<string>): { word: string; end: number } {
+  /** @purity pure */
+  const start = walkWhile(i, s.length, (at) => {
+    const w = wordAt(s, at);
+    return passed.has(w.word) ? w.end : at;
+  });
+  return wordAt(s, start);
+}
+
 // Summary: The marks shall be the characters that can start a string or a comment, and the braces.
 const CODE_MARKS = marksOf("\"'`/{}");
 
@@ -209,8 +223,7 @@ function isFunctionValue(rhs: string): boolean {
  * @param code - the line without comments, starting at column 0
  */
 function jsDeclaration(code: string): { label: string; isClass: boolean } | null {
-  let w = wordAt(code, 0);
-  while (JS_PREFIXES.has(w.word)) w = wordAt(code, w.end);
+  const w = wordPast(code, 0, JS_PREFIXES);
   const kw = w.word;
   let at = w.end;
   if (kw === "function" && code[skipBlanks(code, at)] === "*") at = skipBlanks(code, at) + 1;
@@ -449,15 +462,16 @@ function balancedEnd(s: string, i: number): number {
  * @param code - trimmed, without comments
  */
 function typeDeclaration(code: string, language: string): string | null {
-  let w = wordAt(code, 0);
+  const first = wordAt(code, 0);
   if (language === "go") {
-    if (w.word !== "type") return null;
-    const name = wordAt(code, w.end);
+    if (first.word !== "type") return null;
+    const name = wordAt(code, first.end);
     const kind = wordAt(code, name.end).word;
     return name.word && (kind === "struct" || kind === "interface") ? "type " + name.word : null;
   }
-  if (w.word === "template" && code[skipBlanks(code, w.end)] === "<") w = wordAt(code, balancedEnd(code, skipBlanks(code, w.end)));
-  while (TYPE_MODIFIERS.has(w.word)) w = wordAt(code, w.end);
+  const parameters = skipBlanks(code, first.end);
+  const isTemplate = first.word === "template" && code[parameters] === "<";
+  const w = wordPast(code, isTemplate ? balancedEnd(code, parameters) : 0, TYPE_MODIFIERS);
   if (!TYPE_WORDS.has(w.word)) return null;
   const kw = w.word;
   let name = wordAt(code, w.end);
