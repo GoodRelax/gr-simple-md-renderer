@@ -100,7 +100,7 @@ describe("AT-TPA-01 FS-16: Touch paste assist via editor.focus()", () => {
     return new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices());
   }
 
-  it("clicking preview in pre-render state focuses editor", () => {
+  it("should focus the editor at a click on the preview in the pre-render state", () => {
     createController();
     mockOrchestrator.isPreRenderState.mockReturnValue(true);
     mockElements.editor.value = "";
@@ -111,7 +111,7 @@ describe("AT-TPA-01 FS-16: Touch paste assist via editor.focus()", () => {
     expect(focusSpy).toHaveBeenCalled();
   });
 
-  it("clicking preview in rendered state does NOT focus editor", () => {
+  it("should not focus the editor at a click on the preview in the rendered state", () => {
     createController();
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
     const focusSpy = vi.spyOn(mockElements.editor, "focus");
@@ -121,7 +121,7 @@ describe("AT-TPA-01 FS-16: Touch paste assist via editor.focus()", () => {
     expect(focusSpy).not.toHaveBeenCalled();
   });
 
-  it("clicking preview with non-empty editor does NOT focus editor", () => {
+  it("should not focus the editor at a click on the preview when the editor is not empty", () => {
     createController();
     mockOrchestrator.isPreRenderState.mockReturnValue(true);
     mockElements.editor.value = "existing content";

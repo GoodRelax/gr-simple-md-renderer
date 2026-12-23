@@ -21,8 +21,7 @@ import { viewPortOf } from "./helpers/viewPort.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 
-// A file of its own: jsdom gets slower with every large document left in it,
-// and the timing tests of performance.inplaceEdit.test.ts leave some.
+// Why: This is a file of its own, because jsdom gets slower with every large document left in it, and the timing tests of performance.inplaceEdit.test.ts leave some.
 const PERF = process.env.GRSMD_PERF === "1";
 
 function realStack() {
@@ -45,20 +44,18 @@ function realStack() {
   return { preview, orchestrator };
 }
 
-// INV-77 (2): the Index shown on 1 MB. Timing: GRSMD_PERF=1 only.
+// Spec: INV-77 (2).
+// Why: Timing depends on the machine, so this runs only with GRSMD_PERF=1.
 describe.runIf(PERF)("AT-PERF-14 the Index on 1 MB (INV-77 (2); GRSMD_PERF=1 only)", () => {
-  // about 60 s alone, mostly jsdom rendering 9,500 blocks (11 times); more
-  // beside the other files
+  // Why: The test takes about 60 s alone, mostly for jsdom to render 9,500 blocks 11 times, and more beside the other files.
   const PERF_TIMEOUT_MS = 300000;
-  // the coordinator's target (2026-10-25): what one commit or Undo adds to the frame after it
+  // Why: This is the coordinator's target (2026-10-25) for what one commit or Undo adds to the frame after it.
   const INDEX_UPDATE_BUDGET_MS = 50;
-  /** Longer than a frame (nextFrame falls back to a 16 ms timer in jsdom). */
+  /** Why: The wait is longer than a frame, because nextFrame falls back to a 16 ms timer in jsdom. */
   const frame = () => new Promise((r) => setTimeout(r, 40));
   /**
-   * 1 MB of long headings, a paragraph every 50 (9,318 headings: the
-   * review measured 9,826). About as many blocks as the 1 MB sample: jsdom
-   * renders blocks in more than linear time, and many more keep it loading
-   * for minutes.
+   * Summary: The function shall return 1 MB of long headings, with a paragraph at every 50th.
+   * Why: The 9,318 headings (the review measured 9,826) make about as many blocks as the 1 MB sample; jsdom renders blocks in more than linear time, and many more keep it loading for minutes.
    */
   function makeOneMegabyteOfHeadings() {
     const parts = [];
@@ -77,7 +74,7 @@ describe.runIf(PERF)("AT-PERF-14 the Index on 1 MB (INV-77 (2); GRSMD_PERF=1 onl
     vi.unstubAllGlobals();
   });
 
-  it("AT-PERF-14 1 MB of headings with the Index shown: its update after a commit, and after an Undo, median of 5 <= 50 ms; the first list is measured only", async () => {
+  it("AT-PERF-14 should update the shown Index within 50 ms (median of 5) after a commit, and after an Undo, in 1 MB of headings, and only log the time of the first list", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     const stack = realStack();
     await stack.orchestrator.loadMarkdown(makeOneMegabyteOfHeadings(), "light");

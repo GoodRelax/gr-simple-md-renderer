@@ -9,6 +9,8 @@ const SITE = "https://site.example/";
 const CONTROLS = `[jump](#chapter-2) [rel](b.md) [site](${SITE}) words after`;
 const TEXT = ["# Start", "edit me", CONTROLS, "<details><summary>More</summary>\n\nInside\n\n</details>", "![pic](https://img.example/p.png)", FILLER, "## Chapter 2", FILLER].join("\n\n");
 const LATE_EVENTS_MS = 450;
+// Why: The browser sends its last events a while after a press, and nothing tells that all of them have come.
+const lateEventsPassed = (page) => page.waitForTimeout(LATE_EVENTS_MS);
 
 const editor = (page) => page.locator("textarea.md-block-editor");
 const link = (page, text) => page.locator("#preview a", { hasText: new RegExp(`^${text}$`) });
@@ -61,17 +63,17 @@ test.describe("a press while a changed block is open", () => {
     await edit(page);
   });
 
-  test("INV-30, INV-126 (5): on a link to a heading, the block is committed and the view goes there", async ({ page }) => {
+  test("INV-30, INV-126 (5) should commit the changed block and go to the heading at a press on a link to it", async ({ page }) => {
     await pressFor(page, link(page, "jump"));
     await expectAtHeading(page);
-    await page.waitForTimeout(CONFIG.rendering.stabilityTimeout + 100);
+    await page.waitForTimeout(CONFIG.rendering.stabilityTimeout + 100); // Why: The render of the commit puts its place back at most stabilityTimeout later, and nothing tells that it did.
     await expectAtHeading(page);
     await expectCommitted(page);
     expect(page.dialogs).toEqual([]);
   });
 
   for (const [how, options] of [["a click", {}], ["a middle click", { button: "middle" }], ["Ctrl+click", { modifiers: ["ControlOrMeta"] }]]) {
-    test(`INV-30, INV-124: ${how} on a relative link gives one alert`, async ({ page, context }) => {
+    test(`INV-30, INV-124 should give one alert at ${how} on a relative link`, async ({ page, context }) => {
       await pressFor(page, link(page, "rel"), options);
       await expect.poll(() => page.dialogs).toEqual([["alert", CONFIG.messages.link.notOpened("b.md")]]);
       await expectCommitted(page);
@@ -79,7 +81,7 @@ test.describe("a press while a changed block is open", () => {
     });
   }
 
-  test("INV-30: a click on a link to a site follows it once, after the question about unsaved changes", async ({ page, browserName }) => {
+  test("INV-30 should follow a link to a site once at a click, after the question about unsaved changes", async ({ page, browserName }) => {
     await pressFor(page, link(page, "site"));
     await page.waitForURL(SITE);
     // Why: The WebKit of Playwright asks nothing, with or without an open block (measured 2026-12-21).
@@ -88,7 +90,7 @@ test.describe("a press while a changed block is open", () => {
 
   // Why: What a browser of Playwright does with such a click differs (Chromium asks the site from a tab the test cannot see, Firefox opens it 20 s later, WebKit follows a middle click in the same tab), so the test sees that the link gets its one click, not stopped, after the commit.
   for (const [how, type, options] of [["a middle click", "auxclick", { button: "middle" }], ["Ctrl+click", "click", { modifiers: ["ControlOrMeta"] }]]) {
-    test(`INV-30: ${how} on a link to a site reaches the link once, after the commit`, async ({ page, browserName }) => {
+    test(`INV-30 should bring ${how} on a link to a site to the link once, after the commit`, async ({ page, browserName }) => {
       const clicks = [];
       const asked = [];
       await page.exposeFunction("__clicked", (click) => clicks.push(click));
@@ -101,12 +103,12 @@ test.describe("a press while a changed block is open", () => {
       await pressFor(page, link(page, "site"), options);
       await expect.poll(() => clicks).toEqual([[type, "site", false, 0]]);
       if (browserName === "chromium") await expect.poll(() => asked).toEqual([SITE]);
-      await page.waitForTimeout(LATE_EVENTS_MS);
+      await lateEventsPassed(page);
       expect(clicks).toHaveLength(1);
     });
   }
 
-  test("INV-30: a summary opens its details, and an image placeholder asks once", async ({ page }) => {
+  test("INV-30 should open the details at a press on their summary, and ask once at a press on an image placeholder", async ({ page }) => {
     await pressFor(page, page.locator("#preview summary"));
     await expect(page.locator("#preview details")).toHaveJSProperty("open", true);
     await expectCommitted(page);
@@ -118,7 +120,7 @@ test.describe("a press while a changed block is open", () => {
     await expect(editor(page)).toHaveCount(0);
   });
 
-  test("INV-30: a press dragged off the link commits the block and follows nothing", async ({ page, context }) => {
+  test("INV-30 should commit the block and follow nothing for a press dragged off the link", async ({ page, context }) => {
     const box = await link(page, "jump").boundingBox();
     await page.mouse.move(box.x + 5, box.y + box.height / 2);
     await page.mouse.down();
@@ -126,13 +128,14 @@ test.describe("a press while a changed block is open", () => {
     await page.mouse.up();
     await expectCommitted(page);
     await settled(page);
+    // Why: The render has ended, and a view that comes back later would hide that the press followed the link.
     expect(await page.locator("#preview").evaluate((el) => el.scrollTop)).toBe(0);
     expect(page.dialogs).toEqual([]);
     expect(context.pages()).toHaveLength(1);
   });
 });
 
-test("INV-30, INV-124, INV-126 (5): Enter on a link works in edit mode, and leaves an open block open", async ({ page, context }) => {
+test("INV-30, INV-124, INV-126 (5) should follow a link at Enter in edit mode, and leave an open block open", async ({ page, context }) => {
   const dialogs = await open(page, context);
   const enterBoth = async () => {
     await link(page, "rel").focus();
@@ -151,7 +154,7 @@ test("INV-30, INV-124, INV-126 (5): Enter on a link works in edit mode, and leav
   await expect(editor(page)).toHaveValue("edit me\nmore");
 });
 
-test("INV-124: selecting text from beside a link to the link follows nothing", async ({ page, context }) => {
+test("INV-124 should follow nothing when text is selected from beside a link to the link", async ({ page, context }) => {
   const dialogs = await open(page, context);
   const rel = await link(page, "rel").boundingBox();
   const site = await link(page, "site").boundingBox();
@@ -159,12 +162,12 @@ test("INV-124: selecting text from beside a link to the link follows nothing", a
   await page.mouse.down();
   await page.mouse.move(rel.x + 4, rel.y + rel.height / 2, { steps: 8 });
   await page.mouse.up();
-  expect(await page.evaluate(() => window.getSelection().toString())).toContain("site");
+  await expect.poll(() => page.evaluate(() => window.getSelection().toString())).toContain("site");
   expect(dialogs).toEqual([]);
   expect(new URL(page.url()).pathname).toBe("/");
 });
 
-test("3.5: a drag that pans a diagram and ends on its link follows nothing; a click on the link does", async ({ page, context }) => {
+test("3.5 should follow nothing for a drag that pans a diagram and ends on its link, and follow the link at a click", async ({ page, context }) => {
   const rows = Array.from({ length: 14 }, (_, i) => `  N${i}[Node_${i}] --> N${i + 1}[Node_${i + 1}]\n  click N${i} href "b${i}.md"`).join("\n");
   const dialogs = await open(page, context, `# Start\n\n\`\`\`mermaid\nflowchart TD\n${rows}\n\`\`\`\n\n${FILLER}`);
   const node = page.locator("#preview .mermaid .node", { hasText: "Node_3" });
@@ -175,13 +178,13 @@ test("3.5: a drag that pans a diagram and ends on its link follows nothing; a cl
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 60, { steps: 6 });
   await page.mouse.up();
   await settled(page);
-  expect(await page.locator("#preview").evaluate((el) => el.scrollTop)).toBeGreaterThan(30);
+  await expect.poll(() => page.locator("#preview").evaluate((el) => el.scrollTop)).toBeGreaterThan(30);
   expect(dialogs).toEqual([]);
   await node.click();
   await expect.poll(() => dialogs).toEqual([["alert", CONFIG.messages.link.notOpened("b3.md")]]);
 });
 
-test("3.5: Enter on a link after a pan works", async ({ page, context }) => {
+test("3.5 should follow a link at Enter after a pan", async ({ page, context }) => {
   const rows = Array.from({ length: 14 }, (_, i) => `  N${i}[Node_${i}] --> N${i + 1}[Node_${i + 1}]`).join("\n");
   const dialogs = await open(page, context, `# Start\n\n\`\`\`mermaid\nflowchart TD\n${rows}\n\`\`\`\n\n[rel](b.md)\n\n${FILLER}`);
   const box = await page.locator("#preview .mermaid .node", { hasText: "Node_3" }).boundingBox();
@@ -201,10 +204,10 @@ test.describe("real taps", () => {
   /** Summary: The function shall tap and wait until the browser's events after the tap have come. */
   async function tapAndWait(page, browserName, target, position) {
     await tapOn(page, browserName, target, position);
-    await page.waitForTimeout(LATE_EVENTS_MS);
+    await lateEventsPassed(page);
   }
 
-  test("INV-30, INV-126 (5): a tap on a link while a changed block is open commits it and goes to the heading", async ({ page, context, browserName }) => {
+  test("INV-30, INV-126 (5) should commit the changed block and go to the heading at a tap on a link while that block is open", async ({ page, context, browserName }) => {
     await open(page, context);
     await tapAndWait(page, browserName, page.locator("#editBtn"));
     await tapAndWait(page, browserName, page.locator("#preview p", { hasText: /^edit me$/ }));
@@ -215,7 +218,7 @@ test.describe("real taps", () => {
     await expectCommitted(page);
   });
 
-  test("INV-30: a tap that opens an editor presses nothing that moves under the finger", async ({ page, context, browserName }) => {
+  test("INV-30 should press nothing that moves under the finger at a tap that opens an editor", async ({ page, context, browserName }) => {
     const links = Array.from({ length: 40 }, (_, i) => `[rel ${i} ${"wide ".repeat(20)}](b${i}.md)`).join("\n\n");
     const diagram = `\`\`\`mermaid\nflowchart TD\n${"ABCDEFGH".split("").map((c, i, all) => (i ? `  ${all[i - 1]}[Box] --> ${c}[Box]` : "")).filter(Boolean).join("\n")}\n\`\`\``;
     const dialogs = await open(page, context, `# Start\n\n${diagram}\n\n${links}`);
@@ -229,7 +232,7 @@ test.describe("real taps", () => {
     });
     const scale = browserName === "webkit" ? await page.evaluate(() => window.visualViewport.scale) : 1;
     await page.touchscreen.tap(at.clientX * scale, at.clientY * scale);
-    await page.waitForTimeout(LATE_EVENTS_MS);
+    await lateEventsPassed(page);
     await expect(editor(page)).toHaveValue(/^```mermaid/);
     const under = await page.evaluate(({ clientX, clientY }) => document.elementFromPoint(clientX, clientY)?.closest("a")?.getAttribute("href") ?? null, at);
     expect(under, "a link has moved under the finger, so the test means something").not.toBeNull();
@@ -237,8 +240,8 @@ test.describe("real taps", () => {
   });
 
   // Why: A late library or a theme switch draws a block again at a time of its own, and the page does it here at the press, after the app has seen the press.
-  for (const [what, removesFirst, names] of [["made again under the finger is followed", false, ["one.md"]], ["that takes the place of the pressed one, drawn away, is not followed", true, []]]) {
-    test(`INV-30: a tap on a link while the page is drawn again: a link ${what}`, async ({ page, context, browserName }) => {
+  for (const [what, removesFirst, names] of [["one alert for a link made again under the finger", false, ["one.md"]], ["no alert for a link that takes the place of the pressed one, drawn away", true, []]]) {
+    test(`INV-30 should give ${what}, at a tap on a link while the page is drawn again`, async ({ page, context, browserName }) => {
       const dialogs = await open(page, context, `# Start\n\n[one](one.md)\n\n[two](two.md)\n\n${FILLER}`);
       await tapAndWait(page, browserName, page.locator("#editBtn"));
       await settled(page);
@@ -253,7 +256,7 @@ test.describe("real taps", () => {
         window.addEventListener("pointerdown", redraw, { once: true });
       }, removesFirst);
       await tapAndWait(page, browserName, link(page, "one"));
-      expect(await page.evaluate(() => window.__clicks), "the browser made the click, so the test means something").toEqual([removesFirst ? "two" : "one"]);
+      await expect.poll(() => page.evaluate(() => window.__clicks), "the browser made the click, so the test means something").toEqual([removesFirst ? "two" : "one"]);
       expect(dialogs).toEqual(names.map((name) => ["alert", CONFIG.messages.link.notOpened(name)]));
     });
   }

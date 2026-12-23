@@ -1,16 +1,13 @@
 import { test, expect, renderMarkdown } from "./fixtures.js";
 import { CONFIG } from "../src/js/config.ts";
 
-// The palette grip's double click (INV-68, owner rulings PD1-PD3) in real
-// browsers: a mouse double click minimizes and restores the palette, keeps
-// the grip in place and the open block editor's focus and selection, selects
-// no text and starts nothing else (no block opens, the body does not change).
-// Only two taps count: a drag or a long press followed by a click that the
-// browser counts as a double click does not toggle. On touch, two quick taps
-// toggle once, without a browser zoom (the palette has touch-action: none).
+// Spec: INV-68, INV-36, INV-29.
+// Why: A browser counts a click after a drag or a long press as a double click, and on touch it may zoom at two quick taps, so real browsers check both.
 
 const DOC = "# Doc\n\nPara one.\n\nPara two.\n";
 const LONG_PRESS_MS = CONFIG.edit.paletteLongPressMs;
+// Why: Nothing tells that no long press and no late double click of the browser changes the palette or opens a block.
+const lateGesture = (page, ms = LONG_PRESS_MS + 100) => page.waitForTimeout(ms);
 
 async function openEditMode(page) {
   await page.goto("/");
@@ -33,7 +30,7 @@ async function expectMinimized(page, minimized) {
   else await expect(palette(page)).not.toHaveClass(/edit-palette-minimized/);
 }
 
-/** The text the document selection holds, and whether it touches the palette. */
+/** Summary: The function shall return the text that the document selection holds, and whether that selection starts in the palette. */
 function documentSelection(page) {
   return page.evaluate(() => {
     const s = window.getSelection();
@@ -42,7 +39,7 @@ function documentSelection(page) {
   });
 }
 
-test("a mouse double click on the grip minimizes and restores; the grip stays; no text is selected and nothing else starts", async ({ page }) => {
+test("INV-68 should minimize and restore the palette at a mouse double click on the grip, keep the grip in place, and select no text and start nothing else", async ({ page }) => {
   await openEditMode(page);
   const body = await page.locator("#editor").inputValue();
   const before = await grip(page).boundingBox();
@@ -61,7 +58,7 @@ test("a mouse double click on the grip minimizes and restores; the grip stays; n
   await expect(page.locator("#editor")).toHaveValue(body);
 });
 
-test("a double click on the grip keeps the open block editor, its focus and its selection (INV-36)", async ({ page }) => {
+test("INV-68, INV-36 should keep the open block editor, its focus and its selection at a double click on the grip", async ({ page }) => {
   await openEditMode(page);
   await page.locator("#preview > .md-block", { hasText: "Para one." }).first().click();
   const ta = blockEditor(page);
@@ -85,9 +82,8 @@ test("a double click on the grip keeps the open block editor, its focus and its 
   await expect(ta).toHaveJSProperty("selectionEnd", 4);
 });
 
-test("a drag or a long press, then a click the browser counts as a double click, does not toggle", async ({ page }) => {
+test("INV-68 should not toggle after a drag or a long press followed by a click that the browser counts as a double click", async ({ page }) => {
   await openEditMode(page);
-  // a drag, then a second press counted as the second click
   let c = await gripCenter(page);
   await page.mouse.move(c.x, c.y);
   await page.mouse.down();
@@ -98,21 +94,20 @@ test("a drag or a long press, then a click the browser counts as a double click,
   await page.mouse.move(c.x, c.y);
   await page.mouse.down({ clickCount: 2 });
   await page.mouse.up({ clickCount: 2 });
-  await page.waitForTimeout(LONG_PRESS_MS + 100);
+  await lateGesture(page);
   await expectMinimized(page, false);
 
-  // a long press (minimizes by itself), then a second press counted as the second click
+  // Why: The long press minimizes by itself, and the press after it counts as the second click.
   await page.mouse.down();
-  await page.waitForTimeout(LONG_PRESS_MS + 100);
   await expectMinimized(page, true);
   await page.mouse.up();
   await page.mouse.down({ clickCount: 2 });
   await page.mouse.up({ clickCount: 2 });
-  await page.waitForTimeout(100);
+  await lateGesture(page, 100);
   await expectMinimized(page, true);
 });
 
-test("a double click on a palette button or a popover does not minimize", async ({ page }) => {
+test("INV-68 should not minimize at a double click on a palette button", async ({ page }) => {
   await openEditMode(page);
   const button = await page.locator("#paletteMermaid").boundingBox();
   await page.mouse.dblclick(button.x + button.width / 2, button.y + button.height / 2);
@@ -128,7 +123,7 @@ test.describe("touch", () => {
    */
   const stopClock = async (page) => page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
 
-  test("two quick taps on the grip minimize once, without a zoom; two more restore; slow taps do nothing", async ({ page }) => {
+  test("INV-68 should minimize once at two quick taps on the grip, without a zoom, restore at two more, and do nothing at slow taps", async ({ page }) => {
     await page.clock.install();
     await openEditMode(page);
     await stopClock(page);
@@ -142,7 +137,7 @@ test.describe("touch", () => {
     await page.touchscreen.tap(c.x, c.y);
     await expectMinimized(page, true);
     await page.clock.runFor(LONG_PRESS_MS + 100);
-    await page.waitForTimeout(LONG_PRESS_MS + 100); // a dblclick, if the browser sends one, does not toggle back
+    await lateGesture(page);
     await expectMinimized(page, true);
     await expect.poll(() => page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
     await expect.poll(() => documentSelection(page)).toEqual({ text: "", inPalette: false });
@@ -150,22 +145,22 @@ test.describe("touch", () => {
     await page.touchscreen.tap(c.x, c.y);
     await expectMinimized(page, false);
     await page.clock.runFor(LONG_PRESS_MS + 100);
-    await page.waitForTimeout(LONG_PRESS_MS + 100);
+    await lateGesture(page);
     await expectMinimized(page, false);
 
     await page.touchscreen.tap(c.x, c.y);
     await page.clock.runFor(CONFIG.edit.paletteDoubleTapMs + 150);
     await page.touchscreen.tap(c.x, c.y);
-    await page.waitForTimeout(100);
+    await lateGesture(page, 100);
     await expectMinimized(page, false);
     await expect(blockEditor(page)).toHaveCount(0);
-    // the taps came as touch (the paletteDoubleTapMs path, not the dblclick of a mouse)
+    // Why: The taps must come as touch, because a mouse goes the way of the dblclick and not that of paletteDoubleTapMs.
     const types = await page.evaluate(() => window.__gripPointerTypes);
     expect(types).toHaveLength(6);
     expect(new Set(types)).toEqual(new Set(["touch"]));
   });
 
-  test("the grip's double tap (PD1) and the preview's double tap (AQ3) do not meet", async ({ page }) => {
+  test("INV-68, INV-29 should keep the grip's double tap (PD1) and the preview's double tap (AQ3) apart", async ({ page }) => {
     await page.clock.install();
     await page.goto("/");
     await renderMarkdown(page, DOC);
@@ -174,13 +169,12 @@ test.describe("touch", () => {
     const at = { x: p.x + 10, y: p.y + p.height / 2 };
     const p2 = await page.locator("#preview > .md-block", { hasText: "Para two." }).first().boundingBox();
     const elsewhere = { x: p2.x + 10, y: p2.y + p2.height / 2 };
-    // AQ3: a touch double tap on the preview starts no editing
+    // Why: On touch a double tap on the preview starts no editing (AQ3).
     await page.touchscreen.tap(at.x, at.y);
     await page.touchscreen.tap(at.x, at.y);
-    await page.waitForTimeout(LONG_PRESS_MS + 100);
+    await lateGesture(page);
     await expect(palette(page)).toBeHidden();
     await expect(blockEditor(page)).toHaveCount(0);
-    // PD1: in edit mode a double tap on the grip minimizes and opens no block
     await page.locator("#editBtn").tap();
     await expect(page.locator("#paletteSave")).toBeVisible();
     const body = await page.locator("#editor").inputValue();
@@ -194,21 +188,21 @@ test.describe("touch", () => {
     await expectMinimized(page, true);
     await expect(blockEditor(page)).toHaveCount(0);
     await expect(page.locator("#editor")).toHaveValue(body);
-    // taps on the preview neither restore the palette nor count toward the grip
+    // Why: Taps on the preview must neither restore the palette nor count toward the pair on the grip.
     await page.touchscreen.tap(at.x, at.y);
-    await expect(blockEditor(page)).toHaveCount(1); // INV-29: a tap opens the block in edit mode
+    await expect(blockEditor(page)).toHaveCount(1); // Spec: INV-29.
     await expectMinimized(page, true);
-    await page.touchscreen.tap(c.x, c.y); // preview, then grip: not a pair
+    await page.touchscreen.tap(c.x, c.y); // Why: A tap on the preview and one on the grip make no pair.
     await page.clock.runFor(LONG_PRESS_MS + 100);
-    await page.waitForTimeout(LONG_PRESS_MS + 100);
+    await lateGesture(page);
     await expectMinimized(page, true);
-    // grip, preview, grip: the press on the preview breaks the pair (coordinator's ruling Q1)
+    // Why: The press on the preview breaks the pair of the grip (coordinator's ruling Q1).
     // Why: The press is on another paragraph, not at the open editor's caret: there Firefox shows its own handle to drag the caret, and a tap on that handle sends the page no event at all.
     await page.touchscreen.tap(c.x, c.y);
     await page.touchscreen.tap(elsewhere.x, elsewhere.y);
     await page.touchscreen.tap(c.x, c.y);
     await page.clock.runFor(LONG_PRESS_MS + 100);
-    await page.waitForTimeout(LONG_PRESS_MS + 100);
+    await lateGesture(page);
     await expectMinimized(page, true);
     await expect(blockEditor(page)).toHaveValue("Para two."); // Why: The middle tap did reach the page.
   });

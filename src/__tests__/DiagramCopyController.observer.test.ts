@@ -2,9 +2,8 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import DiagramCopyController, { labelLayout } from "../js/classes/DiagramCopyController.ts";
 import { CONFIG } from "../js/config.ts";
 
-// The copy bar is attached to diagram containers that appear in the preview.
-// Only the added nodes are searched: a scan of the whole preview on every
-// change cost ~9 ms per commit on a 1 MB document.
+// Spec: FS-09.
+// Why: Only the added nodes are searched, because a scan of the whole preview on every change cost about 9 ms per commit on a 1 MB document.
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 let preview: HTMLDivElement;
@@ -28,7 +27,7 @@ function setup(paragraphs = 200) {
 const hasBar = (container: HTMLDivElement) => container.previousElementSibling?.classList.contains("diagram-copy-bar") === true;
 
 describe("AT-DCC-01 DiagramCopyController attaches bars to added diagram containers only (FS-09)", () => {
-  it("a container added directly gets a bar", async () => {
+  it("should give a bar to a container added directly", async () => {
     setup();
     await tick();
     const m = document.createElement("div");
@@ -38,7 +37,7 @@ describe("AT-DCC-01 DiagramCopyController attaches bars to added diagram contain
     expect(hasBar(m)).toBe(true);
   });
 
-  it("a container inside an added block wrapper gets a bar", async () => {
+  it("should give a bar to a container inside an added block wrapper", async () => {
     setup();
     await tick();
     const wrapper = document.createElement("div");
@@ -48,7 +47,7 @@ describe("AT-DCC-01 DiagramCopyController attaches bars to added diagram contain
     expect(hasBar(wrapper.querySelector(".plantuml-wrapper") as HTMLDivElement)).toBe(true);
   });
 
-  it("a change elsewhere does not search the whole preview", async () => {
+  it("should not search the whole preview at a change elsewhere", async () => {
     setup();
     await tick();
     const all = vi.spyOn(preview, "querySelectorAll");
@@ -58,7 +57,7 @@ describe("AT-DCC-01 DiagramCopyController attaches bars to added diagram contain
     expect(all).not.toHaveBeenCalled();
   });
 
-  it("no second bar when the same container is moved", async () => {
+  it("should leave a bar in the preview when the same container is moved to the top", async () => {
     setup();
     const m = document.createElement("div");
     m.className = "mermaid";
@@ -72,7 +71,7 @@ describe("AT-DCC-01 DiagramCopyController attaches bars to added diagram contain
 });
 
 describe("AT-DCC-02 INV-02, FS-09 (owner ruling AQ7, review L9): Copy SVG / PNG of an allowed PlantUML diagram fetches it again without a dialog", () => {
-  it("Copy SVG fetches the image's own /svg/ address, Copy PNG the same diagram's /png/ address; no confirm", async () => {
+  it("should fetch the image's own /svg/ address for Copy SVG and the same diagram's /png/ address for Copy PNG, with no confirm", async () => {
     setup(0);
     await tick();
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
@@ -94,7 +93,7 @@ describe("AT-DCC-02 INV-02, FS-09 (owner ruling AQ7, review L9): Copy SVG / PNG 
     wrapper.className = "plantuml-wrapper";
     const img = document.createElement("img");
     img.className = "plantuml-diagram";
-    img.src = `${CONFIG.plantuml.serverUrl}ENCODED`; // drawn after the dialog's OK
+    img.src = `${CONFIG.plantuml.serverUrl}ENCODED`; // Why: The image is drawn after the dialog's OK.
     wrapper.append(img);
     preview.append(wrapper);
     await tick();
@@ -113,7 +112,7 @@ describe("AT-DCC-02 INV-02, FS-09 (owner ruling AQ7, review L9): Copy SVG / PNG 
 });
 
 describe("AT-DCC-03 R3 Resource Lifecycle (RVF-55): the blob URL of Copy PNG is freed when the image fails to load", () => {
-  it("revokeObjectURL runs for the URL it made, the button says the copy failed, and the console line has no message (CON-03)", async () => {
+  it("should run revokeObjectURL for the URL it made, say on the button that the copy failed, and write a console line without the message (CON-03)", async () => {
     const ctrl = setup(0);
     const made: string[] = [];
     const freed: string[] = [];
@@ -148,7 +147,7 @@ describe("AT-DCC-03 R3 Resource Lifecycle (RVF-55): the blob URL of Copy PNG is 
 });
 
 describe("AT-DCC-04 R3 Resource Lifecycle (RVF-55): dispose() disconnects the observer", () => {
-  it("a container added after dispose() gets no bar", async () => {
+  it("should give no bar to a container added after dispose()", async () => {
     const ctrl = setup(0);
     await tick();
     ctrl.dispose();
@@ -163,12 +162,12 @@ describe("AT-DCC-04 R3 Resource Lifecycle (RVF-55): dispose() disconnects the ob
 describe("AT-DCC-05 FS-09, R7 collect then process: the text that stands in for a foreignObject", () => {
   const box = { x: 10, y: 20, width: 100, height: 40 };
 
-  it("one line is centred in the box; several lines are centred as one block", () => {
+  it("should centre one line in the box, and several lines as one block", () => {
     expect(labelLayout(box, "one", "10px")).toEqual({ x: 60, y: 40, lineHeight: 0, lines: ["one"] });
     expect(labelLayout(box, "one\ntwo", "10px")).toEqual({ x: 60, y: 34, lineHeight: 12, lines: ["one", "two"] });
   });
 
-  it("every style is read before the clone is written, and a foreignObject with no text is removed", () => {
+  it("should read every style before it writes the clone, and remove a foreignObject with no text", () => {
     const ctrl = setup(0);
     const host = document.createElement("div");
     host.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg"><g style="opacity: 0.5"><foreignObject x="10" y="20" width="100" height="40"><div>a label</div></foreignObject><foreignObject><div> </div></foreignObject></g></svg>';
@@ -183,7 +182,7 @@ describe("AT-DCC-05 FS-09, R7 collect then process: the text that stands in for 
     expect(svg.querySelectorAll("foreignObject")).toHaveLength(2);
   });
 
-  it("in each method the last getComputedStyle comes before the first setAttribute", () => {
+  it("should call the last getComputedStyle before the first setAttribute in each method", () => {
     const ctrl = setup(0);
     const host = document.createElement("div");
     host.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div style="opacity: 0.5">one</div></foreignObject><foreignObject><div style="opacity: 0.5">two</div></foreignObject></svg>';

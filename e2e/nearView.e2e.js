@@ -44,12 +44,15 @@ async function renderChanged(page, markdown, addedText) {
   await settled(page);
 }
 
+// Why: Some tests let the render end a second late, and nothing tells that it did.
+const lateRenderEnded = (page, ms = 1200) => page.waitForTimeout(ms);
+
 async function jumpTo(page, text) {
   await page.locator("#indexBtn").click();
   await page.locator("#indexPanel").getByRole("button", { name: text, exact: true }).click();
 }
 
-test("INV-132 (1): only the near diagrams are drawn; a scroll draws the ones it comes to", async ({ page }) => {
+test("INV-132 (1) should draw only the near diagrams, and the ones that a scroll comes to", async ({ page }) => {
   await openDocument(page);
   const atStart = await drawn(page).count();
   expect(atStart).toBeLessThan(SECTIONS / 2);
@@ -57,11 +60,12 @@ test("INV-132 (1): only the near diagrams are drawn; a scroll draws the ones it 
   await page.locator("#preview").evaluate((preview) => (preview.scrollTop = preview.scrollHeight));
   await expect(page.locator("#preview .mermaid").last().locator("svg")).toBeVisible();
   await diagramsOnScreenDrawn(page);
+  // Why: A diagram that was drawn does not wait again, so a later read could only be lower.
   expect(await waiting(page).count(), "the ones passed over still wait").toBeGreaterThan(SECTIONS / 3);
 });
 
 // Why: Chromium and Firefox keep the place by themselves (scroll anchoring), so each case also runs without that.
-for (const anchoring of ["auto", "none"]) test(`INV-132 (3): after a jump the heading stays in every frame while the diagrams around it are drawn (overflow-anchor: ${anchoring})`, async ({ page }) => {
+for (const anchoring of ["auto", "none"]) test(`INV-132 (3) should keep the heading in place in every frame after a jump while the diagrams around it are drawn (overflow-anchor: ${anchoring})`, async ({ page }) => {
   await openDocument(page);
   await setAnchoring(page, anchoring);
   await page.locator("#indexBtn").click();
@@ -83,7 +87,7 @@ for (const anchoring of ["auto", "none"]) test(`INV-132 (3): after a jump the he
   await diagramsOnScreenDrawn(page);
 });
 
-test("INV-132 (2): a reload into a changed document keeps the reader's place, though the diagrams above wait again", async ({ page }) => {
+test("INV-132 (2) should keep the reader's place at a reload into a changed document, though the diagrams above wait again", async ({ page }) => {
   await openDocument(page);
   await drawAllDiagrams(page);
   await jumpTo(page, "Sec 20");
@@ -91,6 +95,7 @@ test("INV-132 (2): a reload into a changed document keeps the reader's place, th
   const before = await headingTop(page, "Sec 20");
   const changed = DOC.replace("After 2.", "After 2!").replace("After 3.", "After 3!");
   await renderChanged(page, changed, "After 3!");
+  // Why: The place says something only while diagrams still wait, so this is the moment that counts.
   expect(await waiting(page).count()).toBeGreaterThan(0);
   expect(Math.abs((await headingTop(page, "Sec 20")) - before)).toBeLessThanOrEqual(LIMIT_PX);
 });
@@ -143,7 +148,7 @@ for (const [how, go] of [
     await page.keyboard.press("Enter");
   }],
 ]) {
-  for (const anchoring of ["auto", "none"]) test(`INV-120 (2), INV-132 (3): after a jump by ${how}, a reload that changes a diagram above the view does not move the text in any frame (overflow-anchor: ${anchoring})`, async ({ page }) => {
+  for (const anchoring of ["auto", "none"]) test(`INV-120 (2), INV-132 (3) should not move the text in any frame when a reload changes a diagram above the view after a jump by ${how} (overflow-anchor: ${anchoring})`, async ({ page }) => {
     // Why: The render ends a short time after the page is stable (CONFIG.rendering.stabilityDebounce); here that comes after the near diagrams are drawn, whatever the machine does.
     await page.addInitScript((debounce) => {
       const real = window.setTimeout;
@@ -151,18 +156,18 @@ for (const [how, go] of [
     }, CONFIG.rendering.stabilityDebounce);
     await openDocument(page);
     await setAnchoring(page, anchoring);
-    await page.waitForTimeout(1200);
+    await lateRenderEnded(page);
     await go(page);
     await settled(page);
     const before = await headingTop(page, "Sec 20");
     expectStill(await topsWhileChanging(page, TALLER, "After 21!"), before);
     const box = page.locator("#preview .mermaid").nth(CHANGED);
     await expect(box.locator("svg")).toHaveCount(1);
-    expect(await box.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(CONFIG.rendering.waitingDiagramHeightPx + 200);
+    await expect.poll(() => box.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(CONFIG.rendering.waitingDiagramHeightPx + 200);
   });
 }
 
-test("INV-120 (2), INV-132 (3): a reload with PlantUML images above the view, which come late, brings the reader back to the same text", async ({ page }) => {
+test("INV-120 (2), INV-132 (3) should keep the reader at the same text at a reload with PlantUML images above the view, which come late", async ({ page }) => {
   page.on("dialog", (dialog) => dialog.accept());
   // Why: page.route comes before the fixture's own route, so nothing leaves the machine.
   await page.route("https://www.plantuml.com/**", async (route) => {
@@ -181,7 +186,7 @@ test("INV-120 (2), INV-132 (3): a reload with PlantUML images above the view, wh
   expectStill(tops, before);
 });
 
-test("INV-132 (3): after a jump by Find to a text that is drawn again, a diagram above it that is drawn later does not move it", async ({ page }) => {
+test("INV-132 (3) should not move a text that a jump by Find went to and that is drawn again, when a diagram above it is drawn later", async ({ page }) => {
   // Why: The near diagrams are drawn in tasks of their own (a timer of 0 ms); here they come after the end of the render.
   await page.addInitScript(() => {
     const real = window.setTimeout;
@@ -192,13 +197,13 @@ test("INV-132 (3): after a jump by Find to a text that is drawn again, a diagram
   await page.locator("#findBtn").click();
   await page.locator("#findInput").fill("Before 20");
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(3000);
+  await page.waitForTimeout(3000); // Why: Each near diagram comes 700 ms after the one before it here, and nothing tells that the last one came.
   const tops = await topsWhileChanging(page, TALLER, "After 21!", 5000);
   await expect(page.locator("#preview .mermaid").nth(CHANGED).locator("svg")).toHaveCount(1);
   expect(Math.max(...tops.map((top) => Math.abs(top - tops[0]))), `${tops.map(Math.round)}`).toBeLessThanOrEqual(LIMIT_PX);
 });
 
-test("INV-46, INV-132 (3): after a jump by Find, rows added to a table above the match stay on screen; a diagram drawn later does not bring the view back to the match", async ({ page }) => {
+test("INV-46, INV-132 (3) should keep rows added to a table above the match on screen after a jump by Find, and not bring the view back to the match for a diagram drawn later", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1200 });
   const sections = DOC.split(/(?=^## )/m);
   const table = "| Name | Note |\n| --- | --- |\n| One | 1 |\n";
@@ -230,7 +235,7 @@ for (const [act, doIt] of [
   ["a press", (page) => page.locator("#preview p", { hasText: "Before 20." }).click()],
   ["another window size", (page) => page.setViewportSize({ width: 1280, height: 760 })],
 ]) {
-  test(`INV-132 (3): ${act} after a jump lets go of its target, so a diagram drawn later does not bring the view back to it`, async ({ page }) => {
+  test(`INV-132 (3) should let go of the target of a jump at ${act} after it, so that a diagram drawn later does not bring the view back to it`, async ({ page }) => {
     const details = `<details><summary>More</summary>\n\n${diagram(99, 2)}\n\n</details>\n`;
     await openDocument(page, DOC.replace("Before 20.\n", `Before 20.\n\n${details}`));
     await setAnchoring(page, "none");
@@ -296,17 +301,17 @@ test.describe("INV-132 (1): no painted frame shows a waiting box on screen", () 
     expect(Math.max(...counts), `${counts}`).toBe(0);
   };
 
-  test("after a theme switch", async ({ page }) => {
+  test("should show no waiting box after a theme switch", async ({ page }) => {
     await openAtSection20(page);
     expectNone(await waitingOnScreenDuring(page, () => page.locator("#renderDark").click()));
   });
 
-  test("after a reload of a changed document", async ({ page }) => {
+  test("should show no waiting box after a reload of a changed document", async ({ page }) => {
     await openAtSection20(page);
     expectNone(await waitingOnScreenDuring(page, () => renderChanged(page, DOC.replace("After 2.", "After 2!").replace("After 3.", "After 3!"), "After 3!"), 2500));
   });
 
-  test("after a document with none of the blocks shown before", async ({ page }) => {
+  test("should show no waiting box after a document with none of the blocks shown before", async ({ page }) => {
     await openAtSection20(page);
     expectNone(await waitingOnScreenDuring(page, () => renderChanged(page, DOC.replaceAll("Harbor", "Bay").replaceAll("Sec ", "Part ").replaceAll("Before ", "Ahead ").replaceAll("After ", "Behind "), "Part 3"), 2500));
   });
@@ -321,7 +326,7 @@ test.describe("INV-132 (1): no painted frame shows a waiting box on screen", () 
     return counts;
   }
 
-  test("after Replace all changed a diagram and the text under it, and after the Undo; the diagram, the first place replaced, stays where it was (INV-46)", async ({ page }) => {
+  test("should show no waiting box after Replace all changed a diagram and the text under it, and after the Undo, and keep the diagram, the first place replaced, where it was (INV-46)", async ({ page }) => {
     await openDocument(page, DOC.replace("Before 20.", "KEY 20.").replaceAll("Harbor_19_0", "KEY_19_0"));
     await setAnchoring(page, "none");
     await page.locator("#editBtn").click();
@@ -348,7 +353,7 @@ test.describe("INV-132 (1): no painted frame shows a waiting box on screen", () 
     expect(Math.abs((await topOf()) - top)).toBeLessThanOrEqual(LIMIT_PX);
   });
 
-  test("after an Undo that brings a diagram back", async ({ page }) => {
+  test("should show no waiting box after an Undo that brings a diagram back", async ({ page }) => {
     await openAtSection20(page);
     await page.locator("#editBtn").click();
     await settled(page);
@@ -364,7 +369,7 @@ test.describe("INV-132 (1): no painted frame shows a waiting box on screen", () 
 test.describe("INV-132 (3): a text inside a list with many diagrams stays while the ones above it are drawn", () => {
   const LIST = Array.from({ length: 16 }, (_, i) => `- Item ${i}\n\n${diagram(i, 1 + ((i * 5) % 9)).replace(/^/gm, "  ")}\n\n  Text ${i}.\n`).join("\n");
   for (const how of ["a jump by Find", "a scroll"]) {
-    test(`after ${how}`, async ({ page }) => {
+    test(`should keep the text in place after ${how}`, async ({ page }) => {
       await openDocument(page, `# List\n\n${LIST}\n\n## End\n\n${"Filler.\n\n".repeat(40)}`);
       await setAnchoring(page, "none");
       await page.locator("#findBtn").click();
@@ -387,6 +392,7 @@ test.describe("INV-132 (3): a text inside a list with many diagrams stays while 
         }
         return read;
       }, how === "a jump by Find");
+      // Why: The diagram above has to be drawn within the recorded time, or the tops say nothing.
       expect(await page.locator("#preview .mermaid").nth(8).locator("svg").count()).toBe(1);
       expect(tops.length).toBeGreaterThan(10);
       expect(Math.max(...tops.map((top) => Math.abs(top - tops[0]))), `${tops.map(Math.round)}`).toBeLessThanOrEqual(LIMIT_PX);
@@ -394,7 +400,7 @@ test.describe("INV-132 (3): a text inside a list with many diagrams stays while 
   }
 });
 
-test("INV-120 (1): in one list longer than the view, a theme switch does not move the text read, though the zoomed diagram above it gets its own size back", async ({ page }) => {
+test("INV-120 (1) should not move the text read at a theme switch in one list longer than the view, though the zoomed diagram above it gets its own size back", async ({ page }) => {
   const items = Array.from({ length: 12 }, (_, i) => `- Item ${i}\n\n${diagram(i, 3).replace(/^/gm, "  ")}\n\n  Text ${i}.\n`).join("\n");
   await openDocument(page, items);
   await setAnchoring(page, "none");
@@ -407,7 +413,7 @@ test("INV-120 (1): in one list longer than the view, a theme switch does not mov
   await box.locator("svg").evaluate((svg) => {
     for (let i = 0; i < 8; i++) svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100 }));
   });
-  expect(await height()).toBeGreaterThan(before + 100);
+  await expect.poll(() => height()).toBeGreaterThan(before + 100);
   const topOf = () => page.locator("#preview p", { hasText: "Text 5." }).evaluate((el) => el.getBoundingClientRect().top - document.querySelector("#preview").getBoundingClientRect().top);
   await page.locator("#preview p", { hasText: "Text 5." }).evaluate((el) => {
     const preview = document.querySelector("#preview");
@@ -422,14 +428,15 @@ test("INV-120 (1): in one list longer than the view, a theme switch does not mov
   expect(Math.abs((await topOf()) - top)).toBeLessThanOrEqual(LIMIT_PX);
 });
 
-test("INV-120 (2): a reload at the head of the document stays at the head, so what was added there is seen", async ({ page }) => {
+test("INV-120 (2) should stay at the head of the document at a reload there, so that what was added there is seen", async ({ page }) => {
   await openDocument(page);
   await renderChanged(page, `Added at the head.\n\nAnd more.\n\n${DOC}`, "Added at the head.");
   await expect(page.locator("#preview p", { hasText: "Added at the head." })).toBeInViewport();
+  // Why: The render has ended, and a view that comes back to the head later would show only here.
   expect(await page.locator("#preview").evaluate((preview) => preview.scrollTop)).toBe(0);
 });
 
-test("INV-77 (3), INV-46, INV-132 (3): while a block is edited, a press on the last heading in the Index commits it and ends with that heading at the top of the view", async ({ page }) => {
+test("INV-77 (3), INV-46, INV-132 (3) should commit the edited block at a press on the last heading in the Index, and end with that heading at the top of the view", async ({ page }) => {
   // Why: With the other headings left out, the entry is at the head of the Index, clear of the palette.
   await openDocument(page, `${DOC.replace(/^## (Sec \d+)$/gm, "**$1**")}\n## Last\n\n${diagram(77, 14)}\n`);
   await page.locator("#editBtn").click();
@@ -440,31 +447,31 @@ test("INV-77 (3), INV-46, INV-132 (3): while a block is edited, a press on the l
   await page.locator("#indexPanel").getByRole("button", { name: "Last", exact: true }).click();
   await expect(editor).toHaveCount(0);
   await expect(page.locator("#preview .mermaid").last().locator("svg")).toBeVisible();
-  await page.waitForTimeout(CONFIG.rendering.stabilityTimeout + 100);
+  await page.waitForTimeout(CONFIG.rendering.stabilityTimeout + 100); // Why: The render of the commit puts its place back at most stabilityTimeout later, and nothing tells that it did.
   await settled(page);
   await expect(page.locator("#preview")).toContainText("Edited 0.");
   expect(Math.abs((await headingTop(page, "Last")) - 8)).toBeLessThanOrEqual(LIMIT_PX);
 });
 
-test("INV-77 (3), INV-78, INV-132 (3): a jump to the last heading made during a full render ends at the top of the view", async ({ page }) => {
+test("INV-77 (3), INV-78, INV-132 (3) should end at the top of the view for a jump to the last heading made during a full render", async ({ page }) => {
   // Why: The render takes at least a second here, so the tall last diagram is drawn before its end.
   await page.addInitScript((debounce) => {
     const real = window.setTimeout;
     window.setTimeout = (task, delay, ...rest) => real(task, delay === debounce ? 1000 : delay, ...rest);
   }, CONFIG.rendering.stabilityDebounce);
   await openDocument(page, `${DOC}\n## Last\n\n${diagram(77, 14)}\n`);
-  await page.waitForTimeout(1200);
+  await lateRenderEnded(page);
   await page.locator("#indexBtn").click();
   await page.locator("#renderDark").click();
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(200); // Why: The press has to come in the middle of the render, and nothing tells how far the render is.
   await page.locator("#indexPanel").getByRole("button", { name: "Last", exact: true }).click();
   await expect(page.locator("#preview .mermaid").last().locator("svg")).toBeVisible();
-  await page.waitForTimeout(1500);
+  await lateRenderEnded(page, 1500);
   await settled(page);
   expect(Math.abs((await headingTop(page, "Last")) - 8)).toBeLessThanOrEqual(LIMIT_PX);
 });
 
-test("INV-77 (3), INV-132 (3): a jump to the last heading over a tall diagram ends at the top of the view", async ({ page }) => {
+test("INV-77 (3), INV-132 (3) should end at the top of the view for a jump to the last heading over a tall diagram", async ({ page }) => {
   await openDocument(page, `${DOC}\n## Last\n\n${diagram(77, 14)}\n`);
   await jumpTo(page, "Last");
   await expect(page.locator("#preview .mermaid").last().locator("svg")).toBeVisible();
@@ -472,7 +479,7 @@ test("INV-77 (3), INV-132 (3): a jump to the last heading over a tall diagram en
   expect(Math.abs((await headingTop(page, "Last")) - 8)).toBeLessThanOrEqual(LIMIT_PX);
 });
 
-test("INV-132 (5): a search for a word in a far diagram draws it and goes to the word", async ({ page }) => {
+test("INV-132 (5) should draw a far diagram and go to the word at a search for a word in it", async ({ page }) => {
   await openDocument(page);
   await page.locator("#findBtn").click();
   await page.locator("#findInput").fill("Harbor_26_7");
@@ -481,7 +488,7 @@ test("INV-132 (5): a search for a word in a far diagram draws it and goes to the
   await expect(label).toBeInViewport();
 });
 
-test("INV-132 (6): before the paper is laid out every diagram is drawn, but not in a closed details", async ({ page }) => {
+test("INV-132 (6) should draw every diagram before the paper is laid out, but not in a closed details", async ({ page }) => {
   await openDocument(page, `${DOC}\n<details><summary>More</summary>\n\n${diagram(99, 2)}\n\n</details>\n`);
   await jumpTo(page, "Sec 12");
   await settled(page);
@@ -521,19 +528,20 @@ test.describe("INV-132 (6): the browser's own print", () => {
     return { ...(await page.evaluate(() => window.__e2ePrinted)), pages: (pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).length };
   }
 
-  test("has every diagram", async ({ page }) => {
+  test("should have every diagram on the paper", async ({ page }) => {
     await openDocument(page);
+    // Why: The far diagrams have to wait right before the print, and the call after it prints once.
     expect(await waiting(page).count()).toBeGreaterThan(0);
     expect(await printed(page)).toMatchObject({ waiting: 0, styles: 0 });
   });
 
-  test("without the app's own step the diagrams would be missing (the check above can fail)", async ({ page }) => {
+  test("should miss the diagrams without the app's own step (the check above can fail)", async ({ page }) => {
     await page.addInitScript(() => window.addEventListener("beforeprint", (e) => e.stopImmediatePropagation(), true));
     await openDocument(page);
     expect((await printed(page)).waiting).toBeGreaterThan(0);
   });
 
-  test("a diagram that waits for an image is there as its source, and the ones after it are drawn", async ({ page }) => {
+  test("should have a diagram that waits for an image on the paper as its source, and the ones after it drawn", async ({ page }) => {
     let answer = () => {};
     const asked = new Promise((resolve) => (answer = resolve));
     await page.route("**/*.png", async (route) => {
@@ -557,7 +565,7 @@ test.describe("INV-132 (6): the browser's own print", () => {
   });
 });
 
-test("INV-132 (6): on paper a diagram that was not drawn in time is its source, not Loading", async ({ page }) => {
+test("INV-132 (6) should show a diagram that was not drawn in time as its source on paper, not as Loading", async ({ page }) => {
   await openDocument(page);
   // Why: In the print layout the preview has its whole height, so every diagram is near and drawn; a copy of a box is not watched and stays.
   await waiting(page).last().evaluate((el) => (el.parentElement.appendChild(el.cloneNode(true)).id = "copy"));
@@ -579,7 +587,7 @@ test("INV-132 (6): on paper a diagram that was not drawn in time is its source, 
 test.describe("INV-132 (7): a diagram with an error", () => {
   // Why: The app writes the error to the console, which the fixture would count as a problem.
   test.use({ allowPageProblems: true });
-  test("it is drawn once, and the ones after it are drawn", async ({ page }) => {
+  test("should draw it once, and the ones after it too", async ({ page }) => {
     await openDocument(page, `${diagram(1, 2)}\n\n\`\`\`mermaid\nflowchart TD\n  A --> --> B\n\`\`\`\n\n${diagram(2, 2)}\n`);
     await expect(page.locator("#preview .mermaid svg")).toHaveCount(3);
     await expect(waiting(page)).toHaveCount(0);
@@ -588,8 +596,9 @@ test.describe("INV-132 (7): a diagram with an error", () => {
 
 test.describe("where the page scrolls (touch)", () => {
   test.use(touchDevice({ width: 390, height: 844 }));
-  test("INV-132 (1)(3): the near diagrams are drawn, and a jump stays at its heading", async ({ page }) => {
+  test("INV-132 (1)(3) should draw the near diagrams, and keep a jump at its heading", async ({ page }) => {
     await openDocument(page);
+    // Why: A diagram that was drawn does not wait again, so a later read could only be lower.
     expect(await waiting(page).count()).toBeGreaterThan(SECTIONS / 3);
     await jumpTo(page, "Sec 20");
     await settled(page);

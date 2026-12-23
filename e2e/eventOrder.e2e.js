@@ -88,31 +88,31 @@ function pressInOneTask(page, selectors) {
 test.describe("work that needs the user's press", () => {
   test.beforeEach(({ page }) => page.addInitScript(watchPressCalls));
 
-  test("INV-33: a changed cell open: a press on the palette's [Save]; the save dialog is called before the press handler ends, and the file has the change", async ({ page }) => {
+  test("INV-33 should call the save dialog before the press handler ends, and write the change to the file, at a press on the palette's [Save] with a changed cell open", async ({ page }) => {
     await openForEditing(page);
     await changeCell(page);
 
     await page.locator("#paletteSave").click();
     await expect(page.locator("#toastContainer")).toContainText(CONFIG.messages.edit.saved("chosen.md"));
 
-    expect(await pressCalls(page)).toEqual([{ name: "save dialog", press: "pointerup", isActive: true }]);
+    await expect.poll(() => pressCalls(page)).toEqual([{ name: "save dialog", press: "pointerup", isActive: true }]);
     const written = await page.evaluate(() => window.__e2ePress.written);
     expect(written).toHaveLength(1);
     expect(written[0]).toContain("| x2 ");
   });
 
-  test("INV-33, INV-58: a changed cell open: Ctrl+S; the save dialog is called before the key handler ends, and the file has the change", async ({ page }) => {
+  test("INV-33, INV-58 should call the save dialog before the key handler ends, and write the change to the file, at Ctrl+S with a changed cell open", async ({ page }) => {
     await openForEditing(page);
     await changeCell(page);
 
     await page.keyboard.press("ControlOrMeta+s");
     await expect(page.locator("#toastContainer")).toContainText(CONFIG.messages.edit.saved("chosen.md"));
 
-    expect(await pressCalls(page)).toEqual([{ name: "save dialog", press: "keydown", isActive: true }]);
-    expect(await page.evaluate(() => window.__e2ePress.written.join(""))).toContain("| x2 ");
+    await expect.poll(() => pressCalls(page)).toEqual([{ name: "save dialog", press: "keydown", isActive: true }]);
+    await expect.poll(() => page.evaluate(() => window.__e2ePress.written.join(""))).toContain("| x2 ");
   });
 
-  test("INV-69: a word selected in an open block: a press on Paste link; the clipboard is read before the press handler ends", async ({ page }) => {
+  test("INV-69 should read the clipboard before the press handler ends at a press on Paste link with a word selected in an open block", async ({ page }) => {
     await openForEditing(page);
     await page.locator("#preview p", { hasText: "Para one." }).click();
     await blockEditor(page).evaluate((el) => el.setSelectionRange(0, 4));
@@ -121,12 +121,12 @@ test.describe("work that needs the user's press", () => {
     await page.locator("#paletteLinkPaste").click();
     await expect(blockEditor(page)).toHaveValue("[Para](https://example.com/) one.");
 
-    expect(await pressCalls(page)).toEqual([{ name: "clipboard read", press: "pointerup", isActive: true }]);
+    await expect.poll(() => pressCalls(page)).toEqual([{ name: "clipboard read", press: "pointerup", isActive: true }]);
   });
 });
 
 test.describe("something else while the render of an insert waits", () => {
-  test("INV-52: Insert table, then [Edit] at once; edit mode ends and nothing opens after the render", async ({ page }) => {
+  test("INV-52 should end edit mode, and open nothing after the render, at Insert table followed by [Edit] at once", async ({ page }) => {
     await openForEditing(page);
 
     await pressInOneTask(page, ["#paletteTable", "#editBtn"]);
@@ -138,7 +138,7 @@ test.describe("something else while the render of an insert waits", () => {
     await expect(blockEditor(page)).toHaveCount(0);
   });
 
-  test("INV-52: Insert table twice at once; only the first cell of the second table opens", async ({ page }) => {
+  test("INV-52 should open only the first cell of the second table at Insert table pressed twice at once", async ({ page }) => {
     await openForEditing(page);
     // Why: A cell that opened and closed again must be seen too, so every opening is counted.
     await page.evaluate(() => {
@@ -157,11 +157,11 @@ test.describe("something else while the render of an insert waits", () => {
     await settled(page);
 
     await expect(page.locator("#preview table")).toHaveCount(3);
-    expect(await page.evaluate(() => window.__e2eOpened)).toEqual([[2, "Col1"]]);
+    await expect.poll(() => page.evaluate(() => window.__e2eOpened)).toEqual([[2, "Col1"]]);
   });
 });
 
-test("INV-46, INV-57: reading far down: a double click on a cell; the palette shows, and the cell opens where it was, within 1 px", async ({ page }) => {
+test("INV-46, INV-57 should show the palette and open the cell where it was, within 1 px, at a double click on a cell while reading far down", async ({ page }) => {
   await openForReading(page, `${FILLER}\n\n${DOC}\n\n${FILLER}`);
   const target = cell(page, "x");
   const topOf = () => target.evaluate((el) => el.getBoundingClientRect().top);
@@ -206,7 +206,7 @@ test.describe("[?] (SC-16, SC-17)", () => {
 
   test.beforeEach(({ page }) => page.goto("/"));
 
-  test("SC-17: a long mouse press, released on [?]; the prompt opens while pressed and stays, with no help", async ({ page }) => {
+  test("SC-17 should open the prompt during a long mouse press on [?], and keep it after the release on [?], with no help", async ({ page }) => {
     await holdUntilPrompt(page);
     await page.mouse.up();
     await afterRelease(page);
@@ -215,7 +215,7 @@ test.describe("[?] (SC-16, SC-17)", () => {
     await expect(help(page)).toBeHidden();
   });
 
-  test("SC-17: a mouse press slid off [?] before the long press time; nothing opens", async ({ page }) => {
+  test("SC-17 should open nothing for a mouse press slid off [?] before the long press time", async ({ page }) => {
     await page.clock.install();
     const { x, y, width, height } = await page.locator("#helpBtn").boundingBox();
     await page.mouse.move(x + width / 2, y + height / 2);
@@ -229,7 +229,7 @@ test.describe("[?] (SC-16, SC-17)", () => {
     await expect(help(page)).toBeHidden();
   });
 
-  test("SC-16, SC-17: the prompt of a long mouse press closed with Esc: Enter on [?] twice; the first does nothing, the second opens the help", async ({ page }) => {
+  test("SC-16, SC-17 should do nothing at the first Enter on [?] and open the help at the second, after the prompt of a long mouse press was closed with Esc", async ({ page }) => {
     await holdUntilPrompt(page);
     await page.mouse.up();
     await page.keyboard.press("Escape");
@@ -245,7 +245,7 @@ test.describe("[?] (SC-16, SC-17)", () => {
     expect(isShownAfterFirst).toBe(false);
   });
 
-  test("SC-16: Enter on [?]; the help opens", async ({ page }) => {
+  test("SC-16 should open the help at Enter on [?]", async ({ page }) => {
     await page.locator("#helpBtn").focus();
     await page.keyboard.press("Enter");
 
