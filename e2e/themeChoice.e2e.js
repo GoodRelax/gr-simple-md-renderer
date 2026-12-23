@@ -51,11 +51,11 @@ test.describe("the OS color scheme is dark", () => {
     await page.locator("#paletteMermaidMenu button").first().click();
     await expect(page.locator("textarea.md-block-editor")).toBeVisible();
     await page.keyboard.press("Escape");
-    const node = page.locator("#preview .mermaid svg .node rect.label-container").first();
+    const node = page.locator("#preview .mermaid svg .node rect").first();
     await expect(node).toBeVisible();
     await expect(page.locator("body")).toHaveClass(DARK);
-    // Why: These are mermaid's own colors of a node: #1f2020 in its dark theme, #ECECFF in its light one
-    await expect(node).toHaveCSS("fill", "rgb(31, 32, 32)");
+    // Why: These are mermaid's own colors of a node: #23254a in its dark theme, #f0f1fe in its light one
+    await expect(node).toHaveCSS("fill", "rgb(35, 37, 74)");
   });
 
   test("11-m should open a dropped .md file light when l is pressed while it is read", async ({ page }) => {

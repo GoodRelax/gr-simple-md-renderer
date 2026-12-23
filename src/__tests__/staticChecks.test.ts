@@ -394,6 +394,9 @@ function regexPatterns(src: string): { pattern: string; line: number }[] {
   return out;
 }
 
+// Why: Three tests judge every pattern of src/js, so the files are parsed one time, and while the test file loads, where no time limit of a test runs: how long it takes tells of the load of the machine and not of the patterns.
+const PATTERNS = FILES.flatMap((f) => regexPatterns(read(f)).map((found) => ({ file: rel(f), ...found })));
+
 /**
  * Summary: The function shall tell whether a pattern has a nested quantifier.
  * Why: That is a repeated group (*, +, or {n} / {n,} / {n,m} with an upper bound of 2 or more) that holds a variable part: a variable quantifier (*, +, ?, {n,}, or {n,m} with m > n) or an alternation (|), as in (?:\s*\n)*, (a+)+, (a+){2,8}, (?:a?a?)* and (?:\s|\n)*.
@@ -486,16 +489,12 @@ describe("AT-STA-18 regular expressions in src/js have no nested quantifier (ReD
   });
 
   it("AT-STA-18b should find that every nested quantifier in src/js is one checked to be linear", () => {
-    const found = [];
-    for (const f of FILES) {
-      for (const { pattern, line } of regexPatterns(read(f))) {
-        if (hasNestedQuantifier(pattern) && !(LINEAR_NESTED.get(rel(f)) ?? []).includes(pattern)) found.push(`${rel(f)}:${line} /${pattern}/`);
-      }
-    }
-    expect(found).toEqual([]);
+    const isFound = ({ file, pattern }: { file: string; pattern: string }) => hasNestedQuantifier(pattern) && !(LINEAR_NESTED.get(file) ?? []).includes(pattern);
+    expect(PATTERNS.length).toBeGreaterThan(0);
+    expect(PATTERNS.filter(isFound)).toEqual([]);
     // Why: The list holds only patterns that are in src/js and that the check finds.
     for (const [file, patterns] of LINEAR_NESTED) {
-      const inFile = regexPatterns(read(resolve(jsDir, file))).map((p) => p.pattern);
+      const inFile = PATTERNS.filter((p) => p.file === file).map((p) => p.pattern);
       for (const pattern of patterns) {
         expect(inFile, `${file} /${pattern}/`).toContain(pattern);
         expect(hasNestedQuantifier(pattern), pattern).toBe(true);
@@ -576,20 +575,12 @@ describe("AT-STA-19 regular expressions in src/js do not start with a run that t
   });
 
   it("AT-STA-19b should have no pattern in src/js that starts with a run that the rest may reject", () => {
-    const found = [];
-    for (const f of FILES) {
-      for (const { pattern, line } of regexPatterns(read(f))) if (startsWithRunThenMore(pattern)) found.push(`${rel(f)}:${line} /${pattern}/`);
-    }
-    expect(found).toEqual([]);
+    expect(PATTERNS.filter(({ pattern }) => startsWithRunThenMore(pattern))).toEqual([]);
   });
 
   // Why: A lookbehind is a syntax error in Safari before 16.4 (P-05: iOS 15+), and one regex literal with it stops the whole script there (marked tests for it with new RegExp in a try, and does without it).
   it("AT-STA-19c should have no lookbehind in src/js (Safari before 16.4, P-05)", () => {
-    const found = [];
-    for (const f of FILES) {
-      for (const { pattern, line } of regexPatterns(read(f))) if (/\(\?<[=!]/.test(pattern)) found.push(`${rel(f)}:${line} /${pattern}/`);
-    }
-    expect(found).toEqual([]);
+    expect(PATTERNS.filter(({ pattern }) => /\(\?<[=!]/.test(pattern))).toEqual([]);
   });
 });
 
@@ -1131,12 +1122,17 @@ describe("AT-STA-28 no new call drops the promise of a function that is async or
 
 /** Summary: The table shall name, for each library, the files of src/js that may import it, as the table of the spec (5.16.7) does. */
 const LIBRARY_FILES: Record<string, string[]> = {
-  dompurify: ["classes/DompurifyDiagramSanitizer.ts", "classes/DompurifyDocumentSanitizer.ts", "sharedPackages.ts"],
+  "@mermaid-js/core": ["lazy/mermaidLimits.ts"],
+  "@mermaid-js/diagram-flowchart": ["lazy/mermaidLimits.ts"],
+  "@mermaid-js/diagram-json": ["lazy/mermaidLimits.ts"],
+  "@mermaid-js/diagram-venn": ["lazy/mermaidLimits.ts"],
+  "@mermaid-js/plugin-hand-drawn": ["lazy/mermaidLimits.ts"],
+  dompurify: ["classes/DompurifyDiagramSanitizer.ts", "classes/DompurifyDocumentSanitizer.ts"],
   "highlight.js": ["classes/HljsColorizer.ts"],
   katex: ["lazy/dev.ts", "lazy/katex.ts", "lazyMath.ts", "main.ts"],
-  marked: ["classes/MarkdownRenderer.ts", "lazyMath.ts", "longTextRules.ts", "main.ts", "nestingLimit.ts", "sharedPackages.ts"],
+  marked: ["classes/MarkedParser.ts", "lazyMath.ts", "longTextRules.ts", "nestingLimit.ts"],
   "marked-katex-extension": ["lazyMath.ts", "main.ts"],
-  mermaid: ["classes/MermaidFrame.ts", "lazy/mermaid.ts", "libraryNames.ts"],
+  mermaid: ["lazy/mermaidLimits.ts", "lazy/openMermaid.ts"],
   "plantuml-encoder": ["classes/PlantUmlTextEncoder.ts"],
 };
 
@@ -1167,6 +1163,22 @@ describe("AT-STA-29 only the files that the spec names import a library (5.16.7)
     for (const files of Object.values(found)) files.sort();
     expect(found).toEqual(LIBRARY_FILES);
   });
+
+  /** Summary: The function shall return what in a source changes how marked reads: the import of a module with its rules, and a call of a method named use. */
+  function markedSetupIn(source: string): string[] {
+    const found = readModule(source).imports.filter((specifier) => /\/(?:longTextRules|nestingLimit)\.ts$/.test(specifier)).map((specifier) => specifier.replace(/^.*\//, ""));
+    walk(parseRuntimeAst(source), (node: AstNode) => {
+      if (node.type === "CallExpression" && node.callee.type === "MemberExpression" && propertyName(node.callee) === "use") found.push("use()");
+    });
+    return [...new Set(found)].sort();
+  }
+
+  it("AT-STA-29c should set marked up in MarkedParser.ts only: no other file imports its rules or calls use()", () => {
+    const planted = 'import { createNestingLimiter as limit } from "../nestingLimit.ts"; import { useLongTextRules } from "../longTextRules.ts"; library.use(limit(a)); useLongTextRules();';
+    expect(markedSetupIn(planted)).toEqual(["longTextRules.ts", "nestingLimit.ts", "use()"]);
+    const setups = FILES.map((file) => [rel(file), markedSetupIn(read(file))] as const).filter(([, found]) => found.length > 0);
+    expect(setups).toEqual([["classes/MarkedParser.ts", ["longTextRules.ts", "nestingLimit.ts", "use()"]]]);
+  });
 });
 
 // Section: imports that lead back (AT-STA-30)
@@ -1186,6 +1198,11 @@ function filesInCircles(imports: ReadonlyMap<string, readonly string[]>): string
   return [...imports.keys()].filter((file) => reachedFrom(file).has(file));
 }
 
+/** Summary: The function shall return the app's own files that a source of this file imports, in every form of an import, that of a type inside a type too. */
+function ownImportsOf(source: string, file: string): string[] {
+  return readModule(source).imports.filter((specifier) => specifier.startsWith(".")).map((specifier) => rel(resolve(dirname(file), specifier)));
+}
+
 describe("AT-STA-30 no import leads back to its own file, types included (R2 CA, 5.16)", () => {
   it("AT-STA-30a should find a circle of one, two and three files, and pass two ways to one file", () => {
     const graph = (edges: Record<string, string[]>) => new Map(Object.entries(edges));
@@ -1195,20 +1212,73 @@ describe("AT-STA-30 no import leads back to its own file, types included (R2 CA,
     expect(filesInCircles(graph({ a: ["b", "c"], b: ["d"], c: ["d"], d: [] }))).toEqual([]);
   });
 
-  // Why: The library script hands over a DiagramDrawer, so the names of the libraries know the type of the frame, which takes one name from there; only a type leads back.
-  const KNOWN_CIRCLE = ["classes/MermaidFrame.ts", "libraryNames.ts"];
-
-  it("AT-STA-30b should find no file of src/js in a circle but the known two", () => {
-    const importsOf = (file: string) => {
-      const found: string[] = [];
-      for (const node of parseAst(read(file), { lang: "ts" }).body) {
-        const source = "source" in node && node.source ? (node.source as { value: string }).value : "";
-        if (source.startsWith(".")) found.push(rel(resolve(dirname(file), source)));
-      }
-      return found;
-    };
-    const imports = new Map(FILES.map((file) => [rel(file), importsOf(file)]));
+  it("AT-STA-30b should find no file of src/js in a circle", () => {
+    const imports = new Map(FILES.map((file) => [rel(file), ownImportsOf(read(file), file)]));
     expect(imports.get("main.ts")).toContain("classes/UIController.ts");
-    expect(filesInCircles(imports)).toEqual(KNOWN_CIRCLE);
+    expect(filesInCircles(imports)).toEqual([]);
+  });
+
+  it("AT-STA-30c should read the imports of a value, a type, a passed-on name, a type inside a type and a run-time import, and skip the libraries", () => {
+    const source = [
+      'import a from "./a.ts";',
+      'import type { B } from "../b.ts";',
+      'export { c } from "./c.ts";',
+      'export type D = import("./classes/D.ts").default;',
+      'const load = () => import("./e.ts");',
+      'import { marked } from "marked";',
+    ].join("\n");
+    expect(ownImportsOf(source, resolve(jsDir, "classes/X.ts"))).toEqual(["classes/a.ts", "b.ts", "classes/c.ts", "classes/classes/D.ts", "classes/e.ts"]);
+  });
+});
+
+// Section: nested blocks (AT-STA-31)
+
+const BLOCK_TYPES = new Set(["IfStatement", "ForStatement", "ForInStatement", "ForOfStatement", "WhileStatement", "DoWhileStatement", "TryStatement", "SwitchStatement"]);
+const MAX_BLOCK_DEPTH = 3;
+
+/** Summary: The function shall return the line of each block that is the first one deeper than the limit in its function; a function in a function counts from its own start, and an "else if" is no level of its own. */
+function tooDeepBlocks(source: string): number[] {
+  const lines: number[] = [];
+  const visit = (node: AstNode, depthAround: number, isElseIf: boolean) => {
+    const isLevel = BLOCK_TYPES.has(node.type) && !isElseIf;
+    const isFunction = /Function/.test(node.type);
+    const depth = isFunction ? 0 : depthAround + Number(isLevel);
+    if (isLevel && depth === MAX_BLOCK_DEPTH + 1) lines.push(source.slice(0, node.start).split("\n").length);
+    for (const [key, value] of Object.entries(node)) {
+      for (const child of [value].flat()) if (isAstNode(child)) visit(child, depth, key === "alternate" && child.type === "IfStatement");
+    }
+  };
+  visit(parseRuntimeAst(source), 0, false);
+  return lines;
+}
+
+describe("AT-STA-31 no block stands in more than two others of its function (review standard R2 KISS, 5.16.11)", () => {
+  it.each([
+    ["if", "if (d) x();"],
+    ["for", "for (;;) x();"],
+    ["for...in", "for (const k in d) x();"],
+    ["for...of", "for (const v of d) x();"],
+    ["while", "while (d) x();"],
+    ["do", "do x(); while (d);"],
+    ["try", "try { x(); } catch {}"],
+    ["switch", "switch (d) { default: x(); }"],
+  ])("AT-STA-31a should find a block of %s as the fourth level, and pass it as the third", (_name, block) => {
+    expect(tooDeepBlocks(`function f() {\n  if (a) for (const b of c) {\n    ${block}\n  }\n}`)).toEqual([]);
+    expect(tooDeepBlocks(`function f() {\n  if (a) for (const b of c) while (b) {\n    ${block}\n  }\n}`)).toEqual([3]);
+  });
+
+  it("AT-STA-31b should count each kind of block as a level, an else as the level of its if, and a function in a function from its own start", () => {
+    const inside = (head: string) => `class A { m() { ${head} { if (b) { if (c) { if (d) x(); } } } } }`;
+    for (const head of ["if (a)", "if (z) y(); else", "if (z) y(); else if (a)", "for (;;)", "for (const k in a)", "for (const v of a)", "while (a)", "try", "switch (a)"]) {
+      const source = head === "try" ? inside(head).replace("} } } } }", "} } } catch {} } }") : inside(head).replace(/^(.*switch \(a\) \{)/, "$1 default:");
+      expect(tooDeepBlocks(source), head).toEqual([1]);
+    }
+    expect(tooDeepBlocks("function f() { if (a) { if (b) { if (c) { g(() => { if (d) x(); }); } } } }")).toEqual([]);
+    expect(tooDeepBlocks("function f() { if (a) { if (b) { if (c) x(); else if (d) y(); else if (e) z(); } } }")).toEqual([]);
+  });
+
+  it("AT-STA-31c should find no such block in src/js", () => {
+    const found = FILES.flatMap((file) => tooDeepBlocks(read(file)).map((line) => `${rel(file)}:${line}`));
+    expect(found).toEqual([]);
   });
 });

@@ -483,7 +483,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     vi.spyOn(app.markdownRenderer, "lex").mockImplementation(() => {
       throw new Error("boom");
     });
-    vi.spyOn(app.markdownRenderer.marked, "parser").mockImplementation(() => {
+    vi.spyOn(app.markdownRenderer.parser, "blockHtml").mockImplementation(() => {
       throw new Error("boom");
     });
     await dropMd("# A\n");

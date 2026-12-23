@@ -81,30 +81,30 @@ const noExternalImports = {
 // runs right after the markup; mermaid, highlight.js, KaTeX and the PlantUML
 // encoder are each built alone (an IIFE) and put after it as data blocks
 // that run on demand (src/js/classes/LibraryLoader.ts). The layout is in
-// tools/fastStartup.mjs. mermaid's "dompurify" and "marked" are the
-// core's (one copy each), and marked-katex-extension's "katex" in the core is a stand-in:
+// tools/fastStartup.mjs. marked-katex-extension's "katex" in the core is a stand-in:
 // src/js/lazyMath.ts draws with the KaTeX that runs on demand.
-const SHARED_PACKAGES = new Map([
-  ["dompurify", "export default globalThis.__grsmdBoot.shared.dompurify;"],
-  ["marked", "export const { marked } = globalThis.__grsmdBoot.shared;"],
-]);
-const SHARED_PREFIX = `${APP_VIRTUAL}shared-`;
 const KATEX_STAND_IN = `${APP_VIRTUAL}katex-stand-in`;
 const ON_DEMAND_PACKAGES = /[\\/]node_modules[\\/](?:mermaid|highlight\.js|katex|plantuml-encoder)[\\/]/;
 
+// Spec: 5.28 (7).
+// Why: Mermaid can also draw a diagram as text characters, which GRSMD never asks for; it loads that part with import(), which takes about 75 kB (gzip) of the file.
+const TEXT_OUTPUT_IMPORT = /import\((["'])(?:[^"']*\/)?(?:ascii(?:\.js|\/[^"']*)?|[^"']*\/ascii)\1\)/g;
+const TEXT_OUTPUT_MODULE = /[\\/]node_modules[\\/](?:@mermaid-js|mermaid)[\\/].*[\\/]ascii[\\/.]/;
+
 /** @satisfies {Plugin} */
-const sharedPackages = {
-  name: "shared-packages",
+const withoutTextOutput = {
+  name: "without-text-output",
   enforce: "pre",
   /** @purity pure */
-  resolveId(source) {
-    return SHARED_PACKAGES.has(source) ? SHARED_PREFIX + source : null;
-  },
-  /** @purity pure */
-  load(id) {
-    return id.startsWith(SHARED_PREFIX) ? (SHARED_PACKAGES.get(id.slice(SHARED_PREFIX.length)) ?? null) : null;
+  transform(code, id) {
+    if (!/[\\/]node_modules[\\/](?:@mermaid-js|mermaid)[\\/]/.test(id)) return null;
+    const rest = code.replace(TEXT_OUTPUT_IMPORT, 'Promise.reject(new Error("no text output"))');
+    return rest === code ? null : { code: rest, map: null };
   },
 };
+
+/** Summary: The map shall give the plugins that build one on-demand library, by its entry. */
+const LIBRARY_PLUGINS = new Map([["src/js/lazy/mermaid.ts", [withoutTextOutput]]]);
 
 // Spec: INV-115, 5.22.4. The spelling dictionary is a module made at build time
 // from the word lists of wordlist-english (tools/spellDictionary.mjs). Its id
@@ -155,17 +155,16 @@ export function spellDictionary(projectDir) {
 /**
  * @param {string} projectDir
  * @param {string} entry
- * @param {boolean} sharesPackages
  * @param {Plugin[]} [extraPlugins]
  * @purity non-pure
  */
-export async function buildIife(projectDir, entry, sharesPackages, extraPlugins = []) {
+export async function buildIife(projectDir, entry, extraPlugins = []) {
   const result = await viteBuild({
     configFile: false,
     logLevel: "warn",
     root: projectDir,
     publicDir: false,
-    plugins: [...(sharesPackages ? [sharedPackages] : []), ...extraPlugins],
+    plugins: [...(LIBRARY_PLUGINS.get(entry) ?? []), ...extraPlugins],
     build: {
       write: false,
       minify: true,
@@ -179,6 +178,8 @@ export async function buildIife(projectDir, entry, sharesPackages, extraPlugins 
   }
   const [chunk] = /** @type {import("vite").Rolldown.OutputChunk[]} */ (outputs);
   const modules = Object.entries(chunk.modules).map(([id, info]) => ({ id, renderedLength: info.renderedLength }));
+  const textOutput = modules.find(({ id, renderedLength }) => renderedLength > 0 && TEXT_OUTPUT_MODULE.test(id));
+  if (textOutput) throw new Error(`${entry}: mermaid's text output is in the script again: ${textOutput.id}`);
   return { code: chunk.code, modules };
 }
 
@@ -211,7 +212,7 @@ export function workerSources(projectDir) {
       const source = id.startsWith(APP_VIRTUAL) ? id.slice(APP_VIRTUAL.length) : "";
       const entry = TEXT_OF_SCRIPT.get(source);
       if (!entry) return null;
-      const { code, modules } = await buildIife(projectDir, entry, source === MERMAID_SOURCE_ID);
+      const { code, modules } = await buildIife(projectDir, entry);
       if (hasExternalImport(code)) this.error(`External import or "cdnjs" found in ${source}`);
       // Why: The third-party notices do not see the modules of this text.
       const bundled = source === WORKER_SOURCE_ID && modules.find((m) => /[\\/]node_modules[\\/]/.test(m.id));
@@ -244,11 +245,11 @@ export function fastStartup() {
     /** @purity non-pure */
     async buildStart() {
       coreModules.length = 0;
-      const boot = await buildIife(projectDir, "src/js/bootScript.ts", false);
+      const boot = await buildIife(projectDir, "src/js/bootScript.ts");
       const libraries = [];
       lazyModules = [];
-      for (const { name, entry, sharesPackages } of LAZY_LIBRARIES) {
-        const built = await buildIife(projectDir, entry, sharesPackages);
+      for (const { name, entry } of LAZY_LIBRARIES) {
+        const built = await buildIife(projectDir, entry);
         if (hasExternalImport(built.code)) this.error(`External import or "cdnjs" found in ${name}`);
         libraries.push({ name, code: withSilentConsole(built.code) });
         lazyModules.push(...built.modules);
@@ -256,7 +257,7 @@ export function fastStartup() {
       const dictionaries = [];
       const dictionary = spellDictionary(projectDir);
       for (const { name, entry } of LAZY_DICTIONARIES) {
-        const built = await buildIife(projectDir, entry, false, [dictionary.plugin]);
+        const built = await buildIife(projectDir, entry, [dictionary.plugin]);
         if (hasExternalImport(built.code)) this.error(`External import or "cdnjs" found in ${name}`);
         dictionaries.push({ name, code: built.code });
         lazyModules.push(...built.modules, ...dictionary.sources());
@@ -458,7 +459,7 @@ export function buildCsp(scriptHashes) {
   return [
     "default-src 'none'",
     `script-src ${scriptHashes.map((h) => `'sha256-${h}'`).join(" ")}`,
-    // KaTeX and Mermaid write inline style attributes and <style> elements.
+    // KaTeX and Mermaid write inline style attributes.
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${PLANTUML_ORIGIN} https:`,
     "font-src data:",

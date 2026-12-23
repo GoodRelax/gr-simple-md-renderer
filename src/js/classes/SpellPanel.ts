@@ -9,7 +9,10 @@ import { spellWordsOf } from "../spellWords.ts";
 import { lookupForm, matchCase } from "../spellCheck.ts";
 import { cell, choice, row, selectCell } from "../stateTable.ts";
 import { textRanges } from "./DocumentFind.ts";
+import EventDispatcher from "./EventDispatcher.ts";
+import EventTimer from "./EventTimer.ts";
 import InvisibleCharOverlay from "./InvisibleCharOverlay.ts";
+import type EventTurn from "./EventTurn.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 import type { SpellDictionary } from "../spellCheck.ts";
 import type { TableEntry } from "../stateTable.ts";
@@ -34,6 +37,7 @@ type SpellDocuments = {
   replaceBody: (text: string, offset: number) => Promise<void>;
 };
 type SpellHost = {
+  turn: EventTurn;
   beforeReplace: (then: () => void) => boolean;
   spelling: {
     load: () => Promise<SpellDictionary>;
@@ -109,6 +113,13 @@ export const spellCheckStateMachine: Readonly<Record<string, Readonly<Record<str
     cell(PRESSED_CHECK_QUEUED, ["watchPressEnd"]),
     cell(PRESSED_CHECK_DEFERRED, ["watchPressEnd"]),
   ),
+  pointerLifted: checkTransitions(
+    null,
+    null,
+    cell(PRESSED, ["startPressTimer"]),
+    cell(PRESSED_CHECK_QUEUED, ["startPressTimer"]),
+    cell(PRESSED_CHECK_DEFERRED, ["startPressTimer"]),
+  ),
   pressEnded: checkTransitions(
     null,
     null,
@@ -156,7 +167,7 @@ export default class SpellPanel {
   declare host: SpellHost;
   declare messages: typeof CONFIG.messages.spell;
   declare limits: { maxListed: number; maxSuggestions: number };
-  declare idle: (task: () => void) => void;
+  declare idle: ((task: () => void) => void) | null;
   declare _mode: string;
   declare _canReplace: boolean;
   declare _text: string | null;
@@ -165,7 +176,8 @@ export default class SpellPanel {
   declare _place: number;
   declare _hit: HTMLElement | null;
   declare _currentSpellCheckState: string;
-  declare _pressTimer: number;
+  declare _events: EventDispatcher<string>;
+  declare _pressTimer: EventTimer;
   declare _onPressEnded: () => void;
   declare _onPointerLifted: () => void;
   declare _onFocusLost: (e: FocusEvent) => void;
@@ -186,7 +198,7 @@ export default class SpellPanel {
     host: SpellHost,
     messages: typeof CONFIG.messages.spell,
     limits: { maxListed: number; maxSuggestions: number },
-    { idle = (task) => setTimeout(task, 0) }: { idle?: (task: () => void) => void } = {},
+    { idle = null }: { idle?: ((task: () => void) => void) | null } = {},
   ) {
     this.el = elements;
     this.scrollMemento = scrollMemento;
@@ -203,45 +215,44 @@ export default class SpellPanel {
     this._place = -1; // Summary: The field shall hold the index of the place gone to in the selected entry, or -1 for none yet.
     this._hit = null; // Summary: The field shall hold the block marked, or null.
     this._currentSpellCheckState = IDLE;
-    this._pressTimer = 0; // Summary: The field shall hold the timeout id of what ends a press whose click does not come, or 0 for none.
-    this._onPressEnded = () => this._dispatch("pressEnded");
+    const { turn } = host;
+    this._events = new EventDispatcher(turn, (event) => this._step(event));
+    this._pressTimer = new EventTimer(turn, () => this._events.post("pressEnded")); // Summary: The field shall end a press whose click does not come.
+    this._onPressEnded = turn.entry(() => this._events.post("pressEnded"));
+    this._onPointerLifted = turn.entry(() => this._events.post("pointerLifted"));
     /** @purity non-pure */
-    this._onPointerLifted = () => {
-      clearTimeout(this._pressTimer);
-      this._pressTimer = setTimeout(this._onPressEnded, PRESS_CLICK_WAIT_MS);
-    };
-    /** @purity non-pure */
-    this._onFocusLost = (e) => {
+    this._onFocusLost = turn.entry((e: FocusEvent) => {
       // Why: Only a blur of the window ends the press, because the editor's own blur (the press takes the focus from it) is not its end.
-      if (e.target === window) this._onPressEnded();
-    };
-    this._onResize = () => placeSidePanels(this.el.column, this.scrollMemento);
+      if (e.target === window) this._events.post("pressEnded");
+    });
+    this._onResize = turn.entry(() => placeSidePanels(this.el.column, this.scrollMemento));
     this._wire();
   }
 
   /** @purity non-pure */
   _wire() {
-    this.el.button.addEventListener("click", () => (this.isShown() ? this.hide() : this.open()));
-    this.el.close.addEventListener("click", () => this.hide());
+    const { turn } = this.host;
+    this.el.button.addEventListener("click", turn.entry(() => (this.isShown() ? this.hide() : this.open())));
+    this.el.close.addEventListener("click", turn.entry(() => this.hide()));
     /** @purity non-pure */
-    this.el.panel.addEventListener("keydown", (e: KeyboardEvent) => {
+    this.el.panel.addEventListener("keydown", turn.entry((e: KeyboardEvent) => {
       if (e.key !== "Escape" || isImeKey(e)) return;
       // Spec: INV-113 (10).
       e.preventDefault();
       e.stopPropagation();
       this.hide();
-    });
+    }));
     // Spec: INV-113 (7).
     /** @purity non-pure */
     this.el.panel.addEventListener(
       "pointerdown",
-      (e: PointerEvent) => {
-        if (e.button === 0) this._dispatch("pressStarted");
-      },
+      turn.entry((e: PointerEvent) => {
+        if (e.button === 0) this._events.post("pressStarted");
+      }),
       true,
     );
     /** @purity non-pure */
-    this.el.list.addEventListener("click", (e: MouseEvent) => {
+    this.el.list.addEventListener("click", turn.entry((e: MouseEvent) => {
       const button = (e.target as Element).closest?.("button") as HTMLButtonElement | null | undefined;
       if (!button || !this.el.list.contains(button)) return;
       const key = (button.closest("[data-spell-key]") as HTMLElement | null)?.dataset.spellKey;
@@ -253,7 +264,7 @@ export default class SpellPanel {
       }
       else if (button.classList.contains("spell-ignore")) this._ignore(key);
       else if (button.classList.contains("spell-suggestion")) this._replace(key, button.dataset.suggestion as string);
-    });
+    }));
   }
 
   /** @purity semi-pure-immutable */
@@ -303,7 +314,7 @@ export default class SpellPanel {
    * @purity non-pure
    */
   refresh() {
-    this._dispatch("checkRequested");
+    this.host.turn.run(() => this._events.post("checkRequested"));
   }
 
   /**
@@ -320,7 +331,7 @@ export default class SpellPanel {
    * Spec: 11-o.
    * @purity non-pure
    */
-  _dispatch(event: string) {
+  _step(event: string) {
     const isGuardTrue = (guard: string) => this.isShown() && (guard === "isWindowShown" || this._bodyText() !== this._text);
     const next = selectCell(spellCheckStateMachine[event][this._currentSpellCheckState], isGuardTrue);
     if (!next) return;
@@ -328,10 +339,13 @@ export default class SpellPanel {
     for (const action of next.actions) {
       switch (action) {
         case "askIdleTurn":
-          this.idle(() => this._dispatch("idleTurnArrived"));
+          this._askIdleTurn();
           break;
         case "checkDocument":
           this._check();
+          break;
+        case "startPressTimer":
+          this._pressTimer.start(PRESS_CLICK_WAIT_MS);
           break;
         case "watchPressEnd":
           this._watchPressEnd();
@@ -344,8 +358,16 @@ export default class SpellPanel {
   }
 
   /** @purity non-pure */
+  _askIdleTurn() {
+    /** @purity non-pure */
+    const arrived = this.host.turn.entry(() => this._events.post("idleTurnArrived"));
+    if (this.idle) this.idle(arrived);
+    else setTimeout(arrived, 0);
+  }
+
+  /** @purity non-pure */
   _watchPressEnd() {
-    this._stopPressTimer(); // Why: A timer left by an earlier press without a click must not end this one.
+    this._pressTimer.stop(); // Why: A timer left by an earlier press without a click must not end this one.
     for (const type of PRESS_END_EVENTS) window.addEventListener(type, this._onPressEnded, true);
     window.addEventListener("pointerup", this._onPointerLifted, true);
     window.addEventListener("blur", this._onFocusLost);
@@ -356,13 +378,7 @@ export default class SpellPanel {
     for (const type of PRESS_END_EVENTS) window.removeEventListener(type, this._onPressEnded, true);
     window.removeEventListener("pointerup", this._onPointerLifted, true);
     window.removeEventListener("blur", this._onFocusLost);
-    this._stopPressTimer();
-  }
-
-  /** @purity non-pure */
-  _stopPressTimer() {
-    clearTimeout(this._pressTimer);
-    this._pressTimer = 0;
+    this._pressTimer.stop();
   }
 
   /**
@@ -384,13 +400,13 @@ export default class SpellPanel {
       this._showStatus(this.messages.loading);
       this.el.list.replaceChildren();
       /** @purity non-pure */
-      const loaded = () => {
+      const loaded = this.host.turn.entry(() => {
         if (this.isShown()) this._check();
-      };
+      });
       /** @purity non-pure */
-      const failed = () => {
+      const failed = this.host.turn.entry(() => {
         if (this.isShown()) this._showStatus(this.messages.failed);
-      };
+      });
       spelling.load().then(loaded, failed);
       return;
     }
@@ -598,7 +614,9 @@ export default class SpellPanel {
     const [moved] = InvisibleCharOverlay.shiftMarks(this._text as string, body, [was]);
     const place = moved ? { ...was, start: moved.start } : null;
     // Why: A change that touches the word (recieve -> recieves) leaves its letters but makes another word, so the list is checked again.
-    if (!place || body.slice(place.start, place.start + place.length) !== place.word || isWordChar(body[place.start - 1]) || isWordChar(body[place.start + place.length])) {
+    const isWordStillThere =
+      place && body.slice(place.start, place.start + place.length) === place.word && !isWordChar(body[place.start - 1]) && !isWordChar(body[place.start + place.length]);
+    if (!isWordStillThere) {
       this._check();
       return;
     }
@@ -607,7 +625,7 @@ export default class SpellPanel {
     const after = place.start + replacement.length;
     this._clearHit();
     /** @purity non-pure */
-    void this.documents.replaceBody(text, place.start).then(() => {
+    void this.documents.replaceBody(text, place.start).then(this.host.turn.entry(() => {
       if (!this.isShown()) return;
       if (this._bodyText() !== this._text) this._check();
       const still = this._entry(key);
@@ -616,6 +634,6 @@ export default class SpellPanel {
       this._selected = key;
       this._place = (next < 0 ? 0 : next) - 1;
       this._goNext(key);
-    });
+    }));
   }
 }

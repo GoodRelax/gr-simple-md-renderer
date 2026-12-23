@@ -5,6 +5,7 @@
 // 2026-10-25), and the renderer draws it again later.
 // Why: The box keeps the formula's TeX (no delimiters) in data-tex, as KaTeX keeps it in its annotation, for the Index.
 
+import { limitedMacros } from "./formulaLimits.ts";
 import { occurrences } from "./ranges.ts";
 import { escapeHtml } from "./textTransforms.ts";
 import type { MarkedExtension, Tokens } from "marked";
@@ -162,8 +163,9 @@ export function lazyMath(
     // Why: The renderer draws as marked-katex-extension does, with the KaTeX of now.
     /** @purity non-pure */
     ext.renderer = (token) => {
+      // Spec: INV-138.
       // Why: KaTeX writes a \gdef of the formula into the macros object, so each formula gets its own copy.
-      if (current) return formulaHtml(current, token.text, { ...options, macros: { ...options.macros }, displayMode: token.displayMode }) + (block ? "\n" : "");
+      if (current) return formulaHtml(current, token.text, { ...options, macros: limitedMacros(options.macros ?? {}, token.text.length) as KatexOptions["macros"], displayMode: token.displayMode }) + (block ? "\n" : "");
       pending++;
       const tag = block ? "div" : "span";
       return `<${tag} class="${MATH_PENDING_CLASS}" data-tex="${escapeHtml(token.text)}">${escapeHtml(token.raw.trim())}</${tag}>${block ? "\n" : ""}`;

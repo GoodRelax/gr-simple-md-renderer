@@ -105,6 +105,15 @@ export const codeEditModeStateMachine = Object.freeze({
   codeDocumentReplaced: codeEditModeTransitions(null, cell(VIEWING, ["stopEditor", "hideCodePalette"])),
 });
 
+/**
+ * Summary: The type shall hold what a save put into a file, while the document could not take it as its base.
+ * Why: It is remembered by one assignment right after the write, before any step that can throw.
+ */
+type UnfollowedWrite = { generation: number; fileHandle: FileSystemFileHandle; bytes: Uint8Array; lastModified: number | null };
+
+/** Summary: The type shall hold what a file held when it was last read or written here: its bytes and its time, or null for what is not known. */
+type DiskBase = { baselineBytes: Uint8Array | null; baselineTime: number | null };
+
 /** @purity pure */
 function extensionOf(name: string): string {
   const dot = name.lastIndexOf(".");
@@ -147,6 +156,7 @@ export default class CodeEditController {
   declare _fileHandle: FileSystemFileHandle | null;
   declare _fullPath: string | null;
   declare _generation: number;
+  declare _unfollowedWrite: UnfollowedWrite | null;
   declare _oneSave: RunOneSave;
   declare _editor: Editor | null;
   declare _leftEditor: Editor | null;
@@ -191,6 +201,7 @@ export default class CodeEditController {
     this._fileHandle = null; // Summary: The field shall hold the file to write in place, or null.
     this._fullPath = null; // Summary: The field shall hold the file's full path from the launcher, or null (INV-105).
     this._generation = 0; // Why: A new document (open, close, reload) since a save started makes that save stale.
+    this._unfollowedWrite = null; // Summary: The field shall hold the last write until the document has taken it as its base, or null.
     this._editor = null; // Summary: The field shall hold the CodeEditor, made at the first edit.
     this._leftEditor = null; // Summary: The field shall hold the editor of the document before from takeDocument() until letEditorGo().
     this._editorGeneration = 0; // Summary: The field shall hold the generation of the document that the editor was started with (INV-55 (6)).
@@ -243,11 +254,13 @@ export default class CodeEditController {
    * Spec: INV-137 (4).
    * Why: A key does no comparison of the texts (G10), so while typing a text not compared yet counts as unsaved, and it is compared when typing stops or when asked otherwise.
    * Why: Asked otherwise, the text on the screen decides, because the document can be behind it after a failure.
+   * Why: When the saved text did not follow a write, no text is known to be the file's, not even the one the document was opened with, so the document counts as unsaved until the next save or document.
    * @purity semi-pure-mutable
    * @param isTyping - asked for the mark while typing
    */
   isDirty(isTyping = false): boolean {
     if (this._document === null) return false;
+    if (this._unfollowedWrite?.generation === this._generation) return true;
     const edited = isTyping ? null : this._editedText();
     if (edited !== null && edited !== this._document.text) return edited !== this._document.savedText;
     if (this._isDirty === null) {
@@ -760,11 +773,12 @@ export default class CodeEditController {
   createReloadReader(): CodeReloadReader {
     const generation = this._generation;
     const diskBytes = this._document?.diskBytes; // Why: A save makes new ones, and typed text keeps them.
+    const lastWrite = this._unfollowedWrite; // Why: A save whose bytes the document could not take shows here only (INV-137 (4)).
     let next: NewCodeDocument | null = null;
     /** @purity semi-pure-mutable */
     const isCurrent = () => generation === this._generation;
     /** @purity semi-pure-mutable */
-    const isFileAsRead = () => diskBytes === this._document?.diskBytes && !this.isSaving();
+    const isFileAsRead = () => diskBytes === this._document?.diskBytes && lastWrite === this._unfollowedWrite && !this.isSaving();
     return {
       /** @purity non-pure */
       readText: async (file: File) => {
@@ -842,6 +856,8 @@ export default class CodeEditController {
    * Summary: A .md name shall be written in UTF-8, known after the save dialog for Save as (NE-30).
    * Why: Save's answer to the encoding question is remembered only once the file is written in it, or its download started (NE-24, L20), so a save stopped or canceled asks again.
    * Summary: When the save dialog ends with AbortError, the method shall offer the encoded bytes as a download, which remembers nothing.
+   * Summary: The method shall take the document, its text, its file and what that file held (INV-111) once, before the first wait.
+   * Why: The user can open, reload or close a document during a wait, and the base of another document would let this save overwrite, without a question, what another app wrote.
    * @purity non-pure
    * @param w.generation - of the document the save started from
    * @param w.remember - Save asked: the answer to remember
@@ -855,8 +871,10 @@ export default class CodeEditController {
     const text = this.currentText();
     const access = this._fileAccess;
     const name = doc.fileName;
+    const ownFile = this._fileHandle;
+    const diskBase = this._diskBase();
     const download = !access.canWriteInPlace();
-    const inPlace = !download && !isSaveAs && this._fileHandle !== null;
+    const inPlace = !download && !isSaveAs && ownFile !== null;
     // Why: The text is encoded and checked before the permission request or the save dialog, because the dialog may create the file it returns, so a stop after it could leave an empty file.
     // Why: In place or downloaded the name is known (NE-30: a .md name is UTF-8); the dialog's name only after it, then a .md name is encoded again in UTF-8.
     let chosen = asked;
@@ -875,12 +893,12 @@ export default class CodeEditController {
       this._toastIfMadeUtf8(chosen, encoded.encoding);
       return { event: "downloadStarted", reopen: null };
     }
-    let fileHandle: FileSystemFileHandle = this._fileHandle as FileSystemFileHandle;
+    let fileHandle = ownFile as FileSystemFileHandle;
     const started = inPlace ? access.startPermissionRequest(fileHandle) : this._startSavePicker(name);
     let lastModified;
     try {
       if (inPlace) {
-        const refused = await this._askOverwrite(started as Promise<string>, fileHandle, doc);
+        const refused = await this._askOverwrite(started as Promise<string>, fileHandle, diskBase);
         if (refused) return refused;
       } else {
         const picked = await this._pickedOrOffer(started as Promise<FileSystemFileHandle>, name, encoded.bytes);
@@ -897,19 +915,33 @@ export default class CodeEditController {
     }
     const savedName = inPlace ? name : fileHandle.name;
     const isCurrent = generation === this._generation;
-    const isBaseTaken = isCurrent && this._followWrite(() => this._takeWrittenAsBase({ text, savedName, lastModified, encoded, fileHandle, remember }));
-    this._followWrite(() => this._host.toast(CONFIG.messages.edit.saved(savedName)));
-    this._followWrite(() => this._toastIfMadeUtf8(chosen, encoded.encoding));
+    if (isCurrent) this._unfollowedWrite = { generation, fileHandle, bytes: encoded.bytes, lastModified };
+    const isBaseTaken = isCurrent && this._followWrite(generation, () => this._takeWrittenAsBase({ text, savedName, lastModified, encoded, fileHandle, remember }));
+    this._followWrite(generation, () => this._host.toast(CONFIG.messages.edit.saved(savedName)));
+    this._followWrite(generation, () => this._toastIfMadeUtf8(chosen, encoded.encoding));
     let reopen: WrittenFile | null = null;
     if (isCurrent) {
       /** @purity non-pure */
-      this._followWrite(() => {
+      const isTold = this._followWrite(generation, () => {
         const written = { file: fileOfBytes(encoded.bytes, savedName, lastModified), fileHandle, lastModified };
         if (isMarkdownName(savedName)) reopen = written;
         else if (isBaseTaken) this._tellCodeFileSaved(written, languageOfFileName(name) !== languageOfFileName(savedName)); // Why: Without the new base the document keeps its name and file, so the screen must not show another name.
       });
+      const isMarkSet = isBaseTaken && isTold;
+      if (!isMarkSet) this._followWrite(generation, () => this._refreshMark());
     }
     return { event: "fileWritten", reopen };
+  }
+
+  /**
+   * Spec: INV-137 (4).
+   * Summary: The method shall let the host show the unsaved mark as it is now, and do nothing else.
+   * Why: codeFileSaved sets the mark, but not when it threw or was left out. isDirty() compares first, so the mark of codeTextChanged, which compares nothing, is exact.
+   * @purity non-pure
+   */
+  _refreshMark() {
+    this.isDirty();
+    this._host.codeTextChanged();
   }
 
   /**
@@ -917,14 +949,14 @@ export default class CodeEditController {
    * Summary: The method shall run a step that follows a write, and only log its error.
    * Why: The file is written already, so an error here must not tell that the save failed, and must not keep the later steps from running.
    * @purity non-pure
+   * @param generation - of the document the save started from
    * @returns false when the step threw
    */
-  _followWrite(step: () => void): boolean {
+  _followWrite(generation: number, step: () => void): boolean {
     try {
       step();
       return true;
     } catch (error) {
-      const generation = this._generation;
       console.error(`A step after the save of code document ${generation} failed:`, errorNameForLog(error));
       return false;
     }
@@ -995,6 +1027,7 @@ export default class CodeEditController {
     const saved = doc.withSaved(text, savedName, lastModified, encoding, bytes.length, bytes);
     this._setDocument(remember === "original" && encoding === doc.encoding ? saved.withSaveEncoding("original") : saved);
     this._fileHandle = fileHandle;
+    this._unfollowedWrite = null;
   }
 
   /**
@@ -1006,8 +1039,9 @@ export default class CodeEditController {
    */
   _tellCodeFileSaved({ file, fileHandle }: WrittenFile, languageChanged: boolean) {
     if (languageChanged) {
+      const generation = this._generation;
       /** @purity non-pure */
-      this._followWrite(() => {
+      this._followWrite(generation, () => {
         this.editor?.recolor();
         this._tellNoColorsReason();
       });
@@ -1088,21 +1122,29 @@ export default class CodeEditController {
    * Spec: INV-90 (4), INV-111 (9).
    * @purity non-pure
    * @param permission - started in the press
-   * @param doc - the document the save started from (its baseline bytes and time)
+   * @param diskBase - what the file held for the document the save started from, taken before the first wait
    * @returns how the save ended without a write (denied, after its toast, or the answer was Cancel), or null to write
    */
-  async _askOverwrite(permission: Promise<string>, fileHandle: FileSystemFileHandle, doc: CodeDocument): Promise<CodeSaveEnd | null> {
+  async _askOverwrite(permission: Promise<string>, fileHandle: FileSystemFileHandle, diskBase: DiskBase): Promise<CodeSaveEnd | null> {
     if ((await permission) !== "granted") {
       this._host.toast(CONFIG.messages.edit.saveDenied);
       return FAILED;
     }
-    const isAgreed = await this._changeCheck.confirmBeforeWrite({
-      fileHandle,
-      baselineBytes: doc.diskBytes,
-      baselineTime: doc.lastModified,
-      confirmer: this._host,
-    });
+    const isAgreed = await this._changeCheck.confirmBeforeWrite({ fileHandle, ...diskBase, confirmer: this._host });
     return isAgreed ? null : NOT_WRITTEN;
+  }
+
+  /**
+   * Spec: INV-111, INV-137 (4).
+   * Summary: The method shall return the bytes and the time that the document's file had when it was last read or written here.
+   * Why: After a write that the document could not take as its base, the file holds what was written, and another base would tell the user that another app wrote it.
+   * @purity semi-pure-mutable
+   */
+  _diskBase(): DiskBase {
+    const write = this._unfollowedWrite;
+    const isOwnFileWritten = write !== null && write.generation === this._generation && write.fileHandle === this._fileHandle;
+    if (isOwnFileWritten) return { baselineBytes: write.bytes, baselineTime: write.lastModified };
+    return { baselineBytes: this._document?.diskBytes ?? null, baselineTime: this._document?.lastModified ?? null };
   }
 
   /**
@@ -1112,9 +1154,10 @@ export default class CodeEditController {
    * @purity semi-pure-mutable
    */
   diskCheckTarget(): DiskTarget | null {
-    const baselineBytes = this._document?.diskBytes ?? null;
-    if (this.isSaving() || !this._fileHandle || !baselineBytes) return null;
-    return { fileHandle: this._fileHandle, baselineBytes };
+    const { baselineBytes } = this._diskBase();
+    const fileHandle = this._fileHandle;
+    const canCheckDisk = !this.isSaving() && fileHandle && baselineBytes;
+    return canCheckDisk ? { fileHandle, baselineBytes } : null;
   }
 
   /**

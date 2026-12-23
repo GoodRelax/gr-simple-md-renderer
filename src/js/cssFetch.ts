@@ -24,13 +24,3 @@ export function canCssValueFetch(css: string): boolean {
   if (CSS_FETCHING.test(css) || CSS_URL_NOT_LOCAL.test(css)) return true;
   return css.includes(CSS_COMMENT) && CSS_URL.test(css);
 }
-
-/**
- * Spec: INV-19.
- * Summary: The function shall tell whether the text of a <style> can make the browser fetch something, by the rule of a CSS value and with every comment counted as one that can.
- * Why: The style sheets that mermaid writes hold no comment and no escape (measured on 133 kinds of diagrams, 2026-12-22), so the rule is stricter here.
- * @purity pure
- */
-export function canStyleSheetFetch(text: string): boolean {
-  return text.includes(CSS_COMMENT) || canCssValueFetch(text);
-}

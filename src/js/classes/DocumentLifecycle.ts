@@ -366,11 +366,10 @@ export default class DocumentLifecycle {
   finishSave(outcome: SaveOutcome): SaveResult | null {
     const event = SAVE_EVENT_BY_STATUS[outcome.status] ?? "writeFailed";
     if (!this._oneSave.dispatch(event)) return null;
-    let isApplied = false;
-    if (event === "fileWritten" && this._session && outcome.documentId === this._session.documentId) {
+    const isApplied = event === "fileWritten" && this._session !== null && outcome.documentId === this._session.documentId;
+    if (isApplied) {
       this._session = outcome.session;
       this._location = outcome.location;
-      isApplied = true;
     }
     const message = event !== "saveCanceled" && outcome.message ? outcome.message : null;
     return outcome.downloadOffer ? { isApplied, message, downloadOffer: outcome.downloadOffer } : { isApplied, message };

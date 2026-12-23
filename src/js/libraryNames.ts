@@ -1,6 +1,4 @@
-import type { Mermaid } from "mermaid";
-import type { DiagramDrawer } from "./classes/MermaidFrame.ts";
-import type { CodeColorizerPort, PlantUmlEncoderPort } from "./libraryPorts.ts";
+import type { CodeColorizerPort, DiagramDrawer, MermaidLibrary, PlantUmlEncoderPort } from "./libraryPorts.ts";
 import type { KatexLike } from "./lazyMath.ts";
 import type { PackedDictionary } from "./spellPack.ts";
 
@@ -33,7 +31,7 @@ export const DICTIONARY_NAMES = Object.freeze(["spell"]);
  * Summary: The type shall map each name to what its script hands over (boot.ts provide).
  */
 type LibraryByName = {
-  mermaid: Mermaid | DiagramDrawer; // Why: The script hands mermaid over in the frame, and the frame stands in for it in the page (5.28).
+  mermaid: MermaidLibrary | DiagramDrawer; // Why: The script hands mermaid over, and the loader puts what draws with it in its place (5.28).
   hljs: CodeColorizerPort;
   katex: KatexLike;
   plantuml: PlantUmlEncoderPort;

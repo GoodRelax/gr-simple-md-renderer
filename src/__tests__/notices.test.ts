@@ -698,7 +698,7 @@ describe("AT-OSS-07 the real bundle: the lists cover it, and taking out any rule
   }, 120_000);
 
   it("should fail on taking out the overrides that make a package's notice possible", () => {
-    for (const name of ["dompurify", "fastdom", "khroma", "wordlist-english"]) {
+    for (const name of ["dompurify", "wordlist-english"]) {
       const { [name]: _gone, ...rest } = PACKAGE_OVERRIDES;
       expect(noticesOf(snapshot, without("overrides", rest)).problems.length, name).toBeGreaterThan(0);
     }

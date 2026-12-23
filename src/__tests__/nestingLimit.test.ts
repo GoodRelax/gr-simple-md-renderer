@@ -24,6 +24,7 @@ import { KATEX_OPTIONS, lazyMath } from "../js/lazyMath.ts";
 import { spellWordsOf } from "../js/spellWords.ts";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupEdit, flush } from "./helpers/editStack.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
@@ -110,7 +111,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
     ["em in link text", "[*a ".repeat(4000) + "x" + "b*](u)".repeat(4000), "em", null],
     ["a run of stars", "*".repeat(8000) + "a" + "*".repeat(8000), "strong", null],
   ])("AT-NST-03 should draw a paragraph of very many nested spans (%s)", (_name, text, tag, levels) => {
-    const renderer = new MarkdownRenderer(document.createElement("div"), makeMarked(), null, new DompurifyDocumentSanitizer());
+    const renderer = new MarkdownRenderer(document.createElement("div"), new MarkedParser(makeMarked()), null, new DompurifyDocumentSanitizer());
     for (const result of [renderer.blockHtml(text), renderer.documentHtml(text)]) {
       expect(result.error).toBeNull();
       const shown = count(result.html, tag);
@@ -192,8 +193,10 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
 
   it("AT-NST-08 should give in main.ts the limit to the marked that every path uses", () => {
     const main = readFileSync(resolve(ROOT, "src/js/main.ts"), "utf8");
-    expect(main).toContain("marked.use(createNestingLimiter(CONFIG.nesting));");
-    expect(main.match(/new MarkdownRenderer\(\s*elements\.preview,\s*marked,/)).not.toBeNull();
+    expect(main.match(/new MarkdownRenderer\(\s*elements\.preview,\s*MarkedParser\.create\(math, CONFIG\.nesting\),/)).not.toBeNull();
+    const parser = readFileSync(resolve(ROOT, "src/js/classes/MarkedParser.ts"), "utf8");
+    expect(parser).toContain("marked.use(createNestingLimiter(limits));");
+    expect(parser.indexOf("marked.use(math.extension);")).toBeLessThan(parser.indexOf("marked.use(createNestingLimiter(limits));"));
     expect(CONFIG.nesting).toEqual({ maxLevels: 200, maxRereadChars: 10_000_000, maxRereadTimes: 16, maxShortRereadTimes: 500 });
   });
 });
@@ -265,7 +268,7 @@ describe("AT-NST a formula of very many levels (INV-122 (5))", () => {
     marked.use(math.extension);
     marked.use(createNestingLimiter(CONFIG.nesting));
     const preview = document.createElement("div");
-    const renderer = new MarkdownRenderer(preview, marked, null, new DompurifyDocumentSanitizer(), undefined, math);
+    const renderer = new MarkdownRenderer(preview, new MarkedParser(marked), null, new DompurifyDocumentSanitizer(), undefined, math);
     const body = `${raw}\n\nafter *it* $y$\n`;
     const model = MarkdownBlockModel.fromBody(body, (text) => renderer.lex(text));
     renderer.renderBlocks(model);

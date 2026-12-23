@@ -1,6 +1,6 @@
 import { CONFIG } from "../config.ts";
 import { cell, row, selectCell } from "../stateTable.ts";
-import { isPointerlessClick } from "../utils.ts";
+import { isInsideBox, isPointerlessClick } from "../utils.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import EventTimer from "./EventTimer.ts";
 import ModalController from "./ModalController.ts";
@@ -83,10 +83,17 @@ export default class HelpPress {
     this.helpBtn.addEventListener("touchstart", this.turn.entry(() => this._events.post("pressStarted")));
     /** @purity non-pure */
     this.helpBtn.addEventListener("touchend", this.turn.entry((e: TouchEvent) => {
-      // Why: Taken either way, because after a long press the browser's click (and the mouse events) would land on the prompt's overlay and close it.
-      e.preventDefault();
+      // Why: Taken either way, because after a long press the browser's click (and the mouse events) would land on the prompt's overlay and close it. While the page scrolls, no click follows, and the browser writes an error for a cancel it cannot do.
+      if (e.cancelable) e.preventDefault();
       this._events.post("touchReleased");
     }));
+    // Why: A finger has no mouseleave, so the slide off the button is seen in its moves. Nothing is prevented here, so the page scrolls without waiting (passive).
+    /** @purity non-pure */
+    this.helpBtn.addEventListener("touchmove", this.turn.entry((e: TouchEvent) => {
+      // Why: Only the fingers that were put down on the button count; changedTouches can hold one of another place.
+      const hasLeft = [...e.targetTouches].some((touch) => !isInsideBox(this.helpBtn, touch));
+      if (hasLeft) this._events.post("touchCanceled");
+    }), { passive: true });
     this.helpBtn.addEventListener("touchcancel", this.turn.entry(() => this._events.post("touchCanceled")));
     this.helpBtn.addEventListener("click", this.turn.entry((e: MouseEvent) => this._events.post(isPointerlessClick(e) ? "keyClicked" : "pointerClicked", e)));
   }

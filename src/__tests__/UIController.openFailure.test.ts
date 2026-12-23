@@ -20,6 +20,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 
 import { showToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
+import CodeDocument from "../js/classes/CodeDocument.ts";
 import CodeEditHistory from "../js/classes/CodeEditHistory.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
 import DocumentSession from "../js/classes/DocumentSession.ts";
@@ -409,6 +410,22 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     await settle();
     const [text, shown, writes] = now();
     expect([text, writes, app.codeEdit.isDirty()]).toEqual([TYPED_CODE, [TYPED_CODE], false]);
+    expect(shown).toContain("// typed");
+    expect(messages()).toContain(CONFIG.messages.edit.reloadCanceled);
+  });
+
+  it("AT-UI-136d (INV-137 (4)) should keep and show the text that was written during the wait also when the document could not take it as saved", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const endWait = await reloadUntilColors();
+    vi.spyOn(CodeDocument.prototype, "withSaved").mockImplementation(() => {
+      throw new RangeError("the base of the document");
+    });
+    await app.ui.requestSave();
+    await settle();
+    endWait();
+    await settle();
+    const [text, shown, writes] = now();
+    expect([text, writes, app.codeEdit.isDirty()]).toEqual([TYPED_CODE, [TYPED_CODE], true]);
     expect(shown).toContain("// typed");
     expect(messages()).toContain(CONFIG.messages.edit.reloadCanceled);
   });
