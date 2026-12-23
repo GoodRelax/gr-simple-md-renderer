@@ -59,8 +59,8 @@ describe("AT-RTE the routing table and who asks for a state (INV-14, 5.11, 3.3)"
     expect(asking).toEqual([
       "closeWindow: isShown", // Why: A window has no state table.
       // Why: These two choose a destination still; they change together with the opening of documents (RVF-97).
-      "handleReload: isPreRenderState",
-      "handleReload: isCodeViewActive",
+      "reloadDocument: isPreRenderState",
+      "reloadDocument: isCodeViewActive",
       "_reloadCodeView: isCodeViewActive",
       "_reloadCodeView: isEditing",
       "setupSelectionStates: isShown",

@@ -286,14 +286,14 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
         ? ({ fontFamily: "BodySans", fontSize: "16px", fontWeight: "400", fontStyle: "normal", lineHeight: "24px", letterSpacing: "normal", marginTop: "16px", marginBottom: "16px" } as CSSStyleDeclaration)
         : real(el),
     );
-    return vi.spyOn(BlockCaretMap, "pointAt").mockReturnValue({ count: 5, afterSpace: false, lineOffset: 0, index: 5, text: "Hello link word." });
+    return vi.spyOn(BlockCaretMap, "textPlaceAtPoint").mockReturnValue({ count: 5, isAfterSpace: false, lineOffset: 0, index: 5, text: "Hello link word." });
   }
 
   it("AT-BEC-TS-14 should put the caret where it was pressed on a double click outside edit mode (INV-84)", async () => {
     await withDocument();
-    const pointAt = pressedAfterHello();
+    const textPlaceAtPoint = pressedAfterHello();
     dblclick(app.block(isPara).el.firstElementChild as HTMLElement, { x: 31, y: 17 });
-    expect(pointAt).toHaveBeenCalledWith(expect.any(Element), 31, 17);
+    expect(textPlaceAtPoint).toHaveBeenCalledWith(expect.any(Element), 31, 17);
     const ta = app.blockEditor();
     expect(ta.selectionStart).toBe(5);
     expect(ta.value.slice(0, 5)).toBe("Hello");

@@ -1,6 +1,6 @@
 import { CONFIG } from "../config.ts";
 import { firstInOrder, indexRange } from "../ranges.ts";
-import { nextFrame, isTypingTarget, isPastActivation } from "../utils.ts";
+import { nextFrame, isTypingTarget, isBeyondDragThreshold } from "../utils.ts";
 import { placementNearLine } from "../floatingPlacement.ts";
 import { forwardWheel } from "../wheelForwarding.ts";
 import type EventTurn from "./EventTurn.ts";
@@ -94,8 +94,8 @@ export default class BlockRangeSelection {
   declare host: BlockRangeHost;
   declare requestFrame: (fn: () => void) => void;
   declare _modifier: string;
-  declare _enabled: boolean;
-  declare _scheduled: boolean;
+  declare _isEnabled: boolean;
+  declare _isUpdateScheduled: boolean;
   declare _range: BlockRange | null;
   declare _marked: { wrappers: ReadonlyArray<HTMLElement>; first: number; last: number } | null;
   declare _bar: HTMLElement | null;
@@ -127,8 +127,8 @@ export default class BlockRangeSelection {
     this.host = host;
     this.requestFrame = options.requestFrame ?? nextFrame;
     this._modifier = options.isApple ? CONFIG.messages.palette.modifier.apple : CONFIG.messages.palette.modifier.other;
-    this._enabled = false;
-    this._scheduled = false;
+    this._isEnabled = false;
+    this._isUpdateScheduled = false;
     this._range = null; // Summary: The field shall hold the range update() last showed, {kind: "blockRange", firstId, lastId}, or null.
     this._marked = null; // Summary: The field shall hold the wrappers with the frame, as {wrappers, first, last}.
     this._bar = null;
@@ -155,7 +155,7 @@ export default class BlockRangeSelection {
       this._mousePress = null;
       const isEndOfSelecting = press && e.button === 0 && this.host.canSelect();
       if (!isEndOfSelecting) return;
-      if (this._isDragFrom(press, e) && this._previewSelection()) e.preventDefault();
+      if (this._isDragFrom(press, e) && this._readSelectionInPreview()) e.preventDefault();
     });
     /** @purity non-pure */
     this._onPointerUp = this.host.turn.entry(() => {
@@ -212,7 +212,7 @@ export default class BlockRangeSelection {
    * Summary: The method shall return the ends of the selection when it is not empty and touches the preview, else null.
    * @purity semi-pure-mutable
    */
-  _previewSelection(): { start: SelectionPoint; end: SelectionPoint } | null {
+  _readSelectionInPreview(): { start: SelectionPoint; end: SelectionPoint } | null {
     const selection = window.getSelection();
     const isNothingSelected = !selection || selection.rangeCount === 0 || selection.isCollapsed;
     if (isNothingSelected) return null;
@@ -230,14 +230,14 @@ export default class BlockRangeSelection {
    * @purity pure
    */
   _isDragFrom(press: { x: number; y: number; isDrag: boolean }, point: { clientX: number; clientY: number }): boolean {
-    return press.isDrag || isPastActivation(press, { x: point.clientX, y: point.clientY });
+    return press.isDrag || isBeyondDragThreshold(press, { x: point.clientX, y: point.clientY });
   }
 
   /** @purity semi-pure-mutable */
   _findRange(): FoundRange | null {
-    const canSelectBlocks = this._enabled && this.host.canSelect() && !isTypingTarget(document.activeElement);
+    const canSelectBlocks = this._isEnabled && this.host.canSelect() && !isTypingTarget(document.activeElement);
     if (!canSelectBlocks) return null;
-    const ends = this._previewSelection();
+    const ends = this._readSelectionInPreview();
     if (!ends) return null;
     let { start, end } = ends;
     if (this._isExcludedEnd(start.node) || this._isExcludedEnd(end.node)) return null;
@@ -362,7 +362,7 @@ export default class BlockRangeSelection {
   }
 
   /** @purity semi-pure-mutable */
-  _findKindAt(node: EventTarget | null): string | null {
+  _findButtonKindAt(node: EventTarget | null): string | null {
     if (!(node instanceof Node)) return null;
     return KINDS.find((kind) => (this._buttons as Record<string, HTMLButtonElement>)[kind].contains(node)) ?? null;
   }
@@ -373,8 +373,8 @@ export default class BlockRangeSelection {
    * @purity non-pure
    */
   enable() {
-    if (this._enabled) return;
-    this._enabled = true;
+    if (this._isEnabled) return;
+    this._isEnabled = true;
     document.addEventListener("selectionchange", this._onChange);
     document.addEventListener("pointerdown", this._onPointerDown, true);
     document.addEventListener("pointerup", this._onPointerUp, true);
@@ -393,8 +393,8 @@ export default class BlockRangeSelection {
    * @purity non-pure
    */
   disable() {
-    if (!this._enabled) return;
-    this._enabled = false;
+    if (!this._isEnabled) return;
+    this._isEnabled = false;
     document.removeEventListener("selectionchange", this._onChange);
     document.removeEventListener("pointerdown", this._onPointerDown, true);
     document.removeEventListener("pointerup", this._onPointerUp, true);
@@ -452,11 +452,11 @@ export default class BlockRangeSelection {
    * @purity non-pure
    */
   _schedule() {
-    if (this._scheduled) return;
-    this._scheduled = true;
+    if (this._isUpdateScheduled) return;
+    this._isUpdateScheduled = true;
     /** @purity non-pure */
     this.requestFrame(this.host.turn.entry(() => {
-      this._scheduled = false;
+      this._isUpdateScheduled = false;
       this.update();
     }));
   }
@@ -555,7 +555,7 @@ export default class BlockRangeSelection {
    */
   _handleBarPress(e: PointerEvent) {
     e.preventDefault();
-    const kind = this._findKindAt(e.target);
+    const kind = this._findButtonKindAt(e.target);
     const range = kind && e.button === 0 ? this.readRange() : null;
     this._press = range ? { kind: kind as string, button: (this._buttons as Record<string, HTMLButtonElement>)[kind as string], range } : null;
   }

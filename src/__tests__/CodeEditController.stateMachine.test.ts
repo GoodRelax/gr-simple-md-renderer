@@ -71,8 +71,8 @@ function makeController({ withFactory = true } = {}) {
   const editing = withFactory ? { createEditor: (h: CodeEditorHost) => new CodeEditor(preview, h), highlight: () => null, now: () => 0 } : {};
   ctrl = new CodeEditController(fakeFileAccess(), { askOpen: vi.fn(), askSaveEncoding: vi.fn() } as unknown as CodeFileDialog, { ...host, turn } as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave(), editing);
   ran = [];
-  const original = ctrl._runAction.bind(ctrl);
-  vi.spyOn(ctrl, "_runAction").mockImplementation((action, input, run) => {
+  const original = ctrl._runTransitionAction.bind(ctrl);
+  vi.spyOn(ctrl, "_runTransitionAction").mockImplementation((action, input, run) => {
     ran.push(action);
     return original(action, input, run);
   });
@@ -110,7 +110,7 @@ async function fire(event: string) {
   else if (event === "codePaletteShowFailed") ctrl.leaveWithoutPalette();
   else if (event !== "codeDocumentReplaced") ctrl.take(event as CodeEditInputEvent);
   else {
-    const reader = ctrl.reloadReader();
+    const reader = ctrl.createReloadReader();
     await reader.readText(new File(["[1]\n"], "x.json", { lastModified: 2 }));
     turn.run(() => reader.commit());
   }
@@ -220,7 +220,7 @@ describe("AT-CEM guards and other ways in (INV-85 (8))", () => {
 
   it("should throw for an unknown guard or action (the table and the code cannot drift apart)", () => {
     expect(() => ctrl._isGuardTrue("isNothing")).toThrow();
-    expect(() => ctrl._runAction("doNothing", null, { text: "", isCut: false })).toThrow();
+    expect(() => ctrl._runTransitionAction("doNothing", null, { text: "", isCut: false })).toThrow();
   });
 });
 

@@ -10,6 +10,6 @@ export function viewPortOf(preview: HTMLElement): ViewPort {
     applyTheme: (theme) => applyTheme(theme),
     waitForStable: () => waitForDOMStability(preview),
     placeOfLine: (line, element, source, type) => BlockCaretMap.placeOfLine(line, element as Element, source, type),
-    lineAnchor: (anchor, element, place) => BlockCaretMap.lineAnchor(anchor, element as Element, place),
+    anchorMovedToCaretLine: (anchor, element, place) => BlockCaretMap.anchorMovedToCaretLine(anchor, element as Element, place),
   };
 }

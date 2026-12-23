@@ -46,9 +46,9 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
       expect(engine._direction).toBe(0);
     });
 
-    it("should start with _keyHeld false", () => {
+    it("should start with _isKeyHeld false", () => {
       const engine = new SmoothScrollEngine(mockConfig);
-      expect(engine._keyHeld).toBe(false);
+      expect(engine._isKeyHeld).toBe(false);
     });
 
     it("should start with a _rafId of null", () => {
@@ -75,10 +75,10 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
       expect(engine._direction).toBe(-1);
     });
 
-    it("should set _keyHeld to true", () => {
+    it("should set _isKeyHeld to true", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(1);
-      expect(engine._keyHeld).toBe(true);
+      expect(engine._isKeyHeld).toBe(true);
     });
 
     it("should call requestAnimationFrame to start the loop", () => {
@@ -106,12 +106,12 @@ describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
   });
 
   describe("AT-SSE-03 stopScroll()", () => {
-    it("should set _keyHeld to false", () => {
+    it("should set _isKeyHeld to false", () => {
       const engine = new SmoothScrollEngine(mockConfig);
       engine.startScroll(1);
-      expect(engine._keyHeld).toBe(true);
+      expect(engine._isKeyHeld).toBe(true);
       engine.stopScroll();
-      expect(engine._keyHeld).toBe(false);
+      expect(engine._isKeyHeld).toBe(false);
     });
   });
 

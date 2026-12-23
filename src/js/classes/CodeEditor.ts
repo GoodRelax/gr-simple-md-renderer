@@ -5,8 +5,8 @@ import { runEditStep } from "../editSteps.ts";
 import { inferIndentUnit, indentChange, leadingIndentAt } from "../indentText.ts";
 import { textChange } from "./CodeEditHistory.ts";
 import { FIND_HIGHLIGHTS } from "./DocumentFind.ts";
-import ColorStandOff from "./ColorStandOff.ts";
-import LongLineColors from "./LongLineColors.ts";
+import CaretGapMeter from "./CaretGapMeter.ts";
+import LongLineSyntaxColors from "./LongLineSyntaxColors.ts";
 import { lineFeedsIn } from "../caretMatching.ts";
 import { countBefore, firstInOrder, indexRange, lineStartIn } from "../ranges.ts";
 import { blockCounts, isChunkedLine } from "../longLineTokens.ts";
@@ -135,7 +135,7 @@ function gutterText(count: number): string {
  * @param line - 0-based
  * @returns where the line's number starts in gutterText
  */
-function gutterOffset(line: number): number {
+function lineNumberCharIndex(line: number): number {
   // Summary: The list shall hold, for each digit place, how many of the numbers before the line's own have a digit there.
   const digits = indexRange(0, String(line).length).map((place) => line - 10 ** place + 1);
   return digits.reduce((sum, count) => sum + count, line); // Why: a line feed stands before each number but the first.
@@ -163,8 +163,8 @@ export default class CodeEditor {
   declare _unit: string;
   declare _lineCount: number;
   declare _plainReason: PlainReason | null;
-  declare _typing: boolean;
-  declare _hidden: boolean;
+  declare _isTyping: boolean;
+  declare _isLayerHidden: boolean;
   declare _shown: string;
   declare _lines: (string | null)[];
   declare _carried: string[];
@@ -172,8 +172,8 @@ export default class CodeEditor {
   declare _composing: { start: number; end: number } | null;
   declare _extraLines: number;
   declare _before: number[] | null;
-  declare _colors: LongLineColors | null;
-  declare _standOff: ColorStandOff | null;
+  declare _colors: LongLineSyntaxColors | null;
+  declare _standOff: CaretGapMeter | null;
   declare _settleTimer: number;
   declare _viewTimer: number;
   declare _printText: Text | null;
@@ -202,10 +202,10 @@ export default class CodeEditor {
     this._unit = CONFIG.codeEdit.defaultIndent;
     this._lineCount = 0; // Summary: The field shall hold the count of the lines the gutter shows, or 0 when not written yet.
     this._plainReason = null; // Summary: The field shall hold why the text has no colors, or null while it is colored.
-    this._typing = false; // Summary: The field shall be true when the text was edited since the layer was written whole, so its offsets wait for the pause.
-    this._hidden = false; // Summary: The field shall be true when the layer could not follow an edit and is hidden until the pause (TYPING_CLASS).
+    this._isTyping = false; // Summary: The field shall be true when the text was edited since the layer was written whole, so its offsets wait for the pause.
+    this._isLayerHidden = false; // Summary: The field shall be true when the layer could not follow an edit and is hidden until the pause (TYPING_CLASS).
     this._shown = ""; // Summary: The field shall hold the text the layer holds (colored), line by line.
-    this._lines = []; // Summary: The field shall hold the HTML of each line of the layer (its spans closed), or null when _writeInText wrote the line and it was not taken back yet.
+    this._lines = []; // Summary: The field shall hold the HTML of each line of the layer (its spans closed), or null when _writeEditInLayer wrote the line and it was not taken back yet.
     this._carried = []; // Summary: The field shall hold for each line of the layer the highlight.js tags open at its start.
     this._blocks = []; // Summary: The field shall hold the layer's blocks in order as {el, count}, where count is the number of their lines.
     this._composing = null; // Summary: The field shall hold the place of the IME composition's text that is marked on the layer, as {start, end}.
@@ -263,8 +263,8 @@ export default class CodeEditor {
     this._history = history;
     this._unit = inferIndentUnit(text, CONFIG.codeEdit.defaultIndent);
     this._build();
-    this._colors = LongLineColors.isSupported() ? new LongLineColors(this._code as HTMLElement) : null;
-    this._standOff = new ColorStandOff(this._stack as HTMLDivElement);
+    this._colors = LongLineSyntaxColors.isSupported() ? new LongLineSyntaxColors(this._code as HTMLElement) : null;
+    this._standOff = new CaretGapMeter(this._stack as HTMLDivElement);
     const input = this._input as HTMLTextAreaElement;
     input.value = text;
     this._lineCount = 0;
@@ -310,8 +310,8 @@ export default class CodeEditor {
     this._stack = null;
     this._code = null;
     this._input = null;
-    this._typing = false;
-    this._hidden = false;
+    this._isTyping = false;
+    this._isLayerHidden = false;
     this._shown = "";
     this._lines = [];
     this._carried = [];
@@ -328,7 +328,7 @@ export default class CodeEditor {
    */
   _closeHistory() {
     (this._history as CodeEditHistory).noteCaretMove();
-    (this._history as CodeEditHistory).settle();
+    (this._history as CodeEditHistory).shrinkClosedSteps();
   }
 
   /**
@@ -462,7 +462,7 @@ export default class CodeEditor {
    * @purity non-pure
    */
   rangeOf(start: number, end: number): Range | null {
-    if (!this._root || this._typing) return null;
+    if (!this._root || this._isTyping) return null;
     return this._isLayerEmpty() ? this._putMatch(start, end) : rangeIn(this._code as HTMLElement, start, end);
   }
 
@@ -557,7 +557,7 @@ export default class CodeEditor {
    * Why: The layer gives the height of the lines it holds, so lines added since it was written need room; lines removed by the editor's own edits are taken off (count < 0), while those removed by typing are not known, so the room is never less than the lines need.
    * @purity non-pure
    */
-  _addLines(count: number) {
+  _addRoomForLines(count: number) {
     if (count === 0) return;
     this._extraLines += count;
     (this._stack as HTMLDivElement).style.setProperty("--code-extra-lines", String(Math.max(0, this._extraLines)));
@@ -569,13 +569,13 @@ export default class CodeEditor {
    * @purity semi-pure-mutable
    */
   _canFollow(text: string): boolean {
-    return this._plainReason === null && !this._hidden && text.length <= CONFIG.codeEdit.highlightMaxChars;
+    return this._plainReason === null && !this._isLayerHidden && text.length <= CONFIG.codeEdit.highlightMaxChars;
   }
 
   /**
    * Spec: INV-86.
    * Summary: The method shall make the lines an edit touched again, each colored alone, and write only the blocks holding them (BI-26).
-   * Why: highlight.js takes too long for a key on long lines, so when the touched lines are longer than CONFIG.codeEdit.typedColorMaxChars in all, the edit goes into the layer's colored text instead (_writeInText) and the pause colors it.
+   * Why: highlight.js takes too long for a key on long lines, so when the touched lines are longer than CONFIG.codeEdit.typedColorMaxChars in all, the edit goes into the layer's colored text instead (_writeEditInLayer) and the pause colors it.
    * @purity non-pure
    * @param text - the text after the edit
    * @param change - from the layer's text
@@ -589,7 +589,7 @@ export default class CodeEditor {
     const next = text.indexOf("\n", at + inserted.length);
     const end = next < 0 ? text.length : next;
     const now = end - start <= CONFIG.codeEdit.typedColorMaxChars;
-    const isFollowed = span && (now || this._writeInText(span, first, change));
+    const isFollowed = span && (now || this._writeEditInLayer(span, first, change));
     if (!isFollowed) {
       this._leaveLayer(lineFeedsIn(inserted) - lineFeedsIn(removed));
       return;
@@ -605,7 +605,7 @@ export default class CodeEditor {
     }
     this._colors?.colorNearScreenSoon(); // Why: an edit can bring chunks onto the screen with no scroll
     this._shown = text;
-    this._typing = true;
+    this._isTyping = true;
     this._markComposition();
   }
 
@@ -620,7 +620,7 @@ export default class CodeEditor {
    * @param change - from the layer's text
    * @returns false when the layer does not hold the place (nothing usable written)
    */
-  _writeInText(
+  _writeEditInLayer(
     span: { from: number; to: number; start: number },
     firstLine: number,
     { at, removed, inserted }: { at: number; removed: string; inserted: string },
@@ -704,7 +704,7 @@ export default class CodeEditor {
   }
 
   /**
-   * Summary: The method shall take the HTML of lines written into the layer's text (_writeInText) back from their blocks (cut into lines with their open tags), so a block can be written again from _lines.
+   * Summary: The method shall take the HTML of lines written into the layer's text (_writeEditInLayer) back from their blocks (cut into lines with their open tags), so a block can be written again from _lines.
    * @purity non-pure
    * @param span - _blockSpan
    */
@@ -751,7 +751,7 @@ export default class CodeEditor {
    * Spec: INV-86 (e).
    * @purity non-pure
    * @param span - _blockSpan
-   * @param edit - the lines the edit replaced and those it made, from the span's start (LongLineColors.putChunks)
+   * @param edit - the lines the edit replaced and those it made, from the span's start (LongLineSyntaxColors.recolorChunks)
    */
   _writeBlocks(
     span: { from: number; to: number; start: number },
@@ -769,7 +769,7 @@ export default class CodeEditor {
     if (canRewriteInPlace) {
       block.el.innerHTML = blockInnerHtml(lines); // Spec: INV-19.
       block.count = count;
-      this._colors?.putChunks([block.el], coloredPlaces as Map<number, Set<number>>, edit);
+      this._colors?.recolorChunks([block.el], coloredPlaces as Map<number, Set<number>>, edit);
       return;
     }
     const counts = blockCounts(lines, size);
@@ -779,7 +779,7 @@ export default class CodeEditor {
     block.el.before(fresh.content);
     for (const el of oldElements) el.remove();
     blocks.splice(span.from, oldElements.length, ...written.map((el, i) => ({ el, count: counts[i] })));
-    this._colors?.putChunks(written, coloredPlaces as Map<number, Set<number>>, edit);
+    this._colors?.recolorChunks(written, coloredPlaces as Map<number, Set<number>>, edit);
   }
 
   /**
@@ -812,8 +812,8 @@ export default class CodeEditor {
    * @param lines - the lines added (less than 0: removed)
    */
   _leaveLayer(lines: number) {
-    this._addLines(lines);
-    if (this._hidden) this._typing = true;
+    this._addRoomForLines(lines);
+    if (this._isLayerHidden) this._isTyping = true;
     else {
       this._hideLayer();
       this._markComposition();
@@ -827,8 +827,8 @@ export default class CodeEditor {
    * @purity non-pure
    */
   _hideLayer() {
-    this._typing = true;
-    this._hidden = true;
+    this._isTyping = true;
+    this._isLayerHidden = true;
     (this._root as HTMLDivElement).classList.add(TYPING_CLASS);
   }
 
@@ -845,7 +845,7 @@ export default class CodeEditor {
    * @purity non-pure
    */
   _onCompositionStart() {
-    if (this._plainReason !== null || this._hidden) return;
+    if (this._plainReason !== null || this._isLayerHidden) return;
     const start = (this._input as HTMLTextAreaElement).selectionStart;
     this._composing = { start, end: start };
   }
@@ -867,7 +867,7 @@ export default class CodeEditor {
     const highlights = globalThis.CSS?.highlights;
     if (!highlights || typeof Highlight !== "function") return;
     const composing = this._composing;
-    const shown = composing && composing.end > composing.start && this._root && this._plainReason === null && !this._hidden;
+    const shown = composing && composing.end > composing.start && this._root && this._plainReason === null && !this._isLayerHidden;
     const range = shown ? this._lineRange(composing.start, composing.end) : null;
     if (range) highlights.set(COMPOSING_HIGHLIGHT, new Highlight(range));
     else highlights.delete(COMPOSING_HIGHLIGHT);
@@ -900,7 +900,7 @@ export default class CodeEditor {
       return;
     }
     const pasted = typeof e.inputType === "string" && e.inputType.startsWith("insertFrom");
-    this._before = pasted || (this._history as CodeEditHistory).startsStep() ? [(this._input as HTMLTextAreaElement).selectionStart, (this._input as HTMLTextAreaElement).selectionEnd] : null;
+    this._before = pasted || (this._history as CodeEditHistory).isNextTypingNewStep() ? [(this._input as HTMLTextAreaElement).selectionStart, (this._input as HTMLTextAreaElement).selectionEnd] : null;
   }
 
   /**
@@ -1117,7 +1117,7 @@ export default class CodeEditor {
   _settleNow() {
     if (!this._root) return;
     const text = this.text();
-    if (!runEditStep("history", () => (this._history as CodeEditHistory).settle())) this._restartHistory(text);
+    if (!runEditStep("history", () => (this._history as CodeEditHistory).shrinkClosedSteps())) this._restartHistory(text);
     this._drawLayer(text);
   }
 
@@ -1131,7 +1131,7 @@ export default class CodeEditor {
     /** @purity non-pure */
     this._viewTimer = setTimeout(() => {
       this._viewTimer = 0;
-      (this._standOff as ColorStandOff).viewChanged();
+      (this._standOff as CaretGapMeter).forgetMeasures();
       if (this._settleTimer !== 0) return; // Why: the pause to come does the same work
       if (this._readPlainReason((this._input as HTMLTextAreaElement).value) === this._plainReason) {
         this._placeMatch(); // Why: a zoom lays the lines out anew, and the match stands by px.
@@ -1186,7 +1186,7 @@ export default class CodeEditor {
     const { line, start } = this._match;
     const before = textBeforeInLine((this._input as HTMLTextAreaElement).value, start);
     line.style.top = `${(this.placeOf(start) as { offset: number }).offset}px`;
-    if (before.length > CONFIG.codeEdit.snapLineChars) line.style.textIndent = `${(this._standOff as ColorStandOff).caretPlacePx(before)}px`;
+    if (before.length > CONFIG.codeEdit.snapLineChars) line.style.textIndent = `${(this._standOff as CaretGapMeter).caretPlacePx(before)}px`;
   }
 
   /**
@@ -1198,7 +1198,7 @@ export default class CodeEditor {
     if (text.length > CONFIG.codeEdit.highlightMaxChars) return "length";
     this._keepLongLineInPlace(text);
     if (this._host.isColoringOff?.(text)) return "slow";
-    return (this._standOff as ColorStandOff).standsOff(text) ? "longLine" : null;
+    return (this._standOff as CaretGapMeter).checkGapOverLimit(text) ? "longLine" : null;
   }
 
   /**
@@ -1248,9 +1248,9 @@ export default class CodeEditor {
       this._blocks = [...(this._code as HTMLElement).children].map((el, i) => ({ el, count: counts[i] }));
       style.minWidth = "";
     }
-    this._typing = false;
-    if (this._hidden) {
-      this._hidden = false;
+    this._isTyping = false;
+    if (this._isLayerHidden) {
+      this._isLayerHidden = false;
       (this._root as HTMLDivElement).classList.remove(TYPING_CLASS);
     }
     this._markComposition();
@@ -1262,7 +1262,7 @@ export default class CodeEditor {
    * @purity non-pure
    */
   _keepLongLineInPlace(text: string) {
-    const spacingPx = (this._standOff as ColorStandOff).spacingPx(text);
+    const spacingPx = (this._standOff as CaretGapMeter).spacingPx(text);
     if (spacingPx !== null) (this._root as HTMLDivElement).style.setProperty("--code-edit-spacing", `${spacingPx}px`);
   }
 
@@ -1310,7 +1310,7 @@ export default class CodeEditor {
     if (!numbers || height === 0) return (line) => line * lineHeight;
     const scale = gutter.getBoundingClientRect().height / height;
     const firstTop = charTopPx(numbers, 0);
-    return (line) => (line >= this._lineCount ? line * lineHeight : (charTopPx(numbers, gutterOffset(line)) - firstTop) / scale);
+    return (line) => (line >= this._lineCount ? line * lineHeight : (charTopPx(numbers, lineNumberCharIndex(line)) - firstTop) / scale);
   }
 
   /** @purity semi-pure-mutable */

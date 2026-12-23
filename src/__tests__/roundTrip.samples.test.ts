@@ -32,7 +32,7 @@ async function sessionFromBytes(bytes: Uint8Array<ArrayBuffer>, lastModified: nu
 }
 
 function fileTextThroughModel(session: DocumentSession) {
-  const m = MarkdownBlockModel.fromBody(session.getBodyText(), lexer, 1);
+  const m = MarkdownBlockModel.fromBody(session.getBaselineBodyText(), lexer, 1);
   return session.toFileText(m.toBody());
 }
 
@@ -73,7 +73,7 @@ describe("round trips through the block model (INV-41, INV-44, INV-38)", () => {
   it.each(fixtureCases)("AT-RT-04 should round-trip fixture %s (%s)", async (_n, _v, text, bom) => {
     const bytes = bom ? withBom(text) : new TextEncoder().encode(text);
     const s = await sessionFromBytes(bytes, 1, 1);
-    const body = s.getBodyText();
+    const body = s.getBaselineBodyText();
     expect(MarkdownBlockModel.fromBody(body, lexer, 1).toBody()).toBe(body);
     expect([...new TextEncoder().encode(fileTextThroughModel(s))]).toEqual([...bytes]);
   });
@@ -81,7 +81,7 @@ describe("round trips through the block model (INV-41, INV-44, INV-38)", () => {
   it("AT-RT-05 should change exactly one line when any one block of sample-data-2 (CRLF + BOM) is edited", async () => {
     const original = toCrlf(loadSampleLf("sample-data-2.md"));
     const s = await sessionFromBytes(withBom(original), 1, 1);
-    const m = MarkdownBlockModel.fromBody(s.getBodyText(), lexer, 1);
+    const m = MarkdownBlockModel.fromBody(s.getBaselineBodyText(), lexer, 1);
     const origLines = ("\uFEFF" + original).split("\n");
     expect(m.getBlocks().length).toBe(157);
     for (const block of m.getBlocks()) {

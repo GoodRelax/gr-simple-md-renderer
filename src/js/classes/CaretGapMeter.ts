@@ -32,10 +32,10 @@ function charLeftPx(node: Text, offset: number): number {
 /**
  * Spec: INV-130, INV-86 (e).
  * Summary: The class shall be the one place that tells whether the colors (the characters the layer shows) stand off the caret, for a text, in this browser, at this zoom.
- * Why: The caret goes where the textarea's layout puts it, and the layer lays the same line out in other boxes, so the two sums of widths part far along a line. No API tells the caret's place, and no one reading does in every browser (spec 5.19.12), so _readGap takes two: the width of a hidden textarea that holds the start of the line, and the place inside a copy of the whole line, where that copy is as wide as a textarea.
+ * Why: The caret goes where the textarea's layout puts it, and the layer lays the same line out in other boxes, so the two sums of widths part far along a line. No API tells the caret's place, and no one reading does in every browser (spec 5.19.12), so _measureCaretGap takes two: the width of a hidden textarea that holds the start of the line, and the place inside a copy of the whole line, where that copy is as wide as a textarea.
  * Why: It reads the caret and not the textarea's painted characters, because in Firefox those stand off the caret themselves and no API tells it.
  */
-export default class ColorStandOff {
+export default class CaretGapMeter {
   declare _host: HTMLElement;
   declare _hasWidthError: boolean | null;
   declare _isOff: boolean;
@@ -52,7 +52,7 @@ export default class ColorStandOff {
     this._hasWidthError = null; // Summary: The field shall hold whether the browser's character widths add up with an error (INV-86 (e)), or null when not read yet.
     this._isOff = false; // Summary: The field shall hold the last answer, because the way back has a lower limit (INV-130 (3)).
     this._graphemes = null; // Summary: The field shall be null until a line is measured.
-    this._measured = new Map(); // Summary: The field shall hold the gap of each long line of the last text (_readGap), so a key elsewhere measures none again.
+    this._measured = new Map(); // Summary: The field shall hold the gap of each long line of the last text (_measureCaretGap), so a key elsewhere measures none again.
     this._isDivAsTextarea = true; // Summary: The field shall be false once a div was not as wide as a textarea with the same text (Chromium).
   }
 
@@ -62,14 +62,14 @@ export default class ColorStandOff {
    * @purity non-pure
    * @param text - LF text of any length; the editor's letter spacing is set for it already
    */
-  standsOff(text: string): boolean {
+  checkGapOverLimit(text: string): boolean {
     const { snapLineChars, standOffLimitChars, standOffReturnShare } = CONFIG.codeEdit;
     const limit = this._isOff ? standOffLimitChars * standOffReturnShare : standOffLimitChars;
     const known = this._measured;
     this._measured = new Map();
     this._isOff = false;
     for (const line of linesOver(text, snapLineChars)) {
-      const gap = known.get(line) ?? this._readGap(line);
+      const gap = known.get(line) ?? this._measureCaretGap(line);
       this._measured.set(line, gap);
       if (gap > limit) this._isOff = true;
     }
@@ -81,7 +81,7 @@ export default class ColorStandOff {
    * Why: A zoom changes every width, so nothing measured before it counts.
    * @purity non-pure
    */
-  viewChanged() {
+  forgetMeasures() {
     this._hasWidthError = null;
     this._measured.clear();
   }
@@ -94,12 +94,12 @@ export default class ColorStandOff {
    */
   spacingPx(text: string): number | null {
     if (this._hasWidthError === false || linesOver(text, CONFIG.codeEdit.snapLineChars).length === 0) return null;
-    return this._readWidthError() ? this._stepSpacingPx() : null;
+    return this._checkWidthErrorExists() ? this._stepSpacingPx() : null;
   }
 
   /**
    * Spec: INV-86 (2), INV-130 (1).
-   * Why: The two readings are those of _readGap, each of the line's start only, because in a line of 5 MB a copy of the whole line takes longer than both.
+   * Why: The two readings are those of _measureCaretGap, each of the line's start only, because in a line of 5 MB a copy of the whole line takes longer than both.
    * @purity non-pure
    * @param before - the line up to the caret
    * @returns how far the caret stands from the line's left edge, in px
@@ -133,7 +133,7 @@ export default class ColorStandOff {
    * @param line - a long line
    * @returns the first gap found over standOffLimitChars, else the largest, in half-width characters
    */
-  _readGap(line: string): number {
+  _measureCaretGap(line: string): number {
     this._graphemes ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
     const layer = this._addSample("div");
     layer.innerHTML = layerLineHtml(`<span class="">${escapeHtml(line)}</span>`, this._graphemes); // Spec: INV-19.
@@ -185,7 +185,7 @@ export default class ColorStandOff {
    * @purity non-pure
    * @returns null when the width is not known (no layout)
    */
-  _readWidthError(): boolean | null {
+  _checkWidthErrorExists(): boolean | null {
     if (this._hasWidthError === null) {
       const shortWidthPx = this._readCharWidthPx(CHAR_SAMPLE_SHORT_CHARS);
       if (!(shortWidthPx > 0)) return null;

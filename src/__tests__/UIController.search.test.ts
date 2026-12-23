@@ -217,7 +217,7 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     expect(app.searchEl.replaceOne.disabled).toBe(false);
     expect(spellEnabled()).toBe(true);
 
-    app.ui.doClear(); // Spec: 11-c.
+    app.ui.clearDocument(); // Spec: 11-c.
     expect(app.ui.palette.isShown()).toBe(false);
     expect(app.searchEl.replaceOne.disabled).toBe(true);
     expect(spellEnabled()).toBe(false);

@@ -104,7 +104,7 @@ export default class CodeFileDialog {
   askOpen({ fileName, bytes, decoded }: {
     fileName: string;
     bytes: Uint8Array;
-    decoded: { text: string; encoding: string; bom: boolean; valid: boolean };
+    decoded: { text: string; encoding: string; hasBom: boolean; valid: boolean };
     counts?: { crlf: number; lf: number; cr: number };
     mixed?: boolean;
   }): Promise<{ encoding: string; lineEndingMode: "\r\n" | "\n" | "\r" | "keep" } | null> {

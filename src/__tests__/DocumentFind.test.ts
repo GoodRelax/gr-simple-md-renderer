@@ -321,7 +321,7 @@ describe("DocumentFind (INV-80)", () => {
     type("c.t");
     await wait(REGEX_TYPING_PAUSE_MS + 50);
     expect(els.count.textContent).toBe(M.count(1, "4"));
-    const run = vi.spyOn(search, "_run");
+    const run = vi.spyOn(search, "_searchDocument");
 
     render(`${DOC}\nOne more cat.\n`); // Why: This stands for a commit.
     search.refresh();
@@ -471,7 +471,7 @@ describe("DocumentFind in the code editor (SC-27, INV-80, INV-88)", () => {
     search.setReplaceEnabled(true);
     expect([els.replaceRow.hidden, (els.replaceOne as HTMLButtonElement).disabled]).toEqual([false, false]);
     const scrollTargetTo = vi.spyOn(memento, "scrollTargetTo").mockImplementation(() => {});
-    vi.spyOn(memento, "shownTop").mockReturnValue(0);
+    vi.spyOn(memento, "shownTopEdge").mockReturnValue(0);
     vi.spyOn(window, "innerHeight", "get").mockReturnValue(400);
     search.open();
     type("cat");

@@ -443,7 +443,7 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     const got = loader.get("plantuml");
     expect(loader.currentPageStartupState).toBe("loading");
     doc.dispatchEvent(new Event("DOMContentLoaded"));
-    expect(loader.hasFailed("plantuml")).toBe(true);
+    expect(loader.isFailed("plantuml")).toBe(true);
     await expect(got).rejects.toThrow(/plantuml could not run/);
     expect(loader.currentPageStartupState).toBe("answering"); // Why: No host here answers the held boxes.
     expect(errors).toHaveBeenCalledTimes(1);
@@ -513,7 +513,7 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     Object.defineProperty(doc, "readyState", { value: "complete" });
     const boot = fakeBoot({ provided: { mermaid: {}, hljs: {}, katex: {} } });
     const loader = new LibraryLoader(boot, doc, { idle: () => {} });
-    expect(loader.hasFailed("plantuml")).toBe(true);
+    expect(loader.isFailed("plantuml")).toBe(true);
     expect(loader.libraryState("mermaid")).toBe("ready");
     expect(errors).toHaveBeenCalledTimes(1);
     loader.dispatchPage("coreStarted", {});

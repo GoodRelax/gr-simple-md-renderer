@@ -17,7 +17,7 @@ const quickRules = new WeakMap<RegExp, RegExp>();
  * Summary: The function shall return a pattern that matches exactly what marked's rule line pattern matches.
  * @purity non-pure
  */
-function quickRuleLine(rule: RegExp): RegExp {
+function createQuickRulePattern(rule: RegExp): RegExp {
   let quick = quickRules.get(rule);
   if (!quick) {
     quick = new RegExp(ONLY_RULE_MARKS + rule.source, rule.flags);
@@ -52,7 +52,7 @@ function listInLimit(this: Tokenizer<string, string>, src: string): ReturnType<t
  * Why: The second readings come from marked's own quote code, which needs their token, so they are never refused; only the marks inside them are.
  * @purity non-pure
  */
-export function nestingLimit({ maxLevels, maxRereadChars, maxRereadTimes, maxShortRereadTimes }: NestingLimits): MarkedExtension {
+export function createNestingLimiter({ maxLevels, maxRereadChars, maxRereadTimes, maxShortRereadTimes }: NestingLimits): MarkedExtension {
   let blockLevel = 0;
   let inlineLevel = 0;
   let rereadChars = 0;
@@ -104,7 +104,7 @@ export function nestingLimit({ maxLevels, maxRereadChars, maxRereadTimes, maxSho
         lexerSrc = src;
         listReaders.set(this, container);
         const { block } = this.rules;
-        const rule = quickRuleLine(block.hr);
+        const rule = createQuickRulePattern(block.hr);
         // Why: marked's rules are shared by every Marked instance, so this lexer gets its own copy; the list code reads the same rule.
         if (block.hr !== rule) this.rules = { ...this.rules, block: { ...block, hr: rule } };
         return false;

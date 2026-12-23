@@ -7,10 +7,10 @@
 import {
   FILE_SYSTEM_HANDLE_SUPPORTED,
   LAUNCH_BLOCK_ID,
-  dropHandlePromise,
+  requestDroppedHandle,
   isLaunchBlock,
   isOtherField,
-  pasteStartsDocument,
+  canPasteStartDocument,
   readGrsmdUrl,
   readLaunchBlock,
 } from "./earlyInput.ts";
@@ -90,7 +90,7 @@ export function installBoot(win: Window) {
     e.preventDefault();
     const file = e.dataTransfer?.files?.[0];
     if (!file) return;
-    const handlePromise = dropHandlePromise(e.dataTransfer.items?.[0] ?? null, FILE_SYSTEM_HANDLE_SUPPORTED);
+    const handlePromise = requestDroppedHandle(e.dataTransfer.items?.[0] ?? null, FILE_SYSTEM_HANDLE_SUPPORTED);
     boot.early = { kind: "drop", file, handlePromise };
   }
 
@@ -99,7 +99,7 @@ export function installBoot(win: Window) {
     const editor = doc.getElementById("editor") as HTMLTextAreaElement | null;
     if (isOtherField(e.target, editor)) return;
     const text = e.clipboardData?.getData("text/plain") ?? "";
-    if (!pasteStartsDocument(editor?.value ?? "", text)) return;
+    if (!canPasteStartDocument(editor?.value ?? "", text)) return;
     e.preventDefault();
     boot.early = { kind: "paste", text };
   }

@@ -46,11 +46,11 @@ export default class BlockGapInsert {
   declare host: BlockGapHost;
   declare requestFrame: (fn: () => void) => void;
   declare _move: { x: number; y: number; over: boolean } | null;
-  declare _moveScheduled: boolean;
+  declare _isMoveScheduled: boolean;
   declare _line: HTMLElement | null;
   declare _shown: GapShown | null;
-  declare _pressed: boolean;
-  declare _enabled: boolean;
+  declare _isPressed: boolean;
+  declare _isEnabled: boolean;
   declare _onPointerMove: (e: PointerEvent) => void;
   declare _onScroll: () => void;
   declare _onLineClick: (e: MouseEvent) => void;
@@ -73,11 +73,11 @@ export default class BlockGapInsert {
     this.host = host;
     this.requestFrame = options.requestFrame ?? nextFrame;
     this._move = null; // Summary: The field shall hold the last mouse move not followed yet: {x, y, over}.
-    this._moveScheduled = false;
+    this._isMoveScheduled = false;
     this._line = null;
     this._shown = null;
-    this._pressed = false; // Summary: The field shall be true when a press began on the line, so its click inserts.
-    this._enabled = false;
+    this._isPressed = false; // Summary: The field shall be true when a press began on the line, so its click inserts.
+    this._isEnabled = false;
     /** @purity non-pure */
     this._onPointerMove = this.host.turn.entry((e: PointerEvent) => this._handlePointerMove(e));
     this._onScroll = this.host.turn.entry(() => this.hide());
@@ -88,7 +88,7 @@ export default class BlockGapInsert {
     /** @purity non-pure */
     this._onLinePress = this.host.turn.entry((e: PointerEvent) => {
       if (e.button !== 0) return; // Why: Only the main button ends in a click.
-      this._pressed = true;
+      this._isPressed = true;
       this._move = null; // Why: The press keeps the line, so a move before it is stale.
     });
   }
@@ -97,8 +97,8 @@ export default class BlockGapInsert {
    * @purity non-pure
    */
   enable() {
-    if (this._enabled) return;
-    this._enabled = true;
+    if (this._isEnabled) return;
+    this._isEnabled = true;
     document.addEventListener("pointermove", this._onPointerMove, { passive: true });
     this.preview.addEventListener("scroll", this._onScroll, { passive: true });
     window.addEventListener("scroll", this._onScroll, { passive: true });
@@ -108,8 +108,8 @@ export default class BlockGapInsert {
    * @purity non-pure
    */
   disable() {
-    if (!this._enabled) return;
-    this._enabled = false;
+    if (!this._isEnabled) return;
+    this._isEnabled = false;
     document.removeEventListener("pointermove", this._onPointerMove);
     this.preview.removeEventListener("scroll", this._onScroll);
     window.removeEventListener("scroll", this._onScroll);
@@ -129,7 +129,7 @@ export default class BlockGapInsert {
    * @purity semi-pure-mutable
    */
   gapAt(x: number, y: number): GapShown | null {
-    if (!this._enabled || this.host.isSuppressed()) return null;
+    if (!this._isEnabled || this.host.isSuppressed()) return null;
     const area = this.preview.getBoundingClientRect();
     const style = getComputedStyle(this.preview);
     const left = area.left + parseFloat(style.paddingLeft || "0");
@@ -176,7 +176,7 @@ export default class BlockGapInsert {
   hide() {
     if (this._line) this._line.hidden = true;
     this._shown = null;
-    this._pressed = false;
+    this._isPressed = false;
     this._move = null; // Why: A move before the hide must not show the line again.
   }
 
@@ -286,8 +286,8 @@ export default class BlockGapInsert {
     if (e.pointerType !== "mouse" || e.buttons !== 0) return;
     const over = e.target instanceof Node && (this.preview.contains(e.target) || this.isLineNode(e.target));
     this._move = { x: e.clientX, y: e.clientY, over };
-    if (this._moveScheduled) return;
-    this._moveScheduled = true;
+    if (this._isMoveScheduled) return;
+    this._isMoveScheduled = true;
     this.requestFrame(this.host.turn.entry(() => this._followMove()));
   }
 
@@ -295,10 +295,10 @@ export default class BlockGapInsert {
    * @purity non-pure
    */
   _followMove() {
-    this._moveScheduled = false;
+    this._isMoveScheduled = false;
     const move = this._move;
     this._move = null;
-    if (!move || !this._enabled) return;
+    if (!move || !this._isEnabled) return;
     const gap = move.over ? this.gapAt(move.x, move.y) : null;
     if (gap) this.show(gap);
     else this.hide();
@@ -318,7 +318,7 @@ export default class BlockGapInsert {
    * @purity non-pure
    */
   _handleLineClick(e: MouseEvent) {
-    if (!this._pressed) return;
+    if (!this._isPressed) return;
     const target = this._shown;
     e.preventDefault();
     this.hide();

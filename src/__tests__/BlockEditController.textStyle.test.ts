@@ -137,9 +137,9 @@ describe("AT-BEC-TS INV-84 the caret where the block was pressed", () => {
     s = await setupEdit(DOC);
     fakeComputedStyles();
     // Why: The caret is right after "Hello" (5 characters, no whitespace before the caret).
-    const pointAt = vi.spyOn(BlockCaretMap, "pointAt").mockReturnValue({ count: 5, afterSpace: false, lineOffset: 0, index: 5, text: "Hello world." });
+    const textPlaceAtPoint = vi.spyOn(BlockCaretMap, "textPlaceAtPoint").mockReturnValue({ count: 5, isAfterSpace: false, lineOffset: 0, index: 5, text: "Hello world." });
     const { ta } = open(isType("paragraph"));
-    expect(pointAt).toHaveBeenCalled();
+    expect(textPlaceAtPoint).toHaveBeenCalled();
     expect(ta.selectionStart).toBe(5);
     expect(ta.selectionEnd).toBe(5);
   });
@@ -147,7 +147,7 @@ describe("AT-BEC-TS INV-84 the caret where the block was pressed", () => {
   it("AT-BEC-TS-06 should keep the caret at the end, as before, for a press off the text", async () => {
     s = await setupEdit(DOC);
     fakeComputedStyles();
-    vi.spyOn(BlockCaretMap, "pointAt").mockReturnValue(null);
+    vi.spyOn(BlockCaretMap, "textPlaceAtPoint").mockReturnValue(null);
     const { ta } = open(isType("paragraph"));
     expect(ta.selectionStart).toBe(ta.value.length);
   });
@@ -208,7 +208,7 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     Object.defineProperty(ta, "scrollHeight", { configurable: true, get: () => (steps.push("measure"), 20) });
     typeAtCaret(ta, "x"); // Why: The editor has its height then, so the next key does not change it.
     steps.length = 0;
-    vi.spyOn(s.scrollMemento, "save").mockImplementation(() => (steps.push("view"), 0));
+    vi.spyOn(s.scrollMemento, "readScrollTop").mockImplementation(() => (steps.push("view"), 0));
     const heights = heightsOf(ta);
     const restore = vi.spyOn(s.scrollMemento, "restore");
     const caret = vi.spyOn(BlockCaretMap, "caretLineTopIn");
@@ -254,15 +254,15 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
 
   /** Summary: The function shall type an input that moves the view from seen (a scroll the browser reported) to now, with the caret's line lineTop below the editor's top at editorTop on screen, lines of 20 px and what is shown from shown[0] to shown[1]. */
   function movedByInput(ta: HTMLTextAreaElement, { seen, now, lineTop, editorTop, shown }: { seen: number; now: number; lineTop: number | null; editorTop: number; shown: [from: number, to: number] }) {
-    const save = vi.spyOn(s.scrollMemento, "save").mockReturnValue(seen);
+    const save = vi.spyOn(s.scrollMemento, "readScrollTop").mockReturnValue(seen);
     s.preview.dispatchEvent(new Event("scroll"));
     save.mockReturnValue(now);
     vi.spyOn(BlockCaretMap, "caretLineTopIn").mockReturnValue(lineTop);
     const real = window.getComputedStyle.bind(window);
     vi.spyOn(window, "getComputedStyle").mockImplementation((el) => (el === ta ? ({ lineHeight: "20px", fontSize: "16px" } as CSSStyleDeclaration) : real(el)));
     ta.getBoundingClientRect = () => ({ top: editorTop, bottom: editorTop + 400, left: 0, right: 100, width: 100, height: 400 }) as DOMRect;
-    vi.spyOn(s.scrollMemento, "shownTop").mockReturnValue(shown[0]);
-    vi.spyOn(s.scrollMemento, "shownBottom").mockReturnValue(shown[1]);
+    vi.spyOn(s.scrollMemento, "shownTopEdge").mockReturnValue(shown[0]);
+    vi.spyOn(s.scrollMemento, "shownBottomEdge").mockReturnValue(shown[1]);
     const restore = vi.spyOn(s.scrollMemento, "restore").mockImplementation(() => {});
     ta.value += " more";
     ta.dispatchEvent(new Event("input", { bubbles: true }));
@@ -344,10 +344,10 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     const real = window.getComputedStyle.bind(window);
     vi.spyOn(window, "getComputedStyle").mockImplementation((el) => (el === ta ? ({ lineHeight: "20px", fontSize: "16px" } as CSSStyleDeclaration) : real(el)));
     ta.getBoundingClientRect = () => ({ top: editorTop, bottom: editorTop + parseFloat(ta.style.height) }) as DOMRect;
-    vi.spyOn(s.scrollMemento, "save").mockReturnValue(120);
+    vi.spyOn(s.scrollMemento, "readScrollTop").mockReturnValue(120);
     s.preview.dispatchEvent(new Event("scroll"));
-    vi.spyOn(s.scrollMemento, "shownTop").mockReturnValue(shown[0]);
-    vi.spyOn(s.scrollMemento, "shownBottom").mockReturnValue(shown[1]);
+    vi.spyOn(s.scrollMemento, "shownTopEdge").mockReturnValue(shown[0]);
+    vi.spyOn(s.scrollMemento, "shownBottomEdge").mockReturnValue(shown[1]);
     const restore = vi.spyOn(s.scrollMemento, "restore").mockImplementation(() => {});
     typeAtCaret(ta, "\n");
     expect(ta.style.height).toBe("40px");
@@ -395,10 +395,10 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     const real = window.getComputedStyle.bind(window);
     vi.spyOn(window, "getComputedStyle").mockImplementation((el) => (el === ta ? ({ lineHeight: "20px", fontSize: "16px" } as CSSStyleDeclaration) : real(el)));
     ta.getBoundingClientRect = () => ({ top: editorTop, bottom: editorTop + 60 }) as DOMRect;
-    vi.spyOn(s.scrollMemento, "save").mockReturnValue(120);
+    vi.spyOn(s.scrollMemento, "readScrollTop").mockReturnValue(120);
     s.preview.dispatchEvent(new Event("scroll"));
-    vi.spyOn(s.scrollMemento, "shownTop").mockReturnValue(0);
-    vi.spyOn(s.scrollMemento, "shownBottom").mockReturnValue(600);
+    vi.spyOn(s.scrollMemento, "shownTopEdge").mockReturnValue(0);
+    vi.spyOn(s.scrollMemento, "shownBottomEdge").mockReturnValue(600);
     const restore = vi.spyOn(s.scrollMemento, "restore").mockImplementation(() => {});
     if (typed === null) {
       ta.setRangeText("", ta.selectionStart - 1, ta.selectionStart, "end");
@@ -423,10 +423,10 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     const real = window.getComputedStyle.bind(window);
     vi.spyOn(window, "getComputedStyle").mockImplementation((el) => (el === ta ? ({ lineHeight: "20px", fontSize: "16px" } as CSSStyleDeclaration) : real(el)));
     ta.getBoundingClientRect = () => ({ top: 540, bottom: 540 + parseFloat(ta.style.height) }) as DOMRect;
-    vi.spyOn(s.scrollMemento, "save").mockReturnValue(120);
+    vi.spyOn(s.scrollMemento, "readScrollTop").mockReturnValue(120);
     s.preview.dispatchEvent(new Event("scroll"));
-    vi.spyOn(s.scrollMemento, "shownTop").mockReturnValue(0);
-    vi.spyOn(s.scrollMemento, "shownBottom").mockReturnValue(590);
+    vi.spyOn(s.scrollMemento, "shownTopEdge").mockReturnValue(0);
+    vi.spyOn(s.scrollMemento, "shownBottomEdge").mockReturnValue(590);
     const restore = vi.spyOn(s.scrollMemento, "restore").mockImplementation(() => {});
     ta.setSelectionRange("Hello  \n".length, "Hello  \n".length);
     try {
@@ -448,15 +448,15 @@ describe("AT-BEC-TS INV-40 fitting the height and typing do not move the view", 
     typeAtCaret(ta, "\na\nb");
     // Why: The view is at 120 while the editor is short, and at 900 once it is tall again, so its top is 780 further up then.
     let at = 120;
-    vi.spyOn(s.scrollMemento, "save").mockImplementation(() => (ta.style.height === "auto" ? 120 : at));
+    vi.spyOn(s.scrollMemento, "readScrollTop").mockImplementation(() => (ta.style.height === "auto" ? 120 : at));
     s.preview.dispatchEvent(new Event("scroll"));
     at = 900;
     vi.spyOn(BlockCaretMap, "caretLineTopIn").mockReturnValue(20);
     const real = window.getComputedStyle.bind(window);
     vi.spyOn(window, "getComputedStyle").mockImplementation((el) => (el === ta ? ({ lineHeight: "20px", fontSize: "16px" } as CSSStyleDeclaration) : real(el)));
     ta.getBoundingClientRect = () => ({ top: 100 - 780, bottom: 160 - 780 }) as DOMRect;
-    vi.spyOn(s.scrollMemento, "shownTop").mockReturnValue(0);
-    vi.spyOn(s.scrollMemento, "shownBottom").mockReturnValue(600);
+    vi.spyOn(s.scrollMemento, "shownTopEdge").mockReturnValue(0);
+    vi.spyOn(s.scrollMemento, "shownBottomEdge").mockReturnValue(600);
     const restore = vi.spyOn(s.scrollMemento, "restore").mockImplementation(() => {});
     ta.setRangeText("", ta.selectionStart - 2, ta.selectionStart, "end");
     ta.dispatchEvent(new Event("input", { bubbles: true }));

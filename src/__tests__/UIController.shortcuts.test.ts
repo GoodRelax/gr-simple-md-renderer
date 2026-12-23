@@ -539,7 +539,7 @@ describe("AT-KEY-05 INV-14 (1): a key another handler already took is not a shor
   it("should do nothing on the document for a defaultPrevented 'l' and Ctrl+S", async () => {
     await withDocument();
     const save = vi.spyOn(app.ui, "requestSave");
-    const render = vi.spyOn(app.ui, "handleRender");
+    const render = vi.spyOn(app.ui, "renderWithTheme");
     const take = (e: Event) => e.preventDefault();
     document.body.addEventListener("keydown", take);
     keydown(document.body, "l");

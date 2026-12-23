@@ -13,7 +13,7 @@ export class OrderLog {
   _lines: string[] = [];
   _app: TestApp;
   _observer: MutationObserver;
-  _isOn = false;
+  _isTogglePressed = false;
   _waitingHeading: string | null = null;
   _drawn: { out: number; in: number } | null = null;
   _title: string;
@@ -37,7 +37,7 @@ export class OrderLog {
     this._readNow();
     this._endOfStep();
     this._lines = [];
-    this._isOn = true;
+    this._isTogglePressed = true;
   }
 
   /**
@@ -47,12 +47,12 @@ export class OrderLog {
   end(): string {
     this._readNow();
     this._endOfStep();
-    this._isOn = false;
+    this._isTogglePressed = false;
     return [...this._lines, "[at the end]", ...this._paletteNow()].join("\n");
   }
 
   dispose() {
-    this._isOn = false;
+    this._isTogglePressed = false;
     this._observer.disconnect();
     for (const undo of this._undo.splice(0)) undo();
   }
@@ -87,7 +87,7 @@ export class OrderLog {
 
   _add(line: string) {
     this._drawn = null;
-    if (!this._isOn) return;
+    if (!this._isTogglePressed) return;
     if (this._waitingHeading) this._lines.push(this._waitingHeading);
     this._waitingHeading = null;
     this._lines.push(`  ${line}`);
@@ -150,7 +150,7 @@ export class OrderLog {
   _addDrawn(out: number, into: number) {
     if (out + into === 0) return;
     const before = this._drawn;
-    if (before && this._isOn) this._lines.pop();
+    if (before && this._isTogglePressed) this._lines.pop();
     const drawn = { out: (before?.out ?? 0) + out, in: (before?.in ?? 0) + into };
     this._add(`drawn: ${drawn.out} blocks out, ${drawn.in} in`);
     this._drawn = drawn;
