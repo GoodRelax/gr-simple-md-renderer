@@ -26,7 +26,6 @@ import { fakeFileAccess, fakeFileHandle, deferred } from "./helpers/fakeFs.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess } from "./helpers/fakeFs.ts";
 import type { MockInstance } from "vitest";
-import type CodeEditController from "../js/classes/CodeEditController.ts";
 import type { DiskTarget } from "../js/classes/DocumentLifecycle.ts";
 
 // Spec: INV-111, INV-112.
@@ -54,7 +53,7 @@ afterEach(() => {
 // Summary: The function shall start the app with a fake file access and a fake save conflict modal, and drop doc.md with a file handle.
 async function withDocument(saveConflict = { ask: vi.fn().mockResolvedValue(false) }) {
   access = fakeFileAccess();
-  app = await setupApp({ fileAccess: access, saveConflict });
+  app = await setupApp({ fileAccess: access, saveConflict, codeDialog: {} });
   const handle = fakeFileHandle({ name: "doc.md", content: [DOC], lastModified: 1000, calls: access.calls });
   document.dispatchEvent(dropEvent(new File([DOC], "doc.md", { lastModified: 1000 }), handle));
   await settle();
@@ -144,13 +143,20 @@ describe("UIController and the check on the return to the tab (INV-112)", () => 
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it("AT-DCN-09 (INV-112 (1)) should take the code document's target in the code view (codeEdit.diskTarget)", async () => {
-    await withDocument();
-    const codeTarget = { fileHandle: { name: "a.py" }, baselineBytes: new Uint8Array([1]) };
-    app.documents.close(); // Why: The code view closes the Markdown document.
-    app.ui.saving.parts.codeEdit = { diskTarget: () => codeTarget } as unknown as CodeEditController;
-    expect(app.ui.saving.diskTarget()).toBe(codeTarget);
-    app.ui.saving.parts.codeEdit = null;
+  it("AT-DCN-09 (INV-112 (1)) should take the document in view as the target: the Markdown document, then the code document, and none for a code document without a place", async () => {
+    const { handle: markdownHandle } = await withDocument();
+    expect(app.ui.saving.diskTarget()?.fileHandle).toBe(markdownHandle);
+
+    const codeHandle = fakeFileHandle({ name: "a.py", content: ["x = 1\n"], lastModified: 1000, calls: access.calls });
+    document.dispatchEvent(dropEvent(new File(["x = 1\n"], "a.py", { lastModified: 1000 }), codeHandle));
+    await settle();
+    const target = app.ui.saving.diskTarget() as DiskTarget;
+    expect(target.fileHandle).toBe(codeHandle);
+    expect(new TextDecoder().decode(target.baselineBytes)).toBe("x = 1\n");
+
+    document.dispatchEvent(dropEvent(new File(["y = 2\n"], "b.py", { lastModified: 1000 }), null));
+    await settle();
+    expect(app.ui.codeEdit?.fileName()).toBe("b.py");
     expect(app.ui.saving.diskTarget()).toBeNull();
   });
 });

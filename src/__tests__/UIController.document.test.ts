@@ -97,6 +97,20 @@ function beforeUnloadPrevented() {
 }
 
 describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
+  it("AT-KEY-13 (INV-14 (2)) should look at the document for its unsaved mark once for a held Ctrl+Z, and not at each repeat", async () => {
+    app = await setupApp();
+    await dropMd(DOC);
+    editBlock("Hello", "Changed.");
+    commitByPressingOutside();
+    await settle();
+    const ask = vi.spyOn(app.ui.unsavedMark, "ask");
+    expect(keydown(document.body, "z", { ctrlKey: true }).defaultPrevented).toBe(true);
+    const asked = ask.mock.calls.length;
+    expect(asked).toBeGreaterThan(0);
+    expect(keydown(document.body, "z", { ctrlKey: true, repeat: true }).defaultPrevented).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(asked);
+  });
+
   it("AT-UI-01 should derive the state: clean with no session, dirty after a commit, clean after undoing back, dirty with an open change or #editor input, and clean after a render to the same body", async () => {
     app = await setupApp();
     expect(app.ui._isDocumentDirty()).toBe(false);

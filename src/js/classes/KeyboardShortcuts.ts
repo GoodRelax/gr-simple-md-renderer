@@ -236,7 +236,7 @@ export default class KeyboardShortcuts {
   /** @purity non-pure */
   _acceptChange(e: KeyboardEvent) {
     e.preventDefault();
-    this.parts.refreshDirtyMark();
+    if (!e.repeat) this.parts.refreshDirtyMark(); // Why: A repeat of a held key changes nothing.
   }
 
   /**
