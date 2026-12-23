@@ -7,9 +7,18 @@ import type DocumentFind from "./DocumentFind.ts";
 import type DocumentIndex from "./DocumentIndex.ts";
 import type EventTurn from "./EventTurn.ts";
 import type SpellPanel from "./SpellPanel.ts";
-import type { UIElements } from "./UIController.ts";
 
 type ViewMode = "unrendered" | "markdown" | "code";
+
+/** Summary: The type shall hold the elements of the page that the class shows, hides or writes into. */
+type ChromeElements = {
+  editor: HTMLTextAreaElement;
+  fileInfo: HTMLElement;
+  keyHint: HTMLElement;
+  preview: HTMLElement;
+  editBtn: HTMLButtonElement;
+  saveBtn: HTMLButtonElement;
+};
 
 /** Summary: The type shall hold the parts of the page that follow the view mode. */
 type FollowingParts = {
@@ -27,13 +36,13 @@ type FollowingParts = {
  * Summary: The class shall switch what surrounds the document (buttons, file info, start text, key hint, windows) to fit the view mode.
  */
 export default class ViewModeChrome {
-  declare elements: UIElements;
+  declare elements: ChromeElements;
   declare parts: FollowingParts;
   declare _keyHintTimer: number | null;
   declare _keyHintDismissHandler: ((e?: Event) => void) | null;
 
   /** @purity non-pure */
-  constructor(elements: UIElements, parts: FollowingParts) {
+  constructor(elements: ChromeElements, parts: FollowingParts) {
     this.elements = elements;
     this.parts = parts;
     this._keyHintTimer = null;

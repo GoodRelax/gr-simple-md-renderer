@@ -930,3 +930,47 @@ describe("AT-STA-26 only ranges.ts moves an index by hand (review standard R3 \"
     expect(found.filter(({ file }) => file !== "ranges.ts")).toEqual([]);
   });
 });
+
+// Section: imports that lead back (AT-STA-30)
+
+/** Summary: The function shall return the files that an import, of a value or of a type, leads back to themselves. */
+function filesInCircles(imports: ReadonlyMap<string, readonly string[]>): string[] {
+  const reachedFrom = (file: string) => {
+    const reached = new Set<string>();
+    const queue = [...(imports.get(file) ?? [])];
+    for (const next of queue) {
+      if (reached.has(next)) continue;
+      reached.add(next);
+      queue.push(...(imports.get(next) ?? []));
+    }
+    return reached;
+  };
+  return [...imports.keys()].filter((file) => reachedFrom(file).has(file));
+}
+
+describe("AT-STA-30 no import leads back to its own file, types included (R2 CA, 5.16)", () => {
+  it("AT-STA-30a should find a circle of one, two and three files, and pass two ways to one file", () => {
+    const graph = (edges: Record<string, string[]>) => new Map(Object.entries(edges));
+    expect(filesInCircles(graph({ a: ["a"], b: ["a"] }))).toEqual(["a"]);
+    expect(filesInCircles(graph({ a: ["b"], b: ["a"], c: ["a"] }))).toEqual(["a", "b"]);
+    expect(filesInCircles(graph({ a: ["b"], b: ["c"], c: ["a"], d: [] }))).toEqual(["a", "b", "c"]);
+    expect(filesInCircles(graph({ a: ["b", "c"], b: ["d"], c: ["d"], d: [] }))).toEqual([]);
+  });
+
+  // Why: The library script hands over a DiagramDrawer, so the names of the libraries know the type of the frame, which takes one name from there; only a type leads back.
+  const KNOWN_CIRCLE = ["classes/MermaidFrame.ts", "libraryNames.ts"];
+
+  it("AT-STA-30b should find no file of src/js in a circle but the known two", () => {
+    const importsOf = (file: string) => {
+      const found: string[] = [];
+      for (const node of parseAst(read(file), { lang: "ts" }).body) {
+        const source = "source" in node && node.source ? (node.source as { value: string }).value : "";
+        if (source.startsWith(".")) found.push(rel(resolve(dirname(file), source)));
+      }
+      return found;
+    };
+    const imports = new Map(FILES.map((file) => [rel(file), importsOf(file)]));
+    expect(imports.get("main.ts")).toContain("classes/UIController.ts");
+    expect(filesInCircles(imports)).toEqual(KNOWN_CIRCLE);
+  });
+});

@@ -163,7 +163,7 @@ function measureCommit() {
 /**
  * Spec: 5.14.3, INV-47.
  * Summary: The class shall coordinate the full rendering pipeline and own all renderer instances, the view state, the scroll manager and the block model of the Markdown document.
- * Why: UIController owns the UI chrome and the DOM classList changes, so this class does not touch them.
+ * Why: ViewModeChrome owns the UI chrome and the DOM classList changes, so this class does not touch them.
  * Why: The class knows the outer parts by their ports only (renderingPorts.ts), and what is on screen as values it never looks into.
  * Summary: On a commit, insert, undo or redo, the class shall update the model synchronously inside the caller's event handler and tell the ModelChangedPort, and put only the DOM work into one serial render queue.
  * Summary: Each render shall go from the last rendered model to the model current at that time, and a new document (or none) starts a new generation, so renders and anchors queued for an older generation are dropped.
