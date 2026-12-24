@@ -86,6 +86,7 @@ function formulaHtml(katex: KatexLike, tex: string, options: KatexOptions): stri
   return `<span class="katex-error" title="${escapeHtml(reason)}" style="color:${KATEX_ERROR_COLOR}">${escapeHtml(tex)}</span>`;
 }
 
+const MOST_COUNTED_LENGTH = 200; // Why: The commands of a formula may add pieces for each of its characters (INV-138), and KaTeX takes 0.3 s for 10,000 costly ones; a diagram has room for a third of them.
 const MOST_EM = 50; // Why: A length written in a formula (\\rule, \\hspace) must not make a diagram of any width.
 
 /**
@@ -95,7 +96,7 @@ const MOST_EM = 50; // Why: A length written in a formula (\\rule, \\hspace) mus
  * @purity non-pure
  */
 export function formulaTree(katex: KatexLike, tex: string, wrongColor: string, isDisplay: boolean): FormulaNode {
-  const macros = limitedMacros(KATEX_OPTIONS.macros ?? {}, tex.length) as KatexOptions["macros"];
+  const macros = limitedMacros(KATEX_OPTIONS.macros ?? {}, Math.min(tex.length, MOST_COUNTED_LENGTH)) as KatexOptions["macros"];
   const tree = katex.__renderToHTMLTree?.(tex, { ...KATEX_OPTIONS, displayMode: isDisplay, errorColor: wrongColor, maxSize: MOST_EM, macros });
   if (!tree?.toMarkup) throw new Error("KaTeX gives no layout");
   const excess = excessOf(sizeOf(tree.toMarkup()), tex.length);

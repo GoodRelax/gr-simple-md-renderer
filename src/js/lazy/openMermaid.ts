@@ -66,7 +66,6 @@ export function openMermaid(): MermaidLibrary {
     } catch (error) {
       if ((error as MermaidError).code === "LIMIT") throw error; // Why: The time for this diagram is used up.
       // Why: The message and its place are to be those of the text as written, and a few kinds of diagrams (sankey) read no character but ASCII.
-      math.startDrawing("", 0);
       return renderAs(text, options);
     }
   };
