@@ -10,6 +10,7 @@ import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 /** Why: jsdom keeps the document-level listeners of every UIController from test to test, so each test makes one controller, and clears the spies right before it dispatches to leave out the calls of earlier listeners. */
 describe("UIController.setupFileDrop", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
+  let CodeEdit: typeof import("../js/classes/CodeEditController.ts").default;
   let mockOrchestrator: {
     isCodeViewActive: Mock;
     isPreRenderState: Mock;
@@ -46,6 +47,7 @@ describe("UIController.setupFileDrop", () => {
 
     const mod = await import("../js/classes/UIController.ts");
     UIController = mod.default;
+    CodeEdit = (await import("../js/classes/CodeEditController.ts")).default;
 
     const mockMetadata = {
       fileName: "test.py",
@@ -114,7 +116,7 @@ describe("UIController.setupFileDrop", () => {
   }
 
   function createController() {
-    const services = fakeEditServices();
+    const services = fakeEditServices({ CodeEdit });
     return inTurn(new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services), services.turn);
   }
 
@@ -333,7 +335,7 @@ describe("UIController.setupFileDrop", () => {
       vi.doMock("../js/earlyInput.ts", async () => ({ ...(await vi.importActual("../js/earlyInput.ts")), FILE_SYSTEM_HANDLE_SUPPORTED: true }));
       onTestFinished(() => vi.doUnmock("../js/earlyInput.ts"));
       UIController = (await import("../js/classes/UIController.ts")).default;
-      createController();
+      const controller = createController();
       const file = new File(["print(1)"], "script.py", { type: "text/plain" });
       const event = new Event("drop", { bubbles: true, cancelable: true });
       Object.defineProperty(event, "dataTransfer", {
@@ -343,7 +345,7 @@ describe("UIController.setupFileDrop", () => {
       alertSpy.mockClear();
       document.dispatchEvent(event);
       await vi.waitFor(() => expect(mockOrchestrator.renderCodeView).toHaveBeenCalled());
-      expect(mockOrchestrator.renderCodeView.mock.calls[0][1]).toBe(null);
+      expect(controller.codeEdit.fileHandle).toBe(null);
     });
 
     it("should leave no unhandled rejection while the file is read, for a .md drop whose handle is refused at once (review L1)", async () => {

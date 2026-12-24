@@ -66,11 +66,6 @@ describe("SourceFileRenderer", () => {
       expect(renderer._colorizer).toBe(colorizerMock);
     });
 
-    it("should start with _fileHandle null", () => {
-      const { renderer } = createRenderer();
-      expect(renderer._fileHandle).toBeNull();
-    });
-
     it("should start with an empty _fileName", () => {
       const { renderer } = createRenderer();
       expect(renderer._fileName).toBe("");
@@ -88,13 +83,6 @@ describe("SourceFileRenderer", () => {
       previewEl.innerHTML = "<p>content</p>";
       renderer.destroy();
       expect(previewEl.innerHTML).toBe("");
-    });
-
-    it("should reset _fileHandle to null", () => {
-      const { renderer } = createRenderer();
-      renderer._fileHandle = { getFile: vi.fn() } as unknown as FileSystemFileHandle;
-      renderer.destroy();
-      expect(renderer._fileHandle).toBeNull();
     });
 
     it("should reset _fileName to an empty string", () => {
@@ -232,9 +220,8 @@ describe("SourceFileRenderer", () => {
   describe("reload()", () => {
     it("AT-SFR-07a (FS-04, INV-15) should show a toast when fileHandle is null", async () => {
       const { renderer, config } = createRenderer();
-      renderer._fileHandle = null;
 
-      await renderer.reload();
+      await renderer.reload(null, () => true, (file) => file.text());
 
       expect(showToastMock).toHaveBeenCalledWith(
         config.codeView.reloadUnavailableMsg,
@@ -245,17 +232,16 @@ describe("SourceFileRenderer", () => {
     it("AT-SFR-01 should say that there is no file when a file came without a handle where drops give file handles (release test N5)", async () => {
       const { config, previewEl } = createRenderer();
       const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, colorizerMock as unknown as CodeColorizerPort, true, showToastMock);
-      await renderer.reload();
+      await renderer.reload(null, () => true, (file) => file.text());
       expect(showToastMock).toHaveBeenCalledWith(config.codeView.reloadNoFileMsg, config.codeView.toastDurationMs);
       expect(showToastMock).not.toHaveBeenCalledWith(config.codeView.reloadUnavailableMsg, expect.anything());
     });
 
     it("AT-SFR-07b (FS-04, INV-15) should not change the preview element when fileHandle is null", async () => {
       const { renderer, previewEl } = createRenderer();
-      renderer._fileHandle = null;
       previewEl.innerHTML = "<p>original</p>";
 
-      await renderer.reload();
+      await renderer.reload(null, () => true, (file) => file.text());
 
       expect(previewEl.innerHTML).toBe("<p>original</p>");
     });
@@ -275,7 +261,7 @@ describe("SourceFileRenderer", () => {
       const { renderer, previewEl } = createRenderer();
       const file = sjisFile();
       const text = vi.spyOn(file, "text");
-      const meta = await renderer.render(file, null, () => true, "\u3042\nsecond") as CodeViewMeta;
+      const meta = await renderer.render(file, () => true, "\u3042\nsecond") as CodeViewMeta;
       expect(text).not.toHaveBeenCalled();
       expect(lines(previewEl)).toEqual(["\u3042", "second"]);
       expect([meta.fileName, meta.fileSize, meta.lineCount]).toEqual(["a.txt", 4, 2]);
@@ -284,9 +270,9 @@ describe("SourceFileRenderer", () => {
     it("AT-SFR-09 should read through readText (the opened encoding) on reload", async () => {
       const { renderer, previewEl } = createRenderer();
       const handle = { getFile: async () => sjisFile() };
-      await renderer.render(new File(["x"], "a.txt"), handle as unknown as FileSystemFileHandle, () => true, "x");
+      await renderer.render(new File(["x"], "a.txt"), () => true, "x");
       const readText = vi.fn(async (_file: File) => "decoded\nagain");
-      const meta = await renderer.reload(() => true, readText) as CodeViewMeta;
+      const meta = await renderer.reload(handle as unknown as FileSystemFileHandle, () => true, readText) as CodeViewMeta;
       expect(readText.mock.calls[0][0].name).toBe("a.txt");
       expect(lines(previewEl)).toEqual(["decoded", "again"]);
       expect(meta.lineCount).toBe(2);
@@ -295,9 +281,9 @@ describe("SourceFileRenderer", () => {
     it("AT-FT-23 (INV-21 (2)-(4)) should draw nothing and give null on Reload when readText answers null (a question said no, or the view went stale)", async () => {
       const { renderer, previewEl } = createRenderer();
       const handle = { getFile: async () => sjisFile() };
-      await renderer.render(new File(["x"], "a.txt"), handle as unknown as FileSystemFileHandle, () => true, "x");
+      await renderer.render(new File(["x"], "a.txt"), () => true, "x");
       const before = previewEl.innerHTML;
-      const meta = await renderer.reload(() => true, async () => null);
+      const meta = await renderer.reload(handle as unknown as FileSystemFileHandle, () => true, async () => null);
       expect(meta).toBeNull();
       expect(previewEl.innerHTML).toBe(before);
     });
@@ -305,24 +291,24 @@ describe("SourceFileRenderer", () => {
     it("AT-SFR-10 should keep the name, size and date and follow the line count when showText draws another text of the same file", async () => {
       const { renderer, previewEl } = createRenderer();
       expect(renderer.showText("x")).toBeNull(); // Why: No file is shown yet.
-      await renderer.render(new File(["abc"], "a.py", { lastModified: 7 }), null, () => true, "abc");
+      await renderer.render(new File(["abc"], "a.py", { lastModified: 7 }), () => true, "abc");
       const meta = renderer.showText("one\ntwo\nthree");
       expect(lines(previewEl)).toEqual(["one", "two", "three"]);
       expect(meta).toEqual({ fileName: "a.py", fileSize: 3, lineCount: 3, language: "python", updatedAtStr: "2024-01-01 12:00:00" });
     });
 
-    it("AT-SFR-11 should read the written file on Reload after retarget, and not draw the view again at the retarget", async () => {
+    it("AT-SFR-11 should take the name of a written file, not draw the view again for it, and read on Reload the file that it is given", async () => {
       const { renderer, previewEl } = createRenderer();
-      await renderer.render(new File(["abc"], "a.py"), null, () => true, "abc\nd");
+      await renderer.render(new File(["abc"], "a.py"), () => true, "abc\nd");
       const before = previewEl.innerHTML;
       const written = { getFile: async () => new File(["new"], "b.py") };
-      const meta = renderer.retarget(new File(["12345"], "b.py", { lastModified: 9 }), written as unknown as FileSystemFileHandle);
+      const meta = renderer.takeSavedFile(new File(["12345"], "b.py", { lastModified: 9 }));
       expect(previewEl.innerHTML).toBe(before);
       expect(meta).toEqual({ fileName: "b.py", fileSize: 5, lineCount: 2, language: "python", updatedAtStr: "2024-01-01 12:00:00" });
-      await renderer.reload(() => true, (f) => f.text());
+      await renderer.reload(written as unknown as FileSystemFileHandle, () => true, (f) => f.text());
       expect(lines(previewEl)).toEqual(["new"]);
       renderer.destroy();
-      expect(renderer.retarget(new File(["x"], "c.py"), written as unknown as FileSystemFileHandle)).toBeNull();
+      expect(renderer.takeSavedFile(new File(["x"], "c.py"))).toBeNull();
     });
 
     it("AT-SFR-12 (INV-86) should give highlight.js HTML from highlightText (the code editor) for a bundled language, and null without highlight.js or for another language", () => {
@@ -339,7 +325,7 @@ describe("SourceFileRenderer", () => {
       const config = { codeView: { highlightWaitMs: 1 } };
       const previewEl = document.createElement("div");
       const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false, vi.fn(), () => new Promise(() => {}));
-      await renderer.render(new File(["a"], "a.py"), null, () => true, "a");
+      await renderer.render(new File(["a"], "a.py"), () => true, "a");
       renderer.useLibrary("hljs", colorizerMock as unknown as Library);
       previewEl.innerHTML = '<div id="codeEditBody"></div>';
       expect(renderer.recolor()).toBeNull();

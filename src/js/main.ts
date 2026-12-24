@@ -42,7 +42,7 @@ import BlockCaretMap from "./classes/BlockCaretMap.ts";
 import DiagramZoomController from "./classes/DiagramZoomController.ts";
 import DiagramPanController from "./classes/DiagramPanController.ts";
 import DiagramCopyController from "./classes/DiagramCopyController.ts";
-import MarkdownFileAccess from "./classes/MarkdownFileAccess.ts";
+import LocalFileAccess from "./classes/LocalFileAccess.ts";
 import RunOneSave from "./classes/RunOneSave.ts";
 import SaveDocument from "./classes/SaveDocument.ts";
 import SaveDocumentAs from "./classes/SaveDocumentAs.ts";
@@ -215,7 +215,7 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview, () => reducedMotion.matches);
 
 // Spec: INV-55, 11-e.
-const fileAccess = new MarkdownFileAccess(window);
+const fileAccess = new LocalFileAccess(window);
 const oneSave = new RunOneSave(); // Spec: INV-54.
 const saveDocumentAs = new SaveDocumentAs(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName);
 const documents = new DocumentLifecycle(fileAccess, {
@@ -361,7 +361,7 @@ sourceFileRenderer.setColoringListener({
   viewRecolored: turn.entry((metadata) => ui.onCodeViewRecolored(metadata)),
   /** @purity non-pure */
   editorColorsChanged: turn.entry((text) => {
-    const editor = ui.codeEdit?.editor;
+    const editor = ui.codeEdit.editor;
     if (editor?.text() !== text) return; // Why: Text typed since has its own pause to come, which colors it.
     editor.recolor();
     ui.documentFind?.refresh(); // Spec: INV-80 (4).
@@ -369,10 +369,10 @@ sourceFileRenderer.setColoringListener({
 });
 
 // Spec: INV-130 (5).
-sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit?.tellColorsOff(message));
+sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit.tellColorsOff(message));
 
 // Spec: INV-116.
-new PrintTitle(window, document, () => (orchestrator.isCodeViewActive() ? ui.codeEdit?.fileName() : documents.location?.fileName) ?? null);
+new PrintTitle(window, document, () => (orchestrator.isCodeViewActive() ? ui.codeEdit.fileName() : documents.location?.fileName) ?? null);
 
 // Spec: INV-112.
 new DiskChangeNotice(window, document, {

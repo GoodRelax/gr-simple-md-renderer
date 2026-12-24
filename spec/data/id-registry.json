@@ -65,7 +65,7 @@
     {"prefix": "AT-PSM", "standsFor": "Palette gesture State Machine", "meaning": {"en": "The palette gesture state machine (11-d)", "ja": "パレットのジェスチャのステートマシン (11-d)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-PDS", "standsFor": "Palette Display State machine", "meaning": {"en": "The palette display and popover state machine (11-f)", "ja": "パレットの表示とポップオーバーのステートマシン (11-f)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SRCH", "standsFor": "Search", "meaning": {"en": "Search and replace", "ja": "検索と置換"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
-    {"prefix": "AT-FA", "standsFor": "File Access", "meaning": {"en": "MarkdownFileAccess", "ja": "MarkdownFileAccess"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-FA", "standsFor": "File Access", "meaning": {"en": "LocalFileAccess", "ja": "LocalFileAccess"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-STR", "standsFor": "Save Trace", "meaning": {"en": "SaveTrace", "ja": "SaveTrace"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SAVE", "standsFor": "Save", "meaning": {"en": "SaveDocument and SaveDocumentAs", "ja": "SaveDocument と SaveDocumentAs"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SSM", "standsFor": "Save State Machine", "meaning": {"en": "The save operation state machine (11-e)", "ja": "保存の処理のステートマシン (11-e)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

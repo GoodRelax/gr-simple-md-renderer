@@ -218,7 +218,7 @@ describe("AT-HID-09 INV-101 (4): marks in the code view, every time its lines ar
     const colorizer = { isKnownLanguage: () => true, color: (text: string) => ({ html: `<span class="hljs-string">${text}</span>`, isFailed: false }) };
     const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false, vi.fn(), () => new Promise(() => {}));
     const text = `\ufeffa${ZWSP}b\nc${tags("hi")}d`;
-    await renderer.render(new File(["x"], "a.py"), null, () => true, text);
+    await renderer.render(new File(["x"], "a.py"), () => true, text);
     const lines = () => [...previewEl.querySelectorAll("#codeViewBody .code-line")];
     expect(lines().map((l) => l.textContent)).toEqual([`\ufeffa${ZWSP}b`, `c${tags("hi")}d`]);
     expect(marksIn(previewEl)).toEqual([["ZWSP", ZWSP], ["hidden: hi", tags("h").slice(0, 1)]]);
@@ -235,7 +235,7 @@ describe("AT-HID-09 INV-101 (4): marks in the code view, every time its lines ar
   it("should not change the line count and the lines' text", async () => {
     const previewEl = document.createElement("div");
     const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false, vi.fn());
-    const meta = await renderer.render(new File(["x"], "a.txt"), null, () => true, `a${ZWSP}\n${RLO}b\n`) as CodeViewMeta;
+    const meta = await renderer.render(new File(["x"], "a.txt"), () => true, `a${ZWSP}\n${RLO}b\n`) as CodeViewMeta;
     expect(meta.lineCount).toBe(3);
     expect((previewEl.querySelector("#codeViewBody") as Element).textContent).toBe(`a${ZWSP}${RLO}b`);
     expect(previewEl.querySelectorAll("span.grsmd-hidden-mark")).toHaveLength(2);

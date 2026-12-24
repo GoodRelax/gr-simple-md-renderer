@@ -93,7 +93,7 @@ function observedState(orchestrator: RendererOrchestrator): string {
 async function fire(orchestrator: RendererOrchestrator, event: string, done: string[] = []): Promise<void> {
   if (event === "markdownLoadRequested") await orchestrator.loadMarkdown("# a", "light");
   else if (event === "emptyDocumentRequested") await orchestrator.startEmptyDocument();
-  else if (event === "codeViewRequested") await orchestrator.renderCodeView(new File(["x = 1\n"], "a.py"), null, "x = 1\n");
+  else if (event === "codeViewRequested") await orchestrator.renderCodeView(new File(["x = 1\n"], "a.py"), "x = 1\n");
   else if (event === "viewClearRequested") orchestrator.clear();
   else orchestrator.takeInput(event as ViewInputName, {}, (action) => done.push(action));
 }
