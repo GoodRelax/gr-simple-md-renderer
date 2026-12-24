@@ -20,6 +20,23 @@ const LONG_TEXT = JSON.stringify({ a: "x".repeat(400) });
 /** Summary: The function shall return lists of aliases, each list nine times as long as the one before when it is written out. */
 const nestedAliases = (depth: number) => `yaml\na0: &a0 [x]\n${many(depth, (i) => `a${i + 1}: &a${i + 1} [${Array(9).fill(`*a${i}`).join(", ")}]`, "\n")}`;
 
+const NAME = "a".repeat(20_000);
+const parts = (count: number, make: (i: number) => string) => many(count, make, "\n");
+/** Summary: The list shall hold texts in which many parts repeat a long name; each took mermaid 2 to 87 seconds, or more. */
+export const LONG_NAMES: [string, string][] = [
+  ["treemap", `treemap-beta\n "${NAME}"\n${parts(2000, (i) => `  "${i}": 1`)}`],
+  ["treemap, a name of many lines", `treemap-beta\n "${"a\n".repeat(10_000)}"\n${parts(1800, (i) => `  "${i}": 1`)}`],
+  ["treeView", `treeView-beta\n "${NAME}"\n${parts(2000, (i) => `  "${i}"`)}`],
+  ["json", `json\n{"${NAME}": [${many(2000, () => "[1]", ", ")}]}`],
+  ["json, folded", `json\n{"k": {"${NAME}": [${many(2000, () => "[1]", ", ")}]}}\nk@{ view: collapsed }`],
+  ["yaml, a name with signs", `yaml\n'${"a: ".repeat(6000)}':\n${parts(2000, (i) => `- k${i}: 1`)}`],
+  ["treemap in a flowchart", within(`treemap-beta\n "${NAME}"\n${parts(1200, (i) => `  "${i}": 1`)}`)],
+  ["packet", `packet-beta\n0-63999: "${"&".repeat(20_000)}"`],
+  ["zenuml", `zenuml\n"${"&".repeat(20_000)}".a() {\n${parts(450, (i) => ` b${i}()`)}\n}`],
+  ["class diagram", `classDiagram\n class \`${"&".repeat(20_000)}\` {\n${parts(2800, (i) => `  +a${i}`)}\n }`],
+  ["entities", `erDiagram\n "${"&".repeat(20_000)}" {\n${parts(2200, (i) => `  int a${i}`)}\n }`],
+];
+
 /** Summary: The list shall hold short texts that are refused, because they would stop the page. */
 export const REFUSED: [string, string][] = [
   ["90 venn sets", vennOf(90)],

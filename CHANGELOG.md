@@ -380,7 +380,9 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     diagram has at most 40 sets, unions and texts, a swimlane diagram at
     most 50 edges, and a JSON diagram at most 250 characters on a line
     and 2,000 in all outside its value (a YAML diagram: 250 on the line with
-    the word `yaml`). A diagram over a limit says so. A YAML diagram shows
+    the word `yaml`). A diagram over a limit says so. A name of thousands of
+    characters that many parts repeat is drawn or refused within a second
+    too: ids of more than 1,000 characters are shortened. A YAML diagram shows
     its aliases (`*name`) without lines to what they name, and very large
     shapes of the hand-drawn look have plain outlines.
   - Code colors are finer in some languages, for example calls in Python

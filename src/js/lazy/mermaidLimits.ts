@@ -2,6 +2,7 @@
 // Summary: The module shall give the kinds of diagrams whose time grows much faster than their text with limits of their own.
 // Why: A diagram can hold other diagrams, so the limits sit in the kinds themselves and not in a look at the first word, and what a drawing has spent is counted over all of its diagrams.
 import { LimitError, resolveLimits } from "@mermaid-js/core/limits";
+import { esc, treeWriter } from "@mermaid-js/core/svg";
 import { detectFlowchart } from "@mermaid-js/diagram-flowchart/language";
 import { detectYaml } from "@mermaid-js/diagram-json/language";
 import { flowchart } from "@mermaid-js/diagram-flowchart";
@@ -9,6 +10,7 @@ import { handDrawn } from "@mermaid-js/plugin-hand-drawn";
 import { json } from "@mermaid-js/diagram-json";
 import { venn } from "@mermaid-js/diagram-venn";
 import { indexRange } from "../ranges.ts";
+import type { SvgNode } from "@mermaid-js/core/svg";
 import type { MermaidPlugin } from "mermaid";
 
 /** Why: Above these values, a text of a few hundred characters stops the page for seconds; a shape above the length is drawn with a plain outline. */
@@ -25,6 +27,67 @@ const UNLIMITED_KINDS = { parseVenn: venn.parse, layoutVenn: venn.layout, parseF
 
 /** @purity non-pure */
 export const resetSpent = () => void Object.assign(spent, { vennParts: 0, laneEdges: 0, handDrawnPx: 0 });
+
+// Section: the length of the picture
+
+/** Summary: The type shall be the parts of mermaid's tree of a picture through which its writer puts everything into it. */
+type WrittenTree = {
+  appendElement(parent: SvgNode, tag: string, attrs?: Readonly<Record<string, unknown>>): SvgNode;
+  appendTextNode(parent: SvgNode, text: string): void;
+  appendRaw(parent: SvgNode, markup: string): void;
+};
+
+/**
+ * Summary: The function shall return the error of a picture that is longer than mermaid allows.
+ * @purity pure
+ */
+export function pictureTooLong(): LimitError {
+  const { maxOutputLength } = resolveLimits();
+  return new LimitError("maxOutputLength", maxOutputLength, undefined, `The rendered SVG is longer than the limit of ${maxOutputLength} characters.`);
+}
+
+const writtenLengths = new WeakMap<WrittenTree, number>();
+
+/**
+ * @throws {LimitError} the picture is longer than mermaid allows
+ * @purity non-pure
+ */
+function noteWritten(tree: WrittenTree, length: number) {
+  const whole = (writtenLengths.get(tree) ?? 0) + length;
+  if (whole > resolveLimits().maxOutputLength) throw pictureTooLong();
+  writtenLengths.set(tree, whole);
+}
+
+/** @purity pure */
+const lengthOfAttributes = (attrs: Readonly<Record<string, unknown>> = {}) => Object.values(attrs).reduce<number>((sum, value) => sum + (typeof value === "string" ? esc(value).length : 0), 0);
+
+/**
+ * Summary: The function shall make mermaid count the length of a picture while it writes it.
+ * Why: Mermaid looks at the length of the finished picture, and a name that many parts repeat can make hundreds of millions of characters before that.
+ * Why: Mermaid has no setting for it; every picture goes through these three methods, because GRSMD has a part that edits the tree (DiagramMath).
+ * @purity non-pure
+ */
+function limitWriting() {
+  const kind = Object.getPrototypeOf(treeWriter().tree) as WrittenTree;
+  const { appendElement, appendTextNode, appendRaw } = kind;
+  Object.assign(kind, {
+    /** @purity non-pure */
+    appendElement(this: WrittenTree, parent: SvgNode, tag: string, attrs?: Readonly<Record<string, unknown>>) {
+      noteWritten(this, tag.length + lengthOfAttributes(attrs));
+      return appendElement.call(this, parent, tag, attrs);
+    },
+    /** @purity non-pure */
+    appendTextNode(this: WrittenTree, parent: SvgNode, text: string) {
+      noteWritten(this, esc(text).length);
+      appendTextNode.call(this, parent, text);
+    },
+    /** @purity non-pure */
+    appendRaw(this: WrittenTree, parent: SvgNode, markup: string) {
+      noteWritten(this, markup.length);
+      appendRaw.call(this, parent, markup);
+    },
+  } satisfies WrittenTree);
+}
 
 // Section: venn and swimlane
 
@@ -198,6 +261,7 @@ export function applyKindLimits() {
   Object.assign(venn, { parse: parseVenn, layout: layoutVenn });
   Object.assign(flowchart, { parse: parseFlowchart, layout: layoutFlowchart });
   Object.assign(json, { parse: parseJson, layout: layoutJson });
+  limitWriting();
 }
 
 const { active, draw } = handDrawn.outline as Outline;

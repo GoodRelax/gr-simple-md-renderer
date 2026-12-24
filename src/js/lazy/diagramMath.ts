@@ -3,13 +3,14 @@
 // Why: Mermaid's own part for formulas brings MathJax (690 kB packed), and GRSMD has KaTeX and its fonts already.
 // Why: Mermaid gives each formula of a label to box() while it lays the diagram out, so the boxes and lines leave the right room.
 
-import { LimitError, resolveLimits } from "@mermaid-js/core/limits";
+import { resolveLimits } from "@mermaid-js/core/limits";
 import { checkCssColor, esc, pathBuilder } from "@mermaid-js/core/svg";
 import { DEFAULT_FONT_FAMILY, decodeEntities, tableMeasurer } from "@mermaid-js/core/text";
 import { FILLERS, FORMULA_DELIMITER, MARK, markFormulas, markOf, withSources } from "../diagramFormulaMarks.ts";
 import { layOutFormula, workBudget } from "../formulaLayout.ts";
 import { readGlyphs } from "../glyphFont.ts";
 import { drawMarkedLabels } from "./markedLabels.ts";
+import { pictureTooLong } from "./mermaidLimits.ts";
 import type { HookContext } from "@mermaid-js/core";
 import type { SvgTree } from "@mermaid-js/core/svg";
 import type { InlineBox, InlinePairProvider, InlinePatternProvider, SvgFragment } from "@mermaid-js/core/text";
@@ -178,7 +179,7 @@ export default class DiagramMath {
     const written = (source: string) => {
       const text = esc(source); // Why: esc() also drops the characters that no XML may hold.
       length += text.length;
-      if (length > maxOutputLength) throw new LimitError("maxOutputLength", maxOutputLength, undefined, `The rendered SVG is longer than the limit of ${maxOutputLength} characters.`);
+      if (length > maxOutputLength) throw pictureTooLong();
       return text;
     };
     return withSources(svg, this._marked, written);

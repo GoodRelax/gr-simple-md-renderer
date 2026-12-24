@@ -1,0 +1,109 @@
+// Spec: 5.28.2 (2), INV-135 (2).
+// Summary: The module shall put the functions of src/js/mermaidRepairs.ts into the places of mermaid where a long name takes seconds.
+// Why: Mermaid has no setting for it, and its plugins get a diagram only after the time is spent.
+// Why: Who takes a new version of mermaid: when a text of the table is gone, the build and the unit tests stop here. Look in the new version whether an id of a part still holds the names of the parts around it, and whether a packet diagram still lays out its label in each row; then write the new text into the table, or take the row out. The times are in AT-MMF-22.
+
+import { registerHooks } from "node:module";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+/** @typedef {import("vite").Plugin} Plugin */
+
+const FUNCTIONS = join(import.meta.dirname, "../src/js/mermaidRepairs.ts");
+const ESCAPED = "(needs.test(name) ? name.replace(all, hex) : name);";
+/**
+ * Summary: The table shall hold, for each file of mermaid 13.0.0, the function that goes into it, the texts to find (each stands there once), and what comes in their place.
+ * @type {{file: string, name: string, texts: [string, string][]}[]}
+ */
+const REPAIRS = [
+  { file: "diagram-treemap/dist/parser/normalise.js", name: "shortId", texts: [["parent ? `${parent.path}/${escaped}` : escaped;", "shortId(parent ? `${parent.path}/${escaped}` : escaped);"]] },
+  { file: "diagram-treeview/dist/parser/normalise.js", name: "shortId", texts: [["parent ? `${parent.path}/${escapeName(n.name)}` : escapeName(n.name);", "shortId(parent ? `${parent.path}/${escapeName(n.name)}` : escapeName(n.name));"]] },
+  {
+    file: "diagram-json/dist/parser/path.js",
+    name: "shortId",
+    texts: [
+      ["return `${base}[${JSON.stringify(key)}]`;", "return shortId(`${base}[${JSON.stringify(key)}]`);"],
+      ["return base === '' ? key : `${base}.${key}`;", "return shortId(base === '' ? key : `${base}.${key}`);"],
+      ["return `${parent}[${index}]`;", "return shortId(`${parent}[${index}]`);"],
+    ],
+  },
+  // Why: The other kinds make the ids of their parts from names that go through one of these three functions.
+  { file: "core/dist/parser-kit/support.js", name: "shortId", texts: [[`return (name) => ${ESCAPED}`, `return (name) => shortId${ESCAPED}`]] },
+  { file: "shared/dist/parser/support.js", name: "shortId", texts: [[`return (name) => ${ESCAPED}`, `return (name) => shortId${ESCAPED}`]] },
+  {
+    file: "core/dist/parser-kit/ast.js",
+    name: "shortId",
+    texts: [
+      ["return name.replace(/[%>@#]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);", "return shortId(name.replace(/[%>@#]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`));"],
+      ["    }\n    return name;\n}", "    }\n    return shortId(name);\n}"],
+    ],
+  },
+  { file: "diagram-packet/dist/layout/layout.js", name: "keptLabel", texts: [["fitted(sources[p.field], widthOf(p))", "keptLabel(fitted, sources[p.field], widthOf(p))"]] },
+];
+export const REPAIRED_FILES = REPAIRS.map(({ file }) => `@mermaid-js/${file}`);
+
+/** @purity pure */
+const repairOf = (/** @type {string} */ id) => REPAIRS.find(({ file }) => id.replaceAll("\\", "/").endsWith(`/@mermaid-js/${file}`));
+
+/**
+ * Summary: The function shall return the code of a file of mermaid with its repair, or null for a file that needs none.
+ * @param {string} code
+ * @param {string} id - the path or the URL of the file
+ * @param {string} from - what the file imports the function from
+ * @throws {Error} a text of the table does not stand in the file once
+ * @purity pure
+ */
+export function repaired(code, id, from) {
+  const repair = repairOf(id);
+  if (!repair) return null;
+  let whole = code.replaceAll("\r\n", "\n");
+  for (const [old, next] of repair.texts) {
+    if (whole.split(old).length !== 2) throw new Error(`mermaid-repairs: @mermaid-js/${repair.file} does not hold this text once: ${old} (see tools/mermaidRepairs.mjs)`);
+    whole = whole.replace(old, () => next);
+  }
+  return `import { ${repair.name} } from ${JSON.stringify(from)};\n${whole}`;
+}
+
+/**
+ * Summary: The function shall make the plugin that repairs mermaid in the build and in the dev server, which builds mermaid in the same way.
+ * @returns {Plugin}
+ * @purity non-pure
+ */
+export function mermaidRepairs() {
+  /** @type {Set<unknown>} */
+  const done = new Set();
+  const from = FUNCTIONS.replaceAll("\\", "/");
+  return {
+    name: "mermaid-repairs",
+    enforce: "pre",
+    /** @purity non-pure */
+    buildStart: () => done.clear(),
+    /** @purity non-pure */
+    transform(code, id) {
+      const whole = repaired(code, id, from);
+      if (whole === null) return null;
+      done.add(repairOf(id));
+      return { code: whole, map: null };
+    },
+    /** @purity semi-pure-mutable */
+    buildEnd(error) {
+      const missing = REPAIRS.find((repair) => !done.has(repair));
+      if (!error && missing) this.error(`mermaid-repairs: mermaid has no file @mermaid-js/${missing.file} any more (see tools/mermaidRepairs.mjs)`);
+    },
+  };
+}
+
+/**
+ * Summary: The function shall repair mermaid in Node, which loads it for the unit tests without Vite.
+ * @purity non-pure
+ */
+export function repairInNode() {
+  registerHooks({
+    /** @purity non-pure */
+    load(url, context, next) {
+      const loaded = next(url, context);
+      const whole = repairOf(url) ? repaired(String(loaded.source), url, pathToFileURL(FUNCTIONS).href) : null;
+      return whole === null ? loaded : { ...loaded, source: whole };
+    },
+  });
+}
