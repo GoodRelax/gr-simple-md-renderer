@@ -548,6 +548,23 @@ describe("AT-UI-67 a huge block: a format that cannot be applied is told (owner 
     expect(showToast).toHaveBeenCalledWith(M.linkNotRemovable, TOAST_MS);
   });
 
+  it("should tell a refused format below the limit too, where the button is on, but not a color taken off where there is none", async () => {
+    await withDocument("a [text](https://a.example/) b\n");
+    tap(app.block((b) => b.type === "paragraph").el.firstElementChild as HTMLElement);
+    const ta = app.blockEditor();
+    const before = ta.value;
+    ta.setSelectionRange(before.indexOf("example"), before.indexOf("example") + 7);
+    document.dispatchEvent(new Event("selectionchange"));
+    await frame();
+    expect(btn("paletteBold").getAttribute("aria-disabled")).toBe("false");
+    vi.mocked(showToast).mockClear();
+    app.ui.paletteCommands.runCommand("textColor", "none");
+    expect(showToast).not.toHaveBeenCalled();
+    press(btn("paletteBold"));
+    expect(ta.value).toBe(before);
+    expect(showToast).toHaveBeenCalledWith(M.formatNotApplicable, TOAST_MS);
+  });
+
   it("should show no toast below the limit, where the buttons are off for a format that cannot go", async () => {
     await withDocument("- one\n- two\n");
     tap(app.block((b) => b.type === "list").el.firstElementChild as HTMLElement);

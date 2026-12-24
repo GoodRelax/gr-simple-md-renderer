@@ -708,16 +708,22 @@ export default class MarkdownTextOps {
     const { range, segments, inline, tokens, runs, colors } = lexed;
     const work = { text, segments, inline, runs, picked, op, colors, isInTableCell: range.isInTableCell, lexInline: context.lexInline, checksLocally: Boolean(context.checksLocally) };
     // Spec: INV-67 (7).
-    // Why: First without a neighbour the format does not merge with (its notation stays); when that cannot be written so that marked reads it as meant, with the neighbours that have the format.
-    let strict = MarkdownTextOps._regionToRewrite(tokens, runs, picked, colors, op, false);
+    // Why: First without a neighbour the format does not merge with (its notation stays); when that cannot be written so that marked reads it as meant, with the neighbours that have the format, and then with those that have any emphasis, whose markers would touch the new ones.
+    let strict = MarkdownTextOps._regionToRewrite(tokens, runs, picked, colors, op, "merging");
     if (op.kind === "link") strict = MarkdownTextOps._widenBeforeLink(tokens, runs, strict, colors);
     if (op.kind === "unlink") strict = MarkdownTextOps._widenAroundUnlink(tokens, runs, strict, colors);
     strict = MarkdownTextOps._widenAtBackslash(tokens, runs, strict, colors);
     const edit = MarkdownTextOps._rewrite(work, strict);
     if (edit) return edit;
-    const loose = MarkdownTextOps._widenAtBackslash(tokens, runs, MarkdownTextOps._regionToRewrite(tokens, runs, picked, colors, op, true), colors);
-    if (loose.from === strict.from && loose.to === strict.to) return null;
-    return MarkdownTextOps._rewrite(work, loose);
+    let tried = strict;
+    for (const neighbours of ["sameFormat", "anyEmphasis"] as const) {
+      const wider = MarkdownTextOps._widenAtBackslash(tokens, runs, MarkdownTextOps._regionToRewrite(tokens, runs, picked, colors, op, neighbours), colors);
+      if (wider.from === tried.from && wider.to === tried.to) continue;
+      const widerEdit = MarkdownTextOps._rewrite(work, wider);
+      if (widerEdit) return widerEdit;
+      tried = wider;
+    }
+    return null;
   }
 
   /**
@@ -798,6 +804,9 @@ export default class MarkdownTextOps {
       // Why: A soft break drops the blanks before the caret, so the spaces of a line break mark there are not what the caret cuts.
       const from = isSoft ? trimTrailingRun(text.slice(0, s), BLANKS).length : s;
       if (MarkdownTextOps._isInlineSyntaxCut(text, table, n, [from, s === e ? from : e], lexers.lexInline)) return null;
+      const lead = lineStart + (info[n] as LeafInfo).prefix;
+      const isLineOfTag = (info[n] as LeafInfo).index === 0 && lexers.lexBlocks(text.slice(lead, s))[0]?.type === "html";
+      if (isLineOfTag) return MarkdownTextOps._editBeforeTag(text, { lead, start: s, end: e }, MarkdownTextOps._continuationMarks(table, n));
       // Why: A task's box with no text behind it is no box any more when its line ends there.
       if (isSoft && TASK_BOX_ALONE.test(before.slice((info[n] as LeafInfo).prefix))) return null;
       if (isSoft) return MarkdownTextOps._editWithSoftBreak(text, s, e, MarkdownTextOps._continuationMarks(table, n));
@@ -825,6 +834,19 @@ export default class MarkdownTextOps {
     const insert = `\n${inQuote && before.includes(">") ? before : ""}`;
     const caret = head.length + insert.length;
     return { text: head + insert + text.slice(e), selStart: caret, selEnd: caret };
+  }
+
+  /**
+   * Spec: INV-71 (1).
+   * Summary: The method shall put the newline before the tag that alone stands between the start of a paragraph (lead) and the caret.
+   * Why: A first line with nothing but a tag starts an HTML block, in which marked reads no Markdown.
+   * @purity pure
+   * @param marks - what the new line starts with
+   */
+  static _editBeforeTag(text: string, { lead, start, end }: { lead: number; start: number; end: number }, marks: string): TextEdit {
+    const newline = `\n${marks}`;
+    const caret = start + newline.length;
+    return { text: text.slice(0, lead) + newline + text.slice(lead, start) + text.slice(end), selStart: caret, selEnd: caret };
   }
 
   /**
@@ -1576,7 +1598,7 @@ export default class MarkdownTextOps {
   /**
    * Spec: INV-67 (2), INV-67 (7).
    * Summary: The region shall hold the token groups (_tokenGroups) of the picked runs, and the group right before or after them when the run next to them has the format being put on, so that the two merge.
-   * Summary: With always, the method shall take a neighbour that has the format also when the format comes off.
+   * Summary: With neighbours "sameFormat", the method shall take a neighbour that has the format also when the format comes off, and with "anyEmphasis" one with bold, italics or a strikethrough.
    * @purity pure
    */
   static _regionToRewrite(
@@ -1585,7 +1607,7 @@ export default class MarkdownTextOps {
     picked: { from: number; to: number },
     colors: string[],
     op: InlineOp,
-    always: boolean,
+    neighbours: "merging" | "sameFormat" | "anyEmphasis",
   ): Region {
     const groupStart = MarkdownTextOps._tokenGroups(tokens, colors);
     const groupEnd = MarkdownTextOps._tokenGroupEnds(groupStart);
@@ -1595,7 +1617,9 @@ export default class MarkdownTextOps {
     /** @purity pure */
     const isMergeable = (run: Run) => {
       if (op.kind === "link" || op.kind === "unlink") return false; // Why: A link is not merged with its neighbours, so each link keeps its own notation.
-      if (!turnsOn && !always) return false;
+      const hasEmphasis = run.marks.strong || run.marks.em || run.marks.del;
+      if (neighbours === "anyEmphasis" && hasEmphasis) return true;
+      if (!turnsOn && neighbours === "merging") return false;
       const hasSameColor = op.value && run.marks.color && run.marks.color.toLowerCase() === op.value.toLowerCase();
       if (op.kind === "color") return Boolean(hasSameColor);
       return Boolean(run.marks[op.kind]);

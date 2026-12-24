@@ -205,10 +205,15 @@ export default class PaletteCommands {
    * @purity non-pure
    */
   _formatInBlock(op: { kind: "color" | "em" | "strong"; value?: string | null }) {
-    if (this.parts.blockEdit.formatSelection(op)) this.parts.refreshDirtyMark();
-    // Spec: INV-71.
-    // Why: A huge block's buttons are on without checking, so a toast says why nothing changed (owner ruling Q-f).
-    else if (this.parts.blockEdit.isHugeBlock()) this.parts.toast(CONFIG.messages.edit.formatNotApplicable);
+    if (this.parts.blockEdit.formatSelection(op)) {
+      this.parts.refreshDirtyMark();
+      return;
+    }
+    // Spec: INV-71 (13), 5.15.5.
+    // Why: The buttons look only at the place of the selection, so a toast says why nothing changed; taking a color off where there is none is no refusal, except in a huge block, which is not looked into.
+    const isColorOff = op.kind === "color" && !op.value;
+    const isRefused = !isColorOff || this.parts.blockEdit.isHugeBlock();
+    if (isRefused && this.parts.blockEdit.canFormatSelection()) this.parts.toast(CONFIG.messages.edit.formatNotApplicable);
   }
 
   /**

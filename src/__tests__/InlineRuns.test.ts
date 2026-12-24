@@ -166,7 +166,7 @@ describe("AT-IR apply: punctuation at the ends (INV-67 (5), ruling E1)", () => {
   });
 
   it("AT-IR-19 should give a range of punctuation only no format", () => {
-    expect(applied("a\u300c\u300db", 1, 3, { kind: "strong" })).toBe("a\u300c\u300db");
+    expect(applied("a\u300c\u300db", 1, 3, { kind: "strong" })).toBeNull();
   });
 
   it("AT-IR-20 should use the characters around the runs (context) when the runs are a part of a text", () => {

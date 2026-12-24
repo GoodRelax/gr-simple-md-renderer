@@ -324,11 +324,18 @@ export default class InlineRuns {
     if (op.kind === "link") return InlineRuns._applyLinkToUnits(out, i, j, op, context);
     if (op.kind === "unlink") return InlineRuns._unlinkUnits(out, i, j, context);
     if (op.kind === "strong" || op.kind === "em") {
+      const { kind } = op;
       const shown = out.slice(i, j).filter((r) => !InlineRuns.isBlank(r));
       if (shown.length === 0) return null;
-      const on = !shown.every((r) => r.marks[op.kind as "strong" | "em"]);
-      for (const run of out.slice(i, j)) run.marks[op.kind] = on;
-    } else if (op.kind === "color") {
+      const on = !shown.every((r) => r.marks[kind]);
+      for (const run of out.slice(i, j)) run.marks[kind] = on;
+      InlineRuns._normalize(out, context);
+      // Spec: INV-67 (5).
+      // Why: On punctuation alone the marker may work nowhere, and then the other formats must not change either.
+      const isNothingOn = on && !out.slice(i, j).some((r) => r.marks[kind]);
+      return isNothingOn ? null : { runs: out, from: i, to: j };
+    }
+    if (op.kind === "color") {
       for (const run of out.slice(i, j)) run.marks.color = op.value ?? null;
     } else {
       throw new Error(`Unknown inline format: ${op.kind}`);

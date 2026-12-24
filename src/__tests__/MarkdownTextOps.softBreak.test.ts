@@ -99,3 +99,21 @@ describe("AT-HB-69 cellBelowInSource: the same column in the next row (INV-118 (
     expect(below(marked)).toBeNull();
   });
 });
+
+describe("AT-HB-70 (INV-71 (1-g)) a newline right behind the tag that starts a paragraph", () => {
+  const BREAKS = [MarkdownTextOps.insertHardBreak, MarkdownTextOps.insertSoftBreak];
+
+  it.each([
+    ["a color tag", '<span style="color: #CF222E">|x</span> **b**', '\n<span style="color: #CF222E">|x</span> **b**'],
+    ["a line break tag", "<br>|x **b**", "\n<br>|x **b**"],
+    ["a tag in a list item", "- <br>|x **b**", "- \n  <br>|x **b**"],
+    ["a tag in a quote", "> <br>|x **b**", "> \n> <br>|x **b**"],
+  ])("should put it before %s, so that the rest of the paragraph keeps its formats", (_name, marked, expected) => {
+    for (const insert of BREAKS) expect(broken(marked, insert)).toBe(expected);
+    expect(app.parse(expected.replace("|", ""))).toContain("<strong>b</strong>");
+  });
+
+  it("should break the line behind a tag on a later line, where no HTML block starts", () => {
+    expect(broken("one\n<br>|x")).toBe("one\n<br>\n|x");
+  });
+});
