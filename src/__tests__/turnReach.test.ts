@@ -18,6 +18,8 @@ const SOURCES: Source[] = listFiles(jsDir, /\.ts$/).map((path) => ({ name: basen
  * Why: The search goes by names and by the members of a type, and reads no condition. A row may only stand here when the call never gets as far as the method that needs the turn.
  */
 const NOT_REACHED: Record<string, string> = {
+  "CodeCommandPalette.constructor -> CodeCommandPalette._handleClick":
+    "The host of the box is the object that UIController writes in place, whose runCommand only folds code in the editor; the search takes PaletteCommands and UIController for it, which have a runCommand too.",
   "EditPalette.constructor -> EditPalette.setButtonStates":
     "The method tells the queue only when the opener of an open popover is switched off, and no popover is open while the palette is made.",
   "LibraryLoader._runPageAction -> UIController.receiveEarlyInput":
@@ -70,6 +72,18 @@ describe("AT-EVQ-27 (3.3) the search for a call outside a turn of the queue", ()
     expect(reportOf("const go = () => this.part.press(); setTimeout(() => go(), 0);")).toEqual(["Page.open -> Page.go"]);
     expect(reportOf("const go = () => this.part.press(); setTimeout(go, 0);")).toEqual(["Page.open -> Page.go"]);
     expect(reportOf("const steps = [() => this.part.press()]; await 0; attemptEach(steps);", true)).toEqual(["Page.open -> Page.steps"]);
+  });
+
+  it.each([
+    ["a field that is a map", "this.runs = new Map(Object.entries(this.makeRuns()));", "this.runs.get(items[0])?.(isReady);"],
+    ["a field that is the object", "this.runs = this.makeRuns();", "this.runs[items[0]](isReady);"],
+    ["a variable", "", "const runs = this.makeRuns(); setTimeout(() => runs[items[0]](isReady), 0);"],
+    ["an object written in place", "", "const runs = { press: () => this.part.press() }; setTimeout(() => runs[items[0]](), 0);"],
+  ])("AT-EVQ-27k should follow a call that takes the function by a computed name out of %s", (_place, made, body) => {
+    const page = `class Page { declare part: Part; constructor() { ${made} }
+      makeRuns() { return { press: () => this.part.press(), rest: () => {} }; }
+      async open(items: string[], isReady: boolean) { await 0; ${body} } }`;
+    expect(keysOf([{ name: "sample", text: `${QUEUE}${PART}${page}` }])).toEqual(["Page.open -> Page.press"]);
   });
 
   it.each([

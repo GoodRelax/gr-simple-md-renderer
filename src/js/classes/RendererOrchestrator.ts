@@ -42,6 +42,19 @@ type PendingAnchor = {
   blockId: number;
   found?: { element: DrawnBlock; place: LinePlace | null };
 };
+/** Summary: The step shall be "full" or "partial" inside a render, which puts the view back by itself, and "loaded" from the render queue. */
+type RedrawStep = "full" | "partial" | "loaded";
+
+/**
+ * Spec: 11-g.
+ * Summary: The type shall hold what the drawing side does for one library: tell whether the screen shows something drawn without it, draw that again (true: blocks were replaced), and say on screen that it cannot run.
+ */
+type LibraryUse = {
+  isShownWithout: () => boolean;
+  redraw: (step: RedrawStep) => Promise<boolean>;
+  showFailure?: () => void;
+};
+
 type ModelChangedPort = {
   onModelChanged: (change: BlockChange) => void;
   onBlockSplitFailed: () => void;
@@ -182,6 +195,7 @@ export default class RendererOrchestrator implements LibraryHost {
   declare scrollManager: ScrollPort;
   declare view: ViewPort;
   declare sourceFileRenderer: CodeDrawingPort;
+  declare _libraryUses: Map<string, LibraryUse>;
   declare _turn: Pick<EventTurn, "transit" | "take">;
   declare _currentViewState: string;
   declare _currentModel: MarkdownBlockModel | null;
@@ -261,6 +275,7 @@ export default class RendererOrchestrator implements LibraryHost {
     this._hasFullRenderFailed = false; // Summary: The field shall be true from a full render whose blocks could not be drawn until one whose blocks could, so that the next change draws the whole document.
     this._lexer = (src) => this.markdownRenderer.lex(src);
     this.libraries = libraries;
+    this._libraryUses = new Map(Object.entries(this._createLibraryUses()));
     this._isNearDrawingAsked = false; // Summary: The field shall be true from drawNearDiagrams until its drawing has ended.
     this._isFromElsewhere = false; // Summary: The field shall be true from the opening of another document until its full render (INV-120 (2)).
   }
@@ -273,16 +288,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * @purity semi-pure-mutable
    */
   isShownWithout(name: string): boolean {
-    switch (name) {
-      case "katex":
-        return this.markdownRenderer.hasPendingMath();
-      case "mermaid":
-        return this.mermaidRenderer.hasLoadingBoxes();
-      case "hljs":
-        return this.markdownRenderer.hasPendingHighlight() || Boolean(this.sourceFileRenderer.isWaitingForHljs?.());
-      default:
-        return false; // Why: PlantUML waits for the four libraries (answering), not for the encoder.
-    }
+    return this._libraryUses.get(name)?.isShownWithout() ?? false; // Why: PlantUML waits for the four libraries (answering), not for the encoder.
   }
 
   /**
@@ -313,7 +319,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * @purity non-pure
    */
   showFailure(name: string) {
-    if (name === "mermaid") this.mermaidRenderer.showLoadFailed();
+    this._libraryUses.get(name)?.showFailure?.();
   }
 
   /**
@@ -424,23 +430,71 @@ export default class RendererOrchestrator implements LibraryHost {
    * @returns true when blocks were replaced (the math)
    * @purity non-pure
    */
-  async _redrawShownWithout(name: string, step: "full" | "partial" | "loaded"): Promise<boolean> {
-    if (name === "hljs" && this.isCodeViewActive()) {
-      // Spec: 5.17.3.
-      // Why: The code view was shown plain after its wait, so it is colored now.
-      const metadata = this.sourceFileRenderer.recolor();
-      if (metadata) this._modelChangedListener?.onCodeViewRecolored?.(metadata);
-      return false;
-    }
+  _redrawShownWithout(name: string, step: RedrawStep): Promise<boolean> {
+    return this._libraryUses.get(name)?.redraw(step) ?? Promise.resolve(false);
+  }
+
+  /**
+   * Spec: 11-g.
+   * Summary: The method shall return what the drawing side does for each library that runs on demand, by its name.
+   * Why: The states of a library ask here only, so a renderer with a library of its own adds one row.
+   * @purity non-pure
+   */
+  _createLibraryUses(): Record<string, LibraryUse> {
+    return {
+      katex: {
+        isShownWithout: () => this.markdownRenderer.hasPendingMath(),
+        redraw: (step) => this._redrawPendingMath(step),
+      },
+      mermaid: {
+        isShownWithout: () => this.mermaidRenderer.hasLoadingBoxes(),
+        redraw: () => this._drawLoadingBoxes(),
+        showFailure: () => this.mermaidRenderer.showLoadFailed(),
+      },
+      hljs: {
+        isShownWithout: () => this.markdownRenderer.hasPendingHighlight() || Boolean(this.sourceFileRenderer.isWaitingForHljs?.()),
+        redraw: () => this._colorPlainCode(),
+      },
+    };
+  }
+
+  /**
+   * Spec: INV-23.
+   * @returns true when blocks were replaced
+   * @purity non-pure
+   */
+  async _redrawPendingMath(step: RedrawStep): Promise<boolean> {
     if (!this._renderedModel) return false;
-    if (name === "hljs") this.markdownRenderer.highlightPending();
-    if (name === "mermaid") {
-      await this.mermaidRenderer.renderLoading(this.state.currentThemeState);
-      this.drawNearDiagrams(); // Why: The boxes near the view came near before mermaid had run, and that is told once.
-    }
-    if (name !== "katex") return false;
     /** @purity non-pure */
     return step === "loaded" ? this._keepPlaceWhile((goBack) => this._redrawMath(step, goBack)) : this._redrawMath(step);
+  }
+
+  /**
+   * Spec: INV-81.
+   * @returns false, because no block is replaced
+   * @purity non-pure
+   */
+  async _drawLoadingBoxes(): Promise<boolean> {
+    if (!this._renderedModel) return false;
+    await this.mermaidRenderer.renderLoading(this.state.currentThemeState);
+    this.drawNearDiagrams(); // Why: The boxes near the view came near before mermaid had run, and that is told once.
+    return false;
+  }
+
+  /**
+   * Spec: 5.17.3.
+   * Why: The code view was shown plain after its wait, so it is colored now.
+   * @returns false, because no block is replaced
+   * @purity non-pure
+   */
+  async _colorPlainCode(): Promise<boolean> {
+    if (this.isCodeViewActive()) {
+      const metadata = this.sourceFileRenderer.recolor();
+      if (metadata) this._modelChangedListener?.onCodeViewRecolored?.(metadata);
+    } else if (this._renderedModel) {
+      this.markdownRenderer.highlightPending();
+    }
+    return false;
   }
 
   /**
@@ -451,7 +505,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * @returns true when blocks were replaced
    * @purity non-pure
    */
-  async _redrawMath(step: "full" | "partial" | "loaded", goBack: () => void = () => {}): Promise<boolean> {
+  async _redrawMath(step: RedrawStep, goBack: () => void = () => {}): Promise<boolean> {
     const model = this._renderedModel as MarkdownBlockModel;
     const keepRender = step === "loaded" ? this.plantumlRenderer.heldForRender() : null;
     const replaced = this.markdownRenderer.replaceBlocks(model, model, this._heldBlockId);
@@ -1089,7 +1143,8 @@ export default class RendererOrchestrator implements LibraryHost {
    */
   replaceTableBlock(blockId: number, change: TablePlan | null): Promise<void> {
     // Why: The body has the change already when takeTableBody() took it.
-    if (!change || !change.isChanged || (change.base !== this._currentModel && change.model !== this._currentModel)) return Promise.resolve();
+    const isOfCurrent = change?.base === this._currentModel || change?.model === this._currentModel;
+    if (!change?.isChanged || !isOfCurrent) return Promise.resolve();
     void blockId; // Why: blockId is unused, because the table is identified by the plan (anchorBlockId).
     markCommitStart();
     const pending = this._pendingAnchor;

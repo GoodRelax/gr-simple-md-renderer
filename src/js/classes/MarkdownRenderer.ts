@@ -267,65 +267,103 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     const signature = linksIdOf(currentModel.links);
     const replaced: HTMLElement[] = [];
     const order: HTMLElement[] = [];
-    const keep = new Set();
+    const keep = new Set<number>();
     for (const block of currentModel.getBlocks()) {
-      let el = this._wrapperById.get(block.id);
-      const written = this._writtenKeys.get(block.id);
-      if (el && written !== undefined) {
-        if (written === `${block.raw}\u0000${signature}`) {
-          // Spec: INV-51.
-          // Why: A block written in place for this very text (markWrittenInPlace) is current, so its HTML is not made (a big table's).
-          this._staleIds.delete(block.id);
-          keep.add(block.id);
-          order.push(el);
-          continue;
-        }
-        // Why: It shows an older text, so the comparison below finds it changed.
-        this._writtenKeys.delete(block.id);
-        this._htmlById.delete(block.id);
-      }
-      const html = this._cachedHtml(block, currentModel.links, signature);
-      const changed = !el || this._htmlById.get(block.id) !== html;
-      const isKeptAsItIs = changed && el && block.id === keepBlockId;
-      if (isKeptAsItIs) {
-        this._staleIds.add(block.id);
-      } else if (changed) {
-        if (el) {
-          el.remove();
-          this._dropWrapper(block.id);
-        }
-        el = this._createWrapper(block, html);
-        replaced.push(el);
-      }
-      if (!changed) this._staleIds.delete(block.id);
+      const shown = this._wrapperById.get(block.id);
+      const el = this._wrapperFor(block, shown, currentModel.links, signature, block.id === keepBlockId);
+      if (el !== shown) replaced.push(el);
       keep.add(block.id);
-      order.push(el as HTMLElement);
+      order.push(el);
     }
-    for (const id of [...this._wrapperById.keys()]) {
-      if (!keep.has(id)) {
-        (this._wrapperById.get(id) as HTMLElement).remove();
-        this._dropWrapper(id);
-      }
-    }
+    this._removeGoneWrappers(keep);
     this._pruneCache(currentModel, signature);
+    this._putGapInto(order);
+    this._putEmptyBlockInto(order);
+    this._placeInOrder(order);
+    this._blockElements = null;
+    for (const el of replaced) this._afterInsert(el);
+    return replaced;
+  }
 
-    if (this._gap) {
-      // Spec: INV-73.
-      // Why: The open gap editor stays where it was opened, so it is spliced back into the new order after its block.
-      const after = this._gap.afterBlockId === null ? -1 : order.indexOf(this._wrapperById.get(this._gap.afterBlockId) as HTMLElement);
-      order.splice(after < 0 && this._gap.afterBlockId !== null ? order.length : after + 1, 0, this._gap.element);
+  /**
+   * Spec: 5.14.3 (step 6), INV-51.
+   * Summary: The method shall return the wrapper that shows a block now: the one on screen when it is right or kept, and otherwise a new one, with the old one removed.
+   * Why: This runs for every block of the document on each commit, so it makes no object of its own.
+   * @purity non-pure
+   * @param shown - the wrapper on screen
+   * @param isKept - the block has an open editor (Q-d1)
+   */
+  _wrapperFor(block: MarkdownBlock, shown: HTMLElement | undefined, links: BlockLinks, signature: string, isKept: boolean): HTMLElement {
+    if (shown && this._isWrittenInPlace(block, signature)) return shown;
+    const html = this._cachedHtml(block, links, signature);
+    if (shown && this._htmlById.get(block.id) === html) {
+      this._staleIds.delete(block.id);
+      return shown;
     }
+    if (shown && isKept) {
+      this._staleIds.add(block.id);
+      return shown;
+    }
+    if (shown) {
+      shown.remove();
+      this._dropWrapper(block.id);
+    }
+    return this._createWrapper(block, html);
+  }
+
+  /**
+   * Spec: INV-51.
+   * Summary: The method shall tell whether the block was written in place (markWrittenInPlace) for this very text, and forget the record of an older text.
+   * Why: Such a block is current, so its HTML is not made (a big table's), and one with an older text must be found changed by the comparison of the HTML.
+   * @purity non-pure
+   */
+  _isWrittenInPlace(block: MarkdownBlock, signature: string): boolean {
+    const written = this._writtenKeys.get(block.id);
+    if (written === undefined) return false;
+    if (written === `${block.raw}\u0000${signature}`) {
+      this._staleIds.delete(block.id);
+      return true;
+    }
+    this._writtenKeys.delete(block.id);
+    this._htmlById.delete(block.id);
+    return false;
+  }
+
+  /** @purity non-pure */
+  _removeGoneWrappers(keep: ReadonlySet<number>) {
+    for (const id of [...this._wrapperById.keys()]) {
+      if (keep.has(id)) continue;
+      this._wrapperById.get(id)?.remove();
+      this._dropWrapper(id);
+    }
+  }
+
+  /**
+   * Spec: INV-73.
+   * Why: The open gap editor stays where it was opened, so it goes back into the new order after its block.
+   * @purity non-pure
+   */
+  _putGapInto(order: HTMLElement[]) {
+    if (!this._gap) return;
+    const { element, afterBlockId } = this._gap;
+    const after = afterBlockId === null ? -1 : order.indexOf(this._wrapperById.get(afterBlockId) as HTMLElement);
+    const isBlockGone = after < 0 && afterBlockId !== null;
+    order.splice(isBlockGone ? order.length : after + 1, 0, element);
+  }
+
+  /**
+   * Spec: INV-49.
+   * Summary: The method shall give an order without elements the empty block, and take the empty block away from any other.
+   * @purity non-pure
+   */
+  _putEmptyBlockInto(order: HTMLElement[]) {
     if (order.length === 0) {
-      if (!this._emptyBlock) this._emptyBlock = this._createEmptyBlock();
+      this._emptyBlock ??= this._createEmptyBlock();
       order.push(this._emptyBlock);
     } else if (this._emptyBlock) {
       this._emptyBlock.remove();
       this._emptyBlock = null;
     }
-    this._placeInOrder(order);
-    this._blockElements = null;
-    for (const el of replaced) this._afterInsert(el);
-    return replaced;
   }
 
   /**
