@@ -414,12 +414,13 @@ export default class TableCellEditor {
       element.classList.add(RAW_CLASS);
     }
     this._cell = cell;
-    this._markInvisible(element);
-    if (opened) cell.openedMarkdown = this._readCell();
-    element.classList.add(EDITING_CLASS);
-    this._setEditable(element, true);
-    this._listen(element, true);
-    this.editGeneration++;
+    try {
+      this._letTypeIn(cell);
+    } catch (error) {
+      // Spec: INV-134.
+      // Why: A cell that is open for the program only takes no key, and keeps the next one from opening.
+      throwFirst([error, ...this._closeDom(true)], "the opening of a cell");
+    }
     element.focus({ preventScroll: true });
     if (selectsAll) this._selectAll(element);
     else this._placeCaret(element, point);
@@ -950,6 +951,21 @@ export default class TableCellEditor {
   }
 
   /**
+   * Spec: INV-62, INV-63, INV-70.
+   * Summary: The method shall make the cell that openCell() filled take the keys of the user.
+   * @purity non-pure
+   */
+  _letTypeIn(cell: TableCellState) {
+    const { element } = cell;
+    this._markInvisible(element);
+    if (cell.kind === "wysiwyg") cell.openedMarkdown = this._readCell();
+    element.classList.add(EDITING_CLASS);
+    this._setEditable(element, true);
+    this._listen(element, true);
+    this.editGeneration++;
+  }
+
+  /**
    * Summary: The method shall close the open cell, go through each step also after one that threw, and return the errors.
    * @param restore - put the cell's children back as they were; else its text stays until it is drawn
    * @purity non-pure
@@ -1172,18 +1188,23 @@ export default class TableCellEditor {
   }
 
   /**
+   * Spec: INV-50, INV-70.
+   * Why: The text is in the cell by now, so the unsaved mark comes also when the hidden characters could not be marked.
    * @purity non-pure
    */
   _changed() {
     if (!this._cell) return;
+    const { element } = this._cell;
     this.editGeneration++;
-    if (this._hasStaleMarks(this._cell.element)) {
+    /** @purity non-pure */
+    const markAgain = () => {
+      if (!this._hasStaleMarks(element)) return;
       const caret = this._selectionOffsets(1);
-      this._unmark(this._cell.element);
-      this._markInvisible(this._cell.element);
+      this._unmark(element);
+      this._markInvisible(element);
       if (caret) this._selectOffsets(caret.start, caret.end, 1);
-    }
-    this.host.onCellInput();
+    };
+    throwFirst(attemptEach([markAgain, () => this.host.onCellInput()]), "an input in a cell");
   }
 
   // Section: internals: INV-70 marks
@@ -1336,29 +1357,47 @@ export default class TableCellEditor {
     const cell = this._cell as TableCellState;
     const before = [...cell.element.childNodes];
     const defs = (this.orchestrator.getModel() as MarkdownBlockModel).links;
-    const written = this.orchestrator.writeHeldInterior(
-      (this._session as { blockId: number }).blockId,
-      /** @purity non-pure */
-      () => {
-        cell.element.innerHTML = this.renderer.inlineHtml(markdown, defs, this._session?.blockId);
-        this.renderer.applyImageGate(cell.element);
-      },
-    );
-    if (!written) return false;
     const links = { map: cell.links, info: [...cell.linkInfo] };
-    this._relink(cell, result.runs);
-    if (JSON.stringify(InlineRuns.signature(this._runs())) !== JSON.stringify(InlineRuns.signature(result.runs))) {
-      // Spec: INV-67 (8).
-      // Why: marked reads the written text otherwise, so the cell stays as it was.
+    /** @purity non-pure */
+    const putBack = () => {
       cell.element.replaceChildren(...before);
       cell.links = links.map;
       cell.linkInfo = links.info;
-      return false;
+    };
+    /** @purity non-pure */
+    const drawCell = () => {
+      cell.element.innerHTML = this.renderer.inlineHtml(markdown, defs, this._session?.blockId);
+      this.renderer.applyImageGate(cell.element);
+    };
+    try {
+      if (!this.orchestrator.writeHeldInterior((this._session as { blockId: number }).blockId, drawCell)) return false;
+      this._relink(cell, result.runs);
+      if (JSON.stringify(InlineRuns.signature(this._runs())) !== JSON.stringify(InlineRuns.signature(result.runs))) {
+        // Spec: INV-67 (8).
+        // Why: marked reads the written text otherwise, so the cell stays as it was.
+        putBack();
+        return false;
+      }
+    } catch (error) {
+      putBack(); // Why: Half a rewrite would be committed as the text of the cell.
+      throw error;
     }
-    this._markInvisible(cell.element);
-    this._selectOffsets(result.start, result.end, 0);
-    this._changed();
+    this._showWritten(result.start, result.end, 0);
     return true;
+  }
+
+  /**
+   * Spec: INV-50, INV-70.
+   * Summary: After a rewrite of the open cell, the method shall mark its hidden characters, select start / end, and tell the change, each also after a step that threw.
+   * @purity non-pure
+   */
+  _showWritten(start: number, end: number, brWidth: number) {
+    const errors = attemptEach([
+      () => this._markInvisible((this._cell as TableCellState).element),
+      () => this._selectOffsets(start, end, brWidth),
+      () => this._changed(),
+    ]);
+    throwFirst(errors, "a rewrite of a cell");
   }
 
   /**
@@ -1417,9 +1456,7 @@ export default class TableCellEditor {
       if (line !== "") nodes.push(document.createTextNode(line));
     }
     (this._cell as TableCellState).element.replaceChildren(...nodes);
-    this._markInvisible((this._cell as TableCellState).element);
-    this._selectOffsets(edit.selStart, edit.selEnd, 1);
-    this._changed();
+    this._showWritten(edit.selStart, edit.selEnd, 1);
     return true;
   }
 

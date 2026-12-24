@@ -2302,13 +2302,18 @@ export default class BlockEditController {
   }
 
   /**
+   * Spec: INV-50.
+   * Why: The text is in the editor by now, so the unsaved mark comes also when the view could not be fitted to it.
    * @purity non-pure
    */
   _handleInput() {
     this.editGeneration++;
-    this._fitKeepingView();
-    this.host.onEditorInput();
-    this._scheduleSpellCheck(CONFIG.spell.squigglePauseMs);
+    const errors = attemptEach([
+      () => this._fitKeepingView(),
+      () => this.host.onEditorInput(),
+      () => this._scheduleSpellCheck(CONFIG.spell.squigglePauseMs),
+    ]);
+    throwFirst(errors, "an input in a block");
   }
 
   /**

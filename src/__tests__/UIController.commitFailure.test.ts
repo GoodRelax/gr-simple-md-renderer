@@ -93,8 +93,12 @@ async function changeBlock() {
 async function changeCell() {
   await openForEditing(TABLE);
   tap(app.preview.querySelector("td") as HTMLElement);
+  typeInCell(TYPED);
+}
+
+function typeInCell(text: string) {
   const cell = app.preview.querySelector(".grsmd-cell-editing") as HTMLElement;
-  cell.textContent = TYPED;
+  cell.textContent = text;
   cell.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
@@ -154,6 +158,32 @@ async function saveOnceMore() {
   await save();
   return access.writes.map((write) => String(write.text).includes(TYPED));
 }
+
+const breakBlocks = (method: string) => () => void vi.spyOn(app.ui.blockEdit as unknown as Record<string, () => void>, method).mockImplementation(fail);
+
+describe("AT-BSM-47 a mistake while the user types or a cell opens leaves the mark and the cell right (INV-50, INV-134)", () => {
+  it.each([
+    ["a block", "the view cannot be fitted", async () => (await openForEditing(), tap(paragraph("Hello"))), () => typeInBlock(TYPED), breakBlocks("_fitKeepingView")],
+    ["a cell", "its hidden characters cannot be looked for", async () => (await openForEditing(TABLE), tap(app.preview.querySelector("td") as HTMLElement)), () => typeInCell(TYPED), breakCells("_hasStaleMarks")],
+  ] as [string, string, () => Promise<unknown>, () => void, () => void][])("AT-BSM-47a (INV-50, INV-21) should show the unsaved mark for the text typed in %s when %s", async (_kind, _name, open, type, breakIt) => {
+    await open();
+    breakIt();
+    type();
+    expect(kept()).toEqual(ALL_KEPT);
+  });
+
+  it.each(["_markInvisible", "_setEditable", "_listen", "_readCell"])("AT-BSM-47b (INV-134) should leave the cell closed, with its text, and open it at the next tap when %s threw at the opening", async (method) => {
+    await openForEditing(TABLE);
+    const cell = app.preview.querySelector("td") as HTMLElement;
+    breakCells(method)();
+    tap(cell);
+    vi.restoreAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect([app.ui.blockEdit._cells.isOpen(), cell.textContent, app.ui.blockEdit._currentBlockEditState]).toEqual([false, "x", "editModeIdle"]);
+    tap(cell);
+    expect(app.preview.querySelector(".grsmd-cell-editing")?.textContent).toBe("x");
+  });
+});
 
 describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21, INV-50)", () => {
   it.each([
