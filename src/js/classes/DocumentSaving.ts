@@ -1,10 +1,13 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
+import { unencodableMessage } from "../unencodableText.ts";
 import { showActionToast } from "../utils.ts";
+import type { DiskTarget } from "../savingPorts.ts";
+import { isSameDiskTarget } from "./CheckFileChange.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type DocumentLifecycle from "./DocumentLifecycle.ts";
-import type { DiskTarget, SaveResult, SaveSteps } from "./DocumentLifecycle.ts";
+import type { SaveResult, SaveSteps } from "./DocumentLifecycle.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { WorkFailed } from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
@@ -119,6 +122,8 @@ export default class DocumentSaving {
       commitEdits: (then: () => void, failed: WorkFailed) =>
         this.parts.blockEdit.dispatch("commitRequested", null, () => this.parts.takeTypedText(then), failed),
       getBody: () => this.parts.orchestrator.getBody(),
+      textsToSave: () => [this.parts.orchestrator.getBody(), this.parts.topEditor.text(), this.parts.blockEdit.openText() ?? ""],
+      tellUnwritable: (lines: number[]) => window.alert(unencodableMessage("utf-8", lines)),
       getDocumentId: () => this.parts.orchestrator.getDocumentId(),
       confirmer: this,
       // Summary: When the use case settles, the host shall show the outcome at once (11-e).
@@ -186,9 +191,7 @@ export default class DocumentSaving {
     const m = CONFIG.messages.edit;
     /** @purity non-pure */
     const reload = this.parts.turn.entry(() => {
-      const now = this.diskCheckTarget();
-      const isSameDocument = now && now.fileHandle === target.fileHandle && now.baselineBytes === target.baselineBytes;
-      if (isSameDocument) this.parts.reload();
+      if (isSameDiskTarget(this.diskCheckTarget(), target)) this.parts.reload();
     });
     showActionToast(m.diskChanged, m.diskChangedReload, reload, CONFIG.edit.diskChangedToastMs);
   }

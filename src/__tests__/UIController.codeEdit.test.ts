@@ -147,6 +147,21 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     expect(app.elements.fileInfo.textContent).toBe("a.txt  |  2 lines  |  0.00 KB\nUpdated: y  |  Shift_JIS  |  LF");
   });
 
+  it("AT-UI-139 (INV-89 (6)) should change nothing at Reload when the user closes the open dialog, and say nothing", async () => {
+    await start();
+    await drop("a\n", "a.txt", fakeFileHandle({ name: "a.txt" }));
+    app.sourceFileRenderer.reload.mockImplementation(async (_isCurrent, readText) => {
+      if ((await readText(new File([sjis(`${A}\n`)], "a.txt", { lastModified: 3000 }))) === null) return null;
+      return { fileName: "a.txt", fileSize: 5, lineCount: 2, language: "plaintext", updatedAtStr: "y" };
+    });
+    app.codeEdit.updateText("typed\n");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(showToast).mockClear();
+    await app.ui.reloadDocument();
+    expect([dialog.askOpen.mock.calls.length, confirm.mock.calls.length, vi.mocked(showToast).mock.calls.length]).toEqual([1, 0, 0]);
+    expect([app.codeEdit.currentText(), app.codeEdit.isDirty()]).toEqual(["typed\n", true]);
+  });
+
   it("AT-UI-81 should refuse a drop with the toast while the code document is saved (INV-54)", async () => {
     const permission = deferred<string>();
     await start({ permission: permission.promise });

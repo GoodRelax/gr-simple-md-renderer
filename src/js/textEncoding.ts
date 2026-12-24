@@ -36,7 +36,7 @@ export function hasNul(text: string): boolean {
  * Why: TextDecoder strips a BOM of its own encoding, so the decoded text starts without it.
  * @purity pure
  */
-function decodeStrict(bytes: Uint8Array, encoding: string): string | null {
+export function decodeStrict(bytes: Uint8Array, encoding: string): string | null {
   try {
     return new TextDecoder(encoding, { fatal: true }).decode(bytes);
   } catch {
@@ -197,7 +197,7 @@ function encodeWithList(text: string, list: Int32Array): { bytes: Uint8Array; un
  * Why: UTF-8 cannot write a lone surrogate; TextEncoder would put U+FFFD in its place.
  * @purity pure
  */
-function loneSurrogateLines(text: string): number[] {
+export function loneSurrogateLines(text: string): number[] {
   // Why: Most texts have none, and this pattern without the u flag is the fastest way to know.
   if (!/[\ud800-\udbff](?![\udc00-\udfff])|(?:[^\ud800-\udbff]|^)[\udc00-\udfff]/.test(text)) return [];
   const lines: number[] = [];

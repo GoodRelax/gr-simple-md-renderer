@@ -8,7 +8,8 @@ import { fakeFileAccess, fakeFileHandle, deferred, domError } from "./helpers/fa
 import type DocumentSession from "../js/classes/DocumentSession.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
 import type MarkdownFileAccess from "../js/classes/MarkdownFileAccess.ts";
-import type { DiskTarget, ReloadTarget } from "../js/classes/DocumentLifecycle.ts";
+import type { ReloadTarget } from "../js/classes/DocumentLifecycle.ts";
+import type { DiskTarget } from "../js/savingPorts.ts";
 
 // Spec: 5.14.11, 11-e, INV-54, INV-55.
 // Why: The UI steps of a save are a fake SaveSteps that records its calls, so the lifecycle runs without the UI.
@@ -55,6 +56,8 @@ function fakeSteps(documents: DocumentLifecycle, calls: string[], { confirm = tr
       then();
     }),
     getBody: vi.fn(() => (calls.push("getBody"), body)),
+    textsToSave: () => [body],
+    tellUnwritable: vi.fn(),
     confirmer: { confirmOverwrite: vi.fn().mockResolvedValue(true) },
     onFinished: vi.fn(),
   };
@@ -235,6 +238,26 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(request.location).toBe(documents.location);
     expect(request.bodyText).toBe("# Saved\n");
     expect(request.confirmer).toBe(steps.confirmer);
+  });
+
+  it.each(["saveRequested", "saveAsRequested"] as const)("AT-DLC-35 (INV-44 (8)) should start no access and write nothing at %s when UTF-8 cannot hold the body, and tell its lines", async (event) => {
+    const body = "# A\n\nx\ud83d\n";
+    const { access, documents } = setup();
+    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" })));
+    const steps = fakeSteps(documents, access.calls, { body });
+    await documents.save(event, steps);
+    expect(access.calls).toEqual(["confirmStart", "commitEdits", "getBody"]);
+    expect(steps.tellUnwritable.mock.calls).toEqual([[[3]]]);
+    expect([steps.onFinished.mock.calls.length, documents.currentSaveOperationState]).toEqual([0, "idle"]);
+  });
+
+  it("AT-DLC-36 (INV-44 (8)) should start the access after the commit, still in the press, when the open edit takes the lone surrogate away", () => {
+    const { access, documents } = setup({ permission: new Promise(() => {}) });
+    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" })));
+    const steps = { ...fakeSteps(documents, access.calls), textsToSave: () => ["x\ud83d", "x"] };
+    void documents.save("saveRequested", steps);
+    expect(access.calls).toEqual(["confirmStart", "commitEdits", "getBody", "startPermissionRequest"]);
+    expect([steps.tellUnwritable.mock.calls.length, documents.currentSaveOperationState]).toEqual([0, "writingFile"]);
   });
 
   it("AT-DLC-12 should open the save dialog with the name, and take a default target, at Save without a target and at Save as", () => {

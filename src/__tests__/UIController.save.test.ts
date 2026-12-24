@@ -100,6 +100,9 @@ function typeInEditor(text: string) {
   app.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/** Spec: INV-44 (8). */
+const LONE = "\ud83d";
+
 const isDirtyTitle = () => document.title === CONFIG.edit.titleUnsavedPrefix + BASE_TITLE;
 
 function beforeUnloadPrevented() {
@@ -203,6 +206,23 @@ describe("AT-UI-44 unrendered #editor changes are taken in before saving", () =>
     await app.ui.requestSave();
     expect(access.writes[0].text).toContain("Changed A.");
     expect(access.writes[0].text).toContain("XYZ");
+  });
+
+  it.each([
+    ["an open block", () => void openChanged("Hello", `Hello ${LONE}`)],
+    ["#editor", () => typeInEditor(app.elements.editor.value + LONE)],
+  ])("AT-UI-140 (INV-44 (8)) should tell the lines and write nothing at Save and Save as for a character in %s that UTF-8 cannot hold, and save once it is gone", async (_place, type) => {
+    await withDocument();
+    type();
+    await app.ui.requestSaveAs();
+    const line = app.orchestrator.getBody().slice(0, app.orchestrator.getBody().indexOf(LONE)).split("\n").length;
+    expect(vi.mocked(window.alert).mock.calls).toEqual([[CONFIG.messages.codeEdit.unencodable("UTF-8", line)]]);
+    await app.ui.requestSave();
+    expect(window.alert).toHaveBeenCalledTimes(2);
+    expect([access.calls, isDirtyTitle()]).toEqual([[], true]);
+    typeInEditor(app.elements.editor.value.replace(LONE, ""));
+    await app.ui.requestSave();
+    expect(access.writes).toHaveLength(1);
   });
 
   it("AT-UI-46b should keep the leading markdown fence in the saved file in the markdown view (no split, T33)", async () => {
@@ -556,7 +576,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
       app.ui.documents.finishSave({
         status: "saved",
         documentId: session.documentId,
-        session: session.withSaved(body, 3000),
+        session: session.withSaved(body, 3000, new TextEncoder().encode(body)),
         location: { fileName: "picked.md", fileHandle: picked } as DocumentLocation,
         message: M.saved("picked.md"),
       });

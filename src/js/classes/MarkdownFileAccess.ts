@@ -1,7 +1,7 @@
 import { CONFIG } from "../config.ts";
 import SaveTrace, { fileTypeOf } from "./SaveTrace.ts";
 import type { SaveTraceContext, SaveTraceEnv, SaveTraceLike } from "./SaveTrace.ts";
-import type { FileAccessPort } from "./SaveDocumentAs.ts";
+import type { FileAccessPort } from "../savingPorts.ts";
 
 // Spec: 5.14.7.
 // Why: A download's blob: URL need not be revoked at once: a minute leaves the
@@ -93,7 +93,7 @@ export default class MarkdownFileAccess implements FileAccessPort {
    */
   startSavePicker(
     suggestedName: string,
-    types: SavePickerType[] = [{ description: CONFIG.messages.edit.saveFileType, accept: { "text/markdown": [".md"] } }],
+    types: SavePickerType[] = [{ description: CONFIG.messages.edit.saveFileType, accept: { "text/markdown": [".md", ".markdown"] } }], // Why: The browser puts the type's own extension behind a name that has none of the type's.
     otherNames: string[] = [],
   ): Promise<FileSystemFileHandle> {
     let trace: SaveTraceLike | null = null;

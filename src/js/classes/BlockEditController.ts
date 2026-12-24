@@ -915,6 +915,15 @@ export default class BlockEditController {
     return this._editor !== null && !this._isEditorLeft() && this._editor.textarea.value !== this._editor.original;
   }
 
+  /**
+   * Spec: INV-44 (8).
+   * Summary: The method shall return the text of the open editor or cell, or null when none is open.
+   * @purity semi-pure-mutable
+   */
+  openText(): string | null {
+    return this._cells.openCellElement()?.textContent ?? this._editor?.textarea.value ?? null;
+  }
+
   /** @purity semi-pure-mutable */
   getSelectionRange(): TextEdit | null {
     if (!this._editor) return null;

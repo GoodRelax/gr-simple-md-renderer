@@ -49,7 +49,7 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
     expect(calls).toEqual(["notes.md"]);
     expect((await p).name).toBe("notes.md");
     // Why: The file type name that the save dialog shows comes from CONFIG (R15).
-    expect((picker.mock.calls[0][0] as SaveFilePickerOptions).types).toEqual([{ description: CONFIG.messages.edit.saveFileType, accept: { "text/markdown": [".md"] } }]);
+    expect((picker.mock.calls[0][0] as SaveFilePickerOptions).types).toEqual([{ description: CONFIG.messages.edit.saveFileType, accept: { "text/markdown": [".md", ".markdown"] } }]);
     expect(CONFIG.messages.edit.saveFileType).toBe("Markdown");
   });
 

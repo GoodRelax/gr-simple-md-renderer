@@ -127,14 +127,16 @@ export default class DocumentOpening {
   async reloadCodeFile() {
     const isShown = this.parts.orchestrator.createCodeViewCheck();
     const reader = this.parts.codeEdit?.createReloadReader() ?? null;
-    const decode: (file: File) => Promise<string> = reader ? reader.readText : (file) => file.text();
+    const decode: (file: File) => Promise<string | null> = reader ? reader.readText : (file) => file.text();
     let text = null as string | null;
     /** @purity semi-pure-mutable */
     const isStillOpen = () => isShown() && (!reader || reader.isCurrent());
     /** @purity non-pure */
     const readText = async (file: File) => {
       checkFileToOpen(file);
-      const read = checkTextToOpen(await decode(file));
+      const decoded = await decode(file);
+      if (decoded === null) return null; // Why: The user closed the open dialog, so nothing changes (INV-89 (6-l)).
+      const read = checkTextToOpen(decoded);
       /** @purity non-pure */
       return this.parts.turn.run(() => {
         // Why: Another document came while the file was read, so this reload stops, as one of the Markdown view does.
