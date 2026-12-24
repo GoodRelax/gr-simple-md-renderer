@@ -1287,3 +1287,44 @@ describe("AT-STA-31 no block stands in more than two others of its function (rev
     expect(found).toEqual([]);
   });
 });
+
+// Section: :has() on the whole page (AT-STA-32)
+
+const CSS_FILES = listFiles(resolve(here, "../css"), /\.css$/);
+const PAGE_HAS_RE = /(?:^|[\s,{}()>+~])(?:html|body|:root)(?:[.#:[][^\s,{}>+~]*)?:has\(/;
+
+/** Summary: The function shall return the selector lists outside "@media print" that put :has() on the html or the body element. */
+function pageHasSelectors(source: string): string[] {
+  const text = source.replace(/\/\*[\s\S]*?\*\//g, "");
+  const listsIn = (css: string) => [...css.matchAll(/([^{};]+)\{/g)].map(([, list]) => list.trim()).filter((list) => PAGE_HAS_RE.test(list));
+  const onPaper = listsIn(printBlocks(text));
+  return listsIn(text).filter((list) => !onPaper.includes(list));
+}
+
+describe("AT-STA-32 no rule of the screen puts :has() on the whole page (INV-86, 5.16.12)", () => {
+  it.each([
+    "body:has(.a) p { color: red }",
+    "html:has(.a), p { color: red }",
+    ":root:has(> .a) { color: red }",
+    "p, body.dark:has(.a) * { color: red }",
+    "body:not(.b):has(.a) { color: red }",
+    "@media (min-width: 1px) { body:has(.a) { color: red } }",
+  ])("AT-STA-32a should find %s", (source) => {
+    expect(pageHasSelectors(source)).toHaveLength(1);
+  });
+
+  it.each([
+    "body .a:has(.b) { color: red }",
+    ".body:has(.a) { color: red }",
+    "body.waits #preview * { color: red }",
+    "/* body:has(.a) {} */ p { color: red }",
+    "@media print { body:has(.a) p { color: red } }",
+  ])("AT-STA-32b should pass %s", (source) => {
+    expect(pageHasSelectors(source)).toEqual([]);
+  });
+
+  it("AT-STA-32c should find no such rule in src/css", () => {
+    expect(CSS_FILES.length).toBeGreaterThan(1);
+    expect(CSS_FILES.flatMap((file) => pageHasSelectors(read(file)))).toEqual([]);
+  });
+});

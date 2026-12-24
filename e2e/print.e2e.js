@@ -258,6 +258,7 @@ async function startPrintWithSlowPicture(page, text) {
   const pressedAt = await page.evaluate(() => performance.now());
   await choosePaper();
   await expect(page.locator("#paletteSaveAs")).toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#preview p").first()).toHaveCSS("cursor", "progress");
   return { release, choosePaper, pressedAt, prints: () => page.evaluate(() => window.__e2ePrints) };
 }
 
@@ -268,6 +269,7 @@ test("INV-116 (4) should open no print window when another document came during 
   release();
   const saveAs = page.locator("#paletteSaveAs");
   await expect(saveAs).not.toHaveAttribute("aria-busy");
+  await expect(page.locator("#preview p").first()).not.toHaveCSS("cursor", "progress");
   expect(await prints()).toEqual([]); // Why: The mark of the wait goes right before the window opens, so one read is enough.
   await expect(async () => {
     if (!(await saveAs.isVisible())) await page.locator("#editBtn").click();
