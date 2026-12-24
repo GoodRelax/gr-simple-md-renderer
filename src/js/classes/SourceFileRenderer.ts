@@ -340,7 +340,10 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     if (!this._isForBackground(text, language)) return this._highlightNow(text, language);
     if (this.isColoringOff(text, language)) return null;
     const ready = this._storedColorHtml(text, language);
-    if (ready !== null) return ready;
+    if (ready !== null) {
+      this._prepareForKeys(text, language);
+      return ready;
+    }
     if (this._isKnownFast(text, language)) {
       const startedAt = performance.now();
       const html = this._highlightNow(text, language);
@@ -350,7 +353,20 @@ export default class SourceFileRenderer implements CodeDrawingPort {
       return html;
     }
     this._startColoring(text, language, true);
+    this._prepareForKeys(text, language);
     return null;
+  }
+
+  /**
+   * Spec: INV-127 (7).
+   * Why: The Worker colored the whole text, so the page has not used the language yet, and the first key would wait for that.
+   * Why: It comes a typing pause later, so the editor opens as fast as without it.
+   * @purity non-pure
+   */
+  _prepareForKeys(text: string, language: string) {
+    const { highlightPauseMs, typedColorMaxChars } = this._cfg.codeEdit;
+    /** @purity non-pure */
+    setTimeout(() => this._colorizer?.prepare(language, text.slice(0, typedColorMaxChars)), highlightPauseMs);
   }
 
   /**
