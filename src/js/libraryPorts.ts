@@ -21,13 +21,13 @@ export interface MarkdownParserPort {
 /** Summary: HljsColorizer shall implement the port, in the page and in the Worker (INV-129). */
 export interface CodeColorizerPort {
   /** Summary: The method shall tell whether the library colors this language, by its name or by another name of it. */
-  knows(language: string): boolean;
+  isKnownLanguage(language: string): boolean;
   /** Summary: The method shall return the language that the text looks like, or null. */
   detect(text: string): string | null;
   /** Summary: The method shall return the text as escaped HTML with the colors, or without them and with isFailed when the library gave up. */
   color(text: string, language: string): { html: string; isFailed: boolean };
   /** Summary: The method shall tell whether the classes of a code block name a language, known or not, or no coloring. */
-  namesLanguage(block: HTMLElement): boolean;
+  hasLanguageName(block: HTMLElement): boolean;
   /** Summary: The method shall color a code block in the language that its classes name, and leave a block that it cannot color as it is. */
   colorBlock(block: HTMLElement): void;
 }

@@ -1153,7 +1153,7 @@ export default class BlockEditController {
       case "isTableSource":
         return this._editor?.blockType === "table";
       case "hasSourceRowBelow":
-        return this._sourceCellBelow() !== null;
+        return this._cellBelowOffset() !== null;
       case "canApplyTableOperation":
         return Boolean((target as TableOperationTarget | null)?.op) && this._cells.canApplyOperation((target as TableOperationTarget).op);
       case "canInsertBlock":
@@ -2265,7 +2265,7 @@ export default class BlockEditController {
    * Spec: INV-118 (6).
    * @purity semi-pure-mutable
    */
-  _sourceCellBelow(): number | null {
+  _cellBelowOffset(): number | null {
     const { textarea } = this._editor as OpenEditor;
     return MarkdownTextOps.cellBelowInSource(textarea.value, textarea.selectionEnd);
   }
@@ -2275,7 +2275,7 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _moveCaretToCellBelow() {
-    const below = this._sourceCellBelow();
+    const below = this._cellBelowOffset();
     if (below === null) return;
     (this._editor as OpenEditor).textarea.setSelectionRange(below, below);
     this._fitKeepingView(true); // Why: A caret that a program moves does not take the view with it.

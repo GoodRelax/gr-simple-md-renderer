@@ -79,7 +79,7 @@ function isLocalSrcset(srcset: string): boolean {
  * Why: SVG elements such as <image> and <feImage> load their href, while links (<a>) only navigate.
  * @purity pure
  */
-export function canAttributeFetch(node: Element, name: string, value: string): boolean {
+function canAttributeFetch(node: Element, name: string, value: string): boolean {
   if (FETCHING_ATTRS.includes(name)) return name === "srcset" ? !isLocalSrcset(value) : !isLocalUrl(value);
   if (HREFS.includes(name)) {
     return node.namespaceURI === SVG_NAMESPACE && node.nodeName.toLowerCase() !== "a" && !trimUrlWhitespace(value).startsWith("#") && !isLocalUrl(value);

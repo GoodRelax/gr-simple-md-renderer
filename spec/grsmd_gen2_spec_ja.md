@@ -320,6 +320,8 @@
 
 **改訂:** 2026-12-24 — **改行のキーのレビューの直し (INV-64 (7-c)(7-d)、INV-118 (1)、5.26.4)。** セルの終わりの改行を、確定の時に書き出さない。Shift+Enter は、カーソルの後ろの行末の空白も除く。印に見える字の前での改行を、既知の制限に足した。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-24 — **名前の監査の 2 回目と、使われないコード (付録 B.1。オーナーの裁定 JGQA 問 N4 = a。指摘の台帳の RVF-35)。** 前の監査の後に増えた名のうち、名が中身を言わない 14 個と、真偽の形でない 1 個を改める。使われない `attachBars` と `formatTime` を消し、ほかのファイルが使わない `export` を外す。動きは変わらない。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -1821,18 +1823,18 @@ classDiagram
 
     class CodeColorizerPort {
         <<port>>
-        +knows(language) boolean
+        +isKnownLanguage(language) boolean
         +detect(text) string
         +color(text, language) object
-        +namesLanguage(block) boolean
+        +hasLanguageName(block) boolean
         +colorBlock(block) void
     }
 
     class HljsColorizer {
-        +knows(language) boolean
+        +isKnownLanguage(language) boolean
         +detect(text) string
         +color(text, language) object
-        +namesLanguage(block) boolean
+        +hasLanguageName(block) boolean
         +colorBlock(block) void
     }
 
@@ -2071,7 +2073,6 @@ classDiagram
         -preview : HTMLElement
         -observer : MutationObserver
         +dispose() : void
-        +attachBars() : void
         +attachBar(container) : void
         +prepareSvg(svg) : SVGSVGElement
         +showFeedback(btn, msg, reset, ms) : void
@@ -7782,7 +7783,7 @@ public は `render` / `reload` / `recolor` / `takeMissingLibraries` / `isWaiting
 
 1. 拡張子を抽出: `fileName.slice(fileName.lastIndexOf('.')).toLowerCase()`
 2. 言語を解決: `EXT_TO_HLJS[ext] ?? EXT_TO_HLJS[fileName] ?? null`
-3. ハイライト: 言語が解決され、かつ `CodeColorizerPort` の `knows(lang)` が真の場合のみ `color(text, lang)` を使用。表の言語が無いファイル (INV-18 (3)) と、commonビルドに含まれない言語は `escapeHtml(text)` によるplaintext表示とし、`language` は `"plaintext"` を返す (INV-18 (3))。`hljs.highlightAuto()` は使用しない
+3. ハイライト: 言語が解決され、かつ `CodeColorizerPort` の `isKnownLanguage(lang)` が真の場合のみ `color(text, lang)` を使用。表の言語が無いファイル (INV-18 (3)) と、commonビルドに含まれない言語は `escapeHtml(text)` によるplaintext表示とし、`language` は `"plaintext"` を返す (INV-18 (3))。`hljs.highlightAuto()` は使用しない
 4. ハイライト済みHTMLを行に分割し、各行を `<span class="code-line">` で囲む。行境界をまたぐspanタグは閉じて再度開く処理を行う。
 5. `#codeViewBody` のみを含むHTML文字列を返す (ヘッダー、ステータスバー、キーヒントは生成しない)
 6. `{ html, lineCount, language }` オブジェクトを返す
@@ -8711,7 +8712,6 @@ async function waitForDOMStability(element, timeout = CONFIG.rendering.stability
 | `escapeHtml(str)` (`textTransforms.ts`) | `@purity pure`。`&` `<` `>` `"` `'` を実体参照にする (コードビューの plaintext、5.5) |
 | `queryAllIn(roots, selector)` | `@purity semi-pure-mutable`。1 つの根または根の配列の下の、選択子に合う要素の配列 |
 | `replaceCodeBlock(block, newElement)` | `@purity non-pure`。コードブロックの要素を (親が `pre` なら `pre` ごと) 差し替える (図の描画) |
-| `formatTime(date)` | `@purity semi-pure-immutable`。`HH:MM:SS`。製品のコードからは使わない (`utils.test.ts` だけが使う) |
 
 **見出しへのリンクの関数 (`documentAnchors.ts`。INV-126、2026-12-20):**
 
@@ -10345,7 +10345,7 @@ mermaid 13 は、文書に何も入れない。字の幅を canvas で測り、S
 番号は、コードのコメントが指す。
 
 - **(1) 動かす所:** `LibraryLoader` は、mermaid のスクリプトを、ほかのライブラリと同じに本体で動かす。main.ts の `adapters` が、`MermaidDrawer` を mermaid の代わりに置く。だから、本体のほかのコードは、掃除の前の SVG を受け取らない。
-- **(2) 遅い図の上限 (`src/js/lazy/mermaidLimits.ts` の `SLOW_KINDS`):** 次の表の図は、数百字の文でページを数秒から数十秒止める。`limitKinds()` は、venn・flowchart・json の種類の `parse` と `layout` だけを、小さい上限を持つ関数に替える。種類そのものを替えるので、図の中の図 (`mermaid X { … }`) にも効く。mermaid の `registerPlugins({ replace: true })` は使わない。種類の外に書いてある配置を失い、swimlane がレーンの無い絵になるためである。手書き風の見た目は、公開の口 `registerPlugins` で足す。1 つの図の中の全部を合わせて数える物は、`renderSync` のたびに 0 から数え直す。`secure: ["layout"]` で、図の文は配置を選べない (`swimlane` と `compass` は、ほかの種類の図でも遅い)。
+- **(2) 遅い図の上限 (`src/js/lazy/mermaidLimits.ts` の `SLOW_DIAGRAM_LIMITS`):** 次の表の図は、数百字の文でページを数秒から数十秒止める。`applyKindLimits()` は、venn・flowchart・json の種類の `parse` と `layout` だけを、小さい上限を持つ関数に替える。種類そのものを替えるので、図の中の図 (`mermaid X { … }`) にも効く。mermaid の `registerPlugins({ replace: true })` は使わない。種類の外に書いてある配置を失い、swimlane がレーンの無い絵になるためである。手書き風の見た目は、公開の口 `registerPlugins` で足す。1 つの図の中の全部を合わせて数える物は、`renderSync` のたびに 0 から数え直す。`secure: ["layout"]` で、図の文は配置を選べない (`swimlane` と `compass` は、ほかの種類の図でも遅い)。
 
 | 図 | 数える物 | 上限 | 超えた時 |
 |---|---|---|---|
@@ -10647,6 +10647,12 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | `isPastActivation`・`diagramControllersFor` | `isBeyondDragThreshold`・`enabledDiagramControls` | 2026-12-24 | `utils.ts` の名。名前の監査 (C8) |
 | `lineAnchor` | `anchorMovedToCaretLine` | 2026-12-24 | `ViewPort` の名。名前の監査 (C8) |
 | `scrolls` | `isScrollable` | 2026-12-24 | `wheelForwarding.ts` の名。名前の監査 (C8) |
+| `knows`・`namesLanguage` | `isKnownLanguage`・`hasLanguageName` | 2026-12-24 | `CodeColorizerPort` の名。名前の監査の 2 回目 |
+| `limitKinds`・`limitedLook`・`SLOW_KINDS`・`PLAIN`・`startDrawing`・`lengthOf`・`filledLength`・`withoutAliasLines` | `applyKindLimits`・`limitedHandDrawnPlugin`・`SLOW_DIAGRAM_LIMITS`・`UNLIMITED_KINDS`・`resetSpent`・`extentOf`・`filledWidthPlusHeight`・`withoutAliasTargets` | 2026-12-24 | `mermaidLimits.ts` の名。名前の監査の 2 回目 |
+| `NO_KINDS`・`WITH_INNER` | `NOT_DIAGRAM_KINDS`・`NESTED_DIAGRAM_SAMPLE` | 2026-12-24 | `openMermaid.ts` の名。名前の監査の 2 回目 |
+| `_softBreakAt` | `_editWithSoftBreak` | 2026-12-24 | `MarkdownTextOps` の名。名前の監査の 2 回目 |
+| `_sourceCellBelow` | `_cellBelowOffset` | 2026-12-24 | `BlockEditController` の名。名前の監査の 2 回目 |
+| `_askedButtons` | `_isButtonUpdateAsked` | 2026-12-24 | `UnsavedMark` の名。名前の監査の 2 回目 |
 
 ### B.2 ID の頭文字の表 (2026-12-23 追記)
 

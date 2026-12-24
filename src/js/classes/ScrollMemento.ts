@@ -22,11 +22,11 @@ export type ReadingPlace = { element: Element; anchor: ScrollAnchor; block?: Blo
 type InnerPart = { path: number[]; edge: "top" | "bottom"; offsetTop: number };
 
 // Summary: The type shall hold a block by its element and by its number among the container's children, with the top it had on screen, and for a block that began above the view what is read inside it.
-export type BlockPlace = { element: Element; index: number; count: number; offsetTop: number; inner?: InnerPart };
+type BlockPlace = { element: Element; index: number; count: number; offsetTop: number; inner?: InnerPart };
 
 // Spec: INV-132 (3).
 // Summary: The type shall hold an element with the screen position its edge is wanted at, the block around it for when the element is drawn again, and at, the scroll position the view had when it was last brought there.
-export type KeptPlace = { element: Element; edge: "top" | "bottom"; offsetTop: number; block: BlockPlace; isJump: boolean; at: number };
+type KeptPlace = { element: Element; edge: "top" | "bottom"; offsetTop: number; block: BlockPlace; isJump: boolean; at: number };
 
 type InnerPlace = { element: Element; edge: "top" | "bottom"; startsInView: boolean };
 

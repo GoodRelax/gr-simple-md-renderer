@@ -37,7 +37,7 @@ const GROW_PX = 64;
 
 // Spec: INV-86 (2), INV-127 (4), INV-130.
 // Summary: The type shall name why an edited text has no colors: "length" over the length limit, "longLine" where the colors stand off the characters of a long line, "slow" where the host turned them off for the time they take.
-export type PlainReason = "length" | "longLine" | "slow";
+type PlainReason = "length" | "longLine" | "slow";
 
 export interface CodeEditorHost {
   highlight: (text: string, language?: string | null) => string | null;

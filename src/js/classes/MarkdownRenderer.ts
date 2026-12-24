@@ -778,7 +778,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       return;
     }
     const colorizer = this.colorizer as CodeColorizerPort;
-    if (!colorizer.namesLanguage(block)) {
+    if (!colorizer.hasLanguageName(block)) {
       block.classList.add(`language-${colorizer.detect(text.slice(0, highlightDetectChars)) ?? "plaintext"}`);
     }
     // Why: The code is written again from its text, so the marks of code drawn before highlight.js had run go first (no element in it), and come back afterwards.

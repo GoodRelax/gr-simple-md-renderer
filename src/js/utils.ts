@@ -1,12 +1,6 @@
 import { CONFIG } from "./config.ts";
 import { trimUrlWhitespace } from "./urlEnds.ts";
 
-/** @purity semi-pure-immutable */
-export function formatTime(date: Date): string {
-  const pad: (n: number) => string = (n) => String(n).padStart(2, "0");
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-}
-
 /** @purity non-pure */
 export function showToast(msg: string, durationMs: number) {
   const container = document.getElementById("toastContainer");

@@ -215,7 +215,7 @@ describe("AT-HID-09 INV-101 (4): marks in the code view, every time its lines ar
 
   it("should mark the opened text, the edited text and the colors that came late, and not a U+FEFF at the text's start", async () => {
     const previewEl = document.createElement("div");
-    const colorizer = { knows: () => true, color: (text: string) => ({ html: `<span class="hljs-string">${text}</span>`, isFailed: false }) };
+    const colorizer = { isKnownLanguage: () => true, color: (text: string) => ({ html: `<span class="hljs-string">${text}</span>`, isFailed: false }) };
     const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false, vi.fn(), () => new Promise(() => {}));
     const text = `\ufeffa${ZWSP}b\nc${tags("hi")}d`;
     await renderer.render(new File(["x"], "a.py"), null, () => true, text);
