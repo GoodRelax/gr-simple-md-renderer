@@ -24,11 +24,9 @@ const REPAIRS = [
     texts: [
       ["return `${base}[${JSON.stringify(key)}]`;", "return shortId(`${base}[${JSON.stringify(key)}]`);"],
       ["return base === '' ? key : `${base}.${key}`;", "return shortId(base === '' ? key : `${base}.${key}`);"],
-      ["return `${parent}[${index}]`;", "return shortId(`${parent}[${index}]`);"],
     ],
   },
-  // Why: The other kinds make the ids of their parts from names that go through one of these three functions.
-  { file: "core/dist/parser-kit/support.js", name: "shortId", texts: [[`return (name) => ${ESCAPED}`, `return (name) => shortId${ESCAPED}`]] },
+  // Why: The other kinds make the ids of their parts from names that go through one of these two functions, but for architecture, block and radar diagrams: these keep a long name in the id of one part, and no other part repeats it (0.1 s for a name of 20,000 characters and 2,500 parts, 2026-12-24).
   { file: "shared/dist/parser/support.js", name: "shortId", texts: [[`return (name) => ${ESCAPED}`, `return (name) => shortId${ESCAPED}`]] },
   {
     file: "core/dist/parser-kit/ast.js",
@@ -61,7 +59,7 @@ export function repaired(code, id, from) {
     if (whole.split(old).length !== 2) throw new Error(`mermaid-repairs: @mermaid-js/${repair.file} does not hold this text once: ${old} (see tools/mermaidRepairs.mjs)`);
     whole = whole.replace(old, () => next);
   }
-  return `import { ${repair.name} } from ${JSON.stringify(from)};\n${whole}`;
+  return `import { ${repair.name} } from ${JSON.stringify(from)}; ${whole}`; // Why: Without a line of its own, the import moves no line of mermaid in an error or a debugger.
 }
 
 /**

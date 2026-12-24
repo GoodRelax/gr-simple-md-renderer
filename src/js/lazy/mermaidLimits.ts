@@ -36,6 +36,10 @@ type WrittenTree = {
   appendTextNode(parent: SvgNode, text: string): void;
 };
 
+// Why: The methods are changed in place (limitWriting), so mermaid's own are taken here once, however often GRSMD makes mermaid.
+const WRITTEN_TREE = Object.getPrototypeOf(treeWriter().tree) as WrittenTree;
+const UNLIMITED_WRITING = { appendElement: WRITTEN_TREE.appendElement, appendTextNode: WRITTEN_TREE.appendTextNode };
+
 /**
  * Summary: The function shall return the error of a picture that is longer than mermaid allows.
  * @purity pure
@@ -64,18 +68,16 @@ const lengthOfAttributes = (attrs: Readonly<Record<string, unknown>> = {}) => Ob
  * @purity non-pure
  */
 function limitWriting() {
-  const kind = Object.getPrototypeOf(treeWriter().tree) as WrittenTree;
-  const { appendElement, appendTextNode } = kind;
-  Object.assign(kind, {
+  Object.assign(WRITTEN_TREE, {
     /** @purity non-pure */
     appendElement(this: WrittenTree, parent: SvgNode, tag: string, attrs?: Readonly<Record<string, unknown>>) {
       noteWritten(tag.length + lengthOfAttributes(attrs));
-      return appendElement.call(this, parent, tag, attrs);
+      return UNLIMITED_WRITING.appendElement.call(this, parent, tag, attrs);
     },
     /** @purity non-pure */
     appendTextNode(this: WrittenTree, parent: SvgNode, text: string) {
       noteWritten(esc(text).length);
-      appendTextNode.call(this, parent, text);
+      UNLIMITED_WRITING.appendTextNode.call(this, parent, text);
     },
   } satisfies WrittenTree);
 }

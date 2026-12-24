@@ -32,10 +32,23 @@ export const LONG_NAMES: [string, string][] = [
   ["yaml, a name with signs", `yaml\n'${"a: ".repeat(6000)}':\n${parts(2000, (i) => `- k${i}: 1`)}`],
   ["treemap in a flowchart", within(`treemap-beta\n "${NAME}"\n${parts(1200, (i) => `  "${i}": 1`)}`)],
   ["packet", `packet-beta\n0-63999: "${"&".repeat(20_000)}"`],
+  ["packet, signs that get longer", `packet-beta\n0-9599: "${"&".repeat(5000)}"`],
   ["many packets in a flowchart", inTurn(40, () => `packet-beta\n0-6399: "${"&".repeat(1000)}"`)],
   ["zenuml", `zenuml\n"${"&".repeat(20_000)}".a() {\n${parts(450, (i) => ` b${i}()`)}\n}`],
   ["class diagram", `classDiagram\n class \`${"&".repeat(20_000)}\` {\n${parts(2800, (i) => `  +a${i}`)}\n }`],
   ["entities", `erDiagram\n "${"&".repeat(20_000)}" {\n${parts(2200, (i) => `  int a${i}`)}\n }`],
+];
+
+const LONG_KEY = `${"k".repeat(1500)}`;
+/** Summary: The table shall hold, for each place that shortens ids, a text whose ids are far longer without it. */
+export const LONG_IDS: [string, string][] = [
+  ["treemap/normalise", `treemap-beta\n "${LONG_KEY}"\n  "${LONG_KEY}"\n   "${LONG_KEY}"\n    "${LONG_KEY}": 1`],
+  ["treeview/normalise", `treeView-beta\n "${LONG_KEY}"\n  "${LONG_KEY}"\n   "${LONG_KEY}"\n    "${LONG_KEY}"`],
+  ["json/path, a plain key", `json\n{"${LONG_KEY}": {"${LONG_KEY}": 1}}`],
+  ["json/path, a key in quotes", `json\n{"${LONG_KEY} k": {"${LONG_KEY} k": 1}}`],
+  ["shared/support", `classDiagram\n class \`${LONG_KEY}${LONG_KEY}\` {\n  +a\n }`],
+  ["core/ast", `flowchart LR\n ${LONG_KEY}${LONG_KEY}`],
+  ["core/ast, a name with a sign", `flowchart LR\n ${LONG_KEY}${LONG_KEY}#a --> b`],
 ];
 
 /** Summary: The list shall hold short texts that are refused, because they would stop the page. */

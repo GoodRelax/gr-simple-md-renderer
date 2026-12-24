@@ -631,7 +631,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     root: ".",
-    execArgv: ["--import", "./tools/mermaidRepairsInNode.mjs"], // Why: Node loads mermaid for the tests, so Vite's plugin does not reach it.
+    execArgv: ["--import", new URL("./tools/mermaidRepairsInNode.mjs", import.meta.url).href], // Why: Node loads mermaid for the tests, so Vite's plugin does not reach it.
     // Agent worktrees under .claude/ hold copies of the tests; skip them.
     exclude: [...configDefaults.exclude, ".claude/**"],
     // Spec: 1.8.1, 1.8.2. The built-in JUnit reporter writes the XML report to

@@ -8,7 +8,7 @@ import { CONFIG } from "../js/config.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import { SLOW_DIAGRAM_LIMITS, filledWidthPlusHeight, isSlowJson, isSlowYaml } from "../js/lazy/mermaidLimits.ts";
 import { MERMAID_CONFIG, openMermaid } from "../js/lazy/openMermaid.ts";
-import { DRAWING_OPTIONS, DRAWN, LONG_NAMES, ORDINARY, REFUSED, composeOf, lanesOf, many, sketched, vennOf } from "./helpers/limitedDiagrams.ts";
+import { DRAWING_OPTIONS, DRAWN, LONG_IDS, LONG_NAMES, ORDINARY, REFUSED, composeOf, lanesOf, many, sketched, vennOf } from "./helpers/limitedDiagrams.ts";
 import type NearView from "../js/classes/NearView.ts";
 import type { Drawing, MermaidLibrary } from "../js/libraryPorts.ts";
 
@@ -226,6 +226,19 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
       expect(Math.max(...ids.map((id) => id.length))).toBeLessThan(1100);
       expect(real.renderSync(source, DRAWING_OPTIONS).svg).toBe(svg);
     }
+  });
+
+  it.each(LONG_IDS)("AT-MMF-38 (5.28) should keep the ids short at each place that makes them: %s", (_place, source) => {
+    const { svg } = real.renderSync(source, DRAWING_OPTIONS);
+    const ids = [...new DOMParser().parseFromString(svg, "image/svg+xml").querySelectorAll("[data-ast]")].map((part) => (part.getAttribute("data-ast") as string).length);
+    expect(Math.max(...ids)).toBeGreaterThan(900);
+    expect(Math.max(...ids)).toBeLessThan(1100);
+  });
+
+  it("AT-MMF-39 (5.28) should count a picture once, however often mermaid is made", () => {
+    const source = `packet-beta\n0-6399: "${"d".repeat(5000)}"`;
+    for (const _ of Array(20)) openMermaid();
+    expect(real.renderSync(source, DRAWING_OPTIONS).svg.length).toBeGreaterThan(1_000_000);
   });
 
   it("AT-MMF-37 (5.28) should color the part that a style names by a long path", () => {

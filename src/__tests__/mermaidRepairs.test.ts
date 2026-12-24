@@ -49,7 +49,8 @@ describe("AT-MRP the repairs of mermaid (5.28.2 (2), INV-135 (2))", () => {
   it.each(REPAIRED_FILES)("AT-MRP-05 should find every text to change in the installed %s, and stop when one is gone", (file) => {
     const code = readPackage(file);
     const whole = repaired(code, `/node_modules/${file}`, "x");
-    expect(whole).toMatch(/^import \{ (?:shortId|keptLabel) \} from "x";\n/);
+    expect(whole).toMatch(/^import \{ (?:shortId|keptLabel) \} from "x"; /);
+    expect(whole?.split("\n")).toHaveLength(code.split("\n").length);
     expect(() => repaired(whole as string, `/node_modules/${file}`, "x")).toThrow(/^mermaid-repairs: .* does not hold this text once/);
   });
 
