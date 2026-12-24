@@ -65,7 +65,9 @@ export default class HljsColorizer implements CodeColorizerPort {
    * @param classes - _classesOf
    */
   _plainLanguageOf(classes: string): string {
-    return classes.split(/\s+/).find((name) => NO_HIGHLIGHT_RE.test(name) || (name !== "" && this.isKnownLanguage(name))) ?? "";
+    /** @purity semi-pure-mutable */
+    const isLanguage = (name: string) => name !== "" && this.isKnownLanguage(name);
+    return classes.split(/\s+/).find((name) => NO_HIGHLIGHT_RE.test(name) || isLanguage(name)) ?? "";
   }
 
   /**

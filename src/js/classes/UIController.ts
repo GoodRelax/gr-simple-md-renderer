@@ -25,7 +25,6 @@ import type { ViewInputAction, ViewInputName } from "./RendererOrchestrator.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
 import type { CodeViewMeta, MarkdownLexers } from "../renderingPorts.ts";
-import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type CodeDocument from "./CodeDocument.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type { CodeEditInputEvent } from "./CodeEditController.ts";
@@ -1079,7 +1078,7 @@ export default class UIController {
    * Why: A commit, insert or undo changed the model inside the current event handler, so #editor follows at once.
    * @purity non-pure
    */
-  onModelChanged(change: { model: MarkdownBlockModel }) {
+  onModelChanged() {
     /** @purity non-pure */
     this.turn.run(() => {
       const errors = attemptEach([
