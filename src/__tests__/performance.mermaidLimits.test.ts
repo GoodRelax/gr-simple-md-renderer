@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { openMermaid } from "../js/lazy/openMermaid.ts";
-import { DRAWING_OPTIONS, DRAWN, REFUSED } from "./helpers/limitedDiagrams.ts";
+import { DRAWING_OPTIONS, DRAWN, LONG_LABELS, LONG_NAMES, REFUSED } from "./helpers/limitedDiagrams.ts";
 import type { MermaidLibrary } from "../js/libraryPorts.ts";
 
 const PERF = process.env.GRSMD_PERF === "1";
@@ -17,7 +17,7 @@ describe.runIf(PERF)("AT-PERF-15 the diagrams that would stop the page (INV-135 
     await mermaid.ready;
   });
 
-  it.each([...REFUSED, ...DRAWN])("AT-PERF-15 should end the drawing within the budget: %s", (_name, source) => {
+  it.each([...REFUSED, ...DRAWN, ...LONG_NAMES, ...LONG_LABELS])("AT-PERF-15 should end the drawing within the budget: %s", (_name, source) => {
     const start = performance.now();
     try {
       mermaid.renderSync(source, DRAWING_OPTIONS);

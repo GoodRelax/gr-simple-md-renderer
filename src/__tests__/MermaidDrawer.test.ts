@@ -1,14 +1,15 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { handDrawn } from "@mermaid-js/plugin-hand-drawn";
+import { treeWriter } from "@mermaid-js/core/svg";
 import { createMermaid } from "mermaid";
 import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
 import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
 import MermaidDrawer, { preparedSource } from "../js/classes/MermaidDrawer.ts";
 import { CONFIG } from "../js/config.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
-import { SLOW_DIAGRAM_LIMITS, filledWidthPlusHeight, isSlowJson, isSlowYaml } from "../js/lazy/mermaidLimits.ts";
+import { SLOW_DIAGRAM_LIMITS, filledWidthPlusHeight, isSlowJson, isSlowYaml, resetSpent } from "../js/lazy/mermaidLimits.ts";
 import { MERMAID_CONFIG, openMermaid } from "../js/lazy/openMermaid.ts";
-import { DRAWING_OPTIONS, DRAWN, LONG_IDS, LONG_NAMES, ORDINARY, REFUSED, composeOf, lanesOf, many, sketched, vennOf } from "./helpers/limitedDiagrams.ts";
+import { DRAWING_OPTIONS, DRAWN, LONG_IDS, LONG_LABELS, LONG_NAMES, ORDINARY, REFUSED, composeOf, inTurn, lanesOf, many, sketched, vennOf } from "./helpers/limitedDiagrams.ts";
 import type NearView from "../js/classes/NearView.ts";
 import type { Drawing, MermaidLibrary } from "../js/libraryPorts.ts";
 
@@ -22,6 +23,8 @@ const returning = (svg: string): MermaidLibrary => ({
   renderErrorSvg: () => "<svg class='error'></svg>",
   useFormulas: () => {},
 });
+const TOO_LONG_PICTURE = "The rendered SVG is longer than the limit of 4000000 characters.";
+const TOO_MUCH_TEXT = "This diagram has too much text to draw.";
 const KINDS = [
   "flowchart LR\n  A[one] -- text --> B{two}\n  subgraph S\n    C((c))\n  end\n  B -.-> C\n  style A fill:#f00",
   "sequenceDiagram\n  participant A\n  actor B\n  A->>B: hi\n  loop x\n    B-->>A: yes\n  end\n  Note over A,B: note",
@@ -214,11 +217,62 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
       reason = (error as Error).message;
     }
     expect(performance.now() - start).toBeLessThan(1000);
-    expect(["", "The rendered SVG is longer than the limit of 4000000 characters."]).toContain(reason);
+    expect(["", TOO_LONG_PICTURE, TOO_MUCH_TEXT]).toContain(reason);
+  });
+
+  it.each(LONG_LABELS)("AT-MMF-41 (5.28) should refuse in a second a diagram that lays out too much text: %s", (_name, source) => {
+    const start = performance.now();
+    expect(() => real.renderSync(source, DRAWING_OPTIONS)).toThrow(TOO_MUCH_TEXT);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it("AT-MMF-42 (5.28) should count the text of all diagrams of one drawing, and begin anew with the next one", () => {
+    const labels = (count: number) => `flowchart LR\n${many(count, (i) => ` a${i}["${"d ".repeat(1900)}"]`, "\n")}`;
+    for (const _ of Array(20)) expect(real.renderSync(labels(8), DRAWING_OPTIONS).svg).toContain("<svg");
+    const edges = (count: number) => `flowchart LR\n a -->|"${"d ".repeat(500)}"| ${many(count, (i) => `a${i}`, " & ")}`;
+    expect(real.renderSync(edges(250), DRAWING_OPTIONS).svg).toContain("<svg");
+    expect(() => real.renderSync(inTurn(4, () => edges(120)), DRAWING_OPTIONS)).toThrow(TOO_MUCH_TEXT);
+  });
+
+  it("AT-MMF-43 (5.28) should draw a label of 4,000 characters", () => {
+    for (const label of ["words ".repeat(666), "d".repeat(4000)]) expect(real.renderSync(`flowchart LR\n a["${label}"]`, DRAWING_OPTIONS).svg).toContain("<svg");
+  });
+
+  it("AT-MMF-44 (5.28) should count the names, the numbers and the texts of a picture while mermaid writes it", () => {
+    expect(() => real.renderSync(`flowchart LR\n a -->|"\`${"d\n".repeat(240)}\`"| ${many(499, (i) => `a${i}`, " & ")}`, DRAWING_OPTIONS)).toThrow(TOO_LONG_PICTURE);
+  });
+
+  it.each<[string, "polygon" | "rect", Record<string, unknown>, string]>([
+    ["a list of points", "polygon", { points: [1, 20, 3.5, 4] }, '<polygon points="1,20 3.5,4"/>'],
+    ["an empty list", "polygon", { points: [] }, '<polygon points=""/>'],
+    ["numbers and a name", "rect", { x: 10, class: "a&b" }, '<rect x="10" class="a&amp;b"/>'],
+  ])("AT-MMF-45 (5.28) should count the true length of an element with %s", (_name, tag, attributes, written) => {
+    const drawWithRoom = (room: number) => {
+      const { tree } = treeWriter();
+      resetSpent();
+      tree.appendText(tree.append(tree.root, "text"), "a".repeat(4_000_000 - "<text/>".length - room));
+      tree.append(tree.root, tag, attributes as Parameters<typeof tree.append>[2]);
+    };
+    expect(() => drawWithRoom(written.length)).not.toThrow();
+    expect(() => drawWithRoom(written.length - 1)).toThrow(TOO_LONG_PICTURE);
+    resetSpent();
+  });
+
+  it.each(["text", "tspan"] as const)("AT-MMF-46 (5.28) should not count a <%s> that is taken out again", (tag) => {
+    const { tree } = treeWriter();
+    resetSpent();
+    const parent = tag === "text" ? tree.root : tree.append(tree.root, "text");
+    const putAndTakeOut = () => {
+      const part = tree.append(parent, tag);
+      tree.appendText(part, "a".repeat(1_500_000));
+      tree.remove(part);
+    };
+    expect(() => Array.from({ length: 5 }, putAndTakeOut)).not.toThrow();
+    resetSpent();
   });
 
   it("AT-MMF-36 (5.28) should keep the ids of all parts under a long name different, and give them again in the next drawing", () => {
-    const name = "a".repeat(5000);
+    const name = "a".repeat(3000);
     for (const source of [`treemap-beta\n "${name}"\n${many(300, (i) => `  "${i}": 1`, "\n")}`, `treeView-beta\n "${name}"\n${many(300, (i) => `  "${i}"`, "\n")}`, `json\n{"${name}": {${many(300, (i) => `"k${i}": ${i}`, ", ")}}}`]) {
       const { svg } = real.renderSync(source, DRAWING_OPTIONS);
       const ids = [...new DOMParser().parseFromString(svg, "image/svg+xml").querySelectorAll("[data-ast]")].map((part) => part.getAttribute("data-ast") as string);
@@ -238,9 +292,9 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
   });
 
   it("AT-MMF-39 (5.28) should count a picture once, however often mermaid is made", () => {
-    const source = `packet-beta\n0-6399: "${"d".repeat(5000)}"`;
+    const source = `packet-beta\n0-6399: "${"&".repeat(250)}"`;
     for (const _ of Array(20)) openMermaid();
-    expect(real.renderSync(source, DRAWING_OPTIONS).svg.length).toBeGreaterThan(1_000_000);
+    expect(real.renderSync(source, DRAWING_OPTIONS).svg.length).toBeGreaterThan(300_000);
   });
 
   it("AT-MMF-40 (5.28) should give an edge between long names the style that its number or its id asks for", () => {
@@ -257,7 +311,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
   });
 
   it("AT-MMF-37 (5.28) should color the part that a style names by a long path", () => {
-    const key = "a".repeat(5000);
+    const key = "a".repeat(3000);
     expect(real.renderSync(`json\n{"${key}": {"b": {"c": 1}}}\nstyle ${key}.b fill:#123456`, DRAWING_OPTIONS).svg).toContain("#123456");
   });
 

@@ -315,13 +315,16 @@ test.describe("5.28 (6)(7): errors", () => {
       `packet-beta\n0-63999: "${signs}"`,
       `zenuml\n"${signs}".a() {\n${rows(450, (i) => ` b${i}()`)}\n}`,
     ];
-    await renderMarkdown(page, doc([folded, ...tooLong]));
+    // Why: Chromium measures letters from right to left in a time that grows with the square of the length: measured whole, these names took a second.
+    const hebrew = `treemap-beta\n${rows(9, (i) => `"${i} ${"\u05d0 ".repeat(1900)}": 1`)}`;
+    await renderMarkdown(page, doc([folded, ...tooLong, hebrew]));
     const start = Date.now();
     await drawAllDiagrams(page);
-    // Why: Without the repairs each of them takes 4 seconds to minutes; together they take about one second here.
+    // Why: Without the repairs each of them takes 4 seconds to minutes; together they take less than a second here. The second one was slow in Chromium only, which remembers the width of each text.
     expect(Date.now() - start).toBeLessThan(10_000);
     await expect(page.locator("#preview .mermaid").first().locator(".json-box")).toHaveCount(1);
-    for (let i = 1; i <= tooLong.length; i++) await expect(page.locator("#preview .mermaid").nth(i)).toContainText("longer than the limit");
+    for (let i = 1; i <= tooLong.length; i++) await expect(page.locator("#preview .mermaid").nth(i)).toContainText(/longer than the limit|too much text to draw/);
+    await expect(page.locator("#preview .mermaid").last()).not.toContainText("LIMIT");
   });
 
   test("5.28 (2) should draw, in a simpler way, what would stop the page: many aliases and huge hand-drawn shapes", async ({ context, page }) => {

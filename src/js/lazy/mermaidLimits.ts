@@ -2,7 +2,7 @@
 // Summary: The module shall give the kinds of diagrams whose time grows much faster than their text with limits of their own.
 // Why: A diagram can hold other diagrams, so the limits sit in the kinds themselves and not in a look at the first word, and what a drawing has spent is counted over all of its diagrams.
 import { LimitError, resolveLimits } from "@mermaid-js/core/limits";
-import { esc, treeWriter } from "@mermaid-js/core/svg";
+import { esc, num, treeWriter } from "@mermaid-js/core/svg";
 import { detectFlowchart } from "@mermaid-js/diagram-flowchart/language";
 import { detectYaml } from "@mermaid-js/diagram-json/language";
 import { flowchart } from "@mermaid-js/diagram-flowchart";
@@ -10,6 +10,7 @@ import { handDrawn } from "@mermaid-js/plugin-hand-drawn";
 import { json } from "@mermaid-js/diagram-json";
 import { venn } from "@mermaid-js/diagram-venn";
 import { indexRange } from "../ranges.ts";
+import { resetText } from "../mermaidRepairs.ts";
 import type { SvgNode } from "@mermaid-js/core/svg";
 import type { MermaidPlugin } from "mermaid";
 
@@ -26,7 +27,10 @@ const spent = { vennParts: 0, laneEdges: 0, handDrawnPx: 0, writtenChars: 0 };
 const UNLIMITED_KINDS = { parseVenn: venn.parse, layoutVenn: venn.layout, parseFlowchart: flowchart.parse, layoutFlowchart: flowchart.layout, parseJson: json.parse, layoutJson: json.layout };
 
 /** @purity non-pure */
-export const resetSpent = () => void Object.assign(spent, { vennParts: 0, laneEdges: 0, handDrawnPx: 0, writtenChars: 0 });
+export function resetSpent() {
+  Object.assign(spent, { vennParts: 0, laneEdges: 0, handDrawnPx: 0, writtenChars: 0 });
+  resetText();
+}
 
 // Section: the length of the picture
 
@@ -34,11 +38,16 @@ export const resetSpent = () => void Object.assign(spent, { vennParts: 0, laneEd
 type WrittenTree = {
   appendElement(parent: SvgNode, tag: string, attrs?: Readonly<Record<string, unknown>>): SvgNode;
   appendTextNode(parent: SvgNode, text: string): void;
+  remove(node: SvgNode): void;
 };
 
 // Why: The methods are changed in place (limitWriting), so mermaid's own are taken here once, however often GRSMD makes mermaid.
 const WRITTEN_TREE = Object.getPrototypeOf(treeWriter().tree) as WrittenTree;
-const UNLIMITED_WRITING = { appendElement: WRITTEN_TREE.appendElement, appendTextNode: WRITTEN_TREE.appendTextNode };
+const UNLIMITED_WRITING = { appendElement: WRITTEN_TREE.appendElement, appendTextNode: WRITTEN_TREE.appendTextNode, remove: WRITTEN_TREE.remove };
+
+// Why: A label that is a formula is written as text, and taken out again for its shapes (markedLabels.ts), so the length of each text is kept.
+const TEXT_TAGS = ["text", "tspan"];
+const textLengths = new WeakMap<WrittenTree, Map<SvgNode, number>>();
 
 /**
  * Summary: The function shall return the error of a picture that is longer than mermaid allows.
@@ -59,25 +68,48 @@ function noteWritten(length: number) {
 }
 
 /** @purity pure */
-const lengthOfAttributes = (attrs: Readonly<Record<string, unknown>> = {}) => Object.values(attrs).reduce<number>((sum, value) => sum + (typeof value === "string" ? esc(value).length : 0), 0);
+const lengthOfValue = (value: unknown): number => {
+  if (typeof value === "string") return esc(value).length;
+  if (typeof value === "number") return num(value).length;
+  if (!Array.isArray(value) || value.length === 0) return 0;
+  return value.reduce<number>((sum, item) => sum + lengthOfValue(item) + 1, -1); // Why: One character stands between two numbers.
+};
+
+/**
+ * Summary: The function shall return the length of an element without what it holds, as in <path d="..."/>.
+ * @purity pure
+ */
+const lengthOfElement = (tag: string, attrs: Readonly<Record<string, unknown>> = {}) =>
+  Object.entries(attrs).reduce<number>((sum, [name, value]) => (value === undefined ? sum : sum + ` ${name}=""`.length + lengthOfValue(value)), `<${tag}/>`.length);
 
 /**
  * Summary: The function shall make mermaid count the length of a picture while it writes it.
  * Why: Mermaid looks at the length of the finished picture, and a name that many parts repeat can make hundreds of millions of characters before that.
- * Why: Mermaid has no setting for it; every picture goes through these two methods, because GRSMD has a part that edits the tree (DiagramMath). The picture of an inner diagram is written in the same way, once, before it goes into the outer one, so what all of them write is the length of the whole.
+ * Why: Mermaid has no setting for it; every picture goes through these methods, because GRSMD has a part that edits the tree (DiagramMath). The picture of an inner diagram is written in the same way, once, before it goes into the outer one, so what all of them write is the length of the whole.
  * @purity non-pure
  */
 function limitWriting() {
   Object.assign(WRITTEN_TREE, {
     /** @purity non-pure */
     appendElement(this: WrittenTree, parent: SvgNode, tag: string, attrs?: Readonly<Record<string, unknown>>) {
-      noteWritten(tag.length + lengthOfAttributes(attrs));
-      return UNLIMITED_WRITING.appendElement.call(this, parent, tag, attrs);
+      const length = lengthOfElement(tag, attrs);
+      noteWritten(length);
+      const element = UNLIMITED_WRITING.appendElement.call(this, parent, tag, attrs);
+      if (TEXT_TAGS.includes(tag)) textLengths.set(this, (textLengths.get(this) ?? new Map<SvgNode, number>()).set(element, length));
+      return element;
     },
     /** @purity non-pure */
     appendTextNode(this: WrittenTree, parent: SvgNode, text: string) {
-      noteWritten(esc(text).length);
+      const { length } = esc(text);
+      noteWritten(length);
+      const lengths = textLengths.get(this);
+      lengths?.set(parent, (lengths.get(parent) ?? 0) + length);
       UNLIMITED_WRITING.appendTextNode.call(this, parent, text);
+    },
+    /** @purity non-pure */
+    remove(this: WrittenTree, node: SvgNode) {
+      noteWritten(-(textLengths.get(this)?.get(node) ?? 0));
+      UNLIMITED_WRITING.remove.call(this, node);
     },
   } satisfies WrittenTree);
 }

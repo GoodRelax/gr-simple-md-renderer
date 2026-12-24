@@ -3,9 +3,14 @@
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { keptLabel, shortId } from "../js/mermaidRepairs.ts";
+import { isMonotoneMeasurer } from "@mermaid-js/core/text";
+import { countingMeasurer } from "../js/countingMeasurer.ts";
+import { LONGEST_LABEL, MOST_TEXT, countText, resetText, shortId } from "../js/mermaidRepairs.ts";
 import { REPAIRED_FILES, mermaidRepairs, repaired } from "../../tools/mermaidRepairs.mjs";
 
+const TOO_MUCH_TEXT = "This diagram has too much text to draw.";
+const FONT = { family: "a", size: 10, weight: 400 };
+const PLAIN_MEASURER = { id: "x", width: (text: string) => text.length, metrics: () => ({ ascent: 1, descent: 1, lineHeight: 2 }) };
 const PACKAGES = resolve(import.meta.dirname, "../../node_modules");
 const readPackage = (file: string) => readFileSync(`${PACKAGES}/${file}`, "utf8");
 type Hook = (...args: unknown[]) => unknown;
@@ -36,22 +41,51 @@ describe("AT-MRP the repairs of mermaid (5.28.2 (2), INV-135 (2))", () => {
     for (const [start, end] of [["", ""], ["a", ""], ["", "a"]]) expect(() => encodeURIComponent(shortId(start + "\u{1f600}".repeat(1000) + end))).not.toThrow(); // Why: It throws for a half of such a character.
   });
 
-  it("AT-MRP-04 should lay a label out once for each width, but again when it holds a formula", () => {
-    const labelOf = (kind?: string) => ({ text: { lines: [[{ kind }]] } });
-    const [words, formula] = [{}, {}];
-    const fit = vi.fn((source: object, _width: number) => labelOf(source === formula ? "box" : undefined));
-    for (const width of [10, 10, 20]) keptLabel(fit, words, width);
-    expect(fit).toHaveBeenCalledTimes(2);
-    for (const width of [10, 10]) keptLabel(fit, formula, width);
-    expect(fit).toHaveBeenCalledTimes(4);
+  it("AT-MRP-04 should count a text that is measured as half of one that is laid out, and refuse a drawing above the limit and a text above that of one label", () => {
+    const width = vi.fn((text: string) => text.length);
+    const plain = { ...PLAIN_MEASURER, width };
+    const measurer = countingMeasurer(plain);
+    expect(countingMeasurer(plain)).toBe(measurer);
+    expect([measurer.id, measurer.metrics(FONT).lineHeight, measurer.width("abc", FONT, 0), isMonotoneMeasurer(measurer)]).toEqual(["x", 2, 3, true]);
+    resetText();
+    for (const _ of Array((MOST_TEXT - 1000) / 1000)) countText("a".repeat(1000));
+    countText("a".repeat(990));
+    measurer.width("a".repeat(19), FONT, 0);
+    expect(() => measurer.width("a".repeat(4), FONT, 0)).toThrow(TOO_MUCH_TEXT);
+    resetText();
+    expect(() => countText("a".repeat(LONGEST_LABEL))).not.toThrow();
+    expect(() => countText("a".repeat(LONGEST_LABEL + 1))).toThrow(TOO_MUCH_TEXT);
+    expect(() => measurer.width("a".repeat(LONGEST_LABEL + 1), FONT, 0)).toThrow(TOO_MUCH_TEXT);
+  });
+
+  it.each([
+    ["words", "abc ", 1],
+    ["Hebrew letters", "\u05d0 ", 1],
+    ["one word", "d", 1],
+    ["letters with marks", "e\u0301\u0323", 3],
+    ["emoji of two units", "\u{1f600}", 2],
+    ["families of emoji", "\u{1f468}\u200d\u{1f467}", 5],
+  ])("AT-MRP-07 should measure a text of more than 500 characters in parts, and cut none of these: %s", (_name, piece, length) => {
+    const measured: string[] = [];
+    const measurer = countingMeasurer({ ...PLAIN_MEASURER, width: (text) => measured.push(text) && text.length });
+    resetText();
+    const [short, long] = [piece.repeat(500).slice(0, 500), piece.repeat(Math.floor(LONGEST_LABEL / piece.length))];
+    expect(measurer.width(short, FONT, 0)).toBe(500);
+    expect(measured).toEqual([short]);
+    expect(measurer.width(long, FONT, 0)).toBe(long.length);
+    const parts = measured.slice(1);
+    expect(parts.join("")).toBe(long);
+    expect(Math.max(...parts.map((part) => [...part].length))).toBeLessThanOrEqual(500);
+    expect(parts.map((part) => part.length % length)).toEqual(parts.map(() => 0));
+    if (piece.endsWith(" ")) expect(parts.slice(1).map((part) => part[0])).toEqual(parts.slice(1).map(() => " "));
   });
 
   it.each(REPAIRED_FILES)("AT-MRP-05 should find every text to change in the installed %s, and stop when one is gone", (file) => {
     const code = readPackage(file);
-    const whole = repaired(code, `/node_modules/${file}`, "x");
-    expect(whole).toMatch(/^import \{ (?:shortId|keptLabel) \} from "x"; /);
+    const whole = repaired(code, `/node_modules/${file}`, () => "x");
+    expect(whole).toMatch(/^import \{ (?:shortId|countText|countingMeasurer) \} from "x"; /);
     expect(whole?.split("\n")).toHaveLength(code.split("\n").length);
-    expect(() => repaired(whole as string, `/node_modules/${file}`, "x")).toThrow(/^mermaid-repairs: .* does not hold this text once/);
+    expect(() => repaired(whole as string, `/node_modules/${file}`, () => "x")).toThrow(/^mermaid-repairs: .* does not hold this text once/);
   });
 
   it("AT-MRP-06 should stop the build and the dev server when a text or a file of mermaid is gone, and leave the other files alone", () => {

@@ -13,6 +13,7 @@ import {
   indexRange,
   lastIndexIn,
   lineStartIn,
+  mixedCodesOf,
   marksOf,
   nextMarkIn,
   occurrences,
@@ -158,6 +159,12 @@ describe("AT-IRG index ranges are half open, and one tested place moves the inde
     const points: number[][] = [];
     forEachCodePoint(text, (codePoint, index) => points.push([codePoint, index]));
     expect(points).toEqual([[0x61, 0], [0x1f600, 1], [0xd83d, 3], [0x3042, 4]]);
+  });
+
+  it("AT-IRG-16 should mix every code unit of a text into mixedCodesOf: the first, the last and their order", () => {
+    const texts = ["", "a", "ab", "ba", "bb", "aa", "abc", `a${GRINNING_FACE}`, `a${HIGH_SURROGATE}`];
+    for (const half of [0, 1]) expect(new Set(texts.map((text) => mixedCodesOf(text)[half])).size).toBe(texts.length);
+    expect(mixedCodesOf("ab")).toEqual(mixedCodesOf("ab"));
   });
 
   it("AT-IRG-12 should agree between placesOf, occurrences and countBefore, find no places that overlap, and take a start inside the text", () => {

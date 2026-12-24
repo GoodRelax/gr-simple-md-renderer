@@ -473,8 +473,8 @@ describe("AT-DGM formulas in the labels of a diagram (5.28.6, INV-135 (9))", () 
   // Why: Each of these places a formula, or the text of one, far more often than the diagram holds it.
   it.each([
     ["a label in 1,000 rows", `packet-beta\n 0-31999: "$$\\begin{array}{c}${many("\\hdashline x\\\\", 10)}\\end{array}$$"`, undefined],
-    ["marks written as numbers", `flowchart LR\n A["$$${many("x+", 240)}x$$"]\n B["${many("#57344;0#57345;", 3000)}"]`, undefined],
-    ["marks written as hexadecimal numbers", `flowchart LR\n A["$$${many("x+", 240)}x$$"]\n B["${many("&#xE000;0&#xE001;", 2600)}"]`, undefined],
+    ["marks written as numbers", `flowchart LR\n A["$$${many("x+", 240)}x$$"]\n${Array.from({ length: 20 }, (_, i) => ` B${i}["${many("#57344;0#57345;", 150)}"]`).join("\n")}`, undefined],
+    ["marks written as hexadecimal numbers", `flowchart LR\n A["$$${many("x+", 240)}x$$"]\n${Array.from({ length: 13 }, (_, i) => ` B${i}["${many("&#xE000;0&#xE001;", 200)}"]`).join("\n")}`, undefined],
     ["ids that hold the ids above them", `treemap-beta\n "$$${many("\\q", 499)}$$"\n${Array.from({ length: 4000 }, (_, i) => `  "${i}": 1`).join("\n")}`, "LIMIT"],
   ])("AT-DGM-38 should draw or refuse %s in less than 0.6 seconds, with no more than 4,000,000 characters", async (_name, source, code) => {
     mermaid.useFormulas(PORT);
