@@ -1,4 +1,5 @@
 import { CONFIG } from "./config.ts";
+import { charCodesOf } from "./ranges.ts";
 import { trimUrlWhitespace } from "./urlEnds.ts";
 
 /** @purity non-pure */
@@ -342,4 +343,12 @@ export function enabledDiagramControls(
 export function cancelFrame(id: number) {
   if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(id);
   else clearTimeout(id);
+}
+
+/**
+ * Summary: The function shall throw (atob does) on a character outside Base64.
+ * @purity pure
+ */
+export function base64Bytes(base64: string): Uint8Array<ArrayBuffer> {
+  return Uint8Array.from(charCodesOf(atob(base64)));
 }

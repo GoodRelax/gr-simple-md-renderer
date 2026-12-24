@@ -140,6 +140,13 @@ export function fixRawCellText(text: string): string {
 }
 
 /**
+ * Spec: INV-72 (d).
+ * Why: marked takes the backslash before a pipe away before it reads a cell.
+ * @purity pure
+ */
+const unescapePipes = (cell: string): string => cell.replace(/\\\|/g, "|");
+
+/**
  * Spec: INV-62, INV-63, INV-64, INV-65, INV-72, 5.14.12, INV-47, AT-STA-07, 11-c.
  * Why: AT-STA-07 allows no other file to set contentEditable.
  * Summary: The class shall do the actions that the 11-c state machine of BlockEditController decides.
@@ -276,7 +283,7 @@ export default class TableCellEditor {
   hasUncommittedChange(): boolean {
     if (this._cell === null || this.isLeft()) return false;
     const { openedMarkdown, isTextRemoved } = this._cell;
-    return this._readCell() !== openedMarkdown || (isTextRemoved && this._textToCommit() !== openedMarkdown);
+    return this._readCell() !== openedMarkdown || (isTextRemoved && this._readBody() !== openedMarkdown);
   }
 
   /**
@@ -786,7 +793,7 @@ export default class TableCellEditor {
     if (FOOTNOTE_REFERENCE.test(raw) || raw.includes(HTML_COMMENT)) return null;
     const links = this.orchestrator.getModel()?.links;
     if (this._normalizedHtml(this.renderer.inlineHtml(raw, links, this._session?.blockId)) !== element.innerHTML) return null;
-    const linkInfo = InlineRuns.linksOf(this.orchestrator.textLexers().lexInline(raw.replace(/\\\|/g, "|")));
+    const linkInfo = InlineRuns.linksOf(this.orchestrator.textLexers().lexInline(unescapePipes(raw)));
     const nodes = [...element.childNodes].map((n) => n.cloneNode(true));
     const holder = document.createElement("div");
     holder.append(...nodes);
@@ -930,16 +937,28 @@ export default class TableCellEditor {
   }
 
   /**
-   * Spec: INV-64 (7).
-   * Summary: The method shall return the cell's text without the line breaks at its end, and the text the cell opened with when only such breaks came to it.
+   * Spec: INV-64 (7), INV-67 (10).
+   * Summary: The method shall return the cell's text without the line breaks at its end, written so that marked reads what the cell shows, and the text the cell opened with when only such breaks came to it.
    * Why: Many tables end a cell with Enter, and a break at the end shows nothing, so it would go into the file unseen.
    * Why: A browser leaves a break of its own in a cell whose text was deleted, so after a deletion a break at the end is not taken for the one of the source.
    * @purity semi-pure-mutable
    */
   _textToCommit(): string {
-    const { openedMarkdown, openedBody, isTextRemoved } = this._cell as TableCellState;
-    const body = this._readBody();
-    return !isTextRemoved && body === openedBody ? openedMarkdown : body;
+    const { openedMarkdown, openedBody, isTextRemoved, kind } = this._cell as TableCellState;
+    if (!isTextRemoved && this._readBody() === openedBody) return openedMarkdown;
+    if (kind === "raw") return this._readBody();
+    return MarkdownTable.trimCell(this._writeReadable(this._bodyRuns()));
+  }
+
+  /**
+   * Spec: INV-67 (10), INV-72 (d-4).
+   * @purity semi-pure-mutable
+   */
+  _writeReadable(runs: InlineRun[]): string {
+    const { lexInline } = this.orchestrator.textLexers();
+    /** @purity semi-pure-mutable */
+    const read = (source: string) => InlineRuns.fromTokens(lexInline(unescapePipes(source)), this._colors());
+    return InlineRuns.writeReadable(runs, this._serializeOptions(), read);
   }
 
   /**
@@ -949,10 +968,19 @@ export default class TableCellEditor {
    */
   _readBody(): string {
     if ((this._cell as TableCellState).kind === "raw") return MarkdownTable.trimCell(fixRawCellText(trimTrailingRun(this._rawText(), " \t\n")));
+    return MarkdownTable.trimCell(InlineRuns.serialize(this._bodyRuns(), this._serializeOptions()));
+  }
+
+  /**
+   * Spec: INV-64 (7).
+   * Summary: The method shall return the runs of a WYSIWYG cell without the line breaks and the blanks at its end.
+   * @purity semi-pure-mutable
+   */
+  _bodyRuns(): InlineRun[] {
     const runs = this._runs();
     /** @purity pure */
     const hasContent = (run: InlineRun) => run.type !== "br" && !(run.type === "text" && MarkdownTable.trimCell(run.text) === "");
-    return MarkdownTable.trimCell(InlineRuns.serialize(runs.slice(0, runs.findLastIndex(hasContent) + 1), this._serializeOptions()));
+    return runs.slice(0, runs.findLastIndex(hasContent) + 1);
   }
 
   /**
@@ -1434,7 +1462,7 @@ export default class TableCellEditor {
    */
   _writeWysiwyg(result: InlineEdit | null): boolean {
     if (!result) return false;
-    const markdown = InlineRuns.serialize(result.runs, this._serializeOptions());
+    const markdown = this._writeReadable(result.runs);
     const cell = this._cell as TableCellState;
     const before = [...cell.element.childNodes];
     const defs = (this.orchestrator.getModel() as MarkdownBlockModel).links;

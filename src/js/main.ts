@@ -15,7 +15,8 @@ import workerSource from "grsmd-worker-source";
 import { CONFIG } from "./config.ts";
 import { applyTheme, enabledDiagramControls, isApplePlatform, showToast, waitForDOMStability } from "./utils.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
-import { KATEX_OPTIONS, lazyMath } from "./lazyMath.ts";
+import { katexFont } from "./katexFonts.ts";
+import { KATEX_OPTIONS, formulaTree, lazyMath } from "./lazyMath.ts";
 import { showEditorsOnPaper } from "./paperEditors.ts";
 import { fitTablesToPaper } from "./paperTables.ts";
 import { startScriptWorker } from "./scriptWorker.ts";
@@ -66,7 +67,8 @@ import CodeCommandPalette from "./classes/CodeCommandPalette.ts";
 import EventTurn from "./classes/EventTurn.ts";
 import type { UIElements } from "./classes/UIController.ts";
 import type { ViewPort } from "./renderingPorts.ts";
-import type { CodeColorizerPort, MermaidLibrary, PlantUmlEncoderPort } from "./libraryPorts.ts";
+import type { KatexLike } from "./lazyMath.ts";
+import type { CodeColorizerPort, FormulaPort, MermaidLibrary, PlantUmlEncoderPort } from "./libraryPorts.ts";
 
 // Section: Initialization
 
@@ -96,12 +98,29 @@ const elements = {
   copyPromptBtn: document.getElementById("copyPromptBtn"),
 } as UIElements;
 
+/**
+ * Spec: 5.28.6.
+ * Summary: The function shall give what the formulas of the diagrams are drawn with, when KaTeX has run and the file is read to its end.
+ * Why: The fonts of KaTeX stand behind KaTeX in the file (INV-81).
+ * @purity non-pure
+ */
+async function loadFormulaPort(): Promise<FormulaPort> {
+  const katex = (await libraries.get("katex")) as KatexLike;
+  /** @purity non-pure */
+  const parsed = new Promise((resolve) => document.addEventListener("DOMContentLoaded", resolve));
+  if (document.readyState === "loading") await parsed;
+  return {
+    treeOf: (tex, wrongColor, isDisplay) => formulaTree(katex, tex, wrongColor, isDisplay),
+    fontOf: (face) => katexFont(document.styleSheets, face),
+  };
+}
+
 // Summary: src/js/boot.ts shall make window.__grsmdBoot before the core runs.
 const boot = window.__grsmdBoot;
 const libraries = new LibraryLoader(boot, document, {
   adapters: {
     // Spec: 5.28.
-    mermaid: (library) => new MermaidDrawer(library as MermaidLibrary, new DompurifyDiagramSanitizer(), markdownRenderer.imageGate),
+    mermaid: (library) => new MermaidDrawer(library as MermaidLibrary, new DompurifyDiagramSanitizer(), markdownRenderer.imageGate, loadFormulaPort),
   },
 });
 

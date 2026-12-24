@@ -1,4 +1,5 @@
 import { test, expect, renderMarkdown, dropFile, settled, afterFullRender } from "./fixtures.js";
+import { lettersIn, printInFirefox } from "./firefoxPrint.js";
 
 // Spec: FS-14, INV-116.
 // Why: What fits a paper needs a real layout. The window stands for the paper here: in the print layout the page is as wide as the window, and 100vw and 100vh are the paper's in a real print.
@@ -255,10 +256,43 @@ async function startPrintWithSlowPicture(page, text) {
     await page.locator("#paletteSaveAsMenu").getByRole("button", { name: ".pdf" }).click();
     await page.locator("#palettePaperMenu").getByRole("button", { name: "A4 portrait" }).click();
   };
-  const pressedAt = await page.evaluate(() => performance.now());
+  // Why: The wait starts at the press on the paper, and the presses before it take long on a busy computer.
+  await page.evaluate(() => addEventListener("click", () => (window.__e2ePressedAt = performance.now()), true));
   await choosePaper();
+  const pressedAt = await page.evaluate(() => window.__e2ePressedAt);
   await expect(page.locator("#paletteSaveAs")).toHaveAttribute("aria-busy", "true");
   return { release, choosePaper, pressedAt, prints: () => page.evaluate(() => window.__e2ePrints) };
+}
+
+// Why: Each of these letters is in one place of the document only, so the PDF tells by its letters what was printed.
+const LETTER = { text: "\u03a9", label: "\u0416", comment: "\u0419" };
+
+for (const isPrepared of [true, false]) {
+  test(`INV-132 (6) should ${isPrepared ? "print every diagram as a picture" : "print a diagram as its source without the app's own step (the check above can fail)"}, in a PDF of Firefox`, async ({ browserName, playwright, baseURL }, info) => {
+    test.skip(browserName !== "firefox", "this print is Firefox's");
+    test.setTimeout(90_000);
+    const diagram = `\`\`\`mermaid\nflowchart TD\n  %% ${LETTER.comment}\n  A[Start ${LETTER.label}] --> B[End]\n\`\`\``;
+    const pdf = await printInFirefox({
+      executablePath: playwright.firefox.executablePath(),
+      folder: info.outputPath("firefox"),
+      url: baseURL,
+      arg: { isPrepared, text: [`Text ${LETTER.text}`, ...Array.from({ length: 30 }, (_, i) => `## Part ${i}\n\n${diagram}`)].join("\n\n") },
+      prepare: async ({ isPrepared, text }) => {
+        const until = async (isTrue) => {
+          while (!isTrue()) await new Promise((go) => setTimeout(go, 50));
+        };
+        if (!isPrepared) window.addEventListener("beforeprint", (event) => event.stopImmediatePropagation(), true);
+        await until(() => performance.getEntriesByName("grsmd-core-ready").length > 0);
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File([text], "notes.md"));
+        for (const type of ["dragover", "drop"]) document.querySelector("#preview").dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
+        await until(() => document.querySelector("#preview .mermaid > svg"));
+        if (!document.querySelector("#preview .mermaid-loading")) throw new Error("No diagram waits, so the print would show nothing");
+      },
+    });
+    const { text, label, comment } = LETTER;
+    expect(lettersIn(pdf, [text, label, comment])).toEqual(isPrepared ? [text, label] : [text, label, comment]);
+  });
 }
 
 test("INV-116 (4) should open no print window when another document came during the wait", async ({ page }) => {
@@ -301,7 +335,7 @@ for (const isAnswered of [true, false]) {
     await expect(editor).toHaveValue(`A paragraph.${typed}${more} END`);
     const [print] = await prints();
     expect(print.text).toContain(typed.trim());
-    expect(print.at - pressedAt).toBeLessThan(6000); // Why: 5 s after the press, with the time that the test takes for its two presses before.
+    expect(print.at - pressedAt).toBeLessThan(5500); // Why: The window opens 5 s after the press at the latest, and a timer of a busy page can be late.
     await expect(page.locator("#paletteSaveAs")).not.toHaveAttribute("aria-busy");
     expect(await prints()).toHaveLength(1); // Why: Without the mark of the wait no second window can come any more, so one read is enough.
     await expect(page.locator("body")).not.toHaveClass(/dark/);

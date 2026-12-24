@@ -30,3 +30,5 @@ putData(WORKER_LIBRARY_NAME, hljsSource);
 // Why: The loader adapts mermaid when it has run, so here too it runs from the text of its script.
 putData("mermaid", mermaidSource);
 boot.arrived.add("mermaid");
+// Spec: 5.28.6.
+console.info("The dev server gives KaTeX's fonts as files, so each formula in a diagram is shown as its source in red. The built page draws it.");

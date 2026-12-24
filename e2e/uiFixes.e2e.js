@@ -360,3 +360,21 @@ test("INV-51 (performance), INV-73 should keep the frame that follows a mouse mo
   console.log(`M3 mouse move frames on 1 MB (ms): median ${median.toFixed(2)}, max ${times[times.length - 1].toFixed(2)}`);
   expect(median).toBeLessThanOrEqual(MOVE_FRAME_BUDGET_MS);
 });
+
+test("INV-67 (3), INV-60 should take the bold off a part of Japanese italics at the second press, and tell a format that cannot go", async ({ page }) => {
+  const source = "\u3053*\u65e5\u672c\u8a9e\u306e\u6587*\u3067 [link](https://a.example/)";
+  await openEditMode(page, `${source}\n`);
+  await page.locator("#preview p em").click();
+  await expect(editor(page)).toBeFocused();
+  const select = (part) =>
+    editor(page).evaluate((el, text) => el.setSelectionRange(el.value.indexOf(text), el.value.indexOf(text) + text.length), part);
+  await select("\u6587");
+  await page.keyboard.press(`${MOD}+b`);
+  await expect(editor(page)).toHaveValue(source.replace("\u6587*", "****\u6587***"));
+  await page.keyboard.press(`${MOD}+b`);
+  await expect(editor(page)).toHaveValue(source);
+  await select("example");
+  await page.keyboard.press(`${MOD}+b`);
+  await expect(page.getByText("You can't use this format here.")).toBeVisible();
+  await expect(editor(page)).toHaveValue(source);
+});
