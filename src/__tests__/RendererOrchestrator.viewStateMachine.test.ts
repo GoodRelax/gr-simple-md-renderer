@@ -32,7 +32,6 @@ import type { MachineTransition, StateMachine } from "../../tools/specTables.mjs
 const UNRENDERED = "unrendered";
 const MARKDOWN = "markdown";
 const CODE = "code";
-const STATES = [UNRENDERED, MARKDOWN, CODE];
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const original = (readOriginal(root, "states").doc.stateMachines as StateMachine[]).find((m) => m.name === "viewStateMachine") as StateMachine;

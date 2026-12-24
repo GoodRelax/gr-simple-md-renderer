@@ -3023,6 +3023,7 @@
 |  | 5. セルを開いたまま、同じ表の別のセルをクリックする |
 |  | 6. セルの途中で Enter を押し、続けて Shift+Enter を押す。その後 Alt+Enter を押す |
 |  | 7. セルの末尾で Enter を押し、続けて Esc を押す |
+|  | 8. 原文の終わりに `<br>` を持つセルを開き、全部を選んで Delete を押し、Esc を押す |
 | **期待結果** | - 1 で、セルが描画されたまま編集できる (青い枠。カーソルはクリックした位置) |
 |  | - 2 で、右 / 左 / 下のセルへ移り、前のセルの変更が原文に入る (縦棒がそろう。INV-61) |
 |  | - 3 で、表の編集が終わり、パレットは残る |
@@ -3030,6 +3031,7 @@
 |  | - 5 で、前のセルが確定し、押したセルが開く |
 |  | - 6 で、Enter と Shift+Enter は、どちらもセルの中で改行する (原文では `<br>`)。Alt+Enter では何も起きない |
 |  | - 7 で、原文のセルは変わらない (終わりに `<br>` が残らない) |
+|  | - 8 で、原文のセルは空になる (`<br>` が残らない) |
 | **備考** | 要求: INV-29、INV-30、INV-62、INV-64、INV-118 (5) |
 
 ---
@@ -5672,7 +5674,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-RNG | ブロックの範囲: `MarkdownBlockModel.removeRange` / `rangeSource` (01〜08)、`RendererOrchestrator.deleteBlocks` / `readBlocksSource` (09〜13)、`BlockRangeSelection` (選択の解決、帯、押して離す、Esc、INV-45、14〜30、40、41。読むだけで表示を変えないこと 45、帯の押下で読み直すこと 46、ビューポートの近くだけの枠 47)、UIController のキーとクリップボード (31〜38)、すき間を出さないこと (39)、書き込みの失敗のトースト (25、42〜44)、ブラウザの `copy` の事象 (48、49)、Shift+Delete (50)、帯の位置の純粋な関数 `placementNearLine` (51)、選択を残したドラッグの `mouseup` の既定を止めること (52。Edge のミニメニュー)、帯の上のホイールでプレビューがスクロールし、帯と枠は残ってスクロールに付いていくこと (画素・行・ページ・Shift。Ctrl+ホイールとタッチの配置はブラウザのまま。53。AQ8 と同じ直し)、ホイールを渡す関数 `wheelScrollDelta` (純粋。ページ単位は横が要素の幅、縦が高さ) と `forwardWheel` (自分でスクロールする要素にだけ。横だけスクロールする要素も。Ctrl では渡さない) (54) | INV-74、INV-14、INV-45、INV-46、INV-48、INV-49 (試験 03)、INV-73 (試験 39・54)、INV-74 (2) (試験 53・54) | MarkdownBlockModel.removeRange.test.ts、RendererOrchestrator.edit.test.ts、BlockRangeSelection.test.ts、UIController.blockRange.test.ts、BlockGapInsert.test.ts (39)、floatingPlacement.test.ts (51)、wheelForwarding.test.ts (54)、e2e の blockRange.e2e.js (53。AT.1 の e2e の行) | 01〜54 |
 | AT-HBK | ブロック編集欄の Enter (INV-71 の結線。17: 種類の無い編集欄 (すき間、空の文書の空のブロック) の段落の行 (リスト・引用を含む) は改行の印、見出し・コード・表・HTML・打ちかけの数式の行はブラウザの改行、確定のときの後始末と行末の印も同じに働く。既存の段落のブロックの打ちかけの数式もブラウザの改行。すき間に貼った `$$␣␣` と後ろのブロックの `$$` は数式に組まない。確定の後に編集欄の字句解析のキャッシュが残らない。既存の段落・リスト・引用で、`$$` の行を含むブロックの改行を生まない空白は develop と同じに消える。すき間に貼ったリストの最後のコードの行末の空白は残る。JGQA 問 E1 = a、2026-11-13。18: 段落の Shift+Enter の前と後の文字は、同じ段落に改行の印なしで出る。19: Enter と Shift+Enter は、選んだ文字を置き換える) | INV-71、INV-70、INV-73 (5)、INV-118 | BlockEditController.hardBreak.test.ts | 01〜19 |
 | AT-TF | 表の確定の整形 (結線) | INV-61 | BlockEditController.tableFormat.test.ts | 01〜06 |
-| AT-TCE | `TableCellEditor` (セルの編集) | INV-62〜65、INV-69、INV-70、INV-72、用語集「未保存」の (b')、CON-17 (試験 37・38)、INV-118 (5) (試験 39〜41)、INV-64 (7-c)(7-d) (試験 42) | TableCellEditor.test.ts、BlockEditController.link.test.ts、e2e の tableCell.e2e.js (38。AT.1 の e2e の行) | 01〜42 |
+| AT-TCE | `TableCellEditor` (セルの編集) | INV-62〜65、INV-69、INV-70、INV-72、用語集「未保存」の (b')、CON-17 (試験 37・38)、INV-118 (5) (試験 39〜41)、INV-64 (7-c)〜(7-e) (試験 42) | TableCellEditor.test.ts、BlockEditController.link.test.ts、e2e の tableCell.e2e.js (38。AT.1 の e2e の行) | 01〜42 |
 | AT-ICO | `InvisibleCharOverlay` (20: 行の中の長い空白の並びで、行末の空白の判定が線形。21: 編集欄が写した字と余白を写す。22: タグ文字と向きを変える文字に印を付け、INV-101 (2) (b) の旗のタグ文字には付けない (2026-10-30)) | INV-70、INV-83 | InvisibleCharOverlay.test.ts | 01〜22 |
 | AT-PAL | `EditPalette` (表示、ジェスチャ、配置、キーボードを扱わないこと) | INV-32〜37、INV-53、INV-68、INV-85 (4) | EditPalette.test.ts、EditPalette.noKeyboard.test.ts、staticChecks.test.ts | 01〜41 (21・22・29 は欠番。36: Text format の 2 段と、2 段目の行内の数式・数式ボックス。37: グリップのダブルクリックで最小化・復活し、編集欄のフォーカスと選択を保つ。38: ボタン・隙間のダブルクリックと非表示の間の `dblclick` では最小化しない。39〜41: コードのモード (`setMode`、1 段 6 列、Redo と Find。INV-85 (4)、NE-2)) |
 | AT-PSM | 11-d パレットのジェスチャのステートマシン (15 の出来事 × 5 の状態、ガード、ポップオーバー。11: グリップのダブルクリックとダブルタップ (INV-68)。グリップ以外のどこを押しても組が切れる。12: 処理が例外を投げたら idle に戻り、次のタッチが効く (台帳の RVF-72)) | 11-d、INV-133 (試験 12) | EditPalette.stateMachine.test.ts | (族の名前) と 10〜12 |
@@ -5807,7 +5809,7 @@ AT の ID の無い試験も `npm test` の全件に含まれる。2026-10-29 �
 
 ### AT.4 e2e (Playwright)
 
-WebKit のプロジェクトだけ、失敗した試験を 1 回だけやり直す (`playwright.config.js` の `retries: 1`)。負荷の高いときに WebKit の描画が止まり、クリックが「stable」の待ちで時間切れになることがあるため (develop でも同じ。UI の直しのレビューの L8)。やり直して通ったものは "flaky" と出るので、その数を毎回の記録に書く。
+失敗した試験は、どのブラウザーでもやり直さない (`playwright.config.js` の `retries: 0`。BOSS の決定 2026-12-24、指摘の台帳の RVF-76)。前は WebKit だけ 1 回やり直していたので、時々落ちる試験が隠れた。
 
 | ファイル (`e2e/`) | 確かめること | 主な PRT |
 | --- | --- | --- |
@@ -5825,7 +5827,7 @@ WebKit のプロジェクトだけ、失敗した試験を 1 回だけやり直�
 | themeChoice.e2e.js | 後から頼んだ配色が残る (11-m)。OS が暗い時の空の文書の Mermaid の図の色、ドロップした `.md` とコードのファイル・Reload・highlight.js を待つ間の `l` / `d`、その間の [Clear] | PRT-B01、PRT-C01 |
 | uiFixes.e2e.js | UI の直し: Esc で反映して Ctrl+Z / Redo、ポップオーバー → ブロック → パレットの Esc の順 (D9)、編集欄の中の Redo はブラウザ (M5)、IME の変換中の Esc (Chromium)、Undo / Redo の単位、表の原文の Enter / Shift+Enter、文字色、すき間からの挿入 (マウスとタッチ)、点線の上のホイールでスクロールし、図の上の Ctrl+ホイールはズームのまま (AT-GAP-03 / 04、裁定 AQ8)、Pixel 7 の上部バーの上ではすき間が反応しない (M1、Chromium)、1 MB でマウスの移動 1 回の処理 (M3。`GRSMD_PERF=1`、Chromium) | PRT-Y01、Y03 (M5 の部分)、Y05〜Y08、PRT-U05 |
 | blockRange.e2e.js | ブロックの範囲: マウスのドラッグで枠と帯 (選択の下)、[削除] / Delete / Backspace、Undo / Redo、Ctrl+C / Ctrl+X と帯の [カット] / [コピー] の原文 (Chromium は本物のクリップボードも)、✓、表・コード・リスト・図を含む範囲、Ctrl+A と Delete (INV-49)、Esc の順、すき間の「+」を出さない、編集モードの外ではブラウザのまま、`#editor` の未描画の変更 (INV-45)、帯の上下の位置 (下に場所の無い段落で必ず上)、ブラウザの `copy` の事象 (メニュー・吹き出しのコピー) も原文、Shift+Delete、タッチのタップ、1 MB の Ctrl+A の後のフレーム (50 ms) と全部の削除の時間 (300 ms)、1 MB でマウスのドラッグが選択を広げる 1 フレームが 4 ms 以内 (INV-74 (性能) (a)、INV-73) (時間の試験はどれも `GRSMD_PERF=1`、Chromium)、帯の上のホイールでプレビューがスクロールし、帯と枠が付いていく (AT-RNG-53。INV-74 (2))。テストの名は確かめる INV-74 の細目を持つ | PRT-Z01〜Z07 |
-| enterKeys.e2e.js | 改行のキー (INV-118): 段落・引用・入れ子のリスト・コード・空の文書・すき間の Enter と Shift+Enter、Undo 1 回、IME の変換中の印を持つキー、セルの Enter・Shift+Enter・主 + Enter、セルの終わりの改行、表の原文の 主 + Enter と画面の追従。Chromium・WebKit・Firefox | PRT-X01、PRT-X20、PRT-Y07 |
+| enterKeys.e2e.js | 改行のキー (INV-118): 段落・引用・入れ子のリスト・コード・空の文書・すき間の Enter と Shift+Enter、Undo 1 回、IME の変換中の印を持つキー、セルの Enter・Shift+Enter・主 + Enter、セルの終わりの改行 (前からの `<br>` を残す時と消す時)、表の原文の 主 + Enter と画面の追従。Chromium・WebKit・Firefox | PRT-X01、PRT-X20、PRT-Y07 |
 | tableCell.e2e.js | セルの入力と Tab、Esc (反映)・Shift+Enter・Ctrl+Z、原文のセルと表のつまみ、編集モードの外のダブルクリック、`#editor` と開いているセルのスペル検査が切れ、閉じたセルが前の値に戻る (CON-17。AT-TCE-38)、表の時間の試験 (`GRSMD_PERF=1`、Chromium だけ) | PRT-X01〜03、PRT-X08、PRT-X14、PRT-X21、PRT-X23 |
 | editModeScroll.e2e.js | 編集モードの出入りで読んでいる位置を保つ (マウスとタッチ) | PRT-X08 |
 | link.e2e.js | リンクを貼る・外す | PRT-X18 |

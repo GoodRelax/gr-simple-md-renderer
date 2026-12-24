@@ -16,7 +16,7 @@ import MarkedParser from "../js/classes/MarkedParser.ts";
 import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
-import { applyTheme, waitForDOMStability } from "../js/utils.ts";
+import { applyTheme } from "../js/utils.ts";
 import { makeLexer } from "./helpers/samples.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
 import { fakeFileHandle } from "./helpers/fakeFs.ts";

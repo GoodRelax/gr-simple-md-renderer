@@ -426,5 +426,5 @@ export function planBaseline(
   if (mode === "create") {
     return baseline === null ? { write: lowerBaseline(current, current), error: null } : { write: null, error: `create refuses to replace the baseline JSON; lower it with ${envName}=update` };
   }
-  return { write: null, error: null };
+  return { write: null, error: mode ? `${envName} takes update or create, not "${mode}"` : null };
 }

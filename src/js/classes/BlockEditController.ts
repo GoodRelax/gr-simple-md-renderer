@@ -1522,7 +1522,7 @@ export default class BlockEditController {
     const plan = this._insertPlans.get(target);
     let at: Parameters<RendererOrchestrator["insertBlock"]>[1] = { afterBlockId: this._lastOpenedBlockId };
     if (committed && plan) {
-      const { lexBlocks } = this._textLexers();
+      const { lexBlocks } = this.orchestrator.textLexers(); // Why: The editor is closed, so its kept lexing (_textLexers) would hold a text that nobody asks for again.
       at = {
         offset: committed.start + MarkdownTextOps.insertOffset(committed.text, plan as { kind: string; line: number }),
         removeBefore: MarkdownTextOps.lineEndBreakLength(committed.text, plan as { kind: string; line: number }, lexBlocks),

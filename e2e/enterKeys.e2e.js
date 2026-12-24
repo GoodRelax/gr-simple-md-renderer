@@ -31,6 +31,9 @@ async function caretBehind(page, mark) {
   }, mark);
 }
 
+/** Summary: The function shall return the source of the first cell of the first body row. */
+const cellSource = async (page) => (await page.locator("#editor").inputValue()).split("\n")[2].split("|")[1].trim();
+
 /** Summary: The function shall return the offset of the caret as the text before it and the text behind it. */
 const aroundCaret = (page) =>
   editor(page).evaluate((el) => [el.value.slice(0, el.selectionStart), el.value.slice(el.selectionEnd)]);
@@ -147,6 +150,38 @@ test("INV-64 (7-c) should write no break that Enter left at the end of a cell, a
     await expect(page.locator("#editor")).toHaveValue(expected);
   }
 });
+
+const LINK = "[ab](https://example.com/)";
+const REMOVALS = [
+  ["<br>", ["Delete"], ""],
+  ["ab<br>", ["a", "b"], "ab"],
+  ["ab<br>", ["Delete", "a", "b"], "ab"],
+  [`${LINK}<br>`, ["Delete"], ""],
+];
+for (const [source, keys, expected] of REMOVALS) {
+  test(`INV-64 (7-e) should drop the break at the end of a cell with ${source} after Ctrl+A and ${keys.join(" ")}`, async ({ page }) => {
+    await openEditMode(page, `| A | B |\n| --- | --- |\n| ${source} | y |\n`);
+    await cell(page, 1, 0).click({ position: { x: 3, y: 3 } });
+    await page.keyboard.press(`${PRIMARY}+a`);
+    for (const key of keys) await page.keyboard.press(key);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => cellSource(page)).toBe(expected);
+  });
+}
+
+for (const source of ["<br>", "ab<br>", `${LINK}<br>`]) {
+  test(`INV-64 (7-d) should leave ${source} as it is when the cell is only opened, or got an Enter at its end`, async ({ page }) => {
+    await openEditMode(page, `| A | B |\n| --- | --- |\n| ${source} | y |\n`);
+    for (const keys of [[], ["End", "Enter"]]) {
+      await cell(page, 1, 0).click({ position: { x: 3, y: 3 } });
+      await expect(cell(page, 1, 0)).toHaveClass(/grsmd-cell-editing/);
+      for (const key of keys) await page.keyboard.press(key);
+      await page.keyboard.press("Escape");
+      await expect(cell(page, 1, 0)).not.toHaveClass(/grsmd-cell-editing/);
+      await expect.poll(() => cellSource(page)).toBe(source);
+    }
+  });
+}
 
 test("INV-118 (6), INV-40 should bring the caret's line into view as the key goes down a source longer than the view", async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 500 });
