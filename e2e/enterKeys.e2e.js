@@ -250,3 +250,16 @@ test("INV-118 (6) should go down the column of a table's source over the delimit
   await expect(editor(page)).toHaveCount(0);
   await expect(page.locator("#preview table tr")).toHaveCount(3);
 });
+
+for (const [name, keys] of [["Enter", "Enter"], ["Shift+Enter", "Shift+Enter"]]) {
+  test(`INV-71 (1-g) should keep the formats of a paragraph when ${name} is pressed right behind the color tag it starts with`, async ({ page }) => {
+    const source = '<span style="color: #CF222E">red</span> and **bold**';
+    await openAt(page, `${source}\n`, (p) => p.locator("#preview p"), "#CF222E\">");
+    await page.keyboard.press(keys);
+    await page.keyboard.type("x");
+    await expect(editor(page)).toHaveValue(`\n${source.replace(">red", ">xred")}`);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#preview p strong")).toHaveText("bold");
+    await expect(page.locator("#preview p")).toHaveText("xred and bold");
+  });
+}
