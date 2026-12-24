@@ -10,6 +10,7 @@ import {
   requestDroppedHandle,
   isLaunchBlock,
   isOtherField,
+  isTextDragOverField,
   canPasteStartDocument,
   readGrsmdUrl,
   readLaunchBlock,
@@ -51,10 +52,13 @@ function nearestScript(element: Element | null): Element | null {
  */
 function catchEarlyInput(doc: Document, boot: Pick<GrsmdBoot, "early">): () => void {
   /** @purity non-pure */
-  const onDragOver = (e: DragEvent) => e.preventDefault();
+  const onDragOver = (e: DragEvent) => {
+    if (!isTextDragOverField(e)) e.preventDefault();
+  };
 
   /** @purity non-pure */
   const onDrop = (e: DragEvent) => {
+    if (isTextDragOverField(e)) return;
     e.preventDefault();
     const file = e.dataTransfer?.files?.[0];
     if (!file) return;
@@ -138,6 +142,7 @@ function takeLaunchBlock(win: Window, boot: Pick<GrsmdBoot, "early" | "grsmdUrl"
     console.warn("GRSMD: the launch file could not be read.");
     return;
   }
-  // Spec: INV-105.
-  boot.early = { kind: "drop", file: new win.File([launched.bytes], launched.name), handlePromise: null, launchPath: launched.path };
+  const { bytes, name, path, lastModified } = launched;
+  const file = new win.File([bytes], name, lastModified === null ? {} : { lastModified });
+  boot.early = { kind: "drop", file, handlePromise: null, launchPath: path, lastModified }; // Spec: INV-105, INV-104 (1).
 }

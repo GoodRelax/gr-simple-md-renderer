@@ -144,12 +144,14 @@ function Find-LaunchSlot([byte[]]$Html) {
 <#
 .SYNOPSIS
 The launch block for a file: its leaf name, its full path (for GRSMD's
-[Save], main spec INV-105), the URL of GRSMD.html (for GRSMD's [New Tab],
-main spec INV-125; left out when empty) and its bytes, all in Base64 (spec
+[Save], main spec INV-105), its last write time (the milliseconds since
+1970-01-01 UTC, for the file information of GRSMD, main spec INV-104), the URL
+of GRSMD.html (for GRSMD's [New Tab], main spec INV-125; left out when empty)
+and its bytes. The name, the path, the URL and the bytes are in Base64 (spec
 5.3).
 @purity pure
 #>
-function New-LaunchBlock([string]$Name, [string]$FullPath, [string]$GrsmdUrl, [byte[]]$Bytes) {
+function New-LaunchBlock([string]$Name, [string]$FullPath, [long]$LastModified, [string]$GrsmdUrl, [byte[]]$Bytes) {
     $nameBase64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($Name))
     $pathBase64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($FullPath))
     $bytesBase64 = [Convert]::ToBase64String($Bytes)
@@ -157,7 +159,7 @@ function New-LaunchBlock([string]$Name, [string]$FullPath, [string]$GrsmdUrl, [b
     if ($GrsmdUrl) {
         $urlAttribute = " data-grsmd-url=`"$([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($GrsmdUrl)))`""
     }
-    return "<script type=`"text/plain`" id=`"$LaunchBlockId`" data-name=`"$nameBase64`" data-path=`"$pathBase64`"$urlAttribute>$bytesBase64</script>"
+    return "<script type=`"text/plain`" id=`"$LaunchBlockId`" data-name=`"$nameBase64`" data-path=`"$pathBase64`" data-last-modified=`"$LastModified`"$urlAttribute>$bytesBase64</script>"
 }
 
 <#
@@ -300,7 +302,10 @@ if (-not $NoStart -and $KeepSeconds -lt $MinBrowserKeepSeconds) {
 $targetPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
 if (Test-Path -LiteralPath $targetPath -PathType Container) { Stop-Launch "Not a file: $targetPath" }
 if (-not (Test-Path -LiteralPath $targetPath -PathType Leaf)) { Stop-Launch "File not found: $targetPath" }
-$targetSize = (Get-Item -LiteralPath $targetPath).Length
+$targetItem = Get-Item -LiteralPath $targetPath
+$targetSize = $targetItem.Length
+# Read before the bytes: a file written in between shows an older time, not a newer one.
+$targetTime = [DateTimeOffset]::new($targetItem.LastWriteTimeUtc).ToUnixTimeMilliseconds()
 if ($targetSize -gt $MaxBytes) { Stop-Launch "The file is larger than 5 MB ($targetSize bytes): $targetPath" }
 try {
     $targetBytes = [System.IO.File]::ReadAllBytes($targetPath)
@@ -349,7 +354,7 @@ try {
         }
         $deleteAt = [DateTime]::UtcNow.AddSeconds($KeepSeconds)
         $candidate = Join-Path $tempFolder (New-CopyName $deleteAt ([Guid]::NewGuid().ToString('N')))
-        $block = New-LaunchBlock ([System.IO.Path]::GetFileName($targetPath)) $targetPath (Get-FileUrl $grsmdFile) $targetBytes
+        $block = New-LaunchBlock ([System.IO.Path]::GetFileName($targetPath)) $targetPath $targetTime (Get-FileUrl $grsmdFile) $targetBytes
         Write-LaunchCopy $candidate $grsmdBytes $slotAt $block
         $copyPath = $candidate
     } catch {

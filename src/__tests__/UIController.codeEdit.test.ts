@@ -19,6 +19,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 }));
 
 import { showToast, showActionToast } from "../js/utils.ts";
+import { formatDateTime } from "../js/textTransforms.ts";
 import { CONFIG } from "../js/config.ts";
 import { encodeText } from "../js/textEncoding.ts";
 import { setupApp, dropEvent, settle, BASE_TITLE } from "./helpers/appStack.ts";
@@ -73,7 +74,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     expect(dialog.askOpen).toHaveBeenCalledTimes(1);
     expect(app.sourceFileRenderer.render.mock.calls[0][3]).toBe(`x = "${A}"\n`);
     expect(bodyView()).toBe("view-code");
-    expect(app.elements.fileInfo.textContent).toBe("a.py  |  1 lines  |  0.01 KB\nUpdated: x  |  Shift_JIS  |  CRLF");
+    expect(app.elements.fileInfo.textContent).toBe(`a.py  |  1 lines  |  0.01 KB\nUpdated: ${formatDateTime(1000)}  |  Shift_JIS  |  CRLF`);
   });
 
   it("AT-UI-76 should show no dialog for valid UTF-8, and say UTF-8 BOM / LF in the file info", async () => {
@@ -81,7 +82,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     await drop(Uint8Array.from([0xef, 0xbb, 0xbf, 0x61, 0x0a]), "a.py");
     expect(dialog.askOpen).not.toHaveBeenCalled();
     expect(app.sourceFileRenderer.render.mock.calls[0][3]).toBe("a\n");
-    expect(app.elements.fileInfo.textContent).toBe("a.py  |  1 lines  |  0.01 KB\nUpdated: x  |  UTF-8 BOM  |  LF");
+    expect(app.elements.fileInfo.textContent).toBe(`a.py  |  1 lines  |  0.01 KB\nUpdated: ${formatDateTime(1000)}  |  UTF-8 BOM  |  LF`);
   });
 
   it("AT-UI-77 should keep the Markdown document, and ask and draw nothing, when the open dialog is canceled", async () => {
@@ -144,7 +145,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     confirm.mockReturnValue(true);
     await app.ui.reloadDocument();
     expect([app.codeEdit.currentText(), app.codeEdit.isDirty(), dialog.askOpen.mock.calls.length]).toEqual([`${A}${A}\n`, false, 1]);
-    expect(app.elements.fileInfo.textContent).toBe("a.txt  |  2 lines  |  0.00 KB\nUpdated: y  |  Shift_JIS  |  LF");
+    expect(app.elements.fileInfo.textContent).toBe(`a.txt  |  2 lines  |  0.00 KB\nUpdated: ${formatDateTime(3000)}  |  Shift_JIS  |  LF`);
   });
 
   it("AT-UI-81 should refuse a drop with the toast while the code document is saved (INV-54)", async () => {
@@ -184,7 +185,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     app.ui.unsavedMark.askMark();
     await app.ui.requestSaveAs();
     expect(app.sourceFileRenderer.retarget.mock.calls[0][1]).toBe(picked);
-    expect(app.elements.fileInfo.textContent).toBe("b.py  |  1 lines  |  0.00 KB\nUpdated: x  |  UTF-8  |  LF");
+    expect(app.elements.fileInfo.textContent).toBe(`b.py  |  1 lines  |  0.00 KB\nUpdated: ${formatDateTime(2000)}  |  UTF-8  |  LF`);
     expect(document.title).toBe(BASE_TITLE);
     expect(showToast).toHaveBeenCalledWith(CONFIG.messages.edit.saved("b.py"), CONFIG.codeView.toastDurationMs);
   });

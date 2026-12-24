@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { leaveCode } from "./codeDocuments.ts";
 import { fakeDrawer } from "./fakeDrawer.ts";
 import type { Mock } from "vitest";
 import { Marked } from "marked";
@@ -322,7 +323,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   };
   app.teardown = () => {
     dispose();
-    ui.codeEdit?.close(); // Why: The code editor's typing pause must not fire into the next test.
+    if (ui.codeEdit) leaveCode(ui.codeEdit); // Why: The code editor's typing pause must not fire into the next test.
     ui.blockEdit.dispatch("documentCleared");
     ui.palette.hide();
     app.paletteRoot()?.remove();

@@ -28,6 +28,19 @@ export function canPasteStartDocument(editorValue: string, text: string): boolea
 }
 
 /**
+ * Spec: INV-21 (17).
+ * Summary: The function shall return true for a drag that carries no file over a text field of the page, which the browser handles itself: it moves the text.
+ * Why: Over the rest of the page the browser is stopped as for a file, because it would leave the page for a dropped link.
+ * @purity semi-pure-immutable
+ */
+export function isTextDragOverField(e: DragEvent): boolean {
+  const drag = e.dataTransfer;
+  const hasFile = Boolean(drag?.types?.includes("Files") || drag?.files?.length);
+  const field = (e.target as Partial<Element> | null)?.tagName;
+  return !hasFile && (field === "TEXTAREA" || field === "INPUT");
+}
+
+/**
  * Spec: CON-01.
  * Why: The handle is asked for at once, inside the drop, and a handle that cannot be had is caught here, so
  * that the awaits before it is used leave no rejection unhandled.
@@ -61,17 +74,19 @@ export function isLaunchBlock(element: Element | null, head: HTMLHeadElement | n
 
 /**
  * Spec: INV-105.
- * Summary: The function shall return the name (data-name), the full path on the PC (data-path, for [Save]) and the bytes (the text), all Base64, or null when one cannot be decoded or the name is empty.
- * Why: A block without data-path comes from an older launcher and gives the path null.
+ * Summary: The function shall return the name (data-name), the full path on the PC (data-path, for [Save]) and the bytes (the text), all Base64, and the time of the file (data-last-modified, in ms), or null when one cannot be decoded or the name is empty.
+ * Why: A block without data-path or data-last-modified comes from an older launcher and gives null for it.
  * @purity semi-pure-immutable
  */
-export function readLaunchBlock(block: Element): { name: string; path: string | null; bytes: Uint8Array<ArrayBuffer> } | null {
+export function readLaunchBlock(block: Element): { name: string; path: string | null; bytes: Uint8Array<ArrayBuffer>; lastModified: number | null } | null {
   try {
     const name = textFromBase64(block.getAttribute("data-name") ?? "");
     if (name === "") return null;
     const pathText = block.getAttribute("data-path");
     const path = pathText === null ? null : textFromBase64(pathText) || null;
-    return { name, path, bytes: base64Bytes(block.textContent ?? "") };
+    const time = block.getAttribute("data-last-modified") ?? "";
+    const lastModified = /^\d{1,15}$/.test(time) ? Number(time) : null;
+    return { name, path, bytes: base64Bytes(block.textContent ?? ""), lastModified };
   } catch {
     return null;
   }

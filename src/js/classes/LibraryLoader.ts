@@ -29,13 +29,14 @@ type Waiter = { promise: Promise<Library>; resolve: (library: Library) => void; 
 
 /**
  * Spec: INV-81 (4).
- * Summary: The value shall hold the last drop or paste made before the core ran.
+ * Summary: The value shall hold the last drop or paste made before the core ran, with lastModified null for a file whose time the launcher did not give.
  */
 export type EarlyInput = {
   kind: "drop";
   file: File;
   handlePromise: Promise<FileSystemHandle | null> | null;
   launchPath?: string | null;
+  lastModified?: number | null;
 } | { kind: "paste"; text: string };
 
 /**

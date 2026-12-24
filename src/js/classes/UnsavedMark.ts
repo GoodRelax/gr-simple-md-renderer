@@ -88,16 +88,20 @@ export default class UnsavedMark {
 
   /**
    * Spec: INV-50.
-   * Summary: The method shall put no file name in the title.
+   * Summary: The method shall put no file name in the title, and call a document that no file holds yet "not saved" in the palette.
    * @purity non-pure
    */
   _showDirtyMark(isCodeTyping: boolean) {
     const dirty = this.isDirty(isCodeTyping);
     document.title = dirty ? CONFIG.edit.titleUnsavedPrefix + this._baseTitle : this._baseTitle;
     const m = CONFIG.messages.edit;
-    const name = this.parts.documents.fileName();
+    const { documents } = this.parts;
+    const name = documents.fileName();
     let status = "";
-    if (this.parts.documents.hasSession()) status = dirty ? m.statusUnsaved(name) : m.statusSaved(name);
+    if (documents.hasSession()) {
+      const statusUnchanged = documents.location ? m.statusSaved : m.statusNoFile;
+      status = dirty ? m.statusUnsaved(name) : statusUnchanged(name);
+    }
     else if (this.parts.codeEdit?.hasDocument()) {
       const codeName = this.parts.codeEdit.fileName();
       status = dirty ? m.statusUnsaved(codeName) : m.statusSaved(codeName);

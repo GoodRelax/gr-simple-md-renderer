@@ -10,6 +10,17 @@ export function openCode(ctrl: CodeEditController, codeDocument: CodeDocument, f
   ctrl.noteFile();
 }
 
+/** Summary: The function shall read a file as a drop does. */
+export async function readCode(ctrl: CodeEditController, file: File): Promise<CodeDocument | null> {
+  return ctrl.read(file, new Uint8Array(await file.arrayBuffer()), file.lastModified);
+}
+
+/** Summary: The function shall leave the code document as [Clear] and a Markdown document do. */
+export function leaveCode(ctrl: CodeEditController) {
+  ctrl.takeDocument(ctrl.prepareDocument(null, { fileHandle: null, fullPath: null }));
+  ctrl.letEditorGo();
+}
+
 /** Summary: The function shall make the document that a Reload read the current one, unless the reload went stale. */
 export function takeReloaded(ctrl: CodeEditController, reader: ReturnType<CodeEditController["createReloadReader"]>) {
   const next = reader.next();

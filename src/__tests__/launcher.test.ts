@@ -119,10 +119,10 @@ async function runAndTakeCopy(shell: string, dir: string, args: string[], cwd = 
   return { name: names[0], copy, stdout };
 }
 
-/** Summary: The function shall give the launch block of a copy as [name, bytes, full path, URL of GRSMD.html]. */
+/** Summary: The function shall give the launch block of a copy as [name, bytes, full path, URL of GRSMD.html, time of the file]. */
 function blockOf(copyText: string) {
-  const m = new RegExp(`<script type="text/plain" id="${LAUNCH_BLOCK_ID}" data-name="([A-Za-z0-9+/=]*)" data-path="([A-Za-z0-9+/=]*)"(?: data-grsmd-url="([A-Za-z0-9+/=]*)")?>([A-Za-z0-9+/=]*)</script>`).exec(copyText) as RegExpExecArray;
-  return [Buffer.from(m[1], "base64").toString("utf8"), Buffer.from(m[4], "base64"), Buffer.from(m[2], "base64").toString("utf8"), m[3] === undefined ? null : Buffer.from(m[3], "base64").toString("utf8")] as const;
+  const m = new RegExp(`<script type="text/plain" id="${LAUNCH_BLOCK_ID}" data-name="([A-Za-z0-9+/=]*)" data-path="([A-Za-z0-9+/=]*)" data-last-modified="(\\d+)"(?: data-grsmd-url="([A-Za-z0-9+/=]*)")?>([A-Za-z0-9+/=]*)</script>`).exec(copyText) as RegExpExecArray;
+  return [Buffer.from(m[1], "base64").toString("utf8"), Buffer.from(m[5], "base64"), Buffer.from(m[2], "base64").toString("utf8"), m[4] === undefined ? null : Buffer.from(m[4], "base64").toString("utf8"), Number(m[3])] as const;
 }
 
 describe("the launcher file (NFR-L02, NFR-L05, FR-L14, spec 4.4)", () => {
@@ -284,6 +284,15 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
     expect(decodedName).toBe("a[1].md");
     expect(decodedBytes.toString("utf8")).toBe("# A\n");
     expect(decodedPath).toBe(join(dir, "a[1].md"));
+  }, RUN_TIMEOUT);
+
+  it("AT-LAUNCH-58 should write the last write time of the file in milliseconds (FR-L36)", async () => {
+    const dir = setUp();
+    writeFileSync(join(dir, "a.md"), "# A\n");
+    const time = Date.UTC(2020, 0, 2, 3, 4, 5, 678);
+    utimesSync(join(dir, "a.md"), new Date(time), new Date(time));
+    const taken = await runAndTakeCopy(shell, dir, ["a.md"]);
+    expect(blockOf(taken.copy.toString("latin1"))[4]).toBe(time);
   }, RUN_TIMEOUT);
 
   it("AT-LAUNCH-52 should write the file: URL of the GRSMD.html it copied, also from -GrsmdPath, and nothing of it elsewhere (FR-L33)", async () => {

@@ -1,5 +1,6 @@
 import { CONFIG } from "../config.ts";
 import { hasCodeOutline, buildCodeOutline } from "../codeOutline.ts";
+import { formatDateTime } from "../textTransforms.ts";
 import type { CodeViewMeta } from "../renderingPorts.ts";
 import type CodeCommandPalette from "./CodeCommandPalette.ts";
 import type CodeEditController from "./CodeEditController.ts";
@@ -64,7 +65,6 @@ export default class ViewModeChrome {
     this.elements.editBtn.disabled = mode === "code" && !this.parts.codeEdit;
     // Spec: INV-58, INV-105.
     if (this.elements.saveBtn) this.elements.saveBtn.disabled = mode === "unrendered" || (mode === "code" && !this.parts.codeEdit);
-    if (mode !== "code") this.parts.codeEdit?.close(); // Spec: SC-27.
     this.updateCodeTools(mode);
     this.parts.documentFind?.setMode(mode);
     this.parts.spellPanel?.setMode(mode);
@@ -195,13 +195,20 @@ export default class ViewModeChrome {
   }
 
   /**
-   * Spec: INV-89.
+   * Spec: INV-89 (5).
+   * Summary: The method shall show the file of the code view, with the time that the code document holds, or "unknown" when it holds none.
    * @purity non-pure
    */
   showCodeFileInfo(metadata?: CodeViewMeta) {
     if (!this.elements.fileInfo) return;
     const codeInfo = metadata ? this.parts.codeEdit?.fileInfo() : null;
-    this.elements.fileInfo.textContent = this._formatFileInfo(codeInfo ? { ...(metadata as CodeViewMeta), ...codeInfo } : metadata);
+    if (!metadata || !codeInfo) {
+      this.elements.fileInfo.textContent = this._formatFileInfo(metadata);
+      return;
+    }
+    const { lastModified } = codeInfo;
+    const updatedAtStr = lastModified === null ? CONFIG.messages.edit.saveConflict.unknownTime : formatDateTime(lastModified);
+    this.elements.fileInfo.textContent = this._formatFileInfo({ ...metadata, ...codeInfo, updatedAtStr });
   }
 
   /**

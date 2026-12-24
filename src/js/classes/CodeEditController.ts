@@ -44,7 +44,6 @@ export type CodeFilePlace = { fileHandle: FileSystemFileHandle | null; fullPath:
 export type NewCodeDocument = { document: CodeDocument | null; history: CodeEditHistory; place: (CodeFilePlace & { extension: string }) | null };
 /** Summary: The type shall be what CodeEditController.createReloadReader() gives to one Reload. */
 export type CodeReloadReader = { readText: (file: File) => Promise<string>; isCurrent: () => boolean; canReplace: () => boolean; next: () => NewCodeDocument | null };
-const NO_PLACE: CodeFilePlace = Object.freeze({ fileHandle: null, fullPath: null });
 
 interface CodeEditHost {
   turn: EventTurn;
@@ -315,9 +314,9 @@ export default class CodeEditController {
    * Spec: INV-89.
    * @purity semi-pure-mutable
    */
-  fileInfo(): { encoding: string; hasBom: boolean; lineEndingMode: string } | null {
+  fileInfo(): { encoding: string; hasBom: boolean; lineEndingMode: string; lastModified: number | null } | null {
     const d = this._document;
-    return d ? { encoding: d.encoding, hasBom: d.hasBom, lineEndingMode: d.lineEndingMode } : null;
+    return d ? { encoding: d.encoding, hasBom: d.hasBom, lineEndingMode: d.lineEndingMode, lastModified: d.lastModified } : null;
   }
 
   /** @purity semi-pure-mutable */
@@ -710,18 +709,19 @@ export default class CodeEditController {
    * Why: A decoded text that holds U+0000 is refused before the dialog asks anything (owner ruling AQ11), and so is the text of an encoding chosen in the dialog.
    * Why: The method changes nothing, because the caller opens the result (prepareDocument, takeDocument) after its own questions.
    * @purity non-pure
+   * @param bytes - what the caller read of the file
+   * @param lastModified - of the file; null: not known
    * @returns null when the dialog was canceled
    * @throws {FileRefusal} the text holds U+0000 (the caller tells it)
    */
-  async read(file: File): Promise<CodeDocument | null> {
-    const bytes = new Uint8Array(await file.arrayBuffer());
+  async read(file: File, bytes: Uint8Array, lastModified: number | null): Promise<CodeDocument | null> {
     const reading = readCodeText(this._dialog, file.name, bytes);
     const decoded = reading instanceof Promise ? await reading : reading;
     if (!decoded) return null;
     return CodeDocument.fromDecoded({
       ...decoded,
       fileName: file.name,
-      lastModified: file.lastModified,
+      lastModified,
       hasBom: detectBom(bytes) === decoded.encoding,
       fileBytes: bytes.length,
       diskBytes: bytes,
@@ -744,15 +744,6 @@ export default class CodeEditController {
    */
   get pathToOffer(): string | null {
     return this._fileHandle ? null : this._fullPath;
-  }
-
-  /**
-   * Why: The code view is left (Clear, a Markdown document), so there is no code document.
-   * @purity non-pure
-   */
-  close() {
-    this.takeDocument(this.prepareDocument(null, NO_PLACE));
-    this.letEditorGo();
   }
 
   /**

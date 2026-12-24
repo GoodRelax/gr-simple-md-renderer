@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import CodeEditController, { codeEditModeStateMachine } from "../js/classes/CodeEditController.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
-import { openCode, takeReloaded } from "./helpers/codeDocuments.ts";
+import { leaveCode, openCode, readCode, takeReloaded } from "./helpers/codeDocuments.ts";
 import { inTurn } from "./helpers/inTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
@@ -84,7 +84,7 @@ function makeController({ withFactory = true } = {}) {
 }
 
 async function openJson(text = JSON_TEXT, name = "x.json") {
-  const doc = await ctrl.read(new File([text], name, { lastModified: 1 })) as CodeDocument;
+  const doc = await readCode(ctrl, new File([text], name, { lastModified: 1 })) as CodeDocument;
   openCode(ctrl, doc, null);
 }
 
@@ -127,7 +127,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  ctrl.close();
+  leaveCode(ctrl);
   preview.remove();
   vi.restoreAllMocks();
 });
@@ -196,7 +196,7 @@ describe("AT-CEM guards and other ways in (INV-85 (8))", () => {
     expect(ran).toEqual(TABLE.codeDocumentReplaced[EDITING]?.[1]);
     expect([observedState(), ctrl.currentText(), ctrl.canUndo()]).toEqual([VIEWING, "[2]\n", false]);
     ran = [];
-    ctrl.close();
+    leaveCode(ctrl);
     expect(ran).toEqual([]);
     expect([ctrl.hasDocument(), ctrl.isDirty()]).toEqual([false, false]);
   });
@@ -213,7 +213,7 @@ describe("AT-CEM guards and other ways in (INV-85 (8))", () => {
     vi.spyOn(ctrl.editor as CodeEditor, "stop").mockImplementation(() => {
       throw new RangeError("mistake in the program");
     });
-    expect(() => ctrl.close()).toThrow(RangeError);
+    expect(() => leaveCode(ctrl)).toThrow(RangeError);
     expect([ctrl.isEditing(), ctrl.hasDocument(), ran]).toEqual([false, false, ["stopEditor", "hideCodePalette"]]);
   });
 

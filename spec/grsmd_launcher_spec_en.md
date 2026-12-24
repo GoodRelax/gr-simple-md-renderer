@@ -1,4 +1,4 @@
-**Version:** 20261224T040900Z
+**Version:** 20261224T064206Z
 **Template:** ANMS v0.36
 **Changelog:** [grsmd_launcher_spec_changelog_en.md](grsmd_launcher_spec_changelog_en.md)
 
@@ -130,7 +130,7 @@ The tool `tools/launcherTables.mjs` makes the table from the original `spec/data
 | grsmdHtml | GRSMD.html | A GRSMD build (the release `index.html` saved under this name) that the user keeps on the PC (PL-1) | — | — | (provisional: OPI-3) |
 | targetFile | Target file | The file that the user names on the command line | — | — | (provisional: OPI-3) |
 | launchSlot | Launch slot | The HTML comment `<!--grsmd-launch-slot-->` in the `<head>` of the build. The launcher replaces it | — | — | (provisional: OPI-3) |
-| launchBlock | Launch block | `<script type="text/plain" id="grsmd-launch-file" data-name="..." data-path="..." data-grsmd-url="...">...</script>`: the target file's name, full path and bytes, and the URL of `GRSMD.html`, in Base64 (5.3) | — | — | (provisional: OPI-3) |
+| launchBlock | Launch block | `<script type="text/plain" id="grsmd-launch-file" data-name="..." data-path="..." data-last-modified="..." data-grsmd-url="...">...</script>`: the target file's name, full path, last write time and bytes, and the URL of `GRSMD.html` (5.3) | — | — | (provisional: OPI-3) |
 | temporaryCopy | Temporary copy | A copy of `GRSMD.html` with the launch block in place of the launch slot: `%TEMP%\grsmd-launcher\grsmd-launch-<delete time>-<32 hex>.html` (FR-L07) | — | — | (provisional: OPI-3) |
 | deleteTime | Delete time | The UTC time from which any run may delete a copy: the time of writing plus that run's `KeepSeconds`, in the copy's name | — | — | (provisional: OPI-3) |
 | tempFolder | Temp folder | `%TEMP%\grsmd-launcher`: the folder `grsmd-launcher` in the user's temporary folder (`[System.IO.Path]::GetTempPath()`, from `TMP` / `TEMP`) (PL-14). Outside the repository and outside synced folders such as OneDrive | — | — | (provisional: OPI-3) |
@@ -147,6 +147,7 @@ The tool `tools/launcherTables.mjs` makes the table from the original `spec/data
 | dataName | `data-name` | The attribute of the launch block that holds the Base64 of the leaf name of the target file (5.3) | — | — | (provisional: OPI-3) |
 | dataPath | `data-path` | The attribute of the launch block that holds the Base64 of the full path of the target file (5.3) | — | — | (provisional: OPI-3) |
 | dataGrsmdUrl | `data-grsmd-url` | The attribute of the launch block that holds the Base64 of the `file:` URL of `GRSMD.html` (5.3) | — | — | (provisional: OPI-3) |
+| dataLastModified | `data-last-modified` | The attribute of the launch block that holds the last write time of the target file, as the milliseconds since 1970-01-01 UTC (5.3) | — | — | (provisional: OPI-3) |
 
 ### 1.12 Notation
 
@@ -251,6 +252,7 @@ Each row has one response. "Before the launcher writes anything" means before th
 | FR-L09 | Where the `-NoStart` switch is off, the launcher shall open the temporary copy with the browser that `-Browser` chooses: `Default` = the program that Windows associates with `.html`; `Edge` / `Chrome` / `Firefox` = the program of FR-L16, with the `file:///` URL of the copy. | UC-1.OK | PL-7 |
 | FR-L23 | When the launcher has started the browser, the launcher shall print the line "Opened in GRSMD" of 5.2. | UC-1.OK | — |
 | FR-L10 | The launcher shall put the full path of the target file in the launch block (`data-path`, 5.3), for the [Save] of GRSMD (main spec INV-105). | UC-2.OK | PL-19, PL-22 |
+| FR-L36 | The launcher shall put the last write time of the target file in the launch block (`data-last-modified`, 5.3), for the file information of GRSMD (main spec INV-104). | UC-1.OK | RVF-119 |
 | FR-L33 | The launcher shall put the `file:` URL of the `GRSMD.html` of FR-L05 in the launch block (`data-grsmd-url`, 5.3), for the [New Tab] of GRSMD (main spec INV-125). | UC-1.OK | RL-12; owner ruling JGQA KD9 = a, 2026-12-21 |
 | FR-L34 | If the path of `GRSMD.html` has no `file:` URL (example: a path that starts with `\\?\`), then the launcher shall leave out `data-grsmd-url`. | UC-1.OK | ADR-L11 |
 | FR-L21 | When the launcher has started the browser, the launcher shall print the [Save] line of 5.2. | UC-2.OK | PL-22 |
@@ -277,6 +279,8 @@ Each row has one response. "Before the launcher writes anything" means before th
 | FR-G07 | If the receiver fails to decode the launch block, then the receiver shall write one warning to the console (`GRSMD: the launch file could not be read.`). | UC-1.RJ4 | — |
 | FR-G05 | When the user drops a file or pastes text before the core runs, the receiver shall keep the dropped file or the pasted text instead of the launch file (the last input wins, as before). | UC-1.OK | — |
 | FR-G08 | When the launch block has a non-empty `data-path`, the receiver shall hand the decoded full path over with the early drop. | UC-2.OK | ADR-L10 |
+| FR-G15 | When `data-last-modified` holds a whole number of milliseconds, the receiver shall hand the time over with the early drop. | UC-1.OK | RVF-119 |
+| FR-G16 | If `data-last-modified` is missing or holds anything else, then the receiver shall hand the time over as unknown and shall open the target file as usual. | UC-1.OK | RVF-119 |
 | FR-G09 | When the user presses [Save] for a document that has a full path from the launch block and no file to write to yet, GRSMD shall put the full path on the clipboard before GRSMD starts the save (main spec INV-105). | UC-2.OK | ADR-L10 |
 | FR-G12 | When the user presses [New Tab] or `n` in a tab that holds the URL of `data-grsmd-url`, GRSMD shall open the URL in a new tab (main spec INV-125). | UC-1.OK | RL-12 |
 | FR-G13 | If `data-grsmd-url` is missing, is undecodable, or holds no `file:` URL, then the receiver shall keep no URL and shall open the target file as usual. | UC-1.OK | ADR-L11 |
@@ -366,7 +370,7 @@ graph LR
 
 ```text
 launcher/
-  Open-Grsmd.ps1          the launcher (FR-L01 to FR-L35)
+  Open-Grsmd.ps1          the launcher (FR-L01 to FR-L36)
   GRSMD.html              placed by the user (ignored by git)
   grsmd-launcher-personal-help.md   written by the launcher (ignored by git, PL-16 to PL-18)
 %TEMP%\grsmd-launcher\     temporary copies (outside the repository, PL-14)
@@ -385,12 +389,13 @@ e2e/launcher.e2e.js       AT-LAUNCH-40 to 42, 44, 54, 55: the copy opened in a b
 
 ### 4.4 Domain Model
 
-**Launch block** (5.3): one element, four values.
+**Launch block** (5.3): one element, five values.
 
 | Value | Where | Type | Meaning | traces |
 | --- | --- | --- | --- | --- |
 | name | attribute `data-name` | Base64 of the UTF-8 bytes of the target file's name (no folder) | The file name the drop path uses (classification by extension, Save as name) | FR-G02 |
 | path | attribute `data-path` | Base64 of the UTF-8 bytes of the target file's full path | What [Save] puts on the clipboard (FR-L10, FR-G08, FR-G09) | FR-L10, FR-G08, FR-G09 |
+| last modified | attribute `data-last-modified` | Decimal digits: the milliseconds since 1970-01-01 UTC | The time that the file information of GRSMD shows (FR-L36, FR-G15) | FR-L36, FR-G15, FR-G16 |
 | GRSMD URL | attribute `data-grsmd-url` | Base64 of the UTF-8 bytes of the `file:` URL of `GRSMD.html` | What [New Tab] opens (FR-L33, FR-G12) | FR-L33, FR-L34, FR-G12, FR-G13 |
 | bytes | element text | Base64 of the target file's bytes | The file's content, unchanged | FR-L07, FR-G02 |
 
@@ -558,12 +563,13 @@ The launcher's own words are English ASCII. A `<reason>` is the system's message
 **Launch block** (written by the launcher in place of the slot; one line):
 
 ```html
-<script type="text/plain" id="grsmd-launch-file" data-name="BASE64_OF_UTF8_NAME" data-path="BASE64_OF_UTF8_FULL_PATH" data-grsmd-url="BASE64_OF_UTF8_FILE_URL">BASE64_OF_FILE_BYTES</script>
+<script type="text/plain" id="grsmd-launch-file" data-name="BASE64_OF_UTF8_NAME" data-path="BASE64_OF_UTF8_FULL_PATH" data-last-modified="MILLISECONDS" data-grsmd-url="BASE64_OF_UTF8_FILE_URL">BASE64_OF_FILE_BYTES</script>
 ```
 
 - Base64 is the standard alphabet with padding (RFC 4648 section 4), no line breaks.
 - `data-name` is the leaf name only (no folder): the name the drop path uses.
 - `data-path` is the full path, for [Save] (FR-L10, FR-G08, FR-G09). The page keeps it in memory only, until the first save, and gives it only to the clipboard when [Save] is pressed (main spec INV-105, CON-03). A block without `data-path` (an older launcher) gives no path.
+- `data-last-modified` is the last write time of the target file, read before the bytes, as the milliseconds since 1970-01-01 UTC in decimal digits (FR-L36, FR-G15). A block without `data-last-modified` (an older launcher) gives no time, and GRSMD shows the time as unknown (FR-G16, main spec INV-89 (5)).
 - `data-grsmd-url` is the `file:` URL of `GRSMD.html`, for [New Tab] (FR-L33, FR-G12). The place can hold the user's name, so the limits of `data-path` apply: the page keeps the URL in memory only, and uses the URL only as the address of a new tab. The URL never goes to the console, the page, the saved file or the network (main spec INV-125 (5)). Unlike `data-path`, the URL belongs to the tab, not to the document, and stays after a save, another drop and [Clear]. A block without `data-grsmd-url` (an older launcher, FR-L34) gives no URL.
 - The receiver accepts the block only as a child of `<head>` with `type="text/plain"`: a document rendered later can never stand in for it (it does not exist yet when the receiver runs, and ids that start with `grsmd-` are dropped from documents, main spec INV-81 (5)).
 
