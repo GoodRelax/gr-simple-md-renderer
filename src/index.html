@@ -109,7 +109,6 @@
     </div>
 
     <div id="keyHint"></div>
-    <div id="preview"></div>
     <div id="sidePanels">
       <div id="findPanel" role="search" aria-label="{{TXT-6 Find}}" hidden>
         <div class="find-row">
@@ -258,6 +257,12 @@
         </div>
       </div>
     </div>
+
+    <!-- The document stands after every part above that another part names by
+         its id (for, aria-controls, aria-labelledby, aria-describedby): the
+         browser takes the first element with an id, and an element of a
+         document can have the same one (INV-140 (2)). -->
+    <div id="preview"></div>
 
     <script type="module" src="/js/main.ts"></script>
   </body>

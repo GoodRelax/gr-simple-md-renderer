@@ -200,6 +200,7 @@
 | RVF-156 | Medium | G6 | `src/js/documentConfine.ts` | 文書の要素が、アプリの部品を `id` で指せる | 修正済み: 指す属性を除き、押した時にも確かめる (INV-140 (4))。ページ自身のアドレスのリンクも、文書の中で探す (INV-126)。試験: AT-CNF-06〜08、AT-LNK-01e・05b | 閉じた | INV-140 の直しのレビュー (2026-12-24)。枝 `feature/display-fixes` |
 | RVF-157 | Low | R7 | `src/__tests__/documentConfine.test.ts` | AT-CNF-05 の名が、違う要求の番号 INV-124 (1-e) を書く | 修正済み: (1-g) に直した | 閉じた | INV-140 の直しのレビュー (2026-12-24)。枝 `feature/display-fixes` |
 | RVF-158 | Low | G6 | `src/js/utils.ts` (`isTypingTarget`) | 文書の要素を、書かれた `role` だけで入力要素とみなす | 修正済み: プレビューの中では、字を打てる物だけを見る (INV-14 (7))。試験: AT-UTL-07 | 閉じた | INV-140 の直しのレビュー (2026-12-24)。枝 `feature/display-fixes` |
+| RVF-159 | Medium | G6 | `src/index.html`、`src/js/classes/SourceFileRenderer.ts` | アプリの部品が `id` で名指す 9 つの部品と、プレビューの中のコードの編集欄が、文書の同じ `id` の要素に当たる。例: 窓の題の代わりに文書の字を読み上げる。`codeEditBody` という `id` を持つ文書の後にコードのファイルを開くと、ファイルが表示されない | 修正済み: `#preview` を部品の後ろに置き、自分の要素は `#preview` の直下からだけ探す (INV-140 (2-a)(2-b))。試験: AT-STA-33c・34、AT-SFR-32、codeEdit.e2e.js | 閉じた | INV-140 の直しの中で見つけた (2026-12-25)。枝 `feature/display-fixes` |
 
 ---
 

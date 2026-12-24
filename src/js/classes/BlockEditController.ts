@@ -210,7 +210,7 @@ const RANGE_EVENTS: Record<string, string> = { delete: "blockRangeDeleteRequeste
 const NORMAL_LINE_HEIGHT = 1.2;
 
 // Spec: INV-29.
-// Why: The list is kept as written in the spec, because user HTML may contain the same classes and roles, and they stay excluded (ruling T2); the editor and the palette are recognized by reference.
+// Why: The list is kept as written in the spec, because user HTML may contain the same classes and roles, and they stay excluded; the editor and the palette are recognized by reference.
 // Why: A text field works by the press (it takes the focus), the others by the click that follows it (INV-30).
 const CLICK_CONTROL_SELECTOR = ["a", "button", "summary", "[role=button]", ".external-image-placeholder", ".plantuml-pending", ".diagram-copy-btn"].join(", ");
 const OPEN_EXCLUDED_SELECTOR = `${CLICK_CONTROL_SELECTOR}, input, textarea, select`;

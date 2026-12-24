@@ -166,6 +166,13 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect([isColored(), toasts(), workers[0].isEnded]).toEqual([false, [C.colorTooSlowMsg], true]);
   });
 
+  it("AT-SFR-32 (INV-140 (2)) should draw the code over a document that has an element with the id of the editor", async () => {
+    const { renderer } = setup();
+    preview.innerHTML = '<div class="md-block"><div id="codeEditBody">of the document</div></div>';
+    await open(renderer, SHORT);
+    expect(preview.textContent).not.toContain("of the document");
+  });
+
   it("AT-SFR-29 (3) should draw nothing over the editor on opening and Reload when edit mode started while highlight.js is awaited, for a short text too", async () => {
     let arrive!: (library: CodeColorizerPort) => void;
     const load = () => new Promise<CodeColorizerPort>((resolve) => (arrive = resolve));

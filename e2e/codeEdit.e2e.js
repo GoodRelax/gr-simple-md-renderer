@@ -1,6 +1,6 @@
-import { test, expect } from "./fixtures.js";
+import { test, expect, renderMarkdown } from "./fixtures.js";
 
-// Spec: SC-27, INV-89, INV-90.
+// Spec: SC-27, INV-89, INV-90, INV-140.
 // Why: A fake save dialog keeps the bytes that the app writes.
 
 const ASCII = (s) => [...s].map((c) => c.charCodeAt(0));
@@ -54,6 +54,18 @@ test("INV-89 (1)(2)(5) should show the encoding and the first lines of a Shift_J
   await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
   await expect(page.locator("#codeViewBody")).toContainText(KANA);
   await expect(page.locator("#fileInfo")).toHaveText(/Shift_JIS\s+\|\s+CRLF/);
+});
+
+test("INV-140 (2) should name the open dialog and its encoding by the texts of the app over a document that has the same ids, and then show the file", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, '<input id="codeOpenTitle" value="other"> <input id="codeOpenEncoding"> <p id="codeEditBody">of the document</p>\n');
+  await dropBytes(page, "old.py", SJIS_BYTES);
+  await expect(page.getByRole("dialog", { name: "Open file" })).toBeVisible();
+  await page.locator("#codeOpenModal label").click();
+  await expect(page.locator("#codeOpenModal select")).toBeFocused();
+  await page.locator("#codeOpenBtn").click();
+  await expect(page.locator("#preview")).toContainText("print(1)");
+  await expect(page.locator("#preview")).not.toContainText("of the document");
 });
 
 test("INV-89 (2)(5) should show the three buttons for mixed CRLF and LF, and open the file with the endings kept after Keep as is", async ({ page }) => {

@@ -41,7 +41,7 @@ const RELEASE_SLOW_PIECES = 2;
  * @param now - the clock, in ms
  */
 export function releaseCodeView(previewEl: HTMLElement, now: () => number = () => performance.now()) {
-  const body = previewEl.querySelector("#codeViewBody");
+  const body = previewEl.querySelector(":scope > #codeViewBody");
   if (!body) return;
   /** @purity non-pure */
   const msPerLine = (isFromEnd: boolean, lines: number): number => {
@@ -284,7 +284,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     if (this._backgroundLanguage(text, file.name) !== null) {
       await this._waitForColors(text, file.name, waitStartedAt);
       if (!isCurrent() || this._isEditorShown()) return null;
-      if (this._previewEl.querySelector("#codeViewBody")) this._lastScrollTop = window.scrollY;
+      if (this._previewEl.querySelector(":scope > #codeViewBody")) this._lastScrollTop = window.scrollY;
     }
     this._file = file;
     const metadata = this._show(text, file);
@@ -300,7 +300,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     // Spec: SC-27.
     // Why: While the editor takes the view's place nothing is colored here, because the view is drawn again, colored, when edit mode ends.
     const shown = this._shown;
-    const canColorView = shown && this._colorizer && this._previewEl.querySelector("#codeViewBody");
+    const canColorView = shown && this._colorizer && this._previewEl.querySelector(":scope > #codeViewBody");
     if (!canColorView) return null;
     const { text, file } = shown;
     const language = this._backgroundLanguage(text, file.name);
@@ -464,7 +464,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * @purity non-pure
    */
   _markHiddenChars(text: string) {
-    const body = this._previewEl.querySelector("#codeViewBody");
+    const body = this._previewEl.querySelector(":scope > #codeViewBody");
     if (!body) return;
     // Spec: 5.21.1.
     // Summary: The method shall leave a U+FEFF at the start of the text unmarked.
@@ -569,9 +569,13 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     return textChange(this._measured.text, text).inserted.length <= this._cfg.codeView.backgroundColorChars;
   }
 
-  /** @purity semi-pure-immutable */
+  /**
+   * Spec: INV-140 (2).
+   * Why: Only a direct child of the preview is the editor: an element of a document stands deeper, in its block, and can have the same id.
+   * @purity semi-pure-immutable
+   */
   _isEditorShown(): boolean {
-    return this._previewEl.querySelector("#codeEditBody") !== null;
+    return this._previewEl.querySelector(":scope > #codeEditBody") !== null;
   }
 
   /**
