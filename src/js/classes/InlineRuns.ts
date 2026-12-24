@@ -8,8 +8,10 @@ const EMPHASIS_KINDS = ["del", "strong", "em"] as const;
 // Why: A marker that does not work is seldom more than two stretches of one look away from where the reading goes wrong, and a small number keeps the tries few.
 const NEAR_STRETCHES = 2;
 // Why: One reading of a long part takes some milliseconds, and the user waits for the commit of a cell.
-const MAX_READS = 60;
+const MAX_READS = Object.freeze({ least: 60, most: 600, characters: 300000 });
 const URL_START = /(?:https?|ftp):\/\/|www\./i;
+// Why: marked takes the pipe behind an even number of backslashes for the end of the cell, and a cell needs one more backslash before each pipe.
+const ODD_BACKSLASHES_AT_PIPE = /(?:^|[^\\])(?:\\\\)*\\\|/;
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i;
 const DELIMITERS = Object.freeze({ del: "~~", strong: "**", em: "*" });
 const COLOR_OPEN = /^<span style="color: (#[0-9A-Fa-f]{6})">$/;
@@ -173,7 +175,7 @@ export default class InlineRuns {
     const colors = (options.colors ?? []).map((c) => c.toLowerCase());
     const runs: InlineRun[] = [];
     InlineRuns._collectNodes(tree, NO_MARKS, linkInfo, colors, runs, false);
-    return InlineRuns.withJoinedCodes(runs);
+    return InlineRuns.withWritableCodes(runs);
   }
 
   /**
@@ -225,7 +227,7 @@ export default class InlineRuns {
     const result = InlineRuns.applyUnits(runs, from, to, op, context);
     if (!result) return null;
     const after = InlineRuns._offsets(result.runs);
-    return { runs: InlineRuns.withJoinedCodes(result.runs), start: after[result.from], end: after[result.to] };
+    return { runs: InlineRuns.withWritableCodes(result.runs), start: after[result.from], end: after[result.to] };
   }
 
   /**
@@ -403,7 +405,7 @@ export default class InlineRuns {
    * @param read - reads a written source as runs, with their places in the source without the backslashes before the pipes of a table cell
    */
   static writeReadable(runs: InlineRun[], options: InlineContext, read: (source: string) => InlineRun[]): string {
-    const linked = InlineRuns._withOwnLinks(InlineRuns.withJoinedCodes(runs), options, read);
+    const linked = InlineRuns._withOwnLinks(InlineRuns.withWritableCodes(runs), options, read);
     const parts = InlineRuns._withReadableParts(InlineRuns._withPlainUrls(linked, options, read), options, read);
     // Why: A character that left a format can stand beside a URL now, so the links are looked at again.
     const whole = InlineRuns._withOwnLinks(InlineRuns._withReadableFormats(parts, options, read), options, read);
@@ -429,56 +431,74 @@ export default class InlineRuns {
   }
 
   /**
-   * Spec: INV-72 (d-7).
-   * Summary: The method shall return copies of runs where neighbouring code spans of the same formats are one.
+   * Spec: INV-72 (d-7), INV-72 (d-8).
+   * Summary: The method shall return copies of the runs of a table cell where neighbouring code spans of the same formats are one, and where a code span that would end the cell is text.
    * Why: Two code spans side by side read as one with backticks in it.
+   * Why: A backslash in a code span escapes nothing, so a code span cannot hold an odd number of backslashes before a pipe in a cell.
    * @purity pure
    */
-  static withJoinedCodes(runs: InlineRun[]): InlineRun[] {
+  static withWritableCodes(runs: InlineRun[]): InlineRun[] {
     /** @purity pure */
     const isOneCode = (first: InlineRun, run: InlineRun) => first.type === "code" && run.type === "code" && LEVELS.every((key) => InlineRuns._isSameMark(key, first.marks[key], run.marks[key]));
     /** @purity pure */
-    const joined = ({ from, to }: { from: number; to: number }): InlineRun => {
+    const writable = ({ from, to }: { from: number; to: number }): InlineRun[] => {
       const copy = { ...runs[from], marks: { ...runs[from].marks } };
-      return to - from === 1 ? copy : { ...copy, text: InlineRuns._textOf(runs.slice(from, to)), src: null };
+      const text = InlineRuns._textOf(runs.slice(from, to));
+      if (copy.type === "code" && ODD_BACKSLASHES_AT_PIPE.test(text)) return Array.from(text).map((ch) => ({ type: "text", text: ch, src: null, marks: { ...copy.marks } }));
+      return [to - from === 1 ? copy : { ...copy, text, src: null }];
     };
-    return InlineRuns._groupsOf(runs, 0, runs.length, isOneCode).map(joined);
+    return InlineRuns._groupsOf(runs, 0, runs.length, isOneCode).flatMap(writable);
   }
 
   /**
-   * Spec: INV-72 (d-6).
-   * Summary: The method shall return runs where each bare URL whose link would take in what stands beside it is written as <URL>, and as [text](URL) where <URL> is no link.
+   * Spec: INV-72 (d-6), INV-72 (a-8).
+   * Summary: The method shall return runs where each bare URL whose link would take in what stands beside it is written as <URL>, and as [text](URL) where <URL> is no link, and each [text] that would take what stands behind it for its label or its address as [text][].
    * @purity pure
    */
   static _withOwnLinks(runs: InlineRun[], options: InlineContext, read: (source: string) => InlineRun[]): InlineRun[] {
-    let now = runs;
-    for (const kind of ["autolink", "inline"] as const) {
-      const joined = new Set(InlineRuns._linksReadOtherwise(now, options, read));
-      if (joined.size === 0) return now;
-      const own = new Map([...joined].map((link) => [link, kind === "inline" ? { ...InlineRuns.inlineLink(InlineRuns._writeDestination(link.href)), href: link.href, title: link.title } : { ...link, kind }]));
-      now = InlineRuns._copyOf(now);
-      for (const { marks } of now) marks.link = own.get(marks.link as InlineLink) ?? marks.link;
-    }
-    return now;
+    /** @purity pure */
+    const ownForm = (link: InlineLink): InlineLink => {
+      if (link.kind === "shortcut") return { ...link, kind: "collapsed" };
+      if (link.kind === "bare") return { ...link, kind: "autolink" };
+      return { ...InlineRuns.inlineLink(InlineRuns._writeDestination(link.href)), href: link.href, title: link.title };
+    };
+    const own = new Map(InlineRuns._linksReadOtherwise(runs, options, read).map((link) => [link, ownForm(link)]));
+    if (own.size === 0) return runs;
+    const next = InlineRuns._copyOf(runs);
+    for (const { marks } of next) marks.link = own.get(marks.link as InlineLink) ?? marks.link;
+    // Why: The new form of one link can stand in the way of the one before it; each link changes its form twice at most, so this ends.
+    return InlineRuns._withOwnLinks(next, options, read);
   }
 
   /**
-   * Summary: The method shall return the links written as a URL alone that marked reads from another place of the source than theirs, or not as links.
+   * Summary: The method shall return the links written as a URL or a [text] alone that marked reads from another place of the source than theirs or not as links, or a [text] with what stands behind it.
    * @purity pure
    */
   static _linksReadOtherwise(runs: InlineRun[], options: InlineContext, read: (source: string) => InlineRun[]): InlineLink[] {
     const groups = InlineRuns._groupsOf(runs, 0, runs.length, (first, run) => first.marks.link === run.marks.link);
-    const urls = groups.filter(({ from }) => InlineRuns._isUrlAsText(runs[from].marks.link));
-    if (urls.length === 0) return [];
+    /** @purity pure */
+    const isShort = (link: InlineLink | null) => link?.kind === "shortcut";
+    const alone = groups.filter(({ from }) => InlineRuns._isUrlAsText(runs[from].marks.link) || isShort(runs[from].marks.link));
+    if (alone.length === 0) return [];
     const { text, unitFrom, unitTo } = InlineRuns.layout(runs, options);
     const again = read(text);
-    /** @purity pure */
-    const placeOf = ({ from, to }: { from: number; to: number }) => `${again[from].srcFrom}-${again[to - 1].srcTo}`;
-    const places = new Set(InlineRuns._groupsOf(again, 0, again.length, (first, run) => first.marks.link === run.marks.link).filter(({ from }) => again[from].marks.link).map(placeOf));
+    const linksRead = InlineRuns._groupsOf(again, 0, again.length, (first, run) => first.marks.link === run.marks.link).filter(({ from }) => again[from].marks.link);
+    const linkAt = new Map(linksRead.map(({ from, to }) => [`${again[from].srcFrom}-${again[to - 1].srcTo}`, again[from].marks.link]));
     // Why: marked reads a cell without the backslashes before its pipes, so the places of what it read are smaller by them.
     /** @purity pure */
     const readAt = (at: number) => (options.isInTableCell ? at - [...occurrences(text.slice(0, at), "\\|")].length : at);
-    return urls.filter(({ from, to }) => !places.has(`${readAt(unitFrom[from])}-${readAt(unitTo[to - 1])}`)).map(({ from }) => runs[from].marks.link as InlineLink);
+    /** @purity pure */
+    const isReadOtherwise = ({ from, to }: { from: number; to: number }) => {
+      const link = runs[from].marks.link as InlineLink;
+      const found = linkAt.get(`${readAt(unitFrom[from])}-${readAt(unitTo[to - 1])}`);
+      if (!found) return true;
+      // Why: <www.a.example/@b.example> is a mail address, so the address of a text that did not change is compared too.
+      const isUnchanged = InlineRuns._textOf(runs.slice(from, to)) === link.innerSrc;
+      if (isUnchanged && found.href !== link.href) return true;
+      // Why: A label or an address behind a [text] leaves its text in place, so its kind is compared too.
+      return isShort(link) && !isShort(found);
+    };
+    return alone.filter(isReadOtherwise).map(({ from }) => runs[from].marks.link as InlineLink);
   }
 
   /**
@@ -506,13 +526,14 @@ export default class InlineRuns {
       if (!part.some(({ marks }) => InlineRuns._hasEmphasis(marks))) return part;
       const written = InlineRuns._copyOf(part);
       InlineRuns._normalize(written, options);
-      return InlineRuns._withReadableFormats(InlineRuns.withJoinedCodes(written), options, read);
+      return InlineRuns._withReadableFormats(InlineRuns.withWritableCodes(written), options, read);
     };
     return parts.flatMap(readable);
   }
 
   /**
-   * Summary: The method shall return runs with the formats taken off that keep marked from reading them as they are, and after MAX_READS readings with all formats off from the wrong place on.
+   * Summary: The method shall return runs with the formats taken off that keep marked from reading them as they are, one by one at first, all those of the rarest kind near the wrong place at once when that took many readings, and all from the wrong place on in the end.
+   * Why: The readings of a long part take longer, so it gets fewer of them.
    * @purity pure
    * @param reads - the readings that earlier rounds took
    */
@@ -521,35 +542,42 @@ export default class InlineRuns {
     if (at < 0) return runs;
     const formats = InlineRuns._formatsNear(runs, at);
     if (formats.length === 0) return runs;
-    const readsAfter = reads + 1 + formats.length;
-    if (readsAfter > MAX_READS) return InlineRuns._withoutFormatsFrom(runs, at, options, read);
+    const limit = Math.max(MAX_READS.least, Math.min(MAX_READS.most, MAX_READS.characters / runs.length));
+    if (reads > limit * 1.5) return InlineRuns._withoutFormatsFrom(runs, at, options, read);
     /** @purity pure */
-    const without = (format: NearFormat) => InlineRuns._withoutFormat(runs, format, options, read);
+    const without = (...taken: NearFormat[]) => InlineRuns._withoutFormats(runs, taken, options, read);
+    if (reads + formats.length > limit) {
+      // Why: The format that covers the fewest characters is the one that stands in the way inside the others.
+      const kinds = [...EMPHASIS_KINDS].filter((kind) => formats.some((format) => format.kind === kind)).sort((a, b) => InlineRuns._formatCount(runs, a) - InlineRuns._formatCount(runs, b));
+      const rarest = formats.filter(({ kind }) => kind === kinds[0]);
+      return InlineRuns._withReadableFormats(without(...rarest).next, options, read, Math.max(reads, limit) + 2);
+    }
     /** @purity pure */
     const better = (best: ReturnType<typeof without>, one: ReturnType<typeof without>) => {
-      if (one.readTo !== best.readTo) return one.readTo > best.readTo ? one : best;
-      return one.kept > best.kept ? one : best;
+      const isBothBetter = one.readTo > at && best.readTo > at;
+      if (isBothBetter && one.kept !== best.kept) return one.kept > best.kept ? one : best;
+      return one.readTo > best.readTo ? one : best;
     };
     // Why: Each round takes at least one format off, so it ends at the latest when no format is left.
-    return InlineRuns._withReadableFormats(formats.map(without).reduce(better).next, options, read, readsAfter);
+    return InlineRuns._withReadableFormats(formats.map((format) => without(format)).reduce(better).next, options, read, reads + 1 + formats.length);
   }
 
   /**
-   * Summary: The method shall return runs without one format on its ranges, with how far marked reads them as they are and how many formats they keep.
+   * Summary: The method shall return runs without the formats on their ranges, with how far marked reads them as they are and how many formats they keep.
    * @purity pure
    */
-  static _withoutFormat(
+  static _withoutFormats(
     runs: InlineRun[],
-    { kind, ranges }: NearFormat,
+    formats: NearFormat[],
     options: InlineContext,
     read: (source: string) => InlineRun[],
   ): { next: InlineRun[]; readTo: number; kept: number } {
     const written = InlineRuns._copyOf(runs);
-    for (const { from, to } of ranges) for (const run of written.slice(from, to)) run.marks[kind] = false;
+    for (const { kind, ranges } of formats) for (const { from, to } of ranges) for (const run of written.slice(from, to)) run.marks[kind] = false;
     InlineRuns._normalize(written, options);
-    const next = InlineRuns.withJoinedCodes(written);
+    const next = InlineRuns.withWritableCodes(written);
     const at = InlineRuns._misreadAt(next, options, read);
-    return { next, readTo: at < 0 ? next.length + 1 : at, kept: InlineRuns._formatCount(next) };
+    return { next, readTo: at < 0 ? next.length + 1 : at, kept: EMPHASIS_KINDS.reduce((count, kind) => count + InlineRuns._formatCount(next, kind), 0) };
   }
 
   /**
@@ -559,7 +587,7 @@ export default class InlineRuns {
   static _withoutFormatsFrom(runs: InlineRun[], at: number, options: InlineContext, read: (source: string) => InlineRun[]): InlineRun[] {
     const start = Math.min(at, ...InlineRuns._formatsNear(runs, at).flatMap(({ ranges }) => ranges.map(({ from }) => from)));
     /** @purity pure */
-    const plainFrom = (first: number) => InlineRuns.withJoinedCodes(runs.map((run, k) => (k < first ? run : { ...run, marks: { ...run.marks, del: false, strong: false, em: false } })));
+    const plainFrom = (first: number) => InlineRuns.withWritableCodes(runs.map((run, k) => (k < first ? run : { ...run, marks: { ...run.marks, del: false, strong: false, em: false } })));
     const next = plainFrom(start);
     return InlineRuns._misreadAt(next, options, read) < 0 ? next : plainFrom(0);
   }
@@ -1289,8 +1317,8 @@ export default class InlineRuns {
   }
 
   /** @purity pure */
-  static _formatCount(runs: InlineRun[]): number {
-    return runs.reduce((count, { marks }) => count + Number(marks.strong) + Number(marks.em) + Number(marks.del), 0);
+  static _formatCount(runs: InlineRun[], kind: NearFormat["kind"]): number {
+    return runs.filter(({ marks }) => marks[kind]).length;
   }
 
   /** @purity pure */
@@ -1377,10 +1405,12 @@ export default class InlineRuns {
           break;
         }
         const shown = runs.slice(i, j);
-        const text = shown.map((r) => r.text).join("");
+        const text = InlineRuns._textOf(shown);
         const isPlainText = (r: InlineRun) => r.type === "text" && !r.marks.del && !r.marks.strong && !r.marks.em;
         const isWritable = shown.every(isPlainText) && !InlineRuns._endsCell(text, options);
-        if (isWritable && options.isLinkableUrl?.(text)) {
+        // Why: marked shows a URL as it is written, so a text that did not change is written as it was.
+        const isUrl = text === link.innerSrc || options.isLinkableUrl?.(text);
+        if (isWritable && isUrl) {
           InlineRuns._appendLayout(out, InlineRuns._plainLayout(runs, i, j, options), angle ? "<" : "", angle ? ">" : "", i, j);
           return;
         }
