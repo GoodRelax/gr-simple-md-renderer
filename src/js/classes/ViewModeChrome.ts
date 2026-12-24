@@ -41,6 +41,7 @@ export default class ViewModeChrome {
   declare parts: FollowingParts;
   declare _keyHintTimer: number | null;
   declare _keyHintDismissHandler: ((e?: Event) => void) | null;
+  declare _affordance: HTMLElement | null;
 
   /** @purity non-pure */
   constructor(elements: ChromeElements, parts: FollowingParts) {
@@ -48,6 +49,7 @@ export default class ViewModeChrome {
     this.parts = parts;
     this._keyHintTimer = null;
     this._keyHintDismissHandler = null;
+    this._affordance = null; // Summary: The field shall hold the text of the start screen once it was shown.
   }
 
   /**
@@ -60,7 +62,7 @@ export default class ViewModeChrome {
 
     const fileInfo = this.elements.fileInfo;
     const editor = this.elements.editor;
-    const affordance = document.getElementById("affordanceText");
+    const affordance = this._affordance;
     // Spec: INV-58, INV-105.
     if (this.elements.saveBtn) this.elements.saveBtn.disabled = mode === "unrendered";
     this.updateCodeTools(mode);
@@ -213,12 +215,10 @@ export default class ViewModeChrome {
    * @purity non-pure
    */
   showAffordance() {
-    let el = this.elements.preview.querySelector("#affordanceText") as HTMLElement | null;
-    if (!el) {
-      el = document.createElement("div");
-      el.id = "affordanceText";
-      this.elements.preview.appendChild(el);
-    }
+    const el = this._affordance ?? document.createElement("div");
+    this._affordance = el;
+    el.id = "affordanceText";
+    if (!this.elements.preview.contains(el)) this.elements.preview.appendChild(el);
     const msg = CONFIG.messages.startScreen;
     // Spec: FS-16.
     // Why: iOS Safari needs rendered content to register click events across the entire preview area, so whitespace lines pad it.

@@ -103,6 +103,7 @@ const POPOVER_GAP_PX = 4;
 const MINIMIZED_CLASS = "edit-palette-minimized";
 const UNSAVED_CLASS = "edit-palette-unsaved";
 const CODE_CLASS = "edit-palette-code";
+const PRINT_AWAITED_CLASS = "is-print-awaited";
 // Spec: INV-85.
 // Why: Owner ruling NE-2 keeps only these buttons in the code editor's palette.
 const CODE_COMMANDS = new Set(["save", "saveAs", "undo", "redo", "find"]);
@@ -607,6 +608,7 @@ export default class EditPalette {
     const opener = this._openers.saveAs;
     if (isWaiting) opener.setAttribute("aria-busy", "true");
     else opener.removeAttribute("aria-busy");
+    document.body.classList.toggle(PRINT_AWAITED_CLASS, isWaiting);
   }
 
   /**

@@ -3,13 +3,14 @@
 // Why: Mermaid's own part for formulas brings MathJax (690 kB packed), and GRSMD has KaTeX and its fonts already.
 // Why: Mermaid gives each formula of a label to box() while it lays the diagram out, so the boxes and lines leave the right room.
 
-import { LimitError, resolveLimits } from "@mermaid-js/core/limits";
+import { resolveLimits } from "@mermaid-js/core/limits";
 import { checkCssColor, esc, pathBuilder } from "@mermaid-js/core/svg";
 import { DEFAULT_FONT_FAMILY, decodeEntities, tableMeasurer } from "@mermaid-js/core/text";
 import { FILLERS, FORMULA_DELIMITER, MARK, markFormulas, markOf, withSources } from "../diagramFormulaMarks.ts";
 import { layOutFormula, workBudget } from "../formulaLayout.ts";
 import { readGlyphs } from "../glyphFont.ts";
 import { drawMarkedLabels } from "./markedLabels.ts";
+import { pictureTooLong } from "./mermaidLimits.ts";
 import type { HookContext } from "@mermaid-js/core";
 import type { SvgTree } from "@mermaid-js/core/svg";
 import type { InlineBox, InlinePairProvider, InlinePatternProvider, SvgFragment } from "@mermaid-js/core/text";
@@ -27,6 +28,7 @@ import type { LabelRoom } from "./markedLabels.ts";
  */
 export const FORMULA_LIMITS = Object.freeze({ formulaLength: 1000, drawingLength: 5000, drawingWork: 160_000, sizeEm: 200 });
 
+const LINE_GAP_PX = 2; // Why: The boxes of two lines touch each other, and with them the foot of one fraction and the head of the next.
 const ARROW_GAP_PX = 6; // Why: Mermaid puts a message right on its arrow, and the foot of a fraction would touch the line.
 const NOT_ASCII = /[^\x20-\x7e]/;
 const FORMULA_SCALE = 1.5; // Why: A formula in the text of a document has the same size against the letters around it (#preview .katex, style.css).
@@ -94,8 +96,9 @@ function fragmentsOf(shapes: Shape[], px: number, top: number): SvgFragment[] {
 const boxOf = (tex: string, size: Omit<InlineBox, "node">, children: SvgFragment[]): InlineBox => ({ ...size, node: { tag: "g", attrs: { role: "math", "aria-label": tex }, children } });
 
 /** @purity pure */
-function boxOfShapes(tex: string, { width, height, depth, shapes }: FormulaShapes, px: number): InlineBox {
-  return boxOf(tex, { width: width * px, height: (height + depth) * px, baseline: height * px }, fragmentsOf(shapes, px, height * px));
+function boxOfShapes(tex: string, { width, height, depth, shapes }: FormulaShapes, px: number, gap: number): InlineBox {
+  const baseline = height * px + gap;
+  return boxOf(tex, { width: width * px, height: baseline + depth * px + gap, baseline }, fragmentsOf(shapes, px, baseline));
 }
 
 /**
@@ -125,7 +128,9 @@ export default class DiagramMath {
   declare _fonts: Map<string, Map<number, Glyph>>;
   declare _marked: MarkedFormula[];
   declare _drawnLength: number;
+  declare _fitting: Map<string, boolean>;
   declare _spendLayout: SpendWork;
+  declare _spendLayoutAgain: SpendWork;
   declare _spendPlace: SpendWork;
   declare _known: Map<string, KnownFormula>;
   declare _places: Map<MarkedFormula, { asked: number; drawn: number }>;
@@ -150,7 +155,9 @@ export default class DiagramMath {
    */
   startDrawing(text: string, mostLength: number): string {
     this._drawnLength = 0;
+    this._fitting = new Map();
     this._spendLayout = workBudget(FORMULA_LIMITS.drawingWork); // Why: This limits the time.
+    this._spendLayoutAgain = workBudget(FORMULA_LIMITS.drawingWork); // Why: A formula with letters that KaTeX lacks is laid out once more for the font of the diagram, and must not take the room of the other formulas for that.
     this._spendPlace = workBudget(FORMULA_LIMITS.drawingWork); // Why: This limits the size of the picture, into which a formula comes once for each of its places.
     this._known = new Map();
     this._places = new Map();
@@ -172,7 +179,7 @@ export default class DiagramMath {
     const written = (source: string) => {
       const text = esc(source); // Why: esc() also drops the characters that no XML may hold.
       length += text.length;
-      if (length > maxOutputLength) throw new LimitError("maxOutputLength", maxOutputLength, undefined, `The rendered SVG is longer than the limit of ${maxOutputLength} characters.`);
+      if (length > maxOutputLength) throw pictureTooLong();
       return text;
     };
     return withSources(svg, this._marked, written);
@@ -234,7 +241,7 @@ export default class DiagramMath {
     const { shapes, work } = this._layOutOnce(formula, room);
     const tex = decoded(formula.tex);
     if (!shapes || !this._hasPlace(formula, work)) return boxOfSource(tex, room);
-    const box = boxOfShapes(tex, shapes, room.font.size * FORMULA_SCALE);
+    const box = boxOfShapes(tex, shapes, room.font.size * FORMULA_SCALE, formula.isLow ? 0 : LINE_GAP_PX);
     return formula.isOverArrow ? { ...box, height: box.height + ARROW_GAP_PX } : box;
   }
 
@@ -274,11 +281,12 @@ export default class DiagramMath {
     const before = this._known.get(key);
     if (before) return before;
     const known: KnownFormula = { shapes: null, work: 0 };
+    const spendAll = this._fitting.has(decoded(tex)) ? this._spendLayoutAgain : this._spendLayout;
     this._known.set(key, known);
     /** @purity non-pure */
     const spend: SpendWork = (amount) => {
       known.work += amount;
-      this._spendLayout(amount);
+      spendAll(amount);
     };
     try {
       known.shapes = this._layOut(decoded(tex), isLow, room, spend);
@@ -293,9 +301,7 @@ export default class DiagramMath {
    * @purity non-pure
    */
   _layOut(tex: string, isLow: boolean, { font, measurer }: LabelRoom, spend: SpendWork): FormulaShapes {
-    this._drawnLength += tex.length;
-    const isTooLong = tex.length > FORMULA_LIMITS.formulaLength || this._drawnLength > FORMULA_LIMITS.drawingLength;
-    if (isTooLong) throw new Error("the formulas are too long");
+    if (!this._isFitting(tex)) throw new Error("the formulas are too long");
     // Why: The letters that KaTeX lacks are drawn as large as the formula, so their width in em is that of the label's font.
     /** @purity semi-pure-mutable */
     const widthOf = (text: string) => measurer.width(text, font, 0) / font.size;
@@ -305,6 +311,20 @@ export default class DiagramMath {
     // Why: Mermaid gives up the whole diagram for a box of a negative size, which negative spaces can make.
     if (Math.min(width, height) < 0) throw new Error("the formula has a negative size");
     return drawn;
+  }
+
+  /**
+   * Summary: The method shall tell whether the formula is short enough, by itself and with those that came before it.
+   * Why: A formula is laid out once more for another font or form, but the diagram holds its characters once.
+   * @purity non-pure
+   */
+  _isFitting(tex: string): boolean {
+    const known = this._fitting.get(tex);
+    if (known !== undefined) return known;
+    this._drawnLength += tex.length;
+    const isFitting = tex.length <= FORMULA_LIMITS.formulaLength && this._drawnLength <= FORMULA_LIMITS.drawingLength;
+    this._fitting.set(tex, isFitting);
+    return isFitting;
   }
 
   /** @purity non-pure */

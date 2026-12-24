@@ -8,7 +8,7 @@ import { CONFIG } from "../js/config.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import { SLOW_DIAGRAM_LIMITS, filledWidthPlusHeight, isSlowJson, isSlowYaml } from "../js/lazy/mermaidLimits.ts";
 import { MERMAID_CONFIG, openMermaid } from "../js/lazy/openMermaid.ts";
-import { DRAWING_OPTIONS, DRAWN, ORDINARY, REFUSED, composeOf, lanesOf, sketched, vennOf } from "./helpers/limitedDiagrams.ts";
+import { DRAWING_OPTIONS, DRAWN, LONG_IDS, LONG_NAMES, ORDINARY, REFUSED, composeOf, lanesOf, many, sketched, vennOf } from "./helpers/limitedDiagrams.ts";
 import type NearView from "../js/classes/NearView.ts";
 import type { Drawing, MermaidLibrary } from "../js/libraryPorts.ts";
 
@@ -203,6 +203,62 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     expect([`json\n{"a": 1}\n${long}`, `json\n{"a": 1}}${long}`, `json\n{}\n${`${fits}\n`.repeat(9)}`].map((text) => isSlowJson(text))).toEqual(Array(3).fill(true));
     expect(isSlowJson(`${long}\njson\n{}`, long.length)).toBe(false);
     expect([`yaml\na: ${long}`, `\n%% ${long}\nyaml\na: 1`, `yaml ${long}`].map((text) => isSlowYaml(text))).toEqual([false, false, true]);
+  });
+
+  it.each(LONG_NAMES)("AT-MMF-35 (INV-132) should draw a long name that many parts repeat in a second, or refuse a picture that is too long: %s", (_name, source) => {
+    const start = performance.now();
+    let reason = "";
+    try {
+      expect(real.renderSync(source, DRAWING_OPTIONS).svg.length).toBeLessThanOrEqual(4_000_000);
+    } catch (error) {
+      reason = (error as Error).message;
+    }
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(["", "The rendered SVG is longer than the limit of 4000000 characters."]).toContain(reason);
+  });
+
+  it("AT-MMF-36 (5.28) should keep the ids of all parts under a long name different, and give them again in the next drawing", () => {
+    const name = "a".repeat(5000);
+    for (const source of [`treemap-beta\n "${name}"\n${many(300, (i) => `  "${i}": 1`, "\n")}`, `treeView-beta\n "${name}"\n${many(300, (i) => `  "${i}"`, "\n")}`, `json\n{"${name}": {${many(300, (i) => `"k${i}": ${i}`, ", ")}}}`]) {
+      const { svg } = real.renderSync(source, DRAWING_OPTIONS);
+      const ids = [...new DOMParser().parseFromString(svg, "image/svg+xml").querySelectorAll("[data-ast]")].map((part) => part.getAttribute("data-ast") as string);
+      expect(new Set(ids).size).toBeGreaterThan(300);
+      expect(Math.max(...ids.map((id) => id.length))).toBeLessThan(1100);
+      expect(real.renderSync(source, DRAWING_OPTIONS).svg).toBe(svg);
+    }
+  });
+
+  it.each(LONG_IDS)("AT-MMF-38 (5.28) should keep the ids short at each place that makes them: %s", (_place, source) => {
+    const { svg } = real.renderSync(source, DRAWING_OPTIONS);
+    const page = new DOMParser().parseFromString(svg, "image/svg+xml");
+    // Why: The data-id of a node is its name as written; that of an edge (L_...) is made of two names.
+    const ids = [...[...page.querySelectorAll("[data-ast]")].map((part) => part.getAttribute("data-ast") as string), ...[...page.querySelectorAll("[data-id^=L_]")].map((part) => part.getAttribute("data-id") as string)].map((id) => id.length);
+    expect(Math.max(...ids)).toBeGreaterThan(900);
+    expect(Math.max(...ids)).toBeLessThan(2100);
+  });
+
+  it("AT-MMF-39 (5.28) should count a picture once, however often mermaid is made", () => {
+    const source = `packet-beta\n0-6399: "${"d".repeat(5000)}"`;
+    for (const _ of Array(20)) openMermaid();
+    expect(real.renderSync(source, DRAWING_OPTIONS).svg.length).toBeGreaterThan(1_000_000);
+  });
+
+  it("AT-MMF-40 (5.28) should give an edge between long names the style that its number or its id asks for", () => {
+    const [from, to] = ["a".repeat(3000), "b".repeat(3000)];
+    const edges = `flowchart LR\n ${from} --> ${to} & c\n`;
+    const colorsOf = (style: string) => {
+      const page = new DOMParser().parseFromString(real.renderSync(edges + style, DRAWING_OPTIONS).svg, "image/svg+xml");
+      return [...page.querySelectorAll("g[data-id^=L_]")].map((edge) => edge.outerHTML.includes("#123456"));
+    };
+    expect(colorsOf(" linkStyle 0 stroke:#123456")).toEqual([true, false]);
+    expect(colorsOf(" linkStyle 1 stroke:#123456")).toEqual([false, true]);
+    expect(colorsOf(` classDef k stroke:#123456\n class L_${from}_${to}_0 k`)).toEqual([true, false]);
+    expect(colorsOf(` classDef k stroke:#123456\n class L_${from}_c_0 k`)).toEqual([false, true]);
+  });
+
+  it("AT-MMF-37 (5.28) should color the part that a style names by a long path", () => {
+    const key = "a".repeat(5000);
+    expect(real.renderSync(`json\n{"${key}": {"b": {"c": 1}}}\nstyle ${key}.b fill:#123456`, DRAWING_OPTIONS).svg).toContain("#123456");
   });
 
   it.each([

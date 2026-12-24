@@ -10,7 +10,7 @@ import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
 import CaretGapMeter from "../js/classes/CaretGapMeter.ts";
 import { CONFIG } from "../js/config.ts";
-import { showToast } from "../js/utils.ts";
+import { setToastContainer, showToast } from "../js/utils.ts";
 import { encodeText } from "../js/textEncoding.ts";
 import FileRefusal from "../js/classes/FileRefusal.ts";
 import { refusedBackground } from "./helpers/fakeWorker.ts";
@@ -935,7 +935,9 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
 
   it("AT-CEC-69 (INV-130 (5), INV-127 (2)) should show no second toast on editing, after a Reload neither, when over 48 KB the view gave its coloring up with a toast, with the real SourceFileRenderer joined as main.ts joins it", async () => {
     const preview = document.createElement("div");
-    document.body.replaceChildren(preview, Object.assign(document.createElement("div"), { id: "toastContainer" }));
+    const toasts = document.createElement("div");
+    document.body.replaceChildren(preview, toasts);
+    setToastContainer(toasts);
     vi.stubGlobal("scrollTo", vi.fn());
     const renderer = new SourceFileRenderer(CONFIG, preview, new HljsColorizer(), true, showToast, null, refusedBackground());
     const text = `const a = "${"x".repeat(100)}";\n`.repeat(600); // Why: jsdom takes its time for each line, so the text is over 48 KB with few lines.

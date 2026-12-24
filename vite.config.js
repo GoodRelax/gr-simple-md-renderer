@@ -10,6 +10,7 @@ import { separatedOf, separatedOfEpochSeconds, stampBuildVersion } from "./tools
 import { APP_VIRTUAL, collectNotices, formatHelpList, formatNotices, stampNotices, verdictOf } from "./tools/notices.mjs";
 import { helpFiles } from "./tools/helpFiles.mjs";
 import { DATA_ID_PREFIX, LAZY_DICTIONARIES, LAZY_LIBRARIES, layoutForFastStartup, withSilentConsole } from "./tools/fastStartup.mjs";
+import { mermaidRepairs } from "./tools/mermaidRepairs.mjs";
 import { DICTIONARY_PACKAGE, collectWords, dictionaryFiles, dictionaryModule, packDictionary, packingError } from "./tools/spellDictionary.mjs";
 
 /** @typedef {import("vite").Plugin} Plugin */
@@ -105,7 +106,7 @@ const withoutTextOutput = {
 };
 
 /** Summary: The map shall give the plugins that build one on-demand library, by its entry. */
-const LIBRARY_PLUGINS = new Map([["src/js/lazy/mermaid.ts", [withoutTextOutput]]]);
+const LIBRARY_PLUGINS = new Map([["src/js/lazy/mermaid.ts", [withoutTextOutput, mermaidRepairs()]]]);
 
 // Spec: INV-115, 5.22.4. The spelling dictionary is a module made at build time
 // from the word lists of wordlist-english (tools/spellDictionary.mjs). Its id
@@ -630,6 +631,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     root: ".",
+    execArgv: ["--import", new URL("./tools/mermaidRepairsInNode.mjs", import.meta.url).href], // Why: Node loads mermaid for the tests, so Vite's plugin does not reach it.
     // Agent worktrees under .claude/ hold copies of the tests; skip them.
     exclude: [...configDefaults.exclude, ".claude/**"],
     // Spec: 1.8.1, 1.8.2. The built-in JUnit reporter writes the XML report to

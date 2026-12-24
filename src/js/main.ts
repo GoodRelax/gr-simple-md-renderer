@@ -13,7 +13,7 @@ import workerSource from "grsmd-worker-source";
 
 // Section: Local imports
 import { CONFIG } from "./config.ts";
-import { applyTheme, enabledDiagramControls, isApplePlatform, showToast, waitForDOMStability } from "./utils.ts";
+import { applyTheme, enabledDiagramControls, isApplePlatform, setToastContainer, showToast, waitForDOMStability } from "./utils.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
 import { katexFont } from "./katexFonts.ts";
 import { KATEX_OPTIONS, formulaTree, lazyMath } from "./lazyMath.ts";
@@ -98,6 +98,9 @@ const elements = {
   copyPromptBtn: document.getElementById("copyPromptBtn"),
 } as UIElements;
 
+// Spec: INV-140 (2).
+setToastContainer(document.getElementById("toastContainer"));
+
 /**
  * Spec: 5.28.6.
  * Summary: The function shall give what the formulas of the diagrams are drawn with, when KaTeX has run and the file is read to its end.
@@ -127,7 +130,7 @@ const libraries = new LibraryLoader(boot, document, {
 const math = lazyMath(markedKatex, KATEX_OPTIONS);
 
 const state = new ApplicationState();
-const scrollManager = new ScrollMemento(elements.preview);
+const scrollManager = new ScrollMemento(elements.preview, document.getElementById("topbar"));
 const markdownRenderer = new MarkdownRenderer(
   elements.preview,
   MarkedParser.create(math, CONFIG.nesting),

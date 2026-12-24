@@ -137,7 +137,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
   it("AT-ELN-14 CON-03 should name the block, the document or the code block in the line for a failed parse of a block, of a table cell and of the document, and a failed coloring of a code block", async () => {
     const marked = new Marked();
     const preview = document.createElement("div");
-    const colorizer: CodeColorizerPort = { isKnownLanguage: () => true, detect: () => null, color: fail, hasLanguageName: () => true, colorBlock: fail };
+    const colorizer: CodeColorizerPort = { isKnownLanguage: () => true, detect: () => null, color: fail, prepare: fail, hasLanguageName: () => true, colorBlock: fail };
     const renderer = new MarkdownRenderer(preview, new MarkedParser(marked), colorizer, new DompurifyDocumentSanitizer());
     const model = MarkdownBlockModel.fromBody("secret one\n\n```js\nsecret two\n```\n", (src) => marked.lexer(src), 7);
     expect(await linesOf(() => renderer.renderBlocks(model))).toEqual([["Coloring of code block 1 in block 8 failed:", "RangeError"]]);

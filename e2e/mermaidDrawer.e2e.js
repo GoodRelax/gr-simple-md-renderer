@@ -304,6 +304,26 @@ test.describe("5.28 (6)(7): errors", () => {
     await expect(page.locator("#preview .mermaid").last().locator(".node")).toHaveCount(2);
   });
 
+  test("5.28 (2) should draw, or refuse, within seconds diagrams in which many parts repeat a long name", async ({ context, page }) => {
+    await openPage(context, page);
+    const rows = (count, make, between = "\n") => Array.from({ length: count }, (_, i) => make(i)).join(between);
+    const [name, signs] = ["a".repeat(20_000), "&".repeat(20_000)];
+    const folded = `json\n{"k": {"${name}": [${rows(2000, () => "[1]", ", ")}]}}\nk@{ view: collapsed }`;
+    const tooLong = [
+      `json\n{"${name}": [${rows(2000, () => "[1]", ", ")}]}`,
+      `treeView-beta\n "${name}"\n${rows(3000, (i) => `  "${i}"`)}`,
+      `packet-beta\n0-63999: "${signs}"`,
+      `zenuml\n"${signs}".a() {\n${rows(450, (i) => ` b${i}()`)}\n}`,
+    ];
+    await renderMarkdown(page, doc([folded, ...tooLong]));
+    const start = Date.now();
+    await drawAllDiagrams(page);
+    // Why: Without the repairs each of them takes 4 seconds to minutes; together they take about one second here.
+    expect(Date.now() - start).toBeLessThan(10_000);
+    await expect(page.locator("#preview .mermaid").first().locator(".json-box")).toHaveCount(1);
+    for (let i = 1; i <= tooLong.length; i++) await expect(page.locator("#preview .mermaid").nth(i)).toContainText("longer than the limit");
+  });
+
   test("5.28 (2) should draw, in a simpler way, what would stop the page: many aliases and huge hand-drawn shapes", async ({ context, page }) => {
     await openPage(context, page);
     const compose = `yaml\nx-base: &base\n  restart: always\nservices:\n${Array.from({ length: 60 }, (_, i) => `  s${i}:\n    <<: *base\n    image: app${i}:1`).join("\n")}`;

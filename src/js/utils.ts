@@ -2,14 +2,25 @@ import { CONFIG } from "./config.ts";
 import { charCodesOf } from "./ranges.ts";
 import { trimUrlWhitespace } from "./urlEnds.ts";
 
+// Summary: The variable shall hold the element that shows the toasts, or null before the start.
+let toastContainer: HTMLElement | null = null;
+
+/**
+ * Spec: INV-140 (2).
+ * Why: The element is taken once at the start, because an element of a document can have the same id later.
+ * @purity non-pure
+ */
+export function setToastContainer(element: HTMLElement | null) {
+  toastContainer = element;
+}
+
 /** @purity non-pure */
 export function showToast(msg: string, durationMs: number) {
-  const container = document.getElementById("toastContainer");
-  if (!container) return;
+  if (!toastContainer) return;
   const toast = document.createElement("div");
   toast.className = "toast";
   toast.textContent = msg;
-  container.appendChild(toast);
+  toastContainer.appendChild(toast);
   setTimeout(() => toast.remove(), durationMs);
 }
 
@@ -21,8 +32,7 @@ export function showToast(msg: string, durationMs: number) {
  * @purity non-pure
  */
 export function showActionToast(msg: string, actionLabel: string, onAction: () => void, durationMs: number) {
-  const container = document.getElementById("toastContainer");
-  if (!container) return;
+  if (!toastContainer) return;
   const toast = document.createElement("div");
   toast.className = "toast toast-action";
   const text = document.createElement("span");
@@ -39,7 +49,7 @@ export function showActionToast(msg: string, actionLabel: string, onAction: () =
     onAction();
   });
   toast.append(text, button);
-  container.appendChild(toast);
+  toastContainer.appendChild(toast);
   setTimeout(() => toast.remove(), durationMs);
 }
 
@@ -47,11 +57,13 @@ export function showActionToast(msg: string, actionLabel: string, onAction: () =
  * Spec: INV-108 (4).
  * Why: A press inside a toast with a button is no press outside, so it must not close an open block
  * editor or a block range.
+ * Why: A document can use the same class, so only what is in the element of the toasts counts.
  * @purity semi-pure-mutable
  */
 export function isInActionToast(node: Node | null): boolean {
   const el = node?.nodeType === 1 ? (node as Element) : node?.parentElement;
-  return Boolean(el?.closest?.(".toast-action"));
+  const toast = el?.closest(".toast-action") ?? null;
+  return toast !== null && Boolean(toastContainer?.contains(toast));
 }
 
 /**
@@ -157,6 +169,7 @@ export function isApplePlatform(nav: { userAgentData?: { platform?: string }; pl
 }
 
 export const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+export const MATHML_NAMESPACE = "http://www.w3.org/1998/Math/MathML";
 
 /**
  * Summary: The function shall tell whether a key press belongs to the IME: a word is being composed, or the browser gives the key code of the IME (229).

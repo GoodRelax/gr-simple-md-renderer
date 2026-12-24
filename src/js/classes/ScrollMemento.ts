@@ -2,8 +2,6 @@ import { firstIndexIn, halveTo, indexRange, lastIndexIn } from "../ranges.ts";
 import { isTypingTarget } from "../utils.ts";
 import type { PlaceHold, ScrollPort } from "../renderingPorts.ts";
 
-// Why: The top bar stays at the top when the document scrolls (style.css, touch), so what is shown starts under it.
-const STICKY_BAR_ID = "topbar";
 // Summary: The bounds shall say how far past a request the document scroll is tried (CSS px): one screen pixel and one more (see _scrollSearchSpanPx).
 const SCROLL_SEARCH_MIN_PX = 2;
 const SCROLL_SEARCH_MAX_PX = 32;
@@ -44,15 +42,20 @@ type ScrollWatch = { isMoving: boolean; top: number; place: ReadingPlace | null;
 
 export default class ScrollMemento implements ScrollPort {
   declare container: HTMLElement;
+  declare _stickyBar: HTMLElement | null;
   declare isDocumentScrollUsed: boolean;
   declare _watch: ScrollWatch | null;
   declare _onJump: ((target: Element | Range, blockTop?: number) => void) | null;
   declare _kept: KeptPlace | null;
   declare _isLettingGo: boolean;
 
-  /** @purity non-pure */
-  constructor(container: HTMLElement) {
+  /**
+   * @param stickyBar - the top bar, which stays at the top when the document scrolls (style.css, touch), so that what is shown starts under it; null: none
+   * @purity non-pure
+   */
+  constructor(container: HTMLElement, stickyBar: HTMLElement | null = null) {
     this.container = container;
+    this._stickyBar = stickyBar;
     this.isDocumentScrollUsed = window.matchMedia(
       "(any-pointer: coarse)",
     ).matches;
@@ -603,8 +606,7 @@ export default class ScrollMemento implements ScrollPort {
    */
   shownTopEdge(): number {
     if (!this.isDocumentScrollUsed) return this.container.getBoundingClientRect().top;
-    const bar = document.getElementById(STICKY_BAR_ID);
-    return bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+    return this._stickyBar ? Math.max(0, this._stickyBar.getBoundingClientRect().bottom) : 0;
   }
 
   /**
