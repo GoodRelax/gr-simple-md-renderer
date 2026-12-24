@@ -13,6 +13,7 @@ import workerSource from "grsmd-worker-source";
 
 // Section: Local imports
 import { CONFIG } from "./config.ts";
+import { guardAppParts } from "./documentConfine.ts";
 import { applyTheme, enabledDiagramControls, isApplePlatform, setToastContainer, showToast, waitForDOMStability } from "./utils.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
 import { katexFont } from "./katexFonts.ts";
@@ -98,8 +99,9 @@ const elements = {
   copyPromptBtn: document.getElementById("copyPromptBtn"),
 } as UIElements;
 
-// Spec: INV-140 (2).
+// Spec: INV-140 (2)(4).
 setToastContainer(document.getElementById("toastContainer"));
+guardAppParts(elements.preview, [...document.querySelectorAll("[id]")].map((part) => part.id));
 
 /**
  * Spec: 5.28.6.

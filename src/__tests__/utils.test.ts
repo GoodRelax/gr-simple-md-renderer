@@ -169,6 +169,15 @@ describe("AT-UTL-07 isTypingTarget (INV-14; also INV-74 (1): one check for both,
     expect(isTypingTarget(null)).toBe(false);
     box.remove();
   });
+
+  it("should count in the preview only what takes letters: no role that a document writes, and no box to tick", () => {
+    const preview = document.createElement("div");
+    preview.id = "preview";
+    preview.innerHTML = '<input><input type="search"><textarea></textarea><input type="checkbox"><input type="radio"><input type="button"><input readonly><div role="toolbar"><button>b</button></div>';
+    document.body.append(preview);
+    expect([...preview.children].map((child) => isTypingTarget(child.firstElementChild ?? child))).toEqual([true, true, true, false, false, false, false, false]);
+    preview.remove();
+  });
 });
 
 describe("AT-UTL-11 isImeKey (INV-27, INV-28, INV-64)", () => {

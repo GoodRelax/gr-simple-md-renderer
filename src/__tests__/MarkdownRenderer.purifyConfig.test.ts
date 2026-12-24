@@ -133,7 +133,7 @@ describe("AT-STA-13 PURIFY_CONFIG is the frozen agreed value (spec 5.14.3, CON-1
       ADD_TAGS: ["semantics", "annotation"],
       ADD_ATTR: ["encoding"],
       FORBID_TAGS: ["style"],
-      FORBID_ATTR: ["popover", "popovertarget", "popovertargetaction"],
+      FORBID_ATTR: ["popover", "popovertarget", "popovertargetaction", "command", "commandfor", "closedby", "interestfor", "autofocus", "accesskey"],
     });
     expect(Object.isFrozen(PURIFY_CONFIG)).toBe(true);
     for (const key of Object.keys(PURIFY_CONFIG)) expect(Object.isFrozen(PURIFY_CONFIG[key as keyof typeof PURIFY_CONFIG]), key).toBe(true);

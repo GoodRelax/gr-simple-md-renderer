@@ -389,6 +389,36 @@ for (const [device, options] of [["with a mouse", {}], ["on a phone, where the p
     });
   });
 
+const columns = Array.from({ length: 30 }, (_, i) => `column${i}`);
+const WIDE_PARTS = {
+  "a wide table": [`| ${columns.join(" | ")} |\n|${"---|".repeat(30)}\n`, "th:last-child"],
+  "a wide formula": [`$$${columns.map((_, i) => `x_{${i}}`).join("+").repeat(3)}$$\n`, ".katex-html"],
+  "a wide picture": ['<img alt="" width="2400" height="50" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">\n', "img"],
+  "a long word": [`${"a".repeat(400)}\n`, "p"],
+};
+test.describe("a phone, where the page itself scrolls, shows all of what is wider than it (INV-140)", () => {
+  test.use(touchDevice({ width: 390, height: 844 }));
+
+  for (const [name, [markdown, selector]] of Object.entries(WIDE_PARTS))
+    test(`INV-140 (1) should let the user scroll sideways to the end of ${name}`, async ({ page }) => {
+      await page.goto("/");
+      await renderMarkdown(page, markdown);
+      await settled(page);
+      await expect(page.locator(`#preview ${selector}`).first()).toBeVisible();
+      // Why: Firefox shows the whole width at a smaller scale and needs no scrolling, so the end is looked for in what the window shows.
+      // Why: The words of a line that is wider than its paragraph stand outside the box of the paragraph, so the boxes of the text are read.
+      const restAfterScroll = () =>
+        page.evaluate((part) => {
+          window.scrollTo(document.documentElement.scrollWidth, 0);
+          const range = document.createRange();
+          range.selectNode(document.querySelector(`#preview ${part}`));
+          return Math.max(...[...range.getClientRects()].map((box) => box.right)) - window.innerWidth;
+        }, selector);
+      // Why: WebKit scrolls by whole pixels of the scaled screen, which leaves up to 2 CSS pixels.
+      await expect.poll(restAfterScroll).toBeLessThanOrEqual(2);
+    });
+});
+
 test("INV-67 (3), INV-60 should take the bold off a part of Japanese italics at the second press, and tell a format that cannot go", async ({ page }) => {
   const source = "\u3053*\u65e5\u672c\u8a9e\u306e\u6587*\u3067 [link](https://a.example/)";
   await openEditMode(page, `${source}\n`);

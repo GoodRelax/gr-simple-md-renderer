@@ -161,6 +161,17 @@ body.edit-mode #controls #editBtn {
   }
 }
 
+/* Where the page itself scrolls, layout containment would leave out of the
+   scrolling what is wider than the screen; the announcement of a containment
+   makes the same box and layer and leaves the scrolling as it is. A transform
+   would do so too, but makes each key slower in a long document. */
+@media screen and (any-pointer: coarse) {
+  #preview {
+    contain: none;
+    will-change: contain;
+  }
+}
+
 #preview a {
   color: #0969da;
 }

@@ -11,7 +11,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 }));
 
 import { CONFIG } from "../js/config.ts";
-import { isRelativeLink, linkedFileName, showToast } from "../js/utils.ts";
+import { anchorOfLink, isRelativeLink, linkedFileName, showToast } from "../js/utils.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { tap } from "./helpers/editDom.ts";
 import type { TestApp } from "./helpers/appStack.ts";
@@ -48,6 +48,11 @@ describe("the rules of a link address (INV-124)", () => {
   it("AT-LNK-01d should take an address that only looks absolute (https:b.md on an https page) as relative", () => {
     expect(isRelativeLink("https:b.md", WEB)).toBe(true);
     expect(isRelativeLink("https:b.md", FILE)).toBe(false);
+  });
+
+  it.each([[WEB], [FILE]])("AT-LNK-01e (INV-126) should take the whole address of the page %s with a # as a place in the document", (page) => {
+    expect(["#a", `${page}#a`, ` ${page}#`].map((href) => anchorOfLink(href, `${page}#b`))).toEqual(["#a", "#a", "#"]);
+    expect([page, `${page}?q#a`, "b.md#a", "https://example.com/#a", "http://["].map((href) => anchorOfLink(href, page))).toEqual([null, null, null, null, null]);
   });
 
   it.each([
@@ -122,6 +127,12 @@ describe("a press on a link of the document (INV-124)", () => {
     await open(`[x](${href})\n`);
     expect(press("a")).toBe(false);
     expect(press("a", { button: 1 }, "auxclick")).toBe(false);
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it("AT-LNK-05b (INV-126, INV-140 (4)) should not leave to the browser a link that names a place with the whole address of the page", async () => {
+    await open(`[x](${window.location.href.split("#")[0]}#saveBtn)\n`);
+    expect(press("a")).toBe(true);
     expect(alertSpy).not.toHaveBeenCalled();
   });
 

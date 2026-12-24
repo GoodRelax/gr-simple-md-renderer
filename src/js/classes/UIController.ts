@@ -1,6 +1,6 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
-import { systemTheme, showToast, isInActionToast, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
+import { systemTheme, showToast, isInActionToast, anchorOfLink, isRelativeLink, linkedFileName } from "../utils.ts";
 import ModalController from "./ModalController.ts";
 import TopEditor from "./TopEditor.ts";
 import UnsavedMark from "./UnsavedMark.ts";
@@ -318,9 +318,10 @@ export default class UIController {
       if (!link || (link as HTMLElement).isContentEditable) return;
       const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
       if (href === null) return;
-      if (isAnchorLink(href)) {
+      const anchor = anchorOfLink(href, link.baseURI);
+      if (anchor !== null) {
         e.preventDefault();
-        this._goToAnchor(href);
+        this._goToAnchor(anchor);
         return;
       }
       if (!isRelativeLink(href, link.baseURI)) return;

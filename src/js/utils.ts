@@ -250,6 +250,22 @@ export function isAnchorLink(href: string): boolean {
 }
 
 /**
+ * Spec: INV-126.
+ * Summary: The function shall return the place in the document (#x) that a link address names, also when it is written with the whole address of the page, or null.
+ * Why: The browser would follow such an address inside the page, and move the focus to a part of the app that has the name (INV-140 (4)).
+ * @purity pure
+ * @param pageUrl - of the page
+ */
+export function anchorOfLink(href: string, pageUrl: string): string | null {
+  if (isAnchorLink(href)) return href;
+  const [target, page] = [urlOrNull(href), new URL(pageUrl)];
+  if (!target?.href.includes("#")) return null;
+  const place = target.hash || "#";
+  target.hash = page.hash = "";
+  return target.href === page.href ? place : null;
+}
+
+/**
  * Spec: INV-124.
  * Summary: The function shall return true for a link address that leads to another place next to the page itself (b.md, ../a/, /a.md, ?q, an empty address), and false for a place in the document (#x), an address with a scheme, and another site (//host/x).
  * Why: On a file: page //host/x names a folder of the network, which fails like any other relative link.
@@ -290,17 +306,29 @@ export function nextFrame(cb: () => void): number {
   return typeof requestAnimationFrame === "function" ? requestAnimationFrame(cb) : setTimeout(cb, 16);
 }
 
+// Summary: The constant shall name the types of an input that takes no text.
+const UNTYPED_INPUTS = new Set(["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"]);
+
+/**
+ * Summary: The function shall tell whether an input or a textarea takes the letters that the user types.
+ * @purity semi-pure-mutable
+ */
+function canTakeText(field: HTMLInputElement | HTMLTextAreaElement): boolean {
+  return !field.readOnly && !UNTYPED_INPUTS.has(field.type);
+}
+
 /**
  * Spec: INV-14, INV-74 (1).
- * Why: The role is checked as written (ruling T2).
+ * Why: The role is checked only outside the preview, where the bars of the app stand, because a document can write any role.
  * @purity semi-pure-mutable
  * @param el - the focused element
  */
 export function isTypingTarget(el: Element | null): boolean {
   if (!el) return false;
-  if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") return true;
+  const isInPreview = typeof el.closest === "function" && el.closest("#preview") !== null;
+  if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") return !isInPreview || canTakeText(el as HTMLInputElement);
   if ((el as HTMLElement).isContentEditable) return true;
-  return typeof el.closest === "function" && el.closest('[role="toolbar"]') !== null;
+  return !isInPreview && typeof el.closest === "function" && el.closest('[role="toolbar"]') !== null;
 }
 
 /**
