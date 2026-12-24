@@ -564,3 +564,49 @@ describe("AT-IR links: put on and taken off (INV-69)", () => {
     expect(InlineRuns.serialize(plain("Hi!ab"))).toBe("Hi!ab");
   });
 });
+
+describe("AT-IR-55..57 writeReadable: what the user typed into a cell (INV-67 (10))", () => {
+  const read = (source: string) => runsOf(source.replace(/\\\|/g, "|"));
+  const written = (runs: InlineRun[]) => InlineRuns.writeReadable(runs, { isInTableCell: true }, read);
+  const STRONG: InlineMarks = { ...NONE, strong: true };
+  const EM: InlineMarks = { ...NONE, em: true };
+  const DEL: InlineMarks = { ...NONE, del: true };
+  const BOTH: InlineMarks = { ...NONE, strong: true, em: true };
+
+  it.each([
+    ["closing punctuation at the end of bold", [plain("\u3053"), plain("\u592a\u5b57\u300d", STRONG), plain("\u3067")], "\u3053**\u592a\u5b57**\u300d\u3067"],
+    ["a space at the end of bold", [plain("a "), plain("bold ", STRONG), plain(" b")], "a **bold**  b"],
+    ["opening punctuation at the start of bold", [plain("\u3053"), plain("\u300c\u592a\u5b57", STRONG), plain("\u3067")], "\u3053\u300c**\u592a\u5b57**\u3067"],
+    ["punctuation at the end of italics", [plain("\u659c\u4f53\u3002", EM), plain("\u3067")], "*\u659c\u4f53*\u3002\u3067"],
+    ["a space at the end of a strikethrough", [plain("\u6d88 ", DEL), plain("\u3067")], "~~\u6d88~~ \u3067"],
+    ["punctuation at the end of a strikethrough", [plain("\u6d88\u300d", DEL), plain("\u3067")], "~~\u6d88~~\u300d\u3067"],
+    ["punctuation that keeps the marker working", [plain("a "), plain("bold,", STRONG), plain(" b")], "a **bold,** b"],
+  ])("AT-IR-55 should keep the format on the text and put %s outside where the marker would not work", (_place, parts, expected) => {
+    expect(written(parts.flat())).toBe(expected);
+  });
+
+  it("AT-IR-56 should write a URL that the user typed without backslashes, and keep it as text when what follows would go into the link", () => {
+    expect(written(plain("https://a.example/?a=1&b=2 x*y"))).toBe("https://a.example/?a=1&b=2 x\\*y");
+    expect(written(plain("https://a.example/?a=1&b=2", STRONG))).toBe("**https://a.example/?a=1&b=2**");
+    expect(written(plain("https://a.example/?a=1|2"))).toBe("https://a.example/?a=1\\|2");
+    expect(render(written(plain("www.a.example/~b<c")))).toBe("www.a.example/~b&lt;c");
+  });
+
+  // Why: The letters, the brackets and the marks of Markdown in every order, with formats that overlap by a part, are more than examples can hold; the seed is fixed, so each run sees the same cells.
+  it("AT-IR-57 should let marked read every typed character of 3,000 random cells, and no format that the cell does not show", () => {
+    const letters = [..."\u65e5\u672c\u8a9eab1 \u3001\u3002\u300c\u300d()!?*_~[]<>&$|\\`.:", "https://a.example/?a=1&b=2", "www.a.example/~b"];
+    let seed = 1;
+    const below = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const looks = [NONE, NONE, STRONG, EM, DEL, BOTH, { ...NONE, color: BLUE }];
+    const shown = (runs: InlineRun[]) => runs.filter((run) => !InlineRuns.isBlank(run)).map(({ text, marks }) => ({ text, marks }));
+    for (const _ of Array(3000)) {
+      const runs = Array.from({ length: 1 + below(6) }, () => plain(letters[below(letters.length)] + letters[below(letters.length)], looks[below(looks.length)])).flat();
+      const source = written(runs);
+      const now = shown(read(source));
+      const cell = shown(runs);
+      expect(now.map(({ text }) => text).join(""), source).toBe(cell.map(({ text }) => text).join(""));
+      const gained = now.filter(({ marks }, k) => (["strong", "em", "del"] as const).some((kind) => marks[kind] && !cell[k].marks[kind]));
+      expect(gained, source).toEqual([]);
+    }
+  });
+});
