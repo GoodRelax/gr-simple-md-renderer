@@ -10,7 +10,7 @@ import { handDrawn } from "@mermaid-js/plugin-hand-drawn";
 import { json } from "@mermaid-js/diagram-json";
 import { venn } from "@mermaid-js/diagram-venn";
 import { indexRange } from "../ranges.ts";
-import { countText, resetText } from "../mermaidRepairs.ts";
+import { resetText } from "../mermaidRepairs.ts";
 import type { SvgNode } from "@mermaid-js/core/svg";
 import type { MermaidPlugin } from "mermaid";
 
@@ -47,10 +47,6 @@ const UNLIMITED_WRITING = { appendElement: WRITTEN_TREE.appendElement, appendTex
 
 // Why: A label that is a formula is written as text, and taken out again for its shapes (markedLabels.ts), so the length of each text is kept.
 const TEXT_TAGS = ["text", "tspan"];
-
-const SLOW_WORD = 2000; // Why: In WebKit (Safari), the time for a word grows with the square of its length: 1.4 s for 40,000 characters. With this share, all long words of a drawing take one second at most.
-/** @purity pure */
-const longestWord = (text: string) => text.split(" ").reduce((most, word) => Math.max(most, word.length), 0);
 const textLengths = new WeakMap<WrittenTree, Map<SvgNode, number>>();
 
 /**
@@ -75,7 +71,8 @@ function noteWritten(length: number) {
 const lengthOfValue = (value: unknown): number => {
   if (typeof value === "string") return esc(value).length;
   if (typeof value === "number") return num(value).length;
-  return Array.isArray(value) ? value.reduce<number>((sum, item) => sum + lengthOfValue(item) + 1, -1) : 0; // Why: One character stands between two numbers.
+  if (!Array.isArray(value) || value.length === 0) return 0;
+  return value.reduce<number>((sum, item) => sum + lengthOfValue(item) + 1, -1); // Why: One character stands between two numbers.
 };
 
 /**
@@ -105,7 +102,6 @@ function limitWriting() {
     appendTextNode(this: WrittenTree, parent: SvgNode, text: string) {
       const { length } = esc(text);
       noteWritten(length);
-      countText(text, longestWord(text) / SLOW_WORD);
       const lengths = textLengths.get(this);
       lengths?.set(parent, (lengths.get(parent) ?? 0) + length);
       UNLIMITED_WRITING.appendTextNode.call(this, parent, text);
