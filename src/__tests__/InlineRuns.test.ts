@@ -649,6 +649,8 @@ describe("AT-IR-55..64 writeReadable: what the user typed into a cell (INV-67 (1
 
   it.each([
     ["a URL without a scheme that has marks of Markdown, with nothing beside it", [opened("www.a.example/~b?a&c"), plain(" *")], "www.a.example/~b?a&c \\*"],
+    ["a URL that was there behind a typed one that marked cannot read as it is", [plain("https://b.example/c<b>"), opened("www.a.example/~u?a&b")], "https\\://b.example/c\\<b>[www.a.example/\\~u?a\\&b](http://www.a.example/~u?a&b)"],
+    ["a URL that was there before a word with another typed one", [opened("https://a.example/?a&b"), plain('"q"$x$https://a.example/x<!-- x -->')], '<https://a.example/?a&b>"q"\\$x\\$https\\://a.example/x\\<!-- x -->'],
     ["a [text] before a link", [opened("[ref]"), opened("[t](u)")], "[ref][][t](u)"],
     ["a [text] before a round bracket that makes an address", [opened("[ref]"), plain("(x)")], "[ref][](x)"],
     ["two of them side by side, before a link", [opened("[ref]"), opened("[ref]"), opened("[t](u)")], "[ref][][ref][][t](u)"],

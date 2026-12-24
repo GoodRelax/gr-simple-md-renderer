@@ -402,9 +402,17 @@ export default class InlineRuns {
    * Why: A space or punctuation typed at the end of bold text, or formats that overlap by a part, make markers that do not work, and they would show as text.
    * @purity pure
    * @param runs - not changed
-   * @param read - reads a written source as runs, with their places in the source without the backslashes before the pipes of a table cell
+   * @param readSource - reads a written source as runs, with their places in the source without the backslashes before the pipes of a table cell
    */
-  static writeReadable(runs: InlineRun[], options: InlineContext, read: (source: string) => InlineRun[]): string {
+  static writeReadable(runs: InlineRun[], options: InlineContext, readSource: (source: string) => InlineRun[]): string {
+    const known: Map<string, InlineRun[]> = new Map();
+    // Why: Of the tries on a cell where formats overlap, one in four gives a source that was read before.
+    /** @purity non-pure */
+    const read = (source: string): InlineRun[] => {
+      const found = known.get(source) ?? readSource(source);
+      known.set(source, found);
+      return found;
+    };
     const linked = InlineRuns._withOwnLinks(InlineRuns.withWritableCodes(runs), options, read);
     const parts = InlineRuns._withReadableParts(InlineRuns._withPlainUrls(linked, options, read), options, read);
     // Why: A character that left a format can stand beside a URL now, so the links are looked at again.
@@ -413,7 +421,8 @@ export default class InlineRuns {
     // Why: What stands right behind a URL can go into the link that marked makes of it, so then the URL stays text.
     const text = InlineRuns._copyOf(linked);
     InlineRuns._breakAutolinks(text, 0, text.length);
-    return InlineRuns.serialize(InlineRuns._withReadableFormats(text, options, read), options);
+    // Why: A URL that was a link before stays one, so the links are looked at again beside the new text.
+    return InlineRuns.serialize(InlineRuns._withOwnLinks(InlineRuns._withReadableFormats(text, options, read), options, read), options);
   }
 
   /**
@@ -790,6 +799,7 @@ export default class InlineRuns {
     for (const m of text.matchAll(/www\./gi)) targets.add(m.index + 3);
     for (const m of text.matchAll(/@/g)) targets.add(m.index);
     for (const [n, run] of runs.entries()) {
+      if (run.marks.link) continue; // Why: The text of a link holds no autolink.
       const isAutolinkMark = run.type === "text" && run.text.length === 1 && targets.has(at[n]);
       if (!isAutolinkMark) continue;
       if (typeof run.src === "string" && run.src.startsWith("\\")) continue; // Why: The run is escaped already, so it is not escaped twice.
@@ -1267,14 +1277,18 @@ export default class InlineRuns {
    */
   static _firstDifference(runs: InlineRun[], read: InlineRun[]): number {
     /** @purity pure */
-    const shownBy = (run: InlineRun | undefined) => {
-      if (!run) return null;
-      const isBreak = run.type === "br" || (run.type === "atom" && LINE_BREAK_TAG.test(run.text));
-      const { strong, em, del, color } = run.marks;
-      return JSON.stringify([isBreak ? "br" : run.type, isBreak ? "" : run.text, strong, em, del, color?.toLowerCase() ?? null]);
+    const isBreak = (run: InlineRun) => run.type === "br" || (run.type === "atom" && LINE_BREAK_TAG.test(run.text));
+    /** @purity pure */
+    const isSameLook = (a: InlineMarks, b: InlineMarks) => InlineRuns._isSameMark("color", a.color, b.color) && EMPHASIS_KINDS.every((kind) => a[kind] === b[kind]);
+    /** @purity pure */
+    const isSame = (a: InlineRun | undefined, b: InlineRun | undefined) => {
+      if (!a || !b) return false;
+      const isSameText = isBreak(a) ? isBreak(b) : a.type === b.type && a.text === b.text;
+      return isSameText && isSameLook(a.marks, b.marks);
     };
     const count = Math.max(runs.length, read.length);
-    return indexRange(0, count).find((k) => shownBy(runs[k]) !== shownBy(read[k])) ?? -1;
+    const at = firstIndexIn(0, count, (k) => !isSame(runs[k], read[k]));
+    return at < count ? at : -1;
   }
 
   /**
