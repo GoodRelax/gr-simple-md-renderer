@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, relative, resolve } from "node:path";
+import { runInNewContext } from "node:vm";
 import { listFiles } from "./helpers/listFiles.ts";
 import { COMPUTED, read } from "./helpers/moduleReads.ts";
 
@@ -19,7 +20,15 @@ const USE_CASE = LAYERS.indexOf("Use Case");
 
 // Why: File and FileSystemFileHandle are not in the pattern, because the save use cases hand a file on and touch no page with it.
 const PAGE_NAMES =
-  /^(?:globalThis|self|document|window|navigator|alert|confirm|prompt|matchMedia|getComputedStyle|getSelection|(?:request|cancel)(?:AnimationFrame|IdleCallback)|scroll(?:To|By)|Window|Document|DocumentFragment|Element|Node|NodeList|ParentNode|ChildNode|Range|Selection|Text|EventTarget|(?:[A-Z][A-Za-z]*)?Event|(?:HTML|SVG)[A-Z][A-Za-z]*|DOM(?:Rect|Parser|StringMap|TokenList)|(?:Mutation|Resize|Intersection)Observer)$/;
+  /^(?:globalThis|self|document|window|location|navigator|alert|confirm|prompt|matchMedia|getComputedStyle|getSelection|(?:request|cancel)(?:AnimationFrame|IdleCallback)|scroll(?:To|By)|Window|Document|DocumentFragment|Element|Node|NodeList|ParentNode|ChildNode|Range|Selection|Text|EventTarget|(?:[A-Z][A-Za-z]*)?Event|(?:HTML|SVG)[A-Z][A-Za-z]*|DOM(?:Rect|Parser|StringMap|TokenList)|(?:Mutation|Resize|Intersection)Observer)$/;
+
+// Why: A list of what the inner layers may use finds also a name that nobody thought of (fetch, Worker, location, ...).
+// Why: eval and Function run a text as code, which can reach the page without naming it.
+const LANGUAGE_NAMES = (runInNewContext("Object.getOwnPropertyNames(globalThis)") as string[]).filter((name) => !["eval", "Function", "globalThis"].includes(name));
+const TYPE_NAMES = ["ArrayBufferLike", "ArrayLike", "Generator", "NonNullable", "Partial", "Pick", "Readonly", "ReadonlyArray", "ReadonlySet", "Record", "RegExpExecArray", "ReturnType"];
+/** Why: They belong to the browser and to no page: the clocks, the text codecs, and the file that the save use cases hand on. */
+const HOST_NAMES = ["File", "FileSystemFileHandle", "TextDecoder", "TextEncoder", "clearTimeout", "performance", "setTimeout"];
+const INNER_NAMES = new Set([...LANGUAGE_NAMES, ...TYPE_NAMES, ...HOST_NAMES]);
 
 /** Summary: The function shall read the layer of each file from the lists of the spec (3.2), by its path under src/js; a name that ends with "/" stands for a folder. */
 function readLayers(): Map<string, number> {
@@ -58,6 +67,12 @@ function outwardImports(file: string, source: string): string[] {
 
 const packagesOf = (file: string, source: string) =>
   [...new Set(read(source).imports)].filter((specifier) => specifier !== COMPUTED && importedPath(file, specifier) === null).map((specifier) => `${file} -> ${specifier}`);
+
+/** Summary: The function shall return the names that a source takes from outside, but for those that the inner layers may use. */
+function foreignNamesOf(source: string): string[] {
+  const { names, declared } = read(source);
+  return [...names].filter((name) => !declared.has(name) && !INNER_NAMES.has(name));
+}
 
 const pageNamesOf = (source: string) => [...read(source).names].filter((name) => PAGE_NAMES.test(name));
 
@@ -114,11 +129,33 @@ describe("AT-LAY the dependency rule (5.16.7)", () => {
     expect(outwardImports("textSearch.ts", 'import { createNestingLimiter } from "./nestingLimit.ts";')).toEqual(["textSearch.ts -> nestingLimit.ts"]);
   });
 
+  it("AT-LAY-09 should use in the inner layers no name from outside but the language, the helper types, the clocks, the text codecs and the file handed on", () => {
+    expect(FILES.filter(isInner).flatMap((file) => foreignNamesOf(sourceOf(file)).map((name) => `${file}: ${name}`))).toEqual([]);
+    const used = new Set(FILES.filter(isInner).flatMap((file) => [...read(sourceOf(file)).names]));
+    expect([...TYPE_NAMES, ...HOST_NAMES].filter((name) => !used.has(name))).toEqual([]);
+  });
+
+  it.each([
+    ["location.href", "location"],
+    ["declare const fetch: (address: string) => void; fetch('x')", "fetch"],
+    ["declare function open(address: string): void; open('x')", "open"],
+    ["eval(a)", "eval"],
+    ["new Function(a)", "Function"],
+    ["new Worker(a)", "Worker"],
+    ["type A = { [key in Keys]: Blob }", "Blob"],
+    ["(a: Highlight) => a", "Highlight"],
+  ])("AT-LAY-10 should find a planted %s beside names that the source declares", (source, name) => {
+    const own = "import { a } from './a.ts'; type Keys = 'x'; type Pair<T> = [first: T, second: T]; const { b: [c = 1], ...d } = a; try { c(d); } catch (error) { a(error); } function f(g: Pair<number>) { return g; } f;";
+    expect(foreignNamesOf(own)).toEqual([]);
+    expect(foreignNamesOf(`${own} ${source};`)).toEqual([name]);
+  });
+
   it.each([
     ["globalThis.document.title", "globalThis"],
     ["getComputedStyle(a)", "getComputedStyle"],
     ["requestAnimationFrame(a)", "requestAnimationFrame"],
     ["alert(a)", "alert"],
+    ["const place = location", "location"],
     ["document.body", "document"],
     ["(a as HTMLElement)", "HTMLElement"],
   ])("AT-LAY-07 should find a planted %s", (source, name) => {

@@ -1,6 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { occurrences } from "../js/ranges.ts";
-import { searchPattern, findMatches, countOccurrences, replaceOne, replaceAll } from "../js/textSearch.ts";
+import { searchPattern, findMatches, countMatches, countOccurrences, replaceOne, replaceAll } from "../js/textSearch.ts";
 
 // Spec: INV-80 (2)(5).
 
@@ -25,7 +25,7 @@ describe("textSearch (INV-80)", () => {
     expect(where(all(text, "one", plain))).toEqual([[2, "One"], [17, "ONE"], [21, "one"]]);
     expect(where(all(text, "one", { isRegex: false, matchesCase: true }))).toEqual([[21, "one"]]);
     expect((searchPattern("one", plain) as RegExp).flags).toBe("gim");
-    expect((searchPattern("one", { isRegex: true, matchesCase: true }) as RegExp).flags).toBe("gm");
+    expect((searchPattern("one", { isRegex: true, matchesCase: true }) as RegExp).flags).toBe("gmu");
     expect(() => searchPattern("(", regex)).toThrow(SyntaxError);
   });
 
@@ -55,5 +55,53 @@ describe("textSearch (INV-80)", () => {
     expect(countOccurrences("aaaa", "aa")).toBe(2);
     expect(countOccurrences("line\nline\n", "\n")).toBe(2);
     expect(countOccurrences("abc", "")).toBe(0);
+  });
+
+  // Why: These are three emojis with the same first half.
+  const [grin, beam, joy] = ["\u{1F600}", "\u{1F601}", "\u{1F602}"];
+  const replaced = (text: string, query: string) => text.replace(searchPattern(query, regex) as RegExp, "");
+
+  it("AT-SRCH-51 (INV-80 (2-a)) should take an emoji as one character in a regular expression, and leave the others whole on a replace", () => {
+    const text = `a${grin} b${beam} c${joy}`;
+    expect(where(all(text, `[${grin}]`, regex))).toEqual([[1, grin]]);
+    expect(replaced(text, `[${grin}]`)).toBe(`a b${beam} c${joy}`);
+    expect(where(all(`${grin}x`, "^.", regex))).toEqual([[0, grin]]);
+    expect(where(all(`${grin}${grin}`, `${grin}{2}`, regex))).toEqual([[0, grin + grin]]);
+  });
+
+  it("AT-SRCH-52 (INV-80 (2-g)(2-h)) should search without the u flag an expression that is an error with it, take no match that starts or ends inside a character, and still refuse what is an error without it", () => {
+    for (const [query, text, found] of [["\\-\\_", "a-_b", "-_"], ["{a}", "x{a}", "{a}"], ["]", "a]", "]"], ["[\\w-z]+", "a-b", "a-b"], ["(a)\\-\\1", "a-a", "a-a"]]) {
+      expect((searchPattern(query, regex) as RegExp).flags, query).toBe("gim");
+      expect(all(text, query, regex).map((m) => m[0]), query).toEqual([found]);
+    }
+    const text = `a${grin}- b${beam}- c-`;
+    expect(replaced(text, `[${grin}]|\\-`)).toBe(`a${grin} b${beam} c`);
+    expect(all(text, ".\\-", regex).map((m) => m[0])).toEqual(["c-"]);
+    expect(all(text, "[^ ]+\\-", regex).map((m) => m[0])).toEqual([`a${grin}-`, `b${beam}-`, "c-"]);
+    for (const query of ["a)|(\\-b", "(\\-", "[\\-", "*\\-"]) expect(() => searchPattern(query, regex), query).toThrow(SyntaxError);
+  });
+
+  it("AT-SRCH-53 (INV-80 (2-h)) should search the expression as it is in a browser that has no lookbehind", () => {
+    const Real = RegExp;
+    vi.stubGlobal("RegExp", function (source: string, flags: string) {
+      if (source.includes("(?<=")) throw new SyntaxError("invalid group specifier name");
+      return new Real(source, flags);
+    });
+    try {
+      expect(searchPattern("a\\-", regex)).toEqual(/a\-/gim);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("AT-SRCH-54 (INV-80 (2-i)) should go past an empty match by a whole character, and count as many as the browser replaces", () => {
+    const text = `${grin}a\n${beam}`;
+    for (const query of ["x*", "$", "(?=a)", "x*(?:\\-)?"]) {
+      const pattern = searchPattern(query, regex) as RegExp;
+      const places = [...text.matchAll(pattern)].map((m) => m.index);
+      expect(findMatches(text, pattern, 100).map((m) => m.index), query).toEqual(places);
+      expect(countMatches(text, pattern), query).toBe(places.length);
+      expect(replaceAll(text, pattern, "").count, query).toBe(places.length);
+    }
   });
 });

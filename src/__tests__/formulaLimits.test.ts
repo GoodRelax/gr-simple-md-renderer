@@ -3,7 +3,8 @@ import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import katex from "katex";
 import { KATEX_OPTIONS, lazyMath } from "../js/lazyMath.ts";
-import { ELEMENTS_ALWAYS, ELEMENTS_PER_CHARACTER, PIECES_ALWAYS, PIECES_PER_CELL, PIECES_PER_CHARACTER, countElements, isTooLarge, limitedMacros } from "../js/formulaLimits.ts";
+import { CONFIG } from "../js/config.ts";
+import { MOST_LEVELS, MOST_MATHML_LEVELS, MOST_NUMERATORS, PIECES_ALWAYS, PIECES_PER_CELL, PIECES_PER_CHARACTER, excessOf, limitedMacros, sizeOf } from "../js/formulaLimits.ts";
 import { loadSampleLf } from "./helpers/samples.ts";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
@@ -37,20 +38,24 @@ const ENDLESS: [string, string][] = [
   ["columns times rows", `\\def\\p{${many("&", 100)}}\\def\\q{${many("\\\\", 100)}}\\begin{matrix}${many("\\p", 50)}${many("\\q", 50)}\\end{matrix}`],
 ];
 
-const twoLevels = (unit: string, count = 5, inner = 5, uses = 8) => `\\def\\a{${many(unit, count)}}\\def\\b{${many("\\a", inner)}}${many("\\b", uses)}`;
+const twoLevels = (unit: string) => `\\def\\a{${many(unit, 5)}}\\def\\b{${many("\\a", 5)}}${many("\\b", 8)}`;
 /** Why: Each of these gives the page far more elements than it has characters, with commands of its own or without. */
 const LARGE: [string, string][] = [
-  ["empty cells", `\\begin{matrix}${many("&", 500)}\\end{matrix}`],
-  ...["\\sqrt x", "\\overbrace x", "\\underbrace x", "\\oiint ", "\\phase x", "\\cancel x", "\\stackrel xx", "\\binom xx", "x^x"].map((unit): [string, string] => [unit, twoLevels(unit)]),
+  ...["\\sqrt x", "\\overbrace x", "\\underbrace x", "\\oiint ", "\\phase x", "\\cancel x", "\\stackrel xx", "\\binom xx", "x^x", "\\left(x\\right)"].map((unit): [string, string] => [unit, twoLevels(unit)]),
 ];
-/** Why: Of all formulas that are still drawn, these give the most elements for each character. */
-const DENSEST: [string, number, number, number][] = [
-  ["\\sqrt x", 3, 5, 7],
-  ["x^x", 5, 4, 7],
-  ["\\LaTeX ", 2, 4, 8],
-  ["\\binom xx", 1, 8, 8],
+/** Why: Of all formulas that are drawn, the first ones give the most elements for each character; each of the last two gave still more before short formulas got a smaller amount. */
+const DENSEST: [string, boolean][] = [
+  ["\\def a{x^xx^x}\\def b{aaaaa}bbbbbbbbb", true],
+  ["\\def a{\\frac xx\\frac xx}\\def b{aaaaa}bbbbb", true],
+  ["\\def a{\\xcancel x\\xcancel x}\\def b{aaa}bbbbbbbbbbbbbb", true],
+  ["\\def a{\\phase x}\\def b{aaaa}bbbbbbbbbbbbbbbbbbbb", true],
+  ["\\def a#1{\\left(#1\\right)}\\def b#1{a{a{a{#1}}}}b{b{b{x}}}b{b{b{x}}}", true],
+  ["\\def\\a#1{#1#1#1#1#1}\\a{\\a{\\a{x^x}}}", false],
+  ["\\def a#1{#1#1#1}a{a{a{a{\\phase x}}}}", false],
 ];
 
+/** Summary: The function shall put a formula into itself again and again, at the place of the X. */
+const nested = (form: string, count: number): string => (count === 0 ? "x" : form.replace("X", () => nested(form, count - 1)));
 const inBrackets = (levels: number): string => (levels === 0 ? "x" : `\\br{a_{${levels}}+${inBrackets(levels - 1)}}`);
 const inFractions = (levels: number): string => (levels === 0 ? "x" : `1+\\cfrac{1}{${inFractions(levels - 1)}}`);
 const matrix = (size: number, cell: string) => `\\begin{pmatrix}${many(`${many(`${cell}&`, size - 1)}${cell}\\\\`, size)}\\end{pmatrix}`;
@@ -76,6 +81,32 @@ const ORDINARY = [
 
 const draw = (tex: string, macros: Macros, displayMode = false) => katex.renderToString(tex, { ...KATEX_OPTIONS, displayMode, macros });
 const drawLimited = (tex: string, displayMode = false) => draw(tex, limitedMacros(KATEX_OPTIONS.macros as object, tex.length) as Macros, displayMode);
+
+/** Why: WebKit takes twice the time for the MathML of each more numerator, whatever stands around it. */
+const NUMERATORS = ["\\frac{X}{y}", "\\cfrac{X}{y}", "\\genfrac{}{}{0pt}{}{X}{y}", "\\frac{{X}^2}{y}", "\\frac{\\hat{X}}{y}", "\\frac{a+X}{y}"];
+
+/** Summary: The function shall measure in the page what sizeOf() reads in the HTML. */
+function sizeInPage(box: HTMLElement): ReturnType<typeof sizeOf> {
+  const ancestorsOf = (element: Element | null): Element[] => (element === null || element === box ? [] : [element, ...ancestorsOf(element.parentElement)]);
+  const isNumerator = (element: Element) => element.parentElement?.localName === "mfrac" && element.previousElementSibling === null;
+  const all = [...box.querySelectorAll("*")];
+  const numerators = all.filter(({ localName }) => localName === "mfrac").map((fraction) => ancestorsOf(fraction).filter(isNumerator).length + 1);
+  return { elements: all.length, brackets: box.querySelectorAll(".delimcenter").length, levels: Math.max(...all.map((element) => ancestorsOf(element).length)), numerators: Math.max(0, ...numerators) };
+}
+
+const mathMlOf = (html: string) => sizeOf(html.slice(html.indexOf("<semantics>") + "<semantics>".length, html.indexOf("<annotation")));
+/** Summary: The function shall return the HTML that the product makes of a formula in a line, without the paragraph around it. */
+const drawInPage = (tex: string) => (appMarked().marked.parseInline(`$${tex}$`) as string).trim();
+
+/** Summary: The function shall check that a formula is shown as its source in red, with this reason, and that the text around it stays. */
+function expectSource(tex: string, reason: string) {
+  const box = document.createElement("div");
+  box.innerHTML = appMarked().marked.parse(`before $${tex}$ behind`) as string;
+  const wrong = box.querySelector(".katex-error") as HTMLElement;
+  expect([wrong.textContent, wrong.style.color, wrong.title]).toEqual([tex, "rgb(204, 0, 0)", reason]);
+  expect(box.querySelectorAll("*").length).toBeLessThan(5);
+  expect(box.textContent).toMatch(/^before [^]* behind/);
+}
 
 /** Summary: The function shall return the formulas of a document, those in fences left out. */
 function formulasOf(text: string): string[] {
@@ -146,7 +177,7 @@ describe("AT-FML a formula that makes very much (INV-138)", () => {
         const alone = draw(tex, { ...KATEX_OPTIONS.macros }, displayMode);
         expect(alone).not.toContain("katex-error");
         expect(drawLimited(tex, displayMode)).toBe(alone);
-        expect([tex, isTooLarge(countElements(alone), tex.length)]).toEqual([tex, false]);
+        expect([tex, excessOf(sizeOf(alone), tex.length)]).toEqual([tex, null]);
       }
     }
   });
@@ -215,34 +246,59 @@ describe("AT-FML a formula that makes very much (INV-138)", () => {
   });
 
   it.each(LARGE)("AT-FML-09 should show the source of a formula in red in place of too many elements: %s", (_name, tex) => {
-    expect(countElements(draw(tex, { ...KATEX_OPTIONS.macros }))).toBeGreaterThan(ELEMENTS_ALWAYS + ELEMENTS_PER_CHARACTER * tex.length);
-    const box = document.createElement("div");
-    box.innerHTML = appMarked().marked.parse(`before $${tex}$ behind`) as string;
-    const wrong = box.querySelector(".katex-error") as HTMLElement;
-    expect([wrong.textContent, wrong.style.color, wrong.title]).toEqual([tex, "rgb(204, 0, 0)", ""]);
-    expect(box.querySelectorAll("*").length).toBeLessThan(5);
-    expect(box.textContent).toContain("behind");
+    expect(excessOf(sizeOf(draw(tex, { ...KATEX_OPTIONS.macros })), tex.length)).toBe("tooLarge");
+    expectSource(tex, CONFIG.messages.math.tooLarge);
   });
 
-  it("AT-FML-10 should count the elements that the browser makes of the HTML", () => {
+  it("AT-FML-10 should measure in the HTML what the browser makes of it: the elements, how many stand inside each other, and how many numerators do", () => {
     const box = document.createElement("div");
-    for (const tex of [...ORDINARY, ...LARGE.map(([, large]) => large), "a<b>c/>d", "\\text{</b>}", "\\frac{a"]) {
+    for (const tex of [...ORDINARY, ...LARGE.map(([, large]) => large), "a<b>c/>d", "\\text{</b>}", "\\frac{a", ...NUMERATORS.map((form) => nested(form, 3))]) {
       const html = draw(tex, { ...KATEX_OPTIONS.macros });
       box.innerHTML = html;
-      expect([tex, countElements(html)]).toEqual([tex, box.querySelectorAll("*").length]);
+      expect([tex, sizeOf(html)]).toEqual([tex, sizeInPage(box)]);
     }
   });
 
-  it.each(DENSEST)("AT-FML-11 should draw a document of 5,000 characters with the densest formulas of %s with fewer than 170,000 elements", (unit, count, inner, uses) => {
-    const tex = `$${twoLevels(unit, count, inner, uses)}$ `;
-    const html = appMarked().marked.parse(many(tex, Math.floor(5000 / tex.length))) as string;
-    expect(html).not.toContain("katex-error");
-    expect(countElements(html)).toBeLessThan(170_000);
+  it.each(DENSEST)("AT-FML-11 should give the page fewer than 155,000 elements for 5,000 characters of the densest formulas: %s", (tex, isDrawn) => {
+    const html = appMarked().marked.parse(many(`$${tex}$ `, Math.floor(5000 / (tex.length + 3)))) as string;
+    expect(html.includes("katex-error")).toBe(!isDrawn);
+    expect(sizeOf(html).elements).toBeLessThan(155_000);
   });
 
   it("AT-FML-12 should draw the formulas of the sample documents with less than half of the elements that they may have", () => {
     const texts = ["sample-data.md", "sample-data-2.md"].flatMap((name) => formulasOf(loadSampleLf(name)));
     expect(texts.length).toBeGreaterThan(10);
-    for (const tex of texts) expect([tex, isTooLarge(2 * countElements(drawLimited(tex)), tex.length)]).toEqual([tex, false]);
+    for (const tex of texts) {
+      const { elements, brackets, levels, numerators } = sizeOf(drawLimited(tex));
+      expect([tex, excessOf({ elements: 2 * elements, brackets: 2 * brackets, levels: 2 * levels, numerators: 2 * numerators }, tex.length)]).toEqual([tex, null]);
+    }
+  });
+
+  it.each([
+    ["many letters", "\\def\\a{xxx}\\a\\a", twoLevels("xxx")],
+    ...NUMERATORS.map((form): [string, string, string] => [form, nested(form, MOST_NUMERATORS), nested(form, MOST_NUMERATORS + 1)]),
+    ...["\\textcolor{red}{X}", "\\phantom{X}", "\\smash{X}", "\\boxed{X}", "x_{\\textcolor{red}{X}}"].map((form): [string, string, string] => {
+      const isLight = (count: number) => mathMlOf(draw(nested(form, count), {})).levels <= MOST_MATHML_LEVELS;
+      const most = Array.from({ length: MOST_MATHML_LEVELS }, (_, i) => i + 1).findLast(isLight) as number;
+      return [form, nested(form, most), nested(form, most + 1)];
+    }),
+  ])("AT-FML-13 should draw %s far inside itself, and many letters, as before, with the source in place of the large MathML", (_form, light, deep) => {
+    expect(drawInPage(light)).toBe(draw(light, {}));
+    const [before, after] = [draw(deep, {}), drawInPage(deep)].map((html) => {
+      const box = document.createElement("div");
+      box.innerHTML = html;
+      return box;
+    });
+    expect(after.querySelector(".katex-html")?.outerHTML).toBe(before.querySelector(".katex-html")?.outerHTML);
+    expect(after.querySelector("annotation")?.textContent).toBe(deep);
+    expect(after.querySelector("semantics")?.firstElementChild?.outerHTML).toBe(`<mtext>${deep}</mtext>`);
+  });
+
+  it.each(["\\smash{X}", "\\boxed{X}", "\\sqrt{X}", "x^{X}", "1+\\cfrac{1}{X}"])("AT-FML-14 should draw %s inside itself down to the limit of the levels, and show the source and the reason of one below it", (form) => {
+    const levelsOf = (count: number) => sizeOf(draw(nested(form, count), {})).levels;
+    const perForm = (levelsOf(12) - levelsOf(8)) / 4;
+    const most = Math.floor((MOST_LEVELS - levelsOf(8)) / perForm) + 8;
+    expect(appMarked().marked.parse(`$${nested(form, most)}$`)).not.toContain("katex-error");
+    expectSource(nested(form, most + 1), CONFIG.messages.math.tooDeep);
   });
 });

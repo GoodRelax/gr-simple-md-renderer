@@ -452,8 +452,58 @@ describe("codeOutline (INV-91; NE-9, NE-20)", () => {
     expect(buildCodeOutline(lines("package main", "", "func main() {}"), "go")).toEqual([e(2, 1, "main()")]);
   });
 
+  it("AT-COL-21 (INV-91 (1-h)) should skip in javascript / typescript the lines of a text in backquotes, with the code of its ${ } and the texts in that, and go on after its end", () => {
+    const text = lines(
+      "const page = `",
+      "function no() {",
+      "class Bad {",
+      "\\` function no() {}",
+      "${items.map((item) => {",
+      "  const close = '}`'; // }`",
+      "  return `<li>${{ a: `}` }.a}",
+      "function no() {}",
+      "</li>`; /* }` */",
+      "})}",
+      "function no() {}",
+      "`; function sameLine() {}",
+      "function yes() {}",
+      "class C {",
+      "  a() {",
+      "    return `",
+      "text at the start",
+      "`;",
+      "  }",
+      "  b() {}",
+      "}",
+      "const late = () => `one`;",
+    );
+    for (const language of ["javascript", "typescript"]) {
+      expect(buildCodeOutline(text, language), language).toEqual([e(12, 1, "function yes()"), e(13, 1, "class C"), e(14, 2, "a()"), e(19, 2, "b()"), e(21, 1, "const late()")]);
+    }
+  });
+
+  it("AT-COL-22 (INV-91 (1-h)) should take no backquote in a regular expression, a string or a comment of javascript as the start of a text", () => {
+    for (const row of ["const a = /[/`]/g;", "text.split(/`/);", "run((x) => /`/);", "  return /\\/`/;", "const c = '`';", 'const d = "\\"`";', "// it`s", "/* ` */", "const e = a / b; // `", "/`/.test(x);"]) {
+      expect(buildCodeOutline(lines(row, "function yes() {}", "const t = `", "function no() {}", "`;"), "javascript").map(({ label }) => label), row).toEqual(["function yes()"]);
+    }
+    expect(buildCodeOutline(lines("const half = a / b + `", "function no() {}", "`;", "function yes() {}"), "javascript")).toEqual([e(3, 1, "function yes()")]);
+  });
+
+  it("AT-COL-23 (INV-91 (1-i)) should end each text in backquotes at its line's end when one of them never ends, so the code after it stays in the list", () => {
+    const js = lines("const t = `", "function a() {}", "function b() {}", "const u = `one`;", "function c() {}");
+    expect(buildCodeOutline(js, "javascript")).toEqual([e(1, 1, "function a()"), e(2, 1, "function b()"), e(4, 1, "function c()")]);
+    expect(buildCodeOutline(lines("const t = `${a", "function a() {}", "/*", "function no() {}"), "javascript")).toEqual([e(1, 1, "function a()")]);
+    expect(buildCodeOutline(lines("var t = `", "func a() {", "}", "func b() {", "}"), "go")).toEqual([e(1, 1, "a()"), e(3, 1, "b()")]);
+  });
+
+  it("AT-COL-24 (INV-91 (1-h)) should skip in go the lines of a raw string, in which a backslash and ${ mean nothing, and take the code after its end", () => {
+    const text = lines("import (", "\t`fmt`", "\t\"os\"", ")", "const t = `", "func no() {", "${ \\`", "func yes() {", "\tx := `{", "}}", "func no() {`", "}", "func last() {}");
+    expect(buildCodeOutline(text, "go")).toEqual([e(0, 1, "import (2)"), e(7, 1, "yes()"), e(12, 1, "last()")]);
+    expect(buildCodeOutline(lines("char a = '`';", "int f() {", "}", "int g() {", "}"), "cpp")).toEqual([e(1, 1, "f()"), e(3, 1, "g()")]);
+  });
+
   it("AT-COL-17 should never throw for odd input in every language", () => {
-    const odd = ['"""', "/*", "{[{[", "- : :", "class", "func (", "#include", "\"\\", "type =", "}}}}"].join("\n");
+    const odd = ['"""', "/*", "{[{[", "- : :", "class", "func (", "`${`${/*", "#include", "\"\\", "type =", "}}}}"].join("\n");
     for (const lang of ["python", "javascript", "typescript", "json", "yaml", "c", "cpp", "csharp", "java", "go"]) {
       expect(Array.isArray(buildCodeOutline(odd, lang)), lang).toBe(true);
       expect(buildCodeOutline("", lang), lang).toEqual([]);

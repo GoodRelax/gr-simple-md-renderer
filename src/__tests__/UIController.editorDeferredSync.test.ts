@@ -180,7 +180,7 @@ describe("AT-UI-70 INV-47 a large body is not written into #editor on every comm
   const NEXT = "# Next\n\nA document over the limit.\n";
   it.each([
     ["a new document (drop)", () => void document.dispatchEvent(dropEvent(new File([NEXT], "next.md", { lastModified: 1000 }))), NEXT],
-    ["Clear", () => app.ui.clearDocument(), ""],
+    ["Clear", () => app.ui.opening.clearDocument(), ""],
   ])("should write #editor on %s and end the stale state", async (_name, replace, text) => {
     await withDocument();
     commit("Hello", "Hello changed.");

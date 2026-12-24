@@ -36,7 +36,7 @@ const MODE_STATES = [VIEWING, EDITING];
 const codeEditModeTransitions = (...cells: (TableEntry | null)[]) => row(MODE_STATES, cells);
 
 /** Summary: The type shall name the inputs that the code edit mode takes (5.11). */
-export type CodeEditInputEvent = "undoRequested" | "redoRequested" | "findKeyPressed";
+export type CodeEditInputEvent = "undoRequested" | "redoRequested" | "findKeyPressed" | "reloadArrived";
 type CodeEditEvent = "editToggled" | "codePaletteShowFailed" | "reloadStarted" | "codeDocumentReplaced" | CodeEditInputEvent;
 /** Summary: The type shall hold where a file is: the handle to write it, and its path from the launcher (INV-105). */
 export type CodeFilePlace = { fileHandle: FileSystemFileHandle | null; fullPath: string | null };
@@ -100,6 +100,10 @@ export const codeEditModeStateMachine = Object.freeze({
   // Spec: INV-21.
   // Why: The reload draws the view itself, after its questions (L5), so this event draws nothing.
   reloadStarted: codeEditModeTransitions(null, cell(VIEWING, ["keepEditedText", "stopEditor", "hideCodePalette"])),
+  // Spec: 5.14.11, INV-21.
+  // Summary: The event shall come when the text of a reload is ready to take the place of the document.
+  // Why: Who started to edit while it waited for its colors would lose the text typed, or an editor whose keys go nowhere would stay, so the reload gives way.
+  reloadArrived: codeEditModeTransitions(cell(VIEWING, []), null),
   // Spec: 5.14.11.
   // Summary: The event shall come when a new document, or none, has taken the place of the one that the editor still shows.
   codeDocumentReplaced: codeEditModeTransitions(null, cell(VIEWING, ["stopEditor", "hideCodePalette"])),

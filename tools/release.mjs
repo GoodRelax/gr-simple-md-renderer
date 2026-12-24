@@ -1,17 +1,37 @@
 // Spec: 1.7.
-// Summary: node tools/release.mjs shall write the version (now, UTC, whole seconds) into the files of WRITTEN_FILES, build docs/index.html, copy it to RELEASE_FILE and print the commands the owner runs (M3).
-// Why: Nothing is committed, tagged, pushed or uploaded, because the owner runs those commands; the tool prints them.
+// Summary: node tools/release.mjs shall write the version (now, UTC, whole seconds) into the files of WRITTEN_FILES, build docs/index.html, make the beta of the same build, copy the build to RELEASE_FILE and print the commands of the rest (M3).
+// Summary: With the name of a step (STEPS), the tool shall run that step only: copy the test records, check the commit or main, or merge main into develop up to the commit.
+// Why: Nothing is committed, tagged, pushed or uploaded, because people run those commands; the tool prints them.
+// Why: main takes a pull request only, so the version is written on the branch of that pull request, and the owner tags main after the merge.
 
-import { execFileSync, execSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, execSync, spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { BETA_FILE, writeBeta } from "./buildBeta.mjs";
+import {
+  asOnePaste,
+  checkoutOf,
+  commandsAfter,
+  commitOfMerge,
+  DEVELOP,
+  MAIN,
+  mergeMainKeepingRecords,
+  NEEDED_RECORDS,
+  OTHER_RECORDS,
+  PRIVATE_FOLDER,
+  PRODUCTION,
+  recordsFolderOf,
+  RELEASE_FILE,
+  releaseProblems,
+  reportFacts,
+  TAG_PREFIX,
+  waitingMerge,
+} from "./releaseSteps.mjs";
 import { compactOf, isCompact, separatedOf, separatedOfEpochSeconds } from "./version.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-export const TAG_PREFIX = "Release-";
-export const RELEASE_FILE = "output/release/GRSMD.html";
 
 // Why: The Japanese README version line is written with escapes so this
 // file stays ASCII: "\u30d0\u30fc\u30b8\u30e7\u30f3" is the word for version,
@@ -22,8 +42,10 @@ export const README_VERSION_EN = /^Version `(\d{8}T\d{6}Z)` \(tag `Release-(\d{8
 export const README_VERSION_JA = /^\u30d0\u30fc\u30b8\u30e7\u30f3 `(\d{8}T\d{6}Z)`\uff08\u30bf\u30b0 `Release-(\d{8}T\d{6}Z)`\uff09$/m;
 export const CHANGELOG_VERSION = /^## \[(\d{8}T\d{6}Z)\] - (\d{4}-\d{2}-\d{2})$/m;
 export const CHANGELOG_UNRELEASED = /^## \[Unreleased\]$/m;
-export const RELEASE_BRANCH = "main";
-export const WRITTEN_FILES = ["package.json", "package-lock.json", "CHANGELOG.md", "README.md", "docs/index.html"];
+/** Why: .github/workflows/pr-source-branch.yml lets a pull request into main from develop, hotfix/* and beta/* only, and develop holds the records of the work. */
+const RELEASE_BRANCHES = /^(?:beta\/release-|hotfix\/)[\w.-]+$/;
+const BETA = `docs/${BETA_FILE}`;
+export const WRITTEN_FILES = ["package.json", "package-lock.json", "CHANGELOG.md", "README.md", PRODUCTION, BETA];
 /** Summary: The text shall say what to run when the tool stopped after writing (it never undoes files itself). */
 export const RESTORE_HINT = `restore with: git checkout -- ${WRITTEN_FILES.join(" ")}  (then run the tool again)`;
 
@@ -34,10 +56,119 @@ export const RESTORE_HINT = `restore with: git checkout -- ${WRITTEN_FILES.join(
  * @purity pure
  */
 export function checkReleaseBranch(branch) {
-  if (branch === RELEASE_BRANCH) return null;
+  if (RELEASE_BRANCHES.test(branch)) return null;
   const name = branch === "" ? "a detached HEAD" : `branch "${branch}"`;
-  return `release: run this on ${RELEASE_BRANCH} (after merging develop), not on ${name}`;
+  return `release: run this on the branch of the pull request into main (beta/release-<date> made from develop, or hotfix/<name> made from main), not on ${name}`;
 }
+
+/**
+ * Summary: The function shall run git in a checkout and return its exit code and what it wrote.
+ * @param {string} folder
+ * @returns {import("./releaseSteps.mjs").Git}
+ * @purity non-pure
+ */
+function gitIn(folder) {
+  return /** @purity non-pure */ (args) => {
+    const { status, stdout, stderr } = spawnSync("git", args, { cwd: folder, encoding: "utf8", maxBuffer: 1 << 28 });
+    return { status: status ?? 1, out: `${stdout ?? ""}${status === 0 ? "" : (stderr ?? "")}` };
+  };
+}
+const git = gitIn(ROOT);
+const HERE = ROOT.replaceAll("\\", "/");
+
+/**
+ * Spec: 1.7.4.
+ * Why: main could hold a commit (a hotfix, a beta) that the branch does not, and then main would not be what was built and tested.
+ * @purity non-pure
+ */
+function isMainInBranch() {
+  return git(["merge-base", "--is-ancestor", MAIN, "HEAD"]).status === 0;
+}
+
+/** @purity non-pure */
+const developRootNow = () => checkoutOf(git(["worktree", "list", "--porcelain"]).out, DEVELOP);
+
+/**
+ * @param {string} message
+ * @returns {number}  the exit code
+ * @purity non-pure
+ */
+function stop(message) {
+  process.stderr.write(`release: ${message}\n`);
+  return 1;
+}
+
+/**
+ * Spec: 1.8.2.
+ * Why: git add stops at a missing folder, so the records are there before the commit is made.
+ * Why: The tests run before the release gets its version (1.8.2), so a report is old when it began before the last commit of the code, not before the version; the records of the work are no code.
+ * @param {string} version
+ * @param {string} from  the folder of the reports, with the record of the tests by hand
+ * @returns {number}
+ * @purity non-pure
+ */
+function copyRecords(version, from) {
+  const missing = NEEDED_RECORDS.filter((name) => !existsSync(join(from, name)));
+  if (missing.length > 0) return stop(`${from} has no ${missing.join(", ")}`);
+  const reports = [...NEEDED_RECORDS, ...OTHER_RECORDS].filter((name) => name.endsWith(".xml") && existsSync(join(from, name)));
+  const codeTime = Date.parse(git(["log", "-1", "--format=%cI", "HEAD", "--", ".", `:(exclude)${PRIVATE_FOLDER}`]).out.trim());
+  process.stdout.write(`the code is of ${new Date(codeTime).toISOString()}\n`);
+  /** @purity non-pure */
+  const old = reports.filter((name) => {
+    const { began, tests } = reportFacts(readFileSync(join(from, name), "utf8"));
+    process.stdout.write(`${name}: ${tests} tests, begun ${began === null ? "at no time that it names" : new Date(began).toISOString()}\n`);
+    return began === null || began < codeTime;
+  });
+  if (old.length > 0) return stop(`${old.join(", ")} did not test this code; run the tests of 1.8.2 again`);
+  const to = join(ROOT, recordsFolderOf(version));
+  mkdirSync(to, { recursive: true });
+  const copied = [...NEEDED_RECORDS, ...OTHER_RECORDS].filter((name) => existsSync(join(from, name)));
+  for (const name of copied) copyFileSync(join(from, name), join(to, name));
+  process.stdout.write(`copied ${copied.join(", ")} into ${recordsFolderOf(version)}/\n`);
+  return 0;
+}
+
+/**
+ * Summary: The function shall check that a commit is the release.
+ * @param {string} version
+ * @param {string} commit  HEAD, or MAIN after the merge
+ * @returns {number}
+ * @purity non-pure
+ */
+function checkRelease(version, commit) {
+  const changes = commit === "HEAD" ? git(["status", "--porcelain"]).out.trim() : "";
+  if (changes !== "") return stop(`the commit left changes behind:\n${changes}`);
+  if (!existsSync(join(ROOT, RELEASE_FILE))) return stop(`this checkout has no ${RELEASE_FILE}; run the step where the release was built`);
+  const shown = ["package.json", PRODUCTION].map((file) => git(["show", `${commit}:${file}`]));
+  if (shown.some(({ status }) => status !== 0)) return stop(`git cannot read package.json and ${PRODUCTION} of ${commit}`);
+  const [packageText, page] = shown.map(({ out }) => out);
+  const files = git(["ls-tree", "-r", "--name-only", commit, PRIVATE_FOLDER, recordsFolderOf(version)]).out.split(/\r?\n/);
+  const problems = releaseProblems({ version, packageText, files, page, download: readFileSync(join(ROOT, RELEASE_FILE), "utf8") });
+  if (problems.length > 0) return stop(`${commit} is not the release ${version}:\n  ${problems.join("\n  ")}`);
+  process.stdout.write(`${commit} is the release ${version}\n`);
+  return 0;
+}
+
+/** @purity non-pure */
+function mergeMain() {
+  const folder = developRootNow();
+  if (folder === null) return stop(`no checkout holds ${DEVELOP}; run "git switch ${DEVELOP}" in one`);
+  const problem = mergeMainKeepingRecords(gitIn(folder));
+  const waiting = waitingMerge(gitIn(folder));
+  const add = waiting === null || waiting.left.length === 0 ? [] : [`git -C "${folder}" add ${waiting.left.map((file) => `"${file}"`).join(" ")}`];
+  const rest = asOnePaste([...add, ...commitOfMerge(folder, `Merge main into ${DEVELOP}`)]);
+  if (problem !== null) return stop(`${folder}: ${problem}${waiting?.canFinish ? `\nthe commands after that:\n  ${rest}` : ""}`);
+  process.stdout.write(`${folder}: main is merged and ${PRIVATE_FOLDER}/ is as before. Only the commit is left:\n  ${rest}\n`);
+  return 0;
+}
+
+/** Summary: The table shall give each step that runs on its own, by its name. */
+const STEPS = Object.freeze({
+  "copy-records": (/** @type {string[]} */ [version, from]) => copyRecords(version, from),
+  "check-commit": (/** @type {string[]} */ [version]) => checkRelease(version, "HEAD"),
+  "check-main": (/** @type {string[]} */ [version]) => checkRelease(version, MAIN),
+  "merge-main": mergeMain,
+});
 
 /**
  * @param {string} version compact form
@@ -135,8 +266,17 @@ function rewrite(file, change) {
   writeFileSync(path, crlf ? next.replace(/\n/g, "\r\n") : next);
 }
 
+/**
+ * Why: The version is in five places, and a commit with four of them could not be taken back from main.
+ * Why: The reporter is named, because the one of the settings would write over the report of the whole run, which is a test record.
+ * @purity non-pure
+ */
+function testVersions() {
+  execFileSync(process.execPath, [join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "src/__tests__/versions.test.ts", "--reporter=default"], { cwd: ROOT, stdio: "inherit" });
+}
+
 /** @purity non-pure */
-function main() {
+function makeRelease() {
   const branch = execFileSync("git", ["branch", "--show-current"], { cwd: ROOT, encoding: "utf8" }).trim();
   const wrongBranch = checkReleaseBranch(branch);
   if (wrongBranch !== null) {
@@ -148,6 +288,8 @@ function main() {
     process.stderr.write("release: the working tree has changes; commit or remove them first\n");
     return 1;
   }
+  if (git(["fetch", "--quiet", "origin"]).status !== 0) return stop("git fetch origin failed");
+  if (!isMainInBranch()) return stop(`this branch does not hold ${MAIN}; run "node tools/release.mjs merge-main", commit it, and make the branch again`);
   const version = compactOf(separatedOfEpochSeconds(Math.floor(Date.now() / 1000)));
   if (!isCompact(version)) throw new Error(`bad version ${version}`);
   const newest = newestChangelogVersion(readFileSync(join(ROOT, "CHANGELOG.md"), "utf8"));
@@ -162,39 +304,49 @@ function main() {
     rewrite("package.json", (text) => withPackageVersion(text, version, { lock: false }));
     rewrite("package-lock.json", (text) => withPackageVersion(text, version, { lock: true }));
     execSync("npm run build:release", { cwd: ROOT, stdio: "inherit" });
+    // Spec: 5.18.
+    // Why: The beta page stays public after a release, so it is made of the same build; an old one would keep the faults that this release fixes.
+    writeBeta(join(ROOT, PRODUCTION), join(ROOT, BETA));
+    testVersions();
   } catch (error) {
     process.stderr.write(`release: ${/** @type {Error} */ (error).message}\n${RESTORE_HINT}\n`);
     return 1;
   }
-  const built = readFileSync(join(ROOT, "docs/index.html"), "utf8");
+  const built = readFileSync(join(ROOT, PRODUCTION), "utf8");
   if (built.includes("Development build") || !built.includes(`>${separatedOf(version)}</time>`)) {
-    process.stderr.write(`release: docs/index.html does not carry the release version\n${RESTORE_HINT}\n`);
+    process.stderr.write(`release: ${PRODUCTION} does not carry the release version\n${RESTORE_HINT}\n`);
     return 1;
   }
   mkdirSync(join(ROOT, dirname(RELEASE_FILE)), { recursive: true });
-  copyFileSync(join(ROOT, "docs/index.html"), join(ROOT, RELEASE_FILE));
+  copyFileSync(join(ROOT, PRODUCTION), join(ROOT, RELEASE_FILE));
 
-  const tag = `${TAG_PREFIX}${version}`;
   process.stdout.write(
     [
       "",
       `version   ${version} (${separatedOf(version)})`,
-      `tag       ${tag}`,
+      `tag       ${TAG_PREFIX}${version}`,
       `file      ${RELEASE_FILE}`,
       `written   ${WRITTEN_FILES.join(", ")}`,
-      "",
-      "The owner runs (spec 1.7):",
-      `  git add ${WRITTEN_FILES.join(" ")}`,
-      `  git commit -m "Release ${version}"`,
-      "  git push origin main",
-      `  git tag ${tag}`,
-      `  git push origin ${tag}`,
-      `  gh release create ${tag} ${RELEASE_FILE} --title "${tag}" --notes "See CHANGELOG.md"`,
-      "  git switch develop && git merge main && git push origin develop",
+      "Paste each block as one: it stops at the first command that fails (PowerShell 7 or Bash). After the repair, paste from that command on.",
+      ...commandsAfter({ version, branch, root: HERE, developRoot: developRootNow(), written: WRITTEN_FILES }).flatMap(({ title, commands, note }) => ["", `# ${title}:`, `  ${asOnePaste(commands)}`, ...(note ? [`# ${note}.`] : [])]),
       "",
     ].join("\n"),
   );
   return 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main());
+/**
+ * @param {string[]} args  none for a release, else the name of a step and what it needs
+ * @returns {number}  the exit code
+ * @purity non-pure
+ */
+function main([name, ...rest]) {
+  if (name === undefined) return makeRelease();
+  if (name === "merge-main") return mergeMain();
+  const step = Object.hasOwn(STEPS, name) ? STEPS[/** @type {keyof typeof STEPS} */ (name)] : null;
+  if (step === null) return stop(`no step ${name}; the steps are ${Object.keys(STEPS).join(", ")}`);
+  if (!isCompact(rest[0] ?? "") || (name === "copy-records" && rest.length < 2)) return stop(`${name} needs the version${name === "copy-records" ? " and the folder of the reports" : ""}`);
+  return step(rest);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main(process.argv.slice(2)));

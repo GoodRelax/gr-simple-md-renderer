@@ -160,7 +160,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
       {} as SourceFileRenderer,
       new EventTurn(),
     );
-    expect(await linesOf(() => orchestrator.startEmptyDocument())).toEqual([['Render step "full render" of render generation 1 failed:', "RangeError"]]);
+    expect(await linesOf(() => orchestrator.startEmptyDocument())).toEqual(["failed", "again failed"].map((end) => [`Drawing the document of render generation 1 ${end}:`, "RangeError"]));
     expect(await linesOf(() => { orchestrator.runWaitingPlantUml(); return orchestrator._renderQueue; })).toEqual([['Render step "waiting PlantUML" of render generation 1 failed:', "RangeError"]]);
     vi.useFakeTimers();
     expect(await linesOf(() => { orchestrator.drawNearDiagrams(); return vi.runAllTimersAsync(); })).toEqual([["Drawing the diagrams near the view of render generation 1 failed:", "RangeError"]]);
@@ -183,6 +183,7 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/BlockEditController.ts": ["opened", "blockId"],
   "classes/CodeEditController.ts": ["generation"],
   "classes/DiagramCopyController.ts": ["place"],
+  "classes/DocumentChange.ts": ["name", "documentId"],
   "classes/DocumentLifecycle.ts": ["documentId"],
   "classes/LibraryLoader.ts": ["name", "action"],
   "classes/MarkdownRenderer.ts": ["id", "blockId", "place"],
@@ -194,7 +195,6 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/SaveTrace.ts": ["line"],
   "editSteps.ts": ["step"],
   "classes/TopEditor.ts": ["documentId"],
-  "classes/UIController.ts": ["name", "documentId"],
   "textOwner.ts": ["editor", "openedOn", "now"],
   "utils.ts": ["timeout"],
 };

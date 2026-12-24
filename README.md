@@ -143,6 +143,8 @@ opens the file in GRSMD as if you had dropped it. The script writes a temporary 
 
 The source lives in `src/` (multiple files, TypeScript). Vite and vite-plugin-singlefile build it into one file, `docs/index.html`, which GitHub Pages serves. For a fast start, the file puts the app first; mermaid, highlight.js, KaTeX and the PlantUML encoder are built apart and placed after it, to run on demand (`tools/fastStartup.mjs`, spec 5.17).
 
+It needs Node.js 22.18 or later (22, 24, or 26 and up), because the tools read the TypeScript files as they are.
+
 ```bash
 npm ci
 ```
@@ -358,6 +360,8 @@ GRSMD を PC に置きます。リリースの `index.html` を `GRSMD.html` と
 ## 開発
 
 ソースは `src/`（TypeScript の複数ファイル）にあります。Vite と vite-plugin-singlefile で 1 ファイルの `docs/index.html` にビルドし、GitHub Pages で配信します。起動を速くするため、ファイルの先頭にアプリを置き、mermaid・highlight.js・KaTeX・PlantUML のエンコーダーは別にまとめて後ろに置き、要るときに動かします (`tools/fastStartup.mjs`、仕様 5.17)。
+
+Node.js 22.18 以上が要ります (22、24、26 以上)。道具が TypeScript のファイルをそのまま読むためです。
 
 ```bash
 npm ci

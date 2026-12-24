@@ -75,6 +75,18 @@ describe("AT-EVQ-27 (3.3) the search for a call outside a turn of the queue", ()
   });
 
   it.each([
+    ["a field that is a map", "this.runs = new Map(Object.entries(this.makeRuns()));", "this.runs.get(items[0])?.(isReady);"],
+    ["a field that is the object", "this.runs = this.makeRuns();", "this.runs[items[0]](isReady);"],
+    ["a variable", "", "const runs = this.makeRuns(); setTimeout(() => runs[items[0]](isReady), 0);"],
+    ["an object written in place", "", "const runs = { press: () => this.part.press() }; setTimeout(() => runs[items[0]](), 0);"],
+  ])("AT-EVQ-27k should follow a call that takes the function by a computed name out of %s", (_place, made, body) => {
+    const page = `class Page { declare part: Part; constructor() { ${made} }
+      makeRuns() { return { press: () => this.part.press(), rest: () => {} }; }
+      async open(items: string[], isReady: boolean) { await 0; ${body} } }`;
+    expect(keysOf([{ name: "sample", text: `${QUEUE}${PART}${page}` }])).toEqual(["Page.open -> Page.press"]);
+  });
+
+  it.each([
     ["before an await", "this.part.press(); await 0;", true],
     ["behind an await that a branch leaves with", "if (isReady) { await 0; return; } this.part.press();", true],
     ["in a turn opened behind an await", "await 0; this.turn.run(() => this.part.press());", true],

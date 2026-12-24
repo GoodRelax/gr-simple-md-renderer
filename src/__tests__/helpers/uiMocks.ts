@@ -125,6 +125,7 @@ function viewInputsOf(view: { isPreRenderState?: () => boolean; isCodeViewActive
     return view.isPreRenderState?.() ? "unrendered" : "markdown";
   };
   return {
+    createCodeViewCheck: vi.fn(() => () => stateNow() === "code"),
     takeInput: vi.fn((name: ViewInputName, press: Press, run: (action: ViewInputAction) => void) => {
       const next = viewStateMachine[name][stateNow()] as Transition | null;
       if (!next) return false;
@@ -144,6 +145,7 @@ export function withEditMethods<T extends object>(orchestrator: T): T {
       documentId = next?.documentId ?? null;
     }),
     getDocumentId: vi.fn(() => documentId),
+    getBodyRevision: vi.fn(() => 0),
     setModelChangedListener: vi.fn(),
     getBody: vi.fn(() => ""),
     getModel: vi.fn(() => null),

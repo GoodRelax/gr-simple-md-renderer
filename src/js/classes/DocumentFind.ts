@@ -3,8 +3,8 @@
 // Summary: In the Markdown view the search shall look through the document's source (the model's body) and in the code view through the file's text, and it replaces in the edit modes only.
 
 import { placeSidePanels } from "../sidePanels.ts";
-import { countBefore, endOfRun, lineStartIn, occurrences } from "../ranges.ts";
-import { searchPattern, findMatches, countOccurrences, replaceOne, replaceAll } from "../textSearch.ts";
+import { countBefore, endOfRun, lineStartIn } from "../ranges.ts";
+import { searchPattern, findMatches, countMatches, countOccurrences, replaceOne, replaceAll } from "../textSearch.ts";
 import { nextFrame, cancelFrame, isImeKey } from "../utils.ts";
 import type EventTurn from "./EventTurn.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
@@ -77,10 +77,12 @@ const REVEAL_MIN_PX = 8;
 
 /**
  * Summary: The function shall return no range when the rendered text differs from the source (markup).
+ * Why: The search's own expression finds the places, because a text in lower case can be longer (U+0130), and then its places are others.
  * @purity semi-pure-mutable
  */
 export function textRanges(element: HTMLElement, text: string, matchesCase: boolean, atLeast: number): Range[] {
-  if (text === "") return [];
+  const pattern = searchPattern(text, { isRegex: false, matchesCase });
+  if (!pattern) return [];
   const nodes: Array<{ node: Text; start: number }> = [];
   let joined = "";
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -88,8 +90,6 @@ export function textRanges(element: HTMLElement, text: string, matchesCase: bool
     nodes.push({ node: node as Text, start: joined.length });
     joined += (node as Text).data;
   }
-  const hay = matchesCase ? joined : joined.toLowerCase();
-  const needle = matchesCase ? text : text.toLowerCase();
   const ranges = [];
   let i = 0;
   /** @purity non-pure */
@@ -97,12 +97,10 @@ export function textRanges(element: HTMLElement, text: string, matchesCase: bool
     i = endOfRun(nodes, i + 1, ({ start }) => (isEnd ? start < offset : start <= offset)) - 1; // Why: The last node of the run holds the offset.
     return [nodes[i].node, offset - nodes[i].start];
   };
-  const most = Math.max(MAX_MARKS, atLeast);
-  for (const at of occurrences(hay, needle)) {
-    if (ranges.length >= most) break;
+  for (const { index: at, 0: found } of findMatches(joined, pattern, Math.max(MAX_MARKS, atLeast))) {
     const range = document.createRange();
     range.setStart(...point(at, false));
-    range.setEnd(...point(at + needle.length, true));
+    range.setEnd(...point(at + found.length, true));
     ranges.push(range);
   }
   return ranges;
@@ -621,10 +619,9 @@ export default class DocumentFind {
     element.classList.add("find-hit");
     this._hit = element;
     const matchesCase = this._isTogglePressed(this.el.matchCase);
-    /** @purity pure */
-    const fold = (text: string) => (matchesCase ? text : text.toLowerCase());
     const before = this._text.slice(start, match.index);
-    const nth = countOccurrences(fold(before), fold(match[0]));
+    const sameText = searchPattern(match[0], { isRegex: false, matchesCase });
+    const nth = sameText ? countMatches(before, sameText) : 0;
     const ranges = textRanges(element, match[0], matchesCase, nth + 1);
     const current = ranges[nth] ?? null;
     if (typeof Highlight === "function") {
