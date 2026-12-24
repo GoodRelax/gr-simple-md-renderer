@@ -1057,9 +1057,29 @@ describe("EditPalette code mode (SC-27, INV-85)", () => {
     press(btn("paletteSaveAs"));
     expect(host.runCommand.mock.calls).toEqual([["saveAs"]]);
     expect(saveAsMenu.hidden).toBe(true);
+    expect(btn("paletteSaveAs").hasAttribute("aria-expanded")).toBe(false);
     palette.setMode("markdown");
+    expect(btn("paletteSaveAs").getAttribute("aria-expanded")).toBe("false");
     press(btn("paletteSaveAs"));
     expect(saveAsMenu.hidden).toBe(false);
+  });
+
+  it("AT-PDF-15 (INV-116 (4-d)) should mark [Save as] as busy while the print window is still to come", () => {
+    palette.showWaiting(true);
+    expect(btn("paletteSaveAs").getAttribute("aria-busy")).toBe("true");
+    palette.showWaiting(false);
+    expect(btn("paletteSaveAs").hasAttribute("aria-busy")).toBe(false);
+  });
+
+  it("AT-PAL-42 (INV-37 (3-a)) should open a popover above the palette, or below it, when no side has room for it", () => {
+    setViewport(375, 700);
+    palette.show();
+    enableAll();
+    press(btn("paletteMermaid"));
+    expect(positionOf(popover).top + POPOVER_SIZE.height).toBeLessThanOrEqual(positionOf(root).top);
+    expect(positionOf(popover).left + POPOVER_SIZE.width).toBeLessThanOrEqual(375);
+    palette._placeAt(100, 20);
+    expect(positionOf(popover).top).toBeGreaterThanOrEqual(20 + PALETTE_SIZE.height);
   });
 
   it("AT-PAL-40 should give hidden palette buttons no place in style.css, and code mode one row of six", () => {

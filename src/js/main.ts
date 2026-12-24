@@ -16,6 +16,8 @@ import { CONFIG } from "./config.ts";
 import { applyTheme, enabledDiagramControls, isApplePlatform, showToast, waitForDOMStability } from "./utils.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
 import { KATEX_OPTIONS, lazyMath } from "./lazyMath.ts";
+import { showEditorsOnPaper } from "./paperEditors.ts";
+import { fitTablesToPaper } from "./paperTables.ts";
 import { startScriptWorker } from "./scriptWorker.ts";
 import LibraryLoader from "./classes/LibraryLoader.ts";
 import BackgroundTask from "./classes/BackgroundTask.ts";
@@ -171,14 +173,24 @@ scrollManager.setJumpListener((target, blockTop) => orchestrator.keepJump(target
 
 // Spec: INV-132.
 nearView?.setListener(() => orchestrator.drawNearDiagrams());
-/** @purity non-pure */
-window.addEventListener("beforeprint", () => void orchestrator.drawAllDiagrams());
-new PaperLayout(window, elements.preview); // Spec: FS-14.
 // Spec: INV-116.
 const pdfOutput = new PdfOutput(window, elements.preview, CONFIG.plantuml.imageLoadTimeout, {
+  takeEditsIn: () => ui.saving.takeEditsIn(),
+  documentText: () => orchestrator.getBody(),
+  shownDocument: () => (orchestrator.isCodeViewActive() ? null : documents.session?.documentId),
   rendered: () => orchestrator.rendered(),
   drawAllDiagrams: () => orchestrator.drawAllDiagrams(),
+  showWaiting: (isWaiting) => ui.palette.showWaiting(isWaiting),
+  tellFailure: () => showToast(CONFIG.failureMessages.makePdf, CONFIG.codeView.toastDurationMs),
 });
+// Spec: FS-14, INV-132 (6), INV-138.
+// Why: Firefox lays out the paper right after the event, so each of these ends before it returns.
+// Why: pdfOutput hears the start of a print first, so it knows then whether the paper is its own.
+new PaperLayout(window, [
+  () => orchestrator.showDiagramsForPaper(pdfOutput.textWidthPx()),
+  () => fitTablesToPaper(elements.preview),
+  () => showEditorsOnPaper(elements.preview),
+]);
 
 // Spec: INV-119.
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");

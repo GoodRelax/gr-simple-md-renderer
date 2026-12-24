@@ -21,7 +21,6 @@ type SavingParts = {
   saveConflict: SaveConflictDialog | null; // Spec: INV-111.
   isApple: boolean;
   requestSave: () => Promise<void>;
-  printPdf: ((size: string) => void) | null; // Spec: INV-116.
   reload: () => void;
   takeTypedText: (then: () => void) => void;
   writeClipboardNow: (text: string) => boolean;
@@ -84,14 +83,23 @@ export default class DocumentSaving {
 
   /**
    * Spec: INV-116.
-   * Summary: The method shall take the open edits into the document as Save as does, and then have the document printed.
-   * Why: An edit that fails to commit stays open and its error is told as at any commit, so no print window opens over it.
-   * @param size - the paper, as the CSS descriptor size names it
+   * Summary: The method shall take the open edits into the document as Save as does, for a print.
+   * Why: The print asks again after a wait, where no turn of the queue runs any more, so the method is an entry of its own.
+   * @returns false when the user keeps the text of #editor out; it rejects when an edit cannot be committed, which then stays open
    * @purity non-pure
    */
-  startPdf(size: string) {
+  takeEditsIn(): Promise<boolean> {
     const steps = this._saveSteps();
-    if (steps.confirmStart()) steps.commitEdits(() => this.parts.printPdf?.(size), () => false);
+    if (!steps.confirmStart()) return Promise.resolve(false);
+    /** @purity non-pure */
+    return new Promise((settle, refuse) => {
+      /** @purity non-pure */
+      const fail = (error: unknown) => {
+        refuse(error);
+        return true;
+      };
+      this.parts.turn.run(() => steps.commitEdits(() => settle(true), fail));
+    });
   }
 
   /**

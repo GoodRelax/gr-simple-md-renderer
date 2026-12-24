@@ -11,7 +11,7 @@ function setup(name: string | null, title = OWN) {
   const doc = document.implementation.createHTMLDocument(title);
   const file = { name };
   new PrintTitle(win as unknown as Window, doc, () => file.name);
-  return { doc, file, start: () => win.dispatchEvent(new Event("beforeprint")), end: () => win.dispatchEvent(new Event("afterprint")) };
+  return { win, doc, file, start: () => win.dispatchEvent(new Event("beforeprint")), end: () => win.dispatchEvent(new Event("afterprint")) };
 }
 
 describe("PrintTitle (INV-116)", () => {
@@ -49,6 +49,13 @@ describe("PrintTitle (INV-116)", () => {
     t.start();
     t.doc.title = OWN;
     t.end();
+    expect(t.doc.title).toBe(OWN);
+  });
+
+  it.each(["pointerdown", "keydown"])("AT-PTT-06 (INV-116 (2)) should give the title back at the next %s when the browser does not tell the end of the print", (type) => {
+    const t = setup("notes.md");
+    t.start();
+    t.win.dispatchEvent(new Event(type));
     expect(t.doc.title).toBe(OWN);
   });
 

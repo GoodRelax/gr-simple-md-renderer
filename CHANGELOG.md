@@ -38,14 +38,16 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   browser's print window opens with every diagram drawn; choose "Save as
   PDF" there. The browser offers the name of your file (`notes.pdf`).
   `Ctrl+Shift+S` and `Ctrl+Alt+S` save as .md at once, as before.
-- The look of a print, and so of a PDF: a diagram, a picture or a formula is
-  not cut in two by the end of a page, the header row of a table shows on
-  each page, long code lines wrap, a diagram drawn in dark mode prints in
-  light colors, and the copy buttons of the diagrams are not printed. A
-  table that is too wide for the paper breaks inside words, so that every
-  column is printed. Chrome and Edge print the page number only; before,
-  they also printed the date, the title and the address of the page, which
-  can hold your user name.
+- The look of a print, and so of a PDF: a print is always in light colors,
+  diagrams too, whatever the colors of the screen are. A diagram, a picture
+  or a formula is not cut in two by the end of a page, the header row of a
+  table shows on each page, long code lines wrap, and the copy buttons of
+  the diagrams are not printed. A Gantt chart is drawn as wide as the text
+  on the paper, so that its text stays readable. In a table that is too wide
+  for the paper the longest words break, so that every column is printed.
+  Chrome and Edge print the page number only; before, they also printed the
+  date, the title and the address of the page, which can hold your user
+  name.
 
 - When you come back to the GRSMD tab and the open file changed on disk,
   a toast says "This file changed on disk." with a [Reload] button. It
@@ -84,6 +86,8 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Fixed
 
+- Gantt charts: on a narrow screen the dates under the chart no longer cover
+  each other; every second or third one is left out there.
 - The `[?]` button: after the prompt of a long press was closed, the first
   Enter opens the help (before, only the second one did). The prompt no longer
   opens late after a touch with two fingers, or after the browser took the

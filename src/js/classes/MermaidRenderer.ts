@@ -3,6 +3,7 @@ import { placeIn, replaceCodeBlock, queryAllIn } from "../utils.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import NearView from "./NearView.ts";
 import type { DiagramDrawer, Drawing } from "../libraryPorts.ts";
+import { GANTT_SELECTOR } from "../ganttDates.ts";
 import type { MermaidDrawingPort } from "../renderingPorts.ts";
 
 type Drawn = { box: HTMLElement; source: string; drawing: Drawing };
@@ -14,6 +15,7 @@ export default class MermaidRenderer implements MermaidDrawingPort {
   declare _loading: WeakMap<Element, string>;
   declare _isLibraryMissing: boolean;
   declare _heights: Map<string, number>;
+  declare _drawnSources: WeakMap<Element, string>;
 
   /**
    * @param mermaid - what draws with mermaid (5.28), or null until it has run (useLibrary, INV-81)
@@ -27,6 +29,7 @@ export default class MermaidRenderer implements MermaidDrawingPort {
     this._heights = new Map(); // Summary: The field shall hold the height of each diagram drawn, by its source (INV-132 (2)).
     // Why: The map holds the loading boxes made here with their diagram source, so a user-written .mermaid-loading element is not in it and is never drawn.
     this._loading = new WeakMap();
+    this._drawnSources = new WeakMap(); // Summary: The field shall hold the source of each box that shows its diagram.
     this._isLibraryMissing = false;
   }
 
@@ -145,6 +148,48 @@ export default class MermaidRenderer implements MermaidDrawingPort {
   }
 
   /**
+   * Spec: INV-138, 5.24.7.
+   * Summary: The method shall show the diagrams as the paper needs them before it returns: a Gantt chart as wide as the text on the paper, and each diagram in light colors when the screen is dark.
+   * Why: The pictures of the screen are kept and come back as they were, with their zoom.
+   * @returns the step that brings them back
+   * @purity non-pure
+   */
+  showOnPaper(isScreenDark: boolean, textWidthPx: number): () => void {
+    /** @purity semi-pure-mutable */
+    const isToRedraw = (box: Element) => {
+      const isOnPaper = !this._loading.has(box as HTMLElement) && NearView.isRendered(box);
+      return isOnPaper && (isScreenDark || box.querySelector(GANTT_SELECTOR) !== null);
+    };
+    const screenWidth = parseFloat(getComputedStyle(this.preview).width);
+    /** @purity semi-pure-mutable */
+    const places = [...this.preview.querySelectorAll<HTMLElement>(".mermaid")].filter(isToRedraw).map((box) => ({ box, width: textWidthPx - (screenWidth - box.getBoundingClientRect().width) }));
+    const swaps: Array<{ screen: Element; paper: Element }> = [];
+    for (const { box, width } of places) {
+      const screen = box.querySelector(":scope > svg");
+      const paper = this._drawnForPaper(box, width);
+      if (!screen || !paper) continue;
+      screen.replaceWith(paper);
+      swaps.push({ screen, paper });
+    }
+    /** @purity non-pure */
+    return () => {
+      for (const { screen, paper } of swaps) paper.replaceWith(screen);
+    };
+  }
+
+  /**
+   * @returns null when the diagram cannot be drawn at once
+   * @purity non-pure
+   */
+  _drawnForPaper(box: HTMLElement, width: number): Element | null {
+    const source = this._drawnSources.get(box);
+    if (source === undefined) return null;
+    const drawing = this.mermaid?.draw(source, box, width, "light");
+    if (!drawing || drawing instanceof Promise) return null;
+    return drawing.content?.querySelector("svg") ?? null;
+  }
+
+  /**
    * Summary: The method shall draw the boxes that are on screen until none of them waits, and all boxes without a NearView.
    * Why: A diagram drawn lower than its waiting box brings the next one on screen, so the boxes are looked at again.
    * Why: The place is read once for all of them, because each read makes the browser work out the style of the page again (WebKit: 0.9 s with 118,000 elements).
@@ -202,7 +247,10 @@ export default class MermaidRenderer implements MermaidDrawingPort {
         console.error(`Mermaid drawing of diagram ${place} failed:`, errorNameForLog(error));
       }
       this._letGo(box, content ?? `${CONFIG.messages.diagram.drawFailed}\n\n${source}`);
-      if (content) box.classList.remove("mermaid-loading");
+      if (content) {
+        box.classList.remove("mermaid-loading");
+        this._drawnSources.set(box, source);
+      }
       if (held) box.after(held((placeholder) => this._drawAgain(theme, box, source, placeholder)));
     }
     if (place) scroll?.returnTo(place);

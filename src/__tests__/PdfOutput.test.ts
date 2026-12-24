@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import NearView from "../js/classes/NearView.ts";
 import PdfOutput from "../js/classes/PdfOutput.ts";
 import { deferred } from "./helpers/fakeFs.ts";
 
@@ -8,88 +9,178 @@ const LIMIT_MS = 5000;
 
 let win: Window;
 let preview: HTMLElement;
-let print: ReturnType<typeof vi.fn>;
 let papers: string[];
+let steps: ReturnType<typeof fakeSteps>;
+let output: PdfOutput;
+
+/** Summary: The function shall return an application whose document is ready at once and has no open edit. */
+function fakeSteps() {
+  return {
+    takeEditsIn: vi.fn(async () => true),
+    documentText: vi.fn(() => "text"),
+    shownDocument: vi.fn((): unknown => 1),
+    rendered: vi.fn(async () => {}),
+    drawAllDiagrams: vi.fn(async () => {}),
+    showWaiting: vi.fn(),
+    tellFailure: vi.fn(),
+  };
+}
 
 /** Summary: The function shall return the text of the style element that the class put into the head. */
 const paper = () => (document.head.lastElementChild as HTMLStyleElement).textContent;
+const A3 = "@page { size: A3 landscape; }";
 
 /** Summary: The function shall put an image that has not arrived into the preview. */
-function imageToCome() {
+function imageToCome(loading: "eager" | "lazy" = "eager") {
   const img = document.createElement("img");
-  const state = { complete: false };
+  const state = { img, complete: false };
   Object.defineProperty(img, "complete", { get: () => state.complete });
+  Object.defineProperty(img, "loading", { get: () => img.getAttribute("loading") ?? "eager", set: (value) => img.setAttribute("loading", value) });
+  if (loading === "lazy") img.loading = loading;
   preview.append(img);
   return state;
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // Why: jsdom has no layout, so nothing would count as shown.
+  vi.spyOn(NearView, "isRendered").mockImplementation((element) => !element.closest("details"));
   document.body.innerHTML = '<div id="preview"></div>';
   preview = document.getElementById("preview") as HTMLElement;
   papers = [];
-  print = vi.fn(() => papers.push(paper()));
-  win = Object.assign(new EventTarget(), { document, print }) as unknown as Window;
+  win = Object.assign(new EventTarget(), {
+    document,
+    print: () => {
+      win.dispatchEvent(new Event("beforeprint"));
+      papers.push(paper());
+    },
+  }) as unknown as Window;
+  steps = fakeSteps();
+  output = new PdfOutput(win, preview, LIMIT_MS, steps);
 });
 
 afterEach(() => {
   document.head.lastElementChild?.remove();
   document.body.replaceChildren();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
 describe("PdfOutput (INV-116)", () => {
-  it("AT-PDF-01 should open the print window on the chosen paper only after the render, the diagrams and the images", async () => {
-    const steps: string[] = [];
+  it("AT-PDF-01 should open the print window on the chosen paper only after the edits, the render, the diagrams and the images", async () => {
     const render = deferred<void>();
     const diagrams = deferred<void>();
+    steps.rendered.mockReturnValue(render.promise);
+    steps.drawAllDiagrams.mockReturnValue(diagrams.promise);
     const image = imageToCome();
-    const output = new PdfOutput(win, preview, LIMIT_MS, {
-      rendered: () => (steps.push("rendered"), render.promise),
-      drawAllDiagrams: () => (steps.push("diagrams"), diagrams.promise),
-    });
-    const printed = output.print("A4 landscape");
-    expect(steps).toEqual(["rendered"]);
+    const printed = output.print("A3 landscape");
+    expect(steps.takeEditsIn).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(steps.drawAllDiagrams).not.toHaveBeenCalled();
     render.resolve();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(steps).toEqual(["rendered", "diagrams"]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(steps.drawAllDiagrams).toHaveBeenCalledTimes(1);
     diagrams.resolve();
     await vi.advanceTimersByTimeAsync(LIMIT_MS / 2);
-    expect(print).not.toHaveBeenCalled();
+    expect(papers).toEqual([]);
     image.complete = true;
-    await vi.advanceTimersByTimeAsync(LIMIT_MS / 10);
+    await vi.advanceTimersByTimeAsync(100);
     await printed;
-    expect(papers).toEqual(["@page { size: A4 landscape; }"]);
+    expect(papers).toEqual([A3]);
   });
 
-  it("AT-PDF-02 should open the print window without an image that does not come in time", async () => {
-    imageToCome();
-    const output = new PdfOutput(win, preview, LIMIT_MS, { rendered: async () => {}, drawAllDiagrams: async () => {} });
-    void output.print("A4 portrait");
+  it.each(["mermaid-loading", "plantuml-loading"])("AT-PDF-02 should wait for a box of the class %s, and open the window without it when the time is over", async (className) => {
+    preview.innerHTML = `<div class="${className}"></div>`;
+    void output.print("A3 landscape");
     await vi.advanceTimersByTimeAsync(LIMIT_MS - 100);
-    expect(print).not.toHaveBeenCalled();
+    expect(papers).toEqual([]);
     await vi.advanceTimersByTimeAsync(200);
-    expect(print).toHaveBeenCalledTimes(1);
+    expect(papers).toEqual([A3]);
   });
 
-  it("AT-PDF-03 should leave the paper to the user again after the print (PB-8)", async () => {
-    const output = new PdfOutput(win, preview, LIMIT_MS, { rendered: async () => {}, drawAllDiagrams: async () => {} });
-    await output.print("A3 portrait");
-    expect(paper()).toContain("A3 portrait");
-    win.dispatchEvent(new Event("afterprint"));
+  it.each(["afterprint", "pointerdown", "keydown", "beforeprint"])("AT-PDF-03 should leave the paper to the user again at the next %s (PB-8)", async (type) => {
+    await output.print("A3 landscape");
+    expect(paper()).toBe(A3);
+    win.dispatchEvent(new Event(type));
     expect(paper()).toBe("");
   });
 
-  it("AT-PDF-04 should ignore a second press while it waits, and take the next one after a step failed", async () => {
+  it("AT-PDF-04 should open one window, on the paper chosen last, when another one is chosen during the wait", async () => {
     const render = deferred<void>();
-    const rendered = vi.fn(async () => {}).mockReturnValueOnce(render.promise);
-    const output = new PdfOutput(win, preview, LIMIT_MS, { rendered, drawAllDiagrams: async () => {} });
-    const first = output.print("A4 portrait");
-    await output.print("A3 portrait");
-    render.reject(new Error("no render"));
-    await expect(first).rejects.toThrow("no render");
-    expect(print).not.toHaveBeenCalled();
-    await output.print("A3 portrait");
-    expect(papers).toEqual(["@page { size: A3 portrait; }"]);
+    steps.rendered.mockReturnValue(render.promise);
+    void output.print("A4 portrait");
+    void output.print("A3 landscape");
+    render.resolve();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(papers).toEqual([A3]);
+  });
+
+  it("AT-PDF-09 should open no window when another document came during the wait", async () => {
+    const render = deferred<void>();
+    steps.rendered.mockReturnValue(render.promise);
+    void output.print("A3 landscape");
+    await vi.advanceTimersByTimeAsync(100);
+    steps.shownDocument.mockReturnValue(2);
+    render.resolve();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(papers).toEqual([]);
+  });
+
+  it("AT-PDF-10 should take in a block that was opened during the wait, and wait for its render, before the window opens", async () => {
+    const second = deferred<void>();
+    steps.documentText.mockReturnValueOnce("text").mockReturnValue("text typed in the wait");
+    steps.rendered.mockResolvedValueOnce().mockReturnValueOnce(second.promise);
+    void output.print("A3 landscape");
+    await vi.advanceTimersByTimeAsync(100);
+    expect([steps.takeEditsIn.mock.calls.length, papers]).toEqual([2, []]);
+    second.resolve();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(papers).toEqual([A3]);
+  });
+
+  it("AT-PDF-11 should open no window when an edit stays open, tell a failure to the user and its name only to the console, and take the next press (CON-03)", async () => {
+    const told = vi.spyOn(console, "error").mockImplementation(() => {});
+    steps.takeEditsIn.mockResolvedValueOnce(false).mockRejectedValueOnce(new TypeError("text of the document"));
+    await output.print("A3 landscape");
+    expect(told).not.toHaveBeenCalled();
+    expect(steps.tellFailure).not.toHaveBeenCalled();
+    await output.print("A3 landscape");
+    expect(told.mock.calls).toEqual([["Preparing the print failed:", "TypeError"]]);
+    expect(steps.tellFailure).toHaveBeenCalledTimes(1);
+    expect(papers).toEqual([]);
+    await output.print("A3 landscape");
+    expect(papers).toEqual([A3]);
+  });
+
+  it("AT-PDF-12 should ask for a lazy image that the paper shows, and wait for none in a closed details", async () => {
+    const lazy = imageToCome("lazy");
+    const hidden = imageToCome("lazy");
+    const details = document.createElement("details");
+    details.append(hidden.img);
+    preview.append(details);
+    void output.print("A3 landscape");
+    await vi.advanceTimersByTimeAsync(100);
+    expect([lazy.img.loading, hidden.img.loading, papers]).toEqual(["eager", "lazy", []]);
+    lazy.complete = true;
+    await vi.advanceTimersByTimeAsync(100);
+    expect([lazy.img.getAttribute("loading"), papers]).toEqual(["lazy", [A3]]);
+  });
+
+  it("AT-PDF-17 should know the width of the text on its own paper, and count another print's paper as A4 portrait (5.24.7)", async () => {
+    const widths: number[] = [];
+    win.addEventListener("beforeprint", () => widths.push(output.textWidthPx()));
+    await output.print("A3 landscape");
+    win.dispatchEvent(new Event("beforeprint"));
+    expect(widths).toEqual([1511, 718]);
+  });
+
+  it("AT-PDF-13 should show the wait until the window opens", async () => {
+    const image = imageToCome();
+    void output.print("A3 landscape");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(steps.showWaiting.mock.calls).toEqual([[true]]);
+    image.complete = true;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(steps.showWaiting.mock.calls).toEqual([[true], [false]]);
   });
 });

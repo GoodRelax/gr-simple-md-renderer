@@ -1,3 +1,4 @@
+import { GANTT_SELECTOR, thinGanttDates } from "../ganttDates.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
 import type ExternalImageGate from "./ExternalImageGate.ts";
 import type { DiagramDrawer, DiagramSanitizerPort, Drawing, MermaidLibrary } from "../libraryPorts.ts";
@@ -70,6 +71,8 @@ export default class MermaidDrawer implements DiagramDrawer {
       }
       const content = this._sanitizer.sanitize(markup);
       const held = this._putImages(this._clean(content));
+      const chart = content.querySelector(GANTT_SELECTOR);
+      if (chart) thinGanttDates(chart);
       return { content: content.childElementCount > 0 ? content : null, error, ...(held.length > 0 && { held: (redraw) => this.gate.placeholderOf(held, redraw) }) };
     } catch (failure) {
       return { content: null, error: failure };

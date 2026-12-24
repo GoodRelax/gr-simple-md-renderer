@@ -62,6 +62,7 @@ export const UI_TEXTS = {
       gapInsert: "Insert a block here", // TXT-189, INV-73
       statusUnsaved: (name: string) => `${name} * unsaved`, // TXT-190, 5.15.1
       statusSaved: (name: string) => `${name} - saved`, // TXT-191, 5.15.1
+      actionFailed: "Couldn't do that. Your text is kept.", // TXT-248, INV-55, INV-134
     },
     plantuml: {
       consent: "Is it OK to send your PlantUML diagram data to the official PlantUML server (www.plantuml.com)?", // TXT-73, CON-04, INV-02

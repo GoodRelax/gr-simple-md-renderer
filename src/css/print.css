@@ -1,5 +1,5 @@
-/* The look of the paper, and so of a PDF (FS-14, owner rulings PB-6, PB-7,
-   PB-16 and PF4 to PF6). The parts of the screen that are not printed are
+/* The look of the paper, and so of a PDF (FS-14, INV-138, owner rulings PB-6
+   and PF4 to PF6). The parts of the screen that are not printed are
    hidden in style.css, next to their own rules. */
 
 /* A page with margin boxes of its own gets no header and footer (URL, date,
@@ -95,11 +95,30 @@
     overflow-wrap: anywhere;
   }
 
-  /* exact: the browser darkens light text for white paper first, and the
-     filter would make it light again */
-  body.dark #preview .mermaid > svg,
+  /* The text of an open block editor, as a paragraph (paperEditors.ts) */
+  .md-block-editor:has(+ .grsmd-paper-text) {
+    display: none;
+  }
+
+  .grsmd-paper-text {
+    display: block;
+    margin: 1em 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* The place where the user types, in a cell or in the code editor */
+  #preview :is(td, th, textarea) {
+    caret-color: transparent;
+  }
+
+  /* A PlantUML picture comes from its server in the colors of the screen, and
+     a new one would ask it again; a Mermaid diagram is drawn again in light
+     colors (INV-138). exact: the browser darkens light text for white paper
+     first, and the filter would make it light again */
   body.dark #preview .plantuml-wrapper > img {
-    filter: invert(1) hue-rotate(180deg);
+    /* the brightness makes the inverted ground (#1b1b1b to #e4e4e4) white */
+    filter: invert(1) hue-rotate(180deg) brightness(1.12);
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

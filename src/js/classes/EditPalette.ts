@@ -602,6 +602,17 @@ export default class EditPalette {
   }
 
   /**
+   * Spec: INV-116 (4).
+   * Summary: The method shall show that the print window is still to come (style.css gives the page the cursor of a wait).
+   * @purity non-pure
+   */
+  showWaiting(isWaiting: boolean) {
+    const opener = this._openers.saveAs;
+    if (isWaiting) opener.setAttribute("aria-busy", "true");
+    else opener.removeAttribute("aria-busy");
+  }
+
+  /**
    * Spec: INV-85 (4).
    * Why: Owner ruling NE-2 decided the buttons of the code editor's palette.
    * Summary: When the mode changes, the method shall close an open popover.
@@ -612,6 +623,10 @@ export default class EditPalette {
     if (isCode === this._root.classList.contains(CODE_CLASS)) return;
     if (this._findOpenPopoverKey()) this.dispatchDisplay("popoverEscapePressed");
     this._root.classList.toggle(CODE_CLASS, isCode);
+    // Spec: INV-116 (5).
+    // Why: The code editor's [Save as] opens nothing, so it does not say that it could.
+    if (isCode) this._openers.saveAs.removeAttribute("aria-expanded");
+    else this._openers.saveAs.setAttribute("aria-expanded", "false");
     // Why: Only the buttons of the palette itself are hidden, because a popover opens from one of them only.
     for (const [button, info] of this._buttons) {
       if (this._root.contains(button)) button.hidden = isCode && !CODE_COMMANDS.has(info.command);
@@ -957,7 +972,9 @@ export default class EditPalette {
     if (!key) return;
     const el = this._popovers[key];
     el.hidden = !open;
-    this._openers[key].setAttribute("aria-expanded", String(open));
+    // Why: The papers open from .pdf, whose box is closed then, so [Save as] stands for both boxes.
+    const openers = key === "paper" ? [this._openers.paper, this._openers.saveAs] : [this._openers[key]];
+    for (const opener of openers) opener.setAttribute("aria-expanded", String(open));
     if (open) this._placePopover(el);
   }
 
@@ -1091,9 +1108,16 @@ export default class EditPalette {
     const paletteRect = this._root.getBoundingClientRect();
     const popoverRect = popover.getBoundingClientRect();
     let left = paletteRect.right + POPOVER_GAP_PX;
+    let { top } = paletteRect;
     if (left + popoverRect.width > window.innerWidth) left = paletteRect.left - POPOVER_GAP_PX - popoverRect.width;
+    // Spec: INV-37 (3).
+    if (left < 0) {
+      left = paletteRect.right - popoverRect.width;
+      top = paletteRect.top - POPOVER_GAP_PX - popoverRect.height;
+      if (top < 0) top = paletteRect.bottom + POPOVER_GAP_PX;
+    }
     popover.style.left = `${clamp(left, 0, window.innerWidth - popoverRect.width)}px`;
-    popover.style.top = `${clamp(paletteRect.top, 0, window.innerHeight - popoverRect.height)}px`;
+    popover.style.top = `${clamp(top, 0, window.innerHeight - popoverRect.height)}px`;
   }
 
   // Section: building

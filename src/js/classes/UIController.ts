@@ -215,7 +215,7 @@ export default class UIController {
       pasteLink: () => this.blockClipboard.pasteLink(),
       save: () => void this.requestSave(),
       saveAs: () => void this.requestSaveAs(),
-      savePdf: (size) => this.saving.startPdf(size),
+      savePdf: (size) => services.printPdf?.(size),
       refreshDirtyMark: () => this._refreshDirtyMark(),
       toast: (message) => this._toast(message),
     });
@@ -239,7 +239,6 @@ export default class UIController {
       saveConflict: services.saveConflict ?? null, // Summary: When it is null, a plain confirm shall ask instead (INV-111).
       isApple: this._isApple,
       requestSave: () => this.requestSave(),
-      printPdf: services.printPdf ?? null,
       reload: () => void this.reloadDocument(),
       takeTypedText: (then) => this._takeTypedTextThen(then),
       writeClipboardNow: (text) => this.blockClipboard.writeNow(text),

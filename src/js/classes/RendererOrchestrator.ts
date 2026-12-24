@@ -1178,6 +1178,17 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
+   * Spec: INV-132 (6), INV-138.
+   * Summary: The method shall draw every diagram, and show all as the paper needs them, before it returns.
+   * @returns the step that shows them as the screen needs them again
+   * @purity non-pure
+   */
+  showDiagramsForPaper(textWidthPx: number): () => void {
+    void this.drawAllDiagrams();
+    return this.mermaidRenderer.showOnPaper(this.state.currentThemeState === "dark", textWidthPx);
+  }
+
+  /**
    * Spec: INV-132 (5).
    * @returns true when a diagram in element waited and is drawn now
    * @purity non-pure

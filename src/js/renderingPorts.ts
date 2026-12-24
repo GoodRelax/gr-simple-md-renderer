@@ -67,6 +67,7 @@ export interface MermaidDrawingPort {
   drawNearest(theme: string): Promise<boolean>;
   drawIn(theme: string, element: DrawnBlock): Promise<boolean>;
   drawAll(theme: string): Promise<void>;
+  showOnPaper(isScreenDark: boolean, textWidthPx: number): () => void;
   diagramHeights(): number[];
   hasLoadingBoxes(): boolean;
   showLoadFailed(): void;

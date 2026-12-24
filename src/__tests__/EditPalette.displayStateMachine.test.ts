@@ -153,7 +153,9 @@ function stimulus(event: string, state: string) {
 
 function observedState() {
   const open = MENUS.filter((m) => !menuEl(m).hidden);
-  for (const m of MENUS) expect(openerOf(m).getAttribute("aria-expanded"), m).toBe(String(open.includes(m)));
+  // Why: The papers open from the box of [Save as], which is closed then, so [Save as] stands for both.
+  const isExpanded = (m: string) => open.includes(m) || (m === SAVE_AS && open.includes(PAPER));
+  for (const m of MENUS) expect(openerOf(m).getAttribute("aria-expanded"), m).toBe(String(isExpanded(m)));
   if (els.root.hidden) {
     expect(open).toEqual([]);
     expect(els.root.classList.contains("edit-palette-minimized")).toBe(false);

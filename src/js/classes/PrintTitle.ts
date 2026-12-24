@@ -1,3 +1,5 @@
+import { whenPrintEnds } from "../printEnd.ts";
+
 /**
  * Spec: INV-116.
  * Summary: The class shall make the page's title the name of the open file without its extension while the browser prints, and give the title back after it.
@@ -17,7 +19,7 @@ export default class PrintTitle {
     this._fileName = fileName;
     this._titles = null; // Summary: The field shall hold the page's own title and the printed one while the browser prints.
     win.addEventListener("beforeprint", () => this._putFileName());
-    win.addEventListener("afterprint", () => this._putBack());
+    whenPrintEnds(win, () => this._putBack());
   }
 
   /** @purity non-pure */

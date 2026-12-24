@@ -2550,6 +2550,12 @@ div.math-pending {
   font: 12px system-ui, sans-serif;
 }
 
+/* the print window is still to come (INV-116 (4-d)) */
+body:has(.edit-palette-btn[aria-busy]) :is(#preview, .edit-palette, .edit-palette-popover),
+body:has(.edit-palette-btn[aria-busy]) :is(#preview, .edit-palette, .edit-palette-popover) * {
+  cursor: progress !important;
+}
+
 /* the code editor's [Save as] opens no menu */
 .edit-palette-code .edit-palette-submenu {
   display: none;
@@ -2629,9 +2635,11 @@ div.math-pending {
     display: none !important;
   }
 
-  /* INV-53: no cell frame and no marks in print; no block range frame (INV-74) */
+  /* INV-53: no cell frame, no frame of the block under the mouse and no
+     marks in print; no block range frame (INV-74) */
   #preview td.grsmd-cell-editing,
   #preview th.grsmd-cell-editing,
+  body.edit-mode #preview > .md-block:hover,
   body.edit-mode #preview > .md-block.md-block-range {
     outline: none;
   }

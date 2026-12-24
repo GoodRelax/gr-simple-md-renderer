@@ -7,6 +7,7 @@ vi.mock("../js/utils.ts", async () => ({
   waitForDOMStability: vi.fn().mockResolvedValue(true),
 }));
 
+import DocumentSaving from "../js/classes/DocumentSaving.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { tap, pointer } from "./helpers/editDom.ts";
 import type { TestApp } from "./helpers/appStack.ts";
@@ -16,7 +17,6 @@ import type { TestApp } from "./helpers/appStack.ts";
 const DOC = "# Title\n\nHello world.\n";
 
 let app: TestApp;
-let bodies: string[];
 let sizes: string[];
 
 const inMenu = (label: string) => document.querySelector(`.edit-palette-popover button[title="${label}"]`) as HTMLElement;
@@ -32,13 +32,9 @@ function press(...buttons: HTMLElement[]) {
 const choosePaper = (label: string) => press(app.paletteRoot().querySelector("#paletteSaveAs") as HTMLElement, inMenu(".pdf"), inMenu(label));
 
 beforeEach(async () => {
-  bodies = [];
   sizes = [];
   app = await setupApp({
-    printPdf: (size) => {
-      sizes.push(size);
-      bodies.push(app.orchestrator.getBody());
-    },
+    printPdf: (size) => sizes.push(size),
   });
   document.dispatchEvent(dropEvent(new File([DOC], "doc.md"), null));
   await settle();
@@ -51,24 +47,52 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Summary: The function shall open the paragraph and type a new text for it. */
+function changeParagraph() {
+  tap(app.block((b) => b.type === "paragraph").el);
+  const editor = app.preview.querySelector("textarea") as HTMLTextAreaElement;
+  editor.value = "Changed text.";
+  editor.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 describe("the PDF of the palette (INV-116)", () => {
-  it("AT-PDF-07 should take the typed text of an open block into the document before the print on the chosen paper", () => {
-    tap(app.block((b) => b.type === "paragraph").el);
-    const editor = app.preview.querySelector("textarea") as HTMLTextAreaElement;
-    editor.value = "Changed text.";
-    editor.dispatchEvent(new Event("input", { bubbles: true }));
+  it("AT-PDF-16 should hand the chosen paper to the print", () => {
     choosePaper("A3 portrait");
     expect(sizes).toEqual(["A3 portrait"]);
-    expect(bodies[0]).toContain("Changed text.");
-    expect(app.ui.blockEdit.isEditing()).toBe(false);
   });
 
-  it("AT-PDF-08 should not print when the user refuses to take the text of #editor in (INV-56)", () => {
+  it("AT-PDF-07 should take the typed text of an open block into the document at once, for the print", async () => {
+    changeParagraph();
+    const taken = app.ui.saving.takeEditsIn();
+    expect(app.orchestrator.getBody()).toContain("Changed text.");
+    expect(app.ui.blockEdit.isEditing()).toBe(false);
+    expect(await taken).toBe(true);
+  });
+
+  it("AT-PDF-08 should take nothing in when the user refuses the text of #editor (INV-56)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     app.elements.editor.value = "";
     app.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
-    choosePaper("A4 portrait");
+    expect(await app.ui.saving.takeEditsIn()).toBe(false);
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(sizes).toEqual([]);
+    expect(app.orchestrator.getBody()).toContain("Hello world.");
+  });
+
+  it("AT-PDF-18 should take the typed text in after a wait too, where no turn of the queue runs", async () => {
+    changeParagraph();
+    const saving = new DocumentSaving(app.ui.saving.parts); // Why: app.ui runs each call in a turn (inTurn.ts), and the print does not.
+    expect(await saving.takeEditsIn()).toBe(true);
+    expect(app.orchestrator.getBody()).toContain("Changed text.");
+    expect(app.ui.blockEdit.isEditing()).toBe(false);
+  });
+
+  it("AT-PDF-14 should refuse, with the typed text still open, when the block cannot be committed", async () => {
+    changeParagraph();
+    vi.spyOn(app.orchestrator, "prepareBlock").mockImplementation(() => {
+      throw new Error("no model");
+    });
+    await expect(app.ui.saving.takeEditsIn()).rejects.toThrow("no model");
+    expect(app.ui.blockEdit.isEditing()).toBe(true);
+    expect((app.preview.querySelector("textarea") as HTMLTextAreaElement).value).toBe("Changed text.");
   });
 });

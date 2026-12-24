@@ -85,16 +85,105 @@ test("FS-14 should print nothing wider than the paper, no diagram higher than it
   await expect(page.locator("#preview thead").first()).toHaveCSS("display", "table-header-group");
 });
 
-test("FS-14, 5.8.1 should print a diagram drawn in dark in light colors, and leave it as it is on the screen", async ({ page }) => {
+test("INV-138 should print a diagram as the light screen shows it when the screen is dark, and bring the dark one back with its zoom", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, "```mermaid\nflowchart LR\n  A --> B\n```\n");
+  await settled(page);
+  const colors = () =>
+    page.locator("#preview .mermaid").evaluate((box) => {
+      const { fill, stroke } = getComputedStyle(box.querySelector("svg .node rect"));
+      return { fill, stroke, filter: getComputedStyle(box.querySelector("svg")).filter };
+    });
+  const light = await colors();
   await afterFullRender(page, () => page.keyboard.press("d"));
-  const svg = page.locator("#preview .mermaid > svg");
-  await expect(svg).toHaveCSS("filter", "none");
+  await settled(page);
+  const dark = await colors();
+  expect(dark).not.toEqual(light);
+  await page.locator("#preview .mermaid > svg").evaluate((svg) => (svg.dataset.kept = "yes"));
+
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
   await page.emulateMedia({ media: "print" });
-  await expect(svg).toHaveCSS("filter", "invert(1) hue-rotate(180deg)");
-  await afterFullRender(page, () => page.keyboard.press("l"));
-  await expect(svg).toHaveCSS("filter", "none");
+  await expect.poll(() => colors()).toEqual(light);
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await page.emulateMedia({ media: "screen" });
+  await expect.poll(() => colors()).toEqual(dark);
+  await expect(page.locator("#preview .mermaid > svg")).toHaveAttribute("data-kept", "yes");
+});
+
+test("FS-14 should print the whole text of an open block editor, with the words typed last, and show nothing of it on the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await renderMarkdown(page, `# Open\n\n${"several plain words ".repeat(40)}\n`);
+  await page.locator("#editBtn").click();
+  await page.locator("#preview p").click();
+  const editor = page.locator("#preview textarea.md-block-editor");
+  await editor.press("Control+End");
+  await editor.pressSequentially(" LASTTYPED");
+  await putOnPaper(page, PAPER.portrait);
+  const text = page.locator("#preview .grsmd-paper-text");
+  await expect(text).toBeVisible();
+  await expect(text).toContainText("LASTTYPED");
+  await expect(editor).toBeHidden();
+  await expect.poll(() => text.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  await page.emulateMedia({ media: "screen" });
+  await expect(text).toBeHidden();
+  await expect(editor).toBeVisible();
+  await editor.press("Shift");
+  await expect(text).toHaveCount(0);
+  await expect(editor).toHaveValue(/ LASTTYPED$/);
+});
+
+test("5.24.7 should print a Gantt chart as wide as the paper's text, with no dates that cover each other, and bring the wide one back", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await renderMarkdown(page, "```mermaid\ngantt\n  dateFormat YYYY-MM-DD\n  section Work\n  First :a1, 2026-01-05, 40d\n  Second :a2, after a1, 50d\n```\n");
+  await settled(page);
+  const svg = page.locator("#preview .mermaid > svg");
+  const widthOf = () => svg.evaluate((chart) => chart.viewBox.baseVal.width);
+  const screenWidth = await widthOf();
+  expect(screenWidth).toBeGreaterThan(1000);
+  await putOnPaper(page, PAPER.portrait);
+  await expect.poll(widthOf).toBe(718);
+  const overlaps = () =>
+    svg.locator(".grid text").evaluateAll((dates) => {
+      const boxes = dates.map((date) => date.getBoundingClientRect());
+      return { shown: boxes.length > 3, covered: boxes.slice(1).filter(({ left }, i) => left < boxes[i].right).length };
+    });
+  await expect.poll(overlaps).toEqual({ shown: true, covered: 0 });
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await expect.poll(widthOf).toBe(screenWidth);
+});
+
+test("INV-53 should print neither the frame of the block under the mouse nor the caret of an open cell", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, "| A | B |\n|---|---|\n| one | two |\n\nA paragraph.\n");
+  await page.locator("#editBtn").click();
+  await page.locator("#preview td").first().click();
+  await page.locator("#preview p").hover();
+  const block = page.locator("#preview > .md-block", { has: page.locator("p") });
+  await expect(block).toHaveCSS("outline-style", "dashed");
+  await page.emulateMedia({ media: "print" });
+  await expect(block).toHaveCSS("outline-style", "none");
+  await expect(page.locator("#preview td").first()).toHaveCSS("caret-color", "rgba(0, 0, 0, 0)");
+});
+
+test("FS-14 should keep the words of a short column whole beside a cell with a long URL", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, `| State | Owner | Address |\n|---|---|---|\n| Finished | Somebody | https://example.com/${"a-long-path/".repeat(12)} |\n`);
+  await settled(page);
+  await putOnPaper(page, PAPER.portrait);
+  await expect
+    .poll(() =>
+      page.locator("#preview td").evaluateAll((cells) =>
+        cells.map((cell) => {
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1;
+        }),
+      ),
+    )
+    .toEqual([false, false, true]);
+  await expect.poll(() => tablesOnPaper(page)).toEqual([{ isInside: true, isBroken: false }]);
 });
 
 test("INV-116 should name the PDF after the open file, and give the page its title back after the print", async ({ page, browserName }) => {
@@ -116,6 +205,24 @@ test("INV-116 should name the PDF after the open file, and give the page its tit
   // Why: As above, this read prints once.
   expect(await printedTitle()).toBe("tool");
   await expect(page).toHaveTitle(own);
+});
+
+test("INV-116 (4) should print the words typed in a block that is still open when the paper is chosen", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.print = () => (window.__e2ePrinted = document.querySelector("#preview").textContent);
+  });
+  await page.goto("/");
+  await renderMarkdown(page, "A paragraph.\n");
+  await page.locator("#editBtn").click();
+  await page.locator("#preview p").click();
+  const editor = page.locator("#preview textarea.md-block-editor");
+  await editor.press("Control+End");
+  await editor.pressSequentially(" LASTTYPED");
+  await page.locator("#paletteSaveAs").click();
+  await page.locator("#paletteSaveAsMenu").getByRole("button", { name: ".pdf" }).click();
+  await page.locator("#palettePaperMenu").getByRole("button", { name: "A4 portrait" }).click();
+  await expect.poll(() => page.evaluate(() => window.__e2ePrinted)).toContain("A paragraph. LASTTYPED");
+  await expect(editor).toHaveCount(0);
 });
 
 test("INV-116 (4) should open the print window on the chosen paper with every diagram drawn, and leave the paper to the user after it", async ({ page }) => {

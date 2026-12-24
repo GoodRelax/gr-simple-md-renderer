@@ -286,11 +286,27 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     expect(await widthOf(`---\nconfig:\n  gantt:\n    useWidth: 900\n---\n${gantt}`)).toBe("900");
   });
 
+  it("AT-MMF-29 (5.28.2 (11)) should leave out dates only where they would cover each other, and keep the lines of the grid", async () => {
+    const drawer = open(real);
+    const axisOf = async (width: number) => {
+      const { content } = await drawer.draw("gantt\n  dateFormat YYYY-MM-DD\n  section S\n  T :a1, 2026-01-05, 90d", box, width, "light");
+      const dates = [...(content as DocumentFragment).querySelectorAll(".grid text")].map((date) => Number(date.getAttribute("x")));
+      return { dates, lines: content?.querySelectorAll(".grid line").length };
+    };
+    const [narrow, wide] = [await axisOf(375), await axisOf(1240)];
+    expect(wide.dates).toHaveLength(wide.lines as number);
+    expect(narrow.lines).toBe(wide.lines);
+    expect(narrow.dates.length).toBeGreaterThan(1);
+    expect(narrow.dates.length).toBeLessThan(wide.dates.length);
+    expect(Math.min(...narrow.dates.slice(1).map((x, i) => x - narrow.dates[i]))).toBeGreaterThan(51); // Why: A date like 2026-01-11 is 51 px wide in the font of the axis.
+  });
+
   it.each(KINDS.map((source) => [source.split("\n").find((line) => !line.startsWith("%%"))?.split(" ")[0], source]))("AT-MMF-21 (CON-12) should lose nothing of mermaid's own picture in the cleaning: %s", async (_name, source) => {
-    const drawing = await draw(open(real), source as string);
+    const width = 1240; // Why: The dates of a Gantt chart have room there, so none is left out (AT-MMF-29).
+    const drawing = await open(real).draw(source as string, box, width, "light");
     expect(drawing.error).toBeUndefined();
     const id = drawing.content?.querySelector("svg")?.id as string;
-    const whole = new DOMParser().parseFromString(real.renderSync(preparedSource(source as string), { id, config: { theme: "default", gantt: { useWidth: 500 } } }).svg, "image/svg+xml");
+    const whole = new DOMParser().parseFromString(real.renderSync(preparedSource(source as string), { id, config: { theme: "default", gantt: { useWidth: width } } }).svg, "image/svg+xml");
     whole.documentElement.classList.remove("mermaid"); // Why: The class names the box of GRSMD.
     /** Summary: The function shall list each element with its attributes. */
     const partsOf = (root: ParentNode) =>
