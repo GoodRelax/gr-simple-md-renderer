@@ -779,14 +779,16 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
     `);
   });
 
-  it("AT-ORD-29 should open the save dialog in the press, then commit a changed open block, then write the file at a press on [Save as] (INV-33)", async () => {
+  it("AT-ORD-29 should open the save dialog in the press, then commit a changed open block, then write the file at a press on [Save as] and .md (INV-33, INV-116)", async () => {
     await openForEditing();
     await changeParagraph();
 
-    const record = await recordOf(() => press(paletteButton("paletteSaveAs")));
+    await press(paletteButton("paletteSaveAs"));
+    const record = await recordOf(() => press(menuButton(".md")));
 
     expect(record).toMatchInlineSnapshot(`
       [pointerup]
+        #paletteSaveAsMenu closed
         file access: startSavePicker:doc.md
         block editor closed
         model: line 3, "Para one." -> "Para two."

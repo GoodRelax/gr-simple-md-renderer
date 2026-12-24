@@ -132,7 +132,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\n" });
     const handle = fakeFileHandle({ name: "a.txt", content: [sjis(`${A}\n`)] });
     await drop(sjis(`${A}\n`), "a.txt", handle);
-    app.sourceFileRenderer.reload.mockImplementation(async (isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(async (_isCurrent, readText) => {
       if ((await readText(new File([sjis(`${A}${A}\n`)], "a.txt", { lastModified: 3000 }))) === null) return null;
       return { fileName: "a.txt", fileSize: 5, lineCount: 2, language: "plaintext", updatedAtStr: "y" };
     });

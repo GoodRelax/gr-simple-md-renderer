@@ -1,7 +1,7 @@
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { test, expect, renderMarkdown, settled } from "./fixtures.js";
+import { test, expect, renderMarkdown, saveAsMarkdown, settled } from "./fixtures.js";
 
 // Spec: INV-110, PRT-T05.
 // Why: The page CSP lets an http: image through only from the page's own origin, so one loopback server of this test serves both
@@ -162,7 +162,7 @@ test.describe("INV-110 Reload loads an external image again", () => {
    */
   async function saveAndReload(page) {
     await page.locator("#editBtn").click();
-    await page.locator("#paletteSaveAs").click();
+    await saveAsMarkdown(page);
     await expect(page.locator("#toastContainer")).toContainText("Saved: doc.md");
     await page.locator("#reloadBtn").click();
     await settled(page);

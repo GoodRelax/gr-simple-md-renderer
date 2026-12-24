@@ -552,6 +552,59 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     });
   });
 
+  describe("AT-TCE-43 INV-63 (14) typing or pasting over the whole text of a link", () => {
+    /** Summary: The function shall open a cell with the source, select the letters [start, end) of its text and send the event, and return the cell and what is selected then. */
+    const selectAndSend = async (source: string, start: number, end: number, event: Event) => {
+      s = await setupEdit(`| A | B |\n| --- | --- |\n| ${source} | y |\n`);
+      const td = openCell(1, 0);
+      s.bec._cells._selectOffsets(start, end, 1);
+      td.dispatchEvent(event);
+      return { td, selected: String(window.getSelection()) };
+    };
+    const input = (inputType: string) => new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true });
+    const LINK = "[ab](https://e.example/)";
+
+    it.each([
+      ["a link alone", LINK, 0, 2, "ab"],
+      ["a link behind a text", `c ${LINK} d`, 2, 4, "ab"],
+      ["a link and the text around it", `c ${LINK} d`, 1, 5, " ab "],
+      ["a bold link", `**${LINK}**`, 0, 2, "ab"],
+      ["two links", `${LINK} ${LINK}`, 0, 5, "ab ab"],
+    ])("should take the link off and keep the selection before the letter goes in: %s", async (_name, source, start, end, text) => {
+      const { td, selected } = await selectAndSend(source, start, end, input("insertText"));
+      expect([td.querySelectorAll("a").length, selected]).toEqual([0, text]);
+    });
+
+    it("should do the same when an IME starts a text", async () => {
+      const { td, selected } = await selectAndSend(LINK, 0, 2, new CompositionEvent("compositionstart", { bubbles: true }));
+      expect([td.querySelectorAll("a").length, selected]).toEqual([0, "ab"]);
+    });
+
+    const paste = (text: string) => Object.assign(new Event("paste", { bubbles: true, cancelable: true }), { clipboardData: { getData: (type: string) => (type === "text/plain" ? text : "") } });
+
+    it.each([
+      ["the whole link", LINK, 0, 2, "zy", "zy"],
+      ["the link and the text around it", `c ${LINK} d`, 1, 5, "zy", "czyd"],
+      ["the first letter of the link", LINK, 0, 1, "zy", "[zyb](https://e.example/)"],
+      ["the whole link, by a URL (INV-69)", LINK, 0, 2, "https://new.example/", "[ab](https://new.example/)"],
+      ["a bare URL, by a URL", "https://a.example/", 0, 18, "https://new.example/", "https://new.example/"],
+      ["a link whose text is a URL, by a URL", "[https://a.example/](https://a.example/)", 0, 18, "https://new.example/", "https://new.example/"],
+    ])("should write a paste over %s", async (_name, source, start, end, pasted, expected) => {
+      const { td } = await selectAndSend(source, start, end, paste(pasted));
+      keydown(td, "Escape");
+      expect((MarkdownTable.parse(tableRaw()) as TableData).rows[1][0]).toBe(expected);
+    });
+
+    it.each([
+      ["a part of the link is selected", 0, 1, "insertText"],
+      ["nothing is selected", 1, 1, "insertText"],
+      ["the spelling of the text is corrected", 0, 2, "insertReplacementText"],
+    ])("should keep the link when %s", async (_name, start, end, inputType) => {
+      const { td } = await selectAndSend(LINK, start, end, input(inputType));
+      expect(td.querySelectorAll("a").length).toBe(1);
+    });
+  });
+
   it("should stop Redo (Ctrl+Shift+Z, Ctrl+Y) and ask 11-c for redoRequested, keeping a changed cell as it is, and leave Ctrl+Z and Ctrl+B to the document (INV-59, D7)", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
@@ -1191,7 +1244,7 @@ describe("AT-TCE-37 CON-17: the open cell turns the browser spell checker off", 
 });
 
 // Why: No block of another document has the number of the old table, so only this shows that the editor itself refuses.
-describe("AT-TCE-43 (INV-55 (6), 5.14.11) an open table of a document that is not there any more", () => {
+describe("AT-TCE-44 (INV-55 (6), 5.14.11) an open table of a document that is not there any more", () => {
   const cells = () => s.bec._cells;
   /** Summary: The function shall let another document be there. */
   const changeDocument = () => void vi.spyOn(s.orchestrator, "getDocumentId").mockReturnValue(99);
@@ -1201,14 +1254,14 @@ describe("AT-TCE-43 (INV-55 (6), 5.14.11) an open table of a document that is no
     openCell(1, 0);
   });
 
-  it("AT-TCE-43a should close the cell and leave the text of the document at a commit", () => {
+  it("AT-TCE-44a should close the cell and leave the text of the document at a commit", () => {
     typeText(cellEl(1, 0).firstChild as ChildNode, "Leftover");
     changeDocument();
     expect(s.host.turn.run(() => cells().commitCell())).toBe(false);
     expect([s.orchestrator.getBody(), cells().isOpen()]).toEqual([DOC, false]);
   });
 
-  it("AT-TCE-43b should do no table operation", () => {
+  it("AT-TCE-44b should do no table operation", () => {
     const insertRow = { kind: "insertRow" } as const;
     expect(cells().canKeepTableId(insertRow)).toBe(true);
     changeDocument();

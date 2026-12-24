@@ -87,6 +87,12 @@ type InlineLayout = { text: string; unitFrom: number[]; unitTo: number[]; delimi
 
 type InlineSpan = { kind: string; value?: string; index: number };
 
+/** Summary: The type shall hold what the runs of a list of tokens share: the formats around them, the palette colors, and the list they go into. */
+type Collecting = { marks: InlineMarks; colors: string[]; runs: InlineRun[] };
+
+/** Summary: The type shall hold where a token stands in the source, and the index of its top-level token. */
+type TokenPlace = { from: number; to: number; top: number };
+
 /**
  * Summary: The function shall return the source that the tokens cover, joined ("" without tokens, for a token without child tokens).
  * @purity pure
@@ -137,7 +143,7 @@ export default class InlineRuns {
   static fromTokens(tokens: DocumentToken[], options: { colors?: string[]; offset?: number } = {}): InlineRun[] {
     const colors = (options.colors ?? []).map((c) => c.toLowerCase());
     const runs: InlineRun[] = [];
-    InlineRuns._collect(tokens, options.offset ?? 0, NO_MARKS, colors, runs, null);
+    InlineRuns._collect(tokens, options.offset ?? 0, { marks: NO_MARKS, colors, runs }, null);
     return runs;
   }
 
@@ -605,80 +611,130 @@ export default class InlineRuns {
     return out;
   }
 
-  /** @purity pure */
-  static _collect(tokens: DocumentToken[], start: number, marks: InlineMarks, colors: string[], runs: InlineRun[], top: number | null) {
-    let pos = start;
+  /**
+   * Summary: The method shall add the runs of the tokens, the first of which starts at start, and color those between the tags of a palette color span.
+   * @purity pure
+   * @param into - into.runs is changed in place (runs being built)
+   * @param top - the index of the top-level token that holds them, or null at the top level
+   */
+  static _collect(tokens: DocumentToken[], start: number, into: Collecting, top: number | null) {
+    let from = start;
     const spans: InlineSpan[] = [];
-    for (const [k, token] of tokens.entries()) {
-      const from = pos;
-      const to = pos + token.raw.length;
-      pos = to;
-      const at = top ?? k;
-      /** @purity pure */
-      const add = (type: "text" | "code" | "br" | "atom", text: string, src: string | null, f: number = from, t: number = to): number => runs.push({ type, text, src, srcFrom: f, srcTo: t, top: at, marks: { ...marks } });
-      switch (token.type) {
-        case "text": {
-          let p = from;
-          for (const part of InlineRuns.textParts(token.raw)) {
-            add("text", part, part, p, p + part.length);
-            p += part.length;
-          }
-          break;
-        }
-        case "escape":
-          add("text", token.text as string, token.raw);
-          break;
-        case "codespan":
-          add("code", token.text as string, token.raw);
-          break;
-        case "br":
-          add("br", "", token.raw);
-          break;
-        case "strong":
-        case "em":
-        case "del": {
-          const inner = rawOf(token.tokens);
-          const d = (token.raw.length - inner.length) / 2;
-          const children = token.tokens;
-          const isBetweenMarkers = children && Number.isInteger(d) && d > 0 && token.raw.slice(d, token.raw.length - d) === inner;
-          if (isBetweenMarkers) {
-            InlineRuns._collect(children, from + d, { ...marks, [token.type]: true }, colors, runs, at);
-          } else {
-            add("atom", token.raw, token.raw);
-          }
-          break;
-        }
-        case "link": {
-          const link = InlineRuns._linkOf(token as LinkToken);
-          if (link && !link.textMap) {
-            InlineRuns._collect((token as LinkToken).tokens, from + link.innerFrom, { ...marks, link }, colors, runs, at);
-            break;
-          }
-          // Why: marked reads the text with \[ \] as brackets, so its tokens are placed on the text without those backslashes and mapped back here.
-          const inner: InlineRun[] = [];
-          if (link) InlineRuns._collect((token as LinkToken).tokens, 0, { ...marks, link }, colors, inner, at);
-          const mapped = link && InlineRuns._mapLinkRunsToSource(inner, link, from + link.innerFrom);
-          if (mapped) runs.push(...mapped);
-          else add("atom", token.raw, token.raw);
-          break;
-        }
-        case "html": {
-          add("atom", token.raw, token.raw);
-          const tag = HTML_TAG.exec(token.raw);
-          const isPairedTag = tag && !VOID_ELEMENTS.has(tag[2].toLowerCase()) && !/\/>$/.test(token.raw);
-          if (isPairedTag) {
-            runs[runs.length - 1].tag = { name: tag[2].toLowerCase(), isClosing: tag[1] === "/" };
-          }
-          const span = InlineRuns._parseSpanTag(token.raw, colors);
-          if (span) spans.push({ index: runs.length - 1, ...span });
-          break;
-        }
-        default:
-          add("atom", token.raw, token.raw);
-          break;
-      }
+    for (const [index, token] of tokens.entries()) {
+      const place = { from, to: from + token.raw.length, top: top ?? index };
+      from = place.to;
+      const span = InlineRuns._collectToken(token, place, into);
+      if (span) spans.push(span);
     }
-    InlineRuns._pairColorSpans(runs, spans);
+    InlineRuns._pairColorSpans(into.runs, spans);
+  }
+
+  /**
+   * Summary: The method shall add the runs of one token, and return the tag of a span when the token is one, else null.
+   * @purity pure
+   * @param into - into.runs is changed in place
+   */
+  static _collectToken(token: DocumentToken, place: TokenPlace, into: Collecting): InlineSpan | null {
+    switch (token.type) {
+      case "text":
+        InlineRuns._collectText(token.raw, place, into);
+        return null;
+      case "escape":
+        InlineRuns._addRun("text", token.text as string, token.raw, place, into);
+        return null;
+      case "codespan":
+        InlineRuns._addRun("code", token.text as string, token.raw, place, into);
+        return null;
+      case "br":
+        InlineRuns._addRun("br", "", token.raw, place, into);
+        return null;
+      case "strong":
+      case "em":
+      case "del":
+        InlineRuns._collectFormat(token, place, into);
+        return null;
+      case "link":
+        InlineRuns._collectLink(token as LinkToken, place, into);
+        return null;
+      case "html":
+        return InlineRuns._collectTag(token.raw, place, into);
+      default:
+        InlineRuns._addRun("atom", token.raw, token.raw, place, into);
+        return null;
+    }
+  }
+
+  /**
+   * @purity pure
+   * @param into - into.runs is changed in place
+   */
+  static _addRun(type: InlineRun["type"], text: string, src: string, { from, to, top }: TokenPlace, { runs, marks }: Collecting) {
+    runs.push({ type, text, src, srcFrom: from, srcTo: to, top, marks: { ...marks } });
+  }
+
+  /**
+   * Summary: The method shall add a run for each part of a text (textParts).
+   * @purity pure
+   * @param into - into.runs is changed in place
+   */
+  static _collectText(raw: string, place: TokenPlace, into: Collecting) {
+    let { from } = place;
+    for (const part of InlineRuns.textParts(raw)) {
+      const to = from + part.length;
+      InlineRuns._addRun("text", part, part, { ...place, from, to }, into);
+      from = to;
+    }
+  }
+
+  /**
+   * Summary: The method shall add the runs inside a bold, an italic or a strikethrough, or keep the token whole when its text does not stand between two marks of the same length.
+   * @purity pure
+   * @param into - into.runs is changed in place
+   */
+  static _collectFormat(token: DocumentToken, place: TokenPlace, into: Collecting) {
+    const { raw, tokens } = token;
+    const inner = rawOf(tokens);
+    const markLength = (raw.length - inner.length) / 2;
+    const isBetweenMarkers = tokens && Number.isInteger(markLength) && markLength > 0 && raw.slice(markLength, raw.length - markLength) === inner;
+    if (isBetweenMarkers) InlineRuns._collect(tokens, place.from + markLength, { ...into, marks: { ...into.marks, [token.type]: true } }, place.top);
+    else InlineRuns._addRun("atom", raw, raw, place, into);
+  }
+
+  /**
+   * Summary: The method shall add the runs of the text of a link, or keep the link whole when its text cannot be placed on the source.
+   * @purity pure
+   * @param into - into.runs is changed in place
+   */
+  static _collectLink(token: LinkToken, place: TokenPlace, into: Collecting) {
+    const link = InlineRuns._linkOf(token);
+    const base = place.from + (link?.innerFrom ?? 0);
+    const marks = { ...into.marks, link };
+    if (link && !link.textMap) {
+      InlineRuns._collect(token.tokens, base, { ...into, marks }, place.top);
+      return;
+    }
+    // Why: marked reads the text with \[ \] as brackets, so its tokens are placed on the text without those backslashes and mapped back here.
+    const inner: InlineRun[] = [];
+    if (link) InlineRuns._collect(token.tokens, 0, { ...into, marks, runs: inner }, place.top);
+    const mapped = link && InlineRuns._mapLinkRunsToSource(inner, link, base);
+    if (mapped) into.runs.push(...mapped);
+    else InlineRuns._addRun("atom", token.raw, token.raw, place, into);
+  }
+
+  /**
+   * Summary: The method shall add an HTML token, kept whole and with the name of its tag when the tag has a partner, and return it as a span when it is a tag of one, else null.
+   * @purity pure
+   * @param into - into.runs is changed in place
+   */
+  static _collectTag(raw: string, place: TokenPlace, into: Collecting): InlineSpan | null {
+    const { runs, colors } = into;
+    InlineRuns._addRun("atom", raw, raw, place, into);
+    const index = runs.length - 1;
+    const tag = HTML_TAG.exec(raw);
+    const isPairedTag = tag && !VOID_ELEMENTS.has(tag[2].toLowerCase()) && !/\/>$/.test(raw);
+    if (isPairedTag) runs[index].tag = { name: tag[2].toLowerCase(), isClosing: tag[1] === "/" };
+    const span = InlineRuns._parseSpanTag(raw, colors);
+    return span ? { index, ...span } : null;
   }
 
   /** @purity pure */

@@ -68,6 +68,13 @@ async function withDocument(accessOpts = {}, md = DOC) {
 }
 
 const paletteButton = (id: string) => app.paletteRoot().querySelector(`#${id}`) as HTMLElement;
+// Spec: INV-116 (3).
+const markdownButton = () => document.querySelector('#paletteSaveAsMenu button[title=".md"]') as HTMLElement;
+/** Summary: The function shall press a save button, and for Save as also the kind .md, which starts the save. */
+function pressSave(id: string) {
+  press(paletteButton(id));
+  if (id === "paletteSaveAs") press(markdownButton());
+}
 
 /** Summary: The function shall press and release a palette button (jsdom layout: every rect is at 0,0). */
 function press(el: Element) {
@@ -148,7 +155,7 @@ describe("AT-UI-26 INV-33: the steps before the first await of the press handler
     openChanged();
     const steps = recordSteps();
     showPalette();
-    press(paletteButton("paletteSaveAs"));
+    pressSave("paletteSaveAs");
     expect(steps).toEqual(["startSavePicker:doc.md", "commit", "executeAs"]);
   });
 
@@ -157,8 +164,8 @@ describe("AT-UI-26 INV-33: the steps before the first await of the press handler
     openChanged();
     const steps = recordSteps();
     press(paletteButton("paletteSave"));
-    // Why: SaveDocument hands over to its own SaveDocumentAs, which starts the download.
-    expect(steps).toEqual(["commit", "execute", "startDownload:doc.md"]);
+    // Why: SaveDocument hands over to SaveDocumentAs, which starts the download.
+    expect(steps).toEqual(["commit", "execute", "executeAs", "startDownload:doc.md"]);
   });
 });
 
@@ -173,7 +180,7 @@ describe("AT-UI-44 unrendered #editor changes are taken in before saving", () =>
     const session = app.ui.documents.session as DocumentSession;
     showPalette();
     typeInEditor(app.elements.editor.value + "XYZ\n");
-    press(paletteButton(button));
+    pressSave(button);
     expect(app.orchestrator.getBody()).toContain("XYZ");
     expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     permission.resolve("granted");
@@ -430,13 +437,13 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     states.push(app.ui.documents.currentSaveOperationState);
     expect(states).toEqual(["idle", "preparing", "writingFile"]);
     press(paletteButton("paletteSave"));
-    press(paletteButton("paletteSaveAs"));
+    pressSave("paletteSaveAs");
     expect(execute).toHaveBeenCalledTimes(1);
     expect(executeAs).not.toHaveBeenCalled();
     permission.resolve("granted");
     await settle();
     expect(app.ui.documents.currentSaveOperationState).toBe("idle");
-    press(paletteButton("paletteSaveAs"));
+    pressSave("paletteSaveAs");
     expect(executeAs).toHaveBeenCalledTimes(1);
     await settle();
   });
@@ -638,7 +645,7 @@ describe("the steps of a save follow the order of the 11-e note (prepareSave, th
     });
     vi.spyOn(app.ui.documents.saveDocument, "execute").mockImplementation(() => (steps.push("runSaveDocument"), new Promise(() => {})));
     vi.spyOn(app.ui.documents.saveDocumentAs, "execute").mockImplementation(() => (steps.push("runSaveDocumentAs"), new Promise(() => {})));
-    press(paletteButton(button));
+    pressSave(button);
     const expected = STEPS[event].filter((a: string) => !CONDITIONAL.has(a) || steps.includes(a));
     expect(steps).toEqual(expected);
     expect(steps.some((a) => CONDITIONAL.has(a))).toBe(true);
@@ -649,7 +656,7 @@ describe("AT-BSM-09 / 10 Save and Save as while editing commit the open block", 
   it.each(["paletteSave", "paletteSaveAs"])("should go editingBlock -> editModeIdle and save the committed text on %s", async (button) => {
     await withDocument();
     openChanged();
-    press(paletteButton(button));
+    pressSave(button);
     expect(app.ui.blockEdit.isEditing()).toBe(false);
     expect(app.ui.palette.isShown()).toBe(true);
     await settle();

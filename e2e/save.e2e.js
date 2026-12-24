@@ -1,5 +1,5 @@
 import { CONFIG } from "../src/js/config.ts";
-import { test, expect, dropFile } from "./fixtures.js";
+import { test, expect, dropFile, saveAsMarkdown } from "./fixtures.js";
 
 const NOTE = { name: "note.md", text: "# Note\n\nBody line.\n", type: "text/markdown" };
 
@@ -29,7 +29,7 @@ test("INV-26 should download the file at Save as when the browser cannot write i
   await openNoteWithPalette(page);
 
   const downloadPromise = page.waitForEvent("download");
-  await page.locator("#paletteSaveAs").click();
+  await saveAsMarkdown(page);
   const download = await downloadPromise;
 
   // Why: The toast comes first, because it goes after CONFIG.codeView.toastDurationMs (3 s).
@@ -89,7 +89,7 @@ test("INV-33 should write through showSaveFilePicker at Save as (fake picker)", 
   await page.addInitScript(keepingSaveDialog, "chosen.md");
   await openNoteWithPalette(page);
 
-  await page.locator("#paletteSaveAs").click();
+  await saveAsMarkdown(page);
   await expect(page.locator("#toastContainer")).toContainText("Saved: chosen.md");
 
   const saves = await page.evaluate(() => window.__e2eSaves);
@@ -133,7 +133,7 @@ test("INV-108 should show Not saved. with [Download] when a save dialog ends wit
   await page.addInitScript(fakeSaveDialog, "abort");
   await openNoteWithPalette(page);
 
-  await page.locator("#paletteSaveAs").click();
+  await saveAsMarkdown(page);
   const toast = page.locator("#toastContainer .toast-action");
   await expect(toast).toContainText("Not saved.");
   const button = toast.getByRole("button", { name: "Download" });
@@ -159,7 +159,7 @@ test("INV-109 should write one line on the console for each save step, with no n
   await page.addInitScript(fakeSaveDialog, "write");
   await openNoteWithPalette(page);
 
-  await page.locator("#paletteSaveAs").click();
+  await saveAsMarkdown(page);
   await expect(page.locator("#toastContainer")).toContainText("Saved: secret-name.md");
   await expect.poll(() => lines.length).toBe(4);
   const shape = /^GRSMD save: (picker|createWritable|write|close) ok \d+ ms id=yes startIn=(yes|no) type=\.md \S+ build=\d{4}-\d{2}-\d{2}$/;
@@ -183,7 +183,7 @@ test("INV-109 should write the fail line for the save dialog's AbortError (R5)",
   await page.addInitScript(fakeSaveDialog, "abort");
   await openNoteWithPalette(page);
 
-  await page.locator("#paletteSaveAs").click();
+  await saveAsMarkdown(page);
   await expect(page.locator("#toastContainer .toast-action")).toContainText("Not saved.");
   await expect.poll(() => lines.length).toBe(1);
   expect(lines[0]).toMatch(/^GRSMD save: picker fail AbortError "The user aborted a request\." \d+ ms id=yes startIn=(yes|no) type=\.md \S+ build=\d{4}-\d{2}-\d{2}$/);

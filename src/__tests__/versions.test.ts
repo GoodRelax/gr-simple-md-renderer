@@ -27,6 +27,31 @@ import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 // Why: Machines keep the version rule (M1, M2, M3).
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+
+// Why: These numbers were written on more than one note before the check came (2026-12-24), and a number once given is not used for something else.
+const NOTES_OF_ONE_NUMBER: Record<string, number> = { "2.2": 2, "2.6": 3, "2.23": 3, "2.94": 3 };
+
+/** Summary: The function shall give what is wrong with the version at the head of the test spec and with those of its change notes: the head names the newest note, no number goes back, and none is used again. */
+function noteProblems(testSpec: string): string[] {
+  const head = /^\*\*[^\n*]+:\*\* 2\.(\d+)$/m.exec(testSpec)?.[1];
+  const notes = [...testSpec.matchAll(/^> v2\.(\d+) /gm)].map((m) => Number(m[1]));
+  const problems = head === String(Math.max(...notes)) ? [] : [`the head says 2.${head}, the newest note 2.${Math.max(...notes)}`];
+  for (const [i, number] of notes.entries()) if (number < (notes[i - 1] ?? 0)) problems.push(`2.${number} comes behind 2.${notes[i - 1]}`);
+  for (const number of new Set(notes)) {
+    const count = notes.filter((n) => n === number).length;
+    if (count !== (NOTES_OF_ONE_NUMBER[`2.${number}`] ?? 1)) problems.push(`2.${number} stands on ${count} notes`);
+  }
+  return problems;
+}
+
+/** Summary: The function shall return the date at the head of a spec and the newest date of its notes, each as YYYY-MM-DD. */
+function datesOf(spec: string, notes: RegExp): { head: string | undefined; newest: string | undefined } {
+  const lines = spec.split("\n");
+  const DATE = /\d{4}-\d{2}-\d{2}/;
+  const head = lines.find((line) => /^\*\*[^*]+:\*\* \d{4}-/.test(line)); // Why: The line with the date stands before the first note.
+  const all = lines.filter((line) => notes.test(line)).map((line) => DATE.exec(line)?.[0] ?? "");
+  return { head: DATE.exec(head ?? "")?.[0], newest: all.sort().at(-1) };
+}
 const read = (file: string) => readFileSync(resolve(root, file), "utf8").replace(/\r\n/g, "\n");
 
 /** Summary: The function shall check every place that names the version and give the problems found: all name the same compact version, or, before the first release, none names one. */
@@ -188,6 +213,28 @@ describe("versions (AT-VER)", () => {
     for (const form of ["YYYYMMDDTHHMMSSZ", "YYYY-MM-DDTHH:MM:SSZ"]) {
       expect(outside.includes(form), `spec outside 1.7 restates ${form}`).toBe(false);
     }
+  });
+
+  it("AT-VER-06a should name the newest change note at the head of the test spec, with no number that goes back or comes twice", () => {
+    expect(noteProblems(read("spec/gen2_prerelease_test_spec_ja.md"))).toEqual([]);
+  });
+
+  it.each([
+    ["2.5", ["2.3", "2.4"], ["the head says 2.5, the newest note 2.4"]],
+    ["2.4", ["2.1", "2.4", "2.3"], ["2.3 comes behind 2.4"]],
+    ["2.10", ["2.9", "2.10", "2.10"], ["2.10 stands on 2 notes"]],
+    ["2.10", ["2.9", "2.10"], []],
+  ])("AT-VER-06b should find in the check what is wrong with the head %s and the notes %j", (head, notes, problems) => {
+    expect(noteProblems([`**Version:** ${head}`, ...notes.map((n) => `> v${n} change`)].join("\n"))).toEqual(problems);
+  });
+
+  it.each([
+    ["spec/gen2_prerelease_test_spec_ja.md", /^> v2\.\d+ [^\n]*?\d{4}-/],
+    ["spec/grsmd_gen2_spec_ja.md", /^\*\*[^*]+:\*\* \d{4}-\d{2}-\d{2} \u2014/],
+  ])("AT-VER-06c should date the head of %s with its newest change note", (file, notes) => {
+    const { head, newest } = datesOf(read(file), notes);
+    expect(newest).toBeDefined();
+    expect(head).toBe(newest);
   });
 
   it("AT-VER-05a should make npm run build:release a release-mode build", () => {

@@ -1052,7 +1052,7 @@ function droppedPromises(files: Record<string, string>): string[] {
   return found.sort();
 }
 
-// Why: Each was read: the call throws at once when the document does not change (no async function), or it changes no document, and what is left in the promise is a drawing, a picture, a hint or a color.
+// Why: Each was read: the call throws at once when the document does not change (no async function), or it changes no document, and what is left in the promise is a drawing, a picture, a hint, a color or the print window (PdfOutput.ts print is window.print(), which gives no promise).
 const EXPECTED_DROPPED: string[] = [
   "BlockEditController.ts commitBlock",
   "BlockEditController.ts deleteBlocks",
@@ -1087,11 +1087,13 @@ const EXPECTED_DROPPED: string[] = [
   "MermaidRenderer.ts _drawShown",
   "PaletteCommands.ts save",
   "PaletteCommands.ts saveAs",
+  "PdfOutput.ts print",
   "RendererOrchestrator.ts _enqueue",
   "RendererOrchestrator.ts _enqueue",
   "RendererOrchestrator.ts _enqueue",
   "RendererOrchestrator.ts dispatchPage",
   "RendererOrchestrator.ts dispatchPage",
+  "RendererOrchestrator.ts drawAllDiagrams",
   "SourceFileRenderer.ts _startColoring",
   "SourceFileRenderer.ts _startColoring",
   "SourceFileRenderer.ts _startColoring",
@@ -1107,7 +1109,7 @@ const EXPECTED_DROPPED: string[] = [
   "UIController.ts toggleEditPalette",
   "UIController.ts toggleEditPalette",
   "main.ts dispatchPage",
-  "main.ts drawAllDiagrams",
+  "main.ts print",
 ];
 
 describe("AT-STA-28 no new call drops the promise of a function that is async or has a written result of Promise (INV-45 (7), 5.14.11)", () => {
