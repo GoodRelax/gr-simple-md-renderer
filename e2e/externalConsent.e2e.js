@@ -1,4 +1,4 @@
-import { test, expect, renderMarkdown } from "./fixtures.js";
+import { test, expect, renderMarkdown, BLOCKED_LOAD } from "./fixtures.js";
 
 // Why: The externalRequests fixture aborts each request that leaves the local test server inside the browser, so these tests never contact example.com or the PlantUML server; they only count the attempts.
 
@@ -10,16 +10,9 @@ const PLANTUML_ORIGIN = "https://www.plantuml.com";
 // Why: An <img> or a fetch with no gate is issued within this time.
 const SETTLE_MS = 500;
 
-// Why: Chromium logs each load that the externalRequests guard aborts as a console error, and a guard check expects those and nothing else.
-const BLOCKED_LOAD = /^console\.error: Failed to load resource: net::ERR_BLOCKED_BY_CLIENT\b/;
-
-/** Why: A guard check makes the request that the teardown checks forbid, so it keeps only the narrower check. */
+/** Why: A guard check makes the request that the teardown check forbids; it is aborted, never sent. */
 function useGuardCheck() {
-  // Why: The request after consent is expected; it is aborted, never sent.
-  test.use({ allowExternalRequests: true, allowPageProblems: true });
-  test.afterEach(({ pageProblems }) => {
-    expect(pageProblems.filter((p) => !BLOCKED_LOAD.test(p))).toEqual([]);
-  });
+  test.use({ allowExternalRequests: true, allowPageProblems: { texts: [BLOCKED_LOAD] } });
 }
 
 function answerDialogs(page, accept) {

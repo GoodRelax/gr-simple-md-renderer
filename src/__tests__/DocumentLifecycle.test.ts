@@ -478,7 +478,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect([documents.isBodyChanged("# B\n"), documents.isBodyChanged("# A\n"), documents.currentSaveOperationState]).toEqual([true, true, "idle"]);
   });
 
-  it.each(["saveRequested", "saveAsRequested"] as const)("AT-DLC-34 (INV-24 (2)) should take the written file as the base of the next checks when the written text could not be the base, so that the next save asks nothing, after %s", async (event) => {
+  it.each(["saveRequested", "saveAsRequested"] as const)("AT-DLC-35 (INV-24 (2)) should take the written file as the base of the next checks when the written text could not be the base, so that the next save asks nothing, after %s", async (event) => {
     const { access, documents } = setup({ picker: Promise.resolve(fakeFileHandle({ name: "picked.md" })) });
     documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md", content: ["# A\n"] }), null, utf8("# A\n")));
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -501,7 +501,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
       return encode;
     }],
     ["the written file could not be the base", (fail: () => never) => vi.spyOn(DocumentSession.prototype, "withWrittenFile").mockImplementationOnce(fail)],
-  ])("AT-DLC-35 (INV-24 (2-b), INV-111 (3-b)) should tell at the next save that the file cannot be checked, not that another app wrote it, when %s", async (_name, breakIt) => {
+  ])("AT-DLC-36 (INV-24 (2-b), INV-111 (3-b)) should tell at the next save that the file cannot be checked, not that another app wrote it, when %s", async (_name, breakIt) => {
     const { access, documents } = setup();
     documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md", content: ["# A\n"] }), null, utf8("# A\n")));
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -518,6 +518,24 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     const again = fakeSteps(documents, access.calls, { body: "# C\n" });
     await documents.save("saveRequested", again);
     expect(again.confirmer.confirmOverwrite.mock.calls.map(([facts]) => (facts as { reason: string }).reason)).toEqual(["unreadable"]);
+  });
+});
+
+describe("AT-DLC-34 an end of a save that throws (11-e, INV-54)", () => {
+  it.each(["saveRequested", "saveAsRequested"] as const)("AT-DLC-34 should end the save, tell that the file was written, leave the document unsaved, and let the next Save work at %s", async (event) => {
+    const { access, documents } = setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" })));
+    const steps = fakeSteps(documents, access.calls);
+    vi.spyOn(documents, "finishSave").mockImplementationOnce(() => {
+      throw new RangeError("mistake in the program");
+    });
+    await documents.save(event, steps);
+    const name = event === "saveRequested" ? "a.md" : "picked.md";
+    expect([documents.currentSaveOperationState, steps.onFinished.mock.calls]).toEqual(["idle", [[{ isApplied: false, message: M.saved(name) }]]]);
+    expect(documents.isBodyChanged("# Saved\n")).toBe(true);
+    await documents.save(event, steps);
+    expect(steps.onFinished.mock.calls[1][0].isApplied).toBe(true);
   });
 });
 

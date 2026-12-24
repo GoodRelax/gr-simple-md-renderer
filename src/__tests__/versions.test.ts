@@ -20,7 +20,7 @@ import {
   README_VERSION_EN,
   README_VERSION_JA,
 } from "../../tools/release.mjs";
-import { asOnePaste, checkoutOf, commandsAfter, mergeMainKeepingRecords, NEEDED_RECORDS, releaseProblems } from "../../tools/releaseSteps.mjs";
+import { asOnePaste, checkoutOf, commandsAfter, mergeMainKeepingRecords, NEEDED_RECORDS, releaseProblems, reportFacts, waitingMerge } from "../../tools/releaseSteps.mjs";
 import { buildVersionOf } from "../../vite.config.js";
 import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 
@@ -296,6 +296,7 @@ describe("versions (AT-VER)", () => {
       `git -C "C:/r" push origin Release-${version}`,
     ]);
     expect(merged[4]).toContain(`gh release create Release-${version} "C:/r/output/release/GRSMD.html" `);
+    expect(commandsAfter(release).map(({ note }) => note !== undefined)).toEqual([false, false, true, false]);
     const pushes = [...open, ...merged, ...back].filter((command) => command.includes(" push "));
     expect(pushes.map((command) => command.split(" ").at(-1))).toEqual([branch, `Release-${version}`, "develop"]);
   });
@@ -341,9 +342,12 @@ describe("versions (AT-VER)", () => {
   function fakeGit(answers: Record<string, { status?: number; out?: string }>) {
     const calls: string[] = [];
     const known: typeof answers = { "branch --show-current": { out: "develop\n" }, "merge-base": { status: 1 }, ...answers };
+    let isMerging = answers["MERGE_HEAD"] !== undefined;
     const git = (args: string[]) => {
       const call = args.join(" ");
       calls.push(call);
+      if (call.startsWith("merge ")) isMerging = known["merge does not start"] === undefined;
+      if (call.endsWith("MERGE_HEAD")) return isMerging ? { status: 0, out: "1a2b\n" } : { status: 1, out: "" };
       const start = Object.keys(known).find((key) => call.startsWith(key));
       return { status: 0, out: "", ...(start === undefined ? {} : known[start]) };
     };
@@ -361,10 +365,11 @@ describe("versions (AT-VER)", () => {
 
   it.each([
     ["another branch", { "branch --show-current": { out: "beta/x\n" } }, /not on develop/, false],
+    ["a merge that waits already", { MERGE_HEAD: {} }, /a merge is under way/, false],
     ["changes in the checkout", { "status --porcelain": { out: " M a\n" } }, /has changes/, false],
     ["no network", { fetch: { status: 1 } }, /fetch origin failed/, false],
     ["main in develop already", { "merge-base": { status: 0 } }, /nothing to merge/, false],
-    ["a merge that does not start", { "rev-parse": { status: 1 } }, /did not start/, true],
+    ["a merge that does not start", { "merge does not start": {} }, /did not start/, true],
     ["records that stay away", { "checkout HEAD": { status: 1 } }, /could not be put back/, true],
     ["a conflict in another file", { "diff --name-only": { out: "README.md\r\nsrc/a.ts\n" } }, /need a person before the commit: README\.md, src\/a\.ts$/, true],
     ["other records than those of develop", { "diff --cached": { status: 1 } }, /not as develop has it/, true],
@@ -372,5 +377,19 @@ describe("versions (AT-VER)", () => {
     const { git, calls } = fakeGit(answers);
     expect(mergeMainKeepingRecords(git)).toMatch(problem);
     expect(calls.some((call) => call.startsWith("merge --no-ff"))).toBe(isMerged);
+  });
+
+  it("AT-VER-08d should name the files that a waiting merge still holds, and let nobody commit another merge, or one without the records of develop", () => {
+    expect(waitingMerge(fakeGit({}).git)).toBeNull();
+    const left = { MERGE_HEAD: {}, "diff --name-only": { out: "README.md\r\nsrc/a.ts\n" } };
+    expect(waitingMerge(fakeGit({ ...left, "rev-parse origin/main": { out: "1a2b\n" } }).git)).toEqual({ canFinish: true, left: ["README.md", "src/a.ts"] });
+    expect(waitingMerge(fakeGit({ ...left, "rev-parse origin/main": { out: "1a2b\n" }, "diff --cached": { status: 1 } }).git)?.canFinish).toBe(false);
+    expect(waitingMerge(fakeGit({ MERGE_HEAD: {}, "rev-parse origin/main": { out: "9f9f\n" } }).git)).toEqual({ canFinish: false, left: [] });
+  });
+
+  it("AT-VER-08e should read when a report began and how many tests it holds, and say when it names no time", () => {
+    const xml = '<testsuites><testsuite timestamp="2026-12-24T04:40:40.283Z"><testcase name="a"/><testcase name="b"></testcase></testsuite><testsuite timestamp="2026-12-24T04:40:39.000Z"/></testsuites>';
+    expect(reportFacts(xml)).toEqual({ began: Date.parse("2026-12-24T04:40:39.000Z"), tests: 2 });
+    expect(reportFacts('<testsuites timestamp="soon"/>')).toEqual({ began: null, tests: 0 });
   });
 });

@@ -151,6 +151,7 @@ async function openWithBreak(go: () => unknown, breakIt: () => void) {
 }
 
 type Way = { name: string; before: () => Promise<void>; go: () => unknown; oldName: string; newName: string; message: string };
+const SCENES = CONFIG.failureMessages;
 const READ_ERROR = CONFIG.fileDrop.messages.readError;
 const DROP: Way = { name: "a drop of a Markdown file", before: openOldAndType, go: () => drop("new.md", NEW), oldName: "old.md", newName: "new.md", message: READ_ERROR };
 const RELOAD: Way = { name: "[Reload]", before: openOldAndType, go: reloadNew, oldName: "old.md", newName: "old.md", message: CONFIG.messages.edit.reloadFailed };
@@ -283,6 +284,7 @@ async function openOldForEditing() {
 }
 const breakBlockEnd = () => {
   spy(app.ui.blockEdit, "_discardEditor")();
+  spy(app.ui.blockEdit._cells, "discardCell")();
   spy(app.ui.blockEdit._cells, "endSession")();
 };
 
@@ -300,6 +302,7 @@ const OPEN_TEXTS: OpenText[] = [
   },
   { name: "a cell", open: async () => (await openOldForEditing(), tap((app.preview.querySelector("table") as HTMLTableElement).rows[1].cells[0])), element: openedElement(".grsmd-cell-editing"), breakEnd: breakBlockEnd },
   { name: "#editor", open: () => openOld("old.md", OLD), element: () => app.elements.editor, breakEnd: () => spy(app.ui.topEditor, "_write")() },
+  { name: "#editor that the new text never reaches", open: () => openOld("old.md", OLD), element: () => app.elements.editor, breakEnd: () => spy(app.ui.opening, "_writeTopEditor")() },
   { name: "code", open: async () => (await openOld("old.js", OLD_CODE), keydown(document.body, "e")), element: openedElement("textarea.code-edit-input"), breakEnd: () => spy(CodeEditor.prototype, "stop")() },
 ];
 
@@ -430,6 +433,29 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     expect(messages()).toContain(CONFIG.messages.edit.reloadCanceled);
   });
 
+  const RELOADED = { fileName: "old.js", fileSize: 1, lineCount: 1, language: "javascript", updatedAtStr: "" } satisfies CodeViewMeta;
+  it.each([["stops", null], ["does not stop", RELOADED]])("AT-UI-136e (INV-21 (14-g) to (14-i), 11-h) should keep the document, and an editor that takes its keys, and tell the user, when the user starts to edit during the wait and the view %s the reload", async (_name, answer) => {
+    await openOld("old.js", OLD_CODE);
+    oldFile.state.content = [NEW_CODE];
+    const colors = deferred();
+    app.sourceFileRenderer.reload.mockImplementation(async (_isCurrent: () => boolean, readText?: (file: File) => Promise<string | null>) => {
+      await (readText as (file: File) => Promise<string | null>)((await oldFile.getFile()) as File);
+      await colors.promise;
+      return answer;
+    });
+    app.elements.reloadBtn.click();
+    await settle();
+    keydown(document.body, "e");
+    const input = app.preview.querySelector("textarea.code-edit-input") as HTMLTextAreaElement;
+    typeLeftover(input);
+    colors.resolve();
+    await settle();
+    input.value += "// more\n";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect([app.codeEdit.isEditing(), app.codeEdit.currentText()]).toEqual([true, `${OLD_CODE}${LEFTOVER}\n// more\n`]);
+    expect(messages()).toEqual([CONFIG.messages.edit.reloadCanceled]);
+  });
+
   it("AT-UI-136c should show the text of the file when the wait ends with no save", async () => {
     const endWait = await reloadUntilColors();
     endWait();
@@ -500,7 +526,8 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
   it.each([
     ["a paste", () => document.body.dispatchEvent(Object.assign(new Event("paste", { bubbles: true, cancelable: true }), { clipboardData: { getData: (type: string) => (type === "text/plain" ? NEW : ""), types: ["text/plain"] } })), ["newtitle"], "the start of a document"],
     ["[Edit]", () => keydown(document.body, "e"), [], "the start of an empty document"],
-  ] as [string, () => unknown, string[], string][])("AT-UI-133g (CON-03) should stay at the start screen and log one line at %s when the new model cannot be made, and start the document at the next try", async (_way, go, titles, name) => {
+    ["[Dark] over text in #editor", () => ((app.elements.editor.value = NEW), app.elements.renderDarkBtn.click()), ["newtitle"], "the start of a document"],
+  ].map(([way, go, titles, name], number) => [way, go, titles, name, [SCENES.paste, SCENES.startEdit, SCENES.showDocument][number]]) as [string, () => unknown, string[], string, string][])("AT-UI-133g (CON-03) should stay at the start screen, tell it and log one line at %s when the new model cannot be made, and start the document at the next try", async (_way, go, titles, name, message) => {
     access = fakeFileAccess();
     app = await setupApp({ fileAccess: access });
     const log = vi.mocked(console.error);
@@ -508,11 +535,18 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
     go();
     await settle();
     expect(log.mock.calls.filter(([line]) => String(line).startsWith("the start of "))).toEqual([[`${name} failed; document 0 is there:`, "Error"]]);
-    expect([app.documents.hasSession(), app.orchestrator.isPreRenderState()]).toEqual([false, true]);
+    expect([app.documents.hasSession(), app.orchestrator.isPreRenderState(), told()]).toEqual([false, true, [message]]);
     vi.mocked(MarkdownBlockModel.fromBody).mockRestore();
     go();
     await settle();
     expect([app.documents.hasSession(), titlesIn(app.orchestrator.getBody())]).toEqual([true, titles]);
+  });
+
+  it("AT-UI-133k should keep the document and tell nothing at [Clear] when the theme of the system cannot be read", async () => {
+    await openOldAndType();
+    expect(await openWithBreak(() => app.elements.clearBtn.click(), THEME[1])).toEqual([]);
+    vi.unstubAllGlobals();
+    expect(await documentNow()).toEqual(whole("oldtitle", "old.md"));
   });
 
   it.each([DROP, TO_CODE].map((way) => [way.name, way] as const))("AT-UI-133j (INV-79) should start the next save dialog in the folder of the file after %s", async (_name, way) => {

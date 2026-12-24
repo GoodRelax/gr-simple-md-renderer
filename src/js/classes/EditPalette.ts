@@ -460,19 +460,8 @@ export default class EditPalette {
     this._popovers = {};
 
     const mod = isApple ? L.modifier.apple : L.modifier.other;
-    this._root = document.createElement("div");
-    this._root.id = "editPalette";
-    this._root.className = "edit-palette";
-    this._root.setAttribute("role", "toolbar");
-    this._root.setAttribute("aria-label", L.root);
-    this._root.style.position = "fixed";
-    this._root.hidden = true;
-    for (const items of paletteRows(mod, isApple ? null : CONFIG.secondSaveAsKey.label)) this._root.appendChild(this._buildRow(items));
-    this._status = document.createElement("div");
-    this._status.id = "paletteStatus";
-    this._status.className = "edit-palette-status";
-    this._status.setAttribute("aria-live", "polite");
-    this._root.appendChild(this._status);
+    this._status = this._buildStatus();
+    this._root = this._buildRoot(paletteRows(mod, isApple ? null : CONFIG.secondSaveAsKey.label));
     // Why: NE-2: Redo and Find are the code editor's only, so they stay out of the
     // palette in Markdown mode and its layout is as it was (setMode).
     this._codeButtons = [
@@ -482,6 +471,22 @@ export default class EditPalette {
 
     for (const [key, def] of Object.entries(POPOVERS)) this._popovers[key] = this._buildPopover(def);
 
+    this._createListeners();
+    for (const el of this._containers()) {
+      el.addEventListener("pointerdown", this._onPointerDown);
+      el.addEventListener("contextmenu", this._onContextMenu);
+    }
+    // Spec: INV-68.
+    // Why: The listener sits on the palette, not the grip: the grip press captures
+    // the pointer on the palette, so the browser sends the dblclick there.
+    this._root.addEventListener("dblclick", this._onPaletteDoubleClick);
+
+    document.body.append(...this._containers());
+    this.setButtonStates({});
+  }
+
+  /** @purity non-pure */
+  _createListeners() {
     /** @purity non-pure */
     this._onPointerDown = this.host.turn.entry((e: PointerEvent) => this._handlePointerDown(e));
     /** @purity non-pure */
@@ -498,17 +503,6 @@ export default class EditPalette {
     this._onResize = this.host.turn.entry(() => this.dispatchDisplay("viewportResized"));
     /** @purity non-pure */
     this._onContextMenu = this.host.turn.entry((e: Event) => e.preventDefault()); // Spec: INV-68.
-    for (const el of this._containers()) {
-      el.addEventListener("pointerdown", this._onPointerDown);
-      el.addEventListener("contextmenu", this._onContextMenu);
-    }
-    // Spec: INV-68.
-    // Why: The listener sits on the palette, not the grip: the grip press captures
-    // the pointer on the palette, so the browser sends the dblclick there.
-    this._root.addEventListener("dblclick", this._onPaletteDoubleClick);
-
-    document.body.append(...this._containers());
-    this.setButtonStates({});
   }
 
   // Section: public API (spec 3.2)
@@ -774,20 +768,7 @@ export default class EditPalette {
   _runGestureAction(action: string, input: PaletteGestureFull) {
     switch (action) {
       case "capturePointer":
-        this._gesture = {
-          pointerId: input.pointerId,
-          button: input.button ?? null,
-          el: input.el,
-          start: { x: input.x, y: input.y },
-          offset: null,
-          pointerType: input.pointerType,
-          time: input.time,
-        };
-        try {
-          input.el.setPointerCapture?.(input.pointerId);
-        } catch {
-          // Why: An inactive pointer id (synthetic events) cannot be captured.
-        }
+        this._capturePointer(input);
         break;
       case "rememberOffset": {
         const position = this._position();
@@ -806,12 +787,9 @@ export default class EditPalette {
       case "requestMinimizeToggle":
         this.dispatchDisplay("minimizeToggled");
         break;
-      case "rememberGripTap": {
-        const { pointerType, time } = this._gesture as PaletteGesture;
-        const count = this._gripTap?.pointerType === pointerType ? this._gripTap.count + 1 : 1;
-        this._gripTap = { pointerType, time, count };
+      case "rememberGripTap":
+        this._rememberGripTap(this._gesture as PaletteGesture);
         break;
-      }
       case "forgetGripTap":
         this._gripTap = null;
         break;
@@ -819,11 +797,7 @@ export default class EditPalette {
         this._runButton((this._gesture as PaletteGesture).button as HTMLElement);
         break;
       case "releasePointer":
-        try {
-          this._gesture?.el.releasePointerCapture?.(this._gesture.pointerId);
-        } catch {
-          // Why: The pointer is already released, so there is nothing to release.
-        }
+        this._releasePointer();
         break;
       case "releaseListeners":
         this._releaseListeners();
@@ -831,6 +805,34 @@ export default class EditPalette {
       default:
         throw new Error(`Unknown palette gesture action: ${action}`);
     }
+  }
+
+  /** @purity non-pure */
+  _capturePointer({ pointerId, button = null, el, x, y, pointerType, time }: PaletteGestureFull) {
+    this._gesture = { pointerId, button, el, start: { x, y }, offset: null, pointerType, time };
+    try {
+      el.setPointerCapture?.(pointerId);
+    } catch {
+      // Why: An inactive pointer id (synthetic events) cannot be captured.
+    }
+  }
+
+  /** @purity non-pure */
+  _releasePointer() {
+    try {
+      this._gesture?.el.releasePointerCapture?.(this._gesture.pointerId);
+    } catch {
+      // Why: The pointer is already released, so there is nothing to release.
+    }
+  }
+
+  /**
+   * Summary: The method shall note a tap on the grip, and count the taps in a row with the same kind of pointer.
+   * @purity non-pure
+   */
+  _rememberGripTap({ pointerType, time }: PaletteGesture) {
+    const count = this._gripTap?.pointerType === pointerType ? this._gripTap.count + 1 : 1;
+    this._gripTap = { pointerType, time, count };
   }
 
   /**
@@ -1113,6 +1115,32 @@ export default class EditPalette {
   }
 
   // Section: building
+
+  /**
+   * Summary: The method shall return the palette with its rows and the status line under them, hidden.
+   * @purity non-pure
+   */
+  _buildRoot(rows: Array<Array<PaletteItem | "grip">>): HTMLDivElement {
+    const root = document.createElement("div");
+    root.id = "editPalette";
+    root.className = "edit-palette";
+    root.setAttribute("role", "toolbar");
+    root.setAttribute("aria-label", L.root);
+    root.style.position = "fixed";
+    root.hidden = true;
+    for (const items of rows) root.appendChild(this._buildRow(items));
+    root.appendChild(this._status);
+    return root;
+  }
+
+  /** @purity non-pure */
+  _buildStatus(): HTMLDivElement {
+    const status = document.createElement("div");
+    status.id = "paletteStatus";
+    status.className = "edit-palette-status";
+    status.setAttribute("aria-live", "polite");
+    return status;
+  }
 
   /** @purity non-pure */
   _buildRow(items: Array<PaletteItem | "grip">): HTMLElement {

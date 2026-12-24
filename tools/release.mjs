@@ -25,7 +25,9 @@ import {
   recordsFolderOf,
   RELEASE_FILE,
   releaseProblems,
+  reportFacts,
   TAG_PREFIX,
+  waitingMerge,
 } from "./releaseSteps.mjs";
 import { compactOf, isCompact, separatedOf, separatedOfEpochSeconds } from "./version.mjs";
 
@@ -99,6 +101,7 @@ function stop(message) {
 /**
  * Spec: 1.8.2.
  * Why: git add stops at a missing folder, so the records are there before the commit is made.
+ * Why: The tests run before the release gets its version (1.8.2), so a report is old when it began before the last commit of the code, not before the version; the records of the work are no code.
  * @param {string} version
  * @param {string} from  the folder of the reports, with the record of the tests by hand
  * @returns {number}
@@ -107,6 +110,16 @@ function stop(message) {
 function copyRecords(version, from) {
   const missing = NEEDED_RECORDS.filter((name) => !existsSync(join(from, name)));
   if (missing.length > 0) return stop(`${from} has no ${missing.join(", ")}`);
+  const reports = [...NEEDED_RECORDS, ...OTHER_RECORDS].filter((name) => name.endsWith(".xml") && existsSync(join(from, name)));
+  const codeTime = Date.parse(git(["log", "-1", "--format=%cI", "HEAD", "--", ".", `:(exclude)${PRIVATE_FOLDER}`]).out.trim());
+  process.stdout.write(`the code is of ${new Date(codeTime).toISOString()}\n`);
+  /** @purity non-pure */
+  const old = reports.filter((name) => {
+    const { began, tests } = reportFacts(readFileSync(join(from, name), "utf8"));
+    process.stdout.write(`${name}: ${tests} tests, begun ${began === null ? "at no time that it names" : new Date(began).toISOString()}\n`);
+    return began === null || began < codeTime;
+  });
+  if (old.length > 0) return stop(`${old.join(", ")} did not test this code; run the tests of 1.8.2 again`);
   const to = join(ROOT, recordsFolderOf(version));
   mkdirSync(to, { recursive: true });
   const copied = [...NEEDED_RECORDS, ...OTHER_RECORDS].filter((name) => existsSync(join(from, name)));
@@ -141,8 +154,11 @@ function mergeMain() {
   const folder = developRootNow();
   if (folder === null) return stop(`no checkout holds ${DEVELOP}; run "git switch ${DEVELOP}" in one`);
   const problem = mergeMainKeepingRecords(gitIn(folder));
-  if (problem !== null) return stop(`${folder}: ${problem}`);
-  process.stdout.write(`${folder}: main is merged and ${PRIVATE_FOLDER}/ is as before. Only the commit is left:\n  ${asOnePaste(commitOfMerge(folder, `Merge main into ${DEVELOP}`))}\n`);
+  const waiting = waitingMerge(gitIn(folder));
+  const add = waiting === null || waiting.left.length === 0 ? [] : [`git -C "${folder}" add ${waiting.left.map((file) => `"${file}"`).join(" ")}`];
+  const rest = asOnePaste([...add, ...commitOfMerge(folder, `Merge main into ${DEVELOP}`)]);
+  if (problem !== null) return stop(`${folder}: ${problem}${waiting?.canFinish ? `\nthe commands after that:\n  ${rest}` : ""}`);
+  process.stdout.write(`${folder}: main is merged and ${PRIVATE_FOLDER}/ is as before. Only the commit is left:\n  ${rest}\n`);
   return 0;
 }
 
@@ -311,8 +327,8 @@ function makeRelease() {
       `tag       ${TAG_PREFIX}${version}`,
       `file      ${RELEASE_FILE}`,
       `written   ${WRITTEN_FILES.join(", ")}`,
-      "Paste each block as one: it stops at the first command that fails (PowerShell 7 or Bash).",
-      ...commandsAfter({ version, branch, root: HERE, developRoot: developRootNow(), written: WRITTEN_FILES }).flatMap(({ title, commands }) => ["", `# ${title}:`, `  ${asOnePaste(commands)}`]),
+      "Paste each block as one: it stops at the first command that fails (PowerShell 7 or Bash). After the repair, paste from that command on.",
+      ...commandsAfter({ version, branch, root: HERE, developRoot: developRootNow(), written: WRITTEN_FILES }).flatMap(({ title, commands, note }) => ["", `# ${title}:`, `  ${asOnePaste(commands)}`, ...(note ? [`# ${note}.`] : [])]),
       "",
     ].join("\n"),
   );

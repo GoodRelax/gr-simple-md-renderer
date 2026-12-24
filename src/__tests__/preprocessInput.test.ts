@@ -5,7 +5,7 @@ import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 
-describe("UIController.unwrapMarkdown (INV-44, spec 5.13)", () => {
+describe("DocumentOpening.unwrapMarkdown (INV-44, spec 5.13)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
 
   beforeEach(async () => {
@@ -88,51 +88,51 @@ describe("UIController.unwrapMarkdown (INV-44, spec 5.13)", () => {
   it("should strip a markdown wrapper of 3 backticks", () => {
     const ctrl = createController();
     const input = "```markdown\n# Hello\n```";
-    expect(ctrl.unwrapMarkdown(input)).toBe("# Hello");
+    expect(ctrl.opening.unwrapMarkdown(input)).toBe("# Hello");
   });
 
   it("should strip a wrapper of 4 backticks", () => {
     const ctrl = createController();
     const input = "````markdown\n# Hello\n````";
-    expect(ctrl.unwrapMarkdown(input)).toBe("# Hello");
+    expect(ctrl.opening.unwrapMarkdown(input)).toBe("# Hello");
   });
 
   it("should strip a wrapper of 5 or more backticks", () => {
     const ctrl = createController();
     const input = "`````markdown\nsome content\n`````";
-    expect(ctrl.unwrapMarkdown(input)).toBe("some content");
+    expect(ctrl.opening.unwrapMarkdown(input)).toBe("some content");
   });
 
   it("should keep content without a wrapper", () => {
     const ctrl = createController();
     const input = "# Hello World\n\nThis is plain markdown.";
-    expect(ctrl.unwrapMarkdown(input)).toBe(
+    expect(ctrl.opening.unwrapMarkdown(input)).toBe(
       "# Hello World\n\nThis is plain markdown.",
     );
   });
 
   it("should give an empty string for an empty string", () => {
     const ctrl = createController();
-    expect(ctrl.unwrapMarkdown("")).toBe("");
+    expect(ctrl.opening.unwrapMarkdown("")).toBe("");
   });
 
   it("should strip a wrapper named MARKDOWN", () => {
     const ctrl = createController();
     const input = "```MARKDOWN\n# Title\n```";
-    expect(ctrl.unwrapMarkdown(input)).toBe("# Title");
+    expect(ctrl.opening.unwrapMarkdown(input)).toBe("# Title");
   });
 
   it("should strip a wrapper named in mixed case (Markdown)", () => {
     const ctrl = createController();
     const input = "```Markdown\n# Title\n```";
-    expect(ctrl.unwrapMarkdown(input)).toBe("# Title");
+    expect(ctrl.opening.unwrapMarkdown(input)).toBe("# Title");
   });
 
   it("should not strip the opening fence of a language other than markdown", () => {
     const ctrl = createController();
     const input = "```python\nprint('hi')\n```";
     // Why: Only a `markdown` opening fence counts as a wrapper, and without one the closing fence stays too (5.13).
-    const result = ctrl.unwrapMarkdown(input);
+    const result = ctrl.opening.unwrapMarkdown(input);
     expect(result).toContain("```python");
     expect(result).toContain("print('hi')");
   });
@@ -140,20 +140,20 @@ describe("UIController.unwrapMarkdown (INV-44, spec 5.13)", () => {
   it("should strip a wrapper after leading blank lines", () => {
     const ctrl = createController();
     const input = "\n\n```markdown\n# Hello\n```";
-    expect(ctrl.unwrapMarkdown(input)).toBe("# Hello");
+    expect(ctrl.opening.unwrapMarkdown(input)).toBe("# Hello");
   });
 
   it("should strip a wrapper with whitespace after the closing fence", () => {
     const ctrl = createController();
     const input = "```markdown\n# Hello\n```   ";
-    expect(ctrl.unwrapMarkdown(input)).toBe("# Hello");
+    expect(ctrl.opening.unwrapMarkdown(input)).toBe("# Hello");
   });
 
   it("should keep the code blocks inside the content", () => {
     const ctrl = createController();
     const input =
       "```markdown\n# Title\n\n```js\nconsole.log('hi')\n```\n\nEnd\n```";
-    const result = ctrl.unwrapMarkdown(input);
+    const result = ctrl.opening.unwrapMarkdown(input);
     expect(result).toContain("# Title");
     expect(result).toContain("```js");
   });
@@ -162,7 +162,7 @@ describe("UIController.unwrapMarkdown (INV-44, spec 5.13)", () => {
     const ctrl = createController();
     const input = "```markdown\n# Title\n\n## Section\n\n- item 1\n- item 2\n```";
     const expected = "# Title\n\n## Section\n\n- item 1\n- item 2";
-    expect(ctrl.unwrapMarkdown(input)).toBe(expected);
+    expect(ctrl.opening.unwrapMarkdown(input)).toBe(expected);
   });
 
   it.each([
@@ -177,12 +177,12 @@ describe("UIController.unwrapMarkdown (INV-44, spec 5.13)", () => {
   ])("AT-WRAP-18a should return the body of splitMarkdownWrapper (%s)", async (_name, input) => {
     const { splitMarkdownWrapper } = await import("../js/textTransforms.ts");
     const ctrl = createController();
-    expect(ctrl.unwrapMarkdown(input)).toBe(splitMarkdownWrapper(input).body);
+    expect(ctrl.opening.unwrapMarkdown(input)).toBe(splitMarkdownWrapper(input).body);
   });
 
   it("AT-WRAP-18b should keep the closing fence of a document that ends with a code block (change 00 (a))", () => {
     const ctrl = createController();
     const input = "# Doc\n\n```js\nx\n```";
-    expect(ctrl.unwrapMarkdown(input)).toBe(input);
+    expect(ctrl.opening.unwrapMarkdown(input)).toBe(input);
   });
 });

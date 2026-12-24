@@ -87,7 +87,7 @@ afterEach(() => {
 
 function spyShortcuts() {
   return {
-    clearDocument: vi.spyOn(ui, "clearDocument").mockImplementation(() => {}),
+    clearDocument: vi.spyOn(ui.opening, "clearDocument").mockImplementation(() => {}),
     renderWithTheme: vi.spyOn(ui, "renderWithTheme").mockResolvedValue(undefined),
     reloadDocument: vi.spyOn(ui, "reloadDocument").mockResolvedValue(undefined),
     open: vi.spyOn(window, "open").mockImplementation(() => null),

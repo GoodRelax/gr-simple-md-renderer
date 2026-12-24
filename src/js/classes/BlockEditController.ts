@@ -148,6 +148,7 @@ type BlockEditHost = {
   renderFromEditor: () => void;
   onEditorInput: () => void;
   onEditStateChanged: () => void;
+  onCommitFailed: () => void;
   showToast: (message: string) => void;
   openFind: () => void;
   runFormat: (command: "bold" | "italic") => void;
@@ -735,8 +736,9 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _workOf(event: string, target: BlockEditTarget | null): (() => void) | null {
-    const next = this._nextTransition(event, target);
-    return next && (() => this._cross(next, target, event));
+    // Why: The guards work the commit out already, so it can throw there too.
+    const next = this._tellWhenKept(() => this._nextTransition(event, target));
+    return next && (() => this._tellWhenKept(() => this._cross(next, target, event)));
   }
 
   /**
@@ -1179,6 +1181,26 @@ export default class BlockEditController {
     }
   }
 
+  /**
+   * Spec: INV-134 (4).
+   * Summary: When a part of an event throws, the method shall throw the error on, and tell the host when the block or the cell that was open is open still, with a text that did not go into the document.
+   * Why: Once the document has the text the operation is done, and the user sees that.
+   * @purity non-pure
+   */
+  _tellWhenKept<Result>(part: () => Result): Result {
+    const model = this.orchestrator.getModel();
+    const open = this._editor ?? this._cells.openCellElement();
+    try {
+      return part();
+    } catch (error) {
+      const isStillOpen = open !== null && open === (this._editor ?? this._cells.openCellElement());
+      const isLeft = this._isEditorLeft() || this._cells.isLeft(); // Why: After [Clear] or another document the user has let the text go.
+      const isTextWaiting = isStillOpen && !isLeft && this.orchestrator.getModel() === model;
+      if (isTextWaiting) this.host.onCommitFailed();
+      throw error;
+    }
+  }
+
   /** @purity non-pure */
   _performTransition(next: Transition, target: BlockEditTarget | null, event: string) {
     let resolved = target;
@@ -1317,8 +1339,8 @@ export default class BlockEditController {
     // Spec: 11-c.
     // Summary: The controller shall tell the host that a cell opened or closed before the state moves on.
     if (next.actions.some((a) => CELL_ACTIONS.has(a))) this.host.onEditStateChanged();
-    this._enterReachedState(next.to);
-    this._queueInOrder(following);
+    // Why: The state is the new one also when a part of the edit mode could not follow it, so the palette moves all the same.
+    throwFirst(attemptEach([() => this._enterReachedState(next.to), () => this._queueInOrder(following)]), "the end of a transition");
   }
 
   /**
@@ -1555,11 +1577,16 @@ export default class BlockEditController {
     });
   }
 
-  /** @purity non-pure */
+  /**
+   * Spec: 11-c, INV-134.
+   * Summary: The method shall move to the state that fits what is on screen, and let the parts of the edit mode follow it, each also after one that threw.
+   * Why: The state is set before the parts, so a part that stayed behind would never be tried again.
+   * @purity non-pure
+   */
   _enterReachedState(to: string) {
+    const errors: unknown[] = [];
     if (to === CELL && !this._cells.isOpen() && this._cells.sessionBlockId() !== null) {
-      this._cells.endSession(); // Spec: 11-c.
-      this.host.onEditStateChanged();
+      errors.push(...attemptEach([() => this._cells.endSession(), () => this.host.onEditStateChanged()])); // Spec: 11-c.
     }
     // Spec: 11-c.
     // Why: An open editor or cell is the state, whatever the event was, because in any other state its text would leave the screen with the next render.
@@ -1570,27 +1597,27 @@ export default class BlockEditController {
     const isBrowsing = BROWSING_STATES.has(next);
     this._currentBlockEditState = next;
     if (wasBrowsing && !isBrowsing) {
-      this._gaps.enable();
-      this._ranges.enable();
-      document.addEventListener("pointerdown", this._onPointerDown, true);
-      document.addEventListener("pointerup", this._onPointerUp, true);
-      document.addEventListener("mousedown", this._onMouseDown, true);
-      for (const type of PRESS_LOST_TYPES) document.addEventListener(type, this._onPointerCancel, true);
-      for (const type of CLICK_TYPES) document.addEventListener(type, this._onClick as EventListener, true);
+      // Why: The block ranges listen before the block editor does, so that a press ends the range first.
+      errors.push(...attemptEach([() => this._gaps.enable(), () => this._ranges.enable(), () => this._listenToPresses(true)]));
     } else if (!wasBrowsing && isBrowsing) {
-      this._gaps.disable();
-      this._ranges.disable();
-      document.removeEventListener("pointerdown", this._onPointerDown, true);
-      document.removeEventListener("pointerup", this._onPointerUp, true);
-      document.removeEventListener("mousedown", this._onMouseDown, true);
-      for (const type of PRESS_LOST_TYPES) document.removeEventListener(type, this._onPointerCancel, true);
-      for (const type of CLICK_TYPES) document.removeEventListener(type, this._onClick as EventListener, true);
+      errors.push(...attemptEach([() => this._gaps.disable(), () => this._ranges.disable(), () => this._listenToPresses(false)]));
       this._press = null;
       this._isOpenedByTap = false;
     }
     // Spec: INV-74.
     // Why: A block range exists only in editModeIdle, so an editor or a cell takes it away.
-    if (next === EDITING || next === CELL) this._ranges.reset();
+    if (next === EDITING || next === CELL) errors.push(...attemptEach([() => this._ranges.reset()]));
+    throwFirst(errors, "the change of the edit state");
+  }
+
+  /** @purity non-pure */
+  _listenToPresses(isOn: boolean) {
+    const listen = isOn ? document.addEventListener.bind(document) : document.removeEventListener.bind(document);
+    listen("pointerdown", this._onPointerDown as EventListener, true);
+    listen("pointerup", this._onPointerUp as EventListener, true);
+    listen("mousedown", this._onMouseDown as EventListener, true);
+    for (const type of PRESS_LOST_TYPES) listen(type, this._onPointerCancel as EventListener, true);
+    for (const type of CLICK_TYPES) listen(type, this._onClick as EventListener, true);
   }
 
   /**
@@ -1844,22 +1871,18 @@ export default class BlockEditController {
     this._isComposing = false;
     this.editGeneration++;
     this._lexers = null; // Why: The kept block lexing belongs to the editor, so it is dropped when the editor closes.
-    this.host.turn.run(() => this._spellTimer.stop());
     textarea.removeEventListener("keydown", this._onKeyDown);
     textarea.removeEventListener("input", this._onInput);
     textarea.removeEventListener("paste", this._onPaste);
     textarea.removeEventListener("compositionstart", this._onCompositionStart);
     textarea.removeEventListener("compositionend", this._onCompositionEnd);
-    /** @purity non-pure */
-    const putBlockBack = () => {
-      open.wrapper.replaceChildren(...open.savedNodes);
-      open.wrapper.classList.remove("md-block-editing");
-      if (open.gap) this.blockLocator.removeGapEditor();
-    };
     return attemptEach([
+      () => this.host.turn.run(() => this._spellTimer.stop()),
       () => open.overlay?.detach(),
       () => open.scrolls?.stop(),
-      putBlockBack,
+      () => open.wrapper.replaceChildren(...open.savedNodes),
+      () => open.wrapper.classList.remove("md-block-editing"),
+      () => open.gap && this.blockLocator.removeGapEditor(), // Why: Its text is in the document, so a gap editor that stayed would show it twice.
       () => this.orchestrator.releaseBlock(),
       () => this.host.onEditStateChanged(),
     ]);
@@ -1876,7 +1899,7 @@ export default class BlockEditController {
   /**
    * Spec: INV-52, 11-c.
    * Summary: The method shall close the editor, update the model, and return where the block's text is in the body now (start, and the text committed or kept) and the anchor taken, for an insert that follows, or null when no editor was open.
-   * Why: The new model is made before the editor closes, so when that fails the editor stays open with what the user typed; a later error is thrown only after the model has taken the text.
+   * Why: The new model is made, and the body takes it, before the editor closes, so when that fails the editor stays open with what the user typed; a later error is thrown only after the rest of the commit.
    * @purity non-pure
    */
   _commitBlock(): { start: number; text: string; anchor: CapturedAnchor | null } | null {
@@ -1889,13 +1912,15 @@ export default class BlockEditController {
     const { anchor, line } = this._placeOfOpen(open);
     const planned = this._planCommit(open);
     let committed = { start: planned.start, text: open.blockId === null ? "" : open.original, anchor: anchor ?? null };
-    const errors = this._closeEditor();
+    if (planned.text !== null) this.orchestrator.takePreparedBody();
+    const errors: unknown[] = [];
     /** @purity non-pure */
     const takeText = () => {
       if (planned.text !== null) committed = { ...committed, ...this._applyCommit(open, planned.start, planned.text, line && anchor ? { ...anchor, line } : anchor) };
       else if (line && anchor) this._keepCaretLine(open, line, anchor);
     };
-    errors.push(...attemptEach([takeText]));
+    // Why: The end of the editor is one of the steps, so when it throws the undo record is still written.
+    errors.push(...attemptEach([() => void errors.push(...this._closeEditor()), takeText, () => this.orchestrator.finishTakenBody()]));
     throwFirst(errors, "the commit of a block");
     return committed;
   }
@@ -2334,13 +2359,18 @@ export default class BlockEditController {
   }
 
   /**
+   * Spec: INV-50.
+   * Why: The text is in the editor by now, so the unsaved mark comes also when the view could not be fitted to it.
    * @purity non-pure
    */
   _handleInput() {
     this.editGeneration++;
-    this._fitKeepingView();
-    this.host.onEditorInput();
-    this._scheduleSpellCheck(CONFIG.spell.squigglePauseMs);
+    const errors = attemptEach([
+      () => this._fitKeepingView(),
+      () => this.host.onEditorInput(),
+      () => this._scheduleSpellCheck(CONFIG.spell.squigglePauseMs),
+    ]);
+    throwFirst(errors, "an input in a block");
   }
 
   /**

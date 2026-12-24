@@ -120,7 +120,7 @@ const BREAKS: Record<string, () => void> = {
   "the pause's timer": () => breakMethods(CodeEditor, "_scheduleSettle"),
   "the text of the document": () => breakMethods(CodeDocument, "withText"),
   "the unsaved mark": () => {
-    vi.spyOn(app.ui, "_refreshDirtyMark").mockImplementation(() => {
+    vi.spyOn(app.ui.unsavedMark, "askMark").mockImplementation(() => {
       throw new Error("the mark");
     });
   },
@@ -251,7 +251,7 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     vi.spyOn(window, "confirm").mockReturnValue(true);
     breakMethods(CodeEditHistory, "reset");
     const told = vi.spyOn(window, "alert").mockImplementation(() => {});
-    await app.ui._handleDroppedFile(new File(["[1]\n"], "b.json"), Promise.resolve(fakeFileHandle({ name: "b.json", content: ["[1]\n"] })), null, null);
+    await app.ui.opening.openDroppedFile(new File(["[1]\n"], "b.json"), Promise.resolve(fakeFileHandle({ name: "b.json", content: ["[1]\n"] })), null, null);
     expect(told.mock.calls).toEqual([[CONFIG.fileDrop.messages.readError]]);
     vi.restoreAllMocks();
     await app.ui.requestSave();

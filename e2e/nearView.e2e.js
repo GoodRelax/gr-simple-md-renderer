@@ -597,7 +597,7 @@ test("INV-132 (6) should show a diagram that was not drawn in time as its source
 
 test.describe("INV-132 (7): a diagram with an error", () => {
   // Why: The app writes the error to the console, which the fixture would count as a problem.
-  test.use({ allowPageProblems: true });
+  test.use({ allowPageProblems: { texts: [/^console\.error: Mermaid drawing of diagram .* failed: \w+$/] } });
   test("should draw it once, and the ones after it too", async ({ page, pageProblems }) => {
     await openDocument(page, `${diagram(1, 2)}\n\n\`\`\`mermaid\nflowchart TD\n  A --> --> B\n\`\`\`\n\n${diagram(2, 2)}\n`);
     await expect(page.locator("#preview .mermaid svg")).toHaveCount(3);

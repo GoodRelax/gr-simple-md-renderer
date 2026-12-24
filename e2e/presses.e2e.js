@@ -88,25 +88,30 @@ test.describe("a press while a changed block is open", () => {
     expect(page.dialogs.map(([type]) => type)).toEqual(browserName === "webkit" ? [] : ["beforeunload"]);
   });
 
-  // Why: What a browser of Playwright does with such a click differs (Chromium asks the site from a tab the test cannot see, Firefox opens it 20 s later, WebKit follows a middle click in the same tab), so the test sees that the link gets its one click, not stopped, after the commit.
-  for (const [how, type, options] of [["a middle click", "auxclick", { button: "middle" }], ["Ctrl+click", "click", { modifiers: ["ControlOrMeta"] }]]) {
-    test(`INV-30 should bring ${how} on a link to a site to the link once, after the commit`, async ({ page, browserName }) => {
-      const clicks = [];
-      const asked = [];
-      await page.exposeFunction("__clicked", (click) => clicks.push(click));
-      page.context().on("request", (request) => request.url().startsWith(SITE) && asked.push(request.url()));
-      await page.evaluate(() => {
-        for (const name of ["click", "auxclick"]) {
-          window.addEventListener(name, (e) => window.__clicked([name, e.target.closest("a")?.textContent, e.defaultPrevented, document.querySelectorAll("textarea.md-block-editor").length]));
-        }
+  test.describe("a click that may open a new tab", () => {
+    // Why: WebKit looks up the made-up site for the new tab and says on the console that there is none (seen 2026-12-24).
+    test.use({ allowPageProblems: { texts: [/^console\.error: Failed to load resource: Could not resolve hostname$/] } });
+
+    // Why: What a browser of Playwright does with such a click differs (Chromium asks the site from a tab the test cannot see, Firefox opens it 20 s later, WebKit follows a middle click in the same tab), so the test sees that the link gets its one click, not stopped, after the commit.
+    for (const [how, type, options] of [["a middle click", "auxclick", { button: "middle" }], ["Ctrl+click", "click", { modifiers: ["ControlOrMeta"] }]]) {
+      test(`INV-30 should bring ${how} on a link to a site to the link once, after the commit`, async ({ page, browserName }) => {
+        const clicks = [];
+        const asked = [];
+        await page.exposeFunction("__clicked", (click) => clicks.push(click));
+        page.context().on("request", (request) => request.url().startsWith(SITE) && asked.push(request.url()));
+        await page.evaluate(() => {
+          for (const name of ["click", "auxclick"]) {
+            window.addEventListener(name, (e) => window.__clicked([name, e.target.closest("a")?.textContent, e.defaultPrevented, document.querySelectorAll("textarea.md-block-editor").length]));
+          }
+        });
+        await pressFor(page, link(page, "site"), options);
+        await expect.poll(() => clicks).toEqual([[type, "site", false, 0]]);
+        if (browserName === "chromium") await expect.poll(() => asked).toEqual([SITE]);
+        await lateEventsPassed(page);
+        expect(clicks).toHaveLength(1);
       });
-      await pressFor(page, link(page, "site"), options);
-      await expect.poll(() => clicks).toEqual([[type, "site", false, 0]]);
-      if (browserName === "chromium") await expect.poll(() => asked).toEqual([SITE]);
-      await lateEventsPassed(page);
-      expect(clicks).toHaveLength(1);
-    });
-  }
+    }
+  });
 
   test("INV-30 should open the details at a press on their summary, and ask once at a press on an image placeholder", async ({ page }) => {
     await pressFor(page, page.locator("#preview summary"));

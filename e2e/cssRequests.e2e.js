@@ -1,5 +1,5 @@
 import { HOST, HTTPS_PAGE, PAGES, SETTLE_MS, test } from "./countedRequests.js";
-import { expect, renderMarkdown } from "./fixtures.js";
+import { BLOCKED_LOAD, expect, renderMarkdown } from "./fixtures.js";
 
 // Spec: INV-19.
 // Why: Firefox does not show the requests of a file: page to the route in every case, so the tests also expect that no element keeps the host in a CSS attribute.
@@ -90,7 +90,7 @@ for (const [name, url, serve] of PAGES) {
     });
 
     test.describe("guard check", () => {
-      test.use({ allowExternalRequests: true, allowPageProblems: true });
+      test.use({ allowExternalRequests: true, allowPageProblems: { texts: [BLOCKED_LOAD] } });
 
       test("INV-19 should see a request of the page's own CSS", async ({ page, externalRequests }) => {
         await page.evaluate((image) => (document.body.style.backgroundImage = `url(${image})`), u("control"));
@@ -101,7 +101,7 @@ for (const [name, url, serve] of PAGES) {
 }
 
 test.describe("guard check", () => {
-  test.use({ allowExternalRequests: true, allowPageProblems: true });
+  test.use({ allowExternalRequests: true, allowPageProblems: { texts: [BLOCKED_LOAD] } });
 
   test("INV-19 should count a connection in the proxy", async ({ browser, connections }) => {
     const context = await browser.newContext({ proxy: connections.proxy });

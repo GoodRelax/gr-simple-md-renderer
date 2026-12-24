@@ -86,6 +86,15 @@ describe("the PDF of the palette (INV-116)", () => {
     expect(app.ui.blockEdit.isEditing()).toBe(false);
   });
 
+  it("AT-PDF-21 should put the text of the document back into #editor when the user refuses the empty one, where no turn of the queue runs (INV-56)", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    app.elements.editor.value = "";
+    app.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
+    const saving = new DocumentSaving(app.ui.saving.parts); // Why: app.ui runs each call in a turn (inTurn.ts), and the print does not.
+    expect(await saving.takeEditsIn()).toBe(false);
+    expect(app.elements.editor.value).toBe(DOC);
+  });
+
   it("AT-PDF-14 should refuse, with the typed text still open, when the block cannot be committed", async () => {
     changeParagraph();
     vi.spyOn(app.orchestrator, "prepareBlock").mockImplementation(() => {

@@ -18,6 +18,8 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 }));
 
 import { showToast } from "../js/utils.ts";
+import EventTurn from "../js/classes/EventTurn.ts";
+import UIController from "../js/classes/UIController.ts";
 import { CONFIG } from "../js/config.ts";
 import { setupApp, dropEvent, settle, BASE_TITLE } from "./helpers/appStack.ts";
 import { fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
@@ -408,7 +410,7 @@ describe("UIController: the Index and Search of a code file (INV-91, INV-80)", (
     expect(app.searchEl.replaceOne.disabled).toBe(false);
     keydown(document.body, "Escape"); // Why: The code edit mode stays at Esc (SC-27).
     expect([app.codeEdit.isEditing(), app.searchEl.replaceOne.disabled]).toEqual([true, false]);
-    app.ui.clearDocument();
+    app.ui.opening.clearDocument();
     expect([app.ui.palette.isShown(), app.searchEl.replaceOne.disabled]).toEqual([false, true]);
   });
 });
@@ -524,6 +526,20 @@ it("AT-UI-113 should mark the current match of Search again when the code view i
   } finally {
     delete (Range.prototype as Partial<Range>).getBoundingClientRect;
   }
+});
+
+// Spec: 3.3, AT-UI-137.
+// Why: The parts of setupApp open a turn at every call from outside, which would hide a missing one, so the method runs here on a page of its own.
+it("AT-UI-137 should show the late colors in a turn of the queue that it opens itself", () => {
+  const turn = new EventTurn();
+  const order: string[] = [];
+  const page = {
+    turn,
+    chrome: { showCodeFileInfo: () => order.push("file info") },
+    documentFind: { refresh: () => turn.add(() => order.push("work of the search")) },
+  } as unknown as UIController;
+  UIController.prototype.onCodeViewRecolored.call(page, { fileName: "a.py", fileSize: 6, lineCount: 2, language: "python", updatedAtStr: "" });
+  expect(order).toEqual(["file info", "work of the search"]);
 });
 
 // Spec: INV-80 (3), INV-90 (7), AT-UI-114.

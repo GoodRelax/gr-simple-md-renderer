@@ -577,6 +577,7 @@ describe("AT-BSM cell details", () => {
     typeInCell(cellEl(1, 0), "x changed");
     expect(s.bec.hasUncommittedChange()).toBe(true);
     // Why: The cell commit makes no unit, as the model stays as it is.
+    vi.spyOn(s.orchestrator, "takeTableBody").mockReturnValue(undefined);
     vi.spyOn(s.orchestrator, "replaceTableBlock").mockReturnValue(Promise.resolve());
     const undo = vi.spyOn(s.orchestrator, "undoLastCommit");
     s.bec.dispatch("undoRequested");

@@ -59,11 +59,22 @@ export function releaseProblems({ version, packageText, files, page, download })
 }
 
 /**
+ * Summary: The function shall return the time (ms) that a JUnit report began, and how many tests it holds; null and 0 when it says none.
+ * @param {string} xml
+ * @returns {{began: number|null, tests: number}}
+ * @purity pure
+ */
+export function reportFacts(xml) {
+  const times = [...xml.matchAll(/ timestamp="([^"]+)"/g)].map((found) => Date.parse(found[1])).filter((time) => !Number.isNaN(time));
+  return { began: times.length === 0 ? null : times.reduce((first, time) => Math.min(first, time)), tests: (xml.match(/<testcase\b/g) ?? []).length };
+}
+
+/**
  * Spec: 1.7.4.
  * Summary: The function shall return the commands to run after the tool, in their order, under the person who runs them.
  * Why: Each command names its folder, because develop can be in another checkout, and a person can paste from any folder.
  * @param {{version: string, branch: string, root: string, developRoot: string|null, written: string[]}} release  version: compact form; root: this checkout; developRoot: the one that holds develop
- * @returns {{title: string, commands: string[]}[]}
+ * @returns {{title: string, commands: string[], note?: string}[]}
  * @purity pure
  */
 export function commandsAfter({ version, branch, root, developRoot, written }) {
@@ -97,6 +108,7 @@ export function commandsAfter({ version, branch, root, developRoot, written }) {
         `${here} push origin ${tag}`,
         `gh release create ${tag} "${root}/${RELEASE_FILE}" --repo ${REPOSITORY} --verify-tag --title "${tag}" --notes "See CHANGELOG.md"`,
       ],
+      note: "When only gh release create fails, run that last line alone, because the tag is there already",
     },
     {
       title: `Step 6, the coordinator: bring main into develop, and keep ${PRIVATE_FOLDER}/ there`,
@@ -126,6 +138,24 @@ export function asOnePaste(commands) {
   return commands.join(" &&\n  ");
 }
 
+/** @purity non-pure */
+const holdsRecords = (/** @type {Git} */ git) => git(["diff", "--cached", "--quiet", "HEAD", "--", PRIVATE_FOLDER]).status === 0;
+
+/**
+ * Summary: The function shall tell of a merge that waits for its commit: the files that git could not merge, and whether a person may commit it once these are repaired; null: none waits.
+ * Why: Only the merge of main with PRIVATE_FOLDER as develop has it may be committed; one that was begun by hand takes the folder away.
+ * @param {Git} git
+ * @returns {{canFinish: boolean, left: string[]}|null}
+ * @purity non-pure
+ */
+export function waitingMerge(git) {
+  const merged = git(["rev-parse", "--quiet", "--verify", "MERGE_HEAD"]);
+  if (merged.status !== 0) return null;
+  const left = git(["diff", "--name-only", "--diff-filter=U"]).out.trim();
+  const isMain = git(["rev-parse", MAIN]).out.trim() === merged.out.trim();
+  return { canFinish: isMain && holdsRecords(git), left: left === "" ? [] : left.split(/\r?\n/) };
+}
+
 /**
  * Spec: 1.7.4.
  * Summary: The function shall merge main into the develop of a checkout up to the commit, with PRIVATE_FOLDER as develop has it, and return what stopped it, or null when only the commit is left.
@@ -137,14 +167,14 @@ export function asOnePaste(commands) {
  */
 export function mergeMainKeepingRecords(git) {
   if (git(["branch", "--show-current"]).out.trim() !== DEVELOP) return `this checkout is not on ${DEVELOP}`;
+  if (waitingMerge(git) !== null) return "a merge is under way here; finish it, or undo it with: git merge --abort";
   if (git(["status", "--porcelain", "--untracked-files=no"]).out.trim() !== "") return "the checkout has changes; commit or remove them first";
   if (git(["fetch", "--quiet", "origin"]).status !== 0) return "git fetch origin failed";
   if (git(["merge-base", "--is-ancestor", MAIN, "HEAD"]).status === 0) return `${DEVELOP} holds ${MAIN} already, so there is nothing to merge`;
   const merge = git(["merge", "--no-ff", "--no-commit", MAIN]);
-  if (git(["rev-parse", "--quiet", "--verify", "MERGE_HEAD"]).status !== 0) return `the merge did not start: ${merge.out.trim()}`;
+  if (waitingMerge(git) === null) return `the merge did not start: ${merge.out.trim()}`;
   if (git(["checkout", "HEAD", "--", PRIVATE_FOLDER]).status !== 0) return `${PRIVATE_FOLDER}/ could not be put back; undo with: git merge --abort`;
-  const left = git(["diff", "--name-only", "--diff-filter=U"]).out.trim();
-  if (left !== "") return `these files need a person before the commit: ${left.split(/\r?\n/).join(", ")}`;
-  if (git(["diff", "--cached", "--quiet", "HEAD", "--", PRIVATE_FOLDER]).status !== 0) return `${PRIVATE_FOLDER}/ is not as ${DEVELOP} has it; undo with: git merge --abort`;
-  return null;
+  if (!holdsRecords(git)) return `${PRIVATE_FOLDER}/ is not as ${DEVELOP} has it; undo with: git merge --abort`;
+  const left = waitingMerge(git)?.left ?? [];
+  return left.length === 0 ? null : `these files need a person before the commit: ${left.join(", ")}`;
 }
