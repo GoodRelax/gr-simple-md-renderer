@@ -1,5 +1,6 @@
 // Why: Every call goes into a shared `calls` array, so that a test can check the order.
 
+import type { LoadedMarkdown } from "../../js/classes/DocumentSession.ts";
 import type MarkdownFileAccess from "../../js/classes/MarkdownFileAccess.ts";
 import type { SavePickerType } from "../../js/classes/MarkdownFileAccess.ts";
 
@@ -157,8 +158,6 @@ export function fakeFileAccess(opts: FakeFileAccessOptions = {}): FakeFileAccess
       const bytes = new Uint8Array(await file.arrayBuffer());
       return {
         bytes,
-        bytesHead: bytes.slice(0, 3),
-        text: await file.text(),
         lastModified: file.lastModified,
       };
     },
@@ -168,4 +167,9 @@ export function fakeFileAccess(opts: FakeFileAccessOptions = {}): FakeFileAccess
       this.downloadTypes.push(mimeType);
     },
   } as unknown as FakeFileAccess;
+}
+
+/** Summary: The function shall return what fileDecoding.readMarkdown gives for a file of this text. */
+export function loadedMarkdown(text: string, given: Partial<LoadedMarkdown> = {}): LoadedMarkdown {
+  return { text, encoding: "utf-8", isLossy: false, hasBom: false, bytes: null, lastModified: 1000, ...given };
 }

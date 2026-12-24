@@ -550,7 +550,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     const body = app.orchestrator.getBody();
     const session = app.ui.documents.session as DocumentSession;
     // Why: The Save as outcome comes in the same turn, in the microtask right after the read settles.
-    read.resolve({ bytesHead: new Uint8Array([35, 32, 79]), text: "# Old file\n", lastModified: 500 } as Awaited<ReturnType<FakeFileAccess["readFile"]>>);
+    read.resolve({ bytes: new TextEncoder().encode("# Old file\n"), lastModified: 500 } as Awaited<ReturnType<FakeFileAccess["readFile"]>>);
     void Promise.resolve().then(() => {
       const picked = fakeFileHandle({ name: "picked.md" });
       app.ui.documents.finishSave({

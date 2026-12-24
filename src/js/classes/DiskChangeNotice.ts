@@ -8,7 +8,6 @@ import type { DiskTarget } from "./DocumentLifecycle.ts";
  * Spec: INV-112.
  */
 export default class DiskChangeNotice {
-  declare _doc: Document;
   declare _target: () => (DiskTarget | null);
   declare _check: { inspect: (fileHandle: FileSystemFileHandle, baselineBytes: Uint8Array) => Promise<InspectResult> };
   declare _notify: (target: DiskTarget) => void;
@@ -31,7 +30,6 @@ export default class DiskChangeNotice {
     check: { inspect: (fileHandle: FileSystemFileHandle, baselineBytes: Uint8Array) => Promise<InspectResult> };
     notify: (target: DiskTarget) => void;
   }) {
-    this._doc = doc;
     this._target = target;
     this._check = check;
     this._notify = notify;

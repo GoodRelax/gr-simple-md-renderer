@@ -62,7 +62,8 @@ export const UI_TEXTS = {
       gapInsert: "Insert a block here", // TXT-189, INV-73
       statusUnsaved: (name: string) => `${name} * unsaved`, // TXT-190, 5.15.1
       statusSaved: (name: string) => `${name} - saved`, // TXT-191, 5.15.1
-      actionFailed: "Couldn't do that. Your text is kept.", // TXT-248, INV-55, INV-134
+      actionFailed: "Couldn't do that. Your text is kept.", // TXT-248, INV-55, INV-116, INV-134
+      lossyWrite: "Some characters of this file couldn't be read. Saving replaces them for good. Save anyway?", // TXT-251, INV-89
     },
     plantuml: {
       consent: "Is it OK to send your PlantUML diagram data to the official PlantUML server (www.plantuml.com)?", // TXT-73, CON-04, INV-02
@@ -149,7 +150,7 @@ export const UI_TEXTS = {
       colorsOff: (kb: number) => `Colors are off while editing text over ${kb} KB.`, // TXT-132, INV-86
       colorsOffLongLine: "Colors are off while editing text with a very long line.", // TXT-133, INV-130
       fileType: (ext: string) => `${ext} file`, // TXT-134, INV-90
-      savedMarkdownUtf8: "Saved in UTF-8: .md files are always UTF-8.", // TXT-135, INV-90
+      savedMarkdownUtf8: "Saved in UTF-8: .md files are always UTF-8.", // TXT-135, INV-89, INV-90
       editorLabel: "Code editor", // TXT-136, INV-85
       foldJsonOnly: "Folding works on JSON files.", // TXT-137, INV-92
       foldInvalid: "This JSON can't be read, so it wasn't folded.", // TXT-138, INV-92

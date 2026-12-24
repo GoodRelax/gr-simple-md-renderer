@@ -239,6 +239,36 @@ describe("DocumentFind (INV-80)", () => {
     expect(row.cells[0].textContent).toBe("r12");
   });
 
+  // Why: U+0130 in lower case is two characters, so a place in the text in lower case is another one in the text.
+  it("AT-SRCH-55 (INV-80 (4-v)) should mark the match itself and count it, in the Markdown view and in the code view, after characters that are longer in lower case", async () => {
+    const dotted = "\u0130";
+    const paragraphs = [`${dotted.repeat(3)} abc`, `${dotted} x ABC def abc`, "\u03a3\u03c2 abc"];
+    render(paragraphs.join("\n\n"));
+    search.open();
+    /** Summary: The function shall press Down through all matches and return what is marked at each. */
+    const visited = async (total: number) => {
+      const seen: unknown[] = [];
+      for (let i = 0; i < total; i++) {
+        seen.push([els.count.textContent, current(), highlight("grsmd-find-current").ranges[0].startOffset]);
+        key("ArrowDown");
+        await frame();
+      }
+      return seen;
+    };
+    const expected = [[M.count(1, "4"), ["abc"], 4], [M.count(2, "4"), ["ABC"], 4], [M.count(3, "4"), ["abc"], 12], [M.count(4, "4"), ["abc"], 3]];
+    type("abc");
+    await wait(TYPING_PAUSE_MS + 50);
+    expect(await visited(4)).toEqual(expected);
+
+    const body = Object.assign(document.createElement("div"), { id: "codeViewBody" });
+    body.append(...paragraphs.map((text) => Object.assign(document.createElement("div"), { textContent: text })));
+    preview.replaceChildren(body);
+    search.setMode("code");
+    type("abc");
+    await wait(TYPING_PAUSE_MS + 50);
+    expect(await visited(4)).toEqual(expected);
+  });
+
   it("AT-SRCH-09 should replace in edit mode only, with the open edits first (beforeReplace), move on past the new text with Replace, count All in a toast and take a plain template as literal (S4)", async () => {
     render(DOC);
     search.open();

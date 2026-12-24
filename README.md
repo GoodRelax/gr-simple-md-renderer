@@ -38,6 +38,7 @@ This tool was built to provide a **transparent, minimal, and privacy-respecting 
 - Index of the headings, floating at the right edge: press one to jump to it
 - Search the Markdown source (plain text or a regular expression), and replace one or all in edit mode
 - English spell check: a list of the words that may be misspelled, with suggestions; replace one place at a time in edit mode, and a wavy underline under such words while you edit a text block. The dictionary is inside the file: no text is sent
+- Print, or save as PDF: Save as > .pdf in the edit palette (A4 or A3, portrait or landscape) opens the browser's print window; always in light colors
 - Dark / Light theme rendering
 - Keyboard shortcuts and smooth arrow-key scrolling
 - Diagram zoom (Ctrl+Scroll), pan (drag), and copy as SVG / PNG on PC
@@ -107,7 +108,7 @@ To use it locally, download [`docs/index.html`](docs/index.html) and open it in 
 
 ### Open a file from PowerShell (Windows)
 
-Keep GRSMD on your PC: save the release `index.html` as `GRSMD.html` next to [`launcher/Open-Grsmd.ps1`](launcher/Open-Grsmd.ps1). Then
+Keep GRSMD on your PC: save the `GRSMD.html` of the latest release (the Download GRSMD button of the help) next to [`launcher/Open-Grsmd.ps1`](launcher/Open-Grsmd.ps1). Then
 
 ```powershell
 .\Open-Grsmd.ps1 .\notes\plan.md
@@ -118,7 +119,8 @@ opens the file in GRSMD as if you had dropped it. The script writes a temporary 
 ### Known limitations
 
 - Code editor: in a file with a very long line (over 3,000 characters) whose colored text would stand off the cursor, the colors are off while you edit, and a toast says so once. It happens mostly in Safari: in lines with many full-width characters (Japanese, for example), and at a zoom other than 100 %. The view keeps its colors. To edit with colors, break the long line.
-- Code editor in Firefox: text over 48 KB has no colors, and far along a line wider than about 280,000 px (about 39,000 half-width characters at 100 %) the characters stand off the cursor: 146 px at character 48,000, 330 px at character 59,000. What you type and save is right. To avoid it, break the long line.
+- Code editor: text over 48 KB has no colors while you edit it, and a toast says so once. The view keeps its colors.
+- Code editor in Firefox: in such a text, far along a line wider than about 280,000 px (about 39,000 half-width characters at 100 %), the characters stand off the cursor: 146 px at character 48,000, 330 px at character 59,000. What you type and save is right. To avoid it, break the long line.
 - Spell check: correct words that are not in the dictionary (names and technical words, such as Firefox or gzip) are listed too; press Ignore. Words of 3 letters or fewer are not checked, so a short typo such as "teh" is not found. Japanese and grammar are not checked.
 - Line breaks: the preview shows a `Shift+Enter` line as one space (in Chrome and Edge, between Japanese characters too). An editor that removes spaces at line ends when it saves also removes the line breaks that `Enter` wrote.
 
@@ -142,6 +144,8 @@ opens the file in GRSMD as if you had dropped it. The script writes a temporary 
 ## Development
 
 The source lives in `src/` (multiple files, TypeScript). Vite and vite-plugin-singlefile build it into one file, `docs/index.html`, which GitHub Pages serves. For a fast start, the file puts the app first; mermaid, highlight.js, KaTeX and the PlantUML encoder are built apart and placed after it, to run on demand (`tools/fastStartup.mjs`, spec 5.17).
+
+It needs Node.js 22.18 or later (22, 24, or 26 and up), because the tools read the TypeScript files as they are.
 
 ```bash
 npm ci
@@ -169,7 +173,7 @@ A beta of the same build, written to `docs/grsmd-beta.html`. The only difference
 npm run build:beta
 ```
 
-Browser tests of the built file (Playwright, Chromium and WebKit). They need a one-time browser download; see [`e2e/README.md`](e2e/README.md).
+Browser tests of the built file (Playwright, Chromium and WebKit; Firefox with `npm run test:e2e:firefox`). They need a one-time browser download; see [`e2e/README.md`](e2e/README.md).
 
 ```bash
 npm run test:e2e
@@ -254,6 +258,7 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
 - 見出しの目次（右端に浮かせて出し、押すとその見出しへ飛ぶ）
 - Markdown の原文の検索（文字または正規表現）と、編集モードでの置換（1 件ずつ、またはすべて）
 - 英語のスペルチェック（つづりの怪しい語の一覧と候補。編集モードで 1 か所ずつ置き換え。文のブロックの編集中は、怪しい語の下に波線）。辞書はファイルの中にあり、文を送らない
+- 印刷と PDF: 編集パレットの Save as → .pdf で紙（A4 か A3、縦か横）を選ぶと、ブラウザの印刷の窓が開く。いつもライトの色で出す
 - ダーク / ライトテーマ
 - キーボードショートカットと矢印キーのスムーズスクロール
 - PC: ダイアグラムの Zoom（Ctrl+Scroll）/ Pan（ドラッグ）/ SVG・PNG コピー
@@ -323,7 +328,7 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
 
 ### PowerShell からファイルを開く (Windows)
 
-GRSMD を PC に置きます。リリースの `index.html` を `GRSMD.html` という名前で、[`launcher/Open-Grsmd.ps1`](launcher/Open-Grsmd.ps1) の横に保存します。それから
+GRSMD を PC に置きます。最新のリリースの `GRSMD.html`（ヘルプの「GRSMD をダウンロード」のボタン）を、[`launcher/Open-Grsmd.ps1`](launcher/Open-Grsmd.ps1) の横に保存します。それから
 
 ```powershell
 .\Open-Grsmd.ps1 .\notes\plan.md
@@ -334,7 +339,8 @@ GRSMD を PC に置きます。リリースの `index.html` を `GRSMD.html` と
 ### 既知の制限
 
 - コードの編集: 色の付いた字がカーソルからずれる、とても長い行（3,000 字を超える行）があるファイルでは、編集の間だけ色を出しません（トーストで 1 回知らせます）。主に Safari で、全角の字（日本語など）の多い行と、拡大率が 100 % でないときに起きます。表示では色が付きます。色を付けて編集するには、長い行を改行で分けてください。
-- Firefox のコードの編集: 48 KB を超える文字には色が付かず、幅が約 28 万 px を超える行（100 % で半角の約 39,000 字）の先のほうで、字がカーソルからずれます。字の位置 48,000 で 146 px、59,000 で 330 px です。打った字と保存する文字は正しいです。避けるには、長い行を改行で分けてください。
+- コードの編集: 48 KB を超えるファイルでは、編集の間だけ色を出しません（トーストで 1 回知らせます）。表示では色が付きます。
+- Firefox のコードの編集: 48 KB を超えるファイルで、幅が約 28 万 px を超える行（100 % で半角の約 39,000 字）の先のほうで、字がカーソルからずれます。字の位置 48,000 で 146 px、59,000 で 330 px です。打った字と保存する文字は正しいです。避けるには、長い行を改行で分けてください。
 - スペルチェック: 辞書に無い正しい語（名前や専門の語。Firefox、gzip など）も一覧に出ます。Ignore で消します。3 字以下の語は調べないので、「teh」のような短い誤字は出ません。日本語と文法は調べません。
 - 改行: `Shift+Enter` の改行は、画面では空白 1 つになります（Chrome と Edge では、日本語の字の間でも）。行末の空白を消す設定のエディターで保存すると、`Enter` で入れた改行も消えます。
 
@@ -358,6 +364,8 @@ GRSMD を PC に置きます。リリースの `index.html` を `GRSMD.html` と
 ## 開発
 
 ソースは `src/`（TypeScript の複数ファイル）にあります。Vite と vite-plugin-singlefile で 1 ファイルの `docs/index.html` にビルドし、GitHub Pages で配信します。起動を速くするため、ファイルの先頭にアプリを置き、mermaid・highlight.js・KaTeX・PlantUML のエンコーダーは別にまとめて後ろに置き、要るときに動かします (`tools/fastStartup.mjs`、仕様 5.17)。
+
+Node.js 22.18 以上が要ります (22、24、26 以上)。道具が TypeScript のファイルをそのまま読むためです。
 
 ```bash
 npm ci
@@ -385,7 +393,7 @@ npm run build
 npm run build:beta
 ```
 
-ビルドしたファイルのブラウザでの試験（Playwright、Chromium と WebKit）。初めにブラウザのダウンロードが 1 回要ります。[`e2e/README.md`](e2e/README.md) を見てください。
+ビルドしたファイルのブラウザでの試験（Playwright、Chromium と WebKit。Firefox は `npm run test:e2e:firefox`）。初めにブラウザのダウンロードが 1 回要ります。[`e2e/README.md`](e2e/README.md) を見てください。
 
 ```bash
 npm run test:e2e

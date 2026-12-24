@@ -1,14 +1,16 @@
 import DocumentSession from "./DocumentSession.ts";
 import DocumentLocation from "./DocumentLocation.ts";
-import { errorNameForLog, hasUtf8Bom } from "../textTransforms.ts";
+import { errorNameForLog } from "../textTransforms.ts";
+import type { LoadedMarkdown } from "./DocumentSession.ts";
 import type RunOneSave from "./RunOneSave.ts";
 import type { SaveOperationState, SaveStart } from "./RunOneSave.ts";
 import type SaveDocument from "./SaveDocument.ts";
 import type SaveDocumentAs from "./SaveDocumentAs.ts";
-import type { EditMessages, FileAccessPort, OverwriteConfirmPort, SaveOutcome, SaveRequest } from "./SaveDocumentAs.ts";
+import type { DownloadOffer, EditMessages, FileAccessPort, OverwriteConfirmPort, SaveOutcome, SaveRequest } from "./SaveDocumentAs.ts";
 
 export type SaveSteps = {
   confirmStart: () => boolean;
+  confirmLossyWrite: () => boolean;
   /** Summary: The step shall go on with then when the open edits are in the document, or with failed when they could not go in. */
   commitEdits: (then: () => void, failed: (error: unknown) => boolean) => void;
   getBody: () => string;
@@ -29,7 +31,8 @@ export type ReloadTarget = { location: DocumentLocation; session: DocumentSessio
 export type SaveResult = {
   isApplied: boolean;
   message: string | null;
-  downloadOffer?: { fileName: string; start: () => void };
+  downloadOffer?: DownloadOffer;
+  isMadeUtf8?: boolean;
 };
 
 // Spec: 11-e.
@@ -44,7 +47,7 @@ const SAVE_EVENT_BY_STATUS = Object.freeze({
  * Spec: 5.14.11, 11-e, INV-55, INV-56, INV-21.
  * Why: It never touches the UI: the UI steps of a save (confirm, commit, toasts)
  * are called back through SaveSteps, and the caller asks the questions of INV-21 itself.
- * Summary: SaveResult.isApplied shall tell that the outcome replaced the current session (refresh the unsaved mark), and message is the toast, or null.
+ * Summary: SaveResult.isApplied shall tell that the outcome replaced the current session (refresh the unsaved mark), message is the toast, or null, and isMadeUtf8 tells that a file read in another encoding was written in UTF-8.
  */
 export default class DocumentLifecycle {
   declare fileAccess: FileAccessPort;
@@ -158,21 +161,11 @@ export default class DocumentLifecycle {
    * Why: The handle is kept so that the next save dialog starts in its folder (INV-79), and the bytes read are kept as the baseline of the check before a save (INV-111).
    * Spec: 5.14.11, INV-79, INV-111.
    * @purity non-pure
-   * @param lastModified - the file time; null: not known
    * @param fullPath - from the launcher (INV-105)
-   * @param fileBytes - the whole file as read
    */
-  documentOfFile(
-    fileText: string,
-    hasBom: boolean,
-    lastModified: number | null,
-    fileName: string,
-    fileHandle: FileSystemFileHandle | null,
-    fullPath: string | null = null,
-    fileBytes: Uint8Array | null = null,
-  ): OpenedDocument {
+  documentOfFile(loaded: LoadedMarkdown, fileName: string, fileHandle: FileSystemFileHandle | null, fullPath: string | null = null): OpenedDocument {
     return {
-      session: DocumentSession.fromFileText(fileText, hasBom, lastModified, this._newDocumentId(), fileBytes),
+      session: DocumentSession.fromFile(loaded, this._newDocumentId()),
       location: new DocumentLocation(fileName, fileHandle, fullPath),
     };
   }
@@ -203,13 +196,13 @@ export default class DocumentLifecycle {
    * @purity semi-pure-mutable
    */
   reloadTarget(): ReloadTarget | null {
-    const location = this._location;
-    if (!location || !location.fileHandle) return null;
-    return { location, session: this._session };
+    const saveTarget = this._location;
+    if (!saveTarget || !saveTarget.fileHandle) return null;
+    return { location: saveTarget, session: this._session };
   }
 
   /**
-   * Summary: The method shall read the target's file: its bytes, text and time.
+   * Summary: The method shall read the target's file: its bytes and its time.
    * Why: the promise of the file access is returned as it is (no await here), so the caller's await settles in the same microtask as the read itself.
    * Spec: INV-21, INV-111.
    * @purity non-pure
@@ -219,7 +212,7 @@ export default class DocumentLifecycle {
   readFile(
     target: { location: DocumentLocation },
     check?: (file: File) => void,
-  ): Promise<{ bytes: Uint8Array; bytesHead: Uint8Array; text: string; lastModified: number }> {
+  ): Promise<{ bytes: Uint8Array; lastModified: number }> {
     return this.fileAccess.readFile(target.location.fileHandle as FileSystemFileHandle, check);
   }
 
@@ -239,15 +232,8 @@ export default class DocumentLifecycle {
    * Spec: 5.14.11, INV-111.
    * @purity non-pure
    */
-  documentOfReload(loaded: { bytes?: Uint8Array; bytesHead: Uint8Array; text: string; lastModified: number }): OpenedDocument {
-    const session = DocumentSession.fromFileText(
-      loaded.text,
-      hasUtf8Bom(loaded.bytesHead),
-      loaded.lastModified,
-      this._newDocumentId(),
-      loaded.bytes ?? null,
-    );
-    return { session, location: this._location };
+  documentOfReload(loaded: LoadedMarkdown): OpenedDocument {
+    return { session: DocumentSession.fromFile(loaded, this._newDocumentId()), location: this._location };
   }
 
   /**
@@ -287,8 +273,8 @@ export default class DocumentLifecycle {
    */
   save(event: SaveStart, steps: SaveSteps): Promise<void> {
     if (!this._session || !this._oneSave.dispatch(event)) return Promise.resolve();
-    const location = this._location ?? new DocumentLocation(this._defaultFileName, null);
-    const request: SaveRequest = { session: this._session, location, bodyText: "", permissionOrPicker: null, confirmer: steps.confirmer };
+    const saveTarget = this._location ?? new DocumentLocation(this._defaultFileName, null);
+    const request: SaveRequest = { session: this._session, location: saveTarget, bodyText: "", permissionOrPicker: null, confirmer: steps.confirmer };
     /** @purity non-pure */
     return new Promise((settle) => {
       /** @purity non-pure */
@@ -309,17 +295,33 @@ export default class DocumentLifecycle {
         settle(this._write(request, event, steps));
       };
       try {
-        if (!steps.confirmStart()) {
+        if (!steps.confirmStart() || !this._mayWriteLossy(event, steps)) {
           this._oneSave.dispatch("saveCanceled");
           settle();
           return;
         }
-        request.permissionOrPicker = this._startSaveAccess(event === "saveAsRequested", location);
+        request.permissionOrPicker = this._startSaveAccess(event === "saveAsRequested", saveTarget);
         steps.commitEdits(write, fail);
       } catch (error) {
         fail(error);
       }
     });
+  }
+
+  /**
+   * Spec: INV-89 (11).
+   * Summary: Before the first Save over a file that could not be read whole, the method shall ask once, inside the press.
+   * Why: A document from the launcher has no handle, but the user can choose its own file in the save dialog, so it asks too; a download writes a new file, so it does not.
+   * @purity non-pure
+   * @returns false: nothing is written
+   */
+  _mayWriteLossy(event: SaveStart, steps: SaveSteps): boolean {
+    const session = this._session;
+    const canReplaceFile = event === "saveRequested" && this.fileAccess.canWriteInPlace();
+    if (!canReplaceFile || !session?.isLossy) return true;
+    if (!steps.confirmLossyWrite()) return false;
+    this._session = session.withLossAccepted();
+    return true;
   }
 
   /**
@@ -363,7 +365,7 @@ export default class DocumentLifecycle {
       const documentId = this._session?.documentId ?? 0;
       console.error(`Ending the save of document ${documentId} failed:`, errorNameForLog(error));
       if (this.isSaving()) this._oneSave.dispatch("writeFailed");
-      result = { isApplied: false, message: outcome.message ?? null };
+      result = { isApplied: false, message: outcome.message ?? null, ...(outcome.isMadeUtf8 ? { isMadeUtf8: true } : {}) };
     }
     if (result) steps.onFinished(result);
   }
@@ -384,17 +386,22 @@ export default class DocumentLifecycle {
       this._location = outcome.location;
     }
     const message = event !== "saveCanceled" && outcome.message ? outcome.message : null;
-    return outcome.downloadOffer ? { isApplied, message, downloadOffer: outcome.downloadOffer } : { isApplied, message };
+    return {
+      isApplied,
+      message,
+      ...(outcome.downloadOffer ? { downloadOffer: outcome.downloadOffer } : {}),
+      ...(outcome.isMadeUtf8 ? { isMadeUtf8: true } : {}),
+    };
   }
 
   /**
    * Summary: The method shall return null when the browser cannot write files (download).
    * @purity non-pure
    */
-  _startSaveAccess(isSaveAs: boolean, location: DocumentLocation): Promise<unknown> | null {
+  _startSaveAccess(isSaveAs: boolean, saveTarget: DocumentLocation): Promise<unknown> | null {
     if (!this.fileAccess.canWriteInPlace()) return null;
-    if (!isSaveAs && location.fileHandle) return this.fileAccess.startPermissionRequest(location.fileHandle as FileSystemFileHandle);
-    return this.fileAccess.startSavePicker(location.fileName as string);
+    if (!isSaveAs && saveTarget.fileHandle) return this.fileAccess.startPermissionRequest(saveTarget.fileHandle as FileSystemFileHandle);
+    return this.fileAccess.startSavePicker(saveTarget.fileName as string);
   }
 
   /** @purity non-pure */
