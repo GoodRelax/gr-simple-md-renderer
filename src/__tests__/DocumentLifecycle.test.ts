@@ -535,6 +535,18 @@ describe("AT-DLC-34 an end of a save that throws (11-e, INV-54)", () => {
     await documents.save(event, steps);
     expect(steps.onFinished.mock.calls[1][0].isApplied).toBe(true);
   });
+
+  it("AT-DLC-34b (INV-89 (10-f)) should tell too that a file read in another encoding was written in UTF-8", async () => {
+    const { access, documents } = setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { encoding: "shift_jis" }), "a.md", fakeFileHandle({ name: "a.md" })));
+    const steps = fakeSteps(documents, access.calls);
+    vi.spyOn(documents, "finishSave").mockImplementationOnce(() => {
+      throw new RangeError("mistake in the program");
+    });
+    await documents.save("saveRequested", steps);
+    expect(steps.onFinished.mock.calls).toEqual([[{ isApplied: false, message: M.saved("a.md"), isMadeUtf8: true }]]);
+  });
 });
 
 describe("AT-DLC-32 a body of another document (INV-55)", () => {

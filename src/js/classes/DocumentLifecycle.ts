@@ -365,7 +365,7 @@ export default class DocumentLifecycle {
       const documentId = this._session?.documentId ?? 0;
       console.error(`Ending the save of document ${documentId} failed:`, errorNameForLog(error));
       if (this.isSaving()) this._oneSave.dispatch("writeFailed");
-      result = { isApplied: false, message: outcome.message ?? null };
+      result = { isApplied: false, message: outcome.message ?? null, ...(outcome.isMadeUtf8 ? { isMadeUtf8: true } : {}) };
     }
     if (result) steps.onFinished(result);
   }

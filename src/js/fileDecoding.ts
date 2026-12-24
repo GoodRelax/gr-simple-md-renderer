@@ -42,12 +42,13 @@ export function readCodeText(dialog: FileDialog, fileName: string, bytes: Uint8A
 
 /**
  * Spec: INV-89 (10).
- * Summary: The function shall return whether a file that is not valid UTF-8 is surely still in the encoding it was opened in, once that encoding can read it: a BOM names it, or the file has none and the encoding is Shift_JIS or EUC-JP.
- * Why: Nearly any bytes of an even length can be read as UTF-16, as other characters, so only a BOM tells that a file is UTF-16.
+ * Summary: The function shall return whether a file that is not valid UTF-8 is surely still in the encoding it was opened in, once that encoding can read all of it: the BOM, or the guess for a file without one, names the same encoding.
+ * Why: That an encoding can read the bytes proves little: it reads nearly any bytes of an even length as UTF-16, and much text in EUC-JP as Shift_JIS, as other characters.
  * @purity pure
+ * @param decoded - decodeFileBytes
  */
-function isSureEncoding({ hasBom, encoding }: { hasBom: boolean; encoding: string }, openedIn: string): boolean {
-  return hasBom ? encoding === openedIn : !openedIn.startsWith("utf-");
+export function isSureEncoding(decoded: { encoding: string }, openedIn: string): boolean {
+  return decoded.encoding === openedIn;
 }
 
 /**

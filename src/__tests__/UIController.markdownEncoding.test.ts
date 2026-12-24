@@ -216,10 +216,12 @@ describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and
     ["utf-16le", true, "utf-16be", true],
     ["utf-16le", true, "euc-jp", false],
     ["utf-16le", true, "shift_jis", false],
+    ["shift_jis", false, "euc-jp", false],
+    ["euc-jp", false, "shift_jis", false],
     ["shift_jis", false, "utf-16le", true],
     ["shift_jis", false, "utf-16be", true],
   ])("AT-UI-144q (INV-89 (10-j)) should ask at a Reload of a document that was read in %s (BOM %s) when the file is %s (BOM %s) now", async (before, hadBom, now, hasBom) => {
-    const text = `# ${KAN}\n${"x".repeat(8)}\n`; // Why: Its length is even in Shift_JIS, so UTF-16 can read it, as other characters.
+    const text = `# ${KAN}\n${"x".repeat(8)}\n`; // Why: Its length is even in Shift_JIS, so UTF-16 can read it, and Shift_JIS can read it in EUC-JP, both as other characters.
     askOpen.mockResolvedValueOnce(answer(before));
     const handle = await open("old.md", encode(text, before, hadBom));
     askOpen.mockClear();
