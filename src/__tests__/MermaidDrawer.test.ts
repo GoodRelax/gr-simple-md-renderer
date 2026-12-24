@@ -230,8 +230,9 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
 
   it.each(LONG_IDS)("AT-MMF-38 (5.28) should keep the ids short at each place that makes them: %s", (_place, source) => {
     const { svg } = real.renderSync(source, DRAWING_OPTIONS);
-    const parts = [...new DOMParser().parseFromString(svg, "image/svg+xml").querySelectorAll("[data-ast], [data-id]")];
-    const ids = parts.flatMap((part) => ["data-ast", "data-id"].map((name) => (part.getAttribute(name) ?? "").length));
+    const page = new DOMParser().parseFromString(svg, "image/svg+xml");
+    // Why: The data-id of a node is its name as written; that of an edge (L_...) is made of two names.
+    const ids = [...[...page.querySelectorAll("[data-ast]")].map((part) => part.getAttribute("data-ast") as string), ...[...page.querySelectorAll("[data-id^=L_]")].map((part) => part.getAttribute("data-id") as string)].map((id) => id.length);
     expect(Math.max(...ids)).toBeGreaterThan(900);
     expect(Math.max(...ids)).toBeLessThan(2100);
   });
