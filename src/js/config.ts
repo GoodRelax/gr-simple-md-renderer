@@ -51,6 +51,16 @@ export const CONFIG = {
   // Spec: CON-18, 5.2.1.
   // Summary: Every text the user sees from JS shall come from spec/data/ui-texts.json, through UI_TEXTS, with contractions written with the ASCII apostrophe (R13, R15).
   messages: UI_TEXTS.messages,
+  // Spec: INV-55, INV-134.
+  // Summary: The table shall hold the text for each scene in which a mistake of the program stops what the user asked for.
+  // Why: The scenes share one text now, and the owner may choose one for each (JGQA FW3), so each caller names its scene and only this table changes.
+  failureMessages: {
+    paste: UI_TEXTS.messages.edit.actionFailed,
+    showDocument: UI_TEXTS.messages.edit.actionFailed,
+    startEdit: UI_TEXTS.messages.edit.actionFailed,
+    applyEdit: UI_TEXTS.messages.edit.actionFailed,
+    makePdf: UI_TEXTS.messages.edit.actionFailed,
+  },
   scroll: {
     maxSpeed: 0.5,      // Summary: The value shall be in pixels per millisecond.
     acceleration: 0.001, // Summary: The value shall be in pixels per millisecond squared.

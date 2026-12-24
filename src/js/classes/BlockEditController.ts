@@ -147,6 +147,7 @@ type BlockEditHost = {
   renderFromEditor: () => void;
   onEditorInput: () => void;
   onEditStateChanged: () => void;
+  onCommitFailed: () => void;
   showToast: (message: string) => void;
   openFind: () => void;
   runFormat: (command: "bold" | "italic") => void;
@@ -1171,6 +1172,20 @@ export default class BlockEditController {
     }
   }
 
+  /**
+   * Spec: INV-134 (4).
+   * Summary: When the commit of the open block or cell throws, the method shall tell the host that the text is kept, and throw the error on.
+   * @purity non-pure
+   */
+  _tellWhenKept<Committed>(commit: () => Committed): Committed {
+    try {
+      return commit();
+    } catch (error) {
+      this.host.onCommitFailed();
+      throw error;
+    }
+  }
+
   /** @purity non-pure */
   _performTransition(next: Transition, target: BlockEditTarget | null, event: string) {
     let resolved = target;
@@ -1185,7 +1200,7 @@ export default class BlockEditController {
     for (const action of next.actions) {
       switch (action) {
         case "commitBlock":
-          committed = this._commitBlock();
+          committed = this._tellWhenKept(() => this._commitBlock());
           break;
         case "discardBlockEditor":
           this._discardEditor();
@@ -1246,7 +1261,7 @@ export default class BlockEditController {
           }
           break;
         case "commitCell":
-          this._cells.commitCell();
+          this._tellWhenKept(() => this._cells.commitCell());
           break;
         case "discardCell":
           this._cells.discardCell();

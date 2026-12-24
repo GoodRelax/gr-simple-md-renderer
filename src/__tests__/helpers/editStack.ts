@@ -76,6 +76,7 @@ export function fakeHost() {
     renderFromEditor: vi.fn(),
     onEditorInput: vi.fn(),
     onEditStateChanged: vi.fn(),
+    onCommitFailed: vi.fn(),
     showToast: vi.fn(),
     openFind: vi.fn(),
     runFormat: vi.fn((_command: string) => {}),

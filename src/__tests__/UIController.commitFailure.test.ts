@@ -18,6 +18,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
   default: { setupModal: vi.fn(), show: vi.fn(), hide: vi.fn() },
 }));
 
+import { showToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupApp, dropEvent, settle, BASE_TITLE } from "./helpers/appStack.ts";
@@ -262,6 +263,28 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
     await settle();
     expect(kept()).toEqual(ALL_KEPT);
     expect(await saveOnceMore()).toEqual([true]);
+  });
+
+  const { saveFailed } = CONFIG.messages.edit;
+  const { applyEdit } = CONFIG.failureMessages;
+  it.each([
+    ["block", "a press outside", changeBlock, WAYS[0][1], applyEdit],
+    ["block", "Esc", changeBlock, WAYS[1][1], applyEdit],
+    ["block", "a tap on another block", changeBlock, WAYS[2][1], applyEdit],
+    ["block", "[Save]", changeBlock, () => save(), saveFailed],
+    ["block", "Save as", changeBlock, () => save(true), saveFailed],
+    ["cell", "Tab", changeCell, CELL_WAYS[0][1], applyEdit],
+    ["cell", "a press outside", changeCell, CELL_WAYS[4][1], applyEdit],
+    ["cell", "an added row", changeCell, CELL_WAYS[6][1], applyEdit],
+    ["cell", "[Save]", changeCell, () => save(), saveFailed],
+  ] as const)("AT-BSM-49 (INV-134 (4)) should tell once that the text of an open %s is kept at %s, when the undo record cannot be written", async (_kind, _way, change, go, message) => {
+    await change();
+    vi.mocked(showToast).mockClear();
+    vi.spyOn(app.orchestrator, "_recordUnit").mockImplementation(fail);
+    await go();
+    await settle();
+    expect(vi.mocked(showToast).mock.calls.map(([text]) => text)).toEqual([message]);
+    expect(kept()).toEqual(ALL_KEPT);
   });
 
   it.each([["block", changeBlock], ["cell", changeCell]] as const)("AT-BSM-39w (INV-48) should take the text of a %s back with one Undo after the undo record failed at first", async (_kind, change) => {

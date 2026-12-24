@@ -725,7 +725,7 @@ export default class UIController {
   /**
    * Spec: CON-03, 5.14.11.
    * Summary: When a step of changing the document threw, the method shall write the name of the error and the id of the document that is there now to the console, and tell the user when the document before was kept.
-   * Why: Every way of changing the document comes here, so a message for those that have no words yet is one default of `tell`.
+   * Why: [Clear] tells nothing (owner ruling JGQA FW1), and a step after the change does not either, because the new document is there.
    * @param name - the way, a fixed text of the program
    * @purity non-pure
    */
@@ -1215,7 +1215,7 @@ export default class UIController {
         () => this.blockEdit.dispatch("emptyDocumentStarted"),
         () => this._refreshDirtyMark(),
       ]);
-    void this._changeDocument({ name, prepare: () => ({ next: this._newMarkdown(this.documents.documentOfPaste("")), show }), leave: [] });
+    void this._changeDocument({ name, prepare: () => ({ next: this._newMarkdown(this.documents.documentOfPaste("")), show }), leave: [], tell: () => this._toast(CONFIG.failureMessages.startEdit) });
   }
 
   /**
@@ -1230,7 +1230,10 @@ export default class UIController {
     if (!body.trim() || this._rejectWhileSaving()) return;
     /** @purity non-pure */
     const show = () => (opened ? this._showOpenedBody(body, theme) : this._showBody(body, theme));
-    await this._changeDocument({ name: "the start of a document", prepare: () => ({ next: this._newMarkdown(this.documents.documentOfPaste(body)), show }), leave: [] });
+    const { paste, showDocument } = CONFIG.failureMessages;
+    /** @purity non-pure */
+    const tell = () => this._toast(opened ? paste : showDocument);
+    await this._changeDocument({ name: "the start of a document", prepare: () => ({ next: this._newMarkdown(this.documents.documentOfPaste(body)), show }), leave: [], tell });
   }
 
   /**
@@ -1438,6 +1441,11 @@ export default class UIController {
       // Summary: While typing, the host shall update the button states once per frame.
       onEditorInput: () => this._refreshDirtyMark({ deferButtonStates: true }),
       onEditStateChanged: () => this._refreshDirtyMark(),
+      /** @purity non-pure */
+      onCommitFailed: () => {
+        // Why: The commit of a save fails with the save, which tells it by itself, so one message comes and not two.
+        if (this.documents.currentSaveOperationState !== "preparing") this._toast(CONFIG.failureMessages.applyEdit);
+      },
       showToast: (message: string) => this._toast(message),
       openFind: () => this.documentFind?.open(), // Spec: INV-80.
       /** @purity non-pure */
