@@ -1,5 +1,5 @@
 import { HOST, HTTPS_PAGE, PAGES, SETTLE_MS, httpsPage, pageWithMermaid, test } from "./countedRequests.js";
-import { afterFullRender, diagramsOnScreenDrawn, drawAllDiagrams, expect, renderMarkdown, settled } from "./fixtures.js";
+import { BLOCKED_LOAD, afterFullRender, diagramsOnScreenDrawn, drawAllDiagrams, expect, renderMarkdown, settled } from "./fixtures.js";
 
 // Spec: 5.28, INV-19.
 // Why: The policy of the page, the fonts and the requests need a browser; the steps themselves are AT-MMF and AT-MMD.
@@ -54,8 +54,8 @@ const leftInPage = (page) =>
     HOST,
   );
 
-/** Summary: The function shall return the page's problems but the names of mermaid's own errors, which some of the diagrams have. */
-const problemsOf = (pageProblems) => pageProblems.filter((text) => !/^console\.error: Mermaid [\w ]+: \w+$/.test(text));
+// Why: Some of the diagrams have an error of mermaid's own, of which the app writes the name only.
+const MERMAID_ERROR = /^console\.error: Mermaid [\w ]+: \w+$/;
 
 /**
  * Summary: The function shall open the built page, with this script in the place of mermaid's when one is given.
@@ -70,9 +70,9 @@ async function openPage(context, page, script) {
 
 for (const [name, url, serve] of PAGES) {
   test.describe(name, () => {
-    test.use({ allowPageProblems: true });
+    test.use({ allowPageProblems: { texts: [MERMAID_ERROR] } });
 
-    test("5.28 (1)-(4) should draw diagrams that name another site without a request and without a connection", async ({ context, page, externalRequests, connections, pageProblems }) => {
+    test("5.28 (1)-(4) should draw diagrams that name another site without a request and without a connection", async ({ context, page, externalRequests, connections }) => {
       await context.route((requested) => requested.href === url, serve);
       await page.goto(url);
       await renderMarkdown(page, doc(DIAGRAMS));
@@ -85,7 +85,6 @@ for (const [name, url, serve] of PAGES) {
       expect(connections.hosts).toEqual([]);
       // Why: An element that named the host for a while could have asked for it, so a later read would hide it.
       expect(await leftInPage(page)).toEqual([]);
-      expect(problemsOf(pageProblems)).toEqual([]);
       await expect(page.locator("iframe")).toHaveCount(0);
     });
   });
@@ -243,7 +242,8 @@ for (const width of [1280, 800]) {
 }
 
 test.describe("5.28 (6)(7): errors", () => {
-  test.use({ allowPageProblems: true });
+  // Why: One of the tests has a script in the place of mermaid's that hands nothing over.
+  test.use({ allowPageProblems: { texts: [MERMAID_ERROR, /^console\.error: Library mermaid could not run: Error$/] } });
 
   test("5.28 (7) should leave out a color that is none, and give the next diagram the theme of the page", async ({ context, page }) => {
     await openPage(context, page);
@@ -418,7 +418,7 @@ test.describe("5.28 (10), INV-132 (6): a file: page", () => {
 });
 
 test.describe("guard check", () => {
-  test.use({ allowExternalRequests: true, allowPageProblems: true });
+  test.use({ allowExternalRequests: true, allowPageProblems: { texts: [BLOCKED_LOAD] } });
 
   test("5.28, INV-19 should see a request of an image in the page itself", async ({ context, page, externalRequests }) => {
     const [, url, serve] = PAGES[0];

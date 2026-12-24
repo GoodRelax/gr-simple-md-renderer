@@ -4,12 +4,14 @@ import { test as base, expect } from "@playwright/test";
  * Why: Both guards are automatic: they run for every test, named in its arguments or not, and stand before any beforeEach hook.
  * Why: externalRequests aborts every request whose origin is not the local test server inside the browser and records it, so nothing reaches a real host; the list must be empty at teardown.
  * Why: extraOrigins is the one narrow opening in that guard: a test that serves the page from its own loopback server (pausedServer.js) lets that origin through; any other origin than "http://127.0.0.1:<port>" throws, and the list is new for each test.
- * Why: pageProblems records console errors, uncaught page errors and CSP violations; the list must be empty at teardown.
- * Why: A test that checks a guard itself opts out with test.use({ allowExternalRequests: true }) or test.use({ allowPageProblems: true }) and checks the list on its own.
+ * Why: pageProblems records the console errors, uncaught errors and CSP violations of every page of the test's context; at teardown the list may hold only what allowPageProblems lists.
+ * Why: A test that causes an error lists the patterns of its texts, as in test.use({ allowPageProblems: { texts: [/^console\.error: Saving document \d+ failed:/] } }), so that any other error still fails it.
+ * Why: A test that checks the guard of the requests itself opts out with test.use({ allowExternalRequests: true }) and checks the list on its own.
  */
 export const test = base.extend({
   allowExternalRequests: [false, { option: true }],
-  allowPageProblems: [false, { option: true }],
+  // Why: Playwright takes an option that is a list of two for a value with its settings, so the list stands in an object.
+  allowPageProblems: [{ texts: [] }, { option: true }],
   extraOrigins: async ({}, use) => {
     const allowed = new Set();
     await use({
@@ -39,26 +41,30 @@ export const test = base.extend({
   ],
 
   pageProblems: [
-    async ({ page, allowPageProblems }, use) => {
+    async ({ context, allowPageProblems }, use) => {
       const problems = [];
-      page.on("console", (msg) => {
+      context.on("console", (msg) => {
         if (msg.type() === "error") problems.push(`console.error: ${msg.text()}`);
       });
-      page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
-      await page.exposeFunction("__e2eReportCspViolation", (text) => problems.push(text));
-      await page.addInitScript(() => {
+      context.on("weberror", (webError) => problems.push(`pageerror: ${webError.error().message}`));
+      await context.exposeFunction("__e2eReportCspViolation", (text) => problems.push(text));
+      await context.addInitScript(() => {
         document.addEventListener("securitypolicyviolation", (e) => {
           window.__e2eReportCspViolation(`csp: ${e.violatedDirective} blocked ${e.blockedURI}`);
         });
       });
       await use(problems);
-      if (!allowPageProblems) expect(problems, "console errors, page errors, CSP violations").toEqual([]);
+      const isAllowed = (problem) => allowPageProblems.texts.some((pattern) => pattern.test(problem));
+      expect(problems.filter((problem) => !isAllowed(problem)), "console errors, page errors, CSP violations").toEqual([]);
     },
     { auto: true },
   ],
 });
 
 export { expect };
+
+// Why: Chromium writes each load that the guard of the requests aborts to the console; the other browsers write nothing.
+export const BLOCKED_LOAD = /^console\.error: Failed to load resource: net::ERR_BLOCKED_BY_CLIENT\b/;
 
 /**
  * Summary: The function shall drop one file onto the page as a file manager does, by a drop event on the document whose DataTransfer carries a File.
