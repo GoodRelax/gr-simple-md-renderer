@@ -226,42 +226,120 @@ test("INV-116 (4) should print the words typed in a block that is still open whe
   await expect(editor).toHaveCount(0);
 });
 
-test("INV-116 (4) should show the wait for a picture, and open no print window when another document came during it", async ({ page }) => {
+/**
+ * Summary: The function shall open a document whose picture does not arrive before release() is called, start its print, and return when the page shows the wait.
+ * @param text - goes before the picture
+ */
+async function startPrintWithSlowPicture(page, text) {
   await page.addInitScript(() => {
-    window.__e2ePrints = 0;
-    window.print = () => (window.__e2ePrints += 1);
+    window.__e2ePrints = [];
+    window.print = () => {
+      window.dispatchEvent(new Event("beforeprint"));
+      window.__e2ePrints.push({ at: performance.now(), text: [...document.querySelectorAll("#preview .grsmd-paper-text")].map((el) => el.textContent).join() });
+      window.dispatchEvent(new Event("afterprint"));
+    };
   });
-  let answer = () => {};
-  const asked = new Promise((resolve) => (answer = resolve));
   let release = () => {};
   const released = new Promise((resolve) => (release = resolve));
   await page.route("**/slow.png", async (route) => {
-    answer();
     await released;
-    await route.fulfill({ contentType: "image/png", body: Buffer.from(ONE_PIXEL, "base64") });
+    await route.fulfill({ contentType: "image/png", body: Buffer.from(ONE_PIXEL, "base64") }).catch(() => {}); // Why: The page can have closed, or have left the picture, by then.
   });
+  page.once("dialog", (dialog) => dialog.accept());
   await page.goto("/");
-  await dropFile(page, { name: "first.md", text: "First document.\n\n![slow](slow.png)\n" });
-  page.on("dialog", (dialog) => dialog.accept());
+  await dropFile(page, { name: "first.md", text: `${text}\n\n![slow](slow.png)\n` });
   await page.locator("#preview .external-image-placeholder").click(); // Why: The image has a server, so it waits for the consent.
-  await asked;
   await page.locator("#editBtn").click();
-  const saveAs = page.locator("#paletteSaveAs");
   const choosePaper = async () => {
-    await saveAs.click();
+    await page.locator("#paletteSaveAs").click();
     await page.locator("#paletteSaveAsMenu").getByRole("button", { name: ".pdf" }).click();
     await page.locator("#palettePaperMenu").getByRole("button", { name: "A4 portrait" }).click();
   };
+  const pressedAt = await page.evaluate(() => performance.now());
   await choosePaper();
-  await expect(saveAs).toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#paletteSaveAs")).toHaveAttribute("aria-busy", "true");
+  return { release, choosePaper, pressedAt, prints: () => page.evaluate(() => window.__e2ePrints) };
+}
+
+test("INV-116 (4) should open no print window when another document came during the wait", async ({ page }) => {
+  const { release, choosePaper, prints } = await startPrintWithSlowPicture(page, "First document.");
   await dropFile(page, { name: "second.md", text: "Second document.\n" });
   await expect(page.locator("#preview")).toContainText("Second document.");
   release();
+  const saveAs = page.locator("#paletteSaveAs");
   await expect(saveAs).not.toHaveAttribute("aria-busy");
-  expect(await page.evaluate(() => window.__e2ePrints)).toBe(0); // Why: The mark of the wait goes right before the window opens, so one read is enough.
-  if (!(await saveAs.isVisible())) await page.locator("#editBtn").click();
+  expect(await prints()).toEqual([]); // Why: The mark of the wait goes right before the window opens, so one read is enough.
+  await expect(async () => {
+    if (!(await saveAs.isVisible())) await page.locator("#editBtn").click();
+    await expect(saveAs).toBeVisible({ timeout: 500 });
+  }).toPass();
   await choosePaper();
-  await expect.poll(() => page.evaluate(() => window.__e2ePrints)).toBe(1);
+  await expect.poll(async () => (await prints()).length).toBe(1);
+});
+
+for (const isAnswered of [true, false]) {
+  test(`INV-116 (4) should keep every letter typed in a block that was opened during the wait, and print it once, when the picture ${isAnswered ? "arrives late" : "never arrives"}`, async ({ page }) => {
+    const { release, pressedAt, prints } = await startPrintWithSlowPicture(page, "A paragraph.");
+    const dialogs = [];
+    page.on("dialog", (dialog) => {
+      dialogs.push(dialog.message());
+      void dialog.dismiss();
+    });
+    await page.locator("#preview p", { hasText: "A paragraph." }).click();
+    const editor = page.locator("#preview textarea.md-block-editor");
+    await editor.press("Control+End");
+    const typed = " Iced cold drinks: feel free"; // Why: Each letter that is a shortcut of the page (INV-14) would act on the page if the editor closed.
+    await page.keyboard.type(typed, { delay: 20 });
+    if (isAnswered) release();
+    let more = "";
+    await expect(async () => {
+      await page.keyboard.type(" decline", { delay: 20 });
+      more += " decline";
+      expect(await prints()).toHaveLength(1);
+    }).toPass({ timeout: 10_000, intervals: [50] });
+    await page.keyboard.type(" END");
+    await expect(editor).toHaveValue(`A paragraph.${typed}${more} END`);
+    const [print] = await prints();
+    expect(print.text).toContain(typed.trim());
+    expect(print.at - pressedAt).toBeLessThan(6000); // Why: 5 s after the press, with the time that the test takes for its two presses before.
+    await expect(page.locator("#paletteSaveAs")).not.toHaveAttribute("aria-busy");
+    expect(await prints()).toHaveLength(1); // Why: Without the mark of the wait no second window can come any more, so one read is enough.
+    await expect(page.locator("body")).not.toHaveClass(/dark/);
+    expect(dialogs).toEqual([]);
+  });
+}
+
+test("FS-14 should leave the focus and the caret in an open editor through a real print", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium prints to a PDF here");
+  await page.goto("/");
+  await renderMarkdown(page, "A paragraph.\n");
+  await page.locator("#editBtn").click();
+  await page.locator("#preview p").click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" one");
+  await page.pdf({ preferCSSPageSize: true });
+  await page.keyboard.type(" decided");
+  await expect(page.locator("#preview textarea.md-block-editor")).toHaveValue("A paragraph. one decided");
+});
+
+test("INV-139 should leave a zoomed diagram where the user moved it when a dark screen is printed", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, `\`\`\`mermaid\nflowchart LR\n${Array.from({ length: 14 }, (_, i) => `  N${i}[Step ${i}] --> N${i + 1}[Step ${i + 1}]`).join("\n")}\n\`\`\`\n`);
+  await afterFullRender(page, () => page.keyboard.press("d"));
+  await settled(page);
+  const box = page.locator("#preview .mermaid");
+  await box.hover();
+  await page.keyboard.down("Control");
+  for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -200);
+  await page.keyboard.up("Control");
+  await expect.poll(() => box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(300);
+  await box.evaluate((el) => (el.scrollLeft = 300));
+  await putOnPaper(page, PAPER.portrait);
+  await expect.poll(() => box.evaluate((el) => el.scrollLeft)).toBe(0);
+  await page.emulateMedia({ media: "screen" });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await expect.poll(() => box.evaluate((el) => Math.round(el.scrollLeft))).toBe(300); // Why: Firefox rounds the place to its own pixels.
 });
 
 test("INV-116 (4) should open the print window on the chosen paper with every diagram drawn, and leave the paper to the user after it", async ({ page }) => {

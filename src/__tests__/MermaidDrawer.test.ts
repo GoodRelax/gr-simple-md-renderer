@@ -300,14 +300,17 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
 
   it("AT-MMF-34 (5.28.2 (11)) should leave out dates only where they would cover each other, and keep the lines of the grid", async () => {
     const drawer = open(real);
-    const axisOf = async (width: number) => {
-      const { content } = await drawer.draw("gantt\n  dateFormat YYYY-MM-DD\n  section S\n  T :a1, 2026-01-05, 90d", box, width, "light");
+    const axisOf = async (width: number, head = "", days = 90) => {
+      const { content } = await drawer.draw(`gantt\n  dateFormat YYYY-MM-DD\n${head}  section S\n  T :a1, 2026-01-06, ${days}d`, box, width, "light");
       const dates = [...(content as DocumentFragment).querySelectorAll(".grid text")].map((date) => Number(date.getAttribute("x")));
       return { dates, lines: content?.querySelectorAll(".grid line").length };
     };
     const [narrow, wide] = [await axisOf(375), await axisOf(1240)];
     expect(wide.dates).toHaveLength(wide.lines as number);
     expect(narrow.lines).toBe(wide.lines);
+    expect((await axisOf(375, "  tickInterval 1week\n", 8)).dates).toHaveLength(1);
+    const withTop = await axisOf(375, "  topAxis\n");
+    expect(withTop.dates).toEqual([...narrow.dates, ...narrow.dates]);
     expect(narrow.dates.length).toBeGreaterThan(1);
     expect(narrow.dates.length).toBeLessThan(wide.dates.length);
     expect(Math.min(...narrow.dates.slice(1).map((x, i) => x - narrow.dates[i]))).toBeGreaterThan(51); // Why: A date like 2026-01-11 is 51 px wide in the font of the axis.

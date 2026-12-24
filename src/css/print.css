@@ -95,9 +95,15 @@
     overflow-wrap: anywhere;
   }
 
-  /* The text of an open block editor, as a paragraph (paperEditors.ts) */
+  /* The text of an open block editor, as a paragraph (paperEditors.ts). The
+     editor itself keeps a box, because a browser takes the focus from an
+     element without one, and the user goes on typing after the print */
   .md-block-editor:has(+ .grsmd-paper-text) {
-    display: none;
+    position: absolute;
+    height: 0 !important;
+    min-height: 0 !important;
+    padding: 0;
+    opacity: 0;
   }
 
   .grsmd-paper-text {

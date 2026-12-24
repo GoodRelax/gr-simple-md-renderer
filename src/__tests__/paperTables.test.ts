@@ -32,7 +32,7 @@ beforeEach(() => {
     return ((this as HTMLTableElement).rows?.[0]?.cells.length ?? 0) * COLUMN_PX;
   });
   vi.spyOn(HTMLTableCellElement.prototype, "getBoundingClientRect").mockReturnValue({ width: COLUMN_PX } as DOMRect);
-  new PaperLayout(win as unknown as Window, [() => fitTablesToPaper(preview), () => showEditorsOnPaper(preview)]);
+  new PaperLayout(win as unknown as Window, { tables: () => fitTablesToPaper(preview), editors: () => showEditorsOnPaper(preview) });
 });
 
 afterEach(() => {
@@ -111,12 +111,55 @@ describe("the dates of a Gantt chart that is narrow (5.28.2 (11))", () => {
     expect(thinned(distance, (i) => `2026-01-1${i}`)).toEqual({ dates: left, lines: 10 });
   });
 
+  it("AT-PPR-14 should keep a date that stands alone, and thin the axis at the bottom and the one at the top each for itself", () => {
+    const axis = (y: number, places: number[]) => places.map((x) => `<g class="tick"><text x="${x}" y="${y}" font-size="10">2026-01-10</text></g>`).join("");
+    const keptOf = (ticks: string) => {
+      preview.innerHTML = `<svg><g class="grid">${ticks}</g></svg>`;
+      thinGanttDates(preview.querySelector("svg") as Element);
+      return [...preview.querySelectorAll("text")].map((date) => `${date.getAttribute("x")} ${date.getAttribute("y")}`);
+    };
+    expect(keptOf(axis(87, [100]))).toEqual(["100 87"]);
+    expect(keptOf(axis(87, [0, 39, 78]) + axis(47, [0, 39, 78]))).toEqual(["0 87", "78 87", "0 47", "78 47"]);
+    expect(keptOf(axis(87, [0, 80, 88, 160]))).toEqual(["0 87", "80 87", "160 87"]);
+  });
+
   it("AT-PPR-11 should count a Japanese letter as wide as two digits, and leave a chart without an axis as it is", () => {
     expect(thinned(40, (i) => `${i}\u67088\u65e5`).dates).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(thinned(40, (i) => `2026\u5e741\u6708${i}\u65e5`).dates).toEqual([0, 2, 4, 6, 8]);
     preview.innerHTML = "<svg><text>none</text></svg>";
     thinGanttDates(preview.querySelector("svg") as Element);
     expect(preview.textContent).toBe("none");
+  });
+});
+
+describe("the preparations for the paper (FS-14)", () => {
+  it("AT-PPR-12 should leave no trace of two prints that start before one of them ends", () => {
+    preview.innerHTML = `${table(8)}<div class="md-block"><textarea class="md-block-editor"></textarea></div>`;
+    const before = preview.innerHTML;
+    win.dispatchEvent(new Event("beforeprint"));
+    win.dispatchEvent(new Event("beforeprint"));
+    expect(preview.querySelectorAll(".grsmd-paper-text")).toHaveLength(1);
+    win.dispatchEvent(new Event("afterprint"));
+    expect(preview.innerHTML).toBe(before);
+  });
+
+  it("AT-PPR-13 should prepare, and take back, the other parts when one throws, and tell the console the error's name only (CON-03)", () => {
+    const told = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fail = () => {
+      throw new TypeError("text of the document");
+    };
+    const [prepared, back] = [vi.fn(), vi.fn()];
+    const own = new EventTarget();
+    const keep = () => {
+      prepared();
+      return back;
+    };
+    new PaperLayout(own as unknown as Window, { first: fail, second: keep, third: () => fail, fourth: keep });
+    own.dispatchEvent(new Event("beforeprint"));
+    own.dispatchEvent(new Event("afterprint"));
+    expect([prepared.mock.calls.length, back.mock.calls.length]).toEqual([2, 2]);
+    expect(told.mock.calls).toEqual(["first", "third"].map((part) => [`Making ${part} ready for the paper, or taking that back, failed:`, "TypeError"]));
+    told.mockRestore();
   });
 });
 
@@ -140,7 +183,7 @@ describe("print.css (FS-14)", () => {
   it("AT-PPR-04 should name the class and the property that paperTables.ts gives the tables", () => {
     expect(css).toContain(`.${PAPER_TABLE_CLASS} `);
     expect(css).toContain(`min-width: var(${PAPER_COLUMN_PROPERTY}, 0)`);
-    expect(css).toMatch(/\.md-block-editor:has\(\+ \.grsmd-paper-text\)\s*\{\s*display:\s*none/);
+    expect(css).toMatch(/\.md-block-editor:has\(\+ \.grsmd-paper-text\)\s*\{[^}]*height:\s*0 !important/);
   });
 
   it("AT-PPR-05 should leave the size and the margins of the paper to the user (PB-8), and the screen as it is", () => {

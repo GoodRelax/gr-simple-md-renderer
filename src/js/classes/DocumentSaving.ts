@@ -84,7 +84,7 @@ export default class DocumentSaving {
   /**
    * Spec: INV-116.
    * Summary: The method shall take the open edits into the document as Save as does, for a print.
-   * Why: The print asks again after a wait, where no turn of the queue runs any more, so the method is an entry of its own.
+   * Why: The print calls it from its own asynchronous work, which must not depend on a turn of the queue that runs by chance, so the method is an entry of its own.
    * @returns false when the user keeps the text of #editor out; it rejects when an edit cannot be committed, which then stays open
    * @purity non-pure
    */

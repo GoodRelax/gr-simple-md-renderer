@@ -413,10 +413,13 @@ describe("AT-MMD-04 the drawn diagrams on paper (INV-139)", () => {
     waiting.className = "mermaid mermaid-loading";
     preview.append(waiting);
 
+    box.scrollLeft = 300;
     const back = renderer.showOnPaper(true, 700);
+    box.scrollLeft = 0; // Why: The browser does so, because the picture of the paper is not zoomed.
     expect(box.textContent).toBe("flowchart TD light");
     expect([draw.mock.calls.length, waiting.childNodes.length]).toEqual([2, 0]);
     back();
+    expect(box.scrollLeft).toBe(300);
     expect(box.firstElementChild).toBe(picture);
     expect(box.textContent).toBe("flowchart TD dark");
   });

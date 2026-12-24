@@ -17,7 +17,6 @@ let output: PdfOutput;
 function fakeSteps() {
   return {
     takeEditsIn: vi.fn(async () => true),
-    documentText: vi.fn(() => "text"),
     shownDocument: vi.fn((): unknown => 1),
     rendered: vi.fn(async () => {}),
     drawAllDiagrams: vi.fn(async () => {}),
@@ -126,15 +125,30 @@ describe("PdfOutput (INV-116)", () => {
     expect(papers).toEqual([]);
   });
 
-  it("AT-PDF-10 should take in a block that was opened during the wait, and wait for its render, before the window opens", async () => {
-    const second = deferred<void>();
-    steps.documentText.mockReturnValueOnce("text").mockReturnValue("text typed in the wait");
-    steps.rendered.mockResolvedValueOnce().mockReturnValueOnce(second.promise);
+  it("AT-PDF-10 should leave an editor that was opened during the wait alone, and wait for the drawing of a block that was closed during it", async () => {
+    const image = imageToCome();
+    const closing = deferred<void>();
     void output.print("A3 landscape");
     await vi.advanceTimersByTimeAsync(100);
-    expect([steps.takeEditsIn.mock.calls.length, papers]).toEqual([2, []]);
-    second.resolve();
+    steps.rendered.mockReturnValue(closing.promise);
+    image.complete = true;
     await vi.advanceTimersByTimeAsync(100);
+    expect(papers).toEqual([]);
+    closing.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(papers).toEqual([A3]);
+    expect(steps.takeEditsIn).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["rendered", "drawAllDiagrams"] as const)("AT-PDF-19 should open the window once, 5 s after the press at the latest, when %s does not end", async (step) => {
+    imageToCome();
+    steps[step].mockReturnValue(new Promise(() => {}));
+    void output.print("A3 landscape");
+    await vi.advanceTimersByTimeAsync(LIMIT_MS - 1);
+    expect(papers).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(papers).toEqual([A3]);
+    await vi.advanceTimersByTimeAsync(LIMIT_MS * 3);
     expect(papers).toEqual([A3]);
   });
 

@@ -176,7 +176,6 @@ nearView?.setListener(() => orchestrator.drawNearDiagrams());
 // Spec: INV-116.
 const pdfOutput = new PdfOutput(window, elements.preview, CONFIG.plantuml.imageLoadTimeout, {
   takeEditsIn: () => ui.saving.takeEditsIn(),
-  documentText: () => orchestrator.getBody(),
   shownDocument: () => (orchestrator.isCodeViewActive() ? null : orchestrator.getDocumentId()),
   rendered: () => orchestrator.rendered(),
   drawAllDiagrams: () => orchestrator.drawAllDiagrams(),
@@ -186,11 +185,11 @@ const pdfOutput = new PdfOutput(window, elements.preview, CONFIG.plantuml.imageL
 // Spec: FS-14, INV-132 (6), INV-139.
 // Why: Firefox lays out the paper right after the event, so each of these ends before it returns.
 // Why: pdfOutput hears the start of a print first, so it knows then whether the paper is its own.
-new PaperLayout(window, [
-  () => orchestrator.showDiagramsForPaper(pdfOutput.textWidthPx()),
-  () => fitTablesToPaper(elements.preview),
-  () => showEditorsOnPaper(elements.preview),
-]);
+new PaperLayout(window, {
+  "the diagrams": () => orchestrator.showDiagramsForPaper(pdfOutput.textWidthPx()),
+  "the tables": () => fitTablesToPaper(elements.preview),
+  "the open editors": () => showEditorsOnPaper(elements.preview),
+});
 
 // Spec: INV-119.
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");

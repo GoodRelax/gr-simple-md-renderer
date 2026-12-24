@@ -162,18 +162,23 @@ export default class MermaidRenderer implements MermaidDrawingPort {
     };
     const screenWidth = parseFloat(getComputedStyle(this.preview).width);
     /** @purity semi-pure-mutable */
-    const places = [...this.preview.querySelectorAll<HTMLElement>(".mermaid")].filter(isToRedraw).map((box) => ({ box, width: textWidthPx - (screenWidth - box.getBoundingClientRect().width) }));
-    const swaps: Array<{ screen: Element; paper: Element }> = [];
-    for (const { box, width } of places) {
+    const places = [...this.preview.querySelectorAll<HTMLElement>(".mermaid")].filter(isToRedraw).map((box) => ({ box, left: box.scrollLeft, top: box.scrollTop, width: textWidthPx - (screenWidth - box.getBoundingClientRect().width) }));
+    const swaps: Array<() => void> = [];
+    for (const { box, left, top, width } of places) {
       const screen = box.querySelector(":scope > svg");
       const paper = this._drawnForPaper(box, width);
       if (!screen || !paper) continue;
       screen.replaceWith(paper);
-      swaps.push({ screen, paper });
+      /** @purity non-pure */
+      const swapBack = () => {
+        paper.replaceWith(screen);
+        Object.assign(box, { scrollLeft: left, scrollTop: top }); // Why: The picture of the paper is not zoomed, so the box lost the place that the user moved a zoomed one to.
+      };
+      swaps.push(swapBack);
     }
     /** @purity non-pure */
     return () => {
-      for (const { screen, paper } of swaps) paper.replaceWith(screen);
+      for (const swapBack of swaps) swapBack();
     };
   }
 

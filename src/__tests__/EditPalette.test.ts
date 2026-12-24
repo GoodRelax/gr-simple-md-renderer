@@ -1064,6 +1064,15 @@ describe("EditPalette code mode (SC-27, INV-85)", () => {
     expect(saveAsMenu.hidden).toBe(false);
   });
 
+  it("AT-PDF-20 (INV-116 (3-b)) should say on [Save as] that its choice is open while the papers show", () => {
+    palette.show();
+    press(btn("paletteSaveAs"));
+    press(document.querySelector('.edit-palette-popover button[title=".pdf"]') as HTMLElement);
+    expect(btn("paletteSaveAs").getAttribute("aria-expanded")).toBe("true");
+    press(document.querySelector('.edit-palette-popover button[title="A4 portrait"]') as HTMLElement);
+    expect(btn("paletteSaveAs").getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("AT-PDF-15 (INV-116 (4-d)) should mark [Save as] as busy while the print window is still to come", () => {
     palette.showWaiting(true);
     expect(btn("paletteSaveAs").getAttribute("aria-busy")).toBe("true");

@@ -14,7 +14,6 @@ const pageRule = (size: string) => `@page { size: ${size}; }`;
 /** Summary: The type shall hold what the class asks of the application; takeEditsIn settles with false when an edit stays open. */
 type PrintSteps = {
   takeEditsIn: () => Promise<boolean>;
-  documentText: () => string;
   shownDocument: () => unknown;
   rendered: () => Promise<void>;
   drawAllDiagrams: () => Promise<void>;
@@ -38,7 +37,7 @@ export default class PdfOutput {
   declare _isOwnPrint: boolean;
 
   /**
-   * @param waitLimitMs - how long the pictures of the document may hold the print window
+   * @param waitLimitMs - how long after the press the print window opens at the latest
    * @purity non-pure
    */
   constructor(win: Window, preview: HTMLElement, waitLimitMs: number, steps: PrintSteps) {
@@ -56,7 +55,7 @@ export default class PdfOutput {
 
   /**
    * Spec: INV-116 (4).
-   * Summary: The method shall open the window when the document is ready, on the paper chosen last, and not at all when another document came or an edit stayed open.
+   * Summary: The method shall open the window when the document is ready, on the paper chosen last, and not at all when another document came or the edit of the press stayed open.
    * @param size - as the CSS descriptor size names it, e.g. "A4 landscape"
    * @purity non-pure
    */
@@ -81,24 +80,26 @@ export default class PdfOutput {
   }
 
   /**
-   * Why: The user can open a block or another document while the pictures arrive, so both are looked at again right before the window opens.
-   * @returns true: the whole document is ready for the paper
+   * Summary: The method shall take in the edit that is open at the press, and then wait for the document until the time is over.
+   * Why: The user can go on typing during the wait, so an editor opened then stays open; its text goes onto the paper from there (paperEditors.ts).
+   * @returns true: the document of the press is still there, ready for the paper as far as the time allowed
    * @purity non-pure
    */
   async _prepare(): Promise<boolean> {
+    const end = performance.now() + this._waitLimitMs;
     if (!(await this._steps.takeEditsIn())) return false;
     const chosen = this._steps.shownDocument();
-    for (;;) {
-      await this._steps.rendered();
-      await this._steps.drawAllDiagrams();
-      await this._picturesArrived();
-      if (this._steps.shownDocument() !== chosen) return false;
-      const waitedFor = this._steps.documentText();
-      if (!(await this._steps.takeEditsIn())) return false;
-      if (this._steps.documentText() === waitedFor) break;
-    }
-    await this._steps.rendered(); // Why: A block that was open without a change shows its own content again.
-    return true;
+    const timeOver = new Promise((go) => setTimeout(go, end - performance.now()));
+    await Promise.race([this._documentReady(end), timeOver]);
+    return this._steps.shownDocument() === chosen;
+  }
+
+  /** @purity non-pure */
+  async _documentReady(end: number): Promise<void> {
+    await this._steps.rendered();
+    await this._steps.drawAllDiagrams();
+    await this._picturesArrived(end);
+    await this._steps.rendered(); // Why: The user can close an editor during the wait, and its block is drawn after that.
   }
 
   /**
@@ -127,15 +128,14 @@ export default class PdfOutput {
   }
 
   /**
-   * Summary: The method shall settle when every picture that the paper shows has arrived or failed, or when the time is over.
+   * Summary: The method shall settle when every picture that the paper shows has arrived or failed, or at the time given.
    * Why: The browser gets a lazy image only when it comes near the screen, so the ones far away are asked for here.
    * @purity non-pure
    */
-  async _picturesArrived(): Promise<void> {
+  async _picturesArrived(end: number): Promise<void> {
     const lazy = this._missingImages().filter((img) => img.loading === "lazy");
     const back = lazy.map((img) => holdAttribute(img, "loading"));
     for (const img of lazy) img.loading = "eager";
-    const end = performance.now() + this._waitLimitMs;
     while (this._arePicturesMissing() && performance.now() < end) await new Promise((go) => setTimeout(go, LOOK_EVERY_MS));
     for (const step of back) step();
   }
