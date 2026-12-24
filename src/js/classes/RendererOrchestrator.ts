@@ -1160,9 +1160,12 @@ export default class RendererOrchestrator implements LibraryHost {
   undoLastCommit(): Promise<void> {
     const current = this._currentModel;
     if (!current || this._undoModels.length === 0) return Promise.resolve();
-    const previous = this._undoModels.pop() as MarkdownBlockModel;
-    this._redoModels.push(current);
-    return this._restoreModel(previous, current);
+    /** @purity non-pure */
+    const record = () => {
+      this._undoModels.pop();
+      this._redoModels.push(current);
+    };
+    return this._restoreModel(this._undoModels.at(-1) as MarkdownBlockModel, current, record);
   }
 
   /**
@@ -1172,9 +1175,12 @@ export default class RendererOrchestrator implements LibraryHost {
   redoLastCommit(): Promise<void> {
     const current = this._currentModel;
     if (!current || this._redoModels.length === 0) return Promise.resolve();
-    const next = this._redoModels.pop() as MarkdownBlockModel;
-    this._undoModels.push(current);
-    return this._restoreModel(next, current);
+    /** @purity non-pure */
+    const record = () => {
+      this._redoModels.pop();
+      this._undoModels.push(current);
+    };
+    return this._restoreModel(this._redoModels.at(-1) as MarkdownBlockModel, current, record);
   }
 
   /**
@@ -1314,9 +1320,10 @@ export default class RendererOrchestrator implements LibraryHost {
    * Summary: The method shall make a recorded model current again (Undo or Redo), numbered from the current counter so no id comes back, with the partial render.
    * Summary: The anchor shall be the first block that comes back, or, when only blocks go, the block that now takes the place of the first one gone, or, for a replace, the block of _heldPairNow.
    * @param left - the record of the model that goes, for the way back
+   * @param record - moves the two models between the records, once the body is the recorded one
    * @purity non-pure
    */
-  _restoreModel(recorded: MarkdownBlockModel, left: MarkdownBlockModel): Promise<void> {
+  _restoreModel(recorded: MarkdownBlockModel, left: MarkdownBlockModel, record: () => void): Promise<void> {
     const current = this._currentModel as MarkdownBlockModel;
     const restored = recorded.withNextBlockId(this._nextBlockId);
     const restoredBlocks = restored.getBlocks();
@@ -1325,7 +1332,7 @@ export default class RendererOrchestrator implements LibraryHost {
       const [shownId, comingId] = this._heldPairNow(pair, current, restored);
       this._heldPairs.set(left, [comingId, shownId]);
       const scroll = this._captureElementAnchor(this.markdownRenderer.getBlockElement(shownId) ?? this.markdownRenderer.getBlockElement(comingId));
-      return this._applyChange(current, { model: restored, isChanged: true, anchorBlockId: comingId }, { scroll, anchorBlockId: comingId, force: true });
+      return this._applyChange(current, { model: restored, isChanged: true, anchorBlockId: comingId }, { scroll, anchorBlockId: comingId, record, force: true });
     }
     let index = restoredBlocks.findIndex((b) => current.findIndexById(b.id) < 0);
     if (index < 0) {
@@ -1343,7 +1350,7 @@ export default class RendererOrchestrator implements LibraryHost {
     }
     const scroll = this._captureElementAnchor(element);
     const change = { model: restored, isChanged: true, anchorBlockId };
-    return this._applyChange(current, change, { scroll, anchorBlockId, force: true });
+    return this._applyChange(current, change, { scroll, anchorBlockId, record, force: true });
   }
 
   /**

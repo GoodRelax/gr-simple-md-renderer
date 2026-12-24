@@ -281,6 +281,34 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     expect(t.orchestrator.canUndo()).toBe(true);
   });
 
+  // Why: Undo took the version out of its record first, so an error on the way took the text of a Redo away for good (RVF-99).
+  it.each([
+    ["the ids of the blocks", (_t: ReturnType<typeof setup>) => vi.spyOn(MarkdownBlockModel.prototype, "withNextBlockId")],
+    ["the place on screen", (t: ReturnType<typeof setup>) => vi.spyOn(t.scrollManager, "captureAnchor")],
+    ["the body", (_t: ReturnType<typeof setup>) => vi.spyOn(MarkdownBlockModel.prototype, "toBody")],
+  ] as [string, (t: ReturnType<typeof setup>) => Mock][])("AT-ORC-44 (INV-48) should lose no version of undo and redo when %s cannot be worked out", async (_what, spyOn) => {
+    const t = await loaded();
+    await t.orchestrator.commitBlock(t.idOf("A"), "A2");
+    await t.orchestrator.commitBlock(t.idOf("C"), "C2");
+    const bodies = ["A2\n\nB\n\nC2\n", "A2\n\nB\n\nC\n", "A\n\nB\n\nC\n"];
+    const failing = () => {
+      throw new Error("mistake in the program");
+    };
+    spyOn(t).mockImplementationOnce(failing);
+    expect(() => t.orchestrator.undoLastCommit()).toThrow();
+    const seen = [t.orchestrator.getBody()];
+    await t.orchestrator.undoLastCommit();
+    seen.push(t.orchestrator.getBody());
+    await t.orchestrator.undoLastCommit();
+    seen.push(t.orchestrator.getBody());
+    expect(seen).toEqual(bodies);
+    spyOn(t).mockImplementationOnce(failing);
+    expect(() => t.orchestrator.redoLastCommit()).toThrow();
+    await t.orchestrator.redoLastCommit();
+    await t.orchestrator.redoLastCommit();
+    expect([t.orchestrator.getBody(), t.orchestrator.canRedo()]).toEqual([bodies[0], false]);
+  });
+
   it("AT-ORC-09b should keep at most CONFIG.edit.undoMaxSteps units, the oldest going first", async () => {
     expect(CONFIG.edit.undoMaxSteps).toBe(30);
     const t = await loaded("A0\n");
