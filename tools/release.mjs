@@ -1,12 +1,14 @@
 // Spec: 1.7.
-// Summary: node tools/release.mjs shall write the version (now, UTC, whole seconds) into the files of WRITTEN_FILES, build docs/index.html, copy it to RELEASE_FILE and print the commands the owner runs (M3).
-// Why: Nothing is committed, tagged, pushed or uploaded, because the owner runs those commands; the tool prints them.
+// Summary: node tools/release.mjs shall write the version (now, UTC, whole seconds) into the files of WRITTEN_FILES, build docs/index.html, make the beta of the same build, copy the build to RELEASE_FILE and print the commands of the rest (M3).
+// Why: Nothing is committed, tagged, pushed or uploaded, because people run those commands; the tool prints them.
+// Why: main takes a pull request only, so the version is written on the branch of that pull request, and the owner tags main after the merge.
 
 import { execFileSync, execSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { BETA_FILE, writeBeta } from "./buildBeta.mjs";
 import { compactOf, isCompact, separatedOf, separatedOfEpochSeconds } from "./version.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -22,8 +24,14 @@ export const README_VERSION_EN = /^Version `(\d{8}T\d{6}Z)` \(tag `Release-(\d{8
 export const README_VERSION_JA = /^\u30d0\u30fc\u30b8\u30e7\u30f3 `(\d{8}T\d{6}Z)`\uff08\u30bf\u30b0 `Release-(\d{8}T\d{6}Z)`\uff09$/m;
 export const CHANGELOG_VERSION = /^## \[(\d{8}T\d{6}Z)\] - (\d{4}-\d{2}-\d{2})$/m;
 export const CHANGELOG_UNRELEASED = /^## \[Unreleased\]$/m;
-export const RELEASE_BRANCH = "main";
-export const WRITTEN_FILES = ["package.json", "package-lock.json", "CHANGELOG.md", "README.md", "docs/index.html"];
+/** Why: .github/workflows/pr-source-branch.yml lets a pull request into main from develop, hotfix/* and beta/* only, and develop holds PRIVATE_FOLDER. */
+const RELEASE_BRANCHES = /^(?:beta\/release-|hotfix\/)[\w.-]+$/;
+const MAIN = "origin/main";
+/** Why: The records of the work stay in develop and never go into main (owner ruling JGQA RG1 = a, 2026-12-22). */
+export const PRIVATE_FOLDER = "records";
+const PRODUCTION = "docs/index.html";
+const BETA = `docs/${BETA_FILE}`;
+export const WRITTEN_FILES = ["package.json", "package-lock.json", "CHANGELOG.md", "README.md", PRODUCTION, BETA];
 /** Summary: The text shall say what to run when the tool stopped after writing (it never undoes files itself). */
 export const RESTORE_HINT = `restore with: git checkout -- ${WRITTEN_FILES.join(" ")}  (then run the tool again)`;
 
@@ -34,9 +42,69 @@ export const RESTORE_HINT = `restore with: git checkout -- ${WRITTEN_FILES.join(
  * @purity pure
  */
 export function checkReleaseBranch(branch) {
-  if (branch === RELEASE_BRANCH) return null;
+  if (RELEASE_BRANCHES.test(branch)) return null;
   const name = branch === "" ? "a detached HEAD" : `branch "${branch}"`;
-  return `release: run this on ${RELEASE_BRANCH} (after merging develop), not on ${name}`;
+  return `release: run this on the branch of the pull request into main (beta/release-<date> made from develop, or hotfix/<name> made from main), not on ${name}`;
+}
+
+/**
+ * Spec: 1.7.4.
+ * Summary: The function shall return the commands to run after the tool, in their order, under the person who runs them.
+ * Why: The merge of main back into develop would take PRIVATE_FOLDER away there too, so that merge puts back the one develop has before it is committed.
+ * @param {{version: string, branch: string}} release  version: compact form
+ * @returns {{title: string, commands: string[]}[]}
+ * @purity pure
+ */
+export function commandsAfter({ version, branch }) {
+  const tag = `${TAG_PREFIX}${version}`;
+  return [
+    {
+      title: "The coordinator opens the pull request, with the owner's OK (spec 1.7.4, step 4; test-records/ is spec 1.8.2):",
+      commands: [
+        `git rm -r --quiet --ignore-unmatch ${PRIVATE_FOLDER}`,
+        `git add ${WRITTEN_FILES.join(" ")} test-records/${version}`,
+        `git commit -m "Release ${version}"`,
+        `git ls-tree -r --name-only HEAD ${PRIVATE_FOLDER}  # must print nothing`,
+        `git push origin ${branch}`,
+        `gh pr create --base main --head ${branch} --title "Release ${version}" --body "See CHANGELOG.md"`,
+      ],
+    },
+    {
+      title: "The owner merges the pull request with a merge commit, and then runs (step 5):",
+      commands: [
+        "git fetch origin",
+        `git diff --stat origin/${branch} ${MAIN}  # must print nothing: main holds what was built`,
+        `git tag ${tag} ${MAIN}`,
+        `git push origin ${tag}`,
+        `gh release create ${tag} ${RELEASE_FILE} --title "${tag}" --notes "See CHANGELOG.md"`,
+      ],
+    },
+    {
+      title: `The coordinator brings main into develop, and keeps ${PRIVATE_FOLDER}/ there (step 6; a conflict in ${PRIVATE_FOLDER}/ goes with the third line):`,
+      commands: [
+        "git switch develop",
+        `git merge --no-ff --no-commit ${MAIN}`,
+        `git checkout HEAD -- ${PRIVATE_FOLDER}`,
+        `git commit -m "Merge main (${tag}) into develop"`,
+        `git diff --stat HEAD^1 HEAD -- ${PRIVATE_FOLDER}  # must print nothing`,
+        "git push origin develop",
+      ],
+    },
+  ];
+}
+
+/**
+ * Spec: 1.7.4.
+ * Why: main could hold a commit (a hotfix, a beta) that the branch does not, and then main would not be what was built and tested.
+ * @purity non-pure
+ */
+function isMainInBranch() {
+  try {
+    execFileSync("git", ["merge-base", "--is-ancestor", MAIN, "HEAD"], { cwd: ROOT, stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -148,6 +216,10 @@ function main() {
     process.stderr.write("release: the working tree has changes; commit or remove them first\n");
     return 1;
   }
+  if (!isMainInBranch()) {
+    process.stderr.write(`release: this branch does not hold ${MAIN}; run "git fetch origin", merge main into develop, and make the branch again\n`);
+    return 1;
+  }
   const version = compactOf(separatedOfEpochSeconds(Math.floor(Date.now() / 1000)));
   if (!isCompact(version)) throw new Error(`bad version ${version}`);
   const newest = newestChangelogVersion(readFileSync(join(ROOT, "CHANGELOG.md"), "utf8"));
@@ -162,35 +234,29 @@ function main() {
     rewrite("package.json", (text) => withPackageVersion(text, version, { lock: false }));
     rewrite("package-lock.json", (text) => withPackageVersion(text, version, { lock: true }));
     execSync("npm run build:release", { cwd: ROOT, stdio: "inherit" });
+    // Spec: 5.18.
+    // Why: The beta page stays public after a release, so it is made of the same build; an old one would keep the faults that this release fixes.
+    writeBeta(join(ROOT, PRODUCTION), join(ROOT, BETA));
   } catch (error) {
     process.stderr.write(`release: ${/** @type {Error} */ (error).message}\n${RESTORE_HINT}\n`);
     return 1;
   }
-  const built = readFileSync(join(ROOT, "docs/index.html"), "utf8");
+  const built = readFileSync(join(ROOT, PRODUCTION), "utf8");
   if (built.includes("Development build") || !built.includes(`>${separatedOf(version)}</time>`)) {
-    process.stderr.write(`release: docs/index.html does not carry the release version\n${RESTORE_HINT}\n`);
+    process.stderr.write(`release: ${PRODUCTION} does not carry the release version\n${RESTORE_HINT}\n`);
     return 1;
   }
   mkdirSync(join(ROOT, dirname(RELEASE_FILE)), { recursive: true });
-  copyFileSync(join(ROOT, "docs/index.html"), join(ROOT, RELEASE_FILE));
+  copyFileSync(join(ROOT, PRODUCTION), join(ROOT, RELEASE_FILE));
 
-  const tag = `${TAG_PREFIX}${version}`;
   process.stdout.write(
     [
       "",
       `version   ${version} (${separatedOf(version)})`,
-      `tag       ${tag}`,
+      `tag       ${TAG_PREFIX}${version}`,
       `file      ${RELEASE_FILE}`,
       `written   ${WRITTEN_FILES.join(", ")}`,
-      "",
-      "The owner runs (spec 1.7):",
-      `  git add ${WRITTEN_FILES.join(" ")}`,
-      `  git commit -m "Release ${version}"`,
-      "  git push origin main",
-      `  git tag ${tag}`,
-      `  git push origin ${tag}`,
-      `  gh release create ${tag} ${RELEASE_FILE} --title "${tag}" --notes "See CHANGELOG.md"`,
-      "  git switch develop && git merge main && git push origin develop",
+      ...commandsAfter({ version, branch }).flatMap(({ title, commands }) => ["", title, ...commands.map((command) => `  ${command}`)]),
       "",
     ].join("\n"),
   );

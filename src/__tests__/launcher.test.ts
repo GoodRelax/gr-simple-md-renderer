@@ -368,6 +368,24 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
     expect(existsSync(helpOf(dir))).toBe(false);
   }, RUN_TIMEOUT);
 
+  it.each(["a.md", "GRSMD.html"])("AT-LAUNCH-56 should stop with exit 1 before writing anything when another program holds %s open without sharing (FR-L35)", async (name) => {
+    const dir = setUp();
+    writeFileSync(join(dir, "a.md"), "# A\n");
+    const locked = join(dir, name);
+    const holder = spawn(shell, ["-NoProfile", "-Command", `$f = [IO.File]::Open('${locked}', 'Open', 'Read', 'None'); 'held'; Start-Sleep 20; $f.Close()`]);
+    const ended = new Promise((resolve) => holder.on("exit", resolve));
+    await new Promise<void>((resolve) => holder.stdout.on("data", (d) => String(d).includes("held") && resolve()));
+    try {
+      const result = run(shell, dir, ["a.md", "-NoStart", "-KeepSeconds", "0"]);
+      expect([result.status, result.stdout]).toEqual([1, ""]);
+      expect(result.stderr).toContain(`Open-Grsmd: Cannot read ${locked}: `); // Why: The reason after it is in the language of Windows.
+      expect([existsSync(tempOf(dir)), existsSync(helpOf(dir))]).toEqual([false, false]);
+    } finally {
+      holder.kill();
+      await ended;
+    }
+  }, RUN_TIMEOUT);
+
   it("AT-LAUNCH-12 should stop when GRSMD.html is not next to the script (FR-L05)", () => {
     const dir = setUp(null);
     writeFileSync(join(dir, "a.md"), "# A\n");

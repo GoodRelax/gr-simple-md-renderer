@@ -340,6 +340,8 @@
 
 **改訂:** 2026-12-24 — **PDF の 2 回目の点検の 7 つの指摘を直す (INV-116 (4-b)(4-e)(4-g)・INV-139 (3)・5.24.2・5.24.3・5.28.2 (11) の改め)。** 窓を待つ間に開いた編集欄を閉じない (前は、打つ途中で閉じ、続きの字がショートカットになった)。待つ時間は、押下から 5 秒までにする。日付が 1 つのガントチャートの日付を消さない。紙の準備は、1 つが失敗しても残りを動かす。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-24 — **リリースの手順を、main へ PR だけで入れる形に改める (1.7.3・1.7.4・1.7.5・1.8.2・5.18 の改め)。** 前の手順は、main の上でバージョンを書いて push した。GitHub の決まりは main への直の push を断る。`tools/release.mjs` は、PR を出す枝の上で動き、同じビルドからベータ版も作り、`records/` を main に入れず develop に残すコマンドを出す。**書いたファイルを基準にする (INV-24 (2) (新)。指摘の台帳の RVF-111):** 前は、Markdown の文書で、書いた後に基準を作る処理が例外を投げると、次の保存が、GRSMD の書いたファイルを「ほかのアプリかタブが書いた」と尋ねた。**見張り:** 内側の層が使える外の名を、許す名の一覧で見る (5.16.7)。中核に入れない部品に `@mermaid-js` の部品を足す。5.16 の表を、今のコードに合わせる。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -878,27 +880,32 @@ gr-simple-md-renderer/
 #### 1.7.3 ダウンロードと Release
 
 - ヘルプのボタンは `https://github.com/GoodRelax/gr-simple-md-renderer/releases/latest/download/GRSMD.html` へのリンクとする。GitHub が添付ファイルとして返すので、Pages・`file://` のどこで開いていても `GRSMD.html` として保存される **[要検証: PRT-L04]**。どのバージョンのヘルプからでも、配るのは最新の Release とする (develop の開発ビルドのヘルプからも同じ)。
-- **最初の Release:** Pages に出すのと同時か直後に、オーナーが `GRSMD.html` を添付した最初の Release を作る (1.7.4 の 4)。それまでボタンの行き先は見つからない (404)。ボタンは新しいタブで開くので、開いている文書からは離れない (CON-12)。
+- **最初の Release:** Pages に出すのと同時か直後に、オーナーが `GRSMD.html` を添付した最初の Release を作る (1.7.4 の 5)。それまでボタンの行き先は見つからない (404)。ボタンは新しいタブで開くので、開いている文書からは離れない (CON-12)。
 
 #### 1.7.4 リリースの手順 (調整役の裁定 D10、2026-10-23)
 
 | 段 | 何をする | 誰 |
 | --- | --- | --- |
 | 1 | main へのリリースを許可する | オーナー |
-| 2 | develop を main へ合流する | 調整役 (オーナーの許可) |
-| 3 | main の上で `npm audit --omit=dev` と `npm audit` を流す。どちらかが指摘を出せば、リリースを止め、指摘を台帳に書く (指摘の台帳の RVF-89)。続けて `node tools/release.mjs` を回す。今のブランチが main でなければ止まる。作業ツリーに変更があれば止まる。バージョンは今の UTC の秒とし、CHANGELOG のいちばん新しいバージョンより新しくなければ止まる。`package.json`・`package-lock.json`・CHANGELOG・README にバージョンを書き、`npm run build:release` で `docs/index.html` を作り、`output/release/GRSMD.html` に写す (`output/` は git の管理の外)。`docs/index.html` に "Development build" が残る、またはそのバージョンが無ければ止まる。最後に、打つコマンドを出す (自分では打たない) | 調整役 |
-| 4 | 3 が出したコマンドを打つ (コミットの `git add` に、テスト記録の `test-records/<バージョン>/` を足す。1.8.2): コミット、main の push、`git tag Release-…`、タグの push、`gh release create Release-… output/release/GRSMD.html` | オーナー (タグと Release は必ずオーナー) |
-| 5 | main を develop へ合流して develop を push する (バージョンのコミットを develop にも入れる) | 調整役 |
+| 2 | 枝を作る。(a) `git fetch origin` の後、`origin/main` が develop に入っていなければ、先に develop へ合流する。(b) develop の上でリリースの前の試験 (1.8.2) を終える。(c) `git switch -c beta/release-<日付> develop` で枝を作る。急ぎの直し (`hotfix/<名前>`) は main から枝を作り、段 3 から同じに進める | 調整役 (オーナーの許可) |
+| 3 | その枝の上で `npm audit --omit=dev` と `npm audit` を流す。どちらかが指摘を出せば、リリースを止め、指摘を台帳に書く (指摘の台帳の RVF-89)。続けて `node tools/release.mjs` を回す。道具は、枝の名が `beta/release-…` か `hotfix/…` でない時、作業ツリーに変更がある時、枝が `origin/main` を含まない時に止まる。バージョンは今の UTC の秒とし、CHANGELOG のいちばん新しいバージョンより新しくなければ止まる。`package.json`・`package-lock.json`・CHANGELOG・README にバージョンを書き、`npm run build:release` で `docs/index.html` を作り、同じビルドから `docs/grsmd-beta.html` を作り (5.18)、`output/release/GRSMD.html` に写す (`output/` は git の管理の外)。`docs/index.html` に "Development build" が残る、またはそのバージョンが無ければ止まる。最後に、段 4〜6 で打つコマンドを、打つ人ごとに出す (自分では打たない) | 調整役 |
+| 4 | 段 3 が出したコマンドで、`records/` を枝から外し、書いたファイルとテスト記録 (`test-records/<バージョン>/`。1.8.2) をコミットし、枝を push し、main への PR を出す。コミットの後に、枝が `records/` のファイルを持たないことを確かめる | 調整役 (オーナーの許可) |
+| 5 | PR を認めて、merge のコミットで main に入れる。`git fetch origin` の後、main の中身が枝の中身と同じであることを確かめる。main のコミットに `git tag Release-…` を打ち、タグを push し、`gh release create Release-… output/release/GRSMD.html` を打つ | オーナー (merge・タグ・Release は必ずオーナー) |
+| 6 | main を develop へ合流し、develop を push する (バージョンのコミットを develop にも入れる)。合流を、コミットの前で止め (`git merge --no-ff --no-commit origin/main`)、`git checkout HEAD -- records` で develop の `records/` を戻してから、コミットする | 調整役 |
+
+- main へは、PR だけで入れる。GitHub の決まり (ruleset。2026-12-24 に読んだ) は、main への直の push・強制の push・main の削除を断り、コードの持ち主の承認を 1 つ求め、最後に push した人の承認を数えない。だから、調整役が枝を push し、オーナーが承認する。
+- 枝の名は、`.github/workflows/pr-source-branch.yml` が main への PR に許す形 (`develop`・`hotfix/*`・`beta/*`) に合わせる。develop は `records/` を持つので、リリースの PR に使わない (オーナーの裁定 JGQA 問 RG1 = a、2026-12-22)。
+- 段 6 で `records/` を戻す理由: 枝で `records/` を消したので、そのまま合流すると、git は develop の `records/` も消す (2026-12-24 に写しで確かめた。8 ファイルのうち、変わっていない 7 ファイルが黙って消え、変わった 1 ファイルだけが衝突になる)。
 
 #### 1.7.5 機械と限界
 
 | # | 機械 | 止めるもの |
 | --- | --- | --- |
 | M1 | `vite.config.js` のプラグイン `buildVersion` (`transformIndexHtml`) | リリースのビルドで `package.json` のバージョンが無い・詰めた形でない。開発のビルドで HEAD の時刻を読めない。ヘルプのバージョンの置き場所 (`data-build-version`) が 2 つ (英と日に 1 つずつ) でない、置き場所に `data-build-kind="release"` と `"dev"` の見出しが 1 つずつ無い、空の `<time>` が 1 つ無い |
-| M2 | `src/__tests__/versions.test.ts` (AT-VER-01〜05) | バージョンを持つものが同じバージョンを指さない。形が違う。この節の外で形を書き直す (README・CHANGELOG・試験仕様・仕様のこの節の外) |
-| M3 | `tools/release.mjs` | バージョンを手で打つこと。"Development build" の入った `docs/index.html` をリリースすること。main 以外のブランチ (detached HEAD を含む) で回すこと。ファイルを書いた後に止まったときは、戻し方 (`git checkout -- package.json package-lock.json CHANGELOG.md README.md docs/index.html`) を示す (自分では戻さない) |
+| M2 | `src/__tests__/versions.test.ts` (AT-VER-01〜07) | バージョンを持つものが同じバージョンを指さない。形が違う。この節の外で形を書き直す (README・CHANGELOG・試験仕様・仕様のこの節の外) |
+| M3 | `tools/release.mjs` | バージョンを手で打つこと。"Development build" の入った `docs/index.html` をリリースすること。リリースの枝でない所 (main・develop・detached HEAD を含む) で回すこと。`origin/main` を含まない枝で回すこと。ファイルを書いた後に止まったときは、戻し方 (`git checkout -- package.json package-lock.json CHANGELOG.md README.md docs/index.html docs/grsmd-beta.html`) を示す (自分では戻さない) |
 
-形の変換と検査、ヘルプへの書き込みは `tools/version.mjs` に 1 つだけ置き、M1〜M3 が共に使う。**限界:** このリポジトリには CI が無い。M1・M2 は、誰かがビルド・試験を回したときだけ働く。「main で `tools/release.mjs` を回す」は手順で、機械では強制できない。
+形の変換と検査、ヘルプへの書き込みは `tools/version.mjs` に 1 つだけ置き、M1〜M3 が共に使う。**限界:** このリポジトリの CI は、main への PR の枝の名だけを見る。M1・M2 は、誰かがビルド・試験を回したときだけ働く。道具が出したコマンドを順に打つことは手順で、機械では強制できない。
 
 ### 1.8 テストの方針 (2026-12-14 追記。レビュー基準の R6 テスト記録と `@manual`。オーナーの裁定 JGQA 問 V5 = a)
 
@@ -929,9 +936,9 @@ gr-simple-md-renderer/
 手順 (1.7.4 の段と合わせる):
 
 1. 試験者は、リリースの前の試験を develop で回す。全件の実行の XML だけを記録に使う (ファイルを絞った実行も同じ名の XML を書き、前の XML を置き換える)。試験は XML を、試験を回した checkout の `output/test-results/` に書く。試験者は、ひな形の写しを同じフォルダーの `manual-test-record-ja.md` に置いて書く。試験者が手の試験を別の機械で回した時は、試験者が記録のファイルを調整役に渡す。
-2. 1.7.4 の段 3 で `tools/release.mjs` がバージョンを決めた後に、調整役は、試験を回した checkout の `output/test-results/` から、main の checkout の `test-records/<バージョン>/` へ 3 つのファイルを写す (段 3 は作業ツリーの変更で止まるので、写すのは段 3 の後)。
+2. 1.7.4 の段 3 で `tools/release.mjs` がバージョンを決めた後に、調整役は、試験を回した checkout の `output/test-results/` から、リリースの枝の checkout の `test-records/<バージョン>/` へ 3 つのファイルを写す (段 3 は作業ツリーの変更で止まるので、写すのは段 3 の後)。
 3. 調整役は、写したファイルの個人の情報 (個人の名、個人の絶対パス、機械の名、メールアドレス、秘密) を数え、0 を確かめる。
-4. オーナーは、段 4 のコミットの `git add` に `test-records/<バージョン>/` を足す。
+4. 調整役は、段 4 のコミットに `test-records/<バージョン>/` を入れる (`tools/release.mjs` が出す `git add` が、このフォルダーを持つ)。
 
 手のテスト記録の Result は、Cucumber の結果の値のどれか 1 つとする。passed のほかの値には、試験者が Remark に理由を書く。Cucumber の undefined (ステップの定義が無い) と ambiguous (定義が 2 つ以上当たる) は自動のシナリオの値なので、PRT では下の表の意味で使う。
 
@@ -1009,7 +1016,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-21 | 状態駆動 + イベント駆動 | 未保存 (用語集の定義。開いているブロック編集欄とセルの未確定の変更を含む) の間、利用者が Reload、Clear (ボタンまたは `c` キー)、`.md` または非 `.md` のファイルドロップ、のどれかで文書を置き換えようとしたとき、システムは、置き換える前に確認ダイアログ (`window.confirm`) を表示すること。(1) 利用者がファイルをドロップしたとき、システムは、最初に、同期的に fileHandle の Promise と File を取ること (CON-01。最初の `await` より前)。(2) (1) の後に、システムは、サイズとバイナリの判定 (INV-11 / INV-18) を行うこと。(2-a) `.md` のドロップのとき、システムは、(2) の段で、ファイルの内容の読み込みも行うこと。(2-b) 非 `.md` のドロップで、コードの文書の部品 (`createCodeEdit`) があるとき、システムは、(2) の段でファイルを読むこと。(2-c) (2-b) の読み込みで、システムは、文字コードを解くこと (INV-89)。(2-d) もし (2-b) でファイルを読めなかった場合、システムは、alert を出すこと。(2-e) もし (2-b) でファイルを読めなかった場合、システムは、何も変えずに処理を終えること。(2-f) 非 `.md` のドロップで、コードの文書の部品が無い構成のとき、システムは、(5) のコードビューの描画でファイルを読むこと。(2-g) もし (2-f) でファイルを読めなかった場合、システムは、alert を出すこと。(2-h) もし (2-f) でファイルを読めなかった場合、システムは、初期状態に戻ること (レビュー 3 回目の P1)。(3) (2) の後に、保存中のとき、システムは、文書の置き換えを拒否すること (INV-54)。(4) (3) の後に、未保存のとき、システムは、確認を出すこと。(5) (4) の後に、確認が要らないとき、または利用者が OK を選んだとき、システムは、確認の直後に同期的に編集欄を破棄すること。(5-a) `.md` のドロップのとき、(5) に続けて同期的に、システムは、モデル・セッション・保存先を置き換えること。(5-b) `.md` のドロップのとき、(5-a) に続けて同期的に、システムは、外部画像の同意を失効させること (INV-43)。(5-c) `.md` のドロップのとき、(5-b) に続けて同期的に、システムは、全体描画をキューに入れること。(5-d) 非 `.md` のドロップのとき、(5) に続けて同期的に、システムは、モデル・セッション・保存先を無しにすること。(5-e) 非 `.md` のドロップのとき、(5-d) に続けて同期的に、システムは、キューの中の部分描画と部分描画のアンカーを捨てること。(5-f) 非 `.md` のドロップのとき、(5-e) に続けて、システムは、コードビューを描画すること (Markdown の全体描画はキューに入れない。INV-47)。(6) 利用者が確認でキャンセルしたとき、システムは、文書・ブロック編集欄・ビュー状態を変更しないこと。(7) 利用者が確認で OK を選んだとき、システムは、開いているブロック編集欄を確定せずに破棄してから文書を置き換えること。(8) システムは、確認を未保存の間だけ出すこと。(9) 利用者が Reload を行ったとき、システムは、次の (a) → (b) → (c) → (d) の順に処理すること。(a) システムは、読み込みの開始時のセッションと保存先を記録すること。(9-a) (a) の記録の後に、システムは、内容の読み込み (`MarkdownFileAccess.readFile`) を、(b) より先に完了すること。(9-b) 内容を読む前に、システムは、名前と大きさを、ドロップと同じく確かめること (INV-18 (8))。(9-c) 内容を読んだ後に、システムは、U+0000 を、ドロップと同じく確かめること (INV-18 (8))。(9-d) (9-b) か (9-c) で断るとき、システムは、ドロップと同じ alert を出すこと。(9-e) (9-b) か (9-c) で断るとき、システムは、何も変えずに処理を終えること。(9-f) もし内容の読み込みに失敗した場合、システムは、トースト `messages.edit.reloadFailed` を表示すること。(9-g) もし内容の読み込みに失敗した場合、システムは、何も変えずに処理を終えること。(9-h) 読み込みの間にセッションまたは保存先が変わったとき (別の文書が来た、または保存が終わった)、システムは、トースト `messages.edit.reloadCanceled` を表示すること。(9-i) 読み込みの間にセッションまたは保存先が変わったとき、システムは、何も変えずに処理を終えること。(b) 保存中のとき、システムは、文書の置き換えを拒否すること (INV-54)。(c) 未保存のとき、システムは、確認を出すこと。(d) 確認が要らないとき、または利用者が OK を選んだとき、システムは、確認の直後に同期的に文書を置き換えること。(9-j) (d) に続けて同期的に、システムは、全体描画をキューに入れること。(10) 利用者が Clear を行ったとき、システムは、次の (b) → (c) → (e) の順に処理すること。(b) 保存中のとき、システムは、文書の置き換えを拒否すること。(c) 未保存のとき、システムは、確認を出すこと。(e) 確認が要らないとき、または利用者が OK を選んだとき、システムは、確認の直後に同期的に、編集欄を破棄すること。(10-a) (e) に続けて同期的に、システムは、モデル・セッション・保存先を無しにすること。(10-b) (10-a) に続けて同期的に、システムは、キューの中の部分描画と部分描画のアンカーを捨てること。(10-c) (10-b) に続けて同期的に、システムは、プレレンダー状態に戻すこと (全体描画はキューに入れない。INV-13 / INV-47)。(11) ドロップ・Reload・Clear のどのときも、システムは、描画の完了を待ってから文書を置き換えることをしないこと。**コードビュー (SC-27。2026-10-29):** (12) システムは、コードの文書の未保存 (INV-85 (5)) も同じく確かめること。非 `.md` のドロップの (2) の読み込みでは INV-89 のダイアログを出すことがある。(13) 利用者が INV-89 のダイアログで Cancel を選んだとき、システムは、何も変えないこと。(13-a) (13) のとき、システムは、INV-21 の確認を出さないこと。(14) 利用者がコードビューで Reload を行ったとき、システムは、ドロップと同じ順に、次の (a) → (b) → (c) を処理すること。(a) システムは、開いたときの文字コードでファイルを読むこと (INV-89 (6))。(14-a) (a) のとき、システムは、ドロップと同じ確かめを行うこと (INV-18 (8))。(b) 保存中のとき、システムは、文書の置き換えを拒否すること (INV-54)。(c) 未保存のとき、システムは、確認を出すこと。(14-b) (c) の後に、確認が要らないとき、または利用者が OK を選んだとき、システムは、確認の直後にコード編集モードを終えること (表示は描かない。11-h の reloadStarted)。(14-c) (14-b) の後に、システムは、読んだ文字で描くこと。(14-d) もし Reload の開始から (14-c) で描く直前までの間に、保存が始まるか終わった場合、システムは、読んだ文字を使わずに Reload を断ること (その保存は、Reload が捨てる文字をファイルに書く)。(14-e) (14-d) で断るとき、システムは、今の文書の文字を表示すること。(14-f) (14-d) で断るとき、システムは、保存中ならトースト `messages.edit.savingInProgress` を、保存が終わっていればトースト `messages.edit.reloadCanceled` を表示すること。(15) コードビューの Reload で、確かめで断る (alert)、読めない (トースト `reloadFailed`)、(b) で拒否する、(c) で利用者が Cancel する、読む間に利用者が別の文書を開いた、のどれのときも、システムは、コード編集モード・文書・未保存の状態・表示を変えないこと (調整役の裁定 2026-10-30)。 |
 | INV-22 | 状態駆動 | 未保存 (INV-21 と同じ定義) の間、利用者がページを離れようとしたとき、システムは、`beforeunload` でブラウザの離脱確認を表示すること。(1) システムは、離脱確認を未保存の間だけ表示すること。 |
 | INV-23 | イベント駆動 | システムが、全体の描画でない描画 (部分描画: ブロックの確定・Undo・Redo・挿入・削除・置換、閉じた編集欄のブロックの描き直し。KaTeX が動いた後の描き直しが部分描画の段の中で起きたときを含む) で PlantUML ブロックを描画するとき、システムは、PlantUML サーバーへ自動では送信しないこと。(1) システムが部分描画で PlantUML ブロックを描画するとき、システムは、プレースホルダ (`.plantuml-pending`、[Render] ボタン付き) を表示すること。(2) 4 つのライブラリが決まって待ちの図に答えた時 (11-g の `runWaitingPlantUml`) に編集欄が開いていて、システムが図を扱わなかったとき、システムは、編集欄を閉じた時に、扱わなかった図も (1) と同じプレースホルダにすること (確認を出さない。11-g の `turnHeldPlantUmlToRender`)。(3) ユーザーが [Render] を押し、INV-02 の確認ダイアログで同意したときに限り、システムは、図のデータを送信すること。(4) システムは、差し替えなかったブロックの PlantUML の描画結果を変更しないこと (INV-42)。(5) システムは、差し替えなかったブロックの PlantUML を再送信しないこと (INV-42)。 |
-| INV-24 | イベント駆動 | システムがファイルへの書き込み (上書き、または保存ダイアログで選んだファイルへの書き込み) に成功したとき、システムは、基準を保存した本文に更新すること (未保存の印は INV-50 により消える)。(1) システムがファイルへの書き込みに成功したとき、システムは、保存先のファイル名をトーストで表示すること。 |
+| INV-24 | イベント駆動 | システムがファイルへの書き込み (上書き、または保存ダイアログで選んだファイルへの書き込み) に成功したとき、システムは、基準を保存した本文に更新すること (未保存の印は INV-50 により消える)。(1) システムがファイルへの書き込みに成功したとき、システムは、保存先のファイル名をトーストで表示すること。(2) もしファイルへ書いた後に、書いた本文を基準にする処理が例外を投げた場合、システムは、書いたバイト列と時刻だけを、次の確かめ (INV-111、INV-112) の基準にすること。理由: 前のバイト列のままだと、次の保存が、GRSMD の書いたファイルを「ほかのアプリかタブが書いた」と尋ねる。(2-a) (2) のとき、システムは、次の保存か文書の入れ替えまで、どの本文も未保存とすること (前に覚えた本文は、もうファイルの中身ではない)。コードの文書の同じ決まりは INV-137 (4) にある。 |
 | INV-25 | 異常系 | もし保存で、利用者かブラウザが書き込み権限を拒否した場合、利用者が保存ダイアログをキャンセルした場合、ユーザーアクティベーションが失効していた場合、ブラウザがファイルを見つけられない場合 (`NotFoundError`)、または書き込みに失敗した場合、システムは、文書を変更しないこと。(1) もし頭の文のどれかの理由で保存できなかった場合、システムは、基準を更新しないこと (未保存のまま)。(2) もしキャンセル以外の理由で保存できなかった場合、システムは、理由をトーストで表示すること。(2-a) もしユーザーアクティベーションの失効で保存できなかった場合、システムは、理由に「もう一度 Save を押す」案内を使うこと。(3) 保存のダイアログが `AbortError` で終わったとき、システムは、INV-108 のトーストを出すこと (2026-11-01。キャンセルとブラウザの書かなかった保存を見分けられないため)。(4) 利用者が上書きの確認 (INV-39・INV-111) で [Cancel] を選んだとき、システムは、何も出さないこと。 |
 | INV-26 | イベント駆動 | 書き込み API が無いためにシステムがダウンロードで保存したとき、システムは、ダウンロードの開始だけを伝え、未保存の印が残ることも伝えるトースト (`messages.edit.downloadStarted`) を表示すること。(1) 書き込み API が無いためにシステムがダウンロードで保存したとき、システムは、基準を更新しないこと (未保存の印は消さず、INV-22 の離脱確認も残る)。 |
 | INV-27 | イベント駆動 | 利用者が表のブロックを原文の編集欄で編集中に Shift+Enter を押したとき、IME の変換中 (`event.isComposing` が真、または `keyCode === 229`) でなければ、システムは、改行の代わりに `<br>` (`CONFIG.edit.tableLineBreak`) をカーソル位置に挿入すること。(1) 利用者が修飾キーの無い Enter を押したとき、システムは、Enter を処理せず、ブラウザの既定 (普通の改行) に任せること (ほかのブロックと同じ。オーナーの裁定 B2、2026-10-23)。(2) IME の変換の間、システムは、Enter / Shift+Enter を処理しないこと。(3) 利用者が 主 + Enter を押したとき、システムは、INV-118 (6) に従うこと。(3-a) 利用者が Enter をほかの修飾キー (例: Alt) と同時に押したとき、システムは、Enter を処理せず、ブラウザの既定に任せること (オーナーの裁定 Q-b、2026-10-22)。INV-27 は表のブロックの原文の編集欄に適用する。(4) 利用者がセルの編集 (INV-62) で Enter を押したとき、システムは、INV-64 に従うこと。(5) 利用者が表以外のブロックの編集欄で Enter を押したとき、システムは、INV-71 に従うこと。(6) 利用者が表以外のブロックの編集欄で Shift+Enter を押したとき、システムは、INV-118 (1)〜(4) に従うこと。 |
@@ -2392,7 +2399,7 @@ classDiagram
         +wrapperSuffix : string
         +lineEnding : string
         +hasBom : boolean
-        +baselineBodyText : string
+        +baselineBodyText : string | null
         +baselineLastModified : number | null
         +baselineFileBytes : Uint8Array
         +fromFileText(fileText, hasBom, lastModified, documentId, fileBytes)$ DocumentSession
@@ -2400,6 +2407,7 @@ classDiagram
         +getBaselineBodyText() string
         +isBodyChanged(bodyText) boolean
         +withSaved(bodyText, lastModified, fileBytes) DocumentSession
+        +withWrittenFile(lastModified, fileBytes) DocumentSession
         +toFileText(bodyText) string
     }
     class DocumentLocation {
@@ -9416,10 +9424,10 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 
 | 原則         | 本設計での準拠状況                                                                                                                                                                                                                                                                                                  |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **KISS**     | SourceFileRendererのpublicメソッドは7個 (`render` / `reload` / `recolor` / `takeMissingLibraries` / `isWaitingForHljs` / `destroy` / `useLibrary`。`recolor`・`takeMissingLibraries`・`isWaitingForHljs`・`useLibrary` は遅れて届く highlight.js のため。INV-81 (3)、11-g)。SmoothScrollEngineは約120行。過度な抽象化なし。                                                                                                                                                                                                                             |
+| **KISS**     | SourceFileRenderer は、コードの本体の描画と、その色の時期の決めだけを持つ。SmoothScrollEngine は、速度と摩擦の計算と、フレームの予約だけを持つ。過度な抽象化なし。                                                                                                                                                                                                                             |
 | **YAGNI**    | 差分、プラグインシステム、マルチファイルタブは実装しない (検索と置換はオーナーの依頼で SC-26 として加えた。単語単位・選択範囲の中だけ・置換の確認は要望に無いので持たない)。指定された機能のみ実装する。                                                                                                                                                                                                                        |
 | **DRY**      | EXT_TO_HLJSは単一のルックアップテーブル。テーマ適用は `applyTheme()`。トーストは `showToast()`。`renderWithTheme()` はキーとボタンで共用。                                                                                                                                                                             |
-| **SoC**      | SourceFileRenderer: コード本体レンダリングのみ（UI chrome は ViewModeChrome が持つ）。SmoothScrollEngine: アニメーション物理のみ。UIController: 画面の出来事を、受け取る部品へ渡すことのみ (表示の種類・クリップボード・未保存の印・パレットのボタン・保存・ショートカットは、部品ごとのクラスが持つ)。DocumentLifecycle: 文書のライフサイクル (セッション・保存先・保存の状態) だけで、UI に触れない。RendererOrchestrator: レンダリングパイプライン調整のみ（DOM classList 操作なし）。CONFIG: 全定数を集約。 |
+| **SoC**      | SourceFileRenderer: コード本体レンダリングのみ（UI chrome は ViewModeChrome が持つ）。SmoothScrollEngine: アニメーション物理のみ。UIController: 画面の出来事を、受け取る部品へ渡すことのみ (表示の種類・クリップボード・未保存の印・パレットのボタン・保存・ショートカットは、部品ごとのクラスが持つ)。DocumentLifecycle: 文書のライフサイクル (セッション・保存先・保存の状態) だけで、UI に触れない。RendererOrchestrator: レンダリングパイプライン調整のみ（DOM classList 操作なし）。CONFIG: 2 つ以上のファイルが使う値と、仕様が名で引く値を持つ (1 つのファイルだけの値は、そのファイルの頭に置く)。 |
 | **SRP**      | 各クラスは変更理由がちょうど1つ。SourceFileRendererはコード描画変更時のみ変更。UIController: 画面の出来事を各部品へ渡すことだけ (文書の入れ替えは、RVF-36 の残りとしてまだ持つ)。TopEditor: 上部の入力欄の文字を文書の本文とそろえることだけ。HelpPress: [?] の押し方を窓に分けることだけ。PromptCopy: プロンプトの文をクリップボードへ写すことだけ。KeyboardShortcuts: ページで押したキーを、操作に変えることだけ。DocumentSaving: 保存の押下から知らせまでの、画面側の手順を進めることだけ。PaletteCommands: パレットのボタンの有効・無効と実行を決めることだけ。UnsavedMark: 未保存の印とパレットのボタンの状態を、操作の終わりに今の文書に合わせることだけ。BlockClipboard: ブロックの原文とリンクを、クリップボードとやり取りすることだけ。ViewModeChrome: 画面の状態に合わせて、文書のまわりの飾りを切り替えることだけ。RendererOrchestratorはパイプライン変更時のみ変更。 **(その場編集。2026-10-10 追記)** MarkdownBlockModel: 本文とブロックの対応だけ。BlockDiff: ブロック列の対応付けだけ。MarkdownTextOps: 文字列の書式操作だけ。MarkdownTable: 表の解析と整形だけ (幅は textWidth.ts)。InlineRuns: インラインの書式の並びと書き出しだけ。InvisibleCharOverlay: 編集欄の後ろの印の層だけ。DocumentSession: 保存に関わる値だけ。SaveDocument / SaveDocumentAs: 保存の手順だけ。DocumentLifecycle: 文書の作り直しと保存の実行だけ (5.14.11、11-e)。RunOneSave: 保存を同時に 1 つだけ進めることだけ (11-e)。MarkdownFileAccess: ローカルファイルへの入出力だけ。BlockEditController: ブロック編集の UI イベントだけ。EditPalette: パレットの表示とジェスチャだけ (機能の実行はコールバックで UIController へ)。BlockRangeSelection: 編集モードの選択を、ブロックの範囲 (枠と帯) として示すことだけ (範囲への操作は host を通して 11-c が行う。帯の位置の計算は純粋な `floatingPlacement.placementNearLine`。2026-10-25)。TableCellEditor: セルの編集の UI イベントと DOM だけ (INV-62〜65)。BlockGapInsert: すき間の当たり判定と点線の表示だけ (挿入は host を通して 11-c。INV-73)。ClipboardLink: クリップボードの文字がリンクにできる URL かの判定とリンクの文字列だけ (INV-69)。ExternalImageGate: 外部画像の同意の門 (sanitize のフックと代替表示) だけ (INV-19。MarkdownRenderer が持つ)。DocumentIndex: 目次の表示と飛ぶことだけ (INV-77)。DocumentFind: 検索の箱と置換の UI だけ (探す計算は純粋な `textSearch.ts`。INV-80)。SpellPanel: スペルの窓の UI だけ (無視する語の組は main.ts の `spelling` が持つ。語の切り出しと判定は純粋な `spellWords.ts`・`spellCheck.ts`。INV-113)。LibraryLoader: 遅れて読むライブラリのデータを動かして配ることだけ (INV-81)。ModalController: モーダルの開閉・キー・フォーカスだけ (5.11)。HelpLanguageSwitch: ヘルプの言語の切り替えだけ (SC-16) |
 | **OCP**      | EXT_TO_HLJSへの拡張子追加にロジック変更は不要。新レンダラーはUIControllerを変更せずRendererOrchestratorに追加可能。                                                                                                                                                                                                 |
 | **LSP**      | MermaidRendererとPlantUMLRendererは、互換性のある `render(theme, root)` を持つ (共通の親クラスは、中身が無いので 2026-12-22 に消した)。                                                                                                                                                                                                    |
@@ -9434,6 +9442,8 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | **純粋性 (R7)** | **(その場編集。2026-10-10 追加)** `pure`: MarkdownBlockModel / BlockDiff / MarkdownTextOps / MarkdownTable / InlineRuns / DocumentSession (不変の値) / `splitMarkdownWrapper` 等の変換関数 / `textWidth.ts` の `displayWidth`。`semi-pure-mutable`: `ScrollMemento.captureAnchor`、`MarkdownFileAccess.readLastModified`。`non-pure`: 状態を持つコントローラ、書き込み、DOM の更新。純粋な core と非純粋な shell は別ファイル (R7 構造の分離（ファイル）)。`floatingPlacement.ts` の `placementNearLine` は `pure` (INV-74 の帯の位置。DOM を読む `BlockRangeSelection` から分けた。2026-10-25)。`caretMatching.ts` (描画された字と原文の対応) は `pure` で、DOM を読み測る `BlockCaretMap` から分けた (INV-84。2026-10-29)。`textSearch.ts` (検索の一致と置換の計算) は `pure` で、DOM を扱う `DocumentFind` から分けた (INV-80)。`spellWords.ts`・`spellCheck.ts`・`spellPack.ts` (語の切り出し、判定と候補、辞書を解く) は `pure` で、DOM を扱う `SpellPanel` から分けた (INV-113。2026-12-13)。`wheelForwarding.ts` の `wheelScrollDelta` (ホイールの回転の量の計算) は `pure` で、同じファイルの `isScrollingElement` (`semi-pure-mutable`) と `forwardWheel` (`non-pure`) は事象と DOM を扱う。2 つのクラスが共有する小さなモジュール関数で、純粋な計算を先に置く (R7 構造の分離（並び順）。INV-73 (2)、INV-74 (2)。2026-10-29)。`BlockCaretMap` の測りは見えない写しを文書に足して外すので `non-pure`。**(コードの編集。2026-10-29)** `textEncoding.ts`・`indentText.ts`・`jsonFold.ts`・`codeOutline.ts` と `CodeDocument` は `pure` (逆引きの表をモジュールに持つ `encodeText` と `CodeDocument.toBytes` だけ `semi-pure-immutable`、表を作って持つ内部の関数は `non-pure`)。`CodeEditHistory` は状態を持つので `non-pure` (問いは `semi-pure-mutable`)。DOM に触れる `CodeEditor`・`CodeFileDialog`・`CodeCommandPalette`・`CodeEditController` は別のファイル。`longLineTokens.ts` (長い行の字句と断片の HTML、字の幅の計算) は `pure` と `semi-pure-immutable` で、DOM と範囲を持つ `LongLineSyntaxColors` から分けた (INV-86 (e)。2026-11-10)。 |
 | **EARS** | 2 章の INV は、頭の文と番号付きの細目を、それぞれ応答が 1 つの EARS の文で書く (2 章の「番号付きの細目の決まり」)。**細目を別の INV に分けない理由 (2026-10-25、調整役の裁定 Q2):** 1 つずつの INV に分けると、互いの細目 (表示・削除・コピー・Esc) の参照が増えて読みにくくなるため。細目を「INV-73 (1)」の形で、1 つの細目から分けた続きの応答を「INV-73 (1-a)」の形で、2 組以上ある英字の細目を「INV-21 Reload (b)」「INV-74 (性能) (b)」の形で引くので、試験とコードは要求を 1 つずつ辿れる (2026-12-22、BOSS の決め) |
 | **命名規則** | CSS: 既存のcamelCase ID規約を維持。JS: メソッドはcamelCase、クラスはPascalCase、モジュールレベル定数はUPPER_SNAKE。                                                                                                                                                                                                 |
+
+**SRP の行の例外 (2026-12-24 追記):** 次のクラスは、変わる理由をまだ 2 つ以上持つ。`BlockEditController` (指摘の台帳の RVF-37)、`CodeEditController` (RVF-112)、`RendererOrchestrator` (RVF-113)、`DocumentLifecycle` (RVF-114)。
 
 #### 5.16.1 最小構成との比較 (レビュー基準の「R2 最小構成との比較」)
 
@@ -9463,7 +9473,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 
 #### 5.16.2 `@purity` の検査 (CON-15)
 
-検査の範囲: `src/js`・`tools/`・`vite.config.js` (AT-PUR-01)。数える対象: クラスのメソッド (コンストラクタ、getter、setter を含む)、`function` 宣言と関数式、本体が `{ }` のブロックであるアロー関数。数えない対象: テストコード、自動生成コード、ベンダリングコード、本体が単一の式のアロー関数。検査: Node の小さなスクリプト (新しい依存を使わない) で、対象の関数の直前の JSDoc に `@purity` がちょうど 1 つあることを数え、付与率を出力する。スクリプトの置き場は実装時に決める。付与率は 100% でなければならない。
+検査の範囲: `src/js`・`tools/`・`vite.config.js` (AT-PUR-01)。数える対象: クラスのメソッド (コンストラクタ、getter、setter を含む)、`function` 宣言と関数式、本体が `{ }` のブロックであるアロー関数。数えない対象: テストコード、自動生成コード、ベンダリングコード、本体が単一の式のアロー関数。検査: Node の小さなスクリプト (新しい依存を使わない) で、対象の関数の直前の JSDoc に `@purity` がちょうど 1 つあることを数え、付与率を出力する。検査は `src/__tests__/purityTags.test.ts` に置く。付与率は 100% でなければならない。
 
 **(純粋性の値の改名。2026-11-08 追記)** 値: `pure` / `semi-pure-immutable` / `semi-pure-mutable` / `non-pure` の 4 値 (CON-15)。検査は値を語として丸ごと比べる (`semi-pure-immutable-x` と `semi-pure-` は値ではない。AT-PUR-03)。改名前の 2 つの値は、git が追跡するテキストのファイルに 0 件でなければならない (AT-PUR-04)。除外: AT-PUR-03 の表 (旧値が落ちることを試す)。上流の基準の写し `spec/upstream_review_standards_ja.md` は、2026-11-15 に上流のコミット `7015aa4` へ置き換えたので、除外から外した。
 
@@ -9585,7 +9595,7 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 
 - 層の順は、内側から Entity・Use Case・Adapter・Framework である。ファイルは、同じ層か内側の層のファイルだけを import する。型だけの import も数える。層の無いファイル (例: CSS) への import と、行き先を文字列で書かない `import(...)` も、違反に数える。
 - 一覧に無いファイルがあると、試験は落ちる。ファイルを足す人は、一覧に行と層を書く。
-- Entity と Use Case は、外のパッケージを import せず、ページ・要素・ノード・範囲・事象の名前を書かない。
+- Entity と Use Case は、外のパッケージを import せず、ページ・要素・ノード・範囲・事象の名前を書かない。外から使ってよい名は、JavaScript の言語の名、TypeScript の型の補助、`setTimeout`・`clearTimeout`・`performance`・`TextDecoder`・`TextEncoder`・`File`・`FileSystemFileHandle` だけである (AT-LAY-09。前は、断る名の一覧だけを見たので、`fetch` や `Worker` は通った)。
 - `main.ts` は層の外に立つ。どのファイルも `main.ts` を import しない。
 
 **ポート:**
@@ -9823,7 +9833,8 @@ should の形を選ぶ理由:
 | 本番との違い | robots の meta が `noindex` であること (本番は `index, follow`) だけ。BETA の印もヘルプの違いも無い (オーナーの裁定 2026-10-26: 印は要らない、ヘルプは変えない)。CSP・script・origin (GitHub Pages) は本番と同じ |
 | 大きさ | 本番と同じ。gzip の上限 (レビュー基準 T4) は本番の `docs/index.html` に掛かり、ベータ版はその数に入らない |
 | 置き場 | main の `docs/grsmd-beta.html`。調整役が、develop の統合のコミットから `npm run build:beta` で作り、オーナーの許可を得て、このファイルだけを 1 つのコミットで main に置く (develop のほかの中身は main に入れない)。リリースの後も、ベータ版の置き場として残す |
-| develop の上 | ビルドした `docs/grsmd-beta.html` は develop にはコミットしない。試した後は、develop で追跡していなければ消し、追跡していれば `git checkout -- docs/grsmd-beta.html` で戻す (リリースの手順 (1.7.4 の 5) で main を develop へ合流した後は、develop でもこのファイルを追跡する)。`.gitignore` には入れない (main で追跡するため) |
+| リリースの時 | `tools/release.mjs` が、リリースと同じビルドから `docs/grsmd-beta.html` も作り、同じ PR に入れる (ヘルプのバージョンもリリースの物になる)。理由: 前のベータ版を残すと、リリースで直した不具合が公開のまま残る。残すか消すかは、オーナーの裁定を待つ (仮の決め) |
+| develop の上 | ビルドした `docs/grsmd-beta.html` は develop にはコミットしない。試した後は、develop で追跡していなければ消し、追跡していれば `git checkout -- docs/grsmd-beta.html` で戻す (リリースの手順 (1.7.4 の 6) で main を develop へ合流した後は、develop でもこのファイルを追跡する)。`.gitignore` には入れない (main で追跡するため) |
 | 試験 | 単体テスト: `src/__tests__/betaBuild.test.ts` (AT-BETA-01〜08)。`package.json` の `build` と `build:beta` を試験の中で同じように流し (書く先は一時のフォルダ)、ベータ版が本番の robots の meta だけを変えたものであること、`docs/index.html` を書かないこと (AT-BETA-06・07)、コードが mode を読んでもベータ版の script と CSP が本番と同じであること (AT-BETA-08。レビューの M1 の再現) を確かめる。e2e: `e2e/beta.e2e.js` (`npm run build:e2e` が `output/e2e/` に本番を作り、`tools/buildBeta.mjs` でベータ版を作る)。手で行う試験: PRT-AF01〜AF03 |
 
 ### 5.19 .md 以外のファイルの編集 (SC-27、INV-85〜INV-92。2026-10-29)

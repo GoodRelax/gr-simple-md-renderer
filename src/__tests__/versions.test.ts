@@ -11,6 +11,8 @@ import {
 } from "../../tools/version.mjs";
 import {
   checkReleaseBranch,
+  commandsAfter,
+  PRIVATE_FOLDER,
   RESTORE_HINT,
   WRITTEN_FILES,
   newestChangelogVersion,
@@ -244,24 +246,56 @@ describe("versions (AT-VER)", () => {
   });
 
   it.each([
-    ["main", null],
-    ["develop", /on main .*not on branch "develop"/],
+    ["beta/release-20261225", null],
+    ["hotfix/image-policy", null],
+    ["main", /pull request into main .*not on branch "main"/],
+    ["develop", /not on branch "develop"/],
+    ["beta/9", /not on branch "beta\/9"/],
     ["feature/help-improve", /not on branch "feature\/help-improve"/],
-    ["Main", /not on branch "Main"/],
+    ["beta/release-1; rm -r .", /not on branch/],
     ["", /not on a detached HEAD/],
-  ])("AT-VER-05b should run tools/release.mjs on main only for %j", (branch, refusal) => {
+  ])("AT-VER-05b should run tools/release.mjs on the branch of the pull request only for %j", (branch, refusal) => {
     const why = checkReleaseBranch(branch);
     if (refusal === null) expect(why).toBeNull();
     else expect(why).toMatch(refusal);
   });
 
   it("AT-VER-05c should say how to restore every file that tools/release.mjs writes when it stops after writing", () => {
-    expect(WRITTEN_FILES).toEqual(["package.json", "package-lock.json", "CHANGELOG.md", "README.md", "docs/index.html"]);
+    expect(WRITTEN_FILES).toEqual(["package.json", "package-lock.json", "CHANGELOG.md", "README.md", "docs/index.html", "docs/grsmd-beta.html"]);
     expect(RESTORE_HINT).toBe(
-      "restore with: git checkout -- package.json package-lock.json CHANGELOG.md README.md docs/index.html  (then run the tool again)",
+      "restore with: git checkout -- package.json package-lock.json CHANGELOG.md README.md docs/index.html docs/grsmd-beta.html  (then run the tool again)",
     );
     const source = read("tools/release.mjs");
     // Why: Both stops after the files are written print the hint.
     expect(source.match(/\$\{RESTORE_HINT\}/g)).toHaveLength(2);
+  });
+
+  it("AT-VER-07a should give commands that reach main by a pull request only, and tag main after the merge", () => {
+    const version = "20261225T010203Z";
+    const branch = "beta/release-20261225";
+    const [open, merged, back] = commandsAfter({ version, branch }).map(({ commands }) => commands);
+    const all = [...open, ...merged, ...back];
+    expect(all.filter((command) => command.startsWith("git push"))).toEqual([`git push origin ${branch}`, `git push origin Release-${version}`, "git push origin develop"]);
+    expect(open.at(-1)).toContain(`gh pr create --base main --head ${branch}`);
+    expect(open.find((command) => command.startsWith("git add"))).toBe(`git add ${WRITTEN_FILES.join(" ")} test-records/${version}`);
+    expect(merged).toContain(`git tag Release-${version} origin/main`);
+    expect(open.some((command) => command.startsWith("git tag"))).toBe(false);
+  });
+
+  it("AT-VER-07b should leave the records of the work out of main, and keep those of develop when main comes back", () => {
+    const [open, , back] = commandsAfter({ version: "20261225T010203Z", branch: "beta/release-20261225" }).map(({ commands }) => commands);
+    const placeOf = (commands: string[], start: string) => commands.findIndex((command) => command.startsWith(start));
+    expect(PRIVATE_FOLDER).toBe("records");
+    expect(open[0]).toBe("git rm -r --quiet --ignore-unmatch records");
+    expect(back.slice(placeOf(back, "git merge"), placeOf(back, "git commit"))).toEqual(["git merge --no-ff --no-commit origin/main", "git checkout HEAD -- records"]);
+  });
+
+  it("AT-VER-07c should name a release branch that the check of the pull request lets into main", () => {
+    const allowed = /^ +([\w*/|]+)\)$/m.exec(read(".github/workflows/pr-source-branch.yml"))?.[1].split("|") as string[];
+    const patterns = allowed.map((glob) => new RegExp(`^${glob.replace("*", ".*")}$`));
+    for (const branch of ["beta/release-20261225", "hotfix/image-policy"]) {
+      expect(checkReleaseBranch(branch)).toBeNull();
+      expect(patterns.some((pattern) => pattern.test(branch))).toBe(true);
+    }
   });
 });

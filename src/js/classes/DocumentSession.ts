@@ -18,12 +18,13 @@ export default class DocumentSession {
   declare wrapperSuffix: string;
   declare lineEnding: "\n" | "\r\n";
   declare hasBom: boolean;
-  declare baselineBodyText: string;
+  declare baselineBodyText: string | null;
   declare baselineLastModified: number | null;
   declare baselineFileBytes: Uint8Array<ArrayBufferLike> | null;
 
   /**
    * @purity pure
+   * @param v.baselineBodyText - the body at the last load or save; null: the file holds a body that could not be kept (INV-24 (2)), so every body is unsaved
    * @param v.baselineLastModified - the file time at the last load or save, in ms; null: no file time is known, the only meaning (DocumentLocation tells whether the document has a file)
    * @param v.baselineFileBytes - the file's bytes at the last load or save (INV-111); null: none
    */
@@ -33,7 +34,7 @@ export default class DocumentSession {
     wrapperSuffix: string;
     lineEnding: "\n" | "\r\n";
     hasBom: boolean;
-    baselineBodyText: string;
+    baselineBodyText: string | null;
     baselineLastModified: number | null;
     baselineFileBytes?: Uint8Array | null;
   }) {
@@ -95,11 +96,12 @@ export default class DocumentSession {
   }
 
   /**
+   * Why: Only a document just opened is asked for it, and that one always has it.
    * @purity pure
    * @returns the baseline body (last load or save)
    */
   getBaselineBodyText(): string {
-    return this.baselineBodyText;
+    return this.baselineBodyText as string;
   }
 
   /**
@@ -131,6 +133,18 @@ export default class DocumentSession {
       baselineLastModified: lastModified,
       baselineFileBytes: fileBytes,
     });
+  }
+
+  /**
+   * Spec: INV-24 (2), INV-111 (6).
+   * Summary: The method shall return the same document with only the written file as its baseline, where every body is unsaved.
+   * Why: It keeps no body, so it is what still holds when withSaved throws.
+   * @purity pure
+   * @param lastModified - of the written file, as for withSaved
+   * @param fileBytes - the bytes written to the file
+   */
+  withWrittenFile(lastModified: number | null, fileBytes: Uint8Array): DocumentSession {
+    return new DocumentSession({ ...this, baselineBodyText: null, baselineLastModified: lastModified, baselineFileBytes: fileBytes });
   }
 
   /**
