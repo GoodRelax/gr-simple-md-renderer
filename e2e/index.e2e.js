@@ -1,5 +1,5 @@
 import { CONFIG } from "../src/js/config.ts";
-import { test, expect, renderMarkdown, settled, drawAllDiagrams } from "./fixtures.js";
+import { test, expect, dropFile, renderMarkdown, settled, drawAllDiagrams } from "./fixtures.js";
 
 // Spec: INV-77, INV-78.
 // Why: The full render used to put the view back where it was when the render began, which lost a jump made while the diagrams were still drawn.
@@ -315,3 +315,13 @@ for (const [act, name] of [
     expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
   });
 }
+
+test("INV-91 (1-h)(1-i) should list no line inside a text in backquotes that goes on over the lines, and keep the code after a backquote that never ends in the list", async ({ page }) => {
+  const names = () => page.locator("#indexPanel .index-entry").allTextContents();
+  await dropFile(page, { name: "a.ts", text: "const page = `\nfunction no() {\n${items.map(() => `}`)}\nclass Bad {\n`;\nfunction yes() {}\n" });
+  await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
+  await page.locator("#indexBtn").click();
+  await expect.poll(names).toEqual(["function yes()"]);
+  await dropFile(page, { name: "b.ts", text: "const page = `\nfunction one() {}\nfunction two() {}\n" });
+  await expect.poll(names).toEqual(["function one()", "function two()"]);
+});

@@ -139,6 +139,43 @@ test("INV-80 (1)(5)(8) should search the lines of the code view with no replace 
   await expect(page.locator(".find-hit")).toHaveCSS("outline-style", "none");
 });
 
+// Why: The three emojis have the same first half, which a replace of one took out of the others too.
+test("INV-80 (2-a)(2-g)(2-h) should replace one emoji by a regular expression and leave the others whole, also with an expression that is an error with the u flag", async ({ page }) => {
+  const [grin, beam, joy] = ["\u{1F600}", "\u{1F601}", "\u{1F602}"];
+  await renderMarkdown(page, `a${grin} b${beam} c${joy} d${grin}-e.\n`);
+  await settled(page);
+  await page.locator("#editBtn").click();
+  await page.locator("#findBtn").click();
+  await page.locator("#findRegex").click();
+  await page.locator("#findInput").fill(`[${beam}]`);
+  await expectCount(page, "1 / 1");
+  await expect.poll(async () => (await currentMatch(page))?.text).toBe(beam);
+  await page.locator("#replaceAllBtn").click();
+  await expect(page.locator(".toast").last()).toHaveText("Replaced 1.");
+  await expect(page.locator("#preview")).toContainText(`a${grin} b c${joy} d${grin}-e.`);
+  await page.locator("#findInput").fill(`${grin}\\-|[${joy}]`);
+  await expectCount(page, "1 / 1");
+  await page.locator("#replaceAllBtn").click();
+  await expect(page.locator("#preview")).toContainText(`a${grin} b c${joy} de.`);
+});
+
+// Why: U+0130 in lower case is two characters, and the places after it were then others.
+for (const name of ["a.md", "a.txt"])
+  test(`INV-80 (4-v) should mark each match itself after characters that are longer in lower case, in ${name}`, async ({ page }) => {
+    const dotted = "\u0130";
+    await dropFile(page, { name, text: `${dotted.repeat(3)} abc\n\n${dotted} x abc def\n` });
+    await expect(page.locator("#preview")).toContainText("x abc def");
+    await settled(page);
+    await page.locator("#findBtn").click();
+    await page.locator("#findInput").fill("abc");
+    for (const count of ["1 / 2", "2 / 2"]) {
+      await expectCount(page, count);
+      await expect.poll(async () => (await currentMatch(page))?.text).toBe("abc");
+      await page.locator("#findInput").press("ArrowDown");
+    }
+    await expectCount(page, "1 / 2");
+  });
+
 // Spec: INV-46.
 // Summary: The constant shall be positionTolerancePx of the spec.
 const POSITION_TOLERANCE_PX = 2;
