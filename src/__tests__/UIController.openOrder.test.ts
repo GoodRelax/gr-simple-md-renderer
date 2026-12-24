@@ -467,6 +467,59 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
       expect([textShown(), drawn, toasts()]).toEqual(["read 2\n", ["read 2\n"], []]);
     });
 
+    /** Summary: The function shall open a code file whose Reloads all wait for one library after their text was read, and draw as SourceFileRenderer does. */
+    async function openToShareWait() {
+      const library = deferred<void>();
+      let failing = "";
+      const handle = fakeFileHandle({ name: "old.js", content: ["old\n"] });
+      await drop("old.js", utf8("old\n"), handle);
+      app.sourceFileRenderer.reload.mockImplementation(async (_handle, isCurrent, readText) => {
+        const file = (await handle.getFile()) as File;
+        const text = await readText(file);
+        if (text === null) return null;
+        await library.promise;
+        // Why: Nothing waits between the library and the drawing, so the last Reload draws before the one before it ends.
+        if (text === failing) throw new Error("mistake in the program");
+        return isCurrent() ? { ...(app.sourceFileRenderer.showText(text) as CodeViewMeta), fileName: file.name } : null;
+      });
+      return {
+        handle,
+        press: async (text: string) => { handle.state.content = [text]; app.elements.reloadBtn.click(); await settle(); },
+        failDrawing: (text: string) => { failing = text; },
+        libraryComes: async () => { library.resolve(); await settle(); },
+      };
+    }
+    const viewText = () => app.preview.textContent?.trim();
+
+    it.each([2, 3])("AT-UI-145z should show the text of the document when highlight.js comes for %i Reloads at once", async (count) => {
+      const { press, libraryComes } = await openToShareWait();
+      for (let i = 1; i <= count; i++) await press(`read ${i}\n`);
+      await libraryComes();
+      expect([viewText(), textShown(), toasts()]).toEqual([`read ${count}`, `read ${count}\n`, []]);
+    });
+
+    it("AT-UI-145bb should show the text of the document when the drawing of the Reload before the last one fails", async () => {
+      const { press, failDrawing, libraryComes } = await openToShareWait();
+      await press("read 1\n");
+      await press("read 2\n");
+      failDrawing("read 1\n");
+      await libraryComes();
+      expect([viewText(), textShown(), toasts()]).toEqual(["read 2", "read 2\n", []]);
+    });
+
+    it("AT-UI-145aa should show the typed text again when a Reload ended the editor and the Reload after it could not read the file", async () => {
+      const { handle, press, libraryComes } = await openToShareWait();
+      keydown(document.body, "e");
+      const input = app.preview.querySelector("textarea.code-edit-input") as HTMLTextAreaElement;
+      input.value = "typed\n";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await press("read\n");
+      vi.spyOn(handle, "getFile").mockRejectedValueOnce(new Error("NotReadableError"));
+      await press("read\n");
+      await libraryComes();
+      expect([viewText(), textShown(), toasts()]).toEqual(["typed", "typed\n", [CONFIG.messages.edit.reloadFailed]]);
+    });
+
     it.each(["old.md", "old.js"])("AT-UI-145n should close the question of a Reload of %s, and tell that the Reload stopped, when a file dropped later opens with no question", async (name) => {
       const dialog = showQuestions();
       const reload = await openToReload(name);

@@ -66,6 +66,7 @@ export default class DocumentOpening {
   declare _shownOpening: number;
   declare _holding: Map<number, Promise<void>>;
   declare _lastReload: { opening: Opening; fileHandle: object | null } | null;
+  declare _lastReadReload: number;
   declare _chosenTheme: { theme: "light" | "dark" } | null;
 
   /** @purity non-pure */
@@ -76,6 +77,7 @@ export default class DocumentOpening {
     this._shownOpening = 0; // Summary: The field shall hold the number of the opening whose document is there.
     this._holding = new Map(); // Summary: The field shall hold the end of each opening that the older ones wait for, by its number: a dropped file that may ask how to read it, and a Reload (INV-21 (16)).
     this._lastReload = null; // Summary: The field shall hold the last Reload and its file (INV-21 (16)).
+    this._lastReadReload = 0; // Summary: The field shall hold the number of the last Reload of a code file whose new text goes to the view (INV-21 (16)).
     this._chosenTheme = null; // Summary: The field shall hold the theme pressed last, a new object for each press, or null (11-m).
   }
 
@@ -309,18 +311,20 @@ export default class DocumentOpening {
         // Why: Edit mode ends now, without drawing the view, because the reload draws it (SC-27, L5).
         this.parts.codeEdit.stopEditing();
         text = read;
+        this._lastReadReload = opening.number;
         return text;
       });
     };
     /** @purity non-pure */
     const showOldText = () => {
-      if (isStillOpen()) this.parts.codeEdit.showDocumentText(); // Why: The editor left the view empty, or the new text is in it already.
+      const isViewOfLater = this._lastReadReload > opening.number; // Why: A later Reload can have drawn its text a moment before its document comes, and it shows the old text itself when it stops.
+      if (isStillOpen() && !isViewOfLater) this.parts.codeEdit.showDocumentText(); // Why: The editor left the view empty, or the new text is in it already.
     };
     let metadata;
     try {
       metadata = await this.parts.orchestrator.reloadCodeView(fileHandle, readText, () => !opening.isReplaced && reader.canReplace());
     } catch (error) {
-      if (text !== null) this.parts.codeEdit.showDocumentText(); // Why: The editor left the view empty, or the new text is in it already, so the text of the document is shown again.
+      if (text !== null) showOldText();
       // Summary: A refusal shall get the alert of a drop, and any other error the toast that the file could not be read (N4).
       if (!opening.isReplaced && !this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
       return;
