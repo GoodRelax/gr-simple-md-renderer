@@ -136,6 +136,15 @@ export default class DocumentSession {
   }
 
   /**
+   * Spec: INV-24 (2), INV-111 (3).
+   * Summary: The method shall return the same document with no baseline, where every body is unsaved and the next save says that it cannot check the file.
+   * @purity pure
+   */
+  withUnknownFile(): DocumentSession {
+    return new DocumentSession({ ...this, baselineBodyText: null, baselineLastModified: null, baselineFileBytes: null });
+  }
+
+  /**
    * Spec: INV-24 (2), INV-111 (6).
    * Summary: The method shall return the same document with only the written file as its baseline, where every body is unsaved.
    * Why: It keeps no body, so it is what still holds when withSaved throws.

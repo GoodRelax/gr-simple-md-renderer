@@ -31,7 +31,7 @@ function namesOfBinding(node: AstNode): string[] {
 /** Summary: The function shall return what a source imports, types included, the names it uses as variables and types, and the names it declares itself. */
 export function read(source: string): Read {
   const found: Read = { imports: [], names: new Set(), declared: new Set() };
-  const visit = (node: AstNode, parentKey: string, parent: AstNode | null) => {
+  const visit = (node: AstNode, parentKey: string, parent: AstNode | null, isAmbient: boolean) => {
     const { source: from, argument } = node as { source?: unknown; argument?: unknown };
     const target = from ?? argument;
     if (/^(?:Import|Export|TSImport)/.test(node.type) && isAstNode(target)) {
@@ -41,11 +41,13 @@ export function read(source: string): Read {
     const isPartOfName = parentKey === "label" || (parent?.type === "TSQualifiedName" && parentKey === "right");
     const isPart = isPartOfName || ((parentKey === "property" || parentKey === "key") && !(parent as { computed?: boolean } | null)?.computed);
     if (node.type === "Identifier" && !isPart) found.names.add((node as { name: string }).name);
-    if (parent && DECLARING[parentKey]?.test(parent.type)) for (const name of namesOfBinding(node)) found.declared.add(name);
+    // Why: "declare" says that a name is there already, so what it names comes from outside.
+    const isDeclaring = parent !== null && !(isAmbient && parentKey === "id") && DECLARING[parentKey]?.test(parent.type);
+    if (isDeclaring) for (const name of namesOfBinding(node)) found.declared.add(name);
     for (const [key, value] of Object.entries(node)) {
-      for (const child of Array.isArray(value) ? value : [value]) if (isAstNode(child)) visit(child, key, node);
+      for (const child of Array.isArray(value) ? value : [value]) if (isAstNode(child)) visit(child, key, node, isAmbient || (node as { declare?: boolean }).declare === true);
     }
   };
-  visit(parseAst(source, { lang: "ts" }) as unknown as AstNode, "", null);
+  visit(parseAst(source, { lang: "ts" }) as unknown as AstNode, "", null, false);
   return found;
 }
