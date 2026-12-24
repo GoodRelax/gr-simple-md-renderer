@@ -318,6 +318,8 @@
 
 **改訂:** 2026-12-24 — **ブロックの入れ子の深さを、試験で見張る (5.16.11 (新)。指摘の台帳の RVF-47)。** 1 つの関数の中の入れ子は 3 段までとする。`MermaidDrawer` の深い所を、名前を持つメソッドに分けた。画面と動きは変えない。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-24 — **Mermaid の図の中の数式 (`$$...$$`) を描く (5.28.6 (新)、5.28.2 (12) (新)、INV-135 (9) (新)、3.1・3.2・5.16.7・5.28.4・5.28.5 の改め。オーナーの指摘「読めない文字を出してどうするの? 不具合にしか見えない」)。** KaTeX の木を、図と同じ SVG の図形にして、mermaid の公開の口から渡す。字は輪郭なので、写した SVG と PNG にも出る。掃除と CSP の決まりは変えない。依存の追加はない (付録A 不変)。
+
 **改訂:** 2026-12-24 — **深い入れ子の数式で、読み上げの部分がページを固めるのを防ぐ (INV-138・5.13.5 の改め、2.2・3.1・3.2・5.2.1 の改め。指摘の台帳の RVF-107 の 3 回目)。** WebKit は、分子の中に分子を 20 段重ねた 203 字の数式で 5 秒止まった。Chrome は、深い `\smash` で 6 秒止まった。原因は、KaTeX が目に見えない所に置く MathML の組版で、見える数式ではない。そこで、MathML が深い時だけ中身を TeX の原文に替える。見た目は変わらず、深い数式も描く。見える数式の入れ子にも上限を置く。断った数式は、理由をツールチップに出す。要素の上限は、短い数式だけ小さくした。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-24 — **数式の上限を、作る物の大きさでも決める (INV-138・5.13.5 の改め、2.2・3.1・3.2 の改め。指摘の台帳の RVF-107 の 2 回目)。** 前の上限は、命令が作る字句だけを数えた。空の表のセルや根号は、字句 1 つがページの要素を 16〜28 個作るので、100 字の数式の並びがまだブラウザを止めた (Chromium で 20.5 s)。上限を 2 つにする: 命令が足す字句 (セルと行は 10 倍に数える) と、描いた HTML の要素の数。要素の上限は、命令を決めない数式にも効く。命令の引数と、KaTeX の初めからの命令は、字句に数えない。このため、前の上限が断った普通の数式 (例: 長い `\text` の命令を 9 回) を描く。画面の文と原文は変わらない。依存の追加はない (付録A 不変)。
@@ -656,6 +658,12 @@ gr-simple-md-renderer/
 │   │   ├── ganttDates.ts         # the dates under a Gantt chart that is narrow (5.24.7)
 │   │   ├── printEnd.ts           # when a print may have ended (INV-116 (2)(4-c))
 │   │   ├── heldAttribute.ts      # gives an attribute its old value again
+│   │   ├── formulaLayout.ts      # KaTeX's layout tree as shapes with places, for a formula in a diagram (5.28.6)
+│   │   ├── formulaPath.ts        # outlines: steps, reading KaTeX's paths, rectangles and thick lines (5.28.6)
+│   │   ├── glyphFont.ts          # the outlines and widths of the letters of a WOFF2 font (5.28.6)
+│   │   ├── diagramFormulaMarks.ts # marks in place of the formulas in the text of a diagram (5.28.6)
+│   │   ├── brotli.ts             # what of Brotli the fonts of KaTeX need (5.28.6)
+│   │   ├── katexFonts.ts         # the bytes of KaTeX's fonts from the page's style sheets (5.28.6)
 │   │   ├── nestingLimit.ts       # very deep nesting stays text (INV-122, INV-123)
 │   │   ├── longTextRules.ts      # very long text is read without using up the stack (INV-136)
 │   │   ├── libraryNames.ts       # on-demand library names and id prefixes (INV-81)
@@ -1168,10 +1176,10 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-132 | 状態駆動 / イベント駆動 | システムは、Mermaid の図を、見えている範囲の近くから描くこと (オーナーの裁定 JGQA 問 KD16 = a、2026-12-22)。**(1) 描く時:** 描画 (全体と部分) のとき、システムは、枠の高さを決めて位置を戻した後に、見えている範囲に枠が掛かる図だけを描き終えてから、描画を先へ進めること (見えている範囲に待ちの枠が出るフレームは無い)。(1-a) 描画のとき、システムは、(1) で描かない図の枠 (待ちの枠) に「Loading diagram...」(`CONFIG.messages.diagram.loading`、class `mermaid-loading`) を出すこと。(1-b) 見えている範囲か、見えている範囲の上下 1 画面分に待ちの枠が掛かったとき、システムは、掛かった枠の図を描くこと。(1-c) 遠い図の枠が近づくまでの間、システムは、遠い図を描かないこと。(1-d) 閉じた `<details>` が開いて、中の図の枠が近づくまでの間、システムは、閉じた `<details>` の中の図を描かないこと。(1-e) もしブラウザに `IntersectionObserver` が無い場合、システムは、全部の図をその場で描くこと。**(2) 場所取り:** 同じ文書を描き直すとき、システムは、待ちの枠の高さを、描画の前の枠の高さとすること (INV-120 (4))。(2-a) (2) の高さが無く、同じ原文の図を前に描いたとき、システムは、待ちの枠の高さを、前に描いた図の高さとすること。(2-b) (2) の高さも (2-a) の高さも無いとき、システムは、待ちの枠の高さを `CONFIG.rendering.waitingDiagramHeightPx` (400 px) とすること。(2-c) システムは、図の高さの記録を、メモリの上だけに持つこと。(2-d) 次に全体を描画するとき、システムは、描画する文書に無い図の記録を捨てること。**(3) 位置:** 図を描いて枠の高さが変わるとき、システムは、画面に出る前に、保つ位置へビューを戻すこと。(3-a) システムは、保つ位置を 1 つだけ持つこと。(3-b) システムは、保つ位置を、要素と、要素の端があるべき画面上の所とで表すこと。(3-c) システムは、保つ位置に、要素を含む最上位のブロックも入れること (要素が描き直しで無くなった時のため)。(3-d) ビューが跳んだとき (INV-77 (3)・INV-80 (4)・INV-113 (5)・INV-126 (3))、システムは、跳んだ先の要素 (字へ跳んだ時は、字を含む要素) を保つ位置にすること。(3-e) 保つ位置が無いとき、システムは、見えている範囲で始まる最初の要素を保つ位置にすること。(3-f) (3-e) で、見えている範囲の上端にリスト・引用・開いた `<details>` が掛かるとき、システムは、掛かったブロックの中から要素を探すこと (1 つのリストに図と文が並んでも、読んでいる文が動かない)。(3-g) (3-e) で、見えている範囲で始まる要素が無いとき、システムは、見えている範囲の上端に掛かる要素を保つ位置にすること。(3-h) 利用者が操作したとき (ホイール、指の移動、押下、クリック、キー、入力、フォーカス、窓の大きさの変更)、システムは、保つ位置を捨てること。(3-i) 全体の描画を始めるとき、システムは、保つ位置を捨てること。(3-j) 文書が変わったとき、システムは、保つ位置を捨てること。(3-k) 文書の変更の部分描画を始めるとき、システムは、保つ位置を捨てること (変更より後の跳びは残す)。(3-l) スクロールの位置が、最後に合わせた所と違うとき、システムは、保つ位置を捨てること。(3-m) 跳んだ先が文書の終わりに近くて届かず、後から下の図を描いて文書が長くなったとき、システムは、跳んだ先を、あるべき所に合わせること。(3-n) 図を文書へ入れるまでの間、システムは、待ちの枠の高さを変えないこと。(3-o) 図を続けて描く間、システムは、同じ保つ位置を使い続けること。スクロールの位置の切り捨て (WebKit。整数、縮小した画面では約 2.5 px の段) によるずれは、図の数だけたまらない。(3-p) 図を描くとき、システムは、ブロックの確定の基準 (INV-46) を変えないこと。**(4) 順:** 見えている範囲に掛かる待ちの枠があるとき、システムは、見えている範囲に掛かる待ちの枠をまとめて先に描くこと。(4-a) 見えている範囲に掛かる待ちの枠が無いとき、システムは、一番近い枠を 1 つ描くこと。(4-b) 1 回描くたびに、システムは、ブラウザへ順番を返すこと (間に来た確定や全体の描画は、図と図の間に入る)。(4-c) 順番が戻ったとき、システムは、戻った時の画面で、描く図を選び直すこと (速いスクロールで通り過ぎた図は描かない)。(4-d) システムは、描画の列 (INV-47) を待たずに、近い図を描くこと (列は PlantUML の画像を最大 5 秒待つことがある)。(4-e) システムは、描き始めた枠を 2 度描かないこと。mermaid は図を 1 つずつ順に描くので、列の描画と重なってもよい。(4-f) 近い図の描画が終わるまでの間、システムは、次の近い図を始めないこと。**(5) 検索:** 検索の一致がある最上位のブロックに待ちの枠があるとき、システムは、一致があるブロックの図を全部描くこと。(5-a) (5) の後に、システムは、一致の字へビューを動かすこと (何番目の一致かを、図の中の字も数えて決めるため)。(5-b) (5) のとき、システムは、閉じた `<details>` の中の図を描かないこと。件数は原文で数えるので変わらない (INV-80)。**(6) 印刷:** `beforeprint` の事象が起きたとき、システムは、閉じた `<details>` の中を除く全部の図を描くこと。(6-a) (6) のとき、システムは、`beforeprint` の処理が戻る前に描き終えること (Firefox は、処理が戻るとすぐに紙を組む)。(6-b) (6) の描画が終わるとき、システムは、描いた図をまとめて文書へ入れること。(6-c) (6) で図を描く間、システムは、読んでいる位置を (3) で保つこと。(6-d) もし mermaid のデータがまだ届いていない場合、システムは、「Loading diagram...」でなく図の原文を紙に出すこと (`@media print`、`data-waiting-source`)。**(7) 1 回だけ:** もし図に誤りがある場合、システムは、mermaid の誤りの絵を 1 回描くこと。(7-a) もし図に誤りがある場合、システムは、誤りのある図を待ちの枠に戻さないこと。(7-b) もし図に誤りがある場合、システムは、ほかの図の描画を続けること。(7-c) 図が待ちの枠の間、システムは、待ちの枠にコピーのボタンもズームも効かせないこと。**(8) ページの状態:** システムは、11-g の settled を、ライブラリと、待たせた PlantUML の図だけで決めること (待ちの枠が残っていても settled になる)。 |
 | INV-133 | イベント駆動 | もしパレットの操作の処理が例外を投げた場合、システムは、次の押下を受け付けること (指のタッチでは `pointerId` が変わるので、押下の途中の状態を残さない。11-d の故障の扱い。レビューの台帳の RVF-72)。 |
 | INV-134 | イベント駆動 | もしブロックの編集の処理 (確定・挿入・削除・Undo・Redo と、編集欄かセルを開く処理) が例外を投げた場合、システムは、編集の状態を、画面の編集欄・セル・パレットに合わせること (11-c の故障の扱い。レビューの台帳の RVF-72)。(1) もし編集欄かセルに文字を入れた後の処理 (高さ合わせ・隠れた文字の印) が例外を投げた場合、システムは、未保存の印を出すこと (INV-50。レビューの台帳の RVF-102)。(2) もしセルを開く途中で例外が起きた場合、システムは、セルを閉じ、元の表示に戻すこと。(3) もし編集モードの出入りで、部品の 1 つ (すき間・ブロックの範囲・押下の見張り) が例外を投げた場合、システムは、残りの部品を編集の状態に合わせること (レビューの台帳の RVF-104)。(4) もしブロックかセルの確定が例外を投げ、文が文書に入らずに編集欄に残った場合、システムは、トースト `CONFIG.failureMessages.applyEdit` を出すこと (オーナーの裁定 JGQA FW1、2026-12-24)。(4-b) 文が文書に入った後の例外では、システムは、(4) のトーストを出さず、コンソールにだけ書くこと。(4-c) (4) のトーストが画面にある間、システムは、同じトーストを重ねて出さないこと。(4-a) 保存 (Save / Save as) の中の確定の時は、システムは、(4) のトーストを出さず、保存の失敗のトーストだけを出すこと。 |
-| INV-135 | 常時 / イベント駆動 | 外部画像の同意がない間、システムは、Mermaid の図から外部へ通信しないこと (INV-19、CON-12。しくみは 5.28)。**(1) 掃除の前:** システムは、mermaid が返した SVG を、掃除の前に文書へ入れないこと。**(2) 上限:** システムは、短い文で長くかかる図に、小さい上限を付けること。(2-a) もし venn の図が合わせて 40 個を超える部品を持つ場合、システムは、描かずに理由を出すこと。(2-b) もし swimlane の図が合わせて 50 本を超える線を持つ場合、システムは、描かずに理由を出すこと。(2-c) もし json の図が、値の外に 1 行 250 字か合わせて 2,000 字を超える字を持つ場合、システムは、描かずに理由を出すこと。(2-d) システムは、(2-a)〜(2-c) と (2-f)〜(2-h) を、図の中の図にも当てること。(2-e) もし図の文が配置 (`layout`) を選ぶ場合、システムは、その指定を使わずに描くこと。(2-f) もし yaml の図が、`yaml` の語の行に 250 字を超える字を持つ場合、システムは、描かずに理由を出すこと。(2-g) yaml の図を描くとき、システムは、別名 (`*名前`) から元の値へ線を引かず、別名の字を出すこと。(2-h) もし手書き風 (`look: handDrawn`) の塗る図形の幅と高さが合わせて 80,000 px を超える場合、システムは、超えた後の図形を普通の線で描くこと。**(3) 本体に入れる前:** mermaid が SVG を返したとき、システムは、SVG を掃除した断片だけを本体に入れること。(3-a) (3) のとき、システムは、`<style>` と HTML の要素を消すこと。(3-b) (3) のとき、システムは、`target` を持つリンクを `target="_blank" rel="noopener"` にすること。(3-c) (3) のとき、システムは、`grsmd-` で始まる id を消すこと (INV-81 (5))。**(4) 外部の画像:** 外部画像の同意がない間、システムは、図の下に外部画像の代替表示を出すこと (INV-19 (2))。(4-a) 利用者が同意したとき、システムは、外部の画像を持つ図を描き直すこと。(4-b) システムは、図の CSS の `url(...)`・`<feImage>`・`poster` が名指す外部の画像を、同意の後も出さないこと。**(5) 画像の大きさ:** もし図の文が画像の大きさを書かない場合、システムは、80 x 80 px の枠の中に、縦横の比を保って画像を出すこと。**(6) 描けない時:** もし図の絵が無い場合、システムは、描けなかったことと図の原文を出すこと。(6-a) もし図の線が 500 本か、図の文が 50,000 字を超える場合、システムは、描かずに理由を出すこと。**(7) 設定:** システムは、mermaid の設定を、図の文が変えられない形で、mermaid を作る時に 1 回だけ渡すこと。(7-a) 図を描くとき、システムは、明暗のテーマを図ごとに渡すこと。**(8) ツールチップ:** システムは、ノードのツールチップを文字だけで出すこと。 |
+| INV-135 | 常時 / イベント駆動 | 外部画像の同意がない間、システムは、Mermaid の図から外部へ通信しないこと (INV-19、CON-12。しくみは 5.28)。**(1) 掃除の前:** システムは、mermaid が返した SVG を、掃除の前に文書へ入れないこと。**(2) 上限:** システムは、短い文で長くかかる図に、小さい上限を付けること。(2-a) もし venn の図が合わせて 40 個を超える部品を持つ場合、システムは、描かずに理由を出すこと。(2-b) もし swimlane の図が合わせて 50 本を超える線を持つ場合、システムは、描かずに理由を出すこと。(2-c) もし json の図が、値の外に 1 行 250 字か合わせて 2,000 字を超える字を持つ場合、システムは、描かずに理由を出すこと。(2-d) システムは、(2-a)〜(2-c) と (2-f)〜(2-h) を、図の中の図にも当てること。(2-e) もし図の文が配置 (`layout`) を選ぶ場合、システムは、その指定を使わずに描くこと。(2-f) もし yaml の図が、`yaml` の語の行に 250 字を超える字を持つ場合、システムは、描かずに理由を出すこと。(2-g) yaml の図を描くとき、システムは、別名 (`*名前`) から元の値へ線を引かず、別名の字を出すこと。(2-h) もし手書き風 (`look: handDrawn`) の塗る図形の幅と高さが合わせて 80,000 px を超える場合、システムは、超えた後の図形を普通の線で描くこと。**(3) 本体に入れる前:** mermaid が SVG を返したとき、システムは、SVG を掃除した断片だけを本体に入れること。(3-a) (3) のとき、システムは、`<style>` と HTML の要素を消すこと。(3-b) (3) のとき、システムは、`target` を持つリンクを `target="_blank" rel="noopener"` にすること。(3-c) (3) のとき、システムは、`grsmd-` で始まる id を消すこと (INV-81 (5))。**(4) 外部の画像:** 外部画像の同意がない間、システムは、図の下に外部画像の代替表示を出すこと (INV-19 (2))。(4-a) 利用者が同意したとき、システムは、外部の画像を持つ図を描き直すこと。(4-b) システムは、図の CSS の `url(...)`・`<feImage>`・`poster` が名指す外部の画像を、同意の後も出さないこと。**(5) 画像の大きさ:** もし図の文が画像の大きさを書かない場合、システムは、80 x 80 px の枠の中に、縦横の比を保って画像を出すこと。**(6) 描けない時:** もし図の絵が無い場合、システムは、描けなかったことと図の原文を出すこと。(6-a) もし図の線が 500 本か、図の文が 50,000 字を超える場合、システムは、描かずに理由を出すこと。**(7) 設定:** システムは、mermaid の設定を、図の文が変えられない形で、mermaid を作る時に 1 回だけ渡すこと。(7-a) 図を描くとき、システムは、明暗のテーマを図ごとに渡すこと。**(8) ツールチップ:** システムは、ノードのツールチップを文字だけで出すこと。**(9) 数式:** 図のラベルの `$$...$$` を描くとき、システムは、数式を図形だけで描くこと (5.28.6)。(9-a) もし数式が誤りか、5.28.6 の上限を超える場合、システムは、数式の原文を赤で出し、図のほかの所を描くこと。(9-b) もし図に数式が無い場合、システムは、KaTeX を待たずに描くこと。 |
 | INV-136 | 望ましくない動作 | もし 1 つの段落・見出し・項目・セルが、区切りの字 (改行・`\`・`[`・`(`・バッククォート) を含まない、`longTextChars` (2.2) までの長さの続いた字 (例: `data:` の画像 1 つの行き先) を持つ場合、システムは、文書をエラーにせずに、文書のすべてのブロックを表示すること (前は、marked の正規表現がブラウザの戻り先の記憶を使い切り、約 8 MB の画像 1 つで文書の全体がエラーになった)。**(1) 原文:** システムは、原文を 1 字も変えないこと。**(2) 範囲:** システムは、長い文字を、Markdown を字句解析するすべての道 (INV-122 (3)) で同じに読むこと。**(3) 普通の文書:** システムは、どの文書の字句も、marked の元の式で読んだときと同じにすること。作りは 5.13.2。 |
 | INV-137 | 望ましくない動作 | もしコードの編集欄の文字を変える処理の途中で、プログラムが例外を投げた場合、システムは、編集欄の文字を失わず、編集欄の文字と違う文字を保存しないこと (2026-12-23 に測った 22 通りで、Save が 1 つ前の文字を書き、「Saved」を出した。指摘の台帳の RVF-93)。**(1) 順番:** 編集欄の文字が変わったとき (打つ・字下げ・折りたたみ・置換・Undo・Redo)、システムは、履歴・選択・色の層・待ちのタイマーより先に、新しい文字を文書に入れること。**(2) 続ける:** もし処理の 1 つが例外を投げた場合、システムは、残りの処理を続けること。(2-a) (2) のとき、システムは、処理の名と例外の名をコンソールに書くこと (例外の文は書かない。CON-03)。**(3) 保存:** 利用者が Save / Save as を求めたとき、システムは、編集欄の文字を書くこと。(3-a) もし文書の文字が編集欄の文字と違う場合、システムは、書く前に編集欄の文字を文書に入れること。(3-b) もし文書が文字を受けられない場合、システムは、何も書かずに `messages.edit.saveFailed` を出すこと。**(4) 未保存:** 閉じる前の警告と未保存の印を決めるとき (打つ間の印を除く)、システムは、編集欄の文字を、保存した文字と比べること。(4-a) もしファイルへ書いた後に、保存した文字を覚え直す処理が例外を投げた場合、システムは、次の保存か文書の入れ替えまで、どの文字も未保存とすること (前に覚えた文字は、もうファイルの中身ではない)。(4-b) ファイルへ書いたとき、システムは、例外を投げ得る処理の前に、書いたバイト列と時刻を覚え、次の確かめ (INV-111、INV-112) の基準にすること。(4-b-1) 保存を始めたとき、システムは、文書・文字・ファイル・そのファイルの基準を、初めの待ちの前に 1 回だけ取り、待ちの後に別の文書が開いていても、取った物で確かめて書くこと。理由: 別の文書の基準で確かめると、ほかのアプリが書いた中身を、尋ねずに上書きする。(4-c) もし書いた後の処理が例外を投げた場合も、システムは、未保存の印を今の状態に合わせること。**(5) 抜ける:** コード編集モードを終えるとき、システムは、編集欄を外す前に、編集欄の文字を文書に入れること。(5-a) もし文書が文字を受けられない場合、システムは、編集欄を開いたままにすること。**(6) 表示:** もしコード編集モードを終えた後に表示を描けない場合、システムは、編集欄を文字と共に戻すこと。**(7) Undo:** もし履歴の記録か、カーソルの移動で打つ手順を閉じる処理が例外を投げた場合、システムは、履歴を今の文字から始め直すこと (前の変更は戻せない)。理由: 前の記録の場所は今の文字に合わないので、戻すと、どの時点にも無かった文字になる。**(8) 層:** もし色の層が例外を投げた場合、システムは、層を隠して編集欄の字を見せること (次に層を書けるまで)。 |
-| INV-138 | 望ましくない動作 | もし 1 つの数式が、次の (1)〜(3) の上限 (2.2) のどれかを超える場合、システムは、数式だけを、誤った数式と同じ見た目 (赤い TeX の原文。INV-122 (5)) で表示すること (前は、100 字の数式がページを何秒も止めた。指摘の台帳の RVF-107)。**(1) 命令の仕事:** 数式の中で決めた命令 (例: `\def`・`\gdef`・`\let`・`\newcommand`) が足す字句の数が、`PIECES_ALWAYS` と、数式の字数の `PIECES_PER_CHARACTER` 倍との和を超える。命令が作る表のセルの印 (`&`) と行の印 (`\\`・`\cr`) は、1 つを `PIECES_PER_CELL` 個と数える。**(2) 結果の大きさ:** 描いた HTML の要素の数が、`ELEMENTS_SHORT` と `ELEMENTS_LONG` の小さい方を超える (命令を決めない数式にも効く)。`\left`・`\middle`・`\right` の括弧は、1 つを `ELEMENTS_PER_BRACKET` 個と数える。**(3) 段:** 描いた HTML の要素の入れ子が、`MOST_LEVELS` 段を超える。**(4) 読み上げの部分:** もし数式の MathML (KaTeX が読み上げのために置く、目に見えない部分) の要素の数が `MATHML_ELEMENTS` を、入れ子が `MOST_MATHML_LEVELS` 段を、分子の入れ子が `MOST_NUMERATORS` 段を超える場合、システムは、数式をふだんどおりに描き、MathML の中身だけを TeX の原文に替えること。**(5) ほかの文字:** システムは、同じブロックの残りの文字と、ほかのブロックを、ふだんどおりに描くこと。**(6) 理由:** システムは、(1)〜(3) で断った理由を、赤い原文のツールチップに出すこと (TXT-249・TXT-250)。**(7) 原文:** システムは、原文を 1 字も変えないこと。**(8) 普通の数式:** もし数式がどの上限も超えない場合、システムは、KaTeX がひとりで描く時と同じ HTML を出すこと。**(9) 範囲:** システムは、文書の数式のすべての道 (文の中・ブロック・リスト・表、全体の描画と部分の描画) に、上限を同じに効かせること。作りは 5.13.5。 |
+| INV-138 | 望ましくない動作 | もし 1 つの数式が、次の (1)〜(3) の上限 (2.2) のどれかを超える場合、システムは、数式だけを、誤った数式と同じ見た目 (赤い TeX の原文。INV-122 (5)) で表示すること (前は、100 字の数式がページを何秒も止めた。指摘の台帳の RVF-107)。**(1) 命令の仕事:** 数式の中で決めた命令 (例: `\def`・`\gdef`・`\let`・`\newcommand`) が足す字句の数が、`PIECES_ALWAYS` と、数式の字数の `PIECES_PER_CHARACTER` 倍との和を超える。命令が作る表のセルの印 (`&`) と行の印 (`\\`・`\cr`) は、1 つを `PIECES_PER_CELL` 個と数える。**(2) 結果の大きさ:** 描いた HTML の要素の数が、`ELEMENTS_SHORT` と `ELEMENTS_LONG` の小さい方を超える (命令を決めない数式にも効く)。`\left`・`\middle`・`\right` の括弧は、1 つを `ELEMENTS_PER_BRACKET` 個と数える。**(3) 段:** 描いた HTML の要素の入れ子が、`MOST_LEVELS` 段を超える。**(4) 読み上げの部分:** もし数式の MathML (KaTeX が読み上げのために置く、目に見えない部分) の要素の数が `MATHML_ELEMENTS` を、入れ子が `MOST_MATHML_LEVELS` 段を、分子の入れ子が `MOST_NUMERATORS` 段を超える場合、システムは、数式をふだんどおりに描き、MathML の中身だけを TeX の原文に替えること。**(5) ほかの文字:** システムは、同じブロックの残りの文字と、ほかのブロックを、ふだんどおりに描くこと。**(6) 理由:** システムは、(1)〜(3) で断った理由を、赤い原文のツールチップに出すこと (TXT-249・TXT-250)。(6-a) もし KaTeX が、命令の回数の上限 (`maxExpand`) で数式を終えた場合、システムは、TXT-249 を出すこと。(6-b) もし KaTeX がスタックを使い切った場合 (INV-122 (5))、システムは、TXT-250 を出すこと。**(7) 原文:** システムは、原文を 1 字も変えないこと。**(8) 普通の数式:** もし数式がどの上限も超えない場合、システムは、KaTeX がひとりで描く時と同じ HTML を出すこと。**(9) 範囲:** システムは、文書の数式のすべての道 (文の中・ブロック・リスト・表、全体の描画と部分の描画) に、上限を同じに効かせること。作りは 5.13.5。 |
 | INV-139 | 常時 | 印刷と PDF は、画面の配色に関わらず、いつもライトの色で出ること (オーナーの裁定 PB-16-2 = a、2026-12-24。「印刷はライトモードだけ。理由: ダークモードは個人別設定。印刷文書はみんなが見るもの。紙に大量の黒インクはおかしい」)。(1) 画面がダークで `beforeprint` の事象が起きたとき、システムは、描けている Mermaid の図を、処理が戻る前に、ライトの配色で描き直すこと。(2) 画面がダークの間、システムは、印刷での PlantUML の図を反転すること (絵はサーバーから来る。描き直しは新しい送信になる)。(3) 印刷が終わったとき、システムは、画面の図を、印刷の前の絵のまま、拡大とスクロールの位置も含めて戻すこと (終わりの時は INV-116 (2) と同じ)。(4) システムは、画面の配色を印刷のために替えないこと。(5) もし図をライトで描き直せない場合、システムは、画面の絵を残すこと。 |
 
 ### 2.1 親の対応表 (2026-12-22 追記)
@@ -1796,6 +1804,7 @@ classDiagram
         +ready : Promise
         +renderSync(text, options) object
         +renderErrorSvg(error) string
+        +useFormulas(formulas)
     }
 
     class MermaidDrawer {
@@ -3118,7 +3127,7 @@ classDiagram
 | `RendererOrchestrator.readMarkdownFile` / `loadMarkdown` | `readMarkdownFile` は廃止し、Reload は `MarkdownFileAccess.readFile(location.fileHandle)` でバイト列と更新日時を読み、`fileDecoding.readMarkdown` で `LoadedMarkdown` (文字列、文字コード、BOM の有無、バイト列、更新日時) にする (文字コードと BOM と改行コードを読み直すため。INV-44 / INV-55 / INV-89 (10))。`loadMarkdown(text, theme, fileHandle)` の第 3 引数 `fileHandle` は廃止した。今の第 3 引数は `{isReload}` (INV-110。Reload の全体の描画だけが `true` を渡す) |
 | `MarkdownRenderer` | `+redrawBlocks(model, keepBlockId) HTMLElement[]` (INV-121。記録とキャッシュを捨てて、`replaceBlocks` と同じく全部のブロックを描く) / `+putBackBlocks(nodes) void` (INV-121 (2)。失敗した描画の前の要素を画面に戻し、ブロックの記録を作り直す) / `+renderBlocks(model) void` (全体描画。ブロックごとに `div.md-block` を作り、`wrapper.innerHTML = sanitize(html)` で代入する) / `+replaceBlocks(renderedModel, currentModel, keepBlockId) HTMLElement[]` (ブロック ID で対応付け、HTML が変わったブロックだけ差し替える。参照リンクは `model.links`。`keepBlockId` は編集欄が開いているブロックで、外枠を差し替えない。INV-47) / `-_htmlCache : Map` (キー: 原文 + 参照リンク定義の署名。署名は定義の全文でなく、`links` オブジェクトごとの番号。5.14.3。描画のたびに、現在のモデルに無いキーを捨てる。全体描画・文書の作り直し・Clear で空にする) |
 | `MermaidRenderer` | `render(theme, root, heights)` (描画範囲を引数で取る。省略時は preview 全体。全部の図を待ちの枠にし、見えている図だけを描く。`heights` は描画の前の図の高さで、数が同じなら待ちの枠の高さにする。INV-120 (4)、INV-132) / `+drawNearest(theme) Promise` (見えている待ちの枠、無ければ一番近い 1 つを描く。描く物が無ければ `false`) / `+drawIn(theme, element) Promise` (要素の中の待ちの枠を描く) / `+drawAll(theme) Promise` (全部描く。mermaid の用意ができていれば、戻る前に描き終える。INV-132 (6)) / `+showOnPaper(isScreenDark, textWidthPx) Function` (描けているガントチャートを紙の本文の幅の絵に、画面がダークなら全部の図をライトの絵に替えてから戻る。返す手順は、前の絵をそのまま戻す。INV-139、5.24.7) / `+diagramHeights() number[]` (画面の図の高さを順に読む) / `+hasLoadingBoxes() boolean` (自分が作った `.mermaid-loading` の枠がプレビューにあるか。文書が自分で書いた枠は数えない。11-g の `isShownWithout`) |
-| `MermaidDrawer` (5.28) | コンストラクタ `(mermaid, sanitizer, gate)` (`mermaid` は `MermaidLibrary`、`sanitizer` は図を掃除する `DiagramSanitizerPort`) / `+draw(source, box, width, theme) Drawing \| Promise<Drawing>` (mermaid の用意ができていれば、その場で返す。まだなら、用意を待つ Promise を返す。例外を投げず、reject しない。`box` は使わない。`width` はガントチャートの幅になる)。`Drawing` は `{content, held, error}`: `content` は掃除した断片 (描けなければ null)、`held(redraw)` は同意を待つ画像の代替表示を作る関数、`error` は mermaid の例外。ポート `DiagramDrawer` (`libraryPorts.ts`) は `draw` だけを持ち、`MermaidRenderer` が使う。mermaid から使う物は、ポート `MermaidLibrary` (`libraryPorts.ts`) の 3 つ (`ready`・`renderSync`・`renderErrorSvg`) だけである。`src/js/lazy/openMermaid.ts` の `openMermaid()` が、設定を付けて作る。上限は `src/js/lazy/mermaidLimits.ts` が付ける |
+| `MermaidDrawer` (5.28) | コンストラクタ `(mermaid, sanitizer, gate, loadFormulas?)` (`mermaid` は `MermaidLibrary`、`sanitizer` は図を掃除する `DiagramSanitizerPort`、`loadFormulas` は数式のポート `FormulaPort` を待って返す関数。無ければ、図の数式は赤い原文になる) / `+draw(source, box, width, theme) Drawing \| Promise<Drawing>` (mermaid の用意ができていれば、その場で返す。まだなら、用意を待つ Promise を返す。`$$` を持つ図は、KaTeX の用意も待つ。例外を投げず、reject しない。`box` は使わない。`width` はガントチャートの幅になる)。`Drawing` は `{content, held, error}`: `content` は掃除した断片 (描けなければ null)、`held(redraw)` は同意を待つ画像の代替表示を作る関数、`error` は mermaid の例外。ポート `DiagramDrawer` (`libraryPorts.ts`) は `draw` だけを持ち、`MermaidRenderer` が使う。mermaid から使う物は、ポート `MermaidLibrary` (`libraryPorts.ts`) の 4 つ (`ready`・`renderSync`・`renderErrorSvg`・`useFormulas`) だけである。`src/js/lazy/openMermaid.ts` の `openMermaid()` が、設定を付けて作る。上限は `src/js/lazy/mermaidLimits.ts` が付ける |
 | `NearView` (INV-132) | `IntersectionObserver` (ルートは `#preview`、タッチ端末では画面。余白は上下 1 画面) で、近い待ちの枠の組を持ち、枠が入るたびに `setListener` の相手へ知らせる。位置は持たない (`ScrollMemento` が持つ) |
 | `PlantUMLRenderer` | `render(theme, root, mode, keepRender)` (`mode` は `"consent"`・`"placeholder"`。INV-23。11-g の `runPlantUmlStep`: ページが settled のとき、または answering の部分の描画) / `+hold(theme, root, mode, keepRender)` (11-g の `holdPlantUml`: loading のとき、または answering の「確認」の段) / `+heldForRender()` (「[Render]」を待つ図。テーマ → 原文の集合の `Map`。11-g の `keepRender`) / `+runWaiting()` (11-g の `runWaitingPlantUml`。待ちの枠を取り、確認を出し、送信を始めるまでを最初の `await` の前に行う。待ちの枠が無ければ `false` で解決) / `+turnHeldToRender()` (11-g の `turnHeldPlantUmlToRender`。待ちの枠を、確認を出さずに [Render] の枠にする) / `+renderPending(placeholder, theme) Promise`。サーバーの画像を作るのは `_send` の 1 か所 (全体の描画、`runWaiting`、[Render]) |
 | `ExternalImageGate` | `neutralize(node)` (DOMPurify のフック。`MarkdownRenderer` が、アプリの ID を外した後に呼ぶ。CSS の属性は 5.12 の `cssFetch.ts` の規則で判定する。INV-19) / `apply(root)` (適用範囲を引数で取る。省略時は preview 全体。INV-43) / `+setReloadMark(mark) void` (INV-110。`mark` は Reload の印の文字列か null。以後に読む画像の `src` / `srcset` に付ける。`MarkdownRenderer.setImageReloadMark(mark)` が渡し、`RendererOrchestrator.loadMarkdown(text, theme, {isReload})` が、`isReload` なら新しい印、そうでなければ null で呼ぶ。`startEmptyDocument`・`clear` は null で呼ぶ) / `+addressOf(url)` (画像を今読む URL。手元の URL はそのまま、同意の後は Reload の印付き、同意の前は null) / `+placeholderOf(urls, show, alt)` (代替表示を作る。同意の後に `show(代替表示)` を呼ぶ)。モジュールは `canAttributeFetch(node, name, value)` も出す (属性の値が通信を起こすか。`neutralize` が使う) |
@@ -3204,6 +3213,10 @@ classDiagram
 | `fileDecoding.ts` (2026-12-24。INV-89 (10)・INV-44) | ファイルのバイト列から文字を読み解く手順の、ただ 1 つの場所。`readCodeText(dialog, fileName, bytes)` → `{text, isLossy, encoding, lineEndingMode}` (コードのドロップ。`CodeEditController.read` が呼ぶ) / `readMarkdown(dialog, fileName, bytes, lastModified, openedIn)` → `LoadedMarkdown` (ドロップ・ランチャー・Reload で共に使う。`openedIn` は、Reload の時の、前に読んだ文字コード。INV-89 (10-j))。どちらも、尋ねる物が無ければすぐに値を返し、尋ねる時だけ Promise を返す (利用者がダイアログを閉じれば `null`)。呼び出し側は Promise の時だけ待つので、読みと、その後の確かめは 1 つの同期の段のままである (INV-54)。`dialog` は `CodeFileDialog` の `askOpen` と `closeOpen` だけを持つ型 `FileDialog`。どちらも `@purity non-pure`、断る時は `FileRefusal` を投げる |
 | `nestingLimit.ts` (2026-12-20。INV-122・INV-123) | `createNestingLimiter({maxLevels, maxRereadChars, maxRereadTimes, maxShortRereadTimes})` → marked の拡張 (`@purity non-pure`。`Tokenizer.prototype.list` を替える。返す拡張は、読んでいる段の数を持つ)。動きは 5.13.1 |
 | `formulaLimits.ts` (2026-12-24。INV-138) | `limitedMacros(macros, formulaLength)` → KaTeX の設定 `macros` の写し (`@purity pure`)。数式の中で決めた命令だけが、足した字句を数える。`sizeOf(html)` → `{elements, brackets, levels, numerators}` (KaTeX の HTML の要素の数、括弧の数、入れ子、分子の入れ子。`@purity pure`)。`excessOf(size, formulaLength)` → `"tooLarge"`・`"tooDeep"`・null (`@purity pure`)。`withLightMathMl(html, formulaLength)` → 大きすぎるか深すぎる MathML の中身を TeX の原文に替えた HTML (`@purity pure`)。定数は 2.2 の 10 個 (`PIECES_*`・`ELEMENTS_*`・`MATHML_ELEMENTS`・`MOST_*`)。動きは 5.13.5 |
+| `formulaLayout.ts` (2026-12-24。INV-135 (9)) | `layOutFormula(tree, letters, spend?)` → `{width, height, depth, shapes}` (em。`@purity semi-pure-immutable`)。`tree` は `FormulaNode` (`libraryPorts.ts`)、`letters` は字の輪郭と幅を答える `LetterSource`。図形は、輪郭 (`{kind: "outline", color, steps}`) か、KaTeX に無い字 (`{kind: "text", …}`)。`spend` は、した仕事の量を外の数え手に告げる口 (`SpendWork`)。誤った木・多すぎる仕事・知らない部品で例外を投げる。`workBudget(most, outer?)` は、上限までを数える `SpendWork` を返す。`READ_CLASSES` は、読むクラスの一覧。動きは 5.28.6 |
+| `formulaPath.ts`・`glyphFont.ts`・`brotli.ts` (2026-12-24。INV-135 (9)) | `Step` = `{kind, points}` (輪郭の 1 歩)、`readPath` / `mapSteps` / `placeInBox` / `rectangle` / `thickLine` (すべて `@purity pure`)。`readGlyphs(woff2)` → 文字の番号から `{width, contours}`。`brotliDecode(bytes, size)` → 展開したバイト列。後の 2 つは、KaTeX の字が使わない形で例外を投げる |
+| `diagramFormulaMarks.ts` (2026-12-24。INV-135 (9)) | `markFormulas(text, fillerOf, mostLength)` → `{text, formulas}` (`@purity pure`)。`formulas` は `MarkedFormula` の並び。`fillerOf` は、印を数式と同じ幅にする字を返す。`withSources(text, formulas, escape)` は、印を原文に戻す。`MARK` は印の形、`markOf(index, fillers?)` は印を作る |
+| `katexFonts.ts` (2026-12-24。INV-135 (9)) | `katexFont(sheets, face)` → WOFF2 のバイト列 (`@purity semi-pure-mutable`)。ページに字のデータが無ければ例外を投げる |
 | `longTextRules.ts` (2026-12-23。INV-136) | `takeRuns(rule, sets)` → 1 字ずつ取る選択を、続いた字を取る選択に替えた式 (`@purity pure`)。`useLongTextRules()` → なし (`@purity non-pure`。marked の表 `Lexer.rules` の 7 つの式を替える)。`BLOCK_SETS` / `INLINE_SETS` (替える式の名と、字の組)。動きは 5.13.2 |
 | `FileRefusal` (2026-10-31。INV-18) | `Error` の子 (`classes/FileRefusal.ts`。CON-09 の 1 ファイル 1 クラス)。コンストラクタ `(reason)`。`reason` は `CONFIG.fileDrop.messages` のキー `"tooLarge"` / `"notAllowed"` / `"binaryFile"`。`fileOpenChecks.ts` の確かめが投げ、UIController が受ける |
 | `LongLineSyntaxColors` (UI 層。2026-11-07) | コンストラクタ `(layer)`。`+isSupported()$` / `+colorNearScreen()` / `+colorNearScreenSoon()` / `+makeLayerLine(html)` / `+readColoredPlaces(elements)` / `+releaseChunks(elements)` / `+recolorChunks(elements, coloredPlaces, edit)` / `+noteEdit(node, at, removed, inserted)` / `+colorAll()` / `+clear()` / `+stop()`。純粋な関数は `longLineTokens.ts` に置く: `lineTokens(html)`、`layerLineHtml(html, graphemes)`、`isChunkedLine(html)`、`editedTokens(tokens, at, removed, inserted)`、`tokensByLine(tokens, starts, ends)`、`tokensFromJson(value)`、`tokensJson(tokens)`、`charSpacingPx(widthPx, stepPx, marginPx)` (`pure`。字の幅を step のすぐ下にそろえる `letter-spacing` の px を返す)、`linesOver(text, length)` (`length` より長い行)、`blockCounts(lines, size)`。編集欄の長い行の色 (INV-86 (e)。5.19.12) |
@@ -3339,6 +3352,12 @@ classDiagram
 | `libraryNames.ts` | Adapter | 遅れて届くライブラリの名前と型を持つ |
 | `libraryPorts.ts` | Adapter | 外のライブラリのポートの型を持つ (型だけ) |
 | `formulaLimits.ts` | Adapter | KaTeX に、数式の命令が足す字句、数式が出す要素、入れ子の上限を加える |
+| `formulaLayout.ts` | Adapter | KaTeX の木を、図の中の数式の図形に並べる |
+| `formulaPath.ts` | Adapter | 輪郭を作り、KaTeX の線を読む |
+| `glyphFont.ts` | Adapter | WOFF2 から字の輪郭と幅を読む |
+| `diagramFormulaMarks.ts` | Adapter | 図の文の数式を印に替え、残った印を原文に戻す |
+| `brotli.ts` | Adapter | KaTeX の字のファイルの Brotli を解く |
+| `katexFonts.ts` | Adapter | ページのスタイルから KaTeX の字を取り出す |
 | `nestingLimit.ts` | Adapter | marked に、入れ子の上限を加える |
 | `longTextRules.ts` | Adapter | marked に、とても長い文字を読む式を加える |
 | `scriptWorker.ts` | Adapter | 確かめた文字から Worker を作る |
@@ -9232,7 +9251,7 @@ AI 用プロンプトは、利用者が AI のチャットに貼る文 (`CONFIG.
 
 - 仕事と大きさの両方に上限がある理由: ブラウザの時間は、字句の数でなく、要素の数で決まる (要素 1 つに約 20 µs)。字句 1 つが作る要素の数は、普通の文字で 1、空のセルで 16、`\sqrt` で 18、`\overbrace` で 24、`\underbrace` で 28 と違う。字句だけの上限では、空のセルを重ねた 48 個の数式 (4,944 字) が、Chromium を 20.5 s 止めた。一方、要素の数は描いた後にしか分からないので、描く前に終える上限も要る。
 - 命令の仕事の原因: KaTeX の上限 `maxExpand` (初めの値 1,000。GRSMD は変えない) は、命令を 1 回使うことを 1 と数え、作った字句の数を見ない。`x` を 100 個持つ命令を、10 回・9 回・9 回と重ねると、180 字の数式が 81,000 字になる。`maxSize` は、書いた長さ (例: `\rule`) だけを抑える。
-- 命令の仕事のしくみ: KaTeX は、数式の中で決めた命令を `macros` のオブジェクトに書き、そこに関数も受ける。`limitedMacros` は、書かれた命令を、同じ命令を返す関数に替える。関数は、初めて使われた時に、KaTeX の展開の部品 (`MacroExpander`) の `pushTokens` を、数える関数で包む。上限を超えたら、KaTeX の `countExpansion` を呼び、KaTeX が自分の誤り (Too many expansions) で数式を終える。そのため、見た目もツールチップも、命令の多すぎる数式の今の形と同じである。
+- 命令の仕事のしくみ: KaTeX は、数式の中で決めた命令を `macros` のオブジェクトに書き、そこに関数も受ける。`limitedMacros` は、書かれた命令を、同じ命令を返す関数に替える。関数は、初めて使われた時に、KaTeX の展開の部品 (`MacroExpander`) の `pushTokens` を、数える関数で包む。上限を超えたら、KaTeX の `countExpansion` を呼び、KaTeX が自分の誤り (Too many expansions) で数式を終える。そのため、見た目は、命令の多すぎる数式の今の形と同じである。ツールチップは、`formulaHtml` が GRSMD の文 (TXT-249) に替える。KaTeX の文は、`maxExpand` という設定の名を出し、利用者が直せないためである。
 - 足した字句だけを数える: 命令を使う前と後の、待っている字句 (`stack`) の数の差を数える。命令の引数は、初めから数式の中にあるので、仕事に数えない。引数を 2 回より多く書く命令では、2 回目からの写しが差に出る。KaTeX の初めからの命令 (例: `\text`・`\sqrt`) が引数を戻す分も、数えない。
 - セルと行の重み: KaTeX は、表の列ごとに、すべての行を歩く。時間は列と行の積になるので、命令が作るセルと行の印は 1 つを 10 個と数え、大きな表を描く前に終える。
 - 引数を写す時間: KaTeX は、引数を命令の文に入れた後で `pushTokens` を呼ぶ。引数の長さは、待っている字句の数と数式の字数の和を超えないので、`#` の数との積が上限の 10 倍を超えたら、写す前に終える。
@@ -9258,6 +9277,8 @@ AI 用プロンプトは、利用者が AI のチャットに貼る文 (`CONFIG.
   | 命令を決めない普通の数式 (`\frac{a}{b}+\sqrt{x}`) を並べた 5,000 字 | 13,422 | 0.24〜0.26 s | 0.26 s | 0.27〜0.46 s |
 - **既知の制限:**
   - 大きな行列を命令にして、1 つの数式で何度も使うと、赤い原文になる。セルが `a_{1}` の行列の命令は、`+` でつなぐと、2×2 で 20 回、3×3 で 11 回、4×4 で 7 回、5×5 で 6 回まで描く。行列の命令を別の数式に分けるか、行列をそのまま書くと描く (例: 20×20 の単位行列は、要素が上限の 3 分の 1 に届かない)。
+  - とても深い入れ子の数式は、300 段の上限 (3) で赤い原文になる。初めて断る深さは、連分数 (`1+\cfrac{1}{…}`) が 43 段、`\sqrt{2+\sqrt{…}}` が 50 段、`x^{x^{…}}` が 42 段 (文の中では 43 段) である。
+  - 試験用の軽い Chromium (Playwright の 151) は、見える HTML の組版だけで、`\sqrt` や分子の 15 段の入れ子でタブごと落ちる (10 段は描く)。MathML の無い HTML でも同じである。Chrome 159 は、同じ数式を 0.05 s までに描く。上限は 151 に合わせない。人が書いた数式を断ることになるためである。
   - MathML が上限を超えた数式 (例: 5 段より深い連分数) は、読み上げソフトが、数式の形でなく TeX の原文を読む。
   - 上限の内の数式を並べた長い文書は、長さに比例して時間がかかる (命令を決めない普通の数式も同じ)。
 
@@ -9784,6 +9805,7 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 | `DiagramSanitizerPort` | `libraryPorts.ts` | `DompurifyDiagramSanitizer` |
 | `DiagramDrawer` | `libraryPorts.ts` | `MermaidDrawer` |
 | `MermaidLibrary` | `libraryPorts.ts` | `lazy/openMermaid.ts` の `openMermaid()` が返す物 |
+| `FormulaPort` | `libraryPorts.ts` | main.ts の `loadFormulaPort()` が返す物 (`formulaTree` と `katexFont`) |
 
 - `renderingPorts.ts` と `libraryPorts.ts` は型だけを持つので、配布ファイルに 1 バイトも入らない。
 - 画面の要素は、ポートの型では `DrawnBlock` (中を見ない `object`) である。描く範囲を省くと、描き手はプレビューの全体を描く。
@@ -9796,14 +9818,14 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 | DOMPurify | `DompurifyDocumentSanitizer`・`DompurifyDiagramSanitizer` | 無い |
 | plantuml-encoder | `PlantUmlTextEncoder` | 無い |
 | marked | `MarkedParser` | `lazyMath.ts`・`longTextRules.ts`・`nestingLimit.ts` |
-| mermaid | `lazy/openMermaid.ts` | `lazy/mermaidLimits.ts` |
-| mermaid の部品 (`@mermaid-js/` の core・diagram-flowchart・diagram-json・diagram-venn・plugin-hand-drawn) | 無い | `lazy/mermaidLimits.ts` |
+| mermaid | `lazy/openMermaid.ts` | `lazy/mermaidLimits.ts`・`lazy/diagramMath.ts` |
+| mermaid の部品 (`@mermaid-js/` の core・diagram-flowchart・diagram-json・diagram-venn・plugin-hand-drawn) | 無い | `lazy/mermaidLimits.ts`・`lazy/diagramMath.ts` (core だけ)・`lazy/markedLabels.ts` (core だけ) |
 | KaTeX と marked-katex-extension | 無い (ポートは `lazyMath.ts` の `KatexLike`) | `lazyMath.ts`・`main.ts`・`lazy/katex.ts`・`lazy/dev.ts` |
 
 - `PlantUmlTextEncoder` は、遅れて届く plantuml-encoder のデータの塊に入る。
 - `HljsColorizer` は、遅れて届く highlight.js のデータの塊に入る。画面と Worker は、同じ塊の `HljsColorizer` で色を付ける。
 - DOMPurify の 2 つのクラスは、DOMPurify のインスタンスを 1 つずつ持つ。`MarkdownRenderer` のフックは、文書用のインスタンスだけに付く。文書用は、設定を `setConfig` で 1 度だけ与える。図用は、設定を呼び出しごとに渡す。
-- `MermaidDrawer` は、mermaid を import しない。mermaid の答えをポート `MermaidLibrary` で受け、掃除してから返す。`openMermaid()` は、遅れて届く mermaid のデータの塊に入る。`lazy/mermaidLimits.ts` は、例外である。遅い図の種類に、mermaid の部品の型で直接上限を付ける (5.28 (2))。`openMermaid()` だけが、それを使う。
+- `MermaidDrawer` は、mermaid を import しない。mermaid の答えをポート `MermaidLibrary` で受け、掃除してから返す。`openMermaid()` は、遅れて届く mermaid のデータの塊に入る。`lazy/mermaidLimits.ts` は、例外である。遅い図の種類に、mermaid の部品の型で直接上限を付ける (5.28 (2))。`openMermaid()` だけが、それを使う。`lazy/diagramMath.ts` も例外である。mermaid の部品の形で数式を返すので、mermaid の型と、線と色を書く道具 (`@mermaid-js/core/svg`)、字の幅の表 (`@mermaid-js/core/text`) を使う (5.28.6)。`lazy/markedLabels.ts` は、出来た絵の木に数式を入れるので、同じ道具を使う。
 - `lazyMath.ts`・`longTextRules.ts`・`nestingLimit.ts` は、例外である。marked の中の規則と読み方を、marked の型で直接替える。marked に規則を入れるのは、`MarkedParser.create` だけである (試験 AT-STA-29c)。3 つは、`MarkedParser` と同じ Adapter の層に置く。Entity と Use Case は、3 つを import しない (試験 AT-LAY-08)。
 - ポートを実装するクラスは、ライブラリの中の決まりの写し (例: highlight.js がコードブロックの class から言語を読む式) も持つ。
 
@@ -10832,6 +10854,7 @@ mermaid 13 は、文書に何も入れない。字の幅を canvas で測り、S
 - **(9) 字の幅:** 文書に入れない canvas が、ブラウザの本物のフォントで測る。canvas が無いブラウザでは、mermaid 13 が持つ幅の表を使う。
 - **(10) 描く用意:** `renderSync` は、読み込み済みの種類だけを描く。`openMermaid()` は、全部の図の種類・配置・テーマと、図の中の図を描く部分を、動き始めに読み込む。通信は無く、Promise の数回で終わる。`MermaidDrawer` は、`ready` の前の図だけを待たせ、後の図をその場で描く。
 - **(11) 描く幅:** ガントチャートは、図の枠の幅で描く。`gantt.useWidth` に枠の幅を渡す。文書が `gantt.useWidth` を書いた図は、その幅で描く。描いた後に窓を狭めると、図の全体が縮む。窓を広げても、次に描き直すまで広がらない。日付の目盛りの字が隣と重なる幅では、GRSMD が、前に残した日付と重なる日付を除く (`ganttDates.ts`)。上にも目盛りを持つ図 (`topAxis`) は、上と下を別々に数える。目盛りの線は残す。重ならない幅では、mermaid の絵のまま変えない。ほかの種類の図は、枠の幅によらない。
+- **(12) 数式:** ラベルの `$$...$$` は、KaTeX で並べ、図形で描く。詳しくは 5.28.6 に書く。
 
 #### 5.28.3 計測
 
@@ -10873,7 +10896,7 @@ Playwright、Windows、画面 1280 x 720、2026-12-22、各 1 回。文書は 5.
 **mermaid 11 から変わった見え方:**
 
 - 色・角・影・間隔・配置は、mermaid 13 の `default` と `dark` の物になる。図の大きさも変わる。
-- 図の中の数式 (`$$...$$`) は、LaTeX の原文を字で出す。
+- 図の中の数式 (`$$...$$`) は、図形で描く。前は HTML で描いたので、コピーした SVG に字のファイルが要った。違いは 5.28.6 の制限に書く。
 - ラベルの HTML は、`<b>`・`<i>`・`<u>`・`<s>`・`<sub>`・`<sup>`・`<br>`・`<a>` と、同じ働きのタグが効く。ほかのタグ (`<img>`・`<font>`・`<span>`・`<code>`) は、書いたままの字で出る。
 - 大きさを書かない画像は、80 x 80 px の枠の中に、縦横の比を保って出る (5.28.2 (5))。
 - 普通のラベルの `**太字**` は、`**` が付いたまま字で出る。太字にする文は、ラベルを "`…`" で囲む。mindmap と状態遷移図のラベルは、囲まなくても太字になる。
@@ -10889,8 +10912,79 @@ Playwright、Windows、画面 1280 x 720、2026-12-22、各 1 回。文書は 5.
 
 #### 5.28.5 確かめ方
 
-- 単体: AT-MMF-03〜33 (設定、掃除、リンク、画像、誤り、ツールチップ、下ごしらえ、描く用意、図の種類ごとの絵、遅い図の上限、配置、戻る前に描き終える印刷、素の mermaid 13 と同じ絵)、AT-PERF-15 (遅い図の時間)、AT-MMD-02・03、AT-DCC-05、AT-FAST-22・49・63、AT-EIG。AT-MMF は、`openMermaid()` の本物の mermaid 13 を動かす。
-- e2e: `mermaidDrawer.e2e.js` (要求とプロキシへの接続が 0 件。`https:` と `file:` のページ、掃除だけの時、同意の前後、誤り、印刷、字が枠に収まる事、ガントチャートの幅)、`diagramCopy.e2e.js` (SVG と PNG のコピー)、`nearView.e2e.js`、`cssRequests.e2e.js`。
+- 単体: AT-MMF-03〜33 (設定、掃除、リンク、画像、誤り、ツールチップ、下ごしらえ、描く用意、図の種類ごとの絵、遅い図の上限、配置、戻る前に描き終える印刷、素の mermaid 13 と同じ絵)、AT-PERF-15 (遅い図の時間)、AT-DGM-01〜47 (数式の字・並べ方・色・誤り・上限・印・図の種類)、AT-MMD-02・03、AT-DCC-05、AT-FAST-22・49・63、AT-EIG。AT-MMF は、`openMermaid()` の本物の mermaid 13 を動かす。
+- e2e: `mermaidDrawer.e2e.js` (要求とプロキシへの接続が 0 件。`https:` と `file:` のページ、掃除だけの時、同意の前後、誤り、印刷、字が枠に収まる事、ガントチャートの幅)、`diagramMath.e2e.js` (数式の明暗・大きさ・コピー・誤り・印刷と、要求が 0 件である事)、`diagramCopy.e2e.js` (SVG と PNG のコピー)、`nearView.e2e.js`、`cssRequests.e2e.js`。
+
+#### 5.28.6 図の中の数式 (INV-135 (9)。2026-12-24)
+
+mermaid 13 は、ラベルの `$$...$$` を、数式の部品 (`@mermaid-js/plugin-math`) に渡す。部品は MathJax を持ち、gzip で 690 kB ある。GRSMD は部品を入れず、文書の数式と同じ KaTeX で描く。外の依存は増えない。
+
+**しくみ:**
+
+- mermaid の公開の口 `registerPlugins` に、`kind: "extension"` の部品を渡す (`lazy/diagramMath.ts` の `DiagramMath.plugin()`)。mermaid は、ラベルを並べる時に、`$$` で囲んだ文字ごとに `box(tex, request)` を呼ぶ。`box` は、幅・高さ・基線と、`<g>`・`<path>`・`<text>` の木を返す。箱と線は、返した大きさで決まる。文字と数式の並びと、複数行のラベルは、mermaid が並べる。
+- **印:** mermaid は、数式の中の字を、図の文の印として読むことがある。シーケンス図の `#` と `;`、クラス図のメンバーの終わりの `$` (静的の印)、文字列の中の `\f` である。そこで `DiagramMath.startDrawing()` は、図の文の `$$...$$` を、先に短い印に替える (`diagramFormulaMarks.ts`)。印は、私用の文字 U+E000 と U+E001 で番号を挟んだ物である。`box` は、印を受けて、番号の数式を返す。
+  - 印にするのは、1 行の中で閉じ、1,000 字までの数式である。複数行の数式は、`$$` のまま mermaid に渡り、同じ `box` に届く。
+  - `$$` だけを持つ 2 つのラベルの間 (`A[$$] --> B[$$]`) は、印にしない。中に `-->`・`->>`・`"` があるか、括弧が閉じてから開くかで見分ける。
+  - エスケープを読む種類の文字列では、`\\frac` と `\frac` のどちらの書き方も読む。
+  - mermaid が図を誤りとした時は、原文のままで描き直す。誤りの知らせの字と行と列を、原文の物にするためである。上限の誤り (`LIMIT`) の時は、描き直さない。印を読まない種類 (sankey は ASCII だけ) も、これで描ける。
+- **測って書くラベル:** 図の表題 (`---` の `title:`) と、gitGraph・ZenUML・treeView・鉄道図 (railroad の 4 つ)・eventmodeling のラベルは、mermaid が部品に尋ねずに書く。印は、出来た絵の木に字のまま残る。公開の口 `postRender` で、`<text>` の印を数式に替える (`lazy/markedLabels.ts`)。印には、数式と同じ幅になるまで字 (`m` と `l`) を足してある。箱が数式に合うためである。種類の一覧は持たない。全部の印を同じ幅にするので、漏れる種類が無い。字を足した文が mermaid の上限 (5 万字) を超える時は、字を足さない。
+- 絵の属性 (`data-id`・`aria-label`) に残った印は、原文に戻す (`withSources`)。原文は、XML の字を逃がして入れる。戻した後の絵が 400 万字を超える時は、mermaid と同じ `LIMIT` の誤りにする。
+- 同じ数式は、どの行でも同じ印になる。数式を名に持つ参加者・クラス・枝が、2 つに分かれないためである。
+- 図の文が印の字を持つ時 (U+E000・U+E001 そのもの、`#57344;`・`&#xE000;`・`\ue000` の書き方) は、印を使わず、原文のまま渡す。それでも、数式の無い番号の印が絵に残った時は、字のまま出す。
+- 図の種類が `json` か `yaml` の時と、図の中にその図を持つ時も、印を使わない。種類は、`---` の部分と `%%` の行の後の、最初の語で見分ける。
+- `DiagramMath` は、KaTeX をポート `FormulaPort` (`libraryPorts.ts`) で受ける。`treeOf` は、KaTeX が並べた木を返す (`lazyMath.ts` の `formulaTree`)。`fontOf` は、KaTeX の字のファイルを返す (`katexFonts.ts`)。
+- `formulaLayout.ts` は、木を `katex.min.css` と同じ決まりで並べ、場所の付いた図形にする。高さは KaTeX が計算してある。並べ方が足すのは、字の幅・間・寄せ方だけである。
+- 字は、輪郭 (`<path>`) にする。写した SVG と PNG は、ページの字を持って行けないためである。輪郭は、ページのスタイルが持つ KaTeX の WOFF2 から読む (`glyphFont.ts`・`brotli.ts`)。ブラウザの `DecompressionStream` は、Brotli を Firefox でしか解かず、非同期でもある。輪郭の表をビルドで足すと gzip で 224 kB になる。ファイルの中の字を読めば、何も足さない。
+
+**決めたこと:**
+
+- **大きさ:** 数式の 1 em は、ラベルの字の 1.5 倍である (文書の `#preview .katex` と同じ比)。書き方は、別行の形 (`displayMode`) である。
+- **低い形:** ラベルの高さが、普通の字の 1 行で決まる所では、文書の `$...$` と同じ低い形にする。背の高い分数が、枠の線や隣の行に重ならないためである。その所は、図の表題、シーケンス図の `loop`・`alt`・`else`・`opt`・`par`・`and`・`critical`・`option`・`break` の文と、ガントチャート・gitGraph・ZenUML・円グラフ・packet・treemap・radar・treeView・kanban・quadrantChart・xychart・鉄道図・eventmodeling の全部のラベルである。
+- **矢印の上:** シーケンス図のメッセージの数式は、箱の下に 6 px の空きを持つ。mermaid が、文を矢印のすぐ上に置くためである。
+- **字の書き方:** 数式の中の `&lt;`・`&gt;`・`&amp;`・`&quot;` と、mermaid の書き方の `#lt;`・`#35;` は、その字に戻してから KaTeX に渡す。
+- **色:** 図形は色を持たず、ラベルの色を継ぐ。`\color` で書いた色だけを、mermaid の `checkCssColor` で確かめて書く。
+- **読み上げ:** 数式の `<g>` は、`role="math"` と、原文を名 (`aria-label`) として持つ。図の `<svg>` が `role="img"` なので、読み上げソフトに届くかは、ソフトによる。図の中の普通の字も同じである。
+- **描く時:** `MermaidDrawer` は、図の文に `$$` があり、KaTeX がまだ無い時だけ待つ。KaTeX の字は、KaTeX の後ろに置いてあるので (5.17.1)、ファイルを読み終わるまで待つ。その後は、その場で描く。印刷の前の図も同じである (INV-132 (6))。待つ図があっても、待たない図は先に出す (`MermaidRenderer._draw`)。
+- **描けない数式:** 誤った数式と、上限を超えた数式は、原文を赤 (`#e5484d`) で出す。原文は、40 字ごとに折り、5 行までで切る。図のほかの所は描く。KaTeX の赤 (`#cc0000`) は、暗い箱の上で読みにくいので使わない。KaTeX が動かない時は、全部の数式の原文を赤で出す。
+- **通信と HTML:** KaTeX の `trust` は無いままである。`\href`・`\includegraphics`・`\htmlClass` は、名前を赤で出すだけになる。数式の図形も、図のほかの所と同じ掃除 (5.28.2 (3)) を通る。`foreignObject` と `<style>` の禁止は変えない。
+
+**上限:** 描画は、外から途中で止められない。そこで、入る字の数と、並べて描く仕事の量で抑える。
+
+仕事は、できた物でなく、**している間に** 1 か所 (`formulaLayout.ts` の `workBudget`) で数える。部品を 1 つ並べるか描くたびに 1、輪郭の 1 歩ごとに 1、図の字で出す文字 1 つごとに 10 を足す。上限を超えた所で例外を投げ、その数式は赤い原文になる。できた図形だけを数えると、何も見せない部品 (`\phantom`) を 20 段の `\pmb` が 100 万回描く間、数が増えない。点線の罫線も、1 つの図形に多くの歩を持つ。
+
+1 つの図の仕事は、2 つに分けて数える。**並べる仕事** は、時間を抑える。同じ数式は 1 回だけ並べ、字の数にも 1 回だけ入れる。**置く仕事** は、絵の大きさを抑える。同じ数式も、置く所ごとに足す。置く所の数は、図の文に書いた数とする (`MarkedFormula.uses`)。mermaid は、シーケンス図のメッセージの数式を 2 回尋ねるので、尋ねた数では数えない。参加者の枠は上下に出るので、2 と数える。`participant` の行が無い名前も同じである。同じ名前は、いくつのメッセージに出ても 1 つと数える。文に書いた数の 2 倍より多く尋ねる種類 (packet は、行ごとに同じラベルを描く) では、その後の 1 回ごとに足す。
+
+| 数える物 | 上限 | 決める所 |
+| --- | --- | --- |
+| 1 つの数式の字 | 1,000 字 | `FORMULA_LIMITS.formulaLength` |
+| 1 つの図 (図の中の図も含む) の数式の字の合計 | 5,000 字 | `FORMULA_LIMITS.drawingLength` |
+| 命令の仕事、KaTeX の要素、入れ子 | 文書の数式と同じ (INV-138 (1)〜(3))。MathML は作らないので、INV-138 (4) は要らない | `formulaLimits.ts` |
+| 1 つの数式を並べて描く仕事 | 100,000 (字 1 つは 20〜70) | `MOST_WORK` |
+| 1 つの図 (図の中の図も含む) の数式の仕事の合計 | 並べる仕事と置く仕事が、それぞれ 160,000。絵にすると約 320 万字で、mermaid の上限 (400 万字) に届かない。図の全体でなく、数式だけが赤くなる | `FORMULA_LIMITS.drawingWork` |
+| 1 つの長さ (`\rule`・`\hspace`) | 50 em | `formulaTree` の `maxSize` |
+| 数式の幅と高さ | 0 em 以上、200 em 以下。負の大きさの箱が 1 つあると、mermaid は図の全体を描かない | `FORMULA_LIMITS.sizeEm` |
+
+**計測 (2026-12-24):**
+
+- **形:** 61 の数式を、KaTeX がページに描く絵と同じ所に 40 px で描き、1 px より離れた黒い点の割合を数えた。中央値は、3 つのブラウザとも 0.0 % だった。1 % を超えた数式は、Chromium 4、WebKit 5、Firefox 7 だった。原因は下の制限の 3 つと、細い線の見え方の違いである。
+- **時間:** 数式を 3 つずつ持つ流れ図 100 個を、印刷の前に一度に描いた。Chromium 267 ms、Firefox 295 ms、WebKit 470 ms。数式を普通の字に替えると、86・108・130 ms だった。
+- **一番重い図:** 上限の内で一番重い数式を、合わせて 5,000 字並べた流れ図 10 種を作った。Node で 0.72 秒以下だった。安全の読み手の攻撃の一式で一番長い物は、命令で `\oiiint` を 10,000 個書く数式 5 つの 0.7〜1.7 秒だった。時間のほとんどは KaTeX で、数式は赤い原文になる。上限を超えた数式は赤い原文になり、図のほかの所は描けた。安全の読み手が見つけた 2 つの形 (20 段の `\pmb` の中の `\phantom`、900 本の点線の罫線) は、終わらない・3.3 秒から、0.05 秒・0.12 秒になった。
+- **本物の数式の仕事:** 文書の数式 1,148 個のうち、一番多い物で 13,149 だった。違う数式 150 個 (3,040 字) の流れ図とシーケンス図は、全部を描いた。
+- **大きさ:** 配布ファイルの gzip は 1,574.58 kB から 1,588.44 kB に増えた (`npm run build` の時に Vite が出す値。+13.9 kB)。
+
+**既知の制限:**
+
+- 数式は図形なので、図の中の数式の字を選べない。
+- `\tag` の番号は、数式の右へ 2 em 離して出す。ラベルには行の端が無いためである。
+- `\\` で分けた行の間は、ページの KaTeX と約 2 px 違う。表の線は、画面の点の幅にそろえない。
+- 字だけの長い数式 (95 字) を 1 つの図に並べると、約 35 個目から赤い原文になる。1 つの図の仕事の上限のためである。
+- mermaid は、1 つのラベルで 32 個までの数式の大きさを測る。33 個目からも描くが、行の折り返しと箱の大きさは、数式に合わない。
+- JSON と YAML の図は、データの原文を見せるので、値の `$$...$$` を書いたまま出す。図の中の JSON と YAML の図も同じである。
+- `$` が 1 つの数式 (`$x^2$`) は、図では描かない。mermaid の決まりは `$$` だけである。
+- 図の道具の字 (浮き出る字、`accTitle`、venn・ishikawa の読み上げの名) は、`$$...$$` のまま持つ。
+- 行の続く所に、背の高い数式を並べると、上下が重なることがある: クラス図のメンバー、ガントチャートの行列、treeView の続く分数、treemap の数式とその下の数。
+- 開発サーバーは、字をファイルで配る。そのため、図の数式は赤い原文になる。開発サーバーは、その理由をコンソールに 1 度書く。`npm run build` の物は描く。
+- 図形にする並べ方は、KaTeX の公開でない口 (`__renderToHTMLTree`) と、スタイルのクラスの名前を使う。KaTeX を上げて変わると、AT-DGM-04・05 が落ちて知らせる。
 
 
 ## 付録 A: バンドル依存ライブラリ
@@ -11161,6 +11255,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | AT-MR | Markdown Renderer | MarkdownRenderer のブロックの描画 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-NST | Nesting | とても深い入れ子の上限 (createNestingLimiter) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-FML | Formula Limits | 数式の命令が作る字句の上限 (limitedMacros) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-DGM | Diagram Math | 図の中の数式 (DiagramMath、diagramFormulaMarks、formulaLayout、glyphFont) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-LTX | Long Text | とても長い文字 (longTextRules) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-DG | Diagram | 図と PlantUML の部分描画 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-SM | Scroll Memento | ScrollMemento | `spec/gen2_prerelease_test_spec_ja.md AT.2` |

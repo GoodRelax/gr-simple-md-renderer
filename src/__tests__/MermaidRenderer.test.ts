@@ -356,19 +356,21 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(t.drawn).not.toContain("a");
   });
 
-  it("should not draw a box that left the page before its turn, and let it wait again for when it comes back (f3)", async () => {
+  it("should not show a drawing whose box left the page before it was there, and let the box wait again for when it comes back (f3)", async () => {
     const t = setup(["a", "b", "slow", "d"]);
     await t.renderer.render("light", t.preview);
-    const [box, block] = [t.box(3), t.preview.children[3]];
+    const [box, block] = [t.box(2), t.preview.children[2]];
     const all = t.renderer.drawAll("light");
     block.remove();
     t.slowEnds();
     await all;
-    expect(t.drawn).toEqual(["a", "b", "slow"]);
+    expect(t.drawn).toEqual(["a", "b", "slow", "d"]);
+    expect(box.querySelector("svg")).toBeNull();
     t.preview.append(block);
     expect(watched.has(box)).toBe(true);
     await t.renderer.drawIn("light", block);
-    expect(t.drawn).toEqual(["a", "b", "slow", "d"]);
+    expect(t.drawn).toEqual(["a", "b", "slow", "d", "slow"]);
+    expect(box.querySelector("svg")).not.toBeNull();
   });
 
   it("(g) should draw a diagram with an error once and not stop the others", async () => {
@@ -455,5 +457,43 @@ describe("AT-MMD-04 the drawn diagrams on paper (INV-139)", () => {
     draw.mockReturnValue({ content: null, error: new Error("boom") });
     renderer.showOnPaper(true, 700)();
     expect(preview.querySelector(".mermaid")?.textContent).toBe("dark");
+  });
+});
+
+describe("AT-MMD-05 a diagram that waits for KaTeX does not hold the others back (5.28.6)", () => {
+  function setup() {
+    const preview = document.createElement("div");
+    preview.innerHTML = ["with a formula", "without one"].map((source) => `<pre><code class="language-mermaid">${source}</code></pre>`).join("");
+    let end = () => {};
+    const waited = new Promise<void>((resolve) => (end = resolve));
+    const mermaid: DiagramDrawer = { draw: (source) => (source === "with a formula" ? waited.then(() => drawingOf()) : drawingOf()) };
+    const renderer = new MermaidRenderer(preview, mermaid);
+    const areShown = () => [...preview.querySelectorAll(".mermaid")].map((box) => !box.classList.contains("mermaid-loading"));
+    return { preview, renderer, areShown, end: () => end() };
+  }
+
+  it("(a) should show the diagram without a formula while the other one waits, and then the other one", async () => {
+    const t = setup();
+    const rendered = t.renderer.render("dark");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(t.areShown()).toEqual([false, true]);
+    t.end();
+    await rendered;
+    expect(t.areShown()).toEqual([true, true]);
+  });
+
+  it("(b) should let a box wait again that is out of the preview when its drawing is there, and draw it when it is back", async () => {
+    const t = setup();
+    const rendered = t.renderer.render("dark");
+    await Promise.resolve();
+    const [box] = t.preview.querySelectorAll(".mermaid");
+    box.remove();
+    t.end();
+    await rendered;
+    expect(box.classList.contains("mermaid-loading")).toBe(true);
+    t.preview.prepend(box);
+    await t.renderer.renderLoading("dark");
+    expect(t.areShown()).toEqual([true, true]);
   });
 });

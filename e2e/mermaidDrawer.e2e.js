@@ -42,13 +42,16 @@ const DIAGRAMS = [
   `flowchart LR\n  A --> B\n  click A href "https://ok.invalid/" "<b style='background:url(${u("tip")})'>t</b>"`,
 ];
 
-/** Summary: The function shall return what of the drawn diagrams still names the host in a place the browser may read, and the elements that load by themselves. */
+/**
+ * Summary: The function shall return what of the drawn diagrams still names the host in a place the browser may read, and the elements that load by themselves.
+ * Why: A formula keeps its source in aria-label, which a browser only reads out (5.28.6).
+ */
 const leftInPage = (page) =>
   page.locator("#preview").evaluate(
     (preview, host) =>
       [...preview.querySelectorAll(".mermaid *")].flatMap((el) => [
         ...(/^(?:link|script|meta|base|iframe|object|embed|img)$/.test(el.localName) ? [el.localName] : []),
-        ...[...el.attributes].filter((a) => a.value.includes(host) && !(el.localName === "a" && a.name.endsWith("href"))).map((a) => `${el.localName} ${a.name}`),
+        ...[...el.attributes].filter((a) => a.value.includes(host) && a.name !== "aria-label" && !(el.localName === "a" && a.name.endsWith("href"))).map((a) => `${el.localName} ${a.name}`),
         ...(el.localName === "style" && el.textContent.includes(host) ? ["style"] : []),
       ]),
     HOST,
@@ -90,7 +93,7 @@ for (const [name, url, serve] of PAGES) {
   });
 }
 
-const standIn = (render) => `__grsmdBoot.provide("mermaid",{ready:Promise.resolve(),renderErrorSvg:()=>"",renderSync:(text,{id})=>{${render}}})`;
+const standIn = (render) => `__grsmdBoot.provide("mermaid",{ready:Promise.resolve(),renderErrorSvg:()=>"",useFormulas(){},renderSync:(text,{id})=>{${render}}})`;
 
 test("5.28 (3) should stop with the cleaning what mermaid would let through", async ({ context, page, externalRequests, connections }) => {
   // Why: This stand-in returns the source as the SVG, with the id of the diagram for ID, so nothing of mermaid cleans it.
@@ -223,13 +226,14 @@ test("5.28 (8) should show the tooltip of a node as a title with its text as wri
   await expect(page.locator(".mermaidTooltip")).toHaveCount(0);
 });
 
-for (const width of [1280, 800, 375]) {
-  test(`5.28 (11) should draw a Gantt chart as wide as its box, with no dates that overlap, in a window of ${width} px`, async ({ context, page }) => {
+for (const { width, label, formula } of [1280, 800, 375].flatMap((width) => [{ width, label: "", formula: "" }, { width, label: " with formulas", formula: " $$\\frac{a}{b}$$" }])) {
+  test(`5.28 (11) should draw a Gantt chart${label} as wide as its box, with no dates that overlap, in a window of ${width} px`, async ({ context, page }) => {
     await page.setViewportSize({ width, height: 720 });
     await openPage(context, page);
-    await renderMarkdown(page, doc(["gantt\n  title Plan\n  dateFormat YYYY-MM-DD\n  section Work\n  A task :a1, 2026-01-01, 30d\n  Another task :after a1, 50d"]));
+    await renderMarkdown(page, doc(["gantt\n  title Plan" + formula + "\n  dateFormat YYYY-MM-DD\n  section Work" + formula + "\n  A task" + formula + " :a1, 2026-01-01, 30d\n  Another task :after a1, 50d"]));
     const box = page.locator("#preview .mermaid");
     await expect(box.locator("> svg .tick text").first()).toBeVisible();
+    await expect(box.locator('[role="math"]')).toHaveCount(formula === "" ? 0 : 3);
     const chart = await box.evaluate((element) => ({
       box: element.clientWidth,
       svg: element.querySelector("svg").getBoundingClientRect().width,
