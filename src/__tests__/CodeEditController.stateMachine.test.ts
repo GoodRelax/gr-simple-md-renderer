@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import CodeEditController, { codeEditModeStateMachine } from "../js/classes/CodeEditController.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
-import { leaveCode, openCode, readCode, takeReloaded } from "./helpers/codeDocuments.ts";
+import { leaveCode, openCode, readAgain, readCode, takeReloaded } from "./helpers/codeDocuments.ts";
 import { inTurn } from "./helpers/inTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
@@ -115,7 +115,7 @@ async function fire(event: string) {
   else if (event !== "codeDocumentReplaced") ctrl.take(event as CodeEditInputEvent);
   else {
     const reader = ctrl.createReloadReader();
-    await reader.readText(new File(["[1]\n"], "x.json", { lastModified: 2 }));
+    await readAgain(reader, new File(["[1]\n"], "x.json", { lastModified: 2 }));
     takeReloaded(ctrl, reader);
   }
 }

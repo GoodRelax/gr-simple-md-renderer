@@ -1,3 +1,4 @@
+import type { CodeReloadReader } from "../../js/classes/CodeEditController.ts";
 import type CodeDocument from "../../js/classes/CodeDocument.ts";
 import type CodeEditController from "../../js/classes/CodeEditController.ts";
 
@@ -27,4 +28,11 @@ export function takeReloaded(ctrl: CodeEditController, reader: ReturnType<CodeEd
   if (!next) return;
   ctrl.takeDocument(next);
   ctrl.letEditorGo();
+}
+
+/**
+ * Summary: The function shall give a Reload its file as DocumentOpening does: the bytes first, then the text.
+ */
+export async function readAgain(reader: CodeReloadReader, file: File): Promise<string | null> {
+  return reader.readText(file, new Uint8Array(await file.arrayBuffer()));
 }

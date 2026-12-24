@@ -47,7 +47,7 @@ export type CodeFilePlace = { fileHandle: FileSystemFileHandle | null; fullPath:
 /** Summary: The type shall hold a code document, or none, with an undo record of its own, made before it takes the place of the current one; without a place the file stays (Reload). */
 export type NewCodeDocument = { document: CodeDocument | null; history: CodeEditHistory; place: { location: DocumentLocation | null; extension: string } | null };
 /** Summary: The type shall be what CodeEditController.createReloadReader() gives to one Reload. */
-export type CodeReloadReader = { readText: (file: File) => Promise<string | null>; isCurrent: () => boolean; canReplace: () => boolean; next: () => NewCodeDocument | null };
+export type CodeReloadReader = { readText: (file: File, bytes: Uint8Array) => Promise<string | null>; isCurrent: () => boolean; canReplace: () => boolean; next: () => NewCodeDocument | null };
 
 interface CodeEditHost {
   turn: EventTurn;
@@ -767,7 +767,7 @@ export default class CodeEditController {
 
   /**
    * Spec: INV-89 (6).
-   * Summary: readText shall decode the file (for SourceFileRenderer.reload), as before or as a file that opens, or give null when the user closed the open dialog, and next gives the document read, ready to take the place of the current one once the view has shown it, or null when the reload went stale.
+   * Summary: readText shall decode the bytes of the file, which the caller read (for SourceFileRenderer.reload), as before or as a file that opens, or give null when the user closed the open dialog, and next gives the document read, ready to take the place of the current one once the view has shown it, or null when the reload went stale.
    * Why: isCurrent tells that no other document came since, so the caller asks its questions only then.
    * Summary: canReplace shall also tell that no save runs or finished since (INV-21 (14-d)).
    * Why: Such a save writes the text that the reload throws away, so the text read is not in the file any more.
@@ -785,8 +785,7 @@ export default class CodeEditController {
     const isFileAsRead = () => diskBytes === this._document?.diskBytes && lastWrite === this._unfollowedWrite && !this.isSaving();
     return {
       /** @purity non-pure */
-      readText: async (file: File) => {
-        const bytes = new Uint8Array(await file.arrayBuffer());
+      readText: async (file: File, bytes: Uint8Array) => {
         const same = readCodeAsBefore(bytes, before);
         if (!same && !isCurrent()) return ""; // Why: Another document came while the file was read, so the caller drops the text and tells it, and no dialog asks about a file that is gone.
         const read = same ? before.withReloaded(same, file.lastModified, detectBom(bytes) === before.encoding, bytes.length, bytes) : await this.read(file, bytes, file.lastModified);

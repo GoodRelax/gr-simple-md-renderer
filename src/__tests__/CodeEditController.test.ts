@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import CodeEditController from "../js/classes/CodeEditController.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
-import { leaveCode, openCode, readCode, takeReloaded } from "./helpers/codeDocuments.ts";
+import { leaveCode, openCode, readAgain, readCode, takeReloaded } from "./helpers/codeDocuments.ts";
 import { readCodeAsBefore } from "../js/fileRereading.ts";
 import { inTurn } from "./helpers/inTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
@@ -152,7 +152,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     await open(sjis(`${A}\r\n`) as Uint8Array<ArrayBuffer>);
     ctrl.updateText("typed\n");
     const reader = ctrl.createReloadReader();
-    const text = await reader.readText(file(sjis(`${KAN}\n`) as Uint8Array<ArrayBuffer>, "a.py", 9000));
+    const text = await readAgain(reader, file(sjis(`${KAN}\n`) as Uint8Array<ArrayBuffer>, "a.py", 9000));
     expect(text).toBe(`${KAN}\n`);
     expect(ctrl.currentText()).toBe("typed\n"); // Why: The commit has not come yet.
     takeReloaded(ctrl, reader);
@@ -179,7 +179,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     dialog.askOpen.mockClear();
     if (answer) dialog.askOpen.mockResolvedValueOnce({ ...answer });
     const reader = ctrl.createReloadReader();
-    await reader.readText(file(after as Uint8Array<ArrayBuffer>, "a.txt"));
+    await readAgain(reader, file(after as Uint8Array<ArrayBuffer>, "a.txt"));
     takeReloaded(ctrl, reader);
     const { encoding, lineEndingMode, text } = ctrl.document as CodeDocument;
     expect([dialog.askOpen.mock.calls.length, encoding, lineEndingMode]).toEqual([answer ? 1 : 0, answer?.encoding ?? "utf-8", answer?.lineEndingMode ?? "\n"]);
@@ -201,7 +201,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     await open(before as Uint8Array<ArrayBuffer>, { name: "a.txt" });
     dialog.askOpen.mockClear();
     const reader = ctrl.createReloadReader();
-    await reader.readText(file(after as Uint8Array<ArrayBuffer>, "a.txt"));
+    await readAgain(reader, file(after as Uint8Array<ArrayBuffer>, "a.txt"));
     takeReloaded(ctrl, reader);
     const { encoding, lineEndingMode } = ctrl.document as CodeDocument;
     expect([dialog.askOpen.mock.calls.length, encoding, lineEndingMode]).toEqual([0, opened?.encoding ?? "utf-8", mode]);
@@ -212,7 +212,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     await open(read.sjis, { name: "a.txt" });
     for (const bytes of [utf8("abc\n"), Uint8Array.from([0x8e, 0xb1, 0x8e, 0xb2, 0x0a])] as Uint8Array<ArrayBuffer>[]) {
       const reader = ctrl.createReloadReader();
-      await reader.readText(file(bytes, "a.txt"));
+      await readAgain(reader, file(bytes, "a.txt"));
       takeReloaded(ctrl, reader);
     }
     expect(dialog.askOpen).toHaveBeenCalledTimes(2);
@@ -228,7 +228,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     dialog.askOpen.mockResolvedValue({ encoding: "euc-jp", lineEndingMode: "\n" });
     await open(read.euc, { name: "a.txt" });
     const reader = ctrl.createReloadReader();
-    await reader.readText(file(Uint8Array.from([0xa4, 0xa2, 0x80, 0x0a]), "a.txt")); // Why: Node passes 0x80 on in EUC-JP.
+    await readAgain(reader, file(Uint8Array.from([0xa4, 0xa2, 0x80, 0x0a]), "a.txt")); // Why: Node passes 0x80 on in EUC-JP.
     takeReloaded(ctrl, reader);
     expect([dialog.askOpen.mock.calls.length, ctrl.currentText(), (ctrl.document as CodeDocument).isLossy]).toEqual([2, `${A}\u0080\n`, true]);
   });
@@ -236,7 +236,7 @@ describe("CodeEditController: opening (INV-89)", () => {
   it("AT-CEC-84 (INV-89 (6), INV-21 (14-i)) should ask nothing on Reload about a file in another encoding when another document came while it was read", async () => {
     await open(utf8("a\n") as Uint8Array<ArrayBuffer>, { name: "a.txt" });
     const reader = ctrl.createReloadReader();
-    const reading = reader.readText(file(read.sjis, "a.txt"));
+    const reading = readAgain(reader, file(read.sjis, "a.txt"));
     leaveCode(ctrl);
     expect([await reading, reader.isCurrent(), reader.next(), dialog.askOpen.mock.calls.length]).toEqual(["", false, null, 0]);
   });
@@ -244,7 +244,7 @@ describe("CodeEditController: opening (INV-89)", () => {
   it("AT-CEC-09 should change nothing for a Reload that went stale (another document opened meanwhile)", async () => {
     await open(utf8("first\n"));
     const reader = ctrl.createReloadReader();
-    await reader.readText(file(utf8("reloaded\n")));
+    await readAgain(reader, file(utf8("reloaded\n")));
     await open(utf8("second\n"), { name: "b.py" });
     takeReloaded(ctrl, reader);
     expect([ctrl.currentText(), ctrl.fileName()]).toEqual(["second\n", "b.py"]);
@@ -856,7 +856,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     expect(slow()).toBe(1);
     ctrl.toggleEdit();
     const reload = ctrl.createReloadReader();
-    await reload.readText(file(big, "a.py"));
+    await readAgain(reload, file(big, "a.py"));
     takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
     expect(slow()).toBe(2);
@@ -893,7 +893,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     expect(host.toast).toHaveBeenCalledTimes(1);
     ctrl.toggleEdit();
     const reload = ctrl.createReloadReader();
-    await reload.readText(file(over, "a.py"));
+    await readAgain(reload, file(over, "a.py"));
     takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
     expect(host.toast).toHaveBeenCalledTimes(2);
@@ -936,7 +936,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     expect(host.toast.mock.calls).toEqual([[slow]]);
     ctrl.toggleEdit();
     const reload = ctrl.createReloadReader();
-    await reload.readText(file(text, "a.py"));
+    await readAgain(reload, file(text, "a.py"));
     takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
     ctrl.tellColorsOff(slow);
@@ -974,7 +974,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
       expect([(ctrl.editor as CodeEditor).plainReason, host.toast.mock.calls]).toEqual(["length", []]);
       ctrl.toggleEdit();
       const reload = ctrl.createReloadReader();
-      await reload.readText(source);
+      await readAgain(reload, source);
       await show();
       takeReloaded(ctrl, reload); // Why: The commit forgets what was told, and the view gave up before it.
       ctrl.toggleEdit();
@@ -1080,7 +1080,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     expect(host.toast).toHaveBeenCalledTimes(1);
     ctrl.toggleEdit();
     const reload = ctrl.createReloadReader();
-    await reload.readText(file(text, "a.py"));
+    await readAgain(reload, file(text, "a.py"));
     takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
     expect(host.toast).toHaveBeenCalledTimes(2);
@@ -1117,7 +1117,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     expect([ctrl.canUndo(), ctrl.undo(), textarea().value]).toEqual([true, true, "a\n"]);
     ctrl.toggleEdit();
     const reader = ctrl.createReloadReader();
-    await reader.readText(file(utf8("r\n")));
+    await readAgain(reader, file(utf8("r\n")));
     takeReloaded(ctrl, reader);
     ctrl.toggleEdit();
     expect([textarea().value, ctrl.canUndo()]).toEqual(["r\n", false]);

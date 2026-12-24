@@ -44,14 +44,15 @@ type OpeningParts = {
 /** Summary: The type shall hold what was read from a dropped file: a Markdown document or a code document. */
 type DroppedDocument = { markdown: LoadedMarkdown } | { code: CodeDocument };
 
-/** Summary: The type shall hold what came with a dropped file, the number of its opening, and noteQuestion, which notes that the file may ask how to read it. */
+/** Summary: The type shall hold what came with a dropped file. */
 type Drop = {
   handlePromise: Promise<FileSystemHandle | null> | null;
   fullPath: string | null;
   lastModified: number | null;
-  opening: number;
-  noteQuestion: () => void;
 };
+
+/** Summary: The type shall hold the number of an opening that waits for a file, and holdOlder, which makes the files that the user asked for before it wait for its end. */
+type Opening = { number: number; holdOlder: () => void };
 
 /**
  * Spec: 5.8, 5.9, 5.14.11, INV-21, INV-55.
@@ -62,7 +63,7 @@ export default class DocumentOpening {
   declare change: DocumentChange;
   declare _lastOpening: number;
   declare _shownOpening: number;
-  declare _questions: Map<number, Promise<void>>;
+  declare _holding: Map<number, Promise<void>>;
   declare _chosenTheme: { theme: "light" | "dark" } | null;
 
   /** @purity non-pure */
@@ -71,7 +72,7 @@ export default class DocumentOpening {
     this.parts = parts;
     this._lastOpening = 0; // Summary: The field shall hold the number of the last opening that began (INV-21 (16)).
     this._shownOpening = 0; // Summary: The field shall hold the number of the opening whose document is there.
-    this._questions = new Map(); // Summary: The field shall hold the end of the opening of each dropped file that may ask how to read it, by its number (INV-21 (16)).
+    this._holding = new Map(); // Summary: The field shall hold the end of each opening that the older ones wait for, by its number: a dropped file that may ask how to read it, and a Reload (INV-21 (16)).
     this._chosenTheme = null; // Summary: The field shall hold the theme pressed last, a new object for each press, or null (11-m).
   }
 
@@ -85,20 +86,74 @@ export default class DocumentOpening {
     /** @purity non-pure */
     const prepare = () => {
       const made = stages.prepare();
+      if (!this._laterHolding(opening).length) this.parts.fileDialog.closeOpen(); // Spec: INV-89 (3), INV-21 (16).
       this._shownOpening = opening; // Why: It comes after all that can fail, so an opening that failed keeps no other one out.
       return made;
     };
-    if (!this._laterQuestions(opening).length) this.parts.fileDialog.closeOpen(); // Spec: INV-89 (3), INV-21 (16).
     return this.change.changeDocument({ ...stages, prepare });
   }
 
   /**
    * Spec: INV-21 (16).
-   * Summary: The method shall return the end of the opening of each file that was dropped after this one and may ask how to read it.
+   * Summary: The method shall return the end of each opening that the user asked for after this one and that this one waits for.
    * @purity semi-pure-mutable
    */
-  _laterQuestions(opening: number): Promise<void>[] {
-    return [...this._questions].filter(([number]) => number > opening).map(([, over]) => over);
+  _laterHolding(opening: number): Promise<void>[] {
+    return [...this._holding].filter(([number]) => number > opening).map(([, over]) => over);
+  }
+
+  /**
+   * Spec: INV-21 (16).
+   * Summary: The method shall give an opening that waits for a file its number, and end it for the older ones when all of it is done, also after an error.
+   * @purity non-pure
+   */
+  async _runOpening(open: (opening: Opening) => Promise<void>) {
+    const number = ++this._lastOpening;
+    /** @purity pure */
+    let end: () => void = () => {};
+    /** @purity non-pure */
+    const over = new Promise<void>((resolve) => (end = resolve));
+    try {
+      await open({ number, holdOlder: () => void this._holding.set(number, over) });
+    } finally {
+      this._holding.delete(number);
+      end();
+    }
+  }
+
+  /**
+   * Spec: INV-21 (16), INV-89 (3).
+   * Summary: The method shall read a file after the end of each later opening that holds the older ones, read it once more when a later one took the dialog from it, and give what it read after the end of those that came during its question.
+   * Why: There is one dialog, and what this file asks or shows would take the place of what the user asked for later. A question that loses the dialog ends with null like a canceled one, so the later opening tells the two apart.
+   * Why: A text that needs no question comes back at once, so no save can end between the read and what follows it (INV-54).
+   * @param read - reads, and asks when it must
+   * @param isGone - whether the file is not wanted any more, asked right before each read
+   * @returns null when the user closed the dialog or the file is not wanted any more
+   * @purity non-pure
+   */
+  _readInTurn<Read>({ number, holdOlder }: Opening, read: () => Read | Promise<Read | null>, isGone: () => boolean): Read | null | Promise<Read | null> {
+    /** @purity non-pure */
+    const readAgain = () => this._readInTurn({ number, holdOlder }, read, isGone);
+    if (this._laterHolding(number).length) return this._waitForLater(number).then(readAgain);
+    if (isGone()) return null;
+    const reading = read();
+    if (!(reading instanceof Promise)) return reading;
+    holdOlder();
+    /** @purity non-pure */
+    return reading.then((answer) => {
+      const isHeld = this._laterHolding(number).length > 0;
+      if (answer === null) return isHeld || this._isOvertaken(number) ? readAgain() : null;
+      return isHeld ? this._waitForLater(number).then(() => answer) : answer;
+    });
+  }
+
+  /**
+   * Spec: INV-21 (16).
+   * Summary: The method shall wait until no later opening holds the older ones.
+   * @purity non-pure
+   */
+  async _waitForLater(opening: number) {
+    while (this._laterHolding(opening).length) await Promise.all(this._laterHolding(opening));
   }
 
   /**
@@ -133,15 +188,26 @@ export default class DocumentOpening {
       this.parts.toast(msg);
       return;
     }
+    await this._runOpening((opening) => this._reloadMarkdown(target, opening));
+  }
+
+  /**
+   * Spec: 5.8, INV-21, INV-55.
+   * Summary: The method shall do what reloadMarkdownFile says, for the document that is there now.
+   * @purity non-pure
+   */
+  async _reloadMarkdown(target: ReloadTarget, opening: Opening) {
+    opening.holdOlder(); // Why: An older file that opened now would take the place of the document that is read again.
     let loaded: LoadedMarkdown | null;
     try {
       // Spec: INV-18, INV-89 (10).
       // Summary: The read shall run the open checks of a file that is open already, the size before it and U+0000 after it, and ask for the encoding only when it is not valid UTF-8 and may be in another encoding than before, and a refusal or a closed dialog changes nothing.
       const { bytes, lastModified } = await this.parts.documents.readFile(target, checkFileToReload);
-      if (this._stopIfStale(target)) return; // Why: No dialog asks about the file of a document that is gone.
       const { session } = target;
       const before = session && { encoding: session.fileEncoding, bytes: session.baselineFileBytes };
-      const reading = readMarkdown(this.parts.fileDialog, target.location.fileName as string, bytes, lastModified, before);
+      /** @purity non-pure */
+      const read = () => readMarkdown(this.parts.fileDialog, target.location.fileName as string, bytes, lastModified, before);
+      const reading = this._readInTurn(opening, read, () => this._stopIfStale(target)); // Why: No dialog asks about the file of a document that is gone.
       loaded = reading instanceof Promise ? await reading : reading;
     } catch (error) {
       if (!this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
@@ -154,7 +220,7 @@ export default class DocumentOpening {
     await this.parts.turn.run(() => {
       if (this._stopIfStale(target)) return;
       if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
-      return this.change.changeDocument({
+      return this._open({
         name: "the reload of a Markdown file",
         /** @purity non-pure */
         prepare: () => {
@@ -165,7 +231,7 @@ export default class DocumentOpening {
         },
         leave: [() => this.parts.blockEdit.dispatch("documentReplaced")],
         tell: () => this.parts.toast(CONFIG.messages.edit.reloadFailed),
-      });
+      }, opening.number);
     });
   }
 
@@ -188,6 +254,16 @@ export default class DocumentOpening {
    * @purity non-pure
    */
   async reloadCodeFile() {
+    await this._runOpening((opening) => this._reloadCode(opening));
+  }
+
+  /**
+   * Spec: INV-21.
+   * Summary: The method shall do what reloadCodeFile says, for the document that is there now.
+   * @purity non-pure
+   */
+  async _reloadCode(opening: Opening) {
+    opening.holdOlder(); // Why: As in _reloadMarkdown.
     const isShown = this.parts.orchestrator.createCodeViewCheck();
     const reader = this.parts.codeEdit.createReloadReader();
     let text = null as string | null;
@@ -196,7 +272,8 @@ export default class DocumentOpening {
     /** @purity non-pure */
     const readText = async (file: File) => {
       checkFileToReload(file);
-      const decoded = await reader.readText(file);
+      const bytes = new Uint8Array(await file.arrayBuffer()); // Why: The file is read before its turn, so no later file can come between the turn and the question.
+      const decoded = await this._readInTurn(opening, () => reader.readText(file, bytes), () => false); // Why: The reader gives a text also for a document that is gone, and the step below tells the user.
       if (decoded === null) return null; // Why: The user closed the open dialog, so nothing changes (INV-89 (6-l)).
       const read = checkTextToOpen(decoded);
       /** @purity non-pure */
@@ -242,7 +319,7 @@ export default class DocumentOpening {
     /** @purity non-pure */
     void this.parts.turn.run(() => {
       const canTakeReload = this.parts.codeEdit.take("reloadArrived"); // Spec: 11-h.
-      if (canTakeReload) return this.change.changeDocument({ name, prepare: () => ({ next: { code: reader.next() ?? undefined }, show: showReloaded }), leave: [] });
+      if (canTakeReload) return this._open({ name, prepare: () => ({ next: { code: reader.next() ?? undefined }, show: showReloaded }), leave: [] }, opening.number);
       this.parts.toast(CONFIG.messages.edit.reloadCanceled);
     });
   }
@@ -346,36 +423,21 @@ export default class DocumentOpening {
     fullPath: string | null = null,
     lastModified: number | null = file.lastModified,
   ) {
-    const opening = ++this._lastOpening;
-    /** @purity pure */
-    let end: () => void = () => {};
-    /** @purity non-pure */
-    const over = new Promise<void>((resolve) => (end = resolve));
-    /** @purity non-pure */
-    const noteQuestion = () => {
-      this._questions.set(opening, over);
-    };
-    try {
-      await this._openDropped(file, { handlePromise, fullPath, lastModified, opening, noteQuestion });
-    } finally {
-      this._questions.delete(opening);
-      end();
-    }
+    await this._runOpening((opening) => this._openDropped(file, { handlePromise, fullPath, lastModified }, opening));
   }
 
   /**
    * Spec: INV-21, INV-89.
-   * Summary: The method shall do what openDroppedFile says, for the drop of this number.
+   * Summary: The method shall do what openDroppedFile says, for this opening.
    * @purity non-pure
    */
-  async _openDropped(file: File, drop: Drop) {
-    const { opening } = drop;
+  async _openDropped(file: File, drop: Drop, opening: Opening) {
     const before = this._chosenTheme; // Why: Another drop can come and be refused while this one is read, so each drop finds out by itself whether a theme was pressed after it.
     let dropped: DroppedDocument | null;
     try {
-      dropped = await this._readDropped(file, drop);
+      dropped = await this._readDropped(file, drop, opening);
     } catch (error) {
-      if (!this._isOvertaken(opening) && !this._alertRefusal(error)) alert(CONFIG.fileDrop.messages.readError);
+      if (!this._isOvertaken(opening.number) && !this._alertRefusal(error)) alert(CONFIG.fileDrop.messages.readError);
       return;
     }
     if (!dropped) return;
@@ -383,11 +445,11 @@ export default class DocumentOpening {
     const place = { fileHandle: (drop.handlePromise ? await drop.handlePromise : null) as FileSystemFileHandle | null, fullPath: drop.fullPath };
     /** @purity non-pure */
     await this.parts.turn.run(() => {
-      if (this._isOvertaken(opening)) return;
+      if (this._isOvertaken(opening.number)) return;
       if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
       const theme = this._chosenTheme === before ? null : (this._chosenTheme?.theme ?? null);
-      if ("markdown" in read) return this._showDroppedMarkdown(file, place, read.markdown, theme, opening);
-      return this._showDroppedCode(file, place, read.code, theme, opening);
+      if ("markdown" in read) return this._showDroppedMarkdown(file, place, read.markdown, theme, opening.number);
+      return this._showDroppedCode(file, place, read.code, theme, opening.number);
     });
   }
 
@@ -407,20 +469,17 @@ export default class DocumentOpening {
    * @returns null when the user closed the dialog or the file was overtaken
    * @purity non-pure
    */
-  async _readDropped(file: File, { lastModified, opening, noteQuestion }: Drop): Promise<DroppedDocument | null> {
+  async _readDropped(file: File, { lastModified }: Drop, opening: Opening): Promise<DroppedDocument | null> {
     const kind = checkFileToOpen(file);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    while (this._laterQuestions(opening).length) await Promise.all(this._laterQuestions(opening)); // Why: There is one dialog, and what this file asks or shows would take the place of what the user asked for later.
-    if (this._isOvertaken(opening)) return null;
+    /** @purity semi-pure-mutable */
+    const isGone = () => this._isOvertaken(opening.number);
     if (kind === "markdown") {
-      const reading = readMarkdown(this.parts.fileDialog, file.name, bytes, lastModified);
-      if (reading instanceof Promise) noteQuestion();
-      const markdown = reading instanceof Promise ? await reading : reading;
+      const markdown = await this._readInTurn(opening, () => readMarkdown(this.parts.fileDialog, file.name, bytes, lastModified), isGone);
       return markdown && { markdown };
     }
     // Summary: When the text is not UTF-8 or mixes line endings, the open dialog shall ask (Cancel changes nothing), after a text with U+0000 was refused (FileRefusal).
-    noteQuestion(); // Why: The controller asks by itself, so each code file counts as one that asks.
-    const code = await this.parts.codeEdit.read(file, bytes, lastModified);
+    const code = await this._readInTurn(opening, () => this.parts.codeEdit.read(file, bytes, lastModified), isGone);
     return code && { code };
   }
 
