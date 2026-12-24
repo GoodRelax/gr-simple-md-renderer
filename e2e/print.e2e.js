@@ -1,4 +1,5 @@
 import { test, expect, renderMarkdown, dropFile, settled, afterFullRender } from "./fixtures.js";
+import { lettersIn, printInFirefox } from "./firefoxPrint.js";
 
 // Spec: FS-14, INV-116.
 // Why: What fits a paper needs a real layout. The window stands for the paper here: in the print layout the page is as wide as the window, and 100vw and 100vh are the paper's in a real print.
@@ -259,6 +260,37 @@ async function startPrintWithSlowPicture(page, text) {
   await choosePaper();
   await expect(page.locator("#paletteSaveAs")).toHaveAttribute("aria-busy", "true");
   return { release, choosePaper, pressedAt, prints: () => page.evaluate(() => window.__e2ePrints) };
+}
+
+// Why: Each of these letters is in one place of the document only, so the PDF tells by its letters what was printed.
+const LETTER = { text: "\u03a9", label: "\u0416", comment: "\u0419" };
+
+for (const isPrepared of [true, false]) {
+  test(`INV-132 (6) should ${isPrepared ? "print every diagram as a picture" : "print a diagram as its source without the app's own step (the check above can fail)"}, in a PDF of Firefox`, async ({ browserName, playwright, baseURL }, info) => {
+    test.skip(browserName !== "firefox", "this print is Firefox's");
+    test.setTimeout(90_000);
+    const diagram = `\`\`\`mermaid\nflowchart TD\n  %% ${LETTER.comment}\n  A[Start ${LETTER.label}] --> B[End]\n\`\`\``;
+    const pdf = await printInFirefox({
+      executablePath: playwright.firefox.executablePath(),
+      folder: info.outputPath("firefox"),
+      url: baseURL,
+      arg: { isPrepared, text: [`Text ${LETTER.text}`, ...Array.from({ length: 30 }, (_, i) => `## Part ${i}\n\n${diagram}`)].join("\n\n") },
+      prepare: async ({ isPrepared, text }) => {
+        const until = async (isTrue) => {
+          while (!isTrue()) await new Promise((go) => setTimeout(go, 50));
+        };
+        if (!isPrepared) window.addEventListener("beforeprint", (event) => event.stopImmediatePropagation(), true);
+        await until(() => performance.getEntriesByName("grsmd-core-ready").length > 0);
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File([text], "notes.md"));
+        for (const type of ["dragover", "drop"]) document.querySelector("#preview").dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
+        await until(() => document.querySelector("#preview .mermaid > svg"));
+        if (!document.querySelector("#preview .mermaid-loading")) throw new Error("No diagram waits, so the print would show nothing");
+      },
+    });
+    const { text, label, comment } = LETTER;
+    expect(lettersIn(pdf, [text, label, comment])).toEqual(isPrepared ? [text, label] : [text, label, comment]);
+  });
 }
 
 test("INV-116 (4) should open no print window when another document came during the wait", async ({ page }) => {
