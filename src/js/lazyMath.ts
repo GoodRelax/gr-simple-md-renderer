@@ -5,7 +5,8 @@
 // 2026-10-25), and the renderer draws it again later.
 // Why: The box keeps the formula's TeX (no delimiters) in data-tex, as KaTeX keeps it in its annotation, for the Index.
 
-import { countElements, isTooLarge, limitedMacros } from "./formulaLimits.ts";
+import { CONFIG } from "./config.ts";
+import { excessOf, limitedMacros, sizeOf, withLightMathMl } from "./formulaLimits.ts";
 import { occurrences } from "./ranges.ts";
 import { escapeHtml } from "./textTransforms.ts";
 import type { MarkedExtension, Tokens } from "marked";
@@ -54,21 +55,23 @@ export type LazyMath = ReturnType<typeof lazyMath>;
 const KATEX_ERROR_COLOR = "#cc0000"; // Why: This is KaTeX's own default errorColor, so both kinds of failed formula look the same.
 
 /**
- * Spec: INV-122 (5), INV-138 (2).
- * Summary: The function shall return the formula as KaTeX draws it, or its TeX source as KaTeX shows a wrong formula when KaTeX throws or the page would get too many elements.
+ * Spec: INV-122 (5), INV-138 (2)(3)(4)(6).
+ * Summary: The function shall return the formula as KaTeX draws it, or its TeX source as KaTeX shows a wrong formula, with the reason as its tooltip, when KaTeX throws or the formula is over a limit.
  * Why: KaTeX calls itself for each level of braces and turns only its own ParseError into that source, so a stack used up by a formula of very many levels came out as an exception and made the whole block around the formula an error.
  * @purity non-pure
  */
 function formulaHtml(katex: KatexLike, tex: string, options: KatexOptions): string {
   let reason = "";
   try {
-    const html = katex.renderToString(tex, options);
-    // Why: The page takes far longer to show many elements than KaTeX takes to write them, so they are counted before they get there.
-    if (!isTooLarge(countElements(html), tex.length)) return html;
+    const html = withLightMathMl(katex.renderToString(tex, options), tex.length);
+    // Why: The page takes far longer to lay out a large formula than KaTeX takes to write it, so it is measured before it gets there.
+    const excess = excessOf(sizeOf(html), tex.length);
+    if (excess === null) return html;
+    reason = CONFIG.messages.math[excess];
   } catch (error) {
-    reason = ` title="${escapeHtml(String(error))}"`;
+    reason = String(error);
   }
-  return `<span class="katex-error"${reason} style="color:${KATEX_ERROR_COLOR}">${escapeHtml(tex)}</span>`;
+  return `<span class="katex-error" title="${escapeHtml(reason)}" style="color:${KATEX_ERROR_COLOR}">${escapeHtml(tex)}</span>`;
 }
 
 type MathExtension = {

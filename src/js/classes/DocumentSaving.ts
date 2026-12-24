@@ -1,3 +1,4 @@
+import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
 import { showActionToast } from "../utils.ts";
 import type BlockEditController from "./BlockEditController.ts";
@@ -91,7 +92,6 @@ export default class DocumentSaving {
    */
   takeEditsIn(): Promise<boolean> {
     const steps = this._saveSteps();
-    if (!steps.confirmStart()) return Promise.resolve(false);
     /** @purity non-pure */
     return new Promise((settle, refuse) => {
       /** @purity non-pure */
@@ -99,7 +99,12 @@ export default class DocumentSaving {
         refuse(error);
         return true;
       };
-      this.parts.turn.run(() => steps.commitEdits(() => settle(true), fail));
+      // Why: The question comes inside the turn too, because its answer can put the text of the document back into #editor, which queues work.
+      /** @purity non-pure */
+      this.parts.turn.run(() => {
+        if (steps.confirmStart()) steps.commitEdits(() => settle(true), fail);
+        else settle(false);
+      });
     });
   }
 
@@ -121,10 +126,13 @@ export default class DocumentSaving {
       // Summary: When the use case settles, the host shall show the outcome at once (11-e).
       /** @purity non-pure */
       onFinished: this.parts.turn.entry((result: SaveResult) => {
-        if (result.message) this.parts.toast(result.message);
-        if (result.isMadeUtf8) this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8); // Spec: INV-89 (10).
-        if (result.downloadOffer) this.offerDownload(result.downloadOffer); // Spec: INV-108.
-        this.parts.refreshDirtyMark(); // Why: A save that failed committed the open edits before it, so the mark may be old then too.
+        const errors = attemptEach([
+          () => result.message && this.parts.toast(result.message),
+          () => result.isMadeUtf8 && this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8), // Spec: INV-89 (10).
+          () => result.downloadOffer && this.offerDownload(result.downloadOffer), // Spec: INV-108.
+          () => this.parts.refreshDirtyMark(), // Why: A save that failed committed the open edits before it, so the mark may be old then too.
+        ]);
+        throwFirst(errors, "the end of a save");
       }),
     };
   }

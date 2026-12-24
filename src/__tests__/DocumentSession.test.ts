@@ -108,6 +108,23 @@ describe("DocumentSession (Entity, immutable value)", () => {
 });
 
 describe("AT-SES-12 the baseline bytes of the file (INV-111)", () => {
+  it("AT-SES-13 (INV-24 (2)) should take only the written file as the base in withWrittenFile, and call every body changed", () => {
+    const s = DocumentSession.fromFile(loadedMarkdown("# A\n", { bytes: new TextEncoder().encode("# A\n") }), 1);
+    const written = new TextEncoder().encode("# B\n");
+    const kept = s.withWrittenFile(2000, written);
+    expect([kept.documentId, kept.baselineLastModified, kept.baselineFileBytes]).toEqual([1, 2000, written]);
+    expect(["# A\n", "# B\n", ""].map((body) => kept.isBodyChanged(body))).toEqual([true, true, true]);
+    expect(kept.toFileText("# B\n")).toBe("# B\n");
+  });
+
+  it("AT-SES-14 (INV-89 (10), INV-89 (11)) should be UTF-8 and read whole once a file was written, whatever it was opened as", () => {
+    const s = DocumentSession.fromFile(loadedMarkdown("# A\n", { encoding: "shift_jis", isLossy: true }), 1);
+    for (const written of [s.withSaved("# A\n", 2), s.withWrittenFile(2, new Uint8Array()), s.withUnknownFile()]) {
+      expect([written.fileEncoding, written.isLossy]).toEqual(["utf-8", false]);
+    }
+    expect([s.fileEncoding, s.isLossy, s.withLossAccepted().isLossy, s.withLossAccepted().fileEncoding]).toEqual(["shift_jis", true, false, "shift_jis"]);
+  });
+
   it("AT-SES-12 should keep the bytes read in fromFile, take the bytes written in withSaved or keep them when left out, and give null for pasted text", () => {
     const read = new TextEncoder().encode("# A\n");
     const s = DocumentSession.fromFile(loadedMarkdown("# A\n", { bytes: read }), 1);

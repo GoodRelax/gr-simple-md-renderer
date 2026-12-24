@@ -59,6 +59,7 @@ describe("AT-RTE the routing table and who asks for a state (INV-14, 5.11, 3.3)"
     expect(asking).toEqual([
       "closeWindow: isShown", // Why: A window has no state table.
       "setupSelectionStates: isShown",
+      "_topEditorHost: isEditing", // Why: #editor asks only after the handling of an input threw, when the tables gave no answer (INV-45 (9)).
       "pasteLink: isShown",
       "isDirty: isChangedSinceRender",
       "askButtonsNextFrame: isShown",

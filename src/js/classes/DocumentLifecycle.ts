@@ -196,9 +196,9 @@ export default class DocumentLifecycle {
    * @purity semi-pure-mutable
    */
   reloadTarget(): ReloadTarget | null {
-    const location = this._location;
-    if (!location || !location.fileHandle) return null;
-    return { location, session: this._session };
+    const saveTarget = this._location;
+    if (!saveTarget || !saveTarget.fileHandle) return null;
+    return { location: saveTarget, session: this._session };
   }
 
   /**
@@ -273,8 +273,8 @@ export default class DocumentLifecycle {
    */
   save(event: SaveStart, steps: SaveSteps): Promise<void> {
     if (!this._session || !this._oneSave.dispatch(event)) return Promise.resolve();
-    const location = this._location ?? new DocumentLocation(this._defaultFileName, null);
-    const request: SaveRequest = { session: this._session, location, bodyText: "", permissionOrPicker: null, confirmer: steps.confirmer };
+    const saveTarget = this._location ?? new DocumentLocation(this._defaultFileName, null);
+    const request: SaveRequest = { session: this._session, location: saveTarget, bodyText: "", permissionOrPicker: null, confirmer: steps.confirmer };
     /** @purity non-pure */
     return new Promise((settle) => {
       /** @purity non-pure */
@@ -300,7 +300,7 @@ export default class DocumentLifecycle {
           settle();
           return;
         }
-        request.permissionOrPicker = this._startSaveAccess(event === "saveAsRequested", location);
+        request.permissionOrPicker = this._startSaveAccess(event === "saveAsRequested", saveTarget);
         steps.commitEdits(write, fail);
       } catch (error) {
         fail(error);
@@ -352,9 +352,21 @@ export default class DocumentLifecycle {
     this._end(this.saveDocumentAs.outcome(request, "failed", this._messages.saveFailed), steps);
   }
 
-  /** @purity non-pure */
+  /**
+   * Spec: 11-e, INV-54.
+   * Why: A save that stays "writing" makes every later Save do nothing without a word, so an error in its end ends it too, with the message of what became of the file.
+   * @purity non-pure
+   */
   _end(outcome: SaveOutcome, steps: SaveSteps) {
-    const result = this.finishSave(outcome);
+    let result: SaveResult | null;
+    try {
+      result = this.finishSave(outcome);
+    } catch (error) {
+      const documentId = this._session?.documentId ?? 0;
+      console.error(`Ending the save of document ${documentId} failed:`, errorNameForLog(error));
+      if (this.isSaving()) this._oneSave.dispatch("writeFailed");
+      result = { isApplied: false, message: outcome.message ?? null };
+    }
     if (result) steps.onFinished(result);
   }
 
@@ -386,10 +398,10 @@ export default class DocumentLifecycle {
    * Summary: The method shall return null when the browser cannot write files (download).
    * @purity non-pure
    */
-  _startSaveAccess(isSaveAs: boolean, location: DocumentLocation): Promise<unknown> | null {
+  _startSaveAccess(isSaveAs: boolean, saveTarget: DocumentLocation): Promise<unknown> | null {
     if (!this.fileAccess.canWriteInPlace()) return null;
-    if (!isSaveAs && location.fileHandle) return this.fileAccess.startPermissionRequest(location.fileHandle as FileSystemFileHandle);
-    return this.fileAccess.startSavePicker(location.fileName as string);
+    if (!isSaveAs && saveTarget.fileHandle) return this.fileAccess.startPermissionRequest(saveTarget.fileHandle as FileSystemFileHandle);
+    return this.fileAccess.startSavePicker(saveTarget.fileName as string);
   }
 
   /** @purity non-pure */

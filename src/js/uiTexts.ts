@@ -229,6 +229,10 @@ export const UI_TEXTS = {
       a3Portrait: "A3 portrait", // TXT-246, INV-116
       a3Landscape: "A3 landscape", // TXT-247, INV-116
     },
+    math: {
+      tooLarge: "This formula has too many parts to draw. Split it into smaller formulas.", // TXT-249, INV-138
+      tooDeep: "This formula is nested too deeply to draw. Split it into smaller formulas.", // TXT-250, INV-138
+    },
   },
   fileDrop: {
     messages: {

@@ -6,6 +6,7 @@ import {
 } from "../textTransforms.ts";
 
 const BOM = "\uFEFF";
+const WRITTEN = Object.freeze({ fileEncoding: "utf-8", isLossy: false }); // Why: Every Markdown file is written in UTF-8 (NE-30), so the file that a save wrote holds the whole text.
 
 /** Summary: The type shall hold a Markdown file as it was read: the text without its BOM, the encoding it was read in, whether bytes were lost in it (INV-89 (11)), its bytes and its time (null: not known). */
 export type LoadedMarkdown = { text: string; encoding: string; isLossy: boolean; hasBom: boolean; bytes: Uint8Array | null; lastModified: number | null };
@@ -23,7 +24,7 @@ export default class DocumentSession {
   declare hasBom: boolean;
   declare fileEncoding: string;
   declare isLossy: boolean;
-  declare baselineBodyText: string;
+  declare baselineBodyText: string | null;
   declare baselineLastModified: number | null;
   declare baselineFileBytes: Uint8Array<ArrayBufferLike> | null;
 
@@ -31,6 +32,7 @@ export default class DocumentSession {
    * @purity pure
    * @param v.fileEncoding - what the file was read in (INV-89 (10)); a save writes UTF-8
    * @param v.isLossy - the file holds bytes that could not be read, and the user has not accepted yet that a save loses them (INV-89 (11))
+   * @param v.baselineBodyText - the body at the last load or save; null: the file holds a body that could not be kept (INV-24 (2)), so every body is unsaved
    * @param v.baselineLastModified - the file time at the last load or save, in ms; null: no file time is known, the only meaning (DocumentLocation tells whether the document has a file)
    * @param v.baselineFileBytes - the file's bytes at the last load or save (INV-111); null: none
    */
@@ -42,7 +44,7 @@ export default class DocumentSession {
     hasBom: boolean;
     fileEncoding?: string;
     isLossy?: boolean;
-    baselineBodyText: string;
+    baselineBodyText: string | null;
     baselineLastModified: number | null;
     baselineFileBytes?: Uint8Array | null;
   }) {
@@ -99,11 +101,12 @@ export default class DocumentSession {
   }
 
   /**
+   * Why: Only a document just opened is asked for it, and that one always has it.
    * @purity pure
    * @returns the baseline body (last load or save)
    */
   getBaselineBodyText(): string {
-    return this.baselineBodyText;
+    return this.baselineBodyText as string;
   }
 
   /**
@@ -136,12 +139,32 @@ export default class DocumentSession {
   ): DocumentSession {
     return new DocumentSession({
       ...this,
-      fileEncoding: "utf-8",
-      isLossy: false,
+      ...WRITTEN,
       baselineBodyText: bodyText,
       baselineLastModified: lastModified,
       baselineFileBytes: fileBytes,
     });
+  }
+
+  /**
+   * Spec: INV-24 (2), INV-111 (3).
+   * Summary: The method shall return the same document with no baseline, where every body is unsaved and the next save says that it cannot check the file.
+   * @purity pure
+   */
+  withUnknownFile(): DocumentSession {
+    return new DocumentSession({ ...this, ...WRITTEN, baselineBodyText: null, baselineLastModified: null, baselineFileBytes: null });
+  }
+
+  /**
+   * Spec: INV-24 (2), INV-111 (6).
+   * Summary: The method shall return the same document with only the written file as its baseline, where every body is unsaved.
+   * Why: It keeps no body, so it is what still holds when withSaved throws.
+   * @purity pure
+   * @param lastModified - of the written file, as for withSaved
+   * @param fileBytes - the bytes written to the file
+   */
+  withWrittenFile(lastModified: number | null, fileBytes: Uint8Array): DocumentSession {
+    return new DocumentSession({ ...this, ...WRITTEN, baselineBodyText: null, baselineLastModified: lastModified, baselineFileBytes: fileBytes });
   }
 
   /**

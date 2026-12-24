@@ -111,7 +111,7 @@ export default class DocumentChange {
   /**
    * Spec: CON-03, 5.14.11.
    * Summary: When a step of changing the document threw, the method shall write the name of the error and the id of the document that is there now to the console, and tell the user when the document before was kept.
-   * Why: Every way of changing the document comes here, so a message for those that have no words yet is one default of `tell`.
+   * Why: [Clear] tells nothing (owner ruling JGQA FW1), and a step after the change does not either, because the new document is there.
    * @param name - the way, a fixed text of the program
    * @purity non-pure
    */

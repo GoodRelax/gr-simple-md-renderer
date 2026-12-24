@@ -134,6 +134,7 @@ export default class UIController {
   declare _isApple: boolean;
   declare _grsmdUrl: string | null;
   declare _lastPressPointerType: string | null;
+  declare _commitFailureShownUntil: number;
   declare _spelling: SpellingService | null;
   declare topEditor: TopEditor;
   declare helpPress: HelpPress;
@@ -177,6 +178,7 @@ export default class UIController {
     this.documentIndex = services.documentIndex ?? null;
     this._isApple = Boolean(services.isApple);
     this._grsmdUrl = services.grsmdUrl ?? null; // Summary: The field shall hold the URL of the GRSMD.html that the launcher copied, or null (INV-125).
+    this._commitFailureShownUntil = 0; // Summary: The field shall hold until when the toast of a failed commit is on the screen, in the time of performance.now().
     this._lastPressPointerType = null; // Summary: The field shall hold the last press on the preview, so that a dblclick from it counts for the mouse only, not touch or a pen (AQ3, AQ13).
     this._spelling = services.spelling ?? null; // Spec: INV-113, INV-114.
     this.topEditor = new TopEditor(elements.editor, orchestrator, state, this._topEditorHost());
@@ -184,73 +186,17 @@ export default class UIController {
     this.promptCopy = new PromptCopy(elements.copyPromptBtn, elements.promptText, elements.promptModal);
     this.palette = services.createPalette(this._paletteHost());
     this.blockEdit = services.createBlockEdit(this._blockEditHost());
-    this.blockClipboard = new BlockClipboard({
-      turn: this.turn,
-      blockEdit: this.blockEdit,
-      palette: this.palette,
-      clipboard: "clipboard" in services ? () => services.clipboard ?? null : () => navigator.clipboard ?? null,
-      offerCopy: (range) => this._offer("blockRangeCopyRequested", range),
-      refreshDirtyMark: () => this.unsavedMark.askMark(),
-      updatePaletteStates: () => this.unsavedMark.askButtons(),
-      toast: (message) => this._toast(message),
-    });
+    this.blockClipboard = this._createBlockClipboard(services);
     this.documentFind = services.createFind ? services.createFind(this._findHost()) : null;
     this.spellPanel = services.createSpell ? services.createSpell(this._spellHost()) : null;
     this.codeEdit = services.createCodeEdit ? services.createCodeEdit(this._codeEditHost()) : null;
     this.codeCommands = services.createCodeCommands
       ? services.createCodeCommands({ runCommand: (command) => this.codeEdit?.fold(command as "fold" | "unfold") })
       : null;
-    this.paletteCommands = new PaletteCommands({
-      orchestrator,
-      blockEdit: this.blockEdit,
-      codeEdit: this.codeEdit,
-      documentFind: this.documentFind,
-      palette: this.palette,
-      offer: (event, input, press) => this._offer(event, input, press),
-      isPastingLink: () => this.blockClipboard.isReading,
-      pasteLink: () => this.blockClipboard.pasteLink(),
-      save: () => void this.requestSave(),
-      saveAs: () => void this.requestSaveAs(),
-      savePdf: (size) => services.printPdf?.(size),
-      refreshDirtyMark: () => this.unsavedMark.askMark(),
-      toast: (message) => this._toast(message),
-    });
-    this.unsavedMark = new UnsavedMark({
-      turn: this.turn,
-      documents: this.documents,
-      orchestrator,
-      blockEdit: this.blockEdit,
-      codeEdit: this.codeEdit,
-      topEditor: this.topEditor,
-      palette: this.palette,
-      buttonStates: () => this.paletteCommands.buttonStates(),
-    });
-    this.saving = new DocumentSaving({
-      turn: this.turn,
-      documents: this.documents,
-      orchestrator,
-      blockEdit: this.blockEdit,
-      codeEdit: this.codeEdit,
-      topEditor: this.topEditor,
-      saveConflict: services.saveConflict ?? null, // Summary: When it is null, a plain confirm shall ask instead (INV-111).
-      isApple: this._isApple,
-      requestSave: () => this.requestSave(),
-      reload: () => void this.reloadDocument(),
-      takeTypedText: (then) => this._takeTypedTextThen(then),
-      writeClipboardNow: (text) => this.blockClipboard.writeNow(text),
-      writeClipboardAsync: (text) => this.blockClipboard.writeAsync(text),
-      refreshDirtyMark: () => this.unsavedMark.askMark(),
-      toast: (message) => this._toast(message),
-    });
-    this.chrome = new ViewModeChrome(elements, {
-      turn: this.turn,
-      isApple: this._isApple,
-      codeEdit: this.codeEdit,
-      codeCommands: this.codeCommands,
-      documentIndex: this.documentIndex,
-      documentFind: this.documentFind,
-      spellPanel: this.spellPanel,
-    });
+    this.paletteCommands = this._createPaletteCommands(services);
+    this.unsavedMark = this._createUnsavedMark();
+    this.saving = this._createSaving(services);
+    this.chrome = this._createChrome();
     const change = new DocumentChange({ turn: this.turn, documents: this.documents, orchestrator, codeEdit: this.codeEdit });
     this.opening = new DocumentOpening(change, {
       turn: this.turn,
@@ -266,26 +212,7 @@ export default class UIController {
       fileDialog: services.fileDialog,
       toast: (message) => this._toast(message),
     });
-    this.keyboard = new KeyboardShortcuts({
-      turn: this.turn,
-      isApple: this._isApple,
-      scrollEngine,
-      blockEdit: this.blockEdit,
-      codeEdit: this.codeEdit,
-      codeCommands: this.codeCommands,
-      documentIndex: this.documentIndex,
-      documentFind: this.documentFind,
-      offer: (event, input, press) => this._offer(event, input, press),
-      chooseTheme: (theme) => void this._chooseTheme(theme),
-      reload: () => void this.reloadDocument(),
-      openNewTab: () => this._openNewTab(),
-      clear: () => this.opening.clearDocument(),
-      toggleEditPalette: (key) => void this.toggleEditPalette(key),
-      requestSave: () => this.requestSave(),
-      requestSaveAs: () => this.requestSaveAs(),
-      refreshDirtyMark: () => this.unsavedMark.askMark(),
-      toast: (message) => this._toast(message),
-    });
+    this.keyboard = this._createKeyboard();
     this.orchestrator.setModelChangedListener(this);
     this._takers = this._inputTakers();
     this.turn.setEndListener(() => this.unsavedMark.showAsked());
@@ -508,8 +435,12 @@ export default class UIController {
    * @purity non-pure
    */
   onCodeViewRecolored(metadata: CodeViewMeta) {
-    this.chrome.showCodeFileInfo(metadata);
-    this.documentFind?.refresh(); // Spec: INV-80 (4).
+    // Why: The code view waits for highlight.js before it tells this, so no turn of the queue runs any more.
+    /** @purity non-pure */
+    this.turn.run(() => {
+      this.chrome.showCodeFileInfo(metadata);
+      this.documentFind?.refresh(); // Spec: INV-80 (4).
+    });
   }
 
   /**
@@ -796,6 +727,18 @@ export default class UIController {
     this.spellPanel?.setReplaceEnabled(isEnabled);
   }
 
+  /**
+   * Spec: INV-134 (4).
+   * Why: The commit of a save fails with the save, which tells it by itself, and one key can try a commit twice, so one message comes and not two.
+   * @purity non-pure
+   */
+  _tellCommitFailure() {
+    const now = performance.now();
+    if (this.documents.currentSaveOperationState === "preparing" || now < this._commitFailureShownUntil) return;
+    this._commitFailureShownUntil = now + CONFIG.codeView.toastDurationMs;
+    this._toast(CONFIG.failureMessages.applyEdit);
+  }
+
   /** @purity non-pure */
   _toast(message: string) {
     showToast(message, CONFIG.codeView.toastDurationMs);
@@ -850,6 +793,7 @@ export default class UIController {
       turn: this.turn,
       dispatchBlockEdit: (event: BlockEditEventOfTopEditor) => this.blockEdit.dispatch(event), // Spec: 11-c, 11-l.
       offerBlockEdit: (event: "editorFocused" | "inputBesideEditCame", press: Press) => this.turn.offer([(offered) => this.blockEdit.take(event, null, offered)], press),
+      isEditOpen: () => this.blockEdit.isEditing(),
       refreshDirtyMark: () => this.unsavedMark.askMark(),
       /** @purity non-pure */
       showMarkdownView: () => {
@@ -882,6 +826,7 @@ export default class UIController {
       // Summary: While typing, the host shall update the button states once per frame.
       onEditorInput: () => this.unsavedMark.askMark({ deferButtonStates: true }),
       onEditStateChanged: () => this.unsavedMark.askMark(),
+      onCommitFailed: () => this._tellCommitFailure(),
       showToast: (message: string) => this._toast(message),
       openFind: () => this.documentFind?.open(), // Spec: INV-80.
       /** @purity non-pure */
@@ -1006,5 +951,112 @@ export default class UIController {
     ModalController.setupModal(this.elements.promptModal, [
       promptCloseBtn,
     ]);
+  }
+
+  // Section: the parts, each made with what it needs of the others (the constructor makes them in the order in which they need each other)
+
+  /** @purity non-pure */
+  _createBlockClipboard(services: UIServices): BlockClipboard {
+    return new BlockClipboard({
+      turn: this.turn,
+      blockEdit: this.blockEdit,
+      palette: this.palette,
+      clipboard: "clipboard" in services ? () => services.clipboard ?? null : () => navigator.clipboard ?? null,
+      offerCopy: (range) => this._offer("blockRangeCopyRequested", range),
+      refreshDirtyMark: () => this.unsavedMark.askMark(),
+      updatePaletteStates: () => this.unsavedMark.askButtons(),
+      toast: (message) => this._toast(message),
+    });
+  }
+
+  /** @purity non-pure */
+  _createPaletteCommands(services: UIServices): PaletteCommands {
+    return new PaletteCommands({
+      orchestrator: this.orchestrator,
+      blockEdit: this.blockEdit,
+      codeEdit: this.codeEdit,
+      documentFind: this.documentFind,
+      palette: this.palette,
+      offer: (event, input, press) => this._offer(event, input, press),
+      isPastingLink: () => this.blockClipboard.isReading,
+      pasteLink: () => this.blockClipboard.pasteLink(),
+      save: () => void this.requestSave(),
+      saveAs: () => void this.requestSaveAs(),
+      savePdf: (size) => services.printPdf?.(size),
+      refreshDirtyMark: () => this.unsavedMark.askMark(),
+      toast: (message) => this._toast(message),
+    });
+  }
+
+  /** @purity non-pure */
+  _createUnsavedMark(): UnsavedMark {
+    return new UnsavedMark({
+      turn: this.turn,
+      documents: this.documents,
+      orchestrator: this.orchestrator,
+      blockEdit: this.blockEdit,
+      codeEdit: this.codeEdit,
+      topEditor: this.topEditor,
+      palette: this.palette,
+      buttonStates: () => this.paletteCommands.buttonStates(),
+    });
+  }
+
+  /** @purity non-pure */
+  _createSaving(services: UIServices): DocumentSaving {
+    return new DocumentSaving({
+      turn: this.turn,
+      documents: this.documents,
+      orchestrator: this.orchestrator,
+      blockEdit: this.blockEdit,
+      codeEdit: this.codeEdit,
+      topEditor: this.topEditor,
+      saveConflict: services.saveConflict ?? null, // Summary: When it is null, a plain confirm shall ask instead (INV-111).
+      isApple: this._isApple,
+      requestSave: () => this.requestSave(),
+      reload: () => void this.reloadDocument(),
+      takeTypedText: (then) => this._takeTypedTextThen(then),
+      writeClipboardNow: (text) => this.blockClipboard.writeNow(text),
+      writeClipboardAsync: (text) => this.blockClipboard.writeAsync(text),
+      refreshDirtyMark: () => this.unsavedMark.askMark(),
+      toast: (message) => this._toast(message),
+    });
+  }
+
+  /** @purity non-pure */
+  _createChrome(): ViewModeChrome {
+    return new ViewModeChrome(this.elements, {
+      turn: this.turn,
+      isApple: this._isApple,
+      codeEdit: this.codeEdit,
+      codeCommands: this.codeCommands,
+      documentIndex: this.documentIndex,
+      documentFind: this.documentFind,
+      spellPanel: this.spellPanel,
+    });
+  }
+
+  /** @purity non-pure */
+  _createKeyboard(): KeyboardShortcuts {
+    return new KeyboardShortcuts({
+      turn: this.turn,
+      isApple: this._isApple,
+      scrollEngine: this.scrollEngine,
+      blockEdit: this.blockEdit,
+      codeEdit: this.codeEdit,
+      codeCommands: this.codeCommands,
+      documentIndex: this.documentIndex,
+      documentFind: this.documentFind,
+      offer: (event, input, press) => this._offer(event, input, press),
+      chooseTheme: (theme) => void this._chooseTheme(theme),
+      reload: () => void this.reloadDocument(),
+      openNewTab: () => this._openNewTab(),
+      clear: () => this.opening.clearDocument(),
+      toggleEditPalette: (key) => void this.toggleEditPalette(key),
+      requestSave: () => this.requestSave(),
+      requestSaveAs: () => this.requestSaveAs(),
+      refreshDirtyMark: () => this.unsavedMark.askMark(),
+      toast: (message) => this._toast(message),
+    });
   }
 }

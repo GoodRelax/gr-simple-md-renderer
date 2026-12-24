@@ -84,7 +84,8 @@ const noExternalImports = {
 // tools/fastStartup.mjs. marked-katex-extension's "katex" in the core is a stand-in:
 // src/js/lazyMath.ts draws with the KaTeX that runs on demand.
 const KATEX_STAND_IN = `${APP_VIRTUAL}katex-stand-in`;
-const ON_DEMAND_PACKAGES = /[\\/]node_modules[\\/](?:mermaid|highlight\.js|katex|plantuml-encoder)[\\/]/;
+// Why: mermaid 13 keeps its parts in packages of their own (@mermaid-js), and draws with roughjs.
+export const ON_DEMAND_PACKAGES = /[\\/]node_modules[\\/](?:mermaid|@mermaid-js[\\/][^\\/]+|roughjs|highlight\.js|katex|plantuml-encoder|wordlist-english)[\\/]/;
 
 // Spec: 5.28 (7).
 // Why: Mermaid can also draw a diagram as text characters, which GRSMD never asks for; it loads that part with import(), which takes about 75 kB (gzip) of the file.

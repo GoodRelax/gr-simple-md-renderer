@@ -12,7 +12,7 @@ import { JSDOM } from "jsdom";
 import { build } from "vite";
 import { HELP_LANGUAGES, HELP_PARTS, helpFileOf, helpPartsOf } from "../../tools/helpFiles.mjs";
 import { withUiTexts } from "../../tools/uiTexts.mjs";
-import { contentSecurityPolicy, scriptElementsOf, hasExternalImport, workerSources } from "../../vite.config.js";
+import { ON_DEMAND_PACKAGES, contentSecurityPolicy, scriptElementsOf, hasExternalImport, workerSources } from "../../vite.config.js";
 import {
   LAZY_DICTIONARIES,
   LAZY_LIBRARIES,
@@ -202,6 +202,17 @@ describe("the CSP of the laid-out file (INV-20, INV-81 (1))", () => {
     expect(hasExternalImport('import("https://cdn.example/x.js")')).toBe(true);
     expect(hasExternalImport("x.cdnjs.y")).toBe(true);
     expect(hasExternalImport('import a from "./a.js"')).toBe(false);
+  });
+});
+
+describe("AT-FAST-72 the core holds no on-demand library (INV-81 (1))", () => {
+  it.each(["mermaid", "@mermaid-js/core", "@mermaid-js/plugin-hand-drawn", "roughjs", "highlight.js", "katex", "plantuml-encoder", "wordlist-english"])("AT-FAST-72a should know %s as a package that must stay out of the core", (name) => {
+    expect(ON_DEMAND_PACKAGES.test(`C:/app/node_modules/${name}/dist/a.js`)).toBe(true);
+    expect(ON_DEMAND_PACKAGES.test(`C:\\app\\node_modules\\${name.replace("/", "\\")}\\dist\\a.js`)).toBe(true);
+  });
+
+  it.each(["marked", "marked-katex-extension", "dompurify"])("AT-FAST-72b should let %s into the core", (name) => {
+    expect(ON_DEMAND_PACKAGES.test(`C:/app/node_modules/${name}/dist/a.js`)).toBe(false);
   });
 });
 

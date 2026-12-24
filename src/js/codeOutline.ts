@@ -100,41 +100,170 @@ function quotedEnd(line: string, start: number, quote: string, hasEscapes: boole
   });
 }
 
+// Summary: The marks shall be the characters that can end a template text, or start a piece of it that is not text.
+const TEMPLATE_MARKS = marksOf("`\\$");
+
+// Summary: The constants shall hold what a slash can follow when it starts a regular expression and no division.
+const BEFORE_REGEX_MARKS = "(,=:[!&|?{;+-*%~^";
+const BEFORE_REGEX_WORDS = new Set(["return", "typeof", "case", "in", "of", "void", "delete", "instanceof", "do", "else", "yield", "await", "throw"]);
+
 /**
- * Summary: The function shall return one line of C-like code without its comments (strings kept), its braces outside strings and comments in order, and whether a block comment is still open at its end.
- * @purity pure
- * @param inComment - a block comment is open at the line's start
- * @param quotes - the chars that open a string on one line
+ * Summary: The type shall hold what is open at a place of the code (a block comment, a text in backquotes, the code of a ${ } in it), with what is around it, and null outside of all.
+ * Why: The parts are linked and not listed, so that a line costs the same at any depth.
  */
-function scanCodeLine(line: string, inComment: boolean, quotes: string): { code: string; braces: string; inComment: boolean } {
+type OpenPart = { kind: "comment" | "template" | "expression"; braceDepth: number; outer: OpenPart | null };
+
+/**
+ * Summary: The type shall say what starts a string on one line, and how a text in backquotes is read: none, raw (Go: no escape), or template (JavaScript: escapes and ${ }, where also a regular expression can hold a backquote).
+ */
+type QuoteRules = { quotes: string; backquote: "none" | "raw" | "template" };
+
+/** Summary: The type shall hold one line of code without its comments (strings kept), its braces outside strings and comments in order, and whether it starts inside a comment or a text of the line before. */
+type ScannedLine = { code: string; braces: string; startsInside: boolean };
+
+/**
+ * Summary: The function shall tell whether the slash starts a regular expression, by what stands before it on the line.
+ * @purity pure
+ */
+function isRegexStart(line: string, slash: number): boolean {
+  const end = startOfRun(line, slash, (character) => character === " " || character === "\t");
+  if (end === 0 || BEFORE_REGEX_MARKS.includes(line[end - 1])) return true;
+  if (line[end - 1] === ">") return line[end - 2] === "=";
+  return BEFORE_REGEX_WORDS.has(line.slice(startOfRun(line, end, isNameChar), end));
+}
+
+/**
+ * Summary: The function shall return the place after the regular expression that starts at the slash, or the line's length when it does not end there.
+ * @purity pure
+ */
+function regexEnd(line: string, slash: number): number {
+  let isInClass = false;
+  /** @purity non-pure */
+  const end = walkWhile(slash + 1, line.length, (at) => {
+    const c = line[at];
+    if (c === "/" && !isInClass) return at;
+    if (c === "[") isInClass = true;
+    else if (c === "]") isInClass = false;
+    return at + (c === "\\" ? 2 : 1);
+  });
+  return end + 1;
+}
+
+/**
+ * Summary: The function shall return where the piece of template text at a place ends, and what is open after it.
+ * @purity pure
+ */
+function templateStep(line: string, at: number, open: OpenPart, backquote: QuoteRules["backquote"]): { end: number; open: OpenPart | null } {
+  if (line[at] === "`") return { end: at + 1, open: open.outer };
+  if (backquote === "raw") return { end: nextMarkIn(line, at + 1, TEMPLATE_MARKS), open };
+  if (line[at] === "\\") return { end: at + 2, open };
+  if (line.startsWith("${", at)) return { end: at + 2, open: { kind: "expression", braceDepth: 0, outer: open } };
+  return { end: nextMarkIn(line, at + 1, TEMPLATE_MARKS), open };
+}
+
+/**
+ * Summary: The function shall return what is open after a brace in the code of a ${ }: its own closing brace goes back to the text.
+ * @purity pure
+ */
+function expressionAfter(open: OpenPart, brace: string): OpenPart | null {
+  if (brace === "{") return { ...open, braceDepth: open.braceDepth + 1 };
+  return open.braceDepth === 0 ? open.outer : { ...open, braceDepth: open.braceDepth - 1 };
+}
+
+/**
+ * Summary: The function shall scan one line of C-like code.
+ * @purity pure
+ * @param before - what is open at the line's start
+ * @returns the line, and what is open at its end
+ */
+function scanCodeLine(line: string, before: OpenPart | null, { quotes, backquote }: QuoteRules): { scanned: ScannedLine; open: OpenPart | null } {
   const parts: string[] = [];
   const braces: string[] = [];
-  let start = 0;
-  if (inComment) {
-    const end = line.indexOf("*/");
-    if (end < 0) return { code: "", braces: "", inComment: true };
-    start = end + 2;
-    parts.push(" ".repeat(start));
-  }
-  let from = start;
-  let open = false;
+  let open = before;
+  let isInside = before !== null; // Summary: The variable shall be true until the part open at the line's start ends.
+  let from = 0;
   /** @purity non-pure */
-  const codeEnd = walkWhile(start, line.length, (at) => {
+  const leaveStart = (end: number) => {
+    if (!isInside || open !== null) return;
+    isInside = false;
+    parts.push(" ");
+    from = end;
+  };
+  /** @purity non-pure */
+  const commentStep = (at: number, comment: OpenPart): number => {
+    const end = line.indexOf("*/", at);
+    from = end < 0 ? line.length : end + 2;
+    open = end < 0 ? comment : comment.outer;
+    return from;
+  };
+  /** @purity non-pure */
+  const codeStep = (at: number): number => {
     const c = line[at];
     if (quotes.includes(c)) return quotedEnd(line, at + 1, c, true) + 1;
+    if (c === "`" && backquote !== "none") {
+      open = { kind: "template", braceDepth: 0, outer: open };
+      return at + 1;
+    }
     if (c === "/" && line[at + 1] === "/") return at;
     if (c === "/" && line[at + 1] === "*") {
       parts.push(line.slice(from, at), " ");
-      const end = line.indexOf("*/", at + 2);
-      open = end < 0;
-      from = open ? line.length : end + 2;
-      return from;
+      return commentStep(at + 2, { kind: "comment", braceDepth: 0, outer: open });
     }
-    if (c === "{" || c === "}") braces.push(c);
-    return nextMarkIn(line, at + 1, CODE_MARKS);
+    const canStartRegex = c === "/" && backquote === "template";
+    if (canStartRegex && isRegexStart(line, at)) return regexEnd(line, at);
+    if (c === "{" || c === "}") {
+      if (open) open = expressionAfter(open, c);
+      else braces.push(c);
+    }
+    return nextCodeAt(at + 1);
+  };
+  /** @purity semi-pure-mutable */
+  const nextCodeAt = (at: number): number => (open?.kind === "template" ? at : nextMarkIn(line, at, CODE_MARKS));
+  /** @purity non-pure */
+  const codeEnd = walkWhile(0, line.length, (at) => {
+    if (open?.kind === "comment") {
+      const end = commentStep(at, open);
+      leaveStart(end);
+      return end;
+    }
+    if (open?.kind !== "template") return codeStep(at);
+    const step = templateStep(line, at, open, backquote);
+    open = step.open;
+    leaveStart(step.end);
+    return step.end;
   });
-  parts.push(line.slice(from, codeEnd));
-  return { code: parts.join(""), braces: braces.join(""), inComment: open };
+  if (!isInside) parts.push(line.slice(from, codeEnd));
+  return { scanned: { code: isInside ? "" : parts.join(""), braces: braces.join(""), startsInside: before !== null }, open };
+}
+
+/**
+ * Summary: The function shall tell whether a text in backquotes is open.
+ * @purity pure
+ */
+function isTemplateOpen(open: OpenPart | null): boolean {
+  return open !== null && (open.kind !== "comment" || open.outer !== null);
+}
+
+/**
+ * Spec: 5.19.9.
+ * Summary: The function shall scan the lines of C-like code, where a text in backquotes goes on over the lines.
+ * Why: A backquote with no end (one being typed, or one that this scan misreads) would hide all code after it, so then each text ends at its line's end.
+ * @purity pure
+ */
+function scanCodeLines(lines: string[], rules: QuoteRules): ScannedLine[] {
+  /** @purity pure */
+  const scan = (isKeptOpen: boolean) => {
+    const scanned: ScannedLine[] = [];
+    let open: OpenPart | null = null;
+    for (const line of lines) {
+      const result = scanCodeLine(line, open, rules);
+      scanned.push(result.scanned);
+      open = isKeptOpen || !isTemplateOpen(result.open) ? result.open : null;
+    }
+    return { scanned, isClosed: !isTemplateOpen(open) };
+  };
+  const { scanned, isClosed } = scan(true);
+  return isClosed ? scanned : scan(false).scanned;
 }
 
 // Section: Python
@@ -281,17 +410,13 @@ function jsMethod(code: string): string | null {
 /** @purity pure */
 function jsOutline(lines: string[]): { line: number; level: 1 | 2; label: string }[] {
   const out: { line: number; level: 1 | 2; label: string }[] = [];
-  let inComment = false;
   let inClass = false;
   let bodyIndent = -1;
+  const scannedLines = scanCodeLines(lines, { quotes: "'\"", backquote: "template" });
   /** @purity non-pure */
-  lines.forEach((line, n) => {
-    const startsInComment = inComment;
-    const scan = scanCodeLine(line, inComment, "'\"`");
-    inComment = scan.inComment;
-    const code = scan.code;
+  scannedLines.forEach(({ code, startsInside }, n) => {
     const indent = skipBlanks(code, 0);
-    if (startsInComment || indent === code.length) return;
+    if (startsInside || indent === code.length) return;
     if (indent === 0) {
       const decl = jsDeclaration(code);
       inClass = decl !== null && decl.isClass && !code.trimEnd().endsWith("}");
@@ -544,74 +669,65 @@ function functionDeclaration(code: string, language: string): string | null {
 
 type OutlineEntry = { line: number; level: 1 | 2; label: string };
 
+/** Summary: The type shall hold a run of import lines so far, with its first line (-1 for none), how many it imports, and whether it is inside a list of Go. */
+type ImportRun = { firstLine: number; count: number; isInGoList: boolean };
+
+const NO_IMPORTS: ImportRun = Object.freeze({ firstLine: -1, count: 0, isInGoList: false });
+
 /**
- * Summary: The function shall return what makes one entry "import (N)" of each run of import lines: take tells whether a line is of a run, and end writes the entry when a run ends.
- * @purity non-pure
- * @param entries - gets the entries
+ * Summary: The function shall return the run with the line in it, or null when the line is not of a run.
+ * @purity pure
+ * @param code - trimmed, without comments
  */
-function createImportRuns(language: string, entries: OutlineEntry[]): { take: (code: string, line: number, isAtTop: boolean) => boolean; end: () => void } {
-  let firstLine = -1;
-  let count = 0;
-  let isInGoList = false; // Summary: The variable shall be true inside Go's import ( ... ).
-  /** @purity non-pure */
-  const start = (line: number) => {
-    if (firstLine < 0) firstLine = line;
-  };
-  return {
-    /** @purity non-pure */
-    take(code, line, isAtTop) {
-      if (isInGoList) {
-        isInGoList = code !== ")";
-        if (isInGoList) count++;
-        return true;
-      }
-      const weight = isAtTop ? importWeight(code, language) : -1;
-      if (weight < 0) return false;
-      if (weight === 0) return true;
-      start(line);
-      isInGoList = language === "go" && wordAt(code, 0).word === "import" && code.endsWith("(");
-      if (!isInGoList) count++;
-      return true;
-    },
-    /** @purity non-pure */
-    end() {
-      if (firstLine >= 0) entries.push({ line: firstLine, level: 1, label: `import (${count})` });
-      firstLine = -1;
-      count = 0;
-    },
-  };
+function withImportLine(run: ImportRun, code: string, line: number, isAtTop: boolean, language: string): ImportRun | null {
+  if (run.isInGoList) return code === ")" ? { ...run, isInGoList: false } : { ...run, count: run.count + 1 };
+  const weight = isAtTop ? importWeight(code, language) : -1;
+  if (weight < 0) return null;
+  if (weight === 0) return run;
+  const isInGoList = language === "go" && wordAt(code, 0).word === "import" && code.endsWith("(");
+  return { firstLine: run.firstLine < 0 ? line : run.firstLine, count: run.count + (isInGoList ? 0 : 1), isInGoList };
 }
 
 /**
- * Summary: The function shall return what follows the braces of a file: isAtTop tells whether only bodies of types and namespaces are open, because any other body hides what is in it.
- * @purity non-pure
+ * Summary: The function shall return the one entry "import (N)" of a run, and none without a run.
+ * @purity pure
  */
-function createBodies(): { isAtTop: () => boolean; follow: (code: string, braces: string, isContainer: boolean) => void } {
-  const scopes: boolean[] = []; // Summary: The stack shall hold for each open brace true for a type or namespace body.
-  let hidden = 0; // Summary: The variable shall count the open braces that are not a type's or a namespace's.
-  let isContainerDue = false; // Summary: The variable shall be true from the line of a type or a namespace until its brace.
-  /** @purity non-pure */
-  const open = (isContainer: boolean) => {
-    scopes.push(isContainer);
-    hidden += isContainer ? 0 : 1;
-    isContainerDue = false;
-  };
-  return {
-    /** @purity semi-pure-mutable */
-    isAtTop: () => hidden === 0,
-    /** @purity non-pure */
-    follow(code, braces, isContainer) {
-      if (braces === "") {
-        isContainerDue = !code.endsWith(";") && (isContainer || isContainerDue);
-        return;
-      }
-      for (const [index, brace] of [...braces].entries()) {
-        const isOfContainer = index === 0 && (isContainer || isContainerDue) && hidden === 0;
-        if (brace === "{") open(isOfContainer);
-        else if (scopes.length > 0 && !scopes.pop()) hidden--;
-      }
-    },
-  };
+function importEntries({ firstLine, count }: ImportRun): OutlineEntry[] {
+  return firstLine < 0 ? [] : [{ line: firstLine, level: 1, label: `import (${count})` }];
+}
+
+/**
+ * Summary: The type shall hold the innermost open body with those around it, how many of them hide what is in them, and whether the next brace opens a type or a namespace.
+ * Why: The bodies are linked and not listed, so that a line costs the same at any depth.
+ */
+type OpenBodies = { inner: { isContainer: boolean; outer: OpenBodies["inner"] } | null; hidden: number; isContainerDue: boolean };
+
+const NO_BODIES: OpenBodies = Object.freeze({ inner: null, hidden: 0, isContainerDue: false });
+
+/**
+ * Summary: The function shall return the bodies that are open after a line.
+ * @purity pure
+ * @param code - trimmed, without comments
+ * @param braces - the braces of the line in order
+ * @param isContainer - the line declares a type or a namespace
+ */
+function bodiesAfter(before: OpenBodies, code: string, braces: string, isContainer: boolean): OpenBodies {
+  const isAfterDeclaration = isContainer || before.isContainerDue;
+  if (braces === "") return { ...before, isContainerDue: isAfterDeclaration && !code.endsWith(";") };
+  let { inner, hidden, isContainerDue } = before;
+  for (const [index, brace] of [...braces].entries()) {
+    if (brace === "{") {
+      const isDeclared = index === 0 && isAfterDeclaration;
+      const isShown = isDeclared && hidden === 0;
+      inner = { isContainer: isShown, outer: inner };
+      hidden += isShown ? 0 : 1;
+      isContainerDue = false;
+    } else if (inner) {
+      hidden -= inner.isContainer ? 0 : 1;
+      inner = inner.outer;
+    }
+  }
+  return { inner, hidden, isContainerDue };
 }
 
 /**
@@ -634,23 +750,22 @@ function declarationIn(code: string, language: string): { label: string | null; 
  */
 function cFamilyOutline(lines: string[], language: string): OutlineEntry[] {
   const entries: OutlineEntry[] = [];
-  const quotes = language === "go" ? "'\"`" : "'\"";
-  const imports = createImportRuns(language, entries);
-  const bodies = createBodies();
-  let inComment = false;
-  /** @purity non-pure */
-  lines.forEach((line, n) => {
-    const scan = scanCodeLine(line, inComment, quotes);
-    inComment = scan.inComment;
+  const rules: QuoteRules = { quotes: "'\"", backquote: language === "go" ? "raw" : "none" };
+  let imports = NO_IMPORTS;
+  let bodies = NO_BODIES;
+  for (const [n, scan] of scanCodeLines(lines, rules).entries()) {
     const code = scan.code.trim();
-    if (code === "" || imports.take(code, n, bodies.isAtTop())) return;
-    imports.end();
-    const { label, isContainer } = bodies.isAtTop() ? declarationIn(code, language) : { label: null, isContainer: false };
+    if (code === "") continue;
+    const isAtTop = bodies.hidden === 0; // Why: A body that is not a type's or a namespace's hides what is in it.
+    const run = withImportLine(imports, code, n, isAtTop, language);
+    if (!run) entries.push(...importEntries(imports));
+    imports = run ?? NO_IMPORTS;
+    if (run) continue;
+    const { label, isContainer } = isAtTop ? declarationIn(code, language) : { label: null, isContainer: false };
     if (label) entries.push({ line: n, level: 1, label });
-    bodies.follow(code, scan.braces, isContainer);
-  });
-  imports.end();
-  return entries;
+    bodies = bodiesAfter(bodies, code, scan.braces, isContainer);
+  }
+  return [...entries, ...importEntries(imports)];
 }
 
 /**

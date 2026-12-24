@@ -7,16 +7,10 @@ import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
 import type { AstNode } from "./helpers/runtimeAst.ts";
 
 // Spec: 5.16.9, AT-CND.
-// Summary: The tests shall count the conditions of src/js that join two or more "&&" / "||" without a name (R2 PIE), and hold the count to what is left.
+// Summary: The tests shall find every condition of src/js that joins two or more "&&" / "||" without a name (R2 PIE, RVF-43).
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const jsDir = resolve(root, "src/js");
-
-/**
- * Summary: The constant shall hold how many conditions without a name are left.
- * Why: The count of the whole folder is held, not one per file, so a class can move to a file of its own. The number may only go down (RVF-43).
- */
-const LEFT_COUNT = 2;
 
 /** Summary: The function shall tell the joints ("&&", "||") of a condition, those inside a "!" counted too. */
 function jointCount(node: AstNode): number {
@@ -88,13 +82,10 @@ describe("AT-CND conditions with a name (R2 PIE, 5.16.9)", () => {
     expect(unnamedConditions(source)).toEqual([]);
   });
 
-  it("AT-CND-03 should find in src/js exactly the conditions without a name that are left", () => {
+  it("AT-CND-03 should find no condition without a name in src/js", () => {
     const found = listFiles(jsDir, /\.ts$/).flatMap((file) =>
       unnamedConditions(readFileSync(file, "utf8")).map(({ line, text }) => `${relative(jsDir, file).replaceAll("\\", "/")}:${line} ${text}`),
     );
-    console.log(`unnamed_conditions=${found.length}`);
-    const list = `\n${found.join("\n")}\n`;
-    expect(found.length, `a new condition joins three or more parts; give it a name that says what it means:${list}`).toBeLessThanOrEqual(LEFT_COUNT);
-    expect(found.length, "fewer conditions are left; lower LEFT_COUNT, so that the count cannot rise again").toBeGreaterThanOrEqual(LEFT_COUNT);
+    expect(found, "a condition joins three or more parts; give it a name that says what it means").toEqual([]);
   });
 });
