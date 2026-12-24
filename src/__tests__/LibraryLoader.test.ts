@@ -312,6 +312,20 @@ describe("boot.ts, the receiver before the core (INV-81 (4))", () => {
     expect(window.__grsmdBoot.takeEarlyInput()).toBeNull();
   });
 
+  it("AT-FAST-73 (INV-21 (17)) should leave a drag of text over a text field to the browser, and stop one that brings a file or goes over the rest of the page", () => {
+    const window = receiver();
+    const isStopped = (type: string, target: EventTarget, types: string[]) => {
+      const event = new window.Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "dataTransfer", { value: { types, files: [], items: [] } });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const editor = window.document.getElementById("editor") as HTMLElement;
+    for (const type of ["dragover", "drop"]) {
+      expect([type, isStopped(type, editor, ["text/plain"]), isStopped(type, editor, ["Files"]), isStopped(type, window.document.body, ["text/uri-list"])]).toEqual([type, false, true, true]);
+    }
+  });
+
   it("AT-FAST-11 should keep a paste into the empty editor (or the page), and leave a paste into a filled editor or another field alone", () => {
     const window = receiver();
     const editor = window.document.getElementById("editor") as HTMLElement;

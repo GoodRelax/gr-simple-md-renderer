@@ -23,7 +23,7 @@ type NewDocuments = { body?: NewDocument | null; opened?: OpenedDocument | null;
  * Spec: 5.14.11.
  * Summary: The type shall hold one way of changing the document: prepare makes all that can fail and changes nothing, leave lets go of the old editors, show draws the new document, and tell tells the user that the document before was kept.
  */
-type DocumentChangeStages<Shown> = {
+export type DocumentChangeStages<Shown> = {
   name: string;
   prepare: () => { next: NewDocuments; show: () => Promise<Shown> };
   leave: readonly (() => void)[];

@@ -21,7 +21,7 @@ import { applyTheme, showToast, waitForDOMStability } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 import { setupApp, dropEvent, settle, BASE_TITLE } from "./helpers/appStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
-import { fakeFileHandle, deferred, domError } from "./helpers/fakeFs.ts";
+import { fakeFileAccess, fakeFileHandle, deferred, domError } from "./helpers/fakeFs.ts";
 import { loadFixtureLf, toCrlf } from "./helpers/samples.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { MockInstance } from "vitest";
@@ -574,7 +574,22 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     expect(app.orchestrator.getBody()).toBe("# R");
     expect(app.ui.documents.location).toBeNull();
     keydown(document.body, "e");
-    expect((app.paletteRoot().querySelector("#paletteStatus") as Element).textContent).toBe(M.statusSaved(CONFIG.edit.defaultFileName));
+    expect((app.paletteRoot().querySelector("#paletteStatus") as Element).textContent).toBe(M.statusNoFile(CONFIG.edit.defaultFileName));
+  });
+
+  it("AT-UI-138 (INV-50) should say that a new document is not saved until a file holds it", async () => {
+    app = await setupApp({ fileAccess: fakeFileAccess() });
+    keydown(document.body, "e");
+    await settle();
+    const status = () => (app.paletteRoot().querySelector("#paletteStatus") as Element).textContent;
+    expect(status()).toBe(M.statusNoFile(CONFIG.edit.defaultFileName));
+    app.elements.editor.value = "# Typed\n";
+    app.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    expect(status()).toBe(M.statusUnsaved(CONFIG.edit.defaultFileName));
+    await app.ui.requestSaveAs();
+    await settle();
+    expect(status()).toBe(M.statusSaved("picked.md"));
   });
 
   it("AT-UI-45 should raise the mark again for input during the render, and keep it", async () => {

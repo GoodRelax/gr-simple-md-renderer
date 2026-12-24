@@ -1,8 +1,9 @@
 import { CONFIG } from "../config.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "../earlyInput.ts";
 import { readMarkdown } from "../fileDecoding.ts";
-import { checkFileToOpen, checkTextToOpen } from "../fileOpenChecks.ts";
+import { checkFileToOpen, checkFileToReload, checkTextToOpen } from "../fileOpenChecks.ts";
 import { countHiddenRuns } from "../hiddenChars.ts";
+import { decodeAs } from "../textEncoding.ts";
 import { normalizeLineEndings, splitMarkdownWrapper } from "../textTransforms.ts";
 import { systemTheme } from "../utils.ts";
 import FileRefusal from "./FileRefusal.ts";
@@ -12,6 +13,7 @@ import type CodeDocument from "./CodeDocument.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type { CodeFilePlace, CodeReloadReader, NewCodeDocument } from "./CodeEditController.ts";
 import type DocumentChange from "./DocumentChange.ts";
+import type { DocumentChangeStages } from "./DocumentChange.ts";
 import type DocumentLifecycle from "./DocumentLifecycle.ts";
 import type { OpenedDocument } from "./DocumentLifecycle.ts";
 import type { LoadedMarkdown } from "./DocumentSession.ts";
@@ -47,13 +49,34 @@ type OpeningParts = {
 export default class DocumentOpening {
   declare parts: OpeningParts;
   declare change: DocumentChange;
+  declare _lastOpening: number;
+  declare _shownOpening: number;
   declare _chosenTheme: { theme: "light" | "dark" } | null;
 
   /** @purity non-pure */
   constructor(change: DocumentChange, parts: OpeningParts) {
     this.change = change;
     this.parts = parts;
+    this._lastOpening = 0; // Summary: The field shall hold the number of the last opening that began (INV-21 (16)).
+    this._shownOpening = 0; // Summary: The field shall hold the number of the opening whose document is there.
     this._chosenTheme = null; // Summary: The field shall hold the theme pressed last since [Clear], a new object for each press, or null (11-m).
+  }
+
+  /**
+   * Spec: INV-21 (16), 5.14.11.
+   * Summary: The method shall change the document, and note the number of the opening that brought it.
+   * @param opening - the number that the opening got when it began; not given: it began now
+   * @purity non-pure
+   */
+  _open<Shown>(stages: DocumentChangeStages<Shown>, opening = ++this._lastOpening): Promise<Shown | null> {
+    /** @purity non-pure */
+    const prepare = () => {
+      const made = stages.prepare();
+      this._shownOpening = opening; // Why: It comes after all that can fail, so an opening that failed keeps no other one out.
+      return made;
+    };
+    this.parts.fileDialog.closeOpen(); // Spec: INV-89 (3).
+    return this.change.changeDocument({ ...stages, prepare });
   }
 
   /**
@@ -91,8 +114,8 @@ export default class DocumentOpening {
     let loaded: LoadedMarkdown | null;
     try {
       // Spec: INV-18, INV-89 (10).
-      // Summary: The read shall run the same open checks as a drop, by name and size before it and U+0000 after it, and ask for the encoding only when it is not valid UTF-8 and cannot be read as before, and a refusal or a closed dialog changes nothing.
-      const { bytes, lastModified } = await this.parts.documents.readFile(target, checkFileToOpen);
+      // Summary: The read shall run the open checks of a file that is open already, the size before it and U+0000 after it, and ask for the encoding only when it is not valid UTF-8 and cannot be read as before, and a refusal or a closed dialog changes nothing.
+      const { bytes, lastModified } = await this.parts.documents.readFile(target, checkFileToReload);
       const reading = readMarkdown(this.parts.fileDialog, target.location.fileName as string, bytes, lastModified, target.session?.fileEncoding);
       loaded = reading instanceof Promise ? await reading : reading;
     } catch (error) {
@@ -126,7 +149,7 @@ export default class DocumentOpening {
 
   /**
    * Spec: INV-21, INV-89 (6), INV-18 (8), INV-101 (3).
-   * Summary: In the order of a drop, the method shall read the file in the encoding it was opened with (CodeEditController.createReloadReader) with the open checks of a drop, refuse while saving, ask when unsaved, then end code edit mode and draw, and a refusal, a read error or Cancel changes nothing.
+   * Summary: In the order of a drop, the method shall read the file in the encoding it was opened with (CodeEditController.createReloadReader) with the open checks of a Reload, refuse while saving, ask when unsaved, then end code edit mode and draw, and a refusal, a read error or Cancel changes nothing.
    * Summary: When a save started while the new text waited for its colors, the method shall show the text of the document again and refuse (INV-21 (14-d)).
    * Summary: When the user started to edit, or another document came, during that wait, the method shall change nothing and tell the user (INV-21 (14-g) to (14-i)).
    * @purity non-pure
@@ -140,7 +163,7 @@ export default class DocumentOpening {
     const isStillOpen = () => isShown() && (!reader || reader.isCurrent());
     /** @purity non-pure */
     const readText = async (file: File) => {
-      checkFileToOpen(file);
+      checkFileToReload(file);
       const read = checkTextToOpen(await decode(file));
       /** @purity non-pure */
       return this.parts.turn.run(() => {
@@ -236,7 +259,7 @@ export default class DocumentOpening {
     };
     this._chosenTheme = null;
     // Why: Find lets go of the code editor before the view changes under it.
-    void this.change.changeDocument({ name, prepare, leave: [() => this.parts.codeEdit?.letEditorGo(), () => this.parts.blockEdit.dispatch("documentCleared")] });
+    void this._open({ name, prepare, leave: [() => this.parts.codeEdit?.letEditorGo(), () => this.parts.blockEdit.dispatch("documentCleared")] });
   }
 
   /**
@@ -275,10 +298,11 @@ export default class DocumentOpening {
   /**
    * Spec: INV-21, INV-89.
    * Summary: The method shall classify and read, refuse while saving, ask when unsaved and replace synchronously right after the answer, with .md to the Markdown preview (new session and save target) and other text to the code view (a code document, decoded with the open dialog when needed).
+   * Summary: When a document that was asked for later is there already, the method shall let this one go and change nothing (INV-21 (16)).
    * @param handlePromise - taken before the first await (CON-01)
    * @param fullPath - the file's full path, from the launcher
    *   only (INV-105); kept with the document for [Save]
-   * @param lastModified - the base time of a Markdown document (INV-111); null: not known
+   * @param lastModified - the time of the file (INV-111, INV-89 (5)); null: not known
    * @purity non-pure
    */
   async openDroppedFile(
@@ -287,6 +311,9 @@ export default class DocumentOpening {
     fullPath: string | null = null,
     lastModified: number | null = file.lastModified,
   ) {
+    const opening = ++this._lastOpening;
+    /** @purity semi-pure-mutable */
+    const isOvertaken = () => opening < this._shownOpening;
     const before = this._chosenTheme; // Why: Another drop can come and be refused while this one is read, so each drop finds out by itself whether a theme was pressed after it.
     let kind;
     let text: string | null = null;
@@ -296,20 +323,22 @@ export default class DocumentOpening {
     // Why: Owner ruling AQ11: size and type are checked before the read and U+0000 in the decoded text, all before any question, so a refusal changes nothing on the screen (Reload runs the same checks).
     try {
       kind = checkFileToOpen(file);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (isOvertaken()) return;
       if (kind === "markdown") {
-        const reading = readMarkdown(this.parts.fileDialog, file.name, new Uint8Array(await file.arrayBuffer()), lastModified);
+        const reading = readMarkdown(this.parts.fileDialog, file.name, bytes, lastModified);
         loaded = reading instanceof Promise ? await reading : reading;
         if (!loaded) return;
       } else if (this.parts.codeEdit) {
         // Spec: INV-89, INV-18.
         // Summary: When the text is not UTF-8 or mixes line endings, the open dialog shall ask (Cancel changes nothing), after a text with U+0000 was refused (FileRefusal).
-        codeDocument = await this.parts.codeEdit.read(file);
+        codeDocument = await this.parts.codeEdit.read(file, bytes, lastModified);
         if (!codeDocument) return;
       } else {
-        text = checkTextToOpen(await file.text()); // Summary: Without a code document, the view shall show the text as UTF-8.
+        text = checkTextToOpen(decodeAs(bytes, "utf-8")); // Summary: Without a code document, the view shall show the text as UTF-8.
       }
     } catch (error) {
-      if (!this._alertRefusal(error)) alert(CONFIG.fileDrop.messages.readError);
+      if (!isOvertaken() && !this._alertRefusal(error)) alert(CONFIG.fileDrop.messages.readError);
       return;
     }
     const fileHandle = (handlePromise ? await handlePromise : null) as FileSystemFileHandle | null;
@@ -317,7 +346,7 @@ export default class DocumentOpening {
     /** @purity non-pure */
     const showDocument = () => {
       const chosen = this._chosenTheme === before ? null : this._chosenTheme;
-      if (kind !== "markdown") return this._showDroppedCode(file, { fileHandle, fullPath }, codeDocument ?? (text as string), chosen?.theme ?? null);
+      if (kind !== "markdown") return this._showDroppedCode(file, { fileHandle, fullPath }, codeDocument ?? (text as string), chosen?.theme ?? null, opening);
       const name = "the opening of a Markdown file";
       /** @purity non-pure */
       const prepare = () => {
@@ -333,17 +362,17 @@ export default class DocumentOpening {
         };
         return { next: { ...next, code: this._noCode() }, show };
       };
-      return this.change.changeDocument({
+      return this._open({
         name,
         prepare,
         leave: [() => this.parts.blockEdit.dispatch("documentReplaced"), () => this.parts.codeEdit?.letEditorGo()],
         tell: () => alert(CONFIG.fileDrop.messages.readError),
-      });
+      }, opening);
     };
     /** @purity non-pure */
     await this.parts.turn.run(() => {
+      if (isOvertaken()) return;
       if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
-      this.parts.fileDialog.closeOpen(); // Spec: INV-89 (3).
       return showDocument();
     });
   }
@@ -354,9 +383,10 @@ export default class DocumentOpening {
    * @param place - of the file
    * @param opened - the code document, or the text when there is no code document
    * @param theme - pressed while the file was read, or null
+   * @param opening - the number of the drop
    * @purity non-pure
    */
-  async _showDroppedCode(file: File, place: CodeFilePlace, opened: CodeDocument | string, theme: "light" | "dark" | null) {
+  async _showDroppedCode(file: File, place: CodeFilePlace, opened: CodeDocument | string, theme: "light" | "dark" | null, opening: number) {
     const name = "the opening of a code file";
     const text = typeof opened === "string" ? opened : opened.text;
     /** @purity non-pure */
@@ -388,12 +418,12 @@ export default class DocumentOpening {
     });
     let metadata: CodeViewMeta | null;
     try {
-      metadata = await this.change.changeDocument({
+      metadata = await this._open({
         name,
         prepare,
         leave: [() => this.parts.blockEdit.dispatch("viewSwitchedToCode"), () => this.parts.codeEdit?.letEditorGo()],
         tell,
-      });
+      }, opening);
     } catch (error) {
       // Why: The file could not be read after all (release test N4), so nothing is shown.
       this.change.noteDocumentFailure(name, error, tell);
@@ -428,7 +458,7 @@ export default class DocumentOpening {
         () => this.parts.blockEdit.dispatch("emptyDocumentStarted"),
         () => this.parts.unsavedMark.askMark(),
       ]);
-    void this.change.changeDocument({ name, prepare: () => ({ next: this._newMarkdown(this.parts.documents.documentOfPaste("")), show }), leave: [], tell: () => this.parts.toast(CONFIG.failureMessages.startEdit) });
+    void this._open({ name, prepare: () => ({ next: this._newMarkdown(this.parts.documents.documentOfPaste("")), show }), leave: [], tell: () => this.parts.toast(CONFIG.failureMessages.startEdit) });
   }
 
   /**
@@ -446,7 +476,7 @@ export default class DocumentOpening {
     const { paste, showDocument } = CONFIG.failureMessages;
     /** @purity non-pure */
     const tell = () => this.parts.toast(opened ? paste : showDocument);
-    await this.change.changeDocument({ name: "the start of a document", prepare: () => ({ next: this._newMarkdown(this.parts.documents.documentOfPaste(body)), show }), leave: [], tell });
+    await this._open({ name: "the start of a document", prepare: () => ({ next: this._newMarkdown(this.parts.documents.documentOfPaste(body)), show }), leave: [], tell });
   }
 
   /**

@@ -25,7 +25,7 @@ export const UI_TEXTS = {
         unreadableBody: "GRSMD can't read the file now, so it can't tell if another app changed it. If you overwrite it, you may lose changes.", // TXT-153, INV-111
         baselineTime: (time: string) => `File time when GRSMD read or saved it: ${time}`, // TXT-154, INV-111
         diskTime: (time: string) => `File time now: ${time}`, // TXT-155, INV-111
-        unknownTime: "unknown", // TXT-156, INV-111
+        unknownTime: "unknown", // TXT-156, INV-111, INV-89
       },
       diskChanged: "This file changed on disk.", // TXT-157, INV-112
       saved: (name: string) => `Saved: ${name}`, // TXT-158, SC-24
@@ -62,6 +62,7 @@ export const UI_TEXTS = {
       gapInsert: "Insert a block here", // TXT-189, INV-73
       statusUnsaved: (name: string) => `${name} * unsaved`, // TXT-190, 5.15.1
       statusSaved: (name: string) => `${name} - saved`, // TXT-191, 5.15.1
+      statusNoFile: (name: string) => `${name} - not saved`, // TXT-252, 5.15.1, INV-50
       actionFailed: "Couldn't do that. Your text is kept.", // TXT-248, INV-55, INV-116, INV-134
       lossyWrite: "Some characters of this file couldn't be read. Saving replaces them for good. Save anyway?", // TXT-251, INV-89
     },

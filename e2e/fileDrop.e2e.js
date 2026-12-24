@@ -116,3 +116,22 @@ test("AT-FT-16 (INV-18) should refuse a text that holds U+0000 after decoding, b
   await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
   await expect(page.locator("#affordanceText")).toContainText("Get started:");
 });
+
+test("INV-21 (17) should let the user drag a selected word to another place in the top box, and keep the start screen", async ({ page }) => {
+  await page.goto("/");
+  const editor = page.locator("#editor");
+  await editor.fill("first second third");
+  await editor.evaluate((box) => {
+    box.focus();
+    box.setSelectionRange(0, 6);
+  });
+  const box = await editor.boundingBox();
+  const lineY = box.y + 14;
+  await page.mouse.move(box.x + 25, lineY);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 60, lineY, { steps: 5 });
+  await page.mouse.move(box.x + box.width - 60, lineY, { steps: 10 });
+  await page.mouse.up();
+  await expect(editor).toHaveValue(/^second third ?first ?$/);
+  await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
+});

@@ -255,7 +255,7 @@ describe("a press on a link of the document (INV-124)", () => {
     newTab();
     app.ui.opening.clearDocument();
     newTab();
-    expect(openSpy.mock.calls).toEqual([[url, "_blank"], [url, "_blank"], [url, "_blank"]]);
+    expect(openSpy.mock.calls).toEqual([[url, "_blank", "noopener"], [url, "_blank", "noopener"], [url, "_blank", "noopener"]]);
     expect(document.documentElement.outerHTML).not.toContain("Tools");
   });
 
@@ -263,6 +263,6 @@ describe("a press on a link of the document (INV-124)", () => {
     const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
     await open("# A\n");
     app.elements.newTabBtn.click();
-    expect(openSpy.mock.calls).toEqual([[window.location.href, "_blank"]]);
+    expect(openSpy.mock.calls).toEqual([[window.location.href, "_blank", "noopener"]]);
   });
 });

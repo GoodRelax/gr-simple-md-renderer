@@ -17,10 +17,11 @@ const b64 = (bytes: Uint8Array<ArrayBuffer> | number[]) => Buffer.from(bytes).to
 const b64Name = (name: string) => Buffer.from(name, "utf8").toString("base64");
 
 /** Spec: 4.4. */
-function blockHtml({ name = b64Name("note.md"), text = b64(BYTES), type = "text/plain", id = LAUNCH_BLOCK_ID, path, url }: { name?: string; text?: string; type?: string; id?: string; path?: string; url?: string } = {}) {
+function blockHtml({ name = b64Name("note.md"), text = b64(BYTES), type = "text/plain", id = LAUNCH_BLOCK_ID, path, time, url }: { name?: string; text?: string; type?: string; id?: string; path?: string; time?: string; url?: string } = {}) {
   const pathAttr = path === undefined ? "" : ` data-path="${path}"`;
+  const timeAttr = time === undefined ? "" : ` data-last-modified="${time}"`;
   const urlAttr = url === undefined ? "" : ` data-grsmd-url="${url}"`;
-  return `<script type="${type}" id="${id}" data-name="${name}"${pathAttr}${urlAttr}>${text}</script>`;
+  return `<script type="${type}" id="${id}" data-name="${name}"${pathAttr}${timeAttr}${urlAttr}>${text}</script>`;
 }
 
 const FULL_PATH = ["D:", "work", String.fromCharCode(0x30e1, 0x30e2), "note.md"].join("\\");
@@ -91,6 +92,22 @@ describe("the receiver takes the launch block (INV-104 (1)(2)(3), SC-L08, SC-L09
     expect(read({ path: "" }).path).toBeNull();
     expect(read({ path: "%%%" })).toBeNull(); // Why: A path that is not Base64 makes the whole block unreadable.
     expect(read({ path: b64([0xc3, 0x28]) })).toBeNull(); // Why: These bytes are not UTF-8.
+  });
+
+  it.each([
+    ["1766500000123", 1766500000123],
+    ["0", 0],
+    [undefined, null],
+    ["", null],
+    ["-5", null],
+    ["1e3", null],
+    ["9999999999999999", null],
+  ])("AT-LAUNCH-57 (INV-104 (1-d)) should take data-last-modified %j as the time %j of the file, and open the file in any case", (time, lastModified) => {
+    const win = page({ head: blockHtml({ time }) });
+    installBoot(win);
+    const early = win.__grsmdBoot.takeEarlyInput() as Extract<EarlyInput, { kind: "drop" }>;
+    expect([early.file.name, early.lastModified]).toEqual(["note.md", lastModified]);
+    if (lastModified !== null) expect(early.file.lastModified).toBe(lastModified);
   });
 
   it("AT-LAUNCH-25 should keep the file as the early drop with no handle, and remove the block", async () => {

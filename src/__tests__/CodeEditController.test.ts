@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import CodeEditController from "../js/classes/CodeEditController.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
-import { openCode, takeReloaded } from "./helpers/codeDocuments.ts";
+import { leaveCode, openCode, readCode, takeReloaded } from "./helpers/codeDocuments.ts";
 import { inTurn } from "./helpers/inTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
@@ -73,21 +73,21 @@ function file(bytes: Uint8Array<ArrayBuffer>, name = "a.py", lastModified = 1000
  * Why: The handle is a fake with the shared calls whose disk holds the same bytes (INV-111).
  */
 async function open(bytes: Uint8Array<ArrayBuffer>, { name = "a.py", handle = fakeFileHandle({ name, calls: access.calls, content: [bytes] }) }: { name?: string; handle?: FakeFileHandle | null } = {}) {
-  const doc = await ctrl.read(file(bytes, name)) as CodeDocument;
+  const doc = await readCode(ctrl, file(bytes, name)) as CodeDocument;
   openCode(ctrl, doc, handle);
   return { doc: doc as CodeDocument, handle: handle as FakeFileHandle };
 }
 
 describe("CodeEditController: opening (INV-89)", () => {
   it("AT-CEC-01 should show no dialog for valid UTF-8 with one kind of line ending, and hold it in the document", async () => {
-    const doc = await ctrl.read(file(utf8(`x = "${A}"\r\ny = 2\r\n`), "a.py", 1234)) as CodeDocument;
+    const doc = await readCode(ctrl, file(utf8(`x = "${A}"\r\ny = 2\r\n`), "a.py", 1234)) as CodeDocument;
     expect(dialog.askOpen).not.toHaveBeenCalled();
     expect([doc.fileName, doc.lastModified, doc.encoding, doc.hasBom, doc.lineEndingMode]).toEqual(["a.py", 1234, "utf-8", false, "\r\n"]);
     expect(doc.text).toBe(`x = "${A}"\ny = 2\n`);
   });
 
   it("AT-CEC-02 should show no dialog for UTF-8 with a BOM, note the BOM and keep it out of the text, and take LF with no line ending", async () => {
-    const doc = await ctrl.read(file(Uint8Array.from([0xef, 0xbb, 0xbf, 0x61]))) as CodeDocument;
+    const doc = await readCode(ctrl, file(Uint8Array.from([0xef, 0xbb, 0xbf, 0x61]))) as CodeDocument;
     expect(dialog.askOpen).not.toHaveBeenCalled();
     expect([doc.encoding, doc.hasBom, doc.lineEndingMode, doc.text]).toEqual(["utf-8", true, "\n", "a"]);
   });
@@ -95,7 +95,7 @@ describe("CodeEditController: opening (INV-89)", () => {
   it("AT-CEC-03 should give the dialog the bytes and the guess for text that is not valid UTF-8, and decode the text by its answer", async () => {
     const bytes = sjis(`${A}\r\n${KAN}\r\n`);
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\r\n" });
-    const doc = await ctrl.read(file(bytes as Uint8Array<ArrayBuffer>, "old.txt")) as CodeDocument;
+    const doc = await readCode(ctrl, file(bytes as Uint8Array<ArrayBuffer>, "old.txt")) as CodeDocument;
     const arg = dialog.askOpen.mock.calls[0][0];
     expect(arg.fileName).toBe("old.txt");
     expect(bytesOf(arg.bytes)).toEqual(bytesOf(bytes));
@@ -106,33 +106,33 @@ describe("CodeEditController: opening (INV-89)", () => {
 
   it("AT-CEC-04 should decode the text in another encoding chosen in the dialog", async () => {
     dialog.askOpen.mockResolvedValue({ encoding: "euc-jp", lineEndingMode: "\n" });
-    const doc = await ctrl.read(file(Uint8Array.from([0xa4, 0xa2, 0x0a]))) as CodeDocument;
+    const doc = await readCode(ctrl, file(Uint8Array.from([0xa4, 0xa2, 0x0a]))) as CodeDocument;
     expect([doc.encoding, doc.text]).toEqual(["euc-jp", `${A}\n`]);
   });
 
   it("AT-CEC-05 should ask in the dialog for mixed line endings in UTF-8, and record the original endings on 'keep'", async () => {
     dialog.askOpen.mockResolvedValue({ encoding: "utf-8", lineEndingMode: "keep" });
-    const doc = await ctrl.read(file(utf8("a\r\nb\nc"))) as CodeDocument;
+    const doc = await readCode(ctrl, file(utf8("a\r\nb\nc"))) as CodeDocument;
     expect(dialog.askOpen.mock.calls[0][0].mixed).toBe(true);
     expect(doc.lineEndingMode).toBe("keep");
     expect(doc.original).toEqual({ lines: ["a", "b", "c"], endings: ["\r\n", "\n"] });
   });
 
   it("AT-FT-13 INV-18 should throw FileRefusal binaryFile before the dialog for a decoded text with U+0000, also in the dialog's encoding, and open nothing (AQ11)", async () => {
-    await expect(ctrl.read(file(Uint8Array.from([0x61, 0x00, 0x62])))).rejects.toBeInstanceOf(FileRefusal);
-    await expect(ctrl.read(file(Uint8Array.from([0xfe, 0xff, 0x00, 0x00])))).rejects.toMatchObject({ reason: "binaryFile" }); // Why: These bytes are UTF-16BE with a U+0000.
+    await expect(readCode(ctrl, file(Uint8Array.from([0x61, 0x00, 0x62])))).rejects.toBeInstanceOf(FileRefusal);
+    await expect(readCode(ctrl, file(Uint8Array.from([0xfe, 0xff, 0x00, 0x00])))).rejects.toMatchObject({ reason: "binaryFile" }); // Why: These bytes are UTF-16BE with a U+0000.
     expect(dialog.askOpen).not.toHaveBeenCalled();
     dialog.askOpen.mockResolvedValue({ encoding: "utf-8", lineEndingMode: "\n" });
-    await expect(ctrl.read(file(Uint8Array.from([0xff, 0xfe, 0x61, 0x00])))).rejects.toMatchObject({ reason: "binaryFile" });
+    await expect(readCode(ctrl, file(Uint8Array.from([0xff, 0xfe, 0x61, 0x00])))).rejects.toMatchObject({ reason: "binaryFile" });
     expect(dialog.askOpen).toHaveBeenCalledTimes(1);
     expect(ctrl.hasDocument()).toBe(false);
     dialog.askOpen.mockResolvedValue({ encoding: "utf-16le", lineEndingMode: "\n" });
-    expect(((await ctrl.read(file(Uint8Array.from([0xff, 0xfe, 0x61, 0x00])))) as CodeDocument).text).toBe("a");
+    expect(((await readCode(ctrl, file(Uint8Array.from([0xff, 0xfe, 0x61, 0x00])))) as CodeDocument).text).toBe("a");
   });
 
   it("AT-CEC-06 should give null and open nothing when the dialog is canceled", async () => {
     dialog.askOpen.mockResolvedValue(null);
-    expect(await ctrl.read(file(sjis(`${A}\n`) as Uint8Array<ArrayBuffer>))).toBeNull();
+    expect(await readCode(ctrl, file(sjis(`${A}\n`) as Uint8Array<ArrayBuffer>))).toBeNull();
     expect(ctrl.hasDocument()).toBe(false);
   });
 
@@ -140,10 +140,10 @@ describe("CodeEditController: opening (INV-89)", () => {
     const { handle } = await open(utf8("a\n"));
     expect(access.noted).toEqual([handle]);
     expect([ctrl.hasDocument(), ctrl.isDirty(), ctrl.currentText(), ctrl.fileName()]).toEqual([true, false, "a\n", "a.py"]);
-    expect(ctrl.fileInfo()).toEqual({ encoding: "utf-8", hasBom: false, lineEndingMode: "\n" });
+    expect(ctrl.fileInfo()).toEqual({ encoding: "utf-8", hasBom: false, lastModified: 1000, lineEndingMode: "\n" });
     ctrl.updateText("b\n");
     expect([ctrl.isDirty(), ctrl.currentText()]).toEqual([true, "b\n"]);
-    ctrl.close();
+    leaveCode(ctrl);
     expect([ctrl.hasDocument(), ctrl.isDirty(), ctrl.currentText(), ctrl.fileInfo()]).toEqual([false, false, "", null]);
   });
 
@@ -305,7 +305,7 @@ describe("CodeEditController: Save (INV-90)", () => {
     dialog.askSaveEncoding.mockResolvedValue("utf-8");
     await ctrl.save();
     expect(bytesOf(access.writes[0].text)).toEqual([0xe3, 0x81, 0x82, 0x0d, 0x0a]);
-    expect(ctrl.fileInfo()).toEqual({ encoding: "utf-8", hasBom: false, lineEndingMode: "\r\n" });
+    expect(ctrl.fileInfo()).toEqual({ encoding: "utf-8", hasBom: false, lastModified: 2000, lineEndingMode: "\r\n" });
     await ctrl.saveAs();
     expect(dialog.askSaveEncoding).toHaveBeenCalledTimes(1);
   });
@@ -471,7 +471,7 @@ describe("CodeEditController: Save (INV-90)", () => {
 
   it.each<[string, (handle: FakeFileHandle) => unknown, string, number]>([
     ["the file is opened again with what another app wrote", (handle) => open(utf8("other\n"), { handle }), "other\n", 1],
-    ["the document is closed and the file is as it was", () => ctrl.close(), "a\n", 0],
+    ["the document is closed and the file is as it was", () => leaveCode(ctrl), "a\n", 0],
     ["another file is opened and the file is as it was", () => open(utf8("c\n"), { name: "c.py" }), "a\n", 0],
   ])("AT-CEC-78 (INV-111, INV-137 (4)) should compare the file with what the saved document knew at the press, also when, while the permission is asked, %s", async (_name, replace, onDisk, questions) => {
     const permission = deferred<string>();
@@ -686,7 +686,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
   }
 
   afterEach(() => {
-    ctrl.close();
+    leaveCode(ctrl);
     preview?.remove();
     preview = null as unknown as HTMLDivElement;
   });
@@ -986,7 +986,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     expect([textarea().value, ctrl.canUndo()]).toEqual(["other\n", false]);
     type("others\n");
-    ctrl.close();
+    leaveCode(ctrl);
     expect([ctrl.isEditing(), ctrl.canUndo(), host.codeEditModeChanged.mock.calls.at(-1)]).toEqual([false, false, [false]]);
   });
 
@@ -1009,7 +1009,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     expect([ctrl.isEditing(), textarea(), host.showCodeText.mock.calls.length]).toEqual([false, null, 0]);
     ctrl.toggleEdit();
     type("c\n");
-    ctrl.close();
+    leaveCode(ctrl);
     expect([ctrl.isEditing(), textarea(), host.showCodeText.mock.calls.length]).toEqual([false, null, 0]);
     expect(host.codeEditModeChanged.mock.calls).toEqual([[true], [false], [true], [false]]);
   });

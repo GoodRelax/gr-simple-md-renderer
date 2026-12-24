@@ -30,7 +30,7 @@ import type DocumentLocation from "../js/classes/DocumentLocation.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 
 // Spec: INV-18 (1)-(5).
-// Why: Reload reads the file from disk again, so it runs the same checks as a drop: the file type by the file's name, 5 MB and U+0000 in the decoded text, and a refusal shows the same alert as at open while the view, the document, the save target and the unsaved state stay as they were (coordinator ruling 2026-10-30).
+// Why: Reload reads the file from disk again, so it runs the checks of a drop but the one of the file's name: 5 MB and U+0000 in the decoded text, and a refusal shows the same alert as at open while the view, the document, the save target and the unsaved state stay as they were (coordinator ruling 2026-10-30).
 
 const NUL = "\u0000";
 const ZWSP = "\u200b";
@@ -105,14 +105,15 @@ describe("AT-FT-17 INV-18 (1), INV-21 Reload: a Markdown file now over 5 MB is r
   });
 });
 
-describe("AT-FT-18 INV-18 (2)(4), INV-21 Reload: a file whose name is not in the table is refused on Reload", () => {
-  it("should show the notAllowed alert and change nothing in the Markdown view", async () => {
+describe("AT-FT-18 INV-18 (8), INV-21 Reload: a document whose file has a name that is not in the table is read again", () => {
+  it("should read the file of the open Markdown document, whatever name it was saved under", async () => {
     const handle = await openUnsavedMarkdown();
-    (handle as { name: string }).name = "doc.xyz"; // Why: The file the save target reads is not of a listed type.
+    (handle as { name: string }).name = "memo"; // Why: The save dialog lets the user write any name.
+    handle.state.content = ["# New\n"];
     await app.ui.reloadDocument();
     await settle();
-    expect(window.alert).toHaveBeenCalledWith(messages.notAllowed);
-    expectMarkdownKept(handle);
+    expect(window.alert).not.toHaveBeenCalled();
+    expect([bodyView(), app.orchestrator.getBody()]).toEqual(["view-markdown", "# New\n"]);
   });
 });
 
@@ -148,6 +149,16 @@ describe("AT-FT-20 INV-18 (1)(4)(5), INV-89 (6), INV-21 Reload: the code view's 
     return { handle, info };
   }
 
+  it("should read the file of the open code document, whatever name it was saved under (INV-18 (8))", async () => {
+    const { handle } = await openUnsavedCode();
+    (handle as { name: string }).name = "memo";
+    handle.state.content = ["let b = 3;\n"];
+    await app.ui.reloadDocument();
+    await settle();
+    expect(window.alert).not.toHaveBeenCalled();
+    expect([bodyView(), app.codeEdit.currentText(), app.codeEdit.isDirty()]).toEqual(["view-code", "let b = 3;\n", false]);
+  });
+
   function expectCodeKept(info: string) {
     expect(bodyView()).toBe("view-code");
     expect(app.codeEdit.currentText()).toBe("let a = 2;\n");
@@ -159,7 +170,6 @@ describe("AT-FT-20 INV-18 (1)(4)(5), INV-89 (6), INV-21 Reload: the code view's 
 
   it.each([
     ["over 5 MB", (h: FakeFileHandle) => (h.state.content = [tooBig()]), messages.tooLarge],
-    ["a name not in the table", (h: FakeFileHandle) => ((h as { name: string }).name = "a.xyz"), messages.notAllowed],
     ["U+0000 in the decoded text", (h: FakeFileHandle) => (h.state.content = [`let b${NUL} = 1;\n`]), messages.binaryFile],
   ])("should show the same alert as at open and keep the code document, its text and the unsaved state for %s", async (_label, change, message) => {
     const { handle, info } = await openUnsavedCode();
@@ -207,7 +217,6 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
 
   it.each([
     ["over 5 MB", (h: FakeFileHandle) => (h.state.content = [tooBig()]), messages.tooLarge],
-    ["a name not in the table", (h: FakeFileHandle) => ((h as { name: string }).name = "a.xyz"), messages.notAllowed],
     ["U+0000 in the decoded text", (h: FakeFileHandle) => (h.state.content = [`let b${NUL} = 1;\n`]), messages.binaryFile],
   ])("should show the alert, ask no unsaved question and go on in edit mode with the typed text for %s while editing", async (_label, change, message) => {
     const handle = await openEditingCode();

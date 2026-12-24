@@ -89,7 +89,7 @@ export default class CodeDocument {
    */
   static fromDecoded({ fileName, lastModified, text, encoding, hasBom, lineEndingMode, fileBytes = 0, diskBytes = null, isLossy = false }: {
     fileName: string;
-    lastModified: number;
+    lastModified: number | null;
     text: string;
     encoding: string;
     hasBom: boolean;

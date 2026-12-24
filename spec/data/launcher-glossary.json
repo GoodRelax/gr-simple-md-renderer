@@ -60,8 +60,8 @@
         "ja": "起動の塊"
       },
       "definition": {
-        "en": "`<script type=\"text/plain\" id=\"grsmd-launch-file\" data-name=\"...\" data-path=\"...\" data-grsmd-url=\"...\">...</script>`: the target file's name, full path and bytes, and the URL of `GRSMD.html`, in Base64 (5.3)",
-        "ja": "`<script type=\"text/plain\" id=\"grsmd-launch-file\" data-name=\"...\" data-path=\"...\" data-grsmd-url=\"...\">...</script>`。対象のファイルの名前・フルパス・バイト列と、`GRSMD.html` の URL を Base64 で持つ (5.3)"
+        "en": "`<script type=\"text/plain\" id=\"grsmd-launch-file\" data-name=\"...\" data-path=\"...\" data-last-modified=\"...\" data-grsmd-url=\"...\">...</script>`: the target file's name, full path, last write time and bytes, and the URL of `GRSMD.html` (5.3)",
+        "ja": "`<script type=\"text/plain\" id=\"grsmd-launch-file\" data-name=\"...\" data-path=\"...\" data-last-modified=\"...\" data-grsmd-url=\"...\">...</script>`。対象のファイルの名前・フルパス・更新日時・バイト列と、`GRSMD.html` の URL を持つ (5.3)"
       },
       "provisional": "OPI-3"
     },
@@ -260,6 +260,19 @@
       "definition": {
         "en": "The attribute of the launch block that holds the Base64 of the `file:` URL of `GRSMD.html` (5.3)",
         "ja": "`GRSMD.html` の `file:` URL の Base64 を持つ、起動の塊の属性 (5.3)"
+      },
+      "provisional": "OPI-3"
+    },
+    {
+      "key": "dataLastModified",
+      "id": "TRM-83",
+      "label": {
+        "en": "`data-last-modified`",
+        "ja": "`data-last-modified`"
+      },
+      "definition": {
+        "en": "The attribute of the launch block that holds the last write time of the target file, as the milliseconds since 1970-01-01 UTC (5.3)",
+        "ja": "対象のファイルの更新日時を、1970-01-01 UTC からのミリ秒で持つ、起動の塊の属性 (5.3)"
       },
       "provisional": "OPI-3"
     }

@@ -10,7 +10,7 @@ import PromptCopy from "./PromptCopy.ts";
 import KeyboardShortcuts from "./KeyboardShortcuts.ts";
 import PaletteCommands from "./PaletteCommands.ts";
 import BlockClipboard from "./BlockClipboard.ts";
-import { FILE_SYSTEM_HANDLE_SUPPORTED, requestDroppedHandle, isOtherField, canPasteStartDocument } from "../earlyInput.ts";
+import { FILE_SYSTEM_HANDLE_SUPPORTED, requestDroppedHandle, isOtherField, isTextDragOverField, canPasteStartDocument } from "../earlyInput.ts";
 import { findAnchor, openDetailsAround } from "../documentAnchors.ts";
 import { INPUT_ROUTES } from "../inputRoutes.ts";
 import DocumentChange from "./DocumentChange.ts";
@@ -310,10 +310,11 @@ export default class UIController {
    * Spec: SC-15, INV-125.
    * Summary: The method shall open the GRSMD.html that the launcher copied, when the page knows it, else the address of the page itself.
    * Why: The launcher deletes its copy, so the page's own address leads to a missing file then.
+   * Why: noopener lets the browser run the new tab in a process of its own, as Chromium does, so that a long task there does not stop this tab (INV-125 (4)).
    * @purity non-pure
    */
   _openNewTab() {
-    window.open(this._grsmdUrl ?? window.location.href, "_blank");
+    window.open(this._grsmdUrl ?? window.location.href, "_blank", "noopener");
   }
 
   /**
@@ -386,19 +387,21 @@ export default class UIController {
   }
 
   /**
-   * Spec: CON-01, INV-18.
+   * Spec: CON-01, INV-18, INV-21 (17).
    * Why: getAsFileSystemHandle() must be called synchronously before the first await.
    * @purity non-pure
    */
   setupFileDrop() {
     /** @purity non-pure */
     document.addEventListener("dragover", this.turn.entry((e) => {
+      if (isTextDragOverField(e)) return;
       e.preventDefault();
       (e.dataTransfer as DataTransfer).dropEffect = "copy";
     }));
 
     /** @purity non-pure */
     document.addEventListener("drop", this.turn.entry(async (e) => {
+      if (isTextDragOverField(e)) return;
       e.preventDefault();
 
       // Spec: CON-01.
@@ -421,9 +424,10 @@ export default class UIController {
     file: File;
     handlePromise: Promise<FileSystemHandle | null> | null;
     launchPath?: string | null;
+    lastModified?: number | null;
   } | { kind: "paste"; text: string }): Promise<void> {
     if (early.kind === "drop") {
-      await this.opening.openDroppedFile(early.file, early.handlePromise, early.launchPath ?? null);
+      await this.opening.openDroppedFile(early.file, early.handlePromise, early.launchPath ?? null, early.lastModified);
       return;
     }
     await this._askView("textPasted", { text: early.text });
