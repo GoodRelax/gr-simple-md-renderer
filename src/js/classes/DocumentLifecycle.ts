@@ -350,9 +350,21 @@ export default class DocumentLifecycle {
     this._end(this.saveDocumentAs.outcome(request, "failed", this._messages.saveFailed), steps);
   }
 
-  /** @purity non-pure */
+  /**
+   * Spec: 11-e, INV-54.
+   * Why: A save that stays "writing" makes every later Save do nothing without a word, so an error in its end ends it too, with the message of what became of the file.
+   * @purity non-pure
+   */
   _end(outcome: SaveOutcome, steps: SaveSteps) {
-    const result = this.finishSave(outcome);
+    let result: SaveResult | null;
+    try {
+      result = this.finishSave(outcome);
+    } catch (error) {
+      const documentId = this._session?.documentId ?? 0;
+      console.error(`Ending the save of document ${documentId} failed:`, errorNameForLog(error));
+      if (this.isSaving()) this._oneSave.dispatch("writeFailed");
+      result = { isApplied: false, message: outcome.message ?? null };
+    }
     if (result) steps.onFinished(result);
   }
 

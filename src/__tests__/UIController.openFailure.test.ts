@@ -151,6 +151,7 @@ async function openWithBreak(go: () => unknown, breakIt: () => void) {
 }
 
 type Way = { name: string; before: () => Promise<void>; go: () => unknown; oldName: string; newName: string; message: string };
+const SCENES = CONFIG.failureMessages;
 const READ_ERROR = CONFIG.fileDrop.messages.readError;
 const DROP: Way = { name: "a drop of a Markdown file", before: openOldAndType, go: () => drop("new.md", NEW), oldName: "old.md", newName: "new.md", message: READ_ERROR };
 const RELOAD: Way = { name: "[Reload]", before: openOldAndType, go: reloadNew, oldName: "old.md", newName: "old.md", message: CONFIG.messages.edit.reloadFailed };
@@ -525,7 +526,8 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
   it.each([
     ["a paste", () => document.body.dispatchEvent(Object.assign(new Event("paste", { bubbles: true, cancelable: true }), { clipboardData: { getData: (type: string) => (type === "text/plain" ? NEW : ""), types: ["text/plain"] } })), ["newtitle"], "the start of a document"],
     ["[Edit]", () => keydown(document.body, "e"), [], "the start of an empty document"],
-  ] as [string, () => unknown, string[], string][])("AT-UI-133g (CON-03) should stay at the start screen and log one line at %s when the new model cannot be made, and start the document at the next try", async (_way, go, titles, name) => {
+    ["[Dark] over text in #editor", () => ((app.elements.editor.value = NEW), app.elements.renderDarkBtn.click()), ["newtitle"], "the start of a document"],
+  ].map(([way, go, titles, name], number) => [way, go, titles, name, [SCENES.paste, SCENES.startEdit, SCENES.showDocument][number]]) as [string, () => unknown, string[], string, string][])("AT-UI-133g (CON-03) should stay at the start screen, tell it and log one line at %s when the new model cannot be made, and start the document at the next try", async (_way, go, titles, name, message) => {
     access = fakeFileAccess();
     app = await setupApp({ fileAccess: access });
     const log = vi.mocked(console.error);
@@ -533,11 +535,18 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
     go();
     await settle();
     expect(log.mock.calls.filter(([line]) => String(line).startsWith("the start of "))).toEqual([[`${name} failed; document 0 is there:`, "Error"]]);
-    expect([app.documents.hasSession(), app.orchestrator.isPreRenderState()]).toEqual([false, true]);
+    expect([app.documents.hasSession(), app.orchestrator.isPreRenderState(), told()]).toEqual([false, true, [message]]);
     vi.mocked(MarkdownBlockModel.fromBody).mockRestore();
     go();
     await settle();
     expect([app.documents.hasSession(), titlesIn(app.orchestrator.getBody())]).toEqual([true, titles]);
+  });
+
+  it("AT-UI-133k should keep the document and tell nothing at [Clear] when the theme of the system cannot be read", async () => {
+    await openOldAndType();
+    expect(await openWithBreak(() => app.elements.clearBtn.click(), THEME[1])).toEqual([]);
+    vi.unstubAllGlobals();
+    expect(await documentNow()).toEqual(whole("oldtitle", "old.md"));
   });
 
   it.each([DROP, TO_CODE].map((way) => [way.name, way] as const))("AT-UI-133j (INV-79) should start the next save dialog in the folder of the file after %s", async (_name, way) => {

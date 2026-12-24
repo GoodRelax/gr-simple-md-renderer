@@ -1088,6 +1088,7 @@ const EXPECTED_DROPPED: string[] = [
   "PaletteCommands.ts save",
   "PaletteCommands.ts saveAs",
   "PdfOutput.ts print",
+  "RendererOrchestrator.ts _applyUnit",
   "RendererOrchestrator.ts _enqueue",
   "RendererOrchestrator.ts _enqueue",
   "RendererOrchestrator.ts _enqueue",

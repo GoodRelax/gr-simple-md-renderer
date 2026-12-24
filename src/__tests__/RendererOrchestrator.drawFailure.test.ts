@@ -149,6 +149,49 @@ describe("a change whose drawing fails (INV-121)", () => {
   });
 });
 
+describe("AT-ORC-45 a document whose full render fails (INV-121)", () => {
+  /** Summary: The function shall make the next count full draws of the blocks throw. */
+  function failFullDraws(count: number) {
+    const real = s.markdownRenderer.renderBlocks.bind(s.markdownRenderer);
+    let left = count;
+    return vi.spyOn(s.markdownRenderer, "renderBlocks").mockImplementation((model) => {
+      if (left-- > 0) throw new Error("drawing refused");
+      real(model);
+    });
+  }
+
+  it("AT-ORC-45a should draw the document once more and say nothing when that works", async () => {
+    failFullDraws(1);
+    await s.orchestrator.loadMarkdown("# New\n", "light");
+    expect([texts(), drawFailed.mock.calls.length]).toEqual([["New"], 0]);
+  });
+
+  it("AT-ORC-45b should tell the listener once when the second try fails too, and draw the whole document at the next change", async () => {
+    const draws = failFullDraws(2);
+    await s.orchestrator.loadMarkdown("New one.\n\nNew two.\n", "light");
+    expect([draws.mock.calls.length, drawFailed.mock.calls.length]).toEqual([2, 1]);
+    await s.orchestrator.commitBlock(s.block((b) => b.raw.startsWith("New two")).block.id, "New three.");
+    expect([texts(), drawFailed.mock.calls.length]).toEqual([["New one.", "New three."], 1]);
+  });
+
+  it("AT-ORC-45c should not draw the document again when only a diagram failed, so that PlantUML asks once (INV-02)", async () => {
+    const draws = failFullDraws(0);
+    vi.spyOn(s.orchestrator.mermaidRenderer, "render").mockRejectedValueOnce(new Error("drawing refused"));
+    await s.orchestrator.loadMarkdown("# New\n", "light");
+    expect([texts(), draws.mock.calls.length, drawFailed.mock.calls.length]).toEqual([["New"], 1, 0]);
+  });
+
+  it("AT-ORC-45d should leave the drawing to the newer document when one came meanwhile", async () => {
+    const draws = vi.spyOn(s.markdownRenderer, "renderBlocks").mockImplementationOnce(() => {
+      void s.orchestrator.loadMarkdown("# Newer\n", "light");
+      throw new Error("drawing refused");
+    });
+    await s.orchestrator.loadMarkdown("# New\n", "light");
+    await flush();
+    expect([texts(), draws.mock.calls.length, drawFailed.mock.calls.length]).toEqual([["Newer"], 2, 0]);
+  });
+});
+
 describe("AT-ORC-38 the old blocks put back after both draws failed can be opened (INV-121 (2))", () => {
   it.each([["insert"], ["commit"]])("should know each block again by its number, and open its editor on a press, after %s", async (kind) => {
     const ids = () => [...s.preview.children].map((el) => s.markdownRenderer.findBlockIdAt(el));

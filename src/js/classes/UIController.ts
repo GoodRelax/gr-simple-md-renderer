@@ -132,6 +132,7 @@ export default class UIController {
   declare _isApple: boolean;
   declare _grsmdUrl: string | null;
   declare _lastPressPointerType: string | null;
+  declare _commitFailureShownUntil: number;
   declare _spelling: SpellingService | null;
   declare topEditor: TopEditor;
   declare helpPress: HelpPress;
@@ -175,6 +176,7 @@ export default class UIController {
     this.documentIndex = services.documentIndex ?? null;
     this._isApple = Boolean(services.isApple);
     this._grsmdUrl = services.grsmdUrl ?? null; // Summary: The field shall hold the URL of the GRSMD.html that the launcher copied, or null (INV-125).
+    this._commitFailureShownUntil = 0; // Summary: The field shall hold until when the toast of a failed commit is on the screen, in the time of performance.now().
     this._lastPressPointerType = null; // Summary: The field shall hold the last press on the preview, so that a dblclick from it counts for the mouse only, not touch or a pen (AQ3, AQ13).
     this._spelling = services.spelling ?? null; // Spec: INV-113, INV-114.
     this.topEditor = new TopEditor(elements.editor, orchestrator, state, this._topEditorHost());
@@ -722,6 +724,18 @@ export default class UIController {
     this.spellPanel?.setReplaceEnabled(isEnabled);
   }
 
+  /**
+   * Spec: INV-134 (4).
+   * Why: The commit of a save fails with the save, which tells it by itself, and one key can try a commit twice, so one message comes and not two.
+   * @purity non-pure
+   */
+  _tellCommitFailure() {
+    const now = performance.now();
+    if (this.documents.currentSaveOperationState === "preparing" || now < this._commitFailureShownUntil) return;
+    this._commitFailureShownUntil = now + CONFIG.codeView.toastDurationMs;
+    this._toast(CONFIG.failureMessages.applyEdit);
+  }
+
   /** @purity non-pure */
   _toast(message: string) {
     showToast(message, CONFIG.codeView.toastDurationMs);
@@ -776,6 +790,7 @@ export default class UIController {
       turn: this.turn,
       dispatchBlockEdit: (event: BlockEditEventOfTopEditor) => this.blockEdit.dispatch(event), // Spec: 11-c, 11-l.
       offerBlockEdit: (event: "editorFocused" | "inputBesideEditCame", press: Press) => this.turn.offer([(offered) => this.blockEdit.take(event, null, offered)], press),
+      isEditOpen: () => this.blockEdit.isEditing(),
       refreshDirtyMark: () => this.unsavedMark.askMark(),
       /** @purity non-pure */
       showMarkdownView: () => {
@@ -808,6 +823,7 @@ export default class UIController {
       // Summary: While typing, the host shall update the button states once per frame.
       onEditorInput: () => this.unsavedMark.askMark({ deferButtonStates: true }),
       onEditStateChanged: () => this.unsavedMark.askMark(),
+      onCommitFailed: () => this._tellCommitFailure(),
       showToast: (message: string) => this._toast(message),
       openFind: () => this.documentFind?.open(), // Spec: INV-80.
       /** @purity non-pure */

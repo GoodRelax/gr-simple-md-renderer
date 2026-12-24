@@ -143,6 +143,29 @@ describe("AT-EVQ the queue of events: entries", () => {
     expect(sum(5, 6)).toBe(11);
   });
 
+  it("AT-EVQ-28 should run what follows a failed entry in a turn of its own, with the arguments, and throw the first error", () => {
+    const failed = (name: string) => turn.add(note(`failed ${name}`));
+    const good = turn.entry((_name: string) => 1, failed);
+    expect([good("a"), log]).toEqual([1, []]);
+    const bad = turn.entry((_name: string) => {
+      turn.add(() => {
+        throw new Error("in the queue");
+      });
+    }, failed);
+    expect(() => bad("b")).toThrow("in the queue");
+    expect(log).toEqual(["failed b"]);
+  });
+
+  it("AT-EVQ-28b should throw the error of the handler also when what follows it throws", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const both = turn.entry(() => {
+      throw new Error("first");
+    }, () => {
+      throw new Error("second");
+    });
+    expect(both).toThrow("first");
+  });
+
   // Summary: The files shall be those whose parts post events to the queue of the page.
   // Why: The parts of the code document come with their own step.
   const PARTS = ["UIController", "ViewModeChrome", "BlockClipboard", "UnsavedMark", "PaletteCommands", "DocumentSaving", "DocumentChange", "DocumentOpening", "KeyboardShortcuts", "TopEditor", "BlockEditController", "TableCellEditor", "BlockRangeSelection", "BlockGapInsert", "EditPalette", "DocumentFind", "HelpPress", "SpellPanel"];
