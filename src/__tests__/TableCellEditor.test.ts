@@ -552,7 +552,7 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     });
   });
 
-  describe("AT-TCE-43 INV-63 (14) typing over the whole text of a link", () => {
+  describe("AT-TCE-43 INV-63 (14) typing or pasting over the whole text of a link", () => {
     /** Summary: The function shall open a cell with the source, select the letters [start, end) of its text and send the event, and return the cell and what is selected then. */
     const selectAndSend = async (source: string, start: number, end: number, event: Event) => {
       s = await setupEdit(`| A | B |\n| --- | --- |\n| ${source} | y |\n`);
@@ -578,6 +578,21 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     it("should do the same when an IME starts a text", async () => {
       const { td, selected } = await selectAndSend(LINK, 0, 2, new CompositionEvent("compositionstart", { bubbles: true }));
       expect([td.querySelectorAll("a").length, selected]).toEqual([0, "ab"]);
+    });
+
+    const paste = (text: string) => Object.assign(new Event("paste", { bubbles: true, cancelable: true }), { clipboardData: { getData: (type: string) => (type === "text/plain" ? text : "") } });
+
+    it.each([
+      ["the whole link", LINK, 0, 2, "zy", "zy"],
+      ["the link and the text around it", `c ${LINK} d`, 1, 5, "zy", "czyd"],
+      ["the first letter of the link", LINK, 0, 1, "zy", "[zyb](https://e.example/)"],
+      ["the whole link, by a URL (INV-69)", LINK, 0, 2, "https://new.example/", "[ab](https://new.example/)"],
+      ["a bare URL, by a URL", "https://a.example/", 0, 18, "https://new.example/", "https://new.example/"],
+      ["a link whose text is a URL, by a URL", "[https://a.example/](https://a.example/)", 0, 18, "https://new.example/", "https://new.example/"],
+    ])("should write a paste over %s", async (_name, source, start, end, pasted, expected) => {
+      const { td } = await selectAndSend(source, start, end, paste(pasted));
+      keydown(td, "Escape");
+      expect((MarkdownTable.parse(tableRaw()) as TableData).rows[1][0]).toBe(expected);
     });
 
     it.each([

@@ -1067,7 +1067,7 @@ export default class TableCellEditor {
   /**
    * Spec: INV-63 (14).
    * Summary: The method shall take off each link whose whole text is selected, and keep its text and the selection.
-   * Why: Typing over such a link leaves the first letter in it and the rest behind it in Safari, and in Chrome when text stands before the link.
+   * Why: Typing over such a link leaves the first letter in it and the rest behind it in Safari, and in Chrome when text stands before the link; a pasted text stays in it in Chrome and not in Firefox.
    * @purity non-pure
    */
   _unwrapSelectedLinks() {
@@ -1112,6 +1112,7 @@ export default class TableCellEditor {
     const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r\n?|\n/g, " ");
     if (text === "") return;
     if (this._isTextSelected()) this._noteTextRemoved();
+    this._unwrapSelectedLinks();
     try {
       if (typeof document.execCommand === "function" && document.execCommand("insertText", false, text)) return;
     } catch {
