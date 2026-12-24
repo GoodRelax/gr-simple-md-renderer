@@ -805,7 +805,9 @@ export default class MarkdownTextOps {
       const from = isSoft ? trimTrailingRun(text.slice(0, s), BLANKS).length : s;
       if (MarkdownTextOps._isInlineSyntaxCut(text, table, n, [from, s === e ? from : e], lexers.lexInline)) return null;
       const lead = lineStart + (info[n] as LeafInfo).prefix;
-      const isLineOfTag = (info[n] as LeafInfo).index === 0 && lexers.lexBlocks(text.slice(lead, s))[0]?.type === "html";
+      // Why: Right behind a list mark or a task's box, a newline before the tag would leave the mark alone on its line, which loses the box or underlines the item above.
+      const isBehindListMark = text.slice(lineStart, lead).search(LIST_MARK) >= 0;
+      const isLineOfTag = (info[n] as LeafInfo).index === 0 && !isBehindListMark && lexers.lexBlocks(text.slice(lead, s))[0]?.type === "html";
       if (isLineOfTag) return MarkdownTextOps._editBeforeTag(text, { lead, start: s, end: e }, MarkdownTextOps._continuationMarks(table, n));
       // Why: A task's box with no text behind it is no box any more when its line ends there.
       if (isSoft && TASK_BOX_ALONE.test(before.slice((info[n] as LeafInfo).prefix))) return null;

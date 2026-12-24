@@ -106,11 +106,26 @@ describe("AT-HB-70 (INV-71 (1-g)) a newline right behind the tag that starts a p
   it.each([
     ["a color tag", '<span style="color: #CF222E">|x</span> **b**', '\n<span style="color: #CF222E">|x</span> **b**'],
     ["a line break tag", "<br>|x **b**", "\n<br>|x **b**"],
-    ["a tag in a list item", "- <br>|x **b**", "- \n  <br>|x **b**"],
+    ["a tag in the second paragraph of a list item", "- a\n\n  <br>|x **b**", "- a\n\n  \n  <br>|x **b**"],
+    ["a tag in a quote behind a paragraph", "a\n> <br>|x **b**", "a\n> \n> <br>|x **b**"],
     ["a tag in a quote", "> <br>|x **b**", "> \n> <br>|x **b**"],
   ])("should put it before %s, so that the rest of the paragraph keeps its formats", (_name, marked, expected) => {
     for (const insert of BREAKS) expect(broken(marked, insert)).toBe(expected);
     expect(app.parse(expected.replace("|", ""))).toContain("<strong>b</strong>");
+  });
+
+  it.each([
+    ["a task's box", '- [ ] <span style="color: #CF222E">|x</span>', "<input"],
+    ["the first item of a list in an item", "- a\n  - <br>|x", "<ul>\n<li>"],
+    ["the first item of a list in a quote", "> - a\n>   - <br>|x", "<ul>\n<li>"],
+    ["an item with a number", "1. a\n   1. <br>|x", "<ol>\n<li>"],
+    ["a quote in an item", "- a\n- > <br>|x", "<blockquote>"],
+  ])("should break the line behind the tag right behind %s, so that no mark stands alone on its line", (_name, marked, expected) => {
+    for (const insert of BREAKS) {
+      const html = app.parse(String(broken(marked, insert)).replace("|", "")) as string;
+      expect(html).not.toMatch(/<h\d/);
+      expect(html.split(expected)).toHaveLength((app.parse(marked.replace("|", "")) as string).split(expected).length);
+    }
   });
 
   it("should break the line behind a tag on a later line, where no HTML block starts", () => {

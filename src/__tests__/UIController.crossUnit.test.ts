@@ -540,6 +540,10 @@ describe("AT-UI-67 a huge block: a format that cannot be applied is told (owner 
     ctrl(ta, "b");
     expect(ta.value).toBe(before);
     expect(showToast).toHaveBeenCalledWith(M.formatNotApplicable, TOAST_MS);
+    // Why: A huge block is not looked into, so a color that cannot come off is told too.
+    vi.mocked(showToast).mockClear();
+    app.ui.paletteCommands.runCommand("textColor", "none");
+    expect(showToast).toHaveBeenCalledWith(M.formatNotApplicable, TOAST_MS);
     // Why: Remove link on a selection without a link does the same (on without checking).
     vi.mocked(showToast).mockClear();
     app.ui.paletteCommands.runCommand("linkRemove");

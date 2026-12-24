@@ -7,6 +7,8 @@ const LEVELS: Array<"color" | "link" | "del" | "strong" | "em"> = ["color", "lin
 const EMPHASIS_KINDS = ["del", "strong", "em"] as const;
 // Why: A marker that does not work is seldom more than two stretches of one look away from where the reading goes wrong, and a small number keeps the tries few.
 const NEAR_STRETCHES = 2;
+// Why: One reading of a long part takes some milliseconds, and the user waits for the commit of a cell.
+const MAX_READS = 60;
 const URL_START = /(?:https?|ftp):\/\/|www\./i;
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i;
 const DELIMITERS = Object.freeze({ del: "~~", strong: "**", em: "*" });
@@ -87,6 +89,8 @@ type InlineDelimiter = {
   close: number;
   length: number;
 };
+
+type NearFormat = { kind: "del" | "strong" | "em"; ranges: Array<{ from: number; to: number }> };
 
 type InlineLayout = { text: string; unitFrom: number[]; unitTo: number[]; delimiters: InlineDelimiter[] };
 
@@ -169,7 +173,7 @@ export default class InlineRuns {
     const colors = (options.colors ?? []).map((c) => c.toLowerCase());
     const runs: InlineRun[] = [];
     InlineRuns._collectNodes(tree, NO_MARKS, linkInfo, colors, runs, false);
-    return runs;
+    return InlineRuns.withJoinedCodes(runs);
   }
 
   /**
@@ -221,7 +225,7 @@ export default class InlineRuns {
     const result = InlineRuns.applyUnits(runs, from, to, op, context);
     if (!result) return null;
     const after = InlineRuns._offsets(result.runs);
-    return { runs: result.runs, start: after[result.from], end: after[result.to] };
+    return { runs: InlineRuns.withJoinedCodes(result.runs), start: after[result.from], end: after[result.to] };
   }
 
   /**
@@ -396,45 +400,168 @@ export default class InlineRuns {
    * Why: A space or punctuation typed at the end of bold text, or formats that overlap by a part, make markers that do not work, and they would show as text.
    * @purity pure
    * @param runs - not changed
-   * @param read - reads a written source as runs
+   * @param read - reads a written source as runs, with their places in the source without the backslashes before the pipes of a table cell
    */
   static writeReadable(runs: InlineRun[], options: InlineContext, read: (source: string) => InlineRun[]): string {
-    /** @purity pure */
-    const misreadAt = (written: InlineRun[]): number => InlineRuns._firstDifference(written, read(InlineRuns.serialize(written, options)));
-    const written = InlineRuns._copyOf(runs);
-    InlineRuns._normalize(written, options);
-    const plain = InlineRuns._withReadableFormats(InlineRuns._withPlainUrls(written, options, misreadAt), options, misreadAt);
-    if (misreadAt(plain) < 0) return InlineRuns.serialize(plain, options);
+    const linked = InlineRuns._withOwnLinks(InlineRuns.withJoinedCodes(runs), options, read);
+    const parts = InlineRuns._withReadableParts(InlineRuns._withPlainUrls(linked, options, read), options, read);
+    // Why: A character that left a format can stand beside a URL now, so the links are looked at again.
+    const whole = InlineRuns._withOwnLinks(InlineRuns._withReadableFormats(parts, options, read), options, read);
+    if (InlineRuns._misreadAt(whole, options, read) < 0) return InlineRuns.serialize(whole, options);
     // Why: What stands right behind a URL can go into the link that marked makes of it, so then the URL stays text.
-    InlineRuns._breakAutolinks(written, 0, written.length);
-    return InlineRuns.serialize(InlineRuns._withReadableFormats(written, options, misreadAt), options);
+    const text = InlineRuns._copyOf(linked);
+    InlineRuns._breakAutolinks(text, 0, text.length);
+    return InlineRuns.serialize(InlineRuns._withReadableFormats(text, options, read), options);
   }
 
   /**
-   * Summary: The method shall return runs with the formats taken off that keep marked from reading them as they are.
+   * Summary: The method shall return the index of the first run that marked reads otherwise than it is, or -1.
    * @purity pure
-   * @param misreadAt - the index of the first run that marked reads otherwise, or -1
    */
-  static _withReadableFormats(runs: InlineRun[], options: InlineContext, misreadAt: (runs: InlineRun[]) => number): InlineRun[] {
-    const at = misreadAt(runs);
-    if (at < 0) return runs;
+  static _misreadAt(runs: InlineRun[], options: InlineContext, read: (source: string) => InlineRun[]): number {
     /** @purity pure */
-    const without = ({ from, to, kind }: { from: number; to: number; kind: "del" | "strong" | "em" }) => {
-      const next = InlineRuns._copyOf(runs);
-      for (const run of next.slice(from, to)) run.marks[kind] = false;
-      InlineRuns._normalize(next, options);
-      const difference = misreadAt(next);
-      return { next, readTo: difference < 0 ? next.length + 1 : difference, kept: InlineRuns._formatCount(next) };
+    const shown = (run: InlineRun): InlineRun[] => {
+      // Why: marked shows "&amp;" in a URL as these five characters.
+      const isInUrl = run.type === "text" && InlineRuns._isUrlAsText(run.marks.link);
+      return isInUrl ? Array.from(run.text).map((ch) => ({ ...run, text: ch })) : [run];
     };
-    const [first, ...others] = InlineRuns._formatsNear(runs, at).map(without);
-    if (!first) return runs;
+    return InlineRuns._firstDifference(runs, read(InlineRuns.serialize(runs, options)).flatMap(shown));
+  }
+
+  /**
+   * Spec: INV-72 (d-7).
+   * Summary: The method shall return copies of runs where neighbouring code spans of the same formats are one.
+   * Why: Two code spans side by side read as one with backticks in it.
+   * @purity pure
+   */
+  static withJoinedCodes(runs: InlineRun[]): InlineRun[] {
     /** @purity pure */
-    const better = (best: typeof first, one: typeof first) => {
+    const isOneCode = (first: InlineRun, run: InlineRun) => first.type === "code" && run.type === "code" && LEVELS.every((key) => InlineRuns._isSameMark(key, first.marks[key], run.marks[key]));
+    /** @purity pure */
+    const joined = ({ from, to }: { from: number; to: number }): InlineRun => {
+      const copy = { ...runs[from], marks: { ...runs[from].marks } };
+      return to - from === 1 ? copy : { ...copy, text: InlineRuns._textOf(runs.slice(from, to)), src: null };
+    };
+    return InlineRuns._groupsOf(runs, 0, runs.length, isOneCode).map(joined);
+  }
+
+  /**
+   * Spec: INV-72 (d-6).
+   * Summary: The method shall return runs where each bare URL whose link would take in what stands beside it is written as <URL>, and as [text](URL) where <URL> is no link.
+   * @purity pure
+   */
+  static _withOwnLinks(runs: InlineRun[], options: InlineContext, read: (source: string) => InlineRun[]): InlineRun[] {
+    let now = runs;
+    for (const kind of ["autolink", "inline"] as const) {
+      const joined = new Set(InlineRuns._linksReadOtherwise(now, options, read));
+      if (joined.size === 0) return now;
+      const own = new Map([...joined].map((link) => [link, kind === "inline" ? { ...InlineRuns.inlineLink(InlineRuns._writeDestination(link.href)), href: link.href, title: link.title } : { ...link, kind }]));
+      now = InlineRuns._copyOf(now);
+      for (const { marks } of now) marks.link = own.get(marks.link as InlineLink) ?? marks.link;
+    }
+    return now;
+  }
+
+  /**
+   * Summary: The method shall return the links written as a URL alone that marked reads from another place of the source than theirs, or not as links.
+   * @purity pure
+   */
+  static _linksReadOtherwise(runs: InlineRun[], options: InlineContext, read: (source: string) => InlineRun[]): InlineLink[] {
+    const groups = InlineRuns._groupsOf(runs, 0, runs.length, (first, run) => first.marks.link === run.marks.link);
+    const urls = groups.filter(({ from }) => InlineRuns._isUrlAsText(runs[from].marks.link));
+    if (urls.length === 0) return [];
+    const { text, unitFrom, unitTo } = InlineRuns.layout(runs, options);
+    const again = read(text);
+    /** @purity pure */
+    const placeOf = ({ from, to }: { from: number; to: number }) => `${again[from].srcFrom}-${again[to - 1].srcTo}`;
+    const places = new Set(InlineRuns._groupsOf(again, 0, again.length, (first, run) => first.marks.link === run.marks.link).filter(({ from }) => again[from].marks.link).map(placeOf));
+    // Why: marked reads a cell without the backslashes before its pipes, so the places of what it read are smaller by them.
+    /** @purity pure */
+    const readAt = (at: number) => (options.isInTableCell ? at - [...occurrences(text.slice(0, at), "\\|")].length : at);
+    return urls.filter(({ from, to }) => !places.has(`${readAt(unitFrom[from])}-${readAt(unitTo[to - 1])}`)).map(({ from }) => runs[from].marks.link as InlineLink);
+  }
+
+  /**
+   * Summary: The method shall return runs where each part that has emphasis, with the plain text around it, reads as it is when it stands alone.
+   * Why: A part is short, so that many tries on it cost little also in a long cell; a URL is not cut, because its link can take in the marker behind it.
+   * @purity pure
+   */
+  static _withReadableParts(runs: InlineRun[], options: InlineContext, read: (source: string) => InlineRun[]): InlineRun[] {
+    /** @purity pure */
+    const isPlain = ({ type, marks }: InlineRun) => type === "text" && !marks.link && !InlineRuns._hasEmphasis(marks);
+    const words = InlineRuns._groupsOf(runs, 0, runs.length, (first, run) => WHITESPACE.test(first.text) === WHITESPACE.test(run.text));
+    /** @purity pure */
+    const isUrlIn = (text: string) => URL_START.test(text) || text.includes("@");
+    const inUrl = words.flatMap(({ from, to }) => new Array<boolean>(to - from).fill(isUrlIn(InlineRuns._textOf(runs.slice(from, to)))));
+    const parts: InlineRun[][] = [];
+    for (const [k, run] of runs.entries()) {
+      const isInOneUrl = inUrl[k - 1] && inUrl[k];
+      const isBetweenPlain = k > 0 && isPlain(runs[k - 1]) && isPlain(run);
+      const isCut = k === 0 || (isBetweenPlain && !isInOneUrl);
+      if (isCut) parts.push([run]);
+      else parts[parts.length - 1].push(run);
+    }
+    /** @purity pure */
+    const readable = (part: InlineRun[]) => {
+      if (!part.some(({ marks }) => InlineRuns._hasEmphasis(marks))) return part;
+      const written = InlineRuns._copyOf(part);
+      InlineRuns._normalize(written, options);
+      return InlineRuns._withReadableFormats(InlineRuns.withJoinedCodes(written), options, read);
+    };
+    return parts.flatMap(readable);
+  }
+
+  /**
+   * Summary: The method shall return runs with the formats taken off that keep marked from reading them as they are, and after MAX_READS readings with all formats off from the wrong place on.
+   * @purity pure
+   * @param reads - the readings that earlier rounds took
+   */
+  static _withReadableFormats(runs: InlineRun[], options: InlineContext, read: (source: string) => InlineRun[], reads = 0): InlineRun[] {
+    const at = InlineRuns._misreadAt(runs, options, read);
+    if (at < 0) return runs;
+    const formats = InlineRuns._formatsNear(runs, at);
+    if (formats.length === 0) return runs;
+    const readsAfter = reads + 1 + formats.length;
+    if (readsAfter > MAX_READS) return InlineRuns._withoutFormatsFrom(runs, at, options, read);
+    /** @purity pure */
+    const without = (format: NearFormat) => InlineRuns._withoutFormat(runs, format, options, read);
+    /** @purity pure */
+    const better = (best: ReturnType<typeof without>, one: ReturnType<typeof without>) => {
       if (one.readTo !== best.readTo) return one.readTo > best.readTo ? one : best;
       return one.kept > best.kept ? one : best;
     };
     // Why: Each round takes at least one format off, so it ends at the latest when no format is left.
-    return InlineRuns._withReadableFormats(others.reduce(better, first).next, options, misreadAt);
+    return InlineRuns._withReadableFormats(formats.map(without).reduce(better).next, options, read, readsAfter);
+  }
+
+  /**
+   * Summary: The method shall return runs without one format on its ranges, with how far marked reads them as they are and how many formats they keep.
+   * @purity pure
+   */
+  static _withoutFormat(
+    runs: InlineRun[],
+    { kind, ranges }: NearFormat,
+    options: InlineContext,
+    read: (source: string) => InlineRun[],
+  ): { next: InlineRun[]; readTo: number; kept: number } {
+    const written = InlineRuns._copyOf(runs);
+    for (const { from, to } of ranges) for (const run of written.slice(from, to)) run.marks[kind] = false;
+    InlineRuns._normalize(written, options);
+    const next = InlineRuns.withJoinedCodes(written);
+    const at = InlineRuns._misreadAt(next, options, read);
+    return { next, readTo: at < 0 ? next.length + 1 : at, kept: InlineRuns._formatCount(next) };
+  }
+
+  /**
+   * Summary: The method shall return runs without emphasis from the formats at run at on, or without any when marked reads them otherwise still.
+   * @purity pure
+   */
+  static _withoutFormatsFrom(runs: InlineRun[], at: number, options: InlineContext, read: (source: string) => InlineRun[]): InlineRun[] {
+    const start = Math.min(at, ...InlineRuns._formatsNear(runs, at).flatMap(({ ranges }) => ranges.map(({ from }) => from)));
+    /** @purity pure */
+    const plainFrom = (first: number) => InlineRuns.withJoinedCodes(runs.map((run, k) => (k < first ? run : { ...run, marks: { ...run.marks, del: false, strong: false, em: false } })));
+    const next = plainFrom(start);
+    return InlineRuns._misreadAt(next, options, read) < 0 ? next : plainFrom(0);
   }
 
   /**
@@ -1066,29 +1193,38 @@ export default class InlineRuns {
   }
 
   /**
-   * Spec: INV-72 (d).
-   * Summary: The method shall return runs where each URL that the user typed stands without the backslashes of escaped text, unless marked then reads less of the runs as they are.
+   * Spec: INV-72 (d-4), INV-72 (d-5).
+   * Summary: The method shall return runs where each URL that the user typed stands without the backslashes of escaped text, or as text that is no link when marked would then read other characters.
    * Why: marked makes a typed URL a link and takes a backslash in it as a character of the URL.
    * @purity pure
-   * @param misreadAt - the index of the first run that marked reads otherwise, or -1
    */
-  static _withPlainUrls(runs: InlineRun[], options: InlineContext, misreadAt: (runs: InlineRun[]) => number): InlineRun[] {
-    /** @purity pure */
-    const readTo = (written: InlineRun[]) => (misreadAt(written) + runs.length + 1) % (runs.length + 1);
+  static _withPlainUrls(runs: InlineRun[], options: InlineContext, read: (source: string) => InlineRun[]): InlineRun[] {
     /** @purity pure */
     const isInWord = (run: InlineRun) => run.type === "text" && !run.marks.link && !WHITESPACE.test(run.text) && run.text !== "<";
-    let now = runs;
+    const now = InlineRuns._copyOf(runs);
     for (const { from, to } of InlineRuns._groupsOf(runs, 0, runs.length, (a, b) => isInWord(a) && isInWord(b))) {
       const word = runs.slice(from, to).map((run) => run.text);
       const start = URL_START.exec(word.join(""))?.index;
-      // Why: A single backslash before the \\| of a table cell would make the pipe end the cell.
-      const isPlainPossible = start !== undefined && word.some((ch) => ESCAPED_CHARS.has(ch)) && !word.includes("\\");
-      if (!isPlainPossible) continue;
+      if (start === undefined || !word.some((ch) => ESCAPED_CHARS.has(ch))) continue;
       const first = from + Array.from(word.join("").slice(0, start)).length;
-      const plain = now.map((run, k) => (k < first || k >= to ? run : { ...run, src: options.isInTableCell && run.text === "|" ? "\\|" : run.text }));
-      if (readTo(plain) >= readTo(now)) now = plain;
+      for (const run of now.slice(first, to)) run.src = options.isInTableCell && run.text === "|" ? "\\|" : run.text;
+      // Why: The formats have their own check, so the word is read here without them.
+      const plain = now.slice(from, to).map((run) => ({ ...run, marks: NO_MARKS }));
+      const isPlainWritable = !InlineRuns._endsCell(word.join(""), options);
+      if (isPlainWritable && InlineRuns._misreadAt(plain, options, read) < 0) continue;
+      for (const run of now.slice(first, to)) run.src = null;
+      InlineRuns._breakAutolinks(now, from, to);
     }
     return now;
+  }
+
+  /**
+   * Summary: The method shall return whether the text of a URL, written as it is, would end its table cell.
+   * Why: With the backslash that a cell needs before a pipe, a backslash of the URL makes two, and marked takes the pipe behind two for the end of the cell.
+   * @purity pure
+   */
+  static _endsCell(url: string, options: InlineContext): boolean {
+    return Boolean(options.isInTableCell) && url.includes("\\|");
   }
 
   /** @purity pure */
@@ -1114,11 +1250,11 @@ export default class InlineRuns {
   }
 
   /**
-   * Summary: The method shall return the ranges where a format can stand in the way at run at: for each kind of emphasis of the stretches near it, and of those at the ends of the markers around it, the whole stretch and the punctuation at each of its ends.
+   * Summary: The method shall return the ranges where a format can stand in the way at run at: for each kind of emphasis of the stretches near it, and of those at the ends of the markers around it, the whole stretch, the punctuation at each of its ends, and that at both.
    * Why: A marker beside a letter does not work with punctuation right inside it, so often only the punctuation has to lose the format.
    * @purity pure
    */
-  static _formatsNear(runs: InlineRun[], at: number): Array<{ from: number; to: number; kind: "del" | "strong" | "em" }> {
+  static _formatsNear(runs: InlineRun[], at: number): NearFormat[] {
     const stretches = InlineRuns._groupsOf(runs, 0, runs.length, (first, run) => LEVELS.every((key) => InlineRuns._isSameMark(key, first.marks[key], run.marks[key])));
     /** @purity pure */
     const indexAt = (k: number) => stretches.findIndex(({ to }) => k < to);
@@ -1129,16 +1265,27 @@ export default class InlineRuns {
     const formatsOf = ({ from, to }: { from: number; to: number }) => {
       const start = endOfRun(runs, from, (run, k) => k < to && InlineRuns._isPunctuation(run));
       const end = startOfRun(runs, to, (run, k) => k >= from && InlineRuns._isPunctuation(run));
-      const ranges = [{ from, to }, ...(start > from && start < to ? [{ from, to: start }] : []), ...(end < to && end > from ? [{ from: end, to }] : [])];
-      return EMPHASIS_KINDS.filter((kind) => runs[from].marks[kind]).flatMap((kind) => ranges.map((range) => ({ ...range, kind })));
+      const ends = [...(start > from && start < to ? [{ from, to: start }] : []), ...(end < to && end > from ? [{ from: end, to }] : [])];
+      const choices = [[{ from, to }], ...ends.map((range) => [range]), ...(ends.length === 2 ? [ends] : [])];
+      return EMPHASIS_KINDS.filter((kind) => runs[from].marks[kind]).flatMap((kind) => choices.map((ranges) => ({ kind, ranges })));
     };
     const near = stretches.filter((_, n) => isNear(n)).flatMap(formatsOf);
-    return near.length > 0 ? near : EMPHASIS_KINDS.filter((kind) => runs.some((run) => run.marks[kind])).map((kind) => ({ from: 0, to: runs.length, kind }));
+    return near.length > 0 ? near : EMPHASIS_KINDS.filter((kind) => runs.some((run) => run.marks[kind])).map((kind) => ({ kind, ranges: [{ from: 0, to: runs.length }] }));
   }
 
   /** @purity pure */
   static _isPunctuation(run: InlineRun): boolean {
     return run.type === "text" && PUNCTUATION.test(run.text);
+  }
+
+  /** @purity pure */
+  static _textOf(runs: InlineRun[]): string {
+    return runs.map((run) => run.text).join("");
+  }
+
+  /** @purity pure */
+  static _hasEmphasis(marks: InlineMarks): boolean {
+    return EMPHASIS_KINDS.some((kind) => marks[kind]);
   }
 
   /** @purity pure */
@@ -1232,8 +1379,8 @@ export default class InlineRuns {
         const shown = runs.slice(i, j);
         const text = shown.map((r) => r.text).join("");
         const isPlainText = (r: InlineRun) => r.type === "text" && !r.marks.del && !r.marks.strong && !r.marks.em;
-        const plain = shown.every(isPlainText);
-        if (plain && options.isLinkableUrl?.(text)) {
+        const isWritable = shown.every(isPlainText) && !InlineRuns._endsCell(text, options);
+        if (isWritable && options.isLinkableUrl?.(text)) {
           InlineRuns._appendLayout(out, InlineRuns._plainLayout(runs, i, j, options), angle ? "<" : "", angle ? ">" : "", i, j);
           return;
         }

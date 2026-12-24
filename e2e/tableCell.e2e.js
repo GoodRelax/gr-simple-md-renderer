@@ -114,6 +114,37 @@ for (const [name, typed, source] of [
   });
 }
 
+for (const [name, typed, source] of [
+  ["a star", "*", "<https://a.example/x>\\*"],
+  ["Japanese brackets with an ampersand", "\uff08A&B\uff09", "<https://a.example/x>\uff08A\\&B\uff09"],
+  ["a letter", "\u8a9e", "<https://a.example/x>\u8a9e"],
+]) {
+  test(`INV-72 (d-6) should keep the link of a URL and show no backslash when ${name} is typed right behind it`, async ({ page }) => {
+    await openEditMode(page, "| A | B |\n| --- | --- |\n| https://a.example/x | y |\n");
+    // Why: A press on the link itself would put the caret into it.
+    const box = await cell(page, 1, 0).boundingBox();
+    await page.mouse.click(box.x + box.width - 3, box.y + box.height / 2);
+    await expect(cell(page, 1, 0)).toHaveClass(/grsmd-cell-editing/);
+    await page.keyboard.press("End");
+    await page.keyboard.type(typed);
+    await page.keyboard.press("Escape");
+    expect((await page.locator("#editor").inputValue()).split("\n")[2]).toContain(`| ${source} |`);
+    await expect(cell(page, 1, 0)).toHaveText(`https://a.example/x${typed}`);
+    await expect(cell(page, 1, 0).locator("a")).toHaveText("https://a.example/x");
+    await expect(cell(page, 1, 0).locator("a")).toHaveAttribute("href", "https://a.example/x");
+  });
+}
+
+test("INV-72 (d-7) should show no backtick when the text between two code spans is deleted", async ({ page }) => {
+  await openEditMode(page, "| A | B |\n| --- | --- |\n| `a` \u3068 `b` | y |\n");
+  await cell(page, 1, 0).click();
+  await expect(cell(page, 1, 0)).toHaveClass(/grsmd-cell-editing/);
+  for (const key of ["End", "ArrowLeft", "Backspace", "Backspace", "Backspace"]) await page.keyboard.press(key);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#editor")).toHaveValue(/\| `ab` +\|/);
+  await expect(cell(page, 1, 0)).toHaveText("ab");
+});
+
 test("INV-51 (performance), PRT-X23 should keep each step on a 1,000 x 5 table in 1 MB within 300 ms in Chromium", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "INV-51 is measured in Chrome");
   test.skip(process.env.GRSMD_PERF !== "1", "timing: GRSMD_PERF=1 only");
