@@ -14,7 +14,7 @@ export const sketched = (config: object, text: string) => `%%{init: ${JSON.strin
 /** Summary: The function shall return a compose file with this many services, each of which takes one alias. */
 export const composeOf = (count: number) => `yaml\nx-base: &base\n  restart: always\n  networks: [front]\nservices:\n${many(count, (i) => `  s${i}:\n    <<: *base\n    image: app${i}:1`, "\n")}`;
 
-const inTurn = (count: number, make: (i: number) => string) => `flowchart LR\n${many(count, (i) => `  mermaid X${i} {\n${make(i).replace(/^/gm, "    ")}\n  }`, "\n")}`;
+export const inTurn = (count: number, make: (i: number) => string) => `flowchart LR\n${many(count, (i) => `  mermaid X${i} {\n${make(i).replace(/^/gm, "    ")}\n  }`, "\n")}`;
 const QUOTES = `json\n{}\n${'"'.repeat(5000)}`;
 const LONG_TEXT = JSON.stringify({ a: "x".repeat(400) });
 /** Summary: The function shall return lists of aliases, each list nine times as long as the one before when it is written out. */
@@ -39,6 +39,22 @@ export const LONG_NAMES: [string, string][] = [
   ["zenuml", `zenuml\n"${"&".repeat(20_000)}".a() {\n${parts(450, (i) => ` b${i}()`)}\n}`],
   ["class diagram", `classDiagram\n class \`${"&".repeat(20_000)}\` {\n${parts(2800, (i) => `  +a${i}`)}\n }`],
   ["entities", `erDiagram\n "${"&".repeat(20_000)}" {\n${parts(2200, (i) => `  int a${i}`)}\n }`],
+];
+
+/** Summary: The function shall return a flowchart in which this many edges have the same label. */
+const labelled = (label: string, count = 499, kind = "flowchart LR") => `${kind}\n a -->|"${label}"| ${many(count, (i) => `a${i}`, " & ")}`;
+/** Summary: The list shall hold texts that lay out or measure far more characters than they hold; without the count each took more than a second, in Node or in a browser. */
+export const LONG_LABELS: [string, string][] = [
+  ["a label of many lines on 499 edges", labelled(`\`${"d\n".repeat(22_500)}\``)],
+  ["a label of bold words on 499 edges", labelled(`\`${"**d** ".repeat(7500)}\``)],
+  ["a Japanese label on 499 edges", labelled("\u3042".repeat(45_000))],
+  ["a label with a formula on 499 edges", labelled(`$$x$$ ${"d ".repeat(22_000)}`)],
+  ["a label of bold words on 499 edges of an agentflow", labelled(`\`${"**d** ".repeat(7500)}\``, 499, "agentflow-beta")],
+  ["one label of soft hyphens", labelled("d\u00ad".repeat(22_500), 1)],
+  ["a label of soft hyphens on 5 edges", labelled("d\u00ad".repeat(2000), 5)],
+  ["one label of soft hyphens written as entities", labelled("d&shy;".repeat(7500), 1)],
+  ["a word of 45,000 characters, which only Safari draws slowly", labelled("d".repeat(45_000), 1)],
+  ["a long path to the rows of a list", `json\n{"${NAME}": [${many(2000, () => "[1]", ", ")}]}`],
 ];
 
 const LONG_KEY = `${"k".repeat(1500)}`;

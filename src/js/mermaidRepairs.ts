@@ -1,5 +1,10 @@
 // Spec: 5.28.2 (2), INV-135 (2).
-// Summary: The module shall hold what the build puts into mermaid, so that a long name that many parts repeat takes no seconds (tools/mermaidRepairs.mjs names the places).
+// Summary: The module shall hold what the build puts into mermaid, so that a long text that many parts repeat takes no seconds (tools/mermaidRepairs.mjs names the places).
+
+import { LimitError } from "@mermaid-js/core/limits";
+import { markMonotone } from "@mermaid-js/core/text";
+import { mixedCodesOf } from "./ranges.ts";
+import type { Measurer } from "@mermaid-js/core/text";
 
 const LONGEST_ID = 1000;
 const HEAD = 850;
@@ -15,12 +20,7 @@ const last = { id: "", short: "" };
  * @purity pure
  */
 function digestOf(text: string): string {
-  let [a, b] = [0xdeadbeef, 0x41c6ce57];
-  for (const character of text) {
-    const code = character.codePointAt(0) as number;
-    a = Math.imul(a ^ code, 2654435761);
-    b = Math.imul(b ^ code, 1597334677);
-  }
+  let [a, b] = mixedCodesOf(text);
   a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
   b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
@@ -41,24 +41,44 @@ export function shortId(id: string): string {
   return last.short;
 }
 
-/** Summary: The type shall be what mermaid lays out for one row of a field of a packet diagram. */
-type FittedLabel = { text: { lines: readonly (readonly { kind?: string }[])[] } };
+/** Why: Just below it, the slowest letters take less than a second in each browser; the largest of 1,762 real diagrams counts 32,000. */
+export const MOST_TEXT = 450_000;
 
-const keptLabels = new WeakMap<object, Map<number, FittedLabel>>();
+// Summary: The object shall count the characters that the diagrams of one drawing have laid out and measured.
+const laidOut = { chars: 0 };
+
+/** @purity non-pure */
+export const resetText = () => void (laidOut.chars = 0);
 
 /**
- * Summary: The function shall lay out the label of a field of a packet diagram once for each width, and not again in each row.
- * Why: A label with a formula is laid out in each row, because the formulas of a drawing are counted there (DiagramMath).
- * @param source - the label of one field of one drawing
+ * Summary: The function shall count the characters of a text that mermaid is about to lay out, or a share of them.
+ * Why: One label of 45,000 characters on 499 edges is laid out 499 times. The number of characters and not the time decides, so the same text always gives the same picture.
+ * @param share - how much one character counts, because some work takes less time for it, and some more, than to lay it out
+ * @throws {LimitError} the texts of this drawing have too many characters together
  * @purity non-pure
  */
-export function keptLabel<S extends object, L extends FittedLabel>(fit: (source: S, width: number) => L, source: S, width: number): L {
-  const known = keptLabels.get(source) ?? new Map<number, FittedLabel>();
-  keptLabels.set(source, known);
-  const before = known.get(width);
-  if (before) return before as L;
-  const label = fit(source, width);
-  const hasBox = label.text.lines.some((line) => line.some(({ kind }) => kind === "box"));
-  if (!hasBox) known.set(width, label);
-  return label;
+export function countText(text: string, share = 1) {
+  laidOut.chars += text.length * share;
+  if (laidOut.chars > MOST_TEXT) throw new LimitError("maxSourceLength", MOST_TEXT, undefined, "This diagram has too much text to draw.");
+}
+
+const countingMeasurers = new WeakMap<Measurer, Measurer>();
+
+/**
+ * Summary: The function shall return a measurer that counts each text and gives the same widths.
+ * Why: A JSON diagram measures the whole path to a list for each of its rows, so what is measured can be far more than what is written. In a page with fonts of its own, Chromium also asks for each text whether they are loaded, 0.7 s for a million characters; the table of widths, which Node takes, is far faster.
+ * Why: The new measurer has the old one as its prototype, because mermaid finds the faster way of its table of widths in properties that have no public name.
+ * @purity non-pure
+ */
+export function countingMeasurer(measurer: Measurer): Measurer {
+  const known = countingMeasurers.get(measurer);
+  if (known) return known;
+  /** @purity non-pure */
+  const width: Measurer["width"] = (text, font, style) => {
+    countText(text, 0.5);
+    return measurer.width(text, font, style);
+  };
+  const counting = markMonotone(Object.create(measurer, { width: { value: width } }) as Measurer);
+  countingMeasurers.set(measurer, counting);
+  return counting;
 }

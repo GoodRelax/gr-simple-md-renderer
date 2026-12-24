@@ -1128,7 +1128,7 @@ describe("AT-STA-28 no new call drops the promise of a function that is async or
 
 /** Summary: The table shall name, for each library, the files of src/js that may import it, as the table of the spec (5.16.7) does. */
 const LIBRARY_FILES: Record<string, string[]> = {
-  "@mermaid-js/core": ["lazy/diagramMath.ts", "lazy/markedLabels.ts", "lazy/mermaidLimits.ts"],
+  "@mermaid-js/core": ["lazy/diagramMath.ts", "lazy/markedLabels.ts", "lazy/mermaidLimits.ts", "mermaidRepairs.ts"],
   "@mermaid-js/diagram-flowchart": ["lazy/mermaidLimits.ts"],
   "@mermaid-js/diagram-json": ["lazy/mermaidLimits.ts"],
   "@mermaid-js/diagram-venn": ["lazy/mermaidLimits.ts"],

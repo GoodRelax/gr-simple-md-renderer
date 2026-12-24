@@ -3,7 +3,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { keptLabel, shortId } from "../js/mermaidRepairs.ts";
+import { isMonotoneMeasurer } from "@mermaid-js/core/text";
+import { MOST_TEXT, countText, countingMeasurer, resetText, shortId } from "../js/mermaidRepairs.ts";
 import { REPAIRED_FILES, mermaidRepairs, repaired } from "../../tools/mermaidRepairs.mjs";
 
 const PACKAGES = resolve(import.meta.dirname, "../../node_modules");
@@ -36,20 +37,24 @@ describe("AT-MRP the repairs of mermaid (5.28.2 (2), INV-135 (2))", () => {
     for (const [start, end] of [["", ""], ["a", ""], ["", "a"]]) expect(() => encodeURIComponent(shortId(start + "\u{1f600}".repeat(1000) + end))).not.toThrow(); // Why: It throws for a half of such a character.
   });
 
-  it("AT-MRP-04 should lay a label out once for each width, but again when it holds a formula", () => {
-    const labelOf = (kind?: string) => ({ text: { lines: [[{ kind }]] } });
-    const [words, formula] = [{}, {}];
-    const fit = vi.fn((source: object, _width: number) => labelOf(source === formula ? "box" : undefined));
-    for (const width of [10, 10, 20]) keptLabel(fit, words, width);
-    expect(fit).toHaveBeenCalledTimes(2);
-    for (const width of [10, 10]) keptLabel(fit, formula, width);
-    expect(fit).toHaveBeenCalledTimes(4);
+  it("AT-MRP-04 should count a text that is measured as half of one that is laid out, and refuse the drawing above the limit", () => {
+    const [font, width] = [{ family: "a", size: 10, weight: 400 }, vi.fn((text: string) => text.length)];
+    const plain = { id: "x", width, metrics: () => ({ ascent: 1, descent: 1, lineHeight: 2 }) };
+    const measurer = countingMeasurer(plain);
+    expect(countingMeasurer(plain)).toBe(measurer);
+    expect([measurer.id, measurer.metrics(font).lineHeight, measurer.width("abc", font, 0), isMonotoneMeasurer(measurer)]).toEqual(["x", 2, 3, true]);
+    resetText();
+    countText("a".repeat(MOST_TEXT - 10));
+    measurer.width("a".repeat(19), font, 0);
+    expect(() => measurer.width("a".repeat(4), font, 0)).toThrow("This diagram has too much text to draw.");
+    resetText();
+    expect(() => countText("a")).not.toThrow();
   });
 
   it.each(REPAIRED_FILES)("AT-MRP-05 should find every text to change in the installed %s, and stop when one is gone", (file) => {
     const code = readPackage(file);
     const whole = repaired(code, `/node_modules/${file}`, "x");
-    expect(whole).toMatch(/^import \{ (?:shortId|keptLabel) \} from "x"; /);
+    expect(whole).toMatch(/^import \{ (?:shortId|countText|countingMeasurer) \} from "x"; /);
     expect(whole?.split("\n")).toHaveLength(code.split("\n").length);
     expect(() => repaired(whole as string, `/node_modules/${file}`, "x")).toThrow(/^mermaid-repairs: .* does not hold this text once/);
   });

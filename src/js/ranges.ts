@@ -213,6 +213,22 @@ export function charCodesOf(text: string): Uint16Array<ArrayBuffer> {
 }
 
 /**
+ * Summary: The function shall return two numbers of 32 bits into which every code unit of a text is mixed (the loop of the hash "cyrb53", in the public domain).
+ * Why: With a call for each unit it takes four to eight times as long, and one diagram can ask for 500 texts of 46,000 characters (mermaidRepairs.ts; measured in three browsers, 2026-12-24).
+ * @purity pure
+ */
+export function mixedCodesOf(text: string): [number, number] {
+  let first = 0xdeadbeef;
+  let second = 0x41c6ce57;
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index);
+    first = Math.imul(first ^ code, 2654435761);
+    second = Math.imul(second ^ code, 1597334677);
+  }
+  return [first, second];
+}
+
+/**
  * Summary: The function shall return the code units with the two bytes of each changed over.
  * @purity pure
  */

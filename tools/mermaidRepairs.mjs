@@ -1,7 +1,7 @@
 // Spec: 5.28.2 (2), INV-135 (2).
-// Summary: The module shall put the functions of src/js/mermaidRepairs.ts into the places of mermaid where a long name takes seconds.
+// Summary: The module shall put the functions of src/js/mermaidRepairs.ts into the places of mermaid where a long text takes seconds.
 // Why: Mermaid has no setting for it, and its plugins get a diagram only after the time is spent.
-// Why: Who takes a new version of mermaid: when a text of the table is gone, the build and the unit tests stop here. Look in the new version whether an id of a part still holds the names of the parts around it, and whether a packet diagram still lays out its label in each row; then write the new text into the table, or take the row out. The times are in AT-MMF-22.
+// Why: Who takes a new version of mermaid: when a text of the table is gone, the build and the unit tests stop here. Look in the new version whether an id of a part still holds the names of the parts around it, and whether every label still goes through layoutLabel(); then write the new text into the table, or take the row out. The times are in AT-MMF-22.
 
 import { registerHooks } from "node:module";
 import { join } from "node:path";
@@ -46,7 +46,22 @@ const REPAIRS = [
       ["    }\n    return name;\n}", "    }\n    return shortId(name);\n}"],
     ],
   },
-  { file: "diagram-packet/dist/layout/layout.js", name: "keptLabel", texts: [["fitted(sources[p.field], widthOf(p))", "keptLabel(fitted, sources[p.field], widthOf(p))"]] },
+  {
+    // Why: Every kind of diagram lays out its labels with this function (layoutLabel). Signs that are not drawn (**, <b>) take time too, so the label counts as it is written.
+    // Why: At each soft hyphen, mermaid joins all that is left of the word, so the time of one label grows with the square of its length.
+    file: "core/dist/text/label.js",
+    name: "countText",
+    texts: [
+      ["    const metrics = measurer.metrics(font);\n", "    countText(raw); const metrics = measurer.metrics(font);\n"],
+      ["        const part = parts[p];\n", "        const part = parts[p]; countText(rest, 0.1);\n"],
+    ],
+  },
+  {
+    // Why: Every kind gets its measurer here, and some (JSON, railroad, gitGraph) measure texts that never go through layoutLabel.
+    file: "mermaid-base/dist/measurer.js",
+    name: "countingMeasurer",
+    texts: [["    return shared ?? table;\n", "    return countingMeasurer(shared ?? table);\n"]],
+  },
 ];
 export const REPAIRED_FILES = REPAIRS.map(({ file }) => `@mermaid-js/${file}`);
 
