@@ -82,7 +82,7 @@ describe("AT-ELN errorNameForLog: a console line names an error and leaves its m
 describe("AT-ELN a console line of an error names its step and the item it was at (CON-03, RVF-51)", () => {
   const FILES = listFiles(srcJs, /\.ts$/).map((file) => relative(srcJs, file).replace(/\\/g, "/")).filter((file) => /console\.error\(/.test(readFileSync(resolve(srcJs, file), "utf8")));
   // Summary: These lines shall name an item that is there once, so they have no number.
-  const ONLY_ONE = ["Markdown parse of the whole document failed:", "Markdown block split failed: the document is edited as one block.", "Loading highlight.js for the code view failed:"];
+  const ONLY_ONE = ["Markdown parse of the whole document failed:", "Markdown block split failed: the document is edited as one block.", "Loading highlight.js for the code view failed:", "Preparing the print failed:"];
 
   /** Summary: The function shall run work and return the console lines it left. */
   async function linesOf(work: () => unknown): Promise<unknown[][]> {
@@ -175,7 +175,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
 });
 
 /**
- * Summary: The constant shall hold per file the values that a console call may print besides fixed text: a library's name, a step's name, an editor's name, which of two waits ended (inserted or empty), a number of milliseconds, the place of a diagram or a code block (its number in its block and the id of the block), the id of a block, the number of a document or of a render generation since the start, and the save log's line (INV-109 (4)).
+ * Summary: The constant shall hold per file the values that a console call may print besides fixed text: a library's name, a step's name, an editor's name, a part of the page to print, which of two waits ended (inserted or empty), a number of milliseconds, the place of a diagram or a code block (its number in its block and the id of the block), the id of a block, the number of a document or of a render generation since the start, and the save log's line (INV-109 (4)).
  */
 const LISTED_VALUES: Record<string, string[]> = {
   "attemptEach.ts": ["number", "count", "where"],
@@ -187,6 +187,7 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/LibraryLoader.ts": ["name", "action"],
   "classes/MarkdownRenderer.ts": ["id", "blockId", "place"],
   "classes/MermaidRenderer.ts": ["place"],
+  "classes/PaperLayout.ts": ["part"],
   "classes/PlantUMLRenderer.ts": ["mode", "place"],
   "classes/RendererOrchestrator.ts": ["step", "generation", "id"],
   "classes/SaveDocumentAs.ts": ["documentId"],

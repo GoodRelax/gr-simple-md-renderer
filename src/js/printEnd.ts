@@ -1,0 +1,11 @@
+const END_EVENTS = ["afterprint", "pointerdown", "keydown"];
+
+/**
+ * Spec: INV-116 (2)(4).
+ * Summary: The function shall run the work each time a print may have ended: at its end event, and at the next press or key in the page.
+ * Why: Not every browser tells the end of a print, and a press or a key in the page shows that the print window is gone.
+ * @purity non-pure
+ */
+export function whenPrintEnds(win: Window, work: () => void) {
+  for (const type of END_EVENTS) win.addEventListener(type, work, true);
+}

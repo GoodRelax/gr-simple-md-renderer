@@ -12,6 +12,14 @@ export const CONFIG = {
     highlightMaxChars: 20480,
     waitingDiagramHeightPx: 400, // Spec: INV-132 (2).
   },
+  // Spec: FS-14.
+  print: {
+    narrowestTextPx: 400, // Summary: No table that is narrower on the screen shall be measured for the paper (A5 with wide margins has about 400 px).
+    // Spec: 5.24.7.
+    // Summary: The table shall hold the width of the text on each paper that the palette offers, with margins of 10 mm (the least of the browsers' own).
+    textWidthPx: { "A4 portrait": 718, "A4 landscape": 1046, "A3 portrait": 1046, "A3 landscape": 1511 } as Record<string, number>,
+    usualPaper: "A4 portrait",
+  },
   // Spec: INV-122, INV-123, 5.13.1.
   nesting: {
     maxLevels: 200,
@@ -51,6 +59,16 @@ export const CONFIG = {
   // Spec: CON-18, 5.2.1.
   // Summary: Every text the user sees from JS shall come from spec/data/ui-texts.json, through UI_TEXTS, with contractions written with the ASCII apostrophe (R13, R15).
   messages: UI_TEXTS.messages,
+  // Spec: INV-55, INV-134.
+  // Summary: The table shall hold the text for each scene in which a mistake of the program stops what the user asked for.
+  // Why: The scenes share one text now, and the owner may choose one for each (JGQA FW3), so each caller names its scene and only this table changes.
+  failureMessages: {
+    paste: UI_TEXTS.messages.edit.actionFailed,
+    showDocument: UI_TEXTS.messages.edit.actionFailed,
+    startEdit: UI_TEXTS.messages.edit.actionFailed,
+    applyEdit: UI_TEXTS.messages.edit.actionFailed,
+    makePdf: UI_TEXTS.messages.edit.actionFailed,
+  },
   scroll: {
     maxSpeed: 0.5,      // Summary: The value shall be in pixels per millisecond.
     acceleration: 0.001, // Summary: The value shall be in pixels per millisecond squared.

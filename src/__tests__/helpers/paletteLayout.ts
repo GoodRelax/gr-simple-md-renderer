@@ -20,6 +20,8 @@ export function paletteElements() {
     popover: byId("paletteMermaidMenu"),
     formatMenu: byId("paletteFormatMenu"),
     tableMenu: byId("paletteTableMenu"),
+    saveAsMenu: byId("paletteSaveAsMenu"),
+    paperMenu: byId("palettePaperMenu"),
   };
 }
 

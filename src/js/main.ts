@@ -16,6 +16,8 @@ import { CONFIG } from "./config.ts";
 import { applyTheme, enabledDiagramControls, isApplePlatform, showToast, waitForDOMStability } from "./utils.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
 import { KATEX_OPTIONS, lazyMath } from "./lazyMath.ts";
+import { showEditorsOnPaper } from "./paperEditors.ts";
+import { fitTablesToPaper } from "./paperTables.ts";
 import { startScriptWorker } from "./scriptWorker.ts";
 import LibraryLoader from "./classes/LibraryLoader.ts";
 import BackgroundTask from "./classes/BackgroundTask.ts";
@@ -27,6 +29,9 @@ import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
 import MarkedParser from "./classes/MarkedParser.ts";
 import MermaidDrawer from "./classes/MermaidDrawer.ts";
 import MermaidRenderer from "./classes/MermaidRenderer.ts";
+import PaperLayout from "./classes/PaperLayout.ts";
+import PdfOutput from "./classes/PdfOutput.ts";
+import PrintTitle from "./classes/PrintTitle.ts";
 import NearView from "./classes/NearView.ts";
 import PlantUMLRenderer from "./classes/PlantUMLRenderer.ts";
 import SmoothScrollEngine from "./classes/SmoothScrollEngine.ts";
@@ -168,8 +173,23 @@ scrollManager.setJumpListener((target, blockTop) => orchestrator.keepJump(target
 
 // Spec: INV-132.
 nearView?.setListener(() => orchestrator.drawNearDiagrams());
-/** @purity non-pure */
-window.addEventListener("beforeprint", () => void orchestrator.drawAllDiagrams());
+// Spec: INV-116.
+const pdfOutput = new PdfOutput(window, elements.preview, CONFIG.plantuml.imageLoadTimeout, {
+  takeEditsIn: () => ui.saving.takeEditsIn(),
+  shownDocument: () => (orchestrator.isCodeViewActive() ? null : orchestrator.getDocumentId()),
+  rendered: () => orchestrator.rendered(),
+  drawAllDiagrams: () => orchestrator.drawAllDiagrams(),
+  showWaiting: (isWaiting) => ui.palette.showWaiting(isWaiting),
+  tellFailure: () => showToast(CONFIG.failureMessages.makePdf, CONFIG.codeView.toastDurationMs),
+});
+// Spec: FS-14, INV-132 (6), INV-139.
+// Why: Firefox lays out the paper right after the event, so each of these ends before it returns.
+// Why: pdfOutput hears the start of a print first, so it knows then whether the paper is its own.
+new PaperLayout(window, {
+  "the diagrams": () => orchestrator.showDiagramsForPaper(pdfOutput.textWidthPx()),
+  "the tables": () => fitTablesToPaper(elements.preview),
+  "the open editors": () => showEditorsOnPaper(elements.preview),
+});
 
 // Spec: INV-119.
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -232,6 +252,8 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
   // Spec: INV-111.
   saveConflict: new SaveConflictDialog(byId("saveConflictModal"), CONFIG.messages.edit.saveConflict),
   isApple,
+  /** @purity non-pure */
+  printPdf: (size) => void pdfOutput.print(size),
   documentIndex,
   // Spec: INV-85.
   // Summary: The code view's highlight.js shall color the code editor.
@@ -328,6 +350,9 @@ sourceFileRenderer.setColoringListener({
 
 // Spec: INV-130 (5).
 sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit?.tellColorsOff(message));
+
+// Spec: INV-116.
+new PrintTitle(window, document, () => (orchestrator.isCodeViewActive() ? ui.codeEdit?.fileName() : documents.location?.fileName) ?? null);
 
 // Spec: INV-112.
 new DiskChangeNotice(window, document, {

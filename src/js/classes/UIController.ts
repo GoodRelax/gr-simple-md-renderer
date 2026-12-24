@@ -104,6 +104,7 @@ interface UIServices {
   grsmdUrl?: string | null;
   clipboard?: Clipboard | null;
   spelling?: SpellingService;
+  printPdf?: (size: string) => void;
   createPalette: (host: ReturnType<UIController["_paletteHost"]>) => EditPalette;
   createBlockEdit: (host: ReturnType<UIController["_blockEditHost"]>) => BlockEditController;
   createFind?: (host: ReturnType<UIController["_findHost"]>) => DocumentFind;
@@ -229,6 +230,7 @@ export default class UIController {
       pasteLink: () => this.blockClipboard.pasteLink(),
       save: () => void this.requestSave(),
       saveAs: () => void this.requestSaveAs(),
+      savePdf: (size) => services.printPdf?.(size),
       refreshDirtyMark: () => this._refreshDirtyMark(),
       toast: (message) => this._toast(message),
     });
