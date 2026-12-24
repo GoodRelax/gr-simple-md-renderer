@@ -145,6 +145,7 @@ export function withEditMethods<T extends object>(orchestrator: T): T {
       documentId = next?.documentId ?? null;
     }),
     getDocumentId: vi.fn(() => documentId),
+    getBodyRevision: vi.fn(() => 0),
     setModelChangedListener: vi.fn(),
     getBody: vi.fn(() => ""),
     getModel: vi.fn(() => null),

@@ -422,7 +422,7 @@ export default class DocumentOpening {
         () => this.parts.blockEdit.dispatch("emptyDocumentStarted"),
         () => this.parts.unsavedMark.askMark(),
       ]);
-    void this.change.changeDocument({ name, prepare: () => ({ next: this._newMarkdown(this.parts.documents.documentOfPaste("")), show }), leave: [] });
+    void this.change.changeDocument({ name, prepare: () => ({ next: this._newMarkdown(this.parts.documents.documentOfPaste("")), show }), leave: [], tell: () => this.parts.toast(CONFIG.failureMessages.startEdit) });
   }
 
   /**
@@ -437,7 +437,10 @@ export default class DocumentOpening {
     if (!body.trim() || this._rejectWhileSaving()) return;
     /** @purity non-pure */
     const show = () => (opened ? this._showOpenedBody(body, theme) : this._showBody(body, theme));
-    await this.change.changeDocument({ name: "the start of a document", prepare: () => ({ next: this._newMarkdown(this.parts.documents.documentOfPaste(body)), show }), leave: [] });
+    const { paste, showDocument } = CONFIG.failureMessages;
+    /** @purity non-pure */
+    const tell = () => this.parts.toast(opened ? paste : showDocument);
+    await this.change.changeDocument({ name: "the start of a document", prepare: () => ({ next: this._newMarkdown(this.parts.documents.documentOfPaste(body)), show }), leave: [], tell });
   }
 
   /**

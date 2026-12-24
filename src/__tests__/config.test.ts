@@ -41,6 +41,8 @@ describe("CONFIG UI texts in plain English", () => {
     expect(E.reloadFailed).toBe("Couldn't reload the file.");
     expect(E.reloadCanceled).toBe("Reload stopped: the document changed.");
     expect(E.saveFailed).toBe("Couldn't save. Your changes are kept.");
+    expect(E.actionFailed).toBe("Couldn't do that. Your text is kept.");
+    expect(Object.keys(CONFIG.failureMessages)).toEqual(["paste", "showDocument", "startEdit", "applyEdit", "makePdf"]);
     expect(E.saveDenied).toBe("Save not allowed. Your changes are kept.");
     expect(E.saveNotFound).toBe("Couldn't find the file. Use Save as.");
     expect(E.saveActivationLost).toBe("Save couldn't start. Press Save again.");
@@ -64,7 +66,7 @@ describe("CONFIG UI texts in plain English", () => {
       E.saved(""), E.downloadStarted(""), E.savingInProgress, E.reloadFailed, E.reloadCanceled,
       E.saveFailed, E.saveDenied, E.saveNotFound, E.saveActivationLost, E.editorRenderedFirst,
       E.blockSplitFailed, E.drawFailed, E.tableNotCellEditable, E.tableEditEnded, E.noUrlInClipboard,
-      E.linkTargetChanged, E.linkNotPastable, E.formatNotApplicable, E.linkNotRemovable,
+      E.linkTargetChanged, E.linkNotPastable, E.formatNotApplicable, E.linkNotRemovable, ...Object.values(CONFIG.failureMessages),
       CONFIG.codeView.reloadUnavailableMsg, CONFIG.codeView.reloadNoFileMsg,
     ];
     for (const t of toasts) expect(t.length, t).toBeLessThanOrEqual(40);

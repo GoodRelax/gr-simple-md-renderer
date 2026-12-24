@@ -1,4 +1,4 @@
-import { throwFirst } from "../attemptEach.ts";
+import { attemptEach, throwFirst } from "../attemptEach.ts";
 
 /** Summary: The type shall be a piece of work in the queue, with what follows when it and all that came from it are done, or when any of them, or what follows, threw. */
 type QueuedWork = { work: () => void; then?: () => void; failed?: WorkFailed };
@@ -83,10 +83,19 @@ export default class EventTurn {
 
   /**
    * Summary: The method shall return the handler as an entry: a function that runs it in run().
+   * @param failed - runs in a turn of its own, with the same arguments, after the handler or what came from it threw; the first error goes on to the caller
    * @purity non-pure
    */
-  entry<Args extends unknown[], Result>(handler: (...args: Args) => Result): (...args: Args) => Result {
-    return (...args) => this.run(() => handler(...args));
+  entry<Args extends unknown[], Result>(handler: (...args: Args) => Result, failed?: (...args: Args) => void): (...args: Args) => Result {
+    /** @purity non-pure */
+    return (...args) => {
+      try {
+        return this.run(() => handler(...args));
+      } catch (error) {
+        if (failed) throwFirst([error, ...attemptEach([() => this.run(() => failed(...args))])], "what follows a failed entry of the event queue");
+        throw error;
+      }
+    };
   }
 
   /**
