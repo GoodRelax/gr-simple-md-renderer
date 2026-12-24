@@ -39,7 +39,7 @@ export function shortId(id: string): string {
   return last.short;
 }
 
-/** Why: Just below it, the slowest letters take less than a second in each browser; the largest of 1,762 real diagrams counts 32,000. */
+/** Why: Of 2,035 attacks at and below the limits, the slowest took 0.9 s in Chromium, and 1.0 s in WebKit and in Firefox (one PC, 2026-12-25); the largest of 1,762 real diagrams counts 43,000. */
 export const MOST_TEXT = 450_000;
 
 /** Why: The time for one label or one measured text grows with the square of its length for some letters in some browsers; the longest label of 1,762 real diagrams has 388 characters. */

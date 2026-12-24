@@ -10,7 +10,7 @@ import { handDrawn } from "@mermaid-js/plugin-hand-drawn";
 import { json } from "@mermaid-js/diagram-json";
 import { venn } from "@mermaid-js/diagram-venn";
 import { indexRange } from "../ranges.ts";
-import { resetText } from "../mermaidRepairs.ts";
+import { countText, resetText } from "../mermaidRepairs.ts";
 import type { SvgNode } from "@mermaid-js/core/svg";
 import type { MermaidPlugin } from "mermaid";
 
@@ -47,6 +47,12 @@ const UNLIMITED_WRITING = { appendElement: WRITTEN_TREE.appendElement, appendTex
 
 // Why: A label that is a formula is written as text, and taken out again for its shapes (markedLabels.ts), so the length of each text is kept.
 const TEXT_TAGS = ["text", "tspan"];
+
+// Why: WebKit (Safari) paints 160,000 letters of a picture in 1.7 s, and lays a word out in a time that grows with the square of its length: 28 labels of 4,000 letters without a space took 2.5 s. With these shares, both take less than 1.5 s.
+const DRAWN = 0.5;
+const SLOW_WORD = 900;
+/** @purity pure */
+const longestWord = (text: string) => text.split(" ").reduce((most, word) => Math.max(most, word.length), 0);
 const textLengths = new WeakMap<WrittenTree, Map<SvgNode, number>>();
 
 /**
@@ -103,6 +109,7 @@ function limitWriting() {
       const { length } = esc(text);
       noteWritten(length);
       const lengths = textLengths.get(this);
+      if (lengths?.has(parent)) countText(text, DRAWN + longestWord(text) / SLOW_WORD); // Why: A title or a description is not drawn.
       lengths?.set(parent, (lengths.get(parent) ?? 0) + length);
       UNLIMITED_WRITING.appendTextNode.call(this, parent, text);
     },

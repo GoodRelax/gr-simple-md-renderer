@@ -230,7 +230,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     const labels = (count: number) => `flowchart LR\n${many(count, (i) => ` a${i}["${"d ".repeat(1900)}"]`, "\n")}`;
     for (const _ of Array(20)) expect(real.renderSync(labels(8), DRAWING_OPTIONS).svg).toContain("<svg");
     const edges = (count: number) => `flowchart LR\n a -->|"${"d ".repeat(500)}"| ${many(count, (i) => `a${i}`, " & ")}`;
-    expect(real.renderSync(edges(250), DRAWING_OPTIONS).svg).toContain("<svg");
+    expect(real.renderSync(edges(150), DRAWING_OPTIONS).svg).toContain("<svg");
     expect(() => real.renderSync(inTurn(4, () => edges(120)), DRAWING_OPTIONS)).toThrow(TOO_MUCH_TEXT);
   });
 
@@ -238,9 +238,27 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     for (const label of ["words ".repeat(666), "d".repeat(4000)]) expect(real.renderSync(`flowchart LR\n a["${label}"]`, DRAWING_OPTIONS).svg).toContain("<svg");
   });
 
+  it("AT-MMF-47 (5.28) should count the letters that are drawn, long words more, and not those of a description", () => {
+    const { tree } = treeWriter();
+    const textOf = (tag: "text" | "desc", text: string, count: number) => () => {
+      resetSpent();
+      for (const _ of Array(count)) tree.appendText(tree.append(tree.root, tag), text);
+    };
+    const [words, word] = ["ab ".repeat(1000), "a".repeat(3000)];
+    expect(textOf("text", words, 290)).not.toThrow();
+    expect(textOf("text", words, 310)).toThrow(TOO_MUCH_TEXT);
+    expect(textOf("text", word, 38)).not.toThrow();
+    expect(textOf("text", word, 40)).toThrow(TOO_MUCH_TEXT);
+    expect(textOf("desc", word.repeat(3), 400)).not.toThrow();
+    resetSpent();
+  });
+
   it("AT-MMF-44 (5.28) should count the names, the numbers and the texts of a picture while mermaid writes it", () => {
     expect(() => real.renderSync(`flowchart LR\n a -->|"\`${"d\n".repeat(240)}\`"| ${many(499, (i) => `a${i}`, " & ")}`, DRAWING_OPTIONS)).toThrow(TOO_LONG_PICTURE);
   });
+
+  /** Summary: The function shall put an element of this length into a picture. */
+  const fill = (tree: ReturnType<typeof treeWriter>["tree"], length: number) => void tree.append(tree.root, "rect", { class: "a".repeat(length - '<rect class=""/>'.length) });
 
   it.each<[string, "polygon" | "rect", Record<string, unknown>, string]>([
     ["a list of points", "polygon", { points: [1, 20, 3.5, 4] }, '<polygon points="1,20 3.5,4"/>'],
@@ -250,7 +268,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     const drawWithRoom = (room: number) => {
       const { tree } = treeWriter();
       resetSpent();
-      tree.appendText(tree.append(tree.root, "text"), "a".repeat(4_000_000 - "<text/>".length - room));
+      fill(tree, 4_000_000 - room);
       tree.append(tree.root, tag, attributes as Parameters<typeof tree.append>[2]);
     };
     expect(() => drawWithRoom(written.length)).not.toThrow();
@@ -263,11 +281,13 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     resetSpent();
     const parent = tag === "text" ? tree.root : tree.append(tree.root, "text");
     const putAndTakeOut = () => {
-      const part = tree.append(parent, tag);
-      tree.appendText(part, "a".repeat(1_500_000));
+      const part = tree.append(parent, tag, { class: "a".repeat(1_500_000) });
+      tree.appendText(part, "a & b");
       tree.remove(part);
     };
     expect(() => Array.from({ length: 5 }, putAndTakeOut)).not.toThrow();
+    const kept = tag === "text" ? "" : "<text/>";
+    expect(() => fill(tree, 4_000_000 - kept.length)).not.toThrow();
     resetSpent();
   });
 
