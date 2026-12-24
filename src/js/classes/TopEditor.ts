@@ -21,6 +21,7 @@ type TopEditorHost = {
   turn: EventTurn;
   dispatchBlockEdit: (event: BlockEditEventOfTopEditor) => void;
   offerBlockEdit: (event: "editorFocused" | "inputBesideEditCame", press: Press) => void;
+  isEditOpen: () => boolean;
   refreshDirtyMark: () => void;
   showMarkdownView: () => void;
   toast: (message: string) => void;
@@ -121,6 +122,8 @@ export default class TopEditor {
   declare _events: EventDispatcher<TopEditorEvent, { isLargeBody: boolean }>;
   declare _currentTopEditorState: string;
   declare _textDocumentId: number | null;
+  declare _textRevision: number;
+  declare _isInputUnheard: boolean;
 
   /**
    * @param editor - #editor
@@ -134,6 +137,8 @@ export default class TopEditor {
     this._events = new EventDispatcher(host.turn, (event: TopEditorEvent, input: { isLargeBody: boolean } | null) => this._step(event, input?.isLargeBody ?? false));
     this._currentTopEditorState = RENDERED; // Why: At the start nobody but the user has written into #editor, so its undo history fits its text.
     this._textDocumentId = null; // Summary: The field shall hold the id of the document whose text was written into #editor last, or null for none (INV-55 (6)).
+    this._textRevision = orchestrator.getBodyRevision(); // Summary: The field shall hold the revision of the body that #editor was the same as last (INV-45 (8)).
+    this._isInputUnheard = false; // Summary: The field shall be true from an input into #editor until the state machine has heard of it (INV-45 (9)).
   }
 
   /**
@@ -146,6 +151,7 @@ export default class TopEditor {
     const next = selectCell(topEditorStateMachine[event][this._currentTopEditorState], () => isLargeBody);
     if (!next) return;
     this._currentTopEditorState = next.to;
+    if (event === "textTyped" || event === "historyApplied") this._isInputUnheard = false;
     const run: Record<string, () => void> = {
       writeBody: () => this._write(this.orchestrator.getBody()),
       sendTopEditorChanged: () => this.host.dispatchBlockEdit("topEditorChanged"),
@@ -164,6 +170,8 @@ export default class TopEditor {
     try {
       this.editor.value = text;
       this._textDocumentId = this.orchestrator.getDocumentId();
+      this._textRevision = this.orchestrator.getBodyRevision();
+      this._isInputUnheard = false;
     } catch (error) {
       this.stayBehind();
       throw error;
@@ -178,28 +186,73 @@ export default class TopEditor {
    */
   listen() {
     /** @purity non-pure */
-    this.editor.addEventListener("beforeinput", this.host.turn.entry((e) => {
+    const judge = this.host.turn.entry((e: InputEvent) => {
       const isUndoFromElsewhere = isHistoryInput(e) && document.activeElement !== this.editor;
       if (isUndoFromElsewhere) this._judgeInput(e);
       else this._closeEditFirst(e);
-    }));
+    });
+    /** @purity non-pure */
+    this.editor.addEventListener("beforeinput", (e) => {
+      try {
+        judge(e);
+      } catch (error) {
+        if (this.host.isEditOpen()) e.preventDefault(); // Why: The next commit of the open text would write over what goes in now (INV-45 (9)).
+        throw error;
+      }
+    });
     /** @purity non-pure */
     this.editor.addEventListener("dragenter", this.host.turn.entry(() => this._events.post("textNeeded")));
     /** @purity non-pure */
-    this.editor.addEventListener("input", this.host.turn.entry((e) => {
+    const take = this.host.turn.entry((e: InputEvent) => {
+      // Why: An input that came without a focus or a beforeinput went into the old text, so it goes with it.
+      if (this._catchUpWithBody()) {
+        this.host.refreshDirtyMark();
+        return;
+      }
       this._events.post(isHistoryInput(e) ? "historyApplied" : "textTyped");
       // Spec: 5.7 (5), 11-c.
       // Summary: An input that could not be stopped (a script, an IME in some browsers) shall go back out of #editor while an editor or a cell is open whose commit fails, and the focus goes back there.
       // Why: The two texts cannot both go into the document, and the open one is not in it yet; what was put into #editor goes at once, so the user sees it.
       this.host.offerBlockEdit("inputBesideEditCame", { accept: () => this.setText(this.orchestrator.getBody()) });
       this.host.refreshDirtyMark();
-    }));
+    });
+    /** @purity non-pure */
+    this.editor.addEventListener("input", (e) => {
+      this._isInputUnheard = true; // Why: An assignment cannot throw, so a save knows of the text whatever comes after it.
+      try {
+        take(e as InputEvent);
+      } catch (error) {
+        this._keepUnheardInput();
+        throw error;
+      }
+    });
     /** @purity non-pure */
     this.editor.addEventListener("focusin", this.host.turn.entry(() => {
       this.host.dispatchBlockEdit("editorFocused");
       this._events.post("textNeeded");
       this._dropOldText();
+      this.host.turn.add(() => void this._catchUpWithBody()); // Why: The commit that editorFocused starts changes the body.
     }));
+  }
+
+  /**
+   * Spec: INV-45 (9).
+   * Summary: After an input whose handling threw, the method shall take the text out of #editor again while an editor or a cell is open, and otherwise tell the state machine of it once more.
+   * @purity non-pure
+   */
+  _keepUnheardInput() {
+    if (this.host.isEditOpen()) {
+      attemptEach([() => this.setText(this.orchestrator.getBody())]);
+      return;
+    }
+    if (!this._isInputUnheard) return;
+    /** @purity non-pure */
+    const tellAgain = this.host.turn.entry(() => {
+      if (!this._isInputUnheard) return;
+      this._events.post("textTyped");
+      this.host.refreshDirtyMark();
+    });
+    setTimeout(tellAgain, 0);
   }
 
   /**
@@ -244,7 +297,7 @@ export default class TopEditor {
    * @purity non-pure
    */
   _judgeInput(e: InputEvent) {
-    if (this._dropOldText()) {
+    if (this._dropOldText() || this._catchUpWithBody()) {
       e.preventDefault();
       return;
     }
@@ -303,7 +356,7 @@ export default class TopEditor {
    * @purity semi-pure-mutable
    */
   isChangedSinceRender(): boolean {
-    return UNRENDERED_STATES.has(this._currentTopEditorState);
+    return this._isInputUnheard || UNRENDERED_STATES.has(this._currentTopEditorState);
   }
 
   /**
@@ -346,8 +399,12 @@ export default class TopEditor {
     this._dropOldText();
     // Spec: INV-45, 11-c.
     // Why: Without a change of the user the body is the text; #editor can be behind it when a commit threw before it followed.
-    const body = normalizeLineEndings(this.isChangedSinceRender() ? this.text() : this.orchestrator.getBody());
+    const isTextTaken = this.isChangedSinceRender();
+    const isTextOfBody = isTextTaken || !this._isOlderThanBody();
+    const body = normalizeLineEndings(isTextTaken ? this.text() : this.orchestrator.getBody());
     this.orchestrator.takeDocument(this.orchestrator.prepareDocument(body, this.orchestrator.getDocumentId()));
+    if (isTextOfBody) this._textRevision = this.orchestrator.getBodyRevision();
+    this._isInputUnheard = false;
     let rendering: Promise<void> = Promise.resolve();
     const errors = attemptEach([
       () => this.state.setMarkdownText(body),
@@ -398,6 +455,30 @@ export default class TopEditor {
   }
 
   /**
+   * Spec: INV-45 (8).
+   * Summary: The method shall tell whether the body changed after #editor was last the same as it, and #editor does not know it.
+   * Why: The state behindModel is the one that knows, and a text of the user that waits is newer than the body.
+   * @purity semi-pure-mutable
+   */
+  _isOlderThanBody(): boolean {
+    if (this._currentTopEditorState === BEHIND || UNRENDERED_STATES.has(this._currentTopEditorState)) return false;
+    return this._textRevision !== this.orchestrator.getBodyRevision();
+  }
+
+  /**
+   * Spec: INV-45 (8).
+   * Summary: When #editor is older than the body, the method shall write the body into it.
+   * Why: The notice of a change can be lost by an error, and what is typed into the old text would take the change back.
+   * @purity non-pure
+   * @returns true when it was older
+   */
+  _catchUpWithBody(): boolean {
+    if (!this._isOlderThanBody()) return false;
+    this.setText(this.orchestrator.getBody());
+    return true;
+  }
+
+  /**
    * Spec: 5.7 (4), INV-80 (5).
    * @purity non-pure
    */
@@ -419,11 +500,11 @@ export default class TopEditor {
 
   /**
    * Spec: INV-47.
-   * Summary: The method shall return the body while a large commit has not been written into #editor yet, and otherwise what #editor shows.
+   * Summary: The method shall return the body while #editor is behind it, and otherwise what #editor shows.
    * @purity semi-pure-mutable
    */
   text(): string {
-    return this._currentTopEditorState === BEHIND ? this.orchestrator.getBody() : this.editor.value;
+    return this._currentTopEditorState === BEHIND || this._isOlderThanBody() ? this.orchestrator.getBody() : this.editor.value;
   }
 
   /**

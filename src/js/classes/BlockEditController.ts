@@ -736,8 +736,9 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _workOf(event: string, target: BlockEditTarget | null): (() => void) | null {
-    const next = this._nextTransition(event, target);
-    return next && (() => this._cross(next, target, event));
+    // Why: The guards work the commit out already, so it can throw there too.
+    const next = this._tellWhenKept(() => this._nextTransition(event, target));
+    return next && (() => this._tellWhenKept(() => this._cross(next, target, event)));
   }
 
   /**
@@ -1182,14 +1183,20 @@ export default class BlockEditController {
 
   /**
    * Spec: INV-134 (4).
-   * Summary: When the commit of the open block or cell throws, the method shall tell the host that the text is kept, and throw the error on.
+   * Summary: When a part of an event throws, the method shall throw the error on, and tell the host when the block or the cell that was open is open still, with a text that did not go into the document.
+   * Why: Once the document has the text the operation is done, and the user sees that.
    * @purity non-pure
    */
-  _tellWhenKept<Committed>(commit: () => Committed): Committed {
+  _tellWhenKept<Result>(part: () => Result): Result {
+    const model = this.orchestrator.getModel();
+    const open = this._editor ?? this._cells.openCellElement();
     try {
-      return commit();
+      return part();
     } catch (error) {
-      this.host.onCommitFailed();
+      const isStillOpen = open !== null && open === (this._editor ?? this._cells.openCellElement());
+      const isLeft = this._isEditorLeft() || this._cells.isLeft(); // Why: After [Clear] or another document the user has let the text go.
+      const isTextWaiting = isStillOpen && !isLeft && this.orchestrator.getModel() === model;
+      if (isTextWaiting) this.host.onCommitFailed();
       throw error;
     }
   }
@@ -1208,7 +1215,7 @@ export default class BlockEditController {
     for (const action of next.actions) {
       switch (action) {
         case "commitBlock":
-          committed = this._tellWhenKept(() => this._commitBlock());
+          committed = this._commitBlock();
           break;
         case "discardBlockEditor":
           this._discardEditor();
@@ -1269,7 +1276,7 @@ export default class BlockEditController {
           }
           break;
         case "commitCell":
-          this._tellWhenKept(() => this._cells.commitCell());
+          this._cells.commitCell();
           break;
         case "discardCell":
           this._cells.discardCell();

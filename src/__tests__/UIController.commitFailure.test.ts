@@ -267,24 +267,82 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
 
   const { saveFailed } = CONFIG.messages.edit;
   const { applyEdit } = CONFIG.failureMessages;
-  it.each([
-    ["block", "a press outside", changeBlock, WAYS[0][1], applyEdit],
-    ["block", "Esc", changeBlock, WAYS[1][1], applyEdit],
-    ["block", "a tap on another block", changeBlock, WAYS[2][1], applyEdit],
-    ["block", "[Save]", changeBlock, () => save(), saveFailed],
-    ["block", "Save as", changeBlock, () => save(true), saveFailed],
-    ["cell", "Tab", changeCell, CELL_WAYS[0][1], applyEdit],
-    ["cell", "a press outside", changeCell, CELL_WAYS[4][1], applyEdit],
-    ["cell", "an added row", changeCell, CELL_WAYS[6][1], applyEdit],
-    ["cell", "[Save]", changeCell, () => save(), saveFailed],
-  ] as const)("AT-BSM-49 (INV-134 (4)) should tell once that the text of an open %s is kept at %s, when the undo record cannot be written", async (_kind, _way, change, go, message) => {
+  const toasts = () => vi.mocked(showToast).mock.calls.map(([text]) => text);
+  const breakPlans = () => (["replaceBlock", "planTableReplace"] as const).forEach((method) => void vi.spyOn(MarkdownBlockModel.prototype, method).mockImplementation(fail));
+  const TELLING: [kind: string, way: string, change: () => Promise<void>, go: () => unknown, isSave: boolean][] = [
+    ["block", "a press outside", changeBlock, WAYS[0][1], false],
+    ["block", "Esc", changeBlock, WAYS[1][1], false],
+    ["block", "a tap on another block", changeBlock, WAYS[2][1], false],
+    ["block", "[Save]", changeBlock, () => save(), true],
+    ["block", "Save as", changeBlock, () => save(true), true],
+    ["cell", "Tab", changeCell, CELL_WAYS[0][1], false],
+    ["cell", "a press outside", changeCell, CELL_WAYS[4][1], false],
+    ["cell", "an added row", changeCell, CELL_WAYS[6][1], false],
+    ["cell", "[Save]", changeCell, () => save(), true],
+  ];
+  it.each(TELLING)("AT-BSM-49a (INV-134 (4)) should tell once that the text of an open %s is kept at %s, when the document cannot take it", async (_kind, _way, change, go, isSave) => {
     await change();
     vi.mocked(showToast).mockClear();
-    vi.spyOn(app.orchestrator, "_recordUnit").mockImplementation(fail);
+    breakPlans();
     await go();
     await settle();
-    expect(vi.mocked(showToast).mock.calls.map(([text]) => text)).toEqual([message]);
+    expect(toasts()).toEqual([isSave ? saveFailed : applyEdit]);
     expect(kept()).toEqual(ALL_KEPT);
+  });
+
+  it.each(TELLING.filter(([, , , , isSave]) => !isSave).flatMap(([kind, way, change, go]) => (["the undo record", "the unsaved mark"] as const).map((part) => [kind, way, part, change, go] as const)))("AT-BSM-49b (INV-134 (4)) should tell nothing for a %s at %s when only %s failed, because the document has the text", async (_kind, _way, part, change, go) => {
+    await change();
+    vi.mocked(showToast).mockClear();
+    if (part === "the undo record") vi.spyOn(app.orchestrator, "_recordUnit").mockImplementation(fail);
+    else vi.spyOn(app.ui, "_refreshDirtyMark").mockImplementation(fail);
+    await go();
+    await settle();
+    expect(toasts()).toEqual([]);
+    expect(app.orchestrator.getBody()).toContain(TYPED);
+  });
+
+  it("AT-BSM-49d (INV-134 (4), INV-55 (7)) should tell nothing at [Clear] when 11-c cannot follow it", async () => {
+    await changeBlock();
+    vi.mocked(showToast).mockClear();
+    vi.spyOn(app.ui.blockEdit, "_nextTransition").mockImplementation(fail);
+    app.elements.clearBtn.click();
+    await settle();
+    expect(toasts()).toEqual([]);
+  });
+
+  it("AT-BSM-49c (INV-134 (4)) should show one message and not one for each try while the user types in #editor and no commit works", async () => {
+    await changeBlock();
+    vi.mocked(showToast).mockClear();
+    breakPlans();
+    const { editor } = app.elements;
+    for (const data of ["a", "b"]) {
+      editor.focus();
+      editor.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data, bubbles: true, cancelable: true }));
+    }
+    expect(toasts()).toEqual([applyEdit]);
+  });
+
+  async function changeGap() {
+    await openForEditing();
+    const [first, second] = (app.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
+    app.ui.blockEdit.dispatch("gapInsertRequested", { kind: "gap", afterBlockId: first.id, beforeBlockId: second.id } as Parameters<typeof app.ui.blockEdit.dispatch>[1]);
+    typeInBlock(TYPED);
+  }
+  it.each([
+    ["block", changeBlock, "insertTable", "_applyChange"],
+    ["block", changeBlock, "insertTable", "_applyUnit"],
+    ["gap", changeGap, "insertTable", "_applyChange"],
+    ["cell", changeCell, "insertRow", "_applyChange"],
+  ] as const)("AT-BSM-39z (INV-21, INV-48) should keep the text of a %s through the next change after the rest of its commit threw twice (%s, %s, %s)", async (_kind, change, command, method) => {
+    await change();
+    vi.spyOn(app.orchestrator, method).mockImplementation(fail);
+    await tryTo(async () => app.ui.paletteCommands.runCommand(command));
+    await settle();
+    vi.restoreAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await tryTo(async () => app.ui.paletteCommands.runCommand("insertTable"));
+    await settle();
+    expect(app.orchestrator.getBody()).toContain(TYPED);
   });
 
   it.each([["block", changeBlock], ["cell", changeCell]] as const)("AT-BSM-39w (INV-48) should take the text of a %s back with one Undo after the undo record failed at first", async (_kind, change) => {

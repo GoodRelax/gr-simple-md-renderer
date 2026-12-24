@@ -350,9 +350,15 @@ const gapAfter = (head: string) => {
   app.ui.blockEdit.dispatch("gapInsertRequested", { kind: "gap", afterBlockId: blocks[at].id, beforeBlockId: blocks[at + 1]?.id ?? null } as Parameters<BlockEditController["dispatch"]>[1]);
 };
 
+let isKeyStopped = false; // Summary: The variable shall be true when the app let no text of the case into #editor.
+/** Summary: The function shall type into #editor as a browser does: the text goes in only when the app did not stop it. */
 function typeInTop(text = `\n${TYPED} on top.\n`) {
   const { editor } = app.elements;
   realFocus.call(editor);
+  const event = new InputEvent("beforeinput", { inputType: "insertText", data: text, bubbles: true, cancelable: true });
+  editor.dispatchEvent(event);
+  isKeyStopped = event.defaultPrevented;
+  if (isKeyStopped) return;
   editor.value += text;
   fireInput(editor);
 }
@@ -670,6 +676,7 @@ function forgetTold() {
 
 /** Summary: The function shall do the operation with a throw at the step from its call number on, and return what is false or lost after it. */
 async function measure(operation: Operation, step: string, call: number): Promise<Row> {
+  isKeyStopped = false;
   await operation.before();
   const bodiesBefore = operation.leaves || isInCode() ? new Set<string>() : allBodies();
   forgetTold();
@@ -691,7 +698,9 @@ async function measure(operation: Operation, step: string, call: number): Promis
   if (step === NO_STEP) expect(texts.join("\n")).toContain(operation.gives ?? "");
   const add = (isFault: unknown, fault: string) => void (isFault && row.faults.push(fault));
   const isWaiting = app.ui.topEditor.isChangedSinceRender();
-  for (const word of operation.keeps ?? []) {
+  // Why: A key that the app stopped is not in the page, so the user sees it and types it again.
+  const wanted = (operation.keeps ?? []).filter((word) => word !== TYPED || !isKeyStopped);
+  for (const word of wanted) {
     row.places[word] = placeOf(word);
     add(row.places[word] === null, `LOST ${word}`);
     add(row.places[word] === "top box only" && !isWaiting, `TOPONLY ${word}`);
@@ -705,7 +714,7 @@ async function measure(operation: Operation, step: string, call: number): Promis
   const mode = modeFault();
   add(mode, `MODE ${mode}`);
   const screen = wordsOnScreen();
-    const isTopOld = !isInCode() && !isWaiting && app.ui.topEditor.text() !== app.orchestrator.getBody();
+    const isTopOld = !isInCode() && !isWaiting && app.elements.editor.value !== app.orchestrator.getBody();
   add(isTopOld, "TOPOLD the top box shows an older text");
   const file = fileOfDocument();
   const onDisk = file ? textOf(file.state.content[0]) : null;
@@ -724,7 +733,7 @@ async function measure(operation: Operation, step: string, call: number): Promis
       add(true, `NOSAVE Save writes nothing and says ${JSON.stringify(toldNow())}`);
     } else {
       const saved = isInCode() ? wordsIn(text) : wordsOf(text);
-      const unsaved = (operation.keeps ?? []).filter((word) => screen.includes(word) && !saved.includes(word) && !["Undo", "Redo"].includes(String(row.places[word])));
+      const unsaved = wanted.filter((word) => screen.includes(word) && !saved.includes(word) && !["Undo", "Redo"].includes(String(row.places[word])));
       add(unsaved.length > 0, `FALSESAVED Save says ${JSON.stringify(toldNow())} and leaves out ${unsaved.join(", ")}, which the screen shows`);
       add(saved !== screen && !told.includes(M.drawFailed), `SAVESOTHER Save writes other text than the screen had: ${JSON.stringify([difference(screen, saved), difference(saved, screen)])}, says ${JSON.stringify(toldNow())}`);
       add(onDisk !== null && text !== onDisk && !marks[0], "NOMARK no unsaved mark");
@@ -740,11 +749,13 @@ async function measure(operation: Operation, step: string, call: number): Promis
     }
   }
   if (isTopOld) {
+    const body = app.orchestrator.getBody();
     typeInTop("\nMore.\n");
     await rest();
     await app.ui.requestSave();
     await rest();
-    add((operation.keeps ?? []).some((word) => !lastWrite()?.includes(word)), "TOPOVER typing in the top box then writes over the change");
+    const oneLine = (text: string) => text.trim().split(/\s+/).join(" ");
+    add(difference(oneLine(body), oneLine(lastWrite() ?? "")), "TOPOVER typing in the top box then writes over the change");
   }
   const trouble = await goOn().catch((error: unknown) => `an error: ${String(error)}`);
   add(trouble, `STUCK ${trouble}`);
@@ -807,7 +818,7 @@ const KNOWN_FAULTS: Readonly<Record<string, readonly string[]>> = {
   "RendererOrchestrator._restoreModel": ["REDOONLY"],
   "MarkdownRenderer.renderBlocks": ["STUCK"],
   "TableCellEditor._setEditable": [],
-  "TopEditor.setText": ["STUCK"],
+  "TopEditor.setText": ["STUCK", "TOPOLD"],
   "RendererOrchestrator.clear": ["MODE", "NOSAVE", "STUCK"],
   "RendererOrchestrator.holdReadingPosition": ["MODE", "STUCK"],
   "utils.showToast": [],

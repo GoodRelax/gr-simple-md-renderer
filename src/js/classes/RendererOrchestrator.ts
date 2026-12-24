@@ -183,6 +183,7 @@ export default class RendererOrchestrator implements LibraryHost {
   declare _currentViewState: string;
   declare _currentModel: MarkdownBlockModel | null;
   declare _currentBody: string;
+  declare _bodyRevision: number;
   declare _currentDocumentId: number | null;
   declare _taken: { next: NewDocument; previous: MarkdownBlockModel | null } | null;
   declare _renderedModel: MarkdownBlockModel | null;
@@ -234,6 +235,7 @@ export default class RendererOrchestrator implements LibraryHost {
     // Spec: INV-47, INV-48.
     this._currentModel = null;
     this._currentBody = ""; // Summary: The field shall hold the body of _currentModel, joined once and set wherever that is set (5.16.5).
+    this._bodyRevision = 0; // Summary: The field shall go up with each new body, so that another part can tell with one comparison whether its copy is of the body now (INV-47).
     this._currentDocumentId = null; // Summary: The field shall hold the id of the DocumentSession that the body belongs to (INV-55), or null without one.
     this._taken = null; // Summary: The field shall hold the document just taken (takeDocument) until its full render is asked for, and the model before it.
     this._renderedModel = null;
@@ -488,6 +490,16 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
+   * Spec: INV-47.
+   * Why: Two bodies are compared by their numbers, because a comparison of long texts at each key is slow.
+   * @returns a number that goes up with each new body
+   * @purity semi-pure-mutable
+   */
+  getBodyRevision(): number {
+    return this._bodyRevision;
+  }
+
+  /**
    * Spec: INV-55.
    * Summary: The method shall return the id of the session that the body belongs to, so that a save can compare the two.
    * @purity semi-pure-mutable
@@ -673,6 +685,7 @@ export default class RendererOrchestrator implements LibraryHost {
     this._redoModels = [];
     this._currentDocumentId = next?.documentId ?? null;
     this._currentBody = next?.body ?? "";
+    this._bodyRevision++;
     this._currentModel = next?.model ?? null;
     this._nextBlockId = next && next.nextBlockId > this._nextBlockId ? next.nextBlockId : this._nextBlockId;
   }
@@ -884,7 +897,9 @@ export default class RendererOrchestrator implements LibraryHost {
    * @purity non-pure
    */
   finishTakenBody() {
-    if (this._unfinished) void this._applyUnit(this._unfinished.before, this._unfinished.change, null, this._unfinished.change.anchorBlockId);
+    const unfinished = this._unfinished;
+    this._unfinished = null; // Why: When the rest throws again nothing asks for it any more, and the model before the change must not come back with a later one.
+    if (unfinished?.change.model === this._currentModel) void this._applyUnit(unfinished.before, unfinished.change, null, unfinished.change.anchorBlockId);
   }
 
   /** @purity non-pure */
@@ -899,7 +914,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * @purity semi-pure-mutable
    */
   _modelBefore(): MarkdownBlockModel | null {
-    return this._unfinished?.before ?? this._currentModel;
+    return this._unfinished?.change.model === this._currentModel ? (this._unfinished?.before ?? null) : this._currentModel;
   }
 
   /**
@@ -910,6 +925,7 @@ export default class RendererOrchestrator implements LibraryHost {
     const body = change.body ?? change.model.toBody();
     this._nextBlockId = Math.max(this._nextBlockId, change.model.getNextBlockId());
     this._currentBody = body;
+    this._bodyRevision++;
     this._currentModel = change.model;
   }
 
