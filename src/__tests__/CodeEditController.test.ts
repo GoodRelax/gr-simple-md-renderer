@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import CodeEditController from "../js/classes/CodeEditController.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
@@ -627,11 +627,26 @@ describe("CodeEditController: Save (INV-90)", () => {
     ctrl.updateText("b\n");
     const saving = ctrl.saveAs();
     await vi.waitFor(() => expect(isSameFile).toHaveBeenCalledTimes(1));
+    expect(access.writes).toEqual([]); // Why: The question comes before the write, so nothing waits between the write and what follows it.
     const other = await open(utf8("c\n"), { name: "c.py" });
     answer.resolve(true);
     await saving;
     expect([ctrl.diskCheckTarget()?.fileHandle, bytesOf(ctrl.diskCheckTarget()?.baselineBytes ?? null)]).toEqual([other.handle, bytesOf(utf8("c\n"))]);
     expect(ctrl.isDirty()).toBe(false);
+  });
+
+  it("AT-CEC-88c (INV-137 (4), INV-58) should write the file and end the save when the browser never tells whether it is the own file", async () => {
+    const { handle } = await open(utf8("a\n"));
+    const picked = { ...handle, isSameEntry: () => new Promise(() => {}) } as unknown as FakeFileHandle;
+    vi.spyOn(access, "startSavePicker").mockResolvedValue(picked);
+    vi.spyOn(access, "isSameFile").mockImplementation((one, other) => new LocalFileAccess(window).isSameFile(one, other));
+    ctrl.updateText("b\n");
+    onTestFinished(() => void vi.useRealTimers());
+    vi.useFakeTimers();
+    const saving = ctrl.saveAs();
+    await vi.advanceTimersByTimeAsync(2000);
+    await saving;
+    expect([access.writes.map((write) => write.handle), ctrl.isSaving(), ctrl.isDirty()]).toEqual([[picked], false, false]);
   });
 
   it("AT-CEC-80 (11-e) should log an error after the write with the number of the document that was saved, also when another one is open by then", async () => {
@@ -1321,6 +1336,21 @@ describe("CodeEditController: a .md name is written in UTF-8 (INV-90 (6); NE-30)
     expect(bytesOf(access.writes[0].text)).toEqual(bytesOf(utf8(`${EMOJI}\r\n`)));
     expect(host.toast.mock.calls).toEqual([[m.edit.saved("notes.md")]]);
     expect(window.alert).not.toHaveBeenCalled();
+  });
+
+  it("AT-CEC-89 (INV-90 (3), INV-21) should write nothing and leave the new document alone when another one is opened while the question about UTF-8 is there", async () => {
+    await sjisDoc(`${A}\n`);
+    ctrl.updateText(`${EMOJI}\n`);
+    dialog.askSaveEncoding.mockResolvedValue("original");
+    const answer = deferred<boolean>();
+    dialog.askSaveUtf8.mockReturnValue(answer.promise);
+    const saving = ctrl.save();
+    await vi.waitFor(() => expect(dialog.askSaveUtf8).toHaveBeenCalledTimes(1));
+    await open(utf8("c\n"), { name: "c.py" });
+    answer.resolve(true);
+    await saving;
+    expect([access.calls, access.writes, host.toast.mock.calls]).toEqual([[], [], []]);
+    expect([ctrl.fileName(), ctrl.currentText(), ctrl.isDirty(), ctrl.isSaving()]).toEqual(["c.py", "c\n", false, false]);
   });
 
   it("AT-CEC-37 (INV-90 (3)(6)) should keep the chosen encoding for another name, and ask before the dialog on a later Save as with characters it cannot write (NE-31)", async () => {

@@ -169,7 +169,8 @@ test("INV-21 (17) should let the user drag a selected word in the code editor, a
   const input = page.locator("textarea.code-edit-input");
   await dragFirstWord(page, input);
   await expect(input).toHaveValue(MOVED);
-  await expect(page.locator(".code-edit-layer")).toHaveText(MOVED);
+  // Why: The layer of the colors holds a line feed after each line, also after the empty last one, so it holds one more than the field.
+  await expect.poll(async () => (await page.locator(".code-edit-layer").textContent()) === `${await input.inputValue()}\n`).toBe(true);
   await page.keyboard.press("ControlOrMeta+z");
   await expect(input).toHaveValue("first second third\n");
 });
@@ -205,11 +206,19 @@ for (const target of ["#replaceInput", "#preview h1"]) {
     await page.locator("#findBtn").click();
     const field = page.locator("#replaceInput");
     await expect(field).toBeDisabled();
-    const stopped = page.evaluate(() => new Promise((resolve) => window.addEventListener("drop", (event) => resolve(event.defaultPrevented), { once: true })));
+    await page.evaluate(() => {
+      window.__drag = { started: 0, leftToBrowser: 0 };
+      window.addEventListener("dragstart", () => window.__drag.started++);
+      window.addEventListener("drop", (event) => {
+        if (!event.defaultPrevented) window.__drag.leftToBrowser++;
+      });
+    });
     const [from, to] = await Promise.all([page.locator("#preview a").first(), page.locator(target)].map((place) => place.boundingBox()));
     await dragMouse(page, { x: from.x + 20, y: from.y + from.height / 2 }, { x: to.x + 20, y: to.y + to.height / 2 });
-    // Why: One read is enough, because the promise settles at the drop, with what the page said to the browser.
-    expect(await stopped).toBe(true);
+    // Why: WebKit and Firefox send no drop to a disabled field, so the test uses the page after the drag instead of waiting for one. A new page would hold no __drag and no document to search.
+    await page.locator("#findInput").fill("Head");
+    await expect(page.locator("#findCount")).toHaveText("1 / 1");
+    await expect.poll(() => page.evaluate(() => window.__drag)).toEqual({ started: 1, leftToBrowser: 0 });
     await expect(field).toHaveValue("");
     await expect(page.locator("#preview h1")).toHaveText("Head");
     await expect(page).not.toHaveURL(/left=1/);

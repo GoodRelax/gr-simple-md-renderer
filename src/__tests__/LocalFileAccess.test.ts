@@ -64,6 +64,20 @@ describe("LocalFileAccess (Adapter: local file read/write, no network)", () => {
     expect(one.isSameEntry).toHaveBeenCalledWith(other);
   });
 
+  it("AT-FA-22 (INV-137 (4)) should answer isSameFile false after 2 seconds without an answer of the browser, and leave no timer after an answer", async () => {
+    vi.useFakeTimers();
+    const access = new LocalFileAccess(window);
+    const other = fakeFileHandle();
+    const handleThat = (isSameEntry: () => Promise<boolean>) => ({ ...fakeFileHandle(), isSameEntry }) as unknown as FileSystemFileHandle;
+    const answers: boolean[] = [];
+    void access.isSameFile(handleThat(() => new Promise(() => {})), other).then((answer) => answers.push(answer));
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(answers).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(answers).toEqual([false]);
+    expect([await access.isSameFile(handleThat(async () => true), other), vi.getTimerCount()]).toEqual([true, 0]);
+  });
+
   it("AT-FA-09 should start the save dialog in the folder of the last file noted or chosen in this tab, by the browser's id otherwise, and store nothing (INV-79)", async () => {
     let picked = 0;
     const picker = vi.fn((_options?: SaveFilePickerOptions) => Promise.resolve(fakeFileHandle({ name: `picked${++picked}.md` })));

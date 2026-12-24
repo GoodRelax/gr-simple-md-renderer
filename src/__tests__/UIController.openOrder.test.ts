@@ -87,7 +87,7 @@ async function paste(text: string) {
 
 const shown = () => ({ view: document.body.className, name: app.documents.fileName(), body: app.orchestrator.getBody(), code: app.codeEdit.hasDocument() ? app.codeEdit.currentText() : null });
 
-describe("AT-UI-139 what the user asked for last stays, also when a file dropped before it arrives later (INV-21 (16))", () => {
+describe("AT-UI-146 what the user asked for last stays, also when a file dropped before it arrives later (INV-21 (16))", () => {
   const LATER: [name: string, act: () => Promise<void>][] = [
     ["a .md that was dropped", () => drop("later.md", utf8("# Later\n"))],
     ["a code file that was dropped", () => drop("later.js", utf8("let later = 1;\n"))],
@@ -97,7 +97,7 @@ describe("AT-UI-139 what the user asked for last stays, also when a file dropped
   ];
   const SLOW: [name: string, bytes: Uint8Array<ArrayBuffer>][] = [["slow.md", utf8("# Slow\n")], ["slow.js", utf8("let slow = 1;\n")], ["sjis.md", Uint8Array.from([0x82, 0xa0])]];
 
-  it.each(LATER.flatMap(([name, act]) => SLOW.map(([file, bytes]) => [name, file, bytes, act] as const)))("should keep %s, with no question and no word, when %s arrives after it", async (_name, file, bytes, act) => {
+  it.each(LATER.flatMap(([name, act]) => SLOW.map(([file, bytes]) => [name, file, bytes, act] as const)))("AT-UI-146a should keep %s, with no question and no word, when %s arrives after it", async (_name, file, bytes, act) => {
     const slow = dropSlow(file, bytes);
     await act();
     const before = shown();
@@ -107,21 +107,21 @@ describe("AT-UI-139 what the user asked for last stays, also when a file dropped
     expect([vi.mocked(window.alert).mock.calls, vi.mocked(window.confirm).mock.calls, vi.mocked(showToast).mock.calls]).toEqual([[], [], []]);
   });
 
-  it("should say nothing when a file that came too late could not be read", async () => {
+  it("AT-UI-146b should say nothing when a file that came too late could not be read", async () => {
     const slow = dropSlow("slow.md", utf8("# Slow\n"));
     await drop("later.md", utf8("# Later\n"));
     await slow.fail();
     expect(window.alert).not.toHaveBeenCalled();
   });
 
-  it("should open the slow file when the drop after it was refused", async () => {
+  it("AT-UI-146c should open the slow file when the drop after it was refused", async () => {
     const slow = dropSlow("slow.md", utf8("# Slow\n"));
     await drop("tool.exe", utf8("MZ"));
     await slow.finish();
     expect(app.orchestrator.getBody()).toBe("# Slow\n");
   });
 
-  it("should let a file go whose handle comes only after a later file opened", async () => {
+  it("AT-UI-146d should let a file go whose handle comes only after a later file opened", async () => {
     const handle = deferred<FileSystemHandle | null>();
     const event = dropEvent(new File(["# Slow\n"], "slow.md", { lastModified: 1000 }));
     Object.assign((event as unknown as DragEvent).dataTransfer?.items[0] as DataTransferItem, { getAsFileSystemHandle: () => handle.promise });
@@ -133,7 +133,7 @@ describe("AT-UI-139 what the user asked for last stays, also when a file dropped
     expect(app.orchestrator.getBody()).toBe("# Later\n");
   });
 
-  it("should open the slow file when the document of the drop after it could not be made", async () => {
+  it("AT-UI-146e should open the slow file when the document of the drop after it could not be made", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const slow = dropSlow("slow.md", utf8("# Slow\n"));
     vi.spyOn(MarkdownBlockModel, "fromBody").mockImplementationOnce(() => {
@@ -145,7 +145,7 @@ describe("AT-UI-139 what the user asked for last stays, also when a file dropped
     expect(app.orchestrator.getBody()).toBe("# Slow\n");
   });
 
-  it("should open two files in the order of the drops when the first arrives first", async () => {
+  it("AT-UI-146f should open two files in the order of the drops when the first arrives first", async () => {
     const first = dropSlow("first.md", utf8("# First\n"));
     const second = dropSlow("second.md", utf8("# Second\n"));
     await first.finish();
@@ -204,6 +204,17 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
     expect(nameShown()).toBe("later.md");
   });
 
+  it("AT-UI-145h should let a file wait on when a file dropped later still asks after the question it waited for", async () => {
+    const dialog = showQuestions();
+    const older = dropSlow("older.md", utf8("# Older\n"));
+    await drop("middle.md", SJIS);
+    await older.finish();
+    await drop("later.md", SJIS);
+    expect([dialog.asked(), nameShown()]).toEqual(["later.md", null]);
+    await dialog.answer("shift_jis");
+    expect(nameShown()).toBe("later.md");
+  });
+
   /** Summary: The function shall drop a code file and return what makes its drawing fail. */
   async function dropUndrawn() {
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -244,11 +255,11 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
   });
 });
 
-describe("AT-UI-140 the document changes once for each opening (INV-55 (3), 5.14.11)", () => {
+describe("AT-UI-147 the document changes once for each opening (INV-55 (3), 5.14.11)", () => {
   it.each([
     ["a .md", () => drop("new.md", utf8("# New\n"))],
     ["[Clear]", async () => { app.elements.clearBtn.click(); await settle(); }],
-  ])("should end the code document in one step at %s", async (_name, act) => {
+  ])("AT-UI-147a should end the code document in one step at %s", async (_name, act) => {
     await drop("a.js", utf8("let a = 1;\n"));
     const take = vi.spyOn(app.codeEdit, "takeDocument");
     await act();
@@ -257,19 +268,19 @@ describe("AT-UI-140 the document changes once for each opening (INV-55 (3), 5.14
   });
 });
 
-describe("AT-UI-141 the time of the file in the file information (INV-89 (5), INV-104 (1-d))", () => {
+describe("AT-UI-148 the time of the file in the file information (INV-89 (5), INV-104 (1-d))", () => {
   const openLaunched = async (lastModified: number | null) => {
     const file = new File(["let a = 1;\n"], "a.js");
     await app.ui.receiveEarlyInput({ kind: "drop", file, handlePromise: null, launchPath: "D:\\a.js", lastModified });
     await settle();
   };
 
-  it("should show the time that the launcher gave", async () => {
+  it("AT-UI-148a should show the time that the launcher gave", async () => {
     await openLaunched(1000);
     expect(app.elements.fileInfo.textContent).toContain(`Updated: ${formatDateTime(1000)}`);
   });
 
-  it("should show unknown when the launcher gave none, also after the colors came later", async () => {
+  it("AT-UI-148b should show unknown when the launcher gave none, also after the colors came later", async () => {
     await openLaunched(null);
     const unknown = `Updated: ${CONFIG.messages.edit.saveConflict.unknownTime}`;
     expect(app.elements.fileInfo.textContent).toContain(unknown);
@@ -287,7 +298,7 @@ describe("AT-UI-142 text can be dragged into the text fields of the page (INV-21
     return event.defaultPrevented;
   }
 
-  it.each(["dragover", "drop"])("should leave a %s of text over a text field to the browser, and stop one of a file or over the rest of the page", async (type) => {
+  it.each(["dragover", "drop"])("AT-UI-142a should leave a %s of text over a text field to the browser, and stop one of a file or over the rest of the page", async (type) => {
     const find = document.getElementById("findInput") as HTMLInputElement;
     /** Summary: The test shall see that the browser gets a text over the field, and no file. */
     const expectLeft = (field: HTMLElement) => expect([isStopped(type, field, ["text/plain"]), isStopped(type, field, ["Files"])]).toEqual([false, true]);

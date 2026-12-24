@@ -8,6 +8,10 @@ import type { FileAccessPort } from "../savingPorts.ts";
 // browser all the time it may take to read the blob (a margin).
 const DOWNLOAD_URL_LIFETIME_MS = 60000;
 
+// Spec: INV-137 (4).
+// Why: The browser answers at once, and a save that waits longer than this for the answer would only look stuck.
+const SAME_FILE_LIMIT_MS = 2000;
+
 export type SavePickerType = { description?: string; accept: Record<string, string[]> };
 
 /**
@@ -126,14 +130,19 @@ export default class LocalFileAccess implements FileAccessPort {
   /**
    * Spec: INV-137 (4).
    * Summary: The method shall tell whether two handles stand for one file.
-   * Why: When the browser cannot tell, the answer is no, because the save goes on all the same and only asks once more than it must.
-   * @purity semi-pure-mutable
+   * Why: When the browser cannot tell, or not in SAME_FILE_LIMIT_MS, the answer is no, because the save goes on all the same and only asks once more than it must.
+   * @purity non-pure
    */
   async isSameFile(one: FileSystemFileHandle, other: FileSystemFileHandle): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    /** @purity non-pure */
+    const noAnswer = new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), SAME_FILE_LIMIT_MS)));
     try {
-      return await one.isSameEntry(other);
+      return await Promise.race([one.isSameEntry(other), noAnswer]);
     } catch {
       return false;
+    } finally {
+      clearTimeout(timer);
     }
   }
 

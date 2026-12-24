@@ -65,6 +65,23 @@ test.describe("the OS color scheme is dark", () => {
     await expect(page.locator("#preview h1")).toHaveText("New");
     await expect(page.locator("body")).not.toHaveClass(DARK);
   });
+
+  test("INV-13, INV-21 (16), 11-m should stay on the start screen in the theme of the system when [Clear] comes after l, both while a dropped file is read", async ({ page }) => {
+    await page.addInitScript(slowFiles);
+    await page.goto("/");
+    await dropText(page, "a.md", "# Before\n");
+    await expect(page.locator("#preview h1")).toHaveText("Before");
+    await pressDuringRead(page, async () => {
+      await dropText(page, "new.md", "# New\n");
+      await page.keyboard.press("l");
+      await expect(page.locator("body")).not.toHaveClass(DARK);
+    }, "c");
+    // Why: The dropped file could only open after its read, so there is time for that.
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
+    await expect(page.locator("#affordanceText")).toContainText("Get started:");
+    await expect(page.locator("body")).toHaveClass(DARK);
+  });
 });
 
 test.describe("the OS color scheme is light", () => {
@@ -120,18 +137,5 @@ test.describe("the OS color scheme is light", () => {
     } finally {
       await server.close();
     }
-  });
-
-  test("INV-13, 11-m should open the file dark, as after any [Clear], when [Clear] comes after l, both while a dropped code file is read", async ({ page }) => {
-    await page.addInitScript(slowFiles);
-    await page.goto("/");
-    await dropText(page, "a.md", "# Before\n");
-    await expect(page.locator("#preview h1")).toHaveText("Before");
-    await pressDuringRead(page, async () => {
-      await dropText(page, "a.py", "a = 1\n");
-      await page.keyboard.press("l");
-    }, "c");
-    await expect(page.locator("#codeViewBody")).toContainText("a = 1");
-    await expect(page.locator("body")).toHaveClass(DARK);
   });
 });
