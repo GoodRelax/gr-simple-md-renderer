@@ -142,17 +142,17 @@ function expectActionsRan(
   }
 }
 
-describe("AT-VSM 11-i view kind: 11 events x 3 states", () => {
+describe("AT-VSM 11-i view kind: 12 events x 3 states", () => {
   it("should start in unrendered (appStarted)", () => {
     const { orchestrator } = createOrchestrator();
     expect(observedState(orchestrator)).toBe(UNRENDERED);
     expect(orchestrator._currentViewState).toBe(UNRENDERED);
   });
 
-  it("should cover 33 cells, with '-' for inputs only", () => {
-    expect(new Set(CELLS.map((c) => `${c.source} x ${c.trigger}`)).size).toBe(26);
-    expect(UNHANDLED).toHaveLength(7);
-    expect(new Set(UNHANDLED.map((c) => c.trigger))).toEqual(new Set(["scrollKeyPressed", "fileSaveRequested", "textPasted", "pagePressed", "pageDoubleClicked"]));
+  it("should cover 36 cells, with '-' for inputs only", () => {
+    expect(new Set(CELLS.map((c) => `${c.source} x ${c.trigger}`)).size).toBe(28);
+    expect(UNHANDLED).toHaveLength(8);
+    expect(new Set(UNHANDLED.map((c) => c.trigger))).toEqual(new Set(["scrollKeyPressed", "fileSaveRequested", "reloadRequested", "textPasted", "pagePressed", "pageDoubleClicked"]));
   });
 
   it.each(UNHANDLED)("AT-VSM (5.11) should leave $trigger in $source and do nothing", async ({ source, trigger }) => {

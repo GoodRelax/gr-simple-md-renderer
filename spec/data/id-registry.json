@@ -75,7 +75,7 @@
     {"prefix": "AT-PAN", "standsFor": "Pan", "meaning": {"en": "DiagramPanController", "ja": "DiagramPanController"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SFR", "standsFor": "Source File Renderer", "meaning": {"en": "SourceFileRenderer", "ja": "SourceFileRenderer"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-UTL", "standsFor": "Utilities", "meaning": {"en": "Functions of utils.ts", "ja": "utils.ts の関数"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
-    {"prefix": "AT-RLD", "standsFor": "Reload", "meaning": {"en": "DocumentOpening.reloadDocument", "ja": "UIController.reloadDocument"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-RLD", "standsFor": "Reload", "meaning": {"en": "UIController.reloadDocument", "ja": "UIController.reloadDocument"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-TPA", "standsFor": "Touch Paste Assist", "meaning": {"en": "Touch paste assist", "ja": "タッチのペーストの助け"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SSE", "standsFor": "Smooth Scroll Engine", "meaning": {"en": "SmoothScrollEngine", "ja": "SmoothScrollEngine"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-APS", "standsFor": "Application State", "meaning": {"en": "ApplicationState", "ja": "ApplicationState"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

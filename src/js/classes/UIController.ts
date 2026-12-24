@@ -445,11 +445,13 @@ export default class UIController {
   }
 
   /**
-   * Spec: 5.8.
+   * Spec: 5.8, 5.11.
+   * Summary: The method shall read the file again in the view that shows it, and do nothing on the start screen.
+   * @returns settles when the reload has ended
    * @purity non-pure
    */
   reloadDocument(): Promise<void> {
-    return this.opening.reloadDocument();
+    return this._askView("reloadRequested");
   }
 
   /**
@@ -594,6 +596,8 @@ export default class UIController {
         this.codeEdit?.toggleEdit();
       },
       saveMarkdown: ({ isSaveAs }) => this.saving.startSave(isSaveAs ? "saveAsRequested" : "saveRequested"),
+      reloadMarkdownFile: () => this.opening.reloadMarkdownFile(),
+      reloadCodeFile: () => this.opening.reloadCodeFile(),
       saveCode: ({ isSaveAs }) => (isSaveAs ? this.codeEdit?.saveAs() : this.codeEdit?.save()),
       /** @purity non-pure */
       startPastedDocument: ({ event, text }) => {

@@ -634,6 +634,7 @@
       "xTriggers": [
         {"trigger": "editToggled", "note": {"ja": "[Edit] / `e`。`toggleEdit`"}},
         {"trigger": "reloadStarted", "note": {"ja": "Reload。ファイルを読んで確かめ、INV-21 の確認の後。`stopEditing`"}},
+        {"trigger": "reloadArrived", "note": {"ja": "Reload。読んだ文字が文書に取って代わる直前。5.14.11、INV-21"}},
         {"trigger": "codeDocumentReplaced", "note": {"ja": "`letEditorGo`。新しい文書か、文書無しが、もう取って代わった後 (5.14.11)"}},
         {"trigger": "codePaletteShowFailed", "note": {"ja": "パレットを出す仕事が例外を投げた。11-f。`leaveWithoutPalette`"}},
         {"trigger": "undoRequested", "note": {"ja": "パレットの Undo、編集欄の外の Ctrl+Z。INV-88"}},
@@ -645,6 +646,7 @@
         {"source": "viewing", "target": "editing", "trigger": "editToggled", "guard": "canEdit", "effect": ["dropViewFolds", "startEditor", "showCodePalette"], "xNote": {"ja": "ガードが偽なら変化しない"}},
         {"source": "editing", "target": "viewing", "trigger": "editToggled", "effect": ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]},
         {"source": "editing", "target": "viewing", "trigger": "reloadStarted", "effect": ["keepEditedText", "stopEditor", "hideCodePalette"]},
+        {"source": "viewing", "target": "viewing", "trigger": "reloadArrived"},
         {"source": "editing", "target": "viewing", "trigger": "codeDocumentReplaced", "effect": ["stopEditor", "hideCodePalette"]},
         {"source": "editing", "target": "viewing", "trigger": "codePaletteShowFailed", "effect": ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]},
         {"source": "editing", "target": "editing", "trigger": "undoRequested", "effect": ["undoStep"]},
@@ -654,6 +656,7 @@
       "unhandled": [
         {"source": "viewing", "trigger": "editToggled", "handling": "ignore", "guard": "else"},
         {"source": "viewing", "trigger": "reloadStarted", "handling": "ignore"},
+        {"source": "editing", "trigger": "reloadArrived", "handling": "ignore"},
         {"source": "viewing", "trigger": "codeDocumentReplaced", "handling": "ignore"},
         {"source": "viewing", "trigger": "codePaletteShowFailed", "handling": "ignore"},
         {"source": "viewing", "trigger": "undoRequested", "handling": "ignore"},
@@ -674,6 +677,7 @@
         {"trigger": "renderRequested", "note": {"ja": "[Light] / [Dark] / `l` / `d`。5.8"}},
         {"trigger": "editRequested", "note": {"ja": "[Edit] / `e`。INV-31、INV-85"}},
         {"trigger": "fileSaveRequested", "note": {"ja": "[Save]、主 + S、主 + Shift + S、パレットの Save / Save as。INV-33、INV-58"}},
+        {"trigger": "reloadRequested", "note": {"ja": "[Reload]、`r`、変わったファイルのトーストの [Reload]。5.8、INV-112 (6)"}},
         {"trigger": "textPasted", "note": {"ja": "`paste` の事象、起動の前のペースト。INV-81 (4)"}},
         {"trigger": "pagePressed", "note": {"ja": "プレビューの `click`"}},
         {"trigger": "pageDoubleClicked", "note": {"ja": "プレビューのマウスのダブルクリック。INV-31、INV-57"}}
@@ -702,6 +706,8 @@
         {"source": "code", "target": "code", "trigger": "editRequested", "effect": ["toggleCodeEditMode"]},
         {"source": "markdown", "target": "markdown", "trigger": "fileSaveRequested", "effect": ["saveMarkdown"]},
         {"source": "code", "target": "code", "trigger": "fileSaveRequested", "effect": ["saveCode"]},
+        {"source": "markdown", "target": "markdown", "trigger": "reloadRequested", "effect": ["reloadMarkdownFile"]},
+        {"source": "code", "target": "code", "trigger": "reloadRequested", "effect": ["reloadCodeFile"]},
         {"source": "unrendered", "target": "unrendered", "trigger": "textPasted", "effect": ["startPastedDocument"]},
         {"source": "unrendered", "target": "unrendered", "trigger": "pagePressed", "effect": ["focusTopEditor"]},
         {"source": "unrendered", "target": "unrendered", "trigger": "pageDoubleClicked", "effect": ["startEmptyDocument"]},
@@ -710,6 +716,7 @@
       "unhandled": [
         {"source": "unrendered", "trigger": "scrollKeyPressed", "handling": "ignore"},
         {"source": "unrendered", "trigger": "fileSaveRequested", "handling": "ignore"},
+        {"source": "unrendered", "trigger": "reloadRequested", "handling": "ignore"},
         {"source": "markdown", "trigger": "textPasted", "handling": "ignore"},
         {"source": "code", "trigger": "textPasted", "handling": "ignore"},
         {"source": "markdown", "trigger": "pagePressed", "handling": "ignore"},

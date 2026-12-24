@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { inTurn } from "./helpers/inTurn.ts";
 import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
 import { deferred } from "./helpers/fakeFs.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
@@ -108,7 +109,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
   }
 
   function createController() {
-    return new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services);
+    return inTurn(new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services), services.turn);
   }
 
   it("should do nothing when in the pre-render state", async () => {

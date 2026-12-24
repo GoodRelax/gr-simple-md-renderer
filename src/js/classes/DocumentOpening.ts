@@ -72,15 +72,10 @@ export default class DocumentOpening {
 
   /**
    * Spec: 5.8, INV-21, INV-55.
-   * Summary: The method shall reload via sourceFileRenderer in the code view, and in the Markdown view read the file from the save target first, then check saving and unsaved changes, then replace the document synchronously; in the initial state it does nothing.
+   * Summary: The method shall read the file from the save target first, then check saving and unsaved changes, then replace the document synchronously.
    * @purity non-pure
    */
-  async reloadDocument() {
-    if (this.parts.orchestrator.isPreRenderState()) return;
-    if (this.parts.orchestrator.isCodeViewActive()) {
-      await this._reloadCodeView();
-      return;
-    }
+  async reloadMarkdownFile() {
     const target = this.parts.documents.reloadTarget();
     if (!target) {
       const msg = FILE_SYSTEM_HANDLE_SUPPORTED
@@ -128,22 +123,21 @@ export default class DocumentOpening {
    * Summary: When a save started while the new text waited for its colors, the method shall show the text of the document again and refuse (INV-21 (14-d)).
    * @purity non-pure
    */
-  async _reloadCodeView() {
+  async reloadCodeFile() {
+    const isShown = this.parts.orchestrator.createCodeViewCheck();
     const reader = this.parts.codeEdit?.createReloadReader() ?? null;
     const decode: (file: File) => Promise<string> = reader ? reader.readText : (file) => file.text();
     let text = null as string | null;
-    let wasEditing = false;
     /** @purity non-pure */
     const readText = async (file: File) => {
       checkFileToOpen(file);
       const read = checkTextToOpen(await decode(file));
       /** @purity non-pure */
       return this.parts.turn.run(() => {
-        const isLeft = !this.parts.orchestrator.isCodeViewActive() || (reader && !reader.isCurrent());
+        const isLeft = !isShown() || (reader && !reader.isCurrent());
         if (isLeft) return null; // Why: Another document came while the file was read, so this reload stops.
         if (this._rejectAfterSave(reader) || !this._confirmDiscardIfDirty()) return null;
         // Why: Edit mode ends now, without drawing the view, because the reload draws it (SC-27, L5).
-        wasEditing = this.parts.codeEdit?.isEditing() ?? false;
         this.parts.codeEdit?.stopEditing();
         text = read;
         return text;
@@ -153,7 +147,7 @@ export default class DocumentOpening {
     try {
       metadata = await this.parts.orchestrator.reloadCodeView(readText, ...(reader ? [reader.canReplace] : []));
     } catch (error) {
-      if (wasEditing || text !== null) this.parts.codeEdit?.showDocumentText(); // Why: The editor left the view empty, or the new text is in it already, so the text of the document is shown again.
+      if (text !== null) this.parts.codeEdit?.showDocumentText(); // Why: The editor left the view empty, or the new text is in it already, so the text of the document is shown again.
       // Summary: A refusal shall get the alert of a drop, and any other error the toast that the file could not be read (N4).
       if (!this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
       return;
@@ -161,7 +155,7 @@ export default class DocumentOpening {
     if (!metadata) {
       const wasAccepted = text !== null && reader !== null && reader.isCurrent(); // Why: Else the user was told already, or another document came.
       if (!wasAccepted || !this._rejectAfterSave(reader)) return;
-      if (!this.parts.codeEdit?.isEditing()) this.parts.codeEdit?.showDocumentText(); // Why: The editor left the view empty.
+      this.parts.codeEdit?.showDocumentText(); // Why: The editor left the view empty.
       return;
     }
     const shown = metadata;
@@ -174,7 +168,11 @@ export default class DocumentOpening {
         () => this._announceHiddenChars(text as string),
       ]);
     // Why: The text on the screen and the document change with no await between, so no key can come between them.
-    void this.parts.turn.run(() => this.change.changeDocument({ name, prepare: () => ({ next: { code: reader?.next() }, show: showReloaded }), leave: [] }));
+    /** @purity non-pure */
+    void this.parts.turn.run(() => {
+      const canTakeReload = this.parts.codeEdit?.take("reloadArrived") ?? true; // Spec: 11-h.
+      if (canTakeReload) return this.change.changeDocument({ name, prepare: () => ({ next: { code: reader?.next() }, show: showReloaded }), leave: [] });
+    });
   }
 
   /**

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("../js/utils.ts", async () => {
   const actual = await vi.importActual("../js/utils.ts");
@@ -1072,5 +1072,32 @@ describe("AT-TCE-37 CON-17: the open cell turns the browser spell checker off", 
     keydown(td, "Escape");
     expect(cellEl(1, 0)).toBe(td);
     expect(cellEl(1, 0).getAttribute("spellcheck")).toBe(value);
+  });
+});
+
+// Why: No block of another document has the number of the old table, so only this shows that the editor itself refuses.
+describe("AT-TCE-39 (INV-55 (6), 5.14.11) an open table of a document that is not there any more", () => {
+  const cells = () => s.bec._cells;
+  /** Summary: The function shall let another document be there. */
+  const changeDocument = () => void vi.spyOn(s.orchestrator, "getDocumentId").mockReturnValue(99);
+  beforeEach(async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    s = await setupEdit(DOC);
+    openCell(1, 0);
+  });
+
+  it("AT-TCE-39a should close the cell and leave the text of the document at a commit", () => {
+    typeText(cellEl(1, 0).firstChild as ChildNode, "Leftover");
+    changeDocument();
+    expect(s.host.turn.run(() => cells().commitCell())).toBe(false);
+    expect([s.orchestrator.getBody(), cells().isOpen()]).toEqual([DOC, false]);
+  });
+
+  it("AT-TCE-39b should do no table operation", () => {
+    const insertRow = { kind: "insertRow" } as const;
+    expect(cells().canKeepTableId(insertRow)).toBe(true);
+    changeDocument();
+    expect(s.host.turn.run(() => cells().applyTableOperation(insertRow))).toBeNull();
+    expect(s.orchestrator.getBody()).toBe(DOC);
   });
 });

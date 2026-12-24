@@ -124,6 +124,7 @@ function viewInputsOf(view: { isPreRenderState?: () => boolean; isCodeViewActive
     return view.isPreRenderState?.() ? "unrendered" : "markdown";
   };
   return {
+    createCodeViewCheck: vi.fn(() => () => stateNow() === "code"),
     takeInput: vi.fn((name: ViewInputName, press: Press, run: (action: ViewInputAction) => void) => {
       const next = viewStateMachine[name][stateNow()] as Transition | null;
       if (!next) return false;
