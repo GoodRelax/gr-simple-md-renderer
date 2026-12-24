@@ -1083,7 +1083,7 @@ guard（`tools/handover_guard/`）は、セッションの文脈の使用率を�
 
 | 🔄 *選択* | 🔄 *内容* |
 |:---|:---|
-| 🔄 ***a（推奨）この 2 つの文*** | 🔄 *大きすぎる時 `This formula has too many parts to draw. Split it into smaller formulas.` 深すぎる時 `This formula is nested too deeply to draw. Split it into smaller formulas.`* |
+| 🔄 ***a（推奨）この 3 つの文*** | 🔄 *大きすぎる時 `This formula has too many parts to draw. Split it into smaller formulas.` 深すぎる時 `This formula is nested too deeply to draw. Split it into smaller formulas.` 図の中の数式や名前が長すぎて、図の全体が大きくなりすぎる時 `The rendered SVG is longer than the limit of 4000000 characters.`（SVG は図の絵のデータ。この文は、図の代わりに出る誤りの絵の中に出す）* |
 | 🔄 *b 別の文* | 🔄 *文を書く* |
 
 回答:
