@@ -121,6 +121,7 @@ export default class DocumentOpening {
    * Spec: INV-21, INV-89 (6), INV-18 (8), INV-101 (3).
    * Summary: In the order of a drop, the method shall read the file in the encoding it was opened with (CodeEditController.createReloadReader) with the open checks of a drop, refuse while saving, ask when unsaved, then end code edit mode and draw, and a refusal, a read error or Cancel changes nothing.
    * Summary: When a save started while the new text waited for its colors, the method shall show the text of the document again and refuse (INV-21 (14-d)).
+   * Summary: When the user started to edit, or another document came, during that wait, the method shall change nothing and tell the user (INV-21 (14-g) to (14-i)).
    * @purity non-pure
    */
   async reloadCodeFile() {
@@ -128,14 +129,19 @@ export default class DocumentOpening {
     const reader = this.parts.codeEdit?.createReloadReader() ?? null;
     const decode: (file: File) => Promise<string> = reader ? reader.readText : (file) => file.text();
     let text = null as string | null;
+    /** @purity semi-pure-mutable */
+    const isStillOpen = () => isShown() && (!reader || reader.isCurrent());
     /** @purity non-pure */
     const readText = async (file: File) => {
       checkFileToOpen(file);
       const read = checkTextToOpen(await decode(file));
       /** @purity non-pure */
       return this.parts.turn.run(() => {
-        const isLeft = !isShown() || (reader && !reader.isCurrent());
-        if (isLeft) return null; // Why: Another document came while the file was read, so this reload stops.
+        // Why: Another document came while the file was read, so this reload stops, as one of the Markdown view does.
+        if (!isStillOpen()) {
+          this.parts.toast(CONFIG.messages.edit.reloadCanceled);
+          return null;
+        }
         if (this._rejectAfterSave(reader) || !this._confirmDiscardIfDirty()) return null;
         // Why: Edit mode ends now, without drawing the view, because the reload draws it (SC-27, L5).
         this.parts.codeEdit?.stopEditing();
@@ -153,9 +159,10 @@ export default class DocumentOpening {
       return;
     }
     if (!metadata) {
-      const wasAccepted = text !== null && reader !== null && reader.isCurrent(); // Why: Else the user was told already, or another document came.
-      if (!wasAccepted || !this._rejectAfterSave(reader)) return;
-      this.parts.codeEdit?.showDocumentText(); // Why: The editor left the view empty.
+      if (text === null) return; // Why: The user was told already.
+      const isTold = isStillOpen() && this._rejectAfterSave(reader);
+      if (!isTold) this.parts.toast(CONFIG.messages.edit.reloadCanceled); // Why: The user started to edit, or another document came, while the new text waited for its colors.
+      if (isStillOpen()) this.parts.codeEdit?.showDocumentText(); // Why: The editor left the view empty.
       return;
     }
     const shown = metadata;
@@ -172,6 +179,7 @@ export default class DocumentOpening {
     void this.parts.turn.run(() => {
       const canTakeReload = this.parts.codeEdit?.take("reloadArrived") ?? true; // Spec: 11-h.
       if (canTakeReload) return this.change.changeDocument({ name, prepare: () => ({ next: { code: reader?.next() }, show: showReloaded }), leave: [] });
+      this.parts.toast(CONFIG.messages.edit.reloadCanceled);
     });
   }
 

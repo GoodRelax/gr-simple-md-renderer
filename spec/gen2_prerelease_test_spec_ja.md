@@ -1,6 +1,6 @@
 # GRSMD Gen2 プレリリース総合テスト仕様書
 
-**バージョン:** 2.135
+**バージョン:** 2.136
 **日付:** 2026-12-24 (v2.0: 2026-03-07)
 **対象:** `docs/index.html` (Vite ビルド出力, GitHub Pages HTTPS)
 **目的:** 全機能の正常動作を確認し、公開品質であることを保証する
@@ -280,6 +280,8 @@
 > v2.134 の変更 (2026-12-24、文書を開く手順を `UIController` から分ける。仕様の 3.1・5.14.11、台帳の RVF-36): AT-STA-17 は `DocumentOpening` と `DocumentChange` も見る。AT-STA-27 は `DocumentChange` の形を見る。AT の目録の AT-RLD の対象の名を改めた。画面と動きは変わらないので、手で行うケースは変えていない。
 
 > v2.135 の変更 (2026-12-24、[Reload] の行き先を入力の表で決める。仕様の 5.11・3.3 の 11-i、台帳の RVF-36): AT の目録の AT-VSM (12 の出来事) と AT-RTE (03 は、窓のほかに行き先を状態で選ぶ所が無いことを見る) と AT-CEM (8 つの出来事) を改めた。RVF-97・100 の 3 回目のレビューの指摘で、AT-UI-135a に「`#editor` に書く段に届かない」場合を足し、136e (新。色を待つ間に編集を始めたら、Reload は替えない) を、AT-TCE に 43 (新。表を開いた文書がもう無ければ、セルの確定も表の操作も行わない) を足した。入力の行き先の記録 (AT-RTE-01) と出来事の順番の記録 (AT-ORD) は変えない。手で行うケースは変えていない。
+
+> v2.136 の変更 (2026-12-24、コードの Reload が止まった時の知らせ。仕様の INV-21 (14-g)〜(14-i) (新)): AT-RLD に 02 (新。読む間に別のコードのファイルが来たら、コードビューのままでも、尋ねずに止まって知らせる) を足し、AT-UI-136e に知らせと、表示の側が止める場合を、AT-FT-22 に知らせを足した。手で行うケースは変えていない。
 
 > **v2.2 の実施上の注意:** 全体描画が、文書を 1 つの HTML として描く方式から、ブロックごとの外枠 (`.md-block`) に分けて描く方式 (`renderBlocks`) に変わった。これは編集機能を使わない表示にも影響する。そのため、このリリースの総合テストでは、新しいセクション U / V / W だけでなく、既存のセクション A〜T もすべてやり直す (改訂していないケースの前回の判定は引き継がない)。
 
@@ -5699,7 +5701,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-PAN | `DiagramPanController` (図のパンの終わり 01〜03、始まりは閾値を超えたとき (5px ちょうどでは始まらない。`utils.isBeyondDragThreshold`) 04)。04 の閾値の決まりそのもの (INV-29・INV-68・INV-74 (2)・3.5 の図のパンに共通) は utils.test.ts の `isBeyondDragThreshold` の試験。05: パンを作るのは `pointer: fine` かつ `any-pointer: coarse` でないときだけ、ズームとコピーは `pointer: fine` のとき (`utils.enabledDiagramControls`。`main.ts` が使う) | INV-16 (試験 05)、INV-16b (試験 05)、FS-09、INV-29、INV-68、INV-74 | DiagramPanController.test.ts (06: パンの終わりの `click` だけを止め、次の押下と Enter は止めない)、utils.test.ts (`isBeyondDragThreshold`、05) | 01〜06 |
 | AT-SFR | `SourceFileRenderer` (01・07: コードビューの Reload。02: コンストラクタ、03: `destroy` (Clear)、04: 色付け (束に無い言語と表に無い拡張子は plaintext)、05: 外からの import が無い、06: 色付けの HTML を行に分ける。08〜13: 読んだ文字の受け取り、`readText`、`showText`、`retarget`、`highlightText`、編集欄の上に色付けし直さない。14: 表示の行を最後の行から外す (WebKit の 2 乗の時間。レビュー 1 回目の M1))。15〜27: 長いコードの裏の色付け (INV-127): 15: 長い文字だけが Worker へ行く、16: 遅れた色、17: 10 秒であきらめる、18: Worker を使えない、19・20: 別の文書・[Clear] で止める、21: 待つ間のテーマ、22: Reload と、待つ間に始めた編集、23: 編集欄の色、24: 遅い文字の編集欄は色なし、25: 編集の出入り、26: highlight.js の待ちと合わせて 3 秒まで、27: 途中の失敗、28: 編集欄のための色付けをあきらめたときは、知らせる文を渡すだけで自分ではトーストを出さない。表示のためのときは出す (INV-130 (5))、29: highlight.js を待つ間に始めた編集、30: `releaseCodeView` は、最後の行から 256 行ずつ外し、遅い塊が 2 つ続くたびにもう一方の端を 4 行で測って、速ければ替える。最後の行から速いときと、遅い塊が 1 つだけのときは、もう一方の端を測らない (5.19.5) | INV-15 (試験 01・07)、FS-04 (試験 07)、FS-03・5.5 (試験 02・06)、FS-07・INV-13 (試験 03)、FS-03・INV-05・5.3 (試験 04)、INV-07 (試験 05)、INV-86・INV-89・INV-90 (試験 08〜14) | SourceFileRenderer.test.ts (01〜14、30)、SourceFileRenderer.background.test.ts (15〜29) | 01〜30 |
 | AT-UTL | `utils.ts` の関数 (01: `escapeHtml`、02: `formatDateTime`、03 は欠番、04: `applyTheme`、05: `systemTheme`、06: `isApplePlatform`、07: `isTypingTarget`、08: `showActionToast` (ボタンは 1 回動いてトーストを消す、時間で消える、`.toast-action` は押下を受ける) と `isInActionToast`、09: `isPointerlessClick`、10: `placeIn`、11: `isImeKey`)。`isBeyondDragThreshold` は AT-PAN-04 | FS-01・FS-03 (試験 01)、FS-03・5.9 (試験 02)、5.12 (試験 03)、FS-06 (試験 04・05)、INV-12 (試験 05)、INV-14 (試験 06・07)、INV-74 (1) (試験 07)、INV-108・5.12 (試験 08)、INV-30・3.5 (試験 09)、CON-03 (試験 10)、INV-27・INV-28・INV-64 (試験 11) | utils.test.ts | 01・02・04〜11 |
-| AT-RLD | `UIController.reloadDocument` と `DocumentOpening` の Reload (各ビューの Reload、保存先が無いときのトースト、読み込みの失敗) | FS-04、FS-20、INV-55 | UIController.handleReload.test.ts | 01 |
+| AT-RLD | `UIController.reloadDocument` と `DocumentOpening` の Reload (各ビューの Reload、保存先が無いときのトースト、読み込みの失敗) | FS-04、FS-20、INV-55 | UIController.handleReload.test.ts | 01・02 |
 | AT-TPA | タッチのペーストの助け: 初期状態で `#editor` が空のときだけ、プレビューの押下で `#editor` にフォーカスを移す | FS-16 | UIController.touchPasteAssist.test.ts | 01 |
 | AT-SSE | `SmoothScrollEngine` (01: コンストラクタ、02: `startScroll`、03: `stopScroll`、04: `destroy`、05: スクロール中の class (ホバーを止める)、06: `_loop`、07: 動きを減らす設定がある間は、キーの 1 回ごとに 1 段だけ動き、フレームを使わない。動いている途中で設定が入れば次のフレームで止まり、切れば次のキーからなめらかに動く。08: 速度、停止、フレームの時間の計算は純粋関数) | FS-05、INV-18b (試験 05)、INV-119 (試験 07) | SmoothScrollEngine.test.ts | 01〜08 |
 | AT-APS | `ApplicationState` (01: 初めの値、02: `setTheme`、03: `setMarkdownText`) | 3.2、FS-01 (試験 01・03)、FS-06 (試験 01・02) | ApplicationState.test.ts | 01〜03 |

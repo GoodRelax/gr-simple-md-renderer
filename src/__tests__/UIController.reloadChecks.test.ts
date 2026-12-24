@@ -261,7 +261,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
   it.each([
     ["a .md", "other.md", "# Other\n", "view-markdown"],
     ["another code file (edited)", "b.js", "let b = 1;\n", "view-code"],
-  ])("AT-FT-22 INV-21 should stop the Reload, ask no question, keep the new document as it is and show no toast when %s opens while Reload reads", async (_label, name, content, view) => {
+  ])("AT-FT-22 INV-21 should stop the Reload, ask no question, keep the new document as it is and tell only that it stopped when %s opens while Reload reads", async (_label, name, content, view) => {
     const handle = await openEditingCode();
     handle.state.content = [`let a${ZWSP} = 3;\n`]; // Why: Without the stop the toast would tell 1 place.
     const reload = app.sourceFileRenderer.reload.getMockImplementation() as SourceFileRenderer["reload"];
@@ -278,6 +278,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     expect(window.confirm).not.toHaveBeenCalled();
     expect(bodyView()).toBe(view);
     expect(toasts()).not.toContain(CONFIG.messages.hiddenChars.found(1));
+    expect(toasts()).toContain(CONFIG.messages.edit.reloadCanceled); // Spec: INV-21.
     if (name.endsWith(".js")) {
       expect(app.codeEdit.isEditing()).toBe(true);
       expect(app.codeEdit.currentText()).toBe(content);

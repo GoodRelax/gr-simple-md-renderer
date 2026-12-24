@@ -432,14 +432,15 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     expect(messages()).toContain(CONFIG.messages.edit.reloadCanceled);
   });
 
-  it("AT-UI-136e (11-h) should keep the document, and an editor that takes its keys, when the user starts to edit during the wait and the view does not stop the reload", async () => {
+  const RELOADED = { fileName: "old.js", fileSize: 1, lineCount: 1, language: "javascript", updatedAtStr: "" } satisfies CodeViewMeta;
+  it.each([["stops", null], ["does not stop", RELOADED]])("AT-UI-136e (INV-21 (14-g) to (14-i), 11-h) should keep the document, and an editor that takes its keys, and tell the user, when the user starts to edit during the wait and the view %s the reload", async (_name, answer) => {
     await openOld("old.js", OLD_CODE);
     oldFile.state.content = [NEW_CODE];
     const colors = deferred();
     app.sourceFileRenderer.reload.mockImplementation(async (_isCurrent: () => boolean, readText?: (file: File) => Promise<string | null>) => {
       await (readText as (file: File) => Promise<string | null>)((await oldFile.getFile()) as File);
       await colors.promise;
-      return { fileName: "old.js", fileSize: 1, lineCount: 1, language: "javascript", updatedAtStr: "" } satisfies CodeViewMeta;
+      return answer;
     });
     app.elements.reloadBtn.click();
     await settle();
@@ -451,6 +452,7 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     input.value += "// more\n";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     expect([app.codeEdit.isEditing(), app.codeEdit.currentText()]).toEqual([true, `${OLD_CODE}${LEFTOVER}\n// more\n`]);
+    expect(messages()).toEqual([CONFIG.messages.edit.reloadCanceled]);
   });
 
   it("AT-UI-136c should show the text of the file when the wait ends with no save", async () => {
