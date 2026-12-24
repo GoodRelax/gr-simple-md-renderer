@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
+import { inTurn } from "./helpers/inTurn.ts";
 import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type { Mock, MockInstance } from "vitest";
@@ -113,7 +114,8 @@ describe("UIController.setupFileDrop", () => {
   }
 
   function createController() {
-    return new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices());
+    const services = fakeEditServices();
+    return inTurn(new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services), services.turn);
   }
 
   function createDropEvent(fileName: string, fileSize = 100) {
@@ -316,7 +318,7 @@ describe("UIController.setupFileDrop", () => {
       const controller = createController();
       const { event } = createDropEvent("script.py");
       mockOrchestrator.renderCodeView.mockRejectedValue(new DOMException("could not be read", "NotReadableError"));
-      const setView = vi.spyOn(controller, "setViewMode");
+      const setView = vi.spyOn(controller.chrome, "setViewMode");
       alertSpy.mockClear();
       document.dispatchEvent(event);
       await vi.waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Couldn't read this file."));

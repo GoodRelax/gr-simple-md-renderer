@@ -100,7 +100,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     await start();
     await drop("a\n", "a.py");
     app.codeEdit.updateText("b\n");
-    app.ui._refreshDirtyMark();
+    app.ui.unsavedMark.askMark();
     expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
     const unload = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(unload);
@@ -164,7 +164,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     await start({ get picker() { return Promise.reject(domError("AbortError")); } });
     await drop("a\n", "a.py");
     app.codeEdit.updateText("bb\n");
-    app.ui._refreshDirtyMark();
+    app.ui.unsavedMark.askMark();
     await app.ui.requestSaveAs();
     expect(showActionToast).toHaveBeenCalledWith(CONFIG.messages.edit.saveAborted, CONFIG.messages.edit.saveAbortedDownload, expect.any(Function), CONFIG.edit.saveAbortedToastMs);
     expect(access.downloads).toEqual([]);
@@ -181,7 +181,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     await start({ picker: Promise.resolve(picked) });
     await drop("a\n", "a.py");
     app.codeEdit.updateText("bb\n");
-    app.ui._refreshDirtyMark();
+    app.ui.unsavedMark.askMark();
     await app.ui.requestSaveAs();
     expect(app.sourceFileRenderer.retarget.mock.calls[0][1]).toBe(picked);
     expect(app.elements.fileInfo.textContent).toBe("b.py  |  1 lines  |  0.00 KB\nUpdated: x  |  UTF-8  |  LF");

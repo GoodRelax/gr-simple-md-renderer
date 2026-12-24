@@ -340,6 +340,12 @@
 
 **改訂:** 2026-12-24 — **PDF の 2 回目の点検の 7 つの指摘を直す (INV-116 (4-b)(4-e)(4-g)・INV-139 (3)・5.24.2・5.24.3・5.28.2 (11) の改め)。** 窓を待つ間に開いた編集欄を閉じない (前は、打つ途中で閉じ、続きの字がショートカットになった)。待つ時間は、押下から 5 秒までにする。日付が 1 つのガントチャートの日付を消さない。紙の準備は、1 つが失敗しても残りを動かす。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-24 — **列の外から届く入口の見張り (3.3 の「イベントの列」・5.16.8 の改め、AT-EVQ-27 (新))。** 静的な試験が、`src/js` の全部のファイルの呼び出しをつなぎ、列の要る仕事に、列の外から届く道を探す。`onCodeViewRecolored` は、自分で列に入る。印刷の前の `takeEditsIn` は、`#editor` の確かめも列の中で行う。e2e の試験は、2 枚目からのページのエラーも見て、許すエラーの文を一覧で持つ。画面の動きは変わらない。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-24 — **文書を開く・読み直す・消す手順を `UIController` から分ける (3.1・3.2・3.4・5.8・5.11・5.13・5.14.11・5.16 の改め。指摘の台帳の RVF-36)。** 動きは変えない。新しい `DocumentChange` が、文書を替える 3 つの段を持つ。新しい `DocumentOpening` が、ドロップ・貼り付け・空の文書・[Reload]・[Clear] の手順を持つ。`UIController` に残していた 5 つの入口 (`setViewMode`・`showKeyHint`・`_showAffordance`・`_isDocumentDirty`・`_refreshDirtyMark`) は無くした。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-24 — **[Reload] の行き先を、入力の表で決める (INV-21・5.11・5.8・3.3 の 11-i・3.1・3.2・3.4 の改め。指摘の台帳の RVF-36)。** 11-i に入力 `reloadRequested` を足した (始めの画面では何もしない、Markdown の画面では `reloadMarkdownFile`、コードビューでは `reloadCodeFile`)。どの入力も、状態を尋ねずに部品へ差し出す形になった。コードの Reload は、読む間に別の文書が来たかを、状態でなく、始めた時の表示の番号で見る。11-h に出来事 `reloadArrived` を足した: 色を待つ間に利用者がまた編集を始めていたら、Reload は文書を替えない (前は、表示の側だけが守っていた)。その時と、読む間に別の文書が来た時は、Markdown の Reload と同じトーストを出す (INV-21 (14-g)〜(14-i) (新)。前は黙って止まった)。ほかの画面と動きは変えない。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -668,6 +674,8 @@ gr-simple-md-renderer/
 │   │       ├── HelpPress.ts
 │   │       ├── PromptCopy.ts
 │   │       ├── KeyboardShortcuts.ts
+│   │       ├── DocumentChange.ts
+│   │       ├── DocumentOpening.ts
 │   │       ├── DocumentSaving.ts
 │   │       ├── PaletteCommands.ts
 │   │       ├── UnsavedMark.ts
@@ -1006,7 +1014,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-18b | 状態駆動     | コードビューで利用者がキーボードでスクロールしている間、システムは、`.code-line:hover` のハイライトを無効にすること（ちらつき防止）。 |
 | INV-19  | 状態駆動     | 外部画像の同意がない間、システムは、Markdown内の外部画像 (CON-12) をネットワークから取得しないこと。(1) サニタイズを行うとき、システムは、`src` / `srcset` を `data-external-src` / `data-external-srcset` へ退避すること。(2) 外部画像の同意がない間、システムは、代替表示 (`.external-image-placeholder`、alt とホスト名) を表示すること。(3) ユーザーが代替表示をクリック (またはEnter/Space) し、確認ダイアログ (固定の 1 文 "Is it OK to get images from other sites?"。`messages.externalImage.consent`。ホスト名の一覧は示さない。オーナーの裁定 R14、2026-10-23) で同意したとき、システムは、現在のプレビュー内の保留中の画像をすべて復元すること。(4) 同意が有効な間、システムは、以後の描画で外部画像を直ちに読み込むこと。(5) ユーザーが確認ダイアログをキャンセルしたとき、システムは、代替表示を維持すること。(6) システムは、文書自身が書いた `data-external-*` 属性を無視 (除去) すること。(7) システムは、同意を localStorage / sessionStorage / Cookie に保存しないこと (INV-04)。(8) [Reload] の後に読む画像の URL は、INV-110 の印を持つこと。**手元の URL の定義 (2026-11-13):** 同意の要らない手元の URL は、URL の解析が両端から除く字 (C0 の制御文字 U+0000〜U+001F と SPACE) を除いた後に、`data:` か `blob:` で始まる URL である (両端の除き方は純粋な関数 `trimUrlWhitespace` (`src/js/urlEnds.ts`) の 1 か所にあり、`ExternalImageGate` の `LOCAL_URL` はその後に当てる)。(9) システムは、U+00A0・U+3000・U+FEFF・U+2028 などで始まる URL を、外部として扱うこと (ブラウザが相対の URL として GRSMD の配信元へ要求するため。レビュー 3 回目の N2)。(10) システムは、CSS の `url(...)` (CON-12 の style 属性と SVG の表示属性) の中を、CSS の空白 (SPACE・TAB・LF・CR・FF) だけを飛ばしてから、手元の URL の定義に当てること (U+00A0 などは URL に入る。レビュー 4 回目の台帳 L2)。 |
 | INV-20  | 常時         | ビルド成果物 (単一HTML) は、`<meta http-equiv="Content-Security-Policy">` を `<meta charset>` の直後 (全スクリプトより前) に持つこと。(1) ビルド成果物は、CSPの値を `default-src 'none'; script-src 'sha256-<実行するインラインスクリプトと、遅れて読むライブラリのデータ (INV-81 (5)) のハッシュ>'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: <PlantUMLサーバ> https:; font-src data:; connect-src <PlantUMLサーバ>; worker-src blob:; base-uri 'none'; form-action 'none'` とすること。(2) vite.config.js の `content-security-policy` プラグインは、ハッシュを、viteSingleFile のインライン化と高速起動の並べ替え (INV-81) の後 (`generateBundle`) に計算すること。(3) (2) の計算の後に、プラグインは、ハッシュを注入すること。(4) プラグインは、PlantUMLサーバのオリジンを `CONFIG.plantuml.serverUrl` から導くこと。(5) `<script src>` が残っているとき、またはインラインスクリプトが無いとき、プラグインは、ビルドを失敗させること。(6) プラグインは、JSON-LD などのブラウザが実行しないスクリプトをハッシュ対象外とすること。(7) プラグインは、`type="text/plain"` のスクリプトについて、遅れて読むライブラリのデータ (`id="grsmd-lib-…"`) だけを許すこと。(8) プラグインは、(7) で許したライブラリのデータをハッシュに載せること。(9) (7) で許したデータ以外の `type="text/plain"` のスクリプトがあるとき、プラグインは、ビルドを失敗させること (INV-81 (5))。(10) プラグインは、開発サーバ (`npm run dev`) にはCSPを適用しないこと (build only)。**(11) 制約:** ビルド成果物は、同意後の外部画像 (INV-19) を表示できるよう、`img-src` に `https:` を含めること (`<meta>` のCSPは実行時に変更できないため)。同意前に外部画像を読み込ませない役目は INV-19 のゲートが担い、CSPは スクリプト実行・fetch (PlantUML 以外)・メディア・フォント・フレーム・`http:` 画像を遮断する多重防御である。(12) CSPは、`http:` の外部画像を、同意後も遮断すること。(13) ビルド成果物は、CSPに `frame-ancestors` を含めないこと (`<meta>` では無効なため)。(14) `worker-src blob:` は、ページの中のスクリプトが作った Web Worker だけを許すこと (INV-129。2026-12-20、オーナーの裁定 JGQA 問 KD1)。 |
-| INV-21 | 状態駆動 + イベント駆動 | 未保存 (用語集の定義。開いているブロック編集欄とセルの未確定の変更を含む) の間、利用者が Reload、Clear (ボタンまたは `c` キー)、`.md` または非 `.md` のファイルドロップ、のどれかで文書を置き換えようとしたとき、システムは、置き換える前に確認ダイアログ (`window.confirm`) を表示すること。(1) 利用者がファイルをドロップしたとき、システムは、最初に、同期的に fileHandle の Promise と File を取ること (CON-01。最初の `await` より前)。(2) (1) の後に、システムは、サイズとバイナリの判定 (INV-11 / INV-18) を行うこと。(2-a) `.md` のドロップのとき、システムは、(2) の段で、ファイルの内容の読み込みも行うこと。(2-b) 非 `.md` のドロップで、コードの文書の部品 (`createCodeEdit`) があるとき、システムは、(2) の段でファイルを読むこと。(2-c) (2-b) の読み込みで、システムは、文字コードを解くこと (INV-89)。(2-d) もし (2-b) でファイルを読めなかった場合、システムは、alert を出すこと。(2-e) もし (2-b) でファイルを読めなかった場合、システムは、何も変えずに処理を終えること。(2-f) 非 `.md` のドロップで、コードの文書の部品が無い構成のとき、システムは、(5) のコードビューの描画でファイルを読むこと。(2-g) もし (2-f) でファイルを読めなかった場合、システムは、alert を出すこと。(2-h) もし (2-f) でファイルを読めなかった場合、システムは、初期状態に戻ること (レビュー 3 回目の P1)。(3) (2) の後に、保存中のとき、システムは、文書の置き換えを拒否すること (INV-54)。(4) (3) の後に、未保存のとき、システムは、確認を出すこと。(5) (4) の後に、確認が要らないとき、または利用者が OK を選んだとき、システムは、確認の直後に同期的に編集欄を破棄すること。(5-a) `.md` のドロップのとき、(5) に続けて同期的に、システムは、モデル・セッション・保存先を置き換えること。(5-b) `.md` のドロップのとき、(5-a) に続けて同期的に、システムは、外部画像の同意を失効させること (INV-43)。(5-c) `.md` のドロップのとき、(5-b) に続けて同期的に、システムは、全体描画をキューに入れること。(5-d) 非 `.md` のドロップのとき、(5) に続けて同期的に、システムは、モデル・セッション・保存先を無しにすること。(5-e) 非 `.md` のドロップのとき、(5-d) に続けて同期的に、システムは、キューの中の部分描画と部分描画のアンカーを捨てること。(5-f) 非 `.md` のドロップのとき、(5-e) に続けて、システムは、コードビューを描画すること (Markdown の全体描画はキューに入れない。INV-47)。(6) 利用者が確認でキャンセルしたとき、システムは、文書・ブロック編集欄・ビュー状態を変更しないこと。(7) 利用者が確認で OK を選んだとき、システムは、開いているブロック編集欄を確定せずに破棄してから文書を置き換えること。(8) システムは、確認を未保存の間だけ出すこと。(9) 利用者が Reload を行ったとき、システムは、次の (a) → (b) → (c) → (d) の順に処理すること。(a) システムは、読み込みの開始時のセッションと保存先を記録すること。(9-a) (a) の記録の後に、システムは、内容の読み込み (`MarkdownFileAccess.readFile`) を、(b) より先に完了すること。(9-b) 内容を読む前に、システムは、名前と大きさを、ドロップと同じく確かめること (INV-18 (8))。(9-c) 内容を読んだ後に、システムは、U+0000 を、ドロップと同じく確かめること (INV-18 (8))。(9-d) (9-b) か (9-c) で断るとき、システムは、ドロップと同じ alert を出すこと。(9-e) (9-b) か (9-c) で断るとき、システムは、何も変えずに処理を終えること。(9-f) もし内容の読み込みに失敗した場合、システムは、トースト `messages.edit.reloadFailed` を表示すること。(9-g) もし内容の読み込みに失敗した場合、システムは、何も変えずに処理を終えること。(9-h) 読み込みの間にセッションまたは保存先が変わったとき (別の文書が来た、または保存が終わった)、システムは、トースト `messages.edit.reloadCanceled` を表示すること。(9-i) 読み込みの間にセッションまたは保存先が変わったとき、システムは、何も変えずに処理を終えること。(b) 保存中のとき、システムは、文書の置き換えを拒否すること (INV-54)。(c) 未保存のとき、システムは、確認を出すこと。(d) 確認が要らないとき、または利用者が OK を選んだとき、システムは、確認の直後に同期的に文書を置き換えること。(9-j) (d) に続けて同期的に、システムは、全体描画をキューに入れること。(10) 利用者が Clear を行ったとき、システムは、次の (b) → (c) → (e) の順に処理すること。(b) 保存中のとき、システムは、文書の置き換えを拒否すること。(c) 未保存のとき、システムは、確認を出すこと。(e) 確認が要らないとき、または利用者が OK を選んだとき、システムは、確認の直後に同期的に、編集欄を破棄すること。(10-a) (e) に続けて同期的に、システムは、モデル・セッション・保存先を無しにすること。(10-b) (10-a) に続けて同期的に、システムは、キューの中の部分描画と部分描画のアンカーを捨てること。(10-c) (10-b) に続けて同期的に、システムは、プレレンダー状態に戻すこと (全体描画はキューに入れない。INV-13 / INV-47)。(11) ドロップ・Reload・Clear のどのときも、システムは、描画の完了を待ってから文書を置き換えることをしないこと。**コードビュー (SC-27。2026-10-29):** (12) システムは、コードの文書の未保存 (INV-85 (5)) も同じく確かめること。非 `.md` のドロップの (2) の読み込みでは INV-89 のダイアログを出すことがある。(13) 利用者が INV-89 のダイアログで Cancel を選んだとき、システムは、何も変えないこと。(13-a) (13) のとき、システムは、INV-21 の確認を出さないこと。(14) 利用者がコードビューで Reload を行ったとき、システムは、ドロップと同じ順に、次の (a) → (b) → (c) を処理すること。(a) システムは、開いたときの文字コードでファイルを読むこと (INV-89 (6))。(14-a) (a) のとき、システムは、ドロップと同じ確かめを行うこと (INV-18 (8))。(b) 保存中のとき、システムは、文書の置き換えを拒否すること (INV-54)。(c) 未保存のとき、システムは、確認を出すこと。(14-b) (c) の後に、確認が要らないとき、または利用者が OK を選んだとき、システムは、確認の直後にコード編集モードを終えること (表示は描かない。11-h の reloadStarted)。(14-c) (14-b) の後に、システムは、読んだ文字で描くこと。(14-d) もし Reload の開始から (14-c) で描く直前までの間に、保存が始まるか終わった場合、システムは、読んだ文字を使わずに Reload を断ること (その保存は、Reload が捨てる文字をファイルに書く)。(14-e) (14-d) で断るとき、システムは、今の文書の文字を表示すること。(14-f) (14-d) で断るとき、システムは、保存中ならトースト `messages.edit.savingInProgress` を、保存が終わっていればトースト `messages.edit.reloadCanceled` を表示すること。(15) コードビューの Reload で、確かめで断る (alert)、読めない (トースト `reloadFailed`)、(b) で拒否する、(c) で利用者が Cancel する、読む間に利用者が別の文書を開いた、のどれのときも、システムは、コード編集モード・文書・未保存の状態・表示を変えないこと (調整役の裁定 2026-10-30)。 |
+| INV-21 | 状態駆動 + イベント駆動 | 未保存 (用語集の定義。開いているブロック編集欄とセルの未確定の変更を含む) の間、利用者が Reload、Clear (ボタンまたは `c` キー)、`.md` または非 `.md` のファイルドロップ、のどれかで文書を置き換えようとしたとき、システムは、置き換える前に確認ダイアログ (`window.confirm`) を表示すること。(1) 利用者がファイルをドロップしたとき、システムは、最初に、同期的に fileHandle の Promise と File を取ること (CON-01。最初の `await` より前)。(2) (1) の後に、システムは、サイズとバイナリの判定 (INV-11 / INV-18) を行うこと。(2-a) `.md` のドロップのとき、システムは、(2) の段で、ファイルの内容の読み込みも行うこと。(2-b) 非 `.md` のドロップで、コードの文書の部品 (`createCodeEdit`) があるとき、システムは、(2) の段でファイルを読むこと。(2-c) (2-b) の読み込みで、システムは、文字コードを解くこと (INV-89)。(2-d) もし (2-b) でファイルを読めなかった場合、システムは、alert を出すこと。(2-e) もし (2-b) でファイルを読めなかった場合、システムは、何も変えずに処理を終えること。(2-f) 非 `.md` のドロップで、コードの文書の部品が無い構成のとき、システムは、(5) のコードビューの描画でファイルを読むこと。(2-g) もし (2-f) でファイルを読めなかった場合、システムは、alert を出すこと。(2-h) もし (2-f) でファイルを読めなかった場合、システムは、初期状態に戻ること (レビュー 3 回目の P1)。(3) (2) の後に、保存中のとき、システムは、文書の置き換えを拒否すること (INV-54)。(4) (3) の後に、未保存のとき、システムは、確認を出すこと。(5) (4) の後に、確認が要らないとき、または利用者が OK を選んだとき、システムは、確認の直後に同期的に編集欄を破棄すること。(5-a) `.md` のドロップのとき、(5) に続けて同期的に、システムは、モデル・セッション・保存先を置き換えること。(5-b) `.md` のドロップのとき、(5-a) に続けて同期的に、システムは、外部画像の同意を失効させること (INV-43)。(5-c) `.md` のドロップのとき、(5-b) に続けて同期的に、システムは、全体描画をキューに入れること。(5-d) 非 `.md` のドロップのとき、(5) に続けて同期的に、システムは、モデル・セッション・保存先を無しにすること。(5-e) 非 `.md` のドロップのとき、(5-d) に続けて同期的に、システムは、キューの中の部分描画と部分描画のアンカーを捨てること。(5-f) 非 `.md` のドロップのとき、(5-e) に続けて、システムは、コードビューを描画すること (Markdown の全体描画はキューに入れない。INV-47)。(6) 利用者が確認でキャンセルしたとき、システムは、文書・ブロック編集欄・ビュー状態を変更しないこと。(7) 利用者が確認で OK を選んだとき、システムは、開いているブロック編集欄を確定せずに破棄してから文書を置き換えること。(8) システムは、確認を未保存の間だけ出すこと。(9) 利用者が Reload を行ったとき、システムは、次の (a) → (b) → (c) → (d) の順に処理すること。(a) システムは、読み込みの開始時のセッションと保存先を記録すること。(9-a) (a) の記録の後に、システムは、内容の読み込み (`MarkdownFileAccess.readFile`) を、(b) より先に完了すること。(9-b) 内容を読む前に、システムは、名前と大きさを、ドロップと同じく確かめること (INV-18 (8))。(9-c) 内容を読んだ後に、システムは、U+0000 を、ドロップと同じく確かめること (INV-18 (8))。(9-d) (9-b) か (9-c) で断るとき、システムは、ドロップと同じ alert を出すこと。(9-e) (9-b) か (9-c) で断るとき、システムは、何も変えずに処理を終えること。(9-f) もし内容の読み込みに失敗した場合、システムは、トースト `messages.edit.reloadFailed` を表示すること。(9-g) もし内容の読み込みに失敗した場合、システムは、何も変えずに処理を終えること。(9-h) 読み込みの間にセッションまたは保存先が変わったとき (別の文書が来た、または保存が終わった)、システムは、トースト `messages.edit.reloadCanceled` を表示すること。(9-i) 読み込みの間にセッションまたは保存先が変わったとき、システムは、何も変えずに処理を終えること。(b) 保存中のとき、システムは、文書の置き換えを拒否すること (INV-54)。(c) 未保存のとき、システムは、確認を出すこと。(d) 確認が要らないとき、または利用者が OK を選んだとき、システムは、確認の直後に同期的に文書を置き換えること。(9-j) (d) に続けて同期的に、システムは、全体描画をキューに入れること。(10) 利用者が Clear を行ったとき、システムは、次の (b) → (c) → (e) の順に処理すること。(b) 保存中のとき、システムは、文書の置き換えを拒否すること。(c) 未保存のとき、システムは、確認を出すこと。(e) 確認が要らないとき、または利用者が OK を選んだとき、システムは、確認の直後に同期的に、編集欄を破棄すること。(10-a) (e) に続けて同期的に、システムは、モデル・セッション・保存先を無しにすること。(10-b) (10-a) に続けて同期的に、システムは、キューの中の部分描画と部分描画のアンカーを捨てること。(10-c) (10-b) に続けて同期的に、システムは、プレレンダー状態に戻すこと (全体描画はキューに入れない。INV-13 / INV-47)。(11) ドロップ・Reload・Clear のどのときも、システムは、描画の完了を待ってから文書を置き換えることをしないこと。**コードビュー (SC-27。2026-10-29):** (12) システムは、コードの文書の未保存 (INV-85 (5)) も同じく確かめること。非 `.md` のドロップの (2) の読み込みでは INV-89 のダイアログを出すことがある。(13) 利用者が INV-89 のダイアログで Cancel を選んだとき、システムは、何も変えないこと。(13-a) (13) のとき、システムは、INV-21 の確認を出さないこと。(14) 利用者がコードビューで Reload を行ったとき、システムは、ドロップと同じ順に、次の (a) → (b) → (c) を処理すること。(a) システムは、開いたときの文字コードでファイルを読むこと (INV-89 (6))。(14-a) (a) のとき、システムは、ドロップと同じ確かめを行うこと (INV-18 (8))。(b) 保存中のとき、システムは、文書の置き換えを拒否すること (INV-54)。(c) 未保存のとき、システムは、確認を出すこと。(14-b) (c) の後に、確認が要らないとき、または利用者が OK を選んだとき、システムは、確認の直後にコード編集モードを終えること (表示は描かない。11-h の reloadStarted)。(14-c) (14-b) の後に、システムは、読んだ文字で描くこと。(14-d) もし Reload の開始から (14-c) で描く直前までの間に、保存が始まるか終わった場合、システムは、読んだ文字を使わずに Reload を断ること (その保存は、Reload が捨てる文字をファイルに書く)。(14-e) (14-d) で断るとき、システムは、今の文書の文字を表示すること。(14-f) (14-d) で断るとき、システムは、保存中ならトースト `messages.edit.savingInProgress` を、保存が終わっていればトースト `messages.edit.reloadCanceled` を表示すること。(14-g) もし (14-b) の後、(14-c) で描く直前までの間に、利用者がまた編集を始めた場合、システムは、Reload を断ること (11-h の reloadArrived)。(14-h) (14-g) で断るとき、システムは、今の文書と編集欄を変えないこと。(14-i) (14-g) で断るとき、またはその前に別の文書が来て Reload を止めるとき、システムは、トースト `messages.edit.reloadCanceled` を表示すること (Markdown の (9-h) と同じ文)。(15) コードビューの Reload で、確かめで断る (alert)、読めない (トースト `reloadFailed`)、(b) で拒否する、(c) で利用者が Cancel する、読む間に利用者が別の文書を開いた、のどれのときも、システムは、コード編集モード・文書・未保存の状態・表示を変えないこと (調整役の裁定 2026-10-30)。 |
 | INV-22 | 状態駆動 | 未保存 (INV-21 と同じ定義) の間、利用者がページを離れようとしたとき、システムは、`beforeunload` でブラウザの離脱確認を表示すること。(1) システムは、離脱確認を未保存の間だけ表示すること。 |
 | INV-23 | イベント駆動 | システムが、全体の描画でない描画 (部分描画: ブロックの確定・Undo・Redo・挿入・削除・置換、閉じた編集欄のブロックの描き直し。KaTeX が動いた後の描き直しが部分描画の段の中で起きたときを含む) で PlantUML ブロックを描画するとき、システムは、PlantUML サーバーへ自動では送信しないこと。(1) システムが部分描画で PlantUML ブロックを描画するとき、システムは、プレースホルダ (`.plantuml-pending`、[Render] ボタン付き) を表示すること。(2) 4 つのライブラリが決まって待ちの図に答えた時 (11-g の `runWaitingPlantUml`) に編集欄が開いていて、システムが図を扱わなかったとき、システムは、編集欄を閉じた時に、扱わなかった図も (1) と同じプレースホルダにすること (確認を出さない。11-g の `turnHeldPlantUmlToRender`)。(3) ユーザーが [Render] を押し、INV-02 の確認ダイアログで同意したときに限り、システムは、図のデータを送信すること。(4) システムは、差し替えなかったブロックの PlantUML の描画結果を変更しないこと (INV-42)。(5) システムは、差し替えなかったブロックの PlantUML を再送信しないこと (INV-42)。 |
 | INV-24 | イベント駆動 | システムがファイルへの書き込み (上書き、または保存ダイアログで選んだファイルへの書き込み) に成功したとき、システムは、基準を保存した本文に更新すること (未保存の印は INV-50 により消える)。(1) システムがファイルへの書き込みに成功したとき、システムは、保存先のファイル名をトーストで表示すること。 |
@@ -1444,6 +1452,8 @@ graph TB
             HELPPRESS["HelpPress<br/>(Short and long press of the help button)"]:::framework
             PROMPTCOPY["PromptCopy<br/>(Prompt to the clipboard)"]:::framework
             KEYBOARDSHORTCUTS["KeyboardShortcuts<br/>(The shortcut keys)"]:::framework
+            DOCUMENTCHANGE["DocumentChange<br/>(One document in the place of another)"]:::framework
+            DOCUMENTOPENING["DocumentOpening<br/>(Open, reload and clear)"]:::framework
             DOCUMENTSAVING["DocumentSaving<br/>(The page's side of a save)"]:::framework
             PALETTECOMMANDS["PaletteCommands<br/>(The palette's commands)"]:::framework
             UNSAVEDMARK["UnsavedMark<br/>(The unsaved mark)"]:::framework
@@ -2014,6 +2024,7 @@ classDiagram
         +reRender(theme) : Promise
         +requestTheme(theme) : void
         +reloadCodeView(readText, canReplace) : Promise~CodeViewMeta~
+        +createCodeViewCheck() : Function
         +clear() : void
         +planTableReplace(blockId, newRaw, base) object
         +replaceTableBlock(blockId, change) Promise
@@ -2128,13 +2139,9 @@ classDiagram
         -elements : object
         -scrollEngine : SmoothScrollEngine
         +setupEventListeners() : void
-        +unwrapMarkdown(rawText) : string
         +renderWithTheme(theme) : void
-        +clearDocument() : void
         +reloadDocument() : Promise
         +receiveEarlyInput(early) : Promise
-        +setViewMode(mode, metadata) : void
-        +showKeyHint(mode) : void
         -setupRenderButtons() : void
         -setupUtilityButtons() : void
         -openNewTab() : void
@@ -2194,6 +2201,32 @@ classDiagram
         -_editInBlock(edit) void
         -_formatInBlock(op) void
         -_insertBlock(blockText, opens) void
+    }
+
+    class DocumentChange {
+        -parts : ChangeParts
+        +changeDocument(stages) Promise
+        +runSteps(name, steps) void
+        +noteDocumentFailure(name, error, tell) void
+        -_takeDocument(next) void
+        -_queueEach(name, works, end) void
+    }
+
+    class DocumentOpening {
+        -change : DocumentChange
+        -parts : OpeningParts
+        -_chosenTheme : object
+        +noteChosenTheme(theme) void
+        +unwrapMarkdown(rawText) string
+        +openDroppedFile(file, handlePromise, fullPath, lastModified) Promise
+        +openPastedDocument(rawText, theme, opened) Promise
+        +openEmptyDocument() void
+        +reloadMarkdownFile() Promise
+        +reloadCodeFile() Promise
+        +clearDocument() void
+        -_showDroppedCode(file, place, opened, theme) Promise
+        -_resetToUnrendered() void
+        -_showBody(body, theme, options) Promise
     }
 
     class DocumentSaving {
@@ -2733,6 +2766,21 @@ classDiagram
     KeyboardShortcuts ..> DocumentFind : opens
     KeyboardShortcuts ..> DocumentIndex : toggles
     KeyboardShortcuts ..> CodeCommandPalette : toggles
+    UIController --> DocumentChange : owns
+    DocumentChange ..> RendererOrchestrator : takes the new body
+    DocumentChange ..> DocumentLifecycle : takes the new session and file
+    DocumentChange ..> CodeEditController : takes the new code document
+    UIController --> DocumentOpening : owns
+    DocumentOpening --> DocumentChange : the three stages
+    DocumentOpening ..> DocumentLifecycle : reads files, makes sessions
+    DocumentOpening ..> RendererOrchestrator : makes the model and draws
+    DocumentOpening ..> CodeEditController : reads and makes the code document
+    DocumentOpening ..> BlockEditController : closes the open edit
+    DocumentOpening ..> TopEditor : writes the new text
+    DocumentOpening ..> ViewModeChrome : shows the new view
+    DocumentOpening ..> UnsavedMark : asks before unsaved text goes
+    DocumentOpening ..> ApplicationState : reads the theme
+    DocumentOpening ..> SmoothScrollEngine : stops the scroll
     UIController --> DocumentSaving : owns
     DocumentSaving ..> DocumentLifecycle : saves
     DocumentSaving ..> RendererOrchestrator : reads the body
@@ -2938,6 +2986,8 @@ classDiagram
     style HelpPress fill:#87CEEB,stroke:#333,color:#000
     style PromptCopy fill:#87CEEB,stroke:#333,color:#000
     style KeyboardShortcuts fill:#87CEEB,stroke:#333,color:#000
+    style DocumentChange fill:#87CEEB,stroke:#333,color:#000
+    style DocumentOpening fill:#87CEEB,stroke:#333,color:#000
     style DocumentSaving fill:#87CEEB,stroke:#333,color:#000
     style PaletteCommands fill:#87CEEB,stroke:#333,color:#000
     style UnsavedMark fill:#87CEEB,stroke:#333,color:#000
@@ -3013,16 +3063,18 @@ classDiagram
 | `ExternalImageGate` | `neutralize(node)` (DOMPurify のフック。`MarkdownRenderer` が、アプリの ID を外した後に呼ぶ。CSS の属性は 5.12 の `cssFetch.ts` の規則で判定する。INV-19) / `apply(root)` (適用範囲を引数で取る。省略時は preview 全体。INV-43) / `+setReloadMark(mark) void` (INV-110。`mark` は Reload の印の文字列か null。以後に読む画像の `src` / `srcset` に付ける。`MarkdownRenderer.setImageReloadMark(mark)` が渡し、`RendererOrchestrator.loadMarkdown(text, theme, {isReload})` が、`isReload` なら新しい印、そうでなければ null で呼ぶ。`startEmptyDocument`・`clear` は null で呼ぶ) / `+addressOf(url)` (画像を今読む URL。手元の URL はそのまま、同意の後は Reload の印付き、同意の前は null) / `+placeholderOf(urls, show, alt)` (代替表示を作る。同意の後に `show(代替表示)` を呼ぶ)。モジュールは `canAttributeFetch(node, name, value)` も出す (属性の値が通信を起こすか。`neutralize` が使う) |
 | `ScrollMemento` | `+captureBlockPlace()` (INV-120 (1) の基準のブロック: 要素、何番目か、ブロックの数、上端。ブロックが無ければ `null`) / `+holdPlace(kept) {follow, stop}` (INV-120。`watchUserMoves` が覚えた利用者の所か、無ければ `kept` へ、すぐに 1 回と、`ResizeObserver` がブロックの高さの変化を知らせるたびに戻す。知らせは配置の後で描画の前に来るので、ずれた画面は出ない。`follow()` は差し替わったブロックを見直し、`stop()` は足した余白を消して位置を戻し、見るのをやめる。ブロックが差し替わったら、同じ番目のブロックを使う。ブロックの数が変わったら何もしない) / `+captureAnchor(element) ScrollAnchor` (`@purity semi-pure-mutable`。要素の上端の画面上の位置を読む) / `+captureReadingAnchor()` / `+restoreReadingAnchor(saved)` / `+capturePlaceAt(top)` / `+movedBy(saved)` (読んでいる位置: 表示の上端に掛かる最初の子の中身の上端。表示の上端は、Markdown の表示の上端 (タッチ端末で document がスクロールするときは、上に貼り付く `#topbar` の下端)。子を半分ずつ探し、各子を読むのは高々 1 回。表示されていない子 (`display: none`。閲覧中の隠れたブロックなど) と、編集モードの間だけ見えるブロック (`.md-block-hidden` / `.md-block-empty`) は飛ばす。戻す時点で基準の要素が表示されていなければ、何もしない。`capturePlaceAt(top)` は、その位置がブロックの中なら、そこに掛かる流れの中の表示中の子 (表のつまみは流れの外なので選ばない。無ければブロック) を、ブロックの間 (編集モードだけの帯や余白) なら、その前のブロックの下端を返す。5.1 の表のつまみ、PRT-X08) / `+restoreAnchor(anchor, element) void` (基準の要素は呼び出し側が `anchorBlockId` で探して渡す。要素が無いか、箱を持たない (閲覧中の隠れたブロックなど) なら補正しない。タッチ端末で document がスクロールするとき、スクロールが刻みで止まるブラウザ (viewport の meta が無く縮めて表示する WebKit。刻みは、Playwright の WebKit の実測で画面の 1 px (縮尺の逆数。約 2.5 CSS px で、DPR によらない) で、切り捨てる。実機の刻みは PRT-X08 で記録する) でも、基準がいちばん近くに来る位置に止める (頼んだ位置から目標の側へ数 px の範囲を試す)。これにより、出るたびに元の位置へ戻り、何度出入りしても、ずれは溜まらない。編集モードの間のずれは、刻みの半分以内 (ブラウザが止められる、いちばん近い位置) に収まる。試す範囲は刻み (画面の 1 px) と 1 px (`1 / 縮尺` の切り上げ + 1。2〜32 px。`devicePixelRatio` は、Playwright の WebKit では縮尺を含んだ値になり、実機での出方も分からないので使わない)。最初の 1 回で動かず、範囲の先でも動かなければ、文書の端として止める。`restore(pos)` も同じく、`readScrollTop()` が読んだ位置に戻るまで、範囲の中で試す) (INV-46。タッチ端末では document のスクロールを使う既存の切り替えに従う) / `+reveal(element) void` (INV-52。要素が表示の中 (表示の上端から、プレビューの下端、または document がスクロールするときは画面の下端まで) にあれば何もしない。外にあれば、近い方の端がその端に来るだけスクロールする (表示より高ければ上端をそろえる)。滑らかなスクロールはしない) / `+watchUserMoves()` / `+scrollTargetTo(target, offsetPx)` (INV-78。目次・見出しへのリンク・検索・スペルで飛ぶ) / `+setJumpListener(listener)` (飛ぶたびに、動かした後で行き先を渡す。main.ts が `RendererOrchestrator.keepJump` につなぐ。INV-46) / `+shownTopEdge()` / `+shownRightEdge()` (見えている範囲の上端と右端。右端はスクロールバーの左、タッチ端末では文書の幅。INV-77 (6)) / `+shownBottomEdge()` (見えている範囲の下端。プレビューの下端、タッチ端末では visual viewport の下端 (画面のキーボードの上)。無ければ画面の下端。INV-40) / `+noteScrolls()` (INV-40。編集欄を開いている間、スクロールのたびに位置を覚え、`last()` で配置せずに返す) / `+isPulledBackFrom(pos)` (INV-40。ビューが pos より上で、かつ終わりにある。今の配置の中で読む) / `+isScrollbarPress(e)` (コンテナかページのスクロールバーの押下。INV-30 の「外側」でなく、INV-78 の動かす操作) |
 | `ScrollAnchor` (新しい値の型) | `{ offsetTop : number }` (押下・確定の時点の、基準のブロックの上端の画面上の位置)。描画の時点の基準の要素は `ModelChange.anchorBlockId` で決める (INV-46) |
-| `UIController` | `+onDrawFailed() void` (`ModelChangedPort` の実装。INV-121 (2) のトースト) / `+toggleEditPalette() void` / `+requestSave() Promise` / `+requestSaveAs() Promise` / `+onModelChanged(change) void` (`ModelChangedPort` の実装。同期で `topEditor.followModel(body)` を呼び、未保存の印を更新する) / `+onBlockSplitFailed() void` (`ModelChangedPort` の実装。本文をブロックに分けられず全体を 1 ブロックにしたことを `messages.edit.blockSplitFailed` のトーストで知らせる。5.14.2) / `-_confirmDiscardIfDirty() boolean` / `-documents : DocumentLifecycle` / `-topEditor : TopEditor` |
+| `UIController` | `+onDrawFailed() void` (`ModelChangedPort` の実装。INV-121 (2) のトースト) / `+toggleEditPalette() void` / `+requestSave() Promise` / `+requestSaveAs() Promise` / `+onModelChanged(change) void` (`ModelChangedPort` の実装。同期で `topEditor.followModel(body)` を呼び、未保存の印を更新する) / `+onBlockSplitFailed() void` (`ModelChangedPort` の実装。本文をブロックに分けられず全体を 1 ブロックにしたことを `messages.edit.blockSplitFailed` のトーストで知らせる。5.14.2) / `-documents : DocumentLifecycle` / `-topEditor : TopEditor` |
 | `TopEditor` (Framework 層) | コンストラクタ `(editor, orchestrator, state, host)`。責務: 上部の入力欄 (`#editor`) の文字を、文書の本文とそろえることだけ (5.7)。`host` は UIController が渡す `TopEditorHost` = `{dispatchBlockEdit(event), refreshDirtyMark(), showMarkdownView(), toast(message), offerBlockEdit(event, press), turn}` (`offerBlockEdit` は、11-c に `editorFocused` か `inputBesideEditCame` を差し出す。編集欄かセルが開いていれば 11-c が受け取る。`turn` は画面のイベントの列。`event` は 11-c の `editorFocused`・`fullRenderRequested`・`topEditorChanged`・`topEditorMatched` のどれか)。文字と本文の関係は、11-l の `topEditorStateMachine` で持つ。`listen()` (`#editor` の `beforeinput`・`dragenter`・`input`・`focusin` を受ける。UIController の `setupEventListeners` が 1 回呼ぶ) / `isChangedSinceRender()` (`#editor` に未描画の変更があるか。INV-45) / `followModel(body)` (確定・Undo・挿入の後に本文を `#editor` へ書き、印を下ろす。`CONFIG.edit.editorSyncMaxChars` を超える本文は、`#editor` を使えるようになる前まで遅らせる。INV-47) / `setText(text)` (システムの書き込み。印を下ろす。5.7 (6)) / `text()` (遅らせている間は本文、ほかは `#editor` の文字) / `confirmIntoDocument()` (INV-56 の確認。偽なら始めない) / `confirmTypedText()` (保存と置換の前に、未描画の文字がある時だけ同じ確認をする) / `takeTypedText(theme)` (未描画の文字がある時だけ `takeIntoModel` を行う) / `takeIntoModel(theme)` (未描画の文字があれば `#editor` の文字を、無ければ本文を、改行の正規化だけでモデルに取り込み、描画の Promise を返す) / `stayBehind()` (`#editor` に書けなかったことを 11-l に知らせる)。文字を書く 2 つ (`followModel`・`setText`) は、その場で `#editor` に書き、11-l の出来事は列に入れる / `renderIntoDocument(theme)` (開いている編集欄を確定し、取り込み、Markdown ビューを出す) / `renderFirst()` (INV-45 の全体描画とトースト) |
 | `HelpPress` (Framework 層) | コンストラクタ `(helpBtn, helpModal, promptModal, turn)` (`turn` は画面の列)。長押しの時計 (`EventTimer`) を 1 つ持つ。`listen()` が [?] のマウス・タッチ・`click` の事象を 11-n の出来事にする。責務: [?] の押し方を、ヘルプとプロンプトの窓に分けることだけ (11-n) |
 | `PromptCopy` (Framework 層) | コンストラクタ `(copyBtn, promptText, promptModal)`。`fillPromptText()` が欄に文を入れ、`listen()` が [Copy to Clipboard] の押下を受ける。責務: プロンプトの文をクリップボードへ写すことだけ (FS-11) |
 | `KeyboardShortcuts` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{turn, isApple, scrollEngine, blockEdit, codeEdit, codeCommands, documentIndex, documentFind, offer(event, input, press), chooseTheme(theme), reload(), openNewTab(), clear(), toggleEditPalette(key), requestSave(), requestSaveAs(), refreshDirtyMark(), toast(message)}`。UIController が渡す)。`listen()` (`document` の `keydown` と `keyup`。5.11)。行き先が画面で変わるキーは `offer` で出し (`INPUT_ROUTES`)、ほかは操作を直接呼ぶ。責務: ページで押したキーを、操作に変えることだけ |
+| `DocumentChange` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{turn, documents, orchestrator, codeEdit}`。UIController が渡す)。`changeDocument({name, prepare, leave, tell})` (5.14.11 の 3 つの段。`show()` の答えか、前の文書を残した時は `null` で解決する) / `runSteps(name, steps)` (1 つが例外を投げても残りを行い、コンソールに書く) / `noteDocumentFailure(name, error, tell)` (コンソールの 1 行と知らせ)。責務: 今の文書を新しい文書に替えることだけ |
+| `DocumentOpening` (Framework 層) | コンストラクタ `(change, parts)` (`change` は DocumentChange、`parts` = `{turn, documents, orchestrator, state, scrollEngine, blockEdit, codeEdit, topEditor, chrome, unsavedMark, toast(message)}`。UIController が渡す)。`openDroppedFile(file, handlePromise, fullPath, lastModified)` (ドロップ、起動の時に届いた物、.md で保存したコードのファイル) / `openPastedDocument(rawText, theme, opened)` / `openEmptyDocument()` / `reloadMarkdownFile()` / `reloadCodeFile()` / `clearDocument()` / `noteChosenTheme(theme)` (読んでいるファイルを開く配色。11-m) / `unwrapMarkdown(rawText)` (`@purity pure`。5.13)。責務: 文書を開く・読み直す・消すどの道でも、読む・確かめる・尋ねる・DocumentChange の段を用意することだけ |
 | `DocumentSaving` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{turn, documents, orchestrator, blockEdit, codeEdit, topEditor, saveConflict, isApple, requestSave(), reload(), takeTypedText(then), writeClipboardNow(text), writeClipboardAsync(text), refreshDirtyMark(), toast(message)}`。UIController が渡す)。`saveFromButton()` / `buttonTitle()` ([Save] の押下と説明。INV-105) / `startSave(event)` (`documents.save(event, steps)` を、押下のハンドラの中で同期的に呼ぶ。`SaveSteps` を渡す) / `offerDownload(offer)` (INV-108) / `confirmOverwrite({reason, baselineTime, diskTime}) Promise~boolean~` (`OverwriteConfirmPort` の実装。`SaveConflictDialog.ask` に渡し、保存の変化の窓 `saveConflictModal` を出す。`reason` は `"changed"` か `"unreadable"`。時刻はミリ秒か null (不明)。INV-111) / `diskCheckTarget()` / `notifyDiskChanged(target)` (INV-112)。責務: 保存の押下から知らせまでの、画面側の手順を進めることだけ `takeEditsIn() Promise~boolean~` は、編集中の字を文書に入れる (利用者が断れば `false`、入れられなければ拒否で終わり、編集欄は開いたまま。INV-116 (4)(4-e)) |
 | `PaletteCommands` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{orchestrator, blockEdit, codeEdit, documentFind, palette, offer(event, input, press), isPastingLink(), pasteLink(), save(), saveAs(), savePdf(size), refreshDirtyMark(), toast(message)}`。UIController が渡す)。`buttonStates()` (5.15.5 の表の判定。キーは `EditPalette.setButtonStates` と同じ) / `runCommand(command, arg)` (パレットのボタンの実行)。責務: パレットのボタンの有効・無効と実行を決めることだけ |
-| `UnsavedMark` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{turn, documents, orchestrator, blockEdit, codeEdit, topEditor, palette, buttonStates()}`。UIController が渡す)。`isDirty(isCodeTyping)` (`@purity semi-pure-mutable`。11-e の導出値) / `askMark(options)` (未保存の印とボタンの状態を、操作の終わりに 1 回示すように頼む) / `askButtons()` (ボタンの状態だけを頼む) / `askButtonsNextFrame()` (次のフレームに頼む。INV-51) / `showAsked()` (列の終わりに、頼まれた物を示す。3.3)。責務: 未保存の印とパレットのボタンの状態を、操作の終わりに今の文書に合わせることだけ。UIController の `_isDocumentDirty`・`_refreshDirtyMark` は、文書を開く処理が別のクラスに移るまで、これを呼ぶだけの入口として残す |
+| `UnsavedMark` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{turn, documents, orchestrator, blockEdit, codeEdit, topEditor, palette, buttonStates()}`。UIController が渡す)。`isDirty(isCodeTyping)` (`@purity semi-pure-mutable`。11-e の導出値) / `askMark(options)` (未保存の印とボタンの状態を、操作の終わりに 1 回示すように頼む) / `askButtons()` (ボタンの状態だけを頼む) / `askButtonsNextFrame()` (次のフレームに頼む。INV-51) / `showAsked()` (列の終わりに、頼まれた物を示す。3.3)。責務: 未保存の印とパレットのボタンの状態を、操作の終わりに今の文書に合わせることだけ |
 | `BlockClipboard` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{turn, blockEdit, palette, clipboard(), offerCopy(range), refreshDirtyMark(), updatePaletteStates(), toast(message)}`。UIController が渡す)。`listen()` (`copy` のイベント。INV-74 (4)) / `writeNow(text, copyEvent)` (押した時に書く。書けたら真) / `writeAsync(text)` / `pasteLink()` ([Paste link]。INV-69) / `endWait()` (待っている読み取りをやめる) / `isReading` (読み取りを待つ間だけ真) / `isSameLinkTarget(a, b)$` (`@purity pure`。INV-69 の待つ間の対象の比較)。責務: ブロックの原文とリンクを、クリップボードとやり取りすることだけ |
-| `ViewModeChrome` (Framework 層) | コンストラクタ `(elements, parts)` (`parts` は、ビューに従う部品 `{turn, isApple, codeEdit, codeCommands, documentIndex, documentFind, spellPanel}`)。`setViewMode(mode, metadata)` (`body` の class、上部バーのボタン、`#fileInfo`、`#editor`、始めの画面の文を切り替え、窓に知らせる。5.7) / `updateCodeTools(mode)` (目次とコマンドパレットを、コードの言語に合わせる。INV-91、INV-92) / `showCodeFileInfo(metadata)` (INV-89) / `showKeyHint(mode)` (5.7) / `showAffordance()` (FS-16)。責務: 画面の状態に合わせて、文書のまわりの飾りを切り替えることだけ。UIController の `setViewMode`・`showKeyHint`・`_showAffordance` は、文書を開く処理が別のクラスに移るまで、これを呼ぶだけの入口として残す |
+| `ViewModeChrome` (Framework 層) | コンストラクタ `(elements, parts)` (`parts` は、ビューに従う部品 `{turn, isApple, codeEdit, codeCommands, documentIndex, documentFind, spellPanel}`)。`setViewMode(mode, metadata)` (`body` の class、上部バーのボタン、`#fileInfo`、`#editor`、始めの画面の文を切り替え、窓に知らせる。5.7) / `updateCodeTools(mode)` (目次とコマンドパレットを、コードの言語に合わせる。INV-91、INV-92) / `showCodeFileInfo(metadata)` (INV-89) / `showKeyHint(mode)` (5.7) / `showAffordance()` (FS-16)。責務: 画面の状態に合わせて、文書のまわりの飾りを切り替えることだけ |
 | `DocumentLifecycle` | `+session : DocumentSession` / `+location : DocumentLocation` / `+currentSaveOperationState : string` (読み取りだけ。`RunOneSave` の値) / `-_nextDocumentId : number` / `+documentOfFile(fileText, hasBom, lastModified, fileName, fileHandle) OpenedDocument` / `+reloadTarget() object\|null` / `+readFile(target, check) Promise` (`check(file)` は中身を読む前に呼ぶ確かめ。INV-18 (8)) / `+isStale(target) boolean` / `+documentOfReload(loaded) OpenedDocument` / `+documentOfPaste(bodyText) OpenedDocument` / `+takeDocument(next\|null) void` / `+noteFile() void` / `+save(event, steps) Promise` / `+finishSave(outcome) SaveResult\|null` |
 
 **実装で確定したメンバと決めごと (その場編集):**
@@ -3080,13 +3132,13 @@ classDiagram
 | `ModalController` (2026-10-29) | `setupModal(modal, closeTriggers, onHide?)`: `onHide` は、開いていたモーダルが閉じるたびに (ボタン・Esc・外の押下のどれでも)、フォーカスを戻した後に呼ぶ (INV-89 のダイアログが、閉じ方によらず答えるため) |
 | `ModalController` (2026-10-30) | 開いているモーダルの積み重ね (`openModals`)。`show` で積み、`hide` で外す。キーは一番上のモーダルだけが受ける (5.11。詳しい使い方の窓がヘルプの上に開くため)。Tab の対象に `details > summary` を含める (ヘルプの折りたたんだライセンス。HT-1。2026-10-31) |
 | `SourceFileRenderer` (2026-10-29、SC-27) | `render(file, fileHandle, isCurrent, text?)` (読んだ文字を受ける。無ければ `file.text()`) / `reload(isCurrent, readText?)` (開いたときの文字コードで読む関数を受ける。`readText` は、読んで確かめた後に呼び手の問い (INV-21) を行い、null を返せば何も描かずに null を返す) / `showText(text)` (同じファイルの別の文字を同じ所に描く。名前・大きさ・日時は保ち、行数は従う) / `retarget(file, fileHandle)` (保存の後: Reload が書いたファイルを読む。描き直さない。言語は変えない) / `highlightText(text, language)` (編集欄の色。highlight.js の HTML、無ければ null。INV-86) / モジュール関数 `languageOfFileName(fileName)` (EXT_TO_HLJS の言語か null)。highlight.js が遅れて届いたときの色付け (INV-81 (3)) は `#codeViewBody` があるときだけ |
-| `RendererOrchestrator` (2026-10-29、SC-27) | `renderCodeView(file, fileHandle, text?)` / `reloadCodeView(readText?, canReplace?)` / `showCodeText(text)` / `retargetCodeView(file, fileHandle)` (SourceFileRenderer へ渡すだけ) |
+| `RendererOrchestrator` (2026-10-29、SC-27) | `renderCodeView(file, fileHandle, text?)` / `reloadCodeView(readText?, canReplace?)` / `createCodeViewCheck()` (今のコードビューがまだ見えているかを答える関数を返す。Reload は、読んだ後、尋ねる前に見る。INV-21) / `showCodeText(text)` / `retargetCodeView(file, fileHandle)` (SourceFileRenderer へ渡すだけ) |
 | `CodeDocument` (Entity、不変の値。2026-10-29) | `fromDecoded({fileName, lastModified, text, encoding, hasBom, lineEndingMode, fileBytes, diskBytes})` (静的。文字を LF にして文字と基準に入れる。`keep` なら元の行と改行を持つ。`diskBytes` は読んだファイルのバイト列で、INV-111 の基準。無ければ null) / `isDirty()` / `withText(text)` / `withSaveEncoding(choice)` (`"original"`) / `withReloaded(text, lastModified, hasBom, fileBytes, diskBytes)` (文字コードと改行の扱いは保つ) / `withSaved(text, fileName, lastModified, encoding, fileBytes, diskBytes)` (大きさは書いたバイト数 (NE-32)。`diskBytes` は書いたバイト列で、次の比べの基準 (INV-111)。別の文字コードで書いたらその文字コードにし、BOM なし、覚えた答えを消す。`keep` は書いた文字を新しい元にする) / `toBytes(text, encoding)` → `{bytes, unencodableLines}` (`@purity semi-pure-immutable`: 逆引きの表をモジュールに持つ)。ほかは `@purity pure`。モジュール関数 `singleLineEnding(counts)` (1 種類の改行。無ければ LF)。fileHandle とブラウザの型は持たない (AT-STA の Entity の検査の対象) |
 | `CodeEditHistory` (2026-10-29) | コンストラクタ `({limit = 30, pauseMs = 1000, now})` (`now` は時計で、無ければ投げる。CodeEditController が `CONFIG.edit.undoMaxSteps` と `CONFIG.codeEdit.undoPauseMs` と単調時計 `performance.now` を渡す。経過時間を壁時計で測らない。2026-12-17、RVF-56)。`reset(text, selStart, selEnd)` / `recordTyping(...)` / `recordOperation(...)` / `noteCaretMove()` / `canUndo()` / `canRedo()` (`@purity semi-pure-mutable`) / `undo()` / `redo()` (→ `{text, selStart, selEnd}` か null)。閉じた手順は差分 `{at, removed, inserted}` だけを持つ (共通の前と後ろを除く。線形)。開いている打つ手順は、その前の文字を持ち、閉じるときに差分にする。上限は手順が閉じるときに当てる。DOM と CONFIG を使わない (INV-88) |
 | `textEncoding.ts` (2026-10-29) | `TEXT_ENCODINGS` / `detectBom(bytes)` / `decodeFileBytes(bytes)` → `{text, encoding, hasBom, valid}` / `decodeAs(bytes, encoding)` / `buildReverseTable(encoding)` (試験も使う) / `encodeText(text, encoding, hasBom)` → `{bytes, unencodableLines}` (`@purity semi-pure-immutable`) / `countLineEndings(text)` → `{crlf, lf, cr}` / `hasMixedLineEndings(counts)` / `lineEndingsOf(text)` / `majorityLineEnding(counts)` (最も多い改行。同数なら LF、CRLF、CR の順で選ぶ。`detectLineEnding`・`singleLineEnding`・`applyLineEndings` が使う) / `applyLineEndings(lfText, mode, original)`。逆引きの表を作って持つ内部の関数だけ `non-pure`、ほかは `@purity pure`。5.19.2・5.19.3 |
 | `indentText.ts` / `jsonFold.ts` / `codeOutline.ts` (2026-10-29) | `inferIndentUnit(text, fallback)` / `indentLines(text, start, end, unit)` / `outdentLines(...)` → `{text, start, end}` / `leadingIndentAt(text, offset)`。`foldJsonOnce(text)` / `unfoldJsonOnce(text, unit)` → `{text, changed}` か `{error: "invalid"}`。`hasCodeOutline(language)` / `buildCodeOutline(text, language)` → `{line, level, label}[]` (行は 0 から)。すべて `@purity pure` (5.19.7〜5.19.9) |
 | `hiddenChars.ts` / `hiddenCharMarks.ts` (2026-10-30。INV-101) | `findHiddenRuns(text, {textStart})` → `[{start, end, label}]` / `countHiddenRuns(text)` / `hiddenRunLabel(codePoints)` / `flagTagLength(text, i)` (INV-101 (2) (b) の旗の長さ。InvisibleCharOverlay も使う) / `canHoldHiddenChars(text)` (すべて `@purity pure`。5.21.1・5.21.2)。`markHiddenChars(root, {skip, textStart})` / `unmarkHiddenChars(root)` (印の要素は作ったものを参照で知る。文書が書いた同じ class の `span` は印として扱わない。5.21.4)。`MarkdownRenderer` は `markHiddenChars(root)` / `unmarkHiddenChars(root)` を持ち (付けない所を除く)、`TableCellEditor` がセルを開く前と閉じた後、その場で書いた後に使う。`SourceFileRenderer` はコードの行を描くたびに付ける |
-| `fileOpenChecks.ts` (2026-10-30。INV-18) | ファイルを開くときの確かめ (ドロップと Reload で共に使う)。`classifyDroppedFile(fileName, fileSize)` → `"tooLarge"` / `"markdown"` / `"code"` / `"notAllowed"` (`@purity semi-pure-immutable`。5.4 の判定の規則) / `checkFileToOpen(file)` (読む前。大きさと名前。断れば `FileRefusal` を投げ、ほかは開き方を返す。`@purity semi-pure-immutable`) / `checkTextToOpen(text)` (読み解いた後。U+0000 があれば `FileRefusal("binaryFile")` を投げ、ほかは同じ文字を返す。`@purity pure`)。UIController と `CodeEditController.read` が使う。alert は UIController の `_alertRefusal` が 1 か所で出す |
+| `fileOpenChecks.ts` (2026-10-30。INV-18) | ファイルを開くときの確かめ (ドロップと Reload で共に使う)。`classifyDroppedFile(fileName, fileSize)` → `"tooLarge"` / `"markdown"` / `"code"` / `"notAllowed"` (`@purity semi-pure-immutable`。5.4 の判定の規則) / `checkFileToOpen(file)` (読む前。大きさと名前。断れば `FileRefusal` を投げ、ほかは開き方を返す。`@purity semi-pure-immutable`) / `checkTextToOpen(text)` (読み解いた後。U+0000 があれば `FileRefusal("binaryFile")` を投げ、ほかは同じ文字を返す。`@purity pure`)。UIController と `CodeEditController.read` が使う。alert は `DocumentOpening._alertRefusal` が 1 か所で出す |
 | `nestingLimit.ts` (2026-12-20。INV-122・INV-123) | `createNestingLimiter({maxLevels, maxRereadChars, maxRereadTimes, maxShortRereadTimes})` → marked の拡張 (`@purity non-pure`。`Tokenizer.prototype.list` を替える。返す拡張は、読んでいる段の数を持つ)。動きは 5.13.1 |
 | `formulaLimits.ts` (2026-12-24。INV-138) | `limitedMacros(macros, formulaLength)` → KaTeX の設定 `macros` の写し (`@purity pure`)。数式の中で決めた命令だけが、足した字句を数える。`countElements(html)` → KaTeX の HTML の要素の数 (`@purity pure`)。`isTooLarge(elementCount, formulaLength)` → 要素が上限を超えるか (`@purity pure`)。定数は 2.2 の `PIECES_ALWAYS`・`PIECES_PER_CHARACTER`・`PIECES_PER_CELL`・`ELEMENTS_ALWAYS`・`ELEMENTS_PER_CHARACTER`。動きは 5.13.5 |
 | `longTextRules.ts` (2026-12-23。INV-136) | `takeRuns(rule, sets)` → 1 字ずつ取る選択を、続いた字を取る選択に替えた式 (`@purity pure`)。`useLongTextRules()` → なし (`@purity non-pure`。marked の表 `Lexer.rules` の 7 つの式を替える)。`BLOCK_SETS` / `INLINE_SETS` (替える式の名と、字の組)。動きは 5.13.2 |
@@ -3098,7 +3150,7 @@ classDiagram
 | `DiskChangeNotice` (UI 層。2026-12-12) | コンストラクタ `(win, doc, {target, check, notify})`。`win` の `focus` と `doc` の `visibilitychange` (`visible` の時) で `target()` (`{fileHandle, baselineBytes}` か null) を読み、`check.inspect` で比べ、`"changed"` で、同じ基準のバイト列とバージョン (大きさと更新日時) にまだ知らせていなければ `notify(target)` を呼ぶ。確かめは 1 度に 1 つ。読む間に `target()` のハンドルか基準のバイト列が変われば捨てる。読みの失敗は何もしない。DocumentSaving は `target` を、Markdown は `DocumentLifecycle.diskCheckTarget()`、コードは `CodeEditController.diskCheckTarget()` から作り (保存中は null)、`notify` で `showActionToast(diskChanged, diskChangedReload, …, diskChangedToastMs)` を出す。[Reload] は、その時の `diskCheckTarget()` がトーストの `target` と同じハンドルと基準のバイト列の時だけ `reloadDocument` を呼ぶ (INV-112 (6)) |
 | `CodeEditor` (UI 層。2026-10-29) | コンストラクタ `(previewEl, host, {isApple})`。`host` = `CodeEditorHost` `{highlight(text) → string\|null, canFold(), onFold(direction), onTextChanged(text), onTextSettled()}` (CodeEditController)。`start(text, history)` / `stop()` → 編集した文字 / `isActive()` / `text()` / `input` / `canUndo()` / `canRedo()` / `undo()` / `redo()` / `setText(text, selStart, selEnd)` (操作 1 回) / `select(start, end)` と `moveCaretToLine(line)` (フォーカスを移さない。Undo の区切り) / `linePlace(line)` と `placeOf(offset)` → `{element, offset}` (`ScrollMemento.scrollTargetTo` 用) / `rangeOf(start, end)` → 色の層の上の `Range` か null (打つのが止まるのを待つ間は null)。5.19.5・5.19.7 **(2026-12-20)** `plainReason`: 色なしの理由 (`"length"`・`"slow"`・`"longLine"`) か null (INV-130 (8))。`rangeOf` は、`"longLine"` の間も透明な層の範囲を返す (INV-130 (6))。**(2026-12-21)** `"length"` と `"slow"` の間は、一致の文字だけを層に置いて、その範囲を返す (INV-86 (2)) |
 | `CodeCommandPalette` (UI 層。2026-10-29) | コンストラクタ `({button, box}, host, labels, {isApple})`。`host` = `{runCommand(command)}`、`labels` = `CONFIG.messages.codeCommands`。`isShown()` / `setAvailable(isAvailable)` (偽: ボタンを無効にし、閉じる) / `toggle()` / `show()` / `hide({restoreFocus})`。開いている間だけ document の `pointerdown` (capture) と window の `resize` を聞く (INV-92 (5)) |
-| `CodeEditController` (UI 層。2026-10-29) | コンストラクタ `(fileAccess, dialog, host, oneSave, {createEditor, highlight, now})` (`oneSave` は `RunOneSave`。`createEditor` が無ければコード編集モードは無い)。`host` = `CodeEditHost` `{toast(message), offerDownload(offer) (INV-108), confirmOverwrite({reason, baselineTime, diskTime}) (INV-111), codeFileSaved(file, fileHandle), reopenAsMarkdown(file, fileHandle), codeEditModeChanged(isEditing), showCodeText(text, isEdited), codeTextChanged(), codeTextSettled()}` (UIController)。読む: `read(file)` → `CodeDocument\|null` (null はダイアログの Cancel。読み解いた文字に U+0000 があれば、`checkTextToOpen` の `FileRefusal` を投げる。alert は呼んだ UIController の `_alertRefusal` が出す。INV-18 (5)) / `prepareDocument(document\|null, place)` → `NewCodeDocument` (履歴と保存先を付けて作る。今の文書は変えない) / `takeDocument(next)` (代入だけで替える。5.14.11) / `letEditorGo()` (11-h の `codeDocumentReplaced`。前の文書の編集欄を終える) / `noteFile()` (INV-79) / `close()` (文書無しに替えて、編集欄を終える) / `createReloadReader()` → `{readText(file), isCurrent(), canReplace(), next()}` (`canReplace()` は、開始の後に、別の文書が来ず、保存が始まりも終わりもしていなければ真。INV-21 (14-d)。`next()` は、読み終えて作った文書。古くなっていれば null)。保存: `save()` / `saveAs()` / `isSaving()`。編集: `toggleEdit()` / `leaveEdit()` / `isEditing()` / `editor` / `undo()` / `redo()` / `canUndo()` / `canRedo()` / `fold(direction)`。問い: `hasDocument()` / `document` / `fileName()` / `currentText()` / `shownText()` / `isDirty()` / `fileInfo()` / `language()` / `isJson()`。文書の世代 (`_generation`。開く・閉じる・Reload で増える) で、終わった保存と Reload が別の文書を変えないようにする **(2026-12-21)** `tellColorsOff(message)`: 編集欄に色が無いことのトーストを文書ごとに 1 回だけ出し、「もう知らせた」を覚える唯一の所。null は、表示がもう知らせたので覚えるだけ、の意味で、編集の始まりに `isColoringGivenUp` が真のとき、自分の知らせの前に渡す (INV-130 (5)) |
+| `CodeEditController` (UI 層。2026-10-29) | コンストラクタ `(fileAccess, dialog, host, oneSave, {createEditor, highlight, now})` (`oneSave` は `RunOneSave`。`createEditor` が無ければコード編集モードは無い)。`host` = `CodeEditHost` `{toast(message), offerDownload(offer) (INV-108), confirmOverwrite({reason, baselineTime, diskTime}) (INV-111), codeFileSaved(file, fileHandle), reopenAsMarkdown(file, fileHandle), codeEditModeChanged(isEditing), showCodeText(text, isEdited), codeTextChanged(), codeTextSettled()}` (UIController)。読む: `read(file)` → `CodeDocument\|null` (null はダイアログの Cancel。読み解いた文字に U+0000 があれば、`checkTextToOpen` の `FileRefusal` を投げる。alert は呼んだ `DocumentOpening._alertRefusal` が出す。INV-18 (5)) / `prepareDocument(document\|null, place)` → `NewCodeDocument` (履歴と保存先を付けて作る。今の文書は変えない) / `takeDocument(next)` (代入だけで替える。5.14.11) / `letEditorGo()` (11-h の `codeDocumentReplaced`。前の文書の編集欄を終える) / `noteFile()` (INV-79) / `close()` (文書無しに替えて、編集欄を終える) / `createReloadReader()` → `{readText(file), isCurrent(), canReplace(), next()}` (`canReplace()` は、開始の後に、別の文書が来ず、保存が始まりも終わりもしていなければ真。INV-21 (14-d)。`next()` は、読み終えて作った文書。古くなっていれば null)。保存: `save()` / `saveAs()` / `isSaving()`。編集: `toggleEdit()` / `leaveEdit()` / `isEditing()` / `editor` / `undo()` / `redo()` / `canUndo()` / `canRedo()` / `fold(direction)`。問い: `hasDocument()` / `document` / `fileName()` / `currentText()` / `shownText()` / `isDirty()` / `fileInfo()` / `language()` / `isJson()`。文書の世代 (`_generation`。開く・閉じる・Reload で増える) で、終わった保存と Reload が別の文書を変えないようにする **(2026-12-21)** `tellColorsOff(message)`: 編集欄に色が無いことのトーストを文書ごとに 1 回だけ出し、「もう知らせた」を覚える唯一の所。null は、表示がもう知らせたので覚えるだけ、の意味で、編集の始まりに `isColoringGivenUp` が真のとき、自分の知らせの前に渡す (INV-130 (5)) |
 
 **要素の一覧 (2026-12-22 追記):** `src/js/classes/` のクラスの層・責務・親の ID を、次の表に置く。公開面は、上のクラス図と、この節の「既存クラスに追加するメンバ」「新しいクラスとインターフェース」の表に置く。層の色は 3.1 の凡例と同じである。層の列は、依存の向きの試験 AT-LAY が読む (5.16.7)。
 
@@ -3162,6 +3214,8 @@ classDiagram
 | `PdfOutput` | Framework | 選んだ紙で、ブラウザの印刷の窓を開く | INV-116 |
 | `PrintTitle` | Framework | 印刷の間、題をファイルの名前にする | INV-116 |
 | `DocumentFind` | Framework | 文書を検索し、置き換える | SC-26 |
+| `DocumentChange` | Framework | 今の文書を新しい文書に、5.14.11 の 3 つの段で替える | SC-09, SC-10, INV-55 |
+| `DocumentOpening` | Framework | 文書を開く・読み直す・消す道ごとに、読んで確かめ、尋ね、段を用意する | SC-07, SC-09, SC-10, INV-21, INV-55 |
 | `DocumentSaving` | Framework | 保存の押下から知らせまでの、画面側の手順を進める | SC-23, INV-111 |
 | `EditPalette` | Framework | 編集パレットを出す | SC-23 |
 | `FileRefusal` | Framework | ファイルを断る理由を運ぶ | INV-18 |
@@ -3283,7 +3337,7 @@ classDiagram
 6. 1 回の `run` の仕事は 100 件まで。超えたら残りを捨て、捨てた仕事の `failed` を動かし、例外を投げる。`failed` が入れる仕事と、終わりの受け手が入れる仕事は、別に 20 件ずつまで動く。`failed` が入れた仕事が 20 件を超えた時は、捨てるだけで、その `failed` は動かさない。編集・検索・パレット・コードビューの単体の試験 (2026-12-23、約 2 万回の `run`) で測ると、1 回の `run` の仕事は多くても 17 件だった。よって、100 件に達するのはプログラムの誤りだけと見る。
 7. 遷移の途中に別の遷移を直接始めたら、`transit` が例外を投げる。遷移の途中に表示の値を尋ねたら、`checkBetweenTransitions` が例外を投げる。
 
-試験は AT-EVQ (`EventTurn.test.ts`)。main.ts は、画面の列を 1 つだけ作り、UIController と、編集・検索・パレットの部品に渡す。これらの部品は、ブラウザに渡す受け手をすべて `EventTurn.entry` で包む (AT-EVQ-22)。11-c・11-d・11-f・11-h・11-k・11-l・11-n・11-o は、出来事を列で受ける。11-g と 11-j は、画面の列ではなく、`LibraryLoader` と `BackgroundTask` のそれぞれが持つ列を使う (11-g と 11-j の注)。11-i は、描画の Promise をその場で返すので、列に入れず、呼び出し側が 1 つの仕事の中で直接に呼ぶ。`RendererOrchestrator` は 11-i の遷移を `transit` で動かすので、ほかの遷移の途中で呼べば例外になる (11-c の `startEmptyDocument` は、遷移の後の仕事として呼ぶ)。UnsavedMark は、未保存の印とボタンの状態を、終わりの受け手で 1 回だけ出す (操作の途中では「出す必要がある」とだけ覚える)。
+試験は AT-EVQ (`EventTurn.test.ts`)。main.ts は、画面の列を 1 つだけ作り、UIController と、編集・検索・パレットの部品に渡す。これらの部品は、ブラウザに渡す受け手をすべて `EventTurn.entry` で包む (AT-EVQ-22)。AT-EVQ-27 (`turnReach.test.ts`) は、`src/js` の全部のファイルの呼び出しを名前と型でつなぎ、列の外の所 (`await` の後、タイマー、Promise の続き、ブラウザの受け手、部品のコンストラクタ、自分の列を持つクラス) から、`EventTurn.add`・`UnsavedMark.askMark`・`UnsavedMark.askButtons` に届く道を見つけると落ちる。列の外から呼ばれるメソッドは、自分で `run` に入る。11-c・11-d・11-f・11-h・11-k・11-l・11-n・11-o は、出来事を列で受ける。11-g と 11-j は、画面の列ではなく、`LibraryLoader` と `BackgroundTask` のそれぞれが持つ列を使う (11-g と 11-j の注)。11-i は、描画の Promise をその場で返すので、列に入れず、呼び出し側が 1 つの仕事の中で直接に呼ぶ。`RendererOrchestrator` は 11-i の遷移を `transit` で動かすので、ほかの遷移の途中で呼べば例外になる (11-c の `startEmptyDocument` は、遷移の後の仕事として呼ぶ)。UnsavedMark は、未保存の印とボタンの状態を、終わりの受け手で 1 回だけ出す (操作の途中では「出す必要がある」とだけ覚える)。
 
 **11-c ブロック編集のステートマシン**
 
@@ -3825,6 +3879,7 @@ stateDiagram-v2
     viewing --> editing : editToggled if canEdit
     editing --> viewing : editToggled
     editing --> viewing : reloadStarted
+    viewing --> viewing : reloadArrived
     editing --> viewing : codeDocumentReplaced
     editing --> viewing : codePaletteShowFailed
     editing --> editing : undoRequested
@@ -3836,6 +3891,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | editToggled ([Edit] / `e`。`toggleEdit`) | [canEdit] → editing / dropViewFolds, startEditor, showCodePalette (ガードが偽なら変化しない)・[else] — | → viewing / keepEditedText, stopEditor, drawView, hideCodePalette |
 | reloadStarted (Reload。ファイルを読んで確かめ、INV-21 の確認の後。`stopEditing`) | — | → viewing / keepEditedText, stopEditor, hideCodePalette |
+| reloadArrived (Reload。読んだ文字が文書に取って代わる直前。5.14.11、INV-21) | → viewing | — |
 | codeDocumentReplaced (`letEditorGo`。新しい文書か、文書無しが、もう取って代わった後 (5.14.11)) | — | → viewing / stopEditor, hideCodePalette |
 | codePaletteShowFailed (パレットを出す仕事が例外を投げた。11-f。`leaveWithoutPalette`) | — | → viewing / keepEditedText, stopEditor, drawView, hideCodePalette |
 | undoRequested (パレットの Undo、編集欄の外の Ctrl+Z。INV-88) | — | → editing / undoStep |
@@ -3849,11 +3905,12 @@ stateDiagram-v2
 
 - codeDocumentReplaced は、`takeDocument` の直後に起きる (5.14.11 の段 3)。その時、文書はもう新しい。だから、2 つの処理は 1 つが例外を投げても残りを行い、止められなかった編集欄は手放す (その編集欄に打った字が、新しい文書に入らない。台帳の RVF-97)。
 - reloadStarted は表示を描かない。Reload が読み直した文字で描く (INV-85 (3)。レビュー 1 回目の L5)。reloadStarted は読んで確かめた後なので、読めない・断るときはここに来ない (コード編集モードが続く)。その後に失敗したときは、UIController が `showDocumentText` で今の文書の文字を描き直す。
+- reloadArrived は、読んだ文字が文書に取って代わる直前に起きる。色を待つ間に利用者がまた編集を始めていたら (`editing`)、受け取らず、Reload は何も替えずに止まり、トーストで知らせる (INV-21 (14-g)〜(14-i))。だから、打った文字も、編集欄のキーも失わない。表示の側 (`SourceFileRenderer.reload`) も、編集欄が見えていれば描かずに止まるので、これは 2 つ目の守りである。
 - 故障の扱い (2026-12-22 追記): 11-h の故障の出来事は、`codePaletteShowFailed` だけである。Reload の故障 (読めない・断る) は、`reloadStarted` の前に UIController が受ける (上の注)。`CodeEditController` は状態の変数を持たず、`CodeEditor` が動いているかで状態を決めるので、処理が例外を投げても、状態は画面と同じである。色付けの故障は、INV-127 と INV-130 が色なしの表示にして、状態を変えない。`keepEditedText` が例外を投げたら、続く処理は走らず、編集欄は開いたままである (INV-137 (5-a))。`editToggled` と `codePaletteShowFailed` のとき、例外は列の遷移の中で受け、処理の名と例外の名をコンソールに書く (例外の文は書かない。CON-03)。その出来事から生まれた仕事 (パレットの出し入れ) の例外は受けず、列が入口に投げる。`reloadStarted` のとき、列は例外を Reload の入口に投げ、UIController は Reload を止めて `messages.edit.reloadFailed` を出す。この時、編集欄は開いているので、`showDocumentText` は何も描かない。
 - 列と INV-137: 編集欄の文字は、出来事を列に入れる前に、変わったその場で文書へ入る (INV-137 (1))。`keepEditedText` は、それが失敗していた時の 2 つ目の守りである。`drawView` の例外は、`editing` へ戻すために、処理の中で受ける。`drawView` が例外を投げたら、`startEditor` と同じ処理で編集欄を戻し、`hideCodePalette` を行わないので、状態は `editing` のままである (INV-137 (6))。
 - 保存 (11-e) は、この状態を変えない (編集のまま保存できる。INV-90 (7))。
 - コード編集モードの間、11-c は `browsingPreview` のまま (11-c の注)。パレットは 11-f の `hidden` / `expanded` / `minimized` だけを通る (11-f の注)。
-- 試験: AT-CEM (`CodeEditController.stateMachine.test.ts`。6 つの交点のすべて、ガード、図と表の一致)。結合は AT-CEC-26・27・30、AT-UI-85・88・99。
+- 試験: AT-CEM (`CodeEditController.stateMachine.test.ts`。16 の交点のすべて、ガード、図と表の一致)。結合は AT-CEC-26・27・30、AT-UI-85・88・99。
 
 **11-i 閲覧の種類のステートマシン (2026-12-12、段階 F。段階 E の監査の候補 2・3)**
 
@@ -3886,6 +3943,8 @@ stateDiagram-v2
     code --> code : editRequested
     markdown --> markdown : fileSaveRequested
     code --> code : fileSaveRequested
+    markdown --> markdown : reloadRequested
+    code --> code : reloadRequested
     unrendered --> unrendered : textPasted
     unrendered --> unrendered : pagePressed
     unrendered --> unrendered : pageDoubleClicked
@@ -3902,19 +3961,20 @@ stateDiagram-v2
 | renderRequested ([Light] / [Dark] / `l` / `d`。5.8) | → unrendered / startDocumentFromTopEditor | → markdown / renderTopEditor | → code / changeCodeTheme |
 | editRequested ([Edit] / `e`。INV-31、INV-85) | → unrendered / startEditing | → markdown / toggleEditMode | → code / toggleCodeEditMode |
 | fileSaveRequested ([Save]、主 + S、主 + Shift + S、パレットの Save / Save as。INV-33、INV-58) | — | → markdown / saveMarkdown | → code / saveCode |
+| reloadRequested ([Reload]、`r`、変わったファイルのトーストの [Reload]。5.8、INV-112 (6)) | — | → markdown / reloadMarkdownFile | → code / reloadCodeFile |
 | textPasted (`paste` の事象、起動の前のペースト。INV-81 (4)) | → unrendered / startPastedDocument | — | — |
 | pagePressed (プレビューの `click`) | → unrendered / focusTopEditor | — | — |
 | pageDoubleClicked (プレビューのマウスのダブルクリック。INV-31、INV-57) | → unrendered / startEmptyDocument | → markdown / openDoubleClicked | — |
 
-- 交点は 33。上の 4 行は、行き先が今の状態に依らず、出来事だけで決まり、`—` は無い。下の 7 行は入力 (5.11) で、状態を変えず、その種類での意味を 1 つの処理で書く。`—` は、その種類では意味が無く、ブラウザか次の部品に任せる。ガードは無い。
+- 交点は 36。上の 4 行は、行き先が今の状態に依らず、出来事だけで決まり、`—` は無い。下の 8 行は入力 (5.11) で、状態を変えず、その種類での意味を 1 つの処理で書く。`—` は、その種類では意味が無く、ブラウザか次の部品に任せる。ガードは無い。
 - 処理: `setReloadMark` は画像の読み直しの印を決める (Reload なら新しい印、ほかは無し。INV-110)。`clearReloadMark` は印を無しにする (INV-110 (5))。`keepTextAndTheme` は本文を `ApplicationState` に入れ、テーマを `requestTheme` で頼み (11-m)、Reload でなければ、ほかの文書から来た印を付ける (INV-120 (2))。`keepEmptyText` は空の本文を入れる。`renderAll` は全体の描画 (5.14.4)。`clearDocument` は Markdown の文書を捨てる (モデル、Undo と Redo の記録、待っている部分の描画。世代を進める。INV-47)。`applyCodeTheme` は `CONFIG.codeView.defaultTheme` を `requestTheme` で頼む (11-m、FS-06)。`renderCodeFile` は `SourceFileRenderer.render` でコードビューを描く。`settleCodeView` は、色を付けずに描いたとき highlight.js へ `libraryRequested` を送る (11-g)。`resetImageConsent` は外部の画像の同意を取り消す (INV-43)。`destroyCodeView` は `SourceFileRenderer.destroy`。
-- 入力の処理 (`startScroll`・`startDocumentFromTopEditor`・`renderTopEditor`・`changeCodeTheme`・`startEditing`・`toggleEditMode`・`toggleCodeEditMode`・`saveMarkdown`・`saveCode`・`startPastedDocument`・`focusTopEditor`・`startEmptyDocument`・`openDoubleClicked`) は、UIController が行う。`takeInput(name, press, run)` は、遷移の後に、処理の名を `run` に渡す (処理が、ほかの部品と、この表の別の出来事を動かすため)。
+- 入力の処理 (`startScroll`・`startDocumentFromTopEditor`・`renderTopEditor`・`changeCodeTheme`・`startEditing`・`toggleEditMode`・`toggleCodeEditMode`・`saveMarkdown`・`saveCode`・`reloadMarkdownFile`・`reloadCodeFile`・`startPastedDocument`・`focusTopEditor`・`startEmptyDocument`・`openDoubleClicked`) は、UIController が行う。`takeInput(name, press, run)` は、遷移の後に、処理の名を `run` に渡す (処理が、ほかの部品と、この表の別の出来事を動かすため)。
 - 順序: `_dispatchView` は、状態を次の状態に変えてから、処理を表の順に行う。間に `await` は無い。`settleCodeView` だけは、`renderCodeFile` の描画が終わった後に行う。
-- 状態を変えない呼び出し: テーマの切り替え (`l` / `d`。Markdown は `reRender`、コードビューは `requestTheme`)、コードビューの Reload (`reloadCodeView`)、新しいタブ (`n`)、断ったドロップ (大きさの上限を超える、ファイルの種類の表に無い、U+0000 を含む。INV-11、INV-18) は表に載せない (この表の出来事ではない)。
+- 状態を変えない呼び出し: テーマの切り替え (`l` / `d`。Markdown は `reRender`、コードビューは `requestTheme`)、新しいタブ (`n`)、断ったドロップ (大きさの上限を超える、ファイルの種類の表に無い、U+0000 を含む。INV-11、INV-18) は表に載せない (この表の出来事ではない)。
 - コードビューの中のコード編集モード (INV-85) は `code` のまま。その出入りは 11-h で決める (2026-10-29)。
 - UI から届かない交点 (例: `code` × emptyDocumentRequested) も、メソッドを直接呼べば表のとおりに動く。
 - 実装: この表を `viewStateMachine` というデータとして持つ。`_currentViewState` を書くのは、`constructor` と `_dispatchView` だけである。`_dispatchView` は遷移を `EventTurn.transit` で動かし、ほかの遷移の途中なら例外を投げる (「イベントの列」)。
-- 試験: AT-VSM (`RendererOrchestrator.viewStateMachine.test.ts`。12 の交点のすべて、`_currentViewState` を書く所が 2 つだけ、コードの表と仕様の図の一致。仕様の表・原本との一致は AT-MRO-03〜05)。
+- 試験: AT-VSM (`RendererOrchestrator.viewStateMachine.test.ts`。36 の交点のすべて、`_currentViewState` を書く所が 2 つだけ、コードの表と仕様の図の一致。仕様の表・原本との一致は AT-MRO-03〜05)。
 
 **11-j 裏の仕事のステートマシン (2026-12-20、INV-127・INV-128)**
 
@@ -4089,7 +4149,7 @@ stateDiagram-v2
 - 故障の扱い: 11-m は故障の出来事を持たない。処理は `body` の class を変えるだけで、ファイル・通信・ライブラリを待たない。
 - 画面の配色と状態は、いつも同じである。`applyTheme` を呼ぶのは `requestTheme` だけで、`SourceFileRenderer` は配色を変えない。
 - 後から頼んだ配色が残る:
-  - (1) 利用者がファイルをドロップした後、読み終わる前に `l`・`d`・[Light]・[Dark] を押した場合、システムは、最後に押した配色でそのファイルを開くこと (`UIController._chosenTheme`。INV-08 (1))。
+  - (1) 利用者がファイルをドロップした後、読み終わる前に `l`・`d`・[Light]・[Dark] を押した場合、システムは、最後に押した配色でそのファイルを開くこと (`DocumentOpening._chosenTheme`。INV-08 (1))。
   - (1-a) 読み終わる前に利用者が別のファイルをドロップした場合、システムは、それぞれのファイルについて、そのドロップの後に押した配色だけを使うこと。
   - (2) 利用者が Reload の後、読み終わる前に配色を変えた場合、システムは、変えた配色で描くこと。
   - (3) 利用者が [Clear] を押したとき、システムは、読んでいるファイルのために押した配色を忘れること。
@@ -4227,6 +4287,8 @@ stateDiagram-v2
 sequenceDiagram
     participant User
     participant UIController
+    participant DocumentOpening
+    participant DocumentChange
     participant DocumentLifecycle
     participant RendererOrchestrator
     participant ScrollMemento
@@ -4238,16 +4300,18 @@ sequenceDiagram
     User->>UIController : Ctrl+V (paste text)
     UIController->>RendererOrchestrator : takeInput("textPasted") (11-i: the start screen takes it)
     RendererOrchestrator->>UIController : startPastedDocument (the top box is empty: canPasteStartDocument)
-    UIController->>UIController : unwrapMarkdown(normalizeLineEndings(text))
-    UIController->>DocumentLifecycle : documentOfPaste(body)
-    UIController->>RendererOrchestrator : prepareDocument(body, documentId)
-    UIController->>RendererOrchestrator : takeDocument(next)
-    UIController->>DocumentLifecycle : takeDocument(next), right after it (one step, 5.14.11)
-    UIController->>UIController : editor.value = body
-    UIController->>RendererOrchestrator : loadMarkdown(body, systemTheme)
+    UIController->>DocumentOpening : openPastedDocument(text, theme, true)
+    DocumentOpening->>DocumentOpening : unwrapMarkdown(normalizeLineEndings(text))
+    DocumentOpening->>DocumentLifecycle : documentOfPaste(body)
+    DocumentOpening->>RendererOrchestrator : prepareDocument(body, documentId)
+    DocumentOpening->>DocumentChange : changeDocument: the three stages (5.14.11)
+    DocumentChange->>RendererOrchestrator : takeDocument(next)
+    DocumentChange->>DocumentLifecycle : takeDocument(next), right after it (one step, 5.14.11)
+    DocumentOpening->>DocumentOpening : editor.value = body
+    DocumentOpening->>RendererOrchestrator : loadMarkdown(body, systemTheme)
     RendererOrchestrator->>RendererOrchestrator : _dispatchView("markdownLoadRequested") (11-i), requestTheme(theme) (11-m)
     RendererOrchestrator->>RendererOrchestrator : renderAll() (new model, empty Undo and Redo records, enqueue _renderFull)
-    UIController->>UIController : setViewMode("markdown"), showKeyHint("markdown")
+    DocumentOpening->>DocumentOpening : setViewMode("markdown"), showKeyHint("markdown")
     Note over RendererOrchestrator,PlantUMLRenderer : _renderFull, in the render queue
     RendererOrchestrator->>ScrollMemento : save(), watchUserMoves() (INV-78)
     RendererOrchestrator->>MarkdownRenderer : renderBlocks(model)
@@ -4279,6 +4343,8 @@ sequenceDiagram
 sequenceDiagram
     participant User
     participant UIController
+    participant DocumentOpening
+    participant DocumentChange
     participant BlockEditController
     participant DocumentLifecycle
     participant RendererOrchestrator
@@ -4288,30 +4354,32 @@ sequenceDiagram
 
     User->>UIController : Drop non-.md file
     UIController->>UIController : requestDroppedHandle(item) (getAsFileSystemHandle, sync, before await. CON-01)
-    UIController->>UIController : checkFileToOpen(file) (fileOpenChecks.ts: classifyDroppedFile, size, then the file-types table. 5.4)
+    UIController->>DocumentOpening : openDroppedFile(file, handlePromise)
+    DocumentOpening->>DocumentOpening : checkFileToOpen(file) (fileOpenChecks.ts: classifyDroppedFile, size, then the file-types table. 5.4)
     opt tooLarge or notAllowed (FileRefusal)
-        UIController->>User : alert by _alertRefusal (nothing changes)
+        DocumentOpening->>User : alert by _alertRefusal (nothing changes)
     end
-    UIController->>CodeEditController : read(file)
+    DocumentOpening->>CodeEditController : read(file)
     CodeEditController->>CodeEditController : decodeFileBytes(bytes), checkTextToOpen(text), countLineEndings(text)
     opt the decoded text holds U+0000 (INV-18 (5))
-        CodeEditController-->>UIController : throw FileRefusal("binaryFile")
-        UIController->>User : alert binaryFile by _alertRefusal (no dialog, nothing changes)
+        CodeEditController-->>DocumentOpening : throw FileRefusal("binaryFile")
+        DocumentOpening->>User : alert binaryFile by _alertRefusal (no dialog, nothing changes)
     end
     opt not valid UTF-8 or mixed line endings (INV-89)
         CodeEditController->>User : open dialog (#codeOpenModal)
         User-->>CodeEditController : encoding and line endings (Cancel: null, nothing changes)
         CodeEditController->>CodeEditController : checkTextToOpen(text) again when another encoding was chosen
     end
-    CodeEditController-->>UIController : CodeDocument
-    UIController->>UIController : await handlePromise
-    UIController->>UIController : reject while saving (INV-54), confirm if unsaved (INV-21)
-    UIController->>CodeEditController : prepareDocument(document, place)
-    UIController->>UIController : _takeDocument: no Markdown document, the new code document (one step, 5.14.11)
-    UIController->>BlockEditController : dispatch("viewSwitchedToCode") (11-c)
-    UIController->>CodeEditController : letEditorGo() (11-h), noteFile()
-    UIController->>UIController : editor.value = "" (RTC2-07)
-    UIController->>RendererOrchestrator : renderCodeView(file, fileHandle, document.text)
+    CodeEditController-->>DocumentOpening : CodeDocument
+    DocumentOpening->>DocumentOpening : await handlePromise
+    DocumentOpening->>DocumentOpening : reject while saving (INV-54), confirm if unsaved (INV-21)
+    DocumentOpening->>CodeEditController : prepareDocument(document, place)
+    DocumentOpening->>DocumentChange : changeDocument: the three stages (5.14.11)
+    DocumentChange->>DocumentChange : _takeDocument: no Markdown document, the new code document (one step)
+    DocumentOpening->>BlockEditController : dispatch("viewSwitchedToCode") (11-c)
+    DocumentOpening->>CodeEditController : letEditorGo() (11-h), noteFile()
+    DocumentOpening->>DocumentOpening : editor.value = "" (RTC2-07)
+    DocumentOpening->>RendererOrchestrator : renderCodeView(file, fileHandle, document.text)
     RendererOrchestrator->>RendererOrchestrator : _dispatchView("codeViewRequested") (11-i), clearDocument()
     RendererOrchestrator->>RendererOrchestrator : requestTheme("dark") (11-m)
     RendererOrchestrator->>SourceFileRenderer : render(file, fileHandle, "dark", isCurrent)
@@ -4325,12 +4393,12 @@ sequenceDiagram
         SourceFileRenderer-->>RendererOrchestrator : CodeViewMeta
     end
     RendererOrchestrator->>RendererOrchestrator : _requestCodeViewLibraries() (shown plain: recolor() when highlight.js arrives)
-    RendererOrchestrator-->>UIController : CodeViewMeta or null
+    RendererOrchestrator-->>DocumentOpening : CodeViewMeta or null
     alt the file could not be read
-        UIController->>User : alert, back to the initial state
+        DocumentOpening->>User : alert, back to the initial state
     else CodeViewMeta
-        UIController->>UIController : setViewMode("code", metadata), showKeyHint("code")
-        UIController->>User : hidden characters: toast once (INV-101), marks in the code view (5.21)
+        DocumentOpening->>DocumentOpening : setViewMode("code", metadata), showKeyHint("code")
+        DocumentOpening->>User : hidden characters: toast once (INV-101), marks in the code view (5.21)
     end
 ```
 
@@ -4340,23 +4408,26 @@ sequenceDiagram
 sequenceDiagram
     participant User
     participant UIController
+    participant DocumentOpening
     participant RendererOrchestrator
     participant SourceFileRenderer
 
     User->>UIController : Press "r" or the Reload button
-    UIController->>UIController : reloadDocument(): isCodeViewActive()
-    UIController->>RendererOrchestrator : reloadCodeView(readText, canReplace)
+    UIController->>RendererOrchestrator : takeInput("reloadRequested") (11-i)
+    RendererOrchestrator->>UIController : reloadCodeFile (the code view)
+    UIController->>DocumentOpening : reloadCodeFile()
+    DocumentOpening->>RendererOrchestrator : reloadCodeView(readText, canReplace)
     RendererOrchestrator->>SourceFileRenderer : reload(isCurrent, readText)
     alt fileHandle is null
         SourceFileRenderer->>SourceFileRenderer : tellUser(reloadNoFileMsg if the browser gives handles, else reloadUnavailableMsg)
         SourceFileRenderer-->>RendererOrchestrator : null
     else fileHandle exists
-        SourceFileRenderer->>UIController : fileHandle.getFile(), readText(file)
-        Note over UIController : readText (INV-21 order of a drop): (2) the checks of a drop (INV-18 (8): name, size limit), decode in the opened encoding (INV-89 (6)), U+0000, (3) refuse while saving, (4) ask when unsaved, then stopEditing (reloadStarted)
+        SourceFileRenderer->>DocumentOpening : fileHandle.getFile(), readText(file)
+        Note over DocumentOpening : readText (INV-21 order of a drop): (2) the checks of a drop (INV-18 (8): name, size limit), decode in the opened encoding (INV-89 (6)), U+0000, (3) refuse while saving, (4) ask when unsaved, then stopEditing (reloadStarted)
         alt refused, saving, Cancel or another document came
-            UIController-->>SourceFileRenderer : throw FileRefusal, or null (nothing changes, edit mode goes on)
+            DocumentOpening-->>SourceFileRenderer : throw FileRefusal, or null (nothing changes, edit mode goes on)
         else OK
-            UIController-->>SourceFileRenderer : the decoded text
+            DocumentOpening-->>SourceFileRenderer : the decoded text
         end
         SourceFileRenderer->>SourceFileRenderer : Save scrollTop
         SourceFileRenderer->>SourceFileRenderer : Wait for highlight.js (as for a drop)
@@ -4365,16 +4436,16 @@ sequenceDiagram
         SourceFileRenderer->>SourceFileRenderer : Restore scrollTop
         SourceFileRenderer-->>RendererOrchestrator : CodeViewMeta (null when no longer current)
     end
-    RendererOrchestrator-->>UIController : CodeViewMeta or null
+    RendererOrchestrator-->>DocumentOpening : CodeViewMeta or null
     alt refused by the checks (INV-18 (8))
-        UIController->>User : Alert (fileDrop.messages, as for a drop). Nothing changes
+        DocumentOpening->>User : Alert (fileDrop.messages, as for a drop). Nothing changes
     else the file could not be read
-        UIController->>User : Toast (messages.edit.reloadFailed)
+        DocumentOpening->>User : Toast (messages.edit.reloadFailed)
     else a save started or finished meanwhile (INV-21 (14-d))
-        UIController->>User : The text of the document again, toast (savingInProgress or reloadCanceled)
+        DocumentOpening->>User : The text of the document again, toast (savingInProgress or reloadCanceled)
     else CodeViewMeta
-        UIController->>UIController : setViewMode("code", metadata)
-        UIController->>User : hidden characters: toast once (INV-101)
+        DocumentOpening->>DocumentOpening : setViewMode("code", metadata)
+        DocumentOpening->>User : hidden characters: toast once (INV-101)
     end
 ```
 
@@ -7660,7 +7731,7 @@ flowchart TD
 
 - `classifyDroppedFile(fileName, fileSize)` (`fileOpenChecks.ts` のモジュール関数、`@purity semi-pure-immutable`) は `"tooLarge"` / `"markdown"` / `"code"` / `"notAllowed"` を返す。大きさの上限を超えれば `"tooLarge"`。拡張子 (名前の最後の `.` から後ろを小文字にしたもの。`.` が無ければ空) で表を引き、無ければ名前の全体で引き、当たった行の開き方を返す。どちらにも無ければ `"notAllowed"`。中身を見る段 (旧 `"sniff"`) と、拡張子で断る段 (旧 `"binary"`) は無い。
 - 名前が `.` で始まるファイル (`.gitignore` など) は、名前の全体が拡張子になる (表の拡張子の行で当たる)。
-- U+0000 の確かめは、判定と読み込みの段で、読み解いた文字の全体に行う (INV-18 (5))。Markdown は 5.14.1 の読み方の後、コードは `CodeEditController.read(file)` の中の文字コードの読み取りの後で、開くダイアログより前 (ダイアログで別の文字コードを選んだら、読み直した文字にもう一度行う)。どちらも `checkTextToOpen` が `FileRefusal("binaryFile")` を投げ、UIController の `_alertRefusal` が alert を出す (`read` は断りを戻り値で返さない)。
+- U+0000 の確かめは、判定と読み込みの段で、読み解いた文字の全体に行う (INV-18 (5))。Markdown は 5.14.1 の読み方の後、コードは `CodeEditController.read(file)` の中の文字コードの読み取りの後で、開くダイアログより前 (ダイアログで別の文字コードを選んだら、読み直した文字にもう一度行う)。どちらも `checkTextToOpen` が `FileRefusal("binaryFile")` を投げ、`DocumentOpening._alertRefusal` が alert を出す (`read` は断りを戻り値で返さない)。
 - ペーストは、この判定を通らない (INV-18 (7))。
 - Reload (INV-18 (8)) も同じ確かめを通る。ドロップと Reload は、`fileOpenChecks.ts` のモジュール関数 `checkFileToOpen(file)` (読む前。名前と大きさ。`classifyDroppedFile` で判定し、`"tooLarge"` / `"notAllowed"` なら `FileRefusal` を投げ、ほかは開き方を返す) と `checkTextToOpen(text)` (読み解いた後。U+0000 があれば `FileRefusal("binaryFile")` を投げる) を共に使い、`FileRefusal` の `reason` (`CONFIG.fileDrop.messages` のキー) の alert を 1 か所 (`_alertRefusal`) で出す。Markdown の Reload は `documents.readFile(target, checkFileToOpen)` で読む前に確かめ、コードビューの Reload は `reloadCodeView(readText)` に渡す `readText` の中で確かめる。
 
@@ -7811,7 +7882,7 @@ document.addEventListener("drop", async (e) => {
 
 **(その場編集。2026-10-10 追記)** 判定の規則 (大きさと、ファイルの種類の表) は、モジュール関数 `classifyDroppedFile(fileName, fileSize)` (上の判定の規則。2026-10-30 に `"binary"` / `"sniff"` と `hasNullByte` を消した) に切り出す。2026-10-30 (beta3 のレビュー) に、`classifyDroppedFile`・`FileRefusal`・`checkFileToOpen`・`checkTextToOpen` を `UIController.ts` から `src/js/fileOpenChecks.ts` に移した (3.2)。ドロップのハンドラは、入出力、`alert`、INV-21 の順序 (取得 → 判定と読み込み → 保存中の拒否 → 確認 → 置き換え) だけを持つ。`.md` の読み込みでは、先頭 3 バイトで BOM を判定する (5.14.1)。
 
-**(コードの編集。2026-10-29 追記)** 種類が `"code"` のファイルは、判定と読み込みの段で `CodeEditController.read(file)` がバイト列を読み、文字コード・BOM・改行を読み取る。読んだ文字に U+0000 があれば、`read` は `checkTextToOpen` の `FileRefusal("binaryFile")` を投げ、UIController が `_alertRefusal` で alert を出して断る (ダイアログは出さない。INV-18 (5))。UTF-8 として読めないとき、または改行が混ざるときは開くダイアログを待ち (INV-89)、Cancel なら何もせずに終える。その後に保存中の拒否 (INV-54。コードの文書の保存中を含む) と未保存の確認 (INV-21。コードの文書の未保存を含む) を行い、OK なら、5.14.11 の 3 つの段で置き換え、`renderCodeView(file, fileHandle, document.text)` で描く (読んだ文字を渡す。SourceFileRenderer は `file.text()` を読まない)。ファイル情報は `ViewModeChrome.showCodeFileInfo` が文字コードと改行を足して書く (INV-89 (5))。
+**(コードの編集。2026-10-29 追記)** 種類が `"code"` のファイルは、判定と読み込みの段で `CodeEditController.read(file)` がバイト列を読み、文字コード・BOM・改行を読み取る。読んだ文字に U+0000 があれば、`read` は `checkTextToOpen` の `FileRefusal("binaryFile")` を投げ、`DocumentOpening._alertRefusal` が alert を出して断る (ダイアログは出さない。INV-18 (5))。UTF-8 として読めないとき、または改行が混ざるときは開くダイアログを待ち (INV-89)、Cancel なら何もせずに終える。その後に保存中の拒否 (INV-54。コードの文書の保存中を含む) と未保存の確認 (INV-21。コードの文書の未保存を含む) を行い、OK なら、5.14.11 の 3 つの段で置き換え、`renderCodeView(file, fileHandle, document.text)` で描く (読んだ文字を渡す。SourceFileRenderer は `file.text()` を読まない)。ファイル情報は `ViewModeChrome.showCodeFileInfo` が文字コードと改行を足して書く (INV-89 (5))。
 
 **(見えない文字。2026-10-30 追記)** Markdown もコードも、文書を表示した後に INV-101 の知らせ (トーストと印) を行う (5.21)。開くダイアログとは 1 つにしない。
 
@@ -8198,11 +8269,11 @@ _formatFileInfo(metadata) {
 | `d` キーまたは [Dark] (Markdown)           | `orchestrator.reRender('dark')`                           |
 | `r` キーまたは Reload (コードビュー)       | `orchestrator.reloadCodeView(readText)` (`readText` はドロップと同じ確かめをして読む。INV-18 (8)) |
 | `r` キーまたは Reload (Markdown)           | `documents.reloadTarget()` → `documents.readFile(target, checkFileToOpen)` → `checkTextToOpen` → `isStale`・保存中の拒否・未保存の確認 → `documents.documentOfReload(loaded)` を 5.14.11 の 3 つの段で今の文書にする → `loadMarkdown(body, theme, {isReload: true})` (INV-110) → 見えない文字のトースト (要fileHandle。INV-21 の Reload の順、INV-18 (8)、INV-101 (3)) |
-| `c` キーまたは Clear                       | `uiController.clearDocument()`                                  |
+| `c` キーまたは Clear                       | `opening.clearDocument()`                                       |
 
 設計根拠: hljs出力はCSSクラス (`hljs-keyword` 等) ベースであり、ライト/ダーク切替は `body.dark` のCSS切替のみで完結する。ファイル再読込・DOM再構築は不要。これによりコードビューの `l`/`d` は即時応答となる。
 
-**UIController.handleRender() メソッド (ボタンとキーボードの両方で使用):**
+**UIController.renderWithTheme() メソッド (ボタンとキーボードの両方で使用):**
 
 ```javascript
 renderWithTheme(theme) {
@@ -8219,67 +8290,71 @@ renderTopEditor: ({ theme }) => {
   if (this.topEditor.confirmIntoDocument()) return this.topEditor.renderIntoDocument(theme);
 },
 // unrendered: a new document when #editor has content (5.14.1)
-startDocumentFromTopEditor: ({ theme }) => this._startPastedDocument(this.elements.editor.value, theme),
+startDocumentFromTopEditor: ({ theme }) => this.opening.openPastedDocument(this.elements.editor.value, theme),
 ```
 
-`TopEditor.renderIntoDocument(theme)` は、11-c の `fullRenderRequested` で開いている編集欄を確定し、`#editor` の文字を改行の正規化だけでモデルに取り込み (`takeIntoModel` → `prepareDocument` と `takeDocument` → 11-l の `textRendered` → `orchestrator.reRender(theme)`。INV-45 (7)。利用者が `#editor` に何も入れていない時は、本文を取り込む。5.7 (7))、host の `showMarkdownView()` で `setViewMode("markdown")` と `showKeyHint("markdown")` を行う。`_startPastedDocument(rawText, theme)` は、改行の正規化 → `unwrapMarkdown` の後で空白だけなら何もせず、保存中なら断り (INV-54)、`documents.documentOfPaste` で新しい文書を作り、3 つの段で今の文書にして (5.14.11) 描く。
+`TopEditor.renderIntoDocument(theme)` は、11-c の `fullRenderRequested` で開いている編集欄を確定し、`#editor` の文字を改行の正規化だけでモデルに取り込み (`takeIntoModel` → `prepareDocument` と `takeDocument` → 11-l の `textRendered` → `orchestrator.reRender(theme)`。INV-45 (7)。利用者が `#editor` に何も入れていない時は、本文を取り込む。5.7 (7))、host の `showMarkdownView()` で `setViewMode("markdown")` と `showKeyHint("markdown")` を行う。`DocumentOpening.openPastedDocument(rawText, theme)` は、改行の正規化 → `unwrapMarkdown` の後で空白だけなら何もせず、保存中なら断り (INV-54)、`documents.documentOfPaste` で新しい文書を作り、3 つの段で今の文書にして (5.14.11) 描く。
 
-**UIController.handleReload() メソッド (Reload ボタンと `r` キーで使用):**
+**UIController.reloadDocument() と、DocumentOpening の 2 つの Reload (Reload ボタンと `r` キーで使用):**
 
 ```javascript
-async reloadDocument() {
-  if (this.orchestrator.isPreRenderState()) return;
-  if (this.orchestrator.isCodeViewActive()) {
-    // INV-21, INV-89 (6), in the order of a drop: reads with the checks of a
-    // drop (INV-18 (8)), then refuses while saving and asks when unsaved,
-    // then ends code edit mode and draws. A refusal shows the drop's alert,
-    // a read error the reloadFailed toast; both change nothing (edit mode
-    // goes on). The hidden characters are told
-    await this._reloadCodeView();
-    return;
-  }
-  // Markdown view (INV-21 Reload order, INV-55): (1) read the file of the save
+// UIController: offered to 11-i (5.11), which leaves it on the start screen
+reloadDocument() {
+  return this._askView("reloadRequested");
+}
+
+// DocumentOpening, the code view (code: reloadCodeFile)
+// INV-21, INV-89 (6), in the order of a drop: reads with the checks of a
+// drop (INV-18 (8)), then refuses while saving and asks when unsaved,
+// then ends code edit mode and draws. A refusal shows the drop's alert,
+// a read error the reloadFailed toast; both change nothing (edit mode
+// goes on). The hidden characters are told
+async reloadCodeFile() { /* DocumentOpening.ts */ }
+
+// DocumentOpening, the Markdown view (markdown: reloadMarkdownFile)
+async reloadMarkdownFile() {
+  // (INV-21 Reload order, INV-55): (1) read the file of the save
   // target first (DocumentLifecycle holds the only fileHandle)
-  const target = this.documents.reloadTarget();
+  const target = this.parts.documents.reloadTarget();
   if (!target) {
     const msg = FILE_SYSTEM_HANDLE_SUPPORTED
       ? CONFIG.codeView.reloadNoFileMsg
       : CONFIG.codeView.reloadUnavailableMsg;
-    this._toast(msg);
+    this.parts.toast(msg);
     return;
   }
   let loaded;
   try {
     // the checks of a drop (INV-18 (8)): name and size before the read,
     // U+0000 after it
-    loaded = await this.documents.readFile(target, checkFileToOpen);
+    loaded = await this.parts.documents.readFile(target, checkFileToOpen);
     checkTextToOpen(loaded.text);
   } catch (error) {
     // refused: the drop's alert (FileRefusal); else the reloadFailed toast
-    if (!this._alertRefusal(error)) this._toast(CONFIG.messages.edit.reloadFailed);
+    if (!this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
     return;
   }
   // One synchronous step from here: nothing can change the document
   // between the stale check, the questions and the replace.
-  if (this.documents.isStale(target)) {
+  if (this.parts.documents.isStale(target)) {
     // the document or the save target changed while the file was read
-    this._toast(CONFIG.messages.edit.reloadCanceled);
+    this.parts.toast(CONFIG.messages.edit.reloadCanceled);
     return;
   }
   // (2) refuse while saving (INV-54), (3) ask when unsaved (INV-21)
   if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
   // (4) replace synchronously: a new session (BOM and line ending read again;
   // the wrapper is split by DocumentSession.fromFileText), the same target
-  await this._changeDocument({ // 5.14.11: the three stages
+  await this.change.changeDocument({ // 5.14.11: the three stages
     name: "the reload of a Markdown file",
     prepare: () => {
-      const next = this._newMarkdown(this.documents.documentOfReload(loaded));
-      const theme = this.state.currentThemeState;
+      const next = this._newMarkdown(this.parts.documents.documentOfReload(loaded));
+      const theme = this.parts.state.currentThemeState;
       // #editor, loadMarkdown, view mode, key hint; then the hidden characters (INV-101 (3))
       return { next, show: () => this._showOpenedBody(next.body.body, theme, { isReload: true }) };
     },
-    leave: [() => this.blockEdit.dispatch("documentReplaced")],
-    tell: () => this._toast(CONFIG.messages.edit.reloadFailed),
+    leave: [() => this.parts.blockEdit.dispatch("documentReplaced")],
+    tell: () => this.parts.toast(CONFIG.messages.edit.reloadFailed),
   });
 }
 ```
@@ -8301,7 +8376,7 @@ async reRender(theme) {
 }
 
 async reloadCodeView(readText, canReplace = () => true) {
-  const isCurrent = this._createCodeViewCheck();
+  const isCurrent = this.createCodeViewCheck();
   // canReplace: no save started or finished since (INV-21 (14-d))
   const metadata = await this.sourceFileRenderer.reload(() => isCurrent() && canReplace(), readText);
   this._requestCodeViewLibraries(); // highlight.js still missing: recolor when it comes (INV-81 (3))
@@ -8672,6 +8747,7 @@ setupTouchPasteAssist() {
 | renderRequested ([Light]・[Dark]・`l`・`d`) | 11-i | — (どの種類も受け取る) |
 | editRequested ([Edit]・`e`) | 11-i | — (同じ) |
 | fileSaveRequested ([Save]・主 + S・Save as) | 11-i | 何もしない (キーの既定の動作は、いつも止める。INV-58) |
+| reloadRequested ([Reload]・`r`・変わったファイルのトーストの [Reload]) | 11-i | 何もしない |
 | textPasted (貼り付け) | 11-i | ブラウザ |
 | pagePressed・pageDoubleClicked (プレビューの `click`・ダブルクリック) | 11-i | 何もしない |
 | escapePressed (Esc) | コマンドパレット → 11-c → 検索 → スペル → 目次 | 何もしない |
@@ -8689,7 +8765,7 @@ setupTouchPasteAssist() {
 - 受け取って何もしない事も、表に書く (例: IME の変換中の Esc は 11-c が受け取り、検索の箱は閉じない)。
 - 状態遷移表を持たない窓 (コマンドパレット・検索・スペル・目次) は、出ていれば受け取って閉じる。
 - 入力要素の中のキーか、ブロックの範囲があるか、JSON の文書かは、状態でなく値なので、UIController が差し出す前に見る。
-- [Clear] は、どの種類でも同じ操作である。[Reload] は、まだ `isPreRenderState()` と `isCodeViewActive()` で分かれる。
+- [Clear] は、どの種類でも同じ操作なので、差し出さずに行う。
 - ボタンの有効と無効、題名、未保存の印は、操作の終わりに 1 回だけ、部品の値を読んで出す (3.3)。
 - 試験: AT-RTE (28 の画面 × 57 の入力の記録、表の全部の部品と入力の組、状態を尋ねる所の数)。
 
@@ -8731,7 +8807,7 @@ document.addEventListener("keyup", (e) => {
 });
 ```
 
-**UIController.doClear() メソッド:**
+**DocumentOpening.clearDocument() メソッド:**
 
 ```javascript
 clearDocument() {
@@ -8741,15 +8817,15 @@ clearDocument() {
 }
 
 _resetToUnrendered() {
-  this.blockEdit.dispatch("documentCleared"); // closes the editor, the cell and the palette (11-c)
+  this.parts.blockEdit.dispatch("documentCleared"); // closes the editor, the cell and the palette (11-c)
   // 5.14.11: no body, no session and no code document, in one step; each step below runs also after one that threw
-  this.scrollEngine.destroy();
-  this.orchestrator.clear();
-  this.topEditor.setText(""); // nothing then waits to be rendered (11-l)
-  this.orchestrator.requestTheme(systemTheme()); // 11-m
-  this._showAffordance();
-  this.setViewMode("unrendered"); // also closes and disables Index and Find
-  this._refreshDirtyMark();
+  this.parts.scrollEngine.destroy();
+  this.parts.orchestrator.clear();
+  this.parts.topEditor.setText(""); // nothing then waits to be rendered (11-l)
+  this.parts.orchestrator.requestTheme(systemTheme()); // 11-m
+  this.parts.chrome.showAffordance();
+  this.parts.chrome.setViewMode("unrendered"); // also closes and disables Index and Find
+  this.parts.unsavedMark.askMark();
 }
 ```
 
@@ -8906,7 +8982,7 @@ async function waitForDOMStability(element, timeout = CONFIG.rendering.stability
 
 ### 5.13 AI出力前処理 (preprocessInput)
 
-UIController.unwrapMarkdown() は、AIツールが出力する外側のMarkdownフェンス (ラッパー) を除去する。処理は純粋関数 `splitMarkdownWrapper(text)` (新設の `src/js/textTransforms.ts`、`@purity pure`。DOM と CONFIG に依存しない純粋な文字列関数だけを置くファイルで、5.14.1 の改行コードと BOM の変換関数も置く。R7 構造の分離（ファイル）。裁定 T8) に委ね、`body` を返す。
+DocumentOpening.unwrapMarkdown() は、AIツールが出力する外側のMarkdownフェンス (ラッパー) を除去する。処理は純粋関数 `splitMarkdownWrapper(text)` (新設の `src/js/textTransforms.ts`、`@purity pure`。DOM と CONFIG に依存しない純粋な文字列関数だけを置くファイルで、5.14.1 の改行コードと BOM の変換関数も置く。R7 構造の分離（ファイル）。裁定 T8) に委ね、`body` を返す。
 
 **`splitMarkdownWrapper(text)` は `{ prefix, body, suffix }` を返す:**
 
@@ -9228,7 +9304,7 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 
 **3 つの段 (INV-55 (3)〜(5)。レビューの台帳の RVF-97)**
 
-文書を替えるどの道も、`UIController._changeDocument` の同じ 3 つの段を通る。
+文書を替えるどの道も、`DocumentChange.changeDocument` の同じ 3 つの段を通る。
 
 1. **用意 (`prepare`):** システムは、失敗し得る物 (セッションと保存先、モデル、コードの文書と履歴、配色) を全部ここで作る。システムは、この段では何も変えない。
 2. **取り替え (`_takeDocument`):** システムは、本文・セッション・保存先・コードの文書を、`RendererOrchestrator`・`DocumentLifecycle`・`CodeEditController` の `takeDocument` で続けて替える。3 つとも代入だけを行い、何も呼ばないので、間で例外は起きない (試験 AT-STA-27 がコードの形を見る)。
@@ -9245,7 +9321,7 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 
 - コードの Reload は、コードの文書と履歴をファイルを読んだ直後に作り (段 1)、表示を描いた直後の同じ流れで替える。表示が highlight.js を待つ間に文書を替えないためである。もし確認の後に描けなかった場合、システムは、今の文書の文字を描き直す (`showDocumentText`)。
 - **編集欄と文書の番号 (INV-55 (6)):** 編集欄は、開いた時の文書の番号 (Markdown は文書 ID、コードは世代) を持つ。`#editor` は、最後に書いた文字の文書の番号を持つ。文字を本文へ渡す入口は、`isTextOfDocument` (`textOwner.ts`) で今の番号と比べる: ブロックとすき間は `BlockEditController._commitBlock`、セルは `TableCellEditor.commitCell` と `applyTableOperation`、コードは `CodeEditController._takeEditorText`、`#editor` は `TopEditor._dropOldText`。だから、段 3 の片付けがどこで例外を投げても、前の文書の文字は新しい文書に入らない。コードの編集欄は、段 2 の代入で外れる。`#editor` は、古い文字のままなら、使う前に今の本文を書く。
-- 知らせは、どの出来事でも `UIController._noteDocumentFailure` の 1 か所を通る。コンソールには、例外の名前と、今の文書の ID だけを書く (CON-03)。
+- 知らせは、どの出来事でも `DocumentChange.noteDocumentFailure` の 1 か所を通る。コンソールには、例外の名前と、今の文書の ID だけを書く (CON-03)。
 
 #### 5.14.12 表のセルの編集 (INV-62〜65、INV-72)
 
@@ -9420,7 +9496,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | **YAGNI**    | 差分、プラグインシステム、マルチファイルタブは実装しない (検索と置換はオーナーの依頼で SC-26 として加えた。単語単位・選択範囲の中だけ・置換の確認は要望に無いので持たない)。指定された機能のみ実装する。                                                                                                                                                                                                                        |
 | **DRY**      | EXT_TO_HLJSは単一のルックアップテーブル。テーマ適用は `applyTheme()`。トーストは `showToast()`。`renderWithTheme()` はキーとボタンで共用。                                                                                                                                                                             |
 | **SoC**      | SourceFileRenderer: コード本体レンダリングのみ（UI chrome は ViewModeChrome が持つ）。SmoothScrollEngine: アニメーション物理のみ。UIController: 画面の出来事を、受け取る部品へ渡すことのみ (表示の種類・クリップボード・未保存の印・パレットのボタン・保存・ショートカットは、部品ごとのクラスが持つ)。DocumentLifecycle: 文書のライフサイクル (セッション・保存先・保存の状態) だけで、UI に触れない。RendererOrchestrator: レンダリングパイプライン調整のみ（DOM classList 操作なし）。CONFIG: 全定数を集約。 |
-| **SRP**      | 各クラスは変更理由がちょうど1つ。SourceFileRendererはコード描画変更時のみ変更。UIController: 画面の出来事を各部品へ渡すことだけ (文書の入れ替えは、RVF-36 の残りとしてまだ持つ)。TopEditor: 上部の入力欄の文字を文書の本文とそろえることだけ。HelpPress: [?] の押し方を窓に分けることだけ。PromptCopy: プロンプトの文をクリップボードへ写すことだけ。KeyboardShortcuts: ページで押したキーを、操作に変えることだけ。DocumentSaving: 保存の押下から知らせまでの、画面側の手順を進めることだけ。PaletteCommands: パレットのボタンの有効・無効と実行を決めることだけ。UnsavedMark: 未保存の印とパレットのボタンの状態を、操作の終わりに今の文書に合わせることだけ。BlockClipboard: ブロックの原文とリンクを、クリップボードとやり取りすることだけ。ViewModeChrome: 画面の状態に合わせて、文書のまわりの飾りを切り替えることだけ。RendererOrchestratorはパイプライン変更時のみ変更。 **(その場編集。2026-10-10 追記)** MarkdownBlockModel: 本文とブロックの対応だけ。BlockDiff: ブロック列の対応付けだけ。MarkdownTextOps: 文字列の書式操作だけ。MarkdownTable: 表の解析と整形だけ (幅は textWidth.ts)。InlineRuns: インラインの書式の並びと書き出しだけ。InvisibleCharOverlay: 編集欄の後ろの印の層だけ。DocumentSession: 保存に関わる値だけ。SaveDocument / SaveDocumentAs: 保存の手順だけ。DocumentLifecycle: 文書の作り直しと保存の実行だけ (5.14.11、11-e)。RunOneSave: 保存を同時に 1 つだけ進めることだけ (11-e)。MarkdownFileAccess: ローカルファイルへの入出力だけ。BlockEditController: ブロック編集の UI イベントだけ。EditPalette: パレットの表示とジェスチャだけ (機能の実行はコールバックで UIController へ)。BlockRangeSelection: 編集モードの選択を、ブロックの範囲 (枠と帯) として示すことだけ (範囲への操作は host を通して 11-c が行う。帯の位置の計算は純粋な `floatingPlacement.placementNearLine`。2026-10-25)。TableCellEditor: セルの編集の UI イベントと DOM だけ (INV-62〜65)。BlockGapInsert: すき間の当たり判定と点線の表示だけ (挿入は host を通して 11-c。INV-73)。ClipboardLink: クリップボードの文字がリンクにできる URL かの判定とリンクの文字列だけ (INV-69)。ExternalImageGate: 外部画像の同意の門 (sanitize のフックと代替表示) だけ (INV-19。MarkdownRenderer が持つ)。DocumentIndex: 目次の表示と飛ぶことだけ (INV-77)。DocumentFind: 検索の箱と置換の UI だけ (探す計算は純粋な `textSearch.ts`。INV-80)。SpellPanel: スペルの窓の UI だけ (無視する語の組は main.ts の `spelling` が持つ。語の切り出しと判定は純粋な `spellWords.ts`・`spellCheck.ts`。INV-113)。LibraryLoader: 遅れて読むライブラリのデータを動かして配ることだけ (INV-81)。ModalController: モーダルの開閉・キー・フォーカスだけ (5.11)。HelpLanguageSwitch: ヘルプの言語の切り替えだけ (SC-16) |
+| **SRP**      | 各クラスは変更理由がちょうど1つ。SourceFileRendererはコード描画変更時のみ変更。UIController: 画面の出来事を各部品へ渡すことだけ。DocumentOpening: 文書を開く・読み直す・消す道ごとの手順だけ。DocumentChange: 今の文書を新しい文書に替えることだけ。TopEditor: 上部の入力欄の文字を文書の本文とそろえることだけ。HelpPress: [?] の押し方を窓に分けることだけ。PromptCopy: プロンプトの文をクリップボードへ写すことだけ。KeyboardShortcuts: ページで押したキーを、操作に変えることだけ。DocumentSaving: 保存の押下から知らせまでの、画面側の手順を進めることだけ。PaletteCommands: パレットのボタンの有効・無効と実行を決めることだけ。UnsavedMark: 未保存の印とパレットのボタンの状態を、操作の終わりに今の文書に合わせることだけ。BlockClipboard: ブロックの原文とリンクを、クリップボードとやり取りすることだけ。ViewModeChrome: 画面の状態に合わせて、文書のまわりの飾りを切り替えることだけ。RendererOrchestratorはパイプライン変更時のみ変更。 **(その場編集。2026-10-10 追記)** MarkdownBlockModel: 本文とブロックの対応だけ。BlockDiff: ブロック列の対応付けだけ。MarkdownTextOps: 文字列の書式操作だけ。MarkdownTable: 表の解析と整形だけ (幅は textWidth.ts)。InlineRuns: インラインの書式の並びと書き出しだけ。InvisibleCharOverlay: 編集欄の後ろの印の層だけ。DocumentSession: 保存に関わる値だけ。SaveDocument / SaveDocumentAs: 保存の手順だけ。DocumentLifecycle: 文書の作り直しと保存の実行だけ (5.14.11、11-e)。RunOneSave: 保存を同時に 1 つだけ進めることだけ (11-e)。MarkdownFileAccess: ローカルファイルへの入出力だけ。BlockEditController: ブロック編集の UI イベントだけ。EditPalette: パレットの表示とジェスチャだけ (機能の実行はコールバックで UIController へ)。BlockRangeSelection: 編集モードの選択を、ブロックの範囲 (枠と帯) として示すことだけ (範囲への操作は host を通して 11-c が行う。帯の位置の計算は純粋な `floatingPlacement.placementNearLine`。2026-10-25)。TableCellEditor: セルの編集の UI イベントと DOM だけ (INV-62〜65)。BlockGapInsert: すき間の当たり判定と点線の表示だけ (挿入は host を通して 11-c。INV-73)。ClipboardLink: クリップボードの文字がリンクにできる URL かの判定とリンクの文字列だけ (INV-69)。ExternalImageGate: 外部画像の同意の門 (sanitize のフックと代替表示) だけ (INV-19。MarkdownRenderer が持つ)。DocumentIndex: 目次の表示と飛ぶことだけ (INV-77)。DocumentFind: 検索の箱と置換の UI だけ (探す計算は純粋な `textSearch.ts`。INV-80)。SpellPanel: スペルの窓の UI だけ (無視する語の組は main.ts の `spelling` が持つ。語の切り出しと判定は純粋な `spellWords.ts`・`spellCheck.ts`。INV-113)。LibraryLoader: 遅れて読むライブラリのデータを動かして配ることだけ (INV-81)。ModalController: モーダルの開閉・キー・フォーカスだけ (5.11)。HelpLanguageSwitch: ヘルプの言語の切り替えだけ (SC-16) |
 | **OCP**      | EXT_TO_HLJSへの拡張子追加にロジック変更は不要。新レンダラーはUIControllerを変更せずRendererOrchestratorに追加可能。                                                                                                                                                                                                 |
 | **LSP**      | MermaidRendererとPlantUMLRendererは、互換性のある `render(theme, root)` を持つ (共通の親クラスは、中身が無いので 2026-12-22 に消した)。                                                                                                                                                                                                    |
 | **ISP**      | 描き手ごとに 1 つのポートを置く。ポートは、RendererOrchestrator が呼ぶメソッドだけを持つ。画面の部品だけが使うメソッド (例: `MarkdownRenderer.inlineHtml`) は、ポートに無い。 |
@@ -9671,6 +9747,7 @@ should の形を選ぶ理由:
 
 - 数: `src/__tests__/fixtures/testCodeBaseline.json` が、まだ直していないファイルごとの違反の数を持つ。AT-TCD-07 は、今の数が JSON の数と 1 つでも違うと落ちる。増えと減りの扱いは、5.16.3 の ratchet の数と同じである。環境変数は `GRSMD_TEST_CODE_BASELINE` (`update`・`create`)。
 - コメントの種類と `Spec` の中身は、5.16.3 の lint が、試験のコードでも見る。
+- e2e の試験は、起こすつもりのエラーの文を、`fixtures.js` の `allowPageProblems` に正規表現の一覧で渡す。`fixtures.js` は、試験が開いた全部のページのエラーを集め、一覧に無いエラーが 1 つでもあれば試験を落とす。
 - 引用: 試験仕様が、ファイルの名の後ろのかぎ括弧に試験の名前の一部を写す時、その字は、そのファイルに在る (AT-TCD-08)。
 - 既知の制限: lint は、名前が期待する動作を正しく言うか、`Why` が正しい理由か、値を変数に移してから 1 回だけ見る検査 (`const x = await …; expect(x)`) を判じない。レビュー役が差分で確かめる。
 
@@ -9977,7 +10054,7 @@ C の仲間の決まり:
 
 #### 5.19.11 コード編集モードの状態
 
-ステートマシンは 3.3 の 11-h (`codeEditModeStateMachine`。2 つの状態 `viewing` / `editing`、7 つの出来事 `editToggled` / `codePaletteShowFailed` / `undoRequested` / `redoRequested` / `findKeyPressed` / `reloadStarted` / `codeDocumentReplaced`) に置く (レビュー 1 回目の L1、調整役の裁定 Q3。前はここに文の表で置き、`stateTable.ts` の表のデータにしていなかった)。編集かどうかは、`CodeEditor` の DOM (`#codeEditBody`) があるか (`isActive()`) だけで決め、別の状態の変数は持たない (持つと DOM とずれうる)。`toggleEdit`・`stopEditing` (Reload)・`opened`・`close`・Reload の `commit` は、11-h の表の交点を `_dispatch` で通す。保存 (11-e) は、この状態を変えない (編集のまま保存できる。INV-90 (7))。
+ステートマシンは 3.3 の 11-h (`codeEditModeStateMachine`。2 つの状態 `viewing` / `editing`、8 つの出来事 `editToggled` / `codePaletteShowFailed` / `undoRequested` / `redoRequested` / `findKeyPressed` / `reloadStarted` / `reloadArrived` / `codeDocumentReplaced`) に置く (レビュー 1 回目の L1、調整役の裁定 Q3。前はここに文の表で置き、`stateTable.ts` の表のデータにしていなかった)。編集かどうかは、`CodeEditor` の DOM (`#codeEditBody`) があるか (`isActive()`) だけで決め、別の状態の変数は持たない (持つと DOM とずれうる)。`toggleEdit`・`stopEditing` (Reload)・`opened`・`close`・Reload の `commit` は、11-h の表の交点を `_dispatch` で通す。保存 (11-e) は、この状態を変えない (編集のまま保存できる。INV-90 (7))。
 
 #### 5.19.12 大きさと既知の制限
 

@@ -1,4 +1,4 @@
-import { test, expect, dropFile, renderMarkdown } from "./fixtures.js";
+import { test, expect, dropFile, fireClipboardEvent, renderMarkdown, BLOCKED_LOAD } from "./fixtures.js";
 import { pausedServer, BEFORE_CORE, BEFORE_LIBRARIES } from "./pausedServer.js";
 import { CONFIG } from "../src/js/config.ts";
 
@@ -170,15 +170,31 @@ test("INV-81 (4) should not leave the page for a file dropped before the core ru
   }
 });
 
+test("INV-81 (4) should keep a text pasted before the core runs, and open it when the core runs (PRT-AE06)", async ({ page, extraOrigins }) => {
+  test.setTimeout(60000);
+  const server = await openPaused(page, extraOrigins, BEFORE_CORE);
+  try {
+    // Why: The server holds the core back, so this moment is the one that the paste needs.
+    expect(await markAt(page, "grsmd-core-ready")).toBeNull();
+    const paste = await fireClipboardEvent(page.locator("body"), "paste", { "text/plain": "# Pasted early\n\nText.\n" });
+    expect(paste.prevented).toBe(true);
+    server.resume();
+    await expect(page.locator("#preview h1")).toHaveText("Pasted early", { timeout: 30000 });
+    await expect(page.locator("body")).toHaveClass(/\bview-markdown\b/);
+  } finally {
+    await server.close();
+  }
+});
+
 test.describe("PlantUML and the late KaTeX (review N1, owner ruling AQ7)", () => {
   // Why: The fixtures abort and record every request to the PlantUML server, so none reaches it, and a blocked image shows its error in the console.
-  test.use({ allowExternalRequests: true, allowPageProblems: true });
+  test.use({ allowExternalRequests: true, allowPageProblems: { texts: [BLOCKED_LOAD] } });
 
   const plantumlRequests = (externalRequests) => [...new Set(externalRequests.filter((url) => new URL(url).origin === PLANTUML_ORIGIN))];
   // Why: Nothing tells that no further dialog comes and no further request goes out.
   const quietPassed = (page) => page.waitForTimeout(500);
 
-  test("INV-81 (3), INV-23, INV-02 should never send a diagram that a commit added when KaTeX arrives later, and send the full render's one after one dialog once the libraries are settled (answering)", async ({ page, extraOrigins, externalRequests, pageProblems }) => {
+  test("INV-81 (3), INV-23, INV-02 should never send a diagram that a commit added when KaTeX arrives later, and send the full render's one after one dialog once the libraries are settled (answering)", async ({ page, extraOrigins, externalRequests }) => {
     test.setTimeout(60000);
     const dialogs = [];
     page.on("dialog", (dialog) => {
@@ -210,7 +226,6 @@ test.describe("PlantUML and the late KaTeX (review N1, owner ruling AQ7)", () =>
       expect(dialogs).toHaveLength(1);
       // Why: Every request that the fixtures stopped on its way out must have been for the PlantUML server, and for no other host.
       expect(externalRequests.filter((url) => new URL(url).origin !== PLANTUML_ORIGIN)).toEqual([]);
-      expect(pageProblems.filter((p) => p.startsWith("csp"))).toEqual([]);
     } finally {
       await server.close();
     }

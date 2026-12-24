@@ -45,7 +45,7 @@ test("INV-30 should commit the open block first and keep both texts when the use
 
 test.describe("a commit that fails", () => {
   // Why: The page tells the browser of the error that the test makes.
-  test.use({ allowPageProblems: true });
+  test.use({ allowPageProblems: { texts: [/^pageerror: the commit fails in this test$/] } });
 
   test("INV-21 should stop what the user types into #editor and give the focus back to the open block while its commit fails, and commit it on Esc afterwards", async ({ page }) => {
     await openChangedBlock(page);

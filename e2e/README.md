@@ -73,17 +73,24 @@ The timed unit tests (vitest) run alone, one file after the other, with `npm run
 ## Guards in every test (`fixtures.js`)
 
 Both guards are automatic fixtures: they run for every test, whether or not the test names
-them, and are set up before any `beforeEach`. At teardown each list must be empty.
+them, and are set up before any `beforeEach`. At teardown each list may
+hold only what the test allows (nothing by default).
 
 - `externalRequests`: any request to an origin other than the local server is aborted inside
   the browser and recorded. Nothing reaches a real external host.
-- `pageProblems`: console errors, uncaught errors and CSP violations. The page CSP stays on
-  (`bypassCSP: false`).
+- `pageProblems`: console errors, uncaught errors and CSP violations of every page of the
+  test's context (a second tab and a popup too). The page CSP stays on (`bypassCSP: false`).
 
-A test that checks a guard itself opts out with
-`test.use({ allowExternalRequests: true, allowPageProblems: true })` inside a
-`guard check` describe and asserts on the lists on its own. `guards.e2e.js` holds the
-self-tests that prove each guard records what it should.
+A test that causes an error lists the patterns of the texts it expects, for example
+`test.use({ allowPageProblems: { texts: [/^console\.error: Mermaid drawing of diagram .* failed: \w+$/] } })`.
+Any other error still fails the test. Keep each pattern as narrow as the text allows, and never
+list a pattern that every text matches.
+
+A test that makes an external request on purpose opts out of the other guard with
+`test.use({ allowExternalRequests: true })` inside a `guard check` describe and asserts on that
+list on its own; Chromium writes each aborted load to the console, so it also lists
+`BLOCKED_LOAD` of `fixtures.js`. `guards.e2e.js` holds the self-tests that prove each guard
+records what it should.
 
 The route of `externalRequests` turns the browser's HTTP cache off (Playwright does this while a
 route is set). `imageReload.e2e.js` needs that cache (INV-110), so its two tests open their own context with

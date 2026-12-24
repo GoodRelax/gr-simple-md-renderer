@@ -66,7 +66,7 @@ function spyShortcuts() {
   return {
     renderWithTheme: vi.spyOn(app.ui, "renderWithTheme"),
     reloadDocument: vi.spyOn(app.ui, "reloadDocument"),
-    clearDocument: vi.spyOn(app.ui, "clearDocument"),
+    clearDocument: vi.spyOn(app.ui.opening, "clearDocument"),
     toggleEditPalette: vi.spyOn(app.ui, "toggleEditPalette"),
     open: vi.spyOn(window, "open").mockImplementation(() => null),
     startScroll: app.scrollEngine.startScroll,
@@ -313,7 +313,7 @@ describe("#editor's own Undo / Redo waits for the user's own input after a syste
     await withDocument();
     userInput("insertText");
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    app.ui.clearDocument();
+    app.ui.opening.clearDocument();
     await settle();
     expect(app.elements.editor.value).toBe("");
     expect(ownUndoPrevented()).toBe(true);
@@ -458,7 +458,7 @@ describe("AT-UI-43 focus moving into #editor commits the open editor", () => {
 
   it.each([
     ["Reload", async () => app.ui.reloadDocument()],
-    ["Clear", async () => app.ui.clearDocument()],
+    ["Clear", async () => app.ui.opening.clearDocument()],
     [".md drop", async () => { document.dispatchEvent(dropEvent(new File(["# N\n"], "n.md"), null)); await settle(); }],
   ])("(c) should ask first on %s, so that XYZ is never lost silently", async (_name, act) => {
     await focusEditorAndType();
