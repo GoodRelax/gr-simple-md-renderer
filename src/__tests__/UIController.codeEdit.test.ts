@@ -26,6 +26,7 @@ import { fakeFileAccess, fakeFileHandle, deferred, domError } from "./helpers/fa
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 import type { Mocked } from "vitest";
+import CodeDocument from "../js/classes/CodeDocument.ts";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
 import type DocumentSession from "../js/classes/DocumentSession.ts";
@@ -171,6 +172,32 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     await app.ui.requestSaveAs();
     await app.ui.reloadDocument();
     expect(app.sourceFileRenderer.reload.mock.calls.map(([handle]) => (handle as FakeFileHandle).name)).toEqual(["a.txt", "b.txt"]);
+  });
+
+  it("AT-UI-141b (INV-55 (2), INV-24 (2)) should keep Save and Reload on one file when a step after the write of Save as throws", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let picked = fakeFileHandle({ name: "b.txt" });
+    await start({ get picker() { return Promise.resolve(picked); } });
+    await drop("a\n", "a.txt", fakeFileHandle({ name: "a.txt" }));
+    const filesAfterSaveAs = async () => {
+      await app.ui.requestSaveAs();
+      await settle();
+      access.writes.length = 0;
+      app.sourceFileRenderer.reload.mockClear();
+      await app.ui.requestSave();
+      await app.ui.reloadDocument();
+      const nameOf = (handle: unknown) => (handle as FakeFileHandle).name;
+      return [access.writes.map(({ handle }) => nameOf(handle)), app.sourceFileRenderer.reload.mock.calls.map(([handle]) => nameOf(handle))];
+    };
+    app.sourceFileRenderer.takeSavedFile.mockImplementationOnce(() => {
+      throw new Error("no file info");
+    });
+    expect(await filesAfterSaveAs()).toEqual([["b.txt"], ["b.txt"]]);
+    picked = fakeFileHandle({ name: "c.txt" });
+    vi.spyOn(CodeDocument.prototype, "withSaved").mockImplementationOnce(() => {
+      throw new Error("no memory");
+    });
+    expect(await filesAfterSaveAs()).toEqual([["b.txt"], ["b.txt"]]);
   });
 
   it("AT-UI-81 should refuse a drop with the toast while the code document is saved (INV-54)", async () => {

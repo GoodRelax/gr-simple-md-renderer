@@ -13,7 +13,7 @@ import type { Transition } from "../../js/stateTable.ts";
 import type BlockEditController from "../../js/classes/BlockEditController.ts";
 import type CodeFileDialog from "../../js/classes/CodeFileDialog.ts";
 import type EditPalette from "../../js/classes/EditPalette.ts";
-import type MarkdownFileAccess from "../../js/classes/MarkdownFileAccess.ts";
+import type LocalFileAccess from "../../js/classes/LocalFileAccess.ts";
 import type SaveConflictDialog from "../../js/classes/SaveConflictDialog.ts";
 import type { UIElements } from "../../js/classes/UIController.ts";
 
@@ -25,15 +25,15 @@ export type TestUiElements = UIElements & { _bar: HTMLElement };
 
 /**
  * Summary: The function shall compose a DocumentLifecycle as main.ts does.
- * @param fileAccess - MarkdownFileAccess or a fake
+ * @param fileAccess - LocalFileAccess or a fake
  * @param oneSave - given when a CodeEditController shares it
  */
-export function createDocuments(fileAccess: Partial<MarkdownFileAccess>, oneSave: RunOneSave = new RunOneSave()) {
+export function createDocuments(fileAccess: Partial<LocalFileAccess>, oneSave: RunOneSave = new RunOneSave()) {
   const messages = CONFIG.messages.edit;
   const name = CONFIG.edit.defaultFileName;
-  const saveDocumentAs = new SaveDocumentAs(fileAccess as MarkdownFileAccess, messages, name);
-  return new DocumentLifecycle(fileAccess as MarkdownFileAccess, {
-    saveDocument: new SaveDocument(fileAccess as MarkdownFileAccess, saveDocumentAs, messages),
+  const saveDocumentAs = new SaveDocumentAs(fileAccess as LocalFileAccess, messages, name);
+  return new DocumentLifecycle(fileAccess as LocalFileAccess, {
+    saveDocument: new SaveDocument(fileAccess as LocalFileAccess, saveDocumentAs, messages),
     saveDocumentAs,
     oneSave,
     messages,
@@ -128,7 +128,7 @@ export function fakeEditServices({ CodeEdit = CodeEditController }: { CodeEdit?:
     fileAccess,
     documents: createDocuments(fileAccess, oneSave),
     saveConflict: conflictByConfirm,
-    createCodeEdit: (host: ConstructorParameters<typeof CodeEditController>[2]) => new CodeEdit(fileAccess as unknown as MarkdownFileAccess, fileDialog as unknown as CodeFileDialog, host, oneSave),
+    createCodeEdit: (host: ConstructorParameters<typeof CodeEditController>[2]) => new CodeEdit(fileAccess as unknown as LocalFileAccess, fileDialog as unknown as CodeFileDialog, host, oneSave),
     fileDialog,
     createPalette: () => palette as unknown as EditPalette,
     createBlockEdit: () => blockEdit as unknown as BlockEditController,

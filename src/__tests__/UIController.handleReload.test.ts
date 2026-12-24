@@ -161,7 +161,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
     ctrl.documents.takeDocument(ctrl.documents.documentOfFile(loadedMarkdown("", { lastModified: 0 }), "doc.md", handle as unknown as FileSystemFileHandle));
   }
 
-  it("should read through MarkdownFileAccess.readFile in the markdown view, and then load the file body (wrapper split)", async () => {
+  it("should read through LocalFileAccess.readFile in the markdown view, and then load the file body (wrapper split)", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
     mockState.currentThemeState = "light";

@@ -243,7 +243,7 @@ describe("RendererOrchestrator", () => {
   describe("renderCodeView() (spec 11-i)", () => {
     it("should show the lines of the file and return its name, size and line count", async () => {
       const { orchestrator, lines } = withCodeView();
-      const result = await orchestrator.renderCodeView(new File(["a = 1\nb"], "test.py"));
+      const result = await orchestrator.renderCodeView(new File(["a = 1\nb"], "test.py"), "a = 1\nb");
       expect(result).toMatchObject({ fileName: "test.py", fileSize: 7, lineCount: 2 });
       expect(lines()).toEqual(["a = 1", "b"]);
       expect(orchestrator.isCodeViewActive()).toBe(true);
@@ -261,24 +261,27 @@ describe("RendererOrchestrator", () => {
   });
 
   describe("reloadCodeView() (spec 11-i)", () => {
+    const readText = (file: File) => file.text();
+    const always = () => true;
+
     it("should read the file again and show its lines as they are now", async () => {
       const { orchestrator, lines } = withCodeView();
       const handle = fakeFileHandle({ name: "test.py", content: ["old"] });
-      await orchestrator.renderCodeView(await handle.getFile());
+      await orchestrator.renderCodeView(await handle.getFile(), "old");
       expect(lines()).toEqual(["old"]);
       handle.state.content = ["new\nmore"];
-      await orchestrator.reloadCodeView(handle as unknown as FileSystemFileHandle);
+      await orchestrator.reloadCodeView(handle as unknown as FileSystemFileHandle, readText, always);
       expect(lines()).toEqual(["new", "more"]);
     });
 
     it("should return the size and the line count that the file has now, and null when the file came without a handle", async () => {
       const { orchestrator } = withCodeView();
       const handle = fakeFileHandle({ name: "test.py", content: ["old"] });
-      await orchestrator.renderCodeView(await handle.getFile());
+      await orchestrator.renderCodeView(await handle.getFile(), "old");
       handle.state.content = ["new\nmore"];
-      expect(await orchestrator.reloadCodeView(handle as unknown as FileSystemFileHandle)).toMatchObject({ fileName: "test.py", fileSize: 8, lineCount: 2 });
-      await orchestrator.renderCodeView(new File(["x"], "b.py"));
-      expect(await orchestrator.reloadCodeView(null)).toBeNull();
+      expect(await orchestrator.reloadCodeView(handle as unknown as FileSystemFileHandle, readText, always)).toMatchObject({ fileName: "test.py", fileSize: 8, lineCount: 2 });
+      await orchestrator.renderCodeView(new File(["x"], "b.py"), "x");
+      expect(await orchestrator.reloadCodeView(null, readText, always)).toBeNull();
     });
   });
 
@@ -289,7 +292,7 @@ describe("RendererOrchestrator", () => {
       await orchestrator.renderCodeView(file, "decoded");
       expect(sourceFileRenderer.render).toHaveBeenCalledWith(file, expect.any(Function), "decoded");
       const readText = async () => "t";
-      await orchestrator.reloadCodeView(null, readText);
+      await orchestrator.reloadCodeView(null, readText, () => true);
       expect(sourceFileRenderer.reload).toHaveBeenCalledWith(null, expect.any(Function), readText);
     });
 
@@ -306,12 +309,12 @@ describe("RendererOrchestrator", () => {
 
     it("AT-ORC-30 should show a new text of the same file and return its line count from showCodeText, and take over the name and the size of a written file in showSavedCodeFile", async () => {
       const { orchestrator, lines } = withCodeView();
-      await orchestrator.renderCodeView(new File(["x"], "a.py"));
+      await orchestrator.renderCodeView(new File(["x"], "a.py"), "x");
       expect(orchestrator.showCodeText("a\nb\nc")).toMatchObject({ fileName: "a.py", lineCount: 3 });
       expect(lines()).toEqual(["a", "b", "c"]);
       const handle = fakeFileHandle({ name: "b.py", content: ["from b"] });
       expect(orchestrator.showSavedCodeFile(new File(["xy"], "b.py"))).toMatchObject({ fileName: "b.py", fileSize: 2, lineCount: 3 });
-      await orchestrator.reloadCodeView(handle as unknown as FileSystemFileHandle);
+      await orchestrator.reloadCodeView(handle as unknown as FileSystemFileHandle, (file) => file.text(), () => true);
       expect(lines()).toEqual(["from b"]);
     });
   });

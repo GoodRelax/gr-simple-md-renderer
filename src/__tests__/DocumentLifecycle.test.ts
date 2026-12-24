@@ -7,7 +7,7 @@ import { CONFIG } from "../js/config.ts";
 import { fakeFileAccess, fakeFileHandle, loadedMarkdown, deferred, domError } from "./helpers/fakeFs.ts";
 import DocumentSession from "../js/classes/DocumentSession.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
-import type MarkdownFileAccess from "../js/classes/MarkdownFileAccess.ts";
+import type LocalFileAccess from "../js/classes/LocalFileAccess.ts";
 import type { ReloadTarget } from "../js/classes/DocumentLifecycle.ts";
 import type { DiskTarget } from "../js/savingPorts.ts";
 
@@ -163,7 +163,7 @@ describe("AT-DLC Reload: reloadTarget / readFile / isStale (INV-21 Reload order:
     const { access, documents } = setup();
     documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { lastModified: 1 }), "a.md", fakeFileHandle({ getFileError: domError("NotReadableError") })));
     const session = documents.session;
-    const gate = deferred<Awaited<ReturnType<MarkdownFileAccess["readFile"]>>>();
+    const gate = deferred<Awaited<ReturnType<LocalFileAccess["readFile"]>>>();
     const spy = vi.spyOn(access, "readFile").mockReturnValue(gate.promise);
     const target = documents.reloadTarget() as ReloadTarget;
     const check = () => undefined;
@@ -210,12 +210,12 @@ describe("AT-DLC Reload: reloadTarget / readFile / isStale (INV-21 Reload order:
   ] as [name: string, change: (d: DocumentLifecycle, oneSave: RunOneSave) => void][])("AT-DLC-10 should be stale when %s while the file was read", async (_name, change) => {
     const { access, documents, oneSave } = setup();
     documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { lastModified: 1 }), "a.md", fakeFileHandle()));
-    const gate = deferred<Awaited<ReturnType<MarkdownFileAccess["readFile"]>>>();
+    const gate = deferred<Awaited<ReturnType<LocalFileAccess["readFile"]>>>();
     vi.spyOn(access, "readFile").mockReturnValue(gate.promise);
     const target = documents.reloadTarget() as ReloadTarget;
     const reading = documents.readFile(target);
     change(documents, oneSave);
-    gate.resolve(loaded("# X\n") as Awaited<ReturnType<MarkdownFileAccess["readFile"]>>);
+    gate.resolve(loaded("# X\n") as Awaited<ReturnType<LocalFileAccess["readFile"]>>);
     await reading;
     expect(documents.isStale(target)).toBe(true);
   });

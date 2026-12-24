@@ -4,7 +4,7 @@ import { CONFIG } from "../config.ts";
 import { detectBom } from "../textEncoding.ts";
 import { readCodeText } from "../fileDecoding.ts";
 import { isMarkdownFileName } from "../fileOpenChecks.ts";
-import { decodeAsBefore } from "../codeReload.ts";
+import { readCodeAsBefore } from "../fileRereading.ts";
 import { listedLines, unencodableMessage } from "../unencodableText.ts";
 import { inferIndentUnit } from "../indentText.ts";
 import { foldJsonOnce, unfoldJsonOnce } from "../jsonFold.ts";
@@ -20,8 +20,8 @@ import { errorNameForLog } from "../textTransforms.ts";
 import type Editor from "./CodeEditor.ts";
 import type { CodeEditorHost } from "./CodeEditor.ts";
 import type { TableEntry } from "../stateTable.ts";
-import type MarkdownFileAccess from "./MarkdownFileAccess.ts";
-import type { SavePickerType } from "./MarkdownFileAccess.ts";
+import type LocalFileAccess from "./LocalFileAccess.ts";
+import type { SavePickerType } from "./LocalFileAccess.ts";
 import type CodeFileDialog from "./CodeFileDialog.ts";
 import type { DiskTarget, OverwriteConfirmPort } from "../savingPorts.ts";
 import type EventTurn from "./EventTurn.ts";
@@ -42,9 +42,9 @@ const codeEditModeTransitions = (...cells: (TableEntry | null)[]) => row(MODE_ST
 export type CodeEditInputEvent = "undoRequested" | "redoRequested" | "findKeyPressed" | "reloadArrived";
 type CodeEditEvent = "editToggled" | "codePaletteShowFailed" | "reloadStarted" | "codeDocumentReplaced" | CodeEditInputEvent;
 /** Summary: The type shall hold where a file is: the handle to write it, and its path from the launcher (INV-105). */
-/** Summary: The type shall hold a code document, or none, with an undo record of its own, made before it takes the place of the current one; without a place the file stays (Reload). */
 export type CodeFilePlace = { fileHandle: FileSystemFileHandle | null; fullPath: string | null };
 
+/** Summary: The type shall hold a code document, or none, with an undo record of its own, made before it takes the place of the current one; without a place the file stays (Reload). */
 export type NewCodeDocument = { document: CodeDocument | null; history: CodeEditHistory; place: { location: DocumentLocation | null; extension: string } | null };
 /** Summary: The type shall be what CodeEditController.createReloadReader() gives to one Reload. */
 export type CodeReloadReader = { readText: (file: File) => Promise<string | null>; isCurrent: () => boolean; canReplace: () => boolean; next: () => NewCodeDocument | null };
@@ -144,7 +144,7 @@ function fileOfBytes(bytes: Uint8Array, name: string, lastModified: number | nul
  * Summary: In the port CodeEditHost (UIController), languageChanged shall tell that Save as gave a name of another language, isEdited that the file info's line count follows the text, and codeTextSettled that typing stopped or a fold ran, so that Find and the Index follow.
  */
 export default class CodeEditController {
-  declare _fileAccess: MarkdownFileAccess;
+  declare _fileAccess: LocalFileAccess;
   declare _changeCheck: CheckFileChange;
   declare _dialog: CodeFileDialog;
   declare _host: CodeEditHost & OverwriteConfirmPort;
@@ -181,7 +181,7 @@ export default class CodeEditController {
    *   boolean (SourceFileRenderer.isColoringGivenUp); now: the clock of the Undo steps
    */
   constructor(
-    fileAccess: MarkdownFileAccess,
+    fileAccess: LocalFileAccess,
     dialog: CodeFileDialog,
     host: CodeEditHost & OverwriteConfirmPort,
     oneSave: RunOneSave,
@@ -784,7 +784,7 @@ export default class CodeEditController {
       /** @purity non-pure */
       readText: async (file: File) => {
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const same = decodeAsBefore(bytes, before);
+        const same = readCodeAsBefore(bytes, before);
         if (!same && !isCurrent()) return ""; // Why: Another document came while the file was read, so the caller drops the text and tells it, and no dialog asks about a file that is gone.
         const read = same ? before.withReloaded(same, file.lastModified, detectBom(bytes) === before.encoding, bytes.length, bytes) : await this.read(file);
         if (!read) return null;

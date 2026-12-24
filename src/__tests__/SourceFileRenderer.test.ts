@@ -221,7 +221,7 @@ describe("SourceFileRenderer", () => {
     it("AT-SFR-07a (FS-04, INV-15) should show a toast when fileHandle is null", async () => {
       const { renderer, config } = createRenderer();
 
-      await renderer.reload(null);
+      await renderer.reload(null, () => true, (file) => file.text());
 
       expect(showToastMock).toHaveBeenCalledWith(
         config.codeView.reloadUnavailableMsg,
@@ -232,7 +232,7 @@ describe("SourceFileRenderer", () => {
     it("AT-SFR-01 should say that there is no file when a file came without a handle where drops give file handles (release test N5)", async () => {
       const { config, previewEl } = createRenderer();
       const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, colorizerMock as unknown as CodeColorizerPort, true, showToastMock);
-      await renderer.reload(null);
+      await renderer.reload(null, () => true, (file) => file.text());
       expect(showToastMock).toHaveBeenCalledWith(config.codeView.reloadNoFileMsg, config.codeView.toastDurationMs);
       expect(showToastMock).not.toHaveBeenCalledWith(config.codeView.reloadUnavailableMsg, expect.anything());
     });
@@ -241,7 +241,7 @@ describe("SourceFileRenderer", () => {
       const { renderer, previewEl } = createRenderer();
       previewEl.innerHTML = "<p>original</p>";
 
-      await renderer.reload(null);
+      await renderer.reload(null, () => true, (file) => file.text());
 
       expect(previewEl.innerHTML).toBe("<p>original</p>");
     });

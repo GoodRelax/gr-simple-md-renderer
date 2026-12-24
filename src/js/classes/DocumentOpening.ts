@@ -13,7 +13,7 @@ import type CodeEditController from "./CodeEditController.ts";
 import type { CodeFilePlace, CodeReloadReader, NewCodeDocument } from "./CodeEditController.ts";
 import type DocumentChange from "./DocumentChange.ts";
 import type DocumentLifecycle from "./DocumentLifecycle.ts";
-import type { OpenedDocument } from "./DocumentLifecycle.ts";
+import type { OpenedDocument, ReloadTarget } from "./DocumentLifecycle.ts";
 import type { LoadedMarkdown } from "./DocumentSession.ts";
 import type EventTurn from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
@@ -91,9 +91,12 @@ export default class DocumentOpening {
     let loaded: LoadedMarkdown | null;
     try {
       // Spec: INV-18, INV-89 (10).
-      // Summary: The read shall run the same open checks as a drop, by name and size before it and U+0000 after it, and ask for the encoding only when it is not valid UTF-8 and cannot be read as before, and a refusal or a closed dialog changes nothing.
+      // Summary: The read shall run the same open checks as a drop, by name and size before it and U+0000 after it, and ask for the encoding only when it is not valid UTF-8 and may be in another encoding than before, and a refusal or a closed dialog changes nothing.
       const { bytes, lastModified } = await this.parts.documents.readFile(target, checkFileToOpen);
-      const reading = readMarkdown(this.parts.fileDialog, target.location.fileName as string, bytes, lastModified, target.session?.fileEncoding);
+      if (this._stopIfStale(target)) return; // Why: No dialog asks about the file of a document that is gone.
+      const { session } = target;
+      const before = session && { encoding: session.fileEncoding, bytes: session.baselineFileBytes };
+      const reading = readMarkdown(this.parts.fileDialog, target.location.fileName as string, bytes, lastModified, before);
       loaded = reading instanceof Promise ? await reading : reading;
     } catch (error) {
       if (!this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
@@ -104,10 +107,7 @@ export default class DocumentOpening {
     // Why: One synchronous step from here on, so nothing can change the document between the stale check, the questions and the replace.
     /** @purity non-pure */
     await this.parts.turn.run(() => {
-      if (this.parts.documents.isStale(target)) {
-        this.parts.toast(CONFIG.messages.edit.reloadCanceled);
-        return;
-      }
+      if (this._stopIfStale(target)) return;
       if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
       return this.change.changeDocument({
         name: "the reload of a Markdown file",
@@ -122,6 +122,17 @@ export default class DocumentOpening {
         tell: () => this.parts.toast(CONFIG.messages.edit.reloadFailed),
       });
     });
+  }
+
+  /**
+   * Spec: INV-21.
+   * Summary: When the document changed while its file was read or asked about, the method shall tell that the Reload stopped, and return true.
+   * @purity non-pure
+   */
+  _stopIfStale(target: ReloadTarget): boolean {
+    const isStale = this.parts.documents.isStale(target);
+    if (isStale) this.parts.toast(CONFIG.messages.edit.reloadCanceled);
+    return isStale;
   }
 
   /**

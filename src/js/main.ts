@@ -41,7 +41,7 @@ import BlockCaretMap from "./classes/BlockCaretMap.ts";
 import DiagramZoomController from "./classes/DiagramZoomController.ts";
 import DiagramPanController from "./classes/DiagramPanController.ts";
 import DiagramCopyController from "./classes/DiagramCopyController.ts";
-import MarkdownFileAccess from "./classes/MarkdownFileAccess.ts";
+import LocalFileAccess from "./classes/LocalFileAccess.ts";
 import RunOneSave from "./classes/RunOneSave.ts";
 import SaveDocument from "./classes/SaveDocument.ts";
 import SaveDocumentAs from "./classes/SaveDocumentAs.ts";
@@ -196,7 +196,7 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview, () => reducedMotion.matches);
 
 // Spec: INV-55, 11-e.
-const fileAccess = new MarkdownFileAccess(window);
+const fileAccess = new LocalFileAccess(window);
 const oneSave = new RunOneSave(); // Spec: INV-54.
 const saveDocumentAs = new SaveDocumentAs(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName);
 const documents = new DocumentLifecycle(fileAccess, {

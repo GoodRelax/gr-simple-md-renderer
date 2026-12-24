@@ -675,7 +675,7 @@ export default class RendererOrchestrator implements LibraryHost {
         return this.sourceFileRenderer.render(
           file as File,
           this.createCodeViewCheck(),
-          ...(text === undefined ? [] : [text]),
+          text as string,
         );
       case "settleCodeView":
         /** @purity non-pure */
@@ -788,10 +788,10 @@ export default class RendererOrchestrator implements LibraryHost {
 
   /**
    * Summary: The method shall load a non-.md file into code view, force the dark theme on first load, and return CodeViewMeta for UIController to display in #fileInfo, or null when another document was opened meanwhile (nothing was shown).
-   * @param text - the decoded LF text (INV-89); not given: the file is read as UTF-8
+   * @param text - the decoded LF text (INV-89)
    * @purity non-pure
    */
-  async renderCodeView(file: File, text?: string): Promise<CodeViewMeta | null> {
+  async renderCodeView(file: File, text: string): Promise<CodeViewMeta | null> {
     return await (this._dispatchView("codeViewRequested", { file, text }) as Promise<CodeViewMeta | null>);
   }
 
@@ -855,12 +855,12 @@ export default class RendererOrchestrator implements LibraryHost {
    * @param canReplace - whether the text read may still take the place of the text shown, asked right before it is drawn (INV-21 (14-d))
    * @purity non-pure
    */
-  async reloadCodeView(fileHandle: FileSystemFileHandle | null, readText?: (file: File) => Promise<string | null>, canReplace: () => boolean = () => true): Promise<CodeViewMeta | null> {
+  async reloadCodeView(fileHandle: FileSystemFileHandle | null, readText: (file: File) => Promise<string | null>, canReplace: () => boolean): Promise<CodeViewMeta | null> {
     const isCurrent = this.createCodeViewCheck();
     const metadata = await this.sourceFileRenderer.reload(
       fileHandle,
       () => isCurrent() && canReplace(),
-      ...(readText === undefined ? [] : [readText]),
+      readText,
     );
     this._requestCodeViewLibraries();
     return metadata;

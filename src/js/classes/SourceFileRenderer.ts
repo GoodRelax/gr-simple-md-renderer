@@ -196,16 +196,15 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   /**
    * @param isCurrent - () => false when another document was
    *   opened while the file was read or highlight.js awaited: nothing is shown
-   * @param text - the decoded LF text (INV-89); not given: file.text()
+   * @param text - the decoded LF text (INV-89)
    * @returns null when it is no longer current
    * @purity non-pure
    */
   async render(
     file: File,
-    isCurrent: () => boolean = () => true,
-    text?: string,
+    isCurrent: () => boolean,
+    text: string,
   ): Promise<CodeViewMeta | null> {
-    const shownText = text ?? (await file.text());
     const waitStartedAt = performance.now();
     await this._waitForHljs();
     if (!isCurrent()) return null;
@@ -214,10 +213,10 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     this._lastScrollTop = 0;
     this._forgetColoring();
     // Why: Who started to edit during a wait (for highlight.js, or for the colors below) keeps the editor, and its end draws the view.
-    if (this._backgroundLanguage(shownText, file.name) === null) return this._show(shownText, file, !this._isEditorShown());
-    await this._waitForColors(shownText, file.name, waitStartedAt);
+    if (this._backgroundLanguage(text, file.name) === null) return this._show(text, file, !this._isEditorShown());
+    await this._waitForColors(text, file.name, waitStartedAt);
     if (!isCurrent()) return null;
-    return this._show(shownText, file, !this._isEditorShown());
+    return this._show(text, file, !this._isEditorShown());
   }
 
   /**
@@ -253,7 +252,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * @param fileHandle - the file that the document is saved to; the view keeps none (INV-55 (2))
    * @param isCurrent - as for render
    * @param readText - (file) => Promise of the decoded LF text,
-   *   in the encoding the file was opened with (INV-89); not given: file.text().
+   *   read again as the document was read (INV-89 (6)).
    *   It may answer null: the reload stops and nothing is drawn (the caller's
    *   questions after the read, INV-21 (2)-(4))
    * @returns null if fileHandle is unavailable,
@@ -262,8 +261,8 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    */
   async reload(
     fileHandle: FileSystemFileHandle | null,
-    isCurrent: () => boolean = () => true,
-    readText: (file: File) => Promise<string | null> = (file) => file.text(),
+    isCurrent: () => boolean,
+    readText: (file: File) => Promise<string | null>,
   ): Promise<CodeViewMeta | null> {
     if (!fileHandle) {
       const codeView = this._cfg.codeView;

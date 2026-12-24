@@ -556,7 +556,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     const load = deferred<CodeColorizerPort | null>();
     const r = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => load.promise);
     const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
-    const rendering = r.render(file);
+    const rendering = r.render(file, () => true, "const a = 1;\n");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(preview.innerHTML).toBe("");
     load.resolve(new HljsColorizer());
@@ -572,7 +572,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
       const recolored: CodeViewMeta[] = [];
       orchestrator.setModelChangedListener({ onModelChanged() {}, onBlockSplitFailed() {}, onDrawFailed() {}, onCodeViewRecolored: (m) => recolored.push(m) });
       const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
-      const rendering = orchestrator.renderCodeView(file);
+      const rendering = orchestrator.renderCodeView(file, "const a = 1;\n");
       await vi.advanceTimersByTimeAsync(CONFIG.codeView.highlightWaitMs);
       const meta = await rendering as CodeViewMeta;
       expect(meta.language).toBe("plaintext");
@@ -592,7 +592,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
   it("AT-FAST-55 should keep shown, when highlight.js comes, a Markdown document opened while the code view waits for it (M1)", async () => {
     const { preview, libraries, orchestrator } = stack();
     const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
-    const coding = orchestrator.renderCodeView(file);
+    const coding = orchestrator.renderCodeView(file, "const a = 1;\n");
     await orchestrator.loadMarkdown("# Markdown B\n", "light");
     libraries.arrive("hljs");
     await expect(coding).resolves.toBeNull();
@@ -631,9 +631,9 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
       const r = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => load.promise);
       const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
       expect(r.isWaitingForHljs()).toBe(false);
-      const first = r.render(file, () => false); // Why: Another document was opened meanwhile.
+      const first = r.render(file, () => false, "const a = 1;\n"); // Why: Another document was opened meanwhile.
       await vi.advanceTimersByTimeAsync(1000);
-      const second = r.render(file);
+      const second = r.render(file, () => true, "const a = 1;\n");
       expect(r.isWaitingForHljs()).toBe(true);
       await vi.advanceTimersByTimeAsync(CONFIG.codeView.highlightWaitMs - 1000);
       await expect(first).resolves.toBeNull(); // Why: The first wait is over, with nothing shown.
@@ -652,7 +652,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const preview = document.createElement("div");
     const r = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => Promise.reject(new Error("no")));
-    await r.render(new File(["const a = 1;\n"], "a.js", { lastModified: 0 }));
+    await r.render(new File(["const a = 1;\n"], "a.js", { lastModified: 0 }), () => true, "const a = 1;\n");
     expect(preview.textContent).toContain("const a = 1;");
     expect(preview.querySelector(".hljs-keyword")).toBeNull();
   });

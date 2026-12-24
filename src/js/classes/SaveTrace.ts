@@ -21,7 +21,7 @@ export type SaveTraceEnv = { now: () => number; log: (line: string) => void; use
  * Why: The log is for finding out why a save did not write (R5), so it goes to the DevTools console only: nothing is shown, sent or stored.
  * Why: A failure to make or write a line is dropped, so the log never changes the save.
  * Why: One trace is one save, so it starts at the press (the permission request or
- * the save dialog), and MarkdownFileAccess writes its lines.
+ * the save dialog), and LocalFileAccess writes its lines.
  */
 export default class SaveTrace {
   declare _context: SaveTraceContext;
@@ -43,7 +43,7 @@ export default class SaveTrace {
 
   /**
    * Spec: INV-109 (6).
-   * Summary: MarkdownFileAccess shall use it when a trace cannot be made.
+   * Summary: LocalFileAccess shall use it when a trace cannot be made.
    * @purity pure
    */
   static silent(): SaveTraceLike {

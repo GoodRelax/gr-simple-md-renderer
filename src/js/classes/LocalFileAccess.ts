@@ -14,7 +14,7 @@ export type SavePickerType = { description?: string; accept: Record<string, stri
  * Spec: 5.14.7, INV-90, CON-14, CON-13, INV-109.
  * Summary: The class shall use only the File System Access API and blob: downloads (no network and no browser storage), and write one line to the console for each step of a save (SaveTrace).
  */
-export default class MarkdownFileAccess implements FileAccessPort {
+export default class LocalFileAccess implements FileAccessPort {
   declare _win: { showSaveFilePicker?: (options?: SaveFilePickerOptions) => Promise<FileSystemFileHandle> };
   declare _lastFile: FileSystemFileHandle | null;
   declare _traceEnvironment: () => SaveTraceEnv;

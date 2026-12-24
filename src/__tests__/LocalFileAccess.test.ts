@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, onTestFinished } from "vitest";
-import MarkdownFileAccess from "../js/classes/MarkdownFileAccess.ts";
+import LocalFileAccess from "../js/classes/LocalFileAccess.ts";
 import { CONFIG } from "../js/config.ts";
 import { fakeFileHandle, domError } from "./helpers/fakeFs.ts";
 import { withBom, toCrlf } from "./helpers/samples.ts";
@@ -14,22 +14,22 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () => {
+describe("LocalFileAccess (Adapter: local file read/write, no network)", () => {
   it("AT-FA-01 should answer canWriteInPlace true only when showSaveFilePicker is a function", () => {
-    expect(new MarkdownFileAccess({ showSaveFilePicker: () => Promise.reject(new Error("not called")) }).canWriteInPlace()).toBe(true);
-    expect(new MarkdownFileAccess({ showSaveFilePicker: undefined }).canWriteInPlace()).toBe(false);
+    expect(new LocalFileAccess({ showSaveFilePicker: () => Promise.reject(new Error("not called")) }).canWriteInPlace()).toBe(true);
+    expect(new LocalFileAccess({ showSaveFilePicker: undefined }).canWriteInPlace()).toBe(false);
   });
 
   it("AT-FA-02a should call requestPermission({mode: readwrite}) synchronously in startPermissionRequest (INV-33)", async () => {
     const handle = fakeFileHandle();
-    const access = new MarkdownFileAccess(window);
+    const access = new LocalFileAccess(window);
     const p = access.startPermissionRequest(handle);
     expect(handle.calls).toEqual(["requestPermission:readwrite"]);
     await expect(p).resolves.toBe("granted");
   });
 
   it("AT-FA-02b should turn a synchronous throw into a rejected promise", async () => {
-    const access = new MarkdownFileAccess(window);
+    const access = new LocalFileAccess(window);
     const handle = {
       requestPermission() {
         throw domError("SecurityError");
@@ -44,7 +44,7 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
       calls.push(opts.suggestedName);
       return Promise.resolve(fakeFileHandle({ name: opts.suggestedName }));
     });
-    const access = new MarkdownFileAccess({ showSaveFilePicker: picker });
+    const access = new LocalFileAccess({ showSaveFilePicker: picker });
     const p = access.startSavePicker("notes.md");
     expect(calls).toEqual(["notes.md"]);
     expect((await p).name).toBe("notes.md");
@@ -56,7 +56,7 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
   it("AT-FA-09 should start the save dialog in the folder of the last file noted or chosen in this tab, by the browser's id otherwise, and store nothing (INV-79)", async () => {
     let picked = 0;
     const picker = vi.fn((_options?: SaveFilePickerOptions) => Promise.resolve(fakeFileHandle({ name: `picked${++picked}.md` })));
-    const access = new MarkdownFileAccess({ showSaveFilePicker: picker });
+    const access = new LocalFileAccess({ showSaveFilePicker: picker });
     const storedBefore = localStorage.length;
 
     // Why: With no file yet there is only the id, so the browser starts where it last saved with it.
@@ -82,7 +82,7 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
 
     // Spec: INV-33.
     const sync = vi.fn(() => Promise.resolve(fakeFileHandle()));
-    new MarkdownFileAccess({ showSaveFilePicker: sync }).startSavePicker("f.md");
+    new LocalFileAccess({ showSaveFilePicker: sync }).startSavePicker("f.md");
     expect(sync).toHaveBeenCalledTimes(1);
     expect(localStorage.length).toBe(storedBefore);
   });
@@ -90,7 +90,7 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
   it("AT-FA-04 should return the bytes (with BOM) and lastModified from readFile", async () => {
     const bytes = withBom(toCrlf("# A\nb\n"));
     const handle = fakeFileHandle({ content: [bytes], lastModified: 4242 });
-    const loaded = await new MarkdownFileAccess(window).readFile(handle);
+    const loaded = await new LocalFileAccess(window).readFile(handle);
     expect([...loaded.bytes]).toEqual([...bytes]);
     expect(loaded.lastModified).toBe(4242);
   });
@@ -98,7 +98,7 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
   it("AT-FA-20 (INV-111) should also return all the bytes (BOM kept) from readFile, return the handle's file from getFile and let NotFoundError through", async () => {
     const bytes = withBom(toCrlf("# A\nb\n"));
     const handle = fakeFileHandle({ content: [bytes], lastModified: 4242 });
-    const access = new MarkdownFileAccess(window);
+    const access = new LocalFileAccess(window);
     const loaded = await access.readFile(handle);
     expect([...loaded.bytes]).toEqual([...bytes]);
     expect([...loaded.bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
@@ -111,12 +111,12 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
     const handle = fakeFileHandle({ name: "doc.md", content: ["# A\n"] });
     const seen: ((string | number)[])[] = [];
     const text = vi.spyOn(Blob.prototype, "arrayBuffer");
-    await new MarkdownFileAccess(window).readFile(handle, (file) => seen.push([file.name, file.size, text.mock.calls.length]));
+    await new LocalFileAccess(window).readFile(handle, (file) => seen.push([file.name, file.size, text.mock.calls.length]));
     expect(seen).toEqual([["doc.md", 4, 0]]); // Why: the name and size are checked before any content is read
     text.mockClear();
     const refused = new Error("refused");
     await expect(
-      new MarkdownFileAccess(window).readFile(handle, () => {
+      new LocalFileAccess(window).readFile(handle, () => {
         throw refused;
       }),
     ).rejects.toBe(refused);
@@ -124,7 +124,7 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
   });
 
   it("AT-FA-05 should return getFile().lastModified from readLastModified and let NotFoundError through", async () => {
-    const access = new MarkdownFileAccess(window);
+    const access = new LocalFileAccess(window);
     await expect(access.readLastModified(fakeFileHandle({ lastModified: 77 }))).resolves.toBe(77);
     const gone = fakeFileHandle({ getFileError: domError("NotFoundError") });
     await expect(access.readLastModified(gone)).rejects.toMatchObject({ name: "NotFoundError" });
@@ -132,7 +132,7 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
 
   it("AT-FA-06a should do createWritable, write and close in writeFile and return the new lastModified", async () => {
     const handle = fakeFileHandle({ lastModified: 1000 });
-    const lm = await new MarkdownFileAccess(window).writeFile(handle, "new text");
+    const lm = await new LocalFileAccess(window).writeFile(handle, "new text");
     expect(handle.calls).toEqual(["createWritable", "write", "close", "getFile"]);
     expect(handle.state.written).toEqual(["new text"]);
     expect(lm).toBe(2000);
@@ -140,7 +140,7 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
 
   it("AT-FA-06b should abort the writable and then throw on a failed write", async () => {
     const handle = fakeFileHandle({ writeError: new Error("disk full") });
-    await expect(new MarkdownFileAccess(window).writeFile(handle, "x")).rejects.toThrow("disk full");
+    await expect(new LocalFileAccess(window).writeFile(handle, "x")).rejects.toThrow("disk full");
     expect(handle.calls).toEqual(["createWritable", "write", "abort"]);
   });
 
@@ -157,7 +157,7 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
       clicked.push({ href: this.getAttribute("href"), download: this.download, inDom: this.isConnected });
     });
 
-    new MarkdownFileAccess(window).startDownload("notes.md", "" + BOM + "# A\r\n");
+    new LocalFileAccess(window).startDownload("notes.md", "" + BOM + "# A\r\n");
 
     expect(create).toHaveBeenCalledTimes(1);
     expect(blobs[0].type).toBe("text/markdown;charset=utf-8");
@@ -187,7 +187,7 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    const access = new MarkdownFileAccess({ showSaveFilePicker: () => Promise.resolve(fakeFileHandle()) });
+    const access = new LocalFileAccess({ showSaveFilePicker: () => Promise.resolve(fakeFileHandle()) });
     const handle = fakeFileHandle();
     await access.startPermissionRequest(handle);
     await access.startSavePicker("a.md");
@@ -234,31 +234,31 @@ describe("writeFile clean-up and the lastModified read (spec 5.14.7)", () => {
 
   it("should abort the writable and throw the close error on a failed close", async () => {
     const h = handle({ closeError: new Error("close failed") });
-    await expect(new MarkdownFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).rejects.toThrow("close failed");
+    await expect(new LocalFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).rejects.toThrow("close failed");
     expect(h.calls).toEqual(["createWritable", "write", "close", "abort"]);
   });
 
   it("should not hide the write error when abort throws", async () => {
     const h = handle({ writeError: new Error("disk full"), abortError: new Error("abort failed") });
-    await expect(new MarkdownFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).rejects.toThrow("disk full");
+    await expect(new LocalFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).rejects.toThrow("disk full");
   });
 
   it("should not hide the close error when abort throws", async () => {
     const h = handle({ closeError: new Error("close failed"), abortError: new Error("abort failed") });
-    await expect(new MarkdownFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).rejects.toThrow("close failed");
+    await expect(new LocalFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).rejects.toThrow("close failed");
   });
 
   it("should give null when the lastModified read fails after a successful write (the file is written)", async () => {
     const h = handle({ getFileError: new Error("gone") });
-    await expect(new MarkdownFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).resolves.toBeNull();
+    await expect(new LocalFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).resolves.toBeNull();
     expect(h.calls).toEqual(["createWritable", "write", "close", "getFile"]);
   });
 });
 
-describe("MarkdownFileAccess for code files (INV-90)", () => {
+describe("LocalFileAccess for code files (INV-90)", () => {
   it("AT-FA-10 should offer in startSavePicker the types given (a code file's extension), none for an empty list, with the same dialog id", async () => {
     const picker = vi.fn((opts) => Promise.resolve(fakeFileHandle({ name: opts.suggestedName })));
-    const access = new MarkdownFileAccess({ showSaveFilePicker: picker });
+    const access = new LocalFileAccess({ showSaveFilePicker: picker });
     const types = [{ description: "PY file", accept: { "text/plain": [".py"] } }];
     await access.startSavePicker("a.py", types);
     await access.startSavePicker("Makefile", []);
@@ -277,7 +277,7 @@ describe("MarkdownFileAccess for code files (INV-90)", () => {
     });
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    new MarkdownFileAccess(window).startDownload("a.txt", Uint8Array.from([0x93, 0xfa, 0x0a]), "application/octet-stream");
+    new LocalFileAccess(window).startDownload("a.txt", Uint8Array.from([0x93, 0xfa, 0x0a]), "application/octet-stream");
     expect(blobs[0].type).toBe("application/octet-stream");
     expect([...new Uint8Array(await blobs[0].arrayBuffer())]).toEqual([0x93, 0xfa, 0x0a]);
   });
@@ -291,7 +291,7 @@ function traceEnv(
   return env;
 }
 
-describe("MarkdownFileAccess: the save log (INV-109)", () => {
+describe("LocalFileAccess: the save log (INV-109)", () => {
   const TAIL = "Edg/156.0.4314.58 build=2026-11-01";
 
   it("AT-FA-12 should log on Save as one line each for the save dialog, createWritable, write and close, timed from the press, with ids and types without names", async () => {
@@ -301,7 +301,7 @@ describe("MarkdownFileAccess: the save log (INV-109)", () => {
       env.t += 400;
       return Promise.resolve(handle);
     });
-    const access = new MarkdownFileAccess({ showSaveFilePicker: picker }, env.make);
+    const access = new LocalFileAccess({ showSaveFilePicker: picker }, env.make);
     const chosen = await access.startSavePicker("secret-notes.md");
     env.t += 12.4;
     await access.writeFile(chosen, "# A\n");
@@ -322,17 +322,17 @@ describe("MarkdownFileAccess: the save log (INV-109)", () => {
       env.t += 412;
       return Promise.reject(domError("AbortError", "The user aborted a request."));
     };
-    const access = new MarkdownFileAccess({ showSaveFilePicker: picker }, env.make);
+    const access = new LocalFileAccess({ showSaveFilePicker: picker }, env.make);
     await expect(access.startSavePicker("notes.md")).rejects.toMatchObject({ name: "AbortError" });
     expect(env.lines).toEqual([`GRSMD save: picker fail AbortError "The user aborted a request." 412 ms id=yes startIn=no type=.md ${TAIL}`]);
-    const throwing = new MarkdownFileAccess({ showSaveFilePicker: () => { throw domError("SecurityError", "Must be handling a user gesture"); } }, env.make);
+    const throwing = new LocalFileAccess({ showSaveFilePicker: () => { throw domError("SecurityError", "Must be handling a user gesture"); } }, env.make);
     await expect(throwing.startSavePicker("notes.md", [])).rejects.toMatchObject({ name: "SecurityError" });
     expect(env.lines.at(-1)).toBe(`GRSMD save: picker fail SecurityError "Must be handling a user gesture" 0 ms id=yes startIn=no type=none ${TAIL}`);
   });
 
   it("AT-FA-14 should log on Save in place the permission line (granted, another state, an error), with id and startIn as - when no save dialog opens", async () => {
     const env = traceEnv();
-    const access = new MarkdownFileAccess(window, env.make);
+    const access = new LocalFileAccess(window, env.make);
     const granted = fakeFileHandle({ name: "a.py" });
     await access.startPermissionRequest(granted);
     await access.writeFile(granted, "x");
@@ -359,7 +359,7 @@ describe("MarkdownFileAccess: the save log (INV-109)", () => {
   it("AT-FA-15 should log the step that failed on a failed write, and replace the file names and paths in a message", async () => {
     const env = traceEnv();
     const handle = fakeFileHandle({ name: "diary.md", writeError: domError("InvalidStateError", "diary.md at C:\\Users\\me\\diary.md changed") });
-    const access = new MarkdownFileAccess({ showSaveFilePicker: () => Promise.resolve(handle) }, env.make);
+    const access = new LocalFileAccess({ showSaveFilePicker: () => Promise.resolve(handle) }, env.make);
     await access.startSavePicker("untitled.md");
     await expect(access.writeFile(handle, "x")).rejects.toMatchObject({ name: "InvalidStateError" });
     expect(env.lines.map((l) => l.split(" ms ")[0])).toEqual([
@@ -392,7 +392,7 @@ describe("MarkdownFileAccess: the save log (INV-109)", () => {
     const storedBefore = localStorage.length + sessionStorage.length;
     const bodyBefore = document.body.innerHTML;
     const handle = fakeFileHandle({ name: "a.md" });
-    const access = new MarkdownFileAccess({ showSaveFilePicker: () => Promise.resolve(handle) });
+    const access = new LocalFileAccess({ showSaveFilePicker: () => Promise.resolve(handle) });
     await access.writeFile(await access.startSavePicker("a.md"), "# A\n");
     expect(info).toHaveBeenCalledTimes(4);
     expect(info.mock.calls.every(([line]) => line.startsWith("GRSMD save: "))).toBe(true);
@@ -402,14 +402,14 @@ describe("MarkdownFileAccess: the save log (INV-109)", () => {
   });
 });
 
-describe("MarkdownFileAccess: the save log never changes the save (INV-109 (5)(6), review 1)", () => {
+describe("LocalFileAccess: the save log never changes the save (INV-109 (5)(6), review 1)", () => {
   it("AT-FA-17a (INV-109 (6)) should still succeed with the save dialog, the permission and the write when the console throws or a trace cannot be made", async () => {
     for (const make of [
       () => ({ now: () => 0, log: () => { throw new Error("console replaced"); }, userAgent: "", buildDate: "x" }),
       () => { throw new Error("no environment"); },
     ]) {
       const handle = fakeFileHandle({ name: "a.md", lastModified: 1000 });
-      const access = new MarkdownFileAccess({ showSaveFilePicker: () => Promise.resolve(handle) }, make);
+      const access = new LocalFileAccess({ showSaveFilePicker: () => Promise.resolve(handle) }, make);
       const chosen = await access.startSavePicker("a.md");
       expect(chosen).toBe(handle);
       await expect(access.writeFile(chosen, "# A\n")).resolves.toBe(2000);
@@ -425,7 +425,7 @@ describe("MarkdownFileAccess: the save log never changes the save (INV-109 (5)(6
     const { default: DocumentLocation } = await import("../js/classes/DocumentLocation.ts");
     const handle = fakeFileHandle({ name: "chosen.md" });
     const make = () => ({ now: () => 0, log: () => { throw new Error("console replaced"); }, userAgent: "", buildDate: "x" });
-    const access = new MarkdownFileAccess({ showSaveFilePicker: () => Promise.resolve(handle) }, make);
+    const access = new LocalFileAccess({ showSaveFilePicker: () => Promise.resolve(handle) }, make);
     const saveAs = new SaveDocumentAs(access, CONFIG.messages.edit, CONFIG.edit.defaultFileName);
     const out = await saveAs.execute({
       session: DocumentSession.fromPastedText("# P\n", 1),
@@ -440,7 +440,7 @@ describe("MarkdownFileAccess: the save log never changes the save (INV-109 (5)(6
 
   it("AT-FA-18 (INV-109 (5)) should replace on a new start the trace a save left on the handle (no write: the overwrite No, a denied permission)", async () => {
     const env = traceEnv();
-    const access = new MarkdownFileAccess(window, env.make);
+    const access = new LocalFileAccess(window, env.make);
     const handle = fakeFileHandle({ name: "a.md" });
     await access.startPermissionRequest(handle); // Why: At t = 1000 the save ends without a write.
     env.t = 1500;
@@ -457,7 +457,7 @@ describe("MarkdownFileAccess: the save log never changes the save (INV-109 (5)(6
   it("AT-FA-19 (INV-109 (4)) should keep the save dialog's other names out of the log, and still reject, not throw, for bad arguments (review 1, finding 4)", async () => {
     const env = traceEnv();
     const picker = () => Promise.reject(domError("AbortError", "a.py and a.txt are open"));
-    const access = new MarkdownFileAccess({ showSaveFilePicker: picker }, env.make);
+    const access = new LocalFileAccess({ showSaveFilePicker: picker }, env.make);
     await expect(access.startSavePicker("a.txt", [], ["a.py"])).rejects.toMatchObject({ name: "AbortError" });
     expect(env.lines.at(-1)).toContain('picker fail AbortError "<name> and <name> are open"');
     let started;

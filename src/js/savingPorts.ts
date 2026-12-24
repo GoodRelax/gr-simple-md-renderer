@@ -14,7 +14,7 @@ export type OverwriteConfirmPort = {
 
 /**
  * Spec: 5.14.7.
- * Summary: The port shall be the file access as the save and reload use cases call it (MarkdownFileAccess implements it).
+ * Summary: The port shall be the file access as the save and reload use cases call it (LocalFileAccess implements it).
  */
 export interface FileAccessPort {
   canWriteInPlace(): boolean;
