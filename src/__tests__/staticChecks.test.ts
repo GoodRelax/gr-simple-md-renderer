@@ -1287,3 +1287,35 @@ describe("AT-STA-31 no block stands in more than two others of its function (rev
     expect(found).toEqual([]);
   });
 });
+
+/**
+ * Summary: The function shall return the lines of a source that look an element up by its id in the whole page.
+ * Why: A lookup inside the preview or a dialog names the element it starts from, and that one was taken at the start.
+ */
+function pageLookupLines(source: string): number[] {
+  const lines: number[] = [];
+  const isPage = (node?: AstNode) => (node as { name?: string } | undefined)?.name === "document" || (node as { property?: { name?: string } } | undefined)?.property?.name === "document";
+  const visit = (node: AstNode) => {
+    const { callee } = node as { callee?: AstNode & { object?: AstNode; property?: { name?: string } } };
+    const name = callee?.property?.name ?? "";
+    if (name === "getElementById" || (/^(querySelector|getElementsBy)/.test(name) && isPage(callee?.object))) lines.push(source.slice(0, node.start).split("\n").length);
+    for (const child of Object.values(node).flat()) if (isAstNode(child)) visit(child);
+  };
+  for (const statement of parseAst(source, { lang: "ts" }).body) visit(statement as AstNode);
+  return lines;
+}
+
+describe("AT-STA-32 only the start of the page looks up the parts of the app (INV-140 (2))", () => {
+  // Why: main.ts and boot.ts run before a document is shown; an element of a document can have the same id later.
+  const START_FILES = ["main.ts", "boot.ts"];
+
+  it("AT-STA-32a should find a lookup in the page, and none inside an element in hand", () => {
+    const source = 'document.getElementById("a");\nwin.document.querySelector("#a");\ndocument.getElementsByClassName("a");\npreview.querySelector("#a");\ndialog.querySelectorAll("a");';
+    expect(pageLookupLines(source)).toEqual([1, 2, 3]);
+  });
+
+  it("AT-STA-32b should find no lookup in the page in src/js outside the start", () => {
+    const found = FILES.filter((f) => !START_FILES.includes(rel(f).split("/").at(-1) as string)).flatMap((f) => pageLookupLines(read(f)).map((line) => `${rel(f)}:${line}`));
+    expect(found).toEqual([]);
+  });
+});

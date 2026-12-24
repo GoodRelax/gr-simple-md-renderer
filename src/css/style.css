@@ -151,6 +151,16 @@ body.edit-mode #controls #editBtn {
   line-height: 1.6;
 }
 
+/* INV-140 (1): what a document holds stays inside the preview, whatever its
+   place, and under every part of the app: the preview is the box that a
+   fixed element is placed in, and one layer of its own. On paper there are
+   no parts of the app, and a containment can keep a page from breaking. */
+@media screen {
+  #preview {
+    contain: layout;
+  }
+}
+
 #preview a {
   color: #0969da;
 }

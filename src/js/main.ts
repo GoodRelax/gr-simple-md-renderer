@@ -13,7 +13,7 @@ import workerSource from "grsmd-worker-source";
 
 // Section: Local imports
 import { CONFIG } from "./config.ts";
-import { applyTheme, enabledDiagramControls, isApplePlatform, showToast, waitForDOMStability } from "./utils.ts";
+import { applyTheme, enabledDiagramControls, isApplePlatform, setToastContainer, showToast, waitForDOMStability } from "./utils.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
 import { KATEX_OPTIONS, lazyMath } from "./lazyMath.ts";
 import { showEditorsOnPaper } from "./paperEditors.ts";
@@ -96,6 +96,9 @@ const elements = {
   copyPromptBtn: document.getElementById("copyPromptBtn"),
 } as UIElements;
 
+// Spec: INV-140 (2).
+setToastContainer(document.getElementById("toastContainer"));
+
 // Summary: src/js/boot.ts shall make window.__grsmdBoot before the core runs.
 const boot = window.__grsmdBoot;
 const libraries = new LibraryLoader(boot, document, {
@@ -108,7 +111,7 @@ const libraries = new LibraryLoader(boot, document, {
 const math = lazyMath(markedKatex, KATEX_OPTIONS);
 
 const state = new ApplicationState();
-const scrollManager = new ScrollMemento(elements.preview);
+const scrollManager = new ScrollMemento(elements.preview, document.getElementById("topbar"));
 const markdownRenderer = new MarkdownRenderer(
   elements.preview,
   MarkedParser.create(math, CONFIG.nesting),

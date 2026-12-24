@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { escapeHtml, formatDateTime } from "../js/textTransforms.ts";
-import { applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, isBeyondDragThreshold, isPointerlessClick, isImeKey, enabledDiagramControls, showActionToast, isInActionToast } from "../js/utils.ts";
+import { applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, isBeyondDragThreshold, isPointerlessClick, isImeKey, enabledDiagramControls, setToastContainer, showToast, showActionToast, isInActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 
 describe("AT-PAN-04 isBeyondDragThreshold (INV-29, INV-68, INV-74 (2), 3.5 diagram pan: the one rule of a tap versus a drag)", () => {
@@ -187,8 +187,8 @@ describe("AT-UTL-08 showActionToast (INV-108)", () => {
     vi.useFakeTimers();
     try {
       const container = document.createElement("div");
-      container.id = "toastContainer";
       document.body.appendChild(container);
+      setToastContainer(container);
       const action = vi.fn();
       showActionToast("Not saved.", "Download", action, 10000);
       const toast = container.querySelector(".toast.toast-action") as Element;
@@ -211,6 +211,7 @@ describe("AT-UTL-08 showActionToast (INV-108)", () => {
       expect(container.children).toHaveLength(0);
       expect(action).toHaveBeenCalledTimes(1);
       container.remove();
+      setToastContainer(null);
       expect(() => showActionToast("x", "y", action, 10)).not.toThrow(); // Why: The page has no toast container now.
     } finally {
       vi.useRealTimers();
@@ -223,15 +224,34 @@ describe("AT-UTL-08 showActionToast (INV-108)", () => {
     toast.innerHTML = "<span>Not saved.</span><button>Download</button>";
     const plain = document.createElement("div");
     plain.className = "toast";
-    document.body.append(toast, plain);
+    const container = document.createElement("div");
+    document.body.append(container);
+    setToastContainer(container);
+    document.body.append(toast);
+    expect(isInActionToast(toast)).toBe(false); // Why: It is not among the toasts of the app.
+    container.append(toast, plain);
     expect(isInActionToast(toast)).toBe(true);
     expect(isInActionToast(toast.querySelector("button"))).toBe(true);
     expect(isInActionToast((toast.querySelector("span") as HTMLSpanElement).firstChild)).toBe(true);
     expect(isInActionToast(plain)).toBe(false);
     expect(isInActionToast(document.body)).toBe(false);
     expect(isInActionToast(null)).toBe(false);
-    toast.remove();
-    plain.remove();
+    container.remove();
+    setToastContainer(null);
+  });
+
+  it("AT-UTL-12 (INV-140 (2)) should show a toast in the element given at the start, whatever the page holds later", () => {
+    const [container, later] = [document.createElement("div"), document.createElement("div")];
+    container.id = later.id = "toastContainer";
+    setToastContainer(container);
+    document.body.append(later, container);
+    showToast("Saved.", 1000);
+    showActionToast("Not saved.", "Download", () => {}, 1000);
+    expect(Array.from(container.children, (toast) => toast.firstChild?.textContent)).toEqual(["Saved.", "Not saved."]);
+    expect(later.children).toHaveLength(0);
+    later.remove();
+    container.remove();
+    setToastContainer(null);
   });
 
   it("should let the toast with a button take the press in style.css (the container passes presses through)", async () => {

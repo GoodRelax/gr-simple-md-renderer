@@ -1,5 +1,6 @@
 import { placeIn } from "../utils.ts";
 import { CONFIG } from "../config.ts";
+import { confineElement } from "../documentConfine.ts";
 import ExternalImageGate from "./ExternalImageGate.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
 import { markHiddenChars, unmarkHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
@@ -100,6 +101,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       // Why: The app keeps these ids for itself, so a document's own id like a library's data block id is dropped; the attribute is read because a form's "id" property may be a field of it.
       if (node.getAttribute?.("id")?.toLowerCase().startsWith(APP_ID_PREFIX)) node.removeAttribute("id");
       this.imageGate.neutralize(node); // Spec: INV-19.
+      confineElement(node);
     });
     // Why: Wrappers are known by reference only (Q1), because a user-written class="md-block" or data-block-id must never be trusted.
     this._htmlCache = new Map(); // Summary: The field shall hold the sanitized HTML for each key of raw and links signature.

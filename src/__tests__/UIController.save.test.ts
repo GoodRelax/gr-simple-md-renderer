@@ -358,9 +358,9 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     ta.focus();
     ta.setSelectionRange(2, 5);
     const container = document.createElement("div");
-    container.id = "toastContainer";
     document.body.append(container);
-    const { showActionToast: realActionToast } = await vi.importActual<typeof import("../js/utils.ts")>("../js/utils.ts");
+    const { showActionToast: realActionToast, setToastContainer } = await vi.importActual<typeof import("../js/utils.ts")>("../js/utils.ts");
+    setToastContainer(container);
     const action = vi.fn();
     realActionToast(M.saveAborted, M.saveAbortedDownload, action, CONFIG.edit.saveAbortedToastMs);
     const button = container.querySelector(".toast-action button") as HTMLElement;
