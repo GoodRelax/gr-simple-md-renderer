@@ -231,7 +231,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     try {
       window.scrollY = 120;
       let grown = false;
-      const scrollTo = vi.fn((x, y) => {
+      const scrollTo = vi.fn((_x, y) => {
         window.scrollY = y;
       });
       vi.stubGlobal("scrollTo", scrollTo);
@@ -450,7 +450,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     window.scrollY = Math.floor(pos);
     window.devicePixelRatio = devicePixels / step;
     vi.stubGlobal("visualViewport", { scale: 1 / step });
-    const scrollTo = vi.fn((x, y) => {
+    const scrollTo = vi.fn((_x, y) => {
       pos = Math.min(max, 0.3 + step * Math.floor((Math.floor(y) - 0.3) / step));
       window.scrollY = Math.floor(pos);
     });
@@ -520,7 +520,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
   it("AT-SM-30 should scroll once in a browser that lands where asked", () => {
     touch(() => {
       let pos = 300;
-      const scrollTo = vi.fn((x, y) => {
+      const scrollTo = vi.fn((_x, y) => {
         pos = y;
         window.scrollY = y;
       });
@@ -584,7 +584,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
     touch(() => {
       let pos = 300;
       window.scrollY = pos;
-      const scrollTo = vi.fn((x, y) => {
+      const scrollTo = vi.fn((_x, y) => {
         pos = Math.round(y);
         window.scrollY = pos;
       });
@@ -604,7 +604,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
       for (let aim = 190; aim <= 210; aim += 0.3) {
         let pos = 300;
         window.scrollY = pos;
-        vi.stubGlobal("scrollTo", (x: number, y: number) => {
+        vi.stubGlobal("scrollTo", (_x: number, y: number) => {
           pos = 6 * Math.round(y / 6);
           window.scrollY = pos;
         });

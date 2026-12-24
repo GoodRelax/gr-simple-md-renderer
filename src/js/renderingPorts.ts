@@ -11,7 +11,7 @@ import type { DocumentToken, DocumentTokens } from "./documentTokens.ts";
 export type DrawnBlock = object;
 
 /** Summary: The type shall stand for the place being read, which only the scroll side looks into. */
-export type ReadPlace = object;
+type ReadPlace = object;
 
 /** Summary: The type shall stand for a library, which only the renderers look into. */
 export type OpaqueLibrary = object;

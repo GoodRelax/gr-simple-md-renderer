@@ -89,8 +89,11 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 - A short formula that defines its own commands on top of each other (with
   `\def` or `\newcommand`; 180 characters were enough) no longer freezes
   the page. It is shown in red as its source, like any wrong formula, and
-  the rest of the document is drawn. Ordinary commands of your own in a
-  formula work as before.
+  the rest of the document is drawn. The same holds for a formula that
+  gives very many parts for its length, such as thousands of empty table
+  cells. Ordinary commands of your own in a formula work as before; only a
+  command that holds a large matrix, used several times in one formula, is
+  too much.
 - Gantt charts: on a narrow screen the dates under the chart no longer cover
   each other; every second or third one is left out there.
 - The `[?]` button: after the prompt of a long press was closed, the first

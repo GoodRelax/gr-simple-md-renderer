@@ -23,7 +23,7 @@ export type DocumentToken = {
   title?: string | null;
 };
 
-export type CellToken = { tokens: DocumentToken[] };
+type CellToken = { tokens: DocumentToken[] };
 
 /** Summary: The type shall hold a link in a text. */
 export type LinkToken = DocumentToken & { href: string; text: string; tokens: DocumentToken[] };

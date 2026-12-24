@@ -5,7 +5,6 @@ vi.mock("../js/utils.ts", async () => {
   return { ...actual, applyTheme: vi.fn(), waitForDOMStability: vi.fn().mockResolvedValue(true) };
 });
 
-import BlockEditController from "../js/classes/BlockEditController.ts";
 import { waitForDOMStability } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 import { setupEdit, flush } from "./helpers/editStack.ts";

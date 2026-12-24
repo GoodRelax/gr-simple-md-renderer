@@ -725,7 +725,7 @@ export default class MarkdownTextOps {
    * @purity pure
    */
   static _rewrite(work: RewriteWork, region: Region): TextEdit | null {
-    const { inline, runs, picked, op, colors } = work;
+    const { inline, runs, picked, op } = work;
     const options = { before: inline.slice(0, region.srcFrom), after: inline.slice(region.srcTo), isInTableCell: work.isInTableCell };
     const result = InlineRuns.applyUnits(runs.slice(region.from, region.to), picked.from - region.from, picked.to - region.from, op, options);
     if (!result) return null;
@@ -800,7 +800,7 @@ export default class MarkdownTextOps {
       if (MarkdownTextOps._isInlineSyntaxCut(text, table, n, [from, s === e ? from : e], lexers.lexInline)) return null;
       // Why: A task's box with no text behind it is no box any more when its line ends there.
       if (isSoft && TASK_BOX_ALONE.test(before.slice((info[n] as LeafInfo).prefix))) return null;
-      if (isSoft) return MarkdownTextOps._softBreakAt(text, s, e, MarkdownTextOps._continuationMarks(table, n));
+      if (isSoft) return MarkdownTextOps._editWithSoftBreak(text, s, e, MarkdownTextOps._continuationMarks(table, n));
       const lineEnd = text.indexOf("\n", s) < 0 ? text.length : text.indexOf("\n", s);
       const marks = (info[n] as LeafInfo).isInQuote ? (QUOTE_MARKS.exec(text.slice(lineStart, lineEnd))?.[0] ?? "") : "";
       const insert = `  \n${marks}`;
@@ -833,7 +833,7 @@ export default class MarkdownTextOps {
    * @purity pure
    * @param marks - what the new line starts with
    */
-  static _softBreakAt(text: string, start: number, end: number, marks: string): TextEdit {
+  static _editWithSoftBreak(text: string, start: number, end: number, marks: string): TextEdit {
     const line = trimTrailingRun(text.slice(0, start), BLANKS);
     const isBreakMark = trailingRunLength(line, "\\") % 2 === 1;
     const head = `${line}${isBreakMark ? "\\" : ""}\n${marks}`;

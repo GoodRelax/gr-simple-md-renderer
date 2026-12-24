@@ -205,7 +205,9 @@ export default class MermaidRenderer implements MermaidDrawingPort {
     if (!this.mermaid || boxes.length === 0) return;
     if (!nearView) return this._draw(theme, boxes);
     /** @purity semi-pure-mutable */
-    const shown = () => boxes.filter((box) => this._loading.has(box) && this.preview.contains(box) && nearView.isShown(box));
+    const isWaiting = (box: HTMLElement) => this._loading.has(box) && this.preview.contains(box);
+    /** @purity semi-pure-mutable */
+    const shown = () => boxes.filter((box) => isWaiting(box) && nearView.isShown(box));
     for (let next = shown(); next.length > 0; next = shown()) await this._draw(theme, next);
   }
 

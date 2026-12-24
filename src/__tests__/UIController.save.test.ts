@@ -164,8 +164,8 @@ describe("AT-UI-26 INV-33: the steps before the first await of the press handler
     openChanged();
     const steps = recordSteps();
     press(paletteButton("paletteSave"));
-    // Why: SaveDocument hands over to its own SaveDocumentAs, which starts the download.
-    expect(steps).toEqual(["commit", "execute", "startDownload:doc.md"]);
+    // Why: SaveDocument hands over to SaveDocumentAs, which starts the download.
+    expect(steps).toEqual(["commit", "execute", "executeAs", "startDownload:doc.md"]);
   });
 });
 

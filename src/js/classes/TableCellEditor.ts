@@ -57,7 +57,11 @@ type TableCellState = {
   links: Map<Element, number>;
   linkInfo: Array<InlineLink | null>;
   openedMarkdown: string;
+  /** Summary: The field shall hold the text of openedMarkdown without the line breaks at its end. */
+  openedBody: string;
   literals: string[];
+  /** Summary: The field shall be true from the first input that deletes or replaces text. */
+  isTextRemoved: boolean;
 };
 
 export type TableOperation = { kind: string; value?: string | null };
@@ -197,6 +201,7 @@ export default class TableCellEditor {
     /** @purity non-pure */
     this._onCompositionStart = this.host.turn.entry(() => {
       this._isComposing = true;
+      this._unwrapSelectedLinks();
     });
     /** @purity non-pure */
     this._onCompositionEnd = this.host.turn.entry(() => {
@@ -268,7 +273,9 @@ export default class TableCellEditor {
    * @purity semi-pure-mutable
    */
   hasUncommittedChange(): boolean {
-    return this._cell !== null && !this.isLeft() && this._readCell() !== this._cell.openedMarkdown;
+    if (this._cell === null || this.isLeft()) return false;
+    const { openedMarkdown, isTextRemoved } = this._cell;
+    return this._readCell() !== openedMarkdown || (isTextRemoved && this._textToCommit() !== openedMarkdown);
   }
 
   /**
@@ -403,7 +410,7 @@ export default class TableCellEditor {
     const opened = this._wysiwygCopy(element, raw);
     // Spec: INV-69.
     // Summary: literals shall hold URL texts taken off a link here, which stay text when written.
-    const cell: TableCellState = { row, col, element, saved, raw, kind: opened ? "wysiwyg" : "raw", links: new Map(), linkInfo: [], openedMarkdown: raw, literals: [] };
+    const cell: TableCellState = { row, col, element, saved, raw, kind: opened ? "wysiwyg" : "raw", links: new Map(), linkInfo: [], openedMarkdown: raw, openedBody: raw, literals: [], isTextRemoved: false };
     if (opened) {
       cell.links = opened.links;
       cell.linkInfo = opened.linkInfo;
@@ -414,7 +421,10 @@ export default class TableCellEditor {
     }
     this._cell = cell;
     this._markInvisible(element);
-    if (opened) cell.openedMarkdown = this._readCell();
+    if (opened) {
+      cell.openedMarkdown = this._readCell();
+      cell.openedBody = this._readBody();
+    }
     element.classList.add(EDITING_CLASS);
     this._setEditable(element, true);
     this._listen(element, true);
@@ -908,16 +918,24 @@ export default class TableCellEditor {
 
   /**
    * Spec: INV-64 (7).
-   * Summary: The method shall return the cell's text without the line breaks at its end, and the text the cell opened with when only such breaks came after it.
+   * Summary: The method shall return the cell's text without the line breaks at its end, and the text the cell opened with when only such breaks came to it.
    * Why: Many tables end a cell with Enter, and a break at the end shows nothing, so it would go into the file unseen.
+   * Why: A browser leaves a break of its own in a cell whose text was deleted, so after a deletion a break at the end is not taken for the one of the source.
    * @purity semi-pure-mutable
    */
   _textToCommit(): string {
-    const { kind, openedMarkdown } = this._cell as TableCellState;
-    if (kind === "raw") return MarkdownTable.trimCell(fixRawCellText(trimTrailingRun(this._rawText(), " \t\n")));
-    const text = this._readCell();
-    const isSameBeforeBreaks = text.startsWith(openedMarkdown) && MarkdownTable.trimCell(text.slice(openedMarkdown.length).replaceAll(CONFIG.edit.tableLineBreak, "")) === "";
-    if (isSameBeforeBreaks) return openedMarkdown;
+    const { openedMarkdown, openedBody, isTextRemoved } = this._cell as TableCellState;
+    const body = this._readBody();
+    return !isTextRemoved && body === openedBody ? openedMarkdown : body;
+  }
+
+  /**
+   * Spec: INV-64 (7).
+   * Summary: The method shall return the cell's text without the line breaks and the blanks at its end, also when a link or a format holds them.
+   * @purity semi-pure-mutable
+   */
+  _readBody(): string {
+    if ((this._cell as TableCellState).kind === "raw") return MarkdownTable.trimCell(fixRawCellText(trimTrailingRun(this._rawText(), " \t\n")));
     const runs = this._runs();
     /** @purity pure */
     const hasContent = (run: InlineRun) => run.type !== "br" && !(run.type === "text" && MarkdownTable.trimCell(run.text) === "");
@@ -1035,6 +1053,9 @@ export default class TableCellEditor {
   _handleKeyDown(e: KeyboardEvent) {
     if (isImeKey(e) || this._isComposing) return;
     const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+    // Why: Safari sends no beforeinput event for a deletion in a cell that holds only line breaks.
+    const isDeleteKey = e.key === "Backspace" || e.key === "Delete";
+    if (isDeleteKey && this._readBody() === "") this._noteTextRemoved();
     if (e.key === "Tab" && plain) {
       e.preventDefault();
       this.host.dispatch(e.shiftKey ? "previousCellRequested" : "nextCellRequested");
@@ -1061,6 +1082,46 @@ export default class TableCellEditor {
   /** @purity non-pure */
   _handleBeforeInput(e: InputEvent) {
     if (!ALLOWED_INPUT_TYPES.has(e.inputType)) e.preventDefault();
+    else if (e.inputType.startsWith("delete") || this._isTextSelected()) this._noteTextRemoved();
+    if (e.inputType === "insertText") this._unwrapSelectedLinks();
+  }
+
+  /**
+   * Spec: INV-63 (14).
+   * Summary: The method shall take off each link whose whole text is selected, and keep its text and the selection.
+   * Why: Typing over such a link leaves the first letter in it and the rest behind it in Safari, and in Chrome when text stands before the link; a pasted text stays in it in Chrome and not in Firefox.
+   * @purity non-pure
+   */
+  _unwrapSelectedLinks() {
+    const selected = this._selectionOffsets(1);
+    if (!selected || selected.start === selected.end) return;
+    /** @purity semi-pure-mutable */
+    const isWhollySelected = (link: Element) => selected.start <= this._offsetOf(link, 0, 1) && this._offsetOf(link, link.childNodes.length, 1) <= selected.end;
+    const links = [...(this._cell as TableCellState).element.querySelectorAll("a")].filter(isWhollySelected);
+    if (links.length === 0) return;
+    for (const link of links) link.replaceWith(...link.childNodes);
+    this._selectOffsets(selected.start, selected.end, 1);
+  }
+
+  /**
+   * Why: It is asked for an input to the open cell only, so the selection is there; Firefox can put its ends on the row at Ctrl+A.
+   * @purity semi-pure-mutable
+   */
+  _isTextSelected(): boolean {
+    return window.getSelection()?.isCollapsed === false;
+  }
+
+  /**
+   * Spec: INV-64 (7).
+   * Why: The deletion can leave the cell as it was read before (only a break), so the part that asks for the unsaved mark is told here.
+   * @purity non-pure
+   */
+  _noteTextRemoved() {
+    const cell = this._cell as TableCellState;
+    if (cell.isTextRemoved) return;
+    cell.isTextRemoved = true;
+    this.editGeneration++;
+    this.host.onCellInput();
   }
 
   /**
@@ -1072,6 +1133,8 @@ export default class TableCellEditor {
     if (this._pasteAsLink(e)) return;
     const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r\n?|\n/g, " ");
     if (text === "") return;
+    if (this._isTextSelected()) this._noteTextRemoved();
+    this._unwrapSelectedLinks();
     try {
       if (typeof document.execCommand === "function" && document.execCommand("insertText", false, text)) return;
     } catch {

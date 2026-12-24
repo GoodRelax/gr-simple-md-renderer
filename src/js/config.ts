@@ -63,6 +63,10 @@ export const CONFIG = {
   // Summary: The table shall hold the text for each scene in which a mistake of the program stops what the user asked for.
   // Why: The scenes share one text now, and the owner may choose one for each (JGQA FW3), so each caller names its scene and only this table changes.
   failureMessages: {
+    paste: UI_TEXTS.messages.edit.actionFailed,
+    showDocument: UI_TEXTS.messages.edit.actionFailed,
+    startEdit: UI_TEXTS.messages.edit.actionFailed,
+    applyEdit: UI_TEXTS.messages.edit.actionFailed,
     makePdf: UI_TEXTS.messages.edit.actionFailed,
   },
   scroll: {
@@ -167,15 +171,12 @@ export const CONFIG = {
     commitBudgetMs: 300,
     // Spec: INV-47.
     // Why: A longer body is not written into the visible #editor on every commit, undo or insert, because laying out 1 MB of textarea text takes ~0.5 s in Chrome.
-    // Provisional: OPI-11
     editorSyncMaxChars: 100000,
     diffMaxCells: 250000, // Spec: INV-42.
     undoMaxSteps: 30, // Spec: INV-48.
     // Provisional: OPI-9
     gapHitPx: 6, // Spec: INV-73.
-    // Provisional: OPI-10
     blockRangeBarGapPx: 6, // Spec: INV-74.
-    // Provisional: OPI-10
     blockRangeBarMarginPx: 8, // Spec: INV-74.
     tableTemplate:
       "| Col1 | Col2 | Col3 |\n|---|---|---|\n|  |  |  |\n|  |  |  |\n|  |  |  |",

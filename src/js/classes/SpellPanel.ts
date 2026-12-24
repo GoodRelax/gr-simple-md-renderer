@@ -53,7 +53,7 @@ type SpellHost = {
  * Spec: INV-113 (5).
  * Summary: The constant shall hold the name of the CSS highlight of the word gone to (style.css ::highlight).
  */
-export const SPELL_HIGHLIGHT = "grsmd-spell-current";
+const SPELL_HIGHLIGHT = "grsmd-spell-current";
 /** Spec: INV-113 (5), INV-80 (4). */
 const REVEAL_RATIO = 0.25;
 const REVEAL_MIN_PX = 8;

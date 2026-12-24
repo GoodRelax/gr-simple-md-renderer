@@ -9,7 +9,7 @@ import type { CodeColorizerPort } from "../../js/libraryPorts.ts";
 import type { WorkerMessage, WorkerTask } from "../../js/backgroundTasks.ts";
 
 /** Summary: The type shall say what a fake worker does with a task: answer it by itself, or wait for the test. */
-export type WorkerMode = "answers" | "waits";
+type WorkerMode = "answers" | "waits";
 
 export class FakeWorker {
   declare onmessage: ((e: { data: WorkerMessage }) => void) | null;

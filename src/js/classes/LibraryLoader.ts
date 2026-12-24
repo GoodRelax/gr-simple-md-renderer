@@ -117,7 +117,7 @@ export const pageStartupStateMachine = Object.freeze({
  * Summary: The function shall try the guards isProvided, then hasArrivedBefore (the arrival note came before the loader was made).
  * @purity semi-pure-immutable
  */
-export function initialLibraryState(boot: { provided: Map<string, Library>; arrived: Set<string> }, name: string): string {
+function initialLibraryState(boot: { provided: Map<string, Library>; arrived: Set<string> }, name: string): string {
   if (boot.provided.has(name)) return READY;
   if (boot.arrived.has(name)) return ARRIVED;
   return NOT_ARRIVED;

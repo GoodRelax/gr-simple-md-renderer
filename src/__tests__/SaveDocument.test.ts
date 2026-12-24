@@ -17,8 +17,8 @@ afterEach(() => {
 
 function setup(opts = {}) {
   const access = fakeFileAccess(opts);
-  const save = new SaveDocument(access, M, CONFIG.edit.defaultFileName);
   const saveAs = new SaveDocumentAs(access, M, CONFIG.edit.defaultFileName);
+  const save = new SaveDocument(access, saveAs, M);
   return { access, save, saveAs };
 }
 

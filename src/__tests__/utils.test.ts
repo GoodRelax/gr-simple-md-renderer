@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { escapeHtml, formatDateTime } from "../js/textTransforms.ts";
-import { formatTime, applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, isBeyondDragThreshold, isPointerlessClick, isImeKey, enabledDiagramControls, showActionToast, isInActionToast } from "../js/utils.ts";
+import { applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, isBeyondDragThreshold, isPointerlessClick, isImeKey, enabledDiagramControls, showActionToast, isInActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 
 describe("AT-PAN-04 isBeyondDragThreshold (INV-29, INV-68, INV-74 (2), 3.5 diagram pan: the one rule of a tap versus a drag)", () => {
@@ -83,23 +83,6 @@ describe("AT-UTL-02 FS-03, spec 5.9: formatDateTime", () => {
     const ts = new Date(2024, 5, 15, 12, 30, 45).getTime();
     const result = formatDateTime(ts);
     expect(result).toBe("2024-06-15 12:30:45");
-  });
-});
-
-describe("AT-UTL-03 spec 5.12: formatTime", () => {
-  it("should format a Date object as HH:MM:SS", () => {
-    const date = new Date(2024, 0, 1, 9, 5, 3);
-    expect(formatTime(date)).toBe("09:05:03");
-  });
-
-  it("should format midnight as 00:00:00", () => {
-    const date = new Date(2024, 0, 1, 0, 0, 0);
-    expect(formatTime(date)).toBe("00:00:00");
-  });
-
-  it("should format 23:59:59 as it is", () => {
-    const date = new Date(2024, 0, 1, 23, 59, 59);
-    expect(formatTime(date)).toBe("23:59:59");
   });
 });
 

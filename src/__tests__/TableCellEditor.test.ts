@@ -491,6 +491,49 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
       expect(tableRaw()).toContain("| abc | y ");
     });
 
+    it.each([
+      ["a break alone, by Delete", "<br>", "deleteContentForward", "", ""],
+      ["a text typed again over itself", "ab<br>", "insertText", "ab", "ab"],
+      ["a text deleted and typed again", "ab<br>", "deleteContentBackward", "ab", "ab"],
+      ["a link typed again as text", "[ab](https://e.example/)<br>", "insertText", "ab", "ab"],
+    ])("should drop the break of the source when the user removed the text: %s", async (_name, source, inputType, left, expected) => {
+      s = await setupEdit(`| A | B |\n| --- | --- |\n| ${source} | y |\n`);
+      const td = openCell(1, 0);
+      (window.getSelection() as Selection).selectAllChildren(td);
+      td.dispatchEvent(new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true }));
+      td.replaceChildren(left, document.createElement("br")); // Why: Browsers leave a break of their own there.
+      expect(s.bec.hasUncommittedChange()).toBe(true);
+      keydown(td, "Escape");
+      expect((MarkdownTable.parse(tableRaw()) as TableData).rows[1][0]).toBe(expected);
+    });
+
+    it.each(["Backspace", "Delete"])("should drop the breaks of a cell without text at %s, also when the browser sends no input event", async (key) => {
+      s = await setupEdit("| A | B |\n| --- | --- |\n| <br> | y |\n");
+      const td = openCell(1, 0);
+      keydown(td, key);
+      expect(s.bec.hasUncommittedChange()).toBe(true);
+      keydown(td, "Escape");
+      expect((MarkdownTable.parse(tableRaw()) as TableData).rows[1][0]).toBe("");
+    });
+
+    it("should keep the break of the source when Enter put its break into the link before it", async () => {
+      s = await setupEdit("| A | B |\n| --- | --- |\n| [ab](https://e.example/)<br> | y |\n");
+      const td = openCell(1, 0);
+      (td.querySelector("a") as HTMLElement).append(document.createElement("br"));
+      keydown(td, "Escape");
+      expect(tableRaw()).toContain("| [ab](https://e.example/)<br> | y |");
+    });
+
+    it("should keep the break of the source when a refused input wanted to remove the text", async () => {
+      s = await setupEdit("| A | B |\n| --- | --- |\n| ab<br> | y |\n");
+      const td = openCell(1, 0);
+      (window.getSelection() as Selection).selectAllChildren(td);
+      expect(td.dispatchEvent(new InputEvent("beforeinput", { inputType: "historyUndo", bubbles: true, cancelable: true }))).toBe(false);
+      expect(s.bec.hasUncommittedChange()).toBe(false);
+      keydown(td, "Escape");
+      expect(tableRaw()).toContain("| ab<br> | y |");
+    });
+
     it("should keep a <br> that is typed as text at the end of a cell that shows its source", async () => {
       expect(await sourceAfter("$y$", 0, "<br>")).toBe("$y$<br>");
     });
@@ -506,6 +549,59 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
       keydown(td, "Enter");
       s.bec.dispatch("undoRequested");
       expect([s.bec.cellState(), s.orchestrator.getBody()]).toEqual([null, body]);
+    });
+  });
+
+  describe("AT-TCE-43 INV-63 (14) typing or pasting over the whole text of a link", () => {
+    /** Summary: The function shall open a cell with the source, select the letters [start, end) of its text and send the event, and return the cell and what is selected then. */
+    const selectAndSend = async (source: string, start: number, end: number, event: Event) => {
+      s = await setupEdit(`| A | B |\n| --- | --- |\n| ${source} | y |\n`);
+      const td = openCell(1, 0);
+      s.bec._cells._selectOffsets(start, end, 1);
+      td.dispatchEvent(event);
+      return { td, selected: String(window.getSelection()) };
+    };
+    const input = (inputType: string) => new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true });
+    const LINK = "[ab](https://e.example/)";
+
+    it.each([
+      ["a link alone", LINK, 0, 2, "ab"],
+      ["a link behind a text", `c ${LINK} d`, 2, 4, "ab"],
+      ["a link and the text around it", `c ${LINK} d`, 1, 5, " ab "],
+      ["a bold link", `**${LINK}**`, 0, 2, "ab"],
+      ["two links", `${LINK} ${LINK}`, 0, 5, "ab ab"],
+    ])("should take the link off and keep the selection before the letter goes in: %s", async (_name, source, start, end, text) => {
+      const { td, selected } = await selectAndSend(source, start, end, input("insertText"));
+      expect([td.querySelectorAll("a").length, selected]).toEqual([0, text]);
+    });
+
+    it("should do the same when an IME starts a text", async () => {
+      const { td, selected } = await selectAndSend(LINK, 0, 2, new CompositionEvent("compositionstart", { bubbles: true }));
+      expect([td.querySelectorAll("a").length, selected]).toEqual([0, "ab"]);
+    });
+
+    const paste = (text: string) => Object.assign(new Event("paste", { bubbles: true, cancelable: true }), { clipboardData: { getData: (type: string) => (type === "text/plain" ? text : "") } });
+
+    it.each([
+      ["the whole link", LINK, 0, 2, "zy", "zy"],
+      ["the link and the text around it", `c ${LINK} d`, 1, 5, "zy", "czyd"],
+      ["the first letter of the link", LINK, 0, 1, "zy", "[zyb](https://e.example/)"],
+      ["the whole link, by a URL (INV-69)", LINK, 0, 2, "https://new.example/", "[ab](https://new.example/)"],
+      ["a bare URL, by a URL", "https://a.example/", 0, 18, "https://new.example/", "https://new.example/"],
+      ["a link whose text is a URL, by a URL", "[https://a.example/](https://a.example/)", 0, 18, "https://new.example/", "https://new.example/"],
+    ])("should write a paste over %s", async (_name, source, start, end, pasted, expected) => {
+      const { td } = await selectAndSend(source, start, end, paste(pasted));
+      keydown(td, "Escape");
+      expect((MarkdownTable.parse(tableRaw()) as TableData).rows[1][0]).toBe(expected);
+    });
+
+    it.each([
+      ["a part of the link is selected", 0, 1, "insertText"],
+      ["nothing is selected", 1, 1, "insertText"],
+      ["the spelling of the text is corrected", 0, 2, "insertReplacementText"],
+    ])("should keep the link when %s", async (_name, start, end, inputType) => {
+      const { td } = await selectAndSend(LINK, start, end, input(inputType));
+      expect(td.querySelectorAll("a").length).toBe(1);
     });
   });
 

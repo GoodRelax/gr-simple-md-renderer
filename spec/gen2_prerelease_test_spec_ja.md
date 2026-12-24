@@ -1,6 +1,6 @@
 # GRSMD Gen2 プレリリース総合テスト仕様書
 
-**バージョン:** 2.135
+**バージョン:** 2.137
 **日付:** 2026-12-24 (v2.0: 2026-03-07)
 **対象:** `docs/index.html` (Vite ビルド出力, GitHub Pages HTTPS)
 **目的:** 全機能の正常動作を確認し、公開品質であることを保証する
@@ -273,11 +273,17 @@
 
 > v2.131 の変更 (2026-12-24、操作の途中の故障。台帳の RVF-97・RVF-100): AT の目録の AT-UI に 133〜136 (新。`UIController.openFailure.test.ts`) を、AT-DLC に 32・33 (新) を、AT-STA に 27・28 (新) を足した。AT-DLC-10 に、読む間に終わった Save の場合を足した。AT-CEM の `codeDocumentReplaced` の行を、文書を替えた後の片付けだけにした。AT-UI-136 は、保存した中身を文書が基準にできなかった場合 (INV-137 (4)) も見る (136d)。出来事の順番の記録 (AT-ORD) と、手で行うケースは変えていない。
 
-> v2.133 の変更 (2026-12-24、PDF への出力と紙の見た目。仕様の SC-32・INV-116・FS-28・5.24 (新)、FS-14・5.8.1・11-f の改め): AT の目録に AT-PPR・AT-PTT・AT-PDF (新) と、e2e に print.e2e.js (新) を足した。AT-PDS は 13 の出来事 × 8 の状態になった。手で行うケースに PRT-AH02 (新) を足し、PRT-AH01・PRT-X16 の図の色とコピーのボタンの期待結果を改めた。
+> v2.132 の変更 (2026-12-24、数式の上限を要素の数でも決めた。仕様の INV-138・5.13.5、台帳の RVF-107 の 2 回目): AT-FML に 08〜12 を足し、01 の形を 9 から 12 に、03 の普通の数式を 11 から 19 に増やした。
 
-> v2.134 の変更 (2026-12-24、印刷と PDF はいつもライト、PDF の点検の指摘の直し。仕様の INV-139 (新)、INV-116・INV-37・FS-14・5.24 の改め): AT の目録の AT-PPR に 07〜11、AT-PTT に 06、AT-PDF に 09〜18、AT-MMD に 04、AT-MMF に 34、AT-PAL に 42 を足し、AT-ORC・AT-PPR-01・AT-PDF-02〜04・07 と print.e2e.js の行を改めた。手で行うケースでは、PRT-X16・PRT-AH01 の図の色を改め、PRT-AH01 に開いている段落の期待結果を、PRT-AH02 にダークの手順 4 を足した。
+> v2.133 の変更 (2026-12-24、使われないコードを消す。仕様の付録 B.1): AT-UTL-03 (`formatTime`) を欠番にした。画面と動きは変わらないので、手で行うケースは変えていない。
 
-> v2.135 の変更 (2026-12-24、PDF の 2 回目の点検の指摘の直し。仕様の INV-116・INV-139・5.24・5.28.2 の改め): AT の目録の AT-PPR に 12〜14、AT-PDF に 19・20 を足し、AT-PDF-10・AT-MMD-04・AT-MMF-34 と print.e2e.js の行を改めた。手で行うケースは変えていない。
+> v2.134 の変更 (2026-12-24、セルの終わりの `<br>` と、リンクの上に打つ字。仕様の INV-64 (7-e)・INV-63 (14)、台帳の RVF-108・RVF-109): PRT-X01 に手順 8〜10 を足した (IME と、本物のクリップボードからの貼り付けは、人が確かめる)。AT-TCE に 42・43 を足した。
+
+> v2.135 の変更 (2026-12-24、PDF への出力と紙の見た目。仕様の SC-32・INV-116・FS-28・5.24 (新)、FS-14・5.8.1・11-f の改め): AT の目録に AT-PPR・AT-PTT・AT-PDF (新) と、e2e に print.e2e.js (新) を足した。AT-PDS は 13 の出来事 × 8 の状態になった。手で行うケースに PRT-AH02 (新) を足し、PRT-AH01・PRT-X16 の図の色とコピーのボタンの期待結果を改めた。
+
+> v2.136 の変更 (2026-12-24、印刷と PDF はいつもライト、PDF の点検の指摘の直し。仕様の INV-139 (新)、INV-116・INV-37・FS-14・5.24 の改め): AT の目録の AT-PPR に 07〜11、AT-PTT に 06、AT-PDF に 09〜18、AT-MMD に 04、AT-MMF に 34、AT-PAL に 42 を足し、AT-ORC・AT-PPR-01・AT-PDF-02〜04・07 と print.e2e.js の行を改めた。手で行うケースでは、PRT-X16・PRT-AH01 の図の色を改め、PRT-AH01 に開いている段落の期待結果を、PRT-AH02 にダークの手順 4 を足した。
+
+> v2.137 の変更 (2026-12-24、PDF の 2 回目の点検の指摘の直し。仕様の INV-116・INV-139・5.24・5.28.2 の改め): AT の目録の AT-PPR に 12〜14、AT-PDF に 19・20 を足し、AT-PDF-10・AT-MMD-04・AT-MMF-34 と print.e2e.js の行を改めた。手で行うケースは変えていない。
 
 > **v2.2 の実施上の注意:** 全体描画が、文書を 1 つの HTML として描く方式から、ブロックごとの外枠 (`.md-block`) に分けて描く方式 (`renderBlocks`) に変わった。これは編集機能を使わない表示にも影響する。そのため、このリリースの総合テストでは、新しいセクション U / V / W だけでなく、既存のセクション A〜T もすべてやり直す (改訂していないケースの前回の判定は引き継がない)。
 
@@ -3029,6 +3035,9 @@
 |  | 5. セルを開いたまま、同じ表の別のセルをクリックする |
 |  | 6. セルの途中で Enter を押し、続けて Shift+Enter を押す。その後 Alt+Enter を押す |
 |  | 7. セルの末尾で Enter を押し、続けて Esc を押す |
+|  | 8. 原文の終わりに `<br>` を持つセルを開き、全部を選んで Delete を押し、Esc を押す |
+|  | 9. 文字がリンクだけのセルを開き、全部を選んで、日本語の IME で 2 字を打って確定し、Esc を押す |
+|  | 10. 原文が `ab<br>` のセルを開き、全部を選んで、別の所でコピーした `ab` を貼り付け、Esc を押す |
 | **期待結果** | - 1 で、セルが描画されたまま編集できる (青い枠。カーソルはクリックした位置) |
 |  | - 2 で、右 / 左 / 下のセルへ移り、前のセルの変更が原文に入る (縦棒がそろう。INV-61) |
 |  | - 3 で、表の編集が終わり、パレットは残る |
@@ -3036,7 +3045,10 @@
 |  | - 5 で、前のセルが確定し、押したセルが開く |
 |  | - 6 で、Enter と Shift+Enter は、どちらもセルの中で改行する (原文では `<br>`)。Alt+Enter では何も起きない |
 |  | - 7 で、原文のセルは変わらない (終わりに `<br>` が残らない) |
-| **備考** | 要求: INV-29、INV-30、INV-62、INV-64、INV-118 (5) |
+|  | - 8 で、原文のセルは空になる (`<br>` が残らない) |
+|  | - 9 で、打った 2 字がリンクの外に入り、リンクは消える |
+|  | - 10 で、原文のセルは `ab` になる (`<br>` が残らない) |
+| **備考** | 要求: INV-29、INV-30、INV-62、INV-63 (14)、INV-64、INV-118 (5) |
 
 ---
 
@@ -5682,7 +5694,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-CL | `ClipboardLink` | INV-69 | ClipboardLink.test.ts | 01〜04 |
 | AT-MR | `MarkdownRenderer` のブロックの描画 (15〜19: コードブロックの色付けの上限。言語の無い長いブロックと上限を超えるブロックの時間、20,480 / 20,481 文字の境目、先頭の 3,072 文字での言語の判定、CONFIG の値。5.14.4。20: `MarkdownRenderer.lex` はブロックの字句だけを返し、描画と同じブロックとリンクになる。21〜23 は描画の 3 つの経路 (09) のそれぞれで、21: サニタイズ (事象の属性・`<script>`・`javascript:`・MathML の注釈)、22: 正しい中身 (mermaid と PlantUML の class、KaTeX、タスクの箱、表、コードの色) が残る、23: 字句解析の失敗の文をエスケープして出す。24〜30: HTML のキャッシュのキーと参照リンクの定義 (5.14.3)。24: 編集と Undo で定義が同じならキャッシュが当たる、25: 定義の中身が変わるとキャッシュが外れて古い HTML を出さない、26: キーの長さが定義の長さに比例しない、27: 定義を消すと別のオブジェクトになり、キャッシュが外れる、28: その場で書いたブロックのキーも定義を見分ける、29: `links` の無い呼び出しは定義が無いものとして描く、30: 表の 2 つの経路が `links` のオブジェクトを保つ) | INV-41〜43、INV-47、OS-14・FS-01 (試験 21〜23)、INV-05 (試験 22) | MarkdownRenderer.blocks.test.ts、MarkdownRenderer.test.ts (09、21〜23)、diagrams.partial.test.ts、MarkdownRenderer.highlightLimit.test.ts、MarkdownRenderer.blockLex.test.ts (20) | 01〜30 (09 は `MarkdownRenderer.test.ts` のコメントにだけある。AT.1 の注) |
 | AT-NST | `createNestingLimiter` (01: 1 行にとても多くの引用・リストの記号がある文書は、上限までが入れ子、残りが文字になり、ほかのブロックはふだんどおり、02: 200 段ちょうどと 201 段の境目、03: とても多い強調・取り消し線・リンクの文字の段落とセル、04: 編集で入れたときの部分の描画、05: ブロック編集欄で開いて Enter を押し、確定しても、打った字だけが変わる、06: 検索・目次・スペルの語、07: 例外の後も段の数えが残らない、08: `main.ts` と `MarkedParser.create` の配線と CONFIG の値、09: 深さが行ごとに浅くなる引用を読む回数の上限と、全部の行が残ること、10: 8 段 × 200 行のメールの引用は上限の内、11: 数えは一番外のブロックごとで、単独で読んでも同じ字句、12: 見本・fixture・リポジトリの文書 (そのまま、引用の中、リストの中) の字句・リンク・HTML が上限なしと同じ、13: 作った 5,000 の文書で同じ、14: 罫線の速い型が元の型と同じ行に当たり、marked の共有の規則を変えない、15: 波括弧が 50,000 段の数式は赤い原文になり、同じブロックの文字と次の段落は描かれる (文の中・ブロック・リスト・表)、16: 30 段から浅くなる短い引用を 30 個並べた文書を読む回数の上限、17: 11 段の浅くなる引用は上限の内、18: KaTeX が例外を投げた数式の見た目は、KaTeX の誤った数式と同じ、19: marked が下線の見出しを探す手間を省く条件が成り立ち、項目の後に表の形の行が 100 KB 続く文書を数秒の内に読む、20: 上限を持たない marked (Mermaid 用) は、上限なしで読む) | INV-122 (試験 01〜08、12〜15、18〜20)、INV-123 (試験 09〜13、16、17)、FS-32、5.13.1 | nestingLimit.test.ts | 01〜20 |
-| AT-FML | `limitedMacros` (01: 9 つの形の、命令を重ねた短い数式は、字句が上限を超える前に、命令の多すぎる数式と同じ赤い原文になる、02: 上限ちょうどまでは描き、超えると描かない、03: 普通の `\def`・`\newcommand`・`\gdef`・`\let`・`\edef` の数式と、命令を決めない数式は、KaTeX だけの時と同じ HTML、04: 文の中・ブロック・リスト・表で、まわりの文字と次の段落を描き、原文を変えない、05: 500 個の数式の文書の字句の合計は数式の長さで決まり、描ける数式は隣によらない、06: KaTeX の中の、上限が使う部品と命令の形がある (KaTeX の更新で変わると落ちる)、07: 数式の中で決めた命令は、次の数式に残らない) | INV-138、5.13.5、SC-04 | formulaLimits.test.ts | 01〜07 |
+| AT-FML | `formulaLimits.ts` の 2 つの上限 (01: 12 の形の、命令を重ねた短い数式は、字句が上限を超える前に、命令の多すぎる数式と同じ赤い原文になる、02: 上限ちょうどまでは描き、超えると描かない、03: 普通の `\def`・`\newcommand`・`\gdef`・`\let`・`\edef` の数式と、命令を決めない数式は、KaTeX だけの時と同じ HTML、04: 文の中・ブロック・リスト・表で、まわりの文字と次の段落を描き、原文を変えない、05: 500 個の数式の文書の字句の合計は数式の長さで決まり、描ける数式は隣によらない、06: KaTeX の中の、上限が使う部品と命令の形がある (KaTeX の更新で変わると落ちる)、07: 数式の中で決めた命令は、次の数式に残らない、08: 命令が作るセルと行は、文字より多く数える、09: 空のセル・根号・括弧の飾り (10 の形) の数式は、要素が多すぎる時に赤い原文になり、まわりの文字は出る、10: 要素の数え方が、DOM の数と同じ、11: 一番重い数式を並べた 5,000 字の文書も、要素が 170,000 個より少ない、12: 見本の文書の数式は、上限の半分に届かない) | INV-138、5.13.5、SC-04 | formulaLimits.test.ts | 01〜12 |
 | AT-LTX | `longTextRules` (01: 10 MB の画像・リンク・コードの字・1 行の文字・行の多い段落を含む 25 の形の文書を、字句も HTML もエラーにせずに読み、後ろの段落も出る、02: インラインだけの読み方も同じ、03: 10 MB の画像のある文書をブロックごとに描き、隣の段落と画像の段落の確定と Undo が原文を保つ、04: `MarkedParser.create` の配線、05: 替える式ごとに、字の組が marked の式の中に見つかり、2 回替えても同じ、06: 見本と文書の字句とリンクは marked の元の式と同じ、07: 作った 5,000 の文字で、式ごとの当たりと字句が元の式と同じ、08: 998〜1,001 字の参照リンクのラベル (marked の上限 999 の境目) でも元の式と同じ) | INV-136、5.13.2 | longTextRules.test.ts | 01〜08 |
 | AT-DG | 図と PlantUML の部分描画 (03: 同意のキャンセル、07: 同意の前に送らない、08: PlantUML の画像が `CONFIG.plantuml.imageLoadTimeout` (5,000 ms) の間に答えなければ、時間切れの文を出す。偽のタイマー) | INV-01 (試験 07)、INV-02、INV-03 (試験 03)、INV-10 (試験 08)、INV-23、FS-02 | diagrams.partial.test.ts | 01〜08 |
 | AT-SM | `ScrollMemento` (アンカー、読んでいる位置、挿入の後の最小のスクロール。39〜41: 利用者がビューを動かす操作の見張り `watchUserMoves` (39: ホイール・指の移動・スクロールのキー・Space・スクロールバーの押下の後のスクロールで読んでいる位置を覚える。40: Shift、入力欄の中のスクロールのキー、本文の外と中の押下、ポインタの移動は数えない。41: パネルのスクロールは数えない、`scrollTargetTo` はその場で覚える、`stop()`)。42: 最後に見た位置 `noteScrolls` (読むときに配置しない)。43: 終わりへ詰められたか `isPulledBackFrom`。44: 見えている範囲の下端 `shownBottomEdge` (タッチ端末では visual viewport の下端)。45〜49: 全体の描画の間に保つ位置 (45: 基準のブロック `captureBlockPlace`、46: `holdPlace` はブロックが低くなっても、高さが変わるたびにも、基準の上端を戻す、47: 利用者が動かした後と、プレビューの中の編集欄にフォーカスが入った後は、その時のビューが基準、48: 短い文書の終わりに余白を足し、終わりに消す、49: 差し替わったブロックを見直し、ブロックの数が変わったら何もしない)) | INV-40、INV-46、INV-52、INV-78、INV-120 (試験 45〜49)、5.1 の表のつまみ、INV-46 (試験 50: 飛ぶたびに、動かした後で行き先を聞き手に渡す)、INV-78 (試験 51: `scroll` の事象がまだ来ていない動きも、位置を聞かれた時に覚える)、INV-120・INV-78 (試験 52: 1 つの長いリストの中で読んでいる字を、描き直しと後から届いた KaTeX の後も保つ。16: 要素が替わったら、同じ番号のブロックで戻す) | ScrollMemento.anchor.test.ts | 01〜52 |
@@ -5700,7 +5712,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-RNG | ブロックの範囲: `MarkdownBlockModel.removeRange` / `rangeSource` (01〜08)、`RendererOrchestrator.deleteBlocks` / `readBlocksSource` (09〜13)、`BlockRangeSelection` (選択の解決、帯、押して離す、Esc、INV-45、14〜30、40、41。読むだけで表示を変えないこと 45、帯の押下で読み直すこと 46、ビューポートの近くだけの枠 47)、UIController のキーとクリップボード (31〜38)、すき間を出さないこと (39)、書き込みの失敗のトースト (25、42〜44)、ブラウザの `copy` の事象 (48、49)、Shift+Delete (50)、帯の位置の純粋な関数 `placementNearLine` (51)、選択を残したドラッグの `mouseup` の既定を止めること (52。Edge のミニメニュー)、帯の上のホイールでプレビューがスクロールし、帯と枠は残ってスクロールに付いていくこと (画素・行・ページ・Shift。Ctrl+ホイールとタッチの配置はブラウザのまま。53。AQ8 と同じ直し)、ホイールを渡す関数 `wheelScrollDelta` (純粋。ページ単位は横が要素の幅、縦が高さ) と `forwardWheel` (自分でスクロールする要素にだけ。横だけスクロールする要素も。Ctrl では渡さない) (54) | INV-74、INV-14、INV-45、INV-46、INV-48、INV-49 (試験 03)、INV-73 (試験 39・54)、INV-74 (2) (試験 53・54) | MarkdownBlockModel.removeRange.test.ts、RendererOrchestrator.edit.test.ts、BlockRangeSelection.test.ts、UIController.blockRange.test.ts、BlockGapInsert.test.ts (39)、floatingPlacement.test.ts (51)、wheelForwarding.test.ts (54)、e2e の blockRange.e2e.js (53。AT.1 の e2e の行) | 01〜54 |
 | AT-HBK | ブロック編集欄の Enter (INV-71 の結線。17: 種類の無い編集欄 (すき間、空の文書の空のブロック) の段落の行 (リスト・引用を含む) は改行の印、見出し・コード・表・HTML・打ちかけの数式の行はブラウザの改行、確定のときの後始末と行末の印も同じに働く。既存の段落のブロックの打ちかけの数式もブラウザの改行。すき間に貼った `$$␣␣` と後ろのブロックの `$$` は数式に組まない。確定の後に編集欄の字句解析のキャッシュが残らない。既存の段落・リスト・引用で、`$$` の行を含むブロックの改行を生まない空白は develop と同じに消える。すき間に貼ったリストの最後のコードの行末の空白は残る。JGQA 問 E1 = a、2026-11-13。18: 段落の Shift+Enter の前と後の文字は、同じ段落に改行の印なしで出る。19: Enter と Shift+Enter は、選んだ文字を置き換える) | INV-71、INV-70、INV-73 (5)、INV-118 | BlockEditController.hardBreak.test.ts | 01〜19 |
 | AT-TF | 表の確定の整形 (結線) | INV-61 | BlockEditController.tableFormat.test.ts | 01〜06 |
-| AT-TCE | `TableCellEditor` (セルの編集) | INV-62〜65、INV-69、INV-70、INV-72、用語集「未保存」の (b')、CON-17 (試験 37・38)、INV-118 (5) (試験 39〜41)、INV-64 (7-c)(7-d) (試験 42) | TableCellEditor.test.ts、BlockEditController.link.test.ts、e2e の tableCell.e2e.js (38。AT.1 の e2e の行) | 01〜42 |
+| AT-TCE | `TableCellEditor` (セルの編集) | INV-62〜65、INV-69、INV-70、INV-72、用語集「未保存」の (b')、CON-17 (試験 37・38)、INV-118 (5) (試験 39〜41)、INV-64 (7-c)〜(7-e) (試験 42)、INV-63 (14) (試験 43) | TableCellEditor.test.ts、BlockEditController.link.test.ts、e2e の tableCell.e2e.js (38。AT.1 の e2e の行) | 01〜43 |
 | AT-ICO | `InvisibleCharOverlay` (20: 行の中の長い空白の並びで、行末の空白の判定が線形。21: 編集欄が写した字と余白を写す。22: タグ文字と向きを変える文字に印を付け、INV-101 (2) (b) の旗のタグ文字には付けない (2026-10-30)) | INV-70、INV-83 | InvisibleCharOverlay.test.ts | 01〜22 |
 | AT-PAL | `EditPalette` (表示、ジェスチャ、配置、キーボードを扱わないこと) | INV-32〜37、INV-53、INV-68、INV-85 (4) | EditPalette.test.ts、EditPalette.noKeyboard.test.ts、staticChecks.test.ts | 01〜42 (21・22・29 は欠番。36: Text format の 2 段と、2 段目の行内の数式・数式ボックス。37: グリップのダブルクリックで最小化・復活し、編集欄のフォーカスと選択を保つ。38: ボタン・隙間のダブルクリックと非表示の間の `dblclick` では最小化しない。39〜41: コードのモード (`setMode`、1 段 6 列、Redo と Find。INV-85 (4)、NE-2)。42: 左右に入らないポップオーバーを、パレットの上か下に開く (INV-37 (3-a))) |
 | AT-PSM | 11-d パレットのジェスチャのステートマシン (15 の出来事 × 5 の状態、ガード、ポップオーバー。11: グリップのダブルクリックとダブルタップ (INV-68)。グリップ以外のどこを押しても組が切れる。12: 処理が例外を投げたら idle に戻り、次のタッチが効く (台帳の RVF-72)) | 11-d、INV-133 (試験 12) | EditPalette.stateMachine.test.ts | (族の名前) と 10〜12 |
@@ -5716,7 +5728,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-DBL | 編集モードでないときのダブルクリック (裁定 AQ3: 08: タッチと空の pointerType のダブルタップでは編集を始めない、13: タッチのダブルタップの後のブラウザの dblclick では何も開かない、15: タッチの押下の後でもマウスのダブルクリックは開く (最後の押下で決める)、16: タッチで [Edit] の後のブロックのタップで開く、17: 初期状態で `#editor` が空のとき、タッチのダブルタップで空の文書を始めない。ペンはタッチと同じ (裁定 AQ13): 18: ペンのダブルタップで編集を始めず、[Edit] の後のペンのタップで開く、19: 初期状態でペンのダブルタップで空の文書を始めない) | INV-29 (試験 16)、INV-31、INV-57 | UIController.doubleClick.test.ts | 01〜19 |
 | AT-PAN | `DiagramPanController` (図のパンの終わり 01〜03、始まりは閾値を超えたとき (5px ちょうどでは始まらない。`utils.isBeyondDragThreshold`) 04)。04 の閾値の決まりそのもの (INV-29・INV-68・INV-74 (2)・3.5 の図のパンに共通) は utils.test.ts の `isBeyondDragThreshold` の試験。05: パンを作るのは `pointer: fine` かつ `any-pointer: coarse` でないときだけ、ズームとコピーは `pointer: fine` のとき (`utils.enabledDiagramControls`。`main.ts` が使う) | INV-16 (試験 05)、INV-16b (試験 05)、FS-09、INV-29、INV-68、INV-74 | DiagramPanController.test.ts (06: パンの終わりの `click` だけを止め、次の押下と Enter は止めない)、utils.test.ts (`isBeyondDragThreshold`、05) | 01〜06 |
 | AT-SFR | `SourceFileRenderer` (01・07: コードビューの Reload。02: コンストラクタ、03: `destroy` (Clear)、04: 色付け (束に無い言語と表に無い拡張子は plaintext)、05: 外からの import が無い、06: 色付けの HTML を行に分ける。08〜13: 読んだ文字の受け取り、`readText`、`showText`、`retarget`、`highlightText`、編集欄の上に色付けし直さない。14: 表示の行を最後の行から外す (WebKit の 2 乗の時間。レビュー 1 回目の M1))。15〜27: 長いコードの裏の色付け (INV-127): 15: 長い文字だけが Worker へ行く、16: 遅れた色、17: 10 秒であきらめる、18: Worker を使えない、19・20: 別の文書・[Clear] で止める、21: 待つ間のテーマ、22: Reload と、待つ間に始めた編集、23: 編集欄の色、24: 遅い文字の編集欄は色なし、25: 編集の出入り、26: highlight.js の待ちと合わせて 3 秒まで、27: 途中の失敗、28: 編集欄のための色付けをあきらめたときは、知らせる文を渡すだけで自分ではトーストを出さない。表示のためのときは出す (INV-130 (5))、29: highlight.js を待つ間に始めた編集、30: `releaseCodeView` は、最後の行から 256 行ずつ外し、遅い塊が 2 つ続くたびにもう一方の端を 4 行で測って、速ければ替える。最後の行から速いときと、遅い塊が 1 つだけのときは、もう一方の端を測らない (5.19.5) | INV-15 (試験 01・07)、FS-04 (試験 07)、FS-03・5.5 (試験 02・06)、FS-07・INV-13 (試験 03)、FS-03・INV-05・5.3 (試験 04)、INV-07 (試験 05)、INV-86・INV-89・INV-90 (試験 08〜14) | SourceFileRenderer.test.ts (01〜14、30)、SourceFileRenderer.background.test.ts (15〜29) | 01〜30 |
-| AT-UTL | `utils.ts` の関数 (01: `escapeHtml`、02: `formatDateTime`、03: `formatTime`、04: `applyTheme`、05: `systemTheme`、06: `isApplePlatform`、07: `isTypingTarget`、08: `showActionToast` (ボタンは 1 回動いてトーストを消す、時間で消える、`.toast-action` は押下を受ける) と `isInActionToast`、09: `isPointerlessClick`、10: `placeIn`、11: `isImeKey`)。`isBeyondDragThreshold` は AT-PAN-04 | FS-01・FS-03 (試験 01)、FS-03・5.9 (試験 02)、5.12 (試験 03)、FS-06 (試験 04・05)、INV-12 (試験 05)、INV-14 (試験 06・07)、INV-74 (1) (試験 07)、INV-108・5.12 (試験 08)、INV-30・3.5 (試験 09)、CON-03 (試験 10)、INV-27・INV-28・INV-64 (試験 11) | utils.test.ts | 01〜11 |
+| AT-UTL | `utils.ts` の関数 (01: `escapeHtml`、02: `formatDateTime`、03 は欠番、04: `applyTheme`、05: `systemTheme`、06: `isApplePlatform`、07: `isTypingTarget`、08: `showActionToast` (ボタンは 1 回動いてトーストを消す、時間で消える、`.toast-action` は押下を受ける) と `isInActionToast`、09: `isPointerlessClick`、10: `placeIn`、11: `isImeKey`)。`isBeyondDragThreshold` は AT-PAN-04 | FS-01・FS-03 (試験 01)、FS-03・5.9 (試験 02)、5.12 (試験 03)、FS-06 (試験 04・05)、INV-12 (試験 05)、INV-14 (試験 06・07)、INV-74 (1) (試験 07)、INV-108・5.12 (試験 08)、INV-30・3.5 (試験 09)、CON-03 (試験 10)、INV-27・INV-28・INV-64 (試験 11) | utils.test.ts | 01・02・04〜11 |
 | AT-RLD | `UIController.reloadDocument` (各ビューの Reload、保存先が無いときのトースト、読み込みの失敗) | FS-04、FS-20、INV-55 | UIController.handleReload.test.ts | 01 |
 | AT-TPA | タッチのペーストの助け: 初期状態で `#editor` が空のときだけ、プレビューの押下で `#editor` にフォーカスを移す | FS-16 | UIController.touchPasteAssist.test.ts | 01 |
 | AT-SSE | `SmoothScrollEngine` (01: コンストラクタ、02: `startScroll`、03: `stopScroll`、04: `destroy`、05: スクロール中の class (ホバーを止める)、06: `_loop`、07: 動きを減らす設定がある間は、キーの 1 回ごとに 1 段だけ動き、フレームを使わない。動いている途中で設定が入れば次のフレームで止まり、切れば次のキーからなめらかに動く。08: 速度、停止、フレームの時間の計算は純粋関数) | FS-05、INV-18b (試験 05)、INV-119 (試験 07) | SmoothScrollEngine.test.ts | 01〜08 |
@@ -5838,7 +5850,7 @@ AT の ID の無い試験も `npm test` の全件に含まれる。2026-10-29 �
 
 ### AT.4 e2e (Playwright)
 
-WebKit のプロジェクトだけ、失敗した試験を 1 回だけやり直す (`playwright.config.js` の `retries: 1`)。負荷の高いときに WebKit の描画が止まり、クリックが「stable」の待ちで時間切れになることがあるため (develop でも同じ。UI の直しのレビューの L8)。やり直して通ったものは "flaky" と出るので、その数を毎回の記録に書く。
+失敗した試験は、どのブラウザーでもやり直さない (`playwright.config.js` の `retries: 0`。BOSS の決定 2026-12-24、指摘の台帳の RVF-76)。前は WebKit だけ 1 回やり直していたので、時々落ちる試験が隠れた。
 
 | ファイル (`e2e/`) | 確かめること | 主な PRT |
 | --- | --- | --- |
@@ -5856,7 +5868,7 @@ WebKit のプロジェクトだけ、失敗した試験を 1 回だけやり直�
 | themeChoice.e2e.js | 後から頼んだ配色が残る (11-m)。OS が暗い時の空の文書の Mermaid の図の色、ドロップした `.md` とコードのファイル・Reload・highlight.js を待つ間の `l` / `d`、その間の [Clear] | PRT-B01、PRT-C01 |
 | uiFixes.e2e.js | UI の直し: Esc で反映して Ctrl+Z / Redo、ポップオーバー → ブロック → パレットの Esc の順 (D9)、編集欄の中の Redo はブラウザ (M5)、IME の変換中の Esc (Chromium)、Undo / Redo の単位、表の原文の Enter / Shift+Enter、文字色、すき間からの挿入 (マウスとタッチ)、点線の上のホイールでスクロールし、図の上の Ctrl+ホイールはズームのまま (AT-GAP-03 / 04、裁定 AQ8)、Pixel 7 の上部バーの上ではすき間が反応しない (M1、Chromium)、1 MB でマウスの移動 1 回の処理 (M3。`GRSMD_PERF=1`、Chromium) | PRT-Y01、Y03 (M5 の部分)、Y05〜Y08、PRT-U05 |
 | blockRange.e2e.js | ブロックの範囲: マウスのドラッグで枠と帯 (選択の下)、[削除] / Delete / Backspace、Undo / Redo、Ctrl+C / Ctrl+X と帯の [カット] / [コピー] の原文 (Chromium は本物のクリップボードも)、✓、表・コード・リスト・図を含む範囲、Ctrl+A と Delete (INV-49)、Esc の順、すき間の「+」を出さない、編集モードの外ではブラウザのまま、`#editor` の未描画の変更 (INV-45)、帯の上下の位置 (下に場所の無い段落で必ず上)、ブラウザの `copy` の事象 (メニュー・吹き出しのコピー) も原文、Shift+Delete、タッチのタップ、1 MB の Ctrl+A の後のフレーム (50 ms) と全部の削除の時間 (300 ms)、1 MB でマウスのドラッグが選択を広げる 1 フレームが 4 ms 以内 (INV-74 (性能) (a)、INV-73) (時間の試験はどれも `GRSMD_PERF=1`、Chromium)、帯の上のホイールでプレビューがスクロールし、帯と枠が付いていく (AT-RNG-53。INV-74 (2))。テストの名は確かめる INV-74 の細目を持つ | PRT-Z01〜Z07 |
-| enterKeys.e2e.js | 改行のキー (INV-118): 段落・引用・入れ子のリスト・コード・空の文書・すき間の Enter と Shift+Enter、Undo 1 回、IME の変換中の印を持つキー、セルの Enter・Shift+Enter・主 + Enter、セルの終わりの改行、表の原文の 主 + Enter と画面の追従。Chromium・WebKit・Firefox | PRT-X01、PRT-X20、PRT-Y07 |
+| enterKeys.e2e.js | 改行のキー (INV-118): 段落・引用・入れ子のリスト・コード・空の文書・すき間の Enter と Shift+Enter、Undo 1 回、IME の変換中の印を持つキー、セルの Enter・Shift+Enter・主 + Enter、セルの終わりの改行 (前からの `<br>` を残す時と消す時)、リンクの全部を選んで打つか貼り付けるセル (INV-63 (14))、表の原文の 主 + Enter と画面の追従。Chromium・WebKit・Firefox | PRT-X01、PRT-X20、PRT-Y07 |
 | tableCell.e2e.js | セルの入力と Tab、Esc (反映)・Shift+Enter・Ctrl+Z、原文のセルと表のつまみ、編集モードの外のダブルクリック、`#editor` と開いているセルのスペル検査が切れ、閉じたセルが前の値に戻る (CON-17。AT-TCE-38)、表の時間の試験 (`GRSMD_PERF=1`、Chromium だけ) | PRT-X01〜03、PRT-X08、PRT-X14、PRT-X21、PRT-X23 |
 | editModeScroll.e2e.js | 編集モードの出入りで読んでいる位置を保つ (マウスとタッチ) | PRT-X08 |
 | link.e2e.js | リンクを貼る・外す | PRT-X18 |

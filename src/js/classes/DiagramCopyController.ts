@@ -66,11 +66,6 @@ export default class DiagramCopyController {
   }
 
   /** @purity non-pure */
-  attachBars() {
-    this.preview.querySelectorAll(DIAGRAM_SELECTOR).forEach((container) => this._attachOnce(container));
-  }
-
-  /** @purity non-pure */
   attachBar(container: Element) {
     const bar = document.createElement("div");
     bar.className = "diagram-copy-bar";

@@ -1044,8 +1044,8 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
     const keywords = (text: string) => text.replace(/\blet\b/g, '<span class="hljs-keyword">let</span>');
     const xml = (text: string) =>
       keywords(text)
-        .replace(/<script>([\s\S]*?)<\/script>/, (m, body: string) => `&lt;script&gt;<span class="language-javascript">${body}</span>&lt;/script&gt;`)
-        .replace(/\(([^)]*\n[^)]*)\)/, (m, params: string) => `(<span class="hljs-params">${params}</span>)`);
+        .replace(/<script>([\s\S]*?)<\/script>/, (_m, body: string) => `&lt;script&gt;<span class="language-javascript">${body}</span>&lt;/script&gt;`)
+        .replace(/\(([^)]*\n[^)]*)\)/, (_m, params: string) => `(<span class="hljs-params">${params}</span>)`);
     host.highlight.mockImplementation((text: string, language?: string | null) => (language === "javascript" ? keywords(text) : xml(text)));
     start("<script>\nlet a;\n</script>\nf(a,\nb)");
     host.highlight.mockClear();
