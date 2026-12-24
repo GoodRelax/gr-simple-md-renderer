@@ -1,5 +1,5 @@
 import { createMermaid, renderErrorSvg } from "mermaid";
-import { limitKinds, limitedLook, startDrawing } from "./mermaidLimits.ts";
+import { applyKindLimits, limitedHandDrawnPlugin, resetSpent } from "./mermaidLimits.ts";
 import type { Mermaid, MermaidConfig, MermaidError } from "mermaid";
 import type { MermaidLibrary } from "../libraryPorts.ts";
 
@@ -21,8 +21,8 @@ export const MERMAID_CONFIG = Object.freeze({
 
 const THEMES: MermaidConfig["theme"][] = ["default", "dark", "redux-color", "redux", "redux-dark", "redux-dark-color", "classic", "classic-dark", "forest", "neutral", "base", "neo", "neo-dark"];
 const LAYOUTS = ["tree", "compass", "swimlane"];
-const NO_KINDS = ["error", "---"]; // Why: Mermaid lists these two beside the kinds of diagrams.
-const WITH_INNER = 'flowchart LR\n  mermaid A {\n    pie\n    "a": 1\n  }'; // Why: Mermaid loads the part for a diagram inside a diagram only with such a text.
+const NOT_DIAGRAM_KINDS = ["error", "---"]; // Why: Mermaid lists these two beside the kinds of diagrams.
+const NESTED_DIAGRAM_SAMPLE = 'flowchart LR\n  mermaid A {\n    pie\n    "a": 1\n  }'; // Why: Mermaid loads the part for a diagram inside a diagram only with such a text.
 
 /**
  * Summary: The function shall load all that renderSync() can need.
@@ -30,10 +30,10 @@ const WITH_INNER = 'flowchart LR\n  mermaid A {\n    pie\n    "a": 1\n  }'; // W
  * @purity non-pure
  */
 async function loadAll(mermaid: Mermaid) {
-  await mermaid.registerPlugins([limitedLook]);
-  const types = mermaid.getRegisteredDiagramsMetadata().map(({ id }) => id).filter((id) => !NO_KINDS.includes(id));
+  await mermaid.registerPlugins([limitedHandDrawnPlugin]);
+  const types = mermaid.getRegisteredDiagramsMetadata().map(({ id }) => id).filter((id) => !NOT_DIAGRAM_KINDS.includes(id));
   await mermaid.preload({ types, layouts: LAYOUTS, themes: THEMES as string[] });
-  await mermaid.prepare(WITH_INNER);
+  await mermaid.prepare(NESTED_DIAGRAM_SAMPLE);
 }
 
 /**
@@ -43,7 +43,7 @@ async function loadAll(mermaid: Mermaid) {
  */
 export function openMermaid(): MermaidLibrary {
   const mermaid = createMermaid();
-  limitKinds();
+  applyKindLimits();
   mermaid.initialize(MERMAID_CONFIG);
   const ready = loadAll(mermaid);
   /** @purity pure */
@@ -51,7 +51,7 @@ export function openMermaid(): MermaidLibrary {
   ready.catch(ignore); // Why: Each drawing waits for the promise and shows the failure itself.
   /** @purity non-pure */
   const renderSync: MermaidLibrary["renderSync"] = (text, options) => {
-    startDrawing();
+    resetSpent();
     return mermaid.renderSync(text, options);
   };
   /** @purity pure */

@@ -286,7 +286,8 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       }
       const html = this._cachedHtml(block, currentModel.links, signature);
       const changed = !el || this._htmlById.get(block.id) !== html;
-      if (changed && el && block.id === keepBlockId) {
+      const isKeptAsItIs = changed && el && block.id === keepBlockId;
+      if (isKeptAsItIs) {
         this._staleIds.add(block.id);
       } else if (changed) {
         if (el) {
@@ -418,7 +419,8 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    */
   getBlockElements(): ReadonlyArray<HTMLElement> {
     const kept = this._blockElements;
-    if (kept && (kept.length === 0 || kept[0].parentNode === this.preview)) return kept;
+    const isStillOnScreen = kept && (kept.length === 0 || kept[0].parentNode === this.preview);
+    if (isStillOnScreen) return kept;
     this._blockElements = Object.freeze(Array.prototype.filter.call(this.preview.children, (el) => this._idByWrapper.has(el)));
     return this._blockElements;
   }
@@ -778,7 +780,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       return;
     }
     const colorizer = this.colorizer as CodeColorizerPort;
-    if (!colorizer.namesLanguage(block)) {
+    if (!colorizer.hasLanguageName(block)) {
       block.classList.add(`language-${colorizer.detect(text.slice(0, highlightDetectChars)) ?? "plaintext"}`);
     }
     // Why: The code is written again from its text, so the marks of code drawn before highlight.js had run go first (no element in it), and come back afterwards.

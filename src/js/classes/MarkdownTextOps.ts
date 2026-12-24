@@ -12,6 +12,13 @@ const PARAGRAPH_LEAVES = new Set(["paragraph", "text"]);
 // Why: The line end spaces of these leaves may be removed on commit; in code, HTML or math the spaces are content and are never tried.
 const STRIPPABLE_LEAVES = new Set(["paragraph", "text", "heading", "table"]);
 const QUOTE_MARKS = /^[ \t]*(?:>[ \t]*)+/;
+// Spec: INV-118 (3).
+// Summary: The patterns shall match a list mark and the box of a task among the marks in front of a line's text, and the box of a task that has no text yet.
+const LIST_MARK = /(?:[-+*]|\d{1,9}[.)])(?=[ \t])/g;
+const TASK_BOX = /\[[ xX]\][ \t]*$/;
+const TASK_BOX_ALONE = /^\[[ xX]\][ \t]*$/;
+// Spec: INV-118 (6).
+const DELIMITER_CELL = /^:?-+:?$/;
 // Why: Runs at the end of a text are counted from the end (trailingRunLength), because a pattern like /[ \t]+$/ is quadratic in a long run that is not at the end.
 const BLANKS = " \t";
 const COLOR_OPEN = /^<span style="color: (#[0-9A-Fa-f]{6})">$/;
@@ -718,7 +725,7 @@ export default class MarkdownTextOps {
    * @purity pure
    */
   static _rewrite(work: RewriteWork, region: Region): TextEdit | null {
-    const { inline, runs, picked, op, colors } = work;
+    const { inline, runs, picked, op } = work;
     const options = { before: inline.slice(0, region.srcFrom), after: inline.slice(region.srcTo), isInTableCell: work.isInTableCell };
     const result = InlineRuns.applyUnits(runs.slice(region.from, region.to), picked.from - region.from, picked.to - region.from, op, options);
     if (!result) return null;
@@ -754,12 +761,21 @@ export default class MarkdownTextOps {
    * Why: Owner ruling 2026-10-22 keeps the normal newline inside a code span, an inline HTML tag, inline math or other inline syntax.
    * @purity pure
    */
-  static insertHardBreak(
-    text: string,
-    selStart: number,
-    selEnd: number,
-    lexers: LexContext,
-  ): TextEdit | null {
+  static insertHardBreak(text: string, selStart: number, selEnd: number, lexers: LexContext): TextEdit | null {
+    return MarkdownTextOps._insertBreak(text, selStart, selEnd, lexers, false);
+  }
+
+  /**
+   * Spec: INV-118 (1)-(4).
+   * Summary: The method shall put a newline without the line break mark at the selection, so that the lines stay one in the preview, and return null where insertHardBreak does.
+   * @purity pure
+   */
+  static insertSoftBreak(text: string, selStart: number, selEnd: number, lexers: LexContext): TextEdit | null {
+    return MarkdownTextOps._insertBreak(text, selStart, selEnd, lexers, true);
+  }
+
+  /** @purity pure */
+  static _insertBreak(text: string, selStart: number, selEnd: number, lexers: LexContext, isSoft: boolean): TextEdit | null {
     const s = MarkdownTextOps._clamp(Math.min(selStart, selEnd), text);
     const e = MarkdownTextOps._clamp(Math.max(selStart, selEnd), text);
     const table = MarkdownTextOps._leafReaderOf(lexers)(text);
@@ -779,7 +795,12 @@ export default class MarkdownTextOps {
       if (MarkdownTextOps._isMathOpener(table, n)) return null;
       // Why: In or right after the list marks of the line, the text is not paragraph text, so no break is inserted there.
       if (s <= lineStart + (info[n] as LeafInfo).prefix || !isInLeaf((info[n] as LeafInfo).leaf)) return null;
-      if (MarkdownTextOps._isInlineSyntaxCut(text, table, n, [s, e], lexers.lexInline)) return null;
+      // Why: A soft break drops the blanks before the caret, so the spaces of a line break mark there are not what the caret cuts.
+      const from = isSoft ? trimTrailingRun(text.slice(0, s), BLANKS).length : s;
+      if (MarkdownTextOps._isInlineSyntaxCut(text, table, n, [from, s === e ? from : e], lexers.lexInline)) return null;
+      // Why: A task's box with no text behind it is no box any more when its line ends there.
+      if (isSoft && TASK_BOX_ALONE.test(before.slice((info[n] as LeafInfo).prefix))) return null;
+      if (isSoft) return MarkdownTextOps._editWithSoftBreak(text, s, e, MarkdownTextOps._continuationMarks(table, n));
       const lineEnd = text.indexOf("\n", s) < 0 ? text.length : text.indexOf("\n", s);
       const marks = (info[n] as LeafInfo).isInQuote ? (QUOTE_MARKS.exec(text.slice(lineStart, lineEnd))?.[0] ?? "") : "";
       const insert = `  \n${marks}`;
@@ -804,6 +825,65 @@ export default class MarkdownTextOps {
     const insert = `\n${inQuote && before.includes(">") ? before : ""}`;
     const caret = head.length + insert.length;
     return { text: head + insert + text.slice(e), selStart: caret, selEnd: caret };
+  }
+
+  /**
+   * Spec: INV-118 (1).
+   * Why: Spaces left at the line end would be a line break mark, spaces that ended the line would make a line of only spaces, and a single backslash there is another way to write one, so it is written escaped, which shows the same.
+   * @purity pure
+   * @param marks - what the new line starts with
+   */
+  static _editWithSoftBreak(text: string, start: number, end: number, marks: string): TextEdit {
+    const line = trimTrailingRun(text.slice(0, start), BLANKS);
+    const isBreakMark = trailingRunLength(line, "\\") % 2 === 1;
+    const head = `${line}${isBreakMark ? "\\" : ""}\n${marks}`;
+    const rest = text.slice(end);
+    return { text: head + rest.replace(/^[ \t]+(?=\n|$)/, ""), selStart: head.length, selEnd: head.length };
+  }
+
+  /**
+   * Spec: INV-118 (2)(3).
+   * Summary: The method shall return the marks for a new line in the paragraph that holds line n: its quote marks, and spaces as wide as its list marks.
+   * @purity pure
+   */
+  static _continuationMarks({ info, lines }: LeafTable, n: number): string {
+    const { prefix, isInQuote, isInList } = info[n] as LeafInfo;
+    if (!isInQuote && !isInList) return "";
+    return lines[n]
+      .slice(0, prefix)
+      .replace(TASK_BOX, "")
+      .replace(LIST_MARK, (mark) => " ".repeat(mark.length));
+  }
+
+  /**
+   * Spec: INV-118 (6).
+   * Summary: The method shall return the offset at the end of the text of the cell below, in the same column of a table's source, or null when the row of the offset is the last one.
+   * Why: The rows are read line by line, because a table that is being typed is not always one for marked.
+   * @purity pure
+   */
+  static cellBelowInSource(text: string, offset: number): number | null {
+    const lines = text.split("\n");
+    const at = countNewlines(text.slice(0, offset));
+    const next = at + 1;
+    const isDelimiterNext = at === 0 && next < lines.length && MarkdownTextOps._isDelimiterRow(lines[next]);
+    const below = isDelimiterNext ? next + 1 : next;
+    if (below >= lines.length || lines[below].trim() === "") return null;
+    const from = MarkdownTextOps.splitTableRow(lines[at]);
+    const caret = offset - MarkdownTextOps._lineStart(lines, at);
+    const pipesBefore = MarkdownTextOps._pipePositions(lines[at]).filter((pipe) => pipe < caret).length;
+    const column = Math.max(0, pipesBefore - from.start);
+    const to = MarkdownTextOps.splitTableRow(lines[below]);
+    const index = Math.min(to.start + column, Math.max(to.start, to.end - 1));
+    const cell = to.segments[index];
+    const shown = trimTrailingRun(cell, BLANKS).length;
+    const inCell = shown > 0 ? shown : Math.min(1, cell.length); // Why: In an empty cell the caret stands after the space that follows the pipe.
+    return MarkdownTextOps._lineStart(lines, below) + sizeBefore(to.segments, index, (segment) => segment.length + 1) + inCell;
+  }
+
+  /** @purity pure */
+  static _isDelimiterRow(line: string): boolean {
+    const { segments, start, end } = MarkdownTextOps.splitTableRow(line);
+    return segments.slice(start, end).every((cell) => DELIMITER_CELL.test(cell.trim()));
   }
 
   /**

@@ -148,6 +148,6 @@ export default class SaveDocumentAs {
  * @purity pure
  * @param fileText - the text written (wrapper, line ending and BOM restored)
  */
-export function utf8BytesOf(fileText: string): Uint8Array {
+function utf8BytesOf(fileText: string): Uint8Array {
   return new TextEncoder().encode(fileText);
 }

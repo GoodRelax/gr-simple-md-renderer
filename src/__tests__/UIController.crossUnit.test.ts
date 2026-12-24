@@ -107,7 +107,7 @@ describe("AT-UI-51 K-1 an open popover stays open while the cell moves or the ta
     ["Format", "paletteFormat", "paletteFormatMenu"],
   ];
   for (const [name, opener, menuId] of cases) {
-    it(`should keep it open for Tab and Enter from a changed cell, Insert row and Insert column, for ${name}`, async () => {
+    it(`should keep it open for Tab and Ctrl+Enter from a changed cell, Insert row and Insert column, for ${name}`, async () => {
       await withDocument();
       tap(cellEl(1, 0));
       press(btn(opener));
@@ -119,10 +119,10 @@ describe("AT-UI-51 K-1 an open popover stays open while the cell moves or the ta
       expect(openCellEl()).toBe(cellEl(1, 1));
       expect(menu.hidden, "Tab").toBe(false);
       typeInCell("y1");
-      keydown(openCellEl(), "Enter");
+      keydown(openCellEl(), "Enter", { ctrlKey: true });
       expect(tableRaw()).toContain("y1");
       expect(openCellEl()).toBe(cellEl(2, 1));
-      expect(menu.hidden, "Enter").toBe(false);
+      expect(menu.hidden, "Ctrl+Enter").toBe(false);
       press(btn("paletteRow"));
       expect(tableEl().rows.length).toBe(4);
       expect(menu.hidden, "Insert row").toBe(false);
@@ -132,14 +132,14 @@ describe("AT-UI-51 K-1 an open popover stays open while the cell moves or the ta
     });
   }
 
-  it("should close it on the Enter of the last row, through the real setButtonStates (T-3 (8), 11-f openerDisabled)", async () => {
+  it("should close it on the Ctrl+Enter of the last row, through the real setButtonStates (T-3 (8), 11-f openerDisabled)", async () => {
     await withDocument();
     tap(cellEl(2, 1));
     press(btn("paletteTableOptions"));
     const menu = document.getElementById("paletteTableMenu") as HTMLElement;
     expect(menu.hidden).toBe(false);
     typeInCell("q1");
-    keydown(openCellEl(), "Enter");
+    keydown(openCellEl(), "Enter", { ctrlKey: true });
     expect(app.ui.blockEdit.cellState() !== null).toBe(false);
     expect(btn("paletteTableOptions").getAttribute("aria-disabled")).toBe("true");
     expect(menu.hidden).toBe(true);

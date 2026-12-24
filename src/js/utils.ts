@@ -1,12 +1,6 @@
 import { CONFIG } from "./config.ts";
 import { trimUrlWhitespace } from "./urlEnds.ts";
 
-/** @purity semi-pure-immutable */
-export function formatTime(date: Date): string {
-  const pad: (n: number) => string = (n) => String(n).padStart(2, "0");
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-}
-
 /** @purity non-pure */
 export function showToast(msg: string, durationMs: number) {
   const container = document.getElementById("toastContainer");
@@ -197,6 +191,16 @@ export function shortcutLetter(e: {
   if (/^[a-z]$/.test(key)) return key;
   const m = /^Key([A-Z])$/.exec(e.code ?? "");
   return m ? m[1].toLowerCase() : null;
+}
+
+/**
+ * Spec: INV-118 (5)(6).
+ * Summary: The function shall tell whether a key goes to the cell below in a table: Enter with the primary modifier alone.
+ * @purity semi-pure-immutable
+ */
+export function isCellBelowKey(e: KeyboardEvent, isApple: boolean): boolean {
+  const hasPrimaryAlone = !e.altKey && !e.shiftKey && (isApple ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
+  return e.key === "Enter" && hasPrimaryAlone && !isImeKey(e);
 }
 
 /**

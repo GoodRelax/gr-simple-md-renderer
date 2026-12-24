@@ -9,7 +9,7 @@ import type { CodeColorizerPort } from "../js/libraryPorts.ts";
 describe("SourceFileRenderer", () => {
   let SourceFileRenderer: typeof import("../js/classes/SourceFileRenderer.ts").default;
   let showToastMock: Mock;
-  let colorizerMock: Record<"knows" | "color" | "detect", Mock>;
+  let colorizerMock: Record<"isKnownLanguage" | "color" | "detect", Mock>;
 
   beforeEach(async () => {
     vi.resetModules();
@@ -18,7 +18,7 @@ describe("SourceFileRenderer", () => {
 
     // Why: The stub bundles only "python", so every other language takes the way of a missing one.
     colorizerMock = {
-      knows: vi.fn((language) => language === "python"),
+      isKnownLanguage: vi.fn((language) => language === "python"),
       color: vi.fn((text) => ({ html: `<span class="hljs-keyword">${text}</span>`, isFailed: false })),
       detect: vi.fn(() => "python"),
     };
@@ -154,7 +154,7 @@ describe("SourceFileRenderer", () => {
       const { renderer } = createRenderer();
       // Why: The name .ps1 maps to "powershell", which the stub does not provide.
       const result = renderer._buildCodeBody("<b>", { name: "a.ps1" } as unknown as File);
-      expect(colorizerMock.knows).toHaveBeenCalled();
+      expect(colorizerMock.isKnownLanguage).toHaveBeenCalled();
       expect(colorizerMock.color).not.toHaveBeenCalled();
       expect(colorizerMock.detect).not.toHaveBeenCalled();
       expect(result.language).toBe("plaintext");

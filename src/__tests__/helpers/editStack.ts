@@ -54,7 +54,7 @@ export interface EditStack {
 // Why: jsdom has no ResizeObserver, so a test file that uses this helper mocks utils.waitForDOMStability, as performance.inplaceEdit.test.ts does.
 
 /** Summary: The function shall make a fake BlockEditHost (the port that UIController implements), with a real palette and popover outside the preview, found by reference. */
-export function fakeHost() {
+function fakeHost() {
   const palette = document.createElement("div");
   palette.setAttribute("role", "toolbar");
   palette.innerHTML = '<button type="button">B</button><button type="button">I</button>';

@@ -16,7 +16,7 @@ const jsDir = resolve(root, "src/js");
  * Summary: The constant shall hold how many conditions without a name are left.
  * Why: The count of the whole folder is held, not one per file, so a class can move to a file of its own. The number may only go down (RVF-43).
  */
-const LEFT_COUNT = 9;
+const LEFT_COUNT = 4;
 
 /** Summary: The function shall tell the joints ("&&", "||") of a condition, those inside a "!" counted too. */
 function jointCount(node: AstNode): number {

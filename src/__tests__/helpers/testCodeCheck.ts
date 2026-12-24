@@ -9,8 +9,8 @@ import type { collectSpecIds } from "./commentCheck.ts";
 /** Spec: 5.16.8. */
 export const TEST_CODE_ITEMS = ["name", "parent", "always-true", "not-awaited", "one-read", "fixed-wait", "restated"] as const;
 
-export type TestCodeItem = (typeof TEST_CODE_ITEMS)[number];
-export type Finding = { line: number; item: TestCodeItem; reason: string };
+type TestCodeItem = (typeof TEST_CODE_ITEMS)[number];
+type Finding = { line: number; item: TestCodeItem; reason: string };
 
 type Known = ReturnType<typeof collectSpecIds>;
 type Node = { type: string; start: number; end: number; [key: string]: unknown };

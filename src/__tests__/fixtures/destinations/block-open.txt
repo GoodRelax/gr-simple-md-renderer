@@ -34,6 +34,11 @@ Ctrl+B (kept): nothing
 Ctrl+I (kept): nothing
 Ctrl+Left: nothing
 Ctrl+Right: nothing
+Enter (kept): block editor: line 1, "Para one." -> "Para   /  one."; text "Para  \n one.", caret at 7; unsaved mark on
+Shift+Enter (kept): block editor: line 1, "Para one." -> "Para /  one."; text "Para\n one.", caret at 5; unsaved mark on
+Ctrl+Enter: nothing
+Alt+Enter: nothing
+Enter in an IME: nothing
 copy event: nothing
 paste event: nothing
 click on the page: nothing

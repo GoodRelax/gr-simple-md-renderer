@@ -10,7 +10,7 @@ const NO_HIGHLIGHT_RE = /^no-?highlight$/i;
 /** Summary: The class shall be the only code that calls highlight.js. */
 export default class HljsColorizer implements CodeColorizerPort {
   /** @purity semi-pure-mutable */
-  knows(language: string): boolean {
+  isKnownLanguage(language: string): boolean {
     return Boolean(hljs.getLanguage(language));
   }
 
@@ -29,7 +29,7 @@ export default class HljsColorizer implements CodeColorizerPort {
   }
 
   /** @purity semi-pure-mutable */
-  namesLanguage(block: HTMLElement): boolean {
+  hasLanguageName(block: HTMLElement): boolean {
     const classes = this._classesOf(block);
     return LANGUAGE_CLASS_RE.test(classes) || this._plainLanguageOf(classes) !== "";
   }
@@ -55,7 +55,7 @@ export default class HljsColorizer implements CodeColorizerPort {
     if (block.dataset.highlighted) return false;
     const classes = this._classesOf(block);
     const named = LANGUAGE_CLASS_RE.exec(classes);
-    if (named !== null) return this.knows(named[1]);
+    if (named !== null) return this.isKnownLanguage(named[1]);
     return !NO_HIGHLIGHT_RE.test(this._plainLanguageOf(classes));
   }
 
@@ -65,7 +65,7 @@ export default class HljsColorizer implements CodeColorizerPort {
    * @param classes - _classesOf
    */
   _plainLanguageOf(classes: string): string {
-    return classes.split(/\s+/).find((name) => NO_HIGHLIGHT_RE.test(name) || (name !== "" && this.knows(name))) ?? "";
+    return classes.split(/\s+/).find((name) => NO_HIGHLIGHT_RE.test(name) || (name !== "" && this.isKnownLanguage(name))) ?? "";
   }
 
   /**

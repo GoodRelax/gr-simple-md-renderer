@@ -26,7 +26,7 @@ export function wheelScrollDelta(
 }
 
 /** @purity semi-pure-mutable */
-export function isScrollingElement(el: HTMLElement): boolean {
+function isScrollingElement(el: HTMLElement): boolean {
   const style = getComputedStyle(el);
   /** @purity pure */
   const isScrollable = (v: string) => v === "auto" || v === "scroll";
