@@ -1167,7 +1167,7 @@ export default class BlockEditController {
       case "isTableSource":
         return this._editor?.blockType === "table";
       case "hasSourceRowBelow":
-        return this._sourceCellBelow() !== null;
+        return this._cellBelowOffset() !== null;
       case "canApplyTableOperation":
         return Boolean((target as TableOperationTarget | null)?.op) && this._cells.canApplyOperation((target as TableOperationTarget).op);
       case "canInsertBlock":
@@ -1536,7 +1536,7 @@ export default class BlockEditController {
     const plan = this._insertPlans.get(target);
     let at: Parameters<RendererOrchestrator["insertBlock"]>[1] = { afterBlockId: this._lastOpenedBlockId };
     if (committed && plan) {
-      const { lexBlocks } = this._textLexers();
+      const { lexBlocks } = this.orchestrator.textLexers(); // Why: The editor is closed, so its kept lexing (_textLexers) would hold a text that nobody asks for again.
       at = {
         offset: committed.start + MarkdownTextOps.insertOffset(committed.text, plan as { kind: string; line: number }),
         removeBefore: MarkdownTextOps.lineEndBreakLength(committed.text, plan as { kind: string; line: number }, lexBlocks),
@@ -2283,7 +2283,7 @@ export default class BlockEditController {
    * Spec: INV-118 (6).
    * @purity semi-pure-mutable
    */
-  _sourceCellBelow(): number | null {
+  _cellBelowOffset(): number | null {
     const { textarea } = this._editor as OpenEditor;
     return MarkdownTextOps.cellBelowInSource(textarea.value, textarea.selectionEnd);
   }
@@ -2293,7 +2293,7 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _moveCaretToCellBelow() {
-    const below = this._sourceCellBelow();
+    const below = this._cellBelowOffset();
     if (below === null) return;
     (this._editor as OpenEditor).textarea.setSelectionRange(below, below);
     this._fitKeepingView(true); // Why: A caret that a program moves does not take the view with it.

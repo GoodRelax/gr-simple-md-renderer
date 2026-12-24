@@ -19,7 +19,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
-import { fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
+import { fakeFileHandle } from "./helpers/fakeFs.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type DocumentSession from "../js/classes/DocumentSession.ts";
 

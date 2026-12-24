@@ -59,7 +59,6 @@ async function withDocument({ isApple = false, permission, doc = DOC, withSearch
   return app;
 }
 
-const btn = (id: string) => app.paletteRoot().querySelector(`#${id}`);
 const showPalette = () => keydown(document.body, "e");
 const ctrl = (el: HTMLElement, key: string, init = {}) => keydown(el, key, { ctrlKey: true, code: `Key${key.toUpperCase()}`, ...init });
 

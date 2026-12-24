@@ -491,6 +491,49 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
       expect(tableRaw()).toContain("| abc | y ");
     });
 
+    it.each([
+      ["a break alone, by Delete", "<br>", "deleteContentForward", "", ""],
+      ["a text typed again over itself", "ab<br>", "insertText", "ab", "ab"],
+      ["a text deleted and typed again", "ab<br>", "deleteContentBackward", "ab", "ab"],
+      ["a link typed again as text", "[ab](https://e.example/)<br>", "insertText", "ab", "ab"],
+    ])("should drop the break of the source when the user removed the text: %s", async (_name, source, inputType, left, expected) => {
+      s = await setupEdit(`| A | B |\n| --- | --- |\n| ${source} | y |\n`);
+      const td = openCell(1, 0);
+      (window.getSelection() as Selection).selectAllChildren(td);
+      td.dispatchEvent(new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true }));
+      td.replaceChildren(left, document.createElement("br")); // Why: Browsers leave a break of their own there.
+      expect(s.bec.hasUncommittedChange()).toBe(true);
+      keydown(td, "Escape");
+      expect((MarkdownTable.parse(tableRaw()) as TableData).rows[1][0]).toBe(expected);
+    });
+
+    it.each(["Backspace", "Delete"])("should drop the breaks of a cell without text at %s, also when the browser sends no input event", async (key) => {
+      s = await setupEdit("| A | B |\n| --- | --- |\n| <br> | y |\n");
+      const td = openCell(1, 0);
+      keydown(td, key);
+      expect(s.bec.hasUncommittedChange()).toBe(true);
+      keydown(td, "Escape");
+      expect((MarkdownTable.parse(tableRaw()) as TableData).rows[1][0]).toBe("");
+    });
+
+    it("should keep the break of the source when Enter put its break into the link before it", async () => {
+      s = await setupEdit("| A | B |\n| --- | --- |\n| [ab](https://e.example/)<br> | y |\n");
+      const td = openCell(1, 0);
+      (td.querySelector("a") as HTMLElement).append(document.createElement("br"));
+      keydown(td, "Escape");
+      expect(tableRaw()).toContain("| [ab](https://e.example/)<br> | y |");
+    });
+
+    it("should keep the break of the source when a refused input wanted to remove the text", async () => {
+      s = await setupEdit("| A | B |\n| --- | --- |\n| ab<br> | y |\n");
+      const td = openCell(1, 0);
+      (window.getSelection() as Selection).selectAllChildren(td);
+      expect(td.dispatchEvent(new InputEvent("beforeinput", { inputType: "historyUndo", bubbles: true, cancelable: true }))).toBe(false);
+      expect(s.bec.hasUncommittedChange()).toBe(false);
+      keydown(td, "Escape");
+      expect(tableRaw()).toContain("| ab<br> | y |");
+    });
+
     it("should keep a <br> that is typed as text at the end of a cell that shows its source", async () => {
       expect(await sourceAfter("$y$", 0, "<br>")).toBe("$y$<br>");
     });

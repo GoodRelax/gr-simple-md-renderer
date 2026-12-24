@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { specWithTable, withEolOf } from "./fileTypes.mjs";
-import { duplicates, isObject, keyProblems, renameProblems, SOURCES } from "./specTables.mjs";
+import { duplicates, keyProblems, renameProblems, SOURCES } from "./specTables.mjs";
 import { expandMarks, markedIds, refreshMarks } from "./textMarks.mjs";
 
 /**

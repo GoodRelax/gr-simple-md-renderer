@@ -27,7 +27,7 @@ type MarkedParts = {
 export default class UnsavedMark {
   declare parts: MarkedParts;
   declare _askedMark: "exact" | "typing" | null;
-  declare _askedButtons: boolean;
+  declare _isButtonUpdateAsked: boolean;
   declare _isFrameAsked: boolean;
   declare _baseTitle: string;
 
@@ -35,7 +35,7 @@ export default class UnsavedMark {
   constructor(parts: MarkedParts) {
     this.parts = parts;
     this._askedMark = null; // Summary: The field shall hold how the unsaved mark is to show at the end of this operation, exact or as for a key typed in the code editor, or null.
-    this._askedButtons = false; // Summary: The field shall be true when the button states are to show at the end of this operation.
+    this._isButtonUpdateAsked = false; // Summary: The field shall be true when the button states are to show at the end of this operation.
     this._isFrameAsked = false; // Summary: The field shall be true while a frame is asked for (INV-51).
     this._baseTitle = document.title;
   }
@@ -69,7 +69,7 @@ export default class UnsavedMark {
   askMark(options: { deferButtonStates?: boolean; isCodeTyping?: boolean } = {}) {
     if (this._askedMark !== "exact") this._askedMark = options.isCodeTyping ? "typing" : "exact";
     if (options.deferButtonStates) this.askButtonsNextFrame();
-    else this._askedButtons = true;
+    else this._isButtonUpdateAsked = true;
   }
 
   /**
@@ -79,9 +79,9 @@ export default class UnsavedMark {
    */
   showAsked() {
     const mark = this._askedMark;
-    const hasButtons = this._askedButtons;
+    const hasButtons = this._isButtonUpdateAsked;
     this._askedMark = null;
-    this._askedButtons = false;
+    this._isButtonUpdateAsked = false;
     if (mark) this._showDirtyMark(mark === "typing");
     if (hasButtons) this.parts.palette.setButtonStates(this.parts.buttonStates());
   }
@@ -112,7 +112,7 @@ export default class UnsavedMark {
    * @purity non-pure
    */
   askButtons() {
-    this._askedButtons = true;
+    this._isButtonUpdateAsked = true;
   }
 
   /**

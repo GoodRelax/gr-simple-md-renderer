@@ -12,7 +12,7 @@ import { indexRange } from "../ranges.ts";
 import type { MermaidPlugin } from "mermaid";
 
 /** Why: Above these values, a text of a few hundred characters stops the page for seconds; a shape above the length is drawn with a plain outline. */
-export const SLOW_KINDS = Object.freeze({ vennParts: 40, laneEdges: 50, jsonOutsideRun: 250, jsonOutside: 2000, handDrawnPx: 80_000 });
+export const SLOW_DIAGRAM_LIMITS = Object.freeze({ vennParts: 40, laneEdges: 50, jsonOutsideRun: 250, jsonOutside: 2000, handDrawnPx: 80_000 });
 
 type JsonValue = NonNullable<Parameters<typeof json.layout>[0]["root"]>;
 type Outline = NonNullable<typeof handDrawn.outline>;
@@ -20,21 +20,21 @@ type Outline = NonNullable<typeof handDrawn.outline>;
 // Summary: The object shall count what the diagrams of one drawing have used up.
 const spent = { vennParts: 0, laneEdges: 0, handDrawnPx: 0 };
 
-// Why: The kinds are changed in place (limitKinds), so their own functions are kept here.
-const PLAIN = { parseVenn: venn.parse, layoutVenn: venn.layout, parseFlowchart: flowchart.parse, layoutFlowchart: flowchart.layout, parseJson: json.parse, layoutJson: json.layout };
+// Why: The kinds are changed in place (applyKindLimits), so their own functions are kept here.
+const UNLIMITED_KINDS = { parseVenn: venn.parse, layoutVenn: venn.layout, parseFlowchart: flowchart.parse, layoutFlowchart: flowchart.layout, parseJson: json.parse, layoutJson: json.layout };
 
 /** @purity non-pure */
-export const startDrawing = () => void Object.assign(spent, { vennParts: 0, laneEdges: 0, handDrawnPx: 0 });
+export const resetSpent = () => void Object.assign(spent, { vennParts: 0, laneEdges: 0, handDrawnPx: 0 });
 
 // Section: venn and swimlane
 
 /** @purity pure */
-const parseVenn: typeof venn.parse = (text, context) => PLAIN.parseVenn(text, { ...context, limits: { ...resolveLimits(), ...context.limits, maxNodes: SLOW_KINDS.vennParts } });
+const parseVenn: typeof venn.parse = (text, context) => UNLIMITED_KINDS.parseVenn(text, { ...context, limits: { ...resolveLimits(), ...context.limits, maxNodes: SLOW_DIAGRAM_LIMITS.vennParts } });
 
 /** @purity pure */
 const parseFlowchart: typeof flowchart.parse = (text, context) => {
   const isLanes = detectFlowchart(text, context.preprocessed) === "swimlane";
-  return PLAIN.parseFlowchart(text, isLanes ? { ...context, limits: { ...resolveLimits(), ...context.limits, maxEdges: SLOW_KINDS.laneEdges } } : context);
+  return UNLIMITED_KINDS.parseFlowchart(text, isLanes ? { ...context, limits: { ...resolveLimits(), ...context.limits, maxEdges: SLOW_DIAGRAM_LIMITS.laneEdges } } : context);
 };
 
 // Section: JSON and YAML
@@ -66,7 +66,7 @@ export function isSlowJson(text: string, from = 0): boolean {
       else if ("}]".includes(char)) depth = Math.max(0, depth - 1);
     }
     outside += run;
-    if (run > SLOW_KINDS.jsonOutsideRun || outside > SLOW_KINDS.jsonOutside) return true;
+    if (run > SLOW_DIAGRAM_LIMITS.jsonOutsideRun || outside > SLOW_DIAGRAM_LIMITS.jsonOutside) return true;
   }
   return false;
 }
@@ -79,7 +79,7 @@ export function isSlowJson(text: string, from = 0): boolean {
  */
 export function isSlowYaml(text: string, from = 0): boolean {
   const first = text.slice(from).split(/\r\n?|\n/).find((line) => line.trim() !== "" && !line.trimStart().startsWith("%%"));
-  return first !== undefined && first.length > SLOW_KINDS.jsonOutsideRun;
+  return first !== undefined && first.length > SLOW_DIAGRAM_LIMITS.jsonOutsideRun;
 }
 
 /**
@@ -89,19 +89,19 @@ export function isSlowYaml(text: string, from = 0): boolean {
 const parseJson: typeof json.parse = (text, context) => {
   const isSlow = detectYaml(text, context.preprocessed) ? isSlowYaml : isSlowJson;
   if (isSlow(text, context.preprocessed?.bodyStart)) {
-    throw new LimitError("maxSourceLength", SLOW_KINDS.jsonOutsideRun, undefined, `Too many characters stand outside the JSON or YAML value: at most ${SLOW_KINDS.jsonOutsideRun} on a line and ${SLOW_KINDS.jsonOutside} in all.`);
+    throw new LimitError("maxSourceLength", SLOW_DIAGRAM_LIMITS.jsonOutsideRun, undefined, `Too many characters stand outside the JSON or YAML value: at most ${SLOW_DIAGRAM_LIMITS.jsonOutsideRun} on a line and ${SLOW_DIAGRAM_LIMITS.jsonOutside} in all.`);
   }
-  return PLAIN.parseJson(text, context);
+  return UNLIMITED_KINDS.parseJson(text, context);
 };
 
 /**
  * Summary: The function shall return the values of a YAML diagram with every alias cut off from what it names, so that it shows its name without a line.
  * @purity pure
  */
-function withoutAliasLines(value: JsonValue): JsonValue {
+function withoutAliasTargets(value: JsonValue): JsonValue {
   if (value.type === "alias") return { ...value, target: "" };
-  if (value.type === "array") return { ...value, items: value.items.map(withoutAliasLines) };
-  if (value.type === "object") return { ...value, members: value.members.map((member) => ({ ...member, value: withoutAliasLines(member.value) })) };
+  if (value.type === "array") return { ...value, items: value.items.map(withoutAliasTargets) };
+  if (value.type === "object") return { ...value, members: value.members.map((member) => ({ ...member, value: withoutAliasTargets(member.value) })) };
   return value;
 }
 
@@ -109,14 +109,14 @@ function withoutAliasLines(value: JsonValue): JsonValue {
  * Why: The line from an alias goes around every box of the diagram, so its time grows with the size of the file, and one alias is enough to stop the page.
  * @purity pure
  */
-const layoutJson: typeof json.layout = (model, context) => PLAIN.layoutJson(model.root ? { ...model, root: withoutAliasLines(model.root) } : model, context);
+const layoutJson: typeof json.layout = (model, context) => UNLIMITED_KINDS.layoutJson(model.root ? { ...model, root: withoutAliasTargets(model.root) } : model, context);
 
 // Section: the hand-drawn look
 
 type Range = { min: number; max: number };
 
 /** @purity pure */
-const lengthOf = (values: readonly number[]) => {
+const extentOf = (values: readonly number[]) => {
   const range = values.reduce<Range>(({ min, max }, value) => ({ min: Math.min(min, value), max: Math.max(max, value) }), { min: Infinity, max: -Infinity });
   return Math.max(0, range.max - range.min);
 };
@@ -154,17 +154,17 @@ function pointsOfPath(path: string): { x: number; y: number }[] {
  * Why: The strokes that fill a hand-drawn shape stand 1.5 px apart, so their number grows with this length and not with the text; an outline takes a few strokes at any length.
  * @purity pure
  */
-export function filledLength(tag: string, attributes: Readonly<Record<string, unknown>>): number {
+export function filledWidthPlusHeight(tag: string, attributes: Readonly<Record<string, unknown>>): number {
   const { fill, points, d } = attributes;
   if (fill === undefined || fill === "none") return 0;
   /** @purity pure */
   const sizeOf = (name: string) => Math.abs(Number(attributes[name]) || 0);
   if (tag === "circle") return sizeOf("r") * 4;
   if (tag === "ellipse") return (sizeOf("rx") + sizeOf("ry")) * 2;
-  if (tag === "polygon" && Array.isArray(points)) return lengthOf(points.filter((_, i) => i % 2 === 0)) + lengthOf(points.filter((_, i) => i % 2 === 1));
+  if (tag === "polygon" && Array.isArray(points)) return extentOf(points.filter((_, i) => i % 2 === 0)) + extentOf(points.filter((_, i) => i % 2 === 1));
   if (tag !== "path") return sizeOf("width") + sizeOf("height");
   const ends = pointsOfPath(String(d ?? ""));
-  return lengthOf(ends.map(({ x }) => x)) + lengthOf(ends.map(({ y }) => y));
+  return extentOf(ends.map(({ x }) => x)) + extentOf(ends.map(({ y }) => y));
 }
 
 // Section: all of them
@@ -175,8 +175,8 @@ export function filledLength(tag: string, attributes: Readonly<Record<string, un
  */
 const layoutVenn: typeof venn.layout = (model, context) => {
   spent.vennParts += model.subsets.length + model.textNodes.length;
-  if (spent.vennParts > SLOW_KINDS.vennParts) throw new LimitError("maxNodes", SLOW_KINDS.vennParts, spent.vennParts, `The venn diagrams of one diagram have more than ${SLOW_KINDS.vennParts} parts.`);
-  return PLAIN.layoutVenn(model, context);
+  if (spent.vennParts > SLOW_DIAGRAM_LIMITS.vennParts) throw new LimitError("maxNodes", SLOW_DIAGRAM_LIMITS.vennParts, spent.vennParts, `The venn diagrams of one diagram have more than ${SLOW_DIAGRAM_LIMITS.vennParts} parts.`);
+  return UNLIMITED_KINDS.layoutVenn(model, context);
 };
 
 /**
@@ -185,8 +185,8 @@ const layoutVenn: typeof venn.layout = (model, context) => {
  */
 const layoutFlowchart: typeof flowchart.layout = (model, context) => {
   if (model.swimlane) spent.laneEdges += model.edges.length;
-  if (spent.laneEdges > SLOW_KINDS.laneEdges) throw new LimitError("maxEdges", SLOW_KINDS.laneEdges, spent.laneEdges, `The swimlane diagrams of one diagram have more than ${SLOW_KINDS.laneEdges} edges.`);
-  return PLAIN.layoutFlowchart(model, context);
+  if (spent.laneEdges > SLOW_DIAGRAM_LIMITS.laneEdges) throw new LimitError("maxEdges", SLOW_DIAGRAM_LIMITS.laneEdges, spent.laneEdges, `The swimlane diagrams of one diagram have more than ${SLOW_DIAGRAM_LIMITS.laneEdges} edges.`);
+  return UNLIMITED_KINDS.layoutFlowchart(model, context);
 };
 
 /**
@@ -194,7 +194,7 @@ const layoutFlowchart: typeof flowchart.layout = (model, context) => {
  * Why: The kinds are changed in place, because registerPlugins({ replace: true }) loses the layout that mermaid keeps beside a kind, and a swimlane diagram then has no lanes.
  * @purity non-pure
  */
-export function limitKinds() {
+export function applyKindLimits() {
   Object.assign(venn, { parse: parseVenn, layout: layoutVenn });
   Object.assign(flowchart, { parse: parseFlowchart, layout: layoutFlowchart });
   Object.assign(json, { parse: parseJson, layout: layoutJson });
@@ -204,9 +204,9 @@ const { active, draw } = handDrawn.outline as Outline;
 
 /** @purity non-pure */
 const drawOutline: Outline["draw"] = (role, tag, attributes, sink, context) => {
-  spent.handDrawnPx += filledLength(tag, attributes); // Why: An edge has no filling, so it adds nothing.
-  return spent.handDrawnPx <= SLOW_KINDS.handDrawnPx && draw(role, tag, attributes, sink, context);
+  spent.handDrawnPx += filledWidthPlusHeight(tag, attributes); // Why: An edge has no filling, so it adds nothing.
+  return spent.handDrawnPx <= SLOW_DIAGRAM_LIMITS.handDrawnPx && draw(role, tag, attributes, sink, context);
 };
 
 /** Summary: The part shall draw the hand-drawn look, and plain outlines after a length. */
-export const limitedLook = { ...handDrawn, outline: { active, draw: drawOutline } } as MermaidPlugin;
+export const limitedHandDrawnPlugin = { ...handDrawn, outline: { active, draw: drawOutline } } as MermaidPlugin;

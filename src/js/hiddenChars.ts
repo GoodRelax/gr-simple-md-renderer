@@ -36,7 +36,7 @@ export const HIDDEN_CHAR_NAMES = Object.freeze({
 });
 
 /** Why: The prefix is the owner's ruling AQ14 a for a run of tag characters. */
-export const HIDDEN_TEXT_PREFIX = "hidden: ";
+const HIDDEN_TEXT_PREFIX = "hidden: ";
 
 /**
  * Spec: INV-101 (1), INV-101 (2) (a), INV-70.

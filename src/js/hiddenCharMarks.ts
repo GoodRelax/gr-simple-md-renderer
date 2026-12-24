@@ -6,7 +6,7 @@ import { findHiddenRuns, canHoldHiddenChars } from "./hiddenChars.ts";
 // and the cell text do not see it.
 // Why: The marks are known by reference, so a document's own span with this class is not one.
 
-export const HIDDEN_MARK_CLASS = "grsmd-hidden-mark";
+const HIDDEN_MARK_CLASS = "grsmd-hidden-mark";
 
 const MARKS = new WeakSet();
 

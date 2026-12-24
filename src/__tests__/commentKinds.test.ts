@@ -307,6 +307,11 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
 
     it("should write nothing without a mode", () => {
       expect(planBaseline(undefined, baseline, { "a.js": { kind: 9 } })).toEqual({ write: null, error: null });
+      expect(planBaseline("", baseline, { "a.js": { kind: 9 } })).toEqual({ write: null, error: null });
+    });
+
+    it("should refuse a mode that is misspelled, and name the right ones", () => {
+      expect(planBaseline("updte", baseline, {}, "GRSMD_X")).toEqual({ write: null, error: 'GRSMD_X takes update or create, not "updte"' });
     });
 
     it("should count violations per file and item", () => {
