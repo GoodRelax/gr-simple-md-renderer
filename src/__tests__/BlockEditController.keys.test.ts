@@ -128,14 +128,15 @@ describe("AT-BEC-29 keys in the block editor are text, not shortcuts (INV-14)", 
 });
 
 describe("AT-BEC-28 (5) and INV-14 guards by role and contenteditable", () => {
-  it("should not clear on 'c' with focus on a link inside a user-written role=toolbar (5)", async () => {
+  // Why: A role that a document writes takes no key away from the page (INV-14 (7)).
+  it("should clear on 'c' with focus on a link inside a user-written role=toolbar, as with any link (5)", async () => {
     s = await setupEdit(loadFixtureLf("spoof-block-id.md"));
     const link = s.preview.querySelector('[role="toolbar"] a') as HTMLElement;
     link.focus();
     expect(document.activeElement).toBe(link);
     const spies = spyShortcuts();
     keydown(link, "c");
-    expect(spies.clearDocument).not.toHaveBeenCalled();
+    expect(spies.clearDocument).toHaveBeenCalledTimes(1);
   });
 
   it("should do nothing on 'c' and 'l' with focus on a palette button (role=toolbar)", async () => {

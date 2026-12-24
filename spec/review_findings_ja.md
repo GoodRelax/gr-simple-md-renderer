@@ -186,6 +186,11 @@
 | RVF-148 | Low | G6 | `src/js/classes/UIController.ts` (`setupDocumentLinks`) | 数式の MathML の要素のリンクが、相対リンクと見出しへのリンクの扱いを受けない | 修正済み: MathML の要素からリンクの行き先を除く (INV-124 (1-g))。試験: AT-CNF-05 | 閉じた | 全体のレビューの番号 3 (2026-12-24)。枝 `feature/display-fixes` |
 | RVF-149 | Low | R1 | `spec/grsmd_gen2_spec_ja.md` 5.13.4 | 仕様が、脚注の扱いを書かない | 修正済み: 5.13.4 の既知の制限に書いた | 閉じた | 全体のレビューの番号 3 (2026-12-24)。枝 `feature/display-fixes` |
 | RVF-150 | Medium | G6 | `src/js/classes/InlineRuns.ts` (`_codeSpan`・`_sourceOf`) | 見たままのセルのコードの中で、縦棒の前に `\` を打つと、隣のセルが表から消える。例: コード `a`、縦棒、`b` の縦棒の前に `\` を打つと、縦棒の前の `\` が 2 つになる。marked は、2 つの `\` の後ろの縦棒をセルの終わりと読む。別のセルを直すと、消えたセルの字は文書からも無くなる | 修正済み: セルに書けないコードは、コードの書式を外して字で書く (仕様 INV-72 (d-8)、試験 AT-IR-64・AT-TCE-45f。AT-IR-57・63 は、隣のセルが残るかも見る) | 閉じた | 2026-12-24、RVF-139 の直しの 2 回目のレビュー |
+| RVF-154 | High | G6 | `src/css/style.css` (`#preview`) | タッチの画面 (ページそのものが動く) で、画面より広い表・数式・画像・長い 1 語の右の端へ動けない。RVF-146 の直しが入れた後退 | 修正済み: タッチの画面では、箱と層を、動く幅を狭めない形で作る (INV-140 (1))。試験: AT-CNF-01、uiFixes.e2e.js | 閉じた | INV-140 の直しのレビュー (2026-12-24)。枝 `feature/display-fixes` |
+| RVF-155 | Medium | G6 | `src/js/classes/DompurifyDocumentSanitizer.ts` | 除く属性の一覧が、HTML の標準の一覧に足りない | 修正済み: 標準の属性の全部と突き合わせ、INV-140 (1-c)(4-d) の属性を除く。試験: AT-CNF-04 | 閉じた | INV-140 の直しのレビュー (2026-12-24)。枝 `feature/display-fixes` |
+| RVF-156 | Medium | G6 | `src/js/documentConfine.ts` | 文書の要素が、アプリの部品を `id` で指せる | 修正済み: 指す属性を除き、押した時にも確かめる (INV-140 (4))。ページ自身のアドレスのリンクも、文書の中で探す (INV-126)。試験: AT-CNF-06〜08、AT-LNK-01e・05b | 閉じた | INV-140 の直しのレビュー (2026-12-24)。枝 `feature/display-fixes` |
+| RVF-157 | Low | R7 | `src/__tests__/documentConfine.test.ts` | AT-CNF-05 の名が、違う要求の番号 INV-124 (1-e) を書く | 修正済み: (1-g) に直した | 閉じた | INV-140 の直しのレビュー (2026-12-24)。枝 `feature/display-fixes` |
+| RVF-158 | Low | G6 | `src/js/utils.ts` (`isTypingTarget`) | 文書の要素を、書かれた `role` だけで入力要素とみなす | 修正済み: プレビューの中では、字を打てる物だけを見る (INV-14 (7))。試験: AT-UTL-07 | 閉じた | INV-140 の直しのレビュー (2026-12-24)。枝 `feature/display-fixes` |
 
 ---
 

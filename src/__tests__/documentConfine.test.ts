@@ -3,11 +3,24 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
+import { confineElement, guardAppParts } from "../js/documentConfine.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import { marked } from "marked";
 
 // Spec: INV-140, INV-124.
+
+// Summary: The constant shall hold every attribute of the HTML standard (and the drafts that browsers try out) by which an element opens over the page, opens another one there, or takes the focus or a key of the page.
+const OPENING_ATTRIBUTES = [
+  "popover", "popovertarget", "popovertargetaction", "command", "commandfor", "closedby", "interestfor", "interesttarget",
+  "interestaction", "invoketarget", "invokeaction", "autofocus", "accesskey", "contextmenu", "contenteditable", "formmethod",
+];
+// Summary: The constant shall hold every attribute of the HTML standard and of WAI-ARIA whose value holds ids of other elements, but the ones above.
+const ID_ATTRIBUTES = [
+  "for", "form", "headers", "itemref", "list", "anchor", "aria-actions", "aria-activedescendant", "aria-controls",
+  "aria-describedby", "aria-details", "aria-errormessage", "aria-flowto", "aria-labelledby", "aria-owns",
+];
+const withAll = (tag: string, names: string[], value: string) => `<${tag} class="all" ${names.map((name) => `${name}="${value}"`).join(" ")}>t</${tag}>`;
 
 const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../css/style.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -24,8 +37,8 @@ describe("AT-CNF what a document holds stays inside the preview (INV-140)", () =
   });
   afterEach(() => preview.remove());
 
-  it("AT-CNF-01 (INV-140 (1)) should make the preview the box and the layer of all it holds, on the screen", () => {
-    expect(css).toMatch(/@media screen \{\s*#preview \{\s*contain: layout;\s*\}\s*\}/);
+  it("AT-CNF-01 (INV-140 (1)) should make the preview the box and the layer of all it holds on the screen, and let the page scroll sideways where the page itself scrolls", () => {
+    expect(css).toMatch(/@media screen \{\s*#preview \{\s*contain: layout;\s*\}\s*\}\s*@media screen and \(any-pointer: coarse\) \{\s*#preview \{\s*contain: none;\s*will-change: contain;\s*\}\s*\}/);
   });
 
   it.each(["static", "relative", "absolute"])("AT-CNF-02 (INV-140 (3)) should keep the position %s, which goes with the text, and the style as it is written", async (position) => {
@@ -38,15 +51,67 @@ describe("AT-CNF what a document holds stays inside the preview (INV-140)", () =
     expect([style.position, style.color]).toEqual(["", "red"]);
   });
 
-  it("AT-CNF-04 (INV-140 (1)) should keep no attribute that shows an element over the whole page", async () => {
-    const element = await shown('<div id="x" popover>t</div><button popovertarget="x" popovertargetaction="show">b</button>');
-    expect(element.getAttributeNames()).toEqual(["id"]);
-    expect((preview.querySelector("button") as HTMLElement).getAttributeNames()).toEqual([]);
+  it.each(["div", "button", "dialog", "input", "a", "form", "label"])("AT-CNF-04 (INV-140 (1)(4)) should keep on a %s no attribute that opens an element over the page or takes the focus", async (tag) => {
+    await shown(withAll(tag, OPENING_ATTRIBUTES, "x"));
+    expect((preview.querySelector(".all") as HTMLElement).getAttributeNames()).toEqual(["class"]);
   });
 
-  it("AT-CNF-05 (INV-124 (1-e)) should take the links off the elements of a formula in MathML, and keep those of a link", async () => {
+  it("AT-CNF-03b (INV-140 (3)) should clean the style of a form that has a field named style", () => {
+    preview.innerHTML = '<form style="position: fixed; color: red"><input name="style"></form>';
+    const form = preview.firstElementChild as HTMLFormElement;
+    // Why: A browser gives the field in the place of the style, and jsdom does not.
+    Object.defineProperty(form, "style", { value: form.firstElementChild });
+    confineElement(form);
+    expect(form.getAttribute("style")).toBe("color: red;");
+  });
+
+  it("AT-CNF-05 (INV-124 (1-g)) should take the links off the elements of a formula in MathML, and keep those of a link", async () => {
     const math = await shown('<math id="x" href="b.md"><mi xlink:href="c.md">x</mi></math><a href="d.md">d</a>');
     expect([math, math.firstElementChild as Element].flatMap((element) => element.getAttributeNames())).toEqual(["id"]);
     expect((preview.querySelector("a") as HTMLElement).getAttribute("href")).toBe("d.md");
+  });
+
+  describe("a document that names a part of the app (INV-140 (4))", () => {
+    let part: HTMLButtonElement;
+    beforeEach(() => {
+      part = document.createElement("button");
+      part.id = "part";
+      document.body.prepend(part);
+      guardAppParts(preview, ["part"]);
+    });
+    afterEach(() => {
+      part.remove();
+      guardAppParts(document.createElement("div"), []);
+    });
+
+    it.each(["part", " part\t", "x part"])("AT-CNF-06 should take off every attribute that names it: %j", async (value) => {
+      for (const tag of ["label", "output", "input", "td", "div"]) {
+        await shown(tag === "td" ? `<table><tr>${withAll(tag, ID_ATTRIBUTES, value)}</tr></table>` : withAll(tag, ID_ATTRIBUTES, value));
+        expect((preview.querySelector(".all") as HTMLElement).getAttributeNames()).toEqual(["class"]);
+      }
+    });
+
+    it("AT-CNF-06b should keep what names an element of the document", async () => {
+      const box = await shown('<input id="x" type="checkbox" list="l"><label for="x" aria-describedby="n">t</label><a href="#n" aria-labelledby="x n">1</a><p id="n">n</p>');
+      expect(box.getAttribute("list")).toBe("l");
+      const label = preview.querySelector("label") as HTMLLabelElement;
+      expect([label.htmlFor, label.getAttribute("aria-describedby"), preview.querySelector("a")?.getAttribute("aria-labelledby")]).toEqual(["x", "n", "x n"]);
+      label.click();
+      expect((box as HTMLInputElement).checked).toBe(true);
+    });
+
+    it("AT-CNF-07 should press nothing of the app from a label, also when the app makes the part later", async () => {
+      let presses = 0;
+      part.addEventListener("click", () => presses++);
+      await shown('<label for="part">a</label><label for="later">b</label>');
+      part.id = "later";
+      preview.querySelectorAll("label").forEach((label) => label.click());
+      expect(presses).toBe(0);
+    });
+
+    it("AT-CNF-08 should let an animation move only its own parent", async () => {
+      await shown('<svg><rect id="x"><animateTransform class="all" href="#part" xlink:href="#part"/></rect></svg>');
+      expect(preview.querySelector(".all")?.getAttributeNames()).toEqual(["class"]);
+    });
   });
 });
