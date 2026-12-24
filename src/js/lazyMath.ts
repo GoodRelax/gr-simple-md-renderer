@@ -13,6 +13,7 @@ import type { MarkedExtension, Tokens } from "marked";
 import type markedKatexExtension from "marked-katex-extension";
 import type { MarkedKatexOptions } from "marked-katex-extension";
 import type { KatexOptions } from "katex";
+import type { FormulaNode } from "./libraryPorts.ts";
 
 type MacroExpander = { consumeArgs(count: number): unknown; popToken(): unknown };
 
@@ -48,14 +49,25 @@ export const KATEX_OPTIONS: KatexOptions = Object.freeze({
 /** Summary: The class shall mark a formula shown as its TeX source until KaTeX runs. */
 export const MATH_PENDING_CLASS = "math-pending";
 
-export type KatexLike = { renderToString(tex: string, options?: KatexOptions): string };
+export type KatexLike = {
+  renderToString(tex: string, options?: KatexOptions): string;
+  /** Why: KaTeX has no documented way to its layout without the HTML around it, so AT-DGM looks at this one when KaTeX is updated. */
+  __renderToHTMLTree?: (tex: string, options?: KatexOptions) => FormulaNode;
+};
 
 export type LazyMath = ReturnType<typeof lazyMath>;
 
 const KATEX_ERROR_COLOR = "#cc0000"; // Why: This is KaTeX's own default errorColor, so both kinds of failed formula look the same.
 
+// Why: KaTeX writes such a formula in red itself, with a text of its own for programmers as the reason; the limits end a formula in the same way (limitedMacros).
+const TOO_MANY_COMMANDS = '<span class="katex-error" title="ParseError: KaTeX parse error: Too many expansions';
+const STACK_ERRORS = ["RangeError", "InternalError"]; // Why: Firefox has a name of its own for a stack that is used up.
+
+/** @purity pure */
+const isStackUsedUp = (error: unknown) => error instanceof Error && STACK_ERRORS.includes(error.name);
+
 /**
- * Spec: INV-122 (5), INV-138 (2)(3)(4)(6).
+ * Spec: INV-122 (5), INV-138 (1)(2)(3)(4)(6).
  * Summary: The function shall return the formula as KaTeX draws it, or its TeX source as KaTeX shows a wrong formula, with the reason as its tooltip, when KaTeX throws or the formula is over a limit.
  * Why: KaTeX calls itself for each level of braces and turns only its own ParseError into that source, so a stack used up by a formula of very many levels came out as an exception and made the whole block around the formula an error.
  * @purity non-pure
@@ -65,13 +77,30 @@ function formulaHtml(katex: KatexLike, tex: string, options: KatexOptions): stri
   try {
     const html = withLightMathMl(katex.renderToString(tex, options), tex.length);
     // Why: The page takes far longer to lay out a large formula than KaTeX takes to write it, so it is measured before it gets there.
-    const excess = excessOf(sizeOf(html), tex.length);
+    const excess = html.startsWith(TOO_MANY_COMMANDS) ? "tooLarge" : excessOf(sizeOf(html), tex.length);
     if (excess === null) return html;
     reason = CONFIG.messages.math[excess];
   } catch (error) {
-    reason = String(error);
+    reason = isStackUsedUp(error) ? CONFIG.messages.math.tooDeep : String(error);
   }
   return `<span class="katex-error" title="${escapeHtml(reason)}" style="color:${KATEX_ERROR_COLOR}">${escapeHtml(tex)}</span>`;
+}
+
+const MOST_EM = 50; // Why: A length written in a formula (\\rule, \\hspace) must not make a diagram of any width.
+
+/**
+ * Spec: 5.28.6, INV-138.
+ * Summary: The function shall return the formula of a diagram as KaTeX lays it out, within the limits of a formula in the text.
+ * @throws {Error} KaTeX cannot read the formula, or the formula is over a limit
+ * @purity non-pure
+ */
+export function formulaTree(katex: KatexLike, tex: string, wrongColor: string, isDisplay: boolean): FormulaNode {
+  const macros = limitedMacros(KATEX_OPTIONS.macros ?? {}, tex.length) as KatexOptions["macros"];
+  const tree = katex.__renderToHTMLTree?.(tex, { ...KATEX_OPTIONS, displayMode: isDisplay, errorColor: wrongColor, maxSize: MOST_EM, macros });
+  if (!tree?.toMarkup) throw new Error("KaTeX gives no layout");
+  const excess = excessOf(sizeOf(tree.toMarkup()), tex.length);
+  if (excess !== null) throw new Error(excess);
+  return tree;
 }
 
 type MathExtension = {

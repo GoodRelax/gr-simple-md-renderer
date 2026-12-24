@@ -20,6 +20,7 @@ const returning = (svg: string): MermaidLibrary => ({
   ready: Promise.resolve(),
   renderSync: (_text, { id }) => ({ svg: svg.replaceAll("ID", id) }),
   renderErrorSvg: () => "<svg class='error'></svg>",
+  useFormulas: () => {},
 });
 const KINDS = [
   "flowchart LR\n  A[one] -- text --> B{two}\n  subgraph S\n    C((c))\n  end\n  B -.-> C\n  style A fill:#f00",

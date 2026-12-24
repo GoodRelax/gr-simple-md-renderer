@@ -298,7 +298,7 @@ describe("AT-NST a formula of very many levels (INV-122 (5))", () => {
     });
     const look = (el: HTMLElement) => [el.tagName, el.className, el.style.color, el.textContent];
     expect(look(failed)).toEqual(look(own));
-    expect(failed.title).toBe("RangeError: Maximum call stack size exceeded");
+    expect(failed.title).toBe(CONFIG.messages.math.tooDeep);
   });
 });
 
