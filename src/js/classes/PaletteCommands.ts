@@ -22,6 +22,7 @@ type CommandParts = {
   pasteLink: () => Promise<void>;
   save: () => void;
   saveAs: () => void;
+  savePdf: (size: string) => void;
   refreshDirtyMark: () => void;
   toast: (message: string) => void;
 };
@@ -87,6 +88,9 @@ export default class PaletteCommands {
         break;
       case "saveAs":
         this.parts.saveAs();
+        break;
+      case "savePdf":
+        this.parts.savePdf(arg as string);
         break;
       case "bold":
       case "italic":

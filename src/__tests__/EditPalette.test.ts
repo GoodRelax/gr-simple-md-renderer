@@ -232,7 +232,7 @@ describe("AT-PAL show and layout (INV-32, 5.15.1)", () => {
       expect(el.getAttribute("aria-label"), id).toBe(label);
       expect(el.querySelector("svg"), id).not.toBeNull();
     }
-    for (const id of ["paletteMermaid", "paletteFormat", "paletteTableOptions"]) {
+    for (const id of ["paletteMermaid", "paletteFormat", "paletteTableOptions", "paletteSaveAs"]) {
       expect(btn(id).querySelectorAll("svg"), id).toHaveLength(2); // Why: These are the icon and the submenu mark.
       expect(btn(id).hasAttribute("aria-haspopup"), id).toBe(false); // Why: The popover is a toolbar, not a menu.
       expect(btn(id).getAttribute("aria-expanded"), id).toBe("false");
@@ -1031,6 +1031,64 @@ describe("EditPalette code mode (SC-27, INV-85)", () => {
       ["paletteGrip", "paletteBold", "paletteItalic", "paletteFormat", "paletteMermaid", "paletteSave", "paletteSaveAs"],
       ["paletteTable", "paletteRow", "paletteRowDelete", "paletteColumn", "paletteColumnDelete", "paletteTableOptions", "paletteUndo"],
     ]);
+  });
+
+  it("AT-PDF-05 (INV-116 (3)) should offer .md and .pdf at [Save as], and then the four papers at .pdf, in words", () => {
+    const { saveAsMenu, paperMenu } = paletteElements();
+    const words = (el: Element) => [...el.querySelectorAll("button")].map((b) => b.textContent);
+    expect([words(saveAsMenu), words(paperMenu)]).toEqual([
+      [".md", ".pdf"],
+      ["A4 portrait", "A4 landscape", "A3 portrait", "A3 landscape"],
+    ]);
+    palette.show();
+    press(btn("paletteSaveAs"));
+    press(saveAsMenu.querySelectorAll("button")[0]);
+    press(btn("paletteSaveAs"));
+    press(saveAsMenu.querySelectorAll("button")[1]);
+    expect([saveAsMenu.hidden, paperMenu.hidden]).toEqual([true, false]);
+    press(paperMenu.querySelectorAll("button")[3]);
+    expect(host.runCommand.mock.calls).toEqual([["saveAs", undefined], ["savePdf", "A3 landscape"]]);
+  });
+
+  it("AT-PDF-06 (INV-116 (5)) should save at once at [Save as] in code mode, without the menu", () => {
+    const { saveAsMenu } = paletteElements();
+    palette.show();
+    palette.setMode("code");
+    press(btn("paletteSaveAs"));
+    expect(host.runCommand.mock.calls).toEqual([["saveAs"]]);
+    expect(saveAsMenu.hidden).toBe(true);
+    expect(btn("paletteSaveAs").hasAttribute("aria-expanded")).toBe(false);
+    palette.setMode("markdown");
+    expect(btn("paletteSaveAs").getAttribute("aria-expanded")).toBe("false");
+    press(btn("paletteSaveAs"));
+    expect(saveAsMenu.hidden).toBe(false);
+  });
+
+  it("AT-PDF-20 (INV-116 (3-b)) should say on [Save as] that its choice is open while the papers show", () => {
+    palette.show();
+    press(btn("paletteSaveAs"));
+    press(document.querySelector('.edit-palette-popover button[title=".pdf"]') as HTMLElement);
+    expect(btn("paletteSaveAs").getAttribute("aria-expanded")).toBe("true");
+    press(document.querySelector('.edit-palette-popover button[title="A4 portrait"]') as HTMLElement);
+    expect(btn("paletteSaveAs").getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("AT-PDF-15 (INV-116 (4-d)) should mark [Save as] as busy while the print window is still to come", () => {
+    palette.showWaiting(true);
+    expect(btn("paletteSaveAs").getAttribute("aria-busy")).toBe("true");
+    palette.showWaiting(false);
+    expect(btn("paletteSaveAs").hasAttribute("aria-busy")).toBe(false);
+  });
+
+  it("AT-PAL-42 (INV-37 (3-a)) should open a popover above the palette, or below it, when no side has room for it", () => {
+    setViewport(375, 700);
+    palette.show();
+    enableAll();
+    press(btn("paletteMermaid"));
+    expect(positionOf(popover).top + POPOVER_SIZE.height).toBeLessThanOrEqual(positionOf(root).top);
+    expect(positionOf(popover).left + POPOVER_SIZE.width).toBeLessThanOrEqual(375);
+    palette._placeAt(100, 20);
+    expect(positionOf(popover).top).toBeGreaterThanOrEqual(20 + PALETTE_SIZE.height);
   });
 
   it("AT-PAL-40 should give hidden palette buttons no place in style.css, and code mode one row of six", () => {

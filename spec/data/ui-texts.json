@@ -275,6 +275,15 @@
     {"id":"TXT-236","text":{"en":"Insert inline math"},"roles":["tooltip","accessibleName"],"shownIn":["editPalette"],"specs":["5.15.3"],"note":"Only other texts and the help show this name."},
     {"id":"TXT-237","codeKey":"messages.palette.inlineMath","text":{"en":"{{TXT-236 Insert inline math}}: Euler's number (Napier's constant)"},"roles":["tooltip","accessibleName"],"shownIn":["editPalette"],"specs":["5.15.3"],"note":"Owner ruling 2026-10-25."},
     {"id":"TXT-238","text":{"en":"Insert math boxes"},"roles":["tooltip","accessibleName"],"shownIn":["editPalette"],"specs":["5.15.3"],"note":"Only other texts and the help show this name."},
-    {"id":"TXT-239","codeKey":"messages.palette.mathBox","text":{"en":"{{TXT-238 Insert math boxes}}: Maxwell, Einstein, Schroedinger"},"roles":["tooltip","accessibleName"],"shownIn":["editPalette"],"specs":["5.15.3"]}
+    {"id":"TXT-239","codeKey":"messages.palette.mathBox","text":{"en":"{{TXT-238 Insert math boxes}}: Maxwell, Einstein, Schroedinger"},"roles":["tooltip","accessibleName"],"shownIn":["editPalette"],"specs":["5.15.3"]},
+    {"id":"TXT-240","codeKey":"messages.palette.saveAsMenu","text":{"en":"{{TXT-18 Save as}}"},"roles":["accessibleName"],"shownIn":["editPalette"],"specs":["INV-116"]},
+    {"id":"TXT-241","codeKey":"messages.palette.markdownFile","text":{"en":".md"},"roles":["tooltip","accessibleName"],"shownIn":["editPalette"],"specs":["INV-116"],"note":"The button shows it too. It has no role label, because the help writes the same characters for the end of a file name."},
+    {"id":"TXT-242","codeKey":"messages.palette.pdfFile","text":{"en":".pdf"},"roles":["label","tooltip","accessibleName"],"shownIn":["editPalette"],"specs":["INV-116"]},
+    {"id":"TXT-243","codeKey":"messages.palette.paperMenu","text":{"en":"PDF paper"},"roles":["accessibleName"],"shownIn":["editPalette"],"specs":["INV-116"]},
+    {"id":"TXT-244","codeKey":"messages.palette.a4Portrait","text":{"en":"A4 portrait"},"roles":["label","tooltip","accessibleName"],"shownIn":["editPalette"],"specs":["INV-116"]},
+    {"id":"TXT-245","codeKey":"messages.palette.a4Landscape","text":{"en":"A4 landscape"},"roles":["label","tooltip","accessibleName"],"shownIn":["editPalette"],"specs":["INV-116"]},
+    {"id":"TXT-246","codeKey":"messages.palette.a3Portrait","text":{"en":"A3 portrait"},"roles":["label","tooltip","accessibleName"],"shownIn":["editPalette"],"specs":["INV-116"]},
+    {"id":"TXT-247","codeKey":"messages.palette.a3Landscape","text":{"en":"A3 landscape"},"roles":["label","tooltip","accessibleName"],"shownIn":["editPalette"],"specs":["INV-116"]},
+    {"id":"TXT-248","codeKey":"messages.edit.actionFailed","text":{"en":"Couldn't do that. Your text is kept."},"roles":["message"],"shownIn":["toast"],"specs":["INV-55","INV-134"],"provisional":"JGQA FW3","note":"操作できませんでした。文字は残っています。 Owner rulings JGQA FW1, FW2 (2026-12-24): one text for a paste, [Light] / [Dark] and [Edit] on the start screen, for the commit of a block or a cell, and for making the PDF, when a mistake of the program stops it; none for [Clear]. The words are provisional: the owner chooses them in FW3."}
   ]
 }
