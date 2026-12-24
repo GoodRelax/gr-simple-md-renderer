@@ -478,6 +478,24 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
   });
 });
 
+describe("AT-DLC-34 an end of a save that throws (11-e, INV-54)", () => {
+  it.each(["saveRequested", "saveAsRequested"] as const)("AT-DLC-34 should end the save, tell that the file was written, leave the document unsaved, and let the next Save work at %s", async (event) => {
+    const { access, documents } = setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" })));
+    const steps = fakeSteps(documents, access.calls);
+    vi.spyOn(documents, "finishSave").mockImplementationOnce(() => {
+      throw new RangeError("mistake in the program");
+    });
+    await documents.save(event, steps);
+    const name = event === "saveRequested" ? "a.md" : "picked.md";
+    expect([documents.currentSaveOperationState, steps.onFinished.mock.calls]).toEqual(["idle", [[{ isApplied: false, message: M.saved(name) }]]]);
+    expect(documents.isBodyChanged("# Saved\n")).toBe(true);
+    await documents.save(event, steps);
+    expect(steps.onFinished.mock.calls[1][0].isApplied).toBe(true);
+  });
+});
+
 describe("AT-DLC-32 a body of another document (INV-55)", () => {
   it.each(["saveRequested", "saveAsRequested"] as const)("AT-DLC-32 should write nothing at %s and end as failed, and save again once the body is the session's", async (event) => {
     const { access, documents } = setup();

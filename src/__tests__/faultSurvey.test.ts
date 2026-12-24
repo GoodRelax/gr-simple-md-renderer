@@ -41,6 +41,7 @@ import { showToast, showActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import BlockCaretMap from "../js/classes/BlockCaretMap.ts";
+import BlockClipboard from "../js/classes/BlockClipboard.ts";
 import BlockEditController from "../js/classes/BlockEditController.ts";
 import BlockGapInsert from "../js/classes/BlockGapInsert.ts";
 import BlockRangeSelection from "../js/classes/BlockRangeSelection.ts";
@@ -51,16 +52,19 @@ import CodeEditHistory from "../js/classes/CodeEditHistory.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
 import DocumentFind from "../js/classes/DocumentFind.ts";
 import DocumentLifecycle from "../js/classes/DocumentLifecycle.ts";
+import DocumentSaving from "../js/classes/DocumentSaving.ts";
 import DocumentSession from "../js/classes/DocumentSession.ts";
 import EditPalette from "../js/classes/EditPalette.ts";
 import EventDispatcher from "../js/classes/EventDispatcher.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import InlineRuns from "../js/classes/InlineRuns.ts";
 import InvisibleCharOverlay from "../js/classes/InvisibleCharOverlay.ts";
+import KeyboardShortcuts from "../js/classes/KeyboardShortcuts.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownTable from "../js/classes/MarkdownTable.ts";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
+import PaletteCommands from "../js/classes/PaletteCommands.ts";
 import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import SaveDocument from "../js/classes/SaveDocument.ts";
@@ -70,6 +74,8 @@ import SpellPanel from "../js/classes/SpellPanel.ts";
 import TableCellEditor from "../js/classes/TableCellEditor.ts";
 import TopEditor from "../js/classes/TopEditor.ts";
 import UIController from "../js/classes/UIController.ts";
+import UnsavedMark from "../js/classes/UnsavedMark.ts";
+import ViewModeChrome from "../js/classes/ViewModeChrome.ts";
 import { SpellDictionary } from "../js/spellCheck.ts";
 import { setupApp, dropEvent, BASE_TITLE } from "./helpers/appStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
@@ -86,9 +92,10 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 
 /** Summary: The map shall hold each class whose methods are the steps of an operation. */
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
-  ApplicationState, BlockCaretMap, BlockEditController, BlockGapInsert, BlockRangeSelection, ClipboardLink, CodeDocument, CodeEditController, CodeEditHistory, CodeEditor,
-  DocumentFind, DocumentLifecycle, DocumentSession, EditPalette, EventDispatcher, EventTurn, InlineRuns, InvisibleCharOverlay, MarkdownBlockModel, MarkdownRenderer,
-  MarkdownTable, MarkdownTextOps, RendererOrchestrator, RunOneSave, SaveDocument, SaveDocumentAs, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController,
+  ApplicationState, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ClipboardLink, CodeDocument, CodeEditController,
+  CodeEditHistory, CodeEditor, DocumentFind, DocumentLifecycle, DocumentSaving, DocumentSession, EditPalette, EventDispatcher, EventTurn, InlineRuns,
+  InvisibleCharOverlay, KeyboardShortcuts, MarkdownBlockModel, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands, RendererOrchestrator,
+  RunOneSave, SaveDocument, SaveDocumentAs, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
 };
 // Why: EventTurn.run and what empties the queue are the frame of every step, so a throw there is no step of an operation.
 const NO_STEPS = new Set(["constructor", "length", "name", "prototype", "EventTurn.run", "EventTurn.entry", "EventTurn._perform", "EventTurn._performWithAdded", "EventTurn._performFailed", "EventTurn._attempt"]);
