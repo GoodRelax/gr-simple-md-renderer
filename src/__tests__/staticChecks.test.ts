@@ -1321,27 +1321,32 @@ describe("AT-STA-33 only the start of the page looks up the parts of the app (IN
   });
 
   // Why: An element of a document is never a direct child of the preview, and a dialog holds no element of a document (its lookups are made of a variable).
+  // Why: A template that starts with a variable (`#${id}`) names no id here; the dialogs that use one hold no element of a document.
+  const idLookups = (source: string) => [...source.matchAll(/querySelector(?:All)?(?:<[^>]*>)?\(\s*(["'`])([^"'`]*#[A-Za-z][^"'`]*)\1/g)].map((match) => match[2]);
+
   it("AT-STA-33c should look up an id that is written in the code only among the direct children of the element in hand", () => {
-    const written = FILES.filter((f) => !START_FILES.includes(rel(f).split("/").at(-1) as string)).flatMap((f) => [...read(f).matchAll(/querySelector(?:All)?(?:<[^>]*>)?\((["'])(.*?#[A-Za-z].*?)\1/g)].map((match) => match[2]));
+    expect(idLookups("a.querySelector('#b'); a.querySelectorAll<Element>(`#c`); a.querySelector(`#${id}`); a.querySelector(\".d\");")).toEqual(["#b", "#c"]);
+    const written = FILES.filter((f) => !START_FILES.includes(rel(f).split("/").at(-1) as string)).flatMap((f) => idLookups(read(f)));
     expect(written.length).toBeGreaterThan(5);
     expect(written.filter((selector) => !/^:scope > #\w+$/.test(selector))).toEqual([]);
   });
 });
 
 describe("AT-STA-34 what a part of the app names by its id is a part of the app (INV-140 (2))", () => {
-  const NAMING_RE = /\s(?:for|form|list|headers|aria-(?:actions|activedescendant|controls|describedby|details|errormessage|flowto|labelledby|owns))="([^"]+)"/g;
+  const NAMING_RE = /\s(?:for|form|list|headers|commandfor|popovertarget|interestfor|aria-(?:actions|activedescendant|controls|describedby|details|errormessage|flowto|labelledby|owns))="([^"]+)"/g;
 
   it("AT-STA-34a should find every named part before the preview in the page, because the first element that has an id counts", () => {
     const [before, after] = read(resolve(here, "../index.html")).split('<div id="preview"></div>');
     const named = [...`${before}${after}`.matchAll(NAMING_RE)].flatMap((match) => match[1].split(/\s+/));
+    expect([...' commandfor="a" popovertarget="b"'.matchAll(NAMING_RE)].map((match) => match[1])).toEqual(["a", "b"]);
     expect(named.length).toBeGreaterThan(5);
     expect(named.filter((id) => !before.includes(` id="${id}"`))).toEqual([]);
   });
 
   it("AT-STA-34b should find no such name given by the code, whose parts stand after the preview", () => {
-    const naming = /htmlFor|\sfor=\\?["']|["'`\s]aria-(?:actions|activedescendant|controls|describedby|details|errormessage|flowto|labelledby|owns)\\?["'=]|\.aria(?:ActiveDescendant|Controls|DescribedBy|Details|ErrorMessage|FlowTo|LabelledBy|Owns)Elements?/;
+    const naming = /htmlFor|commandFor|popoverTarget|commandfor|popovertarget|interestfor|\sfor=\\?["']|["'`\s]aria-(?:actions|activedescendant|controls|describedby|details|errormessage|flowto|labelledby|owns)\\?["'=]|\.aria(?:ActiveDescendant|Controls|DescribedBy|Details|ErrorMessage|FlowTo|LabelledBy|Owns)Elements?/;
     expect(naming.test('button.setAttribute("aria-controls", "a")') && naming.test('`<label for="a">`')).toBe(true);
-    expect(FILES.filter((f) => !f.endsWith("documentConfine.ts") && naming.test(read(f))).map(rel)).toEqual([]);
+    expect(FILES.filter((f) => !/(?:documentConfine|DompurifyDocumentSanitizer)\.ts$/.test(f) && naming.test(read(f))).map(rel)).toEqual([]);
   });
 });
 

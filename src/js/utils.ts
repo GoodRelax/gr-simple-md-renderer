@@ -332,6 +332,18 @@ export function isTypingTarget(el: Element | null): boolean {
 }
 
 /**
+ * Spec: INV-14 (8).
+ * Summary: The function shall tell whether an element changes its own value by the up and down arrow keys: a slider, a radio button or a select.
+ * @purity semi-pure-mutable
+ * @param el - the focused element
+ */
+export function usesArrowKeys(el: Element | null): boolean {
+  if (!el) return false;
+  if (el.tagName === "SELECT") return true;
+  return el.tagName === "INPUT" && ["radio", "range"].includes((el as HTMLInputElement).type);
+}
+
+/**
  * Spec: INV-29, INV-68, INV-74 (2).
  * Why: Every tap versus drag (opening a block, the palette's grip, the release
  * of a block range drag, the diagram pan) uses this one rule, so the rule is in one place; each caller

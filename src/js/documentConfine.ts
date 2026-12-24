@@ -33,12 +33,18 @@ export function guardAppParts(preview: HTMLElement, ids: Iterable<string>) {
 
 /**
  * Spec: INV-140 (4).
+ * Summary: The function shall take the ids of the parts of the app out of each attribute that names elements, and the attribute too when no other id is left.
  * Why: The browser takes the first element of the page that has the id, so a reference to an id of the app does not lead to an element of the document that has the same one.
  * @purity non-pure
  */
 function dropReferencesToApp(element: Element) {
   for (const { name, value } of [...element.attributes]) {
-    if (ID_REFERENCES.has(name) && value.split(/\s+/).some((id) => appPartIds.has(id))) element.removeAttribute(name);
+    if (!ID_REFERENCES.has(name)) continue;
+    const ids = value.split(/\s+/).filter(Boolean);
+    const kept = ids.filter((id) => !appPartIds.has(id));
+    if (kept.length === ids.length) continue;
+    if (kept.length === 0) element.removeAttribute(name);
+    else element.setAttribute(name, kept.join(" "));
   }
 }
 

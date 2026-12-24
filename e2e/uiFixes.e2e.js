@@ -387,7 +387,73 @@ for (const [device, options] of [["with a mouse", {}], ["on a phone, where the p
       await expect(page.locator("#preview")).toContainText("word");
       await expect.poll(() => coveredButtons(page)).toEqual([]);
     });
+
+    test(`INV-140 (1) should place a fixed box from the preview, not from the window, ${device}`, async ({ page }) => {
+      await page.goto("/");
+      await renderMarkdown(page, "word\n");
+      await settled(page);
+      const fromPreview = () =>
+        page.evaluate(() => {
+          const preview = document.querySelector("#preview");
+          const box = document.createElement("div");
+          box.style.cssText = "position: fixed; left: 0; top: 0; width: 10px; height: 10px";
+          preview.querySelector(".md-block").append(box);
+          const [place, start] = [box, preview].map((element) => element.getBoundingClientRect());
+          box.remove();
+          return [place.left - start.left, place.top - start.top, start.top > 0];
+        });
+      await expect.poll(fromPreview).toEqual([0, 0, true]);
+    });
+
+    test(`INV-140 (1) should keep the top bar in front in a browser that does not know the containments, ${device}`, async ({ page }) => {
+      await page.goto("/");
+      await renderMarkdown(page, HIGH_BOX);
+      await settled(page);
+      await page.locator("#preview").evaluate((preview) => Object.assign(preview.style, { contain: "none", willChange: "auto" }));
+      await expect(page.locator("#preview")).toContainText("word");
+      await expect.poll(() => coveredButtons(page)).toEqual([]);
+    });
   });
+
+test("INV-14 (8) should leave the up and down arrow keys to a slider, a radio button and a select of the document, and the letters to the page", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, '<input type="range" min="0" max="10" value="5"> <input type="radio" name="g" checked> <input type="radio" name="g"> <select><option>a</option><option>b</option></select>\n');
+  await settled(page);
+  const [range, radio, select] = ["input[type=range]", "input[type=radio]", "select"].map((part) => page.locator(`#preview ${part}`));
+  await range.focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(range).toHaveValue("6");
+  await radio.first().focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(radio.last()).toBeChecked();
+  await select.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => select.evaluate((element) => element.value + (element.matches(":open") ? " open" : ""))).toMatch(/^b$|open$/);
+  await range.focus();
+  await page.keyboard.press("e");
+  await expect(page.locator("#paletteSave")).toBeVisible();
+});
+
+const PART_IDS = ["topbar", "controls", "editor", "fileInfo", "keyHint", "sidePanels", "indexPanel", "codeCommandPalette", "toastContainer", "affordanceText", "codeViewBody", "codeEditBody"];
+
+test("INV-140 (5) should show an element of the document that has the id of a part of the app as any other, on the screen and on paper", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, ["plain", ...PART_IDS].map((id) => `<div class="own" id="${id}">words of ${id}</div>`).join("\n\n"));
+  await settled(page);
+  const looks = () =>
+    page.locator("#preview .own").evaluateAll((elements) =>
+      elements.map((element) => {
+        const { display, position, color, backgroundColor, padding, fontSize, borderWidth } = getComputedStyle(element);
+        return [display, position, color, backgroundColor, padding, fontSize, borderWidth].join();
+      }),
+    );
+  for (const media of ["screen", "print"]) {
+    await page.emulateMedia({ media });
+    await expect.poll(async () => new Set(await looks()).size, media).toBe(1);
+  }
+  await expect(page.locator("#preview .own")).toHaveCount(PART_IDS.length + 1);
+  await expect(page.locator("#preview .own").first()).toBeVisible();
+});
 
 const columns = Array.from({ length: 30 }, (_, i) => `column${i}`);
 const WIDE_PARTS = {

@@ -38,7 +38,7 @@ describe("AT-CNF what a document holds stays inside the preview (INV-140)", () =
   afterEach(() => preview.remove());
 
   it("AT-CNF-01 (INV-140 (1)) should make the preview the box and the layer of all it holds on the screen, and let the page scroll sideways where the page itself scrolls", () => {
-    expect(css).toMatch(/@media screen \{\s*#preview \{\s*contain: layout;\s*\}\s*\}\s*@media screen and \(any-pointer: coarse\) \{\s*#preview \{\s*contain: none;\s*will-change: contain;\s*\}\s*\}/);
+    expect(css).toMatch(/@media screen \{\s*#preview \{\s*z-index: 0;\s*contain: layout;\s*\}\s*\}\s*@media screen and \(any-pointer: coarse\) \{\s*#preview \{\s*contain: none;\s*will-change: contain;\s*\}\s*\}/);
   });
 
   it.each(["static", "relative", "absolute"])("AT-CNF-02 (INV-140 (3)) should keep the position %s, which goes with the text, and the style as it is written", async (position) => {
@@ -84,11 +84,16 @@ describe("AT-CNF what a document holds stays inside the preview (INV-140)", () =
       guardAppParts(document.createElement("div"), []);
     });
 
-    it.each(["part", " part\t", "x part"])("AT-CNF-06 should take off every attribute that names it: %j", async (value) => {
+    it.each(["part", " part\t", "part part"])("AT-CNF-06 should take off every attribute that names it alone: %j", async (value) => {
       for (const tag of ["label", "output", "input", "td", "div"]) {
         await shown(tag === "td" ? `<table><tr>${withAll(tag, ID_ATTRIBUTES, value)}</tr></table>` : withAll(tag, ID_ATTRIBUTES, value));
         expect((preview.querySelector(".all") as HTMLElement).getAttributeNames()).toEqual(["class"]);
       }
+    });
+
+    it("AT-CNF-06a should take only its id out of a list of ids, and leave a list without it as it is written", async () => {
+      const label = await shown('<p id="x" aria-labelledby="part  d1 d2" aria-describedby="d1  d2">t</p>');
+      expect([label.getAttribute("aria-labelledby"), label.getAttribute("aria-describedby")]).toEqual(["d1 d2", "d1  d2"]);
     });
 
     it("AT-CNF-06b should keep what names an element of the document", async () => {

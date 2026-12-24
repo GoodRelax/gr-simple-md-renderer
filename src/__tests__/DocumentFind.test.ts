@@ -269,6 +269,13 @@ describe("DocumentFind (INV-80)", () => {
     expect(await visited(4)).toEqual(expected);
   });
 
+  it("AT-SRCH-56 (INV-140 (2)) should search the lines of the code view, not an element of a document that has its id", () => {
+    preview.innerHTML = '<div class="md-block"><div id="codeViewBody"><p>cat</p><p>cat</p><p>cat</p></div></div><div id="codeViewBody"><span class="code-line">a cat</span></div>';
+    search.setMode("code");
+    type("cat");
+    expect(els.count.textContent).toBe("1");
+  });
+
   it("AT-SRCH-09 should replace in edit mode only, with the open edits first (beforeReplace), move on past the new text with Replace, count All in a toast and take a plain template as literal (S4)", async () => {
     render(DOC);
     search.open();

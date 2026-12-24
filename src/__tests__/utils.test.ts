@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { escapeHtml, formatDateTime } from "../js/textTransforms.ts";
-import { applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, isBeyondDragThreshold, isPointerlessClick, isImeKey, enabledDiagramControls, setToastContainer, showToast, showActionToast, isInActionToast } from "../js/utils.ts";
+import { applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, usesArrowKeys, isBeyondDragThreshold, isPointerlessClick, isImeKey, enabledDiagramControls, setToastContainer, showToast, showActionToast, isInActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 
 describe("AT-PAN-04 isBeyondDragThreshold (INV-29, INV-68, INV-74 (2), 3.5 diagram pan: the one rule of a tap versus a drag)", () => {
@@ -168,6 +168,12 @@ describe("AT-UTL-07 isTypingTarget (INV-14; also INV-74 (1): one check for both,
     expect(isTypingTarget(select)).toBe(false); // Why: INV-14 does not list a select.
     expect(isTypingTarget(null)).toBe(false);
     box.remove();
+  });
+
+  it("AT-UTL-13 (INV-14 (8)) should tell the controls that take the up and down arrow keys", () => {
+    const box = document.createElement("div");
+    box.innerHTML = '<input type="range"><input type="radio"><select></select><input type="checkbox"><button>b</button><a href="#x">a</a>';
+    expect([...box.children, null].map(usesArrowKeys)).toEqual([true, true, true, false, false, false, false]);
   });
 
   it("should count in the preview only what takes letters: no role that a document writes, and no box to tick", () => {

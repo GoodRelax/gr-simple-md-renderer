@@ -1,6 +1,6 @@
 import { CONFIG } from "../config.ts";
 import type { RoutedInput } from "../inputRoutes.ts";
-import { isCellBelowKey, isImeKey, isSecondSaveAsKey, isTypingTarget, shortcutLetter } from "../utils.ts";
+import { isCellBelowKey, isImeKey, isSecondSaveAsKey, isTypingTarget, shortcutLetter, usesArrowKeys } from "../utils.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type { BlockEditTarget } from "./BlockEditController.ts";
 import type CodeCommandPalette from "./CodeCommandPalette.ts";
@@ -95,6 +95,7 @@ export default class KeyboardShortcuts {
     switch (e.key) {
       case "ArrowUp":
       case "ArrowDown":
+        if (usesArrowKeys(e.target as Element | null)) break; // Spec: INV-14 (8).
         e.preventDefault();
         this.parts.offer("scrollKeyPressed", { direction: e.key === "ArrowUp" ? -1 : 1 });
         break;

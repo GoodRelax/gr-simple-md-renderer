@@ -192,6 +192,10 @@
 | RVF-157 | Low | R7 | `src/__tests__/documentConfine.test.ts` | AT-CNF-05 の名が、違う要求の番号 INV-124 (1-e) を書く | 修正済み: (1-g) に直した | 閉じた | INV-140 の直しのレビュー (2026-12-24)。枝 `feature/display-fixes` |
 | RVF-158 | Low | G6 | `src/js/utils.ts` (`isTypingTarget`) | 文書の要素を、書かれた `role` だけで入力要素とみなす | 修正済み: プレビューの中では、字を打てる物だけを見る (INV-14 (7))。試験: AT-UTL-07 | 閉じた | INV-140 の直しのレビュー (2026-12-24)。枝 `feature/display-fixes` |
 | RVF-159 | Medium | G6 | `src/index.html`、`src/js/classes/SourceFileRenderer.ts` | アプリの部品が `id` で名指す 9 つの部品と、プレビューの中のコードの編集欄が、文書の同じ `id` の要素に当たる。例: 窓の題の代わりに文書の字を読み上げる。`codeEditBody` という `id` を持つ文書の後にコードのファイルを開くと、ファイルが表示されない | 修正済み: `#preview` を部品の後ろに置き、自分の要素は `#preview` の直下からだけ探す (INV-140 (2-a)(2-b))。試験: AT-STA-33c・34、AT-SFR-32、codeEdit.e2e.js | 閉じた | INV-140 の直しの中で見つけた (2026-12-25)。枝 `feature/display-fixes` |
+| RVF-160 | Medium | G6 | `src/css/style.css` | アプリの部品を `id` で指す見た目の規則が、文書の同じ `id` の要素に当たる。規則にある 31 の `id` のうち 26 が当たる。文書の要素が、画面では 3 つの `id` (`keyHint`・`fileInfo`・`commandsBtn`)、紙では 8 つの `id` (例: `editor`) で消える。HTML のタグで `id` を書いた文書だけで起きる (GRSMD は、見出しに `id` を付けない)。公開版でも起きる | 修正済み: ビルドが、`id` のそれぞれに部品の在る場所を足す (INV-140 (5))。試験: AT-OPR-01・02、uiFixes.e2e.js | 閉じた | INV-140 の直しの中で見つけた (2026-12-25)。枝 `feature/display-fixes` |
+| RVF-162 | Low | G6 | `src/js/classes/KeyboardShortcuts.ts` | 文書の `range` と `radio` が、上下の矢印のキーで値を変えない。RVF-158 の直しが入れた後退 | 修正済み: 矢印を自分で使う部品に、矢印のキーを残す (INV-14 (8))。試験: AT-UTL-13、uiFixes.e2e.js | 閉じた | INV-140 の直しのレビュー 2 回目 (2026-12-25)。枝 `feature/display-fixes` |
+| RVF-163 | Low | G6 | `src/css/style.css` (`#preview`) | `will-change: contain` を知らないブラウザで、`#preview` が 1 つの層にならない | 修正済み: `z-index: 0` を足す (5.12)。試験: AT-CNF-01、uiFixes.e2e.js | 閉じた | INV-140 の直しのレビュー 2 回目 (2026-12-25)。枝 `feature/display-fixes` |
+| RVF-164 | Low | G6 | `src/js/documentConfine.ts` | `id` を並べた属性の 1 つがアプリの部品の `id` と同じだと、属性の全部が消える | 修正済み: 当たった `id` だけを除く (INV-140 (4-a))。試験: AT-CNF-06a | 閉じた | INV-140 の直しのレビュー 2 回目 (2026-12-25)。枝 `feature/display-fixes` |
 
 ---
 
