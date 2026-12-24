@@ -24,14 +24,15 @@ export const markOf = (index: number, fillers = "") => `${OPEN}${index}${fillers
 
 const FILLED_MARK = /(\uE000\d+)m*l*\uE001/g;
 const PAIR = /\$\$((?:\\.|[^\\]){1,1000}?)\$\$/g; // Why: The "$" of "\$" belongs to the formula. A longer formula is not drawn (FORMULA_LIMITS), and the search from each "$$" to the end of a long line would take seconds.
-const WRITTEN_MARK = /[\uE000\uE001]|[#&]#?(?:0*5734[45]|x0*e00[01]);|\\u\{?0*e00[01]/i; // Why: Mermaid turns the last two forms into the characters of a mark after the marks are in.
+const WRITTEN_MARK = /[\uE000\uE001]|[#&]#?(?:0*5734[45]|x0*e00[01])(?![\da-f])|\\u\{?0*e00[01]/i; // Why: Mermaid turns the last two forms into the characters of a mark after the marks are in; a number needs no ";" at its end.
 const DATA_KINDS = ["json", "yaml"];
-const DATA_INSIDE = /^[ \t]*mermaid\b.*\{\s*(?:json|yaml)\b/m; // Why: A flowchart can hold such a diagram.
+const DATA_INSIDE = /^[ \t]*mermaid\b.*\{\s*(?:%%.*\n\s*)*(?:json|yaml)\b/m; // Why: A flowchart can hold such a diagram, and notes can stand before its first word.
+const NOTE_LINE = /^\s*%%/; // Why: Mermaid draws nothing of such a line.
 const KIND = /^\s*(?!%%)([\w-]+)/;
 const TITLE = /^\s*(?:pie\b.*\s)?title[\s:]/;
+const NOTE = /^\s*note\b/i;
 const SEQUENCE_BLOCK = /^\s*(?:loop|alt|else|opt|par|and|critical|option|break)\b/;
 const PARTICIPANT = /^\s*(?:create\s+)?(?:participant|actor)\b/; // Why: Mermaid draws the box of a participant above and below the messages.
-const MESSAGE = /^\s*(?!note\b)[^:]*:/i; // Why: The name of a participant stands before the colon, and the same name must get the same mark.
 const LOW_KINDS = /^(?:gantt|gitGraph|zenuml|pie|packet|treemap|radar|treeView|kanban|quadrantChart|xychart|railroad|eventmodeling)/; // Why: The labels of these kinds stand in rows or places of a fixed height.
 const ESCAPED_KINDS = /^(?:stateDiagram|erDiagram|requirementDiagram|pie|mindmap|packet|kanban|architecture|radar|gitGraph)/; // Why: A string of these kinds holds "\\" for one backslash, as in YAML.
 const NAME_COPIES = 2;
@@ -63,9 +64,6 @@ const isInOneLabel = (tex: string) => !LINKS.some((link) => tex.includes(link)) 
  * @purity pure
  */
 const withoutEscapes = (tex: string) => ((tex.match(/\\+/g) ?? []).every((run) => run.length % 2 === 0) ? tex.replace(/\\\\/g, "\\") : tex);
-
-/** @purity pure */
-const isInString = (before: string) => before.split('"').length % 2 === 0;
 
 /** Summary: The type shall be what a line says of its formulas. */
 type LineRole = { isLow: boolean; isMessage: boolean; isEscaped: boolean; copies: number };
@@ -121,8 +119,7 @@ export function markFormulas(text: string, fillerOf: (formula: MarkedFormula) =>
     const key = JSON.stringify([source, tex, isLow, isOverArrow]); // Why: Only what changes the picture of the formula is here, because the same name must get the same mark in every line.
     const before = known.get(key);
     if (before) {
-      const isSameName = Math.min(before.formula.copies, formula.copies) === NAME_COPIES;
-      if (!isSameName) before.formula.uses++; // Why: Mermaid draws a participant twice, however often the messages name it.
+      before.formula.uses++;
       before.formula.copies = Math.max(before.formula.copies, formula.copies);
       return before.mark;
     }
@@ -133,12 +130,21 @@ export function markFormulas(text: string, fillerOf: (formula: MarkedFormula) =>
   };
   const marked = lines.map(/** @purity non-pure */ (line, index) => {
     const { isLow, isMessage, isEscaped, copies } = roles[index];
+    if (NOTE_LINE.test(line)) return line;
+    const canHaveArrow = isMessage && !NOTE.test(line);
+    // Why: These tell of the line up to the formula without the formulas in it, because a formula can hold a ":" of its own; each part of the line is read once.
+    let end = 0;
+    let isInString = false;
+    let isAfterColon = false;
     return line.replace(PAIR, /** @purity non-pure */ (source, written: string, at: number) => {
       if (!isInOneLabel(written)) return source;
-      const before = line.slice(0, at);
-      const tex = isEscaped && isInString(before) ? withoutEscapes(written) : written;
-      const isName = isMessage && !before.includes(":"); // Why: A message makes a participant of a name that has no line of its own.
-      return markAt({ source, tex, isLow, isOverArrow: isMessage && MESSAGE.test(before), uses: 1, copies: isName ? NAME_COPIES : copies });
+      const between = line.slice(end, at);
+      end = at + source.length;
+      if (between.split('"').length % 2 === 0) isInString = !isInString;
+      isAfterColon ||= between.includes(":");
+      const tex = isEscaped && isInString ? withoutEscapes(written) : written;
+      const isName = isMessage && !isAfterColon; // Why: The name of a participant stands before the colon, and a message makes a participant of a name that has no line of its own.
+      return markAt({ source, tex, isLow, isOverArrow: canHaveArrow && isAfterColon, uses: 1, copies: isName ? NAME_COPIES : copies });
     });
   });
   const filled = marked.join("\n");
