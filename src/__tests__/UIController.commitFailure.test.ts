@@ -118,6 +118,19 @@ const AFTER_CLOSE: Break[] = [
   ["the block cannot be released", () => void vi.spyOn(app.orchestrator, "releaseBlock").mockImplementation(fail)],
   STATE_BREAKS,
   ["#editor cannot follow the model", () => void vi.spyOn(app.ui.topEditor, "followModel").mockImplementation(fail)],
+  ["the undo record cannot be written", () => void vi.spyOn(app.orchestrator, "_recordUnit").mockImplementation(fail)],
+];
+const BLOCK_AFTER_CLOSE: Break[] = [
+  ["the prepared change cannot be read", () => void vi.spyOn(app.orchestrator, "_takePrepared").mockImplementation(fail)],
+  ["the commit of the block cannot start", () => void vi.spyOn(app.orchestrator, "commitBlock").mockImplementation(fail)],
+];
+const breakCells = (method: string) => () => void vi.spyOn(app.ui.blockEdit._cells as unknown as Record<string, () => void>, method).mockImplementation(fail);
+const CELL_AFTER_CLOSE: Break[] = [
+  ["the change of the table cannot start", () => void vi.spyOn(app.orchestrator, "replaceTableBlock").mockImplementation(fail)],
+  ["the listeners of the cell cannot go", breakCells("_listen")],
+  ["the cell cannot be made not editable", breakCells("_setEditable")],
+  ["the marks of the cell cannot go", breakCells("_unmark")],
+  ["the cell cannot be drawn", () => void vi.spyOn(app.markdownRenderer, "inlineHtml").mockImplementation(fail)],
 ];
 
 /** Summary: The function shall return where the typed text is, and what tells the user that it is not saved. */
@@ -144,8 +157,8 @@ async function saveOnceMore() {
 
 describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21, INV-50)", () => {
   it.each([
-    ...[MODEL_BREAKS, ...AFTER_CLOSE].map(([name, breakCommit]) => ["block", name, changeBlock, breakCommit] as const),
-    ...AFTER_CLOSE.map(([name, breakCommit]) => ["cell", name, changeCell, breakCommit] as const),
+    ...[MODEL_BREAKS, ...AFTER_CLOSE, ...BLOCK_AFTER_CLOSE].map(([name, breakCommit]) => ["block", name, changeBlock, breakCommit] as const),
+    ...[...AFTER_CLOSE, ...CELL_AFTER_CLOSE].map(([name, breakCommit]) => ["cell", name, changeCell, breakCommit] as const),
   ])("AT-BSM-39a (INV-21, INV-50) should keep and mark the text of an open %s in [Save], and write it the next time, when %s", async (_kind, _name, change, breakCommit) => {
     await change();
     breakCommit();
@@ -174,6 +187,60 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
     await settle();
     expect(kept()).toEqual(ALL_KEPT);
     expect(await saveOnceMore()).toEqual([true]);
+  });
+
+  const CELL_WAYS: [string, () => unknown][] = [
+    ["Tab", () => keydown(openCell(), "Tab")],
+    ["Shift+Tab", () => keydown(openCell(), "Tab", { shiftKey: true })],
+    ["Enter", () => keydown(openCell(), "Enter")],
+    ["Esc", () => keydown(openCell(), "Escape")],
+    ["a press outside", () => pointer(document.body, "pointerdown")],
+    ["a tap on a block", () => tap(paragraph("End"))],
+    ["an added row", () => tryTo(async () => app.ui.paletteCommands.runCommand("insertRow"))],
+    ["leaving the edit mode", () => tryTo(() => app.ui.toggleEditPalette())],
+  ];
+  const openCell = () => app.preview.querySelector(".grsmd-cell-editing") as HTMLElement;
+  const CELL_BREAKS = [...AFTER_CLOSE.filter(([name]) => name.startsWith("the undo record")), ...CELL_AFTER_CLOSE];
+  it.each(CELL_WAYS.flatMap(([way, go]) => CELL_BREAKS.map(([name, breakCommit]) => [way, name, go, breakCommit] as const)))("AT-BSM-39v (INV-21, INV-62) should keep, mark and save the text of an open cell at %s when %s", async (_way, _name, go, breakCommit) => {
+    await changeCell();
+    breakCommit();
+    await go();
+    await settle();
+    expect(kept()).toEqual(ALL_KEPT);
+    expect(await saveOnceMore()).toEqual([true]);
+  });
+
+  it.each([["block", changeBlock], ["cell", changeCell]] as const)("AT-BSM-39w (INV-48) should take the text of a %s back with one Undo after the undo record failed at first", async (_kind, change) => {
+    await change();
+    const body = app.orchestrator.getBody();
+    vi.spyOn(app.orchestrator, _kind === "block" ? "commitBlock" : "replaceTableBlock").mockImplementation(fail);
+    pointer(document.body, "pointerdown");
+    vi.restoreAllMocks();
+    await settle();
+    expect(app.orchestrator.getBody()).toContain(TYPED);
+    app.ui.blockEdit.dispatch("undoRequested");
+    expect(app.orchestrator.getBody()).toBe(body);
+  });
+
+  it.each([["block", changeBlock, "_closeEditor"], ["cell", changeCell, "_closeDom"]] as const)("AT-BSM-39x (INV-48) should take the text of a %s back with one Undo when the end of its editor threw", async (kind, change, method) => {
+    await change();
+    const body = app.orchestrator.getBody();
+    (kind === "block" ? () => void vi.spyOn(app.ui.blockEdit as unknown as Record<string, () => void>, method).mockImplementation(fail) : breakCells(method))();
+    pointer(document.body, "pointerdown");
+    vi.restoreAllMocks();
+    await settle();
+    expect(app.orchestrator.getBody()).toContain(TYPED);
+    app.orchestrator.undoLastCommit();
+    expect(app.orchestrator.getBody()).toBe(body);
+  });
+
+  it("AT-BSM-39y (INV-48) should keep the typed cell and delete no row when only the undo record of the deletion cannot be written", async () => {
+    await changeCell();
+    const record = app.orchestrator._recordUnit.bind(app.orchestrator);
+    vi.spyOn(app.orchestrator, "_recordUnit").mockImplementationOnce(record).mockImplementation(fail);
+    await tryTo(async () => app.ui.paletteCommands.runCommand("rowDelete"));
+    await settle();
+    expect([app.orchestrator.getBody().includes(TYPED), app.orchestrator.canUndo()]).toEqual([true, true]);
   });
 
   it.each(AFTER_CLOSE)("AT-BSM-39g (INV-45, INV-21) should not put the old text of #editor over the committed text at a change of the theme after %s", async (_name, breakCommit) => {

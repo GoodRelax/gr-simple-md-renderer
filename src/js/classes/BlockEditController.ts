@@ -1833,7 +1833,6 @@ export default class BlockEditController {
     this._isComposing = false;
     this.editGeneration++;
     this._lexers = null; // Why: The kept block lexing belongs to the editor, so it is dropped when the editor closes.
-    this.host.turn.run(() => this._spellTimer.stop());
     textarea.removeEventListener("keydown", this._onKeyDown);
     textarea.removeEventListener("input", this._onInput);
     textarea.removeEventListener("paste", this._onPaste);
@@ -1846,6 +1845,7 @@ export default class BlockEditController {
       if (open.gap) this.blockLocator.removeGapEditor();
     };
     return attemptEach([
+      () => this.host.turn.run(() => this._spellTimer.stop()),
       () => open.overlay?.detach(),
       () => open.scrolls?.stop(),
       putBlockBack,
@@ -1865,7 +1865,7 @@ export default class BlockEditController {
   /**
    * Spec: INV-52, 11-c.
    * Summary: The method shall close the editor, update the model, and return where the block's text is in the body now (start, and the text committed or kept) and the anchor taken, for an insert that follows, or null when no editor was open.
-   * Why: The new model is made before the editor closes, so when that fails the editor stays open with what the user typed; a later error is thrown only after the model has taken the text.
+   * Why: The new model is made, and the body takes it, before the editor closes, so when that fails the editor stays open with what the user typed; a later error is thrown only after the rest of the commit.
    * @purity non-pure
    */
   _commitBlock(): { start: number; text: string; anchor: CapturedAnchor | null } | null {
@@ -1878,13 +1878,15 @@ export default class BlockEditController {
     const { anchor, line } = this._placeOfOpen(open);
     const planned = this._planCommit(open);
     let committed = { start: planned.start, text: open.blockId === null ? "" : open.original, anchor: anchor ?? null };
-    const errors = this._closeEditor();
+    if (planned.text !== null) this.orchestrator.takePreparedBody();
+    const errors: unknown[] = [];
     /** @purity non-pure */
     const takeText = () => {
       if (planned.text !== null) committed = { ...committed, ...this._applyCommit(open, planned.start, planned.text, line && anchor ? { ...anchor, line } : anchor) };
       else if (line && anchor) this._keepCaretLine(open, line, anchor);
     };
-    errors.push(...attemptEach([takeText]));
+    // Why: The end of the editor is one of the steps, so when it throws the undo record is still written.
+    errors.push(...attemptEach([() => void errors.push(...this._closeEditor()), takeText, () => this.orchestrator.finishTakenBody()]));
     throwFirst(errors, "the commit of a block");
     return committed;
   }

@@ -1,4 +1,5 @@
 import { isTextOfDocument } from "../textOwner.ts";
+import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
 import { endOfRun, startOfRun, walkWhile } from "../ranges.ts";
 import { isImeKey, shortcutLetter } from "../utils.ts";
@@ -365,13 +366,14 @@ export default class TableCellEditor {
    */
   endSession() {
     if (!this._session) return;
-    if (this._cell) this._closeDom(true);
+    const errors = this._cell ? this._closeDom(true) : [];
     this._session = null;
     this._plan = null;
     // Spec: 5.15.7.
     this._parsed = null;
     this._lastPosition = null;
-    this.orchestrator.releaseBlock();
+    errors.push(...attemptEach([() => this.orchestrator.releaseBlock()]));
+    throwFirst(errors, "the end of the table editing");
   }
 
   /**
@@ -425,7 +427,9 @@ export default class TableCellEditor {
   }
 
   /**
-   * Spec: INV-62.
+   * Spec: INV-62, 11-c.
+   * Summary: The method shall put the open cell's text into the document, close the cell, and draw it in place.
+   * Why: The body takes the text before the cell closes, so when that fails the cell stays open with what the user typed; a later error is thrown only after the rest of the commit.
    * @purity non-pure
    * @returns true when the text changed
    */
@@ -438,22 +442,33 @@ export default class TableCellEditor {
     const { element } = this._cell;
     const text = this._readCell();
     const plan = text !== this._cell.openedMarkdown ? this._currentPlan().commit : null;
-    this._closeDom(plan === null);
-    if (!plan) return false;
-    this.orchestrator.replaceTableBlock((this._session as { blockId: number }).blockId, plan);
-    if (plan.isIdKept) {
-      const links = (this.orchestrator.getModel() as MarkdownBlockModel).links;
-      this.orchestrator.writeHeldInterior(
-        (this._session as { blockId: number }).blockId,
-        /** @purity non-pure */
-        () => {
-          element.innerHTML = this.renderer.inlineHtml(text, links, this._session?.blockId);
-          this.renderer.applyImageGate(element);
-          this.renderer.markHiddenChars?.(element); // Spec: INV-101 (4).
-        },
-      );
+    if (plan) this.orchestrator.takeTableBody(plan);
+    const errors: unknown[] = [];
+    errors.push(...attemptEach([() => void errors.push(...this._closeDom(plan === null))]));
+    if (plan) {
+      const { blockId } = this._session as { blockId: number };
+      errors.push(...attemptEach([
+        () => void this.orchestrator.replaceTableBlock(blockId, plan),
+        () => this.orchestrator.finishTakenBody(),
+        () => plan.isIdKept && this._drawCell(blockId, element, text),
+      ]));
     }
-    return true;
+    throwFirst(errors, "the commit of a cell");
+    return plan !== null;
+  }
+
+  /**
+   * Spec: INV-47.
+   * @purity non-pure
+   */
+  _drawCell(blockId: number, element: HTMLElement, text: string) {
+    const links = (this.orchestrator.getModel() as MarkdownBlockModel).links;
+    /** @purity non-pure */
+    this.orchestrator.writeHeldInterior(blockId, () => {
+      element.innerHTML = this.renderer.inlineHtml(text, links, blockId);
+      this.renderer.applyImageGate(element);
+      this.renderer.markHiddenChars?.(element); // Spec: INV-101 (4).
+    });
   }
 
   /**
@@ -461,7 +476,7 @@ export default class TableCellEditor {
    * @purity non-pure
    */
   discardCell() {
-    if (this._cell) this._closeDom(true);
+    if (this._cell) throwFirst(this._closeDom(true), "the closing of a cell");
   }
 
   /**
@@ -934,29 +949,43 @@ export default class TableCellEditor {
     return text;
   }
 
-  /** @purity non-pure */
-  _closeDom(restore: boolean) {
+  /**
+   * Summary: The method shall close the open cell, go through each step also after one that threw, and return the errors.
+   * @param restore - put the cell's children back as they were; else its text stays until it is drawn
+   * @purity non-pure
+   */
+  _closeDom(restore: boolean): unknown[] {
     const cell = this._cell as TableCellState;
     this._cell = null;
     this._isComposing = false;
     this._lastPosition = { row: cell.row, col: cell.col };
     const { element } = cell;
-    this._listen(element, false);
-    // Spec: INV-51.
-    // Why: The caret leaves first, because a focused editable cell made not editable makes the browser lay the table out again at once.
-    const selection = window.getSelection();
-    if (selection?.anchorNode && element.contains(selection.anchorNode)) selection.removeAllRanges();
-    if (element.contains(document.activeElement)) element.blur();
-    this._setEditable(element, false);
-    element.classList.remove(EDITING_CLASS, RAW_CLASS);
-    if (element.getAttribute("class") === "") element.removeAttribute("class");
-    if (restore) {
+    this.editGeneration++;
+    /** @purity non-pure */
+    const letCaretGo = () => {
+      const selection = window.getSelection();
+      if (selection?.anchorNode && element.contains(selection.anchorNode)) selection.removeAllRanges();
+    };
+    /** @purity non-pure */
+    const takeLookOff = () => {
+      element.classList.remove(EDITING_CLASS, RAW_CLASS);
+      if (element.getAttribute("class") === "") element.removeAttribute("class");
+    };
+    /** @purity non-pure */
+    const putChildrenBack = () => {
       element.replaceChildren(...cell.saved);
       this.renderer.markHiddenChars?.(element); // Spec: INV-101 (4).
-    } else {
-      this._unmark(element);
-    }
-    this.editGeneration++;
+    };
+    return attemptEach([
+      () => this._listen(element, false),
+      // Spec: INV-51.
+      // Why: The caret leaves first, because a focused editable cell made not editable makes the browser lay the table out again at once.
+      letCaretGo,
+      () => element.contains(document.activeElement) && element.blur(),
+      () => this._setEditable(element, false),
+      takeLookOff,
+      restore ? putChildrenBack : () => this._unmark(element),
+    ]);
   }
 
   /** @purity non-pure */

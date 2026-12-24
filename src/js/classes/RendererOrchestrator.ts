@@ -196,6 +196,7 @@ export default class RendererOrchestrator implements LibraryHost {
   declare _nextBlockId: number;
   declare _modelChangedListener: ModelChangedPort | null;
   declare _prepared: PreparedChange | null;
+  declare _unfinished: { before: MarkdownBlockModel; change: BlockChange } | null;
   declare _heldBlockId: number | null;
   declare _lastImageReloadMark: number;
   declare _isFullRedrawDue: boolean;
@@ -245,6 +246,7 @@ export default class RendererOrchestrator implements LibraryHost {
     this._nextBlockId = 1; // Summary: The field shall hold the app-wide block id counter, which never goes back.
     this._modelChangedListener = null;
     this._prepared = null; // Summary: The field shall hold the change made before its editor closes (prepareBlock, prepareInsert), or null.
+    this._unfinished = null; // Summary: The field shall hold the change whose text is in the body already but whose rest is still to come, or null.
     this._heldBlockId = null; // Summary: The field shall hold the block with an open editor, whose wrapper is kept (Q-d1), or null.
     this._lastImageReloadMark = 0; // Spec: INV-110 (2).
     // Spec: INV-121 (1).
@@ -662,6 +664,7 @@ export default class RendererOrchestrator implements LibraryHost {
    */
   takeDocument(next: NewDocument | null) {
     this._taken = next && { next, previous: this._currentModel };
+    this._unfinished = null;
     this._generation++;
     this._pendingAnchor = null;
     this._undoModels = [];
@@ -854,6 +857,61 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
+   * Spec: 11-c, INV-47.
+   * Summary: The method shall put the text of the prepared change into the body, and leave all that follows it (the undo record, the notices, the drawing) to commitBlock() or insertBlock().
+   * Why: The caller closes its editor right after this, so from here on the typed text is in the document whatever throws.
+   * @purity non-pure
+   */
+  takePreparedBody() {
+    const prepared = this._prepared;
+    if (prepared && prepared.model === this._currentModel) this._takeFirst(prepared.model, prepared.change);
+  }
+
+  /**
+   * Spec: 11-c, INV-47, INV-62.
+   * Summary: The method shall put the text of a planned table change into the body, as takePreparedBody() does, and leave the rest to replaceTableBlock().
+   * @purity non-pure
+   */
+  takeTableBody(change: TablePlan) {
+    if (change.base === this._currentModel) this._takeFirst(change.base, change);
+  }
+
+  /**
+   * Spec: 11-c, INV-47.
+   * Summary: When a commit threw between taking the body and the rest of its change, the method shall do the rest (the undo record, the notices, the drawing), and otherwise nothing.
+   * @purity non-pure
+   */
+  finishTakenBody() {
+    if (this._unfinished) void this._applyUnit(this._unfinished.before, this._unfinished.change, null, this._unfinished.change.anchorBlockId);
+  }
+
+  /** @purity non-pure */
+  _takeFirst(before: MarkdownBlockModel, change: BlockChange) {
+    if (!change.isChanged) return;
+    this._takeBody(change);
+    this._unfinished = { before, change };
+  }
+
+  /**
+   * Summary: The method shall return the model that a commit or an insert starts from: the one before the change when takePreparedBody() took its text already, else the current one.
+   * @purity semi-pure-mutable
+   */
+  _modelBefore(): MarkdownBlockModel | null {
+    return this._unfinished?.before ?? this._currentModel;
+  }
+
+  /**
+   * Why: The body is joined before the first assignment, so an error leaves the old body with the old model.
+   * @purity non-pure
+   */
+  _takeBody(change: BlockChange) {
+    const body = change.body ?? change.model.toBody();
+    this._nextBlockId = Math.max(this._nextBlockId, change.model.getNextBlockId());
+    this._currentBody = body;
+    this._currentModel = change.model;
+  }
+
+  /**
    * Summary: The method shall give the change made beforehand once, or null when it is of another change or of another model.
    * @purity non-pure
    */
@@ -887,7 +945,7 @@ export default class RendererOrchestrator implements LibraryHost {
     newRaw: string,
     anchor?: CapturedAnchor | null,
   ): Promise<void> {
-    const model = this._currentModel;
+    const model = this._modelBefore();
     if (!model || model.findIndexById(blockId) < 0) return Promise.resolve();
     const prepared = this._takePrepared(`block ${blockId}`, newRaw, model);
     if (!prepared) markCommitStart();
@@ -897,8 +955,7 @@ export default class RendererOrchestrator implements LibraryHost {
       clearCommitMark();
       return Promise.resolve();
     }
-    this._recordUnit(model);
-    return this._applyChange(change, scroll, change.anchorBlockId);
+    return this._applyUnit(model, change, scroll, change.anchorBlockId);
   }
 
   /**
@@ -918,8 +975,7 @@ export default class RendererOrchestrator implements LibraryHost {
       return Promise.resolve();
     }
     const scroll = this._captureElementAnchor(this.markdownRenderer.getBlockElement(firstId));
-    this._recordUnit(model);
-    return this._applyChange(change, scroll, change.anchorBlockId);
+    return this._applyUnit(model, change, scroll, change.anchorBlockId);
   }
 
   /**
@@ -977,9 +1033,8 @@ export default class RendererOrchestrator implements LibraryHost {
     const id = newOffset === undefined ? idAtOffset : this._blockIdToHold(idAtOffset, change.model); // Why: The view can have moved since the caller chose the place (a slow regular expression), and a block that does not change needs no newOffset.
     const scroll = this._captureElementAnchor(this.markdownRenderer.getBlockElement(id));
     const newId = change.model.blockIdAfterChange(id, newOffset ?? offset);
-    this._recordUnit(model);
     this._heldPairs.set(model, [newId, id]);
-    return this._applyChange(change, scroll, newId);
+    return this._applyUnit(model, change, scroll, newId);
   }
 
   /**
@@ -1012,13 +1067,13 @@ export default class RendererOrchestrator implements LibraryHost {
    * @returns settles when the render is done
    */
   replaceTableBlock(blockId: number, change: TablePlan | null): Promise<void> {
-    if (!change || !change.isChanged || change.base !== this._currentModel) return Promise.resolve();
+    // Why: The body has the change already when takeTableBody() took it.
+    if (!change || !change.isChanged || (change.base !== this._currentModel && change.model !== this._currentModel)) return Promise.resolve();
     void blockId; // Why: blockId is unused, because the table is identified by the plan (anchorBlockId).
     markCommitStart();
     const pending = this._pendingAnchor;
-    this._recordUnit(change.base);
     try {
-      return this._applyChange(change, null, change.anchorBlockId);
+      return this._applyUnit(change.base, change, null, change.anchorBlockId);
     } finally {
       this._pendingAnchor = pending;
     }
@@ -1081,7 +1136,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * @purity non-pure
    */
   insertBlock(raw: string, at: InsertPlace): { rendering: Promise<void>; blockId: number | null; lastBlockId: number | null } {
-    const model = this._currentModel;
+    const model = this._modelBefore();
     if (!model) return { rendering: Promise.resolve(), blockId: null, lastBlockId: null };
     const change = this._takePrepared<BlockInsertChange>(placeOfInsert(at), raw, model) ?? this._insertChange(model, raw, at);
     let scroll;
@@ -1094,8 +1149,7 @@ export default class RendererOrchestrator implements LibraryHost {
       scroll = at.scroll ?? null;
       anchorBlockId = change.anchorBlockId;
     }
-    this._recordUnit(model);
-    const rendering = this._applyChange(change, scroll, anchorBlockId);
+    const rendering = this._applyUnit(model, change, scroll, anchorBlockId);
     return { rendering, blockId: change.insertedBlockId, lastBlockId: change.lastInsertedBlockId };
   }
 
@@ -1271,7 +1325,7 @@ export default class RendererOrchestrator implements LibraryHost {
       const [shownId, comingId] = this._heldPairNow(pair, current, restored);
       this._heldPairs.set(left, [comingId, shownId]);
       const scroll = this._captureElementAnchor(this.markdownRenderer.getBlockElement(shownId) ?? this.markdownRenderer.getBlockElement(comingId));
-      return this._applyChange({ model: restored, isChanged: true, anchorBlockId: comingId }, scroll, comingId, true);
+      return this._applyChange(current, { model: restored, isChanged: true, anchorBlockId: comingId }, { scroll, anchorBlockId: comingId, force: true });
     }
     let index = restoredBlocks.findIndex((b) => current.findIndexById(b.id) < 0);
     if (index < 0) {
@@ -1289,7 +1343,7 @@ export default class RendererOrchestrator implements LibraryHost {
     }
     const scroll = this._captureElementAnchor(element);
     const change = { model: restored, isChanged: true, anchorBlockId };
-    return this._applyChange(change, scroll, anchorBlockId, true);
+    return this._applyChange(current, change, { scroll, anchorBlockId, force: true });
   }
 
   /**
@@ -1313,23 +1367,42 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
-   * Spec: INV-47.
-   * Summary: The method shall go through each step and have the new model drawn also after a step that threw, and then throw the first error.
-   * Why: The document has the new text by then, so #editor and the screen must follow it; an old #editor would come back into the document with the next key typed there.
-   * Why: force draws a model that comes back whatever was drawn last, because a cell is written in place outside the queue (writeHeldInterior), so the difference to the model last rendered does not tell what is on screen.
+   * Spec: INV-48.
+   * Summary: The method shall apply a new change of the user, with the model before it on the undo record.
+   * Why: Typed text is in the body already, and is kept also without its record; any other change (a deletion, a replace) does not happen without it, because Undo is the only way back.
+   * @param before - the model that the change was made on
    * @purity non-pure
    */
-  _applyChange(change: BlockChange, scroll: CapturedAnchor | null, anchorBlockId: number | null, force = false): Promise<void> {
-    const previous = this._currentModel;
-    this._currentModel = change.model;
-    this._currentBody = change.body ?? change.model.toBody();
-    this._nextBlockId = Math.max(this._nextBlockId, change.model.getNextBlockId());
+  _applyUnit(before: MarkdownBlockModel, change: BlockChange, scroll: CapturedAnchor | null, anchorBlockId: number | null): Promise<void> {
+    if (this._currentModel === change.model) return this._applyChange(before, change, { scroll, anchorBlockId, record: () => this._recordUnit(before) });
+    const whole = { ...change, body: change.body ?? change.model.toBody() }; // Why: What can throw comes before the record.
+    this._recordUnit(before);
+    return this._applyChange(before, whole, { scroll, anchorBlockId });
+  }
+
+  /**
+   * Spec: INV-47.
+   * Summary: The method shall put the change into the body (unless takePreparedBody or takeTableBody did), and then go through each step and have the new model drawn also after a step that threw, and then throw the first error.
+   * Why: The document has the new text by then, so #editor and the screen must follow it; an old #editor would come back into the document with the next key typed there.
+   * Why: The records of undo and redo follow the body, so that an error before the body changes takes no version out of them.
+   * Why: force draws a model that comes back whatever was drawn last, because a cell is written in place outside the queue (writeHeldInterior), so the difference to the model last rendered does not tell what is on screen.
+   * @param before - the model before the change
+   * @purity non-pure
+   */
+  _applyChange(
+    before: MarkdownBlockModel,
+    change: BlockChange,
+    { scroll, anchorBlockId, record, force = false }: { scroll: CapturedAnchor | null; anchorBlockId: number | null; record?: () => void; force?: boolean },
+  ): Promise<void> {
+    this._unfinished = null; // Why: It holds a model, which the page would keep in memory.
+    if (this._currentModel !== change.model) this._takeBody(change);
     this._pendingAnchor = scroll && anchorBlockId !== null ? { scroll, blockId: anchorBlockId } : null;
     const errors = attemptEach([
+      () => record?.(),
       () => this.state.setMarkdownText(this._currentBody),
       () => this.scrollManager.letGoOfPlace(),
       () => this._modelChangedListener?.onModelChanged(change),
-      () => this._noticeWholeDocument(previous, change.model),
+      () => this._noticeWholeDocument(before, change.model),
     ]);
     const generation = this._generation;
     const rendering = this._enqueue("change", () => this._renderChange(generation, force, anchorBlockId));

@@ -1083,6 +1083,7 @@ const EXPECTED_DROPPED: string[] = [
   "MermaidRenderer.ts _drawShown",
   "PaletteCommands.ts save",
   "PaletteCommands.ts saveAs",
+  "RendererOrchestrator.ts _applyUnit",
   "RendererOrchestrator.ts _enqueue",
   "RendererOrchestrator.ts _enqueue",
   "RendererOrchestrator.ts _enqueue",

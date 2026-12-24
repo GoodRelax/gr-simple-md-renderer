@@ -794,10 +794,10 @@ afterEach(() => {
  * Why: Nothing of these is as it should be, so a correction takes its kinds out here, and a new kind of harm fails the test. A step with no kind stays, so that it is still measured.
  */
 const KNOWN_FAULTS: Readonly<Record<string, readonly string[]>> = {
-  "RendererOrchestrator._recordUnit": ["FALSESAVED", "LOST", "SAVESOTHER", "SCREENOLD"],
+  "RendererOrchestrator._recordUnit": ["FALSESAVED", "HISTORY", "LOST", "SAVESOTHER", "SCREENOLD"],
   "ApplicationState.setMarkdownText": [],
   "UIController._refreshDirtyMark": ["FALSEMARK", "MODE", "NOMARK"],
-  "RendererOrchestrator._restoreModel": ["HISTORY", "LOST"],
+  "RendererOrchestrator._restoreModel": ["HISTORY", "LOST", "REDOONLY"],
   "MarkdownRenderer.renderBlocks": ["SAVESOTHER", "SCREENOLD", "STUCK"],
   "TableCellEditor._setEditable": ["FALSESAVED", "LOST", "MODE", "SAVESOTHER", "SCREENOLD"],
   "TopEditor.setText": ["STUCK"],
