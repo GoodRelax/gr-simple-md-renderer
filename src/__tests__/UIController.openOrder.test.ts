@@ -9,6 +9,10 @@ vi.mock("../js/utils.ts", async () => {
     waitForDOMStability: vi.fn().mockResolvedValue(true),
   };
 });
+vi.mock("../js/earlyInput.ts", async () => ({
+  ...(await vi.importActual("../js/earlyInput.ts")),
+  FILE_SYSTEM_HANDLE_SUPPORTED: true,
+}));
 vi.mock("../js/classes/ModalController.ts", () => ({
   default: { setupModal: vi.fn(), show: vi.fn(), hide: vi.fn() },
 }));
@@ -16,22 +20,25 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 import { showToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 import { formatDateTime } from "../js/textTransforms.ts";
+import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
-import { keydown } from "./helpers/editDom.ts";
-import { fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
+import { keydown, tap } from "./helpers/editDom.ts";
+import { deferred, fakeFileAccess } from "./helpers/fakeFs.ts";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 
 let app: TestApp;
 let askOpen: ReturnType<typeof vi.fn<CodeFileDialog["askOpen"]>>;
+let closeOpen: ReturnType<typeof vi.fn<CodeFileDialog["closeOpen"]>>;
 
 beforeEach(async () => {
   vi.mocked(showToast).mockClear();
   vi.spyOn(window, "confirm").mockReturnValue(true);
   vi.spyOn(window, "alert").mockImplementation(() => {});
   askOpen = vi.fn<CodeFileDialog["askOpen"]>(async () => null);
-  app = await setupApp({ fileAccess: fakeFileAccess(), codeDialog: { askOpen }, codeEditor: true });
+  closeOpen = vi.fn<CodeFileDialog["closeOpen"]>();
+  app = await setupApp({ fileAccess: fakeFileAccess(), codeDialog: { askOpen, closeOpen }, codeEditor: true, withSearch: true });
 });
 
 afterEach(() => {
@@ -54,6 +61,22 @@ function dropSlow(name: string, bytes: Uint8Array<ArrayBuffer>) {
   file.arrayBuffer = () => read;
   document.dispatchEvent(dropEvent(file));
   return { finish: async () => { end.finish(); await settle(); }, fail: async () => { end.fail(); await settle(); } };
+}
+
+/** Summary: The function shall put a dialog in the place of the fake one that shows one question at a time, as CodeFileDialog does, and return what the user sees and does there. */
+function showQuestions() {
+  let open: { fileName: string; answer: (encoding: string | null) => void } | null = null;
+  askOpen.mockImplementation(({ fileName }) => {
+    open?.answer(null);
+    return new Promise((resolve) => {
+      open = { fileName, answer: (encoding) => { open = null; resolve(encoding === null ? null : { encoding, lineEndingMode: "\n" }); } };
+    });
+  });
+  closeOpen.mockImplementation(() => open?.answer(null));
+  return {
+    asked: () => open?.fileName ?? null,
+    answer: async (encoding: string | null) => { open?.answer(encoding); await settle(); },
+  };
 }
 
 async function paste(text: string) {
@@ -98,6 +121,30 @@ describe("AT-UI-139 what the user asked for last stays, also when a file dropped
     expect(app.orchestrator.getBody()).toBe("# Slow\n");
   });
 
+  it("should let a file go whose handle comes only after a later file opened", async () => {
+    const handle = deferred<FileSystemHandle | null>();
+    const event = dropEvent(new File(["# Slow\n"], "slow.md", { lastModified: 1000 }));
+    Object.assign((event as unknown as DragEvent).dataTransfer?.items[0] as DataTransferItem, { getAsFileSystemHandle: () => handle.promise });
+    document.dispatchEvent(event);
+    await settle();
+    await drop("later.md", utf8("# Later\n"));
+    handle.resolve(null);
+    await settle();
+    expect(app.orchestrator.getBody()).toBe("# Later\n");
+  });
+
+  it("should open the slow file when the document of the drop after it could not be made", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const slow = dropSlow("slow.md", utf8("# Slow\n"));
+    vi.spyOn(MarkdownBlockModel, "fromBody").mockImplementationOnce(() => {
+      throw new Error("mistake in the program");
+    });
+    await drop("later.md", utf8("# Later\n"));
+    expect(app.documents.hasSession()).toBe(false);
+    await slow.finish();
+    expect(app.orchestrator.getBody()).toBe("# Slow\n");
+  });
+
   it("should open two files in the order of the drops when the first arrives first", async () => {
     const first = dropSlow("first.md", utf8("# First\n"));
     const second = dropSlow("second.md", utf8("# Second\n"));
@@ -105,6 +152,95 @@ describe("AT-UI-139 what the user asked for last stays, also when a file dropped
     expect(app.orchestrator.getBody()).toBe("# First\n");
     await second.finish();
     expect(app.orchestrator.getBody()).toBe("# Second\n");
+  });
+});
+
+describe("AT-UI-145 a file dropped before never takes the place of the question or the reading of a later one (INV-21 (16), INV-89 (3))", () => {
+  const SJIS = Uint8Array.from([0x82, 0xa0]);
+  const OLDER: [name: string, bytes: Uint8Array<ArrayBuffer>][] = [["older.md", utf8("# Older\n")], ["older.js", utf8("let older = 1;\n")], ["asks.md", SJIS], ["asks.js", SJIS]];
+  const pairs = OLDER.flatMap(([name, bytes]) => ["later.md", "later.js"].map((later) => [name, later, bytes] as const));
+  const nameShown = () => (app.codeEdit.hasDocument() ? app.codeEdit.fileName() : app.documents.hasSession() ? app.documents.fileName() : null);
+
+  it.each(pairs)("AT-UI-145a should keep the question when %s arrives while %s asks, and let the older file go once the later one is open", async (name, later, bytes) => {
+    const dialog = showQuestions();
+    const older = dropSlow(name, bytes);
+    await drop(later, SJIS);
+    await older.finish();
+    expect([dialog.asked(), nameShown()]).toEqual([later, null]);
+    await dialog.answer("shift_jis");
+    expect([dialog.asked(), nameShown(), askOpen.mock.calls.length]).toEqual([null, later, 1]);
+    expect([vi.mocked(window.alert).mock.calls, vi.mocked(window.confirm).mock.calls]).toEqual([[], []]);
+  });
+
+  it.each(pairs)("AT-UI-145b should go on with %s when the user closes the question of %s", async (name, later, bytes) => {
+    const dialog = showQuestions();
+    const older = dropSlow(name, bytes);
+    await drop(later, SJIS);
+    await older.finish();
+    await dialog.answer(null);
+    if (bytes === SJIS) {
+      expect([dialog.asked(), nameShown()]).toEqual([name, null]);
+      await dialog.answer("shift_jis");
+    }
+    expect([dialog.asked(), nameShown()]).toEqual([null, name]);
+  });
+
+  it("AT-UI-145c should close the question of a file when a text is pasted after it", async () => {
+    const dialog = showQuestions();
+    await drop("later.md", SJIS);
+    await paste("# Pasted\n");
+    expect([dialog.asked(), app.orchestrator.getBody()]).toEqual([null, "# Pasted\n"]);
+  });
+
+  it("AT-UI-145g should keep the question of a file while a file dropped after it is refused and the one before it arrives", async () => {
+    const dialog = showQuestions();
+    const older = dropSlow("older.md", utf8("# Older\n"));
+    await drop("later.md", SJIS);
+    await drop("binary.js", utf8("a\u0000b"));
+    expect(vi.mocked(window.alert)).toHaveBeenCalledTimes(1);
+    await older.finish();
+    expect([dialog.asked(), nameShown()]).toEqual(["later.md", null]);
+    await dialog.answer("shift_jis");
+    expect(nameShown()).toBe("later.md");
+  });
+
+  /** Summary: The function shall drop a code file and return what makes its drawing fail. */
+  async function dropUndrawn() {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const drawing = deferred<CodeViewMeta | null>();
+    app.sourceFileRenderer.render.mockImplementationOnce(() => drawing.promise);
+    await drop("first.js", utf8("let first = 1;\n"));
+    return async () => { drawing.reject(new Error("NotReadableError")); await settle(); };
+  }
+
+  it("AT-UI-145d should open a later file that is still read when the file before it cannot be drawn, in the theme that the user pressed for it", async () => {
+    const fail = await dropUndrawn();
+    const later = dropSlow("later.md", utf8("# Later\n"));
+    keydown(document.body, "d");
+    await fail();
+    expect([nameShown(), vi.mocked(window.alert).mock.calls]).toEqual([null, [[CONFIG.fileDrop.messages.readError]]]);
+    await later.finish();
+    expect([nameShown(), app.state.currentThemeState]).toEqual(["later.md", "dark"]);
+  });
+
+  it("AT-UI-145e should keep the question of a later file when the file before it cannot be drawn", async () => {
+    const dialog = showQuestions();
+    const fail = await dropUndrawn();
+    await drop("later.md", SJIS);
+    await fail();
+    expect(dialog.asked()).toBe("later.md");
+    await dialog.answer("shift_jis");
+    expect(nameShown()).toBe("later.md");
+  });
+
+  it.each(["later.md", "later.js"])("AT-UI-145f should keep %s, with no word, when the file before it cannot be drawn after all", async (name) => {
+    const fail = await dropUndrawn();
+    await drop(name, utf8("let later = 1;\n"));
+    const before = shown();
+    await fail();
+    expect(shown()).toEqual(before);
+    expect(nameShown()).toBe(name);
+    expect(window.alert).not.toHaveBeenCalled();
   });
 });
 
@@ -152,12 +288,32 @@ describe("AT-UI-142 text can be dragged into the text fields of the page (INV-21
   }
 
   it.each(["dragover", "drop"])("should leave a %s of text over a text field to the browser, and stop one of a file or over the rest of the page", async (type) => {
+    const find = document.getElementById("findInput") as HTMLInputElement;
+    /** Summary: The test shall see that the browser gets a text over the field, and no file. */
+    const expectLeft = (field: HTMLElement) => expect([isStopped(type, field, ["text/plain"]), isStopped(type, field, ["Files"])]).toEqual([false, true]);
+    expectLeft(app.elements.editor);
+    expectLeft(find);
     await drop("a.js", utf8("let a = 1;\n"));
     keydown(document.body, "e");
-    const code = app.preview.querySelector("textarea.code-edit-input") as HTMLElement;
-    for (const field of [app.elements.editor, code]) {
-      expect([isStopped(type, field, ["text/plain"]), isStopped(type, field, ["Files"])]).toEqual([false, true]);
-    }
+    expectLeft(app.preview.querySelector("textarea.code-edit-input") as HTMLElement);
     expect(isStopped(type, app.preview, ["text/uri-list", "text/plain"])).toBe(true);
+  });
+
+  it.each(["dragover", "drop"])("AT-UI-142c should stop a %s of text over the top box while a block is edited, and leave one over the block editor to the browser", async (type) => {
+    await drop("a.md", utf8("first second\n"));
+    const overBox = () => isStopped(type, app.elements.editor, ["text/plain"]);
+    expect(overBox()).toBe(false);
+    keydown(document.body, "e");
+    tap(app.preview.querySelector("p") as HTMLElement);
+    await settle();
+    expect([overBox(), isStopped(type, app.blockEditor(), ["text/plain"])]).toEqual([true, false]);
+  });
+
+  it.each(["dragover", "drop"])("AT-UI-142b should stop a %s of a link over a text field that takes no text now", async (type) => {
+    await drop("a.js", utf8("let a = 1;\n"));
+    const readOnly = app.elements.editor;
+    const disabled = document.getElementById("replaceInput") as HTMLInputElement;
+    expect([readOnly.readOnly, disabled.disabled]).toEqual([true, true]);
+    expect([readOnly, disabled].map((field) => isStopped(type, field, ["text/uri-list", "text/plain"]))).toEqual([true, true]);
   });
 });

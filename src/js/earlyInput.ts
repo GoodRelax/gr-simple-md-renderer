@@ -29,15 +29,17 @@ export function canPasteStartDocument(editorValue: string, text: string): boolea
 
 /**
  * Spec: INV-21 (17).
- * Summary: The function shall return true for a drag that carries no file over a text field of the page, which the browser handles itself: it moves the text.
- * Why: Over the rest of the page the browser is stopped as for a file, because it would leave the page for a dropped link.
+ * Summary: The function shall return true for a drag that carries no file over a text field of the page that the user can write in, which the browser handles itself: it moves the text.
+ * Why: Over the rest of the page, and over a field that takes no text now, the browser is stopped as for a file, because it can leave the page for a dropped link.
  * @purity semi-pure-immutable
  */
 export function isTextDragOverField(e: DragEvent): boolean {
   const drag = e.dataTransfer;
   const hasFile = Boolean(drag?.types?.includes("Files") || drag?.files?.length);
-  const field = (e.target as Partial<Element> | null)?.tagName;
-  return !hasFile && (field === "TEXTAREA" || field === "INPUT");
+  const field = e.target as Partial<HTMLInputElement> | null;
+  const isTextField = field?.tagName === "TEXTAREA" || field?.tagName === "INPUT";
+  const isWritable = isTextField && !field.readOnly && !field.disabled;
+  return !hasFile && isWritable;
 }
 
 /**

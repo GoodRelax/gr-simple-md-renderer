@@ -51,6 +51,7 @@ export default class DocumentOpening {
   declare change: DocumentChange;
   declare _lastOpening: number;
   declare _shownOpening: number;
+  declare _questions: Map<number, Promise<void>>;
   declare _chosenTheme: { theme: "light" | "dark" } | null;
 
   /** @purity non-pure */
@@ -59,6 +60,7 @@ export default class DocumentOpening {
     this.parts = parts;
     this._lastOpening = 0; // Summary: The field shall hold the number of the last opening that began (INV-21 (16)).
     this._shownOpening = 0; // Summary: The field shall hold the number of the opening whose document is there.
+    this._questions = new Map(); // Summary: The field shall hold the end of the opening of each dropped file that may ask how to read it, by its number (INV-21 (16)).
     this._chosenTheme = null; // Summary: The field shall hold the theme pressed last since [Clear], a new object for each press, or null (11-m).
   }
 
@@ -75,8 +77,17 @@ export default class DocumentOpening {
       this._shownOpening = opening; // Why: It comes after all that can fail, so an opening that failed keeps no other one out.
       return made;
     };
-    this.parts.fileDialog.closeOpen(); // Spec: INV-89 (3).
+    if (!this._laterQuestions(opening).length) this.parts.fileDialog.closeOpen(); // Spec: INV-89 (3), INV-21 (16).
     return this.change.changeDocument({ ...stages, prepare });
+  }
+
+  /**
+   * Spec: INV-21 (16).
+   * Summary: The method shall return the end of the opening of each file that was dropped after this one and may ask how to read it.
+   * @purity semi-pure-mutable
+   */
+  _laterQuestions(opening: number): Promise<void>[] {
+    return [...this._questions].filter(([number]) => number > opening).map(([, over]) => over);
   }
 
   /**
@@ -231,15 +242,17 @@ export default class DocumentOpening {
    */
   clearDocument() {
     if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
+    this._chosenTheme = null;
     this._resetToUnrendered();
   }
 
   /**
    * Spec: 5.14.11, INV-55.
    * Summary: The method shall leave no document and show the start screen.
+   * @param opening - the number of the opening that ends here; not given: the user asked for the start screen now
    * @purity non-pure
    */
-  _resetToUnrendered() {
+  _resetToUnrendered(opening?: number) {
     const name = "the clearing of the document";
     /** @purity non-pure */
     const prepare = () => {
@@ -257,9 +270,8 @@ export default class DocumentOpening {
         ]);
       return { next: { body: null, opened: null, code: this._noCode() }, show };
     };
-    this._chosenTheme = null;
     // Why: Find lets go of the code editor before the view changes under it.
-    void this._open({ name, prepare, leave: [() => this.parts.codeEdit?.letEditorGo(), () => this.parts.blockEdit.dispatch("documentCleared")] });
+    void this._open({ name, prepare, leave: [() => this.parts.codeEdit?.letEditorGo(), () => this.parts.blockEdit.dispatch("documentCleared")] }, opening);
   }
 
   /**
@@ -299,6 +311,7 @@ export default class DocumentOpening {
    * Spec: INV-21, INV-89.
    * Summary: The method shall classify and read, refuse while saving, ask when unsaved and replace synchronously right after the answer, with .md to the Markdown preview (new session and save target) and other text to the code view (a code document, decoded with the open dialog when needed).
    * Summary: When a document that was asked for later is there already, the method shall let this one go and change nothing (INV-21 (16)).
+   * Summary: While a file dropped later asks how to read it, the method shall wait for the end of its opening (INV-21 (16)).
    * @param handlePromise - taken before the first await (CON-01)
    * @param fullPath - the file's full path, from the launcher
    *   only (INV-105); kept with the document for [Save]
@@ -312,6 +325,38 @@ export default class DocumentOpening {
     lastModified: number | null = file.lastModified,
   ) {
     const opening = ++this._lastOpening;
+    /** @purity pure */
+    let end: () => void = () => {};
+    /** @purity non-pure */
+    const over = new Promise<void>((resolve) => (end = resolve));
+    /** @purity non-pure */
+    const noteQuestion = () => {
+      this._questions.set(opening, over);
+    };
+    try {
+      await this._openDropped(file, { handlePromise, fullPath, lastModified, opening, noteQuestion });
+    } finally {
+      this._questions.delete(opening);
+      end();
+    }
+  }
+
+  /**
+   * Spec: INV-21, INV-89.
+   * Summary: The method shall do what openDroppedFile says, for the drop of this number.
+   * @param drop.noteQuestion - notes that this file may ask how to read it
+   * @purity non-pure
+   */
+  async _openDropped(
+    file: File,
+    { handlePromise, fullPath, lastModified, opening, noteQuestion }: {
+      handlePromise: Promise<FileSystemHandle | null> | null;
+      fullPath: string | null;
+      lastModified: number | null;
+      opening: number;
+      noteQuestion: () => void;
+    },
+  ) {
     /** @purity semi-pure-mutable */
     const isOvertaken = () => opening < this._shownOpening;
     const before = this._chosenTheme; // Why: Another drop can come and be refused while this one is read, so each drop finds out by itself whether a theme was pressed after it.
@@ -324,14 +369,17 @@ export default class DocumentOpening {
     try {
       kind = checkFileToOpen(file);
       const bytes = new Uint8Array(await file.arrayBuffer());
+      while (this._laterQuestions(opening).length) await Promise.all(this._laterQuestions(opening)); // Why: There is one dialog, and what this file asks or shows would take the place of what the user asked for later.
       if (isOvertaken()) return;
       if (kind === "markdown") {
         const reading = readMarkdown(this.parts.fileDialog, file.name, bytes, lastModified);
+        if (reading instanceof Promise) noteQuestion();
         loaded = reading instanceof Promise ? await reading : reading;
         if (!loaded) return;
       } else if (this.parts.codeEdit) {
         // Spec: INV-89, INV-18.
         // Summary: When the text is not UTF-8 or mixes line endings, the open dialog shall ask (Cancel changes nothing), after a text with U+0000 was refused (FileRefusal).
+        noteQuestion(); // Why: The controller asks by itself, so each code file counts as one that asks.
         codeDocument = await this.parts.codeEdit.read(file, bytes, lastModified);
         if (!codeDocument) return;
       } else {
@@ -425,9 +473,10 @@ export default class DocumentOpening {
         tell,
       }, opening);
     } catch (error) {
-      // Why: The file could not be read after all (release test N4), so nothing is shown.
-      this.change.noteDocumentFailure(name, error, tell);
-      this.parts.turn.run(() => this._resetToUnrendered());
+      // Why: The file could not be read after all (release test N4), so nothing is shown, unless a document that the user asked for later is there.
+      const isStillThere = opening === this._shownOpening;
+      this.change.noteDocumentFailure(name, error, isStillThere ? tell : undefined);
+      if (isStillThere) this.parts.turn.run(() => this._resetToUnrendered(opening));
       return;
     }
     // Spec: INV-81 (3).
