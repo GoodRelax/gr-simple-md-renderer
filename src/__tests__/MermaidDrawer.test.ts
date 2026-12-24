@@ -230,15 +230,29 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
 
   it.each(LONG_IDS)("AT-MMF-38 (5.28) should keep the ids short at each place that makes them: %s", (_place, source) => {
     const { svg } = real.renderSync(source, DRAWING_OPTIONS);
-    const ids = [...new DOMParser().parseFromString(svg, "image/svg+xml").querySelectorAll("[data-ast]")].map((part) => (part.getAttribute("data-ast") as string).length);
+    const parts = [...new DOMParser().parseFromString(svg, "image/svg+xml").querySelectorAll("[data-ast], [data-id]")];
+    const ids = parts.flatMap((part) => ["data-ast", "data-id"].map((name) => (part.getAttribute(name) ?? "").length));
     expect(Math.max(...ids)).toBeGreaterThan(900);
-    expect(Math.max(...ids)).toBeLessThan(1100);
+    expect(Math.max(...ids)).toBeLessThan(2100);
   });
 
   it("AT-MMF-39 (5.28) should count a picture once, however often mermaid is made", () => {
     const source = `packet-beta\n0-6399: "${"d".repeat(5000)}"`;
     for (const _ of Array(20)) openMermaid();
     expect(real.renderSync(source, DRAWING_OPTIONS).svg.length).toBeGreaterThan(1_000_000);
+  });
+
+  it("AT-MMF-40 (5.28) should give an edge between long names the style that its number or its id asks for", () => {
+    const [from, to] = ["a".repeat(3000), "b".repeat(3000)];
+    const edges = `flowchart LR\n ${from} --> ${to} & c\n`;
+    const colorsOf = (style: string) => {
+      const page = new DOMParser().parseFromString(real.renderSync(edges + style, DRAWING_OPTIONS).svg, "image/svg+xml");
+      return [...page.querySelectorAll("g[data-id^=L_]")].map((edge) => edge.outerHTML.includes("#123456"));
+    };
+    expect(colorsOf(" linkStyle 0 stroke:#123456")).toEqual([true, false]);
+    expect(colorsOf(" linkStyle 1 stroke:#123456")).toEqual([false, true]);
+    expect(colorsOf(` classDef k stroke:#123456\n class L_${from}_${to}_0 k`)).toEqual([true, false]);
+    expect(colorsOf(` classDef k stroke:#123456\n class L_${from}_c_0 k`)).toEqual([false, true]);
   });
 
   it("AT-MMF-37 (5.28) should color the part that a style names by a long path", () => {

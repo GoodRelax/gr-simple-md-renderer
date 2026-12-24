@@ -34,6 +34,8 @@ export const LONG_NAMES: [string, string][] = [
   ["packet", `packet-beta\n0-63999: "${"&".repeat(20_000)}"`],
   ["packet, signs that get longer", `packet-beta\n0-9599: "${"&".repeat(5000)}"`],
   ["many packets in a flowchart", inTurn(40, () => `packet-beta\n0-6399: "${"&".repeat(1000)}"`)],
+  ["flowchart, one name with 499 edges", `flowchart LR\n ${"\u3042".repeat(46_000)} --> ${many(499, (i) => `a${i}`, " & ")}`],
+  ["agentflow, one name with 499 edges", `agentflow-beta\n ${"d".repeat(46_000)} --> ${many(499, (i) => `a${i}`, " & ")}`],
   ["zenuml", `zenuml\n"${"&".repeat(20_000)}".a() {\n${parts(450, (i) => ` b${i}()`)}\n}`],
   ["class diagram", `classDiagram\n class \`${"&".repeat(20_000)}\` {\n${parts(2800, (i) => `  +a${i}`)}\n }`],
   ["entities", `erDiagram\n "${"&".repeat(20_000)}" {\n${parts(2200, (i) => `  int a${i}`)}\n }`],
@@ -48,6 +50,7 @@ export const LONG_IDS: [string, string][] = [
   ["json/path, a key in quotes", `json\n{"${LONG_KEY} k": {"${LONG_KEY} k": 1}}`],
   ["shared/support", `classDiagram\n class \`${LONG_KEY}${LONG_KEY}\` {\n  +a\n }`],
   ["core/ast", `flowchart LR\n ${LONG_KEY}${LONG_KEY}`],
+  ["shared/flow-model", `flowchart LR\n ${LONG_KEY} --> ${LONG_KEY}b`],
   ["core/ast, a name with a sign", `flowchart LR\n ${LONG_KEY}${LONG_KEY}#a --> b`],
 ];
 

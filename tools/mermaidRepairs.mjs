@@ -26,8 +26,18 @@ const REPAIRS = [
       ["return base === '' ? key : `${base}.${key}`;", "return shortId(base === '' ? key : `${base}.${key}`);"],
     ],
   },
+  // Why: An index ([0]) in the id of a JSON or YAML value needs no change: mermaid takes 256 levels of JSON (MAX_JSON_DEPTH) and 64 of YAML (MAX_YAML_DEPTH), so indexes alone add some hundred characters. Look at it again when a new version takes more levels.
   // Why: The other kinds make the ids of their parts from names that go through one of these two functions, but for architecture, block and radar diagrams: these keep a long name in the id of one part, and no other part repeats it (0.1 s for a name of 20,000 characters and 2,500 parts, 2026-12-24).
   { file: "shared/dist/parser/support.js", name: "shortId", texts: [[`return (name) => ${ESCAPED}`, `return (name) => shortId${ESCAPED}`]] },
+  {
+    // Why: One line of a flowchart makes hundreds of edges from one name (a --> b & c & ...). Who writes the id of such an edge in a style writes the long one, so it is looked for in both forms.
+    file: "shared/dist/parser/flow-model.js",
+    name: "shortId",
+    texts: [
+      ["edge.id = `L_${start}_${end}_${count === 0 ? 0 : count + 1}`;", "edge.id = shortId(`L_${start}_${end}_${count === 0 ? 0 : count + 1}`);"],
+      ["return edgeById.get(id);", "return edgeById.get(id) ?? edgeById.get(shortId(id));"],
+    ],
+  },
   {
     file: "core/dist/parser-kit/ast.js",
     name: "shortId",
