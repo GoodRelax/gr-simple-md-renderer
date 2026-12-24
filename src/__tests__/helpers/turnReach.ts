@@ -1,7 +1,7 @@
 // Spec: 3.3, AT-EVQ-27.
 // Summary: The helper shall search the text of src/js for a call that needs a running turn of the page's queue (EventTurn) and is made where none runs.
 // Why: The search joins the calls of all files by name, so it also finds a chain that starts after an await, or that leaves the class it started in.
-// Why: The search reads names and declared types only, so it does not follow a call by a computed name, a getter, or a function that a parameter or a field holds; a function given to a constructor or to a set...Listener method counts as called outside a turn in its place.
+// Why: The search reads names and declared types only, so it does not follow a getter, or a function that a parameter or a field holds, and of a call by a computed name only one that takes the function out of a table (tableOf); a function given to a constructor or to a set...Listener method counts as called outside a turn in its place.
 import { parseAst } from "vite";
 import type { ESTree } from "vite";
 import { isAstNode, parseRuntimeAst } from "./runtimeAst.ts";
@@ -84,6 +84,9 @@ function rootName(of: AstNode): string | null {
   const node = bare(of);
   return node.type === "MemberExpression" ? rootName(node.object) : lastName(node);
 }
+
+/** Summary: The function shall return the key of byName for the functions in the objects that a function writes. */
+const madeIn = (owner: string, name: string | null) => `object of ${owner}.${name}`;
 
 const isOwnMember = (of: AstNode) => {
   const node = bare(of);
@@ -171,6 +174,8 @@ export class CallGraph {
   /** Summary: The set shall hold the names of the types that src/js defines, the type parameters too. */
   ownTypes = new Set<string>();
   ownQueues = new Set<string>();
+  /** Summary: The lists shall give the keys of byName for the functions in the object that a variable ("file.name") or a field ("Class.name") is made from. */
+  tables = new Lists<string>();
 
   constructor(sources: Source[]) {
     for (const { name, text } of sources) this.readTypes(name, parseAst(text, { lang: "ts" }) as AstNode);
@@ -193,6 +198,11 @@ export class CallGraph {
       const makesQueue = descendantsOf(node).some((inner) => inner.type === "NewExpression" && lastName(inner.callee) === "EventTurn");
       if (makesQueue) this.ownQueues.add(name);
     }
+  }
+
+  /** Summary: The method shall return every function of a table, because the name that picks one is known only when the page runs. */
+  tableOf(key: string): Fn[] {
+    return this.tables.at(key).flatMap((keyOfMaker) => this.byName.at(keyOfMaker));
   }
 
   readCalls(file: string, text: string) {
@@ -345,11 +355,21 @@ class CallReader {
     const name = lastName(id);
     const isList = init.type === "ArrayExpression" && init.elements.some((item) => isFunction(item as AstNode));
     if (name && (isFunction(init) || isList || this.isEntry(init))) return this.readNamed(init, scope, name, [`${this.file}.${name}`]);
+    this.keepTable(`${this.file}.${name}`, init, scope);
     this.read(init, scope, place);
+  }
+
+  /** Summary: The method shall note for a name which functions write the objects in its value: this one, or a method of the class that the value calls. */
+  keepTable(key: string, value: AstNode, scope: Scope) {
+    for (const node of descendantsOf(value)) {
+      if (node.type === "ObjectExpression") this.graph.tables.add(key, madeIn(scope.owner, scope.fn.name));
+      if (node.type === "CallExpression" && isOwnMember(node.callee)) this.graph.tables.add(key, madeIn(scope.owner, lastName(node.callee)));
+    }
   }
 
   readAssignment({ left, right }: AstNode & { type: "AssignmentExpression" }, scope: Scope, place: Place) {
     const name = lastName(left);
+    if (isOwnMember(left)) this.keepTable(`${scope.owner}.${name}`, right, scope);
     if (!name || !(isFunction(right) || this.isEntry(right))) return this.read(right, scope, place);
     if (isOwnMember(left)) return this.readNamed(right, scope, name, [`${scope.owner}.${name}`]);
     // Why: This is the handler of a browser object, for example worker.onmessage.
@@ -360,7 +380,7 @@ class CallReader {
     const siblings = membersOf(node.properties);
     for (const property of node.properties) {
       const name = property.type === "Property" ? lastName(property.key) : null;
-      if (property.type === "Property" && name && this.isCallable(property.value, scope)) this.readNamed(property.value, scope, name, [`.${name}`], siblings);
+      if (property.type === "Property" && name && this.isCallable(property.value, scope)) this.readNamed(property.value, scope, name, [`.${name}`, madeIn(scope.owner, scope.fn.name)], siblings);
       else this.read(property, scope, place);
     }
   }
@@ -445,7 +465,8 @@ class CallReader {
   }
 
   addCall(node: AstNode & { type: "CallExpression" }, name: string, scope: Scope, place: Place) {
-    if (name === "" || TAKES_AWAY.has(name)) return;
+    if (name === "") return this.addTableCall(bare(node.callee), scope, place);
+    if (TAKES_AWAY.has(name)) return;
     const callee = bare(node.callee);
     const targets = () => {
       if (callee.type === "Identifier" || isOwnMember(callee)) return this.referenced(callee, scope);
@@ -453,6 +474,16 @@ class CallReader {
     };
     const named = callee.type === "MemberExpression" ? callee.property : callee;
     scope.fn.calls.push({ line: () => this.lineOf(named), turn: place.turn, targets });
+  }
+
+  /** Why: The name in the brackets, or the one given to get, is a value, so the call may run any row of the table. */
+  addTableCall(callee: AstNode, scope: Scope, place: Place) {
+    const isGotten = callee.type === "CallExpression" && lastName(callee.callee) === "get";
+    const picked = isGotten ? bare(callee.callee) : callee;
+    const table = picked.type === "MemberExpression" ? bare(picked.object) : null;
+    if (!table || !(table.type === "Identifier" || isOwnMember(table))) return;
+    const key = `${table.type === "Identifier" ? this.file : scope.owner}.${lastName(table)}`;
+    scope.fn.calls.push({ line: () => this.lineOf(table), turn: place.turn, targets: () => this.graph.tableOf(key) });
   }
 }
 
