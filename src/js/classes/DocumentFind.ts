@@ -375,7 +375,7 @@ export default class DocumentFind {
 
   /** @purity semi-pure-mutable */
   _codeLines() {
-    return this.el.preview.querySelector("#codeViewBody")?.children ?? [];
+    return this.el.preview.querySelector(":scope > #codeViewBody")?.children ?? [];
   }
 
   /**

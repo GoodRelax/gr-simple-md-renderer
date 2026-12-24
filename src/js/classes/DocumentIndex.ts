@@ -371,7 +371,7 @@ export default class DocumentIndex {
   _jumpToLine(entry: HTMLButtonElement) {
     const line = this._lineOf.get(entry);
     if (line === undefined) return;
-    const element = this.preview.querySelector("#codeViewBody")?.children[line] ?? null;
+    const element = this.preview.querySelector(":scope > #codeViewBody")?.children[line] ?? null;
     const place = (this._code as CodeOutline).place(line) ?? (element ? { element, offset: 0 } : null);
     if (place) this.scrollMemento.scrollTargetTo(place.element, JUMP_MARGIN_PX - place.offset);
     (this._code as CodeOutline).picked?.(line);
