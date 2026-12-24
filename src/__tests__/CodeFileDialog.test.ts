@@ -120,6 +120,79 @@ describe("CodeFileDialog: open (INV-89)", () => {
     expect(isOpen(t.openModal)).toBe(false);
   });
 
+  it("AT-CFD-09 (INV-89 (10)) should show the encoding and only [Open] and [Cancel] for a Markdown file with mixed line endings, also after another encoding is chosen", async () => {
+    const t = setup();
+    const bytes = sjis(`a${A}\r\nb\nc\n`) as Uint8Array<ArrayBuffer>;
+    const asked = t.dialog.askOpen({ fileName: "a.md", bytes, decoded: decodeFileBytes(bytes), asksLineEnding: false });
+    const buttons = () => ["codeOpenCrlfBtn", "codeOpenLfBtn", "codeOpenKeepBtn", "codeOpenBtn", "codeOpenMixedNote"].map((id) => shown(t.o(id) as HTMLElement));
+    expect(shown(t.o("codeOpenEncodingBox") as HTMLElement)).toBe(true);
+    expect(buttons()).toEqual([false, false, false, true, false]);
+    expect(document.activeElement).toBe(t.o("codeOpenBtn"));
+    const select = t.o("codeOpenEncoding") as HTMLSelectElement;
+    select.value = "euc-jp";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(buttons()).toEqual([false, false, false, true, false]);
+    (t.o("codeOpenBtn") as HTMLElement).click();
+    await expect(asked).resolves.toMatchObject({ encoding: "euc-jp" });
+  });
+
+  it("AT-CFD-10 (INV-89 (2-h)) should show, under the first lines, the number and the text of the first line that the encoding cannot read, and not when another encoding is chosen that can read all", async () => {
+    const t = setup();
+    const broken = Uint8Array.from([...utf8("1\n2\n3\n4\n5\n6\nseven "), 0xff, ...utf8(" end\n8\n9 "), 0xff]);
+    void ask(t.dialog, broken, "a.py");
+    const select = t.o("codeOpenEncoding") as HTMLSelectElement;
+    const sampleIn = (encoding: string) => {
+      select.value = encoding;
+      select.dispatchEvent(new Event("change"));
+      return (t.o("codeOpenPreview") as Element).textContent;
+    };
+    expect(sampleIn("utf-8")).toBe("1\n2\n3\n4\n5\n7: seven \uFFFD end");
+    void ask(t.dialog, sjis(`${A}\n2\n3\n4\n5\n6\n${A}\n`) as Uint8Array<ArrayBuffer>, "b.py");
+    expect(sampleIn("shift_jis")).toBe(`${A}\n2\n3\n4\n5`);
+  });
+
+  it("AT-CFD-12 (INV-89 (2-h)) should show the first line that is not ASCII, so that a wrong guess in a long English text is seen, and the first unreadable line too", () => {
+    const t = setup();
+    // Why: 0x92 is the apostrophe of Windows-1252, and 0x92 0x73 is one kanji of Shift_JIS, so the guess reads the bytes with no error.
+    const english = Uint8Array.from([...utf8("1\n2\n3\n4\n5\n6\nIt"), 0x92, ...utf8("s fine.\n8\n")]);
+    void ask(t.dialog, english, "en.md");
+    const select = t.o("codeOpenEncoding") as HTMLSelectElement;
+    const sample = () => (t.o("codeOpenPreview") as Element).textContent;
+    expect(select.value).toBe("shift_jis");
+    expect(sample()).toBe("1\n2\n3\n4\n5\n7: It\u75F4 fine.");
+    select.value = "utf-8";
+    select.dispatchEvent(new Event("change"));
+    expect(sample()).toBe("1\n2\n3\n4\n5\n7: It\uFFFDs fine.");
+    void ask(t.dialog, Uint8Array.from([...utf8(`1\n2\n3\n4\n5\n${A}\n7\n8 `), 0xff]), "ja.md");
+    expect([select.value, sample()]).toEqual(["utf-8", `1\n2\n3\n4\n5\n6: ${A}\n8: 8 \uFFFD`]);
+  });
+
+  it.each([
+    ["in one of the first lines", "a@b\nc", "a\uFFFDb\nc"],
+    ["far right in a long first line", `${"x".repeat(200)}@yz\nc`, `${"x".repeat(200)}\uFFFDyz\nc\n1: ...${"x".repeat(30)}\uFFFDyz`],
+    ["after another character outside ASCII far left in the same line", `1\n2\n3\n4\n5\n${A}${"x".repeat(80)}@`, `1\n2\n3\n4\n5\n6: ${A}${"x".repeat(80)}\uFFFD\n6: ...${"x".repeat(30)}\uFFFD`],
+    ["far right in a later line", `1\n2\n3\n4\n5\n${"x".repeat(31)}@`, `1\n2\n3\n4\n5\n6: ...${"x".repeat(30)}\uFFFD`],
+    ["at the start of the first line after them", "1\n2\n3\n4\n5\n@6", "1\n2\n3\n4\n5\n6: \uFFFD6"],
+  ])("AT-CFD-11 (INV-89 (2-h)) should let the user see a broken byte %s", (_name, text, sample) => {
+    const t = setup();
+    const bytes = utf8(text);
+    bytes[bytes.indexOf(0x40)] = 0xff;
+    void ask(t.dialog, bytes);
+    const select = t.o("codeOpenEncoding") as HTMLSelectElement;
+    select.value = "utf-8";
+    select.dispatchEvent(new Event("change"));
+    expect((t.o("codeOpenPreview") as Element).textContent).toBe(sample);
+  });
+
+  it("AT-CFD-13 (INV-89 (3-c)) should close an open question with the answer null at closeOpen, and do nothing when none is open", async () => {
+    const t = setup();
+    const asked = ask(t.dialog, sjis(`${A}\n`) as Uint8Array<ArrayBuffer>);
+    t.dialog.closeOpen();
+    await expect(asked).resolves.toBeNull();
+    expect(isOpen(t.openModal)).toBe(false);
+    expect(() => t.dialog.closeOpen()).not.toThrow();
+  });
+
   it("AT-CFD-05 (INV-19) should show the file's name and lines as text, never as HTML", async () => {
     const t = setup();
     const evil = '<img src="x" id="evil">';

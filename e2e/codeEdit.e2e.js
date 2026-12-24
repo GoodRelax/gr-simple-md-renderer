@@ -78,6 +78,51 @@ test("INV-89 (4) should open a UTF-8 .txt without the dialog", async ({ page }) 
   await expect(page.locator("#fileInfo")).toHaveText(/UTF-8\s+\|\s+LF/);
 });
 
+test("INV-89 (10), INV-44 should ask for the encoding of a Shift_JIS .md, open it as Markdown, and write its characters in UTF-8 at Save (download)", async ({ page }) => {
+  // Why: The blob is read in the page, as in save.e2e.js, because Chromium can cancel a download on a loaded machine.
+  await page.addInitScript(() => {
+    window.showSaveFilePicker = undefined;
+    window.__e2eBlobs = [];
+    const create = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (blob) => {
+      window.__e2eBlobs.push(blob);
+      return create(blob);
+    };
+  });
+  await page.goto("/");
+  await dropBytes(page, "old.md", SJIS_BYTES);
+  await expect(page.locator("#codeOpenModal")).toBeVisible();
+  await expect(page.locator("#codeOpenEncoding")).toHaveValue("shift_jis");
+  await expect(page.locator("#codeOpenPreview")).toHaveText(`# ${KANA}\nprint(1)\n`);
+  await page.locator("#codeOpenBtn").click();
+  await expect(page.locator("body")).toHaveClass(/\bview-markdown\b/);
+  await expect(page.locator("#preview h1")).toHaveText(KANA);
+
+  const mod = await primaryKey(page);
+  await page.keyboard.press(`${mod}+S`);
+  await expect(page.locator("#toastContainer")).toContainText("Saved in UTF-8: .md files are always UTF-8.");
+  // Why: The toast comes after the blob was made, so one read is enough.
+  expect(await page.evaluate(async () => Array.from(new Uint8Array(await window.__e2eBlobs.at(-1).arrayBuffer())))).toEqual([
+    ...new TextEncoder().encode(`# ${KANA}\r\nprint(1)\r\n`),
+  ]);
+});
+
+test("INV-89 (10), INV-21 should change nothing when the user closes the dialog of a .md with one byte that is not UTF-8", async ({ page }) => {
+  await page.goto("/");
+  await dropBytes(page, "first.md", ASCII("# First\n"));
+  await expect(page.locator("#preview h1")).toHaveText("First");
+  await dropBytes(page, "broken.md", [...ASCII("# Broken\n2\n3\n4\n5\n6\nline seven "), 0xff, 0x0a]);
+  await expect(page.locator("#codeOpenModal")).toBeVisible();
+  // Why: The user must see the broken line with no scroll (INV-89 (2-h)).
+  await page.locator("#codeOpenEncoding").selectOption("utf-8");
+  const sample = page.locator("#codeOpenPreview");
+  await expect(sample).toHaveText(/7: line seven \uFFFD$/);
+  expect(await sample.evaluate((box) => box.scrollHeight - box.clientHeight)).toBeLessThanOrEqual(0); // Why: The text is there, so the size is final.
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#codeOpenModal")).toBeHidden();
+  await expect(page.locator("#preview h1")).toHaveText("First");
+});
+
 test("INV-90 (2)(4)(5) should write the same bytes at Save as of the Shift_JIS file in its original encoding (fake save dialog)", async ({ page }) => {
   // Why: No test can drive the native save dialog, so a fake one records the call and keeps the written bytes.
   await page.addInitScript(() => {

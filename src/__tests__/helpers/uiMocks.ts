@@ -110,6 +110,7 @@ export function fakeEditServices() {
   return {
     turn: new EventTurn(),
     fileAccess,
+    fileDialog: { askOpen: vi.fn(async () => null), closeOpen: vi.fn() },
     documents: createDocuments(fileAccess),
     createPalette: () => palette as unknown as EditPalette,
     createBlockEdit: () => blockEdit as unknown as BlockEditController,

@@ -36,12 +36,58 @@ export function hasNul(text: string): boolean {
  * Why: TextDecoder strips a BOM of its own encoding, so the decoded text starts without it.
  * @purity pure
  */
-function decodeStrict(bytes: Uint8Array, encoding: string): string | null {
+export function decodeStrict(bytes: Uint8Array, encoding: string): string | null {
   try {
     return new TextDecoder(encoding, { fatal: true }).decode(bytes);
   } catch {
     return null;
   }
+}
+
+/** Summary: The type shall be the text of bytes read in an encoding, with isLossy true when it holds U+FFFD in the place of bytes that the encoding cannot read. */
+export type ReadText = { text: string; isLossy: boolean };
+
+/**
+ * Spec: INV-89 (11).
+ * Summary: The function shall read bytes in an encoding, and tell whether it could read all of them.
+ * @purity pure
+ * @param encoding - one of TEXT_ENCODINGS
+ */
+export function readAs(bytes: Uint8Array, encoding: string): ReadText {
+  const text = decodeStrict(bytes, encoding);
+  return text === null ? { text: decodeAs(bytes, encoding), isLossy: true } : { text, isLossy: false };
+}
+
+const UNREADABLE = "\uFFFD"; // Why: A decoder that is not strict puts it in the place of bytes that it cannot read.
+const SAMPLE_COLUMNS = 60; // Why: The box of the sample shows about this many characters of a line.
+const COLUMNS_BEFORE = 30;
+
+/**
+ * Spec: INV-89 (2).
+ * Summary: The function shall return the first lines of a text, and after them, with its number, the first line that holds a character outside ASCII and the first line that holds bytes the encoding cannot read, each unless the lines before it show the place.
+ * Why: A wrong encoding changes only what is outside ASCII, so in a long English text the first lines look right, and the user would see nothing of the harm further down.
+ * @purity pure
+ * @param read - the bytes read in the encoding, with LF
+ * @param maxLines - how many first lines
+ */
+export function sampleOfText({ text, isLossy }: ReadText, maxLines: number): string {
+  const lines = text.split("\n", maxLines);
+  const shownFrom = lines.map((_line, index) => lines.slice(0, index).reduce((start, line) => start + line.length + 1, 0));
+  for (const at of [text.search(/[^\u0000-\u007f]/), isLossy ? text.indexOf(UNREADABLE) : -1]) {
+    if (at < 0) continue;
+    const lineStart = text.lastIndexOf("\n", at - 1) + 1;
+    /** @purity pure */
+    const isShown = shownFrom.some((start) => {
+      const isInLine = start >= lineStart && start <= at;
+      return isInLine && at < start + SAMPLE_COLUMNS;
+    });
+    if (isShown) continue;
+    const from = Math.max(lineStart, at - COLUMNS_BEFORE);
+    const number = text.slice(0, lineStart).split("\n").length;
+    lines.push(`${number}: ${from > lineStart ? "..." : ""}${text.slice(from).split("\n", 1)[0]}`);
+    shownFrom.push(from);
+  }
+  return lines.join("\n");
 }
 
 /**
@@ -55,7 +101,8 @@ function halfWidthKanaCount(text: string): number {
 }
 
 /**
- * Summary: For bytes with no BOM that are not valid UTF-8, the function shall guess (NE-15) strict Shift_JIS or strict EUC-JP, the one with fewer half-width katakana when both decode (ties: Shift_JIS), and Shift_JIS decoded non-strictly (replacement chars) when neither does.
+ * Summary: For bytes with no BOM that are not valid UTF-8, the function shall guess (NE-15) strict Shift_JIS or strict EUC-JP, the one with fewer half-width katakana when both decode (ties: Shift_JIS), and when neither does, the one of UTF-8, Shift_JIS and EUC-JP that leaves the fewest replacement characters (ties: the fewest half-width katakana, then this order).
+ * Why: One broken byte in a UTF-8 text must not make it read as another encoding.
  * Summary: The function shall set valid to true only for UTF-8 (with or without BOM) that decoded without error.
  * @purity pure
  */
@@ -76,7 +123,13 @@ export function decodeFileBytes(bytes: Uint8Array): { text: string; encoding: st
     return { text: sjis, encoding: "shift_jis", hasBom: false, valid: false };
   }
   if (euc !== null) return { text: euc, encoding: "euc-jp", hasBom: false, valid: false };
-  return { text: decodeAs(bytes, "shift_jis"), encoding: "shift_jis", hasBom: false, valid: false };
+  /** @purity pure */
+  const read = ["utf-8", "shift_jis", "euc-jp"].map((encoding) => {
+    const text = decodeAs(bytes, encoding);
+    return { text, encoding, lost: text.split(UNREADABLE).length - 1, kana: halfWidthKanaCount(text) };
+  });
+  const [{ text, encoding }] = read.sort((a, b) => a.lost - b.lost || a.kana - b.kana); // Why: The sort keeps the order of those that are even.
+  return { text, encoding, hasBom: false, valid: false };
 }
 
 /**

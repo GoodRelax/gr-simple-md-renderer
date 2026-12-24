@@ -22,6 +22,7 @@ import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type { ViewInputAction, ViewInputName } from "./RendererOrchestrator.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
+import type { FileDialog } from "../fileDecoding.ts";
 import type { CodeViewMeta, MarkdownLexers } from "../renderingPorts.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type { CodeEditInputEvent } from "./CodeEditController.ts";
@@ -84,6 +85,7 @@ interface UIServices {
   grsmdUrl?: string | null;
   clipboard?: Clipboard | null;
   spelling?: SpellingService;
+  fileDialog: FileDialog;
   printPdf?: (size: string) => void;
   createPalette: (host: ReturnType<UIController["_paletteHost"]>) => EditPalette;
   createBlockEdit: (host: ReturnType<UIController["_blockEditHost"]>) => BlockEditController;
@@ -261,6 +263,7 @@ export default class UIController {
       topEditor: this.topEditor,
       chrome: this.chrome,
       unsavedMark: this.unsavedMark,
+      fileDialog: services.fileDialog,
       toast: (message) => this._toast(message),
     });
     this.keyboard = new KeyboardShortcuts({
@@ -933,6 +936,7 @@ export default class UIController {
       openFind: () => this.documentFind?.open(), // Spec: INV-80.
       toast: (message: string) => this._toast(message),
       offerDownload: (offer: { fileName: string; start: () => void }) => this.saving.offerDownload(offer), // Spec: INV-108.
+      confirmLossyWrite: () => this.saving.confirmLossyWrite(), // Spec: INV-89 (11).
       confirmOverwrite: (facts: Parameters<DocumentSaving["confirmOverwrite"]>[0]) => this.saving.confirmOverwrite(facts), // Spec: INV-111
       /** @purity non-pure */
       codeFileSaved: this.turn.entry((file: File, fileHandle: FileSystemFileHandle, { languageChanged, isViewStale }: { languageChanged: boolean; isViewStale: boolean }) => {

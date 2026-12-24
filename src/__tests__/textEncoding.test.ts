@@ -72,13 +72,13 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
     });
   });
 
-  it("AT-ENC-09 should fall back to shift_jis with replacement chars for bytes that no encoding decodes", () => {
-    const r = decodeFileBytes(bytes([0x61, 0x81, 0x20, 0xff, 0xfd]));
-    expect(r.encoding).toBe("shift_jis");
-    expect(r.valid).toBe(false);
-    expect(r.hasBom).toBe(false);
-    expect(r.text).toBe(decodeAs(bytes([0x61, 0x81, 0x20, 0xff, 0xfd]), "shift_jis"));
-    expect(r.text).toContain("\uFFFD");
+  it.each([
+    ["UTF-8 text with one broken byte", [...new TextEncoder().encode(KONNICHIWA + KANJI), 0xff], "utf-8", `${KONNICHIWA}${KANJI}\uFFFD`],
+    ["Shift_JIS text with one broken byte", [...SJIS_KONNICHIWA, 0xff], "shift_jis", `${KONNICHIWA}\uFFFD`],
+    ["EUC-JP text with one broken byte", [...EUC_KONNICHIWA, 0xff], "euc-jp", `${KONNICHIWA}\uFFFD`],
+    ["ASCII text with one broken byte", [0x61, 0xff, 0x62], "utf-8", "a\uFFFDb"],
+  ])("AT-ENC-09 should guess, when no encoding decodes, the one that leaves the fewest replacement chars, and UTF-8 first when they are even: %s", (_name, given, encoding, text) => {
+    expect(decodeFileBytes(bytes(given))).toEqual({ text, encoding, hasBom: false, valid: false });
   });
 
   it("AT-ENC-10 should decode UTF-16LE and UTF-16BE with a BOM, strip the BOM and take them as not valid (not UTF-8)", () => {

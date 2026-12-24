@@ -80,14 +80,6 @@ export function trailingRun(text: string, chars: string): string {
 }
 
 /**
- * @purity pure
- * @param bytes - the head of the file (at least 3 bytes to be true)
- */
-export function hasUtf8Bom(bytes: Uint8Array): boolean {
-  return bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
-}
-
-/**
  * Why: A message can quote the document (a Mermaid syntax error quotes the bad line), and CON-03 keeps the document out of the console.
  * Spec: CON-03, INV-109 (4).
  * @purity pure

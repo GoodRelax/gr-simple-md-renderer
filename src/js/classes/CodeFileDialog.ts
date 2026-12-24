@@ -1,6 +1,6 @@
 import ModalController from "./ModalController.ts";
 import { normalizeLineEndings } from "../textTransforms.ts";
-import { TEXT_ENCODINGS, decodeAs, detectBom, countLineEndings, hasMixedLineEndings } from "../textEncoding.ts";
+import { TEXT_ENCODINGS, countLineEndings, detectBom, hasMixedLineEndings, readAs, sampleOfText } from "../textEncoding.ts";
 import { singleLineEnding } from "./CodeDocument.ts";
 import type { CONFIG } from "../config.ts";
 
@@ -9,6 +9,7 @@ type OpenAnswer = { encoding: string; lineEndingMode: "\r\n" | "\n" | "\r" | "ke
 type OpenPending = {
   bytes: Uint8Array;
   counts: { crlf: number; lf: number; cr: number } | null;
+  asksLineEnding: boolean;
   resolve: (answer: OpenAnswer | null) => void;
   answer: OpenAnswer | null;
 };
@@ -99,14 +100,16 @@ export default class CodeFileDialog {
    * @param a.decoded - decodeFileBytes
    * @param a.counts - not read here: the counts are made again for the encoding chosen
    * @param a.mixed - not read here
+   * @param a.asksLineEnding - false for a Markdown file, whose line endings no user chooses (INV-44)
    * @returns null: canceled
    */
-  askOpen({ fileName, bytes, decoded }: {
+  askOpen({ fileName, bytes, decoded, asksLineEnding = true }: {
     fileName: string;
     bytes: Uint8Array;
     decoded: { text: string; encoding: string; hasBom: boolean; valid: boolean };
     counts?: { crlf: number; lf: number; cr: number };
     mixed?: boolean;
+    asksLineEnding?: boolean;
   }): Promise<{ encoding: string; lineEndingMode: "\r\n" | "\n" | "\r" | "keep" } | null> {
     this._settle(this._opening);
     const o = this._open;
@@ -115,12 +118,21 @@ export default class CodeFileDialog {
     o.encoding.value = decoded.encoding;
     /** @purity non-pure */
     const asked: Promise<OpenAnswer | null> = new Promise((resolve) => {
-      this._opening = { bytes, counts: null, resolve, answer: null };
+      this._opening = { bytes, counts: null, asksLineEnding, resolve, answer: null };
     });
-    this._showEncoding(decoded.encoding, decoded.text);
+    this._showEncoding(decoded.encoding);
     ModalController.show(o.modal);
     (o.openBtn.hidden ? o.keep : o.openBtn).focus();
     return asked;
+  }
+
+  /**
+   * Spec: INV-89 (3).
+   * Summary: The method shall close the open question of a file that no longer comes, with the answer null.
+   * @purity non-pure
+   */
+  closeOpen() {
+    if (this._opening) ModalController.hide(this._open.modal);
   }
 
   /**
@@ -197,7 +209,7 @@ export default class CodeFileDialog {
     });
     /** @purity non-pure */
     o.encoding.addEventListener("change", () => {
-      if (this._opening) this._showEncoding(o.encoding.value, decodeAs(this._opening.bytes, o.encoding.value));
+      if (this._opening) this._showEncoding(o.encoding.value);
     });
   }
 
@@ -215,13 +227,15 @@ export default class CodeFileDialog {
    * @purity non-pure
    * @param text - the bytes decoded in that encoding
    */
-  _showEncoding(encoding: string, text: string) {
+  _showEncoding(encoding: string) {
     const o = this._open;
+    const opening = this._opening as OpenPending;
+    const { text, isLossy } = readAs(opening.bytes, encoding);
     const counts = countLineEndings(text);
-    const mixed = hasMixedLineEndings(counts);
-    (this._opening as OpenPending).counts = counts;
-    o.bom.textContent = this._messages.bom(detectBom((this._opening as OpenPending).bytes) === encoding);
-    o.preview.textContent = normalizeLineEndings(text).split("\n", this._sampleLines).join("\n");
+    const mixed = opening.asksLineEnding && hasMixedLineEndings(counts);
+    opening.counts = counts;
+    o.bom.textContent = this._messages.bom(detectBom(opening.bytes) === encoding);
+    o.preview.textContent = sampleOfText({ text: normalizeLineEndings(text), isLossy }, this._sampleLines);
     o.lineCounts.textContent = this._messages.lineEndingCounts(counts);
     o.mixedNote.hidden = !mixed;
     o.unifyCrlf.hidden = !mixed;

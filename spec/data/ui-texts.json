@@ -171,7 +171,7 @@
     {"id":"TXT-132","codeKey":"messages.codeEdit.colorsOff","text":{"en":"Colors are off while editing text over {kb} KB."},"parameters":{"kb":"number"},"roles":["message"],"shownIn":["toast"],"specs":["INV-86"]},
     {"id":"TXT-133","codeKey":"messages.codeEdit.colorsOffLongLine","text":{"en":"Colors are off while editing text with a very long line."},"roles":["message"],"shownIn":["toast"],"specs":["INV-130"]},
     {"id":"TXT-134","codeKey":"messages.codeEdit.fileType","text":{"en":"{ext} file"},"parameters":{"ext":"string"},"roles":["label"],"shownIn":["saveDialog"],"specs":["INV-90"],"note":"The save dialog names the file type (NE-8), so the label is built from the extension."},
-    {"id":"TXT-135","codeKey":"messages.codeEdit.savedMarkdownUtf8","text":{"en":"Saved in UTF-8: .md files are always UTF-8."},"roles":["message"],"shownIn":["toast"],"specs":["INV-90"],"note":"Owner ruling NE-30."},
+    {"id":"TXT-135","codeKey":"messages.codeEdit.savedMarkdownUtf8","text":{"en":"Saved in UTF-8: .md files are always UTF-8."},"roles":["message"],"shownIn":["toast"],"specs":["INV-89","INV-90"],"note":"Owner ruling NE-30."},
     {"id":"TXT-136","codeKey":"messages.codeEdit.editorLabel","text":{"en":"Code editor"},"roles":["accessibleName"],"shownIn":["codeEditor"],"specs":["INV-85"]},
     {"id":"TXT-137","codeKey":"messages.codeEdit.foldJsonOnly","text":{"en":"Folding works on JSON files."},"roles":["message"],"shownIn":["toast"],"specs":["INV-92"],"relatedTerm":"TRM-61"},
     {"id":"TXT-138","codeKey":"messages.codeEdit.foldInvalid","text":{"en":"This JSON can't be read, so it wasn't folded."},"roles":["message"],"shownIn":["toast"],"specs":["INV-92"]},
@@ -284,6 +284,7 @@
     {"id":"TXT-245","codeKey":"messages.palette.a4Landscape","text":{"en":"A4 landscape"},"roles":["label","tooltip","accessibleName"],"shownIn":["editPalette"],"specs":["INV-116"]},
     {"id":"TXT-246","codeKey":"messages.palette.a3Portrait","text":{"en":"A3 portrait"},"roles":["label","tooltip","accessibleName"],"shownIn":["editPalette"],"specs":["INV-116"]},
     {"id":"TXT-247","codeKey":"messages.palette.a3Landscape","text":{"en":"A3 landscape"},"roles":["label","tooltip","accessibleName"],"shownIn":["editPalette"],"specs":["INV-116"]},
-    {"id":"TXT-248","codeKey":"messages.edit.actionFailed","text":{"en":"Couldn't do that. Your text is kept."},"roles":["message"],"shownIn":["toast"],"specs":["INV-55","INV-134"],"provisional":"JGQA FW3","note":"操作できませんでした。文字は残っています。 Owner rulings JGQA FW1, FW2 (2026-12-24): one text for a paste, [Light] / [Dark] and [Edit] on the start screen, for the commit of a block or a cell, and for making the PDF, when a mistake of the program stops it; none for [Clear]. The words are provisional: the owner chooses them in FW3."}
+    {"id":"TXT-248","codeKey":"messages.edit.actionFailed","text":{"en":"Couldn't do that. Your text is kept."},"roles":["message"],"shownIn":["toast"],"specs":["INV-55","INV-134"],"provisional":"JGQA FW3","note":"操作できませんでした。文字は残っています。 Owner rulings JGQA FW1, FW2 (2026-12-24): one text for a paste, [Light] / [Dark] and [Edit] on the start screen, for the commit of a block or a cell, and for making the PDF, when a mistake of the program stops it; none for [Clear]. The words are provisional: the owner chooses them in FW3."},
+    {"id":"TXT-251","codeKey":"messages.edit.lossyWrite","text":{"en":"Some characters of this file couldn't be read. Saving replaces them for good. Save anyway?"},"roles":["message"],"shownIn":["confirm"],"specs":["INV-89"],"provisional":"JGQA EN2"}
   ]
 }

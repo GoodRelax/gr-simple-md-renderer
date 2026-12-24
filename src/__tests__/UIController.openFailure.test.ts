@@ -27,7 +27,7 @@ import DocumentSession from "../js/classes/DocumentSession.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { tap, keydown, pointer } from "./helpers/editDom.ts";
-import { deferred, fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
+import { deferred, fakeFileAccess, fakeFileHandle, loadedMarkdown } from "./helpers/fakeFs.ts";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
@@ -180,7 +180,7 @@ const RELOAD_CODE: Way = {
 };
 
 const MODEL: Break = ["the new model cannot be made", spy(MarkdownBlockModel, "fromBody")];
-const SESSION: Break = ["the new session cannot be made", spy(DocumentSession, "fromFileText")];
+const SESSION: Break = ["the new session cannot be made", spy(DocumentSession, "fromFile")];
 const LEAVE: Break = ["the old document cannot be left", () => spy(app.ui.blockEdit._waitEvents, "post")()];
 const THEME: Break = ["the theme of the system cannot be read", () => void vi.stubGlobal("matchMedia", fail)];
 const PALETTE: Break = ["the palette cannot hide", () => spy(app.ui.palette, "_runGestureAction")()];
@@ -558,7 +558,7 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
 
   it("AT-UI-133f should write nothing and say that the save failed while the body belongs to another document", async () => {
     await openOld("old.md", OLD);
-    app.documents.takeDocument(app.documents.documentOfFile(NEW, false, 1000, "new.md", fakeFileHandle({ name: "new.md", content: [NEW] })));
+    app.documents.takeDocument(app.documents.documentOfFile(loadedMarkdown(NEW), "new.md", fakeFileHandle({ name: "new.md", content: [NEW] })));
     await app.ui.requestSave();
     await settle();
     expect(access.writes).toEqual([]);
