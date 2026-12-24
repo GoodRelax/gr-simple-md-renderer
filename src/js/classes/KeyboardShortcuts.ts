@@ -195,7 +195,7 @@ export default class KeyboardShortcuts {
     const isFindKey = letter === "f" && !e.shiftKey && this.parts.documentFind;
     if (letter === "s") this._saveByKey(e);
     else if (isFindKey) this.parts.offer("findKeyPressed", null, press);
-    else if (letter === "z" || letter === "y") this._undoByKey(letter, e, press);
+    else if (letter === "z" || letter === "y") this._undoByKey(letter, e);
     else if (!e.shiftKey) this._editByKey(letter, e, press);
     return true;
   }
@@ -218,17 +218,16 @@ export default class KeyboardShortcuts {
    * Why: Redo (primary + Shift + Z, and Ctrl+Y outside Apple platforms) goes by the same rules (owner ruling D7), except in the block editor, where it is the browser's (ruling M5).
    * @purity non-pure
    */
-  _undoByKey(letter: "z" | "y", e: KeyboardEvent, press: Press) {
+  _undoByKey(letter: "z" | "y", e: KeyboardEvent) {
     const isRedo = letter === "z" ? e.shiftKey : !e.shiftKey && !this.parts.isApple;
     if (letter === "y" && !isRedo) return;
     const active = document.activeElement;
-    const change: Press = { ...press, accept: () => this._acceptChange(e) };
     if (this.parts.blockEdit.isEditorElement(active)) {
-      if (!isRedo) this.parts.offer("undoKeyPressedInEditor", null, change);
+      if (!isRedo) this.parts.offer("undoKeyPressedInEditor", null, this._changePress(e));
       return;
     }
     if (isTextEntry(active) && !this.parts.blockEdit.isCellElement(active)) return;
-    this.parts.offer(isRedo ? "redoRequested" : "undoRequested", null, change);
+    this.parts.offer(isRedo ? "redoRequested" : "undoRequested", null, this._changePress(e));
   }
 
   /**
@@ -247,13 +246,17 @@ export default class KeyboardShortcuts {
     if (letter !== "c" && letter !== "x") return;
     if (isTypingTarget(document.activeElement) || isTypingTarget(e.target as Element | null)) return;
     const range = this.parts.blockEdit.readSelectedBlockRange();
-    if (range) this.parts.offer(letter === "c" ? "blockRangeCopyRequested" : "blockRangeCutRequested", range, { ...press, accept: () => this._acceptChange(e) });
+    if (range) this.parts.offer(letter === "c" ? "blockRangeCopyRequested" : "blockRangeCutRequested", range, this._changePress(e));
   }
 
-  /** @purity non-pure */
-  _acceptChange(e: KeyboardEvent) {
-    e.preventDefault();
-    if (!e.repeat) this.parts.refreshDirtyMark(); // Why: A repeat of a held key changes nothing.
+  /**
+   * Spec: 5.11, INV-50.
+   * Summary: The method shall return what goes with a key that changes the document: the unsaved mark is asked for after the change, also when it threw.
+   * @purity pure
+   */
+  _changePress(e: KeyboardEvent): Press {
+    /** @purity non-pure */
+    return { accept: () => e.preventDefault(), handled: () => this.parts.refreshDirtyMark(), isHeld: e.repeat };
   }
 
   /**
@@ -265,6 +268,6 @@ export default class KeyboardShortcuts {
    */
   _deleteBlockRange(e: KeyboardEvent) {
     const range = isImeKey(e) ? null : this.parts.blockEdit.readSelectedBlockRange();
-    if (range) this.parts.offer("blockRangeDeleteRequested", range, { accept: () => this._acceptChange(e), isHeld: e.repeat });
+    if (range) this.parts.offer("blockRangeDeleteRequested", range, this._changePress(e));
   }
 }

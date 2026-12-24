@@ -1,3 +1,4 @@
+import { isTextOfDocument } from "../textOwner.ts";
 import { CONFIG } from "../config.ts";
 import MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
@@ -117,6 +118,7 @@ type RenderWait =
   | { kind: "emptyBlock"; model: MarkdownBlockModel };
 
 type OpenEditor = {
+  documentId: number | null;
   textarea: HTMLTextAreaElement;
   wrapper: Element;
   blockId: number | null;
@@ -773,15 +775,18 @@ export default class BlockEditController {
    * Why: A commit whose new model cannot be made leaves the editor open, so the user keeps the text and can try again, or leaves it with Clear, Reload or another document, which ask first (INV-21).
    * Why: After any other error the state follows the screen, because a state that says something else refuses an insert from the palette or drops it.
    * Why: A table session with no open cell ends, because it holds the table back from every later render.
+   * Why: An editor or a cell of a document that is not there any more goes, with the state that the event asked for, because its text belongs nowhere.
    * @purity non-pure
    */
   _cross(next: Transition, target: BlockEditTarget | null, event: string) {
     try {
       this._performTransition(next, target, event);
     } catch (error) {
+      const isLeft = this._isEditorLeft() || this._cells.isLeft();
+      if (isLeft) attemptEach([() => this._discardEditor(), () => this._cells.endSession()]);
       const isTextKept = event === "topEditorChanged";
       try {
-        this._enterReachedState(isTextKept ? next.to : this._shownState());
+        this._enterReachedState(isTextKept || isLeft ? next.to : this._shownState());
         if (!this.isEditing()) this._cells.endSession();
         this.host.onEditStateChanged(); // Why: The text may be in the document by now, or still in the editor, and the unsaved mark follows it.
       } catch {
@@ -789,6 +794,15 @@ export default class BlockEditController {
       }
       throw error;
     }
+  }
+
+  /**
+   * Spec: INV-55 (6).
+   * Summary: The method shall tell whether the open editor is of a document that is not there any more.
+   * @purity semi-pure-mutable
+   */
+  _isEditorLeft(): boolean {
+    return this._editor !== null && this._editor.documentId !== this.orchestrator.getDocumentId();
   }
 
   /**
@@ -896,7 +910,7 @@ export default class BlockEditController {
    */
   hasUncommittedChange(): boolean {
     if (this._cells.isOpen()) return this._cells.hasUncommittedChange();
-    return this._editor !== null && this._editor.textarea.value !== this._editor.original;
+    return this._editor !== null && !this._isEditorLeft() && this._editor.textarea.value !== this._editor.original;
   }
 
   /** @purity semi-pure-mutable */
@@ -1724,7 +1738,7 @@ export default class BlockEditController {
     wrapper.replaceChildren(textarea);
     wrapper.classList.add("md-block-editing");
     const gap = target.kind === "gap" ? { afterBlockId: target.afterBlockId } : null;
-    this._editor = { ...place, textarea, savedNodes, overlay: null, gap, isStyleMatched: textStyle !== null, scrolls: null, fitted: null, fittedWidth: null };
+    this._editor = { ...place, documentId: this.orchestrator.getDocumentId(), textarea, savedNodes, overlay: null, gap, isStyleMatched: textStyle !== null, scrolls: null, fitted: null, fittedWidth: null };
     this._gaps.hide();
     this._isComposing = false;
     this.editGeneration++;
@@ -1868,6 +1882,10 @@ export default class BlockEditController {
   _commitBlock(): { start: number; text: string; anchor: CapturedAnchor | null } | null {
     const open = this._editor;
     if (!open) return null;
+    if (!isTextOfDocument("the block editor", open.documentId, this.orchestrator.getDocumentId())) {
+      this._discardEditor();
+      return null;
+    }
     const { anchor, line } = this._placeOfOpen(open);
     const planned = this._planCommit(open);
     let committed = { start: planned.start, text: open.blockId === null ? "" : open.original, anchor: anchor ?? null };

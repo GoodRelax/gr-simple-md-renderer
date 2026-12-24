@@ -7,9 +7,24 @@ type QueuedWork = { work: () => void; then?: () => void; failed?: WorkFailed };
 export type WorkFailed = (error: unknown) => unknown;
 
 /**
- * Summary: The type shall hold what goes with an input that is offered to the parts: accept runs before the part that takes it handles it (the place for preventDefault), left runs when no part takes it, and a held key (isHeld) is taken without being handled.
+ * Summary: The type shall hold what goes with an input that is offered to the parts: accept runs before the part that takes it handles it (the place for preventDefault), handled runs after that, also when it threw, and does not wait for the work that it queued, left runs when no part takes it, and a held key (isHeld) is taken without being handled.
  */
-export type Press = { accept?: () => void; left?: () => void; isHeld?: boolean };
+export type Press = { accept?: () => void; handled?: () => void; left?: () => void; isHeld?: boolean };
+
+/**
+ * Spec: 3.3, 5.11.
+ * Summary: The function shall do the work of the part that took an input, with what goes around it.
+ * @purity non-pure
+ */
+export function handlePress(work: () => void, { accept, handled, isHeld = false }: Press) {
+  accept?.();
+  if (isHeld) return;
+  try {
+    work();
+  } finally {
+    handled?.();
+  }
+}
 
 /** Summary: The type shall hold how many more pieces may run. */
 type Allowance = { left: number };
@@ -118,15 +133,14 @@ export default class EventTurn {
    * @param find - returns the work of the cell, or null when the state has none
    * @returns true when the part took the input
    */
-  take(find: () => (() => void) | null, { accept, isHeld = false }: Press): boolean {
+  take(find: () => (() => void) | null, press: Press): boolean {
     let isTaken = false;
     /** @purity non-pure */
     this.transit(() => {
       const work = find();
       if (!work) return;
       isTaken = true;
-      accept?.();
-      if (!isHeld) work();
+      handlePress(work, press);
     });
     return isTaken;
   }

@@ -1,3 +1,5 @@
+import { attemptEach, throwFirst } from "../attemptEach.ts";
+import { isTextOfDocument } from "../textOwner.ts";
 import { CONFIG } from "../config.ts";
 import { decodeFileBytes, decodeAs, detectBom, countLineEndings, hasMixedLineEndings } from "../textEncoding.ts";
 import { checkTextToOpen } from "../fileOpenChecks.ts";
@@ -37,12 +39,12 @@ const codeEditModeTransitions = (...cells: (TableEntry | null)[]) => row(MODE_ST
 export type CodeEditInputEvent = "undoRequested" | "redoRequested" | "findKeyPressed";
 type CodeEditEvent = "editToggled" | "codePaletteShowFailed" | "reloadStarted" | "codeDocumentReplaced" | CodeEditInputEvent;
 /** Summary: The type shall hold where a file is: the handle to write it, and its path from the launcher (INV-105). */
-type CodeFilePlace = { fileHandle: FileSystemFileHandle | null; fullPath: string | null };
-/**
- * Summary: The type shall carry the new document of codeDocumentReplaced, or null for none, with its place; a Reload keeps the place.
- * Why: Both change in one step, because an error between them would let a save write the old text into the new file (INV-137).
- */
-type CodeEditInput = { document: CodeDocument | null; place?: CodeFilePlace };
+export type CodeFilePlace = { fileHandle: FileSystemFileHandle | null; fullPath: string | null };
+/** Summary: The type shall hold a code document, or none, with an undo record of its own, made before it takes the place of the current one; without a place the file stays (Reload). */
+export type NewCodeDocument = { document: CodeDocument | null; history: CodeEditHistory; place: (CodeFilePlace & { extension: string }) | null };
+/** Summary: The type shall be what CodeEditController.createReloadReader() gives to one Reload. */
+export type CodeReloadReader = { readText: (file: File) => Promise<string>; isCurrent: () => boolean; canReplace: () => boolean; next: () => NewCodeDocument | null };
+const NO_PLACE: CodeFilePlace = Object.freeze({ fileHandle: null, fullPath: null });
 
 interface CodeEditHost {
   turn: EventTurn;
@@ -98,11 +100,9 @@ export const codeEditModeStateMachine = Object.freeze({
   // Spec: INV-21.
   // Why: The reload draws the view itself, after its questions (L5), so this event draws nothing.
   reloadStarted: codeEditModeTransitions(null, cell(VIEWING, ["keepEditedText", "stopEditor", "hideCodePalette"])),
-  // Summary: The event shall come when a document is opened or closed, or a Reload commits: there is a new document, or none.
-  codeDocumentReplaced: codeEditModeTransitions(
-    cell(VIEWING, ["replaceDocument"]),
-    cell(VIEWING, ["stopEditor", "hideCodePalette", "replaceDocument"]),
-  ),
+  // Spec: 5.14.11.
+  // Summary: The event shall come when a new document, or none, has taken the place of the one that the editor still shows.
+  codeDocumentReplaced: codeEditModeTransitions(null, cell(VIEWING, ["stopEditor", "hideCodePalette"])),
 });
 
 /**
@@ -148,7 +148,7 @@ export default class CodeEditController {
   declare _highlight: (text: string, language: string | null) => string | null;
   declare _isColoringOff: (text: string, language: string | null) => boolean;
   declare _isColoringGivenUp: () => boolean;
-  declare _events: EventDispatcher<CodeEditEvent, CodeEditInput>;
+  declare _events: EventDispatcher<CodeEditEvent>;
   declare _document: CodeDocument | null;
   declare _isDirty: boolean | null;
   declare _openedExtension: string;
@@ -159,10 +159,13 @@ export default class CodeEditController {
   declare _unfollowedWrite: UnfollowedWrite | null;
   declare _oneSave: RunOneSave;
   declare _editor: Editor | null;
+  declare _leftEditor: Editor | null;
+  declare _editorGeneration: number;
   declare _displayText: string | null;
   declare _isSlowToastShown: boolean;
   declare _isPlainToastShown: boolean;
   declare _history: CodeEditHistory;
+  declare _newHistory: () => CodeEditHistory;
 
   /**
    * @purity non-pure
@@ -190,7 +193,7 @@ export default class CodeEditController {
     this._highlight = editing.highlight ?? (() => null);
     this._isColoringOff = editing.isColoringOff ?? (() => false);
     this._isColoringGivenUp = editing.isColoringGivenUp ?? (() => false);
-    this._events = new EventDispatcher(host.turn, (event: CodeEditEvent, input: CodeEditInput | null) => this._step(event, input)); // Spec: 11-h.
+    this._events = new EventDispatcher(host.turn, (event: CodeEditEvent) => this._step(event)); // Spec: 11-h.
     this._document = null;
     this._isDirty = null; // Summary: The field shall hold whether the document is unsaved, or null until compared (isDirty).
     this._openedExtension = ""; // Summary: The field shall hold the extension of the file opened, e.g. ".txt" (NE-8).
@@ -200,14 +203,19 @@ export default class CodeEditController {
     this._generation = 0; // Why: A new document (open, close, reload) since a save started makes that save stale.
     this._unfollowedWrite = null; // Summary: The field shall hold the last write until the document has taken it as its base, or null.
     this._editor = null; // Summary: The field shall hold the CodeEditor, made at the first edit.
+    this._leftEditor = null; // Summary: The field shall hold the editor of the document before from takeDocument() until letEditorGo().
+    this._editorGeneration = 0; // Summary: The field shall hold the generation of the document that the editor was started with (INV-55 (6)).
     this._displayText = null; // Summary: The field shall hold the view's text with its JSON folds (INV-92), or null when the view shows the document's text.
     this._isSlowToastShown = false; // Summary: The field shall be true once the large file toast (NE-32) was shown for this document.
     this._isPlainToastShown = false; // Summary: The field shall be true once a toast that the editor has no colors (INV-86 (2), INV-127 (4), INV-130 (5)) was shown for this document.
-    this._history = new CodeEditHistory({
-      limit: CONFIG.edit.undoMaxSteps,
-      pauseMs: CONFIG.codeEdit.undoPauseMs,
-      now: editing.now ?? (() => performance.now()), // Why: A pause (INV-88) is an elapsed time, so a monotonic clock measures it (R3 Time).
-    });
+    /** @purity non-pure */
+    this._newHistory = () =>
+      new CodeEditHistory({
+        limit: CONFIG.edit.undoMaxSteps,
+        pauseMs: CONFIG.codeEdit.undoPauseMs,
+        now: editing.now ?? (() => performance.now()), // Why: A pause (INV-88) is an elapsed time, so a monotonic clock measures it (R3 Time).
+      });
+    this._history = this._newHistory();
   }
 
   /** @purity semi-pure-mutable */
@@ -277,7 +285,7 @@ export default class CodeEditController {
    */
   _takeEditedText() {
     const edited = this._editedText();
-    if (edited !== null && edited !== this.currentText()) this.updateText(edited);
+    if (edited !== null && edited !== this.currentText()) this._takeEditorText(edited);
   }
 
   /**
@@ -368,7 +376,7 @@ export default class CodeEditController {
    * @returns true when the input was taken
    */
   take(event: CodeEditInputEvent, press: Press = {}): boolean {
-    return this._host.turn.take(() => this._workOf(event, null), press);
+    return this._host.turn.take(() => this._workOf(event), press);
   }
 
   /**
@@ -392,32 +400,55 @@ export default class CodeEditController {
    * Summary: The method shall handle one 11-h event, and change nothing for a "-" cell.
    * @purity non-pure
    */
-  _step(event: CodeEditEvent, input: CodeEditInput | null) {
-    this._workOf(event, input)?.();
+  _step(event: CodeEditEvent) {
+    this._workOf(event)?.();
   }
 
   /**
    * Summary: The method shall return the work of the cell for the event, or null when the state now has none.
    * @purity non-pure
    */
-  _workOf(event: CodeEditEvent, input: CodeEditInput | null): (() => void) | null {
-    const currentCodeEditModeState = this.isEditing() ? EDITING : VIEWING;
+  _workOf(event: CodeEditEvent): (() => void) | null {
+    if (this._leftEditor && !this._leftEditor.isActive()) this._takeEditorBack();
+    const currentCodeEditModeState = this._leftEditor || this.isEditing() ? EDITING : VIEWING;
     const next = selectCell(codeEditModeStateMachine[event][currentCodeEditModeState], (guard) => this._isGuardTrue(guard));
     if (!next) return null;
+    if (event === "codeDocumentReplaced") return () => this._runEach(next.actions);
     /** @purity non-pure */
-    const act = () => this._runActions(next.actions, input);
+    const act = () => this._runActions(next.actions);
     // Why: The button, the key and a palette that could not show take no error, so it is logged without its message, which can hold text of the document (CON-03). A Reload is stopped by it instead.
     const isErrorLogged = event === "editToggled" || event === "codePaletteShowFailed";
     return isErrorLogged ? () => void runEditStep("edit mode", act) : act;
   }
 
   /** @purity non-pure */
-  _runActions(actions: readonly string[], input: CodeEditInput | null) {
+  _runActions(actions: readonly string[]) {
     const run = { text: "", isCut: false };
     for (const action of actions) {
-      this._runTransitionAction(action, input, run);
+      this._runTransitionAction(action, run);
       if (run.isCut) break;
     }
+  }
+
+  /**
+   * Spec: 5.14.11.
+   * Summary: The method shall run each action, also after one that threw, and keep the editor for the next edit only when it could stop.
+   * @purity non-pure
+   */
+  _runEach(actions: readonly string[]) {
+    const run = { text: "", isCut: false };
+    const errors = attemptEach(actions.map((action) => () => this._runTransitionAction(action, run)));
+    this._leftEditor = null; // Why: One that could not stop is not started again.
+    throwFirst(errors, "the end of the code editor");
+  }
+
+  /**
+   * Summary: The method shall take the editor that takeDocument() set aside back for the next edit, once it is stopped.
+   * @purity non-pure
+   */
+  _takeEditorBack() {
+    this._editor ??= this._leftEditor;
+    this._leftEditor = null;
   }
 
   /** @purity semi-pure-mutable */
@@ -431,7 +462,7 @@ export default class CodeEditController {
    * @purity non-pure
    * @param run - the text the editor stopped with, for the later actions; isCut: no action follows any more
    */
-  _runTransitionAction(action: string, input: CodeEditInput | null, run: { text: string; isCut: boolean }) {
+  _runTransitionAction(action: string, run: { text: string; isCut: boolean }) {
     switch (action) {
       case "dropViewFolds": // Spec: INV-92.
         this._displayText = null;
@@ -443,7 +474,9 @@ export default class CodeEditController {
         this._host.codeEditModeChanged(true);
         break;
       case "stopEditor":
-        run.text = (this._editor as Editor).stop();
+        run.text = ((this._leftEditor ?? this._editor) as Editor).stop();
+        this._takeEditorBack();
+        if (this._editorGeneration !== this._generation) run.text = this.currentText(); // Why: The text of a document before is not shown either (INV-55 (6)).
         break;
       case "keepEditedText": // Why: Taken before the editor goes, so when the document cannot take the text, the editor stays with it (INV-137 (5)).
         this._takeEditedText();
@@ -466,32 +499,15 @@ export default class CodeEditController {
       case "openFind":
         this._host.turn.add(() => this._host.openFind());
         break;
-      case "replaceDocument":
-        this._generation++;
-        this._displayText = null;
-        this._viewUnit = null;
-        this._isSlowToastShown = false;
-        this._isPlainToastShown = false;
-        this._history.reset(input?.document?.text ?? "", 0, 0);
-        this._setDocument(input?.document ?? null);
-        if (input?.place) this._setPlace(input.place);
-        break;
       default:
         throw new Error("Unknown action: " + action);
     }
   }
 
   /** @purity non-pure */
-  _setPlace({ fileHandle, fullPath }: CodeFilePlace) {
-    this._openedExtension = extensionOf(this.fileName());
-    this._fileHandle = fileHandle;
-    this._fullPath = fullPath;
-    if (this._document) this._fileAccess.noteFile(fileHandle);
-  }
-
-  /** @purity non-pure */
   _startEditor() {
     this._editor ??= (this._createEditor as CreateEditor)(this._createEditorCallbacks());
+    this._editorGeneration = this._generation;
     this._editor.start((this._document as CodeDocument).text, this._history);
     // Why: NE-32: a file of slowEditBytes or more (its size now, as the file info shows) gets one toast a document.
     if (!this._isSlowToastShown && (this._document as CodeDocument).fileBytes >= CONFIG.codeEdit.slowEditBytes) {
@@ -502,6 +518,49 @@ export default class CodeEditController {
     // Why: Asked here and not told when the view gives up, because the commit of a Reload that comes later would forget it.
     if (this._isColoringGivenUp()) this.tellColorsOff(null);
     this._tellNoColorsReason();
+  }
+
+  /**
+   * Spec: 5.14.11, INV-88.
+   * Summary: The method shall make all that a new code document, or none (null), brings with it, and change nothing yet.
+   * @param place - left out for a Reload, which keeps the file
+   * @purity non-pure
+   */
+  prepareDocument(codeDocument: CodeDocument | null, place?: CodeFilePlace): NewCodeDocument {
+    const history = this._newHistory();
+    history.reset(codeDocument?.text ?? "", 0, 0);
+    return { document: codeDocument, history, place: place ? { ...place, extension: extensionOf(codeDocument?.fileName ?? "") } : null };
+  }
+
+  /**
+   * Spec: 5.14.11, INV-55, INV-90.
+   * Summary: The method shall put a prepared code document, or none, in the place of the current one, with the file it is saved to, and set the editor of the one before aside for letEditorGo().
+   * Why: The Markdown document changes in the same step, and nothing here is called, so nothing can throw between them.
+   * @purity non-pure
+   */
+  takeDocument(next: NewCodeDocument) {
+    this._generation++;
+    this._displayText = null;
+    this._viewUnit = null;
+    this._isSlowToastShown = false;
+    this._isPlainToastShown = false;
+    this._history = next.history;
+    this._leftEditor = this._editor;
+    this._editor = null;
+    this._openedExtension = next.place ? next.place.extension : this._openedExtension;
+    this._fileHandle = next.place ? next.place.fileHandle : this._fileHandle;
+    this._fullPath = next.place ? next.place.fullPath : this._fullPath;
+    this._document = next.document;
+    this._isDirty = null;
+  }
+
+  /**
+   * Spec: 11-h, 5.14.11.
+   * Summary: After takeDocument(), the method shall end the editor of the document before.
+   * @purity non-pure
+   */
+  letEditorGo() {
+    this._events.post("codeDocumentReplaced");
   }
 
   /** @purity semi-pure-mutable */
@@ -574,6 +633,19 @@ export default class CodeEditController {
     return this._viewUnit;
   }
 
+  /**
+   * Spec: INV-55 (6).
+   * Summary: The method shall be the one way of the editor's text into the document, and take no text of a document before.
+   * @purity non-pure
+   * @returns true when the document took it
+   */
+  _takeEditorText(text: string): boolean {
+    if (!isTextOfDocument("the code editor", this._editorGeneration, this._generation)) return false;
+    this._isDirty = null; // Why: Until the document has the text, the text counts as unsaved (INV-137).
+    this.updateText(text);
+    return true;
+  }
+
   /** @purity non-pure */
   _createEditorCallbacks(): CodeEditorHost {
     return {
@@ -583,9 +655,13 @@ export default class CodeEditController {
       onFold: (direction) => this.fold(direction),
       /** @purity non-pure */
       onTextChanged: (text) => {
-        this._isDirty = null; // Why: Until the document has the text, the text counts as unsaved.
-        runEditStep("document", () => this.updateText(text));
-        runEditStep("mark", () => this._host.codeTextChanged());
+        let isTaken = true;
+        /** @purity non-pure */
+        const take = () => {
+          isTaken = this._takeEditorText(text);
+        };
+        runEditStep("document", take);
+        if (isTaken) runEditStep("mark", () => this._host.codeTextChanged());
       },
       /** @purity non-pure */
       onTextSettled: () => {
@@ -626,7 +702,7 @@ export default class CodeEditController {
    * Spec: INV-18, INV-89.
    * Summary: The method shall read a dropped file: decode it, and ask with the open dialog when it is not valid UTF-8 or mixes line endings (NE-15, NE-25).
    * Why: A decoded text that holds U+0000 is refused before the dialog asks anything (owner ruling AQ11), and so is the text of an encoding chosen in the dialog.
-   * Why: The method changes nothing, because the caller opens the result (opened) after its own questions.
+   * Why: The method changes nothing, because the caller opens the result (prepareDocument, takeDocument) after its own questions.
    * @purity non-pure
    * @returns null when the dialog was canceled
    * @throws {FileRefusal} the text holds U+0000 (the caller tells it)
@@ -662,11 +738,11 @@ export default class CodeEditController {
 
   /**
    * Spec: INV-79.
+   * Summary: The method shall note the file of the current document, so that the next save dialog starts in its folder.
    * @purity non-pure
-   * @param fullPath - from the launcher (INV-105)
    */
-  opened(codeDocument: CodeDocument, fileHandle: FileSystemFileHandle | null, fullPath: string | null = null) {
-    this._events.post("codeDocumentReplaced", { document: codeDocument, place: { fileHandle: fileHandle ?? null, fullPath: fullPath ?? null } });
+  noteFile() {
+    this._fileAccess.noteFile(this._fileHandle);
   }
 
   /**
@@ -683,32 +759,39 @@ export default class CodeEditController {
    * @purity non-pure
    */
   close() {
-    this._events.post("codeDocumentReplaced", { document: null, place: { fileHandle: null, fullPath: null } });
+    this.takeDocument(this.prepareDocument(null, NO_PLACE));
+    this.letEditorGo();
   }
 
   /**
-   * Summary: readText shall decode the file (for SourceFileRenderer.reload), and commit makes the read document the current one once the view has shown it, with no change when the reload went stale.
+   * Summary: readText shall decode the file (for SourceFileRenderer.reload), and next gives the document read, ready to take the place of the current one once the view has shown it, or null when the reload went stale.
    * Why: isCurrent tells that no other document came since, so the caller asks its questions only then.
+   * Summary: canReplace shall also tell that no save runs or finished since (INV-21 (14-d)).
+   * Why: Such a save writes the text that the reload throws away, so the text read is not in the file any more.
    * @purity non-pure
    */
-  createReloadReader(): { readText: (file: File) => Promise<string>; isCurrent: () => boolean; commit: () => void } {
+  createReloadReader(): CodeReloadReader {
     const generation = this._generation;
-    let next: CodeDocument | null = null;
+    const diskBytes = this._document?.diskBytes; // Why: A save makes new ones, and typed text keeps them.
+    const lastWrite = this._unfollowedWrite; // Why: A save whose bytes the document could not take shows here only (INV-137 (4)).
+    let next: NewCodeDocument | null = null;
+    /** @purity semi-pure-mutable */
+    const isCurrent = () => generation === this._generation;
+    /** @purity semi-pure-mutable */
+    const isFileAsRead = () => diskBytes === this._document?.diskBytes && lastWrite === this._unfollowedWrite && !this.isSaving();
     return {
       /** @purity non-pure */
       readText: async (file: File) => {
         const bytes = new Uint8Array(await file.arrayBuffer());
         const current = this._document;
         if (!current) return decodeAs(bytes, "utf-8");
-        next = current.withReloaded(decodeAs(bytes, current.encoding), file.lastModified, detectBom(bytes) === current.encoding, bytes.length, bytes);
-        return next.text;
+        const read = current.withReloaded(decodeAs(bytes, current.encoding), file.lastModified, detectBom(bytes) === current.encoding, bytes.length, bytes);
+        next = this.prepareDocument(read);
+        return read.text;
       },
-      isCurrent: () => generation === this._generation,
-      /** @purity non-pure */
-      commit: () => {
-        if (!next || generation !== this._generation) return;
-        this._events.post("codeDocumentReplaced", { document: next });
-      },
+      isCurrent,
+      canReplace: () => isCurrent() && isFileAsRead(),
+      next: () => (isCurrent() ? next : null),
     };
   }
 
