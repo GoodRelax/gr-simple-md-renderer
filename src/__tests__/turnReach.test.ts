@@ -18,8 +18,6 @@ const SOURCES: Source[] = listFiles(jsDir, /\.ts$/).map((path) => ({ name: basen
  * Why: The search goes by names and by the members of a type, and reads no condition. A row may only stand here when the call never gets as far as the method that needs the turn.
  */
 const NOT_REACHED: Record<string, string> = {
-  "CodeCommandPalette.constructor -> CodeCommandPalette._handleClick":
-    "The host of the box is the object that UIController writes in place, whose runCommand only folds code in the editor; the search takes PaletteCommands and UIController for it, which have a runCommand too.",
   "EditPalette.constructor -> EditPalette.setButtonStates":
     "The method tells the queue only when the opener of an open popover is switched off, and no popover is open while the palette is made.",
   "LibraryLoader._runPageAction -> UIController.receiveEarlyInput":
