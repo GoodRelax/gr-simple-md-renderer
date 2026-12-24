@@ -17,9 +17,9 @@ So that you can find that folder, the script keeps its full path in
 grsmd-launcher-personal-help.md next to this script (nothing of the files
 you open goes there).
 
-GRSMD.html is a GRSMD build (the index.html of a release, saved under the
-name GRSMD.html). Put it next to this script, or pass -GrsmdPath. An older
-build without the launch slot is refused.
+GRSMD.html is a GRSMD build (the file of that name of a release). Put it
+next to this script, or pass -GrsmdPath. An older build without the launch
+slot is refused.
 
 Saving: GRSMD has no handle to the file, so the first save asks where to
 save (Chrome and Edge) or downloads (Firefox). Press [Save] in GRSMD: it
