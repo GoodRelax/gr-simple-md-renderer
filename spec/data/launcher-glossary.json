@@ -21,8 +21,8 @@
         "ja": "GRSMD.html"
       },
       "definition": {
-        "en": "A GRSMD build (the release `index.html` saved under this name) that the user keeps on the PC (PL-1)",
-        "ja": "利用者が PC に置く、GRSMD のビルド (リリースの `index.html` をこの名で保存した物。PL-1)"
+        "en": "A GRSMD build (the file of this name of a release) that the user keeps on the PC (PL-1)",
+        "ja": "利用者が PC に置く、GRSMD のビルド (リリースの、この名のファイル。PL-1)"
       },
       "provisional": "OPI-3"
     },
