@@ -1,4 +1,5 @@
 import ModalController from "./ModalController.ts";
+import QuestionReplaced from "./QuestionReplaced.ts";
 import { TEXT_ENCODINGS, countLineEndings, detectBom, hasMixedLineEndings, readAs } from "../textEncoding.ts";
 import { sampleOfText } from "../textSample.ts";
 import { singleLineEnding } from "./CodeDocument.ts";
@@ -11,6 +12,7 @@ type OpenPending = {
   counts: { crlf: number; lf: number; cr: number } | null;
   asksLineEnding: boolean;
   resolve: (answer: OpenAnswer | null) => void;
+  reject: (error: QuestionReplaced) => void;
   answer: OpenAnswer | null;
 };
 
@@ -86,7 +88,7 @@ export default class CodeFileDialog {
       utf8: find(saveModal, "codeSaveUtf8Btn"),
       cancel: find(saveModal, "codeSaveCancelBtn"),
     };
-    this._opening = null; // Summary: The field shall hold {bytes, counts, resolve, answer} while the open dialog is shown.
+    this._opening = null; // Summary: The field shall hold {bytes, counts, resolve, reject, answer} while the open dialog is shown.
     this._saving = null; // Summary: The field shall hold {resolve, answer} while the save question is shown.
     this._fillEncodings();
     this._wireOpen();
@@ -100,6 +102,7 @@ export default class CodeFileDialog {
    * @param a.decoded - decodeFileBytes
    * @param a.asksLineEnding - false for a Markdown file, whose line endings no user chooses (INV-44)
    * @returns null: canceled
+   * @throws {QuestionReplaced} another question took the dialog
    */
   askOpen({ fileName, bytes, decoded, asksLineEnding = true }: {
     fileName: string;
@@ -107,14 +110,14 @@ export default class CodeFileDialog {
     decoded: { text: string; encoding: string; hasBom: boolean; valid: boolean };
     asksLineEnding?: boolean;
   }): Promise<{ encoding: string; lineEndingMode: "\r\n" | "\n" | "\r" | "keep" } | null> {
-    this._settle(this._opening);
+    this._opening?.reject(new QuestionReplaced());
     const o = this._open;
     o.fileName.textContent = fileName;
     o.encodingBox.hidden = decoded.valid;
     o.encoding.value = decoded.encoding;
     /** @purity non-pure */
-    const asked: Promise<OpenAnswer | null> = new Promise((resolve) => {
-      this._opening = { bytes, counts: null, asksLineEnding, resolve, answer: null };
+    const asked: Promise<OpenAnswer | null> = new Promise((resolve, reject) => {
+      this._opening = { bytes, counts: null, asksLineEnding, resolve, reject, answer: null };
     });
     this._showEncoding(decoded.encoding);
     ModalController.show(o.modal);

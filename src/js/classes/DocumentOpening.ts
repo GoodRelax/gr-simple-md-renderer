@@ -6,6 +6,7 @@ import { countHiddenRuns } from "../hiddenChars.ts";
 import { normalizeLineEndings, splitMarkdownWrapper } from "../textTransforms.ts";
 import { systemTheme } from "../utils.ts";
 import FileRefusal from "./FileRefusal.ts";
+import QuestionReplaced from "./QuestionReplaced.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CodeDocument from "./CodeDocument.ts";
@@ -51,8 +52,8 @@ type Drop = {
   lastModified: number | null;
 };
 
-/** Summary: The type shall hold the number of an opening that waits for a file, and holdOlder, which makes the files that the user asked for before it wait for its end. */
-type Opening = { number: number; holdOlder: () => void };
+/** Summary: The type shall hold the number of an opening that waits for a file, holdOlder, which makes the files that the user asked for before it wait for its end, and whether a later Reload of the same file does its work. */
+type Opening = { number: number; holdOlder: () => void; isReplaced: boolean };
 
 /**
  * Spec: 5.8, 5.9, 5.14.11, INV-21, INV-55.
@@ -64,6 +65,7 @@ export default class DocumentOpening {
   declare _lastOpening: number;
   declare _shownOpening: number;
   declare _holding: Map<number, Promise<void>>;
+  declare _lastReload: { opening: Opening; fileHandle: object | null } | null;
   declare _chosenTheme: { theme: "light" | "dark" } | null;
 
   /** @purity non-pure */
@@ -73,6 +75,7 @@ export default class DocumentOpening {
     this._lastOpening = 0; // Summary: The field shall hold the number of the last opening that began (INV-21 (16)).
     this._shownOpening = 0; // Summary: The field shall hold the number of the opening whose document is there.
     this._holding = new Map(); // Summary: The field shall hold the end of each opening that the older ones wait for, by its number: a dropped file that may ask how to read it, and a Reload (INV-21 (16)).
+    this._lastReload = null; // Summary: The field shall hold the last Reload and its file (INV-21 (16)).
     this._chosenTheme = null; // Summary: The field shall hold the theme pressed last, a new object for each press, or null (11-m).
   }
 
@@ -114,7 +117,7 @@ export default class DocumentOpening {
     /** @purity non-pure */
     const over = new Promise<void>((resolve) => (end = resolve));
     try {
-      await open({ number, holdOlder: () => void this._holding.set(number, over) });
+      await open({ number, holdOlder: () => void this._holding.set(number, over), isReplaced: false });
     } finally {
       this._holding.delete(number);
       end();
@@ -123,28 +126,57 @@ export default class DocumentOpening {
 
   /**
    * Spec: INV-21 (16), INV-89 (3).
-   * Summary: The method shall read a file after the end of each later opening that holds the older ones, read it once more when a later one took the dialog from it, and give what it read after the end of those that came during its question.
-   * Why: There is one dialog, and what this file asks or shows would take the place of what the user asked for later. A question that loses the dialog ends with null like a canceled one, so the later opening tells the two apart.
+   * Summary: The method shall read a file after the end of each later opening that holds the older ones, and read it once more when a later one took the dialog from it.
+   * Why: There is one dialog, and what this file asks or shows would take the place of what the user asked for later.
    * Why: A text that needs no question comes back at once, so no save can end between the read and what follows it (INV-54).
    * @param read - reads, and asks when it must
    * @param isGone - whether the file is not wanted any more, asked right before each read
    * @returns null when the user closed the dialog or the file is not wanted any more
    * @purity non-pure
    */
-  _readInTurn<Read>({ number, holdOlder }: Opening, read: () => Read | Promise<Read | null>, isGone: () => boolean): Read | null | Promise<Read | null> {
+  _readInTurn<Read>(opening: Opening, read: () => Read | Promise<Read | null>, isGone: () => boolean): Read | null | Promise<Read | null> {
+    const { number } = opening;
+    const { turn } = this.parts;
     /** @purity non-pure */
-    const readAgain = () => this._readInTurn({ number, holdOlder }, read, isGone);
+    const readAgain = turn.entry(() => this._readInTurn(opening, read, isGone));
     if (this._laterHolding(number).length) return this._waitForLater(number).then(readAgain);
     if (isGone()) return null;
     const reading = read();
     if (!(reading instanceof Promise)) return reading;
-    holdOlder();
+    opening.holdOlder();
     /** @purity non-pure */
-    return reading.then((answer) => {
-      const isHeld = this._laterHolding(number).length > 0;
-      if (answer === null) return isHeld || this._isOvertaken(number) ? readAgain() : null;
-      return isHeld ? this._waitForLater(number).then(() => answer) : answer;
+    const follow = turn.entry((answer: Read | null) => (answer === null && this._isOvertaken(number) ? readAgain() : answer)); // Why: A document that came during the question closed it, and isGone tells the user what must be told.
+    /** @purity non-pure */
+    const followError = turn.entry((error: unknown) => {
+      if (error instanceof QuestionReplaced) return readAgain();
+      throw error;
     });
+    return reading.then(follow, followError);
+  }
+
+  /**
+   * Spec: INV-21 (16).
+   * Summary: The method shall make the older files wait for a Reload, and make a Reload of the same file that still runs end without a word.
+   * Why: The later one reads the same file again, so the user is asked once and told once, however often [Reload] is pressed.
+   * @purity non-pure
+   */
+  _beginReload(opening: Opening, fileHandle: object | null) {
+    opening.holdOlder(); // Why: An older file that opened now would take the place of the document that is read again.
+    if (this._lastReload?.fileHandle === fileHandle) this._lastReload.opening.isReplaced = true;
+    this._lastReload = { opening, fileHandle };
+  }
+
+  /**
+   * Spec: INV-21.
+   * Summary: The method shall return true when a Reload may not go on, and tell the user that it stopped, unless a later Reload does its work.
+   * @param isStillOpen - whether the document of the Reload is there as it was when the Reload began
+   * @purity non-pure
+   */
+  _stopReload(opening: Opening, isStillOpen: () => boolean): boolean {
+    if (opening.isReplaced) return true;
+    if (isStillOpen()) return false;
+    this.parts.toast(CONFIG.messages.edit.reloadCanceled);
+    return true;
   }
 
   /**
@@ -197,7 +229,9 @@ export default class DocumentOpening {
    * @purity non-pure
    */
   async _reloadMarkdown(target: ReloadTarget, opening: Opening) {
-    opening.holdOlder(); // Why: An older file that opened now would take the place of the document that is read again.
+    this._beginReload(opening, target.location.fileHandle);
+    /** @purity non-pure */
+    const isGone = () => this._stopReload(opening, () => !this.parts.documents.isStale(target));
     let loaded: LoadedMarkdown | null;
     try {
       // Spec: INV-18, INV-89 (10).
@@ -207,10 +241,10 @@ export default class DocumentOpening {
       const before = session && { encoding: session.fileEncoding, bytes: session.baselineFileBytes };
       /** @purity non-pure */
       const read = () => readMarkdown(this.parts.fileDialog, target.location.fileName as string, bytes, lastModified, before);
-      const reading = this._readInTurn(opening, read, () => this._stopIfStale(target)); // Why: No dialog asks about the file of a document that is gone.
+      const reading = this._readInTurn(opening, read, isGone); // Why: No dialog asks about the file of a document that is gone.
       loaded = reading instanceof Promise ? await reading : reading;
     } catch (error) {
-      if (!this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
+      if (!opening.isReplaced && !this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
       return;
     }
     if (!loaded) return;
@@ -218,7 +252,7 @@ export default class DocumentOpening {
     // Why: One synchronous step from here on, so nothing can change the document between the stale check, the questions and the replace.
     /** @purity non-pure */
     await this.parts.turn.run(() => {
-      if (this._stopIfStale(target)) return;
+      if (isGone()) return;
       if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
       return this._open({
         name: "the reload of a Markdown file",
@@ -233,17 +267,6 @@ export default class DocumentOpening {
         tell: () => this.parts.toast(CONFIG.messages.edit.reloadFailed),
       }, opening.number);
     });
-  }
-
-  /**
-   * Spec: INV-21.
-   * Summary: When the document changed while its file was read or asked about, the method shall tell that the Reload stopped, and return true.
-   * @purity non-pure
-   */
-  _stopIfStale(target: ReloadTarget): boolean {
-    const isStale = this.parts.documents.isStale(target);
-    if (isStale) this.parts.toast(CONFIG.messages.edit.reloadCanceled);
-    return isStale;
   }
 
   /**
@@ -263,26 +286,25 @@ export default class DocumentOpening {
    * @purity non-pure
    */
   async _reloadCode(opening: Opening) {
-    opening.holdOlder(); // Why: As in _reloadMarkdown.
+    const { fileHandle } = this.parts.codeEdit;
+    this._beginReload(opening, fileHandle);
     const isShown = this.parts.orchestrator.createCodeViewCheck();
     const reader = this.parts.codeEdit.createReloadReader();
     let text = null as string | null;
     /** @purity semi-pure-mutable */
     const isStillOpen = () => isShown() && reader.isCurrent();
     /** @purity non-pure */
+    const isGone = () => this._stopReload(opening, isStillOpen); // Why: Another document came while the file was read, so this reload stops, as one of the Markdown view does.
+    /** @purity non-pure */
     const readText = async (file: File) => {
       checkFileToReload(file);
       const bytes = new Uint8Array(await file.arrayBuffer()); // Why: The file is read before its turn, so no later file can come between the turn and the question.
-      const decoded = await this._readInTurn(opening, () => reader.readText(file, bytes), () => false); // Why: The reader gives a text also for a document that is gone, and the step below tells the user.
-      if (decoded === null) return null; // Why: The user closed the open dialog, so nothing changes (INV-89 (6-l)).
+      const decoded = await this._readInTurn(opening, () => reader.readText(file, bytes), isGone);
+      if (decoded === null) return null; // Why: The user closed the open dialog, so nothing changes (INV-89 (6-l)), or was told.
       const read = checkTextToOpen(decoded);
       /** @purity non-pure */
       return this.parts.turn.run(() => {
-        // Why: Another document came while the file was read, so this reload stops, as one of the Markdown view does.
-        if (!isStillOpen()) {
-          this.parts.toast(CONFIG.messages.edit.reloadCanceled);
-          return null;
-        }
+        if (isGone()) return null;
         if (this._rejectAfterSave(reader) || !this._confirmDiscardIfDirty()) return null;
         // Why: Edit mode ends now, without drawing the view, because the reload draws it (SC-27, L5).
         this.parts.codeEdit.stopEditing();
@@ -290,20 +312,24 @@ export default class DocumentOpening {
         return text;
       });
     };
+    /** @purity non-pure */
+    const showOldText = () => {
+      if (isStillOpen()) this.parts.codeEdit.showDocumentText(); // Why: The editor left the view empty, or the new text is in it already.
+    };
     let metadata;
     try {
-      metadata = await this.parts.orchestrator.reloadCodeView(this.parts.codeEdit.fileHandle, readText, reader.canReplace);
+      metadata = await this.parts.orchestrator.reloadCodeView(fileHandle, readText, () => !opening.isReplaced && reader.canReplace());
     } catch (error) {
       if (text !== null) this.parts.codeEdit.showDocumentText(); // Why: The editor left the view empty, or the new text is in it already, so the text of the document is shown again.
       // Summary: A refusal shall get the alert of a drop, and any other error the toast that the file could not be read (N4).
-      if (!this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
+      if (!opening.isReplaced && !this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
       return;
     }
     if (!metadata) {
       if (text === null) return; // Why: The user was told already.
-      const isTold = isStillOpen() && this._rejectAfterSave(reader);
+      const isTold = opening.isReplaced || (isStillOpen() && this._rejectAfterSave(reader));
       if (!isTold) this.parts.toast(CONFIG.messages.edit.reloadCanceled); // Why: The user started to edit, or another document came, while the new text waited for its colors.
-      if (isStillOpen()) this.parts.codeEdit.showDocumentText(); // Why: The editor left the view empty.
+      showOldText();
       return;
     }
     const shown = metadata;
@@ -318,6 +344,7 @@ export default class DocumentOpening {
     // Why: The text on the screen and the document change with no await between, so no key can come between them.
     /** @purity non-pure */
     void this.parts.turn.run(() => {
+      if (isGone()) return showOldText(); // Why: The view gave its answer a moment ago, and another document or a later Reload can have come since.
       const canTakeReload = this.parts.codeEdit.take("reloadArrived"); // Spec: 11-h.
       if (canTakeReload) return this._open({ name, prepare: () => ({ next: { code: reader.next() ?? undefined }, show: showReloaded }), leave: [] }, opening.number);
       this.parts.toast(CONFIG.messages.edit.reloadCanceled);
@@ -443,6 +470,7 @@ export default class DocumentOpening {
     if (!dropped) return;
     const read = dropped;
     const place = { fileHandle: (drop.handlePromise ? await drop.handlePromise : null) as FileSystemFileHandle | null, fullPath: drop.fullPath };
+    if (this._laterHolding(opening.number).length) await this._waitForLater(opening.number); // Why: A Reload can have begun while the user was asked or the handle came.
     /** @purity non-pure */
     await this.parts.turn.run(() => {
       if (this._isOvertaken(opening.number)) return;

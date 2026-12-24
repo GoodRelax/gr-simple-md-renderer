@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import CodeFileDialog from "../js/classes/CodeFileDialog.ts";
+import QuestionReplaced from "../js/classes/QuestionReplaced.ts";
 import { CONFIG } from "../js/config.ts";
 import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 import { decodeFileBytes, encodeText } from "../js/textEncoding.ts";
@@ -147,6 +148,7 @@ describe("CodeFileDialog: open (INV-89)", () => {
       return (t.o("codeOpenPreview") as Element).textContent;
     };
     expect(sampleIn("utf-8")).toBe("1\n2\n3\n4\n5\n7: seven \uFFFD end");
+    t.dialog.closeOpen();
     void ask(t.dialog, sjis(`${A}\n2\n3\n4\n5\n6\n${A}\n`) as Uint8Array<ArrayBuffer>, "b.py");
     expect(sampleIn("shift_jis")).toBe(`${A}\n2\n3\n4\n5`);
   });
@@ -163,6 +165,7 @@ describe("CodeFileDialog: open (INV-89)", () => {
     select.value = "utf-8";
     select.dispatchEvent(new Event("change"));
     expect(sample()).toBe("1\n2\n3\n4\n5\n7: It\uFFFDs fine.");
+    t.dialog.closeOpen();
     void ask(t.dialog, Uint8Array.from([...utf8(`1\n2\n3\n4\n5\n${A}\n7\n8 `), 0xff]), "ja.md");
     expect([select.value, sample()]).toEqual(["utf-8", `1\n2\n3\n4\n5\n6: ${A}\n8: 8 \uFFFD`]);
   });
@@ -197,6 +200,16 @@ describe("CodeFileDialog: open (INV-89)", () => {
       select.dispatchEvent(new Event("change"));
       expect((t.o("codeOpenPreview") as Element).textContent).toBe("1\n2\n3\n4\n5\n7: Tea: \uFFFD 5");
     }
+  });
+
+  it("AT-CFD-15 (INV-21 (16)) should reject a question with QuestionReplaced when another one takes the dialog, and answer the other one", async () => {
+    const t = setup();
+    const first = ask(t.dialog, sjis(`${A}\n`) as Uint8Array<ArrayBuffer>, "first.md");
+    const second = ask(t.dialog, sjis(`${A}\n`) as Uint8Array<ArrayBuffer>, "second.md");
+    await expect(first).rejects.toBeInstanceOf(QuestionReplaced);
+    expect([isOpen(t.openModal), (t.o("codeOpenFileName") as Element).textContent]).toEqual([true, "second.md"]);
+    t.dialog.closeOpen();
+    await expect(second).resolves.toBeNull();
   });
 
   it("AT-CFD-13 (INV-89 (3-c)) should close an open question with the answer null at closeOpen, and do nothing when none is open", async () => {

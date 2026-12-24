@@ -21,6 +21,7 @@ import { showToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 import { formatDateTime } from "../js/textTransforms.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
+import QuestionReplaced from "../js/classes/QuestionReplaced.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { keydown, tap } from "./helpers/editDom.ts";
 import { deferred, fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
@@ -64,13 +65,22 @@ function dropSlow(name: string, bytes: Uint8Array<ArrayBuffer>) {
   return { finish: async () => { end.finish(); await settle(); }, fail: async () => { end.fail(); await settle(); } };
 }
 
+/** Summary: The function shall drop a file whose handle comes only when the test gives it. */
+function dropLateHandle(name: string, text: string) {
+  const handle = deferred<FileSystemHandle | null>();
+  const event = dropEvent(new File([text], name, { lastModified: 1000 }));
+  Object.assign((event as unknown as DragEvent).dataTransfer?.items[0] as DataTransferItem, { getAsFileSystemHandle: () => handle.promise });
+  document.dispatchEvent(event);
+  return handle;
+}
+
 /** Summary: The function shall put a dialog in the place of the fake one that shows one question at a time, as CodeFileDialog does, and return what the user sees and does there. */
 function showQuestions() {
-  let open: { fileName: string; answer: (encoding: string | null) => void } | null = null;
+  let open: { fileName: string; replace: () => void; answer: (encoding: string | null) => void } | null = null;
   askOpen.mockImplementation(({ fileName }) => {
-    open?.answer(null);
-    return new Promise((resolve) => {
-      open = { fileName, answer: (encoding) => { open = null; resolve(encoding === null ? null : { encoding, lineEndingMode: "\n" }); } };
+    open?.replace();
+    return new Promise((resolve, reject) => {
+      open = { fileName, replace: () => reject(new QuestionReplaced()), answer: (encoding) => { open = null; resolve(encoding === null ? null : { encoding, lineEndingMode: "\n" }); } };
     });
   });
   closeOpen.mockImplementation(() => open?.answer(null));
@@ -123,10 +133,7 @@ describe("AT-UI-146 what the user asked for last stays, also when a file dropped
   });
 
   it("AT-UI-146d should let a file go whose handle comes only after a later file opened", async () => {
-    const handle = deferred<FileSystemHandle | null>();
-    const event = dropEvent(new File(["# Slow\n"], "slow.md", { lastModified: 1000 }));
-    Object.assign((event as unknown as DragEvent).dataTransfer?.items[0] as DataTransferItem, { getAsFileSystemHandle: () => handle.promise });
-    document.dispatchEvent(event);
+    const handle = dropLateHandle("slow.md", "# Slow\n");
     await settle();
     await drop("later.md", utf8("# Later\n"));
     handle.resolve(null);
@@ -351,6 +358,113 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
       expect([dialog.asked(), nameShown()]).toEqual(["later.md", "old.md"]);
       await dialog.answer(null);
       expect([dialog.asked(), nameShown()]).toEqual([null, "older.md"]);
+    });
+
+    it.each(["old.md", "old.js"])("AT-UI-145r should open a file dropped after a Reload of %s that arrives when the Reload is done", async (name) => {
+      const dialog = showQuestions();
+      const reload = await openToReload(name);
+      await reload.press();
+      const later = dropSlow("later.md", utf8("# Later\n"));
+      await reload.finish();
+      await dialog.answer("shift_jis");
+      expect(textShown()).toBe(RELOADED);
+      await later.finish();
+      expect(nameShown()).toBe("later.md");
+    });
+
+    it.each([["old.md", "shift_jis", RELOADED], ["old.js", "shift_jis", RELOADED], ["old.md", null, "old\n"], ["old.js", null, "old\n"]])("AT-UI-145s should ask once, and tell nothing, when [Reload] is pressed three times for %s and the answer is %s", async (name, answer, text) => {
+      const dialog = showQuestions();
+      const reload = await openToReload(name);
+      for (let i = 0; i < 3; i++) await reload.press();
+      await reload.finish();
+      await dialog.answer(answer);
+      expect([dialog.asked(), askOpen.mock.calls.length, textShown(), toasts()]).toEqual([null, 1, text, []]);
+    });
+
+    it.each(["old.md", "old.js"])("AT-UI-145x should tell once that %s could not be read when [Reload] is pressed three times", async (name) => {
+      const reload = await openToReload(name);
+      for (let i = 0; i < 3; i++) await reload.press();
+      await reload.fail();
+      expect([toasts(), textShown()]).toEqual([[CONFIG.messages.edit.reloadFailed], "old\n"]);
+    });
+
+    it.each(["old.md", "old.js"])("AT-UI-145y should tell that a Reload of %s stopped when another file opened, also when that one is reloaded too", async (name) => {
+      const reload = await openToReload(name);
+      await reload.press();
+      await drop("later.md", utf8("# Later\n"), fakeFileHandle({ name: "later.md", content: ["# Later\n"] }));
+      app.elements.reloadBtn.click();
+      await settle();
+      await reload.finish();
+      expect([nameShown(), toasts()]).toEqual(["later.md", [CONFIG.messages.edit.reloadCanceled]]);
+    });
+
+    it("AT-UI-145t should not ask again about a file whose question the user closed when the Reload pressed during that question fails", async () => {
+      const dialog = showQuestions();
+      const reload = await openToReload("old.md");
+      await drop("older.md", SJIS);
+      await reload.press();
+      await dialog.answer(null);
+      await reload.fail();
+      expect([dialog.asked(), nameShown(), toasts()]).toEqual([null, "old.md", [CONFIG.messages.edit.reloadFailed]]);
+    });
+
+    it("AT-UI-145w should let a file go whose handle comes while a Reload pressed after its drop runs", async () => {
+      const dialog = showQuestions();
+      const reload = await openToReload("old.md");
+      const handle = dropLateHandle("older.md", "# Older\n");
+      await settle();
+      await reload.press();
+      handle.resolve(null);
+      await settle();
+      expect(textShown()).toBe("old\n");
+      await reload.finish();
+      await dialog.answer("shift_jis");
+      expect([nameShown(), textShown()]).toEqual(["old.md", RELOADED]);
+    });
+
+    /** Summary: The function shall open a code file and make each of its Reloads wait after the text was read, as for its colors. */
+    async function openToDraw() {
+      const drawings: (() => Promise<void>)[] = [];
+      const drawn: string[] = [];
+      await drop("old.js", utf8("old\n"), fakeFileHandle({ name: "old.js" }));
+      app.sourceFileRenderer.reload.mockImplementation(async (_handle, isCurrent, readText) => {
+        const text = `read ${drawings.length + 1}\n`;
+        await readText(new File([text], "old.js", { lastModified: 2000 }));
+        const colors = deferred<void>();
+        drawings.push(async () => { colors.resolve(); await settle(); });
+        await colors.promise;
+        if (!isCurrent()) return null;
+        drawn.push(text);
+        return { fileName: "old.js", fileSize: 7, lineCount: 1, language: "javascript", updatedAtStr: "" };
+      });
+      return { drawings, drawn, press: async () => { app.elements.reloadBtn.click(); await settle(); } };
+    }
+
+    it("AT-UI-145u should keep the document and the file information of a later file when the view of a Reload gives its answer after that file opened", async () => {
+      const { press } = await openToDraw();
+      const drawn = deferred<CodeViewMeta>();
+      app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
+        await readText(new File(["new\n"], "old.js", { lastModified: 2000 }));
+        return drawn.promise;
+      });
+      await press();
+      const between = dropSlow("between.md", utf8("# Between\n"));
+      await drop("later.js", utf8("let later = 1;\n"));
+      const before = [shown(), app.elements.fileInfo.textContent];
+      drawn.resolve({ fileName: "old.js", fileSize: 4, lineCount: 1, language: "javascript", updatedAtStr: "" });
+      await settle();
+      expect([shown(), app.elements.fileInfo.textContent]).toEqual(before);
+      expect(toasts()).toEqual([CONFIG.messages.edit.reloadCanceled]);
+      await between.finish();
+      expect(nameShown()).toBe("later.js");
+    });
+
+    it("AT-UI-145v should show what the second Reload read, and tell nothing, when it is pressed while the first one waits for its colors", async () => {
+      const { drawings, drawn, press } = await openToDraw();
+      await press();
+      await press();
+      for (const draw of drawings) await draw();
+      expect([textShown(), drawn, toasts()]).toEqual(["read 2\n", ["read 2\n"], []]);
     });
 
     it.each(["old.md", "old.js"])("AT-UI-145n should close the question of a Reload of %s, and tell that the Reload stopped, when a file dropped later opens with no question", async (name) => {
