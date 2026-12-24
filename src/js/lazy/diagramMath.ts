@@ -129,6 +129,7 @@ export default class DiagramMath {
   declare _drawnLength: number;
   declare _fitting: Map<string, boolean>;
   declare _spendLayout: SpendWork;
+  declare _spendLayoutAgain: SpendWork;
   declare _spendPlace: SpendWork;
   declare _known: Map<string, KnownFormula>;
   declare _places: Map<MarkedFormula, { asked: number; drawn: number }>;
@@ -155,6 +156,7 @@ export default class DiagramMath {
     this._drawnLength = 0;
     this._fitting = new Map();
     this._spendLayout = workBudget(FORMULA_LIMITS.drawingWork); // Why: This limits the time.
+    this._spendLayoutAgain = workBudget(FORMULA_LIMITS.drawingWork); // Why: A formula with letters that KaTeX lacks is laid out once more for the font of the diagram, and must not take the room of the other formulas for that.
     this._spendPlace = workBudget(FORMULA_LIMITS.drawingWork); // Why: This limits the size of the picture, into which a formula comes once for each of its places.
     this._known = new Map();
     this._places = new Map();
@@ -278,11 +280,12 @@ export default class DiagramMath {
     const before = this._known.get(key);
     if (before) return before;
     const known: KnownFormula = { shapes: null, work: 0 };
+    const spendAll = this._fitting.has(decoded(tex)) ? this._spendLayoutAgain : this._spendLayout;
     this._known.set(key, known);
     /** @purity non-pure */
     const spend: SpendWork = (amount) => {
       known.work += amount;
-      this._spendLayout(amount);
+      spendAll(amount);
     };
     try {
       known.shapes = this._layOut(decoded(tex), isLow, room, spend);

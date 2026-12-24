@@ -332,8 +332,10 @@ describe("AT-DGM formulas in the labels of a diagram (5.28.6, INV-135 (9))", () 
   it("AT-DGM-49 should draw 80 different formulas with letters that KaTeX lacks, which are laid out once more for the font of the diagram", async () => {
     const formulas = Array.from({ length: 80 }, (_, i) => `x_{${i}} = \\frac{a+b}{c} + \\text{\u5024\u306e\u5408\u8a08} + \\sqrt{y}+z`);
     expect(formulas.join("").length).toBeGreaterThan(3500);
-    for (const count of [60, 80]) {
-      const svg = await svgOf(["timeline", ...formulas.slice(0, count).map((tex, i) => ` ${i} : $$${tex}$$`)].join("\n"));
+    // Why: Formulas of small letters take the most work for their length, and laying them out twice must not turn the last ones red.
+    formulas.push(...Array.from({ length: 80 }, (_, i) => `\\text{\u5024}=${many("ab+", 12)}c_{${i}}`));
+    for (const [from, count] of [[0, 60], [0, 80], [80, 60], [80, 80]]) {
+      const svg = await svgOf(["timeline", ...formulas.slice(from, from + count).map((tex, i) => ` ${i} : $$${tex}$$`)].join("\n"));
       expect(svg.querySelectorAll('[role="math"]')).toHaveLength(count);
       expect(svg.querySelectorAll('[fill="#e5484d"]')).toHaveLength(0);
     }
@@ -662,6 +664,10 @@ describe("AT-DGM the marks in the text of a diagram (5.28.6)", () => {
     expect(["\\wrong{ab", many("x", 60)].map(widthOf)).toEqual([9, 40]);
   });
 
+  it("AT-DGM-56 should take a formula after the end of a text in quotes as it is, and one in quotes with its escapes", () => {
+    expect(textsOf('stateDiagram-v2\n s : "a" $$\\\\x$$ "$$\\\\y$$" $$\\\\z$$')).toEqual(["\\\\x", "\\y", "\\\\z"]);
+  });
+
   it("AT-DGM-53 should mark a formula beside a color that begins like the number of a mark", () => {
     expect(textsOf('flowchart LR\n A["$$x$$"]\n style A fill:#57344a')).toEqual(["x"]);
   });
@@ -744,6 +750,16 @@ describe("AT-DGM the labels that mermaid writes as text (5.28.6)", () => {
     const { svg } = drawnLabel({ x: 0, y: 50 }, `${MARKED}\uE0007\uE001 b`, "text", (index) => (index === 0 ? box : null));
     expect(svg.querySelectorAll('[role="math"]')).toHaveLength(1);
     expect(svg.documentElement.textContent).toBe("ab \uE0007\uE001 b");
+  });
+
+  it("AT-DGM-57 should give room above and below to a formula, but not where the row keeps the height of one line", () => {
+    const math = new DiagramMath();
+    math.useFormulas(PORT);
+    const heightOf = (isLow: boolean) => math._box({ source: "x", tex: "x", isLow, isOverArrow: false, uses: 1, copies: 1 }, { font: FONT, measurer: tableMeasurer, metrics: tableMeasurer.metrics(FONT) });
+    const { height, depth } = layOutFormula(treeOf("x", "", false), { glyphs: (face) => readGlyphs(fontOf(face)), widthOf: () => 0 });
+    expect(heightOf(true).height).toBeCloseTo((height + depth) * 1.5 * FONT.size, 6);
+    expect(heightOf(false).height).toBeCloseTo((height + depth) * 1.5 * FONT.size + 4, 6);
+    expect(heightOf(false).baseline - heightOf(true).baseline).toBeCloseTo(2, 6);
   });
 
   it("AT-DGM-41 should put a letter that KaTeX lacks on the baseline of the formula", () => {
