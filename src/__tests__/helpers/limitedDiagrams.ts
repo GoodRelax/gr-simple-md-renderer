@@ -32,6 +32,7 @@ export const LONG_NAMES: [string, string][] = [
   ["yaml, a name with signs", `yaml\n'${"a: ".repeat(6000)}':\n${parts(2000, (i) => `- k${i}: 1`)}`],
   ["treemap in a flowchart", within(`treemap-beta\n "${NAME}"\n${parts(1200, (i) => `  "${i}": 1`)}`)],
   ["packet", `packet-beta\n0-63999: "${"&".repeat(20_000)}"`],
+  ["many packets in a flowchart", inTurn(40, () => `packet-beta\n0-6399: "${"&".repeat(1000)}"`)],
   ["zenuml", `zenuml\n"${"&".repeat(20_000)}".a() {\n${parts(450, (i) => ` b${i}()`)}\n}`],
   ["class diagram", `classDiagram\n class \`${"&".repeat(20_000)}\` {\n${parts(2800, (i) => `  +a${i}`)}\n }`],
   ["entities", `erDiagram\n "${"&".repeat(20_000)}" {\n${parts(2200, (i) => `  int a${i}`)}\n }`],

@@ -33,7 +33,7 @@ describe("AT-MRP the repairs of mermaid (5.28.2 (2), INV-135 (2))", () => {
   });
 
   it("AT-MRP-03 should not cut a character of two units in two", () => {
-    for (const start of ["", "a"]) expect(() => encodeURIComponent(shortId(start + "\u{1f600}".repeat(1000)))).not.toThrow(); // Why: It throws for a half of such a character.
+    for (const [start, end] of [["", ""], ["a", ""], ["", "a"]]) expect(() => encodeURIComponent(shortId(start + "\u{1f600}".repeat(1000) + end))).not.toThrow(); // Why: It throws for a half of such a character.
   });
 
   it("AT-MRP-04 should lay a label out once for each width, but again when it holds a formula", () => {

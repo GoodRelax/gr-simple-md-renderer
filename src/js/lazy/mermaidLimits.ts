@@ -20,13 +20,13 @@ type JsonValue = NonNullable<Parameters<typeof json.layout>[0]["root"]>;
 type Outline = NonNullable<typeof handDrawn.outline>;
 
 // Summary: The object shall count what the diagrams of one drawing have used up.
-const spent = { vennParts: 0, laneEdges: 0, handDrawnPx: 0 };
+const spent = { vennParts: 0, laneEdges: 0, handDrawnPx: 0, writtenChars: 0 };
 
 // Why: The kinds are changed in place (applyKindLimits), so their own functions are kept here.
 const UNLIMITED_KINDS = { parseVenn: venn.parse, layoutVenn: venn.layout, parseFlowchart: flowchart.parse, layoutFlowchart: flowchart.layout, parseJson: json.parse, layoutJson: json.layout };
 
 /** @purity non-pure */
-export const resetSpent = () => void Object.assign(spent, { vennParts: 0, laneEdges: 0, handDrawnPx: 0 });
+export const resetSpent = () => void Object.assign(spent, { vennParts: 0, laneEdges: 0, handDrawnPx: 0, writtenChars: 0 });
 
 // Section: the length of the picture
 
@@ -34,7 +34,6 @@ export const resetSpent = () => void Object.assign(spent, { vennParts: 0, laneEd
 type WrittenTree = {
   appendElement(parent: SvgNode, tag: string, attrs?: Readonly<Record<string, unknown>>): SvgNode;
   appendTextNode(parent: SvgNode, text: string): void;
-  appendRaw(parent: SvgNode, markup: string): void;
 };
 
 /**
@@ -46,16 +45,13 @@ export function pictureTooLong(): LimitError {
   return new LimitError("maxOutputLength", maxOutputLength, undefined, `The rendered SVG is longer than the limit of ${maxOutputLength} characters.`);
 }
 
-const writtenLengths = new WeakMap<WrittenTree, number>();
-
 /**
  * @throws {LimitError} the picture is longer than mermaid allows
  * @purity non-pure
  */
-function noteWritten(tree: WrittenTree, length: number) {
-  const whole = (writtenLengths.get(tree) ?? 0) + length;
-  if (whole > resolveLimits().maxOutputLength) throw pictureTooLong();
-  writtenLengths.set(tree, whole);
+function noteWritten(length: number) {
+  spent.writtenChars += length;
+  if (spent.writtenChars > resolveLimits().maxOutputLength) throw pictureTooLong();
 }
 
 /** @purity pure */
@@ -64,27 +60,22 @@ const lengthOfAttributes = (attrs: Readonly<Record<string, unknown>> = {}) => Ob
 /**
  * Summary: The function shall make mermaid count the length of a picture while it writes it.
  * Why: Mermaid looks at the length of the finished picture, and a name that many parts repeat can make hundreds of millions of characters before that.
- * Why: Mermaid has no setting for it; every picture goes through these three methods, because GRSMD has a part that edits the tree (DiagramMath).
+ * Why: Mermaid has no setting for it; every picture goes through these two methods, because GRSMD has a part that edits the tree (DiagramMath). The picture of an inner diagram is written in the same way, once, before it goes into the outer one, so what all of them write is the length of the whole.
  * @purity non-pure
  */
 function limitWriting() {
   const kind = Object.getPrototypeOf(treeWriter().tree) as WrittenTree;
-  const { appendElement, appendTextNode, appendRaw } = kind;
+  const { appendElement, appendTextNode } = kind;
   Object.assign(kind, {
     /** @purity non-pure */
     appendElement(this: WrittenTree, parent: SvgNode, tag: string, attrs?: Readonly<Record<string, unknown>>) {
-      noteWritten(this, tag.length + lengthOfAttributes(attrs));
+      noteWritten(tag.length + lengthOfAttributes(attrs));
       return appendElement.call(this, parent, tag, attrs);
     },
     /** @purity non-pure */
     appendTextNode(this: WrittenTree, parent: SvgNode, text: string) {
-      noteWritten(this, esc(text).length);
+      noteWritten(esc(text).length);
       appendTextNode.call(this, parent, text);
-    },
-    /** @purity non-pure */
-    appendRaw(this: WrittenTree, parent: SvgNode, markup: string) {
-      noteWritten(this, markup.length);
-      appendRaw.call(this, parent, markup);
     },
   } satisfies WrittenTree);
 }
