@@ -145,6 +145,18 @@ test("INV-72 (d-7) should show no backtick when the text between two code spans 
   await expect(cell(page, 1, 0)).toHaveText("ab");
 });
 
+test("INV-72 (d-8) should keep the next cell when a backslash is typed before a pipe in a code span", async ({ page }) => {
+  await openEditMode(page, "| A | B |\n| --- | --- |\n| `ab` | next |\n");
+  const box = await cell(page, 1, 0).locator("code").boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(cell(page, 1, 0)).toHaveClass(/grsmd-cell-editing/);
+  for (const key of ["End", "ArrowLeft"]) await page.keyboard.press(key);
+  await page.keyboard.type("\\|");
+  await page.keyboard.press("Escape");
+  await expect(cell(page, 1, 0)).toHaveText("a\\|b");
+  await expect(cell(page, 1, 1)).toHaveText("next");
+});
+
 test("INV-51 (performance), PRT-X23 should keep each step on a 1,000 x 5 table in 1 MB within 300 ms in Chromium", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "INV-51 is measured in Chrome");
   test.skip(process.env.GRSMD_PERF !== "1", "timing: GRSMD_PERF=1 only");

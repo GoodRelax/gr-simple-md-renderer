@@ -1316,6 +1316,17 @@ describe("AT-TCE-45 (INV-67 (10)) what the user types at the end of a format in 
     expect(tableRaw()).toContain("| **a** https://a.example/?a=1&b=2 ");
   });
 
+  it("AT-TCE-45f should keep the next cell when a backslash is typed before a pipe in a code span", async () => {
+    const td = await open("`a\\|b` c");
+    typeText((td.querySelector("code") as HTMLElement).firstChild as ChildNode, "a\\|b");
+    keydown(td, "Escape");
+    expect(cellEl(1, 0).textContent).toBe("a\\|b c");
+    expect(cellEl(1, 1).textContent).toBe("y");
+    typeText(openCell(1, 1).firstChild as ChildNode, "yy");
+    keydown(cellEl(1, 1), "Escape");
+    expect(tableRaw()).toContain("| a\\\\\\|b c | yy ");
+  });
+
   it("AT-TCE-45d should leave a cell that opened as its text to the user", async () => {
     const td = await open("**x**[^1]");
     typeText(td.firstChild as ChildNode, "**x ** y[^1]");
