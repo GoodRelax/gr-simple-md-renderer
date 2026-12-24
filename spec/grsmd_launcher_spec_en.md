@@ -1,4 +1,4 @@
-**Version:** 20261224T040900Z
+**Version:** 20261224T061807Z
 **Template:** ANMS v0.36
 **Changelog:** [grsmd_launcher_spec_changelog_en.md](grsmd_launcher_spec_changelog_en.md)
 
@@ -127,7 +127,7 @@ The tool `tools/launcherTables.mjs` makes the table from the original `spec/data
 | Key | Term (label) | Definition | Rephrasings to Avoid | Rename History | Ruling Record |
 | --- | --- | --- | --- | --- | --- |
 | launcher | Launcher | The script `launcher/Open-Grsmd.ps1` | — | — | (provisional: OPI-3) |
-| grsmdHtml | GRSMD.html | A GRSMD build (the release `index.html` saved under this name) that the user keeps on the PC (PL-1) | — | — | (provisional: OPI-3) |
+| grsmdHtml | GRSMD.html | A GRSMD build (the file of this name of a release) that the user keeps on the PC (PL-1) | — | — | (provisional: OPI-3) |
 | targetFile | Target file | The file that the user names on the command line | — | — | (provisional: OPI-3) |
 | launchSlot | Launch slot | The HTML comment `<!--grsmd-launch-slot-->` in the `<head>` of the build. The launcher replaces it | — | — | (provisional: OPI-3) |
 | launchBlock | Launch block | `<script type="text/plain" id="grsmd-launch-file" data-name="..." data-path="..." data-grsmd-url="...">...</script>`: the target file's name, full path and bytes, and the URL of `GRSMD.html`, in Base64 (5.3) | — | — | (provisional: OPI-3) |

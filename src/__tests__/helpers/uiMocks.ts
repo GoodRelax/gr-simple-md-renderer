@@ -122,13 +122,14 @@ export function fakeEditServices({ CodeEdit = CodeEditController }: { CodeEdit?:
   };
   const fileAccess = { readFile: vi.fn(), noteFile: vi.fn() };
   const oneSave = new RunOneSave();
-  const dialog = { askOpen: vi.fn(async () => null) };
+  const fileDialog = { askOpen: vi.fn(async () => null), closeOpen: vi.fn() };
   return {
     turn: new EventTurn(),
     fileAccess,
     documents: createDocuments(fileAccess, oneSave),
     saveConflict: conflictByConfirm,
-    createCodeEdit: (host: ConstructorParameters<typeof CodeEditController>[2]) => new CodeEdit(fileAccess as unknown as MarkdownFileAccess, dialog as unknown as CodeFileDialog, host, oneSave),
+    createCodeEdit: (host: ConstructorParameters<typeof CodeEditController>[2]) => new CodeEdit(fileAccess as unknown as MarkdownFileAccess, fileDialog as unknown as CodeFileDialog, host, oneSave),
+    fileDialog,
     createPalette: () => palette as unknown as EditPalette,
     createBlockEdit: () => blockEdit as unknown as BlockEditController,
     palette,

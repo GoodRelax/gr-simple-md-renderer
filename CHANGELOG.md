@@ -18,7 +18,7 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 ### Security
 
 - DOMPurify 3.4.16 -> 3.5.1 (fixes the high severity `npm audit` advisory;
-  still deduped with mermaid's copy).
+  no other package brings its own copy).
 - Privacy: GRSMD and its libraries no longer write text of your document to
   the browser's developer console. Before, a code block in a language GRSMD
   does not know, a code block written as raw HTML, and a formula (also one
@@ -136,7 +136,8 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   press Down in the Find box.
 - Find: in a very long line, the match could stay outside the window at
   the right. The view now moves sideways until the match itself shows.
-- Both run in a worker that the page makes from its own code, so the page's
+- The colors of large code and a search by a regular expression run in a
+  worker that the page makes from its own code, so the page's
   Content-Security-Policy now has `worker-src blob:`. Your document still
   does not leave the page. If a browser refuses the worker, large code shows
   without colors and a regular expression search says that it is not
@@ -196,11 +197,9 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     before, it could stop more than a screen away (in Safari by up to
     1,700 px at line 100,000). The mark stays on the match when you zoom,
     and when Save as gives the file another type.
-  - The toast "Colors are off while editing text over 48 KB." no longer
-    comes for files that never have colors, such as .txt.
-  - Firefox: text over 48 KB has no colors while you edit it, and far
-    along a line wider than about 280,000 px the characters stand off
-    the cursor: 146 px at character 48,000, 330 px at character 59,000.
+  - Firefox: far along a line of a text over 48 KB (which has no colors
+    while you edit it, in every browser) that is wider than about
+    280,000 px, the characters stand off the cursor: 146 px at character 48,000, 330 px at character 59,000.
     This is not new. Up to 48 KB the colors stay and stand at the
     cursor. What you type and save is right. To avoid it, break the
     long line.
@@ -209,9 +208,10 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     50 ms before); Chromium browsers show it faster than before (about
     34 ms before, 7 ms now).
 
-- Switching between Light and Dark (or reloading a file that did not
-  change) no longer makes the page jump while its Mermaid diagrams are
-  drawn again: what you were reading stays where it is the whole time.
+- Switching between Light and Dark (or reloading a file) no longer makes
+  the page jump while its Mermaid diagrams are drawn again: what you were
+  reading stays where it is the whole time. When the file changed, this
+  holds for the first block on the screen that is still in the file.
   Known limit: text right below a PlantUML diagram or an image that is in
   view can still move while that one is loaded again.
 - If the browser fails to draw a change you made (an edit, an inserted
@@ -254,8 +254,6 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   to where it was before you scrolled or followed a link. It now stays.
 - Dragging a diagram that has links no longer follows the link where the drag
   ends.
-- After "Couldn't show the change. Save the file.", the blocks on the screen
-  can be opened again.
 - Index, Find and Spelling: when you went to a heading, a match or a word
   with a very short click (under about 60 ms) while a block with changes was
   open, the view could jump there and then back. It now stays at the place
@@ -283,6 +281,28 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 - A formula with thousands of nested braces no longer turns its whole
   paragraph, list or table into an error. Only the formula shows its
   source in red, as a wrong formula does.
+- When a mistake in GRSMD itself stops what you are doing (typing, applying
+  a block or a cell, Undo, Redo, opening, saving), your text no longer gets
+  lost: it stays in the document or in the open editor, and the unsaved
+  mark stays right. When starting a document, applying a block or a cell or
+  making a PDF stops that way, a toast says "Couldn't do that. Your text is
+  kept."
+- Table cells: typing or pasting over the whole text of a link takes the
+  link off. Before, the first letter could stay in the link.
+- Table cells: a line break at the end of a cell (`<br>`) goes away when you
+  clear the cell or type over its text; before, it stayed.
+- Bold, italic, text color and links work on text right after a backslash;
+  before, nothing happened.
+- Find: replacing one emoji by a regular expression no longer breaks other
+  emoji.
+- Block editing: in the editor of a gap between blocks and of an empty
+  document, Enter after text now inserts a line break (two trailing
+  spaces), as in a paragraph, so the new paragraph shows the break.
+  Headings, code, tables, HTML and math keep a plain new line; the line
+  end spaces get their marks, and the ones that make no line break go on
+  commit. In any block, Enter in a paragraph that starts with a line of
+  only `$` or `$$` (a math block you are typing) now inserts a plain new
+  line, so the closed block shows as math.
 
 ### Changed
 
@@ -353,19 +373,19 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     - A diagram with a mistake says in which line it is, and why.
     - The layout that a text names (`layout: elk`, `swimlane`, `compass`) is
       not used: every diagram has the default layout of its kind.
-    - `npm audit` for the released file has no finding left.
   - A short diagram can no longer stop the page for many seconds: a venn
     diagram has at most 40 sets, unions and texts, a swimlane diagram at
     most 50 edges, and a JSON diagram at most 250 characters on a line
-    outside its value. A diagram over a limit says so. A YAML diagram shows
+    and 2,000 in all outside its value (a YAML diagram: 250 on the line with
+    the word `yaml`). A diagram over a limit says so. A YAML diagram shows
     its aliases (`*name`) without lines to what they name, and very large
     shapes of the hand-drawn look have plain outlines.
   - Code colors are finer in some languages, for example calls in Python
     and options of shell commands. The 36 languages stay the same.
   - `npm audit`: 1 critical and 3 high findings are gone (vite, es-toolkit,
     undici, parse5). The critical one needs a development server that is open
-    to the network; the one of GRSMD listens on localhost only. The 2 low
-    findings below stay.
+    to the network; the one of GRSMD listens on localhost only. The
+    released file has no finding left.
 
 - For developers: `npm run test:perf` runs the timed unit tests alone,
   one file after the other. The e2e tests that failed in Firefox, or on a
@@ -389,7 +409,7 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   kind rule `R3 Comments (Kinds)`, the new English row name. The app does
   not change.
 - Size limit of the built file: gzip 1,510 kB -> 1,610 kB, for the
-  spelling dictionary. The build is now about 1,592 kB gzip (about
+  spelling dictionary. The build was then about 1,592 kB gzip (about
   1,498 kB before).
 - Size limit of the built file: gzip 1,610 kB -> 1,620 kB, for the
   changes still to come before the release. The build was 1,607.66 kB on
@@ -401,8 +421,7 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 - GitHub editing is removed from the code: the release already hid it
   (owner ruling D40), and now its classes, modules, dialogs, styles,
   settings and tests are gone, and the spec keeps only the retired IDs.
-  The save state machine (11-e) has two states again (`idle` and
-  `writingFile`). The page sends nothing to GitHub, as before; the app
+  The page sends nothing to GitHub, as before; the app
   does not change for you.
 - Review standard: the variables that hold the current state of each state
   machine are now named `current...State` (for example
@@ -426,6 +445,40 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   **Light** and **Dark**, on one line, so the two buttons are narrower.
   The keys (`L` / `D`) and what the buttons do stay the same. The help
   and the README use the new names.
+- Review standard: the two middle purity values of `@purity` tags are now
+  `semi-pure-immutable` (reads only immutable state) and
+  `semi-pure-mutable` (reads mutable state), as in gr-sw-maker's review
+  standard at commit `0db4e95`. The classification itself is unchanged, so
+  each old value maps to one new value. The code, the launcher, the spec
+  and the purity checker use the new names, and a new test fails when a
+  tracked text file still holds an old value. The app does not change.
+- Review standard: GRSMD now follows gr-sw-maker's review standard at
+  commit `7015aa4` (version `20261108T161004Z`). The upstream copy
+  `spec/upstream_review_standards_ja.md` is replaced, and the purity test
+  now checks it too. The checklist grows from 70 to 90 rows: it adds 21
+  rows for naming (NDD), design patterns, comments and state machines,
+  and nine of them (the state machine rows) replace the old single state
+  machine row. Requirements notation (EARS) is now a MUST
+  row. The spec, the test spec and the review standard now use the
+  upstream's Japanese word for "state machine", and spec
+  11-b names the spec's state transition table as the source of truth for
+  each diagram. The app does not change.
+- Review standard: a new test (`commentKinds.test.js`, spec 5.16.3) checks
+  the comments in `src/`, `tools/` and `e2e/` against the R3 comment
+  rules: each comment starts with a kind (`Why:`, `Spec:`, `Summary:`,
+  `Temporary:` and the others), is ASCII, cites only spec IDs that exist,
+  keeps a `Summary` short, and gives each `Temporary` an `Until:`. Older
+  comments are fixed when a change touches them, so the test keeps a
+  per-file count of today's misses: it fails when a count grows, and
+  when a count drops until the change that fixed the comments lowers the
+  count too. The app does not change.
+
+## [Unreleased] - 2026-11-01
+
+The version that is on GitHub Pages since 2026-11-01.
+
+### Changed
+
 - License: GRSMD is now licensed under the Apache License 2.0 (it was
   the MIT License). `LICENSE` holds the full text, and a new `NOTICE`
   file names the copyright holder. The built file's notices comment now
@@ -583,33 +636,6 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 - Tables: a short cell's text now starts at the top of its row, level with
   the first line of a long cell beside it (it was centred up and down).
   The side alignment still follows the table's delimiter row.
-- Review standard: the two middle purity values of `@purity` tags are now
-  `semi-pure-immutable` (reads only immutable state) and
-  `semi-pure-mutable` (reads mutable state), as in gr-sw-maker's review
-  standard at commit `0db4e95`. The classification itself is unchanged, so
-  each old value maps to one new value. The code, the launcher, the spec
-  and the purity checker use the new names, and a new test fails when a
-  tracked text file still holds an old value. The app does not change.
-- Review standard: GRSMD now follows gr-sw-maker's review standard at
-  commit `7015aa4` (version `20261108T161004Z`). The upstream copy
-  `spec/upstream_review_standards_ja.md` is replaced, and the purity test
-  now checks it too. The checklist grows from 70 to 90 rows: it adds 21
-  rows for naming (NDD), design patterns, comments and state machines,
-  and nine of them (the state machine rows) replace the old single state
-  machine row. Requirements notation (EARS) is now a MUST
-  row. The spec, the test spec and the review standard now use the
-  upstream's Japanese word for "state machine", and spec
-  11-b names the spec's state transition table as the source of truth for
-  each diagram. The app does not change.
-- Review standard: a new test (`commentKinds.test.js`, spec 5.16.3) checks
-  the comments in `src/`, `tools/` and `e2e/` against the R3 comment
-  rules: each comment starts with a kind (`Why:`, `Spec:`, `Summary:`,
-  `Temporary:` and the others), is ASCII, cites only spec IDs that exist,
-  keeps a `Summary` short, and gives each `Temporary` an `Until:`. Older
-  comments are fixed when a change touches them, so the test keeps a
-  per-file count of today's misses: it fails when a count grows, and
-  when a count drops until the change that fixed the comments lowers the
-  count too. The app does not change.
 
 ### Added
 
@@ -649,19 +675,17 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 - Edit files other than `.md` in the code view: **Edit** (or `e`) turns
   the whole file into one editor, with colors and line numbers and no
-  wrapping. While you type, the lines you change keep their colors; 0.2 s
-  after you stop typing, the whole file is colored again and the line
-  numbers, Search's marks and the unsaved mark follow, so a key does no
-  work on the whole file (GRSMD's own work per key stays under 4 ms in
-  the median).
-  Tab, Shift+Tab, Undo, Redo, a
+  wrapping. While you type, the text shows without colors; 0.2 s after you
+  stop typing, the colors, the line numbers, Search's marks and the unsaved
+  mark follow, so a key does no work on the whole file (GRSMD's own work
+  per key stays under 4 ms in the median). Tab, Shift+Tab, Undo, Redo, a
   replace and a fold rewrite only the lines they change. A file over
   48 KB has no colors while you edit it. Files up to the 5 MB load limit
   can be edited; starting to edit a file of 200 KB or more shows a toast
   once that showing and editing it may take time (owner ruling NE-32); the
   help's Code view line says so too.
   The edit palette then shows only
-  the grip, Save, Save as, Undo, Redo and Search. Tab / Shift+Tab indent
+  the grip, Save, Save as, Undo, Redo and Find. Tab / Shift+Tab indent
   or outdent the selected lines by the file's own indent, Enter keeps the
   line's indent, and Esc leaves the editor (edit mode stays until **Edit**
   or `e`). Undo and Redo are GRSMD's own, up to 30 steps: a step ends when
@@ -702,7 +726,7 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   not break the run) (owner rulings NE-9, NE-20). While a code file is
   edited, Search finds the editor's text and can replace one match or all
   of them (one Undo each).
-- Search: a **Search** button right of Index (or the `f` key; in edit mode
+- Search: a **Find** button right of Index (or the `f` key; in edit mode
   also `Ctrl+F` / `Cmd+F`) shows a search box above the Index. It finds text
   in the Markdown source (in the code view, the file), including diagram and
   math source; `Aa` matches case and `.*` takes a regular expression (it is
@@ -720,7 +744,7 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   elsewhere `Esc` hides the edit palette first, then Search, then the Index.
   Nothing of it is stored or printed. The help says so in both languages.
 - Index: an **Index** button, the first of the top bar's buttons (left of
-  Search and Render Light), or the `i` key, shows the
+  Find and Render Light), or the `i` key, shows the
   document's headings (h1 to h6) in a panel floating at the right edge of the
   Markdown view, under the top bar. Its ground lets 25 % of the text behind
   show through, and the panel scrolls by itself. Press a heading to bring it
@@ -873,14 +897,6 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 - A long HTML block with many `<` and no `>` after them no longer makes
   opening or editing the document slow (600 KB took 16 s). The tags are
   now looked for only up to the last `>`, with the same result.
-- Block editing: in the editor of a gap between blocks and of an empty
-  document, Enter after text now inserts a line break (two trailing
-  spaces), as in a paragraph, so the new paragraph shows the break.
-  Headings, code, tables, HTML and math keep a plain new line; the line
-  end spaces get their marks, and the ones that make no line break go on
-  commit. In any block, Enter in a paragraph that starts with a line of
-  only `$` or `$$` (a math block you are typing) now inserts a plain new
-  line, so the closed block shows as math.
 
 ### Known issues
 

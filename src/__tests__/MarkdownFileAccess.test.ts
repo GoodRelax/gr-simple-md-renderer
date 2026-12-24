@@ -87,12 +87,11 @@ describe("MarkdownFileAccess (Adapter: local file read/write, no network)", () =
     expect(localStorage.length).toBe(storedBefore);
   });
 
-  it("AT-FA-04 should return the first bytes (with BOM), the decoded text and lastModified from readFile", async () => {
+  it("AT-FA-04 should return the bytes (with BOM) and lastModified from readFile", async () => {
     const bytes = withBom(toCrlf("# A\nb\n"));
     const handle = fakeFileHandle({ content: [bytes], lastModified: 4242 });
     const loaded = await new MarkdownFileAccess(window).readFile(handle);
-    expect([...loaded.bytesHead]).toEqual([0xef, 0xbb, 0xbf]);
-    expect(loaded.text).toBe("# A\r\nb\r\n");
+    expect([...loaded.bytes]).toEqual([...bytes]);
     expect(loaded.lastModified).toBe(4242);
   });
 

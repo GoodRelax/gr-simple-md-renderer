@@ -248,6 +248,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
   turn,
   spelling,
   documents,
+  fileDialog: codeFileDialog, // Spec: INV-89 (10).
   grsmdUrl: boot.grsmdUrl,
   // Spec: INV-111.
   saveConflict: new SaveConflictDialog(byId("saveConflictModal"), CONFIG.messages.edit.saveConflict),

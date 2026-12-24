@@ -20,7 +20,7 @@ export interface FileAccessPort {
   canWriteInPlace(): boolean;
   noteFile(fileHandle: FileSystemFileHandle | null): void;
   getFile(fileHandle: FileSystemFileHandle): Promise<File>;
-  readFile(fileHandle: FileSystemFileHandle, check?: (file: File) => void): Promise<{ bytes: Uint8Array; bytesHead: Uint8Array; text: string; lastModified: number }>;
+  readFile(fileHandle: FileSystemFileHandle, check?: (file: File) => void): Promise<{ bytes: Uint8Array; lastModified: number }>;
   writeFile(fileHandle: FileSystemFileHandle, data: string): Promise<number | null>;
   startPermissionRequest(fileHandle: FileSystemFileHandle): Promise<string>;
   startSavePicker(suggestedName: string): Promise<FileSystemFileHandle>;
@@ -38,11 +38,15 @@ export type SaveRequest = {
   confirmer: OverwriteConfirmPort;
 };
 
+/** Summary: The type shall be the download that a toast offers when the save dialog ended with AbortError (INV-108), with isMadeUtf8 for a file read in another encoding that it writes in UTF-8. */
+export type DownloadOffer = { fileName: string; start: () => void; isMadeUtf8?: boolean };
+
 export type SaveOutcome = {
   status: "saved" | "downloadStarted" | "canceled" | "failed";
   documentId: number;
   session: DocumentSession;
   location: DocumentLocation;
   message: string | null;
-  downloadOffer?: { fileName: string; start: () => void };
+  isMadeUtf8?: boolean;
+  downloadOffer?: DownloadOffer;
 };

@@ -12,6 +12,7 @@ import type EventTurn from "./EventTurn.ts";
 import type { WorkFailed } from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
+import type { DownloadOffer } from "../savingPorts.ts";
 import type TopEditor from "./TopEditor.ts";
 
 /** Summary: The type shall hold what UIController hands to the page's side of a save. */
@@ -118,6 +119,7 @@ export default class DocumentSaving {
       // Spec: INV-56.
       // Summary: In step (0), when #editor is about to be taken in, Cancel shall start nothing.
       confirmStart: () => this.parts.topEditor.confirmTypedText(),
+      confirmLossyWrite: () => this.confirmLossyWrite(),
       /** @purity non-pure */
       commitEdits: (then: () => void, failed: WorkFailed) =>
         this.parts.blockEdit.dispatch("commitRequested", null, () => this.parts.takeTypedText(then), failed),
@@ -131,6 +133,7 @@ export default class DocumentSaving {
       onFinished: this.parts.turn.entry((result: SaveResult) => {
         const errors = attemptEach([
           () => result.message && this.parts.toast(result.message),
+          () => result.isMadeUtf8 && this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8), // Spec: INV-89 (10).
           () => result.downloadOffer && this.offerDownload(result.downloadOffer), // Spec: INV-108.
           () => this.parts.refreshDirtyMark(), // Why: A save that failed committed the open edits before it, so the mark may be old then too.
         ]);
@@ -144,14 +147,24 @@ export default class DocumentSaving {
    * Why: The save dialog ended with AbortError (a cancel, or a save the browser did not write), so the toast offers the same file as a download, and its button press starts it (still unsaved).
    * @purity non-pure
    */
-  offerDownload(offer: { fileName: string; start: () => void }) {
+  offerDownload(offer: DownloadOffer) {
     const messages = CONFIG.messages.edit;
     /** @purity non-pure */
     const download = this.parts.turn.entry(() => {
       offer.start();
       this.parts.toast(messages.downloadStarted(offer.fileName));
+      if (offer.isMadeUtf8) this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8); // Spec: INV-89 (10).
     });
     showActionToast(messages.saveAborted, messages.saveAbortedDownload, download, CONFIG.edit.saveAbortedToastMs);
+  }
+
+  /**
+   * Spec: INV-89 (11).
+   * Summary: The method shall ask whether a save may write over a file whose text could not be read whole.
+   * @purity non-pure
+   */
+  confirmLossyWrite(): boolean {
+    return window.confirm(CONFIG.messages.edit.lossyWrite);
   }
 
   /**

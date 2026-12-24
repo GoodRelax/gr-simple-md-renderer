@@ -38,7 +38,7 @@ let dialog: Mocked<Pick<CodeFileDialog, "askOpen" | "askSaveEncoding" | "askSave
 let host: Record<
   "toast" | "offerDownload" | "codeFileSaved" | "codeEditModeChanged" | "showCodeText" | "codeTextChanged" | "codeTextSettled",
   Mock
-> & { turn: EventTurn; openFind: Mock<() => void>; confirmOverwrite: Mock<() => Promise<boolean>>; reopenAsMarkdown: Mock<(file: File, fileHandle: FileSystemFileHandle) => Promise<void>> };
+> & { turn: EventTurn; openFind: Mock<() => void>; confirmOverwrite: Mock<() => Promise<boolean>>; confirmLossyWrite: Mock<() => boolean>; reopenAsMarkdown: Mock<(file: File, fileHandle: FileSystemFileHandle) => Promise<void>> };
 let ctrl: CodeEditController;
 const turn = new EventTurn();
 

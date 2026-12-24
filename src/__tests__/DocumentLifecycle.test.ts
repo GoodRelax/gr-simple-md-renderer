@@ -4,7 +4,7 @@ import RunOneSave from "../js/classes/RunOneSave.ts";
 import SaveDocument from "../js/classes/SaveDocument.ts";
 import SaveDocumentAs from "../js/classes/SaveDocumentAs.ts";
 import { CONFIG } from "../js/config.ts";
-import { fakeFileAccess, fakeFileHandle, deferred, domError } from "./helpers/fakeFs.ts";
+import { fakeFileAccess, fakeFileHandle, loadedMarkdown, deferred, domError } from "./helpers/fakeFs.ts";
 import DocumentSession from "../js/classes/DocumentSession.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
 import type MarkdownFileAccess from "../js/classes/MarkdownFileAccess.ts";
@@ -16,7 +16,6 @@ import type { DiskTarget } from "../js/savingPorts.ts";
 
 const M = CONFIG.messages.edit;
 const NAME = CONFIG.edit.defaultFileName;
-const BOM_BYTES = new Uint8Array([0xef, 0xbb, 0xbf]);
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
 afterEach(() => {
@@ -51,6 +50,7 @@ function fakeSteps(documents: DocumentLifecycle, calls: string[], { confirm = tr
   return {
     getDocumentId: () => documents.session?.documentId ?? null,
     confirmStart: vi.fn(() => (calls.push("confirmStart"), confirm)),
+    confirmLossyWrite: vi.fn(() => true),
     commitEdits: vi.fn((then: () => void) => {
       calls.push("commitEdits");
       then();
@@ -63,9 +63,7 @@ function fakeSteps(documents: DocumentLifecycle, calls: string[], { confirm = tr
   };
 }
 
-function loaded(text: string, { bom = false, lastModified = 7000 } = {}) {
-  return { bytesHead: bom ? BOM_BYTES : new Uint8Array([35, 32, 65]), text, lastModified };
-}
+const loaded = (text: string, { bom = false, lastModified = 7000 } = {}) => loadedMarkdown(text, { hasBom: bom, lastModified });
 
 describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
   it("AT-DLC-01 should have no session and no target, be idle, and give the default name when new", () => {
@@ -79,10 +77,10 @@ describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
     expect(documents.isBodyChanged("anything")).toBe(false);
   });
 
-  it("AT-DLC-02 should take the text of a dropped .md from fromFileText (wrapper, line ending, BOM), and the file's name and handle", () => {
+  it("AT-DLC-02 should take the text of a dropped .md from fromFile (wrapper, line ending, BOM), and the file's name and handle", () => {
     const { documents } = setup();
     const handle = fakeFileHandle({ name: "a.md" });
-    documents.takeDocument(documents.documentOfFile("```markdown\r\n# A\r\n```", true, 5000, "a.md", handle));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("```markdown\r\n# A\r\n```", { hasBom: true, lastModified: 5000 }), "a.md", handle));
     const s = documents.session as DocumentSession;
     expect(s.getBaselineBodyText()).toBe("# A");
     expect(s.wrapperPrefix).toBe("```markdown\n");
@@ -98,7 +96,7 @@ describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
 
   it("AT-DLC-03 should make a new session at Reload (BOM and line ending read again), with the same target value", () => {
     const { documents } = setup();
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" })));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle({ name: "a.md" })));
     const location = documents.location;
     const oldId = (documents.session as DocumentSession).documentId;
     documents.takeDocument(documents.documentOfReload(loaded("# B\r\n", { bom: true, lastModified: 7000 })));
@@ -112,7 +110,7 @@ describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
 
   it("AT-DLC-04 should take a paste, an initial render and an empty document from fromPastedText, with no target", () => {
     const { documents } = setup();
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", null));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", null));
     documents.takeDocument(documents.documentOfPaste("# P\n"));
     expect((documents.session as DocumentSession).getBaselineBodyText()).toBe("# P\n");
     expect((documents.session as DocumentSession).lineEnding).toBe("\n");
@@ -126,7 +124,7 @@ describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
 
   it("AT-DLC-05 should have no session and no target, and no change, after Clear or a drop that is no .md", () => {
     const { documents } = setup();
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", null));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", null));
     documents.takeDocument(null);
     expect(documents.session).toBeNull();
     expect(documents.location).toBeNull();
@@ -138,7 +136,7 @@ describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
     const ids = [];
     documents.takeDocument(documents.documentOfPaste("a"));
     ids.push((documents.session as DocumentSession).documentId);
-    documents.takeDocument(documents.documentOfFile("b", false, 1, "b.md", null));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("b", { lastModified: 1 }), "b.md", null));
     ids.push((documents.session as DocumentSession).documentId);
     documents.takeDocument(documents.documentOfReload(loaded("c")));
     ids.push((documents.session as DocumentSession).documentId);
@@ -153,17 +151,17 @@ describe("AT-DLC Reload: reloadTarget / readFile / isStale (INV-21 Reload order:
   it("AT-DLC-07 should give null in reloadTarget without a target or its handle, and else the target and the session", () => {
     const { documents } = setup();
     expect(documents.reloadTarget()).toBeNull();
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1, "a.md", null));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { lastModified: 1 }), "a.md", null));
     expect(documents.reloadTarget()).toBeNull();
     const handle = fakeFileHandle({ name: "b.md" });
-    documents.takeDocument(documents.documentOfFile("# B\n", false, 1, "b.md", handle));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# B\n", { lastModified: 1 }), "b.md", handle));
     expect(documents.reloadTarget()).toEqual({ location: documents.location, session: documents.session });
     expect((documents.reloadTarget() as ReloadTarget).location.fileHandle).toBe(handle);
   });
 
   it("AT-DLC-08 (INV-18) should return the file access's promise from readFile as it is, with the open check passed on, and reject it at a read error while the session stays", async () => {
     const { access, documents } = setup();
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1, "a.md", fakeFileHandle({ getFileError: domError("NotReadableError") })));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { lastModified: 1 }), "a.md", fakeFileHandle({ getFileError: domError("NotReadableError") })));
     const session = documents.session;
     const gate = deferred<Awaited<ReturnType<MarkdownFileAccess["readFile"]>>>();
     const spy = vi.spyOn(access, "readFile").mockReturnValue(gate.promise);
@@ -176,14 +174,14 @@ describe("AT-DLC Reload: reloadTarget / readFile / isStale (INV-21 Reload order:
     expect(documents.session).toBe(session);
   });
 
-  it("AT-DLC-09 should read the file's bytes, text and time, be not stale when nothing changed, and replace nothing yet", async () => {
+  it("AT-DLC-09 should read the file's bytes and time, be not stale when nothing changed, and replace nothing yet", async () => {
     const { documents } = setup();
     const handle = fakeFileHandle({ content: ["# New\n"], lastModified: 9000 });
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1, "a.md", handle));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { lastModified: 1 }), "a.md", handle));
     const session = documents.session;
     const target = documents.reloadTarget() as ReloadTarget;
     const read = await documents.readFile(target);
-    expect(read.text).toBe("# New\n");
+    expect(new TextDecoder().decode(read.bytes)).toBe("# New\n");
     expect(read.lastModified).toBe(9000);
     expect(documents.isStale(target)).toBe(false);
     expect(documents.session).toBe(session);
@@ -192,7 +190,7 @@ describe("AT-DLC Reload: reloadTarget / readFile / isStale (INV-21 Reload order:
   it.each([
     ["the document was rebuilt", (d: DocumentLifecycle) => d.takeDocument(d.documentOfPaste("# P\n"))],
     ["the document was cleared", (d: DocumentLifecycle) => d.takeDocument(null)],
-    ["another file was dropped", (d: DocumentLifecycle) => d.takeDocument(d.documentOfFile("# B\n", false, 1, "b.md", fakeFileHandle()))],
+    ["another file was dropped", (d: DocumentLifecycle) => d.takeDocument(d.documentOfFile(loadedMarkdown("# B\n", { lastModified: 1 }), "b.md", fakeFileHandle()))],
     ["another Reload finished (same target, new id)", (d: DocumentLifecycle) => d.takeDocument(d.documentOfReload(loaded("# R\n")))],
     [
       "a Save finished in the same file",
@@ -211,7 +209,7 @@ describe("AT-DLC Reload: reloadTarget / readFile / isStale (INV-21 Reload order:
     ],
   ] as [name: string, change: (d: DocumentLifecycle, oneSave: RunOneSave) => void][])("AT-DLC-10 should be stale when %s while the file was read", async (_name, change) => {
     const { access, documents, oneSave } = setup();
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1, "a.md", fakeFileHandle()));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { lastModified: 1 }), "a.md", fakeFileHandle()));
     const gate = deferred<Awaited<ReturnType<MarkdownFileAccess["readFile"]>>>();
     vi.spyOn(access, "readFile").mockReturnValue(gate.promise);
     const target = documents.reloadTarget() as ReloadTarget;
@@ -226,7 +224,7 @@ describe("AT-DLC Reload: reloadTarget / readFile / isStale (INV-21 Reload order:
 describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
   it("AT-DLC-11 should run confirmStart -> permission -> commitEdits -> getBody -> execute synchronously at Save with a target", () => {
     const { access, documents } = setup({ permission: new Promise(() => {}) });
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" })));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle({ name: "a.md" })));
     const execute = vi.spyOn(documents.saveDocument, "execute").mockImplementation(() => (access.calls.push("execute"), new Promise(() => {})));
     const steps = fakeSteps(documents, access.calls);
     void documents.save("saveRequested", steps);
@@ -243,7 +241,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
   it.each(["saveRequested", "saveAsRequested"] as const)("AT-DLC-37 (INV-44 (8)) should start no access and write nothing at %s when UTF-8 cannot hold the body, and tell its lines", async (event) => {
     const body = "# A\n\nx\ud83d\n";
     const { access, documents } = setup();
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" })));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle({ name: "a.md" })));
     const steps = fakeSteps(documents, access.calls, { body });
     await documents.save(event, steps);
     expect(access.calls).toEqual(["confirmStart", "commitEdits", "getBody"]);
@@ -253,7 +251,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
 
   it("AT-DLC-38 (INV-44 (8)) should start the access after the commit, still in the press, when the open edit takes the lone surrogate away", () => {
     const { access, documents } = setup({ permission: new Promise(() => {}) });
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" })));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle({ name: "a.md" })));
     const steps = { ...fakeSteps(documents, access.calls), textsToSave: () => ["x\ud83d", "x"] };
     void documents.save("saveRequested", steps);
     expect(access.calls).toEqual(["confirmStart", "commitEdits", "getBody", "startPermissionRequest"]);
@@ -279,7 +277,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(execute.mock.calls[0][0].location.fileHandle).toBeNull();
 
     const other = setup({ picker: new Promise(() => {}) });
-    other.documents.takeDocument(other.documents.documentOfFile("# A\n", false, 1, "a.md", fakeFileHandle({ name: "a.md" })));
+    other.documents.takeDocument(other.documents.documentOfFile(loadedMarkdown("# A\n", { lastModified: 1 }), "a.md", fakeFileHandle({ name: "a.md" })));
     const executeAs = vi.spyOn(other.documents.saveDocumentAs, "execute").mockReturnValue(new Promise(() => {}));
     void other.documents.save("saveAsRequested", fakeSteps(other.documents, other.access.calls));
     expect(other.access.calls).toEqual(["confirmStart", "startSavePicker:a.md", "commitEdits", "getBody"]);
@@ -301,7 +299,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     const steps = fakeSteps(documents, access.calls);
     void documents.save("saveRequested", steps);
     expect(access.calls).toEqual([]);
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1, "a.md", fakeFileHandle()));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { lastModified: 1 }), "a.md", fakeFileHandle()));
     vi.spyOn(documents.saveDocument, "execute").mockReturnValue(new Promise(() => {}));
     void documents.save("saveRequested", fakeSteps(documents, access.calls));
     access.calls.length = 0;
@@ -313,7 +311,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
 
   it("AT-DLC-15 should start nothing and stay idle when confirmStart is false (INV-56 Cancel)", async () => {
     const { access, documents } = setup();
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1, "a.md", fakeFileHandle()));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { lastModified: 1 }), "a.md", fakeFileHandle()));
     const steps = fakeSteps(documents, access.calls, { confirm: false });
     await documents.save("saveRequested", steps);
     expect(access.calls).toEqual(["confirmStart"]);
@@ -324,7 +322,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
   it("AT-DLC-16 should take the new session and target for the same document when saved, and call onFinished(isApplied, Saved)", async () => {
     const { access, documents } = setup({ lastModified: 1000, writtenLastModified: 2000 });
     const handle = fakeFileHandle({ name: "a.md", calls: access.calls });
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", handle));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", handle));
     const id = (documents.session as DocumentSession).documentId;
     const location = documents.location;
     const steps = fakeSteps(documents, access.calls, { body: "# A2\n" });
@@ -349,7 +347,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
   it("AT-DLC-18 (INV-54) should change nothing at the outcome of another document, but still tell it", async () => {
     const permission = deferred<string>();
     const { access, documents } = setup({ permission: permission.promise });
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" })));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle({ name: "a.md" })));
     const steps = fakeSteps(documents, access.calls);
     const saving = documents.save("saveRequested", steps);
     // Why: The document is rebuilt meanwhile, which the UI refuses while writing (white box here).
@@ -365,7 +363,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
   it("AT-DLC-19 should end as failed with saveFailed and go back to idle when a use case throws", async () => {
     const { access, documents } = setup();
     vi.spyOn(console, "error").mockImplementation(() => {});
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle()));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle()));
     const session = documents.session;
     vi.spyOn(documents.saveDocument, "execute").mockRejectedValue(new Error("boom"));
     const steps = fakeSteps(documents, access.calls);
@@ -392,7 +390,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
   it("AT-DLC-24 (INV-108) should end as canceled without a download offer when the overwrite question is answered Cancel", async () => {
     const { access, documents } = setup();
     const changed = fakeFileHandle({ name: "doc.md", content: ["# Changed in another app\n"], lastModified: 5000 });
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "doc.md", changed, null, utf8("# A\n")));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { bytes: utf8("# A\n") }), "doc.md", changed));
     const steps = fakeSteps(documents, access.calls);
     steps.confirmer.confirmOverwrite.mockResolvedValue(false);
     await documents.save("saveRequested", steps);
@@ -413,10 +411,10 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
   it("AT-DLC-23 (INV-79) should note a dropped .md file for the folder of the next save dialog", () => {
     const { access, documents } = setup();
     const handle = fakeFileHandle({ name: "dropped.md" });
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1, "dropped.md", handle));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { lastModified: 1 }), "dropped.md", handle));
     documents.noteFile();
     expect(access.noted).toEqual([handle]);
-    documents.takeDocument(documents.documentOfFile("# B\n", false, 1, "pasted.md", null)); // Why: noteFile ignores null.
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# B\n", { lastModified: 1 }), "pasted.md", null)); // Why: noteFile ignores null.
     documents.noteFile();
     expect(access.noted).toEqual([handle, null]);
   });
@@ -432,7 +430,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
 
   it("AT-DLC-28 (11-e) should stay in preparing up to the text that is written, so that a press in a step before starts nothing", () => {
     const { access, documents } = setup({ permission: new Promise(() => {}) });
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" })));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle({ name: "a.md" })));
     const execute = vi.spyOn(documents.saveDocument, "execute").mockReturnValue(new Promise(() => {}));
     const seen: string[] = [];
     const steps = fakeSteps(documents, access.calls);
@@ -456,7 +454,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
   it.each(["confirmStart", "commitEdits", "getBody"] as const)("AT-DLC-29 (11-e) should write nothing, tell and log saveFailed, and let the next save work when %s throws while the save is prepared", async (step) => {
     const { access, documents } = setup();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" })));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle({ name: "a.md" })));
     const session = documents.session as DocumentSession;
     const steps = fakeSteps(documents, access.calls);
     steps[step].mockImplementation(() => {
@@ -496,7 +494,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
 
   it.each(["saveRequested", "saveAsRequested"] as const)("AT-DLC-31 (INV-24) should tell Saved, leave the document unsaved and log the error when a step after the written file throws, for %s", async (event) => {
     const { access, documents } = setup();
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" })));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle({ name: "a.md" })));
     const session = documents.session as DocumentSession;
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(Object.getPrototypeOf(session) as DocumentSession, "withSaved").mockImplementation(() => {
@@ -512,7 +510,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
 
   it.each(["saveRequested", "saveAsRequested"] as const)("AT-DLC-35 (INV-24 (2)) should take the written file as the base of the next checks when the written text could not be the base, so that the next save asks nothing, after %s", async (event) => {
     const { access, documents } = setup({ picker: Promise.resolve(fakeFileHandle({ name: "picked.md" })) });
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md", content: ["# A\n"] }), null, utf8("# A\n")));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { bytes: utf8("# A\n") }), "a.md", fakeFileHandle({ name: "a.md", content: ["# A\n"] })));
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(Object.getPrototypeOf(documents.session) as DocumentSession, "withSaved").mockImplementationOnce(() => {
       throw new RangeError("the text of the document");
@@ -535,7 +533,7 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     ["the written file could not be the base", (fail: () => never) => vi.spyOn(DocumentSession.prototype, "withWrittenFile").mockImplementationOnce(fail)],
   ])("AT-DLC-36 (INV-24 (2-b), INV-111 (3-b)) should tell at the next save that the file cannot be checked, not that another app wrote it, when %s", async (_name, breakIt) => {
     const { access, documents } = setup();
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md", content: ["# A\n"] }), null, utf8("# A\n")));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { bytes: utf8("# A\n") }), "a.md", fakeFileHandle({ name: "a.md", content: ["# A\n"] })));
     vi.spyOn(console, "error").mockImplementation(() => {});
     const breaking = breakIt(() => {
       throw new RangeError("the text of the document");
@@ -557,7 +555,7 @@ describe("AT-DLC-34 an end of a save that throws (11-e, INV-54)", () => {
   it.each(["saveRequested", "saveAsRequested"] as const)("AT-DLC-34 should end the save, tell that the file was written, leave the document unsaved, and let the next Save work at %s", async (event) => {
     const { access, documents } = setup();
     vi.spyOn(console, "error").mockImplementation(() => {});
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" })));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle({ name: "a.md" })));
     const steps = fakeSteps(documents, access.calls);
     vi.spyOn(documents, "finishSave").mockImplementationOnce(() => {
       throw new RangeError("mistake in the program");
@@ -569,13 +567,25 @@ describe("AT-DLC-34 an end of a save that throws (11-e, INV-54)", () => {
     await documents.save(event, steps);
     expect(steps.onFinished.mock.calls[1][0].isApplied).toBe(true);
   });
+
+  it("AT-DLC-34b (INV-89 (10-f)) should tell too that a file read in another encoding was written in UTF-8", async () => {
+    const { access, documents } = setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { encoding: "shift_jis" }), "a.md", fakeFileHandle({ name: "a.md" })));
+    const steps = fakeSteps(documents, access.calls);
+    vi.spyOn(documents, "finishSave").mockImplementationOnce(() => {
+      throw new RangeError("mistake in the program");
+    });
+    await documents.save("saveRequested", steps);
+    expect(steps.onFinished.mock.calls).toEqual([[{ isApplied: false, message: M.saved("a.md"), isMadeUtf8: true }]]);
+  });
 });
 
 describe("AT-DLC-32 a body of another document (INV-55)", () => {
   it.each(["saveRequested", "saveAsRequested"] as const)("AT-DLC-32 should write nothing at %s and end as failed, and save again once the body is the session's", async (event) => {
     const { access, documents } = setup();
     vi.spyOn(console, "error").mockImplementation(() => {});
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" })));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle({ name: "a.md" })));
     const steps = fakeSteps(documents, access.calls);
     await documents.save(event, { ...steps, getDocumentId: () => null });
     expect([access.writes, steps.onFinished.mock.calls, documents.currentSaveOperationState]).toEqual([[], [[{ isApplied: false, message: M.saveFailed }]], "idle"]);
@@ -585,9 +595,9 @@ describe("AT-DLC-32 a body of another document (INV-55)", () => {
 
   it("AT-DLC-33 (5.14.11) should change neither the session nor the target before takeDocument", () => {
     const { documents } = setup();
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md" })));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle({ name: "a.md" })));
     const { session, location } = documents;
-    documents.documentOfFile("# B\n", false, 1000, "b.md", null);
+    documents.documentOfFile(loadedMarkdown("# B\n"), "b.md", null);
     documents.documentOfReload(loaded("# C\n"));
     documents.documentOfPaste("# D\n");
     expect([documents.session === session, documents.location === location]).toEqual([true, true]);
@@ -599,7 +609,7 @@ describe("AT-DLC-25..27 the baseline bytes of the file (INV-111, INV-112)", () =
     const { documents } = setup();
     const handle = fakeFileHandle({ name: "a.md" });
     const bytes = utf8("# A\n");
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", handle, null, bytes));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { bytes }), "a.md", handle));
     expect((documents.session as DocumentSession).baselineFileBytes).toBe(bytes);
     expect(documents.diskCheckTarget()).toEqual({ fileHandle: handle, baselineBytes: bytes });
     const reread = utf8("# B\n");
@@ -611,11 +621,11 @@ describe("AT-DLC-25..27 the baseline bytes of the file (INV-111, INV-112)", () =
   it("AT-DLC-27 should give no disk target without a handle, without baseline bytes, or while saving", () => {
     const { documents, oneSave } = setup();
     expect(documents.diskCheckTarget()).toBeNull();
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", null, null, utf8("# A\n")));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { bytes: utf8("# A\n") }), "a.md", null));
     expect(documents.diskCheckTarget()).toBeNull();
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle()));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle()));
     expect(documents.diskCheckTarget()).toBeNull();
-    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle(), null, utf8("# A\n")));
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { bytes: utf8("# A\n") }), "a.md", fakeFileHandle()));
     startWriting(oneSave);
     expect(documents.diskCheckTarget()).toBeNull();
   });

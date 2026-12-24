@@ -1,8 +1,9 @@
 import { CONFIG } from "../config.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "../earlyInput.ts";
+import { readMarkdown } from "../fileDecoding.ts";
 import { checkFileToOpen, checkTextToOpen } from "../fileOpenChecks.ts";
 import { countHiddenRuns } from "../hiddenChars.ts";
-import { hasUtf8Bom, normalizeLineEndings, splitMarkdownWrapper } from "../textTransforms.ts";
+import { normalizeLineEndings, splitMarkdownWrapper } from "../textTransforms.ts";
 import { systemTheme } from "../utils.ts";
 import FileRefusal from "./FileRefusal.ts";
 import type ApplicationState from "./ApplicationState.ts";
@@ -13,12 +14,14 @@ import type { CodeFilePlace, CodeReloadReader, NewCodeDocument } from "./CodeEdi
 import type DocumentChange from "./DocumentChange.ts";
 import type DocumentLifecycle from "./DocumentLifecycle.ts";
 import type { OpenedDocument } from "./DocumentLifecycle.ts";
+import type { LoadedMarkdown } from "./DocumentSession.ts";
 import type EventTurn from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
 import type TopEditor from "./TopEditor.ts";
 import type UnsavedMark from "./UnsavedMark.ts";
 import type ViewModeChrome from "./ViewModeChrome.ts";
+import type { FileDialog } from "../fileDecoding.ts";
 import type { CodeViewMeta } from "../renderingPorts.ts";
 
 /** Summary: The type shall hold what UIController hands to the opening of documents. */
@@ -33,6 +36,7 @@ type OpeningParts = {
   topEditor: TopEditor;
   chrome: ViewModeChrome;
   unsavedMark: UnsavedMark;
+  fileDialog: FileDialog;
   toast: (message: string) => void;
 };
 
@@ -84,16 +88,19 @@ export default class DocumentOpening {
       this.parts.toast(msg);
       return;
     }
-    let loaded;
+    let loaded: LoadedMarkdown | null;
     try {
-      // Spec: INV-18.
-      // Summary: The read shall run the same open checks as a drop, by name and size before it and U+0000 after it, and a refusal changes nothing.
-      loaded = await this.parts.documents.readFile(target, checkFileToOpen);
-      checkTextToOpen(loaded.text);
+      // Spec: INV-18, INV-89 (10).
+      // Summary: The read shall run the same open checks as a drop, by name and size before it and U+0000 after it, and ask for the encoding only when it is not valid UTF-8 and cannot be read as before, and a refusal or a closed dialog changes nothing.
+      const { bytes, lastModified } = await this.parts.documents.readFile(target, checkFileToOpen);
+      const reading = readMarkdown(this.parts.fileDialog, target.location.fileName as string, bytes, lastModified, target.session?.fileEncoding);
+      loaded = reading instanceof Promise ? await reading : reading;
     } catch (error) {
       if (!this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
       return;
     }
+    if (!loaded) return;
+    const read = loaded;
     // Why: One synchronous step from here on, so nothing can change the document between the stale check, the questions and the replace.
     /** @purity non-pure */
     await this.parts.turn.run(() => {
@@ -106,7 +113,7 @@ export default class DocumentOpening {
         name: "the reload of a Markdown file",
         /** @purity non-pure */
         prepare: () => {
-          const next = this._newMarkdown(this.parts.documents.documentOfReload(loaded));
+          const next = this._newMarkdown(this.parts.documents.documentOfReload(read));
           const theme = this.parts.state.currentThemeState;
           /** @purity non-pure */
           return { next, show: () => this._showOpenedBody(next.body.body, theme, { isReload: true }) }; // Spec: INV-101 (3), INV-110 (1).
@@ -284,18 +291,16 @@ export default class DocumentOpening {
     const before = this._chosenTheme; // Why: Another drop can come and be refused while this one is read, so each drop finds out by itself whether a theme was pressed after it.
     let kind;
     let text: string | null = null;
-    let hasBom = false;
-    let fileBytes = null;
+    let loaded: LoadedMarkdown | null = null;
     let codeDocument = null;
     // Spec: INV-18.
     // Why: Owner ruling AQ11: size and type are checked before the read and U+0000 in the decoded text, all before any question, so a refusal changes nothing on the screen (Reload runs the same checks).
     try {
       kind = checkFileToOpen(file);
       if (kind === "markdown") {
-        // Why: the bytes read are the baseline of the check before a save (INV-111); the text is decoded from them as File.text() does (UTF-8, the BOM dropped).
-        fileBytes = new Uint8Array(await file.arrayBuffer());
-        hasBom = hasUtf8Bom(fileBytes.slice(0, 3));
-        text = checkTextToOpen(new TextDecoder("utf-8").decode(fileBytes));
+        const reading = readMarkdown(this.parts.fileDialog, file.name, new Uint8Array(await file.arrayBuffer()), lastModified);
+        loaded = reading instanceof Promise ? await reading : reading;
+        if (!loaded) return;
       } else {
         // Spec: INV-89, INV-18.
         // Summary: When the text is not UTF-8 or mixes line endings, the open dialog shall ask (Cancel changes nothing), after a text with U+0000 was refused (FileRefusal).
@@ -315,7 +320,7 @@ export default class DocumentOpening {
       const name = "the opening of a Markdown file";
       /** @purity non-pure */
       const prepare = () => {
-        const next = this._newMarkdown(this.parts.documents.documentOfFile(text as string, hasBom, lastModified, file.name, fileHandle, fullPath, fileBytes));
+        const next = this._newMarkdown(this.parts.documents.documentOfFile(loaded as LoadedMarkdown, file.name, fileHandle, fullPath));
         const theme = chosen?.theme ?? systemTheme();
         /** @purity non-pure */
         const show = () => {
@@ -337,6 +342,7 @@ export default class DocumentOpening {
     /** @purity non-pure */
     await this.parts.turn.run(() => {
       if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
+      this.parts.fileDialog.closeOpen(); // Spec: INV-89 (3).
       return showDocument();
     });
   }

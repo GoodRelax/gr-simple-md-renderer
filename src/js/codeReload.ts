@@ -1,5 +1,6 @@
-import { countLineEndings, decodeAs, decodeFileBytes, decodeStrict, hasMixedLineEndings, majorityLineEnding } from "./textEncoding.ts";
+import { countLineEndings, decodeAs, decodeFileBytes, decodeStrict, hasMixedLineEndings, majorityLineEnding, readAs } from "./textEncoding.ts";
 import { areSameBytes } from "./ranges.ts";
+import type { ReadText } from "./textEncoding.ts";
 import type CodeDocument from "./classes/CodeDocument.ts";
 
 type ReadingOfDocument = Pick<CodeDocument, "encoding" | "lineEndingMode" | "diskBytes">;
@@ -59,8 +60,8 @@ function lineEndingModeAfter(text: string, { encoding, lineEndingMode, diskBytes
  * Why: Another app can write the file in another encoding or with other line endings, and the next save would then break it without a word.
  * @purity pure
  */
-export function decodeAsBefore(bytes: Uint8Array, reading: ReadingOfDocument): Pick<CodeDocument, "text" | "lineEndingMode"> | null {
+export function decodeAsBefore(bytes: Uint8Array, reading: ReadingOfDocument): (Pick<CodeDocument, "lineEndingMode"> & ReadText) | null {
   const text = textInSameEncoding(bytes, reading);
   const lineEndingMode = text === null ? null : lineEndingModeAfter(text, reading);
-  return text === null || lineEndingMode === null ? null : { text, lineEndingMode };
+  return text === null || lineEndingMode === null ? null : { ...readAs(bytes, reading.encoding), lineEndingMode };
 }

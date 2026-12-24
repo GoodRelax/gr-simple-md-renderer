@@ -3,7 +3,7 @@ import { inTurn } from "./helpers/inTurn.ts";
 import { openCode } from "./helpers/codeDocuments.ts";
 import CodeDocument from "../js/classes/CodeDocument.ts";
 import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
-import { deferred } from "./helpers/fakeFs.ts";
+import { deferred, loadedMarkdown } from "./helpers/fakeFs.ts";
 import { CONFIG } from "../js/config.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type UIController from "../js/classes/UIController.ts";
@@ -158,7 +158,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
 
   /** Why: A markdown document was dropped from doc.md, which gives its session and save target. */
   function withSaveTarget(ctrl: UIController, handle: { name: string }) {
-    ctrl.documents.takeDocument(ctrl.documents.documentOfFile("", false, 0, "doc.md", handle as unknown as FileSystemFileHandle));
+    ctrl.documents.takeDocument(ctrl.documents.documentOfFile(loadedMarkdown("", { lastModified: 0 }), "doc.md", handle as unknown as FileSystemFileHandle));
   }
 
   it("should read through MarkdownFileAccess.readFile in the markdown view, and then load the file body (wrapper split)", async () => {
@@ -167,8 +167,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
     mockState.currentThemeState = "light";
     const handle = { name: "doc.md" };
     services.fileAccess.readFile.mockResolvedValue({
-      bytesHead: new Uint8Array([96, 96, 96]),
-      text: "```markdown\n# Hello\n```",
+      bytes: new TextEncoder().encode("```markdown\n# Hello\n```"),
       lastModified: 5,
     });
     const ctrl = createController();

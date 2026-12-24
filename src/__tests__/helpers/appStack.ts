@@ -245,6 +245,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
       new UIController(orchestrator, state, elements, scrollEngine as unknown as SmoothScrollEngine, {
         turn,
         documents,
+        fileDialog: { askOpen: codeDialog?.askOpen ?? (async () => null), closeOpen: codeDialog?.closeOpen ?? (() => {}) },
         isApple,
         grsmdUrl,
         ...(printPdf ? { printPdf } : {}),

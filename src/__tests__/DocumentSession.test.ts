@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import DocumentSession from "../js/classes/DocumentSession.ts";
+import { loadedMarkdown } from "./helpers/fakeFs.ts";
 
 const WRITTEN = new TextEncoder().encode("written");
 const WRAPPED_CRLF = "```markdown\r\n# Title\r\n\r\nLine one\r\nLine two\r\n```\r\n";
@@ -12,8 +13,8 @@ function changedLines(a: string, b: string) {
 }
 
 describe("DocumentSession (Entity, immutable value)", () => {
-  it("AT-SES-01 should record line ending, BOM and wrapper in fromFileText, and keep an LF body (INV-38, INV-44)", () => {
-    const s = DocumentSession.fromFileText(WRAPPED_CRLF, true, 1000, 7);
+  it("AT-SES-01 should record line ending, BOM and wrapper in fromFile, and keep an LF body (INV-38, INV-44)", () => {
+    const s = DocumentSession.fromFile(loadedMarkdown(WRAPPED_CRLF, { hasBom: true }), 7);
     expect(s.documentId).toBe(7);
     expect(s.lineEnding).toBe("\r\n");
     expect(s.hasBom).toBe(true);
@@ -25,14 +26,14 @@ describe("DocumentSession (Entity, immutable value)", () => {
   });
 
   it("AT-SES-02 should give back the original file (plus the BOM) from toFileText of the baseline", () => {
-    const s = DocumentSession.fromFileText(WRAPPED_CRLF, true, 1000, 1);
+    const s = DocumentSession.fromFile(loadedMarkdown(WRAPPED_CRLF, { hasBom: true }), 1);
     const out = s.toFileText(s.getBaselineBodyText());
     expect(out).toBe("\uFEFF" + WRAPPED_CRLF);
     expect([...new TextEncoder().encode(out).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
   });
 
   it("AT-SES-03 should change exactly one line of the file for a change of one character", () => {
-    const s = DocumentSession.fromFileText(WRAPPED_CRLF, false, 1, 1);
+    const s = DocumentSession.fromFile(loadedMarkdown(WRAPPED_CRLF, { lastModified: 1 }), 1);
     const body = s.getBaselineBodyText().replace("Line one", "Line 0ne");
     expect(changedLines(WRAPPED_CRLF, s.toFileText(body))).toBe(1);
   });
@@ -54,7 +55,7 @@ describe("DocumentSession (Entity, immutable value)", () => {
   });
 
   it("should record in withSaved that no file time is known (null, never the time of the last load) for an unreadable lastModified (INV-39)", () => {
-    const fromFile = DocumentSession.fromFileText("a\n", false, 1000, 1).withSaved("b\n", null, WRITTEN);
+    const fromFile = DocumentSession.fromFile(loadedMarkdown("a\n"), 1).withSaved("b\n", null, WRITTEN);
     const fromPaste = DocumentSession.fromPastedText("a\n", 2).withSaved("b\n", null, WRITTEN);
     expect(fromFile.baselineLastModified).toBeNull();
     expect(fromPaste.baselineLastModified).toBeNull();
@@ -75,14 +76,14 @@ describe("DocumentSession (Entity, immutable value)", () => {
 
   it("AT-SES-07 should keep the closing fence in the body of a document that ends with a code block", () => {
     const text = "# Doc\n\n```js\nx\n```\n";
-    const s = DocumentSession.fromFileText(text, false, 1, 1);
+    const s = DocumentSession.fromFile(loadedMarkdown(text, { lastModified: 1 }), 1);
     expect(s.wrapperSuffix).toBe("");
     expect(s.getBaselineBodyText()).toBe(text);
     expect(s.toFileText(s.getBaselineBodyText())).toBe(text);
   });
 
   it("AT-SES-08 should save every line as LF for mixed line endings with a tie", () => {
-    const s = DocumentSession.fromFileText("a\r\nb\nc\r\nd\n", false, 1, 1);
+    const s = DocumentSession.fromFile(loadedMarkdown("a\r\nb\nc\r\nd\n", { lastModified: 1 }), 1);
     expect(s.lineEnding).toBe("\n");
     expect(s.toFileText(s.getBaselineBodyText())).toBe("a\nb\nc\nd\n");
   });
@@ -94,14 +95,14 @@ describe("DocumentSession (Entity, immutable value)", () => {
   });
 
   it("AT-SES-10 should convert a 6 MB body in toFileText (no size limit on save)", () => {
-    const s = DocumentSession.fromFileText("x\r\n", false, 1, 1);
+    const s = DocumentSession.fromFile(loadedMarkdown("x\r\n", { lastModified: 1 }), 1);
     const body = "0123456789\n".repeat(600000);
     const out = s.toFileText(body);
     expect(out.length).toBe(body.length + 600000);
   });
 
   it("AT-SES-11 should hold no fileHandle and take lastModified only from the argument (INV-55, R7 Lifting External Reads)", () => {
-    const s = DocumentSession.fromFileText("a", false, 123, 1);
+    const s = DocumentSession.fromFile(loadedMarkdown("a", { lastModified: 123 }), 1);
     expect(Object.keys(s).some((k) => /handle/i.test(k))).toBe(false);
     expect(s.baselineLastModified).toBe(123);
   });
@@ -109,7 +110,7 @@ describe("DocumentSession (Entity, immutable value)", () => {
 
 describe("AT-SES-12 the baseline bytes of the file (INV-111)", () => {
   it("AT-SES-13 (INV-24 (2)) should take only the written file as the base in withWrittenFile, and call every body changed", () => {
-    const s = DocumentSession.fromFileText("# A\n", false, 1000, 1, new TextEncoder().encode("# A\n"));
+    const s = DocumentSession.fromFile(loadedMarkdown("# A\n", { bytes: new TextEncoder().encode("# A\n") }), 1);
     const written = new TextEncoder().encode("# B\n");
     const kept = s.withWrittenFile(2000, written);
     expect([kept.documentId, kept.baselineLastModified, kept.baselineFileBytes]).toEqual([1, 2000, written]);
@@ -117,11 +118,19 @@ describe("AT-SES-12 the baseline bytes of the file (INV-111)", () => {
     expect(kept.toFileText("# B\n")).toBe("# B\n");
   });
 
-  it("AT-SES-12 should keep the bytes read in fromFileText, take the bytes written in withSaved, and give null for pasted text", () => {
+  it("AT-SES-14 (INV-89 (10), INV-89 (11)) should be UTF-8 and read whole once a file was written, whatever it was opened as", () => {
+    const s = DocumentSession.fromFile(loadedMarkdown("# A\n", { encoding: "shift_jis", isLossy: true }), 1);
+    for (const written of [s.withSaved("# A\n", 2, new Uint8Array()), s.withWrittenFile(2, new Uint8Array()), s.withUnknownFile()]) {
+      expect([written.fileEncoding, written.isLossy]).toEqual(["utf-8", false]);
+    }
+    expect([s.fileEncoding, s.isLossy, s.withLossAccepted().isLossy, s.withLossAccepted().fileEncoding]).toEqual(["shift_jis", true, false, "shift_jis"]);
+  });
+
+  it("AT-SES-12 should keep the bytes read in fromFile, take the bytes written in withSaved, and give null for pasted text", () => {
     const read = new TextEncoder().encode("# A\n");
-    const s = DocumentSession.fromFileText("# A\n", false, 1000, 1, read);
+    const s = DocumentSession.fromFile(loadedMarkdown("# A\n", { bytes: read }), 1);
     expect(s.baselineFileBytes).toBe(read);
-    expect(DocumentSession.fromFileText("# A\n", false, 1000, 1).baselineFileBytes).toBeNull();
+    expect(DocumentSession.fromFile(loadedMarkdown("# A\n"), 1).baselineFileBytes).toBeNull();
     const written = new TextEncoder().encode("# B\n");
     expect(s.withSaved("# B\n", 2000, written).baselineFileBytes).toBe(written);
     expect(s.withSaved("# B\n", null, written).baselineLastModified).toBeNull();

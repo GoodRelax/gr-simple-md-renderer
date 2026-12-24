@@ -3,8 +3,8 @@ import {
   detectLineEnding,
   normalizeLineEndings,
   convertLineEndings,
-  hasUtf8Bom,
 } from "../js/textTransforms.ts";
+import { detectBom } from "../js/textEncoding.ts";
 import { withBom } from "./helpers/samples.ts";
 
 describe("line endings and BOM (INV-44, spec 5.14.1)", () => {
@@ -36,11 +36,11 @@ describe("line endings and BOM (INV-44, spec 5.14.1)", () => {
   });
 
   it("AT-EOL-06 should detect the UTF-8 BOM only in the first three bytes", () => {
-    expect(hasUtf8Bom(withBom("x"))).toBe(true);
-    expect(hasUtf8Bom(new Uint8Array([0xef, 0xbb, 0xbf]))).toBe(true);
-    expect(hasUtf8Bom(new Uint8Array([0xef, 0xbb]))).toBe(false);
-    expect(hasUtf8Bom(new Uint8Array([]))).toBe(false);
-    expect(hasUtf8Bom(new Uint8Array([0x41, 0xef, 0xbb, 0xbf]))).toBe(false);
+    expect(detectBom(withBom("x"))).toBe("utf-8");
+    expect(detectBom(new Uint8Array([0xef, 0xbb, 0xbf]))).toBe("utf-8");
+    expect(detectBom(new Uint8Array([0xef, 0xbb]))).toBeNull();
+    expect(detectBom(new Uint8Array([]))).toBeNull();
+    expect(detectBom(new Uint8Array([0x41, 0xef, 0xbb, 0xbf]))).toBeNull();
   });
 
   it("AT-EOL-07 should judge the BOM from the bytes, because File.text() drops it (environment)", async () => {
@@ -48,6 +48,6 @@ describe("line endings and BOM (INV-44, spec 5.14.1)", () => {
     const text = await file.text();
     expect(text).toBe("# Title\r\n");
     const head = new Uint8Array(await file.slice(0, 3).arrayBuffer());
-    expect(hasUtf8Bom(head)).toBe(true);
+    expect(detectBom(head)).toBe("utf-8");
   });
 });

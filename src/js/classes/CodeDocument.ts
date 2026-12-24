@@ -1,5 +1,6 @@
 import { normalizeLineEndings } from "../textTransforms.ts";
 import { encodeText, lineEndingsOf, applyLineEndings, majorityLineEnding } from "../textEncoding.ts";
+import type { ReadText } from "../textEncoding.ts";
 
 /**
  * Spec: INV-89.
@@ -35,6 +36,7 @@ export default class CodeDocument {
   declare saveEncoding: "original" | "utf-8" | null;
   declare fileBytes: number;
   declare diskBytes: Uint8Array<ArrayBufferLike> | null;
+  declare isLossy: boolean;
 
   /**
    * @purity pure
@@ -46,6 +48,7 @@ export default class CodeDocument {
    * @param v.saveEncoding - Save's remembered choice (NE-24)
    * @param v.fileBytes - the file's size in bytes: as read, reloaded or last written (NE-32; 0: not known)
    * @param v.diskBytes - the file's bytes as read, reloaded or last written (INV-111); null: none
+   * @param v.isLossy - the file holds bytes that could not be read, and the user has not accepted yet that a save loses them (INV-89 (11))
    */
   constructor(v: {
     fileName: string;
@@ -59,6 +62,7 @@ export default class CodeDocument {
     saveEncoding: "original" | "utf-8" | null;
     fileBytes?: number;
     diskBytes?: Uint8Array | null;
+    isLossy?: boolean;
   }) {
     this.fileName = v.fileName;
     this.lastModified = v.lastModified;
@@ -71,6 +75,7 @@ export default class CodeDocument {
     this.saveEncoding = v.saveEncoding;
     this.fileBytes = v.fileBytes ?? 0;
     this.diskBytes = v.diskBytes ?? null;
+    this.isLossy = v.isLossy ?? false;
     Object.freeze(this);
   }
 
@@ -82,7 +87,7 @@ export default class CodeDocument {
    * @param v.fileBytes - the file's size in bytes
    * @param v.diskBytes - the bytes read, the baseline of the check before a save
    */
-  static fromDecoded({ fileName, lastModified, text, encoding, hasBom, lineEndingMode, fileBytes = 0, diskBytes = null }: {
+  static fromDecoded({ fileName, lastModified, text, encoding, hasBom, lineEndingMode, fileBytes = 0, diskBytes = null, isLossy = false }: {
     fileName: string;
     lastModified: number;
     text: string;
@@ -91,6 +96,7 @@ export default class CodeDocument {
     lineEndingMode: "\r\n" | "\n" | "\r" | "keep";
     fileBytes?: number;
     diskBytes?: Uint8Array | null;
+    isLossy?: boolean;
   }): CodeDocument {
     const lf = normalizeLineEndings(text);
     return new CodeDocument({
@@ -105,6 +111,7 @@ export default class CodeDocument {
       saveEncoding: null,
       fileBytes,
       diskBytes,
+      isLossy,
     });
   }
 
@@ -127,16 +134,21 @@ export default class CodeDocument {
     return new CodeDocument({ ...this, saveEncoding: choice });
   }
 
+  /** @purity pure */
+  withLossAccepted(): CodeDocument {
+    return new CodeDocument({ ...this, isLossy: false });
+  }
+
   /**
    * Summary: The method shall take the text, the saved text, the time, the size, the line ending mode, the baseline bytes and (for "keep") the original lines from the file read again (Reload), and keep the encoding.
    * Spec: INV-89 (6), INV-111.
    * @purity pure
-   * @param read.text - decoded with this.encoding, any line endings
+   * @param read - decoded with this.encoding, any line endings
    * @param fileBytes - the file's size in bytes
    * @param diskBytes - the bytes read
    */
   withReloaded(
-    { text, lineEndingMode }: Pick<CodeDocument, "text" | "lineEndingMode">,
+    { text, lineEndingMode, isLossy }: Pick<CodeDocument, "lineEndingMode"> & ReadText,
     lastModified: number,
     hasBom: boolean,
     fileBytes = 0,
@@ -153,6 +165,7 @@ export default class CodeDocument {
       savedText: lf,
       fileBytes,
       diskBytes,
+      isLossy,
     });
   }
 
@@ -189,6 +202,7 @@ export default class CodeDocument {
       savedText,
       fileBytes,
       diskBytes,
+      isLossy: false,
     });
   }
 
