@@ -63,6 +63,7 @@ describe("AT-RTE the routing table and who asks for a state (INV-14, 5.11, 3.3)"
       "reloadDocument: isCodeViewActive",
       "_reloadCodeView: isCodeViewActive",
       "_reloadCodeView: isEditing",
+      "_reloadCodeView: isEditing",
       "setupSelectionStates: isShown",
       "pasteLink: isShown",
       "isDirty: isChangedSinceRender",

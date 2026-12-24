@@ -1,4 +1,4 @@
-/* The look of the paper, and so of a PDF (FS-14, INV-138, owner rulings PB-6
+/* The look of the paper, and so of a PDF (FS-14, INV-139, owner rulings PB-6
    and PF4 to PF6). The parts of the screen that are not printed are
    hidden in style.css, next to their own rules. */
 
@@ -114,7 +114,7 @@
 
   /* A PlantUML picture comes from its server in the colors of the screen, and
      a new one would ask it again; a Mermaid diagram is drawn again in light
-     colors (INV-138). exact: the browser darkens light text for white paper
+     colors (INV-139). exact: the browser darkens light text for white paper
      first, and the filter would make it light again */
   body.dark #preview .plantuml-wrapper > img {
     /* the brightness makes the inverted ground (#1b1b1b to #e4e4e4) white */

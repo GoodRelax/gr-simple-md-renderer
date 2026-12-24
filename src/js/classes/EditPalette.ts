@@ -1,9 +1,10 @@
 import { CONFIG } from "../config.ts";
-import { nextFrame, cancelFrame, isImeKey, isBeyondDragThreshold } from "../utils.ts";
+import { cancelFrame, isImeKey, isInsideBox, isBeyondDragThreshold, nextFrame } from "../utils.ts";
 import { clamp } from "../clamp.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import EventDispatcher from "./EventDispatcher.ts";
+import EventTimer from "./EventTimer.ts";
 import type EventTurn from "./EventTurn.ts";
 
 /** Summary: The type shall hold one button of the palette or of a popover (stateKey: the key of setButtonStates(); null = always enabled; without an icon the button shows its label). */
@@ -256,7 +257,8 @@ export function isQuickSecondGripTap(
   press: { pointerType: string; time: number },
   limits: { paletteDoubleTapMs: number } = CONFIG.edit,
 ): boolean {
-  if (!lastTap || press.pointerType === "mouse" || lastTap.pointerType !== press.pointerType) return false;
+  const isSameTouch = lastTap && press.pointerType !== "mouse" && lastTap.pointerType === press.pointerType;
+  if (!isSameTouch) return false;
   const interval = press.time - lastTap.time;
   return interval >= 0 && interval <= limits.paletteDoubleTapMs;
 }
@@ -414,7 +416,7 @@ export default class EditPalette {
   declare _currentPaletteGestureState: string;
   declare _currentPaletteDisplayState: string;
   declare _gesture: PaletteGesture | null;
-  declare _longPressTimer: number;
+  declare _longPressTimer: EventTimer;
   declare _gripTap: PaletteGripTap | null;
   declare _buttons: Map<HTMLElement, PaletteButtonInfo>;
   declare _openers: Record<string, HTMLElement>;
@@ -447,7 +449,8 @@ export default class EditPalette {
     this._currentPaletteGestureState = IDLE;
     this._currentPaletteDisplayState = HIDDEN;
     this._gesture = null;
-    this._longPressTimer = 0;
+    /** @purity non-pure */
+    this._longPressTimer = new EventTimer(host.turn, () => this.dispatch("longPressElapsed"));
     this._gripTap = null;
     this._cornerFrame = 0;
     this._lastBox = null;
@@ -795,15 +798,10 @@ export default class EditPalette {
         this._placeAt(input.x - ((this._gesture as PaletteGesture).offset as { x: number; y: number }).x, input.y - ((this._gesture as PaletteGesture).offset as { x: number; y: number }).y);
         break;
       case "startLongPressTimer":
-        /** @purity non-pure */
-        this._longPressTimer = setTimeout(this.host.turn.entry(() => {
-          this._longPressTimer = 0;
-          this.dispatch("longPressElapsed");
-        }), CONFIG.edit.paletteLongPressMs);
+        this._longPressTimer.start(CONFIG.edit.paletteLongPressMs);
         break;
       case "cancelLongPressTimer":
-        clearTimeout(this._longPressTimer);
-        this._longPressTimer = 0;
+        this._longPressTimer.stop();
         break;
       case "requestMinimizeToggle":
         this.dispatchDisplay("minimizeToggled");
@@ -1012,14 +1010,14 @@ export default class EditPalette {
     }
     if (e.pointerId !== (this._gesture as PaletteGesture).pointerId) return;
     // Why: The press is outside the button by coordinates, not by pointerleave, because of the pointer capture.
-    const left = this._currentPaletteGestureState === PRESS && !this._isInside((this._gesture as PaletteGesture).button as HTMLElement, e);
+    const left = this._currentPaletteGestureState === PRESS && !isInsideBox((this._gesture as PaletteGesture).button as HTMLElement, e);
     this.dispatch(left ? "pointerLeftPressedButton" : "pointerMoved", input);
   }
 
   /** @purity non-pure */
   _handlePointerUp(e: PointerEvent) {
     if (this._currentPaletteGestureState !== IDLE && e.pointerId !== (this._gesture as PaletteGesture).pointerId) return;
-    const inside = this._currentPaletteGestureState === PRESS && this._isInside((this._gesture as PaletteGesture).button as HTMLElement, e);
+    const inside = this._currentPaletteGestureState === PRESS && isInsideBox((this._gesture as PaletteGesture).button as HTMLElement, e);
     this.dispatch(inside ? "pointerReleasedInsideButton" : "pointerReleased");
   }
 
@@ -1055,12 +1053,6 @@ export default class EditPalette {
   _buttonAt(node: EventTarget | null): HTMLButtonElement | null {
     const button = node instanceof Element ? node.closest("button") : null;
     return button && this._buttons.has(button) ? button : null;
-  }
-
-  /** @purity semi-pure-mutable */
-  _isInside(el: HTMLElement, e: { clientX: number; clientY: number }): boolean {
-    const rect = el.getBoundingClientRect();
-    return e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
   }
 
   // Section: layout

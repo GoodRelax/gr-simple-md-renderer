@@ -34,6 +34,11 @@ Ctrl+B: nothing
 Ctrl+I: nothing
 Ctrl+Left: nothing
 Ctrl+Right: nothing
+Enter: nothing
+Shift+Enter: nothing
+Ctrl+Enter: nothing
+Alt+Enter: nothing
+Enter in an IME: nothing
 copy event: nothing
 paste event: nothing
 click on the page: nothing

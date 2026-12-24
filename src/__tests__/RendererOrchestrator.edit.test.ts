@@ -907,7 +907,7 @@ describe("AT-ORC-40 diagrams that wait until they are near (INV-132)", () => {
     await flush();
   });
 
-  it("(b-1) should draw every diagram and then have them shown for the paper, in light colors when the screen is dark, and give the step back (INV-138)", async () => {
+  it("(b-1) should draw every diagram and then have them shown for the paper, in light colors when the screen is dark, and give the step back (INV-139)", async () => {
     const t = await loaded();
     const back = vi.fn();
     const drawAll = vi.fn(async () => {});

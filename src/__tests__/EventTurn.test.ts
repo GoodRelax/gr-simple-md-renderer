@@ -144,8 +144,8 @@ describe("AT-EVQ the queue of events: entries", () => {
   });
 
   // Summary: The files shall be those whose parts post events to the queue of the page.
-  // Why: The parts of the code document, the spelling window and the help button come with their own steps.
-  const PARTS = ["UIController", "ViewModeChrome", "BlockClipboard", "UnsavedMark", "PaletteCommands", "DocumentSaving", "KeyboardShortcuts", "TopEditor", "BlockEditController", "TableCellEditor", "BlockRangeSelection", "BlockGapInsert", "EditPalette", "DocumentFind", "HelpPress"];
+  // Why: The parts of the code document come with their own step.
+  const PARTS = ["UIController", "ViewModeChrome", "BlockClipboard", "UnsavedMark", "PaletteCommands", "DocumentSaving", "KeyboardShortcuts", "TopEditor", "BlockEditController", "TableCellEditor", "BlockRangeSelection", "BlockGapInsert", "EditPalette", "DocumentFind", "HelpPress", "SpellPanel"];
   // Summary: The map shall give the arguments that are handlers, by the name of the function that takes them.
   const TAKES_HANDLER: Record<string, number[]> = { addEventListener: [1], setTimeout: [0], nextFrame: [0], requestFrame: [0], then: [0, 1], catch: [0], finally: [0] };
 
@@ -259,11 +259,6 @@ describe("AT-EVQ the queue of events: what follows a work that fails", () => {
     TopEditor: { render: "nothing is rendered, and the text stays in #editor with its mark" },
     UIController: {
       follow: "what follows a palette that did not move is nothing",
-      clearView: "nothing is cleared",
-      showReloaded: "nothing is replaced",
-      showMarkdown: "nothing is replaced",
-      showDocument: "nothing is replaced",
-      drawCode: "nothing is replaced",
     },
   };
 

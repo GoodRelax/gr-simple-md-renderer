@@ -12,6 +12,7 @@ const tableOf = (columns) => {
 };
 const TALL_DIAGRAM = ["```mermaid", "flowchart TD", ...Array.from({ length: 24 }, (_, i) => `  N${i}[Step ${i}] --> N${i + 1}[Step ${i + 1}]`), "```"].join("\n");
 const WIDE_CODE = `\`\`\`js\nconst longLine = "${"abcdefghij ".repeat(30)}END";\n\`\`\``;
+const ONE_PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const DOC = [
   "# Print",
   tableOf(6),
@@ -85,7 +86,7 @@ test("FS-14 should print nothing wider than the paper, no diagram higher than it
   await expect(page.locator("#preview thead").first()).toHaveCSS("display", "table-header-group");
 });
 
-test("INV-138 should print a diagram as the light screen shows it when the screen is dark, and bring the dark one back with its zoom", async ({ page }) => {
+test("INV-139 should print a diagram as the light screen shows it when the screen is dark, and bring the dark one back with its zoom", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, "```mermaid\nflowchart LR\n  A --> B\n```\n");
   await settled(page);
@@ -223,6 +224,44 @@ test("INV-116 (4) should print the words typed in a block that is still open whe
   await page.locator("#palettePaperMenu").getByRole("button", { name: "A4 portrait" }).click();
   await expect.poll(() => page.evaluate(() => window.__e2ePrinted)).toContain("A paragraph. LASTTYPED");
   await expect(editor).toHaveCount(0);
+});
+
+test("INV-116 (4) should show the wait for a picture, and open no print window when another document came during it", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__e2ePrints = 0;
+    window.print = () => (window.__e2ePrints += 1);
+  });
+  let answer = () => {};
+  const asked = new Promise((resolve) => (answer = resolve));
+  let release = () => {};
+  const released = new Promise((resolve) => (release = resolve));
+  await page.route("**/slow.png", async (route) => {
+    answer();
+    await released;
+    await route.fulfill({ contentType: "image/png", body: Buffer.from(ONE_PIXEL, "base64") });
+  });
+  await page.goto("/");
+  await dropFile(page, { name: "first.md", text: "First document.\n\n![slow](slow.png)\n" });
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.locator("#preview .external-image-placeholder").click(); // Why: The image has a server, so it waits for the consent.
+  await asked;
+  await page.locator("#editBtn").click();
+  const saveAs = page.locator("#paletteSaveAs");
+  const choosePaper = async () => {
+    await saveAs.click();
+    await page.locator("#paletteSaveAsMenu").getByRole("button", { name: ".pdf" }).click();
+    await page.locator("#palettePaperMenu").getByRole("button", { name: "A4 portrait" }).click();
+  };
+  await choosePaper();
+  await expect(saveAs).toHaveAttribute("aria-busy", "true");
+  await dropFile(page, { name: "second.md", text: "Second document.\n" });
+  await expect(page.locator("#preview")).toContainText("Second document.");
+  release();
+  await expect(saveAs).not.toHaveAttribute("aria-busy");
+  expect(await page.evaluate(() => window.__e2ePrints)).toBe(0); // Why: The mark of the wait goes right before the window opens, so one read is enough.
+  if (!(await saveAs.isVisible())) await page.locator("#editBtn").click();
+  await choosePaper();
+  await expect.poll(() => page.evaluate(() => window.__e2ePrints)).toBe(1);
 });
 
 test("INV-116 (4) should open the print window on the chosen paper with every diagram drawn, and leave the paper to the user after it", async ({ page }) => {

@@ -1,7 +1,9 @@
+import { isTextOfDocument } from "../textOwner.ts";
 import { CONFIG } from "../config.ts";
 import MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
 import InvisibleCharOverlay from "./InvisibleCharOverlay.ts";
+import EventTimer from "./EventTimer.ts";
 import TableCellEditor from "./TableCellEditor.ts";
 import ClipboardLink from "./ClipboardLink.ts";
 import BlockGapInsert from "./BlockGapInsert.ts";
@@ -82,6 +84,7 @@ export type BlockEditInputEvent =
   | "redoRequested"
   | "undoKeyPressedInEditor"
   | "formatKeyPressed"
+  | "cellBelowRequested"
   | "tableOperationRequested"
   | "blockRangeCopyRequested"
   | "blockRangeCutRequested"
@@ -115,6 +118,7 @@ type RenderWait =
   | { kind: "emptyBlock"; model: MarkdownBlockModel };
 
 type OpenEditor = {
+  documentId: number | null;
   textarea: HTMLTextAreaElement;
   wrapper: Element;
   blockId: number | null;
@@ -249,6 +253,7 @@ const OPPOSITE_GUARDS: Readonly<Record<string, string>> = Object.freeze({
   isTableIdLost: "canKeepTableId",
   isAwaitedBlockGone: "isAwaitedBlockCurrent",
   hasNoChange: "hasUncommittedChange",
+  isInLastSourceRow: "hasSourceRowBelow",
 });
 
 /**
@@ -343,10 +348,12 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
   ),
   nextCellRequested: transitions(null, null, null, moveCellTransition("hasNextCell"), null, null),
   previousCellRequested: transitions(null, null, null, moveCellTransition("hasPreviousCell"), null, null),
+  // Spec: INV-64, INV-118 (6).
+  // Why: In a table's source the key does what it does in the cells: it goes down, and ends the editing on the last row.
   cellBelowRequested: transitions(
     null,
     null,
-    null,
+    choice(cell(EDITING, ["moveCaretToCellBelow"], "isTableSource&&hasSourceRowBelow"), cell(IDLE, ["commitBlock"], "isTableSource&&isInLastSourceRow")),
     choice(...moveCellTransition("hasCellBelow"), cell(IDLE, ["commitCell", "endTableSession"])),
     null,
     null,
@@ -593,7 +600,7 @@ export default class BlockEditController {
   declare _isCommitDueAtClick: boolean;
   declare _onClick: (e: MouseEvent) => void;
   declare _isComposing: boolean;
-  declare _spellTimer: number;
+  declare _spellTimer: EventTimer;
   declare _lastOpenedBlockId: number | null;
   declare _editEvents: EventDispatcher<string, BlockEditTarget>;
   declare _waitEvents: EventDispatcher<string, RenderWait>;
@@ -646,8 +653,10 @@ export default class BlockEditController {
     this._press = null;
     this._isComposing = false;
     // Spec: INV-114 (1).
-    // Summary: The field shall hold the timeout id of the check after a typing pause, or 0 when none waits.
-    this._spellTimer = 0;
+    // Summary: The field shall start the check of the spelling after a typing pause.
+    // Why: The check is no transition of a state machine, so it is work of its own in the queue.
+    /** @purity non-pure */
+    this._spellTimer = new EventTimer(this.host.turn, () => this.host.turn.add(() => this.refreshSpelling()));
     this._lastOpenedBlockId = null;
     this._editEvents = new EventDispatcher(host.turn, (event: string, target: BlockEditTarget | null) => this._step(event, target)); // Spec: 11-c.
     this._waitEvents = new EventDispatcher(host.turn, (event: string, wait: RenderWait | null) => this._stepRenderWait(event, wait)); // Spec: 11-k.
@@ -766,15 +775,18 @@ export default class BlockEditController {
    * Why: A commit whose new model cannot be made leaves the editor open, so the user keeps the text and can try again, or leaves it with Clear, Reload or another document, which ask first (INV-21).
    * Why: After any other error the state follows the screen, because a state that says something else refuses an insert from the palette or drops it.
    * Why: A table session with no open cell ends, because it holds the table back from every later render.
+   * Why: An editor or a cell of a document that is not there any more goes, with the state that the event asked for, because its text belongs nowhere.
    * @purity non-pure
    */
   _cross(next: Transition, target: BlockEditTarget | null, event: string) {
     try {
       this._performTransition(next, target, event);
     } catch (error) {
+      const isLeft = this._isEditorLeft() || this._cells.isLeft();
+      if (isLeft) attemptEach([() => this._discardEditor(), () => this._cells.endSession()]);
       const isTextKept = event === "topEditorChanged";
       try {
-        this._enterReachedState(isTextKept ? next.to : this._shownState());
+        this._enterReachedState(isTextKept || isLeft ? next.to : this._shownState());
         if (!this.isEditing()) this._cells.endSession();
         this.host.onEditStateChanged(); // Why: The text may be in the document by now, or still in the editor, and the unsaved mark follows it.
       } catch {
@@ -782,6 +794,15 @@ export default class BlockEditController {
       }
       throw error;
     }
+  }
+
+  /**
+   * Spec: INV-55 (6).
+   * Summary: The method shall tell whether the open editor is of a document that is not there any more.
+   * @purity semi-pure-mutable
+   */
+  _isEditorLeft(): boolean {
+    return this._editor !== null && this._editor.documentId !== this.orchestrator.getDocumentId();
   }
 
   /**
@@ -889,7 +910,7 @@ export default class BlockEditController {
    */
   hasUncommittedChange(): boolean {
     if (this._cells.isOpen()) return this._cells.hasUncommittedChange();
-    return this._editor !== null && this._editor.textarea.value !== this._editor.original;
+    return this._editor !== null && !this._isEditorLeft() && this._editor.textarea.value !== this._editor.original;
   }
 
   /** @purity semi-pure-mutable */
@@ -1143,6 +1164,10 @@ export default class BlockEditController {
         return this._cells.neighbour("previous") !== null;
       case "hasCellBelow":
         return this._cells.neighbour("below") !== null;
+      case "isTableSource":
+        return this._editor?.blockType === "table";
+      case "hasSourceRowBelow":
+        return this._sourceCellBelow() !== null;
       case "canApplyTableOperation":
         return Boolean((target as TableOperationTarget | null)?.op) && this._cells.canApplyOperation((target as TableOperationTarget).op);
       case "canInsertBlock":
@@ -1236,6 +1261,9 @@ export default class BlockEditController {
           break;
         case "moveToCell":
           resolved = move;
+          break;
+        case "moveCaretToCellBelow":
+          this._moveCaretToCellBelow();
           break;
         case "applyTableOperation":
           resolved = this._cellTarget(this._cells.applyTableOperation((target as TableOperationTarget).op));
@@ -1710,7 +1738,7 @@ export default class BlockEditController {
     wrapper.replaceChildren(textarea);
     wrapper.classList.add("md-block-editing");
     const gap = target.kind === "gap" ? { afterBlockId: target.afterBlockId } : null;
-    this._editor = { ...place, textarea, savedNodes, overlay: null, gap, isStyleMatched: textStyle !== null, scrolls: null, fitted: null, fittedWidth: null };
+    this._editor = { ...place, documentId: this.orchestrator.getDocumentId(), textarea, savedNodes, overlay: null, gap, isStyleMatched: textStyle !== null, scrolls: null, fitted: null, fittedWidth: null };
     this._gaps.hide();
     this._isComposing = false;
     this.editGeneration++;
@@ -1816,8 +1844,7 @@ export default class BlockEditController {
     this._isComposing = false;
     this.editGeneration++;
     this._lexers = null; // Why: The kept block lexing belongs to the editor, so it is dropped when the editor closes.
-    clearTimeout(this._spellTimer);
-    this._spellTimer = 0;
+    this.host.turn.run(() => this._spellTimer.stop());
     textarea.removeEventListener("keydown", this._onKeyDown);
     textarea.removeEventListener("input", this._onInput);
     textarea.removeEventListener("paste", this._onPaste);
@@ -1855,6 +1882,10 @@ export default class BlockEditController {
   _commitBlock(): { start: number; text: string; anchor: CapturedAnchor | null } | null {
     const open = this._editor;
     if (!open) return null;
+    if (!isTextOfDocument("the block editor", open.documentId, this.orchestrator.getDocumentId())) {
+      this._discardEditor();
+      return null;
+    }
     const { anchor, line } = this._placeOfOpen(open);
     const planned = this._planCommit(open);
     let committed = { start: planned.start, text: open.blockId === null ? "" : open.original, anchor: anchor ?? null };
@@ -2204,32 +2235,35 @@ export default class BlockEditController {
    */
   _handleKeyDown(e: KeyboardEvent) {
     if (isImeKey(e) || this._isComposing) return;
+    // Why: Enter with the primary modifier goes on to the page (INPUT_ROUTES), and with any other modifier it is the browser's (owner ruling Q-b).
     const isEnter = e.key === "Enter" && !e.ctrlKey && !e.altKey && !e.metaKey;
     if (e.key === "Escape") {
       e.preventDefault();
       if (!e.repeat) this.dispatch("escapePressed"); // Why: A held Esc acts once (ruling Q-a).
     } else if (isEnter) {
-      // Spec: INV-27, INV-71.
-      // Why: With Ctrl / Alt / Meta, Enter is the browser's (owner ruling Q-b).
+      // Spec: INV-27, INV-71, INV-118.
       if ((this._editor as OpenEditor).blockType === "table") {
         if (!e.shiftKey) return; // Why: Enter in a table is the browser's newline (owner ruling B2).
         e.preventDefault();
         this._insertTableLineBreak();
       } else if (MarkdownTextOps.canHoldHardBreaks((this._editor as OpenEditor).blockType)) {
-        this._insertHardBreak(e);
+        this._insertBreak(e);
       }
     }
   }
 
   /**
-   * Spec: INV-71.
+   * Spec: INV-71, INV-118.
+   * Summary: The method shall break the line for the preview too (Enter), or in the source only (Shift+Enter).
    * Why: A line that is not paragraph text keeps the browser's newline.
    * @purity non-pure
    */
-  _insertHardBreak(e: KeyboardEvent) {
+  _insertBreak(e: KeyboardEvent) {
     if (this._isHugeBlock()) return; // Why: A huge block keeps the browser's newline (owner ruling 2026-10-23).
     const { textarea } = this._editor as OpenEditor;
-    const edit = MarkdownTextOps.insertHardBreak(textarea.value, textarea.selectionStart, textarea.selectionEnd, this._textLexers());
+    const { value, selectionStart, selectionEnd } = textarea;
+    const lexers = this._textLexers();
+    const edit = e.shiftKey ? MarkdownTextOps.insertSoftBreak(value, selectionStart, selectionEnd, lexers) : MarkdownTextOps.insertHardBreak(value, selectionStart, selectionEnd, lexers);
     if (!edit) return;
     e.preventDefault();
     if (!this._replaceText(edit)) this._handleInput();
@@ -2243,6 +2277,26 @@ export default class BlockEditController {
     const start = textarea.selectionStart;
     const text = textarea.value.slice(0, start) + textarea.value.slice(textarea.selectionEnd);
     if (!this._replaceText(MarkdownTextOps.insertTextAt(text, start, CONFIG.edit.tableLineBreak))) this._handleInput();
+  }
+
+  /**
+   * Spec: INV-118 (6).
+   * @purity semi-pure-mutable
+   */
+  _sourceCellBelow(): number | null {
+    const { textarea } = this._editor as OpenEditor;
+    return MarkdownTextOps.cellBelowInSource(textarea.value, textarea.selectionEnd);
+  }
+
+  /**
+   * Spec: INV-118 (6), INV-40.
+   * @purity non-pure
+   */
+  _moveCaretToCellBelow() {
+    const below = this._sourceCellBelow();
+    if (below === null) return;
+    (this._editor as OpenEditor).textarea.setSelectionRange(below, below);
+    this._fitKeepingView(true); // Why: A caret that a program moves does not take the view with it.
   }
 
   /**
@@ -2299,13 +2353,7 @@ export default class BlockEditController {
     const spelling = this.host.spelling;
     const canCheckSpelling = spelling && this._editor && SPELL_BLOCK_TYPES.has(this._editor.blockType);
     if (!canCheckSpelling) return;
-    clearTimeout(this._spellTimer);
-    /** @purity non-pure */
-    const checkNow = this.host.turn.entry(() => {
-      this._spellTimer = 0;
-      this.refreshSpelling();
-    });
-    this._spellTimer = setTimeout(checkNow, pauseMs);
+    this.host.turn.run(() => this._spellTimer.start(pauseMs)); // Why: A caller may come outside a turn (applyTextEdit after a wait).
   }
 
   /**

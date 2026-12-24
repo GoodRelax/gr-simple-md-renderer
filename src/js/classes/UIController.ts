@@ -1,7 +1,7 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
 import { systemTheme, showToast, isInActionToast, isAnchorLink, isRelativeLink, linkedFileName } from "../utils.ts";
-import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom } from "../textTransforms.ts";
+import { splitMarkdownWrapper, normalizeLineEndings, hasUtf8Bom, errorNameForLog } from "../textTransforms.ts";
 import ModalController from "./ModalController.ts";
 import TopEditor from "./TopEditor.ts";
 import UnsavedMark from "./UnsavedMark.ts";
@@ -19,7 +19,7 @@ import FileRefusal from "./FileRefusal.ts";
 import { checkFileToOpen, checkTextToOpen } from "../fileOpenChecks.ts";
 import { countHiddenRuns } from "../hiddenChars.ts";
 import type EventTurn from "./EventTurn.ts";
-import type { Press, WorkFailed } from "./EventTurn.ts";
+import { handlePress, type Press, type WorkFailed } from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type { ViewInputAction, ViewInputName } from "./RendererOrchestrator.ts";
 import type ApplicationState from "./ApplicationState.ts";
@@ -39,6 +39,9 @@ import type SpellPanel from "./SpellPanel.ts";
 import type CodeCommandPalette from "./CodeCommandPalette.ts";
 import type DocumentIndex from "./DocumentIndex.ts";
 import type DocumentLifecycle from "./DocumentLifecycle.ts";
+import type { OpenedDocument } from "./DocumentLifecycle.ts";
+import type { CodeFilePlace, CodeReloadReader, NewCodeDocument } from "./CodeEditController.ts";
+import type { NewDocument } from "./RendererOrchestrator.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
 import type { SpellDictionary } from "../spellCheck.ts";
 
@@ -68,6 +71,20 @@ export interface UIElements {
   promptText: HTMLTextAreaElement;
   copyPromptBtn: HTMLButtonElement;
 }
+
+/** Summary: The type shall hold what takes the place of the current document, made before anything changes: null for none, and left out for a part that stays. */
+type NewDocuments = { body?: NewDocument | null; opened?: OpenedDocument | null; code?: NewCodeDocument | null };
+
+/**
+ * Spec: 5.14.11.
+ * Summary: The type shall hold one way of changing the document: prepare makes all that can fail and changes nothing, leave lets go of the old editors, show draws the new document, and tell tells the user that the document before was kept.
+ */
+type DocumentChange<Shown> = {
+  name: string;
+  prepare: () => { next: NewDocuments; show: () => Promise<Shown> };
+  leave: readonly (() => void)[];
+  tell?: () => void;
+};
 
 /** Summary: main.ts shall share this spelling service between the window and the block editor. */
 interface SpellingService {
@@ -110,8 +127,7 @@ type Taker = (event: RoutedInput, input: BlockEditTarget | ViewInput | null, pre
  */
 function closeWindow(shown: { isShown: () => boolean; hide: () => void } | null | undefined, press: Press): boolean {
   if (!shown?.isShown()) return false;
-  press.accept?.();
-  if (!press.isHeld) shown.hide();
+  handlePress(() => shown.hide(), press);
   return true;
 }
 
@@ -503,18 +519,25 @@ export default class UIController {
         return;
       }
       if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
-      /** @purity non-pure */
-      const showReloaded = () => {
-        this.documents.reload(loaded);
-        return this._showOpenedSessionBody(this.state.currentThemeState, { isReload: true }); // Spec: INV-101 (3), INV-110 (1).
-      };
-      return this.turn.answerAfter(() => this.blockEdit.dispatch("documentReplaced"), showReloaded);
+      return this._changeDocument({
+        name: "the reload of a Markdown file",
+        /** @purity non-pure */
+        prepare: () => {
+          const next = this._newMarkdown(this.documents.documentOfReload(loaded));
+          const theme = this.state.currentThemeState;
+          /** @purity non-pure */
+          return { next, show: () => this._showOpenedBody(next.body.body, theme, { isReload: true }) }; // Spec: INV-101 (3), INV-110 (1).
+        },
+        leave: [() => this.blockEdit.dispatch("documentReplaced")],
+        tell: () => this._toast(CONFIG.messages.edit.reloadFailed),
+      });
     });
   }
 
   /**
    * Spec: INV-21, INV-89 (6), INV-18 (8), INV-101 (3).
    * Summary: In the order of a drop, the method shall read the file in the encoding it was opened with (CodeEditController.createReloadReader) with the open checks of a drop, refuse while saving, ask when unsaved, then end code edit mode and draw, and a refusal, a read error or Cancel changes nothing.
+   * Summary: When a save started while the new text waited for its colors, the method shall show the text of the document again and refuse (INV-21 (14-d)).
    * @purity non-pure
    */
   async _reloadCodeView() {
@@ -528,9 +551,9 @@ export default class UIController {
       const read = checkTextToOpen(await decode(file));
       /** @purity non-pure */
       return this.turn.run(() => {
-        // Why: Another document came while the file was read, so this reload stops.
-        if (!this.orchestrator.isCodeViewActive() || (reader && !reader.isCurrent())) return null;
-        if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return null;
+        const isLeft = !this.orchestrator.isCodeViewActive() || (reader && !reader.isCurrent());
+        if (isLeft) return null; // Why: Another document came while the file was read, so this reload stops.
+        if (this._rejectAfterSave(reader) || !this._confirmDiscardIfDirty()) return null;
         // Why: Edit mode ends now, without drawing the view, because the reload draws it (SC-27, L5).
         wasEditing = this.codeEdit?.isEditing() ?? false;
         this.codeEdit?.stopEditing();
@@ -540,22 +563,30 @@ export default class UIController {
     };
     let metadata;
     try {
-      metadata = await this.orchestrator.reloadCodeView(readText);
+      metadata = await this.orchestrator.reloadCodeView(readText, ...(reader ? [reader.canReplace] : []));
     } catch (error) {
-      if (wasEditing) (this.codeEdit as CodeEditController).showDocumentText(); // Why: The editor left the view empty, so its text is shown again.
+      if (wasEditing || text !== null) this.codeEdit?.showDocumentText(); // Why: The editor left the view empty, or the new text is in it already, so the text of the document is shown again.
       // Summary: A refusal shall get the alert of a drop, and any other error the toast that the file could not be read (N4).
       if (!this._alertRefusal(error)) this._toast(CONFIG.messages.edit.reloadFailed);
       return;
     }
-    if (!metadata) return;
+    if (!metadata) {
+      const wasAccepted = text !== null && reader !== null && reader.isCurrent(); // Why: Else the user was told already, or another document came.
+      if (!wasAccepted || !this._rejectAfterSave(reader)) return;
+      if (!this.codeEdit?.isEditing()) this.codeEdit?.showDocumentText(); // Why: The editor left the view empty.
+      return;
+    }
     const shown = metadata;
+    const name = "the reload of a code file";
     /** @purity non-pure */
-    const showReloaded = () => {
-      this.setViewMode("code", shown);
-      this._refreshDirtyMark();
-      this._announceHiddenChars(text as string);
-    };
-    this.turn.run(() => this.turn.add(() => reader?.commit(), showReloaded));
+    const showReloaded = async () =>
+      this._runSteps(name, [
+        () => this.setViewMode("code", shown),
+        () => this._refreshDirtyMark(),
+        () => this._announceHiddenChars(text as string),
+      ]);
+    // Why: The text on the screen and the document change with no await between, so no key can come between them.
+    void this.turn.run(() => this._changeDocument({ name, prepare: () => ({ next: { code: reader?.next() }, show: showReloaded }), leave: [] }));
   }
 
   /**
@@ -580,27 +611,145 @@ export default class UIController {
   }
 
   /**
+   * Spec: 5.14.11, INV-55.
+   * Summary: The method shall leave no document and show the start screen.
    * @purity non-pure
    */
   _resetToUnrendered() {
+    const name = "the clearing of the document";
+    /** @purity non-pure */
+    const prepare = () => {
+      const theme = systemTheme();
+      /** @purity non-pure */
+      const show = async () =>
+        this._runSteps(name, [
+          () => this.scrollEngine.destroy(),
+          () => this.orchestrator.clear(),
+          () => this._writeTopEditor(""),
+          () => this.orchestrator.requestTheme(theme),
+          () => this._showAffordance(),
+          () => this.setViewMode("unrendered"),
+          () => this._refreshDirtyMark(),
+        ]);
+      return { next: { body: null, opened: null, code: this._noCode() }, show };
+    };
     this._chosenTheme = null;
+    // Why: Find lets go of the code editor before the view changes under it.
+    void this._changeDocument({ name, prepare, leave: [() => this.codeEdit?.letEditorGo(), () => this.blockEdit.dispatch("documentCleared")] });
+  }
+
+  // Section: The document and its session (5.14.11)
+
+  /**
+   * Spec: 5.14.11, INV-21, INV-55.
+   * Summary: The method shall change the document in three stages, the same for every way: make all that can fail, take it in one step, and then let go of the old editors and show the new document, each also after a step that threw.
+   * Summary: When something throws in the first stage, the method shall keep the document before, with its screen, and tell the user.
+   * Why: The second stage calls nothing that can throw, so the text and the file it is saved to always change together.
+   * @returns what show() gave, or null when the document before was kept
+   * @purity non-pure
+   */
+  _changeDocument<Shown>({ name, prepare, leave, tell }: DocumentChange<Shown>): Promise<Shown | null> {
+    let ready: ReturnType<typeof prepare>;
+    try {
+      ready = prepare();
+    } catch (error) {
+      this._noteDocumentFailure(name, error, tell);
+      return Promise.resolve(null);
+    }
+    const { next, show } = ready;
+    this._takeDocument(next);
     /** @purity non-pure */
-    const clearView = () => {
-      this.documents.close();
-      this.scrollEngine.destroy();
-      this.orchestrator.clear();
-      this.topEditor.setText("");
-      this.orchestrator.requestTheme(systemTheme());
-      this._showAffordance();
-      this.setViewMode("unrendered");
-      this._refreshDirtyMark();
+    return new Promise((settle) => this._queueEach(name, leave, () => settle(show())));
+  }
+
+  /**
+   * Spec: 5.14.11, INV-55.
+   * Summary: The method shall put the parts that were made in the place of the current ones; a part left out stays.
+   * @purity non-pure
+   */
+  _takeDocument({ body, opened, code }: NewDocuments) {
+    if (body !== undefined) this.orchestrator.takeDocument(body);
+    if (opened !== undefined) this.documents.takeDocument(opened);
+    if (code) this.codeEdit?.takeDocument(code);
+  }
+
+  /**
+   * Spec: 5.14.11.
+   * Summary: The method shall make the parts of a new Markdown document, and change nothing yet.
+   * @purity non-pure
+   */
+  _newMarkdown(opened: OpenedDocument) {
+    return { body: this.orchestrator.prepareDocument(opened.session.getBaselineBodyText(), opened.session.documentId), opened };
+  }
+
+  /**
+   * Spec: 5.14.11, SC-27.
+   * Summary: The method shall make the end of the code document, and change nothing yet.
+   * @purity non-pure
+   */
+  _noCode(): NewCodeDocument | null {
+    return this.codeEdit?.prepareDocument(null, { fileHandle: null, fullPath: null }) ?? null;
+  }
+
+  /**
+   * Summary: The method shall queue each piece of work behind all that came from the one before, also after one that threw, and then run end.
+   * @purity non-pure
+   */
+  _queueEach(name: string, works: readonly (() => void)[], end: () => void) {
+    const [work, ...rest] = works;
+    if (!work) {
+      end();
+      return;
+    }
+    let isOn = false;
+    /** @purity non-pure */
+    const goOn = () => {
+      isOn = true;
+      this._queueEach(name, rest, end);
     };
     /** @purity non-pure */
-    const closeEditing = () => {
-      this.codeEdit?.close(); // Why: Find lets go of the code editor before the view changes under it.
-      this.blockEdit.dispatch("documentCleared");
+    const failed = (error: unknown) => {
+      this._noteDocumentFailure(name, error);
+      if (!isOn) goOn();
+      return true;
     };
-    this.turn.add(closeEditing, clearView);
+    this.turn.add(work, goOn, failed);
+  }
+
+  /**
+   * Summary: The method shall run each step, also after one that threw, and log the errors.
+   * @purity non-pure
+   */
+  _runSteps(name: string, steps: ReadonlyArray<() => void>) {
+    for (const error of attemptEach(steps)) this._noteDocumentFailure(name, error);
+  }
+
+  /**
+   * Spec: CON-03, 5.14.11.
+   * Summary: When a step of changing the document threw, the method shall write the name of the error and the id of the document that is there now to the console, and tell the user when the document before was kept.
+   * Why: Every way of changing the document comes here, so a message for those that have no words yet is one default of `tell`.
+   * @param name - the way, a fixed text of the program
+   * @purity non-pure
+   */
+  _noteDocumentFailure(name: string, error: unknown, tell: () => void = () => {}) {
+    const documentId = this.documents.session?.documentId ?? 0;
+    console.error(`${name} failed; document ${documentId} is there:`, errorNameForLog(error));
+    tell();
+  }
+
+  /**
+   * Spec: INV-47, 11-l.
+   * Summary: The method shall write the text of a new document into #editor.
+   * Why: A #editor that could not be written keeps an old text, as in _letTopEditorFollow.
+   * @purity non-pure
+   */
+  _writeTopEditor(text: string) {
+    try {
+      this.topEditor.setText(text);
+    } catch (error) {
+      this.topEditor.stayBehind();
+      throw error;
+    }
   }
 
   /**
@@ -676,59 +825,98 @@ export default class UIController {
     /** @purity non-pure */
     const showDocument = () => {
       const chosen = this._chosenTheme === before ? null : this._chosenTheme;
-      if (kind !== "markdown") return this._showDroppedCode(file, fileHandle, fullPath, codeDocument ?? (text as string), chosen?.theme ?? null);
+      if (kind !== "markdown") return this._showDroppedCode(file, { fileHandle, fullPath }, codeDocument ?? (text as string), chosen?.theme ?? null);
+      const name = "the opening of a Markdown file";
       /** @purity non-pure */
-      const showMarkdown = () => {
-        this.documents.openFile(text as string, hasBom, lastModified, file.name, fileHandle, fullPath, fileBytes);
-        this.orchestrator.resetExternalImageConsent(); // Spec: INV-43.
-        return this._showOpenedSessionBody(chosen?.theme ?? systemTheme());
+      const prepare = () => {
+        const next = this._newMarkdown(this.documents.documentOfFile(text as string, hasBom, lastModified, file.name, fileHandle, fullPath, fileBytes));
+        const theme = chosen?.theme ?? systemTheme();
+        /** @purity non-pure */
+        const show = () => {
+          this._runSteps(name, [
+            () => this.documents.noteFile(), // Spec: INV-79.
+            () => this.orchestrator.resetExternalImageConsent(), // Spec: INV-43.
+          ]);
+          return this._showOpenedBody(next.body.body, theme);
+        };
+        return { next: { ...next, code: this._noCode() }, show };
       };
-      return this.turn.answerAfter(() => this.blockEdit.dispatch("documentReplaced"), showMarkdown);
+      return this._changeDocument({
+        name,
+        prepare,
+        leave: [() => this.blockEdit.dispatch("documentReplaced"), () => this.codeEdit?.letEditorGo()],
+        tell: () => alert(CONFIG.fileDrop.messages.readError),
+      });
     };
     /** @purity non-pure */
     await this.turn.run(() => {
       if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
-      return this.turn.answerAfter(() => this.codeEdit?.close(), showDocument);
+      return showDocument();
     });
   }
 
   /**
-   * Spec: INV-89, INV-81 (3).
+   * Spec: INV-89, INV-81 (3), INV-55.
+   * Summary: The method shall put the code document in the place of the document before and draw the code view, and when it cannot be drawn, tell the user and show the start screen.
+   * @param place - of the file
    * @param opened - the code document, or the text when there is no code document
    * @param theme - pressed while the file was read, or null
    * @purity non-pure
    */
-  async _showDroppedCode(file: File, fileHandle: FileSystemFileHandle | null, fullPath: string | null, opened: CodeDocument | string, theme: "light" | "dark" | null) {
+  async _showDroppedCode(file: File, place: CodeFilePlace, opened: CodeDocument | string, theme: "light" | "dark" | null) {
+    const name = "the opening of a code file";
     const text = typeof opened === "string" ? opened : opened.text;
     /** @purity non-pure */
-    const drawCode = () => {
-      this.documents.close();
-      this.topEditor.setText(""); // Why: The text of the Markdown document before must not stay in #editor behind the code view (test round bug RTC2-07).
-      if (typeof opened !== "string") (this.codeEdit as CodeEditController).opened(opened, fileHandle, fullPath);
-      const rendering = this.orchestrator.renderCodeView(file, fileHandle, text);
-      if (theme) this.orchestrator.requestTheme(theme);
-      this._refreshDirtyMark();
-      return rendering;
+    const tell = () => alert(CONFIG.fileDrop.messages.readError);
+    /** @purity non-pure */
+    const show = () => {
+      let drawing: Promise<CodeViewMeta | null> = Promise.resolve(null);
+      /** @purity non-pure */
+      const draw = () => {
+        try {
+          drawing = this.orchestrator.renderCodeView(file, place.fileHandle, text);
+        } catch (error) {
+          drawing = Promise.reject(error);
+        }
+      };
+      this._runSteps(name, [
+        () => this.codeEdit?.noteFile(),
+        () => this._writeTopEditor(""), // Why: The text of the Markdown document before must not stay in #editor behind the code view (test round bug RTC2-07).
+        draw,
+        () => theme && this.orchestrator.requestTheme(theme),
+        () => this._refreshDirtyMark(),
+      ]);
+      return drawing;
     };
+    /** @purity non-pure */
+    const prepare = () => ({
+      next: { body: null, opened: null, code: typeof opened === "string" ? null : (this.codeEdit as CodeEditController).prepareDocument(opened, place) },
+      show,
+    });
     let metadata: CodeViewMeta | null;
     try {
-      metadata = await this.turn.answerAfter(() => this.blockEdit.dispatch("viewSwitchedToCode"), drawCode);
-    } catch {
+      metadata = await this._changeDocument({
+        name,
+        prepare,
+        leave: [() => this.blockEdit.dispatch("viewSwitchedToCode"), () => this.codeEdit?.letEditorGo()],
+        tell,
+      });
+    } catch (error) {
       // Why: The file could not be read after all (release test N4), so nothing is shown.
-      alert(CONFIG.fileDrop.messages.readError);
+      this._noteDocumentFailure(name, error, tell);
       this.turn.run(() => this._resetToUnrendered());
       return;
     }
     // Spec: INV-81 (3).
-    // Why: Another document was opened while it read or waited for highlight.js, so that one is shown.
+    // Why: Another document was opened while it read or waited for highlight.js, so that one is shown, or the document before was kept.
     if (!metadata) return;
     const shown = metadata;
-    /** @purity non-pure */
-    this.turn.run(() => {
-      this.setViewMode("code", shown);
-      this.showKeyHint("code");
-      this._announceHiddenChars(text); // Summary: When the view shows, the toast shall come (INV-101 (3)).
-    });
+    const steps = [
+      () => this.setViewMode("code", shown),
+      () => this.showKeyHint("code"),
+      () => this._announceHiddenChars(text), // Summary: When the view shows, the toast shall come (INV-101 (3)).
+    ];
+    this.turn.run(() => this._runSteps(name, steps));
   }
 
   /**
@@ -1019,12 +1207,17 @@ export default class UIController {
    */
   _startEmptyDocument() {
     if (this._rejectWhileSaving()) return;
-    this.documents.startPasted("");
-    this.topEditor.setText("");
-    this.setViewMode("markdown");
-    this.showKeyHint("markdown");
-    this.blockEdit.dispatch("emptyDocumentStarted");
-    this._refreshDirtyMark();
+    const name = "the start of an empty document";
+    /** @purity non-pure */
+    const show = async () =>
+      this._runSteps(name, [
+        () => this._writeTopEditor(""),
+        () => this.setViewMode("markdown"),
+        () => this.showKeyHint("markdown"),
+        () => this.blockEdit.dispatch("emptyDocumentStarted"),
+        () => this._refreshDirtyMark(),
+      ]);
+    void this._changeDocument({ name, prepare: () => ({ next: this._newMarkdown(this.documents.documentOfPaste("")), show }), leave: [] });
   }
 
   /**
@@ -1037,9 +1230,9 @@ export default class UIController {
   async _startPastedDocument(rawText: string, theme: 'light' | 'dark', opened = false) {
     const body = this.unwrapMarkdown(normalizeLineEndings(rawText));
     if (!body.trim() || this._rejectWhileSaving()) return;
-    this.documents.startPasted(body);
-    if (opened) await this._showOpenedSessionBody(theme);
-    else await this._showSessionBody(theme);
+    /** @purity non-pure */
+    const show = () => (opened ? this._showOpenedBody(body, theme) : this._showBody(body, theme));
+    await this._changeDocument({ name: "the start of a document", prepare: () => ({ next: this._newMarkdown(this.documents.documentOfPaste(body)), show }), leave: [] });
   }
 
   /**
@@ -1048,10 +1241,10 @@ export default class UIController {
    * @param options - isReload: [Reload] read the text again
    * @purity non-pure
    */
-  async _showOpenedSessionBody(theme: 'light' | 'dark', { isReload = false }: { isReload?: boolean } = {}) {
-    const session = this.documents.session;
-    await this._showSessionBody(theme, { isReload });
-    if (this.documents.session === session) this._announceHiddenChars((session as NonNullable<typeof session>).getBaselineBodyText());
+  async _showOpenedBody(body: string, theme: 'light' | 'dark', { isReload = false }: { isReload?: boolean } = {}) {
+    const { session } = this.documents;
+    await this._showBody(body, theme, { isReload });
+    if (this.documents.session === session) this._announceHiddenChars(body);
   }
 
   /**
@@ -1066,17 +1259,25 @@ export default class UIController {
 
   /**
    * Spec: INV-21, INV-47, INV-110 (1).
-   * Summary: The method shall run everything up to the render synchronously.
+   * Summary: The method shall run everything up to the render synchronously, and each step also after one that threw.
+   * Why: The body and the session are the new ones by then, so the page must follow them.
+   * @param body - of the document just taken
    * @param options - isReload: [Reload] read the text again
    * @purity non-pure
    */
-  async _showSessionBody(theme: 'light' | 'dark', { isReload = false }: { isReload?: boolean } = {}) {
-    const body = (this.documents.session as NonNullable<DocumentLifecycle["session"]>).getBaselineBodyText();
-    this.topEditor.setText(body);
-    const rendering = this.orchestrator.loadMarkdown(body, theme, { isReload });
-    this._refreshDirtyMark();
-    this.setViewMode("markdown");
-    this.showKeyHint("markdown");
+  async _showBody(body: string, theme: 'light' | 'dark', { isReload = false }: { isReload?: boolean } = {}) {
+    let rendering: Promise<void> = Promise.resolve();
+    /** @purity non-pure */
+    const draw = () => {
+      rendering = this.orchestrator.loadMarkdown(body, theme, { isReload });
+    };
+    this._runSteps("the showing of a new document", [
+      () => this._writeTopEditor(body),
+      draw,
+      () => this._refreshDirtyMark(),
+      () => this.setViewMode("markdown"),
+      () => this.showKeyHint("markdown"),
+    ]);
     await rendering;
   }
 
@@ -1140,6 +1341,19 @@ export default class UIController {
     return true;
   }
 
+  /**
+   * Spec: INV-21, INV-54.
+   * Summary: The method shall refuse a reload of the code view while a save runs, and after one that finished since the reload started.
+   * @purity non-pure
+   * @returns true when refused
+   */
+  _rejectAfterSave(reader: CodeReloadReader | null): boolean {
+    if (this._rejectWhileSaving()) return true;
+    if (!reader || reader.canReplace()) return false;
+    this._toast(CONFIG.messages.edit.reloadCanceled);
+    return true;
+  }
+
   /** @purity non-pure */
   _toast(message: string) {
     showToast(message, CONFIG.codeView.toastDurationMs);
@@ -1179,6 +1393,7 @@ export default class UIController {
    */
   _spellHost() {
     return {
+      turn: this.turn,
       beforeReplace: (then: () => void) => this._findHost().beforeReplace(then),
       spelling: this._spelling as SpellingService,
       onIgnoredChanged: this.turn.entry(() => this.blockEdit.refreshSpelling?.()),
@@ -1324,8 +1539,8 @@ export default class UIController {
       this._refreshDirtyMark();
     };
     if (isEditing) this.palette.setMode("code");
-    // Why: A palette that could not hide needs no more: the next [Edit] starts the code editor under it.
-    this.turn.add(() => (isEditing ? this.palette.show(() => this.codeEdit?.leaveWithoutPalette()) : this.palette.hide()), follow);
+    // Why: The code editor is gone also when the palette could not hide, so all but the palette follows; the next [Edit] starts the editor under it.
+    this.turn.add(() => (isEditing ? this.palette.show(() => this.codeEdit?.leaveWithoutPalette()) : this.palette.hide()), follow, isEditing ? undefined : () => void follow());
   }
 
   /**

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import CodeEditController from "../js/classes/CodeEditController.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
+import { openCode, takeReloaded } from "./helpers/codeDocuments.ts";
 import { inTurn } from "./helpers/inTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
@@ -51,6 +52,7 @@ beforeEach(() => {
     offerDownload: vi.fn(),
     confirmOverwrite: vi.fn(async () => true),
     codeFileSaved: vi.fn(),
+    codeTextChanged: vi.fn(),
     reopenAsMarkdown: vi.fn(async () => {}),
   } as unknown as typeof host;
   ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host, new RunOneSave()), turn);
@@ -72,7 +74,7 @@ function file(bytes: Uint8Array<ArrayBuffer>, name = "a.py", lastModified = 1000
  */
 async function open(bytes: Uint8Array<ArrayBuffer>, { name = "a.py", handle = fakeFileHandle({ name, calls: access.calls, content: [bytes] }) }: { name?: string; handle?: FakeFileHandle | null } = {}) {
   const doc = await ctrl.read(file(bytes, name)) as CodeDocument;
-  ctrl.opened(doc, handle);
+  openCode(ctrl, doc, handle);
   return { doc: doc as CodeDocument, handle: handle as FakeFileHandle };
 }
 
@@ -153,7 +155,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     const text = await reader.readText(file(sjis(`${KAN}\n`) as Uint8Array<ArrayBuffer>, "a.py", 9000));
     expect(text).toBe(`${KAN}\n`);
     expect(ctrl.currentText()).toBe("typed\n"); // Why: The commit has not come yet.
-    turn.run(() => reader.commit());
+    takeReloaded(ctrl, reader);
     expect([ctrl.currentText(), ctrl.isDirty(), (ctrl.document as CodeDocument).lastModified, (ctrl.document as CodeDocument).encoding, (ctrl.document as CodeDocument).lineEndingMode]).toEqual([`${KAN}\n`, false, 9000, "shift_jis", "\r\n"]);
     expect(dialog.askOpen).toHaveBeenCalledTimes(1);
   });
@@ -163,7 +165,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     const reader = ctrl.createReloadReader();
     await reader.readText(file(utf8("reloaded\n")));
     await open(utf8("second\n"), { name: "b.py" });
-    turn.run(() => reader.commit());
+    takeReloaded(ctrl, reader);
     expect([ctrl.currentText(), ctrl.fileName()]).toEqual(["second\n", "b.py"]);
   });
 });
@@ -450,6 +452,103 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect([ctrl.isDirty(), host.codeFileSaved.mock.calls.length, ctrl.isSaving()]).toEqual([isDirty, told, false]);
   });
 
+  it("AT-CEC-76 (INV-111, INV-112) should take what GRSMD wrote as the file's state after a write whose new base throws: no question at the next save nor at the return to the tab, but one when another app wrote", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { doc, handle } = await open(utf8("a\n"));
+    vi.spyOn(Object.getPrototypeOf(doc) as CodeDocument, "withSaved").mockImplementation(() => {
+      throw new RangeError("the text of the document");
+    });
+    ctrl.updateText("b\n");
+    await ctrl.save();
+    expect([ctrl.diskCheckTarget()?.fileHandle, bytesOf(ctrl.diskCheckTarget()?.baselineBytes ?? null)]).toEqual([handle, bytesOf(utf8("b\n"))]);
+    ctrl.updateText("c\n");
+    await ctrl.save();
+    expect([access.writes.length, host.confirmOverwrite.mock.calls.length]).toEqual([2, 0]);
+    (handle as FakeFileHandle).state.content = [utf8("other\n")];
+    await ctrl.save();
+    expect(host.confirmOverwrite).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, (handle: FakeFileHandle) => unknown, string, number]>([
+    ["the file is opened again with what another app wrote", (handle) => open(utf8("other\n"), { handle }), "other\n", 1],
+    ["the document is closed and the file is as it was", () => ctrl.close(), "a\n", 0],
+    ["another file is opened and the file is as it was", () => open(utf8("c\n"), { name: "c.py" }), "a\n", 0],
+  ])("AT-CEC-78 (INV-111, INV-137 (4)) should compare the file with what the saved document knew at the press, also when, while the permission is asked, %s", async (_name, replace, onDisk, questions) => {
+    const permission = deferred<string>();
+    access = fakeFileAccess({ permission: permission.promise });
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
+    host.confirmOverwrite.mockResolvedValue(false);
+    const { handle } = await open(utf8("a\n"));
+    ctrl.updateText("mine\n");
+    const saving = ctrl.save();
+    handle.state.content = [utf8(onDisk)];
+    await replace(handle);
+    permission.resolve("granted");
+    await saving;
+    expect(host.confirmOverwrite).toHaveBeenCalledTimes(questions);
+    expect(access.writes.map((write) => write.handle)).toEqual(questions ? [] : [handle]);
+  });
+
+  it("AT-CEC-79 (INV-111, INV-137 (4)) should use what a write left without a base only for its own document and its own file: not for the file opened again, nor for the document's file after Save as to another file", async () => {
+    const picked = fakeFileHandle({ name: "b.py" });
+    access = fakeFileAccess({ picker: Promise.resolve(picked) });
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { doc, handle } = await open(utf8("a\n"));
+    const breakBase = () => vi.spyOn(Object.getPrototypeOf(doc) as CodeDocument, "withSaved").mockImplementationOnce(() => {
+      throw new RangeError("the text of the document");
+    });
+    const base = () => [ctrl.diskCheckTarget()?.fileHandle, bytesOf(ctrl.diskCheckTarget()?.baselineBytes ?? null)];
+    ctrl.updateText("b\n");
+    breakBase();
+    await ctrl.saveAs();
+    expect(base()).toEqual([handle, bytesOf(utf8("a\n"))]);
+    breakBase();
+    await ctrl.save();
+    expect([access.writes.map((write) => write.handle), host.confirmOverwrite.mock.calls.length]).toEqual([[picked, handle], 0]);
+    expect(base()).toEqual([handle, bytesOf(utf8("b\n"))]);
+    await open(utf8("other\n"), { handle });
+    expect(base()).toEqual([handle, bytesOf(utf8("other\n"))]);
+  });
+
+  it("AT-CEC-80 (11-e) should log an error after the write with the number of the document that was saved, also when another one is open by then", async () => {
+    const permission = deferred<string>();
+    access = fakeFileAccess({ permission: permission.promise });
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await open(utf8("a\n"));
+    const saving = ctrl.save();
+    await open(utf8("c\n"), { name: "c.py" });
+    host.toast.mockImplementationOnce(() => {
+      throw new RangeError("the text of the document");
+    });
+    permission.resolve("granted");
+    await saving;
+    expect(error.mock.calls).toEqual([["A step after the save of code document 1 failed:", "RangeError"]]);
+  });
+
+  it("AT-CEC-75 (INV-21, INV-137 (4)) should count the text of the opening as unsaved after a write whose new base throws, until the next save, and not in another document", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { doc } = await open(utf8("a\n"));
+    const breakBase = () => vi.spyOn(Object.getPrototypeOf(doc) as CodeDocument, "withSaved").mockImplementationOnce(() => {
+      throw new RangeError("the text of the document");
+    });
+    ctrl.updateText("b\n");
+    breakBase();
+    await ctrl.save();
+    ctrl.updateText("a\n");
+    expect([access.writes.length, ctrl.isDirty(), ctrl.isDirty(true)]).toEqual([1, true, true]);
+    await ctrl.save();
+    expect([access.writes.length, ctrl.isDirty()]).toEqual([2, false]);
+
+    ctrl.updateText("b\n");
+    breakBase();
+    await ctrl.save();
+    expect(ctrl.isDirty()).toBe(true);
+    await open(utf8("c\n"));
+    expect(ctrl.isDirty()).toBe(false);
+  });
+
   it("AT-CEC-74 (INV-24, INV-90) should keep the name and the file of the document, tell the host no other name, and write the next Save into the file whose name is shown, when Save as writes the file and the new base then throws", async () => {
     const picked = fakeFileHandle({ name: "b.py" });
     access = fakeFileAccess({ picker: Promise.resolve(picked) });
@@ -620,7 +719,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const reload = ctrl.createReloadReader();
     await reload.readText(file(big, "a.py"));
-    turn.run(() => reload.commit());
+    takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
     expect(slow()).toBe(2);
     ctrl.toggleEdit();
@@ -657,7 +756,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const reload = ctrl.createReloadReader();
     await reload.readText(file(over, "a.py"));
-    turn.run(() => reload.commit());
+    takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
     expect(host.toast).toHaveBeenCalledTimes(2);
     ctrl.toggleEdit();
@@ -700,7 +799,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const reload = ctrl.createReloadReader();
     await reload.readText(file(text, "a.py"));
-    turn.run(() => reload.commit());
+    takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
     ctrl.tellColorsOff(slow);
     expect(host.toast.mock.calls).toEqual([[slow], [longLine]]);
@@ -737,7 +836,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
       const reload = ctrl.createReloadReader();
       await reload.readText(source);
       await show();
-      turn.run(() => reload.commit()); // Why: The commit forgets what was told, and the view gave up before it.
+      takeReloaded(ctrl, reload); // Why: The commit forgets what was told, and the view gave up before it.
       ctrl.toggleEdit();
       expect([viewToasts().length, host.toast.mock.calls]).toEqual([2, []]);
     } finally {
@@ -842,7 +941,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const reload = ctrl.createReloadReader();
     await reload.readText(file(text, "a.py"));
-    turn.run(() => reload.commit());
+    takeReloaded(ctrl, reload);
     ctrl.toggleEdit();
     expect(host.toast).toHaveBeenCalledTimes(2);
     checkGapOverLimit.mockReturnValue(false);
@@ -879,7 +978,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     ctrl.toggleEdit();
     const reader = ctrl.createReloadReader();
     await reader.readText(file(utf8("r\n")));
-    turn.run(() => reader.commit());
+    takeReloaded(ctrl, reader);
     ctrl.toggleEdit();
     expect([textarea().value, ctrl.canUndo()]).toEqual(["r\n", false]);
     type("rs\n");

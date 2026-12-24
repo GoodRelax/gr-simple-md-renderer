@@ -34,6 +34,11 @@ Ctrl+B: nothing
 Ctrl+I: nothing
 Ctrl+Left (kept): code view drawn; code: "{  \"a\": [ 1 ]}"
 Ctrl+Right (kept): toast nothingToUnfold
+Enter: nothing
+Shift+Enter: nothing
+Ctrl+Enter: nothing
+Alt+Enter: nothing
+Enter in an IME: nothing
 copy event: nothing
 paste event: nothing
 click on the page: nothing

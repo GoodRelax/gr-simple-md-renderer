@@ -250,11 +250,28 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     typeIn(EDITED);
     vi.spyOn(window, "confirm").mockReturnValue(true);
     breakMethods(CodeEditHistory, "reset");
-    const taken = app.ui._handleDroppedFile(new File(["[1]\n"], "b.json"), Promise.resolve(fakeFileHandle({ name: "b.json", content: ["[1]\n"] })), null, null);
-    await expect(taken).rejects.toThrow();
+    const told = vi.spyOn(window, "alert").mockImplementation(() => {});
+    await app.ui._handleDroppedFile(new File(["[1]\n"], "b.json"), Promise.resolve(fakeFileHandle({ name: "b.json", content: ["[1]\n"] })), null, null);
+    expect(told.mock.calls).toEqual([[CONFIG.fileDrop.messages.readError]]);
     vi.restoreAllMocks();
     await app.ui.requestSave();
     expect(access.writes.map(({ handle, text }) => [handle.name, typeof text === "string" ? text : new TextDecoder().decode(text as unknown as Uint8Array)])).toEqual([["a.json", EDITED]]);
+  });
+
+  it.each<[string, () => void, boolean]>([
+    ["the new base", () => breakMethods(CodeDocument, "withSaved"), true],
+    ["the file information", () => vi.spyOn(app.orchestrator, "retargetCodeView").mockImplementation(() => { throw new Error("the file"); }), false],
+  ])("AT-CEC-77 (INV-137 (4)) should show in the title whether the text is saved when %s throws after a write", async (_name, breakStep, isUnsaved) => {
+    await openForEditing();
+    typeIn(EDITED);
+    if (isUnsaved) {
+      undoOnce(); // Why: The text is the one of the opening again, so only the lost base makes it unsaved.
+      await vi.waitFor(() => expect(document.title).toBe(BASE_TITLE), { timeout: 2000 });
+    }
+    breakStep();
+    await app.ui.requestSave();
+    expect(toasts()).toContain(M.saved("a.json"));
+    expect([document.title, warnsBeforeClosing()]).toEqual([isUnsaved ? DIRTY_TITLE : BASE_TITLE, isUnsaved]);
   });
 
   it("AT-UI-126 (INV-137 (6), 11-h) should bring the editor back with its text when the view cannot be drawn", async () => {

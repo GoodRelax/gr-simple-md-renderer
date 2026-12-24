@@ -148,7 +148,7 @@ export default class MermaidRenderer implements MermaidDrawingPort {
   }
 
   /**
-   * Spec: INV-138, 5.24.7.
+   * Spec: INV-139, 5.24.7.
    * Summary: The method shall show the diagrams as the paper needs them before it returns: a Gantt chart as wide as the text on the paper, and each diagram in light colors when the screen is dark.
    * Why: The pictures of the screen are kept and come back as they were, with their zoom.
    * @returns the step that brings them back

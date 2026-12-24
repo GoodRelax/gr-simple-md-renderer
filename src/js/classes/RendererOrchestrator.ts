@@ -75,6 +75,9 @@ type PreparedChange = { place: string; raw: string; model: MarkdownBlockModel; c
 const placeOfInsert = (at: InsertPlace) => ("afterBlockId" in at ? `after ${at.afterBlockId}` : `at ${at.offset}, ${at.anchorOffset}, ${at.removeBefore ?? 0}`);
 
 type StateTable = Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>>;
+/** Summary: The type shall hold a body with the session it belongs to and its model, made before it takes the place of the document shown. */
+export type NewDocument = { documentId: number | null; body: string; model: MarkdownBlockModel; nextBlockId: number };
+
 /** Summary: The type shall hold what the events of 11-i carry (a Markdown text or a code file). */
 type ViewInput = { text?: string; theme?: Theme; isReload?: boolean; file?: File; fileHandle?: FileSystemFileHandle | null };
 
@@ -180,6 +183,8 @@ export default class RendererOrchestrator implements LibraryHost {
   declare _currentViewState: string;
   declare _currentModel: MarkdownBlockModel | null;
   declare _currentBody: string;
+  declare _currentDocumentId: number | null;
+  declare _taken: { next: NewDocument; previous: MarkdownBlockModel | null } | null;
   declare _renderedModel: MarkdownBlockModel | null;
   declare _undoModels: MarkdownBlockModel[];
   declare _redoModels: MarkdownBlockModel[];
@@ -227,6 +232,8 @@ export default class RendererOrchestrator implements LibraryHost {
     // Spec: INV-47, INV-48.
     this._currentModel = null;
     this._currentBody = ""; // Summary: The field shall hold the body of _currentModel, joined once and set wherever that is set (5.16.5).
+    this._currentDocumentId = null; // Summary: The field shall hold the id of the DocumentSession that the body belongs to (INV-55), or null without one.
+    this._taken = null; // Summary: The field shall hold the document just taken (takeDocument) until its full render is asked for, and the model before it.
     this._renderedModel = null;
     this._undoModels = []; // Summary: The field shall hold the undo record, the models before each unit, oldest first (INV-48).
     this._redoModels = []; // Summary: The field shall hold the redo record, the models an undo left, oldest first.
@@ -477,6 +484,15 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
+   * Spec: INV-55.
+   * Summary: The method shall return the id of the session that the body belongs to, so that a save can compare the two.
+   * @purity semi-pure-mutable
+   */
+  getDocumentId(): number | null {
+    return this._currentDocumentId;
+  }
+
+  /**
    * @returns true when the last change can be undone (INV-48)
    * @purity semi-pure-mutable
    */
@@ -499,6 +515,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * Summary: The method shall run the transition at once, and throw when it is called in the middle of another one (EventTurn.transit).
    * Why: The callers need the promise of the drawing, so each calls it in a piece of work of its own, where nothing else is in the middle.
    * Why: The state moves before the actions, with no await between, so that all they start belongs to the new kind of view.
+   * Why: An action that throws stops none of the rest, because the document is the new one by then and must be drawn; while the drawing goes on, the errors are only logged, or the caller would take it as failed.
    * @returns what the last action returned
    * @purity non-pure
    */
@@ -508,7 +525,13 @@ export default class RendererOrchestrator implements LibraryHost {
     /** @purity non-pure */
     this._turn.transit(() => {
       this._currentViewState = next.to;
-      for (const action of next.actions) result = this._runViewAction(action, input, result);
+      /** @purity non-pure */
+      const steps = next.actions.map((action) => () => {
+        result = this._runViewAction(action, input, result);
+      });
+      const errors = attemptEach(steps);
+      if (result === undefined) throwFirst(errors, "a change of the view");
+      this._logBesideDrawing(errors);
     });
     return result;
   }
@@ -535,6 +558,16 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
+   * Spec: CON-03.
+   * Why: The document is the new one and its drawing goes on, so the caller must not take such an error as a document that did not change.
+   * @purity non-pure
+   */
+  _logBesideDrawing(errors: readonly unknown[]) {
+    const generation = this._generation;
+    for (const error of errors) console.error(`A step beside the drawing of render generation ${generation} failed:`, errorNameForLog(error));
+  }
+
+  /**
    * Spec: 11-i.
    * @param before - what the action before it returned
    * @returns the promise of the drawing, from an action that draws
@@ -558,7 +591,7 @@ export default class RendererOrchestrator implements LibraryHost {
         this.state.setMarkdownText("");
         break;
       case "renderAll":
-        return this.renderAll();
+        return this.renderAll(text ?? "");
       case "clearDocument":
         this.clearDocument();
         break;
@@ -574,7 +607,7 @@ export default class RendererOrchestrator implements LibraryHost {
         );
       case "settleCodeView":
         /** @purity non-pure */
-        return (before as Promise<CodeViewMeta | null>).then((metadata) => {
+        return (before as Promise<CodeViewMeta | null> | undefined)?.then((metadata) => {
           this._requestCodeViewLibraries();
           return metadata;
         });
@@ -611,7 +644,37 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
+   * Spec: INV-55, 5.14.11.
+   * Summary: The method shall make the model of a new body, and change nothing yet.
+   * @param documentId - of the session the body belongs to
+   * @purity non-pure
+   */
+  prepareDocument(body: string, documentId: number | null): NewDocument {
+    const model = MarkdownBlockModel.fromBody(body, this._lexer, this._nextBlockId);
+    return { documentId, body, model, nextBlockId: model.getNextBlockId() };
+  }
+
+  /**
+   * Spec: INV-55, INV-47, 5.14.11.
+   * Summary: The method shall put a prepared document, or none (null), in the place of the current one: the body, its model, the id of its session, empty undo and redo records and a new generation.
+   * Why: The caller changes the session right beside it, so the two must change together; nothing here is called, so nothing can throw between them.
+   * @purity non-pure
+   */
+  takeDocument(next: NewDocument | null) {
+    this._taken = next && { next, previous: this._currentModel };
+    this._generation++;
+    this._pendingAnchor = null;
+    this._undoModels = [];
+    this._redoModels = [];
+    this._currentDocumentId = next?.documentId ?? null;
+    this._currentBody = next?.body ?? "";
+    this._currentModel = next?.model ?? null;
+    this._nextBlockId = next && next.nextBlockId > this._nextBlockId ? next.nextBlockId : this._nextBlockId;
+  }
+
+  /**
    * Spec: INV-110 (1)(5).
+   * Summary: The method shall show a body in the Markdown view: the document just taken when it has this body, else a new model of it.
    * @param text - markdown body
    * @param theme - 'light' | 'dark'
    * @param options - isReload: [Reload] read the text again
@@ -685,13 +748,9 @@ export default class RendererOrchestrator implements LibraryHost {
    * @purity non-pure
    */
   clearDocument() {
-    this.sourceFileRenderer.stopColoring?.(); // Spec: INV-127 (3).
-    this._generation++;
-    this._currentModel = null;
-    this._currentBody = "";
+    this.takeDocument(null);
     this._renderedModel = null;
-    this._forgetHistory();
-    this._pendingAnchor = null;
+    this.sourceFileRenderer.stopColoring?.(); // Spec: INV-127 (3).
     this.state.setMarkdownText("");
   }
 
@@ -706,11 +765,11 @@ export default class RendererOrchestrator implements LibraryHost {
 
   /**
    * Spec: 5.8.
-   * Summary: UIController shall call this facade when it renders the #editor text into the same document.
+   * Summary: UIController shall call this facade when it renders the #editor text into the same document, which is drawn also when the theme cannot be shown.
    * @purity non-pure
    */
   async reRender(theme: 'light' | 'dark') {
-    this.requestTheme(theme);
+    this._logBesideDrawing(attemptEach([() => this.requestTheme(theme)]));
     await this.renderAll();
   }
 
@@ -718,11 +777,13 @@ export default class RendererOrchestrator implements LibraryHost {
    * Spec: 5.8.
    * Summary: The method shall reload the current code view and return CodeViewMeta for UIController to update #fileInfo, or null when there is no file to reload or another document was opened meanwhile.
    * @param readText - (file) => Promise of the decoded LF text (INV-89)
+   * @param canReplace - whether the text read may still take the place of the text shown, asked right before it is drawn (INV-21 (14-d))
    * @purity non-pure
    */
-  async reloadCodeView(readText?: (file: File) => Promise<string | null>): Promise<CodeViewMeta | null> {
+  async reloadCodeView(readText?: (file: File) => Promise<string | null>, canReplace: () => boolean = () => true): Promise<CodeViewMeta | null> {
+    const isCurrent = this._createCodeViewCheck();
     const metadata = await this.sourceFileRenderer.reload(
-      this._createCodeViewCheck(),
+      () => isCurrent() && canReplace(),
       ...(readText === undefined ? [] : [readText]),
     );
     this._requestCodeViewLibraries();
@@ -750,21 +811,23 @@ export default class RendererOrchestrator implements LibraryHost {
 
   /**
    * Spec: 5.14.4.
-   * Summary: The method shall do a full render of state.markdownText: the model is rebuilt synchronously (new generation, empty undo and redo records) and the drawing by block (PlantUML with its consent dialog) runs in the render queue.
+   * Summary: The method shall do a full render of the body (left out: that of the document just taken, else state.markdownText): the model is rebuilt synchronously (new generation, empty undo and redo records) unless the document just taken has this body, and the drawing by block (PlantUML with its consent dialog) runs in the render queue.
+   * Why: The model is made before anything changes, so only a body that cannot be split throws, and it leaves the document as it was.
    * @returns settles when the render is done
    * @purity non-pure
    */
-  renderAll(): Promise<void> {
-    this.sourceFileRenderer.stopColoring?.(); // Spec: INV-127 (3).
-    this._generation++;
-    this._pendingAnchor = null;
-    this._forgetHistory();
-    const previous = this._currentModel;
-    this._currentBody = this.state.markdownText;
-    this._currentModel = this._newModel(this._currentBody);
-    this._noticeWholeDocument(previous, this._currentModel);
+  renderAll(body: string = this._taken?.next.body ?? this.state.markdownText): Promise<void> {
+    if (this._taken?.next.body !== body) this.takeDocument(this.prepareDocument(body, this._currentDocumentId));
+    const { next, previous } = this._taken as NonNullable<RendererOrchestrator["_taken"]>;
+    this._taken = null; // Why: It holds a model, which the page would keep in memory.
+    const errors = attemptEach([
+      () => this.sourceFileRenderer.stopColoring?.(), // Spec: INV-127 (3).
+      () => this._noticeWholeDocument(previous, next.model),
+    ]);
     const generation = this._generation;
-    return this._enqueue("full render", () => this._renderFull(generation));
+    const rendering = this._enqueue("full render", () => this._renderFull(generation));
+    this._logBesideDrawing(errors);
+    return rendering;
   }
 
   /**
@@ -1178,7 +1241,7 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
-   * Spec: INV-132 (6), INV-138.
+   * Spec: INV-132 (6), INV-139.
    * Summary: The method shall draw every diagram, and show all as the paper needs them, before it returns.
    * @returns the step that shows them as the screen needs them again
    * @purity non-pure
@@ -1209,14 +1272,6 @@ export default class RendererOrchestrator implements LibraryHost {
     this._undoModels.push(before);
     const extra = this._undoModels.length - CONFIG.edit.undoMaxSteps;
     if (extra > 0) this._undoModels.splice(0, extra);
-    this._redoModels = [];
-  }
-
-  /**
-   * @purity non-pure
-   */
-  _forgetHistory() {
-    this._undoModels = [];
     this._redoModels = [];
   }
 
@@ -1270,13 +1325,6 @@ export default class RendererOrchestrator implements LibraryHost {
     const blocks = restored.getBlocks();
     const index = shown.includes(id) || blocks.length !== current.getBlocks().length ? -1 : current.findIndexById(shown[0] as number);
     return index >= 0 ? [shown[0], blocks[index].id] : pair;
-  }
-
-  /** @purity non-pure */
-  _newModel(body: string): MarkdownBlockModel {
-    const model = MarkdownBlockModel.fromBody(body, this._lexer, this._nextBlockId);
-    this._nextBlockId = model.getNextBlockId();
-    return model;
   }
 
   /** @purity non-pure */

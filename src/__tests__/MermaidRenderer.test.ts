@@ -396,7 +396,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
   });
 });
 
-describe("AT-MMD-04 the drawn diagrams on paper (INV-138)", () => {
+describe("AT-MMD-04 the drawn diagrams on paper (INV-139)", () => {
   beforeEach(() => vi.restoreAllMocks());
   afterEach(() => vi.restoreAllMocks());
 

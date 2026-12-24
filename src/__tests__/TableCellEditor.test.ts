@@ -199,7 +199,7 @@ describe("AT-TCE-04 UIR-01: cells committed one after another keep the table's e
     td = cellEl(1, 1);
     const strong = td.querySelector("strong") as HTMLElement;
     typeText(strong.firstChild as ChildNode, "B1");
-    keydown(td, "Enter");
+    s.bec.take("cellBelowRequested");
     await flush();
     expect(tableBlock().el).toBe(wrapper);
     expect(tableEl()).toBe(table);
@@ -254,7 +254,7 @@ describe("AT-TCE-06 INV-72 the notation of a changed cell", () => {
     s = await setupEdit("| A |\n| --- |\n| [Suzuki][s] |\n| [Ref][] |\n\n[s]: https://example.com/suzuki\n[ref]: https://example.com/ref\n");
     let td = openCell(1, 0);
     typeText((td.querySelector("a") as HTMLAnchorElement).firstChild as ChildNode, "Suzuki!");
-    keydown(td, "Enter");
+    s.bec.take("cellBelowRequested");
     td = cellEl(2, 0);
     typeText((td.querySelector("a") as HTMLAnchorElement).firstChild as ChildNode, "Refs");
     pointer(document.body, "pointerdown");
@@ -266,7 +266,7 @@ describe("AT-TCE-06 INV-72 the notation of a changed cell", () => {
     s = await setupEdit("| A |\n| --- |\n| <https://a.example/> |\n| <https://c.example/> |\n");
     let td = openCell(1, 0);
     typeText((td.querySelector("a") as HTMLAnchorElement).firstChild as ChildNode, "https://b.example/");
-    keydown(td, "Enter");
+    s.bec.take("cellBelowRequested");
     td = cellEl(2, 0);
     typeText((td.querySelector("a") as HTMLAnchorElement).firstChild as ChildNode, "hello");
     pointer(document.body, "pointerdown");
@@ -312,12 +312,12 @@ describe("AT-TCE-07 raw cells: INV-63's fixes only (ruling L2)", () => {
     expect(fixRawCellText("$x$ *y*")).toBe("$x$ *y*");
   });
 
-  it("should commit a raw cell's text with the fixes, with Shift+Enter as a line break", async () => {
+  it.each([["Enter", {}], ["Shift+Enter", { shiftKey: true }]])("should commit a raw cell's text with the fixes, with %s as a line break", async (_name, init) => {
     s = await setupEdit("| A |\n| --- |\n| $x$ |\n");
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "$y$|z");
     select(td.firstChild as ChildNode, 3, 3);
-    const e = keydown(td, "Enter", { shiftKey: true });
+    const e = keydown(td, "Enter", init);
     expect(e.defaultPrevented).toBe(true);
     pointer(document.body, "pointerdown");
     expect(tableRaw()).toContain("| $y$<br>\\|z |");
@@ -404,18 +404,23 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     expect(tableEl().rows.length).toBe(3);
   });
 
-  it("should move down on Enter, end the table session on the last row and do nothing on Ctrl / Alt / Meta + Enter", async () => {
+  it("AT-TCE-39 (INV-64) should move down when the cell below is asked for, and end the table session on the last row", async () => {
     s = await setupEdit(DOC);
-    let td = openCell(1, 0);
-    for (const mod of ["ctrlKey", "altKey", "metaKey"]) {
-      expect(keydown(td, "Enter", { [mod]: true }).defaultPrevented).toBe(true);
-      expect(cellEl(1, 0).classList.contains("grsmd-cell-editing")).toBe(true);
-    }
-    keydown(td, "Enter");
-    td = cellEl(2, 0);
-    expect(td.classList.contains("grsmd-cell-editing")).toBe(true);
-    keydown(td, "Enter");
+    openCell(1, 0);
+    s.bec.take("cellBelowRequested");
+    expect(cellEl(2, 0).classList.contains("grsmd-cell-editing")).toBe(true);
+    s.bec.take("cellBelowRequested");
     expect(s.bec.isEditing()).toBe(false);
+  });
+
+  it("AT-TCE-40 (INV-64) should leave the key to the cell below to the page, and stop Enter with other modifiers without doing anything", async () => {
+    s = await setupEdit(DOC);
+    const td = openCell(1, 0);
+    expect(keydown(td, "Enter", { ctrlKey: true }).defaultPrevented).toBe(false);
+    for (const init of [{ altKey: true }, { metaKey: true }, { ctrlKey: true, shiftKey: true }, { ctrlKey: true, altKey: true }]) {
+      expect(keydown(td, "Enter", init).defaultPrevented, JSON.stringify(init)).toBe(true);
+    }
+    expect([cellEl(1, 0).classList.contains("grsmd-cell-editing"), td.innerHTML]).toEqual([true, "Yamada"]);
   });
 
   it("AT-TCE-28 should leave ArrowUp / ArrowDown (and Left / Right) to the browser, keeping the cell open (INV-64)", async () => {
@@ -427,14 +432,81 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     }
   });
 
-  it("should put a line break at the caret on Shift+Enter (with a filler at the end), read as one break", async () => {
+  it.each([["Enter", {}], ["Shift+Enter", { shiftKey: true }]])("AT-TCE-41 (INV-64) should put a line break at the caret on %s (with a filler at the end), read as one break", async (_name, init) => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     select(td.firstChild as ChildNode, 6, 6);
-    keydown(td, "Enter", { shiftKey: true });
+    keydown(td, "Enter", init);
     expect(td.querySelectorAll("br").length).toBe(2); // Why: The two are the break and the filler.
+    td.append("Taro");
     pointer(document.body, "pointerdown");
-    expect(tableRaw()).toContain("| Yamada<br> |");
+    expect(tableRaw()).toContain("| Yamada<br>Taro |");
+  });
+
+  describe("AT-TCE-42 (INV-64 (7-c)(7-d)) the line breaks at the end of a cell when it is applied", () => {
+    /** Summary: The function shall open a cell that holds the source, press Enter at its end that many times and put the typed text there, close it with Esc, and return the source of the cell. */
+    async function sourceAfter(source: string, presses: number, typed = "") {
+      s = await setupEdit(`| A | B |\n| --- | --- |\n| ${source} | y |\n`);
+      const td = openCell(1, 0);
+      const pressEnter = () => {
+        const range = document.createRange();
+        range.selectNodeContents(td);
+        range.collapse(false);
+        const selection = window.getSelection() as Selection;
+        selection.removeAllRanges();
+        selection.addRange(range);
+        keydown(td, "Enter");
+      };
+      for (let i = 0; i < presses; i++) pressEnter();
+      if (typed) td.append(typed);
+      keydown(td, "Escape");
+      return (MarkdownTable.parse(tableRaw()) as TableData).rows[1][0];
+    }
+
+    it.each([
+      ["after Enter", "ab", 1, "", "ab"],
+      ["after three Enters", "ab", 3, "", "ab"],
+      ["after Enter behind bold text", "**ab**", 1, "", "**ab**"],
+      ["in an empty cell", "", 1, "", ""],
+      ["with a space typed behind it", "ab", 1, " ", "ab"],
+      ["in a cell that shows its source", "$y$", 2, "", "$y$"],
+      ["behind a change", "ab<br>", 0, "c", "ab<br>c"],
+    ])("should write none %s", async (_name, source, presses, typed, expected) => {
+      expect(await sourceAfter(source, presses, typed)).toBe(expected);
+    });
+
+    it.each([
+      ["ab<br>", 0],
+      ["ab<br>", 1],
+      ["$y$<br>", 1],
+    ])("should keep the break that the source had at its end when the text is the same: %s, Enter %i times", async (source, presses) => {
+      expect(await sourceAfter(source, presses)).toBe(source);
+    });
+
+    it("should drop the break that the source had at its end when the text before it changed", async () => {
+      s = await setupEdit("| A | B |\n| --- | --- |\n| ab<br> | y |\n");
+      const td = openCell(1, 0);
+      typeText(td.firstChild as ChildNode, "abc");
+      keydown(td, "Escape");
+      expect(tableRaw()).toContain("| abc | y ");
+    });
+
+    it("should keep a <br> that is typed as text at the end of a cell that shows its source", async () => {
+      expect(await sourceAfter("$y$", 0, "<br>")).toBe("$y$<br>");
+    });
+
+    it("should undo no earlier change on Undo after only an Enter at the end", async () => {
+      s = await setupEdit(DOC);
+      const first = openCell(1, 0);
+      typeText(first.firstChild as ChildNode, "Sato");
+      keydown(first, "Tab");
+      const body = s.orchestrator.getBody();
+      const td = cellEl(1, 1);
+      select(td.querySelector("strong")?.firstChild as ChildNode, 4, 4);
+      keydown(td, "Enter");
+      s.bec.dispatch("undoRequested");
+      expect([s.bec.cellState(), s.orchestrator.getBody()]).toEqual([null, body]);
+    });
   });
 
   it("should stop Redo (Ctrl+Shift+Z, Ctrl+Y) and ask 11-c for redoRequested, keeping a changed cell as it is, and leave Ctrl+Z and Ctrl+B to the document (INV-59, D7)", async () => {

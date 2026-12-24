@@ -89,14 +89,7 @@ export default class MermaidDrawer implements DiagramDrawer {
     for (const node of root.querySelectorAll("*")) {
       if (node.getAttribute("id")?.toLowerCase().startsWith(APP_ID_PREFIX)) node.removeAttribute("id");
       node.classList.remove("mermaid"); // Why: Mermaid gives its picture the class by which GRSMD finds the box around it.
-      if (node.localName === "image") {
-        for (const name of HREFS) {
-          const url = node.getAttribute(name);
-          node.removeAttribute(name);
-          // Why: An image that names a part of its document (#id) shows nothing, and the browser would read the page for it.
-          if (url !== null && !url.startsWith("#")) images.set(node, url);
-        }
-      }
+      if (node.localName === "image") this._takeUrl(node, images);
       // Why: Without noopener the page that a link opens could lead this tab away, and a target that is no "_blank" names a window of its own.
       if (node.localName === "a" && node.hasAttribute("target")) {
         node.setAttribute("target", "_blank");
@@ -105,6 +98,19 @@ export default class MermaidDrawer implements DiagramDrawer {
       this.gate.neutralize(node);
     }
     return images;
+  }
+
+  /**
+   * Summary: The method shall take the URL off an image and note it in images.
+   * @purity non-pure
+   */
+  _takeUrl(image: Element, images: Map<Element, string>) {
+    for (const name of HREFS) {
+      const url = image.getAttribute(name);
+      image.removeAttribute(name);
+      // Why: An image that names a part of its document (#id) shows nothing, and the browser would read the page for it.
+      if (url !== null && !url.startsWith("#")) images.set(image, url);
+    }
   }
 
   /**

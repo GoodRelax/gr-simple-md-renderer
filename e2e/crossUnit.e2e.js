@@ -1,4 +1,5 @@
 import { test, expect, renderMarkdown, settled, fireClipboardEvent } from "./fixtures.js";
+import { CONFIG } from "../src/js/config.ts";
 
 // Spec: PRT-X04, PRT-X08, PRT-X11, PRT-U10, PRT-U20, PRT-Q01, PRT-M04, PRT-V11.
 // Why: Each of these crosses the UI units, or needs a real browser to be seen (the review's T-3 and S-2, the release tests' U20, N1, N2, N3, M04 and N6).
@@ -18,7 +19,7 @@ async function openEditMode(page, markdown) {
 const cell = (page, r, c) => page.locator("#preview table").first().locator("tr").nth(r).locator("th, td").nth(c);
 const openCell = (page) => page.locator("#preview .grsmd-cell-editing");
 
-test("INV-64, INV-65 should keep Align column and Format open while a changed cell moves on with Tab and Enter, and on Insert row (T-3 (9), K-1)", async ({ page }) => {
+test("INV-64, INV-65 should keep Align column and Format open while a changed cell moves on with Tab and the key to the cell below, and on Insert row (T-3 (9), K-1)", async ({ page }) => {
   await openEditMode(page, ["| A | B |", "| --- | --- |", "| x | y |", "| p | q |", ""].join("\n"));
   for (const [opener, menu] of [["#paletteTableOptions", "#paletteTableMenu"], ["#paletteFormat", "#paletteFormatMenu"]]) {
     await cell(page, 1, 0).click();
@@ -31,9 +32,9 @@ test("INV-64, INV-65 should keep Align column and Format open while a changed ce
     await expect(cell(page, 1, 1)).toHaveClass(/grsmd-cell-editing/);
     await expect(page.locator(menu), `${opener} after Tab`).toBeVisible();
     await page.keyboard.type("2");
-    await page.keyboard.press("Enter");
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+Enter" : "Control+Enter");
     await expect(cell(page, 2, 1)).toHaveClass(/grsmd-cell-editing/);
-    await expect(page.locator(menu), `${opener} after Enter`).toBeVisible();
+    await expect(page.locator(menu), `${opener} after the key to the cell below`).toBeVisible();
     await page.locator("#paletteRow").click();
     await expect(cell(page, 3, 1)).toHaveClass(/grsmd-cell-editing/);
     await expect(page.locator(menu), `${opener} after Insert row`).toBeVisible();
@@ -136,6 +137,52 @@ test.describe("touch", () => {
     await page.waitForTimeout(300); // Why: Nothing tells that the lift of the finger has closed nothing.
     await expect(page.locator("#promptModal")).toBeVisible();
     await expect(page.locator("#helpModal")).toBeHidden();
+  });
+
+  /** Summary: The function shall give points of the page: on [?], and beside and below it, with the number of their finger. */
+  async function placesAroundHelp(page) {
+    const { x, y, width, height } = await page.locator("#helpBtn").boundingBox();
+    const at = (id, dx, dy) => ({ id, x: x + width / 2 + dx, y: y + height / 2 + dy });
+    return { on: (id) => at(id, 0, 0), moved: (id) => at(id, 1, 1), off: (id) => at(id, 0, height * 3), elsewhere: (id, dy = 0) => at(id, -200, 300 + dy) };
+  }
+
+  test("SC-17 (11-n) should open no prompt when the finger slides off [?], and open it when only a second finger beside [?] moves", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "a real touch sequence (CDP) is Chromium only");
+    await page.goto("/");
+    const { on, off, moved, elsewhere } = await placesAroundHelp(page);
+    const client = await page.context().newCDPSession(page);
+    const touch = (type, ...touchPoints) => client.send("Input.dispatchTouchEvent", { type, touchPoints });
+
+    await touch("touchStart", on(1));
+    await touch("touchMove", off(1));
+    await page.waitForTimeout(CONFIG.ui.longPressDuration * 2); // Why: Nothing tells that the time of the long press is over and opened nothing.
+    await expect(page.locator("#promptModal")).toBeHidden();
+    await touch("touchEnd");
+    await expect(page.locator("#helpModal")).toBeHidden();
+
+    await touch("touchStart", elsewhere(2));
+    await touch("touchStart", elsewhere(2), on(1));
+    await touch("touchMove", elsewhere(2, 20), moved(1));
+    await expect(page.locator("#promptModal")).toBeVisible();
+    await touch("touchEnd");
+    await client.detach();
+  });
+
+  // Why: Playwright's WebKit makes no real touch but a tap, so the page gets the same events with the touches in them.
+  test("SC-17 (11-n) should do the same with touch events that the test makes", async ({ page }) => {
+    await page.goto("/");
+    const { on, off, moved, elsewhere } = await placesAroundHelp(page);
+    const help = page.locator("#helpBtn");
+    const made = (points) => points.map(({ id, x, y }) => ({ identifier: id, clientX: x, clientY: y }));
+    const send = (type, own, others = []) => help.dispatchEvent(type, { targetTouches: made(own), touches: made([...others, ...own]), changedTouches: made([...others, ...own]) });
+
+    await send("touchstart", [on(1)]);
+    await send("touchmove", [off(1)]);
+    await page.waitForTimeout(CONFIG.ui.longPressDuration * 2); // Why: Nothing tells that the time of the long press is over and opened nothing.
+    await expect(page.locator("#promptModal")).toBeHidden();
+    await send("touchstart", [on(1)]);
+    await send("touchmove", [moved(1)], [elsewhere(2)]);
+    await expect(page.locator("#promptModal")).toBeVisible();
   });
 
   test("PRT-V11 should lay the page out 980 px wide on a phone (no viewport meta), with the top bar inside it (N6)", async ({ page, browserName }) => {

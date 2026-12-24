@@ -63,10 +63,6 @@ export const CONFIG = {
   // Summary: The table shall hold the text for each scene in which a mistake of the program stops what the user asked for.
   // Why: The scenes share one text now, and the owner may choose one for each (JGQA FW3), so each caller names its scene and only this table changes.
   failureMessages: {
-    paste: UI_TEXTS.messages.edit.actionFailed,
-    showDocument: UI_TEXTS.messages.edit.actionFailed,
-    startEdit: UI_TEXTS.messages.edit.actionFailed,
-    applyEdit: UI_TEXTS.messages.edit.actionFailed,
     makePdf: UI_TEXTS.messages.edit.actionFailed,
   },
   scroll: {

@@ -200,6 +200,16 @@ export function shortcutLetter(e: {
 }
 
 /**
+ * Spec: INV-118 (5)(6).
+ * Summary: The function shall tell whether a key goes to the cell below in a table: Enter with the primary modifier alone.
+ * @purity semi-pure-immutable
+ */
+export function isCellBelowKey(e: KeyboardEvent, isApple: boolean): boolean {
+  const hasPrimaryAlone = !e.altKey && !e.shiftKey && (isApple ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
+  return e.key === "Enter" && hasPrimaryAlone && !isImeKey(e);
+}
+
+/**
  * Spec: INV-58, INV-14 (2).
  * Why: With AltGr a layout types letters (Polish AltGr+S), and the browser gives Ctrl+Alt for it, so a press with AltGraph, or with any other letter, is left to the typing.
  * Why: On Apple platforms Option types letters too, and no key of GRSMD there but the fold keys uses it.
@@ -296,6 +306,17 @@ export function isTypingTarget(el: Element | null): boolean {
  */
 export function isBeyondDragThreshold(from: { x: number; y: number }, to: { x: number; y: number }): boolean {
   return Math.hypot(to.x - from.x, to.y - from.y) > CONFIG.pan.activationThresholdPx;
+}
+
+/**
+ * Spec: INV-34, 11-n.
+ * Summary: The function shall tell whether a pointer or a finger is inside the box of an element.
+ * Why: While a press is held, the browser sends its events to the element where it began, wherever the pointer is.
+ * @purity semi-pure-mutable
+ */
+export function isInsideBox(element: Element, at: { clientX: number; clientY: number }): boolean {
+  const box = element.getBoundingClientRect();
+  return at.clientX >= box.left && at.clientX <= box.right && at.clientY >= box.top && at.clientY <= box.bottom;
 }
 
 /**

@@ -54,7 +54,7 @@ function setupTopEditor() {
   const editor = document.createElement("textarea");
   document.body.append(editor);
   const sent: string[] = [];
-  const orchestrator = { getBody: vi.fn(() => BODY), reRender: vi.fn(() => Promise.resolve()) };
+  const orchestrator = { getBody: vi.fn(() => BODY), getDocumentId: () => null, prepareDocument: (body: string) => ({ body }), takeDocument: vi.fn(), reRender: vi.fn(() => Promise.resolve()) };
   const state = { setMarkdownText: vi.fn(), currentThemeState: "light" };
   const turn = new EventTurn();
   // Why: No editor is open here, so 11-c leaves each input that it is offered.
