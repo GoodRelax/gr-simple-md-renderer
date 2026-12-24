@@ -200,6 +200,7 @@ export default class RendererOrchestrator implements LibraryHost {
   declare _heldBlockId: number | null;
   declare _lastImageReloadMark: number;
   declare _isFullRedrawDue: boolean;
+  declare _hasFullRenderFailed: boolean;
   declare _lexer: MarkdownLexers["lexBlocks"];
   declare libraries: LibraryPort | null;
   declare _isNearDrawingAsked: boolean;
@@ -252,6 +253,7 @@ export default class RendererOrchestrator implements LibraryHost {
     // Spec: INV-121 (1).
     // Summary: The field shall be true from a partial render that failed until the next render that does not, which draws every block again.
     this._isFullRedrawDue = false;
+    this._hasFullRenderFailed = false; // Summary: The field shall be true from a full render whose blocks could not be drawn until one whose blocks could, so that the next change draws the whole document.
     this._lexer = (src) => this.markdownRenderer.lex(src);
     this.libraries = libraries;
     this._isNearDrawingAsked = false; // Summary: The field shall be true from drawNearDiagrams until its drawing has ended.
@@ -828,7 +830,7 @@ export default class RendererOrchestrator implements LibraryHost {
       () => this._noticeWholeDocument(previous, next.model),
     ]);
     const generation = this._generation;
-    const rendering = this._enqueue("full render", () => this._renderFull(generation));
+    const rendering = this._enqueue("full render", () => this._renderDocument(generation));
     this._logBesideDrawing(errors);
     return rendering;
   }
@@ -1446,6 +1448,30 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
+   * Spec: INV-121.
+   * Summary: The method shall do a full render, do it once more when its blocks could not be drawn, and tell the listener when that fails too.
+   * Why: The document is the new one already, so without a second try or a word the screen would show another document than the one that is saved.
+   * Why: After the blocks are drawn only diagrams are left, which show their own failure, and a second try would ask for PlantUML twice.
+   * @purity non-pure
+   */
+  async _renderDocument(generation: number): Promise<void> {
+    try {
+      await this._renderFull(generation);
+    } catch (error) {
+      if (generation === this._generation && this._renderedModel === this._currentModel) throw error;
+      console.error(`Drawing the document of render generation ${generation} failed:`, errorNameForLog(error));
+      if (generation !== this._generation) return;
+      this._hasFullRenderFailed = true;
+      try {
+        await this._renderFull(generation);
+      } catch (again) {
+        console.error(`Drawing the document of render generation ${generation} again failed:`, errorNameForLog(again));
+        if (this._hasFullRenderFailed && generation === this._generation) this._modelChangedListener?.onDrawFailed();
+      }
+    }
+  }
+
+  /**
    * Spec: 5.14.4, INV-02, INV-81 (3), 11-g.
    * Summary: The method shall do a full render by block, with PlantUML with consent when the page is settled and held while it is loading or answering, so that runWaiting's one dialog answers it.
    * Why: A full render queued for an older generation is skipped: the newer one draws the same model, and PlantUML asks once.
@@ -1484,6 +1510,7 @@ export default class RendererOrchestrator implements LibraryHost {
       this.markdownRenderer.renderBlocks(model);
       this._renderedModel = model;
       this._isFullRedrawDue = false;
+      this._hasFullRenderFailed = false;
       hold = this.scrollManager.holdPlace(kept);
       if (await this._requestMissingLibraries("full")) hold.follow();
       await this.mermaidRenderer.render(this.state.currentThemeState, undefined, heights, goToPlace);
@@ -1542,6 +1569,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * @purity non-pure
    */
   async _renderChange(generation: number, force: boolean, blockId: number | null): Promise<void> {
+    if (this._hasFullRenderFailed) return this._renderDocument(generation);
     const oldBlocks = this.markdownRenderer.keepShownBlocks();
     try {
       await this._renderPartial(generation, force);
