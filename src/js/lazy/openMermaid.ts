@@ -1,6 +1,7 @@
 import { createMermaid, renderErrorSvg } from "mermaid";
+import DiagramMath from "./diagramMath.ts";
 import { applyKindLimits, limitedHandDrawnPlugin, resetSpent } from "./mermaidLimits.ts";
-import type { Mermaid, MermaidConfig, MermaidError } from "mermaid";
+import type { Mermaid, MermaidConfig, MermaidError, MermaidPlugin } from "mermaid";
 import type { MermaidLibrary } from "../libraryPorts.ts";
 
 /**
@@ -29,15 +30,15 @@ const NESTED_DIAGRAM_SAMPLE = 'flowchart LR\n  mermaid A {\n    pie\n    "a": 1\
  * Why: renderSync() draws only what is loaded; without a network the loading takes a few promise jobs.
  * @purity non-pure
  */
-async function loadAll(mermaid: Mermaid) {
-  await mermaid.registerPlugins([limitedHandDrawnPlugin]);
+async function loadAll(mermaid: Mermaid, formulas: MermaidPlugin) {
+  await mermaid.registerPlugins([limitedHandDrawnPlugin, formulas]);
   const types = mermaid.getRegisteredDiagramsMetadata().map(({ id }) => id).filter((id) => !NOT_DIAGRAM_KINDS.includes(id));
   await mermaid.preload({ types, layouts: LAYOUTS, themes: THEMES as string[] });
   await mermaid.prepare(NESTED_DIAGRAM_SAMPLE);
 }
 
 /**
- * Spec: 5.28 (2)(10), INV-81.
+ * Spec: 5.28 (2)(10)(12), INV-81.
  * Summary: The function shall make mermaid with the settings and limits of GRSMD, and load every kind of diagram, layout and theme.
  * @purity non-pure
  */
@@ -45,16 +46,32 @@ export function openMermaid(): MermaidLibrary {
   const mermaid = createMermaid();
   applyKindLimits();
   mermaid.initialize(MERMAID_CONFIG);
-  const ready = loadAll(mermaid);
+  const math = new DiagramMath();
+  const ready = loadAll(mermaid, math.plugin());
   /** @purity pure */
   const ignore = () => {};
   ready.catch(ignore); // Why: Each drawing waits for the promise and shows the failure itself.
   /** @purity non-pure */
-  const renderSync: MermaidLibrary["renderSync"] = (text, options) => {
+  const renderAs = (text: string, options: Parameters<MermaidLibrary["renderSync"]>[1]) => {
     resetSpent();
     return mermaid.renderSync(text, options);
   };
+  /** @purity non-pure */
+  const renderSync: MermaidLibrary["renderSync"] = (text, options) => {
+    const marked = math.startDrawing(text.length > MERMAID_CONFIG.maxTextSize ? "" : text, MERMAID_CONFIG.maxTextSize) || text;
+    if (marked === text) return renderAs(text, options);
+    try {
+      const drawn = renderAs(marked, options);
+      return { ...drawn, svg: math.finishDrawing(drawn.svg) };
+    } catch (error) {
+      if ((error as MermaidError).code === "LIMIT") throw error; // Why: The time for this diagram is used up.
+      // Why: The message and its place are to be those of the text as written, and a few kinds of diagrams (sankey) read no character but ASCII.
+      return renderAs(text, options);
+    }
+  };
   /** @purity pure */
   const errorSvg = (error: unknown) => renderErrorSvg(error as MermaidError);
-  return { ready, renderSync, renderErrorSvg: errorSvg };
+  /** @purity non-pure */
+  const useFormulas: MermaidLibrary["useFormulas"] = (formulas) => math.useFormulas(formulas);
+  return { ready, renderSync, renderErrorSvg: errorSvg, useFormulas };
 }

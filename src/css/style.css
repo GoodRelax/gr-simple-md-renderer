@@ -764,7 +764,7 @@ blockquote {
 .code-file-modal .code-file-preview {
   margin: 8px 0;
   padding: 8px;
-  max-height: 8.5em;
+  max-height: 14em;
   overflow: auto;
   white-space: pre;
   font-family: monospace;
@@ -2560,9 +2560,11 @@ div.math-pending {
   font: 12px system-ui, sans-serif;
 }
 
-/* the print window is still to come (INV-116 (4-d)) */
-body:has(.edit-palette-btn[aria-busy]) :is(#preview, .edit-palette, .edit-palette-popover),
-body:has(.edit-palette-btn[aria-busy]) :is(#preview, .edit-palette, .edit-palette-popover) * {
+/* the print window is still to come (INV-116 (4-d)). A class and no :has():
+   a :has() on the body makes Chromium look at every element of the preview
+   again at each change of the page (RVF-144) */
+body.is-print-awaited :is(#preview, .edit-palette, .edit-palette-popover),
+body.is-print-awaited :is(#preview, .edit-palette, .edit-palette-popover) * {
   cursor: progress !important;
 }
 

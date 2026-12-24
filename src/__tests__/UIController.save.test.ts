@@ -100,6 +100,9 @@ function typeInEditor(text: string) {
   app.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/** Spec: INV-44 (8). */
+const LONE = "\ud83d";
+
 const isDirtyTitle = () => document.title === CONFIG.edit.titleUnsavedPrefix + BASE_TITLE;
 
 function beforeUnloadPrevented() {
@@ -205,6 +208,23 @@ describe("AT-UI-44 unrendered #editor changes are taken in before saving", () =>
     expect(access.writes[0].text).toContain("XYZ");
   });
 
+  it.each([
+    ["an open block", () => void openChanged("Hello", `Hello ${LONE}`)],
+    ["#editor", () => typeInEditor(app.elements.editor.value + LONE)],
+  ])("AT-UI-140 (INV-44 (8)) should tell the lines and write nothing at Save and Save as for a character in %s that UTF-8 cannot hold, and save once it is gone", async (_place, type) => {
+    await withDocument();
+    type();
+    await app.ui.requestSaveAs();
+    const line = app.orchestrator.getBody().slice(0, app.orchestrator.getBody().indexOf(LONE)).split("\n").length;
+    expect(vi.mocked(window.alert).mock.calls).toEqual([[CONFIG.messages.codeEdit.unencodable("UTF-8", line)]]);
+    await app.ui.requestSave();
+    expect(window.alert).toHaveBeenCalledTimes(2);
+    expect([access.calls, isDirtyTitle()]).toEqual([[], true]);
+    typeInEditor(app.elements.editor.value.replace(LONE, ""));
+    await app.ui.requestSave();
+    expect(access.writes).toHaveLength(1);
+  });
+
   it("AT-UI-46b should keep the leading markdown fence in the saved file in the markdown view (no split, T33)", async () => {
     await withDocument({}, loadFixtureLf("example-then-code.md"));
     typeInEditor(app.elements.editor.value.replace(/^Text\n\n/, ""));
@@ -213,7 +233,7 @@ describe("AT-UI-44 unrendered #editor changes are taken in before saving", () =>
   });
 });
 
-describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
+describe("AT-UI-27 / 28 / 06 / 39 save results", () => {
   it("AT-UI-27 should remove the '* ' and show the toast 'Saved: <name>' when saved, with the new file as the target after Save as", async () => {
     await withDocument();
     openChanged();
@@ -240,25 +260,6 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     expect(app.ui.documents.location).toBe(location);
     permission.resolve("granted");
     await saving;
-  });
-
-  it("AT-UI-29 (INV-111) should ask a plain confirm with the modal's title and body from confirmOverwrite without the save conflict modal, and resolve with the answer", async () => {
-    await withDocument();
-    const C = M.saveConflict;
-    confirmSpy.mockReturnValueOnce(false);
-    await expect(app.ui.saving.confirmOverwrite({ reason: "changed", baselineTime: 1000, diskTime: 2000 })).resolves.toBe(false);
-    expect(confirmSpy).toHaveBeenCalledWith(`${C.changedTitle}\n${C.changedBody}`);
-    await expect(app.ui.saving.confirmOverwrite({ reason: "changed", baselineTime: 1000, diskTime: 2000 })).resolves.toBe(true);
-  });
-
-  it("INV-111 should ask with its own title and body (not 'changed') for a file that can't be read", async () => {
-    await withDocument();
-    const C = M.saveConflict;
-    confirmSpy.mockReturnValueOnce(false);
-    await expect(app.ui.saving.confirmOverwrite({ reason: "unreadable", baselineTime: 1000, diskTime: null })).resolves.toBe(false);
-    expect(confirmSpy).toHaveBeenCalledWith(`${C.unreadableTitle}\n${C.unreadableBody}`);
-    expect(C.unreadableBody).not.toBe(C.changedBody);
-    expect(`${C.unreadableTitle}${C.unreadableBody}${C.changedTitle}${C.changedBody}`).toMatch(/^[\x20-\x7e]+$/);
   });
 
   it("INV-39, INV-111 should keep unsaved and write nothing on Cancel for a file whose content changed on disk, and save without asking when only the time changed", async () => {
@@ -550,13 +551,13 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     const body = app.orchestrator.getBody();
     const session = app.ui.documents.session as DocumentSession;
     // Why: The Save as outcome comes in the same turn, in the microtask right after the read settles.
-    read.resolve({ bytesHead: new Uint8Array([35, 32, 79]), text: "# Old file\n", lastModified: 500 } as Awaited<ReturnType<FakeFileAccess["readFile"]>>);
+    read.resolve({ bytes: new TextEncoder().encode("# Old file\n"), lastModified: 500 } as Awaited<ReturnType<FakeFileAccess["readFile"]>>);
     void Promise.resolve().then(() => {
       const picked = fakeFileHandle({ name: "picked.md" });
       app.ui.documents.finishSave({
         status: "saved",
         documentId: session.documentId,
-        session: session.withSaved(body, 3000),
+        session: session.withSaved(body, 3000, new TextEncoder().encode(body)),
         location: { fileName: "picked.md", fileHandle: picked } as DocumentLocation,
         message: M.saved("picked.md"),
       });

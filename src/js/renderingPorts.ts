@@ -98,10 +98,10 @@ export interface CodeViewMeta {
 
 /** Summary: SourceFileRenderer shall implement the port. */
 export interface CodeDrawingPort {
-  render(file: File, fileHandle: FileSystemFileHandle | null, isCurrent?: () => boolean, text?: string): Promise<CodeViewMeta | null>;
-  reload(isCurrent?: () => boolean, readText?: (file: File) => Promise<string | null>): Promise<CodeViewMeta | null>;
+  render(file: File, isCurrent: () => boolean, text: string): Promise<CodeViewMeta | null>;
+  reload(fileHandle: FileSystemFileHandle | null, isCurrent: () => boolean, readText: (file: File) => Promise<string | null>): Promise<CodeViewMeta | null>;
   showText(text: string): CodeViewMeta | null;
-  retarget(file: File, fileHandle: FileSystemFileHandle): CodeViewMeta | null;
+  takeSavedFile(file: File): CodeViewMeta | null;
   recolor(): CodeViewMeta | null;
   stopColoring(): void;
   isWaitingForHljs(): boolean;

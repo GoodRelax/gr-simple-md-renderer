@@ -24,7 +24,7 @@ type ChromeElements = {
 type FollowingParts = {
   turn: EventTurn;
   isApple: boolean;
-  codeEdit: CodeEditController | null;
+  codeEdit: CodeEditController;
   codeCommands: CodeCommandPalette | null;
   documentIndex: DocumentIndex | null;
   documentFind: DocumentFind | null;
@@ -62,11 +62,9 @@ export default class ViewModeChrome {
     const fileInfo = this.elements.fileInfo;
     const editor = this.elements.editor;
     const affordance = this._affordance;
-    // Why: OS-06 as revised by SC-27: the code view is editable with a code document.
-    this.elements.editBtn.disabled = mode === "code" && !this.parts.codeEdit;
     // Spec: INV-58, INV-105.
-    if (this.elements.saveBtn) this.elements.saveBtn.disabled = mode === "unrendered" || (mode === "code" && !this.parts.codeEdit);
-    if (mode !== "code") this.parts.codeEdit?.close(); // Spec: SC-27.
+    if (this.elements.saveBtn) this.elements.saveBtn.disabled = mode === "unrendered";
+    if (mode !== "code") this.parts.codeEdit.close(); // Spec: SC-27.
     this.updateCodeTools(mode);
     this.parts.documentFind?.setMode(mode);
     this.parts.spellPanel?.setMode(mode);
@@ -102,7 +100,7 @@ export default class ViewModeChrome {
    * @purity non-pure
    */
   updateCodeTools(mode: ViewMode) {
-    const language = mode === "code" && this.parts.codeEdit?.hasDocument() ? this.parts.codeEdit.language() : null;
+    const language = mode === "code" && this.parts.codeEdit.hasDocument() ? this.parts.codeEdit.language() : null;
     const hasOutline = language !== null && hasCodeOutline(language);
     this.parts.documentIndex?.setAvailable(mode === "markdown" || hasOutline);
     this.parts.documentIndex?.setCodeOutline(hasOutline ? this._codeOutline() : null);
@@ -120,9 +118,9 @@ export default class ViewModeChrome {
     picked: (line: number) => void;
   } {
     return {
-      entries: () => buildCodeOutline((this.parts.codeEdit as CodeEditController).shownText(), (this.parts.codeEdit as CodeEditController).language()),
-      place: (line: number) => (this.parts.codeEdit as CodeEditController).editor?.linePlace(line) ?? null,
-      picked: (line: number) => (this.parts.codeEdit as CodeEditController).editor?.moveCaretToLine(line),
+      entries: () => buildCodeOutline(this.parts.codeEdit.shownText(), this.parts.codeEdit.language()),
+      place: (line: number) => this.parts.codeEdit.editor?.linePlace(line) ?? null,
+      picked: (line: number) => this.parts.codeEdit.editor?.moveCaretToLine(line),
     };
   }
 
@@ -202,7 +200,7 @@ export default class ViewModeChrome {
    */
   showCodeFileInfo(metadata?: CodeViewMeta) {
     if (!this.elements.fileInfo) return;
-    const codeInfo = metadata ? this.parts.codeEdit?.fileInfo() : null;
+    const codeInfo = metadata ? this.parts.codeEdit.fileInfo() : null;
     this.elements.fileInfo.textContent = this._formatFileInfo(codeInfo ? { ...(metadata as CodeViewMeta), ...codeInfo } : metadata);
   }
 

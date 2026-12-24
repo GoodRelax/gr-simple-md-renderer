@@ -83,7 +83,7 @@ const NEW_FILES = [
   "classes/MarkdownBlockModel.ts",
   "classes/BlockDiff.ts",
   "classes/MarkdownTextOps.ts",
-  "classes/MarkdownFileAccess.ts",
+  "classes/LocalFileAccess.ts",
   "classes/SaveDocument.ts",
   "classes/SaveDocumentAs.ts",
   "classes/DocumentLifecycle.ts",
@@ -450,6 +450,7 @@ const LINEAR_NESTED = new Map([
   ["classes/BlockEditController.ts", ["^(?:[ \\t]*\\n)*"]], // Why: This is _gapText's pattern for leading blank lines.
   ["textTransforms.ts", ["^(?:[^\\S\\n]*\\n)*(`{3,})markdown\\s*\\n"]], // Why: This is WRAPPER_OPEN_RE, rule 1 of 5.13.
   ["classes/MarkdownTextOps.ts", ["^[ \\t]*(?:>[ \\t]*)+", "^[ \\t]*(?:>[ \\t]*)*", "^[ \\t]*(?:>[ \\t]*)*$"]], // Why: These patterns read quote marks.
+  ["diagramFormulaMarks.ts", ["\\$\\$((?:\\\\.|[^\\\\]){1,1000}?)\\$\\$", "^[ \\t]*mermaid\\b.*\\{\\s*(?:%%.*\\n\\s*)*(?:json|yaml)\\b"]], // Why: These are PAIR, whose two branches start with different characters and which repeats 1,000 times at most, and DATA_INSIDE, in which each note ends at the end of its line.
 ]);
 
 describe("AT-STA-18 regular expressions in src/js have no nested quantifier (ReDoS)", () => {
@@ -1127,7 +1128,7 @@ describe("AT-STA-28 no new call drops the promise of a function that is async or
 
 /** Summary: The table shall name, for each library, the files of src/js that may import it, as the table of the spec (5.16.7) does. */
 const LIBRARY_FILES: Record<string, string[]> = {
-  "@mermaid-js/core": ["lazy/mermaidLimits.ts"],
+  "@mermaid-js/core": ["lazy/diagramMath.ts", "lazy/markedLabels.ts", "lazy/mermaidLimits.ts"],
   "@mermaid-js/diagram-flowchart": ["lazy/mermaidLimits.ts"],
   "@mermaid-js/diagram-json": ["lazy/mermaidLimits.ts"],
   "@mermaid-js/diagram-venn": ["lazy/mermaidLimits.ts"],
@@ -1137,7 +1138,7 @@ const LIBRARY_FILES: Record<string, string[]> = {
   katex: ["lazy/dev.ts", "lazy/katex.ts", "lazyMath.ts", "main.ts"],
   marked: ["classes/MarkedParser.ts", "lazyMath.ts", "longTextRules.ts", "nestingLimit.ts"],
   "marked-katex-extension": ["lazyMath.ts", "main.ts"],
-  mermaid: ["lazy/mermaidLimits.ts", "lazy/openMermaid.ts"],
+  mermaid: ["lazy/diagramMath.ts", "lazy/mermaidLimits.ts", "lazy/openMermaid.ts"],
   "plantuml-encoder": ["classes/PlantUmlTextEncoder.ts"],
 };
 
@@ -1305,17 +1306,58 @@ function pageLookupLines(source: string): number[] {
   return lines;
 }
 
-describe("AT-STA-32 only the start of the page looks up the parts of the app (INV-140 (2))", () => {
+describe("AT-STA-33 only the start of the page looks up the parts of the app (INV-140 (2))", () => {
   // Why: main.ts and boot.ts run before a document is shown; an element of a document can have the same id later.
   const START_FILES = ["main.ts", "boot.ts"];
 
-  it("AT-STA-32a should find a lookup in the page, and none inside an element in hand", () => {
+  it("AT-STA-33a should find a lookup in the page, and none inside an element in hand", () => {
     const source = 'document.getElementById("a");\nwin.document.querySelector("#a");\ndocument.getElementsByClassName("a");\npreview.querySelector("#a");\ndialog.querySelectorAll("a");';
     expect(pageLookupLines(source)).toEqual([1, 2, 3]);
   });
 
-  it("AT-STA-32b should find no lookup in the page in src/js outside the start", () => {
+  it("AT-STA-33b should find no lookup in the page in src/js outside the start", () => {
     const found = FILES.filter((f) => !START_FILES.includes(rel(f).split("/").at(-1) as string)).flatMap((f) => pageLookupLines(read(f)).map((line) => `${rel(f)}:${line}`));
     expect(found).toEqual([]);
+  });
+});
+
+// Section: :has() on the whole page (AT-STA-32)
+
+const CSS_FILES = listFiles(resolve(here, "../css"), /\.css$/);
+const PAGE_HAS_RE = /(?:^|[\s,{}()>+~])(?:html|body|:root)(?:[.#:[][^\s,{}>+~]*)?:has\(/;
+
+/** Summary: The function shall return the selector lists outside "@media print" that put :has() on the html or the body element. */
+function pageHasSelectors(source: string): string[] {
+  const text = source.replace(/\/\*[\s\S]*?\*\//g, "");
+  const listsIn = (css: string) => [...css.matchAll(/([^{};]+)\{/g)].map(([, list]) => list.trim()).filter((list) => PAGE_HAS_RE.test(list));
+  const onPaper = listsIn(printBlocks(text));
+  return listsIn(text).filter((list) => !onPaper.includes(list));
+}
+
+describe("AT-STA-32 no rule of the screen puts :has() on the whole page (INV-86, 5.16.12)", () => {
+  it.each([
+    "body:has(.a) p { color: red }",
+    "html:has(.a), p { color: red }",
+    ":root:has(> .a) { color: red }",
+    "p, body.dark:has(.a) * { color: red }",
+    "body:not(.b):has(.a) { color: red }",
+    "@media (min-width: 1px) { body:has(.a) { color: red } }",
+  ])("AT-STA-32a should find %s", (source) => {
+    expect(pageHasSelectors(source)).toHaveLength(1);
+  });
+
+  it.each([
+    "body .a:has(.b) { color: red }",
+    ".body:has(.a) { color: red }",
+    "body.waits #preview * { color: red }",
+    "/* body:has(.a) {} */ p { color: red }",
+    "@media print { body:has(.a) p { color: red } }",
+  ])("AT-STA-32b should pass %s", (source) => {
+    expect(pageHasSelectors(source)).toEqual([]);
+  });
+
+  it("AT-STA-32c should find no such rule in src/css", () => {
+    expect(CSS_FILES.length).toBeGreaterThan(1);
+    expect(CSS_FILES.flatMap((file) => pageHasSelectors(read(file)))).toEqual([]);
   });
 });

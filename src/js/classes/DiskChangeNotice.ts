@@ -1,6 +1,6 @@
-import { isSameStamp } from "./CheckFileChange.ts";
+import { isSameDiskTarget, isSameStamp } from "./CheckFileChange.ts";
 import type { InspectResult } from "./CheckFileChange.ts";
-import type { DiskTarget } from "./DocumentLifecycle.ts";
+import type { DiskTarget } from "../savingPorts.ts";
 
 /**
  * Summary: When the user comes back to the tab, the class shall read the document's file again and tell once when its content changed on disk.
@@ -62,20 +62,11 @@ export default class DiskChangeNotice {
     } finally {
       this._isRunning = false;
     }
-    if (seen.state !== "changed" || !this._isTargetCurrentDocument(target)) return;
+    if (seen.state !== "changed" || !isSameDiskTarget(this._target(), target)) return;
     const told = this._told;
     const isToldAlready = told && told.baselineBytes === target.baselineBytes && isSameStamp(told.stamp, seen.stamp);
     if (isToldAlready) return;
     this._told = { baselineBytes: target.baselineBytes, stamp: seen.stamp };
     this._notify(target);
-  }
-
-  /**
-   * Summary: The method shall tell whether the target read is still the document to check (same handle and same baseline bytes, not saving).
-   * @purity semi-pure-mutable
-   */
-  _isTargetCurrentDocument(target: DiskTarget): boolean {
-    const now = this._target();
-    return now !== null && now.fileHandle === target.fileHandle && now.baselineBytes === target.baselineBytes;
   }
 }

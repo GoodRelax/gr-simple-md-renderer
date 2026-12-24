@@ -1,5 +1,6 @@
 // Spec: INV-86, PRT-AJ19, 5.19.12.
 // Why: one worker, no retry, GRSMD_PERF=1: other work on the machine stretches these times, so the whole e2e run skips them
+// Why: The arguments go on to Playwright, so "npm run test:e2e:perf -- --project=chromium" is the short run after each group of merges (spec 1.8.1).
 // Why: on the P cores, because the limits are set for them: on the E cores alone WebKit takes 4.22 to 4.50 ms a key (spec 5.19.12)
 import { spawnSync } from "node:child_process";
 import { cpuSetsFromText, performanceCoreMask, pinningReport } from "./e2ePerfPinning.mjs";
@@ -63,7 +64,7 @@ function runPerfTests() {
   const isPinned = mask !== null && pinThisProcess(mask);
   console.log(pinningReport(mask, isPinned, cpuSets.length, process.platform));
   const cli = "node_modules/@playwright/test/cli.js";
-  const testArguments = [cli, "test", "e2e/codeEditorTyping.e2e.js", "-g", "INV-86..performance", "--workers=1", "--retries=0"];
+  const testArguments = [cli, "test", "e2e/codeEditorTyping.e2e.js", "-g", "INV-86..performance", "--workers=1", "--retries=0", ...process.argv.slice(2)];
   const { status } = spawnSync(process.execPath, testArguments, { stdio: "inherit", env: { ...process.env, GRSMD_PERF: "1" } });
   return status ?? 1;
 }

@@ -26,6 +26,8 @@ export interface CodeColorizerPort {
   detect(text: string): string | null;
   /** Summary: The method shall return the text as escaped HTML with the colors, or without them and with isFailed when the library gave up. */
   color(text: string, language: string): { html: string; isFailed: boolean };
+  /** Summary: The method shall do, once a language, the work that the library leaves to the first text it colors in that language; the sample is such a text. */
+  prepare(language: string, sample: string): void;
   /** Summary: The method shall tell whether the classes of a code block name a language, known or not, or no coloring. */
   hasLanguageName(block: HTMLElement): boolean;
   /** Summary: The method shall color a code block in the language that its classes name, and leave a block that it cannot color as it is. */
@@ -60,6 +62,34 @@ export interface DiagramDrawer {
   draw(source: string, box: HTMLElement, width: number, theme: string): Drawing | Promise<Drawing>;
 }
 
+/** Summary: The type shall be what the drawing of a formula in a diagram reads of KaTeX's tree of a formula (5.28.6). */
+export type FormulaNode = {
+  classes?: string[];
+  children?: FormulaNode[];
+  attributes?: Record<string, string>;
+  style?: Record<string, string>;
+  height?: number;
+  depth?: number;
+  text?: string;
+  italic?: number;
+  src?: string;
+  toMarkup?: () => string;
+};
+
+/**
+ * Spec: 5.28.6.
+ * Summary: The port shall be what the formulas of the diagrams need of KaTeX, which main.ts gives when KaTeX and its fonts are there.
+ */
+export interface FormulaPort {
+  /**
+   * Summary: The method shall return the formula as KaTeX lays it out, with the unknown commands in the given color, in the large form of a formula on lines of its own or in the low one of a formula in a line of text.
+   * @throws {Error} KaTeX cannot read the formula, or the formula is over a limit of INV-138
+   */
+  treeOf(tex: string, wrongColor: string, isDisplay: boolean): FormulaNode;
+  /** Summary: The method shall return the WOFF2 file of a face of KaTeX, such as "Main-Regular". */
+  fontOf(face: string): Uint8Array;
+}
+
 /**
  * Spec: 5.28.
  * Summary: The port shall be what MermaidDrawer uses of mermaid, which openMermaid() makes (src/js/lazy/openMermaid.ts).
@@ -71,6 +101,8 @@ export interface MermaidLibrary {
   renderSync(text: string, options: { id: string; config: { theme: "dark" | "default"; gantt?: { useWidth: number } } }): { svg: string };
   /** Summary: The method shall return the picture that tells of an error of renderSync(). */
   renderErrorSvg(error: unknown): string;
+  /** Summary: The method shall give what the formulas of the labels are drawn with; before it, a formula is shown as its source (5.28.6). */
+  useFormulas(formulas: FormulaPort): void;
 }
 
 /** Summary: PlantUmlTextEncoder shall implement the port. */

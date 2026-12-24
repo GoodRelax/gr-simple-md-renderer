@@ -44,7 +44,7 @@ describe("AT-E2EP (INV-86 (performance)) tools/e2ePerf.mjs: the key times run on
   });
 
   it.each(["the real path", "a junction"])(
-    "05 should run the key-time tests with GRSMD_PERF=1 and return their exit code when the tool runs through %s",
+    "05 should run the key-time tests with GRSMD_PERF=1 and the arguments given, and return their exit code, when the tool runs through %s",
     (kind) => {
       // Why: A fake Playwright that fails lets the test run the tool's entry and never the key times.
       const place = mkdtempSync(join(tmpdir(), "e2eperf-"));
@@ -56,11 +56,11 @@ describe("AT-E2EP (INV-86 (performance)) tools/e2ePerf.mjs: the key times run on
         if (kind === "a junction") symlinkSync(TOOLS, tools, "junction");
         const script = join(kind === "a junction" ? tools : TOOLS, "e2ePerf.mjs");
         // Why: with no GRSMD_PERF the tests skip and exit 0, so the variable must come from the tool, not from this run
-        const { status, stdout } = spawnSync(process.execPath, [script], { cwd: place, encoding: "utf8", env: { ...process.env, GRSMD_PERF: undefined } });
+        const { status, stdout } = spawnSync(process.execPath, [script, "--project=chromium"], { cwd: place, encoding: "utf8", env: { ...process.env, GRSMD_PERF: undefined } });
         expect(status).toBe(7);
         expect(stdout).toMatch(/^e2ePerf: /);
         expect(JSON.parse((stdout.match(/^FAKE (.*)$/m) as RegExpMatchArray)[1])).toEqual({
-          args: ["test", "e2e/codeEditorTyping.e2e.js", "-g", "INV-86..performance", "--workers=1", "--retries=0"],
+          args: ["test", "e2e/codeEditorTyping.e2e.js", "-g", "INV-86..performance", "--workers=1", "--retries=0", "--project=chromium"],
           perf: "1",
         });
       } finally {

@@ -1,12 +1,16 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { isTextOfDocument } from "../textOwner.ts";
 import { CONFIG } from "../config.ts";
-import { decodeFileBytes, decodeAs, detectBom, countLineEndings, hasMixedLineEndings } from "../textEncoding.ts";
-import { checkTextToOpen } from "../fileOpenChecks.ts";
+import { detectBom } from "../textEncoding.ts";
+import { readCodeText } from "../fileDecoding.ts";
+import { isMarkdownFileName } from "../fileOpenChecks.ts";
+import { readCodeAsBefore } from "../fileRereading.ts";
+import { listedLines, unencodableMessage } from "../unencodableText.ts";
 import { inferIndentUnit } from "../indentText.ts";
 import { foldJsonOnce, unfoldJsonOnce } from "../jsonFold.ts";
-import CodeDocument, { singleLineEnding } from "./CodeDocument.ts";
+import CodeDocument from "./CodeDocument.ts";
 import CodeEditHistory from "./CodeEditHistory.ts";
+import DocumentLocation from "./DocumentLocation.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import CheckFileChange from "./CheckFileChange.ts";
 import { languageOfFileName } from "./SourceFileRenderer.ts";
@@ -16,13 +20,12 @@ import { errorNameForLog } from "../textTransforms.ts";
 import type Editor from "./CodeEditor.ts";
 import type { CodeEditorHost } from "./CodeEditor.ts";
 import type { TableEntry } from "../stateTable.ts";
-import type MarkdownFileAccess from "./MarkdownFileAccess.ts";
-import type { SavePickerType } from "./MarkdownFileAccess.ts";
+import type LocalFileAccess from "./LocalFileAccess.ts";
+import type { SavePickerType } from "./LocalFileAccess.ts";
 import type CodeFileDialog from "./CodeFileDialog.ts";
-import type { OverwriteConfirmPort } from "./SaveDocumentAs.ts";
+import type { DiskTarget, OverwriteConfirmPort } from "../savingPorts.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { Press } from "./EventTurn.ts";
-import type { DiskTarget } from "./DocumentLifecycle.ts";
 import type RunOneSave from "./RunOneSave.ts";
 import type { SaveEnd } from "./RunOneSave.ts";
 
@@ -40,18 +43,20 @@ export type CodeEditInputEvent = "undoRequested" | "redoRequested" | "findKeyPre
 type CodeEditEvent = "editToggled" | "codePaletteShowFailed" | "reloadStarted" | "codeDocumentReplaced" | CodeEditInputEvent;
 /** Summary: The type shall hold where a file is: the handle to write it, and its path from the launcher (INV-105). */
 export type CodeFilePlace = { fileHandle: FileSystemFileHandle | null; fullPath: string | null };
+
 /** Summary: The type shall hold a code document, or none, with an undo record of its own, made before it takes the place of the current one; without a place the file stays (Reload). */
-export type NewCodeDocument = { document: CodeDocument | null; history: CodeEditHistory; place: (CodeFilePlace & { extension: string }) | null };
+export type NewCodeDocument = { document: CodeDocument | null; history: CodeEditHistory; place: { location: DocumentLocation | null; extension: string } | null };
 /** Summary: The type shall be what CodeEditController.createReloadReader() gives to one Reload. */
-export type CodeReloadReader = { readText: (file: File) => Promise<string>; isCurrent: () => boolean; canReplace: () => boolean; next: () => NewCodeDocument | null };
-const NO_PLACE: CodeFilePlace = Object.freeze({ fileHandle: null, fullPath: null });
+export type CodeReloadReader = { readText: (file: File) => Promise<string | null>; isCurrent: () => boolean; canReplace: () => boolean; next: () => NewCodeDocument | null };
 
 interface CodeEditHost {
   turn: EventTurn;
   openFind: () => void;
   toast: (message: string) => void;
+  /** Summary: The method shall ask whether a save may write over a file whose text could not be read whole (INV-89 (11)). */
+  confirmLossyWrite: () => boolean;
   offerDownload: (offer: { fileName: string; start: () => void }) => void;
-  codeFileSaved: (file: File, fileHandle: FileSystemFileHandle, change: { languageChanged: boolean; isViewStale: boolean }) => void;
+  codeFileSaved: (file: File, change: { languageChanged: boolean; isViewStale: boolean }) => void;
   reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle, lastModified: number | null) => Promise<void>;
   codeEditModeChanged: (isEditing: boolean) => void;
   showCodeText: (text: string, isEdited: boolean) => void;
@@ -124,11 +129,6 @@ function extensionOf(name: string): string {
   return dot > 0 ? name.slice(dot) : "";
 }
 
-/** @purity pure */
-function isMarkdownName(name: string): boolean {
-  return name.toLowerCase().endsWith(".md");
-}
-
 /**
  * @purity non-pure
  * @param lastModified - null: not known, so the file gets the time now
@@ -144,7 +144,7 @@ function fileOfBytes(bytes: Uint8Array, name: string, lastModified: number | nul
  * Summary: In the port CodeEditHost (UIController), languageChanged shall tell that Save as gave a name of another language, isEdited that the file info's line count follows the text, and codeTextSettled that typing stopped or a fold ran, so that Find and the Index follow.
  */
 export default class CodeEditController {
-  declare _fileAccess: MarkdownFileAccess;
+  declare _fileAccess: LocalFileAccess;
   declare _changeCheck: CheckFileChange;
   declare _dialog: CodeFileDialog;
   declare _host: CodeEditHost & OverwriteConfirmPort;
@@ -157,8 +157,7 @@ export default class CodeEditController {
   declare _isDirty: boolean | null;
   declare _openedExtension: string;
   declare _viewUnit: string | null;
-  declare _fileHandle: FileSystemFileHandle | null;
-  declare _fullPath: string | null;
+  declare _location: DocumentLocation | null;
   declare _generation: number;
   declare _unfollowedWrite: UnfollowedWrite | null;
   declare _oneSave: RunOneSave;
@@ -182,7 +181,7 @@ export default class CodeEditController {
    *   boolean (SourceFileRenderer.isColoringGivenUp); now: the clock of the Undo steps
    */
   constructor(
-    fileAccess: MarkdownFileAccess,
+    fileAccess: LocalFileAccess,
     dialog: CodeFileDialog,
     host: CodeEditHost & OverwriteConfirmPort,
     oneSave: RunOneSave,
@@ -202,8 +201,7 @@ export default class CodeEditController {
     this._isDirty = null; // Summary: The field shall hold whether the document is unsaved, or null until compared (isDirty).
     this._openedExtension = ""; // Summary: The field shall hold the extension of the file opened, e.g. ".txt" (NE-8).
     this._viewUnit = null; // Summary: The field shall hold the indent unit of an unfold in the view, inferred once a document (L24).
-    this._fileHandle = null; // Summary: The field shall hold the file to write in place, or null.
-    this._fullPath = null; // Summary: The field shall hold the file's full path from the launcher, or null (INV-105).
+    this._location = null; // Summary: The field shall hold where the code document is saved, the only place that tells it, or null without a document (INV-55 (1)).
     this._generation = 0; // Why: A new document (open, close, reload) since a save started makes that save stale.
     this._unfollowedWrite = null; // Summary: The field shall hold the last write until the document has taken it as its base, or null.
     this._editor = null; // Summary: The field shall hold the CodeEditor, made at the first edit.
@@ -527,13 +525,16 @@ export default class CodeEditController {
   /**
    * Spec: 5.14.11, INV-88.
    * Summary: The method shall make all that a new code document, or none (null), brings with it, and change nothing yet.
-   * @param place - left out for a Reload, which keeps the file
+   * @param place - the file, or null without a document; left out for a Reload, which keeps the file
    * @purity non-pure
    */
-  prepareDocument(codeDocument: CodeDocument | null, place?: CodeFilePlace): NewCodeDocument {
+  prepareDocument(codeDocument: CodeDocument | null, place?: CodeFilePlace | null): NewCodeDocument {
     const history = this._newHistory();
     history.reset(codeDocument?.text ?? "", 0, 0);
-    return { document: codeDocument, history, place: place ? { ...place, extension: extensionOf(codeDocument?.fileName ?? "") } : null };
+    if (place === undefined) return { document: codeDocument, history, place: null };
+    const fileName = codeDocument?.fileName ?? "";
+    const location = place && new DocumentLocation(fileName, place.fileHandle, place.fullPath);
+    return { document: codeDocument, history, place: { location, extension: extensionOf(fileName) } };
   }
 
   /**
@@ -552,8 +553,7 @@ export default class CodeEditController {
     this._leftEditor = this._editor;
     this._editor = null;
     this._openedExtension = next.place ? next.place.extension : this._openedExtension;
-    this._fileHandle = next.place ? next.place.fileHandle : this._fileHandle;
-    this._fullPath = next.place ? next.place.fullPath : this._fullPath;
+    this._location = next.place ? next.place.location : this._location;
     this._document = next.document;
     this._isDirty = null;
   }
@@ -713,28 +713,14 @@ export default class CodeEditController {
    */
   async read(file: File): Promise<CodeDocument | null> {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const decoded = decodeFileBytes(bytes);
-    checkTextToOpen(decoded.text);
-    const counts = countLineEndings(decoded.text);
-    const mixed = hasMixedLineEndings(counts);
-    let encoding = decoded.encoding;
-    let lineEndingMode: "\r\n" | "\n" | "\r" | "keep" = singleLineEnding(counts);
-    let text = decoded.text;
-    if (!decoded.valid || mixed) {
-      const choice = await this._dialog.askOpen({ fileName: file.name, bytes, decoded, counts, mixed });
-      if (!choice) return null;
-      encoding = choice.encoding;
-      lineEndingMode = choice.lineEndingMode;
-      if (encoding !== decoded.encoding) text = decodeAs(bytes, encoding);
-      checkTextToOpen(text);
-    }
+    const reading = readCodeText(this._dialog, file.name, bytes);
+    const decoded = reading instanceof Promise ? await reading : reading;
+    if (!decoded) return null;
     return CodeDocument.fromDecoded({
+      ...decoded,
       fileName: file.name,
       lastModified: file.lastModified,
-      text,
-      encoding,
-      hasBom: detectBom(bytes) === encoding,
-      lineEndingMode,
+      hasBom: detectBom(bytes) === decoded.encoding,
       fileBytes: bytes.length,
       diskBytes: bytes,
     });
@@ -746,7 +732,16 @@ export default class CodeEditController {
    * @purity non-pure
    */
   noteFile() {
-    this._fileAccess.noteFile(this._fileHandle);
+    this._fileAccess.noteFile(this.fileHandle);
+  }
+
+  /**
+   * Spec: INV-55 (1), INV-21.
+   * Summary: The field shall give the file that a Save writes and a Reload reads, or null.
+   * @purity semi-pure-mutable
+   */
+  get fileHandle(): FileSystemFileHandle | null {
+    return (this._location?.fileHandle ?? null) as FileSystemFileHandle | null;
   }
 
   /**
@@ -755,7 +750,7 @@ export default class CodeEditController {
    * @purity semi-pure-mutable
    */
   get pathToOffer(): string | null {
-    return this._fileHandle ? null : this._fullPath;
+    return this.fileHandle ? null : (this._location?.fullPath ?? null);
   }
 
   /**
@@ -763,12 +758,13 @@ export default class CodeEditController {
    * @purity non-pure
    */
   close() {
-    this.takeDocument(this.prepareDocument(null, NO_PLACE));
+    this.takeDocument(this.prepareDocument(null, null));
     this.letEditorGo();
   }
 
   /**
-   * Summary: readText shall decode the file (for SourceFileRenderer.reload), and next gives the document read, ready to take the place of the current one once the view has shown it, or null when the reload went stale.
+   * Spec: INV-89 (6).
+   * Summary: readText shall decode the file (for SourceFileRenderer.reload), as before or as a file that opens, or give null when the user closed the open dialog, and next gives the document read, ready to take the place of the current one once the view has shown it, or null when the reload went stale.
    * Why: isCurrent tells that no other document came since, so the caller asks its questions only then.
    * Summary: canReplace shall also tell that no save runs or finished since (INV-21 (14-d)).
    * Why: Such a save writes the text that the reload throws away, so the text read is not in the file any more.
@@ -776,6 +772,7 @@ export default class CodeEditController {
    */
   createReloadReader(): CodeReloadReader {
     const generation = this._generation;
+    const before = this._document as CodeDocument;
     const diskBytes = this._document?.diskBytes; // Why: A save makes new ones, and typed text keeps them.
     const lastWrite = this._unfollowedWrite; // Why: A save whose bytes the document could not take shows here only (INV-137 (4)).
     let next: NewCodeDocument | null = null;
@@ -787,9 +784,10 @@ export default class CodeEditController {
       /** @purity non-pure */
       readText: async (file: File) => {
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const current = this._document;
-        if (!current) return decodeAs(bytes, "utf-8");
-        const read = current.withReloaded(decodeAs(bytes, current.encoding), file.lastModified, detectBom(bytes) === current.encoding, bytes.length, bytes);
+        const same = readCodeAsBefore(bytes, before);
+        if (!same && !isCurrent()) return ""; // Why: Another document came while the file was read, so the caller drops the text and tells it, and no dialog asks about a file that is gone.
+        const read = same ? before.withReloaded(same, file.lastModified, detectBom(bytes) === before.encoding, bytes.length, bytes) : await this.read(file);
+        if (!read) return null;
         next = this.prepareDocument(read);
         return read.text;
       },
@@ -823,6 +821,7 @@ export default class CodeEditController {
     const generation = this._generation;
     let end = NOT_WRITTEN;
     try {
+      if (!isSaveAs && !this._mayWriteLossy(doc)) return;
       let encoding = this._knownEncoding(doc, isSaveAs);
       let remember = null;
       if (encoding === null) {
@@ -841,6 +840,19 @@ export default class CodeEditController {
     }
     const { reopen } = end;
     if (reopen) await this._host.reopenAsMarkdown(reopen.file, reopen.fileHandle, reopen.lastModified);
+  }
+
+  /**
+   * Spec: INV-89 (11).
+   * Summary: Before the first Save over a file that could not be read whole, the method shall ask once, inside the press.
+   * @purity non-pure
+   * @returns false: nothing is written
+   */
+  _mayWriteLossy(doc: CodeDocument): boolean {
+    if (!doc.isLossy || !this._fileAccess.canWriteInPlace()) return true;
+    if (!this._host.confirmLossyWrite()) return false;
+    this._setDocument((this._document as CodeDocument).withLossAccepted());
+    return true;
   }
 
   /**
@@ -875,7 +887,7 @@ export default class CodeEditController {
     const text = this.currentText();
     const access = this._fileAccess;
     const name = doc.fileName;
-    const ownFile = this._fileHandle;
+    const ownFile = this.fileHandle;
     const diskBase = this._diskBase();
     const download = !access.canWriteInPlace();
     const inPlace = !download && !isSaveAs && ownFile !== null;
@@ -909,7 +921,7 @@ export default class CodeEditController {
         if (picked === null) return NOT_WRITTEN;
         fileHandle = picked;
       }
-      const isMadeMarkdown = !inPlace && isMarkdownName(fileHandle.name) && encoded.encoding !== "utf-8";
+      const isMadeMarkdown = !inPlace && isMarkdownFileName(fileHandle.name) && encoded.encoding !== "utf-8";
       if (isMadeMarkdown) encoded = this._encode(doc, text, "utf-8", fileHandle.name);
       if (encoded.unencodableLines) return this._notEncoded(encoded); // Why: Only a lone surrogate remains unencodable here.
       lastModified = await access.writeFile(fileHandle, encoded.bytes);
@@ -928,7 +940,7 @@ export default class CodeEditController {
       /** @purity non-pure */
       const isTold = this._followWrite(generation, () => {
         const written = { file: fileOfBytes(encoded.bytes, savedName, lastModified), fileHandle, lastModified };
-        if (isMarkdownName(savedName)) reopen = written;
+        if (isMarkdownFileName(savedName)) reopen = written;
         else if (isBaseTaken) this._tellCodeFileSaved(written, languageOfFileName(name) !== languageOfFileName(savedName)); // Why: Without the new base the document keeps its name and file, so the screen must not show another name.
       });
       const isMarkSet = isBaseTaken && isTold;
@@ -1030,7 +1042,7 @@ export default class CodeEditController {
     const { bytes, encoding } = encoded;
     const saved = doc.withSaved(text, savedName, lastModified, encoding, bytes.length, bytes);
     this._setDocument(remember === "original" && encoding === doc.encoding ? saved.withSaveEncoding("original") : saved);
-    this._fileHandle = fileHandle;
+    this._location = new DocumentLocation(savedName, fileHandle);
     this._unfollowedWrite = null;
   }
 
@@ -1041,7 +1053,7 @@ export default class CodeEditController {
    * @purity non-pure
    * @param languageChanged - Save as gave a name of another language
    */
-  _tellCodeFileSaved({ file, fileHandle }: WrittenFile, languageChanged: boolean) {
+  _tellCodeFileSaved({ file }: WrittenFile, languageChanged: boolean) {
     if (languageChanged) {
       const generation = this._generation;
       /** @purity non-pure */
@@ -1050,7 +1062,7 @@ export default class CodeEditController {
         this._tellNoColorsReason();
       });
     }
-    this._host.codeFileSaved(file, fileHandle, { languageChanged, isViewStale: languageChanged && !this.isEditing() }); // Why: The editor colors its text itself, and the view does not.
+    this._host.codeFileSaved(file, { languageChanged, isViewStale: languageChanged && !this.isEditing() }); // Why: The editor colors its text itself, and the view does not.
   }
 
   /**
@@ -1067,7 +1079,7 @@ export default class CodeEditController {
     chosen: string,
     name: string,
   ): EncodedText | UnencodableText {
-    const encoding = isMarkdownName(name) ? "utf-8" : chosen;
+    const encoding = isMarkdownFileName(name) ? "utf-8" : chosen;
     const { bytes, unencodableLines } = doc.toBytes(text, encoding);
     return unencodableLines.length > 0 ? { bytes: null, encoding, unencodableLines } : { bytes, encoding, unencodableLines: null };
   }
@@ -1080,7 +1092,7 @@ export default class CodeEditController {
    */
   async _askUtf8(encoded: { encoding: string; unencodableLines: number[] }): Promise<boolean> {
     if (encoded.encoding.startsWith("utf-")) return Boolean(this._tellUnencodable(encoded));
-    return this._dialog.askSaveUtf8(encoded.encoding, this._listed(encoded.unencodableLines));
+    return this._dialog.askSaveUtf8(encoded.encoding, listedLines(encoded.unencodableLines));
   }
 
   /**
@@ -1088,8 +1100,7 @@ export default class CodeEditController {
    * @returns nothing written
    */
   _tellUnencodable({ encoding, unencodableLines }: { encoding: string; unencodableLines: number[] }): null {
-    const m = CONFIG.messages.codeEdit;
-    window.alert(m.unencodable((m.encodingNames as Record<string, string>)[encoding] ?? encoding, this._listed(unencodableLines)));
+    window.alert(unencodableMessage(encoding, unencodableLines));
     return null;
   }
 
@@ -1146,7 +1157,7 @@ export default class CodeEditController {
    */
   _diskBase(): DiskBase {
     const write = this._unfollowedWrite;
-    const isOwnFileWritten = write !== null && write.generation === this._generation && write.fileHandle === this._fileHandle;
+    const isOwnFileWritten = write !== null && write.generation === this._generation && write.fileHandle === this.fileHandle;
     if (isOwnFileWritten) return { baselineBytes: write.bytes, baselineTime: write.lastModified };
     return { baselineBytes: this._document?.diskBytes ?? null, baselineTime: this._document?.lastModified ?? null };
   }
@@ -1159,7 +1170,7 @@ export default class CodeEditController {
    */
   diskCheckTarget(): DiskTarget | null {
     const { baselineBytes } = this._diskBase();
-    const fileHandle = this._fileHandle;
+    const { fileHandle } = this;
     const canCheckDisk = !this.isSaving() && fileHandle && baselineBytes;
     return canCheckDisk ? { fileHandle, baselineBytes } : null;
   }
@@ -1169,19 +1180,9 @@ export default class CodeEditController {
    * @purity semi-pure-immutable
    */
   _pickerTypes(name: string): SavePickerType[] {
-    const dot = name.lastIndexOf(".");
-    const ext = dot > 0 ? name.slice(dot) : "";
+    const ext = extensionOf(name);
     if (!PICKER_EXTENSION.test(ext)) return [];
     return [{ description: CONFIG.messages.codeEdit.fileType(ext.slice(1).toUpperCase()), accept: { "text/plain": [ext] } }];
-  }
-
-  /**
-   * @purity semi-pure-immutable
-   * @param lines - 1-based
-   */
-  _listed(lines: number[]): string {
-    const max = CONFIG.codeEdit.maxListedLines;
-    return lines.slice(0, max).join(", ") + (lines.length > max ? ", ..." : "");
   }
 
   /**

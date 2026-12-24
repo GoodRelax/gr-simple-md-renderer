@@ -47,6 +47,7 @@ let host: {
   openFind: Mock;
   toast: Mock;
   confirmOverwrite: Mock<() => Promise<boolean>>;
+  confirmLossyWrite: Mock<() => boolean>;
   codeFileSaved: Mock;
   reopenAsMarkdown: Mock<() => Promise<void>>;
   codeEditModeChanged: Mock;
@@ -63,6 +64,7 @@ function makeController({ withFactory = true } = {}) {
     openFind: vi.fn(),
     toast: vi.fn(),
     confirmOverwrite: vi.fn(async () => true),
+    confirmLossyWrite: vi.fn(() => true),
     codeFileSaved: vi.fn(),
     reopenAsMarkdown: vi.fn(async () => {}),
     codeEditModeChanged: vi.fn(),

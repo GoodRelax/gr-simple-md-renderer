@@ -1,6 +1,6 @@
 import CheckFileChange from "./CheckFileChange.ts";
 import type SaveDocumentAs from "./SaveDocumentAs.ts";
-import type { EditMessages, FileAccessPort, SaveOutcome, SaveRequest } from "./SaveDocumentAs.ts";
+import type { EditMessages, FileAccessPort, SaveOutcome, SaveRequest } from "../savingPorts.ts";
 
 /**
  * Summary: The class shall overwrite the document's own file in the order permission, content check, write, new baseline.

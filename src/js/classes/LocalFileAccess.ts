@@ -1,7 +1,7 @@
 import { CONFIG } from "../config.ts";
 import SaveTrace, { fileTypeOf } from "./SaveTrace.ts";
 import type { SaveTraceContext, SaveTraceEnv, SaveTraceLike } from "./SaveTrace.ts";
-import type { FileAccessPort } from "./SaveDocumentAs.ts";
+import type { FileAccessPort } from "../savingPorts.ts";
 
 // Spec: 5.14.7.
 // Why: A download's blob: URL need not be revoked at once: a minute leaves the
@@ -14,7 +14,7 @@ export type SavePickerType = { description?: string; accept: Record<string, stri
  * Spec: 5.14.7, INV-90, CON-14, CON-13, INV-109.
  * Summary: The class shall use only the File System Access API and blob: downloads (no network and no browser storage), and write one line to the console for each step of a save (SaveTrace).
  */
-export default class MarkdownFileAccess implements FileAccessPort {
+export default class LocalFileAccess implements FileAccessPort {
   declare _win: { showSaveFilePicker?: (options?: SaveFilePickerOptions) => Promise<FileSystemFileHandle> };
   declare _lastFile: FileSystemFileHandle | null;
   declare _traceEnvironment: () => SaveTraceEnv;
@@ -93,7 +93,7 @@ export default class MarkdownFileAccess implements FileAccessPort {
    */
   startSavePicker(
     suggestedName: string,
-    types: SavePickerType[] = [{ description: CONFIG.messages.edit.saveFileType, accept: { "text/markdown": [".md"] } }],
+    types: SavePickerType[] = [{ description: CONFIG.messages.edit.saveFileType, accept: { "text/markdown": [".md", ".markdown"] } }], // Why: The browser puts the type's own extension behind a name that has none of the type's.
     otherNames: string[] = [],
   ): Promise<FileSystemFileHandle> {
     let trace: SaveTraceLike | null = null;
@@ -124,20 +124,19 @@ export default class MarkdownFileAccess implements FileAccessPort {
   }
 
   /**
-   * Summary: The method shall read a file for Reload: all its bytes (the baseline of the check before a save), the first bytes (the BOM), the text decoded as File.text() does (UTF-8, the BOM dropped) and lastModified.
-   * Why: check(file) runs before anything is read (the open checks by name and size, INV-18 (1) (4)), and what it throws rejects the read; the text is decoded from the same bytes, so the text and the baseline bytes are one version of the file.
+   * Summary: The method shall read a file for Reload: all its bytes (the baseline of the check before a save, and what the text is decoded from) and lastModified.
+   * Why: check(file) runs before anything is read (the open checks by name and size, INV-18 (1) (4)), and what it throws rejects the read.
    * Spec: INV-18, INV-111 (6).
    * @purity semi-pure-mutable
    */
   async readFile(
     fileHandle: FileSystemFileHandle,
     check: (file: File) => void = () => undefined,
-  ): Promise<{ bytes: Uint8Array; bytesHead: Uint8Array; text: string; lastModified: number }> {
+  ): Promise<{ bytes: Uint8Array; lastModified: number }> {
     const file = await fileHandle.getFile();
     check(file);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const text = new TextDecoder("utf-8").decode(bytes);
-    return { bytes, bytesHead: bytes.slice(0, 3), text, lastModified: file.lastModified };
+    return { bytes, lastModified: file.lastModified };
   }
 
   /**

@@ -365,3 +365,51 @@ describe("AT-FR a long run of spaces inside a line (linear end-space search)", (
     expect(ms).toBeLessThan(LONG_RUN_BUDGET_MS);
   });
 });
+
+describe("AT-FR-74..76 the same button takes a format off again (INV-67 (3), 5.14.14)", () => {
+  const twice = (text: string, part: string, op: InlineOp) => {
+    const once = format(text, part, op) as TextEdit;
+    return { once: once.text, again: MarkdownTextOps.formatRange(once.text, once.selStart, once.selEnd, op, ctx)?.text };
+  };
+
+  // Why: In Japanese no space stands between the words, so the markers of two formats touch.
+  it.each([
+    ["the end of italics", "\u3053*\u65e5\u672c\u8a9e\u306e\u6587*\u3067", "\u6587", STRONG, "\u3053*\u65e5\u672c\u8a9e\u306e****\u6587***\u3067"],
+    ["the start of italics", "\u3053*\u65e5\u672c\u8a9e*\u3067", "\u65e5", STRONG, "\u3053***\u65e5****\u672c\u8a9e*\u3067"],
+    ["the middle of italics", "*\u65e5\u672c\u8a9e*", "\u672c", STRONG, "*\u65e5****\u672c****\u8a9e*"],
+    ["bold", "**\u65e5\u672c\u8a9e**", "\u672c", EM, "**\u65e5*\u672c*\u8a9e**"],
+    ["a strikethrough", "~~\u65e5\u672c\u8a9e~~", "\u672c", STRONG, "~~\u65e5**\u672c**\u8a9e~~"],
+    ["English italics", "*one word*", "word", STRONG, "*one* ***word***"],
+  ])("AT-FR-74 should give the source back at the second press for a part of %s", (_place, text, part, op, once) => {
+    const result = twice(text, part, op);
+    expect(result.once).toBe(once);
+    expect(result.again === text || result.again === "*one* *word*").toBe(true);
+  });
+
+  it("AT-FR-75 should change nothing when the format would be on no character (INV-67 (5-a))", () => {
+    expect(format("*\u300c\u62ec\u5f27\u300d*", "\u300d", STRONG)).toBeNull();
+    expect(format("a *(p)* b", ")", STRONG)).toBeNull();
+  });
+
+  // Why: The seed is fixed, so each run sees the same lines.
+  it("AT-FR-76 should give the look back at the second press in 3,000 random lines without punctuation, but for formats that touch a letter from both sides", () => {
+    let seed = 7;
+    const below = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const words = [["\u65e5\u672c\u8a9e", "\u306e\u6587", "\u3067\u3059"], ["word", "text ", "end"]];
+    const wraps = [(s: string) => s, (s: string) => s, (s: string) => `**${s}**`, (s: string) => `*${s}*`, (s: string) => `~~${s}~~`, (s: string) => `<span style="color: ${RED}">${s}</span>`];
+    const look = (text: string) => JSON.stringify(InlineRuns.signature(InlineRuns.fromTokens(ctx.lexInline(text), { colors: ctx.colors })).filter(([, shown]) => String(shown).trim() !== ""));
+    let applied = 0;
+    for (const _ of Array(3000)) {
+      const word = words[below(2)];
+      const line = Array.from({ length: 1 + below(3) }, () => wraps[below(wraps.length)](word[below(3)].trim())).join(below(3) === 0 ? " " : "");
+      const part = word[below(3)].trim();
+      const op = below(2) === 0 ? STRONG : EM;
+      const once = line.includes(part) ? format(line, part.slice(0, 1 + below(part.length)), op) : null;
+      if (!once) continue;
+      applied++;
+      const again = MarkdownTextOps.formatRange(once.text, once.selStart, once.selEnd, op, ctx);
+      expect(again && look(again.text), `${line} -> ${once.text}`).toBe(look(line));
+    }
+    expect(applied).toBeGreaterThan(1000);
+  });
+});

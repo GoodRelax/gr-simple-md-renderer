@@ -3,6 +3,7 @@ import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import InlineRuns from "../js/classes/InlineRuns.ts";
 import type { InlineEdit, InlineLink, InlineMarks, InlineOp, InlineRun } from "../js/classes/InlineRuns.ts";
+import type { DocumentToken } from "../js/documentTokens.ts";
 import type { Links } from "marked";
 
 // Spec: INV-66, INV-67, INV-72, 5.14.14.
@@ -166,7 +167,7 @@ describe("AT-IR apply: punctuation at the ends (INV-67 (5), ruling E1)", () => {
   });
 
   it("AT-IR-19 should give a range of punctuation only no format", () => {
-    expect(applied("a\u300c\u300db", 1, 3, { kind: "strong" })).toBe("a\u300c\u300db");
+    expect(applied("a\u300c\u300db", 1, 3, { kind: "strong" })).toBeNull();
   });
 
   it("AT-IR-20 should use the characters around the runs (context) when the runs are a part of a text", () => {
@@ -562,5 +563,244 @@ describe("AT-IR links: put on and taken off (INV-69)", () => {
     expect(InlineRuns.serialize(runs)).toBe("Hi\\![ab](u)");
     expect(render(InlineRuns.serialize(runs))).not.toContain("<img");
     expect(InlineRuns.serialize(plain("Hi!ab"))).toBe("Hi!ab");
+  });
+});
+
+describe("AT-IR-55..64 writeReadable: what the user typed into a cell (INV-67 (10), INV-72 (a-8), (d-4)-(d-8))", () => {
+  const read = (source: string) => runsOf(source.replace(/\\\|/g, "|"), { ref: { href: "https://r.example", title: null } } as Links);
+  /** Why: The inline lexer sees no cell, so a source that ends its cell too early reads well there and takes the place of the next cell in the table. */
+  const readInTable = (source: string): InlineRun[] => {
+    const [table] = app.lexer(`| a | b |\n| --- | --- |\n| ${source} | END |\n\n[ref]: https://r.example\n`) as unknown as Array<{ rows: Array<Array<{ text: string; tokens: DocumentToken[] }>> }>;
+    expect(table.rows.map((row) => row.map(({ text }) => text).slice(1)), source).toEqual([["END"]]);
+    return InlineRuns.fromTokens(table.rows[0][0].tokens, { colors: COLORS });
+  };
+  const written = (runs: InlineRun[]) => InlineRuns.writeReadable(runs, { isInTableCell: true }, read);
+  const STRONG: InlineMarks = { ...NONE, strong: true };
+  const EM: InlineMarks = { ...NONE, em: true };
+  const DEL: InlineMarks = { ...NONE, del: true };
+  const BOTH: InlineMarks = { ...NONE, strong: true, em: true };
+
+  it.each([
+    ["closing punctuation at the end of bold", [plain("\u3053"), plain("\u592a\u5b57\u300d", STRONG), plain("\u3067")], "\u3053**\u592a\u5b57**\u300d\u3067"],
+    ["a space at the end of bold", [plain("a "), plain("bold ", STRONG), plain(" b")], "a **bold**  b"],
+    ["opening punctuation at the start of bold", [plain("\u3053"), plain("\u300c\u592a\u5b57", STRONG), plain("\u3067")], "\u3053\u300c**\u592a\u5b57**\u3067"],
+    ["punctuation at the end of italics", [plain("\u659c\u4f53\u3002", EM), plain("\u3067")], "*\u659c\u4f53*\u3002\u3067"],
+    ["a space at the end of a strikethrough", [plain("\u6d88 ", DEL), plain("\u3067")], "~~\u6d88~~ \u3067"],
+    ["punctuation at the end of a strikethrough", [plain("\u6d88\u300d", DEL), plain("\u3067")], "~~\u6d88~~\u300d\u3067"],
+    ["punctuation that keeps the marker working", [plain("a "), plain("bold,", STRONG), plain(" b")], "a **bold,** b"],
+  ])("AT-IR-55 should keep the format on the text and put %s outside where the marker would not work", (_place, parts, expected) => {
+    expect(written(parts.flat())).toBe(expected);
+  });
+
+  it("AT-IR-56 should write a URL that the user typed without backslashes, and keep it as text when what follows would go into the link", () => {
+    expect(written(plain("https://a.example/?a=1&b=2 x*y"))).toBe("https://a.example/?a=1&b=2 x\\*y");
+    expect(written(plain("https://a.example/?a=1&b=2", STRONG))).toBe("**https://a.example/?a=1&b=2**");
+    expect(written(plain("https://a.example/?a=1|2"))).toBe("https://a.example/?a=1\\|2");
+    expect(render(written(plain("www.a.example/~b<c")))).toBe("www.a.example/~b&lt;c");
+    expect(written(plain("https://a.example/?a&amp;b"))).toBe("https://a.example/?a&amp;b");
+    // Why: What is no URL for marked stays text, and the URL beside it stays a link.
+    expect(written(plain("https://a.example/?a&b https://*x*"))).toBe("https://a.example/?a&b https\\://\\*x\\*");
+  });
+
+  // Why: The letters, the brackets and the marks of Markdown in every order, with formats that overlap by a part, are more than examples can hold; the seed is fixed, so each run sees the same cells.
+  it("AT-IR-57 should let marked read every typed character of 3,000 random cells, and no format that the cell does not show", () => {
+    const letters = [..."\u65e5\u672c\u8a9eab1 \u3001\u3002\u300c\u300d()!?*_~[]<>&$|\\`.:", "https://a.example/?a=1&b=2", "www.a.example/~b"];
+    let seed = 1;
+    const below = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const looks = [NONE, NONE, STRONG, EM, DEL, BOTH, { ...NONE, color: BLUE }];
+    const shown = (runs: InlineRun[]) => runs.filter((run) => !InlineRuns.isBlank(run)).map(({ text, marks }) => ({ text, marks }));
+    for (const _ of Array(3000)) {
+      const runs = Array.from({ length: 1 + below(6) }, () => plain(letters[below(letters.length)] + letters[below(letters.length)], looks[below(looks.length)])).flat();
+      const source = written(runs);
+      const now = shown(readInTable(source));
+      const cell = shown(runs);
+      expect(now.map(({ text }) => text).join(""), source).toBe(cell.map(({ text }) => text).join(""));
+      const gained = now.filter(({ marks }, k) => (["strong", "em", "del"] as const).some((kind) => marks[kind] && !cell[k].marks[kind]));
+      expect(gained, source).toEqual([]);
+    }
+  });
+
+  /** Why: A cell's DOM gives runs without a source, one for each character. */
+  const opened = (source: string): InlineRun[] => read(source).map((run) => ({ ...run, src: null }));
+  const URL_X = "https://a.example/x";
+  /** Why: The app takes only a URL that marked reads whole. */
+  const isLinkableUrl = (text: string) => /^https?:\S+$/.test(text) && [text, `<${text}>`].every((source) => lexInline(source).length === 1);
+  const inCell = (runs: InlineRun[]) => InlineRuns.writeReadable(runs, { isInTableCell: true, isLinkableUrl }, read);
+
+  it.each([
+    ["a mark of Markdown behind it", [opened(URL_X), plain("* b")], `<${URL_X}>\\* b`],
+    ["brackets behind it", [opened(URL_X), plain("[1]")], `<${URL_X}>\\[1\\]`],
+    ["punctuation of Japanese behind it", [opened(URL_X), plain("\uff08A&B\uff09")], `<${URL_X}>\uff08A\\&B\uff09`],
+    ["a letter behind it, which would go into the link unseen", [opened(URL_X), plain("\u8a9e")], `<${URL_X}>\u8a9e`],
+    ["a tag's start behind it, where marked ends the URL", [opened(URL_X), plain("<b")], `<${URL_X}>\\<b`],
+    ["a URL without a scheme, which <...> does not make a link", [opened("www.a.example/x"), plain("*")], "[www.a.example/x](http://www.a.example/x)\\*"],
+    ["a URL without a scheme that <...> makes a mail address", [opened("www.a.example/~u!a@b.example"), plain("*")], "[www.a.example/\\~u!a@b.example](http://www.a.example/~u!a@b.example)\\*"],
+    ["a letter before a mail address", [plain("b"), opened("a@b.example")], "b<a@b.example>"],
+    ["an escaped pipe before it, and one in it", [plain("|"), opened("https://a.example/a\\|b"), plain("*")], "\\|<https://a.example/a\\|b>\\*"],
+    ["two of them, one with nothing beside it", [opened(URL_X), plain("* "), opened(URL_X), plain(" c")], `<${URL_X}>\\* ${URL_X} c`],
+    ["bold text behind the mark, which stays bold", [opened(URL_X), plain("* "), plain("b", STRONG)], `<${URL_X}>\\* **b**`],
+    ["punctuation that leaves the italics before it", [plain("\u659c-", EM), opened("www.a.example/x")], "*\u659c*-[www.a.example/x](http://www.a.example/x)"],
+    ["a space behind it", [opened(URL_X), plain(" *b")], `${URL_X} \\*b`],
+    ["what marked reads as an entity elsewhere in it", [opened(`${URL_X}?a&amp;b`).flatMap((run) => Array.from(run.text).map((text) => ({ ...run, text }))), plain(" **")], `${URL_X}?a&amp;b \\*\\*`],
+  ])("AT-IR-58 should keep the link of a URL that was there, with %s", (_name, parts, expected) => {
+    expect(inCell(parts.flat())).toBe(expected);
+    readInTable(expected);
+  });
+
+  it.each([
+    ["a URL without a scheme that has marks of Markdown, with nothing beside it", [opened("www.a.example/~b?a&c"), plain(" *")], "www.a.example/~b?a&c \\*"],
+    ["a URL that was there behind a typed one that marked cannot read as it is", [plain("https://b.example/c<b>"), opened("www.a.example/~u?a&b")], "https\\://b.example/c\\<b>[www.a.example/\\~u?a\\&b](http://www.a.example/~u?a&b)"],
+    ["a URL that was there before a word with another typed one", [opened("https://a.example/?a&b"), plain('"q"$x$https://a.example/x<!-- x -->')], '<https://a.example/?a&b>"q"\\$x\\$https\\://a.example/x\\<!-- x -->'],
+    ["a [text] before a link", [opened("[ref]"), opened("[t](u)")], "[ref][][t](u)"],
+    ["a [text] before a round bracket that makes an address", [opened("[ref]"), plain("(x)")], "[ref][](x)"],
+    ["two of them side by side, before a link", [opened("[ref]"), opened("[ref]"), opened("[t](u)")], "[ref][][ref][][t](u)"],
+    ["a [text] before a URL that needs a form of its own", [opened("[ref]"), opened("www.a.example"), plain("*")], "[ref][][www.a.example](http://www.a.example)\\*"],
+    ["a [text] with other text behind it", [opened("[ref]"), plain("x (y)")], "[ref]x (y)"],
+  ])("AT-IR-58b should keep %s", (_name, parts, expected) => {
+    expect(inCell(parts.flat())).toBe(expected);
+    expect(visible(readInTable(expected))).toBe(visible(parts.flat()));
+  });
+
+  it("AT-IR-58c should show what the user typed into the text of a URL without a scheme", () => {
+    const [first] = opened("www.a.example/x");
+    const source = inCell(plain("www.a.example/&lt;x", { ...NONE, link: first.marks.link }));
+    expect(visible(readInTable(source))).toBe("www.a.example/&lt;x");
+    expect(render(source)).toBe('<a href="http://www.a.example/x">www.a.example/&amp;lt;x</a>');
+  });
+
+  it.each([
+    ["one backslash", "a\\|b", "a\\\\\\|b"],
+    ["three backslashes", "\\\\\\|", "\\\\\\\\\\\\\\|"],
+    ["two backslashes, which a cell can hold", "a\\\\|b", "`a\\\\\\|b`"],
+    ["a backslash elsewhere", "a\\b|c", "`a\\b\\|c`"],
+  ])("AT-IR-64 should write code with %s before a pipe so that the cell does not end there", (_name, text, expected) => {
+    const code: InlineRun = { type: "code", text, src: null, marks: { ...NONE } };
+    expect(inCell([code])).toBe(expected);
+    expect(visible(readInTable(expected))).toBe(text);
+    const [half, rest] = [text.slice(0, text.indexOf("|")), text.slice(text.indexOf("|"))];
+    expect(inCell([{ ...code, text: half }, { ...code, text: rest }])).toBe(expected);
+  });
+
+  it("AT-IR-59 should write code spans that came to stand side by side as one, and those of other formats as two", () => {
+    expect(inCell([...opened("`a`"), ...opened("`b`"), ...plain("c")])).toBe("`ab`c");
+    expect(inCell([...opened("**`a`**"), ...opened("`b`")])).toBe("**`a`**`b`");
+    expect(applied("**`a`**`b`", 0, 1, { kind: "strong" })).toBe("`ab`");
+  });
+
+  it("AT-IR-60 should keep a strikethrough on the text between two marks of punctuation", () => {
+    expect(written([plain("\u65e5"), plain("\uff08\u6728\uff09", DEL), plain("\u62c5")].flat())).toBe("\u65e5\uff08~~\u6728~~\uff09\u62c5");
+  });
+
+  it("AT-IR-60b should keep the format before bold punctuation that cannot be bold", () => {
+    expect(written([plain("a", EM), plain("\u65e5"), plain("\u300d", { ...STRONG, del: true })].flat())).toBe("*a*\u65e5\u300d");
+  });
+
+  it.each([
+    ["ends a link of a URL", "https://a.example/a\\", "https://a.example/a\\", true],
+    ["stands in a URL", "https://a.example/a\\b&c", "https://a.example/a\\b&c", true],
+    ["stands before a pipe in a URL, where it would end the cell", "https://a.example/a\\|b", "https\\://a.example/a\\\\\\|b", false],
+  ])("AT-IR-61a should keep a backslash that %s", (_name, typed, expected, isLink) => {
+    const source = inCell(plain(typed));
+    expect(source).toBe(expected);
+    const [table] = app.lexer(`| a | b |\n| --- | --- |\n| ${source} | END |\n`) as unknown as Array<{ rows: Array<Array<{ text: string; tokens: Array<{ type: string }> }>> }>;
+    expect(table.rows[0][1].text).toBe("END");
+    expect(table.rows[0][0].tokens[0].type === "link").toBe(isLink);
+  });
+
+  it("AT-IR-61b should write an edited URL with its address apart when a backslash before a pipe came into it", () => {
+    const [first] = opened(URL_X);
+    const edited = plain(`${URL_X}\\|b`, { ...NONE, link: first.marks.link });
+    expect(inCell(edited)).toBe(`[${URL_X}\\\\\\|b](${URL_X})`);
+  });
+
+  it("AT-IR-62a should read a long cell only a few times, each part of it alone, and take the rest of the formats off at once when they overlap without a gap", () => {
+    const overlap = [plain("\u306a\u4f1a\u8b70", STRONG), plain("\u306e", BOTH), plain("\u8cc7\u6599", EM)].flat();
+    let length = 0;
+    const count = (runs: InlineRun[]) => {
+      length = 0;
+      const source = InlineRuns.writeReadable(runs, { isInTableCell: true }, (text) => {
+        length += text.length;
+        return read(text);
+      });
+      expect(visible(read(source))).toBe(visible(runs));
+      return { source, length };
+    };
+    const apart = Array.from({ length: 200 }, () => [plain("\u91cd\u8981"), overlap, plain("\u3067\u3059")].flat()).flat();
+    const parted = count(apart);
+    // Why: Read whole each time, the cell would take some thousand times its length.
+    expect(parted.length).toBeLessThan(parted.source.length * 40);
+    expect(parted.source.match(/\*\*/g)).toHaveLength(400);
+    const gapless = Array.from({ length: 250 }, () => overlap).flat();
+    const joined = count(gapless);
+    expect(joined.length).toBeLessThan(1500000);
+    expect(joined.source).toMatch(/^\*\*/);
+  });
+
+  // Why: The bold around the whole cell makes it one part, and each piece of italics that starts or ends beside punctuation needs some readings.
+  it.each([
+    ["a short cell", { cells: 10, repeats: 3, pieces: 15, share: 0.9 }],
+    ["a long cell, over the limit of the readings", { cells: 2, repeats: 60, pieces: 120, share: 0.95 }],
+  ])("AT-IR-62d should take only the formats off that stand in the way when bold covers the whole of %s", (_name, { cells, repeats, pieces, share }) => {
+    const text = "\u4eca\u65e5\u306f\u300c\u91cd\u8981\u306a\u4f1a\u8b70\u300d\u304c\u3042\u308a\u307e\u3059\u3002\u4fa1\u683c\u306f1,200\u5186\uff08\u7a0e\u8fbc\uff09\u3067\u3059\u3002";
+    let seed = 5;
+    const below = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const totals = { kept: 0, had: 0 };
+    for (const _ of Array(cells)) {
+      const runs = plain(text.repeat(repeats), STRONG);
+      for (const _italics of Array(pieces)) {
+        const from = below(runs.length);
+        for (const run of runs.slice(from, from + 1 + below(8))) run.marks.em = true;
+      }
+      const again = readInTable(inCell(runs));
+      expect(visible(again)).toBe(visible(runs));
+      const isLetter = ({ text: ch }: InlineRun) => /[\p{L}\p{N}]/u.test(ch);
+      totals.had += runs.filter(isLetter).length;
+      totals.kept += again.filter((run) => isLetter(run) && run.marks.strong).length;
+    }
+    expect(totals.kept / totals.had).toBeGreaterThan(share);
+  });
+
+  it("AT-IR-62b should keep the formats of a long cell where many URLs take in the bold text beside them", () => {
+    const one = [plain("https://a.example/x"), plain("b", STRONG), plain(" "), plain("c", STRONG), plain(" ")].flat();
+    const source = written(Array.from({ length: 30 }, () => one).flat());
+    expect(source.match(/\*\*c\*\*/g)).toHaveLength(30);
+    expect(render(source)).not.toContain("*");
+  });
+
+  it("AT-IR-62c should take every format off when marked still reads the runs otherwise without the formats from the wrong place on", () => {
+    const runs = [plain("a", STRONG), plain(" x "), plain("y", DEL), plain(" z "), plain("b", EM)].flat();
+    const readsNoMarker = (source: string) => (source.includes("*") ? runs.slice(0, -1) : read(source));
+    expect(InlineRuns.serialize(InlineRuns._withoutFormatsFrom(runs, runs.length - 1, {}, readsNoMarker))).toBe("a x y z b");
+    expect(InlineRuns.serialize(InlineRuns._withoutFormatsFrom(runs, runs.length - 1, {}, read))).toBe("**a** x y z b");
+  });
+
+  // Why: The cells of AT-IR-57 hold no link that was there before, and the link of such a URL must also keep its own text and address.
+  it("AT-IR-63 should let marked read every character and every link of 2,000 random cells that the user edited", () => {
+    const pieces = [URL_X, "https://a.example/?a=1&b=2", "www.a.example/~b", "a@b.example", "<https://a.example/a_b>", "[t](u)", "https://a.example/a\\b", "`a`", "**\u592a\u5b57**", "~~\u6d88~~", " ", "\u3067\u3059", "\u3002", "[ref]", "[t][ref]", "`a\\|b`", "www.a.example/~u"];
+    const typed = [..."*_~`[]()<>&|\\$!\u3002\uff08\uff09\u8a9ea1 /:.@", "\uff08A&B\uff09", "[1]", "https://b.example/?a&b", "\\|"];
+    let seed = 7;
+    const below = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const groupsOf = (runs: InlineRun[]) => InlineRuns._groupsOf(runs, 0, runs.length, (a, b) => a.marks.link === b.marks.link).filter(({ from }) => runs[from].marks.link);
+    const linksIn = (runs: InlineRun[]) => groupsOf(runs).map(({ from, to }) => `${visible(runs.slice(from, to))} ${runs[from].marks.link?.href}`);
+    for (const _ of Array(2000)) {
+      const cell = opened(Array.from({ length: 1 + below(4) }, () => pieces[below(pieces.length)]).join(""));
+      for (const _edit of Array(1 + below(2))) {
+        const at = below(cell.length + 1);
+        const code = cell[at];
+        if (code?.type === "code") {
+          cell[at] = { ...code, text: `${code.text}${typed[below(typed.length)].trim()}|c` };
+          continue;
+        }
+        const link = cell[at - 1]?.marks.link === cell[at]?.marks.link ? cell[at]?.marks.link : null;
+        // Why: A URL whose own text is edited gets a new address, which is another rule (INV-72 (a)).
+        if (!link) cell.splice(at, 0, ...plain(typed[below(typed.length)], { ...(cell[at - 1]?.marks ?? NONE), link: null }));
+      }
+      const source = inCell(cell);
+      const again = readInTable(source);
+      const trimmed = (runs: InlineRun[]) => visible(runs).trim();
+      expect(trimmed(again), source).toBe(trimmed(cell));
+      const now = linksIn(again);
+      expect(linksIn(cell).filter((link) => !now.includes(link)), source).toEqual([]);
+    }
   });
 });

@@ -1034,7 +1034,6 @@ async function clockKeys(page) {
 }
 
 const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
-const percentile95 = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length * 0.95)];
 // Why: about 3.5 times (Chromium) and 2 times (WebKit) the highest 95th percentile measured alone (spec 5.19.12)
 const KEY_TO_FRAME_MS = { chromium: 50, webkit: 250 };
 
@@ -1078,9 +1077,13 @@ for (const [label, name, text, needle] of [
     const app = seen.map((key) => key.app);
     const frames = seen.map((key) => key.frame);
     expect(frames.every(Number.isFinite), `a frame after each key: ${frames}`).toBe(true);
-    console.log(`PRT-AJ19 ${browserName} ${label}, ${ranges} ranges, ms: the app ${median(app).toFixed(1)} (p95 ${percentile95(app).toFixed(1)}), to the frame ${median(frames).toFixed(1)} (p95 ${percentile95(frames).toFixed(1)})`);
-    expect(median(app)).toBeLessThanOrEqual(4);
-    expect(median(frames)).toBeLessThanOrEqual(KEY_TO_FRAME_MS[browserName]);
+    // Why: The first key can pay for work that no other key does, and a median hides it.
+    const [firstApp, ...restApp] = app;
+    const [firstFrame, ...restFrames] = frames;
+    const shown = (first, rest) => `first key ${first.toFixed(1)}, the others ${median(rest).toFixed(1)} (slowest ${Math.max(...rest).toFixed(1)})`;
+    console.log(`PRT-AJ19 ${browserName} ${label}, ${ranges} ranges, ms: the app: ${shown(firstApp, restApp)}; to the frame: ${shown(firstFrame, restFrames)}`);
+    expect(median(restApp)).toBeLessThanOrEqual(4);
+    expect(median(restFrames)).toBeLessThanOrEqual(KEY_TO_FRAME_MS[browserName]);
   });
 }
 

@@ -301,4 +301,23 @@ describe("AT-FML a formula that makes very much (INV-138)", () => {
     expect(appMarked().marked.parse(`$${nested(form, most)}$`)).not.toContain("katex-error");
     expectSource(nested(form, most + 1), CONFIG.messages.math.tooDeep);
   });
+
+  it.each([
+    ["with a command that makes too much", ENDLESS[1][1], "tooLarge"],
+    ["with a command that uses itself", "\\def\\a{\\a}\\a", "tooLarge"],
+    ["with 1,001 commands of KaTeX that stand for others", many("\\ne", 1001), "tooLarge"],
+    ["with so many braces that KaTeX uses up the stack", `${many("{", 50_000)}x${many("}", 50_000)}`, "tooDeep"],
+  ] as const)("AT-FML-15 should give the reason in the words of GRSMD for a formula %s", (_name, tex, reason) => {
+    expectSource(tex, CONFIG.messages.math[reason]);
+  });
+
+  it("AT-FML-16 should keep the reason that KaTeX gives for a wrong formula, and that of another error", () => {
+    expect(drawInPage("\\frac{a")).toContain('title="ParseError: KaTeX parse error: ');
+    const marked = new Marked();
+    const failing = () => {
+      throw new TypeError("no such part");
+    };
+    marked.use(lazyMath(markedKatex, KATEX_OPTIONS, { renderToString: failing }).extension);
+    expect(marked.parse("$x$")).toContain('title="TypeError: no such part"');
+  });
 });

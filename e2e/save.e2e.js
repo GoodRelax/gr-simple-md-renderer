@@ -418,3 +418,45 @@ test("INV-58, INV-14 (2) should take a letter typed with AltGr into the open blo
   // Why: The key's own handler opens the dialog, so a call of it would stand here by now.
   expect(await savesOf(page)).toEqual([]);
 });
+
+test("INV-89 (11), INV-33 should ask once before the first Save over a file with a byte that could not be read, and save it without a second question when the answer took longer than the browser lets a press count", async ({ page }) => {
+  await page.addInitScript(fakeDisk);
+  await page.addInitScript(() => {
+    window.__e2eDisk.text = "x";
+    const give = DataTransferItem.prototype.getAsFileSystemHandle;
+    DataTransferItem.prototype.getAsFileSystemHandle = async function () {
+      const handle = await give.call(this);
+      // Why: A real browser gives the permission only inside a press.
+      handle.requestPermission = async () => {
+        if (!navigator.userActivation?.isActive) throw new DOMException("User activation is required.", "SecurityError");
+        return "granted";
+      };
+      // Why: The check before a save compares the bytes, and the fake disk holds text only.
+      handle.getFile = async () => new File([window.__e2eDisk.writes ? window.__e2eDisk.text : new Uint8Array([0x61, 0xff, 0x62])], "broken.md");
+      return handle;
+    };
+  });
+  const HOLD_MS = 6000; // Why: A press counts for about 5 s in Chromium.
+  const questions = [];
+  page.on("dialog", async (dialog) => {
+    questions.push(dialog.message());
+    await new Promise((resolve) => setTimeout(resolve, HOLD_MS));
+    await dialog.accept();
+  });
+  await page.goto("/");
+  await page.evaluate(() => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([new Uint8Array([0x61, 0xff, 0x62])], "broken.md"));
+    document.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
+  });
+  await page.locator("#codeOpenBtn").click();
+  await expect(page.locator("#preview")).toHaveText("a\uFFFDb");
+  const key = await saveKey(page);
+  // Why: Whether the press still counts after the answer is up to the browser: the first Save writes, or says that the press ended, and then the second one writes.
+  await expect(async () => {
+    await page.keyboard.press(key);
+    expect((await disk(page)).writes).toBeGreaterThan(0);
+  }).toPass({ timeout: 25_000 });
+  expect((await disk(page)).text).toBe("a\uFFFDb");
+  expect(questions).toEqual(["Some characters of this file couldn't be read. Saving replaces them for good. Save anyway?"]); // Why: The dialogs are handled in order, before the write.
+});

@@ -14,7 +14,7 @@ type MarkedParts = {
   documents: DocumentLifecycle;
   orchestrator: RendererOrchestrator;
   blockEdit: BlockEditController;
-  codeEdit: CodeEditController | null;
+  codeEdit: CodeEditController;
   topEditor: TopEditor;
   palette: EditPalette;
   buttonStates: () => Record<string, boolean | string | null>;
@@ -49,7 +49,7 @@ export default class UnsavedMark {
   isDirty(isCodeTyping = false): boolean {
     // Spec: SC-27.
     // Why: A key typed in the code document must stay fast, so the texts are not compared on each key (G10).
-    if (this.parts.codeEdit?.isDirty(isCodeTyping)) return true;
+    if (this.parts.codeEdit.isDirty(isCodeTyping)) return true;
     if (!this.parts.documents.hasSession()) return false;
     return (
       this.parts.documents.isBodyChanged(this.parts.orchestrator.getBody()) ||
@@ -98,7 +98,7 @@ export default class UnsavedMark {
     const name = this.parts.documents.fileName();
     let status = "";
     if (this.parts.documents.hasSession()) status = dirty ? m.statusUnsaved(name) : m.statusSaved(name);
-    else if (this.parts.codeEdit?.hasDocument()) {
+    else if (this.parts.codeEdit.hasDocument()) {
       const codeName = this.parts.codeEdit.fileName();
       status = dirty ? m.statusUnsaved(codeName) : m.statusSaved(codeName);
     }

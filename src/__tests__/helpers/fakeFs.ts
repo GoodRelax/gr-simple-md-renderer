@@ -1,7 +1,8 @@
 // Why: Every call goes into a shared `calls` array, so that a test can check the order.
 
-import type MarkdownFileAccess from "../../js/classes/MarkdownFileAccess.ts";
-import type { SavePickerType } from "../../js/classes/MarkdownFileAccess.ts";
+import type { LoadedMarkdown } from "../../js/classes/DocumentSession.ts";
+import type LocalFileAccess from "../../js/classes/LocalFileAccess.ts";
+import type { SavePickerType } from "../../js/classes/LocalFileAccess.ts";
 
 /** Summary: The type shall be a fake handle with the file's content on the fake disk and what was written. */
 export type FakeFileHandle = FileSystemFileHandle & {
@@ -9,8 +10,8 @@ export type FakeFileHandle = FileSystemFileHandle & {
   state: { content: BlobPart[]; lastModified: number; written: (BlobPart | null)[] };
 };
 
-/** Summary: The type shall be MarkdownFileAccess with a record of what the app asked for. */
-export type FakeFileAccess = MarkdownFileAccess & {
+/** Summary: The type shall be LocalFileAccess with a record of what the app asked for. */
+export type FakeFileAccess = LocalFileAccess & {
   calls: string[];
   downloads: { name: string; text: string | Uint8Array }[];
   writes: { handle: FileSystemFileHandle; text: string | Uint8Array }[];
@@ -101,7 +102,7 @@ export function fakeFileHandle(opts: {
   return handle as unknown as FakeFileHandle;
 }
 
-/** Summary: The function shall make a fake MarkdownFileAccess for the save use cases, which records each call and behaves as the test sets it. */
+/** Summary: The function shall make a fake LocalFileAccess for the save use cases, which records each call and behaves as the test sets it. */
 export function fakeFileAccess(opts: FakeFileAccessOptions = {}): FakeFileAccess {
   const calls = opts.calls ?? [];
   return {
@@ -153,12 +154,10 @@ export function fakeFileAccess(opts: FakeFileAccessOptions = {}): FakeFileAccess
     async readFile(handle: FileSystemFileHandle, check: (file: File) => void = () => {}) {
       calls.push("readFile");
       const file = await handle.getFile();
-      check(file); // Why: MarkdownFileAccess.readFile checks before it reads the text (INV-18 on Reload).
+      check(file); // Why: LocalFileAccess.readFile checks before it reads the text (INV-18 on Reload).
       const bytes = new Uint8Array(await file.arrayBuffer());
       return {
         bytes,
-        bytesHead: bytes.slice(0, 3),
-        text: await file.text(),
         lastModified: file.lastModified,
       };
     },
@@ -168,4 +167,9 @@ export function fakeFileAccess(opts: FakeFileAccessOptions = {}): FakeFileAccess
       this.downloadTypes.push(mimeType);
     },
   } as unknown as FakeFileAccess;
+}
+
+/** Summary: The function shall return what fileDecoding.readMarkdown gives for a file of this text. */
+export function loadedMarkdown(text: string, given: Partial<LoadedMarkdown> = {}): LoadedMarkdown {
+  return { text, encoding: "utf-8", isLossy: false, hasBom: false, bytes: null, lastModified: 1000, ...given };
 }

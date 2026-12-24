@@ -1,6 +1,6 @@
 import ModalController from "./ModalController.ts";
 import { formatDateTime } from "../textTransforms.ts";
-import type { EditMessages } from "./SaveDocumentAs.ts";
+import type { EditMessages } from "../savingPorts.ts";
 
 /**
  * Summary: The modal shall ask whether to overwrite a file that another app or tab changed, or that GRSMD can't read now.

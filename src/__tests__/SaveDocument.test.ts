@@ -4,8 +4,8 @@ import SaveDocumentAs from "../js/classes/SaveDocumentAs.ts";
 import DocumentSession from "../js/classes/DocumentSession.ts";
 import DocumentLocation from "../js/classes/DocumentLocation.ts";
 import { CONFIG } from "../js/config.ts";
-import { fakeFileAccess, fakeFileHandle, deferred, domError } from "./helpers/fakeFs.ts";
-import type { SaveOutcome, SaveRequest } from "../js/classes/SaveDocumentAs.ts";
+import { fakeFileAccess, fakeFileHandle, loadedMarkdown, deferred, domError } from "./helpers/fakeFs.ts";
+import type { SaveOutcome, SaveRequest } from "../js/savingPorts.ts";
 import type { FakeFileHandle } from "./helpers/fakeFs.ts";
 
 const M = CONFIG.messages.edit;
@@ -27,7 +27,7 @@ const utf8 = (text: string) => new TextEncoder().encode(text);
 // Summary: The function shall return a session read from a file whose bytes are the baseline (INV-111).
 // Why: The default matches the default fake handle ("# Doc\n", time 1000).
 function fileSession(text = "# Doc\n", lastModified = 1000, id = 9) {
-  return DocumentSession.fromFileText(text, false, lastModified, id, utf8(text));
+  return DocumentSession.fromFile(loadedMarkdown(text, { lastModified, bytes: utf8(text) }), id);
 }
 
 // Summary: The function shall return a fake handle whose file another app changed, with other content and a later time.
@@ -197,7 +197,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
   it("AT-SAVE-15 should restore CRLF, BOM and the wrapper for a file, and write only the body for a pasted document", async () => {
     const { access, save, saveAs } = setup({ lastModified: 1000 });
     const original = "```markdown\r\n# T\r\n```\r\n";
-    const session = DocumentSession.fromFileText(original, true, 1000, 1);
+    const session = DocumentSession.fromFile(loadedMarkdown(original, { hasBom: true }), 1);
     await save.execute(request({ session, bodyText: session.getBaselineBodyText() }));
     expect(access.writes[0].text).toBe(BOM + original);
     const pasted = DocumentSession.fromPastedText("# T", 2);
@@ -245,7 +245,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
 
   it("AT-SAVE-21 (INV-108) should give canceled with a download offer of this save's file text (BOM and CRLF kept) on the save dialog's AbortError on Save as", async () => {
     const { access, saveAs } = setup();
-    const session = DocumentSession.fromFileText("# Doc\r\n", true, 1000, 9);
+    const session = DocumentSession.fromFile(loadedMarkdown("# Doc\r\n", { hasBom: true }), 9);
     const req = request({ session, bodyText: "# New\n", permissionOrPicker: Promise.reject(domError("AbortError")) });
     const out = await saveAs.execute(req);
     expect(out).toMatchObject({ status: "canceled", message: null, session, location: req.location });
@@ -293,7 +293,7 @@ describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
   it("AT-SAVE-24 (INV-111 (6)) should write on Overwrite and take the UTF-8 bytes written (BOM, CRLF, wrapper) as the new baseline", async () => {
     const { access, save } = setup({ writtenLastModified: 8000 });
     const original = "```markdown\r\n# T\r\n```\r\n";
-    const session = DocumentSession.fromFileText(original, true, 1000, 3, utf8(BOM + original));
+    const session = DocumentSession.fromFile(loadedMarkdown(original, { hasBom: true, bytes: utf8(BOM + original) }), 3);
     const out = await save.execute(request({ handle: changedHandle(), session, bodyText: "# U" }));
     const written = session.toFileText("# U");
     expect(written.startsWith(`${BOM}\`\`\`markdown\r\n# U`)).toBe(true);
