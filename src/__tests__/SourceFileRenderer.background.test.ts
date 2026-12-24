@@ -1,4 +1,4 @@
-// Spec: INV-127, AT-SFR-15, AT-SFR-16, AT-SFR-17, AT-SFR-18, AT-SFR-19, AT-SFR-20, AT-SFR-21, AT-SFR-22, AT-SFR-23, AT-SFR-24, AT-SFR-25, AT-SFR-26, AT-SFR-27, AT-SFR-28, AT-SFR-29.
+// Spec: INV-127, AT-SFR-15, AT-SFR-16, AT-SFR-17, AT-SFR-18, AT-SFR-19, AT-SFR-20, AT-SFR-21, AT-SFR-22, AT-SFR-23, AT-SFR-24, AT-SFR-25, AT-SFR-26, AT-SFR-27, AT-SFR-28, AT-SFR-29, AT-SFR-31.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import hljs from "highlight.js/lib/common";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
@@ -313,5 +313,46 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     await vi.advanceTimersByTimeAsync(C.colorLimitMs + 1);
     renderer.editingStarted();
     expect([renderer.isColoringGivenUp(), editorTold.length, toasts()]).toEqual([true, 1, [C.colorTooSlowMsg]]); // Why: The view showed the toast, so the one who remembers asks and hears nothing here.
+  });
+
+  describe("highlight.js made ready for the keys (7)", () => {
+    const PAUSE = CONFIG.codeEdit.highlightPauseMs;
+    const sampleOf = (text: string) => [text.slice(0, CONFIG.codeEdit.typedColorMaxChars), { language: "javascript" }];
+
+    it.each([
+      ["has the view's colors", true],
+      ["waits for the worker", false],
+    ])("AT-SFR-31a should color the start of a long text in the page a typing pause after its editor started, once a language, when the editor %s", async (_name, isColoredFirst) => {
+      const { renderer, workers } = setup();
+      await open(renderer, LONG);
+      if (isColoredFirst) await finish(workers);
+      const highlight = vi.spyOn(hljs, "highlight");
+      await vi.advanceTimersByTimeAsync(PAUSE);
+      expect(highlight).not.toHaveBeenCalled(); // Why: The text is only read so far.
+      expect(renderer.highlightText(LONG, "javascript") !== null).toBe(isColoredFirst);
+      await vi.advanceTimersByTimeAsync(PAUSE - 1);
+      expect(highlight).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(highlight.mock.calls).toEqual([sampleOf(LONG)]);
+      renderer.highlightText(LONG, "javascript");
+      await vi.advanceTimersByTimeAsync(PAUSE);
+      expect(highlight).toHaveBeenCalledTimes(1);
+    });
+
+    it("AT-SFR-31b should color nothing more for a short text, a language without colors, and a text whose coloring was given up", async () => {
+      const { renderer, workers } = setup();
+      await open(renderer, LONG);
+      workers[0].send({ kind: "started" });
+      await vi.advanceTimersByTimeAsync(C.colorLimitMs + 1);
+      expect(renderer.isColoringOff(LONG, "javascript")).toBe(true);
+      const highlight = vi.spyOn(hljs, "highlight");
+      expect(renderer.highlightText(LONG, "javascript")).toBeNull();
+      expect(renderer.highlightText(LONG, "no-such-language")).toBeNull();
+      renderer.highlightText(LONG, "plaintext");
+      renderer.highlightText(SHORT, "javascript");
+      highlight.mockClear();
+      await vi.advanceTimersByTimeAsync(PAUSE);
+      expect(highlight).not.toHaveBeenCalled();
+    });
   });
 });

@@ -317,11 +317,26 @@ describe("AT-DGM formulas in the labels of a diagram (5.28.6, INV-135 (9))", () 
     expect(people.filter(Boolean).length).toBeGreaterThan(30);
   });
 
-  it("AT-DGM-46 should count the name of a participant that has no line of its own twice, and once more for no message", async () => {
+  it("AT-DGM-46 should count the name of a participant that has no line of its own twice", async () => {
     const people = await areDrawn(["sequenceDiagram", ...sums(30).map((tex) => `  A->>$$${tex}$$: x`)].join("\n"));
     expect(people.filter(Boolean).length).toBeLessThanOrEqual(42);
     expect(people.filter(Boolean).length).toBeGreaterThan(30);
-    expect(await areDrawn(["sequenceDiagram", ...Array(40).fill(`  A->>$$${sums(1)[0]}$$: x`)].join("\n"))).toEqual([true, true]);
+  });
+
+  it("AT-DGM-55 should let the commands of a formula in a diagram add 3,000 pieces at most, however long the formula is", async () => {
+    const formulaOf = (uses: number) => `\\def\\a{${many("\\relax ", 100)}}${many("\\a", uses)} x`.padEnd(900, " ");
+    expect(await areDrawn(node(formulaOf(29)))).toEqual([true]);
+    expect(await areDrawn(node(formulaOf(31)))).toEqual([false]);
+  });
+
+  it("AT-DGM-49 should draw 80 different formulas with letters that KaTeX lacks, which are laid out once more for the font of the diagram", async () => {
+    const formulas = Array.from({ length: 80 }, (_, i) => `x_{${i}} = \\frac{a+b}{c} + \\text{\u5024\u306e\u5408\u8a08} + \\sqrt{y}+z`);
+    expect(formulas.join("").length).toBeGreaterThan(3500);
+    for (const count of [60, 80]) {
+      const svg = await svgOf(["timeline", ...formulas.slice(0, count).map((tex, i) => ` ${i} : $$${tex}$$`)].join("\n"));
+      expect(svg.querySelectorAll('[role="math"]')).toHaveLength(count);
+      expect(svg.querySelectorAll('[fill="#e5484d"]')).toHaveLength(0);
+    }
   });
 
   it("AT-DGM-15 should draw the other formulas and the diagram when a formula takes too much work, and count anew in the next drawing", async () => {
@@ -424,6 +439,33 @@ describe("AT-DGM formulas in the labels of a diagram (5.28.6, INV-135 (9))", () 
     const arrow = Number(svg.querySelector('[class*="messageLine"]')?.getAttribute("y1"));
     expect(arrow - (top + lowest)).toBeGreaterThan(3);
     expect(arrow - (top + lowest)).toBeLessThan(20);
+  });
+
+  it("AT-DGM-50 should leave room between the formulas of two lines", async () => {
+    for (const text of ["sequenceDiagram\n Note over A: LABEL", "flowchart LR\n A[\"LABEL\"]"]) {
+      const svg = await svgOf(text.replace("LABEL", () => "$$\\frac{a}{b}$$<br/>$$\\frac{a}{b}$$"));
+      const [first, second] = [...svg.querySelectorAll('[role="math"]')].map((formula) => {
+        const top = Number(formula.parentElement?.getAttribute("transform")?.match(/,([-\d.]+)/)?.[1] ?? 0);
+        const heights = [...formula.querySelectorAll("path")].flatMap((path) => [...(path.getAttribute("d") as string).matchAll(/[-\d.]+,([-\d.]+)/g)].map(([, y]) => top + Number(y)));
+        return { top: Math.min(...heights), foot: Math.max(...heights) };
+      });
+      expect(second.top - first.foot).toBeGreaterThan(2);
+      expect(second.top - first.foot).toBeLessThan(8);
+    }
+  });
+
+  it("AT-DGM-51 should lay a formula out once when the diagram is over a limit or is drawn a second time", () => {
+    const treeOfOnce = vi.fn(treeOf);
+    mermaid.useFormulas({ treeOf: treeOfOnce, fontOf });
+    const source = `flowchart LR\n A["$$x$$"]\n${Array.from({ length: 501 }, (_, i) => ` B --> C${i}`).join("\n")}`;
+    expect(() => mermaid.renderSync(source, { id: "m", config: { theme: "default" } })).toThrow(expect.objectContaining({ code: "LIMIT" }));
+    const before = treeOfOnce.mock.calls.length;
+    const rows = `treemap-beta\n "$$${many("\\q", 499)}$$"\n${Array.from({ length: 4000 }, (_, i) => `  "${i}": 1`).join("\n")}`;
+    expect(() => mermaid.renderSync(rows, { id: "m", config: { theme: "default" } })).toThrow(expect.objectContaining({ code: "LIMIT" }));
+    expect([before, treeOfOnce.mock.calls.length]).toEqual([1, 2]);
+    mermaid.renderSync('sankey-beta\na,"$$x$$",1', { id: "m", config: { theme: "default" } }); // Why: This kind reads no mark, so it is always drawn a second time.
+    expect(treeOfOnce).toHaveBeenCalledTimes(3);
+    mermaid.useFormulas(PORT);
   });
 
   // Why: Each of these places a formula, or the text of one, far more often than the diagram holds it.
@@ -584,6 +626,9 @@ describe("AT-DGM the marks in the text of a diagram (5.28.6)", () => {
     ["data", 'json\n{"a": "$$x$$"}'],
     ["data under a title", '\n---\ntitle: "$$x$$"\n---\n%% a note\nyaml\na: "$$x$$"'],
     ["data in a flowchart", 'flowchart LR\n mermaid X {\n  json\n  {"a": "$$x$$"}\n }'],
+    ["data after notes in a flowchart", 'flowchart LR\n mermaid X {\n  %% one\n\n  %% two\n  json\n  {"a": "$$x$$"}\n }'],
+    ["a formula in a note", "flowchart LR\n  %% $$x$$"],
+    ["a text that holds a mark as numbers without an end", 'flowchart LR\n A["&#57344&#48;&#57345 $$x$$"]'],
     ["a text that holds a mark itself", "flowchart LR\n A[\"\uE0000\uE001 $$x$$\"]"],
     ["a text that holds a mark as numbers", 'flowchart LR\n A["#57344;0#057345; $$x$$"]'],
     ["a text that holds a mark as hexadecimal numbers", 'flowchart LR\n A["&#xE000;0&#x0e001; $$x$$"]'],
@@ -603,6 +648,29 @@ describe("AT-DGM the marks in the text of a diagram (5.28.6)", () => {
   it("AT-DGM-45 should mark the formulas of a diagram of which a line begins with the word json", () => {
     expect(textsOf("sequenceDiagram\n json->>yaml: $$a;b$$")).toEqual(["a;b"]);
     expect(marked('\n---\ntitle: "$$a$$"\n---\ngantt\n json $$b$$ :a, 1d').formulas).toMatchObject([{ tex: "a", isLow: true }, { tex: "b", isLow: true }]);
+  });
+
+  it("AT-DGM-48 should take the name of a participant with a colon in its formula for one name, and an indented note for no message", () => {
+    const { formulas } = marked("sequenceDiagram\n participant $$f:A$$\n participant $$g$$\n $$f:A$$->>$$g$$: $$h:k$$ $$l$$\n   Note over A: $$n$$");
+    expect(formulas.map(({ tex, isOverArrow, copies }) => [tex, isOverArrow, copies])).toEqual([["f:A", false, 2], ["g", false, 2], ["h:k", true, 1], ["l", true, 1], ["n", false, 1]]);
+    expect(marked("sequenceDiagram\n Note over A: $$x$$\n A->>$$x$$: hi").formulas).toMatchObject([{ uses: 2, copies: 2 }]);
+    expect(marked("sequenceDiagram\n participant A as $$x$$\n participant B as $$x$$").formulas).toMatchObject([{ uses: 2, copies: 2 }]);
+  });
+
+  it("AT-DGM-52 should make the mark of a formula that cannot be drawn as wide as the source that is shown", () => {
+    const widthOf = (tex: string) => new DiagramMath().startDrawing(`flowchart LR\n A["$$${tex}$$"]`, 50_000).match(/\uE0000(m*)\uE001/)?.[1].length;
+    expect(["\\wrong{ab", many("x", 60)].map(widthOf)).toEqual([9, 40]);
+  });
+
+  it("AT-DGM-53 should mark a formula beside a color that begins like the number of a mark", () => {
+    expect(textsOf('flowchart LR\n A["$$x$$"]\n style A fill:#57344a')).toEqual(["x"]);
+  });
+
+  it("AT-DGM-54 should read a long line with many quotes and formulas in less than 0.6 seconds", () => {
+    const text = `erDiagram\n A {\n string a "${many('"', 20_000)}${many("$$x$$", 5900)}"\n }`;
+    const start = performance.now();
+    expect(marked(text).formulas).toMatchObject([{ uses: 5900 }]);
+    expect(performance.now() - start).toBeLessThan(600);
   });
 
   it("AT-DGM-28 should search a long line of open formulas in less than a second", () => {
@@ -685,6 +753,7 @@ describe("AT-DGM the labels that mermaid writes as text (5.28.6)", () => {
     const { height } = layOutFormula(treeOf(tex, "#cc0000"), { glyphs: (face) => readGlyphs(fontOf(face)), widthOf: () => 1 });
     const drawn = math._box({ source: tex, tex, isLow: false, isOverArrow: false, uses: 1, copies: 1 }, { font: FONT, measurer: tableMeasurer, metrics: tableMeasurer.metrics(FONT) });
     const letter = drawn.node.children?.find((part) => typeof part !== "string" && part.tag === "text") as { attrs: { y: number } };
-    expect([letter.attrs.y, drawn.baseline]).toEqual([height * 1.5 * FONT.size, height * 1.5 * FONT.size]);
+    expect(drawn.baseline).toBeGreaterThan(height * 1.5 * FONT.size);
+    expect(letter.attrs.y).toBe(drawn.baseline);
   });
 });

@@ -53,6 +53,18 @@ GRSMD_PERF=1 npm run test:e2e
 
 The timed unit tests (vitest) run alone, one file after the other, with `npm run test:perf`.
 
+The key times of the code editor run alone too. The whole e2e run skips them, so it cannot see
+a page that got slow (RVF-144). Run the short set after each group of merges, and all of them
+before a release (spec 1.8.1):
+
+```bash
+npm run test:e2e:perf -- --project=chromium
+```
+
+```bash
+npm run test:e2e:perf
+```
+
 ## Helpers
 
 - `fixtures.js`: the guards below, used by every test file.

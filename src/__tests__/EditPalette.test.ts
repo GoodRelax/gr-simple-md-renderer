@@ -1073,11 +1073,12 @@ describe("EditPalette code mode (SC-27, INV-85)", () => {
     expect(btn("paletteSaveAs").getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("AT-PDF-15 (INV-116 (4-d)) should mark [Save as] as busy while the print window is still to come", () => {
+  it("AT-PDF-15 (INV-116 (4-d)) should mark [Save as] as busy, and the page as waiting, while the print window is still to come", () => {
+    const isPageMarked = () => document.body.classList.contains("is-print-awaited"); // Why: style.css gives this class the pointer of a wait.
     palette.showWaiting(true);
-    expect(btn("paletteSaveAs").getAttribute("aria-busy")).toBe("true");
+    expect([btn("paletteSaveAs").getAttribute("aria-busy"), isPageMarked()]).toEqual(["true", true]);
     palette.showWaiting(false);
-    expect(btn("paletteSaveAs").hasAttribute("aria-busy")).toBe(false);
+    expect([btn("paletteSaveAs").getAttribute("aria-busy"), isPageMarked()]).toEqual([null, false]);
   });
 
   it("AT-PAL-42 (INV-37 (3-a)) should open a popover above the palette, or below it, when no side has room for it", () => {
