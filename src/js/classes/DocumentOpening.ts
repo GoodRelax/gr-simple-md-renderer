@@ -42,6 +42,9 @@ type OpeningParts = {
   toast: (message: string) => void;
 };
 
+/** Summary: The type shall hold what was read from a dropped file: a Markdown document, or a code document (its text when there is no code editor). */
+type DroppedDocument = { markdown: LoadedMarkdown } | { code: CodeDocument | string };
+
 /**
  * Spec: 5.8, 5.9, 5.14.11, INV-21, INV-55.
  * Summary: The class shall open, reload and clear documents: read the file, ask the user, and give each way its steps for DocumentChange.
@@ -315,66 +318,80 @@ export default class DocumentOpening {
     /** @purity semi-pure-mutable */
     const isOvertaken = () => opening < this._shownOpening;
     const before = this._chosenTheme; // Why: Another drop can come and be refused while this one is read, so each drop finds out by itself whether a theme was pressed after it.
-    let kind;
-    let text: string | null = null;
-    let loaded: LoadedMarkdown | null = null;
-    let codeDocument = null;
-    // Spec: INV-18.
-    // Why: Owner ruling AQ11: size and type are checked before the read and U+0000 in the decoded text, all before any question, so a refusal changes nothing on the screen (Reload runs the same checks).
+    let dropped: DroppedDocument | null;
     try {
-      kind = checkFileToOpen(file);
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      if (isOvertaken()) return;
-      if (kind === "markdown") {
-        const reading = readMarkdown(this.parts.fileDialog, file.name, bytes, lastModified);
-        loaded = reading instanceof Promise ? await reading : reading;
-        if (!loaded) return;
-      } else if (this.parts.codeEdit) {
-        // Spec: INV-89, INV-18.
-        // Summary: When the text is not UTF-8 or mixes line endings, the open dialog shall ask (Cancel changes nothing), after a text with U+0000 was refused (FileRefusal).
-        codeDocument = await this.parts.codeEdit.read(file, bytes, lastModified);
-        if (!codeDocument) return;
-      } else {
-        text = checkTextToOpen(decodeAs(bytes, "utf-8")); // Summary: Without a code document, the view shall show the text as UTF-8.
-      }
+      dropped = await this._readDropped(file, lastModified, isOvertaken);
     } catch (error) {
       if (!isOvertaken() && !this._alertRefusal(error)) alert(CONFIG.fileDrop.messages.readError);
       return;
     }
-    const fileHandle = (handlePromise ? await handlePromise : null) as FileSystemFileHandle | null;
-
-    /** @purity non-pure */
-    const showDocument = () => {
-      const chosen = this._chosenTheme === before ? null : this._chosenTheme;
-      if (kind !== "markdown") return this._showDroppedCode(file, { fileHandle, fullPath }, codeDocument ?? (text as string), chosen?.theme ?? null, opening);
-      const name = "the opening of a Markdown file";
-      /** @purity non-pure */
-      const prepare = () => {
-        const next = this._newMarkdown(this.parts.documents.documentOfFile(loaded as LoadedMarkdown, file.name, fileHandle, fullPath));
-        const theme = chosen?.theme ?? systemTheme();
-        /** @purity non-pure */
-        const show = () => {
-          this.change.runSteps(name, [
-            () => this.parts.documents.noteFile(), // Spec: INV-79.
-            () => this.parts.orchestrator.resetExternalImageConsent(), // Spec: INV-43.
-          ]);
-          return this._showOpenedBody(next.body.body, theme);
-        };
-        return { next: { ...next, code: this._noCode() }, show };
-      };
-      return this._open({
-        name,
-        prepare,
-        leave: [() => this.parts.blockEdit.dispatch("documentReplaced"), () => this.parts.codeEdit?.letEditorGo()],
-        tell: () => alert(CONFIG.fileDrop.messages.readError),
-      }, opening);
-    };
+    if (!dropped) return;
+    const read = dropped;
+    const place = { fileHandle: (handlePromise ? await handlePromise : null) as FileSystemFileHandle | null, fullPath };
     /** @purity non-pure */
     await this.parts.turn.run(() => {
       if (isOvertaken()) return;
       if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
-      return showDocument();
+      const theme = this._chosenTheme === before ? null : (this._chosenTheme?.theme ?? null);
+      if ("markdown" in read) return this._showDroppedMarkdown(file, place, read.markdown, theme, opening);
+      return this._showDroppedCode(file, place, read.code, theme, opening);
     });
+  }
+
+  /**
+   * Spec: INV-18, INV-89.
+   * Summary: The method shall read a dropped file and ask what its text needs, and change nothing in the document.
+   * Why: Owner ruling AQ11: size and type are checked before the read and U+0000 in the decoded text, all before any question, so a refusal changes nothing on the screen (Reload runs the same checks).
+   * @param isOvertaken - tells whether a document that was asked for later is there
+   * @returns null when the user closed the dialog or the file was overtaken
+   * @purity non-pure
+   */
+  async _readDropped(file: File, lastModified: number | null, isOvertaken: () => boolean): Promise<DroppedDocument | null> {
+    const kind = checkFileToOpen(file);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (isOvertaken()) return null;
+    if (kind === "markdown") {
+      const reading = readMarkdown(this.parts.fileDialog, file.name, bytes, lastModified);
+      const markdown = reading instanceof Promise ? await reading : reading;
+      return markdown && { markdown };
+    }
+    // Summary: Without a code document, the view shall show the text as UTF-8.
+    if (!this.parts.codeEdit) return { code: checkTextToOpen(decodeAs(bytes, "utf-8")) };
+    // Summary: When the text is not UTF-8 or mixes line endings, the open dialog shall ask (Cancel changes nothing), after a text with U+0000 was refused (FileRefusal).
+    const code = await this.parts.codeEdit.read(file, bytes, lastModified);
+    return code && { code };
+  }
+
+  /**
+   * Spec: 5.14.11, INV-55.
+   * Summary: The method shall put the Markdown document in the place of the document before and draw it.
+   * @param place - of the file
+   * @param theme - pressed while the file was read, or null
+   * @param opening - the number of the drop
+   * @purity non-pure
+   */
+  _showDroppedMarkdown(file: File, place: CodeFilePlace, loaded: LoadedMarkdown, theme: "light" | "dark" | null, opening: number) {
+    const name = "the opening of a Markdown file";
+    /** @purity non-pure */
+    const prepare = () => {
+      const next = this._newMarkdown(this.parts.documents.documentOfFile(loaded, file.name, place.fileHandle, place.fullPath));
+      const shownTheme = theme ?? systemTheme();
+      /** @purity non-pure */
+      const show = () => {
+        this.change.runSteps(name, [
+          () => this.parts.documents.noteFile(), // Spec: INV-79.
+          () => this.parts.orchestrator.resetExternalImageConsent(), // Spec: INV-43.
+        ]);
+        return this._showOpenedBody(next.body.body, shownTheme);
+      };
+      return { next: { ...next, code: this._noCode() }, show };
+    };
+    return this._open({
+      name,
+      prepare,
+      leave: [() => this.parts.blockEdit.dispatch("documentReplaced"), () => this.parts.codeEdit?.letEditorGo()],
+      tell: () => alert(CONFIG.fileDrop.messages.readError),
+    }, opening);
   }
 
   /**

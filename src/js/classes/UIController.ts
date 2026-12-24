@@ -197,21 +197,7 @@ export default class UIController {
     this.unsavedMark = this._createUnsavedMark();
     this.saving = this._createSaving(services);
     this.chrome = this._createChrome();
-    const change = new DocumentChange({ turn: this.turn, documents: this.documents, orchestrator, codeEdit: this.codeEdit });
-    this.opening = new DocumentOpening(change, {
-      turn: this.turn,
-      documents: this.documents,
-      orchestrator,
-      state,
-      scrollEngine,
-      blockEdit: this.blockEdit,
-      codeEdit: this.codeEdit,
-      topEditor: this.topEditor,
-      chrome: this.chrome,
-      unsavedMark: this.unsavedMark,
-      fileDialog: services.fileDialog,
-      toast: (message) => this._toast(message),
-    });
+    this.opening = this._createOpening(services);
     this.keyboard = this._createKeyboard();
     this.orchestrator.setModelChangedListener(this);
     this._takers = this._inputTakers();
@@ -1037,6 +1023,25 @@ export default class UIController {
       documentIndex: this.documentIndex,
       documentFind: this.documentFind,
       spellPanel: this.spellPanel,
+    });
+  }
+
+  /** @purity non-pure */
+  _createOpening(services: UIServices): DocumentOpening {
+    const change = new DocumentChange({ turn: this.turn, documents: this.documents, orchestrator: this.orchestrator, codeEdit: this.codeEdit });
+    return new DocumentOpening(change, {
+      turn: this.turn,
+      documents: this.documents,
+      orchestrator: this.orchestrator,
+      state: this.state,
+      scrollEngine: this.scrollEngine,
+      blockEdit: this.blockEdit,
+      codeEdit: this.codeEdit,
+      topEditor: this.topEditor,
+      chrome: this.chrome,
+      unsavedMark: this.unsavedMark,
+      fileDialog: services.fileDialog,
+      toast: (message) => this._toast(message),
     });
   }
 

@@ -376,6 +376,8 @@
 
 **改訂:** 2026-12-24 — **開く側の小さな指摘を直す (INV-18 (8)・INV-21 (16)(17) (新)・INV-50 (3)・INV-89 (5)・INV-104 (1-d)(1-e) (新)・INV-125 (4-a) (新)、5.2・5.4・5.8・3.2 の改め。指摘の台帳の RVF-116〜122)。** まだ保存していない文書は、パレットに "not saved" と出る (前は "saved")。[New Tab] は `noopener` で開く。後から求めた文書を、前に落とした遅いファイルが替えない。起動役は、ファイルの更新日時も渡す。Reload は、名前の表を引かない。ビューの飾りを替える手順は、コードの文書に触れない。選んだ文字を、文字の欄の中へドラッグできる。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-24 — **`DocumentOpening` の、落としたファイルを開くメソッドを、読む所と見せる所に分ける (3.2 のクラス図の改め。指摘の台帳の RVF-37)。** 動きは変えない。`_readDropped` は、ファイルを読み、要る問いを出し、文書を変えない。`_showDroppedMarkdown` は、Markdown の文書を見せる。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -2272,7 +2274,9 @@ classDiagram
         +reloadMarkdownFile() Promise
         +reloadCodeFile() Promise
         +clearDocument() void
-        -_showDroppedCode(file, place, opened, theme) Promise
+        -_readDropped(file, lastModified, isOvertaken) Promise
+        -_showDroppedMarkdown(file, place, loaded, theme, opening) Promise
+        -_showDroppedCode(file, place, opened, theme, opening) Promise
         -_resetToUnrendered() void
         -_showBody(body, theme, options) Promise
     }
