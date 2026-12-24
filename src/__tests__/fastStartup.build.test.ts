@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, beforeAll, vi } from "vitest";
+import { describe, it, expect, beforeAll } from "vitest";
 import { createHash } from "node:crypto";
 import { createContext, runInContext } from "node:vm";
 import hljs from "highlight.js/lib/common";

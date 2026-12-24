@@ -36,7 +36,7 @@ function withEndMatch(re: RegExp): RegExp {
 }
 
 /** @purity pure */
-export function isWebKit(userAgent: string): boolean {
+function isWebKit(userAgent: string): boolean {
   return /AppleWebKit/.test(userAgent) && !/Chrom/.test(userAgent);
 }
 

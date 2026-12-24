@@ -255,7 +255,7 @@ describe("the short help and More details in src/index.html (AT-HLP-21, AT-HLP-2
   // Why: The word is "kuwashii tsukaikata" (More details; HT-3).
   const JA_ENTRY = "\u8a73\u3057\u3044\u4f7f\u3044\u65b9";
 
-  it("AT-HLP-21a should give the short help 4 ways to start, 12 lines of buttons and keys with the entry to More details last, and 5 privacy lines (HT-1, HT-4, D40)", () => {
+  it("AT-HLP-21a should give the short help 4 ways to start, 13 lines of buttons and keys with the entry to More details last, and 5 privacy lines (HT-1, HT-4, D40)", () => {
     const modal = helpModal();
     for (const lang of ["en", "ja"]) {
       const section = (name: string) => body(modal, lang).querySelector(`[data-help-section="${name}"]`) as Element;
@@ -272,6 +272,7 @@ describe("the short help and More details in src/index.html (AT-HLP-21, AT-HLP-2
         "[Save] / Ctrl+S",
         "[Clear] / C",
         "[?]",
+        "Enter",
         "Esc",
         "Ctrl+Z / Ctrl+Y",
       ]);

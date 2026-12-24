@@ -34,6 +34,11 @@ Ctrl+B (kept): nothing
 Ctrl+I (kept): nothing
 Ctrl+Left: nothing
 Ctrl+Right: nothing
+Enter (kept): text x<br><br>; unsaved mark on
+Shift+Enter (kept): text x<br><br>; unsaved mark on
+Ctrl+Enter (kept): cell closed; text
+Alt+Enter (kept): nothing
+Enter in an IME: nothing
 copy event: nothing
 paste event: nothing
 click on the page: nothing

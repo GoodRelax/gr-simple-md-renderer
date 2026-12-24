@@ -135,6 +135,12 @@ async function changeCell(isChanged: boolean) {
   await settle();
 }
 
+async function openTableSource() {
+  await edit();
+  tap(app.preview.querySelector(".grsmd-table-tab") as HTMLElement);
+  await settle();
+}
+
 function selectBlocks() {
   const range = document.createRange();
   range.setStart(paragraph("Para").firstChild as ChildNode, 0);
@@ -224,6 +230,7 @@ export const SCREENS: Readonly<Record<string, () => Promise<void>>> = {
   },
   "cell open": () => changeCell(false),
   "cell changed": () => changeCell(true),
+  "table source open": openTableSource,
   "insert waits": async () => {
     await edit();
     app.ui.blockEdit.dispatch("blockInsertRequested", { kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" });
@@ -267,10 +274,10 @@ export const SCREENS: Readonly<Record<string, () => Promise<void>>> = {
 
 const target = () => document.activeElement ?? document.body;
 
-function key(name: string, init: KeyboardEventInit = {}) {
+function key(name: string, init: KeyboardEventInit = {}, field: Element = target()) {
   const letter = /^[a-z]$/.test(name);
   const e = new KeyboardEvent("keydown", { key: name, code: letter ? `Key${name.toUpperCase()}` : name, bubbles: true, cancelable: true, ...init });
-  target().dispatchEvent(e);
+  field.dispatchEvent(e);
   return e.defaultPrevented;
 }
 
@@ -279,6 +286,21 @@ const ctrl = (name: string, init: KeyboardEventInit = {}) => key(name, { ctrlKey
 function fire(el: EventTarget, e: Event) {
   el.dispatchEvent(e);
   return e.defaultPrevented;
+}
+
+/** Summary: The function shall press Enter in the open text, after "Para" or the first "x", and write down the text and the caret when they changed. */
+function enter(init: KeyboardEventInit = {}) {
+  const field = document.activeElement;
+  const isBlockEditor = field instanceof HTMLTextAreaElement && app.preview.contains(field) && field !== codeField();
+  if (isBlockEditor) {
+    const head = /^[^]*?(?:Para|x)/.exec(field.value)?.[0] ?? "";
+    field.setSelectionRange(head.length, head.length);
+  }
+  const read = () => (isBlockEditor ? `${JSON.stringify(field.value)}, caret at ${field.selectionStart}` : (openCell()?.innerHTML ?? ""));
+  const before = read();
+  const isKept = key("Enter", init, openCell() ?? target()); // Why: jsdom gives the focus to no cell.
+  if (read() !== before) note(`text ${read()}`);
+  return isKept;
 }
 
 const withClipboard = (type: string, clipboardData: object) => Object.assign(new Event(type, { bubbles: true, cancelable: true }), { clipboardData });
@@ -330,6 +352,11 @@ const INPUTS: Readonly<Record<string, () => boolean>> = {
   "Ctrl+I": () => ctrl("i"),
   "Ctrl+Left": () => ctrl("ArrowLeft"),
   "Ctrl+Right": () => ctrl("ArrowRight"),
+  "Enter": () => enter(),
+  "Shift+Enter": () => enter({ shiftKey: true }),
+  "Ctrl+Enter": () => enter({ ctrlKey: true }),
+  "Alt+Enter": () => enter({ altKey: true }),
+  "Enter in an IME": () => enter({ isComposing: true }),
   "copy event": () => fire(target(), withClipboard("copy", { setData: () => note("clipboard written") })),
   "paste event": () => fire(target(), withClipboard("paste", { getData: () => "# Pasted\n" })),
   "click on the page": () => fire(app.preview, new MouseEvent("click", { bubbles: true, cancelable: true })),

@@ -26,6 +26,7 @@ export const INPUT_ROUTES = Object.freeze({
   redoRequested: ["codeEdit", "blockEdit"],
   undoKeyPressedInEditor: ["blockEdit"],
   formatKeyPressed: ["blockEdit"],
+  cellBelowRequested: ["blockEdit"],
   tableOperationRequested: ["blockEdit"],
   blockRangeCopyRequested: ["blockEdit"],
   blockRangeCutRequested: ["blockEdit"],

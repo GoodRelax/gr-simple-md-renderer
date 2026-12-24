@@ -70,7 +70,7 @@ export function commentLines(text: string): string[] {
 }
 
 /** @returns the kind that starts the piece */
-export function kindOf(piece: string): string | null {
+function kindOf(piece: string): string | null {
   const word = WORD_KIND.exec(piece);
   if (word) return word[1];
   const tag = TAG_KIND.exec(piece);
@@ -115,7 +115,7 @@ export function countSentences(text: string): number {
  * Spec: 5.16.3.
  * Summary: The function shall return the sentences of a Summary that are not in an EARS form, which has a subject, exactly one "shall" and a verb after it, and "then" after an "If" at the start.
  */
-export function nonEarsSentences(text: string): string[] {
+function nonEarsSentences(text: string): string[] {
   return sentencesOf(text).filter((sentence) => {
     const halves = sentence.split(/\bshall\b/);
     if (halves.length !== 2 || !/[\w)\]}]/.test(halves[0]) || !/^\s+(?:not\s+)?(?:only\s+|never\s+)?[a-z]/.test(halves[1])) return true;
@@ -127,7 +127,7 @@ export function nonEarsSentences(text: string): string[] {
  * Spec: 5.16.3.
  * Summary: The function shall return what a Spec segment holds besides spec IDs, section numbers, their clause marks and the words that join them.
  */
-export function textBesideIds(text: string): string {
+function textBesideIds(text: string): string {
   return text.replace(ID_TOKEN, " ").replace(SECTION_TOKEN, " ").replace(CLAUSE_MARK, " ").replace(/\b(?:and|to)\b/g, " ").replace(/[\s,.;]+/g, " ").trim();
 }
 
@@ -426,5 +426,5 @@ export function planBaseline(
   if (mode === "create") {
     return baseline === null ? { write: lowerBaseline(current, current), error: null } : { write: null, error: `create refuses to replace the baseline JSON; lower it with ${envName}=update` };
   }
-  return { write: null, error: null };
+  return { write: null, error: mode ? `${envName} takes update or create, not "${mode}"` : null };
 }

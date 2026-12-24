@@ -31,7 +31,7 @@ test("INV-62, INV-64 should align the source and keep the table element when tex
   await expect(page.locator("#editor")).toHaveValue(/\| Yamada Taro \| \*\*bold\*\* \|/);
   await page.keyboard.press("End");
   await page.keyboard.type("!");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+Enter" : "Control+Enter");
   await expect(cell(page, 2, 1)).toHaveClass(/grsmd-cell-editing/);
   const same = await page.evaluate(() => {
     const table = document.querySelector("#preview table");

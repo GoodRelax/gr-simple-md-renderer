@@ -34,6 +34,11 @@ Ctrl+B: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selec
 Ctrl+I: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 Ctrl+Left: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 Ctrl+Right: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Enter: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Shift+Enter: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Ctrl+Enter: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Alt+Enter: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Enter in an IME: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 copy event: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 paste event: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 click on the page: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected

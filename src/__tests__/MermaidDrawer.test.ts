@@ -6,9 +6,9 @@ import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
 import MermaidDrawer, { preparedSource } from "../js/classes/MermaidDrawer.ts";
 import { CONFIG } from "../js/config.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
-import { SLOW_KINDS, filledLength, isSlowJson, isSlowYaml } from "../js/lazy/mermaidLimits.ts";
+import { SLOW_DIAGRAM_LIMITS, filledWidthPlusHeight, isSlowJson, isSlowYaml } from "../js/lazy/mermaidLimits.ts";
 import { MERMAID_CONFIG, openMermaid } from "../js/lazy/openMermaid.ts";
-import { DRAWING_OPTIONS, DRAWN, ORDINARY, REFUSED, composeOf, lanesOf, sketched } from "./helpers/limitedDiagrams.ts";
+import { DRAWING_OPTIONS, DRAWN, ORDINARY, REFUSED, composeOf, lanesOf, sketched, vennOf } from "./helpers/limitedDiagrams.ts";
 import type NearView from "../js/classes/NearView.ts";
 import type { Drawing, MermaidLibrary } from "../js/libraryPorts.ts";
 
@@ -196,8 +196,8 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
   });
 
   it("AT-MMF-24 (5.28) should tell a slow JSON or YAML text by what stands outside its value", () => {
-    const long = "x".repeat(SLOW_KINDS.jsonOutsideRun + 1);
-    const fits = "x".repeat(SLOW_KINDS.jsonOutsideRun);
+    const long = "x".repeat(SLOW_DIAGRAM_LIMITS.jsonOutsideRun + 1);
+    const fits = "x".repeat(SLOW_DIAGRAM_LIMITS.jsonOutsideRun);
     expect([`json\n{"a": "${long}"}`, `json\n{}\n${fits}`, `json\n{}\nstyle a fill:${long}`, `json\n  %% ${long}\n{}`, `json\n{"a": "\\"]}${long}"}`].map((text) => isSlowJson(text))).toEqual(Array(5).fill(false));
     expect([`json\n{"a": 1}\n${long}`, `json\n{"a": 1}}${long}`, `json\n{}\n${`${fits}\n`.repeat(9)}`].map((text) => isSlowJson(text))).toEqual(Array(3).fill(true));
     expect(isSlowJson(`${long}\njson\n{}`, long.length)).toBe(false);
@@ -222,7 +222,25 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     const pathsOf = async (config: object, text = "flowchart LR\n  A --> B") => (await draw(open(real), sketched(config, text))).content?.querySelectorAll(".node path").length as number;
     expect(await pathsOf({ look: "classic" })).toBe(0);
     expect(await pathsOf({})).toBeGreaterThan(0);
-    expect(await pathsOf({ themeVariables: { fontSize: `${SLOW_KINDS.handDrawnPx}px` } })).toBe(0);
+    expect(await pathsOf({ themeVariables: { fontSize: `${SLOW_DIAGRAM_LIMITS.handDrawnPx}px` } })).toBe(0);
+  });
+
+  it.each([
+    ["venn parts", vennOf(SLOW_DIAGRAM_LIMITS.vennParts)],
+    ["edges between lanes", lanesOf(7)],
+  ])("AT-MMF-32 (5.28) should count each drawing anew, so that a second diagram at the limit is drawn too: %s", async (_name, source) => {
+    const drawer = open(real);
+    expect([(await draw(drawer, source)).error, (await draw(drawer, source)).error]).toEqual([undefined, undefined]);
+  });
+
+  it("AT-MMF-33 (5.28) should draw an ordinary hand-drawn diagram after one that used up the length", async () => {
+    const drawer = open(real);
+    const strokesOf = async (text: string) => (await draw(drawer, text)).content?.querySelectorAll(".node path").length as number;
+    const ordinary = sketched({}, "flowchart LR\n  A --> B");
+    const before = await strokesOf(ordinary);
+    expect(before).toBeGreaterThan(0);
+    await draw(drawer, sketched({ themeVariables: { fontSize: `${SLOW_DIAGRAM_LIMITS.handDrawnPx}px` } }, "flowchart LR\n  A --> B"));
+    expect(await strokesOf(ordinary)).toBe(before);
   });
 
   it.each([
@@ -235,7 +253,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     ["path", { fill: "#fff", d: "m900,100h30v20l-30,0z" }, 50],
     ["path", { fill: "#fff", d: "M900 100a5 5 0 0 1 5 5C1 1 2 2 910,110" }, 20],
   ])("AT-MMF-30 (5.28) should count how wide and high a filled hand-drawn shape is, not how far away it stands: %s %j", (tag, attributes, length) => {
-    expect(filledLength(tag as string, attributes as Record<string, unknown>)).toBe(length);
+    expect(filledWidthPlusHeight(tag as string, attributes as Record<string, unknown>)).toBe(length);
   });
 
   // Why: A part of mermaid that GRSMD changes must differ only where the spec says so (5.28.2 (2)).

@@ -124,7 +124,6 @@ const DOM_STIMULI: Record<string, Record<string, () => unknown>> = {
   tableSourceTapped: { [I]: () => tap(tabEl()), [E]: () => tap(tabEl(), { pointerType: "touch" }), [IU]: () => tap(tabEl()) },
   nextCellRequested: { [C]: openCellKey("Tab") },
   previousCellRequested: { [C]: openCellKey("Tab", { shiftKey: true }) },
-  cellBelowRequested: { [C]: openCellKey("Enter") },
   escapePressed: { [C]: openCellKey("Escape") },
 };
 
@@ -185,7 +184,7 @@ const TABLE: Record<string, Record<string, ExpectedCell | null>> = {
   tableSourceTapped: { [B]: null, [I]: [E, []], [E]: [E, ["commitBlock"]], [C]: [E, ["replaceTableBlock"]], [BU]: null, [IU]: [IU, ["renderFromEditor"]] },
   nextCellRequested: { [B]: null, [I]: null, [E]: null, [C]: [C, ["replaceTableBlock"]], [BU]: null, [IU]: null },
   previousCellRequested: { [B]: null, [I]: null, [E]: null, [C]: [C, ["replaceTableBlock"]], [BU]: null, [IU]: null },
-  // Why: On the last row the [else] goes to editModeIdle with commitCell and endTableSession.
+  // Why: On the last row the [else] goes to editModeIdle with commitCell and endTableSession; the open editor holds a paragraph, and a table's source is AT-BSM-46.
   cellBelowRequested: { [B]: null, [I]: null, [E]: null, [C]: [I, ["replaceTableBlock"]], [BU]: null, [IU]: null },
   tableOperationRequested: { [B]: null, [I]: null, [E]: null, [C]: [C, ["replaceTableBlock"]], [BU]: null, [IU]: null },
   pointerPressedOutside: { [B]: null, [I]: null, [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]], [BU]: null, [IU]: null },
@@ -374,6 +373,7 @@ describe("AT-BSM-15 the guards of one pair do not overlap", () => {
     ["isInSessionTable", "isInOtherTable"],
     ["canKeepTableId", "isTableIdLost"],
     ["isCellTarget", "isShowOnlyTarget"],
+    ["hasSourceRowBelow", "isInLastSourceRow"],
   ];
   const excludes = (a: string, b: string) => {
     const [inA, inB] = [a.split("&&"), b.split("&&")];
@@ -696,6 +696,8 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () 
         const def = blockEditStateMachine[event][state];
         // Why: The changed editor of the TABLE above has no cell for it, and an unchanged one has (AT-BSM-41a).
         if (event === "undoKeyPressedInEditor" && state === E) expect(def).toMatchObject({ to: I, guard: "hasNoChange" });
+        // Why: The editor of the TABLE above holds a paragraph, for which both guards are false (AT-BSM-46).
+        else if (event === "cellBelowRequested" && state === E) expect((def as Transition[]).map((c) => [c.to, c.guard])).toEqual([[E, "isTableSource&&hasSourceRowBelow"], [I, "isTableSource&&isInLastSourceRow"]]);
         else if (row[state] === null) expect(def, `${event} x ${state}`).toBeNull();
         else {
           const cells: Transition[] = Array.isArray(def) ? def : [def];
@@ -1110,5 +1112,34 @@ describe("AT-BSM-41 the inputs that the block editor takes or leaves (5.11, 11-c
     });
     expect(() => s.bec.take("redoRequested", null, { handled })).toThrow("redo");
     expect(handled).toHaveBeenCalledOnce();
+  });
+});
+
+describe("AT-BSM-46 the cell below in a table's source (INV-118 (6), 11-c)", () => {
+  async function openSource(caretAfter: string) {
+    s = await setupEdit(DOC, { editMode: true });
+    tap(tabEl());
+    const at = s.editor().value.indexOf(caretAfter) + caretAfter.length;
+    s.editor().setSelectionRange(at, at);
+  }
+
+  it("AT-BSM-46a should put the caret at the end of the text below, over the delimiter row, and change no text", async () => {
+    await openSource("| A");
+    const before = s.editor().value;
+    expect(s.bec.take("cellBelowRequested")).toBe(true);
+    const { value, selectionStart, selectionEnd } = s.editor();
+    expect([s.bec._currentBlockEditState, value, value.slice(0, selectionStart).endsWith("| x"), selectionEnd]).toEqual([E, before, true, selectionStart]);
+  });
+
+  it("AT-BSM-46b should commit and close the editor on the last row, as in the cells", async () => {
+    await openSource("| x");
+    s.editor().setRangeText("2", s.editor().selectionStart, s.editor().selectionStart, "end");
+    expect(s.bec.take("cellBelowRequested")).toBe(true);
+    expect([s.bec._currentBlockEditState, s.orchestrator.getBody().includes("x2")]).toEqual([I, true]);
+  });
+
+  it("AT-BSM-46c should not take it in the editor of another block", async () => {
+    await inState(E);
+    expect(s.bec.take("cellBelowRequested")).toBe(false);
   });
 });

@@ -73,8 +73,11 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 - A short formula that defines its own commands on top of each other (with
   `\def` or `\newcommand`; 180 characters were enough) no longer freezes
   the page. It is shown in red as its source, like any wrong formula, and
-  the rest of the document is drawn. Ordinary commands of your own in a
-  formula work as before.
+  the rest of the document is drawn. The same holds for a formula that
+  gives very many parts for its length, such as thousands of empty table
+  cells. Ordinary commands of your own in a formula work as before; only a
+  command that holds a large matrix, used several times in one formula, is
+  too much.
 - The `[?]` button: after the prompt of a long press was closed, the first
   Enter opens the help (before, only the second one did). The prompt no longer
   opens late after a touch with two fingers, after a finger slid off the
@@ -262,6 +265,20 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   source in red, as a wrong formula does.
 
 ### Changed
+
+- The keys for a new line while you edit:
+
+  | Where | Enter | Shift+Enter | Ctrl+Enter (Mac: Cmd+Enter) |
+  |-------|-------|-------------|------------------------------|
+  | Text (paragraph, list, quote) | a line break in the preview too (as before) | a new line in the Markdown only; the preview joins the lines (before: the same as Enter) | not used |
+  | Table cell | a line break inside the cell (before: the cell below) | a line break inside the cell (as before) | the cell below (before: nothing) |
+  | A table's Markdown | a new line (as before) | `<br>` (as before) | the cell below (before: a new line in some browsers) |
+  | Code | a new line (as before) | a new line (as before) | not used |
+
+  Shift+Enter keeps the `>` of a quote and the indent of a list item. On the
+  last row of a table, Ctrl+Enter finishes the table. A line break left at
+  the end of a cell is not written. More Details in the help lists the places
+  where Enter does not break the line in the preview, and the known limits.
 
 - Bundled libraries and development tools move to newer releases:
 

@@ -84,6 +84,7 @@ export type BlockEditInputEvent =
   | "redoRequested"
   | "undoKeyPressedInEditor"
   | "formatKeyPressed"
+  | "cellBelowRequested"
   | "tableOperationRequested"
   | "blockRangeCopyRequested"
   | "blockRangeCutRequested"
@@ -253,6 +254,7 @@ const OPPOSITE_GUARDS: Readonly<Record<string, string>> = Object.freeze({
   isTableIdLost: "canKeepTableId",
   isAwaitedBlockGone: "isAwaitedBlockCurrent",
   hasNoChange: "hasUncommittedChange",
+  isInLastSourceRow: "hasSourceRowBelow",
 });
 
 /**
@@ -347,10 +349,12 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
   ),
   nextCellRequested: transitions(null, null, null, moveCellTransition("hasNextCell"), null, null),
   previousCellRequested: transitions(null, null, null, moveCellTransition("hasPreviousCell"), null, null),
+  // Spec: INV-64, INV-118 (6).
+  // Why: In a table's source the key does what it does in the cells: it goes down, and ends the editing on the last row.
   cellBelowRequested: transitions(
     null,
     null,
-    null,
+    choice(cell(EDITING, ["moveCaretToCellBelow"], "isTableSource&&hasSourceRowBelow"), cell(IDLE, ["commitBlock"], "isTableSource&&isInLastSourceRow")),
     choice(...moveCellTransition("hasCellBelow"), cell(IDLE, ["commitCell", "endTableSession"])),
     null,
     null,
@@ -1161,6 +1165,10 @@ export default class BlockEditController {
         return this._cells.neighbour("previous") !== null;
       case "hasCellBelow":
         return this._cells.neighbour("below") !== null;
+      case "isTableSource":
+        return this._editor?.blockType === "table";
+      case "hasSourceRowBelow":
+        return this._cellBelowOffset() !== null;
       case "canApplyTableOperation":
         return Boolean((target as TableOperationTarget | null)?.op) && this._cells.canApplyOperation((target as TableOperationTarget).op);
       case "canInsertBlock":
@@ -1268,6 +1276,9 @@ export default class BlockEditController {
           break;
         case "moveToCell":
           resolved = move;
+          break;
+        case "moveCaretToCellBelow":
+          this._moveCaretToCellBelow();
           break;
         case "applyTableOperation":
           resolved = this._cellTarget(this._cells.applyTableOperation((target as TableOperationTarget).op));
@@ -1540,7 +1551,7 @@ export default class BlockEditController {
     const plan = this._insertPlans.get(target);
     let at: Parameters<RendererOrchestrator["insertBlock"]>[1] = { afterBlockId: this._lastOpenedBlockId };
     if (committed && plan) {
-      const { lexBlocks } = this._textLexers();
+      const { lexBlocks } = this.orchestrator.textLexers(); // Why: The editor is closed, so its kept lexing (_textLexers) would hold a text that nobody asks for again.
       at = {
         offset: committed.start + MarkdownTextOps.insertOffset(committed.text, plan as { kind: string; line: number }),
         removeBefore: MarkdownTextOps.lineEndBreakLength(committed.text, plan as { kind: string; line: number }, lexBlocks),
@@ -2246,32 +2257,35 @@ export default class BlockEditController {
    */
   _handleKeyDown(e: KeyboardEvent) {
     if (isImeKey(e) || this._isComposing) return;
+    // Why: Enter with the primary modifier goes on to the page (INPUT_ROUTES), and with any other modifier it is the browser's (owner ruling Q-b).
     const isEnter = e.key === "Enter" && !e.ctrlKey && !e.altKey && !e.metaKey;
     if (e.key === "Escape") {
       e.preventDefault();
       if (!e.repeat) this.dispatch("escapePressed"); // Why: A held Esc acts once (ruling Q-a).
     } else if (isEnter) {
-      // Spec: INV-27, INV-71.
-      // Why: With Ctrl / Alt / Meta, Enter is the browser's (owner ruling Q-b).
+      // Spec: INV-27, INV-71, INV-118.
       if ((this._editor as OpenEditor).blockType === "table") {
         if (!e.shiftKey) return; // Why: Enter in a table is the browser's newline (owner ruling B2).
         e.preventDefault();
         this._insertTableLineBreak();
       } else if (MarkdownTextOps.canHoldHardBreaks((this._editor as OpenEditor).blockType)) {
-        this._insertHardBreak(e);
+        this._insertBreak(e);
       }
     }
   }
 
   /**
-   * Spec: INV-71.
+   * Spec: INV-71, INV-118.
+   * Summary: The method shall break the line for the preview too (Enter), or in the source only (Shift+Enter).
    * Why: A line that is not paragraph text keeps the browser's newline.
    * @purity non-pure
    */
-  _insertHardBreak(e: KeyboardEvent) {
+  _insertBreak(e: KeyboardEvent) {
     if (this._isHugeBlock()) return; // Why: A huge block keeps the browser's newline (owner ruling 2026-10-23).
     const { textarea } = this._editor as OpenEditor;
-    const edit = MarkdownTextOps.insertHardBreak(textarea.value, textarea.selectionStart, textarea.selectionEnd, this._textLexers());
+    const { value, selectionStart, selectionEnd } = textarea;
+    const lexers = this._textLexers();
+    const edit = e.shiftKey ? MarkdownTextOps.insertSoftBreak(value, selectionStart, selectionEnd, lexers) : MarkdownTextOps.insertHardBreak(value, selectionStart, selectionEnd, lexers);
     if (!edit) return;
     e.preventDefault();
     if (!this._replaceText(edit)) this._handleInput();
@@ -2285,6 +2299,26 @@ export default class BlockEditController {
     const start = textarea.selectionStart;
     const text = textarea.value.slice(0, start) + textarea.value.slice(textarea.selectionEnd);
     if (!this._replaceText(MarkdownTextOps.insertTextAt(text, start, CONFIG.edit.tableLineBreak))) this._handleInput();
+  }
+
+  /**
+   * Spec: INV-118 (6).
+   * @purity semi-pure-mutable
+   */
+  _cellBelowOffset(): number | null {
+    const { textarea } = this._editor as OpenEditor;
+    return MarkdownTextOps.cellBelowInSource(textarea.value, textarea.selectionEnd);
+  }
+
+  /**
+   * Spec: INV-118 (6), INV-40.
+   * @purity non-pure
+   */
+  _moveCaretToCellBelow() {
+    const below = this._cellBelowOffset();
+    if (below === null) return;
+    (this._editor as OpenEditor).textarea.setSelectionRange(below, below);
+    this._fitKeepingView(true); // Why: A caret that a program moves does not take the view with it.
   }
 
   /**

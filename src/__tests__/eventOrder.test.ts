@@ -614,13 +614,13 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
     `);
   });
 
-  it("AT-ORD-21 should close a changed open cell before the next step for Tab, and then for Enter in the last row (INV-64)", async () => {
+  it("AT-ORD-21 should close a changed open cell before the next step for Tab, and then for Ctrl+Enter in the last row (INV-64)", async () => {
     await openForEditing();
     await changeCell();
 
     const record = await recordOf(async () => {
       await pressKey("Tab", openCell());
-      await pressKey("Enter", openCell());
+      await send("Enter", () => keydown(openCell(), "Enter", { ctrlKey: true }));
     });
 
     expect(record).toMatchInlineSnapshot(`

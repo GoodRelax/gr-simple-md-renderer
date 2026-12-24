@@ -13,7 +13,7 @@ import type { AstNode } from "./runtimeAst.ts";
 // (export, const x =, key:, a call like el.on("x", ...) on the same statement),
 // so no ";", "{" or "}" may be in between.
 
-export const PURITY_VALUES = ["pure", "semi-pure-immutable", "semi-pure-mutable", "non-pure"];
+const PURITY_VALUES = ["pure", "semi-pure-immutable", "semi-pure-mutable", "non-pure"];
 
 function walk(node: unknown, parent: AstNode | null, visit: (node: AstNode, parent: AstNode | null) => void) {
   if (!isAstNode(node)) return;
@@ -53,7 +53,7 @@ function nameOf(node: AstNode, parent: AstNode | null): string {
 }
 
 /** Summary: The type shall hold the counts of the functions that checkPuritySource found and of the ones with one valid tag, and the list of the others. */
-export interface PurityResult {
+interface PurityResult {
   total: number;
   tagged: number;
   violations: { line: number; name: string; reason: string }[];

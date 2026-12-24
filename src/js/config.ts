@@ -163,15 +163,12 @@ export const CONFIG = {
     commitBudgetMs: 300,
     // Spec: INV-47.
     // Why: A longer body is not written into the visible #editor on every commit, undo or insert, because laying out 1 MB of textarea text takes ~0.5 s in Chrome.
-    // Provisional: OPI-11
     editorSyncMaxChars: 100000,
     diffMaxCells: 250000, // Spec: INV-42.
     undoMaxSteps: 30, // Spec: INV-48.
     // Provisional: OPI-9
     gapHitPx: 6, // Spec: INV-73.
-    // Provisional: OPI-10
     blockRangeBarGapPx: 6, // Spec: INV-74.
-    // Provisional: OPI-10
     blockRangeBarMarginPx: 8, // Spec: INV-74.
     tableTemplate:
       "| Col1 | Col2 | Col3 |\n|---|---|---|\n|  |  |  |\n|  |  |  |\n|  |  |  |",

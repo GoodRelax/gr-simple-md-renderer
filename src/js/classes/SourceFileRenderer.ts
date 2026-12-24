@@ -102,7 +102,7 @@ export function splitHighlightedLines(html: string): { lines: string[]; carried:
 }
 
 /** Spec: INV-127. */
-export interface CodeColoringListener {
+interface CodeColoringListener {
   /** Summary: The method shall come when a view shown plain got its colors. */
   viewRecolored: (metadata: CodeViewMeta) => void;
   /** Summary: The method shall come when the colors of this whole text, or the word that it gets none, are there for the code editor. */
@@ -303,8 +303,10 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   recolor(): CodeViewMeta | null {
     // Spec: SC-27.
     // Why: While the editor takes the view's place nothing is colored here, because the view is drawn again, colored, when edit mode ends.
-    if (!this._shown || !this._colorizer || !this._previewEl.querySelector("#codeViewBody")) return null;
-    const { text, file } = this._shown;
+    const shown = this._shown;
+    const canColorView = shown && this._colorizer && this._previewEl.querySelector("#codeViewBody");
+    if (!canColorView) return null;
+    const { text, file } = shown;
     const language = this._backgroundLanguage(text, file.name);
     if (language !== null && this._storedColorHtml(text, language) === null) {
       this._startColoring(text, language);
@@ -334,7 +336,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * @purity non-pure
    */
   highlightText(text: string, language: string | null): string | null {
-    if (!language || !this._colorizer?.knows(language)) return null;
+    if (!language || !this._colorizer?.isKnownLanguage(language)) return null;
     if (!this._isForBackground(text, language)) return this._highlightNow(text, language);
     if (this.isColoringOff(text, language)) return null;
     const ready = this._storedColorHtml(text, language);
@@ -486,7 +488,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
 
     // Why: Unknown extensions and languages missing from the bundle are shown as
     // plaintext, because highlightAuto is slow on large files and guesses unreliably.
-    let lang = mapped && this._colorizer?.knows(mapped) ? mapped : null;
+    let lang = mapped && this._colorizer?.isKnownLanguage(mapped) ? mapped : null;
     const highlighted = lang && (this._isForBackground(text, lang) ? this._storedColorHtml(text, lang) : this._highlightNow(text, lang));
     if (highlighted === null) lang = null;
 
@@ -533,7 +535,8 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    */
   _backgroundLanguage(text: string, fileName: string): string | null {
     const language = languageOfFileName(fileName);
-    return language && this._isForBackground(text, language) && this._colorizer?.knows(language) ? language : null;
+    const isColoredInBackground = language && this._isForBackground(text, language) && this._colorizer?.isKnownLanguage(language);
+    return isColoredInBackground ? language : null;
   }
 
   /** @purity semi-pure-mutable */
@@ -596,7 +599,8 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   _startMissingColors(text: string, fileName: string): boolean {
     if (this._background === null) return false;
     const language = this._backgroundLanguage(text, fileName);
-    if (language === null || this._storedColorHtml(text, language) !== null || this._offLanguage === language) {
+    const isColorMissing = language !== null && this._storedColorHtml(text, language) === null && this._offLanguage !== language;
+    if (!isColorMissing) {
       this.stopColoring();
       if (text.length > this._cfg.codeEdit.highlightMaxChars) this._colored = null; // Why: Only a text short enough to edit in color is asked for again; the colors of a long one take many times its size.
       return false;

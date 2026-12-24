@@ -1,4 +1,4 @@
-import { SLOW_KINDS } from "../../js/lazy/mermaidLimits.ts";
+import { SLOW_DIAGRAM_LIMITS } from "../../js/lazy/mermaidLimits.ts";
 
 // Spec: 5.28 (2), INV-135 (2).
 // Why: The unit tests ask what happens to these texts, and the timed test (GRSMD_PERF=1) how long it takes.
@@ -32,14 +32,14 @@ export const REFUSED: [string, string][] = [
   ["venn sets in a state diagram", within(vennOf(90), "stateDiagram-v2")],
   ["lanes in a flowchart", within(lanesOf(22))],
   ["quotes in a flowchart", within(QUOTES)],
-  ["ten venn diagrams in a flowchart", inTurn(10, () => vennOf(SLOW_KINDS.vennParts))],
+  ["ten venn diagrams in a flowchart", inTurn(10, () => vennOf(SLOW_DIAGRAM_LIMITS.vennParts))],
   ["ten swimlane diagrams in a flowchart", inTurn(10, () => lanesOf(3))],
 ];
 
 /** Summary: The list shall hold texts that are drawn: ones at a limit, and ones that were slow or were refused by mistake. */
 export const DRAWN: [string, string][] = [
-  ["venn sets", vennOf(SLOW_KINDS.vennParts)],
-  ["edges between lanes", `swimlane-beta LR\n${many(SLOW_KINDS.laneEdges, (i) => `  a${i} --> a${i + 1}`, "\n")}`],
+  ["venn sets", vennOf(SLOW_DIAGRAM_LIMITS.vennParts)],
+  ["edges between lanes", `swimlane-beta LR\n${many(SLOW_DIAGRAM_LIMITS.laneEdges, (i) => `  a${i} --> a${i + 1}`, "\n")}`],
   ["49 crossing edges between lanes", lanesOf(7)],
   ["a long line in a JSON value", `json\n{"a": "${"x".repeat(3000)}"}`],
   ["a long JSON value on one line", `json\n${JSON.stringify(Array.from({ length: 80 }, (_, i) => i * 1000))}`],

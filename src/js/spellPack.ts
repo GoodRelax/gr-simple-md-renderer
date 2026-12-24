@@ -7,16 +7,16 @@
 export type PackedDictionary = { stems: string; flags: string; ranks: string };
 
 /** Spec: 5.22.2. */
-export const SUFFIXES = Object.freeze([
+const SUFFIXES = Object.freeze([
   "s", "es", "ed", "d", "ing", "er", "ers", "r", "rs", "ly",
   "est", "st", "able", "ness", "ment", "ments", "y", "ion", "ions", "al",
 ]);
 
 /** Spec: 5.22.2. */
-export const SUFFIXES_AFTER_E = Object.freeze(["ing", "able", "ion", "ions", "y"]);
+const SUFFIXES_AFTER_E = Object.freeze(["ing", "able", "ion", "ions", "y"]);
 
 /** Spec: 5.22.2. */
-export const SUFFIXES_AFTER_Y = Object.freeze(["ies", "ied", "ier", "iest", "ily", "iness"]);
+const SUFFIXES_AFTER_Y = Object.freeze(["ies", "ied", "ier", "iest", "ily", "iness"]);
 
 /** Spec: 5.22.2. */
 export const FLAG_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -28,7 +28,7 @@ export const MAX_SHARED_PREFIX = 25;
  * Spec: 5.22.2.
  * Summary: Each value shall be the highest SCOWL level of its rank group, and group 0 holds the most common words.
  */
-export const RANK_GROUPS = Object.freeze([20, 35, 50]);
+const RANK_GROUPS = Object.freeze([20, 35, 50]);
 
 /**
  * Summary: The function shall return the forms a stem may take, in the order of their flag characters.
