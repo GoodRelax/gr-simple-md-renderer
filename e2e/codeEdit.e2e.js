@@ -123,6 +123,25 @@ test("INV-89 (10), INV-21 should change nothing when the user closes the dialog 
   await expect(page.locator("#preview h1")).toHaveText("First");
 });
 
+test("INV-89 (1)(2) should show where a text of Windows-1252 cannot be read, or reads as another character, in the sample of the dialog", async ({ page }) => {
+  // Why: A browser reads Shift_JIS and EUC-JP by the WHATWG tables, and Node does not, so the guess is checked here too.
+  await page.goto("/");
+  const lines = "1\n2\n3\n4\n5\n6\n";
+  const samples = [
+    ["apostrophe", [...ASCII(`${lines}It`), 0x92, ...ASCII("s fine.\n")], "shift_jis", "7: It\u75F4 fine."],
+    ["quotes", [...ASCII(`${lines}He said `), 0x93, ...ASCII("yes"), 0x94, ...ASCII(".\n")], "shift_jis", "7: He said \u571Fes\uFFFD."],
+    ["euro", [...ASCII(`${lines}Tea: `), 0x80, ...ASCII(" 5\n")], "utf-8", "7: Tea: \uFFFD 5"],
+  ];
+  for (const [name, bytes, encoding, line] of samples) {
+    await dropBytes(page, `${name}.md`, bytes);
+    await expect(page.locator("#codeOpenFileName")).toHaveText(`${name}.md`);
+    await expect(page.locator("#codeOpenEncoding")).toHaveValue(encoding);
+    await expect(page.locator("#codeOpenPreview")).toHaveText(`1\n2\n3\n4\n5\n${line}`);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#codeOpenModal")).toBeHidden();
+  }
+});
+
 test("INV-90 (2)(4)(5) should write the same bytes at Save as of the Shift_JIS file in its original encoding (fake save dialog)", async ({ page }) => {
   // Why: No test can drive the native save dialog, so a fake one records the call and keeps the written bytes.
   await page.addInitScript(() => {

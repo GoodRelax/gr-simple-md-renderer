@@ -1,4 +1,4 @@
-import { countLineEndings, decodeFileBytes, decodeStrict, detectBom, hasMixedLineEndings, readAs } from "./textEncoding.ts";
+import { countLineEndings, decodeFileBytes, detectBom, hasMixedLineEndings, readAs } from "./textEncoding.ts";
 import { checkTextToOpen } from "./fileOpenChecks.ts";
 import { singleLineEnding } from "./classes/CodeDocument.ts";
 import type CodeFileDialog from "./classes/CodeFileDialog.ts";
@@ -41,9 +41,19 @@ export function readCodeText(dialog: FileDialog, fileName: string, bytes: Uint8A
 }
 
 /**
+ * Spec: INV-89 (10).
+ * Summary: The function shall return whether a file that is not valid UTF-8 is surely still in the encoding it was opened in, once that encoding can read it: a BOM names it, or the file has none and the encoding is Shift_JIS or EUC-JP.
+ * Why: Nearly any bytes of an even length can be read as UTF-16, as other characters, so only a BOM tells that a file is UTF-16.
+ * @purity pure
+ */
+function isSureEncoding({ hasBom, encoding }: { hasBom: boolean; encoding: string }, openedIn: string): boolean {
+  return hasBom ? encoding === openedIn : !openedIn.startsWith("utf-");
+}
+
+/**
  * Spec: INV-44, INV-89 (10), INV-111.
  * Summary: The function shall read a Markdown file from its bytes, the same for a drop, the launcher and a Reload.
- * Summary: When the document was opened in another encoding before, the function shall read its file in that encoding again, and ask only when it cannot (INV-89 (10-j)).
+ * Summary: When the document was opened in another encoding before, the function shall read its file in that encoding again, and ask only when the file is no longer in it (INV-89 (10-j)).
  * Why: The bytes stay the baseline of the check before a save, whatever encoding they are read in, and only a UTF-8 file keeps its BOM, because a Markdown file is written in UTF-8 (NE-30).
  * @purity non-pure
  * @param openedIn - what the document was read in before; not given: it is opened now
@@ -54,10 +64,9 @@ export function readMarkdown(dialog: FileDialog, fileName: string, bytes: Uint8A
   const loadedOf = ({ text, isLossy, encoding }: ReadText & { encoding: string }): LoadedMarkdown =>
     ({ text, isLossy, encoding, hasBom: encoding === "utf-8" && detectBom(bytes) === "utf-8", bytes, lastModified });
   const decoded = decodeFileBytes(bytes);
-  // Why: UTF-8 goes first, because bytes that are valid UTF-8 can also be readable in the other encoding, as other characters.
-  if (!decoded.valid && openedIn !== "utf-8") {
-    const text = decodeStrict(bytes, openedIn);
-    if (text !== null) return loadedOf({ text: checkTextToOpen(text), isLossy: false, encoding: openedIn });
+  if (!decoded.valid && isSureEncoding(decoded, openedIn)) {
+    const read = readAs(bytes, openedIn);
+    if (!read.isLossy) return loadedOf({ text: checkTextToOpen(read.text), isLossy: false, encoding: openedIn });
   }
   checkTextToOpen(decoded.text);
   if (decoded.valid) return loadedOf({ ...decoded, isLossy: false });

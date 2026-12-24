@@ -46,9 +46,12 @@ const utf8 = (text: string) => new TextEncoder().encode(text) as Bytes;
 const answer = (encoding: string): Answer => ({ encoding, lineEndingMode: "\n" });
 
 /** Summary: The bytes shall be UTF-8 text with one byte that no UTF-8 text holds in the place of the mark "@". */
-function oneBrokenByte(text: string): Bytes {
+const oneBrokenByte = (text: string) => oneByte(text, 0xff);
+
+/** Summary: The bytes shall be UTF-8 text with the byte in the place of the mark "@". */
+function oneByte(text: string, byte: number): Bytes {
   const bytes = utf8(text);
-  bytes[bytes.indexOf("@".charCodeAt(0))] = 0xff;
+  bytes[bytes.indexOf("@".charCodeAt(0))] = byte;
   return bytes;
 }
 
@@ -209,6 +212,35 @@ describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and
     expect((await save()).toasts).toEqual([CONFIG.messages.edit.saved("old.md")]);
   });
 
+  it.each([
+    ["utf-16le", true, "utf-16be", true],
+    ["utf-16le", true, "euc-jp", false],
+    ["utf-16le", true, "shift_jis", false],
+    ["shift_jis", false, "utf-16le", true],
+    ["shift_jis", false, "utf-16be", true],
+  ])("AT-UI-144q (INV-89 (10-j)) should ask at a Reload of a document that was read in %s (BOM %s) when the file is %s (BOM %s) now", async (before, hadBom, now, hasBom) => {
+    const text = `# ${KAN}\n${"x".repeat(8)}\n`; // Why: Its length is even in Shift_JIS, so UTF-16 can read it, as other characters.
+    askOpen.mockResolvedValueOnce(answer(before));
+    const handle = await open("old.md", encode(text, before, hadBom));
+    askOpen.mockClear();
+    askOpen.mockResolvedValueOnce(answer(now));
+    handle.state.content = [encode(`${text}y\n`, now, hasBom)];
+    app.elements.reloadBtn.click();
+    await settle();
+    expect(askOpen).toHaveBeenCalledTimes(1);
+    expect(app.orchestrator.getBody()).toBe(`${text}y\n`);
+  });
+
+  it("AT-UI-144r (INV-89 (10-j)) should ask nothing at a Reload of a UTF-16 file whose BOM names the encoding it was read in", async () => {
+    askOpen.mockResolvedValueOnce(answer("utf-16be"));
+    const handle = await open("old.md", encode(TEXT, "utf-16be", true));
+    handle.state.content = [encode(`# New ${KAN}\n`, "utf-16be", true)];
+    app.elements.reloadBtn.click();
+    await settle();
+    expect(askOpen).toHaveBeenCalledTimes(1);
+    expect(app.orchestrator.getBody()).toBe(`# New ${KAN}\n`);
+  });
+
   it("AT-UI-144i (INV-21) should keep the other document when it came while the dialog of a Reload was open", async () => {
     const handle = await open("old.md", utf8(BODY));
     const asked = deferred<Answer>();
@@ -365,6 +397,13 @@ describe("AT-UI-143 a file that could not be read whole asks once before the fir
     expect(await texts()).toEqual([]);
     access.writeFile = fakeFileAccess().writeFile;
     expect(await texts()).toEqual([body]);
+    expect(questions()).toEqual([LOSSY]);
+  });
+
+  it("AT-UI-143g should ask for a file with a byte that the decoder passes on as a control character", async () => {
+    askOpen.mockResolvedValue(answer("euc-jp")); // Why: Node passes 0x80 on in EUC-JP.
+    await open("old.md", oneByte("Tea: @ 5\n", 0x80));
+    expect(await texts()).toEqual(["Tea: \u0080 5\n"]);
     expect(questions()).toEqual([LOSSY]);
   });
 

@@ -4,6 +4,8 @@ import {
   detectBom,
   decodeFileBytes,
   decodeAs,
+  readAs,
+  textBeforeUnreadable,
   buildReverseTable,
   encodeText,
   countLineEndings,
@@ -79,6 +81,25 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
     ["ASCII text with one broken byte", [0x61, 0xff, 0x62], "utf-8", "a\uFFFDb"],
   ])("AT-ENC-09 should guess, when no encoding decodes, the one that leaves the fewest replacement chars, and UTF-8 first when they are even: %s", (_name, given, encoding, text) => {
     expect(decodeFileBytes(bytes(given))).toEqual({ text, encoding, hasBom: false, valid: false });
+  });
+
+  it("AT-ENC-29 (INV-89 (11)) should take a byte that a decoder only passes on as a control character for one that it cannot read, and guess with it", () => {
+    const euro = bytes([...new TextEncoder().encode("Tea: "), 0x80, 0x20, 0x35]); // Why: 0x80 is the euro sign of Windows-1252. Node passes it on in EUC-JP and browsers in Shift_JIS (codeEdit.e2e.js).
+    expect(readAs(euro, "euc-jp")).toEqual({ text: "Tea: \u0080 5", isLossy: true });
+    expect(decodeFileBytes(euro)).toMatchObject({ text: "Tea: \uFFFD 5", encoding: "utf-8", valid: false });
+    expect(decodeFileBytes(bytes([...SJIS_KONNICHIWA, 0x80]))).toMatchObject({ encoding: "shift_jis", valid: false });
+    expect(readAs(new TextEncoder().encode("a\u0085b"), "utf-8")).toEqual({ text: "a\u0085b", isLossy: false });
+    expect(readAs(encodeText("a\u0085b", "utf-16le", true).bytes, "utf-16le")).toEqual({ text: "a\u0085b", isLossy: false });
+  });
+
+  it.each([
+    ["utf-8", [0xef, 0xbf, 0xbd, 0x61, 0xff, 0x62], "\uFFFDa"],
+    ["utf-8", [0x61, 0xe3, 0x81], "a"],
+    ["shift_jis", [...SJIS_KONNICHIWA, 0x80, 0xff], KONNICHIWA],
+    ["utf-16le", [0x41, 0x00, 0x00, 0xd8, 0x41, 0x00], "A"],
+    ["utf-8", [0x61, 0x62], "ab"],
+  ])("AT-ENC-30 (INV-89 (2)) should give the text before the first bytes that %s cannot read, also when the file holds U+FFFD itself", (encoding, given, text) => {
+    expect(textBeforeUnreadable(bytes(given), encoding)).toBe(text);
   });
 
   it("AT-ENC-10 should decode UTF-16LE and UTF-16BE with a BOM, strip the BOM and take them as not valid (not UTF-8)", () => {

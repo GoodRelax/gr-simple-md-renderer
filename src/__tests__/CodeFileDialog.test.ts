@@ -171,6 +171,10 @@ describe("CodeFileDialog: open (INV-89)", () => {
     ["in one of the first lines", "a@b\nc", "a\uFFFDb\nc"],
     ["far right in a long first line", `${"x".repeat(200)}@yz\nc`, `${"x".repeat(200)}\uFFFDyz\nc\n1: ...${"x".repeat(30)}\uFFFDyz`],
     ["after another character outside ASCII far left in the same line", `1\n2\n3\n4\n5\n${A}${"x".repeat(80)}@`, `1\n2\n3\n4\n5\n6: ${A}${"x".repeat(80)}\uFFFD\n6: ...${"x".repeat(30)}\uFFFD`],
+    ["after U+FFFD that the file holds itself", "\uFFFD\n2\n3\n4\n5\nx@", "\uFFFD\n2\n3\n4\n5\n6: x\uFFFD"],
+    ["after 29 wide characters", `${A.repeat(29)}@`, `${A.repeat(29)}\uFFFD`],
+    ["after 45 wide characters, which take 90 columns", `${A.repeat(45)}@${A}`, `${A.repeat(45)}\uFFFD${A}\n1: ...${A.repeat(15)}\uFFFD${A}`],
+    ["after tabs", `${"\t".repeat(8)}@`, `${"\t".repeat(8)}\uFFFD\n1: ...${"\t".repeat(3)}\uFFFD`],
     ["far right in a later line", `1\n2\n3\n4\n5\n${"x".repeat(31)}@`, `1\n2\n3\n4\n5\n6: ...${"x".repeat(30)}\uFFFD`],
     ["at the start of the first line after them", "1\n2\n3\n4\n5\n@6", "1\n2\n3\n4\n5\n6: \uFFFD6"],
   ])("AT-CFD-11 (INV-89 (2-h)) should let the user see a broken byte %s", (_name, text, sample) => {
@@ -182,6 +186,17 @@ describe("CodeFileDialog: open (INV-89)", () => {
     select.value = "utf-8";
     select.dispatchEvent(new Event("change"));
     expect((t.o("codeOpenPreview") as Element).textContent).toBe(sample);
+  });
+
+  it("AT-CFD-14 (INV-89 (2-h)) should show the place of a byte that the decoder passes on as a control character, which would draw nothing", () => {
+    const t = setup();
+    void ask(t.dialog, Uint8Array.from([...utf8("1\n2\n3\n4\n5\n6\nTea: "), 0x80, ...utf8(" 5\n")]), "en.md");
+    const select = t.o("codeOpenEncoding") as HTMLSelectElement;
+    for (const encoding of ["shift_jis", "euc-jp", "utf-8"]) {
+      select.value = encoding;
+      select.dispatchEvent(new Event("change"));
+      expect((t.o("codeOpenPreview") as Element).textContent).toBe("1\n2\n3\n4\n5\n7: Tea: \uFFFD 5");
+    }
   });
 
   it("AT-CFD-13 (INV-89 (3-c)) should close an open question with the answer null at closeOpen, and do nothing when none is open", async () => {

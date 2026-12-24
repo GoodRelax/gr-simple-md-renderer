@@ -1,4 +1,4 @@
-import { charCodesOf, forEachCodePoint, indexRange, sameEndLength, sameStartLength, swappedBytesOf } from "./ranges.ts";
+import { charCodesOf, firstInOrder, forEachCodePoint, indexRange, sameEndLength, sameStartLength, swappedBytesOf } from "./ranges.ts";
 
 // Why: Shift_JIS and EUC-JP are written through a reverse table built from the
 // browser's own TextDecoder, so no table is bundled (NE-24).
@@ -44,8 +44,23 @@ export function decodeStrict(bytes: Uint8Array, encoding: string): string | null
   }
 }
 
-/** Summary: The type shall be the text of bytes read in an encoding, with isLossy true when it holds U+FFFD in the place of bytes that the encoding cannot read. */
+/** Summary: The type shall be the text of bytes read in an encoding, with isLossy true when the encoding could not read all of them. */
 export type ReadText = { text: string; isLossy: boolean };
+
+/** Summary: The constant shall be what a decoder that is not strict puts in the place of bytes that it cannot read. */
+export const UNREADABLE = "\uFFFD";
+
+const CONTROL_FROM_BYTE = /[\u0080-\u009f]/;
+
+/**
+ * Spec: INV-89 (11).
+ * Summary: The function shall return the first place in the text where the encoding only passed a byte on as a control character (U+0080 to U+009F), or -1.
+ * Why: No text in Shift_JIS or EUC-JP holds such a character, so the byte belongs to another encoding (0x80 is the euro sign of Windows-1252), but a decoder of Shift_JIS reads it with no error. The UTF encodings can write these characters.
+ * @purity pure
+ */
+function passedByteIndex(text: string, encoding: string): number {
+  return encoding.startsWith("utf-") ? -1 : text.search(CONTROL_FROM_BYTE);
+}
 
 /**
  * Spec: INV-89 (11).
@@ -54,40 +69,30 @@ export type ReadText = { text: string; isLossy: boolean };
  * @param encoding - one of TEXT_ENCODINGS
  */
 export function readAs(bytes: Uint8Array, encoding: string): ReadText {
-  const text = decodeStrict(bytes, encoding);
-  return text === null ? { text: decodeAs(bytes, encoding), isLossy: true } : { text, isLossy: false };
+  const strict = decodeStrict(bytes, encoding);
+  const text = strict ?? decodeAs(bytes, encoding);
+  return { text, isLossy: strict === null || passedByteIndex(text, encoding) >= 0 };
 }
-
-const UNREADABLE = "\uFFFD"; // Why: A decoder that is not strict puts it in the place of bytes that it cannot read.
-const SAMPLE_COLUMNS = 60; // Why: The box of the sample shows about this many characters of a line.
-const COLUMNS_BEFORE = 30;
 
 /**
  * Spec: INV-89 (2).
- * Summary: The function shall return the first lines of a text, and after them, with its number, the first line that holds a character outside ASCII and the first line that holds bytes the encoding cannot read, each unless the lines before it show the place.
- * Why: A wrong encoding changes only what is outside ASCII, so in a long English text the first lines look right, and the user would see nothing of the harm further down.
+ * Summary: The function shall return the text before the first bytes that the encoding cannot read, or all of it when there are none.
+ * Why: A file can hold U+FFFD itself, so the character does not tell where the bytes are.
  * @purity pure
- * @param read - the bytes read in the encoding, with LF
- * @param maxLines - how many first lines
  */
-export function sampleOfText({ text, isLossy }: ReadText, maxLines: number): string {
-  const lines = text.split("\n", maxLines);
-  const shownFrom = lines.map((_line, index) => lines.slice(0, index).reduce((start, line) => start + line.length + 1, 0));
-  for (const at of [text.search(/[^\u0000-\u007f]/), isLossy ? text.indexOf(UNREADABLE) : -1]) {
-    if (at < 0) continue;
-    const lineStart = text.lastIndexOf("\n", at - 1) + 1;
-    /** @purity pure */
-    const isShown = shownFrom.some((start) => {
-      const isInLine = start >= lineStart && start <= at;
-      return isInLine && at < start + SAMPLE_COLUMNS;
-    });
-    if (isShown) continue;
-    const from = Math.max(lineStart, at - COLUMNS_BEFORE);
-    const number = text.slice(0, lineStart).split("\n").length;
-    lines.push(`${number}: ${from > lineStart ? "..." : ""}${text.slice(from).split("\n", 1)[0]}`);
-    shownFrom.push(from);
-  }
-  return lines.join("\n");
+export function textBeforeUnreadable(bytes: Uint8Array, encoding: string): string {
+  /** @purity pure */
+  const readableTo = (length: number): string | null => {
+    try {
+      return new TextDecoder(encoding, { fatal: true }).decode(bytes.subarray(0, length), { stream: true });
+    } catch {
+      return null;
+    }
+  };
+  const firstWrongLength = firstInOrder(0, bytes.length + 1, (length) => readableTo(length) === null);
+  const text = readableTo(firstWrongLength - 1) ?? "";
+  const passed = passedByteIndex(text, encoding);
+  return passed < 0 ? text : text.slice(0, passed);
 }
 
 /**
@@ -100,8 +105,14 @@ function halfWidthKanaCount(text: string): number {
   return runs.reduce((count, run) => count + run.length, 0);
 }
 
+/** @purity pure */
+function unreadableCount(text: string, encoding: string): number {
+  const passed = encoding.startsWith("utf-") ? 0 : (text.match(/[\u0080-\u009f]/g) ?? []).length;
+  return passed + text.split(UNREADABLE).length - 1;
+}
+
 /**
- * Summary: For bytes with no BOM that are not valid UTF-8, the function shall guess (NE-15) strict Shift_JIS or strict EUC-JP, the one with fewer half-width katakana when both decode (ties: Shift_JIS), and when neither does, the one of UTF-8, Shift_JIS and EUC-JP that leaves the fewest replacement characters (ties: the fewest half-width katakana, then this order).
+ * Summary: For bytes with no BOM that are not valid UTF-8, the function shall guess (NE-15) strict Shift_JIS or strict EUC-JP, the one with fewer half-width katakana when both decode (ties: Shift_JIS), and when neither does, the one of UTF-8, Shift_JIS and EUC-JP that leaves the fewest places it cannot read (ties: the fewest half-width katakana, then this order).
  * Why: One broken byte in a UTF-8 text must not make it read as another encoding.
  * Summary: The function shall set valid to true only for UTF-8 (with or without BOM) that decoded without error.
  * @purity pure
@@ -116,8 +127,13 @@ export function decodeFileBytes(bytes: Uint8Array): { text: string; encoding: st
   const utf8 = decodeStrict(bytes, "utf-8");
   if (utf8 !== null) return { text: utf8, encoding: "utf-8", hasBom: false, valid: true };
 
-  const sjis = decodeStrict(bytes, "shift_jis");
-  const euc = decodeStrict(bytes, "euc-jp");
+  /** @purity pure */
+  const wholeIn = (encoding: string): string | null => {
+    const { text, isLossy } = readAs(bytes, encoding);
+    return isLossy ? null : text;
+  };
+  const sjis = wholeIn("shift_jis");
+  const euc = wholeIn("euc-jp");
   const isShiftJisLikelier = sjis !== null && (euc === null || halfWidthKanaCount(sjis) <= halfWidthKanaCount(euc));
   if (isShiftJisLikelier) {
     return { text: sjis, encoding: "shift_jis", hasBom: false, valid: false };
@@ -126,7 +142,7 @@ export function decodeFileBytes(bytes: Uint8Array): { text: string; encoding: st
   /** @purity pure */
   const read = ["utf-8", "shift_jis", "euc-jp"].map((encoding) => {
     const text = decodeAs(bytes, encoding);
-    return { text, encoding, lost: text.split(UNREADABLE).length - 1, kana: halfWidthKanaCount(text) };
+    return { text, encoding, lost: unreadableCount(text, encoding), kana: halfWidthKanaCount(text) };
   });
   const [{ text, encoding }] = read.sort((a, b) => a.lost - b.lost || a.kana - b.kana); // Why: The sort keeps the order of those that are even.
   return { text, encoding, hasBom: false, valid: false };

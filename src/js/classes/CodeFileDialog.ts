@@ -1,6 +1,6 @@
 import ModalController from "./ModalController.ts";
-import { normalizeLineEndings } from "../textTransforms.ts";
-import { TEXT_ENCODINGS, countLineEndings, detectBom, hasMixedLineEndings, readAs, sampleOfText } from "../textEncoding.ts";
+import { TEXT_ENCODINGS, countLineEndings, detectBom, hasMixedLineEndings, readAs } from "../textEncoding.ts";
+import { sampleOfText } from "../textSample.ts";
 import { singleLineEnding } from "./CodeDocument.ts";
 import type { CONFIG } from "../config.ts";
 
@@ -230,12 +230,11 @@ export default class CodeFileDialog {
   _showEncoding(encoding: string) {
     const o = this._open;
     const opening = this._opening as OpenPending;
-    const { text, isLossy } = readAs(opening.bytes, encoding);
-    const counts = countLineEndings(text);
+    const counts = countLineEndings(readAs(opening.bytes, encoding).text);
     const mixed = opening.asksLineEnding && hasMixedLineEndings(counts);
     opening.counts = counts;
     o.bom.textContent = this._messages.bom(detectBom(opening.bytes) === encoding);
-    o.preview.textContent = sampleOfText({ text: normalizeLineEndings(text), isLossy }, this._sampleLines);
+    o.preview.textContent = sampleOfText(opening.bytes, encoding, this._sampleLines);
     o.lineCounts.textContent = this._messages.lineEndingCounts(counts);
     o.mixedNote.hidden = !mixed;
     o.unifyCrlf.hidden = !mixed;
