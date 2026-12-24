@@ -243,6 +243,20 @@ describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and
     expect(app.orchestrator.getBody()).toBe(`# New ${KAN}\n`);
   });
 
+  it.each([
+    ["half-width katakana in EUC-JP, which Shift_JIS reads as kanji", encode(`# ${KAN}\n`, "shift_jis"), Uint8Array.from([0x8e, 0xb1, 0x8e, 0xb2, 0x0a]) as Bytes, "\uff71\uff72\n", 1],
+    ["the bytes of before, which Shift_JIS cannot read whole", oneBrokenByte("x@y\n"), oneBrokenByte("x@y\n"), "x\uFFFDy\n", 0],
+  ])("AT-UI-144s (INV-89 (10-j)) should decide as for a code file whether to ask at a Reload of a document read in Shift_JIS when the file holds %s", async (_name, before, now, body, asked) => {
+    askOpen.mockResolvedValueOnce(answer("shift_jis"));
+    const handle = await open("old.md", before);
+    askOpen.mockClear();
+    askOpen.mockResolvedValueOnce(answer("euc-jp"));
+    handle.state.content = [now];
+    app.elements.reloadBtn.click();
+    await settle();
+    expect([askOpen.mock.calls.length, app.orchestrator.getBody()]).toEqual([asked, body]);
+  });
+
   it("AT-UI-144i (INV-21) should keep the other document when it came while the dialog of a Reload was open", async () => {
     const handle = await open("old.md", utf8(BODY));
     const asked = deferred<Answer>();
@@ -253,6 +267,23 @@ describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and
     await open("other.md", utf8("# Other\n"));
     asked.resolve(answer("shift_jis"));
     await settle();
+    expect([app.documents.fileName(), app.orchestrator.getBody()]).toEqual(["other.md", "# Other\n"]);
+  });
+
+  it("AT-UI-144t (INV-21, INV-89 (10-j)) should ask nothing at a Reload, and tell that it stopped, when another document came while the file was read", async () => {
+    const handle = await open("old.md", utf8(BODY));
+    handle.state.content = [encode(`# New ${KAN}\n`, "shift_jis")];
+    const readFile = app.documents.readFile.bind(app.documents);
+    vi.spyOn(app.documents, "readFile").mockImplementationOnce(async (...args) => {
+      const read = await readFile(...args);
+      await open("other.md", utf8("# Other\n"));
+      return read;
+    });
+    app.elements.reloadBtn.click();
+    await settle();
+    await settle();
+    expect(askOpen).not.toHaveBeenCalled();
+    expect(vi.mocked(showToast).mock.calls.map(([message]) => message)).toEqual([CONFIG.messages.edit.reloadCanceled]);
     expect([app.documents.fileName(), app.orchestrator.getBody()]).toEqual(["other.md", "# Other\n"]);
   });
 
@@ -376,8 +407,8 @@ describe("AT-UI-143 a file that could not be read whole asks once before the fir
 
   it.each(KINDS)("AT-UI-143d should take the mark from %s as it is read at a Reload", async (_name, file, text) => {
     const handle = await open(file, utf8(text));
-    app.sourceFileRenderer.reload.mockImplementation(async (_isCurrent?: () => boolean, readText?: (file: File) => Promise<string | null>) => {
-      const read = await (readText as (file: File) => Promise<string | null>)(await handle.getFile());
+    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
+      const read = await readText(await handle.getFile());
       return read === null ? null : { fileName: file, fileSize: 1, lineCount: 1, language: "javascript", updatedAtStr: "" };
     });
     const reload = async (bytes: Bytes) => {

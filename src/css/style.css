@@ -151,6 +151,16 @@ body.edit-mode #controls #editBtn {
   line-height: 1.6;
 }
 
+/* INV-140 (1): what a document holds stays inside the preview, whatever its
+   place, and under every part of the app: the preview is the box that a
+   fixed element is placed in, and one layer of its own. On paper there are
+   no parts of the app, and a containment can keep a page from breaking. */
+@media screen {
+  #preview {
+    contain: layout;
+  }
+}
+
 #preview a {
   color: #0969da;
 }
@@ -2550,9 +2560,11 @@ div.math-pending {
   font: 12px system-ui, sans-serif;
 }
 
-/* the print window is still to come (INV-116 (4-d)) */
-body:has(.edit-palette-btn[aria-busy]) :is(#preview, .edit-palette, .edit-palette-popover),
-body:has(.edit-palette-btn[aria-busy]) :is(#preview, .edit-palette, .edit-palette-popover) * {
+/* the print window is still to come (INV-116 (4-d)). A class and no :has():
+   a :has() on the body makes Chromium look at every element of the preview
+   again at each change of the page (RVF-144) */
+body.is-print-awaited :is(#preview, .edit-palette, .edit-palette-popover),
+body.is-print-awaited :is(#preview, .edit-palette, .edit-palette-popover) * {
   cursor: progress !important;
 }
 

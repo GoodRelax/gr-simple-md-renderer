@@ -1,7 +1,7 @@
 import { devices } from "@playwright/test";
-import { test, expect, renderMarkdown, settled } from "./fixtures.js";
+import { test, expect, renderMarkdown, settled, touchDevice } from "./fixtures.js";
 
-// Spec: INV-27, INV-28, INV-48, INV-59, INV-73, 5.14.14.
+// Spec: INV-27, INV-28, INV-48, INV-59, INV-73, INV-140, 5.14.14.
 
 const MOD = process.platform === "darwin" ? "Meta" : "Control";
 const editor = (page) => page.locator("#preview textarea.md-block-editor");
@@ -360,6 +360,34 @@ test("INV-51 (performance), INV-73 should keep the frame that follows a mouse mo
   console.log(`M3 mouse move frames on 1 MB (ms): median ${median.toFixed(2)}, max ${times[times.length - 1].toFixed(2)}`);
   expect(median).toBeLessThanOrEqual(MOVE_FRAME_BUDGET_MS);
 });
+
+/** Summary: The function shall return the ids of the buttons of the top bar that something else stands in front of. */
+const coveredButtons = (page) =>
+  page.locator("#topbar button").evaluateAll((buttons) =>
+    buttons
+      .filter((button) => button.checkVisibility())
+      .filter((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        const front = document.elementFromPoint(x + width / 2, y + height / 2);
+        return front !== null && !button.contains(front);
+      })
+      .map((button) => button.id),
+  );
+// Why: The box reaches far above the text that it is written in.
+const HIGH_BOX = '<div style="position: absolute; left: 0; top: -600px; width: 3000px; height: 1200px; z-index: 5000">box</div>\n\nword\n';
+
+for (const [device, options] of [["with a mouse", {}], ["on a phone, where the page itself scrolls", touchDevice({ width: 390, height: 844 })]])
+  test.describe(`the parts of the app stay in front of the document (INV-140) ${device}`, () => {
+    test.use(options);
+
+    test(`INV-140 (1) should keep the top bar in front of a box of the document that reaches above the preview, ${device}`, async ({ page }) => {
+      await page.goto("/");
+      await renderMarkdown(page, HIGH_BOX);
+      await settled(page);
+      await expect(page.locator("#preview")).toContainText("word");
+      await expect.poll(() => coveredButtons(page)).toEqual([]);
+    });
+  });
 
 test("INV-67 (3), INV-60 should take the bold off a part of Japanese italics at the second press, and tell a format that cannot go", async ({ page }) => {
   const source = "\u3053*\u65e5\u672c\u8a9e\u306e\u6587*\u3067 [link](https://a.example/)";

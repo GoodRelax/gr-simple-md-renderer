@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import DocumentSession from "../js/classes/DocumentSession.ts";
 import { loadedMarkdown } from "./helpers/fakeFs.ts";
 
+const WRITTEN = new TextEncoder().encode("written");
 const WRAPPED_CRLF = "```markdown\r\n# Title\r\n\r\nLine one\r\nLine two\r\n```\r\n";
 
 function changedLines(a: string, b: string) {
@@ -54,8 +55,8 @@ describe("DocumentSession (Entity, immutable value)", () => {
   });
 
   it("should record in withSaved that no file time is known (null, never the time of the last load) for an unreadable lastModified (INV-39)", () => {
-    const fromFile = DocumentSession.fromFile(loadedMarkdown("a\n"), 1).withSaved("b\n", null);
-    const fromPaste = DocumentSession.fromPastedText("a\n", 2).withSaved("b\n", null);
+    const fromFile = DocumentSession.fromFile(loadedMarkdown("a\n"), 1).withSaved("b\n", null, WRITTEN);
+    const fromPaste = DocumentSession.fromPastedText("a\n", 2).withSaved("b\n", null, WRITTEN);
     expect(fromFile.baselineLastModified).toBeNull();
     expect(fromPaste.baselineLastModified).toBeNull();
     expect(fromFile.baselineBodyText).toBe("b\n");
@@ -63,7 +64,7 @@ describe("DocumentSession (Entity, immutable value)", () => {
 
   it("AT-SES-06 should return from withSaved a new value with the same document id, and leave the old one unchanged (R7 Immutability of Pure-Side Classes)", () => {
     const s = DocumentSession.fromPastedText("old", 5);
-    const t = s.withSaved("new", 42);
+    const t = s.withSaved("new", 42, WRITTEN);
     expect(t).not.toBe(s);
     expect(t.documentId).toBe(5);
     expect(t.baselineBodyText).toBe("new");
@@ -119,21 +120,19 @@ describe("AT-SES-12 the baseline bytes of the file (INV-111)", () => {
 
   it("AT-SES-14 (INV-89 (10), INV-89 (11)) should be UTF-8 and read whole once a file was written, whatever it was opened as", () => {
     const s = DocumentSession.fromFile(loadedMarkdown("# A\n", { encoding: "shift_jis", isLossy: true }), 1);
-    for (const written of [s.withSaved("# A\n", 2), s.withWrittenFile(2, new Uint8Array()), s.withUnknownFile()]) {
+    for (const written of [s.withSaved("# A\n", 2, new Uint8Array()), s.withWrittenFile(2, new Uint8Array()), s.withUnknownFile()]) {
       expect([written.fileEncoding, written.isLossy]).toEqual(["utf-8", false]);
     }
     expect([s.fileEncoding, s.isLossy, s.withLossAccepted().isLossy, s.withLossAccepted().fileEncoding]).toEqual(["shift_jis", true, false, "shift_jis"]);
   });
 
-  it("AT-SES-12 should keep the bytes read in fromFile, take the bytes written in withSaved or keep them when left out, and give null for pasted text", () => {
+  it("AT-SES-12 should keep the bytes read in fromFile, take the bytes written in withSaved, and give null for pasted text", () => {
     const read = new TextEncoder().encode("# A\n");
     const s = DocumentSession.fromFile(loadedMarkdown("# A\n", { bytes: read }), 1);
     expect(s.baselineFileBytes).toBe(read);
     expect(DocumentSession.fromFile(loadedMarkdown("# A\n"), 1).baselineFileBytes).toBeNull();
     const written = new TextEncoder().encode("# B\n");
     expect(s.withSaved("# B\n", 2000, written).baselineFileBytes).toBe(written);
-    const kept = s.withSaved("# C\n", s.baselineLastModified);
-    expect([kept.baselineFileBytes, kept.baselineLastModified]).toEqual([read, 1000]);
     expect(s.withSaved("# B\n", null, written).baselineLastModified).toBeNull();
     expect(DocumentSession.fromPastedText("# P\n", 2).baselineFileBytes).toBeNull();
     expect(Object.isFrozen(s)).toBe(true);

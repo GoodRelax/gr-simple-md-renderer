@@ -98,8 +98,6 @@ export default class CodeFileDialog {
    * Summary: The method shall show the encoding part only when the bytes are not valid UTF-8, and the three line ending buttons only when the endings are mixed (else one Open button).
    * @purity non-pure
    * @param a.decoded - decodeFileBytes
-   * @param a.counts - not read here: the counts are made again for the encoding chosen
-   * @param a.mixed - not read here
    * @param a.asksLineEnding - false for a Markdown file, whose line endings no user chooses (INV-44)
    * @returns null: canceled
    */
@@ -107,8 +105,6 @@ export default class CodeFileDialog {
     fileName: string;
     bytes: Uint8Array;
     decoded: { text: string; encoding: string; hasBom: boolean; valid: boolean };
-    counts?: { crlf: number; lf: number; cr: number };
-    mixed?: boolean;
     asksLineEnding?: boolean;
   }): Promise<{ encoding: string; lineEndingMode: "\r\n" | "\n" | "\r" | "keep" } | null> {
     this._settle(this._opening);

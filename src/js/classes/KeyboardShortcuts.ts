@@ -17,7 +17,7 @@ type ShortcutParts = {
   isApple: boolean;
   scrollEngine: SmoothScrollEngine;
   blockEdit: BlockEditController;
-  codeEdit: CodeEditController | null;
+  codeEdit: CodeEditController;
   codeCommands: CodeCommandPalette | null;
   documentIndex: DocumentIndex | null;
   documentFind: DocumentFind | null;
@@ -165,7 +165,7 @@ export default class KeyboardShortcuts {
     const isOnlyAlt = e.altKey && !e.ctrlKey && !e.metaKey;
     const isOnlyCtrl = e.ctrlKey && !e.altKey && !e.metaKey;
     const isFoldKey = (this.parts.isApple ? isOnlyAlt : isOnlyCtrl) && !e.shiftKey && !isImeKey(e);
-    if (!isFoldKey || !this.parts.codeEdit?.isJson()) return false;
+    if (!isFoldKey || !this.parts.codeEdit.isJson()) return false;
     e.preventDefault();
     if (!e.repeat) this.parts.codeEdit.fold(e.key === "ArrowLeft" ? "fold" : "unfold");
     return true;
@@ -176,7 +176,7 @@ export default class KeyboardShortcuts {
    * @purity non-pure
    */
   _toggleCodeCommands() {
-    if (!this.parts.codeEdit?.hasDocument()) return;
+    if (!this.parts.codeEdit.hasDocument()) return;
     if (!this.parts.codeEdit.isJson()) this.parts.toast(CONFIG.messages.codeEdit.foldJsonOnly);
     else this.parts.codeCommands?.toggle();
   }

@@ -475,7 +475,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
   it("AT-ORC-16 should drop the queued partial render on switching to the code view, with no Markdown full render", async () => {
     const t = await loaded();
     t.orchestrator.commitBlock(t.idOf("B"), "B2");
-    const p = t.orchestrator.renderCodeView(new File(["x"], "a.py"), null);
+    const p = t.orchestrator.renderCodeView(new File(["x"], "a.py"), "x");
     await p;
     await flush();
     expect(t.markdownRenderer.replaceBlocks).not.toHaveBeenCalled();
@@ -492,7 +492,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     await t.orchestrator.loadMarkdown("C\n\nD\n", "light");
     const second = t.ids();
     expect(Math.min(...second)).toBeGreaterThan(first);
-    await t.orchestrator.renderCodeView(new File(["x"], "a.py"), null);
+    await t.orchestrator.renderCodeView(new File(["x"], "a.py"), "x");
     await t.orchestrator.loadMarkdown("E\n", "light");
     expect(Math.min(...t.ids())).toBeGreaterThan(Math.max(...second));
   });

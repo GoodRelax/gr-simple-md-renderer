@@ -13,7 +13,7 @@ import workerSource from "grsmd-worker-source";
 
 // Section: Local imports
 import { CONFIG } from "./config.ts";
-import { applyTheme, enabledDiagramControls, isApplePlatform, showToast, waitForDOMStability } from "./utils.ts";
+import { applyTheme, enabledDiagramControls, isApplePlatform, setToastContainer, showToast, waitForDOMStability } from "./utils.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
 import { katexFont } from "./katexFonts.ts";
 import { KATEX_OPTIONS, formulaTree, lazyMath } from "./lazyMath.ts";
@@ -42,7 +42,7 @@ import BlockCaretMap from "./classes/BlockCaretMap.ts";
 import DiagramZoomController from "./classes/DiagramZoomController.ts";
 import DiagramPanController from "./classes/DiagramPanController.ts";
 import DiagramCopyController from "./classes/DiagramCopyController.ts";
-import MarkdownFileAccess from "./classes/MarkdownFileAccess.ts";
+import LocalFileAccess from "./classes/LocalFileAccess.ts";
 import RunOneSave from "./classes/RunOneSave.ts";
 import SaveDocument from "./classes/SaveDocument.ts";
 import SaveDocumentAs from "./classes/SaveDocumentAs.ts";
@@ -98,6 +98,9 @@ const elements = {
   copyPromptBtn: document.getElementById("copyPromptBtn"),
 } as UIElements;
 
+// Spec: INV-140 (2).
+setToastContainer(document.getElementById("toastContainer"));
+
 /**
  * Spec: 5.28.6.
  * Summary: The function shall give what the formulas of the diagrams are drawn with, when KaTeX has run and the file is read to its end.
@@ -127,7 +130,7 @@ const libraries = new LibraryLoader(boot, document, {
 const math = lazyMath(markedKatex, KATEX_OPTIONS);
 
 const state = new ApplicationState();
-const scrollManager = new ScrollMemento(elements.preview);
+const scrollManager = new ScrollMemento(elements.preview, document.getElementById("topbar"));
 const markdownRenderer = new MarkdownRenderer(
   elements.preview,
   MarkedParser.create(math, CONFIG.nesting),
@@ -215,7 +218,7 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview, () => reducedMotion.matches);
 
 // Spec: INV-55, 11-e.
-const fileAccess = new MarkdownFileAccess(window);
+const fileAccess = new LocalFileAccess(window);
 const oneSave = new RunOneSave(); // Spec: INV-54.
 const saveDocumentAs = new SaveDocumentAs(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName);
 const documents = new DocumentLifecycle(fileAccess, {
@@ -361,7 +364,7 @@ sourceFileRenderer.setColoringListener({
   viewRecolored: turn.entry((metadata) => ui.onCodeViewRecolored(metadata)),
   /** @purity non-pure */
   editorColorsChanged: turn.entry((text) => {
-    const editor = ui.codeEdit?.editor;
+    const editor = ui.codeEdit.editor;
     if (editor?.text() !== text) return; // Why: Text typed since has its own pause to come, which colors it.
     editor.recolor();
     ui.documentFind?.refresh(); // Spec: INV-80 (4).
@@ -369,10 +372,10 @@ sourceFileRenderer.setColoringListener({
 });
 
 // Spec: INV-130 (5).
-sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit?.tellColorsOff(message));
+sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit.tellColorsOff(message));
 
 // Spec: INV-116.
-new PrintTitle(window, document, () => (orchestrator.isCodeViewActive() ? ui.codeEdit?.fileName() : documents.location?.fileName) ?? null);
+new PrintTitle(window, document, () => (orchestrator.isCodeViewActive() ? ui.codeEdit.fileName() : documents.location?.fileName) ?? null);
 
 // Spec: INV-112.
 new DiskChangeNotice(window, document, {

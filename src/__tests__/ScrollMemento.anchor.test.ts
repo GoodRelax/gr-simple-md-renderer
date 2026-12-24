@@ -225,7 +225,6 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
 
   it("AT-SM-15 should take the bottom of the sticky top bar as the top of what is shown when the document scrolls (touch)", () => {
     const bar = document.createElement("div");
-    bar.id = "topbar";
     bar.getBoundingClientRect = () => ({ top: 0, bottom: 60 }) as DOMRect;
     document.body.appendChild(bar);
     try {
@@ -237,7 +236,7 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
       vi.stubGlobal("scrollTo", scrollTo);
       // Why: The blocks stand at 50..150, 150..250 and 250..350 minus 120, so the second ends at 130, below the bar's 60.
       const container = scrolled([{ h: 100 }, { h: 100 }, { h: 100 }], 0, (i) => (grown ? 20 * i : 0), () => 0, true);
-      const memento = new ScrollMemento(container as unknown as HTMLElement);
+      const memento = new ScrollMemento(container as unknown as HTMLElement, bar);
       const saved = memento.captureReadingAnchor() as ReadingPlace;
       expect(saved.element).toBe(container.children[1].children[0]);
       grown = true;
@@ -357,11 +356,11 @@ describe("ScrollMemento reading anchor (5.1, PRT-X08)", () => {
       // Why: The blocks stand at -70..30 and 30..130, so the first reaches below 0.
       expect((memento.captureReadingAnchor() as ReadingPlace).element).toBe(container.children[0].children[0]);
       const bar = document.createElement("div");
-      bar.id = "topbar";
       bar.getBoundingClientRect = () => ({ top: -80, bottom: -20 }) as DOMRect;
       document.body.appendChild(bar);
       try {
-        expect((memento.captureReadingAnchor() as ReadingPlace).element).toBe(container.children[0].children[0]);
+        const withBar = new ScrollMemento(container as unknown as HTMLElement, bar);
+        expect((withBar.captureReadingAnchor() as ReadingPlace).element).toBe(container.children[0].children[0]);
       } finally {
         bar.remove();
       }
@@ -657,11 +656,10 @@ describe("ScrollMemento.reveal (INV-52: the least scroll to an opened cell or ed
     memento.reveal(fakeBox(() => 10, 40) as unknown as Element);
     expect(scrollTo).not.toHaveBeenCalled(); // Why: With no top bar here, 10 is in view.
     const bar = document.createElement("div");
-    bar.id = "topbar";
     bar.getBoundingClientRect = () => ({ top: 0, bottom: 50 }) as DOMRect;
     document.body.appendChild(bar);
     try {
-      memento.reveal(fakeBox(() => 10, 40) as unknown as Element); // Why: The box is under the bar, so its top goes to the bar's bottom.
+      new ScrollMemento(container() as unknown as HTMLElement, bar).reveal(fakeBox(() => 10, 40) as unknown as Element); // Why: The box is under the bar, so its top goes to the bar's bottom.
       expect(scrollTo).toHaveBeenCalledWith(0, 360);
     } finally {
       bar.remove();

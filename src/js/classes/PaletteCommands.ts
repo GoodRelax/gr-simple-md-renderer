@@ -14,7 +14,7 @@ import type { TableOperation } from "./TableCellEditor.ts";
 type CommandParts = {
   orchestrator: RendererOrchestrator;
   blockEdit: BlockEditController;
-  codeEdit: CodeEditController | null;
+  codeEdit: CodeEditController;
   documentFind: DocumentFind | null;
   palette: EditPalette;
   offer: (event: "undoRequested" | "tableOperationRequested", input?: BlockEditTarget | null, press?: Press) => void;
@@ -51,7 +51,7 @@ export default class PaletteCommands {
    */
   buttonStates(): Record<string, boolean | string | null> {
     // Spec: INV-85.
-    if (this.parts.codeEdit?.isEditing()) return { undo: this.parts.codeEdit.canUndo(), redo: this.parts.codeEdit.canRedo() };
+    if (this.parts.codeEdit.isEditing()) return { undo: this.parts.codeEdit.canUndo(), redo: this.parts.codeEdit.canRedo() };
     const isEditing = this.parts.blockEdit.isEditing();
     // Spec: INV-67 (6).
     // Summary: The value shall be true when the selection is in one inline range.
@@ -139,7 +139,7 @@ export default class PaletteCommands {
    * @purity non-pure
    */
   _redo() {
-    this.parts.codeEdit?.redo();
+    this.parts.codeEdit.redo();
     this.parts.refreshDirtyMark();
   }
 

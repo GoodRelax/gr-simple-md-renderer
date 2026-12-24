@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 describe("AT-IDX-10 (INV-77 (4)(5), 5.11) UIController and the Index", () => {
-  it("(a) INV-77 (5), INV-91: should turn the Index off in the initial state and in a code view without an outline (no code document parts here), and on in the Markdown view", async () => {
+  it("(a) INV-77 (5), INV-91: should turn the Index off in the initial state and in a code view without an outline, and on in the Markdown view", async () => {
     expect(app.indexBtn.disabled).toBe(true);
     keydown(document.body, "i");
     expect(app.index.isShown()).toBe(false);
@@ -51,7 +51,7 @@ describe("AT-IDX-10 (INV-77 (4)(5), 5.11) UIController and the Index", () => {
     expect(app.index.isShown()).toBe(true);
     expect([...app.indexPanel.querySelectorAll(".index-entry")].map((e) => e.textContent)).toEqual(["Title", "Part"]);
 
-    await withFile("code.py", "print(1)\n");
+    await withFile("notes.txt", "plain text\n");
     expect(app.indexBtn.disabled).toBe(true);
     expect(app.index.isShown()).toBe(false);
   });

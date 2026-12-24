@@ -13,7 +13,7 @@ import type CodeEditController from "./CodeEditController.ts";
 import type { CodeFilePlace, CodeReloadReader, NewCodeDocument } from "./CodeEditController.ts";
 import type DocumentChange from "./DocumentChange.ts";
 import type DocumentLifecycle from "./DocumentLifecycle.ts";
-import type { OpenedDocument } from "./DocumentLifecycle.ts";
+import type { OpenedDocument, ReloadTarget } from "./DocumentLifecycle.ts";
 import type { LoadedMarkdown } from "./DocumentSession.ts";
 import type EventTurn from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
@@ -32,7 +32,7 @@ type OpeningParts = {
   state: ApplicationState;
   scrollEngine: SmoothScrollEngine;
   blockEdit: BlockEditController;
-  codeEdit: CodeEditController | null;
+  codeEdit: CodeEditController;
   topEditor: TopEditor;
   chrome: ViewModeChrome;
   unsavedMark: UnsavedMark;
@@ -91,9 +91,12 @@ export default class DocumentOpening {
     let loaded: LoadedMarkdown | null;
     try {
       // Spec: INV-18, INV-89 (10).
-      // Summary: The read shall run the same open checks as a drop, by name and size before it and U+0000 after it, and ask for the encoding only when it is not valid UTF-8 and cannot be read as before, and a refusal or a closed dialog changes nothing.
+      // Summary: The read shall run the same open checks as a drop, by name and size before it and U+0000 after it, and ask for the encoding only when it is not valid UTF-8 and may be in another encoding than before, and a refusal or a closed dialog changes nothing.
       const { bytes, lastModified } = await this.parts.documents.readFile(target, checkFileToOpen);
-      const reading = readMarkdown(this.parts.fileDialog, target.location.fileName as string, bytes, lastModified, target.session?.fileEncoding);
+      if (this._stopIfStale(target)) return; // Why: No dialog asks about the file of a document that is gone.
+      const { session } = target;
+      const before = session && { encoding: session.fileEncoding, bytes: session.baselineFileBytes };
+      const reading = readMarkdown(this.parts.fileDialog, target.location.fileName as string, bytes, lastModified, before);
       loaded = reading instanceof Promise ? await reading : reading;
     } catch (error) {
       if (!this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
@@ -104,10 +107,7 @@ export default class DocumentOpening {
     // Why: One synchronous step from here on, so nothing can change the document between the stale check, the questions and the replace.
     /** @purity non-pure */
     await this.parts.turn.run(() => {
-      if (this.parts.documents.isStale(target)) {
-        this.parts.toast(CONFIG.messages.edit.reloadCanceled);
-        return;
-      }
+      if (this._stopIfStale(target)) return;
       if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
       return this.change.changeDocument({
         name: "the reload of a Markdown file",
@@ -125,6 +125,17 @@ export default class DocumentOpening {
   }
 
   /**
+   * Spec: INV-21.
+   * Summary: When the document changed while its file was read or asked about, the method shall tell that the Reload stopped, and return true.
+   * @purity non-pure
+   */
+  _stopIfStale(target: ReloadTarget): boolean {
+    const isStale = this.parts.documents.isStale(target);
+    if (isStale) this.parts.toast(CONFIG.messages.edit.reloadCanceled);
+    return isStale;
+  }
+
+  /**
    * Spec: INV-21, INV-89 (6), INV-18 (8), INV-101 (3).
    * Summary: In the order of a drop, the method shall read the file in the encoding it was opened with (CodeEditController.createReloadReader) with the open checks of a drop, refuse while saving, ask when unsaved, then end code edit mode and draw, and a refusal, a read error or Cancel changes nothing.
    * Summary: When a save started while the new text waited for its colors, the method shall show the text of the document again and refuse (INV-21 (14-d)).
@@ -133,15 +144,16 @@ export default class DocumentOpening {
    */
   async reloadCodeFile() {
     const isShown = this.parts.orchestrator.createCodeViewCheck();
-    const reader = this.parts.codeEdit?.createReloadReader() ?? null;
-    const decode: (file: File) => Promise<string> = reader ? reader.readText : (file) => file.text();
+    const reader = this.parts.codeEdit.createReloadReader();
     let text = null as string | null;
     /** @purity semi-pure-mutable */
-    const isStillOpen = () => isShown() && (!reader || reader.isCurrent());
+    const isStillOpen = () => isShown() && reader.isCurrent();
     /** @purity non-pure */
     const readText = async (file: File) => {
       checkFileToOpen(file);
-      const read = checkTextToOpen(await decode(file));
+      const decoded = await reader.readText(file);
+      if (decoded === null) return null; // Why: The user closed the open dialog, so nothing changes (INV-89 (6-l)).
+      const read = checkTextToOpen(decoded);
       /** @purity non-pure */
       return this.parts.turn.run(() => {
         // Why: Another document came while the file was read, so this reload stops, as one of the Markdown view does.
@@ -151,16 +163,16 @@ export default class DocumentOpening {
         }
         if (this._rejectAfterSave(reader) || !this._confirmDiscardIfDirty()) return null;
         // Why: Edit mode ends now, without drawing the view, because the reload draws it (SC-27, L5).
-        this.parts.codeEdit?.stopEditing();
+        this.parts.codeEdit.stopEditing();
         text = read;
         return text;
       });
     };
     let metadata;
     try {
-      metadata = await this.parts.orchestrator.reloadCodeView(readText, ...(reader ? [reader.canReplace] : []));
+      metadata = await this.parts.orchestrator.reloadCodeView(this.parts.codeEdit.fileHandle, readText, reader.canReplace);
     } catch (error) {
-      if (text !== null) this.parts.codeEdit?.showDocumentText(); // Why: The editor left the view empty, or the new text is in it already, so the text of the document is shown again.
+      if (text !== null) this.parts.codeEdit.showDocumentText(); // Why: The editor left the view empty, or the new text is in it already, so the text of the document is shown again.
       // Summary: A refusal shall get the alert of a drop, and any other error the toast that the file could not be read (N4).
       if (!this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
       return;
@@ -169,7 +181,7 @@ export default class DocumentOpening {
       if (text === null) return; // Why: The user was told already.
       const isTold = isStillOpen() && this._rejectAfterSave(reader);
       if (!isTold) this.parts.toast(CONFIG.messages.edit.reloadCanceled); // Why: The user started to edit, or another document came, while the new text waited for its colors.
-      if (isStillOpen()) this.parts.codeEdit?.showDocumentText(); // Why: The editor left the view empty.
+      if (isStillOpen()) this.parts.codeEdit.showDocumentText(); // Why: The editor left the view empty.
       return;
     }
     const shown = metadata;
@@ -184,8 +196,8 @@ export default class DocumentOpening {
     // Why: The text on the screen and the document change with no await between, so no key can come between them.
     /** @purity non-pure */
     void this.parts.turn.run(() => {
-      const canTakeReload = this.parts.codeEdit?.take("reloadArrived") ?? true; // Spec: 11-h.
-      if (canTakeReload) return this.change.changeDocument({ name, prepare: () => ({ next: { code: reader?.next() }, show: showReloaded }), leave: [] });
+      const canTakeReload = this.parts.codeEdit.take("reloadArrived"); // Spec: 11-h.
+      if (canTakeReload) return this.change.changeDocument({ name, prepare: () => ({ next: { code: reader.next() ?? undefined }, show: showReloaded }), leave: [] });
       this.parts.toast(CONFIG.messages.edit.reloadCanceled);
     });
   }
@@ -236,7 +248,7 @@ export default class DocumentOpening {
     };
     this._chosenTheme = null;
     // Why: Find lets go of the code editor before the view changes under it.
-    void this.change.changeDocument({ name, prepare, leave: [() => this.parts.codeEdit?.letEditorGo(), () => this.parts.blockEdit.dispatch("documentCleared")] });
+    void this.change.changeDocument({ name, prepare, leave: [() => this.parts.codeEdit.letEditorGo(), () => this.parts.blockEdit.dispatch("documentCleared")] });
   }
 
   /**
@@ -253,8 +265,8 @@ export default class DocumentOpening {
    * Summary: The method shall make the end of the code document, and change nothing yet.
    * @purity non-pure
    */
-  _noCode(): NewCodeDocument | null {
-    return this.parts.codeEdit?.prepareDocument(null, { fileHandle: null, fullPath: null }) ?? null;
+  _noCode(): NewCodeDocument {
+    return this.parts.codeEdit.prepareDocument(null, null);
   }
 
   /**
@@ -300,13 +312,11 @@ export default class DocumentOpening {
         const reading = readMarkdown(this.parts.fileDialog, file.name, new Uint8Array(await file.arrayBuffer()), lastModified);
         loaded = reading instanceof Promise ? await reading : reading;
         if (!loaded) return;
-      } else if (this.parts.codeEdit) {
+      } else {
         // Spec: INV-89, INV-18.
         // Summary: When the text is not UTF-8 or mixes line endings, the open dialog shall ask (Cancel changes nothing), after a text with U+0000 was refused (FileRefusal).
         codeDocument = await this.parts.codeEdit.read(file);
         if (!codeDocument) return;
-      } else {
-        text = checkTextToOpen(await file.text()); // Summary: Without a code document, the view shall show the text as UTF-8.
       }
     } catch (error) {
       if (!this._alertRefusal(error)) alert(CONFIG.fileDrop.messages.readError);
@@ -317,7 +327,7 @@ export default class DocumentOpening {
     /** @purity non-pure */
     const showDocument = () => {
       const chosen = this._chosenTheme === before ? null : this._chosenTheme;
-      if (kind !== "markdown") return this._showDroppedCode(file, { fileHandle, fullPath }, codeDocument ?? (text as string), chosen?.theme ?? null);
+      if (kind !== "markdown") return this._showDroppedCode(file, { fileHandle, fullPath }, codeDocument as CodeDocument, chosen?.theme ?? null);
       const name = "the opening of a Markdown file";
       /** @purity non-pure */
       const prepare = () => {
@@ -336,7 +346,7 @@ export default class DocumentOpening {
       return this.change.changeDocument({
         name,
         prepare,
-        leave: [() => this.parts.blockEdit.dispatch("documentReplaced"), () => this.parts.codeEdit?.letEditorGo()],
+        leave: [() => this.parts.blockEdit.dispatch("documentReplaced"), () => this.parts.codeEdit.letEditorGo()],
         tell: () => alert(CONFIG.fileDrop.messages.readError),
       });
     };
@@ -351,14 +361,12 @@ export default class DocumentOpening {
   /**
    * Spec: INV-89, INV-81 (3), INV-55.
    * Summary: The method shall put the code document in the place of the document before and draw the code view, and when it cannot be drawn, tell the user and show the start screen.
-   * @param place - of the file
-   * @param opened - the code document, or the text when there is no code document
    * @param theme - pressed while the file was read, or null
    * @purity non-pure
    */
-  async _showDroppedCode(file: File, place: CodeFilePlace, opened: CodeDocument | string, theme: "light" | "dark" | null) {
+  async _showDroppedCode(file: File, place: CodeFilePlace, opened: CodeDocument, theme: "light" | "dark" | null) {
     const name = "the opening of a code file";
-    const text = typeof opened === "string" ? opened : opened.text;
+    const { text } = opened;
     /** @purity non-pure */
     const tell = () => alert(CONFIG.fileDrop.messages.readError);
     /** @purity non-pure */
@@ -367,13 +375,13 @@ export default class DocumentOpening {
       /** @purity non-pure */
       const draw = () => {
         try {
-          drawing = this.parts.orchestrator.renderCodeView(file, place.fileHandle, text);
+          drawing = this.parts.orchestrator.renderCodeView(file, text);
         } catch (error) {
           drawing = Promise.reject(error);
         }
       };
       this.change.runSteps(name, [
-        () => this.parts.codeEdit?.noteFile(),
+        () => this.parts.codeEdit.noteFile(),
         () => this._writeTopEditor(""), // Why: The text of the Markdown document before must not stay in #editor behind the code view (test round bug RTC2-07).
         draw,
         () => theme && this.parts.orchestrator.requestTheme(theme),
@@ -383,7 +391,7 @@ export default class DocumentOpening {
     };
     /** @purity non-pure */
     const prepare = () => ({
-      next: { body: null, opened: null, code: typeof opened === "string" ? null : (this.parts.codeEdit as CodeEditController).prepareDocument(opened, place) },
+      next: { body: null, opened: null, code: this.parts.codeEdit.prepareDocument(opened, place) },
       show,
     });
     let metadata: CodeViewMeta | null;
@@ -391,7 +399,7 @@ export default class DocumentOpening {
       metadata = await this.change.changeDocument({
         name,
         prepare,
-        leave: [() => this.parts.blockEdit.dispatch("viewSwitchedToCode"), () => this.parts.codeEdit?.letEditorGo()],
+        leave: [() => this.parts.blockEdit.dispatch("viewSwitchedToCode"), () => this.parts.codeEdit.letEditorGo()],
         tell,
       });
     } catch (error) {
@@ -521,9 +529,9 @@ export default class DocumentOpening {
    * @purity non-pure
    * @returns true when refused
    */
-  _rejectAfterSave(reader: CodeReloadReader | null): boolean {
+  _rejectAfterSave(reader: CodeReloadReader): boolean {
     if (this._rejectWhileSaving()) return true;
-    if (!reader || reader.canReplace()) return false;
+    if (reader.canReplace()) return false;
     this.parts.toast(CONFIG.messages.edit.reloadCanceled);
     return true;
   }

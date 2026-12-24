@@ -9,6 +9,13 @@ const NO_HIGHLIGHT_RE = /^no-?highlight$/i;
 
 /** Summary: The class shall be the only code that calls highlight.js. */
 export default class HljsColorizer implements CodeColorizerPort {
+  declare _preparedLanguages: Set<string>;
+
+  /** @purity non-pure */
+  constructor() {
+    this._preparedLanguages = new Set();
+  }
+
   /** @purity semi-pure-mutable */
   isKnownLanguage(language: string): boolean {
     return Boolean(hljs.getLanguage(language));
@@ -26,6 +33,17 @@ export default class HljsColorizer implements CodeColorizerPort {
   color(text: string, language: string): { html: string; isFailed: boolean } {
     const { value, errorRaised } = hljs.highlight(text, { language });
     return { html: value, isFailed: Boolean(errorRaised) };
+  }
+
+  /**
+   * Spec: INV-127 (7).
+   * Why: highlight.js compiles the rules of a language when it first colors a text in it (about 5 ms, measured 2026-12-24).
+   * @purity non-pure
+   */
+  prepare(language: string, sample: string) {
+    if (this._preparedLanguages.has(language)) return;
+    this._preparedLanguages.add(language);
+    hljs.highlight(sample, { language });
   }
 
   /** @purity semi-pure-mutable */

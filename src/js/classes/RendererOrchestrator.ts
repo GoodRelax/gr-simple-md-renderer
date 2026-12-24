@@ -94,7 +94,7 @@ type StateTable = Readonly<Record<string, Readonly<Record<string, TableEntry | n
 export type NewDocument = { documentId: number | null; body: string; model: MarkdownBlockModel; nextBlockId: number };
 
 /** Summary: The type shall hold what the events of 11-i carry (a Markdown text or a code file). */
-type ViewInput = { text?: string; theme?: Theme; isReload?: boolean; file?: File; fileHandle?: FileSystemFileHandle | null };
+type ViewInput = { text?: string; theme?: Theme; isReload?: boolean; file?: File };
 
 const UNRENDERED = "unrendered";
 const MARKDOWN = "markdown";
@@ -647,7 +647,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * @purity non-pure
    */
   _runViewAction(action: string, input: ViewInput, before: unknown): unknown {
-    const { text, isReload, file, fileHandle } = input;
+    const { text, isReload, file } = input;
     switch (action) {
       case "setReloadMark": // Spec: INV-110 (1).
         this.markdownRenderer.setImageReloadMark(isReload ? this._nextImageReloadMark() : null);
@@ -674,9 +674,8 @@ export default class RendererOrchestrator implements LibraryHost {
       case "renderCodeFile":
         return this.sourceFileRenderer.render(
           file as File,
-          fileHandle as FileSystemFileHandle | null,
           this.createCodeViewCheck(),
-          ...(text === undefined ? [] : [text]),
+          text as string,
         );
       case "settleCodeView":
         /** @purity non-pure */
@@ -789,11 +788,11 @@ export default class RendererOrchestrator implements LibraryHost {
 
   /**
    * Summary: The method shall load a non-.md file into code view, force the dark theme on first load, and return CodeViewMeta for UIController to display in #fileInfo, or null when another document was opened meanwhile (nothing was shown).
-   * @param text - the decoded LF text (INV-89); not given: the file is read as UTF-8
+   * @param text - the decoded LF text (INV-89)
    * @purity non-pure
    */
-  async renderCodeView(file: File, fileHandle: FileSystemFileHandle | null, text?: string): Promise<CodeViewMeta | null> {
-    return await (this._dispatchView("codeViewRequested", { file, fileHandle, text }) as Promise<CodeViewMeta | null>);
+  async renderCodeView(file: File, text: string): Promise<CodeViewMeta | null> {
+    return await (this._dispatchView("codeViewRequested", { file, text }) as Promise<CodeViewMeta | null>);
   }
 
   /**
@@ -851,15 +850,17 @@ export default class RendererOrchestrator implements LibraryHost {
   /**
    * Spec: 5.8.
    * Summary: The method shall reload the current code view and return CodeViewMeta for UIController to update #fileInfo, or null when there is no file to reload or another document was opened meanwhile.
+   * @param fileHandle - the file that the document is saved to, or null for none
    * @param readText - (file) => Promise of the decoded LF text (INV-89)
    * @param canReplace - whether the text read may still take the place of the text shown, asked right before it is drawn (INV-21 (14-d))
    * @purity non-pure
    */
-  async reloadCodeView(readText?: (file: File) => Promise<string | null>, canReplace: () => boolean = () => true): Promise<CodeViewMeta | null> {
+  async reloadCodeView(fileHandle: FileSystemFileHandle | null, readText: (file: File) => Promise<string | null>, canReplace: () => boolean): Promise<CodeViewMeta | null> {
     const isCurrent = this.createCodeViewCheck();
     const metadata = await this.sourceFileRenderer.reload(
+      fileHandle,
       () => isCurrent() && canReplace(),
-      ...(readText === undefined ? [] : [readText]),
+      readText,
     );
     this._requestCodeViewLibraries();
     return metadata;
@@ -877,11 +878,11 @@ export default class RendererOrchestrator implements LibraryHost {
 
   /**
    * Spec: INV-90.
-   * Summary: When the code file was saved, the method shall make Reload read the written file and return its name, size and date for the file info.
+   * Summary: When the code file was saved, the method shall take the name of the written file for the view, and return its name, size and date for the file info.
    * @purity non-pure
    */
-  retargetCodeView(file: File, fileHandle: FileSystemFileHandle): CodeViewMeta | null {
-    return this.sourceFileRenderer.retarget(file, fileHandle);
+  showSavedCodeFile(file: File): CodeViewMeta | null {
+    return this.sourceFileRenderer.takeSavedFile(file);
   }
 
   /**

@@ -140,15 +140,6 @@ describe("the [Save] button (INV-105)", () => {
     expect(access.calls).toEqual([]);
   });
 
-  it("AT-LAUNCH-39b should keep [Save] off in the code view without the code editor", async () => {
-    await start();
-    await launch("x = 1\n", "a.py", CODE_PATH);
-    expect(app.elements.saveBtn.disabled).toBe(true);
-    await app.ui.saving.saveFromButton();
-    expect(clipboard.writeText).not.toHaveBeenCalled();
-    expect(access.calls).toEqual([]);
-  });
-
   it.each([
     ["a launched Markdown file", "# A\n", "note.md", FULL_PATH, {}],
     ["a launched code file", "x = 1\n", "a.py", CODE_PATH, { codeDialog: { askOpen: vi.fn(async () => null), askSaveEncoding: vi.fn(async () => null) } }],

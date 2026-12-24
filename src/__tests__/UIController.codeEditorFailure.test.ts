@@ -260,7 +260,7 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
 
   it.each<[string, () => void, boolean]>([
     ["the new base", () => breakMethods(CodeDocument, "withSaved"), true],
-    ["the file information", () => vi.spyOn(app.orchestrator, "retargetCodeView").mockImplementation(() => { throw new Error("the file"); }), false],
+    ["the file information", () => vi.spyOn(app.orchestrator, "showSavedCodeFile").mockImplementation(() => { throw new Error("the file"); }), false],
   ])("AT-CEC-77 (INV-137 (4)) should show in the title whether the text is saved when %s throws after a write", async (_name, breakStep, isUnsaved) => {
     await openForEditing();
     typeIn(EDITED);

@@ -125,7 +125,6 @@ export default class DocumentSession {
 
   /**
    * Summary: The method shall return the same document after a successful write, with the written body as its baseline.
-   * Why: fileBytes left out keeps the file baseline, and every Markdown file is written in UTF-8 (NE-30).
    * Spec: INV-24, INV-111 (6), 5.14.7.
    * @purity pure
    * @param bodyText - the body that was written
@@ -135,7 +134,7 @@ export default class DocumentSession {
   withSaved(
     bodyText: string,
     lastModified: number | null,
-    fileBytes: Uint8Array | null = this.baselineFileBytes,
+    fileBytes: Uint8Array,
   ): DocumentSession {
     return new DocumentSession({
       ...this,
