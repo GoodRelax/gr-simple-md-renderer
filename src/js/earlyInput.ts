@@ -3,7 +3,7 @@
 // (boot.ts) uses them before the core runs and UIController after.
 
 import { APP_ID_PREFIX } from "./libraryNames.ts";
-import { charCodesOf } from "./ranges.ts";
+import { base64Bytes } from "./utils.ts";
 
 /** Spec: CON-01. */
 export const FILE_SYSTEM_HANDLE_SUPPORTED =
@@ -113,12 +113,4 @@ export function readGrsmdUrl(block: Element): string | null {
  */
 function textFromBase64(base64: string): string {
   return new TextDecoder("utf-8", { fatal: true }).decode(base64Bytes(base64));
-}
-
-/**
- * Summary: The function shall throw (atob does) on a character outside Base64.
- * @purity pure
- */
-function base64Bytes(base64: string): Uint8Array<ArrayBuffer> {
-  return Uint8Array.from(charCodesOf(atob(base64)));
 }

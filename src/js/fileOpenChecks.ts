@@ -22,6 +22,16 @@ export function classifyDroppedFile(fileName: string, fileSize: number): "tooLar
 }
 
 /**
+ * Spec: INV-18, INV-90 (6)(8).
+ * Summary: The function shall tell whether a file of this name opens as Markdown.
+ * Why: A save asks the same table as the opening, so a file never gets an encoding that its opening does not expect.
+ * @purity semi-pure-immutable
+ */
+export function isMarkdownFileName(fileName: string): boolean {
+  return classifyDroppedFile(fileName, 0) === "markdown";
+}
+
+/**
  * Spec: INV-11, INV-18 (1)-(4).
  * @purity semi-pure-immutable
  * @returns how it opens

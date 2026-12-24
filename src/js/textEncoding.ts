@@ -266,7 +266,7 @@ function encodeWithList(text: string, list: Int32Array): { bytes: Uint8Array; un
  * Why: UTF-8 cannot write a lone surrogate; TextEncoder would put U+FFFD in its place.
  * @purity pure
  */
-function loneSurrogateLines(text: string): number[] {
+export function loneSurrogateLines(text: string): number[] {
   // Why: Most texts have none, and this pattern without the u flag is the fastest way to know.
   if (!/[\ud800-\udbff](?![\udc00-\udfff])|(?:[^\ud800-\udbff]|^)[\udc00-\udfff]/.test(text)) return [];
   const lines: number[] = [];

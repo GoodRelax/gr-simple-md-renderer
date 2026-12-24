@@ -1,5 +1,5 @@
 import { areSameBytes } from "../ranges.ts";
-import type { FileAccessPort, OverwriteConfirmPort } from "./SaveDocumentAs.ts";
+import type { DiskTarget, FileAccessPort, OverwriteConfirmPort } from "../savingPorts.ts";
 
 /**
  * Summary: Before a save overwrites a file, the class shall read the file again and compare its bytes with the baseline (the bytes GRSMD read or wrote last).
@@ -114,6 +114,17 @@ async function readBytes(file: File): Promise<Uint8Array | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Spec: INV-112 (6).
+ * Summary: The function shall tell whether a target is still the document to check: the same handle and the same baseline bytes.
+ * Why: A save and a Reload make new baseline bytes, so what was found out before them is about another version of the file.
+ * @purity pure
+ * @param now - the document to check now, or null for none
+ */
+export function isSameDiskTarget(now: DiskTarget | null, target: DiskTarget): boolean {
+  return now !== null && now.fileHandle === target.fileHandle && now.baselineBytes === target.baselineBytes;
 }
 
 /**

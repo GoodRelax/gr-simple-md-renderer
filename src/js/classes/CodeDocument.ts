@@ -140,7 +140,7 @@ export default class CodeDocument {
   }
 
   /**
-   * Summary: The method shall take the text, the saved text, the time, the size, the baseline bytes and (for "keep") the original lines from the file read again (Reload), and keep the encoding and the line ending mode.
+   * Summary: The method shall take the text, the saved text, the time, the size, the line ending mode, the baseline bytes and (for "keep") the original lines from the file read again (Reload), and keep the encoding.
    * Spec: INV-89 (6), INV-111.
    * @purity pure
    * @param read - decoded with this.encoding, any line endings
@@ -148,7 +148,7 @@ export default class CodeDocument {
    * @param diskBytes - the bytes read
    */
   withReloaded(
-    { text, isLossy }: ReadText,
+    { text, lineEndingMode, isLossy }: Pick<CodeDocument, "lineEndingMode"> & ReadText,
     lastModified: number,
     hasBom: boolean,
     fileBytes = 0,
@@ -159,7 +159,8 @@ export default class CodeDocument {
       ...this,
       lastModified,
       hasBom,
-      original: this.lineEndingMode === "keep" ? originalOf(text) : null,
+      lineEndingMode,
+      original: lineEndingMode === "keep" ? originalOf(text) : null,
       text: lf,
       savedText: lf,
       fileBytes,

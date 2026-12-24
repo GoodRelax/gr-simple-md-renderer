@@ -307,7 +307,7 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     // Why: highlight.js logs a language that it does not know before it throws, and colorBlock asks first.
     expect(() => given.hljs.color("my secret = 1", "secretlang")).toThrow();
     await given.mermaid.ready;
-    const { svg, warnings } = given.mermaid.renderSync('flowchart LR\n  A["$$\u79d8\u5bc6$$"] --> B', { id: "d1" });
+    const { svg, warnings } = given.mermaid.renderSync('flowchart LR\n  A["$$\u79d8\u5bc6$$ fa:fa-user"] --> B', { id: "d1" });
     expect(svg).toContain("\u79d8");
     expect(warnings.length).toBeGreaterThan(0); // Why: Mermaid gives what it has to say as a value.
     expect(given.plantuml.encode("secret")).toBeTruthy();

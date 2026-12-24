@@ -17,7 +17,7 @@ export async function readCode(ctrl: CodeEditController, file: File): Promise<Co
 
 /** Summary: The function shall leave the code document as [Clear] and a Markdown document do. */
 export function leaveCode(ctrl: CodeEditController) {
-  ctrl.takeDocument(ctrl.prepareDocument(null, { fileHandle: null, fullPath: null }));
+  ctrl.takeDocument(ctrl.prepareDocument(null, null));
   ctrl.letEditorGo();
 }
 

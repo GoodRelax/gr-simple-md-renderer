@@ -109,7 +109,7 @@ describe("AT-LAY the dependency rule (5.16.7)", () => {
   });
 
   it.each([
-    ["a layer further out", 'import type A from "./MarkdownFileAccess.ts";', "classes/MarkdownFileAccess.ts"],
+    ["a layer further out", 'import type A from "./LocalFileAccess.ts";', "classes/LocalFileAccess.ts"],
     ["the composer", 'import "../main.ts";', "main.ts"],
     ["a style sheet", 'import "../../css/style.css";', "../css/style.css"],
     ["the text of a file", 'import a from "../textSearch.ts?raw";', "textSearch.ts?raw"],
@@ -145,7 +145,7 @@ describe("AT-LAY the dependency rule (5.16.7)", () => {
     ["type A = { [key in Keys]: Blob }", "Blob"],
     ["(a: Highlight) => a", "Highlight"],
   ])("AT-LAY-10 should find a planted %s beside names that the source declares", (source, name) => {
-    const own = "import { a } from './a.ts'; type Keys = 'x'; type Pair<T> = [first: T, second: T]; const { b: [c = 1], ...d } = a; try { c(d); } catch (error) { a(error); } function f(g: Pair<number>) { return g; } f;";
+    const own = "import { a } from './a.ts'; const kinds = ['x'] as const; a(kinds); type Keys = 'x'; type Pair<T> = [first: T, second: T]; const { b: [c = 1], ...d } = a; try { c(d); } catch (error) { a(error); } function f(g: Pair<number>) { return g; } f;";
     expect(foreignNamesOf(own)).toEqual([]);
     expect(foreignNamesOf(`${own} ${source};`)).toEqual([name]);
   });

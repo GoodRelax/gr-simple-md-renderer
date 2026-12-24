@@ -1,12 +1,13 @@
 import DocumentSession from "./DocumentSession.ts";
 import DocumentLocation from "./DocumentLocation.ts";
+import { loneSurrogateLines } from "../textEncoding.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type { LoadedMarkdown } from "./DocumentSession.ts";
 import type RunOneSave from "./RunOneSave.ts";
 import type { SaveOperationState, SaveStart } from "./RunOneSave.ts";
 import type SaveDocument from "./SaveDocument.ts";
 import type SaveDocumentAs from "./SaveDocumentAs.ts";
-import type { DownloadOffer, EditMessages, FileAccessPort, OverwriteConfirmPort, SaveOutcome, SaveRequest } from "./SaveDocumentAs.ts";
+import type { DiskTarget, DownloadOffer, EditMessages, FileAccessPort, OverwriteConfirmPort, SaveOutcome, SaveRequest } from "../savingPorts.ts";
 
 export type SaveSteps = {
   confirmStart: () => boolean;
@@ -14,14 +15,15 @@ export type SaveSteps = {
   /** Summary: The step shall go on with then when the open edits are in the document, or with failed when they could not go in. */
   commitEdits: (then: () => void, failed: (error: unknown) => boolean) => void;
   getBody: () => string;
+  /** Summary: The step shall give the body and what waits to go into it. */
+  textsToSave: () => string[];
+  /** Summary: The step shall tell that nothing was written, because UTF-8 has no bytes for a character of these lines (1-based). */
+  tellUnwritable: (lines: number[]) => void;
   /** Summary: The step shall tell which session the body belongs to. */
   getDocumentId: () => number | null;
   confirmer: OverwriteConfirmPort;
   onFinished: (result: SaveResult) => void;
 };
-
-/** Summary: The type shall hold the file on the disk and the bytes it had at the last load or save. */
-export type DiskTarget = { fileHandle: FileSystemFileHandle; baselineBytes: Uint8Array };
 
 /** Summary: The type shall hold the session and the target of a new document, made before it takes the place of the current one. */
 export type OpenedDocument = { session: DocumentSession; location: DocumentLocation | null };
@@ -266,6 +268,7 @@ export default class DocumentLifecycle {
    * Summary: The method shall ask, start the access to the file, have the open edits taken in, and then read and write the text, in the INV-33 order and within the press until the use case awaits (a download starts inside the use case), and ignore a press while a save goes on or without a session.
    * Why: A step that throws ends the save as failed, with its toast, because a save that stops without a word looks like a written file.
    * Why: A body of another session would go into the wrong file (INV-55), so such a save writes nothing and ends as failed too.
+   * Why: The save dialog can empty the file it gives, so a text that UTF-8 may not hold (a lone surrogate) is taken in and looked at before the access starts, still within the press (INV-44 (8)).
    * @purity non-pure
    * @returns settles when the save has finished (after
    *   steps.onFinished), or at once when it was not started (ignored or
@@ -283,6 +286,11 @@ export default class DocumentLifecycle {
         settle();
         return true;
       };
+      let isDoubtful = false;
+      /** @purity non-pure */
+      const startAccess = () => {
+        request.permissionOrPicker = this._startSaveAccess(event === "saveAsRequested", saveTarget);
+      };
       /** @purity non-pure */
       const write = () => {
         if (steps.getDocumentId() !== this._session?.documentId) {
@@ -291,6 +299,15 @@ export default class DocumentLifecycle {
         }
         request.session = this._session as DocumentSession;
         request.bodyText = steps.getBody();
+        const unwritable = loneSurrogateLines(request.bodyText);
+        if (unwritable.length > 0) {
+          this._ignoreAccess(request); // Why: The commit itself can make such a character, after the access started.
+          this._oneSave.dispatch("saveCanceled");
+          steps.tellUnwritable(unwritable);
+          settle();
+          return;
+        }
+        if (isDoubtful) startAccess();
         this._oneSave.dispatch("editsCommitted");
         settle(this._write(request, event, steps));
       };
@@ -300,7 +317,8 @@ export default class DocumentLifecycle {
           settle();
           return;
         }
-        request.permissionOrPicker = this._startSaveAccess(event === "saveAsRequested", saveTarget);
+        isDoubtful = steps.textsToSave().some((text) => loneSurrogateLines(text).length > 0);
+        if (!isDoubtful) startAccess();
         steps.commitEdits(write, fail);
       } catch (error) {
         fail(error);
@@ -346,10 +364,17 @@ export default class DocumentLifecycle {
   _endFailed(request: SaveRequest, steps: SaveSteps, error: unknown) {
     const documentId = request.session?.documentId;
     console.error(`Saving document ${documentId} failed:`, errorNameForLog(error));
-    // Why: Nobody waits for the user's answer any more, and a dialog canceled now would be an unhandled rejection.
+    this._ignoreAccess(request);
+    this._end(this.saveDocumentAs.outcome(request, "failed", this._messages.saveFailed), steps);
+  }
+
+  /**
+   * Why: Nobody waits for the user's answer any more, and a dialog canceled now would be an unhandled rejection.
+   * @purity non-pure
+   */
+  _ignoreAccess(request: SaveRequest) {
     /** @purity pure */
     request.permissionOrPicker?.catch(() => {});
-    this._end(this.saveDocumentAs.outcome(request, "failed", this._messages.saveFailed), steps);
   }
 
   /**

@@ -384,7 +384,7 @@ src/__tests__/launcher.test.ts       AT-LAUNCH-01 to 19, 33 to 35, 43, 52, 53: s
 src/__tests__/launchBlock.test.ts    AT-LAUNCH-20 to 32, 36, 47 to 49: the block, the receiver, the slot
 src/__tests__/UIController.saveButton.test.ts   AT-LAUNCH-37 to 39, 45, 46: [Save]
 src/__tests__/UIController.documentLinks.test.ts   AT-LAUNCH-50, 51: [New Tab]
-e2e/launcher.e2e.js       AT-LAUNCH-40 to 42, 44, 54, 55: the copy opened in a browser, [Save], [New Tab]
+e2e/launcher.e2e.js       AT-LAUNCH-40 to 42, 44, 44b, 54, 55: the copy opened in a browser, [Save], [New Tab]
 ```
 
 ### 4.4 Domain Model

@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { inTurn } from "./helpers/inTurn.ts";
+import { openCode } from "./helpers/codeDocuments.ts";
+import CodeDocument from "../js/classes/CodeDocument.ts";
 import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
 import { deferred, loadedMarkdown } from "./helpers/fakeFs.ts";
 import { CONFIG } from "../js/config.ts";
@@ -130,7 +132,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
     await ctrl.reloadDocument();
 
     // Why: readText decodes with the open checks of a drop (INV-18 on Reload).
-    expect(mockOrchestrator.reloadCodeView).toHaveBeenCalledWith(expect.any(Function));
+    expect(mockOrchestrator.reloadCodeView).toHaveBeenCalledWith(null, expect.any(Function), expect.any(Function));
     expect(mockElements.fileInfo.textContent).toContain("test.py  |  42 lines");
   });
 
@@ -140,7 +142,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
     let isSameView = true;
     let taken: unknown = "not read";
     Object.assign(mockOrchestrator, { createCodeViewCheck: () => () => isSameView });
-    mockOrchestrator.reloadCodeView.mockImplementation(async (readText: (file: File) => Promise<string | null>) => {
+    mockOrchestrator.reloadCodeView.mockImplementation(async (_handle: unknown, readText: (file: File) => Promise<string | null>) => {
       const reading = readText(new File(["x = 1\n"], "test.py"));
       isSameView = false;
       taken = await reading;
@@ -148,7 +150,9 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
     });
     const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
     vi.mocked(showToast).mockClear();
-    await createController().reloadDocument();
+    const ctrl = createController();
+    services.turn.run(() => openCode(ctrl.codeEdit, CodeDocument.fromDecoded({ fileName: "test.py", lastModified: 1, text: "x = 0\n", encoding: "utf-8", hasBom: false, lineEndingMode: "\n" }), null));
+    await ctrl.reloadDocument();
     expect([taken, ask.mock.calls, vi.mocked(showToast).mock.calls.map(([message]) => message)]).toEqual([null, [], [CONFIG.messages.edit.reloadCanceled]]);
   });
 
@@ -157,7 +161,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
     ctrl.documents.takeDocument(ctrl.documents.documentOfFile(loadedMarkdown("", { lastModified: 0 }), "doc.md", handle as unknown as FileSystemFileHandle));
   }
 
-  it("should read through MarkdownFileAccess.readFile in the markdown view, and then load the file body (wrapper split)", async () => {
+  it("should read through LocalFileAccess.readFile in the markdown view, and then load the file body (wrapper split)", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
     mockState.currentThemeState = "light";

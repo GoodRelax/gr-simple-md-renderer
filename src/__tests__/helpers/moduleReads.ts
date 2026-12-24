@@ -40,7 +40,8 @@ export function read(source: string): Read {
     }
     const isPartOfName = parentKey === "label" || (parent?.type === "TSQualifiedName" && parentKey === "right");
     const isPart = isPartOfName || ((parentKey === "property" || parentKey === "key") && !(parent as { computed?: boolean } | null)?.computed);
-    if (node.type === "Identifier" && !isPart) found.names.add((node as { name: string }).name);
+    // Why: The parser gives the "const" of "as const" as the name of a type, but it is a word of the language and can name nothing.
+    if (node.type === "Identifier" && !isPart && (node as { name: string }).name !== "const") found.names.add((node as { name: string }).name);
     // Why: "declare" says that a name is there already, so what it names comes from outside.
     const isDeclaring = parent !== null && !(isAmbient && parentKey === "id") && DECLARING[parentKey]?.test(parent.type);
     if (isDeclaring) for (const name of namesOfBinding(node)) found.declared.add(name);

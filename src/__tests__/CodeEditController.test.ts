@@ -3,6 +3,7 @@ import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import CodeEditController from "../js/classes/CodeEditController.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import { leaveCode, openCode, readCode, takeReloaded } from "./helpers/codeDocuments.ts";
+import { readCodeAsBefore } from "../js/fileRereading.ts";
 import { inTurn } from "./helpers/inTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
@@ -14,12 +15,12 @@ import { encodeText } from "../js/textEncoding.ts";
 import FileRefusal from "../js/classes/FileRefusal.ts";
 import { refusedBackground } from "./helpers/fakeWorker.ts";
 import { fakeFileAccess, fakeFileHandle, domError, deferred } from "./helpers/fakeFs.ts";
-import MarkdownFileAccess from "../js/classes/MarkdownFileAccess.ts";
+import LocalFileAccess from "../js/classes/LocalFileAccess.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 import type { Mock, Mocked } from "vitest";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type CodeDocument from "../js/classes/CodeDocument.ts";
-import type { DiskTarget } from "../js/classes/DocumentLifecycle.ts";
+import type { DiskTarget } from "../js/savingPorts.ts";
 
 // Spec: SC-27, INV-89, INV-90.
 
@@ -99,8 +100,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     const arg = dialog.askOpen.mock.calls[0][0];
     expect(arg.fileName).toBe("old.txt");
     expect(bytesOf(arg.bytes)).toEqual(bytesOf(bytes));
-    expect([arg.decoded.encoding, arg.decoded.valid, arg.mixed]).toEqual(["shift_jis", false, false]);
-    expect(arg.counts).toEqual({ crlf: 2, lf: 0, cr: 0 });
+    expect([arg.decoded.encoding, arg.decoded.valid]).toEqual(["shift_jis", false]);
     expect([doc.encoding, doc.hasBom, doc.lineEndingMode, doc.text]).toEqual(["shift_jis", false, "\r\n", `${A}\n${KAN}\n`]);
   });
 
@@ -113,7 +113,7 @@ describe("CodeEditController: opening (INV-89)", () => {
   it("AT-CEC-05 should ask in the dialog for mixed line endings in UTF-8, and record the original endings on 'keep'", async () => {
     dialog.askOpen.mockResolvedValue({ encoding: "utf-8", lineEndingMode: "keep" });
     const doc = await readCode(ctrl, file(utf8("a\r\nb\nc"))) as CodeDocument;
-    expect(dialog.askOpen.mock.calls[0][0].mixed).toBe(true);
+    expect(dialog.askOpen.mock.calls.map(([{ decoded }]) => decoded.valid)).toEqual([true]);
     expect(doc.lineEndingMode).toBe("keep");
     expect(doc.original).toEqual({ lines: ["a", "b", "c"], endings: ["\r\n", "\n"] });
   });
@@ -147,7 +147,7 @@ describe("CodeEditController: opening (INV-89)", () => {
     expect([ctrl.hasDocument(), ctrl.isDirty(), ctrl.currentText(), ctrl.fileInfo()]).toEqual([false, false, "", null]);
   });
 
-  it("AT-CEC-08 should decode on Reload in the document's encoding and keep its mode, and apply it on commit once the view shows it", async () => {
+  it("AT-CEC-08 should decode on Reload in the document's encoding and take the line endings of the file, and apply it on commit once the view shows it", async () => {
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\r\n" });
     await open(sjis(`${A}\r\n`) as Uint8Array<ArrayBuffer>);
     ctrl.updateText("typed\n");
@@ -156,8 +156,89 @@ describe("CodeEditController: opening (INV-89)", () => {
     expect(text).toBe(`${KAN}\n`);
     expect(ctrl.currentText()).toBe("typed\n"); // Why: The commit has not come yet.
     takeReloaded(ctrl, reader);
-    expect([ctrl.currentText(), ctrl.isDirty(), (ctrl.document as CodeDocument).lastModified, (ctrl.document as CodeDocument).encoding, (ctrl.document as CodeDocument).lineEndingMode]).toEqual([`${KAN}\n`, false, 9000, "shift_jis", "\r\n"]);
+    expect([ctrl.currentText(), ctrl.isDirty(), (ctrl.document as CodeDocument).lastModified, (ctrl.document as CodeDocument).encoding, (ctrl.document as CodeDocument).lineEndingMode]).toEqual([`${KAN}\n`, false, 9000, "shift_jis", "\n"]);
     expect(dialog.askOpen).toHaveBeenCalledTimes(1);
+  });
+
+  const read = { sjis: sjis(`${A}${KAN}\n`), utf8: utf8(`${A}${KAN}\n`), euc: Uint8Array.from([0xa4, 0xa2, 0xa4, 0xa4, 0x0a]), mixed: utf8("a\r\nb\n"), broken: Uint8Array.from([0x61, 0xff, 0x0a]), bare16: Uint8Array.from([0x9e, 0x8a]) } as Record<string, Uint8Array<ArrayBuffer>>;
+  it.each([
+    ["Shift_JIS in place of UTF-8", utf8("a\n"), null, read.sjis, { encoding: "shift_jis", lineEndingMode: "\n" }],
+    ["UTF-8 in place of Shift_JIS", read.sjis, { encoding: "shift_jis", lineEndingMode: "\n" }, read.utf8, null],
+    ["UTF-16 with a BOM in place of UTF-8", utf8("a\n"), null, Uint8Array.from([0xff, 0xfe, 0x61, 0x00]), { encoding: "utf-16le", lineEndingMode: "\n" }],
+    ["EUC-JP in place of Shift_JIS", read.sjis, { encoding: "shift_jis", lineEndingMode: "\n" }, read.euc, { encoding: "euc-jp", lineEndingMode: "\n" }],
+    ["mixed line endings in place of LF", utf8("a\n"), null, read.mixed, { encoding: "utf-8", lineEndingMode: "keep" }],
+    ["half-width katakana in EUC-JP in place of Shift_JIS", read.sjis, { encoding: "shift_jis", lineEndingMode: "\n" }, Uint8Array.from([0x8e, 0xb1, 0x8e, 0xb2, 0x0a]), { encoding: "euc-jp", lineEndingMode: "\n" }],
+    ["another text in the encoding that the user chose against the guess", read.euc, { encoding: "shift_jis", lineEndingMode: "\n" }, Uint8Array.from([0xa4, 0xa2, 0x0a]), { encoding: "shift_jis", lineEndingMode: "\n" }],
+    ["no text in place of UTF-16", Uint8Array.from([0xff, 0xfe, 0x61, 0x00]), { encoding: "utf-16le", lineEndingMode: "\n" }, new Uint8Array(), null],
+    ["half-width katakana in Shift_JIS in place of EUC-JP", Uint8Array.from([0xb0, 0xe0, 0x0a]), { encoding: "euc-jp", lineEndingMode: "\n" }, Uint8Array.from([0xb1, 0xb2, 0x0a]), { encoding: "shift_jis", lineEndingMode: "\n" }],
+    ["Japanese in UTF-16 without a BOM and without a line break in place of Shift_JIS", read.sjis, { encoding: "shift_jis", lineEndingMode: "\n" }, Uint8Array.from([0xe5, 0x65, 0xd8, 0x4e]), { encoding: "utf-16le", lineEndingMode: "\n" }],
+    ["another text in UTF-16 without a BOM", read.bare16, { encoding: "utf-16le", lineEndingMode: "\n" }, Uint8Array.from([0x9e, 0x8a, 0x22, 0x6f]), { encoding: "utf-16le", lineEndingMode: "\n" }],
+  ] as const)("AT-CEC-81 (INV-89 (6)) should read a file as a drop does on Reload when it holds %s, and write back its own bytes", async (_name, before, opened, after, answer) => {
+    if (opened) dialog.askOpen.mockResolvedValueOnce({ ...opened });
+    await open(before as Uint8Array<ArrayBuffer>, { name: "a.txt" });
+    dialog.askOpen.mockClear();
+    if (answer) dialog.askOpen.mockResolvedValueOnce({ ...answer });
+    const reader = ctrl.createReloadReader();
+    await reader.readText(file(after as Uint8Array<ArrayBuffer>, "a.txt"));
+    takeReloaded(ctrl, reader);
+    const { encoding, lineEndingMode, text } = ctrl.document as CodeDocument;
+    expect([dialog.askOpen.mock.calls.length, encoding, lineEndingMode]).toEqual([answer ? 1 : 0, answer?.encoding ?? "utf-8", answer?.lineEndingMode ?? "\n"]);
+    expect(bytesOf((ctrl.document as CodeDocument).toBytes(text, encoding).bytes)).toEqual(bytesOf(after));
+  });
+
+  it.each([
+    ["CRLF in place of LF", utf8("a\n"), null, utf8("a\r\n"), "\r\n"],
+    ["one ending in place of kept mixed ones", read.mixed, { encoding: "utf-8", lineEndingMode: "keep" }, utf8("a\nb\n"), "\n"],
+    ["no line break any more", utf8("a\r\n"), null, utf8("a"), "\r\n"],
+    ["mixed endings still, for which the user chose CRLF", read.mixed, { encoding: "utf-8", lineEndingMode: "\r\n" }, utf8("c\r\nd\n"), "\r\n"],
+    ["bytes that the encoding cannot read, which did not change", read.broken, { encoding: "shift_jis", lineEndingMode: "\n" }, read.broken, "\n"],
+    ["more kanji that EUC-JP can read as katakana, as it could before", Uint8Array.from([0x8e, 0xb1, 0x0a]), { encoding: "shift_jis", lineEndingMode: "\n" }, Uint8Array.from([0x8e, 0xb1, 0x8e, 0xb2, 0x0a]), "\n"],
+    ["ASCII only in place of Shift_JIS", read.sjis, { encoding: "shift_jis", lineEndingMode: "\n" }, utf8("abc\n"), "\n"],
+    ["UTF-16 without a BOM, which did not change", read.bare16, { encoding: "utf-16le", lineEndingMode: "\n" }, read.bare16, "\n"],
+    ["an encoding that the user chose against the guess", read.euc, { encoding: "shift_jis", lineEndingMode: "\n" }, read.euc, "\n"],
+  ] as const)("AT-CEC-82 (INV-89 (6)) should not ask on Reload, and name the line endings that a save writes, for %s", async (_name, before, opened, after, mode) => {
+    if (opened) dialog.askOpen.mockResolvedValueOnce({ ...opened });
+    await open(before as Uint8Array<ArrayBuffer>, { name: "a.txt" });
+    dialog.askOpen.mockClear();
+    const reader = ctrl.createReloadReader();
+    await reader.readText(file(after as Uint8Array<ArrayBuffer>, "a.txt"));
+    takeReloaded(ctrl, reader);
+    const { encoding, lineEndingMode } = ctrl.document as CodeDocument;
+    expect([dialog.askOpen.mock.calls.length, encoding, lineEndingMode]).toEqual([0, opened?.encoding ?? "utf-8", mode]);
+  });
+
+  it("AT-CEC-86 (INV-89 (6)) should ask on Reload about half-width katakana in EUC-JP also when the Shift_JIS file held only ASCII before", async () => {
+    dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\n" });
+    await open(read.sjis, { name: "a.txt" });
+    for (const bytes of [utf8("abc\n"), Uint8Array.from([0x8e, 0xb1, 0x8e, 0xb2, 0x0a])] as Uint8Array<ArrayBuffer>[]) {
+      const reader = ctrl.createReloadReader();
+      await reader.readText(file(bytes, "a.txt"));
+      takeReloaded(ctrl, reader);
+    }
+    expect(dialog.askOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it("AT-CEC-87 (INV-89 (6)) should have the user choose the line endings of a mixed file again when the file held one kind before, also when mixed ones were kept earlier", () => {
+    const before = { encoding: "utf-8", lineEndingMode: "keep", diskBytes: utf8("a\nb\n") } as const;
+    expect(readCodeAsBefore(read.mixed, before)).toBeNull();
+    expect(readCodeAsBefore(read.mixed, { ...before, diskBytes: utf8("a\nb\r\n") })).toMatchObject({ lineEndingMode: "keep" });
+  });
+
+  it("AT-CEC-85 (INV-89 (6), INV-89 (11)) should ask on Reload when the file holds a byte that the encoding only passes on as a control character, and mark the document as one that a save can harm", async () => {
+    dialog.askOpen.mockResolvedValue({ encoding: "euc-jp", lineEndingMode: "\n" });
+    await open(read.euc, { name: "a.txt" });
+    const reader = ctrl.createReloadReader();
+    await reader.readText(file(Uint8Array.from([0xa4, 0xa2, 0x80, 0x0a]), "a.txt")); // Why: Node passes 0x80 on in EUC-JP.
+    takeReloaded(ctrl, reader);
+    expect([dialog.askOpen.mock.calls.length, ctrl.currentText(), (ctrl.document as CodeDocument).isLossy]).toEqual([2, `${A}\u0080\n`, true]);
+  });
+
+  it("AT-CEC-84 (INV-89 (6), INV-21 (14-i)) should ask nothing on Reload about a file in another encoding when another document came while it was read", async () => {
+    await open(utf8("a\n") as Uint8Array<ArrayBuffer>, { name: "a.txt" });
+    const reader = ctrl.createReloadReader();
+    const reading = reader.readText(file(read.sjis, "a.txt"));
+    leaveCode(ctrl);
+    expect([await reading, reader.isCurrent(), reader.next(), dialog.askOpen.mock.calls.length]).toEqual(["", false, null, 0]);
   });
 
   it("AT-CEC-09 should change nothing for a Reload that went stale (another document opened meanwhile)", async () => {
@@ -183,8 +264,8 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect(bytesOf(access.writes[0].text)).toEqual(bytesOf(utf8("a\r\nc\r\n")));
     expect(host.toast).toHaveBeenCalledWith(m.edit.saved("a.py"));
     expect([ctrl.isDirty(), ctrl.isSaving(), (ctrl.document as CodeDocument).lastModified]).toEqual([false, false, 2000]);
-    const [saved, savedHandle] = host.codeFileSaved.mock.calls[0];
-    expect([saved.name, saved.size, saved.lastModified, savedHandle]).toEqual(["a.py", 6, 2000, handle]);
+    const [saved] = host.codeFileSaved.mock.calls[0];
+    expect([saved.name, saved.size, saved.lastModified, ctrl.fileHandle]).toEqual(["a.py", 6, 2000, handle]);
     expect(host.reopenAsMarkdown).not.toHaveBeenCalled();
   });
 
@@ -241,8 +322,8 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect(access.calls).toEqual(["startSavePicker:a.py", "writeFile:renamed.py"]);
     expect(host.toast).toHaveBeenCalledWith(m.edit.saved("renamed.py"));
     expect(ctrl.fileName()).toBe("renamed.py");
-    expect(host.codeFileSaved.mock.calls[0][1]).toBe(picked);
-    expect(host.codeFileSaved.mock.calls[0][2]).toEqual({ languageChanged: false, isViewStale: false }); // Why: From .py to .py the language stays the same.
+    expect(ctrl.fileHandle).toBe(picked);
+    expect(host.codeFileSaved.mock.calls[0][1]).toEqual({ languageChanged: false, isViewStale: false }); // Why: From .py to .py the language stays the same.
     // Why: The chosen handle must take the place of the old one, or the next Save would write the old file.
     await ctrl.save();
     expect(access.writes.map((w) => w.handle)).toEqual([picked, picked]);
@@ -317,6 +398,18 @@ describe("CodeEditController: Save (INV-90)", () => {
     await ctrl.save();
     expect(access.calls).toEqual([]);
     expect([ctrl.isSaving(), (ctrl.document as CodeDocument).saveEncoding]).toEqual([false, null]);
+  });
+
+  it("AT-CEC-83 (INV-90 (6)(8), INV-18) should write a name that ends in .markdown in UTF-8 too, tell it, and open the file as Markdown", async () => {
+    dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\n" });
+    access = fakeFileAccess({ picker: Promise.resolve(fakeFileHandle({ name: "x.MARKDOWN" })) });
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host, new RunOneSave()), turn);
+    await open(sjis(`${A}\n`) as Uint8Array<ArrayBuffer>, { name: "a.txt" });
+    dialog.askSaveEncoding.mockResolvedValue("original");
+    await ctrl.saveAs();
+    expect(bytesOf(access.writes[0].text)).toEqual(bytesOf(utf8(`${A}\n`)));
+    expect(host.toast).toHaveBeenCalledWith(m.codeEdit.savedMarkdownUtf8);
+    expect(host.reopenAsMarkdown).toHaveBeenCalledTimes(1);
   });
 
   it("AT-CEC-21 (INV-90 (3)) should ask, before the permission, whether to save in UTF-8 characters the encoding cannot write (the encoding and the lines), and on Cancel write nothing and ask again next time (NE-31)", async () => {
@@ -826,7 +919,7 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     const viewToasts = () => [...document.querySelectorAll(".toast")].map((t) => t.textContent);
     try {
       const source = file(utf8(text), "a.js");
-      const show = () => renderer.render(source, null, () => true, text);
+      const show = () => renderer.render(source, () => true, text);
       await show();
       await open(utf8(text), { name: "a.js" });
       expect(viewToasts()).toEqual([CONFIG.codeView.colorUnavailableMsg]);
@@ -1221,9 +1314,9 @@ describe("CodeEditController: a .md name is written in UTF-8 (INV-90 (6); NE-30)
     await open(utf8("{}\n"));
     await ctrl.saveAs();
     expect(host.codeFileSaved.mock.calls[0][0].name).toBe("data.json");
-    expect(host.codeFileSaved.mock.calls[0][2]).toEqual({ languageChanged: true, isViewStale: true });
+    expect(host.codeFileSaved.mock.calls[0][1]).toEqual({ languageChanged: true, isViewStale: true });
     await ctrl.save();
-    expect(host.codeFileSaved.mock.calls[1][2]).toEqual({ languageChanged: false, isViewStale: false });
+    expect(host.codeFileSaved.mock.calls[1][1]).toEqual({ languageChanged: false, isViewStale: false });
   });
 });
 
@@ -1293,7 +1386,7 @@ describe("CodeEditController: review 1 of the save fixes (INV-108, INV-109)", ()
   it("AT-CEC-55 (INV-109) should log picker, createWritable, write and close with type=.py and no file name on Save as through the real file access", async () => {
     const lines: string[] = [];
     const picked = fakeFileHandle({ name: "picked.py" });
-    const real = new MarkdownFileAccess({ showSaveFilePicker: async () => picked }, () => ({ now: () => 0, log: (line) => lines.push(line), userAgent: "", buildDate: "2026-11-01" }));
+    const real = new LocalFileAccess({ showSaveFilePicker: async () => picked }, () => ({ now: () => 0, log: (line) => lines.push(line), userAgent: "", buildDate: "2026-11-01" }));
     ctrl = inTurn(new CodeEditController(real, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     await open(utf8("a\n"), { name: "secret.py", handle: null });
     ctrl.updateText("b\n");

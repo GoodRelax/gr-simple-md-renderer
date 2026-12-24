@@ -362,7 +362,10 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     - Diagrams have new colors, shapes and distances, and are drawn faster.
     - In a label, HTML other than `<b>`, `<i>`, `<u>`, `<s>`, `<sub>`,
       `<sup>`, `<br>` and `<a>` shows as it is written.
-    - A formula in a label (`$$x^2$$`) shows its LaTeX source.
+    - A formula (`$$x^2$$`) is drawn as shapes of the picture, in the size
+      and the color of the label, also in titles, class members, git graphs
+      and ZenUML. It is in a copied SVG and PNG, and its letters cannot be
+      selected. A wrong formula shows its source in red.
     - Text like `**bold**` in a plain label shows its `**`; it is bold in a
       label written as "`...`", in mind maps and in state diagrams.
     - An icon (`fa:fa-user`, `::icon(...)`) shows as it is written.

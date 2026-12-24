@@ -5,7 +5,7 @@ import DocumentSession from "../js/classes/DocumentSession.ts";
 import DocumentLocation from "../js/classes/DocumentLocation.ts";
 import { CONFIG } from "../js/config.ts";
 import { fakeFileAccess, fakeFileHandle, loadedMarkdown, deferred, domError } from "./helpers/fakeFs.ts";
-import type { SaveOutcome, SaveRequest } from "../js/classes/SaveDocumentAs.ts";
+import type { SaveOutcome, SaveRequest } from "../js/savingPorts.ts";
 import type { FakeFileHandle } from "./helpers/fakeFs.ts";
 
 const M = CONFIG.messages.edit;

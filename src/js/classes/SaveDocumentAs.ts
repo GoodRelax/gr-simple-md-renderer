@@ -1,49 +1,6 @@
 import DocumentLocation from "./DocumentLocation.ts";
 import { errorNameForLog } from "../textTransforms.ts";
-import type { CONFIG } from "../config.ts";
-import type DocumentSession from "./DocumentSession.ts";
-
-export type EditMessages = typeof CONFIG.messages.edit;
-
-export type OverwriteConfirmPort = {
-  confirmOverwrite: (facts: { reason: "changed" | "unreadable"; baselineTime: number | null; diskTime: number | null }) => Promise<boolean>;
-};
-
-/**
- * Spec: 5.14.7.
- * Summary: The port shall be the file access as the save and reload use cases call it (MarkdownFileAccess implements it).
- */
-export interface FileAccessPort {
-  canWriteInPlace(): boolean;
-  noteFile(fileHandle: FileSystemFileHandle | null): void;
-  getFile(fileHandle: FileSystemFileHandle): Promise<File>;
-  readFile(fileHandle: FileSystemFileHandle, check?: (file: File) => void): Promise<{ bytes: Uint8Array; lastModified: number }>;
-  writeFile(fileHandle: FileSystemFileHandle, data: string): Promise<number | null>;
-  startPermissionRequest(fileHandle: FileSystemFileHandle): Promise<string>;
-  startSavePicker(suggestedName: string): Promise<FileSystemFileHandle>;
-  startDownload(suggestedName: string, data: string): void;
-}
-
-export type SaveRequest = {
-  session: DocumentSession;
-  location: DocumentLocation;
-  bodyText: string;
-  permissionOrPicker: Promise<unknown> | null;
-  confirmer: OverwriteConfirmPort;
-};
-
-/** Summary: The type shall be the download that a toast offers when the save dialog ended with AbortError (INV-108), with isMadeUtf8 for a file read in another encoding that it writes in UTF-8. */
-export type DownloadOffer = { fileName: string; start: () => void; isMadeUtf8?: boolean };
-
-export type SaveOutcome = {
-  status: "saved" | "downloadStarted" | "canceled" | "failed";
-  documentId: number;
-  session: DocumentSession;
-  location: DocumentLocation;
-  message: string | null;
-  isMadeUtf8?: boolean;
-  downloadOffer?: DownloadOffer;
-};
+import type { EditMessages, FileAccessPort, SaveOutcome, SaveRequest } from "../savingPorts.ts";
 
 /**
  * Spec: 5.14.7, INV-24, INV-26, INV-33, INV-108.

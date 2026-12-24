@@ -237,7 +237,7 @@ describe("AT-HID-14 INV-101 (3), INV-21 Reload: Reload tells the hidden characte
     await start();
     const handle = fakeFileHandle({ name: "a.js", content: ["let a = 1;\n"], calls: access.calls });
     await drop("let a = 1;\n", "a.js", handle);
-    app.sourceFileRenderer.reload.mockImplementation(async (_isCurrent, readText = (file: File) => file.text()) => {
+    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
       await readText(await handle.getFile());
       return { fileName: "a.js", fileSize: 1, lineCount: 2, language: "javascript", updatedAtStr: "y" };
     });

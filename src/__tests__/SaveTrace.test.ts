@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import SaveTrace, { browserOf, buildDateOf, fileTypeOf, cleanMessage } from "../js/classes/SaveTrace.ts";
 
 // Spec: INV-109, AT-STR-01.
-// Why: MarkdownFileAccess writes the lines (AT-FA-12..16), and these tests pin the line itself.
+// Why: LocalFileAccess writes the lines (AT-FA-12..16), and these tests pin the line itself.
 
 afterEach(() => {
   vi.restoreAllMocks();
