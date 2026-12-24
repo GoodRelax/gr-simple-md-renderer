@@ -9,6 +9,8 @@ const CAUSED = [
   /^csp: img-src blocked http:\/\/example\.com\b/,
   // Why: Each browser also writes the violation of the policy to the console, in words of its own.
   /^console\.error: .*http:\/\/example\.com\/e2e-csp-check\.png.*Content Security Policy/s,
+  // Why: Firefox names the policy with hyphens, and before the address.
+  /^console\.error: .*Content-Security-Policy: .*\(img-src\) at http:\/\/example\.com\/e2e-csp-check\.png/s,
 ];
 
 /** Summary: The function shall make the page break the policy (img-src allows https: but not http:). */
