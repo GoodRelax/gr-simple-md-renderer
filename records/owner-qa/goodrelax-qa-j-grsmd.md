@@ -7,7 +7,7 @@ JGQA
 
 作成 2026-10-31。BOSS（[GRSMD の BOSS](#local_10cc63f3-4744-4602-81d4-22613d52baa0)）の依頼で、5 つの GQA を分野ごとの章にまとめた。各章の中身は、元の GQA の中身のまま写した（オーナーの答えも元のまま）。並べ替えたのは 2 点だけ: 回答欄を各問いの見出しのすぐ下へ移し、決まったことの表と長い一覧を章の後ろへ移した。
 
-🔄 *残 9（❓ で検索）*
+🔄 *残 2（❓ で検索）*
 
 **章の一覧**
 
@@ -42,16 +42,16 @@ JGQA
 | 初めての全体のレビュー：High の受容 | 0 | 正式版の前 | [GRSMD BOSS（10 代目）](#local_d5c09f30-5dfe-4279-a535-336e966365af) |
 | 起動役の仕様の未決事項（OPI-1〜3） | 0 | なし | [GRSMD BOSS（10 代目）](#local_d5c09f30-5dfe-4279-a535-336e966365af) |
 | 大きな JSON の編集で、画面の近くの行だけ色付け（B1 の c） | 0 | なし（実装の前に決める） | [json-viewport-color-spec](#local_c794b615-59a9-4778-b20c-fb7b8d4c1f2e) |
-| 用語集の確認（V6） | 🔄 *0* | 🔄 *なし* | [GRSMD BOSS（9 代目）](#local_c3bf868d-2670-49fc-8881-92cf94396c1e) |
+| 用語集の確認（V6） | 0 | なし | [GRSMD BOSS（9 代目）](#local_c3bf868d-2670-49fc-8881-92cf94396c1e) |
 | 技術的負債の基準線 | 0 | なし | [GRSMD BOSS（9 代目）](#local_c3bf868d-2670-49fc-8881-92cf94396c1e) |
 | PDF への出力 | 0 | なし | spec-pdf-img-enter（[GRSMD BOSS（9 代目）](#local_c3bf868d-2670-49fc-8881-92cf94396c1e) の SUB） |
 | 広い画像の縮小と拡大 | 0 | なし | spec-pdf-img-enter（[GRSMD BOSS（10 代目）](#local_d5c09f30-5dfe-4279-a535-336e966365af) が引き継ぐ） |
-| Enter の改行 | 🔄 *0* | 🔄 *なし* | spec-pdf-img-enter（[GRSMD BOSS（9 代目）](#local_c3bf868d-2670-49fc-8881-92cf94396c1e) の SUB） |
-| 正式版の前の確かめ | 🔄 *3* | 正式版の前 | [GRSMD BOSS（10 代目）](#local_d5c09f30-5dfe-4279-a535-336e966365af) |
+| Enter の改行 | 0 | なし | spec-pdf-img-enter（[GRSMD BOSS（9 代目）](#local_c3bf868d-2670-49fc-8881-92cf94396c1e) の SUB） |
+| 正式版の前の確かめ | 🔄 *0* | 🔄 *なし* | [GRSMD BOSS（10 代目）](#local_d5c09f30-5dfe-4279-a535-336e966365af) |
 | 既知の不具合の直し | 0 | 済み（KD16 の直しは正式版の前） | [GRSMD BOSS（10 代目）](#local_d5c09f30-5dfe-4279-a535-336e966365af) |
 | 本体の仕様の目的と目標 | 0 | 正式版の前 | [GRSMD BOSS（10 代目）](#local_d5c09f30-5dfe-4279-a535-336e966365af) |
 | 残りの作業の順 | 1 | なし | [GRSMD BOSS（10 代目）](#local_d5c09f30-5dfe-4279-a535-336e966365af)（案は [GRSMD PMO（3 代目）](#local_6dfa80c3-7260-46a6-8391-e3c9125ba06c)） |
-| 🔄 *トークンを節約する仕組み* | 🔄 *4* | 🔄 *試しの前後* | 🔄 *[GRSMD BOSS（10 代目）](#local_d5c09f30-5dfe-4279-a535-336e966365af)* |
+| トークンを節約する仕組み | 🔄 *0* | 🔄 *なし* | [GRSMD BOSS（10 代目）](#local_d5c09f30-5dfe-4279-a535-336e966365af) |
 テストは JGQA2（`C:\GitHub\gr-simple-md-renderer\temp\qa\goodrelax-qa-j2-tests.md`）にある。
 
 **書き込みの決まり（SUB が守る）**
@@ -654,8 +654,8 @@ TypeScript の移し方 (PT-3、オーナーの問い 「最終的に.ts にし�
 | GL6-2 「settled」の日本語の見出しを、どれにするか | a。読み込み終了。やさしい語。失敗を含んでも嘘にならない | オーナーの答え 2026-12-22「a」 |
 | GL11 用語の 8 つの決め事 | 1: a 鍵はそのまま。2: b 部品の名 16 個は用語集に残す。3: a「初期状態 / Initial State」。4: a 用語集を Hidden Character に。5: 箱の全体は「検索ボックス」、字を打つ欄は「検索欄」。6: Indent の訳は「インデント」。7:「上部入力欄 / Top Box」と「上部バー / Top Bar」。8: a ヘルプを画面の字にそろえる | オーナーの答え 2026-12-24（表の中の ★。「★残せ コンポーネントは仕様書に何度も出てくるだろ？」「★検索ボックス /検索欄とせよ。」「★Indent の訳はインデントにしろ。」「★上部の入力欄ではなく、上部入力欄 とせえよ。」） |
 | GL12 残りの語の表 | a。表のまま確定。最後の「起動役の語」20 個は推奨のとおり | オーナーの答え 2026-12-24「a  一番下のは推奨通り。」 |
-| 🔄 *問 GL13: 用語集の 2 語* | 🔄 *`MermaidDrawer` と `data-last-modified` でよい* | 🔄 *a JGQA 2026-12-25* |
-| 🔄 *問 NM1: 分け直しで出来る部品 12 個の名* | 🔄 *12 個とも案の名（`MarkdownBody`、`RenderQueue`、`KeepReadingPlace`、`EditMarkdownBody`、`DrawDiagrams`、`RenderDocument`、`RedrawWithLibraries`、`SwitchViewKind`、`ChangeTheme`、`WriteDocumentFile`、`SaveMarkdownDocument`、`HoldMarkdownDocument`）* | 🔄 *a JGQA 2026-12-25* |
+| 問 GL13: 用語集の 2 語 | `MermaidDrawer` と `data-last-modified` でよい | a JGQA 2026-12-25 |
+| 問 NM1: 分け直しで出来る部品 12 個の名 | 12 個とも案の名（`MarkdownBody`、`RenderQueue`、`KeepReadingPlace`、`EditMarkdownBody`、`DrawDiagrams`、`RenderDocument`、`RedrawWithLibraries`、`SwitchViewKind`、`ChangeTheme`、`WriteDocumentFile`、`SaveMarkdownDocument`、`HoldMarkdownDocument`） | a JGQA 2026-12-25 |
 
 ### [debt-base] 技術的負債の基準線
 
@@ -708,8 +708,8 @@ TypeScript の移し方 (PT-3、オーナーの問い 「最終的に.ts にし�
 | EB1-2 表のセルのキーを、オーナーの案にどう足すか | a。オーナーの案に、Shift+Enter もセルの中の改行として足す。今の手癖（Shift+Enter で改行）が壊れず、押して何も起きないキーが無い。原文は仕様の下書き（INV-118）のまま: セルの文字の間の Enter で `<br>`、行の末尾の Enter で新しい行。原文の Ctrl+Enter は GRSMD が割り当てない | オーナーの答え 2026-12-22「a」 |
 | EB1-4 原文と修飾キー | Alt+Enter は使わない。原文（表の原文、```` ```mermaid ```` などのコード）は、テキストエディターと同じにする: 表の原文の Enter は普通の改行、Shift+Enter は `<br>`（公開中の版と同じ動き）。コードは Enter も Shift+Enter も改行。セル内の文は前の決定のまま（Enter と Shift+Enter はセルの中の改行、Ctrl+Enter は下のセル）。残りは問 EB1-5 | オーナーの答え 2026-12-24「Alt+Enterは止めよう。  レアすぎる。  原文はEnterで普通の改行、Shift+Enterで<br>としたら？ 原文ってテキストエディタみたいなもんだろ？ その動作に合わせる。 Shift+Enterは薄い改行  Enterマークではなく、↓　マークの改行ってイメージがある。 再考せよ。」 |
 | EB1-5 改行のキー（最後の形） | 通常の文: Enter は画面でも改行（原文は行末に空白 2 つ）、Shift+Enter は原文だけの改行（空白 2 つを付けない）、Ctrl+Enter は決めない。原文の表: Enter は普通の改行、Shift+Enter は `<br>`、Ctrl+Enter は下のセルへ。原文のコード: Enter も Shift+Enter も改行、Ctrl+Enter は使わない。セル内の文（見たまま）: Enter と Shift+Enter はセルの中の改行、Ctrl+Enter は下のセルへ。作り始めた | オーナーの答え 2026-12-24（表の中の ★。「★原文はダブルスペース改行」「★原文はダブルスペースなし改行」「★下のセルへ」「★使わない」） |
-| 🔄 *問 HE1: ヘルプの短い一覧の Enter の 1 行* | 🔄 *残す* | 🔄 *a JGQA 2026-12-25* |
-| 🔄 *問 LK1: リンクの字を全部選んで貼り付けた時* | 🔄 *リンクを外す* | 🔄 *a JGQA 2026-12-25* |
+| 問 HE1: ヘルプの短い一覧の Enter の 1 行 | 残す | a JGQA 2026-12-25 |
+| 問 LK1: リンクの字を全部選んで貼り付けた時 | リンクを外す | a JGQA 2026-12-25 |
 
 ### [release-gate] 正式版の前の確かめ
 
@@ -725,17 +725,20 @@ TypeScript の移し方 (PT-3、オーナーの問い 「最終的に.ts にし�
 | MM13-3 図の中の数式 | 数式の書き方を文字のまま出す形は、許さない。正式版までに、数式として描くように直す。描き方の案を今くらべていて、絵を付けた 1 枚で別に説明する | オーナーの答え 2026-12-24「図の箱に `$$x^2$$` という文字が見えることは、許容しない。 読めない文字を出してどうするの？ 不具合にしか見えないだろ？ 都合をユーザーに押し付けるなよ。並行して 別案を考えろ。 リリースするときは直せ。 細かい話は別途説明しろ。」 |
 | FW1 操作が途中で失敗した時の文 | a。4 つの場面に同じ 1 文 `Couldn't do that. Your text is kept.` を出す | オーナーの答え 2026-12-24「a」 |
 | FW2 PDF の準備が失敗した時 | 同じ失敗の文を出す。文は仮で、言い方は問 FW3 | オーナーの答え 2026-12-24（チャット）「失敗の文も出せ 失敗の文は なんか変 Fail... って感じじゃない？ 仮で今のまま進めろ、並行して文を再提案しろ。」 |
-| 🔄 *問 FW3: 失敗した時の文の形* | 🔄 *`<Operation> failed. <State or recovery guidance>.` に統一する。否定文を避け、失敗した処理を先頭に置く。文書の字が残る時は `Your text is safe.` を付ける（残る事を確かめた時だけ）。今ある文もこの形に直す（一覧は問 FW3-2）。5 つの新しい文は、オーナーの書いた文のとおり* | 🔄 *c と自由記述欄 JGQA 2026-12-25* |
-| 🔄 *問 DEP1: 外の部品の弱点の確認* | 🔄 *正式版を出す前だけ調べる。GitHub の自動の確認は足さない* | 🔄 *b JGQA 2026-12-25* |
-| 🔄 *問 POC1: 試作のフォルダ `poc/`* | 🔄 *消す* | 🔄 *a JGQA 2026-12-25* |
-| 🔄 *問 RL1: 読み直しをやめた時* | 🔄 *`Reload stopped: the document changed.` で知らせる* | 🔄 *a JGQA 2026-12-25* |
-| 🔄 *問 FL1: 大きすぎる数式と図を断る時の文* | 🔄 *案の 5 つの文* | 🔄 *a JGQA 2026-12-25* |
-| 🔄 *問 BT1: ベータ版のページ* | 🔄 *正式版を出すたびに、同じ中身で作り直す* | 🔄 *a JGQA 2026-12-25* |
-| 🔄 *問 UN1: 一度も保存していない文書の表示* | 🔄 *`untitled.md - not saved`* | 🔄 *a JGQA 2026-12-25* |
-| 🔄 *問 ST1: 上部入力欄に手で打った文を捨てる前* | 🔄 *編集中の文書と同じ確認を出す* | 🔄 *a JGQA 2026-12-25* |
-| 🔄 *問 EN2: 読めない字を含む文書を上書きする前* | 🔄 *1 度だけ聞く。文の言い方は問 FW3-2 でそろえる* | 🔄 *a JGQA 2026-12-25* |
-| 🔄 *問 MF1: 図の中の `$` 1 つの数式* | 🔄 *描かない。`$$` だけを描く* | 🔄 *a JGQA 2026-12-25* |
-| 🔄 *問 TB1: Tab キーで進む順* | 🔄 *新しい順（上のボタン → 右端の列 → 文書）のまま* | 🔄 *a JGQA 2026-12-25* |
+| 問 FW3: 失敗した時の文の形 | `<Operation> failed. <State or recovery guidance>.` に統一する。否定文を避け、失敗した処理を先頭に置く。文書の字が残る時は `Your text is safe.` を付ける（残る事を確かめた時だけ）。今ある文もこの形に直す（一覧は問 FW3-2）。5 つの新しい文は、オーナーの書いた文のとおり | c と自由記述欄 JGQA 2026-12-25 |
+| 問 DEP1: 外の部品の弱点の確認 | 正式版を出す前だけ調べる。GitHub の自動の確認は足さない | b JGQA 2026-12-25 |
+| 問 POC1: 試作のフォルダ `poc/` | 消す | a JGQA 2026-12-25 |
+| 問 RL1: 読み直しをやめた時 | `Reload stopped: the document changed.` で知らせる | a JGQA 2026-12-25 |
+| 問 FL1: 大きすぎる数式と図を断る時の文 | 案の 5 つの文 | a JGQA 2026-12-25 |
+| 問 BT1: ベータ版のページ | 正式版を出すたびに、同じ中身で作り直す | a JGQA 2026-12-25 |
+| 問 UN1: 一度も保存していない文書の表示 | `untitled.md - not saved` | a JGQA 2026-12-25 |
+| 問 ST1: 上部入力欄に手で打った文を捨てる前 | 編集中の文書と同じ確認を出す | a JGQA 2026-12-25 |
+| 問 EN2: 読めない字を含む文書を上書きする前 | 1 度だけ聞く。文の言い方は問 FW3-2 でそろえる | a JGQA 2026-12-25 |
+| 問 MF1: 図の中の `$` 1 つの数式 | 描かない。`$$` だけを描く | a JGQA 2026-12-25 |
+| 問 TB1: Tab キーで進む順 | 新しい順（上のボタン → 右端の列 → 文書）のまま | a JGQA 2026-12-25 |
+| 🔄 *問 FW3-2: 今ある失敗の文 23 個* | 🔄 *案の表のとおり `<Operation> failed.` の形に直す（例: `Save failed. Your changes are safe.`）。失敗ではなく断る文（`You can't paste a link here.` など）は今のまま* | 🔄 *a JGQA 2026-12-25* |
+| 🔄 *問 EN1・EN1-2: UTF-8 でない Markdown の開き方* | 🔄 *コードのファイルと同じ窓で文字コードを選んで開く。保存は UTF-8 になり、そう知らせる* | 🔄 *a JGQA 2026-12-25* |
+| 🔄 *問 EN3・EN3-2: 文字コードの窓の Windows-1252* | 🔄 *正式版の前に足す。ほかの文字コードで読めない時だけ勧める* | 🔄 *a JGQA 2026-12-25* |
 
 ### [known-defects] 既知の不具合の直し
 
@@ -786,12 +789,16 @@ TypeScript の移し方 (PT-3、オーナーの問い 「最終的に.ts にし�
 | 公開版の応急の修正 | 後回しにする | オーナーの答え 2026-12-24「公開版は後回し。」（チャット） |
 | 問 DB2: 大きな部品 3 つの分け直し | 正式版の前にする（保存の手順、描く順を決める部品、今の文書を持つ部品）。UAT は 12-26（土）09:15 ごろになる | チャット 2026-12-25 |
 
-### [token-save] 🔄 *トークンを節約する仕組み*
+### [token-save] トークンを節約する仕組み
 
-| 🔄 *問* | 🔄 *決まったこと* | 🔄 *裁定* |
+| 問 | 決まったこと | 裁定 |
 |:---|:---|:---|
-| 🔄 *作業者の回し方* | 🔄 *作業者は使い切りにする。設計・試験・解析・直しを別の人に分け、文書で渡す。速さの試験は 1 人ずつ、機能の試験は並列。待つ仕事と、オーナーが話す仕事はセッション* | 🔄 *「基本、提案通り。」チャット 2026-12-25* |
-| 🔄 *出社と就寝の前* | 🔄 *オーナー待ちになるセッションは、仕事の区切りで引き継ぎを書いて終える（原則）* | 🔄 *チャット 2026-12-25* |
+| 作業者の回し方 | 作業者は使い切りにする。設計・試験・解析・直しを別の人に分け、文書で渡す。速さの試験は 1 人ずつ、機能の試験は並列。待つ仕事と、オーナーが話す仕事はセッション | 「基本、提案通り。」チャット 2026-12-25 |
+| 出社と就寝の前 | オーナー待ちになるセッションは、仕事の区切りで引き継ぎを書いて終える（原則） | チャット 2026-12-25 |
+| 🔄 *問 TK1: 合否を機械で判定できる試験* | 🔄 *テスターを立てず、道具だけで流す。OK でない件がある時だけ、解析の担当を立てる* | 🔄 *a JGQA 2026-12-25* |
+| 🔄 *問 TK2: 出社と就寝の合図* | 🔄 *オーナーが BOSSBOSS に「出社する」か「寝る」と書く。BOSSBOSS が各 BOSS に伝える* | 🔄 *a JGQA 2026-12-25* |
+| 🔄 *問 TK3: PC の時間の分け方* | 🔄 *ふだんは機能の試験（毎回の許可は要らない）。速さの試験は、オーナーが PC を使わない時に、BOSSBOSS が 1 式ずつ許可する* | 🔄 *a JGQA 2026-12-25* |
+| 🔄 *問 TK5: ほかのチームへ広げる時* | 🔄 *試しの 1 周が通ったら、すぐ。GRS と GRWB も試用の扱いにする* | 🔄 *b「みんなでトライアルした方が問題が早く見つかってトークンを減らせる。」JGQA 2026-12-25* |
 
 ---
 
@@ -985,9 +992,9 @@ guard（`tools/handover_guard/`）は、セッションの文脈の使用率を�
 
 問 VC1〜VC4 は決まりました。決定は上の表へ移しました。
 
-### [v6-glossary] 🔄 *用語集の確認（V6） ✅*
+### [v6-glossary] 用語集の確認（V6） ✅
 
-🔄 *問 GL13・NM1 は決まりました。決定は上の表へ移しました。*
+問 GL13・NM1 は決まりました。決定は上の表へ移しました。
 
 ### [debt-base] 技術的負債の基準線 ✅
 
@@ -1001,80 +1008,13 @@ guard（`tools/handover_guard/`）は、セッションの文脈の使用率を�
 
 問 IF1〜IF3 は決まりました。決定は上の表へ移しました。
 
-### [enter-br] 🔄 *Enter の改行 ✅*
+### [enter-br] Enter の改行 ✅
 
-🔄 *問 HE1・LK1 は決まりました。決定は上の表へ移しました。*
+問 HE1・LK1 は決まりました。決定は上の表へ移しました。
 
-### [release-gate] 🔄 *正式版の前の確かめ（❓ 3）*
+### [release-gate] 🔄 *正式版の前の確かめ ✅*
 
-- 担当: [GRSMD BOSS（10 代目）](#local_d5c09f30-5dfe-4279-a535-336e966365af)
-
-#### 🔄 *❓ 問 FW3-2. 今ある失敗の文を、次のように直してよいか*
-
-🔄 *あなたの方針（`<Operation> failed.` を先頭に、否定文を避ける）を、今ある失敗の文 23 個に当てた。あなたが書いた新しい 5 つの文は、そのまま使う。*
-
-| 🔄 *場面* | 🔄 *今の文* | 🔄 *新しい文* |
-|:---|:---|:---|
-| 🔄 *保存* | 🔄 *Couldn't save. Your changes are kept.* | 🔄 *Save failed. Your changes are safe.* |
-| 🔄 *保存を断られた* | 🔄 *Save not allowed. Your changes are kept.* | 🔄 *Save failed. Writing to this file was blocked. Your changes are safe.* |
-| 🔄 *保存先が無い* | 🔄 *Couldn't find the file. Use Save as.* | 🔄 *Save failed. The file is gone. Use Save as.* |
-| 🔄 *保存が始まらない* | 🔄 *Save couldn't start. Press Save again.* | 🔄 *Starting the save failed. Press Save again.* |
-| 🔄 *保存の前の確かめ（題）* | 🔄 *GRSMD can't check this file* | 🔄 *File check failed* |
-| 🔄 *保存の前の確かめ（文）* | 🔄 *GRSMD can't read the file now, so it can't tell if another app changed it. If you overwrite it, you may lose changes.* | 🔄 *Reading the file failed. Another app may have changed it. If you overwrite it, you may lose changes.* |
-| 🔄 *読めない字の上書き（EN2）* | 🔄 *Some characters of this file couldn't be read. Saving replaces them for good. Save anyway?* | 🔄 *Reading some characters of this file failed. Saving replaces them for good. Save anyway?* |
-| 🔄 *読み直し* | 🔄 *Couldn't reload the file.* | 🔄 *Reload failed.* |
-| 🔄 *ファイルを開く* | 🔄 *Couldn't read this file.* | 🔄 *Reading the file failed.* |
-| 🔄 *Markdown を読む* | 🔄 *Couldn't read this Markdown: …* | 🔄 *Reading this Markdown failed: …* |
-| 🔄 *編集の後の表示* | 🔄 *Couldn't show the change. Save the file.* | 🔄 *Displaying the change failed. Save the file.* |
-| 🔄 *コピー* | 🔄 *Couldn't copy. Select the text and press Ctrl+C (Mac: Cmd+C).* | 🔄 *Copy failed. Select the text and press Ctrl+C (Mac: Cmd+C).* |
-| 🔄 *図のコピーのボタン* | 🔄 *Failed* | 🔄 *Copy failed* |
-| 🔄 *ブロックのコピー* | 🔄 *Couldn't copy the blocks.* | 🔄 *Copying the blocks failed.* |
-| 🔄 *ブロックの切り取り* | 🔄 *Couldn't cut the blocks. Nothing was deleted.* | 🔄 *Cutting the blocks failed. Your blocks are safe.* |
-| 🔄 *リンクの貼り付け* | 🔄 *Couldn't find a copied link.* | 🔄 *Pasting a link failed. Copy a link first.* |
-| 🔄 *JSON の折りたたみ* | 🔄 *This JSON can't be read, so it wasn't folded.* | 🔄 *Folding failed. This JSON has an error.* |
-| 🔄 *図の部品* | 🔄 *The diagram library could not be loaded.* | 🔄 *Loading the diagram library failed.* |
-| 🔄 *図を描く* | 🔄 *This diagram could not be drawn.* | 🔄 *Drawing this diagram failed.* |
-| 🔄 *辞書* | 🔄 *The dictionary could not be loaded.* | 🔄 *Loading the dictionary failed.* |
-| 🔄 *PlantUML の準備* | 🔄 *Couldn't prepare this PlantUML diagram.* | 🔄 *Preparing this PlantUML diagram failed.* |
-| 🔄 *PlantUML の受け取り* | 🔄 *Couldn't get the diagram from the PlantUML server.* | 🔄 *Getting the diagram from the PlantUML server failed.* |
-| 🔄 *PlantUML の時間切れ* | 🔄 *The PlantUML server didn't answer in … seconds.* | 🔄 *The PlantUML request timed out after … seconds.* |
-
-🔄 *失敗ではなく「ここではできない」と断る文（`You can't paste a link here.` など）は、処理を試みていないので、この一覧に入れていない。*
-
-| 選択 | 内容 |
-|:---|:---|
-| 🔄 ***a（推奨）この表のとおり*** | 🔄 *失敗の文が全部同じ形になる。断る文は今のまま* |
-| 🔄 *b 断る文も直す* | 🔄 *断る文（約 10 個）の案を、次の回で出す* |
-| 🔄 *c 一部を変える* | 🔄 *変える文を書く* |
-
-回答:
-
-#### 🔄 *❓ 問 EN1-2. 古い文字コードの Markdown の開き方は、a のままでよいか*
-
-- 🔄 ***UTF-8 は決まりか:** 決まりではない。Markdown の書き方の標準（CommonMark）は「文字コードは決めない」と書いている。JSON とは違う。実際には UTF-8 がほとんどである（推測）。*
-- 🔄 ***日本語版 Windows の既定:** Windows 全体の古い既定は、今も Shift_JIS である（この PC も 932 = Shift_JIS）。全体を UTF-8 にする設定は、まだベータ版の扱いである。メモ帳で新しく作るファイルは、Windows 10 の途中の版から UTF-8 になった。*
-- 🔄 ***昔の Shift_JIS のファイル:** 今の公開版は、化けた字で開き、保存すると元の字が失われる。a なら、窓が「Shift_JIS」を選んだ形で出て、押すと正しい字で開く。何もしなければ、元のファイルは変わらない。[Save] すると UTF-8 に変わり、そう知らせる。*
-
-| 選択 | 内容 |
-|:---|:---|
-| 🔄 ***a（推奨）窓で選んで開き、保存は UTF-8*** | 🔄 *もう作ってある。UTF-8 に変わったファイルは、古い道具では化けて見えることがある* |
-| 🔄 *b a に加えて、元の文字コードのまま保存する選び方を、正式版の後に足す* | 🔄 *古い道具でも読める。Shift_JIS に無い字（絵文字など）がある時は、保存できない事を知らせる作業が増える* |
-| 🔄 *c 開かずに断る* | 🔄 *昔のファイルは、GRSMD では開けない* |
-
-回答:
-
-#### 🔄 *❓ 問 EN3-2. Windows-1252 を、正式版の前に足してよいか*
-
-- 🔄 ***Windows 8 でも使っているか:** 使っている。英語と西ヨーロッパの Windows では、8 でも今でも、古い形の文字の既定は Windows-1252 である。*
-- 🔄 ***大きさ:** 1 kB も増えない見込みである（推測）。変換の表はブラウザが持っているので、GRSMD に入れる物は選択肢の名前と判定だけになる。*
-- 🔄 ***難しさ:** 小さい作業である。気をつける点は 1 つ: Windows-1252 はどんなファイルも「読めた」ことになるので、自動では勧めず、ほかの文字コードで読めない時だけ勧める。*
-
-| 選択 | 内容 |
-|:---|:---|
-| 🔄 ***a（推奨）正式版の前に足す*** | 🔄 *`’` や `é` を含む古い英語のファイルが、正しい字で開く* |
-| 🔄 *b 正式版の後に足す* | 🔄 *正式版の作業が少し減る* |
-
-回答:
+🔄 *問 FW3-2・EN1-2・EN3-2 は決まりました。決定は上の表へ移しました。*
 
 ### [known-defects] 既知の不具合の直し ✅
 
@@ -1118,49 +1058,9 @@ guard（`tools/handover_guard/`）は、セッションの文脈の使用率を�
 
 回答: （オーナー「後で考える。」2026-12-24。急がない）
 
-### [token-save] 🔄 *トークンを節約する仕組み（❓ 4）*
+### [token-save] 🔄 *トークンを節約する仕組み ✅*
 
-- 🔄 *担当: [GRSMD BOSS（10 代目）](#local_d5c09f30-5dfe-4279-a535-336e966365af)*
-
-#### 🔄 *❓ 問 TK1. 答えを機械で判定できる試験は、テスターを立てずに道具だけで流すか*
-
-🔄 *あなたの案では、どの試験もテスター（Sonnet）が流す。ところが、合否を機械で判定できる試験（ほとんどの単体試験とブラウザの試験）では、テスターは命令を 1 つ流して待つだけになる。1 人を始めるだけで、約 6 万トークンを使う。道具はトークンを使わずに待てる。*
-
-
-| 🔄 *選択* | 🔄 *内容* |
-|:---|:---|
-| 🔄 ***a（推奨）道具だけで流す*** | 🔄 *BOSS が道具で 1 式を流す。全部 OK なら終わり。OK でない件がある時だけ、解析の担当を立てる。テスターは、目で見る試験と、操作が要る試験だけに使う* |
-| 🔄 *b どの試験もテスターが流す* | 🔄 *あなたの案のとおり。1 式ごとに約 6 万トークン多い* |
-
-回答:
-
-#### 🔄 *❓ 問 TK2. 出社と就寝の合図を、どうするか*
-
-| 🔄 *選択* | 🔄 *内容* |
-|:---|:---|
-| 🔄 ***a（推奨）言葉で合図する*** | 🔄 *あなたが BOSSBOSS に「出社する」か「寝る」と書く。BOSSBOSS が各 BOSS に伝える。合図が無い日に備え、セッションはあなたに問いを出すたびに、引き継ぎを新しくする* |
-| 🔄 *b 時刻を決める* | 🔄 *毎日決まった時刻に終える。時刻を書く* |
-
-回答:
-
-#### 🔄 *❓ 問 TK3. PC の時間を、速さの試験と機能の試験にどう分けるか*
-
-| 🔄 *選択* | 🔄 *内容* |
-|:---|:---|
-| 🔄 ***a（推奨）ふだんは機能、あなたが使わない時に速さ*** | 🔄 *機能の試験は、毎回の許可を省く。速さの試験は出社中と就寝中に置き、BOSSBOSS が 1 式ずつ許可する* |
-| 🔄 *b どちらも 1 式ずつ許可する* | 🔄 *分け方は細かく決められる。許可を待つ時間が増える* |
-
-回答:
-
-#### 🔄 *❓ 問 TK5. ほかのチーム（GRS、GRWB など）には、いつ広げるか*
-
-| 🔄 *選択* | 🔄 *内容* |
-|:---|:---|
-| 🔄 ***a（推奨）GRSMD で 1 週間使ってから*** | 🔄 *減った量を見てから、BOSSBOSS と K チーム（gr-handover）に渡す* |
-| 🔄 *b 試しの 1 周が通ったら、すぐ* | 🔄 *早く減る。仕組みの誤りも、全部のチームに広がる* |
-
-回答:
-
+🔄 *問 TK1・TK2・TK3・TK5 は決まりました。決定は上の表へ移しました。*
 
 ## ❓ 自由記述欄
 
