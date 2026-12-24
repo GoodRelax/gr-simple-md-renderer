@@ -942,8 +942,12 @@ export default class UIController {
    * @purity non-pure
    */
   onCodeViewRecolored(metadata: CodeViewMeta) {
-    this.chrome.showCodeFileInfo(metadata);
-    this.documentFind?.refresh(); // Spec: INV-80 (4).
+    // Why: The code view waits for highlight.js before it tells this, so no turn of the queue runs any more.
+    /** @purity non-pure */
+    this.turn.run(() => {
+      this.chrome.showCodeFileInfo(metadata);
+      this.documentFind?.refresh(); // Spec: INV-80 (4).
+    });
   }
 
   /**

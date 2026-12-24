@@ -90,7 +90,6 @@ export default class DocumentSaving {
    */
   takeEditsIn(): Promise<boolean> {
     const steps = this._saveSteps();
-    if (!steps.confirmStart()) return Promise.resolve(false);
     /** @purity non-pure */
     return new Promise((settle, refuse) => {
       /** @purity non-pure */
@@ -98,7 +97,12 @@ export default class DocumentSaving {
         refuse(error);
         return true;
       };
-      this.parts.turn.run(() => steps.commitEdits(() => settle(true), fail));
+      // Why: The question comes inside the turn too, because its answer can put the text of the document back into #editor, which queues work.
+      /** @purity non-pure */
+      this.parts.turn.run(() => {
+        if (steps.confirmStart()) steps.commitEdits(() => settle(true), fail);
+        else settle(false);
+      });
     });
   }
 
