@@ -72,7 +72,7 @@ export default class DocumentOpening {
     this._lastOpening = 0; // Summary: The field shall hold the number of the last opening that began (INV-21 (16)).
     this._shownOpening = 0; // Summary: The field shall hold the number of the opening whose document is there.
     this._questions = new Map(); // Summary: The field shall hold the end of the opening of each dropped file that may ask how to read it, by its number (INV-21 (16)).
-    this._chosenTheme = null; // Summary: The field shall hold the theme pressed last since [Clear], a new object for each press, or null (11-m).
+    this._chosenTheme = null; // Summary: The field shall hold the theme pressed last, a new object for each press, or null (11-m).
   }
 
   /**
@@ -265,7 +265,6 @@ export default class DocumentOpening {
    */
   clearDocument() {
     if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
-    this._chosenTheme = null; // Why: When this [Clear] fails and keeps the document, a file that is still read opens after it, and then in the theme of the system, not in the one pressed before the [Clear].
     this._resetToUnrendered();
   }
 

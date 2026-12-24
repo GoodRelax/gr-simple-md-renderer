@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 
 vi.mock("../js/utils.ts", async () => {
   const actual = await vi.importActual("../js/utils.ts");
@@ -143,6 +143,19 @@ describe("AT-UI-146 what the user asked for last stays, also when a file dropped
     expect(app.documents.hasSession()).toBe(false);
     await slow.finish();
     expect(app.orchestrator.getBody()).toBe("# Slow\n");
+  });
+
+  it("AT-UI-146g (11-m) should open the slow file in the theme pressed for it when a [Clear] after that failed and kept the document", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const slow = dropSlow("slow.md", utf8("# Slow\n"));
+    keydown(document.body, "l");
+    onTestFinished(() => void vi.unstubAllGlobals());
+    vi.stubGlobal("matchMedia", () => { throw new Error("mistake in the program"); });
+    app.elements.clearBtn.click();
+    await settle();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    await slow.finish();
+    expect([app.orchestrator.getBody(), app.state.currentThemeState]).toEqual(["# Slow\n", "light"]);
   });
 
   it("AT-UI-146f should open two files in the order of the drops when the first arrives first", async () => {
