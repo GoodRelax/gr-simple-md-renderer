@@ -53,6 +53,17 @@ describe("LocalFileAccess (Adapter: local file read/write, no network)", () => {
     expect(CONFIG.messages.edit.saveFileType).toBe("Markdown");
   });
 
+  it.each<[string, () => Promise<boolean>, boolean]>([
+    ["true for two handles of one file", () => Promise.resolve(true), true],
+    ["false for two files", () => Promise.resolve(false), false],
+    ["false when the browser cannot tell", () => Promise.reject(domError("NotFoundError")), false],
+  ])("AT-FA-21 (INV-137 (4)) should answer isSameFile %s", async (_name, isSameEntry, expected) => {
+    const other = fakeFileHandle();
+    const one = { ...fakeFileHandle(), isSameEntry: vi.fn(isSameEntry) } as unknown as FileSystemFileHandle;
+    expect(await new LocalFileAccess(window).isSameFile(one, other)).toBe(expected);
+    expect(one.isSameEntry).toHaveBeenCalledWith(other);
+  });
+
   it("AT-FA-09 should start the save dialog in the folder of the last file noted or chosen in this tab, by the browser's id otherwise, and store nothing (INV-79)", async () => {
     let picked = 0;
     const picker = vi.fn((_options?: SaveFilePickerOptions) => Promise.resolve(fakeFileHandle({ name: `picked${++picked}.md` })));

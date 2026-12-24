@@ -604,6 +604,36 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect(base()).toEqual([handle, bytesOf(utf8("other\n"))]);
   });
 
+  it("AT-CEC-88a (INV-137 (4)) should ask nothing at the next save when Save as wrote the document's own file, for which the dialog gives another handle, and the new base then threw", async () => {
+    const { doc, handle } = await open(utf8("a\n"));
+    const own = { ...handle } as FakeFileHandle;
+    vi.spyOn(access, "startSavePicker").mockResolvedValue(own);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(Object.getPrototypeOf(doc) as CodeDocument, "withSaved").mockImplementationOnce(() => {
+      throw new RangeError("the text of the document");
+    });
+    ctrl.updateText("b\n");
+    await ctrl.saveAs();
+    expect([ctrl.diskCheckTarget()?.fileHandle, bytesOf(ctrl.diskCheckTarget()?.baselineBytes ?? null)]).toEqual([handle, bytesOf(utf8("b\n"))]);
+    await ctrl.save();
+    expect([access.writes.map((write) => write.handle), host.confirmOverwrite.mock.calls.length]).toEqual([[own, handle], 0]);
+  });
+
+  it("AT-CEC-88b (INV-137 (4)) should leave the base of a document alone that is opened while Save as finds out whether it writes the own file of the one before", async () => {
+    const { handle } = await open(utf8("a\n"));
+    const answer = deferred<boolean>();
+    vi.spyOn(access, "startSavePicker").mockResolvedValue({ ...handle } as FakeFileHandle);
+    const isSameFile = vi.spyOn(access, "isSameFile").mockReturnValue(answer.promise);
+    ctrl.updateText("b\n");
+    const saving = ctrl.saveAs();
+    await vi.waitFor(() => expect(isSameFile).toHaveBeenCalledTimes(1));
+    const other = await open(utf8("c\n"), { name: "c.py" });
+    answer.resolve(true);
+    await saving;
+    expect([ctrl.diskCheckTarget()?.fileHandle, bytesOf(ctrl.diskCheckTarget()?.baselineBytes ?? null)]).toEqual([other.handle, bytesOf(utf8("c\n"))]);
+    expect(ctrl.isDirty()).toBe(false);
+  });
+
   it("AT-CEC-80 (11-e) should log an error after the write with the number of the document that was saved, also when another one is open by then", async () => {
     const permission = deferred<string>();
     access = fakeFileAccess({ permission: permission.promise });

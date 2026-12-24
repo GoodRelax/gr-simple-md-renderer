@@ -123,6 +123,17 @@ type UnfollowedWrite = { generation: number; fileHandle: FileSystemFileHandle; b
 /** Summary: The type shall hold what a file held when it was last read or written here: its bytes and its time, or null for what is not known. */
 type DiskBase = { baselineBytes: Uint8Array | null; baselineTime: number | null };
 
+type RememberedEncoding = "original" | "utf-8" | null;
+
+/** Summary: The type shall hold what a save takes of the document before its first wait. */
+type SavedSource = { doc: CodeDocument; text: string; name: string; ownFile: FileSystemFileHandle | null; diskBase: DiskBase; generation: number };
+
+/** Summary: The type shall hold the bytes to write, the encoding that was chosen for them (a .md name is written in UTF-8 all the same), and the answer to remember. */
+type SavedContent = { encoded: EncodedText; chosen: string; remember: RememberedEncoding };
+
+/** Summary: The type shall hold what a save wrote and where, and whether that is the file that the document had before. */
+type WrittenCode = { fileHandle: FileSystemFileHandle; isOwnFile: boolean; savedName: string; encoded: EncodedText; lastModified: number | null };
+
 /** @purity pure */
 function extensionOf(name: string): string {
   const dot = name.lastIndexOf(".");
@@ -860,85 +871,110 @@ export default class CodeEditController {
   /**
    * Spec: INV-33, INV-108.
    * Summary: The method shall run synchronously up to the start of the permission request, the save dialog or the download, unless it asks about characters the chosen encoding cannot write.
-   * Summary: When the encoding cannot write some characters, the method shall ask whether to write in UTF-8 instead (the press of that button then starts the request, the dialog or the download), and write nothing otherwise (NE-31).
-   * Summary: A .md name shall be written in UTF-8, known after the save dialog for Save as (NE-30).
-   * Why: Save's answer to the encoding question is remembered only once the file is written in it, or its download started (NE-24, L20), so a save stopped or canceled asks again.
-   * Summary: When the save dialog ends with AbortError, the method shall offer the encoded bytes as a download, which remembers nothing.
    * Summary: The method shall take the document, its text, its file and what that file held (INV-111) once, before the first wait.
    * Why: The user can open, reload or close a document during a wait, and the base of another document would let this save overwrite, without a question, what another app wrote.
+   * Why: Save's answer to the encoding question is remembered only once the file is written in it, or its download started (NE-24, L20), so a save stopped or canceled asks again.
    * @purity non-pure
    * @param w.generation - of the document the save started from
    * @param w.remember - Save asked: the answer to remember
    * @returns how the save ended, after its toast
    */
-  async _write(
-    { isSaveAs, encoding: asked, generation, remember: answer }: { isSaveAs: boolean; encoding: string; generation: number; remember: "original" | "utf-8" | null },
-  ): Promise<CodeSaveEnd> {
+  async _write({ isSaveAs, encoding: chosen, generation, remember }: { isSaveAs: boolean; encoding: string; generation: number; remember: RememberedEncoding }): Promise<CodeSaveEnd> {
     this._takeEditedText(); // Spec: INV-137 (3).
     const doc = this._document as CodeDocument;
-    const text = this.currentText();
-    const access = this._fileAccess;
-    const name = doc.fileName;
-    const ownFile = this.fileHandle;
-    const diskBase = this._diskBase();
-    const download = !access.canWriteInPlace();
-    const inPlace = !download && !isSaveAs && ownFile !== null;
+    const source: SavedSource = { doc, text: this.currentText(), name: doc.fileName, ownFile: this.fileHandle, diskBase: this._diskBase(), generation };
+    const isDownload = !this._fileAccess.canWriteInPlace();
+    const isPicked = !isDownload && (isSaveAs || source.ownFile === null);
     // Why: The text is encoded and checked before the permission request or the save dialog, because the dialog may create the file it returns, so a stop after it could leave an empty file.
     // Why: In place or downloaded the name is known (NE-30: a .md name is UTF-8); the dialog's name only after it, then a .md name is encoded again in UTF-8.
-    let chosen = asked;
-    let remember = answer;
-    let encoded = this._encode(doc, text, chosen, inPlace || download ? name : "");
-    if (encoded.unencodableLines) {
-      if (!(await this._askUtf8(encoded)) || generation !== this._generation) return NOT_WRITTEN;
-      chosen = "utf-8"; // Why: NE-31: answered UTF-8 (remembered as such for Save).
-      if (remember) remember = "utf-8";
-      encoded = this._encode(doc, text, chosen, name);
-      if (encoded.unencodableLines) return this._notEncoded(encoded);
-    }
+    const first = this._encode(doc, source.text, chosen, isPicked ? "" : source.name);
+    const content = first.unencodableLines ? await this._encodeInUtf8(source, first, remember) : { encoded: first, chosen, remember };
+    if (!content) return NOT_WRITTEN;
     this._oneSave.dispatch("editsCommitted");
-    if (download) {
-      this._startDownload(name, encoded, generation, remember);
-      this._toastIfMadeUtf8(chosen, encoded.encoding);
+    if (isDownload) {
+      this._startDownload(source.name, content.encoded, generation, content.remember);
+      this._toastIfMadeUtf8(content.chosen, content.encoded.encoding);
       return { event: "downloadStarted", reopen: null };
     }
-    let fileHandle = ownFile as FileSystemFileHandle;
-    const started = inPlace ? access.startPermissionRequest(fileHandle) : this._startSavePicker(name);
-    let lastModified;
+    let written: WrittenCode | CodeSaveEnd;
     try {
-      if (inPlace) {
-        const refused = await this._askOverwrite(started as Promise<string>, fileHandle, diskBase);
-        if (refused) return refused;
-      } else {
-        const picked = await this._pickedOrOffer(started as Promise<FileSystemFileHandle>, name, encoded.bytes);
-        if (picked === null) return NOT_WRITTEN;
-        fileHandle = picked;
-      }
-      const isMadeMarkdown = !inPlace && isMarkdownFileName(fileHandle.name) && encoded.encoding !== "utf-8";
-      if (isMadeMarkdown) encoded = this._encode(doc, text, "utf-8", fileHandle.name);
-      if (encoded.unencodableLines) return this._notEncoded(encoded); // Why: Only a lone surrogate remains unencodable here.
-      lastModified = await access.writeFile(fileHandle, encoded.bytes);
+      written = await (isPicked ? this._writePickedFile(source, content.encoded) : this._writeOwnFile(source, content.encoded));
     } catch (error) {
       this._host.toast(this._failureMessage(error));
       return FAILED;
     }
-    const savedName = inPlace ? name : fileHandle.name;
+    if ("event" in written) return written;
+    return { event: "fileWritten", reopen: this._followWritten(source, content, written) };
+  }
+
+  /**
+   * Spec: INV-90.
+   * Summary: When the encoding cannot write some characters, the method shall ask whether to write in UTF-8 instead (the press of that button then starts the request, the dialog or the download; NE-31).
+   * @purity non-pure
+   * @returns null: nothing is written
+   */
+  async _encodeInUtf8({ doc, text, name, generation }: SavedSource, unencodable: UnencodableText, remember: RememberedEncoding): Promise<SavedContent | null> {
+    if (!(await this._askUtf8(unencodable)) || generation !== this._generation) return null;
+    const encoded = this._encode(doc, text, "utf-8", name);
+    if (encoded.unencodableLines) return this._tellUnencodable(encoded);
+    return { encoded, chosen: "utf-8", remember: remember && "utf-8" }; // Why: The answer UTF-8 is what Save remembers.
+  }
+
+  /**
+   * Spec: INV-33, INV-90 (4).
+   * Summary: The method shall ask for the permission at once and write the file of the document.
+   * @purity non-pure
+   * @returns what was written, or how the save ended without a write
+   */
+  async _writeOwnFile({ name, ownFile, diskBase }: SavedSource, encoded: EncodedText): Promise<WrittenCode | CodeSaveEnd> {
+    const fileHandle = ownFile as FileSystemFileHandle;
+    const refused = await this._askOverwrite(this._fileAccess.startPermissionRequest(fileHandle), fileHandle, diskBase);
+    if (refused) return refused;
+    return { fileHandle, isOwnFile: true, savedName: name, encoded, lastModified: await this._fileAccess.writeFile(fileHandle, encoded.bytes) };
+  }
+
+  /**
+   * Spec: INV-33, INV-108.
+   * Summary: The method shall open the save dialog at once and write the chosen file, a .md name in UTF-8 (NE-30).
+   * Summary: When the save dialog ends with AbortError, the method shall offer the encoded bytes as a download, which remembers nothing.
+   * Why: Whether the file is the document's own is asked before the write, so that nothing waits between the write and what follows it.
+   * @purity non-pure
+   * @returns what was written, or how the save ended without a write
+   */
+  async _writePickedFile({ doc, text, name, ownFile }: SavedSource, offered: EncodedText): Promise<WrittenCode | CodeSaveEnd> {
+    const fileHandle = await this._pickedOrOffer(this._startSavePicker(name), name, offered.bytes);
+    if (fileHandle === null) return NOT_WRITTEN;
+    const isMadeMarkdown = isMarkdownFileName(fileHandle.name) && offered.encoding !== "utf-8";
+    const encoded = isMadeMarkdown ? this._encode(doc, text, "utf-8", fileHandle.name) : offered;
+    if (encoded.unencodableLines) return this._notEncoded(encoded); // Why: Only a lone surrogate remains unencodable here.
+    const isOwnFile = ownFile !== null && (await this._fileAccess.isSameFile(fileHandle, ownFile));
+    return { fileHandle, isOwnFile, savedName: fileHandle.name, encoded, lastModified: await this._fileAccess.writeFile(fileHandle, encoded.bytes) };
+  }
+
+  /**
+   * Spec: INV-24, INV-137 (4).
+   * Summary: The method shall do what follows a write: note what the file holds, take it as the base, tell the user and the host, and show the unsaved mark.
+   * @purity non-pure
+   * @returns the file to reopen as Markdown (NE-19), or null for none
+   */
+  _followWritten({ text, name, ownFile, generation }: SavedSource, { chosen, remember }: SavedContent, { fileHandle, isOwnFile, savedName, encoded, lastModified }: WrittenCode): WrittenFile | null {
     const isCurrent = generation === this._generation;
-    if (isCurrent) this._unfollowedWrite = { generation, fileHandle, bytes: encoded.bytes, lastModified };
+    // Why: The save dialog gives a new handle, also for the document's own file, and _diskBase compares handles.
+    if (isCurrent) this._unfollowedWrite = { generation, fileHandle: isOwnFile ? (ownFile as FileSystemFileHandle) : fileHandle, bytes: encoded.bytes, lastModified };
     const isBaseTaken = isCurrent && this._followWrite(generation, () => this._takeWrittenAsBase({ text, savedName, lastModified, encoded, fileHandle, remember }));
     this._followWrite(generation, () => this._host.toast(CONFIG.messages.edit.saved(savedName)));
     this._followWrite(generation, () => this._toastIfMadeUtf8(chosen, encoded.encoding));
+    if (!isCurrent) return null;
     let reopen: WrittenFile | null = null;
-    if (isCurrent) {
-      /** @purity non-pure */
-      const isTold = this._followWrite(generation, () => {
-        const written = { file: fileOfBytes(encoded.bytes, savedName, lastModified), fileHandle, lastModified };
-        if (isMarkdownFileName(savedName)) reopen = written;
-        else if (isBaseTaken) this._tellCodeFileSaved(written, languageOfFileName(name) !== languageOfFileName(savedName)); // Why: Without the new base the document keeps its name and file, so the screen must not show another name.
-      });
-      const isMarkSet = isBaseTaken && isTold;
-      if (!isMarkSet) this._followWrite(generation, () => this._refreshMark());
-    }
-    return { event: "fileWritten", reopen };
+    /** @purity non-pure */
+    const isTold = this._followWrite(generation, () => {
+      const written = { file: fileOfBytes(encoded.bytes, savedName, lastModified), fileHandle, lastModified };
+      if (isMarkdownFileName(savedName)) reopen = written;
+      else if (isBaseTaken) this._tellCodeFileSaved(written, languageOfFileName(name) !== languageOfFileName(savedName)); // Why: Without the new base the document keeps its name and file, so the screen must not show another name.
+    });
+    const isMarkSet = isBaseTaken && isTold;
+    if (!isMarkSet) this._followWrite(generation, () => this._refreshMark());
+    return reopen;
   }
 
   /**
@@ -978,7 +1014,7 @@ export default class CodeEditController {
    * @param generation - of the document the save started from
    * @param remember - Save asked: the answer to remember
    */
-  _startDownload(name: string, encoded: EncodedText, generation: number, remember: "original" | "utf-8" | null) {
+  _startDownload(name: string, encoded: EncodedText, generation: number, remember: RememberedEncoding) {
     this._fileAccess.startDownload(name, encoded.bytes, CONFIG.codeEdit.downloadMimeType);
     if (remember && generation === this._generation) this._document = (this._document as CodeDocument).withSaveEncoding(remember);
     this._host.toast(CONFIG.messages.edit.downloadStarted(name));
@@ -1028,7 +1064,7 @@ export default class CodeEditController {
     lastModified: number | null;
     encoded: EncodedText;
     fileHandle: FileSystemFileHandle;
-    remember: "original" | "utf-8" | null;
+    remember: RememberedEncoding;
   }) {
     const doc = this._document as CodeDocument;
     const { bytes, encoding } = encoded;

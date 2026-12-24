@@ -124,6 +124,20 @@ export default class LocalFileAccess implements FileAccessPort {
   }
 
   /**
+   * Spec: INV-137 (4).
+   * Summary: The method shall tell whether two handles stand for one file.
+   * Why: When the browser cannot tell, the answer is no, because the save goes on all the same and only asks once more than it must.
+   * @purity semi-pure-mutable
+   */
+  async isSameFile(one: FileSystemFileHandle, other: FileSystemFileHandle): Promise<boolean> {
+    try {
+      return await one.isSameEntry(other);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Summary: The method shall read a file for Reload: all its bytes (the baseline of the check before a save, and what the text is decoded from) and lastModified.
    * Why: check(file) runs before anything is read (the open checks by name and size, INV-18 (1) (4)), and what it throws rejects the read.
    * Spec: INV-18, INV-111 (6).

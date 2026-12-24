@@ -120,6 +120,10 @@ export function fakeFileAccess(opts: FakeFileAccessOptions = {}): FakeFileAccess
       calls.push("startPermissionRequest");
       return opts.permission ?? Promise.resolve("granted");
     },
+    // Why: Two fake handles stand for one file when they share its content.
+    async isSameFile(one: FakeFileHandle, other: FakeFileHandle) {
+      return one === other || (one.state !== undefined && one.state === other.state);
+    },
     pickerTypes: [] as FakeFileAccess["pickerTypes"], // Why: undefined stands for the Markdown default.
     downloadTypes: [] as FakeFileAccess["downloadTypes"],
     startSavePicker(this: FakeFileAccess, name: string, types?: SavePickerType[]) {
