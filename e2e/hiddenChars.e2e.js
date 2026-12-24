@@ -34,7 +34,7 @@ async function drawnMarks(root) {
   );
 }
 
-test("AT-HID-07a (INV-101 (3)(4)(5)) should show one toast and a framed mark before each run for a dropped .md, and let a copy take the text only", async ({ page }) => {
+test("AT-HID-17 (INV-101 (3)(4)(5)) should show one toast and a framed mark before each run for a dropped .md, and let a copy take the text only", async ({ page }) => {
   await page.goto("/");
   await dropFile(page, { name: "hidden.md", text: MD });
   await expect(page.locator("#preview h1")).toHaveText("Hidden");
@@ -71,7 +71,7 @@ async function recordToasts(page) {
   });
 }
 
-test("AT-HID-09, AT-HID-11 (INV-101 (4)(7)) should mark the runs in the code view, show none in the code editor, and mark them in the view again after it", async ({ page }) => {
+test("AT-HID-18, AT-HID-11 (INV-101 (4)(7)) should mark the runs in the code view, show none in the code editor, and mark them in the view again after it", async ({ page }) => {
   await page.goto("/");
   await recordToasts(page);
   await dropFile(page, { name: "hidden.js", text: `const a = 1;${ZWSP}\n// x ${RLO}y${PDF}\n` });
@@ -94,7 +94,7 @@ test("AT-HID-09, AT-HID-11 (INV-101 (4)(7)) should mark the runs in the code vie
   expect(hiddenToasts).toEqual(["Hidden characters in 3 places. Those in the text are marked in the view."]); // Why: The toast comes only when the file opens.
 });
 
-test("AT-HID-12 (5.21.4) should print the marks, and give an emoji and a flag none", async ({ page }) => {
+test("AT-HID-19 (5.21.4) should print the marks, and give an emoji and a flag none", async ({ page }) => {
   await page.goto("/");
   await dropFile(page, { name: "hidden.md", text: MD });
   await expect(page.locator("#preview span.grsmd-hidden-mark")).toHaveCount(4);

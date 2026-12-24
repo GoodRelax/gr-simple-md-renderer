@@ -223,7 +223,7 @@ test.describe("a new block from a gap between blocks (B1, INV-73)", () => {
     await expect(page.locator("#editor")).toHaveValue(/First para\.\n\nBetween\.\n\nSecond para\.!/);
   });
 
-  test("AT-GAP-03 (INV-73) should scroll the preview with the mouse wheel over the shown line (AQ8)", async ({ page }) => {
+  test("AT-GAP-05 (INV-73) should scroll the preview with the mouse wheel over the shown line (AQ8)", async ({ page }) => {
     const paras = Array.from({ length: 60 }, (_, i) => `Para ${i}.`).join("\n\n");
     await openEditMode(page, `# Long\n\n${paras}\n`);
     const p = await gapPoint(page, "Para 2.");

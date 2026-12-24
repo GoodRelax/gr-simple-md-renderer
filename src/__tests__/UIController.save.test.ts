@@ -198,7 +198,7 @@ describe("AT-UI-44 unrendered #editor changes are taken in before saving", () =>
     }
   });
 
-  it("AT-UI-43 (b) should commit A on #editor focus and then XYZ, so that Save writes both", async () => {
+  it("AT-UI-150 should commit A on #editor focus and then XYZ, so that Save writes both", async () => {
     await withDocument();
     openChanged();
     app.elements.editor.focus();
@@ -395,7 +395,7 @@ describe("AT-UI-27 / 28 / 06 / 39 save results", () => {
   });
 });
 
-describe("AT-UI-41 the save rows of 5.14.11", () => {
+describe("AT-UI-149 the save rows of 5.14.11", () => {
   it.each([
     ["Save (success)", {}, "requestSave", "withSaved", "same"],
     ["Save as (success)", {}, "requestSaveAs", "withSaved", "new"],

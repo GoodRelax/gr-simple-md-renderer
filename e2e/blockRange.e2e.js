@@ -408,7 +408,7 @@ test("INV-74 (3) should delete the selected blocks with Shift+Delete as with Del
   await expectBody(page, DOC);
 });
 
-test("AT-RNG-53 (INV-74 (2)) should scroll the preview with the mouse wheel over the bar, with the frame and the bar following the scroll (as AQ8)", async ({ page }) => {
+test("AT-RNG-55 (INV-74 (2)) should scroll the preview with the mouse wheel over the bar, with the frame and the bar following the scroll (as AQ8)", async ({ page }) => {
   const paras = Array.from({ length: 80 }, (_, i) => `Paragraph ${i} of a long page.`).join("\n\n");
   await openEditMode(page, `# Long\n\n${paras}\n`);
   await drag(page, para(page, "Paragraph 2 of"), para(page, "Paragraph 3 of"));

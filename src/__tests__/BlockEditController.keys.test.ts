@@ -127,7 +127,7 @@ describe("AT-BEC-29 keys in the block editor are text, not shortcuts (INV-14)", 
   });
 });
 
-describe("AT-BEC-28 (5) and INV-14 guards by role and contenteditable", () => {
+describe("AT-BEC-42 (5) and INV-14 guards by role and contenteditable", () => {
   it("should not clear on 'c' with focus on a link inside a user-written role=toolbar (5)", async () => {
     s = await setupEdit(loadFixtureLf("spoof-block-id.md"));
     const link = s.preview.querySelector('[role="toolbar"] a') as HTMLElement;

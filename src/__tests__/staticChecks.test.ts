@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve, relative } from "node:path";
 import { parseAst } from "vite";
 import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
-import { duplicateTestIds, testIdsOfRoot, testIdsOfSource } from "../../tools/testIds.mjs";
+import { describeNumbersInOtherFiles, duplicateTestIds, isDescribeCallee, testIdsOfRoot, testIdsOfSource } from "../../tools/testIds.mjs";
 import { CONFIG } from "../js/config.ts";
 import { handCountedLoops } from "./helpers/indexLoops.ts";
 import { listFiles } from "./helpers/listFiles.ts";
@@ -779,7 +779,7 @@ describe("style.css: table cells (INV-62, INV-53)", () => {
   });
 });
 
-describe("AT-STA-24 no two tests start their names with the same test ID (AT.1)", () => {
+describe("AT-STA-24 no two tests start their names with the same test ID, and the number of a describe stays in its file (AT.1)", () => {
   it("AT-STA-24a should read it, test, their modifiers, it.each and template names, skip describe, and find a shared ID in the check", () => {
     const src = [
       'describe("AT-X-01 a group", () => {});',
@@ -799,6 +799,25 @@ describe("AT-STA-24 no two tests start their names with the same test ID (AT.1)"
   it("AT-STA-24b should find no ID that two tests of src/__tests__ and e2e share (the count stays 0)", () => {
     const shared = duplicateTestIds(testIdsOfRoot(resolve(here, "../.."))).map(([id, list]) => `${id}: ${list.map((t) => `${t.file}:${t.line}`).join(", ")}`);
     expect(shared).toEqual([]);
+  });
+
+  it("AT-STA-24c should find a number of a describe that a test or a describe of another file has, with any branch letter or in a range, and let the parts of one file share a number", () => {
+    const placesOf = (file: string, lines: string[], isWanted?: typeof isDescribeCallee) => testIdsOfSource(lines.join("\n"), isWanted).map((place) => ({ file, ...place }));
+    const one = ['describe("AT-X-01 a group", () => { it("AT-X-01a one", () => {}); });', 'describe.each([1])("AT-X-01 %s", () => {});', 'test.describe("AT-X-02..04 a range", () => {});', 'describe("AT-X-05 a group", () => {});'];
+    const other = ['it("AT-X-01b one", () => {});', 'it.each([1])("AT-X-03 %s", () => {});', 'describe("AT-X-05 a group", () => {});', 'it("AT-X-06 one", () => {});', 'describe("AT-X a family", () => {});'];
+    const tests = [...placesOf("a", one), ...placesOf("b", other), ...placesOf("c", ['it("AT-X-06a one", () => {});'])];
+    const groups = [...placesOf("a", one, isDescribeCallee), ...placesOf("b", other, isDescribeCallee)];
+    expect(describeNumbersInOtherFiles(tests, groups).map(([number, places]) => [number, places.map((place) => `${place.file}:${place.line}`)])).toEqual([
+      ["AT-X-01", ["a:1", "a:2", "a:1", "b:1"]],
+      ["AT-X-03", ["a:3", "b:2"]],
+      ["AT-X-05", ["a:4", "b:3"]],
+    ]);
+  });
+
+  it("AT-STA-24d should find no number of a describe of src/__tests__ and e2e in another file (the count stays 0)", () => {
+    const root = resolve(here, "../..");
+    const spread = describeNumbersInOtherFiles(testIdsOfRoot(root), testIdsOfRoot(root, isDescribeCallee)).map(([number, places]) => `${number}: ${places.map((place) => `${place.file}:${place.line}`).join(", ")}`);
+    expect(spread).toEqual([]);
   });
 });
 

@@ -265,7 +265,7 @@ export default class DocumentOpening {
    */
   clearDocument() {
     if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
-    this._chosenTheme = null;
+    this._chosenTheme = null; // Why: When this [Clear] fails and keeps the document, a file that is still read opens after it, and then in the theme of the system, not in the one pressed before the [Clear].
     this._resetToUnrendered();
   }
 

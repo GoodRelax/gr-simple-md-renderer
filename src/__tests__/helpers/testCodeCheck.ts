@@ -1,6 +1,6 @@
 // Spec: 5.16.8, AT-TCD-01, AT-TCD-02, AT-TCD-03, AT-TCD-04, AT-TCD-05, AT-TCD-06, AT-TCD-08.
 import { parseAst } from "vite";
-import { isTestCallee, nameText } from "../../../tools/testIds.mjs";
+import { isDescribeCallee, isTestCallee, nameText } from "../../../tools/testIds.mjs";
 import { commentLines, extractComments, judgeComment, literalRanges, maskRanges, segmentsOf, specIdExists } from "./commentCheck.ts";
 import type { collectSpecIds } from "./commentCheck.ts";
 
@@ -53,14 +53,6 @@ function walk(node: Node, visit: (node: Node, ancestors: Node[]) => void, ancest
 const isCallOf = (node: Node | undefined, name: string) => node?.type === "CallExpression" && (node.callee as Node).type === "Identifier" && (node.callee as { name?: string }).name === name;
 
 const memberName = (node: Node | undefined) => (node?.type === "MemberExpression" && !node.computed ? (node.property as { name?: string }).name : undefined);
-
-const isDescribe = (node: Node): boolean => {
-  const callee = node.type === "CallExpression" ? (node.callee as Node) : node;
-  if (callee.type === "Identifier") return (callee as { name?: string }).name === "describe";
-  if (memberName(callee) === "describe") return true;
-  if (callee.type === "MemberExpression") return isDescribe(callee.object as Node);
-  return callee.type === "CallExpression" && isDescribe(callee);
-};
 
 /** Summary: The function shall return the call of expect that a chain such as expect(x).not.toBe(1) starts with, and the matcher that ends the chain. */
 function expectChain(node: Node): { call: Node | null; matcher: string | null; expected: Node[] } {
@@ -149,7 +141,7 @@ export function judgeTestCode(src: string, known: Known, isInBrowser: boolean): 
   const specsAt = (node: Node) => commentsAt(comments, lineOf(node.start), lineOf(node.start)).filter((c) => c.kinds.includes("Spec"));
   const firstTest = { line: Infinity };
   walk(ast, (node) => {
-    if (node.type === "CallExpression" && (isTestCallee(node.callee) || isDescribe(node))) firstTest.line = Math.min(firstTest.line, lineOf(node.start));
+    if (node.type === "CallExpression" && (isTestCallee(node.callee) || isDescribeCallee(node.callee))) firstTest.line = Math.min(firstTest.line, lineOf(node.start));
   });
   const isParentInHeader = comments.some((c) => c.isOwnLine && c.last < firstTest.line && c.kinds.includes("Spec") && /^\S/.test(lines[c.first - 1]) && citesParent(c.text, known, true));
   const reasoned = reasonedStatements(ast, comments, lineOf);
@@ -161,7 +153,7 @@ export function judgeTestCode(src: string, known: Known, isInBrowser: boolean): 
       const name = nameText(args[0]);
       const fault = name === null ? "the name is no text at the test" : nameFault(fullText(args[0], src));
       if (fault) add(node, "name", fault);
-      const groups = ancestors.filter((a) => a.type === "CallExpression" && isDescribe(a));
+      const groups = ancestors.filter((a) => a.type === "CallExpression" && isDescribeCallee(a.callee));
       const texts = [args[0], ...groups.map((g) => (g.arguments as Node[])[0])].filter(Boolean).map((a) => fullText(a, src));
       const isCited = isParentInHeader || texts.some((text) => citesParent(text, known)) || [node, ...groups].some((n) => specsAt(n).some((c) => citesParent(c.text, known, true)));
       if (!isCited) add(node, "parent", "no parent ID in the name, the describe names or a Spec comment");
@@ -193,7 +185,7 @@ export function judgeTestCode(src: string, known: Known, isInBrowser: boolean): 
 export function testAndGroupNames(src: string): string[] {
   const names: string[] = [];
   walk(parseAst(src, { lang: "ts" }) as unknown as Node, (node) => {
-    if (node.type === "CallExpression" && (isTestCallee(node.callee) || isDescribe(node)) && isTestItself(node)) names.push(fullText((node.arguments as Node[])[0], src));
+    if (node.type === "CallExpression" && (isTestCallee(node.callee) || isDescribeCallee(node.callee)) && isTestItself(node)) names.push(fullText((node.arguments as Node[])[0], src));
   });
   return names;
 }

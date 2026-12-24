@@ -3,7 +3,7 @@ import { escapeHtml, formatDateTime } from "../js/textTransforms.ts";
 import { applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, isBeyondDragThreshold, isPointerlessClick, isImeKey, enabledDiagramControls, setToastContainer, showToast, showActionToast, isInActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 
-describe("AT-PAN-04 isBeyondDragThreshold (INV-29, INV-68, INV-74 (2), 3.5 diagram pan: the one rule of a tap versus a drag)", () => {
+describe("AT-PAN-07 isBeyondDragThreshold (INV-29, INV-68, INV-74 (2), 3.5 diagram pan: the one rule of a tap versus a drag)", () => {
   it("should be past only beyond activationThresholdPx (Euclidean), and not at exactly the threshold", () => {
     expect(CONFIG.pan.activationThresholdPx).toBe(5);
     const from = { x: 10, y: 20 };
