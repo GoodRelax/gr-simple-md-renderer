@@ -106,17 +106,21 @@ export default class SaveDocumentAs {
    * Spec: INV-24, 11-e.
    * Summary: The method shall return the outcome of a written file, with the written text and bytes as the new base.
    * Why: The file is written already, so an error here must not tell that the save failed: the document only stays unsaved.
+   * Why: Each step takes more, and what the last good one took stays: nothing of the file, then its bytes, then the body too. With the bytes of before, the next save would tell the user that another app wrote the file (INV-24 (2)).
    * @purity non-pure
    */
-  savedOutcome(request: SaveRequest, location: DocumentLocation, name: string, fileText: string, lastModified: number | null): SaveOutcome {
-    const saved = { ...this.outcome(request, "saved", this.messages.saved(name)), location };
+  savedOutcome(request: SaveRequest, writtenTo: DocumentLocation, name: string, fileText: string, lastModified: number | null): SaveOutcome {
+    const saved = { ...this.outcome(request, "saved", this.messages.saved(name)), location: writtenTo };
     try {
-      return { ...saved, session: request.session.withSaved(request.bodyText, lastModified, utf8BytesOf(fileText)) };
+      saved.session = request.session.withUnknownFile();
+      const fileBytes = utf8BytesOf(fileText);
+      saved.session = request.session.withWrittenFile(lastModified, fileBytes);
+      saved.session = request.session.withSaved(request.bodyText, lastModified, fileBytes);
     } catch (error) {
       const { documentId } = saved;
       console.error(`Taking the written text of document ${documentId} as the base failed:`, errorNameForLog(error));
-      return saved;
     }
+    return saved;
   }
 
   /** @purity pure */

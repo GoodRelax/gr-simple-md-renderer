@@ -5,7 +5,7 @@ import SaveDocument from "../js/classes/SaveDocument.ts";
 import SaveDocumentAs from "../js/classes/SaveDocumentAs.ts";
 import { CONFIG } from "../js/config.ts";
 import { fakeFileAccess, fakeFileHandle, deferred, domError } from "./helpers/fakeFs.ts";
-import type DocumentSession from "../js/classes/DocumentSession.ts";
+import DocumentSession from "../js/classes/DocumentSession.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
 import type MarkdownFileAccess from "../js/classes/MarkdownFileAccess.ts";
 import type { DiskTarget, ReloadTarget } from "../js/classes/DocumentLifecycle.ts";
@@ -475,7 +475,49 @@ describe("AT-DLC save (11-e, INV-33, INV-54)", () => {
     expect(access.writes).toHaveLength(1);
     expect(steps.onFinished.mock.calls).toEqual([[{ isApplied: true, message: M.saved(event === "saveRequested" ? "a.md" : "picked.md") }]]);
     expect(error.mock.calls).toEqual([[`Taking the written text of document ${session.documentId} as the base failed:`, "RangeError"]]);
-    expect([documents.isBodyChanged("# B\n"), documents.currentSaveOperationState]).toEqual([true, "idle"]);
+    expect([documents.isBodyChanged("# B\n"), documents.isBodyChanged("# A\n"), documents.currentSaveOperationState]).toEqual([true, true, "idle"]);
+  });
+
+  it.each(["saveRequested", "saveAsRequested"] as const)("AT-DLC-35 (INV-24 (2)) should take the written file as the base of the next checks when the written text could not be the base, so that the next save asks nothing, after %s", async (event) => {
+    const { access, documents } = setup({ picker: Promise.resolve(fakeFileHandle({ name: "picked.md" })) });
+    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md", content: ["# A\n"] }), null, utf8("# A\n")));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(Object.getPrototypeOf(documents.session) as DocumentSession, "withSaved").mockImplementationOnce(() => {
+      throw new RangeError("the text of the document");
+    });
+    await documents.save(event, fakeSteps(documents, access.calls, { body: "# B\n" }));
+    expect((documents.diskCheckTarget() as DiskTarget).baselineBytes).toEqual(utf8("# B\n"));
+    const again = fakeSteps(documents, access.calls, { body: "# C\n" });
+    await documents.save("saveRequested", again);
+    expect(again.confirmer.confirmOverwrite).not.toHaveBeenCalled();
+    expect(access.writes.map(({ text }) => text)).toEqual(["# B\n", "# C\n"]);
+    expect([documents.isBodyChanged("# C\n"), documents.isBodyChanged("# B\n")]).toEqual([false, true]);
+  });
+
+  it.each([
+    ["the bytes written could not be made", (fail: () => never) => {
+      const encode = vi.fn(fail);
+      vi.stubGlobal("TextEncoder", class { encode = encode; });
+      return encode;
+    }],
+    ["the written file could not be the base", (fail: () => never) => vi.spyOn(DocumentSession.prototype, "withWrittenFile").mockImplementationOnce(fail)],
+  ])("AT-DLC-36 (INV-24 (2-b), INV-111 (3-b)) should tell at the next save that the file cannot be checked, not that another app wrote it, when %s", async (_name, breakIt) => {
+    const { access, documents } = setup();
+    documents.takeDocument(documents.documentOfFile("# A\n", false, 1000, "a.md", fakeFileHandle({ name: "a.md", content: ["# A\n"] }), null, utf8("# A\n")));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const breaking = breakIt(() => {
+      throw new RangeError("the text of the document");
+    });
+    const first = fakeSteps(documents, access.calls, { body: "# B\n" });
+    await documents.save("saveRequested", first);
+    vi.unstubAllGlobals();
+    expect(breaking).toHaveBeenCalled();
+    expect(first.onFinished).toHaveBeenCalledWith({ isApplied: true, message: M.saved("a.md") });
+    expect(["# A\n", "# B\n"].map((body) => documents.isBodyChanged(body))).toEqual([true, true]);
+    expect(documents.diskCheckTarget()).toBeNull();
+    const again = fakeSteps(documents, access.calls, { body: "# C\n" });
+    await documents.save("saveRequested", again);
+    expect(again.confirmer.confirmOverwrite.mock.calls.map(([facts]) => (facts as { reason: string }).reason)).toEqual(["unreadable"]);
   });
 });
 
