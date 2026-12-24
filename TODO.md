@@ -99,7 +99,7 @@
 ### 構造の整理（その場編集のコードレビューで受容した指摘）
 - [x] `UIController` の責務が多い（約 1,740 行。2026-10-23）。「文書のライフサイクル」（セッション・保存先・保存の状態）を別のクラスへ分ける（R2 SRP / R2 SoC）。→ 2026-10-23 に `DocumentLifecycle`（UseCase 層）へ分けた（`feature/uicontroller-split`。動きは変えない）
 - [x] `UIController` に、パレットの機能の振り分け（`_runPaletteCommand` から `_insertBlock` まで。約 190 行）が残っている。別のクラスへ分けるか決める（R2 SRP） → 2026-12-24 済み: `PaletteCommands` に分けた（台帳の RVF-36）
-- [ ] `SaveDocument` が内部で `SaveDocumentAs` を作り、その `outcome` / `failureMessage` を借りている（DocumentLifecycle も例外の経路で使う）。両方の use case が使う純粋な関数（例：`saveOutcome.js`）に出し、`SaveDocument` には `SaveDocumentAs` を注入する（R2 DRY / R2 SRP）
+- [x] `SaveDocument` が内部で `SaveDocumentAs` を作り、その `outcome` / `failureMessage` を借りている（DocumentLifecycle も例外の経路で使う）。両方の use case が使う純粋な関数（例：`saveOutcome.js`）に出し、`SaveDocument` には `SaveDocumentAs` を注入する（R2 DRY / R2 SRP） → 2026-12-24 済み: main.ts が `SaveDocumentAs` を 1 つ作って渡す。結果を作る純粋な関数は、純粋な部品を移す直し（台帳の RVF-87・RVF-88）で別のファイルに出す
 - [ ] メンバの並び：`BlockEditController` の non-pure の `dispatch` が semi-pure-mutable のクエリより前にある。`UIController.ts` の先頭の純粋関数 `renderRouteFor` を別ファイルへ移す（R7 構造の分離（並び順） / R7 構造の分離（ファイル））。`classifyDroppedFile` は 2026-10-30 に `fileOpenChecks.ts` へ移した（beta3 のレビュー L2）。`hasNullByte` は消した
 - [x] キャッシュ方針：部分再描画の HTML のキャッシュについて、レビュー基準の「R2 キャッシュ方針」が求める 4 つの項目（対象・無効化の契機・許容する陳腐化・同時の失効の挙動）が、仕様の 1 か所にそろっていない（対象と無効化は 3.2・5.14.3・5.14.4、採った理由は 5.16.1。陳腐化と同時の失効は書かれていない）。1 か所にまとめて書く → 2026-12-24 済み: 仕様 5.16.5 の表が 4 つの項目を持つ
 
