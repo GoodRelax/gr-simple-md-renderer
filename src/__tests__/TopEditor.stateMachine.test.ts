@@ -392,6 +392,60 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
     expect([isLetIn, opened.blockEditor().value]).toEqual([false, "Hello changed."]);
   });
 
+  it("AT-TEM-08g (INV-45 (8), CON-01) should let the first key into #editor while the code view is shown", async () => {
+    app = await setupApp();
+    const { editor } = app.elements;
+    document.dispatchEvent(dropEvent(new File(["const a = 1;\n"], "a.js")));
+    await settle();
+    typeAt(editor, true);
+    expect(editor.value).toBe("Z");
+  });
+
+  it("AT-TEM-08h (INV-45 (8)) should not take an old text of #editor for a typed one after the body could not be read at the input", async () => {
+    const opened = await openApp(DOC);
+    const { ui, elements, orchestrator } = opened;
+    tap(paragraph(opened, "Hello"));
+    opened.blockEditor().value = "Hello changed.";
+    opened.blockEditor().dispatchEvent(new Event("input", { bubbles: true }));
+    vi.spyOn(ui, "onModelChanged").mockImplementation(() => {});
+    keydown(opened.blockEditor(), "Escape");
+    await settle();
+    const onError = (e: ErrorEvent) => e.preventDefault();
+    window.addEventListener("error", onError);
+    vi.spyOn(orchestrator, "getBody").mockImplementation(() => {
+      throw new Error("mistake in the program");
+    });
+    typeAt(elements.editor, false);
+    vi.restoreAllMocks();
+    window.removeEventListener("error", onError);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect([ui.topEditor.isChangedSinceRender(), elements.editor.value === orchestrator.getBody()]).toEqual([false, true]);
+    expect(orchestrator.getBody()).toContain("Hello changed.");
+  });
+
+  it.each([["with its beforeinput", true], ["that nobody announced", false]])("AT-TEM-08i (INV-45 (8)(9)) should show in #editor what a save wrote after #editor could not be written and got an input %s", async (_name, isAnnounced) => {
+    const opened = await openApp(DOC);
+    const { ui, elements, orchestrator } = opened;
+    tap(paragraph(opened, "Hello"));
+    opened.blockEditor().value = "Hello changed.";
+    opened.blockEditor().dispatchEvent(new Event("input", { bubbles: true }));
+    const onError = (e: ErrorEvent) => e.preventDefault();
+    window.addEventListener("error", onError);
+    vi.spyOn(ui.topEditor, "_write").mockImplementation(() => {
+      throw new Error("mistake in the program");
+    });
+    elements.editor.focus();
+    typeAt(elements.editor, isAnnounced);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    vi.restoreAllMocks();
+    window.removeEventListener("error", onError);
+    if (isAnnounced) expect(elements.editor.value).not.toContain("Z");
+    await ui.requestSave();
+    await settle();
+    expect(orchestrator.getBody()).toContain("Hello changed.");
+    expect(!elements.editor.value.includes("Z") || orchestrator.getBody().includes("Z")).toBe(true);
+  });
+
   it("AT-TEM-08b (INV-45 (8)) should compare no text and write nothing at a key while #editor is the same as the body", async () => {
     const opened = await openApp(DOC);
     const { editor } = opened.elements;

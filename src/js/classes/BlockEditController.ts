@@ -1876,17 +1876,13 @@ export default class BlockEditController {
     textarea.removeEventListener("paste", this._onPaste);
     textarea.removeEventListener("compositionstart", this._onCompositionStart);
     textarea.removeEventListener("compositionend", this._onCompositionEnd);
-    /** @purity non-pure */
-    const putBlockBack = () => {
-      open.wrapper.replaceChildren(...open.savedNodes);
-      open.wrapper.classList.remove("md-block-editing");
-      if (open.gap) this.blockLocator.removeGapEditor();
-    };
     return attemptEach([
       () => this.host.turn.run(() => this._spellTimer.stop()),
       () => open.overlay?.detach(),
       () => open.scrolls?.stop(),
-      putBlockBack,
+      () => open.wrapper.replaceChildren(...open.savedNodes),
+      () => open.wrapper.classList.remove("md-block-editing"),
+      () => open.gap && this.blockLocator.removeGapEditor(), // Why: Its text is in the document, so a gap editor that stayed would show it twice.
       () => this.orchestrator.releaseBlock(),
       () => this.host.onEditStateChanged(),
     ]);

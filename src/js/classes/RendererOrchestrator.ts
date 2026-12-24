@@ -50,7 +50,7 @@ type ModelChangedPort = {
 };
 
 /** Summary: The type shall name the inputs whose meaning depends on the kind of view (11-i). */
-export type ViewInputName = "scrollKeyPressed" | "renderRequested" | "editRequested" | "fileSaveRequested" | "textPasted" | "pagePressed" | "pageDoubleClicked";
+export type ViewInputName = "scrollKeyPressed" | "renderRequested" | "editRequested" | "fileSaveRequested" | "reloadRequested" | "textPasted" | "pagePressed" | "pageDoubleClicked";
 /** Summary: The type shall name what an input means in the kind of view that takes it. */
 export type ViewInputAction =
   | "startScroll"
@@ -62,6 +62,8 @@ export type ViewInputAction =
   | "toggleCodeEditMode"
   | "saveMarkdown"
   | "saveCode"
+  | "reloadMarkdownFile"
+  | "reloadCodeFile"
   | "startPastedDocument"
   | "focusTopEditor"
   | "startEmptyDocument"
@@ -108,6 +110,7 @@ export const viewStateMachine: StateTable = Object.freeze({
   renderRequested: viewInput("startDocumentFromTopEditor", "renderTopEditor", "changeCodeTheme"),
   editRequested: viewInput("startEditing", "toggleEditMode", "toggleCodeEditMode"),
   fileSaveRequested: viewInput(null, "saveMarkdown", "saveCode"),
+  reloadRequested: viewInput(null, "reloadMarkdownFile", "reloadCodeFile"),
   textPasted: viewInput("startPastedDocument", null, null),
   pagePressed: viewInput("focusTopEditor", null, null),
   pageDoubleClicked: viewInput("startEmptyDocument", "openDoubleClicked", null),
@@ -618,7 +621,7 @@ export default class RendererOrchestrator implements LibraryHost {
         return this.sourceFileRenderer.render(
           file as File,
           fileHandle as FileSystemFileHandle | null,
-          this._createCodeViewCheck(),
+          this.createCodeViewCheck(),
           ...(text === undefined ? [] : [text]),
         );
       case "settleCodeView":
@@ -684,8 +687,8 @@ export default class RendererOrchestrator implements LibraryHost {
     this._undoModels = [];
     this._redoModels = [];
     this._currentDocumentId = next?.documentId ?? null;
+    this._bodyRevision = (next?.body ?? "") === this._currentBody ? this._bodyRevision : this._bodyRevision + 1; // Why: The code view leaves the document twice, and a copy of the same body is not old.
     this._currentBody = next?.body ?? "";
-    this._bodyRevision++;
     this._currentModel = next?.model ?? null;
     this._nextBlockId = next && next.nextBlockId > this._nextBlockId ? next.nextBlockId : this._nextBlockId;
   }
@@ -745,7 +748,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * @returns whether the code view is still the current document
    * @purity semi-pure-mutable
    */
-  _createCodeViewCheck(): () => boolean {
+  createCodeViewCheck(): () => boolean {
     const generation = this._generation;
     return () => generation === this._generation && this.isCodeViewActive();
   }
@@ -799,7 +802,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * @purity non-pure
    */
   async reloadCodeView(readText?: (file: File) => Promise<string | null>, canReplace: () => boolean = () => true): Promise<CodeViewMeta | null> {
-    const isCurrent = this._createCodeViewCheck();
+    const isCurrent = this.createCodeViewCheck();
     const metadata = await this.sourceFileRenderer.reload(
       () => isCurrent() && canReplace(),
       ...(readText === undefined ? [] : [readText]),
@@ -1302,11 +1305,31 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
+   * Spec: INV-47, INV-116.
+   * Summary: The method shall settle when the renders asked for so far have ended.
+   * @purity semi-pure-mutable
+   */
+  async rendered(): Promise<void> {
+    await this._renderQueue;
+  }
+
+  /**
    * Spec: INV-132 (6).
    * @purity non-pure
    */
   drawAllDiagrams(): Promise<void> {
     return this.mermaidRenderer.drawAll(this.state.currentThemeState);
+  }
+
+  /**
+   * Spec: INV-132 (6), INV-139.
+   * Summary: The method shall draw every diagram, and show all as the paper needs them, before it returns.
+   * @returns the step that shows them as the screen needs them again
+   * @purity non-pure
+   */
+  showDiagramsForPaper(textWidthPx: number): () => void {
+    void this.drawAllDiagrams();
+    return this.mermaidRenderer.showOnPaper(this.state.currentThemeState === "dark", textWidthPx);
   }
 
   /**

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { inTurn } from "./helpers/inTurn.ts";
 import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
 import { deferred } from "./helpers/fakeFs.ts";
+import { CONFIG } from "../js/config.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type UIController from "../js/classes/UIController.ts";
 import type { Mock } from "vitest";
@@ -108,7 +110,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
   }
 
   function createController() {
-    return new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services);
+    return inTurn(new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services), services.turn);
   }
 
   it("should do nothing when in the pre-render state", async () => {
@@ -130,6 +132,24 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
     // Why: readText decodes with the open checks of a drop (INV-18 on Reload).
     expect(mockOrchestrator.reloadCodeView).toHaveBeenCalledWith(expect.any(Function));
     expect(mockElements.fileInfo.textContent).toContain("test.py  |  42 lines");
+  });
+
+  it("AT-RLD-02 (INV-21 (14-i)) should ask nothing, take no text and tell the user when another code file came while the file was read, although the view is a code view still", async () => {
+    mockOrchestrator.isCodeViewActive.mockReturnValue(true);
+    const { showToast } = await import("../js/utils.ts");
+    let isSameView = true;
+    let taken: unknown = "not read";
+    Object.assign(mockOrchestrator, { createCodeViewCheck: () => () => isSameView });
+    mockOrchestrator.reloadCodeView.mockImplementation(async (readText: (file: File) => Promise<string | null>) => {
+      const reading = readText(new File(["x = 1\n"], "test.py"));
+      isSameView = false;
+      taken = await reading;
+      return null;
+    });
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(showToast).mockClear();
+    await createController().reloadDocument();
+    expect([taken, ask.mock.calls, vi.mocked(showToast).mock.calls.map(([message]) => message)]).toEqual([null, [], [CONFIG.messages.edit.reloadCanceled]]);
   });
 
   /** Why: A markdown document was dropped from doc.md, which gives its session and save target. */
@@ -163,7 +183,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
     mockOrchestrator.isPreRenderState.mockReturnValue(false);
     const ctrl = createController();
-    const setViewModeSpy = vi.spyOn(ctrl, "setViewMode");
+    const setViewModeSpy = vi.spyOn(ctrl.chrome, "setViewMode");
 
     await ctrl.reloadDocument();
 

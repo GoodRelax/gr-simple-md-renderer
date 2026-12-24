@@ -50,8 +50,10 @@ import CodeDocument from "../js/classes/CodeDocument.ts";
 import CodeEditController from "../js/classes/CodeEditController.ts";
 import CodeEditHistory from "../js/classes/CodeEditHistory.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
+import DocumentChange from "../js/classes/DocumentChange.ts";
 import DocumentFind from "../js/classes/DocumentFind.ts";
 import DocumentLifecycle from "../js/classes/DocumentLifecycle.ts";
+import DocumentOpening from "../js/classes/DocumentOpening.ts";
 import DocumentSaving from "../js/classes/DocumentSaving.ts";
 import DocumentSession from "../js/classes/DocumentSession.ts";
 import EditPalette from "../js/classes/EditPalette.ts";
@@ -93,9 +95,9 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 /** Summary: The map shall hold each class whose methods are the steps of an operation. */
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   ApplicationState, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ClipboardLink, CodeDocument, CodeEditController,
-  CodeEditHistory, CodeEditor, DocumentFind, DocumentLifecycle, DocumentSaving, DocumentSession, EditPalette, EventDispatcher, EventTurn, InlineRuns,
-  InvisibleCharOverlay, KeyboardShortcuts, MarkdownBlockModel, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands, RendererOrchestrator,
-  RunOneSave, SaveDocument, SaveDocumentAs, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
+  CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, DocumentLifecycle, DocumentOpening, DocumentSaving, DocumentSession, EditPalette, EventDispatcher,
+  EventTurn, InlineRuns, InvisibleCharOverlay, KeyboardShortcuts, MarkdownBlockModel, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands,
+  RendererOrchestrator, RunOneSave, SaveDocument, SaveDocumentAs, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
 };
 // Why: EventTurn.run and what empties the queue are the frame of every step, so a throw there is no step of an operation.
 const NO_STEPS = new Set(["constructor", "length", "name", "prototype", "EventTurn.run", "EventTurn.entry", "EventTurn._perform", "EventTurn._performWithAdded", "EventTurn._performFailed", "EventTurn._attempt"]);
@@ -750,12 +752,13 @@ async function measure(operation: Operation, step: string, call: number): Promis
   }
   if (isTopOld) {
     const body = app.orchestrator.getBody();
+    const written = access.writes.length;
     typeInTop("\nMore.\n");
     await rest();
     await app.ui.requestSave();
     await rest();
     const oneLine = (text: string) => text.trim().split(/\s+/).join(" ");
-    add(difference(oneLine(body), oneLine(lastWrite() ?? "")), "TOPOVER typing in the top box then writes over the change");
+    add(access.writes.length > written && difference(oneLine(body), oneLine(lastWrite() ?? "")), "TOPOVER typing in the top box then writes over the change");
   }
   const trouble = await goOn().catch((error: unknown) => `an error: ${String(error)}`);
   add(trouble, `STUCK ${trouble}`);
@@ -814,7 +817,7 @@ afterEach(() => {
 const KNOWN_FAULTS: Readonly<Record<string, readonly string[]>> = {
   "RendererOrchestrator._recordUnit": ["HISTORY"],
   "ApplicationState.setMarkdownText": [],
-  "UIController._refreshDirtyMark": ["FALSEMARK", "MODE", "NOMARK"],
+  "UnsavedMark.askMark": ["FALSEMARK", "MODE", "NOMARK"],
   "RendererOrchestrator._restoreModel": ["REDOONLY"],
   "MarkdownRenderer.renderBlocks": ["STUCK"],
   "TableCellEditor._setEditable": [],

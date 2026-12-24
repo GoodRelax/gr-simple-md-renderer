@@ -186,46 +186,34 @@ export default class TopEditor {
    */
   listen() {
     /** @purity non-pure */
-    const judge = this.host.turn.entry((e: InputEvent) => {
+    const judge = (e: InputEvent) => {
       const isUndoFromElsewhere = isHistoryInput(e) && document.activeElement !== this.editor;
       if (isUndoFromElsewhere) this._judgeInput(e);
       else this._closeEditFirst(e);
-    });
+    };
     /** @purity non-pure */
-    this.editor.addEventListener("beforeinput", (e) => {
-      try {
-        judge(e);
-      } catch (error) {
-        if (this.host.isEditOpen()) e.preventDefault(); // Why: The next commit of the open text would write over what goes in now (INV-45 (9)).
-        throw error;
-      }
-    });
+    const stopUnjudged = (e: InputEvent) => {
+      if (this.host.isEditOpen() || this._isOlderThanBody()) e.preventDefault(); // Why: The next commit of the open text, or the body that #editor does not have yet, would write over what goes in now (INV-45 (9)).
+    };
+    this.editor.addEventListener("beforeinput", this.host.turn.entry(judge, stopUnjudged));
     /** @purity non-pure */
     this.editor.addEventListener("dragenter", this.host.turn.entry(() => this._events.post("textNeeded")));
     /** @purity non-pure */
-    const take = this.host.turn.entry((e: InputEvent) => {
+    const take = (e: Event) => {
+      this._isInputUnheard = true; // Why: An assignment cannot throw, so a save knows of the text whatever comes after it.
       // Why: An input that came without a focus or a beforeinput went into the old text, so it goes with it.
       if (this._catchUpWithBody()) {
         this.host.refreshDirtyMark();
         return;
       }
-      this._events.post(isHistoryInput(e) ? "historyApplied" : "textTyped");
+      this._events.post(isHistoryInput(e as InputEvent) ? "historyApplied" : "textTyped");
       // Spec: 5.7 (5), 11-c.
       // Summary: An input that could not be stopped (a script, an IME in some browsers) shall go back out of #editor while an editor or a cell is open whose commit fails, and the focus goes back there.
       // Why: The two texts cannot both go into the document, and the open one is not in it yet; what was put into #editor goes at once, so the user sees it.
       this.host.offerBlockEdit("inputBesideEditCame", { accept: () => this.setText(this.orchestrator.getBody()) });
       this.host.refreshDirtyMark();
-    });
-    /** @purity non-pure */
-    this.editor.addEventListener("input", (e) => {
-      this._isInputUnheard = true; // Why: An assignment cannot throw, so a save knows of the text whatever comes after it.
-      try {
-        take(e as InputEvent);
-      } catch (error) {
-        this._keepUnheardInput();
-        throw error;
-      }
-    });
+    };
+    this.editor.addEventListener("input", this.host.turn.entry(take, () => this._keepUnheardInput()));
     /** @purity non-pure */
     this.editor.addEventListener("focusin", this.host.turn.entry(() => {
       this.host.dispatchBlockEdit("editorFocused");
@@ -242,13 +230,13 @@ export default class TopEditor {
    */
   _keepUnheardInput() {
     if (this.host.isEditOpen()) {
-      attemptEach([() => this.setText(this.orchestrator.getBody())]);
+      this.setText(this.orchestrator.getBody());
       return;
     }
     if (!this._isInputUnheard) return;
     /** @purity non-pure */
     const tellAgain = this.host.turn.entry(() => {
-      if (!this._isInputUnheard) return;
+      if (this._catchUpWithBody() || !this._isInputUnheard) return; // Why: A text typed into an old one goes with it, as in listen().
       this._events.post("textTyped");
       this.host.refreshDirtyMark();
     });
@@ -397,6 +385,7 @@ export default class TopEditor {
    */
   takeIntoModel(theme: "light" | "dark"): Promise<void> {
     this._dropOldText();
+    const late = attemptEach([() => this._catchUpWithBody()]); // Why: A text typed into an old one goes with it, so it must not stay in #editor after a save.
     // Spec: INV-45, 11-c.
     // Why: Without a change of the user the body is the text; #editor can be behind it when a commit threw before it followed.
     const isTextTaken = this.isChangedSinceRender();
@@ -416,7 +405,7 @@ export default class TopEditor {
       () => this.host.refreshDirtyMark(),
     ]);
     const documentId = this.orchestrator.getDocumentId() ?? 0;
-    for (const error of errors) console.error(`A step after taking in the text of #editor, document ${documentId}, failed:`, errorNameForLog(error));
+    for (const error of [...late, ...errors]) console.error(`A step of taking in the text of #editor, document ${documentId}, failed:`, errorNameForLog(error));
     return rendering;
   }
 

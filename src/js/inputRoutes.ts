@@ -16,6 +16,7 @@ export const INPUT_ROUTES = Object.freeze({
   renderRequested: ["view"],
   editRequested: ["view"],
   fileSaveRequested: ["view"],
+  reloadRequested: ["view"],
   textPasted: ["view"],
   pagePressed: ["view"],
   pageDoubleClicked: ["view"],

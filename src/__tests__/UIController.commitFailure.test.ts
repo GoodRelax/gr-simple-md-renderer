@@ -294,11 +294,21 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
     await change();
     vi.mocked(showToast).mockClear();
     if (part === "the undo record") vi.spyOn(app.orchestrator, "_recordUnit").mockImplementation(fail);
-    else vi.spyOn(app.ui, "_refreshDirtyMark").mockImplementation(fail);
+    else vi.spyOn(app.ui.unsavedMark, "askMark").mockImplementation(fail);
     await go();
     await settle();
     expect(toasts()).toEqual([]);
     expect(app.orchestrator.getBody()).toContain(TYPED);
+  });
+
+  it("AT-BSM-50 (INV-73, INV-134) should show the text of a gap once when its editor could not be emptied", async () => {
+    await changeGap();
+    const gap = app.blockEditor().parentElement as HTMLElement;
+    vi.spyOn(gap, "replaceChildren").mockImplementation(fail);
+    keydown(app.blockEditor(), "Escape");
+    await settle();
+    expect(app.preview.querySelector("textarea")).toBeNull();
+    expect(app.preview.textContent?.split(TYPED).length).toBe(2);
   });
 
   it("AT-BSM-49d (INV-134 (4), INV-55 (7)) should tell nothing at [Clear] when 11-c cannot follow it", async () => {
@@ -639,7 +649,7 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
 
   const DISCARDS: [string, () => unknown, () => string][] = [
     ["Reload", () => app.ui.reloadDocument(), () => DOC],
-    ["Clear", () => app.ui.clearDocument(), () => ""],
+    ["Clear", () => app.ui.opening.clearDocument(), () => ""],
     ["a drop of another document", () => dropFile("other.md", "Other.\n"), () => "Other.\n"],
     ["a drop of a code file", () => dropFile("a.js", "a();\n"), () => ""],
   ];

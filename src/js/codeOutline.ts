@@ -542,73 +542,108 @@ function functionDeclaration(code: string, language: string): string | null {
   return name + "()";
 }
 
+type OutlineEntry = { line: number; level: 1 | 2; label: string };
+
+/** Summary: The type shall hold a run of import lines so far, with its first line (-1 for none), how many it imports, and whether it is inside a list of Go. */
+type ImportRun = { firstLine: number; count: number; isInGoList: boolean };
+
+const NO_IMPORTS: ImportRun = Object.freeze({ firstLine: -1, count: 0, isInGoList: false });
+
+/**
+ * Summary: The function shall return the run with the line in it, or null when the line is not of a run.
+ * @purity pure
+ * @param code - trimmed, without comments
+ */
+function withImportLine(run: ImportRun, code: string, line: number, isAtTop: boolean, language: string): ImportRun | null {
+  if (run.isInGoList) return code === ")" ? { ...run, isInGoList: false } : { ...run, count: run.count + 1 };
+  const weight = isAtTop ? importWeight(code, language) : -1;
+  if (weight < 0) return null;
+  if (weight === 0) return run;
+  const isInGoList = language === "go" && wordAt(code, 0).word === "import" && code.endsWith("(");
+  return { firstLine: run.firstLine < 0 ? line : run.firstLine, count: run.count + (isInGoList ? 0 : 1), isInGoList };
+}
+
+/**
+ * Summary: The function shall return the one entry "import (N)" of a run, and none without a run.
+ * @purity pure
+ */
+function importEntries({ firstLine, count }: ImportRun): OutlineEntry[] {
+  return firstLine < 0 ? [] : [{ line: firstLine, level: 1, label: `import (${count})` }];
+}
+
+/**
+ * Summary: The type shall hold the innermost open body with those around it, how many of them hide what is in them, and whether the next brace opens a type or a namespace.
+ * Why: The bodies are linked and not listed, so that a line costs the same at any depth.
+ */
+type OpenBodies = { inner: { isContainer: boolean; outer: OpenBodies["inner"] } | null; hidden: number; isContainerDue: boolean };
+
+const NO_BODIES: OpenBodies = Object.freeze({ inner: null, hidden: 0, isContainerDue: false });
+
+/**
+ * Summary: The function shall return the bodies that are open after a line.
+ * @purity pure
+ * @param code - trimmed, without comments
+ * @param braces - the braces of the line in order
+ * @param isContainer - the line declares a type or a namespace
+ */
+function bodiesAfter(before: OpenBodies, code: string, braces: string, isContainer: boolean): OpenBodies {
+  const isAfterDeclaration = isContainer || before.isContainerDue;
+  if (braces === "") return { ...before, isContainerDue: isAfterDeclaration && !code.endsWith(";") };
+  let { inner, hidden, isContainerDue } = before;
+  for (const [index, brace] of [...braces].entries()) {
+    if (brace === "{") {
+      const isDeclared = index === 0 && isAfterDeclaration;
+      const isShown = isDeclared && hidden === 0;
+      inner = { isContainer: isShown, outer: inner };
+      hidden += isShown ? 0 : 1;
+      isContainerDue = false;
+    } else if (inner) {
+      hidden -= inner.isContainer ? 0 : 1;
+      inner = inner.outer;
+    }
+  }
+  return { inner, hidden, isContainerDue };
+}
+
+/**
+ * Summary: The function shall return the label of the type or the function that a line declares, or null, and whether the body that follows shows its content (a type, a namespace).
+ * @purity pure
+ * @param code - trimmed, without comments
+ */
+function declarationIn(code: string, language: string): { label: string | null; isContainer: boolean } {
+  const type = typeDeclaration(code, language);
+  const first = wordAt(code, 0);
+  const isExportedNamespace = first.word === "export" && wordAt(code, first.end).word === "namespace";
+  const isNamespace = first.word === "namespace" || code.startsWith('extern "C"') || isExportedNamespace;
+  return { label: type ?? functionDeclaration(code, language), isContainer: type !== null || isNamespace };
+}
+
 /**
  * Summary: The function shall list runs of import lines as one entry "import (N)", type declarations, and function declarations outside function bodies (level 1).
  * Why: Braces are followed, because a body that is not a type's or a namespace's hides what is in it.
  * @purity pure
  */
-function cFamilyOutline(lines: string[], language: string): { line: number; level: 1 | 2; label: string }[] {
-  const out: { line: number; level: 1 | 2; label: string }[] = [];
+function cFamilyOutline(lines: string[], language: string): OutlineEntry[] {
+  const entries: OutlineEntry[] = [];
   const quotes = language === "go" ? "'\"`" : "'\"";
-  const scopes: boolean[] = []; // Summary: The stack shall hold for each open brace true for a type or namespace body.
-  let hidden = 0; // Summary: The variable shall count the open braces that are not a type's or a namespace's.
-  let pendingContainer = false;
+  let imports = NO_IMPORTS;
+  let bodies = NO_BODIES;
   let inComment = false;
-  let goImports = false; // Summary: The variable shall be true inside Go's import ( ... ).
-  let runLine = -1;
-  let runCount = 0;
-  /** @purity non-pure */
-  lines.forEach((line, n) => {
+  for (const [n, line] of lines.entries()) {
     const scan = scanCodeLine(line, inComment, quotes);
     inComment = scan.inComment;
     const code = scan.code.trim();
-    if (code === "") return;
-    let weight = -1;
-    if (goImports) {
-      weight = code === ")" ? 0 : 1;
-      goImports = code !== ")";
-    } else if (hidden === 0) {
-      weight = importWeight(code, language);
-      goImports = language === "go" && weight === 1 && wordAt(code, 0).word === "import" && code.endsWith("(");
-      if (goImports && runLine < 0) runLine = n;
-      if (goImports) weight = 0;
-    }
-    if (weight >= 0) {
-      if (weight === 1 && runLine < 0) runLine = n;
-      runCount += weight;
-      return;
-    }
-    if (runLine >= 0) {
-      out.push({ line: runLine, level: 1, label: "import (" + runCount + ")" });
-      runLine = -1;
-      runCount = 0;
-    }
-    let container = false;
-    if (hidden === 0) {
-      const type = typeDeclaration(code, language);
-      const first = wordAt(code, 0).word;
-      container = type !== null || first === "namespace" || code.startsWith('extern "C"') || (first === "export" && wordAt(code, wordAt(code, 0).end).word === "namespace");
-      const label = type ?? functionDeclaration(code, language);
-      if (label) out.push({ line: n, level: 1, label });
-    }
-    if (scan.braces === "") {
-      if (container && !code.endsWith(";")) pendingContainer = true;
-      else if (code.endsWith(";")) pendingContainer = false;
-      return;
-    }
-    for (const [b, brace] of [...scan.braces].entries()) {
-      if (brace === "{") {
-        const isContainer = b === 0 && (container || pendingContainer) && hidden === 0;
-        scopes.push(isContainer);
-        hidden += isContainer ? 0 : 1;
-        pendingContainer = false;
-      } else if (scopes.length > 0 && !scopes.pop()) {
-        hidden--;
-      }
-    }
-  });
-  if (runLine >= 0) out.push({ line: runLine, level: 1, label: "import (" + runCount + ")" });
-  return out;
+    if (code === "") continue;
+    const isAtTop = bodies.hidden === 0; // Why: A body that is not a type's or a namespace's hides what is in it.
+    const run = withImportLine(imports, code, n, isAtTop, language);
+    if (!run) entries.push(...importEntries(imports));
+    imports = run ?? NO_IMPORTS;
+    if (run) continue;
+    const { label, isContainer } = isAtTop ? declarationIn(code, language) : { label: null, isContainer: false };
+    if (label) entries.push({ line: n, level: 1, label });
+    bodies = bodiesAfter(bodies, code, scan.braces, isContainer);
+  }
+  return [...entries, ...importEntries(imports)];
 }
 
 /**

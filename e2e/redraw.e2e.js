@@ -100,7 +100,7 @@ test.describe("INV-120: the view holds its place in every frame of a theme switc
 
 test.describe("INV-121: a change that cannot be drawn", () => {
   // Why: The app writes the refused DOM write to the console, which the fixture would count as a problem.
-  test.use({ allowPageProblems: true });
+  test.use({ allowPageProblems: { texts: [/^console\.error: Drawing (?:a change|every block) of render generation \d+ .*failed: Error$/] } });
 
   const DOCUMENT = "First one.\n\nLast one.\n";
   const TOAST = "Couldn't show the change. Save the file.";

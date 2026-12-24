@@ -232,14 +232,16 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     }
   });
 
-  it("AT-STA-17 should import no config and use no window / document in DocumentLifecycle (UseCase), and keep no file access in UIController (INV-55)", () => {
+  it("AT-STA-17 should import no config and use no window / document in DocumentLifecycle (UseCase), and keep no file access in UIController and the opening of documents (INV-55)", () => {
     const { identifiers, imports } = scan(resolve(jsDir, "classes/DocumentLifecycle.ts"));
     expect(imports.filter((i) => i.includes("config"))).toEqual([]);
     expect(identifiers.has("window")).toBe(false);
     expect(identifiers.has("document")).toBe(false);
-    const ui = scan(resolve(jsDir, "classes/UIController.ts"));
-    for (const name of ["fileAccess", "DocumentSession", "DocumentLocation", "SaveDocument", "SaveDocumentAs"]) {
-      expect(ui.identifiers.has(name), name).toBe(false);
+    for (const file of ["UIController", "DocumentOpening", "DocumentChange"]) {
+      const page = scan(resolve(jsDir, `classes/${file}.ts`));
+      for (const name of ["fileAccess", "DocumentSession", "DocumentLocation", "SaveDocument", "SaveDocumentAs"]) {
+        expect(page.identifiers.has(name), `${name} in ${file}`).toBe(false);
+      }
     }
   });
 
@@ -977,7 +979,7 @@ const callsIn = (tree: AstNode | null) => {
 };
 
 describe("AT-STA-27 the step that changes the document runs nothing that can throw (5.14.11, INV-55)", () => {
-  const UI = read(resolve(jsDir, "classes/UIController.ts"));
+  const CHANGE = read(resolve(jsDir, "classes/DocumentChange.ts"));
 
   it("AT-STA-27a should find a call, a setter, a destructured array, a getter's computed name and a field of another object in the check, and pass plain assignments", () => {
     const source = "class A { set text(v) {} bad() { this.text = 1; [this.a] = b; other.x = 1; this[k] = 1; this.y = f(); } good(next) { this._n++; this.a = next?.a ?? null; this.b = []; this.c = next && { next, d: this.d }; } }";
@@ -990,12 +992,12 @@ describe("AT-STA-27 the step that changes the document runs nothing that can thr
     expect(riskyParts(source, "takeDocument", settersOf(source))).toEqual([]);
   });
 
-  it("AT-STA-27c should call takeDocument() of those three and nothing else in the step of UIController", () => {
-    expect(callsIn(bodyOf(UI, "_takeDocument"))).toEqual(["takeDocument", "takeDocument", "takeDocument"]);
+  it("AT-STA-27c should call takeDocument() of those three and nothing else in the step of DocumentChange", () => {
+    expect(callsIn(bodyOf(CHANGE, "_takeDocument"))).toEqual(["takeDocument", "takeDocument", "takeDocument"]);
   });
 
   it("AT-STA-27d should take the document right after it was prepared, with no call between the two", () => {
-    const body = bodyOf(UI, "_changeDocument") as unknown as { body: ESTree.BlockStatement };
+    const body = bodyOf(CHANGE, "changeDocument") as unknown as { body: ESTree.BlockStatement };
     const statements = body.body.body as AstNode[];
     const prepared = statements.findIndex((statement) => callsIn(statement)[0] === "prepare");
     const next = statements.slice(prepared + 1).map(callsIn).find((calls) => calls.length > 0);
@@ -1050,7 +1052,7 @@ function droppedPromises(files: Record<string, string>): string[] {
   return found.sort();
 }
 
-// Why: Each was read: the call throws at once when the document does not change (no async function), or it changes no document, and what is left in the promise is a drawing, a picture, a hint or a color.
+// Why: Each was read: the call throws at once when the document does not change (no async function), or it changes no document, and what is left in the promise is a drawing, a picture, a hint, a color or the print window (PdfOutput.ts print is window.print(), which gives no promise).
 const EXPECTED_DROPPED: string[] = [
   "BlockEditController.ts commitBlock",
   "BlockEditController.ts deleteBlocks",
@@ -1065,6 +1067,8 @@ const EXPECTED_DROPPED: string[] = [
   "DocumentFind.ts _searchDocument",
   "DocumentFind.ts _searchDocument",
   "DocumentFind.ts _searchDocument",
+  "DocumentOpening.ts changeDocument",
+  "DocumentOpening.ts changeDocument",
   "DocumentSaving.ts reload",
   "KeyboardShortcuts.ts reload",
   "KeyboardShortcuts.ts requestSave",
@@ -1083,12 +1087,14 @@ const EXPECTED_DROPPED: string[] = [
   "MermaidRenderer.ts _drawShown",
   "PaletteCommands.ts save",
   "PaletteCommands.ts saveAs",
+  "PdfOutput.ts print",
   "RendererOrchestrator.ts _applyUnit",
   "RendererOrchestrator.ts _enqueue",
   "RendererOrchestrator.ts _enqueue",
   "RendererOrchestrator.ts _enqueue",
   "RendererOrchestrator.ts dispatchPage",
   "RendererOrchestrator.ts dispatchPage",
+  "RendererOrchestrator.ts drawAllDiagrams",
   "SourceFileRenderer.ts _startColoring",
   "SourceFileRenderer.ts _startColoring",
   "SourceFileRenderer.ts _startColoring",
@@ -1096,8 +1102,6 @@ const EXPECTED_DROPPED: string[] = [
   "TableCellEditor.ts replaceTableBlock",
   "TopEditor.ts renderIntoDocument",
   "TopEditor.ts takeIntoModel",
-  "UIController.ts _changeDocument",
-  "UIController.ts _changeDocument",
   "UIController.ts _chooseTheme",
   "UIController.ts reloadDocument",
   "UIController.ts reloadDocument",
@@ -1106,7 +1110,7 @@ const EXPECTED_DROPPED: string[] = [
   "UIController.ts toggleEditPalette",
   "UIController.ts toggleEditPalette",
   "main.ts dispatchPage",
-  "main.ts drawAllDiagrams",
+  "main.ts print",
 ];
 
 describe("AT-STA-28 no new call drops the promise of a function that is async or has a written result of Promise (INV-45 (7), 5.14.11)", () => {

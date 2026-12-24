@@ -935,6 +935,20 @@ describe("AT-ORC-40 diagrams that wait until they are near (INV-132)", () => {
     await flush();
   });
 
+  it("(b-1) should draw every diagram and then have them shown for the paper, in light colors when the screen is dark, and give the step back (INV-139)", async () => {
+    const t = await loaded();
+    const back = vi.fn();
+    const drawAll = vi.fn(async () => {});
+    const showOnPaper = vi.fn(() => back);
+    Object.assign(t.mermaidRenderer, { drawAll, showOnPaper });
+    t.orchestrator.showDiagramsForPaper(718)();
+    t.orchestrator.state.setTheme("dark");
+    t.orchestrator.showDiagramsForPaper(1511)();
+    expect(drawAll.mock.calls.at(-1)).toEqual(["dark"]);
+    expect(showOnPaper.mock.calls).toEqual([[false, 718], [true, 1511]]);
+    expect(back).toHaveBeenCalledTimes(2);
+  });
+
   it("(c) should answer in drawDiagramsIn whether a diagram of the block waited", async () => {
     const t = await loaded();
     const block = document.createElement("div");
