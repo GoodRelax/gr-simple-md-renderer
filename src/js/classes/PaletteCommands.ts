@@ -14,7 +14,7 @@ import type { TableOperation } from "./TableCellEditor.ts";
 type CommandParts = {
   orchestrator: RendererOrchestrator;
   blockEdit: BlockEditController;
-  codeEdit: CodeEditController | null;
+  codeEdit: CodeEditController;
   documentFind: DocumentFind | null;
   palette: EditPalette;
   offer: (event: "undoRequested" | "tableOperationRequested", input?: BlockEditTarget | null, press?: Press) => void;
@@ -27,16 +27,21 @@ type CommandParts = {
   toast: (message: string) => void;
 };
 
+/** Summary: The type shall be what a command of the palette runs, with the argument of its button. */
+type CommandRun = (arg?: string) => void;
+
 /**
  * Spec: 5.15.5, INV-51.
  * Summary: The class shall decide which buttons of the palette work, and run them.
  */
 export default class PaletteCommands {
   declare parts: CommandParts;
+  declare _runs: Map<string, CommandRun>;
 
   /** @purity non-pure */
   constructor(parts: CommandParts) {
     this.parts = parts;
+    this._runs = new Map(Object.entries(this._createRuns()));
   }
 
   /**
@@ -46,7 +51,7 @@ export default class PaletteCommands {
    */
   buttonStates(): Record<string, boolean | string | null> {
     // Spec: INV-85.
-    if (this.parts.codeEdit?.isEditing()) return { undo: this.parts.codeEdit.canUndo(), redo: this.parts.codeEdit.canRedo() };
+    if (this.parts.codeEdit.isEditing()) return { undo: this.parts.codeEdit.canUndo(), redo: this.parts.codeEdit.canRedo() };
     const isEditing = this.parts.blockEdit.isEditing();
     // Spec: INV-67 (6).
     // Summary: The value shall be true when the selection is in one inline range.
@@ -80,79 +85,92 @@ export default class PaletteCommands {
     };
   }
 
-  /** @purity non-pure */
+  /**
+   * Summary: The method shall run the command of a button, and do nothing for a name that no command has.
+   * @purity non-pure
+   */
   runCommand(command: string, arg?: string) {
-    switch (command) {
-      case "save":
-        this.parts.save();
-        break;
-      case "saveAs":
-        this.parts.saveAs();
-        break;
-      case "savePdf":
-        this.parts.savePdf(arg as string);
-        break;
-      case "bold":
-      case "italic":
-        this._formatInBlock({ kind: command === "bold" ? "strong" : "em" }); // Spec: INV-67.
-        break;
-      case "textColor":
-        // Spec: INV-66.
-        // Summary: The source shall get the light value, and "none" removes the color.
-        this._formatInBlock({ kind: "color", value: (CONFIG.edit.textColors as Record<string, { light: string } | undefined>)[arg as string]?.light ?? null });
-        break;
-      case "linkPaste":
-        void this.parts.pasteLink(); // Summary: The palette shall start it in the button's pointerup (INV-69).
-        break;
-      case "linkRemove":
-        if (this.parts.blockEdit.removeLink()) this.parts.refreshDirtyMark();
-        // Why: As the formats (owner ruling Q-f), a huge block's button is on without checking.
-        else if (this.parts.blockEdit.isHugeBlock()) this.parts.toast(CONFIG.messages.edit.linkNotRemovable);
-        break;
-      case "insertRow":
-        this._tableOperation({ kind: "insertRow" }, () => this._editInBlock((range) => MarkdownTextOps.insertTableRow(range.text, range.selStart)));
-        break;
-      case "insertColumn":
-        this._tableOperation({ kind: "insertColumn" }, () => this._editInBlock((range) => MarkdownTextOps.insertTableColumn(range.text, range.selStart)));
-        break;
-      case "rowDelete":
-        this._tableOperation({ kind: "deleteRow" });
-        break;
-      case "columnDelete":
-        this._tableOperation({ kind: "deleteColumn" });
-        break;
-      case "alignColumn":
-        this._tableOperation({ kind: "align", value: arg });
-        break;
-      case "undo":
-        this.parts.offer("undoRequested"); // Spec: INV-88, INV-48.
-        this.parts.refreshDirtyMark();
-        break;
-      case "redo": // Why: NE-2: the code editor's palette only.
-        this.parts.codeEdit?.redo();
-        this.parts.refreshDirtyMark();
-        break;
-      case "find":
-        this.parts.documentFind?.open();
-        break;
-      case "insertTable":
-        this._insertBlock(CONFIG.edit.tableTemplate, "cell");
-        break;
-      case "insertMermaid":
-        this._insertBlock((CONFIG.edit.mermaidSamples as Record<string, string>)[arg as string], "source");
-        break;
-      case "insertInlineMath":
-        // Spec: INV-52.
-        // Summary: The host shall change nothing unless the result reads as the math and as before.
-        if (this.parts.blockEdit.insertInlineMath(CONFIG.edit.inlineMathTemplate)) this.parts.refreshDirtyMark();
-        else this.parts.toast(CONFIG.messages.edit.mathNotInsertable);
-        break;
-      case "insertMathBox":
-        this._insertBlock(CONFIG.edit.mathBoxesTemplate, "none");
-        break;
-      default:
-        break;
-    }
+    this._runs.get(command)?.(arg);
+  }
+
+  /**
+   * Spec: 5.15.5.
+   * Summary: The method shall return what each command of the palette runs, by its name.
+   * @purity non-pure
+   */
+  _createRuns(): Record<string, CommandRun> {
+    const { parts } = this;
+    return {
+      save: () => void parts.save(),
+      saveAs: () => void parts.saveAs(),
+      savePdf: (size) => parts.savePdf(size as string),
+      bold: () => this._formatInBlock({ kind: "strong" }), // Spec: INV-67.
+      italic: () => this._formatInBlock({ kind: "em" }),
+      textColor: (name) => this._colorInBlock(name as string),
+      linkPaste: () => void parts.pasteLink(), // Summary: The palette shall start it in the button's pointerup (INV-69).
+      linkRemove: () => this._removeLink(),
+      insertRow: () => this._tableOperation({ kind: "insertRow" }, () => this._editInBlock((range) => MarkdownTextOps.insertTableRow(range.text, range.selStart))),
+      insertColumn: () => this._tableOperation({ kind: "insertColumn" }, () => this._editInBlock((range) => MarkdownTextOps.insertTableColumn(range.text, range.selStart))),
+      rowDelete: () => this._tableOperation({ kind: "deleteRow" }),
+      columnDelete: () => this._tableOperation({ kind: "deleteColumn" }),
+      alignColumn: (value) => this._tableOperation({ kind: "align", value }),
+      undo: () => this._undo(),
+      redo: () => this._redo(),
+      find: () => parts.documentFind?.open(),
+      insertTable: () => this._insertBlock(CONFIG.edit.tableTemplate, "cell"),
+      insertMermaid: (kind) => this._insertBlock((CONFIG.edit.mermaidSamples as Record<string, string>)[kind as string], "source"),
+      insertInlineMath: () => this._insertInlineMath(),
+      insertMathBox: () => this._insertBlock(CONFIG.edit.mathBoxesTemplate, "none"),
+    };
+  }
+
+  /**
+   * Spec: INV-48, INV-88.
+   * @purity non-pure
+   */
+  _undo() {
+    this.parts.offer("undoRequested");
+    this.parts.refreshDirtyMark();
+  }
+
+  /**
+   * Spec: INV-88.
+   * Why: NE-2: only the palette of the code editor has it.
+   * @purity non-pure
+   */
+  _redo() {
+    this.parts.codeEdit.redo();
+    this.parts.refreshDirtyMark();
+  }
+
+  /**
+   * Spec: INV-66.
+   * Summary: The source shall get the light value, and "none" removes the color.
+   * @purity non-pure
+   */
+  _colorInBlock(name: string) {
+    const color = (CONFIG.edit.textColors as Record<string, { light: string } | undefined>)[name];
+    this._formatInBlock({ kind: "color", value: color?.light ?? null });
+  }
+
+  /**
+   * Spec: INV-69.
+   * @purity non-pure
+   */
+  _removeLink() {
+    if (this.parts.blockEdit.removeLink()) this.parts.refreshDirtyMark();
+    // Why: As the formats (owner ruling Q-f), a huge block's button is on without checking.
+    else if (this.parts.blockEdit.isHugeBlock()) this.parts.toast(CONFIG.messages.edit.linkNotRemovable);
+  }
+
+  /**
+   * Spec: INV-52.
+   * Summary: The method shall change nothing unless the result reads as the math and as before.
+   * @purity non-pure
+   */
+  _insertInlineMath() {
+    if (this.parts.blockEdit.insertInlineMath(CONFIG.edit.inlineMathTemplate)) this.parts.refreshDirtyMark();
+    else this.parts.toast(CONFIG.messages.edit.mathNotInsertable);
   }
 
   /**

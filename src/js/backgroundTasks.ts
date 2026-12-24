@@ -1,7 +1,7 @@
 // Spec: INV-127, INV-128, 5.23.
 // Why: The worker script (workerScript.ts) and the tests share the work itself, so it sits here apart from the worker's messages.
 
-import { findMatches } from "./textSearch.ts";
+import { countMatches, findMatches } from "./textSearch.ts";
 import type { CodeColorizerPort } from "./libraryPorts.ts";
 import type { TextMatch } from "./textSearch.ts";
 
@@ -109,22 +109,6 @@ function replaceAllChecked(text: string, pattern: RegExp, template: string): Omi
   };
   const replaced = text.replace(watched, template);
   return { text: replaced, count };
-}
-
-/**
- * Spec: INV-128 (3).
- * Summary: The function shall count the matches with none of them kept, as there can be millions.
- * Why: An empty match moves the place on by one, as String.prototype.replace does.
- * @purity pure
- */
-function countMatches(text: string, pattern: RegExp): number {
-  const walk = new RegExp(pattern.source, pattern.flags);
-  let count = 0;
-  for (let match = walk.exec(text); match !== null; match = walk.exec(text)) {
-    count++;
-    if (match[0] === "") walk.lastIndex++;
-  }
-  return count;
 }
 
 /**

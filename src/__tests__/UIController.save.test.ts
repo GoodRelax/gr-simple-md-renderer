@@ -233,7 +233,7 @@ describe("AT-UI-44 unrendered #editor changes are taken in before saving", () =>
   });
 });
 
-describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
+describe("AT-UI-27 / 28 / 06 / 39 save results", () => {
   it("AT-UI-27 should remove the '* ' and show the toast 'Saved: <name>' when saved, with the new file as the target after Save as", async () => {
     await withDocument();
     openChanged();
@@ -260,25 +260,6 @@ describe("AT-UI-27 / 28 / 29 / 06 / 39 save results", () => {
     expect(app.ui.documents.location).toBe(location);
     permission.resolve("granted");
     await saving;
-  });
-
-  it("AT-UI-29 (INV-111) should ask a plain confirm with the modal's title and body from confirmOverwrite without the save conflict modal, and resolve with the answer", async () => {
-    await withDocument();
-    const C = M.saveConflict;
-    confirmSpy.mockReturnValueOnce(false);
-    await expect(app.ui.saving.confirmOverwrite({ reason: "changed", baselineTime: 1000, diskTime: 2000 })).resolves.toBe(false);
-    expect(confirmSpy).toHaveBeenCalledWith(`${C.changedTitle}\n${C.changedBody}`);
-    await expect(app.ui.saving.confirmOverwrite({ reason: "changed", baselineTime: 1000, diskTime: 2000 })).resolves.toBe(true);
-  });
-
-  it("INV-111 should ask with its own title and body (not 'changed') for a file that can't be read", async () => {
-    await withDocument();
-    const C = M.saveConflict;
-    confirmSpy.mockReturnValueOnce(false);
-    await expect(app.ui.saving.confirmOverwrite({ reason: "unreadable", baselineTime: 1000, diskTime: null })).resolves.toBe(false);
-    expect(confirmSpy).toHaveBeenCalledWith(`${C.unreadableTitle}\n${C.unreadableBody}`);
-    expect(C.unreadableBody).not.toBe(C.changedBody);
-    expect(`${C.unreadableTitle}${C.unreadableBody}${C.changedTitle}${C.changedBody}`).toMatch(/^[\x20-\x7e]+$/);
   });
 
   it("INV-39, INV-111 should keep unsaved and write nothing on Cancel for a file whose content changed on disk, and save without asking when only the time changed", async () => {

@@ -20,6 +20,7 @@ import {
   README_VERSION_EN,
   README_VERSION_JA,
 } from "../../tools/release.mjs";
+import { asOnePaste, checkoutOf, commandsAfter, mergeMainKeepingRecords, NEEDED_RECORDS, releaseProblems, reportFacts, waitingMerge } from "../../tools/releaseSteps.mjs";
 import { buildVersionOf } from "../../vite.config.js";
 import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 
@@ -99,10 +100,12 @@ describe("versions (AT-VER)", () => {
   it("AT-VER-01b should pass a release written by tools/release.mjs in the check itself, and fail one place left behind", () => {
     const v = "20261022T013000Z";
     const texts = current();
+    // Why: Just after a release the change log has no open heading until the next change, and this test runs in that state too.
+    const open = /^## \[Unreleased\]$/m.test(texts.changelog) ? texts.changelog : texts.changelog.replace(/^## \[/m, () => "## [Unreleased]\n\n## [");
     const released = {
       pkg: withPackageVersion(texts.pkg, v, { lock: false }),
       lock: withPackageVersion(texts.lock, v, { lock: true }),
-      changelog: withChangelogRelease(texts.changelog, v),
+      changelog: withChangelogRelease(open, v),
       readme: withReadmeVersion(texts.readme, v),
     };
     expect(checkVersions(released)).toEqual({ version: v, problems: [] });
@@ -244,24 +247,149 @@ describe("versions (AT-VER)", () => {
   });
 
   it.each([
-    ["main", null],
-    ["develop", /on main .*not on branch "develop"/],
+    ["beta/release-20261225", null],
+    ["hotfix/image-policy", null],
+    ["main", /pull request into main .*not on branch "main"/],
+    ["develop", /not on branch "develop"/],
+    ["beta/9", /not on branch "beta\/9"/],
     ["feature/help-improve", /not on branch "feature\/help-improve"/],
-    ["Main", /not on branch "Main"/],
+    ["beta/release-1; rm -r .", /not on branch/],
     ["", /not on a detached HEAD/],
-  ])("AT-VER-05b should run tools/release.mjs on main only for %j", (branch, refusal) => {
+  ])("AT-VER-05b should run tools/release.mjs on the branch of the pull request only for %j", (branch, refusal) => {
     const why = checkReleaseBranch(branch);
     if (refusal === null) expect(why).toBeNull();
     else expect(why).toMatch(refusal);
   });
 
   it("AT-VER-05c should say how to restore every file that tools/release.mjs writes when it stops after writing", () => {
-    expect(WRITTEN_FILES).toEqual(["package.json", "package-lock.json", "CHANGELOG.md", "README.md", "docs/index.html"]);
+    expect(WRITTEN_FILES).toEqual(["package.json", "package-lock.json", "CHANGELOG.md", "README.md", "docs/index.html", "docs/grsmd-beta.html"]);
     expect(RESTORE_HINT).toBe(
-      "restore with: git checkout -- package.json package-lock.json CHANGELOG.md README.md docs/index.html  (then run the tool again)",
+      "restore with: git checkout -- package.json package-lock.json CHANGELOG.md README.md docs/index.html docs/grsmd-beta.html  (then run the tool again)",
     );
     const source = read("tools/release.mjs");
     // Why: Both stops after the files are written print the hint.
     expect(source.match(/\$\{RESTORE_HINT\}/g)).toHaveLength(2);
+  });
+
+  const version = "20261225T010203Z";
+  const branch = "beta/release-20261225";
+  const release = { version, branch, root: "C:/r", developRoot: "C:/d", written: WRITTEN_FILES };
+  const tool = 'node "C:/r/tools/release.mjs"';
+
+  it("AT-VER-07a should give commands that reach main by a pull request only, and tag main after the check of main", () => {
+    const [copy, open, merged, back] = commandsAfter(release).map(({ commands }) => commands);
+    expect(copy).toEqual([`${tool} copy-records ${version} "C:/d/output/test-results"`]);
+    expect(open.map((command) => command.split(" ").slice(0, 5).join(" "))).toEqual([
+      'git -C "C:/r" rm -r',
+      'git -C "C:/r" add package.json',
+      'git -C "C:/r" commit -m',
+      `${tool} check-commit ${version}`,
+      'git -C "C:/r" push origin',
+      "gh pr create --repo GoodRelax/gr-simple-md-renderer",
+    ]);
+    expect(open[1]).toBe(`git -C "C:/r" add ${WRITTEN_FILES.join(" ")} test-records/${version}`);
+    expect(open.at(-1)).toContain(`--base main --head ${branch} `);
+    expect(merged.slice(0, 4)).toEqual([
+      'git -C "C:/r" fetch origin',
+      `${tool} check-main ${version}`,
+      `git -C "C:/r" tag Release-${version} origin/main`,
+      `git -C "C:/r" push origin Release-${version}`,
+    ]);
+    expect(merged[4]).toContain(`gh release create Release-${version} "C:/r/output/release/GRSMD.html" `);
+    expect(commandsAfter(release).map(({ note }) => note !== undefined)).toEqual([false, false, true, false]);
+    const pushes = [...open, ...merged, ...back].filter((command) => command.includes(" push "));
+    expect(pushes.map((command) => command.split(" ").at(-1))).toEqual([branch, `Release-${version}`, "develop"]);
+  });
+
+  it("AT-VER-07b should merge main in the checkout that holds develop, and take develop into this one only when none does", () => {
+    const worktrees = "worktree C:/r\nHEAD 1\nbranch refs/heads/beta/x\n\nworktree C:/a develop\nHEAD 2\nbranch refs/heads/develop\n\nworktree C:/e\nHEAD 3\ndetached\n";
+    expect(checkoutOf(worktrees, "develop")).toBe("C:/a develop");
+    expect(checkoutOf(worktrees.replaceAll("\n", "\r\n"), "develop")).toBe("C:/a develop");
+    expect(checkoutOf(worktrees.replace("heads/develop", "heads/develop-2"), "develop")).toBeNull();
+    const backOf = (developRoot: string | null) => commandsAfter({ ...release, developRoot }).at(-1)?.commands;
+    expect(backOf("C:/d")).toEqual([`${tool} merge-main`, `git -C "C:/d" commit -m "Merge main (Release-${version}) into develop"`, 'git -C "C:/d" push origin develop']);
+    expect(backOf(null)?.slice(0, 2)).toEqual(['git -C "C:/r" switch develop', `${tool} merge-main`]);
+  });
+
+  it("AT-VER-07c should name a release branch that the check of the pull request lets into main", () => {
+    const allowed = /^ +([\w*/|]+)\)$/m.exec(read(".github/workflows/pr-source-branch.yml"))?.[1].split("|") as string[];
+    const patterns = allowed.map((glob) => new RegExp(`^${glob.replace("*", ".*")}$`));
+    for (const branch of ["beta/release-20261225", "hotfix/image-policy"]) {
+      expect(checkReleaseBranch(branch)).toBeNull();
+      expect(patterns.some((pattern) => pattern.test(branch))).toBe(true);
+    }
+  });
+
+  it("AT-VER-07d should join the commands so that a paste stops at the first one that fails", () => {
+    expect(asOnePaste(["a", "b", "c"])).toBe("a &&\n  b &&\n  c");
+  });
+
+  const records = NEEDED_RECORDS.map((name) => `test-records/${version}/${name}`);
+  const right = { version, packageText: `{"version": "${version}"}`, files: records, page: "<p>\n", download: "<p>\r\n" };
+
+  it.each([
+    ["the release, with other line ends in the page", {}, []],
+    ["another version", { packageText: '{"version": "20260101T000000Z"}' }, [`package.json names the version 20260101T000000Z, not ${version}`]],
+    ["no version", { packageText: "{}" }, [`package.json names the version none, not ${version}`]],
+    ["the records of the work", { files: [...records, "records/plan/a.json"] }, ["1 files of records/ are in it"]],
+    ["a missing test record", { files: records.slice(1) }, [`${records[0]} is missing`]],
+    ["another page", { page: "<b>\n" }, ["docs/index.html is not the same page as output/release/GRSMD.html"]],
+  ])("AT-VER-08a should tell a commit that is the release from one that is not: %s", (_case, change, problems) => {
+    expect(releaseProblems({ ...right, ...change })).toEqual(problems);
+  });
+
+  /** Summary: The function shall return a git that writes down its commands and answers each with 0 and no text, save those named by their start. */
+  function fakeGit(answers: Record<string, { status?: number; out?: string }>) {
+    const calls: string[] = [];
+    const known: typeof answers = { "branch --show-current": { out: "develop\n" }, "merge-base": { status: 1 }, ...answers };
+    let isMerging = answers["MERGE_HEAD"] !== undefined;
+    const git = (args: string[]) => {
+      const call = args.join(" ");
+      calls.push(call);
+      if (call.startsWith("merge ")) isMerging = known["merge does not start"] === undefined;
+      if (call.endsWith("MERGE_HEAD")) return isMerging ? { status: 0, out: "1a2b\n" } : { status: 1, out: "" };
+      const start = Object.keys(known).find((key) => call.startsWith(key));
+      return { status: 0, out: "", ...(start === undefined ? {} : known[start]) };
+    };
+    return { git, calls };
+  }
+
+  it("AT-VER-08b should merge main up to the commit and put the records of develop back, also when git calls them a conflict", () => {
+    const { git, calls } = fakeGit({ "merge --no-ff": { status: 1, out: "CONFLICT (modify/delete): records/plan/a.json" } });
+    expect(mergeMainKeepingRecords(git)).toBeNull();
+    const merge = calls.indexOf("merge --no-ff --no-commit origin/main");
+    expect(calls.indexOf("fetch --quiet origin")).toBeLessThan(merge);
+    expect(calls.indexOf("checkout HEAD -- records")).toBeGreaterThan(merge);
+    expect(calls.some((call) => /^(commit|push|tag|reset)/.test(call))).toBe(false);
+  });
+
+  it.each([
+    ["another branch", { "branch --show-current": { out: "beta/x\n" } }, /not on develop/, false],
+    ["a merge that waits already", { MERGE_HEAD: {} }, /a merge is under way/, false],
+    ["changes in the checkout", { "status --porcelain": { out: " M a\n" } }, /has changes/, false],
+    ["no network", { fetch: { status: 1 } }, /fetch origin failed/, false],
+    ["main in develop already", { "merge-base": { status: 0 } }, /nothing to merge/, false],
+    ["a merge that does not start", { "merge does not start": {} }, /did not start/, true],
+    ["records that stay away", { "checkout HEAD": { status: 1 } }, /could not be put back/, true],
+    ["a conflict in another file", { "diff --name-only": { out: "README.md\r\nsrc/a.ts\n" } }, /need a person before the commit: README\.md, src\/a\.ts$/, true],
+    ["other records than those of develop", { "diff --cached": { status: 1 } }, /not as develop has it/, true],
+  ])("AT-VER-08c should say what stopped the merge of main: %s", (_case, answers, problem, isMerged) => {
+    const { git, calls } = fakeGit(answers);
+    expect(mergeMainKeepingRecords(git)).toMatch(problem);
+    expect(calls.some((call) => call.startsWith("merge --no-ff"))).toBe(isMerged);
+  });
+
+  it("AT-VER-08d should name the files that a waiting merge still holds, and let nobody commit another merge, or one without the records of develop", () => {
+    expect(waitingMerge(fakeGit({}).git)).toBeNull();
+    const left = { MERGE_HEAD: {}, "diff --name-only": { out: "README.md\r\nsrc/a.ts\n" } };
+    expect(waitingMerge(fakeGit({ ...left, "rev-parse origin/main": { out: "1a2b\n" } }).git)).toEqual({ canFinish: true, left: ["README.md", "src/a.ts"] });
+    expect(waitingMerge(fakeGit({ ...left, "rev-parse origin/main": { out: "1a2b\n" }, "diff --cached": { status: 1 } }).git)?.canFinish).toBe(false);
+    expect(waitingMerge(fakeGit({ MERGE_HEAD: {}, "rev-parse origin/main": { out: "9f9f\n" } }).git)).toEqual({ canFinish: false, left: [] });
+  });
+
+  it("AT-VER-08e should read when a report began and how many tests it holds, and say when it names no time", () => {
+    const xml = '<testsuites><testsuite timestamp="2026-12-24T04:40:40.283Z"><testcase name="a"/><testcase name="b"></testcase></testsuite><testsuite timestamp="2026-12-24T04:40:39.000Z"/></testsuites>';
+    expect(reportFacts(xml)).toEqual({ began: Date.parse("2026-12-24T04:40:39.000Z"), tests: 2 });
+    expect(reportFacts('<testsuites timestamp="soon"/>')).toEqual({ began: null, tests: 0 });
   });
 });

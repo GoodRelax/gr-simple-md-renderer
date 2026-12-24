@@ -167,7 +167,7 @@ const RELOAD_CODE: Way = {
   /** Summary: The step shall read the new text from the file, as the real code view does. */
   go: () => {
     oldFile.state.content = [NEW_CODE];
-    app.sourceFileRenderer.reload.mockImplementation(async (_isCurrent?: () => boolean, readText?: (file: File) => Promise<string | null>) => {
+    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent?: () => boolean, readText?: (file: File) => Promise<string | null>) => {
       const text = await (readText as (file: File) => Promise<string | null>)((await oldFile.getFile()) as File);
       if (text === null) return null;
       app.sourceFileRenderer.showText(text);
@@ -372,7 +372,7 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
   async function reloadUntilColors() {
     await openOldCodeAndType();
     const colors = deferred();
-    app.sourceFileRenderer.reload.mockImplementation(async (isCurrent: () => boolean, readText?: (file: File) => Promise<string | null>) => {
+    app.sourceFileRenderer.reload.mockImplementation(async (_handle, isCurrent: () => boolean, readText?: (file: File) => Promise<string | null>) => {
       const text = await (readText as (file: File) => Promise<string | null>)((await oldFile.getFile()) as File);
       if (text === null) return null;
       await colors.promise;
@@ -438,7 +438,7 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     await openOld("old.js", OLD_CODE);
     oldFile.state.content = [NEW_CODE];
     const colors = deferred();
-    app.sourceFileRenderer.reload.mockImplementation(async (_isCurrent: () => boolean, readText?: (file: File) => Promise<string | null>) => {
+    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent: () => boolean, readText?: (file: File) => Promise<string | null>) => {
       await (readText as (file: File) => Promise<string | null>)((await oldFile.getFile()) as File);
       await colors.promise;
       return answer;

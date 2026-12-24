@@ -68,7 +68,7 @@ export function endPage() {
 
 // Section: the screens
 
-async function openPage(isEditable = true) {
+async function openPage() {
   fileCalls = new NotedCalls();
   saving = null;
   const access = fakeFileAccess({ calls: fileCalls });
@@ -79,7 +79,8 @@ async function openPage(isEditable = true) {
     clipboard: null,
     withIndex: true,
     withSearch: true,
-    ...(isEditable ? { codeDialog: {}, codeEditor: true } : {}),
+    codeDialog: {},
+    codeEditor: true,
     spelling: { load: () => Promise.resolve(dictionary), peek: () => dictionary, lex: (text: string) => app.markdownRenderer.lexFull(text), ignored: new Set<string>(), ignore: () => {} } as Parameters<typeof setupApp>[0] extends { spelling?: infer S } | undefined ? S : never,
   });
   const requestPermission = access.startPermissionRequest.bind(access);
@@ -151,8 +152,8 @@ function selectBlocks() {
   document.dispatchEvent(new Event("selectionchange"));
 }
 
-async function readCode(name: string, text: string, isEditable = true) {
-  await openPage(isEditable);
+async function readCode(name: string, text: string) {
+  await openPage();
   await drop(text, name);
 }
 
@@ -248,7 +249,6 @@ export const SCREENS: Readonly<Record<string, () => Promise<void>>> = {
     leaveField();
     await settle();
   },
-  "code, not editable": () => readCode("a.py", "a = 1\n", false),
   "code editing": editCode,
   "code editing, focus outside": async () => {
     await editCode();

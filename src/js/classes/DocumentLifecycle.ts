@@ -205,9 +205,9 @@ export default class DocumentLifecycle {
    * @purity semi-pure-mutable
    */
   reloadTarget(): ReloadTarget | null {
-    const location = this._location;
-    if (!location || !location.fileHandle) return null;
-    return { location, session: this._session };
+    const saveTarget = this._location;
+    if (!saveTarget || !saveTarget.fileHandle) return null;
+    return { location: saveTarget, session: this._session };
   }
 
   /**
@@ -290,8 +290,8 @@ export default class DocumentLifecycle {
    */
   save(event: SaveStart, steps: SaveSteps): Promise<void> {
     if (!this._session || !this._oneSave.dispatch(event)) return Promise.resolve();
-    const location = this._location ?? new DocumentLocation(this._defaultFileName, null);
-    const request: SaveRequest = { session: this._session, location, bodyText: "", permissionOrPicker: null, confirmer: steps.confirmer };
+    const saveTarget = this._location ?? new DocumentLocation(this._defaultFileName, null);
+    const request: SaveRequest = { session: this._session, location: saveTarget, bodyText: "", permissionOrPicker: null, confirmer: steps.confirmer };
     /** @purity non-pure */
     return new Promise((settle) => {
       /** @purity non-pure */
@@ -303,7 +303,7 @@ export default class DocumentLifecycle {
       let isDoubtful = false;
       /** @purity non-pure */
       const startAccess = () => {
-        request.permissionOrPicker = this._startSaveAccess(event === "saveAsRequested", location);
+        request.permissionOrPicker = this._startSaveAccess(event === "saveAsRequested", saveTarget);
       };
       /** @purity non-pure */
       const write = () => {
@@ -313,8 +313,9 @@ export default class DocumentLifecycle {
         }
         request.session = this._session as DocumentSession;
         request.bodyText = steps.getBody();
-        const unwritable = isDoubtful ? loneSurrogateLines(request.bodyText) : [];
+        const unwritable = loneSurrogateLines(request.bodyText);
         if (unwritable.length > 0) {
+          this._ignoreAccess(request); // Why: The commit itself can make such a character, after the access started.
           this._oneSave.dispatch("saveCanceled");
           steps.tellUnwritable(unwritable);
           settle();
@@ -361,10 +362,17 @@ export default class DocumentLifecycle {
   _endFailed(request: SaveRequest, steps: SaveSteps, error: unknown) {
     const documentId = request.session?.documentId;
     console.error(`Saving document ${documentId} failed:`, errorNameForLog(error));
-    // Why: Nobody waits for the user's answer any more, and a dialog canceled now would be an unhandled rejection.
+    this._ignoreAccess(request);
+    this._end(this.saveDocumentAs.outcome(request, "failed", this._messages.saveFailed), steps);
+  }
+
+  /**
+   * Why: Nobody waits for the user's answer any more, and a dialog canceled now would be an unhandled rejection.
+   * @purity non-pure
+   */
+  _ignoreAccess(request: SaveRequest) {
     /** @purity pure */
     request.permissionOrPicker?.catch(() => {});
-    this._end(this.saveDocumentAs.outcome(request, "failed", this._messages.saveFailed), steps);
   }
 
   /**
@@ -408,10 +416,10 @@ export default class DocumentLifecycle {
    * Summary: The method shall return null when the browser cannot write files (download).
    * @purity non-pure
    */
-  _startSaveAccess(isSaveAs: boolean, location: DocumentLocation): Promise<unknown> | null {
+  _startSaveAccess(isSaveAs: boolean, saveTarget: DocumentLocation): Promise<unknown> | null {
     if (!this.fileAccess.canWriteInPlace()) return null;
-    if (!isSaveAs && location.fileHandle) return this.fileAccess.startPermissionRequest(location.fileHandle as FileSystemFileHandle);
-    return this.fileAccess.startSavePicker(location.fileName as string);
+    if (!isSaveAs && saveTarget.fileHandle) return this.fileAccess.startPermissionRequest(saveTarget.fileHandle as FileSystemFileHandle);
+    return this.fileAccess.startSavePicker(saveTarget.fileName as string);
   }
 
   /** @purity non-pure */

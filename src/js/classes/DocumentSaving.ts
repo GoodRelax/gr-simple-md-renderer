@@ -20,9 +20,9 @@ type SavingParts = {
   documents: DocumentLifecycle;
   orchestrator: RendererOrchestrator;
   blockEdit: BlockEditController;
-  codeEdit: CodeEditController | null;
+  codeEdit: CodeEditController;
   topEditor: TopEditor;
-  saveConflict: SaveConflictDialog | null; // Spec: INV-111.
+  saveConflict: SaveConflictDialog; // Spec: INV-111.
   isApple: boolean;
   requestSave: () => Promise<void>;
   reload: () => void;
@@ -62,7 +62,7 @@ export default class DocumentSaving {
    * @purity semi-pure-mutable
    */
   _savePathToOffer(): string | null {
-    return this.parts.codeEdit?.pathToOffer ?? this.parts.documents.pathToOffer;
+    return this.parts.codeEdit.pathToOffer ?? this.parts.documents.pathToOffer;
   }
 
   /**
@@ -156,7 +156,7 @@ export default class DocumentSaving {
 
   /**
    * Summary: The method shall ask, as the OverwriteConfirmPort, whether to overwrite a file that changed on disk ("changed") or that GRSMD can't read now ("unreadable").
-   * Why: the save conflict modal shows the two file times and starts on Cancel; without it (a test host) a plain confirm with the same title and body asks.
+   * Why: the save conflict modal shows the two file times and starts on Cancel.
    * Spec: INV-111 (1) (4).
    * @returns true: Overwrite
    * @purity non-pure
@@ -164,11 +164,7 @@ export default class DocumentSaving {
   confirmOverwrite(
     facts: { reason: "changed" | "unreadable"; baselineTime: number | null; diskTime: number | null },
   ): Promise<boolean> {
-    if (this.parts.saveConflict) return this.parts.saveConflict.ask(facts);
-    const m = CONFIG.messages.edit.saveConflict;
-    const unreadable = facts.reason === "unreadable";
-    const lines = unreadable ? [m.unreadableTitle, m.unreadableBody] : [m.changedTitle, m.changedBody];
-    return Promise.resolve(window.confirm(lines.join("\n")));
+    return this.parts.saveConflict.ask(facts);
   }
 
   /**
@@ -177,7 +173,7 @@ export default class DocumentSaving {
    * @purity semi-pure-mutable
    */
   diskCheckTarget(): DiskTarget | null {
-    return this.parts.codeEdit?.diskCheckTarget() ?? this.parts.documents.diskCheckTarget();
+    return this.parts.codeEdit.diskCheckTarget() ?? this.parts.documents.diskCheckTarget();
   }
 
   /**

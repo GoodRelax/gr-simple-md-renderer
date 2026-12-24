@@ -108,6 +108,15 @@ describe("DocumentSession (Entity, immutable value)", () => {
 });
 
 describe("AT-SES-12 the baseline bytes of the file (INV-111)", () => {
+  it("AT-SES-13 (INV-24 (2)) should take only the written file as the base in withWrittenFile, and call every body changed", () => {
+    const s = DocumentSession.fromFileText("# A\n", false, 1000, 1, new TextEncoder().encode("# A\n"));
+    const written = new TextEncoder().encode("# B\n");
+    const kept = s.withWrittenFile(2000, written);
+    expect([kept.documentId, kept.baselineLastModified, kept.baselineFileBytes]).toEqual([1, 2000, written]);
+    expect(["# A\n", "# B\n", ""].map((body) => kept.isBodyChanged(body))).toEqual([true, true, true]);
+    expect(kept.toFileText("# B\n")).toBe("# B\n");
+  });
+
   it("AT-SES-12 should keep the bytes read in fromFileText, take the bytes written in withSaved, and give null for pasted text", () => {
     const read = new TextEncoder().encode("# A\n");
     const s = DocumentSession.fromFileText("# A\n", false, 1000, 1, read);

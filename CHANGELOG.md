@@ -93,7 +93,9 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   gives very many parts for its length, such as thousands of empty table
   cells. Ordinary commands of your own in a formula work as before; only a
   command that holds a large matrix, used several times in one formula, is
-  too much.
+  too much. A formula with very many fractions inside each other no longer
+  freezes Safari; it is drawn, and a screen reader reads its source. The
+  tooltip of a formula that is too large or too deep says so.
 - Gantt charts: on a narrow screen the dates under the chart no longer cover
   each other; every second or third one is left out there.
 - The `[?]` button: after the prompt of a long press was closed, the first

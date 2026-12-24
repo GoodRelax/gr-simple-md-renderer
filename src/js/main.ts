@@ -341,7 +341,7 @@ sourceFileRenderer.setColoringListener({
   viewRecolored: turn.entry((metadata) => ui.onCodeViewRecolored(metadata)),
   /** @purity non-pure */
   editorColorsChanged: turn.entry((text) => {
-    const editor = ui.codeEdit?.editor;
+    const editor = ui.codeEdit.editor;
     if (editor?.text() !== text) return; // Why: Text typed since has its own pause to come, which colors it.
     editor.recolor();
     ui.documentFind?.refresh(); // Spec: INV-80 (4).
@@ -349,10 +349,10 @@ sourceFileRenderer.setColoringListener({
 });
 
 // Spec: INV-130 (5).
-sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit?.tellColorsOff(message));
+sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit.tellColorsOff(message));
 
 // Spec: INV-116.
-new PrintTitle(window, document, () => (orchestrator.isCodeViewActive() ? ui.codeEdit?.fileName() : documents.location?.fileName) ?? null);
+new PrintTitle(window, document, () => (orchestrator.isCodeViewActive() ? ui.codeEdit.fileName() : documents.location?.fileName) ?? null);
 
 // Spec: INV-112.
 new DiskChangeNotice(window, document, {

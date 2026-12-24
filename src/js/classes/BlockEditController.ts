@@ -133,6 +133,22 @@ type OpenEditor = {
   fittedWidth: number | null;
 };
 
+/**
+ * Spec: 11-c.
+ * Summary: The type shall hold what the actions of one transition share: what the event brought, what was so before the first action, and what one action leaves for the next.
+ */
+type Crossing = {
+  readonly next: Transition;
+  readonly target: BlockEditTarget | null;
+  resolved: BlockEditTarget | null;
+  readonly move: CellTarget | null;
+  readonly modelBefore: MarkdownBlockModel | null;
+  readonly tapped: TappedPlace | null;
+  committed: ReturnType<BlockEditController["_commitBlock"]>;
+};
+
+type ActionRun = (crossing: Crossing) => void;
+
 type BlockEditSpelling = {
   peek: () => { isKnown: (word: string, ignored?: ReadonlySet<string>) => boolean } | null;
   load: () => Promise<unknown>;
@@ -177,7 +193,7 @@ const IDLE_STATES = new Set([IDLE, IDLE_UNRENDERED]);
 
 // Spec: INV-64.
 // Summary: The map shall turn each INV-64 event into the direction that TableCellEditor.neighbour() takes.
-const MOVE_EVENTS: Record<string, string> = { nextCellRequested: "next", previousCellRequested: "previous", cellBelowRequested: "below" };
+const MOVE_EVENTS: Readonly<Record<string, "next" | "previous" | "below" | undefined>> = { nextCellRequested: "next", previousCellRequested: "previous", cellBelowRequested: "below" };
 // Spec: INV-46.
 // Summary: PLACED_KINDS shall list the taps whose block keeps its place on screen when an editor above it closes first, and OPENING_ACTIONS the actions that open that block or its table.
 const PLACED_KINDS: Set<string | undefined> = new Set(["block", "cell", "tableSource"]);
@@ -622,6 +638,8 @@ export default class BlockEditController {
   declare _cells: TableCellEditor;
   declare _gaps: BlockGapInsert;
   declare _ranges: BlockRangeSelection;
+  declare _actionRuns: Map<string, ActionRun>;
+  declare _laterRuns: Map<string, ActionRun>;
 
   /**
    * @param orchestrator - model and commits
@@ -665,15 +683,30 @@ export default class BlockEditController {
     this._currentRenderWaitState = NOT_WAITING; // Spec: 11-k.
     this._latestWait = null; // Summary: The field shall hold what the latest render opens, or null when none is waited for.
     this.editGeneration = 0; // Spec: INV-69.
+    this._isOpenedByTap = false; // Spec: INV-131.
+    this._pressedControl = null; // Summary: The field shall hold what the last press was on, when it works by a click (CLICK_CONTROL_SELECTOR), or null.
+    this._isCommitDueAtClick = false; // Summary: The field shall be true while a press on such a control waits for its click to commit the open editor or cell (INV-30).
+    this._actionRuns = new Map(Object.entries(this._createActionRuns()));
+    this._laterRuns = new Map(Object.entries(this._createLaterRuns()));
+    this._makeListeners();
+    this._cells = new TableCellEditor(
+      orchestrator,
+      blockLocator,
+      { turn: host.turn, dispatch: (event) => this.dispatch(event), onCellInput: () => this.host.onEditorInput() },
+      { isApple: Boolean(host.isApple) },
+    );
+    this._gaps = createGaps(this._createGapHost());
+    this._ranges = createRanges(this._createRangeHost());
+  }
+
+  /** @purity non-pure */
+  _makeListeners() {
     /** @purity non-pure */
     this._onPointerDown = this.host.turn.entry((e: PointerEvent) => this._handlePointerDown(e));
     /** @purity non-pure */
     this._onPointerUp = this.host.turn.entry((e: PointerEvent) => this._handlePointerUp(e));
     this._onPointerCancel = this.host.turn.entry(() => this._forgetPress());
     this._onMouseDown = this.host.turn.entry((e: MouseEvent) => this._handleMouseDown(e));
-    this._isOpenedByTap = false; // Spec: INV-131.
-    this._pressedControl = null; // Summary: The field shall hold what the last press was on, when it works by a click (CLICK_CONTROL_SELECTOR), or null.
-    this._isCommitDueAtClick = false; // Summary: The field shall be true while a press on such a control waits for its click to commit the open editor or cell (INV-30).
     this._onClick = this.host.turn.entry((e: MouseEvent) => this._handleClick(e));
     /** @purity non-pure */
     this._onKeyDown = this.host.turn.entry((e: KeyboardEvent) => this._handleKeyDown(e));
@@ -682,20 +715,22 @@ export default class BlockEditController {
     this._onPaste = this.host.turn.entry((e: ClipboardEvent) => this._handlePaste(e));
     this._onCompositionStart = this.host.turn.entry(() => this._setComposing(true));
     this._onCompositionEnd = this.host.turn.entry(() => this._handleCompositionEnd());
-    this._cells = new TableCellEditor(
-      orchestrator,
-      blockLocator,
-      { turn: host.turn, dispatch: (event) => this.dispatch(event), onCellInput: () => this.host.onEditorInput() },
-      { isApple: Boolean(host.isApple) },
-    );
-    this._gaps = createGaps({
-      turn: host.turn,
+  }
+
+  /** @purity non-pure */
+  _createGapHost(): BlockGapHost {
+    return {
+      turn: this.host.turn,
       /** @purity non-pure */
       onGapChosen: (target: GapTarget) => this.dispatch("gapInsertRequested", target),
       isSuppressed: () => this._ranges.hasRange(), // Spec: INV-74.
-    });
-    this._ranges = createRanges({
-      turn: host.turn,
+    };
+  }
+
+  /** @purity non-pure */
+  _createRangeHost(): BlockRangeHost {
+    return {
+      turn: this.host.turn,
       canSelect: () => IDLE_STATES.has(this._currentBlockEditState) && !this.isEditing(),
       /** @purity non-pure */
       isPaletteNode: (node: Node) => this.host.isPaletteNode(node),
@@ -705,7 +740,7 @@ export default class BlockEditController {
       },
       /** @purity non-pure */
       onActionRequested: (kind: string, range: BlockRange) => this.dispatch(RANGE_EVENTS[kind], range),
-    });
+    };
   }
 
   // Section: state machine (11-c)
@@ -1212,144 +1247,140 @@ export default class BlockEditController {
 
   /** @purity non-pure */
   _performTransition(next: Transition, target: BlockEditTarget | null, event: string) {
-    let resolved = target;
-    // Spec: INV-64.
-    // Why: The next cell is found before the open cell closes, because neighbour() starts from the open cell.
-    const move = MOVE_EVENTS[event] ? this._cellTarget(this._cells.neighbour(MOVE_EVENTS[event] as "next" | "previous" | "below")) : null;
-    let committed = null;
-    const modelBefore = this.orchestrator.getModel();
-    // Spec: INV-46, PRT-U07.
-    const tapped = this._tappedPlace(next, target);
+    const crossing = this._startCrossing(next, target, event);
     const following: (() => void)[] = []; // Why: They are queued at the end, so a transition that fails moves no other state machine.
     for (const action of next.actions) {
-      switch (action) {
-        case "commitBlock":
-          committed = this._commitBlock();
-          break;
-        case "discardBlockEditor":
-          this._discardEditor();
-          break;
-        case "showPalette":
-          following.push(() => this.host.showPalette(() => this.dispatch("paletteShowFailed")));
-          break;
-        case "hidePalette":
-          following.push(() => this.host.hidePalette(() => this.dispatch("paletteHideFailed")));
-          break;
-        case "startEmptyDocument":
-          following.push(() => this._queueEmptyDocument(next));
-          break;
-        case "sendDocumentLeft":
-          this._waitEvents.post("documentLeft");
-          break;
-        case "resolveBlockById":
-          resolved = this._resolve(resolved);
-          break;
-        case "openBlockEditor":
-          this._openBlockEditor(resolved, tapped);
-          break;
-        case "renderFromEditor":
-          following.push(() => this.host.renderFromEditor());
-          break;
-        case "sendTargetTapped":
-          following.push(() => this._sendTargetTapped(target, tapped));
-          break;
-        case "clearSelection":
-          // Spec: INV-57.
-          window.getSelection()?.removeAllRanges();
-          break;
-        case "undoLastUnit":
-          // Spec: INV-48 (2).
-          this.orchestrator.undoLastCommit();
-          break;
-        case "undoJustCommitted":
-          // Spec: INV-48 (1).
-          // Why: Only the unit the commit of this crossing made is undone (R1).
-          if (this.orchestrator.getModel() !== modelBefore) this.orchestrator.undoLastCommit();
-          break;
-        case "redoLastUnit":
-          this.orchestrator.redoLastCommit();
-          break;
-        case "startTableSession":
-          // Why: When the tapped table is gone because the commit before changed it, nothing opens.
-          if (!resolved) break;
-          this._cells.startSession(resolved.id as number);
-          this._lastOpenedBlockId = resolved.id as number;
-          this._keepTappedPlace(tapped, resolved.id as number);
-          break;
-        case "endTableSession":
-          this._cells.endSession();
-          break;
-        case "openCell":
-          if (resolved?.kind === "cell" && this._cells.sessionBlockId() === resolved.id) {
-            this._cells.openCell(resolved.row, resolved.col, resolved.caret ?? null, resolved.selectsAll === true);
-          }
-          break;
-        case "commitCell":
-          this._cells.commitCell();
-          break;
-        case "discardCell":
-          this._cells.discardCell();
-          break;
-        case "moveToCell":
-          resolved = move;
-          break;
-        case "moveCaretToCellBelow":
-          this._moveCaretToCellBelow();
-          break;
-        case "applyTableOperation":
-          resolved = this._cellTarget(this._cells.applyTableOperation((target as TableOperationTarget).op));
-          break;
-        case "openTableSourceWithToast":
-          // Why: The toast shows only when the source did open, because the table may be gone.
-          this._openBlockEditor(resolved, tapped);
-          if (this._editor) this.host.showToast(CONFIG.messages.edit.tableNotCellEditable);
-          break;
-        case "showTableEditEndedToast":
-          this.host.showToast(CONFIG.messages.edit.tableEditEnded);
-          break;
-        case "insertBlock":
-          this._insertBlock(target as InsertTarget, committed);
-          break;
-        case "revealInsertedBlock":
-          this.scrollMemento.reveal(this.blockLocator.getBlockElement((target as ShowOnlyTarget).id));
-          break;
-        case "revealOpened":
-          this.scrollMemento.reveal(this._editor?.textarea ?? this._cells.openCellElement());
-          break;
-        case "openFind":
-          following.push(() => this.host.openFind());
-          break;
-        case "runFormat":
-          following.push(() => this.host.runFormat((target as FormatTarget).command));
-          break;
-        case "focusOpenEdit":
-          following.push(() => this.focusOpenEdit());
-          break;
-        case "showInsertRefusedToast":
-          this.host.showToast(CONFIG.messages.edit.insertNotPossible);
-          break;
-        case "clearBlockRange":
-          this._ranges.clearSelection();
-          break;
-        case "copyBlockRange":
-          this._copyBlockRange(target);
-          break;
-        case "cutBlockRange":
-          this._cutBlockRange(target);
-          break;
-        case "deleteBlockRange":
-          this._deleteBlockRange(target);
-          break;
-        default:
-          // Why: showToast is done inside renderFromEditor and enqueueFullRender by the caller, so this case does nothing.
-          break;
-      }
+      if (this._laterRuns.has(action)) following.push(() => this._laterRuns.get(action)?.(crossing));
+      // Why: showToast and enqueueFullRender have no run, because renderFromEditor and the caller do them.
+      else this._actionRuns.get(action)?.(crossing);
     }
     // Spec: 11-c.
     // Summary: The controller shall tell the host that a cell opened or closed before the state moves on.
     if (next.actions.some((a) => CELL_ACTIONS.has(a))) this.host.onEditStateChanged();
     // Why: The state is the new one also when a part of the edit mode could not follow it, so the palette moves all the same.
     throwFirst(attemptEach([() => this._enterReachedState(next.to), () => this._queueInOrder(following)]), "the end of a transition");
+  }
+
+  /**
+   * Summary: The method shall note what must be read before the first action of a transition changes the document or the layout.
+   * @purity semi-pure-mutable
+   */
+  _startCrossing(next: Transition, target: BlockEditTarget | null, event: string): Crossing {
+    const direction = MOVE_EVENTS[event];
+    return {
+      next,
+      target,
+      resolved: target,
+      // Spec: INV-64.
+      // Why: The next cell is found before the open cell closes, because neighbour() starts from the open cell.
+      move: direction ? this._cellTarget(this._cells.neighbour(direction)) : null,
+      modelBefore: this.orchestrator.getModel(),
+      tapped: this._tappedPlace(next, target), // Spec: INV-46, PRT-U07.
+      committed: null,
+    };
+  }
+
+  /**
+   * Spec: 11-c.
+   * Summary: The method shall return what each action of a transition runs at once, by its name.
+   * @purity non-pure
+   */
+  _createActionRuns(): Record<string, ActionRun> {
+    return {
+      /** @purity non-pure */
+      commitBlock: (crossing) => {
+        crossing.committed = this._commitBlock();
+      },
+      discardBlockEditor: () => this._discardEditor(),
+      sendDocumentLeft: () => this._waitEvents.post("documentLeft"),
+      /** @purity non-pure */
+      resolveBlockById: (crossing) => {
+        crossing.resolved = this._resolve(crossing.resolved);
+      },
+      openBlockEditor: ({ resolved, tapped }) => this._openBlockEditor(resolved, tapped),
+      clearSelection: () => window.getSelection()?.removeAllRanges(), // Spec: INV-57.
+      undoLastUnit: () => void this.orchestrator.undoLastCommit(), // Spec: INV-48 (2).
+      undoJustCommitted: (crossing) => this._undoJustCommitted(crossing),
+      redoLastUnit: () => void this.orchestrator.redoLastCommit(),
+      startTableSession: (crossing) => this._startTableSession(crossing),
+      endTableSession: () => this._cells.endSession(),
+      openCell: (crossing) => this._openCell(crossing),
+      commitCell: () => void this._cells.commitCell(),
+      discardCell: () => this._cells.discardCell(),
+      /** @purity non-pure */
+      moveToCell: (crossing) => {
+        crossing.resolved = crossing.move;
+      },
+      moveCaretToCellBelow: () => this._moveCaretToCellBelow(),
+      /** @purity non-pure */
+      applyTableOperation: (crossing) => {
+        crossing.resolved = this._cellTarget(this._cells.applyTableOperation((crossing.target as TableOperationTarget).op));
+      },
+      openTableSourceWithToast: (crossing) => this._openTableSource(crossing),
+      showTableEditEndedToast: () => this.host.showToast(CONFIG.messages.edit.tableEditEnded),
+      insertBlock: ({ target, committed }) => this._insertBlock(target as InsertTarget, committed),
+      revealInsertedBlock: ({ target }) => this.scrollMemento.reveal(this.blockLocator.getBlockElement((target as ShowOnlyTarget).id)),
+      revealOpened: () => this.scrollMemento.reveal(this._editor?.textarea ?? this._cells.openCellElement()),
+      showInsertRefusedToast: () => this.host.showToast(CONFIG.messages.edit.insertNotPossible),
+      clearBlockRange: () => this._ranges.clearSelection(),
+      copyBlockRange: ({ target }) => this._copyBlockRange(target),
+      cutBlockRange: ({ target }) => this._cutBlockRange(target),
+      deleteBlockRange: ({ target }) => this._deleteBlockRange(target),
+    };
+  }
+
+  /**
+   * Spec: 11-c, 3.3.
+   * Summary: The method shall return what each action that moves another state machine runs, by its name, in the queue after the transition.
+   * @purity non-pure
+   */
+  _createLaterRuns(): Record<string, ActionRun> {
+    return {
+      showPalette: () => this.host.showPalette(() => this.dispatch("paletteShowFailed")),
+      hidePalette: () => this.host.hidePalette(() => this.dispatch("paletteHideFailed")),
+      startEmptyDocument: ({ next }) => this._queueEmptyDocument(next),
+      renderFromEditor: () => this.host.renderFromEditor(),
+      sendTargetTapped: ({ target, tapped }) => this._sendTargetTapped(target, tapped),
+      openFind: () => this.host.openFind(),
+      runFormat: ({ target }) => this.host.runFormat((target as FormatTarget).command),
+      focusOpenEdit: () => this.focusOpenEdit(),
+    };
+  }
+
+  /**
+   * Spec: INV-48 (1).
+   * Why: Only the unit the commit of this crossing made is undone (R1).
+   * @purity non-pure
+   */
+  _undoJustCommitted({ modelBefore }: Crossing) {
+    if (this.orchestrator.getModel() !== modelBefore) this.orchestrator.undoLastCommit();
+  }
+
+  /**
+   * Why: When the tapped table is gone because the commit before changed it, nothing opens.
+   * @purity non-pure
+   */
+  _startTableSession({ resolved, tapped }: Crossing) {
+    if (!resolved) return;
+    const blockId = resolved.id as number;
+    this._cells.startSession(blockId);
+    this._lastOpenedBlockId = blockId;
+    this._keepTappedPlace(tapped, blockId);
+  }
+
+  /** @purity non-pure */
+  _openCell({ resolved }: Crossing) {
+    if (resolved?.kind !== "cell" || this._cells.sessionBlockId() !== resolved.id) return;
+    this._cells.openCell(resolved.row, resolved.col, resolved.caret ?? null, resolved.selectsAll === true);
+  }
+
+  /**
+   * Why: The toast shows only when the source did open, because the table may be gone.
+   * @purity non-pure
+   */
+  _openTableSource({ resolved, tapped }: Crossing) {
+    this._openBlockEditor(resolved, tapped);
+    if (this._editor) this.host.showToast(CONFIG.messages.edit.tableNotCellEditable);
   }
 
   /**
@@ -1594,7 +1625,8 @@ export default class BlockEditController {
    */
   _enterReachedState(to: string) {
     const errors: unknown[] = [];
-    if (to === CELL && !this._cells.isOpen() && this._cells.sessionBlockId() !== null) {
+    const isTableLeft = to === CELL && !this._cells.isOpen() && this._cells.sessionBlockId() !== null;
+    if (isTableLeft) {
       errors.push(...attemptEach([() => this._cells.endSession(), () => this.host.onEditStateChanged()])); // Spec: 11-c.
     }
     // Spec: 11-c.

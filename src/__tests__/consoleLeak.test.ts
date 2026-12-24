@@ -187,7 +187,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
     const view = new SourceFileRenderer(CONFIG, preview, new HljsColorizer(), false, vi.fn());
     for (const name of ["a.js", "a.secret", "a.txt"]) {
       const file = new File(["let secret = 1; \u79d8"], name);
-      await view.render(file, null, undefined, "let secret = 1; \u79d8");
+      await view.render(file, undefined, "let secret = 1; \u79d8");
       expect(preview.textContent).toContain("secret");
     }
     expect(view.highlightText("let secret = 1;", "js")).toContain("hljs-");

@@ -431,6 +431,10 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
     opened.blockEditor().dispatchEvent(new Event("input", { bubbles: true }));
     const onError = (e: ErrorEvent) => e.preventDefault();
     window.addEventListener("error", onError);
+    const processListeners = process.listeners("uncaughtException");
+    process.removeAllListeners("uncaughtException");
+    const timerErrors: string[] = []; // Why: The second try runs from a timer, whose error goes to the process here and to the console in a browser.
+    process.on("uncaughtException", (e: Error) => timerErrors.push(e.message));
     vi.spyOn(ui.topEditor, "_write").mockImplementation(() => {
       throw new Error("mistake in the program");
     });
@@ -438,6 +442,9 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
     typeAt(elements.editor, isAnnounced);
     await new Promise((resolve) => setTimeout(resolve, 5));
     vi.restoreAllMocks();
+    process.removeAllListeners("uncaughtException");
+    for (const listener of processListeners) process.on("uncaughtException", listener);
+    expect(timerErrors).toEqual(isAnnounced ? [] : ["mistake in the program"]);
     window.removeEventListener("error", onError);
     if (isAnnounced) expect(elements.editor.value).not.toContain("Z");
     await ui.requestSave();

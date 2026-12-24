@@ -2,6 +2,7 @@ import { vi } from "vitest";
 import { CONFIG } from "../../js/config.ts";
 import SaveDocument from "../../js/classes/SaveDocument.ts";
 import SaveDocumentAs from "../../js/classes/SaveDocumentAs.ts";
+import CodeEditController from "../../js/classes/CodeEditController.ts";
 import RunOneSave from "../../js/classes/RunOneSave.ts";
 import DocumentLifecycle from "../../js/classes/DocumentLifecycle.ts";
 import EventTurn from "../../js/classes/EventTurn.ts";
@@ -10,8 +11,10 @@ import type { Press } from "../../js/classes/EventTurn.ts";
 import type { ViewInputAction, ViewInputName } from "../../js/classes/RendererOrchestrator.ts";
 import type { Transition } from "../../js/stateTable.ts";
 import type BlockEditController from "../../js/classes/BlockEditController.ts";
+import type CodeFileDialog from "../../js/classes/CodeFileDialog.ts";
 import type EditPalette from "../../js/classes/EditPalette.ts";
 import type MarkdownFileAccess from "../../js/classes/MarkdownFileAccess.ts";
+import type SaveConflictDialog from "../../js/classes/SaveConflictDialog.ts";
 import type { UIElements } from "../../js/classes/UIController.ts";
 
 /** Summary: The type shall hold the elements UIController wires, with the bar the tests put the buttons in (attach). */
@@ -37,6 +40,14 @@ export function createDocuments(fileAccess: Partial<MarkdownFileAccess>, oneSave
     defaultFileName: name,
   });
 }
+
+/** Why: A test that looks at the save and not at the window answers the question at window.confirm, which it spies on. */
+export const conflictByConfirm = {
+  ask: async ({ reason }) => {
+    const m = CONFIG.messages.edit.saveConflict;
+    return window.confirm(reason === "unreadable" ? `${m.unreadableTitle}\n${m.unreadableBody}` : `${m.changedTitle}\n${m.changedBody}`);
+  },
+} as Pick<SaveConflictDialog, "ask"> as SaveConflictDialog;
 
 function modal() {
   const m = document.createElement("div");
@@ -78,8 +89,11 @@ export function createUiElements({ attach = false }: { attach?: boolean } = {}):
   return elements;
 }
 
-/** Summary: The function shall make in-place editing services that do nothing, with plain spies for the palette and the block editor. */
-export function fakeEditServices() {
+/**
+ * Summary: The function shall make in-place editing services that do nothing, with plain spies for the palette and the block editor, and a code document whose dialog cancels.
+ * @param opts - CodeEdit: the class that a test loaded again (vi.resetModules), so that its errors are of the same classes as those of UIController
+ */
+export function fakeEditServices({ CodeEdit = CodeEditController }: { CodeEdit?: typeof CodeEditController } = {}) {
   const palette = {
     show: vi.fn(),
     hide: vi.fn(),
@@ -107,10 +121,14 @@ export function fakeEditServices() {
     takeOneKey: vi.fn(() => false),
   };
   const fileAccess = { readFile: vi.fn(), noteFile: vi.fn() };
+  const oneSave = new RunOneSave();
+  const dialog = { askOpen: vi.fn(async () => null) };
   return {
     turn: new EventTurn(),
     fileAccess,
-    documents: createDocuments(fileAccess),
+    documents: createDocuments(fileAccess, oneSave),
+    saveConflict: conflictByConfirm,
+    createCodeEdit: (host: ConstructorParameters<typeof CodeEditController>[2]) => new CodeEdit(fileAccess as unknown as MarkdownFileAccess, dialog as unknown as CodeFileDialog, host, oneSave),
     createPalette: () => palette as unknown as EditPalette,
     createBlockEdit: () => blockEdit as unknown as BlockEditController,
     palette,

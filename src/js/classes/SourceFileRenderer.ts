@@ -124,7 +124,6 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   declare _shown: { text: string; file: File } | null;
   declare _isLibraryMissing: boolean;
   declare _hljsWaits: number;
-  declare _fileHandle: FileSystemFileHandle | null;
   declare _fileName: string;
   declare _file: File | null;
   declare _meta: CodeViewMeta | null;
@@ -166,7 +165,6 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     this._shown = null; // Summary: The field shall hold the { text, file } of the code shown plain while highlight.js or the colors of a long text are awaited.
     this._isLibraryMissing = false; // Summary: The field shall be true when the code was shown plain since the last takeMissingLibraries.
     this._hljsWaits = 0; // Summary: The field shall hold how many renders and reloads wait for highlight.js now (a count, because they can overlap).
-    this._fileHandle = null;
     this._fileName = "";
     this._file = null;
     this._meta = null;
@@ -204,7 +202,6 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    */
   async render(
     file: File,
-    fileHandle: FileSystemFileHandle | null,
     isCurrent: () => boolean = () => true,
     text?: string,
   ): Promise<CodeViewMeta | null> {
@@ -212,7 +209,6 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     const waitStartedAt = performance.now();
     await this._waitForHljs();
     if (!isCurrent()) return null;
-    this._fileHandle = fileHandle;
     this._fileName = file.name;
     this._file = file;
     this._lastScrollTop = 0;
@@ -245,16 +241,16 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * @returns null when no file is shown
    * @purity non-pure
    */
-  retarget(file: File, fileHandle: FileSystemFileHandle): CodeViewMeta | null {
+  takeSavedFile(file: File): CodeViewMeta | null {
     if (!this._file) return null;
     this._file = file;
     this._fileName = file.name;
-    this._fileHandle = fileHandle;
     return { ...(this._meta as CodeViewMeta), fileName: file.name, fileSize: file.size, updatedAtStr: formatDateTime(file.lastModified) };
   }
 
   /**
    * Summary: When fileHandle is unavailable (the browser gives none, or this file came without one), the method shall show a toast (release test N5).
+   * @param fileHandle - the file that the document is saved to; the view keeps none (INV-55 (2))
    * @param isCurrent - as for render
    * @param readText - (file) => Promise of the decoded LF text,
    *   in the encoding the file was opened with (INV-89); not given: file.text().
@@ -265,10 +261,11 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * @purity non-pure
    */
   async reload(
+    fileHandle: FileSystemFileHandle | null,
     isCurrent: () => boolean = () => true,
     readText: (file: File) => Promise<string | null> = (file) => file.text(),
   ): Promise<CodeViewMeta | null> {
-    if (!this._fileHandle) {
+    if (!fileHandle) {
       const codeView = this._cfg.codeView;
       this._tellUser(
         this._isFileHandleSupported ? codeView.reloadNoFileMsg : codeView.reloadUnavailableMsg,
@@ -276,7 +273,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
       );
       return null;
     }
-    const file = await this._fileHandle.getFile();
+    const file = await fileHandle.getFile();
     const text = await readText(file);
     if (text === null) return null;
     this._lastScrollTop = window.scrollY; // Why: Code edit mode may have ended during readText, so the scroll position is read after it.
@@ -407,7 +404,6 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     this._forgetColoring();
     releaseCodeView(this._previewEl);
     this._previewEl.innerHTML = "";
-    this._fileHandle = null;
     this._fileName = "";
     this._lastScrollTop = 0;
     this._shown = null;

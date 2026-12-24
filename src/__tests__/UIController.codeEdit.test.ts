@@ -71,7 +71,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\r\n" });
     await drop(sjis(`x = "${A}"\r\n`), "a.py");
     expect(dialog.askOpen).toHaveBeenCalledTimes(1);
-    expect(app.sourceFileRenderer.render.mock.calls[0][3]).toBe(`x = "${A}"\n`);
+    expect(app.sourceFileRenderer.render.mock.calls[0][2]).toBe(`x = "${A}"\n`);
     expect(bodyView()).toBe("view-code");
     expect(app.elements.fileInfo.textContent).toBe("a.py  |  1 lines  |  0.01 KB\nUpdated: x  |  Shift_JIS  |  CRLF");
   });
@@ -80,7 +80,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     await start();
     await drop(Uint8Array.from([0xef, 0xbb, 0xbf, 0x61, 0x0a]), "a.py");
     expect(dialog.askOpen).not.toHaveBeenCalled();
-    expect(app.sourceFileRenderer.render.mock.calls[0][3]).toBe("a\n");
+    expect(app.sourceFileRenderer.render.mock.calls[0][2]).toBe("a\n");
     expect(app.elements.fileInfo.textContent).toBe("a.py  |  1 lines  |  0.01 KB\nUpdated: x  |  UTF-8 BOM  |  LF");
   });
 
@@ -132,7 +132,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\n" });
     const handle = fakeFileHandle({ name: "a.txt", content: [sjis(`${A}\n`)] });
     await drop(sjis(`${A}\n`), "a.txt", handle);
-    app.sourceFileRenderer.reload.mockImplementation(async (_isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
       if ((await readText(new File([sjis(`${A}${A}\n`)], "a.txt", { lastModified: 3000 }))) === null) return null;
       return { fileName: "a.txt", fileSize: 5, lineCount: 2, language: "plaintext", updatedAtStr: "y" };
     });
@@ -150,7 +150,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
   it("AT-UI-139 (INV-89 (6)) should change nothing at Reload when the user closes the open dialog, and say nothing", async () => {
     await start();
     await drop("a\n", "a.txt", fakeFileHandle({ name: "a.txt" }));
-    app.sourceFileRenderer.reload.mockImplementation(async (_isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
       if ((await readText(new File([sjis(`${A}\n`)], "a.txt", { lastModified: 3000 }))) === null) return null;
       return { fileName: "a.txt", fileSize: 5, lineCount: 2, language: "plaintext", updatedAtStr: "y" };
     });
@@ -160,6 +160,17 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     await app.ui.reloadDocument();
     expect([dialog.askOpen.mock.calls.length, confirm.mock.calls.length, vi.mocked(showToast).mock.calls.length]).toEqual([1, 0, 0]);
     expect([app.codeEdit.currentText(), app.codeEdit.isDirty()]).toEqual(["typed\n", true]);
+  });
+
+  it("AT-UI-141 (INV-55 (1)(2), INV-90 (7-b)) should read at Reload the file that the last save of the code document wrote", async () => {
+    const written = fakeFileHandle({ name: "b.txt" });
+    await start({ picker: Promise.resolve(written) });
+    const dropped = fakeFileHandle({ name: "a.txt" });
+    await drop("a\n", "a.txt", dropped);
+    await app.ui.reloadDocument();
+    await app.ui.requestSaveAs();
+    await app.ui.reloadDocument();
+    expect(app.sourceFileRenderer.reload.mock.calls.map(([handle]) => (handle as FakeFileHandle).name)).toEqual(["a.txt", "b.txt"]);
   });
 
   it("AT-UI-81 should refuse a drop with the toast while the code document is saved (INV-54)", async () => {
@@ -198,7 +209,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     app.codeEdit.updateText("bb\n");
     app.ui.unsavedMark.askMark();
     await app.ui.requestSaveAs();
-    expect(app.sourceFileRenderer.retarget.mock.calls[0][1]).toBe(picked);
+    expect(app.codeEdit.fileHandle).toBe(picked);
     expect(app.elements.fileInfo.textContent).toBe("b.py  |  1 lines  |  0.00 KB\nUpdated: x  |  UTF-8  |  LF");
     expect(document.title).toBe(BASE_TITLE);
     expect(showToast).toHaveBeenCalledWith(CONFIG.messages.edit.saved("b.py"), CONFIG.codeView.toastDurationMs);

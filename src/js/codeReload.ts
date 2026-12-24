@@ -1,20 +1,41 @@
 import { countLineEndings, decodeAs, decodeFileBytes, decodeStrict, hasMixedLineEndings, majorityLineEnding } from "./textEncoding.ts";
+import { areSameBytes } from "./ranges.ts";
 import type CodeDocument from "./classes/CodeDocument.ts";
 
 type ReadingOfDocument = Pick<CodeDocument, "encoding" | "lineEndingMode" | "diskBytes">;
 
+/** Summary: The map shall give, for each encoding without a BOM, the one that many of its bytes can be read in too. */
+const LOOK_ALIKE: Readonly<Record<string, string | undefined>> = { shift_jis: "euc-jp", "euc-jp": "shift_jis" };
+
 /**
- * Summary: The function shall return the text when the bytes still are a file in the encoding of the document, else null.
- * Why: Bytes of another encoding can decode without an error (UTF-8 kana as Shift_JIS), so what a drop would guess is asked too; the user may have chosen against the guess, and then the guess is the same as for the bytes before.
+ * Summary: The function shall tell whether the bytes can be a text in the look-alike of an encoding, and the bytes before could not.
+ * Why: Half-width katakana in EUC-JP are kanji in Shift_JIS, so the guess of a short file tells nothing.
  * @purity pure
  */
-function textInSameEncoding(bytes: Uint8Array, { encoding, diskBytes }: ReadingOfDocument): string | null {
+function isNowInLookAlike(bytes: Uint8Array, text: string, { encoding, diskBytes }: ReadingOfDocument): boolean {
+  const other = LOOK_ALIKE[encoding];
+  if (!other) return false;
+  const inOther = decodeStrict(bytes, other);
+  const isOtherText = inOther !== null && inOther !== text;
+  return isOtherText && (diskBytes === null || decodeStrict(diskBytes, other) === null);
+}
+
+/**
+ * Summary: The function shall return the text when the bytes still are a file in the encoding of the document, else null.
+ * Why: Bytes of another encoding can decode without an error (UTF-8 and EUC-JP kana as Shift_JIS), so a drop must read the same text too, and changed bytes are asked about again when the user chose against the guess.
+ * Why: Nearly any bytes of an even length can be read as UTF-16, so only a BOM tells that changed bytes are UTF-16.
+ * Why: Bytes that did not change are read as before, also when the encoding cannot read all of them, because the user was asked about them already.
+ * @purity pure
+ */
+function textInSameEncoding(bytes: Uint8Array, reading: ReadingOfDocument): string | null {
+  const { encoding, diskBytes } = reading;
+  if (diskBytes !== null && areSameBytes(bytes, diskBytes)) return decodeAs(bytes, encoding);
   const text = decodeStrict(bytes, encoding);
   if (text === null) return null;
   const guess = decodeFileBytes(bytes);
-  if (guess.text === text) return text;
-  const isGuessAsBefore = !guess.valid && diskBytes !== null && decodeFileBytes(diskBytes).encoding === guess.encoding;
-  return isGuessAsBefore ? text : null;
+  const isOtherByBom = guess.hasBom ? guess.encoding !== encoding : encoding.startsWith("utf-16");
+  const isSure = guess.text === text && !isOtherByBom;
+  return isSure && !isNowInLookAlike(bytes, text, reading) ? text : null;
 }
 
 /**
