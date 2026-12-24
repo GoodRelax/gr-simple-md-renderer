@@ -1306,8 +1306,8 @@ export default class BlockEditController {
     // Spec: 11-c.
     // Summary: The controller shall tell the host that a cell opened or closed before the state moves on.
     if (next.actions.some((a) => CELL_ACTIONS.has(a))) this.host.onEditStateChanged();
-    this._enterReachedState(next.to);
-    this._queueInOrder(following);
+    // Why: The state is the new one also when a part of the edit mode could not follow it, so the palette moves all the same.
+    throwFirst(attemptEach([() => this._enterReachedState(next.to), () => this._queueInOrder(following)]), "the end of a transition");
   }
 
   /**
@@ -1544,11 +1544,16 @@ export default class BlockEditController {
     });
   }
 
-  /** @purity non-pure */
+  /**
+   * Spec: 11-c, INV-134.
+   * Summary: The method shall move to the state that fits what is on screen, and let the parts of the edit mode follow it, each also after one that threw.
+   * Why: The state is set before the parts, so a part that stayed behind would never be tried again.
+   * @purity non-pure
+   */
   _enterReachedState(to: string) {
+    const errors: unknown[] = [];
     if (to === CELL && !this._cells.isOpen() && this._cells.sessionBlockId() !== null) {
-      this._cells.endSession(); // Spec: 11-c.
-      this.host.onEditStateChanged();
+      errors.push(...attemptEach([() => this._cells.endSession(), () => this.host.onEditStateChanged()])); // Spec: 11-c.
     }
     // Spec: 11-c.
     // Why: An open editor or cell is the state, whatever the event was, because in any other state its text would leave the screen with the next render.
@@ -1559,27 +1564,27 @@ export default class BlockEditController {
     const isBrowsing = BROWSING_STATES.has(next);
     this._currentBlockEditState = next;
     if (wasBrowsing && !isBrowsing) {
-      this._gaps.enable();
-      this._ranges.enable();
-      document.addEventListener("pointerdown", this._onPointerDown, true);
-      document.addEventListener("pointerup", this._onPointerUp, true);
-      document.addEventListener("mousedown", this._onMouseDown, true);
-      for (const type of PRESS_LOST_TYPES) document.addEventListener(type, this._onPointerCancel, true);
-      for (const type of CLICK_TYPES) document.addEventListener(type, this._onClick as EventListener, true);
+      // Why: The block ranges listen before the block editor does, so that a press ends the range first.
+      errors.push(...attemptEach([() => this._gaps.enable(), () => this._ranges.enable(), () => this._listenToPresses(true)]));
     } else if (!wasBrowsing && isBrowsing) {
-      this._gaps.disable();
-      this._ranges.disable();
-      document.removeEventListener("pointerdown", this._onPointerDown, true);
-      document.removeEventListener("pointerup", this._onPointerUp, true);
-      document.removeEventListener("mousedown", this._onMouseDown, true);
-      for (const type of PRESS_LOST_TYPES) document.removeEventListener(type, this._onPointerCancel, true);
-      for (const type of CLICK_TYPES) document.removeEventListener(type, this._onClick as EventListener, true);
+      errors.push(...attemptEach([() => this._gaps.disable(), () => this._ranges.disable(), () => this._listenToPresses(false)]));
       this._press = null;
       this._isOpenedByTap = false;
     }
     // Spec: INV-74.
     // Why: A block range exists only in editModeIdle, so an editor or a cell takes it away.
-    if (next === EDITING || next === CELL) this._ranges.reset();
+    if (next === EDITING || next === CELL) errors.push(...attemptEach([() => this._ranges.reset()]));
+    throwFirst(errors, "the change of the edit state");
+  }
+
+  /** @purity non-pure */
+  _listenToPresses(isOn: boolean) {
+    const listen = isOn ? document.addEventListener.bind(document) : document.removeEventListener.bind(document);
+    listen("pointerdown", this._onPointerDown as EventListener, true);
+    listen("pointerup", this._onPointerUp as EventListener, true);
+    listen("mousedown", this._onMouseDown as EventListener, true);
+    for (const type of PRESS_LOST_TYPES) listen(type, this._onPointerCancel as EventListener, true);
+    for (const type of CLICK_TYPES) listen(type, this._onClick as EventListener, true);
   }
 
   /**

@@ -185,6 +185,30 @@ describe("AT-BSM-47 a mistake while the user types or a cell opens leaves the ma
   });
 });
 
+describe("AT-BSM-48 a mistake in a part of the edit mode leaves the others with it (INV-134)", () => {
+  const PARTS = [["the gaps", "_gaps"], ["the block ranges", "_ranges"]] as const;
+  const breakPart = (part: "_gaps" | "_ranges", method: "enable" | "disable") => vi.spyOn(app.ui.blockEdit[part] as unknown as Record<string, () => void>, method).mockImplementationOnce(fail);
+
+  it.each(PARTS)("AT-BSM-48a should open a block at the first tap after %s could not start with the edit mode", async (_name, part) => {
+    await openForEditing();
+    keydown(document.body, "e");
+    breakPart(part, "enable");
+    keydown(document.body, "e");
+    expect([app.ui.palette.isShown(), app.ui.blockEdit._currentBlockEditState]).toEqual([true, "editModeIdle"]);
+    tap(paragraph("Hello"));
+    expect(app.blockEditor().value).toBe("Hello world.");
+  });
+
+  it.each(PARTS)("AT-BSM-48b should open no block after %s could not end with the edit mode", async (_name, part) => {
+    await openForEditing();
+    breakPart(part, "disable");
+    keydown(document.body, "e");
+    expect([app.ui.palette.isShown(), app.ui.blockEdit._currentBlockEditState]).toEqual([false, "browsingPreview"]);
+    tap(paragraph("Hello"));
+    expect(app.preview.querySelector("textarea")).toBeNull();
+  });
+});
+
 describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21, INV-50)", () => {
   it.each([
     ...[MODEL_BREAKS, ...AFTER_CLOSE, ...BLOCK_AFTER_CLOSE].map(([name, breakCommit]) => ["block", name, changeBlock, breakCommit] as const),

@@ -801,16 +801,16 @@ afterEach(() => {
  * Why: Nothing of these is as it should be, so a correction takes its kinds out here, and a new kind of harm fails the test. A step with no kind stays, so that it is still measured.
  */
 const KNOWN_FAULTS: Readonly<Record<string, readonly string[]>> = {
-  "RendererOrchestrator._recordUnit": ["FALSESAVED", "HISTORY", "LOST", "SAVESOTHER", "SCREENOLD"],
+  "RendererOrchestrator._recordUnit": ["HISTORY"],
   "ApplicationState.setMarkdownText": [],
   "UIController._refreshDirtyMark": ["FALSEMARK", "MODE", "NOMARK"],
-  "RendererOrchestrator._restoreModel": ["HISTORY", "LOST", "REDOONLY"],
-  "MarkdownRenderer.renderBlocks": ["SAVESOTHER", "SCREENOLD", "STUCK"],
-  "TableCellEditor._setEditable": ["FALSESAVED", "LOST", "MODE", "SAVESOTHER", "SCREENOLD"],
+  "RendererOrchestrator._restoreModel": ["REDOONLY"],
+  "MarkdownRenderer.renderBlocks": ["STUCK"],
+  "TableCellEditor._setEditable": [],
   "TopEditor.setText": ["STUCK"],
   "RendererOrchestrator.clear": ["MODE", "NOSAVE", "STUCK"],
   "RendererOrchestrator.holdReadingPosition": ["MODE", "STUCK"],
-  "utils.showToast": ["FALSEMARK"],
+  "utils.showToast": [],
 };
 
 // Why: All steps take many minutes, so they run only on request, into a file of one row per line, and a second run goes on where the first one ended.
