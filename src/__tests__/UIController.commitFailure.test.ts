@@ -437,7 +437,7 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
 
   const DISCARDS: [string, () => unknown, () => string][] = [
     ["Reload", () => app.ui.reloadDocument(), () => DOC],
-    ["Clear", () => app.ui.clearDocument(), () => ""],
+    ["Clear", () => app.ui.opening.clearDocument(), () => ""],
     ["a drop of another document", () => dropFile("other.md", "Other.\n"), () => "Other.\n"],
     ["a drop of a code file", () => dropFile("a.js", "a();\n"), () => ""],
   ];

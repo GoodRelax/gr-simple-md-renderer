@@ -6,7 +6,7 @@ import type RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 
-describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)", () => {
+describe("AT-UI-73 ViewModeChrome.showKeyHint dismiss on scroll (FS-03, spec 5.7)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
   let mockOrchestrator: {
     isCodeViewActive: Mock;
@@ -100,7 +100,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
 
   it("should dismiss keyHint on preview scroll (PC)", () => {
     const ctrl = createController();
-    ctrl.showKeyHint("markdown");
+    ctrl.chrome.showKeyHint("markdown");
 
     expect(mockElements.keyHint.style.opacity).toBe("1");
 
@@ -111,7 +111,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
 
   it("should dismiss keyHint on touchmove (touch device)", () => {
     const ctrl = createController();
-    ctrl.showKeyHint("markdown");
+    ctrl.chrome.showKeyHint("markdown");
 
     expect(mockElements.keyHint.style.opacity).toBe("1");
 
@@ -122,7 +122,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
 
   it("should dismiss keyHint on document click", () => {
     const ctrl = createController();
-    ctrl.showKeyHint("markdown");
+    ctrl.chrome.showKeyHint("markdown");
 
     expect(mockElements.keyHint.style.opacity).toBe("1");
 
@@ -135,7 +135,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
     const ctrl = createController();
     const button = document.createElement("button");
     document.body.appendChild(button);
-    button.addEventListener("click", () => ctrl.showKeyHint("markdown"));
+    button.addEventListener("click", () => ctrl.chrome.showKeyHint("markdown"));
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(mockElements.keyHint.style.opacity).toBe("1");
     document.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -146,7 +146,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
   it("PRT-D01 should not dismiss the hint on a key handled on an element that shows it, and dismiss it on the next key", () => {
     const ctrl = createController();
     document.body.appendChild(mockElements.editor);
-    mockElements.editor.addEventListener("keydown", () => ctrl.showKeyHint("markdown"));
+    mockElements.editor.addEventListener("keydown", () => ctrl.chrome.showKeyHint("markdown"));
     mockElements.editor.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));
     expect(mockElements.keyHint.style.opacity).toBe("1");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
@@ -156,7 +156,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
 
   it("should dismiss keyHint on keydown", () => {
     const ctrl = createController();
-    ctrl.showKeyHint("markdown");
+    ctrl.chrome.showKeyHint("markdown");
 
     expect(mockElements.keyHint.style.opacity).toBe("1");
 
@@ -170,7 +170,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
     const previewRemove = vi.spyOn(mockElements.preview, "removeEventListener");
     const docRemove = vi.spyOn(document, "removeEventListener");
 
-    ctrl.showKeyHint("code");
+    ctrl.chrome.showKeyHint("code");
     document.dispatchEvent(new Event("touchmove", { bubbles: true }));
 
     expect(previewRemove).toHaveBeenCalledWith("scroll", expect.any(Function));
@@ -179,7 +179,7 @@ describe("AT-UI-73 UIController.showKeyHint dismiss on scroll (FS-03, spec 5.7)"
 
   it("should dismiss only once, so that a touchmove after a preview scroll writes nothing to the hint", () => {
     const ctrl = createController();
-    ctrl.showKeyHint("markdown");
+    ctrl.chrome.showKeyHint("markdown");
 
     mockElements.preview.dispatchEvent(new Event("scroll"));
     expect(mockElements.keyHint.style.opacity).toBe("0");

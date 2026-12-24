@@ -410,7 +410,7 @@ describe("UIController: the Index and Search of a code file (INV-91, INV-80)", (
     expect(app.searchEl.replaceOne.disabled).toBe(false);
     keydown(document.body, "Escape"); // Why: The code edit mode stays at Esc (SC-27).
     expect([app.codeEdit.isEditing(), app.searchEl.replaceOne.disabled]).toEqual([true, false]);
-    app.ui.clearDocument();
+    app.ui.opening.clearDocument();
     expect([app.ui.palette.isShown(), app.searchEl.replaceOne.disabled]).toEqual([false, true]);
   });
 });

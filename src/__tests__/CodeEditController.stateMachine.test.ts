@@ -31,6 +31,7 @@ const TABLE: Record<string, Record<string, [to: string, actions: string[], guard
     [VIEWING]: null,
     [EDITING]: [VIEWING, ["keepEditedText", "stopEditor", "hideCodePalette"]],
   },
+  reloadArrived: { [VIEWING]: [VIEWING, []], [EDITING]: null },
   codePaletteShowFailed: { [VIEWING]: null, [EDITING]: [VIEWING, ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]] },
   undoRequested: { [VIEWING]: null, [EDITING]: [EDITING, ["undoStep"]] },
   redoRequested: { [VIEWING]: null, [EDITING]: [EDITING, ["redoStep"]] },
@@ -131,9 +132,9 @@ afterEach(() => {
 
 const CELLS = Object.entries(TABLE).flatMap(([event, byState]) => STATES.map((state): [event: string, state: string, cell: (typeof byState)[string]] => [event, state, byState[state]]));
 
-describe("AT-CEM 11-h code edit mode (INV-85): 7 events x 2 states", () => {
-  it("should cover 14 cells, and hold in the code the table of this file", () => {
-    expect(CELLS).toHaveLength(14);
+describe("AT-CEM 11-h code edit mode (INV-85): 8 events x 2 states", () => {
+  it("should cover 16 cells, and hold in the code the table of this file", () => {
+    expect(CELLS).toHaveLength(16);
     const fromCode: typeof TABLE = {};
     for (const [event, byState] of Object.entries(codeEditModeStateMachine)) {
       fromCode[event] = {};
