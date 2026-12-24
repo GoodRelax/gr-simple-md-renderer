@@ -44,9 +44,47 @@ function nearestScript(element: Element | null): Element | null {
   return found;
 }
 
+/**
+ * Spec: INV-81 (4).
+ * Summary: The function shall keep the last drop or paste on the page in boot.early, and return the function that ends this.
+ * @purity non-pure
+ */
+function catchEarlyInput(doc: Document, boot: Pick<GrsmdBoot, "early">): () => void {
+  /** @purity non-pure */
+  const onDragOver = (e: DragEvent) => e.preventDefault();
+
+  /** @purity non-pure */
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    const handlePromise = requestDroppedHandle(e.dataTransfer.items?.[0] ?? null, FILE_SYSTEM_HANDLE_SUPPORTED);
+    boot.early = { kind: "drop", file, handlePromise };
+  };
+
+  /** @purity non-pure */
+  const onPaste = (e: ClipboardEvent) => {
+    const editor = doc.getElementById("editor") as HTMLTextAreaElement | null;
+    if (isOtherField(e.target, editor)) return;
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    if (!canPasteStartDocument(editor?.value ?? "", text)) return;
+    e.preventDefault();
+    boot.early = { kind: "paste", text };
+  };
+
+  doc.addEventListener("dragover", onDragOver);
+  doc.addEventListener("drop", onDrop);
+  doc.addEventListener("paste", onPaste);
+  /** @purity non-pure */
+  return () => {
+    doc.removeEventListener("dragover", onDragOver);
+    doc.removeEventListener("drop", onDrop);
+    doc.removeEventListener("paste", onPaste);
+  };
+}
+
 /** @purity non-pure */
 export function installBoot(win: Window) {
-  const doc = win.document;
   const boot: GrsmdBoot = {
     arrived: new Set(),
     data: new Map(), // Why: A name maps to its data block by reference, so a document's id never stands in (INV-81 (5)).
@@ -71,42 +109,14 @@ export function installBoot(win: Window) {
     },
     /** @purity non-pure */
     takeEarlyInput(): EarlyInput | null {
-      doc.removeEventListener("dragover", onDragOver);
-      doc.removeEventListener("drop", onDrop);
-      doc.removeEventListener("paste", onPaste);
+      stopCatching();
       const early = boot.early;
       boot.early = null;
       return early;
     },
   };
 
-  /** @purity non-pure */
-  function onDragOver(e: DragEvent) {
-    e.preventDefault();
-  }
-
-  /** @purity non-pure */
-  function onDrop(e: DragEvent) {
-    e.preventDefault();
-    const file = e.dataTransfer?.files?.[0];
-    if (!file) return;
-    const handlePromise = requestDroppedHandle(e.dataTransfer.items?.[0] ?? null, FILE_SYSTEM_HANDLE_SUPPORTED);
-    boot.early = { kind: "drop", file, handlePromise };
-  }
-
-  /** @purity non-pure */
-  function onPaste(e: ClipboardEvent) {
-    const editor = doc.getElementById("editor") as HTMLTextAreaElement | null;
-    if (isOtherField(e.target, editor)) return;
-    const text = e.clipboardData?.getData("text/plain") ?? "";
-    if (!canPasteStartDocument(editor?.value ?? "", text)) return;
-    e.preventDefault();
-    boot.early = { kind: "paste", text };
-  }
-
-  doc.addEventListener("dragover", onDragOver);
-  doc.addEventListener("drop", onDrop);
-  doc.addEventListener("paste", onPaste);
+  const stopCatching = catchEarlyInput(win.document, boot);
   takeLaunchBlock(win, boot);
   win.__grsmdBoot = boot;
 }

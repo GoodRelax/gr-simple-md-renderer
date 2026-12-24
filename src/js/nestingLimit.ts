@@ -45,55 +45,85 @@ function listInLimit(this: Tokenizer<string, string>, src: string): ReturnType<t
 }
 
 /**
+ * Spec: INV-123.
+ * Summary: The function shall return a count of the second readings of one outermost block, which tells when they passed their limit.
+ * Why: The limit is the smaller of a fixed sum and a multiple of the block's own length, so many short quotes together cost no more than the length of the document allows.
+ * @purity non-pure
+ */
+function createRereadCount({ maxRereadChars, maxRereadTimes, maxShortRereadTimes }: NestingLimits): { reset: () => void; add: (chars: number) => void; isSpent: () => boolean } {
+  let sum = 0;
+  let longest = 0;
+  return {
+    /** @purity non-pure */
+    reset() {
+      sum = 0;
+      longest = 0;
+    },
+    /** @purity non-pure */
+    add(chars) {
+      sum += Math.max(chars, MIN_REREAD_CHARS);
+      longest = Math.max(longest, chars);
+    },
+    /** @purity semi-pure-mutable */
+    isSpent: () => sum > Math.min(maxRereadChars + maxRereadTimes * longest, maxShortRereadTimes * Math.max(longest, MIN_REREAD_CHARS)),
+  };
+}
+
+/**
+ * Spec: INV-122, INV-123.
+ * Summary: The function shall return the reader that lets marked read a quote or a list, or returns undefined where it is too deep or the second readings of its block are spent.
+ * Why: The second readings come from marked's own quote code, which needs their token, so they are never refused; only the marks inside them are.
+ * @param askedText - returns the text the lexer asks about now, so a call with another text is a second reading
+ * @purity non-pure
+ */
+function createContainerReader(limits: NestingLimits, askedText: () => string | null): ContainerReader {
+  const rereads = createRereadCount(limits);
+  let level = 0;
+  /** @purity non-pure */
+  return (src, read) => {
+    if (src !== askedText()) rereads.add(src.length);
+    else if (level === 0) rereads.reset();
+    else if (level >= limits.maxLevels || rereads.isSpent()) return undefined;
+    level++;
+    try {
+      return read();
+    } finally {
+      level--;
+    }
+  };
+}
+
+/**
+ * Spec: INV-122.
+ * Summary: The function shall return the reader that lets marked read an emphasis or a link, or returns undefined where it is too deep.
+ * @purity non-pure
+ */
+function createSpanReader(maxLevels: number): <T>(read: () => T) => T | undefined {
+  let level = 0;
+  /** @purity non-pure */
+  return (read) => {
+    if (level >= maxLevels) return undefined;
+    level++;
+    try {
+      return read();
+    } finally {
+      level--;
+    }
+  };
+}
+
+/**
  * Spec: INV-122, INV-123.
  * Summary: The function shall return the marked extension that leaves a mark deeper than maxLevels, and every further nested quote or list of a block whose second readings passed their limit, as text.
  * Why: When a line without its quote mark goes on an inner quote or list, marked reads that inner part a second time, at every level again, so the readings double with each level (about 1.6 s for 20 short lines); the sum of those second readings is counted for each outermost block, so that a block read alone gives the same tokens as in its document.
- * Why: The limit is the smaller of a fixed sum and a multiple of the block's own length, so many short quotes together cost no more than the length of the document allows; one sum for the whole document would make the HTML of a block depend on the blocks before it, which the HTML cache and the partial renders rule out.
- * Why: The second readings come from marked's own quote code, which needs their token, so they are never refused; only the marks inside them are.
+ * Why: One sum for the whole document would make the HTML of a block depend on the blocks before it, which the HTML cache and the partial renders rule out.
  * @purity non-pure
  */
-export function createNestingLimiter({ maxLevels, maxRereadChars, maxRereadTimes, maxShortRereadTimes }: NestingLimits): MarkedExtension {
-  let blockLevel = 0;
-  let inlineLevel = 0;
-  let rereadChars = 0;
-  let longestReread = 0;
-  let lexerSrc: string | null = null; // Summary: The variable shall hold the text the lexer asks about now, so a call with another text is a second reading.
-
+export function createNestingLimiter(limits: NestingLimits): MarkedExtension {
+  let askedText: string | null = null; // Summary: The variable shall hold the text the lexer asks about now.
   /** @purity semi-pure-mutable */
-  const isRereadSpent = () =>
-    rereadChars >
-    Math.min(maxRereadChars + maxRereadTimes * longestReread, maxShortRereadTimes * Math.max(longestReread, MIN_REREAD_CHARS));
-
-  /** @purity non-pure */
-  const container: ContainerReader = (src, read) => {
-    if (src !== lexerSrc) {
-      rereadChars += Math.max(src.length, MIN_REREAD_CHARS);
-      longestReread = Math.max(longestReread, src.length);
-    } else if (blockLevel === 0) {
-      rereadChars = 0;
-      longestReread = 0;
-    } else if (blockLevel >= maxLevels || isRereadSpent()) {
-      return undefined;
-    }
-    blockLevel++;
-    try {
-      return read();
-    } finally {
-      blockLevel--;
-    }
-  };
-
-  /** @purity non-pure */
-  const span = <T>(read: () => T): T | undefined => {
-    if (inlineLevel >= maxLevels) return undefined;
-    inlineLevel++;
-    try {
-      return read();
-    } finally {
-      inlineLevel--;
-    }
-  };
-
+  const container = createContainerReader(limits, () => askedText);
+  const span = createSpanReader(limits.maxLevels);
   const original: Tokenizer<string, string> = Tokenizer.prototype;
   original.list = listInLimit;
   return {
@@ -101,7 +131,7 @@ export function createNestingLimiter({ maxLevels, maxRereadChars, maxRereadTimes
       // Why: The lexer asks for a heading before a rule line, a quote and a list, with the same text, so this is where its text is noted; false keeps marked's own reading.
       /** @purity non-pure */
       heading(src) {
-        lexerSrc = src;
+        askedText = src;
         listReaders.set(this, container);
         const { block } = this.rules;
         const rule = createQuickRulePattern(block.hr);

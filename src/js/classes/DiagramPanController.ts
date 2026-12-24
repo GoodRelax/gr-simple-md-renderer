@@ -22,67 +22,74 @@ export default class DiagramPanController {
 
   /** @purity non-pure */
   setupListeners() {
-    /** @purity non-pure */
-    this.preview.addEventListener("mousedown", (e) => {
-      this.isPanned = false;
-      if (e.button !== 0) return;
-      const container = this.findScrollContainerAt(e.target as Element);
-      if (!container) return;
-      e.preventDefault();
-      this.panState = {
-        container,
-        startX: e.clientX,
-        startY: e.clientY,
-        lastX: e.clientX,
-        lastY: e.clientY,
-        active: false,
-      };
-    });
-
-    /** @purity non-pure */
-    document.addEventListener("mousemove", (e) => {
-      const s = this.panState;
-      if (!s) return;
-      // Why: With no button held the press ended without a mouseup reaching here (WebKit sends none when the pressed element left the DOM, as when a click on a diagram opens its code, PRT-U20), so a move does not pan.
-      if ((e.buttons & 1) === 0) {
-        this.endPan();
-        return;
-      }
-      if (!s.active) {
-        // Why: The threshold is the rule that tells a tap from a drag elsewhere too, so exactly 5 px does not pan.
-        if (!isBeyondDragThreshold({ x: s.startX, y: s.startY }, { x: e.clientX, y: e.clientY })) return;
-        s.active = true;
-        this.setCursor(s.container, true);
-      }
-
-      s.container.scrollLeft -= e.clientX - s.lastX;
-      const dy = e.clientY - s.lastY;
-      if (s.container.scrollHeight > s.container.clientHeight) {
-        s.container.scrollTop -= dy;
-      } else {
-        this.preview.scrollTop -= dy;
-      }
-      s.lastX = e.clientX;
-      s.lastY = e.clientY;
-    });
-
-    // Spec: 3.5.
-    // Why: The diagram moves with the pointer, so the release lands on the link where the drag began, and the browser makes a click of it.
-    /** @purity non-pure */
-    this.preview.addEventListener(
-      "click",
-      (e) => {
-        if (this.isPanned && !isPointerlessClick(e)) e.preventDefault();
-      },
-      true,
-    );
-
+    this.preview.addEventListener("mousedown", (e) => this._takePress(e));
+    document.addEventListener("mousemove", (e) => this._followPointer(e));
+    this.preview.addEventListener("click", (e) => this._stopClickOfPan(e), true);
     // Why: The pointer events end the pan too, because they come where a mouseup may not.
     /** @purity non-pure */
     const end = () => this.endPan();
     document.addEventListener("mouseup", end);
     document.addEventListener("pointerup", end);
     document.addEventListener("pointercancel", end);
+  }
+
+  /**
+   * Summary: The method shall note a press of the main button on a diagram, which a drag makes a pan.
+   * @purity non-pure
+   */
+  _takePress(e: MouseEvent) {
+    this.isPanned = false;
+    if (e.button !== 0) return;
+    const container = this.findScrollContainerAt(e.target as Element);
+    if (!container) return;
+    e.preventDefault();
+    this.panState = {
+      container,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      active: false,
+    };
+  }
+
+  /**
+   * Summary: The method shall move the pressed diagram with the pointer from the drag threshold on.
+   * @purity non-pure
+   */
+  _followPointer(e: MouseEvent) {
+    const s = this.panState;
+    if (!s) return;
+    // Why: With no button held the press ended without a mouseup reaching here (WebKit sends none when the pressed element left the DOM, as when a click on a diagram opens its code, PRT-U20), so a move does not pan.
+    if ((e.buttons & 1) === 0) {
+      this.endPan();
+      return;
+    }
+    if (!s.active) {
+      // Why: The threshold is the rule that tells a tap from a drag elsewhere too, so exactly 5 px does not pan.
+      if (!isBeyondDragThreshold({ x: s.startX, y: s.startY }, { x: e.clientX, y: e.clientY })) return;
+      s.active = true;
+      this.setCursor(s.container, true);
+    }
+
+    s.container.scrollLeft -= e.clientX - s.lastX;
+    const dy = e.clientY - s.lastY;
+    if (s.container.scrollHeight > s.container.clientHeight) {
+      s.container.scrollTop -= dy;
+    } else {
+      this.preview.scrollTop -= dy;
+    }
+    s.lastX = e.clientX;
+    s.lastY = e.clientY;
+  }
+
+  /**
+   * Spec: 3.5.
+   * Why: The diagram moves with the pointer, so the release lands on the link where the drag began, and the browser makes a click of it.
+   * @purity non-pure
+   */
+  _stopClickOfPan(e: MouseEvent) {
+    if (this.isPanned && !isPointerlessClick(e)) e.preventDefault();
   }
 
   /**
