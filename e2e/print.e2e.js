@@ -256,8 +256,10 @@ async function startPrintWithSlowPicture(page, text) {
     await page.locator("#paletteSaveAsMenu").getByRole("button", { name: ".pdf" }).click();
     await page.locator("#palettePaperMenu").getByRole("button", { name: "A4 portrait" }).click();
   };
-  const pressedAt = await page.evaluate(() => performance.now());
+  // Why: The wait starts at the press on the paper, and the presses before it take long on a busy computer.
+  await page.evaluate(() => addEventListener("click", () => (window.__e2ePressedAt = performance.now()), true));
   await choosePaper();
+  const pressedAt = await page.evaluate(() => window.__e2ePressedAt);
   await expect(page.locator("#paletteSaveAs")).toHaveAttribute("aria-busy", "true");
   return { release, choosePaper, pressedAt, prints: () => page.evaluate(() => window.__e2ePrints) };
 }
@@ -333,7 +335,7 @@ for (const isAnswered of [true, false]) {
     await expect(editor).toHaveValue(`A paragraph.${typed}${more} END`);
     const [print] = await prints();
     expect(print.text).toContain(typed.trim());
-    expect(print.at - pressedAt).toBeLessThan(6000); // Why: 5 s after the press, with the time that the test takes for its two presses before.
+    expect(print.at - pressedAt).toBeLessThan(5500); // Why: The window opens 5 s after the press at the latest, and a timer of a busy page can be late.
     await expect(page.locator("#paletteSaveAs")).not.toHaveAttribute("aria-busy");
     expect(await prints()).toHaveLength(1); // Why: Without the mark of the wait no second window can come any more, so one read is enough.
     await expect(page.locator("body")).not.toHaveClass(/dark/);
