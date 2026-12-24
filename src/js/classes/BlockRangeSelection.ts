@@ -139,39 +139,13 @@ export default class BlockRangeSelection {
     this._mousePress = null; // Summary: The field shall hold a main-button mouse press in the preview until its mouseup, as {x, y, isDrag}.
     this._onChange = this.host.turn.entry(() => this._schedule());
     /** @purity non-pure */
-    this._onPointerDown = this.host.turn.entry((e: PointerEvent) => {
-      this._mousePress = null; // Why: Any press ends the last one, whose mouseup may never have come (L1).
-      const canStartDrag = e.pointerType === "mouse" && e.button === 0 && !this.isBarNode(e.target);
-      if (!canStartDrag) return;
-      this._isPointerHeld = true;
-      if (e.target instanceof Node && this.preview.contains(e.target)) this._mousePress = { x: e.clientX, y: e.clientY, isDrag: false };
-      this._hideBar();
-    });
-    // Spec: INV-74 (2), INV-30.
-    // Why: Owner ruling S1: no Edge mini menu after a drag that selected in the preview; editModeIdle is read at the release because the press may have closed an open editor.
+    this._onPointerDown = this.host.turn.entry((e: PointerEvent) => this._handlePointerDown(e));
     /** @purity non-pure */
-    this._onMouseUp = this.host.turn.entry((e: MouseEvent) => {
-      const press = this._mousePress;
-      this._mousePress = null;
-      const isEndOfSelecting = press && e.button === 0 && this.host.canSelect();
-      if (!isEndOfSelecting) return;
-      if (this._isDragFrom(press, e) && this._readSelectionInPreview()) e.preventDefault();
-    });
+    this._onMouseUp = this.host.turn.entry((e: MouseEvent) => this._handleMouseUp(e));
     /** @purity non-pure */
-    this._onPointerUp = this.host.turn.entry(() => {
-      if (!this._isPointerHeld) return;
-      this._isPointerHeld = false;
-      this._schedule();
-    });
-    // Why: A release outside the window may never arrive, so a move with no button held ends the drag too.
+    this._onPointerUp = this.host.turn.entry(() => this._handlePointerUp());
     /** @purity non-pure */
-    this._onPointerMove = this.host.turn.entry((e: PointerEvent) => {
-      const isReleaseMissed = this._isPointerHeld && e.pointerType === "mouse" && e.buttons === 0;
-      if (isReleaseMissed) this._onPointerUp();
-      const press = this._mousePress;
-      const isDragging = press && e.pointerType === "mouse" && this._isDragFrom(press, e);
-      if (isDragging) press.isDrag = true;
-    });
+    this._onPointerMove = this.host.turn.entry((e: PointerEvent) => this._handlePointerMove(e));
     /** @purity non-pure */
     this._onBarPress = this.host.turn.entry((e: PointerEvent) => this._handleBarPress(e));
     /** @purity non-pure */
@@ -546,6 +520,51 @@ export default class BlockRangeSelection {
     document.body.appendChild(bar);
     this._bar = bar;
     return bar;
+  }
+
+  /**
+   * Spec: INV-74 (2).
+   * @purity non-pure
+   */
+  _handlePointerDown(e: PointerEvent) {
+    this._mousePress = null; // Why: Any press ends the last one, whose mouseup may never have come (L1).
+    const canStartDrag = e.pointerType === "mouse" && e.button === 0 && !this.isBarNode(e.target);
+    if (!canStartDrag) return;
+    this._isPointerHeld = true;
+    if (e.target instanceof Node && this.preview.contains(e.target)) this._mousePress = { x: e.clientX, y: e.clientY, isDrag: false };
+    this._hideBar();
+  }
+
+  /**
+   * Spec: INV-74 (2), INV-30.
+   * Why: Owner ruling S1: no Edge mini menu after a drag that selected in the preview; editModeIdle is read at the release because the press may have closed an open editor.
+   * @purity non-pure
+   */
+  _handleMouseUp(e: MouseEvent) {
+    const press = this._mousePress;
+    this._mousePress = null;
+    const isEndOfSelecting = press && e.button === 0 && this.host.canSelect();
+    if (!isEndOfSelecting) return;
+    if (this._isDragFrom(press, e) && this._readSelectionInPreview()) e.preventDefault();
+  }
+
+  /** @purity non-pure */
+  _handlePointerUp() {
+    if (!this._isPointerHeld) return;
+    this._isPointerHeld = false;
+    this._schedule();
+  }
+
+  /**
+   * Why: A release outside the window may never arrive, so a move with no button held ends the drag too.
+   * @purity non-pure
+   */
+  _handlePointerMove(e: PointerEvent) {
+    const isReleaseMissed = this._isPointerHeld && e.pointerType === "mouse" && e.buttons === 0;
+    if (isReleaseMissed) this._handlePointerUp();
+    const press = this._mousePress;
+    const isDragging = press && e.pointerType === "mouse" && this._isDragFrom(press, e);
+    if (isDragging) press.isDrag = true;
   }
 
   /**
