@@ -102,11 +102,11 @@ describe("CodeDocument (INV-89, INV-90; spec 5.19.1)", () => {
 
   it("AT-CDOC-10 should keep the encoding and the mode at withReloaded, and take text, saved text, time and BOM from the file", () => {
     const d = doc({ text: "a\r\nb\n", lineEndingMode: "keep", encoding: "shift_jis", hasBom: true }).withText("typed");
-    const r = d.withReloaded("z\nw\r\n", 7000, false);
+    const r = d.withReloaded({ text: "z\nw\r\n", isLossy: false }, 7000, false);
     expect([r.encoding, r.lineEndingMode, r.lastModified, r.hasBom, r.text, r.savedText]).toEqual(["shift_jis", "keep", 7000, false, "z\nw\n", "z\nw\n"]);
     expect(r.original).toEqual({ lines: ["z", "w", ""], endings: ["\n", "\r\n"] });
     expect(r.isDirty()).toBe(false);
-    expect(r.withReloaded("z", 8000, true).hasBom).toBe(true);
+    expect(r.withReloaded({ text: "z", isLossy: false }, 8000, true).hasBom).toBe(true);
   });
 
   it("AT-CDOC-11 should give the one ending present in singleLineEnding, and LF when there is none", () => {
@@ -125,7 +125,7 @@ describe("AT-CDOC-12 the baseline bytes of the file (INV-111)", () => {
     expect(d.withText("b\n").diskBytes).toBe(read);
     expect(d.withSaveEncoding("original").diskBytes).toBe(read);
     const reread = new Uint8Array([0x62, 0x0a]);
-    expect(d.withReloaded("b\n", 2, false, 2, reread).diskBytes).toBe(reread);
+    expect(d.withReloaded({ text: "b\n", isLossy: false }, 2, false, 2, reread).diskBytes).toBe(reread);
     const written = new Uint8Array([0x63, 0x0a]);
     expect(d.withSaved("c\n", "a.txt", 3, "utf-8", 2, written).diskBytes).toBe(written);
     expect(CodeDocument.fromDecoded({ fileName: "a.txt", lastModified: 1, text: "a", encoding: "utf-8", hasBom: false, lineEndingMode: "\n" }).diskBytes).toBeNull();

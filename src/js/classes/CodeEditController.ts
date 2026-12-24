@@ -1,11 +1,11 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { isTextOfDocument } from "../textOwner.ts";
 import { CONFIG } from "../config.ts";
-import { decodeFileBytes, decodeAs, detectBom, countLineEndings, hasMixedLineEndings } from "../textEncoding.ts";
-import { checkTextToOpen } from "../fileOpenChecks.ts";
+import { detectBom, readAs } from "../textEncoding.ts";
+import { readCodeText } from "../fileDecoding.ts";
 import { inferIndentUnit } from "../indentText.ts";
 import { foldJsonOnce, unfoldJsonOnce } from "../jsonFold.ts";
-import CodeDocument, { singleLineEnding } from "./CodeDocument.ts";
+import CodeDocument from "./CodeDocument.ts";
 import CodeEditHistory from "./CodeEditHistory.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import CheckFileChange from "./CheckFileChange.ts";
@@ -50,6 +50,8 @@ interface CodeEditHost {
   turn: EventTurn;
   openFind: () => void;
   toast: (message: string) => void;
+  /** Summary: The method shall ask whether a save may write over a file whose text could not be read whole (INV-89 (11)). */
+  confirmLossyWrite: () => boolean;
   offerDownload: (offer: { fileName: string; start: () => void }) => void;
   codeFileSaved: (file: File, fileHandle: FileSystemFileHandle, change: { languageChanged: boolean; isViewStale: boolean }) => void;
   reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle, lastModified: number | null) => Promise<void>;
@@ -713,28 +715,14 @@ export default class CodeEditController {
    */
   async read(file: File): Promise<CodeDocument | null> {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const decoded = decodeFileBytes(bytes);
-    checkTextToOpen(decoded.text);
-    const counts = countLineEndings(decoded.text);
-    const mixed = hasMixedLineEndings(counts);
-    let encoding = decoded.encoding;
-    let lineEndingMode: "\r\n" | "\n" | "\r" | "keep" = singleLineEnding(counts);
-    let text = decoded.text;
-    if (!decoded.valid || mixed) {
-      const choice = await this._dialog.askOpen({ fileName: file.name, bytes, decoded, counts, mixed });
-      if (!choice) return null;
-      encoding = choice.encoding;
-      lineEndingMode = choice.lineEndingMode;
-      if (encoding !== decoded.encoding) text = decodeAs(bytes, encoding);
-      checkTextToOpen(text);
-    }
+    const reading = readCodeText(this._dialog, file.name, bytes);
+    const decoded = reading instanceof Promise ? await reading : reading;
+    if (!decoded) return null;
     return CodeDocument.fromDecoded({
+      ...decoded,
       fileName: file.name,
       lastModified: file.lastModified,
-      text,
-      encoding,
-      hasBom: detectBom(bytes) === encoding,
-      lineEndingMode,
+      hasBom: detectBom(bytes) === decoded.encoding,
       fileBytes: bytes.length,
       diskBytes: bytes,
     });
@@ -788,8 +776,9 @@ export default class CodeEditController {
       readText: async (file: File) => {
         const bytes = new Uint8Array(await file.arrayBuffer());
         const current = this._document;
-        if (!current) return decodeAs(bytes, "utf-8");
-        const read = current.withReloaded(decodeAs(bytes, current.encoding), file.lastModified, detectBom(bytes) === current.encoding, bytes.length, bytes);
+        const decoded = readAs(bytes, current?.encoding ?? "utf-8");
+        if (!current) return decoded.text;
+        const read = current.withReloaded(decoded, file.lastModified, detectBom(bytes) === current.encoding, bytes.length, bytes);
         next = this.prepareDocument(read);
         return read.text;
       },
@@ -823,6 +812,7 @@ export default class CodeEditController {
     const generation = this._generation;
     let end = NOT_WRITTEN;
     try {
+      if (!isSaveAs && !this._mayWriteLossy(doc)) return;
       let encoding = this._knownEncoding(doc, isSaveAs);
       let remember = null;
       if (encoding === null) {
@@ -841,6 +831,19 @@ export default class CodeEditController {
     }
     const { reopen } = end;
     if (reopen) await this._host.reopenAsMarkdown(reopen.file, reopen.fileHandle, reopen.lastModified);
+  }
+
+  /**
+   * Spec: INV-89 (11).
+   * Summary: Before the first Save over a file that could not be read whole, the method shall ask once, inside the press.
+   * @purity non-pure
+   * @returns false: nothing is written
+   */
+  _mayWriteLossy(doc: CodeDocument): boolean {
+    if (!doc.isLossy || !this._fileAccess.canWriteInPlace()) return true;
+    if (!this._host.confirmLossyWrite()) return false;
+    this._setDocument((this._document as CodeDocument).withLossAccepted());
+    return true;
   }
 
   /**

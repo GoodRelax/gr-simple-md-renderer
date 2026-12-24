@@ -17,7 +17,7 @@ export interface FileAccessPort {
   canWriteInPlace(): boolean;
   noteFile(fileHandle: FileSystemFileHandle | null): void;
   getFile(fileHandle: FileSystemFileHandle): Promise<File>;
-  readFile(fileHandle: FileSystemFileHandle, check?: (file: File) => void): Promise<{ bytes: Uint8Array; bytesHead: Uint8Array; text: string; lastModified: number }>;
+  readFile(fileHandle: FileSystemFileHandle, check?: (file: File) => void): Promise<{ bytes: Uint8Array; lastModified: number }>;
   writeFile(fileHandle: FileSystemFileHandle, data: string): Promise<number | null>;
   startPermissionRequest(fileHandle: FileSystemFileHandle): Promise<string>;
   startSavePicker(suggestedName: string): Promise<FileSystemFileHandle>;
@@ -32,13 +32,17 @@ export type SaveRequest = {
   confirmer: OverwriteConfirmPort;
 };
 
+/** Summary: The type shall be the download that a toast offers when the save dialog ended with AbortError (INV-108), with isMadeUtf8 for a file read in another encoding that it writes in UTF-8. */
+export type DownloadOffer = { fileName: string; start: () => void; isMadeUtf8?: boolean };
+
 export type SaveOutcome = {
   status: "saved" | "downloadStarted" | "canceled" | "failed";
   documentId: number;
   session: DocumentSession;
   location: DocumentLocation;
   message: string | null;
-  downloadOffer?: { fileName: string; start: () => void };
+  isMadeUtf8?: boolean;
+  downloadOffer?: DownloadOffer;
 };
 
 /**
@@ -85,7 +89,7 @@ export default class SaveDocumentAs {
         const text = request.session.toFileText(request.bodyText);
         /** @purity non-pure */
         const start = () => this.fileAccess.startDownload(name, text);
-        const downloadOffer = { fileName: name, start };
+        const downloadOffer = { fileName: name, start, ...(request.session.fileEncoding === "utf-8" ? {} : { isMadeUtf8: true }) };
         return { ...this.outcome(request, "canceled", null), downloadOffer };
       }
       return this.outcome(request, "failed", this.failureMessage(error));
@@ -123,14 +127,21 @@ export default class SaveDocumentAs {
     return saved;
   }
 
-  /** @purity pure */
+  /**
+   * Spec: INV-44, INV-89 (10).
+   * Summary: The method shall tell with isMadeUtf8 that a file read in another encoding was written in UTF-8.
+   * @purity pure
+   */
   outcome(request: SaveRequest, status: SaveOutcome["status"], message: string | null): SaveOutcome {
+    const isWritten = status === "saved" || status === "downloadStarted";
+    const isMadeUtf8 = isWritten && request.session.fileEncoding !== "utf-8";
     return {
       status,
       documentId: request.session.documentId,
       session: request.session,
       location: request.location,
       message,
+      ...(isMadeUtf8 ? { isMadeUtf8 } : {}),
     };
   }
 
