@@ -126,6 +126,19 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
     expect(held()).toEqual(["Kept."]);
   });
 
+  it("AT-SRCH-48b (INV-46 (21)) should hold the block of the replace on Redo too, though a changed one is above the view", async () => {
+    const body = "needle\n\nTop.\n\nKept.\n";
+    s = await setupEdit(body);
+    const o = s.orchestrator;
+    await o.replaceBody(body.replace("needle", "thread"), body.indexOf("Kept"));
+    await o.undoLastCommit();
+    await flush();
+    const held = showOnly("Kept.");
+    await o.redoLastCommit();
+    await flush();
+    expect(held()).toEqual(["Kept."]);
+  });
+
   it("AT-SRCH-49 (INV-46 (20)) should hold the first shown block that the model has for an open block committed in the same task as the replace, as the screen still shows the block before the commit", async () => {
     s = await setupEdit("needle\n\nb needle\n\nKept.\n");
     const o = s.orchestrator;
