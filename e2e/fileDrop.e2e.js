@@ -1,4 +1,4 @@
-import { test, expect, dropFile } from "./fixtures.js";
+import { test, expect, dropFile, renderMarkdown } from "./fixtures.js";
 
 test("INV-18 should show the Markdown preview for a dropped .md file", async ({ page }) => {
   await page.goto("/");
@@ -117,21 +117,101 @@ test("AT-FT-16 (INV-18) should refuse a text that holds U+0000 after decoding, b
   await expect(page.locator("#affordanceText")).toContainText("Get started:");
 });
 
+/**
+ * Summary: The function shall drag with the mouse from one point of the page to another.
+ * @param {import("@playwright/test").Page} page
+ * @param {{ x: number, y: number }} from
+ * @param {{ x: number, y: number }} to
+ */
+async function dragMouse(page, from, to) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 35, from.y, { steps: 5 });
+  await page.mouse.move(to.x, to.y, { steps: 10 });
+  await page.mouse.up();
+}
+
+/**
+ * Summary: The function shall select the first word of a text field and drag it to the right end of the first line, there or in another field.
+ * @param {import("@playwright/test").Page} page
+ * @param {import("@playwright/test").Locator} field
+ * @param {import("@playwright/test").Locator} target
+ */
+async function dragFirstWord(page, field, target = field) {
+  const text = await field.evaluate((box) => {
+    box.focus();
+    box.setSelectionRange(0, 6);
+    const style = getComputedStyle(box);
+    return { left: Number.parseFloat(style.paddingLeft), top: Number.parseFloat(style.paddingTop) };
+  });
+  const box = await field.boundingBox();
+  const end = await target.boundingBox();
+  const down = text.top + 8;
+  await dragMouse(page, { x: box.x + text.left + 15, y: box.y + down }, { x: end.x + end.width - 60, y: end.y + down });
+}
+
+const MOVED = /^second third ?first ?\n?$/;
+
 test("INV-21 (17) should let the user drag a selected word to another place in the top box, and keep the start screen", async ({ page }) => {
   await page.goto("/");
   const editor = page.locator("#editor");
   await editor.fill("first second third");
-  await editor.evaluate((box) => {
-    box.focus();
-    box.setSelectionRange(0, 6);
-  });
-  const box = await editor.boundingBox();
-  const lineY = box.y + 14;
-  await page.mouse.move(box.x + 25, lineY);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 60, lineY, { steps: 5 });
-  await page.mouse.move(box.x + box.width - 60, lineY, { steps: 10 });
-  await page.mouse.up();
-  await expect(editor).toHaveValue(/^second third ?first ?$/);
+  await dragFirstWord(page, editor);
+  await expect(editor).toHaveValue(MOVED);
   await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
 });
+
+test("INV-21 (17) should let the user drag a selected word in the code editor, and take it back with one Undo", async ({ page }) => {
+  await page.goto("/");
+  await dropFile(page, { name: "words.js", text: "first second third\n" });
+  await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
+  await page.locator("#editBtn").click();
+  const input = page.locator("textarea.code-edit-input");
+  await dragFirstWord(page, input);
+  await expect(input).toHaveValue(MOVED);
+  await expect(page.locator(".code-edit-layer")).toHaveText(MOVED);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(input).toHaveValue("first second third\n");
+});
+
+test("INV-21 (17) should let the user drag a selected word in the block editor, and take it back with one Undo", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, "first second third\n\nother words\n");
+  await page.locator("#editBtn").click();
+  await page.locator("#preview p").first().click();
+  const input = page.locator("textarea.md-block-editor");
+  await dragFirstWord(page, input);
+  await expect(input).toHaveValue(MOVED);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(input).toHaveValue("first second third");
+});
+
+test("INV-21 (17) should change nothing when the user drags a word from the block editor to the top box", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, "first second third\n\nother words\n");
+  await page.locator("#editBtn").click();
+  await page.locator("#preview p").first().click();
+  const input = page.locator("textarea.md-block-editor");
+  await dragFirstWord(page, input, page.locator("#editor"));
+  await page.locator("#renderLight").click();
+  await expect(page.locator("#preview")).toHaveText(/^\s*first second third\s*other words\s*$/);
+  await expect(page.locator("#editor")).toHaveValue("first second third\n\nother words\n");
+});
+
+for (const target of ["#replaceInput", "#preview h1"]) {
+  test(`INV-21 (17) should keep the page and the document when a link is dropped on ${target}, which takes no text`, async ({ page, baseURL }) => {
+    await page.goto("/");
+    await renderMarkdown(page, `# Head\n\n[a link to drag here](${baseURL}/?left=1)\n`);
+    await page.locator("#findBtn").click();
+    const field = page.locator("#replaceInput");
+    await expect(field).toBeDisabled();
+    const stopped = page.evaluate(() => new Promise((resolve) => window.addEventListener("drop", (event) => resolve(event.defaultPrevented), { once: true })));
+    const [from, to] = await Promise.all([page.locator("#preview a").first(), page.locator(target)].map((place) => place.boundingBox()));
+    await dragMouse(page, { x: from.x + 20, y: from.y + from.height / 2 }, { x: to.x + 20, y: to.y + to.height / 2 });
+    // Why: One read is enough, because the promise settles at the drop, with what the page said to the browser.
+    expect(await stopped).toBe(true);
+    await expect(field).toHaveValue("");
+    await expect(page.locator("#preview h1")).toHaveText("Head");
+    await expect(page).not.toHaveURL(/left=1/);
+  });
+}

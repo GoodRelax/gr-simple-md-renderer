@@ -198,6 +198,17 @@ export default class TopEditor {
     this.editor.addEventListener("beforeinput", this.host.turn.entry(judge, stopUnjudged));
     /** @purity non-pure */
     this.editor.addEventListener("dragenter", this.host.turn.entry(() => this._events.post("textNeeded")));
+    // Spec: INV-21 (17).
+    // Summary: While an editor or a cell is open, #editor shall take no dragged text; a file goes on to the listener of the page.
+    // Why: The drop ends that edit, which writes the document into #editor, and WebKit then loses the dragged text.
+    /** @purity non-pure */
+    const refuseWhileEditing = (e: DragEvent) => {
+      if (!this.host.isEditOpen()) return;
+      e.preventDefault();
+      (e.dataTransfer as DataTransfer).dropEffect = "none";
+    };
+    this.editor.addEventListener("dragover", this.host.turn.entry(refuseWhileEditing));
+    this.editor.addEventListener("drop", this.host.turn.entry(refuseWhileEditing));
     /** @purity non-pure */
     const take = (e: Event) => {
       this._isInputUnheard = true; // Why: An assignment cannot throw, so a save knows of the text whatever comes after it.
