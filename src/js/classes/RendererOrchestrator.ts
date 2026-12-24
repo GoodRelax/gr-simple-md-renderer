@@ -1224,11 +1224,31 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
+   * Spec: INV-47, INV-116.
+   * Summary: The method shall settle when the renders asked for so far have ended.
+   * @purity semi-pure-mutable
+   */
+  async rendered(): Promise<void> {
+    await this._renderQueue;
+  }
+
+  /**
    * Spec: INV-132 (6).
    * @purity non-pure
    */
   drawAllDiagrams(): Promise<void> {
     return this.mermaidRenderer.drawAll(this.state.currentThemeState);
+  }
+
+  /**
+   * Spec: INV-132 (6), INV-139.
+   * Summary: The method shall draw every diagram, and show all as the paper needs them, before it returns.
+   * @returns the step that shows them as the screen needs them again
+   * @purity non-pure
+   */
+  showDiagramsForPaper(textWidthPx: number): () => void {
+    void this.drawAllDiagrams();
+    return this.mermaidRenderer.showOnPaper(this.state.currentThemeState === "dark", textWidthPx);
   }
 
   /**

@@ -82,6 +82,31 @@ export default class DocumentSaving {
   }
 
   /**
+   * Spec: INV-116.
+   * Summary: The method shall take the open edits into the document as Save as does, for a print.
+   * Why: The print calls it from its own asynchronous work, which must not depend on a turn of the queue that runs by chance, so the method is an entry of its own.
+   * @returns false when the user keeps the text of #editor out; it rejects when an edit cannot be committed, which then stays open
+   * @purity non-pure
+   */
+  takeEditsIn(): Promise<boolean> {
+    const steps = this._saveSteps();
+    /** @purity non-pure */
+    return new Promise((settle, refuse) => {
+      /** @purity non-pure */
+      const fail = (error: unknown) => {
+        refuse(error);
+        return true;
+      };
+      // Why: The question comes inside the turn too, because its answer can put the text of the document back into #editor, which queues work.
+      /** @purity non-pure */
+      this.parts.turn.run(() => {
+        if (steps.confirmStart()) steps.commitEdits(() => settle(true), fail);
+        else settle(false);
+      });
+    });
+  }
+
+  /**
    * @purity non-pure
    */
   _saveSteps(): SaveSteps {

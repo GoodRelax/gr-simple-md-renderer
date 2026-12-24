@@ -167,6 +167,16 @@ export async function renderMarkdown(page, markdown) {
 }
 
 /**
+ * Spec: INV-116 (3).
+ * Summary: The function shall press [Save as] in the palette and choose .md.
+ * @param {import("@playwright/test").Page} page
+ */
+export async function saveAsMarkdown(page) {
+  await page.locator("#paletteSaveAs").click();
+  await page.locator("#paletteSaveAsMenu").getByRole("button", { name: ".md" }).click();
+}
+
+/**
  * Summary: The function shall wait until nothing in the preview has changed for quietMs, and then one frame.
  * Why: A render puts the scroll back or restores its anchor when the DOM is stable (CONFIG.rendering.stabilityDebounce, 50 ms after the last change); a loaded machine only makes it later, where a fixed wait was too short.
  * @param {import("@playwright/test").Page} page

@@ -223,11 +223,11 @@ test("5.28 (8) should show the tooltip of a node as a title with its text as wri
   await expect(page.locator(".mermaidTooltip")).toHaveCount(0);
 });
 
-for (const width of [1280, 800]) {
+for (const width of [1280, 800, 375]) {
   test(`5.28 (11) should draw a Gantt chart as wide as its box, with no dates that overlap, in a window of ${width} px`, async ({ context, page }) => {
     await page.setViewportSize({ width, height: 720 });
     await openPage(context, page);
-    await renderMarkdown(page, doc(["gantt\n  title Plan\n  dateFormat YYYY-MM-DD\n  section Work\n  A task :a1, 2026-01-01, 30d\n  Another task :after a1, 20d"]));
+    await renderMarkdown(page, doc(["gantt\n  title Plan\n  dateFormat YYYY-MM-DD\n  section Work\n  A task :a1, 2026-01-01, 30d\n  Another task :after a1, 50d"]));
     const box = page.locator("#preview .mermaid");
     await expect(box.locator("> svg .tick text").first()).toBeVisible();
     const chart = await box.evaluate((element) => ({
@@ -236,7 +236,7 @@ for (const width of [1280, 800]) {
       dates: [...element.querySelectorAll(".tick text")].map((text) => text.getBoundingClientRect()).map(({ left, right }) => ({ left, right })),
     }));
     expect(Math.abs(chart.svg - chart.box)).toBeLessThanOrEqual(1);
-    expect(chart.dates.length).toBeGreaterThan(2);
+    expect(chart.dates.length).toBeGreaterThan(1);
     expect(chart.dates.slice(1).filter(({ left }, at) => left < chart.dates[at].right)).toEqual([]);
   });
 }

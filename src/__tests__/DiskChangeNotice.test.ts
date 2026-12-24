@@ -85,7 +85,7 @@ describe("DiskChangeNotice (INV-112)", () => {
   });
 
   it.each([
-    ["another document opened", (t: ReturnType<typeof setup>) => ({ fileHandle: { name: "other.md" }, baselineBytes: new Uint8Array([9]) })],
+    ["another document opened", () => ({ fileHandle: { name: "other.md" }, baselineBytes: new Uint8Array([9]) })],
     ["a Reload or a save gave new baseline bytes", (t: ReturnType<typeof setup>) => ({ fileHandle: t.target.fileHandle, baselineBytes: new Uint8Array([1, 2, 3]) })],
     ["a save started (no target)", () => null],
   ])("AT-DCN-05 (INV-112 (5)) should drop the result when %s during the read", async (_name, next) => {

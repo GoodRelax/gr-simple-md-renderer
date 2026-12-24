@@ -395,3 +395,65 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     expect(t.box(0).dataset.waitingSource).toBeUndefined();
   });
 });
+
+describe("AT-MMD-04 the drawn diagrams on paper (INV-139)", () => {
+  beforeEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
+
+  it("should show the drawn diagrams in the other theme at once, leave a waiting one, and bring the same pictures back", async () => {
+    vi.spyOn(NearView, "isRendered").mockReturnValue(true); // Why: jsdom has no layout, so nothing would count as shown.
+    const preview = document.createElement("div");
+    preview.innerHTML = '<pre><code class="language-mermaid">flowchart TD</code></pre><p>text</p>';
+    const draw = vi.fn<DiagramDrawer["draw"]>((source, _box, _width, theme) => drawingOf(`<svg><text>${source} ${theme}</text></svg>`));
+    const renderer = new MermaidRenderer(preview, { draw });
+    await renderer.render("dark", preview);
+    const box = preview.querySelector(".mermaid") as HTMLElement;
+    const picture = box.firstElementChild;
+    const waiting = document.createElement("div");
+    waiting.className = "mermaid mermaid-loading";
+    preview.append(waiting);
+
+    box.scrollLeft = 300;
+    const back = renderer.showOnPaper(true, 700);
+    box.scrollLeft = 0; // Why: The browser does so, because the picture of the paper is not zoomed.
+    expect(box.textContent).toBe("flowchart TD light");
+    expect([draw.mock.calls.length, waiting.childNodes.length]).toEqual([2, 0]);
+    back();
+    expect(box.scrollLeft).toBe(300);
+    expect(box.firstElementChild).toBe(picture);
+    expect(box.textContent).toBe("flowchart TD dark");
+  });
+
+  it("should draw only a Gantt chart again on a light screen, as wide as the paper's text less its indent, and bring it back (5.24.7)", async () => {
+    vi.spyOn(NearView, "isRendered").mockReturnValue(true);
+    const preview = document.createElement("div");
+    preview.style.width = "1240px";
+    preview.innerHTML = '<pre><code class="language-mermaid">gantt</code></pre><pre><code class="language-mermaid">pie</code></pre>';
+    document.body.append(preview);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width: 1200, height: 100, top: 0, bottom: 100 } as DOMRect);
+    const draw = vi.fn<DiagramDrawer["draw"]>((source) => drawingOf(`<svg aria-roledescription="${source}"></svg>`));
+    const renderer = new MermaidRenderer(preview, { draw });
+    await renderer.render("light", preview);
+    const screen = [...preview.querySelectorAll("svg")];
+    draw.mockClear();
+
+    const back = renderer.showOnPaper(false, 718);
+    expect(draw.mock.calls.map(([source, , width, theme]) => [source, width, theme])).toEqual([["gantt", 678, "light"]]);
+    expect([...preview.querySelectorAll("svg")].map((svg) => screen.includes(svg))).toEqual([false, true]);
+    back();
+    expect([...preview.querySelectorAll("svg")]).toEqual(screen);
+    preview.remove();
+  });
+
+  it("should leave a diagram as it is when its other picture cannot be drawn", async () => {
+    vi.spyOn(NearView, "isRendered").mockReturnValue(true);
+    const preview = document.createElement("div");
+    preview.innerHTML = '<pre><code class="language-mermaid">flowchart TD</code></pre>';
+    const draw = vi.fn<DiagramDrawer["draw"]>(() => drawingOf("<svg><text>dark</text></svg>"));
+    const renderer = new MermaidRenderer(preview, { draw });
+    await renderer.render("dark", preview);
+    draw.mockReturnValue({ content: null, error: new Error("boom") });
+    renderer.showOnPaper(true, 700)();
+    expect(preview.querySelector(".mermaid")?.textContent).toBe("dark");
+  });
+});

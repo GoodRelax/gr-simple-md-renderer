@@ -166,7 +166,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     await drop("a\n", "a.py", fakeFileHandle({ name: "a.py", content: ["a\n"] }));
     keydown(document.body, "e");
     type("typed\n");
-    app.sourceFileRenderer.reload.mockImplementation(async (isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(async (_isCurrent, readText) => {
       await readText(new File(["a\n"], "a.py")); // Why: The file is read, checked and asked about here, so edit mode ends.
       throw new Error("gone");
     });
