@@ -13,11 +13,11 @@ type ChangeParts = {
   turn: EventTurn;
   documents: DocumentLifecycle;
   orchestrator: RendererOrchestrator;
-  codeEdit: CodeEditController | null;
+  codeEdit: CodeEditController;
 };
 
 /** Summary: The type shall hold what takes the place of the current document, made before anything changes: null for none, and left out for a part that stays. */
-type NewDocuments = { body?: NewDocument | null; opened?: OpenedDocument | null; code?: NewCodeDocument | null };
+type NewDocuments = { body?: NewDocument | null; opened?: OpenedDocument | null; code?: NewCodeDocument };
 
 /**
  * Spec: 5.14.11.
@@ -72,7 +72,7 @@ export default class DocumentChange {
   _takeDocument({ body, opened, code }: NewDocuments) {
     if (body !== undefined) this.parts.orchestrator.takeDocument(body);
     if (opened !== undefined) this.parts.documents.takeDocument(opened);
-    if (code) this.parts.codeEdit?.takeDocument(code);
+    if (code) this.parts.codeEdit.takeDocument(code);
   }
 
   /**

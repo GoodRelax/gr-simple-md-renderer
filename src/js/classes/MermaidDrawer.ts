@@ -1,9 +1,10 @@
 import { GANTT_SELECTOR, thinGanttDates } from "../ganttDates.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
 import type ExternalImageGate from "./ExternalImageGate.ts";
-import type { DiagramDrawer, DiagramSanitizerPort, Drawing, MermaidLibrary } from "../libraryPorts.ts";
+import type { DiagramDrawer, DiagramSanitizerPort, Drawing, FormulaPort, MermaidLibrary } from "../libraryPorts.ts";
 
 const HREFS = ["href", "xlink:href"];
+const FORMULA_MARK = "$$";
 
 /**
  * Why: The text of a diagram in a list or a quote keeps its indent, and mermaid's own run() takes the common one off, which renderSync() does not.
@@ -27,14 +28,23 @@ export default class MermaidDrawer implements DiagramDrawer {
   declare _mermaid: MermaidLibrary;
   declare _nextId: number;
   declare _isReady: boolean;
+  declare _loadFormulas: (() => Promise<FormulaPort>) | null;
+  declare _formulasLoad: Promise<void> | null;
+  declare _areFormulasSettled: boolean;
 
-  /** @purity non-pure */
-  constructor(mermaid: MermaidLibrary, sanitizer: DiagramSanitizerPort, gate: ExternalImageGate) {
+  /**
+   * @param loadFormulas - what gives the port of KaTeX when KaTeX is there (5.28.6); without it, a formula is shown as its source
+   * @purity non-pure
+   */
+  constructor(mermaid: MermaidLibrary, sanitizer: DiagramSanitizerPort, gate: ExternalImageGate, loadFormulas: (() => Promise<FormulaPort>) | null = null) {
     this.gate = gate;
     this._sanitizer = sanitizer;
     this._mermaid = mermaid;
     this._nextId = Date.now(); // Why: Diagrams of one page need ids of their own that no heading has.
     this._isReady = false;
+    this._loadFormulas = loadFormulas;
+    this._formulasLoad = null; // Why: KaTeX is asked for once, by the first diagram with a formula.
+    this._areFormulasSettled = loadFormulas === null;
     /** @purity non-pure */
     const noteReady = () => void (this._isReady = true);
     /** @purity pure */
@@ -43,18 +53,37 @@ export default class MermaidDrawer implements DiagramDrawer {
   }
 
   /**
-   * Spec: 5.28 (6)(7)(10).
-   * Summary: The method shall draw one diagram, at once when mermaid is ready and else when it gets ready, and never throw or reject.
+   * Spec: 5.28 (6)(7)(10)(12).
+   * Summary: The method shall draw one diagram, at once when mermaid is ready (and KaTeX, for a diagram with formulas) and else when it gets ready, and never throw or reject.
    * Why: The box is not needed, because mermaid measures its texts without a document, and only a Gantt chart takes the width, which its text can still set.
    * @purity non-pure
    */
   draw(source: string, _box: HTMLElement, width: number, theme: string): Drawing | Promise<Drawing> {
-    if (this._isReady) return this._drawNow(source, width, theme);
+    const isWithoutFormulas = !source.includes(FORMULA_MARK);
+    const areLibrariesReady = this._isReady && (this._areFormulasSettled || isWithoutFormulas);
+    if (areLibrariesReady) return this._drawNow(source, width, theme);
     /** @purity non-pure */
     const drawLater = () => this._drawNow(source, width, theme);
     /** @purity pure */
     const showFailure = (error: unknown): Drawing => ({ content: null, error });
-    return this._mermaid.ready.then(drawLater, showFailure);
+    const ready = isWithoutFormulas ? this._mermaid.ready : Promise.all([this._mermaid.ready, this._formulasReady()]);
+    return ready.then(drawLater, showFailure);
+  }
+
+  /**
+   * Summary: The method shall wait for what draws the formulas, and give it to mermaid.
+   * Why: When KaTeX cannot run, the diagram is still drawn, and its formulas are shown as their source.
+   * @purity non-pure
+   */
+  _formulasReady(): Promise<void> {
+    /** @purity non-pure */
+    const take = (formulas: FormulaPort) => this._mermaid.useFormulas(formulas);
+    /** @purity pure */
+    const ignore = () => {};
+    /** @purity non-pure */
+    const noteSettled = () => void (this._areFormulasSettled = true);
+    this._formulasLoad ??= (this._loadFormulas?.().then(take, ignore) ?? Promise.resolve()).then(noteSettled);
+    return this._formulasLoad;
   }
 
   /** @purity non-pure */

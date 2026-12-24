@@ -1,7 +1,7 @@
 import { test, expect, renderMarkdown } from "./fixtures.js";
 import { CONFIG } from "../src/js/config.ts";
 
-// Spec: INV-52, PRT-V21.
+// Spec: INV-52, INV-138, PRT-V21.
 
 // Why: This is CONFIG.edit.inlineMathTemplate.
 const MATH = String.raw`$e = \lim_{n \to \infty} \left(1 + \frac{1}{n}\right)^{n} = \sum_{k=0}^{\infty} \frac{1}{k!}$`;
@@ -42,6 +42,33 @@ async function pressInFormat(page, id) {
 }
 
 const body = (page) => page.locator("#editor");
+
+/**
+ * Summary: The function shall draw a document with one formula and return for how many ms the page stood still at most, and whether the formula was drawn.
+ * Why: The page is free while it waits for a frame, so the longest time between two frames is the time that the formula takes, whatever else the machine does before it.
+ */
+async function stillTime(page, tex) {
+  await page.goto("/");
+  await renderMarkdown(page, "ready $x$\n");
+  await expect(page.locator("#preview .katex")).toHaveCount(1); // Why: KaTeX has run, so its loading is not in the time.
+  return page.evaluate(async (text) => {
+    const editor = document.getElementById("editor");
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    await frame();
+    let last = performance.now();
+    let longest = 0;
+    editor.value = text;
+    editor.dispatchEvent(new Event("input", { bubbles: true }));
+    document.getElementById("renderLight").click();
+    const isDone = () => document.getElementById("preview").textContent.includes("deep");
+    for (let framesAfter = 0; framesAfter < 5; framesAfter += Number(isDone())) {
+      await frame();
+      longest = Math.max(longest, performance.now() - last);
+      last = performance.now();
+    }
+    return { longest, isDrawn: document.querySelector("#preview .katex-html .mfrac") !== null };
+  }, `deep $${tex}$\n`);
+}
 
 test("PRT-V21 should show two rows in Text format: the formats, then inline math and the math boxes", async ({ page }) => {
   await openEditMode(page, DOC);
@@ -111,4 +138,12 @@ test("INV-52 should refuse the math boxes in a math block with a toast, and keep
   await pressInFormat(page, "paletteMathBox");
   await expect(page.locator("#toastContainer")).toContainText("Can't insert here. Try outside this block.");
   await expect(ta).toHaveValue("$$\nx\n$$");
+});
+
+// Why: The hidden MathML of this formula alone held WebKit for 5 seconds; the unit tests count its elements, and only a browser shows the time.
+test("INV-138 should draw a fraction with many others inside its numerator without holding the page for 2 seconds", async ({ page, browserName }) => {
+  const levels = browserName === "chromium" ? 10 : 20; // Why: The Chromium of the tests loses its tab from 15 levels on, with the visible formula alone (5.13.5).
+  const { longest, isDrawn } = await stillTime(page, `${"\\frac{".repeat(levels)}x${"}{y}".repeat(levels)}`);
+  expect(isDrawn).toBe(true);
+  expect(longest).toBeLessThan(2000);
 });

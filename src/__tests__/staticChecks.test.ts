@@ -83,7 +83,7 @@ const NEW_FILES = [
   "classes/MarkdownBlockModel.ts",
   "classes/BlockDiff.ts",
   "classes/MarkdownTextOps.ts",
-  "classes/MarkdownFileAccess.ts",
+  "classes/LocalFileAccess.ts",
   "classes/SaveDocument.ts",
   "classes/SaveDocumentAs.ts",
   "classes/DocumentLifecycle.ts",
@@ -450,6 +450,7 @@ const LINEAR_NESTED = new Map([
   ["classes/BlockEditController.ts", ["^(?:[ \\t]*\\n)*"]], // Why: This is _gapText's pattern for leading blank lines.
   ["textTransforms.ts", ["^(?:[^\\S\\n]*\\n)*(`{3,})markdown\\s*\\n"]], // Why: This is WRAPPER_OPEN_RE, rule 1 of 5.13.
   ["classes/MarkdownTextOps.ts", ["^[ \\t]*(?:>[ \\t]*)+", "^[ \\t]*(?:>[ \\t]*)*", "^[ \\t]*(?:>[ \\t]*)*$"]], // Why: These patterns read quote marks.
+  ["diagramFormulaMarks.ts", ["\\$\\$((?:\\\\.|[^\\\\]){1,1000}?)\\$\\$"]], // Why: This is PAIR. Its two branches start with different characters, and it repeats 1,000 times at most.
 ]);
 
 describe("AT-STA-18 regular expressions in src/js have no nested quantifier (ReDoS)", () => {
@@ -1127,7 +1128,7 @@ describe("AT-STA-28 no new call drops the promise of a function that is async or
 
 /** Summary: The table shall name, for each library, the files of src/js that may import it, as the table of the spec (5.16.7) does. */
 const LIBRARY_FILES: Record<string, string[]> = {
-  "@mermaid-js/core": ["lazy/mermaidLimits.ts"],
+  "@mermaid-js/core": ["lazy/diagramMath.ts", "lazy/markedLabels.ts", "lazy/mermaidLimits.ts"],
   "@mermaid-js/diagram-flowchart": ["lazy/mermaidLimits.ts"],
   "@mermaid-js/diagram-json": ["lazy/mermaidLimits.ts"],
   "@mermaid-js/diagram-venn": ["lazy/mermaidLimits.ts"],
@@ -1137,7 +1138,7 @@ const LIBRARY_FILES: Record<string, string[]> = {
   katex: ["lazy/dev.ts", "lazy/katex.ts", "lazyMath.ts", "main.ts"],
   marked: ["classes/MarkedParser.ts", "lazyMath.ts", "longTextRules.ts", "nestingLimit.ts"],
   "marked-katex-extension": ["lazyMath.ts", "main.ts"],
-  mermaid: ["lazy/mermaidLimits.ts", "lazy/openMermaid.ts"],
+  mermaid: ["lazy/diagramMath.ts", "lazy/mermaidLimits.ts", "lazy/openMermaid.ts"],
   "plantuml-encoder": ["classes/PlantUmlTextEncoder.ts"],
 };
 

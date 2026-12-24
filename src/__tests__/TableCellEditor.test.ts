@@ -1269,3 +1269,68 @@ describe("AT-TCE-44 (INV-55 (6), 5.14.11) an open table of a document that is no
     expect(s.orchestrator.getBody()).toBe(DOC);
   });
 });
+
+describe("AT-TCE-45 (INV-67 (10)) what the user types at the end of a format in a cell", () => {
+  const open = async (cell: string) => {
+    s = await setupEdit(`| A | B |\n| --- | --- |\n| ${cell} | y |\n`);
+    return openCell(1, 0);
+  };
+
+  it.each([
+    ["\u592a\u5b57\u300d", "| \u3053**\u592a\u5b57**\u300d\u3067 ", "\u592a\u5b57"],
+    ["\u592a\u5b57 ", "| \u3053**\u592a\u5b57** \u3067 ", "\u592a\u5b57"],
+    ["\u592a\u5b57a", "| \u3053**\u592a\u5b57a**\u3067 ", "\u592a\u5b57a"],
+  ])("AT-TCE-45a should keep the bold, with no marker on screen, for %j", async (typed, source, bold) => {
+    const td = await open("\u3053**\u592a\u5b57**\u3067");
+    typeText((td.querySelector("strong") as HTMLElement).firstChild as ChildNode, typed);
+    keydown(td, "Escape");
+    expect(tableRaw()).toContain(source);
+    expect(cellEl(1, 0).querySelector("strong")?.textContent).toBe(bold);
+    expect(cellEl(1, 0).textContent).toBe(`\u3053${typed}\u3067`);
+  });
+
+  it("AT-TCE-45b should read the cell once more only when it is committed, not at each key", async () => {
+    const td = await open("a **bold** b");
+    const written = vi.spyOn(InlineRuns, "writeReadable");
+    typeText((td.querySelector("strong") as HTMLElement).firstChild as ChildNode, "bold.");
+    expect(s.bec.hasUncommittedChange()).toBe(true);
+    expect(written).not.toHaveBeenCalled();
+    keydown(td, "Escape");
+    expect(written).toHaveBeenCalled();
+  });
+
+  it("AT-TCE-45c should write a typed URL with its own characters, as a link", async () => {
+    const td = await open("a");
+    typeText(td.firstChild as ChildNode, "https://a.example/?a=1&b=2");
+    keydown(td, "Escape");
+    expect(tableRaw()).toContain("| https://a.example/?a=1&b=2 ");
+    expect(cellEl(1, 0).querySelector("a")?.getAttribute("href")).toBe("https://a.example/?a=1&b=2");
+  });
+
+  it("AT-TCE-45e should put a format on in a cell where the user typed a URL with a mark of Markdown in it", async () => {
+    const td = await open("a");
+    typeText(td.firstChild as ChildNode, "a https://a.example/?a=1&b=2");
+    select(td.firstChild as ChildNode, 0, 1);
+    expect(s.bec.formatSelection({ kind: "strong" })).toBe(true);
+    keydown(td, "Escape");
+    expect(tableRaw()).toContain("| **a** https://a.example/?a=1&b=2 ");
+  });
+
+  it("AT-TCE-45f should keep the next cell when a backslash is typed before a pipe in a code span", async () => {
+    const td = await open("`a\\|b` c");
+    typeText((td.querySelector("code") as HTMLElement).firstChild as ChildNode, "a\\|b");
+    keydown(td, "Escape");
+    expect(cellEl(1, 0).textContent).toBe("a\\|b c");
+    expect(cellEl(1, 1).textContent).toBe("y");
+    typeText(openCell(1, 1).firstChild as ChildNode, "yy");
+    keydown(cellEl(1, 1), "Escape");
+    expect(tableRaw()).toContain("| a\\\\\\|b c | yy ");
+  });
+
+  it("AT-TCE-45d should leave a cell that opened as its text to the user", async () => {
+    const td = await open("**x**[^1]");
+    typeText(td.firstChild as ChildNode, "**x ** y[^1]");
+    keydown(td, "Escape");
+    expect(tableRaw()).toContain("| **x ** y[^1] ");
+  });
+});

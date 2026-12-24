@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { splitMarkdownWrapper, hasUtf8Bom } from "../js/textTransforms.ts";
+import { splitMarkdownWrapper } from "../js/textTransforms.ts";
+import { decodeFileBytes } from "../js/textEncoding.ts";
+import { loadedMarkdown } from "./helpers/fakeFs.ts";
 import DocumentSession from "../js/classes/DocumentSession.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import {
@@ -25,10 +27,9 @@ const EXTRA = [
   ["nbsp.md", `a${NBSP}b\n\n${NBSP}\n\nc\n`],
 ];
 
-async function sessionFromBytes(bytes: Uint8Array<ArrayBuffer>, lastModified: number, id: number) {
-  const file = new File([bytes], "f.md", { lastModified });
-  const head = new Uint8Array(await file.slice(0, 3).arrayBuffer());
-  return DocumentSession.fromFileText(await file.text(), hasUtf8Bom(head), lastModified, id);
+function sessionFromBytes(bytes: Uint8Array<ArrayBuffer>, lastModified: number, id: number) {
+  const { text, hasBom } = decodeFileBytes(bytes);
+  return DocumentSession.fromFile(loadedMarkdown(text, { hasBom, bytes, lastModified }), id);
 }
 
 function fileTextThroughModel(session: DocumentSession) {
@@ -44,17 +45,17 @@ describe("round trips through the block model (INV-41, INV-44, INV-38)", () => {
 
   it.each(SAMPLES)("AT-RT-02 should give back the CRLF file unchanged (%s)", (name) => {
     const crlf = toCrlf(loadSampleLf(name));
-    const s = DocumentSession.fromFileText(crlf, false, 1, 1);
+    const s = DocumentSession.fromFile(loadedMarkdown(crlf, { lastModified: 1 }), 1);
     expect(fileTextThroughModel(s)).toBe(crlf);
   });
 
   it.each(SAMPLES.flatMap((n) => [[n, "LF"], [n, "CRLF"]]))(
     "AT-RT-03 should give back the BOM file byte for byte (%s, %s)",
-    async (name, eol) => {
+    (name, eol) => {
       const lf = loadSampleLf(name);
       const text = eol === "CRLF" ? toCrlf(lf) : lf;
       const bytes = withBom(text);
-      const s = await sessionFromBytes(bytes, 5, 1);
+      const s = sessionFromBytes(bytes, 5, 1);
       expect(s.hasBom).toBe(true);
       expect([...new TextEncoder().encode(fileTextThroughModel(s))]).toEqual([...bytes]);
     },
@@ -70,17 +71,17 @@ describe("round trips through the block model (INV-41, INV-44, INV-38)", () => {
     [n, "CRLF+BOM", toCrlf(lf), true],
   ]);
 
-  it.each(fixtureCases)("AT-RT-04 should round-trip fixture %s (%s)", async (_n, _v, text, bom) => {
+  it.each(fixtureCases)("AT-RT-04 should round-trip fixture %s (%s)", (_n, _v, text, bom) => {
     const bytes = bom ? withBom(text) : new TextEncoder().encode(text);
-    const s = await sessionFromBytes(bytes, 1, 1);
+    const s = sessionFromBytes(bytes, 1, 1);
     const body = s.getBaselineBodyText();
     expect(MarkdownBlockModel.fromBody(body, lexer, 1).toBody()).toBe(body);
     expect([...new TextEncoder().encode(fileTextThroughModel(s))]).toEqual([...bytes]);
   });
 
-  it("AT-RT-05 should change exactly one line when any one block of sample-data-2 (CRLF + BOM) is edited", async () => {
+  it("AT-RT-05 should change exactly one line when any one block of sample-data-2 (CRLF + BOM) is edited", () => {
     const original = toCrlf(loadSampleLf("sample-data-2.md"));
-    const s = await sessionFromBytes(withBom(original), 1, 1);
+    const s = sessionFromBytes(withBom(original), 1, 1);
     const m = MarkdownBlockModel.fromBody(s.getBaselineBodyText(), lexer, 1);
     const origLines = ("\uFEFF" + original).split("\n");
     expect(m.getBlocks().length).toBe(157);

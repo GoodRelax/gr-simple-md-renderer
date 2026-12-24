@@ -38,7 +38,7 @@ interface Window {
   showSaveFilePicker?(options?: SaveFilePickerOptions): Promise<FileSystemFileHandle>;
 }
 
-// Why: the options of showSaveFilePicker that MarkdownFileAccess passes (File System Access API).
+// Why: the options of showSaveFilePicker that LocalFileAccess passes (File System Access API).
 interface SaveFilePickerOptions {
   id?: string;
   suggestedName?: string;

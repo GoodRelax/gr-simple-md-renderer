@@ -754,7 +754,7 @@ blockquote {
 .code-file-modal .code-file-preview {
   margin: 8px 0;
   padding: 8px;
-  max-height: 8.5em;
+  max-height: 14em;
   overflow: auto;
   white-space: pre;
   font-family: monospace;

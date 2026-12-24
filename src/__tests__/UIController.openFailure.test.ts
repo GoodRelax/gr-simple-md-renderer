@@ -27,7 +27,7 @@ import DocumentSession from "../js/classes/DocumentSession.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { tap, keydown, pointer } from "./helpers/editDom.ts";
-import { deferred, fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
+import { deferred, fakeFileAccess, fakeFileHandle, loadedMarkdown } from "./helpers/fakeFs.ts";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
@@ -167,8 +167,8 @@ const RELOAD_CODE: Way = {
   /** Summary: The step shall read the new text from the file, as the real code view does. */
   go: () => {
     oldFile.state.content = [NEW_CODE];
-    app.sourceFileRenderer.reload.mockImplementation(async (_isCurrent?: () => boolean, readText?: (file: File) => Promise<string | null>) => {
-      const text = await (readText as (file: File) => Promise<string | null>)((await oldFile.getFile()) as File);
+    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
+      const text = await readText((await oldFile.getFile()) as File);
       if (text === null) return null;
       app.sourceFileRenderer.showText(text);
       return { fileName: "old.js", fileSize: text.length, lineCount: 1, language: "javascript", updatedAtStr: "" } satisfies CodeViewMeta;
@@ -181,7 +181,7 @@ const RELOAD_CODE: Way = {
 };
 
 const MODEL: Break = ["the new model cannot be made", spy(MarkdownBlockModel, "fromBody")];
-const SESSION: Break = ["the new session cannot be made", spy(DocumentSession, "fromFileText")];
+const SESSION: Break = ["the new session cannot be made", spy(DocumentSession, "fromFile")];
 const LEAVE: Break = ["the old document cannot be left", () => spy(app.ui.blockEdit._waitEvents, "post")()];
 const THEME: Break = ["the theme of the system cannot be read", () => void vi.stubGlobal("matchMedia", fail)];
 const PALETTE: Break = ["the palette cannot hide", () => spy(app.ui.palette, "_runGestureAction")()];
@@ -372,8 +372,8 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
   async function reloadUntilColors() {
     await openOldCodeAndType();
     const colors = deferred();
-    app.sourceFileRenderer.reload.mockImplementation(async (isCurrent: () => boolean, readText?: (file: File) => Promise<string | null>) => {
-      const text = await (readText as (file: File) => Promise<string | null>)((await oldFile.getFile()) as File);
+    app.sourceFileRenderer.reload.mockImplementation(async (_handle, isCurrent, readText) => {
+      const text = await readText((await oldFile.getFile()) as File);
       if (text === null) return null;
       await colors.promise;
       if (!isCurrent()) return null;
@@ -438,8 +438,8 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     await openOld("old.js", OLD_CODE);
     oldFile.state.content = [NEW_CODE];
     const colors = deferred();
-    app.sourceFileRenderer.reload.mockImplementation(async (_isCurrent: () => boolean, readText?: (file: File) => Promise<string | null>) => {
-      await (readText as (file: File) => Promise<string | null>)((await oldFile.getFile()) as File);
+    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
+      await readText((await oldFile.getFile()) as File);
       await colors.promise;
       return answer;
     });
@@ -567,7 +567,7 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
 
   it("AT-UI-133f should write nothing and say that the save failed while the body belongs to another document", async () => {
     await openOld("old.md", OLD);
-    app.documents.takeDocument(app.documents.documentOfFile(NEW, false, 1000, "new.md", fakeFileHandle({ name: "new.md", content: [NEW] })));
+    app.documents.takeDocument(app.documents.documentOfFile(loadedMarkdown(NEW), "new.md", fakeFileHandle({ name: "new.md", content: [NEW] })));
     await app.ui.requestSave();
     await settle();
     expect(access.writes).toEqual([]);

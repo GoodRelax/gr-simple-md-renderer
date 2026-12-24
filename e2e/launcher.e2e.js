@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CONFIG } from "../src/js/config.ts";
+import { fileLog, forgetFileLog, installFakeFiles, pickFile, writeOutside } from "./fakeFiles.js";
 import { test, expect } from "./fixtures.js";
 
 // Spec: SC-L01, SC-L07, SC-L10, INV-104, INV-105, INV-125.
@@ -163,6 +164,29 @@ test("AT-LAUNCH-44 (INV-105) should put the launched file's full path on the cli
   await page.waitForTimeout(300); // Why: Nothing tells that no copy and no dialog comes.
   expect(await page.evaluate(() => window.__copied)).toHaveLength(1);
   expect(await page.evaluate(() => window.__e2eSaves)).toHaveLength(1);
+});
+
+test("AT-LAUNCH-44b (INV-105, INV-55 (2)) should have no file for Reload in launched code before the first save, and the saved one for Save and Reload after it", async ({ page }) => {
+  await page.addInitScript(installFakeFiles);
+  await openCopy(page, copies["app.js"]);
+  await expect(page.locator("#codeViewBody")).toContainText("hello");
+  await page.evaluate(() => {
+    window.__copied = [];
+    window.addEventListener("copy", (e) => window.__copied.push(e.clipboardData.getData("text/plain")));
+  });
+  await pickFile(page, "app.js");
+  await page.locator("#reloadBtn").click();
+  await expect(page.locator("#toastContainer")).not.toBeEmpty();
+  await expect.poll(() => fileLog(page)).toEqual([]);
+  await page.locator("#saveBtn").click();
+  await expect(page.locator("#toastContainer")).toContainText("Saved: app.js");
+  await writeOutside(page, "app.js", "let later;\n");
+  await page.locator("#reloadBtn").click();
+  await expect(page.locator("#codeViewBody")).toContainText("later");
+  await forgetFileLog(page);
+  await page.locator("#saveBtn").click();
+  await expect.poll(() => fileLog(page)).toContain("write app.js");
+  await expect.poll(() => page.evaluate(() => window.__copied)).toEqual([join(dir, "app.js")]);
 });
 
 for (const [id, how, press] of /** @type {[string, string, (page: import("@playwright/test").Page) => Promise<void>][]} */ ([

@@ -15,7 +15,8 @@ import workerSource from "grsmd-worker-source";
 import { CONFIG } from "./config.ts";
 import { applyTheme, enabledDiagramControls, isApplePlatform, showToast, waitForDOMStability } from "./utils.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
-import { KATEX_OPTIONS, lazyMath } from "./lazyMath.ts";
+import { katexFont } from "./katexFonts.ts";
+import { KATEX_OPTIONS, formulaTree, lazyMath } from "./lazyMath.ts";
 import { showEditorsOnPaper } from "./paperEditors.ts";
 import { fitTablesToPaper } from "./paperTables.ts";
 import { startScriptWorker } from "./scriptWorker.ts";
@@ -41,7 +42,7 @@ import BlockCaretMap from "./classes/BlockCaretMap.ts";
 import DiagramZoomController from "./classes/DiagramZoomController.ts";
 import DiagramPanController from "./classes/DiagramPanController.ts";
 import DiagramCopyController from "./classes/DiagramCopyController.ts";
-import MarkdownFileAccess from "./classes/MarkdownFileAccess.ts";
+import LocalFileAccess from "./classes/LocalFileAccess.ts";
 import RunOneSave from "./classes/RunOneSave.ts";
 import SaveDocument from "./classes/SaveDocument.ts";
 import SaveDocumentAs from "./classes/SaveDocumentAs.ts";
@@ -66,7 +67,8 @@ import CodeCommandPalette from "./classes/CodeCommandPalette.ts";
 import EventTurn from "./classes/EventTurn.ts";
 import type { UIElements } from "./classes/UIController.ts";
 import type { ViewPort } from "./renderingPorts.ts";
-import type { CodeColorizerPort, MermaidLibrary, PlantUmlEncoderPort } from "./libraryPorts.ts";
+import type { KatexLike } from "./lazyMath.ts";
+import type { CodeColorizerPort, FormulaPort, MermaidLibrary, PlantUmlEncoderPort } from "./libraryPorts.ts";
 
 // Section: Initialization
 
@@ -96,12 +98,29 @@ const elements = {
   copyPromptBtn: document.getElementById("copyPromptBtn"),
 } as UIElements;
 
+/**
+ * Spec: 5.28.6.
+ * Summary: The function shall give what the formulas of the diagrams are drawn with, when KaTeX has run and the file is read to its end.
+ * Why: The fonts of KaTeX stand behind KaTeX in the file (INV-81).
+ * @purity non-pure
+ */
+async function loadFormulaPort(): Promise<FormulaPort> {
+  const katex = (await libraries.get("katex")) as KatexLike;
+  /** @purity non-pure */
+  const parsed = new Promise((resolve) => document.addEventListener("DOMContentLoaded", resolve));
+  if (document.readyState === "loading") await parsed;
+  return {
+    treeOf: (tex, wrongColor, isDisplay) => formulaTree(katex, tex, wrongColor, isDisplay),
+    fontOf: (face) => katexFont(document.styleSheets, face),
+  };
+}
+
 // Summary: src/js/boot.ts shall make window.__grsmdBoot before the core runs.
 const boot = window.__grsmdBoot;
 const libraries = new LibraryLoader(boot, document, {
   adapters: {
     // Spec: 5.28.
-    mermaid: (library) => new MermaidDrawer(library as MermaidLibrary, new DompurifyDiagramSanitizer(), markdownRenderer.imageGate),
+    mermaid: (library) => new MermaidDrawer(library as MermaidLibrary, new DompurifyDiagramSanitizer(), markdownRenderer.imageGate, loadFormulaPort),
   },
 });
 
@@ -196,7 +215,7 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview, () => reducedMotion.matches);
 
 // Spec: INV-55, 11-e.
-const fileAccess = new MarkdownFileAccess(window);
+const fileAccess = new LocalFileAccess(window);
 const oneSave = new RunOneSave(); // Spec: INV-54.
 const saveDocumentAs = new SaveDocumentAs(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName);
 const documents = new DocumentLifecycle(fileAccess, {
@@ -248,6 +267,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
   turn,
   spelling,
   documents,
+  fileDialog: codeFileDialog, // Spec: INV-89 (10).
   grsmdUrl: boot.grsmdUrl,
   // Spec: INV-111.
   saveConflict: new SaveConflictDialog(byId("saveConflictModal"), CONFIG.messages.edit.saveConflict),
@@ -341,7 +361,7 @@ sourceFileRenderer.setColoringListener({
   viewRecolored: turn.entry((metadata) => ui.onCodeViewRecolored(metadata)),
   /** @purity non-pure */
   editorColorsChanged: turn.entry((text) => {
-    const editor = ui.codeEdit?.editor;
+    const editor = ui.codeEdit.editor;
     if (editor?.text() !== text) return; // Why: Text typed since has its own pause to come, which colors it.
     editor.recolor();
     ui.documentFind?.refresh(); // Spec: INV-80 (4).
@@ -349,10 +369,10 @@ sourceFileRenderer.setColoringListener({
 });
 
 // Spec: INV-130 (5).
-sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit?.tellColorsOff(message));
+sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit.tellColorsOff(message));
 
 // Spec: INV-116.
-new PrintTitle(window, document, () => (orchestrator.isCodeViewActive() ? ui.codeEdit?.fileName() : documents.location?.fileName) ?? null);
+new PrintTitle(window, document, () => (orchestrator.isCodeViewActive() ? ui.codeEdit.fileName() : documents.location?.fileName) ?? null);
 
 // Spec: INV-112.
 new DiskChangeNotice(window, document, {

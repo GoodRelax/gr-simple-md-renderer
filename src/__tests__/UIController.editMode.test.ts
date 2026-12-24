@@ -163,15 +163,13 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     expect(app.blockEditor()).toBeNull();
   });
 
-  it("AT-UI-34 should hide the palette, disable editBtn and do nothing on e in the code view without a code document (no createCodeEdit)", async () => {
+  it("AT-UI-34 should hide the palette of the Markdown view in the code view, and keep [Edit] and [Save] for the code document", async () => {
     await withDocument();
     keydown(document.body, "e");
     document.dispatchEvent(dropEvent(new File(["print(1)"], "a.py"), null));
     await settle();
     expect(app.ui.palette.isShown()).toBe(false);
-    expect(app.elements.editBtn.disabled).toBe(true);
-    keydown(document.body, "e");
-    expect(app.ui.palette.isShown()).toBe(false);
+    expect([app.elements.editBtn.disabled, app.elements.saveBtn?.disabled, app.codeEdit.hasDocument()]).toEqual([false, false, true]);
   });
 
   it.each([

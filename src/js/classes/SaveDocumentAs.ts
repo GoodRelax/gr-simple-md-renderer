@@ -1,45 +1,6 @@
 import DocumentLocation from "./DocumentLocation.ts";
 import { errorNameForLog } from "../textTransforms.ts";
-import type { CONFIG } from "../config.ts";
-import type DocumentSession from "./DocumentSession.ts";
-
-export type EditMessages = typeof CONFIG.messages.edit;
-
-export type OverwriteConfirmPort = {
-  confirmOverwrite: (facts: { reason: "changed" | "unreadable"; baselineTime: number | null; diskTime: number | null }) => Promise<boolean>;
-};
-
-/**
- * Spec: 5.14.7.
- * Summary: The port shall be the file access as the save and reload use cases call it (MarkdownFileAccess implements it).
- */
-export interface FileAccessPort {
-  canWriteInPlace(): boolean;
-  noteFile(fileHandle: FileSystemFileHandle | null): void;
-  getFile(fileHandle: FileSystemFileHandle): Promise<File>;
-  readFile(fileHandle: FileSystemFileHandle, check?: (file: File) => void): Promise<{ bytes: Uint8Array; bytesHead: Uint8Array; text: string; lastModified: number }>;
-  writeFile(fileHandle: FileSystemFileHandle, data: string): Promise<number | null>;
-  startPermissionRequest(fileHandle: FileSystemFileHandle): Promise<string>;
-  startSavePicker(suggestedName: string): Promise<FileSystemFileHandle>;
-  startDownload(suggestedName: string, data: string): void;
-}
-
-export type SaveRequest = {
-  session: DocumentSession;
-  location: DocumentLocation;
-  bodyText: string;
-  permissionOrPicker: Promise<unknown> | null;
-  confirmer: OverwriteConfirmPort;
-};
-
-export type SaveOutcome = {
-  status: "saved" | "downloadStarted" | "canceled" | "failed";
-  documentId: number;
-  session: DocumentSession;
-  location: DocumentLocation;
-  message: string | null;
-  downloadOffer?: { fileName: string; start: () => void };
-};
+import type { EditMessages, FileAccessPort, SaveOutcome, SaveRequest } from "../savingPorts.ts";
 
 /**
  * Spec: 5.14.7, INV-24, INV-26, INV-33, INV-108.
@@ -85,7 +46,7 @@ export default class SaveDocumentAs {
         const text = request.session.toFileText(request.bodyText);
         /** @purity non-pure */
         const start = () => this.fileAccess.startDownload(name, text);
-        const downloadOffer = { fileName: name, start };
+        const downloadOffer = { fileName: name, start, ...(request.session.fileEncoding === "utf-8" ? {} : { isMadeUtf8: true }) };
         return { ...this.outcome(request, "canceled", null), downloadOffer };
       }
       return this.outcome(request, "failed", this.failureMessage(error));
@@ -123,14 +84,21 @@ export default class SaveDocumentAs {
     return saved;
   }
 
-  /** @purity pure */
+  /**
+   * Spec: INV-44, INV-89 (10).
+   * Summary: The method shall tell with isMadeUtf8 that a file read in another encoding was written in UTF-8.
+   * @purity pure
+   */
   outcome(request: SaveRequest, status: SaveOutcome["status"], message: string | null): SaveOutcome {
+    const isWritten = status === "saved" || status === "downloadStarted";
+    const isMadeUtf8 = isWritten && request.session.fileEncoding !== "utf-8";
     return {
       status,
       documentId: request.session.documentId,
       session: request.session,
       location: request.location,
       message,
+      ...(isMadeUtf8 ? { isMadeUtf8 } : {}),
     };
   }
 

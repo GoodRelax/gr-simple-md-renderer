@@ -1,14 +1,18 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
+import { unencodableMessage } from "../unencodableText.ts";
 import { showActionToast } from "../utils.ts";
+import type { DiskTarget } from "../savingPorts.ts";
+import { isSameDiskTarget } from "./CheckFileChange.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type DocumentLifecycle from "./DocumentLifecycle.ts";
-import type { DiskTarget, SaveResult, SaveSteps } from "./DocumentLifecycle.ts";
+import type { SaveResult, SaveSteps } from "./DocumentLifecycle.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { WorkFailed } from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
+import type { DownloadOffer } from "../savingPorts.ts";
 import type TopEditor from "./TopEditor.ts";
 
 /** Summary: The type shall hold what UIController hands to the page's side of a save. */
@@ -17,9 +21,9 @@ type SavingParts = {
   documents: DocumentLifecycle;
   orchestrator: RendererOrchestrator;
   blockEdit: BlockEditController;
-  codeEdit: CodeEditController | null;
+  codeEdit: CodeEditController;
   topEditor: TopEditor;
-  saveConflict: SaveConflictDialog | null; // Spec: INV-111.
+  saveConflict: SaveConflictDialog; // Spec: INV-111.
   isApple: boolean;
   requestSave: () => Promise<void>;
   reload: () => void;
@@ -59,7 +63,7 @@ export default class DocumentSaving {
    * @purity semi-pure-mutable
    */
   _savePathToOffer(): string | null {
-    return this.parts.codeEdit?.pathToOffer ?? this.parts.documents.pathToOffer;
+    return this.parts.codeEdit.pathToOffer ?? this.parts.documents.pathToOffer;
   }
 
   /**
@@ -115,10 +119,13 @@ export default class DocumentSaving {
       // Spec: INV-56.
       // Summary: In step (0), when #editor is about to be taken in, Cancel shall start nothing.
       confirmStart: () => this.parts.topEditor.confirmTypedText(),
+      confirmLossyWrite: () => this.confirmLossyWrite(),
       /** @purity non-pure */
       commitEdits: (then: () => void, failed: WorkFailed) =>
         this.parts.blockEdit.dispatch("commitRequested", null, () => this.parts.takeTypedText(then), failed),
       getBody: () => this.parts.orchestrator.getBody(),
+      textsToSave: () => [this.parts.orchestrator.getBody(), this.parts.topEditor.text(), this.parts.blockEdit.openText() ?? ""],
+      tellUnwritable: (lines: number[]) => window.alert(unencodableMessage("utf-8", lines)),
       getDocumentId: () => this.parts.orchestrator.getDocumentId(),
       confirmer: this,
       // Summary: When the use case settles, the host shall show the outcome at once (11-e).
@@ -126,6 +133,7 @@ export default class DocumentSaving {
       onFinished: this.parts.turn.entry((result: SaveResult) => {
         const errors = attemptEach([
           () => result.message && this.parts.toast(result.message),
+          () => result.isMadeUtf8 && this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8), // Spec: INV-89 (10).
           () => result.downloadOffer && this.offerDownload(result.downloadOffer), // Spec: INV-108.
           () => this.parts.refreshDirtyMark(), // Why: A save that failed committed the open edits before it, so the mark may be old then too.
         ]);
@@ -139,19 +147,29 @@ export default class DocumentSaving {
    * Why: The save dialog ended with AbortError (a cancel, or a save the browser did not write), so the toast offers the same file as a download, and its button press starts it (still unsaved).
    * @purity non-pure
    */
-  offerDownload(offer: { fileName: string; start: () => void }) {
+  offerDownload(offer: DownloadOffer) {
     const messages = CONFIG.messages.edit;
     /** @purity non-pure */
     const download = this.parts.turn.entry(() => {
       offer.start();
       this.parts.toast(messages.downloadStarted(offer.fileName));
+      if (offer.isMadeUtf8) this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8); // Spec: INV-89 (10).
     });
     showActionToast(messages.saveAborted, messages.saveAbortedDownload, download, CONFIG.edit.saveAbortedToastMs);
   }
 
   /**
+   * Spec: INV-89 (11).
+   * Summary: The method shall ask whether a save may write over a file whose text could not be read whole.
+   * @purity non-pure
+   */
+  confirmLossyWrite(): boolean {
+    return window.confirm(CONFIG.messages.edit.lossyWrite);
+  }
+
+  /**
    * Summary: The method shall ask, as the OverwriteConfirmPort, whether to overwrite a file that changed on disk ("changed") or that GRSMD can't read now ("unreadable").
-   * Why: the save conflict modal shows the two file times and starts on Cancel; without it (a test host) a plain confirm with the same title and body asks.
+   * Why: the save conflict modal shows the two file times and starts on Cancel.
    * Spec: INV-111 (1) (4).
    * @returns true: Overwrite
    * @purity non-pure
@@ -159,11 +177,7 @@ export default class DocumentSaving {
   confirmOverwrite(
     facts: { reason: "changed" | "unreadable"; baselineTime: number | null; diskTime: number | null },
   ): Promise<boolean> {
-    if (this.parts.saveConflict) return this.parts.saveConflict.ask(facts);
-    const m = CONFIG.messages.edit.saveConflict;
-    const unreadable = facts.reason === "unreadable";
-    const lines = unreadable ? [m.unreadableTitle, m.unreadableBody] : [m.changedTitle, m.changedBody];
-    return Promise.resolve(window.confirm(lines.join("\n")));
+    return this.parts.saveConflict.ask(facts);
   }
 
   /**
@@ -172,7 +186,7 @@ export default class DocumentSaving {
    * @purity semi-pure-mutable
    */
   diskCheckTarget(): DiskTarget | null {
-    return this.parts.codeEdit?.diskCheckTarget() ?? this.parts.documents.diskCheckTarget();
+    return this.parts.codeEdit.diskCheckTarget() ?? this.parts.documents.diskCheckTarget();
   }
 
   /**
@@ -186,9 +200,7 @@ export default class DocumentSaving {
     const m = CONFIG.messages.edit;
     /** @purity non-pure */
     const reload = this.parts.turn.entry(() => {
-      const now = this.diskCheckTarget();
-      const isSameDocument = now && now.fileHandle === target.fileHandle && now.baselineBytes === target.baselineBytes;
-      if (isSameDocument) this.parts.reload();
+      if (isSameDiskTarget(this.diskCheckTarget(), target)) this.parts.reload();
     });
     showActionToast(m.diskChanged, m.diskChangedReload, reload, CONFIG.edit.diskChangedToastMs);
   }

@@ -215,7 +215,7 @@ export default class MermaidRenderer implements MermaidDrawingPort {
    * Spec: INV-132 (3)(4), 5.28 (5)(6).
    * Summary: The method shall draw waiting boxes and put them into the page together.
    * Why: Each change of the page makes the browser work out its layout again, and the changes of one task do so once.
-   * Why: A drawing is waited for only when mermaid is not ready yet, so that drawAll() ends before it returns.
+   * Why: A drawing is waited for only when mermaid or, for a diagram with formulas, KaTeX is not ready yet, so that drawAll() ends before it returns. The diagrams that need not wait are shown first.
    * @purity non-pure
    */
   async _draw(theme: string, boxes: HTMLElement[]) {
@@ -227,15 +227,30 @@ export default class MermaidRenderer implements MermaidDrawingPort {
       return { box, source, width: box.getBoundingClientRect().width };
     });
     const drawn: Drawn[] = [];
+    const later: { box: HTMLElement; source: string; drawing: Promise<Drawing> }[] = [];
     for (const { box, source, width } of taken) {
       if (!this.preview.contains(box)) {
         this._wait(box, source); // Why: An open editor keeps a block aside, and it can come back.
         continue;
       }
       const drawing = (this.mermaid as DiagramDrawer).draw(source, box, width, theme);
-      drawn.push({ box, source, drawing: drawing instanceof Promise ? await drawing : drawing });
+      if (drawing instanceof Promise) later.push({ box, source, drawing });
+      else drawn.push({ box, source, drawing });
     }
     this._show(theme, drawn);
+    if (later.length > 0) await this._showLater(theme, later);
+  }
+
+  /**
+   * Summary: The method shall show the drawings that had to wait, all together.
+   * Why: The document can change while they wait, and a block that an open editor keeps aside can come back.
+   * @purity non-pure
+   */
+  async _showLater(theme: string, later: { box: HTMLElement; source: string; drawing: Promise<Drawing> }[]) {
+    const drawings = await Promise.all(later.map(({ drawing }) => drawing));
+    const drawn = later.map(({ box, source }, index) => ({ box, source, drawing: drawings[index] }));
+    for (const { box, source } of drawn) if (!this.preview.contains(box)) this._wait(box, source);
+    this._show(theme, drawn.filter(({ box }) => this.preview.contains(box)));
   }
 
   /**

@@ -22,6 +22,7 @@ import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type { ViewInputAction, ViewInputName } from "./RendererOrchestrator.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
+import type { FileDialog } from "../fileDecoding.ts";
 import type { CodeViewMeta, MarkdownLexers } from "../renderingPorts.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type { CodeEditInputEvent } from "./CodeEditController.ts";
@@ -78,18 +79,19 @@ interface SpellingService {
 interface UIServices {
   turn: EventTurn;
   documents: DocumentLifecycle;
-  saveConflict?: SaveConflictDialog;
+  saveConflict: SaveConflictDialog;
   documentIndex?: DocumentIndex;
   isApple?: boolean;
   grsmdUrl?: string | null;
   clipboard?: Clipboard | null;
   spelling?: SpellingService;
+  fileDialog: FileDialog;
   printPdf?: (size: string) => void;
   createPalette: (host: ReturnType<UIController["_paletteHost"]>) => EditPalette;
   createBlockEdit: (host: ReturnType<UIController["_blockEditHost"]>) => BlockEditController;
   createFind?: (host: ReturnType<UIController["_findHost"]>) => DocumentFind;
   createSpell?: (host: ReturnType<UIController["_spellHost"]>) => SpellPanel;
-  createCodeEdit?: (host: ReturnType<UIController["_codeEditHost"]>) => CodeEditController;
+  createCodeEdit: (host: ReturnType<UIController["_codeEditHost"]>) => CodeEditController;
   createCodeCommands?: (host: { runCommand: (command: string) => void }) => CodeCommandPalette;
 }
 
@@ -141,7 +143,7 @@ export default class UIController {
   declare blockEdit: BlockEditController;
   declare documentFind: DocumentFind | null;
   declare spellPanel: SpellPanel | null;
-  declare codeEdit: CodeEditController | null;
+  declare codeEdit: CodeEditController;
   declare codeCommands: CodeCommandPalette | null;
 
   /**
@@ -153,8 +155,7 @@ export default class UIController {
    *   button reads, INV-69; navigator.clipboard when not given),
    *   documentIndex (DocumentIndex; optional), createFind(host) ->
    *   DocumentFind (optional), createCodeEdit(host) ->
-   *   CodeEditController (the code document, SC-27; optional: without it
-   *   the code view reads files as UTF-8 and does not save),
+   *   CodeEditController (the code document, SC-27),
    *   createCodeCommands(host) -> CodeCommandPalette (INV-92; optional)
    * @purity non-pure
    */
@@ -187,9 +188,9 @@ export default class UIController {
     this.blockClipboard = this._createBlockClipboard(services);
     this.documentFind = services.createFind ? services.createFind(this._findHost()) : null;
     this.spellPanel = services.createSpell ? services.createSpell(this._spellHost()) : null;
-    this.codeEdit = services.createCodeEdit ? services.createCodeEdit(this._codeEditHost()) : null;
+    this.codeEdit = services.createCodeEdit(this._codeEditHost());
     this.codeCommands = services.createCodeCommands
-      ? services.createCodeCommands({ runCommand: (command) => this.codeEdit?.fold(command as "fold" | "unfold") })
+      ? services.createCodeCommands({ runCommand: (command) => this.codeEdit.fold(command as "fold" | "unfold") })
       : null;
     this.paletteCommands = this._createPaletteCommands(services);
     this.unsavedMark = this._createUnsavedMark();
@@ -207,6 +208,7 @@ export default class UIController {
       topEditor: this.topEditor,
       chrome: this.chrome,
       unsavedMark: this.unsavedMark,
+      fileDialog: services.fileDialog,
       toast: (message) => this._toast(message),
     });
     this.keyboard = this._createKeyboard();
@@ -486,7 +488,7 @@ export default class UIController {
         };
         return this.orchestrator.takeInput(event as ViewInputName, press, run);
       },
-      codeEdit: (event, _input, press) => this.codeEdit?.take(event as CodeEditInputEvent, press) ?? false,
+      codeEdit: (event, _input, press) => this.codeEdit.take(event as CodeEditInputEvent, press),
       blockEdit: (event, input, press) => this.blockEdit.take(event as BlockEditInputEvent, input as BlockEditTarget | null, press),
       renderWait: (_event, _input, press) => this.blockEdit.takeOneKey(press),
       commandWindow: (_event, _input, press) => closeWindow(this.codeCommands, press),
@@ -525,12 +527,12 @@ export default class UIController {
       /** @purity non-pure */
       toggleCodeEditMode: ({ event }) => {
         event?.preventDefault(); // Why: The code editor takes the focus at once, so otherwise the e is typed into it.
-        this.codeEdit?.toggleEdit();
+        this.codeEdit.toggleEdit();
       },
       saveMarkdown: ({ isSaveAs }) => this.saving.startSave(isSaveAs ? "saveAsRequested" : "saveRequested"),
       reloadMarkdownFile: () => this.opening.reloadMarkdownFile(),
       reloadCodeFile: () => this.opening.reloadCodeFile(),
-      saveCode: ({ isSaveAs }) => (isSaveAs ? this.codeEdit?.saveAs() : this.codeEdit?.save()),
+      saveCode: ({ isSaveAs }) => (isSaveAs ? this.codeEdit.saveAs() : this.codeEdit.save()),
       /** @purity non-pure */
       startPastedDocument: ({ event, text }) => {
         const pasted = text ?? ((event as ClipboardEvent).clipboardData as DataTransfer).getData("text/plain");
@@ -878,13 +880,14 @@ export default class UIController {
       openFind: () => this.documentFind?.open(), // Spec: INV-80.
       toast: (message: string) => this._toast(message),
       offerDownload: (offer: { fileName: string; start: () => void }) => this.saving.offerDownload(offer), // Spec: INV-108.
+      confirmLossyWrite: () => this.saving.confirmLossyWrite(), // Spec: INV-89 (11).
       confirmOverwrite: (facts: Parameters<DocumentSaving["confirmOverwrite"]>[0]) => this.saving.confirmOverwrite(facts), // Spec: INV-111
       /** @purity non-pure */
-      codeFileSaved: this.turn.entry((file: File, fileHandle: FileSystemFileHandle, { languageChanged, isViewStale }: { languageChanged: boolean; isViewStale: boolean }) => {
-        let metadata = this.orchestrator.retargetCodeView(file, fileHandle);
+      codeFileSaved: this.turn.entry((file: File, { languageChanged, isViewStale }: { languageChanged: boolean; isViewStale: boolean }) => {
+        let metadata = this.orchestrator.showSavedCodeFile(file);
         // Summary: The host shall color the view in the new name's language (the editor follows it itself).
         if (metadata && isViewStale) {
-          metadata = this.orchestrator.showCodeText((this.codeEdit as CodeEditController).shownText()) ?? metadata;
+          metadata = this.orchestrator.showCodeText(this.codeEdit.shownText()) ?? metadata;
         }
         if (metadata) this.chrome.showCodeFileInfo(metadata);
         this.chrome.updateCodeTools("code");
@@ -917,14 +920,14 @@ export default class UIController {
     const follow = () => {
       if (!isEditing) this.palette.setMode("markdown");
       document.body.classList.toggle("code-edit", isEditing);
-      this.documentFind?.setCodeEditor(isEditing ? (this.codeEdit as CodeEditController).editor : null);
+      this.documentFind?.setCodeEditor(isEditing ? this.codeEdit.editor : null);
       this.documentFind?.setReplaceEnabled(isEditing);
       this.documentIndex?.refresh();
       this.unsavedMark.askMark();
     };
     if (isEditing) this.palette.setMode("code");
     // Why: The code editor is gone also when the palette could not hide, so all but the palette follows; the next [Edit] starts the editor under it.
-    this.turn.add(() => (isEditing ? this.palette.show(() => this.codeEdit?.leaveWithoutPalette()) : this.palette.hide()), follow, isEditing ? undefined : () => void follow());
+    this.turn.add(() => (isEditing ? this.palette.show(() => this.codeEdit.leaveWithoutPalette()) : this.palette.hide()), follow, isEditing ? undefined : () => void follow());
   }
 
   /**
@@ -1007,7 +1010,7 @@ export default class UIController {
       blockEdit: this.blockEdit,
       codeEdit: this.codeEdit,
       topEditor: this.topEditor,
-      saveConflict: services.saveConflict ?? null, // Summary: When it is null, a plain confirm shall ask instead (INV-111).
+      saveConflict: services.saveConflict,
       isApple: this._isApple,
       requestSave: () => this.requestSave(),
       reload: () => void this.reloadDocument(),
