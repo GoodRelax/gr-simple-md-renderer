@@ -169,6 +169,26 @@ for (const [source, keys, expected] of REMOVALS) {
   });
 }
 
+const OVER_LINKS = [
+  [LINK, 0, "xy"],
+  [`${LINK} d`, 0, "xy d"],
+  [`c ${LINK} d`, 2, "c xy d"],
+  [`**${LINK}**`, 0, "**xy**"],
+];
+for (const [source, before, expected] of OVER_LINKS) {
+  test(`INV-63 (14) should take the link off when letters are typed over its whole text in ${source}`, async ({ page }) => {
+    await openEditMode(page, `| A | B |\n| --- | --- |\n| ${source} | y |\n`);
+    await cell(page, 1, 0).click({ position: { x: 3, y: 3 } });
+    await page.keyboard.press("Home");
+    for (let i = 0; i < before; i++) await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.type("xy");
+    await page.keyboard.press("Escape");
+    await expect.poll(() => cellSource(page)).toBe(expected);
+  });
+}
+
 for (const source of ["<br>", "ab<br>", `${LINK}<br>`]) {
   test(`INV-64 (7-d) should leave ${source} as it is when the cell is only opened, or got an Enter at its end`, async ({ page }) => {
     await openEditMode(page, `| A | B |\n| --- | --- |\n| ${source} | y |\n`);

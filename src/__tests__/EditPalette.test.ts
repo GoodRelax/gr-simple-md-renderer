@@ -872,7 +872,7 @@ describe("AT-PAL states, status, life cycle, security", () => {
     };
     const ALWAYS = ["paletteSave", "paletteSaveAs"];
     const any = (id: string) => document.getElementById(id) as HTMLElement;
-    for (const [key, ids] of Object.entries(BUTTONS)) {
+    for (const key of Object.keys(BUTTONS)) {
       palette.setButtonStates({ [key]: true });
       for (const [otherKey, otherIds] of Object.entries(BUTTONS)) {
         for (const id of otherIds) expect(off(any(id)), `${key}: ${id}`).toBe(otherKey !== key);

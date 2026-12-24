@@ -552,6 +552,44 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     });
   });
 
+  describe("AT-TCE-43 INV-63 (14) typing over the whole text of a link", () => {
+    /** Summary: The function shall open a cell with the source, select the letters [start, end) of its text and send the event, and return the cell and what is selected then. */
+    const selectAndSend = async (source: string, start: number, end: number, event: Event) => {
+      s = await setupEdit(`| A | B |\n| --- | --- |\n| ${source} | y |\n`);
+      const td = openCell(1, 0);
+      s.bec._cells._selectOffsets(start, end, 1);
+      td.dispatchEvent(event);
+      return { td, selected: String(window.getSelection()) };
+    };
+    const input = (inputType: string) => new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true });
+    const LINK = "[ab](https://e.example/)";
+
+    it.each([
+      ["a link alone", LINK, 0, 2, "ab"],
+      ["a link behind a text", `c ${LINK} d`, 2, 4, "ab"],
+      ["a link and the text around it", `c ${LINK} d`, 1, 5, " ab "],
+      ["a bold link", `**${LINK}**`, 0, 2, "ab"],
+      ["two links", `${LINK} ${LINK}`, 0, 5, "ab ab"],
+    ])("should take the link off and keep the selection before the letter goes in: %s", async (_name, source, start, end, text) => {
+      const { td, selected } = await selectAndSend(source, start, end, input("insertText"));
+      expect([td.querySelectorAll("a").length, selected]).toEqual([0, text]);
+    });
+
+    it("should do the same when an IME starts a text", async () => {
+      const { td, selected } = await selectAndSend(LINK, 0, 2, new CompositionEvent("compositionstart", { bubbles: true }));
+      expect([td.querySelectorAll("a").length, selected]).toEqual([0, "ab"]);
+    });
+
+    it.each([
+      ["a part of the link is selected", 0, 1, "insertText"],
+      ["nothing is selected", 1, 1, "insertText"],
+      ["the spelling of the text is corrected", 0, 2, "insertReplacementText"],
+    ])("should keep the link when %s", async (_name, start, end, inputType) => {
+      const { td } = await selectAndSend(LINK, start, end, input(inputType));
+      expect(td.querySelectorAll("a").length).toBe(1);
+    });
+  });
+
   it("should stop Redo (Ctrl+Shift+Z, Ctrl+Y) and ask 11-c for redoRequested, keeping a changed cell as it is, and leave Ctrl+Z and Ctrl+B to the document (INV-59, D7)", async () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);

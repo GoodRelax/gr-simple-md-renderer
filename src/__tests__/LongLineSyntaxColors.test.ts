@@ -280,7 +280,7 @@ describe("AT-LLC-05 (INV-86 (e)) LongLineSyntaxColors: chunks near the screen co
   it.each([
     ["right of the screen", (w: number) => [w + CONFIG.codeEdit.chunkMarginXPx, 0]],
     ["left of the screen", () => [-CONFIG.codeEdit.chunkMarginXPx - 100, 0]],
-    ["below the screen", (w: number, h: number) => [0, h + CONFIG.codeEdit.chunkMarginYPx]],
+    ["below the screen", (_w: number, h: number) => [0, h + CONFIG.codeEdit.chunkMarginYPx]],
     ["above the screen", () => [0, -CONFIG.codeEdit.chunkMarginYPx - 20]],
   ])("(c) should give a chunk just outside the margin, %s, no ranges, and give it ranges a pixel nearer", (_name, place) => {
     write(longLine());

@@ -200,6 +200,7 @@ export default class TableCellEditor {
     /** @purity non-pure */
     this._onCompositionStart = this.host.turn.entry(() => {
       this._isComposing = true;
+      this._unwrapSelectedLinks();
     });
     /** @purity non-pure */
     this._onCompositionEnd = this.host.turn.entry(() => {
@@ -1060,6 +1061,24 @@ export default class TableCellEditor {
   _handleBeforeInput(e: InputEvent) {
     if (!ALLOWED_INPUT_TYPES.has(e.inputType)) e.preventDefault();
     else if (e.inputType.startsWith("delete") || this._isTextSelected()) this._noteTextRemoved();
+    if (e.inputType === "insertText") this._unwrapSelectedLinks();
+  }
+
+  /**
+   * Spec: INV-63 (14).
+   * Summary: The method shall take off each link whose whole text is selected, and keep its text and the selection.
+   * Why: Typing over such a link leaves the first letter in it and the rest behind it in Safari, and in Chrome when text stands before the link.
+   * @purity non-pure
+   */
+  _unwrapSelectedLinks() {
+    const selected = this._selectionOffsets(1);
+    if (!selected || selected.start === selected.end) return;
+    /** @purity semi-pure-mutable */
+    const isWhollySelected = (link: Element) => selected.start <= this._offsetOf(link, 0, 1) && this._offsetOf(link, link.childNodes.length, 1) <= selected.end;
+    const links = [...(this._cell as TableCellState).element.querySelectorAll("a")].filter(isWhollySelected);
+    if (links.length === 0) return;
+    for (const link of links) link.replaceWith(...link.childNodes);
+    this._selectOffsets(selected.start, selected.end, 1);
   }
 
   /**
