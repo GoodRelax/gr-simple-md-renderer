@@ -118,7 +118,7 @@ describe("AT-BM-40 INV-41 links are deeply immutable copies", () => {
 
 describe("AT-BM-41 INV-41 fallback: a body the blocks cannot reproduce is kept whole", () => {
   // Why: A lexer whose raws do not cover the input stands in for any future marked behaviour.
-  const badLexer = (src: string) => Object.assign([{ type: "paragraph", raw: "zzz" }], { links: {} });
+  const badLexer = () => Object.assign([{ type: "paragraph", raw: "zzz" }], { links: {} });
 
   it("should make one block with the whole body and never rewrite the body", () => {
     const body = "# A\n\nB\n";

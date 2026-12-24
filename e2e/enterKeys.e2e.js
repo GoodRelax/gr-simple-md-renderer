@@ -169,6 +169,41 @@ for (const [source, keys, expected] of REMOVALS) {
   });
 }
 
+const OVER_LINKS = [
+  [LINK, 0, "xy"],
+  [`${LINK} d`, 0, "xy d"],
+  [`c ${LINK} d`, 2, "c xy d"],
+  [`**${LINK}**`, 0, "**xy**"],
+];
+/** Summary: The function shall open the first body cell with the source and select the two letters behind that many. */
+async function selectTwoLetters(page, source, before) {
+  await openEditMode(page, `| A | B |\n| --- | --- |\n| ${source} | y |\n`);
+  await cell(page, 1, 0).click({ position: { x: 3, y: 3 } });
+  await page.keyboard.press("Home");
+  for (let i = 0; i < before; i++) await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+}
+for (const [source, before, expected] of OVER_LINKS) {
+  test(`INV-63 (14) should take the link off when letters are typed over its whole text in ${source}`, async ({ page }) => {
+    await selectTwoLetters(page, source, before);
+    await page.keyboard.type("xy");
+    await page.keyboard.press("Escape");
+    await expect.poll(() => cellSource(page)).toBe(expected);
+  });
+
+  test(`INV-63 (14) should take the link off when a text is pasted over its whole text in ${source}`, async ({ page }) => {
+    await selectTwoLetters(page, source, before);
+    // Why: The tests that run at the same time share the clipboard of the system, and Firefox gives a made ClipboardEvent no data.
+    await cell(page, 1, 0).evaluate((el) => {
+      const clipboardData = { types: ["text/plain"], getData: (type) => (type === "text/plain" ? "xy" : "") };
+      el.dispatchEvent(Object.assign(new Event("paste", { bubbles: true, cancelable: true }), { clipboardData }));
+    });
+    await page.keyboard.press("Escape");
+    await expect.poll(() => cellSource(page)).toBe(expected);
+  });
+}
+
 for (const source of ["<br>", "ab<br>", `${LINK}<br>`]) {
   test(`INV-64 (7-d) should leave ${source} as it is when the cell is only opened, or got an Enter at its end`, async ({ page }) => {
     await openEditMode(page, `| A | B |\n| --- | --- |\n| ${source} | y |\n`);

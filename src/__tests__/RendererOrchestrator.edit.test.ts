@@ -68,7 +68,7 @@ function setup() {
     }),
   };
   const plantumlRenderer = {
-    render: vi.fn(async (theme, root, mode) => {
+    render: vi.fn(async (_theme, _root, mode) => {
       calls.push(`plantuml:${mode ?? "consent"}`);
     }),
   };
@@ -87,7 +87,7 @@ function setup() {
       calls.push(`capture:${el?.name ?? "null"}`);
       return el ? { offsetTop: 100 + anchorSeq++ } : null;
     }),
-    restoreAnchor: vi.fn((anchor, el) => {
+    restoreAnchor: vi.fn((_anchor, el) => {
       calls.push(`restore:${el?.name ?? "null"}`);
     }),
   };

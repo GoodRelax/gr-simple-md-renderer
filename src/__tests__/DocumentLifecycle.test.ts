@@ -25,9 +25,10 @@ afterEach(() => {
 function setup(opts = {}) {
   const access = fakeFileAccess(opts);
   const oneSave = new RunOneSave();
+  const saveDocumentAs = new SaveDocumentAs(access, M, NAME);
   const documents = new DocumentLifecycle(access, {
-    saveDocument: new SaveDocument(access, M, NAME),
-    saveDocumentAs: new SaveDocumentAs(access, M, NAME),
+    saveDocument: new SaveDocument(access, saveDocumentAs, M),
+    saveDocumentAs,
     oneSave,
     messages: M,
     defaultFileName: NAME,

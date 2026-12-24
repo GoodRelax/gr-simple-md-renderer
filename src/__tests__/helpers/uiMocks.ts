@@ -28,9 +28,10 @@ export type TestUiElements = UIElements & { _bar: HTMLElement };
 export function createDocuments(fileAccess: Partial<MarkdownFileAccess>, oneSave: RunOneSave = new RunOneSave()) {
   const messages = CONFIG.messages.edit;
   const name = CONFIG.edit.defaultFileName;
+  const saveDocumentAs = new SaveDocumentAs(fileAccess as MarkdownFileAccess, messages, name);
   return new DocumentLifecycle(fileAccess as MarkdownFileAccess, {
-    saveDocument: new SaveDocument(fileAccess as MarkdownFileAccess, messages, name),
-    saveDocumentAs: new SaveDocumentAs(fileAccess as MarkdownFileAccess, messages, name),
+    saveDocument: new SaveDocument(fileAccess as MarkdownFileAccess, saveDocumentAs, messages),
+    saveDocumentAs,
     oneSave,
     messages,
     defaultFileName: name,

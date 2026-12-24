@@ -1,5 +1,5 @@
-import SaveDocumentAs from "./SaveDocumentAs.ts";
 import CheckFileChange from "./CheckFileChange.ts";
+import type SaveDocumentAs from "./SaveDocumentAs.ts";
 import type { EditMessages, FileAccessPort, SaveOutcome, SaveRequest } from "./SaveDocumentAs.ts";
 
 /**
@@ -16,13 +16,13 @@ export default class SaveDocument {
 
   /**
    * @purity non-pure
+   * @param saveAs - runs the save without a handle or a write API, and makes the outcomes of both
    * @param messages - CONFIG.messages.edit
-   * @param defaultFileName - CONFIG.edit.defaultFileName
    */
-  constructor(fileAccess: FileAccessPort, messages: EditMessages, defaultFileName: string) {
+  constructor(fileAccess: FileAccessPort, saveAs: SaveDocumentAs, messages: EditMessages) {
     this.fileAccess = fileAccess;
     this.messages = messages;
-    this.saveAs = new SaveDocumentAs(fileAccess, messages, defaultFileName);
+    this.saveAs = saveAs;
     this.changeCheck = new CheckFileChange(fileAccess);
   }
 

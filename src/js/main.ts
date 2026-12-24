@@ -178,9 +178,10 @@ const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview, () 
 // Spec: INV-55, 11-e.
 const fileAccess = new MarkdownFileAccess(window);
 const oneSave = new RunOneSave(); // Spec: INV-54.
+const saveDocumentAs = new SaveDocumentAs(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName);
 const documents = new DocumentLifecycle(fileAccess, {
-  saveDocument: new SaveDocument(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName),
-  saveDocumentAs: new SaveDocumentAs(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName),
+  saveDocument: new SaveDocument(fileAccess, saveDocumentAs, CONFIG.messages.edit),
+  saveDocumentAs,
   oneSave,
   messages: CONFIG.messages.edit,
   defaultFileName: CONFIG.edit.defaultFileName,
