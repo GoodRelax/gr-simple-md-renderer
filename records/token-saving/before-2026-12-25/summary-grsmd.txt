@@ -1,0 +1,6 @@
+GRSMD 2026-12-22T00:00:00 to 2026-12-25T06:50:00 (78.8 h)
+cost at API prices, USD: 4441 (56.3 per hour); agents 4043, sessions 398
+agents: 104 workers, 11579 calls; tokens M: written 576.2, read 4261, output 17.0
+full rewrites of the context: 1196, 511.0 M tokens = 89% of the written tokens, mean 427 k
+gaps of 5 min or more: 1169, rewritten after them: 1136; calls that poll: 3155
+workers in the same minute: max 14
