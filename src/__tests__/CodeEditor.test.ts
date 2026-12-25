@@ -186,6 +186,16 @@ describe("CodeEditor: the surface (INV-85, INV-86)", () => {
     expect(colored).not.toHaveBeenCalled();
   });
 
+  it("AT-CED-65b should hear no end of a print after it is closed", () => {
+    const added = vi.spyOn(window, "addEventListener");
+    const removed = vi.spyOn(window, "removeEventListener");
+    start("a\n");
+    const heard = added.mock.calls.filter(([type]) => ["afterprint", "pointerdown", "keydown"].includes(type));
+    expect(heard.map(([type]) => type)).toEqual(expect.arrayContaining(["afterprint", "pointerdown", "keydown"]));
+    editor.stop();
+    expect(removed.mock.calls).toEqual(expect.arrayContaining(heard));
+  });
+
   it("AT-CED-37 (INV-86 (2)) should be plain with one character more than the plain limit of 48 KB (49,152 characters; WebKit's recolor measured back to back stays about 100 ms, spec 5.19.12)", () => {
     expect(CONFIG.codeEdit.highlightMaxChars).toBe(48 * 1024);
     vi.useFakeTimers();

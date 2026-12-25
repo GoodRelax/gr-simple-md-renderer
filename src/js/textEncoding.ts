@@ -134,6 +134,24 @@ function japaneseSigns(encoding: string): RegExp {
   return new RegExp(`[\\u3041-\\u30ff]|[${commonKanji}]{${shortestRun},}|[\\uff61-\\uff9f]{3,}`, "g");
 }
 
+// Why: A small kana or an "i" and the kana after it repeat these first bytes of kana three times.
+const KANA_LEADS: Readonly<Record<string, readonly number[]>> = { shift_jis: [0x83], "euc-jp": [0xa4, 0xa5] };
+
+/**
+ * Spec: INV-89 (1).
+ * Summary: The function shall put a space in the place of each byte that is not ASCII and stands between two of the same, but leave the first bytes of kana of the encoding.
+ * Why: A row of dashes or dots in a Western text reads in Shift_JIS as one common kanji or one half-width katakana many times, and in EUC-JP also as one common kanji.
+ * @purity pure
+ */
+function withoutRows(bytes: Uint8Array, encoding: string): Uint8Array {
+  const kanaLeads = KANA_LEADS[encoding];
+  /** @purity pure */
+  const isLeft = (byte: number) => byte < 0x80 || kanaLeads.includes(byte);
+  /** @purity pure */
+  const isInRow = (byte: number, at: number) => bytes[at - 1] === byte && bytes[at + 1] === byte;
+  return bytes.map((byte, at) => (!isLeft(byte) && isInRow(byte, at) ? 0x20 : byte));
+}
+
 /**
  * Summary: The function shall count the characters that show that a text surely is in the encoding: any that is not ASCII for UTF-8, and those of japaneseSigns for Shift_JIS and EUC-JP.
  * Why: Western bytes hardly ever make a sequence of UTF-8.
@@ -155,7 +173,8 @@ function guessForBroken(bytes: Uint8Array): { text: string; encoding: string } {
   /** @purity pure */
   const read = ["utf-8", "shift_jis", "euc-jp"].map((encoding) => {
     const text = decodeAs(bytes, encoding);
-    return { text, encoding, lost: unreadableCount(text, encoding), signs: signCount(text, encoding), kana: halfWidthKanaCount(text) };
+    const signs = signCount(isJapanese(encoding) ? decodeAs(withoutRows(bytes, encoding), encoding) : text, encoding);
+    return { text, encoding, lost: unreadableCount(text, encoding), signs, kana: halfWidthKanaCount(text) };
   });
   const western = decodeAs(bytes, "windows-1252");
   if (!CONTROL_FROM_BYTE.test(western) && read.every(({ signs, lost }) => signs < lost)) return { text: western, encoding: "windows-1252" };

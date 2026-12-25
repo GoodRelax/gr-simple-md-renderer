@@ -10,6 +10,7 @@ import PromptCopy from "./PromptCopy.ts";
 import KeyboardShortcuts from "./KeyboardShortcuts.ts";
 import PaletteCommands from "./PaletteCommands.ts";
 import BlockClipboard from "./BlockClipboard.ts";
+import { letBrowserKeepText } from "../restoredText.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED, requestDroppedHandle, isOtherField, isTextDragOverField, canPasteStartDocument } from "../earlyInput.ts";
 import { findAnchor, openDetailsAround } from "../documentAnchors.ts";
 import { INPUT_ROUTES } from "../inputRoutes.ts";
@@ -42,6 +43,7 @@ import type { SpellDictionary } from "../spellCheck.ts";
 /** Summary: main.ts shall look up these elements of index.html for UIController to wire. */
 export interface UIElements {
   editor: HTMLTextAreaElement;
+  editorTextOwner: HTMLInputElement;
   fileInfo: HTMLElement;
   keyHint: HTMLElement;
   preview: HTMLElement;
@@ -791,6 +793,7 @@ export default class UIController {
       offerBlockEdit: (event: "editorFocused" | "inputBesideEditCame", press: Press) => this.turn.offer([(offered) => this.blockEdit.take(event, null, offered)], press),
       isEditOpen: () => this.blockEdit.isEditing(),
       refreshDirtyMark: () => this.unsavedMark.askMark(),
+      letBrowserKeepText: (isKept: boolean) => letBrowserKeepText(this.elements.editor, this.elements.editorTextOwner, isKept),
       /** @purity non-pure */
       showMarkdownView: () => {
         this.chrome.setViewMode("markdown");

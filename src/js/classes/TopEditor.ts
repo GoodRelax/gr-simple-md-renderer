@@ -4,6 +4,7 @@ import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { isTextOfDocument } from "../textOwner.ts";
 import { cell, choice, row, selectCell } from "../stateTable.ts";
 import { normalizeLineEndings, errorNameForLog } from "../textTransforms.ts";
+import { startOfRun } from "../ranges.ts";
 import type { TableEntry } from "../stateTable.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import type ApplicationState from "./ApplicationState.ts";
@@ -23,6 +24,8 @@ type TopEditorHost = {
   offerBlockEdit: (event: "editorFocused" | "inputBesideEditCame", press: Press) => void;
   isEditOpen: () => boolean;
   refreshDirtyMark: () => void;
+  /** Summary: The method shall let the browser keep the text of #editor for the next time the page comes, or not (INV-21 (18)). */
+  letBrowserKeepText: (isKept: boolean) => void;
   showMarkdownView: () => void;
   toast: (message: string) => void;
 };
@@ -55,12 +58,31 @@ function characterBeside(text: string, caret: number, command: "delete" | "forwa
  * Summary: The function shall change the text at the caret of the focused field by a command of the browser, which its Undo knows, and return false when the browser does not.
  * @purity non-pure
  */
-function changeByBrowser(command: "insertText" | "delete" | "forwardDelete", value: string): boolean {
+function changeByBrowser(command: "insertText" | "insertHTML" | "delete" | "forwardDelete", value: string): boolean {
   try {
     return typeof document.execCommand === "function" && document.execCommand(command, false, value);
   } catch {
     return false;
   }
+}
+
+// Why: The time of insertText grows with the square of the lines in Chromium and WebKit: 200 lines take 20 to 60 ms, 1,700 lines 1.6 to 2.2 s, 20,000 lines more than a minute.
+const TYPED_INSERT_MAX_LINES = 200;
+
+/**
+ * Spec: INV-81 (4).
+ * Summary: The function shall put a text in at the caret of the focused field by commands of the browser, which its Undo knows, and return false when the browser does not.
+ * Why: insertHTML puts a text of many lines in at once. Firefox has no insertHTML in a field, and its insertText is fast.
+ * Why: WebKit drops line ends at the end of an insertHTML, so they go in as typed ones.
+ * @purity non-pure
+ */
+function insertByBrowser(text: string): boolean {
+  if (text.split("\n", TYPED_INSERT_MAX_LINES + 1).length <= TYPED_INSERT_MAX_LINES) return changeByBrowser("insertText", text);
+  const bodyEnd = startOfRun(text, text.length, (character) => character === "\n");
+  const html = text.slice(0, bodyEnd).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  if (!changeByBrowser("insertHTML", html)) return changeByBrowser("insertText", text);
+  const lineEnds = text.slice(bodyEnd, bodyEnd + TYPED_INSERT_MAX_LINES);
+  return lineEnds === "" || changeByBrowser("insertText", lineEnds);
 }
 
 /**
@@ -163,6 +185,7 @@ export default class TopEditor {
     const next = selectCell(topEditorStateMachine[event][this._currentTopEditorState], () => isLargeBody);
     if (!next) return;
     this._currentTopEditorState = next.to;
+    this.host.letBrowserKeepText(UNRENDERED_STATES.has(next.to));
     if (event === "textTyped" || event === "historyApplied") this._isInputUnheard = false;
     const run: Record<string, () => void> = {
       writeBody: () => this._write(this.orchestrator.getBody()),
@@ -524,13 +547,13 @@ export default class TopEditor {
     const { value } = this.editor;
     const added = (value.endsWith("\n") ? "" : "\n") + normalizeLineEndings(text);
     if (this._addByBrowser(added)) return;
-    this.editor.setRangeText(added, value.length, value.length, "preserve"); // Why: The user can be typing.
+    this.editor.setRangeText(added, value.length, this.editor.value.length, "preserve"); // Why: The user can be typing, and the browser can have put in a part of the text.
     this.editor.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   /**
    * Spec: INV-81 (4).
-   * Summary: The method shall let the browser put a text behind the text of #editor, put the caret and the focus back, and return false when the browser does not.
+   * Summary: The method shall let the browser put a text behind the text of #editor, put the caret and the focus back, and return false when the browser did not put in all of it.
    * Why: The browser writes only into the field that has the focus, and the user can have left #editor by then.
    * @purity non-pure
    */
@@ -539,7 +562,7 @@ export default class TopEditor {
     const focused = document.activeElement;
     if (focused !== this.editor) this.editor.focus({ preventScroll: true });
     this.editor.setSelectionRange(value.length, value.length);
-    const isDone = document.activeElement === this.editor && changeByBrowser("insertText", added);
+    const isDone = document.activeElement === this.editor && insertByBrowser(added) && this.editor.value === value + added;
     this.editor.setSelectionRange(selectionStart, selectionEnd);
     if (focused !== this.editor) {
       this.editor.blur();
