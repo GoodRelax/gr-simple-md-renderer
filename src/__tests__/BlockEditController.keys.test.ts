@@ -42,6 +42,7 @@ beforeAll(() => {
   };
   const elements = {
     editor: document.createElement("textarea"),
+    editorTextOwner: document.createElement("input"),
     fileInfo: document.createElement("div"),
     keyHint: document.createElement("div"),
     preview: document.createElement("div"),

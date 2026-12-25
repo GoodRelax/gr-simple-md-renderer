@@ -28,7 +28,7 @@ test("SC-27, INV-85 should show the code view for a dropped text file that is no
 });
 
 test("INV-21 (18-d) should not ask about the text of a saved document after a reload of the page, and keep text typed right after it", async ({ page }) => {
-  // Why: Firefox puts the text of a form field back after a reload, unless the field says autocomplete="off".
+  // Why: Firefox puts the text of a form field back after a reload.
   const dialogs = [];
   page.on("dialog", async (dialog) => {
     dialogs.push([dialog.type(), dialog.message()]);
@@ -52,6 +52,36 @@ test("INV-21 (18-d) should not ask about the text of a saved document after a re
   await expect(page.locator("#preview h1")).toHaveText("Typed");
   expect(dialogs).toEqual([]);
 });
+
+for (const [way, leave] of [
+  ["a reload", (page) => page.reload()],
+  ["another page and Back", async (page) => {
+    await page.goto("about:blank");
+    await page.goBack();
+  }],
+]) {
+  test(`INV-21 (18-e) should show an empty box after ${way} when it held the text of a saved document, and ask nothing`, async ({ page }) => {
+    const dialogs = [];
+    page.on("dialog", async (dialog) => {
+      dialogs.push(dialog.message());
+      await dialog.accept();
+    });
+    await page.goto("/");
+    await page.locator("#editor").click();
+    await page.keyboard.type("typed before");
+    await dropFile(page, { name: "a.md", text: "# A\n" });
+    await expect(page.locator("#preview h1")).toHaveText("A");
+    expect(dialogs).toHaveLength(1);
+    await leave(page);
+    await page.waitForLoadState("load");
+    await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
+    await page.waitForTimeout(300); // Why: Chromium puts the texts of the fields back after the page is loaded, and tells nobody.
+    await expect(page.locator("#editor")).toHaveValue("");
+    await dropFile(page, { name: "b.md", text: "# B\n" });
+    await expect(page.locator("#preview h1")).toHaveText("B");
+    expect(dialogs).toHaveLength(1);
+  });
+}
 
 test.describe("text typed on the start screen that is not a document yet", () => {
   const TYPED = "# Typed by hand";
@@ -84,6 +114,28 @@ test.describe("text typed on the start screen that is not a document yet", () =>
     await dropFile(page, { name: "new.md", text: "# New\n" });
     await expect(page.locator("#preview h1")).toHaveText("New");
     expect(dialogs).toHaveLength(3);
+  });
+
+  test("INV-21 (18-d) should still be there when the user went to another page and came back, and be a text of the user as before", async ({ page }) => {
+    const question = ["confirm", "You have unsaved changes. Discard them?"];
+    await page.goto("about:blank");
+    await page.goBack();
+    await expect(page.locator("#editor")).toHaveValue(TYPED);
+    await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
+    dialogs.length = 0;
+    await dropFile(page, { name: "new.md", text: "# New\n" });
+    await expect.poll(() => dialogs).toEqual([question]);
+    await page.locator("#renderLight").click();
+    await expect(page.locator("#preview h1")).toHaveText("Typed by hand");
+
+    await page.locator("#editor").click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type(" again"); // Why: The box shows a text of the user again, which no document has.
+    await page.goto("about:blank");
+    await page.goBack();
+    await expect(page.locator("#editor")).toHaveValue(`${TYPED} again`);
+    await page.locator("#renderLight").click();
+    await expect(page.locator("#preview h1")).toHaveText("Typed by hand again");
   });
 
   test("INV-22 (2) should ask before the page is left", async ({ page }) => {

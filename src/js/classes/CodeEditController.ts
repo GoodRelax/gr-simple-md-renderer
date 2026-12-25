@@ -45,7 +45,7 @@ type CodeEditEvent = "editToggled" | "codePaletteShowFailed" | "reloadStarted" |
 export type CodeFilePlace = { fileHandle: FileSystemFileHandle | null; fullPath: string | null };
 
 /** Summary: The type shall hold a code document, or none, with an undo record of its own, made before it takes the place of the current one; without a place the file stays (Reload). */
-export type NewCodeDocument = { document: CodeDocument | null; history: CodeEditHistory; place: { location: DocumentLocation | null; extension: string } | null };
+export type NewCodeDocument = { document: CodeDocument | null; history: CodeEditHistory; place: { location: DocumentLocation | null; extension: string } | null; language: string | null };
 /** Summary: The type shall be what CodeEditController.createReloadReader() gives to one Reload. */
 export type CodeReloadReader = { readText: (file: File, bytes: Uint8Array) => Promise<string | null>; isCurrent: () => boolean; canReplace: () => boolean; next: () => NewCodeDocument | null };
 
@@ -74,7 +74,7 @@ type UnencodableText = { bytes: null; encoding: string; unencodableLines: number
 type WrittenFile = { file: File; fileHandle: FileSystemFileHandle; lastModified: number | null };
 
 /** Summary: The type shall be how a save ended, with the file saved as .md to reopen (NE-19), or null for none. */
-type CodeSaveEnd = { event: SaveEnd; reopen: (WrittenFile & { hasNewLanguage: boolean }) | null };
+type CodeSaveEnd = { event: SaveEnd; reopen: WrittenFile | null };
 const NOT_WRITTEN: CodeSaveEnd = Object.freeze({ event: "saveCanceled", reopen: null });
 const FAILED: CodeSaveEnd = Object.freeze({ event: "writeFailed", reopen: null });
 
@@ -180,6 +180,7 @@ export default class CodeEditController {
   declare _displayText: string | null;
   declare _isSlowToastShown: boolean;
   declare _isPlainToastShown: boolean;
+  declare _shownLanguage: string | null;
   declare _history: CodeEditHistory;
   declare _newHistory: () => CodeEditHistory;
 
@@ -223,6 +224,7 @@ export default class CodeEditController {
     this._displayText = null; // Summary: The field shall hold the view's text with its JSON folds (INV-92), or null when the view shows the document's text.
     this._isSlowToastShown = false; // Summary: The field shall be true once the large file toast (NE-32) was shown for this document.
     this._isPlainToastShown = false; // Summary: The field shall be true once a toast that the editor has no colors (INV-86 (2), INV-127 (4), INV-130 (5)) was shown for this document.
+    this._shownLanguage = null; // Summary: The field shall hold the language (languageOfFileName) that the colors and the tools followed last.
     /** @purity non-pure */
     this._newHistory = () =>
       new CodeEditHistory({
@@ -556,10 +558,11 @@ export default class CodeEditController {
   prepareDocument(codeDocument: CodeDocument | null, place?: CodeFilePlace | null): NewCodeDocument {
     const history = this._newHistory();
     history.reset(codeDocument?.text ?? "", 0, 0);
-    if (place === undefined) return { document: codeDocument, history, place: null };
     const fileName = codeDocument?.fileName ?? "";
+    const language = languageOfFileName(fileName);
+    if (place === undefined) return { document: codeDocument, history, place: null, language };
     const location = place && new DocumentLocation(fileName, place.fileHandle, place.fullPath);
-    return { document: codeDocument, history, place: { location, extension: extensionOf(fileName) } };
+    return { document: codeDocument, history, place: { location, extension: extensionOf(fileName) }, language };
   }
 
   /**
@@ -581,6 +584,7 @@ export default class CodeEditController {
     this._location = next.place ? next.place.location : this._location;
     this._document = next.document;
     this._isDirty = null;
+    this._shownLanguage = next.language;
   }
 
   /**
@@ -858,7 +862,7 @@ export default class CodeEditController {
     if (!reopen) return;
     await this._host.reopenAsMarkdown(reopen.file, reopen.fileHandle, reopen.lastModified);
     const isStillShown = generation === this._generation && this.fileName() === reopen.file.name;
-    if (reopen.hasNewLanguage && isStillShown) this._followLanguage(generation);
+    if (isStillShown && this._hasNewLanguage()) this._followLanguage(generation);
   }
 
   /**
@@ -973,7 +977,7 @@ export default class CodeEditController {
    * @purity non-pure
    * @returns the file to reopen as Markdown (NE-19), or null for none
    */
-  _followWritten({ text, name, ownFile, generation }: SavedSource, { chosen, remember }: SavedContent, { fileHandle, isOwnFile, savedName, encoded, lastModified }: WrittenCode): CodeSaveEnd["reopen"] {
+  _followWritten({ text, ownFile, generation }: SavedSource, { chosen, remember }: SavedContent, { fileHandle, isOwnFile, savedName, encoded, lastModified }: WrittenCode): CodeSaveEnd["reopen"] {
     const isCurrent = generation === this._generation;
     // Why: The save dialog gives a new handle, also for the document's own file, and _diskBase compares handles.
     if (isCurrent) this._unfollowedWrite = { generation, fileHandle: isOwnFile ? (ownFile as FileSystemFileHandle) : fileHandle, bytes: encoded.bytes, lastModified };
@@ -981,12 +985,12 @@ export default class CodeEditController {
     this._followWrite(generation, () => this._host.toast(CONFIG.messages.edit.saved(savedName)));
     this._followWrite(generation, () => this._toastIfMadeUtf8(chosen, encoded.encoding));
     if (!isCurrent) return null;
-    const hasNewLanguage = isBaseTaken && languageOfFileName(name) !== languageOfFileName(savedName);
+    const hasNewLanguage = isBaseTaken && this._hasNewLanguage();
     let reopen: CodeSaveEnd["reopen"] = null;
     /** @purity non-pure */
     const isTold = this._followWrite(generation, () => {
       const file = fileOfBytes(encoded.bytes, savedName, lastModified);
-      if (isMarkdownFileName(savedName)) reopen = { file, fileHandle, lastModified, hasNewLanguage };
+      if (isMarkdownFileName(savedName)) reopen = { file, fileHandle, lastModified };
       // Spec: INV-90 (8).
       // Why: A .md file is told too, because it can stay in the code view: its opening waits for a file dropped before, and is refused by Cancel or for the size.
       if (isBaseTaken) this._host.codeFileSaved(file); // Why: Without the new base the document keeps its name and file, so the screen must not show another name.
@@ -1095,6 +1099,16 @@ export default class CodeEditController {
   }
 
   /**
+   * Spec: INV-90 (8).
+   * Summary: The method shall return true when the name of the document has another language than the colors and the tools show.
+   * Why: After a save as .md they follow only when the opening as Markdown ended, and another save can give another .md name before that.
+   * @purity semi-pure-mutable
+   */
+  _hasNewLanguage(): boolean {
+    return languageOfFileName(this.fileName()) !== this._shownLanguage;
+  }
+
+  /**
    * Spec: INV-90 (7), INV-90 (8).
    * Summary: After a Save as gave a name of another language, the method shall color the text of the editor again, and tell the host.
    * Why: recolor does the pause's work without its onTextSettled, and a text typed over the limit just before may be plain now (INV-86 (2)), so _tellNoColorsReason follows it.
@@ -1102,6 +1116,7 @@ export default class CodeEditController {
    * @param generation - of the document the save started from
    */
   _followLanguage(generation: number) {
+    this._shownLanguage = languageOfFileName(this.fileName());
     /** @purity non-pure */
     this._followWrite(generation, () => {
       this.editor?.recolor();

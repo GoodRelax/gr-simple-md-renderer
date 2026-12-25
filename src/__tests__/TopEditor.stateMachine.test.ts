@@ -59,7 +59,7 @@ function setupTopEditor() {
   const turn = new EventTurn();
   // Why: No editor is open here, so 11-c leaves each input that it is offered.
   const offerBlockEdit = vi.fn((_event: string, press: Press) => turn.offer([], press));
-  const host = { turn, dispatchBlockEdit: vi.fn((event: string) => void sent.push(event)), offerBlockEdit, isEditOpen: () => false, refreshDirtyMark: vi.fn(), showMarkdownView: vi.fn(), toast: vi.fn() };
+  const host = { turn, dispatchBlockEdit: vi.fn((event: string) => void sent.push(event)), offerBlockEdit, isEditOpen: () => false, refreshDirtyMark: vi.fn(), letBrowserKeepText: vi.fn(), showMarkdownView: vi.fn(), toast: vi.fn() };
   const top = inTurn(new TopEditor(editor, orchestrator as unknown as RendererOrchestrator, state as unknown as ApplicationState, host), host.turn);
   top.listen();
   const input = (text: string, inputType: string) => {

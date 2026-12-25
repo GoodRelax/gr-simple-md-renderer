@@ -144,6 +144,9 @@ test("INV-89 (1)(2) should name Windows-1252 for a text that no other encoding r
     ["apostrophe", [...ASCII(`${lines}It`), 0x92, ...ASCII("s fine.\n")], "shift_jis", "7: It\u75F4 fine."],
     ["quotes", [...ASCII(`${lines}He said `), 0x93, ...ASCII("yes"), 0x94, ...ASCII(".\n")], "windows-1252", "7: He said \u201Cyes\u201D."],
     ["euro", [...ASCII(`${lines}Tea: `), 0x80, ...ASCII(" 5\n")], "windows-1252", "7: Tea: \u20AC 5"],
+    // Why: Shift_JIS reads two dashes as one common kanji, and EUC-JP two dots as another.
+    ["rule", [...ASCII(`${lines}caf`), 0xe9, 0x20, ...Array(8).fill(0x97), 0x0a], "windows-1252", `7: caf\u00e9 ${"\u2014".repeat(8)}`],
+    ["leader", [...ASCII(`${lines}Chapter 1 `), ...Array(12).fill(0xb7), ...ASCII(" caf"), 0xe9, 0x0a], "windows-1252", `7: Chapter 1 ${"\u00b7".repeat(12)} caf\u00e9`],
     // Why: This is a name of four kanji in Shift_JIS, with the last byte of the second one broken.
     ["kanji", [...ASCII(lines), 0x8e, 0x52, 0x93, 0xff, 0x91, 0xbe, 0x98, 0x59, 0x0a], "shift_jis", "7: \u5C71\uFFFD\u592A\u90CE"],
   ];

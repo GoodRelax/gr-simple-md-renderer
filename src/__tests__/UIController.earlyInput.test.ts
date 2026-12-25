@@ -89,4 +89,61 @@ describe("UIController.receiveEarlyInput (INV-81 (4))", () => {
     expect([editor.selectionStart, editor.selectionEnd]).toEqual([2, 3]);
     expect(document.activeElement).toBe(focused);
   });
+
+  describe("a pasted text of many lines", () => {
+    const KINDS = { chromium: 0, webkit: 1, firefox: 2 };
+    const commands: string[] = [];
+
+    /**
+     * Summary: The function shall stand in for execCommand of a browser: insertHTML loses the line ends at the end in WebKit, and does nothing in Firefox.
+     * Why: jsdom has no execCommand.
+     */
+    function standInFor(kind: number) {
+      commands.length = 0;
+      Object.assign(document, {
+        execCommand: (command: string, _showsUi: boolean, value: string) => {
+          commands.push(command);
+          if (command === "insertHTML" && kind === KINDS.firefox) return false;
+          const read = document.createElement("div");
+          read.innerHTML = value;
+          const text = command === "insertHTML" ? (read.textContent as string) : value;
+          const field = document.activeElement as HTMLTextAreaElement;
+          field.setRangeText(command === "insertHTML" && kind === KINDS.webkit ? text.replace(/\n+$/, "") : text, field.selectionStart, field.selectionEnd, "end");
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          return true;
+        },
+      });
+    }
+    afterEach(() => void Reflect.deleteProperty(document, "execCommand"));
+
+    const LINES = "<b>x</b> &lt; & a\n".repeat(300);
+    it.each([
+      ["chromium", LINES, ["insertHTML", "insertText"]],
+      ["webkit", `${LINES}\n\n`, ["insertHTML", "insertText"]],
+      ["webkit", `${LINES}end`, ["insertHTML"]],
+      ["firefox", LINES, ["insertHTML", "insertText"]],
+      ["chromium", "a\n".repeat(150), ["insertText"]],
+    ] as [keyof typeof KINDS, string, string[]][])("AT-FAST-76 (INV-81 (4)) should have %s put it in whole, by the command that is fast for it", async (kind, pasted, used) => {
+      standInFor(KINDS[kind]);
+      const { editor } = app.elements;
+      editor.value = "typed";
+      const setRangeText = vi.spyOn(editor, "setRangeText");
+      await app.ui.receiveEarlyInput({ kind: "paste", text: pasted });
+      await settle();
+      expect(editor.value).toBe(`typed\n${pasted}`);
+      expect(commands).toEqual(used);
+      expect(setRangeText).toHaveBeenCalledTimes(kind === "firefox" ? 1 : used.length); // Why: Each call is one of the stand-in, none of the page itself.
+    });
+
+    it("AT-FAST-77 (INV-81 (4)) should put the text in whole itself where the browser put in another one", async () => {
+      standInFor(KINDS.webkit);
+      const { editor } = app.elements;
+      editor.value = "typed";
+      const pasted = `${"a\n".repeat(300)}${"\n".repeat(300)}`;
+      await app.ui.receiveEarlyInput({ kind: "paste", text: pasted });
+      await settle();
+      expect(editor.value).toBe(`typed\n${pasted}`);
+      expect(app.ui.topEditor.isChangedSinceRender()).toBe(true);
+    });
+  });
 });

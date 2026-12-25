@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   TEXT_ENCODINGS,
   detectBom,
@@ -191,6 +191,57 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
       expect(decodeFileBytes(encodeText(text, "windows-1252", false).bytes)).toMatchObject({ text, encoding: "windows-1252" });
     },
   );
+
+  describe("with the quotation marks and the dashes of Windows-1252", () => {
+    const MARKS: Readonly<Record<number, string>> = { 0x83: "\u0192", 0x92: "\u2019", 0x93: "\u201c", 0x94: "\u201d", 0x97: "\u2014" };
+    const NodeDecoder = TextDecoder;
+
+    beforeEach(() => {
+      // Why: Node reads the bytes 0x80 to 0x9F of Windows-1252 as control characters, and browsers read them as these marks.
+      class BrowserDecoder extends NodeDecoder {
+        override decode(...[input, options]: Parameters<TextDecoder["decode"]>): string {
+          const text = super.decode(input, options);
+          return this.encoding === "windows-1252" ? text.replace(/[\u0080-\u009f]/g, (c) => MARKS[c.charCodeAt(0)] ?? c) : text;
+        }
+      }
+      vi.stubGlobal("TextDecoder", BrowserDecoder);
+    });
+    afterEach(() => void vi.unstubAllGlobals());
+
+    const [DASH, DOT, E_ACUTE] = [0x97, 0xb7, 0xe9];
+    const ascii = (text: string) => list(new TextEncoder().encode(text));
+    const CAFE = [...ascii("\ncaf"), E_ACUTE];
+    it.each([
+      ["dashes", [...Array(40).fill(DASH), ...CAFE]],
+      ["four dashes", [...Array(4).fill(DASH), ...CAFE]],
+      ["three dots", [...ascii("Chapter 1 "), DOT, DOT, DOT, ...CAFE]],
+      ["twenty dots", [...ascii("Chapter 1 "), ...Array(20).fill(DOT), ...CAFE]],
+      ["dots on many lines", [...Array(30).fill([...ascii("Chapter "), ...Array(21).fill(DOT), 0x0a]).flat(), ...CAFE]],
+    ])("AT-ENC-36 (INV-89 (1-g)) should guess Windows-1252 for Western text with a row of %s, which reads as common kanji or half-width katakana", (_name, given) => {
+      expect(decodeFileBytes(bytes(given)).encoding).toBe("windows-1252");
+    });
+
+    it("AT-ENC-38a (INV-89 (1-g)) should count the small katakana ya and tsu of Shift_JIS, whose bytes repeat the first byte of katakana three times", () => {
+      expect(decodeFileBytes(bytes([0x83, 0x83, 0x83, 0x63, 0x2c, 0xff, 0x2c, 0xff])).encoding).toBe("shift_jis");
+    });
+
+    it("AT-ENC-37 (INV-89 (1-g)) should not take one common kanji alone as a sign of Shift_JIS, as a quotation mark and the letter after it make one", () => {
+      const quoted = bytes([0x93, ...ascii("It"), 0x92, ...ascii("s"), 0x94]);
+      expect(decodeAs(quoted, "shift_jis")).toMatch(/^[\u4e00-\u9fff]t/);
+      expect(decodeFileBytes(quoted)).toMatchObject({ text: "\u201cIt\u2019s\u201d", encoding: "windows-1252" });
+    });
+  });
+
+  it("AT-ENC-39 (INV-89 (1-g)) should take one common kanji alone as a sign of EUC-JP", () => {
+    expect(decodeFileBytes(bytes([0xbb, 0xb3, 0x2c, 0xc5, 0xc4, 0xff])).encoding).toBe("euc-jp"); // Why: "yama", a comma and "ta" stand alone.
+  });
+
+  it.each([
+    ["euc-jp", [0xa4, 0xa4, 0xa4, 0xa8, 0x2c, 0xff, 0x2c, 0xff]], // Why: The hiragana i and e.
+    ["euc-jp", [0xa5, 0xa5, 0xa5, 0xa3, 0x2c, 0xff, 0x2c, 0xff]], // Why: The small katakana u and i.
+  ])("AT-ENC-38 (INV-89 (1-g)) should count kana of %s whose bytes repeat the first byte of a kana three times", (encoding, given) => {
+    expect(decodeFileBytes(bytes(given)).encoding).toBe(encoding);
+  });
 
   it("AT-ENC-32 (INV-89 (1-f)) should not guess Windows-1252 while another encoding reads the bytes whole", () => {
     expect(decodeFileBytes(bytes(SJIS_KONNICHIWA)).encoding).toBe("shift_jis");

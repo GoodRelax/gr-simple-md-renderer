@@ -737,15 +737,16 @@ describe("CodeEditController: Save (INV-90)", () => {
     ["stays in the code view", async () => {}, 1],
     ["opened as Markdown", async () => ctrl.takeDocument(ctrl.prepareDocument(null, null)), 0],
     ["was saved under another name meanwhile", async () => void (await ctrl.saveAs()), 1],
-  ])("AT-CEC-90 (INV-90 (7), (8)) should let the colors and the tools follow the language of a .md name only after the opening as Markdown ended, and not when the document %s", async (_name, end, told) => {
-    const names = ["notes.md", "data.json"];
+    ["was saved under another .md name meanwhile and stays in the code view", async () => void (await ctrl.saveAs()), 1, ["notes.md", "other.md"]],
+  ] as [string, () => Promise<void>, number, string[]?][])("AT-CEC-90 (INV-90 (7), (8)) should let the colors and the tools follow the language of a .md name only after the opening as Markdown ended, and not when the document %s", async (_name, end, told, picked = ["notes.md", "data.json"]) => {
+    const names = [...picked];
     access = fakeFileAccess();
     vi.spyOn(access, "startSavePicker").mockImplementation(async () => fakeFileHandle({ name: names.shift() as string }));
     ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
     let toldBefore = -1;
     host.reopenAsMarkdown.mockImplementation(async () => {
       toldBefore = host.codeLanguageChanged.mock.calls.length;
-      await end();
+      if (names.length === 1) await end();
     });
     await open(utf8("# T\n"), { name: "a.py" });
     await ctrl.saveAs();

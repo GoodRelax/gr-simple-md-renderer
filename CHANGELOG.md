@@ -308,6 +308,12 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   link off. Before, the first letter could stay in the link.
 - Table cells: a line break at the end of a cell (`<br>`) goes away when you
   clear the cell or type over its text; before, it stayed.
+- Table cells: a line break that you make with Enter inside code stays when
+  you apply the cell; before, it went away. The code becomes two pieces of
+  code, one on each line.
+- Code editing in Safari: in a file of more than about 12,000 short lines
+  the colored text and the line numbers no longer drift away from the
+  cursor (at line 20,000 it was about 5 lines).
 - Bold, italic, text color and links work on text right after a backslash;
   before, nothing happened.
 - Find: replacing one emoji by a regular expression no longer breaks other
