@@ -1,0 +1,10 @@
+{
+  "id": "JGQA",
+  "language": "ja",
+  "keep": "separate",
+  "asked": true,
+  "team": true,
+  "told_paths": true,
+  "to": "rulings",
+  "rulings": "rulings.md"
+}
