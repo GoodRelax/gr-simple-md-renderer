@@ -647,7 +647,7 @@ describe("style.css for in-place editing", () => {
   });
 
   it("AT-STA-14 should hide or style by the app's classes only the renderer's own elements (release test N2) and let the band's cursor win (N3)", () => {
-    // Why: A document's own class="grsmd-table-tab" / "md-block-hidden" / "md-block-empty" sits inside a block wrapper, never as a child of #preview or of a table block.
+    // Why: A document's own class="grsmd-table-tab" / "md-block-hidden" / "md-block-empty" sits inside a block wrapper, never as a child of #preview or of a table block, and is taken off as well (INV-140 (5)).
     for (const cls of ["grsmd-table-tab", "md-block-hidden", "md-block-empty"]) {
       for (const m of css.matchAll(/([^{}]+)\{/g)) {
         for (const selector of m[1].split(",").map((x) => x.trim())) {

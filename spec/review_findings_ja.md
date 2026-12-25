@@ -196,6 +196,10 @@
 | RVF-162 | Low | G6 | `src/js/classes/KeyboardShortcuts.ts` | 文書の `range` と `radio` が、上下の矢印のキーで値を変えない。RVF-158 の直しが入れた後退 | 修正済み: 矢印を自分で使う部品に、矢印のキーを残す (INV-14 (8))。試験: AT-UTL-13、uiFixes.e2e.js | 閉じた | INV-140 の直しのレビュー 2 回目 (2026-12-25)。枝 `feature/display-fixes` |
 | RVF-163 | Low | G6 | `src/css/style.css` (`#preview`) | `will-change: contain` を知らないブラウザで、`#preview` が 1 つの層にならない | 修正済み: `z-index: 0` を足す (5.12)。試験: AT-CNF-01、uiFixes.e2e.js | 閉じた | INV-140 の直しのレビュー 2 回目 (2026-12-25)。枝 `feature/display-fixes` |
 | RVF-164 | Low | G6 | `src/js/documentConfine.ts` | `id` を並べた属性の 1 つがアプリの部品の `id` と同じだと、属性の全部が消える | 修正済み: 当たった `id` だけを除く (INV-140 (4-a))。試験: AT-CNF-06a | 閉じた | INV-140 の直しのレビュー 2 回目 (2026-12-25)。枝 `feature/display-fixes` |
+| RVF-192 | Medium | G6 | `src/css/style.css` | アプリの部品のクラスの規則が、同じクラスを持つ文書の要素に当たる。例: `modal` のクラスを持つ要素は、画面でも紙でも消える。公開版でも起きる。Mermaid の図で `modal` のクラスを付けた箱も消える | 修正済み: 文書と図から、部品のクラスを外す。一覧はビルドが CSS から作る (INV-140 (5-c)〜(5-f)、5.28 (3))。試験: AT-CNF-09・10、AT-OPR-04、AT-MMF-35、uiFixes.e2e.js | 閉じた | INV-140 の直しのレビュー 3 回目 (2026-12-25)。枝 `feature/display-fixes` |
+| RVF-193 | Low | G6 | `src/js/documentConfine.ts` | `id` を 1 つだけ取る属性の値と、HTML の空白でない空白 (U+00A0、U+3000) を持つ値を割り、文書の中どうしの指し方を変える | 修正済み: 属性ごとに読み方を分ける (INV-140 (4-a-1)(4-a-2))。試験: AT-CNF-06c・06d | 閉じた | INV-140 の直しのレビュー 3 回目 (2026-12-25)。枝 `feature/display-fixes` |
+| RVF-194 | Low | R7 | `src/__tests__/ScrollMemento.anchor.test.ts`、`src/__tests__/ownPartRules.test.ts` | 2 つの直しを外しても、試験が緑のままになる (矢印のキーを数えない条件、`#preview` の中の部品の一覧) | 修正済み: AT-SM-40 にキーを足した。`#preview` の中の部品の一覧をなくし (INV-140 (5-a))、部品に規則が当たる事を見る。試験: AT-SM-40、AT-OPR-03、uiFixes.e2e.js | 閉じた | INV-140 の直しのレビュー 3 回目 (2026-12-25)。枝 `feature/display-fixes` |
+| RVF-195 | Low | G6 | `src/js/classes/ScrollMemento.ts` | `range` と SELECT の PageUp・PageDown・Home・End を、画面の移動と数える | 修正済み: 部品の値を変えるキーを数えない (INV-78 (2-a))。試験: AT-SM-40、AT-UTL-13 | 閉じた | INV-140 の直しのレビュー 3 回目 (2026-12-25)。枝 `feature/display-fixes` |
 
 ---
 

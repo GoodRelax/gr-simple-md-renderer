@@ -173,7 +173,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(preview.textContent).not.toContain("of the document");
   });
 
-  it("AT-SFR-33 (INV-140 (2)) should color and empty its own view only, not an element of a document that has the same id", async () => {
+  it("AT-SFR-35 (INV-140 (2)) should color and empty its own view only, not an element of a document that has the same id", async () => {
     const ofDocument = '<div class="md-block"><div id="codeViewBody"><b>of</b> the document</div></div>';
     const late = () => new Promise<CodeColorizerPort>(() => {});
     const renderer = new SourceFileRenderer(CONFIG, preview, null, true, showToast, late, fakeBackground("waits").task);

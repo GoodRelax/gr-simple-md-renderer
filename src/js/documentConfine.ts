@@ -1,6 +1,7 @@
 // Spec: INV-140.
-// Why: The style sheet keeps all of the preview inside its box and under the parts of the app (#preview in style.css), and the elements of a document lose here what is made to leave the place where they stand, and what names a part of the app.
+// Why: The style sheet keeps all of the preview inside its box and under the parts of the app (#preview in style.css), and the elements of a document lose here what is made to leave the place where they stand, and what names a part of the app or gives the look of one.
 
+import ownClasses from "grsmd-own-classes";
 import { MATHML_NAMESPACE, SVG_NAMESPACE } from "./utils.ts";
 
 const KEPT_POSITIONS = new Set(["", "static", "relative", "absolute"]);
@@ -11,6 +12,13 @@ const ID_REFERENCES = new Set([
   "aria-actions", "aria-activedescendant", "aria-controls", "aria-describedby", "aria-details",
   "aria-errormessage", "aria-flowto", "aria-labelledby", "aria-owns",
 ]);
+// Summary: The constant shall name those whose whole value is one id, with any space in it (the for of a label; that of an output is a list).
+const ONE_ID_REFERENCES = new Set(["for", "form", "list", "aria-activedescendant"]);
+// Why: The HTML standard divides a list at these characters only, so any other space belongs to an id or a class.
+const HTML_SPACES = /[\t\n\f\r ]+/;
+
+// Summary: The constant shall hold the classes that the style sheets give to the parts of the app (tools/ownPartRules.mjs).
+const OWN_CLASSES: ReadonlySet<string> = new Set(ownClasses.split(" "));
 
 // Summary: The variable shall hold the ids of the parts of the app that the page has from its start.
 let appPartIds: ReadonlySet<string> = new Set();
@@ -32,20 +40,42 @@ export function guardAppParts(preview: HTMLElement, ids: Iterable<string>) {
 }
 
 /**
+ * Spec: INV-140 (4)(5).
+ * Summary: The function shall take the names of the app out of an attribute, and the attribute too when no other name is left.
+ * @param isOneName - the whole value is one name, not a list
+ * @purity non-pure
+ */
+function dropNames(element: Element, attribute: string, ofApp: ReadonlySet<string>, isOneName = false) {
+  const value = element.getAttribute(attribute) ?? "";
+  const names = isOneName ? [value] : value.split(HTML_SPACES).filter(Boolean);
+  const kept = names.filter((name) => !ofApp.has(name));
+  if (kept.length === names.length) return;
+  if (kept.length === 0) element.removeAttribute(attribute);
+  else element.setAttribute(attribute, kept.join(" "));
+}
+
+/**
  * Spec: INV-140 (4).
- * Summary: The function shall take the ids of the parts of the app out of each attribute that names elements, and the attribute too when no other id is left.
- * Why: The browser takes the first element of the page that has the id, so a reference to an id of the app does not lead to an element of the document that has the same one.
+ * Why: The browser takes the first element of the page that has an id, so a reference to an id of the app does not lead to an element of the document that has the same one.
  * @purity non-pure
  */
 function dropReferencesToApp(element: Element) {
-  for (const { name, value } of [...element.attributes]) {
+  for (const { name } of [...element.attributes]) {
     if (!ID_REFERENCES.has(name)) continue;
-    const ids = value.split(/\s+/).filter(Boolean);
-    const kept = ids.filter((id) => !appPartIds.has(id));
-    if (kept.length === ids.length) continue;
-    if (kept.length === 0) element.removeAttribute(name);
-    else element.setAttribute(name, kept.join(" "));
+    const isListOfOutput = name === "for" && element.localName === "output";
+    dropNames(element, name, appPartIds, ONE_ID_REFERENCES.has(name) && !isListOfOutput);
   }
+}
+
+/**
+ * Spec: INV-140 (5).
+ * Summary: The function shall take the classes of the parts of the app off an element of a document or of a diagram.
+ * Why: A document has no style sheet of its own, so such a class does nothing but bring the look of a part of the app.
+ * Why: What GRSMD itself puts into a document gets its classes later, so it keeps them.
+ * @purity non-pure
+ */
+export function dropOwnClasses(element: Element) {
+  dropNames(element, "class", OWN_CLASSES);
 }
 
 /**
@@ -65,8 +95,8 @@ function dropLeavingPosition(element: Element) {
 }
 
 /**
- * Spec: INV-140 (3)(4), INV-124.
- * Summary: The function shall take off an element of a document a position that does not go with the text, a reference to a part of the app, and the links of a formula in MathML and of an animation.
+ * Spec: INV-140 (3)(4)(5), INV-124.
+ * Summary: The function shall take off an element of a document a position that does not go with the text, a reference to a part of the app, the classes of one, and the links of a formula in MathML and of an animation.
  * Why: Only some browsers follow a link of MathML, and no press on one passes the checks of the links of a document.
  * Why: The link of an animation names the element that moves; without it the animation moves its parent.
  * @purity non-pure
@@ -76,5 +106,6 @@ export function confineElement(element: Element) {
   if (isAnimation || element.namespaceURI === MATHML_NAMESPACE) for (const name of LINKS) element.removeAttribute(name);
   if (!element.hasAttributes()) return;
   dropReferencesToApp(element);
+  dropOwnClasses(element);
   dropLeavingPosition(element);
 }

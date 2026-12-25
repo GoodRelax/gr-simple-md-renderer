@@ -1,3 +1,4 @@
+import { dropOwnClasses } from "../documentConfine.ts";
 import { GANTT_SELECTOR, thinGanttDates } from "../ganttDates.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
 import type ExternalImageGate from "./ExternalImageGate.ts";
@@ -117,7 +118,9 @@ export default class MermaidDrawer implements DiagramDrawer {
     const images = new Map<Element, string>();
     for (const node of root.querySelectorAll("*")) {
       if (node.getAttribute("id")?.toLowerCase().startsWith(APP_ID_PREFIX)) node.removeAttribute("id");
-      node.classList.remove("mermaid"); // Why: Mermaid gives its picture the class by which GRSMD finds the box around it.
+      // Spec: INV-140 (5).
+      // Why: The source of a diagram can name classes too, and mermaid gives its picture the class by which GRSMD finds the box around it. No color of a diagram hangs on a class (5.28).
+      dropOwnClasses(node);
       if (node.localName === "image") this._takeUrl(node, images);
       // Why: Without noopener the page that a link opens could lead this tab away, and a target that is no "_blank" names a window of its own.
       if (node.localName === "a" && node.hasAttribute("target")) {

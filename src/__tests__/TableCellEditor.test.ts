@@ -800,14 +800,15 @@ describe("AT-TCE-13 the table tab and the margin (INV-29 (b) (c), W6 / M1)", () 
   });
 
   it("should do nothing for a span the document writes with the tab's class", async () => {
-    s = await setupEdit('<span class="grsmd-table-tab">Markdown</span>\n\n' + DOC);
-    const fake = s.preview.querySelector("p > span.grsmd-table-tab") as HTMLElement;
-    expect(fake).not.toBeNull();
+    s = await setupEdit('<span id="fake" class="grsmd-table-tab">Markdown</span>\n\n' + DOC);
+    const fake = s.preview.querySelector("p > #fake") as HTMLElement;
+    expect(fake.hasAttribute("class")).toBe(false); // Spec: INV-140 (5).
+    fake.classList.add("grsmd-table-tab"); // Why: The tab is known by reference, so the class alone would not do either.
     expect(s.markdownRenderer.isTableTab(fake)).toBe(false);
     const own = tableBlock().el.querySelector(":scope > .grsmd-table-tab");
     expect(s.markdownRenderer.isTableTab(own)).toBe(true);
     tap(fake);
-    expect(s.editor().value).toContain('<span class="grsmd-table-tab">'); // Why: The span's own paragraph opens, not a table.
+    expect(s.editor().value).toContain('<span id="fake" class="grsmd-table-tab">'); // Why: The span's own paragraph opens, not a table.
   });
 
   it("should find with cellPositionOf a cell by reference, not a cell of a table nested in it", () => {

@@ -806,10 +806,12 @@ describe("AT-BEC-28 spoofed attributes have no effect (Q1, T2)", () => {
     expect(s.editor().value).toContain('role="toolbar"');
   });
 
-  it("(4) should keep a user-written .plantuml-pending excluded, so that nothing opens", async () => {
+  it("(4) should open its own HTML block for a user-written .plantuml-pending too, whose class is taken off (INV-140 (5))", async () => {
     s = await setupEdit(SPOOF);
-    tap(s.preview.querySelector(".plantuml-pending") as HTMLElement);
-    expect(s.editor()).toBeNull();
+    const fakeBlock = s.block(htmlBlock("plantuml-pending"));
+    expect(s.preview.querySelector(".plantuml-pending")).toBeNull();
+    tap(fakeBlock.el.firstElementChild as HTMLElement);
+    expect(s.editor().value).toBe(fakeBlock.block.raw.trimEnd());
   });
 });
 

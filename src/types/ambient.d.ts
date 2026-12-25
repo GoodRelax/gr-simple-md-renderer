@@ -26,6 +26,12 @@ declare module "grsmd-mermaid-source" {
   export default source;
 }
 
+// Why: vite.config.js serves this virtual module (tools/ownPartRules.mjs, ownClasses): the classes of the app's own parts, with spaces between them.
+declare module "grsmd-own-classes" {
+  const names: string;
+  export default names;
+}
+
 // Why: main.ts imports KaTeX's style sheet for Vite to inline; TypeScript 7 checks side-effect imports, and the import has no value.
 declare module "katex/dist/katex.min.css";
 
