@@ -27,8 +27,8 @@ test("SC-27, INV-85 should show the code view for a dropped text file that is no
   await expect(page.locator("#editBtn")).toBeEnabled();
 });
 
-test("INV-21 (18-d) should not ask about the text of a saved document after a reload of the page, and keep text typed right after it", async ({ page }) => {
-  // Why: Firefox puts the text of a form field back after a reload.
+test("INV-21 (18-e) should not ask about the text of a saved document after a reload of the page, and keep text typed right after it", async ({ page }) => {
+  // Why: Firefox puts the text of a form field back after a reload, unless the field says autocomplete="off".
   const dialogs = [];
   page.on("dialog", async (dialog) => {
     dialogs.push([dialog.type(), dialog.message()]);
@@ -53,13 +53,14 @@ test("INV-21 (18-d) should not ask about the text of a saved document after a re
   expect(dialogs).toEqual([]);
 });
 
-for (const [way, leave] of [
+const LEAVINGS = [
   ["a reload", (page) => page.reload()],
   ["another page and Back", async (page) => {
     await page.goto("about:blank");
     await page.goBack();
   }],
-]) {
+];
+for (const [way, leave] of LEAVINGS) {
   test(`INV-21 (18-e) should show an empty box after ${way} when it held the text of a saved document, and ask nothing`, async ({ page }) => {
     const dialogs = [];
     page.on("dialog", async (dialog) => {
@@ -80,6 +81,34 @@ for (const [way, leave] of [
     await dropFile(page, { name: "b.md", text: "# B\n" });
     await expect(page.locator("#preview h1")).toHaveText("B");
     expect(dialogs).toHaveLength(1);
+  });
+}
+
+for (const [what, file, open] of [
+  ["a block", { name: "a.md", text: "# Title\n\nThe SECRET word.\n" }, (page) => page.locator("#preview p").click()],
+  ["code", { name: "a.js", text: "const SECRET = 1;\n" }, (page) => page.locator(".code-edit-input").click()],
+]) {
+  test(`INV-21 (18-e) should bring the text of the open editor of ${what} back into no field after another page and Back`, async ({ page }) => {
+    page.on("dialog", (dialog) => dialog.accept());
+    // Why: WebKit puts the texts back while it reads the page, and the core writes into one of the fields later.
+    await page.addInitScript(() => {
+      window.textsWhileRead = "";
+      new MutationObserver(() => {
+        for (const field of document.querySelectorAll("textarea, input")) window.textsWhileRead += `${field.value}|`;
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.goto("/");
+    await dropFile(page, file);
+    await page.locator("#editBtn").click();
+    await open(page);
+    await page.keyboard.type("SECRET typed");
+    await expect(page.locator(".md-block-editor, .code-edit-input")).toHaveValue(/SECRET typed/);
+    await page.goto("about:blank");
+    await page.goBack();
+    await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
+    await page.waitForTimeout(300); // Why: Chromium puts them back after the page is loaded.
+    expect(await page.evaluate(() => window.textsWhileRead)).not.toContain("SECRET");
+    expect(await page.locator("textarea, input").evaluateAll((fields) => fields.map((field) => field.value).join("|"))).not.toContain("SECRET");
   });
 }
 
@@ -116,29 +145,21 @@ test.describe("text typed on the start screen that is not a document yet", () =>
     expect(dialogs).toHaveLength(3);
   });
 
-  test("INV-21 (18-d) should still be there when the user went to another page and came back, and be a text of the user as before", async ({ page }) => {
-    const question = ["confirm", "You have unsaved changes. Discard them?"];
-    await page.goto("about:blank");
-    await page.goBack();
-    await expect(page.locator("#editor")).toHaveValue(TYPED);
-    await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
-    dialogs.length = 0;
-    await dropFile(page, { name: "new.md", text: "# New\n" });
-    await expect.poll(() => dialogs).toEqual([question]);
+  for (const [way, leave] of LEAVINGS) {
+    test(`INV-22 (2), INV-21 (18-e) should make the browser ask before ${way}, and the box is empty after it`, async ({ page }) => {
+      await leave(page);
+      expect(dialogs.map(([type]) => type)).toEqual(["beforeunload"]);
+      await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
+      await page.waitForTimeout(300); // Why: Chromium puts the texts of the fields back after the page is loaded, and tells nobody.
+      await expect(page.locator("#editor")).toHaveValue("");
+    });
+  }
+
+  test("INV-22 (1) should make the browser ask also about a text typed into the box after a document was shown", async ({ page }) => {
     await page.locator("#renderLight").click();
     await expect(page.locator("#preview h1")).toHaveText("Typed by hand");
-
     await page.locator("#editor").click();
-    await page.keyboard.press("ControlOrMeta+End");
-    await page.keyboard.type(" again"); // Why: The box shows a text of the user again, which no document has.
-    await page.goto("about:blank");
-    await page.goBack();
-    await expect(page.locator("#editor")).toHaveValue(`${TYPED} again`);
-    await page.locator("#renderLight").click();
-    await expect(page.locator("#preview h1")).toHaveText("Typed by hand again");
-  });
-
-  test("INV-22 (2) should ask before the page is left", async ({ page }) => {
+    await page.keyboard.type("more");
     await page.goto("about:blank");
     expect(dialogs.map(([type]) => type)).toEqual(["beforeunload"]);
   });

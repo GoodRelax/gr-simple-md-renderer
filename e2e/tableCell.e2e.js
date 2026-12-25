@@ -78,6 +78,18 @@ test("INV-62 (8-a) should write back what the cleaning takes off a cell: a class
   await expect(page.locator("#editor")).toHaveValue(/\| <strong class="dark">word<\/strong> tailZ \| the <name> of itZ \|/);
 });
 
+test("INV-62 (8-b) should write back the tags that the browser drops when it reads a cell", async ({ page }) => {
+  await openEditMode(page, ["| A | B | C |", "| --- | --- | --- |", "| the <body> of it | a </name> and </div> | <b>x</b></b> <!DOCTYPE html> y |", ""].join("\n"));
+  for (const place of [0, 1, 2]) {
+    await cell(page, 1, place).click();
+    await expect(cell(page, 1, place)).toHaveClass(/grsmd-cell-raw/);
+    await page.keyboard.press("End");
+    await page.keyboard.type("Z");
+    await page.keyboard.press("Escape");
+  }
+  await expect(page.locator("#editor")).toHaveValue(/\| the <body> of itZ \| a <\/name> and <\/div>Z \| <b>x<\/b><\/b> <!DOCTYPE html> yZ \|/);
+});
+
 test("INV-62 should open a cell with math as its text, and open the source at the table tab", async ({ page }) => {
   await openEditMode(page, ["| A | B |", "| --- | --- |", "| $x^2$ | y |", ""].join("\n"));
   await cell(page, 1, 0).click();

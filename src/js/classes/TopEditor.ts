@@ -4,7 +4,6 @@ import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { isTextOfDocument } from "../textOwner.ts";
 import { cell, choice, row, selectCell } from "../stateTable.ts";
 import { normalizeLineEndings, errorNameForLog } from "../textTransforms.ts";
-import { startOfRun } from "../ranges.ts";
 import type { TableEntry } from "../stateTable.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import type ApplicationState from "./ApplicationState.ts";
@@ -24,8 +23,6 @@ type TopEditorHost = {
   offerBlockEdit: (event: "editorFocused" | "inputBesideEditCame", press: Press) => void;
   isEditOpen: () => boolean;
   refreshDirtyMark: () => void;
-  /** Summary: The method shall let the browser keep the text of #editor for the next time the page comes, or not (INV-21 (18)). */
-  letBrowserKeepText: (isKept: boolean) => void;
   showMarkdownView: () => void;
   toast: (message: string) => void;
 };
@@ -66,23 +63,24 @@ function changeByBrowser(command: "insertText" | "insertHTML" | "delete" | "forw
   }
 }
 
-// Why: The time of insertText grows with the square of the lines in Chromium and WebKit: 200 lines take 20 to 60 ms, 1,700 lines 1.6 to 2.2 s, 20,000 lines more than a minute.
-const TYPED_INSERT_MAX_LINES = 200;
+// Why: WebKit drops one or two line ends at the end of an insertHTML.
+const MAX_DROPPED_LINE_ENDS = 2;
 
 /**
  * Spec: INV-81 (4).
- * Summary: The function shall put a text in at the caret of the focused field by commands of the browser, which its Undo knows, and return false when the browser does not.
- * Why: insertHTML puts a text of many lines in at once. Firefox has no insertHTML in a field, and its insertText is fast.
- * Why: WebKit drops line ends at the end of an insertHTML, so they go in as typed ones.
+ * Summary: The function shall put a text in behind the text of a field, where the caret is, by commands of the browser, which its Undo knows, and return false when the browser did not put in all of it.
+ * Why: insertHTML puts all lines in at once, as one input. The time of insertText grows with the square of the lines in Chromium and WebKit, and it sends two inputs for each line. Firefox has no insertHTML in a field, and its insertText is fast.
  * @purity non-pure
  */
-function insertByBrowser(text: string): boolean {
-  if (text.split("\n", TYPED_INSERT_MAX_LINES + 1).length <= TYPED_INSERT_MAX_LINES) return changeByBrowser("insertText", text);
-  const bodyEnd = startOfRun(text, text.length, (character) => character === "\n");
-  const html = text.slice(0, bodyEnd).replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  if (!changeByBrowser("insertHTML", html)) return changeByBrowser("insertText", text);
-  const lineEnds = text.slice(bodyEnd, bodyEnd + TYPED_INSERT_MAX_LINES);
-  return lineEnds === "" || changeByBrowser("insertText", lineEnds);
+function appendByBrowser(field: HTMLTextAreaElement, text: string): boolean {
+  const whole = field.value + text;
+  if (changeByBrowser("insertHTML", text.replace(/&/g, "&amp;").replace(/</g, "&lt;"))) {
+    const missing = whole.length - field.value.length;
+    if (missing > 0 && missing <= MAX_DROPPED_LINE_ENDS) changeByBrowser("insertText", "\n".repeat(missing));
+  } else {
+    changeByBrowser("insertText", text);
+  }
+  return field.value === whole;
 }
 
 /**
@@ -185,7 +183,6 @@ export default class TopEditor {
     const next = selectCell(topEditorStateMachine[event][this._currentTopEditorState], () => isLargeBody);
     if (!next) return;
     this._currentTopEditorState = next.to;
-    this.host.letBrowserKeepText(UNRENDERED_STATES.has(next.to));
     if (event === "textTyped" || event === "historyApplied") this._isInputUnheard = false;
     const run: Record<string, () => void> = {
       writeBody: () => this._write(this.orchestrator.getBody()),
@@ -562,7 +559,7 @@ export default class TopEditor {
     const focused = document.activeElement;
     if (focused !== this.editor) this.editor.focus({ preventScroll: true });
     this.editor.setSelectionRange(value.length, value.length);
-    const isDone = document.activeElement === this.editor && insertByBrowser(added) && this.editor.value === value + added;
+    const isDone = document.activeElement === this.editor && appendByBrowser(this.editor, added);
     this.editor.setSelectionRange(selectionStart, selectionEnd);
     if (focused !== this.editor) {
       this.editor.blur();

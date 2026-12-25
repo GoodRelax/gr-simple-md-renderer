@@ -91,24 +91,31 @@ describe("UIController.receiveEarlyInput (INV-81 (4))", () => {
   });
 
   describe("a pasted text of many lines", () => {
-    const KINDS = { chromium: 0, webkit: 1, firefox: 2 };
+    // Summary: The map shall give what insertHTML of a browser puts into a field, or null for a browser that has none there.
+    const BROWSERS = {
+      chromium: (text: string) => text,
+      webkit: (text: string) => text.replace(/\n{1,2}$/, ""),
+      firefox: null,
+      other: (text: string) => text.replace(/\n+$/, ""),
+    };
     const commands: string[] = [];
 
     /**
-     * Summary: The function shall stand in for execCommand of a browser: insertHTML loses the line ends at the end in WebKit, and does nothing in Firefox.
+     * Summary: The function shall stand in for execCommand of a browser.
      * Why: jsdom has no execCommand.
      */
-    function standInFor(kind: number) {
+    function standInFor(browser: keyof typeof BROWSERS) {
       commands.length = 0;
+      const taken = BROWSERS[browser];
       Object.assign(document, {
         execCommand: (command: string, _showsUi: boolean, value: string) => {
           commands.push(command);
-          if (command === "insertHTML" && kind === KINDS.firefox) return false;
+          if (command === "insertHTML" && !taken) return false;
           const read = document.createElement("div");
           read.innerHTML = value;
-          const text = command === "insertHTML" ? (read.textContent as string) : value;
+          const text = command === "insertHTML" && taken ? taken(read.textContent as string) : value;
           const field = document.activeElement as HTMLTextAreaElement;
-          field.setRangeText(command === "insertHTML" && kind === KINDS.webkit ? text.replace(/\n+$/, "") : text, field.selectionStart, field.selectionEnd, "end");
+          field.setRangeText(text, field.selectionStart, field.selectionEnd, "end");
           field.dispatchEvent(new Event("input", { bubbles: true }));
           return true;
         },
@@ -116,15 +123,14 @@ describe("UIController.receiveEarlyInput (INV-81 (4))", () => {
     }
     afterEach(() => void Reflect.deleteProperty(document, "execCommand"));
 
-    const LINES = "<b>x</b> &lt; & a\n".repeat(300);
+    const LINES = "<b>x</b> &lt; & a\n".repeat(100);
     it.each([
-      ["chromium", LINES, ["insertHTML", "insertText"]],
+      ["chromium", LINES, ["insertHTML"]],
       ["webkit", `${LINES}\n\n`, ["insertHTML", "insertText"]],
       ["webkit", `${LINES}end`, ["insertHTML"]],
       ["firefox", LINES, ["insertHTML", "insertText"]],
-      ["chromium", "a\n".repeat(150), ["insertText"]],
-    ] as [keyof typeof KINDS, string, string[]][])("AT-FAST-76 (INV-81 (4)) should have %s put it in whole, by the command that is fast for it", async (kind, pasted, used) => {
-      standInFor(KINDS[kind]);
+    ] as [keyof typeof BROWSERS, string, string[]][])("AT-FAST-76 (INV-81 (4)) should have %s put it in whole, by the command that is fast for it", async (browser, pasted, used) => {
+      standInFor(browser);
       const { editor } = app.elements;
       editor.value = "typed";
       const setRangeText = vi.spyOn(editor, "setRangeText");
@@ -132,17 +138,18 @@ describe("UIController.receiveEarlyInput (INV-81 (4))", () => {
       await settle();
       expect(editor.value).toBe(`typed\n${pasted}`);
       expect(commands).toEqual(used);
-      expect(setRangeText).toHaveBeenCalledTimes(kind === "firefox" ? 1 : used.length); // Why: Each call is one of the stand-in, none of the page itself.
+      expect(setRangeText).toHaveBeenCalledTimes(browser === "firefox" ? 1 : used.length); // Why: Each call is one of the stand-in, none of the page itself.
     });
 
-    it("AT-FAST-77 (INV-81 (4)) should put the text in whole itself where the browser put in another one", async () => {
-      standInFor(KINDS.webkit);
+    it("AT-FAST-77 (INV-81 (4)) should put the text in whole itself where the browser put in another one, and type no long row of line ends", async () => {
+      standInFor("other");
       const { editor } = app.elements;
       editor.value = "typed";
-      const pasted = `${"a\n".repeat(300)}${"\n".repeat(300)}`;
+      const pasted = `${LINES}${"\n".repeat(300)}`;
       await app.ui.receiveEarlyInput({ kind: "paste", text: pasted });
       await settle();
       expect(editor.value).toBe(`typed\n${pasted}`);
+      expect(commands).toEqual(["insertHTML"]);
       expect(app.ui.topEditor.isChangedSinceRender()).toBe(true);
     });
   });

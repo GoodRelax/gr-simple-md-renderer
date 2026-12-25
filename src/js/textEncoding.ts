@@ -139,17 +139,15 @@ const KANA_LEADS: Readonly<Record<string, readonly number[]>> = { shift_jis: [0x
 
 /**
  * Spec: INV-89 (1).
- * Summary: The function shall put a space in the place of each byte that is not ASCII and stands between two of the same, but leave the first bytes of kana of the encoding.
+ * Summary: The function shall put a space in the place of each byte that stands between two of the same, but leave the first bytes of kana of the encoding.
  * Why: A row of dashes or dots in a Western text reads in Shift_JIS as one common kanji or one half-width katakana many times, and in EUC-JP also as one common kanji.
  * @purity pure
  */
 function withoutRows(bytes: Uint8Array, encoding: string): Uint8Array {
   const kanaLeads = KANA_LEADS[encoding];
   /** @purity pure */
-  const isLeft = (byte: number) => byte < 0x80 || kanaLeads.includes(byte);
-  /** @purity pure */
   const isInRow = (byte: number, at: number) => bytes[at - 1] === byte && bytes[at + 1] === byte;
-  return bytes.map((byte, at) => (!isLeft(byte) && isInRow(byte, at) ? 0x20 : byte));
+  return bytes.map((byte, at) => (!kanaLeads.includes(byte) && isInRow(byte, at) ? 0x20 : byte));
 }
 
 /**

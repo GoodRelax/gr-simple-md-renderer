@@ -80,7 +80,6 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
 
     mockElements = {
       editor: document.createElement("textarea"),
-      editorTextOwner: document.createElement("input"),
       fileInfo: document.createElement("div"),
       keyHint: document.createElement("div"),
       preview: document.createElement("div"),

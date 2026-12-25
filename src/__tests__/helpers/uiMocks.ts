@@ -63,7 +63,6 @@ export function createUiElements({ attach = false }: { attach?: boolean } = {}):
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string): HTMLElementTagNameMap[K] => Object.assign(document.createElement(tag), id ? { id } : {});
   const elements = {
     editor: make("textarea", "editor"),
-    editorTextOwner: make("input", "editorTextOwner"),
     fileInfo: make("div", "fileInfo"),
     keyHint: make("div", "keyHint"),
     preview: make("div", "preview"),

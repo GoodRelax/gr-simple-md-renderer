@@ -79,6 +79,7 @@
   </head>
 
   <body>
+    <form id="unkeptText" autocomplete="off" hidden></form>
     <div id="topbar">
       <div id="header-group">
         <div id="title"><a href="https://github.com/GoodRelax/gr-simple-md-renderer" target="_blank">{{TXT-1 GR Simple Markdown}}</a></div>
@@ -89,8 +90,7 @@
         </div>
       </div>
 
-      <textarea id="editor" name="editor" placeholder="{{TXT-4 Paste Markdown...}}" spellcheck="false"></textarea>
-      <input id="editorTextOwner" name="editorTextOwner" type="hidden" />
+      <textarea id="editor" placeholder="{{TXT-4 Paste Markdown...}}" spellcheck="false" autocomplete="off" form="unkeptText"></textarea>
       <div id="fileInfo"></div>
 
       <div id="controls">

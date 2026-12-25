@@ -73,7 +73,6 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
 
     mockElements = {
       editor: document.createElement("textarea"),
-      editorTextOwner: document.createElement("input"),
       fileInfo: document.createElement("div"),
       keyHint: document.createElement("div"),
       preview: document.createElement("div"),
