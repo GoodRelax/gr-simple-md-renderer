@@ -210,3 +210,41 @@ describe("MarkdownTextOps.changedRange (replace only the changed range, INV-52)"
     expect(apply(before, r)).toBe(after);
   });
 });
+
+describe("MarkdownTextOps.isMostlyReplaced (is it another document, INV-43 (6))", () => {
+  const PARTS = ["# Title", "First paragraph.", "Second paragraph.", "- one", "- two", "Last paragraph."];
+  const DOC = `${PARTS.join("\n\n")}\n`;
+
+  it.each([
+    ["the same text", DOC, DOC],
+    ["a word typed in the middle", DOC, DOC.replace("Second", "The second")],
+    ["the only line changed at one place", "One long line about a cat and a dog.", "One long line about a bird and a dog."],
+    ["the first and the last line changed", DOC, DOC.replace("# Title", "# Other").replace("Last paragraph.", "The end.")],
+    ["three of six lines replaced, with less than half of the characters", DOC, DOC.replace("First paragraph.", "A.").replace("- one", "- 1").replace("- two", "- 2")],
+    ["the lines in another order", DOC, `${[...PARTS].reverse().join("\n\n")}\n`],
+    ["every line indented", DOC, DOC.replace(/^(?=.)/gm, "    ")],
+    ["much text behind it", DOC, DOC + "More text.\n".repeat(200)],
+    ["a little less than half gone", "aaaa\nbbbbb\n", "bbbbb\n"],
+  ])("AT-TXT-17 should take it for the same document: %s", (_name, before, after) => {
+    expect(MarkdownTextOps.isMostlyReplaced(before, after)).toBe(false);
+  });
+
+  it.each([
+    ["another text", DOC, "# News\n\nNothing of the text before.\n"],
+    ["another text that is much longer", DOC, "Other words here.\n".repeat(300)],
+    ["another text that shares only short lines", "```js\nfirstCall();\n```\n\n---\n", "```js\nother(1);\n```\n\n---\n\nText\n"],
+    ["an emptied text", DOC, " \n"],
+    ["a text in the place of a blank one", " \n\n", DOC],
+    ["exactly half gone", "aaaa\nbbbb\n", "bbbb\n"],
+    ["one line kept of many equal ones", "same line\n".repeat(10), "Other text\nsame line\nother end\n"],
+  ])("AT-TXT-18 should take it for another document: %s", (_name, before, after) => {
+    expect(MarkdownTextOps.isMostlyReplaced(before, after)).toBe(true);
+  });
+
+  it("AT-TXT-19 should compare two long texts within a second", () => {
+    const long = Array.from({ length: 40000 }, (_, i) => `line ${i} of a long text`).join("\n");
+    const startedAt = performance.now();
+    expect(MarkdownTextOps.isMostlyReplaced(long, long.replaceAll("line", "row"))).toBe(true);
+    expect(performance.now() - startedAt).toBeLessThan(1000);
+  });
+});

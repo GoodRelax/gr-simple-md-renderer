@@ -125,6 +125,16 @@ export default class DocumentLifecycle {
   }
 
   /**
+   * Spec: INV-21 (19).
+   * Summary: The method shall return true for a document that came from no file and that no save has written yet.
+   * Why: A download is no such save, because nobody tells whether the user kept the file (INV-26).
+   * @purity semi-pure-mutable
+   */
+  isInNoFile(): boolean {
+    return this._session !== null && this._location === null;
+  }
+
+  /**
    * Summary: The method shall return false without a session.
    * @purity semi-pure-mutable
    */

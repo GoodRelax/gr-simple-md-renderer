@@ -422,8 +422,9 @@ export default class TopEditor {
   }
 
   /**
-   * Spec: INV-45 (7).
+   * Spec: INV-45 (7), INV-43 (6).
    * Summary: The method shall make the text of #editor the body of the same document, or throw at once and change nothing, and then go through each step also after one that threw.
+   * Summary: When the text took the place of most of the body, the method shall end the consent for the images, as for another document.
    * Why: Ruling T33: only line endings are normalized, and the mark drops here (T32).
    * Why: textRendered comes only when the body has the text, because the next commit writes over a #editor that waits for nothing.
    * Why: An error before that stops the save that asked; one after it is only logged, because the save has the text.
@@ -437,12 +438,15 @@ export default class TopEditor {
     // Why: Without a change of the user the body is the text; #editor can be behind it when a commit threw before it followed.
     const isTextTaken = this.isChangedSinceRender();
     const isTextOfBody = isTextTaken || !this._isOlderThanBody();
-    const body = normalizeLineEndings(isTextTaken ? this.text() : this.orchestrator.getBody());
+    const before = this.orchestrator.getBody();
+    const body = normalizeLineEndings(isTextTaken ? this.text() : before);
+    const isOtherText = isTextTaken && MarkdownTextOps.isMostlyReplaced(before, body);
     this.orchestrator.takeDocument(this.orchestrator.prepareDocument(body, this.orchestrator.getDocumentId()));
     if (isTextOfBody) this._textRevision = this.orchestrator.getBodyRevision();
     this._isInputUnheard = false;
     let rendering: Promise<void> = Promise.resolve();
     const errors = attemptEach([
+      () => isOtherText && this.orchestrator.resetExternalImageConsent(), // Spec: INV-43 (6).
       () => this.state.setMarkdownText(body),
       () => this._events.post("textRendered"),
       /** @purity non-pure */

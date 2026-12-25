@@ -155,14 +155,72 @@ test.describe("text typed on the start screen that is not a document yet", () =>
     });
   }
 
-  test("INV-22 (1) should make the browser ask also about a text typed into the box after a document was shown", async ({ page }) => {
-    await page.locator("#renderLight").click();
-    await expect(page.locator("#preview h1")).toHaveText("Typed by hand");
+  test("INV-22 (1) should make the browser ask also about a text typed into the box after a file was opened", async ({ page }) => {
+    isAccepted = true;
+    await dropFile(page, { name: "new.md", text: "# New\n" });
+    await expect(page.locator("#preview h1")).toHaveText("New");
     await page.locator("#editor").click();
     await page.keyboard.type("more");
     await page.goto("about:blank");
-    expect(dialogs.map(([type]) => type)).toEqual(["beforeunload"]);
+    expect(dialogs.map(([type]) => type)).toEqual(["confirm", "beforeunload"]);
   });
+});
+
+test.describe("a document that no file holds yet", () => {
+  const TEXT = "# Not in a file\n\nHello.\n";
+  const QUESTION = ["confirm", "You have unsaved changes. Discard them?"];
+  const dialogs = [];
+  let isAccepted = false;
+
+  test.beforeEach(async ({ page }) => {
+    dialogs.length = 0;
+    isAccepted = false;
+    page.on("dialog", async (dialog) => {
+      dialogs.push([dialog.type(), dialog.message()]);
+      await (isAccepted || dialog.type() === "beforeunload" ? dialog.accept() : dialog.dismiss());
+    });
+    await page.goto("/");
+    await renderMarkdown(page, TEXT);
+    await expect(page.locator("#preview h1")).toHaveText("Not in a file");
+  });
+
+  test("INV-21 (19) should ask before a dropped file or [Clear] takes its place, and keep it on Cancel", async ({ page }) => {
+    await dropFile(page, { name: "new.md", text: "# New\n" });
+    await expect.poll(() => dialogs).toEqual([QUESTION]);
+    await dropFile(page, { name: "new.py", text: "a = 1\n" });
+    await expect.poll(() => dialogs).toEqual([QUESTION, QUESTION]);
+    await page.locator("#clearBtn").click();
+    await expect.poll(() => dialogs).toEqual([QUESTION, QUESTION, QUESTION]);
+    await expect(page.locator("#preview h1")).toHaveText("Not in a file");
+    await expect(page.locator("#editor")).toHaveValue(TEXT);
+
+    isAccepted = true;
+    await dropFile(page, { name: "new.md", text: "# New\n" });
+    await expect(page.locator("#preview h1")).toHaveText("New");
+    await page.locator("#clearBtn").click();
+    await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
+    expect(dialogs).toHaveLength(4);
+  });
+
+  test("INV-21 (19) should still ask after a change of a block was taken back, when the mark is down", async ({ page }) => {
+    await page.locator("#editBtn").click();
+    await expect(page.locator("#paletteStatus")).toHaveText("untitled.md - not saved");
+    await page.locator("#preview p").click();
+    await page.keyboard.type("More. ");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#paletteStatus")).toHaveText("untitled.md * unsaved");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(page.locator("#paletteStatus")).toHaveText("untitled.md - not saved");
+    await dropFile(page, { name: "new.md", text: "# New\n" });
+    await expect.poll(() => dialogs).toEqual([QUESTION]);
+  });
+
+  for (const [way, leave] of LEAVINGS) {
+    test(`INV-22 (3) should make the browser ask before ${way}`, async ({ page }) => {
+      await leave(page);
+      expect(dialogs.map(([type]) => type)).toEqual(["beforeunload"]);
+    });
+  }
 });
 
 // Spec: 5.13.

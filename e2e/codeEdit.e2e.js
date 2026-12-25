@@ -1,4 +1,4 @@
-import { test, expect, dropFile, renderMarkdown } from "./fixtures.js";
+import { test, expect, dropFile, renderMarkdown, discardShownText } from "./fixtures.js";
 import { installFakeFiles, pickFile } from "./fakeFiles.js";
 
 // Spec: SC-27, INV-89, INV-90, INV-140.
@@ -58,6 +58,7 @@ test("INV-89 (1)(2)(5) should show the encoding and the first lines of a Shift_J
 });
 
 test("INV-140 (2) should name the open dialog and its encoding by the texts of the app over a document that has the same ids, and then show the file", async ({ page }) => {
+  discardShownText(page);
   await page.goto("/");
   await renderMarkdown(page, '<input id="codeOpenTitle" value="other"> <input id="codeOpenEncoding"> <p id="codeEditBody">of the document</p>\n');
   await dropBytes(page, "old.py", SJIS_BYTES);

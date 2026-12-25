@@ -1,4 +1,4 @@
-import { test, expect, renderMarkdown, dropFile, afterFullRender, fireClipboardEvent } from "./fixtures.js";
+import { test, expect, renderMarkdown, dropFile, afterFullRender, fireClipboardEvent, discardShownText } from "./fixtures.js";
 
 // Spec: PRT-X16, 5.8.1.
 // Why: style.css colors the code with Primer prettylights, because no highlight.js theme CSS is bundled.
@@ -335,6 +335,7 @@ test.describe("the OS color scheme is dark", () => {
   test.use({ colorScheme: "dark" });
 
   test("INV-12 should show the dark colors at the first load, and bring them back at Clear after a light render", async ({ page }) => {
+    discardShownText(page);
     await page.goto("/");
     await expect(page.locator("body")).toHaveClass(/\bdark\b/);
     await renderMarkdown(page, "# Light\n");

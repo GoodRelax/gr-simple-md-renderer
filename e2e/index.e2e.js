@@ -1,5 +1,5 @@
 import { CONFIG } from "../src/js/config.ts";
-import { test, expect, dropFile, renderMarkdown, settled, drawAllDiagrams } from "./fixtures.js";
+import { test, expect, dropFile, renderMarkdown, settled, drawAllDiagrams, discardShownText } from "./fixtures.js";
 
 // Spec: INV-77, INV-78.
 // Why: The full render used to put the view back where it was when the render began, which lost a jump made while the diagrams were still drawn.
@@ -125,6 +125,7 @@ test("INV-77 (4), INV-30, INV-46 should apply a block edit at a press on an entr
 });
 
 test("INV-77 (5)(6) should show dark colors, print nothing, and go off after Clear", async ({ page }) => {
+  discardShownText(page);
   await renderMarkdown(page, sections(3));
   await settled(page);
   await page.keyboard.press("d");
