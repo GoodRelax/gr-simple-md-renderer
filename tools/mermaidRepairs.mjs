@@ -50,10 +50,10 @@ const REPAIRS = [
   {
     // Why: Every kind of diagram lays out its labels with this function (layoutLabel), but for the lines of code of an eventmodeling diagram (layoutLiteralLine), whose words are measured and so counted below. Signs that are not drawn (**, <b>) take time too, so the label counts as it is written.
     file: "core/dist/text/label.js",
-    name: "countText",
+    name: "countText, startLabel",
     // Why: At each soft hyphen, mermaid joins all that is left of the word: without the count, a label of 4,900 characters took 2.5 s in the rows of a packet diagram (Safari).
     texts: [
-      ["    const metrics = measurer.metrics(font);\n", "    countText(raw); const metrics = measurer.metrics(font);\n"],
+      ["    const metrics = measurer.metrics(font);\n", "    font = startLabel(raw, font); const metrics = measurer.metrics(font);\n"],
       ["        const part = parts[p];\n", "        const part = parts[p]; countText(rest, 0.1);\n"],
     ],
   },

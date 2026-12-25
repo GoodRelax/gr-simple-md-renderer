@@ -307,7 +307,7 @@ test.describe("5.28 (6)(7): errors", () => {
   test("5.28 (2) should draw, or refuse, within seconds diagrams in which many parts repeat a long name", async ({ context, page }) => {
     await openPage(context, page);
     const rows = (count, make, between = "\n") => Array.from({ length: count }, (_, i) => make(i)).join(between);
-    const [name, signs] = ["a".repeat(20_000), "&".repeat(20_000)];
+    const [name, signs] = ["a".repeat(22_000), "&".repeat(22_000)];
     const folded = `json\n{"k": {"${name}": [${rows(2000, () => "[1]", ", ")}]}}\nk@{ view: collapsed }`;
     const tooLong = [
       `json\n{"${name}": [${rows(2000, () => "[1]", ", ")}]}`,

@@ -397,10 +397,12 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     characters that many parts repeat is drawn or refused within a second
     too: ids of more than 1,000 characters are shortened. A diagram that lays
     out more than 450,000 characters, for example one long label on hundreds
-    of edges, or has a label of more than 4,000 characters, says that it has
-    too much text. A YAML diagram shows
-    its aliases (`*name`) without lines to what they name, and very large
-    shapes of the hand-drawn look have plain outlines.
+    of edges, says that it has too much text, and one with a label of more
+    than 20,000 characters says that the label is too long. Labels that
+    change between rare scripts from letter to letter count more. Letters are
+    at most 100 px large, and a line with very many fine dashes is drawn plain.
+    A YAML diagram shows its aliases (`*name`) without lines to what they
+    name, and very large shapes of the hand-drawn look have plain outlines.
   - Code colors are finer in some languages, for example calls in Python
     and options of shell commands. The 36 languages stay the same.
   - `npm audit`: 1 critical and 3 high findings are gone (vite, es-toolkit,

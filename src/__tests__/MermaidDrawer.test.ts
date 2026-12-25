@@ -8,8 +8,9 @@ import MermaidDrawer, { preparedSource } from "../js/classes/MermaidDrawer.ts";
 import { CONFIG } from "../js/config.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import { SLOW_DIAGRAM_LIMITS, filledWidthPlusHeight, isSlowJson, isSlowYaml, resetSpent } from "../js/lazy/mermaidLimits.ts";
+import { LONGEST_LABEL } from "../js/mermaidRepairs.ts";
 import { MERMAID_CONFIG, openMermaid } from "../js/lazy/openMermaid.ts";
-import { DRAWING_OPTIONS, DRAWN, LONG_IDS, LONG_LABELS, LONG_NAMES, ORDINARY, REFUSED, composeOf, inTurn, lanesOf, many, sketched, vennOf } from "./helpers/limitedDiagrams.ts";
+import { DRAWING_OPTIONS, DRAWN, LONG_IDS, LONG_LABELS, LONG_NAMES, ORDINARY, REFUSED, TOO_LONG_LABELS, composeOf, inTurn, lanesOf, many, oneLabel, sketched, vennOf } from "./helpers/limitedDiagrams.ts";
 import type NearView from "../js/classes/NearView.ts";
 import type { Drawing, MermaidLibrary } from "../js/libraryPorts.ts";
 
@@ -25,6 +26,8 @@ const returning = (svg: string): MermaidLibrary => ({
 });
 const TOO_LONG_PICTURE = "The rendered SVG is longer than the limit of 4000000 characters.";
 const TOO_MUCH_TEXT = "This diagram has too much text to draw.";
+const TOO_LONG_LABEL = "A label of this diagram is longer than the limit of 20000 characters.";
+const WIDE_NODE = `flowchart LR\n  A["${"m".repeat(2000)}"]`; // Why: At 100 px it is wider than the length that hand-drawn shapes may take.
 const KINDS = [
   "flowchart LR\n  A[one] -- text --> B{two}\n  subgraph S\n    C((c))\n  end\n  B -.-> C\n  style A fill:#f00",
   "sequenceDiagram\n  participant A\n  actor B\n  A->>B: hi\n  loop x\n    B-->>A: yes\n  end\n  Note over A,B: note",
@@ -226,7 +229,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
       reason = (error as Error).message;
     }
     expect(performance.now() - start).toBeLessThan(1000);
-    expect(["", TOO_LONG_PICTURE, TOO_MUCH_TEXT]).toContain(reason);
+    expect(["", TOO_LONG_PICTURE, TOO_MUCH_TEXT, TOO_LONG_LABEL]).toContain(reason);
   });
 
   it.each(LONG_LABELS)("AT-MMF-41 (5.28) should refuse in a second a diagram that lays out too much text: %s", (_name, source) => {
@@ -235,21 +238,127 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     expect(performance.now() - start).toBeLessThan(1000);
   });
 
+  it("AT-MMF-54 (5.28) should count a part of a text more than its letters, and yet more after many parts of the same text, but not after those of other texts", () => {
+    const partsOf = (texts: number, parts: number) => () => {
+      const { tree } = treeWriter();
+      resetSpent();
+      for (const _ of Array(texts)) {
+        const text = tree.append(tree.root, "text");
+        for (const _part of Array(parts)) tree.appendText(tree.append(text, "tspan"), "a");
+      }
+    };
+    expect(partsOf(100, 100)).not.toThrow();
+    expect(partsOf(70_000, 1)).toThrow(TOO_MUCH_TEXT);
+    expect(partsOf(1, 5000)).toThrow(TOO_MUCH_TEXT);
+    resetSpent();
+  });
+
   it("AT-MMF-42 (5.28) should count the text of all diagrams of one drawing, and begin anew with the next one", () => {
     const labels = (count: number) => `flowchart LR\n${many(count, (i) => ` a${i}["${"d ".repeat(1900)}"]`, "\n")}`;
     for (const _ of Array(20)) expect(real.renderSync(labels(8), DRAWING_OPTIONS).svg).toContain("<svg");
     const edges = (count: number) => `flowchart LR\n a -->|"${"d ".repeat(500)}"| ${many(count, (i) => `a${i}`, " & ")}`;
-    expect(real.renderSync(edges(250), DRAWING_OPTIONS).svg).toContain("<svg");
+    expect(real.renderSync(edges(150), DRAWING_OPTIONS).svg).toContain("<svg");
     expect(() => real.renderSync(inTurn(4, () => edges(120)), DRAWING_OPTIONS)).toThrow(TOO_MUCH_TEXT);
   });
 
-  it("AT-MMF-43 (5.28) should draw a label of 4,000 characters", () => {
-    for (const label of ["words ".repeat(666), "d".repeat(4000)]) expect(real.renderSync(`flowchart LR\n a["${label}"]`, DRAWING_OPTIONS).svg).toContain("<svg");
+  it("AT-MMF-43 (5.28) should draw a label of 20,000 characters", () => {
+    const labels = [oneLabel("words ", LONGEST_LABEL), oneLabel("a line of a note<br/>", LONGEST_LABEL), oneLabel("\u3042\u3001", LONGEST_LABEL), oneLabel("d", LONGEST_LABEL / 2)]; // Why: One word of that length counts more than a drawing may have.
+    for (const source of labels) expect(real.renderSync(source, DRAWING_OPTIONS).svg).toContain("<svg");
   });
 
-  it("AT-MMF-44 (5.28) should count the names, the numbers and the texts of a picture while mermaid writes it", () => {
-    expect(() => real.renderSync(`flowchart LR\n a -->|"\`${"d\n".repeat(240)}\`"| ${many(499, (i) => `a${i}`, " & ")}`, DRAWING_OPTIONS)).toThrow(TOO_LONG_PICTURE);
+  it.each(TOO_LONG_LABELS)("AT-MMF-53 (5.28) should refuse a label that is too long, and say so: %s", (_name, source) => {
+    expect(() => real.renderSync(source, DRAWING_OPTIONS)).toThrow(TOO_LONG_LABEL);
   });
+
+  it.each([
+    ["linkStyle", "flowchart LR\n a --> b\n linkStyle 0 @"],
+    ["linkStyle default", "flowchart LR\n a --> b\n linkStyle default @"],
+    ["style", "flowchart LR\n a --> b\n style a @"],
+    ["classDef", "flowchart LR\n a:::k --> b\n classDef k @"],
+    ["classDef default", "flowchart LR\n a --> b\n classDef default @"],
+    ["the style of a group", "flowchart LR\n subgraph s\n a\n end\n style s @"],
+    ["a class of a state", "stateDiagram-v2\n A --> B\n classDef k @\n class A k"],
+    ["the style of a block", "block-beta\n a b\n style a @"],
+    ["the style of a value", 'json\n{"a": 1}\nstyle a @'],
+    ["a diagram in a diagram", "flowchart LR\n  mermaid X {\n    flowchart LR\n    a --> b\n    classDef default @\n  }"],
+  ])("AT-MMF-48 (5.28) should leave out more dashes than the limit and make letters smaller that are too large, wherever a text writes them: %s", (_name, source) => {
+    const draw = (style: string) => real.renderSync(source.replace("@", style), DRAWING_OPTIONS).svg;
+    expect(draw("stroke-dasharray:7 0.5")).toContain('stroke-dasharray="7 0.5"');
+    expect(draw("stroke-dasharray:0.00001 0.00001")).not.toContain("0.00001");
+    expect(draw("font-size:5000px,stroke:#123456")).toContain("#123456");
+    expect(draw("font-size:5000px,stroke:#123456")).not.toContain("5000px");
+  });
+
+  it.each([
+    ["the theme", { themeVariables: { fontSize: "5000px" } }, "flowchart LR\n a[one] --> b[two]"],
+    ["a setting of a kind", { sequence: { messageFontSize: 5000, actorFontSize: 5000 } }, "sequenceDiagram\n A->>B: x"],
+  ])("AT-MMF-49 (5.28) should draw letters of 100 px at most, in boxes that fit them, when %s asks for more", (_name, config, body) => {
+    const draw = (settings: object) => real.renderSync(`%%{init: ${JSON.stringify(settings)}}%%\n${body}`, DRAWING_OPTIONS).svg;
+    const sizes = [...draw(config).matchAll(/font-size="([\d.]+)/g)].map(([, size]) => Number(size));
+    expect(Math.max(...sizes)).toBe(100);
+    if ("themeVariables" in config) expect(draw(config)).toBe(draw({ themeVariables: { fontSize: "100px" } }));
+  });
+
+  it.each<[string, "line" | "path" | "rect" | "circle" | "polygon", (length: number) => Record<string, unknown>]>([
+    ["a line", "line", (length) => ({ x1: 10, y1: 5, x2: 10 + length, y2: 5 })],
+    ["a path", "path", (length) => ({ d: `M9,9 L9,19 H${length - 1}` })],
+    ["a box", "rect", (length) => ({ width: length / 4, height: length / 4, fill: "none" })],
+    ["a circle", "circle", (length) => ({ r: length / 8 })],
+    ["a polygon", "polygon", (length) => ({ points: [0, 0, length / 4, length / 4] })],
+  ])("AT-MMF-52 (5.28) should draw %s plain when its dashes go over the limit, and still count those of the next ones", (_name, tag, shapeOf) => {
+    const { tree } = treeWriter();
+    const dashesOf = (length: number) => tree.getAttr(tree.append(tree.root, tag, { ...shapeOf(length), "stroke-dasharray": "1 1" } as never), "stroke-dasharray");
+    const most = SLOW_DIAGRAM_LIMITS.dashesOfLine * 2; // Why: The pattern has one dash for each 2 px.
+    const linesThatFit = 10;
+    resetSpent();
+    expect(most).toBe(20_000);
+    expect([dashesOf(most + 40), ...Array.from({ length: linesThatFit - 1 }, () => dashesOf(most))]).toEqual([undefined, ...Array(linesThatFit - 1).fill("1 1")]);
+    expect([dashesOf(most / 2), dashesOf(most / 2 + 40), dashesOf(most / 2), dashesOf(40)]).toEqual(["1 1", undefined, "1 1", undefined]);
+    resetSpent();
+    expect(dashesOf(40)).toBe("1 1");
+  });
+
+  it("AT-MMF-50 (5.28) should take a size that is a share of the letters around it from those letters", () => {
+    const { tree } = treeWriter();
+    const group = tree.append(tree.root, "g", { "font-size": "60px" as never });
+    const sizeOf = (size: string) => tree.getAttr(tree.append(tree.append(group, "g", {}), "text", { "font-size": size as never }), "font-size");
+    expect([sizeOf("1.5em"), sizeOf("2em"), sizeOf("larger")]).toEqual(["1.5em", "100", "larger"]);
+  });
+
+  it("AT-MMF-51 (5.28) should refuse a diagram whose letters change between rare scripts, and draw one in ordinary scripts or in one rare script", () => {
+    const lines = (letters: string) => `flowchart LR\n a -->|"${letters}"| ${many(100, (i) => `b${i}`, " & ")}`;
+    const [balinese, chakma, ordinary] = ["\u1b05", "\u{11103}", "\u0e01\u0634\u5b57\u05d0\u0905"];
+    expect(() => real.renderSync(lines((balinese + chakma).repeat(15)), DRAWING_OPTIONS)).toThrow(TOO_MUCH_TEXT);
+    const { tree } = treeWriter();
+    resetSpent();
+    expect(() => tree.appendText(tree.append(tree.root, "text"), (balinese + chakma).repeat(160))).toThrow(TOO_MUCH_TEXT);
+    for (const letters of [ordinary.repeat(6), balinese.repeat(30)]) expect(real.renderSync(lines(letters), DRAWING_OPTIONS).svg).toContain("<svg");
+  });
+
+  it("AT-MMF-47 (5.28) should count the letters that are drawn, long words more, and not those of a description", () => {
+    const { tree } = treeWriter();
+    const textOf = (tag: "text" | "desc", text: string, count: number) => () => {
+      resetSpent();
+      for (const _ of Array(count)) tree.appendText(tree.append(tree.root, tag), text);
+    };
+    const [words, word] = ["ab ".repeat(1000), "a".repeat(3000)];
+    expect(textOf("text", words, 290)).not.toThrow();
+    expect(textOf("text", words, 310)).toThrow(TOO_MUCH_TEXT);
+    expect(textOf("text", word, 38)).not.toThrow();
+    expect(textOf("text", word, 40)).toThrow(TOO_MUCH_TEXT);
+    expect(textOf("desc", word.repeat(3), 400)).not.toThrow();
+    resetSpent();
+  });
+
+  it("AT-MMF-44 (5.28) should count the texts of a picture, those of a description too, while mermaid writes it", () => {
+    const { tree } = treeWriter();
+    resetSpent();
+    expect(() => tree.appendText(tree.append(tree.root, "desc"), "a".repeat(4_000_000))).toThrow(TOO_LONG_PICTURE);
+    resetSpent();
+  });
+
+  /** Summary: The function shall put an element of this length into a picture. */
+  const fill = (tree: ReturnType<typeof treeWriter>["tree"], length: number) => void tree.append(tree.root, "rect", { class: "a".repeat(length - '<rect class=""/>'.length) });
 
   it.each<[string, "polygon" | "rect", Record<string, unknown>, string]>([
     ["a list of points", "polygon", { points: [1, 20, 3.5, 4] }, '<polygon points="1,20 3.5,4"/>'],
@@ -259,7 +368,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     const drawWithRoom = (room: number) => {
       const { tree } = treeWriter();
       resetSpent();
-      tree.appendText(tree.append(tree.root, "text"), "a".repeat(4_000_000 - "<text/>".length - room));
+      fill(tree, 4_000_000 - room);
       tree.append(tree.root, tag, attributes as Parameters<typeof tree.append>[2]);
     };
     expect(() => drawWithRoom(written.length)).not.toThrow();
@@ -272,11 +381,13 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     resetSpent();
     const parent = tag === "text" ? tree.root : tree.append(tree.root, "text");
     const putAndTakeOut = () => {
-      const part = tree.append(parent, tag);
-      tree.appendText(part, "a".repeat(1_500_000));
+      const part = tree.append(parent, tag, { class: "a".repeat(1_500_000) });
+      tree.appendText(part, "a & b");
       tree.remove(part);
     };
     expect(() => Array.from({ length: 5 }, putAndTakeOut)).not.toThrow();
+    const kept = tag === "text" ? "" : "<text/>";
+    expect(() => fill(tree, 4_000_000 - kept.length)).not.toThrow();
     resetSpent();
   });
 
@@ -342,7 +453,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     const pathsOf = async (config: object, text = "flowchart LR\n  A --> B") => (await draw(open(real), sketched(config, text))).content?.querySelectorAll(".node path").length as number;
     expect(await pathsOf({ look: "classic" })).toBe(0);
     expect(await pathsOf({})).toBeGreaterThan(0);
-    expect(await pathsOf({ themeVariables: { fontSize: `${SLOW_DIAGRAM_LIMITS.handDrawnPx}px` } })).toBe(0);
+    expect(await pathsOf({ themeVariables: { fontSize: "100px" } }, WIDE_NODE)).toBe(0);
   });
 
   it.each([
@@ -359,7 +470,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     const ordinary = sketched({}, "flowchart LR\n  A --> B");
     const before = await strokesOf(ordinary);
     expect(before).toBeGreaterThan(0);
-    await draw(drawer, sketched({ themeVariables: { fontSize: `${SLOW_DIAGRAM_LIMITS.handDrawnPx}px` } }, "flowchart LR\n  A --> B"));
+    await draw(drawer, sketched({ themeVariables: { fontSize: "100px" } }, WIDE_NODE));
     expect(await strokesOf(ordinary)).toBe(before);
   });
 

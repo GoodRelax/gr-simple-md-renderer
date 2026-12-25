@@ -9,6 +9,7 @@ import { LONGEST_LABEL, MOST_TEXT, countText, resetText, shortId } from "../js/m
 import { REPAIRED_FILES, mermaidRepairs, repaired } from "../../tools/mermaidRepairs.mjs";
 
 const TOO_MUCH_TEXT = "This diagram has too much text to draw.";
+const TOO_LONG_LABEL = `A label of this diagram is longer than the limit of ${LONGEST_LABEL} characters.`;
 const FONT = { family: "a", size: 10, weight: 400 };
 const PLAIN_MEASURER = { id: "x", width: (text: string) => text.length, metrics: () => ({ ascent: 1, descent: 1, lineHeight: 2 }) };
 const PACKAGES = resolve(import.meta.dirname, "../../node_modules");
@@ -54,8 +55,18 @@ describe("AT-MRP the repairs of mermaid (5.28.2 (2), INV-135 (2))", () => {
     expect(() => measurer.width("a".repeat(4), FONT, 0)).toThrow(TOO_MUCH_TEXT);
     resetText();
     expect(() => countText("a".repeat(LONGEST_LABEL))).not.toThrow();
-    expect(() => countText("a".repeat(LONGEST_LABEL + 1))).toThrow(TOO_MUCH_TEXT);
-    expect(() => measurer.width("a".repeat(LONGEST_LABEL + 1), FONT, 0)).toThrow(TOO_MUCH_TEXT);
+    expect(() => countText("a".repeat(LONGEST_LABEL + 1))).toThrow(TOO_LONG_LABEL);
+    expect(() => measurer.width("a".repeat(LONGEST_LABEL + 1), FONT, 0)).toThrow(TOO_LONG_LABEL);
+  });
+
+  it("AT-MRP-08 should measure large letters as 100 px, and count a measured text that changes between rare scripts", () => {
+    const sizes: number[] = [];
+    const measurer = countingMeasurer({ ...PLAIN_MEASURER, width: (text, { size }) => sizes.push(size) && text.length, metrics: ({ size }) => ({ ascent: size, descent: 1, lineHeight: 2 }) });
+    resetText();
+    measurer.width("abc", { ...FONT, size: 500 }, 0);
+    expect([...sizes, measurer.metrics({ ...FONT, size: 500 }).ascent]).toEqual([100, 100]);
+    expect(() => measurer.width("\u1b05\u{11103}".repeat(160), FONT, 0)).toThrow(TOO_MUCH_TEXT);
+    resetText();
   });
 
   it.each([
@@ -83,7 +94,7 @@ describe("AT-MRP the repairs of mermaid (5.28.2 (2), INV-135 (2))", () => {
   it.each(REPAIRED_FILES)("AT-MRP-05 should find every text to change in the installed %s, and stop when one is gone", (file) => {
     const code = readPackage(file);
     const whole = repaired(code, `/node_modules/${file}`, () => "x");
-    expect(whole).toMatch(/^import \{ (?:shortId|countText|countingMeasurer) \} from "x"; /);
+    expect(whole).toMatch(/^import \{ (?:shortId|countText, startLabel|countingMeasurer) \} from "x"; /);
     expect(whole?.split("\n")).toHaveLength(code.split("\n").length);
     expect(() => repaired(whole as string, `/node_modules/${file}`, () => "x")).toThrow(/^mermaid-repairs: .* does not hold this text once/);
   });

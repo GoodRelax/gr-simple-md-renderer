@@ -1,4 +1,5 @@
 import { SLOW_DIAGRAM_LIMITS } from "../../js/lazy/mermaidLimits.ts";
+import { LONGEST_LABEL } from "../../js/mermaidRepairs.ts";
 
 // Spec: 5.28 (2), INV-135 (2).
 // Why: The unit tests ask what happens to these texts, and the timed test (GRSMD_PERF=1) how long it takes.
@@ -49,7 +50,7 @@ export const LONG_NAMES: [string, string][] = [
 /** Summary: The function shall return a flowchart in which this many edges have the same label. */
 const labelled = (label: string, count = 499, kind = "flowchart LR") => `${kind}\n a -->|"${label}"| ${many(count, (i) => `a${i}`, " & ")}`;
 const labelOf = (piece: string) => piece.repeat(Math.floor(3900 / piece.length));
-/** Summary: The list shall hold texts that lay out or measure far more characters than they hold, with labels that are not too long alone, and one that is; without the count each took more than a second, in Node or in a browser. */
+/** Summary: The list shall hold texts that lay out or measure far more characters than they hold, with labels that are not too long alone; without the count each took more than a second, in Node or in a browser. */
 export const LONG_LABELS: [string, string][] = [
   ["a label of many lines on 499 edges", labelled(`\`${labelOf("d\n")}\``)],
   ["a label of bold words on 499 edges", labelled(`\`${labelOf("**d** ")}\``)],
@@ -58,7 +59,16 @@ export const LONG_LABELS: [string, string][] = [
   ["a label of bold words on 499 edges of an agentflow", labelled(`\`${labelOf("**d** ")}\``, 499, "agentflow-beta")],
   ["a label of soft hyphens on 5 edges", labelled("d\u00ad".repeat(2000), 5)],
   ["a long path to the rows of a list", `json\n{"${labelOf("k")}": [${many(2000, () => "[1]", ", ")}]}`],
-  ["one label of 4,001 characters", labelled("d".repeat(4001), 1)],
+];
+
+/** Summary: The function shall return a label of whole pieces that is at most this long, in a diagram of two boxes. */
+export const oneLabel = (piece: string, length: number) => labelled(piece.repeat(Math.floor(length / piece.length)), 1);
+/** Summary: The list shall hold texts with one label above the limit, whose words and lines are short. */
+export const TOO_LONG_LABELS: [string, string][] = [
+  ["words", oneLabel("words ", LONGEST_LABEL + 6)],
+  ["lines", oneLabel("line<br/>", LONGEST_LABEL + 9)],
+  ["bold words", labelled(`\`${"**d** ".repeat(LONGEST_LABEL / 6 + 1)}\``, 1)],
+  ["a note", `sequenceDiagram\n A->>B: x\n Note over A: ${"words ".repeat(LONGEST_LABEL / 6 + 1)}`],
 ];
 
 const LONG_KEY = `${"k".repeat(1500)}`;
@@ -109,7 +119,7 @@ export const DRAWN: [string, string][] = [
   ["ten aliases of ten objects", `yaml\n${many(10, (i) => `a${i}: &a${i} {k: 1}`, "\n")}\n${many(10, (i) => `r${i}: *a${i}`, "\n")}`],
   ["aliases of aliases", nestedAliases(12)],
   ["a hand-drawn shape of a million px", sketched({ c4: { width: 1_000_000 } }, 'C4Context\n  Person(a, "A")')],
-  ["hand-drawn texts of 100,000 px", sketched({ themeVariables: { fontSize: "100000px" } }, "flowchart LR\n  A --> B")],
+  ["hand-drawn texts that ask for 100,000 px", sketched({ themeVariables: { fontSize: "100000px" } }, "flowchart LR\n  A --> B")],
 ];
 
 const chain = (count: number, line: (i: number) => string, head: string) => `${head}\n${many(count, line, "\n")}`;
