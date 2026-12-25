@@ -803,7 +803,7 @@ export default class TableCellEditor {
     const tree = snapshotNodes(holder, { links: map, marks: this._marks, fillers: this._fillers });
     const runs = InlineRuns.fromNodes(tree, linkInfo, this._colors());
     const normalForm = InlineRuns.serialize(runs, this._serializeOptions());
-    // Spec: INV-62 (8-a).
+    // Spec: INV-62 (8).
     // Why: The cleaning takes classes, handlers and elements off the source, so they are looked for in the HTML before it, and nothing that the source has is lost without a word.
     const [written, rewritten] = [raw, normalForm].map((text) => this.renderer.uncleanedInlineHtml(text, links));
     if (written === null || rewritten === null) return null;

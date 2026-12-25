@@ -221,7 +221,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   }
 
   /**
-   * Spec: INV-62 (8-a).
+   * Spec: INV-62 (8).
    * Summary: The method shall return the HTML of one table cell's text before it is cleaned, or null when the text cannot be read.
    * Why: It shows what the cleaning takes out of the source; the caller reads it in an inert template and puts it nowhere else.
    * @purity semi-pure-immutable
