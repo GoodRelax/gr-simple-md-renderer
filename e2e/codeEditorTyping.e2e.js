@@ -1382,7 +1382,8 @@ function boxOf({ width, height, pixels }, isInside) {
 }
 
 const MANY_LINES = Array.from({ length: 30000 }, (_, i) => `x${i} = 1;`);
-const FAR_LINES = [100, 15000, 29990];
+// Why: At the CSS zoom of 1.5 below, the view reaches under the edge of the window, and the last 10 lines stay there however far one scrolls.
+const FAR_LINES = [100, 15000, 29950];
 const FAR_PLACES = [1000, 30000, 60000, 95000];
 const FIND = (index) => `QQ${index}QQ`;
 
@@ -1413,6 +1414,8 @@ for (const [label, text, places] of [
       const box = boxOf(await screen(page), isSelection);
       await probe(page, "showSelectionOnly", false);
       expect(box, `the selection of match ${index}`).not.toBeNull();
+      // Why: A mark cut by the edge of the screen would pass the lines below by a rim of it.
+      expect(mark.bottom - mark.top, `the height of the mark of match ${index}`).toBeGreaterThan(12);
       expect([Math.abs(mark.left - box.left) <= 2, Math.abs(mark.right - box.right) <= 2, mark.top >= box.top - 1, mark.bottom <= box.bottom + 1], `match ${index}: ${JSON.stringify({ mark, box })}`).toEqual([true, true, true, true]);
     };
     for (const index of places.keys()) {
