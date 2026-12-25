@@ -121,13 +121,27 @@ function unreadableCount(text: string, encoding: string): number {
 }
 
 /**
- * Summary: The function shall count the characters that show that a text surely is in the encoding: any that is not ASCII for UTF-8, and kana for Shift_JIS and EUC-JP.
- * Why: Western bytes hardly ever make a sequence of UTF-8, and in the Japanese encodings they make rare kanji but no kana.
+ * Spec: INV-89 (1).
+ * Summary: The function shall return the pattern of what shows that a text surely is Japanese: kana, common kanji (JIS level 1; two or more in a row for Shift_JIS), and three or more half-width katakana in a row.
+ * Why: In Shift_JIS the accented small letters of Western text make rare kanji (JIS level 2), and a quotation mark with the byte after it makes one common kanji. In EUC-JP small letters never make a common kanji. Capitals with accents make half-width katakana, seldom three in a row.
+ * Why: Rows 16 to 47 of EUC-JP are the kanji of level 1, so no list of them is bundled (NE-24).
+ * @purity pure
+ */
+function japaneseSigns(encoding: string): RegExp {
+  const rows = bytePairs(indexRange(0xb0, 0xd0), indexRange(0xa1, 0xff)).flat();
+  const commonKanji = decodeAs(Uint8Array.from(rows), "euc-jp").replace(/[^\u4e00-\u9fff]/g, "");
+  const shortestRun = encoding === "euc-jp" ? 1 : 2;
+  return new RegExp(`[\\u3041-\\u30ff]|[${commonKanji}]{${shortestRun},}|[\\uff61-\\uff9f]{3,}`, "g");
+}
+
+/**
+ * Summary: The function shall count the characters that show that a text surely is in the encoding: any that is not ASCII for UTF-8, and those of japaneseSigns for Shift_JIS and EUC-JP.
+ * Why: Western bytes hardly ever make a sequence of UTF-8.
  * @purity pure
  */
 function signCount(text: string, encoding: string): number {
-  const signs = isJapanese(encoding) ? /[\u3041-\u30ff]/g : /[^\u0000-\u007f\ufffd]/g;
-  return (text.match(signs) ?? []).length;
+  const signs = isJapanese(encoding) ? japaneseSigns(encoding) : /[^\u0000-\u007f\ufffd]/g;
+  return (text.match(signs) ?? []).reduce((count, run) => count + run.length, 0);
 }
 
 /**

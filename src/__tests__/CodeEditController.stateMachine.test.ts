@@ -49,6 +49,7 @@ let host: {
   confirmOverwrite: Mock<() => Promise<boolean>>;
   confirmLossyWrite: Mock<() => boolean>;
   codeFileSaved: Mock;
+  codeLanguageChanged: Mock;
   reopenAsMarkdown: Mock<() => Promise<void>>;
   codeEditModeChanged: Mock;
   showCodeText: Mock;
@@ -66,6 +67,7 @@ function makeController({ withFactory = true } = {}) {
     confirmOverwrite: vi.fn(async () => true),
     confirmLossyWrite: vi.fn(() => true),
     codeFileSaved: vi.fn(),
+    codeLanguageChanged: vi.fn(),
     reopenAsMarkdown: vi.fn(async () => {}),
     codeEditModeChanged: vi.fn(),
     showCodeText: vi.fn(),

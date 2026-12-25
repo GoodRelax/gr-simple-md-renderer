@@ -52,6 +52,18 @@ function characterBeside(text: string, caret: number, command: "delete" | "forwa
 }
 
 /**
+ * Summary: The function shall change the text at the caret of the focused field by a command of the browser, which its Undo knows, and return false when the browser does not.
+ * @purity non-pure
+ */
+function changeByBrowser(command: "insertText" | "delete" | "forwardDelete", value: string): boolean {
+  try {
+    return typeof document.execCommand === "function" && document.execCommand(command, false, value);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Summary: The function shall return where a place in a text is after a change of the text: moved with what stands behind the change, and at most at the end of the new text inside it.
  * @purity pure
  */
@@ -325,14 +337,8 @@ export default class TopEditor {
     const isSelected = this.editor.selectionStart !== this.editor.selectionEnd;
     const deletion = e.inputType.startsWith("delete") ? DELETIONS[isSelected ? "deleteContentBackward" : e.inputType] : undefined;
     if (text === "" && !deletion) return;
-    const [command, value] = deletion ? [deletion, ""] : ["insertText", text];
-    let isDone = false;
-    try {
-      isDone = typeof document.execCommand === "function" && document.execCommand(command, false, value);
-    } catch {
-      // Why: Refused, so it is done below.
-    }
-    if (isDone) return;
+    const value = deletion ? "" : text;
+    if (changeByBrowser(deletion ?? "insertText", value)) return;
     const { selectionStart, selectionEnd } = this.editor;
     const [from, to] = deletion && !isSelected ? characterBeside(this.editor.value, selectionStart, deletion) : [selectionStart, selectionEnd];
     if (deletion && from === to) return;
@@ -510,14 +516,29 @@ export default class TopEditor {
 
   /**
    * Spec: INV-81 (4).
-   * Summary: The method shall put a pasted text on a line of its own behind the text that the user typed, as an input of the user.
+   * Summary: The method shall put a pasted text on a line of its own behind the text that the user typed, as an input of the user, and leave the caret where it is.
+   * Why: A text that the page writes itself is not in the browser's history, and then Undo and Redo put the typed text in twice (Chromium, WebKit). The browser writes only into the focused field.
    * @purity non-pure
    */
   addPastedText(text: string) {
     const { value } = this.editor;
     const added = (value.endsWith("\n") ? "" : "\n") + normalizeLineEndings(text);
-    this.editor.setRangeText(added, value.length, value.length, "preserve"); // Why: The caret stays, because the user can be typing.
+    if (document.activeElement === this.editor && this._addByBrowser(added)) return;
+    this.editor.setRangeText(added, value.length, value.length, "preserve"); // Why: The user can be typing.
     this.editor.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  /**
+   * Spec: INV-81 (4).
+   * Summary: The method shall let the browser put a text behind the text of the focused #editor, put the caret back, and return false when the browser does not.
+   * @purity non-pure
+   */
+  _addByBrowser(added: string): boolean {
+    const { value, selectionStart, selectionEnd } = this.editor;
+    this.editor.setSelectionRange(value.length, value.length);
+    const isDone = changeByBrowser("insertText", added);
+    this.editor.setSelectionRange(selectionStart, selectionEnd);
+    return isDone;
   }
 
   /**

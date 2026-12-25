@@ -240,13 +240,31 @@ describe("AT-UI-154 a code document that the user worked on stays when its first
       throw new Error("mistake in the program");
     });
     await failDrawing();
-    expect([...shown(), messages()]).toEqual(["code", "a.js", TYPED, [CONFIG.messages.edit.drawFailed]]);
+    expect([...shown(), messages()]).toEqual(["code", "a.js", TYPED, ["Displaying the document failed. Your text is safe."]]);
   });
 
   it("AT-UI-154e should leave the Markdown view alone when the file was saved as .md and opened again before the drawing failed", async () => {
     await saveAs("b.md");
     await failDrawing();
     expect([...shown(), document.body.classList.contains("view-markdown"), alerts()]).toEqual(["markdown", "b.md", OPENED, true, []]);
+  });
+
+  it("AT-UI-154g should keep a document that the user only saves, while its file is written", async () => {
+    const writing = deferred<number>();
+    vi.spyOn(access, "writeFile").mockImplementationOnce(() => writing.promise);
+    keydown(document.body, "s", { ctrlKey: true });
+    await settle();
+    expect(app.codeEdit.isSaving()).toBe(true);
+    await failDrawing();
+    writing.resolve(2000);
+    await settle();
+    expect([...shown(), drawnText(), alerts(), messages()]).toEqual(["code", "a.js", OPENED, OPENED, [], [CONFIG.messages.edit.saved("a.js")]]);
+  });
+
+  it("AT-UI-154h should keep an editor that was opened, before anything is typed", async () => {
+    keydown(document.body, "e");
+    await failDrawing();
+    expect([...shown(), app.codeEdit.isEditing(), alerts()]).toEqual(["code", "a.js", OPENED, true, []]);
   });
 
   it("AT-UI-154f should tell the user and show the start screen when nothing was typed or saved", async () => {

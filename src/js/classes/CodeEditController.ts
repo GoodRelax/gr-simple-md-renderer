@@ -56,7 +56,9 @@ interface CodeEditHost {
   /** Summary: The method shall ask whether a save may write over a file whose text could not be read whole (INV-89 (11)). */
   confirmLossyWrite: () => boolean;
   offerDownload: (offer: { fileName: string; start: () => void }) => void;
-  codeFileSaved: (file: File, change: { languageChanged: boolean; isViewStale: boolean }) => void;
+  codeFileSaved: (file: File) => void;
+  /** Summary: The method shall let the view (when it shows the text), the Index and the command palette follow the language of the document. */
+  codeLanguageChanged: (isViewShown: boolean) => void;
   reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle, lastModified: number | null) => Promise<void>;
   codeEditModeChanged: (isEditing: boolean) => void;
   showCodeText: (text: string, isEdited: boolean) => void;
@@ -72,7 +74,7 @@ type UnencodableText = { bytes: null; encoding: string; unencodableLines: number
 type WrittenFile = { file: File; fileHandle: FileSystemFileHandle; lastModified: number | null };
 
 /** Summary: The type shall be how a save ended, with the file saved as .md to reopen (NE-19), or null for none. */
-type CodeSaveEnd = { event: SaveEnd; reopen: WrittenFile | null };
+type CodeSaveEnd = { event: SaveEnd; reopen: (WrittenFile & { hasNewLanguage: boolean }) | null };
 const NOT_WRITTEN: CodeSaveEnd = Object.freeze({ event: "saveCanceled", reopen: null });
 const FAILED: CodeSaveEnd = Object.freeze({ event: "writeFailed", reopen: null });
 
@@ -853,7 +855,10 @@ export default class CodeEditController {
       this._oneSave.dispatch(end.event);
     }
     const { reopen } = end;
-    if (reopen) await this._host.reopenAsMarkdown(reopen.file, reopen.fileHandle, reopen.lastModified);
+    if (!reopen) return;
+    await this._host.reopenAsMarkdown(reopen.file, reopen.fileHandle, reopen.lastModified);
+    const isStillShown = generation === this._generation && this.fileName() === reopen.file.name;
+    if (reopen.hasNewLanguage && isStillShown) this._followLanguage(generation);
   }
 
   /**
@@ -968,7 +973,7 @@ export default class CodeEditController {
    * @purity non-pure
    * @returns the file to reopen as Markdown (NE-19), or null for none
    */
-  _followWritten({ text, name, ownFile, generation }: SavedSource, { chosen, remember }: SavedContent, { fileHandle, isOwnFile, savedName, encoded, lastModified }: WrittenCode): WrittenFile | null {
+  _followWritten({ text, name, ownFile, generation }: SavedSource, { chosen, remember }: SavedContent, { fileHandle, isOwnFile, savedName, encoded, lastModified }: WrittenCode): CodeSaveEnd["reopen"] {
     const isCurrent = generation === this._generation;
     // Why: The save dialog gives a new handle, also for the document's own file, and _diskBase compares handles.
     if (isCurrent) this._unfollowedWrite = { generation, fileHandle: isOwnFile ? (ownFile as FileSystemFileHandle) : fileHandle, bytes: encoded.bytes, lastModified };
@@ -976,17 +981,19 @@ export default class CodeEditController {
     this._followWrite(generation, () => this._host.toast(CONFIG.messages.edit.saved(savedName)));
     this._followWrite(generation, () => this._toastIfMadeUtf8(chosen, encoded.encoding));
     if (!isCurrent) return null;
-    let reopen: WrittenFile | null = null;
+    const hasNewLanguage = isBaseTaken && languageOfFileName(name) !== languageOfFileName(savedName);
+    let reopen: CodeSaveEnd["reopen"] = null;
     /** @purity non-pure */
     const isTold = this._followWrite(generation, () => {
-      const written = { file: fileOfBytes(encoded.bytes, savedName, lastModified), fileHandle, lastModified };
-      if (isMarkdownFileName(savedName)) reopen = written;
+      const file = fileOfBytes(encoded.bytes, savedName, lastModified);
+      if (isMarkdownFileName(savedName)) reopen = { file, fileHandle, lastModified, hasNewLanguage };
       // Spec: INV-90 (8).
       // Why: A .md file is told too, because it can stay in the code view: its opening waits for a file dropped before, and is refused by Cancel or for the size.
-      if (isBaseTaken) this._tellCodeFileSaved(written, languageOfFileName(name) !== languageOfFileName(savedName)); // Why: Without the new base the document keeps its name and file, so the screen must not show another name.
+      if (isBaseTaken) this._host.codeFileSaved(file); // Why: Without the new base the document keeps its name and file, so the screen must not show another name.
     });
     const isMarkSet = isBaseTaken && isTold;
     if (!isMarkSet) this._followWrite(generation, () => this._refreshMark());
+    if (hasNewLanguage && !reopen) this._followLanguage(generation); // Why: A .md file leaves the code view at once, so its colors and tools follow only when it stays there after all (_save).
     return reopen;
   }
 
@@ -1088,22 +1095,19 @@ export default class CodeEditController {
   }
 
   /**
-   * Spec: INV-90 (7).
-   * Summary: The method shall tell the host of the written file, after it colored the text of a changed language again.
+   * Spec: INV-90 (7), INV-90 (8).
+   * Summary: After a Save as gave a name of another language, the method shall color the text of the editor again, and tell the host.
    * Why: recolor does the pause's work without its onTextSettled, and a text typed over the limit just before may be plain now (INV-86 (2)), so _tellNoColorsReason follows it.
    * @purity non-pure
-   * @param languageChanged - Save as gave a name of another language
+   * @param generation - of the document the save started from
    */
-  _tellCodeFileSaved({ file }: WrittenFile, languageChanged: boolean) {
-    if (languageChanged) {
-      const generation = this._generation;
-      /** @purity non-pure */
-      this._followWrite(generation, () => {
-        this.editor?.recolor();
-        this._tellNoColorsReason();
-      });
-    }
-    this._host.codeFileSaved(file, { languageChanged, isViewStale: languageChanged && !this.isEditing() }); // Why: The editor colors its text itself, and the view does not.
+  _followLanguage(generation: number) {
+    /** @purity non-pure */
+    this._followWrite(generation, () => {
+      this.editor?.recolor();
+      this._tellNoColorsReason();
+    });
+    this._followWrite(generation, () => this._host.codeLanguageChanged(!this.isEditing())); // Why: The editor colors its text itself, and the view does not.
   }
 
   /**

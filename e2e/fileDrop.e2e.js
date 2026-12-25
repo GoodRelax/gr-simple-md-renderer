@@ -27,6 +27,32 @@ test("SC-27, INV-85 should show the code view for a dropped text file that is no
   await expect(page.locator("#editBtn")).toBeEnabled();
 });
 
+test("INV-21 (18-d) should not ask about the text of a saved document after a reload of the page, and keep text typed right after it", async ({ page }) => {
+  // Why: Firefox puts the text of a form field back after a reload, unless the field says autocomplete="off".
+  const dialogs = [];
+  page.on("dialog", async (dialog) => {
+    dialogs.push([dialog.type(), dialog.message()]);
+    await dialog.accept();
+  });
+  await page.goto("/");
+  await dropFile(page, { name: "a.md", text: "# A\n" });
+  await expect(page.locator("#preview h1")).toHaveText("A");
+  await page.reload();
+  await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
+  await dropFile(page, { name: "b.md", text: "# B\n" });
+  await expect(page.locator("#preview h1")).toHaveText("B");
+  expect(dialogs).toEqual([]);
+
+  await page.reload({ waitUntil: "commit" });
+  await page.locator("#editor").click();
+  await page.keyboard.type("# Typed");
+  await page.waitForLoadState("load");
+  await expect(page.locator("#editor")).toHaveValue("# Typed");
+  await page.locator("#renderLight").click();
+  await expect(page.locator("#preview h1")).toHaveText("Typed");
+  expect(dialogs).toEqual([]);
+});
+
 test.describe("text typed on the start screen that is not a document yet", () => {
   const TYPED = "# Typed by hand";
   const dialogs = [];

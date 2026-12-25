@@ -58,6 +58,7 @@ describe("UIController.receiveEarlyInput (INV-81 (4))", () => {
     await app.ui.receiveEarlyInput({ kind: "paste", text: "# Pasted\r\n" });
     await settle();
     expect([app.elements.editor.value, app.documents.hasSession()]).toEqual([both, false]);
+    expect(app.ui.topEditor.isChangedSinceRender()).toBe(true); // Why: The page heard of the text as of one that the user typed.
     app.elements.renderLightBtn.click();
     await settle();
     expect(app.orchestrator.getBody()).toBe(both);

@@ -671,17 +671,18 @@ export default class DocumentOpening {
 
   /**
    * Spec: INV-21 (16).
-   * Summary: The method shall show the code document that is there, after its first drawing failed, and tell the user when it cannot be drawn now either.
+   * Summary: The method shall show the code document that is there, after its first drawing failed, and tell the user when it cannot be drawn now either; a text that a Reload brings to the view stays.
    * @param name - the way, for the log
    * @purity non-pure
    */
   _showKeptCode(name: string) {
     /** @purity non-pure */
     const drawText = () => {
+      if (this._isReloadToDraw()) return;
       try {
         this.parts.codeEdit.showDocumentText();
       } catch (error) {
-        this.parts.toast(CONFIG.messages.edit.drawFailed);
+        this.parts.toast(CONFIG.failureMessages.showDocument);
         throw error;
       }
     };

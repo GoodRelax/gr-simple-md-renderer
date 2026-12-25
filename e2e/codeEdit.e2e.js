@@ -1,4 +1,5 @@
-import { test, expect, renderMarkdown } from "./fixtures.js";
+import { test, expect, dropFile, renderMarkdown } from "./fixtures.js";
+import { installFakeFiles, pickFile } from "./fakeFiles.js";
 
 // Spec: SC-27, INV-89, INV-90, INV-140.
 // Why: A fake save dialog keeps the bytes that the app writes.
@@ -143,6 +144,8 @@ test("INV-89 (1)(2) should name Windows-1252 for a text that no other encoding r
     ["apostrophe", [...ASCII(`${lines}It`), 0x92, ...ASCII("s fine.\n")], "shift_jis", "7: It\u75F4 fine."],
     ["quotes", [...ASCII(`${lines}He said `), 0x93, ...ASCII("yes"), 0x94, ...ASCII(".\n")], "windows-1252", "7: He said \u201Cyes\u201D."],
     ["euro", [...ASCII(`${lines}Tea: `), 0x80, ...ASCII(" 5\n")], "windows-1252", "7: Tea: \u20AC 5"],
+    // Why: This is a name of four kanji in Shift_JIS, with the last byte of the second one broken.
+    ["kanji", [...ASCII(lines), 0x8e, 0x52, 0x93, 0xff, 0x91, 0xbe, 0x98, 0x59, 0x0a], "shift_jis", "7: \u5C71\uFFFD\u592A\u90CE"],
   ];
   for (const [name, bytes, encoding, line] of samples) {
     await dropBytes(page, `${name}.md`, bytes);
@@ -152,6 +155,32 @@ test("INV-89 (1)(2) should name Windows-1252 for a text that no other encoding r
     await page.keyboard.press("Escape");
     await expect(page.locator("#codeOpenModal")).toBeHidden();
   }
+});
+
+test("INV-90 (8-c) should keep the Index open when a code file is saved as .md and opens as Markdown", async ({ page }) => {
+  await page.addInitScript(installFakeFiles);
+  await page.goto("/");
+  await dropFile(page, { name: "a.js", text: "function one() {}\nfunction two() {}\n" });
+  await expect(page.locator("#codeViewBody")).toContainText("function one");
+  await page.keyboard.press("i");
+  await expect(page.locator("#indexPanel")).toBeVisible();
+  await pickFile(page, "b.md");
+  await page.keyboard.press(`${await primaryKey(page)}+Shift+S`);
+  await expect(page.locator("body")).toHaveClass(/\bview-markdown\b/);
+  await expect(page.locator("#indexPanel")).toBeVisible();
+});
+
+test("INV-90 (8-c) should not tell about colors of the editor when a long text is saved as .md while editing", async ({ page }) => {
+  await page.addInitScript(installFakeFiles);
+  await page.goto("/");
+  await dropFile(page, { name: "a.txt", text: "word word word\n".repeat(5000) });
+  await expect(page.locator("#codeViewBody")).toContainText("word");
+  await page.keyboard.press("e");
+  await expect(page.locator("textarea.code-edit-input")).toBeFocused();
+  await pickFile(page, "b.md");
+  await page.keyboard.press(`${await primaryKey(page)}+Shift+S`);
+  await expect(page.locator("body")).toHaveClass(/\bview-markdown\b/, { timeout: 20000 });
+  await expect(page.locator(".toast")).toHaveText(["Saved: b.md"]);
 });
 
 // Why: Node reads the bytes 0x80 to 0x9F of Windows-1252 in another way than the browsers, so every byte is checked here.

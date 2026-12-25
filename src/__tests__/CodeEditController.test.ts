@@ -37,7 +37,7 @@ const bytesOf = (data: Uint8Array | string | null) => [...(data as Uint8Array)];
 let access: FakeFileAccess;
 let dialog: Mocked<Pick<CodeFileDialog, "askOpen" | "askSaveEncoding" | "askSaveUtf8">>;
 let host: Record<
-  "toast" | "offerDownload" | "codeFileSaved" | "codeEditModeChanged" | "showCodeText" | "codeTextChanged" | "codeTextSettled",
+  "toast" | "offerDownload" | "codeFileSaved" | "codeLanguageChanged" | "codeEditModeChanged" | "showCodeText" | "codeTextChanged" | "codeTextSettled",
   Mock
 > & { turn: EventTurn; openFind: Mock<() => void>; confirmOverwrite: Mock<() => Promise<boolean>>; confirmLossyWrite: Mock<() => boolean>; reopenAsMarkdown: Mock<(file: File, fileHandle: FileSystemFileHandle) => Promise<void>> };
 let ctrl: CodeEditController;
@@ -53,6 +53,7 @@ beforeEach(() => {
     offerDownload: vi.fn(),
     confirmOverwrite: vi.fn(async () => true),
     codeFileSaved: vi.fn(),
+    codeLanguageChanged: vi.fn(),
     codeTextChanged: vi.fn(),
     reopenAsMarkdown: vi.fn(async () => {}),
   } as unknown as typeof host;
@@ -323,7 +324,7 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect(host.toast).toHaveBeenCalledWith(m.edit.saved("renamed.py"));
     expect(ctrl.fileName()).toBe("renamed.py");
     expect(ctrl.fileHandle).toBe(picked);
-    expect(host.codeFileSaved.mock.calls[0][1]).toEqual({ languageChanged: false, isViewStale: false }); // Why: From .py to .py the language stays the same.
+    expect(host.codeLanguageChanged).not.toHaveBeenCalled(); // Why: From .py to .py the language stays the same.
     // Why: The chosen handle must take the place of the old one, or the next Save would write the old file.
     await ctrl.save();
     expect(access.writes.map((w) => w.handle)).toEqual([picked, picked]);
@@ -730,6 +731,25 @@ describe("CodeEditController: Save (INV-90)", () => {
     expect(await reopened.text()).toBe("# T\r\n");
     expect(host.codeFileSaved.mock.calls.map(([file]) => file.name)).toEqual(["notes.md"]); // Why: The code view shows the new name until the file opens again, or for good when it is refused (INV-90 (8-b)).
     expect(host.toast).toHaveBeenCalledWith(m.edit.saved("notes.md"));
+  });
+
+  it.each([
+    ["stays in the code view", async () => {}, 1],
+    ["opened as Markdown", async () => ctrl.takeDocument(ctrl.prepareDocument(null, null)), 0],
+    ["was saved under another name meanwhile", async () => void (await ctrl.saveAs()), 1],
+  ])("AT-CEC-90 (INV-90 (7), (8)) should let the colors and the tools follow the language of a .md name only after the opening as Markdown ended, and not when the document %s", async (_name, end, told) => {
+    const names = ["notes.md", "data.json"];
+    access = fakeFileAccess();
+    vi.spyOn(access, "startSavePicker").mockImplementation(async () => fakeFileHandle({ name: names.shift() as string }));
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
+    let toldBefore = -1;
+    host.reopenAsMarkdown.mockImplementation(async () => {
+      toldBefore = host.codeLanguageChanged.mock.calls.length;
+      await end();
+    });
+    await open(utf8("# T\n"), { name: "a.py" });
+    await ctrl.saveAs();
+    expect([toldBefore, host.codeLanguageChanged.mock.calls.length]).toEqual([0, told]);
   });
 
   it("AT-CEC-24 should leave the other document as it is when a save ends after another file was opened", async () => {
@@ -1376,9 +1396,9 @@ describe("CodeEditController: a .md name is written in UTF-8 (INV-90 (6); NE-30)
     await open(utf8("{}\n"));
     await ctrl.saveAs();
     expect(host.codeFileSaved.mock.calls[0][0].name).toBe("data.json");
-    expect(host.codeFileSaved.mock.calls[0][1]).toEqual({ languageChanged: true, isViewStale: true });
+    expect(host.codeLanguageChanged.mock.calls).toEqual([[true]]);
     await ctrl.save();
-    expect(host.codeFileSaved.mock.calls[1][1]).toEqual({ languageChanged: false, isViewStale: false });
+    expect([host.codeFileSaved.mock.calls.length, host.codeLanguageChanged.mock.calls.length]).toEqual([2, 1]);
   });
 });
 
