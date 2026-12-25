@@ -123,7 +123,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     expect(htmlOf(await draw(frame, "a"))).toBe('<svg><g fill="url(#g)"></g><g></g></svg>');
   });
 
-  it("AT-MMF-35 (INV-140 (5)) should take the classes of the parts of the app off a drawing, whose source can name them, and keep its colors", async () => {
+  it("AT-MMF-60 (INV-140 (5)) should take the classes of the parts of the app off a drawing, whose source can name them, and keep its colors", async () => {
     const drawing = await draw(open(real), "flowchart LR\n  A[word]:::modal --> B[other]:::mine\n  classDef modal fill:#fedcba\n  classDef mine fill:#abcdef");
     const classes = [...(drawing.content?.querySelectorAll("*") ?? [])].flatMap((element) => [...element.classList]);
     const html = htmlOf(drawing);
