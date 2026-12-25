@@ -170,7 +170,8 @@ function withoutSlowPaint(tree: WrittenTree, parent: SvgNode, tag: string, attrs
   const isDashed = hasTooManyDashes(tag, attrs, width);
   const isLarge = size !== undefined && limitedLetters(String(size), lettersIn(tree, parent)) === LARGEST_LETTERS_PX;
   const isWide = attrs["stroke-width"] !== undefined && width === WIDEST_LINE_PX;
-  if (!isDashed && !isMixedSlowly && !isLarge && !isWide) return attrs;
+  const isQuick = ![isDashed, isMixedSlowly, isLarge, isWide].includes(true);
+  if (isQuick) return attrs;
   return { ...attrs, ...(isMixedSlowly && { style: undefined }), ...(isDashed && { "stroke-dasharray": undefined }), ...(isLarge && { "font-size": LARGEST_LETTERS_PX }), ...(isWide && { "stroke-width": WIDEST_LINE_PX }) };
 }
 

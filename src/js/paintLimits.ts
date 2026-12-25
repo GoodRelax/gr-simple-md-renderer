@@ -63,6 +63,7 @@ export function dashesOn(pattern: string, length: number): number {
   const parts = pattern.split(/[\s,]+/);
   const lengths = parts.filter((part) => PLAIN_PX.test(part)).map(parseFloat);
   const sum = lengths.reduce((total, part) => total + part, 0);
-  if (lengths.length < parts.length || sum === 0 || lengths.some((part) => part > 0 && part < 1)) return Infinity;
+  const isOnlyCrafted = lengths.length < parts.length || sum === 0 || lengths.some((part) => part > 0 && part < 1);
+  if (isOnlyCrafted) return Infinity;
   return ((length / sum) * lengths.length) / 2; // Why: Each second part is a gap; a pattern of an odd number of parts starts over with a gap.
 }
