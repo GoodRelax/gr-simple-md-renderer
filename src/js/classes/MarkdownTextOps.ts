@@ -314,6 +314,28 @@ export default class MarkdownTextOps {
   }
 
   /**
+   * Spec: INV-43 (6).
+   * Summary: The method shall return true when no more than half of the characters of before are still in after, not counting white space.
+   * Summary: The method shall count as still there the start and the end that both texts share, and between them each whole line that after has too.
+   * Why: Half is counted as replaced, so a blank text, of which nothing can be left, is replaced by every text.
+   * @purity pure
+   */
+  static isMostlyReplaced(before: string, after: string): boolean {
+    /** @purity pure */
+    const inkOf = (text: string) => text.replace(/\s+/g, "");
+    const { start, end, text } = MarkdownTextOps.changedRange(before, after);
+    const unmatched = new Map<string, number>(); // Summary: The variable shall hold how often each line of after is still free to match one of before.
+    for (const line of text.split("\n").map(inkOf)) unmatched.set(line, (unmatched.get(line) ?? 0) + 1);
+    let gone = 0;
+    for (const line of before.slice(start, end).split("\n").map(inkOf)) {
+      const count = unmatched.get(line) ?? 0;
+      if (count > 0) unmatched.set(line, count - 1);
+      else gone += line.length;
+    }
+    return gone * 2 >= inkOf(before).length;
+  }
+
+  /**
    * Spec: INV-66, INV-67 (6)(7), INV-69, INV-67 (8).
    * Summary: The method shall apply Bold / Italic / text color / a link to the selection, and return null when it does not apply (no inline range, nothing selected, nothing would change; with op.hasStrictEnds, the Ctrl+V link, an end inside a code span, an inline HTML tag or a link destination or label).
    * @purity pure

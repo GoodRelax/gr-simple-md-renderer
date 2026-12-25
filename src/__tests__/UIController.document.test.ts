@@ -224,16 +224,105 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
       expect(confirmSpy).not.toHaveBeenCalled();
     });
 
-    it("(d) should hold the page back while the text waits, and not after it became a document or was cleared", async () => {
+    it("(d) should hold the page back while the text waits, and not after it was cleared", async () => {
       app = await setupApp();
       typeInEditor(TYPED);
       expect([beforeUnloadPrevented(), isDirtyTitle()]).toEqual([true, false]);
-      app.elements.renderLightBtn.click();
-      await settle();
-      expect(beforeUnloadPrevented()).toBe(false);
       app.elements.clearBtn.click();
       await settle();
-      expect([beforeUnloadPrevented(), confirmSpy.mock.calls.length]).toEqual([false, 0]);
+      expect([beforeUnloadPrevented(), confirmSpy.mock.calls.length]).toEqual([false, 1]);
+    });
+  });
+
+  describe("AT-UI-157 a document that no file holds yet (INV-21 (19), INV-22 (3))", () => {
+    const TEXT = "# Not in a file\n\nHello world.\n";
+    const status = () => (app.paletteRoot().querySelector("#paletteStatus") as Element).textContent;
+    const paste = (text: string) => {
+      const e = new Event("paste", { bubbles: true, cancelable: true }) as Event & { clipboardData: object };
+      e.clipboardData = { getData: () => text };
+      document.dispatchEvent(e);
+    };
+    const typeAndPress = (button: "renderLightBtn" | "renderDarkBtn") => {
+      typeInEditor(TEXT);
+      app.elements[button].click();
+    };
+    const STARTS: [string, () => void][] = [
+      ["a paste", () => paste(TEXT)],
+      ["[Light]", () => typeAndPress("renderLightBtn")],
+      ["[Dark]", () => typeAndPress("renderDarkBtn")],
+      ["[Edit]", () => (typeInEditor(TEXT), showPalette())],
+    ];
+    const WAYS: [string, () => void, string][] = [
+      ["[Clear]", () => app.elements.clearBtn.click(), ""],
+      ["a drop of a Markdown file", () => void document.dispatchEvent(dropEvent(mdFile("# New\n", "new.md"))), "# New\n"],
+      ["a drop of a code file", () => void document.dispatchEvent(dropEvent(mdFile("let a;\n", "new.js"))), ""],
+    ];
+    const start = async (begin: () => void, fileAccess = fakeFileAccess()) => {
+      app = await setupApp({ fileAccess });
+      begin();
+      await settle();
+      expect(app.orchestrator.getBody()).toBe(TEXT);
+    };
+
+    it.each(STARTS)("(a) should ask before the browser leaves, and say \"not saved\" with no mark, after %s", async (_name, begin) => {
+      await start(begin);
+      expect([beforeUnloadPrevented(), isDirtyTitle(), status()]).toEqual([true, false, M.statusNoFile(CONFIG.edit.defaultFileName)]);
+    });
+
+    it.each(WAYS)("(b) should ask once at %s, and change nothing on Cancel", async (_way, go) => {
+      await start(STARTS[1][1]);
+      confirmSpy.mockReturnValue(false);
+      const model = app.orchestrator.getModel();
+      go();
+      await settle();
+      expect(confirmSpy.mock.calls).toEqual([[M.unsavedConfirm]]);
+      expect([app.orchestrator.getModel() === model, app.elements.editor.value]).toEqual([true, TEXT]);
+    });
+
+    it.each(WAYS)("(c) should go on at %s when the user answers OK", async (_way, go, after) => {
+      await start(STARTS[0][1]);
+      go();
+      await settle();
+      expect([confirmSpy.mock.calls.length, app.elements.editor.value]).toEqual([1, after]);
+      expect(beforeUnloadPrevented()).toBe(false);
+    });
+
+    it("(d) should still ask after a change was taken back, when the mark is down again", async () => {
+      await start(STARTS[1][1]);
+      editBlock("Hello", "Changed.");
+      commitByPressingOutside();
+      expect([isDirtyTitle(), status()]).toEqual([true, M.statusUnsaved(CONFIG.edit.defaultFileName)]);
+      app.orchestrator.undoLastCommit();
+      await settle();
+      expect([isDirtyTitle(), status(), beforeUnloadPrevented()]).toEqual([false, M.statusNoFile(CONFIG.edit.defaultFileName), true]);
+    });
+
+    it("(e) should ask nothing once a save wrote it to a file", async () => {
+      await start(STARTS[1][1]);
+      await app.ui.requestSaveAs();
+      await settle();
+      expect([status(), beforeUnloadPrevented()]).toEqual([M.statusSaved("picked.md"), false]);
+      app.elements.clearBtn.click();
+      await settle();
+      expect([confirmSpy.mock.calls.length, app.elements.editor.value]).toEqual([0, ""]);
+    });
+
+    it("(f) should still ask after a download, which tells nobody whether the file came (INV-26)", async () => {
+      await start(STARTS[1][1], fakeFileAccess({ canWrite: false }));
+      await app.ui.requestSave();
+      await settle();
+      expect(beforeUnloadPrevented()).toBe(true);
+    });
+
+    it("(g) should ask nothing about an empty document, or about a dropped file whose handle never came", async () => {
+      app = await setupApp();
+      expect(app.ui.documents.isInNoFile()).toBe(false); // Why: There is no document yet.
+      showPalette();
+      await settle();
+      expect([app.ui.documents.isInNoFile(), beforeUnloadPrevented()]).toEqual([true, false]);
+      document.dispatchEvent(dropEvent(mdFile(TEXT, "a.md"), null));
+      await settle();
+      expect([app.orchestrator.getBody(), beforeUnloadPrevented(), confirmSpy.mock.calls.length]).toEqual([TEXT, false, 0]);
     });
   });
 });

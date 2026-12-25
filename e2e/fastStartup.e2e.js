@@ -1,4 +1,4 @@
-import { test, expect, dropFile, fireClipboardEvent, renderMarkdown, BLOCKED_LOAD } from "./fixtures.js";
+import { test, expect, dropFile, fireClipboardEvent, renderMarkdown, BLOCKED_LOAD, discardShownText } from "./fixtures.js";
 import { pausedServer, BEFORE_CORE, BEFORE_LIBRARIES } from "./pausedServer.js";
 import { CONFIG } from "../src/js/config.ts";
 
@@ -333,6 +333,7 @@ function fileFromDisk() {
 
 test("INV-81 (3) should render math, code and Mermaid as before once the libraries are in (theme switch and Reload included)", async ({ page }) => {
   await page.addInitScript(fileFromDisk);
+  discardShownText(page);
   await page.goto("/");
   await renderMarkdown(page, RICH);
   const preview = page.locator("#preview");

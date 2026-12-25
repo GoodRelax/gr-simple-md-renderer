@@ -95,6 +95,33 @@ test.describe("how far a consent for images reaches", () => {
     await expectHeld(page, externalRequests);
   });
 
+  test("INV-43 (6) should end when another text takes the place of the whole text in the top box", async ({ page, externalRequests }) => {
+    await consented(page, externalRequests);
+    await page.locator("#editor").fill(NEXT);
+    await page.locator("#renderLight").click();
+    await expectHeld(page, externalRequests);
+  });
+
+  test("INV-43 (6) should end when the text in the top box was cut and another one typed", async ({ page, externalRequests }) => {
+    await consented(page, externalRequests);
+    await page.locator("#editor").click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Delete");
+    await page.keyboard.insertText(NEXT);
+    await page.locator("#renderDark").click();
+    await expectHeld(page, externalRequests);
+  });
+
+  test("INV-43 (6) should last while the user edits the text in the top box", async ({ page, externalRequests }) => {
+    await consented(page, externalRequests);
+    await page.locator("#editor").click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.insertText("\n![more](https://more.example/a.png)\n");
+    await page.locator("#renderLight").click();
+    await expect.poll(() => externalRequests).toContain("https://more.example/a.png");
+    await expect(page.locator("#preview .external-image-placeholder")).toHaveCount(0);
+  });
+
   test("INV-19 (7) should not go into a new tab", async ({ page, context, externalRequests }) => {
     await consented(page, externalRequests);
     const opened = context.waitForEvent("page");

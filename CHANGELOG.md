@@ -34,6 +34,9 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   is still on the screen, your consent for the images of the old one no
   longer counts for the new one, and GRSMD no longer asks to send a
   PlantUML diagram of the old one.
+- Images: your consent counts only for the document on the screen. GRSMD
+  now also asks again when the text in the top box became another document,
+  and still not while you edit the same one.
 - Links: Firefox no longer looks up the host names of the links of a document
   before you touch them.
 - A form in a document keeps its look, and its button now sends nothing by
@@ -301,7 +304,9 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   "Applying your edit failed. Your text is safe."
 - Text that you typed on the start screen and did not open yet is no longer
   thrown away without a word: dropping a file, [Clear] and closing the tab
-  ask first, as for a document with unsaved changes.
+  ask first, as for a document with unsaved changes. The same holds after
+  you show the text with [Light], [Dark] or a paste, until you save it to a
+  file; before, GRSMD asked only when you had changed it.
 - Messages about a failure now start with what failed, for example
   "Save failed. Your changes are safe." in place of "Couldn't save. Your
   changes are kept."

@@ -1,4 +1,4 @@
-import { test, expect, dropFile, renderMarkdown, settled, touchDevice } from "./fixtures.js";
+import { test, expect, dropFile, renderMarkdown, settled, touchDevice, discardShownText } from "./fixtures.js";
 
 // Spec: INV-89, FS-04.
 // Why: The page has no viewport meta, so an iPad held upright (820 x 1180) lays it out 980 px wide and shows it scaled.
@@ -30,6 +30,7 @@ for (const c of [
   { name: "with buttons as wide as on the iPad (the file information under 80 px)", buttonPadding: "2px 18px" },
 ]) {
   test(`INV-89, FS-04 should keep the height of the top bar, and one row per line of the file information, for a .json file in the code view ${c.name}`, async ({ page, browserName }) => {
+    discardShownText(page);
     await page.goto("/");
     if (c.buttonPadding) await page.addStyleTag({ content: `#controls button { padding: ${c.buttonPadding}; }` });
     await renderMarkdown(page, "# Markdown first\n\nText.\n");
@@ -80,6 +81,7 @@ test.describe("iPhone (375 x 812)", () => {
   };
 
   test("INV-113 (11), PRT-AN09 should show every button of the top bar whole in one row, [Spelling] included, in the Markdown view and the code view", async ({ page, browserName }) => {
+    discardShownText(page);
     await page.goto("/");
     await renderMarkdown(page, "# Markdown\n\nText.\n");
     await settled(page);

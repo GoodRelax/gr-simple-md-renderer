@@ -54,7 +54,7 @@ function setupTopEditor() {
   const editor = document.createElement("textarea");
   document.body.append(editor);
   const sent: string[] = [];
-  const orchestrator = { getBody: vi.fn(() => BODY), getDocumentId: () => null, getBodyRevision: vi.fn(() => 0), prepareDocument: (body: string) => ({ body }), takeDocument: vi.fn(), reRender: vi.fn(() => Promise.resolve()) };
+  const orchestrator = { getBody: vi.fn(() => BODY), getDocumentId: () => null, getBodyRevision: vi.fn(() => 0), prepareDocument: (body: string) => ({ body }), takeDocument: vi.fn(), resetExternalImageConsent: vi.fn(), reRender: vi.fn(() => Promise.resolve()) };
   const state = { setMarkdownText: vi.fn(), currentThemeState: "light" };
   const turn = new EventTurn();
   // Why: No editor is open here, so 11-c leaves each input that it is offered.
@@ -474,6 +474,77 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
     editor.blur();
     editor.focus();
     expect(write).not.toHaveBeenCalled();
+  });
+
+  describe("AT-TEM-09 the consent for images and the text of #editor (INV-43 (6))", () => {
+    const image = (host: string) => `![${host}](https://${host}.example/a.png)\n`;
+    const FIRST = `# First\n\nHello world.\n\n${image("a")}`;
+    const OTHER = `# Other\n\nNothing of the text before.\n\n${image("b")}`;
+    /** Summary: The function shall return how many images the preview holds, and how many placeholders that ask. */
+    const shown = (opened: TestApp) => [opened.preview.querySelectorAll("img").length, opened.preview.querySelectorAll(".external-image-placeholder").length];
+    async function openConsented() {
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      const opened = await openApp(FIRST);
+      expect(shown(opened)).toEqual([0, 1]);
+      (opened.preview.querySelector(".external-image-placeholder") as HTMLElement).click();
+      expect(shown(opened)).toEqual([1, 0]);
+      return opened;
+    }
+
+    it.each([
+      ["[Light]", (opened: TestApp) => opened.elements.renderLightBtn.click()],
+      ["[Dark]", (opened: TestApp) => opened.elements.renderDarkBtn.click()],
+      ["[Save]", (opened: TestApp) => void opened.ui.requestSave()],
+      ["a press on a block", (opened: TestApp) => tap(paragraph(opened, "Hello"))],
+    ])("(a) should ask again when %s takes in another text", async (_name, take) => {
+      const opened = await openConsented();
+      typeWithoutFocus(opened, OTHER);
+      expect(shown(opened)).toEqual([1, 0]);
+      take(opened);
+      await settle();
+      expect([opened.orchestrator.getBody(), shown(opened)]).toEqual([OTHER, [0, 1]]);
+    });
+
+    it("(b) should keep the consent for a text that the user goes on editing, also in many steps", async () => {
+      const opened = await openConsented();
+      let text = FIRST;
+      for (const [from, to] of [["Hello world.", "Hello there."], ["# First", "# The first one"], [image("a"), image("a") + image("c") + "More text.\n".repeat(50)]]) {
+        text = text.replace(from, to);
+        typeWithoutFocus(opened, text);
+        opened.elements.renderLightBtn.click();
+        await settle();
+      }
+      expect([opened.orchestrator.getBody(), shown(opened)]).toEqual([text, [2, 0]]);
+    });
+
+    it("(c) should ask again when the box was emptied first, in one step or shown blank between", async () => {
+      const opened = await openConsented();
+      typeWithoutFocus(opened, "");
+      opened.elements.renderLightBtn.click();
+      await settle();
+      typeWithoutFocus(opened, FIRST);
+      opened.elements.renderLightBtn.click();
+      await settle();
+      expect(shown(opened)).toEqual([0, 1]);
+    });
+
+    it("(d) should not take a consent given while the other text waits in the box as one for that text", async () => {
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      const opened = await openApp(FIRST);
+      typeWithoutFocus(opened, OTHER);
+      (opened.preview.querySelector(".external-image-placeholder") as HTMLElement).click();
+      expect(shown(opened)).toEqual([1, 0]);
+      opened.elements.renderLightBtn.click();
+      await settle();
+      expect(shown(opened)).toEqual([0, 1]);
+    });
+
+    it("(e) should keep the consent when [Dark] finds no new text in the box", async () => {
+      const opened = await openConsented();
+      opened.elements.renderDarkBtn.click();
+      await settle();
+      expect(shown(opened)).toEqual([1, 0]);
+    });
   });
 
   it("AT-TEM-07b should still handle the later events after an error in a waiting event, tell the host of the end once and throw the first error", async () => {

@@ -167,6 +167,15 @@ export async function renderMarkdown(page, markdown) {
 }
 
 /**
+ * Spec: INV-21 (19).
+ * Summary: The function shall answer OK to the question before a text that no file holds is thrown away.
+ * @param {import("@playwright/test").Page} page
+ */
+export function discardShownText(page) {
+  page.on("dialog", (dialog) => dialog.accept());
+}
+
+/**
  * Spec: INV-116 (3).
  * Summary: The function shall press [Save as] in the palette and choose .md.
  * @param {import("@playwright/test").Page} page
