@@ -274,12 +274,17 @@ export function isSlowYaml(text: string, from = 0): boolean {
 /**
  * @throws {LimitError} the text would be read slowly
  * @purity pure
+ * @param from - where the diagram starts, after the front matter
  */
+function refuseSlowJson(text: string, isYaml: boolean, from?: number) {
+  const isSlow = isYaml ? isSlowYaml : isSlowJson;
+  if (!isSlow(text, from)) return;
+  throw new LimitError("maxSourceLength", SLOW_DIAGRAM_LIMITS.jsonOutsideRun, undefined, `Too many characters stand outside the JSON or YAML value: at most ${SLOW_DIAGRAM_LIMITS.jsonOutsideRun} on a line and ${SLOW_DIAGRAM_LIMITS.jsonOutside} in all.`);
+}
+
+/** @purity pure */
 const parseJson: typeof json.parse = (text, context) => {
-  const isSlow = detectYaml(text, context.preprocessed) ? isSlowYaml : isSlowJson;
-  if (isSlow(text, context.preprocessed?.bodyStart)) {
-    throw new LimitError("maxSourceLength", SLOW_DIAGRAM_LIMITS.jsonOutsideRun, undefined, `Too many characters stand outside the JSON or YAML value: at most ${SLOW_DIAGRAM_LIMITS.jsonOutsideRun} on a line and ${SLOW_DIAGRAM_LIMITS.jsonOutside} in all.`);
-  }
+  refuseSlowJson(text, detectYaml(text, context.preprocessed), context.preprocessed?.bodyStart);
   return UNLIMITED_KINDS.parseJson(text, context);
 };
 

@@ -11,14 +11,6 @@ const PLANTUML_SELECTOR = "code.language-plantuml, code.language-puml";
 // Why: An image that failed leaves its error inside its wrapper, and the two are one diagram.
 const DIAGRAMS_SELECTOR = `${PLANTUML_SELECTOR}, .plantuml-loading, .plantuml-pending, .plantuml-wrapper, :not(.plantuml-wrapper) > .plantuml-error`;
 
-/**
- * @purity pure
- * @param keepRender - theme -> sources
- */
-function isKeptForRender(keepRender: Map<string, Set<string>> | null, code: string, theme: string): boolean {
-  return keepRender?.get(theme)?.has(code) ?? false;
-}
-
 export default class PlantUMLRenderer implements PlantUmlDrawingPort {
   declare preview: HTMLElement;
   declare encoder: PlantUmlEncoderPort | null;
@@ -68,7 +60,7 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
 
       const asked: HTMLElement[] = [];
       for (block of blocks) {
-        if (mode === "placeholder" || isKeptForRender(keepRender, block.textContent, theme)) {
+        if (mode === "placeholder" || keepRender?.get(theme)?.has(block.textContent)) {
           replaceCodeBlock(block, this.createPendingElement(block.textContent, theme));
         } else {
           asked.push(block);
@@ -101,7 +93,7 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
   ) {
     for (const block of queryAllIn(root, PLANTUML_SELECTOR) as HTMLElement[]) {
       const code = block.textContent;
-      const later = mode === "placeholder" || isKeptForRender(keepRender, code, theme) ? "render" : "consent";
+      const later = mode === "placeholder" || keepRender?.get(theme)?.has(code) ? "render" : "consent";
       const box = document.createElement("div");
       box.className = "plantuml-loading";
       box.textContent = CONFIG.messages.diagram.loading;

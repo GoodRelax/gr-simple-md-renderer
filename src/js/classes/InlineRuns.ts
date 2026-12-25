@@ -14,9 +14,9 @@ const URL_START = /(?:https?|ftp):\/\/|www\./i;
 const ODD_BACKSLASHES_AT_PIPE = /(?:^|[^\\])(?:\\\\)*\\\|/;
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i;
 const DELIMITERS = Object.freeze({ del: "~~", strong: "**", em: "*" });
-const COLOR_OPEN = /^<span style="color: (#[0-9A-Fa-f]{6})">$/;
-const SPAN_OPEN = /^<span(?:\s[^>]*)?>$/i;
-const SPAN_CLOSE = /^<\/span\s*>$/i;
+export const COLOR_OPEN = /^<span style="color: (#[0-9A-Fa-f]{6})">$/;
+export const SPAN_OPEN = /^<span(?:\s[^>]*)?>$/i;
+export const SPAN_CLOSE = /^<\/span\s*>$/i;
 // Summary: The patterns shall test CommonMark 0.31.2 delimiter runs as marked 18 does: [\s\p{P}\p{S}].
 const WHITESPACE = /\s/u;
 const PUNCTUATION = /[\p{P}\p{S}]/u;

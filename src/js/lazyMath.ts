@@ -115,7 +115,7 @@ type MathExtension = {
  * Summary: The function shall tell whether the text between two "$" looks like two amounts of money: a character right after the first "$" and a space before the second one ("$90 a year, $ only").
  * @purity pure
  */
-function looksLikeMoney({ raw }: Tokens.Generic): boolean {
+function looksLikeMoney(raw: string): boolean {
   return /^\$+[^$\s]/.test(raw) && /\s\$+$/.test(raw);
 }
 
@@ -127,17 +127,18 @@ type FormulaPlace = { at: number; dollarEnd: number; line: number };
 /**
  * Spec: INV-81 (3).
  * Summary: The function shall find the first formula of a text: at its start, after a space, or at the start of a line when it does not look like money.
+ * @param formulaAt - returns the source of the formula at the start of a text, or null
  * @purity pure
  */
-function firstFormula(src: string, tokenizer: MathExtension["tokenizer"]): FormulaPlace | null {
+function firstFormula(src: string, formulaAt: (text: string) => string | null): FormulaPlace | null {
   let dollarEnd = 0;
   let line = 0;
   for (const at of occurrences(src, "$")) {
     const before = src[at - 1];
     const canStartHere = at === 0 || before === " " || before === "\n";
     if (canStartHere) {
-      const token = tokenizer(src.slice(at), []);
-      const isFormula = token && (before !== "\n" || !looksLikeMoney(token));
+      const formula = formulaAt(src.slice(at));
+      const isFormula = formula !== null && (before !== "\n" || !looksLikeMoney(formula));
       if (isFormula) return { at, dollarEnd, line };
     }
     dollarEnd = at + 1;
@@ -164,7 +165,7 @@ function startAtLines({ tokenizer }: MathExtension): (src: string) => number | u
     // Why: "===" on the slice is ten times faster than endsWith here (Node 24, 100 KB).
     const isPlaceStale = passed < 0 || (place && place.at < passed) || text.slice(passed) !== src;
     if (isPlaceStale) {
-      next = firstFormula(src, tokenizer);
+      next = firstFormula(src, (text) => tokenizer(text, [])?.raw ?? null);
       passed = 0;
       // Why: A short text (inside an emphasis, say) is quick to search and must not push out the long one around it.
       if (src.length >= SHORT_TEXT) {

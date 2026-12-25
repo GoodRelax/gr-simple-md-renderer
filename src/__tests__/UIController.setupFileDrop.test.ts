@@ -160,7 +160,7 @@ describe("UIController.setupFileDrop", () => {
     });
   });
 
-  it("AT-UI-74b (INV-17) should apply unwrapMarkdown to the content of a dropped .md file", async () => {
+  it("AT-UI-74b (INV-17) should take the markdown wrapper off the content of a dropped .md file", async () => {
     createController();
 
     const mdContent = "```markdown\n# Hello\n```";
@@ -178,7 +178,7 @@ describe("UIController.setupFileDrop", () => {
     await vi.waitFor(() => {
       expect(mockOrchestrator.loadMarkdown).toHaveBeenCalled();
     });
-    // Why: unwrapMarkdown strips the Markdown fence.
+    // Why: splitMarkdownWrapper strips the Markdown fence.
     const calledWith = mockOrchestrator.loadMarkdown.mock.calls.find(
       (call) => call[0] === "# Hello",
     );

@@ -1,9 +1,8 @@
-import MarkdownTextOps from "./MarkdownTextOps.ts";
+import MarkdownTextOps, { DELIMITER_CELL } from "./MarkdownTextOps.ts";
 import { indexRange } from "../ranges.ts";
 import { displayWidth } from "../textWidth.ts";
 import { trailingRun, trimTrailingRun } from "../textTransforms.ts";
 
-const DELIMITER_CELL = /^:?-+:?$/;
 // Why: Only spaces and tabs are blank: a cell's ideographic space or no-break space is content.
 const OUTER_BLANKS = /^[ \t]+|[ \t]+$/g;
 

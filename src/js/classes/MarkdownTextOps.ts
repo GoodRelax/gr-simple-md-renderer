@@ -1,4 +1,4 @@
-import InlineRuns, { rawOf } from "./InlineRuns.ts";
+import InlineRuns, { COLOR_OPEN, SPAN_CLOSE, SPAN_OPEN, rawOf } from "./InlineRuns.ts";
 import { countBefore, endOfRun, firstInOrder, indexRange, placesOf, sameTextEnd, sameTextStart, sizeBefore, startOfRun } from "../ranges.ts";
 import { normalizeLineEndings, trailingRunLength, trimTrailingRun } from "../textTransforms.ts";
 import type { DocumentToken, LinkToken } from "../documentTokens.ts";
@@ -18,12 +18,9 @@ const LIST_MARK = /(?:[-+*]|\d{1,9}[.)])(?=[ \t])/g;
 const TASK_BOX = /\[[ xX]\][ \t]*$/;
 const TASK_BOX_ALONE = /^\[[ xX]\][ \t]*$/;
 // Spec: INV-118 (6).
-const DELIMITER_CELL = /^:?-+:?$/;
+export const DELIMITER_CELL = /^:?-+:?$/;
 // Why: Runs at the end of a text are counted from the end (trailingRunLength), because a pattern like /[ \t]+$/ is quadratic in a long run that is not at the end.
 const BLANKS = " \t";
-const COLOR_OPEN = /^<span style="color: (#[0-9A-Fa-f]{6})">$/;
-const SPAN_OPEN = /^<span(?:\s[^>]*)?>$/i;
-const SPAN_CLOSE = /^<\/span\s*>$/i;
 // Spec: INV-52.
 // Why: Insert table / Mermaid / math boxes refuse in an editor opened on these blocks, or with the caret in such a block of the editor text at any depth (top level, a list item, a quote; a table there too: owner ruling D7).
 const REFUSING_BLOCKS = new Set(["code", "html", "blockKatex", "table"]);

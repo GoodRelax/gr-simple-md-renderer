@@ -67,7 +67,7 @@ const PRESS_CLICK_WAIT_MS = 1000;
  * Summary: The function shall tell whether a character continues a word: an ASCII letter or an apostrophe (U+0027, U+2019).
  * @purity pure
  */
-function isWordChar(c: string | undefined): boolean {
+function isWordChar(c?: string): boolean {
   return c !== undefined && /[A-Za-z'\u2019]/.test(c);
 }
 

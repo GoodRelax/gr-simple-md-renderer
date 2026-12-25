@@ -5822,7 +5822,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 
 | 族 | 対象 | 主な要求 | ファイル (`src/__tests__/`) | 番号 |
 | --- | --- | --- | --- | --- |
-| AT-WRAP | `splitMarkdownWrapper` と `unwrapMarkdown` (20 / 21: 先頭の空行が多い文書を、空行の数に比例する時間で判定する。22: 規則 1 の空白の範囲 (NBSP・U+3000・`\f`・`\v` を含む、改行以外のすべての空白) を固定する) | INV-38、5.13 | splitMarkdownWrapper.test.ts、preprocessInput.test.ts | 01〜22 |
+| AT-WRAP | `splitMarkdownWrapper` (20 / 21: 先頭の空行が多い文書を、空行の数に比例する時間で判定する。22: 規則 1 の空白の範囲 (NBSP・U+3000・`\f`・`\v` を含む、改行以外のすべての空白) を固定する) | INV-38、5.13 | splitMarkdownWrapper.test.ts、preprocessInput.test.ts | 01〜22 |
 | AT-EOL | 改行コードと BOM の変換 | INV-44、5.14.1 | lineEnding.test.ts | 01〜07 |
 | AT-RUN | `trailingRunLength` / `trimTrailingRun` / `trailingRun` (末尾の並びを末尾から数える。線形) | 3.2 (`textTransforms.ts`) | trailingRun.test.ts | 01〜03 |
 | AT-SES | `DocumentSession` (12: 基準のファイルのバイト列 `baselineFileBytes`。`fromFile` で持ち、`withSaved` で書いたバイト列に替える、13: `withWrittenFile` は、書いたファイルだけを基準にし、どの本文も未保存とする。INV-24 (2)、14: ファイルに書いた後は、UTF-8 で全部を読めた文書になる。INV-89 (10)(11)) | INV-38、INV-44、INV-55、INV-111 (6) (試験 12) | DocumentSession.test.ts | 01〜14 |

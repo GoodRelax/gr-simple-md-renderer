@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { splitHighlightedLines } from "../js/classes/SourceFileRenderer.ts";
 import type { Mock } from "vitest";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type { Library } from "../js/libraryNames.ts";
@@ -162,10 +163,9 @@ describe("SourceFileRenderer", () => {
     });
   });
 
-  describe("AT-SFR-06 FS-03, spec 5.5: _splitHighlightedLines()", () => {
+  describe("AT-SFR-06 FS-03, spec 5.5: splitHighlightedLines()", () => {
     it("should split plain text at its newlines", () => {
-      const { renderer } = createRenderer();
-      const result = renderer._splitHighlightedLines("line1\nline2\nline3");
+      const result = splitHighlightedLines("line1\nline2\nline3").lines;
       expect(result).toHaveLength(3);
       expect(result[0]).toBe("line1");
       expect(result[1]).toBe("line2");
@@ -173,33 +173,29 @@ describe("SourceFileRenderer", () => {
     });
 
     it("should give one line for a text without newlines", () => {
-      const { renderer } = createRenderer();
-      const result = renderer._splitHighlightedLines("single line");
+      const result = splitHighlightedLines("single line").lines;
       expect(result).toHaveLength(1);
       expect(result[0]).toBe("single line");
     });
 
     it("should give one empty line for an empty string", () => {
-      const { renderer } = createRenderer();
-      const result = renderer._splitHighlightedLines("");
+      const result = splitHighlightedLines("").lines;
       expect(result).toHaveLength(1);
       expect(result[0]).toBe("");
     });
 
     it("should close a span at the end of a line and open it again on the next line", () => {
-      const { renderer } = createRenderer();
       const html = '<span class="hljs-keyword">if\ntrue</span>';
-      const result = renderer._splitHighlightedLines(html);
+      const result = splitHighlightedLines(html).lines;
       expect(result).toHaveLength(2);
       expect(result[0]).toBe('<span class="hljs-keyword">if</span>');
       expect(result[1]).toBe('<span class="hljs-keyword">true</span>');
     });
 
     it("should close and open again every nested span at a line boundary", () => {
-      const { renderer } = createRenderer();
       const html =
         '<span class="hljs-meta"><span class="hljs-keyword">import\nos</span></span>';
-      const result = renderer._splitHighlightedLines(html);
+      const result = splitHighlightedLines(html).lines;
       expect(result).toHaveLength(2);
       expect(result[0]).toBe(
         '<span class="hljs-meta"><span class="hljs-keyword">import</span></span>',
@@ -210,9 +206,8 @@ describe("SourceFileRenderer", () => {
     });
 
     it("should split lines that hold no spans", () => {
-      const { renderer } = createRenderer();
       const html = "plain\ntext\nonly";
-      const result = renderer._splitHighlightedLines(html);
+      const result = splitHighlightedLines(html).lines;
       expect(result).toEqual(["plain", "text", "only"]);
     });
   });

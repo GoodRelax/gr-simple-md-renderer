@@ -201,15 +201,6 @@ export default class DocumentOpening {
   }
 
   /**
-   * Spec: 5.13.
-   * Why: AI tools sometimes add an optional markdown fenced wrapper, and both fences must match for it to be stripped.
-   * @purity pure
-   */
-  unwrapMarkdown(rawText: string): string {
-    return splitMarkdownWrapper(rawText).body;
-  }
-
-  /**
    * Spec: 5.8, INV-21, INV-55.
    * Summary: The method shall read the file from the save target first, then check saving and unsaved changes, then replace the document synchronously.
    * @purity non-pure
@@ -721,7 +712,7 @@ export default class DocumentOpening {
    * @purity non-pure
    */
   async openPastedDocument(rawText: string, theme: 'light' | 'dark', opened = false) {
-    const body = this.unwrapMarkdown(normalizeLineEndings(rawText));
+    const { body } = splitMarkdownWrapper(normalizeLineEndings(rawText)); // Spec: 5.13.
     if (!body.trim() || this._rejectWhileSaving()) return;
     /** @purity non-pure */
     const show = () => (opened ? this._showOpenedBody(body, theme) : this._showBody(body, theme));

@@ -30,7 +30,7 @@ function digestOf(text: string): string {
  * Summary: The function shall return an id of a part as it is, or for a long one its two ends with its length and a digest of all of it between them.
  * Why: The id of each part holds the names of all parts around it, so a name of 20,000 characters over 2,000 parts gives ids of 40 million characters. From 16,384 characters on, V8 (Chrome, Node) puts all texts of one length into the same place of a table, so the time grows with the square of their number.
  * Why: The same id always gives the same one again, so the second drawing of a text is as the first one, and a style finds the part that it names. The ids of the parts inside begin with this one, so they stay short too.
- * @purity pure
+ * @purity non-pure
  */
 export function shortId(id: string): string {
   if (id.length <= LONGEST_ID) return id;

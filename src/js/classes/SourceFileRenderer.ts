@@ -522,7 +522,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     const highlighted = lang && (this._isForBackground(text, lang) ? this._storedColorHtml(text, lang) : this._highlightNow(text, lang));
     if (highlighted === null) lang = null;
 
-    const lines = this._splitHighlightedLines(highlighted ?? escapeHtml(text));
+    const { lines } = splitHighlightedLines(highlighted ?? escapeHtml(text));
 
     const lineHtml = lines
       .map((line) => `<span class="code-line">${line}</span>`)
@@ -690,10 +690,5 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   /** @purity non-pure */
   _toast(message: string) {
     this._tellUser(message, this._cfg.codeView.toastDurationMs);
-  }
-
-  /** @purity pure */
-  _splitHighlightedLines(html: string): string[] {
-    return splitHighlightedLines(html).lines;
   }
 }
