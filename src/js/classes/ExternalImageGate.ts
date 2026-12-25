@@ -83,7 +83,8 @@ function canAttributeFetch(node: Element, name: string, value: string): boolean 
   if (FETCHING_ATTRS.includes(name)) return name === "srcset" ? !isLocalSrcset(value) : !isLocalUrl(value);
   if (HREFS.includes(name)) {
     const tag = node.nodeName.toLowerCase();
-    if (node.namespaceURI !== SVG_NAMESPACE || tag === "a" || trimUrlWhitespace(value).startsWith("#")) return false;
+    const isOnlyFollowed = node.namespaceURI !== SVG_NAMESPACE || tag === "a" || trimUrlWhitespace(value).startsWith("#");
+    if (isOnlyFollowed) return false;
     return tag !== "image" || !isLocalUrl(value);
   }
   return CSS_ATTRS.includes(name) && canCssValueFetch(value);
