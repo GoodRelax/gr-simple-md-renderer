@@ -415,10 +415,13 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
     too: ids of more than 1,000 characters are shortened. A diagram that lays
     out more than 450,000 characters, for example one long label on hundreds
     of edges, says that it has too much text, and one with a label of more
-    than 20,000 characters says that the label is too long. Labels that
-    change between rare scripts from letter to letter count more. Letters are
-    at most 100 px large, lines are at most 2,000 px wide, and a line with
-    very many fine dashes is drawn plain.
+    than 20,000 characters says that the label is too long. The
+    characters that many computers have no font for, such as those of old or
+    rarely used scripts, count far more, so that only a small diagram of
+    them is drawn. Letters are at most 100 px large and lines at most
+    1,000 px wide. A line is drawn plain when it has very many dashes, or
+    dashes in a unit other than px or finer than 1 px. A line wider than
+    20 px has no dashes and does not mix its color (`mix-blend-mode`).
     A YAML diagram shows its aliases (`*name`) without lines to what they
     name, and very large shapes of the hand-drawn look have plain outlines.
   - Code colors are finer in some languages, for example calls in Python

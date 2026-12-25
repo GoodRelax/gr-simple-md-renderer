@@ -26,7 +26,7 @@ const returning = (svg: string): MermaidLibrary => ({
 });
 const TOO_LONG_PICTURE = "The rendered SVG is longer than the limit of 4000000 characters.";
 const TOO_MUCH_TEXT = "This diagram has too much text to draw.";
-const TOO_LONG_LABEL = "A label of this diagram is longer than the limit of 20000 characters.";
+const TOO_LONG_LABEL = "A label of this diagram, or the path to one of its values, is longer than the limit of 20000 characters.";
 const WIDE_NODE = `flowchart LR\n  A["${"m".repeat(2000)}"]`; // Why: At 100 px it is wider than the length that hand-drawn shapes may take.
 const KINDS = [
   "flowchart LR\n  A[one] -- text --> B{two}\n  subgraph S\n    C((c))\n  end\n  B -.-> C\n  style A fill:#f00",
@@ -281,15 +281,17 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     ["the style of a block", "block-beta\n a b\n style a @"],
     ["the style of a value", 'json\n{"a": 1}\nstyle a @'],
     ["a diagram in a diagram", "flowchart LR\n  mermaid X {\n    flowchart LR\n    a --> b\n    classDef default @\n  }"],
-  ])("AT-MMF-48 (5.28) should leave out more dashes than the limit, and make letters smaller that are too large and lines thinner that are too wide, wherever a text writes them: %s", (_name, source) => {
+  ])("AT-MMF-48 (5.28) should leave out more dashes than the limit and the mixed colors of a wide line, and make letters smaller that are too large and lines thinner that are too wide, wherever a text writes them: %s", (_name, source) => {
     const draw = (style: string) => real.renderSync(source.replace("@", style), DRAWING_OPTIONS).svg;
-    expect(draw("stroke-dasharray:7 0.5")).toContain('stroke-dasharray="7 0.5"');
-    expect(draw("stroke-dasharray:0.00001 0.00001")).not.toContain("0.00001");
+    expect(draw("stroke-dasharray:7 1.5,stroke-width:20px")).toContain('stroke-dasharray="7 1.5"');
+    for (const crafted of ["7 1.5,stroke-width:20.1px", "7 1.5,stroke-width:6em", "7 0.5", "7 1.5em", "-0 7"]) expect(draw(`stroke-dasharray:${crafted}`), crafted).not.toContain('stroke-dasharray="7 ');
+    expect(draw("stroke-dasharray:-0 7")).not.toContain("-0 7");
+    for (const [width, isKept] of [["20px", true], ["20.1px", false], ["6em", false]]) expect(draw(`mix-blend-mode:multiply,stroke-width:${width}`).includes("mix-blend-mode"), `mixed colors, ${width}`).toBe(isKept);
     expect(draw("font-size:5000px,stroke:#123456")).toContain("#123456");
     expect(draw("font-size:5000px,stroke:#123456")).not.toContain("5000px");
-    expect(draw("stroke-width:1999px")).toContain('stroke-width="1999px"');
+    expect(draw("stroke-width:999px")).toContain('stroke-width="999px"');
     for (const width of ["1000000px", "300em", "99999%"]) {
-      expect(draw(`stroke-width:${width}`), width).toContain('stroke-width="2000"');
+      expect(draw(`stroke-width:${width}`), width).toContain('stroke-width="1000"');
       expect(draw(`stroke-width:${width}`), width).not.toContain(width);
     }
   });
@@ -304,11 +306,12 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     if ("themeVariables" in config) expect(draw(config)).toBe(draw({ themeVariables: { fontSize: "100px" } }));
   });
 
-  it.each<[string, "line" | "path" | "rect" | "circle" | "polygon", (length: number) => Record<string, unknown>]>([
+  it.each<[string, "line" | "path" | "rect" | "circle" | "ellipse" | "polygon", (length: number) => Record<string, unknown>]>([
     ["a line", "line", (length) => ({ x1: 10, y1: 5, x2: 10 + length, y2: 5 })],
-    ["a path", "path", (length) => ({ d: `M9,9 L9,19 H${length - 1}` })],
+    ["a path, whose dashes count twice", "path", (length) => ({ d: `M9,9 L9,19 H${length / 2 - 1}` })],
     ["a box", "rect", (length) => ({ width: length / 4, height: length / 4, fill: "none" })],
     ["a circle", "circle", (length) => ({ r: length / 8 })],
+    ["an ellipse", "ellipse", (length) => ({ rx: length / 16, ry: (length * 3) / 16 })],
     ["a polygon", "polygon", (length) => ({ points: [0, 0, length / 4, length / 4] })],
   ])("AT-MMF-52 (5.28) should draw %s plain when its dashes go over the limit, and still count those of the next ones", (_name, tag, shapeOf) => {
     const { tree } = treeWriter();
@@ -323,6 +326,18 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     expect(dashesOf(40)).toBe("1 1");
   });
 
+  it("AT-MMF-56 (5.28) should draw a line plain when it takes a width over the limit from the group around it, or has a size that cannot be read, and leave the dashes of the others", () => {
+    const { tree } = treeWriter();
+    const dashesOf = (width: string, tag: "path" | "ellipse", attrs: object) => {
+      const group = tree.append(tree.append(tree.root, "g", { "stroke-width": width as never }), "g", {});
+      return tree.getAttr(tree.append(group, tag, { "stroke-dasharray": "3 3", ...attrs } as never), "stroke-dasharray");
+    };
+    resetSpent();
+    expect([dashesOf("20", "path", { d: "M0,0 L9,9" }), dashesOf("21", "path", { d: "M0,0 L9,9" }), dashesOf("21", "path", { d: "M0,0 L9,9", "stroke-width": 2 })]).toEqual(["3 3", undefined, "3 3"]);
+    expect([dashesOf("1", "ellipse", { rx: 9, ry: 9 }), dashesOf("1", "ellipse", { rx: "9999999px", ry: 9 })]).toEqual(["3 3", undefined]);
+    resetSpent();
+  });
+
   it("AT-MMF-50 (5.28) should take a size that is a share of the letters around it from those letters", () => {
     const { tree } = treeWriter();
     const group = tree.append(tree.root, "g", { "font-size": "60px" as never });
@@ -332,21 +347,21 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
 
   it("AT-MMF-55 (5.28) should take a width that is a share from the letters or from the picture around the line", () => {
     const { tree } = treeWriter();
-    const picture = tree.append(tree.root, "svg", { viewBox: [0, 0, 30_000, 40_000] as never });
+    const picture = tree.append(tree.root, "svg", { viewBox: [0, 0, 15_000, 20_000] as never });
     const group = tree.append(picture, "g", { "font-size": "60px" as never });
     const widthOf = (width: string, others = {}) => tree.getAttr(tree.append(tree.append(group, "g", {}), "path", { "stroke-width": width as never, ...others }), "stroke-width");
-    expect(["33em", "34em", "5%", "6%", "1999", "2001"].map((width) => widthOf(width))).toEqual(["33em", "2000", "5%", "2000", "1999", "2000"]);
-    expect([widthOf("33em", { "font-size": "70px" }), widthOf("34em", { "font-size": "10px" })]).toEqual(["2000", "34em"]);
+    expect(["16em", "17em", "5%", "6%", "999", "1001"].map((width) => widthOf(width))).toEqual(["16em", "1000", "5%", "1000", "999", "1000"]);
+    expect([widthOf("16em", { "font-size": "70px" }), widthOf("17em", { "font-size": "10px" })]).toEqual(["1000", "17em"]);
   });
 
-  it("AT-MMF-51 (5.28) should refuse a diagram whose letters change between rare scripts, and draw one in ordinary scripts or in one rare script", () => {
+  it("AT-MMF-51 (5.28) should refuse a diagram of many rare letters, and draw one of ordinary letters or of a few rare ones", () => {
     const lines = (letters: string) => `flowchart LR\n a -->|"${letters}"| ${many(100, (i) => `b${i}`, " & ")}`;
     const [balinese, chakma, ordinary] = ["\u1b05", "\u{11103}", "\u0e01\u0634\u5b57\u05d0\u0905"];
-    expect(() => real.renderSync(lines((balinese + chakma).repeat(15)), DRAWING_OPTIONS)).toThrow(TOO_MUCH_TEXT);
+    for (const letters of [(balinese + chakma).repeat(15), balinese.repeat(30)]) expect(() => real.renderSync(lines(letters), DRAWING_OPTIONS)).toThrow(TOO_MUCH_TEXT);
     const { tree } = treeWriter();
     resetSpent();
     expect(() => tree.appendText(tree.append(tree.root, "text"), (balinese + chakma).repeat(160))).toThrow(TOO_MUCH_TEXT);
-    for (const letters of [ordinary.repeat(6), balinese.repeat(30)]) expect(real.renderSync(lines(letters), DRAWING_OPTIONS).svg).toContain("<svg");
+    for (const source of [lines(ordinary.repeat(6)), `flowchart LR\n a["${balinese.repeat(50)}"] --> b["${chakma.repeat(20)}"]`]) expect(real.renderSync(source, DRAWING_OPTIONS).svg).toContain("<svg");
   });
 
   it("AT-MMF-47 (5.28) should count the letters that are drawn, long words more, and not those of a description", () => {

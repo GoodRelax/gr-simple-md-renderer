@@ -5,8 +5,8 @@
 /** Why: A drawing with letters of 300 px took 2.5 s in Safari, one with 100 px less than 1 s; the letters of 1,762 real diagrams have 28 px at most. */
 export const LARGEST_LETTERS_PX = 100;
 
-/** Why: Firefox paints 300 lines and boxes of 2,000 px in 0.2 s, of 10,000 px in 0.7 s and of 100,000 px in 3.4 s; the widest line of 907 real diagrams has 250 px (a band of a sankey diagram). */
-export const WIDEST_LINE_PX = 2000;
+/** Why: The time to paint a line grows with its width: Firefox took 1.3 to 2.0 s for 150 lines and boxes of 2,000 px that fill the window; the widest line of 907 real diagrams has 250 px (a band of a sankey diagram). */
+export const WIDEST_LINE_PX = 1000;
 
 // Why: A window is taken as 2,000 x 1,000 px.
 const PX_PER_UNIT: Readonly<Record<string, number>> = { "": 1, px: 1, pt: 4 / 3, pc: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, rem: 16, vw: 20, vh: 10 };
@@ -47,13 +47,22 @@ export function limitedWidth(width: string, whole: number): number | null {
 /** @purity pure */
 export const limitedFont = <F extends { readonly size: number }>(font: F): F => (font.size > LARGEST_LETTERS_PX ? { ...font, size: LARGEST_LETTERS_PX } : font);
 
+/** Why: A wider line is drawn plain: the time for one dash grows with the width of the line, and so does the time to mix its color with what is below (mix-blend-mode). No dashed or mixed line of 5,372 real pictures is wider than 2 px. */
+export const WIDEST_STYLED_LINE_PX = 20;
+
+const PLAIN_PX = /^(?:\d+\.?\d*|\.\d+)(?:px)?$/i;
+
 /**
- * Summary: The function shall return how many dashes a pattern (stroke-dasharray) puts on a line, or 0 for one that shows none.
+ * Summary: The function shall return how many dashes a pattern (stroke-dasharray) puts on a line, 0 for the word "none", or Infinity for a pattern that only a crafted text has: a part that is not a number of px, a part between 0 and 1 px, or no part above 0.
+ * Why: What a unit (em, %) comes to depends on the letters and the picture around the line, and a browser may read a part that this function cannot (-0), so such a pattern is not counted at all. Every dash and gap of 5,372 real pictures has 2 px or more.
  * @param length - the length of the line in px
  * @purity pure
  */
 export function dashesOn(pattern: string, length: number): number {
-  const lengths = pattern.split(/[\s,]+/).flatMap((part) => pxOf(part, 100) ?? []);
+  if (pattern === "none") return 0;
+  const parts = pattern.split(/[\s,]+/);
+  const lengths = parts.filter((part) => PLAIN_PX.test(part)).map(parseFloat);
   const sum = lengths.reduce((total, part) => total + part, 0);
-  return sum > 0 ? ((length / sum) * lengths.length) / 2 : 0; // Why: Each second part is a gap; a pattern of an odd number of parts starts over with a gap.
+  if (lengths.length < parts.length || sum === 0 || lengths.some((part) => part > 0 && part < 1)) return Infinity;
+  return ((length / sum) * lengths.length) / 2; // Why: Each second part is a gap; a pattern of an odd number of parts starts over with a gap.
 }
