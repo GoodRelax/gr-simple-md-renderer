@@ -186,30 +186,35 @@ test("INV-81 (4) should keep a text pasted before the core runs, and open it whe
   }
 });
 
-test("INV-81 (4) should let Undo and Redo of the browser go through a text pasted before the core runs, with no letter twice", async ({ page, extraOrigins }) => {
-  test.setTimeout(60000);
-  const server = await openPaused(page, extraOrigins, BEFORE_CORE);
-  const editor = page.locator("#editor");
-  try {
-    await fireClipboardEvent(page.locator("body"), "paste", { "text/plain": "# Pasted" });
-    await editor.focus(); // Why: A click waits for frames, which WebKit does not draw while the page is held back.
-    await page.keyboard.type("typed");
-    server.resume();
-    await expect(editor).toHaveValue("typed\n# Pasted", { timeout: 30000 });
-    await page.keyboard.type("X");
-    await expect(editor).toHaveValue("typedX\n# Pasted");
-    const seen = [];
-    for (const key of [...Array(9).fill("ControlOrMeta+z"), ...Array(9).fill("ControlOrMeta+Shift+z")]) {
-      await page.keyboard.press(key);
-      seen.push(await editor.inputValue());
+for (const [where, hasFocus] of [["#editor", true], ["the page", false]]) {
+  test(`INV-81 (4) should let Undo and Redo of the browser go through a text pasted before the core runs, with no letter twice, while ${where} has the focus`, async ({ page, extraOrigins }) => {
+    test.setTimeout(60000);
+    const server = await openPaused(page, extraOrigins, BEFORE_CORE);
+    const editor = page.locator("#editor");
+    try {
+      await fireClipboardEvent(page.locator("body"), "paste", { "text/plain": "# Pasted" });
+      await editor.focus(); // Why: A click waits for frames, which WebKit does not draw while the page is held back.
+      await page.keyboard.type("typed");
+      if (!hasFocus) await editor.blur();
+      server.resume();
+      await expect(editor).toHaveValue("typed\n# Pasted", { timeout: 30000 });
+      await expect.poll(() => editor.evaluate((element) => document.activeElement === element)).toBe(hasFocus);
+      await editor.focus();
+      await page.keyboard.type("X");
+      await expect(editor).toHaveValue("typedX\n# Pasted");
+      const seen = [];
+      for (const key of [...Array(9).fill("ControlOrMeta+z"), ...Array(9).fill("ControlOrMeta+Shift+z")]) {
+        await page.keyboard.press(key);
+        seen.push(await editor.inputValue());
+      }
+      const steps = JSON.stringify(seen);
+      expect([seen[8], seen.at(-1)], steps).toEqual(["", "typedX\n# Pasted"]);
+      expect(seen.filter((text) => text !== "typedX\n# Pasted" && !"typed\n# Pasted".startsWith(text)), steps).toEqual([]);
+    } finally {
+      await server.close();
     }
-    const steps = JSON.stringify(seen);
-    expect([seen[8], seen.at(-1)], steps).toEqual(["", "typedX\n# Pasted"]);
-    expect(seen.filter((text) => text !== "typedX\n# Pasted" && !"typed\n# Pasted".startsWith(text)), steps).toEqual([]);
-  } finally {
-    await server.close();
-  }
-});
+  });
+}
 
 test.describe("PlantUML and the late KaTeX (review N1, owner ruling AQ7)", () => {
   // Why: The fixtures abort and record every request to the PlantUML server, so none reaches it, and a blocked image shows its error in the console.

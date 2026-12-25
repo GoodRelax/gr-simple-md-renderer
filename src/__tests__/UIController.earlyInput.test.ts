@@ -63,4 +63,30 @@ describe("UIController.receiveEarlyInput (INV-81 (4))", () => {
     await settle();
     expect(app.orchestrator.getBody()).toBe(both);
   });
+
+  it.each(["the page", "a button"])("AT-FAST-75 (INV-81 (4-d)) should have the browser add an early paste to #editor while %s has the focus, and give the focus and the caret back", async (place) => {
+    const { editor, renderLightBtn } = app.elements;
+    editor.value = "typed";
+    editor.setSelectionRange(2, 3);
+    if (place === "a button") renderLightBtn.focus();
+    const focused = document.activeElement;
+    // Why: jsdom has no execCommand; the browser's writes at the caret of the focused field.
+    const insertText = vi.fn((_command: string, _showsUi: boolean, text: string) => {
+      const field = document.activeElement as HTMLTextAreaElement;
+      field.setRangeText(text, field.selectionStart, field.selectionEnd, "end");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    });
+    Object.assign(document, { execCommand: insertText });
+    try {
+      await app.ui.receiveEarlyInput({ kind: "paste", text: "# Pasted" });
+      await settle();
+    } finally {
+      Reflect.deleteProperty(document, "execCommand");
+    }
+    expect(insertText).toHaveBeenCalledTimes(1);
+    expect(editor.value).toBe("typed\n# Pasted");
+    expect([editor.selectionStart, editor.selectionEnd]).toEqual([2, 3]);
+    expect(document.activeElement).toBe(focused);
+  });
 });

@@ -44,6 +44,14 @@ const FRAGMENTS = [
   styled(`background-image:url("${svgUrl("svg-background-data", "")}")`),
   rect("fill", `url(${svgUrl("svg-fill-data", '<pattern id="f"/>')}#f)`),
   rect("marker-end", `url(${svgUrl("svg-marker-data", '<marker id="f"/>')}#f)`),
+  // Why: These read their definition from an href, and Firefox opens a data: URL there as a document of its own.
+  ...["linearGradient", "radialGradient", "pattern", "filter", "textPath", "mpath", "feImage", "use"].flatMap((name) =>
+    ["href", "xlink:href"].map((attribute) => {
+      const id = `${name}-${attribute.replace(":", "-")}`.toLowerCase();
+      const element = `<${name} id="${id}" ${attribute}="${svgUrl(id, '<filter id="f"/>')}#f"></${name}>`;
+      return `<svg width="20" height="20">${name === "feImage" ? `<filter id="${id}-box">${element}</filter>` : name === "textPath" ? `<text>${element}</text>` : element}<rect width="9" height="9" fill="url(#${id})" filter="url(#${id}${name === "feImage" ? "-box" : ""})"/></svg>`;
+    }),
+  ),
   `<style>@import "${u("import")}";p{background:url(${u("sheet")})}</style>`,
   `<svg width="20" height="20"><style>rect{fill:u<g>x</g>rl(${u("split-sheet")})}</style><rect width="9" height="9"/></svg>`,
 ];

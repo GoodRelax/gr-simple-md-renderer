@@ -77,6 +77,34 @@ describe("the private DOMPurify instance is configured once (render speed, OS-14
     expect(renderer.sanitizer.sanitize('<img src="https://example.com/a.png" alt="e">')).not.toMatch(/\ssrc="https:/);
   });
 
+  // Spec: INV-02 (7).
+  it("should take out of a document a meta or a link that asks for lookups", () => {
+    const html = '<p>a</p><meta http-equiv="x-dns-prefetch-control" content="on"><link rel="dns-prefetch" href="https://a.example/"><link rel="preconnect" href="https://a.example/"><p>b</p>';
+    expect(setup().renderer.sanitizer.sanitize(html)).toBe("<p>a</p><p>b</p>");
+  });
+
+  // Spec: INV-01 (1).
+  it.each([
+    ["with a target of its own", '<form action="https://a.example/"><button>Go</button></form>', true],
+    ["with post", '<form action="https://a.example/" method="post"><input type="submit"></form>', true],
+    ["with no action", "<form><button>Go</button></form>", true],
+    ["that closes a <dialog>", '<dialog open><form method="DIALOG"><button>Close</button></form></dialog>', false],
+  ])("should keep the look of a form %s and stop its sending: %s", (_label, html, isStopped) => {
+    const { renderer, preview } = setup();
+    preview.innerHTML = renderer.sanitizer.sanitize(html);
+    const form = preview.querySelector("form") as HTMLFormElement;
+    const button = form.querySelector("button, input") as HTMLElement;
+    expect(button).not.toBeNull();
+    const submit = new Event("submit", { bubbles: true, cancelable: true });
+    form.dispatchEvent(submit);
+    expect(submit.defaultPrevented).toBe(isStopped);
+  });
+
+  it("should take from a button of the document what names a target of its own for the form", () => {
+    const { renderer } = setup();
+    expect(renderer.sanitizer.sanitize('<button formaction="https://a.example/" formmethod="post" formtarget="x">Go</button>')).toBe("<button>Go</button>");
+  });
+
   // Why: A named window would let the page that a link opens reach this tab.
   it("should open in this tab, without the name, a link of the document that names a window", () => {
     const { renderer } = setup();

@@ -34,6 +34,10 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   is still on the screen, your consent for the images of the old one no
   longer counts for the new one, and GRSMD no longer asks to send a
   PlantUML diagram of the old one.
+- Links: Firefox no longer looks up the host names of the links of a document
+  before you touch them.
+- A form in a document keeps its look, and its button now sends nothing by
+  two safeguards instead of one.
 
 ### Added
 

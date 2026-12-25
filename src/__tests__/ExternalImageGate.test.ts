@@ -582,4 +582,33 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(performance.now() - start).toBeLessThan(1000);
     });
   });
+
+  describe("AT-EIG-08 an SVG href that is a data: URL (INV-19 (11))", () => {
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    // Why: Each of these reads its definition or its picture from an href.
+    const READERS = ["use", "linearGradient", "radialGradient", "pattern", "filter", "feImage", "textPath", "mpath", "tref", "cursor", "altGlyph", "image"];
+    const kept = (name: string, attribute: string, value: string) => {
+      const element = document.createElementNS(SVG_NS, name);
+      element.setAttribute(attribute, value);
+      renderer.imageGate.neutralize(element);
+      return element.getAttribute(attribute);
+    };
+
+    it.each(READERS)("(a) should keep on <%s> a reference into the document, and a data: URL on <image> only", (name) => {
+      for (const attribute of ["href", "xlink:href"]) {
+        expect(kept(name, attribute, "#a")).toBe("#a");
+        for (const url of ["data:image/svg+xml,x#a", " data:image/svg+xml,x#a", "blob:https://a.example/x#a"]) expect(kept(name, attribute, url), url).toBe(name === "image" ? url : null);
+      }
+    });
+
+    // Why: The gate stands behind the cleaning, so this shows that it changes no picture that a document shows today.
+    it("(b) should take nothing that the cleaning lets through today", () => {
+      const cleaning = new DompurifyDocumentSanitizer();
+      const elements = READERS.map((name) => `<${name} href="${PNG_DATA}" xlink:href="${PNG_DATA}">x</${name}>`).join("");
+      const drawn = document.createElement("div");
+      drawn.innerHTML = cleaning.sanitize(`<svg>${elements}</svg>`);
+      const holders = [...drawn.querySelectorAll("*")].filter((element) => element.hasAttribute("href") || element.hasAttribute("xlink:href"));
+      expect(holders.map((element) => element.localName)).toEqual(["image"]);
+    });
+  });
 });

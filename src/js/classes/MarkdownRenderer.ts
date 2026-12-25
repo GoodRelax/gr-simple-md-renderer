@@ -103,6 +103,12 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       this.imageGate.neutralize(node); // Spec: INV-19.
       confineElement(node);
     });
+    // Spec: INV-01 (1).
+    // Why: A form of the document stays as it looks, but its button sends nothing; the policy of the page (form-action) refuses a sending too. A form with method="dialog" only closes the <dialog> around it.
+    /** @purity non-pure */
+    preview.addEventListener("submit", (e) => {
+      if (!(e.target as Element).matches('[method="dialog" i]')) e.preventDefault();
+    });
     // Why: Wrappers are known by reference only (Q1), because a user-written class="md-block" or data-block-id must never be trusted.
     this._htmlCache = new Map(); // Summary: The field shall hold the sanitized HTML for each key of raw and links signature.
     this._wrapperById = new Map();
