@@ -32,6 +32,7 @@ This tool was built to provide a **transparent, minimal, and privacy-respecting 
 - In Code View: an Index of classes and functions (Python, JavaScript / TypeScript, JSON, YAML, C, C++, C#, Java, Go), and JSON folding one level at a time
 - Auto-render on paste (Ctrl+V / Cmd+V anywhere on the start screen) or file drop
 - Reload the current file from disk (browsers with the File System Access API)
+- Open Markdown files in older encodings too (Shift_JIS, EUC-JP, Windows-1252, UTF-16): GRSMD asks for the encoding with its best guess, and saves in UTF-8
 - Edit the preview block by block and save to a file (no autosave; Save as / download where writing files is not supported)
 - Edit table cells as they are shown, and double-click the preview to start editing what you clicked (on a touch screen, press [Edit], then tap a block)
 - Text color (red, blue, green), and links: paste a URL onto selected text, or remove a link
@@ -51,7 +52,7 @@ This tool was built to provide a **transparent, minimal, and privacy-respecting 
 
 🔗 **Live Demo:** https://goodrelax.github.io/gr-simple-md-renderer/
 
-To use it locally, download [`docs/index.html`](docs/index.html) and open it in your browser. No server is needed.
+To use it locally, download [`GRSMD.html`](https://github.com/GoodRelax/gr-simple-md-renderer/releases/latest/download/GRSMD.html) and open it in your browser. No server is needed. To update, replace that file.
 
 ---
 
@@ -82,7 +83,7 @@ To use it locally, download [`docs/index.html`](docs/index.html) and open it in 
    | Save | | Save, as `Ctrl+S` does. For a file opened by the PowerShell launcher, the button (not `Ctrl+S`) first puts the file's full path on the clipboard: paste it as the file name in the save dialog |
    | Clear | `C` | Clear and reset |
    | ? | | Show help (long press: a prompt template for AI-generated Markdown) |
-   | | `Ctrl+S` / `Ctrl+Shift+S` (or `Ctrl+Alt+S`) | Save / Save as while a Markdown document or a Code View file is shown (a file that is not UTF-8 asks for the encoding to save in; if that encoding cannot hold some characters, it shows their line numbers and asks whether to save in UTF-8) |
+   | | `Ctrl+S` / `Ctrl+Shift+S` (or `Ctrl+Alt+S`) | Save / Save as while a Markdown document or a Code View file is shown (a Code View file that is not UTF-8 asks for the encoding to save in; if that encoding cannot hold some characters, it shows their line numbers and asks whether to save in UTF-8. A Markdown document is always saved in UTF-8) |
    | | `Tab` / `Shift+Tab` | In the Code View editor: indent / outdent the selected lines (`Esc` leaves the editor) |
    | | `Ctrl+Left` / `Ctrl+Right` | In Code View of a JSON file: fold / unfold one level (in the editor: `Ctrl+Shift+[` / `Ctrl+Shift+]`) |
    | | `Esc` | Apply the open block or cell and close it; with blocks selected, clear the selection; with nothing open, hide the edit palette; then Find (in the search box: close it at once); then Spelling (in its window: close it at once); then the Index. In the Code View editor: leave the editor; outside it: the Commands box, then Find, then the Index (edit mode stays) |
@@ -130,7 +131,7 @@ opens the file in GRSMD as if you had dropped it. The script writes a temporary 
 
 - **Nothing is sent without consent.** The only external requests are:
   - PlantUML: the diagram source is sent to the official PlantUML server, only after a confirmation dialog when the document renders (a diagram you changed while editing: when you press its [Render] button). Only the diagrams you allowed in the dialog are sent; Copy SVG / PNG of such a diagram fetches it again without asking. While the page is still loading, a diagram shows "Loading diagram..." and the dialog comes when loading is done.
-  - External images (`![](https://...)`): shown as placeholders until you click one and confirm. The consent lasts until `[Clear]` or a new file drop.
+  - External images (`![](https://...)`, `<img src="https://...">`, and pictures in Mermaid diagrams): shown as placeholders until you click one and confirm. The consent is for the document on the screen, and lasts until `[Clear]`, a new file drop, or another document in the top box.
 - **Nothing is stored.** Your content is never written to localStorage, sessionStorage, or cookies.
 - **Edits are not stored in the browser either.** They live only in the open page until you save them to a file.
 - **Spell check runs in the page.** The dictionary is part of the file and runs only when first needed. The words checked, the suggestions and the words you ignore are not sent and not stored.
@@ -167,7 +168,7 @@ npm run typecheck
 npm run build
 ```
 
-A beta of the same build, written to `docs/grsmd-beta.html`. The only difference from `docs/index.html` is its robots meta, `noindex` for search engines (no BETA mark, the same help). `docs/index.html` is not touched:
+A beta of the same build, written to `docs/grsmd-beta.html`. The only difference from `docs/index.html` is its robots meta, `noindex` for search engines (no BETA mark, the same help). `docs/index.html` is not touched. Each release makes this page again from the same build, so it holds the same fixes:
 
 ```bash
 npm run build:beta
@@ -252,6 +253,7 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
 - コードビューの目次（Python、JavaScript / TypeScript、JSON、YAML、C、C++、C#、Java、Go のクラスや関数）と、JSON の 1 段ずつの折りたたみ
 - 最初の画面ではページ上どこでも貼り付け（Ctrl+V / Cmd+V）、またはファイルのドロップで自動プレビュー
 - 表示中のファイルをディスクからリロード（File System Access API 対応ブラウザ）
+- 古い文字コードの Markdown も開ける（Shift_JIS、EUC-JP、Windows-1252、UTF-16）。推し量った文字コードを示して聞き、UTF-8 で保存する
 - プレビュー上でのブロック単位の編集と、ファイルへの保存（自動保存はしない。ファイルを書き込めないブラウザではダウンロード）
 - 表のセルを見たままの形で編集。プレビューのダブルクリックで、押した所の編集を始める（タッチ画面では [Edit] を押してからブロックをタップ）
 - 文字色（赤・青・緑）と、リンク（選んだ文字に URL を貼る、リンクを外す）
@@ -271,7 +273,7 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
 
 🔗 **Live Demo:** https://goodrelax.github.io/gr-simple-md-renderer/
 
-ローカルで使う場合は、[`docs/index.html`](docs/index.html) をダウンロードしてブラウザで開くだけです。サーバーは不要です。
+ローカルで使う場合は、[`GRSMD.html`](https://github.com/GoodRelax/gr-simple-md-renderer/releases/latest/download/GRSMD.html) をダウンロードしてブラウザで開くだけです。サーバーは不要です。新しい版にする時は、このファイルを置き換えます。
 
 ---
 
@@ -302,7 +304,7 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
    | Save | | `Ctrl+S` と同じに保存。PowerShell の起動役で開いたファイルでは、このボタン（`Ctrl+S` ではなく）が先にそのフルパスをクリップボードに入れるので、保存の画面のファイル名の欄に貼る |
    | Clear | `C` | 初期化 |
    | ? | | ヘルプを表示（長押し: AI に Markdown を書かせるためのプロンプト） |
-   | | `Ctrl+S` / `Ctrl+Shift+S`（または `Ctrl+Alt+S`） | Markdown の文書かコードビューのファイルを表示している間、保存 / 名前を付けて保存（UTF-8 以外のファイルは、保存する文字コードを聞く。その文字コードで書けない字があれば、その行を示して UTF-8 で保存するかを聞く） |
+   | | `Ctrl+S` / `Ctrl+Shift+S`（または `Ctrl+Alt+S`） | Markdown の文書かコードビューのファイルを表示している間、保存 / 名前を付けて保存（コードビューの UTF-8 以外のファイルは、保存する文字コードを聞く。その文字コードで書けない字があれば、その行を示して UTF-8 で保存するかを聞く。Markdown の文書は、いつも UTF-8 で保存する） |
    | | `Tab` / `Shift+Tab` | コードビューの編集欄で、選んだ行の字下げを深く / 浅く（`Esc` で編集欄から抜ける） |
    | | `Ctrl+←` / `Ctrl+→` | コードビューの JSON のファイルで、1 段畳む / 開く（編集欄の中では `Ctrl+Shift+[` / `Ctrl+Shift+]`） |
    | | `Esc` | 開いているブロックやセルを反映して閉じる。ブロックを選んでいれば選択を解く。何も開いていなければ編集パレットを隠し、その次は検索を閉じ（検索欄の中ではすぐ閉じる）、その次はスペルの窓を閉じ（窓の中ではすぐ閉じる）、その次は目次を消す。コードビューの編集欄の中では編集欄から抜け、外では Commands の箱、検索、目次の順に閉じる（編集は続く） |
@@ -350,7 +352,7 @@ GRSMD を PC に置きます。最新のリリースの `GRSMD.html`（ヘルプ
 
 - **同意なしには何も送信しません。** 外部への通信は次の 2 つだけです。
   - PlantUML: 文書を描くときに (編集で変えた図は、その [Render] を押したときに) 確認ダイアログを出し、その後にだけ、図のソースを公式 PlantUML サーバーへ送信します。送るのは、ダイアログで許した図だけです。許した図の Copy SVG / PNG は、確認なしにその図をもう一度取りに行きます。ページの読み込みの途中は、図の所に「Loading diagram...」と出し、読み込みが終わってから確認します。
-  - 外部画像（`![](https://...)`）: クリックして確認するまでプレースホルダーを表示します。同意は `[Clear]` または新しいファイルのドロップまで有効です。
+  - 外部画像（`![](https://...)`、`<img src="https://...">`、Mermaid の図の中の画像）: クリックして確認するまでプレースホルダーを表示します。同意は画面に出ている文書だけに効き、`[Clear]`、新しいファイルのドロップ、上部の入力欄での別の文書への入れ替えまで有効です。
 - **何も保存しません。** 入力内容を localStorage・sessionStorage・Cookie に書き込みません。
 - **編集内容もブラウザに保存しません。** ファイルに保存するまでは、開いているページの中にだけあります。
 - **スペルチェックはページの中で行います。** 辞書はファイルの一部で、初めて要る時にだけ動かします。調べた語・候補・Ignore した語は、送らず、保存もしません。
@@ -387,7 +389,7 @@ npm run typecheck
 npm run build
 ```
 
-同じビルドのベータ版を `docs/grsmd-beta.html` に書きます。`docs/index.html` との違いは、検索エンジンに載せない robots の meta（`noindex`）だけです（BETA の印は出さず、ヘルプも同じ）。`docs/index.html` は変えません。
+同じビルドのベータ版を `docs/grsmd-beta.html` に書きます。`docs/index.html` との違いは、検索エンジンに載せない robots の meta（`noindex`）だけです（BETA の印は出さず、ヘルプも同じ）。`docs/index.html` は変えません。正式版を出すたびに、このページも同じビルドから作り直すので、同じ直しが入ります。
 
 ```bash
 npm run build:beta

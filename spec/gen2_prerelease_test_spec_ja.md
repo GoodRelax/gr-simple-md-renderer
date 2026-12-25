@@ -1,6 +1,6 @@
 # GRSMD Gen2 プレリリース総合テスト仕様書
 
-**バージョン:** 2.204
+**バージョン:** 2.206
 **日付:** 2026-12-26 (v2.0: 2026-03-07)
 **対象:** `docs/index.html` (Vite ビルド出力, GitHub Pages HTTPS)
 **目的:** 全機能の正常動作を確認し、公開品質であることを保証する
@@ -418,6 +418,10 @@
 > v2.203 の変更 (2026-12-26、どのファイルにも無い文書を捨てる前の確認。仕様の INV-21 (19)・INV-22 (3)、台帳の RVF-230): AT-UI に 157 (新) を足し、155 の (d) を、表示した後ではなく Clear の後を見る形に改めた。fileDrop.e2e.js に、表示した後の確認の試験 4 つを足した。ほかの e2e の 6 つの試験は、この確認に OK と答える (`discardShownText`)。PRT-W09 と PRT-W11 に、表示した後の場合を足した。
 
 > v2.204 の変更 (2026-12-26、外部画像の同意は画面の文書だけに効く。仕様の INV-43 (6)、台帳の RVF-231): AT-TXT に 17〜19 (新)、AT-TEM に 09 (新) を足した。externalConsent.e2e.js に試験 3 つを足した。PRT-U31 に、上部の入力欄での編集と貼り替えの手順を足した。
+>
+> v2.205 の変更 (2026-12-26、AI 用プロンプトの言葉の直し。仕様の 5.13.3、台帳の RVF-50): AT の目録の AT-PRC に 04・05 を足した。手で行うケースは変わらない。
+>
+> v2.206 の変更 (2026-12-26、画面のヘルプの直し。オーナーの答え JGQA HL1、2026-12-26): PRT-L01 と PRT-L09 の期待結果のボタンの名を、画面のとおりの "Paste copied link" にした。
 
 > **v2.2 の実施上の注意:** 全体描画が、文書を 1 つの HTML として描く方式から、ブロックごとの外枠 (`.md-block`) に分けて描く方式 (`renderBlocks`) に変わった。これは編集機能を使わない表示にも影響する。そのため、このリリースの総合テストでは、新しいセクション U / V / W だけでなく、既存のセクション A〜T もすべてやり直す (改訂していないケースの前回の判定は引き継がない)。
 
@@ -1018,7 +1022,7 @@
 |              | - EN "About GRSMD" / JP "概要" は 3 文で、新しい名前、"WYSIWYG Markdown editor" /「Markdown の WYSIWYG エディター」、許可したときだけ外へ送る文がある (HT-4) |
 |              | - EN "Basic Usage" / JP "基本的な使い方" に、表示を始める 4 つの方法 (貼る、`.md` か `.markdown` をドラッグ&ドロップ、ほかのテキストのファイルはコードビュー、上の [Paste Markdown...] の欄に貼る) と、スマートフォン・タブレットの貼り方の 1 文がある |
 |              | - EN "Buttons and Keys" / JP "ボタンとキー" は 13 行 ([Index]・[Find]・[Spelling]・[Light] と [Dark]・[Reload]・[New Tab]・[Edit]・[Save]・[Clear]・[?]・Enter・Esc・Ctrl+Z / Ctrl+Y)。キーは大文字のバッククォート表記。[Edit] の行に、マウスではプレビューのダブルクリックでも編集を始めることがある。[Save] の行は Ctrl+S と Ctrl+Shift+S (Save as)。最後に "More Details" /「詳しい使い方」のボタンがある (HT-3) |
-|              | - EN "Privacy & Security" / JP "プライバシーとセキュリティ" は 5 行で、PlantUML・外部の画像・ダウンロードのボタン (github.com を開く)・スクリプト (DOMPurify と CSP)・「リンクを貼る」(ブラウザがクリップボードの許可を求めることがある) を 1 文ずつ書く (CON-12)。GitHub 連携の行と `[Open GitHub]` の行が無い (D40) |
+|              | - EN "Privacy & Security" / JP "プライバシーとセキュリティ" は 5 行で、PlantUML・外部の画像・ダウンロードのボタン (github.com を開く)・スクリプト (DOMPurify と CSP)・"Paste copied link" (ブラウザがクリップボードの許可を求めることがある) を 1 文ずつ書く (CON-12)。GitHub 連携の行と `[Open GitHub]` の行が無い (D40) |
 |              | - EN / JP の両方に Sample Data / サンプルデータのリンク (2 つ) があり、正常に動作する   |
 |              | - EN / JP の最後の節が Licenses / ライセンスで、見出しだけの閉じた形で出る。見出しを押すと開く (中身は PRT-AA02。HT-1) |
 |              | - "More Details" /「詳しい使い方」を押して窓を開き (PRT-L09)、窓の EN "Opening and pasting" / JP "開くときと貼るとき" に、決まった種類のほかは断る文と hljs common バンドルの注記、ペーストで始まる条件と 5 MB、20,480 文字を超えるコードブロックの注がある |
@@ -1035,7 +1039,7 @@
 |              | - 窓の EN / JP の "Details" / "詳細" の編集の始め方の行の次に、[Save] の行がある: Ctrl+S と同じ。GRSMD がファイルの場所を知っているときはパスをクリップボードに入れ、Ctrl+V でファイル名に貼る。起動役の名は無い (INV-105 (7)。オーナーの裁定 PL-23。2026-10-30 に足した。判定は空欄) |
 |              | - 窓の EN / JP の "Details" / "詳細" に Ctrl+S / Ctrl+Shift+S (または Ctrl+Alt+S) の行がある (Mac は Cmd+S / Cmd+Shift+S) |
 |              | - 窓の EN "Privacy & Security" / JP "プライバシーとセキュリティ" に、ダウンロードのボタンが GitHub (github.com) を開き、押すまで何も送らない文がある |
-|              | - 窓の EN "Privacy & Security" / JP "プライバシーとセキュリティ" に、「リンクを貼る」(Paste copied link) がクリップボードを読み、goodrelax.github.io で開いているとき Chrome / Edge では許可が同じサイトの他のページにも及ぶこと、その取り消し方 (サイトの設定の「クリップボード」) の 1 項目がある (CON-12 の注、INV-69。「編集」の章から移した) |
+|              | - 窓の EN "Privacy & Security" / JP "プライバシーとセキュリティ" に、"Paste copied link" がクリップボードを読み、goodrelax.github.io で開いているとき Chrome / Edge では許可が同じサイトの他のページにも及ぶこと、その取り消し方 (サイトの設定の「クリップボード」) の 1 項目がある (CON-12 の注、INV-69。「編集」の章から移した) |
 |              | - × ボタン (キーボードで Tab で移り、Enter で押せる)、背景のクリック、Esc のどれでもモーダルが閉じる |
 | **備考** | 「Editing」/「編集」の章はオーナーの裁定 B5 (2026-10-23) で消した。2026-10-31 にヘルプを短くし、細かい行は詳しい使い方の窓へ移した (オーナーの裁定 HT-1〜HT-4)。編集の始め方の 1 行はオーナーの裁定 AQ4 (2026-10-29) で足した。仕様 5.11 の注。自動では help.e2e.js と AT-HLP-05 が節の並びと数を確かめる |
 
@@ -5925,7 +5929,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-TSM | 11-m テーマのステートマシン (原本 `spec/data/state-machines.json` の、2 つの出来事 × 2 つの状態のすべての交点を `RendererOrchestrator.requestTheme` で通り、`currentThemeState` と `body` の class を見る。仕様の図とコードの表の一致、テーマを書き、画面に当てる所が 1 つだけ) | 11-m、SC-08、INV-12、FS-06 | RendererOrchestrator.themeStateMachine.test.ts | (族の名前) |
 | AT-ETM | 11-p 時計のステートマシン (01: 仕様の図と表の一致、02: 3 つの出来事 × 2 つの状態のすべての交点、ブラウザのタイマーの数、持ち主に知らせる時、03: 持ち主の遷移の中の `start` と `stop` は、その後の出来事になる、04: `yieldsToMessages` の時だけ、もう届いている知らせが先に来て、時計を止められる) | 11-p、R4 | EventTimer.test.ts | 01〜04 |
 | AT-HPM | 11-n [?] の押し方のステートマシン (01: 原本 `spec/data/state-machines.json` の、7 つの出来事 × 3 つの状態のすべての交点を通る。開いた窓、タイマーの数、`click` を止めたかを見る。仕様の図とコードの表の一致、02: 左でないマウスのボタンは何も始めない、03: マウスの長押しの `click` はヘルプを開かず、次の `click` が開く、04: 2 本の指では、時間を 2 本目から数え、窓は 1 つだけ開く、05: `touchcancel` の後は何も開かず、次の押下は働く、06: 押している間の Enter はヘルプだけを開き、長押しの後の 1 回目の Enter もヘルプを開く、07: [?] の外へ滑らせた指は何も開かず、中の指は、別の場所の 2 本目の指が動いても長押しのままである、08: スクロール中の `touchend` は取り消さない) | 11-n、SC-16、SC-17 | HelpPress.stateMachine.test.ts | 01〜08 |
-| AT-PRC | `PromptCopy` (01: 文をクリップボードに書き、ボタンに知らせ、窓を閉じる、02: クリップボードが無いか断られた時は、選んだ文を `execCommand` で写す、03: それも失敗した時は alert で知らせ、窓を残す) | SC-17 | PromptCopy.test.ts | 01〜03 |
+| AT-PRC | `PromptCopy` (01: 文をクリップボードに書き、ボタンに知らせ、窓を閉じる、02: クリップボードが無いか断られた時は、選んだ文を `execCommand` で写す、03: それも失敗した時は alert で知らせ、窓を残す、04: プロンプトが 5.13.3 の出力の表の行を求める言葉を持つ、05: 守ったかを判じられない言葉を持たない) | SC-17、5.13.3 | PromptCopy.test.ts | 01〜05 |
 | AT-BGT | `BackgroundTask` と 11-j 裏の仕事のステートマシン (01: 21 の交点のすべてと処理、02: 仕様の図と表の一致、03: 結果と後始末、04: 時間の上限、05: Worker を使えないブラウザ、06: 仕事の失敗、07: 次の仕事とやめる、08: 仕事の結果が主スレッドの色・一致・置換と同じ、09: blob の URL、10: WebKit が自分からやめた式 (文字の終わりの確かめで見分け、時間によらない)、11: highlight.js が受けた誤り)、12: 置換は見つけた位置だけで式を動かし、展開はブラウザと同じ、13: 位置の無い置換は、WebKit だけが見張り付きの式を、ほかは `exec` を差し替えない式をブラウザの置換に渡す、14: WebKit が置換の途中でやめたら仕事は失敗になり、途中までの文字を返さない、15: 今の一致が途中にある [All] は、今の一致が動いた字数を返し、式は 1 つの一致に 1 回だけ動く、16: Worker を作れない時の `workerFailed` は、`taskRequested` の後の別の遷移になる、17: Worker の `terminate` か URL の解放が例外を投げても、仕事に答え、次の仕事を始める | 11-j、INV-127〜INV-129、INV-46 (試験 15) | BackgroundTask.test.ts | 01〜17 |
 | AT-CCP | `CodeCommandPalette` (箱の名前とボタン、開閉とフォーカス、命令で閉じない、Esc・外の押下、無効、リスナー) | INV-92 (5) | CodeCommandPalette.test.ts | 01〜07 |
 | AT-FT | ファイルの種類の判定と開くときの確かめ (01: 表のどの行も、拡張子 (大文字を含む) か名前の全体で、行の開き方になる。02: 表に無い種類は `notAllowed` で、断る拡張子の一覧も中身の検査も無い (D29)。03: 5 MB を超えれば種類より先に `tooLarge`。04: `notAllowed` の文言、`BINARY_EXTENSIONS` が無いこと、`EXT_TO_HLJS` が `FILE_TYPES` から作られること、使わない `fileDrop.markdownExtensions` と `editorColors` が無いこと (RVF-48)、AQ9 で足した種類の色。05: `hasNul` が、読み解いた文字のどこか (先頭 8 KB より後ろも) の U+0000 を見つける。06: Shift_JIS と読んだ文字に U+0000 があるコードのファイルは、開くダイアログより前に `binaryFile` で断り、何も変わらない。07: 先頭 8 KB より後ろの U+0000 でも断る (表にある `.txt` でも)。08: BOM 付きの UTF-16 の文字に U+0000 があれば、ダイアログより前に断る。09: 開くダイアログで選び直した文字コードで読んだ文字に U+0000 があれば断り、何も変わらない。10: U+0000 を含む `.md` を断る。11: 表に無い種類 (`.png`・`.xyz`・名前 `README`) は、読む前に `notAllowed` で断る。12: `.markdown` は Markdown の表示、`LICENSE` と `.vue` はコードビュー (`.vue` は XML の色)。13: `CodeEditController.read` が、U+0000 のある文字にダイアログより前に `FileRefusal("binaryFile")` を投げ (`fileOpenChecks.ts` の `checkTextToOpen`)、ダイアログで選んだ文字コードの文字に U+0000 があっても投げ、BOM 付きの UTF-16LE を UTF-16LE で読めば開ける。14〜16 は e2e (14: `.png`・`.xyz` は alert で断り初期画面のまま、15: `.markdown` は Markdown、`LICENSE` はコードビュー、16: Shift_JIS の `.py` と `.md` の U+0000 は開くダイアログより前に断り、初期画面のまま)。17〜21 は Reload の確かめ (INV-18 (8)。17: Markdown の Reload で 5 MB を超えたファイルは、中身を読まずに `tooLarge` で断る、18: 読む名前が表に無くても、Markdown の文書を読み直す、19: 読んだ文字に U+0000 があれば `binaryFile` で断り、直した後のファイルは読み直せる。17〜19 は、表示・本文・保存先・未保存の印を変えず、未保存の確認も `reloadFailed` も出さない、20: コードビューの Reload も 5 MB・U+0000 で同じ alert を出し、表に無い名前のファイルは読み直す。断るときは、コードの文書の文字・未保存の状態・ファイル情報を変えない、21: `LocalFileAccess.readFile` が中身を読む前に `check(file)` を呼び、投げたら読まない、22: コードビューの Reload はドロップと同じ順 (読んで確かめる → 未保存の確認 → コード編集モードを終える)。コード編集モードの間に 5 MB・U+0000 で断る、読めない、確認で Cancel する、のどれでも、確認より前に止まるか何も変えず、コード編集モードと打った字と未保存の印が続く。OK なら確認の後にコード編集モードが終わる。読む間に別の文書 (`.md`、または編集したコードのファイル) を開けば、Reload は止まり、確認もトーストも出ず、新しい文書はそのまま (INV-21)、23: `SourceFileRenderer.reload` は `readText` が null を返せば何も描かずに null)) | INV-11 (試験 03・17)、INV-18 (試験 17〜22 は (8))、INV-21 (試験 17〜20・22・23)、INV-89 (8) (試験 09・13)、INV-89 (6) (試験 20・22)、INV-102 (試験 04) | fileTypes.test.ts (01〜03・05)、config.test.ts (04)、UIController.codeEditor.test.ts (06〜12)、CodeEditController.test.ts (13)、fileDrop.e2e.js (14〜16)、UIController.reloadChecks.test.ts (17〜20・22)、LocalFileAccess.test.ts (21)、SourceFileRenderer.test.ts (23) | 01〜23 |

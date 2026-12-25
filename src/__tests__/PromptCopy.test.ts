@@ -90,3 +90,29 @@ describe("AT-PRC the copy of the prompt (SC-17)", () => {
     expect(hide).not.toHaveBeenCalled();
   });
 });
+
+// Spec: 5.13.3.
+// Why: Each pair is a row of the table of the answer and the words of the prompt that ask for it.
+const ASKED: [string, string[]][] = [
+  ["the whole answer", ["six backticks", "as markdown", "only as the first line and the last line", "Write nothing before or after this code block."]],
+  ["code and diagram blocks", ["triple backticks", "must specify a language"]],
+  ["titles", ["Put a title before each code or diagram block. The title names what the block shows.", "**title:**"]],
+  ["explanations", ["Write the explanation for the code block here, immediately after the block"]],
+  ["kinds of diagrams", ["Use Mermaid for every diagram that Mermaid can draw.", "Use PlantUML only for a diagram type that Mermaid does not have."]],
+  ["labels of arrows", ["MUST have labels"]],
+  ["letters in diagrams", ["only letters, digits, and underscores", "Do not put these symbols", "The only exceptions are the line breaks `<br/>` (Mermaid) and `\\n` (PlantUML)."]],
+  ["line breaks in labels", ["use `<br/>` inside a quoted string", "PlantUML: use `\\n`"]],
+  ["no omission", ["Never use `...`"]],
+  ["formulas", ["LaTeX that KaTeX supports", "single dollar signs", "`$$` on its own line", "one empty line before the first `$$` line and one empty line after the last `$$` line"]],
+  ["unknown facts", ["Never output speculation or fabrications.", "`Needs checking:`"]],
+];
+
+describe("AT-PRC the words of the prompt (5.13.3)", () => {
+  it.each(ASKED)("AT-PRC-04 should ask for %s", (_row, words) => {
+    for (const word of words) expect(CONFIG.messages.prompt.body).toContain(word);
+  });
+
+  it("AT-PRC-05 should hold no word that leaves the rule to judgment", () => {
+    expect(CONFIG.messages.prompt.body).not.toMatch(/as a rule|prefer|appropriate|descriptive|e\.g\., `\\`/i);
+  });
+});

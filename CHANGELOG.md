@@ -341,6 +341,14 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Changed
 
+- AI prompt (long press [?]): eight sentences are clearer, so that the answer
+  of an AI shows as it should: nothing before or after the six backticks,
+  line breaks in diagrams are allowed, block formulas get an empty line before
+  and after, and more.
+- Help: the Japanese help calls the [Paste copied link] button by its name on
+  screen; the privacy section counts pictures in Mermaid diagrams as external
+  images; the Code view section says that only a code file with mixed line
+  endings asks how to read it.
 - The keys for a new line while you edit:
 
   | Where | Enter | Shift+Enter | Ctrl+Enter (Mac: Cmd+Enter) |

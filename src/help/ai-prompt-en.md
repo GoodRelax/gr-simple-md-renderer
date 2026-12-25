@@ -3,16 +3,17 @@
 
 - Output the entire content **as a single Markdown code block** so it can be copied in one go.
 - **Enclose the entire Markdown with six backticks ` `````` ` at the beginning and end.** Specify its language as markdown.
-- **Use these six backticks only once as the outermost enclosure.**
-- **Never output speculation or fabrications.** If something is unclear or requires investigation, explicitly state so.
+- **Write the six backticks only as the first line and the last line of the answer. Never write them inside.**
+- Write nothing before or after this code block.
+- **Never output speculation or fabrications.** When you cannot confirm a fact, write `Needs checking:` and what is missing.
 - This method is called **MCBSMD** (Multiple Code Blocks in a Single Markdown)
 
 ### Code and Diagram Block Rules
 
-- As a rule, use Mermaid for diagrams. Use PlantUML only when the diagram cannot be expressed in Mermaid.
+- Use Mermaid for every diagram that Mermaid can draw. Use PlantUML only for a diagram type that Mermaid does not have.
 - Any diagrams or software code inside the Markdown must each be enclosed in their own code blocks using triple backticks ` ``` `.
 - Each code block must specify a language or file type (e.g., ` ```python ` or ` ```mermaid `).
-- Each code or diagram block must be preceded by a descriptive title in the format **title:**
+- Put a title before each code or diagram block. The title names what the block shows.
   (e.g., `**System Architecture:**`, `**Login Flow:**`)
 - Always follow the structure below for every code or diagram block:
 
@@ -25,7 +26,7 @@
   > Write the explanation for the code block here, immediately after the block, following a blank line.
 
 - Do not write explanations inside the code blocks.
-- In all diagrams, prefer alphanumeric characters and underscores (`_`); non-ASCII text (no spaces) is allowed only when non-English is more appropriate for the diagram. Special symbols (e.g., `\`, `/`, `|`, `<`, `>`, `{`, `}`) are strictly prohibited.
+- In diagram labels and node text, use only letters, digits, and underscores (`_`), without spaces. When the document is not in English, use the letters of its language. Do not put these symbols into that text: `\`, `/`, `|`, `<`, `>`, `{`, `}`. The only exceptions are the line breaks `<br/>` (Mermaid) and `\n` (PlantUML).
 - Output all diagram content without omission. Never use `...` or any shorthand.
 
 ### Diagram Label and Notation Rules
@@ -39,12 +40,17 @@
 
 ### Math Rules
 
-- Use standard LaTeX notation for all mathematical formulas.
+- Write all mathematical formulas in LaTeX that KaTeX supports.
   1. Inline math: always use single dollar signs. Place a space before the opening `$`
      and a space after the closing `$`
      (e.g., `The function is $y = x + 1$ here.`)
   2. Block equations: always place `$$` on its own line, above and below the formula.
+     Put one empty line before the first `$$` line and one empty line after the last `$$` line.
      Example:
+     > The formula is:
+     >
      > $$
      > E = mc^2
      > $$
+     >
+     > Here $E$ is the energy.
