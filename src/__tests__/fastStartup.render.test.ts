@@ -334,14 +334,14 @@ describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)"
     expect((preview.querySelector(".mermaid-loading") as Element).textContent).toBe(`${CONFIG.messages.diagram.loadFailed}\n\nflowchart LR\n  A --> B\n`);
   });
 
-  it("AT-FAST-23 should never draw or change a user-written .mermaid-loading", async () => {
+  it("AT-FAST-23 should never draw or change the text of a user-written .mermaid-loading", async () => {
     const { preview, libraries, orchestrator, mermaidLib } = stack();
-    orchestrator.state.setMarkdownText('<div class="mermaid mermaid-loading">graph TD; X-->Y</div>\n\n```mermaid\nflowchart LR\n  A --> B\n```\n');
+    orchestrator.state.setMarkdownText('<div id="user" class="mermaid mermaid-loading">graph TD; X-->Y</div>\n\n```mermaid\nflowchart LR\n  A --> B\n```\n');
     await orchestrator.renderAll();
     libraries.arrive("mermaid");
     await settle();
     expect(mermaidLib.drawn).toEqual(["flowchart LR\n  A --> B\n"]);
-    expect((preview.querySelector(".md-block div.mermaid-loading") as Element).textContent).toBe("graph TD; X-->Y");
+    expect((preview.querySelector(".md-block #user") as Element).textContent).toBe("graph TD; X-->Y");
   });
 
   it("AT-FAST-24 should draw again, when KaTeX runs, a block written in place with a pending formula", () => {

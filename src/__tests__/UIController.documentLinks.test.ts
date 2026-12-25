@@ -168,7 +168,8 @@ describe("a press on a link of the document (INV-124)", () => {
   });
 
   it("AT-LNK-30 should go to the heading for a link in a drawn diagram too", async () => {
-    const jump = await openForJumps('<div class="mermaid"><svg><a xlink:href="#far"><rect width="9" height="9"/></a></svg></div>\n\n## Far\n');
+    const jump = await openForJumps('<div><svg><a xlink:href="#far"><rect width="9" height="9"/></a></svg></div>\n\n## Far\n');
+    app.preview.querySelector("svg")?.parentElement?.classList.add("mermaid"); // Why: GRSMD gives the class to the box of a diagram, and a document cannot write it (INV-140 (5)).
     expect(press("svg rect")).toBe(true);
     expect(jump.mock.calls).toEqual([[app.preview.querySelector("h2"), 8]]);
   });

@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import hljs from "highlight.js/lib/common";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
-import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
+import SourceFileRenderer, { releaseCodeView } from "../js/classes/SourceFileRenderer.ts";
 import { CONFIG } from "../js/config.ts";
 import { setToastContainer, showToast } from "../js/utils.ts";
 import { fakeBackground, refusedBackground } from "./helpers/fakeWorker.ts";
@@ -171,6 +171,25 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     preview.innerHTML = '<div class="md-block"><div id="codeEditBody">of the document</div></div>';
     await open(renderer, SHORT);
     expect(preview.textContent).not.toContain("of the document");
+  });
+
+  it("AT-SFR-35 (INV-140 (2)) should color and empty its own view only, not an element of a document that has the same id", async () => {
+    const ofDocument = '<div class="md-block"><div id="codeViewBody"><b>of</b> the document</div></div>';
+    const late = () => new Promise<CodeColorizerPort>(() => {});
+    const renderer = new SourceFileRenderer(CONFIG, preview, null, true, showToast, late, fakeBackground("waits").task);
+    const rendering = renderer.render(fileOf(), () => true, SHORT);
+    await vi.advanceTimersByTimeAsync(C.highlightWaitMs);
+    await rendering;
+    preview.insertAdjacentHTML("afterbegin", ofDocument);
+    const own = preview.querySelector(":scope > #codeViewBody") as HTMLElement;
+    expect(own.childNodes.length).toBeGreaterThan(1);
+    releaseCodeView(preview);
+    expect([own.childNodes.length, preview.querySelector("b")?.textContent]).toEqual([0, "of"]);
+
+    preview.innerHTML = ofDocument;
+    renderer.useLibrary("hljs", new HljsColorizer() as unknown as Parameters<typeof renderer.useLibrary>[1]);
+    expect(renderer.recolor()).toBeNull();
+    expect(preview.innerHTML).toBe(ofDocument);
   });
 
   it("AT-SFR-29 (3) should draw nothing over the editor on opening and Reload when edit mode started while highlight.js is awaited, for a short text too", async () => {

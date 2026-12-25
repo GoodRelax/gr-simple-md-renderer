@@ -706,12 +706,18 @@ describe("ScrollMemento user moves (INV-78)", () => {
     target.dispatchEvent(e);
   };
   const keyDown = (key: string, target = document.body) => target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  const keyDownOn = (key: string, html: string) => {
+    c.id = "preview"; // Why: Outside the preview every input counts as a text field.
+    c.innerHTML = html;
+    keyDown(key, c.firstElementChild as HTMLElement);
+  };
 
   it.each([
     ["a wheel turn", () => c.dispatchEvent(new Event("wheel", { bubbles: true }))],
     ["a finger moving", () => document.body.dispatchEvent(new Event("touchmove", { bubbles: true }))],
     ["a scroll key", () => keyDown("PageDown")],
     ["Space", () => keyDown(" ")],
+    ["PageDown on a radio button, which takes the arrow keys only", () => keyDownOn("PageDown", '<input type="radio">')],
     ["a press on the scroll bar", () => press(c, 105)],
   ])("AT-SM-39 should note the reader's place at a scroll of the view after %s, and keep the last one", (_n, act) => {
     const moves = memento.watchUserMoves();
@@ -732,6 +738,10 @@ describe("ScrollMemento user moves (INV-78)", () => {
   it.each([
     ["Shift (the review's case)", () => keyDown("Shift")],
     ["a scroll key in a text field", () => keyDown("ArrowDown", field)],
+    ...["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].flatMap((key) =>
+      ['<input type="range">', "<select></select>"].map((html): [string, () => void] => [`${key} on ${html}, whose value it changes`, () => keyDownOn(key, html)]),
+    ),
+    ...["ArrowUp", "ArrowDown"].map((key): [string, () => void] => [`${key} on a radio button, which it moves on`, () => keyDownOn(key, '<input type="radio">')]),
     ["a press outside the text (a key hint)", () => press(document.body, 5)],
     ["a press in the text", () => press(c, 50)],
     ["a pointer move", () => document.body.dispatchEvent(new Event("pointermove", { bubbles: true }))],

@@ -126,6 +126,15 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     expect(htmlOf(await draw(frame, "a"))).toBe('<svg><g fill="url(#g)"></g><g></g></svg>');
   });
 
+  it("AT-MMF-60 (INV-140 (5)) should take the classes of the parts of the app off a drawing, whose source can name them, and keep its colors", async () => {
+    const drawing = await draw(open(real), "flowchart LR\n  A[word]:::modal --> B[other]:::mine\n  classDef modal fill:#fedcba\n  classDef mine fill:#abcdef");
+    const classes = [...(drawing.content?.querySelectorAll("*") ?? [])].flatMap((element) => [...element.classList]);
+    const html = htmlOf(drawing);
+    expect(drawing.error).toBeUndefined();
+    expect(["mine", "node", "modal", "mermaid"].filter((name) => classes.includes(name))).toEqual(["mine", "node"]);
+    expect([html.includes("#fedcba"), html.includes("#abcdef")]).toEqual([true, true]);
+  });
+
   it.each(["_blank", "_top", "own"])("AT-MMF-15 should open a new tab that cannot reach GRSMD for a link with the target %s", async (target) => {
     const frame = open(returning(`<svg><a href="https://a.invalid/" target="${target}" rel="opener"><text>t</text></a><a href="#b"><text>u</text></a></svg>`));
     const [link, plain] = (await draw(frame, "a")).content?.querySelectorAll("a") ?? [];

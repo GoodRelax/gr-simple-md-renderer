@@ -1,5 +1,5 @@
 import { firstIndexIn, halveTo, indexRange, lastIndexIn } from "../ranges.ts";
-import { isTypingTarget } from "../utils.ts";
+import { isTypingTarget, usesMoveKey } from "../utils.ts";
 import type { PlaceHold, ScrollPort } from "../renderingPorts.ts";
 
 // Summary: The bounds shall say how far past a request the document scroll is tried (CSS px): one screen pixel and one more (see _scrollSearchSpanPx).
@@ -465,7 +465,11 @@ export default class ScrollMemento implements ScrollPort {
    * @purity semi-pure-mutable
    */
   _isMove(e: Event): boolean {
-    if (e.type === "keydown") return MOVE_KEYS.has((e as KeyboardEvent).key) && !isTypingTarget(e.target as Element | null);
+    if (e.type === "keydown") {
+      const { key } = e as KeyboardEvent;
+      const pressed = e.target as Element | null;
+      return MOVE_KEYS.has(key) && !isTypingTarget(pressed) && !usesMoveKey(pressed, key);
+    }
     if (e.type === "pointerdown") return this.isScrollbarPress(e as PointerEvent);
     return true;
   }

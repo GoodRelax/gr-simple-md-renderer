@@ -1,5 +1,5 @@
 import { devices } from "@playwright/test";
-import { test, expect, renderMarkdown, settled, touchDevice } from "./fixtures.js";
+import { test, expect, diagramsOnScreenDrawn, dropFile, renderMarkdown, settled, touchDevice } from "./fixtures.js";
 
 // Spec: INV-27, INV-28, INV-48, INV-59, INV-73, INV-140, 5.14.14.
 
@@ -387,7 +387,181 @@ for (const [device, options] of [["with a mouse", {}], ["on a phone, where the p
       await expect(page.locator("#preview")).toContainText("word");
       await expect.poll(() => coveredButtons(page)).toEqual([]);
     });
+
+    test(`INV-140 (1) should place a fixed box from the preview, not from the window, ${device}`, async ({ page }) => {
+      await page.goto("/");
+      await renderMarkdown(page, "word\n");
+      await settled(page);
+      const fromPreview = () =>
+        page.evaluate(() => {
+          const preview = document.querySelector("#preview");
+          const box = document.createElement("div");
+          box.style.cssText = "position: fixed; left: 0; top: 0; width: 10px; height: 10px";
+          preview.querySelector(".md-block").append(box);
+          const [place, start] = [box, preview].map((element) => element.getBoundingClientRect());
+          box.remove();
+          return [place.left - start.left, place.top - start.top, start.top > 0];
+        });
+      await expect.poll(fromPreview).toEqual([0, 0, true]);
+    });
+
+    test(`INV-140 (1) should keep the top bar in front in a browser that does not know the containments, ${device}`, async ({ page }) => {
+      await page.goto("/");
+      await renderMarkdown(page, HIGH_BOX);
+      await settled(page);
+      await page.locator("#preview").evaluate((preview) => Object.assign(preview.style, { contain: "none", willChange: "auto" }));
+      await expect(page.locator("#preview")).toContainText("word");
+      await expect.poll(() => coveredButtons(page)).toEqual([]);
+    });
   });
+
+test("INV-14 (8) should leave the up and down arrow keys to a slider, a radio button and a select of the document, and the letters to the page", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, '<input type="range" min="0" max="10" value="5"> <input type="radio" name="g" checked> <input type="radio" name="g"> <select><option>a</option><option>b</option></select>\n');
+  await settled(page);
+  const [range, radio, select] = ["input[type=range]", "input[type=radio]", "select"].map((part) => page.locator(`#preview ${part}`));
+  await range.focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(range).toHaveValue("6");
+  await radio.first().focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(radio.last()).toBeChecked();
+  await select.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => select.evaluate((element) => element.value + (element.matches(":open") ? " open" : ""))).toMatch(/^b$|open$/);
+  await range.focus();
+  await page.keyboard.press("e");
+  await expect(page.locator("#paletteSave")).toBeVisible();
+});
+
+const PART_IDS = ["topbar", "controls", "editor", "fileInfo", "keyHint", "sidePanels", "indexPanel", "codeCommandPalette", "toastContainer", "affordanceText", "codeViewBody", "codeEditBody"];
+
+test("INV-140 (5) should show an element of the document that has the id of a part of the app as any other, on the screen and on paper", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, ["plain", ...PART_IDS].map((id) => `<div class="own" id="${id}">words of ${id}</div>`).join("\n\n"));
+  await settled(page);
+  const looks = () =>
+    page.locator("#preview .own").evaluateAll((elements) =>
+      elements.map((element) => {
+        const { display, position, color, backgroundColor, padding, fontSize, borderWidth } = getComputedStyle(element);
+        return [display, position, color, backgroundColor, padding, fontSize, borderWidth].join();
+      }),
+    );
+  for (const media of ["screen", "print"]) {
+    await page.emulateMedia({ media });
+    await expect.poll(async () => new Set(await looks()).size, media).toBe(1);
+  }
+  await expect(page.locator("#preview .own")).toHaveCount(PART_IDS.length + 1);
+  await expect(page.locator("#preview .own").first()).toBeVisible();
+});
+
+/**
+ * Summary: The function shall return what all the selectors of the page's style sheets name with a "." or a "#", which a pattern finds.
+ * @param {import("@playwright/test").Page} page
+ * @param {string} pattern
+ * @returns {Promise<string[][]>} the matches with their groups
+ */
+const namedInRules = (page, pattern) =>
+  page.evaluate((source) => {
+    const selectors = [];
+    const read = (rules) => {
+      for (const rule of rules) {
+        if (rule.selectorText) selectors.push(rule.selectorText.replace(/\[[^\]]*\]/g, ""));
+        if (rule.cssRules) read(rule.cssRules);
+      }
+    };
+    for (const sheet of document.styleSheets) read(sheet.cssRules);
+    return selectors.flatMap((selector) => [...selector.matchAll(new RegExp(source, "g"))].map((match) => [...match]));
+  }, pattern);
+
+test("INV-140 (5) should show an element of the document that has any class of the style sheets as one without it, on the screen and on paper", async ({ page }) => {
+  await page.goto("/");
+  const classes = [...new Set((await namedInRules(page, "\\.([A-Za-z_-][\\w-]*)")).map(([, name]) => name))];
+  expect(classes).toEqual(expect.arrayContaining(["modal", "edit-palette", "toast", "code-line", "md-block-editor"]));
+  // Why: The colors of code and the look of formulas belong to the text of a document (tools/ownPartRules.mjs).
+  const ofParts = classes.filter((name) => !/^(?:hljs.*|katex|katex-display|math-pending)$/.test(name));
+  const boxes = ["", ...ofParts, ofParts.join(" ")].map((name) => `<div class="own ${name}"><blockquote>words</blockquote></div>`);
+  await renderMarkdown(page, boxes.join("\n\n"));
+  await settled(page);
+  await expect(page.locator("#preview .own")).toHaveCount(boxes.length);
+  /** Summary: The function shall return the numbers of the boxes whose computed style, or that of the text in it, is another than that of the first one. */
+  const others = () =>
+    page.locator("#preview .own").evaluateAll((elements) => {
+      const lookOf = (element) => [null, "::before", "::after"].map((part) => {
+        const style = getComputedStyle(element, part);
+        return part && style.content === "none" ? "" : [...style].map((name) => style.getPropertyValue(name)).join("|");
+      }).join();
+      const looks = elements.map((element) => lookOf(element) + lookOf(element.firstElementChild));
+      return looks.flatMap((look, i) => (look === looks[0] ? [] : [i]));
+    });
+  for (const media of ["screen", "print"]) {
+    await page.emulateMedia({ media });
+    await expect.poll(async () => (await others()).map((i) => boxes[i]), media).toEqual([]);
+  }
+  await page.emulateMedia({ media: "screen" });
+  await expect(page.locator("#preview .own").last()).toBeVisible();
+});
+
+test("INV-140 (5) should show a box of a diagram whose class has the name of a part of the app", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, "```mermaid\nflowchart LR\n  A[first]:::modal --> B[second]\n  classDef modal fill:#fedcba\n```\n");
+  await diagramsOnScreenDrawn(page);
+  await expect(page.locator("#preview .mermaid svg")).toBeVisible();
+  for (const word of ["first", "second"]) await expect(page.locator("#preview .mermaid svg text", { hasText: word }).first()).toBeVisible();
+});
+
+test("INV-140 (5) should give each part of the app the rules that name its id, where the part stands", async ({ page }) => {
+  await page.goto("/");
+  const places = await namedInRules(page, "#([A-Za-z][\\w-]*)(:where\\((?:[^()]|\\([^()]*\\))*\\))?");
+  const ids = [...new Set(places.map(([, id]) => id))];
+  expect(ids.length).toBeGreaterThan(25);
+  const reached = new Set();
+  /** Summary: The function shall note the ids of the parts that the page has now, and expect that each of their rules reaches them. */
+  const look = async () => {
+    const seen = await page.evaluate((all) => all.map(([selector, id]) => [id, document.getElementById(id)?.matches(selector) ?? null]), places);
+    expect(seen.filter(([, isReached]) => isReached === false)).toEqual([]);
+    for (const [id, isReached] of seen) if (isReached) reached.add(id);
+  };
+  await expect(page.locator("#preview > #affordanceText")).toBeVisible();
+  await look();
+  await dropFile(page, { name: "a.js", text: "const a = 1;\n" });
+  await expect(page.locator("#preview > #codeViewBody")).toBeVisible();
+  await look();
+  await page.locator("#editBtn").click();
+  await expect(page.locator("#preview > #codeEditBody")).toBeVisible();
+  await look();
+  expect(ids.filter((id) => !reached.has(id))).toEqual([]);
+});
+
+test("INV-140 (2) should go with the Tab key through the buttons at the top, then the column at the right, and then the document (owner ruling JGQA TB1 = a)", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, '# One\n\nrecieve <button>own</button> <input id="ownInput" value="b">\n\n## Two\n');
+  await settled(page);
+  for (const [button, panel] of [["#spellBtn", "#spellPanel"], ["#indexBtn", "#indexPanel"], ["#findBtn", "#findPanel"]]) {
+    await page.locator(button).click();
+    await expect(page.locator(panel)).toBeVisible();
+  }
+  await expect(page.locator("#spellList button").first()).toBeVisible();
+  await expect(page.locator("#indexPanel button")).toHaveCount(2);
+  /** Summary: The function shall number the buttons and the fields that can take the focus now, in the order of the page, and return the area of each. */
+  const areas = await page.evaluate(() => {
+    const controls = [...document.querySelectorAll("#topbar, #sidePanels, body > #preview")].flatMap((area) =>
+      [...area.querySelectorAll("button:not(:disabled), input:not(:disabled), textarea")].filter((control) => control.checkVisibility() && control.tabIndex >= 0).map((control) => [control, area.id]),
+    );
+    controls.forEach(([control], i) => (control.dataset.tabPlace = String(i)));
+    return controls.map(([, area]) => area);
+  });
+  expect([...new Set(areas)]).toEqual(["topbar", "sidePanels", "preview"]);
+  await page.locator('[data-tab-place="0"]').focus();
+  const visited = [0];
+  for (let press = 0; press < 80 && visited.at(-1) !== areas.length - 1; press++) {
+    await page.keyboard.press("Tab");
+    // Why: A browser stops at links, or at a box that scrolls, too, and these have no number.
+    const place = await page.evaluate(() => document.activeElement?.dataset.tabPlace);
+    if (place !== undefined) visited.push(Number(place));
+  }
+  expect(visited).toEqual(areas.map((_, i) => i));
+});
 
 const columns = Array.from({ length: 30 }, (_, i) => `column${i}`);
 const WIDE_PARTS = {

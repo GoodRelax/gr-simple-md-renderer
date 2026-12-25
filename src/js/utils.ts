@@ -331,6 +331,21 @@ export function isTypingTarget(el: Element | null): boolean {
   return !isInPreview && typeof el.closest === "function" && el.closest('[role="toolbar"]') !== null;
 }
 
+const VALUE_JUMP_KEYS = new Set(["PageUp", "PageDown", "Home", "End"]);
+
+/**
+ * Spec: INV-14 (8), INV-78 (2).
+ * Summary: The function shall tell whether an element changes its own value by a key that else moves the page: a slider or a select by the arrow keys, PageUp, PageDown, Home and End, and a radio button by the arrow keys only.
+ * @purity semi-pure-mutable
+ * @param el - the focused element
+ */
+export function usesMoveKey(el: Element | null, key: string): boolean {
+  const kind = el?.tagName === "INPUT" ? (el as HTMLInputElement).type : el?.tagName;
+  const hasSteps = kind === "range" || kind === "SELECT";
+  if (key.startsWith("Arrow")) return hasSteps || kind === "radio";
+  return hasSteps && VALUE_JUMP_KEYS.has(key);
+}
+
 /**
  * Spec: INV-29, INV-68, INV-74 (2).
  * Why: Every tap versus drag (opening a block, the palette's grip, the release

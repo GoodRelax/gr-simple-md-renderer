@@ -9,6 +9,7 @@ import { CONFIG } from "./src/js/config.ts";
 import { separatedOf, separatedOfEpochSeconds, stampBuildVersion } from "./tools/version.mjs";
 import { APP_VIRTUAL, collectNotices, formatHelpList, formatNotices, stampNotices, verdictOf } from "./tools/notices.mjs";
 import { helpFiles } from "./tools/helpFiles.mjs";
+import { ownClasses, ownPartRules } from "./tools/ownPartRules.mjs";
 import { DATA_ID_PREFIX, LAZY_DICTIONARIES, LAZY_LIBRARIES, layoutForFastStartup, withSilentConsole } from "./tools/fastStartup.mjs";
 import { mermaidRepairs } from "./tools/mermaidRepairs.mjs";
 import { DICTIONARY_PACKAGE, collectWords, dictionaryFiles, dictionaryModule, packDictionary, packingError } from "./tools/spellDictionary.mjs";
@@ -611,7 +612,7 @@ export default defineConfig({
   },
   css: {
     postcss: {
-      plugins: [katexWoff2Only, noHljsThemeCss],
+      plugins: [katexWoff2Only, noHljsThemeCss, ownPartRules],
     },
   },
   plugins: [
@@ -620,6 +621,7 @@ export default defineConfig({
     devLibraries,
     devSpellDictionary,
     workerSources(import.meta.dirname),
+    ownClasses(import.meta.dirname),
     katexStandIn,
     viteSingleFile(),
     afterInlining(onDemand),

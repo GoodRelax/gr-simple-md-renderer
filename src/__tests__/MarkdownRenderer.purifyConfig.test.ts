@@ -5,6 +5,7 @@ import DOMPurify from "dompurify";
 import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
 import DompurifyDocumentSanitizer, { PURIFY_CONFIG } from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
+import { confineElement } from "../js/documentConfine.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
@@ -61,10 +62,13 @@ describe("the private DOMPurify instance is configured once (render speed, OS-14
     for (const call of sanitize.mock.calls) expect(call).toHaveLength(1);
   });
 
-  it.each(CORPUS)("should give the same output as a fresh instance given the config per call (same image gate hook) for %s", (html) => {
+  it.each(CORPUS)("should give the same output as a fresh instance given the config per call (same check of each element) for %s", (html) => {
     const { renderer } = setup();
     const reference = DOMPurify(window);
-    reference.addHook("afterSanitizeAttributes", (node) => renderer.imageGate.neutralize(node));
+    reference.addHook("afterSanitizeAttributes", (node) => {
+      renderer.imageGate.neutralize(node);
+      confineElement(node);
+    });
     expect(renderer.sanitizer.sanitize(html)).toBe(reference.sanitize(html, PURIFY_CONFIG as Config));
   });
 
