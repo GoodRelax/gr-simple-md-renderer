@@ -886,6 +886,15 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
+   * Spec: INV-21 (16).
+   * Summary: The method shall return what the file info shows of the code file, or null when there is none.
+   * @purity semi-pure-mutable
+   */
+  codeFileMeta(): CodeViewMeta | null {
+    return this.sourceFileRenderer.currentMeta();
+  }
+
+  /**
    * Spec: 5.14.4.
    * Summary: The method shall do a full render of the body (left out: that of the document just taken, else state.markdownText): the model is rebuilt synchronously (new generation, empty undo and redo records) unless the document just taken has this body, and the drawing by block (PlantUML with its consent dialog) runs in the render queue.
    * Why: The model is made before anything changes, so only a body that cannot be split throws, and it leaves the document as it was.

@@ -499,6 +499,18 @@ export default class TopEditor {
   }
 
   /**
+   * Spec: INV-81 (4).
+   * Summary: The method shall put a pasted text on a line of its own behind the text that the user typed, as an input of the user.
+   * @purity non-pure
+   */
+  addPastedText(text: string) {
+    const { value } = this.editor;
+    const added = (value.endsWith("\n") ? "" : "\n") + normalizeLineEndings(text);
+    this.editor.setRangeText(added, value.length, value.length, "preserve"); // Why: The caret stays, because the user can be typing.
+    this.editor.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  /**
    * Spec: INV-47.
    * Summary: The method shall return the body while #editor is behind it, and otherwise what #editor shows.
    * @purity semi-pure-mutable

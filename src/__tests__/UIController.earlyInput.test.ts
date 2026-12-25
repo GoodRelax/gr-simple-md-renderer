@@ -53,10 +53,13 @@ describe("UIController.receiveEarlyInput (INV-81 (4))", () => {
     expect((app.preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("Pasted");
   });
 
-  it("AT-FAST-42 should drop an early paste when the editor has text by then", async () => {
-    app.elements.editor.value = "typed";
-    await app.ui.receiveEarlyInput({ kind: "paste", text: "# Pasted\n" });
+  it.each([["typed", "typed\n# Pasted\n"], ["typed\n", "typed\n# Pasted\n"]])("AT-FAST-42 (INV-81 (4-c)) should put an early paste on a line of its own behind the text %j that was typed by then, and open both together", async (typed, both) => {
+    app.elements.editor.value = typed;
+    await app.ui.receiveEarlyInput({ kind: "paste", text: "# Pasted\r\n" });
     await settle();
-    expect(app.preview.querySelector("h1")).toBeNull();
+    expect([app.elements.editor.value, app.documents.hasSession()]).toEqual([both, false]);
+    app.elements.renderLightBtn.click();
+    await settle();
+    expect(app.orchestrator.getBody()).toBe(both);
   });
 });

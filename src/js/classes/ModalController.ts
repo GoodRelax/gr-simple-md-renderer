@@ -72,10 +72,11 @@ export default class ModalController {
 
   /**
    * Summary: The method shall show the modal and move the focus to the pressed button (the help's language), else to the close button, and on hide give the focus back to opener (default: what had the focus).
+   * Why: The open dialog shows itself again for the next question (INV-21 (16-g)), and then its own button has the focus, which is no place to go back to.
    * @purity non-pure
    */
   static show(modal: HTMLElement, opener: Element | null = document.activeElement) {
-    if (opener && opener !== document.body) returnFocus.set(modal, opener as HTMLElement);
+    if (opener && opener !== document.body && !modal.contains(opener)) returnFocus.set(modal, opener as HTMLElement);
     modal.style.display = "block";
     if (!openModals.includes(modal)) openModals.push(modal);
     const target = (modal.querySelector('[aria-pressed="true"]:not([hidden])') ?? modal.querySelector(".close-btn")) as HTMLElement | null;

@@ -699,6 +699,18 @@ describe("AT-UI-118 / 119 the document is left, or #editor typed in, while the r
     expect(app.ui.blockEdit.isEditing()).toBe(false);
   });
 
+  it.each(LEAVING.filter(([name]) => name !== "Esc"))("AT-UI-118c (INV-31 (7)) should not enter the edit mode of what is there after %s, when [Edit] was pressed on text of #editor and the render ends later", async (_name, leave) => {
+    app = await setupApp();
+    app.elements.editor.value = "# Typed\n";
+    app.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
+    app.elements.editBtn.click();
+    await settle();
+    await leave();
+    endRenders();
+    await settle();
+    expect(app.ui.palette.isShown()).toBe(false);
+  });
+
   it("AT-UI-118b should leave no editor open off the page when the theme is switched with [Light] before the render ends", async () => {
     app = await setupApp();
     app.elements.editBtn.click();

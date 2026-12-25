@@ -1,4 +1,4 @@
-// Spec: INV-127, AT-SFR-15, AT-SFR-16, AT-SFR-17, AT-SFR-18, AT-SFR-19, AT-SFR-20, AT-SFR-21, AT-SFR-22, AT-SFR-23, AT-SFR-24, AT-SFR-25, AT-SFR-26, AT-SFR-27, AT-SFR-28, AT-SFR-29, AT-SFR-31.
+// Spec: INV-127, AT-SFR-15, AT-SFR-16, AT-SFR-17, AT-SFR-18, AT-SFR-19, AT-SFR-20, AT-SFR-21, AT-SFR-22, AT-SFR-23, AT-SFR-24, AT-SFR-25, AT-SFR-26, AT-SFR-27, AT-SFR-28, AT-SFR-29, AT-SFR-31, AT-SFR-33.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import hljs from "highlight.js/lib/common";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
@@ -192,6 +192,52 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     arrive(new HljsColorizer());
     await expect(reloading).resolves.toBeNull();
     expect(preview.innerHTML).toBe(editor);
+  });
+
+  describe("AT-SFR-33 (INV-90 (7-g)) a file saved under another name during a wait keeps the new name and its language", () => {
+    const saved = (name: string) => new File(["12345"], name, { lastModified: 9 });
+
+    it.each([["b.js", "javascript"], ["b.py", "python"], ["b.txt", "plaintext"]])("AT-SFR-33a should open it as %s when highlight.js comes", async (name, language) => {
+      let arrive!: (library: CodeColorizerPort) => void;
+      const load = () => new Promise<CodeColorizerPort>((resolve) => (arrive = resolve));
+      const renderer = new SourceFileRenderer(CONFIG, preview, null, true, showToast, load);
+      const rendering = renderer.render(fileOf("a.js"), () => true, SHORT);
+      await vi.advanceTimersByTimeAsync(1);
+      const lineCount = SHORT.split("\n").length;
+      expect(renderer.takeSavedFile(saved(name))).toMatchObject({ fileName: name, fileSize: 5, lineCount });
+      arrive(new HljsColorizer());
+      expect(await rendering).toMatchObject({ fileName: name, fileSize: 5, lineCount, language });
+    });
+
+    it("AT-SFR-33b should open it under the new name when the colors of a long text come", async () => {
+      const { renderer, workers } = setup();
+      const rendering = renderer.render(fileOf("a.js"), () => true, LONG);
+      await vi.advanceTimersByTimeAsync(1);
+      renderer.takeSavedFile(saved("b.js"));
+      workers[0].send({ kind: "started" });
+      workers[0].answer();
+      expect(await rendering).toMatchObject({ fileName: "b.js", language: "javascript" });
+    });
+
+    it("AT-SFR-33c should tell the new name when the colors come after the view", async () => {
+      const { renderer, workers } = setup();
+      await open(renderer, LONG);
+      renderer.takeSavedFile(saved("b.js"));
+      workers[0].send({ kind: "started" });
+      workers[0].answer();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(recolored.map((meta) => [meta.fileName, meta.fileSize])).toEqual([["b.js", 5]]);
+    });
+
+    it("AT-SFR-33d should tell the new name when highlight.js comes after the view", async () => {
+      const renderer = new SourceFileRenderer(CONFIG, preview, null, true, showToast, () => new Promise(() => {}));
+      const rendering = renderer.render(fileOf("a.js"), () => true, SHORT);
+      await vi.advanceTimersByTimeAsync(C.highlightWaitMs);
+      await rendering;
+      renderer.takeSavedFile(saved("b.js"));
+      renderer.useLibrary("hljs", new HljsColorizer());
+      expect(renderer.recolor()?.fileName).toBe("b.js");
+    });
   });
 
   it("AT-SFR-19 (3) should end the worker on another file, Clear or a Markdown document (stopColoring), and not show its late colors and toasts", async () => {

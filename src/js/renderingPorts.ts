@@ -102,6 +102,7 @@ export interface CodeDrawingPort {
   reload(fileHandle: FileSystemFileHandle | null, isCurrent: () => boolean, readText: (file: File) => Promise<string | null>): Promise<CodeViewMeta | null>;
   showText(text: string): CodeViewMeta | null;
   takeSavedFile(file: File): CodeViewMeta | null;
+  currentMeta(): CodeViewMeta | null;
   recolor(): CodeViewMeta | null;
   stopColoring(): void;
   isWaitingForHljs(): boolean;

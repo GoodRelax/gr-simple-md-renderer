@@ -728,7 +728,7 @@ describe("CodeEditController: Save (INV-90)", () => {
     const [reopened, handle] = host.reopenAsMarkdown.mock.calls[0];
     expect([reopened.name, reopened.lastModified, handle, savingAtReopen]).toEqual(["notes.md", 2000, picked, false]);
     expect(await reopened.text()).toBe("# T\r\n");
-    expect(host.codeFileSaved).not.toHaveBeenCalled();
+    expect(host.codeFileSaved.mock.calls.map(([file]) => file.name)).toEqual(["notes.md"]); // Why: The code view shows the new name until the file opens again, or for good when it is refused (INV-90 (8-b)).
     expect(host.toast).toHaveBeenCalledWith(m.edit.saved("notes.md"));
   });
 

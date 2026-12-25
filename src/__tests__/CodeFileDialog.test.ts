@@ -212,6 +212,18 @@ describe("CodeFileDialog: open (INV-89)", () => {
     await expect(second).resolves.toBeNull();
   });
 
+  it("AT-CFD-16 (5.11, INV-21 (16-g)) should give the focus back to where the user was before the first question, when a second one took the dialog", async () => {
+    const t = setup();
+    const field = document.createElement("textarea");
+    document.body.append(field);
+    field.focus();
+    ask(t.dialog, sjis(`${A}\n`) as Uint8Array<ArrayBuffer>, "first.md").catch(() => {});
+    const second = ask(t.dialog, sjis(`${A}\n`) as Uint8Array<ArrayBuffer>, "second.md");
+    (t.o("codeOpenBtn") as HTMLElement).click();
+    await second;
+    expect(document.activeElement).toBe(field);
+  });
+
   it("AT-CFD-13 (INV-89 (3-c)) should close an open question with the answer null at closeOpen, and do nothing when none is open", async () => {
     const t = setup();
     const asked = ask(t.dialog, sjis(`${A}\n`) as Uint8Array<ArrayBuffer>);

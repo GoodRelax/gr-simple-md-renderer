@@ -3,7 +3,7 @@
 e (kept): code view drawn; palette hidden; edit mode off; code edit mode off; code: "{  \"a\": [    12  ]}"
 [Save]: file: startPermissionRequest; file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
 Ctrl+S (kept): file: startPermissionRequest; file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
-Ctrl+Shift+S (kept): file: startSavePicker:a.json; file: writeFile:picked.md; toast Saved: picked.md; palette hidden; edit mode off; code edit mode off; #editor gets the document's text; model: line 1, "" -> "{ /   "a": [ /     12 /   ] / }"; view-markdown; unsaved mark off; drawn: 0 blocks out, 1 in; code: ""; theme light
+Ctrl+Shift+S (kept): file: startSavePicker:a.json; file: writeFile:picked.md; toast Saved: picked.md; unsaved mark off; palette hidden; edit mode off; code edit mode off; #editor gets the document's text; model: line 1, "" -> "{ /   "a": [ /     12 /   ] / }"; view-markdown; drawn: 0 blocks out, 1 in; index hidden; code: ""; theme light
 [Reload]: question unsavedConfirm; palette hidden; edit mode off; code edit mode off; unsaved mark off; code: ""
 r: question unsavedConfirm; palette hidden; edit mode off; code edit mode off; unsaved mark off; code: ""
 [Light]: theme light

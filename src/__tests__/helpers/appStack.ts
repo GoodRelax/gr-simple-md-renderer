@@ -51,7 +51,7 @@ export { createUiElements, trackGlobalListeners };
 export const BASE_TITLE = "GRSMD";
 
 /** Summary: The type shall hold the fakes of the code view that setupApp gives the app. */
-type FakeSourceFileRenderer = Record<"render" | "reload" | "destroy" | "showText" | "takeSavedFile", Mock>;
+type FakeSourceFileRenderer = Record<"render" | "reload" | "destroy" | "showText" | "takeSavedFile" | "currentMeta", Mock>;
 type FindElements = ConstructorParameters<typeof DocumentFind>[0];
 type SpellElements = ConstructorParameters<typeof SpellPanel>[0];
 type SpellHost = ConstructorParameters<typeof SpellPanel>[3];
@@ -166,6 +166,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
       return codeEditor ? { ...meta, lineCount: text.split("\n").length } : meta;
     }),
     takeSavedFile: vi.fn((file: File) => ({ ...meta, fileName: file.name, fileSize: file.size })),
+    currentMeta: vi.fn(() => meta),
   };
   const state = new ApplicationState();
   const turn = new EventTurn();

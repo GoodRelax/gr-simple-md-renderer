@@ -3,7 +3,7 @@
 e (kept): focus: code-edit-input; edit mode on; palette shown; code edit mode on; code: "a = 1\n"
 [Save]: file: startPermissionRequest; file: getFile; file: writeFile:a.py; toast Saved: a.py
 Ctrl+S (kept): file: startPermissionRequest; file: getFile; file: writeFile:a.py; toast Saved: a.py
-Ctrl+Shift+S (kept): file: startSavePicker:a.py; file: writeFile:picked.md; toast Saved: picked.md; #editor gets the document's text; model: line 1, "" -> "a = 1"; view-markdown; drawn: 0 blocks out, 1 in; code: ""; theme light
+Ctrl+Shift+S (kept): file: startSavePicker:a.py; file: writeFile:picked.md; toast Saved: picked.md; code view drawn; #editor gets the document's text; model: line 1, "" -> "a = 1"; view-markdown; drawn: 0 blocks out, 1 in; code: ""; theme light
 [Reload]: nothing
 r: nothing
 [Light]: theme light

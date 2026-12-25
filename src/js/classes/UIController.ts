@@ -527,7 +527,10 @@ export default class UIController {
       /** @purity non-pure */
       startPastedDocument: ({ event, text }) => {
         const pasted = text ?? ((event as ClipboardEvent).clipboardData as DataTransfer).getData("text/plain");
-        if (!canPasteStartDocument(this.elements.editor.value, pasted)) return;
+        if (!canPasteStartDocument(this.elements.editor.value, pasted)) {
+          if (text !== undefined) this.topEditor.addPastedText(text); // Spec: INV-81 (4).
+          return;
+        }
         event?.preventDefault();
         return this.opening.openPastedDocument(pasted, systemTheme(), true);
       },
@@ -545,11 +548,14 @@ export default class UIController {
 
   /**
    * Spec: INV-31.
-   * Summary: The method shall render the text of #editor as a new document, and then enter its edit mode.
+   * Summary: The method shall render the text of #editor as a new document, and then enter its edit mode, unless another document is there by then.
    * @purity non-pure
    */
   async _renderThenEdit(): Promise<void> {
-    await this.renderWithTheme(systemTheme());
+    const rendering = this.opening.openPastedDocument(this.elements.editor.value, systemTheme());
+    const documentId = this.orchestrator.getDocumentId(); // Why: The new document is there at once, and only its drawing takes time.
+    await rendering;
+    if (documentId === null || documentId !== this.orchestrator.getDocumentId()) return;
     this.turn.run(() => this.blockEdit.dispatch("editModeRequested"));
   }
 
@@ -885,9 +891,9 @@ export default class UIController {
         this.unsavedMark.askMark();
         if (languageChanged) this.documentFind?.refresh(); // Why: the new language wrote the view or the editor's layer again, without the current match's mark (INV-80 (3)).
       }),
-      // Summary: The host shall open a file saved as .md in the Markdown view, as a drop (NE-19).
-      reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle | null, lastModified: number | null) =>
-        this.opening.openDroppedFile(file, Promise.resolve(fileHandle), null, lastModified),
+      // Summary: The host shall open a file saved as .md in the Markdown view (NE-19).
+      reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle, lastModified: number | null) =>
+        this.opening.reopenSavedFile(file, fileHandle, lastModified),
       codeEditModeChanged: this.turn.entry((isEditing: boolean) => this._codeEditModeChanged(isEditing)),
       /** @purity non-pure */
       showCodeText: this.turn.entry((text: string, isEdited: boolean) => {

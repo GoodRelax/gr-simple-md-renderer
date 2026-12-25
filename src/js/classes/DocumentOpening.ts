@@ -45,11 +45,12 @@ type OpeningParts = {
 /** Summary: The type shall hold what was read from a dropped file: a Markdown document or a code document. */
 type DroppedDocument = { markdown: LoadedMarkdown } | { code: CodeDocument };
 
-/** Summary: The type shall hold what came with a dropped file. */
+/** Summary: The type shall hold what came with a dropped file, and for a file that GRSMD opens by itself, whether it is still wanted. */
 type Drop = {
   handlePromise: Promise<FileSystemHandle | null> | null;
   fullPath: string | null;
   lastModified: number | null;
+  isWanted?: () => boolean;
 };
 
 /** Summary: The type shall hold the number of an opening that waits for a file, holdOlder, which makes the files that the user asked for before it wait for its end, and whether a later Reload of the same file does its work. */
@@ -465,6 +466,20 @@ export default class DocumentOpening {
   }
 
   /**
+   * Spec: INV-90 (8), INV-21 (16).
+   * Summary: The method shall open the code file that was just saved as .md in the Markdown view, in the turn of the document that is there, and let it go without a word when that document was saved again or replaced meanwhile.
+   * Why: The user asked for a save and for no other document, so a file that was dropped, before the save or after it, still comes.
+   * @purity non-pure
+   */
+  async reopenSavedFile(file: File, fileHandle: FileSystemFileHandle, lastModified: number | null) {
+    const { canReplace: isWanted } = this.parts.codeEdit.createReloadReader();
+    /** @purity pure */
+    const holdOlder = () => {}; // Why: Each file older than the document there is given up already, so none waits for this one.
+    const opening = { number: this._shownOpening, holdOlder, isReplaced: false };
+    await this._openDropped(file, { handlePromise: Promise.resolve(fileHandle), fullPath: null, lastModified, isWanted }, opening);
+  }
+
+  /**
    * Spec: INV-21, INV-89.
    * Summary: The method shall do what openDroppedFile says, for this opening.
    * @purity non-pure
@@ -475,7 +490,7 @@ export default class DocumentOpening {
     try {
       dropped = await this._readDropped(file, drop, opening);
     } catch (error) {
-      if (!this._isOvertaken(opening.number) && !this._alertRefusal(error)) alert(CONFIG.fileDrop.messages.readError);
+      if (!this._isUnwanted(drop, opening) && !this._alertRefusal(error)) alert(CONFIG.fileDrop.messages.readError);
       return;
     }
     if (!dropped) return;
@@ -484,7 +499,7 @@ export default class DocumentOpening {
     if (this._laterHolding(opening.number).length) await this._waitForLater(opening.number); // Why: A Reload can have begun while the user was asked or the handle came.
     /** @purity non-pure */
     await this.parts.turn.run(() => {
-      if (this._isOvertaken(opening.number)) return;
+      if (this._isUnwanted(drop, opening)) return;
       if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
       const theme = this._chosenTheme === before ? null : (this._chosenTheme?.theme ?? null);
       if ("markdown" in read) return this._showDroppedMarkdown(file, place, read.markdown, theme, opening.number);
@@ -502,17 +517,27 @@ export default class DocumentOpening {
   }
 
   /**
+   * Spec: INV-21 (16).
+   * Summary: The method shall tell whether a file does not come any more.
+   * @purity semi-pure-mutable
+   */
+  _isUnwanted({ isWanted }: Drop, { number }: Opening): boolean {
+    return this._isOvertaken(number) || isWanted?.() === false;
+  }
+
+  /**
    * Spec: INV-18, INV-89.
    * Summary: The method shall read a dropped file and ask what its text needs, and change nothing in the document.
    * Why: Owner ruling AQ11: size and type are checked before the read and U+0000 in the decoded text, all before any question, so a refusal changes nothing on the screen (Reload runs the same checks).
    * @returns null when the user closed the dialog or the file was overtaken
    * @purity non-pure
    */
-  async _readDropped(file: File, { lastModified }: Drop, opening: Opening): Promise<DroppedDocument | null> {
+  async _readDropped(file: File, drop: Drop, opening: Opening): Promise<DroppedDocument | null> {
+    const { lastModified } = drop;
     const kind = checkFileToOpen(file);
     const bytes = new Uint8Array(await file.arrayBuffer());
     /** @purity semi-pure-mutable */
-    const isGone = () => this._isOvertaken(opening.number);
+    const isGone = () => this._isUnwanted(drop, opening);
     if (kind === "markdown") {
       const markdown = await this._readInTurn(opening, () => readMarkdown(this.parts.fileDialog, file.name, bytes, lastModified), isGone);
       return markdown && { markdown };
@@ -556,7 +581,7 @@ export default class DocumentOpening {
 
   /**
    * Spec: INV-89, INV-81 (3), INV-55.
-   * Summary: The method shall put the code document in the place of the document before and draw the code view, and when it cannot be drawn, tell the user and show the start screen.
+   * Summary: The method shall put the code document in the place of the document before and draw the code view, and when it cannot be drawn, tell the user and show the start screen, or keep the document when the user worked on it meanwhile.
    * @param theme - pressed while the file was read, or null
    * @param opening - the number of the drop
    * @purity non-pure
@@ -591,6 +616,8 @@ export default class DocumentOpening {
       next: { body: null, opened: null, code: this.parts.codeEdit.prepareDocument(opened, place) },
       show,
     });
+    /** @purity semi-pure-mutable */
+    const isStillThere = () => opening === this._shownOpening && this.parts.codeEdit.hasDocument(); // Why: The file opened again as Markdown has the same number.
     let metadata: CodeViewMeta | null;
     try {
       metadata = await this._open({
@@ -600,23 +627,70 @@ export default class DocumentOpening {
         tell,
       }, opening);
     } catch (error) {
-      // Why: The file could not be read after all (release test N4), so nothing is shown, unless a document that the user asked for later is there.
-      const isStillThere = opening === this._shownOpening;
-      this.change.noteDocumentFailure(name, error, isStillThere ? tell : undefined);
-      if (isStillThere) this.parts.turn.run(() => this._resetToUnrendered(opening));
+      // Why: The file could not be read after all (release test N4), so nothing is shown, unless another document is there by now.
+      const isKept = isStillThere() && this._isWorkedOn(opened);
+      this.change.noteDocumentFailure(name, error, isStillThere() && !isKept ? tell : undefined);
+      if (isKept) this.parts.turn.run(() => this._showKeptCode(name));
+      else if (isStillThere()) this.parts.turn.run(() => this._resetToUnrendered(opening));
       return;
     }
     // Spec: INV-81 (3).
     // Why: Another document was opened while it read or waited for highlight.js, so that one is shown, or the document before was kept.
-    if (!metadata) return;
+    // Why: The Markdown document can have come right after the view gave its answer.
+    if (!metadata || !this.parts.codeEdit.hasDocument()) return;
     const shown = metadata;
     const steps = [
       () => this.parts.chrome.setViewMode("code", shown),
       () => this.parts.chrome.showKeyHint("code"),
       () => this._announceHiddenChars(text), // Summary: When the view shows, the toast shall come (INV-101 (3)).
-      () => this.parts.codeEdit.showTextOver(text),
+      () => this._isReloadToDraw() || this.parts.codeEdit.showTextOver(text),
     ];
     this.parts.turn.run(() => this.change.runSteps(name, steps));
+  }
+
+  /**
+   * Spec: INV-81 (3), INV-21 (16).
+   * Summary: The method shall tell whether a Reload that has read its text still brings it to the view.
+   * Why: The document has the older text until then, which must not cover the new one; a Reload that stops shows the text of the document itself.
+   * @purity semi-pure-mutable
+   */
+  _isReloadToDraw(): boolean {
+    return this._lastReadReload > this._shownOpening && this._holding.has(this._lastReadReload);
+  }
+
+  /**
+   * Spec: INV-21 (16).
+   * Summary: The method shall tell whether the user edited or saved the code document since it opened, or does so now.
+   * @param opened - the document as it opened
+   * @purity semi-pure-mutable
+   */
+  _isWorkedOn(opened: CodeDocument): boolean {
+    const { codeEdit } = this.parts;
+    return codeEdit.document !== opened || codeEdit.isEditing() || codeEdit.isSaving();
+  }
+
+  /**
+   * Spec: INV-21 (16).
+   * Summary: The method shall show the code document that is there, after its first drawing failed, and tell the user when it cannot be drawn now either.
+   * @param name - the way, for the log
+   * @purity non-pure
+   */
+  _showKeptCode(name: string) {
+    /** @purity non-pure */
+    const drawText = () => {
+      try {
+        this.parts.codeEdit.showDocumentText();
+      } catch (error) {
+        this.parts.toast(CONFIG.messages.edit.drawFailed);
+        throw error;
+      }
+    };
+    this.change.runSteps(name, [
+      () => this.parts.chrome.setViewMode("code", this.parts.orchestrator.codeFileMeta() ?? undefined),
+      () => this.parts.chrome.showKeyHint("code"),
+      () => this._announceHiddenChars(this.parts.codeEdit.currentText()),
+      drawText,
+    ]);
   }
 
   /**

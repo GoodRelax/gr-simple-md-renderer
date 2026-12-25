@@ -981,7 +981,9 @@ export default class CodeEditController {
     const isTold = this._followWrite(generation, () => {
       const written = { file: fileOfBytes(encoded.bytes, savedName, lastModified), fileHandle, lastModified };
       if (isMarkdownFileName(savedName)) reopen = written;
-      else if (isBaseTaken) this._tellCodeFileSaved(written, languageOfFileName(name) !== languageOfFileName(savedName)); // Why: Without the new base the document keeps its name and file, so the screen must not show another name.
+      // Spec: INV-90 (8).
+      // Why: A .md file is told too, because it can stay in the code view: its opening waits for a file dropped before, and is refused by Cancel or for the size.
+      if (isBaseTaken) this._tellCodeFileSaved(written, languageOfFileName(name) !== languageOfFileName(savedName)); // Why: Without the new base the document keeps its name and file, so the screen must not show another name.
     });
     const isMarkSet = isBaseTaken && isTold;
     if (!isMarkSet) this._followWrite(generation, () => this._refreshMark());

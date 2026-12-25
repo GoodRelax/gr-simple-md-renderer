@@ -121,7 +121,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   declare _tellUser: (message: string, durationMs: number) => void;
   declare _colorizer: CodeColorizerPort | null;
   declare _loadColorizer: (() => Promise<CodeColorizerPort | null>) | null;
-  declare _shown: { text: string; file: File } | null;
+  declare _shown: { text: string } | null;
   declare _isLibraryMissing: boolean;
   declare _hljsWaits: number;
   declare _fileName: string;
@@ -162,7 +162,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     this._tellUser = tellUser;
     this._colorizer = colorizer;
     this._loadColorizer = loadColorizer;
-    this._shown = null; // Summary: The field shall hold the { text, file } of the code shown plain while highlight.js or the colors of a long text are awaited.
+    this._shown = null; // Summary: The field shall hold the { text } of the code shown plain while highlight.js or the colors of a long text are awaited.
     this._isLibraryMissing = false; // Summary: The field shall be true when the code was shown plain since the last takeMissingLibraries.
     this._hljsWaits = 0; // Summary: The field shall hold how many renders and reloads wait for highlight.js now (a count, because they can overlap).
     this._fileName = "";
@@ -206,17 +206,19 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     text: string,
   ): Promise<CodeViewMeta | null> {
     const waitStartedAt = performance.now();
-    await this._waitForHljs();
-    if (!isCurrent()) return null;
     this._fileName = file.name;
-    this._file = file;
+    this._file = file; // Why: The file is there before the waits, because a save during them can give the document another name (INV-90 (7-g)).
+    this._meta = this._metaOf(file, text, "plaintext");
     this._lastScrollTop = 0;
     this._forgetColoring();
-    // Why: Who started to edit during a wait (for highlight.js, or for the colors below) keeps the editor, and its end draws the view.
-    if (this._backgroundLanguage(text, file.name) === null) return this._show(text, file, !this._isEditorShown());
-    await this._waitForColors(text, file.name, waitStartedAt);
+    await this._waitForHljs();
     if (!isCurrent()) return null;
-    return this._show(text, file, !this._isEditorShown());
+    if (this._backgroundLanguage(text, this._fileName) !== null) {
+      await this._waitForColors(text, this._fileName, waitStartedAt);
+      if (!isCurrent()) return null;
+    }
+    // Why: Who started to edit during a wait keeps the editor, and its end draws the view.
+    return this._show(text, this._file as File, !this._isEditorShown());
   }
 
   /**
@@ -235,7 +237,17 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   }
 
   /**
+   * Spec: INV-21 (16).
+   * @returns what the file info shows of the file, or null when no file is shown
+   * @purity semi-pure-mutable
+   */
+  currentMeta(): CodeViewMeta | null {
+    return this._meta;
+  }
+
+  /**
    * Spec: INV-90.
+   * Summary: The method shall take the written file in the place of the file shown, also for what still waits for its colors.
    * @param file - name, size and lastModified of the written file
    * @returns null when no file is shown
    * @purity non-pure
@@ -244,7 +256,8 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     if (!this._file) return null;
     this._file = file;
     this._fileName = file.name;
-    return { ...(this._meta as CodeViewMeta), fileName: file.name, fileSize: file.size, updatedAtStr: formatDateTime(file.lastModified) };
+    this._meta = { ...(this._meta as CodeViewMeta), fileName: file.name, fileSize: file.size, updatedAtStr: formatDateTime(file.lastModified) };
+    return this._meta;
   }
 
   /**
@@ -286,8 +299,9 @@ export default class SourceFileRenderer implements CodeDrawingPort {
       if (!isCurrent() || this._isEditorShown()) return null;
       if (this._previewEl.querySelector(":scope > #codeViewBody")) this._lastScrollTop = window.scrollY;
     }
-    this._file = file;
     const metadata = this._show(text, file);
+    this._fileName = file.name;
+    this._file = file; // Why: A drawing that failed leaves the old file, whose text is shown again then.
     window.scrollTo(0, this._lastScrollTop);
     return metadata;
   }
@@ -302,14 +316,14 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     const shown = this._shown;
     const canColorView = shown && this._colorizer && this._previewEl.querySelector(":scope > #codeViewBody");
     if (!canColorView) return null;
-    const { text, file } = shown;
-    const language = this._backgroundLanguage(text, file.name);
+    const { text } = shown;
+    const language = this._backgroundLanguage(text, this._fileName);
     if (language !== null && this._storedColorHtml(text, language) === null) {
       this._startColoring(text, language);
       return null;
     }
     const scrollTop = window.scrollY;
-    const metadata = this._show(text, file);
+    const metadata = this._show(text, this._file as File);
     window.scrollTo(0, scrollTop);
     return metadata;
   }
@@ -438,23 +452,28 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * @purity non-pure
    */
   _show(text: string, file: File, isDrawn = true): CodeViewMeta {
-    const { html, lineCount, language } = this._buildCodeBody(text, file);
+    const { html, language } = this._buildCodeBody(text, file);
     if (isDrawn) {
       releaseCodeView(this._previewEl);
       this._previewEl.innerHTML = html;
       this._markHiddenChars(text);
       const plain = !this._colorizer && this._loadColorizer !== null;
-      this._shown = plain || this._startMissingColors(text, file.name) ? { text, file } : null;
+      this._shown = plain || this._startMissingColors(text, file.name) ? { text } : null;
       if (plain) this._isLibraryMissing = true;
     }
-    this._meta = {
+    this._meta = this._metaOf(file, text, language);
+    return this._meta;
+  }
+
+  /** @purity semi-pure-immutable */
+  _metaOf(file: File, text: string, language: string): CodeViewMeta {
+    return {
       fileName: file.name,
       fileSize: file.size,
-      lineCount,
+      lineCount: text.split("\n").length,
       language,
       updatedAtStr: formatDateTime(file.lastModified),
     };
-    return this._meta;
   }
 
   /**
@@ -494,7 +513,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   }
 
   /** @purity semi-pure-immutable */
-  _buildCodeBody(text: string, file: File): { html: string; lineCount: number; language: string } {
+  _buildCodeBody(text: string, file: File): { html: string; language: string } {
     const mapped = languageOfFileName(file.name);
 
     // Why: Unknown extensions and languages missing from the bundle are shown as
@@ -509,11 +528,8 @@ export default class SourceFileRenderer implements CodeDrawingPort {
       .map((line) => `<span class="code-line">${line}</span>`)
       .join("");
 
-    const lineCount = text.split("\n").length;
-
     return {
       html: `<div id="codeViewBody">${lineHtml}</div>`,
-      lineCount,
       language: lang || "plaintext",
     };
   }

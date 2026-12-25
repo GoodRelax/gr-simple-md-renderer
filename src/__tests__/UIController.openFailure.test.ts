@@ -558,6 +558,47 @@ describe("AT-UI-151 the view of a code file that waited shows the text of the do
     expect([app.codeEdit.isEditing(), app.codeEdit.currentText()]).toEqual([true, "let a = 1;\n// typed\n"]);
     expect(app.sourceFileRenderer.showText).not.toHaveBeenCalled();
   });
+
+  // Why: The two answers come in one turn of the event loop, and which one is first depends on the number of awaits in each.
+  it.each([0, 1, 2, 3, 4, 5])("AT-UI-151c (INV-81 (3)) should show the text that the Reload read, when the user typed, left the editor and pressed [Reload] while the opening waited, and the Reload draws %i awaits after the opening", async (awaits) => {
+    const META = { fileName: "a.js", fileSize: 1, lineCount: 1, language: "javascript", updatedAtStr: "" } satisfies CodeViewMeta;
+    await openOld("old.md", OLD);
+    const colors = deferred();
+    const draw = (text: string) => {
+      app.preview.innerHTML = '<div id="codeViewBody"></div>';
+      (app.preview.firstChild as HTMLElement).textContent = text;
+    };
+    const onDisk = fakeFileHandle({ name: "a.js", content: ["let a = 1;\n"] });
+    app.sourceFileRenderer.showText.mockImplementation((text: string) => {
+      draw(text);
+      return META;
+    });
+    app.sourceFileRenderer.render.mockImplementationOnce(async (_file, _isCurrent, text) => {
+      await colors.promise;
+      draw(text);
+      return META;
+    });
+    app.sourceFileRenderer.reload.mockImplementationOnce(async (_handle, _isCurrent, readText) => {
+      const text = (await readText((await onDisk.getFile()) as File)) as string;
+      await colors.promise;
+      for (let i = 0; i < awaits; i++) await null;
+      draw(text);
+      return META;
+    });
+    document.dispatchEvent(dropEvent(new File(["let a = 1;\n"], "a.js"), onDisk));
+    await settle();
+    keydown(document.body, "e");
+    const input = app.preview.querySelector("textarea.code-edit-input") as HTMLTextAreaElement;
+    input.value += "// typed\n";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    app.elements.editBtn.click();
+    onDisk.state.content = ["let b = 2;\n"];
+    app.elements.reloadBtn.click();
+    await settle();
+    colors.resolve();
+    await settle();
+    expect([app.codeEdit.currentText(), app.preview.textContent]).toEqual(["let b = 2;\n", "let b = 2;\n"]);
+  });
 });
 
 describe("AT-UI-133 a document that opens halfway never belongs to another file (INV-55, INV-21, 5.14.11)", () => {
