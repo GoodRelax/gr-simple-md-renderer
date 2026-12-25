@@ -1,3 +1,4 @@
+JGQA
 
 # GRSMD の GQA
 
@@ -6,7 +7,7 @@
 
 作成 2026-10-31。BOSS（[GRSMD の BOSS](#local_10cc63f3-4744-4602-81d4-22613d52baa0)）の依頼で、5 つの GQA を分野ごとの章にまとめた。各章の中身は、元の GQA の中身のまま写した（オーナーの答えも元のまま）。並べ替えたのは 2 点だけ: 回答欄を各問いの見出しのすぐ下へ移し、決まったことの表と長い一覧を章の後ろへ移した。
 
-🔄 *残 1（❓ で検索）*
+残 2（❓ で検索）
 
 **章の一覧**
 
@@ -42,7 +43,7 @@
 | 起動役の仕様の未決事項（OPI-1〜3） | 0 | なし | [GRSMD BOSS（10 代目）](#local_d5c09f30-5dfe-4279-a535-336e966365af) |
 | 大きな JSON の編集で、画面の近くの行だけ色付け（B1 の c） | 0 | なし（次の版） | [json-viewport-color-spec](#local_c794b615-59a9-4778-b20c-fb7b8d4c1f2e) |
 | 用語集の確認（V6） | 0 | なし | [GRSMD BOSS（9 代目）](#local_c3bf868d-2670-49fc-8881-92cf94396c1e) |
-| 技術的負債の基準線 | 0 | なし | [GRSMD BOSS（9 代目）](#local_c3bf868d-2670-49fc-8881-92cf94396c1e) |
+| 技術的負債の基準線 | 🔄 *1* | 🔄 *12-27 の朝（分け始める前）* | [GRSMD BOSS（9 代目）](#local_c3bf868d-2670-49fc-8881-92cf94396c1e) |
 | PDF への出力 | 0 | なし | spec-pdf-img-enter（[GRSMD BOSS（9 代目）](#local_c3bf868d-2670-49fc-8881-92cf94396c1e) の SUB） |
 | 広い画像の縮小と拡大 | 0 | なし（次の版） | spec-pdf-img-enter（[GRSMD BOSS（10 代目）](#local_d5c09f30-5dfe-4279-a535-336e966365af) が引き継ぐ） |
 | Enter の改行 | 0 | なし | spec-pdf-img-enter（[GRSMD BOSS（9 代目）](#local_c3bf868d-2670-49fc-8881-92cf94396c1e) の SUB） |
@@ -1030,9 +1031,81 @@ guard（`tools/handover_guard/`）は、セッションの文脈の使用率を�
 
 問 NM2-2 は決まりました。決定は上の表へ移しました。
 
-### [debt-base] 技術的負債の基準線 ✅
+### [debt-base] 🔄 *技術的負債の基準線（❓ 1）*
 
 問 BE1 は決まりました。決定は上の表へ移しました。
+
+#### 🔄 *❓ 問 BE2. 編集の部品を分けて出来る、部品の名*
+
+🔄 *`BlockEditController`（2,544 行）を、正式版の前に分けます（問 BE1 = b）。設計ができました。1 つの部品が 1 つの仕事だけを持つ形です。画面の動きは変えません。名はコードと用語集にだけ出ます。*
+
+🔄 ***どの層か:** 新しい部品は、全部 **Framework** 層です。画面の出来事（クリック、キー、文字の入力）と、画面の部品を直に扱うからです。*
+
+🔄 ***1. 新しく出来る部品***
+
+| 🔄 *#* | 🔄 *名（推奨）* | 🔄 *日本語* | 🔄 *責務* | 🔄 *もう 1 つの候補* |
+|---:|:---|:---|:---|:---|
+| 🔄 *1* | 🔄 *`BlockEditController`（残る）* | 🔄 *ブロックの編集の進行* | 🔄 *出来事と今の状態から、編集の開始と確定を決める。2,544 行が約 720 行になる* | 🔄 *—* |
+| 🔄 *2* | 🔄 *`BlockEditSession`* | 🔄 *ブロック 1 つの編集* | 🔄 *原文を編集欄に開き、打った文字を本文へ入れて閉じる* | 🔄 *`BlockSourceEditor`* |
+| 🔄 *3* | 🔄 *`BlockEditor`* | 🔄 *ブロック編集欄* | 🔄 *編集欄の文字とカーソルを、キー・日本語入力・貼り付けに合わせて変える* | 🔄 *`BlockTextarea`* |
+| 🔄 *4* | 🔄 *`BlockEditorHeight`* | 🔄 *編集欄の高さ* | 🔄 *高さを文字に合わせ、見ている所を動かさない* | 🔄 *`BlockEditorFit`* |
+| 🔄 *5* | 🔄 *`BlockEditorSpelling`* | 🔄 *編集欄のつづり* | 🔄 *怪しい語に波線を引かせる* | 🔄 *`BlockSpellMarks`* |
+| 🔄 *6* | 🔄 *`BlockPress`* | 🔄 *ブロックの押下* | 🔄 *クリックやタッチを、編集の出来事に変える* | 🔄 *`BlockPressReader`* |
+| 🔄 *7* | 🔄 *`NewBlockOpener`* | 🔄 *新しいブロックを開く係* | 🔄 *新しいブロックを入れ、描き終わったら開かせる* | 🔄 *`InsertedBlockOpener`* |
+| 🔄 *8* | 🔄 *`OpenTextCommands`* | 🔄 *開いている文字への命令* | 🔄 *開いている編集欄かセルの文字に、書式・リンク・数式を当てる* | 🔄 *`OpenTextFormatter`* |
+| 🔄 *9* | 🔄 *`blockEditTransitions.ts`* | 🔄 *ブロックの編集の表* | 🔄 *編集の状態の移り変わりの表を持つ* | 🔄 *`blockEditStates.ts`* |
+| 🔄 *10* | 🔄 *`blockEditParts.ts`* | 🔄 *ブロックの編集の部品の組* | 🔄 *上の部品を作ってつなぐ（`ShownDocumentParts` と同じ役目）* | 🔄 *`blockEditSide.ts`* |
+
+🔄 ***2. 関係する、今ある部品**（名も責務も変わらない）*
+
+| 🔄 *部品* | 🔄 *層* | 🔄 *責務* | 🔄 *新しい部品との関係* |
+|:---|:---|:---|:---|
+| 🔄 *`MarkdownBody`* | 🔄 *Entity* | 🔄 *今の本文と、元に戻す記録を持つ* | 🔄 *2 が、間の部品を通して変える* |
+| 🔄 *`MarkdownTextOps`* | 🔄 *Entity* | 🔄 *原文の字に書式の操作を当てる* | 🔄 *2・3・7・8 が使う* |
+| 🔄 *`EditMarkdownBody`* | 🔄 *Use Case* | 🔄 *本文を、元に戻せる 1 つの単位で変える* | 🔄 *2 が確定を頼み、1 が元に戻すのを頼む* |
+| 🔄 *`RenderDocument`* | 🔄 *Use Case* | 🔄 *今の本文を画面に描く* | 🔄 *描き終わりを 7 が待つ* |
+| 🔄 *`TableCellEditor`* | 🔄 *Framework* | 🔄 *表のセルを編集させる* | 🔄 *2 と並ぶ、もう 1 つの編集* |
+| 🔄 *`BlockGapInsert`* | 🔄 *Framework* | 🔄 *ブロックの間の線を出し、挿入を頼む* | 🔄 *1・2・6 が使う* |
+| 🔄 *`BlockRangeSelection`* | 🔄 *Framework* | 🔄 *ブロックの範囲を選ばせる* | 🔄 *1 が読む* |
+| 🔄 *`UIController`* | 🔄 *Framework* | 🔄 *画面の出来事を各部品へ渡す* | 🔄 *1 と 8 に渡す* |
+
+🔄 ***3. 関係の図**（矢印は、使う側から使われる側へ）*
+
+```mermaid
+flowchart TB
+  UI["🔄 UIController"]
+  BEC["🔄 1 BlockEditController"]
+  OTC["🔄 8 OpenTextCommands"]
+  TBL["🔄 9 blockEditTransitions"]
+  NBO["🔄 7 NewBlockOpener"]
+  BP["🔄 6 BlockPress"]
+  BES["🔄 2 BlockEditSession"]
+  TCE["🔄 TableCellEditor（今のまま）"]
+  BE["🔄 3 BlockEditor"]
+  BEH["🔄 4 BlockEditorHeight"]
+  BSP["🔄 5 BlockEditorSpelling"]
+  UI -->|"🔄 出来事を渡す"| BEC
+  UI -->|"🔄 書式を頼む"| OTC
+  BEC -->|"🔄 表を引く"| TBL
+  BEC -->|"🔄 新しいブロックを頼む"| NBO
+  BEC -->|"🔄 押下を聞く"| BP
+  BEC -->|"🔄 開く、確定する"| BES
+  BEC -->|"🔄 セルを開く、確定する"| TCE
+  OTC -->|"🔄 文字を変える"| BES
+  OTC -->|"🔄 文字を変える"| TCE
+  NBO -->|"🔄 カーソルの所を読む"| BES
+  BP -->|"🔄 中か外かを聞く"| BES
+  BES -->|"🔄 欄を作る、閉じる"| BE
+  BE -->|"🔄 高さを合わせる"| BEH
+  BE -->|"🔄 語を調べさせる"| BSP
+```
+
+| 🔄 *選択* | 🔄 *内容* |
+|:---|:---|
+| 🔄 ***a（推奨）10 個とも推奨の名*** | 🔄 *用語集の「ブロック編集欄 = Block Editor」と、今ある `CodeEditor`・`ShownDocumentParts` にそろう* |
+| 🔄 *b 一部を替える* | 🔄 *番号と名を書いてください。例「3 は BlockTextarea」* |
+
+回答:
 
 ### [pdf-out] PDF への出力 ✅
 
