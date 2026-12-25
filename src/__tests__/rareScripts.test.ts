@@ -1,31 +1,38 @@
 // Spec: 5.28.2 (2), INV-135 (2).
 
 import { describe, it, expect } from "vitest";
-import { rareRuns } from "../js/rareScripts.ts";
+import { rareLetters } from "../js/rareScripts.ts";
 
-const BALINESE = "\u1b05\u1b06\u1b07";
-const CHAKMA = "\u{11103}\u{11104}";
-
-describe("AT-RSC rare scripts in the text of a diagram (5.28.2 (2), INV-135 (2))", () => {
+describe("AT-RSC rare letters in the text of a diagram (5.28.2 (2), INV-135 (2))", () => {
   it.each([
     ["Latin and digits", "Read 12 files, then stop."],
-    ["Japanese", "\u5c0e\u5165\u3059\u308b\u30ab\u30bf\u30ab\u30ca\u3002"],
-    ["Chinese and Korean", "\u7b80\u4f53\u4e2d\u6587 \ud55c\uad6d\uc5b4"],
-    ["Thai and Arabic", "\u0e20\u0e32\u0e29\u0e32\u0e44\u0e17\u0e22 \u0627\u0644\u0639\u0631\u0628\u064a\u0629"],
-    ["Hebrew, Hindi, Russian and Greek", "\u05e2\u05d1\u05e8\u05d9\u05ea \u0939\u093f\u0928\u094d\u0926\u0940 \u0440\u0443\u0441\u0441\u043a\u0438\u0439 \u03b5\u03bb"],
-    ["Yi and Inuktitut", "\ua188\ua320 \u1403\u14c4"],
-    ["emoji, marks and signs", "\u{1f468}\u200d\u{1f469}\u200d\u{1f467} e\u0301 \u2192 \u2265 \u{1d400}"],
-    ["private use and the marks of formulas", "\ue0001m*l*\ue001 \ue0a0a\uf8ff"],
+    ["Vietnamese and phonetic letters", "Ti\u1ebfng Vi\u1ec7t \u0259 \u1d40"],
+    ["Japanese", "\u5c0e\u5165\u3059\u308b\u30ab\u30bf\u30ab\u30ca\u3002\uff21\uff76\u2f00"],
+    ["Chinese, Bopomofo and rare ideographs", "\u7b80\u4f53\u4e2d\u6587 \u3105 \u3400\u{20000}\u{30000}\uf900 \u845b\u{e0100}"],
+    ["Korean", "\ud55c\uad6d\uc5b4 \u1100\u3131"],
+    ["Thai, Lao, Khmer, Myanmar and Tibetan", "\u0e20\u0e32\u0e29\u0e32 \u0e81\u0eb2 \u1781\u17d2\u1798 \u1019\u103c\u1014 \u0f56\u0f7c"],
+    ["Arabic, Hebrew and Thaana", "\u0627\u0644\u0639 \u0750 \ufb50\ufe70 \u05e2\u05d1\u05e8 \u078b\u07a8"],
+    ["the scripts of India", "\u0939\u093f \u09ac\u09be \u0a2a\u0a70 \u0a97\u0ac1 \u0b13\u0b21 \u0ba4\u0bae \u0c24\u0c46 \u0c95\u0ca8 \u0d2e\u0d32 \u0dc3\u0dd2"],
+    ["Russian, Greek, Armenian and Georgian", "\u0440\u0443 \u03b5\u03bb\u1f00 \u0570\u0561 \u10e5\u10d0"],
+    ["Amharic, Yi and Inuktitut", "\u12a0\u121b\u1380 \ua188\ua320 \u1403\u14c4"],
+    ["emoji, flags, marks, signs and letters of mathematics", "\u{1f468}\u200d\u{1f469}\u200d\u{1f467} \u{1f1ef}\u{1f1f5} \u{1f3f4}\u{e0067} \u26a0\ufe0f e\u0301 \u2192 \u2265 \u20ac \u{1d400}"],
+    ["private use and the marks of formulas", "\ue0001m*l*\ue001 \ue0a0a\uf8ff\u{f0000}"],
     ["no letters", ""],
-  ])("AT-RSC-01 should find no rare script in %s", (_name, text) => {
-    expect(rareRuns(text)).toBe(0);
+  ])("AT-RSC-01 should find no rare letter in %s", (_name, text) => {
+    expect(rareLetters(text)).toBe(0);
   });
 
-  it("AT-RSC-02 should count letters of one rare script that follow each other as one piece", () => {
-    expect([rareRuns(BALINESE.repeat(100)), rareRuns(CHAKMA.repeat(100)), rareRuns(`the word ${BALINESE} here`), rareRuns(`${BALINESE} `.repeat(100))]).toEqual([1, 1, 1, 1]);
-  });
-
-  it("AT-RSC-03 should count a piece each time the script changes", () => {
-    expect([rareRuns((BALINESE + CHAKMA).repeat(10)), rareRuns(`${BALINESE}a`.repeat(10)), rareRuns("\ue000\u1b05")]).toEqual([20, 10, 1]);
+  it.each([
+    ["one script", "\u1b05\u1b06\u1b07", 3],
+    ["one script, and blanks", "\u1b05 \u1b06 a", 2],
+    ["two scripts", "\u1b05\u{11103}\u1b05", 3],
+    ["two scripts of one block", "\u1720\u1740\u1720\u1740", 4],
+    ["two other scripts of one block", "\u{11083}\u{110d0}", 2],
+    ["the later blocks of Tamil and Sinhala", "\u{11fc0}\u{111e1}", 2],
+    ["the later blocks of Latin, Cyrillic, Ethiopic, Georgian, Canadian syllables and Devanagari", "\u{1df00}\u{1e030}\u{1e7e0}\u1c90\u{11ab0}\u{11b00}", 6],
+    ["signs of old scripts between ordinary letters", "a\u{10100}a\u1735a\u1cd3a\ua830a\u{1ec71}a\ufe2e", 6],
+    ["a rare letter beside one for private use", "\ue000\u1b05", 1],
+  ])("AT-RSC-02 should count each letter of %s", (_name, text, count) => {
+    expect(rareLetters(text)).toBe(count);
   });
 });

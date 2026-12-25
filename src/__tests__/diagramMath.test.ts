@@ -695,7 +695,7 @@ describe("AT-DGM the labels that mermaid writes as text (5.28.6)", () => {
   const box = { width: 30, height: 20, baseline: 14, node: { tag: "g" as const, attrs: { role: "math" as const }, children: [] } };
 
   /** Summary: The function shall write one label into a tree, draw its formula, and return the group around it. */
-  function drawnLabel(look: Record<string, unknown>, text: string, tag: "text" | "tspan" = "text", boxOf: BoxOf = () => box) {
+  function drawnLabel(look: Record<string, unknown>, text: string, tag: "text" | "tspan" = "text", boxOf: BoxOf = () => box, theme = THEME) {
     const w = treeWriter();
     w.open("svg", {} as Look);
     w.open("g", { fill: "#123456" } as Look);
@@ -706,7 +706,7 @@ describe("AT-DGM the labels that mermaid writes as text (5.28.6)", () => {
     if (tag === "tspan") w.close();
     w.close();
     w.close();
-    drawMarkedLabels(w.tree, { measurer: tableMeasurer, theme: THEME } as unknown as Context, boxOf);
+    drawMarkedLabels(w.tree, { measurer: tableMeasurer, theme } as unknown as Context, boxOf);
     const svg = new DOMParser().parseFromString(w.finish().replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"'), "image/svg+xml");
     const row = svg.querySelector('[role="math"]')?.parentElement?.parentElement as Element;
     const [left, baseline] = (row.getAttribute("transform")?.match(/[-\d.]+/g) ?? []).map(Number);
@@ -738,6 +738,19 @@ describe("AT-DGM the labels that mermaid writes as text (5.28.6)", () => {
     expect(svg.querySelector('[role="math"]')?.parentElement?.getAttribute("transform")).toMatch(/,-14\)$/);
     const own = drawnLabel({ x: 0, y: 50, fill: "#abcdef", "font-weight": "bold", "font-size": 20 }, MARKED).row;
     expect([own.getAttribute("fill"), own.querySelector("text")?.getAttribute("font-weight"), own.querySelector("text")?.getAttribute("font-size")]).toEqual(["#abcdef", "bold", "20"]);
+  });
+
+  it("AT-DGM-58 should draw a formula, and the letters beside it, with 100 px at most, however large the theme asks for them", () => {
+    const sizesOf = (size: number) => {
+      const sizes: unknown[] = [];
+      const boxOf: BoxOf = (_index, { font }) => {
+        sizes.push(font.size);
+        return box;
+      };
+      const { row } = drawnLabel({ x: 0, y: 50 }, MARKED, "text", boxOf, { ...THEME, number: () => size });
+      return [...sizes, row.querySelector("text")?.getAttribute("font-size")];
+    };
+    expect([sizesOf(99), sizesOf(5000)]).toEqual([[99, "99"], [100, "100"]]);
   });
 
   it("AT-DGM-44 should put the group beside a text whose part held the label", () => {

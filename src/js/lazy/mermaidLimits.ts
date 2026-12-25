@@ -11,8 +11,8 @@ import { json } from "@mermaid-js/diagram-json";
 import { venn } from "@mermaid-js/diagram-venn";
 import { indexRange } from "../ranges.ts";
 import { countText, resetText } from "../mermaidRepairs.ts";
-import { LARGEST_LETTERS_PX, WIDEST_LINE_PX, dashesOn, limitedLetters, limitedWidth } from "../paintLimits.ts";
-import { RARE_PIECE } from "../rareScripts.ts";
+import { LARGEST_LETTERS_PX, WIDEST_LINE_PX, WIDEST_STYLED_LINE_PX, dashesOn, limitedLetters, limitedWidth } from "../paintLimits.ts";
+import { RARE_LETTER } from "../rareScripts.ts";
 import type { SvgNode } from "@mermaid-js/core/svg";
 import type { MermaidPlugin } from "mermaid";
 
@@ -119,24 +119,38 @@ function diagonalAround(tree: WrittenTree, node: SvgNode | undefined): number {
 }
 
 /**
- * Summary: The function shall tell whether a line of an element is as wide as the widest one that is drawn, or wider.
+ * Summary: The function shall return the width of the line of an element in px, at most the widest one that is drawn.
  * @purity semi-pure-mutable
  */
-function isLineTooWide(tree: WrittenTree, parent: SvgNode, attrs: Attributes): boolean {
+function lineWidth(tree: WrittenTree, parent: SvgNode, attrs: Attributes): number {
   const width = String(attrs["stroke-width"] ?? "");
   const letters = /[a-z]$/i.test(width) ? lettersIn(tree, parent) : 0; // Why: Nearly every width is a number of px without a unit.
   const whole = width.endsWith("%") ? diagonalAround(tree, parent) : (limitedLetters(String(attrs["font-size"] ?? ""), letters) ?? letters);
-  return limitedWidth(width, whole) === WIDEST_LINE_PX;
+  return limitedWidth(width, whole) ?? widthAround(tree, parent);
 }
 
 /**
- * Summary: The function shall tell whether the dashes of a line are more than this drawing has left, and count them if not.
+ * Summary: The function shall return the width in px of the lines that an element hands down to what it holds.
+ * Why: Only a figure of a sequence diagram has such a width, and it is a number of px.
+ * @purity semi-pure-mutable
+ */
+function widthAround(tree: WrittenTree, node: SvgNode | undefined): number {
+  if (node === undefined) return 1;
+  return limitedWidth(tree.getAttr(node, "stroke-width") ?? "", 0) ?? widthAround(tree, tree.parent(node));
+}
+
+const DASH_OF_PATH = 2; // Why: Firefox takes twice as long for a dash on a curve or on a line with corners as for one on a straight line (100,000 dashes: 1.7 to 2.5 s, and 0.8 to 1.1 s).
+
+/**
+ * Summary: The function shall tell whether the dashes of a line are more than this drawing has left, or stand on a line that is too wide for them, and count them if not.
  * Why: A browser paints each dash by itself, so the time grows with the length of the line and not with the text; on one line it grows with the square of their number (100,000 dashes on one short line took 7.5 s in Chromium). A line that goes over a limit leaves the rest for the others.
  * @purity non-pure
  */
-function hasTooManyDashes(tag: string, attrs: Attributes): boolean {
+function hasTooManyDashes(tag: string, attrs: Attributes, width: number): boolean {
   const pattern = attrs["stroke-dasharray"];
-  const dashes = pattern === undefined ? 0 : dashesOn(String(pattern), outlineLength(tag, attrs));
+  if (pattern === undefined) return false;
+  const share = tag === "path" ? DASH_OF_PATH : 1;
+  const dashes = width > WIDEST_STYLED_LINE_PX ? Infinity : dashesOn(String(pattern), outlineLength(tag, attrs)) * share;
   const isWithin = dashes <= SLOW_DIAGRAM_LIMITS.dashesOfLine && spent.dashes + dashes <= SLOW_DIAGRAM_LIMITS.dashes;
   if (isWithin) spent.dashes += dashes;
   return !isWithin;
@@ -149,11 +163,15 @@ function hasTooManyDashes(tag: string, attrs: Attributes): boolean {
  */
 function withoutSlowPaint(tree: WrittenTree, parent: SvgNode, tag: string, attrs: Attributes = {}): Attributes {
   const { "font-size": size } = attrs;
-  const isDashed = hasTooManyDashes(tag, attrs);
+  const isMixed = String(attrs.style ?? "").includes("mix-blend-mode"); // Why: It is the only style of a shape that mermaid writes as a style, and nothing else stands with it.
+  const isStyled = isMixed || attrs["stroke-width"] !== undefined || attrs["stroke-dasharray"] !== undefined;
+  const width = isStyled ? lineWidth(tree, parent, attrs) : 0;
+  const isMixedSlowly = isMixed && width > WIDEST_STYLED_LINE_PX;
+  const isDashed = hasTooManyDashes(tag, attrs, width);
   const isLarge = size !== undefined && limitedLetters(String(size), lettersIn(tree, parent)) === LARGEST_LETTERS_PX;
-  const isWide = isLineTooWide(tree, parent, attrs);
-  if (!isDashed && !isLarge && !isWide) return attrs;
-  return { ...attrs, ...(isDashed && { "stroke-dasharray": undefined }), ...(isLarge && { "font-size": LARGEST_LETTERS_PX }), ...(isWide && { "stroke-width": WIDEST_LINE_PX }) };
+  const isWide = attrs["stroke-width"] !== undefined && width === WIDEST_LINE_PX;
+  if (!isDashed && !isMixedSlowly && !isLarge && !isWide) return attrs;
+  return { ...attrs, ...(isMixedSlowly && { style: undefined }), ...(isDashed && { "stroke-dasharray": undefined }), ...(isLarge && { "font-size": LARGEST_LETTERS_PX }), ...(isWide && { "stroke-width": WIDEST_LINE_PX }) };
 }
 
 /**
@@ -183,7 +201,7 @@ function limitWriting() {
       if (written) {
         // Why: A title or a description is not drawn, so it has no such record.
         const part = LINE_PART + SAME_TEXT_PART * written.whole.parts++;
-        countText(text, DRAWN + longestWord(text) / SLOW_WORD + part / Math.max(1, text.length), RARE_PIECE);
+        countText(text, DRAWN + longestWord(text) / SLOW_WORD + part / Math.max(1, text.length), RARE_LETTER);
         written.chars += length;
       }
       UNLIMITED_WRITING.appendTextNode.call(this, parent, text);
@@ -343,7 +361,7 @@ export function filledWidthPlusHeight(tag: string, attributes: Readonly<Record<s
   const { fill, points, d } = attributes;
   if (fill === undefined || fill === "none") return 0;
   /** @purity pure */
-  const sizeOf = (name: string) => Math.abs(Number(attributes[name]) || 0);
+  const sizeOf = (name: string) => Math.abs(Number(attributes[name] ?? 0)); // Why: It is NaN for a length with a unit, which a style can give an ellipse.
   if (tag === "circle") return sizeOf("r") * 4;
   if (tag === "ellipse") return (sizeOf("rx") + sizeOf("ry")) * 2;
   if (tag === "polygon" && Array.isArray(points)) return extentOf(points.filter((_, i) => i % 2 === 0)) + extentOf(points.filter((_, i) => i % 2 === 1));
@@ -390,7 +408,9 @@ const { active, draw } = handDrawn.outline as Outline;
 
 /** @purity non-pure */
 const drawOutline: Outline["draw"] = (role, tag, attributes, sink, context) => {
-  spent.handDrawnPx += filledWidthPlusHeight(tag, attributes); // Why: An edge has no filling, so it adds nothing.
+  const size = filledWidthPlusHeight(tag, attributes); // Why: An edge has no filling, so it adds nothing.
+  if (Number.isNaN(size)) return false;
+  spent.handDrawnPx += size;
   return spent.handDrawnPx <= SLOW_DIAGRAM_LIMITS.handDrawnPx && draw(role, tag, attributes, sink, context);
 };
 

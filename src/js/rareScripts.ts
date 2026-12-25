@@ -1,29 +1,33 @@
 // Spec: 5.28.2 (2), INV-135 (2).
-// Summary: The module shall tell how many pieces of a text are in scripts that a computer may have no font for.
-// Why: Chromium looks through all fonts again for each piece in one script that no font has: 2.5 to 5 ms for a piece, however long it is; blanks between the words do not part it. Which fonts there are differs from computer to computer, so a list decides and not the computer: the same diagram is drawn or refused everywhere.
+// Summary: The module shall count the letters of a text that a computer may have no font for.
+// Why: Chromium looks through all fonts again, 1.3 to 5 ms, each time the script changes to one that no font has. Which fonts there are differs from computer to computer, so a list decides and not the computer: the same diagram is drawn or refused everywhere.
+// Why: Letters of one script that follow each other are quick, but each letter counts: many scripts share a block of Unicode, so nothing simple tells where one ends and the next begins.
 
 /** Why: At 300 characters for a millisecond (MOST_TEXT for 1.5 s), 5 ms count for this many. */
-export const RARE_PIECE = 1500;
+export const RARE_LETTER = 1500;
 
 /**
- * Summary: The list shall hold the scripts that people write today in most countries.
- * Why: They are the scripts that Unicode recommends for names (UAX #31, table 5), with Canadian syllables and Yi, which have more letters than a block of BLOCK_BITS holds; every script that is not here counts as rare.
+ * Summary: The list shall hold the ranges of Unicode that people write with today in most countries, with signs and emoji.
+ * Why: They are the first blocks of the scripts that Unicode recommends for names (UAX #31, table 5), with Canadian syllables and Yi. The blocks that such a script got later (U+11FC0 for Tamil) are not here, because many computers have no font for them.
+ * Why: The ranges stand for, in turn: Latin to Arabic; Arabic and Thaana; the scripts of India to Ethiopic, with Thai, Lao, Tibetan, Myanmar, Georgian and Hangul; Canadian syllables; Khmer; small letters above a line, Latin, Greek and signs; Chinese, Japanese, Korean and Yi; Hangul; other forms of letters; the letters of mathematics; emoji; more ideographs; the parts of flags.
  */
-const ORDINARY_SCRIPTS = ["Arabic", "Armenian", "Bengali", "Bopomofo", "Canadian_Aboriginal", "Cyrillic", "Devanagari", "Ethiopic", "Georgian", "Greek", "Gujarati", "Gurmukhi", "Han", "Hangul", "Hebrew", "Hiragana", "Kannada", "Katakana", "Khmer", "Lao", "Latin", "Malayalam", "Myanmar", "Oriya", "Sinhala", "Tamil", "Telugu", "Thaana", "Thai", "Tibetan", "Yi"];
-const BETWEEN_LETTERS = /[\p{Script=Common}\p{Script=Inherited}]+/gu; // Summary: The pattern shall match blanks, signs, digits, emoji and marks.
+const ORDINARY_RANGES = [
+  "\\0-\\u06ff",
+  "\\u0750-\\u07bf",
+  "\\u0900-\\u139f",
+  "\\u1400-\\u167f",
+  "\\u1780-\\u17ff",
+  "\\u1d00-\\u2bff",
+  "\\u2e00-\\ua4cf",
+  "\\uac00-\\ud7ff",
+  "\\uf900-\\ufe1f\\ufe30-\\uffff",
+  "\\u{1d400}-\\u{1d7ff}",
+  "\\u{1f000}-\\u{1faff}",
+  "\\u{20000}-\\u{3ffff}",
+  "\\u{e0000}-\\u{e0fff}",
+];
 const NO_LETTER = "\\p{Co}\\p{Cn}\\p{Cs}"; // Why: What has no script (private use, not assigned) is quick; the marks of the formulas are such letters.
-const RARE_LETTERS = new RegExp(`[^${NO_LETTER}${ORDINARY_SCRIPTS.map((script) => `\\p{Script=${script}}`).join("")}]+`, "gu");
-const BLOCK_BITS = 7; // Why: Two scripts never share a block of 128 letters.
+const RARE_LETTERS = new RegExp(`[^${NO_LETTER}${ORDINARY_RANGES.join("")}]`, "gu");
 
-/**
- * Summary: The function shall count the pieces of a text that are in one rare script each.
- * @purity pure
- */
-export function rareRuns(text: string): number {
-  /** @purity pure */
-  const blocksOf = (letters: string) => Array.from(letters, (letter) => (letter.codePointAt(0) as number) >> BLOCK_BITS);
-  /** @purity pure */
-  const isNew = (block: number, index: number, blocks: number[]) => block !== blocks[index - 1];
-  const pieces = text.replace(BETWEEN_LETTERS, "").match(RARE_LETTERS) ?? [];
-  return pieces.reduce((sum, letters) => sum + blocksOf(letters).filter(isNew).length, 0);
-}
+/** @purity pure */
+export const rareLetters = (text: string) => text.match(RARE_LETTERS)?.length ?? 0;
