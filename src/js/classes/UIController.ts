@@ -880,16 +880,17 @@ export default class UIController {
       confirmLossyWrite: () => this.saving.confirmLossyWrite(), // Spec: INV-89 (11).
       confirmOverwrite: (facts: Parameters<DocumentSaving["confirmOverwrite"]>[0]) => this.saving.confirmOverwrite(facts), // Spec: INV-111
       /** @purity non-pure */
-      codeFileSaved: this.turn.entry((file: File, { languageChanged, isViewStale }: { languageChanged: boolean; isViewStale: boolean }) => {
-        let metadata = this.orchestrator.showSavedCodeFile(file);
-        // Summary: The host shall color the view in the new name's language (the editor follows it itself).
-        if (metadata && isViewStale) {
-          metadata = this.orchestrator.showCodeText(this.codeEdit.shownText()) ?? metadata;
-        }
+      codeFileSaved: this.turn.entry((file: File) => {
+        const metadata = this.orchestrator.showSavedCodeFile(file);
+        if (metadata) this.chrome.showCodeFileInfo(metadata);
+        this.unsavedMark.askMark();
+      }),
+      /** @purity non-pure */
+      codeLanguageChanged: this.turn.entry((isViewShown: boolean) => {
+        const metadata = isViewShown ? this.orchestrator.showCodeText(this.codeEdit.shownText()) : null;
         if (metadata) this.chrome.showCodeFileInfo(metadata);
         this.chrome.updateCodeTools("code");
-        this.unsavedMark.askMark();
-        if (languageChanged) this.documentFind?.refresh(); // Why: the new language wrote the view or the editor's layer again, without the current match's mark (INV-80 (3)).
+        this.documentFind?.refresh(); // Why: the new language wrote the view or the editor's layer again, without the current match's mark (INV-80 (3)).
       }),
       // Summary: The host shall open a file saved as .md in the Markdown view (NE-19).
       reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle, lastModified: number | null) =>

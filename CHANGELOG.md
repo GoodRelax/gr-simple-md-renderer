@@ -111,7 +111,7 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   The name of the vertical axis of an XY chart no longer covers its numbers.
 - A document with one very large picture written into the text (a data URI
   of about 8 MB or more) shows; before, Chrome and Firefox showed
-  an error ("Reading this Markdown failed: ...") instead of the whole
+  an error ("Couldn't read this Markdown: ...") instead of the whole
   document. Any other paragraph of that length (a long link, a
   code span, text without line breaks) failed in the same way and now shows
   too.

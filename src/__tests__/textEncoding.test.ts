@@ -172,6 +172,26 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
     expect(decodeFileBytes(bytes(given))).toEqual({ text, encoding: "windows-1252", hasBom: false, valid: false });
   });
 
+  // Why: These bytes are a name of four kanji ("yamada tarou") in EUC-JP, and two words of three half-width katakana in Shift_JIS. Names in Shift_JIS hold the bytes 0x80 to 0x9F, so codeEdit.e2e.js checks them.
+  const EUC_NAME = [0xbb, 0xb3, 0xc5, 0xc4, 0xc2, 0xc0, 0xcf, 0xba];
+  const HALF_WIDTH_WORDS = [0xb1, 0xb2, 0xb3, 0x2c, 0xd4, 0xcf, 0xc0, 0x2c];
+
+  it("AT-ENC-34 (INV-89 (1-g)) should not guess Windows-1252 for a short Japanese text with no kana when any one byte of it is broken or gone", () => {
+    const broken = EUC_NAME.flatMap((_byte, i) => [EUC_NAME.with(i, 0xff), EUC_NAME.toSpliced(i, 1)]);
+    const guesses = broken.map((given) => decodeFileBytes(bytes(given)).encoding);
+    expect(guesses).toHaveLength(16);
+    expect(guesses).not.toContain("windows-1252");
+    expect(decodeFileBytes(bytes([...EUC_NAME, 0x2c, ...EUC_NAME, 0xff]))).toMatchObject({ encoding: "euc-jp", text: "\u5C71\u7530\u592A\u90CE,\u5C71\u7530\u592A\u90CE\uFFFD" });
+    expect(decodeFileBytes(bytes([...HALF_WIDTH_WORDS, 0xff]))).toMatchObject({ encoding: "shift_jis", text: "\uFF71\uFF72\uFF73,\uFF94\uFF8F\uFF80,\uFFFD" });
+  });
+
+  it.each(["pr\u00e9f\u00e9r\u00e9e \u00e0", "\u00e9l\u00e8ve pr\u00e9f\u00e9r\u00e9 \u00e0 midi", "\u00ab \u00c9t\u00e9 \u00bb"])(
+    "AT-ENC-35 (INV-89 (1-g)) should still guess Windows-1252 for Western text that Shift_JIS reads as rare kanji in a row, or as one or two half-width katakana: %s",
+    (text) => {
+      expect(decodeFileBytes(encodeText(text, "windows-1252", false).bytes)).toMatchObject({ text, encoding: "windows-1252" });
+    },
+  );
+
   it("AT-ENC-32 (INV-89 (1-f)) should not guess Windows-1252 while another encoding reads the bytes whole", () => {
     expect(decodeFileBytes(bytes(SJIS_KONNICHIWA)).encoding).toBe("shift_jis");
     expect(decodeFileBytes(bytes([0x49, 0x74, 0x92, 0x73, 0x20])).encoding).toBe("shift_jis"); // Why: The apostrophe and the s are one kanji there, so only the user can tell.

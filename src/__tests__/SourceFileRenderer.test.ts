@@ -278,6 +278,15 @@ describe("SourceFileRenderer", () => {
       expect(meta.lineCount).toBe(2);
     });
 
+    it("AT-SFR-34 (INV-89 (6)) should tell the size and the time of the file that the reload read, also when the view is drawn again later", async () => {
+      const { renderer } = createRenderer();
+      const handle = { getFile: async () => sjisFile() };
+      await renderer.render(new File(["x"], "a.txt", { lastModified: 86_400_000 }), () => true, "x");
+      const reloaded = (await renderer.reload(handle as unknown as FileSystemFileHandle, () => true, async () => "decoded")) as CodeViewMeta;
+      expect(reloaded.fileSize).toBe(4);
+      expect(renderer.showText("decoded")).toEqual(reloaded);
+    });
+
     it("AT-FT-23 (INV-21 (2)-(4)) should draw nothing and give null on Reload when readText answers null (a question said no, or the view went stale)", async () => {
       const { renderer, previewEl } = createRenderer();
       const handle = { getFile: async () => sjisFile() };
