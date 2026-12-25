@@ -76,7 +76,8 @@ export default class ModalController {
    * @purity non-pure
    */
   static show(modal: HTMLElement, opener: Element | null = document.activeElement) {
-    if (opener && opener !== document.body && !modal.contains(opener)) returnFocus.set(modal, opener as HTMLElement);
+    const isPlaceToReturn = opener !== null && opener !== document.body && !modal.contains(opener);
+    if (isPlaceToReturn) returnFocus.set(modal, opener as HTMLElement);
     modal.style.display = "block";
     if (!openModals.includes(modal)) openModals.push(modal);
     const target = (modal.querySelector('[aria-pressed="true"]:not([hidden])') ?? modal.querySelector(".close-btn")) as HTMLElement | null;
