@@ -626,7 +626,8 @@ describe("style.css for in-place editing", () => {
     }
     expect(ruleBody(print, ".edit-palette")).toMatch(/display:\s*none/);
     expect(ruleBody(print, ".edit-palette-popover")).toMatch(/display:\s*none/);
-    expect(ruleBody(print, "#preview > .md-block-hidden")).toMatch(/display:\s*none/);
+    expect(ruleBody(print, "#preview > .md-block-hidden:not(.md-block-editing)")).toMatch(/display:\s*none/);
+    expect(ruleBody(print, "#preview > .md-block-empty:not(.md-block-editing)")).toMatch(/display:\s*none/);
     // Why: The frame is an outline (INV-83), a thicker one while the editor has the focus.
     for (const sel of [".md-block-editor", ".md-block-editor:focus"]) expect(ruleBody(print, sel), sel).toMatch(/outline:\s*none/);
   });

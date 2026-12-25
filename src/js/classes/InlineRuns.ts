@@ -980,7 +980,7 @@ export default class InlineRuns {
         continue;
       }
       if (node.kind === "code" && !textOnly) {
-        runs.push({ type: "code", text: InlineRuns._nodeText(node.children ?? []), src: null, marks: { ...marks } });
+        runs.push(...InlineRuns._codeRuns(InlineRuns._nodeText(node.children ?? []), marks));
         continue;
       }
       const inner = textOnly ? null : InlineRuns._nodeMarks(node, marks, linkInfo, colors);
@@ -1019,14 +1019,31 @@ export default class InlineRuns {
     }
   }
 
-  /** @purity pure */
+  /**
+   * Spec: INV-72 (d-9), INV-72 (d-10).
+   * Summary: The method shall return a code run for each line of the text that has characters, with a line break between the lines.
+   * Why: A code span cannot hold a line break, and one without characters would be written as two backticks that show as text.
+   * @purity pure
+   */
+  static _codeRuns(text: string, marks: InlineMarks): InlineRun[] {
+    /** @purity pure */
+    return text.split("\n").flatMap((line, i) => {
+      const lineBreak: InlineRun[] = i === 0 ? [] : [{ type: "br", text: "", src: null, marks: { ...marks } }];
+      return line === "" ? lineBreak : [...lineBreak, { type: "code", text: line, src: null, marks: { ...marks } }];
+    });
+  }
+
+  /**
+   * Summary: The method shall return the text of the nodes, with a newline for each line break.
+   * @purity pure
+   */
   static _nodeText(nodes: InlineNode[]): string {
-    let text = "";
-    for (const node of nodes) {
-      if (node.kind === "text") text += node.text;
-      else if (node.kind !== "br") text += InlineRuns._nodeText(node.children ?? []);
-    }
-    return text;
+    /** @purity pure */
+    const textOf = (node: InlineNode): string => {
+      if (node.kind === "br") return "\n";
+      return node.kind === "text" ? (node.text as string) : InlineRuns._nodeText(node.children ?? []);
+    };
+    return nodes.map(textOf).join("");
   }
 
   /** @purity pure */

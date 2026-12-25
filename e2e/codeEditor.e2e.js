@@ -527,3 +527,48 @@ test("INV-86 (b)(e) should write the characters of each key, Enter and Backspace
   await expect.poll(() => page.evaluate(() => window.__blockAtKey.isConnected)).toBe(false);
   await expect.poll(() => page.evaluate(() => window.__colorsAtCaret())).toContain('"itemabc500"');
 });
+
+for (const zoom of [1, 1.1, 1.25]) {
+  test(`INV-85 (1-b)(1-j) should keep each line of the colored layer beside its number, on the screen and on paper, and where the view showed it, far down in a file of 30,000 short lines, at a zoom of ${zoom}`, async ({ page }) => {
+    // Why: Under 48 KB a file has colors, and only lines this short bring it to where WebKit rounds the places of lines (from 2^18 px on).
+    const marks = [5000, 15300, 20000, 30000];
+    const lines = Array.from({ length: 30010 }, (_, i) => (marks.includes(i) ? "HHH" : ""));
+    await page.goto("/");
+    await page.evaluate((zoom) => (document.documentElement.style.zoom = String(zoom)), zoom);
+    await drop(page, "long.js", lines.join("\n"));
+    await expect(page.locator("#codeViewBody .code-line")).toHaveCount(lines.length);
+    const inView = await page.evaluate((marks) => {
+      const all = document.querySelectorAll("#codeViewBody .code-line");
+      const topOf = (line) => all[line].getBoundingClientRect().top;
+      return marks.map((line) => topOf(line) - topOf(0));
+    }, marks);
+    await page.locator("#editBtn").click();
+    await expect(editor(page)).toBeFocused();
+    await expect(page.locator("#codeEditBody")).not.toHaveClass(/\bcode-edit-plain\b/);
+    /** Summary: The function shall return, per marked line, how far the layer's line is below the gutter's, and how far the gutter's line is below its first one. */
+    const places = () =>
+      page.evaluate((marks) => {
+        const topAt = (node, at) => {
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + 1);
+          return range.getBoundingClientRect().top;
+        };
+        const numbers = document.querySelector(".code-edit-gutter").firstChild;
+        const walker = document.createTreeWalker(document.querySelector(".code-edit-layer"), NodeFilter.SHOW_TEXT);
+        const inLayer = [];
+        while (walker.nextNode()) for (const { index } of walker.currentNode.data.matchAll(/HHH/g)) inLayer.push(topAt(walker.currentNode, index));
+        const inGutter = marks.map((line) => topAt(numbers, numbers.data.indexOf(`\n${line + 1}\n`) + 1));
+        return { off: inGutter.map((top, i) => inLayer[i] - top), down: inGutter.map((top) => top - topAt(numbers, 0)) };
+      }, marks);
+    const onScreen = await places();
+    for (const [i, line] of marks.entries()) {
+      expect(Math.abs(onScreen.off[i]), `layer, line ${line}`).toBeLessThan(1);
+      expect(Math.abs(onScreen.down[i] - inView[i]), `view, line ${line}`).toBeLessThan(1);
+    }
+    await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+    await page.emulateMedia({ media: "print" });
+    const onPaper = await places();
+    for (const [i, line] of marks.entries()) expect(Math.abs(onPaper.off[i]), `paper, line ${line}`).toBeLessThan(1);
+  });
+}

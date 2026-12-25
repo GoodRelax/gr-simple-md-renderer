@@ -318,9 +318,22 @@ describe("theme colors in style.css (spec 5.8.1, 5.15.2)", () => {
     expect(value("body", "line-height")).toBeUndefined();
     expect(value("body", "font-family")).toBe("sans-serif");
     expect(value("#preview", "font-family")).toBeUndefined();
-    expect(value("#codeViewBody", "line-height")).toBe("1.6");
-    expect(value("#codeEditBody", "line-height")).toBe("1.6");
     expect(value("#affordanceText", "line-height")).toBe("2");
+  });
+
+  it("AT-THM-27 (INV-85 (1-j)) should give the code view and the code editor one line height, a number that a browser cuts to a multiple of 1/4 px, and count lines by nothing else", () => {
+    const heights = [...rawCss.matchAll(/--code-line-height:\s*([^;]+);/g)].map((m) => m[1]);
+    expect(heights).toEqual(["1.5962"]);
+    for (const body of ["#codeViewBody", "#codeEditBody"]) {
+      expect(value(body, "line-height"), body).toBe("var(--code-line-height)");
+      // Why: Chromium and WebKit lay lines out in steps of 1/64 px and cut the rest.
+      const px = Math.floor(parseFloat(value(body, "font-size") as string) * Number(heights[0]) * 64) / 64;
+      expect(px * 4, body).toBe(83);
+    }
+    for (const [property, count] of [["padding-bottom", "--code-extra-lines"], ["min-height", "--code-lines"]]) {
+      const written = [...rawCss.matchAll(new RegExp(`${property}: calc\\(var\\(${count}, 0\\) \\* ([^;]+);`, "g"))].map((m) => m[1]);
+      expect(written.map((rest) => rest.startsWith("var(--code-line-height) * 1em")), property).toEqual([true]);
+    }
   });
 
   it("AT-THM-25 should drop the fade of the key hint with less motion asked for, and keep it without (INV-119)", () => {

@@ -1328,6 +1328,28 @@ describe("AT-TCE-45 (INV-67 (10)) what the user types at the end of a format in 
     expect(tableRaw()).toContain("| a\\\\\\|b c | yy ");
   });
 
+  it("AT-TCE-46 should keep the line break of Enter inside a code span, and bring the one code span back on Undo", async () => {
+    const td = await open("x `ab` y");
+    const inCode = (td.querySelector("code") as HTMLElement).firstChild as ChildNode;
+    select(inCode, 1, 1);
+    keydown(td, "Enter");
+    expect(td.querySelectorAll("code br")).toHaveLength(1);
+    keydown(td, "Escape");
+    expect(tableRaw()).toContain("| x `a`<br>`b` y ");
+    expect([...cellEl(1, 0).querySelectorAll("code")].map((el) => el.textContent)).toEqual(["a", "b"]);
+    s.orchestrator.undoLastCommit();
+    expect(tableRaw()).toContain("| x `ab` y ");
+  });
+
+  it("AT-TCE-46a should leave no backticks in a cell whose code lost all its characters", async () => {
+    const td = await open("`code`");
+    typeText((td.querySelector("code") as HTMLElement).firstChild as ChildNode, "");
+    expect(td.querySelector("code")).not.toBeNull();
+    keydown(td, "Escape");
+    expect(cellEl(1, 0).textContent).toBe("");
+    expect(tableRaw()).not.toContain("`");
+  });
+
   it("AT-TCE-45d should leave a cell that opened as its text to the user", async () => {
     const td = await open("**x**[^1]");
     typeText(td.firstChild as ChildNode, "**x ** y[^1]");

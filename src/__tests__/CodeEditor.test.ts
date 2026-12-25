@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import CodeEditor from "../js/classes/CodeEditor.ts";
 import CaretGapMeter from "../js/classes/CaretGapMeter.ts";
+import LongLineSyntaxColors from "../js/classes/LongLineSyntaxColors.ts";
 import { charSpacingPx } from "../js/longLineTokens.ts";
 import CodeEditHistory from "../js/classes/CodeEditHistory.ts";
 import { FIND_HIGHLIGHTS } from "../js/classes/DocumentFind.ts";
@@ -162,6 +163,27 @@ describe("CodeEditor: the surface (INV-85, INV-86)", () => {
     window.dispatchEvent(new Event("afterprint"));
     expect(layer().textContent).toBe("");
     expect(host.highlight).not.toHaveBeenCalled();
+  });
+
+  it("AT-CED-65 (INV-85 (7-c)) should fill the empty layer once where the browser never tells the end of a print, and empty it at the next press or key", () => {
+    const big = "x".repeat(CONFIG.codeEdit.highlightMaxChars) + "\n";
+    start(big);
+    for (const type of ["pointerdown", "keydown", "afterprint"]) {
+      window.dispatchEvent(new Event("beforeprint"));
+      window.dispatchEvent(new Event("beforeprint"));
+      expect(layer().textContent, type).toBe(`${big}\n`);
+      window.dispatchEvent(new Event(type));
+      expect(layer().textContent, type).toBe("");
+    }
+  });
+
+  it("AT-CED-65a should leave the colors alone at a key when no print filled the layer", () => {
+    const colored = vi.spyOn(LongLineSyntaxColors.prototype, "colorNearScreen");
+    vi.spyOn(LongLineSyntaxColors, "isSupported").mockReturnValue(true);
+    start("let a = 1;\n");
+    colored.mockClear();
+    window.dispatchEvent(new Event("keydown"));
+    expect(colored).not.toHaveBeenCalled();
   });
 
   it("AT-CED-37 (INV-86 (2)) should be plain with one character more than the plain limit of 48 KB (49,152 characters; WebKit's recolor measured back to back stays about 100 ms, spec 5.19.12)", () => {
