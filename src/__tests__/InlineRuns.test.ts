@@ -388,6 +388,27 @@ describe("AT-IR fromNodes: a cell's DOM copy to runs (INV-63, unit E)", () => {
     expect(InlineRuns.serialize(runs)).toBe("in\u00a0s");
   });
 
+  const br = { kind: "br" };
+  const code = (...children: Array<{ kind: string; text?: string }>) => ({ kind: "code", children });
+
+  it.each([
+    ["between two characters", [code(text("a"), br, text("b"))], "`a`<br>`b`"],
+    ["at both ends", [code(br, text("a"), br), text("c")], "<br>`a`<br>c"],
+    ["twice", [code(text("a"), br, br, text("b"))], "`a`<br><br>`b`"],
+    ["as a newline of the text", [code(text("a\nb"))], "`a`<br>`b`"],
+    ["in bold text", [{ kind: "strong", children: [code(text("a"), br, text("b"))] }], "**`a`<br>`b`**"],
+  ])("AT-IR-65 should keep a line break in a code span %s, and write the code in two", (_name, tree, expected) => {
+    expect(InlineRuns.serialize(InlineRuns.fromNodes(tree), { isInTableCell: true })).toBe(expected);
+  });
+
+  it.each(["code", "strong", "em", "del", "a"])("AT-IR-66 should make nothing of a %s element without characters", (kind) => {
+    const link = { kind: "inline", href: "u", title: null, innerSrc: "l", dest: "(u)" } as InlineLink;
+    for (const children of [[], [text("")]]) {
+      expect(InlineRuns.fromNodes([{ kind, link: 0, children }], [link])).toEqual([]);
+      expect(InlineRuns.serialize(InlineRuns.fromNodes([text("x"), { kind: "strong", children: [{ kind, link: 0, children }] }, text("y")], [link]))).toBe("xy");
+    }
+  });
+
   it("should take a span as a color only for a palette value written exactly, and a link only by its index", () => {
     const link = { kind: "inline", href: "u", title: null, innerSrc: "l", dest: "(u)" } as InlineLink;
     const runs = InlineRuns.fromNodes([

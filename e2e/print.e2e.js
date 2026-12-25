@@ -135,6 +135,42 @@ test("FS-14 should print the whole text of an open block editor, with the words 
   await expect(editor).toHaveValue(/ LASTTYPED$/);
 });
 
+for (const { name, markdown, band } of [
+  { name: "the first editor of an empty document", markdown: "", band: "" },
+  { name: "an open comment", markdown: "Text.\n\n<!-- note -->\n", band: "#preview > .md-block-hidden" },
+  { name: "an open link definition", markdown: "See [a].\n\n[a]: https://a.example/\n", band: "#preview > .md-block-hidden" },
+]) {
+  test(`FS-14, INV-41 (4-a), INV-49 (1-a) should print the words typed in ${name}, and leave the caret in it`, async ({ page, browserName }) => {
+    await page.goto("/");
+    if (markdown) await renderMarkdown(page, markdown);
+    await page.locator("#editBtn").click();
+    if (band) await page.locator(band).click();
+    const editor = page.locator("#preview textarea.md-block-editor");
+    await expect(editor).toBeFocused();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" LASTTYPED");
+    await putOnPaper(page, PAPER.portrait);
+    await expect(page.locator("#preview .grsmd-paper-text")).toBeVisible();
+    await expect(page.locator("#preview .grsmd-paper-text")).toContainText("LASTTYPED");
+    await page.emulateMedia({ media: "screen" });
+    // Why: Firefox takes the focus from any editor at this emulation, a paragraph's too, and leaves it there in a real print (measured 2026-12-25).
+    if (browserName === "firefox") return;
+    await expect(editor).toBeFocused();
+    await page.keyboard.type("i"); // Why: Outside a text box this letter opens the index (INV-14).
+    await expect(editor).toHaveValue(/ LASTTYPEDi$/);
+    await expect(page.locator("#indexBtn")).toHaveAttribute("aria-expanded", "false");
+  });
+}
+
+test("INV-41 (4-a) should print no band of a block that shows nothing while it is not open", async ({ page }) => {
+  await page.goto("/");
+  await renderMarkdown(page, "Text.\n\n<!-- note -->\n");
+  await page.locator("#editBtn").click();
+  await expect(page.locator("#preview > .md-block-hidden")).toBeVisible();
+  await putOnPaper(page, PAPER.portrait);
+  await expect(page.locator("#preview > .md-block-hidden")).toBeHidden();
+});
+
 test("5.24.7 should print a Gantt chart as wide as the paper's text, with no dates that cover each other, and bring the wide one back", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");

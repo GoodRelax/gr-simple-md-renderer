@@ -10,6 +10,7 @@ import LongLineSyntaxColors from "./LongLineSyntaxColors.ts";
 import { lineFeedsIn } from "../caretMatching.ts";
 import { countBefore, firstInOrder, indexRange, lineStartIn } from "../ranges.ts";
 import { blockCounts, isChunkedLine } from "../longLineTokens.ts";
+import { whenPrintEnds } from "../printEnd.ts";
 import { releaseCodeView, splitHighlightedLines } from "./SourceFileRenderer.ts";
 import type CodeEditHistory from "./CodeEditHistory.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
@@ -179,8 +180,9 @@ export default class CodeEditor {
   declare _printText: Text | null;
   declare _match: { line: HTMLElement; start: number } | null;
   declare _onViewChanged: () => void;
+  declare _isLayerForPrint: boolean;
   declare _onBeforePrint: () => void;
-  declare _onAfterPrint: () => void;
+  declare _stopPrintEnds: (() => void) | null;
 
   /**
    * @purity non-pure
@@ -216,10 +218,11 @@ export default class CodeEditor {
     this._settleTimer = 0;
     this._viewTimer = 0;
     this._printText = null; // Summary: The field shall hold the text an empty layer shows while printing.
+    this._isLayerForPrint = false;
     this._match = null; // Summary: The field shall hold the match put into the empty layer (_putMatch) and its place in the text, or null when the layer was written since.
     this._onViewChanged = () => this._scheduleViewCheck();
     this._onBeforePrint = () => this._fillLayerForPrint();
-    this._onAfterPrint = () => this._restoreLayerAfterPrint();
+    this._stopPrintEnds = null;
   }
 
   /**
@@ -279,7 +282,7 @@ export default class CodeEditor {
     history.readSelectionWith(() => [input.selectionStart, input.selectionEnd]);
     input.focus({ preventScroll: true });
     window.addEventListener("beforeprint", this._onBeforePrint);
-    window.addEventListener("afterprint", this._onAfterPrint);
+    this._stopPrintEnds = whenPrintEnds(window, () => this._restoreLayerAfterPrint());
     window.addEventListener("resize", this._onViewChanged);
   }
 
@@ -302,7 +305,10 @@ export default class CodeEditor {
     if (!runEditStep("history", () => this._closeHistory())) this._restartHistory(text);
     (this._history as CodeEditHistory).readSelectionWith(null);
     window.removeEventListener("beforeprint", this._onBeforePrint);
-    window.removeEventListener("afterprint", this._onAfterPrint);
+    this._stopPrintEnds?.();
+    this._stopPrintEnds = null;
+    this._printText = null;
+    this._isLayerForPrint = false;
     window.removeEventListener("resize", this._onViewChanged);
     this._root.remove();
     this._root = null;
@@ -1273,6 +1279,8 @@ export default class CodeEditor {
    */
   _fillLayerForPrint() {
     if (!this._root) return;
+    this._restoreLayerAfterPrint(); // Why: A second print may start before the end of the first one is told.
+    this._isLayerForPrint = true;
     if (this._settleTimer) {
       clearTimeout(this._settleTimer);
       this._settleTimer = 0;
@@ -1287,10 +1295,13 @@ export default class CodeEditor {
   }
 
   /**
+   * Spec: INV-85 (7).
+   * Why: This runs at each press and key, so it does nothing where no print filled the layer.
    * @purity non-pure
    */
   _restoreLayerAfterPrint() {
-    if (!this._root) return;
+    if (!this._root || !this._isLayerForPrint) return;
+    this._isLayerForPrint = false;
     this._printText?.remove();
     this._printText = null;
     this._colors?.colorNearScreen();

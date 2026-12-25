@@ -271,3 +271,31 @@ test("INV-57 should open a cell with the caret where it was clicked at a double 
   expect(caret.collapsed).toBe(true);
   expect(caret.offset).toBeLessThan(3); // Why: The click was near the start of "Suzuki", not at its end (6).
 });
+
+test("INV-72 (d-9) should keep the line break of Enter inside code in a cell, and bring the cell back at Ctrl+Z", async ({ page }) => {
+  await openEditMode(page, "| A | B |\n| --- | --- |\n| `ab` | y |\n");
+  await cell(page, 1, 0).click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#editor")).toHaveValue(/\| `a`<br>`b` \|/);
+  await expect(cell(page, 1, 0).locator("code")).toHaveText(["a", "b"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator("#editor")).toHaveValue(/\| `ab` +\|/);
+});
+
+for (const { name, keys } of [
+  { name: "Backspace on each", keys: ["End", "Backspace", "Backspace", "Backspace", "Backspace"] },
+  { name: "Enter over all of them", keys: ["ControlOrMeta+a", "Enter", "Delete", "End", "Backspace"] },
+  { name: "Delete on all of them", keys: ["ControlOrMeta+a", "Delete"] },
+]) {
+  test(`INV-72 (d-10) should leave no backticks in a cell whose code lost its characters to ${name}`, async ({ page }) => {
+    await openEditMode(page, "| A | B |\n| --- | --- |\n| `code` | y |\n");
+    await cell(page, 1, 0).click();
+    for (const key of keys) await page.keyboard.press(key);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#editor")).not.toHaveValue(/`/);
+    await expect(cell(page, 1, 0)).toHaveText("");
+  });
+}

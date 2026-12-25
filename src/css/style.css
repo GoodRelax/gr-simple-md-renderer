@@ -1332,11 +1332,23 @@ body.dark #keyHint {
 /* ============================================================
    Code View: Body with line numbers via CSS counter
    ============================================================ */
+/* The height of a line of code, in the view and in the editor: 20.75 px, a
+   multiple of 1/4 px. WebKit adds up the lines of one text in 32-bit floats,
+   which hold such a height exactly far down; with 20.8 px (1.6) the colored
+   layer stood off the textarea from about line 12,600 on. A number and not
+   px: WebKit cuts only a number to its layout steps, so with px the lines
+   part at a zoom of 1.1 from the first line on.
+   Spec: INV-85 (1-j) */
+#codeViewBody,
+#codeEditBody {
+  --code-line-height: 1.5962;
+}
+
 #codeViewBody {
   counter-reset: line;
   font-family: monospace;
   font-size: 13px;
-  line-height: 1.6;
+  line-height: var(--code-line-height);
   white-space: pre;
   background: #ffffff;
   color: #1f2328;
@@ -1409,7 +1421,7 @@ body.dark #keyHint {
   min-height: 100%;
   font-family: monospace;
   font-size: 13px;
-  line-height: 1.6;
+  line-height: var(--code-line-height);
   tab-size: 4;
   background: #ffffff;
   color: #1f2328;
@@ -1430,14 +1442,14 @@ body.dark #keyHint {
 .code-edit-stack {
   position: relative;
   flex: 1 0 auto;
-  /* room for the lines typed since the layer was written (1.6em: the line height) */
-  padding-bottom: calc(var(--code-extra-lines, 0) * 1.6em);
+  /* room for the lines typed since the layer was written */
+  padding-bottom: calc(var(--code-extra-lines, 0) * var(--code-line-height) * 1em);
 }
 
 /* Plain (over CONFIG.codeEdit.highlightMaxChars): the layer is empty, the
    number of lines gives the height (the line height and the paddings) */
 .code-edit-plain .code-edit-stack {
-  min-height: calc(var(--code-lines, 0) * 1.6em + 44px);
+  min-height: calc(var(--code-lines, 0) * var(--code-line-height) * 1em + 44px);
 }
 
 /* #codeEditBody: over the pre rules of the Markdown view (light and dark) */
@@ -2651,8 +2663,8 @@ body.is-print-awaited :is(#preview, .edit-palette, .edit-palette-popover) * {
   .edit-palette-popover,
   .grsmd-gap-insert,
   .grsmd-block-range-bar,
-  #preview > .md-block-hidden,
-  #preview > .md-block-empty,
+  #preview > .md-block-hidden:not(.md-block-editing),
+  #preview > .md-block-empty:not(.md-block-editing),
   .md-invisible-overlay,
   #preview > .md-block-table > .grsmd-table-tab {
     display: none !important;
