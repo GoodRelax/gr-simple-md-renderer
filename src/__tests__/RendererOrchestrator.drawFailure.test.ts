@@ -99,6 +99,22 @@ describe("a change whose drawing fails (INV-121)", () => {
     expect(drawFailed).not.toHaveBeenCalled();
   });
 
+  it("AT-ORC-34b should bring the view back on the second try to the place of the change", async () => {
+    const place = { offsetTop: 40 };
+    const restoreAnchor = vi.spyOn(s.scrollMemento, "restoreAnchor");
+    failInsertions(1);
+    await s.orchestrator.commitBlock(firstId(), "First two.", place);
+    expect(restoreAnchor.mock.lastCall?.[0]).toBe(place);
+  });
+
+  it("AT-ORC-34c should bring the view back on the second try to where it was scrolled when the change holds no place", async () => {
+    vi.spyOn(s.scrollMemento, "readScrollTop").mockReturnValue(120);
+    const restore = vi.spyOn(s.scrollMemento, "restore").mockImplementation(() => {});
+    failInsertions(1);
+    await s.orchestrator.commitBlock(firstId(), "First three.", null);
+    expect(restore.mock.calls).toEqual([[120]]);
+  });
+
   it("AT-ORC-35 should tell the listener once when the second try fails too, keep the change in the document, and show both on the next change", async () => {
     failInsertions(2);
     await s.orchestrator.insertAfter(firstId(), TABLE);
@@ -171,7 +187,7 @@ describe("AT-ORC-45 a document whose full render fails (INV-121)", () => {
     await s.orchestrator.loadMarkdown("New one.\n\nNew two.\n", "light");
     expect([draws.mock.calls.length, drawFailed.mock.calls.length]).toEqual([2, 1]);
     await s.orchestrator.commitBlock(s.block((b) => b.raw.startsWith("New two")).block.id, "New three.");
-    expect([texts(), drawFailed.mock.calls.length]).toEqual([["New one.", "New three."], 1]);
+    expect([texts(), draws.mock.calls.length, drawFailed.mock.calls.length]).toEqual([["New one.", "New three."], 3, 1]);
   });
 
   it("AT-ORC-45c should not draw the document again when only a diagram failed, so that PlantUML asks once (INV-02)", async () => {

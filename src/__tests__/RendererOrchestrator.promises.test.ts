@@ -1,0 +1,439 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+vi.mock("../js/utils.ts", async () => ({
+  ...(await vi.importActual("../js/utils.ts")),
+  applyTheme: vi.fn(),
+  waitForDOMStability: vi.fn().mockResolvedValue(true),
+}));
+
+import ApplicationState from "../js/classes/ApplicationState.ts";
+import EventTurn from "../js/classes/EventTurn.ts";
+import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
+import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { deferred } from "./helpers/fakeFs.ts";
+import { makeLexer } from "./helpers/samples.ts";
+import { viewPortOf } from "./helpers/viewPort.ts";
+import type { Mock } from "vitest";
+
+// Spec: 5.14.3, 11-c, 11-g, INV-46, INV-47, INV-48.
+// Why: The other tests of this class passed with each of these promises broken by hand, so its split into parts (RVF-113) could break them unseen.
+
+const BODY = "A\n\nB\n\nC\n";
+const lexer = makeLexer();
+
+/** Summary: The function shall make a fake of one part, whose methods log their names and return what results gives. */
+function fakePart<Name extends string>(part: string, log: string[], results: Record<Name, unknown>): Record<Name, Mock> {
+  const fakes = Object.entries(results).map(([name, result]) => [
+    name,
+    vi.fn((...args: unknown[]) => {
+      log.push(`${part}.${name}`);
+      return typeof result === "function" ? result(...args) : result;
+    }),
+  ]);
+  return Object.fromEntries(fakes) as Record<Name, Mock>;
+}
+
+/** Summary: The function shall compose the real class and the real model of the blocks with fake renderers, a fake scroll manager and a fake library loader. */
+function setup() {
+  const log: string[] = [];
+  const elements = new Map<number, { id: number }>();
+  const elementOf = (id: number) => elements.get(id) ?? null;
+  const show = (model: MarkdownBlockModel) => {
+    elements.clear();
+    for (const { id } of model.getBlocks()) elements.set(id, { id });
+  };
+  const drawn = Promise.resolve();
+  const markdown = {
+    ...fakePart("markdown", log, {
+      renderBlocks: show,
+      replaceBlocks: (before: MarkdownBlockModel, model: MarkdownBlockModel) => {
+        show(model);
+        return model.getBlocks().filter(({ id }) => before === model || before.findIndexById(id) < 0).map(({ id }) => elementOf(id));
+      },
+      keepShownBlocks: [],
+      isStale: false,
+      lexInline: [],
+      useLibrary: undefined,
+      highlightPending: undefined,
+    }),
+    lex: vi.fn((text: string) => lexer(text)),
+    getBlockElement: vi.fn(elementOf),
+    stillShown: vi.fn((blocks: object[]) => blocks),
+    takeMissingLibraries: vi.fn((): string[] => []),
+    setImageReloadMark: vi.fn(),
+    resetExternalImageConsent: vi.fn(),
+    drawNear: vi.fn(() => log.push("markdown.drawNear")),
+  };
+  const mermaid = {
+    ...fakePart("mermaid", log, { render: drawn, renderLoading: drawn, showLoadFailed: undefined, useLibrary: undefined, drawNear: undefined }),
+    diagramHeights: vi.fn(() => []),
+    takeMissingLibraries: vi.fn((): string[] => []),
+  };
+  const plantuml = {
+    ...fakePart("plantuml", log, { runWaiting: Promise.resolve(true), turnHeldToRender: undefined, useLibrary: undefined, render: drawn }),
+    heldForRender: vi.fn((): unknown => null),
+  };
+  const code: Record<string, Mock> = {
+    ...fakePart("code", log, { stopColoring: undefined, useLibrary: undefined, destroy: undefined }),
+    render: vi.fn().mockResolvedValue({ fileName: "a.py" }),
+    reload: vi.fn().mockResolvedValue({ fileName: "a.py" }),
+    recolor: vi.fn(() => ({ fileName: "a.py" })),
+    takeMissingLibraries: vi.fn((): string[] => []),
+  };
+  const scroll: Record<string, Mock> = {
+    ...fakePart("scroll", log, { letGoOfPlace: undefined }),
+    readScrollTop: vi.fn(() => 0),
+    restore: vi.fn(),
+    watchUserMoves: vi.fn(() => ({ place: () => null, stop: vi.fn() })),
+    captureBlockPlace: vi.fn(() => null),
+    captureShownBlocks: vi.fn(() => []),
+    captureReadingAnchor: vi.fn(() => null),
+    restoreReadingAnchor: vi.fn(),
+    isPulledBackFrom: vi.fn(() => false),
+    holdPlace: vi.fn(() => ({ follow: vi.fn(() => log.push("hold.follow")), stop: vi.fn() })),
+    captureAnchor: vi.fn(({ id }: { id: number }) => ({ offsetTop: id })),
+    restoreAnchor: vi.fn(),
+  };
+  const libraries = {
+    dispatch: vi.fn(async (name: string, event: string) => {
+      log.push(`${event} ${name}`);
+      return false;
+    }),
+    dispatchPage: vi.fn((event: string) => {
+      log.push(event);
+      return Promise.resolve();
+    }),
+  };
+  const state = new ApplicationState();
+  const view = viewPortOf(document.createElement("div"));
+  const parts = [state, markdown, mermaid, plantuml, scroll, view, code, new EventTurn(), libraries];
+  const orchestrator = new RendererOrchestrator(...(parts as unknown as ConstructorParameters<typeof RendererOrchestrator>));
+  const listener = { onModelChanged: vi.fn(), onBlockSplitFailed: vi.fn(), onDrawFailed: vi.fn(), onCodeViewRecolored: vi.fn() };
+  orchestrator.setModelChangedListener(listener);
+  const idOf = (text: string) => (orchestrator.getModel() as MarkdownBlockModel).getBlocks().find(({ raw }) => raw.trim() === text)?.id as number;
+  return { orchestrator, log, markdown, mermaid, plantuml, code, scroll, libraries, listener, view, idOf, elementOf };
+}
+
+/** Summary: The function shall return setup() with a document shown and an empty log. */
+async function loaded(body = BODY) {
+  const s = setup();
+  await s.orchestrator.loadMarkdown(body, "light");
+  vi.clearAllMocks();
+  s.log.length = 0;
+  return s;
+}
+
+const codeFile = (name = "a.py") => new File(["x = 1\n"], name);
+/** Summary: The function shall return the logged lines that are in names, in their order. */
+const only = (log: string[], ...names: string[]) => log.filter((line) => names.includes(line));
+
+beforeEach(() => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("AT-ORC-46 the place that waits for a drawing (INV-46)", () => {
+  it("AT-ORC-46a should drop the place of a commit with its document, so that a block opened in the next document starts none", async () => {
+    const s = await loaded();
+    void s.orchestrator.commitBlock(s.idOf("A"), "A2");
+    await s.orchestrator.loadMarkdown("X\n\nY\n", "light");
+    s.scroll.captureAnchor.mockClear();
+    s.orchestrator.retargetPendingAnchor(s.idOf("X"));
+    expect(s.scroll.captureAnchor).not.toHaveBeenCalled();
+  });
+
+  it("AT-ORC-46b should hold no place any more after the drawing, so that a block opened later starts none", async () => {
+    const s = await loaded();
+    await s.orchestrator.commitBlock(s.idOf("A"), "A2");
+    s.scroll.captureAnchor.mockClear();
+    s.orchestrator.retargetPendingAnchor(s.idOf("B"));
+    expect(s.scroll.captureAnchor).not.toHaveBeenCalled();
+  });
+
+  it("AT-ORC-46c should hold a block opened during a drawing for that drawing only", async () => {
+    const s = await loaded();
+    const last = s.idOf("C");
+    s.mermaid.render.mockImplementationOnce(async () => s.orchestrator.retargetPendingAnchor(last));
+    await s.orchestrator.commitBlock(s.idOf("A"), "A2");
+    expect(s.scroll.restoreAnchor.mock.lastCall?.[0]).toEqual({ offsetTop: last });
+    s.scroll.restoreAnchor.mockClear();
+    s.markdown.isStale.mockReturnValue(true);
+    s.orchestrator.holdBlock(last);
+    s.orchestrator.releaseBlock();
+    await s.orchestrator._renderQueue;
+    expect([s.markdown.replaceBlocks.mock.calls.length, s.scroll.restoreAnchor.mock.calls]).toEqual([2, []]);
+  });
+
+  it("AT-ORC-46d should keep no place for an Undo that failed", async () => {
+    const s = await loaded();
+    await s.orchestrator.commitBlock(s.idOf("A"), "A2");
+    vi.spyOn(MarkdownBlockModel.prototype, "toBody").mockImplementationOnce(() => {
+      throw new Error("mistake in the program");
+    });
+    expect(() => s.orchestrator.undoLastCommit()).toThrow();
+    s.scroll.captureAnchor.mockClear();
+    s.orchestrator.retargetPendingAnchor(s.idOf("B"));
+    expect(s.scroll.captureAnchor).not.toHaveBeenCalled();
+  });
+
+  it("AT-ORC-46e should keep the block before an inserted one where it is", async () => {
+    const s = await loaded();
+    const before = s.idOf("B");
+    await s.orchestrator.insertAfter(before, "New");
+    expect(s.scroll.restoreAnchor.mock.lastCall?.slice(0, 2)).toEqual([{ offsetTop: before }, s.elementOf(before)]);
+  });
+});
+
+describe("AT-ORC-47 the order in one change (5.14.3, INV-48)", () => {
+  it("AT-ORC-47a should have the records of an Undo ready before the listener is told", async () => {
+    const s = await loaded();
+    await s.orchestrator.commitBlock(s.idOf("A"), "A2");
+    const seen: boolean[][] = [];
+    s.listener.onModelChanged.mockImplementation(() => seen.push([s.orchestrator.canUndo(), s.orchestrator.canRedo()]));
+    await s.orchestrator.undoLastCommit();
+    expect(seen).toEqual([[false, true]]);
+  });
+
+  it("AT-ORC-47b should let go of the old place before the listener is told, which may jump to a new one", async () => {
+    const s = await loaded();
+    s.listener.onModelChanged.mockImplementation(() => s.log.push("told"));
+    await s.orchestrator.commitBlock(s.idOf("A"), "A2");
+    expect(only(s.log, "scroll.letGoOfPlace", "told").slice(0, 2)).toEqual(["scroll.letGoOfPlace", "told"]);
+  });
+});
+
+describe("AT-ORC-48 a text taken into the body before the rest of its change (11-c, INV-47)", () => {
+  /** Summary: The function shall take a new text of A into the body, and leave the rest of the change. */
+  async function taken() {
+    const s = await loaded();
+    const id = s.idOf("A");
+    s.orchestrator.prepareBlock(id, "A2");
+    s.orchestrator.takePreparedBody();
+    expect([s.orchestrator.getBody(), s.orchestrator.canUndo()]).toEqual(["A2\n\nB\n\nC\n", false]);
+    return { s, id };
+  }
+
+  it("AT-ORC-48a should record the document before the text on the commit, so that Undo brings it back", async () => {
+    const { s, id } = await taken();
+    await s.orchestrator.commitBlock(id, "A2");
+    await s.orchestrator.undoLastCommit();
+    expect(s.orchestrator.getBody()).toBe(BODY);
+  });
+
+  it("AT-ORC-48b should do the rest on finishTakenBody() when no commit came: the record, the notice and the drawing", async () => {
+    const { s } = await taken();
+    s.orchestrator.finishTakenBody();
+    await s.orchestrator._renderQueue;
+    expect([s.listener.onModelChanged.mock.calls.length, s.markdown.replaceBlocks.mock.calls.length]).toEqual([1, 1]);
+    await s.orchestrator.undoLastCommit();
+    expect(s.orchestrator.getBody()).toBe(BODY);
+  });
+
+  it("AT-ORC-48c should not take a text that was made for an older model", async () => {
+    const s = await loaded();
+    s.orchestrator.prepareInsert("New", { afterBlockId: null });
+    await s.orchestrator.deleteBlocks(s.idOf("A"), s.idOf("A"));
+    s.orchestrator.takePreparedBody();
+    expect(s.orchestrator.getBody()).toBe("B\n\nC\n");
+  });
+});
+
+describe("AT-ORC-49 a document as a whole (INV-41, INV-47, INV-127)", () => {
+  it("AT-ORC-49a should keep the number of the body for the same text, and raise it for another one", async () => {
+    const s = await loaded();
+    const first = s.orchestrator.getBodyRevision();
+    await s.orchestrator.loadMarkdown(BODY, "light");
+    expect(s.orchestrator.getBodyRevision()).toBe(first);
+    await s.orchestrator.loadMarkdown("X\n", "light");
+    expect(s.orchestrator.getBodyRevision()).toBeGreaterThan(first);
+  });
+
+  it("AT-ORC-49b should tell once that a document cannot be split, not at each drawing of it", async () => {
+    const s = await loaded();
+    s.markdown.lex.mockImplementation(() => {
+      throw new Error("lexer refused");
+    });
+    await s.orchestrator.loadMarkdown("X\n", "light");
+    await s.orchestrator.renderAll("X2\n");
+    expect(s.listener.onBlockSplitFailed).toHaveBeenCalledTimes(1);
+  });
+
+  it("AT-ORC-49c should draw a change that came while the first drawing waited, and no older text on the way", async () => {
+    const s = await loaded();
+    const gate = deferred();
+    s.mermaid.render.mockImplementationOnce(() => gate.promise);
+    const drawing = s.orchestrator.loadMarkdown("X\n", "light");
+    const next = s.orchestrator.loadMarkdown("Y\n\nZ\n", "light");
+    const change = s.orchestrator.commitBlock(s.idOf("Z"), "Z2");
+    gate.resolve();
+    await Promise.all([drawing, next, change]);
+    expect(s.markdown.renderBlocks.mock.calls.map(([model]) => model.toBody())).toEqual(["Y\n\nZ2\n"]);
+  });
+
+  it("AT-ORC-49d should stop the coloring of the code view for a Markdown document and for Clear", async () => {
+    const s = await loaded();
+    await s.orchestrator.loadMarkdown("X\n", "light");
+    expect(s.code.stopColoring).toHaveBeenCalledTimes(1);
+    s.orchestrator.clear();
+    expect(s.code.stopColoring).toHaveBeenCalledTimes(2);
+  });
+
+  it("AT-ORC-49e should draw the document also when its theme cannot be shown", async () => {
+    const s = await loaded();
+    vi.spyOn(s.view, "applyTheme").mockImplementation(() => {
+      throw new Error("mistake in the program");
+    });
+    await s.orchestrator.reRender("dark");
+    expect(s.markdown.renderBlocks).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("AT-ORC-50 the code view (INV-81 (3), INV-21 (14-d), 5.17.3)", () => {
+  it("AT-ORC-50a should be the current view as soon as its file is drawn, until another code file or Clear", async () => {
+    const s = setup();
+    const checks: (() => boolean)[] = [];
+    const seen: boolean[] = [];
+    s.code.render.mockImplementation(async (_file: File, isCurrent: () => boolean) => {
+      checks.push(isCurrent);
+      seen.push(isCurrent());
+      return { fileName: "a.py" };
+    });
+    await s.orchestrator.renderCodeView(codeFile(), "x = 1\n");
+    await s.orchestrator.renderCodeView(codeFile("b.py"), "y = 1\n");
+    expect([seen, checks.map((check) => check())]).toEqual([[true, true], [false, true]]);
+    s.orchestrator.clear();
+    expect(checks.map((check) => check())).toEqual([false, false]);
+    expect(s.orchestrator.createCodeViewCheck()()).toBe(false);
+  });
+
+  it("AT-ORC-50b should ask on Reload whether the text may be replaced when it was read, not before, and then request what the view lacks", async () => {
+    const s = setup();
+    await s.orchestrator.renderCodeView(codeFile(), "x = 1\n");
+    let mayReplace = true;
+    s.code.reload.mockImplementation(async (_handle: unknown, canReplace: () => boolean) => {
+      mayReplace = false;
+      return canReplace() ? { fileName: "a.py" } : null;
+    });
+    s.code.takeMissingLibraries.mockReturnValueOnce(["hljs"]);
+    expect(await s.orchestrator.reloadCodeView(null, async () => "", () => mayReplace)).toBeNull();
+    expect(s.libraries.dispatch.mock.calls).toEqual([["hljs", "libraryRequested"]]);
+  });
+
+  it("AT-ORC-50c should tell the listener the new information of a view that got its colors later", async () => {
+    const s = setup();
+    await s.orchestrator.renderCodeView(codeFile(), "x = 1\n");
+    s.orchestrator.redrawShownWithout("hljs", null);
+    await s.orchestrator._renderQueue;
+    expect(s.listener.onCodeViewRecolored.mock.calls).toEqual([[{ fileName: "a.py" }]]);
+  });
+});
+
+describe("AT-ORC-51 a library that comes later (11-g, INV-23, INV-81)", () => {
+  it("AT-ORC-51a should hand a library to each of the four renderers", () => {
+    const s = setup();
+    s.orchestrator.handToRenderers("hljs", null);
+    expect(s.log.toSorted()).toEqual(["code.useLibrary", "markdown.useLibrary", "mermaid.useLibrary", "plantuml.useLibrary"]);
+  });
+
+  it("AT-ORC-51b should draw the math again around the block of an open editor, and leave the diagrams that wait for [Render] waiting", async () => {
+    const s = await loaded();
+    const kept = { waiting: 1 };
+    s.plantuml.heldForRender.mockReturnValue(kept);
+    const open = s.idOf("B");
+    s.orchestrator.holdBlock(open);
+    s.orchestrator.redrawShownWithout("katex", null);
+    await s.orchestrator._renderQueue;
+    expect(s.markdown.replaceBlocks.mock.lastCall?.[2]).toBe(open);
+    const [, input] = s.libraries.dispatchPage.mock.lastCall as unknown as [string, { mode: string; keepRender: unknown }];
+    expect([input.mode, input.keepRender]).toEqual(["consent", kept]);
+  });
+
+  it("AT-ORC-51c should draw the diagrams near the view when mermaid comes, as that they came near was told before", async () => {
+    const s = await loaded();
+    const drawNear = vi.spyOn(s.orchestrator, "drawNearDiagrams").mockImplementation(() => s.log.push("near"));
+    s.orchestrator.redrawShownWithout("mermaid", null);
+    await s.orchestrator._renderQueue;
+    expect(only(s.log, "mermaid.renderLoading", "near")).toEqual(["mermaid.renderLoading", "near"]);
+    expect(drawNear).toHaveBeenCalledTimes(1);
+  });
+
+  it("AT-ORC-51d should draw nothing when a library comes after Clear", async () => {
+    const s = await loaded();
+    s.orchestrator.clear();
+    for (const name of ["katex", "mermaid", "hljs"]) s.orchestrator.redrawShownWithout(name, null);
+    await s.orchestrator._renderQueue;
+    expect(only(s.log, "markdown.replaceBlocks", "mermaid.renderLoading", "markdown.highlightPending")).toEqual([]);
+  });
+
+  it("AT-ORC-51e should say in the boxes of mermaid that it cannot run", () => {
+    const s = setup();
+    s.orchestrator.showFailure("mermaid");
+    expect(s.log).toEqual(["mermaid.showLoadFailed"]);
+  });
+
+  it("AT-ORC-51f should bring the place back at once when a library changed the blocks in a full drawing, before the diagrams", async () => {
+    const s = await loaded();
+    s.markdown.takeMissingLibraries.mockReturnValueOnce(["katex"]);
+    s.libraries.dispatch.mockResolvedValueOnce(true);
+    await s.orchestrator.loadMarkdown("X\n", "light");
+    expect(only(s.log, "hold.follow", "mermaid.render")).toEqual(["hold.follow", "mermaid.render"]);
+  });
+});
+
+describe("AT-ORC-52 the PlantUML boxes that wait (11-g, INV-23)", () => {
+  it("AT-ORC-52a should answer them after the drawing before, and tell the page while they are answered", async () => {
+    const s = await loaded();
+    const drawing = deferred();
+    const answer = deferred<boolean>();
+    s.mermaid.render.mockImplementationOnce(() => drawing.promise);
+    s.plantuml.runWaiting.mockImplementationOnce(() => answer.promise);
+    void s.orchestrator.commitBlock(s.idOf("A"), "A2");
+    s.orchestrator.runWaitingPlantUml();
+    await vi.waitFor(() => expect(s.mermaid.render).toHaveBeenCalledTimes(1));
+    expect(s.plantuml.runWaiting).not.toHaveBeenCalled();
+    drawing.resolve();
+    await vi.waitFor(() => expect(s.log.at(-1)).toBe("waitingPlantUmlAnswered"));
+    answer.resolve(false);
+    await s.orchestrator._renderQueue;
+  });
+
+  it("AT-ORC-52b should tell the page of each closed editor, and turn the boxes it kept aside into [Render] boxes", async () => {
+    const s = await loaded();
+    s.orchestrator.holdBlock(s.idOf("A"));
+    s.orchestrator.releaseBlock();
+    s.orchestrator.turnHeldPlantUmlToRender();
+    expect(only(s.log, "blockReleased", "plantuml.turnHeldToRender")).toEqual(["blockReleased", "plantuml.turnHeldToRender"]);
+  });
+
+  it("AT-ORC-52c should draw a block that the drawings left out while its editor was open, also when the document is the one drawn last", async () => {
+    const s = await loaded();
+    s.markdown.isStale.mockReturnValue(true);
+    s.orchestrator.holdBlock(s.idOf("A"));
+    s.orchestrator.releaseBlock();
+    await s.orchestrator._renderQueue;
+    expect(s.markdown.replaceBlocks).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("AT-ORC-53 what the class lends to others (INV-67, AT-PERF-06)", () => {
+  it("AT-ORC-53a should read inline text with the link definitions of the document", async () => {
+    const s = await loaded("[a]\n\n[a]: https://example.com/\n");
+    s.orchestrator.textLexers().lexInline("[a]");
+    const [, links] = s.markdown.lexInline.mock.lastCall as [string, object];
+    expect(links).toBe((s.orchestrator.getModel() as MarkdownBlockModel).links);
+    expect(Object.keys(links)).toEqual(["a"]);
+  });
+
+  it("AT-ORC-53b should measure each drawn commit, and leave no mark for a commit without a change", async () => {
+    const s = await loaded();
+    performance.clearMeasures();
+    await s.orchestrator.commitBlock(s.idOf("A"), "A2");
+    expect(performance.getEntriesByName("grsmd-commit", "measure")).toHaveLength(1);
+    const marks = performance.getEntriesByType("mark").length;
+    await s.orchestrator.commitBlock(s.idOf("B"), "B");
+    expect(performance.getEntriesByType("mark")).toHaveLength(marks);
+  });
+});
