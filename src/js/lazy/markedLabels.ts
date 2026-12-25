@@ -4,6 +4,7 @@
 
 import { translate } from "@mermaid-js/core/svg";
 import { MARK, markOf } from "../diagramFormulaMarks.ts";
+import { LARGEST_LETTERS_PX } from "../paintLimits.ts";
 import type { HookContext } from "@mermaid-js/core";
 import type { SvgNode, SvgTree } from "@mermaid-js/core/svg";
 import type { InlineBox, InlineRequest, SvgFragment } from "@mermaid-js/core/text";
@@ -84,7 +85,7 @@ export function drawMarkedLabels(tree: SvgTree, { measurer, theme }: HookContext
   for (const { element, text } of markedLabels(tree)) {
     /** @purity semi-pure-mutable */
     const attribute = (name: AttributeName) => inherited(tree, element, name);
-    const size = parseFloat(attribute("font-size") ?? "") || theme.number("fontSize");
+    const size = parseFloat(attribute("font-size") ?? "") || Math.min(theme.number("fontSize"), LARGEST_LETTERS_PX);
     const weight = attribute("font-weight");
     const font = { family: theme.value("fontFamily"), size, weight: weight === "bold" ? 700 : Number(weight ?? 400) };
     const metrics = measurer.metrics(font);
