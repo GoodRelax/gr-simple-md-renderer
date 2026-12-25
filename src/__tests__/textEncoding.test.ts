@@ -221,7 +221,7 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
       expect(decodeFileBytes(bytes(given)).encoding).toBe("windows-1252");
     });
 
-    it("AT-ENC-38a (INV-89 (1-h-1)) should count the small katakana ya and tsu of Shift_JIS, whose bytes repeat the first byte of katakana three times", () => {
+    it("AT-ENC-38a should count the small katakana ya and tsu of Shift_JIS, whose bytes repeat the first byte of katakana three times", () => {
       expect(decodeFileBytes(bytes([0x83, 0x83, 0x83, 0x63, 0x2c, 0xff, 0x2c, 0xff])).encoding).toBe("shift_jis");
     });
 
