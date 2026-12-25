@@ -39,8 +39,8 @@ const ALLOWED_INPUT_TYPES = new Set([
 const FOOTNOTE_REFERENCE = /(?:^|[^\\])(?:\\\\)*\[\^[^\]\s]+\]/;
 // Why: DOMPurify drops an HTML comment, so the cell's HTML still matches and a WYSIWYG cell would lose the comment when written (review CR-2).
 const HTML_COMMENT = "<!--";
-// Why: These are the attributes a format element may have to open as rendered in another nesting (X02); any other (a title on strong, a class) would be lost (CR-3).
-const FORMAT_ATTRIBUTES: Record<string, string[]> = { a: ["href", "title"], span: ["style"] };
+// Why: These are the elements, with the attributes each may have, that a cell may be written with to open as rendered in another nesting (X02); any other (a title on strong, a class) would be lost (CR-3).
+const FORMAT_ATTRIBUTES: ReadonlyMap<string, readonly string[]> = new Map([["strong", []], ["b", []], ["em", []], ["i", []], ["br", []], ["a", ["href", "title"]], ["span", ["style"]]]);
 // Why: A cell may hold these nodes to open as rendered when its HTML is not what the normal form draws (bold, italic, links, palette colors in any nesting, owner ruling 2026-10-22, X02); "mark" and "br" hold no format.
 const FORMAT_KINDS = new Set(["text", "br", "mark", "strong", "em", "a", "span"]);
 
@@ -782,7 +782,7 @@ export default class TableCellEditor {
   /**
    * Spec: INV-62 (2).
    * Summary: The method shall return the nodes to edit, or null when the cell opens as its text (a raw cell).
-   * Why: The cell's HTML is compared with the HTML of the normal form; a cell of bold, italic, links and palette colors only may differ in how they nest, then its format runs (each character's bold, italic, color and link) must be the same as the normal form's (owner ruling 2026-10-22, X02).
+   * Why: The HTML of the source is compared with the HTML of the normal form; a cell of bold, italic, links and palette colors only may differ in how they nest, then its format runs (each character's bold, italic, color and link) must be the same as the normal form's (owner ruling 2026-10-22, X02).
    * Why: The source is written in the normal form only when the cell is changed.
    * @purity non-pure
    */
@@ -802,8 +802,12 @@ export default class TableCellEditor {
     const map = new Map(anchors.map((a, i) => [a, i]));
     const tree = snapshotNodes(holder, { links: map, marks: this._marks, fillers: this._fillers });
     const runs = InlineRuns.fromNodes(tree, linkInfo, this._colors());
-    const html = this.renderer.inlineHtml(InlineRuns.serialize(runs, this._serializeOptions()), links, this._session?.blockId);
-    const isWrittenBackAlike = this._normalizedHtml(html) === element.innerHTML || (TableCellEditor._hasOnlyAllowedAttributes(holder) && this._hasSameFormats(tree, runs, html, linkInfo));
+    const normalForm = InlineRuns.serialize(runs, this._serializeOptions());
+    // Spec: INV-62 (8-a).
+    // Why: The cleaning takes classes, handlers and elements off the source, so they are looked for in the HTML before it, and nothing that the source has is lost without a word.
+    const [written, rewritten] = [raw, normalForm].map((text) => this.renderer.uncleanedInlineHtml(text, links));
+    if (written === null || rewritten === null) return null;
+    const isWrittenBackAlike = this._normalizedHtml(written) === this._normalizedHtml(rewritten) || (TableCellEditor._hasOnlyFormatElements(written) && this._hasSameFormats(tree, runs, this.renderer.inlineHtml(normalForm, links, this._session?.blockId), linkInfo));
     if (!isWrittenBackAlike) return null;
     return { nodes: [...holder.childNodes], links: map, linkInfo };
   }
@@ -826,13 +830,20 @@ export default class TableCellEditor {
     return JSON.stringify(InlineRuns.signature(again)) === JSON.stringify(InlineRuns.signature(runs));
   }
 
-  /** @purity semi-pure-mutable */
-  static _hasOnlyAllowedAttributes(root: ParentNode): boolean {
-    for (const el of root.querySelectorAll("*")) {
-      const allowed = FORMAT_ATTRIBUTES[el.tagName.toLowerCase()] ?? [];
-      for (const attr of el.attributes) if (!allowed.includes(attr.name)) return false;
-    }
-    return true;
+  /**
+   * Summary: The method shall tell whether the HTML of a cell before its cleaning holds nothing but texts and the elements of the formats, with the attributes that the normal form keeps.
+   * Why: A tag such as <?x> or <!x> is a comment for the browser.
+   * @purity pure
+   */
+  static _hasOnlyFormatElements(html: string): boolean {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    if (template.innerHTML.includes(HTML_COMMENT)) return false;
+    /** @purity pure */
+    return [...template.content.querySelectorAll("*")].every((el) => {
+      const allowed = FORMAT_ATTRIBUTES.get(el.localName);
+      return allowed !== undefined && el.getAttributeNames().every((name) => allowed.includes(name));
+    });
   }
 
   /** @purity semi-pure-mutable */

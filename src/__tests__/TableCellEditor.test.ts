@@ -970,9 +970,33 @@ describe("AT-TCE-31..34 how a cell opens: footnotes raw, formats in any nesting 
     ["a color not in the palette's notation", "**<span style=\"color:#CF222E\">word</span>**"],
     ["another element inside", `**<span style="color: ${RED}">H<sub>2</sub>O</span>**`],
     ["a strikethrough in another nesting", `~~<span style="color: ${RED}">word</span>~~`],
+    ["bold with a class of a part of the app, which the cleaning takes off", '<strong class="dark">word</strong> tail'],
+    ["italic with such a class", '<em class="modal">word</em>'],
+    ["a color with such a class", `<span class="toast" style="color: ${RED}">word</span>`],
+    ["an attribute that the cleaning takes off", '<strong onclick="a()" autofocus>word</strong>'],
+    ["a reference to a part of the app", '<em aria-owns="preview">word</em>'],
+    ["a word in angle brackets, which the browser reads as an element", "the <name> of the user"],
+    ["a tag that the browser reads as a comment", "word <?php x ?> tail"],
   ])("AT-TCE-34 should still open as its text (nothing would be lost) a cell with %s", async (_name, cell) => {
     s = await setupEdit(`| A |\n| --- |\n| ${cell} |\n`);
     expect(isRaw(openCell(1, 0))).toBe(true);
+  });
+
+  it("AT-TCE-47 should write back all that the cleaning takes off a cell, when its text changes", async () => {
+    s = await setupEdit('| A |\n| --- |\n| <strong class="dark" onclick="a()">word</strong> tail |\n');
+    const td = openCell(1, 0);
+    typeText(td.firstChild as ChildNode, `${(td.firstChild as Text).data}Z`);
+    pointer(document.body, "pointerdown");
+    expect(tableRaw()).toContain('| <strong class="dark" onclick="a()">word</strong> tailZ |');
+  });
+
+  it.each([
+    ["a link whose address the cleaning takes off", "[word](javascript:a) **b**"],
+    ["bold and italic as elements", "<strong>word</strong> <em>word</em>"],
+    ["code, a strikethrough and a line break", "`a` ~~b~~<br>c"],
+  ])("AT-TCE-48 should still open as rendered, as nothing would be lost, a cell with %s", async (_name, cell) => {
+    s = await setupEdit(`| A |\n| --- |\n| ${cell} |\n`);
+    expect(isRaw(openCell(1, 0))).toBe(false);
   });
 
   it("AT-TCE-36 should keep the comment of a raw cell that is changed and committed (review CR-2)", async () => {

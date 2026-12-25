@@ -43,12 +43,15 @@ const CLASSES_OF_THE_TEXT = /^(?:hljs(?:-.+)?|class_|function_|inherited__|langu
  * Why: A class cannot be limited by its place, because GRSMD puts parts with a class into the blocks of a document (a diagram, a placeholder), so an element of a document loses the class instead (documentConfine.ts).
  * @param {string} css
  * @returns {string[]}
+ * @throws {Error} a selector has a name with an escape or a letter outside ASCII, which would be read as another name or not at all
  * @purity pure
  */
 export function ownClassNames(css) {
   const names = new Set();
-  for (const [, selector] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{};]+)\{/g)) {
-    for (const [, name] of selector.replace(/\[[^\]]*\]/g, "").matchAll(/\.(-?[A-Za-z_][\w-]*)/g)) if (!CLASSES_OF_THE_TEXT.test(name)) names.add(name);
+  for (const [, written] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{};]+)\{/g)) {
+    const selector = written.replace(/\[[^\]]*\]/g, "");
+    if (/[^\t-\r -~]|\\/.test(selector)) throw new Error(`The style sheets of the app name classes in ASCII without an escape, but not in: ${selector.trim()}`);
+    for (const [, name] of selector.matchAll(/\.(-?[A-Za-z_][\w-]*)/g)) if (!CLASSES_OF_THE_TEXT.test(name)) names.add(name);
   }
   return [...names].sort();
 }

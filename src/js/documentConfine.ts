@@ -2,7 +2,7 @@
 // Why: The style sheet keeps all of the preview inside its box and under the parts of the app (#preview in style.css), and the elements of a document lose here what is made to leave the place where they stand, and what names a part of the app or gives the look of one.
 
 import ownClasses from "grsmd-own-classes";
-import { MATHML_NAMESPACE, SVG_NAMESPACE } from "./utils.ts";
+import { MATHML_NAMESPACE, SVG_NAMESPACE, attributeBeforeCleaning } from "./utils.ts";
 
 const KEPT_POSITIONS = new Set(["", "static", "relative", "absolute"]);
 const LINKS = ["href", "xlink:href"];
@@ -46,7 +46,7 @@ export function guardAppParts(preview: HTMLElement, ids: Iterable<string>) {
  * @purity non-pure
  */
 function dropNames(element: Element, attribute: string, ofApp: ReadonlySet<string>, isOneName = false) {
-  const value = element.getAttribute(attribute) ?? "";
+  const value = attributeBeforeCleaning(element, attribute) ?? "";
   const names = isOneName ? [value] : value.split(HTML_SPACES).filter(Boolean);
   const kept = names.filter((name) => !ofApp.has(name));
   if (kept.length === names.length) return;
@@ -85,7 +85,7 @@ export function dropOwnClasses(element: Element) {
  * @purity non-pure
  */
 function dropLeavingPosition(element: Element) {
-  const written = element.getAttribute("style") ?? "";
+  const written = attributeBeforeCleaning(element, "style") ?? "";
   if (!/position/i.test(written)) return;
   const reader = document.createElement("span");
   reader.setAttribute("style", written);
@@ -104,7 +104,7 @@ function dropLeavingPosition(element: Element) {
 export function confineElement(element: Element) {
   const isAnimation = element.namespaceURI === SVG_NAMESPACE && element.localName.startsWith("animate");
   if (isAnimation || element.namespaceURI === MATHML_NAMESPACE) for (const name of LINKS) element.removeAttribute(name);
-  if (!element.hasAttributes()) return;
+  if (element.attributes.length === 0) return;
   dropReferencesToApp(element);
   dropOwnClasses(element);
   dropLeavingPosition(element);

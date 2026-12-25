@@ -281,12 +281,17 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     ["the style of a block", "block-beta\n a b\n style a @"],
     ["the style of a value", 'json\n{"a": 1}\nstyle a @'],
     ["a diagram in a diagram", "flowchart LR\n  mermaid X {\n    flowchart LR\n    a --> b\n    classDef default @\n  }"],
-  ])("AT-MMF-48 (5.28) should leave out more dashes than the limit and make letters smaller that are too large, wherever a text writes them: %s", (_name, source) => {
+  ])("AT-MMF-48 (5.28) should leave out more dashes than the limit, and make letters smaller that are too large and lines thinner that are too wide, wherever a text writes them: %s", (_name, source) => {
     const draw = (style: string) => real.renderSync(source.replace("@", style), DRAWING_OPTIONS).svg;
     expect(draw("stroke-dasharray:7 0.5")).toContain('stroke-dasharray="7 0.5"');
     expect(draw("stroke-dasharray:0.00001 0.00001")).not.toContain("0.00001");
     expect(draw("font-size:5000px,stroke:#123456")).toContain("#123456");
     expect(draw("font-size:5000px,stroke:#123456")).not.toContain("5000px");
+    expect(draw("stroke-width:1999px")).toContain('stroke-width="1999px"');
+    for (const width of ["1000000px", "300em", "99999%"]) {
+      expect(draw(`stroke-width:${width}`), width).toContain('stroke-width="2000"');
+      expect(draw(`stroke-width:${width}`), width).not.toContain(width);
+    }
   });
 
   it.each([
@@ -323,6 +328,15 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     const group = tree.append(tree.root, "g", { "font-size": "60px" as never });
     const sizeOf = (size: string) => tree.getAttr(tree.append(tree.append(group, "g", {}), "text", { "font-size": size as never }), "font-size");
     expect([sizeOf("1.5em"), sizeOf("2em"), sizeOf("larger")]).toEqual(["1.5em", "100", "larger"]);
+  });
+
+  it("AT-MMF-55 (5.28) should take a width that is a share from the letters or from the picture around the line", () => {
+    const { tree } = treeWriter();
+    const picture = tree.append(tree.root, "svg", { viewBox: [0, 0, 30_000, 40_000] as never });
+    const group = tree.append(picture, "g", { "font-size": "60px" as never });
+    const widthOf = (width: string, others = {}) => tree.getAttr(tree.append(tree.append(group, "g", {}), "path", { "stroke-width": width as never, ...others }), "stroke-width");
+    expect(["33em", "34em", "5%", "6%", "1999", "2001"].map((width) => widthOf(width))).toEqual(["33em", "2000", "5%", "2000", "1999", "2000"]);
+    expect([widthOf("33em", { "font-size": "70px" }), widthOf("34em", { "font-size": "10px" })]).toEqual(["2000", "34em"]);
   });
 
   it("AT-MMF-51 (5.28) should refuse a diagram whose letters change between rare scripts, and draw one in ordinary scripts or in one rare script", () => {
