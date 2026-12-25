@@ -15,7 +15,6 @@ import {
   readGrsmdUrl,
   readLaunchBlock,
 } from "./earlyInput.ts";
-import { dropKeptDocumentText } from "./restoredText.ts";
 import { DATA_ID_PREFIX } from "./libraryNames.ts";
 import type { Library } from "./libraryNames.ts";
 import type { EarlyInput, LibrarySourcePort } from "./classes/LibraryLoader.ts";
@@ -88,11 +87,6 @@ function catchEarlyInput(doc: Document, boot: Pick<GrsmdBoot, "early">): () => v
   };
 }
 
-/** @purity semi-pure-mutable */
-function partOf<T extends HTMLElement>(doc: Document, id: string): T | null {
-  return doc.getElementById(id) as T | null;
-}
-
 /** @purity non-pure */
 export function installBoot(win: Window) {
   const boot: GrsmdBoot = {
@@ -126,7 +120,6 @@ export function installBoot(win: Window) {
     },
   };
 
-  dropKeptDocumentText(partOf(win.document, "editor"), partOf(win.document, "editorTextOwner")); // Why: Nothing is typed yet, and Firefox and WebKit put the text back while they read the page.
   const stopCatching = catchEarlyInput(win.document, boot);
   takeLaunchBlock(win, boot);
   win.__grsmdBoot = boot;

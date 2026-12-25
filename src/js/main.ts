@@ -75,7 +75,6 @@ import type { CodeColorizerPort, FormulaPort, MermaidLibrary, PlantUmlEncoderPor
 
 const elements = {
   editor: document.getElementById("editor"),
-  editorTextOwner: document.getElementById("editorTextOwner"),
   fileInfo: document.getElementById("fileInfo"),
   keyHint: document.getElementById("keyHint"),
   preview: document.getElementById("preview"),

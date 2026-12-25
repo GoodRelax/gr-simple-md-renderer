@@ -38,6 +38,10 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   before you touch them.
 - A form in a document keeps its look, and its button now sends nothing by
   two safeguards instead of one.
+- The browser no longer remembers the text in the text boxes of GRSMD.
+  Before, Firefox wrote it to its session files on your disk. Text that you
+  typed and did not save is therefore gone when you leave the page; the
+  browser still asks you first.
 
 ### Added
 
@@ -308,6 +312,9 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   link off. Before, the first letter could stay in the link.
 - Table cells: a line break at the end of a cell (`<br>`) goes away when you
   clear the cell or type over its text; before, it stayed.
+- Table cells: tags that the browser drops, such as `<name>`, `<head>` or a
+  lone `</b>`, stay in the file when you change the text of the cell; before,
+  they went away without a word. Such a cell opens as its Markdown text.
 - Table cells: a line break that you make with Enter inside code stays when
   you apply the cell; before, it went away. The code becomes two pieces of
   code, one on each line.

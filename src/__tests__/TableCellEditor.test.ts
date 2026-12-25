@@ -977,6 +977,17 @@ describe("AT-TCE-31..34 how a cell opens: footnotes raw, formats in any nesting 
     ["a reference to a part of the app", '<em aria-owns="preview">word</em>'],
     ["a word in angle brackets, which the browser reads as an element", "the <name> of the user"],
     ["a tag that the browser reads as a comment", "word <?php x ?> tail"],
+    ["a tag that the browser drops", "the <head> of it"],
+    ["a pair of tags that the browser drops", "the <head>top</head> of it"],
+    ["a tag that the browser drops, beside a format", '**b** <body class="x">w'],
+    ["a tag that the browser drops, open inside code", "<code>a <head b</code>"],
+    ["a declaration that the browser drops", "a <!DOCTYPE html> b"],
+    ["a closing tag alone", "end with </name> here"],
+    ["a closing tag of a format alone", "end with </b> here"],
+    ["a closing tag of another format", "<strong>x</b> y"],
+    ["a format closed twice", "<b>x</b> y</b>"],
+    ["a format around nothing", "a <b></b> c"],
+    ["a second attribute of the same name, which the browser drops", `<span style="color: ${RED}" style="x">word</span>`],
   ])("AT-TCE-34 should still open as its text (nothing would be lost) a cell with %s", async (_name, cell) => {
     s = await setupEdit(`| A |\n| --- |\n| ${cell} |\n`);
     expect(isRaw(openCell(1, 0))).toBe(true);
@@ -990,10 +1001,23 @@ describe("AT-TCE-31..34 how a cell opens: footnotes raw, formats in any nesting 
     expect(tableRaw()).toContain('| <strong class="dark" onclick="a()">word</strong> tailZ |');
   });
 
+  it("AT-TCE-49 should write back the tags that the browser drops, when the text of the cell changes", async () => {
+    s = await setupEdit("| A |\n| --- |\n| the <head> and </name> here |\n");
+    const td = openCell(1, 0);
+    typeText(td.firstChild as ChildNode, `${(td.firstChild as Text).data}Z`);
+    pointer(document.body, "pointerdown");
+    expect(tableRaw()).toContain("| the <head> and </name> hereZ |");
+  });
+
   it.each([
     ["a link whose address the cleaning takes off", "[word](javascript:a) **b**"],
     ["bold and italic as elements", "<strong>word</strong> <em>word</em>"],
     ["code, a strikethrough and a line break", "`a` ~~b~~<br>c"],
+    ["the same as elements, and line breaks in other notations", "<code>a</code> <del>b</del><br/>c</br>d<BR />e"],
+    ["a color in capitals", `<SPAN STYLE='color: ${RED}'>word</SPAN >`],
+    ["a format that ends with the cell", "a <b>word"],
+    ["tags as text", "`<head>` \\<body> &lt;b> a < b </> c"],
+    ["a link whose title holds the letters of a tag", '[word](https://u.example/ "a <head> \'b\'")'],
   ])("AT-TCE-48 should still open as rendered, as nothing would be lost, a cell with %s", async (_name, cell) => {
     s = await setupEdit(`| A |\n| --- |\n| ${cell} |\n`);
     expect(isRaw(openCell(1, 0))).toBe(false);

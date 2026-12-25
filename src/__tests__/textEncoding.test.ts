@@ -217,11 +217,11 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
       ["three dots", [...ascii("Chapter 1 "), DOT, DOT, DOT, ...CAFE]],
       ["twenty dots", [...ascii("Chapter 1 "), ...Array(20).fill(DOT), ...CAFE]],
       ["dots on many lines", [...Array(30).fill([...ascii("Chapter "), ...Array(21).fill(DOT), 0x0a]).flat(), ...CAFE]],
-    ])("AT-ENC-36 (INV-89 (1-g)) should guess Windows-1252 for Western text with a row of %s, which reads as common kanji or half-width katakana", (_name, given) => {
+    ])("AT-ENC-36 (INV-89 (1-h)) should guess Windows-1252 for Western text with a row of %s, which reads as common kanji or half-width katakana", (_name, given) => {
       expect(decodeFileBytes(bytes(given)).encoding).toBe("windows-1252");
     });
 
-    it("AT-ENC-38a (INV-89 (1-g)) should count the small katakana ya and tsu of Shift_JIS, whose bytes repeat the first byte of katakana three times", () => {
+    it("AT-ENC-38a (INV-89 (1-h-1)) should count the small katakana ya and tsu of Shift_JIS, whose bytes repeat the first byte of katakana three times", () => {
       expect(decodeFileBytes(bytes([0x83, 0x83, 0x83, 0x63, 0x2c, 0xff, 0x2c, 0xff])).encoding).toBe("shift_jis");
     });
 
@@ -239,7 +239,7 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
   it.each([
     ["euc-jp", [0xa4, 0xa4, 0xa4, 0xa8, 0x2c, 0xff, 0x2c, 0xff]], // Why: The hiragana i and e.
     ["euc-jp", [0xa5, 0xa5, 0xa5, 0xa3, 0x2c, 0xff, 0x2c, 0xff]], // Why: The small katakana u and i.
-  ])("AT-ENC-38 (INV-89 (1-g)) should count kana of %s whose bytes repeat the first byte of a kana three times", (encoding, given) => {
+  ])("AT-ENC-38 (INV-89 (1-h-1)) should count kana of %s whose bytes repeat the first byte of a kana three times", (encoding, given) => {
     expect(decodeFileBytes(bytes(given)).encoding).toBe(encoding);
   });
 

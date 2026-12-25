@@ -16,6 +16,7 @@ import { cell, row, choice, selectCell } from "../stateTable.ts";
 import { isImeKey, isBeyondDragThreshold, isPointerlessClick } from "../utils.ts";
 import { spellWordsOf } from "../spellWords.ts";
 import { errorNameForLog } from "../textTransforms.ts";
+import { keepTextFromBrowser } from "../unkeptText.ts";
 import type { InlineLink, InlineOp } from "./InlineRuns.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import type EventTurn from "./EventTurn.ts";
@@ -1858,6 +1859,7 @@ export default class BlockEditController {
   static _makeTextarea(text: string, textStyle: Record<string, string> | null): HTMLTextAreaElement {
     const textarea = document.createElement("textarea");
     textarea.className = "md-block-editor";
+    keepTextFromBrowser(textarea);
     textarea.spellcheck = false;
     textarea.rows = 1;
     textarea.value = text;

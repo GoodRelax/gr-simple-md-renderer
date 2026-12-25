@@ -186,8 +186,10 @@ test("INV-81 (4) should keep a text pasted before the core runs, and open it whe
   }
 });
 
+// Why: insertText sends two inputs for each line, and 100 pieces of work are the most of one turn, which pageProblems would tell of.
+const HUNDRED_LINES = `${Array.from({ length: 100 }, (_, i) => `${i}\t<b>&amp;  x `).join("\n")}${"\n".repeat(150)}`;
 const MANY_LINES = `${Array.from({ length: 1000 }, (_, i) => `${i} <b>&amp;  x`).join("\n")}\n\n`;
-for (const [what, where, hasFocus, pasted] of [["a text", "#editor", true, "# Pasted"], ["a text", "the page", false, "# Pasted"], ["1,000 lines", "#editor", true, MANY_LINES]]) {
+for (const [what, where, hasFocus, pasted] of [["a text", "#editor", true, "# Pasted"], ["a text", "the page", false, "# Pasted"], ["100 lines and 150 empty ones", "#editor", true, HUNDRED_LINES], ["1,000 lines", "#editor", true, MANY_LINES]]) {
   test(`INV-81 (4) should let Undo and Redo of the browser go through ${what} pasted before the core runs, with no letter twice, while ${where} has the focus`, async ({ page, extraOrigins }) => {
     test.setTimeout(60000);
     const server = await openPaused(page, extraOrigins, BEFORE_CORE);

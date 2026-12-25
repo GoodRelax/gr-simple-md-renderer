@@ -77,7 +77,6 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
   function createController() {
     const mockElements = {
       editor: document.createElement("textarea"),
-      editorTextOwner: document.createElement("input"),
       fileInfo: document.createElement("div"),
       keyHint: document.createElement("div"),
       preview: document.createElement("div"),

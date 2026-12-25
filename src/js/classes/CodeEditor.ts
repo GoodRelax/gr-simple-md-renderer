@@ -11,6 +11,7 @@ import { lineFeedsIn } from "../caretMatching.ts";
 import { countBefore, firstInOrder, indexRange, lineStartIn } from "../ranges.ts";
 import { blockCounts, isChunkedLine } from "../longLineTokens.ts";
 import { whenPrintEnds } from "../printEnd.ts";
+import { keepTextFromBrowser } from "../unkeptText.ts";
 import { releaseCodeView, splitHighlightedLines } from "./SourceFileRenderer.ts";
 import type CodeEditHistory from "./CodeEditHistory.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
@@ -496,7 +497,7 @@ export default class CodeEditor {
     input.spellcheck = false;
     input.wrap = "off";
     input.setAttribute("autocapitalize", "off");
-    input.setAttribute("autocomplete", "off");
+    keepTextFromBrowser(input);
     input.setAttribute("autocorrect", "off");
     input.setAttribute("aria-label", CONFIG.messages.codeEdit.editorLabel);
     stack.append(layer, input);

@@ -41,6 +41,11 @@ const FOOTNOTE_REFERENCE = /(?:^|[^\\])(?:\\\\)*\[\^[^\]\s]+\]/;
 const HTML_COMMENT = "<!--";
 // Why: These are the elements, with the attributes each may have, that a cell may be written with to open as rendered in another nesting (X02); any other (a title on strong, a class) would be lost (CR-3).
 const FORMAT_ATTRIBUTES: ReadonlyMap<string, readonly string[]> = new Map([["strong", []], ["b", []], ["em", []], ["i", []], ["br", []], ["a", ["href", "title"]], ["span", ["style"]]]);
+// Summary: The pattern shall match in the HTML of a cell a tag with one attribute at most, or a link with a title as marked writes it.
+// Why: Of two attributes of one name the browser keeps the first only.
+const CELL_TAG = /<(\/?)([a-z]+)(?:\s+[^\s"'<>=]+=(?:"[^"]*"|'[^']*'|[^\s"'<>]+)|\shref="[^"]*"\stitle="[^"]*")?\s*\/?>/gi;
+// Why: The normal form writes only these elements, so any other tag of the source would be lost.
+const FORMAT_TAGS = new Set(["strong", "b", "em", "i", "del", "code", "a", "span"]);
 // Why: A cell may hold these nodes to open as rendered when its HTML is not what the normal form draws (bold, italic, links, palette colors in any nesting, owner ruling 2026-10-22, X02); "mark" and "br" hold no format.
 const FORMAT_KINDS = new Set(["text", "br", "mark", "strong", "em", "a", "span"]);
 
@@ -807,6 +812,7 @@ export default class TableCellEditor {
     // Why: The cleaning takes classes, handlers and elements off the source, so they are looked for in the HTML before it, and nothing that the source has is lost without a word.
     const [written, rewritten] = [raw, normalForm].map((text) => this.renderer.uncleanedInlineHtml(text, links));
     if (written === null || rewritten === null) return null;
+    if (!TableCellEditor._hasOnlyFormatTags(written)) return null;
     const isWrittenBackAlike = this._normalizedHtml(written) === this._normalizedHtml(rewritten) || (TableCellEditor._hasOnlyFormatElements(written) && this._hasSameFormats(tree, runs, this.renderer.inlineHtml(normalForm, links, this._session?.blockId), linkInfo));
     if (!isWrittenBackAlike) return null;
     return { nodes: [...holder.childNodes], links: map, linkInfo };
@@ -844,6 +850,29 @@ export default class TableCellEditor {
       const allowed = FORMAT_ATTRIBUTES.get(el.localName);
       return allowed !== undefined && el.getAttributeNames().every((name) => allowed.includes(name));
     });
+  }
+
+  /**
+   * Spec: INV-62 (8).
+   * Summary: The method shall tell whether each tag in the HTML of a cell before its cleaning is a line break, opens a format around some content, or closes one that is open.
+   * Why: The browser drops some tags and makes no element of them (<head>, a closing tag alone), so the method looks at the letters. marked writes a < of a text as &lt;, so a < left over is of a tag.
+   * @purity semi-pure-immutable
+   */
+  static _hasOnlyFormatTags(html: string): boolean {
+    const openCounts = new Map<string, number>();
+    /** @purity non-pure */
+    const rest = html.replace(CELL_TAG, (tag: string, slash: string, tagName: string) => {
+      const name = tagName.toLowerCase();
+      if (name === "br") return "";
+      const count = (openCounts.get(name) ?? 0) + (slash ? -1 : 1);
+      if (!FORMAT_TAGS.has(name) || count < 0) return tag;
+      openCounts.set(name, count);
+      return "";
+    });
+    if (rest.includes("<")) return false;
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    return template.content.querySelector(":empty:not(br)") === null;
   }
 
   /** @purity semi-pure-mutable */
