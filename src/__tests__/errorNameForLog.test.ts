@@ -154,7 +154,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
       new ApplicationState(),
       { setImageReloadMark: vi.fn(), lex: () => [], resetExternalImageConsent: vi.fn() } as unknown as MarkdownRenderer,
       { drawNearest: fail } as unknown as MermaidRenderer,
-      { runWaiting: fail } as unknown as PlantUMLRenderer,
+      { runWaiting: fail, turnHeldToRender: fail } as unknown as PlantUMLRenderer,
       { readScrollTop: fail, captureReadingAnchor: () => null, watchUserMoves: () => ({ place: () => null, stop: vi.fn() }) } as unknown as ScrollMemento,
       viewPortOf(document.createElement("div")),
       {} as SourceFileRenderer,

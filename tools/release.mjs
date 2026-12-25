@@ -9,9 +9,10 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { BETA_FILE, writeBeta } from "./buildBeta.mjs";
+import { writeBeta } from "./buildBeta.mjs";
 import {
   asOnePaste,
+  BETA,
   checkoutOf,
   commandsAfter,
   commitOfMerge,
@@ -44,7 +45,6 @@ export const CHANGELOG_VERSION = /^## \[(\d{8}T\d{6}Z)\] - (\d{4}-\d{2}-\d{2})$/
 export const CHANGELOG_UNRELEASED = /^## \[Unreleased\]$/m;
 /** Why: .github/workflows/pr-source-branch.yml lets a pull request into main from develop, hotfix/* and beta/* only, and develop holds the records of the work. */
 const RELEASE_BRANCHES = /^(?:beta\/release-|hotfix\/)[\w.-]+$/;
-const BETA = `docs/${BETA_FILE}`;
 export const WRITTEN_FILES = ["package.json", "package-lock.json", "CHANGELOG.md", "README.md", PRODUCTION, BETA];
 /** Summary: The text shall say what to run when the tool stopped after writing (it never undoes files itself). */
 export const RESTORE_HINT = `restore with: git checkout -- ${WRITTEN_FILES.join(" ")}  (then run the tool again)`;
@@ -139,11 +139,11 @@ function checkRelease(version, commit) {
   const changes = commit === "HEAD" ? git(["status", "--porcelain"]).out.trim() : "";
   if (changes !== "") return stop(`the commit left changes behind:\n${changes}`);
   if (!existsSync(join(ROOT, RELEASE_FILE))) return stop(`this checkout has no ${RELEASE_FILE}; run the step where the release was built`);
-  const shown = ["package.json", PRODUCTION].map((file) => git(["show", `${commit}:${file}`]));
-  if (shown.some(({ status }) => status !== 0)) return stop(`git cannot read package.json and ${PRODUCTION} of ${commit}`);
-  const [packageText, page] = shown.map(({ out }) => out);
+  const shown = ["package.json", PRODUCTION, BETA].map((file) => git(["show", `${commit}:${file}`]));
+  if (shown.some(({ status }) => status !== 0)) return stop(`git cannot read package.json, ${PRODUCTION} and ${BETA} of ${commit}`);
+  const [packageText, page, beta] = shown.map(({ out }) => out);
   const files = git(["ls-tree", "-r", "--name-only", commit, PRIVATE_FOLDER, recordsFolderOf(version)]).out.split(/\r?\n/);
-  const problems = releaseProblems({ version, packageText, files, page, download: readFileSync(join(ROOT, RELEASE_FILE), "utf8") });
+  const problems = releaseProblems({ version, packageText, files, page, beta, download: readFileSync(join(ROOT, RELEASE_FILE), "utf8") });
   if (problems.length > 0) return stop(`${commit} is not the release ${version}:\n  ${problems.join("\n  ")}`);
   process.stdout.write(`${commit} is the release ${version}\n`);
   return 0;
@@ -305,7 +305,7 @@ function makeRelease() {
     rewrite("package-lock.json", (text) => withPackageVersion(text, version, { lock: true }));
     execSync("npm run build:release", { cwd: ROOT, stdio: "inherit" });
     // Spec: 5.18.
-    // Why: The beta page stays public after a release, so it is made of the same build; an old one would keep the faults that this release fixes.
+    // Why: Owner ruling JGQA BT1 = a: the beta page stays public after a release, so it is made of the same build; an old one would keep the faults that this release fixes.
     writeBeta(join(ROOT, PRODUCTION), join(ROOT, BETA));
     testVersions();
   } catch (error) {

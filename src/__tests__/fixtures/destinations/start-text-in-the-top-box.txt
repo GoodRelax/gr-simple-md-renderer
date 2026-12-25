@@ -10,8 +10,8 @@ r: nothing
 [Dark]: model: line 1, "" -> "# Top /  / Typed above."; view-markdown; drawn: 0 blocks out, 2 in; theme dark
 l: model: line 1, "" -> "# Top /  / Typed above."; view-markdown; drawn: 0 blocks out, 2 in
 d: model: line 1, "" -> "# Top /  / Typed above."; view-markdown; drawn: 0 blocks out, 2 in; theme dark
-[Clear]: #editor gets the document's text
-c: #editor gets the document's text
+[Clear]: question unsavedConfirm; #editor gets the document's text
+c: question unsavedConfirm; #editor gets the document's text
 Esc: nothing
 Esc held: nothing
 Esc in an IME: nothing
@@ -43,7 +43,7 @@ copy event: nothing
 paste event: nothing
 click on the page: nothing
 double click: nothing
-closing the tab: nothing
+closing the tab (kept): nothing
 palette: undo: nothing
 palette: redo: nothing
 palette: find: nothing

@@ -30,8 +30,8 @@ const bytes = (list: number[]) => Uint8Array.from(list);
 const list = (u8: Uint8Array<ArrayBuffer>) => Array.from(u8);
 
 describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
-  it("AT-ENC-01 should list the five encodings with WHATWG labels", () => {
-    expect(TEXT_ENCODINGS).toEqual(["utf-8", "shift_jis", "euc-jp", "utf-16le", "utf-16be"]);
+  it("AT-ENC-01 should list the six encodings with WHATWG labels", () => {
+    expect(TEXT_ENCODINGS).toEqual(["utf-8", "shift_jis", "euc-jp", "windows-1252", "utf-16le", "utf-16be"]);
   });
 
   it("AT-ENC-02 should detect the UTF-8, UTF-16LE and UTF-16BE BOMs and nothing else", () => {
@@ -78,7 +78,8 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
     ["UTF-8 text with one broken byte", [...new TextEncoder().encode(KONNICHIWA + KANJI), 0xff], "utf-8", `${KONNICHIWA}${KANJI}\uFFFD`],
     ["Shift_JIS text with one broken byte", [...SJIS_KONNICHIWA, 0xff], "shift_jis", `${KONNICHIWA}\uFFFD`],
     ["EUC-JP text with one broken byte", [...EUC_KONNICHIWA, 0xff], "euc-jp", `${KONNICHIWA}\uFFFD`],
-    ["ASCII text with one broken byte", [0x61, 0xff, 0x62], "utf-8", "a\uFFFDb"],
+    ["Western text in UTF-8 with one broken byte", [...new TextEncoder().encode("caf\u00e9"), 0xff], "utf-8", "caf\u00e9\uFFFD"],
+    ["ASCII text with one byte that no character of Windows-1252 has", [0x61, 0x81, 0x20], "utf-8", "a\uFFFD "],
   ])("AT-ENC-09 should guess, when no encoding decodes, the one that leaves the fewest replacement chars, and UTF-8 first when they are even: %s", (_name, given, encoding, text) => {
     expect(decodeFileBytes(bytes(given))).toEqual({ text, encoding, hasBom: false, valid: false });
   });
@@ -86,7 +87,7 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
   it("AT-ENC-29 (INV-89 (11)) should take a byte that a decoder only passes on as a control character for one that it cannot read, and guess with it", () => {
     const euro = bytes([...new TextEncoder().encode("Tea: "), 0x80, 0x20, 0x35]); // Why: 0x80 is the euro sign of Windows-1252. Node passes it on in EUC-JP and browsers in Shift_JIS (codeEdit.e2e.js).
     expect(readAs(euro, "euc-jp")).toEqual({ text: "Tea: \u0080 5", isLossy: true });
-    expect(decodeFileBytes(euro)).toMatchObject({ text: "Tea: \uFFFD 5", encoding: "utf-8", valid: false });
+    expect(decodeFileBytes(euro)).toMatchObject({ text: "Tea: \uFFFD 5", encoding: "utf-8", valid: false }); // Why: Node 24 reads the bytes 0x80 to 0x9F of Windows-1252 as control characters, and a browser as the euro sign and others, so the guess for these bytes is in codeEdit.e2e.js.
     expect(decodeFileBytes(bytes([...SJIS_KONNICHIWA, 0x80]))).toMatchObject({ encoding: "shift_jis", valid: false });
     expect(readAs(new TextEncoder().encode("a\u0085b"), "utf-8")).toEqual({ text: "a\u0085b", isLossy: false });
     expect(readAs(encodeText("a\u0085b", "utf-16le", true).bytes, "utf-16le")).toEqual({ text: "a\u0085b", isLossy: false });
@@ -161,6 +162,27 @@ describe("textEncoding (INV-89, INV-90; NE-6, NE-15, NE-24, NE-25)", () => {
     expect(list(encodeText(ch, "shift_jis", false).bytes as Uint8Array<ArrayBuffer>)).toEqual([0xfa, 0x5c]);
     const table = buildReverseTable("shift_jis");
     for (const code of table.values()) expect(code >> 8 >= 0xed && code >> 8 <= 0xef).toBe(false);
+  });
+
+  it.each([
+    ["an accent before a space", [0x63, 0x61, 0x66, 0xe9, 0x20, 0x31], "caf\u00e9 1"],
+    ["accents beside letters", [0x66, 0xfc, 0x72, 0x20, 0x47, 0x72, 0xf6, 0xdf, 0x65], "f\u00fcr Gr\u00f6\u00dfe"],
+    ["one byte alone", [0x61, 0xff, 0x62], "a\u00ffb"],
+  ])("AT-ENC-31 (INV-89 (1-f)) should guess Windows-1252 when no other encoding reads the bytes nor shows a sign of its own: %s", (_name, given, text) => {
+    expect(decodeFileBytes(bytes(given))).toEqual({ text, encoding: "windows-1252", hasBom: false, valid: false });
+  });
+
+  it("AT-ENC-32 (INV-89 (1-f)) should not guess Windows-1252 while another encoding reads the bytes whole", () => {
+    expect(decodeFileBytes(bytes(SJIS_KONNICHIWA)).encoding).toBe("shift_jis");
+    expect(decodeFileBytes(bytes([0x49, 0x74, 0x92, 0x73, 0x20])).encoding).toBe("shift_jis"); // Why: The apostrophe and the s are one kanji there, so only the user can tell.
+  });
+
+  it("AT-ENC-33 (INV-89 (11), INV-90) should read every byte in Windows-1252 and write the same bytes back", () => {
+    const all = bytes(Array.from({ length: 256 }, (_, byte) => byte));
+    const { text, isLossy } = readAs(all, "windows-1252");
+    expect([isLossy, text.length, text[0xe9]]).toEqual([false, 256, "\u00e9"]);
+    expect(list(encodeText(text, "windows-1252", false).bytes as Uint8Array<ArrayBuffer>)).toEqual(list(all));
+    expect(encodeText(`a\n${KANJI}\n\u00a5`, "windows-1252", false)).toEqual({ bytes: new Uint8Array(0), unencodableLines: [2] });
   });
 
   it("AT-ENC-17 should decode every entry of both reverse tables back to its own character", () => {

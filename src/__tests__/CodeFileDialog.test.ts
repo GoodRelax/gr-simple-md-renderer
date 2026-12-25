@@ -58,6 +58,7 @@ describe("CodeFileDialog: open (INV-89)", () => {
       ["utf-8", "UTF-8"],
       ["shift_jis", "Shift_JIS"],
       ["euc-jp", "EUC-JP"],
+      ["windows-1252", "Windows-1252"],
       ["utf-16le", "UTF-16LE"],
       ["utf-16be", "UTF-16BE"],
     ]);

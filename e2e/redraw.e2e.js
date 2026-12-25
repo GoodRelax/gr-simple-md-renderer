@@ -103,7 +103,7 @@ test.describe("INV-121: a change that cannot be drawn", () => {
   test.use({ allowPageProblems: { texts: [/^console\.error: Drawing (?:a change|every block) of render generation \d+ .*failed: Error$/] } });
 
   const DOCUMENT = "First one.\n\nLast one.\n";
-  const TOAST = "Couldn't show the change. Save the file.";
+  const TOAST = "Displaying the change failed. Save the file.";
 
   /** Summary: The function shall make the next count insertions of a block into the preview throw. */
   function refuseInsertions(page, count) {

@@ -167,7 +167,7 @@ describe.each(PATHS)("MarkdownRenderer via %s", (path) => {
       const pre = preview.querySelector("pre") as HTMLPreElement;
       expect(pre).not.toBeNull();
       expect(pre.textContent).toBe(
-        "Couldn't read this Markdown: <img src=x onerror=alert(1)>",
+        "Reading this Markdown failed: <img src=x onerror=alert(1)>",
       );
     });
   });

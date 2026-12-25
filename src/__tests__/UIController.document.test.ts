@@ -22,6 +22,7 @@ import { CONFIG } from "../js/config.ts";
 import { setupApp, dropEvent, settle, BASE_TITLE } from "./helpers/appStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
 import { fakeFileAccess, fakeFileHandle, deferred, domError } from "./helpers/fakeFs.ts";
+import { drawingOf } from "./helpers/fakeDrawer.ts";
 import { loadFixtureLf, toCrlf } from "./helpers/samples.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { MockInstance } from "vitest";
@@ -184,6 +185,104 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
     app.orchestrator.undoLastCommit();
     typeInEditor(DOC + "x");
     expect(beforeUnloadPrevented()).toBe(true);
+  });
+
+  describe("AT-UI-151 text of the start screen that is not a document yet (INV-21 (18), INV-22 (2))", () => {
+    const TYPED = "# Typed by hand\n";
+    const [clear, dropMarkdown, dropCode] = [
+      () => app.elements.clearBtn.click(),
+      () => void document.dispatchEvent(dropEvent(mdFile("# New\n", "new.md"))),
+      () => void document.dispatchEvent(dropEvent(mdFile("let a;\n", "new.js"))),
+    ];
+    const WAYS: [string, () => void, string][] = [["[Clear]", clear, ""], ["a drop of a Markdown file", dropMarkdown, "# New\n"], ["a drop of a code file", dropCode, ""]];
+
+    it.each(WAYS)("(a) should ask once at %s, and keep the text on Cancel", async (_way, go) => {
+      app = await setupApp();
+      typeInEditor(TYPED);
+      confirmSpy.mockReturnValue(false);
+      go();
+      await settle();
+      expect(confirmSpy.mock.calls).toEqual([[M.unsavedConfirm]]);
+      expect([app.elements.editor.value, app.orchestrator.isPreRenderState()]).toEqual([TYPED, true]);
+    });
+
+    it.each(WAYS)("(b) should go on at %s when the user answers OK", async (_way, go, after) => {
+      app = await setupApp();
+      typeInEditor(TYPED);
+      go();
+      await settle();
+      expect(confirmSpy).toHaveBeenCalledTimes(1);
+      expect(app.elements.editor.value).toBe(after);
+    });
+
+    it.each(WAYS)("(c) should ask nothing at %s when the text is blank", async (_way, go) => {
+      app = await setupApp();
+      typeInEditor(" \n\t\u3000\n");
+      expect(beforeUnloadPrevented()).toBe(false);
+      go();
+      await settle();
+      expect(confirmSpy).not.toHaveBeenCalled();
+    });
+
+    it("(d) should hold the page back while the text waits, and not after it became a document or was cleared", async () => {
+      app = await setupApp();
+      typeInEditor(TYPED);
+      expect([beforeUnloadPrevented(), isDirtyTitle()]).toEqual([true, false]);
+      app.elements.renderLightBtn.click();
+      await settle();
+      expect(beforeUnloadPrevented()).toBe(false);
+      app.elements.clearBtn.click();
+      await settle();
+      expect([beforeUnloadPrevented(), confirmSpy.mock.calls.length]).toEqual([false, 0]);
+    });
+  });
+});
+
+describe("AT-UI-152 the consents of a document that is still on screen when another one came (INV-43 (5), INV-02 (6))", () => {
+  const PLANTUML = (word: string) => `\`\`\`plantuml\n@startuml\n${word}\n@enduml\n\`\`\`\n`;
+  const heading = () => app.preview.querySelector("h1")?.textContent;
+
+  it("(a) should ask again for the images of the new document after a consent for the old one", async () => {
+    app = await setupApp();
+    await dropMd(`# A\n\n${PLANTUML("a")}\n![a](https://a.example/a.png)\n`, { name: "a.md" });
+    const diagram = app.preview.querySelector("img.plantuml-diagram") as HTMLImageElement;
+    await dropMd("# B\n\n![b](https://b.example/b.png)\n", { name: "b.md" });
+    expect(heading()).toBe("A"); // Why: The drawing of A still waits for its diagram.
+    (app.preview.querySelector(".external-image-placeholder") as HTMLElement).click();
+    diagram.dispatchEvent(new Event("load"));
+    await settle();
+    expect(heading()).toBe("B");
+    expect([app.preview.querySelectorAll("img").length, app.preview.querySelectorAll(".external-image-placeholder").length]).toEqual([0, 1]);
+  });
+
+  it.each([
+    ["another Markdown file", () => dropMd("# B\n", { name: "b.md" })],
+    ["a code file", () => dropMd("let b;\n", { name: "b.js" })],
+    ["[Clear]", async () => (app.elements.clearBtn.click(), settle())],
+  ])("(b) should not ask to send the diagram of the old document when %s came while Mermaid drew", async (_next, go) => {
+    app = await setupApp();
+    const drawing = deferred<ReturnType<typeof drawingOf>>();
+    app.mermaidLib.draw.mockImplementationOnce(() => drawing.promise);
+    await dropMd(`# A\n\n\`\`\`mermaid\ngraph LR\nA-->B\n\`\`\`\n\n${PLANTUML("a")}`, { name: "a.md" });
+    await go();
+    drawing.resolve(drawingOf());
+    await settle();
+    await settle();
+    expect(confirmSpy).not.toHaveBeenCalled();
+  });
+
+  it("(c) should not ask for the diagrams that waited for the libraries when another document came first", async () => {
+    app = await setupApp();
+    const drawn = vi.spyOn(app.orchestrator, "_isShownReplaced");
+    const { plantumlRenderer } = app.orchestrator;
+    await dropMd("# A\n\ntext\n", { name: "a.md" });
+    app.preview.insertAdjacentHTML("beforeend", '<pre><code class="language-plantuml">@startuml</code></pre>');
+    plantumlRenderer.hold("light");
+    drawn.mockReturnValue(true);
+    app.orchestrator.runWaitingPlantUml();
+    await settle();
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(app.preview.querySelectorAll(".plantuml-pending").length).toBe(1);
   });
 });
 
@@ -487,7 +586,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
       throw new Error("boom");
     });
     await dropMd("# A\n");
-    expect(app.preview.textContent).toContain("Couldn't read this Markdown: boom");
+    expect(app.preview.textContent).toContain("Reading this Markdown failed: boom");
     expect(app.orchestrator.getBody()).toBe("# A\n");
     expect(app.ui.unsavedMark.isDirty()).toBe(false);
     expect(error).toHaveBeenCalled();

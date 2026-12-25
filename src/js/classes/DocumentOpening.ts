@@ -700,7 +700,7 @@ export default class DocumentOpening {
    * @returns true to go on
    */
   _confirmDiscardIfDirty(): boolean {
-    return !this.parts.unsavedMark.isDirty() || window.confirm(CONFIG.messages.edit.unsavedConfirm);
+    return !this.parts.unsavedMark.hasTextToLose() || window.confirm(CONFIG.messages.edit.unsavedConfirm);
   }
 
   /**

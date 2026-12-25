@@ -30,6 +30,10 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   no-break space) could make the browser ask the server that GRSMD itself
   was opened from, before you gave your consent. It now waits for your
   consent like any other image. No other site could be reached this way.
+- Images and diagrams: when you open another document while the one before
+  is still on the screen, your consent for the images of the old one no
+  longer counts for the new one, and GRSMD no longer asks to send a
+  PlantUML diagram of the old one.
 
 ### Added
 
@@ -107,7 +111,7 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   The name of the vertical axis of an XY chart no longer covers its numbers.
 - A document with one very large picture written into the text (a data URI
   of about 8 MB or more) shows; before, Chrome and Firefox showed
-  an error ("Couldn't read this Markdown: ...") instead of the whole
+  an error ("Reading this Markdown failed: ...") instead of the whole
   document. Any other paragraph of that length (a long link, a
   code span, text without line breaks) failed in the same way and now shows
   too.
@@ -216,7 +220,7 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   view can still move while that one is loaded again.
 - If the browser fails to draw a change you made (an edit, an inserted
   table, Undo), GRSMD now draws the whole document again. If that fails
-  too, a message says "Couldn't show the change. Save the file." Before,
+  too, a message says "Displaying the change failed. Save the file." Before,
   the screen stayed as it was and nothing told you; the document itself
   always had the change.
 - Scrolling with the Up and Down keys now respects the "reduce motion"
@@ -285,8 +289,17 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   a block or a cell, Undo, Redo, opening, saving), your text no longer gets
   lost: it stays in the document or in the open editor, and the unsaved
   mark stays right. When starting a document, applying a block or a cell or
-  making a PDF stops that way, a toast says "Couldn't do that. Your text is
-  kept."
+  making a PDF stops that way, a toast says what failed, for example
+  "Applying your edit failed. Your text is safe."
+- Text that you typed on the start screen and did not open yet is no longer
+  thrown away without a word: dropping a file, [Clear] and closing the tab
+  ask first, as for a document with unsaved changes.
+- Messages about a failure now start with what failed, for example
+  "Save failed. Your changes are safe." in place of "Couldn't save. Your
+  changes are kept."
+- Files in Windows-1252 (Western European text of older Windows apps) open
+  and save in that encoding. GRSMD suggests it only when no other encoding
+  can read the file, and you can always choose it in the open window.
 - Table cells: typing or pasting over the whole text of a link takes the
   link off. Before, the first letter could stay in the link.
 - Table cells: a line break at the end of a cell (`<br>`) goes away when you

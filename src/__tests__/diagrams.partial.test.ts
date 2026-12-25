@@ -168,7 +168,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(w.querySelector("img.plantuml-diagram")).toBeNull();
     const error = w.querySelector(".plantuml-wrapper > .plantuml-error") as Element;
     expect(error.textContent).toBe(CONFIG.messages.plantuml.timeout(5));
-    expect(error.textContent).toBe("The PlantUML server didn't answer in 5 seconds.");
+    expect(error.textContent).toBe("The PlantUML request timed out after 5 seconds.");
   });
 
   it("AT-MR-11 should touch only the root in ExternalImageGate.apply(root), and take no argument for the whole preview", () => {

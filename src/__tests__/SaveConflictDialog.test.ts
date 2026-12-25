@@ -51,9 +51,9 @@ describe("SaveConflictDialog (INV-111)", () => {
   it("AT-SCD-02 should show for unreadable its own title and body, with an unknown time reading unknown", async () => {
     const t = setup();
     const asked = t.dialog.ask({ reason: "unreadable", baselineTime: null, diskTime: null });
-    expect((t.el("saveConflictTitle") as Element).textContent).toBe("GRSMD can't check this file");
+    expect((t.el("saveConflictTitle") as Element).textContent).toBe("File check failed");
     expect((t.el("saveConflictBody") as Element).textContent).toBe(
-      "GRSMD can't read the file now, so it can't tell if another app changed it. If you overwrite it, you may lose changes.",
+      "Reading the file failed. Another app may have changed it. If you overwrite it, you may lose changes.",
     );
     expect((t.el("saveConflictBaselineTime") as Element).textContent).toBe("File time when GRSMD read or saved it: unknown");
     expect((t.el("saveConflictDiskTime") as Element).textContent).toBe("File time now: unknown");

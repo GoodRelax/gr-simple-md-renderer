@@ -85,7 +85,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
     const model = s.orchestrator.getModel() as MarkdownBlockModel;
     expect(model.isWholeDocument).toBe(false);
     expect(model.toBody()).toBe(body);
-    expect(s.preview.innerHTML).not.toContain("Couldn't read this Markdown");
+    expect(s.preview.innerHTML).not.toContain("Reading this Markdown failed");
     expect(s.preview.querySelectorAll(tag)).toHaveLength(levels);
     expect(s.preview.textContent).toContain(`${marks.slice(-20)}deep`);
     expect(s.preview.querySelector("h1")?.textContent).toBe("Head");

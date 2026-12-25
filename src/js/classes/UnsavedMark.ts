@@ -59,6 +59,16 @@ export default class UnsavedMark {
   }
 
   /**
+   * Spec: INV-21 (18), INV-22 (2).
+   * Summary: The method shall return true when the user can lose text now: unsaved changes, or text of the start screen that is not a document yet.
+   * Why: Such text shows no unsaved mark, because there is no document to save.
+   * @purity semi-pure-mutable
+   */
+  hasTextToLose(): boolean {
+    return this.isDirty() || this.parts.topEditor.hasUnopenedText();
+  }
+
+  /**
    * Spec: INV-50, 5.15.5, 3.3.
    * Summary: The method shall ask for the unsaved mark and the button states, which show once at the end of the operation, or the buttons in the next frame (deferButtonStates).
    * Why: In the middle of an operation the open cell or editor is closed for a moment, and its states would disable the openers and close an open popover (K-1).

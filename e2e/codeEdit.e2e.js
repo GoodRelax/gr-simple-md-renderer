@@ -135,14 +135,14 @@ test("INV-89 (10), INV-21 should change nothing when the user closes the dialog 
   await expect(page.locator("#preview h1")).toHaveText("First");
 });
 
-test("INV-89 (1)(2) should show where a text of Windows-1252 cannot be read, or reads as another character, in the sample of the dialog", async ({ page }) => {
+test("INV-89 (1)(2) should name Windows-1252 for a text that no other encoding reads, and show in the sample a text that Shift_JIS reads as another character", async ({ page }) => {
   // Why: A browser reads Shift_JIS and EUC-JP by the WHATWG tables, and Node does not, so the guess is checked here too.
   await page.goto("/");
   const lines = "1\n2\n3\n4\n5\n6\n";
   const samples = [
     ["apostrophe", [...ASCII(`${lines}It`), 0x92, ...ASCII("s fine.\n")], "shift_jis", "7: It\u75F4 fine."],
-    ["quotes", [...ASCII(`${lines}He said `), 0x93, ...ASCII("yes"), 0x94, ...ASCII(".\n")], "shift_jis", "7: He said \u571Fes\uFFFD."],
-    ["euro", [...ASCII(`${lines}Tea: `), 0x80, ...ASCII(" 5\n")], "utf-8", "7: Tea: \uFFFD 5"],
+    ["quotes", [...ASCII(`${lines}He said `), 0x93, ...ASCII("yes"), 0x94, ...ASCII(".\n")], "windows-1252", "7: He said \u201Cyes\u201D."],
+    ["euro", [...ASCII(`${lines}Tea: `), 0x80, ...ASCII(" 5\n")], "windows-1252", "7: Tea: \u20AC 5"],
   ];
   for (const [name, bytes, encoding, line] of samples) {
     await dropBytes(page, `${name}.md`, bytes);
@@ -154,7 +154,10 @@ test("INV-89 (1)(2) should show where a text of Windows-1252 cannot be read, or 
   }
 });
 
-test("INV-90 (2)(4)(5) should write the same bytes at Save as of the Shift_JIS file in its original encoding (fake save dialog)", async ({ page }) => {
+// Why: Node reads the bytes 0x80 to 0x9F of Windows-1252 in another way than the browsers, so every byte is checked here.
+const WINDOWS_1252_BYTES = [...Array.from({ length: 0x80 }, (_, i) => 0x80 + i), 0x0a];
+const SAVED_AS_READ = [["Shift_JIS", SJIS_BYTES], ["Windows-1252", WINDOWS_1252_BYTES]];
+for (const [encoding, bytes] of SAVED_AS_READ) test(`INV-90 (2)(4)(5) should write the same bytes at Save as of a ${encoding} file in its original encoding (fake save dialog)`, async ({ page }) => {
   // Why: No test can drive the native save dialog, so a fake one records the call and keeps the written bytes.
   await page.addInitScript(() => {
     window.__e2eSaves = [];
@@ -189,14 +192,16 @@ test("INV-90 (2)(4)(5) should write the same bytes at Save as of the Shift_JIS f
     };
   });
   await page.goto("/");
-  await dropBytes(page, "old.py", SJIS_BYTES);
+  await dropBytes(page, "old.py", bytes);
+  await page.locator("#codeOpenEncoding").selectOption({ label: encoding });
   await page.locator("#codeOpenBtn").click();
   await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
+  if (encoding === "Windows-1252") await expect(page.locator("#codeViewBody")).toContainText("\u20AC");
 
   const mod = await primaryKey(page);
   await page.keyboard.press(`${mod}+Shift+S`);
   await expect(page.locator("#codeSaveModal")).toBeVisible();
-  await expect(page.locator("#codeSaveQuestion")).toHaveText("This file is in Shift_JIS. Save it in Shift_JIS or in UTF-8?");
+  await expect(page.locator("#codeSaveQuestion")).toHaveText(`This file is in ${encoding}. Save it in ${encoding} or in UTF-8?`);
   await page.locator("#codeSaveOriginalBtn").click();
   await expect(page.locator("#toastContainer")).toContainText("Saved: copy.py");
 
@@ -205,6 +210,6 @@ test("INV-90 (2)(4)(5) should write the same bytes at Save as of the Shift_JIS f
   expect(saves[0].suggestedName).toBe("old.py");
   expect(saves[0].types).toEqual([{ description: "PY file", accept: { "text/plain": [".py"] } }]);
   expect(saves[0].closed).toBe(true);
-  expect(saves[0].bytes).toEqual(SJIS_BYTES);
+  expect(saves[0].bytes).toEqual(bytes);
   await expect(page.locator("#fileInfo")).toHaveText(/^copy\.py/);
 });
