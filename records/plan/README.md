@@ -34,3 +34,9 @@ gr-scheduler の checkout を `<gs>` とする（読むだけ。書き換えな�
 
 - ベースライン（`baselineTasks`、版 41）は上書きしない。新しくするのは、オーナーか BOSSBOSS が求めた時だけ。
 - 日時が仮置きの行は、注に「日時は仮置き」と書く。
+
+## Change rule (owner ruling 2026-12-25)
+
+- Before any plan change (dates, order, adding or removing tasks), copy the current tasks into `scheduleData.baselineTasks` (the previous record).
+- After a plan change, or when a milestone is reached, raise `project.revision`, run the four checks, and hand the file to the BOSS, who counts private information, then commits it to develop and pushes.
+- A progress-only update (actual dates, percent) needs no new revision and no commit.
