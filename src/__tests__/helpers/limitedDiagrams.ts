@@ -1,5 +1,5 @@
-import { SLOW_DIAGRAM_LIMITS } from "../../js/lazy/mermaidLimits.ts";
 import { LONGEST_LABEL } from "../../js/mermaidRepairs.ts";
+import { SLOW_DIAGRAM_LIMITS } from "../../js/lazy/mermaidSizes.ts";
 
 // Spec: 5.28 (2), INV-135 (2).
 // Why: The unit tests ask what happens to these texts, and the timed test (GRSMD_PERF=1) how long it takes.

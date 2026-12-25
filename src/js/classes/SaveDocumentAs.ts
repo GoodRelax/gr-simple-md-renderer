@@ -1,6 +1,8 @@
 import DocumentLocation from "./DocumentLocation.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type { EditMessages, FileAccessPort, SaveOutcome, SaveRequest } from "../savingPorts.ts";
+import { outcomeOf } from "../saveOutcomes.ts";
+import { utf8BytesOf } from "../textEncoding.ts";
 
 /**
  * Spec: 5.14.7, INV-24, INV-26, INV-33, INV-108.
@@ -33,7 +35,7 @@ export default class SaveDocumentAs {
     const name = request.location.fileName || this.defaultFileName;
     if (!this.fileAccess.canWriteInPlace()) {
       this.fileAccess.startDownload(name, request.session.toFileText(request.bodyText));
-      return this.outcome(request, "downloadStarted", this.messages.downloadStarted(name));
+      return outcomeOf(request, "downloadStarted", this.messages.downloadStarted(name));
     }
 
     let handle;
@@ -47,9 +49,9 @@ export default class SaveDocumentAs {
         /** @purity non-pure */
         const start = () => this.fileAccess.startDownload(name, text);
         const downloadOffer = { fileName: name, start, ...(request.session.fileEncoding === "utf-8" ? {} : { isMadeUtf8: true }) };
-        return { ...this.outcome(request, "canceled", null), downloadOffer };
+        return { ...outcomeOf(request, "canceled", null), downloadOffer };
       }
-      return this.outcome(request, "failed", this.failureMessage(error));
+      return outcomeOf(request, "failed", this.failureMessage(error));
     }
 
     // Why: the save dialog empties an existing file it returns, so there is nothing left to compare (INV-111 (7)); the bytes written become the baseline of the next Save.
@@ -58,7 +60,7 @@ export default class SaveDocumentAs {
     try {
       lastModified = await this.fileAccess.writeFile(handle, fileText);
     } catch (error) {
-      return this.outcome(request, "failed", this.failureMessage(error));
+      return outcomeOf(request, "failed", this.failureMessage(error));
     }
     return this.savedOutcome(request, new DocumentLocation(handle.name, handle), handle.name, fileText, lastModified);
   }
@@ -71,7 +73,7 @@ export default class SaveDocumentAs {
    * @purity non-pure
    */
   savedOutcome(request: SaveRequest, writtenTo: DocumentLocation, name: string, fileText: string, lastModified: number | null): SaveOutcome {
-    const saved = { ...this.outcome(request, "saved", this.messages.saved(name)), location: writtenTo };
+    const saved = { ...outcomeOf(request, "saved", this.messages.saved(name)), location: writtenTo };
     try {
       saved.session = request.session.withUnknownFile();
       const fileBytes = utf8BytesOf(fileText);
@@ -85,24 +87,6 @@ export default class SaveDocumentAs {
   }
 
   /**
-   * Spec: INV-44, INV-89 (10).
-   * Summary: The method shall tell with isMadeUtf8 that a file read in another encoding was written in UTF-8.
-   * @purity pure
-   */
-  outcome(request: SaveRequest, status: SaveOutcome["status"], message: string | null): SaveOutcome {
-    const isWritten = status === "saved" || status === "downloadStarted";
-    const isMadeUtf8 = isWritten && request.session.fileEncoding !== "utf-8";
-    return {
-      status,
-      documentId: request.session.documentId,
-      session: request.session,
-      location: request.location,
-      message,
-      ...(isMadeUtf8 ? { isMadeUtf8 } : {}),
-    };
-  }
-
-  /**
    * Spec: INV-25.
    * @purity semi-pure-immutable
    */
@@ -111,15 +95,4 @@ export default class SaveDocumentAs {
     if ((error as { name?: string } | null)?.name === "NotFoundError") return this.messages.saveNotFound;
     return this.messages.saveFailed;
   }
-}
-
-/**
- * Summary: The function shall return the bytes a save writes for a file text.
- * Why: a writable stream writes a string as UTF-8 (lone surrogates as U+FFFD, as TextEncoder does), so these bytes are the bytes on the disk and the baseline of the next check.
- * Spec: INV-111 (6).
- * @purity pure
- * @param fileText - the text written (wrapper, line ending and BOM restored)
- */
-function utf8BytesOf(fileText: string): Uint8Array {
-  return new TextEncoder().encode(fileText);
 }

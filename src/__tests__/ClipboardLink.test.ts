@@ -1,12 +1,15 @@
 import { describe, it, expect, vi } from "vitest";
 import ClipboardLink from "../js/classes/ClipboardLink.ts";
+import { toDestination } from "../js/linkMarkdown.ts";
+import { isLinkableUrl } from "../js/linkAddresses.ts";
+import { linkOp } from "../js/classes/InlineRuns.ts";
 
 // Spec: INV-69, INV-72 (a).
 // Why: INV-69's URL condition is used by INV-72 (a) for a changed autolink text.
 const SCHEMES = ["http:", "https:", "mailto:"];
 const OPTIONS = { schemes: SCHEMES, maxLength: 2048 };
 
-describe("AT-CL-01 ClipboardLink.isLinkableUrl (pure)", () => {
+describe("AT-CL-01 isLinkableUrl (pure)", () => {
   it.each([
     ["https://example.com/", true],
     ["  http://example.com/a?b=c  ", true],
@@ -42,14 +45,14 @@ describe("AT-CL-01 ClipboardLink.isLinkableUrl (pure)", () => {
     // Why: Letters of other scripts are fine.
     ["https://example.com/\u65e5\u672c", true],
   ])("should answer %j with linkable: %s", (text, expected) => {
-    expect(ClipboardLink.isLinkableUrl(text, SCHEMES, 2048)).toBe(expected);
+    expect(isLinkableUrl(text, SCHEMES, 2048)).toBe(expected);
   });
 
   it("should not take a URL longer than the limit as one", () => {
     const url = `https://example.com/${"a".repeat(40)}`;
-    expect(ClipboardLink.isLinkableUrl(url, SCHEMES, url.length)).toBe(true);
-    expect(ClipboardLink.isLinkableUrl(url, SCHEMES, url.length - 1)).toBe(false);
-    expect(ClipboardLink.isLinkableUrl(null, SCHEMES, 10)).toBe(false);
+    expect(isLinkableUrl(url, SCHEMES, url.length)).toBe(true);
+    expect(isLinkableUrl(url, SCHEMES, url.length - 1)).toBe(false);
+    expect(isLinkableUrl(null, SCHEMES, 10)).toBe(false);
   });
 });
 
@@ -93,19 +96,19 @@ describe("AT-CL-03 toDestination: the user's string as a link destination (pure)
     // Why: An entity form is kept as typed (marked reads it, a known limit).
     ["https://example.com/?a=1&amp;b=2", "https://example.com/?a=1&amp;b=2"],
   ])("should turn %j into %j", (url, dest) => {
-    expect(ClipboardLink.toDestination(url)).toBe(dest);
+    expect(toDestination(url)).toBe(dest);
   });
 
   it("should make with linkOp an inline link to the destination, with the URL (trimmed) as the new text of a bare URL", () => {
-    const op = ClipboardLink.linkOp("  https://example.com/a(b  ", true);
+    const op = linkOp("  https://example.com/a(b  ", true);
     expect(op).toMatchObject({ kind: "link", url: "https://example.com/a(b", hasStrictEnds: true });
     expect(op.link).toMatchObject({ kind: "inline", href: "https://example.com/a(b", dest: "(<https://example.com/a(b>)" });
   });
 
   it("should write what passed the check, the checked (trimmed) string as the destination, unchanged", () => {
     for (const url of ["https://example.com/p?q=1#f", "mailto:a@example.com", "https://example.com/%7Ex"]) {
-      expect(ClipboardLink.isLinkableUrl(` ${url} `, SCHEMES, 2048)).toBe(true);
-      expect(ClipboardLink.linkOp(` ${url} `).link.href).toBe(url);
+      expect(isLinkableUrl(` ${url} `, SCHEMES, 2048)).toBe(true);
+      expect(linkOp(` ${url} `).link.href).toBe(url);
     }
   });
 });

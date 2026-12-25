@@ -2,6 +2,8 @@
 // Summary: The buttons ([data-help-lang]) shall choose which body of the help (.help-body[lang], English or Japanese) is shown.
 // Why: The first language follows the browser's language, and the choice is kept in this object only (memory), never stored, so a reload starts over.
 
+import { initialLanguage } from "../helpLanguage.ts";
+
 export const HELP_LANGUAGES: ("en" | "ja")[] = ["en", "ja"];
 
 export default class HelpLanguageSwitch {
@@ -28,13 +30,7 @@ export default class HelpLanguageSwitch {
       buttons[0].addEventListener("click", () => this.setLanguage(lang));
     }
     this._language = null;
-    this.setLanguage(HelpLanguageSwitch.initialLanguage(browserLanguage));
-  }
-
-  /** @purity pure */
-  static initialLanguage(browserLanguage: string): "en" | "ja" {
-    const tag = String(browserLanguage ?? "").toLowerCase();
-    return tag === "ja" || tag.startsWith("ja-") ? "ja" : "en";
+    this.setLanguage(initialLanguage(browserLanguage));
   }
 
   /** @purity semi-pure-immutable */

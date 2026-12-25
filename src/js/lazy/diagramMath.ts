@@ -10,7 +10,6 @@ import { FILLERS, FORMULA_DELIMITER, MARK, markFormulas, markOf, withSources } f
 import { layOutFormula, workBudget } from "../formulaLayout.ts";
 import { readGlyphs } from "../glyphFont.ts";
 import { drawMarkedLabels } from "./markedLabels.ts";
-import { pictureTooLong } from "./mermaidLimits.ts";
 import type { HookContext } from "@mermaid-js/core";
 import type { SvgTree } from "@mermaid-js/core/svg";
 import type { InlineBox, InlinePairProvider, InlinePatternProvider, SvgFragment } from "@mermaid-js/core/text";
@@ -19,8 +18,9 @@ import type { MarkedFormula } from "../diagramFormulaMarks.ts";
 import type { FormulaPort } from "../libraryPorts.ts";
 import type { FormulaShapes, Shape, SpendWork } from "../formulaLayout.ts";
 import type { Glyph } from "../glyphFont.ts";
-import type { Step } from "../formulaPath.ts";
 import type { LabelRoom } from "./markedLabels.ts";
+import { pictureTooLong } from "./mermaidSizes.ts";
+import type { Step } from "../outlineShapes.ts";
 
 /**
  * Spec: INV-135 (9).

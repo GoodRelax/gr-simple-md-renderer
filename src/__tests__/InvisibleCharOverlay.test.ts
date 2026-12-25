@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import InvisibleCharOverlay from "../js/classes/InvisibleCharOverlay.ts";
+import { segments } from "../js/overlaySegments.ts";
 
 // Spec: INV-70.
 
@@ -10,7 +11,7 @@ const MARKED = ["\u00a0", "\u2007", "\u202f", "\u200b", "\u200c", "\u2060", "\uf
 
 describe("AT-ICO segments (pure)", () => {
   it.each(MARKED.map((ch) => [(ch.codePointAt(0) as number).toString(16), ch]))("AT-ICO-01 should mark U+%s", (_hex, ch) => {
-    expect(InvisibleCharOverlay.segments(`a${ch}b`, [])).toEqual([
+    expect(segments(`a${ch}b`, [])).toEqual([
       { text: "a", mark: false },
       { text: ch, mark: true },
       { text: "b", mark: false },
@@ -19,11 +20,11 @@ describe("AT-ICO segments (pure)", () => {
 
   it("AT-ICO-02 should not mark ZWJ and variation selectors (emoji stay whole)", () => {
     const text = "\ud83d\udc68\u200d\ud83d\udc69 \u2764\ufe0f";
-    expect(InvisibleCharOverlay.segments(text, [])).toEqual([{ text, mark: false }]);
+    expect(segments(text, [])).toEqual([{ text, mark: false }]);
   });
 
   it("AT-ICO-03 should mark line end spaces (two or more) only on the flagged lines", () => {
-    expect(InvisibleCharOverlay.segments("abc   \ndef  \ng ", [true, false, true])).toEqual([
+    expect(segments("abc   \ndef  \ng ", [true, false, true])).toEqual([
       { text: "abc", mark: false },
       { text: "   ", mark: true },
       { text: "\ndef  \ng ", mark: false },
@@ -31,7 +32,7 @@ describe("AT-ICO segments (pure)", () => {
   });
 
   it("AT-ICO-04 should put marked characters next to each other into one segment", () => {
-    expect(InvisibleCharOverlay.segments("\u00a0\u200b", [])).toEqual([{ text: "\u00a0\u200b", mark: true }]);
+    expect(segments("\u00a0\u200b", [])).toEqual([{ text: "\u00a0\u200b", mark: true }]);
   });
 });
 
@@ -354,7 +355,7 @@ describe("AT-ICO a long run of spaces inside a line (linear line-end-space searc
   it("AT-ICO-20 should not mark 100,000 spaces inside a flagged line and should mark its end spaces in segments, within 1,000 ms", () => {
     const run = " ".repeat(100000);
     const t0 = performance.now();
-    const parts = InvisibleCharOverlay.segments(`a${run}x  `, [true]);
+    const parts = segments(`a${run}x  `, [true]);
     const ms = performance.now() - t0;
     expect(parts).toEqual([
       { text: `a${run}x`, mark: false },
@@ -379,7 +380,7 @@ const ICO22_ZWJ = "\u200d";
 const ICO22_FAMILY = ICO22_MAN + ICO22_ZWJ + ICO22_WOMAN + ICO22_ZWJ + ICO22_GIRL;
 
 describe("AT-ICO-22 INV-70 (AQ10), INV-101 (2) (b): tag and direction characters are marked in the editor and the cell; a flag's tags are not", () => {
-  const marked = (text: string) => InvisibleCharOverlay.segments(text).filter((p) => p.mark).map((p) => p.text);
+  const marked = (text: string) => segments(text).filter((p) => p.mark).map((p) => p.text);
 
   it("should mark the direction characters", () => {
     for (const ch of ["\u202a", "\u202b", "\u202c", "\u202d", "\u202e", "\u2066", "\u2067", "\u2068", "\u2069", "\u200e", "\u200f"]) {
@@ -397,7 +398,7 @@ describe("AT-ICO-22 INV-70 (AQ10), INV-101 (2) (b): tag and direction characters
     for (const flag of [ICO22_ENGLAND, ICO22_SCOTLAND, ICO22_WALES]) expect(marked(`a${flag}b`)).toEqual([]);
     expect(marked(`${ICO22_ENGLAND}${ICO22_tags("x")}`)).toEqual([ICO22_tags("x")]);
     expect(marked(`${ICO22_BLACK_FLAG}${ICO22_tags("usca")}${ICO22_CANCEL}`)).toEqual([ICO22_tags("usca") + ICO22_CANCEL]);
-    const parts = InvisibleCharOverlay.segments(`a${ICO22_ENGLAND}b`);
+    const parts = segments(`a${ICO22_ENGLAND}b`);
     expect(parts.map((p) => p.text).join("")).toBe(`a${ICO22_ENGLAND}b`); // Why: Nothing is lost.
   });
 

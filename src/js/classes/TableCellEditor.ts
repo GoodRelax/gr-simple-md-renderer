@@ -3,11 +3,9 @@ import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
 import { endOfRun, startOfRun, walkWhile } from "../ranges.ts";
 import { trimTrailingRun } from "../textTransforms.ts";
-import { isCellBelowKey, isImeKey, shortcutLetter } from "../utils.ts";
 import ClipboardLink from "./ClipboardLink.ts";
 import BlockCaretMap from "./BlockCaretMap.ts";
 import InlineRuns from "./InlineRuns.ts";
-import InvisibleCharOverlay from "./InvisibleCharOverlay.ts";
 import MarkdownTable from "./MarkdownTable.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
 import type { InlineContext, InlineEdit, InlineLink, InlineNode, InlineOp, InlineRun } from "./InlineRuns.ts";
@@ -17,6 +15,13 @@ import type EventTurn from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
+import type { TableOperation } from "../tableOperations.ts";
+import { cellPositionAfterOperation } from "../tableOperations.ts";
+import { HTML_COMMENT, hasOnlyFormatElements } from "../cellFormats.ts";
+import { isLinkableUrl, isSameHref } from "../linkAddresses.ts";
+import { segments } from "../overlaySegments.ts";
+import { isCellBelowKey, isImeKey, shortcutLetter } from "../keyInput.ts";
+import { linkOp } from "./InlineRuns.ts";
 
 // Spec: INV-63, INV-64.
 // Summary: A cell shall take only these input types, while a line break goes in through INV-64 and a paste through the paste event.
@@ -37,10 +42,6 @@ const ALLOWED_INPUT_TYPES = new Set([
 
 // Why: A footnote reference (GFM) is not read by marked, so it would be text and a WYSIWYG cell would write it escaped (owner ruling 2026-10-22, X02).
 const FOOTNOTE_REFERENCE = /(?:^|[^\\])(?:\\\\)*\[\^[^\]\s]+\]/;
-// Why: DOMPurify drops an HTML comment, so the cell's HTML still matches and a WYSIWYG cell would lose the comment when written (review CR-2).
-const HTML_COMMENT = "<!--";
-// Why: These are the elements, with the attributes each may have, that a cell may be written with to open as rendered in another nesting (X02); any other (a title on strong, a class) would be lost (CR-3).
-const FORMAT_ATTRIBUTES: ReadonlyMap<string, readonly string[]> = new Map([["strong", []], ["b", []], ["em", []], ["i", []], ["br", []], ["a", ["href", "title"]], ["span", ["style"]]]);
 // Summary: The pattern shall match in the HTML of a cell a tag with one attribute at most, or a link with a title as marked writes it.
 // Why: Of two attributes of one name the browser keeps the first only.
 const CELL_TAG = /<(\/?)([a-z]+)(?:\s+[^\s"'<>=]+=(?:"[^"]*"|'[^']*'|[^\s"'<>]+)|\shref="[^"]*"\stitle="[^"]*")?\s*\/?>/gi;
@@ -69,8 +70,6 @@ type TableCellState = {
   /** Summary: The field shall be true from the first input that deletes or replaces text. */
   isTextRemoved: boolean;
 };
-
-export type TableOperation = { kind: string; value?: string | null };
 
 type TableReplacePlan = ReturnType<RendererOrchestrator["planTableReplace"]>;
 
@@ -529,7 +528,7 @@ export default class TableCellEditor {
       this.renderer.applyImageGate(table);
       this.renderer.markHiddenChars?.(table); // Spec: INV-101 (4).
     });
-    return from ? TableCellEditor.cellPositionAfterOperation(op, from) : null;
+    return from ? cellPositionAfterOperation(op, from) : null;
   }
 
   /**
@@ -619,25 +618,6 @@ export default class TableCellEditor {
       if (row >= 0 && table.rows[row]?.cells[(el as HTMLTableCellElement).cellIndex] === el) return { row, col: (el as HTMLTableCellElement).cellIndex };
     }
     return null;
-  }
-
-  /**
-   * Spec: INV-65.
-   * @purity pure
-   */
-  static cellPositionAfterOperation(op: TableOperation, at: { row: number; col: number }): { row: number; col: number } {
-    switch (op.kind) {
-      case "insertRow":
-        return { row: at.row + 1, col: at.col };
-      case "deleteRow":
-        return { row: at.row - 1, col: at.col };
-      case "insertColumn":
-        return { row: at.row, col: at.col + 1 };
-      case "deleteColumn":
-        return { row: at.row, col: Math.max(at.col - 1, 0) };
-      default:
-        return { row: at.row, col: at.col };
-    }
   }
 
   // Section: formats (INV-66 / 67)
@@ -735,7 +715,7 @@ export default class TableCellEditor {
   pasteLink(url: string, label: string | null): boolean {
     const range = this._selectionOffsets();
     if (!range) return false;
-    const op = ClipboardLink.linkOp(url);
+    const op = linkOp(url);
     if (range.start !== range.end) return this.applyFormat(op);
     // Summary: The method shall try the texts in order: the clipboard's link text, then the URL when that text cannot go in as written.
     const texts = label && label !== op.url ? [label, op.url] : [op.url];
@@ -813,7 +793,7 @@ export default class TableCellEditor {
     const [written, rewritten] = [raw, normalForm].map((text) => this.renderer.uncleanedInlineHtml(text, links));
     if (written === null || rewritten === null) return null;
     if (!TableCellEditor._hasOnlyFormatTags(written)) return null;
-    const isWrittenBackAlike = this._normalizedHtml(written) === this._normalizedHtml(rewritten) || (TableCellEditor._hasOnlyFormatElements(written) && this._hasSameFormats(tree, runs, this.renderer.inlineHtml(normalForm, links, this._session?.blockId), linkInfo));
+    const isWrittenBackAlike = this._normalizedHtml(written) === this._normalizedHtml(rewritten) || (hasOnlyFormatElements(written) && this._hasSameFormats(tree, runs, this.renderer.inlineHtml(normalForm, links, this._session?.blockId), linkInfo));
     if (!isWrittenBackAlike) return null;
     return { nodes: [...holder.childNodes], links: map, linkInfo };
   }
@@ -834,22 +814,6 @@ export default class TableCellEditor {
     if (!this._hasOnlyAllowedFormats(drawn, linkInfo)) return false;
     const again = InlineRuns.fromNodes(drawn, linkInfo, this._colors());
     return JSON.stringify(InlineRuns.signature(again)) === JSON.stringify(InlineRuns.signature(runs));
-  }
-
-  /**
-   * Summary: The method shall tell whether the HTML of a cell before its cleaning holds nothing but texts and the elements of the formats, with the attributes that the normal form keeps.
-   * Why: A tag such as <?x> or <!x> is a comment for the browser.
-   * @purity pure
-   */
-  static _hasOnlyFormatElements(html: string): boolean {
-    const template = document.createElement("template");
-    template.innerHTML = html;
-    if (template.innerHTML.includes(HTML_COMMENT)) return false;
-    /** @purity pure */
-    return [...template.content.querySelectorAll("*")].every((el) => {
-      const allowed = FORMAT_ATTRIBUTES.get(el.localName);
-      return allowed !== undefined && el.getAttributeNames().every((name) => allowed.includes(name));
-    });
   }
 
   /**
@@ -1280,8 +1244,8 @@ export default class TableCellEditor {
     const url = ClipboardLink.urlFromPasteEvent(e, options);
     if (!url) return false;
     const shown = (this._cell as TableCellState).kind === "wysiwyg" ? this._runs().map((r) => r.text).join("") : this._rawText();
-    if (ClipboardLink.isLinkableUrl(shown.slice(range.start, range.end), options.schemes, options.maxLength)) return false;
-    return this.applyFormat(ClipboardLink.linkOp(url, true));
+    if (isLinkableUrl(shown.slice(range.start, range.end), options.schemes, options.maxLength)) return false;
+    return this.applyFormat(linkOp(url, true));
   }
 
   /**
@@ -1367,7 +1331,7 @@ export default class TableCellEditor {
     const texts: Text[] = [];
     for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!this._marks.has(n.parentNode as Element)) texts.push(n as Text);
     for (const text of texts) {
-      const parts = InvisibleCharOverlay.segments(text.data);
+      const parts = segments(text.data);
       if (!parts.some((p) => p.mark)) continue;
       /** @purity non-pure */
       const nodes = parts.map((p) => {
@@ -1394,7 +1358,7 @@ export default class TableCellEditor {
   _hasStaleMarks(root: Node): boolean {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      const parts = InvisibleCharOverlay.segments((n as Text).data);
+      const parts = segments((n as Text).data);
       const inMark = this._marks.has(n.parentNode as Element);
       if (inMark ? parts.some((p) => !p.mark) : parts.some((p) => p.mark)) return true;
     }
@@ -1568,24 +1532,11 @@ export default class TableCellEditor {
     for (const a of anchors) {
       const next = order.at(map.size); // Why: Each a element in the map took one link.
       if (!next) break;
-      if (!byPosition && !TableCellEditor._isSameHref(a.getAttribute("href"), next.href)) continue;
+      if (!byPosition && !isSameHref(a.getAttribute("href"), next.href)) continue;
       const index = cell.linkInfo.indexOf(next);
       map.set(a, index < 0 ? cell.linkInfo.push(next) - 1 : index);
     }
     cell.links = map;
-  }
-
-  /**
-   * Why: marked writes the href URI-encoded, so the attribute is compared with the encoded href too.
-   * @purity pure
-   */
-  static _isSameHref(attribute: string | null, href: string): boolean {
-    if (attribute === href) return true;
-    try {
-      return attribute === encodeURI(href).replace(/%25/g, "%");
-    } catch {
-      return false;
-    }
   }
 
   /** @purity non-pure */
@@ -1637,7 +1588,7 @@ export default class TableCellEditor {
       isLinkableUrl: (text: string): boolean => {
         // Spec: INV-69.
         // Why: isLinkableUrl takes no white space, control or invisible character inside, and the text is written as it is, so none around it either.
-        if (text !== text.trim() || !ClipboardLink.isLinkableUrl(text, CONFIG.edit.linkSchemes, CONFIG.edit.maxPastedUrlLength)) return false;
+        if (text !== text.trim() || !isLinkableUrl(text, CONFIG.edit.linkSchemes, CONFIG.edit.maxPastedUrlLength)) return false;
         const bare = lexInline(text);
         const angle = lexInline(`<${text}>`);
         return bare.length === 1 && bare[0].type === "link" && bare[0].raw === text && angle.length === 1 && angle[0].type === "link";

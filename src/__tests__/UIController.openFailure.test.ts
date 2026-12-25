@@ -32,7 +32,7 @@ import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
-import type { BlockEditTarget } from "../js/classes/BlockEditController.ts";
+import type { BlockEditTarget } from "../js/blockEditTargets.ts";
 
 // Spec: INV-55, INV-21, 5.14.11.
 // Why: A drop or a Reload that threw halfway left the old text with the new file, and the next Save wrote the one into the other (RVF-97).

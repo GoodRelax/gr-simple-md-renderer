@@ -1,94 +1,12 @@
 import { CONFIG } from "../config.ts";
-import { canCssValueFetch } from "../cssFetch.ts";
 import { markSrcsetForReload, markUrlForReload } from "../imageReloadMark.ts";
-import { srcsetCandidates } from "../srcset.ts";
-import { trimUrlWhitespace } from "../urlEnds.ts";
 import { SVG_NAMESPACE, attributeBeforeCleaning } from "../utils.ts";
-
-// Spec: INV-19.
-// Why: Only these schemes are guaranteed not to touch the network, so a local URL starts with data: or blob: after trimUrlWhitespace (the characters URL parsing strips).
-// Why: Everything else is external (http(s), protocol-relative "//host", and
-// relative paths), because the document is pasted or dropped, so a relative path
-// would resolve against the host serving this app, which is a request the author
-// of the .md controls.
-// Why: URL parsing strips only C0 controls and SPACE, so a candidate that starts with U+00A0 or U+3000 is a relative URL.
-const LOCAL_URL = /^(?:data|blob):/i;
+import { FETCHING_ATTRS, CSS_ATTRS, HREFS, isLocalUrl, srcsetUrls, approximateSrcsetUrls, isLocalSrcset, canAttributeFetch } from "../attributeFetches.ts";
 
 const PENDING_SRC = "data-external-src";
 const PENDING_SRCSET = "data-external-srcset";
 const PLACEHOLDER_CLASS = "external-image-placeholder";
-
-// Why: DOMPurify keeps these attributes (other than <img src/srcset>) by default, and they make the browser fetch a URL as soon as the element is rendered (<video src/poster>, <audio src>, <source src/srcset>, <track src>, <input type=image src>, <table background>).
-// Why: They are removed for good rather than gated, because they are rare in
-// Markdown, have no natural placeholder, and media is blocked by the CSP anyway
-// (no media-src).
-const FETCHING_ATTRS = ["src", "srcset", "poster", "background"];
-
-// Why: The browser parses these attributes as CSS, where url(...) or image-set(...) can fetch a remote resource, so only same-document fragments (url(#id)) and raster images in a data: URL survive (cssFetch.ts).
-const CSS_ATTRS = [
-  "style",
-  "fill",
-  "stroke",
-  "filter",
-  "mask",
-  "clip-path",
-  "marker-start",
-  "marker-mid",
-  "marker-end",
-  "cursor",
-];
-const HREFS = ["href", "xlink:href"];
 const GATED_ATTRS = [...FETCHING_ATTRS, ...HREFS, ...CSS_ATTRS];
-
-/** @purity pure */
-function isLocalUrl(value: string) {
-  return LOCAL_URL.test(trimUrlWhitespace(value));
-}
-
-/**
- * Spec: INV-19, INV-110 (4).
- * @purity pure
- */
-function srcsetUrls(srcset: string): string[] {
-  return srcsetCandidates(srcset).map((candidate) => candidate.url);
-}
-
-/**
- * Spec: INV-19.
- * Why: A second reading keeps an external URL held even where srcsetUrls and the browser's parser disagree
- * @purity pure
- */
-function approximateSrcsetUrls(srcset: string): string[] {
-  return srcset
-    .split(/,\s*/)
-    .map((candidate) => candidate.trim().split(/\s+/)[0])
-    .filter(Boolean);
-}
-
-/**
- * Spec: INV-19, INV-110 (4).
- * @purity pure
- */
-function isLocalSrcset(srcset: string): boolean {
-  return srcsetUrls(srcset).every(isLocalUrl) && approximateSrcsetUrls(srcset).every(isLocalUrl);
-}
-
-/**
- * Spec: INV-19.
- * Summary: The function shall tell whether an attribute (a lowercase name) with this value can make the browser fetch something.
- * Why: SVG elements such as <image> and <feImage> load their href, while links (<a>) only navigate. An element that takes its definition from an href opens a data: URL as a document of its own, which can fetch, so a data: URL stays in <image> only, where it is a picture.
- * @purity pure
- */
-function canAttributeFetch(node: Element, name: string, value: string): boolean {
-  if (FETCHING_ATTRS.includes(name)) return name === "srcset" ? !isLocalSrcset(value) : !isLocalUrl(value);
-  if (HREFS.includes(name)) {
-    const tag = node.nodeName.toLowerCase();
-    const isOnlyFollowed = node.namespaceURI !== SVG_NAMESPACE || tag === "a" || trimUrlWhitespace(value).startsWith("#");
-    if (isOnlyFollowed) return false;
-    return tag !== "image" || !isLocalUrl(value);
-  }
-  return CSS_ATTRS.includes(name) && canCssValueFetch(value);
-}
 
 /**
  * @returns host name for display, or the raw value if unparsable

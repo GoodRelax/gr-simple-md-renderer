@@ -127,3 +127,10 @@ export function replaceAll(text: string, pattern: RegExp, replacement: string): 
   });
   return { text: replaced, count };
 }
+
+export type FindConditions = { query: string; isRegex: boolean; matchesCase: boolean };
+
+/** @purity pure */
+export function isSameSearch(a: FindConditions, b: FindConditions): boolean {
+  return a.query === b.query && a.isRegex === b.isRegex && a.matchesCase === b.matchesCase;
+}

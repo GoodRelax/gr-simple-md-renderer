@@ -1,10 +1,11 @@
 import { CONFIG } from "../config.ts";
 import { firstInOrder, indexRange } from "../ranges.ts";
-import { nextFrame, isTypingTarget, isBeyondDragThreshold } from "../utils.ts";
+import { nextFrame, isTypingTarget } from "../utils.ts";
 import { placementNearLine } from "../floatingPlacement.ts";
 import { forwardWheel } from "../wheelForwarding.ts";
 import type EventTurn from "./EventTurn.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
+import { isDragFrom } from "../pointerInput.ts";
 
 const RANGE_MESSAGES = CONFIG.messages.blockRange;
 
@@ -197,14 +198,6 @@ export default class BlockRangeSelection {
     whole.setEnd(tail.endContainer, tail.endOffset);
     if (!whole.intersectsNode(this.preview)) return null;
     return { start: { node: head.startContainer, offset: head.startOffset }, end: { node: tail.endContainer, offset: tail.endOffset } };
-  }
-
-  /**
-   * Summary: The method shall tell whether the press became a drag: the point is past the threshold, or an earlier move was (BlockEditController looks at the release only).
-   * @purity pure
-   */
-  _isDragFrom(press: { x: number; y: number; isDrag: boolean }, point: { clientX: number; clientY: number }): boolean {
-    return press.isDrag || isBeyondDragThreshold(press, { x: point.clientX, y: point.clientY });
   }
 
   /** @purity semi-pure-mutable */
@@ -545,7 +538,7 @@ export default class BlockRangeSelection {
     this._mousePress = null;
     const isEndOfSelecting = press && e.button === 0 && this.host.canSelect();
     if (!isEndOfSelecting) return;
-    if (this._isDragFrom(press, e) && this._readSelectionInPreview()) e.preventDefault();
+    if (isDragFrom(press, e) && this._readSelectionInPreview()) e.preventDefault();
   }
 
   /** @purity non-pure */
@@ -563,7 +556,7 @@ export default class BlockRangeSelection {
     const isReleaseMissed = this._isPointerHeld && e.pointerType === "mouse" && e.buttons === 0;
     if (isReleaseMissed) this._handlePointerUp();
     const press = this._mousePress;
-    const isDragging = press && e.pointerType === "mouse" && this._isDragFrom(press, e);
+    const isDragging = press && e.pointerType === "mouse" && isDragFrom(press, e);
     if (isDragging) press.isDrag = true;
   }
 

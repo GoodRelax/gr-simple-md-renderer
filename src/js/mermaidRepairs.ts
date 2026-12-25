@@ -3,8 +3,8 @@
 
 import { LimitError } from "@mermaid-js/core/limits";
 import { limitedFont } from "./paintLimits.ts";
-import { mixedCodesOf } from "./ranges.ts";
 import { rareLetters } from "./rareScripts.ts";
+import { digestOf } from "./textDigest.ts";
 
 const LONGEST_ID = 1000;
 const HEAD = 850;
@@ -14,17 +14,6 @@ const HALF_RIGHT = /^[\udc00-\udfff]/;
 
 // Summary: The object shall keep the last long id and its short one, because mermaid asks for the name of a class again for each of its members.
 const last = { id: "", short: "" };
-
-/**
- * Summary: The function shall return 53 bits that nearly always differ for two texts (the hash "cyrb53", in the public domain).
- * @purity pure
- */
-function digestOf(text: string): string {
-  let [a, b] = mixedCodesOf(text);
-  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
-  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
-}
 
 /**
  * Summary: The function shall return an id of a part as it is, or for a long one its two ends with its length and a digest of all of it between them.

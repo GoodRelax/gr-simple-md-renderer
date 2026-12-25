@@ -5,7 +5,7 @@
 // Why: The module imports only pure helpers and reads no global state, so reading the rendered text and measuring it
 // on screen stay in BlockCaretMap.
 
-import { countBefore, firstIndexIn, forEachIndex, walkWhile } from "./ranges.ts";
+import { countBefore, firstIndexIn, forEachIndex, walkWhile, lastIndexIn } from "./ranges.ts";
 
 // Summary: The constant shall hold how far past the last match a rendered character is looked for.
 const SEARCH_WINDOW = 64;
@@ -189,4 +189,44 @@ function skipPrefix(source: string, at: number): number {
 function afterFence(source: string): number {
   const m = FENCE_LINE.exec(source);
   return m ? m[0].length : 0;
+}
+
+/**
+ * Summary: The function shall return the index of the character whose line is the caret's (see caretTextLineTopIn): the one before the caret when it is not whitespace, else the next non-whitespace one, else the last one, or -1 when there is none.
+ * @purity pure
+ */
+export function lineCharIn(value: string, offset: number): number {
+  if (offset > 0 && !isSpace(value.charCodeAt(offset - 1))) return offset - 1;
+  const next = nextCharIn(value, offset);
+  return next >= 0 ? next : lastCharIn(value, 0, offset);
+}
+
+/**
+ * @purity pure
+ * @returns the index of the first character from start on that is not whitespace, or -1
+ */
+export function nextCharIn(text: string, start: number, end: number = text.length): number {
+  const at = firstIndexIn(start, end, (index) => !isSpace(text.charCodeAt(index)));
+  return at < end ? at : -1;
+}
+
+/**
+ * @purity pure
+ * @returns the index of the last character of [start, end) that is not whitespace, or -1
+ */
+export function lastCharIn(text: string, start: number, end: number): number {
+  const at = lastIndexIn(start, end, (index) => !isSpace(text.charCodeAt(index)));
+  return at >= start ? at : -1;
+}
+
+/**
+ * Summary: The function shall return the index of a character on the caret's own line: the one before the caret when it is not whitespace, else the next non-whitespace one before the line feed, else the last one after the line feed before the caret, or -1 when the line is blank.
+ * @purity pure
+ */
+export function ownLineCharIn(value: string, offset: number): number {
+  if (offset > 0 && !isSpace(value.charCodeAt(offset - 1))) return offset - 1;
+  const lineStart = offset > 0 ? value.lastIndexOf("\n", offset - 1) + 1 : 0;
+  const lineFeed = value.indexOf("\n", offset);
+  const next = nextCharIn(value, offset, lineFeed < 0 ? value.length : lineFeed);
+  return next >= 0 ? next : lastCharIn(value, lineStart, offset);
 }

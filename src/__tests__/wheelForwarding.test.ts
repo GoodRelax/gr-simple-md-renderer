@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { WHEEL_LINE_PX, wheelScrollDelta, forwardWheel } from "../js/wheelForwarding.ts";
+import { forwardWheel } from "../js/wheelForwarding.ts";
+import { WHEEL_LINE_PX, wheelScrollDelta } from "../js/wheelTurns.ts";
 
 // Spec: INV-73, INV-74 (2).
 // Why: A wheel turn over an element on the body (the gap line, the block range bar) goes to the preview when it scrolls itself (owner ruling AQ8), and the gap line and the bar use this one helper (AT-RNG-54).

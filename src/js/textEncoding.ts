@@ -6,7 +6,7 @@ import { charCodesOf, firstInOrder, forEachCodePoint, indexRange, sameEndLength,
 /** Summary: The constant shall hold the encodings a file can be read and saved in, as WHATWG labels. */
 export const TEXT_ENCODINGS = ["utf-8", "shift_jis", "euc-jp", "windows-1252", "utf-16le", "utf-16be"];
 
-const BOMS = {
+export const BOMS = {
   "utf-8": [0xef, 0xbb, 0xbf],
   "utf-16le": [0xff, 0xfe],
   "utf-16be": [0xfe, 0xff],
@@ -54,9 +54,9 @@ const CONTROL_FROM_BYTE = /[\u0080-\u009f]/;
 
 /** Summary: The constant shall hold the encodings that are written through a reverse table. */
 const TABLE_ENCODINGS = ["shift_jis", "euc-jp", "windows-1252"] as const;
-type TableEncoding = (typeof TABLE_ENCODINGS)[number];
+export type TableEncoding = (typeof TABLE_ENCODINGS)[number];
 /** @purity pure */
-const hasTable = (encoding: string): encoding is TableEncoding => (TABLE_ENCODINGS as readonly string[]).includes(encoding);
+export const hasTable = (encoding: string): encoding is TableEncoding => (TABLE_ENCODINGS as readonly string[]).includes(encoding);
 
 /** @purity pure */
 const isJapanese = (encoding: string) => encoding === "shift_jis" || encoding === "euc-jp";
@@ -221,11 +221,7 @@ export function decodeAs(bytes: Uint8Array, encoding: string): string {
 
 // Section: Reverse tables (Shift_JIS, EUC-JP, Windows-1252)
 
-const NOT_ENCODABLE = -1;
-
-// Summary: Each list shall be filled once per encoding on the first save in it, holding at the index of a code point its bytes (one byte as its value, two bytes as (lead << 8) | trail) or NOT_ENCODABLE.
-// Why: A save looks up every character, and 1,000,000 places in a list take about 1 ms, where as many keys in a Map take about 6 ms (measured 2026-12-23).
-const byteLists: Map<string, Int32Array> = new Map();
+export const NOT_ENCODABLE = -1;
 
 /**
  * Summary: The function shall return the one code point a byte sequence decodes to, or -1 for an error, U+FFFD or more than one code point.
@@ -282,19 +278,6 @@ export function buildReverseTable(encoding: TableEncoding): Map<number, number> 
 }
 
 /**
- * Why: The list is built on the first call and kept in the module, so its entries (about 7,000 for a Japanese one) are not built again.
- * @purity non-pure
- */
-function bytesByCodePoint(encoding: TableEncoding): Int32Array {
-  const known = byteLists.get(encoding);
-  if (known) return known;
-  const list = new Int32Array(0x10000).fill(NOT_ENCODABLE);
-  for (const [codePoint, bytes] of buildReverseTable(encoding)) list[codePoint] = bytes;
-  byteLists.set(encoding, list);
-  return list;
-}
-
-/**
  * Why: A CRLF ends its line at the LF, so a CR counts only when no LF follows.
  * @purity pure
  */
@@ -307,7 +290,7 @@ function isLineEndAt(text: string, i: number): boolean {
  * Summary: The function shall list the lines (1-based, split on CRLF, LF or CR) that hold a code point the encoding lacks, and the bytes are then not used.
  * @purity pure
  */
-function encodeWithList(text: string, list: Int32Array): { bytes: Uint8Array; unencodableLines: number[] } {
+export function encodeWithList(text: string, list: Int32Array): { bytes: Uint8Array; unencodableLines: number[] } {
   const out = new Uint8Array(text.length * 2);
   const unencodableLines: number[] = [];
   let n = 0;
@@ -344,7 +327,7 @@ export function loneSurrogateLines(text: string): number[] {
 }
 
 /** @purity pure */
-function encodeUtf16(text: string, littleEndian: boolean, hasBom: boolean): Uint8Array {
+export function encodeUtf16(text: string, littleEndian: boolean, hasBom: boolean): Uint8Array {
   const mark = hasBom ? (littleEndian ? BOMS["utf-16le"] : BOMS["utf-16be"]) : [];
   const codes = charCodesOf(text);
   // Why: Every machine that a supported browser runs on keeps the low byte first, so only the other order needs a swap.
@@ -353,31 +336,6 @@ function encodeUtf16(text: string, littleEndian: boolean, hasBom: boolean): Uint
   out.set(mark);
   out.set(new Uint8Array(ordered.buffer), mark.length);
   return out;
-}
-
-/**
- * Summary: text shall be final (line endings applied), and hasBom counts for utf-8 and utf-16* only.
- * Summary: When a line holds a character the encoding cannot write, the function shall return empty bytes (the caller does not save) and list those lines in unencodableLines, 1-based, as in the LF text.
- * Why: The reverse table of an encoding is built once and kept in the module; the result depends on the arguments only.
- * @purity semi-pure-immutable
- * @param encoding - one of TEXT_ENCODINGS
- */
-export function encodeText(text: string, encoding: string, hasBom: boolean): { bytes: Uint8Array; unencodableLines: number[] } {
-  if (hasTable(encoding)) {
-    const result = encodeWithList(text, bytesByCodePoint(encoding));
-    return result.unencodableLines.length > 0 ? { bytes: new Uint8Array(0), unencodableLines: result.unencodableLines } : result;
-  }
-  const lone = loneSurrogateLines(text);
-  if (lone.length > 0) return { bytes: new Uint8Array(0), unencodableLines: lone };
-  if (encoding === "utf-16le" || encoding === "utf-16be") {
-    return { bytes: encodeUtf16(text, encoding === "utf-16le", hasBom), unencodableLines: [] };
-  }
-  const body = new TextEncoder().encode(text);
-  if (!hasBom) return { bytes: body, unencodableLines: [] };
-  const out = new Uint8Array(body.length + 3);
-  out.set(BOMS["utf-8"]);
-  out.set(body, 3);
-  return { bytes: out, unencodableLines: [] };
 }
 
 // Section: Line endings
@@ -449,4 +407,15 @@ export function applyLineEndings(
   });
   parts.pop(); // Why: No line ending follows the last line.
   return parts.join("");
+}
+
+/**
+ * Summary: The function shall return the bytes a save writes for a file text.
+ * Why: a writable stream writes a string as UTF-8 (lone surrogates as U+FFFD, as TextEncoder does), so these bytes are the bytes on the disk and the baseline of the next check.
+ * Spec: INV-111 (6).
+ * @purity pure
+ * @param fileText - the text written (wrapper, line ending and BOM restored)
+ */
+export function utf8BytesOf(fileText: string): Uint8Array {
+  return new TextEncoder().encode(fileText);
 }

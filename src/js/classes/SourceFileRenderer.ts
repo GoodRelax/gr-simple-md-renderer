@@ -2,7 +2,6 @@ import { EXT_TO_HLJS } from "../config.ts";
 import { markHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
 import { indexRange } from "../ranges.ts";
 import { errorNameForLog, escapeHtml, formatDateTime } from "../textTransforms.ts";
-import { textChange } from "./CodeEditHistory.ts";
 import type { CONFIG } from "../config.ts";
 import type { Library } from "../libraryNames.ts";
 import type { CodeColorizerPort } from "../libraryPorts.ts";
@@ -10,6 +9,8 @@ import type BackgroundTask from "./BackgroundTask.ts";
 import type { Outcome } from "./BackgroundTask.ts";
 import type { ColorResult, ColorTask } from "../backgroundTasks.ts";
 import type { CodeDrawingPort, CodeViewMeta } from "../renderingPorts.ts";
+import { textChange } from "../textChanges.ts";
+import { splitHighlightedLines } from "../highlightedLines.ts";
 
 /**
  * Summary: The function shall take the language from the extension, or from the whole name for Dockerfile and the like.
@@ -65,40 +66,6 @@ export function releaseCodeView(previewEl: HTMLElement, now: () => number = () =
     if (used > RELEASE_SLOWER_RATIO * msPerLine(!isFromEnd, RELEASE_SAMPLE_LINES)) isFromEnd = !isFromEnd;
   }
   body.remove();
-}
-
-const LINE_CUT = /<span[^>]*>|<\/span>|\n/g;
-
-/**
- * Spec: INV-86.
- * Summary: The function shall close at each line's end the spans still open and open again those open at its start, so one line can be shown or written alone.
- * @purity pure
- * @returns carried: the tags open at each line's start
- */
-export function splitHighlightedLines(html: string): { lines: string[]; carried: string[] } {
-  const lines = [];
-  const carried = [];
-  const open = [];
-  let opened = "";
-  let line = "";
-  let last = 0;
-  for (const cut of html.matchAll(LINE_CUT)) {
-    line += html.slice(last, cut.index);
-    last = cut.index + cut[0].length;
-    if (cut[0] === "\n") {
-      lines.push(line + "</span>".repeat(open.length));
-      carried.push(opened);
-      opened = open.join("");
-      line = opened;
-    } else {
-      if (cut[0] === "</span>") open.pop();
-      else open.push(cut[0]);
-      line += cut[0];
-    }
-  }
-  lines.push(line + html.slice(last) + "</span>".repeat(open.length));
-  carried.push(opened);
-  return { lines, carried };
 }
 
 /** Spec: INV-127. */

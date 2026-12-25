@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import CodeEditHistory, { textChange } from "../js/classes/CodeEditHistory.ts";
+import CodeEditHistory from "../js/classes/CodeEditHistory.ts";
 import { watchWholeTextWork } from "./helpers/wholeText.ts";
 import type { TextEdit } from "../js/classes/MarkdownTextOps.ts";
+import { textChange } from "../js/textChanges.ts";
 
 // Spec: INV-88.
 // Why: The clock is injected.

@@ -1,4 +1,5 @@
-import { isBeyondDragThreshold, isPointerlessClick } from "../utils.ts";
+import { isBeyondDragThreshold, isPointerlessClick } from "../pointerInput.ts";
+
 
 export default class DiagramPanController {
   declare preview: HTMLElement;

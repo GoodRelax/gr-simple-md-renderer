@@ -3,7 +3,6 @@ import MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import BlockDiff from "./BlockDiff.ts";
 import MarkdownTable from "./MarkdownTable.ts";
 import { attemptEach, throwFirst } from "../attemptEach.ts";
-import { firstIndexIn } from "../ranges.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import { cell, row } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
@@ -32,6 +31,7 @@ import type {
   Theme,
   ViewPort,
 } from "../renderingPorts.ts";
+import { isSameDocument } from "./MarkdownBlockModel.ts";
 
 type TablePlan = TableReplacePlan & { base: MarkdownBlockModel };
 export type CapturedAnchor = { offsetTop: number; line?: { offset: number; sourceOffset: number } };
@@ -1606,7 +1606,7 @@ export default class RendererOrchestrator implements LibraryHost {
     // Spec: INV-78.
     const userMoves = this.scrollManager.watchUserMoves();
     // Spec: INV-120.
-    const isSame = this._isSameDocument(this._renderedModel, model);
+    const isSame = isSameDocument(this._renderedModel, model);
     const kept = isSame ? this.scrollManager.captureBlockPlace() : this._shownBlockIn(model);
     const heights = isSame && kept ? this.mermaidRenderer.diagramHeights() : [];
     this._isFromElsewhere = false;
@@ -1665,20 +1665,6 @@ export default class RendererOrchestrator implements LibraryHost {
     const indexAfter = new Map(pairs.map(({ oldIndex, newIndex }) => [oldIndex, newIndex]));
     const place = shown.find(({ index }) => indexAfter.has(index));
     return place ? { ...place, index: indexAfter.get(place.index) as number, count: after.length } : null;
-  }
-
-  /**
-   * Spec: INV-120 (2).
-   * Summary: The method shall return true when both models have the same number of blocks and the text of at most one differs (the block an editor committed right before the redraw).
-   * @purity pure
-   */
-  _isSameDocument(before: MarkdownBlockModel | null, after: MarkdownBlockModel): boolean {
-    const old = before?.getBlocks() ?? [];
-    const blocks = after.getBlocks();
-    if (!before || old.length !== blocks.length) return false;
-    /** @purity pure */
-    const nextChange = (start: number) => firstIndexIn(start, blocks.length, (index) => blocks[index].raw !== old[index].raw);
-    return nextChange(nextChange(0) + 1) >= blocks.length;
   }
 
   /**

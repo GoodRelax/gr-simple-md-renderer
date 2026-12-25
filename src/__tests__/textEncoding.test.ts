@@ -1,19 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import {
-  TEXT_ENCODINGS,
-  detectBom,
-  decodeFileBytes,
-  decodeAs,
-  readAs,
-  textBeforeUnreadable,
-  buildReverseTable,
-  encodeText,
-  countLineEndings,
-  hasMixedLineEndings,
-  lineEndingsOf,
-  applyLineEndings,
-  majorityLineEnding,
-} from "../js/textEncoding.ts";
+import { TEXT_ENCODINGS, detectBom, decodeFileBytes, decodeAs, readAs, textBeforeUnreadable, buildReverseTable, countLineEndings, hasMixedLineEndings, lineEndingsOf, applyLineEndings, majorityLineEnding } from "../js/textEncoding.ts";
+import { encodeText } from "../js/textWriting.ts";
 
 // Spec: INV-89, INV-90.
 // Why: Non-ASCII text is written with \u escapes (NE-6, NE-15, NE-16, NE-24, NE-25).

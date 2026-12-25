@@ -3,11 +3,13 @@
 // Why: KaTeX has computed all heights; the style sheet only adds the widths of the letters, the spaces and how a list is aligned. Without the page nothing is measured, so a diagram is drawn at once and is the same everywhere.
 // Why: It knows only what KaTeX makes with "trust" off, so a link or an image in the tree is refused.
 
-import { mapSteps, placeInBox, readPath, rectangle, thickLine } from "./formulaPath.ts";
-import { indexRange } from "./ranges.ts";
+import { readPath } from "./formulaPath.ts";
 import type { FormulaNode } from "./libraryPorts.ts";
 import type { Glyph } from "./glyphFont.ts";
-import type { Step } from "./formulaPath.ts";
+import { mapSteps, placeInBox, rectangle } from "./outlineShapes.ts";
+import type { Step } from "./outlineShapes.ts";
+import type { Look, Paint, Box } from "./formulaParts.ts";
+import { em, classesOf, has, strokeSteps, frameLineOf, dashesOf, faceOf, contourSteps, htmlNodeOf, CENTER, FONTS, ALIGNS, widthsOf, lookIn, rowOf } from "./formulaParts.ts";
 
 /** Summary: The type shall be a drawn part of a formula, in em from its left end and its baseline (y down); one without a color takes the color of the label. */
 export type Shape = { kind: "outline"; color: string | null; steps: Step[] } | { kind: "text"; color: string | null; text: string; x: number; y: number; size: number };
@@ -18,19 +20,9 @@ export interface LetterSource {
   glyphs(face: string): ReadonlyMap<number, Glyph>;
   widthOf(text: string): number;
 }
-
-type Look = { size: number; family: string; isBold: boolean; isItalic: boolean; color: string | null; align: number };
-type Paint = (x: number, y: number, room: number) => void;
-/** Summary: The type shall be a laid out part: how wide it is by itself, whether it fills the room it gets (a bar, a root, a brace), and how to draw it at a place. */
-type Box = { width: number; isFilling: boolean; paint: Paint };
 type Sides = readonly [left: number, right: number];
 /** Summary: The type shall be a part of a list: its box, its spaces, what it leaves free of the list's width, and how far its baseline is below the list's. */
 type ListRow = { box: Box; align: number; left: number; right: number; cut: number; down: number };
-
-const LEFT = 0;
-const CENTER = 0.5;
-const RIGHT = 1;
-const SIZES = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.2, 1.44, 1.728, 2.074, 2.488];
 const MU = 1 / 18;
 const UNITS_PER_EM = 1000;
 const NEXT_LINE = { height: 0.9, depth: 0.3 }; // Why: A line of KaTeX's page is at least 1.2 em high.
@@ -38,11 +30,8 @@ const TAG_GAP = 2;
 const LABEL_GAP = 0.3;
 const LABEL_LINE_DEPTH = 0.25; // Why: The page counts "bottom" to the lower end of the label's line, which is this far under its letters.
 const STROKE_RULE = 0.08;
-const FRAME_RULE = 0.04;
-const ANGLE_RULE = 0.049;
 const EMPTY_DELIMITER = 0.12;
 const BOLD_MOVE = { x: 0.02, y: 0.01 };
-const MOST_DASHES = 200;
 
 /**
  * Spec: INV-135 (9).
@@ -74,54 +63,6 @@ export function workBudget(most: number, outer: SpendWork | null = null): SpendW
   };
 }
 
-/** Summary: The table shall hold what a class of KaTeX changes of the letters inside: the family, bold, italic. */
-const FONTS: Readonly<Record<string, Partial<Pick<Look, "family" | "isBold" | "isItalic">>>> = Object.freeze({
-  textbf: { isBold: true },
-  textit: { isItalic: true },
-  textrm: { family: "Main" },
-  textsf: { family: "SansSerif" },
-  texttt: { family: "Typewriter" },
-  mathnormal: { family: "Math", isItalic: true },
-  mathit: { family: "Main", isItalic: true },
-  mathrm: { isItalic: false },
-  mathbf: { family: "Main", isBold: true },
-  boldsymbol: { family: "Math", isBold: true, isItalic: true },
-  amsrm: { family: "AMS" },
-  mathbb: { family: "AMS" },
-  textbb: { family: "AMS" },
-  mathcal: { family: "Caligraphic" },
-  mathfrak: { family: "Fraktur" },
-  textfrak: { family: "Fraktur" },
-  mathboldfrak: { family: "Fraktur", isBold: true },
-  textboldfrak: { family: "Fraktur", isBold: true },
-  mathtt: { family: "Typewriter" },
-  mathscr: { family: "Script" },
-  textscr: { family: "Script" },
-  mathsf: { family: "SansSerif" },
-  mathboldsf: { family: "SansSerif", isBold: true },
-  textboldsf: { family: "SansSerif", isBold: true },
-  mathsfit: { family: "SansSerif", isItalic: true },
-  mathitsf: { family: "SansSerif", isItalic: true },
-  textitsf: { family: "SansSerif", isItalic: true },
-  mainrm: { family: "Main", isItalic: false },
-  "small-op": { family: "Size1" },
-  "large-op": { family: "Size2" },
-  "delim-size1": { family: "Size1" },
-  "delim-size4": { family: "Size4" },
-});
-
-const ALIGNS: Readonly<Record<string, number>> = Object.freeze({
-  msupsub: LEFT,
-  "svg-align": LEFT,
-  "col-align-l": LEFT,
-  mfrac: CENTER,
-  "op-limits": CENTER,
-  "katex-accent": CENTER,
-  "x-arrow": CENTER,
-  "col-align-c": CENTER,
-  "col-align-r": RIGHT,
-});
-
 /** Summary: The table shall hold the space, in em, that a class puts beside its part. */
 const SPACES: Readonly<Record<string, Sides>> = Object.freeze({
   "katex-root": [5 * MU, -10 * MU],
@@ -147,7 +88,6 @@ const LAPS: Readonly<Record<string, number>> = Object.freeze({ llap: 1, clap: 0.
 
 const LINES = ["frac-line", "overline-line", "underline-line", "katex-hline", "katex-hdashline"];
 const EMPTY = ["pstrut", "katex-strut", "vlist-s", "katex-fix", "eqn-num"]; // Why: The page counts the equations by itself; a formula of a diagram has no number.
-const FACES = ["Main-BoldItalic", "Main-Bold", "Main-Italic", "Math-BoldItalic", "Math-Italic", "SansSerif-Bold", "SansSerif-Italic", "Caligraphic-Bold", "Fraktur-Bold"];
 
 /**
  * Summary: The list shall hold the classes that the layout reads.
@@ -165,18 +105,6 @@ export const READ_CLASSES: readonly string[] = Object.freeze([
 const ignore = () => {};
 /** @purity pure */
 const emptyBox = (width: number): Box => ({ width, isFilling: false, paint: ignore });
-
-/** @purity pure */
-const em = (value: string | null = null) => (value?.endsWith("em") ? Number.parseFloat(value) : 0);
-
-/** @purity pure */
-const classesOf = ({ classes = [] }: FormulaNode) => classes;
-
-/** @purity pure */
-const has = (node: FormulaNode, name: string) => classesOf(node).includes(name);
-
-/** @purity pure */
-const widthsOf = (boxes: Box[]) => boxes.reduce((sum, { width }) => sum + width, 0);
 
 /** Summary: The class shall lay out one formula. */
 class Layout {
@@ -203,25 +131,6 @@ class Layout {
   }
 
   /**
-   * Summary: The method shall return the look inside a node.
-   * @purity pure
-   */
-  _lookIn(look: Look, node: FormulaNode): Look {
-    const classes = classesOf(node);
-    const next = { ...look, color: node.style?.["color"] ?? look.color };
-    for (const name of classes) {
-      Object.assign(next, FONTS[name]);
-      next.align = ALIGNS[name] ?? next.align;
-    }
-    const sizeAt = classes.map((name) => /^size(\d+)$/.exec(name)?.[1]).find(Boolean);
-    if (!sizeAt) return next;
-    if (classes.includes("delimsizing")) next.family = `Size${sizeAt}`;
-    const sizeBefore = classes.map((name) => /^reset-size(\d+)$/.exec(name)?.[1]).find(Boolean);
-    if (sizeBefore) next.size *= SIZES[Number(sizeAt) - 1] / SIZES[Number(sizeBefore) - 1];
-    return next;
-  }
-
-  /**
    * Summary: The method shall lay out a node with the space beside it and its move from its place.
    * Why: Every part is laid out here and drawn by the paint() made here, so the work of both is counted here.
    * @throws {Error} the node is a link or an image, or the work is over its limit
@@ -234,7 +143,7 @@ class Layout {
     const work = 1 + (node.text?.length ?? 0);
     this._spend(work);
     if (classesOf(node).some((name) => EMPTY.includes(name))) return emptyBox(0);
-    const look = this._lookIn(outer, node);
+    const look = lookIn(outer, node);
     const { size } = look;
     const inner = this._content(node, look);
     const [spaceLeft, spaceRight] = SPACES[classesOf(node).find((name) => SPACES[name]) ?? ""] ?? [0, 0];
@@ -271,7 +180,7 @@ class Layout {
     if (has(node, "nulldelimiter")) return emptyBox(EMPTY_DELIMITER * size);
     if (has(node, "arraycolsep")) return emptyBox(em(style["width"]) * size);
     if (has(node, "cd-vert-arrow")) return this._withSideLabels(children, look);
-    return this._placed(node, this._row(children.map((child) => this.layOut(child, look))));
+    return this._placed(node, rowOf(children.map((child) => this.layOut(child, look))));
   }
 
   /**
@@ -284,20 +193,6 @@ class Layout {
     if (lap) return { ...row, width: 0, paint: (x, y, room) => row.paint(x - row.width * LAPS[lap], y, room) };
     const isLooseAccent = has(node, "accent-body") && !has(node, "accent-full");
     return isLooseAccent ? { ...row, width: 0 } : row;
-  }
-
-  /** @purity pure */
-  _row(boxes: Box[]): Box {
-    if (boxes.length === 1) return boxes[0];
-    /** @purity non-pure */
-    const paint: Paint = (x, y, room) => {
-      let left = x;
-      for (const box of boxes) {
-        box.paint(left, y, room);
-        left += box.width;
-      }
-    };
-    return { width: widthsOf(boxes), isFilling: boxes.some(({ isFilling }) => isFilling), paint };
   }
 
   /**
@@ -316,7 +211,7 @@ class Layout {
       const paint: Paint = (x, y) => this._outline(color, mapSteps(stepsOf(glyph), (px, py) => [x + px * scale, y - py * scale]));
       return { width: glyph.width * scale, isFilling: false, paint: glyph.contours.length > 0 ? paint : ignore };
     };
-    return this._row(pieces.map(boxOf));
+    return rowOf(pieces.map(boxOf));
   }
 
   /**
@@ -344,10 +239,10 @@ class Layout {
   _listRow(part: FormulaNode, look: Look): ListRow {
     const { size } = look;
     const { style = {}, children: [bar, ...content] = [] } = part;
-    const own = this._lookIn(look, part);
+    const own = lookIn(look, part);
     const cut = /^calc\(100% - ([\d.]+)em\)$/.exec(style["width"] ?? "")?.[1];
     return {
-      box: this._row(content.map((child) => this.layOut(child, own))),
+      box: rowOf(content.map((child) => this.layOut(child, own))),
       align: own.align,
       left: em(style["marginLeft"]) * size,
       right: em(style["marginRight"]) * size,
@@ -440,10 +335,10 @@ class Layout {
   _withSideLabels(children: FormulaNode[], look: Look): Box {
     const isLabel = (node: FormulaNode) => has(node, "cd-label-left") || has(node, "cd-label-right");
     const arrows = children.filter((child) => !isLabel(child));
-    const arrow = this._row(arrows.map((child) => this.layOut(child, look)));
+    const arrow = rowOf(arrows.map((child) => this.layOut(child, look)));
     const below = (Math.max(0, ...arrows.map(({ depth = 0 }) => depth)) - LABEL_LINE_DEPTH) * look.size;
     const labels = children.filter(isLabel).map(/** @purity non-pure */ (child) => {
-      const { size } = this._lookIn(look, child);
+      const { size } = lookIn(look, child);
       const box = this.layOut(child, look);
       const gap = LABEL_GAP * size;
       return { box, x: arrow.width / 2 + (has(child, "cd-label-left") ? -gap - box.width : gap), down: below - em(child.style?.["bottom"]) * size };
@@ -483,48 +378,6 @@ const isPicture = (node?: FormulaNode) => node?.attributes !== undefined && node
 /** @purity pure */
 const pathOf = (part: FormulaNode) => / d="([^"]*)"/.exec(part.toMarkup?.() ?? "")?.[1] ?? "";
 
-/**
- * Summary: The function shall return the stroke of \cancel, whose ends are at the corners of the box.
- * @purity pure
- */
-function strokeSteps(line: Readonly<Record<string, string>>, width: number, height: number, size: number): Step[] {
-  const [startY, endY] = ["y1", "y2"].map((name) => (line[name] === "0" ? 0 : height));
-  return thickLine([0, startY], [width, endY], em(line["stroke-width"]) * size);
-}
-
-/**
- * Summary: The function shall return how thick the line of a frame is, in em, and 0 for a colored box without one.
- * @purity pure
- */
-function frameLineOf(node: FormulaNode): number {
-  if (has(node, "angl")) return em(node.style?.["borderTopWidth"]) || ANGLE_RULE;
-  const isFramed = has(node, "fbox") || has(node, "fcolorbox");
-  return em(node.style?.["borderWidth"]) || (isFramed ? FRAME_RULE : 0);
-}
-
-/**
- * Summary: The function shall return the dashes of a line, or the whole line when the thickness is 0.
- * @purity pure
- */
-function dashesOf(length: number, thickness: number): (readonly [start: number, length: number])[] {
-  if (thickness === 0) return [[0, length]];
-  const count = Math.min(MOST_DASHES, Math.max(1, Math.round(length / thickness / 6)));
-  const dash = length / (2 * count - 1);
-  return indexRange(0, count).map((index) => [2 * index * dash, dash]);
-}
-
-/**
- * Summary: The function shall return the font of KaTeX nearest to the look, as a browser picks it.
- * @purity pure
- */
-function faceOf({ family, isBold, isItalic }: Pick<Look, "family" | "isBold" | "isItalic">): string {
-  const bold = isBold ? "Bold" : "";
-  const italic = isItalic ? "Italic" : "";
-  const wanted = [`${family}-${bold}${italic}`, `${family}-${bold}`, `${family}-${italic}`];
-  if (family === "Math") wanted.push("Math-Italic"); // Why: This family has no upright face.
-  return wanted.find((face) => FACES.includes(face)) ?? `${family}-Regular`;
-}
-
 const stepsByGlyph = new WeakMap<Glyph, Step[]>(); // Why: The same letters come again in every diagram.
 
 /** @purity non-pure */
@@ -536,40 +389,10 @@ function stepsOf(glyph: Glyph): Step[] {
   return steps;
 }
 
-/**
- * Summary: The function shall return a closed line of a glyph as steps, in thousandths of an em, y up.
- * Why: In a TrueType outline, two points beside the line have a point of the line half way between them.
- * @purity pure
- */
-function contourSteps(contour: Glyph["contours"][number]): Step[] {
-  const first = contour.findIndex(([, , isOn]) => isOn);
-  if (first < 0) return [];
-  const steps: Step[] = [{ kind: "M", points: contour[first].slice(0, 2) as number[] }];
-  let handle: number[] | null = null;
-  for (const [x, y, isOn] of [...contour.slice(first + 1), ...contour.slice(0, first + 1)]) {
-    if (handle) steps.push({ kind: "Q", points: isOn ? [...handle, x, y] : [...handle, (handle[0] + x) / 2, (handle[1] + y) / 2] });
-    else if (isOn) steps.push({ kind: "L", points: [x, y] });
-    handle = isOn ? null : [x, y];
-  }
-  return [...steps, { kind: "Z", points: [] }];
-}
-
 // Section: the whole formula
 
 /** Summary: The type shall be a line of a formula: the space above it, its boxes, and how far it goes up and down from its baseline. */
 type FormulaLine = { gap: number; boxes: Box[]; height: number; depth: number };
-
-/**
- * Summary: The function shall find the node that holds the lines of the formula.
- * @throws {Error} KaTeX gave no formula (a wrong one)
- * @purity pure
- */
-function htmlNodeOf(tree: FormulaNode): FormulaNode {
-  if (has(tree, "katex-html")) return tree;
-  const inner = tree.children?.[0];
-  if (!inner) throw new Error("no formula");
-  return htmlNodeOf(inner);
-}
 
 /** @purity non-pure */
 function linesOf(tree: FormulaNode, layout: Layout): FormulaLine[] {

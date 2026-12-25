@@ -1,5 +1,6 @@
 import { endOfRun, firstIndexIn, forEachIndex, indexRange, occurrences, startOfRun, walkWhile } from "../ranges.ts";
 import type { DocumentToken, LinkToken } from "../documentTokens.ts";
+import { toDestination } from "../linkMarkdown.ts";
 
 // Spec: INV-67 (1).
 // Summary: The constant shall hold the formats of the normal form, from the outside in.
@@ -244,7 +245,7 @@ export default class InlineRuns {
    * Spec: INV-69.
    * Summary: The method shall make an inline link [text](destination) whose href is what marked reads from the destination (without the angle brackets).
    * @purity pure
-   * @param destination - ClipboardLink.toDestination
+   * @param destination - toDestination
    * @returns a link of the runs (as InlineRuns._linkOf makes them)
    */
   static inlineLink(destination: string): InlineLink {
@@ -1590,4 +1591,14 @@ export default class InlineRuns {
     const pad = isPadNeeded ? " " : "";
     return fence + pad + content + pad + fence;
   }
+}
+
+/**
+ * Spec: INV-69 (iii).
+ * Summary: The op shall put an inline link to toDestination(url) on a selection, where url is also the new text of a bare URL or an autolink there, and hasStrictEnds (the Ctrl+V link) keeps out of a code span, an HTML tag and a link destination.
+ * @purity pure
+ */
+export function linkOp(url: string, hasStrictEnds = false): { kind: "link"; link: InlineLink; url: string; hasStrictEnds: boolean } {
+  const text = String(url).trim();
+  return { kind: "link", link: InlineRuns.inlineLink(toDestination(text)), url: text, hasStrictEnds };
 }

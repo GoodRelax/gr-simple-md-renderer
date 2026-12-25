@@ -8,6 +8,7 @@ import type { SaveOperationState, SaveStart } from "./RunOneSave.ts";
 import type SaveDocument from "./SaveDocument.ts";
 import type SaveDocumentAs from "./SaveDocumentAs.ts";
 import type { DiskTarget, DownloadOffer, EditMessages, FileAccessPort, OverwriteConfirmPort, SaveOutcome, SaveRequest } from "../savingPorts.ts";
+import { outcomeOf } from "../saveOutcomes.ts";
 
 export type SaveSteps = {
   confirmStart: () => boolean;
@@ -375,7 +376,7 @@ export default class DocumentLifecycle {
     const documentId = request.session?.documentId;
     console.error(`Saving document ${documentId} failed:`, errorNameForLog(error));
     this._ignoreAccess(request);
-    this._end(this.saveDocumentAs.outcome(request, "failed", this._messages.saveFailed), steps);
+    this._end(outcomeOf(request, "failed", this._messages.saveFailed), steps);
   }
 
   /**

@@ -4,20 +4,11 @@
 // Summary: The core and the on-demand libraries shall share one global, window.__grsmdBoot, where the script after a data block calls arrive(name, data), a library's own script calls provide(name, lib), and the core calls takeEarlyInput().
 // Summary: Until the core takes over, the receiver shall keep the browser from opening a dropped file (which would leave the page), and keep the last file dropped or text pasted in memory only, for the core to use as if it came now.
 
-import {
-  FILE_SYSTEM_HANDLE_SUPPORTED,
-  LAUNCH_BLOCK_ID,
-  requestDroppedHandle,
-  isLaunchBlock,
-  isOtherField,
-  isTextDragOverField,
-  canPasteStartDocument,
-  readGrsmdUrl,
-  readLaunchBlock,
-} from "./earlyInput.ts";
+import { FILE_SYSTEM_HANDLE_SUPPORTED, LAUNCH_BLOCK_ID, requestDroppedHandle, isLaunchBlock, isOtherField, isTextDragOverField, readGrsmdUrl, readLaunchBlock } from "./earlyInput.ts";
 import { DATA_ID_PREFIX } from "./libraryNames.ts";
 import type { Library } from "./libraryNames.ts";
 import type { EarlyInput, LibrarySourcePort } from "./classes/LibraryLoader.ts";
+import { canPasteStartDocument } from "./pasteChecks.ts";
 
 /** Spec: INV-81 (4). */
 export interface GrsmdBoot extends LibrarySourcePort {

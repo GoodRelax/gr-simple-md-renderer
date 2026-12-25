@@ -1,7 +1,8 @@
 // Spec: 5.28.6.
 // Summary: The module shall give the bytes of KaTeX's fonts, which the style sheets of the page hold as data URIs.
 
-import { base64Bytes } from "./utils.ts";
+import { base64Bytes } from "./base64.ts";
+
 
 const DATA_URI = /data:font\/woff2;base64,([\w+/=]+)/;
 

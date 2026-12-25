@@ -1,8 +1,7 @@
 import { CONFIG } from "../config.ts";
 import type { RoutedInput } from "../inputRoutes.ts";
-import { isCellBelowKey, isImeKey, isSecondSaveAsKey, isTypingTarget, shortcutLetter, usesMoveKey } from "../utils.ts";
+import { isTypingTarget, usesMoveKey } from "../utils.ts";
 import type BlockEditController from "./BlockEditController.ts";
-import type { BlockEditTarget } from "./BlockEditController.ts";
 import type CodeCommandPalette from "./CodeCommandPalette.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type DocumentFind from "./DocumentFind.ts";
@@ -10,6 +9,8 @@ import type DocumentIndex from "./DocumentIndex.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { Press } from "./EventTurn.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
+import type { BlockEditTarget } from "../blockEditTargets.ts";
+import { isCellBelowKey, isImeKey, isSecondSaveAsKey, shortcutLetter } from "../keyInput.ts";
 
 /** Summary: The type shall hold what UIController hands to the keyboard shortcuts. */
 type ShortcutParts = {

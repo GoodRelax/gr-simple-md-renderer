@@ -1,12 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { JSDOM } from "jsdom";
 import { installBoot } from "../js/boot.ts";
-import LibraryLoader, {
-  libraryStateMachine,
-  pageStartupStateMachine,
-  LIBRARY_STATES,
-  PAGE_STARTUP_STATES,
-} from "../js/classes/LibraryLoader.ts";
+import LibraryLoader, { libraryStateMachine, pageStartupStateMachine, PAGE_STARTUP_STATES } from "../js/classes/LibraryLoader.ts";
 import { LIBRARY_NAMES } from "../js/libraryNames.ts";
 import { fakeBoot } from "./helpers/fakeBoot.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
@@ -14,6 +9,7 @@ import type { Library } from "../js/libraryNames.ts";
 import type { LibraryHost } from "../js/renderingPorts.ts";
 import type { EarlyInput } from "../js/classes/LibraryLoader.ts";
 import type { MockInstance } from "vitest";
+import { LIBRARY_STATES } from "../js/libraryStates.ts";
 
 // Spec: 11-g.
 // Why: Every cell of the library table (6 events x 4 states, with the guard's two branches) and of the page table (6 events x 4 states, with the two guards' branches) is reached (owner rulings AQ2, AQ7).

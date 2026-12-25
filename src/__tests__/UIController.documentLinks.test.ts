@@ -11,11 +11,12 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 }));
 
 import { CONFIG } from "../js/config.ts";
-import { anchorOfLink, isRelativeLink, linkedFileName, showToast } from "../js/utils.ts";
+import { showToast } from "../js/utils.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { tap } from "./helpers/editDom.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { Mock } from "vitest";
+import { anchorOfLink, isRelativeLink, linkedFileName } from "../js/linkAddresses.ts";
 
 // Spec: INV-124, INV-125, INV-126.
 

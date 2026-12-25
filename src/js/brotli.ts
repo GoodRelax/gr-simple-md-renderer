@@ -4,6 +4,8 @@
 // Why: It reads only the fonts of the file itself, so what they do not use (nearly all of Brotli's word list, three of its four context modes) is left out and refused; AT-DGM-01 reads all the fonts.
 
 import { forEachIndex, indexRange } from "./ranges.ts";
+import { firstValues, prefixCodeOf } from "./prefixCodes.ts";
+import type { PrefixCode } from "./prefixCodes.ts";
 
 // Why: The tables are those of RFC 7932; each comment names the section, so that a reader can compare them.
 
@@ -43,59 +45,17 @@ const SIGNED_MODE = 3; // Why: This is the one context mode of the four that the
 const CLASS_STARTS = [1, 16, 64, 128, 192, 240, 255];
 const SIZE_CLASSES = indexRange(0, 256).map((byte) => CLASS_STARTS.filter((start) => byte >= start).length);
 
-/**
- * Summary: The function shall return the first value of each code, whose values take 2 ** extra numbers each.
- * @purity pure
- */
-function firstValues(first: number, extra: number[]): number[] {
-  let next = first;
-  return extra.map(/** @purity non-pure */ (bits) => {
-    const value = next;
-    next += 2 ** bits;
-    return value;
-  });
-}
-
 /** Summary: The type shall be a table of numbers that a code and some bits after it name. */
 type NumberTable = { first: number[]; extra: number[] };
 const INSERT_LENGTHS: NumberTable = { first: firstValues(0, INSERT_EXTRA), extra: INSERT_EXTRA };
 const COPY_LENGTHS: NumberTable = { first: firstValues(2, COPY_EXTRA), extra: COPY_EXTRA };
 const BLOCK_LENGTHS: NumberTable = { first: firstValues(1, COUNT_EXTRA), extra: COUNT_EXTRA };
 
-/** Summary: The type shall be a prefix code as a tree: the two branches of each node, where a number below 0 is a symbol (~symbol); a code of one symbol takes no bits. */
-type PrefixCode = { only: number | null; branches: number[] };
-
 /** Summary: The type shall hold the running blocks of one of the three kinds of symbols: which type runs, which ran before, and how many symbols are left. */
 type Blocks = { typeCount: number; type: number; before: number; left: number; codes: { type: PrefixCode; length: PrefixCode } | null };
 
 /** Summary: The type shall be what stands before the commands of one part of the stream. */
 type PartHeader = { literals: Blocks; commands: Blocks; distances: Blocks; postfix: number; direct: number; literalMap: number[]; distanceMap: number[]; literalCodes: PrefixCode[]; commandCodes: PrefixCode[]; distanceCodes: PrefixCode[] };
-
-/**
- * Summary: The function shall make the canonical prefix code of these lengths, by symbol, where 0 is a symbol without a code.
- * @purity pure
- */
-function prefixCodeOf(lengths: number[]): PrefixCode {
-  const coded = lengths.map((length, symbol) => ({ symbol, length })).filter(({ length }) => length > 0);
-  coded.sort((a, b) => a.length - b.length);
-  if (coded.length < 2) return { only: coded[0]?.symbol ?? 0, branches: [] };
-  const branches = [0, 0];
-  let code = 0;
-  let lastLength = 0;
-  for (const { symbol, length } of coded) {
-    code <<= length - lastLength;
-    lastLength = length;
-    let node = 0;
-    for (const depth of indexRange(1, length)) {
-      const branch = 2 * node + ((code >> (length - depth)) & 1);
-      if (branches[branch] === 0) branches[branch] = branches.push(0, 0) / 2 - 1;
-      node = branches[branch];
-    }
-    branches[2 * node + (code & 1)] = ~symbol;
-    code++;
-  }
-  return { only: null, branches };
-}
 
 /**
  * Summary: The class shall read numbers and prefix codes out of the bits of a stream.

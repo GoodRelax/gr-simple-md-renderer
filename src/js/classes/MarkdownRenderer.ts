@@ -12,6 +12,7 @@ import type { KatexLike, LazyMath } from "../lazyMath.ts";
 import type { Library } from "../libraryNames.ts";
 import type { CodeColorizerPort, DocumentSanitizerPort, MarkdownParserPort } from "../libraryPorts.ts";
 import type { MarkdownDrawingPort } from "../renderingPorts.ts";
+import { hiddenKind } from "./MarkdownBlockModel.ts";
 
 const HIGHLIGHT_SELECTOR =
   "pre code:not(.language-mermaid):not(.language-plantuml):not(.language-puml)";
@@ -707,7 +708,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     el.className = "md-block";
     el.dataset.blockId = String(block.id);
     el.innerHTML = html;
-    const kind = this._hiddenKind(block, html);
+    const kind = hiddenKind(block, html);
     if (kind) {
       el.classList.add("md-block-hidden");
       el.dataset.hiddenKind = kind;
@@ -737,17 +738,6 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     wrapper.appendChild(tab);
     this._tabById.set(blockId, tab);
     this._tabs.add(tab);
-  }
-
-  /**
-   * Spec: INV-41.
-   * Summary: The method shall return "link" for a reference definition, "html" for HTML that shows nothing (only whitespace or comments after sanitizing), and null otherwise.
-   * @purity pure
-   */
-  _hiddenKind(block: { type: string }, html: string): "link" | "html" | null {
-    if (block.type === "def") return "link";
-    if (block.type === "html" && html.replace(/<!--[\s\S]*?-->/g, "").trim() === "") return "html";
-    return null;
   }
 
   /**

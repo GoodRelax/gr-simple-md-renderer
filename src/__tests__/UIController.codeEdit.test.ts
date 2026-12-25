@@ -21,7 +21,6 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 import { showToast, showActionToast } from "../js/utils.ts";
 import { formatDateTime } from "../js/textTransforms.ts";
 import { CONFIG } from "../js/config.ts";
-import { encodeText } from "../js/textEncoding.ts";
 import { setupApp, dropEvent, settle, BASE_TITLE } from "./helpers/appStack.ts";
 import { fakeFileAccess, fakeFileHandle, deferred, domError } from "./helpers/fakeFs.ts";
 import type { TestApp } from "./helpers/appStack.ts";
@@ -31,6 +30,7 @@ import CodeDocument from "../js/classes/CodeDocument.ts";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
 import type DocumentSession from "../js/classes/DocumentSession.ts";
+import { encodeText } from "../js/textWriting.ts";
 
 // Spec: SC-27, INV-89, INV-90.
 

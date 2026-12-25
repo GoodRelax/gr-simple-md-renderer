@@ -259,3 +259,11 @@ export function spellWordsOf(
   }
   return out;
 }
+
+/**
+ * Summary: The function shall tell whether a character continues a word: an ASCII letter or an apostrophe (U+0027, U+2019).
+ * @purity pure
+ */
+export function isWordChar(c?: string): boolean {
+  return c !== undefined && /[A-Za-z'\u2019]/.test(c);
+}

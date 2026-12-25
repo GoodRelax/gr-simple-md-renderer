@@ -4,14 +4,11 @@
 
 import { placeSidePanels } from "../sidePanels.ts";
 import { countOccurrences } from "../textSearch.ts";
-import { isImeKey } from "../utils.ts";
-import { spellWordsOf } from "../spellWords.ts";
-import { lookupForm, matchCase } from "../spellCheck.ts";
+import { spellWordsOf, isWordChar } from "../spellWords.ts";
 import { cell, choice, row, selectCell } from "../stateTable.ts";
 import { textRanges } from "./DocumentFind.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import EventTimer from "./EventTimer.ts";
-import InvisibleCharOverlay from "./InvisibleCharOverlay.ts";
 import type EventTurn from "./EventTurn.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 import type { SpellDictionary } from "../spellCheck.ts";
@@ -19,6 +16,9 @@ import type { TableEntry } from "../stateTable.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type { CONFIG } from "../config.ts";
 import type { DocumentToken } from "../documentTokens.ts";
+import { isImeKey } from "../keyInput.ts";
+import { shiftMarks } from "../textChanges.ts";
+import { lookupForm, matchCase } from "../wordForms.ts";
 
 type SpellPlace = { word: string; start: number; length: number };
 type SpellEntry = { key: string; word: string; places: SpellPlace[] };
@@ -63,13 +63,6 @@ const REVEAL_MIN_PX = 8;
  * Why: a page without a viewport meta waits about 300 ms on a touch screen before the click (a double tap zooms).
  */
 const PRESS_CLICK_WAIT_MS = 1000;
-/**
- * Summary: The function shall tell whether a character continues a word: an ASCII letter or an apostrophe (U+0027, U+2019).
- * @purity pure
- */
-function isWordChar(c?: string): boolean {
-  return c !== undefined && /[A-Za-z'\u2019]/.test(c);
-}
 
 /**
  * Spec: INV-113 (7).
@@ -611,7 +604,7 @@ export default class SpellPanel {
     const body = this._bodyText();
     // Spec: INV-113 (7).
     // Why: The commit may have changed the text before the place, so the place moves with it.
-    const [moved] = InvisibleCharOverlay.shiftMarks(this._text as string, body, [was]);
+    const [moved] = shiftMarks(this._text as string, body, [was]);
     const place = moved ? { ...was, start: moved.start } : null;
     // Why: A change that touches the word (recieve -> recieves) leaves its letters but makes another word, so the list is checked again.
     const isWordStillThere =

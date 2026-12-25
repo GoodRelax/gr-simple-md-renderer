@@ -5,7 +5,8 @@ import CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import QuestionReplaced from "../js/classes/QuestionReplaced.ts";
 import { CONFIG } from "../js/config.ts";
 import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
-import { decodeFileBytes, encodeText } from "../js/textEncoding.ts";
+import { decodeFileBytes } from "../js/textEncoding.ts";
+import { encodeText } from "../js/textWriting.ts";
 
 // Spec: INV-89, INV-90.
 // Why: The modals are the real ones of src/index.html, so their ids are tested too.

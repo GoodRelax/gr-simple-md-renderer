@@ -13,6 +13,7 @@ import { errorNameForLog } from "../textTransforms.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type { Library } from "../libraryNames.ts";
 import type { LibraryHost, LibraryPort, PlantUmlStepInput } from "../renderingPorts.ts";
+import { NOT_ARRIVED, ARRIVED, READY, FAILED, LIBRARY_STATES, isFinal } from "../libraryStates.ts";
 
 type TransitionRow = Readonly<Record<string, TableEntry | null>>;
 type TransitionTable = Readonly<Record<string, TransitionRow>>;
@@ -54,14 +55,6 @@ export interface LibrarySourcePort {
   provide: (name: string, library: Library) => void;
   takeEarlyInput: () => EarlyInput | null;
 }
-
-const NOT_ARRIVED = "notArrived";
-const ARRIVED = "arrived";
-const READY = "ready";
-const FAILED = "failed";
-
-/** Spec: 11-g (1). */
-export const LIBRARY_STATES = Object.freeze([NOT_ARRIVED, ARRIVED, READY, FAILED]) as string[];
 /** @purity pure */
 const libraryTransitions = (...cells: (TableEntry | null)[]): TransitionRow => row(LIBRARY_STATES, cells) as TransitionRow;
 
@@ -128,14 +121,6 @@ function initialLibraryState(boot: { provided: Map<string, Library>; arrived: Se
 function whenIdle(task: () => void) {
   if (typeof requestIdleCallback === "function") requestIdleCallback(() => task());
   else setTimeout(task, 0);
-}
-
-/**
- * @purity pure
- * @returns ready or failed: the library will not change any more
- */
-function isFinal(state: string): boolean {
-  return state === READY || state === FAILED;
 }
 
 /**

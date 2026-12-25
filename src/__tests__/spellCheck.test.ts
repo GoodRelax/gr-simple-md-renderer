@@ -2,9 +2,10 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { SpellDictionary, damerauDistance, lookupForm, matchCase } from "../js/spellCheck.ts";
+import { SpellDictionary } from "../js/spellCheck.ts";
 import { unpackDictionary } from "../js/spellPack.ts";
 import { collectWords, dictionaryFiles, packDictionary } from "../../tools/spellDictionary.mjs";
+import { damerauDistance, lookupForm, matchCase } from "../js/wordForms.ts";
 
 // Why: the 50 ms of AT-SPC-08 is checked only with GRSMD_PERF=1 (test spec AT.1): a loaded machine must not fail it.
 const PERF = process.env.GRSMD_PERF === "1";

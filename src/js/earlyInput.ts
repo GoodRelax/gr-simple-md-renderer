@@ -3,7 +3,7 @@
 // (boot.ts) uses them before the core runs and UIController after.
 
 import { APP_ID_PREFIX } from "./libraryNames.ts";
-import { base64Bytes } from "./utils.ts";
+import { base64Bytes, textFromBase64 } from "./base64.ts";
 
 /** Spec: CON-01. */
 export const FILE_SYSTEM_HANDLE_SUPPORTED =
@@ -17,14 +17,6 @@ export const FILE_SYSTEM_HANDLE_SUPPORTED =
  */
 export function isOtherField(target: (EventTarget & { tagName?: string }) | null, editor: HTMLElement | null): boolean {
   return (target?.tagName === "TEXTAREA" || target?.tagName === "INPUT") && target !== editor;
-}
-
-/**
- * Summary: The function shall return true when the top editor is empty and the text is not blank, and the caller checks the initial view.
- * @purity pure
- */
-export function canPasteStartDocument(editorValue: string, text: string): boolean {
-  return editorValue.trim() === "" && text.trim() !== "";
 }
 
 /**
@@ -107,12 +99,4 @@ export function readGrsmdUrl(block: Element): string | null {
   } catch {
     return null;
   }
-}
-
-/**
- * Summary: The function shall throw on a bad character or bad UTF-8.
- * @purity pure
- */
-function textFromBase64(base64: string): string {
-  return new TextDecoder("utf-8", { fatal: true }).decode(base64Bytes(base64));
 }

@@ -4,8 +4,8 @@
 
 import { placeSidePanels } from "../sidePanels.ts";
 import { countBefore, endOfRun, lineStartIn } from "../ranges.ts";
-import { searchPattern, findMatches, countMatches, countOccurrences, replaceOne, replaceAll } from "../textSearch.ts";
-import { nextFrame, cancelFrame, isImeKey } from "../utils.ts";
+import { searchPattern, findMatches, countMatches, countOccurrences, replaceOne, replaceAll, isSameSearch } from "../textSearch.ts";
+import { nextFrame, cancelFrame } from "../utils.ts";
 import type EventTurn from "./EventTurn.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
@@ -13,7 +13,8 @@ import { CONFIG } from "../config.ts";
 import type BackgroundTask from "./BackgroundTask.ts";
 import type { Outcome } from "./BackgroundTask.ts";
 import type { FindTask, ReplaceResult, ReplaceTask, ResultOf, WorkerTask } from "../backgroundTasks.ts";
-import type { TextMatch } from "../textSearch.ts";
+import type { TextMatch, FindConditions } from "../textSearch.ts";
+import { isImeKey } from "../keyInput.ts";
 
 type FindElements = {
   button: HTMLButtonElement;
@@ -50,7 +51,6 @@ type FindCodeEditor = {
   placeOf: (offset: number) => { element: HTMLElement; offset: number } | null;
   setText: (text: string, selStart: number, selEnd: number) => void;
 };
-type FindConditions = { query: string; isRegex: boolean; matchesCase: boolean };
 type ReplacePress = FindConditions & { template: string; editor: FindCodeEditor | null };
 /** Spec: INV-80 (2), INV-128. */
 type FindProblem = "invalid" | "tooSlow" | "unavailable";
@@ -352,16 +352,11 @@ export default class DocumentFind {
     return { query: this.el.input.value, isRegex: this._isTogglePressed(this.el.regex), matchesCase: this._isTogglePressed(this.el.matchCase) };
   }
 
-  /** @purity pure */
-  static _isSameSearch(a: FindConditions, b: FindConditions): boolean {
-    return a.query === b.query && a.isRegex === b.isRegex && a.matchesCase === b.matchesCase;
-  }
-
   /**
    * @purity semi-pure-mutable
    */
   _isSearched() {
-    return this._searched !== null && DocumentFind._isSameSearch(this._searched, this._conditions());
+    return this._searched !== null && isSameSearch(this._searched, this._conditions());
   }
 
   /**
@@ -786,7 +781,7 @@ export default class DocumentFind {
     /** @purity non-pure */
     return this._replaceText(text, match.index).then(this.host.turn.entry(() => {
       // Why: Closed, or another query since the press: nothing more (review L8).
-      if (!this.isShown() || !DocumentFind._isSameSearch(pressed, this._conditions())) return;
+      if (!this.isShown() || !isSameSearch(pressed, this._conditions())) return;
       // Why: refresh() (the model changed) has searched a plain query again by now, so _searchDocument() is skipped when the query is searched and the text equals this._text.
       /** @purity non-pure */
       const goOn = () => {

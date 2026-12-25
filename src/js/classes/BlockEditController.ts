@@ -13,9 +13,8 @@ import { sourceOffsetFor } from "../caretMatching.ts";
 import { EDITOR_PADDING_PROPS, EDITOR_TEXT_PROPS } from "../editorTextStyle.ts";
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
-import { isImeKey, isBeyondDragThreshold, isPointerlessClick } from "../utils.ts";
 import { spellWordsOf } from "../spellWords.ts";
-import { errorNameForLog } from "../textTransforms.ts";
+import { errorNameForLog, gapText } from "../textTransforms.ts";
 import { keepTextFromBrowser } from "../unkeptText.ts";
 import type { InlineLink, InlineOp } from "./InlineRuns.ts";
 import EventDispatcher from "./EventDispatcher.ts";
@@ -29,53 +28,14 @@ import type ScrollMemento from "./ScrollMemento.ts";
 import type { BlockGapHost, GapTarget } from "./BlockGapInsert.ts";
 import type { BlockRange, BlockRangeHost } from "./BlockRangeSelection.ts";
 import type { LeafTableReader, Lexer, TextEdit } from "./MarkdownTextOps.ts";
-import type { TableOperation } from "./TableCellEditor.ts";
 import type { DocumentToken } from "../documentTokens.ts";
-
-type PlaceAnchor = { offsetTop: number } | null;
-
-type TappedPlace = { wrapper: Element; anchor: PlaceAnchor };
-
-type TextPlace = { count: number; isAfterSpace: boolean; lineOffset: number; index: number; text: string };
-
-type EmptyTarget = { kind: "empty"; id?: undefined };
-
-type NoneTarget = { kind: "none"; id?: undefined };
-
-type BlockTarget = {
-  kind: "block";
-  id: number;
-  textPlace?: TextPlace | null;
-  place?: TappedPlace | null;
-  /** Summary: The caret shall go to the end of the first caretAfterLines lines. */
-  caretAfterLines?: number;
-};
-
-type CellTarget = {
-  kind: "cell";
-  id: number;
-  row: number;
-  col: number;
-  caret?: { x: number; y: number; top?: number | null } | null;
-  selectsAll?: boolean;
-  place?: TappedPlace | null;
-};
-
-type TableSourceTarget = { kind: "tableSource"; id: number; place?: TappedPlace | null };
-
-type TableMarginTarget = { kind: "tableMargin"; id: number };
-
-type InsertTarget = { kind: "insert"; raw: string; opens: "cell" | "source" | "none"; id?: undefined };
-
-/** Summary: The target shall be an inserted block that opens nothing and is only brought into view. */
-type ShowOnlyTarget = { kind: "showOnly"; id: number };
-
-/** Summary: The target shall carry the copy event when the browser started the copy, so that the source goes into it. */
-type RangeTarget = BlockRange & { id?: undefined; copyEvent?: ClipboardEvent };
-
-type TableOperationTarget = { op: TableOperation; kind?: undefined; id?: undefined };
-
-type FormatTarget = { kind: "format"; command: "bold" | "italic"; id?: undefined };
+import type { PlaceAnchor, TappedPlace, TextPlace, BlockTarget, CellTarget, TableSourceTarget, TableMarginTarget, InsertTarget, ShowOnlyTarget, TableOperationTarget, FormatTarget, BlockEditTarget } from "../blockEditTargets.ts";
+import { insertedTarget } from "../blockEditTargets.ts";
+import { isLinkableUrl } from "../linkAddresses.ts";
+import { isBeyondDragThreshold, isPointerlessClick, CLICK_CONTROL_SELECTOR, OPEN_EXCLUDED_SELECTOR } from "../pointerInput.ts";
+import { isImeKey } from "../keyInput.ts";
+import { linkOp } from "./InlineRuns.ts";
+import { isOnlyInsertion } from "../textChanges.ts";
 
 /** Summary: The type shall name the inputs that the block editor takes (5.11). */
 export type BlockEditInputEvent =
@@ -92,20 +52,6 @@ export type BlockEditInputEvent =
   | "blockRangeDeleteRequested"
   | "editorFocused"
   | "inputBesideEditCame";
-
-export type BlockEditTarget =
-  | EmptyTarget
-  | NoneTarget
-  | BlockTarget
-  | CellTarget
-  | TableSourceTarget
-  | TableMarginTarget
-  | GapTarget & { id?: undefined }
-  | InsertTarget
-  | ShowOnlyTarget
-  | RangeTarget
-  | FormatTarget
-  | TableOperationTarget;
 
 type BlockIdTarget = BlockTarget | CellTarget | TableSourceTarget | TableMarginTarget;
 
@@ -209,12 +155,6 @@ const RANGE_EVENTS: Record<string, string> = { delete: "blockRangeDeleteRequeste
 // Spec: INV-40.
 // Summary: The constant shall be a line height of "normal" as a multiple of the font size, about what browsers use.
 const NORMAL_LINE_HEIGHT = 1.2;
-
-// Spec: INV-29.
-// Why: The list is kept as written in the spec, because user HTML may contain the same classes and roles, and they stay excluded; the editor and the palette are recognized by reference.
-// Why: A text field works by the press (it takes the focus), the others by the click that follows it (INV-30).
-const CLICK_CONTROL_SELECTOR = "a, button, summary, [role=button], .external-image-placeholder, .plantuml-pending, .diagram-copy-btn";
-const OPEN_EXCLUDED_SELECTOR = `${CLICK_CONTROL_SELECTOR}, input, textarea, select`;
 
 /**
  * Spec: INV-30.
@@ -1044,7 +984,7 @@ export default class BlockEditController {
     if (this._cells.isOpen()) return this._cells.pasteLink(url, label);
     const range = this.getSelectionRange();
     if (!range) return false;
-    const op = ClipboardLink.linkOp(url) as { kind: "link"; link: InlineLink; url: string; hasStrictEnds: boolean };
+    const op = linkOp(url) as { kind: "link"; link: InlineLink; url: string; hasStrictEnds: boolean };
     const context = this._formatContext();
     const edit =
       range.selStart === range.selEnd
@@ -1459,7 +1399,7 @@ export default class BlockEditController {
           this._latestWait = null; // Why: The wait holds a model, which the page would keep in memory.
           break;
         case "sendInsertedBlockRendered":
-          if (wait?.kind === "insertedBlock") this.dispatch("insertedBlockRendered", BlockEditController._insertedTarget(wait.blockId, wait.target.opens));
+          if (wait?.kind === "insertedBlock") this.dispatch("insertedBlockRendered", insertedTarget(wait.blockId, wait.target.opens));
           break;
         case "sendEmptyBlockRendered":
           this.dispatch("emptyBlockRendered", { kind: "empty" });
@@ -1495,16 +1435,6 @@ export default class BlockEditController {
     if (opens === "none") return true;
     const block = wait.model.getBlocks()[wait.model.findIndexById(wait.blockId)];
     return block?.type === (opens === "cell" ? "table" : "code");
-  }
-
-  /**
-   * Spec: INV-52.
-   * Summary: The method shall return the target of insertedBlockRendered: the first cell with its text selected, the source with the caret at the end of its second line, or a block that is only shown.
-   * @purity pure
-   */
-  static _insertedTarget(id: number, opens: InsertTarget["opens"]): BlockEditTarget {
-    if (opens === "none") return { kind: "showOnly", id };
-    return opens === "cell" ? { kind: "cell", id, row: 0, col: 0, caret: null, selectsAll: true } : { kind: "block", id, caretAfterLines: 2 };
   }
 
   // Section: internals: the block range (INV-74)
@@ -1571,7 +1501,7 @@ export default class BlockEditController {
       if (range && (this._editor as OpenEditor).gap) {
         // Spec: INV-73.
         // Why: The insert is planned on the text that the gap editor commits, which has no leading blank lines.
-        const { text, lead } = BlockEditController._gapText(range.text);
+        const { text, lead } = gapText(range.text);
         range = { text, selEnd: Math.min(Math.max(range.selEnd - lead, 0), text.length) } as TextEdit;
       }
       plan = range
@@ -1998,7 +1928,7 @@ export default class BlockEditController {
     const typed = open.textarea.value;
     if (open.gap) {
       const start = model ? model.gapOffset(open.gap.afterBlockId) : 0;
-      const text = this._textToCommit({ blockType: null, text: BlockEditController._gapText(typed).text });
+      const text = this._textToCommit({ blockType: null, text: gapText(typed).text });
       if (!model || text === "") return { start, text: null };
       this.orchestrator.prepareInsert(text, { offset: start });
       return { start, text };
@@ -2052,16 +1982,6 @@ export default class BlockEditController {
     const sourceOffset = editor.textarea.selectionStart;
     const offset = this._editorLineOffset(editor, sourceOffset);
     return offset === null ? null : { offset, sourceOffset };
-  }
-
-  /**
-   * Spec: INV-73.
-   * Summary: The method shall return value without the leading blank lines and trailing white space of a gap editor, which belong to the gap and not to the block, and lead, the length taken off the start.
-   * @purity pure
-   */
-  static _gapText(value: string): { text: string; lead: number } {
-    const lead = (/^(?:[ \t]*\n)*/.exec(value) as RegExpExecArray)[0].length;
-    return { text: value.slice(lead).trimEnd(), lead };
   }
 
   /**
@@ -2535,8 +2455,8 @@ export default class BlockEditController {
     if (start === end) return;
     const options = ClipboardLink.urlOptions();
     const url = ClipboardLink.urlFromPasteEvent(e, options);
-    if (!url || ClipboardLink.isLinkableUrl(textarea.value.slice(start, end), options.schemes, options.maxLength)) return;
-    const edit = MarkdownTextOps.formatRange(textarea.value, start, end, ClipboardLink.linkOp(url, true) as InlineOp, this._formatContext());
+    if (!url || isLinkableUrl(textarea.value.slice(start, end), options.schemes, options.maxLength)) return;
+    const edit = MarkdownTextOps.formatRange(textarea.value, start, end, linkOp(url, true) as InlineOp, this._formatContext());
     if (!edit) return;
     e.preventDefault();
     if (!this._replaceText(edit)) this._handleInput();
@@ -2578,7 +2498,7 @@ export default class BlockEditController {
     const oldHeight = textarea.style.height;
     const text = textarea.value;
     const prev = editor.fitted;
-    const grew = prev !== null && (text === prev || this._isComposing || BlockEditController._isOnlyInsertion(prev, text, textarea.selectionEnd));
+    const grew = prev !== null && (text === prev || this._isComposing || isOnlyInsertion(prev, text, textarea.selectionEnd));
     editor.fitted = text;
     // Why: style.css sets box-sizing: border-box, so the height includes the borders.
     const measure = () => textarea.scrollHeight + textarea.offsetHeight - textarea.clientHeight;
@@ -2600,14 +2520,5 @@ export default class BlockEditController {
     }
     textarea.style.height = `${height}px`;
     return view;
-  }
-
-  /**
-   * Summary: The method shall return true when after is before with text inserted just before end (the caret after typing or a paste) and nothing taken away.
-   * @purity pure
-   */
-  static _isOnlyInsertion(before: string, after: string, end: number): boolean {
-    const start = end - (after.length - before.length);
-    return start >= 0 && start < end && after.slice(0, start) === before.slice(0, start) && after.slice(end) === before.slice(start);
   }
 }

@@ -1,6 +1,6 @@
 import BlockDiff from "./BlockDiff.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
-import { sizeBefore, walkWhile } from "../ranges.ts";
+import { sizeBefore, walkWhile, firstIndexIn } from "../ranges.ts";
 import { trailingRun, trimTrailingRun } from "../textTransforms.ts";
 import type { DocumentToken, DocumentTokens, LinkDefinitions } from "../documentTokens.ts";
 
@@ -602,4 +602,29 @@ export default class MarkdownBlockModel {
       return { ...b, raw: ownString(b.raw), separatorAfter: ownString(b.separatorAfter) };
     });
   }
+}
+
+/**
+ * Spec: INV-41.
+ * Summary: The function shall return "link" for a reference definition, "html" for HTML that shows nothing (only whitespace or comments after sanitizing), and null otherwise.
+ * @purity pure
+ */
+export function hiddenKind(block: { type: string }, html: string): "link" | "html" | null {
+  if (block.type === "def") return "link";
+  if (block.type === "html" && html.replace(/<!--[\s\S]*?-->/g, "").trim() === "") return "html";
+  return null;
+}
+
+/**
+ * Spec: INV-120 (2).
+ * Summary: The function shall return true when both models have the same number of blocks and the text of at most one differs (the block an editor committed right before the redraw).
+ * @purity pure
+ */
+export function isSameDocument(before: MarkdownBlockModel | null, after: MarkdownBlockModel): boolean {
+  const old = before?.getBlocks() ?? [];
+  const blocks = after.getBlocks();
+  if (!before || old.length !== blocks.length) return false;
+  /** @purity pure */
+  const nextChange = (start: number) => firstIndexIn(start, blocks.length, (index) => blocks[index].raw !== old[index].raw);
+  return nextChange(nextChange(0) + 1) >= blocks.length;
 }

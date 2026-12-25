@@ -1,7 +1,8 @@
-import { countLineEndings, decodeAs, decodeFileBytes, encodeText, hasMixedLineEndings, majorityLineEnding, readAs } from "./textEncoding.ts";
+import { countLineEndings, decodeAs, decodeFileBytes, hasMixedLineEndings, majorityLineEnding, readAs } from "./textEncoding.ts";
 import { areSameBytes } from "./ranges.ts";
 import type { ReadText } from "./textEncoding.ts";
 import type CodeDocument from "./classes/CodeDocument.ts";
+import { encodeText } from "./textWriting.ts";
 
 // Spec: INV-89 (6), INV-89 (10).
 // Summary: The module shall hold what decides how a file is read again (Reload), for the Markdown and the code documents alike.

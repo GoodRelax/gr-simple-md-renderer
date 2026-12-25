@@ -1,6 +1,6 @@
 import { clamp } from "../clamp.ts";
-import { isImeKey } from "../utils.ts";
 import type { CONFIG } from "../config.ts";
+import { isImeKey } from "../keyInput.ts";
 
 // Spec: INV-92.
 // Summary: The palette shall be a small box under the [Commands] button, opened by the button or `p` and closed by Esc or a press outside (NE-13, NE-14), with the commands as buttons (fold and unfold one level of a JSON file).

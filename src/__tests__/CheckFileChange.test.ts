@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
-import CheckFileChange, { isSameStamp } from "../js/classes/CheckFileChange.ts";
+import CheckFileChange from "../js/classes/CheckFileChange.ts";
 import { areSameBytes } from "../js/ranges.ts";
 import { domError } from "./helpers/fakeFs.ts";
+import { isSameStamp } from "../js/fileStamps.ts";
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 

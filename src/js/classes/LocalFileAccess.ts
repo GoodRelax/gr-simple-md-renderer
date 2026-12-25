@@ -1,7 +1,9 @@
 import { CONFIG } from "../config.ts";
-import SaveTrace, { fileTypeOf } from "./SaveTrace.ts";
-import type { SaveTraceContext, SaveTraceEnv, SaveTraceLike } from "./SaveTrace.ts";
+import SaveTrace from "./SaveTrace.ts";
+import type { SaveTraceContext, SaveTraceEnv } from "./SaveTrace.ts";
 import type { FileAccessPort } from "../savingPorts.ts";
+import { fileTypeOf, silentTrace } from "../saveTraceText.ts";
+import type { SaveTraceLike } from "../saveTraceText.ts";
 
 // Spec: 5.14.7.
 // Why: A download's blob: URL need not be revoked at once: a minute leaves the
@@ -238,7 +240,7 @@ export default class LocalFileAccess implements FileAccessPort {
     try {
       return new SaveTrace(context, this._traceEnvironment());
     } catch {
-      return SaveTrace.silent();
+      return silentTrace();
     }
   }
 

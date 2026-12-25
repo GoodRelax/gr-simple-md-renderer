@@ -1,6 +1,7 @@
 import { normalizeLineEndings } from "../textTransforms.ts";
-import { encodeText, lineEndingsOf, applyLineEndings, majorityLineEnding } from "../textEncoding.ts";
+import { lineEndingsOf, applyLineEndings, majorityLineEnding } from "../textEncoding.ts";
 import type { ReadText } from "../textEncoding.ts";
+import { encodeText } from "../textWriting.ts";
 
 /**
  * Spec: INV-89.
@@ -218,4 +219,14 @@ export default class CodeDocument {
     const final = applyLineEndings(text, this.lineEndingMode, this.original as { lines: string[]; endings: string[] });
     return encodeText(final, encoding, encoding === this.encoding ? this.hasBom : false);
   }
+}
+
+/**
+ * Summary: The function shall return the encoding to write without asking (NE-24): UTF-8 for a UTF-8 file, or Save's remembered choice; null: ask (Save as always asks).
+ * @purity pure
+ */
+export function knownEncoding(doc: CodeDocument, isSaveAs: boolean): string | null {
+  if (doc.encoding === "utf-8") return "utf-8";
+  if (isSaveAs || !doc.saveEncoding) return null;
+  return doc.saveEncoding === "original" ? doc.encoding : "utf-8";
 }

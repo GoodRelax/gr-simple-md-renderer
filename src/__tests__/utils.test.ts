@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { escapeHtml, formatDateTime } from "../js/textTransforms.ts";
-import { applyTheme, systemTheme, placeIn, isApplePlatform, isTypingTarget, usesMoveKey, isBeyondDragThreshold, isPointerlessClick, isImeKey, enabledDiagramControls, setToastContainer, showToast, showActionToast, isInActionToast } from "../js/utils.ts";
+import { applyTheme, systemTheme, placeIn, isTypingTarget, usesMoveKey, setToastContainer, showToast, showActionToast, isInActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
+import { isBeyondDragThreshold, isPointerlessClick, enabledDiagramControls } from "../js/pointerInput.ts";
+import { isApplePlatform, isImeKey } from "../js/keyInput.ts";
 
 describe("AT-PAN-07 isBeyondDragThreshold (INV-29, INV-68, INV-74 (2), 3.5 diagram pan: the one rule of a tap versus a drag)", () => {
   it("should be past only beyond activationThresholdPx (Euclidean), and not at exactly the threshold", () => {

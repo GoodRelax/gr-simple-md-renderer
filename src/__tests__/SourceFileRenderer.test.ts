@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { splitHighlightedLines } from "../js/classes/SourceFileRenderer.ts";
 import type { Mock } from "vitest";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type { Library } from "../js/libraryNames.ts";
 import type { CodeColorizerPort } from "../js/libraryPorts.ts";
+import { splitHighlightedLines } from "../js/highlightedLines.ts";
 
 describe("SourceFileRenderer", () => {
   let SourceFileRenderer: typeof import("../js/classes/SourceFileRenderer.ts").default;

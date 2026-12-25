@@ -3,7 +3,6 @@ import { CONFIG } from "../config.ts";
 import { unencodableMessage } from "../unencodableText.ts";
 import { showActionToast } from "../utils.ts";
 import type { DiskTarget } from "../savingPorts.ts";
-import { isSameDiskTarget } from "./CheckFileChange.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type DocumentLifecycle from "./DocumentLifecycle.ts";
@@ -14,6 +13,7 @@ import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
 import type { DownloadOffer } from "../savingPorts.ts";
 import type TopEditor from "./TopEditor.ts";
+import { isSameDiskTarget } from "../fileStamps.ts";
 
 /** Summary: The type shall hold what UIController hands to the page's side of a save. */
 type SavingParts = {

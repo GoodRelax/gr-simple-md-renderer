@@ -1,6 +1,6 @@
-import { isSameDiskTarget, isSameStamp } from "./CheckFileChange.ts";
 import type { InspectResult } from "./CheckFileChange.ts";
 import type { DiskTarget } from "../savingPorts.ts";
+import { isSameDiskTarget, isSameStamp } from "../fileStamps.ts";
 
 /**
  * Summary: When the user comes back to the tab, the class shall read the document's file again and tell once when its content changed on disk.

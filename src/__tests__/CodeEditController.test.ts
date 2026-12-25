@@ -11,7 +11,6 @@ import CodeEditor from "../js/classes/CodeEditor.ts";
 import CaretGapMeter from "../js/classes/CaretGapMeter.ts";
 import { CONFIG } from "../js/config.ts";
 import { setToastContainer, showToast } from "../js/utils.ts";
-import { encodeText } from "../js/textEncoding.ts";
 import FileRefusal from "../js/classes/FileRefusal.ts";
 import { refusedBackground } from "./helpers/fakeWorker.ts";
 import { fakeFileAccess, fakeFileHandle, domError, deferred } from "./helpers/fakeFs.ts";
@@ -21,6 +20,7 @@ import type { Mock, Mocked } from "vitest";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type CodeDocument from "../js/classes/CodeDocument.ts";
 import type { DiskTarget } from "../js/savingPorts.ts";
+import { encodeText } from "../js/textWriting.ts";
 
 // Spec: SC-27, INV-89, INV-90.
 

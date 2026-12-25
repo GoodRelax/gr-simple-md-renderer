@@ -1,19 +1,5 @@
-import { sameTextEnd, sameTextStart } from "../ranges.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
-
-/**
- * Why: A step stores only the part that changed, so the common prefix and suffix are left out.
- * @purity pure
- */
-export function textChange(before: string, after: string): { at: number; removed: string; inserted: string } {
-  const prefix = sameTextStart(before, after);
-  const suffix = sameTextEnd(before, after, Math.min(before.length, after.length) - prefix);
-  return {
-    at: prefix,
-    removed: before.slice(prefix, before.length - suffix),
-    inserted: after.slice(prefix, after.length - suffix),
-  };
-}
+import { textChange } from "../textChanges.ts";
 
 type TextChange = { at: number; removed: string; inserted: string };
 

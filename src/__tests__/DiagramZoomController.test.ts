@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import DiagramZoomController, { nextZoomScale, zoomStyle } from "../js/classes/DiagramZoomController.ts";
+import DiagramZoomController from "../js/classes/DiagramZoomController.ts";
 import { CONFIG } from "../js/config.ts";
+import { nextZoomScale, zoomStyle } from "../js/diagramZoom.ts";
 
 const limits = { step: 0.1, min: 0.5, max: 2 };
 

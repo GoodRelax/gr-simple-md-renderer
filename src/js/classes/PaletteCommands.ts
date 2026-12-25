@@ -1,14 +1,14 @@
 import { CONFIG } from "../config.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
 import type BlockEditController from "./BlockEditController.ts";
-import type { BlockEditTarget } from "./BlockEditController.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type DocumentFind from "./DocumentFind.ts";
 import type EditPalette from "./EditPalette.ts";
 import type { Press } from "./EventTurn.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
-import type { TableOperation } from "./TableCellEditor.ts";
+import type { BlockEditTarget } from "../blockEditTargets.ts";
+import type { TableOperation } from "../tableOperations.ts";
 
 /** Summary: The type shall hold what UIController hands to the commands of the palette. */
 type CommandParts = {

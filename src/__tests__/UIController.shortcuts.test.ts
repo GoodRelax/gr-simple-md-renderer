@@ -22,13 +22,13 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 
 import { showToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
-import { shortcutLetter, isSecondSaveAsKey } from "../js/utils.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
 import { fakeFileAccess, fakeFileHandle, deferred } from "./helpers/fakeFs.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess } from "./helpers/fakeFs.ts";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
+import { shortcutLetter, isSecondSaveAsKey } from "../js/keyInput.ts";
 
 // Spec: INV-14, INV-58 to INV-60.
 

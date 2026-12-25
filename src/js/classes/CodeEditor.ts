@@ -1,20 +1,22 @@
 import { CONFIG } from "../config.ts";
-import { isImeKey, shortcutLetter } from "../utils.ts";
 import { escapeHtml } from "../textTransforms.ts";
 import { runEditStep } from "../editSteps.ts";
 import { inferIndentUnit, indentChange, leadingIndentAt } from "../indentText.ts";
-import { textChange } from "./CodeEditHistory.ts";
 import { FIND_HIGHLIGHTS } from "./DocumentFind.ts";
 import CaretGapMeter from "./CaretGapMeter.ts";
 import LongLineSyntaxColors from "./LongLineSyntaxColors.ts";
 import { lineFeedsIn } from "../caretMatching.ts";
-import { countBefore, firstInOrder, indexRange, lineStartIn } from "../ranges.ts";
+import { firstInOrder, indexRange, lineStartIn } from "../ranges.ts";
 import { blockCounts, isChunkedLine } from "../longLineTokens.ts";
 import { whenPrintEnds } from "../printEnd.ts";
 import { keepTextFromBrowser } from "../unkeptText.ts";
-import { releaseCodeView, splitHighlightedLines } from "./SourceFileRenderer.ts";
+import { releaseCodeView } from "./SourceFileRenderer.ts";
 import type CodeEditHistory from "./CodeEditHistory.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
+import { textChange } from "../textChanges.ts";
+import { BLOCK_CLASS, lineOfOffset, textBeforeInLine, blockInnerHtml, blocksHtml, gutterText, lineNumberCharIndex } from "../codeEditorText.ts";
+import { splitHighlightedLines } from "../highlightedLines.ts";
+import { isImeKey, shortcutLetter } from "../keyInput.ts";
 
 // Spec: INV-88.
 // Why: These keys move the caret without typing, so the next typing starts a new undo step (NE-18).
@@ -24,9 +26,6 @@ const PLAIN_CLASS = "code-edit-plain";
 // Spec: INV-86.
 // Why: The layer could not follow an edit (plain, or the text grew over the plain limit), so the textarea's text shows until the pause.
 const TYPING_CLASS = "code-edit-typing";
-// Spec: INV-86 (a).
-// Why: A block holds lines of the layer, so an edit writes again only its blocks.
-const BLOCK_CLASS = "code-edit-block";
 // Spec: INV-86 (2).
 const MATCH_CLASS = "code-edit-match";
 // Spec: INV-86 (c).
@@ -49,16 +48,6 @@ export interface CodeEditorHost {
   onFold: (direction: "fold" | "unfold") => void;
   onTextChanged: (text: string) => void;
   onTextSettled: () => void;
-}
-
-/** @purity pure */
-function lineOfOffset(text: string, offset: number): number {
-  return countBefore(text, "\n", offset);
-}
-
-/** @purity pure */
-function textBeforeInLine(text: string, offset: number): string {
-  return text.slice(offset === 0 ? 0 : text.lastIndexOf("\n", offset - 1) + 1, offset);
 }
 
 /**
@@ -105,42 +94,6 @@ function rangeIn(root: Element, start: number, end: number): Range | null {
     at = next;
   }
   return null;
-}
-
-/** @purity pure */
-function blockInnerHtml(lines: string[]): string {
-  return `${lines.join("\n")}\n`;
-}
-
-/**
- * @purity pure
- * @param lines - the lines' HTML
- * @param counts - blockCounts
- */
-function blocksHtml(lines: string[], counts: number[]): string {
-  let html = "";
-  let at = 0;
-  for (const count of counts) {
-    html += `<span class="${BLOCK_CLASS}">${blockInnerHtml(lines.slice(at, at + count))}</span>`;
-    at += count;
-  }
-  return html;
-}
-
-/** @purity pure */
-function gutterText(count: number): string {
-  return Array.from({ length: count }, (_, i) => i + 1).join("\n");
-}
-
-/**
- * @purity pure
- * @param line - 0-based
- * @returns where the line's number starts in gutterText
- */
-function lineNumberCharIndex(line: number): number {
-  // Summary: The list shall hold, for each digit place, how many of the numbers before the line's own have a digit there.
-  const digits = indexRange(0, String(line).length).map((place) => line - 10 ** place + 1);
-  return digits.reduce((sum, count) => sum + count, line); // Why: a line feed stands before each number but the first.
 }
 
 /**

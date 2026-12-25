@@ -2,9 +2,10 @@ import { CONFIG } from "../config.ts";
 import { isTypingTarget } from "../utils.ts";
 import ClipboardLink from "./ClipboardLink.ts";
 import type BlockEditController from "./BlockEditController.ts";
-import type { BlockEditTarget } from "./BlockEditController.ts";
 import type EditPalette from "./EditPalette.ts";
 import type EventTurn from "./EventTurn.ts";
+import type { BlockEditTarget } from "../blockEditTargets.ts";
+import { isSameLinkTarget } from "../blockEditTargets.ts";
 
 /** Summary: The type shall hold what UIController hands to the clipboard's part of the page. */
 type ClipboardParts = {
@@ -130,7 +131,7 @@ export default class BlockClipboard {
     this.parts.turn.run(() => {
       if (read !== this._read) return; // Summary: A read that was given up shall end silently.
       if (!found) this.parts.toast(CONFIG.messages.edit.noUrlInClipboard);
-      else if (!BlockClipboard.isSameLinkTarget(target, this.parts.blockEdit.linkPasteTarget())) this.parts.toast(CONFIG.messages.edit.linkTargetChanged);
+      else if (!isSameLinkTarget(target, this.parts.blockEdit.linkPasteTarget())) this.parts.toast(CONFIG.messages.edit.linkTargetChanged);
       else if (this.parts.blockEdit.pasteLink(found.url, found.text)) this.parts.refreshDirtyMark();
       else this.parts.toast(CONFIG.messages.edit.linkNotPastable); // Why: Owner ruling F-R2.
     });
@@ -144,15 +145,5 @@ export default class BlockClipboard {
   endWait() {
     this.isReading = false;
     this._read++;
-  }
-
-  /** @purity pure */
-  static isSameLinkTarget(
-    a: ReturnType<BlockEditController["linkPasteTarget"]>,
-    b: ReturnType<BlockEditController["linkPasteTarget"]>,
-  ): boolean {
-    if (!a || !b) return false;
-    const keys = ["kind", "blockId", "row", "col", "generation", "start", "end"];
-    return keys.every((k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]);
   }
 }

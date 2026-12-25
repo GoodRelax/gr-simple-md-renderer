@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import SmoothScrollEngine, { frameStepMs, nextVelocity, isMotionContinued } from "../js/classes/SmoothScrollEngine.ts";
+import SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
+import { frameStepMs, nextVelocity, isMotionContinued } from "../js/scrollMotion.ts";
 
 describe("AT-SSE SmoothScrollEngine (FS-05)", () => {
   const mockConfig = {

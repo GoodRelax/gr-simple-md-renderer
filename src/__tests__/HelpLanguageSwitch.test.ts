@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import HelpLanguageSwitch from "../js/classes/HelpLanguageSwitch.ts";
 import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
+import { initialLanguage } from "../js/helpLanguage.ts";
 
 // Spec: SC-16, FS-10.
 
@@ -49,7 +50,7 @@ describe("HelpLanguageSwitch (AT-HLP-01..04)", () => {
     ["", "en"],
     [undefined, "en"],
   ])("AT-HLP-01 should give for the browser language %j the first language %s", (tag, lang) => {
-    expect(HelpLanguageSwitch.initialLanguage(tag as string)).toBe(lang);
+    expect(initialLanguage(tag as string)).toBe(lang);
   });
 
   it.each([

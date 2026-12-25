@@ -14,7 +14,7 @@ import workerSource from "grsmd-worker-source";
 // Section: Local imports
 import { CONFIG } from "./config.ts";
 import { guardAppParts } from "./documentConfine.ts";
-import { applyTheme, enabledDiagramControls, isApplePlatform, setToastContainer, showToast, waitForDOMStability } from "./utils.ts";
+import { applyTheme, setToastContainer, showToast, waitForDOMStability } from "./utils.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
 import { katexFont } from "./katexFonts.ts";
 import { KATEX_OPTIONS, formulaTree, lazyMath } from "./lazyMath.ts";
@@ -70,6 +70,8 @@ import type { UIElements } from "./classes/UIController.ts";
 import type { ViewPort } from "./renderingPorts.ts";
 import type { KatexLike } from "./lazyMath.ts";
 import type { CodeColorizerPort, FormulaPort, MermaidLibrary, PlantUmlEncoderPort } from "./libraryPorts.ts";
+import { isApplePlatform } from "./keyInput.ts";
+import { enabledDiagramControls } from "./pointerInput.ts";
 
 // Section: Initialization
 

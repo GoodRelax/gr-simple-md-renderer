@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import PaperLayout from "../js/classes/PaperLayout.ts";
 import { thinGanttDates } from "../js/ganttDates.ts";
 import { showEditorsOnPaper } from "../js/paperEditors.ts";
-import { fitTablesToPaper, PAPER_COLUMN_PROPERTY, PAPER_LEVEL_PROPERTY, PAPER_TABLE_CLASS, widestColumn } from "../js/paperTables.ts";
+import { fitTablesToPaper, PAPER_COLUMN_PROPERTY, PAPER_LEVEL_PROPERTY, PAPER_TABLE_CLASS } from "../js/paperTables.ts";
+import { widestColumn } from "../js/paperWidths.ts";
 
 // Spec: FS-14, AT-PPR-01.
 // Why: jsdom has no layout, so the widths of the tables are given here; what a browser makes of them on paper is e2e/print.e2e.js.

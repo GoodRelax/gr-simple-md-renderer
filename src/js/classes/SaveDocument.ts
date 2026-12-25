@@ -1,6 +1,7 @@
 import CheckFileChange from "./CheckFileChange.ts";
 import type SaveDocumentAs from "./SaveDocumentAs.ts";
 import type { EditMessages, FileAccessPort, SaveOutcome, SaveRequest } from "../savingPorts.ts";
+import { outcomeOf } from "../saveOutcomes.ts";
 
 /**
  * Summary: The class shall overwrite the document's own file in the order permission, content check, write, new baseline.
@@ -35,10 +36,10 @@ export default class SaveDocument {
     try {
       permission = await request.permissionOrPicker;
     } catch (error) {
-      return this.saveAs.outcome(request, "failed", this.saveAs.failureMessage(error));
+      return outcomeOf(request, "failed", this.saveAs.failureMessage(error));
     }
     if (permission !== "granted") {
-      return this.saveAs.outcome(request, "failed", this.messages.saveDenied);
+      return outcomeOf(request, "failed", this.messages.saveDenied);
     }
 
     const { session } = request;
@@ -51,16 +52,16 @@ export default class SaveDocument {
         confirmer: request.confirmer,
       });
     } catch (error) {
-      return this.saveAs.outcome(request, "failed", this.saveAs.failureMessage(error));
+      return outcomeOf(request, "failed", this.saveAs.failureMessage(error));
     }
-    if (!mayWrite) return this.saveAs.outcome(request, "canceled", null);
+    if (!mayWrite) return outcomeOf(request, "canceled", null);
 
     const fileText = session.toFileText(request.bodyText);
     let lastModified;
     try {
       lastModified = await this.fileAccess.writeFile(handle, fileText);
     } catch (error) {
-      return this.saveAs.outcome(request, "failed", this.saveAs.failureMessage(error));
+      return outcomeOf(request, "failed", this.saveAs.failureMessage(error));
     }
     return this.saveAs.savedOutcome(request, request.location, request.location.fileName || handle.name, fileText, lastModified);
   }

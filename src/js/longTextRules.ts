@@ -3,6 +3,7 @@
 // Why: A run of characters needs one place only, so the patterns here take a run where marked's take one character, and match the same text.
 
 import { Lexer } from "marked";
+import { takeRuns } from "./patternRuns.ts";
 
 // Summary: The table shall name, for each pattern of marked, the character sets that its repeated choices take one character at a time.
 // Why: A run may stand in for the single characters only when nothing else in the choice, nor what comes after the repetition, can begin with a character of the set; that holds for each of these (and not for marked's pattern "del", which marked does not use).
@@ -23,21 +24,6 @@ export const INLINE_SETS = {
   nolink: [ONE_LINE_LABEL],
   reflinkSearch: [LABEL],
 };
-
-/**
- * Summary: The function shall return the pattern in which each choice that repeats without a limit takes a whole run of the set instead of one character of it.
- * Why: The run ends only where no character of the set follows, so there is one way to split a text into runs, and a text that does not match costs no more than before.
- * @purity pure
- */
-export function takeRuns(rule: RegExp, sets: readonly string[]): RegExp {
-  let { source } = rule;
-  for (const set of sets) {
-    const literal = set.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
-    const one = new RegExp(String.raw`(\(\?:|\|)${literal}(?=\)[*+]|\|)`, "g");
-    source = source.replace(one, (_match, before: string) => `${before}${set}+(?!${set})`);
-  }
-  return new RegExp(source, rule.flags);
-}
 
 /**
  * Spec: INV-136.

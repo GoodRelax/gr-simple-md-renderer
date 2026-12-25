@@ -1,5 +1,6 @@
 import { CONFIG } from "./config.ts";
 import { holdAttribute } from "./heldAttribute.ts";
+import { widestColumn } from "./paperWidths.ts";
 
 // Spec: FS-14.
 // Summary: The class shall let the cells of a table break inside a word on paper (print.css).
@@ -24,24 +25,6 @@ function fullestRow(table: HTMLTableElement): HTMLTableCellElement[] {
  */
 function contentWidth(element: HTMLElement): number {
   return parseFloat(getComputedStyle(element).width);
-}
-
-/**
- * Summary: The function shall return, as a CSS length, the widest that a column may be for all columns to fit into the room: each narrower column gets its own width, and the others share the rest.
- * Why: The width of the paper is known only when the browser lays it out. With the k narrowest columns whole, the others get (room - their widths) / (their number), and the right k gives the largest of these.
- * @param widths - the width that each column needs for its longest word
- * @purity pure
- */
-export function widestColumn(widths: number[], room: string): string {
-  const sorted = [...widths].sort((a, b) => a - b);
-  let whole = 0;
-  /** @purity non-pure */
-  const shares = sorted.map((width, k) => {
-    const share = `(${room} - ${whole}px) / ${sorted.length - k}`;
-    whole += width;
-    return share;
-  });
-  return `max(${shares.join(", ")})`;
 }
 
 /**

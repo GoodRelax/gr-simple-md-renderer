@@ -15,7 +15,7 @@ import { resolve } from "node:path";
 import { Lexer, Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import { CONFIG } from "../js/config.ts";
-import { BLOCK_SETS, INLINE_SETS, takeRuns, useLongTextRules } from "../js/longTextRules.ts";
+import { BLOCK_SETS, INLINE_SETS, useLongTextRules } from "../js/longTextRules.ts";
 import { createNestingLimiter } from "../js/nestingLimit.ts";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
@@ -24,6 +24,7 @@ import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupEdit, flush } from "./helpers/editStack.ts";
 import { listFixtures, loadFixtureLf, loadSampleLf } from "./helpers/samples.ts";
 import type { EditStack } from "./helpers/editStack.ts";
+import { takeRuns } from "../js/patternRuns.ts";
 
 // Spec: INV-136, 5.13.2.
 

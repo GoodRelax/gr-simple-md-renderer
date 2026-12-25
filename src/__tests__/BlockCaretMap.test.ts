@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import BlockCaretMap from "../js/classes/BlockCaretMap.ts";
 import * as M from "../js/caretMatching.ts";
+import { lineCharIn, ownLineCharIn } from "../js/caretMatching.ts";
 
 // Spec: INV-84.
 // Why: caretMatching.ts matches a place in a rendered block to the block's source and is pure, and BlockCaretMap reads the place from the DOM.
@@ -195,21 +196,21 @@ describe("AT-BCM-08 caretAt: the caret at a point, for blocks and table cells al
 describe("AT-BCM-09 the editor measures the caret's line by the same character as the rendered block", () => {
   it("should take the character before the caret, else the next one, else the last one (whitespace left out)", () => {
     const v = "gamma listword\n\n  next";
-    expect(BlockCaretMap._lineCharIn(v, 3)).toBe(2); // Why: Inside a word it is the one before.
-    expect(BlockCaretMap._lineCharIn(v, 6)).toBe(6); // Why: A wrap may be at the space, so it is the next one.
-    expect(BlockCaretMap._lineCharIn(v, 15)).toBe(18); // Why: On a blank line it is the next text, as in the rendered block.
-    expect(BlockCaretMap._lineCharIn("end  ", 5)).toBe(2); // Why: With nothing after the caret it is the last one.
-    expect(BlockCaretMap._lineCharIn(" \n", 1)).toBe(-1);
+    expect(lineCharIn(v, 3)).toBe(2); // Why: Inside a word it is the one before.
+    expect(lineCharIn(v, 6)).toBe(6); // Why: A wrap may be at the space, so it is the next one.
+    expect(lineCharIn(v, 15)).toBe(18); // Why: On a blank line it is the next text, as in the rendered block.
+    expect(lineCharIn("end  ", 5)).toBe(2); // Why: With nothing after the caret it is the last one.
+    expect(lineCharIn(" \n", 1)).toBe(-1);
   });
 
   it("INV-40 should take a character of the caret's own line only, and none on a blank line", () => {
     const v = "gamma listword\n\n  next  \nend";
-    expect(BlockCaretMap._ownLineCharIn(v, 3)).toBe(2);
-    expect(BlockCaretMap._ownLineCharIn(v, 6)).toBe(6); // Why: A wrap may be at the space, so it is the next one.
-    expect(BlockCaretMap._ownLineCharIn(v, 15)).toBe(-1); // Why: The caret is on the blank line, not on the one of "next".
-    expect(BlockCaretMap._ownLineCharIn(v, 16)).toBe(18);
-    expect(BlockCaretMap._ownLineCharIn(v, 24)).toBe(21); // Why: After the spaces at the end of its line.
-    expect(BlockCaretMap._ownLineCharIn("a\n", 2)).toBe(-1);
+    expect(ownLineCharIn(v, 3)).toBe(2);
+    expect(ownLineCharIn(v, 6)).toBe(6); // Why: A wrap may be at the space, so it is the next one.
+    expect(ownLineCharIn(v, 15)).toBe(-1); // Why: The caret is on the blank line, not on the one of "next".
+    expect(ownLineCharIn(v, 16)).toBe(18);
+    expect(ownLineCharIn(v, 24)).toBe(21); // Why: After the spaces at the end of its line.
+    expect(ownLineCharIn("a\n", 2)).toBe(-1);
   });
 });
 

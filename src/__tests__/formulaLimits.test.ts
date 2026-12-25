@@ -4,13 +4,14 @@ import markedKatex from "marked-katex-extension";
 import katex from "katex";
 import { KATEX_OPTIONS, lazyMath } from "../js/lazyMath.ts";
 import { CONFIG } from "../js/config.ts";
-import { MOST_LEVELS, MOST_MATHML_LEVELS, MOST_NUMERATORS, PIECES_ALWAYS, PIECES_PER_CELL, PIECES_PER_CHARACTER, excessOf, limitedMacros, sizeOf } from "../js/formulaLimits.ts";
+import { PIECES_ALWAYS, PIECES_PER_CELL, PIECES_PER_CHARACTER, limitedMacros } from "../js/formulaLimits.ts";
 import { loadSampleLf } from "./helpers/samples.ts";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { KatexOptions } from "katex";
+import { MOST_LEVELS, MOST_MATHML_LEVELS, MOST_NUMERATORS, excessOf, sizeOf } from "../js/formulaSize.ts";
 
 // Spec: INV-138, 5.13.5.
 

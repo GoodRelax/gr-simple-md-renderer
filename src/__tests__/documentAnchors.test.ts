@@ -6,7 +6,8 @@ import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
-import { findAnchor, headingSlug, numberRepeated, openDetailsAround } from "../js/documentAnchors.ts";
+import { findAnchor, openDetailsAround } from "../js/documentAnchors.ts";
+import { headingSlug, numberRepeated } from "../js/headingSlugs.ts";
 
 // Spec: INV-126.
 // Why: The test files are ASCII (AT-STA-20), so the other characters are escapes.

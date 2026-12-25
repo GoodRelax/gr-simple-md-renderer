@@ -20,7 +20,6 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 
 import { showActionToast, showToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
-import { encodeText } from "../js/textEncoding.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { tap, keydown } from "./helpers/editDom.ts";
 import { deferred, domError, fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
@@ -28,6 +27,7 @@ import { withBom } from "./helpers/samples.ts";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
+import { encodeText } from "../js/textWriting.ts";
 
 // Spec: INV-89 (10), INV-44, INV-18, INV-21.
 // Why: A Markdown file that is not UTF-8 opened without a word, and the next Save wrote its broken text over the file (RVF-115).

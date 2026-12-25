@@ -930,7 +930,7 @@
         {"trigger": "touchReleased", "note": {"ja": "`touchend`"}},
         {"trigger": "touchCanceled", "note": {"ja": "`touchcancel` (ブラウザが指の押下を取り上げた)、[?] の外へ出た `touchmove`"}},
         {"trigger": "pointerClicked", "note": {"ja": "マウス・指・ペンの `click`"}},
-        {"trigger": "keyClicked", "note": {"ja": "Enter・Space・補助技術の `click` (`utils.isPointerlessClick`)"}}
+        {"trigger": "keyClicked", "note": {"ja": "Enter・Space・補助技術の `click` (`isPointerlessClick`)"}}
       ],
       "transitions": [
         {"source": "initial", "target": "released", "trigger": "appStarted"},

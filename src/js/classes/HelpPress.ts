@@ -1,11 +1,12 @@
 import { CONFIG } from "../config.ts";
 import { cell, row, selectCell } from "../stateTable.ts";
-import { isInsideBox, isPointerlessClick } from "../utils.ts";
+import { isInsideBox } from "../utils.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import EventTimer from "./EventTimer.ts";
 import ModalController from "./ModalController.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { TableEntry } from "../stateTable.ts";
+import { isPointerlessClick } from "../pointerInput.ts";
 
 const RELEASED = "released";
 const PRESSING = "pressing";

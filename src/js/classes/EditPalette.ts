@@ -1,11 +1,13 @@
 import { CONFIG } from "../config.ts";
-import { cancelFrame, isImeKey, isInsideBox, isBeyondDragThreshold, nextFrame } from "../utils.ts";
+import { cancelFrame, isInsideBox, nextFrame } from "../utils.ts";
 import { clamp } from "../clamp.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import EventTimer from "./EventTimer.ts";
 import type EventTurn from "./EventTurn.ts";
+import { isBeyondDragThreshold } from "../pointerInput.ts";
+import { isImeKey } from "../keyInput.ts";
 
 /** Summary: The type shall hold one button of the palette or of a popover (stateKey: the key of setButtonStates(); null = always enabled; without an icon the button shows its label). */
 type PaletteItem = {

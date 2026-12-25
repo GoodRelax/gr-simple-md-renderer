@@ -4,15 +4,17 @@ import { treeWriter } from "@mermaid-js/core/svg";
 import { createMermaid } from "mermaid";
 import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
 import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
-import MermaidDrawer, { preparedSource } from "../js/classes/MermaidDrawer.ts";
+import MermaidDrawer from "../js/classes/MermaidDrawer.ts";
 import { CONFIG } from "../js/config.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
-import { SLOW_DIAGRAM_LIMITS, filledWidthPlusHeight, isSlowJson, isSlowYaml, resetSpent } from "../js/lazy/mermaidLimits.ts";
+import { resetSpent } from "../js/lazy/mermaidLimits.ts";
 import { LONGEST_LABEL } from "../js/mermaidRepairs.ts";
 import { MERMAID_CONFIG, openMermaid } from "../js/lazy/openMermaid.ts";
 import { DRAWING_OPTIONS, DRAWN, LONG_IDS, LONG_LABELS, LONG_NAMES, ORDINARY, REFUSED, TOO_LONG_LABELS, composeOf, inTurn, lanesOf, many, oneLabel, sketched, vennOf } from "./helpers/limitedDiagrams.ts";
 import type NearView from "../js/classes/NearView.ts";
 import type { Drawing, MermaidLibrary } from "../js/libraryPorts.ts";
+import { preparedSource } from "../js/mermaidSource.ts";
+import { SLOW_DIAGRAM_LIMITS, filledWidthPlusHeight, isSlowJson, isSlowYaml } from "../js/lazy/mermaidSizes.ts";
 
 // Spec: 5.28, INV-19, CON-12.
 // Why: Mermaid 13 needs no layout of the browser, so the real one draws here too; the policy, the requests and the fonts are mermaidDrawer.e2e.js.

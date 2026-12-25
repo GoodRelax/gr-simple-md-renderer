@@ -10,6 +10,8 @@ import type ApplicationState from "./ApplicationState.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { Press } from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
+import { placeAfterChange } from "../textChanges.ts";
+import { isHistoryInput } from "../keyInput.ts";
 
 /** Spec: 11-c. */
 export type BlockEditEventOfTopEditor = "editorFocused" | "fullRenderRequested" | "topEditorChanged" | "topEditorMatched";
@@ -26,11 +28,6 @@ type TopEditorHost = {
   showMarkdownView: () => void;
   toast: (message: string) => void;
 };
-
-/** @purity pure */
-function isHistoryInput(e: InputEvent): boolean {
-  return e.inputType === "historyUndo" || e.inputType === "historyRedo";
-}
 
 const LINE_BREAKS = new Set(["insertLineBreak", "insertParagraph"]);
 // Summary: The map shall give for a deletion of one character its command.
@@ -81,15 +78,6 @@ function appendByBrowser(field: HTMLTextAreaElement, text: string): boolean {
     changeByBrowser("insertText", text);
   }
   return field.value === whole;
-}
-
-/**
- * Summary: The function shall return where a place in a text is after a change of the text: moved with what stands behind the change, and at most at the end of the new text inside it.
- * @purity pure
- */
-function placeAfterChange(place: number, change: { start: number; end: number; text: string }): number {
-  if (place >= change.end) return place + change.text.length - (change.end - change.start);
-  return Math.min(place, change.start + change.text.length);
 }
 
 const WRITTEN = "writtenByApp";

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import SaveTrace, { browserOf, buildDateOf, fileTypeOf, cleanMessage } from "../js/classes/SaveTrace.ts";
+import SaveTrace, { buildDateOf } from "../js/classes/SaveTrace.ts";
+import { browserOf, fileTypeOf, cleanMessage, silentTrace } from "../js/saveTraceText.ts";
 
 // Spec: INV-109, AT-STR-01.
 // Why: LocalFileAccess writes the lines (AT-FA-12..16), and these tests pin the line itself.
@@ -135,7 +136,7 @@ describe("AT-STR SaveTrace (INV-109)", () => {
     const errorWithBadMessage = { name: "AbortError", get message() { throw new Error("getter"); } };
     expect(() => trace.fail("picker", errorWithBadMessage)).not.toThrow();
     const writes = (["log", "info", "warn", "error", "debug"] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => {}));
-    const silent = SaveTrace.silent();
+    const silent = silentTrace();
     expect(() => [silent.addName("a.md"), silent.ok("x"), silent.fail("x", null), silent.permission("granted")]).not.toThrow();
     expect(writes.flatMap((write) => write.mock.calls)).toEqual([]);
   });

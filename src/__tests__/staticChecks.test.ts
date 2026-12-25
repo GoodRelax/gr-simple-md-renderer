@@ -447,8 +447,7 @@ function hasNestedQuantifier(pattern: string): boolean {
 // Why: These nested quantifiers were checked by hand to run in linear time, as the repeated group has a delimiter that its inner quantifier cannot match, so a text splits into repeats in exactly one way.
 // Why: For blank lines it is white space that is not a newline, then the newline; for quote marks it is ">", then spaces and tabs (which are not ">").
 const LINEAR_NESTED = new Map([
-  ["classes/BlockEditController.ts", ["^(?:[ \\t]*\\n)*"]], // Why: This is _gapText's pattern for leading blank lines.
-  ["textTransforms.ts", ["^(?:[^\\S\\n]*\\n)*(`{3,})markdown\\s*\\n"]], // Why: This is WRAPPER_OPEN_RE, rule 1 of 5.13.
+  ["textTransforms.ts", ["^(?:[^\\S\\n]*\\n)*(`{3,})markdown\\s*\\n", "^(?:[ \\t]*\\n)*"]], // Why: These are WRAPPER_OPEN_RE, rule 1 of 5.13, and gapText's pattern for leading blank lines.
   ["classes/MarkdownTextOps.ts", ["^[ \\t]*(?:>[ \\t]*)+", "^[ \\t]*(?:>[ \\t]*)*", "^[ \\t]*(?:>[ \\t]*)*$"]], // Why: These patterns read quote marks.
   ["diagramFormulaMarks.ts", ["\\$\\$((?:\\\\.|[^\\\\]){1,1000}?)\\$\\$", "^[ \\t]*mermaid\\b.*\\{\\s*(?:%%.*\\n\\s*)*(?:json|yaml)\\b"]], // Why: These are PAIR, whose two branches start with different characters and which repeats 1,000 times at most, and DATA_INSIDE, in which each note ends at the end of its line.
 ]);
@@ -1148,9 +1147,9 @@ describe("AT-STA-28 no new call drops the promise of a function that is async or
 
 /** Summary: The table shall name, for each library, the files of src/js that may import it, as the table of the spec (5.16.7) does. */
 const LIBRARY_FILES: Record<string, string[]> = {
-  "@mermaid-js/core": ["countingMeasurer.ts", "lazy/diagramMath.ts", "lazy/markedLabels.ts", "lazy/mermaidLimits.ts", "mermaidRepairs.ts"],
+  "@mermaid-js/core": ["countingMeasurer.ts", "lazy/diagramMath.ts", "lazy/markedLabels.ts", "lazy/mermaidLimits.ts", "lazy/mermaidSizes.ts", "mermaidRepairs.ts"],
   "@mermaid-js/diagram-flowchart": ["lazy/mermaidLimits.ts"],
-  "@mermaid-js/diagram-json": ["lazy/mermaidLimits.ts"],
+  "@mermaid-js/diagram-json": ["lazy/mermaidLimits.ts", "lazy/mermaidSizes.ts"],
   "@mermaid-js/diagram-venn": ["lazy/mermaidLimits.ts"],
   "@mermaid-js/plugin-hand-drawn": ["lazy/mermaidLimits.ts"],
   dompurify: ["classes/DompurifyDiagramSanitizer.ts", "classes/DompurifyDocumentSanitizer.ts"],

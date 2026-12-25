@@ -1,6 +1,6 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
-import { systemTheme, showToast, isInActionToast, anchorOfLink, isRelativeLink, linkedFileName } from "../utils.ts";
+import { systemTheme, showToast, isInActionToast } from "../utils.ts";
 import ModalController from "./ModalController.ts";
 import TopEditor from "./TopEditor.ts";
 import UnsavedMark from "./UnsavedMark.ts";
@@ -10,7 +10,7 @@ import PromptCopy from "./PromptCopy.ts";
 import KeyboardShortcuts from "./KeyboardShortcuts.ts";
 import PaletteCommands from "./PaletteCommands.ts";
 import BlockClipboard from "./BlockClipboard.ts";
-import { FILE_SYSTEM_HANDLE_SUPPORTED, requestDroppedHandle, isOtherField, isTextDragOverField, canPasteStartDocument } from "../earlyInput.ts";
+import { FILE_SYSTEM_HANDLE_SUPPORTED, requestDroppedHandle, isOtherField, isTextDragOverField } from "../earlyInput.ts";
 import { findAnchor, openDetailsAround } from "../documentAnchors.ts";
 import { INPUT_ROUTES } from "../inputRoutes.ts";
 import DocumentChange from "./DocumentChange.ts";
@@ -29,7 +29,7 @@ import type { CodeEditInputEvent } from "./CodeEditController.ts";
 import type EditPalette from "./EditPalette.ts";
 import type { BlockEditEventOfTopEditor } from "./TopEditor.ts";
 import type BlockEditController from "./BlockEditController.ts";
-import type { BlockEditInputEvent, BlockEditTarget } from "./BlockEditController.ts";
+import type { BlockEditInputEvent } from "./BlockEditController.ts";
 import type { InputPart, RoutedInput } from "../inputRoutes.ts";
 import type DocumentFind from "./DocumentFind.ts";
 import type SpellPanel from "./SpellPanel.ts";
@@ -38,6 +38,9 @@ import type DocumentIndex from "./DocumentIndex.ts";
 import type DocumentLifecycle from "./DocumentLifecycle.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
 import type { SpellDictionary } from "../spellCheck.ts";
+import type { BlockEditTarget } from "../blockEditTargets.ts";
+import { anchorOfLink, isRelativeLink, linkedFileName } from "../linkAddresses.ts";
+import { canPasteStartDocument } from "../pasteChecks.ts";
 
 /** Summary: main.ts shall look up these elements of index.html for UIController to wire. */
 export interface UIElements {

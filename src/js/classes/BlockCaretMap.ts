@@ -1,5 +1,5 @@
-import { countLines, countText, isSpace, renderedPlaceFor } from "../caretMatching.ts";
-import { endOfRun, firstIndexIn, lastIndexIn } from "../ranges.ts";
+import { countLines, countText, isSpace, renderedPlaceFor, lineCharIn, nextCharIn, lastCharIn, ownLineCharIn } from "../caretMatching.ts";
+import { endOfRun, firstIndexIn } from "../ranges.ts";
 
 // Spec: INV-84.
 // Why: Matching the rendered text to the source is caretMatching.ts (pure); this class only reads and measures the DOM.
@@ -88,7 +88,7 @@ export default class BlockCaretMap {
     const isAfterSpace = last < 0 || isSpace(last);
     // Summary: The method shall measure a character in the caret's own text node when it can.
     const isBefore = !isAfterSpace && caret.offset > 0;
-    const at = isBefore ? caret.offset - 1 : BlockCaretMap._nextCharIn((caret.node as Text).data, caret.offset);
+    const at = isBefore ? caret.offset - 1 : nextCharIn((caret.node as Text).data, caret.offset);
     const lineOffset = at >= 0 ? BlockCaretMap._charTop(element, caret.node as Text, at) : BlockCaretMap.lineTopOfPlace(element, count, isAfterSpace);
     if (lineOffset === null) return null;
     return { count, isAfterSpace, lineOffset, index, text: nodes.map((node) => node.data).join("") };
@@ -117,7 +117,7 @@ export default class BlockCaretMap {
       return BlockCaretMap._charTop(element, node, at);
     }
     if (!last) return null;
-    return BlockCaretMap._charTop(element, last, BlockCaretMap._lastCharIn(last.data, 0, last.data.length));
+    return BlockCaretMap._charTop(element, last, lastCharIn(last.data, 0, last.data.length));
   }
 
   /**
@@ -126,7 +126,7 @@ export default class BlockCaretMap {
    * @purity non-pure
    */
   static caretTextLineTopIn(textarea: HTMLTextAreaElement, offset: number, maxChars: number = Infinity): number | null {
-    return BlockCaretMap._lineTopIn(textarea, offset, BlockCaretMap._lineCharIn(textarea.value, offset), maxChars);
+    return BlockCaretMap._lineTopIn(textarea, offset, lineCharIn(textarea.value, offset), maxChars);
   }
 
   /**
@@ -136,7 +136,7 @@ export default class BlockCaretMap {
    * @purity non-pure
    */
   static caretLineTopIn(textarea: HTMLTextAreaElement, offset: number, maxChars: number = Infinity): number | null {
-    return BlockCaretMap._lineTopIn(textarea, offset, BlockCaretMap._ownLineCharIn(textarea.value, offset), maxChars);
+    return BlockCaretMap._lineTopIn(textarea, offset, ownLineCharIn(textarea.value, offset), maxChars);
   }
 
   /**
@@ -197,46 +197,6 @@ export default class BlockCaretMap {
     if (at < 0) return BlockCaretMap._measureCopy(style, [value.slice(0, offset)], ZERO_WIDTH, "").markTop;
     const end = endOfRun(value, at + 1, (character) => !isSpace(character.charCodeAt(0)));
     return BlockCaretMap._measureCopy(style, [value.slice(0, at)], value[at], value.slice(at + 1, end)).markTop;
-  }
-
-  /**
-   * Summary: The method shall return the index of the character whose line is the caret's (see caretTextLineTopIn): the one before the caret when it is not whitespace, else the next non-whitespace one, else the last one, or -1 when there is none.
-   * @purity pure
-   */
-  static _lineCharIn(value: string, offset: number): number {
-    if (offset > 0 && !isSpace(value.charCodeAt(offset - 1))) return offset - 1;
-    const next = BlockCaretMap._nextCharIn(value, offset);
-    return next >= 0 ? next : BlockCaretMap._lastCharIn(value, 0, offset);
-  }
-
-  /**
-   * @purity pure
-   * @returns the index of the first character from start on that is not whitespace, or -1
-   */
-  static _nextCharIn(text: string, start: number, end: number = text.length): number {
-    const at = firstIndexIn(start, end, (index) => !isSpace(text.charCodeAt(index)));
-    return at < end ? at : -1;
-  }
-
-  /**
-   * @purity pure
-   * @returns the index of the last character of [start, end) that is not whitespace, or -1
-   */
-  static _lastCharIn(text: string, start: number, end: number): number {
-    const at = lastIndexIn(start, end, (index) => !isSpace(text.charCodeAt(index)));
-    return at >= start ? at : -1;
-  }
-
-  /**
-   * Summary: The method shall return the index of a character on the caret's own line: the one before the caret when it is not whitespace, else the next non-whitespace one before the line feed, else the last one after the line feed before the caret, or -1 when the line is blank.
-   * @purity pure
-   */
-  static _ownLineCharIn(value: string, offset: number): number {
-    if (offset > 0 && !isSpace(value.charCodeAt(offset - 1))) return offset - 1;
-    const lineStart = offset > 0 ? value.lastIndexOf("\n", offset - 1) + 1 : 0;
-    const lineFeed = value.indexOf("\n", offset);
-    const next = BlockCaretMap._nextCharIn(value, offset, lineFeed < 0 ? value.length : lineFeed);
-    return next >= 0 ? next : BlockCaretMap._lastCharIn(value, lineStart, offset);
   }
 
   /**

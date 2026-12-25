@@ -28,9 +28,8 @@ import type EventTurn from "./EventTurn.ts";
 import type { Press } from "./EventTurn.ts";
 import type RunOneSave from "./RunOneSave.ts";
 import type { SaveEnd } from "./RunOneSave.ts";
-
-// Why: The save dialog accepts only such an extension as a file type (NE-8); others are offered as "all files" only.
-const PICKER_EXTENSION = /^\.[A-Za-z0-9+]{1,15}$/;
+import { knownEncoding } from "./CodeDocument.ts";
+import { extensionOf, PICKER_EXTENSION } from "../fileNames.ts";
 
 const VIEWING = "viewing";
 const EDITING = "editing";
@@ -135,12 +134,6 @@ type SavedContent = { encoded: EncodedText; chosen: string; remember: Remembered
 
 /** Summary: The type shall hold what a save wrote and where, and whether that is the file that the document had before. */
 type WrittenCode = { fileHandle: FileSystemFileHandle; isOwnFile: boolean; savedName: string; encoded: EncodedText; lastModified: number | null };
-
-/** @purity pure */
-function extensionOf(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? name.slice(dot) : "";
-}
 
 /**
  * @purity non-pure
@@ -842,7 +835,7 @@ export default class CodeEditController {
     let end = NOT_WRITTEN;
     try {
       if (!isSaveAs && !this._mayWriteLossy(doc)) return;
-      let encoding = this._knownEncoding(doc, isSaveAs);
+      let encoding = knownEncoding(doc, isSaveAs);
       let remember = null;
       if (encoding === null) {
         const answer = await this._dialog.askSaveEncoding(doc.encoding);
@@ -876,16 +869,6 @@ export default class CodeEditController {
     if (!this._host.confirmLossyWrite()) return false;
     this._setDocument((this._document as CodeDocument).withLossAccepted());
     return true;
-  }
-
-  /**
-   * Summary: The method shall return the encoding to write without asking (NE-24): UTF-8 for a UTF-8 file, or Save's remembered choice; null: ask (Save as always asks).
-   * @purity pure
-   */
-  _knownEncoding(doc: CodeDocument, isSaveAs: boolean): string | null {
-    if (doc.encoding === "utf-8") return "utf-8";
-    if (isSaveAs || !doc.saveEncoding) return null;
-    return doc.saveEncoding === "original" ? doc.encoding : "utf-8";
   }
 
   /**

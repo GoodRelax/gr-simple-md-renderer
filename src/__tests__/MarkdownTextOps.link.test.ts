@@ -3,9 +3,9 @@ import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
 import InlineRuns from "../js/classes/InlineRuns.ts";
-import ClipboardLink from "../js/classes/ClipboardLink.ts";
 import type { TextEdit } from "../js/classes/MarkdownTextOps.ts";
 import type { InlineOp } from "../js/classes/InlineRuns.ts";
+import { toDestination } from "../js/linkMarkdown.ts";
 
 // Spec: INV-69.
 // Why: The link is put on the selection (Ctrl+V and the button), put in at the caret (the button without a selection) and taken off, and only the inline range of the selection is lexed and written again.
@@ -34,7 +34,7 @@ function contextWith(links = {}) {
 const ctx = contextWith();
 
 /** Summary: The function shall make the op of INV-69 for a URL the user has (as BlockEditController makes it). */
-const linkOp = (url: string, hasStrictEnds = false): InlineOp => ({ kind: "link", link: InlineRuns.inlineLink(ClipboardLink.toDestination(url)), url, hasStrictEnds });
+const linkOp = (url: string, hasStrictEnds = false): InlineOp => ({ kind: "link", link: InlineRuns.inlineLink(toDestination(url)), url, hasStrictEnds });
 const PASTE = (url: string) => linkOp(url, true);
 
 /** Summary: The function shall select part (its n-th occurrence) and run fn(text, start, end). */
@@ -126,7 +126,7 @@ describe("AT-FR insertLink: the button without a selection (INV-69 (b), ruling V
 
   it("AT-FR-47 should use the URL as the text when the clipboard has no link text, with the pipes as \\| in a table row", () => {
     const url = "https://x.example/p|q";
-    const own = InlineRuns.inlineLink(ClipboardLink.toDestination(url));
+    const own = InlineRuns.inlineLink(toDestination(url));
     const table = "| A |\n| --- |\n| x |";
     const edit = MarkdownTextOps.insertLink(table, table.length - 2, url, own, ctx) as TextEdit;
     expect(edit.text).toBe("| A |\n| --- |\n| x[https://x.example/p\\|q](https://x.example/p\\|q) |");

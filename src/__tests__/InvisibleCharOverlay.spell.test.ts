@@ -16,6 +16,8 @@ import { CONFIG } from "../js/config.ts";
 import { setupEdit } from "./helpers/editStack.ts";
 import { tap } from "./helpers/editDom.ts";
 import type { EditStack } from "./helpers/editStack.ts";
+import { withSpellMarks } from "../js/overlaySegments.ts";
+import { shiftMarks } from "../js/textChanges.ts";
 
 // Spec: INV-114.
 
@@ -45,7 +47,7 @@ describe("the wavy lines on the layer (INV-114 (2))", () => {
     expect([...layer().querySelectorAll(".spell-miss")].map((s) => s.textContent)).toEqual(["recieve", "langauge"]);
     expect([...layer().querySelectorAll(".grsmd-invisible")].map((s) => s.textContent)).toEqual(["\u00a0"]);
     expect(layer().textContent).toBe("I recieve\u00a0the langauge");
-    expect(InvisibleCharOverlay.withSpellMarks([{ text: "abcdef", mark: false }], [{ start: 1, length: 2 }])).toEqual([
+    expect(withSpellMarks([{ text: "abcdef", mark: false }], [{ start: 1, length: 2 }])).toEqual([
       { text: "a", kind: null },
       { text: "bc", kind: "spell" },
       { text: "def", kind: null },
@@ -70,9 +72,9 @@ describe("the wavy lines on the layer (INV-114 (2))", () => {
   it("AT-SPO-03 should move the marks with the text on typing and drop the one it touched (an editor with an invisible mark keeps its layer)", () => {
     const before = "aaaa wrongg bbbb badd";
     const marks = [{ start: 5, length: 6 }, { start: 17, length: 4 }];
-    expect(InvisibleCharOverlay.shiftMarks(before, "XX" + before, marks)).toEqual([{ start: 7, length: 6 }, { start: 19, length: 4 }]);
-    expect(InvisibleCharOverlay.shiftMarks(before, before.replace("wrongg", "wrong"), marks)).toEqual([{ start: 16, length: 4 }]);
-    expect(InvisibleCharOverlay.shiftMarks(before, before + "!", marks)).toEqual(marks);
+    expect(shiftMarks(before, "XX" + before, marks)).toEqual([{ start: 7, length: 6 }, { start: 19, length: 4 }]);
+    expect(shiftMarks(before, before.replace("wrongg", "wrong"), marks)).toEqual([{ start: 16, length: 4 }]);
+    expect(shiftMarks(before, before + "!", marks)).toEqual(marks);
     const marked = before + "\u00a0";
     const { textarea, overlay } = setup(marked);
     overlay.attach();
