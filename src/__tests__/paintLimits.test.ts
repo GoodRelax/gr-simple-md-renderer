@@ -1,7 +1,7 @@
 // Spec: 5.28.2 (2), INV-135 (2).
 
 import { describe, it, expect } from "vitest";
-import { LARGEST_LETTERS_PX, dashesOn, limitedFont, limitedLetters } from "../js/paintLimits.ts";
+import { LARGEST_LETTERS_PX, WIDEST_LINE_PX, dashesOn, limitedFont, limitedLetters, limitedWidth } from "../js/paintLimits.ts";
 
 describe("AT-PNT the limits of painting (5.28.2 (2), INV-135 (2))", () => {
   it.each<[string | number, number, number | null]>([
@@ -25,6 +25,21 @@ describe("AT-PNT the limits of painting (5.28.2 (2), INV-135 (2))", () => {
     const font = { family: "a", size: LARGEST_LETTERS_PX, weight: 400 };
     expect(limitedFont(font)).toBe(font);
     expect(limitedFont({ ...font, size: 101 })).toEqual(font);
+  });
+
+  it.each<[string, number, number | null]>([
+    ["2", 0, 2],
+    ["4px", 16, 4],
+    ["2000px", 16, WIDEST_LINE_PX],
+    ["9999999999px", 16, WIDEST_LINE_PX],
+    ["21in", 16, WIDEST_LINE_PX],
+    ["1.5em", 100, 150],
+    ["21em", 100, WIDEST_LINE_PX],
+    ["10%", 500, 50],
+    ["101%", 2000, WIDEST_LINE_PX],
+    ["", 16, null],
+  ])("AT-PNT-04 should limit a line of the width %s, with a share of %i px, to %s px", (width, whole, px) => {
+    expect(limitedWidth(width, whole)).toBe(px);
   });
 
   it.each<[string, number]>([

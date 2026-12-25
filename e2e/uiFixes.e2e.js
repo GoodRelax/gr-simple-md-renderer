@@ -502,6 +502,29 @@ test("INV-140 (5) should show an element of the document that has any class of t
   await expect(page.locator("#preview .own").last()).toBeVisible();
 });
 
+test("INV-140 (6) should read a form whose field has the name of any part of an element, and still clean it", async ({ page }) => {
+  await page.goto("/");
+  const names = await page.evaluate(() => {
+    const all = new Set();
+    for (let part = document.createElement("form"); part; part = Object.getPrototypeOf(part)) for (const name of Object.getOwnPropertyNames(part)) all.add(name);
+    return [...all];
+  });
+  expect(names).toEqual(expect.arrayContaining(["attributes", "getAttribute", "hasAttributes", "localName", "style"]));
+  await renderMarkdown(page, names.map((name) => `<form class="modal" style="position: fixed"><input name="${name}"></form><p>after ${name}</p>`).join("\n\n"));
+  await settled(page);
+  const shown = await page.locator("#preview").evaluate((preview) => {
+    const forms = [...preview.querySelectorAll("form")];
+    return {
+      words: [...preview.querySelectorAll("p")].map((p) => p.textContent),
+      forms: forms.length,
+      unclean: forms.map((form) => Element.prototype.cloneNode.call(form).outerHTML).filter((html) => /modal|fixed/.test(html)),
+      hiding: [...preview.querySelectorAll("form [name]")].map((field) => field.name),
+    };
+  });
+  expect(shown).toEqual({ words: names.map((name) => `after ${name}`), forms: expect.any(Number), unclean: [], hiding: [] });
+  expect(shown.forms).toBeGreaterThan(names.length - 20); // Why: DOMPurify takes away a form that hides a part that it uses itself.
+});
+
 test("INV-140 (5) should show a box of a diagram whose class has the name of a part of the app", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, "```mermaid\nflowchart LR\n  A[first]:::modal --> B[second]\n  classDef modal fill:#fedcba\n```\n");
@@ -543,14 +566,15 @@ test("INV-140 (2) should go with the Tab key through the buttons at the top, the
   }
   await expect(page.locator("#spellList button").first()).toBeVisible();
   await expect(page.locator("#indexPanel button")).toHaveCount(2);
-  /** Summary: The function shall number the buttons and the fields that can take the focus now, in the order of the page, and return the area of each. */
-  const areas = await page.evaluate(() => {
+  /** Summary: The function shall number the buttons and the fields that show and can be used now, in the order of the page, and return the area of each, and the ones with a tabindex of their own. */
+  const { areas, outOfOrder } = await page.evaluate(() => {
     const controls = [...document.querySelectorAll("#topbar, #sidePanels, body > #preview")].flatMap((area) =>
-      [...area.querySelectorAll("button:not(:disabled), input:not(:disabled), textarea")].filter((control) => control.checkVisibility() && control.tabIndex >= 0).map((control) => [control, area.id]),
+      [...area.querySelectorAll("button:not(:disabled), input:not(:disabled), textarea")].filter((control) => control.checkVisibility()).map((control) => [control, area.id]),
     );
     controls.forEach(([control], i) => (control.dataset.tabPlace = String(i)));
-    return controls.map(([, area]) => area);
+    return { areas: controls.map(([, area]) => area), outOfOrder: controls.filter(([control]) => control.tabIndex !== 0).map(([control]) => control.outerHTML.slice(0, 80)) };
   });
+  expect(outOfOrder).toEqual([]);
   expect([...new Set(areas)]).toEqual(["topbar", "sidePanels", "preview"]);
   await page.locator('[data-tab-place="0"]').focus();
   const visited = [0];

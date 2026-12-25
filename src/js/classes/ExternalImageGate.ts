@@ -3,7 +3,7 @@ import { canCssValueFetch } from "../cssFetch.ts";
 import { markSrcsetForReload, markUrlForReload } from "../imageReloadMark.ts";
 import { srcsetCandidates } from "../srcset.ts";
 import { trimUrlWhitespace } from "../urlEnds.ts";
-import { SVG_NAMESPACE } from "../utils.ts";
+import { SVG_NAMESPACE, attributeBeforeCleaning } from "../utils.ts";
 
 // Spec: INV-19.
 // Why: Only these schemes are guaranteed not to touch the network, so a local URL starts with data: or blob: after trimUrlWhitespace (the characters URL parsing strips).
@@ -181,7 +181,7 @@ export default class ExternalImageGate {
     }
 
     for (const name of GATED_ATTRS) {
-      const value = node.getAttribute(name);
+      const value = attributeBeforeCleaning(node, name);
       if (value !== null && canAttributeFetch(node, name, value)) node.removeAttribute(name);
     }
   }

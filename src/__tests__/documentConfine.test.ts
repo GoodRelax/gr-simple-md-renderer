@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import { confineElement, guardAppParts } from "../js/documentConfine.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
@@ -66,6 +67,16 @@ describe("AT-CNF what a document holds stays inside the preview (INV-140)", () =
     Object.defineProperty(form, "style", { value: form.firstElementChild });
     confineElement(form);
     expect(form.getAttribute("style")).toBe("color: red;");
+  });
+
+  it("AT-CNF-11 (INV-140 (6)) should clean a form whose fields hide the parts of an element that the cleaning reads", () => {
+    preview.innerHTML = '<form class="modal mine" style="position: fixed" background="https://a.example/x.png"><input></form>';
+    const form = preview.firstElementChild as HTMLFormElement;
+    // Why: A browser gives the field in the place of each part, and jsdom does not. DOMPurify takes away a form that hides the other parts, before these checks.
+    for (const name of ["getAttribute", "hasAttribute", "hasAttributes", "getAttributeNames", "localName", "classList", "className", "id", "matches", "closest"]) Object.defineProperty(form, name, { value: form.firstElementChild });
+    new ExternalImageGate(preview).neutralize(form);
+    confineElement(form);
+    expect([...form.attributes].map(({ name, value }) => `${name}=${value}`)).toEqual(["class=mine", "style="]);
   });
 
   it("AT-CNF-05 (INV-124 (1-g)) should take the links off the elements of a formula in MathML, and keep those of a link", async () => {

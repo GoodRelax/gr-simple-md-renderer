@@ -1,4 +1,4 @@
-import { placeIn } from "../utils.ts";
+import { attributeBeforeCleaning, placeIn } from "../utils.ts";
 import { CONFIG } from "../config.ts";
 import { confineElement } from "../documentConfine.ts";
 import ExternalImageGate from "./ExternalImageGate.ts";
@@ -98,8 +98,8 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     /** @purity non-pure */
     this.sanitizer.checkElements((node: Element) => {
       // Spec: INV-81 (5).
-      // Why: The app keeps these ids for itself, so a document's own id like a library's data block id is dropped; the attribute is read because a form's "id" property may be a field of it.
-      if (node.getAttribute?.("id")?.toLowerCase().startsWith(APP_ID_PREFIX)) node.removeAttribute("id");
+      // Why: The app keeps these ids for itself, so a document's own id like a library's data block id is dropped.
+      if (attributeBeforeCleaning(node, "id")?.toLowerCase().startsWith(APP_ID_PREFIX)) node.removeAttribute("id");
       this.imageGate.neutralize(node); // Spec: INV-19.
       confineElement(node);
     });
@@ -213,11 +213,30 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    */
   inlineHtml(cellRaw: string, links?: BlockLinks, blockId?: number): string {
     try {
-      return this.sanitizer.sanitize(this.parser.inlineHtml(cellRaw.replace(/\\\|/g, "|"), links));
+      return this.sanitizer.sanitize(this._cellHtml(cellRaw, links));
     } catch (error) {
       console.error(`Markdown parse of a table cell in block ${blockId} failed:`, errorNameForLog(error));
       return escapeHtml(cellRaw);
     }
+  }
+
+  /**
+   * Spec: INV-62 (8-a).
+   * Summary: The method shall return the HTML of one table cell's text before it is cleaned, or null when the text cannot be read.
+   * Why: It shows what the cleaning takes out of the source; the caller reads it in an inert template and puts it nowhere else.
+   * @purity semi-pure-immutable
+   */
+  uncleanedInlineHtml(cellRaw: string, links?: BlockLinks): string | null {
+    try {
+      return this._cellHtml(cellRaw, links);
+    } catch {
+      return null; // Why: inlineHtml has read the same text before and told of the failure.
+    }
+  }
+
+  /** @purity semi-pure-immutable */
+  _cellHtml(cellRaw: string, links?: BlockLinks): string {
+    return this.parser.inlineHtml(cellRaw.replace(/\\\|/g, "|"), links);
   }
 
   /** @purity semi-pure-immutable */

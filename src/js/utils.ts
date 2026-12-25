@@ -168,6 +168,14 @@ export function isApplePlatform(nav: { userAgentData?: { platform?: string }; pl
   return /Mac|iPhone|iPad/.test(nav?.platform ?? "");
 }
 
+/**
+ * Spec: INV-140 (6).
+ * Summary: The function shall return an attribute of an element while the HTML of a document is cleaned.
+ * Why: Before its fields are cleaned, a form gives its field named "getAttribute" in the place of its own method, and the block could not be read. DOMPurify itself takes away a form that hides the parts it uses (attributes, setAttribute, removeAttribute, nodeName, namespaceURI), and then the names of the fields that hide any other part.
+ * @purity semi-pure-mutable
+ */
+export const attributeBeforeCleaning = (element: Element, name: string): string | null => Element.prototype.getAttribute.call(element, name);
+
 export const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 export const MATHML_NAMESPACE = "http://www.w3.org/1998/Math/MathML";
 

@@ -61,4 +61,9 @@ describe("AT-OPR the rules of the parts of the app reach no element of a documen
     const css = '/* .no {} */ @media (min-width: 1.5em) { .b.a:not(.c) > p[title=".no"], .hljs-title.function_ { margin: .5em; background: url(x.png) } } .a, .katex, .math-pending, .-d { }';
     expect(ownClassNames(css)).toEqual(["-d", "a", "b", "c"]);
   });
+
+  it.each([".a\\:b { }", "@media print { .c, .\u898b { } }"])("AT-OPR-05 should stop the build at a name that it cannot read: %s", (css) => {
+    expect(() => ownClassNames(css)).toThrow("in ASCII without an escape");
+    expect(ownClassNames('.a[title="\u898b"]::before { content: "\\201C \u898b"; } /* .\u898b { */')).toEqual(["a"]);
+  });
 });

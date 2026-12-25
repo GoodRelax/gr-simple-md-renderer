@@ -11,7 +11,7 @@ import { json } from "@mermaid-js/diagram-json";
 import { venn } from "@mermaid-js/diagram-venn";
 import { indexRange } from "../ranges.ts";
 import { countText, resetText } from "../mermaidRepairs.ts";
-import { LARGEST_LETTERS_PX, dashesOn, limitedLetters } from "../paintLimits.ts";
+import { LARGEST_LETTERS_PX, WIDEST_LINE_PX, dashesOn, limitedLetters, limitedWidth } from "../paintLimits.ts";
 import { RARE_PIECE } from "../rareScripts.ts";
 import type { SvgNode } from "@mermaid-js/core/svg";
 import type { MermaidPlugin } from "mermaid";
@@ -109,6 +109,27 @@ function lettersIn(tree: WrittenTree, node: SvgNode | undefined): number {
 }
 
 /**
+ * Summary: The function shall return what a width in percent is a share of: the diagonal of the picture around an element, in px, divided by the root of 2, as SVG has it.
+ * @purity semi-pure-mutable
+ */
+function diagonalAround(tree: WrittenTree, node: SvgNode | undefined): number {
+  if (node === undefined) return 0; // Why: Mermaid writes the svg element with its size before all others, so this is not reached.
+  const [, , width, height] = (tree.getAttr(node, "viewBox") ?? "").split(" ").map(Number);
+  return height === undefined ? diagonalAround(tree, tree.parent(node)) : Math.hypot(width, height) / Math.SQRT2;
+}
+
+/**
+ * Summary: The function shall tell whether a line of an element is as wide as the widest one that is drawn, or wider.
+ * @purity semi-pure-mutable
+ */
+function isLineTooWide(tree: WrittenTree, parent: SvgNode, attrs: Attributes): boolean {
+  const width = String(attrs["stroke-width"] ?? "");
+  const letters = /[a-z]$/i.test(width) ? lettersIn(tree, parent) : 0; // Why: Nearly every width is a number of px without a unit.
+  const whole = width.endsWith("%") ? diagonalAround(tree, parent) : (limitedLetters(String(attrs["font-size"] ?? ""), letters) ?? letters);
+  return limitedWidth(width, whole) === WIDEST_LINE_PX;
+}
+
+/**
  * Summary: The function shall tell whether the dashes of a line are more than this drawing has left, and count them if not.
  * Why: A browser paints each dash by itself, so the time grows with the length of the line and not with the text; on one line it grows with the square of their number (100,000 dashes on one short line took 7.5 s in Chromium). A line that goes over a limit leaves the rest for the others.
  * @purity non-pure
@@ -122,7 +143,7 @@ function hasTooManyDashes(tag: string, attrs: Attributes): boolean {
 }
 
 /**
- * Summary: The function shall return the attributes of an element with letters that are not too large, and without more dashes than a drawing may have.
+ * Summary: The function shall return the attributes of an element with letters that are not too large and lines that are not too wide, and without more dashes than a drawing may have.
  * Why: Every style that a text can write (linkStyle, classDef, style, the theme and the settings of a kind) ends up here as an attribute; mermaid drops themeCSS.
  * @purity non-pure
  */
@@ -130,8 +151,9 @@ function withoutSlowPaint(tree: WrittenTree, parent: SvgNode, tag: string, attrs
   const { "font-size": size } = attrs;
   const isDashed = hasTooManyDashes(tag, attrs);
   const isLarge = size !== undefined && limitedLetters(String(size), lettersIn(tree, parent)) === LARGEST_LETTERS_PX;
-  if (!isDashed && !isLarge) return attrs;
-  return { ...attrs, ...(isDashed && { "stroke-dasharray": undefined }), ...(isLarge && { "font-size": LARGEST_LETTERS_PX }) };
+  const isWide = isLineTooWide(tree, parent, attrs);
+  if (!isDashed && !isLarge && !isWide) return attrs;
+  return { ...attrs, ...(isDashed && { "stroke-dasharray": undefined }), ...(isLarge && { "font-size": LARGEST_LETTERS_PX }), ...(isWide && { "stroke-width": WIDEST_LINE_PX }) };
 }
 
 /**
