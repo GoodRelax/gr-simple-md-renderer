@@ -187,7 +187,7 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
     expect(beforeUnloadPrevented()).toBe(true);
   });
 
-  describe("AT-UI-151 text of the start screen that is not a document yet (INV-21 (18), INV-22 (2))", () => {
+  describe("AT-UI-155 text of the start screen that is not a document yet (INV-21 (18), INV-22 (2))", () => {
     const TYPED = "# Typed by hand\n";
     const [clear, dropMarkdown, dropCode] = [
       () => app.elements.clearBtn.click(),
@@ -238,7 +238,7 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
   });
 });
 
-describe("AT-UI-152 the consents of a document that is still on screen when another one came (INV-43 (5), INV-02 (6))", () => {
+describe("AT-UI-156 the consents of a document that is still on screen when another one came (INV-43 (5), INV-02 (6))", () => {
   const PLANTUML = (word: string) => `\`\`\`plantuml\n@startuml\n${word}\n@enduml\n\`\`\`\n`;
   const heading = () => app.preview.querySelector("h1")?.textContent;
 
