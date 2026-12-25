@@ -2,9 +2,12 @@
 // Summary: This file shall hold the steps of a release around the build (tools/release.mjs): the commands that people run, the checks between them, and the merge of main into develop.
 // Why: A step that fails must stop the next one, or main gets a tag without its version, or develop loses its records; so the commands go out as one chain for each person, and a check that git cannot say by its exit code is a command of the tool.
 
+import { BETA_FILE, betaHtmlOf } from "./buildBeta.mjs";
+
 export const TAG_PREFIX = "Release-";
 export const RELEASE_FILE = "output/release/GRSMD.html";
 export const PRODUCTION = "docs/index.html";
+export const BETA = `docs/${BETA_FILE}`;
 export const MAIN = "origin/main";
 export const DEVELOP = "develop";
 const REPOSITORY = "GoodRelax/gr-simple-md-renderer";
@@ -38,13 +41,15 @@ export function checkoutOf(worktrees, branch) {
 }
 
 /**
- * Summary: The function shall return what keeps a commit from being the release: another version, a file of PRIVATE_FOLDER, a missing test record, or a page that is not the one to download.
+ * Summary: The function shall return what keeps a commit from being the release: another version, a file of PRIVATE_FOLDER, a missing test record, a page that is not the one to download, or a beta that is not made of that page.
  * Why: The line ends are left out of the comparison, because git may write the page with others than the build did.
- * @param {{version: string, packageText: string, files: string[], page: string, download: string}} commit  files: the paths of PRIVATE_FOLDER and of the test records in it
+ * Why: The beta stays public, so an old one would keep the faults that the release fixes (owner ruling JGQA BT1 = a).
+ * @param {{version: string, packageText: string, files: string[], page: string, beta: string, download: string}} commit  files: the paths of PRIVATE_FOLDER and of the test records in it
  * @returns {string[]}
+ * @throws {Error} the download is no page that a beta can be made of
  * @purity pure
  */
-export function releaseProblems({ version, packageText, files, page, download }) {
+export function releaseProblems({ version, packageText, files, page, beta, download }) {
   const found = /** @type {{version?: string}} */ (JSON.parse(packageText)).version ?? "none";
   const kept = files.filter((file) => file.startsWith(`${PRIVATE_FOLDER}/`));
   const missing = NEEDED_RECORDS.map((name) => `${recordsFolderOf(version)}/${name}`).filter((file) => !files.includes(file));
@@ -55,6 +60,7 @@ export function releaseProblems({ version, packageText, files, page, download })
     ...(kept.length === 0 ? [] : [`${kept.length} files of ${PRIVATE_FOLDER}/ are in it`]),
     ...missing.map((file) => `${file} is missing`),
     ...(plain(page) === plain(download) ? [] : [`${PRODUCTION} is not the same page as ${RELEASE_FILE}`]),
+    ...(plain(beta) === betaHtmlOf(plain(download)) ? [] : [`${BETA} is not the beta of ${RELEASE_FILE}`]),
   ];
 }
 

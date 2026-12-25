@@ -390,6 +390,6 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     r.renderBlocks(m);
     expect(preview.querySelector("img")).toBeNull();
     expect(preview.querySelectorAll(".md-block pre")).toHaveLength(2);
-    expect((preview.querySelector(".md-block pre") as Element).textContent).toBe("Couldn't read this Markdown: <img src=x onerror=alert(1)>");
+    expect((preview.querySelector(".md-block pre") as Element).textContent).toBe("Reading this Markdown failed: <img src=x onerror=alert(1)>");
   });
 });

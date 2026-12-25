@@ -50,3 +50,29 @@ test("5.28 (7) should copy a diagram as an SVG that needs nothing from the page,
     expect(copied.colors).toBeGreaterThan(3);
   }
 });
+
+test.describe("a copy that fails", () => {
+  test.use({ allowPageProblems: { texts: [/^console\.error: (?:SVG|PNG) copy of diagram \d+ in block \d+ failed: /] } });
+
+  test("FS-09 should say so in both buttons, inside the view and in one line each", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.ClipboardItem = class {};
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write: () => Promise.reject(new Error("no")) } });
+    });
+    await page.setViewportSize({ width: 400, height: 700 });
+    await page.goto("/");
+    await renderMarkdown(page, "> - ```mermaid\n>   flowchart LR\n>     A --> B\n>   ```\n");
+    await drawAllDiagrams(page);
+    const buttons = page.locator("#preview .diagram-copy-btn");
+    const before = await buttons.evaluateAll((all) => all.map((button) => button.getBoundingClientRect().height));
+    for (const name of ["Copy SVG", "Copy PNG"]) await page.getByRole("button", { name }).click();
+    await expect(buttons).toHaveText(["Copy failed", "Copy failed"]);
+    const shown = await buttons.evaluateAll((all) =>
+      all.map((button) => {
+        const [box, bar] = [button, button.parentElement].map((element) => element.getBoundingClientRect());
+        return { isCut: button.scrollWidth > button.clientWidth, isOutside: box.left < bar.left - 1 || box.right > bar.right + 1 || box.right > innerWidth, height: box.height };
+      }),
+    );
+    expect(shown).toEqual(before.map((height) => ({ isCut: false, isOutside: false, height })));
+  });
+});

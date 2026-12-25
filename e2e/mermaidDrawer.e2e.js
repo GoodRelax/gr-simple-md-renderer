@@ -278,13 +278,13 @@ test.describe("5.28 (6)(7): errors", () => {
     await openPage(context, page, `__grsmdBoot.provide("mermaid",{ready:Promise.resolve(),renderSync(){throw new Error("a")},renderErrorSvg(){throw new Error("b")}})`);
     await renderMarkdown(page, doc(["flowchart LR\n  A --> B"]));
     // Why: The whole text counts, with its line ends, which toHaveText would make one space.
-    await expect(page.locator("#preview .mermaid")).toHaveJSProperty("textContent", "This diagram could not be drawn.\n\nflowchart LR\n  A --> B\n");
+    await expect(page.locator("#preview .mermaid")).toHaveJSProperty("textContent", "Drawing this diagram failed.\n\nflowchart LR\n  A --> B\n");
   });
 
   test("5.28 (6) should leave the source and say so when mermaid does not run", async ({ context, page }) => {
     await openPage(context, page, "/* hands nothing over */");
     await renderMarkdown(page, doc(["flowchart LR\n  A --> B"]));
-    await expect(page.locator("#preview .mermaid")).toHaveText(/The diagram library could not be loaded\.\s+flowchart LR\s+A --> B/);
+    await expect(page.locator("#preview .mermaid")).toHaveText(/Loading the diagram library failed\.\s+flowchart LR\s+A --> B/);
   });
 
   test("5.28 (2) should refuse short diagrams that would stop the page, and draw the next one", async ({ context, page }) => {

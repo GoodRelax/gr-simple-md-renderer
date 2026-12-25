@@ -1,10 +1,10 @@
 import { charCodesOf, firstInOrder, forEachCodePoint, indexRange, sameEndLength, sameStartLength, swappedBytesOf } from "./ranges.ts";
 
-// Why: Shift_JIS and EUC-JP are written through a reverse table built from the
+// Why: Shift_JIS, EUC-JP and Windows-1252 are written through a reverse table built from the
 // browser's own TextDecoder, so no table is bundled (NE-24).
 
 /** Summary: The constant shall hold the encodings a file can be read and saved in, as WHATWG labels. */
-export const TEXT_ENCODINGS = ["utf-8", "shift_jis", "euc-jp", "utf-16le", "utf-16be"];
+export const TEXT_ENCODINGS = ["utf-8", "shift_jis", "euc-jp", "windows-1252", "utf-16le", "utf-16be"];
 
 const BOMS = {
   "utf-8": [0xef, 0xbb, 0xbf],
@@ -52,14 +52,23 @@ export const UNREADABLE = "\uFFFD";
 
 const CONTROL_FROM_BYTE = /[\u0080-\u009f]/;
 
+/** Summary: The constant shall hold the encodings that are written through a reverse table. */
+const TABLE_ENCODINGS = ["shift_jis", "euc-jp", "windows-1252"] as const;
+type TableEncoding = (typeof TABLE_ENCODINGS)[number];
+/** @purity pure */
+const hasTable = (encoding: string): encoding is TableEncoding => (TABLE_ENCODINGS as readonly string[]).includes(encoding);
+
+/** @purity pure */
+const isJapanese = (encoding: string) => encoding === "shift_jis" || encoding === "euc-jp";
+
 /**
  * Spec: INV-89 (11).
  * Summary: The function shall return the first place in the text where the encoding only passed a byte on as a control character (U+0080 to U+009F), or -1.
- * Why: No text in Shift_JIS or EUC-JP holds such a character, so the byte belongs to another encoding (0x80 is the euro sign of Windows-1252), but a decoder of Shift_JIS reads it with no error. The UTF encodings can write these characters.
+ * Why: No text in Shift_JIS or EUC-JP holds such a character, so the byte belongs to another encoding (0x80 is the euro sign of Windows-1252), but a decoder of Shift_JIS reads it with no error. The UTF encodings and Windows-1252 write these characters back as they were.
  * @purity pure
  */
 function passedByteIndex(text: string, encoding: string): number {
-  return encoding.startsWith("utf-") ? -1 : text.search(CONTROL_FROM_BYTE);
+  return isJapanese(encoding) ? text.search(CONTROL_FROM_BYTE) : -1;
 }
 
 /**
@@ -107,12 +116,41 @@ function halfWidthKanaCount(text: string): number {
 
 /** @purity pure */
 function unreadableCount(text: string, encoding: string): number {
-  const passed = encoding.startsWith("utf-") ? 0 : (text.match(/[\u0080-\u009f]/g) ?? []).length;
+  const passed = isJapanese(encoding) ? (text.match(/[\u0080-\u009f]/g) ?? []).length : 0;
   return passed + text.split(UNREADABLE).length - 1;
 }
 
 /**
- * Summary: For bytes with no BOM that are not valid UTF-8, the function shall guess (NE-15) strict Shift_JIS or strict EUC-JP, the one with fewer half-width katakana when both decode (ties: Shift_JIS), and when neither does, the one of UTF-8, Shift_JIS and EUC-JP that leaves the fewest places it cannot read (ties: the fewest half-width katakana, then this order).
+ * Summary: The function shall count the characters that show that a text surely is in the encoding: any that is not ASCII for UTF-8, and kana for Shift_JIS and EUC-JP.
+ * Why: Western bytes hardly ever make a sequence of UTF-8, and in the Japanese encodings they make rare kanji but no kana.
+ * @purity pure
+ */
+function signCount(text: string, encoding: string): number {
+  const signs = isJapanese(encoding) ? /[\u3041-\u30ff]/g : /[^\u0000-\u007f\ufffd]/g;
+  return (text.match(signs) ?? []).length;
+}
+
+/**
+ * Spec: INV-89 (1).
+ * Summary: The function shall guess the encoding of bytes that no encoding of the guess can read whole: Windows-1252 when no reading in UTF-8, Shift_JIS or EUC-JP shows as many signs of its encoding as places it cannot read, else the reading of those three that leaves the fewest such places (ties: the fewest half-width katakana, then this order).
+ * Why: Windows-1252 reads any bytes, so it is named only when the others fail, and one broken byte in a Japanese or a UTF-8 text must not make it read as Western.
+ * Why: Bytes that no character of Windows-1252 has are common in Japanese text.
+ * @purity pure
+ */
+function guessForBroken(bytes: Uint8Array): { text: string; encoding: string } {
+  /** @purity pure */
+  const read = ["utf-8", "shift_jis", "euc-jp"].map((encoding) => {
+    const text = decodeAs(bytes, encoding);
+    return { text, encoding, lost: unreadableCount(text, encoding), signs: signCount(text, encoding), kana: halfWidthKanaCount(text) };
+  });
+  const western = decodeAs(bytes, "windows-1252");
+  if (!CONTROL_FROM_BYTE.test(western) && read.every(({ signs, lost }) => signs < lost)) return { text: western, encoding: "windows-1252" };
+  const [{ text, encoding }] = read.sort((a, b) => a.lost - b.lost || a.kana - b.kana); // Why: The sort keeps the order of those that are even.
+  return { text, encoding };
+}
+
+/**
+ * Summary: For bytes with no BOM that are not valid UTF-8, the function shall guess (NE-15) strict Shift_JIS or strict EUC-JP, the one with fewer half-width katakana when both decode (ties: Shift_JIS), and guessForBroken when neither does.
  * Why: One broken byte in a UTF-8 text must not make it read as another encoding.
  * Summary: The function shall set valid to true only for UTF-8 (with or without BOM) that decoded without error.
  * @purity pure
@@ -139,13 +177,7 @@ export function decodeFileBytes(bytes: Uint8Array): { text: string; encoding: st
     return { text: sjis, encoding: "shift_jis", hasBom: false, valid: false };
   }
   if (euc !== null) return { text: euc, encoding: "euc-jp", hasBom: false, valid: false };
-  /** @purity pure */
-  const read = ["utf-8", "shift_jis", "euc-jp"].map((encoding) => {
-    const text = decodeAs(bytes, encoding);
-    return { text, encoding, lost: unreadableCount(text, encoding), kana: halfWidthKanaCount(text) };
-  });
-  const [{ text, encoding }] = read.sort((a, b) => a.lost - b.lost || a.kana - b.kana); // Why: The sort keeps the order of those that are even.
-  return { text, encoding, hasBom: false, valid: false };
+  return { ...guessForBroken(bytes), hasBom: false, valid: false };
 }
 
 /**
@@ -156,7 +188,7 @@ export function decodeAs(bytes: Uint8Array, encoding: string): string {
   return new TextDecoder(encoding).decode(bytes);
 }
 
-// Section: Reverse tables (Shift_JIS, EUC-JP)
+// Section: Reverse tables (Shift_JIS, EUC-JP, Windows-1252)
 
 const NOT_ENCODABLE = -1;
 
@@ -187,14 +219,15 @@ function bytePairs(leads: number[], trails: number[]): number[][] {
 }
 
 /**
- * Summary: The function shall build the reverse table by decoding every byte sequence in ascending order and keeping the first one per code point, plus the WHATWG encoder's own rules (U+00A5 -> 0x5C, U+203E -> 0x7E, U+2212 as U+FF0D).
+ * Summary: The function shall build the reverse table by decoding every byte sequence in ascending order and keeping the first one per code point, plus, for the Japanese ones, the WHATWG encoder's own rules (U+00A5 -> 0x5C, U+203E -> 0x7E, U+2212 as U+FF0D).
  * Why: Shift_JIS skips the leads 0xED-0xEF (NEC-selected IBM extensions, pointers
  * 8272-8835), because the WHATWG encoder does not write them.
  * Why: EUC-JP has no 3-byte 0x8F sequences (JIS X 0212), because the WHATWG encoder does not write them either.
  * @purity pure
  */
-export function buildReverseTable(encoding: "shift_jis" | "euc-jp"): Map<number, number> {
+export function buildReverseTable(encoding: TableEncoding): Map<number, number> {
   const decoder = new TextDecoder(encoding);
+  if (encoding === "windows-1252") return new Map(indexRange(0x00, 0x100).map((byte) => [decodeOne(decoder, [byte]), byte]));
   const ascii = indexRange(0x00, 0x80).map((byte) => [byte]);
   const halfWidthKana = indexRange(0xa1, 0xe0);
   const seqs =
@@ -218,10 +251,10 @@ export function buildReverseTable(encoding: "shift_jis" | "euc-jp"): Map<number,
 }
 
 /**
- * Why: The list is built on the first call and kept in the module, so its entries (about 7,000 each) are not built again.
+ * Why: The list is built on the first call and kept in the module, so its entries (about 7,000 for a Japanese one) are not built again.
  * @purity non-pure
  */
-function bytesByCodePoint(encoding: "shift_jis" | "euc-jp"): Int32Array {
+function bytesByCodePoint(encoding: TableEncoding): Int32Array {
   const known = byteLists.get(encoding);
   if (known) return known;
   const list = new Int32Array(0x10000).fill(NOT_ENCODABLE);
@@ -294,12 +327,12 @@ function encodeUtf16(text: string, littleEndian: boolean, hasBom: boolean): Uint
 /**
  * Summary: text shall be final (line endings applied), and hasBom counts for utf-8 and utf-16* only.
  * Summary: When a line holds a character the encoding cannot write, the function shall return empty bytes (the caller does not save) and list those lines in unencodableLines, 1-based, as in the LF text.
- * Why: The reverse table of Shift_JIS / EUC-JP is built once and kept in the module; the result depends on the arguments only.
+ * Why: The reverse table of an encoding is built once and kept in the module; the result depends on the arguments only.
  * @purity semi-pure-immutable
  * @param encoding - one of TEXT_ENCODINGS
  */
 export function encodeText(text: string, encoding: string, hasBom: boolean): { bytes: Uint8Array; unencodableLines: number[] } {
-  if (encoding === "shift_jis" || encoding === "euc-jp") {
+  if (hasTable(encoding)) {
     const result = encodeWithList(text, bytesByCodePoint(encoding));
     return result.unencodableLines.length > 0 ? { bytes: new Uint8Array(0), unencodableLines: result.unencodableLines } : result;
   }

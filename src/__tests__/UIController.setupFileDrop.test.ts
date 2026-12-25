@@ -323,7 +323,7 @@ describe("UIController.setupFileDrop", () => {
       const setView = vi.spyOn(controller.chrome, "setViewMode");
       alertSpy.mockClear();
       document.dispatchEvent(event);
-      await vi.waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Couldn't read this file."));
+      await vi.waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Reading the file failed."));
       expect(mockOrchestrator.clear).toHaveBeenCalled();
       expect(setView).toHaveBeenLastCalledWith("unrendered");
       expect(setView).not.toHaveBeenCalledWith("code", expect.anything());
@@ -380,7 +380,7 @@ describe("UIController.setupFileDrop", () => {
       mockOrchestrator.reloadCodeView.mockRejectedValue(new DOMException("gone", "NotFoundError"));
       vi.mocked(showToast).mockClear();
       await expect(controller.reloadDocument()).resolves.toBeUndefined();
-      expect(showToast).toHaveBeenCalledWith("Couldn't reload the file.", expect.any(Number));
+      expect(showToast).toHaveBeenCalledWith("Reload failed.", expect.any(Number));
     });
   });
 });

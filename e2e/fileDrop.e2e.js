@@ -27,6 +27,45 @@ test("SC-27, INV-85 should show the code view for a dropped text file that is no
   await expect(page.locator("#editBtn")).toBeEnabled();
 });
 
+test.describe("text typed on the start screen that is not a document yet", () => {
+  const TYPED = "# Typed by hand";
+  const dialogs = [];
+  let isAccepted = false;
+
+  test.beforeEach(async ({ page }) => {
+    dialogs.length = 0;
+    isAccepted = false;
+    page.on("dialog", async (dialog) => {
+      dialogs.push([dialog.type(), dialog.message()]);
+      await (isAccepted || dialog.type() === "beforeunload" ? dialog.accept() : dialog.dismiss());
+    });
+    await page.goto("/");
+    await page.locator("#editor").click();
+    await page.keyboard.type(TYPED);
+  });
+
+  test("INV-21 (18) should ask before a dropped file or [Clear] takes the place of the text, and keep it on Cancel", async ({ page }) => {
+    const question = ["confirm", "You have unsaved changes. Discard them?"];
+    await dropFile(page, { name: "new.md", text: "# New\n" });
+    await expect.poll(() => dialogs).toEqual([question]);
+    await page.locator("#clearBtn").click();
+    await expect.poll(() => dialogs).toEqual([question, question]);
+    await expect(page.locator("#editor")).toHaveValue(TYPED);
+    await expect(page.locator("body")).toHaveClass(/\bview-unrendered\b/);
+    isAccepted = true;
+    await page.locator("#clearBtn").click();
+    await expect(page.locator("#editor")).toHaveValue("");
+    await dropFile(page, { name: "new.md", text: "# New\n" });
+    await expect(page.locator("#preview h1")).toHaveText("New");
+    expect(dialogs).toHaveLength(3);
+  });
+
+  test("INV-22 (2) should ask before the page is left", async ({ page }) => {
+    await page.goto("about:blank");
+    expect(dialogs.map(([type]) => type)).toEqual(["beforeunload"]);
+  });
+});
+
 // Spec: 5.13.
 // Why: Without the fix only Chromium fails this (see the known limit in load.e2e.js).
 test("5.13 (1) should show the Markdown preview for a dropped .md file with 41 leading blank lines", async ({ page }) => {

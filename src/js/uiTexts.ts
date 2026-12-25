@@ -21,8 +21,8 @@ export const UI_TEXTS = {
       saveConflict: {
         changedTitle: "This file changed after you opened it", // TXT-150, INV-111
         changedBody: "Another app or tab wrote this file after GRSMD read it. If you overwrite it, you lose those changes.", // TXT-151, INV-111
-        unreadableTitle: "GRSMD can't check this file", // TXT-152, INV-111
-        unreadableBody: "GRSMD can't read the file now, so it can't tell if another app changed it. If you overwrite it, you may lose changes.", // TXT-153, INV-111
+        unreadableTitle: "File check failed", // TXT-152, INV-111
+        unreadableBody: "Reading the file failed. Another app may have changed it. If you overwrite it, you may lose changes.", // TXT-153, INV-111
         baselineTime: (time: string) => `File time when GRSMD read or saved it: ${time}`, // TXT-154, INV-111
         diskTime: (time: string) => `File time now: ${time}`, // TXT-155, INV-111
         unknownTime: "unknown", // TXT-156, INV-111, INV-89
@@ -31,17 +31,17 @@ export const UI_TEXTS = {
       saved: (name: string) => `Saved: ${name}`, // TXT-158, SC-24
       downloadStarted: (name: string) => `Downloading: ${name}. It's still not saved.`, // TXT-159, SC-24
       savingInProgress: "Still saving. Try again in a moment.", // TXT-160, INV-54
-      reloadFailed: "Couldn't reload the file.", // TXT-161, FS-04
+      reloadFailed: "Reload failed.", // TXT-161, FS-04
       reloadCanceled: "Reload stopped: the document changed.", // TXT-162, FS-04
-      saveFailed: "Couldn't save. Your changes are kept.", // TXT-163, FS-19
-      saveDenied: "Save not allowed. Your changes are kept.", // TXT-164, FS-19
-      saveNotFound: "Couldn't find the file. Use Save as.", // TXT-165, FS-19
-      saveActivationLost: "Save couldn't start. Press Save again.", // TXT-166, FS-19
+      saveFailed: "Save failed. Your changes are safe.", // TXT-163, FS-19
+      saveDenied: "Save failed. Writing to this file was blocked. Your changes are safe.", // TXT-164, FS-19
+      saveNotFound: "Save failed. The file is gone. Use Save as.", // TXT-165, FS-19
+      saveActivationLost: "Starting the save failed. Press Save again.", // TXT-166, FS-19
       saveAborted: "Not saved.", // TXT-167, INV-108
       saveAbortedDownload: "Download", // TXT-168, INV-108
       editorRenderedFirst: "Updated from the top box. Try again.", // TXT-169, INV-45
       blockSplitFailed: "You'll edit this document as one block.", // TXT-170, 5.14.2
-      drawFailed: "Couldn't show the change. Save the file.", // TXT-171, INV-121
+      drawFailed: "Displaying the change failed. Save the file.", // TXT-171, INV-121
       emptyEditorConfirm: "The top box is empty.\nOK: make the document empty.\nCancel: put the document back in the top box.", // TXT-172, INV-45
       plantumlPending: "PlantUML diagram (not sent)", // TXT-173, INV-03
       plantumlRenderButton: "Render", // TXT-174, INV-03
@@ -52,7 +52,7 @@ export const UI_TEXTS = {
       tableSourceTab: "Edit the table as Markdown", // TXT-179, INV-62
       tableNotCellEditable: "Can't edit by cell. Opened as Markdown.", // TXT-180, INV-62
       tableEditEnded: "No longer a table. Table editing ended.", // TXT-181, INV-62
-      noUrlInClipboard: "Couldn't find a copied link.", // TXT-182, INV-69
+      noUrlInClipboard: "Pasting a link failed. Copy a link first.", // TXT-182, INV-69
       linkTargetChanged: "The text changed, so no link was added.", // TXT-183, INV-69
       linkNotPastable: "You can't paste a link here.", // TXT-184, INV-69
       formatNotApplicable: "You can't use this format here.", // TXT-185, INV-71
@@ -63,15 +63,19 @@ export const UI_TEXTS = {
       statusUnsaved: (name: string) => `${name} * unsaved`, // TXT-190, 5.15.1
       statusSaved: (name: string) => `${name} - saved`, // TXT-191, 5.15.1
       statusNoFile: (name: string) => `${name} - not saved`, // TXT-252, 5.15.1, INV-50
-      actionFailed: "Couldn't do that. Your text is kept.", // TXT-248, INV-55, INV-116, INV-134
-      lossyWrite: "Some characters of this file couldn't be read. Saving replaces them for good. Save anyway?", // TXT-251, INV-89
+      pasteFailed: "Opening the pasted text failed.", // TXT-253, INV-55
+      showFailed: "Displaying the document failed. Your text is safe.", // TXT-254, INV-55
+      startEditFailed: "Starting editing failed.", // TXT-255, INV-55
+      applyFailed: "Applying your edit failed. Your text is safe.", // TXT-248, INV-134
+      pdfFailed: "PDF creation failed.", // TXT-256, INV-116
+      lossyWrite: "Reading some characters of this file failed. Saving replaces them for good. Save anyway?", // TXT-251, INV-89
     },
     plantuml: {
       consent: "Is it OK to send your PlantUML diagram data to the official PlantUML server (www.plantuml.com)?", // TXT-73, CON-04, INV-02
       canceled: "PlantUML diagram (not sent)", // TXT-74, INV-02
-      encodingFailed: "Couldn't prepare this PlantUML diagram.", // TXT-75, FS-02
-      timeout: (seconds: number) => `The PlantUML server didn't answer in ${seconds} seconds.`, // TXT-76, FS-02
-      serverError: "Couldn't get the diagram from the PlantUML server.", // TXT-77, FS-02
+      encodingFailed: "Preparing this PlantUML diagram failed.", // TXT-75, FS-02
+      timeout: (seconds: number) => `The PlantUML request timed out after ${seconds} seconds.`, // TXT-76, FS-02
+      serverError: "Getting the diagram from the PlantUML server failed.", // TXT-77, FS-02
       diagramAlt: "PlantUML Diagram", // TXT-78, FS-02
     },
     hiddenChars: {
@@ -87,10 +91,10 @@ export const UI_TEXTS = {
       copySvg: "Copy SVG", // TXT-84, FS-09
       copyPng: "Copy PNG", // TXT-85, FS-09
       copied: "Copied!", // TXT-86, FS-09
-      copyFailed: "Failed", // TXT-87, FS-09
+      copyFailed: "Copy failed", // TXT-87, FS-09
       loading: "Loading diagram...", // TXT-88, INV-81, INV-132
-      loadFailed: "The diagram library could not be loaded.", // TXT-89, INV-81
-      drawFailed: "This diagram could not be drawn.", // TXT-90, 5.28
+      loadFailed: "Loading the diagram library failed.", // TXT-89, INV-81
+      drawFailed: "Drawing this diagram failed.", // TXT-90, 5.28
     },
     index: {
       empty: "This document has no headings.", // TXT-91, INV-77
@@ -108,7 +112,7 @@ export const UI_TEXTS = {
     },
     spell: {
       loading: "Loading dictionary...", // TXT-101, INV-113
-      failed: "The dictionary could not be loaded.", // TXT-102, INV-113
+      failed: "Loading the dictionary failed.", // TXT-102, INV-113
       none: "No spelling problems found.", // TXT-103, INV-113
       more: (shown: number) => `Showing the first ${shown} words.`, // TXT-104, INV-113
       noSuggestions: "No suggestions", // TXT-105, INV-113
@@ -117,7 +121,7 @@ export const UI_TEXTS = {
       count: (times: number) => `(${times})`, // TXT-108, INV-113
     },
     markdown: {
-      parseError: (message: string) => `Couldn't read this Markdown: ${message}`, // TXT-109, FS-01
+      parseError: (message: string) => `Reading this Markdown failed: ${message}`, // TXT-109, FS-01
     },
     startScreen: "Get started:\n\n  1. Paste Markdown (Ctrl+V)  ->  Markdown Preview                     \n  2. Drop a .md file          ->  Markdown Preview                     \n  3. Drop a text/code file    ->  Code View  (known types: .py .js ...)\n  4. Double-click a block     ->  Edit  (touch or pen: [Edit], tap)    ", // TXT-110, FS-16, 5.10
     fileInfo: {
@@ -137,6 +141,7 @@ export const UI_TEXTS = {
         "utf-8": "UTF-8", // TXT-119, INV-89, INV-90
         shift_jis: "Shift_JIS", // TXT-120, INV-89, INV-90
         "euc-jp": "EUC-JP", // TXT-121, INV-89, INV-90
+        "windows-1252": "Windows-1252", // TXT-257, INV-89, INV-90
         "utf-16le": "UTF-16LE", // TXT-122, INV-89, INV-90
         "utf-16be": "UTF-16BE", // TXT-123, INV-89, INV-90
       },
@@ -154,12 +159,12 @@ export const UI_TEXTS = {
       savedMarkdownUtf8: "Saved in UTF-8: .md files are always UTF-8.", // TXT-135, INV-89, INV-90
       editorLabel: "Code editor", // TXT-136, INV-85
       foldJsonOnly: "Folding works on JSON files.", // TXT-137, INV-92
-      foldInvalid: "This JSON can't be read, so it wasn't folded.", // TXT-138, INV-92
+      foldInvalid: "Folding failed. This JSON has an error.", // TXT-138, INV-92
       nothingToFold: "Nothing more to fold.", // TXT-139, INV-92
       nothingToUnfold: "Nothing more to unfold.", // TXT-140, INV-92
     },
     copy: {
-      failed: "Couldn't copy. Select the text and press Ctrl+C (Mac: Cmd+C).", // TXT-145, FS-11
+      failed: "Copy failed. Select the text and press Ctrl+C (Mac: Cmd+C).", // TXT-145, FS-11
       blocked: "Your browser blocked copying. Select the text and press Ctrl+C (Mac: Cmd+C).", // TXT-146, FS-11
     },
     prompt: {
@@ -179,8 +184,8 @@ export const UI_TEXTS = {
       delete: "Delete blocks (Delete)", // TXT-197, INV-74
       cut: (mod: string) => `Cut blocks (${mod}+X)`, // TXT-198, INV-74
       copy: (mod: string) => `Copy blocks (${mod}+C)`, // TXT-199, INV-74
-      copyFailed: "Couldn't copy the blocks.", // TXT-200, INV-74
-      cutFailed: "Couldn't cut the blocks. Nothing was deleted.", // TXT-201, INV-74
+      copyFailed: "Copying the blocks failed.", // TXT-200, INV-74
+      cutFailed: "Cutting the blocks failed. Your blocks are safe.", // TXT-201, INV-74
     },
     palette: {
       modifier: {
@@ -238,7 +243,7 @@ export const UI_TEXTS = {
   fileDrop: {
     messages: {
       tooLarge: "This file is too big. The limit is 5 MB.", // TXT-59, INV-11
-      readError: "Couldn't read this file.", // TXT-60, INV-11
+      readError: "Reading the file failed.", // TXT-60, INV-11
       binaryFile: "GRSMD can only open text files.", // TXT-61, INV-18
       notAllowed: "GRSMD can't open this type of file. It opens only known text file types.", // TXT-62, INV-18
     },

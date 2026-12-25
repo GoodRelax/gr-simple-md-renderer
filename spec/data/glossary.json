@@ -717,8 +717,8 @@
         "ja": "文字コード"
       },
       "definition": {
-        "en": "The mapping between the bytes of a file and its characters. GRSMD reads and writes UTF-8, Shift_JIS, EUC-JP, UTF-16LE and UTF-16BE (WHATWG names, 5.19.2).",
-        "ja": "ファイルのバイト列と文字の対応。GRSMD が読み書きするのは UTF-8・Shift_JIS・EUC-JP・UTF-16LE・UTF-16BE (WHATWG の名前。5.19.2)"
+        "en": "The mapping between the bytes of a file and its characters. GRSMD reads and writes UTF-8, Shift_JIS, EUC-JP, Windows-1252, UTF-16LE and UTF-16BE (WHATWG names, 5.19.2).",
+        "ja": "ファイルのバイト列と文字の対応。GRSMD が読み書きするのは UTF-8・Shift_JIS・EUC-JP・Windows-1252・UTF-16LE・UTF-16BE (WHATWG の名前。5.19.2)"
       }
     },
     {

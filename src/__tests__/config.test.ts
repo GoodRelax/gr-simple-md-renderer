@@ -38,20 +38,25 @@ describe("CONFIG UI texts in plain English", () => {
   it("AT-CFG-09a should hold the toast texts (T02-T20)", () => {
     expect(E.downloadStarted("a.md")).toBe("Downloading: a.md. It's still not saved.");
     expect(E.savingInProgress).toBe("Still saving. Try again in a moment.");
-    expect(E.reloadFailed).toBe("Couldn't reload the file.");
+    expect(E.reloadFailed).toBe("Reload failed.");
     expect(E.reloadCanceled).toBe("Reload stopped: the document changed.");
-    expect(E.saveFailed).toBe("Couldn't save. Your changes are kept.");
-    expect(E.actionFailed).toBe("Couldn't do that. Your text is kept.");
-    expect(Object.keys(CONFIG.failureMessages)).toEqual(["paste", "showDocument", "startEdit", "applyEdit", "makePdf"]);
-    expect(E.saveDenied).toBe("Save not allowed. Your changes are kept.");
-    expect(E.saveNotFound).toBe("Couldn't find the file. Use Save as.");
-    expect(E.saveActivationLost).toBe("Save couldn't start. Press Save again.");
+    expect(E.saveFailed).toBe("Save failed. Your changes are safe.");
+    expect(CONFIG.failureMessages).toEqual({
+      paste: "Opening the pasted text failed.",
+      showDocument: "Displaying the document failed. Your text is safe.",
+      startEdit: "Starting editing failed.",
+      applyEdit: "Applying your edit failed. Your text is safe.",
+      makePdf: "PDF creation failed.",
+    });
+    expect(E.saveDenied).toBe("Save failed. Writing to this file was blocked. Your changes are safe.");
+    expect(E.saveNotFound).toBe("Save failed. The file is gone. Use Save as.");
+    expect(E.saveActivationLost).toBe("Starting the save failed. Press Save again.");
     expect(E.editorRenderedFirst).toBe("Updated from the top box. Try again.");
     expect(E.blockSplitFailed).toBe("You'll edit this document as one block.");
-    expect(E.drawFailed).toBe("Couldn't show the change. Save the file.");
+    expect(E.drawFailed).toBe("Displaying the change failed. Save the file.");
     expect(E.tableNotCellEditable).toBe("Can't edit by cell. Opened as Markdown.");
     expect(E.tableEditEnded).toBe("No longer a table. Table editing ended.");
-    expect(E.noUrlInClipboard).toBe("Couldn't find a copied link.");
+    expect(E.noUrlInClipboard).toBe("Pasting a link failed. Copy a link first.");
     expect(E.linkTargetChanged).toBe("The text changed, so no link was added.");
     expect(E.linkNotPastable).toBe("You can't paste a link here.");
     expect(E.formatNotApplicable).toBe("You can't use this format here.");
@@ -61,23 +66,38 @@ describe("CONFIG UI texts in plain English", () => {
     expect(CONFIG.codeView.reloadNoFileMsg).toBe("No file to reload. Drop a file first.");
   });
 
-  it("AT-CFG-09b should keep the toasts of editing, saving and reloading (T02 to T20, and Saved) short: 40 characters or less without the file name (R11)", () => {
+  it("AT-CFG-09b should keep the toasts of editing, saving and reloading short, 40 characters or less without the file name (R11), save those of a failure, which the owner worded (JGQA FW3)", () => {
     const toasts = [
-      E.saved(""), E.downloadStarted(""), E.savingInProgress, E.reloadFailed, E.reloadCanceled,
-      E.saveFailed, E.saveDenied, E.saveNotFound, E.saveActivationLost, E.editorRenderedFirst,
-      E.blockSplitFailed, E.drawFailed, E.tableNotCellEditable, E.tableEditEnded, E.noUrlInClipboard,
-      E.linkTargetChanged, E.linkNotPastable, E.formatNotApplicable, E.linkNotRemovable, ...Object.values(CONFIG.failureMessages),
+      E.saved(""), E.downloadStarted(""), E.savingInProgress, E.reloadCanceled, E.editorRenderedFirst,
+      E.blockSplitFailed, E.tableNotCellEditable, E.tableEditEnded,
+      E.linkTargetChanged, E.linkNotPastable, E.formatNotApplicable, E.linkNotRemovable,
       CONFIG.codeView.reloadUnavailableMsg, CONFIG.codeView.reloadNoFileMsg,
     ];
     for (const t of toasts) expect(t.length, t).toBeLessThanOrEqual(40);
   });
 
+  it("AT-CFG-17 should begin each text of a failure with what failed, and never say what could not be done (JGQA FW3)", () => {
+    const { copyFailed, cutFailed } = M.blockRange;
+    const failures = [
+      E.reloadFailed, E.saveFailed, E.saveDenied, E.saveNotFound, E.saveActivationLost, E.drawFailed, E.noUrlInClipboard, E.lossyWrite,
+      E.saveConflict.unreadableTitle, E.saveConflict.unreadableBody, copyFailed, cutFailed, ...Object.values(CONFIG.failureMessages),
+      CONFIG.fileDrop.messages.readError, M.copy.failed, M.codeEdit.foldInvalid, M.diagram.copyFailed, M.diagram.loadFailed, M.diagram.drawFailed,
+      M.spell.failed, M.markdown.parseError("boom"), M.plantuml.encodingFailed, M.plantuml.serverError,
+    ];
+    for (const text of failures) {
+      expect(text).toMatch(/^[A-Z][\w ]* failed(?:\.|: boom|$)/);
+      expect(text).not.toMatch(/n't\b|\bcould not\b|\bcannot\b/);
+    }
+    const safe = (text: string) => failures.filter((each) => each.includes(text));
+    expect(safe("safe")).toEqual([E.saveFailed, E.saveDenied, cutFailed, CONFIG.failureMessages.showDocument, CONFIG.failureMessages.applyEdit]);
+  });
+
   it("AT-CFG-09c should hold the confirm and alert texts (A01-A10)", () => {
     expect(CONFIG.fileDrop.messages.tooLarge).toBe("This file is too big. The limit is 5 MB.");
-    expect(CONFIG.fileDrop.messages.readError).toBe("Couldn't read this file.");
+    expect(CONFIG.fileDrop.messages.readError).toBe("Reading the file failed.");
     expect(CONFIG.fileDrop.messages.binaryFile).toBe("GRSMD can only open text files.");
     expect(CONFIG.fileDrop.messages.notAllowed).toBe("GRSMD can't open this type of file. It opens only known text file types."); // Spec: AT-FT-04, INV-18.
-    expect(M.copy.failed).toBe("Couldn't copy. Select the text and press Ctrl+C (Mac: Cmd+C).");
+    expect(M.copy.failed).toBe("Copy failed. Select the text and press Ctrl+C (Mac: Cmd+C).");
     expect(M.copy.blocked).toBe("Your browser blocked copying. Select the text and press Ctrl+C (Mac: Cmd+C).");
     expect(E.emptyEditorConfirm).toBe("The top box is empty.\nOK: make the document empty.\nCancel: put the document back in the top box.");
     expect(E.unsavedConfirm).toBe("You have unsaved changes. Discard them?"); // Why: R9 leaves this text unchanged.
@@ -91,15 +111,15 @@ describe("CONFIG UI texts in plain English", () => {
 
   it("AT-CFG-09e should hold the texts in diagrams and the preview (L01-L10)", () => {
     expect(M.plantuml.canceled).toBe("PlantUML diagram (not sent)");
-    expect(M.plantuml.encodingFailed).toBe("Couldn't prepare this PlantUML diagram.");
-    expect(M.plantuml.timeout(5)).toBe("The PlantUML server didn't answer in 5 seconds.");
-    expect(M.plantuml.serverError).toBe("Couldn't get the diagram from the PlantUML server.");
+    expect(M.plantuml.encodingFailed).toBe("Preparing this PlantUML diagram failed.");
+    expect(M.plantuml.timeout(5)).toBe("The PlantUML request timed out after 5 seconds.");
+    expect(M.plantuml.serverError).toBe("Getting the diagram from the PlantUML server failed.");
     expect(M.externalImage.placeholder("Logo", "a.example")).toBe("Image from another site: Logo (a.example) - click to show");
     expect(M.externalImage.placeholder("", "a.example")).toBe("Image from another site (a.example) - click to show");
     expect(M.externalImage.placeholderTitle).toBe("Click to show images from other sites (asks you first)");
     expect(E.hiddenLinkDefinition).toBe("Hidden link address");
     expect(E.hiddenHtml).toBe("Hidden HTML");
-    expect(M.markdown.parseError("boom")).toBe("Couldn't read this Markdown: boom");
+    expect(M.markdown.parseError("boom")).toBe("Reading this Markdown failed: boom");
     expect(M.diagram.tooltip).toBe("Ctrl+wheel: zoom | Double-click: reset | Drag: move");
   });
 
@@ -208,8 +228,8 @@ describe("AT-CFG-16 INV-111 (4), INV-112: the save conflict modal and the disk c
     const C = CONFIG.messages.edit.saveConflict;
     expect(C.changedTitle).toBe("This file changed after you opened it");
     expect(C.changedBody).toBe("Another app or tab wrote this file after GRSMD read it. If you overwrite it, you lose those changes.");
-    expect(C.unreadableTitle).toBe("GRSMD can't check this file");
-    expect(C.unreadableBody).toBe("GRSMD can't read the file now, so it can't tell if another app changed it. If you overwrite it, you may lose changes.");
+    expect(C.unreadableTitle).toBe("File check failed");
+    expect(C.unreadableBody).toBe("Reading the file failed. Another app may have changed it. If you overwrite it, you may lose changes.");
     expect(C.baselineTime("2026-11-13 14:05:00")).toBe("File time when GRSMD read or saved it: 2026-11-13 14:05:00");
     expect(C.diskTime("unknown")).toBe("File time now: unknown");
     expect(C.unknownTime).toBe("unknown");

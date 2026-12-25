@@ -28,7 +28,7 @@ This tool was built to provide a **transparent, minimal, and privacy-respecting 
 - Mermaid diagrams
 - PlantUML diagrams, with a consent prompt before data is sent (only the diagrams you allow are sent)
 - Syntax highlighting for code blocks
-- Code View: drop a text file of a known type (.py, .js, .c, .json, .txt, ...; files of other types are refused) to view it with syntax highlighting and line numbers; press Edit to edit it and save it back in its own encoding (UTF-8, Shift_JIS, EUC-JP, UTF-16) and line endings
+- Code View: drop a text file of a known type (.py, .js, .c, .json, .txt, ...; files of other types are refused) to view it with syntax highlighting and line numbers; press Edit to edit it and save it back in its own encoding (UTF-8, Shift_JIS, EUC-JP, Windows-1252, UTF-16) and line endings
 - In Code View: an Index of classes and functions (Python, JavaScript / TypeScript, JSON, YAML, C, C++, C#, Java, Go), and JSON folding one level at a time
 - Auto-render on paste (Ctrl+V / Cmd+V anywhere on the start screen) or file drop
 - Reload the current file from disk (browsers with the File System Access API)
@@ -248,7 +248,7 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
 - Mermaid 図のサポート
 - PlantUML 図のサポート（送信前に許可を確認。許した図だけを送る）
 - コードブロックのシンタックスハイライト
-- コードビュー: 決まった種類のテキスト系ファイル（.py、.js、.c、.json、.txt など。ほかの種類のファイルは断る）をドロップすると、ハイライトと行番号付きで表示。Edit で編集し、元の文字コード（UTF-8、Shift_JIS、EUC-JP、UTF-16）と改行コードのまま保存
+- コードビュー: 決まった種類のテキスト系ファイル（.py、.js、.c、.json、.txt など。ほかの種類のファイルは断る）をドロップすると、ハイライトと行番号付きで表示。Edit で編集し、元の文字コード（UTF-8、Shift_JIS、EUC-JP、Windows-1252、UTF-16）と改行コードのまま保存
 - コードビューの目次（Python、JavaScript / TypeScript、JSON、YAML、C、C++、C#、Java、Go のクラスや関数）と、JSON の 1 段ずつの折りたたみ
 - 最初の画面ではページ上どこでも貼り付け（Ctrl+V / Cmd+V）、またはファイルのドロップで自動プレビュー
 - 表示中のファイルをディスクからリロード（File System Access API 対応ブラウザ）

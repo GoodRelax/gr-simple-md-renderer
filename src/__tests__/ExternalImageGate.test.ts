@@ -322,6 +322,32 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
   });
 
+  describe("AT-EIG-07 a consent belongs to the document on screen when it is given (INV-43 (5))", () => {
+    const [A, B] = ["a", "b"].map((name) => `![${name}](https://${name}.example/${name}.png)`);
+    const consent = () => {
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      (placeholders()[0] as HTMLElement).click();
+    };
+
+    it("(a) should show the image of the old document, and hold back the image of the next one", async () => {
+      await renderer.render(A);
+      renderer.resetExternalImageConsent();
+      consent();
+      expect([...liveImages()].map((image) => image.src)).toEqual(["https://a.example/a.png"]);
+      expect(renderer.imageGate.addressOf("https://a.example/c.png")).toBe("https://a.example/c.png");
+      await renderer.render(B);
+      expect([liveImages().length, placeholders().length]).toEqual([0, 1]);
+      expect(renderer.imageGate.addressOf("https://b.example/c.png")).toBeNull();
+    });
+
+    it("(b) should keep the consent for each later drawing of the same document", async () => {
+      await renderer.render(A);
+      consent();
+      await renderer.render(A);
+      expect([liveImages().length, placeholders().length]).toEqual([1, 0]);
+    });
+  });
+
   describe("AT-EIG-04 crafted srcset values are held before consent (INV-19)", () => {
     const CRAFTED = [
       ["the first ) closes the parentheses (data:)", ", data:image/png;base64,AAAA ((), https://evil.example/b.png 1x"],

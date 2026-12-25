@@ -670,6 +670,7 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
     MODEL[1]();
     go();
     await settle();
+    if (message.includes("safe")) expect(app.elements.editor.value).toBe(NEW);
     expect(log.mock.calls.filter(([line]) => String(line).startsWith("the start of "))).toEqual([[`${name} failed; document 0 is there:`, "Error"]]);
     expect([app.documents.hasSession(), app.orchestrator.isPreRenderState(), told()]).toEqual([false, true, [message]]);
     vi.mocked(MarkdownBlockModel.fromBody).mockRestore();

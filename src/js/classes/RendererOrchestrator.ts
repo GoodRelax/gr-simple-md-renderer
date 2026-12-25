@@ -209,6 +209,7 @@ export default class RendererOrchestrator implements LibraryHost {
   declare _heldPairs: WeakMap<MarkdownBlockModel, HeldPair>;
   declare _renderQueue: Promise<unknown>;
   declare _generation: number;
+  declare _shownGeneration: number;
   declare _pendingAnchor: PendingAnchor | null;
   declare _renderingAnchor: PendingAnchor | null;
   declare _nextBlockId: number;
@@ -261,6 +262,7 @@ export default class RendererOrchestrator implements LibraryHost {
     this._heldPairs = new WeakMap(); // Summary: The field shall hold, for a model in the undo or the redo record whose unit is a replace, the block to keep in place when it comes back.
     this._renderQueue = Promise.resolve();
     this._generation = 0; // Summary: The field shall hold a number that goes up when the document is rebuilt or dropped.
+    this._shownGeneration = 0; // Summary: The field shall hold the generation whose blocks are on screen.
     this._pendingAnchor = null; // Summary: The field shall hold the { scroll, blockId } of the latest request.
     this._renderingAnchor = null; // Summary: The field shall hold the anchor of the partial render in progress.
     this._nextBlockId = 1; // Summary: The field shall hold the app-wide block id counter, which never goes back.
@@ -352,12 +354,15 @@ export default class RendererOrchestrator implements LibraryHost {
    * Spec: 11-g.
    * Summary: The method shall let runWaiting take every held box and ask before its first await, and then the page leaves answering (waitingPlantUmlAnswered).
    * Why: When Clear, another document or the code view took the boxes away, nothing else is done because runWaiting finds none.
+   * Summary: While the document before is still on screen, the method shall ask nothing, and turn its boxes into [Render] boxes (INV-02 (6)).
    * @purity non-pure
    */
   async _runWaitingPlantUml() {
     /** @purity non-pure */
     await this._keepPlaceWhile(() => {
-      const answering = this.plantumlRenderer.runWaiting();
+      let answering = Promise.resolve(false);
+      if (this._isShownReplaced()) this.plantumlRenderer.turnHeldToRender();
+      else answering = this.plantumlRenderer.runWaiting();
       this.libraries?.dispatchPage("waitingPlantUmlAnswered");
       return answering;
     });
@@ -386,6 +391,15 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
+   * Spec: INV-02 (6).
+   * Summary: The method shall tell whether another document took the place of the one that is still on screen.
+   * @purity semi-pure-mutable
+   */
+  _isShownReplaced(): boolean {
+    return this._shownGeneration !== this._generation;
+  }
+
+  /**
    * Spec: 11-g, INV-23.
    * Summary: As turnHeldPlantUmlToRender, the method shall turn a held box that an editor kept aside into a [Render] box when the page is settled and the editor gave its block back.
    * @purity non-pure
@@ -398,15 +412,17 @@ export default class RendererOrchestrator implements LibraryHost {
    * Spec: 11-g.
    * Summary: The method shall run the PlantUML step of a render (plantUmlStepReached): held while the page is loading (in answering a "consent" step too), run when it is settled.
    * Why: Without a loader the renderers have their libraries and the page counts as settled.
+   * Summary: While the document before is still on screen, the step shall ask nothing and show [Render] boxes, because the new document is drawn next (INV-02 (6)).
    * Summary: keepRender shall name the diagrams that wait for [Render] and keep waiting for it, and a root left out stands for the whole preview.
    * @purity non-pure
    */
   _plantUmlStep(
     theme: string,
     root: DrawnBlock | DrawnBlock[] | undefined,
-    mode: PlantUmlMode,
+    wantedMode: PlantUmlMode,
     keepRender: KeptForRender | null = null,
   ): Promise<unknown> {
+    const mode = this._isShownReplaced() ? "placeholder" : wantedMode;
     if (!this.libraries) return this.plantumlRenderer.render(theme, root, mode, keepRender);
     return this.libraries.dispatchPage("plantUmlStepReached", { theme, root, mode, keepRender });
   }
@@ -1613,6 +1629,7 @@ export default class RendererOrchestrator implements LibraryHost {
     try {
       this.markdownRenderer.renderBlocks(model);
       this._renderedModel = model;
+      this._shownGeneration = generation;
       this._isFullRedrawDue = false;
       this._hasFullRenderFailed = false;
       hold = this.scrollManager.holdPlace(kept);

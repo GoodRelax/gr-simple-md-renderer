@@ -21,6 +21,7 @@ import {
   README_VERSION_JA,
 } from "../../tools/release.mjs";
 import { asOnePaste, checkoutOf, commandsAfter, mergeMainKeepingRecords, NEEDED_RECORDS, releaseProblems, reportFacts, waitingMerge } from "../../tools/releaseSteps.mjs";
+import { BETA_ROBOTS, PRODUCTION_ROBOTS } from "../../tools/buildBeta.mjs";
 import { buildVersionOf } from "../../vite.config.js";
 import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 
@@ -325,7 +326,8 @@ describe("versions (AT-VER)", () => {
   });
 
   const records = NEEDED_RECORDS.map((name) => `test-records/${version}/${name}`);
-  const right = { version, packageText: `{"version": "${version}"}`, files: records, page: "<p>\n", download: "<p>\r\n" };
+  const pageOf = (robots: string) => `<head>\n${robots}\n</head>\n<p>\n`;
+  const right = { version, packageText: `{"version": "${version}"}`, files: records, page: pageOf(PRODUCTION_ROBOTS), beta: pageOf(BETA_ROBOTS), download: pageOf(PRODUCTION_ROBOTS).replaceAll("\n", "\r\n") };
 
   it.each([
     ["the release, with other line ends in the page", {}, []],
@@ -334,6 +336,8 @@ describe("versions (AT-VER)", () => {
     ["the records of the work", { files: [...records, "records/plan/a.json"] }, ["1 files of records/ are in it"]],
     ["a missing test record", { files: records.slice(1) }, [`${records[0]} is missing`]],
     ["another page", { page: "<b>\n" }, ["docs/index.html is not the same page as output/release/GRSMD.html"]],
+    ["the beta of another build", { beta: pageOf(BETA_ROBOTS).replace("<p>", "<b>") }, ["docs/grsmd-beta.html is not the beta of output/release/GRSMD.html"]],
+    ["the page itself in the place of the beta", { beta: pageOf(PRODUCTION_ROBOTS) }, ["docs/grsmd-beta.html is not the beta of output/release/GRSMD.html"]],
   ])("AT-VER-08a should tell a commit that is the release from one that is not: %s", (_case, change, problems) => {
     expect(releaseProblems({ ...right, ...change })).toEqual(problems);
   });

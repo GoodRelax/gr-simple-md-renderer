@@ -228,6 +228,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     if (error) console.error("Markdown parse of the whole document failed:", errorNameForLog(error));
     this._hasBomAtBodyStart = markdownText.charCodeAt(0) === 0xfeff;
     this.preview.innerHTML = html;
+    this.imageGate.noteDocumentShown();
     this._afterInsert(this.preview);
   }
 
@@ -248,6 +249,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       elements.push(this._emptyBlock);
     }
     this.preview.replaceChildren(...elements);
+    this.imageGate.noteDocumentShown(); // Spec: INV-43 (5).
     this._afterInsert(this.preview);
   }
 

@@ -449,6 +449,7 @@ test("INV-89 (11), INV-33 should ask once before the first Save over a file with
     dataTransfer.items.add(new File([new Uint8Array([0x61, 0xff, 0x62])], "broken.md"));
     document.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
   });
+  await page.locator("#codeOpenEncoding").selectOption("utf-8"); // Why: The guess is Windows-1252, which loses no byte.
   await page.locator("#codeOpenBtn").click();
   await expect(page.locator("#preview")).toHaveText("a\uFFFDb");
   const key = await saveKey(page);
@@ -458,5 +459,5 @@ test("INV-89 (11), INV-33 should ask once before the first Save over a file with
     expect((await disk(page)).writes).toBeGreaterThan(0);
   }).toPass({ timeout: 25_000 });
   expect((await disk(page)).text).toBe("a\uFFFDb");
-  expect(questions).toEqual(["Some characters of this file couldn't be read. Saving replaces them for good. Save anyway?"]); // Why: The dialogs are handled in order, before the write.
+  expect(questions).toEqual(["Reading some characters of this file failed. Saving replaces them for good. Save anyway?"]); // Why: The dialogs are handled in order, before the write.
 });

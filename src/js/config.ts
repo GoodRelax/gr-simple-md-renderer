@@ -61,13 +61,13 @@ export const CONFIG = {
   messages: UI_TEXTS.messages,
   // Spec: INV-55, INV-134.
   // Summary: The table shall hold the text for each scene in which a mistake of the program stops what the user asked for.
-  // Why: The scenes share one text now, and the owner may choose one for each (JGQA FW3), so each caller names its scene and only this table changes.
+  // Why: Owner ruling JGQA FW3: each text names what failed, and says that the text is safe only where it surely stays.
   failureMessages: {
-    paste: UI_TEXTS.messages.edit.actionFailed,
-    showDocument: UI_TEXTS.messages.edit.actionFailed,
-    startEdit: UI_TEXTS.messages.edit.actionFailed,
-    applyEdit: UI_TEXTS.messages.edit.actionFailed,
-    makePdf: UI_TEXTS.messages.edit.actionFailed,
+    paste: UI_TEXTS.messages.edit.pasteFailed,
+    showDocument: UI_TEXTS.messages.edit.showFailed,
+    startEdit: UI_TEXTS.messages.edit.startEditFailed,
+    applyEdit: UI_TEXTS.messages.edit.applyFailed,
+    makePdf: UI_TEXTS.messages.edit.pdfFailed,
   },
   scroll: {
     maxSpeed: 0.5,      // Summary: The value shall be in pixels per millisecond.

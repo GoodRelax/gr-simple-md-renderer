@@ -359,6 +359,16 @@ export default class TopEditor {
   }
 
   /**
+   * Spec: INV-21 (18), INV-22 (2).
+   * Summary: The method shall return true when #editor of the start screen holds text that is not blank, which no document has yet.
+   * Why: After an error #editor can still show the text of a document that the user let go of, and text() gives none then.
+   * @purity semi-pure-mutable
+   */
+  hasUnopenedText(): boolean {
+    return this.orchestrator.isPreRenderState() && this.text().trim() !== "";
+  }
+
+  /**
    * Spec: INV-47.
    * Why: Writing a large body into #editor costs a long layout on each commit, so it is written before the user can use #editor (textNeeded), and the system reads the model meanwhile (text).
    * @purity non-pure

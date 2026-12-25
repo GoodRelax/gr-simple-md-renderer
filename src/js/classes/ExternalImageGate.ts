@@ -101,18 +101,22 @@ function hostOf(url: string): string {
 
 /**
  * Spec: CON-12, INV-19, INV-04.
- * Summary: The class shall hold back images from other sites until window.confirm gives consent (the same UI as PlantUML), which it keeps in memory only and revokes on Clear or when a new file is dropped: neutralize() is the DOMPurify hook, and apply() puts in the placeholders or loads the images.
+ * Summary: The class shall hold back images from other sites until window.confirm gives consent (the same UI as PlantUML), which it keeps in memory only, for the document that is on screen when the user gives it, and revokes on Clear or when a new file is dropped: neutralize() is the DOMPurify hook, and apply() puts in the placeholders or loads the images.
  */
 export default class ExternalImageGate {
   declare preview: HTMLElement;
-  declare _isGranted: boolean;
+  declare _currentDocument: number;
+  declare _shownDocument: number;
+  declare _grantedDocument: number | null;
   declare _reloadMark: string | null;
   declare _held: WeakMap<HTMLElement, (placeholder: HTMLElement) => void>;
 
   /** @purity non-pure */
   constructor(preview: HTMLElement) {
     this.preview = preview;
-    this._isGranted = false;
+    this._currentDocument = 0; // Summary: The field shall hold a number that goes up with each document that needs a consent of its own (INV-43).
+    this._shownDocument = 0; // Summary: The field shall hold the number of the document whose blocks are on screen.
+    this._grantedDocument = null; // Summary: The field shall hold the number of the document that the consent is for, or null for none.
     /** Summary: The field shall hold the reload mark of the shown document (INV-110), or null. */
     this._reloadMark = null;
     this._held = new WeakMap();
@@ -142,7 +146,15 @@ export default class ExternalImageGate {
    */
   addressOf(url: string): string | null {
     if (isLocalUrl(url)) return url;
-    return this._isGranted ? markUrlForReload(url, this._reloadMark, document.baseURI) : null;
+    return this._isGranted() ? markUrlForReload(url, this._reloadMark, document.baseURI) : null;
+  }
+
+  /**
+   * Spec: INV-19 (4), INV-43 (5).
+   * @purity semi-pure-mutable
+   */
+  _isGranted(): boolean {
+    return this._grantedDocument === this._shownDocument;
   }
 
   // Section: Commands
@@ -181,7 +193,7 @@ export default class ExternalImageGate {
     const pending = root.querySelectorAll(`img[${PENDING_SRC}], img[${PENDING_SRCSET}]`) as NodeListOf<HTMLImageElement>;
     /** @purity non-pure */
     pending.forEach((img) => {
-      if (this._isGranted) {
+      if (this._isGranted()) {
         this._restoreImage(img);
       } else {
         img.replaceWith(this._placeholderOfImage(img));
@@ -190,7 +202,7 @@ export default class ExternalImageGate {
   }
 
   /**
-   * Summary: On OK, the method shall keep the consent for later renders and load the pending images.
+   * Summary: On OK, the method shall keep the consent for later renders of the document on screen and load the pending images.
    * @returns true if consent was given
    * @purity non-pure
    */
@@ -203,17 +215,30 @@ export default class ExternalImageGate {
     // Why: The sentence is fixed (owner ruling R14), so the placeholders name the hosts.
     if (!window.confirm(CONFIG.messages.externalImage.consent)) return false;
 
-    this._isGranted = true;
+    this._grantedDocument = this._shownDocument;
     /** @purity non-pure */
     placeholders.forEach((placeholder) => this._held.get(placeholder)?.(placeholder));
     return true;
   }
 
   /**
+   * Spec: INV-43 (2)(5).
+   * Summary: The method shall end the consent, and let no consent for the document still on screen count for the next one.
    * @purity non-pure
    */
   revoke() {
-    this._isGranted = false;
+    this._currentDocument++;
+    this._grantedDocument = null;
+  }
+
+  /**
+   * Spec: INV-43 (5).
+   * Summary: The method shall take the current document as the one on screen, from the moment its blocks are there.
+   * Why: The blocks of the document before can stay for seconds after revoke(), and the user can still click them.
+   * @purity non-pure
+   */
+  noteDocumentShown() {
+    this._shownDocument = this._currentDocument;
   }
 
   /**

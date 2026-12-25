@@ -689,7 +689,7 @@ export default class UIController {
   setupUnloadGuard() {
     /** @purity non-pure */
     window.addEventListener("beforeunload", this.turn.entry((e) => {
-      if (!this.unsavedMark.isDirty()) return;
+      if (!this.unsavedMark.hasTextToLose()) return;
       e.preventDefault();
       e.returnValue = "";
     }));
