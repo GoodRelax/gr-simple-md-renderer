@@ -409,6 +409,18 @@ export default class CodeEditController {
   }
 
   /**
+   * Spec: INV-81 (3).
+   * Summary: When the text to show differs from the text that the view drew, the method shall draw the view again.
+   * Why: While the view of a file that was opened waits for highlight.js or its colors, the user can edit the text and leave edit mode, or fold JSON.
+   * @param drawn - the text that the view drew
+   * @purity non-pure
+   */
+  showTextOver(drawn: string) {
+    const text = this.shownText();
+    if (text !== drawn && !this.isEditing()) this._host.showCodeText(text, this._displayText === null);
+  }
+
+  /**
    * Spec: 11-h.
    * Summary: The method shall handle one 11-h event, and change nothing for a "-" cell.
    * @purity non-pure

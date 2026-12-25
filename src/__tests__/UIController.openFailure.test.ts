@@ -456,12 +456,107 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     expect(messages()).toEqual([CONFIG.messages.edit.reloadCanceled]);
   });
 
+  /** Summary: The function shall edit the open code file, and leave the editor. */
+  function editAndLeave(edit: (text: string) => string[]) {
+    keydown(document.body, "e");
+    const input = app.preview.querySelector("textarea.code-edit-input") as HTMLTextAreaElement;
+    for (const text of edit(input.value)) {
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    app.elements.editBtn.click();
+  }
+
+  /** Summary: The function shall press [Reload] on a code file that waits for its colors after it was read, and return the step that ends the wait. */
+  async function reloadToWait(isAsked: boolean) {
+    await openOld("old.js", OLD_CODE);
+    oldFile.state.content = [NEW_CODE];
+    const colors = deferred();
+    app.sourceFileRenderer.reload.mockImplementation(async (_handle, isCurrent, readText) => {
+      const text = (await readText((await oldFile.getFile()) as File)) as string;
+      await colors.promise;
+      if (isAsked && !isCurrent()) return null;
+      app.sourceFileRenderer.showText(text);
+      return RELOADED;
+    });
+    app.elements.reloadBtn.click();
+    await settle();
+    return async () => { colors.resolve(); await settle(); };
+  }
+
+  it.each([["stops", true], ["does not stop", false]])("AT-UI-136f (INV-21 (14-j)) should keep and show the typed text, and tell the user, when the user typed and left the editor during the wait and the view %s the reload", async (_name, isAsked) => {
+    const endWait = await reloadToWait(isAsked);
+    editAndLeave((text) => [`${text}// typed\n`]);
+    await settle();
+    await endWait();
+    const [text, shown] = now();
+    expect([text, app.codeEdit.isDirty(), messages()]).toEqual([TYPED_CODE, true, [CONFIG.messages.edit.reloadCanceled]]);
+    expect(shown).toContain("// typed");
+    const drawn = app.sourceFileRenderer.showText.mock.calls.map(([each]) => each);
+    expect(drawn.includes(NEW_CODE)).toBe(!isAsked); // Why: A view that asks draws nothing that has to go again.
+  });
+
+  it("AT-UI-136g (INV-21 (14-j)) should reload when the user typed during the wait, took it back and left the editor", async () => {
+    const endWait = await reloadToWait(true);
+    editAndLeave((text) => [`${text}// typed\n`, text]);
+    await settle();
+    await endWait();
+    expect([...now().slice(0, 1), messages()]).toEqual([NEW_CODE, []]);
+  });
+
   it("AT-UI-136c should show the text of the file when the wait ends with no save", async () => {
     const endWait = await reloadUntilColors();
     endWait();
     await settle();
     expect([...now(), app.codeEdit.isDirty()]).toEqual([OLD_CODE, expect.not.stringContaining("typed"), [], false]);
     expect(messages()).toEqual([]);
+  });
+});
+
+describe("AT-UI-151 the view of a code file that waited shows the text of the document (INV-81 (3))", () => {
+  /** Summary: The function shall drop a code file that waits for its colors, and return the step that ends the wait. */
+  async function dropToWait(name: string, code: string) {
+    await openOld("old.md", OLD);
+    const colors = deferred();
+    const draw = app.sourceFileRenderer.render.getMockImplementation() as typeof app.sourceFileRenderer.render;
+    app.sourceFileRenderer.render.mockImplementationOnce(async (...args) => {
+      await colors.promise;
+      return draw(...args);
+    });
+    drop(name, code);
+    await settle();
+    return async () => { colors.resolve(); await settle(); };
+  }
+
+  function typeInCode() {
+    keydown(document.body, "e");
+    const input = app.preview.querySelector("textarea.code-edit-input") as HTMLTextAreaElement;
+    input.value += "// typed\n";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  it.each([
+    ["edited the file and left the editor", "new.js", "let a = 1;\n", () => {
+      typeInCode();
+      app.elements.editBtn.click();
+    }, "let a = 1;\n// typed\n", "3 lines"],
+    ["folded the JSON", "new.json", '{"a": [\n  1\n]}\n', () => app.codeEdit.fold("fold"), '{"a": [ 1 ]}\n', "1 lines"], // Why: The fold is not in the document, so the file information keeps the count of the file (1 in the stand-in).
+  ])("AT-UI-151a should show it when the user %s during the wait", async (_name, name, code, act, text, lines) => {
+    const endWait = await dropToWait(name, code);
+    act();
+    await settle();
+    await endWait();
+    expect(app.codeEdit.shownText()).toBe(text);
+    expect([...app.preview.querySelectorAll(".code-line")].map((line) => line.textContent).join("\n")).toBe(text);
+    expect(app.elements.fileInfo.textContent).toContain(`|  ${lines}  |`);
+  });
+
+  it("AT-UI-151b should draw nothing for an editor that is still open when the wait ends", async () => {
+    const endWait = await dropToWait("new.js", "let a = 1;\n");
+    typeInCode();
+    await endWait();
+    expect([app.codeEdit.isEditing(), app.codeEdit.currentText()]).toEqual([true, "let a = 1;\n// typed\n"]);
+    expect(app.sourceFileRenderer.showText).not.toHaveBeenCalled();
   });
 });
 

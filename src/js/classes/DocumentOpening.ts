@@ -275,7 +275,7 @@ export default class DocumentOpening {
    * Spec: INV-21, INV-89 (6), INV-18 (8), INV-101 (3).
    * Summary: In the order of a drop, the method shall read the file in the encoding it was opened with (CodeEditController.createReloadReader) with the open checks of a Reload, refuse while saving, ask when unsaved, then end code edit mode and draw, and a refusal, a read error or Cancel changes nothing.
    * Summary: When a save started while the new text waited for its colors, the method shall show the text of the document again and refuse (INV-21 (14-d)).
-   * Summary: When the user started to edit, or another document came, during that wait, the method shall change nothing and tell the user (INV-21 (14-g) to (14-i)).
+   * Summary: When the user started to edit, changed the text, or opened another document during that wait, the method shall change nothing and tell the user (INV-21 (14-g) to (14-j)).
    * @purity non-pure
    */
   async reloadCodeFile() {
@@ -293,6 +293,11 @@ export default class DocumentOpening {
     const isShown = this.parts.orchestrator.createCodeViewCheck();
     const reader = this.parts.codeEdit.createReloadReader();
     let text = null as string | null;
+    let givenUpText = ""; // Summary: The variable shall hold the text of the document that the user agreed to lose, or that is saved.
+    /** @purity semi-pure-mutable */
+    const isTextKept = () => this.parts.codeEdit.currentText() === givenUpText;
+    /** @purity semi-pure-mutable */
+    const canReplace = () => reader.canReplace() && isTextKept();
     /** @purity semi-pure-mutable */
     const isStillOpen = () => isShown() && reader.isCurrent();
     /** @purity non-pure */
@@ -310,6 +315,7 @@ export default class DocumentOpening {
         if (this._rejectAfterSave(reader) || !this._confirmDiscardIfDirty()) return null;
         // Why: Edit mode ends now, without drawing the view, because the reload draws it (SC-27, L5).
         this.parts.codeEdit.stopEditing();
+        givenUpText = this.parts.codeEdit.currentText();
         text = read;
         this._lastReadReload = opening.number;
         return text;
@@ -322,7 +328,7 @@ export default class DocumentOpening {
     };
     let metadata;
     try {
-      metadata = await this.parts.orchestrator.reloadCodeView(fileHandle, readText, () => !opening.isReplaced && reader.canReplace());
+      metadata = await this.parts.orchestrator.reloadCodeView(fileHandle, readText, () => !opening.isReplaced && canReplace());
     } catch (error) {
       if (text !== null) showOldText();
       // Summary: A refusal shall get the alert of a drop, and any other error the toast that the file could not be read (N4).
@@ -332,7 +338,7 @@ export default class DocumentOpening {
     if (!metadata) {
       if (text === null) return; // Why: The user was told already.
       const isTold = opening.isReplaced || (isStillOpen() && this._rejectAfterSave(reader));
-      if (!isTold) this.parts.toast(CONFIG.messages.edit.reloadCanceled); // Why: The user started to edit, or another document came, while the new text waited for its colors.
+      if (!isTold) this.parts.toast(CONFIG.messages.edit.reloadCanceled); // Why: The user started to edit or changed the text, or another document came, while the new text waited for its colors.
       showOldText();
       return;
     }
@@ -349,9 +355,10 @@ export default class DocumentOpening {
     /** @purity non-pure */
     void this.parts.turn.run(() => {
       if (isGone()) return showOldText(); // Why: The view gave its answer a moment ago, and another document or a later Reload can have come since.
-      const canTakeReload = this.parts.codeEdit.take("reloadArrived"); // Spec: 11-h.
+      const canTakeReload = isTextKept() && this.parts.codeEdit.take("reloadArrived"); // Spec: 11-h, INV-21 (14).
       if (canTakeReload) return this._open({ name, prepare: () => ({ next: { code: reader.next() ?? undefined }, show: showReloaded }), leave: [] }, opening.number);
       this.parts.toast(CONFIG.messages.edit.reloadCanceled);
+      showOldText();
     });
   }
 
@@ -607,6 +614,7 @@ export default class DocumentOpening {
       () => this.parts.chrome.setViewMode("code", shown),
       () => this.parts.chrome.showKeyHint("code"),
       () => this._announceHiddenChars(text), // Summary: When the view shows, the toast shall come (INV-101 (3)).
+      () => this.parts.codeEdit.showTextOver(text),
     ];
     this.parts.turn.run(() => this.change.runSteps(name, steps));
   }
