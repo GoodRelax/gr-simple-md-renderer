@@ -581,6 +581,40 @@ export const launchSlot = {
   },
 };
 
+/**
+ * Spec: INV-02 (7).
+ * Summary: The function shall tell what is wrong with the meta that keeps the browser from looking up the hosts of links by itself, or null.
+ * Why: The browser acts on it from where it stands, so it comes before all that can name a host.
+ * @purity pure
+ * @param {string} html
+ * @returns {string|null}
+ */
+export function hostLookupError(html) {
+  /** @type {string[]} */
+  const tags = html.replace(/<!--[\s\S]*?-->/g, "").match(/<(?:meta|script|style|link|body|a)\b[^>]*>/gi) ?? [];
+  const metas = tags.filter((tag) => /^<meta\b.*\bx-dns-prefetch-control\b/i.test(tag));
+  if (metas.length !== 1) return `${metas.length} metas x-dns-prefetch-control (one expected)`;
+  if (!/\bcontent="off"/i.test(metas[0])) return "the meta x-dns-prefetch-control is not off";
+  const first = tags.findIndex((tag) => !/^<meta\b/i.test(tag));
+  if (first >= 0 && first < tags.indexOf(metas[0])) return "the meta x-dns-prefetch-control is not at the start of <head>";
+  return null;
+}
+
+/** @satisfies {Plugin} */
+export const hostLookupsOff = {
+  name: "host-lookups-off",
+  apply: "build",
+  enforce: "post",
+  /** @purity non-pure */
+  generateBundle(_options, bundle) {
+    for (const file of Object.values(bundle)) {
+      if (file.type !== "asset" || !file.fileName.endsWith(".html")) continue;
+      const error = hostLookupError(String(file.source));
+      if (error) this.error(`${file.fileName}: ${error}`);
+    }
+  },
+};
+
 // Why: the dev server's src/js/lazy/dev.ts imports the dictionary module too.
 const devSpellDictionary = { ...spellDictionary(import.meta.dirname).plugin, apply: "serve" };
 
@@ -628,6 +662,7 @@ export default defineConfig({
     afterInlining(noExternalImports),
     afterInlining(thirdPartyNotices({ moreModules: onDemand.lazyModules })),
     afterInlining(launchSlot),
+    afterInlining(hostLookupsOff),
     afterInlining(contentSecurityPolicy),
   ],
   test: {

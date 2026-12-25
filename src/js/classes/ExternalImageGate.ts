@@ -76,13 +76,15 @@ function isLocalSrcset(srcset: string): boolean {
 /**
  * Spec: INV-19.
  * Summary: The function shall tell whether an attribute (a lowercase name) with this value can make the browser fetch something.
- * Why: SVG elements such as <image> and <feImage> load their href, while links (<a>) only navigate.
+ * Why: SVG elements such as <image> and <feImage> load their href, while links (<a>) only navigate. An element that takes its definition from an href opens a data: URL as a document of its own, which can fetch, so a data: URL stays in <image> only, where it is a picture.
  * @purity pure
  */
 function canAttributeFetch(node: Element, name: string, value: string): boolean {
   if (FETCHING_ATTRS.includes(name)) return name === "srcset" ? !isLocalSrcset(value) : !isLocalUrl(value);
   if (HREFS.includes(name)) {
-    return node.namespaceURI === SVG_NAMESPACE && node.nodeName.toLowerCase() !== "a" && !trimUrlWhitespace(value).startsWith("#") && !isLocalUrl(value);
+    const tag = node.nodeName.toLowerCase();
+    if (node.namespaceURI !== SVG_NAMESPACE || tag === "a" || trimUrlWhitespace(value).startsWith("#")) return false;
+    return tag !== "image" || !isLocalUrl(value);
   }
   return CSS_ATTRS.includes(name) && canCssValueFetch(value);
 }

@@ -517,27 +517,34 @@ export default class TopEditor {
   /**
    * Spec: INV-81 (4).
    * Summary: The method shall put a pasted text on a line of its own behind the text that the user typed, as an input of the user, and leave the caret where it is.
-   * Why: A text that the page writes itself is not in the browser's history, and then Undo and Redo put the typed text in twice (Chromium, WebKit). The browser writes only into the focused field.
+   * Why: A text that the page writes itself is not in the browser's history, and then Undo and Redo put the typed text in twice (Chromium, WebKit).
    * @purity non-pure
    */
   addPastedText(text: string) {
     const { value } = this.editor;
     const added = (value.endsWith("\n") ? "" : "\n") + normalizeLineEndings(text);
-    if (document.activeElement === this.editor && this._addByBrowser(added)) return;
+    if (this._addByBrowser(added)) return;
     this.editor.setRangeText(added, value.length, value.length, "preserve"); // Why: The user can be typing.
     this.editor.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   /**
    * Spec: INV-81 (4).
-   * Summary: The method shall let the browser put a text behind the text of the focused #editor, put the caret back, and return false when the browser does not.
+   * Summary: The method shall let the browser put a text behind the text of #editor, put the caret and the focus back, and return false when the browser does not.
+   * Why: The browser writes only into the field that has the focus, and the user can have left #editor by then.
    * @purity non-pure
    */
   _addByBrowser(added: string): boolean {
     const { value, selectionStart, selectionEnd } = this.editor;
+    const focused = document.activeElement;
+    if (focused !== this.editor) this.editor.focus({ preventScroll: true });
     this.editor.setSelectionRange(value.length, value.length);
-    const isDone = changeByBrowser("insertText", added);
+    const isDone = document.activeElement === this.editor && changeByBrowser("insertText", added);
     this.editor.setSelectionRange(selectionStart, selectionEnd);
+    if (focused !== this.editor) {
+      this.editor.blur();
+      if (focused instanceof HTMLElement && focused !== document.body) focused.focus({ preventScroll: true });
+    }
     return isDone;
   }
 

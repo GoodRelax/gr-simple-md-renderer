@@ -12,7 +12,7 @@ import { JSDOM } from "jsdom";
 import { build } from "vite";
 import { HELP_LANGUAGES, HELP_PARTS, helpFileOf, helpPartsOf } from "../../tools/helpFiles.mjs";
 import { withUiTexts } from "../../tools/uiTexts.mjs";
-import { ON_DEMAND_PACKAGES, contentSecurityPolicy, scriptElementsOf, hasExternalImport, workerSources } from "../../vite.config.js";
+import { ON_DEMAND_PACKAGES, contentSecurityPolicy, scriptElementsOf, hasExternalImport, hostLookupError, workerSources } from "../../vite.config.js";
 import {
   LAZY_DICTIONARIES,
   LAZY_LIBRARIES,
@@ -243,6 +243,14 @@ describe("AT-FAST-39 the real build (INV-81)", () => {
     expect(unlisted.map((script) => script.id || script.text.slice(0, 60))).toEqual([]);
     expect(scripts.map((script) => script.id).filter(Boolean)).toEqual([...LAZY_LIBRARIES, ...LAZY_DICTIONARIES].map(({ name }) => `${DATA_ID_PREFIX}${name}`));
     expect(policy.match(/'sha256-/g)).toHaveLength(scripts.length);
+  });
+
+  // Spec: INV-02 (7), INV-81 (1).
+  it("AT-FAST-74 should have the meta that stops the lookup of hosts right after the character set and the policy, before all else", () => {
+    const head = new JSDOM(html).window.document.head;
+    const names = [...head.children].slice(0, 3).map((element) => (element as HTMLMetaElement).httpEquiv || element.outerHTML);
+    expect(names).toEqual(['<meta charset="UTF-8">', "Content-Security-Policy", "x-dns-prefetch-control"]);
+    expect(hostLookupError(html)).toBeNull();
   });
 
   // Spec: AT-MRO-10.

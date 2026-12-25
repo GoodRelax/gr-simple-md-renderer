@@ -1,4 +1,4 @@
-import { test, expect, dropFile, renderMarkdown, BLOCKED_LOAD } from "./fixtures.js";
+import { test, expect, dropFile, drawAllDiagrams, renderMarkdown, BLOCKED_LOAD } from "./fixtures.js";
 
 // Why: The externalRequests fixture aborts each request that leaves the local test server inside the browser, so these tests never contact example.com or the PlantUML server; they only count the attempts.
 
@@ -55,6 +55,89 @@ test.describe("external images", () => {
       expect(externalRequests.every((url) => url === IMAGE_URL)).toBe(true);
     });
   });
+});
+
+test.describe("how far a consent for images reaches", () => {
+  useGuardCheck();
+
+  const NEXT = "# Next\n\n![next](https://next.example/a.png)\n\n```mermaid\nflowchart LR\n  A@{ img: \"https://next-diagram.example/a.png\", label: \"x\" }\n```\n";
+
+  /** Summary: The function shall show the image document, take the consent for it and leave the list of the requests empty. */
+  async function consented(page, externalRequests) {
+    answerDialogs(page, true);
+    await page.goto("/");
+    await dropFile(page, { name: "first.md", text: IMAGE_MARKDOWN });
+    await page.locator("#preview .external-image-placeholder").click();
+    await expect.poll(() => externalRequests).toEqual([IMAGE_URL]);
+    externalRequests.length = 0;
+  }
+
+  /** Summary: The function shall expect the next document with both its images held and no request. */
+  async function expectHeld(page, externalRequests) {
+    await expect(page.locator("#preview h1")).toHaveText("Next");
+    await drawAllDiagrams(page);
+    await expect(page.locator("#preview .external-image-placeholder")).toHaveCount(2);
+    await page.waitForTimeout(SETTLE_MS); // Why: Nothing tells that no request comes.
+    expect(externalRequests).toEqual([]);
+  }
+
+  test("INV-43 (2) should end when another document is dropped", async ({ page, externalRequests }) => {
+    await consented(page, externalRequests);
+    await dropFile(page, { name: "next.md", text: NEXT });
+    await expectHeld(page, externalRequests);
+  });
+
+  test("INV-43 (2) should end with [Clear]", async ({ page, externalRequests }) => {
+    await consented(page, externalRequests);
+    await page.locator("#clearBtn").click();
+    await expect(page.locator("#preview h1")).toHaveCount(0);
+    await renderMarkdown(page, NEXT);
+    await expectHeld(page, externalRequests);
+  });
+
+  test("INV-19 (7) should not go into a new tab", async ({ page, context, externalRequests }) => {
+    await consented(page, externalRequests);
+    const opened = context.waitForEvent("page");
+    await page.locator("#newTabBtn").click();
+    const other = await opened;
+    await other.waitForLoadState();
+    await dropFile(other, { name: "next.md", text: NEXT });
+    await expectHeld(other, externalRequests);
+  });
+});
+
+test("INV-19, INV-139 should request nothing for a print from a dark screen without a consent", async ({ page, externalRequests }) => {
+  const dialogs = answerDialogs(page, false);
+  await page.goto("/");
+  const diagram = '```mermaid\nflowchart LR\n  A@{ img: "https://diagram.example/a.png", label: "x" }\n```\n';
+  await renderMarkdown(page, `${IMAGE_MARKDOWN}\n${diagram}`);
+  await page.locator("#renderDark").click();
+  await expect(page.locator("body")).toHaveClass(/\bdark\b/);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("beforeprint"));
+    window.dispatchEvent(new Event("afterprint"));
+  });
+  await expect(page.locator("#preview .external-image-placeholder")).toHaveCount(2);
+  await page.waitForTimeout(SETTLE_MS); // Why: Nothing tells that no request comes.
+  expect(externalRequests).toEqual([]);
+  expect(dialogs).toEqual([]);
+});
+
+// Why: The fixtures fail the test on a violation of the page's policy, so the policy, the second layer, has nothing to stop here.
+test("INV-01 (1) should send nothing from a form of a document whose button is pressed", async ({ page, externalRequests }) => {
+  await page.goto("/");
+  await renderMarkdown(
+    page,
+    '# Form\n\n<form action="https://form.example/get"><input name="q" value="v"><button>Get</button></form>\n\n' +
+      '<form action="https://form.example/post" method="post"><button>Post</button></form>\n\n<form><input name="own" value="v"><button>Own</button></form>\n',
+  );
+  const url = page.url();
+  for (const name of ["Get", "Post", "Own"]) await page.locator("#preview").getByRole("button", { name }).click();
+  await page.locator('#preview input[name="q"]').press("Enter");
+  await page.waitForTimeout(SETTLE_MS); // Why: Nothing tells that no request comes.
+  expect(externalRequests).toEqual([]);
+  expect(page.url()).toBe(url);
+  await expect(page.locator("#preview h1")).toHaveText("Form");
 });
 
 test.describe("a document that is still on screen when another one came", () => {

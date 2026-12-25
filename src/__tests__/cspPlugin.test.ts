@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
-import { contentSecurityPolicy, buildCsp } from "../../vite.config.js";
+import { contentSecurityPolicy, buildCsp, hostLookupError, hostLookupsOff } from "../../vite.config.js";
 
 const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("base64");
 
@@ -77,5 +77,32 @@ describe("AT-CSP-01 content-security-policy build plugin (INV-20)", () => {
     expect(csp).toContain("base-uri 'none'");
     expect(csp).toContain("form-action 'none'");
     expect(csp).not.toMatch(/unsafe-eval|script-src[^;]*unsafe-inline/);
+  });
+});
+
+describe("AT-CSP-02 the browser looks up no host of a link by itself (INV-02 (7))", () => {
+  const OFF = '<meta http-equiv="x-dns-prefetch-control" content="off" />';
+  const page = (inHead: string, inBody = "") => `<!doctype html><html><head><meta charset="UTF-8" />${inHead}<style>a{}</style></head><body>${inBody}</body></html>`;
+
+  it("should accept one meta before the first style sheet, script, link and body", () => {
+    expect(hostLookupError(page(OFF))).toBeNull();
+  });
+
+  it.each([
+    ["no meta", page(""), "0 metas x-dns-prefetch-control (one expected)"],
+    ["a meta in a comment only", page(`<!-- ${OFF} -->`), "0 metas x-dns-prefetch-control (one expected)"],
+    ["two metas", page(OFF + OFF), "2 metas x-dns-prefetch-control (one expected)"],
+    ["a meta that says on", page(OFF.replace("off", "on")), "the meta x-dns-prefetch-control is not off"],
+    ["a meta after a link", page(`<link rel="canonical" href="https://a.example/">${OFF}`), "the meta x-dns-prefetch-control is not at the start of <head>"],
+    ["a meta in the body", page("", OFF), "the meta x-dns-prefetch-control is not at the start of <head>"],
+  ])("should fail the build for %s", (_label, html, message) => {
+    expect(hostLookupError(html)).toBe(message);
+    const bundle = { "index.html": { type: "asset", fileName: "index.html", source: html } };
+    const ctx = {
+      error(msg: string) {
+        throw new Error(msg);
+      },
+    };
+    expect(() => (hostLookupsOff.generateBundle as unknown as (options: object, bundle: object) => void).call(ctx, {}, bundle)).toThrow(`index.html: ${message}`);
   });
 });
