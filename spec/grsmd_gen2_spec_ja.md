@@ -487,6 +487,8 @@
 
 **改訂:** 2026-12-26 — **`RendererOrchestrator` を消し、呼ぶ側を、仕事をする部品へ向ける (1.4・3.1・3.2 の改め。指摘の台帳の RVF-113)。** 動きは変えない。9 つの部品は `drawingSide.ts` が作ってつなぎ、`main.ts` と試験が同じ物を使う。呼ぶ側は、要る部品だけを型で受け取る。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-26 — **3.2 のクラス図を 2 つに分ける (図 1 は Entity・Use Case・Adapter の層、図 2 は Framework の層)。** 1 つの図の文が、GRSMD が描く上限 (50,000 字) を超え、GRSMD で開くと絵にならなかった。クラス・メンバー・矢印・色は変えていない。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -1930,7 +1932,9 @@ graph TB
 
 ### 3.2 クラス図
 
-**GRSMDクラス構造:**
+**GRSMDクラス構造 (図は 2 つ):** 1 つの図の文は、GRSMD が描く上限 (`maxTextSize`、50,000 字) を超えるので、2 つに分ける (2026-12-26)。各クラスのメンバーと各矢印は、どちらか 1 つの図にだけ在る。
+
+**図 1: Entity・Use Case・Adapter の層のクラスと、その間の矢印**
 
 ```mermaid
 classDiagram
@@ -2387,6 +2391,511 @@ classDiagram
         +moveFocus(modal, step)$ : void
     }
 
+    class MarkdownBlockModel {
+        -blocks : MarkdownBlock[]
+        -nextBlockId : number
+        +links : object
+        +isWholeDocument : boolean
+        +fromBody(bodyText, lexer, firstBlockId)$ MarkdownBlockModel
+        +withBody(bodyText, lexer, maxCells) ModelChange
+        +replaceBlock(blockId, newRaw, lexer, maxCells) ModelChange
+        +insertAfter(blockId, raw, lexer, maxCells) ModelChange
+        +insertAt(offset, raw, lexer, maxCells, options) ModelChange
+        +startOffsetOf(blockId) number
+        +getBlocks() MarkdownBlock[]
+        +findIndexById(blockId) number
+        +toBody() string
+        +toEditableText(raw)$ string
+        +getNextBlockId() number
+        +withNextBlockId(nextBlockId) MarkdownBlockModel
+        +startsWithBom() boolean
+        +gapOffset(afterBlockId) number
+        +removeRange(firstId, lastId, lexer, maxCells) ModelChange
+        +rangeSource(firstId, lastId) string
+        +blockIdAt(offset) number
+        +blockIdAfterChange(blockId, offset) number
+        +planTableReplace(blockId, newRaw, lexer, maxCells) ModelChange
+    }
+
+    class ModelChange {
+        +model : MarkdownBlockModel
+        +body : string
+        +isChanged : boolean
+        +anchorBlockId : number
+        +isIdKept : boolean
+        +insertedBlockId : number
+        +lastInsertedBlockId : number
+    }
+
+    class MarkdownBlock {
+        +id : number
+        +type : string
+        +raw : string
+        +separatorAfter : string
+    }
+
+    class BlockDiff {
+        +diffBlocks(oldBlocks, newBlocks, maxCells)$ BlockMatch[]
+    }
+
+    class BlockMatch {
+        +oldIndex : number
+        +newIndex : number
+    }
+
+    class MarkdownTextOps {
+        +formatRange(text, selStart, selEnd, op, context)$ TextEdit
+        +canFormatRange(text, selStart, selEnd, lexBlocks, leafTableOf)$ boolean
+        +insertHardBreak(text, selStart, selEnd, lexers)$ TextEdit
+        +insertSoftBreak(text, selStart, selEnd, lexers)$ TextEdit
+        +cellBelowInSource(text, offset)$ number
+        +stripMeaninglessHardBreaks(raw, lexFull, walkTokens, lexBlocks)$ string
+        +canHoldHardBreaks(blockType)$ boolean
+        +hardBreakLines(text, lexBlocks, leafTableOf)$ boolean[]
+        +leafTable(text, tokens)$ LeafTable
+        +lineBreakSpaceCount(text)$ number
+        +insertTableRow(tableRaw, caretOffset)$ TextEdit
+        +insertTableColumn(tableRaw, caretOffset)$ TextEdit
+        +insertBlockText(text, caretOffset, blockText)$ TextEdit
+        +planBlockInsert(text, caret, blockType, lexers)$ object
+        +insertOffset(text, plan)$ number
+        +lineEndBreakLength(text, plan, lexBlocks)$ number
+        +insertTextAt(text, caretOffset, insertText)$ TextEdit
+        +changedRange(before, after)$ object
+        +isMostlyReplaced(before, after)$ boolean
+        +insertLink(text, caret, label, link, context)$ TextEdit
+        +canInsertLink(text, caret, context)$ boolean
+        +insertInlineMath(text, caret, math, context)$ TextEdit
+        +canInsertInlineMath(text, caret, context)$ boolean
+        +removeLink(text, selStart, selEnd, context)$ TextEdit
+        +canRemoveLink(text, selStart, selEnd, context)$ boolean
+    }
+
+    class InlineRuns {
+        +fromTokens(tokens, options)$ object[]
+        +apply(runs, start, end, op, context)$ object
+        +applyUnits(runs, from, to, op, context)$ object
+        +expandRange(runs, from, to)$ object
+        +serialize(runs, options)$ string
+        +layout(runs, options)$ object
+        +signature(runs)$ object[]
+        +unitRangeOfSource(runs, srcFrom, srcTo)$ object
+        +fromNodes(tree, linkInfo, options)$ object[]
+        +linksOf(tokens)$ object[]
+        +linkOf(token)$ object
+        +inlineLink(destination)$ object
+        +hasLinkAt(runs, start, end)$ boolean
+        +insertLinkAt(runs, i, label, link, context)$ object
+        +canInsertLinkAt(runs, i)$ boolean
+        +runIndexAt(runs, at, brWidth)$ number
+        +escapeCellPipes(text, options)$ string
+        +textAround(runs, from, to)$ object
+        +textParts(raw)$ string[]
+        +isBlank(run)$ boolean
+    }
+
+    class MarkdownTable {
+        +parse(raw)$ object
+        +format(table)$ string
+        +formatTablesIn(text, lexer)$ string
+        +insertRow(table, r)$ object
+        +deleteRow(table, r)$ object
+        +insertColumn(table, c)$ object
+        +deleteColumn(table, c)$ object
+        +setAlignment(table, c, align)$ object
+    }
+
+    class TextEdit {
+        +text : string
+        +selStart : number
+        +selEnd : number
+    }
+
+    class EventTurn {
+        +run(handler) Result
+        +entry(handler) Function
+        +add(work, then, failed) void
+        +answerAfter(work, follow) Promise
+        +take(find, press) boolean
+        +offer(takers, press) void
+        +transit(transition) void
+        +checkBetweenTransitions(what) void
+        +setEndListener(listener) void
+    }
+
+    class EventDispatcher {
+        +post(event, input, then, failed) void
+    }
+
+    class EventTimer {
+        -currentEventTimerState : string
+        +start(limitMs) void
+        +stop() void
+    }
+
+    class DocumentSession {
+        +documentId : number
+        +wrapperPrefix : string
+        +wrapperSuffix : string
+        +lineEnding : string
+        +hasBom : boolean
+        +baselineBodyText : string | null
+        +baselineLastModified : number | null
+        +baselineFileBytes : Uint8Array
+        +fileEncoding : string
+        +isLossy : boolean
+        +fromFile(loaded, documentId)$ DocumentSession
+        +fromPastedText(bodyText, documentId)$ DocumentSession
+        +getBaselineBodyText() string
+        +isBodyChanged(bodyText) boolean
+        +withSaved(bodyText, lastModified, fileBytes) DocumentSession
+        +withWrittenFile(lastModified, fileBytes) DocumentSession
+        +toFileText(bodyText) string
+    }
+
+    class DocumentLocation {
+        +fileName : string
+        +fileHandle : object
+    }
+
+    class HoldMarkdownDocument {
+        +HoldMarkdownDocument(fileAccess, deps)
+        +session : DocumentSession
+        +location : DocumentLocation
+        +currentSaveOperationState : string
+        +hasSession() boolean
+        +isInNoFile() boolean
+        +isBodyChanged(bodyText) boolean
+        +fileName() string
+        +isSaving() boolean
+        +documentOfFile(loaded, fileName, fileHandle, fullPath) OpenedDocument
+        +takeDocument(next) void
+        +noteFile() void
+        +reloadTarget() object
+        +readFile(target, check) Promise~object~
+        +isStale(target) boolean
+        +documentOfReload(loaded) OpenedDocument
+        +documentOfPaste(bodyText) OpenedDocument
+    }
+
+    class RunOneSave {
+        +currentSaveOperationState : string
+        +isSaving() boolean
+        +dispatch(event) boolean
+    }
+
+    class SaveSteps {
+        +confirmStart() boolean
+        +textsToSave() string[]
+        +tellUnwritable(lines) void
+        +confirmLossyWrite() boolean
+        +commitEdits(then, failed) void
+        +getBody() string
+        +getDocumentId() number
+        +confirmer : OverwriteConfirmPort
+        +onFinished(result) void
+    }
+
+    class DrawingSideListener {
+        +onModelChanged(change) void
+        +onBlockSplitFailed() void
+        +onDrawFailed() void
+        +onCodeViewRecolored(metadata) void
+    }
+
+    class FileAccessPort {
+        <<port>>
+        +canWriteInPlace() boolean
+        +noteFile(fileHandle) void
+        +getFile(fileHandle) Promise
+        +readFile(fileHandle, check) Promise
+        +writeFile(fileHandle, data) Promise
+        +startPermissionRequest(fileHandle) Promise
+        +startSavePicker(suggestedName, types, otherNames) Promise
+        +isSameFile(one, other) Promise
+        +startDownload(suggestedName, data, mimeType) void
+    }
+
+    class OverwriteConfirmPort {
+        +confirmOverwrite(facts) Promise~boolean~
+    }
+
+    class CheckFileChange {
+        +CheckFileChange(fileAccess)
+        +inspect(fileHandle, baselineBytes) Promise~object~
+        +confirmBeforeWrite(check) Promise~boolean~
+    }
+
+    class WriteDocumentFile {
+        +WriteDocumentFile(fileAccess, messages)
+        +canReplaceFile(isSaveAs) boolean
+        +asksForFile(ownFile, isSaveAs) boolean
+        +startAccess(ownFile, isSaveAs, offered) SaveAccess
+        +execute(request) Promise~WriteOutcome~
+    }
+
+    class SaveMarkdownDocument {
+        +SaveMarkdownDocument(documents, deps)
+        +save(event, steps) Promise
+        +finishSave(source, outcome) SaveResult
+    }
+
+    class SaveTrace {
+        +SaveTrace(context, env)
+        +environment()$ object
+        +addName(name) void
+        +ok(step) void
+        +fail(step, error) void
+        +permission(state) void
+    }
+
+    class LocalFileAccess {
+        +LocalFileAccess(win, traceEnvironment)
+        +startPermissionRequest(fileHandle) Promise~string~
+        +startSavePicker(suggestedName, types, otherNames) Promise~object~
+        +isSameFile(one, other) Promise~boolean~
+        +readFile(fileHandle, check) Promise~object~
+        +readLastModified(fileHandle) Promise~number~
+        +writeFile(fileHandle, data) Promise~number~
+        +startDownload(suggestedName, data, mimeType) void
+        +canWriteInPlace() boolean
+        +noteFile(fileHandle) void
+    }
+
+    class LoadedMarkdown {
+        +text : string
+        +encoding : string
+        +isLossy : boolean
+        +hasBom : boolean
+        +bytes : Uint8Array
+        +lastModified : number
+    }
+
+    class CodeDocument {
+        +fileName : string
+        +encoding : string
+        +hasBom : boolean
+        +lineEndingMode : string
+        +text : string
+        +savedText : string
+        +saveEncoding : string
+        +fromDecoded(values) CodeDocument
+        +isDirty() boolean
+        +withText(text) CodeDocument
+        +withSaveEncoding(choice) CodeDocument
+        +withReloaded(read, lastModified, hasBom, fileBytes) CodeDocument
+        +withSaved(text, fileName, lastModified, encoding, fileBytes) CodeDocument
+        +toBytes(text, encoding) object
+    }
+
+    class CodeEditHistory {
+        +reset(text, selStart, selEnd) void
+        +recordTyping(text, selStart, selEnd) void
+        +recordOperation(text, selStart, selEnd) void
+        +noteCaretMove() void
+        +canUndo() boolean
+        +canRedo() boolean
+        +undo() object
+        +redo() object
+    }
+
+    namespace Legend {
+      class entity
+      class usecase
+      class adapter
+      class framework
+    }
+
+    ChangeTheme --> ApplicationState : writes the theme
+    EditMarkdownBody --> ApplicationState : writes the text
+    SwitchViewKind --> ApplicationState : writes the text
+    RenderDocument --> ApplicationState : reads the text and the theme
+    DrawDiagrams --> ApplicationState : reads the theme
+    RedrawWithLibraries --> ApplicationState : reads the theme
+    RenderDocument --> MarkdownDrawingPort : draws through
+    EditMarkdownBody --> MarkdownDrawingPort : lexes and finds the blocks through
+    SwitchViewKind --> MarkdownDrawingPort : sets the image marks and the consent through
+    RedrawWithLibraries --> MarkdownDrawingPort : draws the math and the colors through
+    DrawDiagrams --> MarkdownDrawingPort : asks for the missing libraries
+    KeepReadingPlace --> MarkdownDrawingPort : finds the blocks through
+    DrawDiagrams --> MermaidDrawingPort : draws through
+    RenderDocument --> MermaidDrawingPort : draws through
+    RedrawWithLibraries --> MermaidDrawingPort : draws the waiting boxes through
+    MarkdownRenderer ..|> MarkdownDrawingPort : implements
+    MermaidRenderer ..|> MermaidDrawingPort : implements
+    MermaidRenderer --> DiagramDrawer : draws each diagram through (5.28)
+    MermaidDrawer ..|> DiagramDrawer : implements
+    MermaidDrawer --> MermaidLibrary : calls mermaid through (openMermaid makes it, 5.28)
+    MermaidDrawer --> ExternalImageGate : judges values, holds images (5.28)
+    LibraryLoader ..> MermaidDrawer : puts it in the place of mermaid (through main.ts)
+    MermaidRenderer --> NearView : asks which waiting diagrams are near (INV-132)
+    NearView --> ScrollMemento : reads what is shown
+    MermaidRenderer ..> ScrollMemento : keepPlace, returnTo (through NearView, INV-132 (3))
+    NearView ..> DrawDiagrams : tells that a diagram came near (through main.ts)
+    DrawDiagrams --> PlantUmlDrawingPort : draws through
+    RedrawWithLibraries --> PlantUmlDrawingPort : holds and runs through
+    KeepReadingPlace --> ScrollPort : keeps the place through
+    RenderDocument --> ScrollPort : keeps the place through
+    SwitchViewKind --> CodeDrawingPort : shows code through
+    RenderDocument --> CodeDrawingPort : stops the coloring through
+    RedrawWithLibraries --> CodeDrawingPort : colors the code view through
+    DrawDiagrams --> LibraryPort : runs libraries on demand (11-g)
+    SwitchViewKind --> LibraryPort : asks for the colors of the code view (11-g)
+    RenderDocument --> LibraryPort : tells that a block was released (11-g)
+    RedrawWithLibraries --> LibraryPort : tells that the waiting PlantUML was answered (11-g)
+    ChangeTheme --> ViewPort : shows the theme (main.ts makes it)
+    KeepReadingPlace --> ViewPort : waits, finds the line
+    RenderDocument --> ViewPort : waits
+    RedrawWithLibraries ..|> LibraryHost : implements
+    PlantUMLRenderer ..|> PlantUmlDrawingPort : implements
+    ScrollMemento ..|> ScrollPort : implements
+    SourceFileRenderer ..|> CodeDrawingPort : implements
+    HljsColorizer ..|> CodeColorizerPort : implements
+    MarkedParser ..|> MarkdownParserPort : implements
+    MarkdownRenderer --> MarkdownParserPort : reads Markdown through
+    PlantUmlTextEncoder ..|> PlantUmlEncoderPort : implements
+    PlantUMLRenderer --> PlantUmlEncoderPort : encodes through
+    DompurifyDocumentSanitizer ..|> DocumentSanitizerPort : implements
+    MarkdownRenderer --> DocumentSanitizerPort : cleans HTML through
+    DompurifyDiagramSanitizer ..|> DiagramSanitizerPort : implements
+    MermaidDrawer --> DiagramSanitizerPort : cleans drawings through
+    MarkdownRenderer --> CodeColorizerPort : colors code blocks through
+    SourceFileRenderer --> CodeColorizerPort : colors files through
+    LibraryLoader ..|> LibraryPort : implements
+    LibraryLoader --> LibraryHost : tells the drawing side (11-g)
+    LibraryLoader --> LibrarySourcePort : reads arrivals (boot.ts implements it)
+    SwitchViewKind ..> CodeViewMeta : returns
+    SourceFileRenderer ..> CodeViewMeta : creates
+    MarkdownRenderer --> ExternalImageGate : owns
+    MarkdownBlockModel ..> MarkdownTextOps : uses
+    MarkdownBlockModel *-- MarkdownBlock : contains
+    MarkdownBlockModel ..> ModelChange : returns
+    MarkdownBlockModel ..> BlockDiff : uses to keep ids
+    BlockDiff ..> BlockMatch : returns
+    MarkdownTextOps ..> TextEdit : returns
+    WriteDocumentFile --> FileAccessPort : writes through
+    LocalFileAccess ..|> FileAccessPort : implements
+    SaveMarkdownDocument --> WriteDocumentFile : writes the file with
+    DocumentSession ..> LoadedMarkdown : is made from
+    LocalFileAccess --> SaveTrace : logs each save step
+    SaveMarkdownDocument ..> DocumentSession : makes the next value
+    SaveMarkdownDocument ..> DocumentLocation : makes for a new file
+    EditMarkdownBody ..> MarkdownTable : formats tables
+    MarkdownTable ..> MarkdownTextOps : splitTableRow
+    MarkdownTextOps ..> InlineRuns : rewrites formats
+    EditMarkdownBody --> DrawingSideListener : notifies
+    RenderDocument --> DrawingSideListener : tells a failed drawing
+    RedrawWithLibraries --> DrawingSideListener : tells the colors that came later
+    WriteDocumentFile --> CheckFileChange : compares before a write
+    CheckFileChange --> OverwriteConfirmPort : asks
+    HoldMarkdownDocument --> RunOneSave : reads the save state
+    SaveMarkdownDocument --> HoldMarkdownDocument : reads and replaces the document
+    SaveMarkdownDocument --> RunOneSave : holds the save state in
+    HoldMarkdownDocument --> DocumentSession : holds current value
+    HoldMarkdownDocument --> DocumentLocation : holds current value
+    HoldMarkdownDocument --> FileAccessPort : reads for Reload
+    SaveMarkdownDocument ..> SaveSteps : calls back
+    MarkdownBody --> MarkdownBlockModel : owns the current one and the records
+    RenderDocument --> MarkdownBlockModel : owns the rendered one
+    SwitchViewKind --> RenderDocument : draws all with
+    SwitchViewKind --> MarkdownBody : drops the text of
+    SwitchViewKind --> KeepReadingPlace : holds the place with
+    SwitchViewKind --> ChangeTheme : changes the theme with
+    EditMarkdownBody --> MarkdownBody : changes
+    EditMarkdownBody --> RenderDocument : asks for the drawing
+    EditMarkdownBody --> KeepReadingPlace : measures the place with
+    RenderDocument --> RenderQueue : queues in
+    RenderDocument --> MarkdownBody : reads the model of now
+    RenderDocument --> KeepReadingPlace : brings the place back with
+    RenderDocument --> DrawDiagrams : draws the diagrams with
+    RenderDocument --> ChangeTheme : changes the theme with
+    RedrawWithLibraries --> RenderDocument : reads what is shown
+    RedrawWithLibraries --> DrawDiagrams : draws the diagrams with
+    RedrawWithLibraries --> KeepReadingPlace : keeps the place with
+    RedrawWithLibraries --> RenderQueue : queues in
+    RedrawWithLibraries --> SwitchViewKind : asks for the kind of view
+    KeepReadingPlace --> MarkdownBody : reads the generation
+    DrawDiagrams --> MarkdownBody : reads the generation
+    RenderQueue --> MarkdownBody : reads the generation
+
+    style ApplicationState fill:#FF8C00,stroke:#333,color:#000
+    style CodeViewMeta fill:#FFD700,stroke:#333,color:#000
+    style MarkdownBody fill:#FF8C00,stroke:#333,color:#000
+    style RenderQueue fill:#FF8C00,stroke:#333,color:#000
+    style KeepReadingPlace fill:#FFD700,stroke:#333,color:#000
+    style DrawDiagrams fill:#FFD700,stroke:#333,color:#000
+    style RenderDocument fill:#FFD700,stroke:#333,color:#000
+    style EditMarkdownBody fill:#FFD700,stroke:#333,color:#000
+    style SwitchViewKind fill:#FFD700,stroke:#333,color:#000
+    style RedrawWithLibraries fill:#FFD700,stroke:#333,color:#000
+    style ChangeTheme fill:#FFD700,stroke:#333,color:#000
+    style MarkdownDrawingPort fill:#FFD700,stroke:#333,color:#000
+    style MermaidDrawingPort fill:#FFD700,stroke:#333,color:#000
+    style PlantUmlDrawingPort fill:#FFD700,stroke:#333,color:#000
+    style CodeDrawingPort fill:#FFD700,stroke:#333,color:#000
+    style ScrollPort fill:#FFD700,stroke:#333,color:#000
+    style LibraryPort fill:#FFD700,stroke:#333,color:#000
+    style LibraryHost fill:#FFD700,stroke:#333,color:#000
+    style ViewPort fill:#FFD700,stroke:#333,color:#000
+    style FileAccessPort fill:#FFD700,stroke:#333,color:#000
+    style LibrarySourcePort fill:#90EE90,stroke:#333,color:#000
+    style CodeColorizerPort fill:#90EE90,stroke:#333,color:#000
+    style HljsColorizer fill:#90EE90,stroke:#333,color:#000
+    style MarkdownParserPort fill:#90EE90,stroke:#333,color:#000
+    style MarkedParser fill:#90EE90,stroke:#333,color:#000
+    style PlantUmlEncoderPort fill:#90EE90,stroke:#333,color:#000
+    style PlantUmlTextEncoder fill:#90EE90,stroke:#333,color:#000
+    style DocumentSanitizerPort fill:#90EE90,stroke:#333,color:#000
+    style DompurifyDocumentSanitizer fill:#90EE90,stroke:#333,color:#000
+    style DiagramSanitizerPort fill:#90EE90,stroke:#333,color:#000
+    style DompurifyDiagramSanitizer fill:#90EE90,stroke:#333,color:#000
+    style MarkdownRenderer fill:#90EE90,stroke:#333,color:#000
+    style MermaidRenderer fill:#90EE90,stroke:#333,color:#000
+    style DiagramDrawer fill:#90EE90,stroke:#333,color:#000
+    style MermaidLibrary fill:#90EE90,stroke:#333,color:#000
+    style MermaidDrawer fill:#90EE90,stroke:#333,color:#000
+    style NearView fill:#90EE90,stroke:#333,color:#000
+    style PlantUMLRenderer fill:#90EE90,stroke:#333,color:#000
+    style SourceFileRenderer fill:#90EE90,stroke:#333,color:#000
+    style ScrollMemento fill:#90EE90,stroke:#333,color:#000
+    style SmoothScrollEngine fill:#90EE90,stroke:#333,color:#000
+    style ModalController fill:#90EE90,stroke:#333,color:#000
+    style MarkdownBlockModel fill:#FF8C00,stroke:#333,color:#000
+    style MarkdownTable fill:#FF8C00,stroke:#333,color:#000
+    style InlineRuns fill:#FF8C00,stroke:#333,color:#000
+    style ModelChange fill:#FF8C00,stroke:#333,color:#000
+    style MarkdownBlock fill:#FF8C00,stroke:#333,color:#000
+    style BlockDiff fill:#FF8C00,stroke:#333,color:#000
+    style BlockMatch fill:#FF8C00,stroke:#333,color:#000
+    style MarkdownTextOps fill:#FF8C00,stroke:#333,color:#000
+    style TextEdit fill:#FF8C00,stroke:#333,color:#000
+    style DocumentSession fill:#FF8C00,stroke:#333,color:#000
+    style DocumentLocation fill:#FFD700,stroke:#333,color:#000
+    style DrawingSideListener fill:#FFD700,stroke:#333,color:#000
+    style OverwriteConfirmPort fill:#FFD700,stroke:#333,color:#000
+    style WriteDocumentFile fill:#FFD700,stroke:#333,color:#000
+    style SaveMarkdownDocument fill:#FFD700,stroke:#333,color:#000
+    style HoldMarkdownDocument fill:#FFD700,stroke:#333,color:#000
+    style RunOneSave fill:#FFD700,stroke:#333,color:#000
+    style LocalFileAccess fill:#90EE90,stroke:#333,color:#000
+    style SaveTrace fill:#90EE90,stroke:#333,color:#000
+    style LoadedMarkdown fill:#FF8C00,stroke:#333,color:#000
+    style LibraryLoader fill:#90EE90,stroke:#333,color:#000
+    style ExternalImageGate fill:#90EE90,stroke:#333,color:#000
+    style CodeDocument fill:#FF8C00,stroke:#333,color:#000
+    style CodeEditHistory fill:#FF8C00,stroke:#333,color:#000
+    style entity fill:#FF8C00,stroke:#333,color:#000
+    style usecase fill:#FFD700,stroke:#333,color:#000
+    style adapter fill:#90EE90,stroke:#333,color:#000
+    style framework fill:#87CEEB,stroke:#333,color:#000
+```
+
+**図 2: Framework の層のクラスと、それに付く矢印** (メンバーの無い箱は、図 1 のクラスである)
+
+```mermaid
+classDiagram
+    direction TB
+
     class HelpLanguageSwitch {
         -bodies : Map
         -buttons : Map
@@ -2432,7 +2941,6 @@ classDiagram
         +refresh() : void
         +ignoredWords() : Set~string~
     }
-
 
     class DiagramZoomController {
         -preview : HTMLElement
@@ -2630,265 +3138,12 @@ classDiagram
         -_dispatch(event, text) void
     }
 
-    class MarkdownBlockModel {
-        -blocks : MarkdownBlock[]
-        -nextBlockId : number
-        +links : object
-        +isWholeDocument : boolean
-        +fromBody(bodyText, lexer, firstBlockId)$ MarkdownBlockModel
-        +withBody(bodyText, lexer, maxCells) ModelChange
-        +replaceBlock(blockId, newRaw, lexer, maxCells) ModelChange
-        +insertAfter(blockId, raw, lexer, maxCells) ModelChange
-        +insertAt(offset, raw, lexer, maxCells, options) ModelChange
-        +startOffsetOf(blockId) number
-        +getBlocks() MarkdownBlock[]
-        +findIndexById(blockId) number
-        +toBody() string
-        +toEditableText(raw)$ string
-        +getNextBlockId() number
-        +withNextBlockId(nextBlockId) MarkdownBlockModel
-        +startsWithBom() boolean
-        +gapOffset(afterBlockId) number
-        +removeRange(firstId, lastId, lexer, maxCells) ModelChange
-        +rangeSource(firstId, lastId) string
-        +blockIdAt(offset) number
-        +blockIdAfterChange(blockId, offset) number
-        +planTableReplace(blockId, newRaw, lexer, maxCells) ModelChange
-    }
-    class ModelChange {
-        +model : MarkdownBlockModel
-        +body : string
-        +isChanged : boolean
-        +anchorBlockId : number
-        +isIdKept : boolean
-        +insertedBlockId : number
-        +lastInsertedBlockId : number
-    }
-    class MarkdownBlock {
-        +id : number
-        +type : string
-        +raw : string
-        +separatorAfter : string
-    }
-    class BlockDiff {
-        +diffBlocks(oldBlocks, newBlocks, maxCells)$ BlockMatch[]
-    }
-    class BlockMatch {
-        +oldIndex : number
-        +newIndex : number
-    }
-    class MarkdownTextOps {
-        +formatRange(text, selStart, selEnd, op, context)$ TextEdit
-        +canFormatRange(text, selStart, selEnd, lexBlocks, leafTableOf)$ boolean
-        +insertHardBreak(text, selStart, selEnd, lexers)$ TextEdit
-        +insertSoftBreak(text, selStart, selEnd, lexers)$ TextEdit
-        +cellBelowInSource(text, offset)$ number
-        +stripMeaninglessHardBreaks(raw, lexFull, walkTokens, lexBlocks)$ string
-        +canHoldHardBreaks(blockType)$ boolean
-        +hardBreakLines(text, lexBlocks, leafTableOf)$ boolean[]
-        +leafTable(text, tokens)$ LeafTable
-        +lineBreakSpaceCount(text)$ number
-        +insertTableRow(tableRaw, caretOffset)$ TextEdit
-        +insertTableColumn(tableRaw, caretOffset)$ TextEdit
-        +insertBlockText(text, caretOffset, blockText)$ TextEdit
-        +planBlockInsert(text, caret, blockType, lexers)$ object
-        +insertOffset(text, plan)$ number
-        +lineEndBreakLength(text, plan, lexBlocks)$ number
-        +insertTextAt(text, caretOffset, insertText)$ TextEdit
-        +changedRange(before, after)$ object
-        +isMostlyReplaced(before, after)$ boolean
-        +insertLink(text, caret, label, link, context)$ TextEdit
-        +canInsertLink(text, caret, context)$ boolean
-        +insertInlineMath(text, caret, math, context)$ TextEdit
-        +canInsertInlineMath(text, caret, context)$ boolean
-        +removeLink(text, selStart, selEnd, context)$ TextEdit
-        +canRemoveLink(text, selStart, selEnd, context)$ boolean
-    }
-    class InlineRuns {
-        +fromTokens(tokens, options)$ object[]
-        +apply(runs, start, end, op, context)$ object
-        +applyUnits(runs, from, to, op, context)$ object
-        +expandRange(runs, from, to)$ object
-        +serialize(runs, options)$ string
-        +layout(runs, options)$ object
-        +signature(runs)$ object[]
-        +unitRangeOfSource(runs, srcFrom, srcTo)$ object
-        +fromNodes(tree, linkInfo, options)$ object[]
-        +linksOf(tokens)$ object[]
-        +linkOf(token)$ object
-        +inlineLink(destination)$ object
-        +hasLinkAt(runs, start, end)$ boolean
-        +insertLinkAt(runs, i, label, link, context)$ object
-        +canInsertLinkAt(runs, i)$ boolean
-        +runIndexAt(runs, at, brWidth)$ number
-        +escapeCellPipes(text, options)$ string
-        +textAround(runs, from, to)$ object
-        +textParts(raw)$ string[]
-        +isBlank(run)$ boolean
-    }
     class InvisibleCharOverlay {
         +attach() void
         +detach() void
         +refresh() void
     }
-    class MarkdownTable {
-        +parse(raw)$ object
-        +format(table)$ string
-        +formatTablesIn(text, lexer)$ string
-        +insertRow(table, r)$ object
-        +deleteRow(table, r)$ object
-        +insertColumn(table, c)$ object
-        +deleteColumn(table, c)$ object
-        +setAlignment(table, c, align)$ object
-    }
-    class TextEdit {
-        +text : string
-        +selStart : number
-        +selEnd : number
-    }
-    class EventTurn {
-        +run(handler) Result
-        +entry(handler) Function
-        +add(work, then, failed) void
-        +answerAfter(work, follow) Promise
-        +take(find, press) boolean
-        +offer(takers, press) void
-        +transit(transition) void
-        +checkBetweenTransitions(what) void
-        +setEndListener(listener) void
-    }
-    class EventDispatcher {
-        +post(event, input, then, failed) void
-    }
-    class EventTimer {
-        -currentEventTimerState : string
-        +start(limitMs) void
-        +stop() void
-    }
-    class DocumentSession {
-        +documentId : number
-        +wrapperPrefix : string
-        +wrapperSuffix : string
-        +lineEnding : string
-        +hasBom : boolean
-        +baselineBodyText : string | null
-        +baselineLastModified : number | null
-        +baselineFileBytes : Uint8Array
-        +fileEncoding : string
-        +isLossy : boolean
-        +fromFile(loaded, documentId)$ DocumentSession
-        +fromPastedText(bodyText, documentId)$ DocumentSession
-        +getBaselineBodyText() string
-        +isBodyChanged(bodyText) boolean
-        +withSaved(bodyText, lastModified, fileBytes) DocumentSession
-        +withWrittenFile(lastModified, fileBytes) DocumentSession
-        +toFileText(bodyText) string
-    }
-    class DocumentLocation {
-        +fileName : string
-        +fileHandle : object
-    }
-    class HoldMarkdownDocument {
-        +HoldMarkdownDocument(fileAccess, deps)
-        +session : DocumentSession
-        +location : DocumentLocation
-        +currentSaveOperationState : string
-        +hasSession() boolean
-        +isInNoFile() boolean
-        +isBodyChanged(bodyText) boolean
-        +fileName() string
-        +isSaving() boolean
-        +documentOfFile(loaded, fileName, fileHandle, fullPath) OpenedDocument
-        +takeDocument(next) void
-        +noteFile() void
-        +reloadTarget() object
-        +readFile(target, check) Promise~object~
-        +isStale(target) boolean
-        +documentOfReload(loaded) OpenedDocument
-        +documentOfPaste(bodyText) OpenedDocument
-    }
-    class RunOneSave {
-        +currentSaveOperationState : string
-        +isSaving() boolean
-        +dispatch(event) boolean
-    }
-    class SaveSteps {
-        +confirmStart() boolean
-        +textsToSave() string[]
-        +tellUnwritable(lines) void
-        +confirmLossyWrite() boolean
-        +commitEdits(then, failed) void
-        +getBody() string
-        +getDocumentId() number
-        +confirmer : OverwriteConfirmPort
-        +onFinished(result) void
-    }
-    class DrawingSideListener {
-        +onModelChanged(change) void
-        +onBlockSplitFailed() void
-        +onDrawFailed() void
-        +onCodeViewRecolored(metadata) void
-    }
-    class FileAccessPort {
-        <<port>>
-        +canWriteInPlace() boolean
-        +noteFile(fileHandle) void
-        +getFile(fileHandle) Promise
-        +readFile(fileHandle, check) Promise
-        +writeFile(fileHandle, data) Promise
-        +startPermissionRequest(fileHandle) Promise
-        +startSavePicker(suggestedName, types, otherNames) Promise
-        +isSameFile(one, other) Promise
-        +startDownload(suggestedName, data, mimeType) void
-    }
-    class OverwriteConfirmPort {
-        +confirmOverwrite(facts) Promise~boolean~
-    }
-    class CheckFileChange {
-        +CheckFileChange(fileAccess)
-        +inspect(fileHandle, baselineBytes) Promise~object~
-        +confirmBeforeWrite(check) Promise~boolean~
-    }
-    class WriteDocumentFile {
-        +WriteDocumentFile(fileAccess, messages)
-        +canReplaceFile(isSaveAs) boolean
-        +asksForFile(ownFile, isSaveAs) boolean
-        +startAccess(ownFile, isSaveAs, offered) SaveAccess
-        +execute(request) Promise~WriteOutcome~
-    }
-    class SaveMarkdownDocument {
-        +SaveMarkdownDocument(documents, deps)
-        +save(event, steps) Promise
-        +finishSave(source, outcome) SaveResult
-    }
-    class SaveTrace {
-        +SaveTrace(context, env)
-        +environment()$ object
-        +addName(name) void
-        +ok(step) void
-        +fail(step, error) void
-        +permission(state) void
-    }
-    class LocalFileAccess {
-        +LocalFileAccess(win, traceEnvironment)
-        +startPermissionRequest(fileHandle) Promise~string~
-        +startSavePicker(suggestedName, types, otherNames) Promise~object~
-        +isSameFile(one, other) Promise~boolean~
-        +readFile(fileHandle, check) Promise~object~
-        +readLastModified(fileHandle) Promise~number~
-        +writeFile(fileHandle, data) Promise~number~
-        +startDownload(suggestedName, data, mimeType) void
-        +canWriteInPlace() boolean
-        +noteFile(fileHandle) void
-    }
-    class LoadedMarkdown {
-        +text : string
-        +encoding : string
-        +isLossy : boolean
-        +hasBom : boolean
-        +bytes : Uint8Array
-        +lastModified : number
-    }
+
     class BlockEditController {
         -_currentBlockEditState : string
         +isEditing() boolean
@@ -2915,6 +3170,7 @@ classDiagram
         +takeOneKey(press) boolean
         +isHugeBlock() boolean
     }
+
     class TableCellEditor {
         +editGeneration : number
         +isCellEditableTable(blockId) boolean
@@ -2939,6 +3195,7 @@ classDiagram
         +removeLink() boolean
         +cellPositionOf(table, node)$ object
     }
+
     class BlockCaretMap {
         <<static>>
         +textOf(element)$ string
@@ -2950,6 +3207,7 @@ classDiagram
         +placeOfLine(line, element, source, type)$ object
         +anchorMovedToCaretLine(anchor, element, place)$ object
     }
+
     class BlockGapInsert {
         +enable() void
         +disable() void
@@ -2959,6 +3217,7 @@ classDiagram
         +isLineNode(node) boolean
         +shownGap() object
     }
+
     class BlockRangeSelection {
         +readRange() object
         +hasRange() boolean
@@ -2970,12 +3229,14 @@ classDiagram
         +clearSelection() void
         +showCopied() void
     }
+
     class ClipboardLink {
         +urlOptions()$ object
         +urlFromPasteEvent(event, options)$ string
         +readUrlAndText(clipboard, options)$ Promise
         +linkTextOf(html, url, parseHtml)$ string
     }
+
     class BlockEditHost {
         +showPalette(failed) void
         +hidePalette(failed) void
@@ -2989,11 +3250,13 @@ classDiagram
         +isApple : boolean
         +turn : EventTurn
     }
+
     class EditPaletteHost {
         +runCommand(command, arg) void
         +onPopoverOpened(key) void
         +turn : EventTurn
     }
+
     class EditPalette {
         -_currentPaletteGestureState : string
         -_currentPaletteDisplayState : string
@@ -3011,37 +3274,12 @@ classDiagram
         +dispatchDisplay(event, input) void
     }
 
-    class CodeDocument {
-        +fileName : string
-        +encoding : string
-        +hasBom : boolean
-        +lineEndingMode : string
-        +text : string
-        +savedText : string
-        +saveEncoding : string
-        +fromDecoded(values) CodeDocument
-        +isDirty() boolean
-        +withText(text) CodeDocument
-        +withSaveEncoding(choice) CodeDocument
-        +withReloaded(read, lastModified, hasBom, fileBytes) CodeDocument
-        +withSaved(text, fileName, lastModified, encoding, fileBytes) CodeDocument
-        +toBytes(text, encoding) object
-    }
-    class CodeEditHistory {
-        +reset(text, selStart, selEnd) void
-        +recordTyping(text, selStart, selEnd) void
-        +recordOperation(text, selStart, selEnd) void
-        +noteCaretMove() void
-        +canUndo() boolean
-        +canRedo() boolean
-        +undo() object
-        +redo() object
-    }
     class CodeFileDialog {
         +askOpen(request) Promise~object~
         +closeOpen() void
         +askSaveEncoding(encoding) Promise~string~
     }
+
     class CodeEditor {
         +start(text, history) void
         +stop() string
@@ -3056,6 +3294,7 @@ classDiagram
         +placeOf(offset) object
         +rangeOf(start, end) Range
     }
+
     class CodeCommandPalette {
         +isShown() boolean
         +setAvailable(isAvailable) void
@@ -3063,6 +3302,7 @@ classDiagram
         +show() void
         +hide(options) void
     }
+
     class CodeEditController {
         -document : CodeDocument
         -history : CodeEditHistory
@@ -3087,6 +3327,36 @@ classDiagram
         +shownText() string
         +fileInfo() object
     }
+
+    class SwitchViewKind
+    class ChangeTheme
+    class MarkdownBody
+    class CodeDrawingPort
+    class ApplicationState
+    class SmoothScrollEngine
+    class HoldMarkdownDocument
+    class MarkdownDrawingPort
+    class SaveMarkdownDocument
+    class MarkdownTextOps
+    class ModalController
+    class EventTimer
+    class RenderDocument
+    class EditMarkdownBody
+    class DrawDiagrams
+    class CodeViewMeta
+    class KeepReadingPlace
+    class DrawingSideListener
+    class OverwriteConfirmPort
+    class SaveSteps
+    class RunOneSave
+    class MarkdownRenderer
+    class ScrollMemento
+    class InlineRuns
+    class MarkdownTable
+    class CodeDocument
+    class CodeEditHistory
+    class LocalFileAccess
+    class WriteDocumentFile
 
     namespace Legend {
       class entity
@@ -3181,101 +3451,19 @@ classDiagram
     DocumentFind --> DrawDiagrams : drawDiagramsIn (through main.ts)
     UIController --> SpellPanel : owns (opens, hides, modes)
     SpellPanel --> EditMarkdownBody : replaceBody (through main.ts)
-    ChangeTheme --> ApplicationState : writes the theme
-    EditMarkdownBody --> ApplicationState : writes the text
-    SwitchViewKind --> ApplicationState : writes the text
-    RenderDocument --> ApplicationState : reads the text and the theme
-    DrawDiagrams --> ApplicationState : reads the theme
-    RedrawWithLibraries --> ApplicationState : reads the theme
-    RenderDocument --> MarkdownDrawingPort : draws through
-    EditMarkdownBody --> MarkdownDrawingPort : lexes and finds the blocks through
-    SwitchViewKind --> MarkdownDrawingPort : sets the image marks and the consent through
-    RedrawWithLibraries --> MarkdownDrawingPort : draws the math and the colors through
-    DrawDiagrams --> MarkdownDrawingPort : asks for the missing libraries
-    KeepReadingPlace --> MarkdownDrawingPort : finds the blocks through
-    DrawDiagrams --> MermaidDrawingPort : draws through
-    RenderDocument --> MermaidDrawingPort : draws through
-    RedrawWithLibraries --> MermaidDrawingPort : draws the waiting boxes through
-    MarkdownRenderer ..|> MarkdownDrawingPort : implements
-    MermaidRenderer ..|> MermaidDrawingPort : implements
-    MermaidRenderer --> DiagramDrawer : draws each diagram through (5.28)
-    MermaidDrawer ..|> DiagramDrawer : implements
-    MermaidDrawer --> MermaidLibrary : calls mermaid through (openMermaid makes it, 5.28)
-    MermaidDrawer --> ExternalImageGate : judges values, holds images (5.28)
-    LibraryLoader ..> MermaidDrawer : puts it in the place of mermaid (through main.ts)
-    MermaidRenderer --> NearView : asks which waiting diagrams are near (INV-132)
-    NearView --> ScrollMemento : reads what is shown
-    MermaidRenderer ..> ScrollMemento : keepPlace, returnTo (through NearView, INV-132 (3))
-    NearView ..> DrawDiagrams : tells that a diagram came near (through main.ts)
-    DrawDiagrams --> PlantUmlDrawingPort : draws through
-    RedrawWithLibraries --> PlantUmlDrawingPort : holds and runs through
-    KeepReadingPlace --> ScrollPort : keeps the place through
-    RenderDocument --> ScrollPort : keeps the place through
-    SwitchViewKind --> CodeDrawingPort : shows code through
-    RenderDocument --> CodeDrawingPort : stops the coloring through
-    RedrawWithLibraries --> CodeDrawingPort : colors the code view through
-    DrawDiagrams --> LibraryPort : runs libraries on demand (11-g)
-    SwitchViewKind --> LibraryPort : asks for the colors of the code view (11-g)
-    RenderDocument --> LibraryPort : tells that a block was released (11-g)
-    RedrawWithLibraries --> LibraryPort : tells that the waiting PlantUML was answered (11-g)
-    ChangeTheme --> ViewPort : shows the theme (main.ts makes it)
-    KeepReadingPlace --> ViewPort : waits, finds the line
-    RenderDocument --> ViewPort : waits
-    RedrawWithLibraries ..|> LibraryHost : implements
-    PlantUMLRenderer ..|> PlantUmlDrawingPort : implements
-    ScrollMemento ..|> ScrollPort : implements
-    SourceFileRenderer ..|> CodeDrawingPort : implements
-    HljsColorizer ..|> CodeColorizerPort : implements
-    MarkedParser ..|> MarkdownParserPort : implements
-    MarkdownRenderer --> MarkdownParserPort : reads Markdown through
-    PlantUmlTextEncoder ..|> PlantUmlEncoderPort : implements
-    PlantUMLRenderer --> PlantUmlEncoderPort : encodes through
-    DompurifyDocumentSanitizer ..|> DocumentSanitizerPort : implements
-    MarkdownRenderer --> DocumentSanitizerPort : cleans HTML through
-    DompurifyDiagramSanitizer ..|> DiagramSanitizerPort : implements
-    MermaidDrawer --> DiagramSanitizerPort : cleans drawings through
-    MarkdownRenderer --> CodeColorizerPort : colors code blocks through
-    SourceFileRenderer --> CodeColorizerPort : colors files through
-    LibraryLoader ..|> LibraryPort : implements
-    LibraryLoader --> LibraryHost : tells the drawing side (11-g)
-    LibraryLoader --> LibrarySourcePort : reads arrivals (boot.ts implements it)
-    SwitchViewKind ..> CodeViewMeta : returns
-    SourceFileRenderer ..> CodeViewMeta : creates
     UIController ..> CodeViewMeta : consumes
-    MarkdownRenderer --> ExternalImageGate : owns
     InvisibleCharOverlay ..> MarkdownTextOps : lineBreakSpaceCount
-    MarkdownBlockModel ..> MarkdownTextOps : uses
     TableCellEditor ..> MarkdownTextOps : uses
     TableCellEditor ..> InvisibleCharOverlay : marks layer
     BlockEditController ..> BlockCaretMap : caret and line places
     TableCellEditor ..> BlockCaretMap : caret in a cell
-    MarkdownBlockModel *-- MarkdownBlock : contains
-    MarkdownBlockModel ..> ModelChange : returns
-    MarkdownBlockModel ..> BlockDiff : uses to keep ids
-    BlockDiff ..> BlockMatch : returns
-    MarkdownTextOps ..> TextEdit : returns
-    WriteDocumentFile --> FileAccessPort : writes through
-    LocalFileAccess ..|> FileAccessPort : implements
-    SaveMarkdownDocument --> WriteDocumentFile : writes the file with
-    DocumentSession ..> LoadedMarkdown : is made from
-    LocalFileAccess --> SaveTrace : logs each save step
-    SaveMarkdownDocument ..> DocumentSession : makes the next value
-    SaveMarkdownDocument ..> DocumentLocation : makes for a new file
     BlockEditController --> EditMarkdownBody : commits blocks
     BlockEditController --> RenderDocument : keeps its block while it is open
     BlockEditController --> KeepReadingPlace : moves the place
     BlockEditController --> MarkdownBody : reads the model
     BlockEditController --> SwitchViewKind : starts an empty document
     BlockEditController ..> MarkdownTextOps : uses
-    EditMarkdownBody ..> MarkdownTable : formats tables
-    MarkdownTable ..> MarkdownTextOps : splitTableRow
-    MarkdownTextOps ..> InlineRuns : rewrites formats
     BlockEditController --> InvisibleCharOverlay : marks layer
-    EditMarkdownBody --> DrawingSideListener : notifies
-    RenderDocument --> DrawingSideListener : tells a failed drawing
-    RedrawWithLibraries --> DrawingSideListener : tells the colors that came later
-    WriteDocumentFile --> CheckFileChange : compares before a write
-    CheckFileChange --> OverwriteConfirmPort : asks
     UIController ..|> DrawingSideListener : implements
     DocumentSaving ..|> OverwriteConfirmPort : implements
     EditPalette ..> UIController : calls back commands
@@ -3283,36 +3471,7 @@ classDiagram
     UIController --> EditPalette : owns
     UIController --> HoldMarkdownDocument : document lifecycle
     DocumentSaving ..> SaveSteps : provides
-    HoldMarkdownDocument --> RunOneSave : reads the save state
     CodeEditController --> RunOneSave : shares the save state
-    SaveMarkdownDocument --> HoldMarkdownDocument : reads and replaces the document
-    SaveMarkdownDocument --> RunOneSave : holds the save state in
-    HoldMarkdownDocument --> DocumentSession : holds current value
-    HoldMarkdownDocument --> DocumentLocation : holds current value
-    HoldMarkdownDocument --> FileAccessPort : reads for Reload
-    SaveMarkdownDocument ..> SaveSteps : calls back
-    MarkdownBody --> MarkdownBlockModel : owns the current one and the records
-    RenderDocument --> MarkdownBlockModel : owns the rendered one
-    SwitchViewKind --> RenderDocument : draws all with
-    SwitchViewKind --> MarkdownBody : drops the text of
-    SwitchViewKind --> KeepReadingPlace : holds the place with
-    SwitchViewKind --> ChangeTheme : changes the theme with
-    EditMarkdownBody --> MarkdownBody : changes
-    EditMarkdownBody --> RenderDocument : asks for the drawing
-    EditMarkdownBody --> KeepReadingPlace : measures the place with
-    RenderDocument --> RenderQueue : queues in
-    RenderDocument --> MarkdownBody : reads the model of now
-    RenderDocument --> KeepReadingPlace : brings the place back with
-    RenderDocument --> DrawDiagrams : draws the diagrams with
-    RenderDocument --> ChangeTheme : changes the theme with
-    RedrawWithLibraries --> RenderDocument : reads what is shown
-    RedrawWithLibraries --> DrawDiagrams : draws the diagrams with
-    RedrawWithLibraries --> KeepReadingPlace : keeps the place with
-    RedrawWithLibraries --> RenderQueue : queues in
-    RedrawWithLibraries --> SwitchViewKind : asks for the kind of view
-    KeepReadingPlace --> MarkdownBody : reads the generation
-    DrawDiagrams --> MarkdownBody : reads the generation
-    RenderQueue --> MarkdownBody : reads the generation
     BlockEditController --> MarkdownRenderer : finds block wrappers
     BlockEditController --> ScrollMemento : anchors on open
     BlockEditController --> BlockEditHost : calls back
@@ -3347,42 +3506,15 @@ classDiagram
     style ApplicationState fill:#FF8C00,stroke:#333,color:#000
     style CodeViewMeta fill:#FFD700,stroke:#333,color:#000
     style MarkdownBody fill:#FF8C00,stroke:#333,color:#000
-    style RenderQueue fill:#FF8C00,stroke:#333,color:#000
     style KeepReadingPlace fill:#FFD700,stroke:#333,color:#000
     style DrawDiagrams fill:#FFD700,stroke:#333,color:#000
     style RenderDocument fill:#FFD700,stroke:#333,color:#000
     style EditMarkdownBody fill:#FFD700,stroke:#333,color:#000
     style SwitchViewKind fill:#FFD700,stroke:#333,color:#000
-    style RedrawWithLibraries fill:#FFD700,stroke:#333,color:#000
     style ChangeTheme fill:#FFD700,stroke:#333,color:#000
     style MarkdownDrawingPort fill:#FFD700,stroke:#333,color:#000
-    style MermaidDrawingPort fill:#FFD700,stroke:#333,color:#000
-    style PlantUmlDrawingPort fill:#FFD700,stroke:#333,color:#000
     style CodeDrawingPort fill:#FFD700,stroke:#333,color:#000
-    style ScrollPort fill:#FFD700,stroke:#333,color:#000
-    style LibraryPort fill:#FFD700,stroke:#333,color:#000
-    style LibraryHost fill:#FFD700,stroke:#333,color:#000
-    style ViewPort fill:#FFD700,stroke:#333,color:#000
-    style FileAccessPort fill:#FFD700,stroke:#333,color:#000
-    style LibrarySourcePort fill:#90EE90,stroke:#333,color:#000
-    style CodeColorizerPort fill:#90EE90,stroke:#333,color:#000
-    style HljsColorizer fill:#90EE90,stroke:#333,color:#000
-    style MarkdownParserPort fill:#90EE90,stroke:#333,color:#000
-    style MarkedParser fill:#90EE90,stroke:#333,color:#000
-    style PlantUmlEncoderPort fill:#90EE90,stroke:#333,color:#000
-    style PlantUmlTextEncoder fill:#90EE90,stroke:#333,color:#000
-    style DocumentSanitizerPort fill:#90EE90,stroke:#333,color:#000
-    style DompurifyDocumentSanitizer fill:#90EE90,stroke:#333,color:#000
-    style DiagramSanitizerPort fill:#90EE90,stroke:#333,color:#000
-    style DompurifyDiagramSanitizer fill:#90EE90,stroke:#333,color:#000
     style MarkdownRenderer fill:#90EE90,stroke:#333,color:#000
-    style MermaidRenderer fill:#90EE90,stroke:#333,color:#000
-    style DiagramDrawer fill:#90EE90,stroke:#333,color:#000
-    style MermaidLibrary fill:#90EE90,stroke:#333,color:#000
-    style MermaidDrawer fill:#90EE90,stroke:#333,color:#000
-    style NearView fill:#90EE90,stroke:#333,color:#000
-    style PlantUMLRenderer fill:#90EE90,stroke:#333,color:#000
-    style SourceFileRenderer fill:#90EE90,stroke:#333,color:#000
     style ScrollMemento fill:#90EE90,stroke:#333,color:#000
     style SmoothScrollEngine fill:#90EE90,stroke:#333,color:#000
     style ModalController fill:#90EE90,stroke:#333,color:#000
@@ -3404,18 +3536,10 @@ classDiagram
     style DiagramZoomController fill:#87CEEB,stroke:#333,color:#000
     style DiagramPanController fill:#87CEEB,stroke:#333,color:#000
     style DiagramCopyController fill:#87CEEB,stroke:#333,color:#000
-    style MarkdownBlockModel fill:#FF8C00,stroke:#333,color:#000
     style MarkdownTable fill:#FF8C00,stroke:#333,color:#000
     style InlineRuns fill:#FF8C00,stroke:#333,color:#000
     style InvisibleCharOverlay fill:#87CEEB,stroke:#333,color:#000
-    style ModelChange fill:#FF8C00,stroke:#333,color:#000
-    style MarkdownBlock fill:#FF8C00,stroke:#333,color:#000
-    style BlockDiff fill:#FF8C00,stroke:#333,color:#000
-    style BlockMatch fill:#FF8C00,stroke:#333,color:#000
     style MarkdownTextOps fill:#FF8C00,stroke:#333,color:#000
-    style TextEdit fill:#FF8C00,stroke:#333,color:#000
-    style DocumentSession fill:#FF8C00,stroke:#333,color:#000
-    style DocumentLocation fill:#FFD700,stroke:#333,color:#000
     style DrawingSideListener fill:#FFD700,stroke:#333,color:#000
     style OverwriteConfirmPort fill:#FFD700,stroke:#333,color:#000
     style WriteDocumentFile fill:#FFD700,stroke:#333,color:#000
@@ -3423,16 +3547,12 @@ classDiagram
     style HoldMarkdownDocument fill:#FFD700,stroke:#333,color:#000
     style RunOneSave fill:#FFD700,stroke:#333,color:#000
     style LocalFileAccess fill:#90EE90,stroke:#333,color:#000
-    style SaveTrace fill:#90EE90,stroke:#333,color:#000
-    style LoadedMarkdown fill:#FF8C00,stroke:#333,color:#000
     style BlockEditController fill:#87CEEB,stroke:#333,color:#000
     style TableCellEditor fill:#87CEEB,stroke:#333,color:#000
     style ClipboardLink fill:#87CEEB,stroke:#333,color:#000
     style EditPalette fill:#87CEEB,stroke:#333,color:#000
     style BlockEditHost fill:#87CEEB,stroke:#333,color:#000
     style EditPaletteHost fill:#87CEEB,stroke:#333,color:#000
-    style LibraryLoader fill:#90EE90,stroke:#333,color:#000
-    style ExternalImageGate fill:#90EE90,stroke:#333,color:#000
     style BlockCaretMap fill:#87CEEB,stroke:#333,color:#000
     style CodeDocument fill:#FF8C00,stroke:#333,color:#000
     style CodeEditHistory fill:#FF8C00,stroke:#333,color:#000
@@ -3440,7 +3560,6 @@ classDiagram
     style CodeEditor fill:#87CEEB,stroke:#333,color:#000
     style CodeCommandPalette fill:#87CEEB,stroke:#333,color:#000
     style CodeEditController fill:#87CEEB,stroke:#333,color:#000
-
     style entity fill:#FF8C00,stroke:#333,color:#000
     style usecase fill:#FFD700,stroke:#333,color:#000
     style adapter fill:#90EE90,stroke:#333,color:#000
