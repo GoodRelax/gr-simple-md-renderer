@@ -30,6 +30,8 @@ const EXCLUDED = Object.freeze([
   "spec/reports/",
   "spec/studies/",
   "spec/review_findings_ja.md",
+  "spec/grsmd_gen2_spec_changelog_ja.md",
+  "spec/gen2_prerelease_test_spec_changelog_ja.md",
   "spec/upstream_review_standards_ja.md",
   "src/__tests__/rename.test.ts",
   "tools/rename.mjs",

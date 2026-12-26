@@ -21,7 +21,7 @@
         "ja": "GRSMD.html"
       },
       "definition": {
-        "en": "A GRSMD build (the file of this name of a release) that the user keeps on the PC (PL-1)",
+        "en": "A GRSMD build (the file named GRSMD.html of a release) that the user keeps on the PC (PL-1)",
         "ja": "利用者が PC に置く、GRSMD のビルド (リリースの、この名のファイル。PL-1)"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
@@ -47,7 +47,7 @@
         "ja": "起動の差し込み口"
       },
       "definition": {
-        "en": "The HTML comment `<!--grsmd-launch-slot-->` in the `<head>` of the build. The launcher replaces it",
+        "en": "The HTML comment `<!--grsmd-launch-slot-->` in the `<head>` of the build. The launcher replaces the comment",
         "ja": "ビルドの `<head>` にある HTML のコメント `<!--grsmd-launch-slot-->`。起動役が置き換える"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
@@ -128,7 +128,7 @@
         "ja": "個人のヘルプ"
       },
       "definition": {
-        "en": "`grsmd-launcher-personal-help.md` next to the launcher: the temp folder's full path, how to open it, and where the usage is (5.3, PL-16 to PL-18)",
+        "en": "`grsmd-launcher-personal-help.md` next to the launcher: the temp folder's full path, how to open the folder, and where the usage is (5.3, PL-16 to PL-18)",
         "ja": "起動役の隣の `grsmd-launcher-personal-help.md`。一時フォルダのフルパス、フォルダの開き方、使い方の置き場を書く (5.3、PL-16〜PL-18)"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"

@@ -312,7 +312,7 @@
       },
       "definition": {
         "en": "The central settings object declared in `src/js/config.ts` (5.2). It gathers every adjustable constant.",
-        "ja": "`src/js/config.ts` に宣言する中央集権的な設定オブジェクト (5.2)。すべての調整可能な定数はここに集約する。"
+        "ja": "`src/js/config.ts` に宣言する中央集権的な設定オブジェクト (5.2)。すべての調整可能な定数は `CONFIG` に集約する。"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
@@ -404,7 +404,7 @@
       },
       "definition": {
         "en": "The state in which the edit palette is shown. Only then does a click on a block open an editor (INV-29). Editing in the Code View is called the code edit mode (INV-85).",
-        "ja": "編集パレットを表示している状態。この間だけ、ブロックのクリックで編集欄を開く (INV-29)。コードビューの編集は「コード編集モード」と呼ぶ (INV-85)"
+        "ja": "編集パレットを表示している状態。編集パレットを表示している間だけ、ブロックのクリックで編集欄を開く (INV-29)。コードビューの編集は「コード編集モード」と呼ぶ (INV-85)"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
@@ -430,7 +430,7 @@
       },
       "definition": {
         "en": "The textarea (`.md-block-editor`) shown at the place of a block's rendered result. It edits the source of that block.",
-        "ja": "ブロックの描画結果の位置に表示する textarea (`.md-block-editor`)。そのブロックの原文を編集する"
+        "ja": "ブロックの描画結果の位置に表示する textarea (`.md-block-editor`)。描画結果の元のブロックの原文を編集する"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
@@ -562,7 +562,7 @@
       },
       "definition": {
         "en": "The time during which cell editing continues on one top-level table block. It starts with the start gesture of a cell (INV-29 (a), INV-57) and ends with a press outside the table, Esc (which commits), the primary modifier + Enter on the last row, the table tab, another block, a gap, a save and so on (11-c). Meanwhile the table keeps its block ID (INV-62) and its outer frame is held (INV-47).",
-        "ja": "最上位の表のブロック 1 つについて、セルの編集を続けている間。開始はセルの開始ジェスチャ (INV-29 の (a)、INV-57)、終了は表の外の押下・Esc (確定する)・最後の行の 主 + Enter・表のつまみ・別のブロック・すき間・保存など (11-c)。間は表のブロック ID を保ち (INV-62)、外枠を保持する (INV-47)"
+        "ja": "最上位の表のブロック 1 つについて、セルの編集を続けている間。開始はセルの開始ジェスチャ (INV-29 の (a)、INV-57)、終了は 11-c の操作 (例: 表の外の押下・Esc (確定する)・最後の行の 主 + Enter・表のつまみ・別のブロック・すき間・保存)。間は表のブロック ID を保ち (INV-62)、外枠を保持する (INV-47)"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24",
       "avoid": [
@@ -629,7 +629,7 @@
       },
       "definition": {
         "en": "The range that one Undo takes back and one Redo does again (INV-48): a block commit that changed the body text (a commit by Esc included); an insertion of Insert table / a Mermaid template / a math box (for an insertion during block editing, the commit of the editor before it is a separate unit, INV-52); the insertion of the text typed in a gap editor (INV-73; the commit of the editor or cell open before it is a separate unit); a cell commit that changed the body text; a row or column operation and an alignment change of a table (INV-65); the deletion and the cut of a block range (INV-74; one unit for all blocks of the range; a copy makes no unit); a replacement by [{{TXT-35 Replace}}] / [{{TXT-37 All}}] of the search (INV-80 (5); [{{TXT-37 All}}] is one unit for all the replacements).",
-        "ja": "Undo で 1 回に戻す範囲、Redo で 1 回にやり直す範囲 (INV-48): 本文を変えたブロックの確定 (Esc での確定を含む)、Insert table / Mermaid の雛形 / 数式ボックスの挿入 (ブロック編集中の挿入では、その前の編集欄の確定が別の単位になる。INV-52)、すき間の編集欄に入れた文字の挿入 (INV-73。その前に開いていた編集欄・セルの確定は別の単位)、本文を変えたセルの確定、表の行・列の操作と配置の変更 (INV-65)、ブロックの範囲の削除とカット (INV-74。範囲のブロック全部で 1 つ。コピーは単位を作らない)、検索の [{{TXT-35 Replace}}] / [{{TXT-37 All}}] による置き換え (INV-80 (5)。[{{TXT-37 All}}] は全部の置き換えで 1 つ)"
+        "ja": "Undo で 1 回に戻す範囲、Redo で 1 回にやり直す範囲 (INV-48): 本文を変えたブロックの確定 (Esc での確定を含む)、Insert table / Mermaid の雛形 / 数式ボックスの挿入 (ブロック編集中の挿入では、挿入の前の編集欄の確定が別の単位になる。INV-52)、すき間の編集欄に入れた文字の挿入 (INV-73。挿入の前に開いていた編集欄・セルの確定は別の単位)、本文を変えたセルの確定、表の行・列の操作と配置の変更 (INV-65)、ブロックの範囲の削除とカット (INV-74。範囲のブロック全部で 1 つ。コピーは単位を作らない)、検索の [{{TXT-35 Replace}}] / [{{TXT-37 All}}] による置き換え (INV-80 (5)。[{{TXT-37 All}}] は全部の置き換えで 1 つ)"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
@@ -655,7 +655,7 @@
       },
       "definition": {
         "en": "In edit mode (editModeIdle), the consecutive run of top-level blocks (INV-41) that the text selection in the preview covers: the blocks that hold the two ends of the selection and the blocks between them. A frame and a band [Delete][Cut][Copy] show it, and it can be deleted, cut or copied at once (INV-74).",
-        "ja": "編集モード (editModeIdle) で、プレビューの文字の選択がかかった最上位のブロック (INV-41) の連続した並び: 選択の両端を含むブロックと、その間のブロック。枠と帯 [削除][カット][コピー] で示し、まとめて削除・カット・コピーできる (INV-74)"
+        "ja": "編集モード (editModeIdle) で、プレビューの文字の選択がかかった最上位のブロック (INV-41) の連続した並び: 選択の両端を含むブロックと、両端の間のブロック。枠と帯 [削除][カット][コピー] で示し、まとめて削除・カット・コピーできる (INV-74)"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
@@ -730,7 +730,7 @@
       },
       "definition": {
         "en": "The list (whitelist) of the extensions and names of the files that may be opened, with how each one opens and its colors. It is generated from the source `spec/data/file-types.json` and placed in 5.4 (INV-18, INV-102).",
-        "ja": "開いてよいファイルの拡張子と名前の一覧 (ホワイトリスト) と、その開き方・色。原稿 `spec/data/file-types.json` から生成し、5.4 に置く (INV-18、INV-102)"
+        "ja": "開いてよいファイルの拡張子と名前の一覧 (ホワイトリスト) と、ファイルの開き方・色。原稿 `spec/data/file-types.json` から生成し、5.4 に置く (INV-18、INV-102)"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
@@ -781,7 +781,7 @@
         "ja": "受け口"
       },
       "definition": {
-        "en": "A small script that runs before the core (`boot.ts`, which the build makes from `bootScript.ts`). It sets `window.__grsmdBoot`, receives the notes that the data of a library has arrived, and holds in memory only the drops and pastes that come before the core runs (INV-81 (4)).",
+        "en": "A small script that runs before the core (`boot.ts`, which the build makes from `bootScript.ts`). The receiver sets `window.__grsmdBoot`, receives the notes that the data of a library has arrived, and holds in memory only the drops and pastes that come before the core runs (INV-81 (4)).",
         "ja": "中核より前に動く小さなスクリプト (`boot.ts`。ビルドが `bootScript.ts` から作る)。`window.__grsmdBoot` を置き、ライブラリのデータが届いた知らせを受け、中核が動くまでのドロップとペーストをメモリだけに預かる (INV-81 (4))"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
@@ -795,7 +795,7 @@
       },
       "definition": {
         "en": "The page state (the last one) in which the four libraries read later are all ready (they ran) or failed (they cannot run) (`librariesSettled`), and the PlantUML diagrams held until then are answered. Before it come receiving (the receiver only), loading (the core runs) and answering (the four are decided; before the held diagrams are answered through the render queue). The PlantUML confirmation and sending happen only after the four are decided (from answering; 11-g, INV-81 (3)).",
-        "ja": "遅れて読む 4 つのライブラリが、全部 ready (動いた) か failed (動かせない) になり (`librariesSettled`)、それまで待たせた PlantUML の図にも答えたページの状態 (終わり)。その前は receiving (受け口だけ)、loading (中核は動いた)、answering (4 つは決まった。待たせた図に描画の列で答える前)。PlantUML の確認と送信は、4 つが決まってから (answering から。11-g、INV-81 (3))"
+        "ja": "遅れて読む 4 つのライブラリが、全部 ready (動いた) か failed (動かせない) になり (`librariesSettled`)、決まるまで待たせた PlantUML の図にも答えたページの状態 (終わり)。読み込み終了の前は receiving (受け口だけ)、loading (中核は動いた)、answering (4 つは決まった。待たせた図に描画の列で答える前)。PlantUML の確認と送信は、4 つが決まってから (answering から。11-g、INV-81 (3))"
       },
       "xSpecTerm": "読み込み終了 (コードの状態の名は `settled`)",
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
@@ -1026,7 +1026,7 @@
       },
       "definition": {
         "en": "Joining a `{ }` / `[ ]` that spans several lines, with its content, into one line (fold), or the reverse (unfold), one level at a time. It is not hiding the content as `{…}` (INV-92, NE-10).",
-        "ja": "何行にもわたる `{ }` / `[ ]` を、中身ごと 1 行にまとめること (畳む)、またはその逆 (開く)。1 段ずつ行う。`{…}` で中身を隠すことではない (INV-92、NE-10)"
+        "ja": "何行にもわたる `{ }` / `[ ]` を、中身ごと 1 行にまとめること (畳む)、または逆の操作 (開く)。1 段ずつ行う。`{…}` で中身を隠すことではない (INV-92、NE-10)"
       },
       "xSpecTerm": "折りたたみ (JSON)",
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"

@@ -220,7 +220,7 @@ describe("versions (AT-VER)", () => {
   });
 
   it("AT-VER-06a should name the newest change note at the head of the test spec, with no number that goes back or comes twice", () => {
-    expect(noteProblems(read("spec/gen2_prerelease_test_spec_ja.md"))).toEqual([]);
+    expect(noteProblems(`${read("spec/gen2_prerelease_test_spec_ja.md")}\n${read("spec/gen2_prerelease_test_spec_changelog_ja.md")}`)).toEqual([]);
   });
 
   it.each([
@@ -233,10 +233,12 @@ describe("versions (AT-VER)", () => {
   });
 
   it.each([
-    ["spec/gen2_prerelease_test_spec_ja.md", /^> v2\.\d+ [^\n]*?\d{4}-/],
-    ["spec/grsmd_gen2_spec_ja.md", /^\*\*[^*]+:\*\* \d{4}-\d{2}-\d{2} \u2014/],
-  ])("AT-VER-06c should date the head of %s with its newest change note", (file, notes) => {
-    const { head, newest } = datesOf(read(file), notes);
+    ["spec/gen2_prerelease_test_spec_ja.md", "spec/gen2_prerelease_test_spec_changelog_ja.md", /^> v2\.\d+ [^\n]*?\d{4}-/],
+    ["spec/grsmd_gen2_spec_ja.md", "spec/grsmd_gen2_spec_changelog_ja.md", /^\*\*[^*]+:\*\* \d{4}-\d{2}-\d{2} \u2014/],
+  ])("AT-VER-06c should date the head of %s with the newest change note of %s, and keep no note in the spec", (file, changelog, notes) => {
+    const { head, newest: noteInSpec } = datesOf(read(file), notes);
+    expect(noteInSpec).toBeUndefined();
+    const { newest } = datesOf(read(changelog), notes);
     expect(newest).toBeDefined();
     expect(head).toBe(newest);
   });

@@ -46,6 +46,7 @@ import type { IdRegistry, MachineTransition, StateMachine } from "../../tools/sp
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 // Why: The launcher spec keeps its own ID registry and glossary as tables (BOSS decision 2026-12-14, its OPI-2); the registry here holds only the launcher prefixes that these two specs cite.
 const SPECS = ["spec/grsmd_gen2_spec_ja.md", "spec/gen2_prerelease_test_spec_ja.md"];
+const CHANGELOGS = ["spec/grsmd_gen2_spec_changelog_ja.md", "spec/gen2_prerelease_test_spec_changelog_ja.md"];
 const readText = (path: string) => readFileSync(resolve(root, path), "utf8").replace(/\r\n/g, "\n");
 const machines = (): StateMachine[] => readOriginal(root, "states").doc.stateMachines;
 const machine = (name: string) => machines().find((m) => m.name === name) as StateMachine;
@@ -284,7 +285,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
     const { doc } = readOriginal(root, "ids");
     const known = new Set([...doc.prefixes.map((r) => r.prefix), ...doc.xRecordTags.map((r) => r.tag), ...doc.xNotIds]);
     const unknown = new Set();
-    for (const path of SPECS) {
+    for (const path of [...SPECS, ...CHANGELOGS]) {
       const text = readText(path);
       for (const m of text.matchAll(/(?<![\w-])([A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*)-\d+[a-z]?(?!\w)/g)) {
         if (!known.has(m[1])) unknown.add(m[1]);
@@ -300,7 +301,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
   it("AT-MRO-07b should find every prefix and record tag of the registry used in a spec or in the findings ledger", () => {
     const { doc } = readOriginal(root, "ids");
     // Why: The generated tables of the registry itself (B.2) name every prefix, so they are no use of one.
-    const text = [...SPECS, "spec/review_findings_ja.md"].map(readText).join("\n").replace(idRegistryTables(doc).join("\n"), "");
+    const text = [...SPECS, ...CHANGELOGS, "spec/review_findings_ja.md"].map(readText).join("\n").replace(idRegistryTables(doc).join("\n"), "");
     const cited = (word: string) => new RegExp(`(?<![\\w-])${word}-?[A-Z]{0,2}\\d`).test(text);
     // Why: An AT family is used by its AT.2 row (the next test), and a prefix with no ID yet is used by the file its section names (e.g. RVF and its ledger).
     const named = (row: IdRegistry["prefixes"][number]) => row.prefix.startsWith("AT-") || (/^spec\/[\w.]+\.md$/.test(row.section) && readText(row.section).includes(row.prefix));
