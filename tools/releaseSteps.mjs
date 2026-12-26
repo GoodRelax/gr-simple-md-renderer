@@ -14,8 +14,8 @@ const REPOSITORY = "GoodRelax/gr-simple-md-renderer";
 /** Why: The records of the work stay in develop and never go into main (owner ruling JGQA RG1 = a, 2026-12-22). */
 export const PRIVATE_FOLDER = "records";
 /** Summary: The constants shall name the test records of a release (1.8.2); the ones of Firefox may be missing. */
-export const NEEDED_RECORDS = ["vitest-junit.xml", "e2e-junit.xml", "manual-test-record-ja.md"];
-export const OTHER_RECORDS = ["e2e-firefox-junit.xml"];
+export const NEEDED_RECORDS = ["vitest-junit.xml", "e2e-junit.xml", "e2e-alone-junit.xml", "manual-test-record-ja.md"];
+export const OTHER_RECORDS = ["e2e-firefox-junit.xml", "e2e-firefox-alone-junit.xml"];
 
 /**
  * @typedef {{status: number, out: string}} GitAnswer

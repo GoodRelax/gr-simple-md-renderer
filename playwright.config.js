@@ -37,6 +37,9 @@ export function junitReporter(fileStem) {
   return ["junit", { outputFile: `output/test-results/${stem}-junit.xml`, stripANSIControlSequences: true, includeProjectInTestName: true }];
 }
 
+/** Why: These tests run in playwright.alone.config.js, one after another. */
+export const ALONE = /@alone/;
+
 export const firefoxProject = { name: "firefox", use: { ...devices["Desktop Firefox"] } };
 
 export default defineConfig({
@@ -45,6 +48,7 @@ export default defineConfig({
   testMatch: "**/*.e2e.js",
   outputDir: "output/e2e-results",
   fullyParallel: true,
+  grepInvert: ALONE,
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: [["list"], junitReporter("e2e")],

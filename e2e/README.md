@@ -25,6 +25,9 @@ npx playwright install chromium webkit
 npm run test:e2e
 ```
 
+The tests with the tag `@alone` measure how long the page stands still. `npm run test:e2e` runs them
+after all others, one after another (`playwright.alone.config.js`); a plain `playwright test` leaves them out.
+
 Firefox is opt-in and never part of the default run. It needs its own browser download:
 
 ```bash

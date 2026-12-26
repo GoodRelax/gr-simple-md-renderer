@@ -480,6 +480,7 @@ gr-simple-md-renderer/
 ├── tsconfig.node.json            # the type check of the unit tests, tools/ and vite.config.js (Node types too)
 ├── playwright.config.js
 ├── playwright.firefox.config.js
+├── playwright.alone.config.js
 ├── package.json
 ├── package-lock.json
 ├── CHANGELOG.md
@@ -655,10 +656,11 @@ gr-simple-md-renderer/
 | 検証方法 | 道具と実行 | 確かめるもの | ツールの報告 |
 | --- | --- | --- | --- |
 | 単体・結合の試験 (AT) | vitest + jsdom (`npm test`)。試験は `src/__tests__/` に置く | 関数とクラスの振る舞い、コメントと仕様の文の lint (AT-CMT・AT-SNT) | JUnit の XML `output/test-results/vitest-junit.xml`。時間の試験 (`npm run test:perf`) は `vitest-perf-junit.xml` |
-| e2e の試験 (AT) | Playwright。`npm run test:e2e` (Chromium と WebKit)、`npm run test:e2e:firefox` (Firefox) | 組み立てた 1 つのファイルのブラウザでの振る舞い | JUnit の XML `output/test-results/e2e-junit.xml`。Firefox は `e2e-firefox-junit.xml`。時間の試験 (`GRSMD_PERF=1`) は名前に `-perf` を足す |
+| e2e の試験 (AT) | Playwright。`npm run test:e2e` (Chromium と WebKit)、`npm run test:e2e:firefox` (Firefox) | 組み立てた 1 つのファイルのブラウザでの振る舞い | JUnit の XML `output/test-results/e2e-junit.xml`。Firefox は `e2e-firefox-junit.xml`。1 つずつ走る試験 (`@alone`) は `e2e-alone-junit.xml` (Firefox は `e2e-firefox-alone-junit.xml`)。時間の試験 (`GRSMD_PERF=1`) は名前に `-perf` を足す |
 | 人の確かめ (PRT) | 試験仕様の PRT。どのケースも `@manual` を持つ | 見た目、使い勝手、実機 (iPhone・iPad)、ブラウザの許可の画面 | 無い。手のテスト記録 (1.8.2) が結果を持つ |
 
 - vitest と Playwright は、組み込みの JUnit の reporter で XML を書く。新しい依存は足さない (G4)。設定は `vite.config.js` の `test` と `playwright.config.js` (Firefox は `playwright.firefox.config.js`) が持つ。
+- ページが止まる時間を測る e2e の試験は、印 `@alone` を持つ。`test:e2e` と `test:e2e:firefox` は、ほかの試験が全部緑で終わった後に、印の付いた試験を 1 つずつ走らせる (`playwright.alone.config.js`)。ほかの試験と並べると、止まる時間が延びて上限を超えるためである。`playwright test` だけでは、印の付いた試験は走らない。
 - 打鍵の時間の試験 (`npm run test:e2e:perf`) は、1 本だけで走らせるので、e2e の全件に入らない。だから、全件の緑は、画面が遅くなっていないことを示さない (台帳の RVF-144 は、打鍵の時間の試験が全件に入らないので見逃した)。調整役は、枝を統合する区切りごとに短い組 (`npm run test:e2e:perf -- --project=chromium`) を、リリースの前の試験で全部を走らせる。
 - どの実行も、XML を `output/test-results/` に書く。`.gitignore` の `output/` が、毎回の実行の XML を管理の外に置く。
 - `@manual` の無いテスト (vitest と Playwright の試験) は、ツールの報告 (上の XML) をテスト記録に持つ。
@@ -670,7 +672,7 @@ gr-simple-md-renderer/
 | ファイル | 中身 |
 | --- | --- |
 | `vitest-junit.xml` | `npm test` の全件の JUnit の XML |
-| `e2e-junit.xml` | `npm run test:e2e` の全件の JUnit の XML。Firefox を回した時は `e2e-firefox-junit.xml` も置く |
+| `e2e-junit.xml` | `npm run test:e2e` の全件の JUnit の XML。1 つずつ走る試験の `e2e-alone-junit.xml` も置く。Firefox を回した時は `e2e-firefox-junit.xml` と `e2e-firefox-alone-junit.xml` も置く |
 | `manual-test-record-ja.md` | PRT の手のテスト記録。試験者は、ひな形 `test-records/manual-test-record-template-ja.md` を写して書く |
 
 手順 (1.7.4 の段と合わせる):
@@ -11481,7 +11483,7 @@ mermaid 13 は、ラベルの `$$...$$` を、数式の部品 (`@mermaid-js/plug
 | `test:perf` | 時間とメモリの単体試験だけ (`tools/unitPerf.mjs`。`GRSMD_PERF=1` を読む試験のファイルを探し、1 ファイルずつ流す。1.8.1) |
 | `typecheck` | 型の検査 (`tsc -b tsconfig.json tsconfig.node.json`。`strict`)。`tsconfig.json` の対象は `src/js` と `src/types`、`tsconfig.node.json` の対象は単体テスト・`tools/`・`vite.config.js` で、後のほうは Node の型 (`@types/node`) を読む。分けるのは、Node の型を製品のコードに混ぜないため (例: `setTimeout` の戻り値)。`e2e/` は対象に入れない。途中の物は `output/types/` に書く。develop へ merge するとき、merge する人は `typecheck` を回し、型の誤りが 0 件であることを確かめる |
 | `build:e2e` | e2e 用のビルド (`output/e2e/`) |
-| `test:e2e` / `test:e2e:firefox` | `build:e2e` の後に Playwright (Chromium・WebKit / Firefox の設定) |
+| `test:e2e` / `test:e2e:firefox` | `build:e2e` の後に Playwright (Chromium・WebKit / Firefox の設定)、続いて印 `@alone` の試験を 1 つずつ (`playwright.alone.config.js`) |
 
 ### A.2 同梱 OSS の著作権とライセンスの表記 (INV-75、INV-76、2026-10-24)
 

@@ -232,7 +232,7 @@ for (const [name, piece, count] of [
   ["in open words of a formula", "$\\text{", 14_000],
   ["in closed words of a formula", "$\\text{$}", 11_000],
 ]) {
-  test(`INV-142 should not hold the page for 1.5 seconds with very many dollar signs ${name}, nor so much longer than letters do`, async ({ page }) => {
+  test(`INV-142 should not hold the page for 1.5 seconds with very many dollar signs ${name}, nor so much longer than letters do`, { tag: "@alone" }, async ({ page }) => {
     const text = `${piece.repeat(count)}\n\nthe end\n`;
     // Why: Thousands of blocks take their time without a "$" too, so the same text with letters shows what the "$" add.
     const plain = await stillTime(page, text.replaceAll("$", "x"), "the end");
