@@ -450,6 +450,17 @@ describe("AT-BM a <details> opened behind the text of a paragraph (INV-41 (5-a))
     expect(m.toBody()).toBe(body);
   });
 
+  it.each([
+    ["closes in a paragraph", "<details>\n<summary>S</summary>\n\nBody\n\nend </details> of it\n\nAfter\n"],
+    ["holds a paragraph that opens another one", "<details>\n\nOne <details>\n\nTwo\n\n</details>\n\nThree\n\n</details>\n\nAfter\n"],
+    ["holds a <div>, and closes in a paragraph", "<details><div>\n\nOne\n\n</div>\n\nend </details>\n\nAfter\n"],
+  ])("AT-BM-50 should end the block of a line that begins with <details> where it closes, when it %s", (_name, body) => {
+    const m = model(body);
+    expect(types(m)).toEqual(["html", "paragraph"]);
+    expect(raws(m).at(-1)?.trim()).toBe("After");
+    expect(m.toBody()).toBe(body);
+  });
+
   it("AT-BM-48 should join and split the blocks when the closing tag comes and goes, with the id of the block behind them kept", () => {
     const m = model("Text <details>\n\nBody\n\nend\n\nAfter\n");
     const closed = m.replaceBlock(3, "</details>", lexer, MAX).model;

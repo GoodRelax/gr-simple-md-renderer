@@ -82,7 +82,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     other.remove();
   }, HEAVY_TEST_TIMEOUT_MS);
 
-  it.each(["html-details.md", "html-details-inline.md", "html-details-heading.md", "html-div-center.md", "html-hidden.md", "ref-links.md"])(
+  it.each(["html-details.md", "html-details-inline.md", "html-details-heading.md", "html-details-nested.md", "html-div-center.md", "html-hidden.md", "ref-links.md"])(
     "AT-MR-02b should show the same DOM as a whole-document render for fixture %s",
     async (name) => {
       const body = loadFixtureLf(name);

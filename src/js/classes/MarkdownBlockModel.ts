@@ -65,12 +65,13 @@ function withoutCode(text: string): string {
 
 /**
  * Spec: INV-41 (5).
- * Summary: The function shall return, for each token that leaves a <details> open, the index of the later token that closes it (the outermost one where it leaves more than one open).
+ * Summary: The function shall return, for each token that leaves a <details> open, the index of the later token that closes it (the outermost one where it leaves more than one open), and for each paragraph how many more it opens for a later token than it closes for an earlier one.
  * Why: A heading is not looked into, because its end closes a <details> in it.
  * @purity pure
  */
-function findDetailsEnds(tokens: DocumentToken[]): Map<number, number> {
+function pairDetails(tokens: DocumentToken[]): { ends: Map<number, number>; balances: Map<number, number> } {
   const ends = new Map<number, number>();
+  const balances = new Map<number, number>();
   const open: number[] = [];
   for (const [i, { type, raw }] of tokens.entries()) {
     const isText = type === "paragraph";
@@ -79,10 +80,13 @@ function findDetailsEnds(tokens: DocumentToken[]): Map<number, number> {
       if (slash === "") open.push(i);
       if (slash !== "/") continue; // Why: The pattern takes an escaped character and a comment too, so that no tag is found in them.
       const opener = open.pop();
-      if (opener !== undefined && opener < i) ends.set(opener, i);
+      if (opener === undefined || opener === i) continue;
+      ends.set(opener, i);
+      balances.set(opener, (balances.get(opener) ?? 0) + 1);
+      balances.set(i, (balances.get(i) ?? 0) - 1);
     }
   }
-  return ends;
+  return { ends, balances };
 }
 
 /** @purity pure */
@@ -108,7 +112,7 @@ function tagBalance(raw: string): number {
 function tokensToBlocks(tokens: DocumentToken[]): { leading: string; blocks: RawBlock[] } {
   let leading = "";
   const blocks: RawBlock[] = [];
-  const detailsEnds = findDetailsEnds(tokens);
+  const { ends: detailsEnds, balances: detailsBalances } = pairDetails(tokens);
   let depth = 0; // Summary: The variable shall count the tags that the last block, begun by an html token, still leaves open.
   let detailsEnd = -1; // Summary: The variable shall hold the index of the last token of a block begun by a paragraph that leaves a <details> open.
   for (const [i, t] of tokens.entries()) {
@@ -118,7 +122,7 @@ function tokensToBlocks(tokens: DocumentToken[]): { leading: string; blocks: Raw
       detailsEnd = Math.max(detailsEnd, detailsEnds.get(i) ?? -1);
     } else if (depth > 0) {
       block.raw += t.raw;
-      if (t.type === "html") depth += tagBalance(t.raw);
+      depth += t.type === "html" ? tagBalance(t.raw) : (detailsBalances.get(i) ?? 0);
     } else if (t.type !== "space") {
       if (t.type === "paragraph") detailsEnd = detailsEnds.get(i) ?? -1;
       blocks.push({ type: detailsEnd > i ? "html" : t.type, raw: t.raw, separatorAfter: "" });
