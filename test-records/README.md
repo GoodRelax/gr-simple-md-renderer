@@ -5,7 +5,7 @@ The test policy is in `spec/grsmd_gen2_spec_ja.md` section 1.8; the specs themse
 
 - `<version>/` (the compact version form of spec 1.7.1): one folder per release.
   - `vitest-junit.xml`: JUnit XML of the full `npm test` run.
-  - `e2e-junit.xml`: JUnit XML of the full `npm run test:e2e` run (`e2e-firefox-junit.xml` when Firefox ran).
+  - `e2e-junit.xml`: JUnit XML of the full `npm run test:e2e` run (`e2e-firefox-junit.xml` when Firefox ran), and `e2e-alone-junit.xml` of the tests that run one after another.
   - `manual-test-record-ja.md`: the manual record of the PRT cases (all `@manual`), Result in Cucumber values.
 - `manual-test-record-template-ja.md`: the template of the manual record (one row per PRT case).
 - `gen2-v2.0-2026-03-07/`: the 27 Pass results that the test spec held before v2.63.
