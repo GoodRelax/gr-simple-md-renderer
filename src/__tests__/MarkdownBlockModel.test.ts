@@ -417,6 +417,63 @@ describe("AT-BM lines without an indent after a list item or a quote (spec 5.13.
   });
 });
 
+describe("AT-BM a <details> opened behind the text of a paragraph (INV-41 (5-a))", () => {
+  it.each([
+    ["a paragraph", "Text <details><summary>S</summary>\n\nBody\n\n- item\n\n</details>\n\nAfter\n"],
+    ["a heading", "# Text <details><summary>S</summary>\n\nBody\n\n</details>\n\nAfter\n"],
+    ["a paragraph, closed inside another one", "Text <details>\n\nBody\n\nend </details> of it\n\nAfter\n"],
+    ["a paragraph, closed in capital letters", "Text <DETAILS open>\n\nBody\n\n</Details>\n\nAfter\n"],
+    ["a paragraph inside another <details>", "Text <details>\n\nOne <details>\n\nTwo\n\n</details>\n\nThree\n\n</details>\n\nAfter\n"],
+    ["a paragraph, with one more opened where the first one closes", "Text <details>\n\nOne\n\n</details> x <details>\n\nTwo\n\n</details>\n\nAfter\n"],
+    ["a paragraph, with a tag inside that is never closed", "Text <details>\n\n<p>One\n\n</details>\n\nAfter\n"],
+    ["a paragraph, behind a backtick that opens no code", "A ` b <details>\n\nBody\n\n</details>\n\nAfter\n"],
+  ])("AT-BM-46 should make one html block of the text up to the closing tag, for %s", (_name, text) => {
+    const body = `Before\n\n${text}`;
+    const m = model(body);
+    expect(types(m)).toEqual(["paragraph", "html", "paragraph"]);
+    expect(raws(m).at(-1)?.trim()).toBe("After");
+    expect(m.toBody()).toBe(body);
+  });
+
+  it.each([
+    ["never closes", "Text <details>\n\nBody\n\nAfter\n", "paragraph"],
+    ["closes in the same paragraph", "Text <details>a</details>\n\nBody\n\n</details>\n", "html"],
+    ["is code", "Text `<details>`\n\nBody\n\n</details>\n", "html"],
+    ["is code between two backticks", "Text ``a ` <details>``\n\nBody\n\n</details>\n", "html"],
+    ["is code that ends with a backslash", "Text `<details>\\`\n\nBody\n\n</details>\n", "html"],
+    ["is escaped", "Text \\<details>\n\nBody\n\n</details>\n", "html"],
+    ["is in a comment", "Text <!-- <details> -->\n\nBody\n\n</details>\n", "html"],
+    ["closes only in code", "Text <details>\n\nBody\n\nend `</details>`\n", "paragraph"],
+  ])("AT-BM-47 should leave the blocks apart when the tag %s", (_name, body, last) => {
+    const m = model(body);
+    expect(types(m)).toEqual(["paragraph", "paragraph", last]);
+    expect(m.toBody()).toBe(body);
+  });
+
+  it("AT-BM-48 should join and split the blocks when the closing tag comes and goes, with the id of the block behind them kept", () => {
+    const m = model("Text <details>\n\nBody\n\nend\n\nAfter\n");
+    const closed = m.replaceBlock(3, "</details>", lexer, MAX).model;
+    expect(types(closed)).toEqual(["html", "paragraph"]);
+    expect(ids(closed)[1]).toBe(4);
+    const joined = closed.getBlocks()[0];
+    const open = closed.replaceBlock(joined.id, joined.raw.replace("</details>", "end"), lexer, MAX).model;
+    expect(types(open)).toEqual(["paragraph", "paragraph", "paragraph", "paragraph"]);
+    expect(ids(open)[3]).toBe(4);
+  });
+
+  it("AT-BM-49 should read 40,000 paragraphs with an open tag, and one with 1,500 runs of backticks of different lengths, within 1,000 ms", () => {
+    const paragraphs = Array.from({ length: 40000 }, (_, i) => ({ type: "paragraph", raw: `a <details> ${"`".repeat(1 + (i % 9))} <!-- <details ` }));
+    const runs = Array.from({ length: 1500 }, (_, i) => "`".repeat(i + 1)).join(" ");
+    const all = [...paragraphs, { type: "paragraph", raw: `<details> ${runs}` }];
+    const body = all.map((t) => t.raw).join("");
+    const t0 = performance.now();
+    const m = MarkdownBlockModel.fromBody(body, () => Object.assign([...all], { links: {} }));
+    const ms = performance.now() - t0;
+    expect(m.getBlocks()).toHaveLength(all.length);
+    expect(ms).toBeLessThan(LONG_RUN_BUDGET_MS);
+  });
+});
+
 describe("AT-BM a long run of newlines inside a block (linear trailing-newline search)", () => {
   it("AT-BM-35 should lose in toEditableText only the trailing newlines of a code block of 300,000 blank lines, within 1,000 ms", () => {
     const inner = "```\n" + "\n".repeat(300000) + "x\n```";

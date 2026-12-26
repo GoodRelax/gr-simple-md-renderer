@@ -35,6 +35,56 @@ const VOID_ELEMENTS = new Set([
 const TAG_RE = /<(\/?)([A-Za-z][A-Za-z0-9-]*)\b[^>]*?(\/?)>/g;
 const COMMENT_RE = /<!--[\s\S]*?(?:-->|$)/g;
 
+// Spec: INV-41 (5).
+const TEXT_TYPES = new Set(["paragraph", "heading"]);
+const BACKTICKS_RE = /\\\\|(\\?)(`+)/g;
+const DETAILS_RE = /\\[\\<]|<!--[\s\S]*?(?:-->|$)|<(\/?)details\b[^<>]*>/gi;
+
+/**
+ * Summary: The function shall return the text of a paragraph or a heading without its code: a run of backticks up to the next run of the same length.
+ * Why: The runs are read from the end, with the nearest run of each length kept, so the time grows with the length of the text only.
+ * @purity pure
+ */
+function withoutCode(text: string): string {
+  const spans: { start: number; end: number }[] = [];
+  const nextEnds = new Map<number, number>();
+  for (const { index, 0: whole, 1: backslash, 2: run } of [...text.matchAll(BACKTICKS_RE)].reverse()) {
+    if (!run) continue;
+    const escaped = backslash.length; // Why: A backslash takes the first backtick from a run that would open code, but not from one that closes it.
+    spans.push({ start: index + 2 * escaped, end: nextEnds.get(run.length - escaped) ?? 0 });
+    nextEnds.set(run.length, index + whole.length);
+  }
+  let out = "";
+  let at = 0;
+  for (const { start, end } of spans.reverse()) {
+    if (start < at || end === 0) continue;
+    out += text.slice(at, start);
+    at = end;
+  }
+  return out + text.slice(at);
+}
+
+/**
+ * Spec: INV-41 (5).
+ * Summary: The function shall return, for each token that leaves a <details> open, the index of the later token that closes it (the outermost one where it leaves more than one open).
+ * @purity pure
+ */
+function findDetailsEnds(tokens: DocumentToken[]): Map<number, number> {
+  const ends = new Map<number, number>();
+  const open: number[] = [];
+  for (const [i, { type, raw }] of tokens.entries()) {
+    const isText = TEXT_TYPES.has(type);
+    if (!isText && type !== "html") continue;
+    for (const { 1: slash } of (isText ? withoutCode(raw) : raw).matchAll(DETAILS_RE)) {
+      if (slash === "") open.push(i);
+      if (slash !== "/") continue; // Why: The pattern takes an escaped character and a comment too, so that no tag is found in them.
+      const opener = open.pop();
+      if (opener !== undefined && opener < i) ends.set(opener, i);
+    }
+  }
+  return ends;
+}
+
 /** @purity pure */
 function tagBalance(raw: string): number {
   const text = raw.replace(COMMENT_RE, "");
@@ -51,21 +101,27 @@ function tagBalance(raw: string): number {
 
 /**
  * Spec: INV-41.
- * Summary: The function shall merge an html token whose tags are not closed with the following tokens until they are, and turn space tokens into the separator after the previous block (or the leading text).
+ * Summary: The function shall merge an html token whose tags are not closed with the following tokens until they are, merge a paragraph or a heading that leaves a <details> open with the following tokens up to the one that closes it (none when nothing closes it), and turn space tokens into the separator after the previous block (or the leading text).
  * @purity pure
  * @param tokens - marked.lexer() output
  */
 function tokensToBlocks(tokens: DocumentToken[]): { leading: string; blocks: RawBlock[] } {
   let leading = "";
   const blocks: RawBlock[] = [];
-  let depth = 0; // Summary: The variable shall count the tags that the last block, an html block, still leaves open.
-  for (const t of tokens) {
+  const detailsEnds = findDetailsEnds(tokens);
+  let depth = 0; // Summary: The variable shall count the tags that the last block, begun by an html token, still leaves open.
+  let detailsEnd = -1; // Summary: The variable shall hold the index of the last token of a block begun by a text that leaves a <details> open.
+  for (const [i, t] of tokens.entries()) {
     const block = blocks[blocks.length - 1];
-    if (depth > 0) {
+    if (i <= detailsEnd) {
+      block.raw += t.raw;
+      detailsEnd = Math.max(detailsEnd, detailsEnds.get(i) ?? -1);
+    } else if (depth > 0) {
       block.raw += t.raw;
       if (t.type === "html") depth += tagBalance(t.raw);
     } else if (t.type !== "space") {
-      blocks.push({ type: t.type, raw: t.raw, separatorAfter: "" });
+      if (TEXT_TYPES.has(t.type)) detailsEnd = detailsEnds.get(i) ?? -1;
+      blocks.push({ type: detailsEnd > i ? "html" : t.type, raw: t.raw, separatorAfter: "" });
       if (t.type === "html") depth = tagBalance(t.raw);
     } else if (block) block.separatorAfter += t.raw;
     else leading += t.raw;
