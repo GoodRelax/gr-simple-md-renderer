@@ -12,7 +12,7 @@ import type ScrollMemento from "./ScrollMemento.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import { CONFIG } from "../config.ts";
 import type BackgroundTask from "./BackgroundTask.ts";
-import type { Outcome } from "./BackgroundTask.ts";
+import type { WorkOutcome } from "../backgroundWorkPorts.ts";
 import type { ResultOf, WorkerTask } from "../backgroundTasks.ts";
 import type { FindConditions, FindTask, ReplaceResult, ReplaceTask, TextMatch } from "../textSearch.ts";
 import { isImeKey } from "../keyInput.ts";
@@ -425,7 +425,7 @@ export default class DocumentFind {
    * @param ended - not called when the task was canceled
    * @purity non-pure
    */
-  _inBackground<T extends WorkerTask>(task: T, ended: (outcome: Outcome<ResultOf<T>>) => void | Promise<void>): Promise<void> {
+  _inBackground<T extends WorkerTask>(task: T, ended: (outcome: WorkOutcome<ResultOf<T>>) => void | Promise<void>): Promise<void> {
     return this._regexTask
       .run(task, CONFIG.find.regexLimitMs)
       .then(this.host.turn.entry((outcome) => (outcome.kind === "canceled" ? undefined : ended(outcome))));

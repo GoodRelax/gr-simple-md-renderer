@@ -11,7 +11,7 @@ import { fakeBackground, refusedBackground } from "./helpers/fakeWorker.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
 import type { FakeWorker } from "./helpers/fakeWorker.ts";
 import type { FindTask, ReplaceResult, TextMatch } from "../js/textSearch.ts";
-import type { Outcome } from "../js/classes/BackgroundTask.ts";
+import type { WorkOutcome } from "../js/backgroundWorkPorts.ts";
 import type { Transition } from "../js/stateTable.ts";
 
 const LIMIT_MS = 2000;
@@ -60,7 +60,7 @@ afterEach(() => {
 /** Summary: The function shall return a background task in a state, with the worker and the outcomes of its first task. */
 function inState(state: string) {
   const { task, workers } = fakeBackground("waits");
-  const outcomes: Outcome<unknown>[] = [];
+  const outcomes: WorkOutcome<unknown>[] = [];
   if (state !== "idle") void task.run(TASK, LIMIT_MS).then((o) => outcomes.push(o));
   if (state === "running") workers[0].send({ kind: "started" });
   expect(task._currentBackgroundTaskState).toBe(state);

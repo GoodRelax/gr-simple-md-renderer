@@ -7,15 +7,10 @@ import { cell, row, selectCell } from "../stateTable.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type { ResultOf, WorkerMessage, WorkerTask } from "../backgroundTasks.ts";
+import type { BackgroundWorkPort, WorkOutcome } from "../backgroundWorkPorts.ts";
 import type { StartedWorker } from "../scriptWorker.ts";
 
-/**
- * Spec: 11-j.
- * Summary: The outcome shall tell done with the whole result, tooSlow after the time limit, unavailable when no worker ran, failed when the work threw, and canceled when the caller or a later task stopped it.
- */
-export type Outcome<R> = { kind: "done"; value: R } | { kind: "tooSlow" | "unavailable" | "failed" | "canceled" };
-
-type Request = { task: WorkerTask; limitMs: number; settle: (outcome: Outcome<unknown>) => void };
+type Request = { task: WorkerTask; limitMs: number; settle: (outcome: WorkOutcome<unknown>) => void };
 type TaskInput = { request?: Request; value?: unknown };
 
 const IDLE = "idle";
@@ -46,7 +41,7 @@ const EVENT_OF_MESSAGE = { started: "workerStarted", answered: "taskAnswered", f
  * Summary: The class shall run one task at a time in a Web Worker of its own, and end the worker with the task.
  * Why: JavaScript cannot stop a regular expression halfway, while a worker can be ended from outside at any time.
  */
-export default class BackgroundTask {
+export default class BackgroundTask implements BackgroundWorkPort<WorkerTask, ResultOf<WorkerTask>> {
   declare _startWorker: () => StartedWorker;
   declare _startLimitMs: number;
   declare _currentBackgroundTaskState: string;
@@ -90,10 +85,10 @@ export default class BackgroundTask {
    * @purity non-pure
    * @param limitMs - counted from the start of the work, not of the worker
    */
-  run<T extends WorkerTask>(task: T, limitMs: number): Promise<Outcome<ResultOf<T>>> {
+  run<T extends WorkerTask>(task: T, limitMs: number): Promise<WorkOutcome<ResultOf<T>>> {
     /** @purity non-pure */
     return new Promise((resolve) => {
-      const request: Request = { task, limitMs, settle: resolve as (outcome: Outcome<unknown>) => void };
+      const request: Request = { task, limitMs, settle: resolve as (outcome: WorkOutcome<unknown>) => void };
       this._dispatch("taskRequested", { request });
     });
   }
@@ -160,7 +155,7 @@ export default class BackgroundTask {
   }
 
   /** @purity non-pure */
-  _settle(outcome: Outcome<unknown>) {
+  _settle(outcome: WorkOutcome<unknown>) {
     const request = this._request as Request;
     this._request = null;
     request.settle(outcome);

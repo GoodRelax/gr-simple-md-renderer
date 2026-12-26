@@ -5,8 +5,7 @@ import { errorNameForLog, escapeHtml, formatDateTime } from "../textTransforms.t
 import type { CONFIG } from "../config.ts";
 import type { Library } from "../libraryNames.ts";
 import type { CodeColorizerPort } from "../libraryPorts.ts";
-import type BackgroundTask from "./BackgroundTask.ts";
-import type { Outcome } from "./BackgroundTask.ts";
+import type { BackgroundWorkPort, WorkOutcome } from "../backgroundWorkPorts.ts";
 import type { ColorResult, ColorTask } from "../workerColorWork.ts";
 import type { CodeDrawingPort, CodeViewMeta, CodeViewShown } from "../renderingPorts.ts";
 import { textChange } from "../textChanges.ts";
@@ -97,7 +96,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   declare _file: File | null;
   declare _meta: CodeViewMeta | null;
   declare _lastScrollTop: number;
-  declare _background: BackgroundTask | null;
+  declare _background: BackgroundWorkPort<ColorTask, ColorResult> | null;
   declare _listener: CodeColoringListener | null;
   declare _job: ColoringJob | null;
   declare _colored: { text: string; language: string; html: string } | null;
@@ -123,7 +122,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     fileHandleSupported: boolean,
     tellUser: (message: string, durationMs: number) => void,
     loadColorizer: (() => Promise<CodeColorizerPort | null>) | null = null,
-    background: BackgroundTask | null = null,
+    background: BackgroundWorkPort<ColorTask, ColorResult> | null = null,
   ) {
     this._cfg = config;
     this._isFileHandleSupported = fileHandleSupported;
@@ -250,6 +249,24 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    */
   isWaitingForHljs(): boolean {
     return !this._colorizer && (this._hljsWaits > 0 || this._shown !== null);
+  }
+
+  /**
+   * Spec: INV-80 (1).
+   * @returns the elements of the shown lines in order; none while no code view is shown
+   * @purity semi-pure-mutable
+   */
+  codeLineElements(): ArrayLike<Element> {
+    return this._previewEl.querySelector(":scope > #codeViewBody")?.children ?? [];
+  }
+
+  /**
+   * Spec: INV-80 (1), INV-92.
+   * Summary: The method shall return the text as the lines show it, folded when they are.
+   * @purity semi-pure-mutable
+   */
+  shownText(): string {
+    return Array.from(this.codeLineElements(), (line) => line.textContent).join("\n");
   }
 
   /**
@@ -583,7 +600,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     this._job = job;
     const task: ColorTask = { kind: "color", text, language };
     /** @purity non-pure */
-    return (this._background as BackgroundTask).run(task, this._cfg.codeView.colorLimitMs).then((outcome) => {
+    return (this._background as BackgroundWorkPort<ColorTask, ColorResult>).run(task, this._cfg.codeView.colorLimitMs).then((outcome) => {
       if (this._job !== job) return; // Why: The document, its text or the view changed, so these colors are stale.
       this._job = null;
       this._coloringEnded(job, outcome);
@@ -591,7 +608,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   }
 
   /** @purity non-pure */
-  _coloringEnded({ text, language, isForEditor }: ColoringJob, outcome: Outcome<ColorResult>) {
+  _coloringEnded({ text, language, isForEditor }: ColoringJob, outcome: WorkOutcome<ColorResult>) {
     if (outcome.kind === "done") {
       this._colored = { text, language, html: outcome.value.html };
       if (text.length <= this._cfg.codeEdit.highlightMaxChars) this._measured = { text, language, ms: outcome.value.ms };
