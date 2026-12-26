@@ -42,6 +42,9 @@ export type SaveAccess = { way: "download" } | OwnFileAccess | PickedFileAccess;
 export type OwnFileAccess = { way: "ownFile"; fileHandle: FileSystemFileHandle; permission: Promise<string> };
 export type PickedFileAccess = { way: "pickedFile"; picked: Promise<FileSystemFileHandle> };
 
+/** Summary: The type shall hold what the save dialog offers (without types: Markdown), and other names to keep out of the log (INV-109 (4)). */
+export type OfferedFile = { fileName: string; types?: SavePickerType[]; otherNames?: string[] };
+
 /** Summary: The type shall hold what goes into a file, and beside it what the caller wants back with the outcome. */
 export type FileContent = { data: string | Uint8Array };
 

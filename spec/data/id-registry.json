@@ -74,6 +74,7 @@
     {"prefix": "AT-FA", "standsFor": "File Access", "meaning": {"en": "LocalFileAccess", "ja": "LocalFileAccess"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-STR", "standsFor": "Save Trace", "meaning": {"en": "SaveTrace", "ja": "SaveTrace"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SAVE", "standsFor": "Save", "meaning": {"en": "SaveDocument and SaveDocumentAs", "ja": "SaveDocument と SaveDocumentAs"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-WDF", "standsFor": "Write Document File", "meaning": {"en": "WriteDocumentFile", "ja": "WriteDocumentFile"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SSM", "standsFor": "Save State Machine", "meaning": {"en": "The save operation state machine (11-e)", "ja": "保存の処理のステートマシン (11-e)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-DLC", "standsFor": "Document Lifecycle", "meaning": {"en": "DocumentLifecycle", "ja": "DocumentLifecycle"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-UI", "standsFor": "UI", "meaning": {"en": "UIController", "ja": "UIController"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

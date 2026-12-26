@@ -1,5 +1,5 @@
 import CheckFileChange from "./CheckFileChange.ts";
-import type { DownloadOffer, EditMessages, FileAccessPort, FileContent, FileToWrite, OwnFileAccess, PickedFileAccess, WriteOutcome, WriteRequest } from "../savingPorts.ts";
+import type { DownloadOffer, EditMessages, FileAccessPort, FileContent, FileToWrite, OfferedFile, OwnFileAccess, PickedFileAccess, SaveAccess, WriteOutcome, WriteRequest } from "../savingPorts.ts";
 
 /**
  * Spec: 5.14.7, INV-24, INV-25, INV-26, INV-33, INV-39, INV-90, INV-108, INV-111.
@@ -36,7 +36,41 @@ export default class WriteDocumentFile {
     return { event: "writeFailed", message: this._messages.saveFailed };
   }
 
+  // Section: semi-pure-mutable
+
+  /**
+   * Spec: INV-89 (11).
+   * Summary: The method shall tell whether a save can replace the document's file, so that the caller asks first when it could not read the file whole.
+   * Why: A download and Save as write another file.
+   * @purity semi-pure-mutable
+   */
+  canReplaceFile(isSaveAs: boolean): boolean {
+    return !isSaveAs && this._fileAccess.canWriteInPlace();
+  }
+
+  /**
+   * Spec: INV-90 (4).
+   * Summary: The method shall tell whether the user picks the file in the save dialog, so that its name is not known yet.
+   * @purity semi-pure-mutable
+   */
+  asksForFile(ownFile: FileSystemFileHandle | null, isSaveAs: boolean): boolean {
+    return this._fileAccess.canWriteInPlace() && (isSaveAs || ownFile === null);
+  }
+
   // Section: non-pure
+
+  /**
+   * Spec: INV-33.
+   * Summary: The method shall open the way to the file at once: the permission request for the document's own file, or the save dialog, or none for a download.
+   * Why: The browser opens it only inside a press, so the caller calls this before any await. The file access gives an error as a rejected promise, never as a throw.
+   * @purity non-pure
+   * @param offered - what the save dialog offers
+   */
+  startAccess(ownFile: FileSystemFileHandle | null, isSaveAs: boolean, offered: OfferedFile): SaveAccess {
+    if (!this._fileAccess.canWriteInPlace()) return { way: "download" };
+    if (!isSaveAs && ownFile) return { way: "ownFile", fileHandle: ownFile, permission: this._fileAccess.startPermissionRequest(ownFile) };
+    return { way: "pickedFile", picked: this._fileAccess.startSavePicker(offered.fileName, offered.types, offered.otherNames) };
+  }
 
   /**
    * Spec: INV-33.

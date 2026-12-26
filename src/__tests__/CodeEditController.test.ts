@@ -15,7 +15,7 @@ import FileRefusal from "../js/classes/FileRefusal.ts";
 import { refusedBackground } from "./helpers/fakeWorker.ts";
 import { fakeFileAccess, fakeFileHandle, domError, deferred } from "./helpers/fakeFs.ts";
 import LocalFileAccess from "../js/classes/LocalFileAccess.ts";
-import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
+import type { FakeFileAccess, FakeFileAccessOptions, FakeFileHandle } from "./helpers/fakeFs.ts";
 import type { Mock, Mocked } from "vitest";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type CodeDocument from "../js/classes/CodeDocument.ts";
@@ -315,9 +315,11 @@ describe("CodeEditController: Save (INV-90)", () => {
     const picked = fakeFileHandle({ name: "renamed.py", calls: access.calls });
     access = fakeFileAccess({ picker: Promise.resolve(picked), calls: access.calls });
     ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
+    const startSavePicker = vi.spyOn(access, "startSavePicker");
     await open(utf8("a\n"));
     const saving = ctrl.saveAs();
     expect(access.calls).toEqual(["startSavePicker:a.py"]);
+    expect(startSavePicker.mock.calls[0][2]).toEqual(["a.py"]); // Spec: INV-109 (4).
     expect(access.pickerTypes).toEqual([[{ description: "PY file", accept: { "text/plain": [".py"] } }]]);
     await saving;
     expect(access.calls).toEqual(["startSavePicker:a.py", "writeFile:renamed.py"]);
@@ -379,6 +381,43 @@ describe("CodeEditController: Save (INV-90)", () => {
     await ctrl.saveAs();
     expect(dialog.askSaveEncoding).toHaveBeenCalledTimes(3);
     expect((ctrl.document as CodeDocument).saveEncoding).toBe("original");
+  });
+
+  it.each<[string, FakeFileAccessOptions, Uint8Array]>([
+    ["the permission is denied", { permission: Promise.resolve("denied") }, sjis(`${A}\n`)],
+    ["the write fails", { writeError: domError("NoModificationAllowedError") }, sjis(`${A}\n`)],
+    ["the user cancels the write over a changed file", {}, utf8("from another app\n")],
+  ])("AT-CEC-91 (INV-90 (2)) should not remember the answer to the encoding question when %s, and ask again at the next Save", async (_name, opts, onDisk) => {
+    access = fakeFileAccess(opts); // Why: The fake reads its options at each call, so the test mends it by taking them away.
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host, new RunOneSave()), turn);
+    dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\n" });
+    const { handle } = await open(sjis(`${A}\n`) as Uint8Array<ArrayBuffer>, { name: "a.txt" });
+    Object.assign(handle.state, { content: [onDisk], lastModified: 3000 });
+    host.confirmOverwrite.mockResolvedValueOnce(false);
+    dialog.askSaveEncoding.mockResolvedValue("original");
+    await ctrl.save();
+    expect([access.writes.length, (ctrl.document as CodeDocument).saveEncoding]).toEqual([0, null]);
+    delete opts.permission;
+    delete opts.writeError;
+    await ctrl.save();
+    expect([dialog.askSaveEncoding.mock.calls.length, access.writes.length, (ctrl.document as CodeDocument).saveEncoding]).toEqual([2, 1, "original"]);
+  });
+
+  it.each<[string, string, () => Promise<FileSystemFileHandle>, "sjis" | "utf8"]>([
+    ["a picked name of another kind", "b.txt", async () => fakeFileHandle({ name: "b.txt" }), "sjis"],
+    ["the offer after a canceled dialog", "a.md", () => Promise.reject(domError("AbortError")), "sjis"],
+    ["a picked .md name", "b.md", async () => fakeFileHandle({ name: "b.md" }), "utf8"],
+  ])("AT-CEC-92 (INV-90 (6), INV-108) should encode the Save as of a document whose own name ends in .md by the picked name only: %s", async (_name, written, pick, expected) => {
+    access = fakeFileAccess({ picker: pick() }); // Why: A document stays in the code view with a .md name when its opening as Markdown was refused (INV-90 (8-c)).
+    ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host, new RunOneSave()), turn);
+    dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\n" });
+    await open(sjis(`${A}\n`) as Uint8Array<ArrayBuffer>, { name: "a.md" });
+    dialog.askSaveEncoding.mockResolvedValue("original");
+    await ctrl.saveAs();
+    host.offerDownload.mock.calls[0]?.[0].start();
+    const outputs = [...access.writes.map(({ handle, text }) => [handle.name, bytesOf(text)]), ...access.downloads.map(({ name, text }) => [name, bytesOf(text)])];
+    expect(outputs).toEqual([[written, bytesOf({ sjis: sjis(`${A}\n`), utf8: utf8(`${A}\n`) }[expected])]]);
+    expect(host.toast.mock.calls.flat().includes(m.codeEdit.savedMarkdownUtf8)).toBe(expected === "utf8");
   });
 
   it("AT-CEC-19 should write UTF-8 bytes (no BOM) when UTF-8 is chosen, and keep the document UTF-8 from then on (no more questions)", async () => {
@@ -793,10 +832,12 @@ describe("CodeEditController: Save (INV-90)", () => {
     const picked = fakeFileHandle({ name: "notes.py", calls: access.calls });
     access = fakeFileAccess({ picker: Promise.resolve(picked), calls: access.calls });
     ctrl = inTurn(new CodeEditController(access, dialog as unknown as CodeFileDialog, host as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave()), turn);
+    const startSavePicker = vi.spyOn(access, "startSavePicker");
     await open(utf8("a\n"), { name: "notes.txt" });
     await ctrl.saveAs();
     expect(ctrl.fileName()).toBe("notes.py");
     await ctrl.saveAs();
+    expect(startSavePicker.mock.calls.map(([, , otherNames]) => otherNames)).toEqual([["notes.txt"], ["notes.py"]]); // Why: The save log leaves out the name of the document, which differs from the offered one here (INV-109 (4)).
     expect(access.calls.filter((c) => c.startsWith("startSavePicker"))).toEqual(["startSavePicker:notes.txt", "startSavePicker:notes.txt"]);
     expect(access.pickerTypes[1]).toEqual([{ description: "TXT file", accept: { "text/plain": [".txt"] } }]);
   });
