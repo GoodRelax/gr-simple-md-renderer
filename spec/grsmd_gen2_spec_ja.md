@@ -483,6 +483,8 @@
 
 **改訂:** 2026-12-26 — **本文を変える use case `EditMarkdownBody` を、`RendererOrchestrator` から分ける (1.4・3.1・3.2 の改め。指摘の台帳の RVF-113)。** 動きは変えない。1 つの変更の中の順 (本文 → 記録 → 知らせ → 描画) は、`EditMarkdownBody._applyChange` だけに在る。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-26 — **閲覧の種類を切り替える use case `SwitchViewKind` と、遅れて届くライブラリで描き直す use case `RedrawWithLibraries` を、`RendererOrchestrator` から分ける (1.4・3.1・3.2・11-i の改め。指摘の台帳の RVF-113)。** 動きは変えない。`RendererOrchestrator` は、部品を作って呼び出しを渡すだけになった。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -865,6 +867,8 @@ gr-simple-md-renderer/
 │   │       ├── DrawDiagrams.ts       # draws the diagrams of the document (INV-132)
 │   │       ├── RenderDocument.ts     # draws the text of now on screen (5.14.4, INV-121)
 │   │       ├── EditMarkdownBody.ts   # changes the text, each change as one unit of Undo (5.14.3, INV-48)
+│   │       ├── SwitchViewKind.ts     # which kind of view the page shows, and what an input means in it (11-i)
+│   │       ├── RedrawWithLibraries.ts # draws again what was shown without a library (11-g, INV-81)
 │   │       ├── ChangeTheme.ts        # changes the theme of the page (11-m)
 │   │       ├── LibraryLoader.ts
 │   │       ├── ModalController.ts
@@ -1681,6 +1685,8 @@ graph TB
             ORCH["RendererOrchestrator<br/>(Coordination)"]:::usecase
             MARKDOWNBODY["MarkdownBody<br/>(The text of now, undo and redo)"]:::entity
             RENDERQUEUE["RenderQueue<br/>(One drawing after the other)"]:::entity
+            SWITCHVIEW["SwitchViewKind<br/>(Which kind of view is shown, 11-i)"]:::usecase
+            REDRAWLIBS["RedrawWithLibraries<br/>(Draws again when a library comes)"]:::usecase
             EDITBODY["EditMarkdownBody<br/>(Changes the text)"]:::usecase
             RENDERDOC["RenderDocument<br/>(Draws the text of now)"]:::usecase
             DRAWDIAGRAMS["DrawDiagrams<br/>(Draws the diagrams)"]:::usecase
@@ -1843,6 +1849,19 @@ graph TB
     ORCH -->|"keeps the place with"| KEEPPLACE
     ORCH -->|"asks for the drawing"| RENDERDOC
     ORCH -->|"changes the text with"| EDITBODY
+    ORCH -->|"changes the kind of view with"| SWITCHVIEW
+    ORCH -->|"draws again with"| REDRAWLIBS
+    SWITCHVIEW -->|"draws all with"| RENDERDOC
+    SWITCHVIEW -->|"drops the text of"| MARKDOWNBODY
+    SWITCHVIEW -->|"holds the place with"| KEEPPLACE
+    SWITCHVIEW -->|"changes the theme with"| CHANGETHEME
+    SWITCHVIEW -->|"shows code through"| DRAWPORTS
+    REDRAWLIBS -->|"asks for the kind of view"| SWITCHVIEW
+    REDRAWLIBS -->|"reads what is shown"| RENDERDOC
+    REDRAWLIBS -->|"draws the diagrams with"| DRAWDIAGRAMS
+    REDRAWLIBS -->|"keeps the place with"| KEEPPLACE
+    REDRAWLIBS -->|"queues the drawings in"| RENDERQUEUE
+    REDRAWLIBS -->|"hands the libraries to"| DRAWPORTS
     EDITBODY -->|"changes the text of"| MARKDOWNBODY
     EDITBODY -->|"asks for the drawing"| RENDERDOC
     EDITBODY -->|"measures the place with"| KEEPPLACE
@@ -3459,7 +3478,9 @@ classDiagram
 | `DrawDiagrams` | Use Case | 図を描く | INV-132, INV-139, 11-g |
 | `RenderDocument` | Use Case | 今の本文を画面に描く | SC-01, INV-47, INV-121 |
 | `EditMarkdownBody` | Use Case | 本文を、元に戻せる 1 つの単位で変える | INV-47, INV-48, 11-c |
-| `RendererOrchestrator` | Use Case | 閲覧の種類と、遅れて届くライブラリの描き直しを持つ | SC-01, INV-47 |
+| `RedrawWithLibraries` | Use Case | ライブラリが届いたら、それを待っていた所を描き直す | INV-23, INV-81, 11-g |
+| `SwitchViewKind` | Use Case | 閲覧の種類を切り替える | 11-i |
+| `RendererOrchestrator` | Use Case | 描く側の部品を作り、呼び出しを渡す | SC-01, INV-47 |
 | `RunOneSave` | Use Case | 保存を、同時に 1 つだけ進める | INV-54, 11-e |
 | `WriteDocumentFile` | Use Case | 文書の中身を、文書のファイル・選んだファイル・ダウンロードのどれかへ書く | INV-33, INV-111 |
 | `BackgroundTask` | Adapter | Worker の仕事 1 つを動かし、時間で止める | SC-38 |
@@ -4256,7 +4277,7 @@ stateDiagram-v2
 
 **11-i 閲覧の種類のステートマシン (2026-12-12、段階 F。段階 E の監査の候補 2・3)**
 
-プレビューが何を見せているか (閲覧の種類) だけをステートマシンにする。今の状態を持つ変数は `currentViewState` (`RendererOrchestrator` の `_currentViewState`)。入力の意味は閲覧の種類で変わるので、入力もこの表が受ける (5.11)。UIController は、状態を尋ねずに入力を差し出す。`isInitialState()` (`unrendered` か) と `isCodeViewActive()` (`code` か) を UIController が読むのは、[Reload] の 2 つのメソッドだけである。状態: `unrendered` (初期状態。何も描画していない) / `markdown` (Markdown の文書を描いている) / `code` (コードビュー)。はじめの状態は `unrendered` (アプリの起動)。定義の名前は `viewStateMachine` (`viewKindTransitions.ts` が持つ)。状態を変える出来事は `RendererOrchestrator` の 4 つのメソッドの呼び出しで、メソッドは出来事の名を `_dispatchView(event, input)` に渡す。
+プレビューが何を見せているか (閲覧の種類) だけをステートマシンにする。今の状態を持つ変数は `currentViewState` (`SwitchViewKind` の `_currentViewState`)。入力の意味は閲覧の種類で変わるので、入力もこの表が受ける (5.11)。UIController は、状態を尋ねずに入力を差し出す。`isInitialState()` (`unrendered` か) と `isCodeViewActive()` (`code` か) を UIController が読むのは、[Reload] の 2 つのメソッドだけである。状態: `unrendered` (初期状態。何も描画していない) / `markdown` (Markdown の文書を描いている) / `code` (コードビュー)。はじめの状態は `unrendered` (アプリの起動)。定義の名前は `viewStateMachine` (`viewKindTransitions.ts` が持つ)。状態を変える出来事は `RendererOrchestrator` の 4 つのメソッドの呼び出しで、メソッドは出来事の名を `_dispatchView(event, input)` に渡す。
 
 **View kind state machine:**
 

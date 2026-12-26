@@ -73,6 +73,7 @@ import MarkdownTable from "../js/classes/MarkdownTable.ts";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
 import PaletteCommands from "../js/classes/PaletteCommands.ts";
 import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import RedrawWithLibraries from "../js/classes/RedrawWithLibraries.ts";
 import RenderDocument from "../js/classes/RenderDocument.ts";
 import RenderQueue from "../js/classes/RenderQueue.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
@@ -80,6 +81,7 @@ import SaveMarkdownDocument from "../js/classes/SaveMarkdownDocument.ts";
 import WriteDocumentFile from "../js/classes/WriteDocumentFile.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import SpellPanel from "../js/classes/SpellPanel.ts";
+import SwitchViewKind from "../js/classes/SwitchViewKind.ts";
 import TableCellEditor from "../js/classes/TableCellEditor.ts";
 import TopEditor from "../js/classes/TopEditor.ts";
 import UIController from "../js/classes/UIController.ts";
@@ -103,8 +105,8 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   ApplicationState, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ChangeTheme, ClipboardLink, CodeDocument, CodeEditController,
   CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DrawDiagrams, EditMarkdownBody, EditPalette, EventDispatcher,
-  EventTurn, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands,
-  RendererOrchestrator, RenderDocument, RenderQueue, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
+  EventTurn, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands, RedrawWithLibraries,
+  RendererOrchestrator, RenderDocument, RenderQueue, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, SwitchViewKind, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
   WriteDocumentFile,
 };
 // Why: EventTurn.run and what empties the queue are the frame of every step, so a throw there is no step of an operation.
@@ -830,8 +832,8 @@ const KNOWN_FAULTS: Readonly<Record<string, readonly string[]>> = {
   "MarkdownRenderer.renderBlocks": ["STUCK"],
   "TableCellEditor._setEditable": [],
   "TopEditor.setText": ["STUCK", "TOPOLD"],
-  "RendererOrchestrator.clear": ["MODE", "NOSAVE", "STUCK"],
-  "RendererOrchestrator.holdReadingPosition": ["MODE", "STUCK"],
+  "SwitchViewKind.clear": ["MODE", "NOSAVE", "STUCK"],
+  "SwitchViewKind.holdReadingPosition": ["MODE", "STUCK"],
   "utils.showToast": [],
 };
 

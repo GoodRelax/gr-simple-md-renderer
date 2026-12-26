@@ -164,8 +164,8 @@ describe("AT-ELN a console line of an error names its step and the item it was a
     expect(await linesOf(() => { orchestrator.runWaitingPlantUml(); return orchestrator.rendered(); })).toEqual([['Render step "waiting PlantUML" of render generation 1 failed:', "RangeError"]]);
     vi.useFakeTimers();
     expect(await linesOf(() => { orchestrator.drawNearDiagrams(); return vi.runAllTimersAsync(); })).toEqual([["Drawing the diagrams near the view of render generation 1 failed:", "RangeError"]]);
-    vi.spyOn(orchestrator.mermaidRenderer, "drawNearest").mockImplementation(async () => {
-      orchestrator.clearDocument();
+    vi.spyOn(orchestrator.redrawing.mermaidRenderer, "drawNearest").mockImplementation(async () => {
+      orchestrator.viewKind._clearDocument();
       await null;
       return fail();
     });

@@ -78,6 +78,8 @@ function withoutJapaneseHelp(html: string) {
 }
 
 const NEW_FILES = [
+  "classes/RedrawWithLibraries.ts",
+  "classes/SwitchViewKind.ts",
   "classes/EditMarkdownBody.ts",
   "classes/DrawDiagrams.ts",
   "classes/RenderDocument.ts",
@@ -1151,11 +1153,11 @@ const EXPECTED_DROPPED: string[] = [
   "PaletteCommands.ts save",
   "PaletteCommands.ts saveAs",
   "PdfOutput.ts print",
+  "RedrawWithLibraries.ts dispatchPage",
+  "RedrawWithLibraries.ts enqueue",
+  "RedrawWithLibraries.ts enqueue",
   "RenderDocument.ts dispatchPage",
   "RenderDocument.ts enqueue",
-  "RendererOrchestrator.ts dispatchPage",
-  "RendererOrchestrator.ts enqueue",
-  "RendererOrchestrator.ts enqueue",
   "SourceFileRenderer.ts _startColoring",
   "SourceFileRenderer.ts _startColoring",
   "SourceFileRenderer.ts _startColoring",

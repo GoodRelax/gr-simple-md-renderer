@@ -52,7 +52,7 @@ describe("a change whose drawing fails (INV-121)", () => {
   it("AT-ELN-16a CON-03 should name in the line the block of the change that failed, when a later change is asked for while a change is drawn", async () => {
     const first = firstId();
     const last = s.block((b) => b.raw.startsWith("Last")).block.id;
-    vi.spyOn(s.orchestrator.mermaidRenderer, "render").mockImplementationOnce(async () => {
+    vi.spyOn(s.orchestrator.redrawing.mermaidRenderer, "render").mockImplementationOnce(async () => {
       void s.orchestrator.commitBlock(last, "Last changed.");
       throw new RangeError("drawing refused");
     });
@@ -70,7 +70,7 @@ describe("a change whose drawing fails (INV-121)", () => {
 
   it.each(["before", "while"])("AT-ELN-16b CON-03 should name in the line the block of the change that failed, when another block is opened %s a change is drawn and the anchor moves to it", async (when) => {
     const last = s.block((b) => b.raw.startsWith("Last")).block.id;
-    vi.spyOn(s.orchestrator.mermaidRenderer, "render").mockImplementationOnce(async () => {
+    vi.spyOn(s.orchestrator.redrawing.mermaidRenderer, "render").mockImplementationOnce(async () => {
       if (when === "while") s.orchestrator.retargetPendingAnchor(last);
       throw new RangeError("drawing refused");
     });
@@ -192,7 +192,7 @@ describe("AT-ORC-45 a document whose full render fails (INV-121)", () => {
 
   it("AT-ORC-45c should not draw the document again when only a diagram failed, so that PlantUML asks once (INV-02)", async () => {
     const draws = failFullDraws(0);
-    vi.spyOn(s.orchestrator.mermaidRenderer, "render").mockRejectedValueOnce(new Error("drawing refused"));
+    vi.spyOn(s.orchestrator.redrawing.mermaidRenderer, "render").mockRejectedValueOnce(new Error("drawing refused"));
     await s.orchestrator.loadMarkdown("# New\n", "light");
     expect([texts(), draws.mock.calls.length, drawFailed.mock.calls.length]).toEqual([["New"], 1, 0]);
   });

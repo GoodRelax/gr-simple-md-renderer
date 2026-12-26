@@ -347,7 +347,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     await t.orchestrator.renderAll();
     expect(records()).toEqual([false, false]);
     await fillBothRecords(["Three", "Four"]);
-    t.orchestrator.clearDocument();
+    t.orchestrator.viewKind._clearDocument();
     expect(records()).toEqual([false, false]);
   });
 
@@ -422,7 +422,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     ["full render (reRender)", (o: RendererOrchestrator) => o.reRender("dark")],
     ["loadMarkdown", (o: RendererOrchestrator) => o.loadMarkdown("X\n", "light")],
     ["startEmptyDocument", (o: RendererOrchestrator) => o.startEmptyDocument()],
-    ["clearDocument", (o: RendererOrchestrator) => o.clearDocument()],
+    ["clearDocument", (o: RendererOrchestrator) => o.viewKind._clearDocument()],
     ["clear", (o: RendererOrchestrator) => o.clear()],
   ])("AT-ORC-12 should empty the undo record on %s", async (_n, act) => {
     const t = await loaded();
@@ -464,7 +464,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
   it("AT-ORC-15 should drop the queued partial render and queue no full render on clearDocument", async () => {
     const t = await loaded();
     t.orchestrator.commitBlock(t.idOf("B"), "B2");
-    t.orchestrator.clearDocument();
+    t.orchestrator.viewKind._clearDocument();
     await flush();
     expect(t.markdownRenderer.replaceBlocks).not.toHaveBeenCalled();
     expect(t.markdownRenderer.renderBlocks).not.toHaveBeenCalled();
@@ -510,7 +510,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
   it("AT-ORC-19 should draw by block, ask PlantUML consent, and save and restore the scroll on a full render", async () => {
     const t = setup();
     t.state.setMarkdownText("# H\n\nP\n");
-    t.orchestrator._currentViewState = "markdown";
+    t.orchestrator.viewKind._currentViewState = "markdown";
     await t.orchestrator.reRender("dark");
     expect(t.markdownRenderer.renderBlocks).toHaveBeenCalledTimes(1);
     expect(t.markdownRenderer.renderBlocks.mock.calls[0][0].toBody()).toBe("# H\n\nP\n");
@@ -1018,7 +1018,7 @@ describe("AT-ORC-41 a change of the document and the kept place (INV-132 (3))", 
         () => o.undoLastCommit(),
         () => o.redoLastCommit(),
         () => o.loadMarkdown("New\n", "light"),
-        () => o.clearDocument(),
+        () => o.viewKind._clearDocument(),
       ]) {
         toBody.mockClear();
         const change = step();

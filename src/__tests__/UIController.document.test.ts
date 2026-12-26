@@ -363,7 +363,7 @@ describe("AT-UI-156 the consents of a document that is still on screen when anot
   it("(c) should not ask for the diagrams that waited for the libraries when another document came first", async () => {
     app = await setupApp();
     const drawn = vi.spyOn(app.orchestrator.diagrams, "isShownReplaced");
-    const { plantumlRenderer } = app.orchestrator;
+    const { plantumlRenderer } = app.orchestrator.redrawing;
     await dropMd("# A\n\ntext\n", { name: "a.md" });
     app.preview.insertAdjacentHTML("beforeend", '<pre><code class="language-plantuml">@startuml</code></pre>');
     plantumlRenderer.hold("light");

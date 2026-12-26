@@ -215,7 +215,7 @@ describe("RendererOrchestrator", () => {
 
       // Why: The state is set up as if markdown was loaded.
       state.markdownText = "# Hello";
-      orchestrator._currentViewState = "markdown";
+      orchestrator.viewKind._currentViewState = "markdown";
 
       await orchestrator.reRender("dark");
 
@@ -230,7 +230,7 @@ describe("RendererOrchestrator", () => {
         createOrchestrator();
 
       state.markdownText = "test";
-      orchestrator._currentViewState = "markdown";
+      orchestrator.viewKind._currentViewState = "markdown";
 
       await orchestrator.reRender("light");
 
@@ -337,7 +337,7 @@ describe("RendererOrchestrator", () => {
   describe("full renders of an older generation are skipped (spec 5.14.4)", () => {
     it("should draw once for two full renders queued back to back, with PlantUML asking once", async () => {
       const { orchestrator, state, markdownRenderer, plantumlRenderer } = createOrchestrator();
-      orchestrator._currentViewState = "markdown";
+      orchestrator.viewKind._currentViewState = "markdown";
       state.markdownText = "# a";
       const first = orchestrator.renderAll();
       const second = orchestrator.renderAll();

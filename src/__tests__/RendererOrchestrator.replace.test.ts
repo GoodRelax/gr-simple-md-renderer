@@ -76,7 +76,7 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
     const o = s.orchestrator;
     const at = [...body.matchAll(/cat/g)][2].index;
     const replaced = body.replaceAll("cat", template);
-    const restore = vi.spyOn(o.scrollManager, "restoreAnchor");
+    const restore = vi.spyOn(o.rendering.scrollManager, "restoreAnchor");
     await o.replaceBody(replaced, at, at + 2 * (template.length - 3));
     await flush();
     const blocks = [...s.preview.querySelectorAll(".md-block")];
@@ -87,7 +87,7 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
     s = await setupEdit("Intro\n\nneedle\n\nEnd.\n");
     const o = s.orchestrator;
     vi.spyOn(s.scrollMemento, "shownBottomEdge").mockReturnValue(600); // Why: Every top is 0 in jsdom, so every block starts in what is shown.
-    const restore = vi.spyOn(o.scrollManager, "restoreAnchor");
+    const restore = vi.spyOn(o.rendering.scrollManager, "restoreAnchor");
     const held = async (step: () => Promise<void>) => {
       restore.mockClear();
       await step();
@@ -105,7 +105,7 @@ describe("RendererOrchestrator.replaceBody (INV-80)", () => {
 
   /** Summary: The function shall make the blocks of these texts, in this order, the ones that start in what is shown, and return what gives the texts of the blocks brought back to their place. */
   function showOnly(...texts: string[]) {
-    const { scrollManager } = s.orchestrator;
+    const { scrollManager } = s.orchestrator.rendering;
     const shown = () =>
       texts.map((text, index) => ({ element: [...s.preview.querySelectorAll(".md-block")].find((block) => block.textContent?.trim() === text) as Element, index, count: texts.length, offsetTop: 0 }));
     vi.spyOn(scrollManager, "captureShownBlocks").mockImplementation(shown);

@@ -108,7 +108,7 @@ async function inState(state: string): Promise<MadeView> {
   if (state === CODE) await fire(made.orchestrator, "codeViewRequested");
   expect(observedState(made.orchestrator)).toBe(state);
   vi.clearAllMocks();
-  return Object.assign(made, { renderAll: vi.spyOn(made.orchestrator, "renderAll") });
+  return Object.assign(made, { renderAll: vi.spyOn(made.orchestrator.rendering, "renderAll") });
 }
 
 /** Summary: The function shall check the outside results of the actions of one cell. */
@@ -146,7 +146,7 @@ describe("AT-VSM 11-i view kind: 12 events x 3 states", () => {
   it("should start in unrendered (appStarted)", () => {
     const { orchestrator } = createOrchestrator();
     expect(observedState(orchestrator)).toBe(UNRENDERED);
-    expect(orchestrator._currentViewState).toBe(UNRENDERED);
+    expect(orchestrator.viewKind._currentViewState).toBe(UNRENDERED);
   });
 
   it("should cover 36 cells, with '-' for inputs only", () => {
@@ -166,10 +166,10 @@ describe("AT-VSM 11-i view kind: 12 events x 3 states", () => {
     const made = await inState(source);
     const { orchestrator } = made;
     const generationBefore = orchestrator.markdownBody.getGeneration();
-    const ran = vi.spyOn(orchestrator, "_runViewAction");
+    const ran = vi.spyOn(orchestrator.viewKind, "_runViewAction");
     await fire(orchestrator, trigger, made.done);
     expect(observedState(orchestrator)).toBe(target);
-    expect(orchestrator._currentViewState).toBe(target);
+    expect(orchestrator.viewKind._currentViewState).toBe(target);
     expect([...ran.mock.calls.map(([action]) => action), ...made.done]).toEqual(effect);
     if (made.done.length === 0) expectActionsRan(made, trigger, generationBefore);
   });
@@ -188,8 +188,8 @@ describe("AT-VSM the view kind changes between transitions only (3.3, 11-i)", ()
 });
 
 describe("AT-VSM the code writes only the states of the table (11-i)", () => {
-  it("should write _currentViewState in RendererOrchestrator.ts in the constructor and from the table only", () => {
-    const source = readFileSync(resolve(root, "src/js/classes/RendererOrchestrator.ts"), "utf8");
+  it("should write _currentViewState in SwitchViewKind.ts in the constructor and from the table only", () => {
+    const source = readFileSync(resolve(root, "src/js/classes/SwitchViewKind.ts"), "utf8");
     const writes = [...source.matchAll(/this\._currentViewState\s*=(?!=)\s*([^;]+);/g)].map((m) => m[1].trim());
     expect(writes).toEqual(["UNRENDERED", "next.to"]);
   });
