@@ -36,12 +36,11 @@ const TAG_RE = /<(\/?)([A-Za-z][A-Za-z0-9-]*)\b[^>]*?(\/?)>/g;
 const COMMENT_RE = /<!--[\s\S]*?(?:-->|$)/g;
 
 // Spec: INV-41 (5).
-const TEXT_TYPES = new Set(["paragraph", "heading"]);
 const BACKTICKS_RE = /\\\\|(\\?)(`+)/g;
 const DETAILS_RE = /\\[\\<]|<!--[\s\S]*?(?:-->|$)|<(\/?)details\b[^<>]*>/gi;
 
 /**
- * Summary: The function shall return the text of a paragraph or a heading without its code: a run of backticks up to the next run of the same length.
+ * Summary: The function shall return the text of a paragraph without its code: a run of backticks up to the next run of the same length.
  * Why: The runs are read from the end, with the nearest run of each length kept, so the time grows with the length of the text only.
  * @purity pure
  */
@@ -67,13 +66,14 @@ function withoutCode(text: string): string {
 /**
  * Spec: INV-41 (5).
  * Summary: The function shall return, for each token that leaves a <details> open, the index of the later token that closes it (the outermost one where it leaves more than one open).
+ * Why: A heading is not looked into, because its end closes a <details> in it.
  * @purity pure
  */
 function findDetailsEnds(tokens: DocumentToken[]): Map<number, number> {
   const ends = new Map<number, number>();
   const open: number[] = [];
   for (const [i, { type, raw }] of tokens.entries()) {
-    const isText = TEXT_TYPES.has(type);
+    const isText = type === "paragraph";
     if (!isText && type !== "html") continue;
     for (const { 1: slash } of (isText ? withoutCode(raw) : raw).matchAll(DETAILS_RE)) {
       if (slash === "") open.push(i);
@@ -101,7 +101,7 @@ function tagBalance(raw: string): number {
 
 /**
  * Spec: INV-41.
- * Summary: The function shall merge an html token whose tags are not closed with the following tokens until they are, merge a paragraph or a heading that leaves a <details> open with the following tokens up to the one that closes it (none when nothing closes it), and turn space tokens into the separator after the previous block (or the leading text).
+ * Summary: The function shall merge an html token whose tags are not closed with the following tokens until they are, merge a paragraph that leaves a <details> open with the following tokens up to the one that closes it (none when nothing closes it), and turn space tokens into the separator after the previous block (or the leading text).
  * @purity pure
  * @param tokens - marked.lexer() output
  */
@@ -110,7 +110,7 @@ function tokensToBlocks(tokens: DocumentToken[]): { leading: string; blocks: Raw
   const blocks: RawBlock[] = [];
   const detailsEnds = findDetailsEnds(tokens);
   let depth = 0; // Summary: The variable shall count the tags that the last block, begun by an html token, still leaves open.
-  let detailsEnd = -1; // Summary: The variable shall hold the index of the last token of a block begun by a text that leaves a <details> open.
+  let detailsEnd = -1; // Summary: The variable shall hold the index of the last token of a block begun by a paragraph that leaves a <details> open.
   for (const [i, t] of tokens.entries()) {
     const block = blocks[blocks.length - 1];
     if (i <= detailsEnd) {
@@ -120,7 +120,7 @@ function tokensToBlocks(tokens: DocumentToken[]): { leading: string; blocks: Raw
       block.raw += t.raw;
       if (t.type === "html") depth += tagBalance(t.raw);
     } else if (t.type !== "space") {
-      if (TEXT_TYPES.has(t.type)) detailsEnd = detailsEnds.get(i) ?? -1;
+      if (t.type === "paragraph") detailsEnd = detailsEnds.get(i) ?? -1;
       blocks.push({ type: detailsEnd > i ? "html" : t.type, raw: t.raw, separatorAfter: "" });
       if (t.type === "html") depth = tagBalance(t.raw);
     } else if (block) block.separatorAfter += t.raw;

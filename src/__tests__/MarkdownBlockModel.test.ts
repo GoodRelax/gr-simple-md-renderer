@@ -420,7 +420,6 @@ describe("AT-BM lines without an indent after a list item or a quote (spec 5.13.
 describe("AT-BM a <details> opened behind the text of a paragraph (INV-41 (5-a))", () => {
   it.each([
     ["a paragraph", "Text <details><summary>S</summary>\n\nBody\n\n- item\n\n</details>\n\nAfter\n"],
-    ["a heading", "# Text <details><summary>S</summary>\n\nBody\n\n</details>\n\nAfter\n"],
     ["a paragraph, closed inside another one", "Text <details>\n\nBody\n\nend </details> of it\n\nAfter\n"],
     ["a paragraph, closed in capital letters", "Text <DETAILS open>\n\nBody\n\n</Details>\n\nAfter\n"],
     ["a paragraph inside another <details>", "Text <details>\n\nOne <details>\n\nTwo\n\n</details>\n\nThree\n\n</details>\n\nAfter\n"],
@@ -444,9 +443,10 @@ describe("AT-BM a <details> opened behind the text of a paragraph (INV-41 (5-a))
     ["is escaped", "Text \\<details>\n\nBody\n\n</details>\n", "html"],
     ["is in a comment", "Text <!-- <details> -->\n\nBody\n\n</details>\n", "html"],
     ["closes only in code", "Text <details>\n\nBody\n\nend `</details>`\n", "paragraph"],
+    ["is in a heading, whose end closes it", "# Text <details><summary>S</summary>\n\nBody\n\n</details>\n", "html"],
   ])("AT-BM-47 should leave the blocks apart when the tag %s", (_name, body, last) => {
     const m = model(body);
-    expect(types(m)).toEqual(["paragraph", "paragraph", last]);
+    expect(types(m)).toEqual([body.startsWith("#") ? "heading" : "paragraph", "paragraph", last]);
     expect(m.toBody()).toBe(body);
   });
 
