@@ -52,6 +52,7 @@ describe("AT-RSC rare parts in the text of a diagram (5.28.2 (2), INV-135 (2))",
     ["two such scripts side by side", "\u0ba4\u1781\u0ba4\u1781", 4],
     ["marks, joined letters and letters of mathematics, each", "a\u1dfb\u1dfb\ufc00\u{1d400}", 4],
     ["emoji, flags and families", "\u{1f600}\u2714\u26a0\ufe0f\u{1f1ef}\u{1f1f5}\u{1f468}\u200d\u{1f469}\u{1fae0}", 0],
+    ["rare letters, which rareParts() counts, between ordinary ones", "\u13a0\u13a1 a\u{10300}\u0ba4\u{11fc0}\u0ba4", 2],
   ])("AT-RSC-04 should count the parts in a font of their own: %s", (_name, text, count) => {
     expect(slowParts(text)).toBe(count);
   });

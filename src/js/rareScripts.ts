@@ -99,10 +99,11 @@ const countOf = (parts: RegExp, text: string) => text.match(parts)?.length ?? 0;
 export const rareParts = (text: string) => countOf(RARE_PARTS, text) + (SLOWEST_COUNT - 1) * countOf(SLOWEST_PARTS, text);
 
 /**
- * Summary: The function shall return the number of parts of a text that take a font of their own.
+ * Summary: The function shall return the number of parts of ordinary letters of a text that take a font of their own.
+ * Why: The parts in rare scripts have a weight of their own, so a quick letter takes their place.
  * @purity pure
  */
-export const slowParts = (text: string) => countOf(SLOW_PARTS, text);
+export const slowParts = (text: string) => countOf(SLOW_PARTS, text.replace(RARE_PARTS, "a"));
 
 /**
  * Summary: The function shall return how many characters the search for the fonts of a text counts for.
