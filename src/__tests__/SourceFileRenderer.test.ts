@@ -279,7 +279,8 @@ describe("SourceFileRenderer", () => {
       await renderer.render(new File(["x"], "a.txt", { lastModified: 86_400_000 }), () => true, "x");
       const reloaded = (await renderer.reload(handle as unknown as FileSystemFileHandle, () => true, async () => "decoded")) as CodeViewMeta;
       expect(reloaded.fileSize).toBe(4);
-      expect(renderer.showText("decoded")).toEqual(reloaded);
+      renderer.showText("decoded");
+      expect(renderer.currentMeta()).toEqual(reloaded);
     });
 
     it("AT-FT-23 (INV-21 (2)-(4)) should draw nothing and give null on Reload when readText answers null (a question said no, or the view went stale)", async () => {
@@ -294,11 +295,12 @@ describe("SourceFileRenderer", () => {
 
     it("AT-SFR-10 should keep the name, size and date and follow the line count when showText draws another text of the same file", async () => {
       const { renderer, previewEl } = createRenderer();
-      expect(renderer.showText("x")).toBeNull(); // Why: No file is shown yet.
+      renderer.showText("x"); // Why: No file is shown yet.
+      expect([renderer.currentMeta(), lines(previewEl)]).toEqual([null, []]);
       await renderer.render(new File(["abc"], "a.py", { lastModified: 7 }), () => true, "abc");
-      const meta = renderer.showText("one\ntwo\nthree");
+      renderer.showText("one\ntwo\nthree");
       expect(lines(previewEl)).toEqual(["one", "two", "three"]);
-      expect(meta).toEqual({ fileName: "a.py", fileSize: 3, lineCount: 3, language: "python", updatedAtStr: "2024-01-01 12:00:00" });
+      expect(renderer.currentMeta()).toEqual({ fileName: "a.py", fileSize: 3, lineCount: 3, language: "python", updatedAtStr: "2024-01-01 12:00:00" });
     });
 
     it("AT-SFR-11 should take the name of a written file, not draw the view again for it, and read on Reload the file that it is given", async () => {
@@ -306,13 +308,14 @@ describe("SourceFileRenderer", () => {
       await renderer.render(new File(["abc"], "a.py"), () => true, "abc\nd");
       const before = previewEl.innerHTML;
       const written = { getFile: async () => new File(["new"], "b.py") };
-      const meta = renderer.takeSavedFile(new File(["12345"], "b.py", { lastModified: 9 }));
+      renderer.takeSavedFile(new File(["12345"], "b.py", { lastModified: 9 }));
       expect(previewEl.innerHTML).toBe(before);
-      expect(meta).toEqual({ fileName: "b.py", fileSize: 5, lineCount: 2, language: "python", updatedAtStr: "2024-01-01 12:00:00" });
+      expect(renderer.currentMeta()).toEqual({ fileName: "b.py", fileSize: 5, lineCount: 2, language: "python", updatedAtStr: "2024-01-01 12:00:00" });
       await renderer.reload(written as unknown as FileSystemFileHandle, () => true, (f) => f.text());
       expect(lines(previewEl)).toEqual(["new"]);
       renderer.destroy();
-      expect(renderer.takeSavedFile(new File(["x"], "c.py"))).toBeNull();
+      renderer.takeSavedFile(new File(["x"], "c.py"));
+      expect(renderer.currentMeta()).toBeNull();
     });
 
     it("AT-SFR-12 (INV-86) should give highlight.js HTML from highlightText (the code editor) for a bundled language, and null without highlight.js or for another language", () => {
@@ -330,12 +333,15 @@ describe("SourceFileRenderer", () => {
       const previewEl = document.createElement("div");
       const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false, vi.fn(), () => new Promise(() => {}));
       await renderer.render(new File(["a"], "a.py"), () => true, "a");
+      const viewRecolored = vi.fn();
+      renderer.setColoringListener({ viewRecolored, editorColorsChanged: vi.fn() });
       renderer.useLibrary("hljs", colorizerMock as unknown as Library);
       previewEl.innerHTML = '<div id="codeEditBody"></div>';
-      expect(renderer.recolor()).toBeNull();
+      renderer.recolor();
       expect(previewEl.innerHTML).toBe('<div id="codeEditBody"></div>');
       renderer.showText("b");
-      expect(renderer.recolor()).toBeNull(); // Why: The second showing is colored already.
+      renderer.recolor(); // Why: The second showing is colored already.
+      expect(viewRecolored).not.toHaveBeenCalled();
       expect((previewEl.querySelector("#codeViewBody") as Element).innerHTML).toContain("hljs-keyword");
     });
   });

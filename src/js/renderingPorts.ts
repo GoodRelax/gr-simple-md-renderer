@@ -102,10 +102,10 @@ export interface CodeViewMeta {
 export interface CodeDrawingPort {
   render(file: File, isCurrent: () => boolean, text: string): Promise<CodeViewMeta | null>;
   reload(fileHandle: FileSystemFileHandle | null, isCurrent: () => boolean, readText: (file: File) => Promise<string | null>): Promise<CodeViewMeta | null>;
-  showText(text: string): CodeViewMeta | null;
-  takeSavedFile(file: File): CodeViewMeta | null;
+  showText(text: string): void;
+  takeSavedFile(file: File): void;
   currentMeta(): CodeViewMeta | null;
-  recolor(): CodeViewMeta | null;
+  recolor(): void;
   stopColoring(): void;
   isWaitingForHljs(): boolean;
   missingLibraries(): string[];

@@ -307,13 +307,15 @@ describe("the drawing side", () => {
       expect([before, isCurrent()]).toEqual([true, false]);
     });
 
-    it("AT-ORC-30 should show a new text of the same file and return its line count from showText, and take over the name and the size of a written file in takeSavedFile", async () => {
+    it("AT-ORC-30 should show a new text of the same file in showText, take over the name and the size of a written file in takeSavedFile, and give both in currentMeta", async () => {
       const { drawing, lines } = withCodeView();
       await drawing.viewKind.renderCodeView(new File(["x"], "a.py"), "x");
-      expect(drawing.codeView.showText("a\nb\nc")).toMatchObject({ fileName: "a.py", lineCount: 3 });
+      drawing.codeView.showText("a\nb\nc");
+      expect(drawing.codeView.currentMeta()).toMatchObject({ fileName: "a.py", lineCount: 3 });
       expect(lines()).toEqual(["a", "b", "c"]);
       const handle = fakeFileHandle({ name: "b.py", content: ["from b"] });
-      expect(drawing.codeView.takeSavedFile(new File(["xy"], "b.py"))).toMatchObject({ fileName: "b.py", fileSize: 2, lineCount: 3 });
+      drawing.codeView.takeSavedFile(new File(["xy"], "b.py"));
+      expect(drawing.codeView.currentMeta()).toMatchObject({ fileName: "b.py", fileSize: 2, lineCount: 3 });
       await drawing.viewKind.reloadCodeView(handle as unknown as FileSystemFileHandle, (file) => file.text(), () => true);
       expect(lines()).toEqual(["from b"]);
     });

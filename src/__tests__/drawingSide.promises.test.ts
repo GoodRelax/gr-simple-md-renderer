@@ -76,10 +76,9 @@ function setup() {
     heldForRender: vi.fn((): unknown => null),
   };
   const code: Record<string, Mock> = {
-    ...fakePart("code", log, { stopColoring: undefined, useLibrary: undefined, destroy: undefined }),
+    ...fakePart("code", log, { stopColoring: undefined, useLibrary: undefined, destroy: undefined, recolor: undefined }),
     render: vi.fn().mockResolvedValue({ fileName: "a.py" }),
     reload: vi.fn().mockResolvedValue({ fileName: "a.py" }),
-    recolor: vi.fn(() => ({ fileName: "a.py" })),
     missingLibraries: vi.fn((): string[] => []),
     forgetMissingLibraries: vi.fn(),
   };
@@ -111,7 +110,7 @@ function setup() {
   const view = viewPortOf(document.createElement("div"));
   const parts = [state, markdown, mermaid, plantuml, scroll, view, code, new EventTurn(), libraries];
   const drawing = createDrawingSide(...(parts as unknown as Parameters<typeof createDrawingSide>));
-  const listener = { onModelChanged: vi.fn(), onBlockSplitFailed: vi.fn(), onDrawFailed: vi.fn(), onCodeViewRecolored: vi.fn() };
+  const listener = { onModelChanged: vi.fn(), onBlockSplitFailed: vi.fn(), onDrawFailed: vi.fn() };
   listenToDrawingSide(drawing, listener);
   const idOf = (text: string) => (drawing.body.getModel() as MarkdownBlockModel).getBlocks().find(({ raw }) => raw.trim() === text)?.id as number;
   return { drawing, log, markdown, mermaid, plantuml, code, scroll, libraries, listener, view, idOf, elementOf };
@@ -325,12 +324,12 @@ describe("AT-ORC-50 the code view (INV-81 (3), INV-21 (14-d), 5.17.3)", () => {
     expect(s.libraries.dispatch.mock.calls).toEqual([["hljs", "libraryRequested"]]);
   });
 
-  it("AT-ORC-50c should tell the listener the new information of a view that got its colors later", async () => {
+  it("AT-ORC-50c should color the code view, not the Markdown blocks, when highlight.js comes later", async () => {
     const s = setup();
     await s.drawing.viewKind.renderCodeView(codeFile(), "x = 1\n");
     s.drawing.redrawing.redrawShownWithout("hljs", null);
     await s.drawing.queue.rendered();
-    expect(s.listener.onCodeViewRecolored.mock.calls).toEqual([[{ fileName: "a.py" }]]);
+    expect(only(s.log, "code.recolor", "markdown.highlightPending")).toEqual(["code.recolor"]);
   });
 });
 

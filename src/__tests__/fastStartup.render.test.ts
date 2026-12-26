@@ -23,7 +23,7 @@ import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
-import { createDrawingSide, listenToDrawingSide } from "../js/drawingSide.ts";
+import { createDrawingSide } from "../js/drawingSide.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { CONFIG } from "../js/config.ts";
 import { deferred } from "./helpers/fakeFs.ts";
@@ -570,7 +570,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     try {
       const { preview, libraries, drawing, sourceFileRenderer } = stack();
       const recolored: CodeViewMeta[] = [];
-      listenToDrawingSide(drawing, { onModelChanged() {}, onBlockSplitFailed() {}, onDrawFailed() {}, onCodeViewRecolored: (m) => recolored.push(m) });
+      sourceFileRenderer.setColoringListener({ viewRecolored: (m) => recolored.push(m), editorColorsChanged() {} });
       const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
       const rendering = drawing.viewKind.renderCodeView(file, "const a = 1;\n");
       await vi.advanceTimersByTimeAsync(CONFIG.codeView.highlightWaitMs);
@@ -583,7 +583,6 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
       expect(preview.querySelector(".hljs-keyword")).not.toBeNull();
       expect(recolored).toHaveLength(1);
       expect(recolored[0].language).not.toBe("plaintext");
-      void sourceFileRenderer;
     } finally {
       vi.useRealTimers();
     }

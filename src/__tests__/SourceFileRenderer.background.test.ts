@@ -136,6 +136,8 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(isColored()).toBe(false);
     expect(preview.textContent).toContain("const a = 1;");
     expect(toasts()).toEqual([C.colorTooSlowMsg]);
+    renderer.recolor(); // Why: highlight.js can come late, and nothing waits for the colors any more.
+    expect(workers).toHaveLength(1);
     renderer.showText(LONG + "b");
     expect(workers).toHaveLength(1);
     expect(renderer.isColoringOff(LONG, "javascript")).toBe(true);
@@ -188,7 +190,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
 
     preview.innerHTML = ofDocument;
     renderer.useLibrary("hljs", new HljsColorizer() as unknown as Parameters<typeof renderer.useLibrary>[1]);
-    expect(renderer.recolor()).toBeNull();
+    renderer.recolor();
     expect(preview.innerHTML).toBe(ofDocument);
   });
 
@@ -223,7 +225,8 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
       const rendering = renderer.render(fileOf("a.js"), () => true, SHORT);
       await vi.advanceTimersByTimeAsync(1);
       const lineCount = SHORT.split("\n").length;
-      expect(renderer.takeSavedFile(saved(name))).toMatchObject({ fileName: name, fileSize: 5, lineCount });
+      renderer.takeSavedFile(saved(name));
+      expect(renderer.currentMeta()).toMatchObject({ fileName: name, fileSize: 5, lineCount });
       arrive(new HljsColorizer());
       expect(await rendering).toMatchObject({ fileName: name, fileSize: 5, lineCount, language });
     });
@@ -250,12 +253,14 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
 
     it("AT-SFR-33d should tell the new name when highlight.js comes after the view", async () => {
       const renderer = new SourceFileRenderer(CONFIG, preview, null, true, showToast, () => new Promise(() => {}));
+      renderer.setColoringListener({ viewRecolored: (m) => recolored.push(m), editorColorsChanged() {} });
       const rendering = renderer.render(fileOf("a.js"), () => true, SHORT);
       await vi.advanceTimersByTimeAsync(C.highlightWaitMs);
       await rendering;
       renderer.takeSavedFile(saved("b.js"));
       renderer.useLibrary("hljs", new HljsColorizer());
-      expect(renderer.recolor()?.fileName).toBe("b.js");
+      renderer.recolor();
+      expect(recolored.map((meta) => meta.fileName)).toEqual(["b.js"]);
     });
   });
 

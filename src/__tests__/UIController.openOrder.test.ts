@@ -480,7 +480,9 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
         await library.promise;
         // Why: Nothing waits between the library and the drawing, so the last Reload draws before the one before it ends.
         if (text === failing) throw new Error("mistake in the program");
-        return isCurrent() ? { ...(app.sourceFileRenderer.showText(text) as CodeViewMeta), fileName: file.name } : null;
+        if (!isCurrent()) return null;
+        app.sourceFileRenderer.showText(text);
+        return { ...(app.sourceFileRenderer.currentMeta() as CodeViewMeta), fileName: file.name };
       });
       return {
         handle,

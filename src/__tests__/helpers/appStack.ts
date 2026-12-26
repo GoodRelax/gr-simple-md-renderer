@@ -152,24 +152,29 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
       .join("")}</div>`;
   };
   let shownFile: File | null = null; // Why: Reload reads the shown file again.
+  let shownMeta: CodeViewMeta = meta;
   const sourceFileRenderer = {
     render: vi.fn(async (file: File, _isCurrent: () => boolean, text: string) => {
       shownFile = file;
+      shownMeta = meta;
       if (codeEditor) drawCode(text);
       return meta;
     }),
     // Why: SourceFileRenderer.reload lets readText run the caller's checks and questions (INV-21 (2)-(4)), and null stops the reload.
     reload: vi.fn(async (_handle: FileSystemFileHandle | null, _isCurrent: () => boolean, readText: (file: File) => Promise<string | null>) => {
       if (shownFile && (await readText(shownFile)) === null) return null;
+      shownMeta = meta;
       return meta;
     }),
     destroy: vi.fn(),
-    showText: vi.fn((text: string): CodeViewMeta => {
+    showText: vi.fn((text: string) => {
       if (codeEditor) drawCode(text);
-      return codeEditor ? { ...meta, lineCount: text.split("\n").length } : meta;
+      shownMeta = codeEditor ? { ...meta, lineCount: text.split("\n").length } : meta;
     }),
-    takeSavedFile: vi.fn((file: File) => ({ ...meta, fileName: file.name, fileSize: file.size })),
-    currentMeta: vi.fn(() => meta),
+    takeSavedFile: vi.fn((file: File) => {
+      shownMeta = { ...meta, fileName: file.name, fileSize: file.size };
+    }),
+    currentMeta: vi.fn(() => shownMeta),
   };
   const state = new ApplicationState();
   const turn = new EventTurn();

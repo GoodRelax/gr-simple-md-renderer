@@ -5,7 +5,7 @@ import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type RenderDocument from "./RenderDocument.ts";
 import type RenderQueue from "./RenderQueue.ts";
 import type SwitchViewKind from "./SwitchViewKind.ts";
-import type { CodeDrawingPort, CodeViewMeta, LibraryHost, LibraryPort, MarkdownDrawingPort, MermaidDrawingPort, OpaqueLibrary, PlantUmlDrawingPort, PlantUmlStepInput } from "../renderingPorts.ts";
+import type { CodeDrawingPort, LibraryHost, LibraryPort, MarkdownDrawingPort, MermaidDrawingPort, OpaqueLibrary, PlantUmlDrawingPort, PlantUmlStepInput } from "../renderingPorts.ts";
 
 /** Summary: The step shall be "full" or "partial" inside a render, which puts the view back by itself, and "loaded" from the render queue. */
 type RedrawStep = "full" | "partial" | "loaded";
@@ -19,9 +19,6 @@ type LibraryUse = {
   redraw: (step: RedrawStep) => Promise<boolean>;
   showFailure?: () => void;
 };
-
-/** Summary: The type shall hold who is told that the code view got its colors later. */
-export type RecolorListener = { onCodeViewRecolored?: (metadata: CodeViewMeta) => void };
 
 /** Summary: The type shall hold the outer parts that use a library or tell of one. */
 type LibraryPorts = {
@@ -52,7 +49,6 @@ export default class RedrawWithLibraries implements LibraryHost {
   declare _diagrams: DrawDiagrams;
   declare _rendering: RenderDocument;
   declare _viewKind: SwitchViewKind;
-  declare _listener: RecolorListener | null;
   declare _libraryUses: Map<string, LibraryUse>;
 
   /** @purity non-pure */
@@ -68,7 +64,6 @@ export default class RedrawWithLibraries implements LibraryHost {
     this._diagrams = parts.diagrams;
     this._rendering = parts.rendering;
     this._viewKind = parts.viewKind;
-    this._listener = null;
     this._libraryUses = new Map(Object.entries(this._createLibraryUses()));
   }
 
@@ -84,11 +79,6 @@ export default class RedrawWithLibraries implements LibraryHost {
   }
 
   // Section: non-pure
-
-  /** @purity non-pure */
-  setListener(listener: RecolorListener | null) {
-    this._listener = listener;
-  }
 
   /**
    * Spec: 11-g.
@@ -239,12 +229,8 @@ export default class RedrawWithLibraries implements LibraryHost {
    * @purity non-pure
    */
   async _colorPlainCode(): Promise<boolean> {
-    if (this._viewKind.isCodeViewActive()) {
-      const metadata = this.sourceFileRenderer.recolor();
-      if (metadata) this._listener?.onCodeViewRecolored?.(metadata);
-    } else if (this._rendering.getRenderedModel()) {
-      this.markdownRenderer.highlightPending();
-    }
+    if (this._viewKind.isCodeViewActive()) this.sourceFileRenderer.recolor();
+    else if (this._rendering.getRenderedModel()) this.markdownRenderer.highlightPending();
     return false;
   }
 

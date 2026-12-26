@@ -339,32 +339,28 @@ export default class SourceFileRenderer implements CodeDrawingPort {
 
   /**
    * Spec: SC-27.
-   * Summary: The method shall keep the file name, size and date, and let the line count follow.
+   * Summary: While a code file is shown, the method shall draw another text of it, keep its name, size and date, and let the line count follow (currentMeta).
    * @param text - LF text
-   * @returns null when no file is shown
    * @purity non-pure
    */
-  showText(text: string): CodeViewMeta | null {
-    if (!this._file) return null;
+  showText(text: string) {
+    if (!this._file) return;
     const scrollTop = window.scrollY;
-    const metadata = this._show(text, this._file);
+    this._show(text, this._file);
     window.scrollTo(0, scrollTop);
-    return metadata;
   }
 
   /**
    * Spec: INV-90.
-   * Summary: The method shall take the written file in the place of the file shown, also for what still waits for its colors.
+   * Summary: While a code file is shown, the method shall take the written file in its place, also for what still waits for its colors (currentMeta follows).
    * @param file - name, size and lastModified of the written file
-   * @returns null when no file is shown
    * @purity non-pure
    */
-  takeSavedFile(file: File): CodeViewMeta | null {
-    if (!this._file) return null;
+  takeSavedFile(file: File) {
+    if (!this._file) return;
     this._file = file;
     this._fileName = file.name;
     this._meta = { ...(this._meta as CodeViewMeta), fileName: file.name, fileSize: file.size, updatedAtStr: formatDateTime(file.lastModified) };
-    return this._meta;
   }
 
   /**
@@ -414,25 +410,26 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   }
 
   /**
-   * Summary: The method shall return null when there is nothing to color.
+   * Spec: INV-81 (3).
+   * Summary: The method shall draw the code shown plain again in its colors and tell the listener (viewRecolored), and tell nothing when it drew nothing.
    * @purity non-pure
    */
-  recolor(): CodeViewMeta | null {
+  recolor() {
     // Spec: SC-27.
     // Why: While the editor takes the view's place nothing is colored here, because the view is drawn again, colored, when edit mode ends.
     const shown = this._shown;
     const canColorView = shown && this._colorizer && this._previewEl.querySelector(":scope > #codeViewBody");
-    if (!canColorView) return null;
+    if (!canColorView) return;
     const { text } = shown;
     const language = this._backgroundLanguage(text, this._fileName);
     if (language !== null && this._storedColorHtml(text, language) === null) {
       this._startColoring(text, language);
-      return null;
+      return;
     }
     const scrollTop = window.scrollY;
     const metadata = this._show(text, this._file as File);
     window.scrollTo(0, scrollTop);
-    return metadata;
+    this._listener?.viewRecolored(metadata);
   }
 
   /**
@@ -606,9 +603,9 @@ export default class SourceFileRenderer implements CodeDrawingPort {
       if (this._isSlowToEdit(language)) this._tellColorsOffInEditor();
       this._listener?.editorColorsChanged(text);
     } else if (this._shown?.text === text) {
-      const metadata = outcome.kind === "done" ? this.recolor() : null;
-      if (metadata) this._listener?.viewRecolored(metadata);
-      else this._shown = null;
+      const plain = this._shown;
+      if (outcome.kind === "done") this.recolor();
+      if (this._shown === plain) this._shown = null; // Why: Nothing was drawn, so the code stays plain and nothing is awaited any more.
     }
   }
 

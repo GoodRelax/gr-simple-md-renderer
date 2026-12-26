@@ -14,7 +14,6 @@ import SwitchViewKind from "./classes/SwitchViewKind.ts";
 import type ApplicationState from "./classes/ApplicationState.ts";
 import type { TextChangeListener } from "./classes/EditMarkdownBody.ts";
 import type EventTurn from "./classes/EventTurn.ts";
-import type { RecolorListener } from "./classes/RedrawWithLibraries.ts";
 import type { DrawingListener } from "./classes/RenderDocument.ts";
 import type { CodeDrawingPort, LibraryPort, MarkdownDrawingPort, MermaidDrawingPort, PlantUmlDrawingPort, ScrollPort, ViewPort } from "./renderingPorts.ts";
 
@@ -34,7 +33,7 @@ export type DrawingSide = {
 };
 
 /** Summary: The type shall hold who is told what happens to the document and its drawing. */
-export type DrawingSideListener = TextChangeListener & DrawingListener & RecolorListener;
+export type DrawingSideListener = TextChangeListener & DrawingListener;
 
 /**
  * Spec: 3.1, 3.2.
@@ -68,11 +67,10 @@ export function createDrawingSide(
 
 /**
  * Spec: 5.14.3, INV-121.
- * Summary: The function shall make one listener hear of each change of the text, of a drawing that failed and of a code view that got its colors later.
+ * Summary: The function shall make one listener hear of each change of the text and of a drawing that failed.
  * @purity non-pure
  */
-export function listenToDrawingSide({ editing, rendering, redrawing }: Pick<DrawingSide, "editing" | "rendering" | "redrawing">, listener: DrawingSideListener | null) {
+export function listenToDrawingSide({ editing, rendering }: Pick<DrawingSide, "editing" | "rendering">, listener: DrawingSideListener | null) {
   editing.setListener(listener);
   rendering.setListener(listener);
-  redrawing.setListener(listener);
 }

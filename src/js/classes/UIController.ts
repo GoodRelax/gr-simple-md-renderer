@@ -904,14 +904,16 @@ export default class UIController {
       confirmOverwrite: (facts: Parameters<DocumentSaving["confirmOverwrite"]>[0]) => this.saving.confirmOverwrite(facts), // Spec: INV-111
       /** @purity non-pure */
       codeFileSaved: this.turn.entry((file: File) => {
-        const metadata = this.drawing.codeView.takeSavedFile(file);
-        if (metadata) this.chrome.showCodeFileInfo(metadata);
+        this.drawing.codeView.takeSavedFile(file);
+        this._followCodeFileInfo();
         this.unsavedMark.askMark();
       }),
       /** @purity non-pure */
       codeLanguageChanged: this.turn.entry((isViewShown: boolean) => {
-        const metadata = isViewShown ? this.drawing.codeView.showText(this.codeEdit.shownText()) : null;
-        if (metadata) this.chrome.showCodeFileInfo(metadata);
+        if (isViewShown) {
+          this.drawing.codeView.showText(this.codeEdit.shownText());
+          this._followCodeFileInfo();
+        }
         this.chrome.updateCodeTools("code");
         this.documentFind?.refresh(); // Why: the new language wrote the view or the editor's layer again, without the current match's mark (INV-80 (3)).
       }),
@@ -921,8 +923,8 @@ export default class UIController {
       codeEditModeChanged: this.turn.entry((isEditing: boolean) => this._codeEditModeChanged(isEditing)),
       /** @purity non-pure */
       showCodeText: this.turn.entry((text: string, isEdited: boolean) => {
-        const metadata = this.drawing.codeView.showText(text);
-        if (metadata && isEdited) this.chrome.showCodeFileInfo(metadata);
+        this.drawing.codeView.showText(text);
+        if (isEdited) this._followCodeFileInfo();
         this._codeTextSettled();
       }),
       // Spec: INV-51.
@@ -930,6 +932,16 @@ export default class UIController {
       codeTextChanged: this.turn.entry(() => this.unsavedMark.askMark({ deferButtonStates: true, isCodeTyping: true })),
       codeTextSettled: this.turn.entry(() => this._codeTextSettled()),
     };
+  }
+
+  /**
+   * Spec: SC-27, INV-90.
+   * Summary: The method shall write the file info (#fileInfo) as the code view has it now, and leave it when no code file is shown.
+   * @purity non-pure
+   */
+  _followCodeFileInfo() {
+    const metadata = this.drawing.codeView.currentMeta();
+    if (metadata) this.chrome.showCodeFileInfo(metadata);
   }
 
   /**
