@@ -20,6 +20,10 @@ const RARE_SCRIPTS = [
   "Warang_Citi", "Yezidi",
 ];
 
+/** Why: Chromium looks for a font of these scripts more than once. */
+const SLOWEST_SCRIPTS = ["Chakma", "Sora_Sompeng"];
+const SLOWEST_COUNT = 3;
+
 /**
  * Summary: The list shall hold the ranges of Unicode that people write with today in most countries, with signs and emoji.
  * Why: They are the first blocks of the scripts that Unicode recommends for names (UAX #31, table 5), with Canadian syllables and Yi. The blocks that such a script got later (U+11FC0 for Tamil) are not here, because many computers have no font for them, and three signs are not for the same reason.
@@ -80,17 +84,19 @@ const partsOf = (scripts: readonly string[], length: string) => scripts.map((scr
 /** @purity pure */
 const othersThan = (ranges: readonly string[]) => `[^${NO_LETTER}${ranges.join("")}]`;
 // Why: A part ends after 10 letters, so that a script of which a computer has only some letters cannot stop the page.
-const RARE_PARTS = new RegExp(`${partsOf(RARE_SCRIPTS, "{1,10}")}|${othersThan(ORDINARY_RANGES)}`, "gu");
+const PART_LENGTH = "{1,10}";
+const RARE_PARTS = new RegExp(`${partsOf(RARE_SCRIPTS, PART_LENGTH)}|${othersThan(ORDINARY_RANGES)}`, "gu");
+const SLOWEST_PARTS = new RegExp(partsOf(SLOWEST_SCRIPTS, PART_LENGTH), "gu");
 const SLOW_PARTS = new RegExp(`${partsOf(PARTED_SCRIPTS, "+")}|${othersThan(QUICK_RANGES)}`, "gu");
 
 /** @purity pure */
 const countOf = (parts: RegExp, text: string) => text.match(parts)?.length ?? 0;
 
 /**
- * Summary: The function shall return the number of parts of a text for which a browser may look through all fonts.
+ * Summary: The function shall return the number of parts of a text for which a browser may look through all fonts, with those of SLOWEST_SCRIPTS three times.
  * @purity pure
  */
-export const rareParts = (text: string) => countOf(RARE_PARTS, text);
+export const rareParts = (text: string) => countOf(RARE_PARTS, text) + (SLOWEST_COUNT - 1) * countOf(SLOWEST_PARTS, text);
 
 /**
  * Summary: The function shall return the number of parts of a text that take a font of their own.

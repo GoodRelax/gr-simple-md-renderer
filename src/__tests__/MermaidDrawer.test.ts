@@ -356,14 +356,16 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     expect([widthOf("16em", { "font-size": "70px" }), widthOf("17em", { "font-size": "10px" })]).toEqual(["1000", "17em"]);
   });
 
-  it("AT-MMF-51 (5.28) should refuse a diagram of many parts in rare scripts, and draw one of ordinary letters, of a few rare parts or of 100 boxes with a word in a rare script", () => {
+  it("AT-MMF-51 (5.28) should refuse a diagram of many parts in rare scripts, and draw one of ordinary letters, of a few rare parts, of 100 boxes with a word in a rare script or of as many words in a slowest one as before", () => {
     const lines = (letters: string) => `flowchart LR\n a -->|"${letters}"| ${many(100, (i) => `b${i}`, " & ")}`;
     const [balinese, chakma, ordinary] = ["\u1b05", "\u{11103}", "\u0e01\u0634\u5b57\u05d0\u0905"];
     for (const letters of [(balinese + chakma).repeat(15), balinese.repeat(30)]) expect(() => real.renderSync(lines(letters), DRAWING_OPTIONS)).toThrow(TOO_MUCH_TEXT);
     const { tree } = treeWriter();
     resetSpent();
     expect(() => tree.appendText(tree.append(tree.root, "text"), (balinese + chakma).repeat(160))).toThrow(TOO_MUCH_TEXT);
-    for (const source of [lines(ordinary.repeat(6)), `flowchart LR\n a["${balinese.repeat(50)}"] --> b["${chakma.repeat(20)}"]`, `flowchart LR\n${many(100, (i) => ` a${i}["${balinese.repeat(5)}"]`, "\n")}`]) expect(real.renderSync(source, DRAWING_OPTIONS).svg).toContain("<svg");
+    const [word, words] = [chakma.repeat(5), many(5, () => chakma.repeat(5), " ")];
+    const slowest = [`flowchart LR\n${many(29, (i) => ` a${i}["${word}"]`, "\n")}`, `flowchart LR\n a["${words}"]\n b["${words}"]`, `sequenceDiagram\n${many(9, () => ` A->>B: ${word} ${word}`, "\n")}`];
+    for (const source of [...slowest, lines(ordinary.repeat(6)), `flowchart LR\n a["${balinese.repeat(50)}"] --> b["${chakma.repeat(20)}"]`, `flowchart LR\n${many(100, (i) => ` a${i}["${balinese.repeat(5)}"]`, "\n")}`]) expect(real.renderSync(source, DRAWING_OPTIONS).svg).toContain("<svg");
   });
 
   it("AT-MMF-63 (5.28) should write the opacity of a line wider than 20 px as one of its line and one of its filling, and keep that of a thinner one", () => {

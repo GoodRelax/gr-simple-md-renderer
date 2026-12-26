@@ -30,13 +30,15 @@ describe("AT-RSC rare parts in the text of a diagram (5.28.2 (2), INV-135 (2))",
     ["an old script, and one of which a computer has some letters only", "\u{10300}\u{10301}\u{10d00}\u{10d01}", 4],
     ["two scripts", "\u1b05\uaa00\u1b05", 3],
     ["two scripts of one block", "\u1720\u1740\u1720\u1740", 4],
-    ["two other scripts of one block", "\u{11083}\u{110d0}", 2],
+    ["two other scripts of one block, one of them a slowest one", "\u{11083}\u{110d0}", 4],
     ["the later blocks of Tamil and Sinhala", "\u{11fc0}\u{111e1}", 2],
     ["the later blocks of Latin, Cyrillic, Ethiopic, Georgian, Canadian syllables and Devanagari", "\u{1df00}\u{1e030}\u{1e7e0}\u1c90\u{11ab0}\u{11b00}", 6],
     ["signs of old scripts between ordinary letters", "a\u{10100}a\u1735a\u1cd3a\ua830a\u{1ec71}a\ufe2e", 6],
     ["three signs that few fonts have", "a\u24ffa\ufe47a\ufe48", 3],
     ["a rare letter beside one for private use", "\ue000\u1b05", 1],
     ["the words of sentences in Cherokee and Javanese", "\u13e3\u13b3\u13a9 \u13a0\u13a1 \ua9a7\ua9a4\ua9ad \ua9a4\ua9a4", 2],
+    ["the two slowest scripts, three times each", "\u{11103}\u{11104} \u{11105}a\u{110d0}\u{110d1}", 6],
+    ["a slowest script of 11 letters, beside another one", `${"\u{11103}".repeat(11)}\u1b05`, 7],
   ])("AT-RSC-02 should count the parts of %s", (_name, text, count) => {
     expect(rareParts(text)).toBe(count);
   });
