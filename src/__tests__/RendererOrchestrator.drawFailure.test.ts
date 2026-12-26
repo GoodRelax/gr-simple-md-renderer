@@ -57,7 +57,7 @@ describe("a change whose drawing fails (INV-121)", () => {
       throw new RangeError("drawing refused");
     });
     await s.orchestrator.commitBlock(first, "First changed.");
-    expect(consoleError.mock.calls[0]).toEqual([`Drawing a change of render generation ${s.orchestrator._generation} at block ${firstId()} failed:`, "RangeError"]);
+    expect(consoleError.mock.calls[0]).toEqual([`Drawing a change of render generation ${s.orchestrator.markdownBody.getGeneration()} at block ${firstId()} failed:`, "RangeError"]);
   });
 
   it("AT-ORC-33 should draw every block again once on an insert, so that the new block shows, and say nothing", async () => {
@@ -77,7 +77,7 @@ describe("a change whose drawing fails (INV-121)", () => {
     const rendering = s.orchestrator.commitBlock(firstId(), "First changed.");
     if (when === "before") s.orchestrator.retargetPendingAnchor(last);
     await rendering;
-    expect(consoleError.mock.calls[0]).toEqual([`Drawing a change of render generation ${s.orchestrator._generation} at block ${firstId()} failed:`, "RangeError"]);
+    expect(consoleError.mock.calls[0]).toEqual([`Drawing a change of render generation ${s.orchestrator.markdownBody.getGeneration()} at block ${firstId()} failed:`, "RangeError"]);
   });
 
   it.each([

@@ -163,7 +163,7 @@ describe("AT-ORC-46 the place that waits for a drawing (INV-46)", () => {
     s.markdown.isStale.mockReturnValue(true);
     s.orchestrator.holdBlock(last);
     s.orchestrator.releaseBlock();
-    await s.orchestrator._renderQueue;
+    await s.orchestrator.rendered();
     expect([s.markdown.replaceBlocks.mock.calls.length, s.scroll.restoreAnchor.mock.calls]).toEqual([2, []]);
   });
 
@@ -226,7 +226,7 @@ describe("AT-ORC-48 a text taken into the body before the rest of its change (11
   it("AT-ORC-48b should do the rest on finishTakenBody() when no commit came: the record, the notice and the drawing", async () => {
     const { s } = await taken();
     s.orchestrator.finishTakenBody();
-    await s.orchestrator._renderQueue;
+    await s.orchestrator.rendered();
     expect([s.listener.onModelChanged.mock.calls.length, s.markdown.replaceBlocks.mock.calls.length]).toEqual([1, 1]);
     await s.orchestrator.undoLastCommit();
     expect(s.orchestrator.getBody()).toBe(BODY);
@@ -326,7 +326,7 @@ describe("AT-ORC-50 the code view (INV-81 (3), INV-21 (14-d), 5.17.3)", () => {
     const s = setup();
     await s.orchestrator.renderCodeView(codeFile(), "x = 1\n");
     s.orchestrator.redrawShownWithout("hljs", null);
-    await s.orchestrator._renderQueue;
+    await s.orchestrator.rendered();
     expect(s.listener.onCodeViewRecolored.mock.calls).toEqual([[{ fileName: "a.py" }]]);
   });
 });
@@ -345,7 +345,7 @@ describe("AT-ORC-51 a library that comes later (11-g, INV-23, INV-81)", () => {
     const open = s.idOf("B");
     s.orchestrator.holdBlock(open);
     s.orchestrator.redrawShownWithout("katex", null);
-    await s.orchestrator._renderQueue;
+    await s.orchestrator.rendered();
     expect(s.markdown.replaceBlocks.mock.lastCall?.[2]).toBe(open);
     const [, input] = s.libraries.dispatchPage.mock.lastCall as unknown as [string, { mode: string; keepRender: unknown }];
     expect([input.mode, input.keepRender]).toEqual(["consent", kept]);
@@ -355,7 +355,7 @@ describe("AT-ORC-51 a library that comes later (11-g, INV-23, INV-81)", () => {
     const s = await loaded();
     const drawNear = vi.spyOn(s.orchestrator, "drawNearDiagrams").mockImplementation(() => s.log.push("near"));
     s.orchestrator.redrawShownWithout("mermaid", null);
-    await s.orchestrator._renderQueue;
+    await s.orchestrator.rendered();
     expect(only(s.log, "mermaid.renderLoading", "near")).toEqual(["mermaid.renderLoading", "near"]);
     expect(drawNear).toHaveBeenCalledTimes(1);
   });
@@ -364,7 +364,7 @@ describe("AT-ORC-51 a library that comes later (11-g, INV-23, INV-81)", () => {
     const s = await loaded();
     s.orchestrator.clear();
     for (const name of ["katex", "mermaid", "hljs"]) s.orchestrator.redrawShownWithout(name, null);
-    await s.orchestrator._renderQueue;
+    await s.orchestrator.rendered();
     expect(only(s.log, "markdown.replaceBlocks", "mermaid.renderLoading", "markdown.highlightPending")).toEqual([]);
   });
 
@@ -397,7 +397,7 @@ describe("AT-ORC-52 the PlantUML boxes that wait (11-g, INV-23)", () => {
     drawing.resolve();
     await vi.waitFor(() => expect(s.log.at(-1)).toBe("waitingPlantUmlAnswered"));
     answer.resolve(false);
-    await s.orchestrator._renderQueue;
+    await s.orchestrator.rendered();
   });
 
   it("AT-ORC-52b should tell the page of each closed editor, and turn the boxes it kept aside into [Render] boxes", async () => {
@@ -413,7 +413,7 @@ describe("AT-ORC-52 the PlantUML boxes that wait (11-g, INV-23)", () => {
     s.markdown.isStale.mockReturnValue(true);
     s.orchestrator.holdBlock(s.idOf("A"));
     s.orchestrator.releaseBlock();
-    await s.orchestrator._renderQueue;
+    await s.orchestrator.rendered();
     expect(s.markdown.replaceBlocks).toHaveBeenCalledTimes(1);
   });
 });

@@ -475,6 +475,8 @@
 
 **改訂:** 2026-12-26 — **テーマを替える use case `ChangeTheme` と、閲覧の種類の表 `viewKindTransitions.ts` を、`RendererOrchestrator` から分ける (1.4・3.1・3.2・11-i・11-m の改め。指摘の台帳の RVF-113)。** 動きは変えない。表と文は同じで、置く所だけが変わった。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-26 — **本文と元に戻す記録を持つ `MarkdownBody` と、描画の列 `RenderQueue` を、`RendererOrchestrator` から分ける (1.4・3.1・3.2・5.14.11 の改め。指摘の台帳の RVF-113)。** 動きは変えない。文書を替える段の代入は `MarkdownBody.takeDocument` だけになり、描画を待つ位置は、世代 (generation) を持つので、古い文書の物は無い物として読む。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -850,6 +852,8 @@ gr-simple-md-renderer/
 │   │       ├── HljsColorizer.ts      # the only caller of highlight.js, in its data block (5.16.7)
 │   │       ├── SmoothScrollEngine.ts
 │   │       ├── RendererOrchestrator.ts
+│   │       ├── MarkdownBody.ts       # the text of now with its block model, and the undo and redo records (INV-47, INV-48)
+│   │       ├── RenderQueue.ts        # runs the drawings one after the other (INV-47)
 │   │       ├── ChangeTheme.ts        # changes the theme of the page (11-m)
 │   │       ├── LibraryLoader.ts
 │   │       ├── ModalController.ts
@@ -1664,6 +1668,8 @@ graph TB
             BLOCKCLIPBOARD["BlockClipboard<br/>(The clipboard of the blocks)"]:::framework
             VIEWMODECHROME["ViewModeChrome<br/>(What surrounds the document)"]:::framework
             ORCH["RendererOrchestrator<br/>(Coordination)"]:::usecase
+            MARKDOWNBODY["MarkdownBody<br/>(The text of now, undo and redo)"]:::entity
+            RENDERQUEUE["RenderQueue<br/>(One drawing after the other)"]:::entity
             CHANGETHEME["ChangeTheme<br/>(Changes the theme, 11-m)"]:::usecase
             STATE["ApplicationState<br/>(Theme + Text)"]:::entity
             MD["MarkdownRenderer<br/>(Markdown to clean HTML)"]:::adapter
@@ -1814,7 +1820,10 @@ graph TB
     BLOCKEDIT -->|"marks layer (INV-70)"| MARKS
     BLOCKEDIT -->|"owns the block range (INV-74)"| RANGE
     PALETTE -->|"invokes commands"| UI
-    ORCH -->|"owns"| BLOCKMODEL
+    ORCH -->|"changes the text of"| MARKDOWNBODY
+    ORCH -->|"queues the drawings in"| RENDERQUEUE
+    MARKDOWNBODY -->|"owns"| BLOCKMODEL
+    RENDERQUEUE -->|"reads the generation from"| MARKDOWNBODY
     ORCH -->|"changes the theme with"| CHANGETHEME
     CHANGETHEME -->|"shows the theme through"| DRAWPORTS
     ORCH -->|"notifies through"| PORTS
@@ -3407,14 +3416,16 @@ classDiagram
 | `EventTurn` | Entity | 1 回の操作で起きる仕事を、1 本の列で順に動かす | SC-22, SC-23 |
 | `InlineRuns` | Entity | 書式の並びを原文と行き来させる | INV-67, INV-72 |
 | `MarkdownBlockModel` | Entity | 本文とブロックの対応を持つ | INV-41 |
+| `MarkdownBody` | Entity | 今の Markdown の本文と、元に戻す記録を持つ | INV-47, INV-48, INV-55 |
 | `MarkdownTable` | Entity | 表を解析し、整える | INV-61 |
 | `MarkdownTextOps` | Entity | 原文の文字列に書式の操作を当てる | INV-52 |
+| `RenderQueue` | Entity | 描画の仕事を、1 本の列で順に動かす | INV-47, INV-121 |
 | `HoldMarkdownDocument` | Use Case | 今の Markdown の文書のセッションと保存先を持つ | INV-55 |
 | `SaveMarkdownDocument` | Use Case | Markdown の文書の保存を、押下から結果を文書へ入れる所まで進める | INV-24, INV-33, INV-54 |
 | `DocumentLocation` | Use Case | 保存先を表す値を持つ | INV-55 |
 | `CheckFileChange` | Use Case | ファイルが基準から変わったかを答える | INV-111 |
 | `ChangeTheme` | Use Case | テーマを替える | 11-m |
-| `RendererOrchestrator` | Use Case | 描画の順と、今のモデルを持つ | SC-01, INV-47 |
+| `RendererOrchestrator` | Use Case | 描画の順と、本文の変え方を持つ | SC-01, INV-47 |
 | `RunOneSave` | Use Case | 保存を、同時に 1 つだけ進める | INV-54, 11-e |
 | `WriteDocumentFile` | Use Case | 文書の中身を、文書のファイル・選んだファイル・ダウンロードのどれかへ書く | INV-33, INV-111 |
 | `BackgroundTask` | Adapter | Worker の仕事 1 つを動かし、時間で止める | SC-38 |
@@ -9671,7 +9682,7 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 文書を替えるどの道も、`DocumentChange.changeDocument` の同じ 3 つの段を通る。
 
 1. **用意 (`prepare`):** システムは、失敗し得る物 (セッションと保存先、モデル、コードの文書と履歴、配色) を全部ここで作る。システムは、この段では何も変えない。
-2. **取り替え (`_takeDocument`):** システムは、本文・セッション・保存先・コードの文書を、`RendererOrchestrator`・`HoldMarkdownDocument`・`CodeEditController` の `takeDocument` で続けて替える。3 つとも代入だけを行い、何も呼ばないので、間で例外は起きない (試験 AT-STA-27 がコードの形を見る)。
+2. **取り替え (`_takeDocument`):** システムは、本文・セッション・保存先・コードの文書を、`RendererOrchestrator`・`HoldMarkdownDocument`・`CodeEditController` の `takeDocument` で続けて替える。`RendererOrchestrator` は、`MarkdownBody` の `takeDocument` に渡すだけで、ほかの事をしない。`MarkdownBody` と残りの 2 つは代入だけを行い、何も呼ばないので、間で例外は起きない (試験 AT-STA-27 がコードの形を見る)。
 3. **片付けと描画 (`leave`・`show`):** システムは、前の文書の編集欄とパレットを閉じ、`#editor`、描画、未保存の印、ビュー、キーヒントを新しい文書に合わせる。もしそのうちの 1 つが例外を投げた場合、システムは、コンソールに 1 行を書き、残りを行う。
 
 | 出来事 | 段 1 で例外が起きた時の文書と画面 | 知らせ |
@@ -10230,7 +10241,7 @@ should の形を選ぶ理由:
   - (2) 図の描画かコピーが失敗したとき、`MermaidRenderer`・`PlantUMLRenderer`・`DiagramCopyController` は、図の場所を行に書くこと。
   - (3) ブロックか表のセルの解析が失敗したとき、`MarkdownRenderer` は、ブロックの ID を行に書くこと。
   - (4) 色付けが失敗したとき、`MarkdownRenderer` は、コードブロックの場所を行に書くこと。
-  - (5) 描画の列の仕事が失敗したとき、`RendererOrchestrator` は、仕事を頼んだ時の描画の世代 (`_generation`。行では render generation) を行に書くこと。
+  - (5) 描画の列の仕事が失敗したとき、`RenderQueue` は、仕事を頼んだ時の描画の世代 (`MarkdownBody` の `_generation`。行では render generation) を行に書くこと。
   - (6) 変更の描画が失敗したとき、`RendererOrchestrator` は、変更を頼んだ時の、変更の基準のブロックの ID を行に書くこと (無ければ 0)。
   - (7) 保存が失敗したとき、`SaveMarkdownDocument` は文書の ID (`documentId`) を、`CodeEditController` はコードの文書の番号 (`_generation`。行では code document) を行に書くこと。
   - (8) コードビューが highlight.js を待つ間に失敗したとき、`SourceFileRenderer` は、ライブラリの名を行に書くこと。

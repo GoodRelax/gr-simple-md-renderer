@@ -64,11 +64,13 @@ import InlineRuns from "../js/classes/InlineRuns.ts";
 import InvisibleCharOverlay from "../js/classes/InvisibleCharOverlay.ts";
 import KeyboardShortcuts from "../js/classes/KeyboardShortcuts.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
+import MarkdownBody from "../js/classes/MarkdownBody.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownTable from "../js/classes/MarkdownTable.ts";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
 import PaletteCommands from "../js/classes/PaletteCommands.ts";
 import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import RenderQueue from "../js/classes/RenderQueue.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import SaveMarkdownDocument from "../js/classes/SaveMarkdownDocument.ts";
 import WriteDocumentFile from "../js/classes/WriteDocumentFile.ts";
@@ -97,8 +99,8 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   ApplicationState, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ChangeTheme, ClipboardLink, CodeDocument, CodeEditController,
   CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, EditPalette, EventDispatcher,
-  EventTurn, InlineRuns, InvisibleCharOverlay, KeyboardShortcuts, MarkdownBlockModel, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands,
-  RendererOrchestrator, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
+  EventTurn, InlineRuns, InvisibleCharOverlay, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands,
+  RendererOrchestrator, RenderQueue, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
   WriteDocumentFile,
 };
 // Why: EventTurn.run and what empties the queue are the frame of every step, so a throw there is no step of an operation.
@@ -199,7 +201,7 @@ const frame = () => new Promise<void>((resolve) => void setTimeout(resolve, 2));
 async function rest() {
   for (let i = 0; i < 3; i++) {
     await immediate();
-    await app.orchestrator._renderQueue;
+    await app.orchestrator.rendered();
   }
 }
 
@@ -575,7 +577,7 @@ function isCloseStopped() {
 
 type History = { _undoModels: MarkdownBlockModel[]; _redoModels: MarkdownBlockModel[] };
 const history = () => {
-  const { _undoModels, _redoModels } = app.orchestrator as unknown as History;
+  const { _undoModels, _redoModels } = app.orchestrator.markdownBody as unknown as History;
   return { undo: _undoModels.map((model) => model.toBody()), redo: _redoModels.map((model) => model.toBody()) };
 };
 const openText = () => app.blockEditor()?.value ?? openedCell()?.textContent ?? "";
@@ -817,7 +819,7 @@ afterEach(() => {
  * Why: Nothing of these is as it should be, so a correction takes its kinds out here, and a new kind of harm fails the test. A step with no kind stays, so that it is still measured.
  */
 const KNOWN_FAULTS: Readonly<Record<string, readonly string[]>> = {
-  "RendererOrchestrator._recordUnit": ["HISTORY"],
+  "MarkdownBody.record": ["HISTORY"],
   "ApplicationState.setMarkdownText": [],
   "UnsavedMark.askMark": ["FALSEMARK", "MODE", "NOMARK"],
   "RendererOrchestrator._restoreModel": ["REDOONLY"],

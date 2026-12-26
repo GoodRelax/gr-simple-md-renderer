@@ -254,7 +254,7 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
     });
     expect(() => s.bec.dispatch("topEditorChanged")).toThrow("commit failed");
     expect(() => s.host.turn.checkBetweenTransitions("after the error")).not.toThrow();
-    await s.orchestrator._renderQueue; // Why: The document took the text before the commit threw, so its block is drawn again.
+    await s.orchestrator.rendered(); // Why: The document took the text before the commit threw, so its block is drawn again.
     tap(s.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement);
     expect(s.editor().value).toBe("Hello changed.");
   });

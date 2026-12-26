@@ -161,7 +161,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
       new EventTurn(),
     );
     expect(await linesOf(() => orchestrator.startEmptyDocument())).toEqual(["failed", "again failed"].map((end) => [`Drawing the document of render generation 1 ${end}:`, "RangeError"]));
-    expect(await linesOf(() => { orchestrator.runWaitingPlantUml(); return orchestrator._renderQueue; })).toEqual([['Render step "waiting PlantUML" of render generation 1 failed:', "RangeError"]]);
+    expect(await linesOf(() => { orchestrator.runWaitingPlantUml(); return orchestrator.rendered(); })).toEqual([['Render step "waiting PlantUML" of render generation 1 failed:', "RangeError"]]);
     vi.useFakeTimers();
     expect(await linesOf(() => { orchestrator.drawNearDiagrams(); return vi.runAllTimersAsync(); })).toEqual([["Drawing the diagrams near the view of render generation 1 failed:", "RangeError"]]);
     vi.spyOn(orchestrator.mermaidRenderer, "drawNearest").mockImplementation(async () => {
@@ -189,7 +189,8 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/MermaidRenderer.ts": ["place"],
   "classes/PaperLayout.ts": ["part"],
   "classes/PlantUMLRenderer.ts": ["mode", "place"],
-  "classes/RendererOrchestrator.ts": ["step", "generation", "id"],
+  "classes/RenderQueue.ts": ["step", "generation"],
+  "classes/RendererOrchestrator.ts": ["generation", "id"],
   "classes/SaveMarkdownDocument.ts": ["documentId"],
   "classes/SaveTrace.ts": ["line"],
   "editSteps.ts": ["step"],

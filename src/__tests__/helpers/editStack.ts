@@ -93,7 +93,7 @@ export async function flush() {
 
 /** Summary: The function shall wait until the renders asked for so far are done, and what opens after them (11-k) is open. */
 export async function drawn(s: EditStack) {
-  await s.orchestrator._renderQueue;
+  await s.orchestrator.rendered();
 }
 
 /**

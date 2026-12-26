@@ -128,13 +128,13 @@ function expectActionsRan(
     expect(state.markdownText).toBe("");
     expect(renderAll).toHaveBeenCalledOnce();
   } else if (event === "codeViewRequested") {
-    expect(orchestrator._generation).toBe(generationBefore + 1);
+    expect(orchestrator.markdownBody.getGeneration()).toBe(generationBefore + 1);
     expect(state.currentThemeState).toBe(CONFIG.codeView.defaultTheme);
     expect(sourceFileRenderer.render).toHaveBeenCalledOnce();
     expect(renderAll).not.toHaveBeenCalled();
     expect(sourceFileRenderer.destroy).not.toHaveBeenCalled();
   } else {
-    expect(orchestrator._generation).toBe(generationBefore + 1);
+    expect(orchestrator.markdownBody.getGeneration()).toBe(generationBefore + 1);
     expect(markdownRenderer.resetExternalImageConsent).toHaveBeenCalledOnce();
     expect(markdownRenderer.setImageReloadMark).toHaveBeenCalledWith(null);
     expect(sourceFileRenderer.destroy).toHaveBeenCalledOnce();
@@ -165,7 +165,7 @@ describe("AT-VSM 11-i view kind: 12 events x 3 states", () => {
   it.each(CELLS)("should go from $source to $target on $trigger with the actions of the table", async ({ source, trigger, target, effect }) => {
     const made = await inState(source);
     const { orchestrator } = made;
-    const generationBefore = orchestrator._generation;
+    const generationBefore = orchestrator.markdownBody.getGeneration();
     const ran = vi.spyOn(orchestrator, "_runViewAction");
     await fire(orchestrator, trigger, made.done);
     expect(observedState(orchestrator)).toBe(target);

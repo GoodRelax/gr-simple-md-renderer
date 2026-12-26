@@ -123,7 +123,7 @@ const AFTER_CLOSE: Break[] = [
   ["the block cannot be released", () => void vi.spyOn(app.orchestrator, "releaseBlock").mockImplementation(fail)],
   STATE_BREAKS,
   ["#editor cannot follow the model", () => void vi.spyOn(app.ui.topEditor, "followModel").mockImplementation(fail)],
-  ["the undo record cannot be written", () => void vi.spyOn(app.orchestrator, "_recordUnit").mockImplementation(fail)],
+  ["the undo record cannot be written", () => void vi.spyOn(app.orchestrator.markdownBody, "record").mockImplementation(fail)],
 ];
 const BLOCK_AFTER_CLOSE: Break[] = [
   ["the prepared change cannot be read", () => void vi.spyOn(app.orchestrator, "_takePrepared").mockImplementation(fail)],
@@ -293,7 +293,7 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
   it.each(TELLING.filter(([, , , , isSave]) => !isSave).flatMap(([kind, way, change, go]) => (["the undo record", "the unsaved mark"] as const).map((part) => [kind, way, part, change, go] as const)))("AT-BSM-49b (INV-134 (4)) should tell nothing for a %s at %s when only %s failed, because the document has the text", async (_kind, _way, part, change, go) => {
     await change();
     vi.mocked(showToast).mockClear();
-    if (part === "the undo record") vi.spyOn(app.orchestrator, "_recordUnit").mockImplementation(fail);
+    if (part === "the undo record") vi.spyOn(app.orchestrator.markdownBody, "record").mockImplementation(fail);
     else vi.spyOn(app.ui.unsavedMark, "askMark").mockImplementation(fail);
     await go();
     await settle();
@@ -381,8 +381,8 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
 
   it("AT-BSM-39y (INV-48) should keep the typed cell and delete no row when only the undo record of the deletion cannot be written", async () => {
     await changeCell();
-    const record = app.orchestrator._recordUnit.bind(app.orchestrator);
-    vi.spyOn(app.orchestrator, "_recordUnit").mockImplementationOnce(record).mockImplementation(fail);
+    const record = app.orchestrator.markdownBody.record.bind(app.orchestrator.markdownBody);
+    vi.spyOn(app.orchestrator.markdownBody, "record").mockImplementationOnce(record).mockImplementation(fail);
     await tryTo(async () => app.ui.paletteCommands.runCommand("rowDelete"));
     await settle();
     expect([app.orchestrator.getBody().includes(TYPED), app.orchestrator.canUndo()]).toEqual([true, true]);
