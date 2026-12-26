@@ -348,7 +348,7 @@ export default class UIController {
 
   /**
    * Spec: 5.8, 5.11.
-   * Summary: The method shall read the file again in the view that shows it, and do nothing on the start screen.
+   * Summary: The method shall read the file again in the view that shows it, and do nothing in the initial state.
    * @returns settles when the reload has ended
    * @purity non-pure
    */
@@ -507,7 +507,7 @@ export default class UIController {
 
   /**
    * Spec: 11-i, 5.11.
-   * Summary: The functions shall do what each input means on the start screen, in the Markdown view and in the code view, and return the promise of what it started, if any.
+   * Summary: The functions shall do what each input means in the initial state, in the Markdown view and in the code view, and return the promise of what it started, if any.
    * @purity non-pure
    */
   _viewInputMeanings(): Readonly<Record<ViewInputAction, (input: ViewInput) => Promise<void> | void>> {

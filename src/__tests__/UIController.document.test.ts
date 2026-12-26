@@ -187,7 +187,7 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
     expect(beforeUnloadPrevented()).toBe(true);
   });
 
-  describe("AT-UI-155 text of the start screen that is not a document yet (INV-21 (18), INV-22 (2))", () => {
+  describe("AT-UI-155 text of the initial state that is not a document yet (INV-21 (18), INV-22 (2))", () => {
     const TYPED = "# Typed by hand\n";
     const [clear, dropMarkdown, dropCode] = [
       () => app.elements.clearBtn.click(),

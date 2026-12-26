@@ -112,7 +112,7 @@ for (const [what, file, open] of [
   });
 }
 
-test.describe("text typed on the start screen that is not a document yet", () => {
+test.describe("text typed in the initial state that is not a document yet", () => {
   const TYPED = "# Typed by hand";
   const dialogs = [];
   let isAccepted = false;
@@ -276,7 +276,7 @@ async function dropBytes(page, name, bytes) {
 const NOT_ALLOWED = "GRSMD can't open this type of file. It opens only known text file types.";
 const BINARY = "GRSMD can only open text files.";
 
-test("AT-FT-14 (INV-18) should refuse a file of no listed type (.png, .xyz) with an alert, and keep the start screen (AQ1, D29)", async ({ page }) => {
+test("AT-FT-14 (INV-18) should refuse a file of no listed type (.png, .xyz) with an alert, and keep the initial state (AQ1, D29)", async ({ page }) => {
   await page.goto("/");
   const alerts = recordAlerts(page);
   await dropFile(page, { name: "image.png", text: "not really an image", type: "image/png" });
@@ -348,7 +348,7 @@ async function dragFirstWord(page, field, target = field) {
 
 const MOVED = /^second third ?first ?\n?$/;
 
-test("INV-21 (17) should let the user drag a selected word to another place in the top box, and keep the start screen", async ({ page }) => {
+test("INV-21 (17) should let the user drag a selected word to another place in the top box, and keep the initial state", async ({ page }) => {
   await page.goto("/");
   const editor = page.locator("#editor");
   await editor.fill("first second third");

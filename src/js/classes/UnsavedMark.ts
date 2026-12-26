@@ -62,7 +62,7 @@ export default class UnsavedMark {
 
   /**
    * Spec: INV-21 (18)(19), INV-22 (2)(3).
-   * Summary: The method shall return true when the user can lose text now: unsaved changes, text of a document that no file holds, or text of the start screen that is not a document yet.
+   * Summary: The method shall return true when the user can lose text now: unsaved changes, text of a document that no file holds, or text of the initial state that is not a document yet.
    * Why: The last two show no unsaved mark: the palette says "not saved" of the one, and there is no document to save for the other.
    * @purity semi-pure-mutable
    */

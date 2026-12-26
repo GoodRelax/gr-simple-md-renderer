@@ -10,8 +10,8 @@ r: file: readFile; drawn: 4 blocks out, 4 in
 [Dark]: drawn: 4 blocks out, 4 in; theme dark
 l: drawn: 4 blocks out, 4 in
 d: drawn: 4 blocks out, 4 in; theme dark
-[Clear]: model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; start screen drawn; view-unrendered; index hidden; find hidden; spelling hidden
-c: model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; start screen drawn; view-unrendered; index hidden; find hidden; spelling hidden
+[Clear]: model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered; index hidden; find hidden; spelling hidden
+c: model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered; index hidden; find hidden; spelling hidden
 Esc: find hidden
 Esc held: nothing
 Esc in an IME: find hidden

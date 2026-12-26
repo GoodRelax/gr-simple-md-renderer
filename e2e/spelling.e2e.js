@@ -177,7 +177,7 @@ test("INV-113 (8)(13), CON-03, CON-13 should keep Ignore for the next documents,
   expect(stored).toEqual({ local: 0, session: 0, cookie: "", databases: 0, caches: 0 });
 });
 
-test("INV-113 (10), INV-80 (6) should close the palette, Find, the spelling window and the Index in that order at Esc, and the window at once at Esc inside it", async ({ page }) => {
+test("INV-113 (10), INV-80 (6) should close the palette, Find, the spelling panel and the Index in that order at Esc, and the window at once at Esc inside it", async ({ page }) => {
   await renderMarkdown(page, DOC);
   await settled(page);
   await page.locator("#editBtn").click();

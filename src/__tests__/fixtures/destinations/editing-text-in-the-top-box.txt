@@ -10,8 +10,8 @@ r: file: readFile; question unsavedConfirm; #editor gets the document's text; dr
 [Dark]: model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "# Top /  / Typed above."; drawn: 4 blocks out, 2 in; theme dark
 l: model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "# Top /  / Typed above."; drawn: 4 blocks out, 2 in
 d: model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "# Top /  / Typed above."; drawn: 4 blocks out, 2 in; theme dark
-[Clear]: question unsavedConfirm; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; start screen drawn; view-unrendered; unsaved mark off
-c: question unsavedConfirm; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; start screen drawn; view-unrendered; unsaved mark off
+[Clear]: question unsavedConfirm; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered; unsaved mark off
+c: question unsavedConfirm; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered; unsaved mark off
 Esc: palette hidden; edit mode off
 Esc held: nothing
 Esc in an IME: palette hidden; edit mode off

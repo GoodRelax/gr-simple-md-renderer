@@ -1,4 +1,4 @@
-// Summary: The spelling window (INV-113) shall list the document's suspect words, go to them, and offer suggestions, replacing and Ignore.
+// Summary: The spelling panel (INV-113) shall list the document's suspect words, go to them, and offer suggestions, replacing and Ignore.
 // Spec: INV-113, 5.22.1.
 // Why: owner ruling S5 = a: the ignored words are kept in memory only, until the tab closes.
 

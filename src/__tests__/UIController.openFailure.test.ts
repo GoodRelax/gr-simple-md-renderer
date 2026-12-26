@@ -665,7 +665,7 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
     ["a paste", () => document.body.dispatchEvent(Object.assign(new Event("paste", { bubbles: true, cancelable: true }), { clipboardData: { getData: (type: string) => (type === "text/plain" ? NEW : ""), types: ["text/plain"] } })), ["newtitle"], "the start of a document"],
     ["[Edit]", () => keydown(document.body, "e"), [], "the start of an empty document"],
     ["[Dark] over text in #editor", () => ((app.elements.editor.value = NEW), app.elements.renderDarkBtn.click()), ["newtitle"], "the start of a document"],
-  ].map(([way, go, titles, name], number) => [way, go, titles, name, [SCENES.paste, SCENES.startEdit, SCENES.showDocument][number]]) as [string, () => unknown, string[], string, string][])("AT-UI-133g (CON-03) should stay at the start screen, tell it and log one line at %s when the new model cannot be made, and start the document at the next try", async (_way, go, titles, name, message) => {
+  ].map(([way, go, titles, name], number) => [way, go, titles, name, [SCENES.paste, SCENES.startEdit, SCENES.showDocument][number]]) as [string, () => unknown, string[], string, string][])("AT-UI-133g (CON-03) should stay in the initial state, tell it and log one line at %s when the new model cannot be made, and start the document at the next try", async (_way, go, titles, name, message) => {
     access = fakeFileAccess();
     app = await setupApp({ fileAccess: access });
     const log = vi.mocked(console.error);

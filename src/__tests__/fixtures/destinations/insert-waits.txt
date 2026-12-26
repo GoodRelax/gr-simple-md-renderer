@@ -10,7 +10,7 @@ r: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 [Dark]: drawn: 5 blocks out, 5 in; theme dark
 l: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 d: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
-[Clear]: question unsavedConfirm; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; start screen drawn; view-unrendered; unsaved mark off
+[Clear]: question unsavedConfirm; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered; unsaved mark off
 c: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 Esc: palette hidden; edit mode off
 Esc held: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected

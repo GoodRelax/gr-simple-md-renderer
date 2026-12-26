@@ -49,7 +49,7 @@ export default class ViewModeChrome {
     this.parts = parts;
     this._keyHintTimer = null;
     this._keyHintDismissHandler = null;
-    this._affordance = null; // Summary: The field shall hold the text of the start screen once it was shown.
+    this._affordance = null; // Summary: The field shall hold the text of the initial state once it was shown.
   }
 
   // Section: semi-pure-immutable

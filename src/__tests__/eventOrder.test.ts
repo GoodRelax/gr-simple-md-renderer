@@ -332,7 +332,7 @@ describe("AT-ORD today's order: edit mode on and off (INV-31, INV-21, 11-c)", ()
         edit mode off
         model: line 1, "# Title /  / Para two. /  / | A | B | / |---|---| / | x | y ..." -> ""
         #editor gets the document's text
-        start screen drawn
+        initial state drawn
         view-unrendered
         unsaved mark off
       [at the end]
@@ -1148,7 +1148,7 @@ describe("AT-ORD today's order: replace, cut and copy (INV-80, INV-113, INV-74)"
     `);
   });
 
-  /** Summary: The function shall show the Spelling window with the wrong word of the last line selected, and then change the cell. */
+  /** Summary: The function shall show the Spelling panel with the wrong word of the last line selected, and then change the cell. */
   async function openSpellingThenChangeCell() {
     stubLayout();
     const dictionary = new SpellDictionary(["title", "para", "one", "receive"].map((word) => [word, 0]));
@@ -1340,7 +1340,7 @@ describe("AT-ORD today's order: something else while a render waits (INV-52, INV
     `);
   });
 
-  it("AT-ORD-52 should show the palette, and open the empty block after the render, for [Edit] on the start screen (INV-31)", async () => {
+  it("AT-ORD-52 should show the palette, and open the empty block after the render, for [Edit] in the initial state (INV-31)", async () => {
     await openApp();
 
     const record = await recordOf(() => press(app.elements.editBtn));
@@ -1360,7 +1360,7 @@ describe("AT-ORD today's order: something else while a render waits (INV-52, INV
     `);
   });
 
-  it("AT-ORD-53 should show the start screen again and open nothing for [Edit] and then [Clear] at once on the start screen (INV-31)", async () => {
+  it("AT-ORD-53 should show the initial state again and open nothing for [Edit] and then [Clear] at once in the initial state (INV-31)", async () => {
     await openApp();
 
     const record = await recordOf(async () => {
@@ -1378,7 +1378,7 @@ describe("AT-ORD today's order: something else while a render waits (INV-52, INV
       [click]
         palette hidden
         edit mode off
-        start screen drawn
+        initial state drawn
         view-unrendered
       [at the end]
         palette hidden

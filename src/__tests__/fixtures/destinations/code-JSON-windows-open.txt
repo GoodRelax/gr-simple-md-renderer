@@ -10,8 +10,8 @@ r: nothing
 [Dark]: nothing
 l: theme light
 d: nothing
-[Clear]: start screen drawn; view-unrendered; index hidden; find hidden; commands hidden; theme light
-c: start screen drawn; view-unrendered; index hidden; find hidden; commands hidden; theme light
+[Clear]: initial state drawn; view-unrendered; index hidden; find hidden; commands hidden; theme light
+c: initial state drawn; view-unrendered; index hidden; find hidden; commands hidden; theme light
 Esc: commands hidden
 Esc held: nothing
 Esc in an IME: commands hidden

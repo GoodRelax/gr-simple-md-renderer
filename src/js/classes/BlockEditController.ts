@@ -210,7 +210,7 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
     cell(BROWSING_UNRENDERED, ["hidePalette"]),
   ),
   // Spec: INV-31.
-  // Why: The document that [Edit] on the start screen began may not be there (its question was answered with Cancel).
+  // Why: The document that [Edit] in the initial state began may not be there (its question was answered with Cancel).
   editModeRequested: transitions(
     cell(IDLE, ["showPalette"], "hasDocument"),
     null,

@@ -123,7 +123,7 @@ describe("CONFIG UI texts in plain English", () => {
     expect(M.diagram.tooltip).toBe("Ctrl+wheel: zoom | Double-click: reset | Drag: move");
   });
 
-  it("AT-CFG-10 should show on the start screen four steps of one length, the 4th saying how to start editing (FS-16, INV-57, AQ4)", () => {
+  it("AT-CFG-10 should show in the initial state four steps of one length, the 4th saying how to start editing (FS-16, INV-57, AQ4)", () => {
     const lines = M.startScreen.split("\n");
     expect(lines.slice(0, 2)).toEqual(["Get started:", ""]);
     const steps = lines.slice(2);

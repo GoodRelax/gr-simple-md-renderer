@@ -143,7 +143,7 @@ export class OrderLog {
     if (target !== this._app.preview) return;
     this._addDrawn(removed.filter((el) => el.matches(".md-block")).length, added.filter((el) => el.matches(".md-block")).length);
     if (added.some((el) => el.id === "codeViewBody")) this._add("code view drawn");
-    if (added.some((el) => el.id === "affordanceText")) this._add("start screen drawn");
+    if (added.some((el) => el.id === "affordanceText")) this._add("initial state drawn");
   }
 
   /** Summary: The method shall put the blocks that one step takes out and puts in on one line. */

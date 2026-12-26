@@ -132,7 +132,7 @@ describe("the [Save] button (INV-105)", () => {
     expect(clipboard.writeText).not.toHaveBeenCalled();
   });
 
-  it("AT-LAUNCH-39a should keep [Save] off in the initial view, where a click does nothing", async () => {
+  it("AT-LAUNCH-39a should keep [Save] off in the initial state, where a click does nothing", async () => {
     await start();
     expect(app.elements.saveBtn.disabled).toBe(true);
     await app.ui.saving.saveFromButton();

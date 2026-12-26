@@ -533,7 +533,7 @@ blockquote {
     display: none !important;
   }
 
-  /* Find's marks are not printed (INV-80 (8)), nor the spelling window's (INV-113 (11)) */
+  /* Find's marks are not printed (INV-80 (8)), nor the spelling panel's (INV-113 (11)) */
   .find-hit,
   .spell-hit {
     outline: none !important;
@@ -1195,7 +1195,7 @@ body.dark #keyHint {
 }
 
 /* ============================================================
-   The spelling window (INV-113): under Find, above the Index. Its
+   The spelling panel (INV-113): under Find, above the Index. Its
    list scrolls inside it when the column is short.
    ============================================================ */
 #spellPanel {

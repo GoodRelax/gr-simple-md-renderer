@@ -157,7 +157,7 @@ describe("Comment lint (R3 Comments, spec 5.16.3)", () => {
     it.each([
       ["unknown ID", "// Spec: INV-9999."],
       ["unknown section", "// Spec: 9.99.9."],
-      ["no ID", "// Spec: the search panel."],
+      ["no ID", "// Spec: the find box."],
       ["a word the spec holds but no spec ID", "// Spec: UTF-8."],
       ["other hyphenated words", "// Spec: SHA-256, BSD-3-Clause."],
       ["a ruling mark", "// Spec: D40."],

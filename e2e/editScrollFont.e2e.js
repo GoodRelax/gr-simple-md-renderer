@@ -294,7 +294,7 @@ test("INV-40 should not move the view while typing in the middle of a tall code 
   expect(Math.abs(committed.top - before.top)).toBeLessThanOrEqual(1);
 });
 
-test("INV-77, INV-80 should let 15% of what is behind show through the Index and Search panels", async ({ page }) => {
+test("INV-77, INV-80 should let 15% of what is behind show through the Index and the find box", async ({ page }) => {
   await open(page);
   await page.locator("#indexBtn").click();
   await page.locator("#findBtn").click();

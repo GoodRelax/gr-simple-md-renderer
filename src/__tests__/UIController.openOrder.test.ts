@@ -104,7 +104,7 @@ describe("AT-UI-146 what the user asked for last stays, also when a file dropped
     ["a code file that was dropped", () => drop("later.js", utf8("let later = 1;\n"))],
     ["a pasted text", () => paste("# Pasted\n")],
     ["an empty document", async () => { app.elements.editBtn.click(); await settle(); }],
-    ["the start screen after [Clear]", async () => { app.elements.clearBtn.click(); await settle(); }],
+    ["the initial state after [Clear]", async () => { app.elements.clearBtn.click(); await settle(); }],
   ];
   const SLOW: [name: string, bytes: Uint8Array<ArrayBuffer>][] = [["slow.md", utf8("# Slow\n")], ["slow.js", utf8("let slow = 1;\n")], ["sjis.md", Uint8Array.from([0x82, 0xa0])]];
 

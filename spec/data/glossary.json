@@ -129,7 +129,11 @@
           "basis": "JGQA GL11, GL12 2026-12-24"
         }
       ],
-      "checkedBasis": "JGQA GL11, GL12 2026-12-24"
+      "checkedBasis": "JGQA GL11, GL12 2026-12-24",
+      "avoid": [
+        "始めの画面",
+        "初期画面"
+      ]
     },
     {
       "key": "fileHandle",
@@ -536,8 +540,10 @@
         "en": "The time during which cell editing continues on one top-level table block. It starts with the start gesture of a cell (INV-29 (a), INV-57) and ends with a press outside the table, Esc (which commits), the primary modifier + Enter on the last row, the table tab, another block, a gap, a save and so on (11-c). Meanwhile the table keeps its block ID (INV-62) and its outer frame is held (INV-47).",
         "ja": "最上位の表のブロック 1 つについて、セルの編集を続けている間。開始はセルの開始ジェスチャ (INV-29 の (a)、INV-57)、終了は表の外の押下・Esc (確定する)・最後の行の 主 + Enter・表のつまみ・別のブロック・すき間・保存など (11-c)。間は表のブロック ID を保ち (INV-62)、外枠を保持する (INV-47)"
       },
-      "xSpecTerm": "表の編集 (表のセッション)",
-      "checkedBasis": "JGQA GL11, GL12 2026-12-24"
+      "checkedBasis": "JGQA GL11, GL12 2026-12-24",
+      "avoid": [
+        "表のセッション"
+      ]
     },
     {
       "key": "cellEditing",
@@ -627,7 +633,6 @@
         "en": "In edit mode (editModeIdle), the consecutive run of top-level blocks (INV-41) that the text selection in the preview covers: the blocks that hold the two ends of the selection and the blocks between them. A frame and a band [Delete][Cut][Copy] show it, and it can be deleted, cut or copied at once (INV-74).",
         "ja": "編集モード (editModeIdle) で、プレビューの文字の選択がかかった最上位のブロック (INV-41) の連続した並び: 選択の両端を含むブロックと、その間のブロック。枠と帯 [削除][カット][コピー] で示し、まとめて削除・カット・コピーできる (INV-74)"
       },
-      "xSpecTerm": "ブロックの範囲 (ブロックの範囲の選択)",
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
     {
@@ -819,7 +824,10 @@
           "basis": "JGQA GL11, GL12 2026-12-24"
         }
       ],
-      "checkedBasis": "JGQA GL11, GL12 2026-12-24"
+      "checkedBasis": "JGQA GL11, GL12 2026-12-24",
+      "avoid": [
+        "search box"
+      ]
     },
     {
       "key": "findField",
@@ -845,7 +853,10 @@
         "en": "The window, shown by [{{TXT-7 Spelling}}] on the top bar, that lists the suspicious English words (`spellPanel`). It sits below the find box in the right column (`#sidePanels`). It offers a replacement by a suggestion (edit mode only) and [{{TXT-107 Ignore}}] (INV-113).",
         "ja": "上部バーの [{{TXT-7 Spelling}}] で出す、怪しい英語の語の一覧の窓 (`spellPanel`)。右端の列 (`#sidePanels`) の検索ボックスの下。候補での置き換え (編集モードだけ) と [{{TXT-107 Ignore}}] を持つ (INV-113)"
       },
-      "checkedBasis": "JGQA GL11, GL12 2026-12-24"
+      "checkedBasis": "JGQA GL11, GL12 2026-12-24",
+      "avoid": [
+        "spelling window"
+      ]
     },
     {
       "key": "suspiciousWord",

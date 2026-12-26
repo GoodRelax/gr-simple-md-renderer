@@ -10,8 +10,8 @@ r: file: readFile; drawn: 4 blocks out, 4 in
 [Dark]: drawn: 4 blocks out, 4 in; theme dark
 l: drawn: 4 blocks out, 4 in
 d: drawn: 4 blocks out, 4 in; theme dark
-[Clear]: palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; start screen drawn; view-unrendered
-c: palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; start screen drawn; view-unrendered
+[Clear]: palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered
+c: palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered
 Esc: palette hidden; edit mode off
 Esc held: nothing
 Esc in an IME: palette hidden; edit mode off

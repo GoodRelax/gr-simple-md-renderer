@@ -6,7 +6,7 @@
       "states": ["browsingPreview", "editModeIdle", "editingBlock", "editingCell", "browsingWithUnrenderedEditor", "editModeIdleWithUnrenderedEditor"],
       "xTriggers": [
         {"trigger": "editModeToggled", "note": {"ja": "[Edit] / `e`。11-i の `toggleEditMode`"}},
-        {"trigger": "editModeRequested", "note": {"ja": "始めの画面の [Edit] で `#editor` の文字を描いた後。INV-31"}},
+        {"trigger": "editModeRequested", "note": {"ja": "初期状態の [Edit] で `#editor` の文字を描いた後。INV-31"}},
         {"trigger": "paletteShowFailed", "note": {"ja": "パレットを出す仕事が例外を投げた。11-f"}},
         {"trigger": "paletteHideFailed", "note": {"ja": "パレットを隠す仕事が例外を投げた。11-f"}},
         {"trigger": "emptyDocumentStarted"},

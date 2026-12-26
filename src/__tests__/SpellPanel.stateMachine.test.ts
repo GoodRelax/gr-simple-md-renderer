@@ -122,7 +122,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-describe("AT-SCM 11-o the check of the spelling window", () => {
+describe("AT-SCM 11-o the check of the spelling panel", () => {
   it("AT-SCM-01a should show exactly the transitions of the table in the spec diagram", () => {
     expect(diagramTransitions("11-o")).toEqual(tableTransitions(spellCheckStateMachine));
   });

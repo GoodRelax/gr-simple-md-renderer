@@ -267,7 +267,7 @@ describe("AT-UI-154 a code document that the user worked on stays when its first
     expect([...shown(), app.codeEdit.isEditing(), alerts()]).toEqual(["code", "a.js", OPENED, true, []]);
   });
 
-  it("AT-UI-154f should tell the user and show the start screen when nothing was typed or saved", async () => {
+  it("AT-UI-154f should tell the user and show the initial state when nothing was typed or saved", async () => {
     await failDrawing();
     expect([shown(), alerts()]).toEqual([["none"], [CONFIG.fileDrop.messages.readError]]);
   });

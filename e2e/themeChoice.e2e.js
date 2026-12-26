@@ -66,7 +66,7 @@ test.describe("the OS color scheme is dark", () => {
     await expect(page.locator("body")).not.toHaveClass(DARK);
   });
 
-  test("INV-13, INV-21 (16), 11-m should stay on the start screen in the theme of the system when [Clear] comes after l, both while a dropped file is read", async ({ page }) => {
+  test("INV-13, INV-21 (16), 11-m should stay in the initial state in the theme of the system when [Clear] comes after l, both while a dropped file is read", async ({ page }) => {
     await page.addInitScript(slowFiles);
     await page.goto("/");
     await dropText(page, "a.md", "# Before\n");

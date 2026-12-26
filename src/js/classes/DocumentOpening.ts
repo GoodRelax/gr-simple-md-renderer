@@ -491,8 +491,8 @@ export default class DocumentOpening {
 
   /**
    * Spec: 5.14.11, INV-55.
-   * Summary: The method shall leave no document and show the start screen.
-   * @param opening - the number of the opening that ends here; not given: the user asked for the start screen now
+   * Summary: The method shall leave no document and show the initial state.
+   * @param opening - the number of the opening that ends here; not given: the user asked for the initial state now
    * @purity non-pure
    */
   _resetToUnrendered(opening?: number) {
@@ -634,7 +634,7 @@ export default class DocumentOpening {
 
   /**
    * Spec: INV-89, INV-81 (3), INV-55.
-   * Summary: The method shall put the code document in the place of the document before and draw the code view, and when it cannot be drawn, tell the user and show the start screen, or keep the document when the user worked on it meanwhile.
+   * Summary: The method shall put the code document in the place of the document before and draw the code view, and when it cannot be drawn, tell the user and show the initial state, or keep the document when the user worked on it meanwhile.
    * @param theme - pressed while the file was read, or null
    * @param opening - the number of the drop
    * @purity non-pure

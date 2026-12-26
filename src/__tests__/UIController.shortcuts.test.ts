@@ -508,7 +508,7 @@ describe("AT-KEY-04 primary + B / I in an editor (INV-60)", () => {
     expect(ta.value).toBe("Hello word here.");
   });
 
-  it("AT-KEY-04 should leave it to the browser in the search box or another input while an editor is open, and not format the open editor (G49, INV-60, INV-59 (a), INV-80 (7))", async () => {
+  it("AT-KEY-04 should leave it to the browser in the find box or another input while an editor is open, and not format the open editor (G49, INV-60, INV-59 (a), INV-80 (7))", async () => {
     await withDocument({ withSearch: true });
     showPalette();
     const ta = open(isPara("Hello"));

@@ -603,7 +603,7 @@ describe("AT-UI-116 / 117 quick presses while the render before an opening block
     await drawFirst();
   };
 
-  it("AT-UI-116a should open the first cell of the table on the page on [Edit] on the start screen and then Insert table at once", async () => {
+  it("AT-UI-116a should open the first cell of the table on the page on [Edit] in the initial state and then Insert table at once", async () => {
     app = await setupApp();
     await startEmpty();
     press(btn("paletteTable"));
@@ -623,7 +623,7 @@ describe("AT-UI-116 / 117 quick presses while the render before an opening block
   });
 
   it.each([
-    ["[Edit] on the start screen", async () => {
+    ["[Edit] in the initial state", async () => {
       app = await setupApp();
       await startEmpty();
     }],
@@ -686,7 +686,7 @@ describe("AT-UI-118 / 119 the document is left, or #editor typed in, while the r
     ["Esc", () => keydown(document.body, "Escape")],
   ];
 
-  it.each(LEAVING)("AT-UI-118a should make l work at once and leave no editor open afterwards for [Edit] on the start screen and then %s before the render ends", async (_name, leave) => {
+  it.each(LEAVING)("AT-UI-118a should make l work at once and leave no editor open afterwards for [Edit] in the initial state and then %s before the render ends", async (_name, leave) => {
     app = await setupApp();
     app.elements.editBtn.click();
     await settle();
@@ -723,7 +723,7 @@ describe("AT-UI-118 / 119 the document is left, or #editor typed in, while the r
     expect(app.blockEditor()).not.toBeNull();
   });
 
-  it("AT-UI-119 should keep the focus and the text in #editor when typing there after [Edit] on the start screen and before the render ends", async () => {
+  it("AT-UI-119 should keep the focus and the text in #editor when typing there after [Edit] in the initial state and before the render ends", async () => {
     app = await setupApp();
     app.elements.editBtn.click();
     await settle();

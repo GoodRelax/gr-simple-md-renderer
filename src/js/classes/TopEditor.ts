@@ -176,7 +176,7 @@ export default class TopEditor {
 
   /**
    * Spec: INV-21 (18), INV-22 (2).
-   * Summary: The method shall return true when #editor of the start screen holds text that is not blank, which no document has yet.
+   * Summary: The method shall return true when #editor of the initial state holds text that is not blank, which no document has yet.
    * Why: After an error #editor can still show the text of a document that the user let go of, and text() gives none then.
    * @purity semi-pure-mutable
    */
