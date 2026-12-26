@@ -12,8 +12,8 @@ import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import { CONFIG } from "../config.ts";
 import type BackgroundTask from "./BackgroundTask.ts";
 import type { Outcome } from "./BackgroundTask.ts";
-import type { FindTask, ReplaceResult, ReplaceTask, ResultOf, WorkerTask } from "../backgroundTasks.ts";
-import type { TextMatch, FindConditions } from "../textSearch.ts";
+import type { ResultOf, WorkerTask } from "../backgroundTasks.ts";
+import type { FindConditions, FindTask, ReplaceResult, ReplaceTask, TextMatch } from "../textSearch.ts";
 import { isImeKey } from "../keyInput.ts";
 
 type FindElements = {

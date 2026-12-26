@@ -7,7 +7,7 @@ import type { Library } from "../libraryNames.ts";
 import type { CodeColorizerPort } from "../libraryPorts.ts";
 import type BackgroundTask from "./BackgroundTask.ts";
 import type { Outcome } from "./BackgroundTask.ts";
-import type { ColorResult, ColorTask } from "../backgroundTasks.ts";
+import type { ColorResult, ColorTask } from "../workerColorWork.ts";
 import type { CodeDrawingPort, CodeViewMeta, CodeViewShown } from "../renderingPorts.ts";
 import { textChange } from "../textChanges.ts";
 import { splitHighlightedLines } from "../highlightedLines.ts";

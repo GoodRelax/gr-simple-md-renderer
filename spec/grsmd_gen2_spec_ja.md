@@ -308,7 +308,9 @@ gr-simple-md-renderer/
 │   │   ├── editorTextStyle.ts    # what a block editor takes from its block (INV-83)
 │   │   ├── sidePanels.ts         # the right-edge column (#sidePanels) (INV-77)
 │   │   ├── textSearch.ts         # search and replace in a text (pure, INV-80)
-│   │   ├── backgroundTasks.ts    # the work a Web Worker does: color, find, replace (INV-127, INV-128)
+│   │   ├── backgroundTasks.ts    # hand the task of a Web Worker to the function of its kind (INV-127, INV-128)
+│   │   ├── workerColorWork.ts    # color a code text and measure the time (INV-127)
+│   │   ├── workerRegexWork.ts    # find and replace, and notice an engine that gave up (INV-128)
 │   │   ├── scriptWorker.ts       # a Web Worker from the page's own checked scripts (INV-129)
 │   │   ├── workerScript.ts       # the build's entry for the worker's script (INV-129)
 │   │   ├── spellWords.ts         # the words to check and where they are (pure, INV-113 (2))
@@ -3165,11 +3167,13 @@ classDiagram
 | `stateTable.ts` | 状態遷移表 (11-c / 11-d / 11-e / 11-f / 11-g / 11-h) をデータとして作る補助 (すべて `@purity pure`。凍結した値だけを作る)。`cell(to, actions, guard)` (表の 1 つの交点 `{to, actions, guard?}`) / `row(states, cells)` (1 つの出来事の行。状態ごとの交点。`null` は変化なし) / `choice(...cells)` (ガード付きの選択肢を上から順に試す 1 つの交点。11-b。最後はガードなし (else) でよい) / `selectCell(entry, isGuardTrue)` (交点から、ガードが真の最初の選択肢を選ぶ。無ければ `null`) |
 | `sidePanels.ts` | `placeSidePanels(column, scrollMemento)` (右端の列 `#sidePanels` の `top` / `right` / `max-height`。見えている範囲の上端と右端は `ScrollMemento.shownTopEdge()` / `shownRightEdge()` から読む)。INV-77 (6)、INV-80 (8) |
 | `DocumentIndex` (Framework 層) | コンストラクタ `({button, panel, column, preview}, scrollMemento, {emptyText})` (main.ts が組み立てる。`emptyText` は `CONFIG.messages.index.empty`)。`isShown()` / `setAvailable(isAvailable)` / `toggle()` / `show()` / `hide()`。見出しは、ブロックの直下の子のうち h1〜h6 (子を順に見る。選択子は使わない)。作り直しは `utils.nextFrame` で 1 フレームに 1 回、`MutationObserver` の記録から変わったブロックの分だけ。飛ぶのは `scrollMemento.scrollTargetTo(見出し, 8)`。見出しに ID を付けず、要素を直接持つ (INV-77) **(2026-10-29、INV-91)** コンストラクタの第 3 引数に `emptyCodeText` (`CONFIG.messages.index.emptyCode`)。`setCodeOutline(outline)` (`{entries(), place(line), picked(line)}` か null。コードの目次の間は `MutationObserver` を止め、項目を `index-h1` / `index-h2` で並べる) / `refresh()` (出ているコードの目次だけを作り直す)。項目を押すと、`place(line)` (編集欄) があればそこへ、無ければ表示の n 番目の `.code-line` へ飛び、`picked(line)` (カーソルをその行の頭へ) を呼ぶ。`jumpTo(element)` は、要素を見えている範囲の上端の 8 px 下へ動かす (目次を出していなくても動く。見出しの項目と、UIController の見出しへのリンク (INV-126) が使う) |
-| `textSearch.ts` | `searchPattern(query, {isRegex, matchesCase})` (空の問いは null。正規表現は `u` 付きで作り、不正なら `u` の無い式 (INV-80 (2-g)(2-h))、それも不正なら SyntaxError を投げる)、`findMatches(text, pattern, limit)`、`countMatches(text, pattern)` (一致を残さない数え。n 番目の数えと、件数の多い置換が使う)、`countOccurrences(hay, needle)` (そのままの文字の数え。出現を重ねない)、`replaceOne(text, match, replacement)`、`replaceAll(text, pattern, replacement)` (`{text, count}`。どちらも通常の文字の置換だけ。正規表現の置換は `backgroundTasks.ts`)。すべて `@purity pure` (置換の数を数える内側の関数だけ non-pure)。INV-80 |
+| `textSearch.ts` | `searchPattern(query, {isRegex, matchesCase})` (空の問いは null。正規表現は `u` 付きで作り、不正なら `u` の無い式 (INV-80 (2-g)(2-h))、それも不正なら SyntaxError を投げる)、`findMatches(text, pattern, limit)`、`countMatches(text, pattern)` (一致を残さない数え。n 番目の数えと、件数の多い置換が使う)、`countOccurrences(hay, needle)` (そのままの文字の数え。出現を重ねない)、`replaceOne(text, match, replacement)`、`replaceAll(text, pattern, replacement)` (`{text, count}`。どちらも通常の文字の置換だけ)、`replaceFound(task, watchedExec)` (正規表現の置換。`task` は `ReplaceTask`、答えは `{text, count, moved}`。`watchedExec` は、式を 1 回動かし、エンジンが途中でやめたら例外を投げる関数か null。5.23.1)。`FindTask`・`ReplaceTask`・`ReplaceResult` の型も持つ。すべて `@purity pure` (置換の中で一致を 1 つずつ渡す内側の関数だけ non-pure)。INV-80、INV-128 |
 | `spellWords.ts` | `spellWordsOf(text, lex)` (調べる語の `{word, start, length}` の配列。`lex` は中核の marked と数式の字句解析で、`main.ts` が渡す)、`isCheckedWord(word)` (3 字以下・全部が大文字・途中の大文字を外す)。すべて `@purity pure`。INV-113 (2) |
 | `spellCheck.ts` | `class SpellDictionary` (`constructor(entries)`: 語と順位の組。`isKnown(word, ignored)`: 小文字・`’`・所有格・短縮形を直して比べる。無視する語は辞書の語と同じに扱う (その所有格・短縮形も正しい)。`suggest(word, limit)`: 5.22.3 の並びの候補。どちらも `@purity semi-pure-immutable` (作った後に変えない Map と配列を読む))。`wordForms.ts` に、`damerauDistance(a, b, max)`・`lookupForm(word)` (小文字にし、`’` を `'` にする)・`matchCase(word, suggestion)` (語の先頭が大文字なら候補の先頭も大文字に) (どれも `@purity pure`)。INV-113 (3)(6) |
 | `spellPack.ts` | `forms(stem)` (語幹の形の表。5.22.2)、`unpackDictionary(packed)` (`{stems, flags, ranks}` → 語と順位の組の配列)。すべて `@purity pure`。`tools/spellDictionary.mjs` の `packDictionary(levels)` (`levels` は語 → SCOWL のレベルの `Map`。`collectWords(lists)` が作る) と対。INV-115 (1) |
-| `backgroundTasks.ts` | `runTask(task, colorizer)` (`@purity semi-pure-mutable`。時間を測るため。`colorizer` は `CodeColorizerPort`、要らない仕事では null): `{kind: "color", text, language}` → `{html, ms}`、`{kind: "find", text, source, flags, limit}` → `{index, 0: 一致した文字}` の配列、`{kind: "replace", text, source, flags, template, starts, before}` (`starts` は置き換える一致の位置。null ならすべて。[All] では、`before` が基準の所 (INV-46 (20)) より前の一致の位置で、`starts` は残りの位置) → `{text, count, moved}` (`moved` は、`before` の置き換えで基準の所が動いた字数)。探すのは `textSearch.ts` の関数を使い、正規表現の置換はここだけが行う。INV-127、INV-128 |
+| `backgroundTasks.ts` | `runTask(task, colorizer)` (`@purity semi-pure-mutable`。時間を測るため。`colorizer` は `CodeColorizerPort`、要らない仕事では null): `{kind: "color", text, language}` → `{html, ms}`、`{kind: "find", text, source, flags, limit}` → `{index, 0: 一致した文字}` の配列、`{kind: "replace", text, source, flags, template, starts, before}` (`starts` は置き換える一致の位置。null ならすべて。[All] では、`before` が基準の所 (INV-46 (20)) より前の一致の位置で、`starts` は残りの位置) → `{text, count, moved}` (`moved` は、`before` の置き換えで基準の所が動いた字数)。仕事の種類ごとに、`workerColorWork.ts` か `workerRegexWork.ts` の関数へ渡す。INV-127、INV-128 |
+| `workerColorWork.ts` | `colorInBackground(task, colorizer)` (`@purity semi-pure-mutable`。時間を測るため。highlight.js が無い時と、highlight.js が途中でやめた時に、例外を投げる)。`ColorTask`・`ColorResult` の型も持つ。INV-127 |
+| `workerRegexWork.ts` | `findInBackground(task)`・`replaceInBackground(task)` (どちらも `@purity semi-pure-mutable`。ブラウザの名を読むため)。探す計算と置き換える計算は `textSearch.ts` の `findMatches` と `replaceFound` が行う。内側の `watchedExecFor(text)` は、WebKit の時だけ、エンジンが途中でやめた事に気付く関数を返し、ほかのブラウザでは null を返す (5.23.4)。INV-128 |
 | `scriptWorker.ts` | `startScriptWorker(scripts)` → `{worker, release}` (スクリプトの文字をつないだ 1 つの blob の URL から Worker を作る。ブラウザが断れば、URL を解放して例外を投げる)。INV-129 |
 | `workerScript.ts` | Worker の中で動く入口。`started` を知らせ、受けた仕事を `runTask` に渡し、`answered` (結果) か `failed` (例外の文を持たない) を返す。ビルドが文字にして中核に入れる (5.23.2)。INV-129 |
 | `BackgroundTask` (Framework 層) | コンストラクタ `(startWorker, startLimitMs)` (`startWorker` は `{worker, release}` を返すか、例外を投げる)。11-j の表と、自分の列 (`EventTurn`) と、時計 (`EventTimer`) を 1 つずつ持つ。`+run(task, limitMs) Promise<{kind, value?}>` (いつも解ける。動いている仕事があれば、やめてから始める) / `+cancel()` / `+isBusy()`。main.ts が、色付け用 (highlight.js 入り) と正規表現用 (中核だけ) の 2 つを作る。INV-127、INV-128 |
@@ -3400,7 +3404,7 @@ classDiagram
 | `stateTable.ts` | Entity | 状態遷移表の行と交点を作る | `cell`・`row`・`choice`・`selectCell`・`Transition`・`TableEntry`・`StateTable` | 3.3, 11-b |
 | `textEncoding.ts` | Entity | 文字コードと改行を変換する | `TEXT_ENCODINGS`・`BOMS`・`detectBom`・`hasNul`・`decodeStrict`・`UNREADABLE`・`hasTable`・`readAs`・`textBeforeUnreadable`・`decodeFileBytes`・`decodeAs`・`NOT_ENCODABLE`・`buildReverseTable`・`encodeWithList`・`loneSurrogateLines`・`encodeUtf16`・`countLineEndings`・`hasMixedLineEndings`・`lineEndingsOf`・`majorityLineEnding`・`applyLineEndings`・`utf8BytesOf`・`ReadText`・`TableEncoding` | INV-18, INV-89 |
 | `fileRereading.ts` | Entity | 読み直したファイルが、文字コードと改行の扱いを保てるかを答える | `readAsBefore`・`readCodeAsBefore`・`ReadBefore` | INV-89 |
-| `textSearch.ts` | Entity | 文字を探し、置き換えた文字列を作る | `searchPattern`・`findMatches`・`countMatches`・`countOccurrences`・`replaceOne`・`replaceAll`・`isSameSearch`・`TextMatch`・`FindConditions` | INV-80, INV-128 |
+| `textSearch.ts` | Entity | 文字を探し、置き換えた文字列を作る | `searchPattern`・`findMatches`・`countMatches`・`countOccurrences`・`replaceOne`・`replaceAll`・`replaceFound`・`isSameSearch`・`TextMatch`・`FindTask`・`ReplaceTask`・`ReplaceResult`・`RunExpression`・`FindConditions` | INV-80, INV-128 |
 | `textSample.ts` | Entity | 開くダイアログの見本の行を選ぶ | `sampleOfText` | INV-89 |
 | `textTransforms.ts` | Entity | 文字列と日時を、書き出しの形に変える | `splitMarkdownWrapper`・`detectLineEnding`・`normalizeLineEndings`・`convertLineEndings`・`trailingRunLength`・`trimTrailingRun`・`trailingRun`・`errorNameForLog`・`escapeHtml`・`gapText`・`formatDateTime` | SC-19, 5.13 |
 | `textWidth.ts` | Entity | 文字列の表示の幅を数える | `unpackRanges`・`codePointWidth`・`displayWidth` | INV-61 |
@@ -3408,7 +3412,9 @@ classDiagram
 | `urlEnds.ts` | Entity | URL の両端の、ブラウザが読まない文字を除く | `trimUrlWhitespace` | INV-19, INV-110 |
 | `renderingPorts.ts` | Use Case | 描画の use case のポートの型を持つ (型だけ) | `DrawnBlock`・`OpaqueLibrary`・`Theme`・`PlantUmlMode`・`KeptForRender`・`MarkdownLexers`・`MarkdownDrawingPort`・`MermaidDrawingPort`・`PlantUmlDrawingPort`・`CodeViewMeta`・`CodeViewShown`・`CodeDrawingPort`・`ShownPlace`・`PlaceHold`・`ScrollPort`・`LinePlace`・`ViewPort`・`PlantUmlStepInput`・`LibraryPort`・`LibraryHost` | SC-01, 5.16.7 |
 | `savingPorts.ts` | Use Case | 保存の use case のポートと値の型を持つ (型だけ) | `EditMessages`・`OverwriteConfirmPort`・`SavePickerType`・`FileAccessPort`・`DiskBase`・`DiskTarget`・`SaveAccess`・`OwnFileAccess`・`PickedFileAccess`・`OfferedFile`・`FileContent`・`WriteRequest`・`FileToWrite`・`WrittenFile`・`WriteOutcome`・`DownloadOffer` | SC-24, 5.16.7 |
-| `backgroundTasks.ts` | Adapter | Worker の中で、色付け・検索・置換を行う | `runTask`・`ColorTask`・`FindTask`・`ReplaceTask`・`WorkerTask`・`ColorResult`・`ReplaceResult`・`ResultOf`・`WorkerMessage` | INV-127, INV-128 |
+| `backgroundTasks.ts` | Adapter | Worker の仕事を、種類ごとの関数へ渡す | `runTask`・`WorkerTask`・`ResultOf`・`WorkerMessage` | INV-127, INV-128 |
+| `workerColorWork.ts` | Adapter | Worker の中で、コードの文字を色付けし、時間を測る | `colorInBackground`・`ColorTask`・`ColorResult` | INV-127 |
+| `workerRegexWork.ts` | Adapter | Worker の中で正規表現を動かし、途中でやめたエンジンを見分ける | `findInBackground`・`replaceInBackground` | INV-128 |
 | `documentAnchors.ts` | Adapter | `#` のリンクの行き先の要素を探す | `textWithTex`・`findAnchor`・`openDetailsAround` | INV-126 |
 | `hiddenCharMarks.ts` | Adapter | 見えない文字の前に印の要素を入れる | `isHiddenMark`・`firstTextNode`・`markHiddenChars`・`unmarkHiddenChars` | INV-101 |
 | `imageReloadMark.ts` | Adapter | 画像の URL に Reload の印を付ける | `RELOAD_MARK_PARAM`・`isSignedUrl`・`isReloadable`・`markUrlForReload`・`markSrcsetForReload` | INV-110 |
@@ -10204,6 +10210,7 @@ should の形を選ぶ理由:
 | AT-ARC-05 | `classes/EventTimer.ts` | `eventTimerStateMachine` | 時計 1 つの状態だけを持つ (11-p) |
 | AT-ARC-05 | `classes/HelpPress.ts` | `helpPressStateMachine` | [?] を押している間の状態だけを持つ (11-n) |
 | AT-ARC-07 | `classes/LocalFileAccess.ts` | `createWritable`・`getFile`・`requestPermission`・`showSaveFilePicker` | ファイルの API を呼ぶ、ただ 1 つの部品である |
+| AT-ARC-09 | `backgroundTasks.ts` | `none` | ページと Worker がやり取りする仕事と知らせの形を持ち、仕事を種類ごとの関数へ渡す |
 | AT-ARC-09 | `brotli.ts` | `none` | KaTeX の字のファイルの圧縮の形 (Brotli) を読む |
 | AT-ARC-09 | `codeEditorText.ts` | `none` | コードの編集欄の HTML と CSS のクラスを作る |
 | AT-ARC-09 | `cssFetch.ts` | `none` | CSS の値の形を読む |
@@ -11010,10 +11017,11 @@ C の仲間の決まり:
 #### 5.23.1 部品
 
 - `BackgroundTask` (11-j): Worker 1 つに仕事 1 つ。時間の上限で Worker ごと止める。`main.ts` が 2 つ作る: `coloring` (コードの色付け) と `regexSearch` (正規表現)。
-- `backgroundTasks.ts`: 仕事そのもの (色付け・探す・置き換える)。Worker の中と単体の試験が同じ関数を使う。
+- `backgroundTasks.ts`: 仕事 (色付け・探す・置き換える) を、種類ごとの関数へ渡す。Worker の中と単体の試験が同じ関数 `runTask` を使う。
+- `workerColorWork.ts`: 色付けの仕事。`workerRegexWork.ts`: 正規表現の仕事。後者は、途中でやめたエンジンを見分ける事だけを持ち、計算は `textSearch.ts` が行う。
 - `workerScript.ts`: Worker の入口。`scriptWorker.ts`: 主スレッドの側で Worker を作る。
 
-- 置き換えの展開はブラウザの `String.prototype.replace` が行う (INV-80 (5))。`backgroundTasks.ts` は、位置 (`starts`) があれば、式の `exec` を差し替えて、検索が見つけた一致を 1 つずつ渡す。[All] では、基準の所 (INV-46 (20)) より前と後ろを 2 回に分けて置き換え、つなぐ。ゆえに基準の新しい所が分かり、式を動かすのは 1 つの一致に 1 回のままである。ブラウザは `exec` から一致を取るので、式を全体に流し直さない。位置が無いとき (一致が 10,000 件以上) は、ブラウザで分ける。WebKit では、`exec` を見張り付き (`checkedExec`) に差し替えて 1 回で置き換え、途中でやめたら例外にする (`replaceAllChecked`)。ほかのブラウザでは差し替えない。差し替えると Chromium の速い道が使えず、数百万件で約 3 倍の時間がかかる (2026-12-21 の実測)。そこでは、数だけを数える走査 (`countMatches`。一致を持たない) と、元の式の置換を 1 回ずつ行う。位置が無いときは、基準の所より前の一致 (10,000 件まで) だけを別に置き換えて、基準の新しい所を求める (INV-128 (3-o))。
+- 置き換えの展開はブラウザの `String.prototype.replace` が行う (INV-80 (5))。`textSearch.ts` の `replaceFound` は、位置 (`starts`) があれば、式の `exec` を差し替えて、検索が見つけた一致を 1 つずつ渡す。[All] では、基準の所 (INV-46 (20)) より前と後ろを 2 回に分けて置き換え、つなぐ。ゆえに基準の新しい所が分かり、式を動かすのは 1 つの一致に 1 回のままである。ブラウザは `exec` から一致を取るので、式を全体に流し直さない。位置が無いとき (一致が 10,000 件以上) は、ブラウザで分ける。WebKit では、`exec` を見張り付き (`watchedExecFor` の答え) に差し替えて 1 回で置き換え、途中でやめたら例外にする (`replaceAllChecked`)。ほかのブラウザでは差し替えない。差し替えると Chromium の速い道が使えず、数百万件で約 3 倍の時間がかかる (2026-12-21 の実測)。そこでは、数だけを数える走査 (`countMatches`。一致を持たない) と、元の式の置換を 1 回ずつ行う。位置が無いときは、基準の所より前の一致 (10,000 件まで) だけを別に置き換えて、基準の新しい所を求める (INV-128 (3-o))。
 - 裏の色が編集欄に届いたとき、main.ts は `CodeEditor.recolor()` の後に `DocumentFind.refresh()` を呼ぶ。`recolor()` は、打つのが止まるのを待つ処理があれば、その処理 (`onTextSettled`) も行う (未保存の印が残らないため)。
 
 #### 5.23.2 Worker のスクリプトと CSP (INV-129)
@@ -11035,7 +11043,7 @@ C の仲間の決まり:
 | ブラウザ | 終わらない式 | GRSMD の扱い |
 | --- | --- | --- |
 | Chromium 151 | やめない (60 秒でも続く) | 時間の上限で止める |
-| WebKit 26.5 | 仕事の量で決まる時期に「一致なし」と答える (下の表) | `backgroundTasks.ts` の `checkedExec` が、「一致なし」の時だけ `(?:式)\|(?![^])` で同じ所からもう 1 回探し、それも「一致なし」なら失敗にする |
+| WebKit 26.5 | 仕事の量で決まる時期に「一致なし」と答える (下の表) | `workerRegexWork.ts` の `watchedExecFor` が返す関数が、「一致なし」の時だけ `(?:式)\|(?![^])` で同じ所からもう 1 回探し、それも「一致なし」なら失敗にする |
 | Firefox 153 | 200,000 字・400,000 字・800,000 字の `.cs` の色付けが、どれも約 5 秒で終わる (色なし) | highlight.js の `errorRaised` を失敗にする |
 
 **WebKit がやめるまでの時間 (2026-12-21 の実測。Playwright の Windows 版 WebKit 26.5、ページの主スレッド。`"a".repeat(n) + "!"`、n は 10〜5,000 の 12 通り、旗は `gm` と `gim`。`式|z` が「一致なし」を返したら、やめたと数える):**
@@ -11686,6 +11694,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | `MarkdownFileAccess` | `LocalFileAccess` | 2026-12-24 | クラスの名。Markdown だけでなく、コードのファイルも読み書きする (指摘の台帳の RVF-131) |
 | `RendererOrchestrator` | `MarkdownBody`・`RenderQueue`・`KeepReadingPlace`・`DrawDiagrams`・`RenderDocument`・`EditMarkdownBody`・`SwitchViewKind`・`RedrawWithLibraries`・`ChangeTheme` と、作ってつなぐ `drawingSide.ts` | 2026-12-26 | クラスを分けた (指摘の台帳の RVF-113) |
 | `ModelChangedPort` | `DrawingSideListener` | 2026-12-26 | 型の名。`TextChangeListener`・`DrawingListener` を合わせた物 (指摘の台帳の RVF-113) |
+| `checkedExec` | `watchedExecFor` | 2026-12-26 | `backgroundTasks.ts` から `workerRegexWork.ts` へ移した時の名。WebKit のほかでは null を返す (指摘の台帳の RVF-247) |
 
 ### B.2 ID の頭文字の表 (2026-12-23 追記)
 

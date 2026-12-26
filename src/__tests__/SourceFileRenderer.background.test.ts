@@ -8,7 +8,7 @@ import { setToastContainer, showToast } from "../js/utils.ts";
 import { fakeBackground, refusedBackground } from "./helpers/fakeWorker.ts";
 import { shownBy } from "./helpers/codeViewShown.ts";
 import type { CodeColorizerPort } from "../js/libraryPorts.ts";
-import type { ColorTask } from "../js/backgroundTasks.ts";
+import type { ColorTask } from "../js/workerColorWork.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 
 const C = CONFIG.codeView;

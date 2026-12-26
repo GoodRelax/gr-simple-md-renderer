@@ -4,6 +4,17 @@ import { countBefore } from "./ranges.ts";
 
 /** Summary: The type shall be what the search reads of a match, which the worker can send (a RegExpExecArray is one too). */
 export type TextMatch = { index: number; 0: string };
+export type FindTask = { kind: "find"; text: string; source: string; flags: string; limit: number };
+/**
+ * Summary: The starts shall be the places of the matches to replace, or null for every match when the search did not count them all.
+ * Summary: The before shall be the places of the matches to replace that come before the place to keep; starts does not list them again.
+ */
+export type ReplaceTask = { kind: "replace"; text: string; source: string; flags: string; template: string; starts: number[] | null; before?: number[] };
+type ReplacedText = { text: string; count: number };
+/** Summary: The moved shall say how far the replacements in before moved the place to keep. */
+export type ReplaceResult = ReplacedText & { moved: number };
+/** Summary: The function shall run an expression once, from its lastIndex on. */
+export type RunExpression = (re: RegExp) => RegExpExecArray | null;
 
 // Summary: The constant shall hold the expression that fails between the two halves of a character outside the BMP (an emoji).
 const NOT_INSIDE_CHARACTER = "(?!(?<=[\\uD800-\\uDBFF])[\\uDC00-\\uDFFF])";
@@ -67,7 +78,7 @@ export function findMatches(
   text: string,
   pattern: RegExp,
   limit: number,
-  exec: (re: RegExp) => RegExpExecArray | null = (re) => re.exec(text),
+  exec: RunExpression = (re) => re.exec(text),
 ): RegExpExecArray[] {
   const re = new RegExp(pattern.source, pattern.flags);
   const matches = [];
@@ -118,7 +129,7 @@ export function replaceOne(text: string, match: TextMatch, replacement: string):
  * @purity pure
  * @param pattern - global
  */
-export function replaceAll(text: string, pattern: RegExp, replacement: string): { text: string; count: number } {
+export function replaceAll(text: string, pattern: RegExp, replacement: string): ReplacedText {
   let count = 0;
   /** @purity non-pure */
   const replaced = text.replace(pattern, () => {
@@ -126,6 +137,67 @@ export function replaceAll(text: string, pattern: RegExp, replacement: string): 
     return replacement;
   });
   return { text: replaced, count };
+}
+
+/**
+ * Spec: INV-128 (3).
+ * Why: The search has found these places already, so the expression runs at them only, and a replace never takes longer than the search before it.
+ * Why: String.prototype.replace takes each match from the expression's own exec, so the browser still expands the template.
+ * @purity pure
+ */
+function replaceAt(text: string, pattern: RegExp, template: string, starts: number[]): string {
+  const at = new RegExp(pattern.source, `${pattern.flags.replace("g", "")}y`);
+  const found = new RegExp(pattern.source, pattern.flags);
+  const places = starts.values();
+  /** @purity non-pure */
+  found.exec = () => {
+    const next = places.next();
+    if (next.done) return null;
+    at.lastIndex = next.value;
+    const match = at.exec(text);
+    if (!match) throw new Error("a match is not there any more");
+    return match;
+  };
+  return text.replace(found, template);
+}
+
+/**
+ * Spec: INV-128 (2)(3).
+ * Summary: The function shall replace in one walk that takes each match from exec, which can throw.
+ * Why: The browser's own replace tells nobody that its engine gave up, so a text replaced only up to that place would go into the document with a count that looks complete.
+ * @purity pure
+ */
+function replaceAllChecked(text: string, pattern: RegExp, template: string, exec: RunExpression): ReplacedText {
+  const watched = new RegExp(pattern.source, pattern.flags);
+  let count = 0;
+  /** @purity non-pure */
+  watched.exec = () => {
+    const match = exec(watched);
+    if (match) count++;
+    return match;
+  };
+  const replaced = text.replace(watched, template);
+  return { text: replaced, count };
+}
+
+/**
+ * Spec: INV-80 (5), INV-128 (2)(3).
+ * Summary: The function shall replace the matches of a regular expression that the task names, with the forms of the template expanded.
+ * Why: With no places there are 10,000 matches or more, and an own exec makes the browser's replace up to three times as slow in millions of them (measured 2026-12-21), so without watchedExec one walk counts and the browser's replace runs as it is.
+ * Why: The matches in before and the rest are replaced in two walks and put together, so the new offset of the place to keep is known and the expression still runs once at each match.
+ * @purity pure
+ * @param watchedExec - runs the expression once and throws when the engine gave up; null: the engine tells by itself
+ */
+export function replaceFound({ text, source, flags, template, starts, before = [] }: ReplaceTask, watchedExec: RunExpression | null): ReplaceResult {
+  const pattern = new RegExp(source, flags);
+  const head = before.length > 0 ? replaceAt(text, pattern, template, before) : text;
+  const moved = head.length - text.length;
+  if (starts) {
+    const at = starts[0] ?? text.length;
+    return { text: head.slice(0, at + moved) + replaceAt(text, pattern, template, starts).slice(at), count: before.length + starts.length, moved };
+  }
+  if (watchedExec) return { ...replaceAllChecked(text, pattern, template, watchedExec), moved };
+  return { text: text.replace(pattern, template), count: countMatches(text, pattern), moved };
 }
 
 export type FindConditions = { query: string; isRegex: boolean; matchesCase: boolean };

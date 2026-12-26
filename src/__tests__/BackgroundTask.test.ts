@@ -10,8 +10,7 @@ import { CONFIG } from "../js/config.ts";
 import { fakeBackground, refusedBackground } from "./helpers/fakeWorker.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
 import type { FakeWorker } from "./helpers/fakeWorker.ts";
-import type { FindTask, ReplaceResult } from "../js/backgroundTasks.ts";
-import type { TextMatch } from "../js/textSearch.ts";
+import type { FindTask, ReplaceResult, TextMatch } from "../js/textSearch.ts";
 import type { Outcome } from "../js/classes/BackgroundTask.ts";
 import type { Transition } from "../js/stateTable.ts";
 
