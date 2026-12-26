@@ -226,7 +226,7 @@ const fileAccess = new LocalFileAccess(window);
 const oneSave = new RunOneSave(); // Spec: INV-54.
 const saveDocumentAs = new SaveDocumentAs(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName);
 const documents = new DocumentLifecycle(fileAccess, {
-  saveDocument: new SaveDocument(fileAccess, saveDocumentAs, CONFIG.messages.edit),
+  saveDocument: new SaveDocument(fileAccess, saveDocumentAs),
   saveDocumentAs,
   oneSave,
   messages: CONFIG.messages.edit,

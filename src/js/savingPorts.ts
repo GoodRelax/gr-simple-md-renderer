@@ -37,6 +37,42 @@ export type DiskBase = { baselineBytes: Uint8Array | null; baselineTime: number 
 /** Summary: The type shall hold the file on the disk and the bytes it had at the last load or save. */
 export type DiskTarget = { fileHandle: FileSystemFileHandle; baselineBytes: Uint8Array };
 
+/** Summary: The type shall be the way to the file, which the caller opens inside the press (INV-33). */
+export type SaveAccess = { way: "download" } | OwnFileAccess | PickedFileAccess;
+export type OwnFileAccess = { way: "ownFile"; fileHandle: FileSystemFileHandle; permission: Promise<string> };
+export type PickedFileAccess = { way: "pickedFile"; picked: Promise<FileSystemFileHandle> };
+
+/** Summary: The type shall hold what goes into a file, and beside it what the caller wants back with the outcome. */
+export type FileContent = { data: string | Uint8Array };
+
+/** Summary: The type shall be one write of a document's file, as WriteDocumentFile takes it. */
+export type WriteRequest<Content extends FileContent> = {
+  access: SaveAccess;
+  fileName: string; // Summary: The field shall hold the document's name now.
+  fileToRecognize: FileSystemFileHandle | null; // Summary: The field shall hold the file that a picked file is compared with, or null to compare with none, because the answer can hold the write for 2 s.
+  diskBase: DiskBase;
+  contentFor: (pickedName: string | null) => Content | null; // Summary: The function shall make the content under the name that the user picked, or under the document's own name for null, or return null after it told the user why nothing can be written.
+  mimeType?: string;
+  confirmer: OverwriteConfirmPort;
+};
+
+/** Summary: The type shall hold what goes to which file; isRecognized tells that the file is the document's own, or fileToRecognize. */
+export type FileToWrite<Content extends FileContent> = {
+  fileHandle: FileSystemFileHandle;
+  fileName: string;
+  isRecognized: boolean;
+  content: Content;
+};
+
+/** Summary: The type shall hold what was written and where, with the file's time, or null when it could not be read. */
+export type WrittenFile<Content extends FileContent> = FileToWrite<Content> & { lastModified: number | null };
+
+/** Summary: The type shall be the end of a write, by its event of 11-e, with the toast. */
+export type WriteOutcome<Content extends FileContent> =
+  | { event: "fileWritten"; message: string; written: WrittenFile<Content> }
+  | { event: "downloadStarted" | "writeFailed"; message: string }
+  | { event: "saveCanceled"; downloadOffer?: DownloadOffer };
+
 export type SaveRequest = {
   session: DocumentSession;
   location: DocumentLocation;

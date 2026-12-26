@@ -71,6 +71,7 @@ import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import SaveDocument from "../js/classes/SaveDocument.ts";
 import SaveDocumentAs from "../js/classes/SaveDocumentAs.ts";
+import WriteDocumentFile from "../js/classes/WriteDocumentFile.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import SpellPanel from "../js/classes/SpellPanel.ts";
 import TableCellEditor from "../js/classes/TableCellEditor.ts";
@@ -98,6 +99,7 @@ const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, DocumentLifecycle, DocumentOpening, DocumentSaving, DocumentSession, EditPalette, EventDispatcher,
   EventTurn, InlineRuns, InvisibleCharOverlay, KeyboardShortcuts, MarkdownBlockModel, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands,
   RendererOrchestrator, RunOneSave, SaveDocument, SaveDocumentAs, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
+  WriteDocumentFile,
 };
 // Why: EventTurn.run and what empties the queue are the frame of every step, so a throw there is no step of an operation.
 const NO_STEPS = new Set(["constructor", "length", "name", "prototype", "EventTurn.run", "EventTurn.entry", "EventTurn._perform", "EventTurn._performWithAdded", "EventTurn._performFailed", "EventTurn._attempt"]);

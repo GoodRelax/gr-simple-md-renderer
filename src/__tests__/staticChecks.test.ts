@@ -84,6 +84,7 @@ const NEW_FILES = [
   "classes/BlockDiff.ts",
   "classes/MarkdownTextOps.ts",
   "classes/LocalFileAccess.ts",
+  "classes/WriteDocumentFile.ts",
   "classes/SaveDocument.ts",
   "classes/SaveDocumentAs.ts",
   "classes/DocumentLifecycle.ts",

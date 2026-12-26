@@ -1,6 +1,7 @@
 import DocumentLocation from "./DocumentLocation.ts";
+import WriteDocumentFile from "./WriteDocumentFile.ts";
 import { errorNameForLog } from "../textTransforms.ts";
-import type { EditMessages, FileAccessPort, SaveOutcome, SaveRequest } from "../savingPorts.ts";
+import type { EditMessages, FileAccessPort, SaveAccess, SaveOutcome, SaveRequest, WrittenFile } from "../savingPorts.ts";
 import { outcomeOf } from "../saveOutcomes.ts";
 import { utf8BytesOf } from "../textEncoding.ts";
 
@@ -12,7 +13,7 @@ import { utf8BytesOf } from "../textEncoding.ts";
  */
 export default class SaveDocumentAs {
   declare fileAccess: FileAccessPort;
-  declare messages: EditMessages;
+  declare writeDocumentFile: WriteDocumentFile;
   declare defaultFileName: string;
 
   /**
@@ -22,20 +23,8 @@ export default class SaveDocumentAs {
    */
   constructor(fileAccess: FileAccessPort, messages: EditMessages, defaultFileName: string) {
     this.fileAccess = fileAccess;
-    this.messages = messages;
+    this.writeDocumentFile = new WriteDocumentFile(fileAccess, messages);
     this.defaultFileName = defaultFileName;
-  }
-
-  // Section: semi-pure-immutable
-
-  /**
-   * Spec: INV-25.
-   * @purity semi-pure-immutable
-   */
-  failureMessage(error: unknown): string {
-    if ((error as { name?: string } | null)?.name === "SecurityError") return this.messages.saveActivationLost;
-    if ((error as { name?: string } | null)?.name === "NotFoundError") return this.messages.saveNotFound;
-    return this.messages.saveFailed;
   }
 
   // Section: non-pure
@@ -45,38 +34,24 @@ export default class SaveDocumentAs {
    * Why: The download (no write API) starts synchronously, before the first await, so it still runs inside the user activation of the press.
    * @purity non-pure
    */
-  async execute(request: SaveRequest): Promise<SaveOutcome> {
-    const name = request.location.fileName || this.defaultFileName;
-    if (!this.fileAccess.canWriteInPlace()) {
-      this.fileAccess.startDownload(name, request.session.toFileText(request.bodyText));
-      return outcomeOf(request, "downloadStarted", this.messages.downloadStarted(name));
-    }
+  execute(request: SaveRequest): Promise<SaveOutcome> {
+    const picked = request.permissionOrPicker as Promise<FileSystemFileHandle>;
+    return this.writeDocument(request, this.fileAccess.canWriteInPlace() ? { way: "pickedFile", picked } : { way: "download" }, request.location.fileName || this.defaultFileName);
+  }
 
-    let handle;
-    try {
-      handle = await request.permissionOrPicker as FileSystemFileHandle;
-    } catch (error) {
-      if ((error as { name?: string } | null)?.name === "AbortError") {
-        // Spec: INV-108.
-        // Why: A cancel and a save the browser did not write (Edge, R5) both end so, and the caller offers the download either way.
-        const text = request.session.toFileText(request.bodyText);
-        /** @purity non-pure */
-        const start = () => this.fileAccess.startDownload(name, text);
-        const downloadOffer = { fileName: name, start, ...(request.session.fileEncoding === "utf-8" ? {} : { isMadeUtf8: true }) };
-        return { ...outcomeOf(request, "canceled", null), downloadOffer };
-      }
-      return outcomeOf(request, "failed", this.failureMessage(error));
-    }
-
-    // Why: the save dialog empties an existing file it returns, so there is nothing left to compare (INV-111 (7)); the bytes written become the baseline of the next Save.
-    const fileText = request.session.toFileText(request.bodyText);
-    let lastModified;
-    try {
-      lastModified = await this.fileAccess.writeFile(handle, fileText);
-    } catch (error) {
-      return outcomeOf(request, "failed", this.failureMessage(error));
-    }
-    return this.savedOutcome(request, new DocumentLocation(handle.name, handle), handle.name, fileText, lastModified);
+  /**
+   * Summary: The method shall write the document through WriteDocumentFile, and turn how that ended into the outcome for the session.
+   * @purity non-pure
+   */
+  async writeDocument(request: SaveRequest, access: SaveAccess, fileName: string): Promise<SaveOutcome> {
+    const { session, bodyText, confirmer } = request;
+    const diskBase = { baselineBytes: session.baselineFileBytes, baselineTime: session.baselineLastModified };
+    const outcome = await this.writeDocumentFile.execute({ access, fileName, fileToRecognize: null, diskBase, contentFor: () => ({ data: session.toFileText(bodyText) }), confirmer });
+    if (outcome.event === "fileWritten") return this.savedOutcome(request, outcome.message, outcome.written);
+    if (outcome.event !== "saveCanceled") return outcomeOf(request, outcome.event === "writeFailed" ? "failed" : "downloadStarted", outcome.message);
+    const canceled = outcomeOf(request, "canceled", null);
+    const { downloadOffer } = outcome;
+    return downloadOffer ? { ...canceled, downloadOffer: { ...downloadOffer, ...(session.fileEncoding === "utf-8" ? {} : { isMadeUtf8: true }) } } : canceled;
   }
 
   /**
@@ -86,11 +61,11 @@ export default class SaveDocumentAs {
    * Why: Each step takes more, and what the last good one took stays: nothing of the file, then its bytes, then the body too. With the bytes of before, the next save would tell the user that another app wrote the file (INV-24 (2)).
    * @purity non-pure
    */
-  savedOutcome(request: SaveRequest, writtenTo: DocumentLocation, name: string, fileText: string, lastModified: number | null): SaveOutcome {
-    const saved = { ...outcomeOf(request, "saved", this.messages.saved(name)), location: writtenTo };
+  savedOutcome(request: SaveRequest, message: string, { fileHandle, fileName, isRecognized, content, lastModified }: WrittenFile<{ data: string }>): SaveOutcome {
+    const saved = { ...outcomeOf(request, "saved", message), location: isRecognized ? request.location : new DocumentLocation(fileName, fileHandle) };
     try {
       saved.session = request.session.withUnknownFile();
-      const fileBytes = utf8BytesOf(fileText);
+      const fileBytes = utf8BytesOf(content.data);
       saved.session = request.session.withWrittenFile(lastModified, fileBytes);
       saved.session = request.session.withSaved(request.bodyText, lastModified, fileBytes);
     } catch (error) {

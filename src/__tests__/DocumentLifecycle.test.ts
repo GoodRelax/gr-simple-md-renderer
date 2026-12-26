@@ -27,7 +27,7 @@ function setup(opts = {}) {
   const oneSave = new RunOneSave();
   const saveDocumentAs = new SaveDocumentAs(access, M, NAME);
   const documents = new DocumentLifecycle(access, {
-    saveDocument: new SaveDocument(access, saveDocumentAs, M),
+    saveDocument: new SaveDocument(access, saveDocumentAs),
     saveDocumentAs,
     oneSave,
     messages: M,

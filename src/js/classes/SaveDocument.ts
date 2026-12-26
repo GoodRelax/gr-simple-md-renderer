@@ -1,7 +1,5 @@
-import CheckFileChange from "./CheckFileChange.ts";
 import type SaveDocumentAs from "./SaveDocumentAs.ts";
-import type { EditMessages, FileAccessPort, SaveOutcome, SaveRequest } from "../savingPorts.ts";
-import { outcomeOf } from "../saveOutcomes.ts";
+import type { FileAccessPort, SaveOutcome, SaveRequest } from "../savingPorts.ts";
 
 /**
  * Summary: The class shall overwrite the document's own file in the order permission, content check, write, new baseline.
@@ -11,20 +9,15 @@ import { outcomeOf } from "../saveOutcomes.ts";
  */
 export default class SaveDocument {
   declare fileAccess: FileAccessPort;
-  declare messages: EditMessages;
   declare saveAs: SaveDocumentAs;
-  declare changeCheck: CheckFileChange;
 
   /**
    * @purity non-pure
    * @param saveAs - runs the save without a handle or a write API, and makes the outcomes of both
-   * @param messages - CONFIG.messages.edit
    */
-  constructor(fileAccess: FileAccessPort, saveAs: SaveDocumentAs, messages: EditMessages) {
+  constructor(fileAccess: FileAccessPort, saveAs: SaveDocumentAs) {
     this.fileAccess = fileAccess;
-    this.messages = messages;
     this.saveAs = saveAs;
-    this.changeCheck = new CheckFileChange(fileAccess);
   }
 
   /** @purity non-pure */
@@ -32,37 +25,7 @@ export default class SaveDocument {
     const handle = request.location.fileHandle as FileSystemFileHandle | null;
     if (!handle || !this.fileAccess.canWriteInPlace()) return this.saveAs.execute(request);
 
-    let permission;
-    try {
-      permission = await request.permissionOrPicker;
-    } catch (error) {
-      return outcomeOf(request, "failed", this.saveAs.failureMessage(error));
-    }
-    if (permission !== "granted") {
-      return outcomeOf(request, "failed", this.messages.saveDenied);
-    }
-
-    const { session } = request;
-    let mayWrite;
-    try {
-      mayWrite = await this.changeCheck.confirmBeforeWrite({
-        fileHandle: handle,
-        baselineBytes: session.baselineFileBytes,
-        baselineTime: session.baselineLastModified,
-        confirmer: request.confirmer,
-      });
-    } catch (error) {
-      return outcomeOf(request, "failed", this.saveAs.failureMessage(error));
-    }
-    if (!mayWrite) return outcomeOf(request, "canceled", null);
-
-    const fileText = session.toFileText(request.bodyText);
-    let lastModified;
-    try {
-      lastModified = await this.fileAccess.writeFile(handle, fileText);
-    } catch (error) {
-      return outcomeOf(request, "failed", this.saveAs.failureMessage(error));
-    }
-    return this.saveAs.savedOutcome(request, request.location, request.location.fileName || handle.name, fileText, lastModified);
+    const fileName = request.location.fileName || handle.name;
+    return this.saveAs.writeDocument(request, { way: "ownFile", fileHandle: handle, permission: request.permissionOrPicker as Promise<string> }, fileName);
   }
 }

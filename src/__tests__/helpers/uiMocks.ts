@@ -33,7 +33,7 @@ export function createDocuments(fileAccess: Partial<LocalFileAccess>, oneSave: R
   const name = CONFIG.edit.defaultFileName;
   const saveDocumentAs = new SaveDocumentAs(fileAccess as LocalFileAccess, messages, name);
   return new DocumentLifecycle(fileAccess as LocalFileAccess, {
-    saveDocument: new SaveDocument(fileAccess as LocalFileAccess, saveDocumentAs, messages),
+    saveDocument: new SaveDocument(fileAccess as LocalFileAccess, saveDocumentAs),
     saveDocumentAs,
     oneSave,
     messages,
