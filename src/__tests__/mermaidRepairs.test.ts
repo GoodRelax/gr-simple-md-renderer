@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { isMonotoneMeasurer } from "@mermaid-js/core/text";
 import { countingMeasurer } from "../js/countingMeasurer.ts";
 import { LONGEST_LABEL, MOST_TEXT, countText, resetText, shortId } from "../js/mermaidRepairs.ts";
-import { RARE_PART } from "../js/rareScripts.ts";
+import { fontSearchCost } from "../js/rareScripts.ts";
 import { REPAIRED_FILES, mermaidRepairs, repaired } from "../../tools/mermaidRepairs.mjs";
 
 const TOO_MUCH_TEXT = "This diagram has too much text to draw.";
@@ -66,7 +66,7 @@ describe("AT-MRP the repairs of mermaid (5.28.2 (2), INV-135 (2))", () => {
     resetText();
     measurer.width("abc", { ...FONT, size: 500 }, 0);
     expect([...sizes, measurer.metrics({ ...FONT, size: 500 }).ascent]).toEqual([100, 100]);
-    const most = Math.floor(MOST_TEXT / (RARE_PART + 0.5));
+    const most = Math.floor(MOST_TEXT / (fontSearchCost("\u1b05") + 0.5));
     for (const letter of Array(most).fill("\u1b05")) measurer.width(letter, FONT, 0);
     expect(() => measurer.width("\u1b05", FONT, 0)).toThrow(TOO_MUCH_TEXT);
     resetText();

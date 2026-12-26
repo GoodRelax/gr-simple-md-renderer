@@ -5,7 +5,7 @@
 import { markMonotone } from "@mermaid-js/core/text";
 import { countText } from "./mermaidRepairs.ts";
 import { limitedFont } from "./paintLimits.ts";
-import { RARE_PART } from "./rareScripts.ts";
+import { fontSearchCost } from "./rareScripts.ts";
 import type { Measurer } from "@mermaid-js/core/text";
 
 const LONGEST_MEASURED = 500; // Why: Only the time depends on it: the parts of a text have the same width together.
@@ -27,7 +27,7 @@ export function countingMeasurer(measurer: Measurer): Measurer {
   if (known) return known;
   /** @purity non-pure */
   const width: Measurer["width"] = (text, font, style) => {
-    countText(text, 0.5, RARE_PART);
+    countText(text, 0.5, fontSearchCost(text));
     const parts = text.length <= LONGEST_MEASURED ? [text] : (text.match(MEASURED_PARTS) as string[]);
     return parts.reduce((sum, part) => sum + measurer.width(part, limitedFont(font), style), 0);
   };

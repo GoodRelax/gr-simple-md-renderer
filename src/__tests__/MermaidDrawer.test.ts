@@ -366,6 +366,12 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     for (const source of [lines(ordinary.repeat(6)), `flowchart LR\n a["${balinese.repeat(50)}"] --> b["${chakma.repeat(20)}"]`, `flowchart LR\n${many(100, (i) => ` a${i}["${balinese.repeat(5)}"]`, "\n")}`]) expect(real.renderSync(source, DRAWING_OPTIONS).svg).toContain("<svg");
   });
 
+  it("AT-MMF-61 (5.28) should refuse a diagram whose labels change their font too often, and draw one in Hindi", () => {
+    const lines = (label: string) => `flowchart LR\n a -->|"${label}"| ${many(100, (i) => `b${i}`, " & ")}`;
+    expect(() => real.renderSync(lines("a\u1403".repeat(50)), DRAWING_OPTIONS)).toThrow(TOO_MUCH_TEXT);
+    expect(real.renderSync(lines("\u0939\u093f\u0928\u094d\u0926\u0940 ".repeat(15)), DRAWING_OPTIONS).svg).toContain("<svg");
+  });
+
   it("AT-MMF-47 (5.28) should count the letters that are drawn, long words more, and not those of a description", () => {
     const { tree } = treeWriter();
     const textOf = (tag: "text" | "desc", text: string, count: number) => () => {

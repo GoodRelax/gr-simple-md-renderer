@@ -1,7 +1,7 @@
 // Spec: 5.28.2 (2), INV-135 (2).
 
 import { describe, it, expect } from "vitest";
-import { rareParts } from "../js/rareScripts.ts";
+import { rareParts, slowParts } from "../js/rareScripts.ts";
 
 describe("AT-RSC rare parts in the text of a diagram (5.28.2 (2), INV-135 (2))", () => {
   it.each([
@@ -34,9 +34,23 @@ describe("AT-RSC rare parts in the text of a diagram (5.28.2 (2), INV-135 (2))",
     ["the later blocks of Tamil and Sinhala", "\u{11fc0}\u{111e1}", 2],
     ["the later blocks of Latin, Cyrillic, Ethiopic, Georgian, Canadian syllables and Devanagari", "\u{1df00}\u{1e030}\u{1e7e0}\u1c90\u{11ab0}\u{11b00}", 6],
     ["signs of old scripts between ordinary letters", "a\u{10100}a\u1735a\u1cd3a\ua830a\u{1ec71}a\ufe2e", 6],
+    ["three signs that few fonts have", "a\u24ffa\ufe47a\ufe48", 3],
     ["a rare letter beside one for private use", "\ue000\u1b05", 1],
     ["the words of sentences in Cherokee and Javanese", "\u13e3\u13b3\u13a9 \u13a0\u13a1 \ua9a7\ua9a4\ua9ad \ua9a4\ua9a4", 2],
   ])("AT-RSC-02 should count the parts of %s", (_name, text, count) => {
     expect(rareParts(text)).toBe(count);
+  });
+
+  it.each([
+    ["Latin, Greek, Cyrillic, Hebrew, Arabic and Thai", "a\u00e9\u03b5\u0440\u05e2\u0627\u0e20\u1ebf", 0],
+    ["Japanese, Chinese and Korean", "a\u5c0e\u3059\u30ab\u3002\uff21\u3105\ud55c", 0],
+    ["dashes, arrows, signs of mathematics and drawn lines", "\u2014\u2026\u2192\u2265\u2460\u2500\u2588\u25cf", 0],
+    ["a sentence in Hindi", "\u0939\u093f\u0928\u094d\u0926\u0940 \u092a\u0930\u0940", 1],
+    ["Tamil, Khmer and Hindi between Latin letters", "a\u0ba4\u0bae b\u1781c \u0939", 3],
+    ["two such scripts side by side", "\u0ba4\u1781\u0ba4\u1781", 4],
+    ["marks, joined letters and letters of mathematics, each", "a\u1dfb\u1dfb\ufc00\u{1d400}", 4],
+    ["emoji, flags and families", "\u{1f600}\u2714\u26a0\ufe0f\u{1f1ef}\u{1f1f5}\u{1f468}\u200d\u{1f469}\u{1fae0}", 0],
+  ])("AT-RSC-04 should count the parts in a font of their own: %s", (_name, text, count) => {
+    expect(slowParts(text)).toBe(count);
   });
 });

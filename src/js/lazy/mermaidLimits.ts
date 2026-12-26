@@ -11,7 +11,7 @@ import { json } from "@mermaid-js/diagram-json";
 import { venn } from "@mermaid-js/diagram-venn";
 import { countText, resetText } from "../mermaidRepairs.ts";
 import { LARGEST_LETTERS_PX, WIDEST_LINE_PX, WIDEST_STYLED_LINE_PX, dashesOn, limitedLetters, limitedWidth } from "../paintLimits.ts";
-import { RARE_PART } from "../rareScripts.ts";
+import { fontSearchCost } from "../rareScripts.ts";
 import type { SvgNode } from "@mermaid-js/core/svg";
 import type { MermaidPlugin } from "mermaid";
 import { SLOW_DIAGRAM_LIMITS, longestWord, pictureTooLong, lengthOfElement, refuseSlowJson, withoutAliasTargets, outlineLength, filledWidthPlusHeight } from "./mermaidSizes.ts";
@@ -230,7 +230,7 @@ function limitWriting() {
       if (written) {
         // Why: A title or a description is not drawn, so it has no such record.
         const part = LINE_PART + SAME_TEXT_PART * written.whole.parts++;
-        countText(text, DRAWN + longestWord(text) / SLOW_WORD + part / Math.max(1, text.length), RARE_PART);
+        countText(text, DRAWN + longestWord(text) / SLOW_WORD + part / Math.max(1, text.length), fontSearchCost(text));
         written.chars += length;
       }
       UNLIMITED_WRITING.appendTextNode.call(this, parent, text);
