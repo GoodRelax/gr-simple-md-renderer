@@ -2,11 +2,13 @@ import { CONFIG } from "../config.ts";
 import MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import MarkdownTable from "./MarkdownTable.ts";
 import { attemptEach, throwFirst } from "../attemptEach.ts";
-import { errorNameForLog } from "../textTransforms.ts";
+import { clearCommitMark, markCommitStart } from "../commitMeasure.ts";
 import { CODE, MARKDOWN, UNRENDERED, viewStateMachine } from "../viewKindTransitions.ts";
 import ChangeTheme from "./ChangeTheme.ts";
+import DrawDiagrams from "./DrawDiagrams.ts";
 import KeepReadingPlace from "./KeepReadingPlace.ts";
 import MarkdownBody from "./MarkdownBody.ts";
+import RenderDocument from "./RenderDocument.ts";
 import RenderQueue from "./RenderQueue.ts";
 import type { Transition } from "../stateTable.ts";
 import type { ViewInputAction, ViewInputName } from "../viewKindTransitions.ts";
@@ -20,22 +22,18 @@ import type {
   CodeDrawingPort,
   CodeViewMeta,
   DrawnBlock,
-  KeptForRender,
   LibraryHost,
   LibraryPort,
   MarkdownDrawingPort,
   MarkdownLexers,
   MermaidDrawingPort,
   OpaqueLibrary,
-  PlaceHold,
   PlantUmlDrawingPort,
-  PlantUmlMode,
   PlantUmlStepInput,
   ScrollPort,
   Theme,
   ViewPort,
 } from "../renderingPorts.ts";
-import { isSameDocument } from "./MarkdownBlockModel.ts";
 
 type TablePlan = TableReplacePlan & { base: MarkdownBlockModel };
 /** Summary: The type shall hold the id of the block on screen and the id of the block that comes back for it (null: none is left). */
@@ -71,48 +69,6 @@ const placeOfInsert = (at: InsertPlace) => ("afterBlockId" in at ? `after ${at.a
 /** Summary: The type shall hold what the events of 11-i carry (a Markdown text or a code file). */
 type ViewInput = { text?: string; theme?: Theme; isReload?: boolean; file?: File };
 
-// Spec: PRT-U25, 5.14.3.
-// Summary: The measure shall run from the start of a commit to the DOM swap of its partial render, with only the last one kept and nothing leaving the page.
-const COMMIT_MARK = "grsmd-commit-start";
-const COMMIT_MEASURE = "grsmd-commit";
-
-/**
- * @purity semi-pure-mutable
- * @returns the User Timing API is there
- */
-function canMeasure(): boolean {
-  return typeof performance !== "undefined" && typeof performance.mark === "function" && typeof performance.measure === "function";
-}
-
-// Section: non-pure
-
-/**
- * Summary: The function shall start (or restart) the commit mark, so that at most one mark exists.
- * @purity non-pure
- */
-function markCommitStart() {
-  if (!canMeasure()) return;
-  performance.clearMarks(COMMIT_MARK);
-  performance.mark(COMMIT_MARK);
-}
-
-/**
- * @purity non-pure
- */
-function clearCommitMark() {
-  if (canMeasure()) performance.clearMarks(COMMIT_MARK);
-}
-
-/**
- * @purity non-pure
- */
-function measureCommit() {
-  if (!canMeasure() || performance.getEntriesByName(COMMIT_MARK, "mark").length === 0) return;
-  performance.clearMeasures(COMMIT_MEASURE);
-  performance.measure(COMMIT_MEASURE, COMMIT_MARK);
-  performance.clearMarks(COMMIT_MARK);
-}
-
 /**
  * Spec: 5.14.3, INV-47.
  * Summary: The class shall coordinate the full rendering pipeline and own all renderer instances, the view state, the scroll manager and the block model of the Markdown document.
@@ -127,6 +83,8 @@ export default class RendererOrchestrator implements LibraryHost {
   declare markdownBody: MarkdownBody;
   declare renderQueue: RenderQueue;
   declare place: KeepReadingPlace;
+  declare diagrams: DrawDiagrams;
+  declare rendering: RenderDocument;
   declare markdownRenderer: MarkdownDrawingPort;
   declare mermaidRenderer: MermaidDrawingPort;
   declare plantumlRenderer: PlantUmlDrawingPort;
@@ -136,19 +94,12 @@ export default class RendererOrchestrator implements LibraryHost {
   declare _libraryUses: Map<string, LibraryUse>;
   declare _turn: Pick<EventTurn, "transit" | "take">;
   declare _currentViewState: string;
-  declare _renderedModel: MarkdownBlockModel | null;
   declare _heldPairs: WeakMap<MarkdownBlockModel, HeldPair>;
-  declare _shownGeneration: number;
   declare _modelChangedListener: ModelChangedPort | null;
   declare _prepared: PreparedChange | null;
   declare _unfinished: { before: MarkdownBlockModel; change: BlockChange } | null;
-  declare _heldBlockId: number | null;
   declare _lastImageReloadMark: number;
-  declare _isFullRedrawDue: boolean;
-  declare _hasFullRenderFailed: boolean;
   declare libraries: LibraryPort | null;
-  declare _isNearDrawingAsked: boolean;
-  declare _isFromElsewhere: boolean;
 
   /**
    * @param turn - the page's queue of events
@@ -171,6 +122,13 @@ export default class RendererOrchestrator implements LibraryHost {
     this.markdownBody = new MarkdownBody((src) => this.markdownRenderer.lex(src), CONFIG.edit.undoMaxSteps);
     this.renderQueue = new RenderQueue(this.markdownBody);
     this.place = new KeepReadingPlace(scrollManager, markdownRenderer, view, this.markdownBody);
+    this.diagrams = new DrawDiagrams(state, markdownRenderer, mermaidRenderer, plantumlRenderer, libraries, this.markdownBody);
+    const { theme, markdownBody, renderQueue, place, diagrams } = this;
+    this.rendering = new RenderDocument(
+      state,
+      { markdownRenderer, mermaidRenderer, scrollManager, view, sourceFileRenderer, libraries },
+      { theme, body: markdownBody, queue: renderQueue, place, diagrams },
+    );
     this.markdownRenderer = markdownRenderer;
     this.mermaidRenderer = mermaidRenderer;
     this.plantumlRenderer = plantumlRenderer;
@@ -179,22 +137,13 @@ export default class RendererOrchestrator implements LibraryHost {
     this.sourceFileRenderer = sourceFileRenderer;
     this._turn = turn;
     this._currentViewState = UNRENDERED; // Spec: 11-i.
-    this._renderedModel = null;
     this._heldPairs = new WeakMap(); // Summary: The field shall hold, for a model in the undo or the redo record whose unit is a replace, the block to keep in place when it comes back.
-    this._shownGeneration = 0; // Summary: The field shall hold the generation whose blocks are on screen.
     this._modelChangedListener = null;
     this._prepared = null; // Summary: The field shall hold the change made before its editor closes (prepareBlock, prepareInsert), or null.
     this._unfinished = null; // Summary: The field shall hold the change whose text is in the body already but whose rest is still to come, or null.
-    this._heldBlockId = null; // Summary: The field shall hold the block with an open editor, whose wrapper is kept (Q-d1), or null.
     this._lastImageReloadMark = 0; // Spec: INV-110 (2).
-    // Spec: INV-121 (1).
-    // Summary: The field shall be true from a partial render that failed until the next render that does not, which draws every block again.
-    this._isFullRedrawDue = false;
-    this._hasFullRenderFailed = false; // Summary: The field shall be true from a full render whose blocks could not be drawn until one whose blocks could, so that the next change draws the whole document.
     this.libraries = libraries;
     this._libraryUses = new Map(Object.entries(this._createLibraryUses()));
-    this._isNearDrawingAsked = false; // Summary: The field shall be true from drawNearDiagrams until its drawing has ended.
-    this._isFromElsewhere = false; // Summary: The field shall be true from the opening of another document until its full render (INV-120 (2)).
   }
 
   // Section: semi-pure-mutable: LibraryHost (spec 11-g, INV-81): the drawing side of the library and the page startup state machines (LibraryLoader holds the states)
@@ -206,15 +155,6 @@ export default class RendererOrchestrator implements LibraryHost {
    */
   isShownWithout(name: string): boolean {
     return this._libraryUses.get(name)?.isShownWithout() ?? false; // Why: PlantUML waits for the four libraries (answering), not for the encoder.
-  }
-
-  /**
-   * Spec: INV-02 (6).
-   * Summary: The method shall tell whether another document took the place of the one that is still on screen.
-   * @purity semi-pure-mutable
-   */
-  _isShownReplaced(): boolean {
-    return this._shownGeneration !== this.markdownBody.getGeneration();
   }
 
   // Section: semi-pure-mutable
@@ -476,44 +416,11 @@ export default class RendererOrchestrator implements LibraryHost {
     /** @purity non-pure */
     await this.place.keepPlaceWhile(() => {
       let answering = Promise.resolve(false);
-      if (this._isShownReplaced()) this.plantumlRenderer.turnHeldToRender();
+      if (this.diagrams.isShownReplaced()) this.plantumlRenderer.turnHeldToRender();
       else answering = this.plantumlRenderer.runWaiting();
       this.libraries?.dispatchPage("waitingPlantUmlAnswered");
       return answering;
     });
-  }
-
-  /**
-   * Spec: 11-g.
-   * Summary: The method shall run the PlantUML step of a render (plantUmlStepReached): held while the page is loading (in answering a "consent" step too), run when it is settled.
-   * Why: Without a loader the renderers have their libraries and the page counts as settled.
-   * Summary: While the document before is still on screen, the step shall ask nothing and show [Render] boxes, because the new document is drawn next (INV-02 (6)).
-   * Summary: keepRender shall name the diagrams that wait for [Render] and keep waiting for it, and a root left out stands for the whole preview.
-   * @purity non-pure
-   */
-  _plantUmlStep(
-    theme: string,
-    root: DrawnBlock | DrawnBlock[] | undefined,
-    wantedMode: PlantUmlMode,
-    keepRender: KeptForRender | null = null,
-  ): Promise<unknown> {
-    const mode = this._isShownReplaced() ? "placeholder" : wantedMode;
-    if (!this.libraries) return this.plantumlRenderer.render(theme, root, mode, keepRender);
-    return this.libraries.dispatchPage("plantUmlStepReached", { theme, root, mode, keepRender });
-  }
-
-  /**
-   * Spec: 11-g.
-   * Summary: After a render step, the method shall send libraryRequested to each library it lacked and resolve true when blocks were drawn again (a block passed to it may have left the page).
-   * Why: An arrived library runs now and is drawn again inside this step, so no frame shows the page without it; a notArrived one is drawn again when it is ready, and a failed one says so at once.
-   * @purity non-pure
-   */
-  async _requestMissingLibraries(step: "full" | "partial"): Promise<boolean> {
-    if (!this.libraries) return false;
-    let redrawn = false;
-    const names = new Set([...this.markdownRenderer.takeMissingLibraries(), ...this.mermaidRenderer.takeMissingLibraries()]);
-    for (const name of names) redrawn = (await this.libraries.dispatch(name, "libraryRequested", { step })) || redrawn;
-    return redrawn;
   }
 
   /**
@@ -555,7 +462,7 @@ export default class RendererOrchestrator implements LibraryHost {
    * @purity non-pure
    */
   async _redrawPendingMath(step: RedrawStep): Promise<boolean> {
-    if (!this._renderedModel) return false;
+    if (!this.rendering.getRenderedModel()) return false;
     /** @purity non-pure */
     return step === "loaded" ? this.place.keepPlaceWhile((goBack) => this._redrawMath(step, goBack)) : this._redrawMath(step);
   }
@@ -566,9 +473,9 @@ export default class RendererOrchestrator implements LibraryHost {
    * @purity non-pure
    */
   async _drawLoadingBoxes(): Promise<boolean> {
-    if (!this._renderedModel) return false;
+    if (!this.rendering.getRenderedModel()) return false;
     await this.mermaidRenderer.renderLoading(this.state.currentThemeState);
-    this.drawNearDiagrams(); // Why: The boxes near the view came near before mermaid had run, and that is told once.
+    this.diagrams.drawNearDiagrams(); // Why: The boxes near the view came near before mermaid had run, and that is told once.
     return false;
   }
 
@@ -582,7 +489,7 @@ export default class RendererOrchestrator implements LibraryHost {
     if (this.isCodeViewActive()) {
       const metadata = this.sourceFileRenderer.recolor();
       if (metadata) this._modelChangedListener?.onCodeViewRecolored?.(metadata);
-    } else if (this._renderedModel) {
+    } else if (this.rendering.getRenderedModel()) {
       this.markdownRenderer.highlightPending();
     }
     return false;
@@ -597,15 +504,15 @@ export default class RendererOrchestrator implements LibraryHost {
    * @purity non-pure
    */
   async _redrawMath(step: RedrawStep, goBack: () => void = () => {}): Promise<boolean> {
-    const model = this._renderedModel as MarkdownBlockModel;
+    const model = this.rendering.getRenderedModel() as MarkdownBlockModel;
     const keepRender = step === "loaded" ? this.plantumlRenderer.heldForRender() : null;
-    const replaced = this.markdownRenderer.replaceBlocks(model, model, this._heldBlockId);
+    const replaced = this.markdownRenderer.replaceBlocks(model, model, this.rendering.getHeldBlockId());
     if (replaced.length === 0) return false;
     if (step === "full") return true;
     const theme = this.state.currentThemeState;
     await this.mermaidRenderer.render(theme, replaced, [], goBack);
-    await this._requestMissingLibraries("partial");
-    await this._plantUmlStep(theme, replaced, step === "loaded" ? "consent" : "placeholder", keepRender);
+    await this.diagrams.requestMissingLibraries("partial");
+    await this.diagrams.reachPlantUmlStep(theme, step === "loaded" ? "consent" : "placeholder", replaced, keepRender);
     return true;
   }
 
@@ -646,6 +553,7 @@ export default class RendererOrchestrator implements LibraryHost {
    */
   setModelChangedListener(listener: ModelChangedPort | null) {
     this._modelChangedListener = listener;
+    this.rendering.setListener(listener);
   }
 
   /**
@@ -702,8 +610,7 @@ export default class RendererOrchestrator implements LibraryHost {
    */
   clearDocument() {
     this.takeDocument(null);
-    this._renderedModel = null;
-    this.sourceFileRenderer.stopColoring?.(); // Spec: INV-127 (3).
+    this.rendering.forgetRendered();
     this.state.setMarkdownText("");
   }
 
@@ -714,16 +621,6 @@ export default class RendererOrchestrator implements LibraryHost {
    */
   clear() {
     this._dispatchView("viewClearRequested");
-  }
-
-  /**
-   * Spec: 5.8.
-   * Summary: UIController shall call this facade when it renders the #editor text into the same document, which is drawn also when the theme cannot be shown.
-   * @purity non-pure
-   */
-  async reRender(theme: 'light' | 'dark') {
-    this._logBesideDrawing(attemptEach([() => this.requestTheme(theme)]));
-    await this.renderAll();
   }
 
   /**
@@ -766,22 +663,75 @@ export default class RendererOrchestrator implements LibraryHost {
 
   /**
    * Spec: 5.14.4.
-   * Summary: The method shall do a full render of the body (left out: that of the document just taken, else state.markdownText): the model is rebuilt synchronously (new generation, empty undo and redo records) unless the document just taken has this body, and the drawing by block (PlantUML with its consent dialog) runs in the render queue.
-   * Why: The model is made before anything changes, so only a body that cannot be split throws, and it leaves the document as it was.
-   * @returns settles when the render is done
+   * @param body - left out: that of the document just taken, else state.markdownText
    * @purity non-pure
    */
-  renderAll(body: string = this.markdownBody.takenBody() ?? this.state.markdownText): Promise<void> {
-    if (this.markdownBody.takenBody() !== body) this.takeDocument(this.prepareDocument(body, this.getDocumentId()));
-    const { next, previous } = this.markdownBody.letGoOfTaken() as NonNullable<ReturnType<MarkdownBody["letGoOfTaken"]>>;
-    const errors = attemptEach([
-      () => this.sourceFileRenderer.stopColoring?.(), // Spec: INV-127 (3).
-      () => this._noticeWholeDocument(previous, next.model),
-    ]);
-    const generation = this.markdownBody.getGeneration();
-    const rendering = this.renderQueue.enqueue("full render", () => this._renderDocument(generation));
-    this._logBesideDrawing(errors);
-    return rendering;
+  renderAll(body?: string): Promise<void> {
+    return this.rendering.renderAll(body);
+  }
+
+  /**
+   * Spec: 5.8.
+   * @purity non-pure
+   */
+  reRender(theme: Theme): Promise<void> {
+    return this.rendering.reRender(theme);
+  }
+
+  /**
+   * Spec: 5.14.3.
+   * @purity non-pure
+   */
+  holdBlock(blockId: number) {
+    this.rendering.holdBlock(blockId);
+  }
+
+  /**
+   * Spec: 11-g.
+   * @purity non-pure
+   */
+  releaseBlock() {
+    this.rendering.releaseBlock();
+  }
+
+  /**
+   * Spec: INV-47.
+   * @purity non-pure
+   */
+  writeHeldInterior(blockId: number, write: () => void): boolean {
+    return this.rendering.writeHeldInterior(blockId, write);
+  }
+
+  /**
+   * Spec: INV-132.
+   * @purity non-pure
+   */
+  drawNearDiagrams() {
+    this.diagrams.drawNearDiagrams();
+  }
+
+  /**
+   * Spec: INV-132 (6).
+   * @purity non-pure
+   */
+  drawAllDiagrams(): Promise<void> {
+    return this.diagrams.drawAllDiagrams();
+  }
+
+  /**
+   * Spec: INV-132 (6), INV-139.
+   * @purity non-pure
+   */
+  showDiagramsForPaper(textWidthPx: number): () => void {
+    return this.diagrams.showDiagramsForPaper(textWidthPx);
+  }
+
+  /**
+   * Spec: INV-132 (5).
+   * @purity non-pure
+   */
+  drawDiagramsIn(element: DrawnBlock): Promise<boolean> {
+    return this.diagrams.drawDiagramsIn(element);
   }
 
   /**
@@ -931,22 +881,6 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
-   * Spec: INV-47.
-   * Summary: The method shall write inside the held block only (a cell's children, or its table element after a table operation), outside the render queue, and afterwards the block counts as showing the current model; when it is not held (or not on screen), nothing is written.
-   * Why: Nothing sanitizes the block after write(), so write() must put in marked + DOMPurify output (and run the image gate on it) or the nodes saved when a cell opened.
-   * @purity non-pure
-   * @returns true when written
-   */
-  writeHeldInterior(blockId: number, write: () => void): boolean {
-    if (this._heldBlockId !== blockId || !this.markdownRenderer.getBlockElement(blockId)) return false;
-    write();
-    const model = this.markdownBody.getModel();
-    const index = model ? model.findIndexById(blockId) : -1;
-    if (index >= 0) this.markdownRenderer.markWrittenInPlace((model as MarkdownBlockModel).getBlocks()[index], (model as MarkdownBlockModel).links);
-    return true;
-  }
-
-  /**
    * Spec: INV-52.
    * @purity non-pure
    */
@@ -1007,28 +941,6 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
-   * Summary: Partial renders shall keep the wrapper of the block with an open editor even when its HTML changed (Q-d1), and redraw it when released.
-   * @purity non-pure
-   */
-  holdBlock(blockId: number) {
-    this._heldBlockId = blockId;
-  }
-
-  /**
-   * Spec: 11-g.
-   * Summary: When the editor closed and gave its block back, the method shall turn a PlantUML box it kept aside while the page answered the held boxes into [Render] (blockReleased) and redraw the held block if a render skipped it.
-   * @purity non-pure
-   */
-  releaseBlock() {
-    const id = this._heldBlockId;
-    this._heldBlockId = null;
-    this.libraries?.dispatchPage("blockReleased");
-    if (id === null || !this.markdownRenderer.isStale(id)) return;
-    const generation = this.markdownBody.getGeneration();
-    this.renderQueue.enqueue("released block", () => this._renderChange(generation, true, id));
-  }
-
-  /**
    * Spec: INV-46.
    * @purity non-pure
    */
@@ -1076,19 +988,9 @@ export default class RendererOrchestrator implements LibraryHost {
       });
       const errors = attemptEach(steps);
       if (result === undefined) throwFirst(errors, "a change of the view");
-      this._logBesideDrawing(errors);
+      this.rendering.logBesideDrawing(errors);
     });
     return result;
-  }
-
-  /**
-   * Spec: CON-03.
-   * Why: The document is the new one and its drawing goes on, so the caller must not take such an error as a document that did not change.
-   * @purity non-pure
-   */
-  _logBesideDrawing(errors: readonly unknown[]) {
-    const generation = this.markdownBody.getGeneration();
-    for (const error of errors) console.error(`A step beside the drawing of render generation ${generation} failed:`, errorNameForLog(error));
   }
 
   /**
@@ -1109,7 +1011,7 @@ export default class RendererOrchestrator implements LibraryHost {
       case "keepTextAndTheme":
         this.state.setMarkdownText(text as string);
         this.requestTheme(input.theme as Theme);
-        if (!isReload) this._isFromElsewhere = true;
+        if (!isReload) this.rendering.noteFromElsewhere();
         break;
       case "keepEmptyText":
         this.state.setMarkdownText("");
@@ -1182,62 +1084,6 @@ export default class RendererOrchestrator implements LibraryHost {
     this._prepared = null; // Why: It holds a model, which the page would keep in memory.
     const isForThisChange = prepared && prepared.place === place && prepared.raw === raw && prepared.model === model;
     return isForThisChange ? (prepared.change as Change) : null;
-  }
-
-  // Section: non-pure: Diagrams that wait until they are near (INV-132)
-
-  // Why: They are drawn outside the render queue, because the queue can wait 5 s for a PlantUML image and a print waits for nothing. Mermaid draws one diagram after the other by itself, and a box whose drawing began is not drawn twice.
-
-  /**
-   * Spec: INV-132 (1)(4).
-   * Summary: The method shall draw the waiting diagrams near the view, the ones on screen first and then one by one, each time in a task of its own.
-   * Why: The turn goes back to the browser between them, so scrolling, typing and a render that was asked for meanwhile come first.
-   * @purity non-pure
-   */
-  drawNearDiagrams() {
-    if (this._isNearDrawingAsked) return;
-    this._isNearDrawingAsked = true;
-    /** @purity non-pure */
-    setTimeout(async () => {
-      let isDrawn = false;
-      const generation = this.markdownBody.getGeneration();
-      try {
-        isDrawn = await this.mermaidRenderer.drawNearest(this.state.currentThemeState);
-      } catch (error) {
-        console.error(`Drawing the diagrams near the view of render generation ${generation} failed:`, errorNameForLog(error));
-      } finally {
-        this._isNearDrawingAsked = false;
-      }
-      if (isDrawn) this.drawNearDiagrams();
-    }, 0);
-  }
-
-  /**
-   * Spec: INV-132 (6).
-   * @purity non-pure
-   */
-  drawAllDiagrams(): Promise<void> {
-    return this.mermaidRenderer.drawAll(this.state.currentThemeState);
-  }
-
-  /**
-   * Spec: INV-132 (6), INV-139.
-   * Summary: The method shall draw every diagram, and show all as the paper needs them, before it returns.
-   * @returns the step that shows them as the screen needs them again
-   * @purity non-pure
-   */
-  showDiagramsForPaper(textWidthPx: number): () => void {
-    void this.drawAllDiagrams();
-    return this.mermaidRenderer.showOnPaper(this.state.currentThemeState === "dark", textWidthPx);
-  }
-
-  /**
-   * Spec: INV-132 (5).
-   * @returns true when a diagram in element waited and is drawn now
-   * @purity non-pure
-   */
-  drawDiagramsIn(element: DrawnBlock): Promise<boolean> {
-    return this.mermaidRenderer.drawIn(this.state.currentThemeState, element);
   }
 
   // Section: non-pure: internals
@@ -1316,178 +1162,10 @@ export default class RendererOrchestrator implements LibraryHost {
       () => this.state.setMarkdownText(this.markdownBody.getBody()),
       () => this.place.letGoOfPlace(),
       () => this._modelChangedListener?.onModelChanged(change),
-      () => this._noticeWholeDocument(before, change.model),
+      () => this.rendering.noticeWholeDocument(before, change.model),
     ]);
-    const generation = this.markdownBody.getGeneration();
-    const rendering = this.renderQueue.enqueue("change", () => this._renderChange(generation, force, anchorBlockId));
+    const rendering = this.rendering.drawChange(force, anchorBlockId);
     throwFirst(errors, "a change of the document");
     return rendering;
-  }
-
-  /**
-   * Spec: INV-41.
-   * Summary: When the model becomes whole (a body that could not be split into blocks, kept whole and never rewritten), the method shall log it and tell the user once.
-   * @purity non-pure
-   */
-  _noticeWholeDocument(previous: MarkdownBlockModel | null, model: MarkdownBlockModel) {
-    if (!model.isWholeDocument || previous?.isWholeDocument) return;
-    console.error("Markdown block split failed: the document is edited as one block.");
-    if (this._modelChangedListener) this._modelChangedListener.onBlockSplitFailed();
-  }
-
-  /**
-   * Spec: INV-121.
-   * Summary: The method shall do a full render, do it once more when its blocks could not be drawn, and tell the listener when that fails too.
-   * Why: The document is the new one already, so without a second try or a word the screen would show another document than the one that is saved.
-   * Why: After the blocks are drawn only diagrams are left, which show their own failure, and a second try would ask for PlantUML twice.
-   * @purity non-pure
-   */
-  async _renderDocument(generation: number): Promise<void> {
-    try {
-      await this._renderFull(generation);
-    } catch (error) {
-      if (generation === this.markdownBody.getGeneration() && this._renderedModel === this.markdownBody.getModel()) throw error;
-      console.error(`Drawing the document of render generation ${generation} failed:`, errorNameForLog(error));
-      if (generation !== this.markdownBody.getGeneration()) return;
-      this._hasFullRenderFailed = true;
-      try {
-        await this._renderFull(generation);
-      } catch (again) {
-        console.error(`Drawing the document of render generation ${generation} again failed:`, errorNameForLog(again));
-        if (this._hasFullRenderFailed && generation === this.markdownBody.getGeneration()) this._modelChangedListener?.onDrawFailed();
-      }
-    }
-  }
-
-  /**
-   * Spec: 5.14.4, INV-02, INV-81 (3), 11-g.
-   * Summary: The method shall do a full render by block, with PlantUML with consent when the page is settled and held while it is loading or answering, so that runWaiting's one dialog answers it.
-   * Why: A full render queued for an older generation is skipped: the newer one draws the same model, and PlantUML asks once.
-   * Summary: The method shall hold the view at the block being read from the first frame on when the new document has it too (INV-120), and put the scroll position back when it has none of the blocks shown: as soon as the diagrams have their heights, or at the end when the document has no diagram or is too short until then.
-   * @purity non-pure
-   */
-  async _renderFull(generation: number): Promise<void> {
-    if (generation !== this.markdownBody.getGeneration()) return;
-    const model = this.markdownBody.getModel();
-    if (!model) return;
-    const scrollTop = this.scrollManager.readScrollTop();
-    // Spec: INV-78.
-    const userMoves = this.scrollManager.watchUserMoves();
-    // Spec: INV-120.
-    const isSame = isSameDocument(this._renderedModel, model);
-    const kept = isSame ? this.scrollManager.captureBlockPlace() : this.place.shownBlockIn(model, this._renderedModel, this._isFromElsewhere);
-    const heights = isSame && kept ? this.mermaidRenderer.diagramHeights() : [];
-    this._isFromElsewhere = false;
-    let hold: PlaceHold | null = null;
-    let isBack = kept !== null;
-    // Why: The diagrams on screen are chosen right after this, so the view must be where it stays.
-    /** @purity non-pure */
-    const goToPlace = () => {
-      if (!isBack && !userMoves.place()) {
-        this.scrollManager.restore(scrollTop);
-        isBack = !this.scrollManager.isPulledBackFrom(scrollTop);
-        // Why: At the head nothing is above the view, so it stays without a hold, and a read of the blocks makes jsdom slow down each removal after it (AT-PERF-12).
-        if (isBack && scrollTop > 0) {
-          hold?.stop();
-          hold = this.scrollManager.holdPlace(this.scrollManager.captureBlockPlace());
-        }
-      }
-      hold?.follow();
-    };
-    try {
-      this.markdownRenderer.renderBlocks(model);
-      this._renderedModel = model;
-      this._shownGeneration = generation;
-      this._isFullRedrawDue = false;
-      this._hasFullRenderFailed = false;
-      hold = this.scrollManager.holdPlace(kept);
-      if (await this._requestMissingLibraries("full")) hold.follow();
-      await this.mermaidRenderer.render(this.state.currentThemeState, undefined, heights, goToPlace);
-      if (await this._requestMissingLibraries("full")) hold.follow();
-      await this._plantUmlStep(this.state.currentThemeState, undefined, "consent");
-      await this.view.waitForStable();
-      hold.stop();
-      const place = userMoves.place();
-      if (place) this.scrollManager.restoreReadingAnchor(place);
-      else if (!isBack) this.scrollManager.restore(scrollTop);
-    } finally {
-      hold?.stop();
-      userMoves.stop();
-    }
-  }
-
-  /**
-   * Spec: INV-121.
-   * Summary: The method shall show a change with a partial render, draw every block again once when that fails, and tell the listener when that fails too.
-   * Why: The model holds the change already, so without a second try or a word the screen would show an older document than the one that is saved.
-   * Why: When the document was replaced meanwhile, its own full render is in the queue, so nothing is tried or said.
-   * @param blockId - the block of the change as it was asked for, for the console line: the anchors move on to other blocks meanwhile
-   * @purity non-pure
-   */
-  async _renderChange(generation: number, force: boolean, blockId: number | null): Promise<void> {
-    if (this._hasFullRenderFailed) return this._renderDocument(generation);
-    const oldBlocks = this.markdownRenderer.keepShownBlocks();
-    try {
-      await this._renderPartial(generation, force);
-    } catch (error) {
-      const id = blockId ?? 0;
-      console.error(`Drawing a change of render generation ${generation} at block ${id} failed:`, errorNameForLog(error));
-      if (generation !== this.markdownBody.getGeneration()) return;
-      this._isFullRedrawDue = true;
-      const scrollTop = this.scrollManager.readScrollTop();
-      const hasAnchor = this.place.waitForSecondTry();
-      try {
-        await this._renderPartial(generation, true, oldBlocks);
-        if (!hasAnchor && generation === this.markdownBody.getGeneration()) this.scrollManager.restore(scrollTop);
-      } catch (again) {
-        console.error(`Drawing every block of render generation ${generation} again failed:`, errorNameForLog(again));
-        if (generation === this.markdownBody.getGeneration()) this._modelChangedListener?.onDrawFailed();
-      }
-    } finally {
-      this.place.endRendering();
-    }
-  }
-
-  /**
-   * Spec: 5.14.3, INV-23, 11-g.
-   * Summary: The method shall do a partial render from the last rendered model to the current one, where PlantUML is never sent (placeholder mode), held as Loading boxes while the page is loading and [Render] boxes from answering on.
-   * Why: force runs the render even when the model is the one last rendered, because a held block was released or an Undo or a Redo brought a model back (_applyChange).
-   * @param oldBlocks - what was on screen before a first try that failed, put back when the blocks cannot be placed this time either
-   * @purity non-pure
-   */
-  async _renderPartial(generation: number, force = false, oldBlocks: DrawnBlock[] | null = null): Promise<void> {
-    if (generation !== this.markdownBody.getGeneration()) return;
-    const target = this.markdownBody.getModel();
-    const before = this._renderedModel;
-    const isNothingToDraw = !target || !before || (target === before && !force);
-    if (isNothingToDraw) return;
-    this.place.beginRendering();
-    let replaced: DrawnBlock[];
-    try {
-      replaced = this._isFullRedrawDue
-        ? this.markdownRenderer.redrawBlocks(target, this._heldBlockId)
-        : this.markdownRenderer.replaceBlocks(before, target, this._heldBlockId);
-    } catch (error) {
-      // Why: The old blocks are taken away before the new ones are in place, so without this the view would have holes or be empty.
-      if (oldBlocks) this.markdownRenderer.putBackBlocks(oldBlocks);
-      throw error;
-    }
-    measureCommit();
-    this._renderedModel = target;
-    const redrawn = await this._requestMissingLibraries("partial");
-    // Why: Nothing above the anchor block moved when it is the only block that changed and the number of blocks is the same: its top is where it was, so the correction can wait for the one after DOM stability (a correction here forces a layout of the whole preview). A caret line (INV-84) moves inside the block, so it is corrected now.
-    const line = this.place.isCaretLineHeld();
-    if (line || !this.place.isOnlyAnchorBlockReplaced(before, target, replaced)) this.place.restoreRenderingAnchor(generation, this._renderedModel);
-    // Why: A block drawn again with its math (settled above) left the page, so only the blocks still in it are rendered.
-    const shown = redrawn ? this.markdownRenderer.stillShown(replaced) : replaced;
-    if (shown.length > 0) {
-      const theme = this.state.currentThemeState;
-      await this.mermaidRenderer.render(theme, shown, [], () => this.place.restoreRenderingAnchor(generation, this._renderedModel));
-      await this._requestMissingLibraries("partial");
-      await this._plantUmlStep(theme, shown, "placeholder");
-    }
-    await this.view.waitForStable();
-    this.place.restoreRenderingAnchor(generation, this._renderedModel);
-    this._isFullRedrawDue = false;
   }
 }

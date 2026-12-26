@@ -78,6 +78,9 @@ function withoutJapaneseHelp(html: string) {
 }
 
 const NEW_FILES = [
+  "classes/DrawDiagrams.ts",
+  "classes/RenderDocument.ts",
+  "commitMeasure.ts",
   "classes/KeepReadingPlace.ts",
   "classes/ChangeTheme.ts",
   "viewKindTransitions.ts",
@@ -1127,6 +1130,7 @@ const EXPECTED_DROPPED: string[] = [
   "DocumentOpening.ts _open",
   "DocumentOpening.ts _open",
   "DocumentSaving.ts reload",
+  "DrawDiagrams.ts drawAllDiagrams",
   "KeyboardShortcuts.ts reload",
   "KeyboardShortcuts.ts requestSave",
   "KeyboardShortcuts.ts requestSaveAs",
@@ -1145,11 +1149,10 @@ const EXPECTED_DROPPED: string[] = [
   "PaletteCommands.ts save",
   "PaletteCommands.ts saveAs",
   "PdfOutput.ts print",
+  "RenderDocument.ts dispatchPage",
+  "RenderDocument.ts enqueue",
   "RendererOrchestrator.ts _applyUnit",
   "RendererOrchestrator.ts dispatchPage",
-  "RendererOrchestrator.ts dispatchPage",
-  "RendererOrchestrator.ts drawAllDiagrams",
-  "RendererOrchestrator.ts enqueue",
   "RendererOrchestrator.ts enqueue",
   "RendererOrchestrator.ts enqueue",
   "SourceFileRenderer.ts _startColoring",

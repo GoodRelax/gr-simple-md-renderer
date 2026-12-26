@@ -353,7 +353,7 @@ describe("AT-ORC-51 a library that comes later (11-g, INV-23, INV-81)", () => {
 
   it("AT-ORC-51c should draw the diagrams near the view when mermaid comes, as that they came near was told before", async () => {
     const s = await loaded();
-    const drawNear = vi.spyOn(s.orchestrator, "drawNearDiagrams").mockImplementation(() => s.log.push("near"));
+    const drawNear = vi.spyOn(s.orchestrator.diagrams, "drawNearDiagrams").mockImplementation(() => s.log.push("near"));
     s.orchestrator.redrawShownWithout("mermaid", null);
     await s.orchestrator.rendered();
     expect(only(s.log, "mermaid.renderLoading", "near")).toEqual(["mermaid.renderLoading", "near"]);

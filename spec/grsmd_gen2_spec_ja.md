@@ -479,6 +479,8 @@
 
 **改訂:** 2026-12-26 — **読んでいる所を保つ use case `KeepReadingPlace` を、`RendererOrchestrator` から分ける (1.4・3.1・3.2 の改め。指摘の台帳の RVF-113)。** 動きは変えない。描画を待つ位置と、進んでいる描画の位置を書くのは、このクラスだけになった。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-26 — **本文を描く use case `RenderDocument` と、図を描く use case `DrawDiagrams` を、`RendererOrchestrator` から分ける (1.4・3.1・3.2 の改め。指摘の台帳の RVF-113)。** 動きは変えない。確定から描画までの時間の目印は `commitMeasure.ts` へ移した。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -731,6 +733,7 @@ gr-simple-md-renderer/
 │   │   ├── inputRoutes.ts        # which parts are offered a key, a button or an event, in which order (5.11)
 │   │   ├── stateTable.ts         # helpers for the transition tables (11-c to 11-g, 11-h)
 │   │   ├── viewKindTransitions.ts # the state machine of the kind of view (11-i)
+│   │   ├── commitMeasure.ts      # the marks for the time from a commit to its drawing (PRT-U25)
 │   │   ├── textTransforms.ts     # wrapper split, line endings, BOM, trailing runs, error names for the console, HTML escapes, date and time
 │   │   ├── textSample.ts         # the lines of a file that the open dialog shows (pure, INV-89)
 │   │   ├── textWidth.ts          # display width (pure, INV-61)
@@ -857,6 +860,8 @@ gr-simple-md-renderer/
 │   │       ├── MarkdownBody.ts       # the text of now with its block model, and the undo and redo records (INV-47, INV-48)
 │   │       ├── RenderQueue.ts        # runs the drawings one after the other (INV-47)
 │   │       ├── KeepReadingPlace.ts   # keeps what the user reads at the same place on screen (INV-46)
+│   │       ├── DrawDiagrams.ts       # draws the diagrams of the document (INV-132)
+│   │       ├── RenderDocument.ts     # draws the text of now on screen (5.14.4, INV-121)
 │   │       ├── ChangeTheme.ts        # changes the theme of the page (11-m)
 │   │       ├── LibraryLoader.ts
 │   │       ├── ModalController.ts
@@ -1673,6 +1678,8 @@ graph TB
             ORCH["RendererOrchestrator<br/>(Coordination)"]:::usecase
             MARKDOWNBODY["MarkdownBody<br/>(The text of now, undo and redo)"]:::entity
             RENDERQUEUE["RenderQueue<br/>(One drawing after the other)"]:::entity
+            RENDERDOC["RenderDocument<br/>(Draws the text of now)"]:::usecase
+            DRAWDIAGRAMS["DrawDiagrams<br/>(Draws the diagrams)"]:::usecase
             KEEPPLACE["KeepReadingPlace<br/>(What the user reads stays where it is)"]:::usecase
             CHANGETHEME["ChangeTheme<br/>(Changes the theme, 11-m)"]:::usecase
             STATE["ApplicationState<br/>(Theme + Text)"]:::entity
@@ -1830,6 +1837,14 @@ graph TB
     RENDERQUEUE -->|"reads the generation from"| MARKDOWNBODY
     ORCH -->|"changes the theme with"| CHANGETHEME
     ORCH -->|"keeps the place with"| KEEPPLACE
+    ORCH -->|"asks for the drawing"| RENDERDOC
+    RENDERDOC -->|"queues the drawings in"| RENDERQUEUE
+    RENDERDOC -->|"reads the model of now"| MARKDOWNBODY
+    RENDERDOC -->|"brings the place back with"| KEEPPLACE
+    RENDERDOC -->|"draws the diagrams with"| DRAWDIAGRAMS
+    RENDERDOC -->|"changes the theme with"| CHANGETHEME
+    RENDERDOC -->|"draws the blocks through"| DRAWPORTS
+    DRAWDIAGRAMS -->|"draws and asks for libraries through"| DRAWPORTS
     KEEPPLACE -->|"reads the model and the generation from"| MARKDOWNBODY
     KEEPPLACE -->|"reads and moves the view through"| DRAWPORTS
     CHANGETHEME -->|"shows the theme through"| DRAWPORTS
@@ -3433,7 +3448,9 @@ classDiagram
 | `CheckFileChange` | Use Case | ファイルが基準から変わったかを答える | INV-111 |
 | `ChangeTheme` | Use Case | テーマを替える | 11-m |
 | `KeepReadingPlace` | Use Case | 読んでいる所を、画面の同じ所に保つ | INV-46, INV-78, INV-84, INV-120 |
-| `RendererOrchestrator` | Use Case | 描画の順と、本文の変え方を持つ | SC-01, INV-47 |
+| `DrawDiagrams` | Use Case | 図を描く | INV-132, INV-139, 11-g |
+| `RenderDocument` | Use Case | 今の本文を画面に描く | SC-01, INV-47, INV-121 |
+| `RendererOrchestrator` | Use Case | 本文の変え方と、閲覧の種類を持つ | SC-01, INV-47 |
 | `RunOneSave` | Use Case | 保存を、同時に 1 つだけ進める | INV-54, 11-e |
 | `WriteDocumentFile` | Use Case | 文書の中身を、文書のファイル・選んだファイル・ダウンロードのどれかへ書く | INV-33, INV-111 |
 | `BackgroundTask` | Adapter | Worker の仕事 1 つを動かし、時間で止める | SC-38 |
@@ -3522,6 +3539,7 @@ classDiagram
 | `fileNames.ts` | Entity | ファイルの名の拡張子を読み、保存の窓が受ける形かを判じる |
 | `fileStamps.ts` | Use Case | ファイルの 2 つの印 (大きさと時刻) か、確かめる先が同じかを判じる |
 | `viewKindTransitions.ts` | Use Case | 閲覧の種類の状態遷移表を持つ |
+| `commitMeasure.ts` | Use Case | 確定から描画までの時間の目印を付ける |
 | `wheelTurns.ts` | Entity | ホイールの回転を、スクロールの画素に直す |
 | `pasteChecks.ts` | Entity | 貼った文字が文書を始めるかを判じる |
 | `base64.ts` | Adapter | Base64 をバイトと文字に戻す |

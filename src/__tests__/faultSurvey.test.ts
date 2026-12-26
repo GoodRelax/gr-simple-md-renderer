@@ -57,6 +57,7 @@ import HoldMarkdownDocument from "../js/classes/HoldMarkdownDocument.ts";
 import DocumentOpening from "../js/classes/DocumentOpening.ts";
 import DocumentSaving from "../js/classes/DocumentSaving.ts";
 import DocumentSession from "../js/classes/DocumentSession.ts";
+import DrawDiagrams from "../js/classes/DrawDiagrams.ts";
 import EditPalette from "../js/classes/EditPalette.ts";
 import EventDispatcher from "../js/classes/EventDispatcher.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
@@ -71,6 +72,7 @@ import MarkdownTable from "../js/classes/MarkdownTable.ts";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
 import PaletteCommands from "../js/classes/PaletteCommands.ts";
 import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import RenderDocument from "../js/classes/RenderDocument.ts";
 import RenderQueue from "../js/classes/RenderQueue.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import SaveMarkdownDocument from "../js/classes/SaveMarkdownDocument.ts";
@@ -99,9 +101,9 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 /** Summary: The map shall hold each class whose methods are the steps of an operation. */
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   ApplicationState, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ChangeTheme, ClipboardLink, CodeDocument, CodeEditController,
-  CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, EditPalette, EventDispatcher,
+  CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DrawDiagrams, EditPalette, EventDispatcher,
   EventTurn, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands,
-  RendererOrchestrator, RenderQueue, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
+  RendererOrchestrator, RenderDocument, RenderQueue, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
   WriteDocumentFile,
 };
 // Why: EventTurn.run and what empties the queue are the frame of every step, so a throw there is no step of an operation.
