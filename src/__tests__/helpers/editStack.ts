@@ -11,7 +11,8 @@ import MarkedParser from "../../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../../js/classes/PlantUMLRenderer.ts";
 import ScrollMemento from "../../js/classes/ScrollMemento.ts";
-import RendererOrchestrator from "../../js/classes/RendererOrchestrator.ts";
+import { createDrawingSide } from "../../js/drawingSide.ts";
+import type { DrawingSide } from "../../js/drawingSide.ts";
 import ApplicationState from "../../js/classes/ApplicationState.ts";
 import BlockEditController from "../../js/classes/BlockEditController.ts";
 import EventTurn from "../../js/classes/EventTurn.ts";
@@ -37,7 +38,7 @@ export type ShownBlock = { block: MarkdownBlock; el: HTMLElement };
  */
 export interface EditStack {
   preview: HTMLElement;
-  orchestrator: RendererOrchestrator;
+  drawing: DrawingSide;
   markdownRenderer: MarkdownRenderer;
   scrollMemento: ScrollMemento;
   mermaidLib: ReturnType<typeof fakeDrawer>;
@@ -93,11 +94,11 @@ export async function flush() {
 
 /** Summary: The function shall wait until the renders asked for so far are done, and what opens after them (11-k) is open. */
 export async function drawn(s: EditStack) {
-  await s.orchestrator.rendered();
+  await s.drawing.queue.rendered();
 }
 
 /**
- * Summary: The function shall set up a BlockEditController with a fake host on the real renderers and the real orchestrator.
+ * Summary: The function shall set up a BlockEditController with a fake host on the real renderers and the real drawing.
  * @param md - document to load
  * @param opts - editMode: the palette is shown (editModeToggled dispatched)
  */
@@ -114,7 +115,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   const markdownRenderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
   const scrollMemento = new ScrollMemento(preview);
   const host = fakeHost();
-  const orchestrator = new RendererOrchestrator(
+  const drawing = createDrawingSide(
     new ApplicationState(),
     markdownRenderer,
     new MermaidRenderer(preview, mermaidLib),
@@ -132,13 +133,13 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
     ranges = new BlockRangeSelection(preview, markdownRenderer, rangeHost, { requestFrame: (fn) => frames.push(fn) });
     return ranges;
   };
-  const bec = inTurn(new BlockEditController(preview, orchestrator, markdownRenderer, scrollMemento, host, undefined, undefined, createRanges), host.turn);
-  if (md !== null) await orchestrator.loadMarkdown(md, "light");
+  const bec = inTurn(new BlockEditController(preview, drawing, markdownRenderer, scrollMemento, host, undefined, undefined, createRanges), host.turn);
+  if (md !== null) await drawing.viewKind.loadMarkdown(md, "light");
   if (editMode) {
     host.shown = true; // Why: UIController shows the palette first, and then tells the controller.
     bec.dispatch("editModeToggled");
   }
-  const s = { preview, orchestrator, markdownRenderer, scrollMemento, mermaidLib, host, bec, ranges } as unknown as EditStack;
+  const s = { preview, drawing, markdownRenderer, scrollMemento, mermaidLib, host, bec, ranges } as unknown as EditStack;
   /** Summary: The function shall run the frames asked for so far, and then show the selection now (BlockRangeSelection.update). */
   s.frame = () => {
     frames.splice(0).forEach((fn) => fn());
@@ -146,7 +147,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   };
   /** Summary: The function shall return the first block that pred takes, with its wrapper on screen. */
   s.block = (pred) => {
-    const block = (orchestrator.getModel() as MarkdownBlockModel).getBlocks().find(pred);
+    const block = (drawing.body.getModel() as MarkdownBlockModel).getBlocks().find(pred);
     return { block, el: block ? markdownRenderer.getBlockElement(block.id) : null } as ShownBlock;
   };
   /** Summary: The function shall return the open block editor (the controller's own textarea), or null. */

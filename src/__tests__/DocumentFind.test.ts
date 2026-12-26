@@ -85,7 +85,7 @@ function setup(regexTask: BackgroundTask = fakeBackground().task) {
     offsetsToHold: vi.fn((offset: number) => [offset]),
     replaceBody: vi.fn((body, offset, newOffset) => {
       replaced.push({ body, offset, newOffset });
-      render(body); // Why: The orchestrator does the same, and UIController.onModelChanged refreshes.
+      render(body); // Why: The drawing does the same, and UIController.onModelChanged refreshes.
       search.refresh();
       return Promise.resolve();
     }),

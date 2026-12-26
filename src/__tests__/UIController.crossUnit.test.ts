@@ -217,21 +217,21 @@ describe("AT-UI-53 T-3 (1) Ctrl+B in a WYSIWYG cell, then Ctrl+Z (INV-48, INV-59
     selectCellText();
     expect(ctrl(openCellEl(), "b").defaultPrevented).toBe(true);
     expect(openCellEl().querySelector("strong")?.textContent).toBe("x");
-    expect(app.orchestrator.canUndo()).toBe(false);
+    expect(app.drawing.body.canUndo()).toBe(false);
     ctrl(openCellEl(), "z");
     expect(app.ui.blockEdit.cellState() !== null).toBe(false);
     expect(tableRaw()).not.toContain("**");
     await settle();
     expect(cellEl(1, 0).querySelector("strong")).toBe(null);
-    expect(app.orchestrator.canUndo()).toBe(false);
-    expect(app.orchestrator.canRedo()).toBe(true);
+    expect(app.drawing.body.canUndo()).toBe(false);
+    expect(app.drawing.body.canRedo()).toBe(true);
     ctrl(document.body, "y");
     expect(tableRaw()).toContain("**x**");
   });
 
   it("should go back to the table before the format with the unit Undo on Ctrl+B, Tab, Ctrl+Z", async () => {
     await withDocument();
-    const before = app.orchestrator.getBody();
+    const before = app.drawing.body.getBody();
     tap(cellEl(1, 0));
     selectCellText();
     ctrl(openCellEl(), "b");
@@ -239,7 +239,7 @@ describe("AT-UI-53 T-3 (1) Ctrl+B in a WYSIWYG cell, then Ctrl+Z (INV-48, INV-59
     expect(tableRaw()).toContain("**x**");
     expect(openCellEl()).toBe(cellEl(1, 1));
     ctrl(openCellEl(), "z");
-    expect(app.orchestrator.getBody()).toBe(before);
+    expect(app.drawing.body.getBody()).toBe(before);
     expect(app.ui.blockEdit.cellState() !== null).toBe(false);
   });
 });
@@ -368,7 +368,7 @@ describe("AT-UI-58 T-3 (6) a theme switch with a changed cell or block editor op
     await app.ui.renderWithTheme("light");
     await settle();
     await frame();
-    expect(app.orchestrator.getBody()).toContain("graph changed.");
+    expect(app.drawing.body.getBody()).toContain("graph changed.");
     expect(app.preview.querySelector(".md-invisible-overlay")).toBe(null);
     expect(app.blockEditor()).toBe(null);
   });

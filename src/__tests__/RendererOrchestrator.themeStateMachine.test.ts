@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, relative, resolve } from "node:path";
 import EventTurn from "../js/classes/EventTurn.ts";
-import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { createDrawingSide } from "../js/drawingSide.ts";
+import type { DrawingSide } from "../js/drawingSide.ts";
 import { themeStateMachine } from "../js/classes/ChangeTheme.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
@@ -26,13 +27,13 @@ const original = (readOriginal(root, "states").doc.stateMachines as StateMachine
 const CELLS = original.transitions.filter((t: MachineTransition) => t.source !== "initial");
 
 let state: ApplicationState;
-let orchestrator: RendererOrchestrator;
+let drawing: DrawingSide;
 
 const shownTheme = (): Theme => (document.body.classList.contains("dark") ? "dark" : "light");
 
 beforeEach(() => {
   state = new ApplicationState();
-  orchestrator = new RendererOrchestrator(
+  drawing = createDrawingSide(
     state,
     {} as MarkdownRenderer,
     {} as MermaidRenderer,
@@ -59,8 +60,8 @@ describe("AT-TSM 11-m theme: 2 events x 2 states", () => {
   });
 
   it.each(CELLS)("should go from $source to $target on $trigger and show the theme", ({ source, trigger, target, effect }) => {
-    orchestrator.requestTheme(source as Theme);
-    orchestrator.requestTheme(trigger.replace("ThemeRequested", "") as Theme);
+    drawing.theme.requestTheme(source as Theme);
+    drawing.theme.requestTheme(trigger.replace("ThemeRequested", "") as Theme);
     expect(state.currentThemeState).toBe(target);
     expect(effect).toEqual(["showTheme"]);
     expect(shownTheme()).toBe(target);

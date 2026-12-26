@@ -6,13 +6,13 @@ import type DocumentFind from "./DocumentFind.ts";
 import type EditPalette from "./EditPalette.ts";
 import type { Press } from "./EventTurn.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
-import type RendererOrchestrator from "./RendererOrchestrator.ts";
+import type { DrawingSide } from "../drawingSide.ts";
 import type { BlockEditTarget } from "../blockEditTargets.ts";
 import type { TableOperation } from "../tableOperations.ts";
 
 /** Summary: The type shall hold what UIController hands to the commands of the palette. */
 type CommandParts = {
-  orchestrator: RendererOrchestrator;
+  drawing: Pick<DrawingSide, "body">;
   blockEdit: BlockEditController;
   codeEdit: CodeEditController;
   documentFind: DocumentFind | null;
@@ -77,7 +77,7 @@ export default class PaletteCommands {
       insertTable: cell === null, // Why: No insert while a cell is open (W7).
       insertMermaid: cell === null,
       insertMathBox: cell === null,
-      undo: this.parts.orchestrator.canUndo() || this.parts.blockEdit.hasUncommittedChange(), // Spec: INV-48.
+      undo: this.parts.drawing.body.canUndo() || this.parts.blockEdit.hasUncommittedChange(), // Spec: INV-48.
       insertRow: isInTableSource || cell !== null,
       insertColumn: isInTableSource || cell !== null,
       rowDelete: cell !== null && cell.row > 0,

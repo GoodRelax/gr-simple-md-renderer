@@ -23,7 +23,7 @@ import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
-import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { createDrawingSide, listenToDrawingSide } from "../js/drawingSide.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { CONFIG } from "../js/config.ts";
 import { deferred } from "./helpers/fakeFs.ts";
@@ -107,10 +107,10 @@ function stack(libs = {}) {
   const sourceFileRenderer = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>);
   const scrollManager = new ScrollMemento(preview);
   const state = new ApplicationState();
-  const orchestrator = new RendererOrchestrator(state, markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, viewPortOf(preview), sourceFileRenderer, new EventTurn(), libraries);
-  libraries.connect(orchestrator);
+  const drawing = createDrawingSide(state, markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, viewPortOf(preview), sourceFileRenderer, new EventTurn(), libraries);
+  libraries.connect(drawing.redrawing);
   libraries.dispatchPage("coreStarted", {});
-  return { preview, libraries, orchestrator, markdownRenderer, mermaidRenderer, plantumlRenderer, sourceFileRenderer, mermaidLib, scrollManager };
+  return { preview, libraries, drawing, markdownRenderer, mermaidRenderer, plantumlRenderer, sourceFileRenderer, mermaidLib, scrollManager };
 }
 
 const count = (preview: HTMLDivElement, selector: string) => preview.querySelectorAll(selector).length;
@@ -226,9 +226,9 @@ describe("the search for the next formula (INV-81 (3))", () => {
 
 describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)", () => {
   it("AT-FAST-16 should show TeX source, plain code and a Loading box, and run nothing, when nothing has arrived", async () => {
-    const { preview, libraries, orchestrator } = stack();
-    orchestrator.state.setMarkdownText(DOC);
-    await orchestrator.renderAll();
+    const { preview, libraries, drawing } = stack();
+    drawing.rendering.state.setMarkdownText(DOC);
+    await drawing.rendering.renderAll();
     expect(libraries.ran).toEqual([]);
     expect(count(preview, `.${MATH_PENDING_CLASS}`)).toBe(3);
     expect(count(preview, ".katex")).toBe(0);
@@ -239,9 +239,9 @@ describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)"
   });
 
   it("AT-FAST-17 should draw what waited for each library that arrives later, in the render queue", async () => {
-    const { preview, libraries, orchestrator, mermaidLib } = stack();
-    orchestrator.state.setMarkdownText(DOC);
-    await orchestrator.renderAll();
+    const { preview, libraries, drawing, mermaidLib } = stack();
+    drawing.rendering.state.setMarkdownText(DOC);
+    await drawing.rendering.renderAll();
     const heading = preview.querySelector("h1");
     libraries.arrive("katex");
     await settle();
@@ -260,10 +260,10 @@ describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)"
   });
 
   it("AT-FAST-18 should run what the render needs and draw it at once (no pending frame) when the data is already in the page", async () => {
-    const { preview, libraries, orchestrator, mermaidLib } = stack();
+    const { preview, libraries, drawing, mermaidLib } = stack();
     for (const name of ["mermaid", "hljs", "katex", "plantuml"]) libraries.arrive(name);
-    orchestrator.state.setMarkdownText(DOC);
-    await orchestrator.renderAll();
+    drawing.rendering.state.setMarkdownText(DOC);
+    await drawing.rendering.renderAll();
     expect(count(preview, `.${MATH_PENDING_CLASS}`)).toBe(0);
     expect(count(preview, ".katex")).toBe(3);
     expect(count(preview, "code.hljs")).toBe(1);
@@ -272,30 +272,30 @@ describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)"
   });
 
   it("AT-FAST-19 should run no library for a document with no math, code or diagram", async () => {
-    const { libraries, orchestrator } = stack();
+    const { libraries, drawing } = stack();
     for (const name of ["mermaid", "hljs", "katex", "plantuml"]) libraries.arrive(name);
-    orchestrator.state.setMarkdownText("# Plain\n\nJust text, a [link](https://example.com) and $ 5.\n");
-    await orchestrator.renderAll();
+    drawing.rendering.state.setMarkdownText("# Plain\n\nJust text, a [link](https://example.com) and $ 5.\n");
+    await drawing.rendering.renderAll();
     expect(libraries.ran).toEqual([]);
   });
 
   it("AT-FAST-20 should draw the first formula an edit brings in the same partial render when KaTeX's data is in", async () => {
-    const { preview, libraries, orchestrator } = stack();
+    const { preview, libraries, drawing } = stack();
     libraries.arrive("katex");
-    orchestrator.state.setMarkdownText("# A\n\nPara.\n");
-    await orchestrator.renderAll();
+    drawing.rendering.state.setMarkdownText("# A\n\nPara.\n");
+    await drawing.rendering.renderAll();
     expect(libraries.ran).toEqual([]);
-    const para = (orchestrator.getModel() as MarkdownBlockModel).getBlocks()[1];
-    await orchestrator.commitBlock(para.id, "Para $y$.\n"); // Why: A formula that a later redraw brings would still be a pending box here.
+    const para = (drawing.body.getModel() as MarkdownBlockModel).getBlocks()[1];
+    await drawing.editing.commitBlock(para.id, "Para $y$.\n"); // Why: A formula that a later redraw brings would still be a pending box here.
     expect(count(preview, ".katex")).toBe(1);
     expect(count(preview, `.${MATH_PENDING_CLASS}`)).toBe(0);
     expect(libraries.ran).toEqual(["katex"]);
   });
 
   it("AT-FAST-21 should redraw only what waited for a library that ran on an idle turn (11-g idleTurnGranted, redrawShownWithout)", async () => {
-    const { preview, libraries, orchestrator, markdownRenderer } = stack();
-    orchestrator.state.setMarkdownText("# A\n\nInline $x$.\n");
-    await orchestrator.renderAll();
+    const { preview, libraries, drawing, markdownRenderer } = stack();
+    drawing.rendering.state.setMarkdownText("# A\n\nInline $x$.\n");
+    await drawing.rendering.renderAll();
     const heading = preview.querySelector("h1");
     const replace = vi.spyOn(markdownRenderer, "replaceBlocks");
     libraries.arrive("hljs"); // Why: Nothing on screen waits for it, so an idle turn runs it.
@@ -316,28 +316,28 @@ describe("rendering with libraries that run on demand (INV-81 (3), spec 5.17.3)"
   });
 
   it("AT-FAST-22 should say so in the Loading boxes for mermaid that cannot run", async () => {
-    const { preview, libraries, orchestrator } = stack({ mermaid: new Error("blocked") });
-    orchestrator.state.setMarkdownText("```mermaid\nflowchart LR\n  A --> B\n```\n");
-    await orchestrator.renderAll();
+    const { preview, libraries, drawing } = stack({ mermaid: new Error("blocked") });
+    drawing.rendering.state.setMarkdownText("```mermaid\nflowchart LR\n  A --> B\n```\n");
+    await drawing.rendering.renderAll();
     libraries.arrive("mermaid");
     await settle();
     expect((preview.querySelector(".mermaid-loading") as Element).textContent).toBe(`${CONFIG.messages.diagram.loadFailed}\n\nflowchart LR\n  A --> B\n`);
   });
 
   it("AT-FAST-49 should say so at once, not Loading, on the next render (a theme switch) after mermaid failed (M3)", async () => {
-    const { preview, libraries, orchestrator } = stack({ mermaid: new Error("blocked") });
-    orchestrator.state.setMarkdownText("```mermaid\nflowchart LR\n  A --> B\n```\n");
-    await orchestrator.renderAll();
+    const { preview, libraries, drawing } = stack({ mermaid: new Error("blocked") });
+    drawing.rendering.state.setMarkdownText("```mermaid\nflowchart LR\n  A --> B\n```\n");
+    await drawing.rendering.renderAll();
     libraries.arrive("mermaid");
     await settle();
-    await orchestrator.reRender("dark");
+    await drawing.rendering.reRender("dark");
     expect((preview.querySelector(".mermaid-loading") as Element).textContent).toBe(`${CONFIG.messages.diagram.loadFailed}\n\nflowchart LR\n  A --> B\n`);
   });
 
   it("AT-FAST-23 should never draw or change the text of a user-written .mermaid-loading", async () => {
-    const { preview, libraries, orchestrator, mermaidLib } = stack();
-    orchestrator.state.setMarkdownText('<div id="user" class="mermaid mermaid-loading">graph TD; X-->Y</div>\n\n```mermaid\nflowchart LR\n  A --> B\n```\n');
-    await orchestrator.renderAll();
+    const { preview, libraries, drawing, mermaidLib } = stack();
+    drawing.rendering.state.setMarkdownText('<div id="user" class="mermaid mermaid-loading">graph TD; X-->Y</div>\n\n```mermaid\nflowchart LR\n  A --> B\n```\n');
+    await drawing.rendering.renderAll();
     libraries.arrive("mermaid");
     await settle();
     expect(mermaidLib.drawn).toEqual(["flowchart LR\n  A --> B\n"]);
@@ -383,7 +383,7 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
 
   it("AT-FAST-51 should list a heading's math in the Index as its TeX, the same before and after KaTeX (L1)", async () => {
     const { default: DocumentIndex } = await import("../js/classes/DocumentIndex.ts");
-    const { preview, libraries, orchestrator, scrollManager } = stack();
+    const { preview, libraries, drawing, scrollManager } = stack();
     const panel = document.createElement("div");
     panel.hidden = true;
     const column = document.createElement("div");
@@ -391,8 +391,8 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
     document.body.append(column);
     const button = document.createElement("button");
     const index = new DocumentIndex({ button, panel, column, preview }, scrollManager, { emptyText: "none" });
-    orchestrator.state.setMarkdownText("# Fast $a+b$\n\nText.\n");
-    await orchestrator.renderAll();
+    drawing.rendering.state.setMarkdownText("# Fast $a+b$\n\nText.\n");
+    await drawing.rendering.renderAll();
     index.setAvailable(true);
     index.show();
     expect(panel.textContent).toBe("Fast a+b");
@@ -406,11 +406,11 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
 
   it("AT-FAST-52 should redraw a block with math when KaTeX arrives later, hold its PlantUML and send it once after the one dialog of answering (the libraries are settled) (L2, AQ7)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    const { preview, libraries, orchestrator, plantumlRenderer } = stack();
+    const { preview, libraries, drawing, plantumlRenderer } = stack();
     vi.spyOn(plantumlRenderer, "waitForImageLoad").mockResolvedValue(true);
     const createImage = vi.spyOn(plantumlRenderer, "createImage");
-    orchestrator.state.setMarkdownText("- $x$\n\n  ```plantuml\n  @startuml\n  A -> B\n  @enduml\n  ```\n");
-    await orchestrator.renderAll();
+    drawing.rendering.state.setMarkdownText("- $x$\n\n  ```plantuml\n  @startuml\n  A -> B\n  @enduml\n  ```\n");
+    await drawing.rendering.renderAll();
     expect(preview.querySelectorAll(".plantuml-loading")).toHaveLength(1);
     libraries.arrive("katex");
     await settle();
@@ -429,7 +429,7 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
 
   it("AT-FAST-56 should never send a PlantUML diagram a commit added when KaTeX arrives later, leaving it [Render] (N1, AQ7, INV-23, INV-02)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    const { preview, libraries, orchestrator, plantumlRenderer } = stack();
+    const { preview, libraries, drawing, plantumlRenderer } = stack();
     vi.spyOn(plantumlRenderer, "waitForImageLoad").mockResolvedValue(true);
     const sent: string[] = [];
     const createImage = plantumlRenderer.createImage.bind(plantumlRenderer);
@@ -437,10 +437,10 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
       sent.push(code);
       return createImage(code);
     });
-    orchestrator.state.setMarkdownText("```plantuml\n@startuml\nA -> B\n@enduml\n```\n\n- $x$\n");
-    await orchestrator.renderAll();
-    const list = (orchestrator.getModel() as MarkdownBlockModel).getBlocks()[1];
-    orchestrator.commitBlock(list.id, "- $x$\n\n  ```plantuml\n  @startuml\n  SECRET -> D\n  @enduml\n  ```\n");
+    drawing.rendering.state.setMarkdownText("```plantuml\n@startuml\nA -> B\n@enduml\n```\n\n- $x$\n");
+    await drawing.rendering.renderAll();
+    const list = (drawing.body.getModel() as MarkdownBlockModel).getBlocks()[1];
+    drawing.editing.commitBlock(list.id, "- $x$\n\n  ```plantuml\n  @startuml\n  SECRET -> D\n  @enduml\n  ```\n");
     await settle();
     expect(preview.querySelectorAll(".plantuml-loading")).toHaveLength(2); // Why: Both are held, as there is no dialog yet.
     libraries.arrive("katex"); // Why: The redraw of KaTeX replaces the committed block.
@@ -456,10 +456,10 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
 
   it("AT-FAST-57 should show 'not sent' for the held diagram and send nothing on Cancel in the dialog of answering (the libraries are settled) (N1, AQ7, INV-03)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    const { preview, libraries, orchestrator, plantumlRenderer } = stack();
+    const { preview, libraries, drawing, plantumlRenderer } = stack();
     const createImage = vi.spyOn(plantumlRenderer, "createImage");
-    orchestrator.state.setMarkdownText("- $x$\n\n  ```plantuml\n  @startuml\n  A -> B\n  @enduml\n  ```\n");
-    await orchestrator.renderAll();
+    drawing.rendering.state.setMarkdownText("- $x$\n\n  ```plantuml\n  @startuml\n  A -> B\n  @enduml\n  ```\n");
+    await drawing.rendering.renderAll();
     libraries.arrive("katex");
     await settle();
     for (const name of ["mermaid", "hljs", "plantuml"]) libraries.arrive(name);
@@ -471,16 +471,16 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
   });
 
   it("AT-FAST-53 should keep a block open in the editor as it was when KaTeX comes, and draw it when released (L6, Q-d1)", async () => {
-    const { preview, libraries, orchestrator, markdownRenderer } = stack();
-    orchestrator.state.setMarkdownText("# A\n\nInline $x$.\n");
-    await orchestrator.renderAll();
-    const para = (orchestrator.getModel() as MarkdownBlockModel).getBlocks()[1];
-    orchestrator.holdBlock(para.id);
+    const { preview, libraries, drawing, markdownRenderer } = stack();
+    drawing.rendering.state.setMarkdownText("# A\n\nInline $x$.\n");
+    await drawing.rendering.renderAll();
+    const para = (drawing.body.getModel() as MarkdownBlockModel).getBlocks()[1];
+    drawing.rendering.holdBlock(para.id);
     libraries.arrive("katex");
     await settle();
     expect((markdownRenderer.getBlockElement(para.id) as HTMLElement).querySelector(`.${MATH_PENDING_CLASS}`)).not.toBeNull();
     expect(markdownRenderer.isStale(para.id)).toBe(true);
-    orchestrator.releaseBlock();
+    drawing.rendering.releaseBlock();
     await settle();
     expect((markdownRenderer.getBlockElement(para.id) as HTMLElement).querySelector(".katex")).not.toBeNull();
     void preview;
@@ -510,12 +510,12 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
 
   it("AT-FAST-47 should not hold the render queue and ask nothing on a full render with PlantUML before the libraries are settled (loading) (M2, AQ7)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    const { preview, orchestrator } = stack();
-    orchestrator.state.setMarkdownText("# A\n\n```plantuml\n@startuml\nA -> B\n@enduml\n```\n");
-    await orchestrator.renderAll(); // Why: The render settles though the encoder has not arrived.
+    const { preview, drawing } = stack();
+    drawing.rendering.state.setMarkdownText("# A\n\n```plantuml\n@startuml\nA -> B\n@enduml\n```\n");
+    await drawing.rendering.renderAll(); // Why: The render settles though the encoder has not arrived.
     expect(preview.querySelector(".plantuml-loading")).not.toBeNull();
-    const heading = (orchestrator.getModel() as MarkdownBlockModel).getBlocks()[0];
-    orchestrator.commitBlock(heading.id, "# B\n");
+    const heading = (drawing.body.getModel() as MarkdownBlockModel).getBlocks()[0];
+    drawing.editing.commitBlock(heading.id, "# B\n");
     await settle();
     expect((preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("B");
     expect(confirm).not.toHaveBeenCalled();
@@ -568,11 +568,11 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
   it("AT-FAST-54 should wait at most highlightWaitMs in the code view, then show plain, and color it (with its language) when highlight.js comes (M2)", async () => {
     vi.useFakeTimers();
     try {
-      const { preview, libraries, orchestrator, sourceFileRenderer } = stack();
+      const { preview, libraries, drawing, sourceFileRenderer } = stack();
       const recolored: CodeViewMeta[] = [];
-      orchestrator.setModelChangedListener({ onModelChanged() {}, onBlockSplitFailed() {}, onDrawFailed() {}, onCodeViewRecolored: (m) => recolored.push(m) });
+      listenToDrawingSide(drawing, { onModelChanged() {}, onBlockSplitFailed() {}, onDrawFailed() {}, onCodeViewRecolored: (m) => recolored.push(m) });
       const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
-      const rendering = orchestrator.renderCodeView(file, "const a = 1;\n");
+      const rendering = drawing.viewKind.renderCodeView(file, "const a = 1;\n");
       await vi.advanceTimersByTimeAsync(CONFIG.codeView.highlightWaitMs);
       const meta = await rendering as CodeViewMeta;
       expect(meta.language).toBe("plaintext");
@@ -590,32 +590,32 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
   });
 
   it("AT-FAST-55 should keep shown, when highlight.js comes, a Markdown document opened while the code view waits for it (M1)", async () => {
-    const { preview, libraries, orchestrator } = stack();
+    const { preview, libraries, drawing } = stack();
     const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
-    const coding = orchestrator.renderCodeView(file, "const a = 1;\n");
-    await orchestrator.loadMarkdown("# Markdown B\n", "light");
+    const coding = drawing.viewKind.renderCodeView(file, "const a = 1;\n");
+    await drawing.viewKind.loadMarkdown("# Markdown B\n", "light");
     libraries.arrive("hljs");
     await expect(coding).resolves.toBeNull();
     await settle();
     expect((preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("Markdown B");
-    expect(orchestrator.isCodeViewActive()).toBe(false);
+    expect(drawing.viewKind.isCodeViewActive()).toBe(false);
   });
 
   it("AT-FAST-58 (INV-81 (2)) should answer true in the renderers' queries while something is drawn without the library, and false after it ran (11-g isShownWithout, review L13)", async () => {
-    const { preview, libraries, orchestrator, markdownRenderer, mermaidRenderer } = stack();
-    orchestrator.state.setMarkdownText(DOC);
-    await orchestrator.renderAll();
+    const { preview, libraries, drawing, markdownRenderer, mermaidRenderer } = stack();
+    drawing.rendering.state.setMarkdownText(DOC);
+    await drawing.rendering.renderAll();
     expect(markdownRenderer.hasPendingMath()).toBe(true);
     expect(markdownRenderer.hasPendingHighlight()).toBe(true);
     expect(mermaidRenderer.hasLoadingBoxes()).toBe(true);
-    for (const name of ["katex", "hljs", "mermaid"]) expect(orchestrator.isShownWithout(name)).toBe(true);
-    expect(orchestrator.isShownWithout("plantuml")).toBe(false);
+    for (const name of ["katex", "hljs", "mermaid"]) expect(drawing.redrawing.isShownWithout(name)).toBe(true);
+    expect(drawing.redrawing.isShownWithout("plantuml")).toBe(false);
     for (const name of LIBRARY_NAMES) libraries.arrive(name);
     await settle();
     expect(markdownRenderer.hasPendingMath()).toBe(false);
     expect(markdownRenderer.hasPendingHighlight()).toBe(false);
     expect(mermaidRenderer.hasLoadingBoxes()).toBe(false);
-    for (const name of ["katex", "hljs", "mermaid"]) expect(orchestrator.isShownWithout(name)).toBe(false);
+    for (const name of ["katex", "hljs", "mermaid"]) expect(drawing.redrawing.isShownWithout(name)).toBe(false);
     // Why: A box the document wrote itself is not one the renderer made.
     const own = document.createElement("div");
     own.className = "mermaid-loading";
@@ -676,12 +676,12 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
 
   it("AT-LSM-12 (INV-02, INV-23) should show no dialog and send nothing before the libraries are settled, and in answering show one dialog in the render queue, send the full render's diagrams, keep a commit's diagram [Render] and keep the reading place", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    const { preview, libraries, orchestrator, plantumlRenderer, scrollManager } = stack();
+    const { preview, libraries, drawing, plantumlRenderer, scrollManager } = stack();
     const sent = sentCodes(plantumlRenderer);
-    orchestrator.state.setMarkdownText(`# T\n\n${PUML("FULL1")}\n${PUML("FULL2")}\nText.\n`);
-    await orchestrator.renderAll();
-    const text = (orchestrator.getModel() as MarkdownBlockModel).getBlocks()[3];
-    orchestrator.commitBlock(text.id, PUML("COMMIT"));
+    drawing.rendering.state.setMarkdownText(`# T\n\n${PUML("FULL1")}\n${PUML("FULL2")}\nText.\n`);
+    await drawing.rendering.renderAll();
+    const text = (drawing.body.getModel() as MarkdownBlockModel).getBlocks()[3];
+    drawing.editing.commitBlock(text.id, PUML("COMMIT"));
     await settle();
     expect(preview.querySelectorAll(".plantuml-loading")).toHaveLength(3);
     expect(confirm).not.toHaveBeenCalled();
@@ -700,18 +700,18 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     expect(preview.querySelectorAll(".plantuml-loading")).toHaveLength(0);
     expect(restore).toHaveBeenCalledWith(place);
     // Why: After settled, each full render asks again with no hold (INV-02).
-    await orchestrator.reRender("dark");
+    await drawing.rendering.reRender("dark");
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(preview.querySelectorAll(".plantuml-loading")).toHaveLength(0);
   });
 
   it("AT-LSM-13 (INV-03) should show 'not sent' for the held diagrams, send nothing and keep a commit's diagram [Render] on Cancel in answering (the libraries are settled)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    const { preview, libraries, orchestrator, plantumlRenderer } = stack();
+    const { preview, libraries, drawing, plantumlRenderer } = stack();
     const sent = sentCodes(plantumlRenderer);
-    orchestrator.state.setMarkdownText(`${PUML("FULL")}\nText.\n`);
-    await orchestrator.renderAll();
-    orchestrator.commitBlock((orchestrator.getModel() as MarkdownBlockModel).getBlocks()[1].id, PUML("COMMIT"));
+    drawing.rendering.state.setMarkdownText(`${PUML("FULL")}\nText.\n`);
+    await drawing.rendering.renderAll();
+    drawing.editing.commitBlock((drawing.body.getModel() as MarkdownBlockModel).getBlocks()[1].id, PUML("COMMIT"));
     await settle();
     allArrive(libraries);
     await settle();
@@ -724,18 +724,18 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
   it("AT-LSM-14 (INV-81 (3)) should show no dialog in answering and the encoding error on every held diagram and on later renders when the encoder could not run", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    const { preview, libraries, orchestrator, plantumlRenderer } = stack({ plantuml: new Error("blocked") });
+    const { preview, libraries, drawing, plantumlRenderer } = stack({ plantuml: new Error("blocked") });
     const sent = sentCodes(plantumlRenderer);
-    orchestrator.state.setMarkdownText(`${PUML("FULL")}\nText.\n`);
-    await orchestrator.renderAll();
-    orchestrator.commitBlock((orchestrator.getModel() as MarkdownBlockModel).getBlocks()[1].id, PUML("COMMIT"));
+    drawing.rendering.state.setMarkdownText(`${PUML("FULL")}\nText.\n`);
+    await drawing.rendering.renderAll();
+    drawing.editing.commitBlock((drawing.body.getModel() as MarkdownBlockModel).getBlocks()[1].id, PUML("COMMIT"));
     await settle();
     allArrive(libraries);
     await settle();
     expect(libraries.isFailed("plantuml")).toBe(true);
     expect(libraries.isSettled()).toBe(true);
     expect(preview.querySelectorAll(".plantuml-error")).toHaveLength(2);
-    await orchestrator.reRender("dark");
+    await drawing.rendering.reRender("dark");
     expect(preview.querySelectorAll(".plantuml-error")).toHaveLength(2);
     expect(confirm).not.toHaveBeenCalled();
     expect(sent).toEqual([]);
@@ -744,10 +744,10 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
   it("AT-LSM-15 (INV-81 (3)) should drop the held boxes, show no dialog and settle the page on Clear, or another document, before the libraries are settled (review N5)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const cleared = stack();
-    cleared.orchestrator.state.setMarkdownText(PUML("CLEARED"));
-    await cleared.orchestrator.renderAll();
+    cleared.drawing.rendering.state.setMarkdownText(PUML("CLEARED"));
+    await cleared.drawing.rendering.renderAll();
     expect(cleared.preview.querySelectorAll(".plantuml-loading")).toHaveLength(1);
-    cleared.orchestrator.clear(); // Why: The page is still loading.
+    cleared.drawing.viewKind.clear(); // Why: The page is still loading.
     expect(cleared.libraries.currentPageStartupState).toBe("loading");
     expect(cleared.preview.querySelectorAll(".plantuml-loading")).toHaveLength(0);
     allArrive(cleared.libraries);
@@ -756,10 +756,10 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     expect(confirm).not.toHaveBeenCalled();
 
     const replaced = stack();
-    replaced.orchestrator.state.setMarkdownText(PUML("OLD"));
-    await replaced.orchestrator.renderAll();
+    replaced.drawing.rendering.state.setMarkdownText(PUML("OLD"));
+    await replaced.drawing.rendering.renderAll();
     expect(replaced.preview.querySelectorAll(".plantuml-loading")).toHaveLength(1);
-    await replaced.orchestrator.loadMarkdown("# New\n\nNo diagram.\n", "light");
+    await replaced.drawing.viewKind.loadMarkdown("# New\n\nNo diagram.\n", "light");
     expect(replaced.libraries.currentPageStartupState).toBe("loading");
     expect(replaced.preview.querySelectorAll(".plantuml-loading")).toHaveLength(0);
     allArrive(replaced.libraries);
@@ -770,15 +770,15 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
 
   it("AT-LSM-25 (INV-81 (3), INV-02) should go from answering to settled with no held box (a document without PlantUML), and ask once and send on a later full render (review N4)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    const { preview, libraries, orchestrator, plantumlRenderer } = stack();
+    const { preview, libraries, drawing, plantumlRenderer } = stack();
     const sent = sentCodes(plantumlRenderer);
-    orchestrator.state.setMarkdownText("# Title\n\nNo diagram.\n");
-    await orchestrator.renderAll();
+    drawing.rendering.state.setMarkdownText("# Title\n\nNo diagram.\n");
+    await drawing.rendering.renderAll();
     allArrive(libraries);
     await settle();
     expect(libraries.currentPageStartupState).toBe("settled");
     expect(confirm).not.toHaveBeenCalled();
-    await orchestrator.loadMarkdown(PUML("LATER"), "light");
+    await drawing.viewKind.loadMarkdown(PUML("LATER"), "light");
     await settle();
     expect(preview.querySelectorAll(".plantuml-loading")).toHaveLength(0);
     expect(confirm).toHaveBeenCalledTimes(1);
@@ -787,10 +787,10 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
 
   it("AT-LSM-18 (INV-02, INV-81 (3)) should run KaTeX's queued redraw in answering, before runWaiting, when KaTeX is the last library, and still give the full render one dialog for all its diagrams (G6)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    const { preview, libraries, orchestrator, plantumlRenderer } = stack();
+    const { preview, libraries, drawing, plantumlRenderer } = stack();
     const sent = sentCodes(plantumlRenderer);
-    orchestrator.state.setMarkdownText(`- $x$\n\n  \`\`\`plantuml\n  @startuml\n  MATH -> B\n  @enduml\n  \`\`\`\n\n${PUML("OTHER")}`);
-    await orchestrator.renderAll();
+    drawing.rendering.state.setMarkdownText(`- $x$\n\n  \`\`\`plantuml\n  @startuml\n  MATH -> B\n  @enduml\n  \`\`\`\n\n${PUML("OTHER")}`);
+    await drawing.rendering.renderAll();
     expect(preview.querySelectorAll(".plantuml-loading")).toHaveLength(2);
     for (const name of ["mermaid", "hljs", "plantuml"]) libraries.arrive(name);
     await settle();
@@ -807,10 +807,10 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
 
   it("AT-LSM-19 (INV-03) should show one dialog, both diagrams 'not sent' and send nothing on Cancel in the same case (G6)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    const { preview, libraries, orchestrator, plantumlRenderer } = stack();
+    const { preview, libraries, drawing, plantumlRenderer } = stack();
     const sent = sentCodes(plantumlRenderer);
-    orchestrator.state.setMarkdownText(`- $x$\n\n  \`\`\`plantuml\n  @startuml\n  MATH -> B\n  @enduml\n  \`\`\`\n\n${PUML("OTHER")}`);
-    await orchestrator.renderAll();
+    drawing.rendering.state.setMarkdownText(`- $x$\n\n  \`\`\`plantuml\n  @startuml\n  MATH -> B\n  @enduml\n  \`\`\`\n\n${PUML("OTHER")}`);
+    await drawing.rendering.renderAll();
     for (const name of ["mermaid", "hljs", "plantuml"]) libraries.arrive(name);
     await settle();
     libraries.arrive("katex");
@@ -837,13 +837,13 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     });
     const parts = stack({ mermaid });
     libraries = parts.libraries;
-    const { preview, orchestrator, plantumlRenderer } = parts;
+    const { preview, drawing, plantumlRenderer } = parts;
     const sent = sentCodes(plantumlRenderer);
     libraries.arrive("mermaid");
     libraries.arrive("hljs");
     await settle();
-    orchestrator.state.setMarkdownText(`- $x$\n\n  \`\`\`plantuml\n  @startuml\n  MATH -> B\n  @enduml\n  \`\`\`\n\n${PUML("OTHER")}\n\`\`\`mermaid\nflowchart LR\n  A --> B\n\`\`\`\n`);
-    await orchestrator.renderAll();
+    drawing.rendering.state.setMarkdownText(`- $x$\n\n  \`\`\`plantuml\n  @startuml\n  MATH -> B\n  @enduml\n  \`\`\`\n\n${PUML("OTHER")}\n\`\`\`mermaid\nflowchart LR\n  A --> B\n\`\`\`\n`);
+    await drawing.rendering.renderAll();
     await settle();
     expect(mermaid.draw).toHaveBeenCalled();
     expect(libraries.isSettled()).toBe(true);
@@ -855,15 +855,15 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
 
   it("AT-LSM-24 (INV-23, INV-81 (3)) should turn the held diagram of a block open in the editor into [Render] when the editor closes, show one dialog for the others and send nothing of it (review M2)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    const { preview, libraries, orchestrator, plantumlRenderer, markdownRenderer } = stack();
+    const { preview, libraries, drawing, plantumlRenderer, markdownRenderer } = stack();
     const sent = sentCodes(plantumlRenderer);
-    orchestrator.state.setMarkdownText(`${PUML("OPEN")}\n${PUML("OTHER")}`);
-    await orchestrator.renderAll();
+    drawing.rendering.state.setMarkdownText(`${PUML("OPEN")}\n${PUML("OTHER")}`);
+    await drawing.rendering.renderAll();
     expect(preview.querySelectorAll(".plantuml-loading")).toHaveLength(2);
-    const block = (orchestrator.getModel() as MarkdownBlockModel).getBlocks()[0];
+    const block = (drawing.body.getModel() as MarkdownBlockModel).getBlocks()[0];
     const wrapper = markdownRenderer.getBlockElement(block.id) as HTMLElement;
     // Why: When the editor opens, the block is held and its children are kept aside (BlockEditController, 5.14.6).
-    orchestrator.holdBlock(block.id);
+    drawing.rendering.holdBlock(block.id);
     const saved = [...wrapper.childNodes];
     wrapper.replaceChildren(document.createElement("textarea"));
     allArrive(libraries);
@@ -873,7 +873,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     expect(sent.map((c) => (c.match(/(\w+) -> B/) as RegExpMatchArray)[1])).toEqual(["OTHER"]);
     // Why: With Esc and nothing changed the children come back and the hold is released.
     wrapper.replaceChildren(...saved);
-    orchestrator.releaseBlock();
+    drawing.rendering.releaseBlock();
     await settle();
     expect(wrapper.querySelector(".plantuml-loading")).toBeNull();
     expect((wrapper.querySelector(".plantuml-pending button") as Element).textContent).toBe(CONFIG.messages.edit.plantumlRenderButton);
@@ -895,19 +895,19 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     const markdownRenderer = new MarkdownRenderer(preview, new MarkedParser(marked), null, new DompurifyDocumentSanitizer(), undefined, math);
     const plantumlRenderer = new PlantUMLRenderer(preview, libraries.peek("plantuml") as unknown as PlantUmlEncoderPort);
     const sent = sentCodes(plantumlRenderer);
-    const orchestrator = new RendererOrchestrator(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>), new EventTurn(), libraries);
-    libraries.connect(orchestrator);
+    const drawing = createDrawingSide(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>), new EventTurn(), libraries);
+    libraries.connect(drawing.redrawing);
     libraries.dispatchPage("coreStarted", {});
     expect(libraries.isSettled()).toBe(true);
-    orchestrator.state.setMarkdownText(`- $x$\n\n  \`\`\`plantuml\n  @startuml\n  A -> B\n  @enduml\n  \`\`\`\n\n${PUML("C")}`);
-    await orchestrator.renderAll();
+    drawing.rendering.state.setMarkdownText(`- $x$\n\n  \`\`\`plantuml\n  @startuml\n  A -> B\n  @enduml\n  \`\`\`\n\n${PUML("C")}`);
+    await drawing.rendering.renderAll();
     await settle();
     expect(preview.querySelectorAll(".katex")).toHaveLength(1);
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(sent).toHaveLength(2);
     // Why: A commit in the math block draws it again, its diagram is [Render] and nothing is sent.
-    const list = (orchestrator.getModel() as MarkdownBlockModel).getBlocks()[0];
-    orchestrator.commitBlock(list.id, "- $y$\n\n  ```plantuml\n  @startuml\n  A -> B\n  @enduml\n  ```\n");
+    const list = (drawing.body.getModel() as MarkdownBlockModel).getBlocks()[0];
+    drawing.editing.commitBlock(list.id, "- $y$\n\n  ```plantuml\n  @startuml\n  A -> B\n  @enduml\n  ```\n");
     await settle();
     expect(preview.querySelectorAll(".plantuml-pending")).toHaveLength(1);
     expect(sent).toHaveLength(2);

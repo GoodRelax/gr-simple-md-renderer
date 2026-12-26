@@ -8,13 +8,13 @@ import { CONFIG } from "../js/config.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type UIController from "../js/classes/UIController.ts";
 import type { Mock } from "vitest";
-import type RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { drawingSideOf } from "./helpers/uiMocks.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 
 describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
-  let mockOrchestrator: {
+  let mockDrawing: {
     isCodeViewActive: Mock;
     isInitialState: Mock;
     reRender: Mock;
@@ -60,7 +60,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
       updatedAtStr: "2024-01-01 12:00:00",
     };
 
-    mockOrchestrator = {
+    mockDrawing = {
       isCodeViewActive: vi.fn().mockReturnValue(false),
       isInitialState: vi.fn().mockReturnValue(false),
       reRender: vi.fn().mockResolvedValue(undefined),
@@ -112,37 +112,37 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
   }
 
   function createController() {
-    return inTurn(new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services), services.turn);
+    return inTurn(new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services), services.turn);
   }
 
   it("should do nothing when in the initial state", async () => {
-    mockOrchestrator.isInitialState.mockReturnValue(true);
+    mockDrawing.isInitialState.mockReturnValue(true);
     const ctrl = createController();
 
     await ctrl.reloadDocument();
 
-    expect(mockOrchestrator.reloadCodeView).not.toHaveBeenCalled();
+    expect(mockDrawing.reloadCodeView).not.toHaveBeenCalled();
     expect(services.fileAccess.readFile).not.toHaveBeenCalled();
   });
 
   it("should reload the code view when it is active, and show the name and the line count that come back", async () => {
-    mockOrchestrator.isCodeViewActive.mockReturnValue(true);
+    mockDrawing.isCodeViewActive.mockReturnValue(true);
     const ctrl = createController();
 
     await ctrl.reloadDocument();
 
     // Why: readText decodes with the open checks of a drop (INV-18 on Reload).
-    expect(mockOrchestrator.reloadCodeView).toHaveBeenCalledWith(null, expect.any(Function), expect.any(Function));
+    expect(mockDrawing.reloadCodeView).toHaveBeenCalledWith(null, expect.any(Function), expect.any(Function));
     expect(mockElements.fileInfo.textContent).toContain("test.py  |  42 lines");
   });
 
   it("AT-RLD-02 (INV-21 (14-i)) should ask nothing, take no text and tell the user when another code file came while the file was read, although the view is a code view still", async () => {
-    mockOrchestrator.isCodeViewActive.mockReturnValue(true);
+    mockDrawing.isCodeViewActive.mockReturnValue(true);
     const { showToast } = await import("../js/utils.ts");
     let isSameView = true;
     let taken: unknown = "not read";
-    Object.assign(mockOrchestrator, { createCodeViewCheck: () => () => isSameView });
-    mockOrchestrator.reloadCodeView.mockImplementation(async (_handle: unknown, readText: (file: File) => Promise<string | null>) => {
+    Object.assign(mockDrawing, { createCodeViewCheck: () => () => isSameView });
+    mockDrawing.reloadCodeView.mockImplementation(async (_handle: unknown, readText: (file: File) => Promise<string | null>) => {
       const reading = readText(new File(["x = 1\n"], "test.py"));
       isSameView = false;
       taken = await reading;
@@ -162,8 +162,8 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
   }
 
   it("should read through LocalFileAccess.readFile in the markdown view, and then load the file body (wrapper split)", async () => {
-    mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isInitialState.mockReturnValue(false);
+    mockDrawing.isCodeViewActive.mockReturnValue(false);
+    mockDrawing.isInitialState.mockReturnValue(false);
     mockState.currentThemeState = "light";
     const handle = { name: "doc.md" };
     services.fileAccess.readFile.mockResolvedValue({
@@ -177,14 +177,14 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
 
     // Why: The open checks by name and size run before the read (INV-18 on Reload).
     expect(services.fileAccess.readFile).toHaveBeenCalledWith(handle, expect.any(Function));
-    expect(mockOrchestrator.loadMarkdown).toHaveBeenCalledWith("# Hello", "light", { isReload: true });
+    expect(mockDrawing.loadMarkdown).toHaveBeenCalledWith("# Hello", "light", { isReload: true });
     expect(mockElements.editor.value).toBe("# Hello");
   });
 
   it("should show a toast and read or load nothing in the markdown view without a save target (INV-55, Q7)", async () => {
     const { showToast } = await import("../js/utils.ts");
-    mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isInitialState.mockReturnValue(false);
+    mockDrawing.isCodeViewActive.mockReturnValue(false);
+    mockDrawing.isInitialState.mockReturnValue(false);
     const ctrl = createController();
     const setViewModeSpy = vi.spyOn(ctrl.chrome, "setViewMode");
 
@@ -192,14 +192,14 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
 
     expect(showToast).toHaveBeenCalled();
     expect(services.fileAccess.readFile).not.toHaveBeenCalled();
-    expect(mockOrchestrator.loadMarkdown).not.toHaveBeenCalled();
+    expect(mockDrawing.loadMarkdown).not.toHaveBeenCalled();
     expect(setViewModeSpy).not.toHaveBeenCalled();
   });
 
   it("should show the toast synchronously, before any await, in the markdown view without a save target (as before the split)", async () => {
     const { showToast } = await import("../js/utils.ts");
-    mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isInitialState.mockReturnValue(false);
+    mockDrawing.isCodeViewActive.mockReturnValue(false);
+    mockDrawing.isInitialState.mockReturnValue(false);
     const ctrl = createController();
 
     const reloading = ctrl.reloadDocument();
@@ -210,8 +210,8 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
 
   it("should tell a read failure in the first microtask after the read rejects, in the markdown view (one step, as before the split)", async () => {
     const { showToast } = await import("../js/utils.ts");
-    mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isInitialState.mockReturnValue(false);
+    mockDrawing.isCodeViewActive.mockReturnValue(false);
+    mockDrawing.isInitialState.mockReturnValue(false);
     const gate = deferred();
     services.fileAccess.readFile.mockReturnValue(gate.promise);
     const ctrl = createController();
@@ -226,14 +226,14 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
   });
 
   it("should load nothing on a read failure in the markdown view", async () => {
-    mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isInitialState.mockReturnValue(false);
+    mockDrawing.isCodeViewActive.mockReturnValue(false);
+    mockDrawing.isInitialState.mockReturnValue(false);
     services.fileAccess.readFile.mockRejectedValue(new Error("NotReadableError"));
     const ctrl = createController();
     withSaveTarget(ctrl, { name: "doc.md" });
 
     await ctrl.reloadDocument();
 
-    expect(mockOrchestrator.loadMarkdown).not.toHaveBeenCalled();
+    expect(mockDrawing.loadMarkdown).not.toHaveBeenCalled();
   });
 });

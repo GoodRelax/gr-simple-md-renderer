@@ -3,7 +3,7 @@ import { inTurn } from "./helpers/inTurn.ts";
 import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type { Mock, MockInstance } from "vitest";
-import type RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { drawingSideOf } from "./helpers/uiMocks.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 
@@ -11,7 +11,7 @@ import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 describe("UIController.setupFileDrop", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
   let CodeEdit: typeof import("../js/classes/CodeEditController.ts").default;
-  let mockOrchestrator: {
+  let mockDrawing: {
     isCodeViewActive: Mock;
     isInitialState: Mock;
     reRender: Mock;
@@ -58,7 +58,7 @@ describe("UIController.setupFileDrop", () => {
       updatedAtStr: "2024-01-01 12:00:00",
     };
 
-    mockOrchestrator = {
+    mockDrawing = {
       isCodeViewActive: vi.fn().mockReturnValue(false),
       isInitialState: vi.fn().mockReturnValue(true),
       reRender: vi.fn().mockResolvedValue(undefined),
@@ -117,7 +117,7 @@ describe("UIController.setupFileDrop", () => {
 
   function createController() {
     const services = fakeEditServices({ CodeEdit });
-    return inTurn(new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services), services.turn);
+    return inTurn(new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services), services.turn);
   }
 
   function createDropEvent(fileName: string, fileSize = 100) {
@@ -156,7 +156,7 @@ describe("UIController.setupFileDrop", () => {
     document.dispatchEvent(event);
 
     await vi.waitFor(() => {
-      expect(mockOrchestrator.loadMarkdown).toHaveBeenCalled();
+      expect(mockDrawing.loadMarkdown).toHaveBeenCalled();
     });
   });
 
@@ -171,15 +171,15 @@ describe("UIController.setupFileDrop", () => {
       value: { files: [file], items: [{}] },
     });
 
-    mockOrchestrator.loadMarkdown.mockClear();
+    mockDrawing.loadMarkdown.mockClear();
 
     document.dispatchEvent(event);
 
     await vi.waitFor(() => {
-      expect(mockOrchestrator.loadMarkdown).toHaveBeenCalled();
+      expect(mockDrawing.loadMarkdown).toHaveBeenCalled();
     });
     // Why: splitMarkdownWrapper strips the Markdown fence.
-    const calledWith = mockOrchestrator.loadMarkdown.mock.calls.find(
+    const calledWith = mockDrawing.loadMarkdown.mock.calls.find(
       (call) => call[0] === "# Hello",
     );
     expect(calledWith).toBeDefined();
@@ -191,12 +191,12 @@ describe("UIController.setupFileDrop", () => {
     const { event } = createDropEvent("script.py");
 
     alertSpy.mockClear();
-    mockOrchestrator.renderCodeView.mockClear();
+    mockDrawing.renderCodeView.mockClear();
 
     document.dispatchEvent(event);
 
     await vi.waitFor(() => {
-      expect(mockOrchestrator.renderCodeView).toHaveBeenCalled();
+      expect(mockDrawing.renderCodeView).toHaveBeenCalled();
     });
   });
 
@@ -211,7 +211,7 @@ describe("UIController.setupFileDrop", () => {
     });
 
     alertSpy.mockClear();
-    mockOrchestrator.renderCodeView.mockClear();
+    mockDrawing.renderCodeView.mockClear();
 
     document.dispatchEvent(event);
 
@@ -220,7 +220,7 @@ describe("UIController.setupFileDrop", () => {
         expect.stringContaining("only known text file types"),
       );
     });
-    expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
+    expect(mockDrawing.renderCodeView).not.toHaveBeenCalled();
   });
 
   it("AT-UI-74e (INV-18) should reject an unknown text extension (.xyz) too, with no look at its bytes (owner ruling AQ1)", async () => {
@@ -231,7 +231,7 @@ describe("UIController.setupFileDrop", () => {
     const reads = [vi.spyOn(file, "arrayBuffer"), vi.spyOn(file, "text"), vi.spyOn(file, "slice")];
 
     alertSpy.mockClear();
-    mockOrchestrator.renderCodeView.mockClear();
+    mockDrawing.renderCodeView.mockClear();
 
     document.dispatchEvent(event);
 
@@ -240,7 +240,7 @@ describe("UIController.setupFileDrop", () => {
         expect.stringContaining("only known text file types"),
       );
     });
-    expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
+    expect(mockDrawing.renderCodeView).not.toHaveBeenCalled();
     for (const read of reads) expect(read).not.toHaveBeenCalled();
   });
 
@@ -257,7 +257,7 @@ describe("UIController.setupFileDrop", () => {
     });
 
     alertSpy.mockClear();
-    mockOrchestrator.renderCodeView.mockClear();
+    mockDrawing.renderCodeView.mockClear();
 
     document.dispatchEvent(event);
 
@@ -266,7 +266,7 @@ describe("UIController.setupFileDrop", () => {
         expect.stringContaining("only open text files"),
       );
     });
-    expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
+    expect(mockDrawing.renderCodeView).not.toHaveBeenCalled();
   });
 
   it("AT-UI-74g (INV-11) should reject files over 5 MB with an alert", async () => {
@@ -286,7 +286,7 @@ describe("UIController.setupFileDrop", () => {
     });
 
     alertSpy.mockClear();
-    mockOrchestrator.renderCodeView.mockClear();
+    mockDrawing.renderCodeView.mockClear();
 
     document.dispatchEvent(event);
 
@@ -295,7 +295,7 @@ describe("UIController.setupFileDrop", () => {
         expect.stringContaining("too big"),
       );
     });
-    expect(mockOrchestrator.renderCodeView).not.toHaveBeenCalled();
+    expect(mockDrawing.renderCodeView).not.toHaveBeenCalled();
   });
 
   it("AT-UI-74h (INV-18) should accept Dockerfile (a file without an extension, matched by its name) with no alert", async () => {
@@ -304,12 +304,12 @@ describe("UIController.setupFileDrop", () => {
     const { event } = createDropEvent("Dockerfile");
 
     alertSpy.mockClear();
-    mockOrchestrator.renderCodeView.mockClear();
+    mockDrawing.renderCodeView.mockClear();
 
     document.dispatchEvent(event);
 
     await vi.waitFor(() => {
-      expect(mockOrchestrator.renderCodeView).toHaveBeenCalled();
+      expect(mockDrawing.renderCodeView).toHaveBeenCalled();
     });
 
     expect(alertSpy.mock.calls).toEqual([]); // Why: Each refusal has an alert of its own (CONFIG.fileDrop.messages), so an accepted file shows none of them.
@@ -319,12 +319,12 @@ describe("UIController.setupFileDrop", () => {
     it("should show the read error and go back to the initial state for a code view file whose reading fails", async () => {
       const controller = createController();
       const { event } = createDropEvent("script.py");
-      mockOrchestrator.renderCodeView.mockRejectedValue(new DOMException("could not be read", "NotReadableError"));
+      mockDrawing.renderCodeView.mockRejectedValue(new DOMException("could not be read", "NotReadableError"));
       const setView = vi.spyOn(controller.chrome, "setViewMode");
       alertSpy.mockClear();
       document.dispatchEvent(event);
       await vi.waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Reading the file failed."));
-      expect(mockOrchestrator.clear).toHaveBeenCalled();
+      expect(mockDrawing.clear).toHaveBeenCalled();
       expect(setView).toHaveBeenLastCalledWith("unrendered");
       expect(setView).not.toHaveBeenCalledWith("code", expect.anything());
     });
@@ -341,10 +341,10 @@ describe("UIController.setupFileDrop", () => {
       Object.defineProperty(event, "dataTransfer", {
         value: { files: [file], items: [{ getAsFileSystemHandle: () => Promise.reject(new DOMException("no", "NotAllowedError")) }] },
       });
-      mockOrchestrator.renderCodeView.mockClear();
+      mockDrawing.renderCodeView.mockClear();
       alertSpy.mockClear();
       document.dispatchEvent(event);
-      await vi.waitFor(() => expect(mockOrchestrator.renderCodeView).toHaveBeenCalled());
+      await vi.waitFor(() => expect(mockDrawing.renderCodeView).toHaveBeenCalled());
       expect(controller.codeEdit.fileHandle).toBe(null);
     });
 
@@ -365,9 +365,9 @@ describe("UIController.setupFileDrop", () => {
       Object.defineProperty(event, "dataTransfer", {
         value: { files: [file], items: [{ getAsFileSystemHandle: () => Promise.reject(new DOMException("no", "NotAllowedError")) }] },
       });
-      mockOrchestrator.loadMarkdown.mockClear();
+      mockDrawing.loadMarkdown.mockClear();
       document.dispatchEvent(event);
-      await vi.waitFor(() => expect(mockOrchestrator.loadMarkdown).toHaveBeenCalled());
+      await vi.waitFor(() => expect(mockDrawing.loadMarkdown).toHaveBeenCalled());
       await new Promise((r) => setTimeout(r, 20));
       expect(unhandled).toEqual([]);
     });
@@ -375,9 +375,9 @@ describe("UIController.setupFileDrop", () => {
     it("should show the reload toast for a reload of the code view whose reading fails", async () => {
       const { showToast } = await import("../js/utils.ts");
       const controller = createController();
-      mockOrchestrator.isInitialState.mockReturnValue(false);
-      mockOrchestrator.isCodeViewActive.mockReturnValue(true);
-      mockOrchestrator.reloadCodeView.mockRejectedValue(new DOMException("gone", "NotFoundError"));
+      mockDrawing.isInitialState.mockReturnValue(false);
+      mockDrawing.isCodeViewActive.mockReturnValue(true);
+      mockDrawing.reloadCodeView.mockRejectedValue(new DOMException("gone", "NotFoundError"));
       vi.mocked(showToast).mockClear();
       await expect(controller.reloadDocument()).resolves.toBeUndefined();
       expect(showToast).toHaveBeenCalledWith("Reload failed.", expect.any(Number));

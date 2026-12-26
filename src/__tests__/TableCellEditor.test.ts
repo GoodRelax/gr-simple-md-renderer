@@ -113,9 +113,9 @@ describe("AT-TCE-02 INV-62 (2) a cell opens as rendered (WYSIWYG) or as its text
     expect(td.classList.contains("grsmd-cell-raw")).toBe(false);
     expect([td.textContent, td.querySelector("code")?.textContent ?? null]).toEqual(["a|b", code]);
     expect(s.bec.hasUncommittedChange()).toBe(false);
-    const before = s.orchestrator.getBody();
+    const before = s.drawing.body.getBody();
     pointer(document.body, "pointerdown");
-    expect(s.orchestrator.getBody()).toBe(before);
+    expect(s.drawing.body.getBody()).toBe(before);
   });
 });
 
@@ -129,7 +129,7 @@ describe("AT-TCE-03 closing: unchanged and cancelled cells get their children ba
     expect(s.bec.hasUncommittedChange()).toBe(true);
     typeText(text, "Yamada");
     expect(s.bec.hasUncommittedChange()).toBe(false);
-    const commit = vi.spyOn(s.orchestrator, "replaceTableBlock");
+    const commit = vi.spyOn(s.drawing.editing, "replaceTableBlock");
     pointer(document.body, "pointerdown");
     expect(commit).not.toHaveBeenCalled();
     expect(cellEl(1, 0).firstChild).toBe(original);
@@ -146,7 +146,7 @@ describe("AT-TCE-03 closing: unchanged and cancelled cells get their children ba
     expect(tableRaw()).toContain("| changed ");
     expect(s.host.hidePalette).not.toHaveBeenCalled();
     s.bec.dispatch("undoRequested");
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
   });
 
   it("should draw the cell again on Undo right after a cell commit, before its render (the model undone to is the one last rendered)", async () => {
@@ -154,7 +154,7 @@ describe("AT-TCE-03 closing: unchanged and cancelled cells get their children ba
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "changed");
     s.bec.dispatch("undoRequested"); // Why: This applies the cell (written in place) and then undoes it.
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
     await flush();
     expect(cellEl(1, 0).textContent).toBe("Yamada");
     s.bec.dispatch("redoRequested");
@@ -169,7 +169,7 @@ describe("AT-TCE-03 closing: unchanged and cancelled cells get their children ba
     keydown(td, "Escape");
     expect(s.bec.isEditing()).toBe(false);
     expect(cellEl(1, 0).firstChild).toBe(original);
-    expect(s.orchestrator.canUndo()).toBe(false);
+    expect(s.drawing.body.canUndo()).toBe(false);
   });
 
   it("should make a change one undoable unit, with the table aligned with the new cell (INV-61) and the cell drawn in place", async () => {
@@ -183,7 +183,7 @@ describe("AT-TCE-03 closing: unchanged and cancelled cells get their children ba
     expect(cellEl(1, 0).getAttribute("contenteditable")).toBeNull();
     expect(cellEl(1, 1).classList.contains("grsmd-cell-editing")).toBe(true);
     expect(tableBlock().el).toBe(wrapper);
-    expect(s.orchestrator.canUndo()).toBe(true);
+    expect(s.drawing.body.canUndo()).toBe(true);
   });
 });
 
@@ -210,9 +210,9 @@ describe("AT-TCE-04 UIR-01: cells committed one after another keep the table's e
     s.bec.dispatch("escapePressed"); // Why: The open cell is unchanged, so nothing more happens.
     s.bec.dispatch("undoRequested");
     await flush();
-    expect(s.orchestrator.getBody()).toContain("| A1     | **bold** |");
+    expect(s.drawing.body.getBody()).toContain("| A1     | **bold** |");
     s.bec.dispatch("undoRequested"); // Why: Each cell is a unit of its own (INV-48).
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
     s.bec.dispatch("redoRequested");
     s.bec.dispatch("redoRequested");
     expect(tableRaw()).toContain("| A1     | **B1** |");
@@ -238,12 +238,12 @@ describe("AT-TCE-05 canKeepTableId (11-c): when the table cannot keep its id the
       const plan = original.call(this, id, raw, lexer, max);
       return { ...plan, isIdKept: false };
     });
-    const write = vi.spyOn(s.orchestrator, "writeHeldInterior");
+    const write = vi.spyOn(s.drawing.rendering, "writeHeldInterior");
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "Changed");
     keydown(td, "Tab");
     expect(s.bec.isEditing()).toBe(false);
-    expect(s.orchestrator.getBody()).toContain("Changed");
+    expect(s.drawing.body.getBody()).toContain("Changed");
     expect(write).not.toHaveBeenCalled();
     expect(s.host.showToast).toHaveBeenCalledWith(CONFIG.messages.edit.tableEditEnded);
   });
@@ -543,12 +543,12 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
       const first = openCell(1, 0);
       typeText(first.firstChild as ChildNode, "Sato");
       keydown(first, "Tab");
-      const body = s.orchestrator.getBody();
+      const body = s.drawing.body.getBody();
       const td = cellEl(1, 1);
       select(td.querySelector("strong")?.firstChild as ChildNode, 4, 4);
       keydown(td, "Enter");
       s.bec.dispatch("undoRequested");
-      expect([s.bec.cellState(), s.orchestrator.getBody()]).toEqual([null, body]);
+      expect([s.bec.cellState(), s.drawing.body.getBody()]).toEqual([null, body]);
     });
   });
 
@@ -629,7 +629,7 @@ describe("AT-TCE-09 INV-64 keys in a cell (all preventDefault()ed)", () => {
     typeText(td.firstChild as ChildNode, "changed");
     keydown(td, "Escape");
     s.bec.dispatch("undoRequested");
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
     td = openCell(1, 1);
     keydown(td, "y", { ctrlKey: true });
     expect(s.bec.isEditing()).toBe(false);
@@ -837,7 +837,7 @@ describe("AT-TCE-14 unsaved and hasUncommittedChange (INV-21 b')", () => {
     s = await setupEdit(DOC);
     const td = openCell(1, 0);
     typeText(td.firstChild as ChildNode, "x");
-    const commit = vi.spyOn(s.orchestrator, "replaceTableBlock");
+    const commit = vi.spyOn(s.drawing.editing, "replaceTableBlock");
     s.bec.dispatch("documentReplaced");
     expect(commit).not.toHaveBeenCalled();
     expect(s.bec.isEditing()).toBe(false);
@@ -1129,7 +1129,7 @@ describe("AT-TCE-17 a tapped table that the commit before took away (11-c, INV-4
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild as HTMLElement);
     s.editor().value = "Para.\n\nMore.";
     const restore = vi.spyOn(s.scrollMemento, "restoreAnchor");
-    const retarget = vi.spyOn(s.orchestrator, "retargetPendingAnchor");
+    const retarget = vi.spyOn(s.drawing.place, "retargetPendingAnchor");
     const wrapper = tableBlock().el;
     tap(target(), { pointerType: "touch" });
     expect(isOpen()).toBe(true);
@@ -1153,7 +1153,7 @@ describe("AT-TCE-18 small cases", () => {
     const before = tableRaw();
     s.bec.dispatch("tableOperationRequested", { op: { kind: "align", value: "none" } });
     expect(tableRaw()).toBe(before);
-    expect(s.orchestrator.canUndo()).toBe(false);
+    expect(s.drawing.body.canUndo()).toBe(false);
     expect(cellEl(1, 0).classList.contains("grsmd-cell-editing")).toBe(true);
   });
 });
@@ -1164,7 +1164,7 @@ describe("AT-TCE-19 INV-65 in place: the table element ends as a full render of 
     [...table.rows].map((r) => [...r.cells].map((c) => `${c.tagName}|${c.getAttribute("align") ?? ""}|${c.innerHTML}`));
   const fresh = () => {
     const template = document.createElement("template");
-    template.innerHTML = s.markdownRenderer.blockHtml(tableRaw(), (s.orchestrator.getModel() as MarkdownBlockModel).links).html;
+    template.innerHTML = s.markdownRenderer.blockHtml(tableRaw(), (s.drawing.body.getModel() as MarkdownBlockModel).links).html;
     return template.content.querySelector("table");
   };
   const op = (kind: string, value?: string) => s.bec.dispatch("tableOperationRequested", { op: { kind, value } });
@@ -1217,7 +1217,7 @@ describe("AT-TCE-20 a link whose href DOMPurify took off still takes a format (I
 describe("AT-TCE-21 spaces typed at the ends of a cell (INV-61, INV-62)", () => {
   const freshCell = (r: number, c: number) => {
     const template = document.createElement("template");
-    template.innerHTML = s.markdownRenderer.blockHtml(tableRaw(), (s.orchestrator.getModel() as MarkdownBlockModel).links).html;
+    template.innerHTML = s.markdownRenderer.blockHtml(tableRaw(), (s.drawing.body.getModel() as MarkdownBlockModel).links).html;
     return (template.content.querySelector("table") as HTMLTableElement).rows[r].cells[c].innerHTML;
   };
 
@@ -1296,7 +1296,7 @@ describe("AT-TCE-37 CON-17: the open cell turns the browser spell checker off", 
 describe("AT-TCE-44 (INV-55 (6), 5.14.11) an open table of a document that is not there any more", () => {
   const cells = () => s.bec._cells;
   /** Summary: The function shall let another document be there. */
-  const changeDocument = () => void vi.spyOn(s.orchestrator, "getDocumentId").mockReturnValue(99);
+  const changeDocument = () => void vi.spyOn(s.drawing.body, "getDocumentId").mockReturnValue(99);
   beforeEach(async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     s = await setupEdit(DOC);
@@ -1307,7 +1307,7 @@ describe("AT-TCE-44 (INV-55 (6), 5.14.11) an open table of a document that is no
     typeText(cellEl(1, 0).firstChild as ChildNode, "Leftover");
     changeDocument();
     expect(s.host.turn.run(() => cells().commitCell())).toBe(false);
-    expect([s.orchestrator.getBody(), cells().isOpen()]).toEqual([DOC, false]);
+    expect([s.drawing.body.getBody(), cells().isOpen()]).toEqual([DOC, false]);
   });
 
   it("AT-TCE-44b should do no table operation", () => {
@@ -1315,7 +1315,7 @@ describe("AT-TCE-44 (INV-55 (6), 5.14.11) an open table of a document that is no
     expect(cells().canKeepTableId(insertRow)).toBe(true);
     changeDocument();
     expect(s.host.turn.run(() => cells().applyTableOperation(insertRow))).toBeNull();
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
   });
 });
 
@@ -1385,7 +1385,7 @@ describe("AT-TCE-45 (INV-67 (10)) what the user types at the end of a format in 
     keydown(td, "Escape");
     expect(tableRaw()).toContain("| x `a`<br>`b` y ");
     expect([...cellEl(1, 0).querySelectorAll("code")].map((el) => el.textContent)).toEqual(["a", "b"]);
-    s.orchestrator.undoLastCommit();
+    s.drawing.editing.undoLastCommit();
     expect(tableRaw()).toContain("| x `ab` y ");
   });
 

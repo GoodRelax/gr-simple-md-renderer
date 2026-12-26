@@ -38,7 +38,7 @@ import NearView from "./classes/NearView.ts";
 import PlantUMLRenderer from "./classes/PlantUMLRenderer.ts";
 import SmoothScrollEngine from "./classes/SmoothScrollEngine.ts";
 import SourceFileRenderer from "./classes/SourceFileRenderer.ts";
-import RendererOrchestrator from "./classes/RendererOrchestrator.ts";
+import { createDrawingSide } from "./drawingSide.ts";
 import BlockCaretMap from "./classes/BlockCaretMap.ts";
 import DiagramZoomController from "./classes/DiagramZoomController.ts";
 import DiagramPanController from "./classes/DiagramPanController.ts";
@@ -181,7 +181,7 @@ const view: ViewPort = {
 // Spec: 3.3, INV-33, INV-69.
 // Summary: The constant shall hold the one queue of events of the page, which each part enters by turn.entry() or turn.run().
 const turn = new EventTurn();
-const orchestrator = new RendererOrchestrator(
+const drawing = createDrawingSide(
   state,
   markdownRenderer,
   mermaidRenderer,
@@ -195,16 +195,16 @@ const orchestrator = new RendererOrchestrator(
 
 // Spec: INV-46.
 /** @purity non-pure */
-scrollManager.setJumpListener((target, blockTop) => orchestrator.keepJump(target, blockTop));
+scrollManager.setJumpListener((target, blockTop) => drawing.place.keepJump(target, blockTop));
 
 // Spec: INV-132.
-nearView?.setListener(() => orchestrator.drawNearDiagrams());
+nearView?.setListener(() => drawing.diagrams.drawNearDiagrams());
 // Spec: INV-116.
 const pdfOutput = new PdfOutput(window, elements.preview, CONFIG.plantuml.imageLoadTimeout, {
   takeEditsIn: () => ui.saving.takeEditsIn(),
-  shownDocument: () => (orchestrator.isCodeViewActive() ? null : orchestrator.getDocumentId()),
-  rendered: () => orchestrator.rendered(),
-  drawAllDiagrams: () => orchestrator.drawAllDiagrams(),
+  shownDocument: () => (drawing.viewKind.isCodeViewActive() ? null : drawing.body.getDocumentId()),
+  rendered: () => drawing.queue.rendered(),
+  drawAllDiagrams: () => drawing.diagrams.drawAllDiagrams(),
   showWaiting: (isWaiting) => ui.palette.showWaiting(isWaiting),
   tellFailure: () => showToast(CONFIG.failureMessages.makePdf, CONFIG.codeView.toastDurationMs),
 });
@@ -212,7 +212,7 @@ const pdfOutput = new PdfOutput(window, elements.preview, CONFIG.plantuml.imageL
 // Why: Firefox lays out the paper right after the event, so each of these ends before it returns.
 // Why: pdfOutput hears the start of a print first, so it knows then whether the paper is its own.
 new PaperLayout(window, {
-  "the diagrams": () => orchestrator.showDiagramsForPaper(pdfOutput.textWidthPx()),
+  "the diagrams": () => drawing.diagrams.showDiagramsForPaper(pdfOutput.textWidthPx()),
   "the tables": () => fitTablesToPaper(elements.preview),
   "the open editors": () => showEditorsOnPaper(elements.preview),
 });
@@ -268,7 +268,7 @@ const spelling = {
     })),
 };
 
-const ui = new UIController(orchestrator, state, elements, scrollEngine, {
+const ui = new UIController(drawing, state, elements, scrollEngine, {
   turn,
   spelling,
   documents,
@@ -325,12 +325,12 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
       },
       scrollManager,
       {
-        getModel: () => orchestrator.getModel(),
-        getBody: () => orchestrator.getBody(),
+        getModel: () => drawing.body.getModel(),
+        getBody: () => drawing.body.getBody(),
         blockElement: (id: number | null) => markdownRenderer.getBlockElement(id),
-        replaceBody: (body: string, offset: number, newOffset?: number) => orchestrator.replaceBody(body, offset, newOffset),
-        offsetsToHold: (offset: number) => orchestrator.offsetsToHold(offset),
-        drawDiagramsIn: (element: Element) => orchestrator.drawDiagramsIn(element),
+        replaceBody: (body: string, offset: number, newOffset?: number) => drawing.editing.replaceBody(body, offset, newOffset),
+        offsetsToHold: (offset: number) => drawing.place.offsetsToHold(offset),
+        drawDiagramsIn: (element: Element) => drawing.diagrams.drawDiagramsIn(element),
       },
       host,
       CONFIG.messages.find,
@@ -348,10 +348,10 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
       },
       scrollManager,
       {
-        getModel: () => orchestrator.getModel(),
-        getBody: () => orchestrator.getBody(),
+        getModel: () => drawing.body.getModel(),
+        getBody: () => drawing.body.getBody(),
         blockElement: (id: number | null) => markdownRenderer.getBlockElement(id),
-        replaceBody: (body: string, offset: number) => orchestrator.replaceBody(body, offset),
+        replaceBody: (body: string, offset: number) => drawing.editing.replaceBody(body, offset),
       },
       host,
       CONFIG.messages.spell,
@@ -359,7 +359,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
     ),
   createPalette: (host) => new EditPalette(host, { isApple }),
   createBlockEdit: (host) =>
-    new BlockEditController(elements.preview, orchestrator, markdownRenderer, scrollManager, host),
+    new BlockEditController(elements.preview, drawing, markdownRenderer, scrollManager, host),
 });
 
 // Spec: INV-127 (1)(4).
@@ -378,7 +378,7 @@ sourceFileRenderer.setColoringListener({
 sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit.tellColorsOff(message));
 
 // Spec: INV-116.
-new PrintTitle(window, document, () => (orchestrator.isCodeViewActive() ? ui.codeEdit.fileName() : documents.location?.fileName) ?? null);
+new PrintTitle(window, document, () => (drawing.viewKind.isCodeViewActive() ? ui.codeEdit.fileName() : documents.location?.fileName) ?? null);
 
 // Spec: INV-112.
 new DiskChangeNotice(window, document, {
@@ -419,6 +419,6 @@ if (diagramControllers.pan) {
 // Why: The libraries run one by one when the page is idle (owner ruling 2026-10-25).
 // Why: PlantUML asks and sends only after the four libraries are ready or failed (AQ7), so one
 // dialog answers all the boxes held until then.
-libraries.connect(orchestrator);
+libraries.connect(drawing.redrawing);
 libraries.dispatchPage("coreStarted", { receiveEarlyInput: turn.entry((early) => ui.receiveEarlyInput(early)) });
 performance.mark("grsmd-core-ready");

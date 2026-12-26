@@ -313,7 +313,7 @@ export default class MarkdownBlockModel {
 
   /**
    * Spec: INV-41, INV-51.
-   * Why: Each call joins the text again, so who often asks for the current body reads RendererOrchestrator.getBody(), which keeps it.
+   * Why: Each call joins the text again, so who often asks for the current body reads MarkdownBody.getBody(), which keeps it.
    * @purity pure
    */
   toBody(): string {

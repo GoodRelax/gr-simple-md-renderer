@@ -13,7 +13,7 @@ import EventTurn from "../js/classes/EventTurn.ts";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
-import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { createDrawingSide } from "../js/drawingSide.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { applyTheme } from "../js/utils.ts";
@@ -28,7 +28,7 @@ import type { ReadingPlace } from "../js/classes/ScrollMemento.ts";
 
 const lexer = makeLexer();
 
-function createOrchestrator(real: { markdownRenderer?: MarkdownRenderer; sourceFileRenderer?: SourceFileRenderer } = {}) {
+function createDrawing(real: { markdownRenderer?: MarkdownRenderer; sourceFileRenderer?: SourceFileRenderer } = {}) {
   const state = new ApplicationState();
   const markdownRenderer = {
     lex: (src: string) => lexer(src),
@@ -66,7 +66,7 @@ function createOrchestrator(real: { markdownRenderer?: MarkdownRenderer; sourceF
     destroy: vi.fn(),
   };
 
-  const orchestrator = new RendererOrchestrator(
+  const drawing = createDrawingSide(
     state,
     real.markdownRenderer ?? (markdownRenderer as unknown as MarkdownRenderer),
     mermaidRenderer as unknown as MermaidRenderer,
@@ -78,7 +78,7 @@ function createOrchestrator(real: { markdownRenderer?: MarkdownRenderer; sourceF
   );
 
   return {
-    orchestrator,
+    drawing,
     state,
     markdownRenderer,
     mermaidRenderer,
@@ -88,47 +88,47 @@ function createOrchestrator(real: { markdownRenderer?: MarkdownRenderer; sourceF
   };
 }
 
-/** Summary: The function shall return an orchestrator whose code view is the real one, with what gives the lines shown. */
+/** Summary: The function shall return an drawing whose code view is the real one, with what gives the lines shown. */
 function withCodeView() {
   const preview = document.createElement("div");
-  const { orchestrator } = createOrchestrator({ sourceFileRenderer: new SourceFileRenderer(CONFIG, preview, null, true, vi.fn()) });
+  const { drawing } = createDrawing({ sourceFileRenderer: new SourceFileRenderer(CONFIG, preview, null, true, vi.fn()) });
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-  return { orchestrator, lines: () => [...preview.querySelectorAll(".code-line")].map((line) => line.textContent) };
+  return { drawing, lines: () => [...preview.querySelectorAll(".code-line")].map((line) => line.textContent) };
 }
 
-describe("RendererOrchestrator", () => {
+describe("the drawing side", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   describe("state queries (spec 11-i)", () => {
     it("should return true from isInitialState() initially", () => {
-      const { orchestrator } = createOrchestrator();
-      expect(orchestrator.isInitialState()).toBe(true);
+      const { drawing } = createDrawing();
+      expect(drawing.viewKind.isInitialState()).toBe(true);
     });
 
     it("should return false from isCodeViewActive() initially", () => {
-      const { orchestrator } = createOrchestrator();
-      expect(orchestrator.isCodeViewActive()).toBe(false);
+      const { drawing } = createDrawing();
+      expect(drawing.viewKind.isCodeViewActive()).toBe(false);
     });
   });
 
   describe("clear() (INV-13, INV-43)", () => {
     it("should reset _currentViewState to unrendered", async () => {
-      const { orchestrator, state } = createOrchestrator();
+      const { drawing, state } = createDrawing();
       // Why: The state is moved to markdown first.
       state.markdownText = "# test";
-      await orchestrator.loadMarkdown("# test", "light");
-      expect(orchestrator.isInitialState()).toBe(false);
+      await drawing.viewKind.loadMarkdown("# test", "light");
+      expect(drawing.viewKind.isInitialState()).toBe(false);
 
-      orchestrator.clear();
-      expect(orchestrator.isInitialState()).toBe(true);
-      expect(orchestrator.isCodeViewActive()).toBe(false);
+      drawing.viewKind.clear();
+      expect(drawing.viewKind.isInitialState()).toBe(true);
+      expect(drawing.viewKind.isCodeViewActive()).toBe(false);
     });
 
     it("should revoke external image consent", () => {
-      const { orchestrator, markdownRenderer } = createOrchestrator();
-      orchestrator.clear();
+      const { drawing, markdownRenderer } = createDrawing();
+      drawing.viewKind.clear();
       expect(markdownRenderer.resetExternalImageConsent).toHaveBeenCalledOnce();
     });
   });
@@ -138,22 +138,22 @@ describe("RendererOrchestrator", () => {
 
     // Spec: INV-110 (1)(2).
     it("(a) should set a new mark of digits before the render on loadMarkdown with isReload", async () => {
-      const { orchestrator, markdownRenderer } = createOrchestrator();
+      const { drawing, markdownRenderer } = createDrawing();
       markdownRenderer.renderBlocks.mockImplementation(() => {
         expect(markdownRenderer.setImageReloadMark).toHaveBeenCalledOnce();
       });
-      await orchestrator.loadMarkdown("# a", "light", { isReload: true });
+      await drawing.viewKind.loadMarkdown("# a", "light", { isReload: true });
       expect(lastMark(markdownRenderer)).toMatch(/^\d+$/);
       expect(markdownRenderer.renderBlocks).toHaveBeenCalledOnce();
     });
 
     // Spec: INV-110 (2).
     it("(b) should give each reload a later mark, even in the same millisecond", async () => {
-      const { orchestrator, markdownRenderer } = createOrchestrator();
+      const { drawing, markdownRenderer } = createDrawing();
       vi.spyOn(Date, "now").mockReturnValue(1763000000000);
-      await orchestrator.loadMarkdown("# a", "light", { isReload: true });
+      await drawing.viewKind.loadMarkdown("# a", "light", { isReload: true });
       const first = lastMark(markdownRenderer);
-      await orchestrator.loadMarkdown("# a", "light", { isReload: true });
+      await drawing.viewKind.loadMarkdown("# a", "light", { isReload: true });
       const second = lastMark(markdownRenderer);
       vi.restoreAllMocks();
       expect(first).toBe("1763000000000");
@@ -162,24 +162,24 @@ describe("RendererOrchestrator", () => {
 
     // Spec: INV-110 (5).
     it("(c) should drop the mark (null) on loadMarkdown without isReload, startEmptyDocument and clear", async () => {
-      const { orchestrator, markdownRenderer } = createOrchestrator();
-      await orchestrator.loadMarkdown("# a", "light", { isReload: true });
-      await orchestrator.loadMarkdown("# b", "light");
+      const { drawing, markdownRenderer } = createDrawing();
+      await drawing.viewKind.loadMarkdown("# a", "light", { isReload: true });
+      await drawing.viewKind.loadMarkdown("# b", "light");
       expect(lastMark(markdownRenderer)).toBeNull();
-      await orchestrator.loadMarkdown("# a", "light", { isReload: true });
-      await orchestrator.startEmptyDocument();
+      await drawing.viewKind.loadMarkdown("# a", "light", { isReload: true });
+      await drawing.viewKind.startEmptyDocument();
       expect(lastMark(markdownRenderer)).toBeNull();
-      await orchestrator.loadMarkdown("# a", "light", { isReload: true });
-      orchestrator.clear();
+      await drawing.viewKind.loadMarkdown("# a", "light", { isReload: true });
+      drawing.viewKind.clear();
       expect(lastMark(markdownRenderer)).toBeNull();
     });
 
     // Spec: INV-110 (1)(5).
     it("(d) should keep the mark of the document on a theme switch", async () => {
-      const { orchestrator, markdownRenderer } = createOrchestrator();
-      await orchestrator.loadMarkdown("# a", "light", { isReload: true });
+      const { drawing, markdownRenderer } = createDrawing();
+      await drawing.viewKind.loadMarkdown("# a", "light", { isReload: true });
       const calls = markdownRenderer.setImageReloadMark.mock.calls.length;
-      await orchestrator.reRender("dark");
+      await drawing.rendering.reRender("dark");
       expect(markdownRenderer.setImageReloadMark.mock.calls.length).toBe(calls);
     });
   });
@@ -187,37 +187,37 @@ describe("RendererOrchestrator", () => {
   describe("external image consent scope (INV-43)", () => {
     it("should show the placeholder again after resetExternalImageConsent() (UIController calls it for a dropped .md, INV-43)", async () => {
       const preview = document.createElement("div");
-      const { orchestrator } = createOrchestrator({ markdownRenderer: new MarkdownRenderer(preview, new MarkedParser(new Marked()), null, new DompurifyDocumentSanitizer()) });
+      const { drawing } = createDrawing({ markdownRenderer: new MarkdownRenderer(preview, new MarkedParser(new Marked()), null, new DompurifyDocumentSanitizer()) });
       const placeholder = () => preview.querySelector(".external-image-placeholder") as HTMLElement | null;
-      const load = () => orchestrator.loadMarkdown("![a](https://example.com/a.png)\n", "light");
+      const load = () => drawing.viewKind.loadMarkdown("![a](https://example.com/a.png)\n", "light");
       vi.spyOn(window, "confirm").mockReturnValue(true);
       await load();
       placeholder()?.click();
       await load();
       expect([placeholder(), preview.querySelector("img")?.getAttribute("src")]).toEqual([null, "https://example.com/a.png"]);
-      orchestrator.resetExternalImageConsent();
+      drawing.images.resetExternalImageConsent();
       await load();
       expect(placeholder()).not.toBeNull();
       expect(preview.querySelector("img[src]")).toBeNull();
     });
 
     it("should keep it over loadMarkdown and reRender", async () => {
-      const { orchestrator, markdownRenderer } = createOrchestrator();
-      await orchestrator.loadMarkdown("# a", "light");
-      await orchestrator.reRender("dark");
+      const { drawing, markdownRenderer } = createDrawing();
+      await drawing.viewKind.loadMarkdown("# a", "light");
+      await drawing.rendering.reRender("dark");
       expect(markdownRenderer.resetExternalImageConsent).not.toHaveBeenCalled();
     });
   });
 
   describe("reRender(theme) (spec 5.14.4, 11-m)", () => {
     it("should call setTheme, applyTheme and renderAll", async () => {
-      const { orchestrator, state, markdownRenderer } = createOrchestrator();
+      const { drawing, state, markdownRenderer } = createDrawing();
 
       // Why: The state is set up as if markdown was loaded.
       state.markdownText = "# Hello";
-      orchestrator.viewKind._currentViewState = "markdown";
+      drawing.viewKind._currentViewState = "markdown";
 
-      await orchestrator.reRender("dark");
+      await drawing.rendering.reRender("dark");
 
       expect(state.currentThemeState).toBe("dark");
       expect(applyTheme).toHaveBeenCalledWith("dark");
@@ -226,13 +226,13 @@ describe("RendererOrchestrator", () => {
     });
 
     it("should invoke all three renderers by renderAll", async () => {
-      const { orchestrator, state, markdownRenderer, mermaidRenderer, plantumlRenderer } =
-        createOrchestrator();
+      const { drawing, state, markdownRenderer, mermaidRenderer, plantumlRenderer } =
+        createDrawing();
 
       state.markdownText = "test";
-      orchestrator.viewKind._currentViewState = "markdown";
+      drawing.viewKind._currentViewState = "markdown";
 
-      await orchestrator.reRender("light");
+      await drawing.rendering.reRender("light");
 
       expect(markdownRenderer.renderBlocks).toHaveBeenCalledOnce();
       expect(mermaidRenderer.render).toHaveBeenCalledOnce();
@@ -242,21 +242,21 @@ describe("RendererOrchestrator", () => {
 
   describe("renderCodeView() (spec 11-i)", () => {
     it("should show the lines of the file and return its name, size and line count", async () => {
-      const { orchestrator, lines } = withCodeView();
-      const result = await orchestrator.renderCodeView(new File(["a = 1\nb"], "test.py"), "a = 1\nb");
+      const { drawing, lines } = withCodeView();
+      const result = await drawing.viewKind.renderCodeView(new File(["a = 1\nb"], "test.py"), "a = 1\nb");
       expect(result).toMatchObject({ fileName: "test.py", fileSize: 7, lineCount: 2 });
       expect(lines()).toEqual(["a = 1", "b"]);
-      expect(orchestrator.isCodeViewActive()).toBe(true);
+      expect(drawing.viewKind.isCodeViewActive()).toBe(true);
     });
   });
 
   it("AT-ORC-42 should reject the promise of renderCodeView on an error before its first await, so that the drop shows its alert", async () => {
-    const { orchestrator, sourceFileRenderer } = createOrchestrator();
+    const { drawing, sourceFileRenderer } = createDrawing();
     sourceFileRenderer.render = vi.fn(() => {
       throw new Error("worker lost");
     });
     let rendering: Promise<unknown> | undefined;
-    expect(() => (rendering = orchestrator.renderCodeView(new File(["x"], "a.py"), "x"))).not.toThrow();
+    expect(() => (rendering = drawing.viewKind.renderCodeView(new File(["x"], "a.py"), "x"))).not.toThrow();
     await expect(rendering).rejects.toThrow("worker lost");
   });
 
@@ -265,82 +265,82 @@ describe("RendererOrchestrator", () => {
     const always = () => true;
 
     it("should read the file again and show its lines as they are now", async () => {
-      const { orchestrator, lines } = withCodeView();
+      const { drawing, lines } = withCodeView();
       const handle = fakeFileHandle({ name: "test.py", content: ["old"] });
-      await orchestrator.renderCodeView(await handle.getFile(), "old");
+      await drawing.viewKind.renderCodeView(await handle.getFile(), "old");
       expect(lines()).toEqual(["old"]);
       handle.state.content = ["new\nmore"];
-      await orchestrator.reloadCodeView(handle as unknown as FileSystemFileHandle, readText, always);
+      await drawing.viewKind.reloadCodeView(handle as unknown as FileSystemFileHandle, readText, always);
       expect(lines()).toEqual(["new", "more"]);
     });
 
     it("should return the size and the line count that the file has now, and null when the file came without a handle", async () => {
-      const { orchestrator } = withCodeView();
+      const { drawing } = withCodeView();
       const handle = fakeFileHandle({ name: "test.py", content: ["old"] });
-      await orchestrator.renderCodeView(await handle.getFile(), "old");
+      await drawing.viewKind.renderCodeView(await handle.getFile(), "old");
       handle.state.content = ["new\nmore"];
-      expect(await orchestrator.reloadCodeView(handle as unknown as FileSystemFileHandle, readText, always)).toMatchObject({ fileName: "test.py", fileSize: 8, lineCount: 2 });
-      await orchestrator.renderCodeView(new File(["x"], "b.py"), "x");
-      expect(await orchestrator.reloadCodeView(null, readText, always)).toBeNull();
+      expect(await drawing.viewKind.reloadCodeView(handle as unknown as FileSystemFileHandle, readText, always)).toMatchObject({ fileName: "test.py", fileSize: 8, lineCount: 2 });
+      await drawing.viewKind.renderCodeView(new File(["x"], "b.py"), "x");
+      expect(await drawing.viewKind.reloadCodeView(null, readText, always)).toBeNull();
     });
   });
 
   describe("code document pass-through (INV-89, INV-90)", () => {
     it("AT-ORC-29 should pass the decoded text in renderCodeView and the reader in reloadCodeView", async () => {
-      const { orchestrator, sourceFileRenderer } = createOrchestrator();
+      const { drawing, sourceFileRenderer } = createDrawing();
       const file = new File(["x"], "a.txt");
-      await orchestrator.renderCodeView(file, "decoded");
+      await drawing.viewKind.renderCodeView(file, "decoded");
       expect(sourceFileRenderer.render).toHaveBeenCalledWith(file, expect.any(Function), "decoded");
       const readText = async () => "t";
-      await orchestrator.reloadCodeView(null, readText, () => true);
+      await drawing.viewKind.reloadCodeView(null, readText, () => true);
       expect(sourceFileRenderer.reload).toHaveBeenCalledWith(null, expect.any(Function), readText);
     });
 
     it("AT-ORC-29b (INV-21 (14-d)) should stop the reload of the code view when the text read may not take the place any more", async () => {
-      const { orchestrator, sourceFileRenderer } = createOrchestrator();
-      await orchestrator.renderCodeView(new File(["x"], "a.txt"), "decoded");
+      const { drawing, sourceFileRenderer } = createDrawing();
+      await drawing.viewKind.renderCodeView(new File(["x"], "a.txt"), "decoded");
       let canReplace = true;
-      await orchestrator.reloadCodeView(null, async () => "t", () => canReplace);
+      await drawing.viewKind.reloadCodeView(null, async () => "t", () => canReplace);
       const isCurrent = sourceFileRenderer.reload.mock.calls[0][1] as () => boolean;
       const before = isCurrent();
       canReplace = false;
       expect([before, isCurrent()]).toEqual([true, false]);
     });
 
-    it("AT-ORC-30 should show a new text of the same file and return its line count from showCodeText, and take over the name and the size of a written file in showSavedCodeFile", async () => {
-      const { orchestrator, lines } = withCodeView();
-      await orchestrator.renderCodeView(new File(["x"], "a.py"), "x");
-      expect(orchestrator.showCodeText("a\nb\nc")).toMatchObject({ fileName: "a.py", lineCount: 3 });
+    it("AT-ORC-30 should show a new text of the same file and return its line count from showText, and take over the name and the size of a written file in takeSavedFile", async () => {
+      const { drawing, lines } = withCodeView();
+      await drawing.viewKind.renderCodeView(new File(["x"], "a.py"), "x");
+      expect(drawing.codeView.showText("a\nb\nc")).toMatchObject({ fileName: "a.py", lineCount: 3 });
       expect(lines()).toEqual(["a", "b", "c"]);
       const handle = fakeFileHandle({ name: "b.py", content: ["from b"] });
-      expect(orchestrator.showSavedCodeFile(new File(["xy"], "b.py"))).toMatchObject({ fileName: "b.py", fileSize: 2, lineCount: 3 });
-      await orchestrator.reloadCodeView(handle as unknown as FileSystemFileHandle, (file) => file.text(), () => true);
+      expect(drawing.codeView.takeSavedFile(new File(["xy"], "b.py"))).toMatchObject({ fileName: "b.py", fileSize: 2, lineCount: 3 });
+      await drawing.viewKind.reloadCodeView(handle as unknown as FileSystemFileHandle, (file) => file.text(), () => true);
       expect(lines()).toEqual(["from b"]);
     });
   });
 
   describe("loadMarkdown() (spec 11-i, 11-m)", () => {
     it("should set _currentViewState to markdown", async () => {
-      const { orchestrator } = createOrchestrator();
-      await orchestrator.loadMarkdown("# Test", "light");
-      expect(orchestrator.isInitialState()).toBe(false);
-      expect(orchestrator.isCodeViewActive()).toBe(false);
+      const { drawing } = createDrawing();
+      await drawing.viewKind.loadMarkdown("# Test", "light");
+      expect(drawing.viewKind.isInitialState()).toBe(false);
+      expect(drawing.viewKind.isCodeViewActive()).toBe(false);
     });
 
     it("should call applyTheme with the given theme", async () => {
-      const { orchestrator } = createOrchestrator();
-      await orchestrator.loadMarkdown("# Test", "dark");
+      const { drawing } = createDrawing();
+      await drawing.viewKind.loadMarkdown("# Test", "dark");
       expect(applyTheme).toHaveBeenCalledWith("dark");
     });
   });
 
   describe("full renders of an older generation are skipped (spec 5.14.4)", () => {
     it("should draw once for two full renders queued back to back, with PlantUML asking once", async () => {
-      const { orchestrator, state, markdownRenderer, plantumlRenderer } = createOrchestrator();
-      orchestrator.viewKind._currentViewState = "markdown";
+      const { drawing, state, markdownRenderer, plantumlRenderer } = createDrawing();
+      drawing.viewKind._currentViewState = "markdown";
       state.markdownText = "# a";
-      const first = orchestrator.renderAll();
-      const second = orchestrator.renderAll();
+      const first = drawing.rendering.renderAll();
+      const second = drawing.rendering.renderAll();
       await Promise.all([first, second]);
       expect(markdownRenderer.renderBlocks).toHaveBeenCalledTimes(1);
       expect(plantumlRenderer.render).toHaveBeenCalledTimes(1);
@@ -349,23 +349,23 @@ describe("RendererOrchestrator", () => {
 
   describe("AT-ORC-24 the file handle moved to DocumentLocation (INV-55)", () => {
     it("AT-ORC-24 should have no _mdFileHandle and no readMarkdownFile, with loadMarkdown needing only (text, theme)", () => {
-      const { orchestrator } = createOrchestrator();
-      expect("_mdFileHandle" in orchestrator).toBe(false);
-      expect((orchestrator as unknown as Record<string, unknown>).readMarkdownFile).toBeUndefined();
-      expect(RendererOrchestrator.prototype.loadMarkdown.length).toBe(2);
+      const { drawing } = createDrawing();
+      expect("_mdFileHandle" in drawing).toBe(false);
+      expect((drawing as unknown as Record<string, unknown>).readMarkdownFile).toBeUndefined();
+      expect(drawing.viewKind.loadMarkdown.length).toBe(2);
     });
   });
 
   describe("full render and the user's scrolling (INV-78)", () => {
     it("AT-ORC-28 should go back to where the user last moved the view while the render ran, else to where it was, and end the watch (INV-09, INV-78)", async () => {
-      const { orchestrator, scrollManager, mermaidRenderer } = createOrchestrator();
+      const { drawing, scrollManager, mermaidRenderer } = createDrawing();
       scrollManager.readScrollTop.mockReturnValue(120);
       scrollManager.restoreReadingAnchor = vi.fn();
       let place: ReadingPlace | null = null;
       const stop = vi.fn();
       scrollManager.watchUserMoves.mockImplementation(() => ({ place: () => place, stop }));
 
-      await orchestrator.loadMarkdown("# a", "light");
+      await drawing.viewKind.loadMarkdown("# a", "light");
       expect(scrollManager.restore).toHaveBeenCalledWith(120);
       expect(scrollManager.restoreReadingAnchor).not.toHaveBeenCalled();
       expect(stop).toHaveBeenCalledTimes(1);
@@ -375,7 +375,7 @@ describe("RendererOrchestrator", () => {
       mermaidRenderer.render.mockImplementation(async () => {
         place = moved; // Why: This is a move such as a wheel turn or an Index entry while the diagrams are drawn.
       });
-      await orchestrator.reRender("light");
+      await drawing.rendering.reRender("light");
       expect(scrollManager.restore).not.toHaveBeenCalled();
       expect(scrollManager.restoreReadingAnchor).toHaveBeenCalledWith(moved);
       expect(stop).toHaveBeenCalledTimes(2);
@@ -383,7 +383,7 @@ describe("RendererOrchestrator", () => {
       // Why: A render that fails still ends the watch.
       mermaidRenderer.render.mockRejectedValue(new Error("boom"));
       const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-      await orchestrator.reRender("light");
+      await drawing.rendering.reRender("light");
       expect(stop).toHaveBeenCalledTimes(3);
       consoleError.mockRestore();
     });
@@ -394,8 +394,8 @@ describe("RendererOrchestrator", () => {
 
     /** Summary: The function shall load a document and return the fakes with the calls of the next render in order. */
     async function loadedWith(body: string) {
-      const t = createOrchestrator();
-      await t.orchestrator.loadMarkdown(body, "light");
+      const t = createDrawing();
+      await t.drawing.viewKind.loadMarkdown(body, "light");
       const order: string[] = [];
       const hold = { follow: vi.fn(() => void order.push("follow")), stop: vi.fn(() => void (order.includes("stop") || order.push("stop"))) };
       t.scrollManager.captureBlockPlace.mockImplementation(() => (order.push("capture"), PLACE));
@@ -410,7 +410,7 @@ describe("RendererOrchestrator", () => {
 
     it("(a) should read the place before the blocks go, hold it before any diagram is drawn and let go at the end, for the same document (a theme switch)", async () => {
       const t = await loadedWith("# A\n\nB\n\nC\n");
-      await t.orchestrator.reRender("dark");
+      await t.drawing.rendering.reRender("dark");
       expect(t.order).toEqual(["capture", "heights", "renderBlocks", "hold", "mermaid", "stop"]);
       expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(PLACE);
       expect(t.mermaidRenderer.render).toHaveBeenCalledWith("dark", undefined, [120], expect.any(Function));
@@ -420,7 +420,7 @@ describe("RendererOrchestrator", () => {
     it("(b) should take it as still the same document when one block was committed right before the redraw", async () => {
       const t = await loadedWith("# A\n\nB\n\nC\n");
       t.state.setMarkdownText("# A\n\nB edited\n\nC\n");
-      await t.orchestrator.reRender("dark");
+      await t.drawing.rendering.reRender("dark");
       expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(PLACE);
     });
 
@@ -429,7 +429,7 @@ describe("RendererOrchestrator", () => {
       ["another number of blocks", "# A\n\nB\n"],
     ])("(c) should hold nothing but the user's own place for another document (%s), and bring the scroll position back at the end (INV-09)", async (_n, body) => {
       const t = await loadedWith("# A\n\nB\n\nC\n");
-      await t.orchestrator.loadMarkdown(body, "light", { isReload: true });
+      await t.drawing.viewKind.loadMarkdown(body, "light", { isReload: true });
       expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(null);
       expect(t.mermaidRenderer.render).toHaveBeenCalledWith("light", undefined, [], expect.any(Function));
       expect(t.scrollManager.restore).toHaveBeenCalledTimes(1);
@@ -447,7 +447,7 @@ describe("RendererOrchestrator", () => {
     ])("(e) should hold that block from the first frame to the end and write no old scroll position on a reload of a changed document, %s (INV-120 (2))", async (_n, shown, body, place) => {
       const t = await loadedWith("# A\n\nB\n\nC\n");
       shows(t, shown);
-      await t.orchestrator.loadMarkdown(body, "light", { isReload: true });
+      await t.drawing.viewKind.loadMarkdown(body, "light", { isReload: true });
       expect(t.scrollManager.holdPlace).toHaveBeenCalledTimes(1);
       expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(expect.objectContaining(place));
       expect(t.scrollManager.restore).not.toHaveBeenCalled();
@@ -457,12 +457,12 @@ describe("RendererOrchestrator", () => {
     it("(f) should bring the scroll position back at the end when none of the blocks shown is there, or the document is from elsewhere", async () => {
       const t = await loadedWith("# A\n\nB\n\nC\n");
       shows(t, [1]);
-      await t.orchestrator.loadMarkdown("# A\n\nX\n\nY\n\nC\n", "light", { isReload: true });
+      await t.drawing.viewKind.loadMarkdown("# A\n\nX\n\nY\n\nC\n", "light", { isReload: true });
       expect(t.scrollManager.holdPlace).toHaveBeenLastCalledWith(null);
       expect(t.scrollManager.restore).toHaveBeenCalledTimes(1);
       const other = await loadedWith("# A\n\nB\n\nC\n");
       shows(other, [1, 2]);
-      await other.orchestrator.loadMarkdown("# New\n\n# A\n\nB\n\nC\n", "light");
+      await other.drawing.viewKind.loadMarkdown("# New\n\n# A\n\nB\n\nC\n", "light");
       expect(other.scrollManager.holdPlace).toHaveBeenLastCalledWith(null);
       expect(other.scrollManager.restore).toHaveBeenCalledTimes(1);
     });
@@ -488,7 +488,7 @@ describe("RendererOrchestrator", () => {
         (args[3] as () => void)();
         steps.push("drawing");
       });
-      await t.orchestrator.loadMarkdown("# X\n\nY\n\nZ\n", "light");
+      await t.drawing.viewKind.loadMarkdown("# X\n\nY\n\nZ\n", "light");
       expect(steps).toEqual(expected);
       expect(t.scrollManager.restore).toHaveBeenCalledWith(500);
     });
@@ -497,7 +497,7 @@ describe("RendererOrchestrator", () => {
       const t = await loadedWith("# A\n\nB\n\nC\n");
       shows(t, [0, 1, 2]);
       t.scrollManager.readScrollTop.mockReturnValue(0);
-      await t.orchestrator.loadMarkdown("New\n\n# A\n\nB\n\nC\n", "light", { isReload: true });
+      await t.drawing.viewKind.loadMarkdown("New\n\n# A\n\nB\n\nC\n", "light", { isReload: true });
       expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(null);
       expect(t.scrollManager.restore).toHaveBeenLastCalledWith(0);
     });
@@ -506,7 +506,7 @@ describe("RendererOrchestrator", () => {
       const t = await loadedWith("# A\n");
       t.mermaidRenderer.render.mockRejectedValue(new Error("boom"));
       const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-      await t.orchestrator.reRender("dark");
+      await t.drawing.rendering.reRender("dark");
       expect(t.hold.stop).toHaveBeenCalled();
       consoleError.mockRestore();
     });

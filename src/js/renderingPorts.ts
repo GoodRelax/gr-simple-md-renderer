@@ -1,5 +1,5 @@
 // Spec: 3.1, 3.2, 5.16.
-// Summary: The module shall hold the ports of the drawing use case (RendererOrchestrator), types only, which the adapters implement and main.ts wires.
+// Summary: The module shall hold the ports of the drawing use cases (drawingSide.ts), types only, which the adapters implement and main.ts wires.
 // Why: The use case names what it needs in its own words, so its code imports no adapter and no part of the screen.
 // Why: The methods are written as methods, because TypeScript then lets an adapter name the elements that a port keeps opaque.
 
@@ -168,7 +168,7 @@ export interface LibraryPort {
 
 /**
  * Spec: 11-g.
- * Summary: The port shall be the drawing side as the loader calls it (RendererOrchestrator implements it).
+ * Summary: The port shall be the drawing side as the loader calls it (RedrawWithLibraries implements it).
  */
 export interface LibraryHost {
   isShownWithout: (name: string) => boolean;

@@ -99,7 +99,7 @@ function pressInFormat(id: string) {
 
 /** Summary: The function shall return the six blocks of the math boxes, in order, from a model. */
 const boxBlocks = () => {
-  const blocks = (app.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
+  const blocks = (app.drawing.body.getModel() as MarkdownBlockModel).getBlocks();
   const k = blocks.findIndex((b) => b.raw === "Maxwell's Equations");
   return k < 0 ? [] : blocks.slice(k, k + 6);
 };
@@ -109,7 +109,7 @@ describe("AT-UI-68 Insert inline math (owner ruling 2026-10-25, INV-52)", () => 
     await withDocument();
     const ta = open(isPara("Hello"));
     await selectInEditor(ta, 5, 5); // Why: The caret stands at "Hello| word here."
-    const commit = vi.spyOn(app.orchestrator, "commitBlock");
+    const commit = vi.spyOn(app.drawing.editing, "commitBlock");
     pressInFormat("paletteInlineMath");
     expect(ta.value).toBe(`Hello ${MATH} word here.`);
     expect(ta.selectionStart).toBe(6 + MATH.length);
@@ -183,7 +183,7 @@ describe("AT-UI-68 Insert inline math (owner ruling 2026-10-25, INV-52)", () => 
     pressInFormat("paletteInlineMath");
     press(btn("paletteUndo"));
     await settle();
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
   });
 
   it("(i) should turn the button off for a huge paragraph (over invisibleMarkMaxChars), and not lex its place (INV-71, INV-51)", async () => {
@@ -220,7 +220,7 @@ describe("AT-UI-69 Insert math boxes: the three math boxes under their names, in
     await selectInEditor(ta, 4, 4);
     pressInFormat("paletteMathBox");
     expect(app.blockEditor()).toBeNull(); // Why: The commit is synchronous.
-    expect(app.orchestrator.getBody()).toContain(`Line one\n\n${BOXES}\n\nLine two`);
+    expect(app.drawing.body.getBody()).toContain(`Line one\n\n${BOXES}\n\nLine two`);
     await settle();
     expect(app.ui.blockEdit.isEditing()).toBe(false); // Why: Nothing opens, so the boxes are seen drawn.
     expect(boxBlocks().map((b) => b.type)).toEqual(["paragraph", "blockKatex", "paragraph", "blockKatex", "paragraph", "blockKatex"]);
@@ -246,19 +246,19 @@ describe("AT-UI-69 Insert math boxes: the three math boxes under their names, in
     await selectInEditor(ta, 4, 4);
     pressInFormat("paletteMathBox");
     await settle();
-    const withBoxes = app.orchestrator.getBody();
+    const withBoxes = app.drawing.body.getBody();
     press(btn("paletteUndo"));
     await settle();
-    expect(app.orchestrator.getBody()).toBe(DOC.replace("Second para.", "Line one\nLine two"));
+    expect(app.drawing.body.getBody()).toBe(DOC.replace("Second para.", "Line one\nLine two"));
     expect(boxBlocks()).toHaveLength(0);
     keydown(document.body, "y", { ctrlKey: true }); // Why: This key is Redo (INV-59).
     await settle();
-    expect(app.orchestrator.getBody()).toBe(withBoxes);
+    expect(app.drawing.body.getBody()).toBe(withBoxes);
     expect(boxBlocks()).toHaveLength(6);
     press(btn("paletteUndo"));
     press(btn("paletteUndo"));
     await settle();
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
   });
 
   it("(d) should refuse in a code block, a math block and a table's source with a toast, and keep the editor open", async () => {
@@ -282,7 +282,7 @@ describe("AT-UI-69 Insert math boxes: the three math boxes under their names, in
     pressInFormat("paletteMathBox");
     expect(showToast).toHaveBeenCalledWith(M.insertNotPossible, TOAST_MS);
     expect(app.blockEditor()).toBe(tableSource);
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
   });
 
   it("(e) should make the last inserted block the last opened one, so that a later Mermaid goes after the third box", async () => {
@@ -295,7 +295,7 @@ describe("AT-UI-69 Insert math boxes: the three math boxes under their names, in
     press(btn("paletteMermaid"));
     press(document.querySelector('#paletteMermaidMenu button[aria-label="Flowchart"]') as HTMLElement);
     await settle();
-    const blocks = (app.orchestrator.getModel() as MarkdownBlockModel).getBlocks().map((b) => b.raw);
+    const blocks = (app.drawing.body.getModel() as MarkdownBlockModel).getBlocks().map((b) => b.raw);
     const last = blocks.findIndex((r: string) => r.startsWith("$$\n\\begin{aligned}\ni\\hbar"));
     expect(last).toBeGreaterThan(0);
     expect(blocks[last + 1].startsWith("```mermaid")).toBe(true);
@@ -304,13 +304,13 @@ describe("AT-UI-69 Insert math boxes: the three math boxes under their names, in
 
   it("(g) should put the boxes into the gap of an empty gap editor (the + between blocks, INV-73), and open nothing", async () => {
     await withDocument();
-    const blocks = (app.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
+    const blocks = (app.drawing.body.getModel() as MarkdownBlockModel).getBlocks();
     const title = blocks.findIndex((b) => b.raw === "# Title");
     app.ui.blockEdit.dispatch("gapInsertRequested", { kind: "gap", afterBlockId: blocks[title].id, beforeBlockId: blocks[title + 1].id });
     expect(app.ui.blockEdit.isEditing()).toBe(true);
     pressInFormat("paletteMathBox");
     await settle();
-    expect(app.orchestrator.getBody()).toBe(DOC.replace("# Title\n\n", () => `# Title\n\n${BOXES}\n\n`));
+    expect(app.drawing.body.getBody()).toBe(DOC.replace("# Title\n\n", () => `# Title\n\n${BOXES}\n\n`));
     expect(app.ui.blockEdit.isEditing()).toBe(false);
     expect(boxBlocks()).toHaveLength(6);
   });
@@ -321,7 +321,7 @@ describe("AT-UI-69 Insert math boxes: the three math boxes under their names, in
     await settle();
     pressInFormat("paletteMathBox");
     await settle();
-    expect(app.orchestrator.getBody()).toBe(BOXES);
+    expect(app.drawing.body.getBody()).toBe(BOXES);
     expect(app.ui.blockEdit.isEditing()).toBe(false);
   });
 });

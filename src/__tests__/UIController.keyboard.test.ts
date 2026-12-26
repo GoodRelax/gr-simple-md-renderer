@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fakeEditServices, withEditMethods, trackGlobalListeners } from "./helpers/uiMocks.ts";
 import type { Mock } from "vitest";
-import type RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { drawingSideOf } from "./helpers/uiMocks.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 
 describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
-  let mockOrchestrator: {
+  let mockDrawing: {
     isCodeViewActive: Mock;
     isInitialState: Mock;
     reRender: Mock;
@@ -42,7 +42,7 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
     const mod = await import("../js/classes/UIController.ts");
     UIController = mod.default;
 
-    mockOrchestrator = {
+    mockDrawing = {
       isCodeViewActive: vi.fn().mockReturnValue(false),
       isInitialState: vi.fn().mockReturnValue(false),
       reRender: vi.fn().mockResolvedValue(undefined),
@@ -98,7 +98,7 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
       setMarkdownText: vi.fn(),
     };
     const { result, dispose } = trackGlobalListeners(
-      () => new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements as unknown as UIElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices()),
+      () => new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements as unknown as UIElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices()),
     );
     disposeListeners = dispose;
     return result;
@@ -211,12 +211,12 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
     expect(ModalController.show).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     for (const spy of calls) expect(spy).not.toHaveBeenCalled();
-    expect(mockOrchestrator.loadMarkdown).not.toHaveBeenCalled();
+    expect(mockDrawing.loadMarkdown).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 
   it("should call startScroll at a bare ArrowDown when not in the initial state", () => {
-    mockOrchestrator.isInitialState.mockReturnValue(false);
+    mockDrawing.isInitialState.mockReturnValue(false);
     createController();
     mockScrollEngine.startScroll.mockClear();
 
@@ -226,7 +226,7 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
   });
 
   it("INV-14 should not call startScroll at Ctrl+ArrowDown", () => {
-    mockOrchestrator.isInitialState.mockReturnValue(false);
+    mockDrawing.isInitialState.mockReturnValue(false);
     createController();
     mockScrollEngine.startScroll.mockClear();
 

@@ -41,9 +41,9 @@ async function setup() {
     renders.push(deferred<void>());
     return renders[renders.length - 1].promise;
   };
-  const insertBlock = s.orchestrator.insertBlock.bind(s.orchestrator);
-  vi.spyOn(s.orchestrator, "insertBlock").mockImplementation((raw, at) => ({ ...insertBlock(raw, at), rendering: start() }));
-  vi.spyOn(s.orchestrator, "startEmptyDocument").mockImplementation(start);
+  const insertBlock = s.drawing.editing.insertBlock.bind(s.drawing.editing);
+  vi.spyOn(s.drawing.editing, "insertBlock").mockImplementation((raw, at) => ({ ...insertBlock(raw, at), rendering: start() }));
+  vi.spyOn(s.drawing.viewKind, "startEmptyDocument").mockImplementation(start);
   const dispatch = s.bec.dispatch.bind(s.bec);
   sent = [];
   vi.spyOn(s.bec, "dispatch").mockImplementation((event, target) => {
@@ -131,7 +131,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
 
   it("AT-RWM-03c should end the wait and send nothing for another model since the empty document (a full render) (guard isAwaitedBlockGone)", async () => {
     await inState(EMPTY);
-    void s.orchestrator.renderAll();
+    void s.drawing.rendering.renderAll();
     await renderFinished();
     expect(state()).toBe(NOT);
     expect(sent).toEqual([]);
@@ -139,8 +139,8 @@ describe("AT-RWM 11-k the render wait state machine", () => {
 
   it("AT-RWM-03b should end the wait and send nothing for a block of another kind (a document that could not be split)", async () => {
     await setup();
-    const para = (s.orchestrator.getModel() as MarkdownBlockModel).getBlocks()[0] as Readonly<MarkdownBlock>;
-    vi.spyOn(s.orchestrator, "insertBlock").mockReturnValue({ rendering: Promise.resolve(), blockId: para.id, lastBlockId: para.id });
+    const para = (s.drawing.body.getModel() as MarkdownBlockModel).getBlocks()[0] as Readonly<MarkdownBlock>;
+    vi.spyOn(s.drawing.editing, "insertBlock").mockReturnValue({ rendering: Promise.resolve(), blockId: para.id, lastBlockId: para.id });
     insertRenderStarted();
     await renderFinished();
     expect(state()).toBe(NOT);

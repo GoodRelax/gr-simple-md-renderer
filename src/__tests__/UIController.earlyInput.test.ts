@@ -61,7 +61,7 @@ describe("UIController.receiveEarlyInput (INV-81 (4))", () => {
     expect(app.ui.topEditor.isChangedSinceRender()).toBe(true); // Why: The page heard of the text as of one that the user typed.
     app.elements.renderLightBtn.click();
     await settle();
-    expect(app.orchestrator.getBody()).toBe(both);
+    expect(app.drawing.body.getBody()).toBe(both);
   });
 
   it.each(["the page", "a button"])("AT-FAST-75 (INV-81 (4-d)) should have the browser add an early paste to #editor while %s has the focus, and give the focus and the caret back", async (place) => {

@@ -79,7 +79,7 @@ describe("AT-UI-111 Reload loads external images again (INV-110)", () => {
     const mark = MARKED.exec(pic as string)?.[1];
     expect(mark).toBeDefined();
     expect(icon).toBe(`https://example.com/icon.png?v=1&grsmd=${mark}`);
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
     expect(app.elements.editor.value).toBe(DOC);
     expect((app.ui.documents.session as DocumentSession).getBaselineBodyText()).not.toContain("grsmd");
   });
@@ -175,7 +175,7 @@ describe("AT-UI-111 Reload loads external images again (INV-110)", () => {
     expect(tableRaw).toMatch(/\| z +\|$/m);
     expect(tableRaw).not.toContain("grsmd");
     expect(imageSources()).toEqual([marked]);
-    expect(app.orchestrator.getBody()).not.toContain("grsmd");
+    expect(app.drawing.body.getBody()).not.toContain("grsmd");
     expect(app.elements.editor.value).not.toContain("grsmd");
   });
 });

@@ -75,7 +75,7 @@ async function openUnsavedMarkdown() {
   await drop("# Kept\n\nText.\n", "doc.md", handle);
   keydown(document.body, "e"); // Why: The e key opens the palette, which is edit mode.
   const id = app.block((b) => b.raw.startsWith("Text")).block.id;
-  await app.orchestrator.commitBlock(id, "Changed.");
+  await app.drawing.editing.commitBlock(id, "Changed.");
   await settle();
   app.ui.unsavedMark.askMark();
   expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
@@ -84,7 +84,7 @@ async function openUnsavedMarkdown() {
 
 function expectMarkdownKept(handle: FakeFileHandle) {
   expect(bodyView()).toBe("view-markdown");
-  expect(app.orchestrator.getBody()).toBe("# Kept\n\nChanged.\n");
+  expect(app.drawing.body.getBody()).toBe("# Kept\n\nChanged.\n");
   expect((app.preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("Kept");
   expect((app.documents.location as DocumentLocation).fileHandle).toBe(handle);
   expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
@@ -113,7 +113,7 @@ describe("AT-FT-18 INV-18 (8), INV-21 Reload: a document whose file has a name t
     await app.ui.reloadDocument();
     await settle();
     expect(window.alert).not.toHaveBeenCalled();
-    expect([bodyView(), app.orchestrator.getBody()]).toEqual(["view-markdown", "# New\n"]);
+    expect([bodyView(), app.drawing.body.getBody()]).toEqual(["view-markdown", "# New\n"]);
   });
 });
 

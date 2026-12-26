@@ -3,13 +3,13 @@ import { inTurn } from "./helpers/inTurn.ts";
 import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type { Mock } from "vitest";
-import type RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { drawingSideOf } from "./helpers/uiMocks.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 
 describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
-  let mockOrchestrator: {
+  let mockDrawing: {
     isCodeViewActive: Mock;
     isInitialState: Mock;
     reRender: Mock;
@@ -53,7 +53,7 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
       updatedAtStr: "2024-01-01 12:00:00",
     };
 
-    mockOrchestrator = {
+    mockDrawing = {
       isCodeViewActive: vi.fn().mockReturnValue(false),
       isInitialState: vi.fn().mockReturnValue(false),
       reRender: vi.fn().mockResolvedValue(undefined),
@@ -105,25 +105,25 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
 
   function createController() {
     const services = fakeEditServices();
-    return inTurn(new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services), services.turn);
+    return inTurn(new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services), services.turn);
   }
 
   it("should switch only the CSS of the theme when the code view is active (no DOM rebuild)", async () => {
-    mockOrchestrator.isCodeViewActive.mockReturnValue(true);
+    mockDrawing.isCodeViewActive.mockReturnValue(true);
     const ctrl = createController();
-    const { orchestrator } = ctrl;
-    vi.mocked(orchestrator.requestTheme).mockClear();
+    const { drawing } = ctrl;
+    vi.mocked(drawing.theme.requestTheme).mockClear();
 
     await ctrl.renderWithTheme("dark");
 
-    expect(orchestrator.requestTheme).toHaveBeenCalledWith("dark");
-    expect(mockOrchestrator.reloadCodeView).not.toHaveBeenCalled();
-    expect(mockOrchestrator.reRender).not.toHaveBeenCalled();
+    expect(drawing.theme.requestTheme).toHaveBeenCalledWith("dark");
+    expect(mockDrawing.reloadCodeView).not.toHaveBeenCalled();
+    expect(mockDrawing.reRender).not.toHaveBeenCalled();
   });
 
   it("should call reRender when the Markdown view is active (not initial state, not code)", async () => {
-    mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isInitialState.mockReturnValue(false);
+    mockDrawing.isCodeViewActive.mockReturnValue(false);
+    mockDrawing.isInitialState.mockReturnValue(false);
     mockElements.editor.value = "# Hello World";
 
     const ctrl = createController();
@@ -131,38 +131,38 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
     await ctrl.renderWithTheme("light");
 
     expect(mockState.setMarkdownText).toHaveBeenCalledWith("# Hello World");
-    expect(mockOrchestrator.reRender).toHaveBeenCalledWith("light");
+    expect(mockDrawing.reRender).toHaveBeenCalledWith("light");
   });
 
   it("should do nothing in the initial state with an empty editor", async () => {
-    mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isInitialState.mockReturnValue(true);
+    mockDrawing.isCodeViewActive.mockReturnValue(false);
+    mockDrawing.isInitialState.mockReturnValue(true);
     mockElements.editor.value = "";
 
     const ctrl = createController();
     await ctrl.renderWithTheme("dark");
 
-    expect(mockOrchestrator.reRender).not.toHaveBeenCalled();
-    expect(mockOrchestrator.reloadCodeView).not.toHaveBeenCalled();
-    expect(mockOrchestrator.loadMarkdown).not.toHaveBeenCalled();
+    expect(mockDrawing.reRender).not.toHaveBeenCalled();
+    expect(mockDrawing.reloadCodeView).not.toHaveBeenCalled();
+    expect(mockDrawing.loadMarkdown).not.toHaveBeenCalled();
   });
 
   it("should call loadMarkdown in the initial state with content in the editor", async () => {
-    mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isInitialState.mockReturnValue(true);
+    mockDrawing.isCodeViewActive.mockReturnValue(false);
+    mockDrawing.isInitialState.mockReturnValue(true);
     mockElements.editor.value = "# Hello";
 
     const ctrl = createController();
     await ctrl.renderWithTheme("light");
 
-    expect(mockOrchestrator.loadMarkdown).toHaveBeenCalledWith("# Hello", "light", { isReload: false });
-    expect(mockOrchestrator.reRender).not.toHaveBeenCalled();
+    expect(mockDrawing.loadMarkdown).toHaveBeenCalledWith("# Hello", "light", { isReload: false });
+    expect(mockDrawing.reRender).not.toHaveBeenCalled();
   });
 
   it("should not call applyTheme directly (LOD compliance)", async () => {
     const { applyTheme } = await import("../js/utils.ts");
-    mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isInitialState.mockReturnValue(false);
+    mockDrawing.isCodeViewActive.mockReturnValue(false);
+    mockDrawing.isInitialState.mockReturnValue(false);
     mockElements.editor.value = "test";
 
     const ctrl = createController();
@@ -171,13 +171,13 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
 
     await ctrl.renderWithTheme("dark");
 
-    // Why: The theme goes through orchestrator.reRender.
+    // Why: The theme goes through drawing.rendering.reRender.
     expect(applyTheme).not.toHaveBeenCalled();
   });
 
   it("INV-44 should not strip the wrapper in the Markdown view, and only normalize line endings (ruling T33)", async () => {
-    mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isInitialState.mockReturnValue(false);
+    mockDrawing.isCodeViewActive.mockReturnValue(false);
+    mockDrawing.isInitialState.mockReturnValue(false);
     mockElements.editor.value = "```markdown\r\n# Hello\r\n```";
 
     const ctrl = createController();
@@ -188,14 +188,14 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
   });
 
   it("AT-UI-46, INV-08 should normalize line endings and then strip the wrapper in the initial state (comparison)", async () => {
-    mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isInitialState.mockReturnValue(true);
+    mockDrawing.isCodeViewActive.mockReturnValue(false);
+    mockDrawing.isInitialState.mockReturnValue(true);
     mockElements.editor.value = "```markdown\r\n# Hello\r\n```";
 
     const ctrl = createController();
     await ctrl.renderWithTheme("light");
 
-    expect(mockOrchestrator.loadMarkdown).toHaveBeenCalledWith("# Hello", "light", { isReload: false });
+    expect(mockDrawing.loadMarkdown).toHaveBeenCalledWith("# Hello", "light", { isReload: false });
     expect(mockElements.editor.value).toBe("# Hello");
   });
 });

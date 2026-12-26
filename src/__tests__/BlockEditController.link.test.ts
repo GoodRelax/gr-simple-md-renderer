@@ -203,9 +203,9 @@ describe("AT-BEC-35 pasteLink / removeLink / canPasteLink / canRemoveLink in the
     s = await setupEdit("one\n\ntwo\n");
     tap(s.block((b) => b.raw.startsWith("one")).el.firstElementChild as HTMLElement);
     const ta = s.editor();
-    const original = s.orchestrator.textLexers.bind(s.orchestrator);
+    const original = s.drawing.editing.textLexers.bind(s.drawing.editing);
     let blockLexes = 0;
-    vi.spyOn(s.orchestrator, "textLexers").mockImplementation(() => {
+    vi.spyOn(s.drawing.editing, "textLexers").mockImplementation(() => {
       const lexers = original();
       return {
         ...lexers,
@@ -412,7 +412,7 @@ describe("AT-BEC-41 a word after a backslash (INV-69)", () => {
     expect(paste(ta, "https://u.example/").defaultPrevented).toBe(true);
     expect(ta.value).toBe("In C:\\\\[temp](https://u.example/) here.");
     s.bec.dispatch("undoRequested");
-    expect(s.orchestrator.getBody()).toBe("In C:\\temp here.\n");
-    expect(s.orchestrator.canUndo()).toBe(false);
+    expect(s.drawing.body.getBody()).toBe("In C:\\temp here.\n");
+    expect(s.drawing.body.canUndo()).toBe(false);
   });
 });

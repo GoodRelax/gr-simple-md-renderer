@@ -10,7 +10,8 @@ vi.mock("../js/utils.ts", () => ({
 }));
 
 import EventTurn from "../js/classes/EventTurn.ts";
-import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { createDrawingSide } from "../js/drawingSide.ts";
+import type { DrawingSide } from "../js/drawingSide.ts";
 import { viewStateMachine } from "../js/viewKindTransitions.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { CONFIG } from "../js/config.ts";
@@ -28,7 +29,7 @@ import type { MockInstance } from "vitest";
 import type { MachineTransition, StateMachine } from "../../tools/specTables.mjs";
 
 // Spec: 11-i, AT-VSM.
-// Why: Every cell of the 4 x 3 table of the original (spec/data/state-machines.json) is reached through the four methods of RendererOrchestrator, and the state is judged from outside.
+// Why: Every cell of the 4 x 3 table of the original (spec/data/state-machines.json) is reached through the four methods of SwitchViewKind, and the state is judged from outside.
 
 const UNRENDERED = "unrendered";
 const MARKDOWN = "markdown";
@@ -41,8 +42,8 @@ const UNHANDLED = original.unhandled ?? [];
 
 const lexer = makeLexer();
 
-/** Summary: The function shall return an orchestrator with fake renderers that record the calls the table names. */
-function createOrchestrator() {
+/** Summary: The function shall return an drawing with fake renderers that record the calls the table names. */
+function createDrawing() {
   const state = new ApplicationState();
   const markdownRenderer = {
     lex: (src: string) => lexer(src),
@@ -70,7 +71,7 @@ function createOrchestrator() {
     destroy: vi.fn(),
   };
   const turn = new EventTurn();
-  const orchestrator = new RendererOrchestrator(
+  const drawing = createDrawingSide(
     state,
     markdownRenderer as unknown as MarkdownRenderer,
     { render: vi.fn().mockResolvedValue(undefined) } as unknown as MermaidRenderer,
@@ -81,34 +82,34 @@ function createOrchestrator() {
     turn,
   );
   const done: string[] = []; // Summary: The list shall hold what each input meant in the view that took it (5.11).
-  return { done, turn, orchestrator, state, markdownRenderer, sourceFileRenderer };
+  return { done, turn, drawing, state, markdownRenderer, sourceFileRenderer };
 }
 
 /** Summary: The function shall return the state as seen through the two queries that UIController reads. */
-function observedState(orchestrator: RendererOrchestrator): string {
-  if (orchestrator.isInitialState()) return UNRENDERED;
-  return orchestrator.isCodeViewActive() ? CODE : MARKDOWN;
+function observedState(drawing: DrawingSide): string {
+  if (drawing.viewKind.isInitialState()) return UNRENDERED;
+  return drawing.viewKind.isCodeViewActive() ? CODE : MARKDOWN;
 }
 
 /** Summary: The function shall fire one event of the table through its method. */
-async function fire(orchestrator: RendererOrchestrator, event: string, done: string[] = []): Promise<void> {
-  if (event === "markdownLoadRequested") await orchestrator.loadMarkdown("# a", "light");
-  else if (event === "emptyDocumentRequested") await orchestrator.startEmptyDocument();
-  else if (event === "codeViewRequested") await orchestrator.renderCodeView(new File(["x = 1\n"], "a.py"), "x = 1\n");
-  else if (event === "viewClearRequested") orchestrator.clear();
-  else orchestrator.takeInput(event as ViewInputName, {}, (action) => done.push(action));
+async function fire(drawing: DrawingSide, event: string, done: string[] = []): Promise<void> {
+  if (event === "markdownLoadRequested") await drawing.viewKind.loadMarkdown("# a", "light");
+  else if (event === "emptyDocumentRequested") await drawing.viewKind.startEmptyDocument();
+  else if (event === "codeViewRequested") await drawing.viewKind.renderCodeView(new File(["x = 1\n"], "a.py"), "x = 1\n");
+  else if (event === "viewClearRequested") drawing.viewKind.clear();
+  else drawing.viewKind.takeInput(event as ViewInputName, {}, (action) => done.push(action));
 }
 
-type MadeView = ReturnType<typeof createOrchestrator> & { renderAll: MockInstance };
+type MadeView = ReturnType<typeof createDrawing> & { renderAll: MockInstance };
 
-/** Summary: The function shall bring a new orchestrator into a state through the methods of the table. */
+/** Summary: The function shall bring a new drawing into a state through the methods of the table. */
 async function inState(state: string): Promise<MadeView> {
-  const made = createOrchestrator();
-  if (state === MARKDOWN) await fire(made.orchestrator, "markdownLoadRequested");
-  if (state === CODE) await fire(made.orchestrator, "codeViewRequested");
-  expect(observedState(made.orchestrator)).toBe(state);
+  const made = createDrawing();
+  if (state === MARKDOWN) await fire(made.drawing, "markdownLoadRequested");
+  if (state === CODE) await fire(made.drawing, "codeViewRequested");
+  expect(observedState(made.drawing)).toBe(state);
   vi.clearAllMocks();
-  return Object.assign(made, { renderAll: vi.spyOn(made.orchestrator.rendering, "renderAll") });
+  return Object.assign(made, { renderAll: vi.spyOn(made.drawing.rendering, "renderAll") });
 }
 
 /** Summary: The function shall check the outside results of the actions of one cell. */
@@ -117,7 +118,7 @@ function expectActionsRan(
   event: string,
   generationBefore: number,
 ) {
-  const { orchestrator, state, markdownRenderer, sourceFileRenderer, renderAll } = made;
+  const { drawing, state, markdownRenderer, sourceFileRenderer, renderAll } = made;
   if (event === "markdownLoadRequested") {
     expect(markdownRenderer.setImageReloadMark).toHaveBeenCalledWith(null);
     expect(state.markdownText).toBe("# a");
@@ -128,13 +129,13 @@ function expectActionsRan(
     expect(state.markdownText).toBe("");
     expect(renderAll).toHaveBeenCalledOnce();
   } else if (event === "codeViewRequested") {
-    expect(orchestrator.markdownBody.getGeneration()).toBe(generationBefore + 1);
+    expect(drawing.body.getGeneration()).toBe(generationBefore + 1);
     expect(state.currentThemeState).toBe(CONFIG.codeView.defaultTheme);
     expect(sourceFileRenderer.render).toHaveBeenCalledOnce();
     expect(renderAll).not.toHaveBeenCalled();
     expect(sourceFileRenderer.destroy).not.toHaveBeenCalled();
   } else {
-    expect(orchestrator.markdownBody.getGeneration()).toBe(generationBefore + 1);
+    expect(drawing.body.getGeneration()).toBe(generationBefore + 1);
     expect(markdownRenderer.resetExternalImageConsent).toHaveBeenCalledOnce();
     expect(markdownRenderer.setImageReloadMark).toHaveBeenCalledWith(null);
     expect(sourceFileRenderer.destroy).toHaveBeenCalledOnce();
@@ -144,9 +145,9 @@ function expectActionsRan(
 
 describe("AT-VSM 11-i view kind: 12 events x 3 states", () => {
   it("should start in unrendered (appStarted)", () => {
-    const { orchestrator } = createOrchestrator();
-    expect(observedState(orchestrator)).toBe(UNRENDERED);
-    expect(orchestrator.viewKind._currentViewState).toBe(UNRENDERED);
+    const { drawing } = createDrawing();
+    expect(observedState(drawing)).toBe(UNRENDERED);
+    expect(drawing.viewKind._currentViewState).toBe(UNRENDERED);
   });
 
   it("should cover 36 cells, with '-' for inputs only", () => {
@@ -156,20 +157,20 @@ describe("AT-VSM 11-i view kind: 12 events x 3 states", () => {
   });
 
   it.each(UNHANDLED)("AT-VSM (5.11) should leave $trigger in $source and do nothing", async ({ source, trigger }) => {
-    const { orchestrator, done } = await inState(source);
+    const { drawing, done } = await inState(source);
     const accept = vi.fn();
-    expect(orchestrator.takeInput(trigger as ViewInputName, { accept }, (action) => done.push(action))).toBe(false);
-    expect([accept.mock.calls, done, observedState(orchestrator)]).toEqual([[], [], source]);
+    expect(drawing.viewKind.takeInput(trigger as ViewInputName, { accept }, (action) => done.push(action))).toBe(false);
+    expect([accept.mock.calls, done, observedState(drawing)]).toEqual([[], [], source]);
   });
 
   it.each(CELLS)("should go from $source to $target on $trigger with the actions of the table", async ({ source, trigger, target, effect }) => {
     const made = await inState(source);
-    const { orchestrator } = made;
-    const generationBefore = orchestrator.markdownBody.getGeneration();
-    const ran = vi.spyOn(orchestrator.viewKind, "_runViewAction");
-    await fire(orchestrator, trigger, made.done);
-    expect(observedState(orchestrator)).toBe(target);
-    expect(orchestrator.viewKind._currentViewState).toBe(target);
+    const { drawing } = made;
+    const generationBefore = drawing.body.getGeneration();
+    const ran = vi.spyOn(drawing.viewKind, "_runViewAction");
+    await fire(drawing, trigger, made.done);
+    expect(observedState(drawing)).toBe(target);
+    expect(drawing.viewKind._currentViewState).toBe(target);
     expect([...ran.mock.calls.map(([action]) => action), ...made.done]).toEqual(effect);
     if (made.done.length === 0) expectActionsRan(made, trigger, generationBefore);
   });
@@ -177,13 +178,13 @@ describe("AT-VSM 11-i view kind: 12 events x 3 states", () => {
 
 describe("AT-VSM the view kind changes between transitions only (3.3, 11-i)", () => {
   it.each([...new Set(CELLS.map((c) => c.trigger))])("AT-VSM (3.3) should refuse %s in the middle of another transition and keep the view", async (trigger) => {
-    const { turn, orchestrator } = createOrchestrator();
+    const { turn, drawing } = createDrawing();
     let refused: Promise<void> = Promise.resolve();
     turn.transit(() => {
-      refused = fire(orchestrator, trigger);
+      refused = fire(drawing, trigger);
     });
     await expect(refused).rejects.toThrow("In the middle of a transition");
-    expect(observedState(orchestrator)).toBe(UNRENDERED);
+    expect(observedState(drawing)).toBe(UNRENDERED);
   });
 });
 

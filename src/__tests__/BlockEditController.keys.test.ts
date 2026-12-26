@@ -22,7 +22,7 @@ import { loadFixtureLf } from "./helpers/samples.ts";
 import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 import type { Mock } from "vitest";
-import type RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { drawingSideOf } from "./helpers/uiMocks.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
@@ -58,7 +58,7 @@ beforeAll(() => {
     promptText: document.createElement("textarea"),
     copyPromptBtn: document.createElement("button"),
   };
-  const orchestrator = {
+  const drawing = {
     isCodeViewActive: vi.fn().mockReturnValue(false),
     isInitialState: vi.fn().mockReturnValue(false),
     reRender: vi.fn().mockResolvedValue(undefined),
@@ -69,7 +69,7 @@ beforeAll(() => {
   };
   scrollEngine = { startScroll: vi.fn(), stopScroll: vi.fn(), destroy: vi.fn() };
   ui = new UIController(
-    withEditMethods(orchestrator) as unknown as RendererOrchestrator,
+    drawingSideOf(withEditMethods(drawing)),
     { setTheme: vi.fn(), setMarkdownText: vi.fn() } as unknown as ApplicationState,
     elements as unknown as UIElements,
     scrollEngine as unknown as SmoothScrollEngine,

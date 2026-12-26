@@ -117,7 +117,7 @@ describe("AT-RNG which blocks a selection stands for (INV-74 (1), U2, U4, U5)", 
     r.selectNodeContents(document.body);
     (window.getSelection() as Selection).removeAllRanges();
     (window.getSelection() as Selection).addRange(r);
-    const blocks = (s.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
+    const blocks = (s.drawing.body.getModel() as MarkdownBlockModel).getBlocks();
     expect(s.bec.readSelectedBlockRange()).toMatchObject({ firstId: blocks[0].id, lastId: blocks[blocks.length - 1].id });
     s.frame();
     expect(framed()).toHaveLength(blocks.length);
@@ -292,15 +292,15 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     select(textIn(el("Hello")) as Node, 2, textIn(el("- a")) as Node, 0);
     s.frame();
     press(button(0));
-    expect(s.orchestrator.getBody()).toBe("# Title\n\n- a\n- b\n\nLast para.\n");
+    expect(s.drawing.body.getBody()).toBe("# Title\n\n- a\n- b\n\nLast para.\n");
     expect(s.host.showToast).not.toHaveBeenCalled();
     expect((window.getSelection() as Selection).rangeCount).toBe(0);
     expect(bar().hidden).toBe(true);
     await flush();
     s.bec.dispatch("undoRequested");
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
     s.bec.dispatch("redoRequested");
-    expect(s.orchestrator.getBody()).toBe("# Title\n\n- a\n- b\n\nLast para.\n");
+    expect(s.drawing.body.getBody()).toBe("# Title\n\n- a\n- b\n\nLast para.\n");
   });
 
   it("AT-RNG-24 should write the source to the clipboard first and then remove the blocks on Cut", async () => {
@@ -309,13 +309,13 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     s.frame();
     let bodyAtWrite = "";
     s.host.writeClipboardNow.mockImplementation(() => {
-      bodyAtWrite = s.orchestrator.getBody();
+      bodyAtWrite = s.drawing.body.getBody();
       return true;
     });
     press(button(1));
     expect(bodyAtWrite).toBe(DOC);
     expect(s.host.writeClipboardNow).toHaveBeenCalledWith("Hello world.\n\nSecond para.");
-    expect(s.orchestrator.getBody()).toBe("# Title\n\n- a\n- b\n\nLast para.\n");
+    expect(s.drawing.body.getBody()).toBe("# Title\n\n- a\n- b\n\nLast para.\n");
   });
 
   it("AT-RNG-25 should delete nothing and say so in one toast when the write of a cut fails, and never wait for a later write", async () => {
@@ -325,8 +325,8 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     s.bec.dispatch("blockRangeCutRequested", s.bec.readSelectedBlockRange());
     expect(s.host.writeClipboardNow).toHaveBeenCalledWith("Hello world.\n\nSecond para.");
     expect(s.host.writeClipboardAsync).not.toHaveBeenCalled();
-    expect(s.orchestrator.getBody()).toBe(DOC);
-    expect(s.orchestrator.canUndo()).toBe(false);
+    expect(s.drawing.body.getBody()).toBe(DOC);
+    expect(s.drawing.body.canUndo()).toBe(false);
     expect(s.host.showToast.mock.calls).toEqual([[CONFIG.messages.blockRange.cutFailed]]);
   });
 
@@ -342,7 +342,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     expect(s.host.writeClipboardAsync).toHaveBeenCalledWith("Hello world.\n\nSecond para.");
     expect(s.host.showToast.mock.calls).toEqual([[CONFIG.messages.blockRange.copyFailed]]);
     expect(button(2).classList.contains("is-copied")).toBe(false);
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
   });
 
   it("AT-RNG-43 should show the check once a copy is written a little later (navigator.clipboard), or the toast when it fails", async () => {
@@ -370,8 +370,8 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     press(copy);
     expect(s.host.writeClipboardNow).toHaveBeenCalledWith("Second para.\n\n- a\n- b\n\nLast para.", undefined);
     expect(s.host.writeClipboardAsync).not.toHaveBeenCalled();
-    expect(s.orchestrator.getBody()).toBe(DOC);
-    expect(s.orchestrator.canUndo()).toBe(false);
+    expect(s.drawing.body.getBody()).toBe(DOC);
+    expect(s.drawing.body.canUndo()).toBe(false);
     expect((window.getSelection() as Selection).isCollapsed).toBe(false);
     expect(copy.classList.contains("is-copied")).toBe(true);
     expect(copy.innerHTML).not.toBe(icon);
@@ -385,10 +385,10 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 1);
     s.frame();
     press(button(0), button(1));
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
     pointer(button(0), "pointerdown", { button: 2 });
     pointer(button(0), "pointerup", { button: 2 });
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
     const down = pointer(button(0), "pointerdown");
     expect(down.defaultPrevented).toBe(true); // Why: The selection and the focus stay.
   });
@@ -413,7 +413,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     s.bec.dispatch("blockRangeCutRequested", range);
     expect(s.host.renderFromEditor).toHaveBeenCalledTimes(2);
     expect(s.host.writeClipboardNow).not.toHaveBeenCalled();
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
     s.bec.dispatch("blockRangeCopyRequested", range);
     expect(s.host.writeClipboardNow).toHaveBeenCalledWith("Hello world.\n\nSecond para.", undefined);
   });
@@ -458,7 +458,7 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     s.frame(); // Why: The bar shows Hello.
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 3); // Why: No frame has run yet.
     press(button(0));
-    expect(s.orchestrator.getBody()).toBe("# Title\n\n- a\n- b\n\nLast para.\n");
+    expect(s.drawing.body.getBody()).toBe("# Title\n\n- a\n- b\n\nLast para.\n");
   });
 
   it("AT-RNG-47 INV-74 (2) should frame only the blocks within a screen of the viewport, and move the frame on scroll (M1)", async () => {
@@ -487,10 +487,10 @@ describe("AT-RNG the bar and the actions (INV-74 (2) to (5))", () => {
     s = await setupEdit(DOC);
     select(textIn(el("Hello")) as Node, 0, textIn(el("Second")) as Node, 1);
     const range = s.bec.readSelectedBlockRange();
-    s.orchestrator.commitBlock(id("Hello"), "Hello changed.");
+    s.drawing.editing.commitBlock(id("Hello"), "Hello changed.");
     await flush();
     s.bec.dispatch("blockRangeDeleteRequested", range);
-    expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
+    expect(s.drawing.body.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
   });
 });
 

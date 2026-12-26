@@ -5,14 +5,14 @@ import type { NewCodeDocument } from "./CodeEditController.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type { OpenedDocument } from "./HoldMarkdownDocument.ts";
 import type EventTurn from "./EventTurn.ts";
-import type RendererOrchestrator from "./RendererOrchestrator.ts";
+import type { DrawingSide } from "../drawingSide.ts";
 import type { NewDocument } from "./MarkdownBody.ts";
 
 /** Summary: The type shall hold what UIController hands to the change of the document. */
 type ChangeParts = {
   turn: EventTurn;
   documents: HoldMarkdownDocument;
-  orchestrator: RendererOrchestrator;
+  drawing: Pick<DrawingSide, "body">;
   codeEdit: CodeEditController;
 };
 
@@ -91,7 +91,7 @@ export default class DocumentChange {
    * @purity non-pure
    */
   _takeDocument({ body, opened, code }: NewDocuments) {
-    if (body !== undefined) this.parts.orchestrator.takeDocument(body);
+    if (body !== undefined) this.parts.drawing.body.takeDocument(body);
     if (opened !== undefined) this.parts.documents.takeDocument(opened);
     if (code) this.parts.codeEdit.takeDocument(code);
   }

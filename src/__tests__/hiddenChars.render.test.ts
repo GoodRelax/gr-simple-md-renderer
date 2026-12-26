@@ -90,13 +90,13 @@ describe("AT-HID-07 INV-101 (4)(5): marks in the Markdown preview", () => {
     s = await setupEdit("One.\n\nTwo.\n", { editMode: false });
     expect(s.preview.querySelectorAll("span.grsmd-hidden-mark")).toHaveLength(0);
     const id = s.block((b) => b.raw.startsWith("Two")).block.id;
-    await s.orchestrator.commitBlock(id, `Tw${ZWSP}o.`);
+    await s.drawing.editing.commitBlock(id, `Tw${ZWSP}o.`);
     await flush();
     expect(marksIn(blockOf("Tw"))).toEqual([["ZWSP", ZWSP]]);
-    await s.orchestrator.undoLastCommit();
+    await s.drawing.editing.undoLastCommit();
     await flush();
     expect(s.preview.querySelectorAll("span.grsmd-hidden-mark")).toHaveLength(0);
-    await s.orchestrator.redoLastCommit();
+    await s.drawing.editing.redoLastCommit();
     await flush();
     expect(marksIn(blockOf("Tw"))).toEqual([["ZWSP", ZWSP]]);
   });
@@ -105,7 +105,7 @@ describe("AT-HID-07 INV-101 (4)(5): marks in the Markdown preview", () => {
     s = await setupEdit(null, { editMode: false });
     const { colorizer } = s.markdownRenderer;
     s.markdownRenderer.colorizer = null;
-    await s.orchestrator.loadMarkdown(`\`\`\`js\nconst a${ZWSP} = 1;\n\`\`\`\n`, "light");
+    await s.drawing.viewKind.loadMarkdown(`\`\`\`js\nconst a${ZWSP} = 1;\n\`\`\`\n`, "light");
     const code = s.preview.querySelector("pre code") as Element;
     expect(marksIn(code)).toEqual([["ZWSP", ZWSP]]);
     const highlightElement = hljs.highlightElement.bind(hljs);

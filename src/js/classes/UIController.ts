@@ -18,7 +18,8 @@ import DocumentOpening from "./DocumentOpening.ts";
 import DocumentSaving from "./DocumentSaving.ts";
 import type EventTurn from "./EventTurn.ts";
 import { handlePress, type Press, type WorkFailed } from "./EventTurn.ts";
-import type RendererOrchestrator from "./RendererOrchestrator.ts";
+import { listenToDrawingSide } from "../drawingSide.ts";
+import type { DrawingSide } from "../drawingSide.ts";
 import type { ViewInputAction, ViewInputName } from "../viewKindTransitions.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
@@ -123,7 +124,7 @@ function closeWindow(shown: { isShown: () => boolean; hide: () => void } | null 
 export default class UIController {
   declare turn: EventTurn;
   declare _takers: Readonly<Record<InputPart, Taker>>;
-  declare orchestrator: RendererOrchestrator;
+  declare drawing: DrawingSide;
   declare state: ApplicationState;
   declare elements: UIElements;
   declare scrollEngine: SmoothScrollEngine;
@@ -166,14 +167,14 @@ export default class UIController {
    * @purity non-pure
    */
   constructor(
-    orchestrator: RendererOrchestrator,
+    drawing: DrawingSide,
     state: ApplicationState,
     elements: UIElements,
     scrollEngine: SmoothScrollEngine,
     services: UIServices,
   ) {
     this.turn = services.turn;
-    this.orchestrator = orchestrator;
+    this.drawing = drawing;
     this.state = state;
     this.elements = elements;
     this.scrollEngine = scrollEngine;
@@ -186,7 +187,7 @@ export default class UIController {
     this._commitFailureShownUntil = 0; // Summary: The field shall hold until when the toast of a failed commit is on the screen, in the time of performance.now().
     this._lastPressPointerType = null; // Summary: The field shall hold the last press on the preview, so that a dblclick from it counts for the mouse only, not touch or a pen (AQ3, AQ13).
     this._spelling = services.spelling ?? null; // Spec: INV-113, INV-114.
-    this.topEditor = new TopEditor(elements.editor, orchestrator, state, this._topEditorHost());
+    this.topEditor = new TopEditor(elements.editor, drawing, state, this._topEditorHost());
     this.helpPress = new HelpPress(elements.helpBtn, elements.helpModal, elements.promptModal, this.turn);
     this.promptCopy = new PromptCopy(elements.copyPromptBtn, elements.promptText, elements.promptModal);
     this.palette = services.createPalette(this._paletteHost());
@@ -204,7 +205,7 @@ export default class UIController {
     this.chrome = this._createChrome();
     this.opening = this._createOpening(services);
     this.keyboard = this._createKeyboard();
-    this.orchestrator.setModelChangedListener(this);
+    listenToDrawingSide(this.drawing, this);
     this._takers = this._inputTakers();
     this.turn.setEndListener(() => this.unsavedMark.showAsked());
 
@@ -245,7 +246,7 @@ export default class UIController {
     this.setupDoubleClickGestures();
     this.setupDocumentLinks();
     this.setupUnloadGuard();
-    this.orchestrator.requestTheme(systemTheme());
+    this.drawing.theme.requestTheme(systemTheme());
   }
 
   // Section: non-pure: Event setup
@@ -496,7 +497,7 @@ export default class UIController {
           const started = meanings[action](given);
           given.answer?.(started);
         };
-        return this.orchestrator.takeInput(event as ViewInputName, press, run);
+        return this.drawing.viewKind.takeInput(event as ViewInputName, press, run);
       },
       codeEdit: (event, _input, press) => this.codeEdit.take(event as CodeEditInputEvent, press),
       blockEdit: (event, input, press) => this.blockEdit.take(event as BlockEditInputEvent, input as BlockEditTarget | null, press),
@@ -523,7 +524,7 @@ export default class UIController {
       renderTopEditor: ({ theme }) => {
         if (this.topEditor.confirmIntoDocument()) return this.topEditor.renderIntoDocument(theme as "light" | "dark");
       },
-      changeCodeTheme: ({ theme }) => this.orchestrator.requestTheme(theme as "light" | "dark"), // Why: The code view's hljs uses CSS classes, so toggling body.dark is enough.
+      changeCodeTheme: ({ theme }) => this.drawing.theme.requestTheme(theme as "light" | "dark"), // Why: The code view's hljs uses CSS classes, so toggling body.dark is enough.
       /** @purity non-pure */
       startEditing: () => {
         if (!isTopEditorBlank()) return this._renderThenEdit();
@@ -572,9 +573,9 @@ export default class UIController {
    */
   async _renderThenEdit(): Promise<void> {
     const rendering = this.opening.openPastedDocument(this.elements.editor.value, systemTheme());
-    const documentId = this.orchestrator.getDocumentId(); // Why: The new document is there at once, and only its drawing takes time.
+    const documentId = this.drawing.body.getDocumentId(); // Why: The new document is there at once, and only its drawing takes time.
     await rendering;
-    if (documentId === null || documentId !== this.orchestrator.getDocumentId()) return;
+    if (documentId === null || documentId !== this.drawing.body.getDocumentId()) return;
     this.turn.run(() => this.blockEdit.dispatch("editModeRequested"));
   }
 
@@ -685,7 +686,7 @@ export default class UIController {
    */
   _letTopEditorFollow() {
     try {
-      this.topEditor.followModel(this.orchestrator.getBody());
+      this.topEditor.followModel(this.drawing.body.getBody());
     } catch (error) {
       this.topEditor.stayBehind();
       throw error;
@@ -714,7 +715,7 @@ export default class UIController {
    * @purity non-pure
    */
   _movePalette(isShown: boolean, failed: () => void) {
-    const restore = this.orchestrator.holdReadingPosition();
+    const restore = this.drawing.viewKind.holdReadingPosition();
     /** @purity non-pure */
     const follow = () => {
       restore();
@@ -903,13 +904,13 @@ export default class UIController {
       confirmOverwrite: (facts: Parameters<DocumentSaving["confirmOverwrite"]>[0]) => this.saving.confirmOverwrite(facts), // Spec: INV-111
       /** @purity non-pure */
       codeFileSaved: this.turn.entry((file: File) => {
-        const metadata = this.orchestrator.showSavedCodeFile(file);
+        const metadata = this.drawing.codeView.takeSavedFile(file);
         if (metadata) this.chrome.showCodeFileInfo(metadata);
         this.unsavedMark.askMark();
       }),
       /** @purity non-pure */
       codeLanguageChanged: this.turn.entry((isViewShown: boolean) => {
-        const metadata = isViewShown ? this.orchestrator.showCodeText(this.codeEdit.shownText()) : null;
+        const metadata = isViewShown ? this.drawing.codeView.showText(this.codeEdit.shownText()) : null;
         if (metadata) this.chrome.showCodeFileInfo(metadata);
         this.chrome.updateCodeTools("code");
         this.documentFind?.refresh(); // Why: the new language wrote the view or the editor's layer again, without the current match's mark (INV-80 (3)).
@@ -920,7 +921,7 @@ export default class UIController {
       codeEditModeChanged: this.turn.entry((isEditing: boolean) => this._codeEditModeChanged(isEditing)),
       /** @purity non-pure */
       showCodeText: this.turn.entry((text: string, isEdited: boolean) => {
-        const metadata = this.orchestrator.showCodeText(text);
+        const metadata = this.drawing.codeView.showText(text);
         if (metadata && isEdited) this.chrome.showCodeFileInfo(metadata);
         this._codeTextSettled();
       }),
@@ -979,7 +980,7 @@ export default class UIController {
   /** @purity non-pure */
   _createPaletteCommands(services: UIServices): PaletteCommands {
     return new PaletteCommands({
-      orchestrator: this.orchestrator,
+      drawing: this.drawing,
       blockEdit: this.blockEdit,
       codeEdit: this.codeEdit,
       documentFind: this.documentFind,
@@ -1000,7 +1001,7 @@ export default class UIController {
     return new UnsavedMark({
       turn: this.turn,
       documents: this.documents,
-      orchestrator: this.orchestrator,
+      drawing: this.drawing,
       blockEdit: this.blockEdit,
       codeEdit: this.codeEdit,
       topEditor: this.topEditor,
@@ -1015,7 +1016,7 @@ export default class UIController {
       turn: this.turn,
       documents: this.documents,
       saveMarkdownDocument: services.saveMarkdownDocument,
-      orchestrator: this.orchestrator,
+      drawing: this.drawing,
       blockEdit: this.blockEdit,
       codeEdit: this.codeEdit,
       topEditor: this.topEditor,
@@ -1046,11 +1047,11 @@ export default class UIController {
 
   /** @purity non-pure */
   _createOpening(services: UIServices): DocumentOpening {
-    const change = new DocumentChange({ turn: this.turn, documents: this.documents, orchestrator: this.orchestrator, codeEdit: this.codeEdit });
+    const change = new DocumentChange({ turn: this.turn, documents: this.documents, drawing: this.drawing, codeEdit: this.codeEdit });
     return new DocumentOpening(change, {
       turn: this.turn,
       documents: this.documents,
-      orchestrator: this.orchestrator,
+      drawing: this.drawing,
       state: this.state,
       scrollEngine: this.scrollEngine,
       blockEdit: this.blockEdit,

@@ -102,7 +102,7 @@ function type(text: string) {
 /** Summary: The function shall return the name and the text of the document that is there, with the view it is in. */
 function shown() {
   if (app.codeEdit.hasDocument()) return ["code", app.codeEdit.fileName(), app.codeEdit.currentText()];
-  if (app.documents.hasSession()) return ["markdown", app.documents.fileName(), app.orchestrator.getBody()];
+  if (app.documents.hasSession()) return ["markdown", app.documents.fileName(), app.drawing.body.getBody()];
   return ["none"];
 }
 

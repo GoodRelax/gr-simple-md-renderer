@@ -127,7 +127,7 @@ describe("AT-BEC opening the editor (INV-29)", () => {
   it("AT-BEC-06c should open nothing new and not commit for a click inside the open editor", async () => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     tap(ta);
     expect(s.editor()).toBe(ta);
     expect(commit).not.toHaveBeenCalled();
@@ -145,8 +145,8 @@ describe("AT-BEC opening the editor (INV-29)", () => {
     s = await setupEdit(DOC);
     const a = s.block(isPara("Hello"));
     const old = a.el.firstElementChild as HTMLElement;
-    s.orchestrator.commitBlock(a.block.id, ""); // Why: The model is updated now; the DOM is still old.
-    expect((s.orchestrator.getModel() as MarkdownBlockModel).findIndexById(a.block.id)).toBe(-1);
+    s.drawing.editing.commitBlock(a.block.id, ""); // Why: The model is updated now; the DOM is still old.
+    expect((s.drawing.body.getModel() as MarkdownBlockModel).findIndexById(a.block.id)).toBe(-1);
     tap(old);
     expect(s.editor()).toBeNull();
     expect(s.bec.isEditing()).toBe(false);
@@ -258,7 +258,7 @@ describe("INV-46 the commit's anchor is taken before the editor closes (one forc
       expect((w as Element).querySelector("textarea")).not.toBeNull(); // Why: The editor is still open at the capture.
       return anchor;
     });
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     pointer(document.body, "pointerdown");
     expect(capture).toHaveBeenCalledTimes(1);
     // Why: The anchor carries the caret's line, at the end of the text after the value was set (INV-84).
@@ -279,7 +279,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     s = await setupEdit(DOC);
     const { block, ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     const target = outsideTarget(kind);
     pointer(target, "pointerdown");
     expect(commit).toHaveBeenCalledWith(block.id, "Hello changed.", expect.anything()); // Why: The third argument is the anchor taken before closing.
@@ -291,7 +291,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     s = await setupEdit(DOC);
     const { block, ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     pointer(s.block(isPara("Third")).el.firstElementChild as HTMLElement, "pointerdown");
     expect(commit).toHaveBeenCalledWith(block.id, "Hello changed.", expect.anything()); // Why: The third argument is the anchor taken before closing.
   });
@@ -300,7 +300,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     s = await setupEdit(DOC);
     const { block, ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     const target = document.createElement("div");
     document.body.appendChild(target);
     pointer(target, "pointerdown", { x: 10, y: 10, pointerType });
@@ -315,7 +315,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     const target = document.createElement("div");
     document.body.appendChild(target);
     pointer(target, "pointerdown", { x: 10, y: 10, pointerType });
@@ -330,7 +330,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     const { ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
     ta.setSelectionRange(1, 4);
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     const target = which === "editor" ? ta : (s.host[which as "palette" | "popover"].querySelector("button") as HTMLElement);
     tap(target, { pointerType: "mouse" });
     tap(target, { pointerType: "touch" });
@@ -345,7 +345,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     const a = openBlock(isPara("Hello"));
     a.ta.value = "Hello changed.";
     const b = s.block(isPara("Second"));
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     tap(b.el.firstElementChild as HTMLElement, { pointerType });
     expect(commit).toHaveBeenCalledWith(a.block.id, "Hello changed.", expect.anything()); // Why: The third argument is the anchor taken before closing.
     const ta = s.editor();
@@ -360,7 +360,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     a.ta.value = "```js\nx";
     const b = s.block(isPara("Second"));
     tap(b.el.firstElementChild as HTMLElement);
-    expect((s.orchestrator.getModel() as MarkdownBlockModel).findIndexById(b.block.id)).toBe(-1);
+    expect((s.drawing.body.getModel() as MarkdownBlockModel).findIndexById(b.block.id)).toBe(-1);
     expect(s.editor()).toBeNull();
     expect(s.bec.isEditing()).toBe(false);
   });
@@ -369,12 +369,12 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     s = await setupEdit(DOC);
     const a = openBlock(isPara("Hello"));
     a.ta.value = "Hello changed.";
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     const render = vi.spyOn(s.markdownRenderer, "replaceBlocks");
     pointer(document.body, "pointerdown");
     expect(commit).toHaveBeenCalledTimes(1);
     expect(commit).toHaveBeenCalledWith(a.block.id, "Hello changed.", expect.anything()); // Why: The third argument is the anchor taken before closing.
-    expect(s.orchestrator.getBody()).toBe("# Title\n\nHello changed.\n\nSecond para.\n\nThird para.\n");
+    expect(s.drawing.body.getBody()).toBe("# Title\n\nHello changed.\n\nSecond para.\n\nThird para.\n");
     expect(s.editor()).toBeNull();
     expect(render).not.toHaveBeenCalled(); // Why: The DOM render runs later from the queue.
     await flush();
@@ -387,7 +387,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     Object.defineProperty(s.preview, "clientHeight", { configurable: true, value: 400 });
     const { block, ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     pointer(s.preview, "pointerdown", { x: 305, y: 50 }); // Why: jsdom gives offsetX = clientX.
     pointer(s.preview, "pointerup", { x: 305, y: 50 });
     expect(commit).not.toHaveBeenCalled();
@@ -401,7 +401,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     const a = openBlock(isPara("Hello"));
     a.ta.value = "Hello changed.";
     const b = s.block(isPara("Second"));
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     pointer(b.el.firstElementChild as HTMLElement, "pointerdown", { x: 10, y: 10 });
     expect(commit).toHaveBeenCalledWith(a.block.id, "Hello changed.", expect.anything()); // Why: The third argument is the anchor taken before closing.
     pointer(b.el.firstElementChild as HTMLElement, "pointerup", { x: 16, y: 10 });
@@ -413,7 +413,7 @@ describe("AT-BEC committing on the outside (INV-30)", () => {
     s = await setupEdit(DOC);
     const { ta } = openBlock(isPara("Hello"));
     ta.value = "Hello changed.";
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     const e = keydown(ta, "Tab", { shiftKey: true });
     expect(e.defaultPrevented).toBe(false);
     ta.blur();
@@ -444,12 +444,12 @@ describe("AT-BEC keys in the editor (INV-27, INV-28, INV-53)", () => {
     tap(p);
     const ta = s.editor();
     ta.value = "Hello changed.";
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     const e = keydown(ta, "Escape");
     expect(e.defaultPrevented).toBe(true);
     expect(s.editor()).toBeNull();
     expect(commit).toHaveBeenCalledTimes(1);
-    expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
+    expect(s.drawing.body.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
     await flush();
     expect(s.block(isPara("Hello")).el.textContent.trim()).toBe("Hello changed.");
 
@@ -571,7 +571,7 @@ describe("AT-BEC editor value and life cycle", () => {
     const range = s.bec.getSelectionRange();
     expect(range).toEqual({ text: "Hello world.", selStart: 0, selEnd: 5 });
     expect(Object.values(range as object).some((v) => v instanceof Node)).toBe(false);
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     s.bec.applyTextEdit({ text: "**Hello** world.", selStart: 2, selEnd: 7 });
     expect(ta.value).toBe("**Hello** world.");
     expect([ta.selectionStart, ta.selectionEnd]).toEqual([2, 7]);
@@ -665,15 +665,15 @@ describe("AT-BEC editor value and life cycle", () => {
     const { el } = s.block(isPara("Hello"));
     const p = el.firstElementChild as HTMLElement;
     tap(p);
-    const model = s.orchestrator.getModel();
+    const model = s.drawing.body.getModel();
     const render = vi.spyOn(s.markdownRenderer, "replaceBlocks");
     pointer(document.body, "pointerdown");
     await flush();
     expect(s.editor()).toBeNull();
     expect(el.firstElementChild).toBe(p);
-    expect(s.orchestrator.getModel()).toBe(model);
+    expect(s.drawing.body.getModel()).toBe(model);
     expect(render).not.toHaveBeenCalled();
-    expect(s.orchestrator.canUndo()).toBe(false);
+    expect(s.drawing.body.canUndo()).toBe(false);
   });
 });
 
@@ -786,7 +786,7 @@ describe("AT-BEC-28 spoofed attributes have no effect (Q1, T2)", () => {
     s = await setupEdit(SPOOF);
     const b = openBlock(isPara("Paragraph B"));
     b.ta.value = "Paragraph B changed.";
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     const fake = s.block(htmlBlock("<textarea")).el.querySelector("textarea") as HTMLTextAreaElement;
     pointer(fake, "pointerdown");
     expect(commit).toHaveBeenCalledWith(b.block.id, "Paragraph B changed.", expect.anything()); // Why: The third argument is the anchor taken before closing.
@@ -796,7 +796,7 @@ describe("AT-BEC-28 spoofed attributes have no effect (Q1, T2)", () => {
     s = await setupEdit(SPOOF);
     const b = openBlock(isPara("Paragraph B"));
     b.ta.value = "Paragraph B changed.";
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     const fakeBlock = s.block(htmlBlock('role="toolbar"'));
     const fakeToolbar = fakeBlock.el.querySelector('[role="toolbar"]') as HTMLElement;
     pointer(fakeToolbar, "pointerdown");
@@ -914,7 +914,7 @@ describe("AT-BEC-40 a press on what works by a click commits at the click, so th
     expect(s.editor()).not.toBeNull();
     expect(click(links()[0], type).defaultPrevented).toBe(false);
     expect(s.editor()).toBeNull();
-    expect(s.orchestrator.getBody()).toContain("Changed.");
+    expect(s.drawing.body.getBody()).toContain("Changed.");
   });
 
   it("should commit without a click for a mouse press dragged off the link, not for a finger that moved, and leave the editor open on Enter", async () => {
@@ -924,7 +924,7 @@ describe("AT-BEC-40 a press on what works by a click commits at the click, so th
     expect(s.editor()).not.toBeNull();
     tap(links()[0], { upEl: document.body, dy: 30 });
     await vi.waitFor(() => expect(s.editor()).toBeNull());
-    expect(s.orchestrator.getBody()).toContain("Changed.");
+    expect(s.drawing.body.getBody()).toContain("Changed.");
   });
 
   it.each(["pointercancel", "dragstart"])("should commit after the event for a press that the browser takes over to drag the link, because a page changed in dragstart stops the drag in Chromium (%s)", async (type) => {

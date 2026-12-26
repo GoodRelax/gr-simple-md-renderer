@@ -96,7 +96,7 @@ async function paste(text: string) {
   await settle();
 }
 
-const shown = () => ({ view: document.body.className, name: app.documents.fileName(), body: app.orchestrator.getBody(), code: app.codeEdit.hasDocument() ? app.codeEdit.currentText() : null });
+const shown = () => ({ view: document.body.className, name: app.documents.fileName(), body: app.drawing.body.getBody(), code: app.codeEdit.hasDocument() ? app.codeEdit.currentText() : null });
 
 describe("AT-UI-146 what the user asked for last stays, also when a file dropped before it arrives later (INV-21 (16))", () => {
   const LATER: [name: string, act: () => Promise<void>][] = [
@@ -129,7 +129,7 @@ describe("AT-UI-146 what the user asked for last stays, also when a file dropped
     const slow = dropSlow("slow.md", utf8("# Slow\n"));
     await drop("tool.exe", utf8("MZ"));
     await slow.finish();
-    expect(app.orchestrator.getBody()).toBe("# Slow\n");
+    expect(app.drawing.body.getBody()).toBe("# Slow\n");
   });
 
   it("AT-UI-146d should let a file go whose handle comes only after a later file opened", async () => {
@@ -138,7 +138,7 @@ describe("AT-UI-146 what the user asked for last stays, also when a file dropped
     await drop("later.md", utf8("# Later\n"));
     handle.resolve(null);
     await settle();
-    expect(app.orchestrator.getBody()).toBe("# Later\n");
+    expect(app.drawing.body.getBody()).toBe("# Later\n");
   });
 
   it("AT-UI-146e should open the slow file when the document of the drop after it could not be made", async () => {
@@ -150,7 +150,7 @@ describe("AT-UI-146 what the user asked for last stays, also when a file dropped
     await drop("later.md", utf8("# Later\n"));
     expect(app.documents.hasSession()).toBe(false);
     await slow.finish();
-    expect(app.orchestrator.getBody()).toBe("# Slow\n");
+    expect(app.drawing.body.getBody()).toBe("# Slow\n");
   });
 
   it("AT-UI-146g (11-m) should open the slow file in the theme pressed for it when a [Clear] after that failed and kept the document", async () => {
@@ -163,16 +163,16 @@ describe("AT-UI-146 what the user asked for last stays, also when a file dropped
     await settle();
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     await slow.finish();
-    expect([app.orchestrator.getBody(), app.state.currentThemeState]).toEqual(["# Slow\n", "light"]);
+    expect([app.drawing.body.getBody(), app.state.currentThemeState]).toEqual(["# Slow\n", "light"]);
   });
 
   it("AT-UI-146f should open two files in the order of the drops when the first arrives first", async () => {
     const first = dropSlow("first.md", utf8("# First\n"));
     const second = dropSlow("second.md", utf8("# Second\n"));
     await first.finish();
-    expect(app.orchestrator.getBody()).toBe("# First\n");
+    expect(app.drawing.body.getBody()).toBe("# First\n");
     await second.finish();
-    expect(app.orchestrator.getBody()).toBe("# Second\n");
+    expect(app.drawing.body.getBody()).toBe("# Second\n");
   });
 });
 
@@ -210,7 +210,7 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
     const dialog = showQuestions();
     await drop("later.md", SJIS);
     await paste("# Pasted\n");
-    expect([dialog.asked(), app.orchestrator.getBody()]).toEqual([null, "# Pasted\n"]);
+    expect([dialog.asked(), app.drawing.body.getBody()]).toEqual([null, "# Pasted\n"]);
   });
 
   it("AT-UI-145g should keep the question of a file while a file dropped after it is refused and the one before it arrives", async () => {
@@ -282,7 +282,7 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
         finish: async () => { read.resolve(); await settle(); },
       };
     }
-    const textShown = () => (app.codeEdit.hasDocument() ? app.codeEdit.currentText() : app.orchestrator.getBody());
+    const textShown = () => (app.codeEdit.hasDocument() ? app.codeEdit.currentText() : app.drawing.body.getBody());
     const toasts = () => vi.mocked(showToast).mock.calls.map(([message]) => message);
 
     it.each(["old.md", "old.js"])("AT-UI-145j should keep the question of a file dropped after a Reload of %s, and go on with the Reload when the user closes it", async (name) => {

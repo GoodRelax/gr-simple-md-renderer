@@ -11,6 +11,7 @@ import type { Press } from "../../js/classes/EventTurn.ts";
 import type { SaveEnd } from "../../js/classes/RunOneSave.ts";
 import type { MarkdownSource } from "../../js/classes/SaveMarkdownDocument.ts";
 import type { ViewInputAction, ViewInputName } from "../../js/viewKindTransitions.ts";
+import type { DrawingSide } from "../../js/drawingSide.ts";
 import type { Transition } from "../../js/stateTable.ts";
 import type BlockEditController from "../../js/classes/BlockEditController.ts";
 import type CodeFileDialog from "../../js/classes/CodeFileDialog.ts";
@@ -169,8 +170,8 @@ function viewInputsOf(view: { isInitialState?: () => boolean; isCodeViewActive?:
   };
 }
 
-/** Summary: The function shall add the methods that UIController calls for editing to an orchestrator mock, and return the same object, so that the test's spies stay valid. */
-export function withEditMethods<T extends object>(orchestrator: T): T {
+/** Summary: The function shall add the methods that UIController calls for editing to an drawing mock, and return the same object, so that the test's spies stay valid. */
+export function withEditMethods<T extends object>(drawing: T): T {
   let documentId: number | null = null;
   const defaults = {
     prepareDocument: vi.fn((body: string, id: number | null) => ({ documentId: id, body, model: null, nextBlockId: 1 })),
@@ -179,16 +180,22 @@ export function withEditMethods<T extends object>(orchestrator: T): T {
     }),
     getDocumentId: vi.fn(() => documentId),
     getBodyRevision: vi.fn(() => 0),
-    setModelChangedListener: vi.fn(),
+    setListener: vi.fn(),
     getBody: vi.fn(() => ""),
     getModel: vi.fn(() => null),
     canUndo: vi.fn(() => false),
     resetExternalImageConsent: vi.fn(),
     requestTheme: vi.fn(),
-    ...viewInputsOf(orchestrator as { isInitialState?: () => boolean; isCodeViewActive?: () => boolean }),
+    ...viewInputsOf(drawing as { isInitialState?: () => boolean; isCodeViewActive?: () => boolean }),
   };
-  for (const [key, value] of Object.entries(defaults)) if (!(key in orchestrator)) (orchestrator as Record<string, unknown>)[key] = value;
-  return orchestrator;
+  for (const [key, value] of Object.entries(defaults)) if (!(key in drawing)) (drawing as Record<string, unknown>)[key] = value;
+  return drawing;
+}
+
+/** Summary: The function shall make the drawing side of a mock with the methods of all parts: each part is that mock, so that a test spies in one place. */
+export function drawingSideOf(mock: object): DrawingSide {
+  const parts = ["theme", "body", "queue", "place", "diagrams", "rendering", "editing", "viewKind", "redrawing", "codeView", "images"];
+  return Object.fromEntries(parts.map((part) => [part, mock])) as unknown as DrawingSide;
 }
 
 /**

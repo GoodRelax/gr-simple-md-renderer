@@ -116,8 +116,8 @@ const textOf = (part: string | Uint8Array) => (typeof part === "string" ? part :
 
 /** Summary: The function shall save, and return which document the app holds, shows and writes, and into which file. */
 async function documentNow() {
-  const isCode = app.orchestrator.isCodeViewActive();
-  const text = isCode ? app.codeEdit.currentText() : app.orchestrator.getBody();
+  const isCode = app.drawing.viewKind.isCodeViewActive();
+  const text = isCode ? app.codeEdit.currentText() : app.drawing.body.getBody();
   const shown = isCode ? app.preview.querySelector("textarea")?.value ?? app.preview.textContent : app.preview.textContent; // Why: In the Markdown view a textarea is an open block only.
   access.writes.length = 0;
   await app.ui.requestSave();
@@ -203,9 +203,9 @@ const AFTER_THE_STEP: Break[] = [
   NOTE,
   ["#editor cannot be written", () => spy(app.ui.topEditor, "setText")()],
   ["the state cannot take the text", () => spy(app.state, "setMarkdownText")()],
-  ["the theme cannot be shown", () => spy(app.orchestrator.theme, "requestTheme")()],
+  ["the theme cannot be shown", () => spy(app.drawing.theme, "requestTheme")()],
   ["the reload mark cannot be set", () => spy(app.markdownRenderer, "setImageReloadMark")()],
-  ["the image consent cannot be reset", () => spy(app.orchestrator, "resetExternalImageConsent")()],
+  ["the image consent cannot be reset", () => spy(app.drawing.images, "resetExternalImageConsent")()],
   ["the unsaved mark cannot be shown", () => spy(app.ui.palette, "setUnsaved")()],
   ["the coloring of the code cannot stop", () => void Object.assign(app.sourceFileRenderer, { stopColoring: fail })],
 ];
@@ -226,7 +226,7 @@ describe("AT-UI-134 text typed in #editor waits there until the document has it,
   }
   const AFTER_THE_TEXT: Break[] = [
     ["the state cannot take the text", () => spy(app.state, "setMarkdownText")()],
-    ["the theme cannot be shown", () => spy(app.orchestrator.theme, "requestTheme")()],
+    ["the theme cannot be shown", () => spy(app.drawing.theme, "requestTheme")()],
     ["the coloring of the code cannot stop", () => void Object.assign(app.sourceFileRenderer, { stopColoring: fail })],
     ["the blocks cannot be drawn", () => spy(app.markdownRenderer, "renderBlocks")()],
   ];
@@ -294,7 +294,7 @@ const OPEN_TEXTS: OpenText[] = [
     name: "a gap",
     open: async () => {
       await openOldForEditing();
-      const [first, second] = (app.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
+      const [first, second] = (app.drawing.body.getModel() as MarkdownBlockModel).getBlocks();
       app.ui.blockEdit.dispatch("gapInsertRequested", { kind: "gap", afterBlockId: first.id, beforeBlockId: second.id } as BlockEditTarget);
     },
     element: openedElement(".md-block-editor"),
@@ -641,24 +641,24 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
   it.each([
     ["the edit mode cannot end", () => spy(app.ui.blockEdit._waitEvents, "post")()],
     ["#editor cannot be written", () => spy(app.ui.topEditor, "setText")()],
-    ["the theme cannot be shown", () => spy(app.orchestrator.theme, "requestTheme")()],
+    ["the theme cannot be shown", () => spy(app.drawing.theme, "requestTheme")()],
     ["the image consent cannot be reset", () => spy(app.markdownRenderer, "resetExternalImageConsent")()],
   ] as Break[])("AT-UI-133d should leave no document on the screen at [Clear] when %s", async (_name, breakIt) => {
     await openOldAndType();
     await openWithBreak(() => app.elements.clearBtn.click(), breakIt);
     expect(ignoredErrors).toBe(0); // Why: The console line replaces the error of the page.
     // Why: Clear hides the view by the class of the page and leaves its blocks there.
-    expect([app.documents.hasSession(), app.orchestrator.getBody(), app.orchestrator.isInitialState(), document.body.classList.contains("view-unrendered")]).toEqual([false, "", true, true]);
+    expect([app.documents.hasSession(), app.drawing.body.getBody(), app.drawing.viewKind.isInitialState(), document.body.classList.contains("view-unrendered")]).toEqual([false, "", true, true]);
   });
 
   it.each([
     ["the code cannot be drawn", () => void app.sourceFileRenderer.render.mockImplementationOnce(fail)],
-    ["the change of the view throws at once", () => spy(app.orchestrator, "renderCodeView")()],
+    ["the change of the view throws at once", () => spy(app.drawing.viewKind, "renderCodeView")()],
   ] as Break[])("AT-UI-133e should leave no document, and tell the user, at a drop of a code file when %s", async (_name, breakIt) => {
     await openOldAndType();
     const messages = await openWithBreak(TO_CODE.go, breakIt);
     expect(messages).toEqual([READ_ERROR]);
-    expect([app.documents.hasSession(), app.codeEdit.hasDocument(), app.orchestrator.isInitialState()]).toEqual([false, false, true]);
+    expect([app.documents.hasSession(), app.codeEdit.hasDocument(), app.drawing.viewKind.isInitialState()]).toEqual([false, false, true]);
   });
 
   it.each([
@@ -674,11 +674,11 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
     await settle();
     if (message.includes("safe")) expect(app.elements.editor.value).toBe(NEW);
     expect(log.mock.calls.filter(([line]) => String(line).startsWith("the start of "))).toEqual([[`${name} failed; document 0 is there:`, "Error"]]);
-    expect([app.documents.hasSession(), app.orchestrator.isInitialState(), told()]).toEqual([false, true, [message]]);
+    expect([app.documents.hasSession(), app.drawing.viewKind.isInitialState(), told()]).toEqual([false, true, [message]]);
     vi.mocked(MarkdownBlockModel.fromBody).mockRestore();
     go();
     await settle();
-    expect([app.documents.hasSession(), titlesIn(app.orchestrator.getBody())]).toEqual([true, titles]);
+    expect([app.documents.hasSession(), titlesIn(app.drawing.body.getBody())]).toEqual([true, titles]);
   });
 
   it("AT-UI-133k should keep the document and tell nothing at [Clear] when the theme of the system cannot be read", async () => {

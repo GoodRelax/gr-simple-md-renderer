@@ -192,7 +192,7 @@ describe("a press on a link of the document (INV-124)", () => {
     // Why: jsdom's Range has no boxes, and Find goes to a range.
     Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
     Range.prototype.getBoundingClientRect = () => new DOMRect();
-    const retarget = vi.spyOn(app.orchestrator.place, "retargetPendingAnchor");
+    const retarget = vi.spyOn(app.drawing.place, "retargetPendingAnchor");
     const idOf = (text: string) => app.block((b) => b.raw.startsWith(text)).block.id;
     press("a");
     app.index.show();
@@ -202,7 +202,7 @@ describe("a press on a link of the document (INV-124)", () => {
     app.searchEl.next.click();
     await settle();
     await vi.waitFor(() => expect(retarget.mock.calls.map(([id]) => [id])).toEqual([[idOf("## Far")], [idOf("## Far")], [idOf("NEEDLE")]]));
-    app.orchestrator.keepJump(document.body);
+    app.drawing.place.keepJump(document.body);
     expect(retarget).toHaveBeenCalledTimes(3);
     delete (Range.prototype as Partial<Range>).getClientRects;
     delete (Range.prototype as Partial<Range>).getBoundingClientRect;
@@ -240,11 +240,11 @@ describe("a press on a link of the document (INV-124)", () => {
   it("AT-LNK-10 should keep unsaved changes and edit mode, and ask nothing about leaving the page", async () => {
     await open("[x](b.md)\n\npara\n");
     app.ui.toggleEditPalette();
-    await app.orchestrator.replaceBody("[x](b.md)\n\nEDITED\n", 0);
+    await app.drawing.editing.replaceBody("[x](b.md)\n\nEDITED\n", 0);
     await settle();
     expect(document.title.startsWith(CONFIG.edit.titleUnsavedPrefix)).toBe(true);
     expect(press("a")).toBe(true);
-    expect(app.orchestrator.getBody()).toContain("EDITED");
+    expect(app.drawing.body.getBody()).toContain("EDITED");
     expect(document.title.startsWith(CONFIG.edit.titleUnsavedPrefix)).toBe(true);
     expect(app.ui.palette.isShown()).toBe(true);
     expect(window.confirm).not.toHaveBeenCalled();

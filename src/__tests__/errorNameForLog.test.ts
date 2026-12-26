@@ -11,7 +11,7 @@ import MarkedParser from "../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
-import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { createDrawingSide } from "../js/drawingSide.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { listFiles } from "./helpers/listFiles.ts";
 import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
@@ -150,7 +150,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
   });
 
   it("AT-ELN-15 CON-03 should name the step and the render generation it began in when a render step or a near draw fails", async () => {
-    const orchestrator = new RendererOrchestrator(
+    const drawing = createDrawingSide(
       new ApplicationState(),
       { setImageReloadMark: vi.fn(), lex: () => [], resetExternalImageConsent: vi.fn() } as unknown as MarkdownRenderer,
       { drawNearest: fail } as unknown as MermaidRenderer,
@@ -160,16 +160,16 @@ describe("AT-ELN a console line of an error names its step and the item it was a
       {} as SourceFileRenderer,
       new EventTurn(),
     );
-    expect(await linesOf(() => orchestrator.startEmptyDocument())).toEqual(["failed", "again failed"].map((end) => [`Drawing the document of render generation 1 ${end}:`, "RangeError"]));
-    expect(await linesOf(() => { orchestrator.runWaitingPlantUml(); return orchestrator.rendered(); })).toEqual([['Render step "waiting PlantUML" of render generation 1 failed:', "RangeError"]]);
+    expect(await linesOf(() => drawing.viewKind.startEmptyDocument())).toEqual(["failed", "again failed"].map((end) => [`Drawing the document of render generation 1 ${end}:`, "RangeError"]));
+    expect(await linesOf(() => { drawing.redrawing.runWaitingPlantUml(); return drawing.queue.rendered(); })).toEqual([['Render step "waiting PlantUML" of render generation 1 failed:', "RangeError"]]);
     vi.useFakeTimers();
-    expect(await linesOf(() => { orchestrator.drawNearDiagrams(); return vi.runAllTimersAsync(); })).toEqual([["Drawing the diagrams near the view of render generation 1 failed:", "RangeError"]]);
-    vi.spyOn(orchestrator.redrawing.mermaidRenderer, "drawNearest").mockImplementation(async () => {
-      orchestrator.viewKind._clearDocument();
+    expect(await linesOf(() => { drawing.diagrams.drawNearDiagrams(); return vi.runAllTimersAsync(); })).toEqual([["Drawing the diagrams near the view of render generation 1 failed:", "RangeError"]]);
+    vi.spyOn(drawing.redrawing.mermaidRenderer, "drawNearest").mockImplementation(async () => {
+      drawing.viewKind._clearDocument();
       await null;
       return fail();
     });
-    expect(await linesOf(() => { orchestrator.drawNearDiagrams(); return vi.runAllTimersAsync(); })).toEqual([["Drawing the diagrams near the view of render generation 1 failed:", "RangeError"]]);
+    expect(await linesOf(() => { drawing.diagrams.drawNearDiagrams(); return vi.runAllTimersAsync(); })).toEqual([["Drawing the diagrams near the view of render generation 1 failed:", "RangeError"]]);
     vi.useRealTimers();
   });
 });

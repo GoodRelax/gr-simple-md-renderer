@@ -85,7 +85,7 @@ describe("AT-HID-08 INV-101 (3): the toast at open, once; not on an edit or [Lig
     vi.mocked(showToast).mockClear();
     vi.mocked(showToast).mockImplementation(() => {});
     const id = app.block((b) => b.raw.startsWith("x")).block.id;
-    await app.orchestrator.commitBlock(id, `x${RLO}y${ZWSP}z`);
+    await app.drawing.editing.commitBlock(id, `x${RLO}y${ZWSP}z`);
     await settle();
     expect(toasts()).toEqual([]);
   });
@@ -104,7 +104,7 @@ describe("AT-HID-08 INV-101 (3): the toast at open, once; not on an edit or [Lig
     await start();
     let viewWhenToasted = null;
     vi.mocked(showToast).mockImplementation(() => {
-      viewWhenToasted = app.orchestrator.isCodeViewActive() && app.preview.querySelector("#codeViewBody") !== null;
+      viewWhenToasted = app.drawing.viewKind.isCodeViewActive() && app.preview.querySelector("#codeViewBody") !== null;
     });
     await drop(`const a = 1;${ZWSP}\n// x${RLO}y\n`, "a.js");
     expect(toasts()).toEqual([found(2)]);
@@ -138,14 +138,14 @@ describe("AT-HID-08 INV-101 (3): the toast at open, once; not on an edit or [Lig
 
   it("AT-HID-08 (INV-101 (3)) should show no toast for the first document when another one is opened while the first is drawn", async () => {
     await start();
-    const loadMarkdown = app.orchestrator.loadMarkdown.bind(app.orchestrator);
+    const loadMarkdown = app.drawing.viewKind.loadMarkdown.bind(app.drawing.viewKind);
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     // Why: The first drawing ends only when it is released.
-    vi.spyOn(app.orchestrator, "loadMarkdown").mockImplementationOnce((...args) => loadMarkdown(...args).then((r) => held.then(() => r)));
+    vi.spyOn(app.drawing.viewKind, "loadMarkdown").mockImplementationOnce((...args) => loadMarkdown(...args).then((r) => held.then(() => r)));
     document.dispatchEvent(dropEvent(new File([HIDDEN_MD], "hidden.md", { lastModified: 1000 })));
     await settle();
-    expect(app.orchestrator.loadMarkdown).toHaveBeenCalledTimes(1);
+    expect(app.drawing.viewKind.loadMarkdown).toHaveBeenCalledTimes(1);
     await drop("# Plain\n", "plain.md");
     release();
     await settle();
@@ -157,7 +157,7 @@ describe("AT-HID-08 INV-101 (3): the toast at open, once; not on an edit or [Lig
     await start();
     paste(`\ufeff# T\n\nplain\n`);
     await settle();
-    expect(app.orchestrator.getBody().charCodeAt(0)).toBe(0xfeff);
+    expect(app.drawing.body.getBody().charCodeAt(0)).toBe(0xfeff);
     expect(toasts()).toEqual([]);
     app.ui.opening.clearDocument();
     paste(`\ufeff# T\n\npl\ufeffain\n`);
@@ -198,7 +198,7 @@ describe("AT-HID-10 INV-101 (6): the open dialog and the unsaved question come f
     await drop("# Kept\n\nText.\n", "kept.md");
     keydown(document.body, "e"); // Why: The palette starts edit mode.
     const id = app.block((b) => b.raw.startsWith("Text")).block.id;
-    await app.orchestrator.commitBlock(id, "Changed.");
+    await app.drawing.editing.commitBlock(id, "Changed.");
     await settle();
     vi.mocked(window.confirm).mockReturnValue(false);
     await drop(HIDDEN_MD, "hidden.md");

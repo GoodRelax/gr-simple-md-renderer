@@ -18,7 +18,7 @@ import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type { OpenedDocument, ReloadTarget } from "./HoldMarkdownDocument.ts";
 import type { LoadedMarkdown } from "./DocumentSession.ts";
 import type EventTurn from "./EventTurn.ts";
-import type RendererOrchestrator from "./RendererOrchestrator.ts";
+import type { DrawingSide } from "../drawingSide.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
 import type TopEditor from "./TopEditor.ts";
 import type UnsavedMark from "./UnsavedMark.ts";
@@ -30,7 +30,7 @@ import type { CodeViewMeta } from "../renderingPorts.ts";
 type OpeningParts = {
   turn: EventTurn;
   documents: HoldMarkdownDocument;
-  orchestrator: RendererOrchestrator;
+  drawing: Pick<DrawingSide, "body" | "codeView" | "images" | "theme" | "viewKind">;
   state: ApplicationState;
   scrollEngine: SmoothScrollEngine;
   blockEdit: BlockEditController;
@@ -405,7 +405,7 @@ export default class DocumentOpening {
   async _reloadCode(opening: Opening) {
     const { fileHandle } = this.parts.codeEdit;
     this._beginReload(opening, fileHandle);
-    const isShown = this.parts.orchestrator.createCodeViewCheck();
+    const isShown = this.parts.drawing.viewKind.createCodeViewCheck();
     const reader = this.parts.codeEdit.createReloadReader();
     let text = null as string | null;
     let givenUpText = ""; // Summary: The variable shall hold the text of the document that the user agreed to lose, or that is saved.
@@ -443,7 +443,7 @@ export default class DocumentOpening {
     };
     let metadata;
     try {
-      metadata = await this.parts.orchestrator.reloadCodeView(fileHandle, readText, () => !opening.isReplaced && canReplace());
+      metadata = await this.parts.drawing.viewKind.reloadCodeView(fileHandle, readText, () => !opening.isReplaced && canReplace());
     } catch (error) {
       if (text !== null) showOldText();
       // Summary: A refusal shall get the alert of a drop, and any other error the toast that the file could not be read (N4).
@@ -504,9 +504,9 @@ export default class DocumentOpening {
       const show = async () =>
         this.change.runSteps(name, [
           () => this.parts.scrollEngine.destroy(),
-          () => this.parts.orchestrator.clear(),
+          () => this.parts.drawing.viewKind.clear(),
           () => this._writeTopEditor(""),
-          () => this.parts.orchestrator.requestTheme(theme),
+          () => this.parts.drawing.theme.requestTheme(theme),
           () => this.parts.chrome.showAffordance(),
           () => this.parts.chrome.setViewMode("unrendered"),
           () => this.parts.unsavedMark.askMark(),
@@ -523,7 +523,7 @@ export default class DocumentOpening {
    * @purity non-pure
    */
   _newMarkdown(opened: OpenedDocument) {
-    return { body: this.parts.orchestrator.prepareDocument(opened.session.getBaselineBodyText(), opened.session.documentId), opened };
+    return { body: this.parts.drawing.body.prepareDocument(opened.session.getBaselineBodyText(), opened.session.documentId), opened };
   }
 
   /**
@@ -618,7 +618,7 @@ export default class DocumentOpening {
       const show = () => {
         this.change.runSteps(name, [
           () => this.parts.documents.noteFile(), // Spec: INV-79.
-          () => this.parts.orchestrator.resetExternalImageConsent(), // Spec: INV-43.
+          () => this.parts.drawing.images.resetExternalImageConsent(), // Spec: INV-43.
         ]);
         return this._showOpenedBody(next.body.body, shownTheme);
       };
@@ -650,7 +650,7 @@ export default class DocumentOpening {
       /** @purity non-pure */
       const draw = () => {
         try {
-          drawing = this.parts.orchestrator.renderCodeView(file, text);
+          drawing = this.parts.drawing.viewKind.renderCodeView(file, text);
         } catch (error) {
           drawing = Promise.reject(error);
         }
@@ -659,7 +659,7 @@ export default class DocumentOpening {
         () => this.parts.codeEdit.noteFile(),
         () => this._writeTopEditor(""), // Why: The text of the Markdown document before must not stay in #editor behind the code view (test round bug RTC2-07).
         draw,
-        () => theme && this.parts.orchestrator.requestTheme(theme),
+        () => theme && this.parts.drawing.theme.requestTheme(theme),
         () => this.parts.unsavedMark.askMark(),
       ]);
       return drawing;
@@ -719,7 +719,7 @@ export default class DocumentOpening {
       }
     };
     this.change.runSteps(name, [
-      () => this.parts.chrome.setViewMode("code", this.parts.orchestrator.codeFileMeta() ?? undefined),
+      () => this.parts.chrome.setViewMode("code", this.parts.drawing.codeView.currentMeta() ?? undefined),
       () => this.parts.chrome.showKeyHint("code"),
       () => this._announceHiddenChars(this.parts.codeEdit.currentText()),
       drawText,
@@ -760,7 +760,7 @@ export default class DocumentOpening {
     let rendering: Promise<void> = Promise.resolve();
     /** @purity non-pure */
     const draw = () => {
-      rendering = this.parts.orchestrator.loadMarkdown(body, theme, { isReload });
+      rendering = this.parts.drawing.viewKind.loadMarkdown(body, theme, { isReload });
     };
     this.change.runSteps("the showing of a new document", [
       () => this._writeTopEditor(body),

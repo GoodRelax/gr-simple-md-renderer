@@ -80,7 +80,7 @@ describe("AT-UI-70 INV-47 a large body is not written into #editor on every comm
     const before = app.elements.editor.value;
     const write = vi.spyOn(app.elements.editor, "value", "set");
     commit("Hello", "Hello changed.");
-    expect(app.orchestrator.getBody()).toBe(COMMITTED);
+    expect(app.drawing.body.getBody()).toBe(COMMITTED);
     expect(write).not.toHaveBeenCalled();
     expect(app.elements.editor.value).toBe(before);
     expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
@@ -135,7 +135,7 @@ describe("AT-UI-70 INV-47 a large body is not written into #editor on every comm
     keydown(document.body, "Escape");
     await app.ui.renderWithTheme("light");
     await settle();
-    expect(app.orchestrator.getBody()).toBe(COMMITTED);
+    expect(app.drawing.body.getBody()).toBe(COMMITTED);
     expect(window.confirm).not.toHaveBeenCalled();
   });
 
@@ -155,13 +155,13 @@ describe("AT-UI-70 INV-47 a large body is not written into #editor on every comm
     commit("Hello", "Hello changed.");
     commit("Second", "Second changed.");
     app.ui.paletteCommands.runCommand("undo");
-    expect(app.orchestrator.getBody()).toBe(COMMITTED);
+    expect(app.drawing.body.getBody()).toBe(COMMITTED);
     expect(app.elements.editor.value).toBe(DOC);
     app.elements.editor.focus();
     expect(app.elements.editor.value).toBe(COMMITTED);
     app.elements.editor.blur();
     app.ui.paletteCommands.runCommand("insertMathBox");
-    const inserted = app.orchestrator.getBody();
+    const inserted = app.drawing.body.getBody();
     expect(inserted.length).toBeGreaterThan(COMMITTED.length);
     expect(app.elements.editor.value).toBe(COMMITTED);
     app.elements.editor.focus();
@@ -174,7 +174,7 @@ describe("AT-UI-70 INV-47 a large body is not written into #editor on every comm
     app.elements.editor.value = ""; // Why: A document that was empty before a large change leaves #editor empty, and no input event comes.
     await app.ui.renderWithTheme("light");
     expect(window.confirm).not.toHaveBeenCalled();
-    expect(app.orchestrator.getBody()).toBe(COMMITTED);
+    expect(app.drawing.body.getBody()).toBe(COMMITTED);
   });
 
   const NEXT = "# Next\n\nA document over the limit.\n";

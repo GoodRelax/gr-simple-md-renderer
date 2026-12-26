@@ -15,7 +15,7 @@ import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
-import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { createDrawingSide } from "../js/drawingSide.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import DocumentIndex from "../js/classes/DocumentIndex.ts";
 import { fakeDrawer } from "./helpers/fakeDrawer.ts";
@@ -34,7 +34,7 @@ function realStack() {
   marked.use(markedKatex({ throwOnError: false }));
   const mermaidLib = fakeDrawer();
   const markdownRenderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
-  const orchestrator = new RendererOrchestrator(
+  const drawing = createDrawingSide(
     new ApplicationState(),
     markdownRenderer,
     new MermaidRenderer(preview, mermaidLib),
@@ -44,7 +44,7 @@ function realStack() {
     { render: vi.fn(), reload: vi.fn(), destroy: vi.fn() } as unknown as SourceFileRenderer,
     new EventTurn(),
   );
-  return { preview, orchestrator };
+  return { preview, drawing };
 }
 
 // Spec: INV-77 (2).
@@ -80,7 +80,7 @@ describe.runIf(PERF)("AT-PERF-14 the Index on 1 MB (INV-77 (2); GRSMD_PERF=1 onl
   it("AT-PERF-14 should update the shown Index within 50 ms (median of 5) after a commit, and after an Undo, in 1 MB of headings, and only log the time of the first list", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     const stack = realStack();
-    await stack.orchestrator.loadMarkdown(makeOneMegabyteOfHeadings(), "light");
+    await stack.drawing.viewKind.loadMarkdown(makeOneMegabyteOfHeadings(), "light");
     const make = (tag: string) => document.createElement(tag);
     const els = { button: make("button"), panel: make("nav"), column: make("div"), preview: stack.preview };
     els.panel.hidden = true;
@@ -99,20 +99,19 @@ describe.runIf(PERF)("AT-PERF-14 the Index on 1 MB (INV-77 (2); GRSMD_PERF=1 onl
       apply();
       updates.push(performance.now() - start);
     };
-    const paras = (stack.orchestrator
-      .getModel() as MarkdownBlockModel)
+    const paras = (stack.drawing.body.getModel() as MarkdownBlockModel)
       .getBlocks()
       .filter((b) => b.type === "paragraph" && b.raw.length > 40);
     const commits = [];
     for (let i = 0; i < 5; i++) {
       const p = paras[Math.floor(((i + 1) * paras.length) / 6)];
-      await stack.orchestrator.commitBlock(p.id, `## Index ${i}\n\n${p.raw}`);
+      await stack.drawing.editing.commitBlock(p.id, `## Index ${i}\n\n${p.raw}`);
       await frame();
       commits.push(updates.pop());
     }
     const undos = [];
     for (let i = 0; i < 5; i++) {
-      await stack.orchestrator.undoLastCommit();
+      await stack.drawing.editing.undoLastCommit();
       await frame();
       undos.push(updates.pop());
     }

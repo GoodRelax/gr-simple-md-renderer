@@ -424,7 +424,7 @@ describe("UIController: the open checks of a dropped file (INV-18; owner rulings
     return alert;
   }
   const unchanged = () => {
-    expect([app.orchestrator.isCodeViewActive(), app.codeEdit.currentText()]).toEqual([true, "a\n"]);
+    expect([app.drawing.viewKind.isCodeViewActive(), app.codeEdit.currentText()]).toEqual([true, "a\n"]);
     expect(window.confirm).not.toHaveBeenCalled();
   };
 
@@ -486,9 +486,9 @@ describe("UIController: the open checks of a dropped file (INV-18; owner rulings
   it("AT-FT-12 (INV-18) should open .markdown in the Markdown preview, and LICENSE and .vue in the code view (.vue colored as XML) (AQ9)", async () => {
     const alert = await withCodeFile();
     await drop("# Notes\n", "notes.markdown");
-    expect([app.orchestrator.isCodeViewActive(), app.orchestrator.getBody()]).toEqual([false, "# Notes\n"]);
+    expect([app.drawing.viewKind.isCodeViewActive(), app.drawing.body.getBody()]).toEqual([false, "# Notes\n"]);
     await drop("MIT License\n", "LICENSE");
-    expect([app.orchestrator.isCodeViewActive(), app.codeEdit.currentText(), app.codeEdit.language()]).toEqual([true, "MIT License\n", "plaintext"]);
+    expect([app.drawing.viewKind.isCodeViewActive(), app.codeEdit.currentText(), app.codeEdit.language()]).toEqual([true, "MIT License\n", "plaintext"]);
     await drop("<template></template>\n", "a.vue");
     expect([app.codeEdit.currentText(), app.codeEdit.language()]).toEqual(["<template></template>\n", "xml"]);
     expect(alert).not.toHaveBeenCalled();

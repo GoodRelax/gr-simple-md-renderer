@@ -64,7 +64,7 @@ describe("the PDF of the palette (INV-116)", () => {
   it("AT-PDF-07 should take the typed text of an open block into the document at once, for the print", async () => {
     changeParagraph();
     const taken = app.ui.saving.takeEditsIn();
-    expect(app.orchestrator.getBody()).toContain("Changed text.");
+    expect(app.drawing.body.getBody()).toContain("Changed text.");
     expect(app.ui.blockEdit.isEditing()).toBe(false);
     expect(await taken).toBe(true);
   });
@@ -75,14 +75,14 @@ describe("the PDF of the palette (INV-116)", () => {
     app.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
     expect(await app.ui.saving.takeEditsIn()).toBe(false);
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(app.orchestrator.getBody()).toContain("Hello world.");
+    expect(app.drawing.body.getBody()).toContain("Hello world.");
   });
 
   it("AT-PDF-18 should take the typed text in after a wait too, where no turn of the queue runs", async () => {
     changeParagraph();
     const saving = new DocumentSaving(app.ui.saving.parts); // Why: app.ui runs each call in a turn (inTurn.ts), and the print does not.
     expect(await saving.takeEditsIn()).toBe(true);
-    expect(app.orchestrator.getBody()).toContain("Changed text.");
+    expect(app.drawing.body.getBody()).toContain("Changed text.");
     expect(app.ui.blockEdit.isEditing()).toBe(false);
   });
 
@@ -97,7 +97,7 @@ describe("the PDF of the palette (INV-116)", () => {
 
   it("AT-PDF-14 should refuse, with the typed text still open, when the block cannot be committed", async () => {
     changeParagraph();
-    vi.spyOn(app.orchestrator, "prepareBlock").mockImplementation(() => {
+    vi.spyOn(app.drawing.editing, "prepareBlock").mockImplementation(() => {
       throw new Error("no model");
     });
     await expect(app.ui.saving.takeEditsIn()).rejects.toThrow("no model");

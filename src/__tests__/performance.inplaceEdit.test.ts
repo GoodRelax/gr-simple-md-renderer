@@ -16,7 +16,7 @@ import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
-import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { createDrawingSide } from "../js/drawingSide.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import BlockDiff from "../js/classes/BlockDiff.ts";
@@ -42,7 +42,7 @@ function realStack() {
   marked.use(markedKatex({ throwOnError: false }));
   const mermaidLib = fakeDrawer();
   const markdownRenderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
-  const orchestrator = new RendererOrchestrator(
+  const drawing = createDrawingSide(
     new ApplicationState(),
     markdownRenderer,
     new MermaidRenderer(preview, mermaidLib),
@@ -52,7 +52,7 @@ function realStack() {
     { render: vi.fn(), reload: vi.fn(), destroy: vi.fn() } as unknown as SourceFileRenderer,
     new EventTurn(),
   );
-  return { preview, orchestrator, markdownRenderer, mermaidLib };
+  return { preview, drawing, markdownRenderer, mermaidLib };
 }
 
 describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", () => {
@@ -70,16 +70,15 @@ describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", ()
 
   it("(a) should run one sanitize, and no highlight, mermaid run or PlantUML dialog, when one paragraph of sample-data-2 changes", async () => {
     stack = realStack();
-    await stack.orchestrator.loadMarkdown(loadSampleLf("sample-data-2.md"), "light");
-    const para = (stack.orchestrator
-      .getModel() as MarkdownBlockModel)
+    await stack.drawing.viewKind.loadMarkdown(loadSampleLf("sample-data-2.md"), "light");
+    const para = (stack.drawing.body.getModel() as MarkdownBlockModel)
       .getBlocks()
       .find((b) => b.type === "paragraph" && b.raw.length > 40) as Readonly<MarkdownBlock>;
     const sanitize = vi.spyOn(stack.markdownRenderer.sanitizer, "sanitize");
     const highlight = vi.spyOn(hljs, "highlightElement");
     stack.mermaidLib.draw.mockClear();
     vi.mocked(window.confirm).mockClear();
-    await stack.orchestrator.commitBlock(para.id, para.raw.replace(/\w+/, "Changed"));
+    await stack.drawing.editing.commitBlock(para.id, para.raw.replace(/\w+/, "Changed"));
     expect(sanitize).toHaveBeenCalledTimes(1);
     expect(highlight).not.toHaveBeenCalled();
     expect(stack.mermaidLib.draw).not.toHaveBeenCalled();
@@ -93,19 +92,19 @@ describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", ()
       const getter = (Object.getOwnPropertyDescriptor(Element.prototype, name) ?? Object.getOwnPropertyDescriptor(Node.prototype, name))?.get as () => unknown;
       Object.defineProperty(stack.preview, name, { configurable: true, get: () => (reads.push(name), getter.call(stack.preview)) });
     }
-    await stack.orchestrator.loadMarkdown("# A\n\nOne $x$.\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\nThree.\n", "light");
-    const blocks = (stack.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
-    await stack.orchestrator.deleteBlocks(blocks[0].id, (blocks.at(-1) as Readonly<MarkdownBlock>).id);
+    await stack.drawing.viewKind.loadMarkdown("# A\n\nOne $x$.\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\nThree.\n", "light");
+    const blocks = (stack.drawing.body.getModel() as MarkdownBlockModel).getBlocks();
+    await stack.drawing.editing.deleteBlocks(blocks[0].id, (blocks.at(-1) as Readonly<MarkdownBlock>).id);
     expect(reads).toEqual([]);
     stack.preview.remove();
   });
 
   it("(a) should show the pending box and never ask or send when a PlantUML block is edited (INV-23)", async () => {
     stack = realStack();
-    await stack.orchestrator.loadMarkdown("Intro\n\n```plantuml\n@startuml\nA -> B\n@enduml\n```\n", "light");
+    await stack.drawing.viewKind.loadMarkdown("Intro\n\n```plantuml\n@startuml\nA -> B\n@enduml\n```\n", "light");
     vi.mocked(window.confirm).mockClear();
-    const puml = (stack.orchestrator.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.type === "code") as Readonly<MarkdownBlock>;
-    await stack.orchestrator.commitBlock(puml.id, "```plantuml\n@startuml\nA -> C\n@enduml\n```");
+    const puml = (stack.drawing.body.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.type === "code") as Readonly<MarkdownBlock>;
+    await stack.drawing.editing.commitBlock(puml.id, "```plantuml\n@startuml\nA -> C\n@enduml\n```");
     expect(window.confirm).not.toHaveBeenCalled();
     expect(stack.preview.querySelector(".plantuml-pending")).not.toBeNull();
     expect(stack.preview.innerHTML).not.toContain(CONFIG.plantuml.serverUrl);
@@ -113,7 +112,7 @@ describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", ()
 
   it("PRT-U25 should leave one 'grsmd-commit' measure (commit start to replaceBlocks) and no marks after a commit, and add none after an unchanged commit", async () => {
     stack = realStack();
-    await stack.orchestrator.loadMarkdown("Para one.\n\nPara two.\n", "light");
+    await stack.drawing.viewKind.loadMarkdown("Para one.\n\nPara two.\n", "light");
     performance.clearMarks();
     performance.clearMeasures();
     const order: string[] = [];
@@ -128,9 +127,9 @@ describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", ()
       replacedAt.push(performance.now());
       return replaced;
     });
-    const [a, b] = (stack.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
-    await stack.orchestrator.commitBlock(a.id, "Para one changed.");
-    await stack.orchestrator.commitBlock(b.id, "Para two changed.");
+    const [a, b] = (stack.drawing.body.getModel() as MarkdownBlockModel).getBlocks();
+    await stack.drawing.editing.commitBlock(a.id, "Para one changed.");
+    await stack.drawing.editing.commitBlock(b.id, "Para two changed.");
     const measures = performance.getEntriesByName("grsmd-commit", "measure");
     expect(order).toEqual(["replace(marks=1)", "replace(marks=1)"]);
     expect(measures).toHaveLength(1);
@@ -139,8 +138,8 @@ describe("AT-PERF-01 deterministic cost checks (always run; INV-51, INV-42)", ()
     expect(performance.getEntriesByName("grsmd-commit-start", "mark")).toHaveLength(0);
 
     const last = measures[0];
-    const current = (stack.orchestrator.getModel() as MarkdownBlockModel).getBlocks()[0];
-    await stack.orchestrator.commitBlock(current.id, current.raw);
+    const current = (stack.drawing.body.getModel() as MarkdownBlockModel).getBlocks()[0];
+    await stack.drawing.editing.commitBlock(current.id, current.raw);
     expect(performance.getEntriesByName("grsmd-commit", "measure")).toEqual([last]);
     expect(performance.getEntriesByName("grsmd-commit-start", "mark")).toHaveLength(0);
   });
@@ -208,16 +207,15 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
   it("AT-PERF-02 should take at most commitBudgetMs (median of 5) from a commit to the DOM swap in 1 MB (diagrams excluded)", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     const stack = realStack();
-    await stack.orchestrator.loadMarkdown(makeOneMegabyteDoc(), "light");
-    const paras = (stack.orchestrator
-      .getModel() as MarkdownBlockModel)
+    await stack.drawing.viewKind.loadMarkdown(makeOneMegabyteDoc(), "light");
+    const paras = (stack.drawing.body.getModel() as MarkdownBlockModel)
       .getBlocks()
       .filter((b) => b.type === "paragraph" && b.raw.length > 40);
     const times = [];
     for (let i = 0; i < 5; i++) {
       const p = paras[Math.floor(((i + 1) * paras.length) / 6)];
       const t0 = performance.now();
-      await stack.orchestrator.commitBlock(p.id, p.raw.replace(/\w+/, `Changed${i}`));
+      await stack.drawing.editing.commitBlock(p.id, p.raw.replace(/\w+/, `Changed${i}`));
       times.push(performance.now() - t0);
     }
     times.sort((a, b) => a - b);
@@ -241,17 +239,16 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
     const stack = realStack();
     const body = makeDocWithDuplicateDefs(58, 55);
     expect(body.length).toBeGreaterThan(1024 * 1024);
-    await stack.orchestrator.loadMarkdown(body, "light");
-    expect((stack.orchestrator.getModel() as MarkdownBlockModel).isWholeDocument).toBe(false);
-    const paras = (stack.orchestrator
-      .getModel() as MarkdownBlockModel)
+    await stack.drawing.viewKind.loadMarkdown(body, "light");
+    expect((stack.drawing.body.getModel() as MarkdownBlockModel).isWholeDocument).toBe(false);
+    const paras = (stack.drawing.body.getModel() as MarkdownBlockModel)
       .getBlocks()
       .filter((b) => b.type === "paragraph" && b.raw.length > 40);
     const times = [];
     for (let i = 0; i < 5; i++) {
       const p = paras[Math.floor(((i + 1) * paras.length) / 6)];
       const t0 = performance.now();
-      await stack.orchestrator.commitBlock(p.id, p.raw.replace(/\w+/, `Changed${i}`));
+      await stack.drawing.editing.commitBlock(p.id, p.raw.replace(/\w+/, `Changed${i}`));
       times.push(performance.now() - t0);
     }
     times.sort((a, b) => a - b);
@@ -265,17 +262,16 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
     const stack = realStack();
     const body = makeOneMegabyteTextDoc();
     const t0 = performance.now();
-    await stack.orchestrator.loadMarkdown(body, "light");
+    await stack.drawing.viewKind.loadMarkdown(body, "light");
     const full = performance.now() - t0;
-    const paras = (stack.orchestrator
-      .getModel() as MarkdownBlockModel)
+    const paras = (stack.drawing.body.getModel() as MarkdownBlockModel)
       .getBlocks()
       .filter((b) => b.type === "paragraph" && b.raw.length > 40);
     const times = [];
     for (let i = 0; i < 5; i++) {
       const p = paras[Math.floor(((i + 1) * paras.length) / 6)];
       const t1 = performance.now();
-      await stack.orchestrator.commitBlock(p.id, p.raw.replace(/\w+/, `Changed${i}`));
+      await stack.drawing.editing.commitBlock(p.id, p.raw.replace(/\w+/, `Changed${i}`));
       times.push(performance.now() - t1);
     }
     times.sort((a, b) => a - b);
@@ -289,10 +285,10 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
     const stack = realStack();
     // Why: The 1 MiB cut may end inside a code fence, which would swallow a definition at the end.
     const body = `[d]: https://example.com/x\n\n${makeOneMegabyteDoc()}`;
-    await stack.orchestrator.loadMarkdown(body, "light");
-    const def = (stack.orchestrator.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.type === "def") as Readonly<MarkdownBlock>;
+    await stack.drawing.viewKind.loadMarkdown(body, "light");
+    const def = (stack.drawing.body.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.type === "def") as Readonly<MarkdownBlock>;
     const t0 = performance.now();
-    await stack.orchestrator.commitBlock(def.id, "[d]: https://example.com/y");
+    await stack.drawing.editing.commitBlock(def.id, "[d]: https://example.com/y");
     console.log(`AT-PERF-04 definition edit (ms): ${(performance.now() - t0).toFixed(1)}`);
     stack.preview.remove();
   }, PERF_TIMEOUT_MS);
@@ -338,7 +334,7 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
     const s = await setupEdit(makeOneMegabyteDoc());
     const times = [];
     for (let i = 0; i < 5; i++) {
-      const paras = (s.orchestrator.getModel() as MarkdownBlockModel).getBlocks().filter((b) => b.type === "paragraph" && b.raw.includes("\n"));
+      const paras = (s.drawing.body.getModel() as MarkdownBlockModel).getBlocks().filter((b) => b.type === "paragraph" && b.raw.includes("\n"));
       const p = paras[Math.floor(((i + 1) * paras.length) / 6)];
       tap((s.markdownRenderer.getBlockElement(p.id) as HTMLElement).firstElementChild as HTMLElement);
       const ta = s.preview.querySelector("textarea.md-block-editor") as HTMLTextAreaElement;
@@ -414,7 +410,7 @@ describe.runIf(PERF)("AT-PERF-02..07, 09 and 10 timing (GRSMD_PERF=1 only)", () 
 });
 
 describe.runIf(PERF)("AT-PERF-11 the undo record on 1 MB (INV-48, GRSMD_PERF=1 only)", () => {
-  // Why: The heap is what the models of RendererOrchestrator's record keep after 30 commits, and a record must not keep a whole body: not through a block's raw, the leading blank lines or a link's text.
+  // Why: The heap is what the models of MarkdownBody's records keep after 30 commits, and a record must not keep a whole body: not through a block's raw, the leading blank lines or a link's text.
   const RECORD_BUDGET_MIB = 4;
   const MEMORY_TIMEOUT_MS = 120000;
   const variants = () => {
@@ -476,17 +472,17 @@ describe.runIf(PERF)("AT-PERF-12 / 13 a block range on 1 MB (INV-74, INV-51, INV
     const middle = [];
     const all = [];
     for (let i = 0; i < 5; i++) {
-      await stack.orchestrator.loadMarkdown(doc, "light");
-      let blocks = (stack.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
+      await stack.drawing.viewKind.loadMarkdown(doc, "light");
+      let blocks = (stack.drawing.body.getModel() as MarkdownBlockModel).getBlocks();
       const at = Math.floor(((i + 1) * blocks.length) / 7);
       let t0 = performance.now();
-      await stack.orchestrator.deleteBlocks(blocks[at].id, blocks[at + 99].id);
+      await stack.drawing.editing.deleteBlocks(blocks[at].id, blocks[at + 99].id);
       middle.push(performance.now() - t0);
-      blocks = (stack.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
+      blocks = (stack.drawing.body.getModel() as MarkdownBlockModel).getBlocks();
       t0 = performance.now();
-      await stack.orchestrator.deleteBlocks(blocks[0].id, blocks[blocks.length - 1].id);
+      await stack.drawing.editing.deleteBlocks(blocks[0].id, blocks[blocks.length - 1].id);
       all.push(performance.now() - t0);
-      expect((stack.orchestrator.getModel() as MarkdownBlockModel).getBlocks()).toEqual([]);
+      expect((stack.drawing.body.getModel() as MarkdownBlockModel).getBlocks()).toEqual([]);
     }
     middle.sort((a, b) => a - b);
     all.sort((a, b) => a - b);
@@ -507,7 +503,7 @@ describe.runIf(PERF)("AT-PERF-12 / 13 a block range on 1 MB (INV-74, INV-51, INV
       return process.memoryUsage().heapUsed;
     };
     const lexer = makeLexer();
-    // Why: RendererOrchestrator records 30 steps, and each of these deletes takes 20 blocks.
+    // Why: MarkdownBody records 30 steps, and each of these deletes takes 20 blocks.
     let model: MarkdownBlockModel | null = MarkdownBlockModel.fromBody(makeOneMegabyteDoc(), lexer, 1);
     const record = [];
     for (let i = 0; i < CONFIG.edit.undoMaxSteps; i++) {

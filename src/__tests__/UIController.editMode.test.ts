@@ -145,7 +145,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     app = await setupApp();
     app.elements.editBtn.click();
     await settle();
-    expect(app.orchestrator.isInitialState()).toBe(false);
+    expect(app.drawing.viewKind.isInitialState()).toBe(false);
     expect(app.ui.palette.isShown()).toBe(true);
     expect(app.blockEditor()).not.toBeNull();
     expect(document.activeElement).toBe(app.blockEditor());
@@ -198,7 +198,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     await settle();
     expect(app.ui.palette.isShown()).toBe(true);
     expect(document.activeElement).toBe(app.blockEditor());
-    expect(app.orchestrator.isInitialState()).toBe(false);
+    expect(app.drawing.viewKind.isInitialState()).toBe(false);
   });
 
   it.each(["touch"])("AT-UI-22 INV-31 should start no empty document on a %s double tap (0 ms, 0 px apart, then the browser's dblclick) in the initial state with an empty #editor (AQ3)", async (pointerType) => {
@@ -209,7 +209,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     }
     app.preview.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     await settle();
-    expect(app.orchestrator.isInitialState()).toBe(true);
+    expect(app.drawing.viewKind.isInitialState()).toBe(true);
     expect(app.ui.palette.isShown()).toBe(false);
   });
 
@@ -218,7 +218,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     app.elements.editor.value = "text";
     app.preview.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     await settle();
-    expect(app.orchestrator.isInitialState()).toBe(true);
+    expect(app.drawing.viewKind.isInitialState()).toBe(true);
     expect(app.ui.palette.isShown()).toBe(false);
   });
 });
@@ -361,7 +361,7 @@ describe("AT-UI-24 Esc (Ctrl+S: UIController.shortcuts.test.ts)", () => {
     const dispatch = vi.spyOn(app.ui.blockEdit, "dispatch");
     keydown(document.body, "Escape");
     expect(dispatch).not.toHaveBeenCalled();
-    expect(app.orchestrator.isInitialState()).toBe(true);
+    expect(app.drawing.viewKind.isInitialState()).toBe(true);
     document.dispatchEvent(dropEvent(new File(["x"], "a.py"), null));
     await settle();
     dispatch.mockClear();
@@ -374,7 +374,7 @@ describe("AT-UI-24 Esc (Ctrl+S: UIController.shortcuts.test.ts)", () => {
     const ta = openChanged();
     keydown(ta, "Escape");
     expect(app.blockEditor()).toBeNull();
-    expect(app.orchestrator.getBody()).toContain("Changed A.");
+    expect(app.drawing.body.getBody()).toContain("Changed A.");
     expect(app.ui.palette.isShown()).toBe(true);
   });
 });
@@ -388,9 +388,9 @@ describe("AT-UI-42 the editor stays open while the focus is on the body", () => 
     await withDocument();
     const ta = openChanged();
     ta.blur();
-    const rerender = vi.spyOn(app.orchestrator, "reRender");
+    const rerender = vi.spyOn(app.drawing.rendering, "reRender");
     act();
-    expect(app.orchestrator.getBody()).toContain("Changed A.");
+    expect(app.drawing.body.getBody()).toContain("Changed A.");
     expect(rerender).toHaveBeenCalled();
     expect(confirmSpy).not.toHaveBeenCalled();
     await settle();
@@ -401,7 +401,7 @@ describe("AT-UI-42 the editor stays open while the focus is on the body", () => 
     await withDocument();
     openChanged().blur();
     keydown(document.body, "e");
-    expect(app.orchestrator.getBody()).toContain("Changed A.");
+    expect(app.drawing.body.getBody()).toContain("Changed A.");
     expect(app.ui.palette.isShown()).toBe(false);
   });
 
@@ -410,7 +410,7 @@ describe("AT-UI-42 the editor stays open while the focus is on the body", () => 
     openChanged().blur();
     keydown(document.body, "Escape");
     expect(app.blockEditor()).toBeNull();
-    expect(app.orchestrator.getBody()).toContain("Changed A.");
+    expect(app.drawing.body.getBody()).toContain("Changed A.");
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
@@ -422,7 +422,7 @@ describe("AT-UI-42 the editor stays open while the focus is on the body", () => 
     await withDocument();
     const ta = openChanged();
     ta.blur();
-    const commit = vi.spyOn(app.orchestrator, "commitBlock");
+    const commit = vi.spyOn(app.drawing.editing, "commitBlock");
     confirmSpy.mockReturnValueOnce(false);
     await act();
     expect(confirmSpy).toHaveBeenCalledTimes(1);
@@ -450,8 +450,8 @@ describe("AT-UI-43 focus moving into #editor commits the open editor", () => {
   it("(a) should include XYZ after [Light]", async () => {
     await focusEditorAndType();
     await app.ui.renderWithTheme("light");
-    expect(app.orchestrator.getBody()).toContain("XYZ");
-    expect(app.orchestrator.getBody()).toContain("Changed A.");
+    expect(app.drawing.body.getBody()).toContain("XYZ");
+    expect(app.drawing.body.getBody()).toContain("Changed A.");
   });
 
   it.each([
@@ -474,7 +474,7 @@ describe("AT-UI-40 the palette stays directly under body", () => {
     pointer(document.body, "pointerdown");
     await settle();
     expect(app.paletteRoot().parentNode).toBe(document.body);
-    app.orchestrator.undoLastCommit();
+    app.drawing.editing.undoLastCommit();
     await settle();
     expect(app.paletteRoot().parentNode).toBe(document.body);
     await app.ui.renderWithTheme("dark");
@@ -501,7 +501,7 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     pointer(app.elements.editBtn, "pointerdown");
     app.elements.editBtn.click();
     expect(state()).toBe("browsingPreview");
-    expect(app.orchestrator.getBody()).toContain("Changed A.");
+    expect(app.drawing.body.getBody()).toContain("Changed A.");
   });
 
   it("AT-BSM-03c should go from browsingPreview to editingBlock on a double click on the empty initial preview", async () => {
@@ -517,7 +517,7 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     openChanged().blur();
     keydown(document.body, "Escape");
     expect(state()).toBe("editModeIdle");
-    expect(app.orchestrator.getBody()).toContain("Changed A.");
+    expect(app.drawing.body.getBody()).toContain("Changed A.");
     keydown(document.body, "Escape");
     expect(state()).toBe("browsingPreview");
   });
@@ -531,7 +531,7 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     await withDocument();
     const ta = openChanged();
     ta.blur();
-    const commit = vi.spyOn(app.orchestrator, "commitBlock");
+    const commit = vi.spyOn(app.drawing.editing, "commitBlock");
     await act();
     await settle();
     expect(commit).not.toHaveBeenCalled();
@@ -572,7 +572,7 @@ describe("AT-BSM stimuli from the UI (Q-d2)", () => {
     openChanged();
     app.elements.editor.focus();
     expect(state()).toBe("editModeIdle");
-    expect(app.orchestrator.getBody()).toContain("Changed A.");
+    expect(app.drawing.body.getBody()).toContain("Changed A.");
   });
 });
 

@@ -11,7 +11,8 @@ import MarkedParser from "../../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../../js/classes/PlantUMLRenderer.ts";
 import ScrollMemento from "../../js/classes/ScrollMemento.ts";
-import RendererOrchestrator from "../../js/classes/RendererOrchestrator.ts";
+import { createDrawingSide } from "../../js/drawingSide.ts";
+import type { DrawingSide } from "../../js/drawingSide.ts";
 import ApplicationState from "../../js/classes/ApplicationState.ts";
 import BlockEditController from "../../js/classes/BlockEditController.ts";
 import EditPalette from "../../js/classes/EditPalette.ts";
@@ -63,7 +64,7 @@ type SpellHost = ConstructorParameters<typeof SpellPanel>[3];
  */
 export interface TestApp {
   ui: UIController;
-  orchestrator: RendererOrchestrator;
+  drawing: DrawingSide;
   markdownRenderer: MarkdownRenderer;
   state: ApplicationState;
   elements: TestUiElements;
@@ -172,7 +173,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   };
   const state = new ApplicationState();
   const turn = new EventTurn();
-  const orchestrator = new RendererOrchestrator(
+  const drawing = createDrawingSide(
     state,
     markdownRenderer,
     new MermaidRenderer(preview, mermaidLib),
@@ -182,7 +183,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     sourceFileRenderer as unknown as SourceFileRenderer,
     turn,
   );
-  scrollMemento.setJumpListener((target, blockTop) => orchestrator.keepJump(target, blockTop));
+  scrollMemento.setJumpListener((target, blockTop) => drawing.place.keepJump(target, blockTop));
   const scrollEngine = { startScroll: vi.fn(), stopScroll: vi.fn(), destroy: vi.fn() };
   const fileAccess = (fakeAccess ?? new LocalFileAccess(window)) as LocalFileAccess;
   const oneSave = new RunOneSave();
@@ -246,7 +247,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   }
   const { result, dispose } = trackGlobalListeners(
     () =>
-      new UIController(orchestrator, state, elements, scrollEngine as unknown as SmoothScrollEngine, {
+      new UIController(drawing, state, elements, scrollEngine as unknown as SmoothScrollEngine, {
         turn,
         documents,
         saveMarkdownDocument,
@@ -264,11 +265,11 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
                   searchEl as FindElements,
                   scrollMemento,
                   {
-                    getModel: () => orchestrator.getModel(),
-                    getBody: () => orchestrator.getBody(),
+                    getModel: () => drawing.body.getModel(),
+                    getBody: () => drawing.body.getBody(),
                     blockElement: (id) => markdownRenderer.getBlockElement(id),
-                    replaceBody: (body, offset, newOffset) => orchestrator.replaceBody(body, offset, newOffset),
-                    offsetsToHold: (offset) => orchestrator.offsetsToHold(offset),
+                    replaceBody: (body, offset, newOffset) => drawing.editing.replaceBody(body, offset, newOffset),
+                    offsetsToHold: (offset) => drawing.place.offsetsToHold(offset),
                   },
                   host,
                   CONFIG.messages.find,
@@ -284,10 +285,10 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
                   spellEl,
                   scrollMemento,
                   {
-                    getModel: () => orchestrator.getModel(),
-                    getBody: () => orchestrator.getBody(),
+                    getModel: () => drawing.body.getModel(),
+                    getBody: () => drawing.body.getBody(),
                     blockElement: (id) => markdownRenderer.getBlockElement(id),
-                    replaceBody: (body, offset) => orchestrator.replaceBody(body, offset),
+                    replaceBody: (body, offset) => drawing.editing.replaceBody(body, offset),
                   },
                   host,
                   CONFIG.messages.spell,
@@ -307,18 +308,18 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
           ? { createCodeCommands: (host: ConstructorParameters<typeof CodeCommandPalette>[1]) => new CodeCommandPalette({ button: commandsBtn, box: commandsBox }, host, CONFIG.messages.codeCommands, { isApple }) }
           : {}),
         createPalette: (host: ConstructorParameters<typeof EditPalette>[0]) => new EditPalette(host, { isApple }),
-        createBlockEdit: (host: ConstructorParameters<typeof BlockEditController>[4]) => new BlockEditController(preview, orchestrator, markdownRenderer, scrollMemento, host),
+        createBlockEdit: (host: ConstructorParameters<typeof BlockEditController>[4]) => new BlockEditController(preview, drawing, markdownRenderer, scrollMemento, host),
       }),
   );
   const ui = inTurn(result, turn, ["palette", "blockEdit", "topEditor", "codeEdit", "documentFind", "spellPanel", "unsavedMark", "paletteCommands", "saving", "opening"]);
-  const app = { ui, orchestrator, markdownRenderer, state, elements, preview, sourceFileRenderer, scrollEngine, fileAccess, documents, saveMarkdownDocument, mermaidLib, codeEdit: ui.codeEdit, commandsBtn, commandsBox } as unknown as TestApp;
+  const app = { ui, drawing, markdownRenderer, state, elements, preview, sourceFileRenderer, scrollEngine, fileAccess, documents, saveMarkdownDocument, mermaidLib, codeEdit: ui.codeEdit, commandsBtn, commandsBox } as unknown as TestApp;
   if (documentIndex) Object.assign(app, { index: documentIndex, indexBtn: documentIndex.button, indexPanel: documentIndex.panel });
   if (searchEl) Object.assign(app, { search: ui.documentFind, searchEl });
   if (spelling) Object.assign(app, { spellEl });
   app.paletteRoot = () => document.body.querySelector(":scope > div.edit-palette") as HTMLElement;
   app.blockEditor = () => preview.querySelector(".md-block-editing > textarea.md-block-editor") as HTMLTextAreaElement;
   app.block = (pred) => {
-    const block = (orchestrator.getModel() as MarkdownBlockModel).getBlocks().find(pred);
+    const block = (drawing.body.getModel() as MarkdownBlockModel).getBlocks().find(pred);
     return { block, el: block ? markdownRenderer.getBlockElement(block.id) : null } as ShownBlock;
   };
   app.teardown = () => {

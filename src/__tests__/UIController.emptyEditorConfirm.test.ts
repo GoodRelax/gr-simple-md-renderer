@@ -72,8 +72,8 @@ function showPalette() {
  */
 function snapshot() {
   return {
-    body: app.orchestrator.getBody(),
-    canUndo: app.orchestrator.canUndo(),
+    body: app.drawing.body.getBody(),
+    canUndo: app.drawing.body.canUndo(),
     saveState: app.ui.documents.currentSaveOperationState,
     session: app.ui.documents.session,
   };
@@ -143,7 +143,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
       await run();
       await settle();
       expect(confirmCalls()).toHaveLength(1);
-      expect(app.orchestrator.getBody()).not.toBe("");
+      expect(app.drawing.body.getBody()).not.toBe("");
     });
 
     it("should go on as before at OK, and make the document the empty #editor", async () => {
@@ -153,7 +153,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
       await run();
       await settle();
       expect(confirmCalls()).toHaveLength(1);
-      expect(app.orchestrator.getBody()).toBe("");
+      expect(app.drawing.body.getBody()).toBe("");
       expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     });
   });
@@ -189,7 +189,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
     keydown(document.body, "l");
     await settle();
     expect(confirmCalls()).toHaveLength(0);
-    expect(app.orchestrator.getBody()).toBe("x");
+    expect(app.drawing.body.getBody()).toBe("x");
   });
 
   it("should not ask at Save with no unrendered #editor change (#editor is not taken in)", async () => {
@@ -208,7 +208,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
     typeInEditor("");
     await app.ui.requestSave();
     expect(confirmCalls()).toHaveLength(0);
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
     permission.resolve("granted");
     await saving;
   });
@@ -223,7 +223,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
     tap(app.block((b) => b.type === "heading").el.firstElementChild as HTMLElement);
     keydown(document.body, "Escape");
     await settle();
-    const body = app.orchestrator.getBody();
+    const body = app.drawing.body.getBody();
     expect(body).toContain("Changed.");
     typeInEditor("");
     confirmSpy.mockReturnValue(false);

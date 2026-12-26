@@ -115,7 +115,7 @@ function typeInBlock() {
   app.blockEditor().dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-const shownState = () => ({ body: app.orchestrator.getBody(), name: app.documents.fileName(), html: app.preview.innerHTML });
+const shownState = () => ({ body: app.drawing.body.getBody(), name: app.documents.fileName(), html: app.preview.innerHTML });
 
 describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and a save never destroys its text (INV-89 (10), INV-44)", () => {
   it("AT-UI-144a should ask in the dialog of code files, without the line endings, and open the file in the encoding that is chosen", async () => {
@@ -123,8 +123,8 @@ describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and
     await open("old.md", encode(TEXT, "shift_jis"));
     expect(askOpen).toHaveBeenCalledTimes(1);
     expect(askOpen.mock.calls[0][0]).toMatchObject({ fileName: "old.md", asksLineEnding: false, decoded: { encoding: "shift_jis", valid: false } });
-    expect(app.orchestrator.getBody()).toBe(BODY);
-    expect(app.documents.isBodyChanged(app.orchestrator.getBody())).toBe(false);
+    expect(app.drawing.body.getBody()).toBe(BODY);
+    expect(app.documents.isBodyChanged(app.drawing.body.getBody())).toBe(false);
   });
 
   it("AT-UI-144b (INV-111) should write the text in UTF-8 with its line endings at the first Save, ask nothing, and say so once", async () => {
@@ -139,14 +139,14 @@ describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and
   it("AT-UI-144c should open the file in the encoding that the user chose, also when it is not the guessed one", async () => {
     askOpen.mockResolvedValue(answer("euc-jp"));
     await open("old.md", encode(`${A}\n`, "shift_jis"));
-    expect(app.orchestrator.getBody()).toBe(new TextDecoder("euc-jp").decode(encode(`${A}\n`, "shift_jis")));
+    expect(app.drawing.body.getBody()).toBe(new TextDecoder("euc-jp").decode(encode(`${A}\n`, "shift_jis")));
   });
 
   it("AT-UI-144d should ask for a file with one broken byte, and change only that byte when the user chooses UTF-8", async () => {
     askOpen.mockResolvedValue(answer("utf-8"));
     await open("old.md", oneBrokenByte(`# ${A}\n\nx@y ${KAN}\n`));
     expect(askOpen).toHaveBeenCalledTimes(1);
-    expect(app.orchestrator.getBody()).toBe(`# ${A}\n\nx\uFFFDy ${KAN}\n`);
+    expect(app.drawing.body.getBody()).toBe(`# ${A}\n\nx\uFFFDy ${KAN}\n`);
   });
 
   it.each(["utf-16le", "utf-16be"])("AT-UI-144e should ask for a file in %s with a BOM, and save it in UTF-8 with no BOM", async (encoding) => {
@@ -191,7 +191,7 @@ describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and
     askOpen.mockResolvedValue(answer("shift_jis"));
     app.elements.reloadBtn.click();
     await settle();
-    expect(app.orchestrator.getBody()).toBe(`# New ${KAN}\n`);
+    expect(app.drawing.body.getBody()).toBe(`# New ${KAN}\n`);
     expect((await save()).toasts).toEqual([CONFIG.messages.edit.saved("old.md"), UTF8_NOTICE]);
   });
 
@@ -203,7 +203,7 @@ describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and
       handle.state.content = [bytes];
       app.elements.reloadBtn.click();
       await settle();
-      return [app.orchestrator.getBody(), askOpen.mock.calls.length];
+      return [app.drawing.body.getBody(), askOpen.mock.calls.length];
     };
     expect(await reload(encode(`# New ${KAN}\n`, "shift_jis"))).toEqual([`# New ${KAN}\n`, 0]);
     expect(await reload(encode(`# New ${KAN}\n`, "utf-16le", true))).toEqual([`# New ${KAN}\n`, 1]);
@@ -230,7 +230,7 @@ describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and
     app.elements.reloadBtn.click();
     await settle();
     expect(askOpen).toHaveBeenCalledTimes(1);
-    expect(app.orchestrator.getBody()).toBe(`${text}y\n`);
+    expect(app.drawing.body.getBody()).toBe(`${text}y\n`);
   });
 
   it("AT-UI-144r (INV-89 (10-j)) should ask nothing at a Reload of a UTF-16 file whose BOM names the encoding it was read in", async () => {
@@ -240,7 +240,7 @@ describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and
     app.elements.reloadBtn.click();
     await settle();
     expect(askOpen).toHaveBeenCalledTimes(1);
-    expect(app.orchestrator.getBody()).toBe(`# New ${KAN}\n`);
+    expect(app.drawing.body.getBody()).toBe(`# New ${KAN}\n`);
   });
 
   it.each([
@@ -254,7 +254,7 @@ describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and
     handle.state.content = [now];
     app.elements.reloadBtn.click();
     await settle();
-    expect([askOpen.mock.calls.length, app.orchestrator.getBody()]).toEqual([asked, body]);
+    expect([askOpen.mock.calls.length, app.drawing.body.getBody()]).toEqual([asked, body]);
   });
 
   it("AT-UI-144i (INV-21) should keep the other document when it came while the dialog of a Reload was open", async () => {
@@ -267,7 +267,7 @@ describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and
     await open("other.md", utf8("# Other\n"));
     asked.resolve(answer("shift_jis"));
     await settle();
-    expect([app.documents.fileName(), app.orchestrator.getBody()]).toEqual(["other.md", "# Other\n"]);
+    expect([app.documents.fileName(), app.drawing.body.getBody()]).toEqual(["other.md", "# Other\n"]);
   });
 
   it("AT-UI-144t (INV-21, INV-89 (10-j)) should ask nothing at a Reload, and tell that it stopped, when another document came while the file was read", async () => {
@@ -284,7 +284,7 @@ describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and
     await settle();
     expect(askOpen).not.toHaveBeenCalled();
     expect(vi.mocked(showToast).mock.calls.map(([message]) => message)).toEqual([CONFIG.messages.edit.reloadCanceled]);
-    expect([app.documents.fileName(), app.orchestrator.getBody()]).toEqual(["other.md", "# Other\n"]);
+    expect([app.documents.fileName(), app.drawing.body.getBody()]).toEqual(["other.md", "# Other\n"]);
   });
 
   it("AT-UI-144j (INV-81, INV-105) should ask the same for a file that came before the core ran or from the launcher", async () => {
@@ -293,7 +293,7 @@ describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and
     await app.ui.receiveEarlyInput({ kind: "drop", file, handlePromise: null, launchPath: "C:\\docs\\old.md" });
     await settle();
     expect(askOpen).toHaveBeenCalledTimes(1);
-    expect(app.orchestrator.getBody()).toBe(BODY);
+    expect(app.drawing.body.getBody()).toBe(BODY);
   });
 
   it("AT-UI-144k (INV-18 (5)) should refuse a text that holds U+0000 in the encoding that is chosen, and change nothing", async () => {
@@ -312,7 +312,7 @@ describe("AT-UI-144 a Markdown file that is not UTF-8 asks for its encoding, and
     expect(closeOpen).not.toHaveBeenCalled();
     await open("other.md", utf8("# Other\n"));
     expect(closeOpen).toHaveBeenCalledTimes(1);
-    expect(app.orchestrator.getBody()).toBe("# Other\n");
+    expect(app.drawing.body.getBody()).toBe("# Other\n");
   });
 
   it.each([

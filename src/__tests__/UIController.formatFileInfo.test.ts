@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
-import type RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { drawingSideOf } from "./helpers/uiMocks.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
@@ -39,7 +39,7 @@ describe("AT-UI-72 ViewModeChrome._formatFileInfo (FS-03)", () => {
   }
 
   function createController() {
-    const mockOrchestrator = {
+    const mockDrawing = {
       isCodeViewActive: vi.fn().mockReturnValue(false),
       isInitialState: vi.fn().mockReturnValue(true),
       reRender: vi.fn(),
@@ -76,7 +76,7 @@ describe("AT-UI-72 ViewModeChrome._formatFileInfo (FS-03)", () => {
       stopScroll: vi.fn(),
       destroy: vi.fn(),
     };
-    return new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements as unknown as UIElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices());
+    return new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements as unknown as UIElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices());
   }
 
   it("should return an empty string when metadata is null", () => {

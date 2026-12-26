@@ -9,7 +9,7 @@ import EventDispatcher from "./EventDispatcher.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { Press } from "./EventTurn.ts";
-import type RendererOrchestrator from "./RendererOrchestrator.ts";
+import type { DrawingSide } from "../drawingSide.ts";
 import { placeAfterChange } from "../textChanges.ts";
 import { isHistoryInput } from "../keyInput.ts";
 
@@ -138,7 +138,7 @@ function appendByBrowser(field: HTMLTextAreaElement, text: string): boolean {
  */
 export default class TopEditor {
   declare editor: HTMLTextAreaElement;
-  declare orchestrator: RendererOrchestrator;
+  declare drawing: Pick<DrawingSide, "body" | "images" | "rendering" | "viewKind">;
   declare state: ApplicationState;
   declare host: TopEditorHost;
   declare _events: EventDispatcher<TopEditorEvent, { isLargeBody: boolean }>;
@@ -151,15 +151,15 @@ export default class TopEditor {
    * @param editor - #editor
    * @purity non-pure
    */
-  constructor(editor: HTMLTextAreaElement, orchestrator: RendererOrchestrator, state: ApplicationState, host: TopEditorHost) {
+  constructor(editor: HTMLTextAreaElement, drawing: Pick<DrawingSide, "body" | "images" | "rendering" | "viewKind">, state: ApplicationState, host: TopEditorHost) {
     this.editor = editor;
-    this.orchestrator = orchestrator;
+    this.drawing = drawing;
     this.state = state;
     this.host = host;
     this._events = new EventDispatcher(host.turn, (event: TopEditorEvent, input: { isLargeBody: boolean } | null) => this._step(event, input?.isLargeBody ?? false));
     this._currentTopEditorState = RENDERED; // Why: At the start nobody but the user has written into #editor, so its undo history fits its text.
     this._textDocumentId = null; // Summary: The field shall hold the id of the document whose text was written into #editor last, or null for none (INV-55 (6)).
-    this._textRevision = orchestrator.getBodyRevision(); // Summary: The field shall hold the revision of the body that #editor was the same as last (INV-45 (8)).
+    this._textRevision = drawing.body.getBodyRevision(); // Summary: The field shall hold the revision of the body that #editor was the same as last (INV-45 (8)).
     this._isInputUnheard = false; // Summary: The field shall be true from an input into #editor until the state machine has heard of it (INV-45 (9)).
   }
 
@@ -181,7 +181,7 @@ export default class TopEditor {
    * @purity semi-pure-mutable
    */
   hasUnopenedText(): boolean {
-    return this.orchestrator.isInitialState() && this.text().trim() !== "";
+    return this.drawing.viewKind.isInitialState() && this.text().trim() !== "";
   }
 
   /**
@@ -190,7 +190,7 @@ export default class TopEditor {
    * @purity semi-pure-mutable
    */
   text(): string {
-    return this._currentTopEditorState === BEHIND || this._isOlderThanBody() ? this.orchestrator.getBody() : this.editor.value;
+    return this._currentTopEditorState === BEHIND || this._isOlderThanBody() ? this.drawing.body.getBody() : this.editor.value;
   }
 
   /**
@@ -201,7 +201,7 @@ export default class TopEditor {
    */
   _isOlderThanBody(): boolean {
     if (this._currentTopEditorState === BEHIND || UNRENDERED_STATES.has(this._currentTopEditorState)) return false;
-    return this._textRevision !== this.orchestrator.getBodyRevision();
+    return this._textRevision !== this.drawing.body.getBodyRevision();
   }
 
   // Section: non-pure
@@ -249,7 +249,7 @@ export default class TopEditor {
       // Spec: 5.7 (5), 11-c.
       // Summary: An input that could not be stopped (a script, an IME in some browsers) shall go back out of #editor while an editor or a cell is open whose commit fails, and the focus goes back there.
       // Why: The two texts cannot both go into the document, and the open one is not in it yet; what was put into #editor goes at once, so the user sees it.
-      this.host.offerBlockEdit("inputBesideEditCame", { accept: () => this.setText(this.orchestrator.getBody()) });
+      this.host.offerBlockEdit("inputBesideEditCame", { accept: () => this.setText(this.drawing.body.getBody()) });
       this.host.refreshDirtyMark();
     };
     this.editor.addEventListener("input", this.host.turn.entry(take, () => this._keepUnheardInput()));
@@ -315,24 +315,24 @@ export default class TopEditor {
     // Why: Without a change of the user the body is the text; #editor can be behind it when a commit threw before it followed.
     const isTextTaken = this.isChangedSinceRender();
     const isTextOfBody = isTextTaken || !this._isOlderThanBody();
-    const before = this.orchestrator.getBody();
+    const before = this.drawing.body.getBody();
     const body = normalizeLineEndings(isTextTaken ? this.text() : before);
     const isOtherText = isTextTaken && MarkdownTextOps.isMostlyReplaced(before, body);
-    this.orchestrator.takeDocument(this.orchestrator.prepareDocument(body, this.orchestrator.getDocumentId()));
-    if (isTextOfBody) this._textRevision = this.orchestrator.getBodyRevision();
+    this.drawing.body.takeDocument(this.drawing.body.prepareDocument(body, this.drawing.body.getDocumentId()));
+    if (isTextOfBody) this._textRevision = this.drawing.body.getBodyRevision();
     this._isInputUnheard = false;
     let rendering: Promise<void> = Promise.resolve();
     const errors = attemptEach([
-      () => isOtherText && this.orchestrator.resetExternalImageConsent(), // Spec: INV-43 (6).
+      () => isOtherText && this.drawing.images.resetExternalImageConsent(), // Spec: INV-43 (6).
       () => this.state.setMarkdownText(body),
       () => this._events.post("textRendered"),
       /** @purity non-pure */
       () => {
-        rendering = this.orchestrator.reRender(theme);
+        rendering = this.drawing.rendering.reRender(theme);
       },
       () => this.host.refreshDirtyMark(),
     ]);
-    const documentId = this.orchestrator.getDocumentId() ?? 0;
+    const documentId = this.drawing.body.getDocumentId() ?? 0;
     for (const error of [...late, ...errors]) console.error(`A step of taking in the text of #editor, document ${documentId}, failed:`, errorNameForLog(error));
     return rendering;
   }
@@ -401,10 +401,10 @@ export default class TopEditor {
    */
   confirmIntoDocument(): boolean {
     const isEditorBlank = this.text().trim() === "";
-    const isDocumentBlank = this.orchestrator.getBody().trim() === "";
+    const isDocumentBlank = this.drawing.body.getBody().trim() === "";
     if (!isEditorBlank || isDocumentBlank) return true;
     if (window.confirm(CONFIG.messages.edit.emptyEditorConfirm)) return true;
-    this.setText(this.orchestrator.getBody());
+    this.setText(this.drawing.body.getBody());
     this.host.refreshDirtyMark();
     return false;
   }
@@ -421,7 +421,7 @@ export default class TopEditor {
     this._currentTopEditorState = next.to;
     if (event === "textTyped" || event === "historyApplied") this._isInputUnheard = false;
     const run: Record<string, () => void> = {
-      writeBody: () => this._write(this.orchestrator.getBody()),
+      writeBody: () => this._write(this.drawing.body.getBody()),
       sendTopEditorChanged: () => this.host.dispatchBlockEdit("topEditorChanged"),
       sendTopEditorMatched: () => this.host.dispatchBlockEdit("topEditorMatched"),
     };
@@ -437,8 +437,8 @@ export default class TopEditor {
   _write(text: string) {
     try {
       this.editor.value = text;
-      this._textDocumentId = this.orchestrator.getDocumentId();
-      this._textRevision = this.orchestrator.getBodyRevision();
+      this._textDocumentId = this.drawing.body.getDocumentId();
+      this._textRevision = this.drawing.body.getBodyRevision();
       this._isInputUnheard = false;
     } catch (error) {
       this.stayBehind();
@@ -453,7 +453,7 @@ export default class TopEditor {
    */
   _keepUnheardInput() {
     if (this.host.isEditOpen()) {
-      this.setText(this.orchestrator.getBody());
+      this.setText(this.drawing.body.getBody());
       return;
     }
     if (!this._isInputUnheard) return;
@@ -554,8 +554,8 @@ export default class TopEditor {
    * @returns true when there was such a text
    */
   _dropOldText(): boolean {
-    if (isTextOfDocument("#editor", this._textDocumentId, this.orchestrator.getDocumentId())) return false;
-    this.setText(this.orchestrator.getBody());
+    if (isTextOfDocument("#editor", this._textDocumentId, this.drawing.body.getDocumentId())) return false;
+    this.setText(this.drawing.body.getBody());
     return true;
   }
 
@@ -568,7 +568,7 @@ export default class TopEditor {
    */
   _catchUpWithBody(): boolean {
     if (!this._isOlderThanBody()) return false;
-    this.setText(this.orchestrator.getBody());
+    this.setText(this.drawing.body.getBody());
     return true;
   }
 

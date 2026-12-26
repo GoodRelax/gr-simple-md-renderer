@@ -20,7 +20,7 @@ import type { InlineLink, InlineOp } from "./InlineRuns.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { Press, WorkFailed } from "./EventTurn.ts";
-import type RendererOrchestrator from "./RendererOrchestrator.ts";
+import type { DrawingSide } from "../drawingSide.ts";
 import type { CapturedAnchor } from "./KeepReadingPlace.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
@@ -467,7 +467,7 @@ const waitTransitions = (...cells: (TableEntry | null)[]) => row(WAIT_STATES, ce
 /**
  * Spec: 11-k, INV-52, INV-31.
  * Why: What opens after an insert or in a new empty document is on the page only after the render, and only the latest of them opens.
- * Why: No event stands for a failed render, because the render queue of RendererOrchestrator settles all the same (INV-121).
+ * Why: No event stands for a failed render, because RenderQueue settles all the same (INV-121).
  */
 export const renderWaitStateMachine: Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>> = Object.freeze({
   insertRenderStarted: waitTransitions(
@@ -540,14 +540,14 @@ function linkAddressOf(control: Element): string | null {
  */
 export default class BlockEditController {
   declare preview: HTMLElement;
-  declare orchestrator: RendererOrchestrator;
+  declare drawing: Pick<DrawingSide, "body" | "editing" | "place" | "rendering" | "viewKind">;
   declare blockLocator: MarkdownRenderer;
   declare scrollMemento: ScrollMemento;
   declare host: BlockEditHost;
   declare createOverlay: (textarea: HTMLTextAreaElement, options: ConstructorParameters<typeof InvisibleCharOverlay>[1]) => InvisibleCharOverlay;
   declare _currentBlockEditState: string;
   declare _editor: OpenEditor | null;
-  declare _lexers: (ReturnType<RendererOrchestrator["textLexers"]> & { leafTableOf: LeafTableReader }) | null;
+  declare _lexers: (ReturnType<DrawingSide["editing"]["textLexers"]> & { leafTableOf: LeafTableReader }) | null;
   declare _press: {
     pointerId: number;
     x: number;
@@ -585,7 +585,7 @@ export default class BlockEditController {
   declare _laterRuns: Map<string, ActionRun>;
 
   /**
-   * @param orchestrator - model and commits
+   * @param drawing - model and commits
    * @param blockLocator - block wrappers by reference
    * @param scrollMemento - anchor on open (INV-46)
    * @param createOverlay - INV-70
@@ -595,7 +595,7 @@ export default class BlockEditController {
    */
   constructor(
     preview: HTMLElement,
-    orchestrator: RendererOrchestrator,
+    drawing: Pick<DrawingSide, "body" | "editing" | "place" | "rendering" | "viewKind">,
     blockLocator: MarkdownRenderer,
     scrollMemento: ScrollMemento,
     host: BlockEditHost,
@@ -604,7 +604,7 @@ export default class BlockEditController {
     createRanges: (rangeHost: BlockRangeHost) => BlockRangeSelection = (rangeHost) => new BlockRangeSelection(preview, blockLocator, rangeHost, { isApple: Boolean(host.isApple) }),
   ) {
     this.preview = preview;
-    this.orchestrator = orchestrator;
+    this.drawing = drawing;
     this.blockLocator = blockLocator;
     this.scrollMemento = scrollMemento;
     this.host = host;
@@ -633,7 +633,7 @@ export default class BlockEditController {
     this._laterRuns = new Map(Object.entries(this._createLaterRuns()));
     this._makeListeners();
     this._cells = new TableCellEditor(
-      orchestrator,
+      drawing,
       blockLocator,
       { turn: host.turn, dispatch: (event) => this.dispatch(event), onCellInput: () => this.host.onEditorInput() },
       { isApple: Boolean(host.isApple) },
@@ -675,7 +675,7 @@ export default class BlockEditController {
     if (!(node instanceof Element) || !this.preview.contains(node)) return null;
     if (this._isScrollbarPress(e)) return null;
     if (node.closest(OPEN_EXCLUDED_SELECTOR) || node.closest(DIAGRAM_SELECTOR)) return null;
-    const model = this.orchestrator.getModel();
+    const model = this.drawing.body.getModel();
     if (model && model.getBlocks().length === 0) return { kind: "empty" };
     const target = this._targetAt(node);
     if (target?.kind === "cell") return { ...target, caret: this._readPressPoint(target, e) };
@@ -834,7 +834,7 @@ export default class BlockEditController {
    * @purity semi-pure-mutable
    */
   _isEditorLeft(): boolean {
-    return this._editor !== null && this._editor.documentId !== this.orchestrator.getDocumentId();
+    return this._editor !== null && this._editor.documentId !== this.drawing.body.getDocumentId();
   }
 
   /**
@@ -874,7 +874,7 @@ export default class BlockEditController {
    * @purity semi-pure-mutable
    */
   _isAwaitedBlockCurrent(wait: RenderWait | null): boolean {
-    if (!wait || this.orchestrator.getModel() !== wait.model) return false;
+    if (!wait || this.drawing.body.getModel() !== wait.model) return false;
     if (wait.kind === "emptyBlock") return true;
     const { opens } = wait.target;
     if (opens === "none") return true;
@@ -915,7 +915,7 @@ export default class BlockEditController {
       // Spec: INV-64.
       // Why: The next cell is found before the open cell closes, because neighbour() starts from the open cell.
       move: direction ? this._cellTarget(this._cells.neighbour(direction)) : null,
-      modelBefore: this.orchestrator.getModel(),
+      modelBefore: this.drawing.body.getModel(),
       tapped: this._tappedPlace(next, target), // Spec: INV-46, PRT-U07.
       committed: null,
     };
@@ -926,7 +926,7 @@ export default class BlockEditController {
   /** @purity semi-pure-mutable */
   _readRangeSource(target: BlockEditTarget | null): string | null {
     if (target?.kind !== "blockRange") return null;
-    return this.orchestrator.readBlocksSource(target.firstId, target.lastId);
+    return this.drawing.body.getModel()?.rangeSource(target.firstId, target.lastId) ?? null;
   }
 
   // Section: semi-pure-mutable: internals: insert (INV-52)
@@ -955,7 +955,7 @@ export default class BlockEditController {
   _resolve(target: BlockEditTarget | null): BlockEditTarget | null {
     if (target?.kind === "gap") return this._resolveGap(target);
     if (!target || target.id === undefined) return target;
-    const model = this.orchestrator.getModel();
+    const model = this.drawing.body.getModel();
     return model && model.findIndexById(target.id) >= 0 ? target : null;
   }
 
@@ -966,7 +966,7 @@ export default class BlockEditController {
    * @purity semi-pure-mutable
    */
   _resolveGap(target: GapTarget): GapTarget | null {
-    const model = this.orchestrator.getModel();
+    const model = this.drawing.body.getModel();
     const blocks = model ? model.getBlocks() : [];
     if (blocks.length === 0) return null;
     /** @purity semi-pure-mutable */
@@ -1041,10 +1041,10 @@ export default class BlockEditController {
    * @purity semi-pure-mutable
    */
   _textToCommit(closed: { blockType: string | null; text: string }): string {
-    if (closed.blockType === "table") return this.orchestrator.formatTableText(closed.text);
+    if (closed.blockType === "table") return this.drawing.editing.formatTableText(closed.text);
     if (!MarkdownTextOps.canHoldHardBreaks(closed.blockType)) return closed.text;
     // Why: The editor closes right after this, so its kept lexing (_textLexers) is not used for a text of one commit.
-    const { lexFull, walkTokens, lexBlocks } = this.orchestrator.textLexers();
+    const { lexFull, walkTokens, lexBlocks } = this.drawing.editing.textLexers();
     return MarkdownTextOps.stripMeaninglessHardBreaks(closed.text, lexFull, walkTokens, lexBlocks);
   }
 
@@ -1375,8 +1375,8 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _startEmptyDocument() {
-    const rendering = this.orchestrator.startEmptyDocument();
-    this._waitForRender("emptyRenderStarted", rendering, { kind: "emptyBlock", model: this.orchestrator.getModel() as MarkdownBlockModel });
+    const rendering = this.drawing.viewKind.startEmptyDocument();
+    this._waitForRender("emptyRenderStarted", rendering, { kind: "emptyBlock", model: this.drawing.body.getModel() as MarkdownBlockModel });
   }
 
   /**
@@ -1435,7 +1435,7 @@ export default class BlockEditController {
    */
   _textLexers() {
     if (this._lexers) return this._lexers;
-    const lexers = this.orchestrator.textLexers();
+    const lexers = this.drawing.editing.textLexers();
     // Spec: INV-69, INV-51.
     // Why: The cache holds the last two texts, so the editor's text and a rewrite of it checked in the same frame (a link on an empty line) do not push each other out; the inline lexing works the same way, so the button states of one frame lex the inline range once and work the leaf table out once; the tokens and the tables are only read.
     /** @purity non-pure */
@@ -1467,7 +1467,7 @@ export default class BlockEditController {
       case "hasUncommittedChange":
         return this.hasUncommittedChange();
       case "hasDocument":
-        return this.orchestrator.getModel() !== null;
+        return this.drawing.body.getModel() !== null;
       case "isCellTarget":
         return target?.kind === "cell";
       case "isShowOnlyTarget":
@@ -1506,14 +1506,14 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _tellWhenKept<Result>(part: () => Result): Result {
-    const model = this.orchestrator.getModel();
+    const model = this.drawing.body.getModel();
     const open = this._editor ?? this._cells.openCellElement();
     try {
       return part();
     } catch (error) {
       const isStillOpen = open !== null && open === (this._editor ?? this._cells.openCellElement());
       const isLeft = this._isEditorLeft() || this._cells.isLeft(); // Why: After [Clear] or another document the user has let the text go.
-      const isTextWaiting = isStillOpen && !isLeft && this.orchestrator.getModel() === model;
+      const isTextWaiting = isStillOpen && !isLeft && this.drawing.body.getModel() === model;
       if (isTextWaiting) this.host.onCommitFailed();
       throw error;
     }
@@ -1554,9 +1554,9 @@ export default class BlockEditController {
       },
       openBlockEditor: ({ resolved, tapped }) => this._openBlockEditor(resolved, tapped),
       clearSelection: () => window.getSelection()?.removeAllRanges(), // Spec: INV-57.
-      undoLastUnit: () => void this.orchestrator.undoLastCommit(), // Spec: INV-48 (2).
+      undoLastUnit: () => void this.drawing.editing.undoLastCommit(), // Spec: INV-48 (2).
       undoJustCommitted: (crossing) => this._undoJustCommitted(crossing),
-      redoLastUnit: () => void this.orchestrator.redoLastCommit(),
+      redoLastUnit: () => void this.drawing.editing.redoLastCommit(),
       startTableSession: (crossing) => this._startTableSession(crossing),
       endTableSession: () => this._cells.endSession(),
       openCell: (crossing) => this._openCell(crossing),
@@ -1608,7 +1608,7 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _undoJustCommitted({ modelBefore }: Crossing) {
-    if (this.orchestrator.getModel() !== modelBefore) this.orchestrator.undoLastCommit();
+    if (this.drawing.body.getModel() !== modelBefore) this.drawing.editing.undoLastCommit();
   }
 
   /**
@@ -1698,7 +1698,7 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _deleteBlockRange(target: BlockEditTarget | null) {
-    if (target?.kind === "blockRange") void this.orchestrator.deleteBlocks(target.firstId, target.lastId);
+    if (target?.kind === "blockRange") void this.drawing.editing.deleteBlocks(target.firstId, target.lastId);
     this._ranges.clearSelection();
   }
 
@@ -1743,9 +1743,9 @@ export default class BlockEditController {
     committed: { start: number; text: string; anchor: CapturedAnchor | null } | null,
   ) {
     const plan = this._insertPlans.get(target);
-    let at: Parameters<RendererOrchestrator["insertBlock"]>[1] = { afterBlockId: this._lastOpenedBlockId };
+    let at: Parameters<DrawingSide["editing"]["insertBlock"]>[1] = { afterBlockId: this._lastOpenedBlockId };
     if (committed && plan) {
-      const { lexBlocks } = this.orchestrator.textLexers(); // Why: The editor is closed, so its kept lexing (_textLexers) would hold a text that nobody asks for again.
+      const { lexBlocks } = this.drawing.editing.textLexers(); // Why: The editor is closed, so its kept lexing (_textLexers) would hold a text that nobody asks for again.
       at = {
         offset: committed.start + MarkdownTextOps.insertOffset(committed.text, plan as { kind: string; line: number }),
         removeBefore: MarkdownTextOps.lineEndBreakLength(committed.text, plan as { kind: string; line: number }, lexBlocks),
@@ -1753,13 +1753,13 @@ export default class BlockEditController {
         anchorOffset: committed.start,
       };
     }
-    const { rendering, blockId, lastBlockId } = this.orchestrator.insertBlock(target.raw, at);
+    const { rendering, blockId, lastBlockId } = this.drawing.editing.insertBlock(target.raw, at);
     if (blockId === null) return;
     this._lastOpenedBlockId = lastBlockId; // Why: The next insert goes after this block, so its id is kept (review L5).
     this._waitForRender("insertRenderStarted", rendering, {
       kind: "insertedBlock",
       blockId,
-      model: this.orchestrator.getModel() as MarkdownBlockModel,
+      model: this.drawing.body.getModel() as MarkdownBlockModel,
       target,
     });
   }
@@ -1817,7 +1817,7 @@ export default class BlockEditController {
     const wrapper = this.blockLocator.getBlockElement(blockId);
     if (!tapped || tapped.wrapper !== wrapper) return;
     this.scrollMemento.restoreAnchor(tapped.anchor, wrapper);
-    this.orchestrator.retargetPendingAnchor(blockId);
+    this.drawing.place.retargetPendingAnchor(blockId);
   }
 
   /**
@@ -1849,12 +1849,12 @@ export default class BlockEditController {
     wrapper.replaceChildren(textarea);
     wrapper.classList.add("md-block-editing");
     const gap = target.kind === "gap" ? { afterBlockId: target.afterBlockId } : null;
-    this._editor = { ...place, documentId: this.orchestrator.getDocumentId(), textarea, savedNodes, overlay: null, gap, isStyleMatched: textStyle !== null, scrolls: null, fitted: null, fittedWidth: null };
+    this._editor = { ...place, documentId: this.drawing.body.getDocumentId(), textarea, savedNodes, overlay: null, gap, isStyleMatched: textStyle !== null, scrolls: null, fitted: null, fittedWidth: null };
     this._gaps.hide();
     this._isComposing = false;
     this.editGeneration++;
     if (blockId !== null) {
-      this.orchestrator.holdBlock(blockId); // Why: The block of an open editor is not drawn again until it closes (ruling Q-d1).
+      this.drawing.rendering.holdBlock(blockId); // Why: The block of an open editor is not drawn again until it closes (ruling Q-d1).
       this._lastOpenedBlockId = blockId;
     }
 
@@ -1866,7 +1866,7 @@ export default class BlockEditController {
     // Spec: INV-40.
     // Why: This runs after the anchor, so the view is where it stays while typing.
     this._editor.scrolls = this.scrollMemento.noteScrolls();
-    if (blockId !== null) this.orchestrator.retargetPendingAnchor(blockId);
+    if (blockId !== null) this.drawing.place.retargetPendingAnchor(blockId);
     this.host.onEditStateChanged();
   }
 
@@ -1886,7 +1886,7 @@ export default class BlockEditController {
       this.blockLocator.placeGapEditor(wrapper, target.afterBlockId, target.beforeBlockId);
       return { wrapper, blockId: null, blockType: null, original: "" };
     }
-    const model = this.orchestrator.getModel();
+    const model = this.drawing.body.getModel();
     const index = model ? model.findIndexById(target.id as number) : -1;
     if (index < 0) return null;
     const block = (model as MarkdownBlockModel).getBlocks()[index];
@@ -1968,7 +1968,7 @@ export default class BlockEditController {
       () => open.wrapper.replaceChildren(...open.savedNodes),
       () => open.wrapper.classList.remove("md-block-editing"),
       () => open.gap && this.blockLocator.removeGapEditor(), // Why: Its text is in the document, so a gap editor that stayed would show it twice.
-      () => this.orchestrator.releaseBlock(),
+      () => this.drawing.rendering.releaseBlock(),
       () => this.host.onEditStateChanged(),
     ]);
   }
@@ -1990,14 +1990,14 @@ export default class BlockEditController {
   _commitBlock(): { start: number; text: string; anchor: CapturedAnchor | null } | null {
     const open = this._editor;
     if (!open) return null;
-    if (!isTextOfDocument("the block editor", open.documentId, this.orchestrator.getDocumentId())) {
+    if (!isTextOfDocument("the block editor", open.documentId, this.drawing.body.getDocumentId())) {
       this._discardEditor();
       return null;
     }
     const { anchor, line } = this._placeOfOpen(open);
     const planned = this._planCommit(open);
     let committed = { start: planned.start, text: open.blockId === null ? "" : open.original, anchor: anchor ?? null };
-    if (planned.text !== null) this.orchestrator.takePreparedBody();
+    if (planned.text !== null) this.drawing.editing.takePreparedBody();
     const errors: unknown[] = [];
     /** @purity non-pure */
     const takeText = () => {
@@ -2005,7 +2005,7 @@ export default class BlockEditController {
       else if (line && anchor) this._keepCaretLine(open, line, anchor);
     };
     // Why: The end of the editor is one of the steps, so when it throws the undo record is still written.
-    errors.push(...attemptEach([() => void errors.push(...this._closeEditor()), takeText, () => this.orchestrator.finishTakenBody()]));
+    errors.push(...attemptEach([() => void errors.push(...this._closeEditor()), takeText, () => this.drawing.editing.finishTakenBody()]));
     throwFirst(errors, "the commit of a block");
     return committed;
   }
@@ -2036,21 +2036,21 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _planCommit(open: OpenEditor): { start: number; text: string | null } {
-    const model = this.orchestrator.getModel();
+    const model = this.drawing.body.getModel();
     const typed = open.textarea.value;
     if (open.gap) {
       const start = model ? model.gapOffset(open.gap.afterBlockId) : 0;
       const text = this._textToCommit({ blockType: null, text: gapText(typed).text });
       if (!model || text === "") return { start, text: null };
-      this.orchestrator.prepareInsert(text, { offset: start });
+      this.drawing.editing.prepareInsert(text, { offset: start });
       return { start, text };
     }
-    const start = !model ? 0 : open.blockId === null ? this.orchestrator.getBody().length : model.startOffsetOf(open.blockId);
+    const start = !model ? 0 : open.blockId === null ? this.drawing.body.getBody().length : model.startOffsetOf(open.blockId);
     const text = typed === open.original ? typed : this._textToCommit({ blockType: open.blockType, text: typed });
     const isUnchanged = text === open.original || (open.blockId === null && text.trim() === "");
     if (isUnchanged) return { start, text: null };
-    if (open.blockId === null) this.orchestrator.prepareInsert(text, { afterBlockId: null });
-    else this.orchestrator.prepareBlock(open.blockId, text);
+    if (open.blockId === null) this.drawing.editing.prepareInsert(text, { afterBlockId: null });
+    else this.drawing.editing.prepareBlock(open.blockId, text);
     return { start, text };
   }
 
@@ -2062,17 +2062,17 @@ export default class BlockEditController {
    */
   _applyCommit(open: OpenEditor, start: number, text: string, anchor: CapturedAnchor | null | undefined): { start: number; text: string } {
     if (open.gap) {
-      const { blockId } = this.orchestrator.insertBlock(text, { offset: start, scroll: anchor ?? null });
+      const { blockId } = this.drawing.editing.insertBlock(text, { offset: start, scroll: anchor ?? null });
       if (blockId === null) return { start, text: "" };
       this._lastOpenedBlockId = blockId; // Spec: INV-52.
       // Why: The text went in as typed, after the blank lines the gap needed, which are only newlines, so indexOf finds its start.
-      return { start: this.orchestrator.getBody().indexOf(text, start), text };
+      return { start: this.drawing.body.getBody().indexOf(text, start), text };
     }
     if (open.blockId === null) {
-      void this.orchestrator.insertAfter(null, text);
-      return { start: this.orchestrator.getBody().length - text.length, text };
+      void this.drawing.editing.insertBlock(text, { afterBlockId: null }).rendering;
+      return { start: this.drawing.body.getBody().length - text.length, text };
     }
-    void this.orchestrator.commitBlock(open.blockId, text, anchor);
+    void this.drawing.editing.commitBlock(open.blockId, text, anchor);
     return { start, text };
   }
 

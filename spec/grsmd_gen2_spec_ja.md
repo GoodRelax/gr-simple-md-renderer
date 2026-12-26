@@ -485,6 +485,8 @@
 
 **改訂:** 2026-12-26 — **閲覧の種類を切り替える use case `SwitchViewKind` と、遅れて届くライブラリで描き直す use case `RedrawWithLibraries` を、`RendererOrchestrator` から分ける (1.4・3.1・3.2・11-i の改め。指摘の台帳の RVF-113)。** 動きは変えない。`RendererOrchestrator` は、部品を作って呼び出しを渡すだけになった。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-26 — **`RendererOrchestrator` を消し、呼ぶ側を、仕事をする部品へ向ける (1.4・3.1・3.2 の改め。指摘の台帳の RVF-113)。** 動きは変えない。9 つの部品は `drawingSide.ts` が作ってつなぎ、`main.ts` と試験が同じ物を使う。呼ぶ側は、要る部品だけを型で受け取る。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -738,6 +740,7 @@ gr-simple-md-renderer/
 │   │   ├── stateTable.ts         # helpers for the transition tables (11-c to 11-g, 11-h)
 │   │   ├── viewKindTransitions.ts # the state machine of the kind of view (11-i)
 │   │   ├── commitMeasure.ts      # the marks for the time from a commit to its drawing (PRT-U25)
+│   │   ├── drawingSide.ts        # makes and connects the parts that hold, change and draw the text (3.1)
 │   │   ├── textTransforms.ts     # wrapper split, line endings, BOM, trailing runs, error names for the console, HTML escapes, date and time
 │   │   ├── textSample.ts         # the lines of a file that the open dialog shows (pure, INV-89)
 │   │   ├── textWidth.ts          # display width (pure, INV-61)
@@ -860,7 +863,6 @@ gr-simple-md-renderer/
 │   │       ├── SourceFileRenderer.ts
 │   │       ├── HljsColorizer.ts      # the only caller of highlight.js, in its data block (5.16.7)
 │   │       ├── SmoothScrollEngine.ts
-│   │       ├── RendererOrchestrator.ts
 │   │       ├── MarkdownBody.ts       # the text of now with its block model, and the undo and redo records (INV-47, INV-48)
 │   │       ├── RenderQueue.ts        # runs the drawings one after the other (INV-47)
 │   │       ├── KeepReadingPlace.ts   # keeps what the user reads at the same place on screen (INV-46)
@@ -1682,7 +1684,7 @@ graph TB
             UNSAVEDMARK["UnsavedMark<br/>(The unsaved mark)"]:::framework
             BLOCKCLIPBOARD["BlockClipboard<br/>(The clipboard of the blocks)"]:::framework
             VIEWMODECHROME["ViewModeChrome<br/>(What surrounds the document)"]:::framework
-            ORCH["RendererOrchestrator<br/>(Coordination)"]:::usecase
+            DRAWINGSIDE["drawingSide.ts<br/>(Makes and connects the parts that draw)"]:::usecase
             MARKDOWNBODY["MarkdownBody<br/>(The text of now, undo and redo)"]:::entity
             RENDERQUEUE["RenderQueue<br/>(One drawing after the other)"]:::entity
             SWITCHVIEW["SwitchViewKind<br/>(Which kind of view is shown, 11-i)"]:::usecase
@@ -1767,7 +1769,13 @@ graph TB
     PUML_SERVER["PlantUML Server<br/>(External, consent required)"]
     LOCALFS["Local File System<br/>(user permission per file)"]
 
-    UI -->|"delegates render"| ORCH
+    UI -->|"hands on the parts of"| DRAWINGSIDE
+    UI -->|"takes the inputs by the kind of view with"| SWITCHVIEW
+    UI -->|"changes the theme with"| CHANGETHEME
+    DRAWINGSIDE -->|"makes and connects"| SWITCHVIEW
+    DRAWINGSIDE -->|"makes and connects"| REDRAWLIBS
+    DRAWINGSIDE -->|"makes and connects"| EDITBODY
+    MAIN -->|"gets the parts that draw from"| DRAWINGSIDE
     UI -->|"reads and writes"| STATE
     UI -->|"owns (top box)"| TOPEDITOR
     UI -->|"owns (help button)"| HELPPRESS
@@ -1782,21 +1790,24 @@ graph TB
     UI -->|"owns (view mode)"| VIEWMODECHROME
     HELPPRESS -->|"opens the help and the prompt"| MODAL
     PROMPTCOPY -->|"closes the prompt"| MODAL
-    TOPEDITOR -->|"reads the body, renders the top box text"| ORCH
+    TOPEDITOR -->|"reads the text of"| MARKDOWNBODY
+    TOPEDITOR -->|"renders the top box text with"| RENDERDOC
+    TOPEDITOR -->|"asks for the initial state of"| SWITCHVIEW
     TOPEDITOR -->|"writes the text"| STATE
     UI -->|"scroll commands"| SCROLL
     UI -->|"modal commands"| MODAL
     UI -->|"toggles, hides, view mode"| INDEX
     UI -->|"opens, hides, view mode, edit mode"| FIND
-    FIND -->|"reads the model, replaces the body"| ORCH
+    FIND -->|"reads the model of"| MARKDOWNBODY
+    FIND -->|"replaces the body with"| EDITBODY
     UI -->|"owns (opens, hides, view mode, edit mode)"| SPELL
-    SPELL -->|"reads the model, replaces the body"| ORCH
+    SPELL -->|"reads the model of"| MARKDOWNBODY
+    SPELL -->|"replaces the body with"| EDITBODY
     SPELL -->|"finds words, checks, suggests"| SPELLPURE
     SPELL -->|"uses textRanges (goes to a word as Find does)"| FIND
     SPELL -->|"runs the dictionary when first needed (main.ts spelling)"| LOADER
     BLOCKEDIT -->|"wavy lines: finds and checks words (INV-114)"| SPELLPURE
     LOADER -->|"runs the dictionary data once"| SPELLDICT
-    ORCH -->|"draws, scrolls and runs libraries through"| DRAWPORTS
     MD -->|"implements (markdown pipeline)"| DRAWPORTS
     MERM -->|"implements (diagram pipeline)"| DRAWPORTS
     PUML -->|"implements (diagram pipeline)"| DRAWPORTS
@@ -1833,7 +1844,13 @@ graph TB
     LIFECYCLE -->|"reads the save state of"| ONESAVE
     LIFECYCLE -->|"holds current value"| SESSION
     LIFECYCLE -->|"reads for Reload through"| PORTS
-    BLOCKEDIT -->|"commits blocks"| ORCH
+    BLOCKEDIT -->|"commits blocks with"| EDITBODY
+    BLOCKEDIT -->|"keeps its block while it is open with"| RENDERDOC
+    BLOCKEDIT -->|"moves the place with"| KEEPPLACE
+    BLOCKEDIT -->|"reads the model of"| MARKDOWNBODY
+    BLOCKEDIT -->|"starts an empty document with"| SWITCHVIEW
+    EDITBODY -->|"tells the change through"| PORTS
+    RENDERDOC -->|"tells a failed drawing through"| PORTS
     BLOCKEDIT -->|"format edits"| TEXTOPS
     EDITBODY -->|"align tables (INV-61)"| TABLE
     TABLE -->|"split cells"| TEXTOPS
@@ -1841,16 +1858,8 @@ graph TB
     BLOCKEDIT -->|"marks layer (INV-70)"| MARKS
     BLOCKEDIT -->|"owns the block range (INV-74)"| RANGE
     PALETTE -->|"invokes commands"| UI
-    ORCH -->|"changes the text of"| MARKDOWNBODY
-    ORCH -->|"queues the drawings in"| RENDERQUEUE
     MARKDOWNBODY -->|"owns"| BLOCKMODEL
     RENDERQUEUE -->|"reads the generation from"| MARKDOWNBODY
-    ORCH -->|"changes the theme with"| CHANGETHEME
-    ORCH -->|"keeps the place with"| KEEPPLACE
-    ORCH -->|"asks for the drawing"| RENDERDOC
-    ORCH -->|"changes the text with"| EDITBODY
-    ORCH -->|"changes the kind of view with"| SWITCHVIEW
-    ORCH -->|"draws again with"| REDRAWLIBS
     SWITCHVIEW -->|"draws all with"| RENDERDOC
     SWITCHVIEW -->|"drops the text of"| MARKDOWNBODY
     SWITCHVIEW -->|"holds the place with"| KEEPPLACE
@@ -1875,12 +1884,10 @@ graph TB
     KEEPPLACE -->|"reads the model and the generation from"| MARKDOWNBODY
     KEEPPLACE -->|"reads and moves the view through"| DRAWPORTS
     CHANGETHEME -->|"shows the theme through"| DRAWPORTS
-    ORCH -->|"notifies through"| PORTS
     SAVEDOC -->|"makes the next value of"| SESSION
     SAVEDOC -->|"writes the file with"| WRITEFILE
     WRITEFILE -->|"asks overwrite and writes through"| PORTS
     UI -->|"implements"| PORTS
-    UI -->|"undo and full render"| ORCH
     SAVER -->|"implements FileAccessPort"| PORTS
     SAVER -->|"reads and writes with permission"| LOCALFS
     UI -->|"routes the code view"| CODEEDIT
@@ -3480,7 +3487,6 @@ classDiagram
 | `EditMarkdownBody` | Use Case | 本文を、元に戻せる 1 つの単位で変える | INV-47, INV-48, 11-c |
 | `RedrawWithLibraries` | Use Case | ライブラリが届いたら、それを待っていた所を描き直す | INV-23, INV-81, 11-g |
 | `SwitchViewKind` | Use Case | 閲覧の種類を切り替える | 11-i |
-| `RendererOrchestrator` | Use Case | 描く側の部品を作り、呼び出しを渡す | SC-01, INV-47 |
 | `RunOneSave` | Use Case | 保存を、同時に 1 つだけ進める | INV-54, 11-e |
 | `WriteDocumentFile` | Use Case | 文書の中身を、文書のファイル・選んだファイル・ダウンロードのどれかへ書く | INV-33, INV-111 |
 | `BackgroundTask` | Adapter | Worker の仕事 1 つを動かし、時間で止める | SC-38 |
@@ -3570,6 +3576,7 @@ classDiagram
 | `fileStamps.ts` | Use Case | ファイルの 2 つの印 (大きさと時刻) か、確かめる先が同じかを判じる |
 | `viewKindTransitions.ts` | Use Case | 閲覧の種類の状態遷移表を持つ |
 | `commitMeasure.ts` | Use Case | 確定から描画までの時間の目印を付ける |
+| `drawingSide.ts` | Use Case | 描く側の 9 つの部品を作ってつなぐ |
 | `wheelTurns.ts` | Entity | ホイールの回転を、スクロールの画素に直す |
 | `pasteChecks.ts` | Entity | 貼った文字が文書を始めるかを判じる |
 | `base64.ts` | Adapter | Base64 をバイトと文字に戻す |

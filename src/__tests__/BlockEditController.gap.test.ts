@@ -27,7 +27,7 @@ afterEach(() => {
 
 const idOf = (start: string) => s.block((b) => b.raw.startsWith(start)).block.id;
 const gapAfter = (start: string | null) => {
-  const blocks = (s.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
+  const blocks = (s.drawing.body.getModel() as MarkdownBlockModel).getBlocks();
   const i = start === null ? -1 : blocks.findIndex((b) => b.raw.startsWith(start));
   return { kind: "gap" as const, afterBlockId: i < 0 ? null : blocks[i].id, beforeBlockId: blocks[i + 1]?.id ?? null };
 };
@@ -55,7 +55,7 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     keydown(ta, "Escape"); // Why: Esc applies the typed text (D1).
     expect(s.editor()).toBeNull();
     expect(gapEditor()).toBeNull();
-    expect(s.orchestrator.getBody()).toBe(`${DOC}\nNew text.\n`); // Why: The last newline stays (L1).
+    expect(s.drawing.body.getBody()).toBe(`${DOC}\nNew text.\n`); // Why: The last newline stays (L1).
     await flush();
     expect((s.preview.lastElementChild as Element).textContent.trim()).toBe("New text.");
   });
@@ -66,12 +66,12 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     expect(s.preview.firstElementChild).toBe(gapEditor());
     type("Top.");
     pointer(document.body, "pointerdown"); // Why: A press outside commits.
-    expect(s.orchestrator.getBody()).toBe(`Top.\n\n${DOC}`);
+    expect(s.drawing.body.getBody()).toBe(`Top.\n\n${DOC}`);
     s.bec.dispatch("gapInsertRequested", gapAfter("# Title"));
     expect(gapEditor().previousElementSibling).toBe(s.markdownRenderer.getBlockElement(idOf("# Title")));
     type("Middle.\n\n");
     keydown(s.editor(), "Escape");
-    expect(s.orchestrator.getBody()).toBe(`Top.\n\n# Title\n\nMiddle.\n\nHello world.\n\n${DOC.slice(DOC.indexOf("```"))}`);
+    expect(s.drawing.body.getBody()).toBe(`Top.\n\n# Title\n\nMiddle.\n\nHello world.\n\n${DOC.slice(DOC.indexOf("```"))}`);
   });
 
   it("should change nothing, add no unit and not be unsaved when left empty (or blank) and closed with Esc or a press outside (D9)", async () => {
@@ -83,8 +83,8 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
         close();
         expect(s.editor()).toBeNull();
         expect(gapEditor()).toBeNull();
-        expect(s.orchestrator.getBody()).toBe(DOC);
-        expect(s.orchestrator.canUndo()).toBe(false);
+        expect(s.drawing.body.getBody()).toBe(DOC);
+        expect(s.drawing.body.canUndo()).toBe(false);
         expect(s.bec.hasUncommittedChange()).toBe(false);
       }
     }
@@ -95,12 +95,12 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     s.bec.dispatch("gapInsertRequested", gapAfter("Hello"));
     type("Added.");
     keydown(s.editor(), "Escape");
-    expect(s.orchestrator.getBody()).toContain("Added.");
+    expect(s.drawing.body.getBody()).toContain("Added.");
     s.bec.dispatch("undoRequested");
-    expect(s.orchestrator.getBody()).toBe(DOC);
-    expect(s.orchestrator.canUndo()).toBe(false);
+    expect(s.drawing.body.getBody()).toBe(DOC);
+    expect(s.drawing.body.canUndo()).toBe(false);
     s.bec.dispatch("redoRequested");
-    expect(s.orchestrator.getBody()).toContain("Hello world.\n\nAdded.\n\n```mermaid");
+    expect(s.drawing.body.getBody()).toContain("Hello world.\n\nAdded.\n\n```mermaid");
   });
 
   it("should apply the typed text of the gap editor and then undo it, and nothing before it, on Undo (D3)", async () => {
@@ -113,8 +113,8 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     type("Added.");
     s.bec.dispatch("undoRequested");
     expect(s.editor()).toBeNull();
-    expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello before."));
-    expect([s.orchestrator.canUndo(), s.orchestrator.canRedo()]).toEqual([true, true]);
+    expect(s.drawing.body.getBody()).toBe(DOC.replace("Hello world.", "Hello before."));
+    expect([s.drawing.body.canUndo(), s.drawing.body.canRedo()]).toEqual([true, true]);
   });
 
   it("should commit an open block first (a unit of its own) and then open the gap where the gap still is", async () => {
@@ -126,11 +126,11 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     expect(gapEditor()).not.toBeNull();
     type("Between.");
     keydown(s.editor(), "Escape");
-    expect(s.orchestrator.getBody()).toContain("Hello changed.\n\nBetween.\n\n```mermaid");
+    expect(s.drawing.body.getBody()).toContain("Hello changed.\n\nBetween.\n\n```mermaid");
     s.bec.dispatch("undoRequested");
-    expect(s.orchestrator.getBody()).toContain("Hello changed.\n\n```mermaid");
+    expect(s.drawing.body.getBody()).toContain("Hello changed.\n\n```mermaid");
     s.bec.dispatch("undoRequested");
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
   });
 
   it("should commit an open cell and end the table session first", async () => {
@@ -143,7 +143,7 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     cell.dispatchEvent(new Event("input", { bubbles: true }));
     s.bec.dispatch("gapInsertRequested", gapAfter("| A"));
     expect(s.bec.cellState() !== null).toBe(false);
-    expect(s.orchestrator.getBody()).toContain("| x changed |");
+    expect(s.drawing.body.getBody()).toContain("| x changed |");
     expect(s.preview.lastElementChild).toBe(gapEditor());
   });
 
@@ -176,7 +176,7 @@ describe("AT-BSM-29 gapInsertRequested: an empty editor in the gap", () => {
     s.bec.dispatch("gapInsertRequested", gapAfter("Hello"));
     const ret = s.bec.dispatch("blockInsertRequested", { kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" });
     await ret;
-    expect(s.orchestrator.getBody()).toContain(`Hello world.\n\n${CONFIG.edit.tableTemplate}\n\n\`\`\`mermaid`);
+    expect(s.drawing.body.getBody()).toContain(`Hello world.\n\n${CONFIG.edit.tableTemplate}\n\n\`\`\`mermaid`);
   });
 });
 
@@ -222,7 +222,7 @@ describe("INV-73 a touch: the first tap on a gap shows the line, a tap on the li
     pointer(s.preview, "pointerdown", { x: 100, y: 70, pointerType: "touch" });
     pointer(s.preview, "pointerup", { x: 100, y: 70, pointerType: "touch" });
     expect(s.editor()).toBeNull();
-    expect(s.orchestrator.getBody()).toContain("Hello changed.");
+    expect(s.drawing.body.getBody()).toContain("Hello changed.");
     expect(line.hidden).toBe(false);
   });
 });

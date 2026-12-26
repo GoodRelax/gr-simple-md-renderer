@@ -117,9 +117,9 @@ function beforeUnloadPrevented() {
 function recordSteps() {
   const steps = access.calls;
   const { execute } = WriteDocumentFile.prototype;
-  vi.spyOn(app.orchestrator, "commitBlock").mockImplementation(function (...args) {
+  vi.spyOn(app.drawing.editing, "commitBlock").mockImplementation(function (...args) {
     steps.push("commit");
-    return Object.getPrototypeOf(app.orchestrator).commitBlock.apply(app.orchestrator, args);
+    return Object.getPrototypeOf(app.drawing.editing).commitBlock.apply(app.drawing.editing, args);
   });
   vi.spyOn(WriteDocumentFile.prototype, "execute").mockImplementation(function (this: WriteDocumentFile, request) {
     steps.push(`execute ${request.access.way}`);
@@ -136,7 +136,7 @@ describe("AT-UI-26 INV-33: the steps before the first await of the press handler
     const steps = recordSteps();
     press(paletteButton("paletteSave"));
     expect(steps).toEqual(["startPermissionRequest", "commit", "execute ownFile"]);
-    expect(app.orchestrator.getBody()).toContain("Changed A.");
+    expect(app.drawing.body.getBody()).toContain("Changed A.");
     permission.resolve("granted");
     await settle();
     expect(access.writes).toHaveLength(1);
@@ -182,7 +182,7 @@ describe("AT-UI-44 unrendered #editor changes are taken in before saving", () =>
     showPalette();
     typeInEditor(app.elements.editor.value + "XYZ\n");
     pressSave(button);
-    expect(app.orchestrator.getBody()).toContain("XYZ");
+    expect(app.drawing.body.getBody()).toContain("XYZ");
     expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     permission.resolve("granted");
     await settle();
@@ -213,7 +213,7 @@ describe("AT-UI-44 unrendered #editor changes are taken in before saving", () =>
     await withDocument();
     type();
     await app.ui.requestSaveAs();
-    const line = app.orchestrator.getBody().slice(0, app.orchestrator.getBody().indexOf(LONE)).split("\n").length;
+    const line = app.drawing.body.getBody().slice(0, app.drawing.body.getBody().indexOf(LONE)).split("\n").length;
     expect(vi.mocked(window.alert).mock.calls).toEqual([[CONFIG.messages.codeEdit.unencodable("UTF-8", line)]]);
     await app.ui.requestSave();
     expect(window.alert).toHaveBeenCalledTimes(2);
@@ -403,7 +403,7 @@ describe("AT-UI-149 the save rows of 5.14.11", () => {
     await withDocument(opts);
     openChanged();
     pointer(document.body, "pointerdown");
-    expect(app.orchestrator.canUndo()).toBe(true);
+    expect(app.drawing.body.canUndo()).toBe(true);
     const before = { session: app.ui.documents.session, location: app.ui.documents.location };
     const reset = vi.spyOn(app.markdownRenderer, "resetExternalImageConsent");
     await app.ui[method as "requestSave" | "requestSaveAs"]();
@@ -411,12 +411,12 @@ describe("AT-UI-149 the save rows of 5.14.11", () => {
     else {
       expect(app.ui.documents.session).not.toBe(before.session);
       expect((app.ui.documents.session as DocumentSession).documentId).toBe((before.session as DocumentSession).documentId);
-      expect((app.ui.documents.session as DocumentSession).isBodyChanged(app.orchestrator.getBody())).toBe(false);
+      expect((app.ui.documents.session as DocumentSession).isBodyChanged(app.drawing.body.getBody())).toBe(false);
     }
     if (locationRow === "same") expect(app.ui.documents.location).toBe(before.location);
     else expect((app.ui.documents.location as DocumentLocation).fileName).toBe("picked.md");
     expect(reset).not.toHaveBeenCalled();
-    expect(app.orchestrator.canUndo()).toBe(true);
+    expect(app.drawing.body.canUndo()).toBe(true);
   });
 });
 
@@ -510,14 +510,14 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     typeInEditor(app.elements.editor.value + "x\n");
     const saving = app.ui.requestSave();
     const { session, location } = { session: app.ui.documents.session, location: app.ui.documents.location };
-    const model = app.orchestrator.getModel();
+    const model = app.drawing.body.getModel();
     await act();
     expect(showToast).toHaveBeenCalledWith(M.savingInProgress, TOAST_MS);
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(app.ui.documents.session).toBe(session);
     expect(app.ui.documents.location).toBe(location);
-    expect(app.orchestrator.getModel()).toBe(model);
-    expect(app.orchestrator.isInitialState()).toBe(false);
+    expect(app.drawing.body.getModel()).toBe(model);
+    expect(app.drawing.viewKind.isInitialState()).toBe(false);
     permission.resolve("granted");
     await saving;
   });
@@ -529,7 +529,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     const permission = deferred<string>();
     await withDocument({ permission: permission.promise });
     const saving = app.ui.requestSave();
-    const rerender = vi.spyOn(app.orchestrator, "reRender");
+    const rerender = vi.spyOn(app.drawing.rendering, "reRender");
     act();
     expect(rerender).toHaveBeenCalled();
     expect(showToast).not.toHaveBeenCalledWith(M.savingInProgress, TOAST_MS);
@@ -545,7 +545,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     const read = deferred<Awaited<ReturnType<FakeFileAccess["readFile"]>>>();
     access.readFile = () => read.promise;
     const reloading = app.ui.reloadDocument();
-    const body = app.orchestrator.getBody();
+    const body = app.drawing.body.getBody();
     const session = app.ui.documents.session as DocumentSession;
     // Why: The Save as outcome comes in the same turn, in the microtask right after the read settles.
     read.resolve({ bytes: new TextEncoder().encode("# Old file\n"), lastModified: 500 } as Awaited<ReturnType<FakeFileAccess["readFile"]>>);
@@ -555,7 +555,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     });
     await reloading;
     expect(showToast).toHaveBeenCalledWith(M.savingInProgress, TOAST_MS);
-    expect(app.orchestrator.getBody()).toBe(body);
+    expect(app.drawing.body.getBody()).toBe(body);
     expect(app.elements.editor.value).not.toContain("Old file");
     expect((app.ui.documents.location as DocumentLocation).fileName).toBe("picked.md");
     picker.resolve(fakeFileHandle({ name: "picked.md" }));
@@ -565,7 +565,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
   it("AT-SSM-07d should not refuse a replace in idle (the save machine is not involved)", async () => {
     await withDocument();
     keydown(document.body, "c");
-    expect(app.orchestrator.isInitialState()).toBe(true);
+    expect(app.drawing.viewKind.isInitialState()).toBe(true);
     expect(showToast).not.toHaveBeenCalledWith(M.savingInProgress, TOAST_MS);
   });
 
@@ -627,9 +627,9 @@ describe("the steps of a save follow the order of the 11-e note (prepareSave, th
     const original = { ...access } as FakeFileAccess;
     access.startPermissionRequest = (h) => (steps.push("startPermissionRequest"), original.startPermissionRequest.call(access, h));
     access.startSavePicker = (n) => (steps.push("startSavePicker"), original.startSavePicker.call(access, n));
-    vi.spyOn(app.orchestrator, "commitBlock").mockImplementation(function (...args) {
+    vi.spyOn(app.drawing.editing, "commitBlock").mockImplementation(function (...args) {
       steps.push("commitOpenBlock");
-      return Object.getPrototypeOf(app.orchestrator).commitBlock.apply(app.orchestrator, args);
+      return Object.getPrototypeOf(app.drawing.editing).commitBlock.apply(app.drawing.editing, args);
     });
     vi.spyOn(app.ui.topEditor, "takeIntoModel").mockImplementation(function (...args) {
       steps.push("applyEditorText");

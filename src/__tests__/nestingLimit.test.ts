@@ -82,7 +82,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
   it.each(DEEP)("AT-NST-01 should draw a document with a line of very many %s, with the first levels nested, the rest as text and the other blocks as usual", async (_name, marks, tag, levels) => {
     const body = `# Head\n\n${marks}deep\n\nafter *it*\n`;
     s = await setupEdit(body);
-    const model = s.orchestrator.getModel() as MarkdownBlockModel;
+    const model = s.drawing.body.getModel() as MarkdownBlockModel;
     expect(model.isWholeDocument).toBe(false);
     expect(model.toBody()).toBe(body);
     expect(s.preview.innerHTML).not.toContain("Reading this Markdown failed");
@@ -128,9 +128,9 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
     s = await setupEdit("first\n\nsecond\n\nthird\n");
     const firstEl = s.block((b) => b.raw.startsWith("first")).el;
     const { block } = s.block((b) => b.raw.startsWith("second"));
-    await s.orchestrator.commitBlock(block.id, `${marks}deep`);
+    await s.drawing.editing.commitBlock(block.id, `${marks}deep`);
     await flush();
-    const model = s.orchestrator.getModel() as MarkdownBlockModel;
+    const model = s.drawing.body.getModel() as MarkdownBlockModel;
     expect(model.toBody()).toBe(`first\n\n${marks}deep\n\nthird\n`);
     expect(model.isWholeDocument).toBe(false);
     expect(s.block((b) => b.raw.startsWith("first")).el).toBe(firstEl);
@@ -154,7 +154,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
     ta.dispatchEvent(new Event("input", { bubbles: true }));
     pointer(document.body, "pointerdown");
     await flush();
-    expect((s.orchestrator.getModel() as MarkdownBlockModel).toBody()).toBe(`first\n\n${raw}er\n\nlast\n`);
+    expect((s.drawing.body.getModel() as MarkdownBlockModel).toBody()).toBe(`first\n\n${raw}er\n\nlast\n`);
     expect(s.preview.textContent).toContain("last");
   }, SLOW_MS);
 

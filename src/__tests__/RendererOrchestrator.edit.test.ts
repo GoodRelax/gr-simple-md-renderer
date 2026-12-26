@@ -11,7 +11,8 @@ vi.mock("../js/utils.ts", async () => {
 });
 
 import EventTurn from "../js/classes/EventTurn.ts";
-import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { createDrawingSide, listenToDrawingSide } from "../js/drawingSide.ts";
+import type { DrawingSide, DrawingSideListener } from "../js/drawingSide.ts";
 import BlockCaretMap from "../js/classes/BlockCaretMap.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
@@ -33,7 +34,7 @@ const flush = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 };
 
-// Why: A real MarkdownBlockModel is inside the orchestrator, and the drawing side is fake.
+// Why: A real MarkdownBlockModel is inside the drawing, and the drawing side is fake.
 function setup() {
   const calls: string[] = [];
   const elements = new Map();
@@ -97,7 +98,7 @@ function setup() {
     destroy: vi.fn(),
   };
   const state = new ApplicationState();
-  const orchestrator = new RendererOrchestrator(
+  const drawing = createDrawingSide(
     state,
     markdownRenderer as unknown as MarkdownRenderer,
     mermaidRenderer as unknown as MermaidRenderer,
@@ -108,11 +109,11 @@ function setup() {
     new EventTurn(),
   );
   const listener = { onModelChanged: vi.fn() };
-  orchestrator.setModelChangedListener(listener as unknown as Parameters<RendererOrchestrator["setModelChangedListener"]>[0]);
-  const ids = () => (orchestrator.getModel() as MarkdownBlockModel).getBlocks().map((b) => b.id);
-  const idOf = (text: string) => ((orchestrator.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.raw.trim() === text) as Readonly<MarkdownBlock>).id;
+  listenToDrawingSide(drawing, listener as unknown as DrawingSideListener);
+  const ids = () => (drawing.body.getModel() as MarkdownBlockModel).getBlocks().map((b) => b.id);
+  const idOf = (text: string) => ((drawing.body.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.raw.trim() === text) as Readonly<MarkdownBlock>).id;
   return {
-    orchestrator,
+    drawing,
     state,
     markdownRenderer,
     mermaidRenderer,
@@ -130,21 +131,21 @@ function setup() {
 
 async function loaded(body = "A\n\nB\n\nC\n") {
   const t = setup();
-  await t.orchestrator.loadMarkdown(body, "light");
+  await t.drawing.viewKind.loadMarkdown(body, "light");
   t.calls.length = 0;
   vi.clearAllMocks();
   return t;
 }
 
-describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
+describe("EditMarkdownBody (INV-47, INV-48, spec 5.14.3)", () => {
   beforeEach(() => {
     vi.mocked(waitForDOMStability).mockResolvedValue(true);
   });
 
   it("AT-ORC-01 should update the model and notify synchronously, before any await, on commitBlock", async () => {
     const t = await loaded();
-    t.orchestrator.commitBlock(t.idOf("B"), "B2");
-    expect(t.orchestrator.getBody()).toBe("A\n\nB2\n\nC\n");
+    t.drawing.editing.commitBlock(t.idOf("B"), "B2");
+    expect(t.drawing.body.getBody()).toBe("A\n\nB2\n\nC\n");
     expect(t.state.markdownText).toBe("A\n\nB2\n\nC\n");
     expect(t.listener.onModelChanged).toHaveBeenCalledTimes(1);
     expect(t.listener.onModelChanged.mock.calls[0][0].isChanged).toBe(true);
@@ -152,7 +153,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
 
   it("AT-ORC-02 should queue the render, so that it has not run when commitBlock returns and the promise settles after it", async () => {
     const t = await loaded();
-    const p = t.orchestrator.commitBlock(t.idOf("B"), "B2");
+    const p = t.drawing.editing.commitBlock(t.idOf("B"), "B2");
     expect(t.markdownRenderer.replaceBlocks).not.toHaveBeenCalled();
     await p;
     expect(t.markdownRenderer.replaceBlocks).toHaveBeenCalledTimes(1);
@@ -160,19 +161,19 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
 
   it("AT-ORC-03 should notify nothing, queue nothing and keep the undo state for an unchanged commit", async () => {
     const t = await loaded();
-    await t.orchestrator.commitBlock(t.idOf("B"), "B");
+    await t.drawing.editing.commitBlock(t.idOf("B"), "B");
     expect(t.listener.onModelChanged).not.toHaveBeenCalled();
     expect(t.markdownRenderer.replaceBlocks).not.toHaveBeenCalled();
-    expect(t.orchestrator.canUndo()).toBe(false);
+    expect(t.drawing.body.canUndo()).toBe(false);
   });
 
   it("AT-ORC-04 should run renders one after another, the second going from the first's model to the latest", async () => {
     const t = await loaded();
     const gate = deferred();
     t.mermaidRenderer.render.mockImplementationOnce(() => gate.promise);
-    const p1 = t.orchestrator.commitBlock(t.idOf("A"), "A2");
+    const p1 = t.drawing.editing.commitBlock(t.idOf("A"), "A2");
     await flush();
-    const p2 = t.orchestrator.commitBlock(t.idOf("C"), "C2");
+    const p2 = t.drawing.editing.commitBlock(t.idOf("C"), "C2");
     await flush();
     expect(t.markdownRenderer.replaceBlocks).toHaveBeenCalledTimes(1);
     gate.resolve();
@@ -180,23 +181,23 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     expect(t.markdownRenderer.replaceBlocks).toHaveBeenCalledTimes(2);
     const [first, second] = t.markdownRenderer.replaceBlocks.mock.calls;
     expect(second[0]).toBe(first[1]);
-    expect(second[1]).toBe(t.orchestrator.getModel());
+    expect(second[1]).toBe(t.drawing.body.getModel());
   });
 
   it("AT-ORC-05 should collapse queued commits, so that the last render shows the latest model with the last anchor", async () => {
     const t = await loaded("A\n\nB\n\nC\n\nD\n");
     const gate = deferred();
     t.mermaidRenderer.render.mockImplementationOnce(() => gate.promise);
-    const p1 = t.orchestrator.commitBlock(t.idOf("A"), "A2");
+    const p1 = t.drawing.editing.commitBlock(t.idOf("A"), "A2");
     await flush();
-    t.orchestrator.commitBlock(t.idOf("B"), "B2");
-    const p3 = t.orchestrator.commitBlock(t.idOf("C"), "C2");
+    t.drawing.editing.commitBlock(t.idOf("B"), "B2");
+    const p3 = t.drawing.editing.commitBlock(t.idOf("C"), "C2");
     const lastAnchorId = t.listener.onModelChanged.mock.lastCall?.[0].anchorBlockId;
     gate.resolve();
     await Promise.all([p1, p3]);
     const renders = t.markdownRenderer.replaceBlocks.mock.calls;
     expect(renders).toHaveLength(2); // Why: The first render was at work already, and the two commits after it share one.
-    expect(renders.at(-1)?.[1]).toBe(t.orchestrator.getModel());
+    expect(renders.at(-1)?.[1]).toBe(t.drawing.body.getModel());
     const lastRestores = t.scrollManager.restoreAnchor.mock.calls.slice(-2);
     for (const [, el] of lastRestores) expect(el).toBe(t.elements.get(lastAnchorId));
     expect(lastRestores[0][0]).toBe(t.scrollManager.captureAnchor.mock.results.at(-1)?.value);
@@ -205,7 +206,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
   it("AT-ORC-06 should capture the anchor synchronously on the old element and restore it after DOM stability (only the anchor block changed: nothing above it moved, so no correction right after the swap)", async () => {
     const t = await loaded();
     const bId = t.idOf("B");
-    const p = t.orchestrator.commitBlock(bId, "B2");
+    const p = t.drawing.editing.commitBlock(bId, "B2");
     expect(t.calls).toEqual([`capture:el${bId}`]);
     await p;
     const newId = t.idOf("B2");
@@ -216,7 +217,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
   it("AT-ORC-06b should also restore the anchor right after the swap when the block count changes (a split)", async () => {
     const t = await loaded();
     const bId = t.idOf("B");
-    await t.orchestrator.commitBlock(bId, "B2\n\nB3");
+    await t.drawing.editing.commitBlock(bId, "B2\n\nB3");
     const newId = t.idOf("B2");
     expect(t.calls).toEqual([
       `capture:el${bId}`,
@@ -231,19 +232,19 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
   it("should use an anchor taken before the editor closed in a commit given it, and capture nothing itself", async () => {
     const t = await loaded();
     const anchor = { offsetTop: 42 };
-    await t.orchestrator.commitBlock(t.idOf("B"), "B2", anchor);
+    await t.drawing.editing.commitBlock(t.idOf("B"), "B2", anchor);
     expect(t.scrollManager.captureAnchor).not.toHaveBeenCalled();
     expect(t.scrollManager.restoreAnchor.mock.lastCall?.[0]).toBe(anchor);
   });
 
   it("AT-ORC-07 should restore the body synchronously, notify, disable undo and queue a render on undo", async () => {
     const t = await loaded();
-    await t.orchestrator.commitBlock(t.idOf("B"), "B2");
+    await t.drawing.editing.commitBlock(t.idOf("B"), "B2");
     vi.clearAllMocks();
-    const p = t.orchestrator.undoLastCommit();
-    expect(t.orchestrator.getBody()).toBe("A\n\nB\n\nC\n");
+    const p = t.drawing.editing.undoLastCommit();
+    expect(t.drawing.body.getBody()).toBe("A\n\nB\n\nC\n");
     expect(t.listener.onModelChanged).toHaveBeenCalledTimes(1);
-    expect(t.orchestrator.canUndo()).toBe(false);
+    expect(t.drawing.body.canUndo()).toBe(false);
     expect(t.markdownRenderer.replaceBlocks).not.toHaveBeenCalled();
     await p;
     expect(t.markdownRenderer.replaceBlocks).toHaveBeenCalledTimes(1);
@@ -251,34 +252,34 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
 
   it("AT-ORC-08 should not overwrite the undo record by an unchanged commit", async () => {
     const t = await loaded();
-    await t.orchestrator.commitBlock(t.idOf("A"), "A2");
-    await t.orchestrator.commitBlock(t.idOf("B"), "B");
-    await t.orchestrator.undoLastCommit();
-    expect(t.orchestrator.getBody()).toBe("A\n\nB\n\nC\n");
+    await t.drawing.editing.commitBlock(t.idOf("A"), "A2");
+    await t.drawing.editing.commitBlock(t.idOf("B"), "B");
+    await t.drawing.editing.undoLastCommit();
+    expect(t.drawing.body.getBody()).toBe("A\n\nB\n\nC\n");
   });
 
   it("AT-ORC-09 should undo every unit in turn, and redo in turn (INV-48, owner ruling D4)", async () => {
     const t = await loaded();
-    await t.orchestrator.commitBlock(t.idOf("A"), "A2");
-    await t.orchestrator.commitBlock(t.idOf("C"), "C2");
-    expect(t.orchestrator.canRedo()).toBe(false);
-    await t.orchestrator.undoLastCommit();
-    expect(t.orchestrator.getBody()).toBe("A2\n\nB\n\nC\n");
-    expect(t.orchestrator.canUndo()).toBe(true);
-    expect(t.orchestrator.canRedo()).toBe(true);
-    await t.orchestrator.undoLastCommit();
-    expect(t.orchestrator.getBody()).toBe("A\n\nB\n\nC\n");
-    expect(t.orchestrator.canUndo()).toBe(false);
-    await t.orchestrator.undoLastCommit();
-    expect(t.orchestrator.getBody()).toBe("A\n\nB\n\nC\n");
-    await t.orchestrator.redoLastCommit();
-    expect(t.orchestrator.getBody()).toBe("A2\n\nB\n\nC\n");
-    await t.orchestrator.redoLastCommit();
-    expect(t.orchestrator.getBody()).toBe("A2\n\nB\n\nC2\n");
-    expect(t.orchestrator.canRedo()).toBe(false);
-    await t.orchestrator.redoLastCommit();
-    expect(t.orchestrator.getBody()).toBe("A2\n\nB\n\nC2\n");
-    expect(t.orchestrator.canUndo()).toBe(true);
+    await t.drawing.editing.commitBlock(t.idOf("A"), "A2");
+    await t.drawing.editing.commitBlock(t.idOf("C"), "C2");
+    expect(t.drawing.body.canRedo()).toBe(false);
+    await t.drawing.editing.undoLastCommit();
+    expect(t.drawing.body.getBody()).toBe("A2\n\nB\n\nC\n");
+    expect(t.drawing.body.canUndo()).toBe(true);
+    expect(t.drawing.body.canRedo()).toBe(true);
+    await t.drawing.editing.undoLastCommit();
+    expect(t.drawing.body.getBody()).toBe("A\n\nB\n\nC\n");
+    expect(t.drawing.body.canUndo()).toBe(false);
+    await t.drawing.editing.undoLastCommit();
+    expect(t.drawing.body.getBody()).toBe("A\n\nB\n\nC\n");
+    await t.drawing.editing.redoLastCommit();
+    expect(t.drawing.body.getBody()).toBe("A2\n\nB\n\nC\n");
+    await t.drawing.editing.redoLastCommit();
+    expect(t.drawing.body.getBody()).toBe("A2\n\nB\n\nC2\n");
+    expect(t.drawing.body.canRedo()).toBe(false);
+    await t.drawing.editing.redoLastCommit();
+    expect(t.drawing.body.getBody()).toBe("A2\n\nB\n\nC2\n");
+    expect(t.drawing.body.canUndo()).toBe(true);
   });
 
   // Why: Undo took the version out of its record first, so an error on the way took the text of a Redo away for good (RVF-99).
@@ -288,88 +289,88 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     ["the body", (_t: ReturnType<typeof setup>) => vi.spyOn(MarkdownBlockModel.prototype, "toBody")],
   ] as [string, (t: ReturnType<typeof setup>) => Mock][])("AT-ORC-44 (INV-48) should lose no version of undo and redo when %s cannot be worked out", async (_what, spyOn) => {
     const t = await loaded();
-    await t.orchestrator.commitBlock(t.idOf("A"), "A2");
-    await t.orchestrator.commitBlock(t.idOf("C"), "C2");
+    await t.drawing.editing.commitBlock(t.idOf("A"), "A2");
+    await t.drawing.editing.commitBlock(t.idOf("C"), "C2");
     const bodies = ["A2\n\nB\n\nC2\n", "A2\n\nB\n\nC\n", "A\n\nB\n\nC\n"];
     const failing = () => {
       throw new Error("mistake in the program");
     };
     spyOn(t).mockImplementationOnce(failing);
-    expect(() => t.orchestrator.undoLastCommit()).toThrow();
-    const seen = [t.orchestrator.getBody()];
-    await t.orchestrator.undoLastCommit();
-    seen.push(t.orchestrator.getBody());
-    await t.orchestrator.undoLastCommit();
-    seen.push(t.orchestrator.getBody());
+    expect(() => t.drawing.editing.undoLastCommit()).toThrow();
+    const seen = [t.drawing.body.getBody()];
+    await t.drawing.editing.undoLastCommit();
+    seen.push(t.drawing.body.getBody());
+    await t.drawing.editing.undoLastCommit();
+    seen.push(t.drawing.body.getBody());
     expect(seen).toEqual(bodies);
     spyOn(t).mockImplementationOnce(failing);
-    expect(() => t.orchestrator.redoLastCommit()).toThrow();
-    await t.orchestrator.redoLastCommit();
-    await t.orchestrator.redoLastCommit();
-    expect([t.orchestrator.getBody(), t.orchestrator.canRedo()]).toEqual([bodies[0], false]);
+    expect(() => t.drawing.editing.redoLastCommit()).toThrow();
+    await t.drawing.editing.redoLastCommit();
+    await t.drawing.editing.redoLastCommit();
+    expect([t.drawing.body.getBody(), t.drawing.body.canRedo()]).toEqual([bodies[0], false]);
   });
 
   it("AT-ORC-09b should keep at most CONFIG.edit.undoMaxSteps units, the oldest going first", async () => {
     expect(CONFIG.edit.undoMaxSteps).toBe(30);
     const t = await loaded("A0\n");
     const max = CONFIG.edit.undoMaxSteps;
-    for (let i = 1; i <= max + 5; i++) await t.orchestrator.commitBlock((t.orchestrator.getModel() as MarkdownBlockModel).getBlocks()[0].id, `A${i}`);
+    for (let i = 1; i <= max + 5; i++) await t.drawing.editing.commitBlock((t.drawing.body.getModel() as MarkdownBlockModel).getBlocks()[0].id, `A${i}`);
     let undone = 0;
-    while (t.orchestrator.canUndo()) {
-      await t.orchestrator.undoLastCommit();
+    while (t.drawing.body.canUndo()) {
+      await t.drawing.editing.undoLastCommit();
       undone++;
     }
     expect(undone).toBe(max);
-    expect(t.orchestrator.getBody()).toBe("A5\n");
+    expect(t.drawing.body.getBody()).toBe("A5\n");
     let redone = 0;
-    while (t.orchestrator.canRedo()) {
-      await t.orchestrator.redoLastCommit();
+    while (t.drawing.body.canRedo()) {
+      await t.drawing.editing.redoLastCommit();
       redone++;
     }
     expect(redone).toBe(max);
-    expect(t.orchestrator.getBody()).toBe(`A${max + 5}\n`);
+    expect(t.drawing.body.getBody()).toBe(`A${max + 5}\n`);
   });
 
   it("AT-ORC-09c should empty the redo record on a new unit after an undo, and both records on a full render and a cleared document (D6)", async () => {
     const t = await loaded();
-    await t.orchestrator.commitBlock(t.idOf("A"), "A2");
-    await t.orchestrator.undoLastCommit();
-    expect(t.orchestrator.canRedo()).toBe(true);
-    await t.orchestrator.commitBlock(t.idOf("B"), "B2");
-    expect(t.orchestrator.canRedo()).toBe(false);
-    const records = () => [t.orchestrator.canUndo(), t.orchestrator.canRedo()];
+    await t.drawing.editing.commitBlock(t.idOf("A"), "A2");
+    await t.drawing.editing.undoLastCommit();
+    expect(t.drawing.body.canRedo()).toBe(true);
+    await t.drawing.editing.commitBlock(t.idOf("B"), "B2");
+    expect(t.drawing.body.canRedo()).toBe(false);
+    const records = () => [t.drawing.body.canUndo(), t.drawing.body.canRedo()];
     const fillBothRecords = async (texts: string[]) => {
-      for (const text of texts) await t.orchestrator.commitBlock(t.ids()[0], text);
-      await t.orchestrator.undoLastCommit();
+      for (const text of texts) await t.drawing.editing.commitBlock(t.ids()[0], text);
+      await t.drawing.editing.undoLastCommit();
       expect(records()).toEqual([true, true]);
     };
     await fillBothRecords(["One", "Two"]);
-    await t.orchestrator.renderAll();
+    await t.drawing.rendering.renderAll();
     expect(records()).toEqual([false, false]);
     await fillBothRecords(["Three", "Four"]);
-    t.orchestrator.viewKind._clearDocument();
+    t.drawing.viewKind._clearDocument();
     expect(records()).toEqual([false, false]);
   });
 
   it("AT-ORC-09d should keep the id counter in a redone model: ids given after it are larger than every id before (R4)", async () => {
     const t = await loaded();
     const seen = new Set(t.ids());
-    await t.orchestrator.commitBlock(t.idOf("B"), "B2");
+    await t.drawing.editing.commitBlock(t.idOf("B"), "B2");
     t.ids().forEach((id) => seen.add(id));
-    await t.orchestrator.undoLastCommit();
-    await t.orchestrator.redoLastCommit();
-    expect(t.orchestrator.getBody()).toBe("A\n\nB2\n\nC\n");
-    await t.orchestrator.commitBlock(t.idOf("C"), "C9");
+    await t.drawing.editing.undoLastCommit();
+    await t.drawing.editing.redoLastCommit();
+    expect(t.drawing.body.getBody()).toBe("A\n\nB2\n\nC\n");
+    await t.drawing.editing.commitBlock(t.idOf("C"), "C9");
     expect(t.idOf("C9")).toBeGreaterThan(Math.max(...seen));
   });
 
   it("AT-ORC-10 should give after an undo ids larger than every id given before", async () => {
     const t = await loaded();
     const seen = new Set(t.ids());
-    await t.orchestrator.commitBlock(t.idOf("B"), "B2");
+    await t.drawing.editing.commitBlock(t.idOf("B"), "B2");
     t.ids().forEach((id) => seen.add(id));
-    await t.orchestrator.undoLastCommit();
-    await t.orchestrator.commitBlock(t.idOf("C"), "C9");
+    await t.drawing.editing.undoLastCommit();
+    await t.drawing.editing.commitBlock(t.idOf("C"), "C9");
     const fresh = t.idOf("C9");
     expect(fresh).toBeGreaterThan(Math.max(...seen));
   });
@@ -378,9 +379,9 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     it("should use the element of the first restored block when it is still known", async () => {
       const t = await loaded();
       const bId = t.idOf("B");
-      await t.orchestrator.commitBlock(bId, "B2");
+      await t.drawing.editing.commitBlock(bId, "B2");
       t.calls.length = 0;
-      const p = t.orchestrator.undoLastCommit();
+      const p = t.drawing.editing.undoLastCommit();
       expect(t.calls[0]).toBe(`capture:el${bId}`);
       await p;
       // Why: Only the restored block changed (same count), so there is one correction, after DOM stability.
@@ -390,69 +391,69 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     it("should fall back to the element now at the same position", async () => {
       const t = await loaded();
       const bId = t.idOf("B");
-      await t.orchestrator.commitBlock(bId, "B2");
+      await t.drawing.editing.commitBlock(bId, "B2");
       t.elements.delete(bId);
       const b2 = t.idOf("B2");
       t.calls.length = 0;
-      t.orchestrator.undoLastCommit();
+      t.drawing.editing.undoLastCommit();
       expect(t.calls[0]).toBe(`capture:el${b2}`);
     });
 
     it("should take no anchor when no element is known, or when the restored document is empty", async () => {
       const t = await loaded("Only\n");
-      await t.orchestrator.commitBlock(t.idOf("Only"), "Other");
+      await t.drawing.editing.commitBlock(t.idOf("Only"), "Other");
       t.elements.clear();
       t.calls.length = 0;
       vi.clearAllMocks();
-      await t.orchestrator.undoLastCommit();
+      await t.drawing.editing.undoLastCommit();
       expect(t.scrollManager.captureAnchor).not.toHaveBeenCalled();
       expect(t.scrollManager.restoreAnchor).not.toHaveBeenCalled();
 
       const e = await loaded("");
-      await e.orchestrator.insertAfter(null, "New");
+      await e.drawing.editing.insertBlock("New", { afterBlockId: null }).rendering;
       e.calls.length = 0;
       vi.clearAllMocks();
-      await e.orchestrator.undoLastCommit();
-      expect(e.orchestrator.getBody()).toBe("");
+      await e.drawing.editing.undoLastCommit();
+      expect(e.drawing.body.getBody()).toBe("");
       expect(e.scrollManager.restoreAnchor).not.toHaveBeenCalled();
     });
   });
 
   it.each([
-    ["full render (reRender)", (o: RendererOrchestrator) => o.reRender("dark")],
-    ["loadMarkdown", (o: RendererOrchestrator) => o.loadMarkdown("X\n", "light")],
-    ["startEmptyDocument", (o: RendererOrchestrator) => o.startEmptyDocument()],
-    ["clearDocument", (o: RendererOrchestrator) => o.viewKind._clearDocument()],
-    ["clear", (o: RendererOrchestrator) => o.clear()],
+    ["full render (reRender)", (o: DrawingSide) => o.rendering.reRender("dark")],
+    ["loadMarkdown", (o: DrawingSide) => o.viewKind.loadMarkdown("X\n", "light")],
+    ["startEmptyDocument", (o: DrawingSide) => o.viewKind.startEmptyDocument()],
+    ["clearDocument", (o: DrawingSide) => o.viewKind._clearDocument()],
+    ["clear", (o: DrawingSide) => o.viewKind.clear()],
   ])("AT-ORC-12 should empty the undo record on %s", async (_n, act) => {
     const t = await loaded();
-    await t.orchestrator.commitBlock(t.idOf("B"), "B2");
-    expect(t.orchestrator.canUndo()).toBe(true);
-    await act(t.orchestrator);
-    expect(t.orchestrator.canUndo()).toBe(false);
+    await t.drawing.editing.commitBlock(t.idOf("B"), "B2");
+    expect(t.drawing.body.canUndo()).toBe(true);
+    await act(t.drawing);
+    expect(t.drawing.body.canUndo()).toBe(false);
   });
 
-  it("AT-ORC-13 should make insertAfter one undoable change, appending at the end without a block", async () => {
+  it("AT-ORC-13 should make insertBlock one undoable change, appending at the end without a block", async () => {
     const t = await loaded();
-    await t.orchestrator.insertAfter(t.idOf("A"), "T");
-    expect(t.orchestrator.getBody()).toBe("A\n\nT\n\nB\n\nC\n");
+    await t.drawing.editing.insertBlock("T", { afterBlockId: t.idOf("A") }).rendering;
+    expect(t.drawing.body.getBody()).toBe("A\n\nT\n\nB\n\nC\n");
     expect(t.listener.onModelChanged).toHaveBeenCalledTimes(1);
-    expect(t.orchestrator.canUndo()).toBe(true);
-    await t.orchestrator.undoLastCommit();
-    expect(t.orchestrator.getBody()).toBe("A\n\nB\n\nC\n");
-    await t.orchestrator.insertAfter(null, "E");
-    expect(t.orchestrator.getBody()).toBe("A\n\nB\n\nC\n\nE\n"); // Why: The last newline stays (L1).
+    expect(t.drawing.body.canUndo()).toBe(true);
+    await t.drawing.editing.undoLastCommit();
+    expect(t.drawing.body.getBody()).toBe("A\n\nB\n\nC\n");
+    await t.drawing.editing.insertBlock("E", { afterBlockId: null }).rendering;
+    expect(t.drawing.body.getBody()).toBe("A\n\nB\n\nC\n\nE\n"); // Why: The last newline stays (L1).
   });
 
   it("AT-ORC-14 should let pending and running partial renders drop their anchors after a new document, and run one full render", async () => {
     const t = await loaded("A\n\nB\n\nC\n");
     const gate = deferred();
     t.mermaidRenderer.render.mockImplementationOnce(() => gate.promise);
-    const p1 = t.orchestrator.commitBlock(t.idOf("A"), "A2");
+    const p1 = t.drawing.editing.commitBlock(t.idOf("A"), "A2");
     await flush();
     const restoresBefore = t.scrollManager.restoreAnchor.mock.calls.length;
-    t.orchestrator.commitBlock(t.idOf("B"), "B2");
-    const pLoad = t.orchestrator.loadMarkdown("New doc\n", "light");
+    t.drawing.editing.commitBlock(t.idOf("B"), "B2");
+    const pLoad = t.drawing.viewKind.loadMarkdown("New doc\n", "light");
     gate.resolve();
     await Promise.all([p1, pLoad]);
     expect(t.markdownRenderer.replaceBlocks).toHaveBeenCalledTimes(1);
@@ -463,45 +464,45 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
 
   it("AT-ORC-15 should drop the queued partial render and queue no full render on clearDocument", async () => {
     const t = await loaded();
-    t.orchestrator.commitBlock(t.idOf("B"), "B2");
-    t.orchestrator.viewKind._clearDocument();
+    t.drawing.editing.commitBlock(t.idOf("B"), "B2");
+    t.drawing.viewKind._clearDocument();
     await flush();
     expect(t.markdownRenderer.replaceBlocks).not.toHaveBeenCalled();
     expect(t.markdownRenderer.renderBlocks).not.toHaveBeenCalled();
-    expect(t.orchestrator.getBody()).toBe("");
-    expect(t.orchestrator.getModel()).toBe(null);
+    expect(t.drawing.body.getBody()).toBe("");
+    expect(t.drawing.body.getModel()).toBe(null);
   });
 
   it("AT-ORC-16 should drop the queued partial render on switching to the code view, with no Markdown full render", async () => {
     const t = await loaded();
-    t.orchestrator.commitBlock(t.idOf("B"), "B2");
-    const p = t.orchestrator.renderCodeView(new File(["x"], "a.py"), "x");
+    t.drawing.editing.commitBlock(t.idOf("B"), "B2");
+    const p = t.drawing.viewKind.renderCodeView(new File(["x"], "a.py"), "x");
     await p;
     await flush();
     expect(t.markdownRenderer.replaceBlocks).not.toHaveBeenCalled();
     expect(t.markdownRenderer.renderBlocks).not.toHaveBeenCalled();
-    expect(t.orchestrator.getModel()).toBe(null);
-    expect(t.orchestrator.isCodeViewActive()).toBe(true);
+    expect(t.drawing.body.getModel()).toBe(null);
+    expect(t.drawing.viewKind.isCodeViewActive()).toBe(true);
   });
 
   it("AT-ORC-17 should let block ids grow across documents, through Clear and the code view", async () => {
     const t = setup();
-    await t.orchestrator.loadMarkdown("A\n\nB\n", "light");
+    await t.drawing.viewKind.loadMarkdown("A\n\nB\n", "light");
     const first = Math.max(...t.ids());
-    t.orchestrator.clear();
-    await t.orchestrator.loadMarkdown("C\n\nD\n", "light");
+    t.drawing.viewKind.clear();
+    await t.drawing.viewKind.loadMarkdown("C\n\nD\n", "light");
     const second = t.ids();
     expect(Math.min(...second)).toBeGreaterThan(first);
-    await t.orchestrator.renderCodeView(new File(["x"], "a.py"), "x");
-    await t.orchestrator.loadMarkdown("E\n", "light");
+    await t.drawing.viewKind.renderCodeView(new File(["x"], "a.py"), "x");
+    await t.drawing.viewKind.loadMarkdown("E\n", "light");
     expect(Math.min(...t.ids())).toBeGreaterThan(Math.max(...second));
   });
 
   it("AT-ORC-18 should change nothing on a commit for an id that is not in the model", async () => {
     const t = await loaded();
-    const before = t.orchestrator.getModel();
-    await t.orchestrator.commitBlock(9999, "X");
-    expect(t.orchestrator.getModel()).toBe(before);
+    const before = t.drawing.body.getModel();
+    await t.drawing.editing.commitBlock(9999, "X");
+    expect(t.drawing.body.getModel()).toBe(before);
     expect(t.listener.onModelChanged).not.toHaveBeenCalled();
     expect(t.markdownRenderer.replaceBlocks).not.toHaveBeenCalled();
     expect(t.scrollManager.captureAnchor).not.toHaveBeenCalled();
@@ -510,20 +511,20 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
   it("AT-ORC-19 should draw by block, ask PlantUML consent, and save and restore the scroll on a full render", async () => {
     const t = setup();
     t.state.setMarkdownText("# H\n\nP\n");
-    t.orchestrator.viewKind._currentViewState = "markdown";
-    await t.orchestrator.reRender("dark");
+    t.drawing.viewKind._currentViewState = "markdown";
+    await t.drawing.rendering.reRender("dark");
     expect(t.markdownRenderer.renderBlocks).toHaveBeenCalledTimes(1);
     expect(t.markdownRenderer.renderBlocks.mock.calls[0][0].toBody()).toBe("# H\n\nP\n");
     expect(t.mermaidRenderer.render).toHaveBeenCalledWith("dark", undefined, [], expect.any(Function));
     expect(t.plantumlRenderer.render).toHaveBeenCalledWith("dark", undefined, "consent", null); // Why: With no loader the page counts as settled (11-g).
     expect(t.scrollManager.readScrollTop).toHaveBeenCalled();
     expect(t.scrollManager.restore).toHaveBeenCalled();
-    expect(t.orchestrator.canUndo()).toBe(false);
+    expect(t.drawing.body.canUndo()).toBe(false);
   });
 
   it("AT-ORC-20 should draw diagrams only in the replaced blocks on a partial render, PlantUML as placeholder", async () => {
     const t = await loaded();
-    await t.orchestrator.commitBlock(t.idOf("B"), "B2");
+    await t.drawing.editing.commitBlock(t.idOf("B"), "B2");
     const replaced = t.markdownRenderer.replaceBlocks.mock.results[0].value;
     expect(t.mermaidRenderer.render).toHaveBeenCalledWith("light", replaced, [], expect.any(Function));
     expect(t.plantumlRenderer.render).toHaveBeenCalledWith("light", replaced, "placeholder", null);
@@ -532,19 +533,19 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
 
   it("AT-ORC-21 should go to the markdown view with an empty body on startEmptyDocument", async () => {
     const t = setup();
-    await t.orchestrator.startEmptyDocument();
-    expect(t.orchestrator.isInitialState()).toBe(false);
-    expect(t.orchestrator.isCodeViewActive()).toBe(false);
-    expect(t.orchestrator.getBody()).toBe("");
+    await t.drawing.viewKind.startEmptyDocument();
+    expect(t.drawing.viewKind.isInitialState()).toBe(false);
+    expect(t.drawing.viewKind.isCodeViewActive()).toBe(false);
+    expect(t.drawing.body.getBody()).toBe("");
     expect(t.markdownRenderer.renderBlocks).toHaveBeenCalledTimes(1);
   });
 
   it("AT-ORC-22 should keep the markdown view when the only block is emptied (INV-49)", async () => {
     const t = await loaded("Only\n");
-    await t.orchestrator.commitBlock(t.idOf("Only"), "");
-    expect(t.orchestrator.getBody()).toBe("");
-    expect(t.orchestrator.isInitialState()).toBe(false);
-    expect(t.orchestrator.isCodeViewActive()).toBe(false);
+    await t.drawing.editing.commitBlock(t.idOf("Only"), "");
+    expect(t.drawing.body.getBody()).toBe("");
+    expect(t.drawing.viewKind.isInitialState()).toBe(false);
+    expect(t.drawing.viewKind.isCodeViewActive()).toBe(false);
   });
 
   it("AT-ORC-23 should not let a failed render stop the queue (Q11)", async () => {
@@ -553,8 +554,8 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     t.markdownRenderer.replaceBlocks.mockImplementationOnce(() => {
       throw new Error("boom");
     });
-    await t.orchestrator.commitBlock(t.idOf("A"), "A2");
-    await t.orchestrator.commitBlock(t.idOf("C"), "C2");
+    await t.drawing.editing.commitBlock(t.idOf("A"), "A2");
+    await t.drawing.editing.commitBlock(t.idOf("C"), "C2");
     expect(t.markdownRenderer.replaceBlocks).toHaveBeenCalledTimes(2);
     expect(console.error).toHaveBeenCalled();
   });
@@ -562,45 +563,45 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
 
 describe("AT-ORC-T table commits (INV-42 / 46 / 47 / 48, INV-62)", () => {
   const TBL = "Intro\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nEnd\n";
-  const tableId = (t: ReturnType<typeof setup>) => ((t.orchestrator.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.type === "table") as MarkdownBlock).id;
+  const tableId = (t: ReturnType<typeof setup>) => ((t.drawing.body.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.type === "table") as MarkdownBlock).id;
 
   it("AT-ORC-T1 should apply a kept plan in replaceTableBlock as one undoable unit, reading no layout (INV-46, INV-51)", async () => {
     const t = await loaded(TBL);
     const id = tableId(t);
-    const before = t.orchestrator.getModel();
-    const plan = t.orchestrator.planTableReplace(id, "| a | b |\n| --- | --- |\n| 1x | 2 |") as BlockChange & { isIdKept: boolean } & { base: MarkdownBlockModel };
+    const before = t.drawing.body.getModel();
+    const plan = t.drawing.editing.planTableReplace(id, "| a | b |\n| --- | --- |\n| 1x | 2 |") as BlockChange & { isIdKept: boolean } & { base: MarkdownBlockModel };
     expect(plan.isIdKept).toBe(true);
-    expect(t.orchestrator.getModel()).toBe(before);
-    t.orchestrator.replaceTableBlock(id, plan);
-    expect(t.orchestrator.getModel()).toBe(plan.model);
+    expect(t.drawing.body.getModel()).toBe(before);
+    t.drawing.editing.replaceTableBlock(id, plan);
+    expect(t.drawing.body.getModel()).toBe(plan.model);
     expect(tableId(t)).toBe(id);
     expect(t.listener.onModelChanged).toHaveBeenCalledTimes(1);
     expect(t.calls.filter((c) => c.startsWith("capture:"))).toEqual([]); // Why: The held table's top does not move.
-    expect(t.orchestrator.canUndo()).toBe(true);
-    t.orchestrator.undoLastCommit();
-    expect(t.orchestrator.getBody()).toBe(TBL);
+    expect(t.drawing.body.canUndo()).toBe(true);
+    t.drawing.editing.undoLastCommit();
+    expect(t.drawing.body.getBody()).toBe(TBL);
   });
 
   it("AT-ORC-T2 should change nothing for a plan made on another model than the current one", async () => {
     const t = await loaded(TBL);
     const id = tableId(t);
-    const stale = t.orchestrator.planTableReplace(id, "| a |\n| --- |");
-    t.orchestrator.commitBlock(t.idOf("End"), "End changed");
-    const body = t.orchestrator.getBody();
-    t.orchestrator.replaceTableBlock(id, stale);
-    expect(t.orchestrator.getBody()).toBe(body);
+    const stale = t.drawing.editing.planTableReplace(id, "| a |\n| --- |");
+    t.drawing.editing.commitBlock(t.idOf("End"), "End changed");
+    const body = t.drawing.body.getBody();
+    t.drawing.editing.replaceTableBlock(id, stale);
+    expect(t.drawing.body.getBody()).toBe(body);
   });
 
   it("AT-ORC-T3 should plan a table operation on the model of the cell commit before it (two units)", async () => {
     const t = await loaded(TBL);
     const id = tableId(t);
-    const commit = t.orchestrator.planTableReplace(id, "| a | b |\n| --- | --- |\n| 9 | 2 |") as BlockChange & { isIdKept: boolean } & { base: MarkdownBlockModel };
-    const op = t.orchestrator.planTableReplace(id, "| a | b |\n| --- | --- |\n| 9 | 2 |\n|   |   |", commit.model);
-    t.orchestrator.replaceTableBlock(id, commit);
-    t.orchestrator.replaceTableBlock(id, op);
-    expect(t.orchestrator.getBody()).toContain("|   |   |");
-    t.orchestrator.undoLastCommit();
-    expect(t.orchestrator.getBody()).toContain("| 9 | 2 |\n\nEnd");
+    const commit = t.drawing.editing.planTableReplace(id, "| a | b |\n| --- | --- |\n| 9 | 2 |") as BlockChange & { isIdKept: boolean } & { base: MarkdownBlockModel };
+    const op = t.drawing.editing.planTableReplace(id, "| a | b |\n| --- | --- |\n| 9 | 2 |\n|   |   |", commit.model);
+    t.drawing.editing.replaceTableBlock(id, commit);
+    t.drawing.editing.replaceTableBlock(id, op);
+    expect(t.drawing.body.getBody()).toContain("|   |   |");
+    t.drawing.editing.undoLastCommit();
+    expect(t.drawing.body.getBody()).toContain("| 9 | 2 |\n\nEnd");
   });
 
   it("AT-ORC-T4 should write in writeHeldInterior only inside the held block, and then count it current", async () => {
@@ -609,20 +610,20 @@ describe("AT-ORC-T table commits (INV-42 / 46 / 47 / 48, INV-62)", () => {
     const markWrittenInPlace = vi.fn();
     Object.assign(t.markdownRenderer, { markWrittenInPlace });
     const write = vi.fn();
-    expect(t.orchestrator.writeHeldInterior(id, write)).toBe(false); // Why: The block is not held.
+    expect(t.drawing.rendering.writeHeldInterior(id, write)).toBe(false); // Why: The block is not held.
     expect(write).not.toHaveBeenCalled();
-    t.orchestrator.holdBlock(id);
-    expect(t.orchestrator.writeHeldInterior(t.idOf("End"), write)).toBe(false);
-    expect(t.orchestrator.writeHeldInterior(id, write)).toBe(true);
+    t.drawing.rendering.holdBlock(id);
+    expect(t.drawing.rendering.writeHeldInterior(t.idOf("End"), write)).toBe(false);
+    expect(t.drawing.rendering.writeHeldInterior(id, write)).toBe(true);
     expect(write).toHaveBeenCalledTimes(1);
-    expect(markWrittenInPlace).toHaveBeenCalledWith(expect.objectContaining({ id }), (t.orchestrator.getModel() as MarkdownBlockModel).links);
+    expect(markWrittenInPlace).toHaveBeenCalledWith(expect.objectContaining({ id }), (t.drawing.body.getModel() as MarkdownBlockModel).links);
   });
 
   it("AT-ORC-T5 should keep the table's DOM in the queued partial render while the table is held (keepBlockId)", async () => {
     const t = await loaded(TBL);
     const id = tableId(t);
-    t.orchestrator.holdBlock(id);
-    t.orchestrator.replaceTableBlock(id, t.orchestrator.planTableReplace(id, "| a |\n| --- |\n| z |"));
+    t.drawing.rendering.holdBlock(id);
+    t.drawing.editing.replaceTableBlock(id, t.drawing.editing.planTableReplace(id, "| a |\n| --- |\n| z |"));
     await flush();
     expect(t.markdownRenderer.replaceBlocks).toHaveBeenCalledWith(expect.anything(), expect.anything(), id);
   });
@@ -631,10 +632,10 @@ describe("AT-ORC-T table commits (INV-42 / 46 / 47 / 48, INV-62)", () => {
 describe("AT-ORC-T6 a table commit keeps the anchor an earlier commit left pending (INV-46)", () => {
   it("should restore the paragraph commit's anchor (retargeted to the table) by the render after the table commit", async () => {
     const t = await loaded("Intro\n\n| a |\n| --- |\n| 1 |\n\nEnd\n");
-    const id = ((t.orchestrator.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.type === "table") as Readonly<MarkdownBlock>).id;
-    t.orchestrator.commitBlock(t.idOf("Intro"), "Intro changed");
-    t.orchestrator.retargetPendingAnchor(id);
-    t.orchestrator.replaceTableBlock(id, t.orchestrator.planTableReplace(id, "| a |\n| --- |\n| 2 |"));
+    const id = ((t.drawing.body.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.type === "table") as Readonly<MarkdownBlock>).id;
+    t.drawing.editing.commitBlock(t.idOf("Intro"), "Intro changed");
+    t.drawing.place.retargetPendingAnchor(id);
+    t.drawing.editing.replaceTableBlock(id, t.drawing.editing.planTableReplace(id, "| a |\n| --- |\n| 2 |"));
     await flush();
     expect(t.calls).toContain(`restore:el${id}`);
   });
@@ -642,7 +643,7 @@ describe("AT-ORC-T6 a table commit keeps the anchor an earlier commit left pendi
 
 describe("AT-ORC-R holdReadingPosition (5.1, PRT-X08, INV-46)", () => {
   const keepReadingPosition = (t: ReturnType<typeof setup>, change: () => void) => {
-    const restore = t.orchestrator.holdReadingPosition();
+    const restore = t.drawing.viewKind.holdReadingPosition();
     change();
     restore();
   };
@@ -679,7 +680,7 @@ describe("AT-ORC-R holdReadingPosition (5.1, PRT-X08, INV-46)", () => {
   it("AT-ORC-R3 should let a commit's anchor still to be rendered follow its place, so that the render does not move the text back", async () => {
     const t = await loaded();
     withReading(t);
-    t.orchestrator.commitBlock(t.idOf("B"), "B2");
+    t.drawing.editing.commitBlock(t.idOf("B"), "B2");
     const measured = t.scrollManager.captureAnchor.mock.results[0].value.offsetTop;
     keepReadingPosition(t, () => {});
     expect(t.scrollManager.capturePlaceAt).toHaveBeenCalledWith(measured);
@@ -701,7 +702,7 @@ describe("AT-ORC-R holdReadingPosition (5.1, PRT-X08, INV-46)", () => {
       return 0;
     });
     t.scrollManager.restoreReadingAnchor.mockImplementation(() => order.push("restore"));
-    t.orchestrator.commitBlock(t.idOf("B"), "B2");
+    t.drawing.editing.commitBlock(t.idOf("B"), "B2");
     const measured = t.scrollManager.captureAnchor.mock.results[0].value;
     keepReadingPosition(t, () => order.push("change"));
     // Why: The anchor's move is read after the reading place is put back, as both are on screen.
@@ -715,12 +716,12 @@ describe("AT-ORC-R holdReadingPosition (5.1, PRT-X08, INV-46)", () => {
     withReading(t);
     const gate = deferred();
     t.mermaidRenderer.render.mockImplementationOnce(() => gate.promise);
-    const p1 = t.orchestrator.commitBlock(t.idOf("A"), "A2");
+    const p1 = t.drawing.editing.commitBlock(t.idOf("A"), "A2");
     await flush();
     // Why: The first render waits, a second commit is pending, and the opened block is the anchor of both.
-    t.orchestrator.commitBlock(t.idOf("C"), "C2");
+    t.drawing.editing.commitBlock(t.idOf("C"), "C2");
     const opened = t.idOf("D");
-    t.orchestrator.retargetPendingAnchor(opened);
+    t.drawing.place.retargetPendingAnchor(opened);
     const measured = t.scrollManager.captureAnchor.mock.results.at(-1)?.value.offsetTop;
     keepReadingPosition(t, () => {});
     expect(t.scrollManager.capturePlaceAt).toHaveBeenCalledTimes(1);
@@ -738,7 +739,7 @@ describe("AT-ORC-R holdReadingPosition (5.1, PRT-X08, INV-46)", () => {
     const placeOfLine = vi.spyOn(BlockCaretMap, "placeOfLine").mockReturnValue({ count: 1, isAfterSpace: false });
     const lineTopOfPlace = vi.spyOn(BlockCaretMap, "lineTopOfPlace").mockReturnValue(7);
     try {
-      t.orchestrator.commitBlock(t.idOf("B"), "B2", { offsetTop: 100, line: { offset: 30, sourceOffset: 1 } });
+      t.drawing.editing.commitBlock(t.idOf("B"), "B2", { offsetTop: 100, line: { offset: 30, sourceOffset: 1 } });
       keepReadingPosition(t, () => {});
       await flush();
       // Why: The block's top moved with the place (-22), and the caret line, 30 px below it in the editor, is 7 px below it in the rendered block.
@@ -751,101 +752,101 @@ describe("AT-ORC-R holdReadingPosition (5.1, PRT-X08, INV-46)", () => {
   });
 });
 
-describe("RendererOrchestrator.insertBlock (INV-52, request 1)", () => {
+describe("EditMarkdownBody.insertBlock (INV-52, request 1)", () => {
   beforeEach(() => {
     vi.mocked(waitForDOMStability).mockResolvedValue(true);
   });
 
   it("AT-ORC-25 should make insertBlock at an offset one change of its own, whose Undo takes only the block away", async () => {
     const t = await loaded("Line one\nLine two\n\nZ\n");
-    await t.orchestrator.commitBlock(t.idOf("Line one\nLine two"), "Line ONE\nLine two");
-    const committed = t.orchestrator.getBody();
-    const { rendering, blockId } = t.orchestrator.insertBlock("T", { offset: 8 });
-    expect(t.orchestrator.getBody()).toBe("Line ONE\n\nT\n\nLine two\n\nZ\n"); // Why: The change is synchronous (INV-47).
+    await t.drawing.editing.commitBlock(t.idOf("Line one\nLine two"), "Line ONE\nLine two");
+    const committed = t.drawing.body.getBody();
+    const { rendering, blockId } = t.drawing.editing.insertBlock("T", { offset: 8 });
+    expect(t.drawing.body.getBody()).toBe("Line ONE\n\nT\n\nLine two\n\nZ\n"); // Why: The change is synchronous (INV-47).
     await rendering;
-    const inserted = (t.orchestrator.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.raw.startsWith("T")) as Readonly<MarkdownBlock>;
+    const inserted = (t.drawing.body.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.raw.startsWith("T")) as Readonly<MarkdownBlock>;
     expect(blockId).toBe(inserted.id);
-    await t.orchestrator.undoLastCommit();
-    expect(t.orchestrator.getBody()).toBe(committed);
-    expect(t.orchestrator.canUndo()).toBe(true); // Why: The commit before is its own unit.
-    await t.orchestrator.undoLastCommit();
-    expect(t.orchestrator.getBody()).toBe("Line one\nLine two\n\nZ\n");
+    await t.drawing.editing.undoLastCommit();
+    expect(t.drawing.body.getBody()).toBe(committed);
+    expect(t.drawing.body.canUndo()).toBe(true); // Why: The commit before is its own unit.
+    await t.drawing.editing.undoLastCommit();
+    expect(t.drawing.body.getBody()).toBe("Line one\nLine two\n\nZ\n");
   });
 
   it("AT-ORC-26 should keep the place of the block at anchorOffset on insertBlock with a scroll anchor (INV-46)", async () => {
     const t = await loaded("Line one\nLine two\n\nZ\n");
     const scroll = { offsetTop: 42 };
-    const { rendering } = t.orchestrator.insertBlock("T", { offset: 8, scroll, anchorOffset: 0, removeBefore: 0 });
+    const { rendering } = t.drawing.editing.insertBlock("T", { offset: 8, scroll, anchorOffset: 0, removeBefore: 0 });
     await rendering;
-    const upper = (t.orchestrator.getModel() as MarkdownBlockModel).getBlocks()[0];
+    const upper = (t.drawing.body.getModel() as MarkdownBlockModel).getBlocks()[0];
     expect(upper.raw).toBe("Line one");
     const restores = t.scrollManager.restoreAnchor.mock.calls.filter((c) => c[1] === t.elements.get(upper.id));
     expect(restores.length).toBeGreaterThan(0);
     for (const [anchor] of restores) expect(anchor).toBe(scroll);
   });
 
-  it("AT-ORC-27 should act as insertAfter on insertBlock after a block, and tell the new block's id", async () => {
+  it("AT-ORC-27 should insert after a block on insertBlock, and tell the new block's id", async () => {
     const t = await loaded();
-    const { rendering, blockId } = t.orchestrator.insertBlock("T", { afterBlockId: t.idOf("A") });
+    const { rendering, blockId } = t.drawing.editing.insertBlock("T", { afterBlockId: t.idOf("A") });
     await rendering;
-    expect(t.orchestrator.getBody()).toBe("A\n\nT\n\nB\n\nC\n");
-    expect((t.orchestrator.getModel() as MarkdownBlockModel).getBlocks()[1].id).toBe(blockId);
-    const none = setup().orchestrator.insertBlock("T", { afterBlockId: null });
+    expect(t.drawing.body.getBody()).toBe("A\n\nT\n\nB\n\nC\n");
+    expect((t.drawing.body.getModel() as MarkdownBlockModel).getBlocks()[1].id).toBe(blockId);
+    const none = setup().drawing.editing.insertBlock("T", { afterBlockId: null });
     expect(none.blockId).toBeNull();
   });
 });
 
-describe("RendererOrchestrator.deleteBlocks / blocksSource (INV-74, INV-48)", () => {
+describe("EditMarkdownBody.deleteBlocks / MarkdownBlockModel.rangeSource (INV-74, INV-48)", () => {
   beforeEach(() => {
     vi.mocked(waitForDOMStability).mockResolvedValue(true);
   });
 
   it("AT-RNG-09 should delete a range as one unit, which one undo brings all back and one redo takes again", async () => {
     const t = await loaded("A\n\nB\n\nC\n\nD\n");
-    const p = t.orchestrator.deleteBlocks(t.idOf("B"), t.idOf("C"));
-    expect(t.orchestrator.getBody()).toBe("A\n\nD\n"); // Why: The change is synchronous (INV-47).
+    const p = t.drawing.editing.deleteBlocks(t.idOf("B"), t.idOf("C"));
+    expect(t.drawing.body.getBody()).toBe("A\n\nD\n"); // Why: The change is synchronous (INV-47).
     expect(t.listener.onModelChanged).toHaveBeenCalledTimes(1);
     await p;
     expect(t.markdownRenderer.replaceBlocks).toHaveBeenCalledTimes(1);
-    await t.orchestrator.undoLastCommit();
-    expect(t.orchestrator.getBody()).toBe("A\n\nB\n\nC\n\nD\n");
-    expect(t.orchestrator.canUndo()).toBe(false);
-    await t.orchestrator.redoLastCommit();
-    expect(t.orchestrator.getBody()).toBe("A\n\nD\n");
+    await t.drawing.editing.undoLastCommit();
+    expect(t.drawing.body.getBody()).toBe("A\n\nB\n\nC\n\nD\n");
+    expect(t.drawing.body.canUndo()).toBe(false);
+    await t.drawing.editing.redoLastCommit();
+    expect(t.drawing.body.getBody()).toBe("A\n\nD\n");
   });
 
   it("AT-RNG-10 should put the block after the range in the place of the first block gone (INV-46)", async () => {
     const t = await loaded("A\n\nB\n\nC\n\nD\n");
     const b = t.idOf("B");
     const d = t.idOf("D");
-    await t.orchestrator.deleteBlocks(b, t.idOf("C"));
+    await t.drawing.editing.deleteBlocks(b, t.idOf("C"));
     expect(t.calls).toContain(`capture:el${b}`);
     expect(t.calls).toContain(`restore:el${d}`);
   });
 
   it("AT-RNG-11 should change nothing and record no unit for ids no longer in the model", async () => {
     const t = await loaded("A\n\nB\n");
-    await t.orchestrator.deleteBlocks(999, t.idOf("B"));
-    expect(t.orchestrator.getBody()).toBe("A\n\nB\n");
-    expect(t.orchestrator.canUndo()).toBe(false);
+    await t.drawing.editing.deleteBlocks(999, t.idOf("B"));
+    expect(t.drawing.body.getBody()).toBe("A\n\nB\n");
+    expect(t.drawing.body.canUndo()).toBe(false);
     expect(t.listener.onModelChanged).not.toHaveBeenCalled();
-    expect(t.orchestrator.readBlocksSource(999, 999)).toBeNull();
+    expect(t.drawing.body.getModel()?.rangeSource(999, 999) ?? null).toBeNull();
   });
 
-  it("AT-RNG-12 should give in readBlocksSource the raws in order with the blank lines between, without changing the model", async () => {
+  it("AT-RNG-12 should give in rangeSource the raws in order with the blank lines between, without changing the model", async () => {
     const t = await loaded("A\n\nB\n\n\nC\n");
-    expect(t.orchestrator.readBlocksSource(t.idOf("A"), t.idOf("C"))).toBe("A\n\nB\n\n\nC");
-    expect(t.orchestrator.canUndo()).toBe(false);
+    expect(t.drawing.body.getModel()?.rangeSource(t.idOf("A"), t.idOf("C")) ?? null).toBe("A\n\nB\n\n\nC");
+    expect(t.drawing.body.canUndo()).toBe(false);
     expect(t.listener.onModelChanged).not.toHaveBeenCalled();
   });
 
   it("AT-RNG-13 should empty the redo record on a new delete (INV-48)", async () => {
     const t = await loaded("A\n\nB\n\nC\n");
-    await t.orchestrator.commitBlock(t.idOf("A"), "A2");
-    await t.orchestrator.undoLastCommit();
-    expect(t.orchestrator.canRedo()).toBe(true);
-    await t.orchestrator.deleteBlocks(t.idOf("C"), t.idOf("C"));
-    expect(t.orchestrator.canRedo()).toBe(false);
+    await t.drawing.editing.commitBlock(t.idOf("A"), "A2");
+    await t.drawing.editing.undoLastCommit();
+    expect(t.drawing.body.canRedo()).toBe(true);
+    await t.drawing.editing.deleteBlocks(t.idOf("C"), t.idOf("C"));
+    expect(t.drawing.body.canRedo()).toBe(false);
   });
 });
 
@@ -860,7 +861,7 @@ describe("AT-ORC-39 the waiting PlantUML boxes drawn late keep the view at the u
     t.scrollManager.restoreReadingAnchor = vi.fn();
     t.scrollManager.watchUserMoves = vi.fn(() => ({ place: () => moved, stop }));
     Object.assign(t.plantumlRenderer, { runWaiting: vi.fn(async () => true) });
-    t.orchestrator.runWaitingPlantUml();
+    t.drawing.redrawing.runWaitingPlantUml();
     await flush();
     expect(t.scrollManager.restoreReadingAnchor.mock.calls).toEqual([[expected]]);
     expect(stop).toHaveBeenCalledTimes(1);
@@ -880,11 +881,11 @@ describe("AT-ORC-40 diagrams that wait until they are near (INV-132)", () => {
     });
     Object.assign(t.mermaidRenderer, { drawNearest });
     // Summary: Asked for twice before the task came, it shall be one drawing.
-    t.orchestrator.drawNearDiagrams();
-    t.orchestrator.drawNearDiagrams();
+    t.drawing.diagrams.drawNearDiagrams();
+    t.drawing.diagrams.drawNearDiagrams();
     await task();
     expect(t.calls).toEqual(["near"]);
-    void t.orchestrator.commitBlock(t.idOf("B"), "B2");
+    void t.drawing.editing.commitBlock(t.idOf("B"), "B2");
     await flush();
     expect(t.calls).toContain("replaceBlocks");
     expect(drawNearest).toHaveBeenCalledTimes(1);
@@ -898,9 +899,9 @@ describe("AT-ORC-40 diagrams that wait until they are near (INV-132)", () => {
     Object.assign(t.mermaidRenderer, { drawNearest });
     const image = deferred<undefined>();
     t.plantumlRenderer.render.mockReturnValueOnce(image.promise);
-    const rendering = t.orchestrator.renderAll();
+    const rendering = t.drawing.rendering.renderAll();
     await flush();
-    t.orchestrator.drawNearDiagrams();
+    t.drawing.diagrams.drawNearDiagrams();
     await task();
     expect(drawNearest.mock.calls).toEqual([["light"]]);
     image.resolve(undefined);
@@ -912,10 +913,10 @@ describe("AT-ORC-40 diagrams that wait until they are near (INV-132)", () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     const drawNearest = vi.fn().mockRejectedValueOnce(new Error("boom")).mockResolvedValue(false);
     Object.assign(t.mermaidRenderer, { drawNearest });
-    t.orchestrator.drawNearDiagrams();
+    t.drawing.diagrams.drawNearDiagrams();
     await task();
     await flush();
-    t.orchestrator.drawNearDiagrams();
+    t.drawing.diagrams.drawNearDiagrams();
     await task();
     expect(drawNearest).toHaveBeenCalledTimes(2);
     consoleError.mockRestore();
@@ -927,9 +928,9 @@ describe("AT-ORC-40 diagrams that wait until they are near (INV-132)", () => {
     Object.assign(t.mermaidRenderer, { drawAll });
     const stable = deferred<boolean>();
     vi.mocked(waitForDOMStability).mockReturnValue(stable.promise);
-    void t.orchestrator.commitBlock(t.idOf("B"), "B2");
+    void t.drawing.editing.commitBlock(t.idOf("B"), "B2");
     await flush();
-    void t.orchestrator.drawAllDiagrams();
+    void t.drawing.diagrams.drawAllDiagrams();
     expect(drawAll.mock.calls).toEqual([["light"]]);
     stable.resolve(true);
     await flush();
@@ -941,9 +942,9 @@ describe("AT-ORC-40 diagrams that wait until they are near (INV-132)", () => {
     const drawAll = vi.fn(async () => {});
     const showOnPaper = vi.fn(() => back);
     Object.assign(t.mermaidRenderer, { drawAll, showOnPaper });
-    t.orchestrator.showDiagramsForPaper(718)();
-    t.orchestrator.state.setTheme("dark");
-    t.orchestrator.showDiagramsForPaper(1511)();
+    t.drawing.diagrams.showDiagramsForPaper(718)();
+    t.drawing.rendering.state.setTheme("dark");
+    t.drawing.diagrams.showDiagramsForPaper(1511)();
     expect(drawAll.mock.calls.at(-1)).toEqual(["dark"]);
     expect(showOnPaper.mock.calls).toEqual([[false, 718], [true, 1511]]);
     expect(back).toHaveBeenCalledTimes(2);
@@ -954,8 +955,8 @@ describe("AT-ORC-40 diagrams that wait until they are near (INV-132)", () => {
     const block = document.createElement("div");
     const drawIn = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     Object.assign(t.mermaidRenderer, { drawIn });
-    expect(await t.orchestrator.drawDiagramsIn(block)).toBe(true);
-    expect(await t.orchestrator.drawDiagramsIn(block)).toBe(false);
+    expect(await t.drawing.diagrams.drawDiagramsIn(block)).toBe(true);
+    expect(await t.drawing.diagrams.drawDiagramsIn(block)).toBe(false);
     expect(drawIn.mock.calls).toEqual([["light", block], ["light", block]]);
   });
 });
@@ -964,7 +965,7 @@ describe("AT-ORC-40 diagrams that wait until they are near (INV-132)", () => {
 describe("AT-ORC-41 a change of the document and the kept place (INV-132 (3))", () => {
   it("(a) should let go of the kept place at once on a change, also one that is no act of the user, and in its render of what was kept meanwhile, but not of a jump", async () => {
     const t = await loaded();
-    const rendering = t.orchestrator.replaceBody("A\n\nB2\n\nC\n", 3);
+    const rendering = t.drawing.editing.replaceBody("A\n\nB2\n\nC\n", 3);
     expect(t.scrollManager.letGoOfPlace.mock.calls).toEqual([[]]);
     await rendering;
     expect(t.scrollManager.letGoOfPlace.mock.calls).toEqual([[], [true]]);
@@ -977,7 +978,7 @@ describe("AT-ORC-41 a change of the document and the kept place (INV-132 (3))", 
       (args[3] as () => void)();
       t.calls.push("drawing");
     }) as never);
-    await t.orchestrator.commitBlock(t.idOf("B"), "B2");
+    await t.drawing.editing.commitBlock(t.idOf("B"), "B2");
     const at = t.calls.indexOf("boxes");
     expect(t.calls.slice(at, at + 3)).toEqual(["boxes", expect.stringMatching(/^restore:/), "drawing"]);
   });
@@ -992,32 +993,32 @@ describe("AT-ORC-41 a change of the document and the kept place (INV-132 (3))", 
       (args[3] as () => void)();
       t.calls.push("drawing");
     }) as never);
-    t.orchestrator.redrawShownWithout("katex", null);
+    t.drawing.redrawing.redrawShownWithout("katex", null);
     await flush();
     expect(t.calls.filter((call) => call === "back" || call === "drawing")).toEqual(["back", "drawing", "back"]);
   });
 
   it("AT-ORC-43 (5.16.5) should give from getBody() the body of the current model after each change, join nothing by itself, and join at most once on a change", async () => {
     const t = await loaded();
-    const o = t.orchestrator;
+    const o = t.drawing;
     const toBody = vi.spyOn(MarkdownBlockModel.prototype, "toBody");
     const same = () => {
-      const model = o.getModel();
+      const model = o.body.getModel();
       toBody.mockClear();
-      const body = o.getBody();
+      const body = o.body.getBody();
       expect(toBody).not.toHaveBeenCalled();
       expect(body).toBe(model?.toBody() ?? "");
     };
     try {
       same();
       for (const step of [
-        () => o.commitBlock(t.idOf("B"), "B2"),
-        () => o.insertAfter(null, "D"),
-        () => o.replaceBody("X\n\nC\n", 0),
-        () => o.undoLastCommit(),
-        () => o.undoLastCommit(),
-        () => o.redoLastCommit(),
-        () => o.loadMarkdown("New\n", "light"),
+        () => o.editing.commitBlock(t.idOf("B"), "B2"),
+        () => o.editing.insertBlock("D", { afterBlockId: null }).rendering,
+        () => o.editing.replaceBody("X\n\nC\n", 0),
+        () => o.editing.undoLastCommit(),
+        () => o.editing.undoLastCommit(),
+        () => o.editing.redoLastCommit(),
+        () => o.viewKind.loadMarkdown("New\n", "light"),
         () => o.viewKind._clearDocument(),
       ]) {
         toBody.mockClear();

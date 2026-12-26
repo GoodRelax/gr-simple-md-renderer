@@ -121,7 +121,7 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
     expect(app.ui.unsavedMark.isDirty()).toBe(true); // Why: The editor is open with a change.
     commitByPressingOutside();
     expect(app.ui.unsavedMark.isDirty()).toBe(true); // Why: The committed body differs.
-    app.orchestrator.undoLastCommit();
+    app.drawing.editing.undoLastCommit();
     expect(app.ui.unsavedMark.isDirty()).toBe(false);
     typeInEditor(app.elements.editor.value + "x");
     expect(app.ui.unsavedMark.isDirty()).toBe(true);
@@ -139,9 +139,9 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
     expect(document.title).not.toContain("secret-name");
     keydown(app.blockEditor(), "Escape"); // Why: Escape applied the change (D1).
     expect(isDirtyTitle()).toBe(true);
-    app.orchestrator.undoLastCommit(); // Why: The undo goes back to the body as loaded, which is not unsaved (R6).
+    app.drawing.editing.undoLastCommit(); // Why: The undo goes back to the body as loaded, which is not unsaved (R6).
     expect(document.title).toBe(BASE_TITLE);
-    app.orchestrator.redoLastCommit();
+    app.drawing.editing.redoLastCommit();
     expect(isDirtyTitle()).toBe(true);
   });
 
@@ -157,7 +157,7 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
 
   it.each([
     ["commit", () => { editBlock("Hello", "C."); commitByPressingOutside(); }, true],
-    ["undo", () => { editBlock("Hello", "C."); commitByPressingOutside(); app.orchestrator.undoLastCommit(); }, false],
+    ["undo", () => { editBlock("Hello", "C."); commitByPressingOutside(); app.drawing.editing.undoLastCommit(); }, false],
     ["editor input", () => editBlock("Hello", "C."), true],
     ["#editor input", () => typeInEditor("# Other\n"), true],
     ["full render (taken in)", async () => { typeInEditor(DOC); await app.ui.renderWithTheme("dark"); }, false],
@@ -177,12 +177,12 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
     expect(beforeUnloadPrevented()).toBe(true);
     keydown(ta, "Escape"); // Why: Escape applied the change (D1).
     expect(beforeUnloadPrevented()).toBe(true);
-    app.orchestrator.undoLastCommit();
+    app.drawing.editing.undoLastCommit();
     expect(beforeUnloadPrevented()).toBe(false);
     editBlock("Hello", "Changed.");
     commitByPressingOutside();
     expect(beforeUnloadPrevented()).toBe(true);
-    app.orchestrator.undoLastCommit();
+    app.drawing.editing.undoLastCommit();
     typeInEditor(DOC + "x");
     expect(beforeUnloadPrevented()).toBe(true);
   });
@@ -203,7 +203,7 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
       go();
       await settle();
       expect(confirmSpy.mock.calls).toEqual([[M.unsavedConfirm]]);
-      expect([app.elements.editor.value, app.orchestrator.isInitialState()]).toEqual([TYPED, true]);
+      expect([app.elements.editor.value, app.drawing.viewKind.isInitialState()]).toEqual([TYPED, true]);
     });
 
     it.each(WAYS)("(b) should go on at %s when the user answers OK", async (_way, go, after) => {
@@ -261,7 +261,7 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
       app = await setupApp({ fileAccess });
       begin();
       await settle();
-      expect(app.orchestrator.getBody()).toBe(TEXT);
+      expect(app.drawing.body.getBody()).toBe(TEXT);
     };
 
     it.each(STARTS)("(a) should ask before the browser leaves, and say \"not saved\" with no mark, after %s", async (_name, begin) => {
@@ -272,11 +272,11 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
     it.each(WAYS)("(b) should ask once at %s, and change nothing on Cancel", async (_way, go) => {
       await start(STARTS[1][1]);
       confirmSpy.mockReturnValue(false);
-      const model = app.orchestrator.getModel();
+      const model = app.drawing.body.getModel();
       go();
       await settle();
       expect(confirmSpy.mock.calls).toEqual([[M.unsavedConfirm]]);
-      expect([app.orchestrator.getModel() === model, app.elements.editor.value]).toEqual([true, TEXT]);
+      expect([app.drawing.body.getModel() === model, app.elements.editor.value]).toEqual([true, TEXT]);
     });
 
     it.each(WAYS)("(c) should go on at %s when the user answers OK", async (_way, go, after) => {
@@ -292,7 +292,7 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
       editBlock("Hello", "Changed.");
       commitByPressingOutside();
       expect([isDirtyTitle(), status()]).toEqual([true, M.statusUnsaved(CONFIG.edit.defaultFileName)]);
-      app.orchestrator.undoLastCommit();
+      app.drawing.editing.undoLastCommit();
       await settle();
       expect([isDirtyTitle(), status(), beforeUnloadPrevented()]).toEqual([false, M.statusNoFile(CONFIG.edit.defaultFileName), true]);
     });
@@ -322,7 +322,7 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
       expect([app.ui.documents.isInNoFile(), beforeUnloadPrevented()]).toEqual([true, false]);
       document.dispatchEvent(dropEvent(mdFile(TEXT, "a.md"), null));
       await settle();
-      expect([app.orchestrator.getBody(), beforeUnloadPrevented(), confirmSpy.mock.calls.length]).toEqual([TEXT, false, 0]);
+      expect([app.drawing.body.getBody(), beforeUnloadPrevented(), confirmSpy.mock.calls.length]).toEqual([TEXT, false, 0]);
     });
   });
 });
@@ -362,13 +362,13 @@ describe("AT-UI-156 the consents of a document that is still on screen when anot
 
   it("(c) should not ask for the diagrams that waited for the libraries when another document came first", async () => {
     app = await setupApp();
-    const drawn = vi.spyOn(app.orchestrator.diagrams, "isShownReplaced");
-    const { plantumlRenderer } = app.orchestrator.redrawing;
+    const drawn = vi.spyOn(app.drawing.diagrams, "isShownReplaced");
+    const { plantumlRenderer } = app.drawing.redrawing;
     await dropMd("# A\n\ntext\n", { name: "a.md" });
     app.preview.insertAdjacentHTML("beforeend", '<pre><code class="language-plantuml">@startuml</code></pre>');
     plantumlRenderer.hold("light");
     drawn.mockReturnValue(true);
-    app.orchestrator.runWaitingPlantUml();
+    app.drawing.redrawing.runWaitingPlantUml();
     await settle();
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(app.preview.querySelectorAll(".plantuml-pending").length).toBe(1);
@@ -380,18 +380,18 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     app = await setupApp();
     await dropMd(DOC);
     const ta = editBlock("Hello", "Unsaved text.");
-    const reset = vi.spyOn(app.orchestrator, "resetExternalImageConsent");
-    const model = app.orchestrator.getModel();
+    const reset = vi.spyOn(app.drawing.images, "resetExternalImageConsent");
+    const model = app.drawing.body.getModel();
     const editorText = app.elements.editor.value;
     confirmSpy.mockReturnValue(false);
     document.dispatchEvent(dropEvent(mdFile("# New\n", "new.md"), null));
     await settle();
     expect(confirmSpy).toHaveBeenCalledWith(M.unsavedConfirm);
-    expect(app.orchestrator.getModel()).toBe(model);
+    expect(app.drawing.body.getModel()).toBe(model);
     expect(app.blockEditor()).toBe(ta);
     expect(ta.value).toBe("Unsaved text.");
     expect(app.elements.editor.value).toBe(editorText);
-    expect(app.orchestrator.isInitialState()).toBe(false);
+    expect(app.drawing.viewKind.isInitialState()).toBe(false);
     expect(reset).not.toHaveBeenCalled();
   });
 
@@ -400,12 +400,12 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     await dropMd(DOC);
     editBlock("Hello", "Unsaved text.");
     const order: string[] = [];
-    const commit = vi.spyOn(app.orchestrator, "commitBlock");
-    vi.spyOn(app.orchestrator, "resetExternalImageConsent").mockImplementation(() => order.push("resetConsent"));
-    const load = vi.spyOn(app.orchestrator, "loadMarkdown");
+    const commit = vi.spyOn(app.drawing.editing, "commitBlock");
+    vi.spyOn(app.drawing.images, "resetExternalImageConsent").mockImplementation(() => order.push("resetConsent"));
+    const load = vi.spyOn(app.drawing.viewKind, "loadMarkdown");
     load.mockImplementation(function (...args) {
       order.push("loadMarkdown");
-      return Object.getPrototypeOf(app.orchestrator).loadMarkdown.apply(app.orchestrator, args);
+      return Object.getPrototypeOf(app.drawing.viewKind).loadMarkdown.apply(app.drawing.viewKind, args);
     });
     confirmSpy.mockImplementation(() => {
       order.push("confirm");
@@ -418,7 +418,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(order.slice(0, 4)).toEqual(["confirm", "resetConsent", "loadMarkdown", "next microtask"]);
     expect(commit).not.toHaveBeenCalled();
     expect(app.blockEditor()).toBeNull();
-    expect(app.orchestrator.getBody()).toBe("# New\n");
+    expect(app.drawing.body.getBody()).toBe("# New\n");
     expect((app.ui.documents.location as DocumentLocation).fileName).toBe("new.md");
     expect((app.ui.documents.location as DocumentLocation).fileHandle).toBe(handle);
     expect((app.ui.documents.session as DocumentSession).baselineLastModified).toBe(5000);
@@ -429,14 +429,14 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     app = await setupApp();
     await dropMd(DOC);
     typeInEditor("# changed\n");
-    const reset = vi.spyOn(app.orchestrator, "resetExternalImageConsent");
-    const load = vi.spyOn(app.orchestrator, "loadMarkdown");
+    const reset = vi.spyOn(app.drawing.images, "resetExternalImageConsent");
+    const load = vi.spyOn(app.drawing.viewKind, "loadMarkdown");
     document.dispatchEvent(dropEvent(new File(["print(1)\n"], "a.py"), null));
     await settle();
     expect(confirmSpy).toHaveBeenCalledWith(M.unsavedConfirm);
     expect(app.sourceFileRenderer.render).toHaveBeenCalled();
-    expect(app.orchestrator.isCodeViewActive()).toBe(true);
-    expect(app.orchestrator.getModel()).toBeNull();
+    expect(app.drawing.viewKind.isCodeViewActive()).toBe(true);
+    expect(app.drawing.body.getModel()).toBeNull();
     expect(app.state.markdownText).toBe("");
     expect(app.ui.documents.session).toBeNull();
     expect(app.ui.documents.location).toBeNull();
@@ -458,7 +458,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
       arrayBuffer: async () => (order.push("readBytes"), new TextEncoder().encode("# N\n").buffer),
     };
     confirmSpy.mockImplementation(() => (order.push("confirm"), true));
-    vi.spyOn(app.orchestrator, "loadMarkdown").mockImplementation(async () => void order.push("replace"));
+    vi.spyOn(app.drawing.viewKind, "loadMarkdown").mockImplementation(async () => void order.push("replace"));
     const event = dropEvent(file as unknown as File, null);
     document.dispatchEvent(event);
     expect(event.calls).toEqual(["getAsFileSystemHandle"]); // Why: The handle is asked for before the first await.
@@ -497,11 +497,11 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     const handle = fakeFileHandle({ name: "doc.md", content: [DOC], getFileError: domError("NotReadableError") });
     await dropMd(DOC, { handle: handle as unknown as FakeFileHandle });
     typeInEditor("# changed\n");
-    const model = app.orchestrator.getModel();
+    const model = app.drawing.body.getModel();
     await app.ui.reloadDocument();
     expect(showToast).toHaveBeenCalledWith(M.reloadFailed, CONFIG.codeView.toastDurationMs);
     expect(confirmSpy).not.toHaveBeenCalled();
-    expect(app.orchestrator.getModel()).toBe(model);
+    expect(app.drawing.body.getModel()).toBe(model);
   });
 
   it("AT-UI-12b (a) should change nothing and show reloadCanceled when the document changed while reading", async () => {
@@ -517,12 +517,12 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     await dropMd(DOC, { handle: handle as unknown as FakeFileHandle });
     const reloading = app.ui.reloadDocument();
     await dropMd("# Other\n", { name: "other.md" });
-    const model = app.orchestrator.getModel();
+    const model = app.drawing.body.getModel();
     gate.resolve();
     await reloading;
     expect(showToast).toHaveBeenCalledWith(M.reloadCanceled, CONFIG.codeView.toastDurationMs);
-    expect(app.orchestrator.getModel()).toBe(model);
-    expect(app.orchestrator.getBody()).toBe("# Other\n");
+    expect(app.drawing.body.getModel()).toBe(model);
+    expect(app.drawing.body.getBody()).toBe("# Other\n");
   });
 
   it("AT-UI-12c (c)(d) should keep everything on Cancel when unsaved, and on OK replace with the file (BOM and line endings read again) with the same save target and consent kept", async () => {
@@ -534,7 +534,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     typeInEditor("# changed\n");
     handle.state.content = [BOM + toCrlf("# Disk\n\nNew.\n")];
     handle.state.lastModified = 7000;
-    const reset = vi.spyOn(app.orchestrator, "resetExternalImageConsent");
+    const reset = vi.spyOn(app.drawing.images, "resetExternalImageConsent");
 
     confirmSpy.mockReturnValueOnce(false);
     await app.ui.reloadDocument();
@@ -543,7 +543,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
 
     await app.ui.reloadDocument();
     expect(confirmSpy).toHaveBeenCalledTimes(2);
-    expect(app.orchestrator.getBody()).toBe("# Disk\n\nNew.\n");
+    expect(app.drawing.body.getBody()).toBe("# Disk\n\nNew.\n");
     expect(app.elements.editor.value).toBe("# Disk\n\nNew.\n");
     expect((app.ui.documents.session as DocumentSession).documentId).not.toBe(oldId);
     expect((app.ui.documents.session as DocumentSession).hasBom).toBe(true);
@@ -557,10 +557,10 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
   it("AT-UI-13 should show the old toast and change nothing on Reload of a pasted document (no save target)", async () => {
     app = await setupApp();
     await app.ui.opening.openPastedDocument("# Pasted\n", "light");
-    const model = app.orchestrator.getModel();
+    const model = app.drawing.body.getModel();
     await app.ui.reloadDocument();
     expect(showToast).toHaveBeenCalledWith(CONFIG.codeView.reloadNoFileMsg, CONFIG.codeView.toastDurationMs);
-    expect(app.orchestrator.getModel()).toBe(model);
+    expect(app.drawing.body.getModel()).toBe(model);
   });
 
   it("AT-UI-14 should keep all on Cancel of Clear, and on OK discard the editor, drop session and target, show the initial state, hide the palette, revoke consent and use the OS color scheme again (INV-13, INV-12)", async () => {
@@ -572,16 +572,16 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     confirmSpy.mockReturnValueOnce(false);
     keydown(document.body, "c");
     expect(app.blockEditor()).toBe(ta);
-    expect(app.orchestrator.isInitialState()).toBe(false);
+    expect(app.drawing.viewKind.isInitialState()).toBe(false);
     expect(applyTheme).not.toHaveBeenCalled();
 
-    const commit = vi.spyOn(app.orchestrator, "commitBlock");
+    const commit = vi.spyOn(app.drawing.editing, "commitBlock");
     const reset = vi.spyOn(app.markdownRenderer, "resetExternalImageConsent");
     app.elements.clearBtn.click();
     expect(commit).not.toHaveBeenCalled();
     expect(app.blockEditor()).toBeNull();
-    expect(app.orchestrator.isInitialState()).toBe(true);
-    expect(app.orchestrator.getModel()).toBeNull();
+    expect(app.drawing.viewKind.isInitialState()).toBe(true);
+    expect(app.drawing.body.getModel()).toBeNull();
     expect(app.ui.documents.session).toBeNull();
     expect(app.ui.documents.location).toBeNull();
     expect(app.ui.palette.isShown()).toBe(false);
@@ -602,7 +602,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(window.alert).toHaveBeenCalledTimes(1);
     release();
     await settle();
-    expect(app.orchestrator.getBody()).toBe("# Slow\n");
+    expect(app.drawing.body.getBody()).toBe("# Slow\n");
     expect(app.state.currentThemeState).toBe("dark");
     await dropMd("# Next\n");
     expect(app.state.currentThemeState).toBe("light");
@@ -620,9 +620,9 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
   it("should normalize line endings before the wrapper split on a CRLF .md drop, with no \\r in the body", async () => {
     app = await setupApp();
     await dropMd(toCrlf("```markdown\n# A\nB\n```\n"));
-    expect(app.orchestrator.getBody()).toBe("# A\nB");
+    expect(app.drawing.body.getBody()).toBe("# A\nB");
     expect(app.elements.editor.value).not.toContain("\r");
-    expect(app.orchestrator.getBody()).not.toContain("\r");
+    expect(app.drawing.body.getBody()).not.toContain("\r");
     expect((app.ui.documents.session as DocumentSession).lineEnding).toBe("\r\n");
   });
 
@@ -630,7 +630,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     app = await setupApp();
     const md = "[a]: https://example.com/x\n\n[a]: https://example.com/y\n\nSee [a].\n";
     await dropMd(md);
-    expect(app.orchestrator.getBody()).toBe(md);
+    expect(app.drawing.body.getBody()).toBe(md);
     expect(app.ui.unsavedMark.isDirty()).toBe(false);
     expect(document.title).toBe(BASE_TITLE);
     editBlock("See", "See [a]. More.");
@@ -642,8 +642,8 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     app = await setupApp();
     vi.spyOn(app.markdownRenderer, "lex").mockImplementation(() => Object.assign([{ type: "paragraph", raw: "zzz" }], { links: {} }));
     await dropMd("# A\n\nB\n");
-    expect(app.orchestrator.getBody()).toBe("# A\n\nB\n");
-    expect((app.orchestrator.getModel() as MarkdownBlockModel).getBlocks()).toHaveLength(1);
+    expect(app.drawing.body.getBody()).toBe("# A\n\nB\n");
+    expect((app.drawing.body.getModel() as MarkdownBlockModel).getBlocks()).toHaveLength(1);
     expect(app.ui.unsavedMark.isDirty()).toBe(false);
     expect(showToast).toHaveBeenCalledWith(M.blockSplitFailed, CONFIG.codeView.toastDurationMs);
   });
@@ -676,7 +676,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     });
     await dropMd("# A\n");
     expect(app.preview.textContent).toContain("Reading this Markdown failed: boom");
-    expect(app.orchestrator.getBody()).toBe("# A\n");
+    expect(app.drawing.body.getBody()).toBe("# A\n");
     expect(app.ui.unsavedMark.isDirty()).toBe(false);
     expect(error).toHaveBeenCalled();
   });
@@ -699,7 +699,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     app.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
     const rendering = app.ui.renderWithTheme("dark");
     expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
-    expect(app.orchestrator.getBody()).toContain("Committed by render.");
+    expect(app.drawing.body.getBody()).toContain("Committed by render.");
     await rendering;
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(app.ui.documents.session).toBe(session);
@@ -714,7 +714,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     tap(app.block(isPara("Hello")).el.firstElementChild as HTMLElement);
     expect(app.blockEditor()).toBeNull();
     expect(showToast).toHaveBeenCalledWith(M.editorRenderedFirst, CONFIG.codeView.toastDurationMs);
-    expect(app.orchestrator.getBody()).toContain("Typed.");
+    expect(app.drawing.body.getBody()).toContain("Typed.");
     expect(app.elements.editor.value).toContain("Typed.");
   });
 
@@ -745,7 +745,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
   it("AT-UI-31 should not render on a paste in the markdown view", async () => {
     app = await setupApp();
     await dropMd(DOC);
-    const load = vi.spyOn(app.orchestrator, "loadMarkdown");
+    const load = vi.spyOn(app.drawing.viewKind, "loadMarkdown");
     const e = new Event("paste", { bubbles: true, cancelable: true }) as Event & { clipboardData: object };
     e.clipboardData = { getData: () => "# X" };
     document.dispatchEvent(e);
@@ -759,7 +759,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     app.elements.editor.value = "```markdown\r\n# R\r\n```";
     app.elements.renderLightBtn.click();
     await settle();
-    expect(app.orchestrator.getBody()).toBe("# R");
+    expect(app.drawing.body.getBody()).toBe("# R");
     expect(app.ui.documents.location).toBeNull();
     keydown(document.body, "e");
     expect((app.paletteRoot().querySelector("#paletteStatus") as Element).textContent).toBe(M.statusNoFile(CONFIG.edit.defaultFileName));
@@ -800,17 +800,17 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
   it("AT-UI-46a should keep its fences for a body that starts with a markdown example and ends with a code block in the markdown view, and split an initial paste of it", async () => {
     app = await setupApp();
     await dropMd(loadFixtureLf("example-then-code.md"));
-    expect(app.orchestrator.getBody().startsWith("Text\n")).toBe(true);
+    expect(app.drawing.body.getBody().startsWith("Text\n")).toBe(true);
     const edited = app.elements.editor.value.replace(/^Text\n\n/, "");
     typeInEditor(edited);
     app.elements.renderLightBtn.click();
     await settle();
-    expect(app.orchestrator.getBody().startsWith("```markdown\n# ex\n```")).toBe(true);
-    expect(app.orchestrator.getBody().trimEnd().endsWith("```js\nx\n```")).toBe(true);
+    expect(app.drawing.body.getBody().startsWith("```markdown\n# ex\n```")).toBe(true);
+    expect(app.drawing.body.getBody().trimEnd().endsWith("```js\nx\n```")).toBe(true);
 
     app.ui.opening.clearDocument();
     await app.ui.opening.openPastedDocument(edited, "light");
-    expect(app.orchestrator.getBody().startsWith("```markdown")).toBe(false);
+    expect(app.drawing.body.getBody().startsWith("```markdown")).toBe(false);
   });
 });
 
@@ -821,7 +821,7 @@ describe("AT-UI-41 rebuilding the document (5.14.11, first 7 rows)", () => {
     await dropMd(DOC, { handle: handle as unknown as FakeFileHandle });
     editBlock("Hello", "Changed.");
     commitByPressingOutside();
-    expect(app.orchestrator.canUndo()).toBe(true);
+    expect(app.drawing.body.canUndo()).toBe(true);
     return handle;
   }
 
@@ -847,7 +847,7 @@ describe("AT-UI-41 rebuilding the document (5.14.11, first 7 rows)", () => {
     else if (location === "none") expect(app.ui.documents.location).toBeNull();
     else expect((app.ui.documents.location as DocumentLocation).fileName).toBe(location);
     expect(reset.mock.calls.length > 0).toBe(consentReset);
-    expect(app.orchestrator.canUndo()).toBe(false);
+    expect(app.drawing.body.canUndo()).toBe(false);
   });
 
   it.each([
@@ -861,7 +861,7 @@ describe("AT-UI-41 rebuilding the document (5.14.11, first 7 rows)", () => {
     expect((app.ui.documents.session as DocumentSession).documentId).toBeGreaterThan(0);
     expect(app.ui.documents.location).toBeNull();
     expect(reset).not.toHaveBeenCalled();
-    expect(app.orchestrator.canUndo()).toBe(false);
+    expect(app.drawing.body.canUndo()).toBe(false);
   });
 });
 
@@ -883,7 +883,7 @@ describe("AT-UI-47 rebuilding the document lowers the #editor mark", () => {
     expect(beforeUnloadPrevented()).toBe(false);
     if (opensBlock) {
       showPalette();
-      const first = (app.orchestrator.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.type === "paragraph") as Readonly<MarkdownBlock>;
+      const first = (app.drawing.body.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.type === "paragraph") as Readonly<MarkdownBlock>;
       tap((app.markdownRenderer.getBlockElement(first.id) as HTMLElement).firstElementChild as HTMLElement);
       expect(app.blockEditor()).not.toBeNull();
       expect(showToast).not.toHaveBeenCalledWith(M.editorRenderedFirst, CONFIG.codeView.toastDurationMs);

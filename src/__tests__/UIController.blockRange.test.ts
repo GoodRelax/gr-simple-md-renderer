@@ -78,7 +78,7 @@ function selectBlocks(from: string, to: string) {
   (window.getSelection() as Selection).addRange(r);
 }
 const ctrl = (key: string, init = {}) => keydown(document.body, key, { ctrlKey: true, code: `Key${key.toUpperCase()}`, ...init });
-const body = () => app.orchestrator.getBody();
+const body = () => app.drawing.body.getBody();
 
 describe("AT-RNG Delete / Backspace (INV-74 (3), owner ruling D8)", () => {
   it.each(["Delete", "Backspace"])("AT-RNG-31 should delete the blocks of a block range in one unit on %s, with the unsaved mark following", async (key) => {
@@ -125,7 +125,7 @@ describe("AT-RNG the primary modifier + C / X (INV-74 (4), owner rulings D3, D7,
     expect(e.defaultPrevented).toBe(true);
     expect(copied).toBe("Hello world.\n\nSecond para.");
     expect(body()).toBe(DOC);
-    expect(app.orchestrator.canUndo()).toBe(false);
+    expect(app.drawing.body.canUndo()).toBe(false);
     expect(document.querySelector(".grsmd-block-range-bar button.is-copied")).not.toBeNull();
     expect((window.getSelection() as Selection).isCollapsed).toBe(false);
   });
@@ -215,7 +215,7 @@ describe("AT-RNG a copy the browser starts (INV-74 (4), owner ruling 2026-10-25)
     expect(document.execCommand).not.toHaveBeenCalled(); // Why: The text is written into the event itself.
     expect(document.querySelector(".grsmd-block-range-bar button.is-copied")).not.toBeNull();
     expect(body()).toBe(DOC);
-    expect(app.orchestrator.canUndo()).toBe(false);
+    expect(app.drawing.body.canUndo()).toBe(false);
   });
 
   it("AT-RNG-49 should leave a menu's copy to the browser without a range, outside edit mode, or with the focus in a text entry", async () => {

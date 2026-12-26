@@ -70,15 +70,14 @@ async function inState(state: string) {
 /** Summary: The function shall spy on every side effect a cell may have. */
 function spyAll() {
   const spies: Record<string, Mock> = {
-    commitBlock: vi.spyOn(s.orchestrator, "commitBlock"),
-    replaceTableBlock: vi.spyOn(s.orchestrator, "replaceTableBlock"),
-    insertAfter: vi.spyOn(s.orchestrator, "insertAfter"),
-    insertBlock: vi.spyOn(s.orchestrator, "insertBlock"),
-    startEmptyDocument: vi.spyOn(s.orchestrator, "startEmptyDocument"),
+    commitBlock: vi.spyOn(s.drawing.editing, "commitBlock"),
+    replaceTableBlock: vi.spyOn(s.drawing.editing, "replaceTableBlock"),
+    insertBlock: vi.spyOn(s.drawing.editing, "insertBlock"),
+    startEmptyDocument: vi.spyOn(s.drawing.viewKind, "startEmptyDocument"),
     replaceBlocks: vi.spyOn(s.markdownRenderer, "replaceBlocks"),
-    undoLastCommit: vi.spyOn(s.orchestrator, "undoLastCommit"),
-    redoLastCommit: vi.spyOn(s.orchestrator, "redoLastCommit"),
-    deleteBlocks: vi.spyOn(s.orchestrator, "deleteBlocks"),
+    undoLastCommit: vi.spyOn(s.drawing.editing, "undoLastCommit"),
+    redoLastCommit: vi.spyOn(s.drawing.editing, "redoLastCommit"),
+    deleteBlocks: vi.spyOn(s.drawing.editing, "deleteBlocks"),
   };
   for (const name of ["showPalette", "hidePalette", "openFind", "runFormat", "renderFromEditor", "onEditorInput", "showToast", "writeClipboardNow"] as const) {
     s.host[name].mockClear();
@@ -154,7 +153,7 @@ const TARGETS: Record<string, () => BlockEditTarget> = {
 };
 
 function titleToHello() {
-  const ids = (s.orchestrator.getModel() as MarkdownBlockModel).getBlocks().map((b) => b.id);
+  const ids = (s.drawing.body.getModel() as MarkdownBlockModel).getBlocks().map((b) => b.id);
   return { kind: "blockRange" as const, firstId: ids[0], lastId: ids[1] };
 }
 
@@ -276,7 +275,7 @@ describe("AT-BSM 11-c block edit state machine: all 222 cells", () => {
     const spies = spyAll();
     // Why: An empty model has no block to press, so the render of the empty document never ends here and DOC stays.
     if (event === "emptyDocumentStarted") spies.startEmptyDocument.mockReturnValue(new Promise(() => {}));
-    const body = s.orchestrator.getBody();
+    const body = s.drawing.body.getBody();
     const stimulus = DOM_STIMULI[event]?.[state];
     if (stimulus) stimulus();
     else s.bec.dispatch(event, TARGETS[event]?.() ?? null);
@@ -284,12 +283,12 @@ describe("AT-BSM 11-c block edit state machine: all 222 cells", () => {
     if (cell === null) {
       // Why: "-" means no state change and no side effect at all.
       expect(calledNames(spies)).toEqual([]);
-      expect(s.orchestrator.getBody()).toBe(body);
+      expect(s.drawing.body.getBody()).toBe(body);
       expect(observedState()).toBe(state);
       return;
     }
     const [next, effects] = cell;
-    expect(calledNames(spies).filter((n) => !["insertAfter", "replaceBlocks", "onEditorInput"].includes(n))).toEqual(effects);
+    expect(calledNames(spies).filter((n) => !["replaceBlocks", "onEditorInput"].includes(n))).toEqual(effects);
     expect(observedState()).toBe(next);
     await drawn(s);
   });
@@ -413,7 +412,7 @@ describe("AT-BSM cell details", () => {
     await inState(E);
     s.host.shown = false;
     s.bec.dispatch("editModeToggled");
-    expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
+    expect(s.drawing.body.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
     expect(s.editor()).toBeNull();
   });
 
@@ -426,18 +425,18 @@ describe("AT-BSM cell details", () => {
     expect(ta).not.toBeNull();
     expect(ta.value).toBe("");
     expect(document.activeElement).toBe(ta);
-    expect(s.orchestrator.getBody()).toBe("");
+    expect(s.drawing.body.getBody()).toBe("");
     ta.value = "# New";
     pointer(document.body, "pointerdown");
-    expect(s.orchestrator.getBody()).toContain("# New");
-    expect((s.orchestrator.getModel() as MarkdownBlockModel).getBlocks()).toHaveLength(1);
+    expect(s.drawing.body.getBody()).toContain("# New");
+    expect((s.drawing.body.getModel() as MarkdownBlockModel).getBlocks()).toHaveLength(1);
   });
 
   it("AT-BSM-03b should change nothing for an empty commit on the empty block", async () => {
     s = await setupEdit(null, { editMode: false });
     s.bec.dispatch("emptyDocumentStarted");
     await drawn(s);
-    const insert = vi.spyOn(s.orchestrator, "insertAfter");
+    const insert = vi.spyOn(s.drawing.editing, "insertBlock");
     pointer(document.body, "pointerdown");
     expect(insert).not.toHaveBeenCalled();
     expect(s.bec.isEditing()).toBe(false);
@@ -479,47 +478,47 @@ describe("AT-BSM cell details", () => {
     ta.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
     s.bec.dispatch("escapePressed");
     expect(s.bec.isEditing()).toBe(false);
-    expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
+    expect(s.drawing.body.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
     await flush();
     expect((helloEl().firstElementChild as Element).textContent).toBe("Hello changed.");
     s.bec.dispatch("undoRequested");
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
   });
 
   it("AT-BSM-08b should apply a changed cell on Esc and end the table session (owner ruling D1)", async () => {
     await inState(C);
     keydown(cellEl(1, 0), "Escape");
     expect(s.bec.isEditing()).toBe(false);
-    expect(s.orchestrator.getBody()).toContain("| x changed |");
+    expect(s.drawing.body.getBody()).toContain("| x changed |");
     s.bec.dispatch("undoRequested");
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
   });
 
   it("AT-BSM-08c should remove the block on Esc with everything deleted, as a press outside, and bring it back with Ctrl+Z (D9)", async () => {
     await inState(E);
     s.editor().value = "";
     s.bec.dispatch("escapePressed");
-    expect(s.orchestrator.getBody()).not.toContain("Hello");
+    expect(s.drawing.body.getBody()).not.toContain("Hello");
     s.bec.dispatch("undoRequested");
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
   });
 
   it.each(["documentReplaced", "documentCleared", "viewSwitchedToCode"])(
     "AT-BSM-11..13 should discard the editor without committing on %s",
     async (event) => {
       await inState(E);
-      const commit = vi.spyOn(s.orchestrator, "commitBlock");
+      const commit = vi.spyOn(s.drawing.editing, "commitBlock");
       s.bec.dispatch(event);
       expect(commit).not.toHaveBeenCalled();
       expect(s.editor()).toBeNull();
-      expect(s.orchestrator.getBody()).toBe(DOC);
+      expect(s.drawing.body.getBody()).toBe(DOC);
     },
   );
 
   it("AT-BSM-14d should commit before it returns on fullRenderRequested while editing (the caller then enqueues the render)", async () => {
     await inState(E);
     s.bec.dispatch("fullRenderRequested");
-    expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
+    expect(s.drawing.body.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
   });
 
   it("AT-BSM-17a should commit nothing, close the editor and undo the last unit on undoRequested in editingBlock without a change", async () => {
@@ -529,11 +528,11 @@ describe("AT-BSM cell details", () => {
     pointer(document.body, "pointerdown"); // Why: The press commits and makes the undo record.
     tap(secondEl().firstElementChild as HTMLElement); // Why: The second block is open without a change.
     expect(s.bec.hasUncommittedChange()).toBe(false);
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
     s.bec.dispatch("undoRequested");
     expect(commit).not.toHaveBeenCalled();
     expect(s.editor()).toBeNull();
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
     expect(observedState()).toBe(I);
   });
 
@@ -546,11 +545,11 @@ describe("AT-BSM cell details", () => {
     s.editor().value = "Second changed.";
     s.bec.dispatch("undoRequested");
     expect(s.editor()).toBeNull();
-    expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
-    expect(s.orchestrator.canUndo()).toBe(true);
-    expect(s.orchestrator.canRedo()).toBe(true);
+    expect(s.drawing.body.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
+    expect(s.drawing.body.canUndo()).toBe(true);
+    expect(s.drawing.body.canRedo()).toBe(true);
     s.bec.dispatch("redoRequested");
-    expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed.").replace("Second para.", "Second changed."));
+    expect(s.drawing.body.getBody()).toBe(DOC.replace("Hello world.", "Hello changed.").replace("Second para.", "Second changed."));
   });
 
   it("AT-BSM-17c should close the editor and undo nothing before it for a change the commit drops (only line end spaces) (R1)", async () => {
@@ -561,11 +560,11 @@ describe("AT-BSM cell details", () => {
     tap(secondEl().firstElementChild as HTMLElement);
     s.editor().value = "Second para.   "; // Why: These spaces make no line break, so the commit keeps the raw (INV-71 (6)).
     expect(s.bec.hasUncommittedChange()).toBe(true);
-    const undo = vi.spyOn(s.orchestrator, "undoLastCommit");
+    const undo = vi.spyOn(s.drawing.editing, "undoLastCommit");
     s.bec.dispatch("undoRequested");
     expect(s.editor()).toBeNull();
     expect(undo).not.toHaveBeenCalled();
-    expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
+    expect(s.drawing.body.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
   });
 
   it("AT-BSM-17d should close a changed cell whose commit makes no unit and undo nothing before it (R1)", async () => {
@@ -577,13 +576,13 @@ describe("AT-BSM cell details", () => {
     typeInCell(cellEl(1, 0), "x changed");
     expect(s.bec.hasUncommittedChange()).toBe(true);
     // Why: The cell commit makes no unit, as the model stays as it is.
-    vi.spyOn(s.orchestrator, "takeTableBody").mockReturnValue(undefined);
-    vi.spyOn(s.orchestrator, "replaceTableBlock").mockReturnValue(Promise.resolve());
-    const undo = vi.spyOn(s.orchestrator, "undoLastCommit");
+    vi.spyOn(s.drawing.editing, "takeTableBody").mockReturnValue(undefined);
+    vi.spyOn(s.drawing.editing, "replaceTableBlock").mockReturnValue(Promise.resolve());
+    const undo = vi.spyOn(s.drawing.editing, "undoLastCommit");
     s.bec.dispatch("undoRequested");
     expect(s.bec.isEditing()).toBe(false);
     expect(undo).not.toHaveBeenCalled();
-    expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
+    expect(s.drawing.body.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
   });
 
   it("AT-BSM-28a should close an unchanged editor or cell first on redoRequested, keep a changed one and the redo record (R2), and render #editor changes instead (R3)", async () => {
@@ -592,29 +591,29 @@ describe("AT-BSM cell details", () => {
     s.editor().value = "Hello changed.";
     pointer(document.body, "pointerdown");
     s.bec.dispatch("undoRequested");
-    expect(s.orchestrator.canRedo()).toBe(true);
+    expect(s.drawing.body.canRedo()).toBe(true);
     // Why: A redo with a changed editor does nothing.
     tap(secondEl().firstElementChild as HTMLElement);
     s.editor().value = "Second changed.";
     s.bec.dispatch("redoRequested");
     expect(s.editor()).not.toBeNull();
-    expect(s.orchestrator.canRedo()).toBe(true);
+    expect(s.drawing.body.canRedo()).toBe(true);
     // Why: Unchanged again, the editor closes and then the redo runs.
     s.editor().value = "Second para.";
     s.bec.dispatch("redoRequested");
     expect(s.editor()).toBeNull();
-    expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
-    expect(s.orchestrator.canRedo()).toBe(false);
+    expect(s.drawing.body.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
+    expect(s.drawing.body.canRedo()).toBe(false);
     // Why: With a cell without a change the session ends and then the redo runs, which has nothing left here.
     s.bec.dispatch("undoRequested");
     tap(cellEl(1, 0));
     expect(s.bec.cellState() !== null).toBe(true);
     s.bec.dispatch("redoRequested");
     expect(s.bec.isEditing()).toBe(false);
-    expect(s.orchestrator.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
+    expect(s.drawing.body.getBody()).toBe(DOC.replace("Hello world.", "Hello changed."));
     // Why: Unrendered #editor changes are rendered instead of a redo (R3).
     s.bec.dispatch("undoRequested");
-    const redo = vi.spyOn(s.orchestrator, "redoLastCommit");
+    const redo = vi.spyOn(s.drawing.editing, "redoLastCommit");
     s.typeInTopEditor();
     s.bec.dispatch("redoRequested");
     expect(s.host.renderFromEditor).toHaveBeenCalled();
@@ -627,16 +626,16 @@ describe("AT-BSM cell details", () => {
     s.editor().value = "Hello changed.";
     pointer(document.body, "pointerdown");
     s.bec.dispatch("undoRequested");
-    expect(s.orchestrator.canRedo()).toBe(true);
+    expect(s.drawing.body.canRedo()).toBe(true);
     tap(secondEl().firstElementChild as HTMLElement);
     s.editor().value = "Second changed.";
     s.bec.dispatch("escapePressed");
-    expect(s.orchestrator.canRedo()).toBe(false);
+    expect(s.drawing.body.canRedo()).toBe(false);
   });
 
   it("AT-BSM-17e should render from #editor instead on undoRequested with unrendered #editor changes (INV-45)", async () => {
     await inState(I);
-    const undo = vi.spyOn(s.orchestrator, "undoLastCommit");
+    const undo = vi.spyOn(s.drawing.editing, "undoLastCommit");
     s.typeInTopEditor();
     s.bec.dispatch("undoRequested");
     expect(s.host.renderFromEditor).toHaveBeenCalledTimes(1);
@@ -765,7 +764,7 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
     expect(s.bec.takeOneKey()).toBe(false);
     expect(s.host.showToast).toHaveBeenCalledWith(CONFIG.messages.edit.insertNotPossible);
     expect(s.editor()).toBe(ta);
-    expect(s.orchestrator.getBody()).toBe("```js\nconst a = 1;\n```\n");
+    expect(s.drawing.body.getBody()).toBe("```js\nconst a = 1;\n```\n");
   });
 
   it("AT-BSM-26b should make two changes of the commit and the insert, with the table cutting the edited paragraph", async () => {
@@ -773,13 +772,13 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild as HTMLElement);
     s.editor().value = "Line one\nLine two";
     s.editor().setSelectionRange(4, 4);
-    const commit = vi.spyOn(s.orchestrator, "commitBlock");
-    const insert = vi.spyOn(s.orchestrator, "insertBlock");
+    const commit = vi.spyOn(s.drawing.editing, "commitBlock");
+    const insert = vi.spyOn(s.drawing.editing, "insertBlock");
     s.bec.dispatch("blockInsertRequested", insertTable());
     await drawn(s);
     expect(commit).toHaveBeenCalledTimes(1);
     expect(insert).toHaveBeenCalledTimes(1);
-    expect(s.orchestrator.getBody()).toBe(`Line one\n\n${CONFIG.edit.tableTemplate}\n\nLine two\n`);
+    expect(s.drawing.body.getBody()).toBe(`Line one\n\n${CONFIG.edit.tableTemplate}\n\nLine two\n`);
     expect(s.bec.cellState() !== null).toBe(true);
   });
 
@@ -798,7 +797,7 @@ describe("AT-BSM-26 / 27 inserts (INV-52)", () => {
     s.bec.dispatch("undoRequested");
     await drawn(s);
     expect(s.bec.isEditing()).toBe(false);
-    expect(s.orchestrator.getBody()).toBe(DOC);
+    expect(s.drawing.body.getBody()).toBe(DOC);
   });
 
   it("AT-BSM-27c should open a Mermaid sample's source with the caret at the end of the diagram's first line, scrolled into view the least", async () => {
@@ -821,7 +820,7 @@ describe("AT-BSM-27 an inserted block that opens nothing (INV-52)", () => {
     s = await setupEdit(DOC, { editMode: true });
     const reveal = vi.spyOn(s.scrollMemento, "reveal").mockImplementation(() => {});
     s.bec.dispatch("blockInsertRequested", mathBoxes);
-    const first = (s.orchestrator.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.raw.startsWith("Maxwell")) as Readonly<MarkdownBlock>;
+    const first = (s.drawing.body.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.raw.startsWith("Maxwell")) as Readonly<MarkdownBlock>;
     await drawn(s);
     expect(reveal.mock.calls).toEqual([[s.markdownRenderer.getBlockElement(first.id)]]);
     expect(s.bec.isEditing()).toBe(false);
@@ -848,7 +847,7 @@ describe("AT-BSM-26 / 27 inserts after the first review", () => {
     s = await setupEdit(DOC, { editMode: true });
     expect(s.bec.takeOneKey()).toBe(false);
     s.bec.dispatch("blockInsertRequested", insertTable());
-    const table = (s.orchestrator.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.raw.startsWith("| Col1")) as Readonly<MarkdownBlock>;
+    const table = (s.drawing.body.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.raw.startsWith("| Col1")) as Readonly<MarkdownBlock>;
     expect(s.bec.getLastOpenedBlockId()).toBe(table.id);
     expect(s.bec.takeOneKey()).toBe(true);
     await drawn(s);
@@ -863,16 +862,16 @@ describe("AT-BSM-26 / 27 inserts after the first review", () => {
     s.editor().setSelectionRange(1, 1);
     s.bec.dispatch("blockInsertRequested", insertTable());
     await drawn(s);
-    expect(s.orchestrator.getBody()).toBe(`x\n\n${CONFIG.edit.tableTemplate}\n\ny\n`);
+    expect(s.drawing.body.getBody()).toBe(`x\n\n${CONFIG.edit.tableTemplate}\n\ny\n`);
     s.bec.dispatch("escapePressed");
     s.bec.dispatch("undoRequested");
-    expect(s.orchestrator.getBody()).toBe("x  \ny\n");
+    expect(s.drawing.body.getBody()).toBe("x  \ny\n");
   });
 
   it("AT-BSM-27d should open nothing when the block to open is not of the inserted kind (a whole-document model) (review L2)", async () => {
     s = await setupEdit(DOC, { editMode: true });
     const para = s.block((b) => b.raw.startsWith("Hello")).block;
-    vi.spyOn(s.orchestrator, "insertBlock").mockReturnValue({ rendering: Promise.resolve(), blockId: para.id, lastBlockId: para.id });
+    vi.spyOn(s.drawing.editing, "insertBlock").mockReturnValue({ rendering: Promise.resolve(), blockId: para.id, lastBlockId: para.id });
     const reveal = vi.spyOn(s.scrollMemento, "reveal");
     s.bec.dispatch("blockInsertRequested", insertTable());
     await drawn(s);
@@ -891,19 +890,19 @@ describe("AT-BSM-37 an error in a transition: the state follows what is open (RV
 
   it("should not refuse the next insert from the palette after the commit of a block fails once its editor closed", async () => {
     await inState(E);
-    vi.spyOn(s.orchestrator, "commitBlock").mockImplementationOnce(fail);
+    vi.spyOn(s.drawing.editing, "commitBlock").mockImplementationOnce(fail);
     expect(() => s.bec.dispatch("pointerPressedOutside")).toThrow("commit failed");
     expect(s.bec.isEditing()).toBe(false);
     expect(s.bec._currentBlockEditState).toBe(I);
     s.host.showToast.mockClear();
     insertTable();
     expect(s.host.showToast).not.toHaveBeenCalled();
-    expect(s.orchestrator.getBody()).toContain(CONFIG.edit.tableTemplate);
+    expect(s.drawing.body.getBody()).toContain(CONFIG.edit.tableTemplate);
   });
 
   it("should end the table session and open a cell on the next tap after the commit of a cell fails once the cell closed", async () => {
     await inState(C);
-    vi.spyOn(s.orchestrator, "replaceTableBlock").mockImplementationOnce(fail);
+    vi.spyOn(s.drawing.editing, "replaceTableBlock").mockImplementationOnce(fail);
     expect(() => s.bec.dispatch("nextCellRequested")).toThrow("commit failed");
     expect(s.bec.isEditing()).toBe(false);
     expect(s.bec._currentBlockEditState).toBe(I);
@@ -932,23 +931,23 @@ describe("AT-BSM-37 an error in a transition: the state follows what is open (RV
     expect(s.host.shown).toBe(true);
     expect(s.bec._currentBlockEditState).toBe(I);
     insertTable();
-    expect(s.orchestrator.getBody()).toContain(CONFIG.edit.tableTemplate);
+    expect(s.drawing.body.getBody()).toContain(CONFIG.edit.tableTemplate);
   });
 
   it("should stay browsing when the start of an empty document fails before the palette is shown", async () => {
     await inState(B);
-    vi.spyOn(s.orchestrator, "startEmptyDocument").mockImplementationOnce(fail);
+    vi.spyOn(s.drawing.viewKind, "startEmptyDocument").mockImplementationOnce(fail);
     expect(() => s.bec.dispatch("emptyDocumentStarted")).toThrow("commit failed");
     expect(s.bec._currentBlockEditState).toBe(B);
   });
 
   it("should throw the first error and fit the state to the screen when the host fails too while the state is put right", async () => {
     await inState(C);
-    vi.spyOn(s.orchestrator, "replaceTableBlock").mockImplementationOnce(fail);
+    vi.spyOn(s.drawing.editing, "replaceTableBlock").mockImplementationOnce(fail);
     s.host.onEditStateChanged.mockImplementation(() => {
       throw new Error("host failed");
     });
-    vi.spyOn(s.orchestrator, "releaseBlock").mockImplementationOnce(() => {
+    vi.spyOn(s.drawing.rendering, "releaseBlock").mockImplementationOnce(() => {
       throw new Error("release failed");
     });
     expect(() => s.bec.dispatch("nextCellRequested")).toThrow("commit failed");
@@ -964,7 +963,7 @@ describe("AT-BSM-37 an error in a transition: the state follows what is open (RV
     expect(s.bec._currentBlockEditState).toBe(E);
     s.editor().value = "Hello changed.";
     s.bec.dispatch("escapePressed");
-    expect(s.orchestrator.getBody()).toContain("Hello changed.");
+    expect(s.drawing.body.getBody()).toContain("Hello changed.");
     expect(s.bec._currentBlockEditState).toBe(I);
   });
 });
@@ -979,7 +978,7 @@ describe("AT-BSM-26 a huge paragraph (re-check N2)", () => {
     const inline = vi.spyOn(s.markdownRenderer, "lexInline");
     s.bec.dispatch("blockInsertRequested", { kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" });
     expect(inline).not.toHaveBeenCalled();
-    expect(s.orchestrator.getBody().startsWith(`alpha **beta\n\n${CONFIG.edit.tableTemplate}\n\ngamma** x`)).toBe(true);
+    expect(s.drawing.body.getBody().startsWith(`alpha **beta\n\n${CONFIG.edit.tableTemplate}\n\ngamma** x`)).toBe(true);
   });
 });
 
@@ -1032,13 +1031,13 @@ describe("AT-BSM-40 what follows an event reads its result, and no event starts 
   it("AT-BSM-40a (INV-30) should run what follows an event only after the commit and all that came from it", async () => {
     await openChanged();
     const seen: unknown[] = [];
-    s.bec.dispatch("commitRequested", null, () => seen.push(s.bec._currentBlockEditState, s.orchestrator.getBody().includes("Hello changed.")));
+    s.bec.dispatch("commitRequested", null, () => seen.push(s.bec._currentBlockEditState, s.drawing.body.getBody().includes("Hello changed.")));
     expect(seen).toEqual([I, true]);
   });
 
   it("AT-BSM-40b (INV-30) should drop what follows an event and give the error to failed when the commit throws, with the editor still open", async () => {
     await openChanged();
-    vi.spyOn(s.orchestrator, "prepareBlock").mockImplementationOnce(() => {
+    vi.spyOn(s.drawing.editing, "prepareBlock").mockImplementationOnce(() => {
       throw new Error("commit failed");
     });
     const then = vi.fn();
@@ -1063,7 +1062,7 @@ describe("AT-BSM-40 what follows an event reads its result, and no event starts 
   it("AT-BSM-40d (INV-31) should start an empty document only after the transition that enters the edit mode, and show the palette after the start", async () => {
     await inState(B);
     const order: string[] = [];
-    const start = vi.spyOn(s.orchestrator, "startEmptyDocument");
+    const start = vi.spyOn(s.drawing.viewKind, "startEmptyDocument");
     start.mockImplementationOnce(() => {
       order.push(`start in ${s.bec._currentBlockEditState}`);
       return new Promise(() => {});
@@ -1081,12 +1080,12 @@ describe("AT-BSM-41 the inputs that the block editor takes or leaves (5.11, 11-c
     await drawn(s);
     tap(s.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement);
     s.bec.dispatch("undoKeyPressedInEditor");
-    expect([s.bec._currentBlockEditState, s.orchestrator.getBody()]).toEqual([I, DOC]);
+    expect([s.bec._currentBlockEditState, s.drawing.body.getBody()]).toEqual([I, DOC]);
   });
 
   it.each([[B], [BU]])("AT-BSM-41b (INV-31) should not enter the edit mode from %s on editModeRequested without a document", async (state) => {
     await inState(state);
-    vi.spyOn(s.orchestrator, "getModel").mockReturnValue(null);
+    vi.spyOn(s.drawing.body, "getModel").mockReturnValue(null);
     s.bec.dispatch("editModeRequested");
     expect([s.bec._currentBlockEditState, s.host.showPalette.mock.calls]).toEqual([state, []]);
   });
@@ -1106,7 +1105,7 @@ describe("AT-BSM-41 the inputs that the block editor takes or leaves (5.11, 11-c
   it("AT-BSM-41d (INV-50, 3.3) should tell that an input was handled also when its handling threw", async () => {
     await inState(I);
     const handled = vi.fn();
-    vi.spyOn(s.orchestrator, "redoLastCommit").mockImplementation(() => {
+    vi.spyOn(s.drawing.editing, "redoLastCommit").mockImplementation(() => {
       expect(handled).not.toHaveBeenCalled();
       throw new Error("redo");
     });
@@ -1135,7 +1134,7 @@ describe("AT-BSM-46 the cell below in a table's source (INV-118 (6), 11-c)", () 
     await openSource("| x");
     s.editor().setRangeText("2", s.editor().selectionStart, s.editor().selectionStart, "end");
     expect(s.bec.take("cellBelowRequested")).toBe(true);
-    expect([s.bec._currentBlockEditState, s.orchestrator.getBody().includes("x2")]).toEqual([I, true]);
+    expect([s.bec._currentBlockEditState, s.drawing.body.getBody().includes("x2")]).toEqual([I, true]);
   });
 
   it("AT-BSM-46c should not take it in the editor of another block", async () => {

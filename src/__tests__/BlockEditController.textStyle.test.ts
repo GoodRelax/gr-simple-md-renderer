@@ -112,7 +112,7 @@ describe("AT-BEC-TS INV-83 the editor takes the rendered block's text style", ()
   it("AT-BEC-TS-12 should take the body text for a new block from a gap (ESF-7)", async () => {
     s = await setupEdit(DOC);
     fakeComputedStyles();
-    const blocks = (s.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
+    const blocks = (s.drawing.body.getModel() as MarkdownBlockModel).getBlocks();
     s.bec.dispatch("gapInsertRequested", { kind: "gap", afterBlockId: blocks[0].id, beforeBlockId: blocks[1].id });
     const ta = s.editor();
     expect(ta.value).toBe("");

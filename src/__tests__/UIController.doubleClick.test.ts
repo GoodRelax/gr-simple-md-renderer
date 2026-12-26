@@ -160,7 +160,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     expect(app.ui.palette.isShown()).toBe(true);
     expect(app.blockEditor()).toBeNull();
     expect(showToast).toHaveBeenCalledWith(CONFIG.messages.edit.editorRenderedFirst, CONFIG.codeView.toastDurationMs);
-    expect(app.orchestrator.getBody()).toBe("# Typed\n");
+    expect(app.drawing.body.getBody()).toBe("# Typed\n");
   });
 
   it("AT-DBL-07 should treat the two clicks as start gestures in edit mode, and change nothing on the dblclick (no cell in 11-c)", async () => {
@@ -317,7 +317,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     await settle();
     expect(app.ui.palette.isShown()).toBe(false);
     expect(app.blockEditor()).toBeNull();
-    expect(app.orchestrator.isInitialState()).toBe(true);
+    expect(app.drawing.viewKind.isInitialState()).toBe(true);
   });
 
   it.each(["touch"])("AT-DBL-17 INV-31 should start no empty document on a %s double tap in the initial state with an empty #editor (AQ3)", async (pointerType) => {
@@ -330,7 +330,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     await settle();
     expect(app.ui.palette.isShown()).toBe(false);
     expect(app.blockEditor()).toBeNull();
-    expect(app.orchestrator.isInitialState()).toBe(true);
+    expect(app.drawing.viewKind.isInitialState()).toBe(true);
   });
 
   it("AT-DBL-10 should do nothing in the code view", async () => {

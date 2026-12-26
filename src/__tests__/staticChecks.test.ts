@@ -78,6 +78,7 @@ function withoutJapaneseHelp(html: string) {
 }
 
 const NEW_FILES = [
+  "drawingSide.ts",
   "classes/RedrawWithLibraries.ts",
   "classes/SwitchViewKind.ts",
   "classes/EditMarkdownBody.ts",
@@ -1012,19 +1013,6 @@ const callsIn = (tree: AstNode | null) => {
   return names;
 };
 
-/** Summary: The function shall give the name of a node with what it is taken from, as this.part.method. */
-const pathOf = (node: AstNode): string => (node.type === "ThisExpression" ? "this" : node.type === "MemberExpression" ? `${pathOf(node.object as AstNode)}.${propertyName(node)}` : node.type);
-
-/** Summary: The function shall give what is risky in takeDocument() of a class, and whom it calls. */
-function handOver(source: string) {
-  const callees: string[] = [];
-  walk(bodyOf(source, "takeDocument") as AstNode, (node: AstNode) => {
-    if (node.type === "CallExpression") callees.push(pathOf(node.callee as AstNode));
-  });
-  return { risky: riskyParts(source, "takeDocument", settersOf(source)), callees };
-}
-const HAND_OVER = { risky: ["CallExpression"], callees: ["this.markdownBody.takeDocument"] };
-
 describe("AT-STA-27 the step that changes the document runs nothing that can throw (5.14.11, INV-55)", () => {
   const CHANGE = read(resolve(jsDir, "classes/DocumentChange.ts"));
 
@@ -1037,22 +1025,6 @@ describe("AT-STA-27 the step that changes the document runs nothing that can thr
   it.each(["MarkdownBody", "HoldMarkdownDocument", "CodeEditController"])("AT-STA-27b should only assign to plain fields in takeDocument() of %s", (name) => {
     const source = read(resolve(jsDir, `classes/${name}.ts`));
     expect(riskyParts(source, "takeDocument", settersOf(source))).toEqual([]);
-  });
-
-  it("AT-STA-27e should only hand the document to MarkdownBody in takeDocument() of RendererOrchestrator", () => {
-    expect(handOver(read(resolve(jsDir, "classes/RendererOrchestrator.ts")))).toEqual(HAND_OVER);
-  });
-
-  it.each([
-    ["hands it to itself", "this.takeDocument(next);"],
-    ["hands it to another part", "this.place.takeDocument(next);"],
-    ["makes something first", "new Part(); this.markdownBody.takeDocument(next);"],
-    ["calls something in the argument", "this.markdownBody.takeDocument(copy(next));"],
-    ["writes into another object first", "other.next = next; this.markdownBody.takeDocument(next);"],
-    ["does nothing", ""],
-  ])("AT-STA-27f should refuse a takeDocument() that %s", (_what, code) => {
-    expect(handOver("class A { takeDocument(next) { this.markdownBody.takeDocument(next); } }")).toEqual(HAND_OVER);
-    expect(handOver(`class A { takeDocument(next) { ${code} } }`)).not.toEqual(HAND_OVER);
   });
 
   it("AT-STA-27c should call takeDocument() of those three and nothing else in the step of DocumentChange", () => {

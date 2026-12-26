@@ -249,7 +249,7 @@ describe("AT-UI-50 the wait for the clipboard (INV-69): a changed target changes
     ["Ctrl+S (the editor commits)", () => keydown(document.body, "s", { ctrlKey: true })],
   ])("should link nothing and show the linkTargetChanged toast when %s", async (_name, change) => {
     const ta = await race(change);
-    expect(app.orchestrator.getBody()).not.toContain("[example](");
+    expect(app.drawing.body.getBody()).not.toContain("[example](");
     expect(ta.value).not.toContain("[example](");
     expect(app.blockEditor()?.value ?? "").not.toContain("[example](");
     expect(showToast).toHaveBeenCalledWith(M.linkTargetChanged, TOAST_MS);
@@ -300,7 +300,7 @@ describe("AT-UI-50 the wait for the clipboard (INV-69): a changed target changes
     ])("should link nothing and show the linkTargetChanged toast when %s", async (_name, change) => {
       await raceInCell(change as unknown as () => Promise<void>);
       expect(table().querySelector("a")).toBeNull();
-      expect(app.orchestrator.getBody()).not.toContain("](https://example.com/)");
+      expect(app.drawing.body.getBody()).not.toContain("](https://example.com/)");
       expect(showToast).toHaveBeenCalledWith(M.linkTargetChanged, TOAST_MS);
     });
 

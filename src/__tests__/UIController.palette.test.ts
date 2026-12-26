@@ -129,7 +129,7 @@ describe("Bold / Italic / Insert row / column (INV-52, INV-36)", () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     await selectInEditor(ta, 6, 10);
-    const commit = vi.spyOn(app.orchestrator, "commitBlock");
+    const commit = vi.spyOn(app.drawing.editing, "commitBlock");
     const down = press(btn("paletteBold"));
     expect(down.defaultPrevented).toBe(true);
     expect(ta.value).toBe("Hello **word** here.");
@@ -212,7 +212,7 @@ describe("Bold / Italic / Insert row / column (INV-52, INV-36)", () => {
     expect(ta.value.split("\n")).toHaveLength(4);
     press(btn("paletteColumn"));
     expect(ta.value.split("\n")[0].split("|").length).toBe(5);
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
   });
 });
 
@@ -241,7 +241,7 @@ describe("palette wiring of unit A (5.15.5, INV-68)", () => {
     expect(app.ui.palette.isShown()).toBe(true);
     keydown(ta, "Escape");
     expect(app.blockEditor()).toBeNull();
-    expect(app.orchestrator.getBody()).toBe(DOC.replace("Hello word here.", "Changed."));
+    expect(app.drawing.body.getBody()).toBe(DOC.replace("Hello word here.", "Changed."));
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
@@ -272,20 +272,20 @@ describe("palette wiring of unit A (5.15.5, INV-68)", () => {
       expect(app.ui.palette.isMinimized()).toBe(true);
       expect(root.classList.contains("edit-palette-unsaved")).toBe(true);
       keydown(document.body, "z", { ctrlKey: true, code: "KeyZ" }); // Why: The change is taken back, so nothing is unsaved any more.
-      expect(app.orchestrator.getBody()).toBe(DOC);
+      expect(app.drawing.body.getBody()).toBe(DOC);
       expect(root.classList.contains("edit-palette-unsaved")).toBe(false);
 
       ta = open(isPara("Hello"));
       ta.value = "Changed again.";
       ta.dispatchEvent(new Event("input", { bubbles: true }));
       pointer(document.body, "pointerdown");
-      expect(app.orchestrator.getBody()).toContain("Changed again.");
+      expect(app.drawing.body.getBody()).toContain("Changed again.");
       expect(root.classList.contains("edit-palette-unsaved")).toBe(true);
 
       longPress();
       expect(app.ui.palette.isMinimized()).toBe(false);
       press(btn("paletteUndo"));
-      expect(app.orchestrator.getBody()).toBe(DOC);
+      expect(app.drawing.body.getBody()).toBe(DOC);
       expect(root.classList.contains("edit-palette-unsaved")).toBe(false);
     } finally {
       vi.useRealTimers();
@@ -315,7 +315,7 @@ describe("AT-UI-35 Undo", () => {
     pointer(document.body, "pointerdown");
     expect(off(btn("paletteUndo"))).toBe(false);
     press(btn("paletteUndo"));
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
     expect(off(btn("paletteUndo"))).toBe(true);
   });
 
@@ -329,11 +329,11 @@ describe("AT-UI-35 Undo", () => {
     ta.dispatchEvent(new Event("input", { bubbles: true }));
     press(btn("paletteUndo"));
     expect(app.blockEditor()).toBeNull();
-    expect(app.orchestrator.getBody()).toContain("Changed.");
-    expect(app.orchestrator.getBody()).not.toContain("Second changed.");
+    expect(app.drawing.body.getBody()).toContain("Changed.");
+    expect(app.drawing.body.getBody()).not.toContain("Second changed.");
     expect(off(btn("paletteUndo"))).toBe(false);
     press(btn("paletteUndo"));
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
   });
 
   it("INV-48 (2): should close the editor and undo the record on Undo with an unchanged open editor", async () => {
@@ -344,7 +344,7 @@ describe("AT-UI-35 Undo", () => {
     ta = open(isPara("Second"));
     press(btn("paletteUndo"));
     expect(app.blockEditor()).toBeNull();
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
   });
 
   it("should not undo with unrendered #editor changes: render #editor (its text stays), show a toast and empty the record", async () => {
@@ -353,13 +353,13 @@ describe("AT-UI-35 Undo", () => {
     ta.value = "Changed.";
     pointer(document.body, "pointerdown");
     typeInEditor(app.elements.editor.value + "Typed\n");
-    const undo = vi.spyOn(app.orchestrator, "undoLastCommit");
+    const undo = vi.spyOn(app.drawing.editing, "undoLastCommit");
     press(btn("paletteUndo"));
     expect(undo).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith(M.editorRenderedFirst, TOAST_MS);
-    expect(app.orchestrator.getBody()).toContain("Typed");
+    expect(app.drawing.body.getBody()).toContain("Typed");
     expect(app.elements.editor.value).toContain("Typed");
-    expect(app.orchestrator.canUndo()).toBe(false);
+    expect(app.drawing.body.canUndo()).toBe(false);
   });
 });
 
@@ -375,7 +375,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     await selectInEditor(ta, 4, 4); // Why: Offset 4 stands after "Line" in "Line one".
     press(btn("paletteTable"));
     expect(app.blockEditor()).toBeNull(); // Why: The commit runs synchronously.
-    expect(app.orchestrator.getBody()).toContain(`Line one\n\n${T}\n\nLine two`);
+    expect(app.drawing.body.getBody()).toContain(`Line one\n\n${T}\n\nLine two`);
     await settle();
     expect(app.ui.blockEdit.cellState() !== null).toBe(true);
     expect(app.ui.blockEdit.cellState()).toMatchObject({ row: 0, col: 0 });
@@ -393,11 +393,11 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     keydown(openCellEl(), "Escape"); // Why: The cell is unchanged, so there is nothing more.
     press(btn("paletteUndo"));
     await settle();
-    expect(app.orchestrator.getBody()).toBe(DOC.replace("Second para.", "Line one\nLine two"));
-    expect(app.orchestrator.canUndo()).toBe(true); // Why: The commit before is a unit of its own.
+    expect(app.drawing.body.getBody()).toBe(DOC.replace("Second para.", "Line one\nLine two"));
+    expect(app.drawing.body.canUndo()).toBe(true); // Why: The commit before is a unit of its own.
     press(btn("paletteUndo"));
     await settle();
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
   });
 
   it.each([
@@ -412,7 +412,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(showToast).toHaveBeenCalledWith(M.insertNotPossible, TOAST_MS);
     expect(app.blockEditor()).toBe(ta);
     expect(ta.value).toBe(text);
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
     await settle();
     expect(app.ui.blockEdit.cellState() !== null).toBe(false);
   });
@@ -433,7 +433,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(app.blockEditor()).not.toBeNull();
     press(btn("paletteTable"));
     await settle();
-    expect(app.orchestrator.getBody()).toBe(T);
+    expect(app.drawing.body.getBody()).toBe(T);
     expect(app.ui.blockEdit.cellState() !== null).toBe(true);
     expect(selectedText()).toBe("Col1");
   });
@@ -447,7 +447,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     await settle();
     expect(app.ui.blockEdit.cellState() !== null).toBe(true);
     expect(selectedText()).toBe("Col1");
-    expect(app.orchestrator.getBody()).toContain(`Hello word here.\n\n${T}\n\nSecond para.`);
+    expect(app.drawing.body.getBody()).toContain(`Hello word here.\n\n${T}\n\nSecond para.`);
   });
 
   it("AT-UI-36h should not take keys typed before Col1 opens as page shortcuts, i and f included (owner ruling D5, INV-52)", async () => {
@@ -480,7 +480,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     typeInBlock(ta, "Line one\nLine two");
     await selectInEditor(ta, 4, 13); // Why: The offsets select from "Line one" into "Line two".
     press(btn("paletteTable"));
-    expect(app.orchestrator.getBody()).toContain(`Line one\nLine two\n\n${T}`);
+    expect(app.drawing.body.getBody()).toContain(`Line one\nLine two\n\n${T}`);
   });
 
   it("AT-UI-36j should make the insert the only change for an unchanged editor (one Undo gives the document back)", async () => {
@@ -492,8 +492,8 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     keydown(openCellEl(), "Escape");
     press(btn("paletteUndo"));
     await settle();
-    expect(app.orchestrator.getBody()).toBe(DOC);
-    expect(app.orchestrator.canUndo()).toBe(false);
+    expect(app.drawing.body.getBody()).toBe(DOC);
+    expect(app.drawing.body.canUndo()).toBe(false);
   });
 
   it("AT-UI-36g should open nothing after another operation before the render (11-c insertedBlockRendered)", async () => {
@@ -517,7 +517,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     expect(src.value).toBe(CONFIG.edit.mermaidSamples.flowchart);
     const end = "```mermaid\nflowchart TD".length;
     expect([src.selectionStart, src.selectionEnd]).toEqual([end, end]);
-    expect(app.orchestrator.getBody()).toContain(`Second para.\n\n${CONFIG.edit.mermaidSamples.flowchart}`);
+    expect(app.drawing.body.getBody()).toContain(`Second para.\n\n${CONFIG.edit.mermaidSamples.flowchart}`);
   });
 
   it("should insert after the last opened block as one model change (undoable) when not editing", async () => {
@@ -525,32 +525,32 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     const ta = open(isPara("Hello"));
     keydown(ta, "Escape");
     press(btn("paletteTable"));
-    const body = app.orchestrator.getBody();
+    const body = app.drawing.body.getBody();
     expect(body.indexOf(CONFIG.edit.tableTemplate)).toBeGreaterThan(body.indexOf("Hello word here."));
     expect(body.indexOf(CONFIG.edit.tableTemplate)).toBeLessThan(body.indexOf("Second para."));
-    expect(app.orchestrator.canUndo()).toBe(true);
+    expect(app.drawing.body.canUndo()).toBe(true);
     expect(app.elements.editor.value).toBe(body);
   });
 
   it("should insert at the end of the document when not editing and nothing is opened yet", async () => {
     await withDocument();
     press(btn("paletteTable"));
-    expect(app.orchestrator.getBody().trimEnd().endsWith(CONFIG.edit.tableTemplate)).toBe(true);
+    expect(app.drawing.body.getBody().trimEnd().endsWith(CONFIG.edit.tableTemplate)).toBe(true);
   });
 
   it("should not insert with unrendered #editor changes when not editing, and render from #editor with a toast", async () => {
     await withDocument();
     typeInEditor(DOC + "Typed\n");
-    const insert = vi.spyOn(app.orchestrator, "insertBlock");
+    const insert = vi.spyOn(app.drawing.editing, "insertBlock");
     press(btn("paletteTable"));
     expect(insert).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith(M.editorRenderedFirst, TOAST_MS);
-    expect(app.orchestrator.getBody()).toContain("Typed");
+    expect(app.drawing.body.getBody()).toContain("Typed");
   });
 
   it("AT-UI-37 should insert the sequence sample from the popover Sequence diagram and close the popover", async () => {
     await withDocument();
-    const insert = vi.spyOn(app.orchestrator, "insertBlock");
+    const insert = vi.spyOn(app.drawing.editing, "insertBlock");
     press(btn("paletteMermaid"));
     press(popoverButton("Sequence diagram"));
     expect(insert.mock.calls[0][0]).toBe(CONFIG.edit.mermaidSamples.sequence);
@@ -639,9 +639,9 @@ describe("AT-UI-61 an open table cell (5.15.5, INV-65, W7)", () => {
   it("should do nothing on Insert table while a cell is open (W7)", async () => {
     await withDocument();
     tap(cellEl(1, 0));
-    const body = app.orchestrator.getBody();
+    const body = app.drawing.body.getBody();
     app.ui.paletteCommands.runCommand("insertTable");
-    expect(app.orchestrator.getBody()).toBe(body);
+    expect(app.drawing.body.getBody()).toBe(body);
   });
 
   it("should let Bold follow the selection in the cell and apply to it", async () => {

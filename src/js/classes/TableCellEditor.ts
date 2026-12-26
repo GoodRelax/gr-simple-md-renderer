@@ -12,7 +12,7 @@ import type { InlineContext, InlineEdit, InlineLink, InlineNode, InlineOp, Inlin
 import type { TableData } from "./MarkdownTable.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type EventTurn from "./EventTurn.ts";
-import type RendererOrchestrator from "./RendererOrchestrator.ts";
+import type { DrawingSide } from "../drawingSide.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
 import type { TableOperation } from "../tableOperations.ts";
@@ -71,7 +71,7 @@ type TableCellState = {
   isTextRemoved: boolean;
 };
 
-type TableReplacePlan = ReturnType<RendererOrchestrator["planTableReplace"]>;
+type TableReplacePlan = ReturnType<DrawingSide["editing"]["planTableReplace"]>;
 
 type TableEditPlan = {
   generation: number;
@@ -158,7 +158,7 @@ export function snapshotNodes(
  * Summary: The class shall do the actions that the 11-c state machine of BlockEditController decides.
  */
 export default class TableCellEditor {
-  declare orchestrator: RendererOrchestrator;
+  declare drawing: Pick<DrawingSide, "body" | "editing" | "rendering">;
   declare renderer: MarkdownRenderer;
   declare host: { turn: EventTurn; dispatch: (event: string) => void; onCellInput: () => void };
   declare isApple: boolean;
@@ -186,12 +186,12 @@ export default class TableCellEditor {
    * @purity non-pure
    */
   constructor(
-    orchestrator: RendererOrchestrator,
+    drawing: Pick<DrawingSide, "body" | "editing" | "rendering">,
     renderer: MarkdownRenderer,
     host: { turn: EventTurn; dispatch: (event: string) => void; onCellInput: () => void },
     options: { isApple?: boolean } = {},
   ) {
-    this.orchestrator = orchestrator;
+    this.drawing = drawing;
     this.renderer = renderer;
     this.host = host;
     this.isApple = Boolean(options.isApple);
@@ -365,7 +365,7 @@ export default class TableCellEditor {
    * @purity semi-pure-mutable
    */
   isLeft(): boolean {
-    return this._session !== null && this._session.documentId !== this.orchestrator.getDocumentId();
+    return this._session !== null && this._session.documentId !== this.drawing.body.getDocumentId();
   }
 
   /**
@@ -394,7 +394,7 @@ export default class TableCellEditor {
     if (!range || range.start === range.end) return false;
     if ((this._cell as TableCellState).kind === "wysiwyg") return true;
     const text = this._rawText();
-    return MarkdownTextOps.canFormatRange(text, range.start, range.end, this.orchestrator.textLexers().lexBlocks);
+    return MarkdownTextOps.canFormatRange(text, range.start, range.end, this.drawing.editing.textLexers().lexBlocks);
   }
 
   // Section: semi-pure-mutable: links (INV-69)
@@ -455,7 +455,7 @@ export default class TableCellEditor {
     const options = this._serializeOptions();
     const probe = InlineRuns.insertLinkAt(runs.slice(a, i), i - a, "x", InlineRuns.inlineLink("u"), options);
     if (!probe) return false;
-    const tokens = this.orchestrator.textLexers().lexInline(InlineRuns.serialize(probe.runs, options));
+    const tokens = this.drawing.editing.textLexers().lexInline(InlineRuns.serialize(probe.runs, options));
     return tokens.some((t) => t.type === "link" && t.href === "u");
   }
 
@@ -519,7 +519,7 @@ export default class TableCellEditor {
    * @purity semi-pure-mutable
    */
   _writeReadable(runs: InlineRun[]): string {
-    const { lexInline } = this.orchestrator.textLexers();
+    const { lexInline } = this.drawing.editing.textLexers();
     /** @purity semi-pure-mutable */
     const read = (source: string) => InlineRuns.fromTokens(lexInline(unescapePipes(source)), this._colors());
     return InlineRuns.writeReadable(runs, this._serializeOptions(), read);
@@ -588,7 +588,7 @@ export default class TableCellEditor {
     if (!table) return null;
     const rows = table.rows.map((r) => [...r]);
     rows[this._cell.row][this._cell.col] = text;
-    return this.orchestrator.planTableReplace(this._session.blockId, MarkdownTable.format({ ...table, rows }));
+    return this.drawing.editing.planTableReplace(this._session.blockId, MarkdownTable.format({ ...table, rows }));
   }
 
   /** @purity semi-pure-mutable */
@@ -734,7 +734,7 @@ export default class TableCellEditor {
    * @purity semi-pure-mutable
    */
   _formatContext() {
-    const { lexBlocks, lexInline } = this.orchestrator.textLexers();
+    const { lexBlocks, lexInline } = this.drawing.editing.textLexers();
     return { lexBlocks, lexInline, colors: this._colors().colors };
   }
 
@@ -743,7 +743,7 @@ export default class TableCellEditor {
    * @purity semi-pure-mutable
    */
   _serializeOptions(): InlineContext {
-    const { lexInline } = this.orchestrator.textLexers();
+    const { lexInline } = this.drawing.editing.textLexers();
     return {
       isInTableCell: true,
       literalUrls: this._cell?.literals ?? [],
@@ -761,7 +761,7 @@ export default class TableCellEditor {
 
   /** @purity semi-pure-mutable */
   _modelBlock(blockId: number) {
-    const model = this.orchestrator.getModel();
+    const model = this.drawing.body.getModel();
     const index = model ? model.findIndexById(blockId) : -1;
     return index < 0 ? null : (model as MarkdownBlockModel).getBlocks()[index];
   }
@@ -788,11 +788,11 @@ export default class TableCellEditor {
     const commit = this._planCommit();
     let operation = null;
     if (op) {
-      const base = commit ? commit.model : this.orchestrator.getModel();
+      const base = commit ? commit.model : this.drawing.body.getModel();
       const block = base?.getBlocks()[base.findIndexById((this._session as { blockId: number }).blockId)];
       const table = block ? MarkdownTable.parse(block.raw) : null;
       const next = table ? this._operatedTable(table, op) : null;
-      if (next) operation = this.orchestrator.planTableReplace((this._session as { blockId: number }).blockId, MarkdownTable.format(next), base as MarkdownBlockModel | undefined);
+      if (next) operation = this.drawing.editing.planTableReplace((this._session as { blockId: number }).blockId, MarkdownTable.format(next), base as MarkdownBlockModel | undefined);
     }
     this._plan = { generation: this.editGeneration, commit, operation, op };
     return (!commit || commit.isIdKept) && (!operation || operation.isIdKept);
@@ -805,8 +805,8 @@ export default class TableCellEditor {
    * @purity non-pure
    */
   startSession(blockId: number) {
-    this._session = { blockId, documentId: this.orchestrator.getDocumentId() };
-    this.orchestrator.holdBlock(blockId);
+    this._session = { blockId, documentId: this.drawing.body.getDocumentId() };
+    this.drawing.rendering.holdBlock(blockId);
   }
 
   /**
@@ -821,7 +821,7 @@ export default class TableCellEditor {
     // Spec: 5.15.7.
     this._parsed = null;
     this._lastPosition = null;
-    errors.push(...attemptEach([() => this.orchestrator.releaseBlock()]));
+    errors.push(...attemptEach([() => this.drawing.rendering.releaseBlock()]));
     throwFirst(errors, "the end of the table editing");
   }
 
@@ -892,14 +892,14 @@ export default class TableCellEditor {
     const { element } = this._cell;
     const text = this._textToCommit();
     const plan = text !== this._cell.openedMarkdown ? this._currentPlan().commit : null;
-    if (plan) this.orchestrator.takeTableBody(plan);
+    if (plan) this.drawing.editing.takeTableBody(plan);
     const errors: unknown[] = [];
     errors.push(...attemptEach([() => void errors.push(...this._closeDom(plan === null))]));
     if (plan) {
       const { blockId } = this._session as { blockId: number };
       errors.push(...attemptEach([
-        () => void this.orchestrator.replaceTableBlock(blockId, plan),
-        () => this.orchestrator.finishTakenBody(),
+        () => void this.drawing.editing.replaceTableBlock(blockId, plan),
+        () => this.drawing.editing.finishTakenBody(),
         () => plan.isIdKept && this._drawCell(blockId, element, text),
       ]));
     }
@@ -928,14 +928,14 @@ export default class TableCellEditor {
     const from = this._lastPosition;
     this._plan = null;
     if (!plan || !plan.isChanged) return from && op.kind === "align" ? from : null;
-    const before = this.orchestrator.getModel();
-    this.orchestrator.replaceTableBlock(this._session.blockId, plan);
-    if (!plan.isIdKept || this.orchestrator.getModel() === before) return null;
+    const before = this.drawing.body.getModel();
+    this.drawing.editing.replaceTableBlock(this._session.blockId, plan);
+    if (!plan.isIdKept || this.drawing.body.getModel() === before) return null;
     const blockId = this._session.blockId;
-    const links = (this.orchestrator.getModel() as MarkdownBlockModel).links;
+    const links = (this.drawing.body.getModel() as MarkdownBlockModel).links;
     const block = this._modelBlock(blockId);
     /** @purity non-pure */
-    this.orchestrator.writeHeldInterior(blockId, () => {
+    this.drawing.rendering.writeHeldInterior(blockId, () => {
       const old = this.renderer.getTableElement(blockId);
       if (!old || this._writeRowChange(old, op, from)) return;
       const table = this._parsedTable(this.renderer.cachedBlockHtml(block as NonNullable<ReturnType<TableCellEditor["_modelBlock"]>>, links));
@@ -952,7 +952,7 @@ export default class TableCellEditor {
    * @purity non-pure
    */
   _isOfThisDocument(): boolean {
-    return isTextOfDocument("the table cell", this._session?.documentId ?? null, this.orchestrator.getDocumentId());
+    return isTextOfDocument("the table cell", this._session?.documentId ?? null, this.drawing.body.getDocumentId());
   }
 
   /**
@@ -960,9 +960,9 @@ export default class TableCellEditor {
    * @purity non-pure
    */
   _drawCell(blockId: number, element: HTMLElement, text: string) {
-    const links = (this.orchestrator.getModel() as MarkdownBlockModel).links;
+    const links = (this.drawing.body.getModel() as MarkdownBlockModel).links;
     /** @purity non-pure */
-    this.orchestrator.writeHeldInterior(blockId, () => {
+    this.drawing.rendering.writeHeldInterior(blockId, () => {
       element.innerHTML = this.renderer.inlineHtml(text, links, blockId);
       this.renderer.applyImageGate(element);
       this.renderer.markHiddenChars?.(element); // Spec: INV-101 (4).
@@ -1127,9 +1127,9 @@ export default class TableCellEditor {
     raw: string,
   ): { nodes: Node[]; links: Map<Element, number>; linkInfo: Array<InlineLink | null> } | null {
     if (FOOTNOTE_REFERENCE.test(raw) || raw.includes(HTML_COMMENT)) return null;
-    const links = this.orchestrator.getModel()?.links;
+    const links = this.drawing.body.getModel()?.links;
     if (this._normalizedHtml(this.renderer.inlineHtml(raw, links, this._session?.blockId)) !== element.innerHTML) return null;
-    const linkInfo = InlineRuns.linksOf(this.orchestrator.textLexers().lexInline(unescapePipes(raw)));
+    const linkInfo = InlineRuns.linksOf(this.drawing.editing.textLexers().lexInline(unescapePipes(raw)));
     const nodes = [...element.childNodes].map((n) => n.cloneNode(true));
     const holder = document.createElement("div");
     holder.append(...nodes);
@@ -1290,7 +1290,7 @@ export default class TableCellEditor {
 
   /** @purity non-pure */
   _currentPlan(): { commit: TableReplacePlan | null } {
-    const model = this.orchestrator.getModel();
+    const model = this.drawing.body.getModel();
     const plan = this._plan;
     const isPlanCurrent = plan && plan.generation === this.editGeneration && (!plan.commit || plan.commit.base === model);
     if (isPlanCurrent) {
@@ -1543,7 +1543,7 @@ export default class TableCellEditor {
     const markdown = this._writeReadable(result.runs);
     const cell = this._cell as TableCellState;
     const before = [...cell.element.childNodes];
-    const defs = (this.orchestrator.getModel() as MarkdownBlockModel).links;
+    const defs = (this.drawing.body.getModel() as MarkdownBlockModel).links;
     const links = { map: cell.links, info: [...cell.linkInfo] };
     /** @purity non-pure */
     const putBack = () => {
@@ -1557,7 +1557,7 @@ export default class TableCellEditor {
       this.renderer.applyImageGate(cell.element);
     };
     try {
-      if (!this.orchestrator.writeHeldInterior((this._session as { blockId: number }).blockId, drawCell)) return false;
+      if (!this.drawing.rendering.writeHeldInterior((this._session as { blockId: number }).blockId, drawCell)) return false;
       this._relink(cell, result.runs);
       if (JSON.stringify(InlineRuns.signature(this._runs())) !== JSON.stringify(InlineRuns.signature(result.runs))) {
         // Spec: INV-67 (8).

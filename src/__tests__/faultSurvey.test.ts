@@ -72,7 +72,6 @@ import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownTable from "../js/classes/MarkdownTable.ts";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
 import PaletteCommands from "../js/classes/PaletteCommands.ts";
-import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import RedrawWithLibraries from "../js/classes/RedrawWithLibraries.ts";
 import RenderDocument from "../js/classes/RenderDocument.ts";
 import RenderQueue from "../js/classes/RenderQueue.ts";
@@ -106,7 +105,7 @@ const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   ApplicationState, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ChangeTheme, ClipboardLink, CodeDocument, CodeEditController,
   CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DrawDiagrams, EditMarkdownBody, EditPalette, EventDispatcher,
   EventTurn, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands, RedrawWithLibraries,
-  RendererOrchestrator, RenderDocument, RenderQueue, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, SwitchViewKind, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
+  RenderDocument, RenderQueue, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, SwitchViewKind, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
   WriteDocumentFile,
 };
 // Why: EventTurn.run and what empties the queue are the frame of every step, so a throw there is no step of an operation.
@@ -207,7 +206,7 @@ const frame = () => new Promise<void>((resolve) => void setTimeout(resolve, 2));
 async function rest() {
   for (let i = 0; i < 3; i++) {
     await immediate();
-    await app.orchestrator.rendered();
+    await app.drawing.queue.rendered();
   }
 }
 
@@ -233,6 +232,14 @@ async function start(isSpelled = false) {
   access = fakeFileAccess();
   files = [];
   app = await setupApp({ fileAccess: access, clipboard: fakeClipboard(URL), withIndex: true, withSearch: true, codeDialog: dialog, codeEditor: true, ...(isSpelled ? { spelling: fakeSpelling() } : {}) });
+  // Why: The app of the tests has a fake code view, so no class in STEP_CLASSES has these steps, which the page calls without a part between.
+  for (const name of ["showText", "takeSavedFile", "currentMeta"] as const) {
+    const run = app.sourceFileRenderer[name].getMockImplementation();
+    app.sourceFileRenderer[name].mockImplementation((...args) => {
+      probe.hit(`SourceFileRenderer.${name}`);
+      return run?.(...args);
+    });
+  }
 }
 
 function drop(name: string, text: string) {
@@ -357,7 +364,7 @@ async function searchFor(query: string, replacement: string, isRegex = false) {
 }
 
 const gapAfter = (head: string) => {
-  const blocks = app.orchestrator.getModel()?.getBlocks() ?? [];
+  const blocks = app.drawing.body.getModel()?.getBlocks() ?? [];
   const at = blocks.findIndex(isBlock(head));
   app.ui.blockEdit.dispatch("gapInsertRequested", { kind: "gap", afterBlockId: blocks[at].id, beforeBlockId: blocks[at + 1]?.id ?? null } as Parameters<BlockEditController["dispatch"]>[1]);
 };
@@ -550,7 +557,7 @@ function textWithGaps(root: Element): string {
   return root.textContent ?? "";
 }
 
-const isInCode = () => app.orchestrator.isCodeViewActive();
+const isInCode = () => app.drawing.viewKind.isCodeViewActive();
 
 /** Summary: The function shall return the words on the screen, with the text of an open editor in its place; text typed in the top box stands for all of the document. */
 function wordsOnScreen(): string {
@@ -583,17 +590,17 @@ function isCloseStopped() {
 
 type History = { _undoModels: MarkdownBlockModel[]; _redoModels: MarkdownBlockModel[] };
 const history = () => {
-  const { _undoModels, _redoModels } = app.orchestrator.markdownBody as unknown as History;
+  const { _undoModels, _redoModels } = app.drawing.body as unknown as History;
   return { undo: _undoModels.map((model) => model.toBody()), redo: _redoModels.map((model) => model.toBody()) };
 };
 const openText = () => app.blockEditor()?.value ?? openedCell()?.textContent ?? "";
-const allBodies = () => new Set([app.orchestrator.getBody(), ...history().undo, ...history().redo]);
+const allBodies = () => new Set([app.drawing.body.getBody(), ...history().undo, ...history().redo]);
 
 /** Summary: The function shall return where a word still is, or null when it is nowhere. */
 function placeOf(word: string): string | null {
   const { undo, redo } = history();
   const isIn = (text: string) => text.replace(/[*]|<[^>]*>|\]\([^)]*\)|\[/g, "").includes(word);
-  if (isIn(app.orchestrator.getBody()) || isIn(app.codeEdit.currentText())) return "document";
+  if (isIn(app.drawing.body.getBody()) || isIn(app.codeEdit.currentText())) return "document";
   if (isIn(openText()) || isIn(codeInput()?.value ?? "")) return "editor";
   if (undo.some(isIn)) return "Undo";
   if (redo.some(isIn)) return "Redo";
@@ -604,7 +611,7 @@ function modeFault(): string | null {
   const state = app.ui.blockEdit._currentBlockEditState;
   const isShown = app.ui.palette.isShown();
   const view = [...document.body.classList].find((name) => name.startsWith("view-"));
-  const isView = app.orchestrator.isInitialState() ? "view-unrendered" : isInCode() ? "view-code" : "view-markdown";
+  const isView = app.drawing.viewKind.isInitialState() ? "view-unrendered" : isInCode() ? "view-code" : "view-markdown";
   if (view !== isView && !(view === undefined && isView === "view-unrendered")) return `the page has ${view} for ${isView}`;
   if (isInCode()) return isShown === app.codeEdit.isEditing() ? null : `the palette is ${isShown ? "" : "not "}shown and code edit mode is ${app.codeEdit.isEditing()}`;
   if (state.startsWith("browsing") === isShown) return `the palette is ${isShown ? "" : "not "}shown in ${state}`;
@@ -641,7 +648,7 @@ async function goOn(): Promise<string | null> {
   window.getSelection()?.removeAllRanges();
   access.writes.length = 0;
   const { editor, editBtn, renderLightBtn } = app.elements;
-  const isStart = app.orchestrator.isInitialState();
+  const isStart = app.drawing.viewKind.isInitialState();
   let way: string | null = null;
   if (isStart) {
     editor.value += `\n\n${GO_ON}.\n`;
@@ -706,7 +713,7 @@ async function measure(operation: Operation, step: string, call: number): Promis
   await rest();
   probe.state.isArmed = false;
   const row: Row = { operation: operation.name, step, call, thrown: probe.state.thrown, faults: [], told: toldNow(), places: {}, errors: [...new Set(strays)] };
-  const texts = [app.orchestrator.getBody(), app.codeEdit.currentText(), openText(), openedCell()?.innerHTML ?? ""];
+  const texts = [app.drawing.body.getBody(), app.codeEdit.currentText(), openText(), openedCell()?.innerHTML ?? ""];
   if (step === NO_STEP) expect(texts.join("\n")).toContain(operation.gives ?? "");
   const add = (isFault: unknown, fault: string) => void (isFault && row.faults.push(fault));
   const isWaiting = app.ui.topEditor.isChangedSinceRender();
@@ -721,17 +728,17 @@ async function measure(operation: Operation, step: string, call: number): Promis
   if (!isInCode()) {
     const now = allBodies();
     const gone = [...bodiesBefore].filter((body) => !now.has(body)).length;
-    add(gone > 0 && !app.orchestrator.isInitialState(), `HISTORY ${gone} versions gone`);
+    add(gone > 0 && !app.drawing.viewKind.isInitialState(), `HISTORY ${gone} versions gone`);
   }
   const mode = modeFault();
   add(mode, `MODE ${mode}`);
   const screen = wordsOnScreen();
-    const isTopOld = !isInCode() && !isWaiting && app.elements.editor.value !== app.orchestrator.getBody();
+    const isTopOld = !isInCode() && !isWaiting && app.elements.editor.value !== app.drawing.body.getBody();
   add(isTopOld, "TOPOLD the top box shows an older text");
   const file = fileOfDocument();
   const onDisk = file ? textOf(file.state.content[0]) : null;
   const marks = [isMarked(), isCloseStopped()];
-  const isStart = app.orchestrator.isInitialState();
+  const isStart = app.drawing.viewKind.isInitialState();
   const { told } = row;
   const wasWritten = access.writes.length;
   strays.length = 0;
@@ -761,7 +768,7 @@ async function measure(operation: Operation, step: string, call: number): Promis
     }
   }
   if (isTopOld) {
-    const body = app.orchestrator.getBody();
+    const body = app.drawing.body.getBody();
     const written = access.writes.length;
     typeInTop("\nMore.\n");
     await rest();

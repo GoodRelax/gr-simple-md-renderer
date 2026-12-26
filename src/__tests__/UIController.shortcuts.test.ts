@@ -121,7 +121,7 @@ describe("AT-KEY-02 primary + S / Shift+S: Save / Save as in the Markdown view (
     ta.dispatchEvent(new Event("input", { bubbles: true }));
     const e = ctrl(ta, "s");
     expect(e.defaultPrevented).toBe(true);
-    expect(app.orchestrator.getBody()).toContain("Hello saved.");
+    expect(app.drawing.body.getBody()).toContain("Hello saved.");
     expect(app.blockEditor()).toBeNull();
     app.elements.editor.focus();
     const save = vi.spyOn(app.ui, "requestSave");
@@ -280,7 +280,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     showPalette();
     expect(app.ui.palette.isShown()).toBe(false);
     expect(ctrl(document.body, "z").defaultPrevented).toBe(false);
-    expect(app.orchestrator.getBody()).toContain("Hello changed.");
+    expect(app.drawing.body.getBody()).toContain("Hello changed.");
   });
 
   it("(c) should take it in edit mode with no editor and undo the last unit", async () => {
@@ -289,7 +289,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     commitChange(isPara("Hello"), "Hello changed.");
     const e = ctrl(document.body, "z");
     expect(e.defaultPrevented).toBe(true);
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
   });
 
   it("(a) should leave it to the browser with the focus in #editor or in another input", async () => {
@@ -303,7 +303,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     input.remove();
     app.elements.editor.focus();
     expect(ctrl(app.elements.editor, "z").defaultPrevented).toBe(false);
-    expect(app.orchestrator.getBody()).toContain("Hello changed.");
+    expect(app.drawing.body.getBody()).toContain("Hello changed.");
   });
 
   it("(b) should leave a block editor with a change to the browser's character Undo, with the editor staying open", async () => {
@@ -326,7 +326,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     const e = ctrl(ta, "z");
     expect(e.defaultPrevented).toBe(true);
     expect(app.blockEditor()).toBeNull();
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
   });
 
   it("(c) should undo nothing, render #editor and show the toast with unrendered #editor changes (INV-45)", async () => {
@@ -335,12 +335,12 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     commitChange(isPara("Hello"), "Hello changed.");
     app.elements.editor.value = app.elements.editor.value + "Typed\n";
     app.elements.editor.dispatchEvent(new Event("input", { bubbles: true }));
-    const undo = vi.spyOn(app.orchestrator, "undoLastCommit");
+    const undo = vi.spyOn(app.drawing.editing, "undoLastCommit");
     document.body.focus();
     expect(ctrl(document.body, "z").defaultPrevented).toBe(true);
     expect(undo).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith(CONFIG.messages.edit.editorRenderedFirst, CONFIG.codeView.toastDurationMs);
-    expect(app.orchestrator.getBody()).toContain("Typed");
+    expect(app.drawing.body.getBody()).toContain("Typed");
   });
 
   it("should take it and undo while minimized (still edit mode, Q3)", async () => {
@@ -350,7 +350,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     app.ui.palette.dispatchDisplay("minimizeToggled");
     expect(app.ui.palette.isMinimized()).toBe(true);
     expect(ctrl(document.body, "z").defaultPrevented).toBe(true);
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
   });
 
   it("(c) should apply and undo the change of a changed editor with the focus outside, and keep the record before (11-c [hasUncommittedChange], D3)", async () => {
@@ -363,17 +363,17 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     ta.blur(); // Why: The blur stands for, e.g., Tab out of the editor.
     expect(ctrl(document.body, "z").defaultPrevented).toBe(true);
     expect(app.blockEditor()).toBeNull();
-    expect(app.orchestrator.getBody()).toContain("Hello changed.");
-    expect(app.orchestrator.getBody()).not.toContain("Second typed.");
-    expect(app.orchestrator.canUndo()).toBe(true);
-    expect(app.orchestrator.canRedo()).toBe(true);
+    expect(app.drawing.body.getBody()).toContain("Hello changed.");
+    expect(app.drawing.body.getBody()).not.toContain("Second typed.");
+    expect(app.drawing.body.canUndo()).toBe(true);
+    expect(app.drawing.body.canRedo()).toBe(true);
   });
 
   it("should undo once for a held key, and take the repeats and do nothing", async () => {
     await withDocument();
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
-    const undo = vi.spyOn(app.orchestrator, "undoLastCommit");
+    const undo = vi.spyOn(app.drawing.editing, "undoLastCommit");
     ctrl(document.body, "z");
     expect(ctrl(document.body, "z", { repeat: true }).defaultPrevented).toBe(true);
     expect(undo).toHaveBeenCalledTimes(1);
@@ -387,12 +387,12 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
     expect(redo(document.body).defaultPrevented).toBe(true); // Why: There is nothing to redo yet.
-    expect(app.orchestrator.getBody()).toContain("Hello changed.");
+    expect(app.drawing.body.getBody()).toContain("Hello changed.");
     ctrl(document.body, "z");
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
     expect(redo(document.body).defaultPrevented).toBe(true);
-    expect(app.orchestrator.getBody()).toContain("Hello changed.");
-    expect(app.orchestrator.canRedo()).toBe(false);
+    expect(app.drawing.body.getBody()).toContain("Hello changed.");
+    expect(app.drawing.body.canRedo()).toBe(false);
   });
 
   it("AT-KEY-08b should leave Redo in a block editor to the browser, changed or not, and with the focus outside do nothing for a changed editor (R2) and close and redo for an unchanged one (ruling M5)", async () => {
@@ -411,19 +411,19 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     for (const redo of [() => ctrl(ta, "y"), () => ctrl(ta, "Z", { shiftKey: true })]) {
       expect(redo().defaultPrevented).toBe(false);
       expect(app.blockEditor()).toBe(ta);
-      expect(app.orchestrator.canRedo()).toBe(true);
+      expect(app.drawing.body.canRedo()).toBe(true);
     }
     ta.value = "Second typed.";
     ta.dispatchEvent(new Event("input", { bubbles: true }));
     ta.blur();
     expect(ctrl(document.body, "y").defaultPrevented).toBe(true); // Why: The key is taken and nothing is done (R2).
     expect(app.blockEditor()).toBe(ta);
-    expect(app.orchestrator.canRedo()).toBe(true);
+    expect(app.drawing.body.canRedo()).toBe(true);
     ta.value = "Second para.";
     ta.dispatchEvent(new Event("input", { bubbles: true }));
     expect(ctrl(document.body, "y").defaultPrevented).toBe(true); // Why: Unchanged, with the focus outside, it is the unit Redo.
     expect(app.blockEditor()).toBeNull();
-    expect(app.orchestrator.getBody()).toContain("Hello changed.");
+    expect(app.drawing.body.getBody()).toContain("Hello changed.");
   });
 
   it("AT-KEY-08c should not take Redo outside edit mode, in #editor, or on Apple with Ctrl+Y, and take Cmd+Shift+Z as Redo on Apple", async () => {
@@ -437,11 +437,11 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     showPalette();
     commitChange(isPara("Hello"), "Hello changed.");
     keydown(document.body, "z", { metaKey: true, code: "KeyZ" });
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
     expect(keydown(document.body, "y", { ctrlKey: true, code: "KeyY" }).defaultPrevented).toBe(false);
     expect(keydown(document.body, "y", { metaKey: true, code: "KeyY" }).defaultPrevented).toBe(false);
     expect(keydown(document.body, "z", { metaKey: true, shiftKey: true, code: "KeyZ" }).defaultPrevented).toBe(true);
-    expect(app.orchestrator.getBody()).toContain("Hello changed.");
+    expect(app.drawing.body.getBody()).toContain("Hello changed.");
   });
 
   it("AT-KEY-08d should redo once for a held Redo key", async () => {
@@ -451,7 +451,7 @@ describe("AT-KEY-03 primary + Z: the unit Undo in edit mode (INV-59, ruling Q2 /
     commitChange(isPara("Second"), "Second changed.");
     ctrl(document.body, "z");
     ctrl(document.body, "z");
-    const redo = vi.spyOn(app.orchestrator, "redoLastCommit");
+    const redo = vi.spyOn(app.drawing.editing, "redoLastCommit");
     ctrl(document.body, "y");
     expect(ctrl(document.body, "y", { repeat: true }).defaultPrevented).toBe(true);
     expect(redo).toHaveBeenCalledTimes(1);
@@ -471,7 +471,7 @@ describe("AT-KEY-04 primary + B / I in an editor (INV-60)", () => {
     expect(ctrl(ta, "i").defaultPrevented).toBe(true);
     expect(ta.value).toBe("*Hello* **word** here.");
     expect(app.blockEditor()).toBe(ta);
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
   });
 
   it("should take it without a selection (the browser does nothing either) and leave the text unchanged", async () => {
@@ -563,7 +563,7 @@ describe("AT-KEY-06 Apple platforms: Cmd is the primary modifier", () => {
     commitChange(isPara("Hello"), "Hello changed.");
     expect(ctrl(document.body, "z").defaultPrevented).toBe(false);
     expect(keydown(document.body, "z", { metaKey: true, code: "KeyZ" }).defaultPrevented).toBe(true);
-    expect(app.orchestrator.getBody()).toBe(DOC);
+    expect(app.drawing.body.getBody()).toBe(DOC);
     const ta = open(isPara("Hello"));
     ta.setSelectionRange(6, 10);
     expect(ctrl(ta, "b").defaultPrevented).toBe(false);
@@ -592,10 +592,10 @@ describe("AT-KEY-07 in a table cell: primary + Z is the unit Undo, B / I format 
     const e = ctrl(td, "z");
     expect(e.defaultPrevented).toBe(true);
     expect(app.ui.blockEdit.isEditing()).toBe(false);
-    expect(app.orchestrator.getBody()).toBe(TDOC);
+    expect(app.drawing.body.getBody()).toBe(TDOC);
     await settle();
     expect(cellEl(1, 0).textContent).toBe("x");
-    expect(app.orchestrator.canRedo()).toBe(true);
+    expect(app.drawing.body.canRedo()).toBe(true);
   });
 
   it("should undo the last unit (the cell committed before) on Ctrl+Z in a cell without a change", async () => {
@@ -604,10 +604,10 @@ describe("AT-KEY-07 in a table cell: primary + Z is the unit Undo, B / I format 
     tap(cellEl(1, 0));
     typeInCell(cellEl(1, 0), "x2");
     keydown(cellEl(1, 0), "Tab");
-    expect(app.orchestrator.getBody()).toContain("x2");
+    expect(app.drawing.body.getBody()).toContain("x2");
     const e = ctrl(cellEl(1, 1), "z");
     expect(e.defaultPrevented).toBe(true);
-    expect(app.orchestrator.getBody()).toBe(TDOC);
+    expect(app.drawing.body.getBody()).toBe(TDOC);
   });
 
   it("should make the selection in the cell bold on Ctrl+B and stop Ctrl+Shift+Z (no Redo)", async () => {
@@ -666,7 +666,7 @@ describe("AT-KEY-14 the primary modifier + Enter goes to the cell below, in the 
       expect([ta.selectionStart, ta.selectionEnd, ta.value]).toEqual([place, place, TABLE]);
     }
     expect(ctrl(ta, "Enter").defaultPrevented).toBe(true);
-    expect([app.blockEditor(), app.orchestrator.getBody()]).toEqual([null, `${DOC}\n${TABLE}\n`]);
+    expect([app.blockEditor(), app.drawing.body.getBody()]).toEqual([null, `${DOC}\n${TABLE}\n`]);
   });
 
   it.each([

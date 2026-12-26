@@ -101,14 +101,14 @@ describe("AT-UI-122 the palette and the edit mode agree after a mistake in the p
     app.blockEditor().value = "Hello changed.";
     breakAfter();
     await pressEdit();
-    expect([errors, modes(), app.orchestrator.getBody()]).toEqual([[failure], [false, false], DOC.replace("world", "changed")]);
+    expect([errors, modes(), app.drawing.body.getBody()]).toEqual([[failure], [false, false], DOC.replace("world", "changed")]);
     await pressEdit();
     tap(paragraph());
     expect([modes(), app.blockEditor().value]).toEqual([[true, true], "Hello changed."]);
   });
 
   it.each([
-    ["the place of the text cannot be put back", () => void vi.spyOn(app.orchestrator, "holdReadingPosition").mockImplementationOnce(() => failOnce)],
+    ["the place of the text cannot be put back", () => void vi.spyOn(app.drawing.viewKind, "holdReadingPosition").mockImplementationOnce(() => failOnce)],
     ["Find cannot let the replace work", () => void vi.spyOn(app.ui.documentFind as NonNullable<typeof app.ui.documentFind>, "setReplaceEnabled").mockImplementationOnce(failOnce)],
   ])("AT-UI-122c (INV-32) should enter the edit mode with the palette when %s at [Edit]", async (_name, breakAfter) => {
     await open();
@@ -124,7 +124,7 @@ describe("AT-UI-122 the palette and the edit mode agree after a mistake in the p
     typeInTopEditor();
     vi.spyOn(app.ui.palette, "_startEditLook").mockImplementationOnce(failOnce);
     doubleClick();
-    expect([errors, modes(), app.orchestrator.getBody(), app.elements.editor.value]).toEqual([[failure], [false, false], DOC, "Typed.\n"]);
+    expect([errors, modes(), app.drawing.body.getBody(), app.elements.editor.value]).toEqual([[failure], [false, false], DOC, "Typed.\n"]);
   });
 
   it("AT-UI-122e (INV-85) should show the code again without the code editor when the palette cannot show at [Edit]", async () => {

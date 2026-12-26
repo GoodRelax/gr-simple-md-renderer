@@ -5,14 +5,14 @@ import type CodeEditController from "./CodeEditController.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type EditPalette from "./EditPalette.ts";
 import type EventTurn from "./EventTurn.ts";
-import type RendererOrchestrator from "./RendererOrchestrator.ts";
+import type { DrawingSide } from "../drawingSide.ts";
 import type TopEditor from "./TopEditor.ts";
 
 /** Summary: The type shall hold what UIController hands to the unsaved mark. */
 type MarkedParts = {
   turn: EventTurn;
   documents: HoldMarkdownDocument;
-  orchestrator: RendererOrchestrator;
+  drawing: Pick<DrawingSide, "body">;
   blockEdit: BlockEditController;
   codeEdit: CodeEditController;
   topEditor: TopEditor;
@@ -54,7 +54,7 @@ export default class UnsavedMark {
     if (this.parts.codeEdit.isDirty(isCodeTyping)) return true;
     if (!this.parts.documents.hasSession()) return false;
     return (
-      this.parts.documents.isBodyChanged(this.parts.orchestrator.getBody()) ||
+      this.parts.documents.isBodyChanged(this.parts.drawing.body.getBody()) ||
       this.parts.blockEdit.hasUncommittedChange() ||
       this.parts.topEditor.isChangedSinceRender()
     );
@@ -75,7 +75,7 @@ export default class UnsavedMark {
    * @purity semi-pure-mutable
    */
   _hasTextInNoFile(): boolean {
-    return this.parts.documents.isInNoFile() && this.parts.orchestrator.getBody().trim() !== "";
+    return this.parts.documents.isInNoFile() && this.parts.drawing.body.getBody().trim() !== "";
   }
 
   // Section: non-pure

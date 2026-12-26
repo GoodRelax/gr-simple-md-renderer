@@ -80,7 +80,7 @@ describe("AT-HBK Enter in the block editor (INV-71)", () => {
     keydown(ta, "Enter", { shiftKey: true });
     commit();
     await flush();
-    expect(s.orchestrator.getBody()).toContain("Hello\nword\n");
+    expect(s.drawing.body.getBody()).toContain("Hello\nword\n");
     const shown = s.block(byStart("Hello")).el.querySelector("p") as HTMLElement;
     expect([shown.querySelector("br"), shown.textContent]).toEqual([null, "Hello\nword"]);
   });
@@ -200,7 +200,7 @@ describe("AT-HBK-16 a block above invisibleMarkMaxChars is not lexed per key (ow
     expect(ta.value.startsWith("**word** word")).toBe(true);
     expect(s.bec.isHugeBlock()).toBe(true);
     commit();
-    expect(s.orchestrator.getBody().startsWith("**word** word")).toBe(true);
+    expect(s.drawing.body.getBody().startsWith("**word** word")).toBe(true);
   });
 });
 
@@ -217,7 +217,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
   ];
 
   function openGap() {
-    const [first, second] = (s.orchestrator.getModel() as MarkdownBlockModel).getBlocks();
+    const [first, second] = (s.drawing.body.getModel() as MarkdownBlockModel).getBlocks();
     s.bec.dispatch("gapInsertRequested", { kind: "gap", afterBlockId: first.id, beforeBlockId: second.id });
     return s.editor();
   }
@@ -265,7 +265,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     enterAtEnd(ta, "abc");
     typeText(ta, `${ta.value}def`);
     keydown(ta, "Escape");
-    expect(s.orchestrator.getBody()).toContain(`# Head\n\nabc${S}\ndef\n\nHello word`);
+    expect(s.drawing.body.getBody()).toContain(`# Head\n\nabc${S}\ndef\n\nHello word`);
     await flush();
     expect(s.block(byStart("abc")).el.querySelector("br")).not.toBeNull();
   });
@@ -296,7 +296,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     const gap = openGap();
     typeMath(gap, "x");
     keydown(gap, "Escape");
-    expect(s.orchestrator.getBody()).toContain("# Head\n\n$$\nx\n$$\n\nHello word");
+    expect(s.drawing.body.getBody()).toContain("# Head\n\n$$\nx\n$$\n\nHello word");
     expect(s.block(byStart("$$\nx")).block.type).toBe("blockKatex");
     const para = open(byStart("Hello"));
     typeText(para, "");
@@ -312,8 +312,8 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     const pasted = `$$${S}\n\nSee the list:\n\n- a\n- b\n\n\`\`\`js\nconst x = 1;\n\`\`\`\n\n$$\n\nEnd.`;
     typeText(ta, pasted);
     keydown(ta, "Escape");
-    expect(s.orchestrator.getBody()).toContain(`# Head\n\n${pasted}\n\nHello word`);
-    const types = (s.orchestrator.getModel() as MarkdownBlockModel).getBlocks().map((b) => b.type);
+    expect(s.drawing.body.getBody()).toContain(`# Head\n\n${pasted}\n\nHello word`);
+    const types = (s.drawing.body.getModel() as MarkdownBlockModel).getBlocks().map((b) => b.type);
     expect(types).not.toContain("blockKatex");
     expect(types.slice(0, 7)).toEqual(["heading", "paragraph", "paragraph", "list", "code", "paragraph", "paragraph"]);
   });
@@ -324,7 +324,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     const ta = openGap();
     typeText(ta, `- step\n\n      line one${S}\n\nAfter.`);
     keydown(ta, "Escape");
-    expect(s.orchestrator.getBody()).toContain(`# Head\n\n- step\n\n      line one${S}\n\nAfter.\n\nHello word`);
+    expect(s.drawing.body.getBody()).toContain(`# Head\n\n- step\n\n      line one${S}\n\nAfter.\n\nHello word`);
   });
 
   it("should drop the editor's kept lexing after a commit, as when it closed (d5, review N2)", async () => {
@@ -332,7 +332,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     const ta = openGap();
     typeText(ta, `abc${S}\n\ndef${S}\n# H`);
     keydown(ta, "Escape");
-    expect(s.orchestrator.getBody()).toContain("abc\n\ndef\n# H");
+    expect(s.drawing.body.getBody()).toContain("abc\n\ndef\n# H");
     expect(s.bec._lexers).toBeNull();
     const para = open(byStart("Hello"));
     typeText(para, `Hello${S}\n# H2`);
@@ -365,8 +365,8 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     const ta = open(byStart(start));
     typeText(ta, typed);
     commit();
-    expect(s.orchestrator.getBody()).toContain(`${committed}\n`);
-    expect(s.orchestrator.getBody()).not.toContain(typed);
+    expect(s.drawing.body.getBody()).toContain(`${committed}\n`);
+    expect(s.drawing.body.getBody()).not.toContain(typed);
   });
 
   it("(e) should insert the line break mark on Enter after paragraph text in the empty block of an empty document", async () => {
@@ -388,7 +388,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     enterAtEnd(ta, "abc");
     typeText(ta, `${ta.value}# H`);
     keydown(ta, "Escape");
-    expect(s.orchestrator.getBody()).toContain("# Head\n\nabc\n# H\n\nHello word");
+    expect(s.drawing.body.getBody()).toContain("# Head\n\nabc\n# H\n\nHello word");
   });
 
   // Spec: INV-71 (6).
@@ -397,7 +397,7 @@ describe("AT-HBK-17 Enter in an editor with no type: a gap editor and the empty 
     enterAtEnd(ta, "abc");
     typeText(ta, `${ta.value}def${S}\n# H`);
     commit();
-    expect(s.orchestrator.getBody()).toContain(`abc${S}\ndef\n# H`);
+    expect(s.drawing.body.getBody()).toContain(`abc${S}\ndef\n# H`);
   });
 
   // Spec: INV-70.
@@ -432,7 +432,7 @@ describe("AT-HBK the trailing spaces on commit (INV-71 (6))", () => {
     keydown(ta, "Enter");
     typeText(ta, `${ta.value}- b`);
     commit();
-    expect(s.orchestrator.getBody()).toContain("- a\n- b\n");
+    expect(s.drawing.body.getBody()).toContain("- a\n- b\n");
   });
 
   it("AT-HBK-08 should keep a paragraph line break that makes a <br>", async () => {
@@ -440,7 +440,7 @@ describe("AT-HBK the trailing spaces on commit (INV-71 (6))", () => {
     const ta = open(byStart("Hello"));
     typeText(ta, `Hello${S}\nword`);
     commit();
-    expect(s.orchestrator.getBody()).toContain(`Hello${S}\nword\n`);
+    expect(s.drawing.body.getBody()).toContain(`Hello${S}\nword\n`);
   });
 
   it("AT-HBK-09 should commit nothing for a text that is the same as before after the clean-up", async () => {
@@ -449,8 +449,8 @@ describe("AT-HBK the trailing spaces on commit (INV-71 (6))", () => {
     typeText(ta, `Hello word${S}`);
     commit();
     await flush();
-    expect(s.orchestrator.getBody()).toBe(DOC);
-    expect(s.orchestrator.canUndo()).toBe(false);
+    expect(s.drawing.body.getBody()).toBe(DOC);
+    expect(s.drawing.body.canUndo()).toBe(false);
   });
 
   it.each([
@@ -462,7 +462,7 @@ describe("AT-HBK the trailing spaces on commit (INV-71 (6))", () => {
     const ta = open(byStart(start));
     typeText(ta, typed);
     commit();
-    expect(s.orchestrator.getBody()).toContain(`${typed}\n`);
+    expect(s.drawing.body.getBody()).toContain(`${typed}\n`);
   });
 });
 

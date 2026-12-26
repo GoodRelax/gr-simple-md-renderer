@@ -178,7 +178,7 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     app.searchEl.replaceAll.click();
     await settle();
     expect(dispatch).toHaveBeenCalledWith("commitRequested", null, expect.any(Function), undefined);
-    expect(app.orchestrator.getBody()).toBe("# A\n\nsome edited words\n\nmore words\n");
+    expect(app.drawing.body.getBody()).toBe("# A\n\nsome edited words\n\nmore words\n");
     expect(showToast).toHaveBeenCalledWith(CONFIG.messages.find.replaced(2), expect.anything());
 
     const inBox = keydown(app.searchEl.input, "z", { ctrlKey: true, code: "KeyZ" });
@@ -186,7 +186,7 @@ describe("AT-SRCH-12 (INV-80 (5)(6)(7), 11-c, 5.11) UIController and Search", ()
     app.searchEl.input.blur();
     keydown(document.body, "z", { ctrlKey: true, code: "KeyZ" });
     await settle();
-    expect(app.orchestrator.getBody()).toBe("# A\n\nsome edited text\n\nmore text\n");
+    expect(app.drawing.body.getBody()).toBe("# A\n\nsome edited text\n\nmore text\n");
 
     keydown(document.body, "e"); // Why: The palette hides, so nothing can be replaced.
     expect(app.searchEl.replaceAll.disabled).toBe(true);

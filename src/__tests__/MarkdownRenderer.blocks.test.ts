@@ -171,7 +171,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     renderer.replaceBlocks(m1, m2);
     expect(made.mock.calls.map(([raw]) => raw)).toEqual(["B edited"]);
     made.mockClear();
-    const undone = m1.withNextBlockId(m2.getNextBlockId()); // Why: This stands for an Undo (RendererOrchestrator._restoreModel).
+    const undone = m1.withNextBlockId(m2.getNextBlockId()); // Why: This stands for an Undo (EditMarkdownBody._restoreModel).
     expect(undone.links).toBe(m1.links);
     renderer.replaceBlocks(m2, undone);
     expect(made.mock.calls.map(([raw]) => raw)).toEqual(["B"]);

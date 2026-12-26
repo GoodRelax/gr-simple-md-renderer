@@ -2,13 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type { Mock } from "vitest";
-import type RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { drawingSideOf } from "./helpers/uiMocks.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 
 describe("AT-UI-73 ViewModeChrome.showKeyHint dismiss on scroll (FS-03, spec 5.7)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
-  let mockOrchestrator: {
+  let mockDrawing: {
     isCodeViewActive: Mock;
     isInitialState: Mock;
     reRender: Mock;
@@ -42,7 +42,7 @@ describe("AT-UI-73 ViewModeChrome.showKeyHint dismiss on scroll (FS-03, spec 5.7
     const mod = await import("../js/classes/UIController.ts");
     UIController = mod.default;
 
-    mockOrchestrator = {
+    mockDrawing = {
       isCodeViewActive: vi.fn().mockReturnValue(false),
       isInitialState: vi.fn().mockReturnValue(false),
       reRender: vi.fn().mockResolvedValue(undefined),
@@ -95,7 +95,7 @@ describe("AT-UI-73 ViewModeChrome.showKeyHint dismiss on scroll (FS-03, spec 5.7
       setTheme: vi.fn(),
       setMarkdownText: vi.fn(),
     };
-    return new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices());
+    return new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices());
   }
 
   it("should dismiss keyHint on preview scroll (PC)", () => {

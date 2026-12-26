@@ -10,7 +10,7 @@ import type SaveMarkdownDocument from "./SaveMarkdownDocument.ts";
 import type { SaveResult, SaveSteps } from "./SaveMarkdownDocument.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { WorkFailed } from "./EventTurn.ts";
-import type RendererOrchestrator from "./RendererOrchestrator.ts";
+import type { DrawingSide } from "../drawingSide.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
 import type { DownloadOffer } from "../savingPorts.ts";
 import type TopEditor from "./TopEditor.ts";
@@ -21,7 +21,7 @@ type SavingParts = {
   turn: EventTurn;
   documents: HoldMarkdownDocument;
   saveMarkdownDocument: SaveMarkdownDocument;
-  orchestrator: RendererOrchestrator;
+  drawing: Pick<DrawingSide, "body">;
   blockEdit: BlockEditController;
   codeEdit: CodeEditController;
   topEditor: TopEditor;
@@ -192,10 +192,10 @@ export default class DocumentSaving {
       /** @purity non-pure */
       commitEdits: (then: () => void, failed: WorkFailed) =>
         this.parts.blockEdit.dispatch("commitRequested", null, () => this.parts.takeTypedText(then), failed),
-      getBody: () => this.parts.orchestrator.getBody(),
-      textsToSave: () => [this.parts.orchestrator.getBody(), this.parts.topEditor.text(), this.parts.blockEdit.openText() ?? ""],
+      getBody: () => this.parts.drawing.body.getBody(),
+      textsToSave: () => [this.parts.drawing.body.getBody(), this.parts.topEditor.text(), this.parts.blockEdit.openText() ?? ""],
       tellUnwritable: (lines: number[]) => window.alert(unencodableMessage("utf-8", lines)),
-      getDocumentId: () => this.parts.orchestrator.getDocumentId(),
+      getDocumentId: () => this.parts.drawing.body.getDocumentId(),
       confirmer: this,
       // Summary: When the use case settles, the host shall show the outcome at once (11-e).
       /** @purity non-pure */
