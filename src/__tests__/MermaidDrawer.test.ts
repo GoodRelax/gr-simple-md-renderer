@@ -283,12 +283,12 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     ["the style of a block", "block-beta\n a b\n style a @"],
     ["the style of a value", 'json\n{"a": 1}\nstyle a @'],
     ["a diagram in a diagram", "flowchart LR\n  mermaid X {\n    flowchart LR\n    a --> b\n    classDef default @\n  }"],
-  ])("AT-MMF-48 (5.28) should leave out more dashes than the limit and the mixed colors of a wide line, and make letters smaller that are too large and lines thinner that are too wide, wherever a text writes them: %s", (_name, source) => {
+  ])("AT-MMF-48 (5.28) should leave out more dashes than the limit and mixed colors, and make letters smaller that are too large and lines thinner that are too wide, wherever a text writes them: %s", (_name, source) => {
     const draw = (style: string) => real.renderSync(source.replace("@", style), DRAWING_OPTIONS).svg;
     expect(draw("stroke-dasharray:7 1.5,stroke-width:20px")).toContain('stroke-dasharray="7 1.5"');
     for (const crafted of ["7 1.5,stroke-width:20.1px", "7 1.5,stroke-width:6em", "7 0.5", "7 1.5em", "-0 7"]) expect(draw(`stroke-dasharray:${crafted}`), crafted).not.toContain('stroke-dasharray="7 ');
     expect(draw("stroke-dasharray:-0 7")).not.toContain("-0 7");
-    for (const [width, isKept] of [["20px", true], ["20.1px", false], ["6em", false]]) expect(draw(`mix-blend-mode:multiply,stroke-width:${width}`).includes("mix-blend-mode"), `mixed colors, ${width}`).toBe(isKept);
+    for (const crafted of ["", ",stroke-width:1px", ",stroke-width:20px", ",stroke-width:6em"]) expect(draw(`mix-blend-mode:multiply${crafted}`), `mixed colors${crafted}`).not.toContain("mix-blend-mode");
     expect(draw("font-size:5000px,stroke:#123456")).toContain("#123456");
     expect(draw("font-size:5000px,stroke:#123456")).not.toContain("5000px");
     expect(draw("stroke-width:999px")).toContain('stroke-width="999px"');
@@ -364,6 +364,10 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     resetSpent();
     expect(() => tree.appendText(tree.append(tree.root, "text"), (balinese + chakma).repeat(160))).toThrow(TOO_MUCH_TEXT);
     for (const source of [lines(ordinary.repeat(6)), `flowchart LR\n a["${balinese.repeat(50)}"] --> b["${chakma.repeat(20)}"]`, `flowchart LR\n${many(100, (i) => ` a${i}["${balinese.repeat(5)}"]`, "\n")}`]) expect(real.renderSync(source, DRAWING_OPTIONS).svg).toContain("<svg");
+  });
+
+  it("AT-MMF-62 (5.28) should keep the mixed colors that mermaid gives the bands of a sankey diagram", () => {
+    expect(real.renderSync("sankey-beta\na,b,10\na,c,5", DRAWING_OPTIONS).svg).toContain("mix-blend-mode:multiply");
   });
 
   it("AT-MMF-61 (5.28) should refuse a diagram whose labels change their font too often, and draw one in Hindi", () => {

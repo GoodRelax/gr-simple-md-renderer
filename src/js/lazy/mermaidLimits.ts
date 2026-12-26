@@ -191,16 +191,16 @@ function hasTooManyDashes(tag: string, attrs: Attributes, width: number): boolea
  */
 function withoutSlowPaint(tree: WrittenTree, parent: SvgNode, tag: string, attrs: Attributes = {}): Attributes {
   const { "font-size": size } = attrs;
-  const isMixed = String(attrs.style ?? "").includes("mix-blend-mode"); // Why: It is the only style of a shape that mermaid writes as a style, and nothing else stands with it.
-  const isStyled = isMixed || attrs["stroke-width"] !== undefined || attrs["stroke-dasharray"] !== undefined;
+  // Why: It is the only style of a shape that mermaid writes as a style, and nothing else stands with it. The time to mix grows with the area around a line and not with its width. The bands of a sankey diagram have it on their groups, where no text writes it.
+  const isMixed = tag !== "g" && String(attrs.style ?? "").includes("mix-blend-mode");
+  const isStyled = attrs["stroke-width"] !== undefined || attrs["stroke-dasharray"] !== undefined;
   const width = isStyled ? lineWidth(tree, parent, attrs) : 0;
-  const isMixedSlowly = isMixed && width > WIDEST_STYLED_LINE_PX;
   const isDashed = hasTooManyDashes(tag, attrs, width);
   const isLarge = size !== undefined && limitedLetters(String(size), lettersIn(tree, parent)) === LARGEST_LETTERS_PX;
   const isWide = attrs["stroke-width"] !== undefined && width === WIDEST_LINE_PX;
-  const isQuick = ![isDashed, isMixedSlowly, isLarge, isWide].includes(true);
+  const isQuick = ![isDashed, isMixed, isLarge, isWide].includes(true);
   if (isQuick) return attrs;
-  return { ...attrs, ...(isMixedSlowly && { style: undefined }), ...(isDashed && { "stroke-dasharray": undefined }), ...(isLarge && { "font-size": LARGEST_LETTERS_PX }), ...(isWide && { "stroke-width": WIDEST_LINE_PX }) };
+  return { ...attrs, ...(isMixed && { style: undefined }), ...(isDashed && { "stroke-dasharray": undefined }), ...(isLarge && { "font-size": LARGEST_LETTERS_PX }), ...(isWide && { "stroke-width": WIDEST_LINE_PX }) };
 }
 
 /**

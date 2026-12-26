@@ -47,7 +47,7 @@ export function limitedWidth(width: string, whole: number): number | null {
 /** @purity pure */
 export const limitedFont = <F extends { readonly size: number }>(font: F): F => (font.size > LARGEST_LETTERS_PX ? { ...font, size: LARGEST_LETTERS_PX } : font);
 
-/** Why: A wider line is drawn plain: the time for one dash grows with the width of the line, and so does the time to mix its color with what is below (mix-blend-mode). No dashed or mixed line of 5,372 real pictures is wider than 2 px. */
+/** Why: A wider line is drawn plain: the time for one dash grows with the width of the line. No dashed line of 5,372 real pictures is wider than 2 px. */
 export const WIDEST_STYLED_LINE_PX = 20;
 
 const PLAIN_PX = /^(?:\d+\.?\d*|\.\d+)(?:px)?$/i;
