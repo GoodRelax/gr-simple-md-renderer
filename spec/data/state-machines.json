@@ -635,7 +635,7 @@
         {"trigger": "librariesSettled", "note": {"ja": "ライブラリの表の `checkSettled`"}},
         {"trigger": "plantUmlStepReached", "note": {"ja": "描画の PlantUML の段: 全体の描画、部分の描画 (確定・Undo・Redo・挿入・削除・置換、閉じた編集欄のブロック)、KaTeX が動いた後の描き直し"}},
         {"trigger": "waitingPlantUmlAnswered", "note": {"ja": "`runWaitingPlantUml` が待ちの枠を全部扱った。描画の側が送る"}},
-        {"trigger": "blockReleased", "note": {"ja": "編集欄が閉じ、ブロックの子を戻した。`RendererOrchestrator.releaseBlock` が送る"}}
+        {"trigger": "blockReleased", "note": {"ja": "編集欄が閉じ、ブロックの子を戻した。`RenderDocument.releaseBlock` が送る"}}
       ],
       "transitions": [
         {"source": "initial", "target": "receiving", "trigger": "receiverInstalled"},

@@ -51,7 +51,7 @@
     {"prefix": "AT-LTX", "standsFor": "Long Text", "meaning": {"en": "Very long text (longTextRules)", "ja": "とても長い文字 (longTextRules)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-DG", "standsFor": "Diagram", "meaning": {"en": "Partial rendering of diagrams and PlantUML", "ja": "図と PlantUML の部分描画"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SM", "standsFor": "Scroll Memento", "meaning": {"en": "ScrollMemento", "ja": "ScrollMemento"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
-    {"prefix": "AT-ORC", "standsFor": "Orchestrator", "meaning": {"en": "RendererOrchestrator", "ja": "RendererOrchestrator"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-ORC", "standsFor": "Orchestrator", "meaning": {"en": "The drawing side (drawingSide.ts)", "ja": "描く側 (drawingSide.ts)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-IDX", "standsFor": "Index", "meaning": {"en": "DocumentIndex", "ja": "DocumentIndex"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-BEC", "standsFor": "Block Edit Controller", "meaning": {"en": "BlockEditController", "ja": "BlockEditController"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-BEC-TS", "standsFor": "Block Edit Controller Text Style", "meaning": {"en": "Text style and scrolling of block editors", "ja": "ブロック編集欄の字とスクロール"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

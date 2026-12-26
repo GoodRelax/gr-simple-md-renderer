@@ -279,17 +279,29 @@
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
     {
-      "key": "rendererOrchestrator",
+      "key": "drawingSide",
       "id": "TRM-17",
       "label": {
-        "en": "RendererOrchestrator",
-        "ja": "RendererOrchestrator"
+        "en": "Drawing Side (DrawingSide)",
+        "ja": "描く側 (DrawingSide)"
       },
       "definition": {
-        "en": "A class. It gets the renderers through ports, manages the view state and coordinates the rendering pipeline. It does not change the DOM classList, and it returns a CodeViewMeta.",
-        "ja": "クラス。描き手をポートで受け、ビュー状態を管理し、レンダリングパイプラインを調整する。DOM classList 操作は行わず、CodeViewMeta を返す。"
+        "en": "The nine parts that hold the Markdown text, change it and draw it. `drawingSide.ts` makes and connects them. They get the renderers through ports and do not change the DOM classList.",
+        "ja": "本文を持ち、変え、描く 9 つの部品の組。`drawingSide.ts` が作る。描き手をポートで受け、DOM classList 操作は行わない。"
       },
-      "checkedBasis": "JGQA GL11, GL12 2026-12-24"
+      "renames": [
+        {
+          "from": "RendererOrchestrator",
+          "xIsDone": true,
+          "version": "unreleased",
+          "reason": {
+            "en": "The class had five reasons to change and was split into nine (ledger RVF-113).",
+            "ja": "変わる理由が 5 つあるクラスを、9 つに分けた (指摘の台帳の RVF-113)。"
+          },
+          "basis": "JGQA NM1 2026-12-25 (the names of the nine classes)"
+        }
+      ],
+      "provisional": "RVF-113"
     },
     {
       "key": "config",
