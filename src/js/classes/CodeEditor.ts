@@ -35,6 +35,10 @@ const COMPOSING_HIGHLIGHT = "grsmd-code-composing";
 const LANGUAGE_PREFIX = "language-";
 // Summary: When the textarea had to scroll itself, the editor shall add GROW_PX of room past the text.
 const GROW_PX = 64;
+// Spec: INV-85 (1).
+// Why: WebKit adds up the rounding of the lines' heights from 2^18 px on, and at the largest zoom of a browser (500 %) line 2,526 is there, so a shorter text is not measured.
+const UNROUNDED_LINES = 2500;
+const MIN_SHIFT_PX = 0.5;
 
 // Spec: INV-86 (2), INV-127 (4), INV-130.
 // Summary: The type shall name why an edited text has no colors: "length" over the length limit, "longLine" where the colors stand off the characters of a long line, "slow" where the host turned them off for the time they take.
@@ -75,6 +79,36 @@ function charTopPx(node: Text, offset: number): number {
   range.setStart(node, offset);
   range.setEnd(node, offset + 1);
   return range.getBoundingClientRect().top;
+}
+
+/**
+ * Summary: The function shall return the value of each place, read at few of them and taken from the straight line between two readings where the readings in between lie on it.
+ * Why: The rounding of a browser changes its step at few places of a long text, so what it adds up goes in straight parts, and WebKit takes 2 to 4 ms for each reading in a text of 20,000 to 46,000 lines (measured 2026-12-26).
+ * Why: A part ends only when its middle and the middle of its half lie on the line, because a line can cross a bent part in its middle.
+ * @param at - the places, in rising order, at least one
+ * @purity semi-pure-mutable
+ */
+function readStraightParts(at: number[], read: (index: number) => number): number[] {
+  const last = at.length - 1;
+  const values = [read(0)];
+  if (last > 0) values[last] = read(last);
+  /** @purity non-pure */
+  const fill = (from: number, to: number, isPartStraight: boolean) => {
+    if (to - from < 2) return;
+    const onLine = (index: number) => values[from] + ((values[to] - values[from]) * (at[index] - at[from])) / (at[to] - at[from]);
+    const middle = (from + to) >> 1;
+    const value = read(middle);
+    const isStraight = Math.abs(value - onLine(middle)) < MIN_SHIFT_PX;
+    if (isStraight && isPartStraight) {
+      for (const index of indexRange(from + 1, to)) values[index] = onLine(index);
+      return;
+    }
+    values[middle] = value;
+    fill(from, middle, isStraight);
+    fill(middle, to, isStraight);
+  };
+  fill(0, last, false);
+  return values;
 }
 
 /** @purity semi-pure-mutable */
@@ -378,6 +412,32 @@ export default class CodeEditor {
     const below = shownTop - (this._input as HTMLTextAreaElement).getBoundingClientRect().top - top;
     const topOf = this._readLineTops();
     return firstInOrder(0, this._lineCount, (line) => !(topOf(line) < below));
+  }
+
+  /**
+   * Spec: INV-85 (1).
+   * Summary: The method shall return a reader of how far below its place in the flow the textarea lays out the middle line of a block of the layer.
+   * Why: The middle line stands for the block, so what the lines inside it are off is shared between its ends.
+   * @purity semi-pure-mutable
+   * @returns starts, the first line of each block, and shiftOf; what all blocks share is read once, here
+   */
+  _readBlockShifts(): { starts: number[]; shiftOf: (index: number) => number } {
+    const topOf = this._readLineTops();
+    const stack = this._stack as HTMLDivElement;
+    const scale = stack.getBoundingClientRect().height / stack.offsetHeight;
+    const blocks = this._blocks;
+    const firstTop = blocks[0].el.getBoundingClientRect().top;
+    let lines = 0;
+    const starts = blocks.map(({ count }) => (lines += count) - count);
+    /** @purity semi-pure-mutable */
+    const shiftOf = (index: number) => {
+      const { el, count } = blocks[index];
+      const middle = count >> 1;
+      const { top, height } = el.getBoundingClientRect();
+      const inLayer = (top - firstTop + (height * middle) / count) / scale;
+      return topOf(starts[index] + middle) - inLayer + (parseFloat((el as HTMLElement).style.top) || 0);
+    };
+    return { starts, shiftOf };
   }
 
   // Section: non-pure
@@ -826,7 +886,9 @@ export default class CodeEditor {
     const counts = blockCounts(lines, size);
     const fresh = document.createElement("template");
     fresh.innerHTML = blocksHtml(lines, counts);
-    const written = [...fresh.content.children];
+    const written = [...fresh.content.children] as HTMLElement[];
+    const { cssText } = (block.el as HTMLElement).style;
+    if (cssText !== "") for (const el of written) el.style.cssText = cssText; // Why: The lines stay where _placeBlocks put them until the pause.
     block.el.before(fresh.content);
     for (const el of oldElements) el.remove();
     blocks.splice(span.from, oldElements.length, ...written.map((el, i) => ({ el, count: counts[i] })));
@@ -1150,7 +1212,8 @@ export default class CodeEditor {
       (this._standOff as CaretGapMeter).forgetMeasures();
       if (this._settleTimer !== 0) return; // Why: the pause to come does the same work
       if (this._readPlainReason((this._input as HTMLTextAreaElement).value) === this._plainReason) {
-        this._placeMatch(); // Why: a zoom lays the lines out anew, and the match stands by px.
+        this._placeMatch(); // Why: a zoom lays the lines out anew, and the match and the blocks stand by px.
+        this._placeBlocks();
         return;
       }
       this._settleNow();
@@ -1195,6 +1258,27 @@ export default class CodeEditor {
     const before = textBeforeInLine((this._input as HTMLTextAreaElement).value, start);
     line.style.top = `${(this.placeOf(start) as { offset: number }).offset}px`;
     if (before.length > CONFIG.codeEdit.snapLineChars) line.style.textIndent = `${(this._standOff as CaretGapMeter).caretPlacePx(before)}px`;
+  }
+
+  /**
+   * Spec: INV-85 (1).
+   * Summary: The method shall move each block of the layer to where the textarea lays out its lines.
+   * Why: WebKit adds up the rounding of the lines' heights in one long text, as in the textarea and the gutter, but not over blocks, so at some zooms the colors stood off the characters far down.
+   * @purity non-pure
+   */
+  _placeBlocks() {
+    if (this._lineCount < UNROUNDED_LINES || this._blocks.length === 0) return;
+    if ((this._stack as HTMLDivElement).offsetHeight === 0) return;
+    const blocks = this._blocks;
+    const { starts, shiftOf } = this._readBlockShifts();
+    const last = blocks.length - 1;
+    const isAnyMoved = blocks.some(({ el }) => (el as HTMLElement).style.top !== "");
+    const isAnyOff = () => [last, last >> 1].some((index) => Math.abs(shiftOf(index)) >= MIN_SHIFT_PX);
+    if (!isAnyMoved && !isAnyOff()) return; // Why: At most zooms no line is off.
+    const shifts = readStraightParts(starts, shiftOf);
+    for (const [index, { el }] of blocks.entries()) {
+      (el as HTMLElement).style.cssText = Math.abs(shifts[index]) >= MIN_SHIFT_PX ? `position: relative; top: ${shifts[index].toFixed(2)}px` : "";
+    }
   }
 
   /**
@@ -1249,12 +1333,13 @@ export default class CodeEditor {
       const counts = blockCounts(lines, size);
       this._colors?.clear();
       (this._code as HTMLElement).innerHTML = blocksHtml(lines, counts); // Why: highlight.js output and escaped text only, so no script (INV-19)
-      this._colors?.colorNearScreen();
       this._shown = text;
       this._lines = lines;
       this._carried = carried;
       this._blocks = [...(this._code as HTMLElement).children].map((el, i) => ({ el, count: counts[i] }));
       style.minWidth = "";
+      this._placeBlocks();
+      this._colors?.colorNearScreen();
     }
     this._isTyping = false;
     if (this._isLayerHidden) {

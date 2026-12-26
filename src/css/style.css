@@ -1699,6 +1699,11 @@ textarea.code-edit-char-sample {
   .code-edit-match {
     display: none;
   }
+
+  /* Spec: INV-85 (1). The shift belongs to the screen's zoom */
+  .code-edit-block {
+    top: auto !important;
+  }
 }
 
 /* ============================================================

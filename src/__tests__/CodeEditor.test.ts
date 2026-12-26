@@ -628,6 +628,79 @@ describe("CodeEditor: places (INV-80, INV-91)", () => {
     }
   });
 
+  describe("AT-CED-66 (INV-85 (1-k)) blocks of the layer where a browser adds up the rounding of the lines' heights", () => {
+    const PITCH = 20.75;
+    const ZOOM = 1.15;
+    const FLAT = 3000; // Summary: The value shall be the line from which each line of one long text stands 0.25 px lower than its pitch says.
+    const extra = (line: number) => Math.max(0, line - FLAT) * 0.25;
+    let blockReads = 0;
+
+    /**
+     * Summary: The function shall lay the gutter out as one long text and the layer as blocks.
+     * Why: jsdom has no layout.
+     */
+    function layOut() {
+      const size = CONFIG.codeEdit.layerBlockLines;
+      blockReads = 0;
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(1000);
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        if (!this.classList.contains("code-edit-block")) return { top: 0, height: 1000 * ZOOM } as DOMRect;
+        blockReads++;
+        const top = lineNodes().indexOf(this) * size * PITCH + (parseFloat((this as HTMLElement).style.top) || 0);
+        return { top: top * ZOOM, height: size * PITCH * ZOOM } as DOMRect;
+      });
+      Range.prototype.getBoundingClientRect = function (this: Range) {
+        const line = (this.startContainer as Text).data.slice(0, this.startOffset).split("\n").length - 1;
+        return { top: (line * PITCH + extra(line)) * ZOOM } as DOMRect;
+      };
+    }
+    afterEach(() => void delete (Range.prototype as Partial<Range>).getBoundingClientRect);
+
+    /** Summary: The function shall return how far the middle line of each block stands off the same line of the gutter. */
+    const off = () =>
+      lineNodes().map((el, i) => {
+        const size = CONFIG.codeEdit.layerBlockLines;
+        return (parseFloat((el as HTMLElement).style.top) || 0) - extra(i * size + size / 2);
+      });
+
+    it("AT-CED-66a should put each block at its lines of the textarea, on start and again after a zoom", () => {
+      vi.useFakeTimers();
+      layOut();
+      start("\n".repeat(CONFIG.codeEdit.layerBlockLines * 64 - 1));
+      expect(lineNodes()).toHaveLength(64);
+      expect(Math.max(...off().map(Math.abs))).toBeLessThan(1);
+      expect(lineNodes()[10].getAttribute("style") ?? "").toBe("");
+      const reads = blockReads;
+      expect(reads).toBeLessThan(32); // Why: Each reading takes WebKit milliseconds, so half of the 64 blocks are too many.
+      window.dispatchEvent(new Event("resize"));
+      vi.advanceTimersByTime(PAUSE);
+      expect(blockReads).toBeGreaterThan(reads);
+      expect(Math.max(...off().map(Math.abs))).toBeLessThan(1);
+    });
+
+    it("AT-CED-66c should read three blocks and move none when no line is off", () => {
+      layOut();
+      start("\n".repeat(CONFIG.codeEdit.layerBlockLines * 40 - 1));
+      expect(blockReads).toBe(3);
+      expect(lineNodes().filter((el) => el.hasAttribute("style"))).toEqual([]);
+    });
+
+    it("AT-CED-66b should keep a block that a key cuts in two where it was, and measure no block of a text of 2,499 lines", () => {
+      vi.useFakeTimers();
+      layOut();
+      const lines = CONFIG.codeEdit.layerBlockLines * 64;
+      start("\n".repeat(lines - 1));
+      const { top } = (lineNodes()[63] as HTMLElement).style;
+      expect(top).not.toBe("");
+      type("\n".repeat(lines), lines);
+      expect(lineNodes().slice(63).map((el) => (el as HTMLElement).style.top)).toEqual([top, top]);
+      editor.stop();
+      blockReads = 0;
+      start("\n".repeat(2498));
+      expect(blockReads).toBe(0);
+    });
+  });
+
   describe("AT-CED-63 (INV-80 (5), INV-86 (2)) the Search's match in a text too long for colors: alone in the empty layer", () => {
     const big = "x = 1;\n".repeat(CONFIG.codeEdit.highlightMaxChars / 4);
     const found = (text: string, word: string) => editor.rangeOf(text.indexOf(word), text.indexOf(word) + word.length) as Range;

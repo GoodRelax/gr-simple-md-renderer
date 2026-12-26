@@ -528,6 +528,45 @@ test("INV-86 (b)(e) should write the characters of each key, Enter and Backspace
   await expect.poll(() => page.evaluate(() => window.__colorsAtCaret())).toContain('"itemabc500"');
 });
 
+for (const zoom of [1.15, 1.75]) {
+  test(`INV-85 (1-k) should keep the colored characters at the textarea's far down in a file of 30,000 short lines, also behind a line typed there, at a zoom of ${zoom}`, async ({ page }) => {
+    // Why: These are the zooms at which WebKit adds up the rounding of the lines' heights in the textarea and the gutter, but not in the layer.
+    const marks = [5000, 12000, 15300, 20000, 25000, 30000];
+    const lines = Array.from({ length: 30010 }, (_, i) => (marks.includes(i) ? "HHH" : ""));
+    await page.goto("/");
+    await page.evaluate((zoom) => (document.documentElement.style.zoom = String(zoom)), zoom);
+    await drop(page, "long.js", lines.join("\n"));
+    await page.locator("#editBtn").click();
+    await expect(editor(page)).toBeFocused();
+    await expect(page.locator("#codeEditBody")).not.toHaveClass(/\bcode-edit-plain\b/);
+    /** Summary: The function shall return how far each marked line of the layer is below its number. */
+    const off = () =>
+      page.evaluate(() => {
+        const topAt = (node, at) => {
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + 1);
+          return range.getBoundingClientRect().top;
+        };
+        const numbers = document.querySelector(".code-edit-gutter").firstChild;
+        const { value } = document.querySelector("textarea.code-edit-input");
+        const inText = [...value.matchAll(/HHH/g)].map(({ index }) => value.slice(0, index).split("\n").length);
+        const walker = document.createTreeWalker(document.querySelector(".code-edit-layer"), NodeFilter.SHOW_TEXT);
+        const inLayer = [];
+        while (walker.nextNode()) for (const { index } of walker.currentNode.data.matchAll(/HHH/g)) inLayer.push(topAt(walker.currentNode, index));
+        return inLayer.map((top, i) => Math.round((top - topAt(numbers, numbers.data.indexOf(`\n${inText[i]}\n`) + 1)) * 10) / 10);
+      });
+    const isNear = (tops) => tops.length === marks.length && tops.every((top) => Math.abs(top) < 2);
+    const atStart = await off();
+    expect(isNear(atStart), JSON.stringify(atStart)).toBe(true);
+    await editor(page).evaluate((el) => el.setSelectionRange(19000, 19000));
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".code-edit-gutter")).toContainText(String(lines.length + 1)); // Why: The gutter is written at the pause.
+    const afterPause = await off();
+    expect(isNear(afterPause), JSON.stringify(afterPause)).toBe(true);
+  });
+}
+
 for (const zoom of [1, 1.1, 1.25]) {
   test(`INV-85 (1-b)(1-j) should keep each line of the colored layer beside its number, on the screen and on paper, and where the view showed it, far down in a file of 30,000 short lines, at a zoom of ${zoom}`, async ({ page }) => {
     // Why: Under 48 KB a file has colors, and only lines this short bring it to where WebKit rounds the places of lines (from 2^18 px on).
