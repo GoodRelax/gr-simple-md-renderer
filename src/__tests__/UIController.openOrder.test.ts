@@ -29,7 +29,7 @@ import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileHandle } from "./helpers/fakeFs.ts";
 import { reloadsBy, rendersBy } from "./helpers/codeViewShown.ts";
-import type { CodeViewMeta } from "../js/renderingPorts.ts";
+import type { CodeDrawingPort, CodeViewMeta } from "../js/renderingPorts.ts";
 
 let app: TestApp;
 let askOpen: ReturnType<typeof vi.fn<CodeFileDialog["askOpen"]>>;
@@ -571,6 +571,36 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
     expect(shown()).toEqual(before);
     expect(nameShown()).toBe(name);
     expect(window.alert).not.toHaveBeenCalled();
+  });
+});
+
+describe("AT-UI-159 the page follows the code view when its drawing is over, and only when the view told of one (INV-81 (3))", () => {
+  const VIEW: CodeViewMeta = { fileName: "first.js", fileSize: 4, lineCount: 1, language: "javascript", updatedAtStr: "" };
+
+  it("AT-UI-159a should show the buttons of the code view when the drawing is over, and not while it still runs after it told", async () => {
+    const end = deferred<void>();
+    app.sourceFileRenderer.render.mockImplementationOnce(async (...[, , , onShown]: Parameters<CodeDrawingPort["render"]>) => {
+      onShown(VIEW);
+      await end.promise;
+    });
+    const isCodeShown = () => document.body.classList.contains("view-code");
+    await drop("first.js", utf8("let first = 1;\n"));
+    expect(isCodeShown()).toBe(false);
+    end.resolve();
+    await settle();
+    expect(isCodeShown()).toBe(true);
+  });
+
+  it("AT-UI-159b should tell nothing of a code file whose view told nothing, because a later code file came during its wait", async () => {
+    const drawing = deferred<CodeViewMeta | null>();
+    app.sourceFileRenderer.render.mockImplementationOnce(rendersBy(() => drawing.promise));
+    await drop("first.js", utf8("let first\u200b = 1;\n")); // Why: The page tells of hidden characters right when a code file shows (INV-101 (3)).
+    await drop("later.js", utf8("let later = 1;\n"));
+    const before = [shown(), app.elements.fileInfo.textContent];
+    drawing.resolve(null);
+    await settle();
+    expect([shown(), app.elements.fileInfo.textContent]).toEqual(before);
+    expect(showToast).not.toHaveBeenCalled();
   });
 });
 

@@ -59,7 +59,7 @@ type Opening = { number: number; holdOlder: () => void; isReplaced: boolean };
 /**
  * Spec: INV-81 (3).
  * Summary: The function shall give who is told of one drawing of the code view, and the question what it was told, null while it was told nothing (CodeViewShown).
- * @purity pure
+ * @purity non-pure
  */
 function createShownNote(): { keepShown: CodeViewShown; readShown: () => CodeViewMeta | null } {
   let shown: CodeViewMeta | null = null;
