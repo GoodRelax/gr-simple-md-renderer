@@ -1536,7 +1536,8 @@ classDiagram
         +markWrittenInPlace(block, links) void
         +cachedBlockHtml(block, links) string
         +useLibrary(name, library) void
-        +takeMissingLibraries() string[]
+        +missingLibraries() string[]
+        +forgetMissingLibraries() void
         +highlightPending() void
         +hasPendingMath() boolean
         +hasPendingHighlight() boolean
@@ -1601,7 +1602,8 @@ classDiagram
         +drawAll(theme) : Promise
         +diagramHeights() : number[]
         +useLibrary(name, library) : void
-        +takeMissingLibraries() : string[]
+        +missingLibraries() : string[]
+        +forgetMissingLibraries() : void
         +renderLoading(theme) : Promise
         +hasLoadingBoxes() : boolean
         +showLoadFailed() : void
@@ -1674,7 +1676,8 @@ classDiagram
         +recolor() : CodeViewMeta
         +highlightText(text, language) : string
         +isWaitingForHljs() : boolean
-        +takeMissingLibraries() : string[]
+        +missingLibraries() : string[]
+        +forgetMissingLibraries() : void
         +useLibrary(name, library) : void
         +destroy() : void
         -_buildCodeBody(text, file) : object
@@ -3174,7 +3177,7 @@ classDiagram
 | `MarkdownRenderer` | `+lex(src)` (`MarkdownBody` がモデルを作るときの lexer。ブロックの字句解析だけを行い、インラインの解析はしない。ブロックの境界と参照リンクの定義は全体の解析と同じ。各ブロックの HTML は `blockHtml` がそのブロックを全体で解析して作る) / `+lexInline(src, links)` / `+lexFull(src)` / `+walkTokens(tokens, fn)` (同じ marked の設定。INV-67 / INV-71) / `+documentHtml(markdownText)` / `+blockHtml(raw, links)` (どちらも `{html, error}` を返し、DOM に書かない) / `+findBlockIdAt(node) number\|null` / `+getBlockElement(blockId) HTMLElement\|null` / `+getEmptyBlockElement() HTMLElement\|null` (ブロックの特定は、レンダラーが作った外枠の参照だけで行う。INV-29) / `+isStale(blockId) boolean` (編集中で差し替えなかった外枠が古い描画のままか。INV-47) / `+inlineHtml(cellRaw, links) string` (表のセル用。逃がした縦棒を `\|` に戻す前処理の後、同じ marked の設定 (KaTeX を含む) のインラインの字句解析と `Parser.parseInline`、同じ私的な DOMPurify とフック。DOM に書かない。INV-62) / `+uncleanedInlineHtml(cellRaw, links) string \| null` (同じ HTML の掃除の前の形。読めなければ null。セルの開き方の比較だけが、inert な `<template>` の中で読む。INV-62 (8-a)) / `+getTableElement(blockId) HTMLTableElement\|null` (種類が `table` のブロックの外枠の直下の、描画が作った `table`) / `+isTableTab(node) boolean` (描画が作った表のつまみか。参照で判定。INV-29 (b)) / `+getBlockElements() ReadonlyArray<HTMLElement>` (画面のブロックの外枠を順に。空のブロックとすき間の編集欄は含まない。凍結した配列を、描画で順が変わるまで (または別のビューがプレビューを書き換えるまで) 同じものとして返す。INV-73、レビューの M3) / `+placeGapEditor(element, afterBlockId, nextBlockId)` / `+removeGapEditor()` (すき間の編集欄の外枠を置く・外す。置いている間、部分描画は `afterBlockId` のブロックの後ろ (`null` なら先頭) に置き続ける。INV-73) / `+applyImageGate(root)` (書き換えた範囲への ExternalImageGate。INV-47 の例外) / `+markWrittenInPlace(block, links)` (保持中の外枠をその原文で書いたことを記録する。その原文と参照リンクの定義が変わらない間、部分描画はその外枠を今の描画とみなし、そのブロックの HTML を作らない。原文が変われば、変わったブロックとして描く) / `+cachedBlockHtml(block, links) string` (キャッシュを通した `blockHtml`)。種類が `table` のブロックの外枠には、右上に表のつまみ (`span.grsmd-table-tab`、文字 `Markdown`、`title` は `messages.edit.tableSourceTab`) を作り、参照を保持する。外枠の印: 不可視のブロックは `.md-block-hidden` と `data-hidden-kind` (`link` / `html`) と `title` (`messages.edit.hiddenLinkDefinition` / `hiddenHtml`)。空の文書は ID を持たない `.md-block.md-block-empty`。編集中は `.md-block-editing` |
 | `PlantUMLRenderer` | `+askConsent()` / `+createPendingElement(code, theme)` (`.plantuml-pending`: `messages.edit.plantumlPending` の文と `plantumlRenderButton` のボタン)。[Render] の確認で Cancel を選んだ場合は、プレースホルダを残す (もう一度押せる) |
 | `LibraryLoader` (INV-81) | `+workerLibraryText()` は、highlight.js のデータの塊の文字を返す (動かした後も持つ。Worker に渡すため。INV-129)。コンストラクタ `(boot, doc, {idle, adapters})` (`adapters` は、ライブラリの名 → 動いたライブラリを受けて、ページが使う物を返す関数。main.ts は mermaid に `MermaidDrawer` を作る関数を渡す。5.28) (`boot` は `window.__grsmdBoot`。`doc.readyState` が `loading` でなければ、作るときに `parsingEnded` を送る)。11-g の 2 つの表 `libraryStateMachine` / `pageStartupStateMachine` を持ち、状態は `_currentLibraryStateByName` (ライブラリごとに 1 つの値) と `_currentPageStartupState` だけ。`+connect(host)` (`LibraryHost`。`RedrawWithLibraries`。main.ts が `coreStarted` の前に呼ぶ) / `+dispatch(name, event, input)` (ライブラリの表) / `+dispatchPage(event, input)` (ページの表) / `+currentPageStartupState` (読み取りだけ。`receiving` / `loading` / `answering` / `settled`) / `+isSettled()` (settled のときだけ真) / `+peek(name)` (ready のライブラリ、または null) / `+isArrived(name)` (arrived か ready) / `+isFailed(name)` (failed) / `+get(name)` (`libraryRequested` を送り、ready で解決・failed で reject する Promise。いつも同じもの) / `+libraryState(name)` (`notArrived` / `arrived` / `ready` / `failed`。読み取りだけ)。`dispatch` / `dispatchPage` は `Promise<boolean>` を返す (呼び出し側の描画の段の中で描き直したら真)。モジュールは、ほかに表と状態の名前を出す: `libraryStateMachine` / `pageStartupStateMachine` (11-g の表のデータ)、`PAGE_STARTUP_STATES` (表の列の順の状態の名前。ライブラリの状態の名前 `LIBRARY_STATES` は `libraryStates.ts`)、`initialLibraryState(boot, name)` (はじめの状態。`@purity semi-pure-immutable`)。手が空いた時に 1 つずつ動かすのは、表の `requestIdleTurn` / `idleTurnGranted` (前の `preloadWhenIdle` と `loadIfArrived` は 11-g の表に置き換えた)。名前は `mermaid`・`hljs`・`katex`・`plantuml` (`libraryNames.ts` の `LIBRARY_NAMES`。ビルドも同じものを使う)。データの塊は、受け口 (`boot.ts` の `installBoot`) が届いた知らせ `arrive(name, data)` で受け取った参照だけを使う |
-| 遅れて読むライブラリを使うレンダラー (INV-81) | `+useLibrary(name, library)` は `MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer` の 4 つが持つ (`RedrawWithLibraries` が 4 つすべてに渡す)。`MarkdownRenderer` / `MermaidRenderer` は `+takeMissingLibraries()` (前の呼び出しから、描画に要ったのに無かったライブラリの名前) を持つ。11-g のガード `isShownWithout` は、レンダラーが自分で作った印を読む問い合わせ (`@purity semi-pure-mutable`。状態を持たない) から求める: `MarkdownRenderer.+hasPendingMath()` (待ちの数式を含む HTML がプレビュー・キャッシュ・その場で書いたブロックに残っている)、`MarkdownRenderer.+hasPendingHighlight()` (highlight.js の前に色なしで描いたコードがプレビューにある)、`MermaidRenderer.+hasLoadingBoxes()` (自分が作った `.mermaid-loading` の枠がある)、`SourceFileRenderer.+isWaitingForHljs()` (コードビューが highlight.js を待っている、または色なしで出している。迷う場合は真)。`MarkdownRenderer` のコンストラクタの 6 番目は `math` (`lazyMath.ts` の戻り値)。`PlantUMLRenderer(preview, encoder)` は、エンコーダーを待たない (確認と送信は 4 つのライブラリが決まってからなので、エンコーダーは ready か failed。11-g)。それまでの図は `hold` の「Loading diagram...」の枠 (`.plantuml-loading`) にし、4 つが決まった後に `runWaiting` が 1 回だけ扱う。前の `loadEncoder` と `render` の `"repeat"` は無くした (AQ7)。`SourceFileRenderer(config, previewEl, colorizer, fileHandleSupported, tellUser, loadColorizer, background)` は highlight.js を上限つきで待ち、`render(file, handle, isCurrent)` / `reload(isCurrent)` は、`isCurrent()` が偽なら何も出さずに null を返す。`+recolor()` (色なしで出したコードに色を付け直し、CodeViewMeta を返す) と `+takeMissingLibraries()` を持つ。DrawingSideListener に任意の `onCodeViewRecolored(metadata)` がある (UIController が上の欄 (`#fileInfo`) を書き直す)。ドロップとペーストの決まり (ほかの入力欄か、文書を始めるペーストか、ハンドルの求め方) は `earlyInput.ts` の 1 か所にあり、受け口と UIController が使う。`createDrawingSide` の 9 番目の引数は `libraries` (`LibraryLoader`。null なら、レンダラーがライブラリを持っていて、ページは始めから settled とみなす) |
+| 遅れて読むライブラリを使うレンダラー (INV-81) | `+useLibrary(name, library)` は `MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer` の 4 つが持つ (`RedrawWithLibraries` が 4 つすべてに渡す)。`MarkdownRenderer` / `MermaidRenderer` と `SourceFileRenderer` は、問い合わせ `+missingLibraries()` (描画に要ったのに無かったライブラリの名前。前に忘れた時より後の分) と、コマンド `+forgetMissingLibraries()` (その名前を忘れる) を持つ。描画の Use Case は、名前を聞き、忘れさせてから、`libraryRequested` を送る。11-g のガード `isShownWithout` は、レンダラーが自分で作った印を読む問い合わせ (`@purity semi-pure-mutable`。状態を持たない) から求める: `MarkdownRenderer.+hasPendingMath()` (待ちの数式を含む HTML がプレビュー・キャッシュ・その場で書いたブロックに残っている)、`MarkdownRenderer.+hasPendingHighlight()` (highlight.js の前に色なしで描いたコードがプレビューにある)、`MermaidRenderer.+hasLoadingBoxes()` (自分が作った `.mermaid-loading` の枠がある)、`SourceFileRenderer.+isWaitingForHljs()` (コードビューが highlight.js を待っている、または色なしで出している。迷う場合は真)。`MarkdownRenderer` のコンストラクタの 6 番目は `math` (`lazyMath.ts` の戻り値)。`PlantUMLRenderer(preview, encoder)` は、エンコーダーを待たない (確認と送信は 4 つのライブラリが決まってからなので、エンコーダーは ready か failed。11-g)。それまでの図は `hold` の「Loading diagram...」の枠 (`.plantuml-loading`) にし、4 つが決まった後に `runWaiting` が 1 回だけ扱う。前の `loadEncoder` と `render` の `"repeat"` は無くした (AQ7)。`SourceFileRenderer(config, previewEl, colorizer, fileHandleSupported, tellUser, loadColorizer, background)` は highlight.js を上限つきで待ち、`render(file, handle, isCurrent)` / `reload(isCurrent)` は、`isCurrent()` が偽なら何も出さずに null を返す。`+recolor()` (色なしで出したコードに色を付け直し、CodeViewMeta を返す) を持つ。DrawingSideListener に任意の `onCodeViewRecolored(metadata)` がある (UIController が上の欄 (`#fileInfo`) を書き直す)。ドロップとペーストの決まり (ほかの入力欄か、文書を始めるペーストか、ハンドルの求め方) は `earlyInput.ts` の 1 か所にあり、受け口と UIController が使う。`createDrawingSide` の 9 番目の引数は `libraries` (`LibraryLoader`。null なら、レンダラーがライブラリを持っていて、ページは始めから settled とみなす) |
 | `MermaidRenderer` / `PlantUMLRenderer` | `render(theme, root)` の `root` は `Element` または `Element[]` (省略時は preview 全体)。要素の収集は `utils.queryAllIn(roots, selector)`。Mermaid は変換したコンテナだけを `MermaidDrawer.draw` に渡す |
 | `BlockEditController` | コンストラクタ `(preview, drawing, blockLocator, scrollMemento, host, createOverlay, createGaps, createRanges)`。`createGaps(gapHost)` は INV-73 のすき間を扱うもの (既定は `BlockGapInsert`。`gapHost` は `{onGapChosen(target), isSuppressed(), turn}`、`isSuppressed` はブロックの範囲がある間は真)、`createRanges(rangeHost)` は INV-74 のブロックの範囲を扱うもの (既定は `BlockRangeSelection`)。`readSelectedBlockRange()` (`@purity semi-pure-mutable`。今の選択が作るブロックの範囲 `{kind: "blockRange", firstId, lastId}`。無ければ `null`。読むだけで表示を変えない。`KeyboardShortcuts` のキーと `BlockClipboard` の `copy` の事象が使う。INV-74)。`blockLocator` は MarkdownRenderer、`host` は `BlockEditHost`、`createOverlay(textarea, options)` は INV-70 の層を作る (既定は `InvisibleCharOverlay`)。`canFormatSelection()` (5.15.5) / `formatSelection(op)` (INV-66 / 67。編集欄の文字列の変更で、確定しない。セルが開いていればセルの選択に対して `TableCellEditor` が行う)。`editGeneration` (編集欄を開く・閉じる・内容が変わるたびに進む番号。INV-69) / `linkPasteTarget()` (INV-69 のボタンの待つ間の対象: 編集欄ならブロック ID、セルなら表のブロック ID と (r, c)、選択の開始と終了、編集の世代。何も開いていなければ `null`) / `canPasteLink()` / `canRemoveLink()` (5.15.5) / `pasteLink(url, label)` / `removeLink()` (INV-69。編集欄の文字列の変更で、確定しない。セルが開いていれば `TableCellEditor` が行う)。`canInsertInlineMath()` (5.15.5。セル・大きなブロックでは偽) / `insertInlineMath(math)` (INV-52 の行内の数式。編集欄の文字列の変更で、確定しない)。編集欄の `paste` で INV-69 の Ctrl+V の方式を判定する (5.14.15)。表のセルの編集は、このクラスが持つ `TableCellEditor` が行い、このクラスの 11-c が動かす。`cellState()` (`{row, col, columns, alignment, kind}`。5.15.5) / `isCellElement(node)` (開いているセルの内側か。INV-59 (c))。11-c の遷移表を `blockEditStateMachine` (出来事 → 状態 → `{to, actions, guard}`) として持ち、出来事の入口は `dispatch(event, target)` 1 つとする。`dispatch` は何も返さない。空の文書と挿入したブロックは、描画の後に 11-k の表 `renderWaitStateMachine` が起こす出来事で開く (それまでの状態は editModeIdle。INV-31、INV-52)。`take(event, target, press)` は、5.11 の入力を受け取れるか 11-c の表で見て、受け取れば行い、真を返す。`takeOneKey(press)` は、1 文字のキーを 11-k の `oneKeyPressed` として受ける (ブロックが開くのを待つ間は、受け取って何もしない。INV-52、オーナーの裁定 D5)。`isHugeBlock()` は、開いている編集欄が `CONFIG.edit.invisibleMarkMaxChars` を超える大きなブロックか (書式とリンクのボタンを確かめずに有効にし、押したときに入らなければトーストで知らせる。5.15.5)。`isEditing()` は編集欄またはセルが開いているかどうかを返す。`hasUncommittedChange()` はセルの変更を含む (11-e)。`isEditorElement(node)` は開いている編集欄の textarea かどうか (参照で判定。INV-59 (b))。`doubleClickTarget(event)` は INV-57 の対象 (11-c。マウスのダブルクリックと、ペンのダブルタップの `dblclick` を受ける。タッチのダブルタップは扱わない (AQ3)。ペンはマウスと同じ (オーナーへの問 2-8 の答えを待つ)) |
 | `BlockEditHost` (UIController が実装するポート) | `showPalette(failed)` / `hidePalette(failed)` はパレットの出し入れを列に入れ、読んでいる位置を保つ (`failed` は、できなかった時に動く)。`isPaletteNode(node)` はパレットと全部のポップオーバーを参照で判定する。`renderFromEditor()` は INV-45 の全体描画とトーストを行う。`onEditorInput()` は編集欄・セルの `input` で、`onEditStateChanged()` は編集欄・セルの開閉で呼ばれる (未保存の印とパレットのボタンを更新する)。`onCommitFailed()` は、ブロックかセルの確定が例外を投げ、文が編集欄に残った時に呼ばれる (INV-134 (4) のトースト。保存の準備中は出さない)。`showToast(message)` は 11-c の表のトースト (`tableNotCellEditable` / `tableEditEnded`)。`isApple` は INV-14 の判定式の主の修飾キーが Cmd か (UIController の値。帯の tooltip にも使う)。`turn` は画面のイベントの列 (3.3)。`writeClipboardNow(text, copyEvent)` (`boolean`。`copyEvent` は、ブラウザが始めたコピーの `copy` の事象) と `writeClipboardAsync(text)` (`Promise<boolean>`) は INV-74 (4) の書き込みの 2 つの口 (前者は処理の中の `copy` の事象、後者は `navigator.clipboard.writeText`。どちらもトーストは出さない) |
@@ -3268,10 +3271,10 @@ classDiagram
 | `HljsColorizer` | Adapter | highlight.js を呼び、コードに色を付ける | `isKnownLanguage`・`detect`・`color`・`hasLanguageName`・`prepare`・`colorBlock` | INV-127, INV-129, 5.8.1 |
 | `LibraryLoader` | Adapter | 遅れて届くライブラリと辞書を動かす | `currentPageStartupState`・`isSettled`・`libraryState`・`peek`・`workerLibraryText`・`isArrived`・`isFailed`・`connect`・`get`・`dispatch`・`dispatchPage`・`runDictionary`・`libraryStateMachine`・`PAGE_STARTUP_STATES`・`pageStartupStateMachine`・`EarlyInput`・`LibrarySourcePort` | INV-81, INV-115 |
 | `LocalFileAccess` | Adapter | ブラウザのファイルの API を呼ぶ | `canWriteInPlace`・`readFile`・`getFile`・`readLastModified`・`noteFile`・`startPermissionRequest`・`startSavePicker`・`isSameFile`・`writeFile`・`startDownload` | SC-24 |
-| `MarkdownRenderer` | Adapter | Markdown をサニタイズした HTML にする | `lex`・`lexInline`・`lexFull`・`walkTokens`・`documentHtml`・`blockHtml`・`inlineHtml`・`uncleanedInlineHtml`・`keepShownBlocks`・`stillShown`・`findBlockIdAt`・`getBlockElement`・`getBlockElements`・`getEmptyBlockElement`・`getTableElement`・`isTableTab`・`isStale`・`hasPendingMath`・`hasPendingHighlight`・`resetExternalImageConsent`・`setImageReloadMark`・`render`・`renderBlocks`・`replaceBlocks`・`redrawBlocks`・`putBackBlocks`・`placeGapEditor`・`removeGapEditor`・`applyImageGate`・`markHiddenChars`・`unmarkHiddenChars`・`markWrittenInPlace`・`cachedBlockHtml`・`useLibrary`・`takeMissingLibraries`・`highlightPending` | SC-01 |
+| `MarkdownRenderer` | Adapter | Markdown をサニタイズした HTML にする | `lex`・`lexInline`・`lexFull`・`walkTokens`・`documentHtml`・`blockHtml`・`inlineHtml`・`uncleanedInlineHtml`・`keepShownBlocks`・`stillShown`・`findBlockIdAt`・`getBlockElement`・`getBlockElements`・`getEmptyBlockElement`・`getTableElement`・`isTableTab`・`isStale`・`hasPendingMath`・`hasPendingHighlight`・`missingLibraries`・`resetExternalImageConsent`・`setImageReloadMark`・`render`・`renderBlocks`・`replaceBlocks`・`redrawBlocks`・`putBackBlocks`・`placeGapEditor`・`removeGapEditor`・`applyImageGate`・`markHiddenChars`・`unmarkHiddenChars`・`markWrittenInPlace`・`cachedBlockHtml`・`useLibrary`・`forgetMissingLibraries`・`highlightPending` | SC-01 |
 | `MarkedParser` | Adapter | marked を呼び、Markdown をトークンと HTML にする | `lexBlocks`・`lexFull`・`lexInline`・`walkTokens`・`documentHtml`・`blockHtml`・`inlineHtml`・`create` | SC-01, INV-122, INV-136 |
 | `MermaidDrawer` | Adapter | Mermaid で描き、本体に入れる前に図を掃除する | `draw` | INV-135, INV-19, 5.28 |
-| `MermaidRenderer` | Adapter | Mermaid の図を描く | `hasLoadingBoxes`・`diagramHeights`・`useLibrary`・`takeMissingLibraries`・`renderLoading`・`showLoadFailed`・`render`・`drawNearest`・`drawIn`・`drawAll`・`showOnPaper`・`convertCodeBlockToContainer` | SC-02 |
+| `MermaidRenderer` | Adapter | Mermaid の図を描く | `hasLoadingBoxes`・`diagramHeights`・`missingLibraries`・`useLibrary`・`forgetMissingLibraries`・`renderLoading`・`showLoadFailed`・`render`・`drawNearest`・`drawIn`・`drawAll`・`showOnPaper`・`convertCodeBlockToContainer` | SC-02 |
 | `ModalController` | Framework | モーダルを開け閉めする | `focusables`・`isOpen`・`setupModal`・`moveFocus`・`show`・`hide` | SC-16 |
 | `NearView` | Adapter | 待ちの枠のうち、見えている範囲に近い物を答える | `nearest`・`isShown`・`isRendered`・`create`・`setListener`・`watch`・`unwatch` | INV-132 |
 | `PlantUMLRenderer` | Adapter | 同意の後に PlantUML の図を取り寄せる | `addThemeLine`・`createErrorElement`・`heldForRender`・`render`・`hold`・`runWaiting`・`turnHeldToRender`・`useLibrary`・`askConsent`・`createPendingElement`・`renderPending`・`createImage`・`createWrapper`・`waitForImageLoad` | SC-03 |
@@ -3279,7 +3282,7 @@ classDiagram
 | `SaveTrace` | Adapter | 保存の段のログを書く | `environment`・`addName`・`ok`・`fail`・`permission`・`buildDateOf`・`SaveTraceContext`・`SaveTraceEnv` | INV-109 |
 | `ScrollMemento` | Adapter | スクロールの位置を覚えて戻す | `readScrollTop`・`isPulledBackFrom`・`captureBlockPlace`・`captureShownBlocks`・`isScrollbarPress`・`captureAnchor`・`captureReadingAnchor`・`capturePlaceAt`・`movedBy`・`shownRightEdge`・`shownTopEdge`・`shownBottomEdge`・`restore`・`noteScrolls`・`watchUserMoves`・`keepPlace`・`returnTo`・`letGoOfPlace`・`holdPlace`・`setJumpListener`・`scrollTargetTo`・`restoreReadingAnchor`・`reveal`・`restoreAnchor`・`ReadingPlace` | INV-46, INV-120, INV-132 |
 | `SmoothScrollEngine` | Adapter | キーでビューを滑らかに動かす | `startScroll`・`stopScroll`・`destroy` | SC-06 |
-| `SourceFileRenderer` | Adapter | コードビューの本体を描く | `currentMeta`・`isColoringOff`・`isColoringGivenUp`・`isWaitingForHljs`・`setEditorColorsOffTeller`・`setColoringListener`・`render`・`showText`・`takeSavedFile`・`reload`・`recolor`・`takeMissingLibraries`・`highlightText`・`editingStarted`・`stopColoring`・`destroy`・`useLibrary`・`languageOfFileName`・`releaseCodeView` | SC-05 |
+| `SourceFileRenderer` | Adapter | コードビューの本体を描く | `currentMeta`・`isColoringOff`・`isColoringGivenUp`・`isWaitingForHljs`・`missingLibraries`・`setEditorColorsOffTeller`・`setColoringListener`・`render`・`showText`・`takeSavedFile`・`reload`・`recolor`・`forgetMissingLibraries`・`highlightText`・`editingStarted`・`stopColoring`・`destroy`・`useLibrary`・`languageOfFileName`・`releaseCodeView` | SC-05 |
 | `BlockCaretMap` | Adapter | 描画した字と原文の位置を対応付ける | `textOf`・`caretAt`・`textPlaceAtPoint`・`lineTopOfPlace`・`placeOfLine`・`anchorMovedToCaretLine`・`caretTextLineTopIn`・`caretLineTopIn` | INV-84 |
 | `BlockClipboard` | Framework | ブロックの原文とリンクを、クリップボードとやり取りする | `listen`・`writeNow`・`writeAsync`・`pasteLink`・`endWait` | INV-69, INV-74 |
 | `BlockEditController` | Framework | ブロックの編集の開始と確定を決める | `doubleClickTarget`・`isEditorElement`・`isCellElement`・`readSelectedBlockRange`・`isEditing`・`cellState`・`isEditingTable`・`getLastOpenedBlockId`・`hasUncommittedChange`・`openText`・`getSelectionRange`・`canFormatSelection`・`linkPasteTarget`・`canPasteLink`・`canRemoveLink`・`canInsertInlineMath`・`isHugeBlock`・`dispatch`・`take`・`takeOneKey`・`focusOpenEdit`・`formatSelection`・`pasteLink`・`removeLink`・`insertInlineMath`・`applyTextEdit`・`refreshSpelling`・`blockEditStateMachine`・`renderWaitStateMachine`・`BlockEditInputEvent` | SC-22 |
@@ -3967,7 +3970,7 @@ stateDiagram-v2
 | 出来事 \ 今の状態 | notArrived | arrived | ready | failed |
 | --- | --- | --- | --- | --- |
 | dataArrived (データの後ろの知らせ `arrive(name, data)`。受け口の `onArrive` から) | [isShownWithout] → arrived / runLibrary (待っている描画があるので、すぐ動かす)・[else] → arrived / requestIdleTurn | — (2 度目の知らせ。起きない) | — (開発サーバーには知らせが無い) | — |
-| libraryRequested (描画がそれを求めた: 全体・部分の描画の `takeMissingLibraries`、コードビューの highlight.js の待ち) | — (届く前の表示のまま。ready に入るときに描き直す) | → arrived / runLibrary | → ready / handToRenderers, redrawShownWithout (開発サーバーの最初の描画など、まだ渡していないレンダラーに渡す) | → failed / showFailure (待たずに、すぐ失敗を出す) |
+| libraryRequested (描画がそれを求めた: 全体・部分の描画の `missingLibraries`、コードビューの highlight.js の待ち) | — (届く前の表示のまま。ready に入るときに描き直す) | → arrived / runLibrary | → ready / handToRenderers, redrawShownWithout (開発サーバーの最初の描画など、まだ渡していないレンダラーに渡す) | → failed / showFailure (待たずに、すぐ失敗を出す) |
 | idleTurnGranted (ページの手が空き、このライブラリの順番が来た) | — | → arrived / runLibrary | — | — |
 | libraryRan (`runLibrary` の結果: ライブラリが `provide` で自分を渡した) | — | → ready / handToRenderers, redrawShownWithout, settleWaiters, requestIdleTurn, checkSettled | — | — |
 | libraryRunFailed (`runLibrary` の結果: データの塊が無い・CSP が止めた・例外) | — | → failed / logRunError, showFailure, settleWaiters, requestIdleTurn, checkSettled | — | — |
@@ -8129,7 +8132,7 @@ class SourceFileRenderer {
     this._colorizer = colorizer;
     this._loadColorizer = loadColorizer;
     this._shown = null; // { text, file } shown plain while highlight.js is awaited
-    this._isLibraryMissing = false; // shown plain since the last takeMissingLibraries
+    this._isLibraryMissing = false; // shown plain since the last forgetMissingLibraries
     this._hljsWaits = 0; // how many renders and reloads wait for highlight.js now (they can overlap)
     this._fileName = "";
     this._lastScrollTop = 0;
@@ -8182,11 +8185,13 @@ class SourceFileRenderer {
     return metadata;
   }
 
-  /** ["hljs"] when the code was shown plain since the last call, else []. */
-  takeMissingLibraries() {
-    const names = this._isLibraryMissing ? ["hljs"] : [];
+  /** ["hljs"] when the code was shown plain since the last forgetMissingLibraries, else []. */
+  missingLibraries() {
+    return this._isLibraryMissing ? ["hljs"] : [];
+  }
+
+  forgetMissingLibraries() {
     this._isLibraryMissing = false;
-    return names;
   }
 
   /** Waits for highlight.js, or shows code plain for want of it (11-g isShownWithout). */
@@ -8223,7 +8228,7 @@ class SourceFileRenderer {
 }
 ```
 
-public は `render` / `reload` / `recolor` / `takeMissingLibraries` / `isWaitingForHljs` / `destroy` / `useLibrary` の 7 つ。`_waitForHljs()` は highlight.js を `CONFIG.codeView.highlightWaitMs` まで待ち (待っている描画と読み直しの数を `_hljsWaits` で数える。重なっても、先に終わった方が待ちを残す)、過ぎたら (または読めなければ) 色なしで出す (5.17.3)。
+public は `render` / `reload` / `recolor` / `missingLibraries` / `forgetMissingLibraries` / `isWaitingForHljs` / `destroy` / `useLibrary` の 8 つ。`_waitForHljs()` は highlight.js を `CONFIG.codeView.highlightWaitMs` まで待ち (待っている描画と読み直しの数を `_hljsWaits` で数える。重なっても、先に終わった方が待ちを残す)、過ぎたら (または読めなければ) 色なしで出す (5.17.3)。
 
 **\_buildCodeBody(text, file) アルゴリズム:**
 
@@ -10331,7 +10336,7 @@ should の形を選ぶ理由:
 
 | 使う所 | 待ち方 |
 |---|---|
-| 全体の描画 (文書を開く・ペースト・テーマの切り替え・Reload・N) | 描いた後、足りなかったライブラリを調べ (`takeMissingLibraries`)、それぞれに `libraryRequested` を送る (11-g)。データが届いていれば (arrived)、その場で動かし、同じタスクの中で描き直す。届いていなければ (notArrived)、届く前の表示のまま描画を終え、ready になったときに描画の列 (render queue) で描き直す |
+| 全体の描画 (文書を開く・ペースト・テーマの切り替え・Reload・N) | 描いた後、足りなかったライブラリを聞き (`missingLibraries`)、忘れさせ (`forgetMissingLibraries`)、それぞれに `libraryRequested` を送る (11-g)。データが届いていれば (arrived)、その場で動かし、同じタスクの中で描き直す。届いていなければ (notArrived)、届く前の表示のまま描画を終え、ready になったときに描画の列 (render queue) で描き直す |
 | 部分の描画 (ブロックの確定・挿入・Undo・置換) | 全体の描画と同じ。描き直しで外れたブロックには、図を描かない |
 | 数式 | 数式のあるブロックだけを描き直す (`replaceBlocks`。ほかのブロックは要素ごと残る)。開いている編集欄のブロックは、閉じるまで古いまま (Q-d1)。その場で書いた表 (INV-51) も描き直す。描画の列の描き直し (KaTeX が手が空いた時に動いた) のブロックの PlantUML は、4 つのライブラリが決まる前なので、送らずに「Loading diagram...」の枠にし、4 つが決まるのを待つ (11-g の `holdPlantUml`。後の扱いは「確認」。確定などで「[Render]」を待っていた図は「[Render]」のまま)。描き直しが answering の間 (4 つが決まった後で、待ちの枠の段 `runWaitingPlantUml` より先) に動いても、図は待ちの枠になり、その段の 1 回の確認に入る (11-g の answering の `holdPlantUml`)。部分の描画の段の中の描き直し (その段の `libraryRequested` で KaTeX が動いた) の図は、その段と同じく [Render] (INV-23)。全体の描画の段の中の描き直しは、続くその全体の描画の PlantUML の段が扱う。前の送り直し (`"repeat"`) は無くした (オーナーの裁定 AQ7) |
 | HTML のキャッシュ (5.14.3) | KaTeX が動いた時に 1 回だけ、待ちの数式を含む HTML を無効にする: `_htmlCache` の項目、ブロックの今の HTML (`_htmlById`)、その場で書いたブロック (`_writtenKeys`)。選び方は文字の一致ではなく、作った時に覚えた集合 (`lazyMath.pendingCount` が増えた HTML と、その場で書いたブロックの ID)。文書が自分で `class="math-pending"` を書いても、GRSMD は選ばない。集合は、全体の描画とキャッシュの刈り込みで小さくなる |

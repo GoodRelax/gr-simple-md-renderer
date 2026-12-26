@@ -623,6 +623,34 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     expect(mermaidRenderer.hasLoadingBoxes()).toBe(false);
   });
 
+  it("AT-FAST-78 (INV-81 (3)) should name what the drawings lacked at every question until it is forgotten, and again after a later drawing that lacks it", async () => {
+    vi.useFakeTimers();
+    try {
+      const { preview, markdownRenderer, mermaidRenderer, sourceFileRenderer } = stack();
+      const lacked = () => [markdownRenderer, mermaidRenderer, sourceFileRenderer].map((renderer) => renderer.missingLibraries());
+      const forget = () => [markdownRenderer, mermaidRenderer, sourceFileRenderer].forEach((renderer) => renderer.forgetMissingLibraries());
+      const draw = async (formula: string) => {
+        markdownRenderer.render(`${formula}\n\n${DOC}`);
+        await mermaidRenderer.render("light");
+        const code = document.createElement("div");
+        preview.append(code);
+        const drawing = sourceFileRenderer.render(new File(["const a = 1;\n"], "a.js", { lastModified: 0 }), () => true, "const a = 1;\n");
+        await vi.advanceTimersByTimeAsync(CONFIG.codeView.highlightWaitMs);
+        await drawing;
+      };
+      const all = [["hljs", "katex"], ["mermaid"], ["hljs"]];
+      expect(lacked()).toEqual([[], [], []]);
+      await draw("$x$");
+      expect([lacked(), lacked()]).toEqual([all, all]); // Why: A question changes nothing.
+      forget();
+      expect(lacked()).toEqual([[], [], []]);
+      await draw("$y$");
+      expect(lacked()).toEqual(all);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("AT-FAST-59 (INV-81 (3)) should answer true from isWaitingForHljs in the code view while any of two overlapping waits goes on, and while the code is shown plain (11-g isShownWithout, review L12)", async () => {
     vi.useFakeTimers();
     try {

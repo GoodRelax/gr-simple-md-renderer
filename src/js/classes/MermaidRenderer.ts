@@ -54,6 +54,15 @@ export default class MermaidRenderer implements MermaidDrawingPort {
   }
 
   /**
+   * Spec: INV-81.
+   * Summary: The method shall return ["mermaid"] when a render since the last forgetMissingLibraries drew loading boxes, and an empty list otherwise.
+   * @purity semi-pure-mutable
+   */
+  missingLibraries(): string[] {
+    return this._isLibraryMissing ? ["mermaid"] : [];
+  }
+
+  /**
    * Summary: The method shall return the boxes made here that still wait, in their order.
    * @purity semi-pure-mutable
    */
@@ -70,13 +79,10 @@ export default class MermaidRenderer implements MermaidDrawingPort {
 
   /**
    * Spec: INV-81.
-   * Summary: The method shall return ["mermaid"] once when a render since the last call drew loading boxes, and an empty list otherwise.
    * @purity non-pure
    */
-  takeMissingLibraries(): string[] {
-    const names = this._isLibraryMissing ? ["mermaid"] : [];
+  forgetMissingLibraries() {
     this._isLibraryMissing = false;
-    return names;
   }
 
   /**

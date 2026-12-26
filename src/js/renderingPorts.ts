@@ -51,7 +51,8 @@ export interface MarkdownDrawingPort {
   hasPendingMath(): boolean;
   hasPendingHighlight(): boolean;
   highlightPending(): void;
-  takeMissingLibraries(): string[];
+  missingLibraries(): string[];
+  forgetMissingLibraries(): void;
   useLibrary(name: string, library: OpaqueLibrary | null): void;
   resetExternalImageConsent(): void;
   setImageReloadMark(mark: string | null): void;
@@ -71,7 +72,8 @@ export interface MermaidDrawingPort {
   diagramHeights(): number[];
   hasLoadingBoxes(): boolean;
   showLoadFailed(): void;
-  takeMissingLibraries(): string[];
+  missingLibraries(): string[];
+  forgetMissingLibraries(): void;
   useLibrary(name: string, library: OpaqueLibrary | null): void;
 }
 
@@ -106,7 +108,8 @@ export interface CodeDrawingPort {
   recolor(): CodeViewMeta | null;
   stopColoring(): void;
   isWaitingForHljs(): boolean;
-  takeMissingLibraries(): string[];
+  missingLibraries(): string[];
+  forgetMissingLibraries(): void;
   useLibrary(name: string, library: OpaqueLibrary | null): void;
   destroy(): void;
 }

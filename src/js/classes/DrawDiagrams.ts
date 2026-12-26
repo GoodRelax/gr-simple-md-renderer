@@ -9,7 +9,7 @@ import type { DrawnBlock, KeptForRender, LibraryPort, MarkdownDrawingPort, Merma
  */
 export default class DrawDiagrams {
   declare state: ApplicationState;
-  declare markdownRenderer: Pick<MarkdownDrawingPort, "takeMissingLibraries">;
+  declare markdownRenderer: Pick<MarkdownDrawingPort, "missingLibraries" | "forgetMissingLibraries">;
   declare mermaidRenderer: MermaidDrawingPort;
   declare plantumlRenderer: PlantUmlDrawingPort;
   declare libraries: LibraryPort | null;
@@ -20,7 +20,7 @@ export default class DrawDiagrams {
   /** @purity non-pure */
   constructor(
     state: ApplicationState,
-    markdownRenderer: Pick<MarkdownDrawingPort, "takeMissingLibraries">,
+    markdownRenderer: Pick<MarkdownDrawingPort, "missingLibraries" | "forgetMissingLibraries">,
     mermaidRenderer: MermaidDrawingPort,
     plantumlRenderer: PlantUmlDrawingPort,
     libraries: LibraryPort | null,
@@ -144,7 +144,10 @@ export default class DrawDiagrams {
   async requestMissingLibraries(step: "full" | "partial"): Promise<boolean> {
     if (!this.libraries) return false;
     let redrawn = false;
-    const names = new Set([...this.markdownRenderer.takeMissingLibraries(), ...this.mermaidRenderer.takeMissingLibraries()]);
+    const names = new Set([...this.markdownRenderer.missingLibraries(), ...this.mermaidRenderer.missingLibraries()]);
+    // Why: They are forgotten before the first request, because a request can draw again, and what that drawing lacks is asked for by the next call.
+    this.markdownRenderer.forgetMissingLibraries();
+    this.mermaidRenderer.forgetMissingLibraries();
     for (const name of names) redrawn = (await this.libraries.dispatch(name, "libraryRequested", { step })) || redrawn;
     return redrawn;
   }

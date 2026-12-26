@@ -18,7 +18,7 @@ type ViewInput = { text?: string; theme?: Theme; isReload?: boolean; file?: File
 /** Summary: The type shall hold the outer parts that a change of the view uses. */
 type ViewKindPorts = {
   markdownRenderer: Pick<MarkdownDrawingPort, "setImageReloadMark" | "resetExternalImageConsent">;
-  sourceFileRenderer: Pick<CodeDrawingPort, "render" | "reload" | "takeMissingLibraries" | "destroy">;
+  sourceFileRenderer: Pick<CodeDrawingPort, "render" | "reload" | "missingLibraries" | "forgetMissingLibraries" | "destroy">;
   libraries: Pick<LibraryPort, "dispatch"> | null;
 };
 
@@ -286,6 +286,8 @@ export default class SwitchViewKind {
    */
   _requestCodeViewLibraries() {
     if (!this.libraries) return;
-    for (const name of this.sourceFileRenderer.takeMissingLibraries?.() ?? []) this.libraries.dispatch(name, "libraryRequested");
+    const names = this.sourceFileRenderer.missingLibraries();
+    this.sourceFileRenderer.forgetMissingLibraries();
+    for (const name of names) this.libraries.dispatch(name, "libraryRequested");
   }
 }

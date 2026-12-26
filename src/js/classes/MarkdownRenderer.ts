@@ -93,7 +93,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this._mathPendingHtml = new Set();
     this._mathPendingWritten = new Set(); // Summary: The field shall hold the ids of the blocks written in place with a formula shown pending.
     this._mathCountAtWrite = 0; // Summary: The field shall hold math.pendingCount() at the last markWrittenInPlace.
-    this._mathCountSeen = 0; // Summary: The field shall hold math.pendingCount() at the last takeMissingLibraries.
+    this._mathCountSeen = 0; // Summary: The field shall hold math.pendingCount() at the last forgetMissingLibraries.
     this.sanitizer = sanitizer;
     this.imageGate = imageGate;
     /** @purity non-pure */
@@ -341,6 +341,16 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   hasPendingHighlight(): boolean {
     if (this.colorizer) return false;
     return ([...this.preview.querySelectorAll(HIGHLIGHT_SELECTOR)] as HTMLElement[]).some((block) => !block.classList.contains("hljs"));
+  }
+
+  /**
+   * Spec: INV-81.
+   * Summary: The method shall return the names of the libraries that the drawings since the last forgetMissingLibraries lacked.
+   * @purity semi-pure-mutable
+   */
+  missingLibraries(): string[] {
+    const isKatexMissing = (this.math?.pendingCount() ?? 0) > this._mathCountSeen;
+    return isKatexMissing ? [...this._missing, "katex"] : [...this._missing];
   }
 
   // Section: non-pure
@@ -655,14 +665,13 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this._mathPendingWritten.clear();
   }
 
-  /** @purity non-pure */
-  takeMissingLibraries(): string[] {
-    const count = this.math?.pendingCount() ?? 0;
-    if (count > this._mathCountSeen) this._missing.add("katex");
-    this._mathCountSeen = count;
-    const names = [...this._missing];
+  /**
+   * Spec: INV-81.
+   * @purity non-pure
+   */
+  forgetMissingLibraries() {
+    this._mathCountSeen = this.math?.pendingCount() ?? 0;
     this._missing.clear();
-    return names;
   }
 
   /**

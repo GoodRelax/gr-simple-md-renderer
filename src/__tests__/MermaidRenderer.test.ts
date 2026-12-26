@@ -388,7 +388,7 @@ describe("AT-MMD-03 diagrams are drawn when they are near what is shown (INV-132
     const t = setup(["a", "b"]);
     t.renderer.mermaid = null;
     await t.renderer.render("light", t.preview);
-    expect(t.renderer.takeMissingLibraries()).toEqual(["mermaid"]);
+    expect(t.renderer.missingLibraries()).toEqual(["mermaid"]);
     report(t.box(0), true);
     expect(await t.renderer.drawNearest("light")).toBe(false);
     t.renderer.showLoadFailed();

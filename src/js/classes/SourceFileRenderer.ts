@@ -132,7 +132,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     this._colorizer = colorizer;
     this._loadColorizer = loadColorizer;
     this._shown = null; // Summary: The field shall hold the { text } of the code shown plain while highlight.js or the colors of a long text are awaited.
-    this._isLibraryMissing = false; // Summary: The field shall be true when the code was shown plain since the last takeMissingLibraries.
+    this._isLibraryMissing = false; // Summary: The field shall be true when the code was shown plain since the last forgetMissingLibraries.
     this._hljsWaits = 0; // Summary: The field shall hold how many renders and reloads wait for highlight.js now (a count, because they can overlap).
     this._fileName = "";
     this._file = null;
@@ -250,6 +250,15 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    */
   isWaitingForHljs(): boolean {
     return !this._colorizer && (this._hljsWaits > 0 || this._shown !== null);
+  }
+
+  /**
+   * Spec: INV-81 (3).
+   * Summary: The method shall return ["hljs"] when the code was shown plain since the last forgetMissingLibraries, and an empty list otherwise.
+   * @purity semi-pure-mutable
+   */
+  missingLibraries(): string[] {
+    return this._isLibraryMissing ? ["hljs"] : [];
   }
 
   // Section: semi-pure-mutable: the colors of a long text (INV-127)
@@ -430,10 +439,8 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * Spec: INV-81 (3).
    * @purity non-pure
    */
-  takeMissingLibraries(): string[] {
-    const names = this._isLibraryMissing ? ["hljs"] : [];
+  forgetMissingLibraries() {
     this._isLibraryMissing = false;
-    return names;
   }
 
   /**

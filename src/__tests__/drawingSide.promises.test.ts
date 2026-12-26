@@ -59,7 +59,8 @@ function setup() {
     lex: vi.fn((text: string) => lexer(text)),
     getBlockElement: vi.fn(elementOf),
     stillShown: vi.fn((blocks: object[]) => blocks),
-    takeMissingLibraries: vi.fn((): string[] => []),
+    missingLibraries: vi.fn((): string[] => []),
+    forgetMissingLibraries: vi.fn(),
     setImageReloadMark: vi.fn(),
     resetExternalImageConsent: vi.fn(),
     drawNear: vi.fn(() => log.push("markdown.drawNear")),
@@ -67,7 +68,8 @@ function setup() {
   const mermaid = {
     ...fakePart("mermaid", log, { render: drawn, renderLoading: drawn, showLoadFailed: undefined, useLibrary: undefined, drawNear: undefined }),
     diagramHeights: vi.fn(() => []),
-    takeMissingLibraries: vi.fn((): string[] => []),
+    missingLibraries: vi.fn((): string[] => []),
+    forgetMissingLibraries: vi.fn(),
   };
   const plantuml = {
     ...fakePart("plantuml", log, { runWaiting: Promise.resolve(true), turnHeldToRender: undefined, useLibrary: undefined, render: drawn }),
@@ -78,7 +80,8 @@ function setup() {
     render: vi.fn().mockResolvedValue({ fileName: "a.py" }),
     reload: vi.fn().mockResolvedValue({ fileName: "a.py" }),
     recolor: vi.fn(() => ({ fileName: "a.py" })),
-    takeMissingLibraries: vi.fn((): string[] => []),
+    missingLibraries: vi.fn((): string[] => []),
+    forgetMissingLibraries: vi.fn(),
   };
   const scroll: Record<string, Mock> = {
     ...fakePart("scroll", log, { letGoOfPlace: undefined }),
@@ -317,7 +320,7 @@ describe("AT-ORC-50 the code view (INV-81 (3), INV-21 (14-d), 5.17.3)", () => {
       mayReplace = false;
       return canReplace() ? { fileName: "a.py" } : null;
     });
-    s.code.takeMissingLibraries.mockReturnValueOnce(["hljs"]);
+    s.code.missingLibraries.mockReturnValueOnce(["hljs"]);
     expect(await s.drawing.viewKind.reloadCodeView(null, async () => "", () => mayReplace)).toBeNull();
     expect(s.libraries.dispatch.mock.calls).toEqual([["hljs", "libraryRequested"]]);
   });
@@ -376,7 +379,7 @@ describe("AT-ORC-51 a library that comes later (11-g, INV-23, INV-81)", () => {
 
   it("AT-ORC-51f should bring the place back at once when a library changed the blocks in a full drawing, before the diagrams", async () => {
     const s = await loaded();
-    s.markdown.takeMissingLibraries.mockReturnValueOnce(["katex"]);
+    s.markdown.missingLibraries.mockReturnValueOnce(["katex"]);
     s.libraries.dispatch.mockResolvedValueOnce(true);
     await s.drawing.viewKind.loadMarkdown("X\n", "light");
     expect(only(s.log, "hold.follow", "mermaid.render")).toEqual(["hold.follow", "mermaid.render"]);

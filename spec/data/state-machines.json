@@ -586,7 +586,7 @@
       "states": ["notArrived", "arrived", "ready", "failed"],
       "xTriggers": [
         {"trigger": "dataArrived", "note": {"ja": "データの後ろの知らせ `arrive(name, data)`。受け口の `onArrive` から"}},
-        {"trigger": "libraryRequested", "note": {"ja": "描画がそれを求めた: 全体・部分の描画の `takeMissingLibraries`、コードビューの highlight.js の待ち"}},
+        {"trigger": "libraryRequested", "note": {"ja": "描画がそれを求めた: 全体・部分の描画の `missingLibraries`、コードビューの highlight.js の待ち"}},
         {"trigger": "idleTurnGranted", "note": {"ja": "ページの手が空き、このライブラリの順番が来た"}},
         {"trigger": "libraryRan", "note": {"ja": "`runLibrary` の結果: ライブラリが `provide` で自分を渡した"}},
         {"trigger": "libraryRunFailed", "note": {"ja": "`runLibrary` の結果: データの塊が無い・CSP が止めた・例外"}},
