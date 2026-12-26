@@ -22,7 +22,24 @@ const MOST = { lines: 400, methods: 20, fields: 20, exports: 15 };
 const baseOf = (path: string) => posix.basename(path, ".ts");
 const wordsOf = (name: string) => name.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+/g) ?? [];
 
-function nodesOf(source: string, isWanted: (node: AstNode) => boolean, tree: unknown = parseRuntimeAst(source)): AstNode[] {
+/**
+ * Summary: The function shall return a reader that reads a source once and gives the same answer again.
+ * Why: Most checks ask for every file of src/js, and reading them all each time took more than the 5 s of a test beside other runs.
+ */
+function readOnce<T>(readSource: (source: string) => T): (source: string) => T {
+  const answers = new Map<string, T>();
+  return (source) => {
+    const answer = answers.has(source) ? (answers.get(source) as T) : readSource(source);
+    answers.set(source, answer);
+    return answer;
+  };
+}
+
+const typedTreeOf = readOnce((source) => parseAst(source, { lang: "ts" }));
+const runtimeTreeOf = readOnce(parseRuntimeAst);
+const offersOf = readOnce(exportsOf);
+
+function nodesOf(source: string, isWanted: (node: AstNode) => boolean, tree: unknown = runtimeTreeOf(source)): AstNode[] {
   const found: AstNode[] = [];
   const visit = (node: AstNode) => {
     if (isWanted(node)) found.push(node);
@@ -34,7 +51,7 @@ function nodesOf(source: string, isWanted: (node: AstNode) => boolean, tree: unk
 
 /** Summary: The function shall return the words of the list that stand in the name of the file or of a class in it. */
 export function wordsNotUsed({ path, source }: Part, words: string[]): string[] {
-  const { values, classes } = exportsOf(source);
+  const { values, classes } = offersOf(source);
   const named = nodesOf(source, ({ type }) => /^Class/.test(type)).map((node) => (node as { id?: { name: string } | null }).id?.name ?? "");
   const stemOf = (word: string) => word.toLowerCase().replace(/s$/, "");
   const used = new Set([baseOf(path), ...named, ...values, ...classes.map(({ name }) => name)].filter((name) => /^[A-Z]/.test(name) || name === baseOf(path)).flatMap(wordsOf).map(stemOf));
@@ -43,12 +60,12 @@ export function wordsNotUsed({ path, source }: Part, words: string[]): string[] 
 
 /** Summary: The function shall tell whether a file holds only the types of ports, or only the tables of a state machine, as its name says. */
 function isPortsOrTables({ path, source }: Part): boolean {
-  if (/Ports\.ts$/.test(path)) return parseRuntimeAst(source).body.length === 0;
+  if (/Ports\.ts$/.test(path)) return runtimeTreeOf(source).body.length === 0;
   if (!/Transitions\.ts$/.test(path)) return false;
   type Named = { type: string; id?: { name?: string } | null; init?: { type: string } | null };
   const isCode = ({ type, init }: Named) => /^(?:Function|Class)Declaration$/.test(type) || (type === "VariableDeclarator" && /Function|Class/.test(init?.type ?? ""));
   const functions = nodesOf(source, (node) => isCode(node as unknown as Named)).map((node) => (node as unknown as Named).id?.name ?? "default");
-  return exportsOf(source).classes.length === 0 && exportsOf(source).values.every((name) => !functions.includes(name));
+  return offersOf(source).classes.length === 0 && offersOf(source).values.every((name) => !functions.includes(name));
 }
 
 /** Summary: The function shall return the first word of the name of a use case when it is no verb of the list. */
@@ -60,7 +77,7 @@ export function useCaseWithoutVerb(part: Part, verbs: string[]): string[] {
 
 /** Summary: The function shall return what the name of a file of functions alone lacks for its layer: a noun phrase, or in Adapter both the way it works and its part. */
 export function nameShapeGaps({ path, layer, source }: Part, waysOfWork: string[], notNouns: string[]): string[] {
-  if (layer === "Use Case" || ![...INNER, ...OUTER].includes(layer) || exportsOf(source).classes.length > 0) return [];
+  if (layer === "Use Case" || ![...INNER, ...OUTER].includes(layer) || offersOf(source).classes.length > 0) return [];
   const words = wordsOf(baseOf(path)).map((word) => word.toLowerCase());
   const gaps = { noun: !notNouns.includes(words[0]), way: layer !== "Adapter" || words.some((word) => waysOfWork.includes(word)), role: layer !== "Adapter" || words.some((word) => !waysOfWork.includes(word)) };
   return Object.entries(gaps).filter(([, isThere]) => !isThere).map(([gap]) => gap);
@@ -68,7 +85,7 @@ export function nameShapeGaps({ path, layer, source }: Part, waysOfWork: string[
 
 /** Summary: The function shall count the lines of a source that hold more than a comment. */
 export function codeLineCount(source: string): number {
-  const masked = maskRanges(source, literalRanges(parseAst(source, { lang: "ts" })));
+  const masked = maskRanges(source, literalRanges(typedTreeOf(source)));
   const comments = [...masked.matchAll(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g)].map((found): [number, number] => [found.index, found.index + found[0].length]);
   const kept = maskRanges(source, comments);
   return kept.split("\n").filter((line) => line.trim() !== "").length;
@@ -76,8 +93,8 @@ export function codeLineCount(source: string): number {
 
 /** Summary: The function shall return which sizes of a file are over their limits: its lines, the public methods or the fields of a class, or its exports besides classes and types. */
 export function sizesOverLimit({ source }: Part): string[] {
-  const { values } = exportsOf(source);
-  const classNodes = nodesOf(source, ({ type }) => /^Class(?:Declaration|Expression)$/.test(type), parseAst(source, { lang: "ts" })); // Why: The tree without types has no field that "declare" stands before.
+  const { values } = offersOf(source);
+  const classNodes = nodesOf(source, ({ type }) => /^Class(?:Declaration|Expression)$/.test(type), typedTreeOf(source)); // Why: The tree without types has no field that "declare" stands before.
   const arrowFields = (node: AstNode) => (node as unknown as { body: { body: { type: string; key: { name?: string }; value?: { type: string } | null }[] } }).body.body.filter(({ type, key, value }) => type === "PropertyDefinition" && /Function/.test(value?.type ?? "") && !(key.name ?? "_").startsWith("_"));
   const members = classNodes.map((node) => ({ methods: [...membersOf(node).methods, ...arrowFields(node)], fields: membersOf(node).fields }));
   const objects = nodesOf(source, ({ type }) => type === "ObjectExpression").map((node) => (node as unknown as { properties: { value?: { type: string } }[] }).properties.filter(({ value }) => /Function/.test(value?.type ?? "")).length);
@@ -97,7 +114,7 @@ export function outerStateTables({ layer, source }: Part): string[] {
   const tables = constants.filter(isTable);
   const names = tables.filter((table) => !tables.some((other) => other !== table && other.start < table.start && other.end >= table.end)).map(({ id }) => id.name ?? "");
   // Why: A table can stand in a field, in what a function returns, or be made with row() under another name; the import of row() shows each of them.
-  const takesRow = parseRuntimeAst(source).body.some((node) => node.type === "ImportDeclaration" && /stateTable\.ts$/.test(node.source.value) && node.specifiers.some((one) => one.type === "ImportNamespaceSpecifier" || (one.type === "ImportSpecifier" && (one.imported as { name?: string }).name === "row")));
+  const takesRow = runtimeTreeOf(source).body.some((node) => node.type === "ImportDeclaration" && /stateTable\.ts$/.test(node.source.value) && node.specifiers.some((one) => one.type === "ImportNamespaceSpecifier" || (one.type === "ImportSpecifier" && (one.imported as { name?: string }).name === "row")));
   return names.length === 0 && takesRow ? ["row"] : names;
 }
 
