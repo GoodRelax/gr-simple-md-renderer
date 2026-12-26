@@ -10107,8 +10107,10 @@ should の形を選ぶ理由:
 | AT-ARC-08 | Entity と Use Case は、`File`・`FileSystemFileHandle`・`performance` と、ブラウザの誤りの名 (例: `NotFoundError`) を書かない | Entity・Use Case |
 | AT-ARC-09 | ブラウザの名も外のライブラリも使わない Adapter と Framework のファイルは、置き場の理由を「ずっと許す物」に持つ | Adapter・Framework |
 | AT-ARC-10 | 期限つきの例外は、開いている台帳の行、オーナーの裁定、終わる条件を持つ | 全部 |
+| AT-ARC-12 | 関数だけのファイルの名は、Entity と Framework では名詞句、Adapter では方式の語と役割の語を持つ | Entity・Adapter・Framework |
+| AT-ARC-13 | 期限つきの例外の行は増えず、どれも JGQA 問 SW1 と「正式版の前」を引く。「ずっと許す物」は AT-ARC-05・06・07・09 だけに置く。「層の外」は、`main.ts` と `〜Wiring.ts` だけとする | 全部 |
 
-- **名の形:** クラスを export するファイルの名は、層ごとの名の形 (レビュー基準の R2 Naming) に従う。Entity と Framework は名詞句、Use Case は動詞句、Adapter は役割と方式とする。クラスを export しない、関数だけのファイルには、層ごとの名の形を当てない (調整役の裁定、2026-12-26)。ただし、Use Case の層のファイルの名は、関数だけでも動詞で始める。名に使わない語の決まり (AT-ARC-01) は、関数だけのファイルにも当てる。
+- **名の形:** `src/js` のどのファイルの名も、層ごとの名の形 (レビュー基準の R2 Naming) に従う。Entity と Framework は名詞句、Use Case は動詞句、Adapter は役割と方式とする。関数だけのファイルにも同じ形を当てる。3.2 の一覧が、どのファイルにも公開面を定め、公開面を持つ物は部品だからである (オーナーの裁定 JGQA 問 RC1 = a・NM4 = a、2026-12-26)。AT-ARC-02 は Use Case の動詞を、AT-ARC-12 は関数だけのファイルの Entity・Adapter・Framework の形を見る。クラスのファイルの Entity・Adapter・Framework の形と、AT-ARC-12 の 2 つの一覧に無い語は、レビュー役が見る。型だけの `〜Ports.ts` と、表だけの `〜Transitions.ts` の名は、オーナーが名の表 (JGQA 問 NM3) で決めた形である。
 - **許しの消し方:** 試験は、見つけた違反と、下の 2 つの表の行を照らし、余る違反でも、余る行でも落ちる。だから、違反を直した差分は、同じ差分の中で行を消す。台帳の行を「閉じた」に改めると、閉じた行を引く例外が残っている間、試験は落ちる (AT-ARC-10)。
 - **終わる条件:** 「正式版の前」か日 (例: 2027-01-31) を書く。ふだんの試験は日を見ない (日が替わるだけで落ちないため)。`node tools/release.mjs` が、リリースの日に終わりを過ぎた例外を見つけると、一覧を出して止まる (1.7.4)。「正式版の前」の例外は、リリースの時に 1 つでも残れば止まる。
 - 既知の制限: 試験は、同意や保存の決まりが外側の層に在る事を、状態遷移表・確認の窓・行の数・置き場の理由からしか見つけない。回避: 部品を足す時に、作った人と別の人が「決まりは、画面が無くても要るか」と問う (3.1)。
@@ -10116,6 +10118,10 @@ should の形を選ぶ理由:
 **名に使わない語 (AT-ARC-01):** `Controller`・`Manager`・`Handler`・`Helper`・`Service`・`Engine`・`Orchestrator`・`Router`・`Ops`・`Transforms`・`Memento`・`utils`。どれも、何でも入る名を作る語である。
 
 **Use Case の名の初めの語 (AT-ARC-02):** `advance`・`ask`・`change`・`check`・`clear`・`color`・`commit`・`confirm`・`copy`・`draw`・`edit`・`fold`・`format`・`insert`・`keep`・`log`・`match`・`offer`・`open`・`paste`・`prepare`・`protect`・`read`・`redraw`・`refresh`・`reload`・`render`・`replace`・`run`・`save`・`search`・`show`・`start`・`switch`・`take`・`tell`・`write`。検査は、大文字と小文字を区別しない。「持つ」を言う動詞 (hold) は載せない。いつまでも続く状態を言い、いくつもの操作を抱えられる名になるためである。1 回の操作を言う新しい動詞は、使う差分が足す。
+
+**Adapter の名の、方式の語 (AT-ARC-12 way):** `attribute`・`base64`・`brotli`・`css`・`dom`・`element`・`hljs`・`html`・`katex`・`key`・`library`・`marked`・`mermaid`・`pointer`・`script`・`srcset`・`svg`・`textarea`・`url`・`wheel`・`woff2`・`worker`・`xml`。Adapter の関数だけのファイルの名は、方式の語 1 つ以上と、役割を言う語 1 つ以上を持つ。新しい方式の語は、使う差分が足す。
+
+**名詞句の初めに使わない語 (AT-ARC-12 noun):** `attempt`・`clamp`・`dev`・`indent`・`open`。レビュー役が動詞の名か略した名を見つけた時、直す差分が語を足す。
 
 **ずっと許す物:** 決まりの意図に合う物を載せる。
 
@@ -10154,7 +10160,7 @@ should の形を選ぶ理由:
 | AT-ARC-09 | `textDigest.ts` | `none` | mermaid の部品の長い id を短くする |
 | AT-ARC-09 | `wheelTurns.ts` | `none` | ブラウザのホイールの値を画素に直す |
 
-**期限つきの例外:** 直すと決めた違反を載せる。`lines`・`methods`・`fields`・`exports` は、AT-ARC-04 の上限を超える大きさの種類である。`none` は、ブラウザの名も外のライブラリも使わない事を言う (AT-ARC-09)。
+**期限つきの例外:** 直すと決めた違反を載せる。`lines`・`methods`・`fields`・`exports` は、AT-ARC-04 の上限を超える大きさの種類である。`none` は、ブラウザの名も外のライブラリも使わない事を言う (AT-ARC-09)。`way`・`role`・`noun` は、名に方式の語が無い事、役割の語が無い事、名が名詞句でない事を言う (AT-ARC-12)。
 
 | 試験 | ファイル | 違反 | 台帳の行 (直す作業) | 裁定 | 終わる条件 |
 | --- | --- | --- | --- | --- | --- |
@@ -10219,6 +10225,42 @@ should の形を選ぶ理由:
 | AT-ARC-08 | `savingPorts.ts` | `File`・`FileSystemFileHandle` | RVF-236 (K4) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-09 | `classes/DocumentChange.ts` | `none` | RVF-236 (K4) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-09 | `classes/QuestionReplaced.ts` | `none` | RVF-239 (N1) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `attemptEach.ts` | `noun` | RVF-252 (N10) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `backgroundTasks.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `base64.ts` | `role` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `brotli.ts` | `role` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `cellFormats.ts` | `way` | RVF-252 (N10) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `clamp.ts` | `noun` | RVF-252 (N10) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `countingMeasurer.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `diagramFormulaMarks.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `diagramZoom.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `documentAnchors.ts` | `way` | RVF-252 (N10) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `documentConfine.ts` | `way` | RVF-252 (N10) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `formulaLayout.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `formulaLimits.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `formulaParts.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `formulaPath.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `formulaSize.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `ganttDates.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `glyphFont.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `hiddenCharMarks.ts` | `way` | RVF-252 (N10) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `highlightedLines.ts` | `way` | RVF-252 (N10) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `imageReloadMark.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `indentText.ts` | `noun` | RVF-252 (N10) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `lazy/dev.ts` | `noun` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `lazy/openMermaid.ts` | `noun` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `lazyMath.ts` | `way` | RVF-253 (N11) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `longTextRules.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `nestingLimit.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `outlineShapes.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `paintLimits.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `prefixCodes.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `saveTraceText.ts` | `way` | RVF-239 (N1) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `scriptWorker.ts` | `role` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `scrollMotion.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `srcset.ts` | `role` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `textDigest.ts` | `way` | RVF-234 (K2) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-12 | `utils.ts` | `way` | RVF-252 (N10) | JGQA 問 SW1 | 正式版の前 |
 
 ### 5.17 高速起動 (INV-81。2026-10-26)
 

@@ -15,34 +15,39 @@ export type Part = { path: string; layer: string; source: string };
 
 const INNER = ["Entity", "Use Case"];
 const OUTER = ["Adapter", "Framework"];
+const OUTSIDE = "\u5c64\u306e\u5916";
 // Why: These limits are GRSMD's own (5.16.13); the upstream standards give none.
 const MOST = { lines: 400, methods: 20, fields: 20, exports: 15 };
 
 const baseOf = (path: string) => posix.basename(path, ".ts");
 const wordsOf = (name: string) => name.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+/g) ?? [];
 
-function nodesOf(source: string, isWanted: (node: AstNode) => boolean): AstNode[] {
+function nodesOf(source: string, isWanted: (node: AstNode) => boolean, tree: unknown = parseRuntimeAst(source)): AstNode[] {
   const found: AstNode[] = [];
   const visit = (node: AstNode) => {
     if (isWanted(node)) found.push(node);
     for (const value of Object.values(node)) for (const child of [value].flat()) if (isAstNode(child)) visit(child);
   };
-  visit(parseRuntimeAst(source) as AstNode);
+  visit(tree as AstNode);
   return found;
 }
 
 /** Summary: The function shall return the words of the list that stand in the name of the file or of a class in it. */
 export function wordsNotUsed({ path, source }: Part, words: string[]): string[] {
-  const classes = nodesOf(source, ({ type }) => type === "ClassDeclaration").map((node) => (node as { id?: { name: string } | null }).id?.name ?? "");
-  const used = new Set([baseOf(path), ...classes].flatMap(wordsOf).map((word) => word.toLowerCase()));
-  return words.filter((word) => used.has(word.toLowerCase()));
+  const { values, classes } = exportsOf(source);
+  const named = nodesOf(source, ({ type }) => /^Class/.test(type)).map((node) => (node as { id?: { name: string } | null }).id?.name ?? "");
+  const stemOf = (word: string) => word.toLowerCase().replace(/s$/, "");
+  const used = new Set([baseOf(path), ...named, ...values, ...classes.map(({ name }) => name)].filter((name) => /^[A-Z]/.test(name) || name === baseOf(path)).flatMap(wordsOf).map(stemOf));
+  return words.filter((word) => used.has(stemOf(word)));
 }
 
 /** Summary: The function shall tell whether a file holds only the types of ports, or only the tables of a state machine, as its name says. */
 function isPortsOrTables({ path, source }: Part): boolean {
   if (/Ports\.ts$/.test(path)) return parseRuntimeAst(source).body.length === 0;
   if (!/Transitions\.ts$/.test(path)) return false;
-  const functions = nodesOf(source, ({ type }) => /^(?:FunctionDeclaration|ClassDeclaration)$/.test(type)).map((node) => (node as { id?: { name: string } }).id?.name);
+  type Named = { type: string; id?: { name?: string } | null; init?: { type: string } | null };
+  const isCode = ({ type, init }: Named) => /^(?:Function|Class)Declaration$/.test(type) || (type === "VariableDeclarator" && /Function|Class/.test(init?.type ?? ""));
+  const functions = nodesOf(source, (node) => isCode(node as unknown as Named)).map((node) => (node as unknown as Named).id?.name ?? "default");
   return exportsOf(source).classes.length === 0 && exportsOf(source).values.every((name) => !functions.includes(name));
 }
 
@@ -51,6 +56,14 @@ export function useCaseWithoutVerb(part: Part, verbs: string[]): string[] {
   if (part.layer !== "Use Case" || isPortsOrTables(part)) return [];
   const [first = ""] = wordsOf(baseOf(part.path));
   return verbs.some((verb) => verb.toLowerCase() === first.toLowerCase()) ? [] : [first];
+}
+
+/** Summary: The function shall return what the name of a file of functions alone lacks for its layer: a noun phrase, or in Adapter both the way it works and its part. */
+export function nameShapeGaps({ path, layer, source }: Part, waysOfWork: string[], notNouns: string[]): string[] {
+  if (layer === "Use Case" || ![...INNER, ...OUTER].includes(layer) || exportsOf(source).classes.length > 0) return [];
+  const words = wordsOf(baseOf(path)).map((word) => word.toLowerCase());
+  const gaps = { noun: !notNouns.includes(words[0]), way: layer !== "Adapter" || words.some((word) => waysOfWork.includes(word)), role: layer !== "Adapter" || words.some((word) => !waysOfWork.includes(word)) };
+  return Object.entries(gaps).filter(([, isThere]) => !isThere).map(([gap]) => gap);
 }
 
 /** Summary: The function shall count the lines of a source that hold more than a comment. */
@@ -63,45 +76,57 @@ export function codeLineCount(source: string): number {
 
 /** Summary: The function shall return which sizes of a file are over their limits: its lines, the public methods or the fields of a class, or its exports besides classes and types. */
 export function sizesOverLimit({ source }: Part): string[] {
-  const { values, classes } = exportsOf(source);
-  const members = classes.map(({ node }) => membersOf(node));
+  const { values } = exportsOf(source);
+  const classNodes = nodesOf(source, ({ type }) => /^Class(?:Declaration|Expression)$/.test(type), parseAst(source, { lang: "ts" })); // Why: The tree without types has no field that "declare" stands before.
+  const arrowFields = (node: AstNode) => (node as unknown as { body: { body: { type: string; key: { name?: string }; value?: { type: string } | null }[] } }).body.body.filter(({ type, key, value }) => type === "PropertyDefinition" && /Function/.test(value?.type ?? "") && !(key.name ?? "_").startsWith("_"));
+  const members = classNodes.map((node) => ({ methods: [...membersOf(node).methods, ...arrowFields(node)], fields: membersOf(node).fields }));
+  const objects = nodesOf(source, ({ type }) => type === "ObjectExpression").map((node) => (node as unknown as { properties: { value?: { type: string } }[] }).properties.filter(({ value }) => /Function/.test(value?.type ?? "")).length);
   const most = (counts: number[]) => Math.max(0, ...counts);
-  const sizes = { lines: codeLineCount(source), methods: most(members.map(({ methods }) => methods.length)), fields: most(members.map(({ fields }) => fields.length)), exports: values.length };
+  const sizes = { lines: codeLineCount(source), methods: most([...members.map(({ methods }) => methods.length), ...objects]), fields: most(members.map(({ fields }) => fields.length)), exports: values.length };
   return (Object.keys(MOST) as (keyof typeof MOST)[]).filter((size) => sizes[size] > MOST[size]);
 }
 
 /** Summary: The function shall return the tables of state machines that a file of an outer layer holds: a constant that is named so, or that is made with row() of stateTable.ts; a function that makes rows is none. */
 export function outerStateTables({ layer, source }: Part): string[] {
-  if (!OUTER.includes(layer)) return [];
+  if (![...OUTER, OUTSIDE].includes(layer)) return [];
   const isRow = ({ type, callee }: { type: string; callee?: { name?: string } }) => type === "CallExpression" && callee?.name === "row";
   const constants = nodesOf(source, ({ type }) => type === "VariableDeclarator") as unknown as { id: { name?: string }; init: { type: string } | null; start: number; end: number }[];
   const rows = nodesOf(source, (node) => isRow(node as never)) as unknown as { start: number }[];
   const importsRow = /import \{[^}]*\brow\b[^}]*\} from "[^"]*stateTable\.ts"/.test(source);
   const isTable = ({ id, init, start, end }: (typeof constants)[number]) => !/Function/.test(init?.type ?? "") && (/StateMachine$/.test(id.name ?? "") || (importsRow && rows.some((row) => row.start > start && row.start < end)));
   const tables = constants.filter(isTable);
-  return tables.filter((table) => !tables.some((other) => other !== table && other.start < table.start && other.end >= table.end)).map(({ id }) => id.name ?? "");
+  const names = tables.filter((table) => !tables.some((other) => other !== table && other.start < table.start && other.end >= table.end)).map(({ id }) => id.name ?? "");
+  // Why: A table can stand in a field, in what a function returns, or be made with row() under another name; the import of row() shows each of them.
+  const takesRow = parseRuntimeAst(source).body.some((node) => node.type === "ImportDeclaration" && /stateTable\.ts$/.test(node.source.value) && node.specifiers.some((one) => one.type === "ImportNamespaceSpecifier" || (one.type === "ImportSpecifier" && (one.imported as { name?: string }).name === "row")));
+  return names.length === 0 && takesRow ? ["row"] : names;
 }
 
-const DIALOGS = ["confirm", "alert"];
-const WINDOWS = ["window", "globalThis", "self"];
+const DIALOGS = ["confirm", "alert", "prompt"];
+const WINDOWS = ["window", "globalThis", "self", "top", "parent", "frames", "defaultView", "view"];
 
 /** Summary: The function shall return the dialogs of the browser that a file of an outer layer opens. */
 export function browserDialogs({ layer, source }: Part): string[] {
-  if (!OUTER.includes(layer)) return [];
+  if (![...OUTER, OUTSIDE].includes(layer)) return [];
   const { names, declared } = read(source);
-  const onWindow = nodesOf(source, ({ type }) => type === "MemberExpression").flatMap((node) => {
-    const { object, property } = node as unknown as { object: { name?: string }; property: { name?: string } };
-    return WINDOWS.includes(object.name ?? "") ? [property.name] : [];
-  });
+  type Loose = { type: string; name?: string; value?: unknown; object?: Loose; property?: Loose; id?: Loose; init?: Loose | null; properties?: { key?: Loose }[] };
+  const nameOf = (node?: Loose | null): string => String(node?.property ? nameOf(node.property) : (node?.name ?? node?.value ?? ""));
+  const holders = nodesOf(source, ({ type }) => type === "VariableDeclarator") as unknown as Loose[];
+  const ofWindow = holders.filter(({ init }) => WINDOWS.includes(nameOf(init)));
+  const windows = [...WINDOWS, ...ofWindow.map(({ id }) => id?.name ?? "").filter((name) => name !== "")];
+  const taken = ofWindow.flatMap(({ id }) => (id?.properties ?? []).map(({ key }) => nameOf(key)));
+  const members = (nodesOf(source, ({ type }) => type === "MemberExpression") as unknown as Loose[]).filter(({ object }) => windows.includes(nameOf(object))).map(nameOf);
+  const onWindow = [...taken, ...members];
   return DIALOGS.filter((dialog) => onWindow.includes(dialog) || (names.has(dialog) && !declared.has(dialog)));
 }
 
 /** Summary: The function shall return the use cases that a file of an outer layer makes with new. */
 export function madeUseCases({ path, layer, source }: Part, useCases: string[]): string[] {
   if (!OUTER.includes(layer)) return [];
-  const made = new Set(nodesOf(source, ({ type }) => type === "NewExpression").map((node) => (node as { callee: { name?: string } }).callee.name));
-  const imports = parseRuntimeAst(source).body.filter((node) => node.type === "ImportDeclaration") as unknown as { source: { value: string }; specifiers: { local: { name: string } }[] }[];
-  return imports.filter(({ source: from }) => useCases.includes(posix.join(posix.dirname(path), from.value))).flatMap(({ specifiers }) => specifiers.map(({ local }) => local.name)).filter((name) => made.has(name));
+  // Why: The class of a use case has no other use here than to be made, so an outer layer imports its type only; a function or a constant of a use case has a name of its own.
+  type Loose = { source: { value: string } | null; specifiers?: { type: string; local: { name: string }; imported?: { name?: string } }[] };
+  const from = nodesOf(source, ({ type }) => /^(?:ImportDeclaration|ImportExpression|ExportNamedDeclaration|ExportAllDeclaration)$/.test(type)) as unknown as Loose[];
+  const ofUseCase = from.filter((node) => node.source && useCases.includes(posix.join(posix.dirname(path), String(node.source.value))));
+  return ofUseCase.flatMap(({ specifiers }) => (specifiers ? specifiers.filter(({ type, local, imported }) => /Default|Namespace/.test(type) || imported?.name === "default" || local.name === "default").map(({ local }) => local.name) : ["import()"]));
 }
 
 const FILE_CALLS = ["createWritable", "queryPermission", "requestPermission", "showDirectoryPicker", "showOpenFilePicker", "showSaveFilePicker"];

@@ -266,7 +266,7 @@ Each row has one response. "Before the launcher writes anything" means before th
 | FR-L25 | If the launcher fails to delete the temporary copy at the end, then the launcher shall print the warning of 5.2. | UC-1.OK | — |
 | FR-L13 | If the launcher fails to write the temporary copy or fails to start the browser, then the launcher shall end with exit code 1 and the error of 5.2. | UC-1.OK | — |
 | FR-L14 | The launcher shall carry a comment-based help (`Get-Help Open-Grsmd.ps1 -Full`) with the synopsis, every parameter, examples for a terminal and for a desktop shortcut, the [Save] and Ctrl+V tip (L-1), and the way to run a downloaded script without a change of the execution policy. | UC-1.OK | PL-12 |
-| FR-L37 | When another program or a shortcut runs the launcher with `-Path`, `-GrsmdPath`, `-Browser`, `-KeepSeconds`, or `-NoStart`, the launcher shall give the parameter the meaning of 5.1, also after a later version adds another form of the parameter. | UC-1.OK | Owner ruling JGQA EX2 = a, 2026-12-26: the names and the meanings are a promise to other tools. The promise stands until the owner decides the new form of the external editor (JGQA EX1, a proposal by 2027-01-09); the owner then decides the end of the promise again |
+| FR-L37 | When another program or a shortcut runs the launcher with `-Path`, `-GrsmdPath`, `-Browser`, `-KeepSeconds`, or `-NoStart`, the launcher shall give the parameter the meaning that 5.1 of version 20261226T092000Z states, also after a later version replaces the parameter with another form. | UC-1.OK | Owner ruling JGQA EX2 = a, 2026-12-26: the names and the meanings are a promise to other tools. The promise stands until the owner decides the new form of the external editor (JGQA EX1, EX3-2); the owner then decides the end of the promise again |
 
 **GRSMD (receiver and build). The normative text is main spec INV-104, INV-105 and INV-125; the rows here trace the main spec.**
 
@@ -371,7 +371,7 @@ graph LR
 
 ```text
 launcher/
-  Open-Grsmd.ps1          the launcher (FR-L01 to FR-L36)
+  Open-Grsmd.ps1          the launcher (FR-L01 to FR-L37)
   GRSMD.html              placed by the user (ignored by git)
   grsmd-launcher-personal-help.md   written by the launcher (ignored by git, PL-16 to PL-18)
 %TEMP%\grsmd-launcher\     temporary copies (outside the repository, PL-14)

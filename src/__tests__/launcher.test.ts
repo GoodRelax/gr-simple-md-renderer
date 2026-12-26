@@ -164,12 +164,12 @@ describe("the launcher file (NFR-L02, NFR-L05, FR-L14, FR-L37, spec 4.4)", () =>
 
   // Why: Other tools start the launcher with these parameters, so a new version keeps each of them (a further form may stand beside them).
   it("AT-LAUNCH-59 should keep the name, the type, the range and the default of each parameter that other tools use (FR-L37)", () => {
-    const params = (/^param\(\r?\n([\s\S]*?)\r?\n\)/m.exec(text.toString("ascii"))?.[1] ?? "").replace(/\s+/g, " ");
+    const params = (/^param\(\r?\n([\s\S]*?)\r?\n\)/m.exec(text.toString("ascii"))?.[1] ?? "").trim().replace(/\s+/g, " ").split(/, (?=\[)/);
     const declared = [
-      "[Parameter(Mandatory = $true, Position = 0)] [string]$Path,",
-      "[string]$GrsmdPath,",
-      "[ValidateSet('Default', 'Edge', 'Chrome', 'Firefox')] [string]$Browser = 'Default',",
-      "[ValidateRange(0, 3600)] [int]$KeepSeconds = 30,",
+      "[Parameter(Mandatory = $true, Position = 0)] [string]$Path",
+      "[string]$GrsmdPath",
+      "[ValidateSet('Default', 'Edge', 'Chrome', 'Firefox')] [string]$Browser = 'Default'",
+      "[ValidateRange(0, 3600)] [int]$KeepSeconds = 30",
       "[switch]$NoStart",
     ];
     expect(declared.filter((one) => !params.includes(one))).toEqual([]);

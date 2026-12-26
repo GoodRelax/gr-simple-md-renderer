@@ -3,10 +3,10 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, relative, resolve } from "node:path";
-import { exportsOf, partRows, surfaceOf, withSurfaces } from "../../tools/partSurfaces.mjs";
+import { exportsOf, OUTSIDE, partRows, surfaceOf, withSurfaces } from "../../tools/partSurfaces.mjs";
 import { BEFORE_RELEASE, keptParts, overdueExceptions, ruleExceptions } from "../../tools/ruleExceptions.mjs";
 import { listFiles } from "./helpers/listFiles.ts";
-import { browserDialogs, codeLineCount, fileApiCalls, hostNamesInside, madeUseCases, nothingFromOutside, outerStateTables, sizesOverLimit, useCaseWithoutVerb, wordsNotUsed } from "./helpers/partRules.ts";
+import { browserDialogs, codeLineCount, fileApiCalls, hostNamesInside, madeUseCases, nameShapeGaps, nothingFromOutside, outerStateTables, sizesOverLimit, useCaseWithoutVerb, wordsNotUsed } from "./helpers/partRules.ts";
 import type { Part } from "./helpers/partRules.ts";
 
 // Spec: 5.16.13, AT-ARC.
@@ -20,7 +20,7 @@ const SPEC = textOf("spec/grsmd_gen2_spec_ja.md");
 const LEDGER = textOf("spec/review_findings_ja.md");
 const ROWS = partRows(SPEC);
 const layerOf = new Map(ROWS.map(({ path, layer }) => [path, layer]));
-const PARTS: Part[] = listFiles(jsDir, /\.ts$/).map((file) => {
+const PARTS: Part[] = listFiles(jsDir, /\.[cm]?[jt]sx?$/).map((file) => {
   const path = relative(jsDir, file).replaceAll("\\", "/");
   return { path, layer: layerOf.get(path) ?? "", source: readFileSync(file, "utf8") };
 });
@@ -35,6 +35,11 @@ function wordList(rule: string): string[] {
 }
 const UNUSED_WORDS = wordList("AT-ARC-01");
 const VERBS = wordList("AT-ARC-02");
+const WAYS_OF_WORK = wordList("AT-ARC-12 way");
+const NOT_NOUNS = wordList("AT-ARC-12 noun");
+
+// Why: Each work that ends an exception lowers the number; only a new ruling of the owner may raise it.
+const MOST_EXCEPTIONS = 97;
 
 const linesOf = (rule: string, allowed: readonly { rule: string; path: string; names: string[] }[]) => allowed.filter((row) => row.rule === rule).flatMap(({ path, names }) => names.map((name) => `${path}: ${name}`));
 const allowedBy = (rule: string) => [...linesOf(rule, EXCEPTIONS), ...linesOf(rule, KEPT)].sort();
@@ -211,6 +216,29 @@ describe("AT-ARC the names and the places of the parts (5.16.13)", () => {
     const rows = ruleExceptions(ends.map((end) => `| AT-ARC-04 | \`a.ts\` | \`lines\` | RVF-9 (N1) | JGQA \u554f SW1 | ${end} |`).join("\n"));
     expect(overdueExceptions(rows, "2027-01-31").map(({ end }) => end)).toEqual([BEFORE_RELEASE, "2027-01-30"]);
     expect(textOf("tools/release.mjs")).toMatch(/overdueExceptions\(ruleExceptions\(/);
+  });
+
+  it.each([
+    ["a way of work without a part", part("brotli.ts", "Adapter"), ["role"]],
+    ["a part without a way of work", part("formulaSize.ts", "Adapter"), ["way"]],
+    ["a verb in Adapter", part("lazy/openMermaid.ts", "Adapter"), ["noun"]],
+    ["a verb in Entity", part("clamp.ts", "Entity"), ["noun"]],
+    ["nothing in a way of work and a part", part("katexFonts.ts", "Adapter"), []],
+    ["nothing in a noun phrase", part("lineEndings.ts", "Entity"), []],
+    ["nothing in a file of a class", part("classes/NearView.ts", "Adapter", "export default class NearView {}"), []],
+  ])("AT-ARC-12a should find %s in the name of a file of functions alone", (_name, planted, gaps) => {
+    expect(nameShapeGaps(planted, WAYS_OF_WORK, NOT_NOUNS)).toEqual(gaps);
+  });
+
+  it("AT-ARC-12b should find no name of a file of functions alone that lacks the shape of its layer but the exceptions", () => {
+    expect(found((each) => nameShapeGaps(each, WAYS_OF_WORK, NOT_NOUNS))).toEqual(allowedBy("AT-ARC-12"));
+  });
+
+  it("AT-ARC-13 should keep the exceptions from growing, and allow for good and outside of the layers only what 5.16.13 says", () => {
+    expect(EXCEPTIONS.length).toBeLessThanOrEqual(MOST_EXCEPTIONS);
+    expect(EXCEPTIONS.filter(({ ruling, end }) => ruling !== "JGQA \u554f SW1" || end !== BEFORE_RELEASE)).toEqual([]);
+    expect(KEPT.filter(({ rule }) => !["AT-ARC-05", "AT-ARC-06", "AT-ARC-07", "AT-ARC-09"].includes(rule))).toEqual([]);
+    expect(ROWS.filter(({ path, layer }) => layer === OUTSIDE && path !== "main.ts" && !path.endsWith("Wiring.ts"))).toEqual([]);
   });
 
   it("AT-ARC-11 should read each class of src/js as an export of its file", () => {
