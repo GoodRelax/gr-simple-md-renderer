@@ -50,13 +50,26 @@ export const limitedFont = <F extends { readonly size: number }>(font: F): F => 
 /** Why: A wider line is drawn plain: the time for one dash grows with the width of the line. No dashed line of 5,372 real pictures is wider than 2 px. */
 export const WIDEST_STYLED_LINE_PX = 20;
 
+const PLAIN_SHARE = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%?)$/i;
+
 /**
- * Summary: The function shall return the opacity of an element as one of its line and one of its filling.
+ * Summary: The function shall return an opacity (a number or %) as a number from 0 to 1, or NaN for a text that is neither.
+ * @purity pure
+ */
+function shareOf(opacity: unknown): number {
+  const [, number, unit] = PLAIN_SHARE.exec(String(opacity).trim()) ?? [];
+  return Math.min(1, Math.max(0, Number(number) * (unit ? 0.01 : 1)));
+}
+
+/**
+ * Summary: The function shall return the opacity of an element as one of its line and one of its filling, or no attributes when it cannot read an opacity.
  * Why: The opacity of a whole element takes long to paint when its line is wide; the picture of a line without a filling stays the same.
  * @purity pure
  */
 export function partedOpacity(attrs: Readonly<Record<string, unknown>>): Record<string, unknown> {
-  const [whole, line, filling] = [attrs.opacity, attrs["stroke-opacity"], attrs["fill-opacity"]].map((opacity) => Number(opacity ?? 1));
+  const [whole, line, filling] = [attrs.opacity, attrs["stroke-opacity"], attrs["fill-opacity"]].map((opacity) => shareOf(opacity ?? 1));
+  const isReadable = ![whole, line, filling].some(Number.isNaN);
+  if (!isReadable) return {};
   return { opacity: undefined, "stroke-opacity": whole * line, "fill-opacity": whole * filling };
 }
 

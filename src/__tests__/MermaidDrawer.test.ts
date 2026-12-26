@@ -368,7 +368,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     for (const source of [...slowest, lines(ordinary.repeat(6)), `flowchart LR\n a["${balinese.repeat(50)}"] --> b["${chakma.repeat(20)}"]`, `flowchart LR\n${many(100, (i) => ` a${i}["${balinese.repeat(5)}"]`, "\n")}`]) expect(real.renderSync(source, DRAWING_OPTIONS).svg).toContain("<svg");
   });
 
-  it("AT-MMF-63 (5.28) should write the opacity of a line wider than 20 px as one of its line and one of its filling, and keep that of a thinner one", () => {
+  it("AT-MMF-63 (5.28) should write the opacity of a line wider than 20 px as one of its line and one of its filling, in % and from 0 to 1 too, and keep that of a thinner one and one that it cannot read", () => {
     const { tree } = treeWriter();
     const opacitiesOf = (attrs: Record<string, unknown>) => {
       const node = tree.append(tree.root, "path", attrs as never);
@@ -377,7 +377,14 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     expect(opacitiesOf({ "stroke-width": "20px", opacity: "0.5" })).toEqual(["0.5", undefined, undefined]);
     expect(opacitiesOf({ "stroke-width": "21px", opacity: "0.5" })).toEqual([undefined, "0.5", "0.5"]);
     expect(opacitiesOf({ "stroke-width": "21px", opacity: 0.5, "stroke-opacity": "0.5" })).toEqual([undefined, "0.25", "0.5"]);
+    expect(opacitiesOf({ "stroke-width": "21px", opacity: "50%", "fill-opacity": " .5 " })).toEqual([undefined, "0.5", "0.25"]);
+    expect(opacitiesOf({ "stroke-width": "21px", opacity: "2", "stroke-opacity": "0.3", "fill-opacity": "-1" })).toEqual([undefined, "0.3", "0"]);
+    expect(opacitiesOf({ "stroke-width": "21px", opacity: "half" })).toEqual(["half", undefined, undefined]);
+    expect(opacitiesOf({ "stroke-width": "21px", opacity: "0.5", "fill-opacity": "" })).toEqual(["0.5", undefined, ""]);
     expect(real.renderSync("flowchart LR\n a --> b\n linkStyle 0 stroke-width:21px,opacity:0.5", DRAWING_OPTIONS).svg).toMatch(/<path[^>]* stroke-opacity="0\.5"/);
+    const percent = ["style a stroke-width:21px,opacity:50%", "style a stroke-width:21px,fill-opacity:50%,opacity:0.5", "classDef default stroke-width:21px,opacity:50%", "linkStyle 0 stroke-width:21px,opacity:50%"];
+    for (const style of percent) expect(real.renderSync(`flowchart LR\n a --> b\n ${style}`, DRAWING_OPTIONS).svg).toMatch(/ stroke-opacity="0\.5"/);
+    expect(real.renderSync("stateDiagram-v2\n [*] --> a\n classDef wide stroke-width:21px,opacity:50%\n class a wide", DRAWING_OPTIONS).svg).toMatch(/ stroke-opacity="0\.5"/);
   });
 
   it("AT-MMF-62 (5.28) should keep the mixed colors that mermaid gives the bands of a sankey diagram", () => {
