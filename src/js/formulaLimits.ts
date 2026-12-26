@@ -1,7 +1,7 @@
 // Spec: INV-138, 5.13.5.
-// Summary: The module shall bound what one formula makes: the text that its own commands (\def, \newcommand, \gdef, ...) put in their place, and the elements that the page gets, in all and inside each other.
+// Summary: The module shall bound what one formula makes: the text that its own commands (\def, \newcommand, \gdef, ...) put in their place.
 // Why: KaTeX's own limit (maxExpand, 1000) counts each use of a command as one, whatever it makes, so a formula of 180 characters could hold the page for more than 10 seconds.
-// Why: The bounds grow with the formula and not over the document, because the HTML of a block may depend on its own text only (5.14.3).
+// Why: The bound grows with the formula and not over the document, because the HTML of a block may depend on its own text only (5.14.3).
 
 
 /** Summary: The constant shall be how many pieces the commands of any formula may add (a letter, a brace and a command are one piece each). */

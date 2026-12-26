@@ -1,6 +1,8 @@
 // Spec: INV-109.
 // Summary: The module shall make the words of the save log from values only.
 
+import { PICKER_EXTENSION } from "./fileNames.ts";
+
 // Why: Edge and Opera also carry "Chrome/", and Chrome on iOS carries "Safari/",
 // so the more specific tokens are tried first.
 const BROWSER_TOKENS = ["EdgA", "EdgiOS", "Edg", "OPR", "FxiOS", "Firefox", "CriOS", "Chrome"];
@@ -33,7 +35,7 @@ export function fileTypeOf(typesOrName: { description?: string; accept?: Record<
     return match ? match[1].toLowerCase() : "none";
   }
   const first = Object.values(typesOrName?.[0]?.accept ?? {})[0]?.[0];
-  return typeof first === "string" && /^\.[A-Za-z0-9+]{1,15}$/.test(first) ? first.toLowerCase() : "none";
+  return typeof first === "string" && PICKER_EXTENSION.test(first) ? first.toLowerCase() : "none";
 }
 
 /**

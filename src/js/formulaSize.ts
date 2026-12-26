@@ -1,5 +1,6 @@
 // Spec: INV-138.
-// Summary: The module shall measure the HTML of a formula and compare it with the limits.
+// Summary: The module shall measure the HTML of a formula and compare it with the limits: the elements that the page gets, in all and inside each other.
+// Why: The limits grow with the formula and not over the document, because the HTML of a block may depend on its own text only (5.14.3).
 
 import { countBefore, occurrences } from "./ranges.ts";
 

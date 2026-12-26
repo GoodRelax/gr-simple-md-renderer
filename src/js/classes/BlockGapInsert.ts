@@ -2,26 +2,12 @@ import { CONFIG } from "../config.ts";
 import { firstInOrder } from "../ranges.ts";
 import { nextFrame } from "../utils.ts";
 import { forwardWheel } from "../wheelForwarding.ts";
+import { OPEN_EXCLUDED_SELECTOR } from "../pointerInput.ts";
 import type EventTurn from "./EventTurn.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
 
 // Summary: The constant shall be the room left between the end of the line and a table's tab.
 const TAB_MARGIN_PX = 8;
-
-// Spec: INV-29.
-// Why: These targets keep a press for themselves, so the line is not shown over them.
-const CONTROL_SELECTOR = [
-  "a",
-  "button",
-  "input",
-  "textarea",
-  "select",
-  "summary",
-  "[role=button]",
-  ".external-image-placeholder",
-  ".plantuml-pending",
-  ".diagram-copy-btn",
-].join(", ");
 
 /** Summary: A null afterBlockId shall mean the start of the document, and a null beforeBlockId its end. */
 export type GapTarget = { kind: "gap"; afterBlockId: number | null; beforeBlockId: number | null };
@@ -233,7 +219,7 @@ export default class BlockGapInsert {
   }
 
   /**
-   * Summary: The method shall return true when the topmost element at the point under the line is a control of the preview (CONTROL_SELECTOR, or a table's tab) or is not in the preview at all (the top bar over the preview in a touch layout, the palette).
+   * Summary: The method shall return true when the topmost element at the point under the line is a control of the preview (OPEN_EXCLUDED_SELECTOR, or a table's tab) or is not in the preview at all (the top bar over the preview in a touch layout, the palette).
    * @purity semi-pure-mutable
    */
   _isOverControl(x: number, y: number): boolean {
@@ -242,7 +228,7 @@ export default class BlockGapInsert {
       if (this.isLineNode(el)) continue;
       if (el === this.preview) return false;
       if (!this.preview.contains(el)) return true;
-      return el.closest(CONTROL_SELECTOR) !== null || this.blockLocator.isTableTab(el);
+      return el.closest(OPEN_EXCLUDED_SELECTOR) !== null || this.blockLocator.isTableTab(el);
     }
     return false;
   }

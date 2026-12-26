@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join, relative, resolve } from "node:path";
-import { checkPuritySource } from "./helpers/purityCheck.ts";
+import { checkPuritySource, purePartsOf } from "./helpers/purityCheck.ts";
 import { listFiles } from "./helpers/listFiles.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -28,6 +28,21 @@ const AT_PUR_03_CASES = [
 
 // Why: An old value is "semi-pure-" + "a" or "b" as a whole token (AT-PUR-04).
 const OLD_VALUE = /semi-pure-[ab](?![a-z-])/;
+
+// Spec: AT-PUR-05.
+// Why: The ledger tells for each of these why it stays (RVF-87, RVF-88).
+const PURE_NEIGHBORS = {
+  "brotli.ts": ["brotliDecode"],
+  "classes/BlockEditController.ts": ["BlockEditController._createGuardEvaluator", "moveCellTransition"],
+  "classes/KeyboardShortcuts.ts": ["KeyboardShortcuts._changePress"],
+  "formulaLimits.ts": ["limitedMacros"],
+  "formulaPath.ts": ["readPath"],
+  "glyphFont.ts": ["readCharacters", "readDirectory", "readGlyphs", "readOutlines"],
+  "lazy/diagramMath.ts": ["DiagramMath.plugin", "boxOfShapes", "fragmentsOf"],
+};
+
+// Summary: The text shall be a non-pure function that stands beside the others.
+const NON_PURE = "/** @purity non-pure */\nfunction z() {}";
 
 /** Summary: The function shall list the paths git tracks, relative to the repository root, with "/" separators. */
 function listTracked() {
@@ -125,6 +140,45 @@ describe("@purity tags (CON-15, R7 `@purity` Tag, spec 5.16.2)", () => {
   it.each(AT_PUR_03_CASES)("AT-PUR-03 should compare the value as a whole token: %s -> %s", (value, ok) => {
     const r = checkPuritySource(`/** @purity ${value} */\nfunction f() {}`);
     expect(r.violations.length === 0).toBe(ok);
+  });
+
+  it("AT-PUR-05a should find no pure part beside a non-pure one in src/js but the small arrows and the parts of the table (5.16.2)", () => {
+    const all = listFiles(srcJs, /\.ts$/).flatMap((path) => {
+      const file = relative(srcJs, path).replace(/\\/g, "/");
+      return purePartsOf(readFileSync(path, "utf8").replace(/\r\n/g, "\n")).map((part) => ({ ...part, file }));
+    });
+    const [arrows, others] = [true, false].map((isSmall) => all.filter((part) => part.isBesideNonPure && part.isSmallArrow === isSmall));
+    const files = [...new Set(others.map(({ file }) => file))];
+    expect(Object.fromEntries(files.map((file) => [file, others.filter((part) => part.file === file).map(({ name }) => name).sort()]))).toEqual(PURE_NEIGHBORS);
+    console.log(`small_pure_arrows=${arrows.length} files=${new Set(arrows.map(({ file }) => file)).size}`);
+    expect(arrows.filter((arrow) => all.some((part) => part !== arrow && part.code === arrow.code)).map(({ file, name }) => `${file} ${name}`)).toEqual([]);
+  });
+
+  it.each([
+    ["nothing non-pure", "/** @purity pure */\nfunction a() {}\nconst b = () => 1;", []],
+    ["a function", `/** @purity pure */\nexport function a() {}\n${NON_PURE}`, [["a", false]]],
+    ["a small arrow", `const a = () => 1;\n${NON_PURE}`, [["a", true]]],
+    ["an arrow with a type", `const a = ((n) => n) as unknown as (n: number) => number;\n${NON_PURE}`, [["a", true]]],
+    ["an exported arrow", `export const a = () => 1;\n${NON_PURE}`, [["a", false]]],
+    ["an arrow in an export list", `const a = () => 1;\nexport { a };\n${NON_PURE}`, [["a", false]]],
+    ["an arrow that is the default export by its name", `const a = () => 1;\nexport default a;\n${NON_PURE}`, [["a", false]]],
+    ["an arrow that is the default export", `export default () => 1;\n${NON_PURE}`, [["default", false]]],
+    ["a long arrow", `/** @purity pure */\nconst a = () => {\n  1;\n  2;\n  3;\n  return 4;\n};\n${NON_PURE}`, [["a", false]]],
+    ["the functions of a table", `const T = Object.freeze({ a: () => 1, /** @purity pure */\nb() { return 1; }, /** @purity non-pure */\nc() {} });`, [["T.a", true], ["T.b", false]]],
+    ["the functions of an exported table", `export const T = [() => 1];\n${NON_PURE}`, [["T.0", false]]],
+    ["a non-pure function in a table", "const a = () => 1;\nconst T = {\n  /** @purity non-pure */\n  z: () => {},\n};", [["a", true]]],
+    ["a method of a class with a non-pure method", "class A {\n  /** @purity pure */\n  a() {}\n  /** @purity non-pure */\n  z() {}\n}", [["A.a", false]]],
+    ["a method of a class with a non-pure constructor", "class A {\n  /** @purity non-pure */\n  constructor() {}\n  /** @purity pure */\n  a() {}\n}", [["A.a", false]]],
+    ["a function in a static field", "class A {\n  static a = () => 1;\n  /** @purity non-pure */\n  z() {}\n}", [["A.a", false]]],
+    ["a method of a class with nothing non-pure", `class A {\n  /** @purity pure */\n  a() {}\n}\n${NON_PURE}`, []],
+  ])("AT-PUR-05b should find what stands beside a non-pure part: %s", (_name, src, found) => {
+    const parts = purePartsOf(src).filter((part) => part.isBesideNonPure);
+    expect(parts.map(({ name, isSmallArrow }) => [name, isSmallArrow])).toEqual(found);
+  });
+
+  it("AT-PUR-05c should give a function and an arrow with the same work the same code", () => {
+    const [a, b, c] = purePartsOf("/** @purity pure */\nfunction a(n: number) {\n  return n + 1;\n}\nconst b = (n: number) => n + 1;\nconst c = (n: number) => n + 2;");
+    expect([a.code === b.code, a.code === c.code]).toEqual([true, false]);
   });
 
   it("AT-PUR-04a should find no old purity value in any tracked text file", () => {

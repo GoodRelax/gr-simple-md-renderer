@@ -1,5 +1,5 @@
 // Spec: 5.28.6.
-// Summary: The module shall make outlines of lines and curves, and read those that KaTeX writes for its stretched parts (roots, braces, arrows).
+// Summary: The module shall read the outlines that KaTeX writes for its stretched parts (roots, braces, arrows).
 
 import { indexRange } from "./ranges.ts";
 import type { Step } from "./outlineShapes.ts";
