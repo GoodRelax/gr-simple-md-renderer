@@ -125,7 +125,7 @@ function blockOf(copyText: string) {
   return [Buffer.from(m[1], "base64").toString("utf8"), Buffer.from(m[5], "base64"), Buffer.from(m[2], "base64").toString("utf8"), m[4] === undefined ? null : Buffer.from(m[4], "base64").toString("utf8"), Number(m[3])] as const;
 }
 
-describe("the launcher file (NFR-L02, NFR-L05, FR-L14, spec 4.4)", () => {
+describe("the launcher file (NFR-L02, NFR-L05, FR-L14, FR-L37, spec 4.4)", () => {
   const text = readFileSync(SCRIPT);
 
   it("AT-LAUNCH-01 should be ASCII only", () => {
@@ -160,6 +160,19 @@ describe("the launcher file (NFR-L02, NFR-L05, FR-L14, spec 4.4)", () => {
     expect(source).toContain(`$LaunchSlot = '${LAUNCH_SLOT}'`);
     expect(source).toContain(`$LaunchBlockId = '${LAUNCH_BLOCK_ID}'`);
     expect(source).toContain(`$MaxBytes = ${CONFIG.fileDrop.maxBytes}`);
+  });
+
+  // Why: Other tools start the launcher with these parameters, so a new version keeps each of them (a further form may stand beside them).
+  it("AT-LAUNCH-59 should keep the name, the type, the range and the default of each parameter that other tools use (FR-L37)", () => {
+    const params = (/^param\(\r?\n([\s\S]*?)\r?\n\)/m.exec(text.toString("ascii"))?.[1] ?? "").replace(/\s+/g, " ");
+    const declared = [
+      "[Parameter(Mandatory = $true, Position = 0)] [string]$Path,",
+      "[string]$GrsmdPath,",
+      "[ValidateSet('Default', 'Edge', 'Chrome', 'Firefox')] [string]$Browser = 'Default',",
+      "[ValidateRange(0, 3600)] [int]$KeepSeconds = 30,",
+      "[switch]$NoStart",
+    ];
+    expect(declared.filter((one) => !params.includes(one))).toEqual([]);
   });
 
   it("AT-LAUNCH-35 should write the copy prefix once, with the name pattern of the sweep made from it (R2 DRY, review 2 N5)", () => {
