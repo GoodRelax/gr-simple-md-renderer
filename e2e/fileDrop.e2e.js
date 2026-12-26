@@ -99,6 +99,8 @@ for (const [what, file, open] of [
     });
     await page.goto("/");
     await dropFile(page, file);
+    // Why: An edit that is asked for while the file is still read starts an empty document, and the file is dropped for it (INV-21 (16-a)).
+    await expect(page.locator("#preview")).toContainText("SECRET");
     await page.locator("#editBtn").click();
     await open(page);
     await page.keyboard.type("SECRET typed");

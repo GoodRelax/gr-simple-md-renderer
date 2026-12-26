@@ -1,4 +1,25 @@
+import { setTimeout as pause } from "node:timers/promises";
 import { test as base, expect } from "@playwright/test";
+
+const FRAME_CHECK_MS = 4000;
+const FRAME_LIMIT_MS = 2000;
+
+/**
+ * Summary: The function shall tell whether the page gets the next frame within FRAME_LIMIT_MS, or give null when the page tells nothing (its scripts do not run, a dialog stands, or it is gone).
+ * @param {import("@playwright/test").Page} page
+ * @returns {Promise<boolean | null>}
+ */
+function getsFrame(page) {
+  const told = page.evaluate(
+    (limit) =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => resolve(true));
+        setTimeout(() => resolve(false), limit);
+      }),
+    FRAME_LIMIT_MS,
+  );
+  return Promise.race([told.catch(() => null), pause(FRAME_LIMIT_MS * 2, null, { ref: false })]);
+}
 
 /**
  * Why: Both guards are automatic: they run for every test, named in its arguments or not, and stand before any beforeEach hook.
@@ -8,6 +29,8 @@ import { test as base, expect } from "@playwright/test";
  * Why: A test that causes an error lists the patterns of its texts, as in test.use({ allowPageProblems: { texts: [/^console\.error: Saving document \d+ failed:/] } }), so that any other error still fails it.
  * Why: A test that checks the guard of the requests itself opts out with test.use({ allowExternalRequests: true }) and checks the list on its own.
  */
+// Why: On a busy machine Playwright's WebKit on Windows can stop the frames of a page while its timers go on, for 13 s and more, and a click then waits for "stable" until the test ends. A page without any script of the app does so too (measured 2026-12-26: RVF-228).
+// Why: framesWatched starts nothing again and forgives nothing. It notes in the report that the frames stopped while the page's scripts ran, so that such a failure can be told from a page that the app holds up, which gets no note.
 export const test = base.extend({
   allowExternalRequests: [false, { option: true }],
   // Why: Playwright takes an option that is a list of two for a value with its settings, so the list stands in an object.
@@ -36,6 +59,25 @@ export const test = base.extend({
       });
       await use(blocked);
       if (!allowExternalRequests) expect(blocked, "requests to external hosts").toEqual([]);
+    },
+    { auto: true },
+  ],
+
+  framesWatched: [
+    async ({ context, browserName }, use, testInfo) => {
+      if (browserName !== "webkit") return use();
+      let isOver = false;
+      const watch = async (page) => {
+        while (!isOver && !page.isClosed()) {
+          await pause(FRAME_CHECK_MS, null, { ref: false });
+          if (isOver || (await getsFrame(page)) !== false || isOver) continue;
+          testInfo.annotations.push({ type: "frames stopped", description: `WebKit gave the page no frame for ${FRAME_LIMIT_MS} ms while its timers ran` });
+          console.log(`webkit frames stopped while the page's timers ran: ${testInfo.title}`);
+        }
+      };
+      context.on("page", (page) => void watch(page));
+      await use();
+      isOver = true;
     },
     { auto: true },
   ],

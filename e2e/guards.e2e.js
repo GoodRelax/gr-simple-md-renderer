@@ -84,3 +84,15 @@ test.describe("guard check: a problem that the list does not hold", () => {
     await expect.poll(() => pageProblems).toContain("console.error: e2e-console-check");
   });
 });
+
+for (const [what, isStopped] of [["note a page of WebKit whose frames stopped while its timers run", true], ["note no page whose frames come", false]]) {
+  test(`PRT-R01 should ${what} (framesWatched)`, async ({ page, browserName }, testInfo) => {
+    test.skip(browserName !== "webkit", "only WebKit stops the frames of a page");
+    if (isStopped) await page.addInitScript(() => (window.requestAnimationFrame = () => 0)); // Why: Nothing makes the browser itself stop them at will.
+    await page.goto("/");
+    const notes = () => testInfo.annotations.filter(({ type }) => type === "frames stopped").length;
+    if (isStopped) return expect.poll(notes, { timeout: 20000 }).toBeGreaterThan(0);
+    await page.waitForTimeout(9000); // Why: Nothing tells that the page was looked at and got no note.
+    expect(notes()).toBe(0);
+  });
+}

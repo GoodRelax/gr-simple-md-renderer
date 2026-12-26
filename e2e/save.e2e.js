@@ -397,6 +397,8 @@ test("INV-58 should do nothing at the second key of Save as in the initial state
 test("INV-58, INV-14 (2) should take a letter typed with AltGr into the open block, and save nothing", async ({ page, browserName }) => {
   await openAs(page, "Win32");
   await dropFile(page, NOTE);
+  // Why: An edit that is asked for while the file is still read starts an empty document, and the file is dropped for it (INV-21 (16-a)).
+  await expect(page.locator("#preview p")).toHaveText("Body line.");
   await page.keyboard.press("e");
   await page.locator("#preview p").click();
   const editor = page.locator("textarea.md-block-editor");

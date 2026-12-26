@@ -93,6 +93,14 @@ hold only what the test allows (nothing by default).
 - `pageProblems`: console errors, uncaught errors and CSP violations of every page of the
   test's context (a second tab and a popup too). The page CSP stays on (`bypassCSP: false`).
 
+A third automatic fixture, `framesWatched`, works in WebKit only and changes nothing. On a busy
+machine Playwright's WebKit on Windows can stop the frames of a page while its timers go on, and
+a click then waits for "visible, enabled and stable" until the test ends. This happens also on a
+page without any script of the app, and no way to prevent it is known (RVF-228). Every 4 s the
+fixture asks the page for a frame; when none comes in 2 s and the page's timers run, it notes
+that in the report (the annotation `frames stopped`) and on the console. The test still fails, and
+nothing runs it again (`retries: 0`). A page that the app itself holds up gets no such note.
+
 A test that causes an error lists the patterns of the texts it expects, for example
 `test.use({ allowPageProblems: { texts: [/^console\.error: Mermaid drawing of diagram .* failed: \w+$/] } })`.
 Any other error still fails the test. Keep each pattern as narrow as the text allows, and never

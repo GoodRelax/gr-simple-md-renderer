@@ -423,6 +423,7 @@ for (const editsFirst of [true, false])
 
 test("INV-88, INV-80 (5) should keep the view, and put the caret where the match was, at All in the code editor with a match in the middle as the current one", async ({ page }) => {
   await dropFile(page, { name: "a.py", text: Array.from({ length: 200 }, (_, i) => `cat${i} = "cat"`).join("\n") });
+  await expect(page.locator("#codeViewBody")).toContainText("cat199"); // Why: An edit that is asked for while the file is still read starts an empty document (INV-21 (16-a)).
   await page.locator("#editBtn").click();
   await page.locator("#findBtn").click();
   const input = page.locator("#findInput");
@@ -442,6 +443,7 @@ test("INV-88, INV-80 (5) should keep the view, and put the caret where the match
 
 test("INV-80 (5), INV-88 (7) should select the next match at Down, and put the caret where the match was at All, for a press with the mouse right after a click into the text of the code editor", async ({ page }) => {
   await dropFile(page, { name: "a.py", text: Array.from({ length: 200 }, (_, i) => `cat${i} = "cat"`).join("\n") });
+  await expect(page.locator("#codeViewBody")).toContainText("cat199"); // Why: An edit that is asked for while the file is still read starts an empty document (INV-21 (16-a)).
   await page.locator("#editBtn").click();
   await page.keyboard.press("ControlOrMeta+f");
   await page.keyboard.type("cat");

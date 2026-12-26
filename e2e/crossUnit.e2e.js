@@ -108,11 +108,23 @@ test("PRT-U20, INV-46 should not scroll the preview at a move without a button a
 });
 
 test("PRT-U10, PRT-M04 should not style a document's own app classes, show a pointer on the band, and draw math at 1.5 times the text (N2, N3, M04)", async ({ page }) => {
-  await openEditMode(page, ['Text <span class="grsmd-table-tab">mine</span> and <span class="md-block-hidden">also mine</span>.', "", "<!-- note -->", "", "Math $x^2$ here.", ""].join("\n"));
-  await page.locator("#editBtn").click(); // Why: Edit mode shows the bands of hidden blocks, so the document's own classes are looked at outside it.
-  await expect(page.locator("#preview p", { hasText: "Text" })).toHaveText("Text mine and also mine.");
-  await expect(page.locator("#preview p .grsmd-table-tab")).toBeVisible();
-  await expect(page.locator("#preview p .md-block-hidden")).toBeVisible();
+  await openEditMode(page, ['Text <span class="grsmd-table-tab">mine</span> and <span class="md-block-hidden">also mine</span> and <span>plain</span>.', "", "<!-- note -->", "", "Math $x^2$ here.", ""].join("\n"));
+  const spans = page.locator("#preview p", { hasText: "Text" }).locator("span");
+  const looks = () => spans.evaluateAll((elements) => elements.map((element) => [...getComputedStyle(element)].filter((name) => !/^(?:width|inline-size|perspective-origin|transform-origin)$/.test(name)).map((name) => `${name}: ${getComputedStyle(element).getPropertyValue(name)}`)));
+  /** Summary: The function shall expect that each text of the document is seen, and that the two with a class of the app look as the plain one. */
+  const expectPlainLook = async () => {
+    await expect(spans).toHaveText(["mine", "also mine", "plain"]);
+    for (const span of await spans.all()) await expect(span).toBeVisible();
+    const [first, second, plain] = await looks();
+    expect(plain).toContain("display: inline");
+    expect(first).toEqual(plain);
+    expect(second).toEqual(plain);
+  };
+  // Why: The rules of the tab and of the band differ between edit mode and outside it, so the texts are looked at in both.
+  await expectPlainLook();
+  await page.locator("#editBtn").click();
+  await expect(page.locator("#paletteSave")).toBeHidden();
+  await expectPlainLook();
   await page.locator("#editBtn").click(); // Why: The band is shown in edit mode only.
   const band = page.locator("#preview > .md-block-hidden");
   await band.hover();
