@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { codeViewOf } from "./codeViewOf.ts";
 import { leaveCode } from "./codeDocuments.ts";
 import { fakeDrawer } from "./fakeDrawer.ts";
 import type { Mock } from "vitest";
@@ -21,6 +22,7 @@ import LocalFileAccess from "../../js/classes/LocalFileAccess.ts";
 import UIController from "../../js/classes/UIController.ts";
 import DocumentIndex from "../../js/classes/DocumentIndex.ts";
 import DocumentFind from "../../js/classes/DocumentFind.ts";
+import MatchHighlight from "../../js/classes/MatchHighlight.ts";
 import SpellPanel from "../../js/classes/SpellPanel.ts";
 import CodeEditController from "../../js/classes/CodeEditController.ts";
 import RunOneSave from "../../js/classes/RunOneSave.ts";
@@ -203,7 +205,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     panel.hidden = true;
     column.append(panel);
     elements._bar.prepend(button);
-    documentIndex = new DocumentIndex({ button, panel, column, preview }, scrollMemento, { emptyText: "none" });
+    documentIndex = new DocumentIndex({ button, panel, column, preview }, scrollMemento, { emptyText: "none" }, () => codeViewOf(preview).codeLineElements());
   }
   const commandsBtn = make("button", "commandsBtn");
   const commandsBox = make("div", "codeCommandPalette");
@@ -229,7 +231,6 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
       button,
       column,
       panel,
-      preview,
       input: find("findInput"),
       matchCase: find("findCase"),
       regex: find("findRegex"),
@@ -265,14 +266,18 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
         ...(documentIndex ? { documentIndex } : {}),
         ...(searchEl
           ? {
-              createFind: (host: ConstructorParameters<typeof DocumentFind>[3]) =>
+              createFind: (host: ConstructorParameters<typeof DocumentFind>[4]) =>
                 new DocumentFind(
                   searchEl as FindElements,
                   scrollMemento,
-                  {
+                  new MatchHighlight(scrollMemento, {
                     getModel: () => drawing.body.getModel(),
-                    getBody: () => drawing.body.getBody(),
                     blockElement: (id) => markdownRenderer.getBlockElement(id),
+                    codeLineElements: () => codeViewOf(preview).codeLineElements(),
+                  }),
+                  {
+                    getBody: () => drawing.body.getBody(),
+                    shownCode: () => codeViewOf(preview).shownText(),
                     replaceBody: (body, offset, newOffset) => drawing.editing.replaceBody(body, offset, newOffset),
                     offsetsToHold: (offset) => drawing.place.offsetsToHold(offset),
                   },

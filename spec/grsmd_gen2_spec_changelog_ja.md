@@ -528,3 +528,5 @@
 **改訂:** 2026-12-26 — **描いた文字の範囲を探して見せる関数を、`domTextRanges.ts` に 1 つだけ置く (3.1・3.2・5.22.1。オーナーの裁定 JGQA 問 SW1 = b、指摘の台帳の RVF-247)。** `SpellPanel` は、隣の画面の部品 `DocumentFind` の関数を import し、行く先の高さの値を写して持っていた。2 つの部品は、同じ Adapter の関数を使う。画面の動きは変えていない。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-26 — **裏の仕事のポート `BackgroundWorkPort` を足し、コードビューの行と文字を `SourceFileRenderer` が答える (3.2・5.16.7・付録 B.1。オーナーの裁定 JGQA 問 SW1 = b、指摘の台帳の RVF-247)。** 答えの型 `WorkOutcome` (前の名は `Outcome`) は、Use Case のファイル `backgroundWorkPorts.ts` が持つ。色付けは、`BackgroundTask` の代わりにポートを受ける。`codeLineElements()` と `shownText()` は、検索が使う。画面の動きは変えていない。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-26 — **検索の一致を画面に見せる事を `MatchHighlight` に分ける (3.1・3.2・5.22.1。オーナーの裁定 JGQA 問 SW1 = b、指摘の台帳の RVF-247)。** 枠・色・スクロールは `MatchHighlight` が受け持つ。`DocumentFind` は、描いた物の形 (表の行、コードビューの行の並び、編集欄の塊) を知らない。`DocumentFind`・`MatchHighlight`・`DocumentIndex` は、コードビューの行と文字を `SourceFileRenderer` に聞く。画面の動きは変えていない。依存の追加はない (付録A 不変)。

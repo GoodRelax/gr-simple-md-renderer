@@ -11,9 +11,11 @@ import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import DocumentFind, { TYPING_PAUSE_MS, REGEX_TYPING_PAUSE_MS } from "../js/classes/DocumentFind.ts";
+import MatchHighlight from "../js/classes/MatchHighlight.ts";
 import { CONFIG } from "../js/config.ts";
 import { revealSideways } from "../js/domTextRanges.ts";
 import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
+import { codeViewOf } from "./helpers/codeViewOf.ts";
 import { fakeBackground, refusedBackground } from "./helpers/fakeWorker.ts";
 import type BackgroundTask from "../js/classes/BackgroundTask.ts";
 import type { Mock } from "vitest";
@@ -32,7 +34,7 @@ let renderer: MarkdownRenderer;
 let lexer: (src: string) => TokensList;
 let model: MarkdownBlockModel;
 let search: DocumentFind;
-let els: { button: HTMLElement; column: HTMLElement; panel: HTMLElement; preview: HTMLDivElement; input: HTMLElement; matchCase: HTMLElement; regex: HTMLElement; count: HTMLElement; prev: HTMLElement; next: HTMLElement; close: HTMLElement; replaceRow: HTMLElement; replaceInput: HTMLElement; replaceOne: HTMLElement; replaceAll: HTMLElement };
+let els: { button: HTMLElement; column: HTMLElement; panel: HTMLElement; input: HTMLElement; matchCase: HTMLElement; regex: HTMLElement; count: HTMLElement; prev: HTMLElement; next: HTMLElement; close: HTMLElement; replaceRow: HTMLElement; replaceInput: HTMLElement; replaceOne: HTMLElement; replaceAll: HTMLElement };
 let host: { turn: EventTurn; beforeReplace: Mock<(then: () => void) => boolean>; toast: Mock };
 let replaced: { body: string; offset: number; newOffset: number }[];
 let memento: ScrollMemento;
@@ -56,7 +58,6 @@ function setup(regexTask: BackgroundTask = fakeBackground().task) {
     button: make("button", "findBtn"),
     column: make("div", "sidePanels"),
     panel: make("div", "findPanel"),
-    preview,
     input: make("input", "findInput"),
     matchCase: make("button", "findCase"),
     regex: make("button", "findRegex"),
@@ -80,9 +81,8 @@ function setup(regexTask: BackgroundTask = fakeBackground().task) {
   replaced = [];
   host = { turn: new EventTurn(), beforeReplace: vi.fn((then: () => void) => (then(), true)), toast: vi.fn() };
   const documents = {
-    getModel: () => model,
     getBody: () => model?.toBody() ?? "",
-    blockElement: (id: number) => renderer.getBlockElement(id),
+    shownCode: () => codeViewOf(preview).shownText(),
     offsetsToHold: vi.fn((offset: number) => [offset]),
     replaceBody: vi.fn((body, offset, newOffset) => {
       replaced.push({ body, offset, newOffset });
@@ -92,7 +92,12 @@ function setup(regexTask: BackgroundTask = fakeBackground().task) {
     }),
   };
   memento = new ScrollMemento(preview);
-  search = new DocumentFind(els as unknown as ConstructorParameters<typeof DocumentFind>[0], memento, documents, host, M, regexTask);
+  const matchHighlight = new MatchHighlight(memento, {
+    getModel: () => model,
+    blockElement: (id) => renderer.getBlockElement(id),
+    codeLineElements: () => codeViewOf(preview).codeLineElements(),
+  });
+  search = new DocumentFind(els as unknown as ConstructorParameters<typeof DocumentFind>[0], memento, matchHighlight, documents, host, M, regexTask);
   search.documents = documents;
 }
 

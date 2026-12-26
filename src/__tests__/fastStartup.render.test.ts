@@ -369,7 +369,7 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
     column.append(panel);
     document.body.append(column);
     const button = document.createElement("button");
-    const index = new DocumentIndex({ button, panel, column, preview }, scrollManager, { emptyText: "none" });
+    const index = new DocumentIndex({ button, panel, column, preview }, scrollManager, { emptyText: "none" }, () => []);
     drawing.rendering.state.setMarkdownText("# Fast $a+b$\n\nText.\n");
     await drawing.rendering.renderAll();
     index.setAvailable(true);

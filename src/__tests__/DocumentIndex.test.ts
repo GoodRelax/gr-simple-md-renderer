@@ -9,6 +9,7 @@ import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import DocumentIndex from "../js/classes/DocumentIndex.ts";
 import { CONFIG } from "../js/config.ts";
+import { codeViewOf } from "./helpers/codeViewOf.ts";
 import type { TokensList } from "marked";
 
 // Spec: INV-77.
@@ -37,7 +38,7 @@ function setup() {
   document.body.prepend(els.button);
   document.body.append(els.column);
   memento = new ScrollMemento(preview);
-  index = new DocumentIndex(els as unknown as ConstructorParameters<typeof DocumentIndex>[0], memento, { emptyText: EMPTY });
+  index = new DocumentIndex(els as unknown as ConstructorParameters<typeof DocumentIndex>[0], memento, { emptyText: EMPTY }, () => codeViewOf(preview).codeLineElements());
 }
 
 function render(body: string) {
@@ -239,7 +240,7 @@ describe("DocumentIndex code outline (INV-91)", () => {
   }
 
   it("AT-IDX-11 should list a code outline as h1 / h2 entries, show the code empty text for none and the headings again for null", () => {
-    index = new DocumentIndex(els as unknown as ConstructorParameters<typeof DocumentIndex>[0], memento, { emptyText: EMPTY, emptyCodeText: CONFIG.messages.index.emptyCode });
+    index = new DocumentIndex(els as unknown as ConstructorParameters<typeof DocumentIndex>[0], memento, { emptyText: EMPTY, emptyCodeText: CONFIG.messages.index.emptyCode }, () => []);
     const outline = { entries: vi.fn(() => OUTLINE), place: () => null };
     index.setCodeOutline(outline);
     index.show();

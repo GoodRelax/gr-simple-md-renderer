@@ -4,7 +4,7 @@ import CaretGapMeter from "../js/classes/CaretGapMeter.ts";
 import LongLineSyntaxColors from "../js/classes/LongLineSyntaxColors.ts";
 import { charSpacingPx } from "../js/longLineTokens.ts";
 import CodeEditHistory from "../js/classes/CodeEditHistory.ts";
-import { FIND_HIGHLIGHTS } from "../js/classes/DocumentFind.ts";
+import { FIND_HIGHLIGHTS } from "../js/classes/MatchHighlight.ts";
 import { CONFIG } from "../js/config.ts";
 import { escapeHtml } from "../js/textTransforms.ts";
 import { keydown } from "./helpers/editDom.ts";

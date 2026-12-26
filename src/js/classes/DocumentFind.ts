@@ -3,13 +3,12 @@
 // Summary: In the Markdown view the search shall look through the document's source (the model's body) and in the code view through the file's text, and it replaces in the edit modes only.
 
 import { placeSidePanels } from "../sidePanels.ts";
-import { countBefore, lineStartIn } from "../ranges.ts";
-import { searchPattern, findMatches, countMatches, countOccurrences, replaceOne, replaceAll, isSameSearch } from "../textSearch.ts";
+import { searchPattern, findMatches, replaceOne, replaceAll, isSameSearch } from "../textSearch.ts";
 import { nextFrame, cancelFrame } from "../utils.ts";
-import { revealRoomPx, revealSideways, textRanges } from "../domTextRanges.ts";
 import type EventTurn from "./EventTurn.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
-import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
+import type MatchHighlight from "./MatchHighlight.ts";
+import type { MarkedEditor, MatchPlace } from "./MatchHighlight.ts";
 import { CONFIG } from "../config.ts";
 import type BackgroundTask from "./BackgroundTask.ts";
 import type { WorkOutcome } from "../backgroundWorkPorts.ts";
@@ -21,7 +20,6 @@ type FindElements = {
   button: HTMLButtonElement;
   column: HTMLElement;
   panel: HTMLElement;
-  preview: HTMLElement;
   input: HTMLInputElement;
   matchCase: HTMLElement;
   regex: HTMLElement;
@@ -35,9 +33,9 @@ type FindElements = {
   replaceAll: HTMLButtonElement;
 };
 type FindDocuments = {
-  getModel: () => MarkdownBlockModel | null;
   getBody: () => string;
-  blockElement: (blockId: number) => HTMLElement | null;
+  /** Spec: INV-80 (1). */
+  shownCode: () => string;
   replaceBody: (text: string, offset: number, newOffset?: number) => Promise<void>;
   /** Spec: INV-46 (20). */
   offsetsToHold: (offset: number) => number[];
@@ -45,11 +43,8 @@ type FindDocuments = {
   drawDiagramsIn?: (element: Element) => Promise<boolean>;
 };
 type FindHost = { turn: EventTurn; beforeReplace: (then: () => void, failed?: () => void) => boolean; toast: (message: string) => void };
-type FindCodeEditor = {
+type FindCodeEditor = MarkedEditor & {
   text: () => string;
-  select: (start: number, end: number) => void;
-  rangeOf: (start: number, end: number) => Range | null;
-  placeOf: (offset: number) => { element: HTMLElement; offset: number } | null;
   setText: (text: string, selStart: number, selEnd: number) => void;
 };
 type ReplacePress = FindConditions & { template: string; editor: FindCodeEditor | null };
@@ -58,14 +53,6 @@ type FindProblem = "invalid" | "tooSlow" | "unavailable";
 
 /** Summary: The constant shall hold the most matches counted and visited, while Replace all replaces every one. */
 const MAX_MATCHES = 10000;
-/** Summary: The constants shall name the CSS highlights (style.css ::highlight) of the other places and of the current one. */
-const HIGHLIGHT = "grsmd-find";
-const HIGHLIGHT_CURRENT = "grsmd-find-current";
-/**
- * Spec: INV-86 (b).
- * Summary: The constant shall hold the highlight names that the code editor takes away from text it writes into.
- */
-export const FIND_HIGHLIGHTS = Object.freeze([HIGHLIGHT, HIGHLIGHT_CURRENT]);
 /** Why: Typing moves the view to the first match when it stops for this long (G10: a key costs little). */
 export const TYPING_PAUSE_MS = 150;
 /** Why: A regular expression is searched when typing stops for this long (owner ruling S13). */
@@ -74,6 +61,7 @@ export const REGEX_TYPING_PAUSE_MS = 300;
 export default class DocumentFind {
   declare el: FindElements;
   declare scrollMemento: ScrollMemento;
+  declare matchHighlight: MatchHighlight;
   declare documents: FindDocuments;
   declare host: FindHost;
   declare messages: typeof CONFIG.messages.find;
@@ -87,7 +75,6 @@ export default class DocumentFind {
   declare _text: string;
   declare _matches: TextMatch[];
   declare _current: number;
-  declare _hit: HTMLElement | null;
   declare _typingTimer: number;
   declare _pendingSteps: number;
   declare _stepsWhileSearching: number;
@@ -96,12 +83,13 @@ export default class DocumentFind {
   declare _onResize: () => void;
 
   /**
-   * @param elements - button, column, panel, preview, input,
+   * @param elements - button, column, panel, input,
    *   matchCase, regex, count, prev, next, close, replaceRow, replaceInput,
    *   replaceOne, replaceAll
-   * @param scrollMemento - where the view is and how it scrolls
-   * @param documents - getModel() (MarkdownBlockModel|null), getBody(),
-   *   blockElement(blockId), replaceBody(text, offset, newOffset) -> Promise, offsetsToHold(offset)
+   * @param scrollMemento - where the view is
+   * @param matchHighlight - shows a match on the screen
+   * @param documents - getBody(), shownCode() (the text of the code view),
+   *   replaceBody(text, offset, newOffset) -> Promise, offsetsToHold(offset)
    * @param host - turn (the page's queue of events), beforeReplace(then, failed): boolean (commits the open
    *   edits first; false: replace nothing), toast(message)
    * @param messages - CONFIG.messages.find
@@ -111,6 +99,7 @@ export default class DocumentFind {
   constructor(
     elements: FindElements,
     scrollMemento: ScrollMemento,
+    matchHighlight: MatchHighlight,
     documents: FindDocuments,
     host: FindHost,
     messages: typeof CONFIG.messages.find,
@@ -118,6 +107,7 @@ export default class DocumentFind {
   ) {
     this.el = elements;
     this.scrollMemento = scrollMemento;
+    this.matchHighlight = matchHighlight;
     this.documents = documents;
     this.host = host;
     this.messages = messages;
@@ -131,7 +121,6 @@ export default class DocumentFind {
     this._text = "";
     this._matches = [];
     this._current = -1; // Summary: The field shall hold the index of the match gone to, or -1 for none yet.
-    this._hit = null; // Summary: The field shall hold the block or line marked, or null for none.
     this._typingTimer = 0; // Summary: The field shall hold the timer of the move (or the regular expression search) after typing stops, or 0 for none.
     this._pendingSteps = 0; // Summary: The field shall hold the count of the next / previous presses not yet moved to (negative: back).
     this._stepsWhileSearching = 0; // Summary: The field shall hold the count of the steps asked for while the matches were searched.
@@ -173,12 +162,7 @@ export default class DocumentFind {
   _documentText() {
     if (this._codeEditor) return this._codeEditor.text();
     if (this._mode === "markdown") return this.documents.getBody();
-    return Array.from(this._codeLines(), (line) => line.textContent).join("\n");
-  }
-
-  /** @purity semi-pure-mutable */
-  _codeLines() {
-    return this.el.preview.querySelector(":scope > #codeViewBody")?.children ?? [];
+    return this.documents.shownCode();
   }
 
   /**
@@ -200,30 +184,10 @@ export default class DocumentFind {
   }
 
   /** @purity semi-pure-mutable */
-  _blockPlace(match: TextMatch): { element: HTMLElement; start: number } | null {
-    const model = this.documents.getModel();
-    const id = model ? model.blockIdAt(match.index) : null;
-    const element = id === null ? null : this.documents.blockElement(id);
-    return element ? { element, start: (model as MarkdownBlockModel).startOffsetOf(id as number) } : null;
-  }
-
-  /** @purity semi-pure-mutable */
-  _codePlace(match: TextMatch): { element: HTMLElement; start: number } | null {
-    const line = countBefore(this._text, "\n", match.index);
-    const element = this._codeLines()[line] as HTMLElement | undefined;
-    return element ? { element, start: lineStartIn(this._text, line) } : null;
-  }
-
-  /**
-   * Summary: The method shall count the first two source lines for the header (the header and the delimiter row), then one a row.
-   * @purity semi-pure-mutable
-   * @param before - the block's source up to the match
-   */
-  _tableRow(element: HTMLElement, before: string): HTMLTableRowElement | null {
-    const table = element.querySelector("table");
-    if (!table) return null;
-    const line = countOccurrences(before, "\n");
-    return table.rows[line < 2 ? 0 : line - 1] ?? null;
+  _placeOf(match: TextMatch): MatchPlace {
+    const place = { text: this._text, index: match.index, word: match[0], matchesCase: this._isTogglePressed(this.el.matchCase) };
+    if (this._codeEditor) return { ...place, kind: "editor", editor: this._codeEditor };
+    return { ...place, kind: this._mode === "code" ? "code" : "body" };
   }
 
   /**
@@ -292,7 +256,7 @@ export default class DocumentFind {
     if (!this.isShown()) return;
     if (this.el.panel.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     this._cancelPending();
-    this._clearHit();
+    this.matchHighlight.clearMarks();
     window.removeEventListener("resize", this._onResize);
     this.el.panel.hidden = true;
     this.el.button.setAttribute("aria-expanded", "false");
@@ -310,7 +274,7 @@ export default class DocumentFind {
     if (searched === null) return this._showCount();
     if (this._documentText() === this._text) {
       const current = this._matches[this._current];
-      if (current) this._mark(current);
+      if (current) this.matchHighlight.markMatch(this._placeOf(current));
       return this._showCount();
     }
     if (searched.isRegex) return this._leaveStale();
@@ -386,7 +350,7 @@ export default class DocumentFind {
    * @purity non-pure
    */
   _searchDocument(next: () => void | Promise<void> = () => {}): Promise<void> {
-    this._clearHit();
+    this.matchHighlight.clearMarks();
     const conditions = this._conditions();
     this._searched = conditions;
     this._isStale = false;
@@ -444,7 +408,7 @@ export default class DocumentFind {
   /** @purity non-pure */
   _dropMatches() {
     this._regexTask.cancel();
-    this._clearHit();
+    this.matchHighlight.clearMarks();
     this._searched = null;
     this._pattern = null;
     this._problem = null;
@@ -537,30 +501,9 @@ export default class DocumentFind {
     this._showCount();
   }
 
-  /**
-   * Summary: The method shall mark the match and scroll it to a quarter of the view (a wide table also scrolls sideways), and in the code editor also select it, with the focus left where it is.
-   * @purity non-pure
-   */
+  /** @purity non-pure */
   _go(match: TextMatch) {
-    const editor = this._codeEditor;
-    editor?.select(match.index, match.index + match[0].length);
-    const mark = this._mark(match);
-    const down = revealRoomPx(this.scrollMemento.shownTopEdge());
-    if (editor) {
-      // Summary: Sideways, the method shall scroll the colored piece that holds the match (a long line), not a block of lines.
-      const piece = mark?.box;
-      if (piece?.tagName === "SPAN" && !piece.classList.contains("code-edit-block")) {
-        piece.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-      }
-      if (mark?.target instanceof Range) revealSideways(mark.target);
-      const place = editor.placeOf(match.index);
-      if (place) this.scrollMemento.scrollTargetTo(place.element, down - place.offset);
-      return;
-    }
-    if (!mark) return;
-    mark.box.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    if (mark.target instanceof Range) revealSideways(mark.target);
-    this.scrollMemento.scrollTargetTo(mark.target, down);
+    this.matchHighlight.revealMatch(this._placeOf(match));
     void this._goIntoDiagram(match);
   }
 
@@ -570,57 +513,13 @@ export default class DocumentFind {
    * @purity non-pure
    */
   async _goIntoDiagram(match: TextMatch) {
-    const hit = this._hit;
+    const hit = this.matchHighlight.markedBlock();
     const isDrawnNow = hit && this._mode === "markdown" && (await this.documents.drawDiagramsIn?.(hit));
     if (!isDrawnNow) return;
     /** @purity non-pure */
     this.host.turn.run(() => {
-      if (this._hit === hit && this._matches[this._current] === match) this._go(match);
+      if (this.matchHighlight.markedBlock() === hit && this._matches[this._current] === match) this._go(match);
     });
-  }
-
-  /**
-   * Why: The match is the n-th place of its text from where the block (or line)
-   * starts, so the n-th place in the rendered text is the current one.
-   * Summary: The method shall move neither the view nor the selection, and answer the table row or the block as the target when the rendered text does not read the same as the match.
-   * @returns target: what to scroll to; box: the element that holds it; null when the screen does not hold the match
-   * @purity non-pure
-   */
-  _mark(match: TextMatch): { target: HTMLElement | Range; box: HTMLElement } | null {
-    this._clearHit();
-    if (this._codeEditor) {
-      const range = this._codeEditor.rangeOf(match.index, match.index + match[0].length);
-      if (!range) return null;
-      if (typeof Highlight === "function") CSS.highlights.set(HIGHLIGHT_CURRENT, new Highlight(range));
-      return { target: range, box: range.startContainer.parentElement as HTMLElement };
-    }
-    const place = this._mode === "code" ? this._codePlace(match) : this._blockPlace(match);
-    if (!place) return null;
-    const { element, start } = place;
-    element.classList.add("find-hit");
-    this._hit = element;
-    const matchesCase = this._isTogglePressed(this.el.matchCase);
-    const before = this._text.slice(start, match.index);
-    const sameText = searchPattern(match[0], { isRegex: false, matchesCase });
-    const nth = sameText ? countMatches(before, sameText) : 0;
-    const ranges = textRanges(element, match[0], matchesCase, nth + 1);
-    const current = ranges[nth] ?? null;
-    if (typeof Highlight === "function") {
-      CSS.highlights.set(HIGHLIGHT, new Highlight(...ranges.filter((range) => range !== current)));
-      if (current) CSS.highlights.set(HIGHLIGHT_CURRENT, new Highlight(current));
-    }
-    const target = current ?? this._tableRow(element, before) ?? element;
-    return { target, box: (current ? current.startContainer.parentElement : target) as HTMLElement };
-  }
-
-  /** @purity non-pure */
-  _clearHit() {
-    this._hit?.classList.remove("find-hit");
-    this._hit = null;
-    if (typeof Highlight === "function") {
-      CSS.highlights.delete(HIGHLIGHT);
-      CSS.highlights.delete(HIGHLIGHT_CURRENT);
-    }
   }
 
   /**

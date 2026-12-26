@@ -58,6 +58,7 @@ import HelpLanguageSwitch from "./classes/HelpLanguageSwitch.ts";
 import ModalController from "./classes/ModalController.ts";
 import DocumentIndex from "./classes/DocumentIndex.ts";
 import DocumentFind from "./classes/DocumentFind.ts";
+import MatchHighlight from "./classes/MatchHighlight.ts";
 import SpellPanel from "./classes/SpellPanel.ts";
 import { SpellDictionary } from "./spellCheck.ts";
 import { unpackDictionary } from "./spellPack.ts";
@@ -238,6 +239,7 @@ const documentIndex = new DocumentIndex(
   { button: elements.indexBtn, panel: elements.indexPanel, column: elements.sidePanels, preview: elements.preview },
   scrollManager,
   { emptyText: CONFIG.messages.index.empty, emptyCodeText: CONFIG.messages.index.emptyCode },
+  () => sourceFileRenderer.codeLineElements(),
 );
 // Spec: SC-27, INV-89, INV-90.
 // Summary: The code view shall write through the same file access as the Markdown saves.
@@ -310,7 +312,6 @@ const ui = new UIController(drawing, state, elements, scrollEngine, {
         button: elements.findBtn,
         column: elements.sidePanels,
         panel: document.getElementById("findPanel") as HTMLElement,
-        preview: elements.preview,
         input: document.getElementById("findInput") as HTMLInputElement,
         matchCase: document.getElementById("findCase") as HTMLElement,
         regex: document.getElementById("findRegex") as HTMLElement,
@@ -324,10 +325,14 @@ const ui = new UIController(drawing, state, elements, scrollEngine, {
         replaceAll: document.getElementById("replaceAllBtn") as HTMLButtonElement,
       },
       scrollManager,
-      {
+      new MatchHighlight(scrollManager, {
         getModel: () => drawing.body.getModel(),
-        getBody: () => drawing.body.getBody(),
         blockElement: (id: number | null) => markdownRenderer.getBlockElement(id),
+        codeLineElements: () => sourceFileRenderer.codeLineElements(),
+      }),
+      {
+        getBody: () => drawing.body.getBody(),
+        shownCode: () => sourceFileRenderer.shownText(),
         replaceBody: (body: string, offset: number, newOffset?: number) => drawing.editing.replaceBody(body, offset, newOffset),
         offsetsToHold: (offset: number) => drawing.place.offsetsToHold(offset),
         drawDiagramsIn: (element: Element) => drawing.diagrams.drawDiagramsIn(element),

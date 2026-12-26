@@ -2,7 +2,7 @@ import { CONFIG } from "../config.ts";
 import { escapeHtml } from "../textTransforms.ts";
 import { runEditStep } from "../editSteps.ts";
 import { inferIndentUnit, indentChange, leadingIndentAt } from "../indentText.ts";
-import { FIND_HIGHLIGHTS } from "./DocumentFind.ts";
+import { FIND_HIGHLIGHTS } from "./MatchHighlight.ts";
 import CaretGapMeter from "./CaretGapMeter.ts";
 import LongLineSyntaxColors from "./LongLineSyntaxColors.ts";
 import { lineFeedsIn } from "../caretMatching.ts";

@@ -86,7 +86,7 @@ describe.runIf(PERF)("AT-PERF-14 the Index on 1 MB (INV-77 (2); GRSMD_PERF=1 onl
     els.panel.hidden = true;
     els.column.append(els.panel);
     document.body.append(els.button, els.column);
-    const index = new DocumentIndex(els as unknown as ConstructorParameters<typeof DocumentIndex>[0], new ScrollMemento(stack.preview), { emptyText: "none" });
+    const index = new DocumentIndex(els as unknown as ConstructorParameters<typeof DocumentIndex>[0], new ScrollMemento(stack.preview), { emptyText: "none" }, () => []);
     let t0 = performance.now();
     index.show();
     const first = performance.now() - t0;
