@@ -170,5 +170,20 @@ describe.each(PATHS)("MarkdownRenderer via %s", (path) => {
         "Reading this Markdown failed: <img src=x onerror=alert(1)>",
       );
     });
+
+    it.runIf(path === "render")("AT-MR-31 should show the source as plain text below the error message", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(renderer.parser, "documentHtml").mockImplementation(() => {
+        throw new Error("boom");
+      });
+      const source = "\n# Head\n\n<b>&amp;</b> <img src=x onerror=alert(1)>\n";
+      await renderer.render(source);
+      expect([...preview.children].map((el) => [el.tagName, el.textContent])).toEqual([
+        ["PRE", "Reading this Markdown failed: boom"],
+        ["PRE", source],
+      ]);
+      await renderer.render("a\n".repeat(20000) + "end");
+      expect([...preview.children].slice(1).map((el) => (el.textContent as string).split("\n").length)).toEqual([10000, 10000, 1]);
+    });
   });
 });

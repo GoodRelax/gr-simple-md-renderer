@@ -13,6 +13,7 @@ import type { Library } from "../libraryNames.ts";
 import type { CodeColorizerPort, DocumentSanitizerPort, MarkdownParserPort } from "../libraryPorts.ts";
 import type { MarkdownDrawingPort } from "../renderingPorts.ts";
 import { hiddenKind } from "./MarkdownBlockModel.ts";
+import { indexRange } from "../ranges.ts";
 
 const HIGHLIGHT_SELECTOR =
   "pre code:not(.language-mermaid):not(.language-plantuml):not(.language-puml)";
@@ -22,6 +23,9 @@ const HIGHLIGHT_SELECTOR =
 const NO_HIDDEN_MARKS =
   "code.language-mermaid, code.language-plantuml, code.language-puml, .mermaid, .plantuml-loading, " +
   ".plantuml-pending, .plantuml-wrapper, .plantuml-error, .katex, .math-pending, svg, .external-image-placeholder";
+
+// Summary: The value shall be the most lines of one <pre> of a source that marked cannot read.
+const SOURCE_PART_LINES = 10_000;
 
 // Why: A model's links object gets a number that is never reused, so the HTML cache keys stay unique.
 const LINKS_IDS: WeakMap<object, number> = new WeakMap();
@@ -163,7 +167,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   }
 
   /**
-   * Summary: The method shall turn a parse error into an escaped error message (the caller logs it).
+   * Summary: The method shall turn a parse error into an escaped error message with the escaped source below it (the caller logs the error).
    * Summary: The method shall only make HTML and write nothing to the page (F-A1), while the check of the elements changes only the nodes of the fragment being sanitized.
    * @purity semi-pure-immutable
    */
@@ -171,7 +175,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     try {
       return { html: this.sanitizer.sanitize(this.parser.documentHtml(markdownText)), error: null };
     } catch (error) {
-      return { html: this._errorHtml(error as Error), error: error as Error };
+      return { html: this._errorHtml(error as Error, markdownText), error: error as Error };
     }
   }
 
@@ -184,7 +188,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     try {
       return { html: this.sanitizer.sanitize(this.parser.blockHtml(raw, links)), error: null };
     } catch (error) {
-      return { html: this._errorHtml(error as Error), error: error as Error };
+      return { html: this._errorHtml(error as Error, raw), error: error as Error };
     }
   }
 
@@ -224,9 +228,17 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     return this.parser.inlineHtml(cellRaw.replace(/\\\|/g, "|"), links);
   }
 
-  /** @purity semi-pure-immutable */
-  _errorHtml(error: Error): string {
-    return `<pre style="color:red;">${escapeHtml(CONFIG.messages.markdown.parseError(String(error?.message)))}</pre>`;
+  /**
+   * Spec: FS-01, 5.13.2.
+   * Why: The parser of the browser drops a line end right behind <pre>, so one more stands there.
+   * Why: Firefox gives an element taller than about 17.9 million px (860,000 lines) no height and shows nothing of it, so a long source goes in as parts.
+   * @purity semi-pure-immutable
+   */
+  _errorHtml(error: Error, source: string): string {
+    const message = escapeHtml(CONFIG.messages.markdown.parseError(String(error?.message)));
+    const lines = source.split("\n");
+    const parts = indexRange(0, Math.ceil(lines.length / SOURCE_PART_LINES)).map((part) => lines.slice(part * SOURCE_PART_LINES, (part + 1) * SOURCE_PART_LINES).join("\n"));
+    return `<pre style="color:red;">${message}</pre>${parts.map((part) => `<pre>\n${escapeHtml(part)}</pre>`).join("")}`;
   }
 
   // Section: semi-pure-mutable: DOM writes

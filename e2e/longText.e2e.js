@@ -38,3 +38,23 @@ test("INV-136 should show the picture and the text of a document with one embedd
   await expect(preview.locator("img")).toHaveCount(1);
   await expect.poll(() => page.locator("#editor").evaluate((el, length) => el.value.length === length && el.value.endsWith("\n\nafter *it*\n"), DOC.length)).toBe(true);
 });
+
+test.describe("a paragraph that marked cannot read", () => {
+  test.use({ allowPageProblems: { texts: [/^console\.error: Markdown block split failed: /, /^console\.error: Markdown parse of block 1 failed: (?:RangeError|InternalError)$/] } });
+
+  test("INV-136, FS-01 should show the source below the error message of a document with one paragraph of 2,000,000 lines, and keep the text", async ({ page, browserName }) => {
+    test.skip(browserName === "webkit", "WebKit takes over 90 s for so many lines, with and without the message");
+    test.slow();
+    const lines = "a\n".repeat(2_000_000);
+    await page.goto("/");
+    await renderMarkdown(page, `${lines}end`);
+    const shown = page.locator("#preview pre");
+    await expect(shown).toHaveCount(202); // Why: The message comes first, and then the 2,000,001 lines in parts of 10,000.
+    await expect(shown.first()).toContainText("Reading this Markdown failed");
+    // Why: Firefox shows nothing of an element that is too tall.
+    await expect.poll(() => shown.nth(1).evaluate((el) => [el.textContent.length, el.getBoundingClientRect().height > 100_000])).toEqual([19_999, true]);
+    await expect(shown.nth(1)).toBeInViewport();
+    await expect(shown.last()).toHaveText("end");
+    await expect.poll(() => page.locator("#editor").evaluate((el) => el.value.length)).toBe(lines.length + 3);
+  });
+});

@@ -389,7 +389,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     const r = new MarkdownRenderer(preview, new MarkedParser(broken as unknown as ConstructorParameters<typeof MarkedParser>[0]), new HljsColorizer(), new DompurifyDocumentSanitizer());
     r.renderBlocks(m);
     expect(preview.querySelector("img")).toBeNull();
-    expect(preview.querySelectorAll(".md-block pre")).toHaveLength(2);
-    expect((preview.querySelector(".md-block pre") as Element).textContent).toBe("Reading this Markdown failed: <img src=x onerror=alert(1)>");
+    const message = "Reading this Markdown failed: <img src=x onerror=alert(1)>";
+    expect(wrappers().map((el) => [...el.children].map((child) => child.textContent))).toEqual(m.getBlocks().map((block) => [message, block.raw]));
   });
 });
