@@ -1,6 +1,12 @@
 // Spec: INV-127, INV-128, 5.16.7.
-// Summary: The module shall hold the port of the work in the background, types only, which BackgroundTask implements.
+// Summary: The module shall hold the port of the work in the background, which BackgroundTask implements, with the task and the answer of a coloring, types only.
 // Why: Who asks for the work names its task and its answer only, and learns nothing of a worker.
+// Why: The rules of coloring belong to a use case, which may import no type from an adapter, so ColorTask and ColorResult are here and not beside the work.
+
+/** Spec: INV-127. */
+export type ColorTask = { kind: "color"; text: string; language: string };
+/** Summary: The ms shall be the time highlight.js took, without the start of the worker. */
+export type ColorResult = { html: string; ms: number };
 
 /**
  * Spec: 11-j.

@@ -1,7 +1,7 @@
 // Spec: INV-80 (4), INV-86 (b).
 // Summary: The class shall show a match of Find on the screen: the frame of its block or line, the colors of its places, and the scroll to it.
 
-import { revealRoomPx, revealSideways, textRanges } from "../domTextRanges.ts";
+import { findTextRanges, measureRevealGapPx, revealSideways } from "../domTextRanges.ts";
 import { countBefore, lineStartIn } from "../ranges.ts";
 import { countMatches, countOccurrences, searchPattern } from "../textSearch.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
@@ -16,10 +16,10 @@ export type MarkedEditor = {
 /** Summary: The text shall be the whole text searched, and the word the matched one at the index. */
 type MatchInText = { text: string; index: number; word: string; matchesCase: boolean };
 export type MatchPlace = MatchInText & ({ kind: "body" | "code" } | { kind: "editor"; editor: MarkedEditor });
-type DrawnText = {
+type DrawnParts = {
   getModel: () => MarkdownBlockModel | null;
   blockElement: (blockId: number) => HTMLElement | null;
-  codeLineElements: () => ArrayLike<Element>;
+  readCodeLineElements: () => ArrayLike<Element>;
 };
 /** Summary: The target shall be what to scroll to, and the box the element that holds it. */
 type PutMark = { target: HTMLElement | Range; box: HTMLElement };
@@ -38,7 +38,7 @@ export const FIND_HIGHLIGHTS = Object.freeze([HIGHLIGHT, HIGHLIGHT_CURRENT]);
  * @purity semi-pure-mutable
  * @param before - the block's source up to the match
  */
-function tableRowOf(element: HTMLElement, before: string): HTMLTableRowElement | null {
+function findTableRow(element: HTMLElement, before: string): HTMLTableRowElement | null {
   const table = element.querySelector("table");
   if (!table) return null;
   const line = countOccurrences(before, "\n");
@@ -47,17 +47,17 @@ function tableRowOf(element: HTMLElement, before: string): HTMLTableRowElement |
 
 export default class MatchHighlight {
   declare scrollMemento: Pick<ScrollMemento, "shownTopEdge" | "scrollTargetTo">;
-  declare drawnText: DrawnText;
+  declare drawnParts: DrawnParts;
   declare _markedBlock: HTMLElement | null;
 
   /**
    * @param scrollMemento - where the view is and how it scrolls
-   * @param drawnText - the blocks and the code lines on the screen
+   * @param drawnParts - the blocks and the code lines on the screen
    * @purity non-pure
    */
-  constructor(scrollMemento: Pick<ScrollMemento, "shownTopEdge" | "scrollTargetTo">, drawnText: DrawnText) {
+  constructor(scrollMemento: Pick<ScrollMemento, "shownTopEdge" | "scrollTargetTo">, drawnParts: DrawnParts) {
     this.scrollMemento = scrollMemento;
-    this.drawnText = drawnText;
+    this.drawnParts = drawnParts;
     this._markedBlock = null; // Summary: The field shall hold the block or line marked, or null for none.
   }
 
@@ -71,17 +71,17 @@ export default class MatchHighlight {
   // Section: semi-pure-mutable: internals
 
   /** @purity semi-pure-mutable */
-  _blockAt(index: number): { element: HTMLElement; start: number } | null {
-    const model = this.drawnText.getModel();
+  _findBlock(index: number): { element: HTMLElement; start: number } | null {
+    const model = this.drawnParts.getModel();
     const id = model ? model.blockIdAt(index) : null;
-    const element = id === null ? null : this.drawnText.blockElement(id);
+    const element = id === null ? null : this.drawnParts.blockElement(id);
     return element ? { element, start: (model as MarkdownBlockModel).startOffsetOf(id as number) } : null;
   }
 
   /** @purity semi-pure-mutable */
-  _codeLineAt(text: string, index: number): { element: HTMLElement; start: number } | null {
+  _findCodeLine(text: string, index: number): { element: HTMLElement; start: number } | null {
     const line = countBefore(text, "\n", index);
-    const element = this.drawnText.codeLineElements()[line] as HTMLElement | undefined;
+    const element = this.drawnParts.readCodeLineElements()[line] as HTMLElement | undefined;
     return element ? { element, start: lineStartIn(text, line) } : null;
   }
 
@@ -106,10 +106,10 @@ export default class MatchHighlight {
     }
     const mark = this._mark(place);
     if (!mark) return;
-    const room = revealRoomPx(this.scrollMemento.shownTopEdge());
+    const gapPx = measureRevealGapPx(this.scrollMemento.shownTopEdge());
     mark.box.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     if (mark.target instanceof Range) revealSideways(mark.target);
-    this.scrollMemento.scrollTargetTo(mark.target, room);
+    this.scrollMemento.scrollTargetTo(mark.target, gapPx);
   }
 
   /** @purity non-pure */
@@ -128,7 +128,7 @@ export default class MatchHighlight {
   _revealInEditor(place: MatchPlace, editor: MarkedEditor) {
     editor.select(place.index, place.index + place.word.length);
     const mark = this._mark(place);
-    const room = revealRoomPx(this.scrollMemento.shownTopEdge());
+    const gapPx = measureRevealGapPx(this.scrollMemento.shownTopEdge());
     // Summary: Sideways, the method shall scroll the colored piece that holds the match (a long line), not a block of lines.
     const piece = mark?.box;
     if (piece?.tagName === "SPAN" && !piece.classList.contains("code-edit-block")) {
@@ -136,7 +136,7 @@ export default class MatchHighlight {
     }
     if (mark?.target instanceof Range) revealSideways(mark.target);
     const line = editor.placeOf(place.index);
-    if (line) this.scrollMemento.scrollTargetTo(line.element, room - line.offset);
+    if (line) this.scrollMemento.scrollTargetTo(line.element, gapPx - line.offset);
   }
 
   /**
@@ -154,7 +154,7 @@ export default class MatchHighlight {
       if (typeof Highlight === "function") CSS.highlights.set(HIGHLIGHT_CURRENT, new Highlight(range));
       return { target: range, box: range.startContainer.parentElement as HTMLElement };
     }
-    const drawn = place.kind === "code" ? this._codeLineAt(text, index) : this._blockAt(index);
+    const drawn = place.kind === "code" ? this._findCodeLine(text, index) : this._findBlock(index);
     if (!drawn) return null;
     const { element, start } = drawn;
     element.classList.add("find-hit");
@@ -162,13 +162,13 @@ export default class MatchHighlight {
     const before = text.slice(start, index);
     const sameText = searchPattern(word, { isRegex: false, matchesCase });
     const nth = sameText ? countMatches(before, sameText) : 0;
-    const ranges = textRanges(element, word, matchesCase, nth + 1);
+    const ranges = findTextRanges(element, word, matchesCase, nth + 1);
     const current = ranges[nth] ?? null;
     if (typeof Highlight === "function") {
       CSS.highlights.set(HIGHLIGHT, new Highlight(...ranges.filter((range) => range !== current)));
       if (current) CSS.highlights.set(HIGHLIGHT_CURRENT, new Highlight(current));
     }
-    const target = current ?? tableRowOf(element, before) ?? element;
+    const target = current ?? findTableRow(element, before) ?? element;
     return { target, box: (current ? current.startContainer.parentElement : target) as HTMLElement };
   }
 }

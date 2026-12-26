@@ -6,7 +6,7 @@ import { placeSidePanels } from "../sidePanels.ts";
 import { countOccurrences } from "../textSearch.ts";
 import { spellWordsOf, isWordChar } from "../spellWords.ts";
 import { cell, choice, row, selectCell } from "../stateTable.ts";
-import { revealRoomPx, textRanges } from "../domTextRanges.ts";
+import { findTextRanges, measureRevealGapPx } from "../domTextRanges.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import EventTimer from "./EventTimer.ts";
 import type EventTurn from "./EventTurn.ts";
@@ -538,12 +538,12 @@ export default class SpellPanel {
     this._hit = element;
     const before = (this._text as string).slice((model as MarkdownBlockModel).startOffsetOf(id as number), place.start);
     const nth = countOccurrences(before, place.word);
-    const current = textRanges(element, place.word, true, nth + 1)[nth] ?? null;
+    const current = findTextRanges(element, place.word, true, nth + 1)[nth] ?? null;
     if (current && typeof Highlight === "function") CSS.highlights.set(SPELL_HIGHLIGHT, new Highlight(current));
     const target = current ?? element;
     const box = (current ? current.startContainer.parentElement : target) as HTMLElement;
     box.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    this.scrollMemento.scrollTargetTo(target, revealRoomPx(this.scrollMemento.shownTopEdge()));
+    this.scrollMemento.scrollTargetTo(target, measureRevealGapPx(this.scrollMemento.shownTopEdge()));
   }
 
   /** @purity non-pure */

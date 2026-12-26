@@ -15,7 +15,7 @@ const REVEAL_MIN_PX = 8;
  * @purity semi-pure-mutable
  * @param shownTopEdge - where in the window what is shown starts, under the bars at the top
  */
-export function revealRoomPx(shownTopEdge: number): number {
+export function measureRevealGapPx(shownTopEdge: number): number {
   return Math.max(REVEAL_MIN_PX, REVEAL_RATIO * (window.innerHeight - shownTopEdge));
 }
 
@@ -24,7 +24,7 @@ export function revealRoomPx(shownTopEdge: number): number {
  * Why: The search's own expression finds the places, because a text in lower case can be longer (U+0130), and then its places are others.
  * @purity semi-pure-mutable
  */
-export function textRanges(element: HTMLElement, text: string, matchesCase: boolean, atLeast: number): Range[] {
+export function findTextRanges(element: HTMLElement, text: string, matchesCase: boolean, atLeast: number): Range[] {
   const pattern = searchPattern(text, { isRegex: false, matchesCase });
   if (!pattern) return [];
   const nodes: Array<{ node: Text; start: number }> = [];

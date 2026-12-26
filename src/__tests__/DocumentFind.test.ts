@@ -82,7 +82,7 @@ function setup(regexTask: BackgroundTask = fakeBackground().task) {
   host = { turn: new EventTurn(), beforeReplace: vi.fn((then: () => void) => (then(), true)), toast: vi.fn() };
   const documents = {
     getBody: () => model?.toBody() ?? "",
-    shownCode: () => codeViewOf(preview).shownText(),
+    readShownCode: () => codeViewOf(preview).readDrawnLinesText(),
     offsetsToHold: vi.fn((offset: number) => [offset]),
     replaceBody: vi.fn((body, offset, newOffset) => {
       replaced.push({ body, offset, newOffset });
@@ -95,7 +95,7 @@ function setup(regexTask: BackgroundTask = fakeBackground().task) {
   const matchHighlight = new MatchHighlight(memento, {
     getModel: () => model,
     blockElement: (id) => renderer.getBlockElement(id),
-    codeLineElements: () => codeViewOf(preview).codeLineElements(),
+    readCodeLineElements: () => codeViewOf(preview).readCodeLineElements(),
   });
   search = new DocumentFind(els as unknown as ConstructorParameters<typeof DocumentFind>[0], memento, matchHighlight, documents, host, M, regexTask);
   search.documents = documents;

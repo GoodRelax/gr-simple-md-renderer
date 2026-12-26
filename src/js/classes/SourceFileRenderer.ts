@@ -5,8 +5,7 @@ import { errorNameForLog, escapeHtml, formatDateTime } from "../textTransforms.t
 import type { CONFIG } from "../config.ts";
 import type { Library } from "../libraryNames.ts";
 import type { CodeColorizerPort } from "../libraryPorts.ts";
-import type { BackgroundWorkPort, WorkOutcome } from "../backgroundWorkPorts.ts";
-import type { ColorResult, ColorTask } from "../workerColorWork.ts";
+import type { BackgroundWorkPort, ColorResult, ColorTask, WorkOutcome } from "../backgroundWorkPorts.ts";
 import type { CodeDrawingPort, CodeViewMeta, CodeViewShown } from "../renderingPorts.ts";
 import { textChange } from "../textChanges.ts";
 import { splitHighlightedLines } from "../highlightedLines.ts";
@@ -256,7 +255,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * @returns the elements of the shown lines in order; none while no code view is shown
    * @purity semi-pure-mutable
    */
-  codeLineElements(): ArrayLike<Element> {
+  readCodeLineElements(): ArrayLike<Element> {
     return this._previewEl.querySelector(":scope > #codeViewBody")?.children ?? [];
   }
 
@@ -265,8 +264,8 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * Summary: The method shall return the text as the lines show it, folded when they are.
    * @purity semi-pure-mutable
    */
-  shownText(): string {
-    return Array.from(this.codeLineElements(), (line) => line.textContent).join("\n");
+  readDrawnLinesText(): string {
+    return Array.from(this.readCodeLineElements(), (line) => line.textContent).join("\n");
   }
 
   /**

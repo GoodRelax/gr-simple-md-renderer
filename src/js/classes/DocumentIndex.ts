@@ -50,7 +50,7 @@ export default class DocumentIndex {
   declare column: HTMLElement;
   declare preview: HTMLElement;
   declare scrollMemento: ScrollMemento;
-  declare _codeLineElements: () => ArrayLike<Element>;
+  declare _readCodeLineElements: () => ArrayLike<Element>;
   declare _emptyText: string;
   declare _emptyCodeText: string;
   declare _empty: HTMLParagraphElement;
@@ -72,21 +72,21 @@ export default class DocumentIndex {
    * @param scrollMemento - where the view is and how it scrolls
    * @param options - emptyText: shown when
    *   there is no heading; emptyCodeText: ... no code outline entry (emptyText when not given)
-   * @param codeLineElements - the lines of the code view, in order
+   * @param readCodeLineElements - the lines of the code view, in order
    * @purity non-pure
    */
   constructor(
     elements: { button: HTMLButtonElement; panel: HTMLElement; column: HTMLElement; preview: HTMLElement },
     scrollMemento: ScrollMemento,
     options: { emptyText: string; emptyCodeText?: string },
-    codeLineElements: () => ArrayLike<Element>,
+    readCodeLineElements: () => ArrayLike<Element>,
   ) {
     this.button = elements.button;
     this.panel = elements.panel;
     this.column = elements.column;
     this.preview = elements.preview;
     this.scrollMemento = scrollMemento;
-    this._codeLineElements = codeLineElements;
+    this._readCodeLineElements = readCodeLineElements;
     this._emptyText = options.emptyText;
     this._emptyCodeText = options.emptyCodeText ?? options.emptyText;
     this._empty = document.createElement("p");
@@ -381,7 +381,7 @@ export default class DocumentIndex {
   _jumpToLine(entry: HTMLButtonElement) {
     const line = this._lineOf.get(entry);
     if (line === undefined) return;
-    const element = this._codeLineElements()[line] ?? null;
+    const element = this._readCodeLineElements()[line] ?? null;
     const place = (this._code as CodeOutline).place(line) ?? (element ? { element, offset: 0 } : null);
     if (place) this.scrollMemento.scrollTargetTo(place.element, JUMP_MARGIN_PX - place.offset);
     (this._code as CodeOutline).picked?.(line);

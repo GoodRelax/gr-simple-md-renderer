@@ -35,7 +35,7 @@ type FindElements = {
 type FindDocuments = {
   getBody: () => string;
   /** Spec: INV-80 (1). */
-  shownCode: () => string;
+  readShownCode: () => string;
   replaceBody: (text: string, offset: number, newOffset?: number) => Promise<void>;
   /** Spec: INV-46 (20). */
   offsetsToHold: (offset: number) => number[];
@@ -88,7 +88,7 @@ export default class DocumentFind {
    *   replaceOne, replaceAll
    * @param scrollMemento - where the view is
    * @param matchHighlight - shows a match on the screen
-   * @param documents - getBody(), shownCode() (the text of the code view),
+   * @param documents - getBody(), readShownCode() (the text of the code view),
    *   replaceBody(text, offset, newOffset) -> Promise, offsetsToHold(offset)
    * @param host - turn (the page's queue of events), beforeReplace(then, failed): boolean (commits the open
    *   edits first; false: replace nothing), toast(message)
@@ -162,7 +162,7 @@ export default class DocumentFind {
   _documentText() {
     if (this._codeEditor) return this._codeEditor.text();
     if (this._mode === "markdown") return this.documents.getBody();
-    return this.documents.shownCode();
+    return this.documents.readShownCode();
   }
 
   /**
@@ -184,7 +184,7 @@ export default class DocumentFind {
   }
 
   /** @purity semi-pure-mutable */
-  _placeOf(match: TextMatch): MatchPlace {
+  _readMatchPlace(match: TextMatch): MatchPlace {
     const place = { text: this._text, index: match.index, word: match[0], matchesCase: this._isTogglePressed(this.el.matchCase) };
     if (this._codeEditor) return { ...place, kind: "editor", editor: this._codeEditor };
     return { ...place, kind: this._mode === "code" ? "code" : "body" };
@@ -274,7 +274,7 @@ export default class DocumentFind {
     if (searched === null) return this._showCount();
     if (this._documentText() === this._text) {
       const current = this._matches[this._current];
-      if (current) this.matchHighlight.markMatch(this._placeOf(current));
+      if (current) this.matchHighlight.markMatch(this._readMatchPlace(current));
       return this._showCount();
     }
     if (searched.isRegex) return this._leaveStale();
@@ -503,7 +503,7 @@ export default class DocumentFind {
 
   /** @purity non-pure */
   _go(match: TextMatch) {
-    this.matchHighlight.revealMatch(this._placeOf(match));
+    this.matchHighlight.revealMatch(this._readMatchPlace(match));
     void this._goIntoDiagram(match);
   }
 

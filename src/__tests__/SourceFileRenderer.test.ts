@@ -331,10 +331,10 @@ describe("SourceFileRenderer", () => {
     it("AT-SFR-37 (INV-80 (1)) should give the shown lines and their text to Find, of the view alone and not of an element of a document with the same id, and none while no code is shown", () => {
       const { renderer, previewEl } = createRenderer();
       previewEl.innerHTML = '<div class="md-block"><div id="codeViewBody"><p>of the document</p></div></div>';
-      expect([renderer.codeLineElements().length, renderer.shownText()]).toEqual([0, ""]);
+      expect([renderer.readCodeLineElements().length, renderer.readDrawnLinesText()]).toEqual([0, ""]);
       previewEl.innerHTML += '<div id="codeViewBody"><span class="code-line">a <b>cat</b></span><span class="code-line"></span></div>';
-      expect(Array.from(renderer.codeLineElements())).toEqual([...previewEl.querySelectorAll(".code-line")]);
-      expect(renderer.shownText()).toBe("a cat\n");
+      expect(Array.from(renderer.readCodeLineElements())).toEqual([...previewEl.querySelectorAll(".code-line")]);
+      expect(renderer.readDrawnLinesText()).toBe("a cat\n");
     });
 
     it("AT-SFR-13 should recolor (highlight.js came late) only while the view's body is shown, and not draw over the code editor", async () => {

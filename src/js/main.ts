@@ -239,7 +239,7 @@ const documentIndex = new DocumentIndex(
   { button: elements.indexBtn, panel: elements.indexPanel, column: elements.sidePanels, preview: elements.preview },
   scrollManager,
   { emptyText: CONFIG.messages.index.empty, emptyCodeText: CONFIG.messages.index.emptyCode },
-  () => sourceFileRenderer.codeLineElements(),
+  () => sourceFileRenderer.readCodeLineElements(),
 );
 // Spec: SC-27, INV-89, INV-90.
 // Summary: The code view shall write through the same file access as the Markdown saves.
@@ -328,11 +328,11 @@ const ui = new UIController(drawing, state, elements, scrollEngine, {
       new MatchHighlight(scrollManager, {
         getModel: () => drawing.body.getModel(),
         blockElement: (id: number | null) => markdownRenderer.getBlockElement(id),
-        codeLineElements: () => sourceFileRenderer.codeLineElements(),
+        readCodeLineElements: () => sourceFileRenderer.readCodeLineElements(),
       }),
       {
         getBody: () => drawing.body.getBody(),
-        shownCode: () => sourceFileRenderer.shownText(),
+        readShownCode: () => sourceFileRenderer.readDrawnLinesText(),
         replaceBody: (body: string, offset: number, newOffset?: number) => drawing.editing.replaceBody(body, offset, newOffset),
         offsetsToHold: (offset: number) => drawing.place.offsetsToHold(offset),
         drawDiagramsIn: (element: Element) => drawing.diagrams.drawDiagramsIn(element),

@@ -38,7 +38,7 @@ function setup() {
   document.body.prepend(els.button);
   document.body.append(els.column);
   memento = new ScrollMemento(preview);
-  index = new DocumentIndex(els as unknown as ConstructorParameters<typeof DocumentIndex>[0], memento, { emptyText: EMPTY }, () => codeViewOf(preview).codeLineElements());
+  index = new DocumentIndex(els as unknown as ConstructorParameters<typeof DocumentIndex>[0], memento, { emptyText: EMPTY }, () => codeViewOf(preview).readCodeLineElements());
 }
 
 function render(body: string) {

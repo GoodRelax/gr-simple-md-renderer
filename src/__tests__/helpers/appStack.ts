@@ -205,7 +205,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     panel.hidden = true;
     column.append(panel);
     elements._bar.prepend(button);
-    documentIndex = new DocumentIndex({ button, panel, column, preview }, scrollMemento, { emptyText: "none" }, () => codeViewOf(preview).codeLineElements());
+    documentIndex = new DocumentIndex({ button, panel, column, preview }, scrollMemento, { emptyText: "none" }, () => codeViewOf(preview).readCodeLineElements());
   }
   const commandsBtn = make("button", "commandsBtn");
   const commandsBox = make("div", "codeCommandPalette");
@@ -273,11 +273,11 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
                   new MatchHighlight(scrollMemento, {
                     getModel: () => drawing.body.getModel(),
                     blockElement: (id) => markdownRenderer.getBlockElement(id),
-                    codeLineElements: () => codeViewOf(preview).codeLineElements(),
+                    readCodeLineElements: () => codeViewOf(preview).readCodeLineElements(),
                   }),
                   {
                     getBody: () => drawing.body.getBody(),
-                    shownCode: () => codeViewOf(preview).shownText(),
+                    readShownCode: () => codeViewOf(preview).readDrawnLinesText(),
                     replaceBody: (body, offset, newOffset) => drawing.editing.replaceBody(body, offset, newOffset),
                     offsetsToHold: (offset) => drawing.place.offsetsToHold(offset),
                   },

@@ -28,7 +28,7 @@ function isWebKit(userAgent: string): boolean {
  * Why: RegExp.prototype.exec, so the expression can have this as its own exec (replaceFound).
  * @purity semi-pure-mutable
  */
-function watchedExecFor(text: string): RunExpression | null {
+function chooseWatchedExec(text: string): RunExpression | null {
   if (!isWebKit(navigator.userAgent)) return null;
   /** @purity semi-pure-mutable */
   return (re) => {
@@ -43,12 +43,12 @@ function watchedExecFor(text: string): RunExpression | null {
 }
 
 /** @purity semi-pure-mutable */
-export function findInBackground({ text, source, flags, limit }: FindTask): TextMatch[] {
+export function runFindTask({ text, source, flags, limit }: FindTask): TextMatch[] {
   // Why: A match array of RegExp also holds the whole text as its input, which would be copied back with every match.
-  return findMatches(text, new RegExp(source, flags), limit, watchedExecFor(text) ?? undefined).map((m) => ({ index: m.index, 0: m[0] }));
+  return findMatches(text, new RegExp(source, flags), limit, chooseWatchedExec(text) ?? undefined).map((m) => ({ index: m.index, 0: m[0] }));
 }
 
 /** @purity semi-pure-mutable */
-export function replaceInBackground(task: ReplaceTask): ReplaceResult {
-  return replaceFound(task, watchedExecFor(task.text));
+export function runReplaceTask(task: ReplaceTask): ReplaceResult {
+  return replaceFound(task, chooseWatchedExec(task.text));
 }
