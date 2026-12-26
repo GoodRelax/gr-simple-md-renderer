@@ -45,8 +45,8 @@ import DiagramPanController from "./classes/DiagramPanController.ts";
 import DiagramCopyController from "./classes/DiagramCopyController.ts";
 import LocalFileAccess from "./classes/LocalFileAccess.ts";
 import RunOneSave from "./classes/RunOneSave.ts";
-import SaveDocument from "./classes/SaveDocument.ts";
-import SaveDocumentAs from "./classes/SaveDocumentAs.ts";
+import SaveMarkdownDocument from "./classes/SaveMarkdownDocument.ts";
+import WriteDocumentFile from "./classes/WriteDocumentFile.ts";
 import DocumentLifecycle from "./classes/DocumentLifecycle.ts";
 import CheckFileChange from "./classes/CheckFileChange.ts";
 import SaveConflictDialog from "./classes/SaveConflictDialog.ts";
@@ -224,13 +224,11 @@ const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview, () 
 // Spec: INV-55, 11-e.
 const fileAccess = new LocalFileAccess(window);
 const oneSave = new RunOneSave(); // Spec: INV-54.
-const saveDocumentAs = new SaveDocumentAs(fileAccess, CONFIG.messages.edit, CONFIG.edit.defaultFileName);
-const documents = new DocumentLifecycle(fileAccess, {
-  saveDocument: new SaveDocument(fileAccess, saveDocumentAs),
-  saveDocumentAs,
+const documents = new DocumentLifecycle(fileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
+const saveMarkdownDocument = new SaveMarkdownDocument(documents, {
+  writeDocumentFile: new WriteDocumentFile(fileAccess, CONFIG.messages.edit),
   oneSave,
   messages: CONFIG.messages.edit,
-  defaultFileName: CONFIG.edit.defaultFileName,
 });
 
 // Spec: INV-14.
@@ -274,6 +272,7 @@ const ui = new UIController(orchestrator, state, elements, scrollEngine, {
   turn,
   spelling,
   documents,
+  saveMarkdownDocument,
   fileDialog: codeFileDialog, // Spec: INV-89 (10).
   grsmdUrl: boot.grsmdUrl,
   // Spec: INV-111.

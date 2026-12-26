@@ -1,10 +1,8 @@
 // Spec: 5.14.7, 5.16.7.
 // Summary: The module shall hold the ports and the values of the save use cases, types only, which the adapters implement and main.ts wires.
-// Why: The adapters, the lifecycle and the dialog need these types and not the class that saves, as the parts of the drawing use renderingPorts.ts.
+// Why: The adapters, the classes that hold and save a document, and the dialog share these types, so none of them imports another for a type, as the parts of the drawing use renderingPorts.ts.
 
 import type { CONFIG } from "./config.ts";
-import type DocumentLocation from "./classes/DocumentLocation.ts";
-import type DocumentSession from "./classes/DocumentSession.ts";
 
 export type EditMessages = typeof CONFIG.messages.edit;
 
@@ -76,23 +74,5 @@ export type WriteOutcome<Content extends FileContent> =
   | { event: "downloadStarted" | "writeFailed"; message: string }
   | { event: "saveCanceled"; downloadOffer?: DownloadOffer };
 
-export type SaveRequest = {
-  session: DocumentSession;
-  location: DocumentLocation;
-  bodyText: string;
-  permissionOrPicker: Promise<unknown> | null;
-  confirmer: OverwriteConfirmPort;
-};
-
 /** Summary: The type shall be the download that a toast offers when the save dialog ended with AbortError (INV-108), with isMadeUtf8 for a file read in another encoding that it writes in UTF-8. */
 export type DownloadOffer = { fileName: string; start: () => void; isMadeUtf8?: boolean };
-
-export type SaveOutcome = {
-  status: "saved" | "downloadStarted" | "canceled" | "failed";
-  documentId: number;
-  session: DocumentSession;
-  location: DocumentLocation;
-  message: string | null;
-  isMadeUtf8?: boolean;
-  downloadOffer?: DownloadOffer;
-};

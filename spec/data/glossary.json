@@ -511,8 +511,8 @@
         "ja": "DocumentLifecycle"
       },
       "definition": {
-        "en": "A class (UseCase layer) for the life cycle of the document. It holds the current DocumentSession and DocumentLocation, numbers the document IDs, rebuilds the document by the table of 5.14.11, runs the save (its state is that of RunOneSave, 11-e), and reads the file for Reload. It does not touch the UI (`#editor`, the display, the confirm dialogs, the toasts). UIController receives it as `services.documents`.",
-        "ja": "クラス (UseCase 層)。文書のライフサイクル: 現在の DocumentSession と DocumentLocation、文書 ID の採番、5.14.11 の表どおりの作り直し、保存の実行 (状態は RunOneSave が持つ。11-e)、Reload のファイルの読み込みを持つ。UI (`#editor`、表示、確認ダイアログ、トースト) には触れない。UIController が `services.documents` として受け取る"
+        "en": "A class (UseCase layer) that holds the Markdown document that is open now: the current DocumentSession and DocumentLocation. It numbers the document IDs, makes a new document by the table of 5.14.11, and reads the file for Reload. SaveMarkdownDocument runs the save. It does not touch the UI (`#editor`, the display, the confirm dialogs, the toasts). UIController receives it as `services.documents`.",
+        "ja": "クラス (UseCase 層)。今の Markdown の文書 (現在の DocumentSession と DocumentLocation) を持つ。文書 ID を振り、5.14.11 の表どおりに新しい文書を作り、Reload のファイルを読む。保存は SaveMarkdownDocument が行う。UI (`#editor`、表示、確認ダイアログ、トースト) には触れない。UIController が `services.documents` として受け取る"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },

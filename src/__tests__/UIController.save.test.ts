@@ -20,15 +20,17 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 
 import { showToast, showActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
+import DocumentSession from "../js/classes/DocumentSession.ts";
 import { saveOperationStateMachine } from "../js/classes/RunOneSave.ts";
+import WriteDocumentFile from "../js/classes/WriteDocumentFile.ts";
 import { setupApp, dropEvent, settle, BASE_TITLE } from "./helpers/appStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
 import { fakeFileAccess, fakeFileHandle, deferred, domError } from "./helpers/fakeFs.ts";
 import { loadFixtureLf } from "./helpers/samples.ts";
+import { outcomeOf, sourceOf } from "./helpers/uiMocks.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess, FakeFileAccessOptions } from "./helpers/fakeFs.ts";
 import type { MockInstance } from "vitest";
-import type DocumentSession from "../js/classes/DocumentSession.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 import type { Transition } from "../js/stateTable.ts";
@@ -114,17 +116,14 @@ function beforeUnloadPrevented() {
 /** Summary: The function shall record the synchronous steps of a save press. */
 function recordSteps() {
   const steps = access.calls;
+  const { execute } = WriteDocumentFile.prototype;
   vi.spyOn(app.orchestrator, "commitBlock").mockImplementation(function (...args) {
     steps.push("commit");
     return Object.getPrototypeOf(app.orchestrator).commitBlock.apply(app.orchestrator, args);
   });
-  vi.spyOn(app.ui.documents.saveDocument, "execute").mockImplementation(function (...args) {
-    steps.push("execute");
-    return Object.getPrototypeOf(app.ui.documents.saveDocument).execute.apply(app.ui.documents.saveDocument, args);
-  });
-  vi.spyOn(app.ui.documents.saveDocumentAs, "execute").mockImplementation(function (...args) {
-    steps.push("executeAs");
-    return Object.getPrototypeOf(app.ui.documents.saveDocumentAs).execute.apply(app.ui.documents.saveDocumentAs, args);
+  vi.spyOn(WriteDocumentFile.prototype, "execute").mockImplementation(function (this: WriteDocumentFile, request) {
+    steps.push(`execute ${request.access.way}`);
+    return execute.call(this, request);
   });
   return steps;
 }
@@ -136,7 +135,7 @@ describe("AT-UI-26 INV-33: the steps before the first await of the press handler
     openChanged();
     const steps = recordSteps();
     press(paletteButton("paletteSave"));
-    expect(steps).toEqual(["startPermissionRequest", "commit", "execute"]);
+    expect(steps).toEqual(["startPermissionRequest", "commit", "execute ownFile"]);
     expect(app.orchestrator.getBody()).toContain("Changed A.");
     permission.resolve("granted");
     await settle();
@@ -150,7 +149,7 @@ describe("AT-UI-26 INV-33: the steps before the first await of the press handler
     showPalette();
     recordSteps();
     press(paletteButton("paletteSave"));
-    expect(access.calls.slice(0, 2)).toEqual([`startSavePicker:${CONFIG.edit.defaultFileName}`, "execute"]);
+    expect(access.calls.slice(0, 2)).toEqual([`startSavePicker:${CONFIG.edit.defaultFileName}`, "execute pickedFile"]);
   });
 
   it("should start with startSavePicker with the current name on Save as", async () => {
@@ -159,7 +158,7 @@ describe("AT-UI-26 INV-33: the steps before the first await of the press handler
     const steps = recordSteps();
     showPalette();
     pressSave("paletteSaveAs");
-    expect(steps).toEqual(["startSavePicker:doc.md", "commit", "executeAs"]);
+    expect(steps).toEqual(["startSavePicker:doc.md", "commit", "execute pickedFile"]);
   });
 
   it("should run startDownload inside the handler, after the commit, on download (no write API)", async () => {
@@ -167,8 +166,7 @@ describe("AT-UI-26 INV-33: the steps before the first await of the press handler
     openChanged();
     const steps = recordSteps();
     press(paletteButton("paletteSave"));
-    // Why: SaveDocument hands over to SaveDocumentAs, which starts the download.
-    expect(steps).toEqual(["commit", "execute", "executeAs", "startDownload:doc.md"]);
+    expect(steps).toEqual(["commit", "execute download", "startDownload:doc.md"]);
   });
 });
 
@@ -254,7 +252,8 @@ describe("AT-UI-27 / 28 / 06 / 39 save results", () => {
     await withDocument({ permission: permission.promise });
     const saving = app.ui.requestSave();
     const { session, location } = { session: app.ui.documents.session, location: app.ui.documents.location };
-    const result = app.ui.documents.finishSave({ status: "saved", documentId: 999, session: { documentId: 999 } as DocumentSession, location: { fileName: "x.md" } as DocumentLocation, message: "m" });
+    const source = { ...sourceOf(app.documents, "# X\n"), session: DocumentSession.fromPastedText("# X\n", 999) };
+    const result = app.saveMarkdownDocument.finishSave(source, outcomeOf("fileWritten"));
     expect(result).toEqual({ isApplied: false, message: "m" }); // Why: The toast is still shown (11-e).
     expect(app.ui.documents.session).toBe(session);
     expect(app.ui.documents.location).toBe(location);
@@ -426,8 +425,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     const permission = deferred<string>();
     await withDocument({ permission: permission.promise });
     showPalette();
-    const execute = vi.spyOn(app.ui.documents.saveDocument, "execute");
-    const executeAs = vi.spyOn(app.ui.documents.saveDocumentAs, "execute");
+    const execute = vi.spyOn(WriteDocumentFile.prototype, "execute");
     const states = [app.ui.documents.currentSaveOperationState];
     const ask = access.startPermissionRequest.bind(access);
     access.startPermissionRequest = (handle) => {
@@ -440,12 +438,11 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     press(paletteButton("paletteSave"));
     pressSave("paletteSaveAs");
     expect(execute).toHaveBeenCalledTimes(1);
-    expect(executeAs).not.toHaveBeenCalled();
     permission.resolve("granted");
     await settle();
     expect(app.ui.documents.currentSaveOperationState).toBe("idle");
     pressSave("paletteSaveAs");
-    expect(executeAs).toHaveBeenCalledTimes(1);
+    expect(execute.mock.calls.map(([request]) => request.access.way)).toEqual(["ownFile", "pickedFile"]);
     await settle();
   });
 
@@ -473,10 +470,10 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     expect(showActionToast).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["fileWritten", "downloadStarted", "writeFailed", "saveCanceled"] as const)("AT-SSM-03..06a should return null from documents.finishSave(%s) in idle and change nothing", async (event) => {
+  it.each(["fileWritten", "downloadStarted", "writeFailed", "saveCanceled"] as const)("AT-SSM-03..06a should return null from finishSave(%s) in idle and change nothing", async (event) => {
     await withDocument();
     const session = app.ui.documents.session as DocumentSession;
-    const result = app.ui.documents.finishSave({ status: ({ fileWritten: "saved", downloadStarted: "downloadStarted", writeFailed: "failed", saveCanceled: "canceled" } as const)[event], documentId: session.documentId, session: { documentId: session.documentId } as DocumentSession, location: null as unknown as DocumentLocation, message: "x" });
+    const result = app.saveMarkdownDocument.finishSave(sourceOf(app.documents, "# X\n"), outcomeOf(event));
     expect(result).toBeNull();
     expect(app.ui.documents.session).toBe(session);
     expect(app.ui.documents.currentSaveOperationState).toBe("idle");
@@ -487,7 +484,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     await withDocument({ permission: permission.promise });
     const saving = app.ui.requestSave();
     // Why: The save state goes back to idle before the use case settles (white box: another outcome).
-    app.ui.documents.finishSave({ status: "failed", documentId: (app.ui.documents.session as DocumentSession).documentId, session: app.ui.documents.session as DocumentSession, location: app.ui.documents.location as DocumentLocation, message: null });
+    app.saveMarkdownDocument.finishSave(sourceOf(app.documents, "# X\n"), outcomeOf("writeFailed"));
     const session = app.ui.documents.session;
     permission.resolve("granted");
     await saving;
@@ -554,13 +551,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     read.resolve({ bytes: new TextEncoder().encode("# Old file\n"), lastModified: 500 } as Awaited<ReturnType<FakeFileAccess["readFile"]>>);
     void Promise.resolve().then(() => {
       const picked = fakeFileHandle({ name: "picked.md" });
-      app.ui.documents.finishSave({
-        status: "saved",
-        documentId: session.documentId,
-        session: session.withSaved(body, 3000, new TextEncoder().encode(body)),
-        location: { fileName: "picked.md", fileHandle: picked } as DocumentLocation,
-        message: M.saved("picked.md"),
-      });
+      app.saveMarkdownDocument.finishSave(sourceOf(app.documents, body), outcomeOf("fileWritten", { fileHandle: picked, fileName: "picked.md", content: { data: body }, lastModified: 3000 }));
     });
     await reloading;
     expect(showToast).toHaveBeenCalledWith(M.savingInProgress, TOAST_MS);
@@ -615,8 +606,8 @@ describe("the steps of a save follow the order of the 11-e note (prepareSave, th
   const CONDITIONAL = new Set(["commitOpenBlock", "applyEditorText"]);
   // Spec: 11-e, INV-33.
   const STEPS: Record<string, string[]> = {
-    saveRequested: ["startPermissionRequest", "commitOpenBlock", "applyEditorText", "runSaveDocument"],
-    saveAsRequested: ["startSavePicker", "commitOpenBlock", "applyEditorText", "runSaveDocumentAs"],
+    saveRequested: ["startPermissionRequest", "commitOpenBlock", "applyEditorText", "run WriteDocumentFile ownFile"],
+    saveAsRequested: ["startSavePicker", "commitOpenBlock", "applyEditorText", "run WriteDocumentFile pickedFile"],
   };
 
   it.each([
@@ -644,8 +635,7 @@ describe("the steps of a save follow the order of the 11-e note (prepareSave, th
       steps.push("applyEditorText");
       return Object.getPrototypeOf(app.ui.topEditor).takeIntoModel.apply(app.ui.topEditor, args);
     });
-    vi.spyOn(app.ui.documents.saveDocument, "execute").mockImplementation(() => (steps.push("runSaveDocument"), new Promise(() => {})));
-    vi.spyOn(app.ui.documents.saveDocumentAs, "execute").mockImplementation(() => (steps.push("runSaveDocumentAs"), new Promise(() => {})));
+    vi.spyOn(WriteDocumentFile.prototype, "execute").mockImplementation((request) => (steps.push(`run WriteDocumentFile ${request.access.way}`), new Promise(() => {})));
     pressSave(button);
     const expected = STEPS[event].filter((a: string) => !CONDITIONAL.has(a) || steps.includes(a));
     expect(steps).toEqual(expected);

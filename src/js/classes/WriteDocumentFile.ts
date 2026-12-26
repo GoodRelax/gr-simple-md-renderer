@@ -73,6 +73,18 @@ export default class WriteDocumentFile {
   }
 
   /**
+   * Summary: The method shall leave the answer of an opened way unread.
+   * Why: Nobody waits for the user's answer any more, and a dialog canceled now would be an unhandled rejection.
+   * @purity non-pure
+   */
+  ignoreAccess(access: SaveAccess) {
+    /** @purity pure */
+    const ignore = () => {};
+    if (access.way === "ownFile") access.permission.catch(ignore);
+    if (access.way === "pickedFile") access.picked.catch(ignore);
+  }
+
+  /**
    * Spec: INV-33.
    * Why: A download starts before the first await, so it still runs inside the user activation of the press.
    * Why: Nothing waits between the end of the write and the outcome, so no other work comes before the caller takes what was written as the base.

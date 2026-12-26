@@ -31,12 +31,13 @@ import { createNestingLimiter } from "../../js/nestingLimit.ts";
 import { useLongTextRules } from "../../js/longTextRules.ts";
 import { fakeBackground } from "./fakeWorker.ts";
 import { inTurn } from "./inTurn.ts";
-import { conflictByConfirm, createUiElements, trackGlobalListeners, createDocuments } from "./uiMocks.ts";
+import { conflictByConfirm, createUiElements, trackGlobalListeners, createSavingDocuments } from "./uiMocks.ts";
 import { viewPortOf } from "./viewPort.ts";
 import type { TestUiElements } from "./uiMocks.ts";
 import type { ShownBlock } from "./editStack.ts";
 import type CodeFileDialog from "../../js/classes/CodeFileDialog.ts";
 import type DocumentLifecycle from "../../js/classes/DocumentLifecycle.ts";
+import type SaveMarkdownDocument from "../../js/classes/SaveMarkdownDocument.ts";
 import type { MarkdownBlock } from "../../js/classes/MarkdownBlockModel.ts";
 import type MarkdownBlockModel from "../../js/classes/MarkdownBlockModel.ts";
 import type SaveConflictDialog from "../../js/classes/SaveConflictDialog.ts";
@@ -71,6 +72,7 @@ export interface TestApp {
   scrollEngine: Record<"startScroll" | "stopScroll" | "destroy", Mock>;
   fileAccess: LocalFileAccess;
   documents: DocumentLifecycle;
+  saveMarkdownDocument: SaveMarkdownDocument;
   mermaidLib: ReturnType<typeof fakeDrawer>;
   codeEdit: CodeEditController;
   commandsBtn: HTMLButtonElement;
@@ -184,7 +186,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   const scrollEngine = { startScroll: vi.fn(), stopScroll: vi.fn(), destroy: vi.fn() };
   const fileAccess = (fakeAccess ?? new LocalFileAccess(window)) as LocalFileAccess;
   const oneSave = new RunOneSave();
-  const documents = createDocuments(fileAccess, oneSave);
+  const { documents, saveMarkdownDocument } = createSavingDocuments(fileAccess, oneSave);
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string): HTMLElementTagNameMap[K] => Object.assign(document.createElement(tag), { id });
   const column = make("div", "sidePanels");
   document.body.append(column);
@@ -247,6 +249,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
       new UIController(orchestrator, state, elements, scrollEngine as unknown as SmoothScrollEngine, {
         turn,
         documents,
+        saveMarkdownDocument,
         fileDialog: { askOpen: codeDialog?.askOpen ?? (async () => null), closeOpen: codeDialog?.closeOpen ?? (() => {}) },
         isApple,
         grsmdUrl,
@@ -308,7 +311,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
       }),
   );
   const ui = inTurn(result, turn, ["palette", "blockEdit", "topEditor", "codeEdit", "documentFind", "spellPanel", "unsavedMark", "paletteCommands", "saving", "opening"]);
-  const app = { ui, orchestrator, markdownRenderer, state, elements, preview, sourceFileRenderer, scrollEngine, fileAccess, documents, mermaidLib, codeEdit: ui.codeEdit, commandsBtn, commandsBox } as unknown as TestApp;
+  const app = { ui, orchestrator, markdownRenderer, state, elements, preview, sourceFileRenderer, scrollEngine, fileAccess, documents, saveMarkdownDocument, mermaidLib, codeEdit: ui.codeEdit, commandsBtn, commandsBox } as unknown as TestApp;
   if (documentIndex) Object.assign(app, { index: documentIndex, indexBtn: documentIndex.button, indexPanel: documentIndex.panel });
   if (searchEl) Object.assign(app, { search: ui.documentFind, searchEl });
   if (spelling) Object.assign(app, { spellEl });

@@ -6,7 +6,7 @@ import type { FileContent, WriteRequest } from "../js/savingPorts.ts";
 import type { FakeFileAccessOptions } from "./helpers/fakeFs.ts";
 
 // Spec: 5.14.7, INV-24, INV-33, INV-90, INV-108, INV-111, INV-137 (4).
-// Why: What both documents do with the outcomes is in SaveDocument.test.ts, CodeEditController.test.ts and saveBothDocuments.test.ts; this file holds what only the class itself shows.
+// Why: What both documents do with the outcomes is in SaveMarkdownDocument.file.test.ts, CodeEditController.test.ts and saveBothDocuments.test.ts; this file holds what only the class itself shows.
 
 const M = CONFIG.messages.edit;
 const utf8 = (text: string) => new TextEncoder().encode(text);

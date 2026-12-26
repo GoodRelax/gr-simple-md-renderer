@@ -445,21 +445,21 @@ describe("LocalFileAccess: the save log never changes the save (INV-109 (5)(6), 
   });
 
   it("AT-FA-17b (INV-109 (6)) should save by Save as through the real file access while the console throws", async () => {
-    const { default: SaveDocumentAs } = await import("../js/classes/SaveDocumentAs.ts");
-    const { default: DocumentSession } = await import("../js/classes/DocumentSession.ts");
-    const { default: DocumentLocation } = await import("../js/classes/DocumentLocation.ts");
+    const { default: WriteDocumentFile } = await import("../js/classes/WriteDocumentFile.ts");
     const handle = fakeFileHandle({ name: "chosen.md" });
     const make = () => ({ now: () => 0, log: () => { throw new Error("console replaced"); }, userAgent: "", buildDate: "x" });
     const access = new LocalFileAccess({ showSaveFilePicker: () => Promise.resolve(handle) }, make);
-    const saveAs = new SaveDocumentAs(access, CONFIG.messages.edit, CONFIG.edit.defaultFileName);
-    const out = await saveAs.execute({
-      session: DocumentSession.fromPastedText("# P\n", 1),
-      location: new DocumentLocation(CONFIG.edit.defaultFileName, null),
-      bodyText: "# P\n",
-      permissionOrPicker: access.startSavePicker(CONFIG.edit.defaultFileName),
+    const writeDocumentFile = new WriteDocumentFile(access, CONFIG.messages.edit);
+    const fileName = CONFIG.edit.defaultFileName;
+    const outcome = await writeDocumentFile.execute({
+      access: writeDocumentFile.startAccess(null, true, { fileName }),
+      fileName,
+      fileToRecognize: null,
+      diskBase: { baselineBytes: null, baselineTime: null },
+      contentFor: () => ({ data: "# P\n" }),
       confirmer: { confirmOverwrite: async () => true },
     });
-    expect(out.status).toBe("saved");
+    expect(outcome.event).toBe("fileWritten");
     expect(handle.state.written).toEqual(["# P\n"]);
   });
 

@@ -1,13 +1,15 @@
 import { vi } from "vitest";
 import { CONFIG } from "../../js/config.ts";
-import SaveDocument from "../../js/classes/SaveDocument.ts";
-import SaveDocumentAs from "../../js/classes/SaveDocumentAs.ts";
+import SaveMarkdownDocument from "../../js/classes/SaveMarkdownDocument.ts";
+import WriteDocumentFile from "../../js/classes/WriteDocumentFile.ts";
 import CodeEditController from "../../js/classes/CodeEditController.ts";
 import RunOneSave from "../../js/classes/RunOneSave.ts";
 import DocumentLifecycle from "../../js/classes/DocumentLifecycle.ts";
 import EventTurn from "../../js/classes/EventTurn.ts";
 import { viewStateMachine } from "../../js/classes/RendererOrchestrator.ts";
 import type { Press } from "../../js/classes/EventTurn.ts";
+import type { SaveEnd } from "../../js/classes/RunOneSave.ts";
+import type { MarkdownSource } from "../../js/classes/SaveMarkdownDocument.ts";
 import type { ViewInputAction, ViewInputName } from "../../js/classes/RendererOrchestrator.ts";
 import type { Transition } from "../../js/stateTable.ts";
 import type BlockEditController from "../../js/classes/BlockEditController.ts";
@@ -15,30 +17,40 @@ import type CodeFileDialog from "../../js/classes/CodeFileDialog.ts";
 import type EditPalette from "../../js/classes/EditPalette.ts";
 import type LocalFileAccess from "../../js/classes/LocalFileAccess.ts";
 import type SaveConflictDialog from "../../js/classes/SaveConflictDialog.ts";
+import type { WriteOutcome, WrittenFile } from "../../js/savingPorts.ts";
 import type { UIElements } from "../../js/classes/UIController.ts";
 
 /** Summary: The type shall hold the elements UIController wires, with the bar the tests put the buttons in (attach). */
 export type TestUiElements = UIElements & { _bar: HTMLElement };
 
 // Why: This file does not import UIController, so a test may use vi.resetModules and vi.doMock before it imports it.
-// Why: DocumentLifecycle reads no config (its messages are injected), so a mocked config does not reach it.
+// Why: The document and its save read no config (createSavingDocuments gives them the messages and the default name), so a mocked config does not reach them.
 
 /**
- * Summary: The function shall compose a DocumentLifecycle as main.ts does.
+ * Summary: The function shall compose the Markdown document and its save as main.ts does.
  * @param fileAccess - LocalFileAccess or a fake
  * @param oneSave - given when a CodeEditController shares it
  */
-export function createDocuments(fileAccess: Partial<LocalFileAccess>, oneSave: RunOneSave = new RunOneSave()) {
+export function createSavingDocuments(fileAccess: Partial<LocalFileAccess>, oneSave: RunOneSave = new RunOneSave()) {
   const messages = CONFIG.messages.edit;
-  const name = CONFIG.edit.defaultFileName;
-  const saveDocumentAs = new SaveDocumentAs(fileAccess as LocalFileAccess, messages, name);
-  return new DocumentLifecycle(fileAccess as LocalFileAccess, {
-    saveDocument: new SaveDocument(fileAccess as LocalFileAccess, saveDocumentAs),
-    saveDocumentAs,
-    oneSave,
-    messages,
-    defaultFileName: name,
-  });
+  const documents = new DocumentLifecycle(fileAccess as LocalFileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
+  const writeDocumentFile = new WriteDocumentFile(fileAccess as LocalFileAccess, messages);
+  return { documents, saveMarkdownDocument: new SaveMarkdownDocument(documents, { writeDocumentFile, oneSave, messages }), writeDocumentFile, oneSave };
+}
+
+/** Summary: The function shall return what a save of the document that is open now takes of it. */
+export function sourceOf(documents: DocumentLifecycle, bodyText: string): MarkdownSource {
+  const { session } = documents;
+  if (!session) throw new Error("no document is open");
+  return { session, saveTarget: documents.location, fileName: documents.fileName(), bodyText, access: null };
+}
+
+/** Summary: The function shall return a made-up end of a write, with the toast "m". */
+export function outcomeOf(event: SaveEnd, written: Partial<WrittenFile<{ data: string }>> = {}): WriteOutcome<{ data: string }> {
+  if (event === "saveCanceled") return { event };
+  if (event !== "fileWritten") return { event, message: "m" };
+  const file = { name: "x.md" } as FileSystemFileHandle;
+  return { event, message: "m", written: { fileHandle: file, fileName: "x.md", isRecognized: false, content: { data: "# X\n" }, lastModified: 2000, ...written } };
 }
 
 /** Why: A test that looks at the save and not at the window answers the question at window.confirm, which it spies on. */
@@ -122,11 +134,13 @@ export function fakeEditServices({ CodeEdit = CodeEditController }: { CodeEdit?:
   };
   const fileAccess = { readFile: vi.fn(), noteFile: vi.fn() };
   const oneSave = new RunOneSave();
+  const { documents, saveMarkdownDocument } = createSavingDocuments(fileAccess, oneSave);
   const fileDialog = { askOpen: vi.fn(async () => null), closeOpen: vi.fn() };
   return {
     turn: new EventTurn(),
     fileAccess,
-    documents: createDocuments(fileAccess, oneSave),
+    documents,
+    saveMarkdownDocument,
     saveConflict: conflictByConfirm,
     createCodeEdit: (host: ConstructorParameters<typeof CodeEditController>[2]) => new CodeEdit(fileAccess as unknown as LocalFileAccess, fileDialog as unknown as CodeFileDialog, host, oneSave),
     fileDialog,

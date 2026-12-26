@@ -36,6 +36,7 @@ import type SpellPanel from "./SpellPanel.ts";
 import type CodeCommandPalette from "./CodeCommandPalette.ts";
 import type DocumentIndex from "./DocumentIndex.ts";
 import type DocumentLifecycle from "./DocumentLifecycle.ts";
+import type SaveMarkdownDocument from "./SaveMarkdownDocument.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
 import type { SpellDictionary } from "../spellCheck.ts";
 import type { BlockEditTarget } from "../blockEditTargets.ts";
@@ -82,6 +83,7 @@ interface SpellingService {
 interface UIServices {
   turn: EventTurn;
   documents: DocumentLifecycle;
+  saveMarkdownDocument: SaveMarkdownDocument;
   saveConflict: SaveConflictDialog;
   documentIndex?: DocumentIndex;
   isApple?: boolean;
@@ -152,7 +154,8 @@ export default class UIController {
   /**
    * @param services - in-place editing parts (composed in main.ts):
    *   turn (the page's one queue of events),
-   *   documents (DocumentLifecycle), createPalette(host) -> EditPalette,
+   *   documents (DocumentLifecycle), saveMarkdownDocument
+   *   (SaveMarkdownDocument), createPalette(host) -> EditPalette,
    *   createBlockEdit(host) -> BlockEditController, isApple (Cmd is the
    *   primary shortcut modifier, INV-14), clipboard (what the Paste link
    *   button reads, INV-69; navigator.clipboard when not given),
@@ -1011,6 +1014,7 @@ export default class UIController {
     return new DocumentSaving({
       turn: this.turn,
       documents: this.documents,
+      saveMarkdownDocument: services.saveMarkdownDocument,
       orchestrator: this.orchestrator,
       blockEdit: this.blockEdit,
       codeEdit: this.codeEdit,

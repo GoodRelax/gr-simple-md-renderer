@@ -116,7 +116,7 @@ describe("AT-LAY the dependency rule (5.16.7)", () => {
     ["a computed name", "const load = (name: string) => import(name);", COMPUTED],
     ["a template", "const load = () => import(`../utils.ts`);", COMPUTED],
   ])("AT-LAY-06 should find a planted import of %s", (_name, source, to) => {
-    expect(outwardImports("classes/SaveDocument.ts", source)).toEqual([`classes/SaveDocument.ts -> ${to}`]);
+    expect(outwardImports("classes/WriteDocumentFile.ts", source)).toEqual([`classes/WriteDocumentFile.ts -> ${to}`]);
   });
 
   // Why: The rules that go into marked name its types, so they stand beside the class behind the port, and the inner layers must not reach marked through them.

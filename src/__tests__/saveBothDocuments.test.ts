@@ -6,7 +6,7 @@ import { CONFIG } from "../js/config.ts";
 import { openCode, readCode } from "./helpers/codeDocuments.ts";
 import { deferred, domError, fakeFileAccess, fakeFileHandle, loadedMarkdown } from "./helpers/fakeFs.ts";
 import { inTurn } from "./helpers/inTurn.ts";
-import { createDocuments } from "./helpers/uiMocks.ts";
+import { createSavingDocuments } from "./helpers/uiMocks.ts";
 import type CodeDocument from "../js/classes/CodeDocument.ts";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type { FakeFileAccess, FakeFileAccessOptions, FakeFileHandle } from "./helpers/fakeFs.ts";
@@ -57,7 +57,7 @@ afterEach(() => {
 const baseText = (target: { baselineBytes: Uint8Array } | null) => (target ? new TextDecoder().decode(target.baselineBytes) : null);
 
 async function openMarkdown(): Promise<SavedDocument> {
-  const documents = createDocuments(access);
+  const { documents, saveMarkdownDocument } = createSavingDocuments(access);
   const file = fakeFileHandle({ name: NAMES.markdown, content: [OPENED] });
   let body = OPENED;
   const open = (text: string, name: string, handle: FakeFileHandle) => {
@@ -80,8 +80,8 @@ async function openMarkdown(): Promise<SavedDocument> {
     },
   };
   return {
-    save: () => documents.save("saveRequested", steps),
-    saveAs: () => documents.save("saveAsRequested", steps),
+    save: () => saveMarkdownDocument.save("saveRequested", steps),
+    saveAs: () => saveMarkdownDocument.save("saveAsRequested", steps),
     type: (text) => {
       body = text;
     },

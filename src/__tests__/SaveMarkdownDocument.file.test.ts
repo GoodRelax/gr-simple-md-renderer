@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import SaveDocument from "../js/classes/SaveDocument.ts";
-import SaveDocumentAs from "../js/classes/SaveDocumentAs.ts";
 import DocumentSession from "../js/classes/DocumentSession.ts";
 import DocumentLocation from "../js/classes/DocumentLocation.ts";
 import { CONFIG } from "../js/config.ts";
 import { fakeFileAccess, fakeFileHandle, loadedMarkdown, deferred, domError } from "./helpers/fakeFs.ts";
-import type { SaveOutcome, SaveRequest } from "../js/savingPorts.ts";
-import type { FakeFileHandle } from "./helpers/fakeFs.ts";
+import { createSavingDocuments } from "./helpers/uiMocks.ts";
+import type { SaveStart } from "../js/classes/RunOneSave.ts";
+import type { SaveResult } from "../js/classes/SaveMarkdownDocument.ts";
+import type { OverwriteConfirmPort } from "../js/savingPorts.ts";
+import type { FakeFileAccessOptions, FakeFileHandle } from "./helpers/fakeFs.ts";
 
 const M = CONFIG.messages.edit;
 const BOM = String.fromCharCode(0xfeff);
@@ -15,11 +16,55 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(opts = {}) {
-  const access = fakeFileAccess(opts);
-  const saveAs = new SaveDocumentAs(access, M, CONFIG.edit.defaultFileName);
-  const save = new SaveDocument(access, saveAs);
-  return { access, save, saveAs };
+/** Summary: The type shall be a document to save, and the answer of its permission request or its save dialog. */
+type SaveRequest = { session: DocumentSession; location: DocumentLocation; bodyText: string; permissionOrPicker: Promise<unknown>; confirmer: OverwriteConfirmPort };
+/** Summary: The type shall be what is told of the save, and the document after it. */
+type SaveOutcome = Partial<SaveResult> & { status: "saved" | "downloadStarted" | "canceled" | "failed"; documentId: number; session: DocumentSession; location: DocumentLocation };
+
+/**
+ * Summary: The function shall return a save of either press for a document that a test makes up, which puts the document in, saves it and gives the document after the save.
+ */
+function setup(opts: FakeFileAccessOptions = {}) {
+  const given = { ...opts };
+  const access = fakeFileAccess(given);
+  const { calls } = access;
+  const { startPermissionRequest, startSavePicker } = access;
+  const quietly = <Answer>(ask: () => Answer) => {
+    const before = calls.length;
+    const answer = ask();
+    calls.length = before; // Why: Which way is opened, and when, is in SaveMarkdownDocument.test.ts; these tests look at the file.
+    return answer;
+  };
+  access.startPermissionRequest = (handle) => quietly(() => startPermissionRequest.call(access, handle));
+  access.startSavePicker = (...args) => quietly(() => startSavePicker.apply(access, args));
+  const { documents, saveMarkdownDocument, writeDocumentFile } = createSavingDocuments(access);
+  const ended = vi.spyOn(writeDocumentFile, "execute");
+  const run = (event: SaveStart) => ({
+    async execute({ session, location, bodyText, permissionOrPicker, confirmer }: SaveRequest): Promise<SaveOutcome> {
+      Object.assign(given, { permission: permissionOrPicker, picker: permissionOrPicker });
+      documents.takeDocument({ session, location });
+      let told: SaveResult | null = null;
+      const finished = (result: SaveResult) => {
+        told = result;
+      };
+      const steps = {
+        getDocumentId: () => session.documentId,
+        confirmStart: () => true,
+        confirmLossyWrite: () => true,
+        commitEdits: (then: () => void) => then(),
+        getBody: () => bodyText,
+        textsToSave: () => [bodyText],
+        tellUnwritable: () => {},
+        confirmer,
+        onFinished: finished,
+      };
+      await saveMarkdownDocument.save(event, steps);
+      const outcome = await ended.mock.results[ended.mock.results.length - 1].value;
+      const status = ({ fileWritten: "saved", downloadStarted: "downloadStarted", writeFailed: "failed", saveCanceled: "canceled" } as const)[outcome.event as "fileWritten"];
+      return { ...(told as SaveResult | null), status, documentId: session.documentId, session: documents.session as DocumentSession, location: documents.location as DocumentLocation };
+    },
+  });
+  return { access, save: run("saveRequested"), saveAs: run("saveAsRequested") };
 }
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
@@ -46,7 +91,7 @@ function request(over: Partial<SaveRequest> & { handle?: FakeFileHandle | null }
   };
 }
 
-describe("SaveDocument / SaveDocumentAs (UseCase)", () => {
+describe("SaveMarkdownDocument: what Save and Save as write and take as the base", () => {
   it("AT-SAVE-01 should write and give saved, with a new session at the same location, on Save with permission granted and no external change", async () => {
     const { access, save } = setup({ lastModified: 1000, writtenLastModified: 2000 });
     const req = request();

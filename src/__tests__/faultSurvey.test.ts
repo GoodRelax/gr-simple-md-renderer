@@ -69,8 +69,7 @@ import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
 import PaletteCommands from "../js/classes/PaletteCommands.ts";
 import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
-import SaveDocument from "../js/classes/SaveDocument.ts";
-import SaveDocumentAs from "../js/classes/SaveDocumentAs.ts";
+import SaveMarkdownDocument from "../js/classes/SaveMarkdownDocument.ts";
 import WriteDocumentFile from "../js/classes/WriteDocumentFile.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import SpellPanel from "../js/classes/SpellPanel.ts";
@@ -98,7 +97,7 @@ const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   ApplicationState, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ClipboardLink, CodeDocument, CodeEditController,
   CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, DocumentLifecycle, DocumentOpening, DocumentSaving, DocumentSession, EditPalette, EventDispatcher,
   EventTurn, InlineRuns, InvisibleCharOverlay, KeyboardShortcuts, MarkdownBlockModel, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands,
-  RendererOrchestrator, RunOneSave, SaveDocument, SaveDocumentAs, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
+  RendererOrchestrator, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
   WriteDocumentFile,
 };
 // Why: EventTurn.run and what empties the queue are the frame of every step, so a throw there is no step of an operation.

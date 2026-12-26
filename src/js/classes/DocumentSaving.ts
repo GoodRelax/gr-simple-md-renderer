@@ -6,7 +6,8 @@ import type { DiskTarget } from "../savingPorts.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type DocumentLifecycle from "./DocumentLifecycle.ts";
-import type { SaveResult, SaveSteps } from "./DocumentLifecycle.ts";
+import type SaveMarkdownDocument from "./SaveMarkdownDocument.ts";
+import type { SaveResult, SaveSteps } from "./SaveMarkdownDocument.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { WorkFailed } from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
@@ -19,6 +20,7 @@ import { isSameDiskTarget } from "../fileStamps.ts";
 type SavingParts = {
   turn: EventTurn;
   documents: DocumentLifecycle;
+  saveMarkdownDocument: SaveMarkdownDocument;
   orchestrator: RendererOrchestrator;
   blockEdit: BlockEditController;
   codeEdit: CodeEditController;
@@ -92,11 +94,11 @@ export default class DocumentSaving {
 
   /**
    * Spec: 11-e, INV-33.
-   * Summary: The method shall run the steps up to the use case call of DocumentLifecycle.save synchronously in the press handler.
+   * Summary: The method shall run the steps up to the use case call of SaveMarkdownDocument.save synchronously in the press handler.
    * @purity non-pure
    */
   startSave(event: "saveRequested" | "saveAsRequested"): Promise<void> {
-    return this.parts.documents.save(event, this._saveSteps());
+    return this.parts.saveMarkdownDocument.save(event, this._saveSteps());
   }
 
   /**

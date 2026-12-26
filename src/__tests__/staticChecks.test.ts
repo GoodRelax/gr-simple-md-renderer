@@ -85,8 +85,7 @@ const NEW_FILES = [
   "classes/MarkdownTextOps.ts",
   "classes/LocalFileAccess.ts",
   "classes/WriteDocumentFile.ts",
-  "classes/SaveDocument.ts",
-  "classes/SaveDocumentAs.ts",
+  "classes/SaveMarkdownDocument.ts",
   "classes/DocumentLifecycle.ts",
   "classes/RunOneSave.ts",
   "classes/BlockEditController.ts",
@@ -233,14 +232,15 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     }
   });
 
-  it("AT-STA-17 should import no config and use no window / document in DocumentLifecycle (UseCase), and keep no file access in UIController and the opening of documents (INV-55)", () => {
-    const { identifiers, imports } = scan(resolve(jsDir, "classes/DocumentLifecycle.ts"));
-    expect(imports.filter((i) => i.includes("config"))).toEqual([]);
-    expect(identifiers.has("window")).toBe(false);
-    expect(identifiers.has("document")).toBe(false);
+  it("AT-STA-17 should import no config and use no window / document in DocumentLifecycle and SaveMarkdownDocument (UseCase), and keep no file access in UIController and the opening of documents (INV-55)", () => {
+    for (const file of ["DocumentLifecycle", "SaveMarkdownDocument"]) {
+      const { identifiers, imports } = scan(resolve(jsDir, `classes/${file}.ts`));
+      expect(imports.filter((i) => i.includes("config")), file).toEqual([]);
+      expect([identifiers.has("window"), identifiers.has("document")], file).toEqual([false, false]);
+    }
     for (const file of ["UIController", "DocumentOpening", "DocumentChange"]) {
       const page = scan(resolve(jsDir, `classes/${file}.ts`));
-      for (const name of ["fileAccess", "DocumentSession", "DocumentLocation", "SaveDocument", "SaveDocumentAs"]) {
+      for (const name of ["fileAccess", "DocumentSession", "DocumentLocation", "WriteDocumentFile"]) {
         expect(page.identifiers.has(name), `${name} in ${file}`).toBe(false);
       }
     }

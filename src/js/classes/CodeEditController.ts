@@ -179,7 +179,7 @@ export default class CodeEditController {
   /**
    * @purity non-pure
    * @param host - CodeEditHost
-   * @param oneSave - shared with the Markdown document (DocumentLifecycle), INV-54
+   * @param oneSave - shared with the Markdown document (SaveMarkdownDocument), INV-54
    * @param editing - createEditor(editorHost) -> CodeEditor (without
    *   it there is no edit mode); highlight(text, language) -> string|null
    *   (SourceFileRenderer.highlightText); isColoringOff(text, language) ->
