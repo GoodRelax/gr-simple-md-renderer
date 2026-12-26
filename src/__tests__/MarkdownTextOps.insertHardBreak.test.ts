@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
 import DevelopStrip from "./helpers/developStrip.ts";
 import type { Token, TokensList } from "marked";
@@ -10,7 +10,7 @@ import type { TextEdit } from "../js/classes/MarkdownTextOps.ts";
 // Why: null means the browser's newline.
 
 const app = new Marked();
-app.use(markedKatex({ throwOnError: false }));
+app.use(mathExtension());
 
 function lexBlocks(src: string) {
   const lexer = new app.Lexer(app.defaults);
@@ -422,7 +422,7 @@ describe("AT-HB lineBreakSpaceCount (one rule for the line break mark, INV-71 an
 });
 
 // Spec: INV-71 (1).
-describe("AT-HB-65 a paragraph that starts with a line of only $ or $$ (a math block being typed): a normal newline", () => {
+describe("AT-HB-65 a paragraph with a line of only $$, or of only $ at its start (a math block being typed): a normal newline", () => {
   it.each([
     ["$$ alone", "$$", 2],
     ["$ alone", "$", 1],
@@ -431,18 +431,25 @@ describe("AT-HB-65 a paragraph that starts with a line of only $ or $$ (a math b
     ["$$ in a list item", "- $$\n  x", 8],
     ["$$ in a quote", "> $$\n> x", 8],
     ["the empty line after the math lines", "$$\nx\n", 5],
+    ["$$ right under a line of text", "abc\n$$", 6],
+    ["the line after such a $$", "abc\n$$\nx", 8],
+    ["$$ right under the text of a list item", "- abc\n  $$\n  x", 14],
+    ["$$ right under the text of a quote", "> abc\n> $$\n> x", 14],
+    ["the empty line after the lines of such a $$", "abc\n$$\nx\n", 9],
   ])("should give a normal newline for %s", (_name, text, at) => {
     expect(breakAt(text, at)).toBeNull();
   });
 
-  it("should still give the mark to other paragraphs with $: inline math, a price, $$ on a later line", () => {
+  it("should still give the mark to other paragraphs with $: inline math, a price, a line before the $$, $ on a later line", () => {
     expect(breakAt("$$x$$ y", 7)).toEqual({ text: `$$x$$ y${S}\n`, selStart: 10, selEnd: 10 });
     expect(breakAt("$5", 2)).toEqual({ text: `$5${S}\n`, selStart: 5, selEnd: 5 });
-    expect(breakAt("abc\n$$", 6)).toEqual({ text: `abc\n$$${S}\n`, selStart: 9, selEnd: 9 });
+    expect(breakAt("abc\n$$", 3)).toEqual({ text: `abc${S}\n\n$$`, selStart: 6, selEnd: 6 });
+    expect(breakAt("abc\n$", 5)).toEqual({ text: `abc\n$${S}\n`, selStart: 8, selEnd: 8 });
   });
 
   it("should lex as a math block the math lines typed with normal newlines", () => {
     expect(lexBlocks("$$\nx\n$$").map((t) => t.type)).toEqual(["blockKatex"]);
+    expect(lexBlocks("abc\n$$\nx\n$$").map((t) => t.type)).toEqual(["paragraph", "blockKatex"]);
   });
 });
 

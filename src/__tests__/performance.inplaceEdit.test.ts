@@ -6,7 +6,7 @@ vi.mock("../js/utils.ts", async () => {
 });
 
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import hljs from "highlight.js/lib/common";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
@@ -39,7 +39,7 @@ function realStack() {
   const preview = document.createElement("div");
   document.body.appendChild(preview);
   const marked = new Marked();
-  marked.use(markedKatex({ throwOnError: false }));
+  marked.use(mathExtension());
   const mermaidLib = fakeDrawer();
   const markdownRenderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
   const drawing = createDrawingSide(

@@ -3,7 +3,7 @@ import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
 import { CONFIG } from "../js/config.ts";
 import { makeLexer } from "./helpers/samples.ts";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import type { Tokens } from "marked";
 import type { InlineOp } from "../js/classes/InlineRuns.ts";
 import type { TextEdit } from "../js/classes/MarkdownTextOps.ts";
@@ -26,7 +26,7 @@ describe("MarkdownTextOps (pure; marked is the reference for tables)", () => {
     lexBlocks,
     lexInline: (src: string) => {
       const marked = new Marked();
-      marked.use(markedKatex({ throwOnError: false }));
+      marked.use(mathExtension());
       return new marked.Lexer(marked.defaults).inlineTokens(src);
     },
     colors: [],

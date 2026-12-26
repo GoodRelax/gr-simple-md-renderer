@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
@@ -60,7 +60,7 @@ beforeEach(() => {
   preview = Object.assign(document.createElement("div"), { id: "preview" });
   document.body.append(preview);
   const marked = new Marked();
-  marked.use(markedKatex({ throwOnError: false }));
+  marked.use(mathExtension());
   lexer = (src) => marked.lexer(src);
   renderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
   setup();

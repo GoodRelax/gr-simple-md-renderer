@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
@@ -115,7 +115,7 @@ beforeEach(() => {
   preview = Object.assign(document.createElement("div"), { id: "preview" });
   document.body.append(preview);
   const markedLib = new Marked();
-  markedLib.use(markedKatex({ throwOnError: false }));
+  markedLib.use(mathExtension());
   lexer = (src) => markedLib.lexer(src);
   renderer = new MarkdownRenderer(preview, new MarkedParser(markedLib), new HljsColorizer(), new DompurifyDocumentSanitizer());
   vi.stubGlobal("matchMedia", () => ({ matches: false }));

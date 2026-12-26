@@ -101,6 +101,17 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Fixed
 
+- Formulas in text: `$N$` is now drawn whatever comes right after it, for
+  example a Japanese comma or letter, a bracket or a hyphen; only a digit
+  keeps it as text. Before, such a formula stayed as text or took all up to
+  a later `$` with it, which showed as a red error. Prices (`$5 and $10`,
+  `US$5`) and shell variables (`$HOME/$USER`) stay as text.
+- Formulas between two lines of `$$` are drawn also right under a line of
+  text, with no blank line between, in lists and quotes too. Before, they
+  showed as text. A line of only `=` or `-` in such a formula no longer
+  makes a heading of it.
+- [Insert inline math] puts a space only next to a letter or digit of
+  English text, so none comes between Japanese characters.
 - A short formula that defines its own commands on top of each other (with
   `\def` or `\newcommand`; 180 characters were enough) no longer freezes
   the page. It is shown in red as its source, like any wrong formula, and

@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./math.ts";
 import { CONFIG } from "../../js/config.ts";
 import { createNestingLimiter } from "../../js/nestingLimit.ts";
 import { useLongTextRules } from "../../js/longTextRules.ts";
@@ -46,7 +46,7 @@ export function withBom(s: string): Uint8Array<ArrayBuffer> {
 /** Why: The lexer has the same setup as the one of main.ts. */
 export function makeLexer() {
   const marked = new Marked();
-  marked.use(markedKatex({ throwOnError: false }));
+  marked.use(mathExtension());
   useLongTextRules();
   marked.use(createNestingLimiter(CONFIG.nesting));
   return (src: string) => marked.lexer(src);

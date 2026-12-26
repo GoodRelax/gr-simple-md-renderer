@@ -1,13 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
 
 // Spec: INV-118.
 // Why: null means the browser's newline.
 
 const app = new Marked();
-app.use(markedKatex({ throwOnError: false }));
+app.use(mathExtension());
 
 function lexBlocks(src: string) {
   const lexer = new app.Lexer(app.defaults);

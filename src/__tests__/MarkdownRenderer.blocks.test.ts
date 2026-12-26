@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import hljs from "highlight.js/lib/common";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
@@ -19,7 +19,7 @@ const HEAVY_TEST_TIMEOUT_MS = 30000;
 
 function createMarked() {
   const marked = new Marked();
-  marked.use(markedKatex({ throwOnError: false }));
+  marked.use(mathExtension());
   return marked;
 }
 

@@ -9,7 +9,7 @@ vi.mock("../js/utils.ts", async () => {
 });
 
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import InvisibleCharOverlay from "../js/classes/InvisibleCharOverlay.ts";
 import { SpellDictionary } from "../js/spellCheck.ts";
 import { CONFIG } from "../js/config.ts";
@@ -120,7 +120,7 @@ describe("the wavy lines on the layer (INV-114 (2))", () => {
 
 describe("the wavy lines in a block editor (INV-114 (1)(3)(4))", () => {
   const marked = new Marked();
-  marked.use(markedKatex({ throwOnError: false }));
+  marked.use(mathExtension());
   let s: EditStack;
   afterEach(() => {
     s?.teardown();

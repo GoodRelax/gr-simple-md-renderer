@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import InlineRuns from "../js/classes/InlineRuns.ts";
 import type { InlineEdit, InlineLink, InlineMarks, InlineOp, InlineRun } from "../js/classes/InlineRuns.ts";
 import type { DocumentToken } from "../js/documentTokens.ts";
@@ -9,7 +9,7 @@ import type { Links } from "marked";
 // Spec: INV-66, INV-67, INV-72, 5.14.14.
 
 const app = new Marked();
-app.use(markedKatex({ throwOnError: false }));
+app.use(mathExtension());
 const RED = "#CF222E";
 const BLUE = "#0550AE";
 const COLORS = [RED, BLUE, "#1A7F37"];

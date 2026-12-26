@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import { fakeDrawer } from "./fakeDrawer.ts";
 import type { Mock } from "vitest";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./math.ts";
 import DompurifyDocumentSanitizer from "../../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
@@ -108,7 +108,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   preview.id = "preview";
   document.body.appendChild(preview);
   const marked = new Marked();
-  marked.use(markedKatex({ throwOnError: false }));
+  marked.use(mathExtension());
   useLongTextRules();
   marked.use(createNestingLimiter(CONFIG.nesting));
   const mermaidLib = fakeDrawer();

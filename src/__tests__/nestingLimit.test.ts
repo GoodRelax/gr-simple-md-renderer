@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Marked, Tokenizer } from "marked";
 import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import katex from "katex";
 import { CONFIG } from "../js/config.ts";
 import { createNestingLimiter } from "../js/nestingLimit.ts";
@@ -44,7 +45,7 @@ const ROOT = resolve(import.meta.dirname, "../..");
 /** Summary: The function shall return the marked of the product, or with null the one before the limit. */
 function makeMarked(limits: typeof CONFIG.nesting | null = CONFIG.nesting) {
   const marked = new Marked();
-  marked.use(markedKatex({ throwOnError: false }));
+  marked.use(mathExtension());
   if (limits) marked.use(createNestingLimiter(limits));
   return marked;
 }

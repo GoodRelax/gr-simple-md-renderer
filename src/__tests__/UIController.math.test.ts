@@ -145,13 +145,13 @@ describe("AT-UI-68 Insert inline math (owner ruling 2026-10-25, INV-52)", () => 
   it("(d) should show a toast and change nothing when the place is right but the math would not read as itself", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));
-    typeInBlock(ta, "costs $5 and");
-    await selectInEditor(ta, 12, 12);
+    typeInBlock(ta, "call f($x)"); // Why: "$x)$" would be a math together with the open $.
+    await selectInEditor(ta, 10, 10);
     press(btn("paletteFormat"));
     expect(off(menuBtn("paletteInlineMath"))).toBe(false); // Why: The state of the button checks only the place.
     press(menuBtn("paletteInlineMath"));
     expect(showToast).toHaveBeenCalledWith(M.mathNotInsertable, TOAST_MS);
-    expect(ta.value).toBe("costs $5 and");
+    expect(ta.value).toBe("call f($x)");
     expect(app.ui.blockEdit.isEditing()).toBe(true);
   });
 

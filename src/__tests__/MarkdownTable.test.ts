@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { marked, Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import MarkdownTable from "../js/classes/MarkdownTable.ts";
 import { displayWidth } from "../js/textWidth.ts";
 import type { TableData } from "../js/classes/MarkdownTable.ts";
@@ -147,7 +147,7 @@ describe("AT-MT formatTablesIn (INV-61: the table blocks of an edited text)", ()
 
 describe("AT-MT formatting never changes what marked renders (the app's marked: GFM + KaTeX)", () => {
   const app = new Marked();
-  app.use(markedKatex({ throwOnError: false }));
+  app.use(mathExtension());
   const appLexer = (src: string) => app.lexer(src);
   it.each([
     ["an unescaped pipe in a code span", "| A | B |\n|---|---|\n| `a|b` | c |"],

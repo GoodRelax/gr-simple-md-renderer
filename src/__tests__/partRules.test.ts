@@ -241,7 +241,7 @@ describe("AT-ARC the names and the places of the parts (5.16.13)", () => {
     expect(ROWS.filter(({ path, layer }) => layer === OUTSIDE && path !== "main.ts" && !path.endsWith("Wiring.ts"))).toEqual([]);
   });
 
-  it("AT-ARC-11 should read each class of src/js as an export of its file", () => {
+  it("AT-ARC-11 should find a class that is exported in each file of src/js/classes", () => {
     const classes = PARTS.filter(({ path }) => path.startsWith("classes/"));
     expect(classes.filter(({ source }) => exportsOf(source).classes.length === 0).map(({ path }) => path)).toEqual([]);
   });

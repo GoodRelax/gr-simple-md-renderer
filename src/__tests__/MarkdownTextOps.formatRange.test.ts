@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
 import InlineRuns from "../js/classes/InlineRuns.ts";
 import type { InlineOp } from "../js/classes/InlineRuns.ts";
@@ -10,7 +10,7 @@ import type { TextEdit } from "../js/classes/MarkdownTextOps.ts";
 // Why: Only the tokens the selection touches are written again (InlineRuns) and the rest of the text is not changed; null means not applicable (the button is disabled).
 
 const app = new Marked();
-app.use(markedKatex({ throwOnError: false }));
+app.use(mathExtension());
 const RED = "#CF222E";
 const BLUE = "#0550AE";
 

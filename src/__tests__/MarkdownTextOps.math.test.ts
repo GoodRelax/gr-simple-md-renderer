@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import { lazyMath } from "../js/lazyMath.ts";
 import katex from "katex";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
@@ -83,8 +84,15 @@ describe("AT-MATH-01 inline math goes in at the caret, with a space only where i
     expectInserted(insert("- item\n- two", 6), `- item ${M}\n- two`);
     expectInserted(insert("# Title", 7), `# Title ${M}`);
     expectInserted(insert("> quoted", 8), `> quoted ${M}`);
-    // Why: A formula at the start of a line is read as math, with or without a space before it.
-    expectInserted(insert("first\nsecond", 6), `first\n ${M} second`);
+    expectInserted(insert("first\nsecond", 6), `first\n${M} second`);
+  });
+
+  it("(h) should put no space between it and a character that is no letter or digit of ASCII, as in Japanese text", () => {
+    expectInserted(insert("\u5024\u306f\u6b21", 2), `\u5024\u306f${M}\u6b21`);
+    expectInserted(insert("\uff08\uff09\u3001", 1), `\uff08${M}\uff09\u3001`);
+    expectInserted(insert("(a)", 1), `(${M} a)`);
+    expectInserted(insert("in 5", 3), `in ${M} 5`);
+    expectInserted(insert("costs $", 7), `costs $ ${M}`);
   });
 
   it("(f) should put it in a cell of a table's source and between the words of bold", () => {
@@ -120,10 +128,14 @@ describe("AT-MATH-02 inline math is refused where a link could not go in (owner 
 
 describe("AT-MATH-03 the result is lexed again; a math that would not read as itself changes nothing", () => {
   it("(a) should keep the button on after an open $ (only the place is checked) and change nothing on the press", () => {
-    const text = "costs $5 and";
+    const text = "call f($x)";
     expect(canInsert(text, text.length)).toBe(true);
-    // Why: "$5 and $e = ...$" would be one math together with the price.
+    // Why: "$x)$" would be a math together with the open $.
     expect(insert(text, text.length)).toBeNull();
+  });
+
+  it("(d) should put it in after a price", () => {
+    expectInserted(insert("costs $5 and", 12), `costs $5 and ${M}`);
   });
 
   it("(b) should change nothing for a math that the lexer would not read as math alone", () => {
@@ -174,8 +186,9 @@ describe("AT-MATH-06 right inside the markers of emphasis, no space is added on 
     expectInserted(insert("***both***", 7), `***both ${M}***`);
   });
 
-  it("(d) should put a space where marked needs one outside the markers, as before", () => {
-    expectInserted(insert("**Note**: text", 8), `**Note** ${M}: text`);
+  it("(d) should put no space right outside the markers either, and one before a word there", () => {
+    expectInserted(insert("**Note**: text", 8), `**Note**${M}: text`);
+    expectInserted(insert("**Note**s", 8), `**Note**${M} s`);
   });
 });
 
@@ -206,7 +219,7 @@ describe("AT-MATH-05 the templates render with KaTeX without an error", () => {
   it("(c) should draw three display formulas and an inline one with no error through MarkdownRenderer", () => {
     const preview = document.createElement("div");
     const marked = new Marked();
-    marked.use(markedKatex({ throwOnError: false }));
+    marked.use(mathExtension());
     new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer()).render(`${boxes}\n\nNapier: ${M}\n`);
     expect(preview.querySelectorAll(".katex-display")).toHaveLength(3);
     expect(preview.querySelectorAll(".katex")).toHaveLength(4);

@@ -13,7 +13,7 @@ vi.mock("../js/utils.ts", async () => {
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Lexer, Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import { CONFIG } from "../js/config.ts";
 import { BLOCK_SETS, INLINE_SETS, useLongTextRules } from "../js/longTextRules.ts";
 import { createNestingLimiter } from "../js/nestingLimit.ts";
@@ -50,7 +50,7 @@ function withOwnRules<T>(read: () => T): T {
 
 function makeMarked() {
   const marked = new Marked();
-  marked.use(markedKatex({ throwOnError: false }));
+  marked.use(mathExtension());
   marked.use(createNestingLimiter(CONFIG.nesting));
   return marked;
 }

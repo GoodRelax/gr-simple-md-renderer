@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import SpellPanel, { suspectEntries } from "../js/classes/SpellPanel.ts";
 import { SpellDictionary } from "../js/spellCheck.ts";
@@ -10,7 +10,7 @@ import type ScrollMemento from "../js/classes/ScrollMemento.ts";
 
 // Why: This is the lexer as the core has it, and a small dictionary.
 const marked = new Marked();
-marked.use(markedKatex({ throwOnError: false }));
+marked.use(mathExtension());
 const lex = (text: string) => marked.lexer(text);
 const WORDS = ["receive", "relieve", "language", "languages", "file", "this", "with", "text", "word", "words", "here", "some"];
 const dictionary = new SpellDictionary(WORDS.map((w) => [w, 0]));

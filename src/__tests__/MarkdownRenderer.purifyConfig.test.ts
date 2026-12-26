@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import DOMPurify from "dompurify";
 import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
 import DompurifyDocumentSanitizer, { PURIFY_CONFIG } from "../js/classes/DompurifyDocumentSanitizer.ts";
@@ -17,7 +17,7 @@ function setup() {
   const preview = document.createElement("div");
   document.body.appendChild(preview);
   const marked = new Marked();
-  marked.use(markedKatex({ throwOnError: false }));
+  marked.use(mathExtension());
   const sanitizer = new DompurifyDocumentSanitizer();
   const renderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), sanitizer);
   return { preview, marked, renderer, sanitizer };

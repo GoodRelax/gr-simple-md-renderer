@@ -2,13 +2,13 @@ import { describe, it, expect } from "vitest";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
 import { makeLexer } from "./helpers/samples.ts";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 
 // Spec: INV-52.
 
 const lexBlocks = makeLexer();
 const inlineMarked = new Marked();
-inlineMarked.use(markedKatex({ throwOnError: false }));
+inlineMarked.use(mathExtension());
 const lexInline = (src: string) => new inlineMarked.Lexer(inlineMarked.defaults).inlineTokens(src);
 const plan = (text: string, caret: number, blockType = "paragraph") => MarkdownTextOps.planBlockInsert(text, caret, blockType, { lexBlocks, lexInline });
 const at = (text: string, needle: string, delta = 0) => text.indexOf(needle) + delta;

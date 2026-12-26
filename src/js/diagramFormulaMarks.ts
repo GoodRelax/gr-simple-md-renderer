@@ -2,6 +2,9 @@
 // Summary: The module shall put a mark in place of each formula ($$...$$) in the text of a diagram, and the formula back in place of a mark that is left in the picture.
 // Why: Each kind of diagram reads some characters of a formula as its own: "#" and ";" end a message, "$" at the end of a class member means static, and "\f" in a string is one character. A mark has none of them.
 
+import { displayFormulasIn } from "./formulaRules.ts";
+import type { LineFormula } from "./formulaRules.ts";
+
 /** Summary: The type shall be a formula of a diagram: as written, with its delimiters; its TeX; whether it stands where mermaid keeps the height of one line of text for it; whether an arrow lies right under it; how often the text holds it; and how many copies of one label the picture has. */
 export type MarkedFormula = { source: string; tex: string; isLow: boolean; isOverArrow: boolean; uses: number; copies: number };
 /** Summary: The type shall be the text for mermaid and the formulas that its marks count. */
@@ -23,7 +26,7 @@ export const MARK = /\uE000(\d+)m*l*\uE001/;
 export const markOf = (index: number, fillers = "") => `${OPEN}${index}${fillers}${CLOSE}`;
 
 const FILLED_MARK = /(\uE000\d+)m*l*\uE001/g;
-const PAIR = /\$\$((?:\\.|[^\\]){1,1000}?)\$\$/g; // Why: The "$" of "\$" belongs to the formula. A longer formula is not drawn (FORMULA_LIMITS), and the search from each "$$" to the end of a long line would take seconds.
+const MOST_TEX = 1000; // Why: A longer formula is not drawn (FORMULA_LIMITS), and the search from each "$$" to the end of a long line would take seconds.
 const WRITTEN_MARK = /[\uE000\uE001]|[#&]#?(?:0*5734[45]|x0*e00[01])(?![\da-f])|\\u\{?0*e00[01]/i; // Why: Mermaid turns the last two forms into the characters of a mark after the marks are in; a number needs no ";" at its end.
 const DATA_KINDS = ["json", "yaml"];
 const DATA_INSIDE = /^[ \t]*mermaid\b.*\{\s*(?:%%.*\n\s*)*(?:json|yaml)\b/m; // Why: A flowchart can hold such a diagram, and notes can stand before its first word.
@@ -136,7 +139,8 @@ export function markFormulas(text: string, fillerOf: (formula: MarkedFormula) =>
     let end = 0;
     let isInString = false;
     let isAfterColon = false;
-    return line.replace(PAIR, /** @purity non-pure */ (source, written: string, at: number) => {
+    /** @purity non-pure */
+    const replacedAt = ({ source, tex: written, at }: LineFormula) => {
       if (!isInOneLabel(written)) return source;
       const between = line.slice(end, at);
       end = at + source.length;
@@ -145,7 +149,14 @@ export function markFormulas(text: string, fillerOf: (formula: MarkedFormula) =>
       const tex = isEscaped && isInString ? withoutEscapes(written) : written;
       const isName = isMessage && !isAfterColon; // Why: The name of a participant stands before the colon, and a message makes a participant of a name that has no line of its own.
       return markAt({ source, tex, isLow, isOverArrow: canHaveArrow && isAfterColon, uses: 1, copies: isName ? NAME_COPIES : copies });
+    };
+    let done = 0;
+    const pieces = displayFormulasIn(line, MOST_TEX).map(/** @purity non-pure */ (formula) => {
+      const before = line.slice(done, formula.at);
+      done = formula.at + formula.source.length;
+      return before + replacedAt(formula);
     });
+    return pieces.join("") + line.slice(done);
   });
   const filled = marked.join("\n");
   const markedText = filled.length > mostLength ? filled.replace(FILLED_MARK, `$1${CLOSE}`) : filled;

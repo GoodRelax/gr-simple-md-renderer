@@ -1,5 +1,6 @@
 import InlineRuns, { COLOR_OPEN, SPAN_CLOSE, SPAN_OPEN, rawOf } from "./InlineRuns.ts";
 import { countBefore, endOfRun, firstInOrder, indexRange, placesOf, sameTextEnd, sameTextStart, sizeBefore, startOfRun } from "../ranges.ts";
+import { canOpenAfter, fenceOf, isClearAfter } from "../formulaRules.ts";
 import { normalizeLineEndings, trailingRunLength, trimTrailingRun } from "../textTransforms.ts";
 import type { DocumentToken, LinkToken } from "../documentTokens.ts";
 import type { InlineLink, InlineMarks, InlineOp, InlineRun } from "./InlineRuns.ts";
@@ -39,9 +40,6 @@ const HARD_BREAK_TYPES = new Set(["paragraph", "list", "blockquote"]);
 // Spec: INV-71 (6), INV-51.
 // Why: A block is lexed at most this many times (about 300 ms on a 1,000-line block); the candidates not decided by then stay as they are, so what is shown does not change.
 const STRIP_MAX_LEXES = 8;
-// Spec: INV-52.
-// Summary: The pattern shall match what may follow the closing "$" of inline math (marked-katex-extension's inline rule without nonStandard).
-const MATH_CLOSE_FOLLOW = /^[\s?!.,:\uff1f\uff01\u3002\uff0c\uff1a]/;
 
 type Tok = DocumentToken;
 
@@ -419,7 +417,7 @@ export default class MarkdownTextOps {
   /**
    * Spec: INV-52, INV-67 (8).
    * Summary: The method shall insert the palette's inline math at the caret, where a link could go in (owner ruling F-R1), or as a paragraph of its own on a line with only spaces that is in no block, with the caret right after the math, and return null when it does not apply (owner ruling 2026-10-25).
-   * Why: A space goes before it unless a space or the start of the inline range is there, and after it unless a space, one of ?!.,: (half or full width) or the end is there, because marked-katex-extension reads "$...$" as math only so.
+   * Why: A space goes only between it and a letter or digit of ASCII, where a "$" is no math for sure (formulaRules.ts) and where people write one; Japanese text gets none.
    * Why: The inner edges of emphasis count as the start and the end, because marked lexes its inside on its own ("**Note $...$**"; review L1).
    * @purity pure
    */
@@ -438,8 +436,8 @@ export default class MarkdownTextOps {
     const before = inline.slice(0, o);
     const after = inline.slice(o);
     const edge = MarkdownTextOps._emphasisEdgeAt(tokens, 0, o);
-    const canOpenMath = o === 0 || edge.start || before.endsWith(" ");
-    const canCloseMath = after === "" || edge.end || MATH_CLOSE_FOLLOW.test(after[0]);
+    const canOpenMath = edge.start || canOpenAfter(before.slice(-1));
+    const canCloseMath = edge.end || isClearAfter(after.slice(0, 1));
     const lead = canOpenMath ? "" : " ";
     const trail = canCloseMath ? "" : " ";
     const at = o + lead.length;
@@ -570,7 +568,7 @@ export default class MarkdownTextOps {
     const fenced: number[] = [];
     const lines = raw.split("\n");
     for (const [n, line] of lines.entries()) {
-      if (MarkdownTextOps.lineBreakSpaceCount(line) > 0) (MarkdownTextOps._isMathFenceLine(line) ? fenced : candidates).push(n);
+      if (MarkdownTextOps.lineBreakSpaceCount(line) > 0) (MarkdownTextOps._mathFenceOf(line) ? fenced : candidates).push(n);
     }
     if (candidates.length === 0) return raw;
     const blocks = lexBlocks ? lexBlocks(raw) : [];
@@ -1053,8 +1051,8 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-71 (1).
-   * Summary: The method shall tell whether the paragraph that holds line k starts with a line of only "$" or "$$" (a math block typed but not closed yet).
-   * Why: marked-katex-extension makes a math block only of a "$" or "$$" line that ends there, so two spaces would keep it a paragraph
+   * Summary: The method shall tell whether a math block that is typed but not closed yet begins in the paragraph that holds line k, at that line or before it: at a line of only "$$", or of only "$" when it is the first one.
+   * Why: Such a line opens a math block only when it ends there, so two spaces would keep it a paragraph.
    * @purity pure
    * @param table - from leafTable
    * @param k - a line of paragraph text
@@ -1062,8 +1060,9 @@ export default class MarkdownTextOps {
   static _isMathOpener(table: { info: Array<LeafInfo | null>; lines: string[] }, k: number): boolean {
     const at = table.info[k] as LeafInfo;
     const first = k - at.index;
-    const head = table.info[first];
-    return head?.leaf === at.leaf && MarkdownTextOps._isMathFenceLine(table.lines[first].slice((head as LeafInfo).prefix));
+    /** @purity pure */
+    const fenceAt = (n: number) => (table.info[n]?.leaf === at.leaf ? MarkdownTextOps._mathFenceOf(table.lines[n].slice((table.info[n] as LeafInfo).prefix)) : "");
+    return fenceAt(first) !== "" || indexRange(first + 1, k + 1).some((n) => fenceAt(n) === "$$");
   }
 
   /**
@@ -1091,15 +1090,15 @@ export default class MarkdownTextOps {
 
   /**
    * Spec: INV-71 (1), INV-71 (6).
-   * Summary: The method shall tell whether a line is only "$" or "$$" after its list and quote marks, nested ones too ("- > $$", "1. - $$"); spaces around it may be there.
+   * Summary: The method shall return the "$" or "$$" that a line holds alone after its list and quote marks, nested ones too ("- > $$", "1. - $$"), or ""; spaces around it may be there.
    * Why: one rule for the Enter of a math block being typed and for the spaces the clean-up keeps (review N5)
    * @purity pure
    */
-  static _isMathFenceLine(line: string): boolean {
+  static _mathFenceOf(line: string): string {
     const markAtStart = /^[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t]))/;
     let rest = line;
     for (let mark = markAtStart.exec(rest); mark; mark = markAtStart.exec(rest)) rest = rest.slice(mark[0].length);
-    return /^[ \t]*\${1,2}[ \t]*$/.test(rest);
+    return fenceOf(rest);
   }
 
   /**

@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import { isCheckedWord, spellWordsOf } from "../js/spellWords.ts";
 
 // Summary: The function shall return the lexer as the core has it (marked with the math tokenizer).
 const marked = new Marked();
-marked.use(markedKatex({ throwOnError: false }));
+marked.use(mathExtension());
 const lex = (text: string) => marked.lexer(text);
 
 /** Summary: The function shall return the words found, as text. */

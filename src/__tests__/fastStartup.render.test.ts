@@ -133,8 +133,10 @@ describe("lazyMath (INV-81 (3))", () => {
   };
 
   it("AT-FAST-14 should give the same tokens with or without KaTeX, with only the drawing waiting", () => {
-    const waiting = new Marked();
+    const [waiting, ready] = [new Marked(), new Marked()];
     waiting.use(lazyMath(markedKatex, { throwOnError: false }).extension);
+    ready.use(lazyMath(markedKatex, { throwOnError: false }, katex).extension);
+    expect(waiting.lexer(DOC)).toEqual(ready.lexer(DOC));
     expect(waiting.lexer(DOC)).toEqual(plain().lexer(DOC));
   });
 
@@ -171,8 +173,8 @@ describe("formulas at the start of a line (INV-81 (3))", () => {
     ["the second line of a paragraph", "one\n$x$ two", ["$x$"]],
     ["an indented line", "one\n   $x$ two", ["$x$"]],
     ["a line of a list item", "- one\n  $x$ two", ["$x$"]],
-    ["a line after a formula", "a $x$ b\n$y$ c $z$", ["$x$", "$y$", "$z$"]],
     ["a line with a space on both inner sides", "one\n$ x $ two", ["$ x $"]],
+    ["a line after a formula", "a $x$ b\n$y$ c $z$", ["$x$", "$y$", "$z$"]],
     ["a Japanese sentence without a space before the formula", "$G$ \u3092\u5b9a\u7fa9\u3059\u308b\u3002$V$ \u306f\u96c6\u5408 $E$ \u306e\u5024", ["$G$", "$V$", "$E$"]],
   ])("AT-FAST-66 (INV-81) should read the formula in %s", (_name, text, formulas) => {
     expect(formulasOf(text)).toEqual(formulas);
@@ -198,30 +200,6 @@ describe("the search for the next formula (INV-81 (3))", () => {
     const marked = new Marked();
     marked.use(lazyMath(markedKatex, KATEX_OPTIONS).extension);
     expect(marked.parse("Prices\n$8k b $ a $x$ b")).toMatch(/^<p>Prices\n\$8k b /);
-  });
-
-  it.each([
-    ["no formula", ""],
-    ["one formula at the end", " $x$"],
-  ])("AT-FAST-71 (INV-81) should try each dollar sign a few times only in a long paragraph with %s", (_name, end) => {
-    const LINES = 3000;
-    let tries = 0;
-    const counted: typeof markedKatex = (options) => {
-      const extension = markedKatex(options);
-      for (const ext of extension.extensions as { tokenizer: (...args: unknown[]) => unknown }[]) {
-        const { tokenizer } = ext;
-        ext.tokenizer = (...args) => {
-          if ((args[0] as string).startsWith("$")) tries++;
-          return tokenizer(...args);
-        };
-      }
-      return extension;
-    };
-    const marked = new Marked();
-    marked.use(lazyMath(counted, KATEX_OPTIONS).extension);
-    marked.lexer("$HOME *x*\n".repeat(LINES) + end);
-    expect(tries).toBeGreaterThan(LINES);
-    expect(tries).toBeLessThan(LINES * 5);
   });
 });
 

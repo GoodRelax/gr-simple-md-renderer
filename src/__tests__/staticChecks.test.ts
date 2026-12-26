@@ -464,7 +464,7 @@ function hasNestedQuantifier(pattern: string): boolean {
 const LINEAR_NESTED = new Map([
   ["textTransforms.ts", ["^(?:[^\\S\\n]*\\n)*(`{3,})markdown\\s*\\n", "^(?:[ \\t]*\\n)*"]], // Why: These are WRAPPER_OPEN_RE, rule 1 of 5.13, and gapText's pattern for leading blank lines.
   ["classes/MarkdownTextOps.ts", ["^[ \\t]*(?:>[ \\t]*)+", "^[ \\t]*(?:>[ \\t]*)*", "^[ \\t]*(?:>[ \\t]*)*$"]], // Why: These patterns read quote marks.
-  ["diagramFormulaMarks.ts", ["\\$\\$((?:\\\\.|[^\\\\]){1,1000}?)\\$\\$", "^[ \\t]*mermaid\\b.*\\{\\s*(?:%%.*\\n\\s*)*(?:json|yaml)\\b"]], // Why: These are PAIR, whose two branches start with different characters and which repeats 1,000 times at most, and DATA_INSIDE, in which each note ends at the end of its line.
+  ["diagramFormulaMarks.ts", ["^[ \\t]*mermaid\\b.*\\{\\s*(?:%%.*\\n\\s*)*(?:json|yaml)\\b"]], // Why: This is DATA_INSIDE, in which each note ends at the end of its line.
 ]);
 
 describe("AT-STA-18 regular expressions in src/js have no nested quantifier (ReDoS)", () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import hljs from "highlight.js/lib/common";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
@@ -25,7 +25,7 @@ describe("AT-MR code block highlighting limits (5.8)", () => {
     preview = document.createElement("div");
     document.body.appendChild(preview);
     const marked = new Marked();
-    marked.use(markedKatex({ throwOnError: false }));
+    marked.use(mathExtension());
     lexer = (src) => marked.lexer(src);
     renderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
   });

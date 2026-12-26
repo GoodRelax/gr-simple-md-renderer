@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Marked } from "marked";
-import markedKatex from "marked-katex-extension";
+import { mathExtension } from "./helpers/math.ts";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
 import InlineRuns from "../js/classes/InlineRuns.ts";
 import type { TextEdit } from "../js/classes/MarkdownTextOps.ts";
@@ -11,7 +11,7 @@ import { toDestination } from "../js/linkMarkdown.ts";
 // Why: The link is put on the selection (Ctrl+V and the button), put in at the caret (the button without a selection) and taken off, and only the inline range of the selection is lexed and written again.
 
 const app = new Marked();
-app.use(markedKatex({ throwOnError: false }));
+app.use(mathExtension());
 
 /** Why: These are block tokens only, as MarkdownRenderer.lex gives. */
 function lexBlocks(src: string) {

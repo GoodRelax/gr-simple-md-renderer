@@ -5,16 +5,17 @@
 // 2026-10-25), and the renderer draws it again later.
 // Why: The box keeps the formula's TeX (no delimiters) in data-tex, as KaTeX keeps it in its annotation, for the Index.
 
+import { Tokenizer } from "marked";
 import { CONFIG } from "./config.ts";
+import { blockDelimiterAt, blockFormulaAt, characterBefore, firstFormulaIn, formulaAt, paragraphStop } from "./formulaRules.ts";
 import { limitedMacros } from "./formulaLimits.ts";
 import { escapeHtml } from "./textTransforms.ts";
-import type { MarkedExtension, Tokens } from "marked";
+import type { MarkedExtension, Token, Tokens } from "marked";
 import type markedKatexExtension from "marked-katex-extension";
 import type { MarkedKatexOptions } from "marked-katex-extension";
 import type { KatexOptions } from "katex";
 import type { FormulaNode } from "./libraryPorts.ts";
-import type { FormulaPlace } from "./formulaText.ts";
-import { firstFormula } from "./formulaText.ts";
+import type { Formula } from "./formulaRules.ts";
 import { excessOf, sizeOf, withLightMathMl } from "./formulaSize.ts";
 
 type MacroExpander = { consumeArgs(count: number): unknown; popToken(): unknown };
@@ -107,33 +108,35 @@ export function formulaTree(katex: KatexLike, tex: string, wrongColor: string, i
 }
 
 type MathExtension = {
+  name: string;
   level: string;
   start?: (src: string) => number | undefined;
-  tokenizer: (src: string, tokens: never[]) => Tokens.Generic | undefined;
+  tokenizer: (src: string, tokens: Token[]) => Tokens.Generic | undefined;
   renderer: (token: Tokens.Generic) => string;
 };
+
+/** @purity pure */
+const tokenOf = (type: string, { raw, tex, isDisplay }: Formula): Tokens.Generic => ({ type, raw, text: tex, displayMode: isDisplay });
 
 const SHORT_TEXT = 1000;
 
 /**
- * Spec: INV-81 (3).
- * Summary: The function shall return the function that tells marked where to end a text token before the next formula.
- * Why: marked-katex-extension looks for a "$" after a space only, and marked (from 18.4 on) takes the spaces off the start of each line of a paragraph, so a formula at the start of an indented line would no longer be found.
+ * Spec: INV-81 (3), 5.13.6.
+ * Summary: The function shall return the function that tells marked where to end a text token before the next formula of a line.
  * Why: marked asks again for the rest of the same text after each token, so the last answer is kept; a new search each time takes seconds for 100 KB of lines such as "$HOME *x*".
- * Why: The extension counts from the last "$" before the formula and not from the start of the text, so the token often ends too early and marked tries the characters after it one by one; formulas without a space before them, as in Japanese sentences, are found that way, so the count stays.
  * @purity non-pure
  */
-function startAtLines({ tokenizer }: MathExtension): (src: string) => number | undefined {
+function inlineStart(): (src: string) => number | undefined {
   let text = "";
-  let place: FormulaPlace | null = null;
+  let place = -1; // Summary: The variable shall hold where the first formula of text begins, or -1.
   /** @purity non-pure */
   return (src) => {
     let passed = text.length - src.length;
     let next = place;
     // Why: "===" on the slice is ten times faster than endsWith here (Node 24, 100 KB).
-    const isPlaceStale = passed < 0 || (place && place.at < passed) || text.slice(passed) !== src;
+    const isPlaceStale = passed < 0 || (place >= 0 && place < passed) || text.slice(passed) !== src;
     if (isPlaceStale) {
-      next = firstFormula(src, (text) => tokenizer(text, [])?.raw ?? null);
+      next = firstFormulaIn(src);
       passed = 0;
       // Why: A short text (inside an emphasis, say) is quick to search and must not push out the long one around it.
       if (src.length >= SHORT_TEXT) {
@@ -141,12 +144,74 @@ function startAtLines({ tokenizer }: MathExtension): (src: string) => number | u
         place = next;
       }
     }
-    if (src.startsWith("$") && tokenizer(src, [])) return 0;
-    if (!next) return undefined;
-    const { at, dollarEnd, line } = next;
-    if (src[at - passed - 1] === "\n") return at - passed;
-    return Math.max(line - passed, 0) + at - Math.max(dollarEnd, passed);
+    return next < 0 ? undefined : next - passed;
   };
+}
+
+type BlockReader = { read: (src: string, at: number) => Formula | null; startIn: (src: string) => number };
+
+/**
+ * Spec: INV-81 (3), 5.13.6.
+ * Summary: The function shall return the reader of block formulas: the one at a place, and where the first one under the first line of a paragraph begins (-1 without one).
+ * Why: marked asks at every block for the rest of the text, so the reader keeps the last paragraph it measured, and the last opening line that nothing closes: no later one in the same text is closed either.
+ * @purity non-pure
+ */
+function blockReader(): BlockReader {
+  const openEnds: Record<string, string> = {}; // Summary: The object shall hold, for each delimiter, the longest text that begins with an opening line that nothing closes.
+  let measured = ""; // Summary: The variable shall hold the last paragraph measured, with the line that ends it.
+  let measuredStop = 0; // Summary: The variable shall hold where that line begins.
+  let restLength = 0; // Summary: The variable shall hold how many characters its text has from that line on.
+  /** @purity non-pure */
+  const read = (src: string, at: number) => {
+    const delimiter = blockDelimiterAt(src, at);
+    if (!delimiter) return null;
+    const rest = src.slice(at);
+    const known = openEnds[delimiter] ?? "";
+    const isKnownOpen = known.length >= rest.length && known.slice(known.length - rest.length) === rest;
+    if (isKnownOpen) return null;
+    const formula = blockFormulaAt(rest, 0);
+    if (!formula) openEnds[delimiter] = rest;
+    return formula;
+  };
+  /** @purity non-pure */
+  const stopOf = (src: string) => {
+    const stop = src.length - restLength;
+    const isInMeasured = stop > 0 && stop <= measuredStop && measured.slice(measuredStop - stop) === src.slice(0, measured.length - measuredStop + stop);
+    if (isInMeasured) return stop;
+    const found = paragraphStop(src);
+    const lineEnd = src.indexOf("\n", found);
+    measured = lineEnd < 0 ? src : src.slice(0, lineEnd + 1);
+    measuredStop = found;
+    restLength = src.length - found;
+    return found;
+  };
+  return {
+    read,
+    /** @purity non-pure */
+    startIn(src) {
+      const stop = stopOf(src);
+      return read(src, stop) ? stop : -1;
+    },
+  };
+}
+
+const originalHeading = Tokenizer.prototype.lheading;
+
+/**
+ * Spec: 5.13.6.
+ * Summary: The function shall read a heading that is underlined with "=" or "-" as marked does, unless a block of an extension begins between its first line and that underline.
+ * Why: marked ends a paragraph before such a block, but not a heading, so a line "=" inside a formula made a heading of all that stood before it.
+ * Why: marked skips a search that takes seconds for 100 KB only while the tokenizer's own functions are those of the prototype (nestingLimit.ts), so the function goes there and not into the extension.
+ * @purity non-pure
+ */
+function headingBeforeBlocks(this: Tokenizer<string, string>, src: string): ReturnType<typeof originalHeading> {
+  const { lexer, rules } = this;
+  const starts = lexer.options.extensions?.startBlock ?? [];
+  const places = starts.map((start) => start.call({ lexer }, src.slice(1)) ?? -1).filter((place) => place >= 0);
+  if (places.length === 0) return originalHeading.call(this, src);
+  const heading = rules.block.lheading.exec(src) ?? rules.block.lheadingAfterDef.exec(src);
+  const isOverBlock = heading !== null && heading[0].length > Math.min(...places) + 1;
+  return isOverBlock ? undefined : originalHeading.call(this, src);
 }
 
 /**
@@ -163,9 +228,17 @@ export function lazyMath(
   let current: KatexLike | null = katex;
   let pending = 0;
   const extension = markedKatex(options);
+  const blocks = blockReader();
+  const findInline = inlineStart();
+  Tokenizer.prototype.lheading = headingBeforeBlocks;
   for (const ext of extension.extensions as MathExtension[]) {
     const block = ext.level === "block";
-    if (!block) ext.start = startAtLines(ext);
+    /** @purity non-pure */
+    ext.tokenizer = (src, tokens) => {
+      const formula = block ? blocks.read(src, 0) : formulaAt(src, 0, characterBefore(tokens));
+      return formula ? tokenOf(ext.name, formula) : undefined;
+    };
+    ext.start = block ? blocks.startIn : findInline;
     // Why: The renderer draws as marked-katex-extension does, with the KaTeX of now.
     /** @purity non-pure */
     ext.renderer = (token) => {
