@@ -780,7 +780,12 @@ export default class CodeEditController {
    * @returns true when the document took it
    */
   _takeEditorText(text: string): boolean {
-    if (!isTextOfDocument("the code editor", this._editorGeneration, this._generation)) return false;
+    const openedOn = this._editorGeneration;
+    const now = this._generation;
+    if (!isTextOfDocument(openedOn, now)) {
+      console.error(`The text of the code editor was not taken: it is of document ${openedOn}, and document ${now} is there`);
+      return false;
+    }
     this._isDirty = null; // Why: Until the document has the text, the text counts as unsaved (INV-137).
     this.updateText(text);
     return true;

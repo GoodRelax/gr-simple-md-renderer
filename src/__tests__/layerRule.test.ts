@@ -2,50 +2,42 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, relative, resolve } from "node:path";
-import { runInNewContext } from "node:vm";
 import { listFiles } from "./helpers/listFiles.ts";
 import { COMPUTED, read } from "./helpers/moduleReads.ts";
+import { outsideNamesOf, packagesIn, TYPE_NAMES } from "./helpers/outsideNames.ts";
+import { OUTSIDE, partRows } from "../../tools/partSurfaces.mjs";
 
 // Spec: 5.16.7, AT-LAY.
 // Summary: The tests shall hold the dependency rule: a file of src/js imports only files of its own layer or of a layer further in, and the two inner layers know no element of the page.
 // Why: The layers are read from the two lists of the spec (3.2), so the spec and the code cannot part, and a new file fails until the spec gives it a layer.
+// Why: A file that only makes and connects the parts stands outside the layers: it may import every file, and no file of a layer may import it.
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const jsDir = resolve(root, "src/js");
 
-// Why: main.ts composes the parts, so it stands outside the layers.
 const COMPOSER = "main.ts";
-const LAYERS = ["Entity", "Use Case", "Adapter", "Framework"];
+const LAYERS = ["Entity", "Use Case", "Adapter", "Framework", OUTSIDE];
 const USE_CASE = LAYERS.indexOf("Use Case");
 
 // Why: File and FileSystemFileHandle are not in the pattern, because the save use cases hand a file on and touch no page with it.
 const PAGE_NAMES =
   /^(?:globalThis|self|document|window|location|navigator|alert|confirm|prompt|matchMedia|getComputedStyle|getSelection|(?:request|cancel)(?:AnimationFrame|IdleCallback)|scroll(?:To|By)|Window|Document|DocumentFragment|Element|Node|NodeList|ParentNode|ChildNode|Range|Selection|Text|EventTarget|(?:[A-Z][A-Za-z]*)?Event|(?:HTML|SVG)[A-Z][A-Za-z]*|DOM(?:Rect|Parser|StringMap|TokenList)|(?:Mutation|Resize|Intersection)Observer)$/;
 
-// Why: A list of what the inner layers may use finds also a name that nobody thought of (fetch, Worker, location, ...).
-// Why: eval and Function run a text as code, which can reach the page without naming it.
-const LANGUAGE_NAMES = (runInNewContext("Object.getOwnPropertyNames(globalThis)") as string[]).filter((name) => !["eval", "Function", "globalThis"].includes(name));
-const TYPE_NAMES = ["ArrayBufferLike", "ArrayLike", "Generator", "NonNullable", "Partial", "Pick", "Readonly", "ReadonlyArray", "ReadonlySet", "Record", "RegExpExecArray", "ReturnType"];
-/** Why: They belong to the browser and to no page: the clocks, the text codecs, and the file that the save use cases hand on. */
-const HOST_NAMES = ["File", "FileSystemFileHandle", "TextDecoder", "TextEncoder", "clearTimeout", "performance", "setTimeout"];
-const INNER_NAMES = new Set([...LANGUAGE_NAMES, ...TYPE_NAMES, ...HOST_NAMES]);
+/** Why: They belong to the browser and to no page: the clock, the addresses, the text codecs, and the file that the save use cases hand on (AT-ARC-08 holds which files may still name the last). */
+const HOST_NAMES = ["File", "FileSystemFileHandle", "TextDecoder", "TextEncoder", "URL", "performance", "setTimeout"];
 
-/** Summary: The function shall read the layer of each file from the lists of the spec (3.2), by its path under src/js; a name that ends with "/" stands for a folder. */
+/** Summary: The function shall read the layer of each file from the lists of the spec (3.2), by its path under src/js. */
 function readLayers(): Map<string, number> {
-  const spec = readFileSync(resolve(root, "spec/grsmd_gen2_spec_ja.md"), "utf8");
-  const layers = new Map<string, number>();
-  for (const [, name, layer] of spec.matchAll(/^\| `([\w./]+)` \| (Entity|Use Case|Adapter|Framework) \| [^|\n]+ \|/gm)) {
-    const path = /[./]/.test(name) ? name : `classes/${name}.ts`;
-    if (layers.has(path)) throw new Error(`two layers for ${path}`);
-    layers.set(path, LAYERS.indexOf(layer));
-  }
+  const rows = partRows(readFileSync(resolve(root, "spec/grsmd_gen2_spec_ja.md"), "utf8").replaceAll("\r\n", "\n"));
+  const layers = new Map(rows.map(({ path, layer }) => [path, LAYERS.indexOf(layer)]));
+  if (layers.size !== rows.length) throw new Error("two rows for one file");
   return layers;
 }
 
 const pathOf = (file: string) => relative(jsDir, file).replaceAll("\\", "/");
-const FILES = listFiles(jsDir, /\.ts$/).map(pathOf).filter((path) => path !== COMPOSER);
+const FILES = listFiles(jsDir, /\.ts$/).map(pathOf);
 const layers = readLayers();
-const layerOf = (path: string): number | undefined => layers.get(path) ?? layers.get(`${path.split("/")[0]}/`);
+const layerOf = (path: string): number | undefined => layers.get(path);
 
 /** Summary: The function shall return the path under src/js that an import of a file leads to, or null for a package. */
 function importedPath(file: string, specifier: string): string | null {
@@ -55,24 +47,18 @@ function importedPath(file: string, specifier: string): string | null {
 const sourceOf = (path: string) => readFileSync(resolve(jsDir, path), "utf8");
 const isInner = (file: string) => (layerOf(file) as number) <= USE_CASE;
 
-/** Summary: The function shall return the imports of a file that lead further out, to a file without a layer, or nobody knows where. */
+/** Summary: The function shall return the imports of a file that lead further out, to a file without a layer, or nobody knows where; a file outside the layers may import all but the composer. */
 function outwardImports(file: string, source: string): string[] {
   const isOutward = (specifier: string) => {
-    if (specifier === COMPUTED) return true;
     const path = importedPath(file, specifier);
-    return path !== null && (layerOf(path) ?? LAYERS.length) > (layerOf(file) as number);
+    if (LAYERS[layerOf(file) as number] === OUTSIDE) return path === COMPOSER;
+    return specifier === COMPUTED || (path !== null && (layerOf(path) ?? LAYERS.length) > (layerOf(file) as number));
   };
   return read(source).imports.filter(isOutward).map((specifier) => `${file} -> ${importedPath(file, specifier) ?? specifier}`);
 }
 
-const packagesOf = (file: string, source: string) =>
-  [...new Set(read(source).imports)].filter((specifier) => specifier !== COMPUTED && importedPath(file, specifier) === null).map((specifier) => `${file} -> ${specifier}`);
-
-/** Summary: The function shall return the names that a source takes from outside, but for those that the inner layers may use. */
-function foreignNamesOf(source: string): string[] {
-  const { names, declared } = read(source);
-  return [...names].filter((name) => !declared.has(name) && !INNER_NAMES.has(name));
-}
+const packagesOf = (file: string, source: string) => packagesIn(source).filter((specifier) => specifier !== COMPUTED).map((specifier) => `${file} -> ${specifier}`);
+const foreignNamesOf = (source: string) => outsideNamesOf(source).filter((name) => !HOST_NAMES.includes(name));
 
 const pageNamesOf = (source: string) => [...read(source).names].filter((name) => PAGE_NAMES.test(name));
 
@@ -92,7 +78,7 @@ describe("AT-LAY the dependency rule (5.16.7)", () => {
 
   it("AT-LAY-02 should give each file of src/js one layer in the spec, and no other file", () => {
     expect(FILES.filter((path) => layerOf(path) === undefined)).toEqual([]);
-    expect([...layers.keys()].filter((name) => !FILES.some((path) => path === name || (name.endsWith("/") && path.startsWith(name))))).toEqual([]);
+    expect([...layers.keys()].filter((name) => !FILES.includes(name))).toEqual([]);
   });
 
   it("AT-LAY-03 should import no file of a layer further out or of none from any file, types included", () => {
@@ -119,6 +105,15 @@ describe("AT-LAY the dependency rule (5.16.7)", () => {
     expect(outwardImports("classes/WriteDocumentFile.ts", source)).toEqual([`classes/WriteDocumentFile.ts -> ${to}`]);
   });
 
+  it.each([
+    ["the composer from a file outside the layers", "main.ts", 'import "./main.ts";', ["main.ts -> main.ts"]],
+    ["the composer from the outermost layer", "classes/UIController.ts", 'import "../main.ts";', ["classes/UIController.ts -> main.ts"]],
+    ["nothing outward in the composer", "main.ts", 'import UIController from "./classes/UIController.ts";', []],
+  ])("AT-LAY-11 should find an import of %s", (_name, file, source, found) => {
+    expect(LAYERS[layerOf(COMPOSER) as number]).toBe(OUTSIDE);
+    expect(outwardImports(file, source)).toEqual(found);
+  });
+
   // Why: The rules that go into marked name its types, so they stand beside the class behind the port, and the inner layers must not reach marked through them.
   it("AT-LAY-08 should keep every file that imports marked in the Adapter layer, and find no import of one from the inner layers", () => {
     const readers = FILES.filter((file) => packagesOf(file, sourceOf(file)).includes(`${file} -> marked`));
@@ -129,7 +124,7 @@ describe("AT-LAY the dependency rule (5.16.7)", () => {
     expect(outwardImports("textSearch.ts", 'import { createNestingLimiter } from "./nestingLimit.ts";')).toEqual(["textSearch.ts -> nestingLimit.ts"]);
   });
 
-  it("AT-LAY-09 should use in the inner layers no name from outside but the language, the helper types, the clocks, the text codecs and the file handed on", () => {
+  it("AT-LAY-09 should use in the inner layers no name from outside but the language, the helper types, the clock, the addresses, the text codecs and the file handed on", () => {
     expect(FILES.filter(isInner).flatMap((file) => foreignNamesOf(sourceOf(file)).map((name) => `${file}: ${name}`))).toEqual([]);
     const used = new Set(FILES.filter(isInner).flatMap((file) => [...read(sourceOf(file)).names]));
     expect([...TYPE_NAMES, ...HOST_NAMES].filter((name) => !used.has(name))).toEqual([]);

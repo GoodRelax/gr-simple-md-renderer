@@ -886,6 +886,7 @@ export default class TableCellEditor {
   commitCell(): boolean {
     if (!this._cell) return false;
     if (!this._isOfThisDocument()) {
+      this._logOtherDocument();
       this.discardCell();
       return false;
     }
@@ -921,7 +922,11 @@ export default class TableCellEditor {
    * @purity non-pure
    */
   applyTableOperation(op: TableOperation): { row: number; col: number } | null {
-    if (!this._session || !this._isOfThisDocument()) return null;
+    if (!this._session) return null;
+    if (!this._isOfThisDocument()) {
+      this._logOtherDocument();
+      return null;
+    }
     // Spec: 11-c.
     // Why: 11-c always plans first (canKeepTableId); the plan is null when the operation changes nothing (the alignment the column has), so the same cell opens again and no unit is recorded.
     const plan = this._plan && this._plan.op === op ? this._plan.operation : null;
@@ -949,10 +954,20 @@ export default class TableCellEditor {
 
   /**
    * Spec: INV-55 (6).
-   * @purity non-pure
+   * @purity semi-pure-mutable
    */
   _isOfThisDocument(): boolean {
-    return isTextOfDocument("the table cell", this._session?.documentId ?? null, this.drawing.body.getDocumentId());
+    return isTextOfDocument(this._session?.documentId ?? null, this.drawing.body.getDocumentId());
+  }
+
+  /**
+   * Spec: INV-55 (6).
+   * @purity non-pure
+   */
+  _logOtherDocument() {
+    const openedOn = this._session?.documentId ?? null;
+    const now = this.drawing.body.getDocumentId();
+    console.error(`The text of the table cell was not taken: it is of document ${openedOn}, and document ${now} is there`);
   }
 
   /**

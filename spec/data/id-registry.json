@@ -149,6 +149,7 @@
     {"prefix": "AT-SPO", "standsFor": "Spell Overlay", "meaning": {"en": "Wavy underlines", "ja": "波線"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SPL", "standsFor": "Spell Loading", "meaning": {"en": "Loading slot of the dictionary", "ja": "辞書の読み込みの枠"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-MRO", "standsFor": "Machine-Readable Originals", "meaning": {"en": "The JSON originals and tools/specTables.mjs", "ja": "JSON の原本と tools/specTables.mjs"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-ARC", "standsFor": "Architecture", "meaning": {"en": "The names and the places of the parts (5.16.13)", "ja": "部品の名と置き場 (5.16.13)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-GH", "standsFor": "GitHub", "meaning": {"en": "Retired (2026-12-12): the GitHub integration tests; cited only in the revision notes", "ja": "廃止 (2026-12-12): GitHub 連携の試験。変更の注だけが引く"}, "section": "spec/gen2_prerelease_test_spec_changelog_ja.md"},
     {"prefix": "AT-LAY", "standsFor": "Layer", "meaning": {"en": "The dependency rule between the layers (5.16.7)", "ja": "層の間の依存の向き (5.16.7)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-TCD", "standsFor": "Test code", "meaning": {"en": "The rules of the test code: names, parent IDs, weak checks and comments (5.16.8)", "ja": "試験のコードの決まり: 名前・親の ID・弱い検査・コメント (5.16.8)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

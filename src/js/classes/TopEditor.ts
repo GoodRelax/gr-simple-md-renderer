@@ -554,7 +554,10 @@ export default class TopEditor {
    * @returns true when there was such a text
    */
   _dropOldText(): boolean {
-    if (isTextOfDocument("#editor", this._textDocumentId, this.drawing.body.getDocumentId())) return false;
+    const openedOn = this._textDocumentId;
+    const now = this.drawing.body.getDocumentId();
+    if (isTextOfDocument(openedOn, now)) return false;
+    console.error(`The text of #editor was not taken: it is of document ${openedOn}, and document ${now} is there`);
     this.setText(this.drawing.body.getBody());
     return true;
   }

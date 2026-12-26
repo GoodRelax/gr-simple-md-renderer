@@ -180,8 +180,8 @@ describe("AT-ELN a console line of an error names its step and the item it was a
 const LISTED_VALUES: Record<string, string[]> = {
   "attemptEach.ts": ["number", "count", "where"],
   "classes/BackgroundTask.ts": ["kind"],
-  "classes/BlockEditController.ts": ["opened", "blockId"],
-  "classes/CodeEditController.ts": ["generation"],
+  "classes/BlockEditController.ts": ["opened", "blockId", "openedOn", "now"],
+  "classes/CodeEditController.ts": ["generation", "openedOn", "now"],
   "classes/DiagramCopyController.ts": ["place"],
   "classes/DocumentChange.ts": ["name", "documentId"],
   "classes/LibraryLoader.ts": ["name", "action"],
@@ -195,8 +195,8 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/SaveMarkdownDocument.ts": ["documentId"],
   "classes/SaveTrace.ts": ["line"],
   "editSteps.ts": ["step"],
-  "classes/TopEditor.ts": ["documentId"],
-  "textOwner.ts": ["editor", "openedOn", "now"],
+  "classes/TableCellEditor.ts": ["openedOn", "now"],
+  "classes/TopEditor.ts": ["documentId", "openedOn", "now"],
   "utils.ts": ["timeout"],
 };
 

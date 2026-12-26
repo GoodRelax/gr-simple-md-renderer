@@ -30,6 +30,7 @@ import {
   TAG_PREFIX,
   waitingMerge,
 } from "./releaseSteps.mjs";
+import { overdueExceptions, ruleExceptions } from "./ruleExceptions.mjs";
 import { compactOf, isCompact, separatedOf, separatedOfEpochSeconds } from "./version.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -275,6 +276,17 @@ function testVersions() {
   execFileSync(process.execPath, [join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "src/__tests__/versions.test.ts", "--reporter=default"], { cwd: ROOT, stdio: "inherit" });
 }
 
+/**
+ * Spec: 5.16.13.
+ * @param {string} version
+ * @returns {string[]} a line for each exception from the rules of the parts that this release may not carry any more
+ * @purity non-pure
+ */
+function overdueLines(version) {
+  const spec = readFileSync(join(ROOT, "spec/grsmd_gen2_spec_ja.md"), "utf8");
+  return overdueExceptions(ruleExceptions(spec), separatedOf(version).slice(0, 10)).map(({ rule, path, names, finding }) => `${rule} ${path}: ${names.join(", ")} (${finding})`);
+}
+
 /** @purity non-pure */
 function makeRelease() {
   const branch = execFileSync("git", ["branch", "--show-current"], { cwd: ROOT, encoding: "utf8" }).trim();
@@ -297,6 +309,8 @@ function makeRelease() {
     process.stderr.write(`release: CHANGELOG.md already names ${newest.version}, not older than ${version}\n`);
     return 1;
   }
+  const overdue = overdueLines(version);
+  if (overdue.length > 0) return stop(`${overdue.length} exceptions of 5.16.13 have come to their end; do their work, or get a new ruling:\n  ${overdue.join("\n  ")}`);
 
   try {
     rewrite("CHANGELOG.md", (text) => withChangelogRelease(text, version));

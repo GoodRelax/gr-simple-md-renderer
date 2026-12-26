@@ -1990,7 +1990,10 @@ export default class BlockEditController {
   _commitBlock(): { start: number; text: string; anchor: CapturedAnchor | null } | null {
     const open = this._editor;
     if (!open) return null;
-    if (!isTextOfDocument("the block editor", open.documentId, this.drawing.body.getDocumentId())) {
+    const openedOn = open.documentId;
+    const now = this.drawing.body.getDocumentId();
+    if (!isTextOfDocument(openedOn, now)) {
+      console.error(`The text of the block editor was not taken: it is of document ${openedOn}, and document ${now} is there`);
       this._discardEditor();
       return null;
     }
