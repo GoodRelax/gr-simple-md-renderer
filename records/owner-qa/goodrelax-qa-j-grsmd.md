@@ -7,7 +7,7 @@ JGQAU
 
 作成 2026-10-31。2026-12-26 に、終わった章と前の決定を `rulings.md` へ移し、待っている問だけにした。
 
-残 6（❓ で検索）
+🔄 *残 9（❓ で検索）*
 
 ***
 
@@ -30,13 +30,15 @@ JGQAU
 | 🔄 *問 DF1: 仕様書の書き方* | 🔄 *正式版の前に直す（使う人の場面、あいまいな言葉）* | 🔄 *「b」2026-12-26* |
 | 🔄 *問 DF3: 終わりの日* | 🔄 *表の日にする。4 で直すので、2 と 3 は、直した後にもう一度測る* | 🔄 *「a」2026-12-26* |
 
+### [new-repo] 🔄 *新しいリポジトリ gr-simple-md への引っ越し*
+
 ### [root-cause] 🔄 *設計が基準書から外れた原因と、再発防止*
 
 ***
 
 ## QA
 
-### [structure] 🔄 *部品の作り直しと、正式版までの日程（❓ 5）*
+### [structure] 🔄 *部品の作り直しと、正式版までの日程（❓ 6）*
 
 2 人の AI が、別々に、206 のファイル全部を基準書（NDD）で見直しました。直す所は **207** で、うち **169** は「必ず守る（MUST）」の違反です。画面に出ている不具合の数ではなく、部品の作りの問題の数です。
 
@@ -60,7 +62,7 @@ JGQAU
 
 🔄 *前の名は「画面に出ている文書の部品」と読めてしまい、「つなぐ」仕事が伝わりません。事情を知らない AI も、同じように読み違えました。*
 
-| 選択 | 内容 |
+| 🔄 *選択* | 🔄 *内容* |
 |:---|:---|
 | 🔄 ***a（推奨）`renderingWiring.ts`*** | 🔄 *「描く部品をつなぐ物」。同じ仕事の `blockEditWiring.ts`・`codeEditWiring.ts` と名の形がそろう* |
 | 🔄 *b `ShownDocumentParts`* | 🔄 *前に決めた名のまま。つなぐ仕事は、名から読めない* |
@@ -87,7 +89,7 @@ JGQAU
 
 🔄 *候補は、受動態が約 980、否定形の文の終わりが約 1,700 です。機械で数えた数なので、直さなくてよい物も混ざっています。*
 
-| 選択 | 内容 |
+| 🔄 *選択* | 🔄 *内容* |
 |:---|:---|
 | 🔄 ***a（推奨）正式版の前に直す*** | 🔄 *約 5 時間の見積もり。ほかの仕事と並べるので、公開の日は変わらない見込み。「〜してはならない」のような、禁止を言う文は残す。意味が変わらないかを、別の人が全部読む* |
 | 🔄 *b 次の版で直す。2027-01-31 まで* | 🔄 *今はあいまいな言葉だけを直す* |
@@ -100,7 +102,7 @@ JGQAU
 
 🔄 *どれも画面の操作だけで、守るべき決まりを持ちません。*
 
-| 選択 | 内容 |
+| 🔄 *選択* | 🔄 *内容* |
 |:---|:---|
 | 🔄 ***a（推奨）足さない*** | 🔄 *「画面だけの操作」と仕様書に書き、基準書の例外にする。その操作に決まりが付いた時に、例外を終えて部品を足す* |
 | 🔄 *b 足す* | 🔄 *基準書のとおりになる。中身がほとんど無い部品が 6 つ増える* |
@@ -120,11 +122,75 @@ JGQAU
 
 回答:
 
+#### 🔄 *❓ 問 NM4. 残りの束の、新しい部品の名*
+
+🔄 *問 NM3 の続きです。検索・色付け・起動・描く部品・パレットなどの分です。画面の動きは変えません。名は、コードと仕様書にだけ出ます。背景を知らない別の AI に、名だけを読ませて選びました。*
+
+| する事 | 層 | 新しい名 | 今の名 |
+|:---|:---|:---|:---|
+| 🔄 *文書の中を探す、見つけた所を置き換える* | 🔄 *Use Case* | 🔄 *`SearchDocument`、`ReplaceMatches`* | 🔄 *`DocumentFind`* |
+| 🔄 *検索の箱を見せる、見つけた所に色を付ける* | 🔄 *Framework* | 🔄 *`FindPanel`、`MatchHighlight`* | 🔄 *`DocumentFind`* |
+| 🔄 *つづりを調べる、候補に置き換える* | 🔄 *Use Case* | 🔄 *`CheckSpelling`、`ReplaceMisspelledWord`* | 🔄 *`SpellPanel`（一覧を見せる分は残す）* |
+| 🔄 *つづりの辞書と、無視する語を持つ* | 🔄 *Entity* | 🔄 *`SpellingWords`* | 🔄 *`main.ts` の一部* |
+| 🔄 *怪しい語に色を付ける、説明の窓を開く* | 🔄 *Framework* | 🔄 *`SuspectWordHighlight`、`GuideWindowOpener`* | 🔄 *`SpellPanel`、`main.ts`* |
+| 🔄 *コードの色を、いつ付け、いつ画面に出すかを決める* | 🔄 *Use Case* | 🔄 *`ColorSourceCode`、`DrawCodeView`* | 🔄 *`SourceFileRenderer`* |
+| 🔄 *コードを行にして画面に置く* | 🔄 *Adapter* | 🔄 *`DomCodeView`* | 🔄 *`SourceFileRenderer`* |
+| 🔄 *入力欄の下に色を見せる、紙のための字を入れる、字の間隔を測る* | 🔄 *Framework* | 🔄 *`CodeColorLayer`、`CodeEditorPrintLayer`、`LetterSpacingMeter`* | 🔄 *`CodeEditor`、`CaretGapMeter`（どちらも残す）* |
+| 🔄 *ページの始まりを段ごとに進める、届いた道具を順に動かさせる* | 🔄 *Use Case* | 🔄 *`AdvancePageStartup`、`RunArrivedLibraries`* | 🔄 *`LibraryLoader`* |
+| 🔄 *届いた道具と辞書を、ブラウザで動かす* | 🔄 *Adapter* | 🔄 *`ScriptElementRunner`、`ScriptDictionaryLoader`* | 🔄 *`LibraryLoader`* |
+| 🔄 *Markdown を安全な HTML にする、作った HTML を取っておく* | 🔄 *Adapter* | 🔄 *`MarkedHtmlWriter`、`MarkedBlockHtmlCache`* | 🔄 *`MarkdownRenderer`* |
+| 🔄 *ブロックを並べる、コードに色を付ける、見えない文字に印を付ける* | 🔄 *Adapter* | 🔄 *`PreviewBlocks`、`PreviewCodeColors`、`DomHiddenCharMarks`* | 🔄 *`MarkdownRenderer`* |
+| 🔄 *要素の場所を測る、画面を動かす、使う人が動かした事を見つける* | 🔄 *Adapter* | 🔄 *`DomPositionReader`、`DomViewScroller`、`UserScrollWatch`* | 🔄 *`ScrollMemento`* |
+| 🔄 *編集中のブロックを、描き直しから守る* | 🔄 *Use Case* | 🔄 *`ProtectOpenBlock`* | 🔄 *`RenderDocument` の一部* |
+| 🔄 *確定から描き終わるまでの時間を測る、図を紙に合わせる* | 🔄 *Adapter* | 🔄 *`PerformanceMarkCommitTimer`、`MermaidPaperDiagrams`* | 🔄 *`commitMeasure.ts`、`MermaidRenderer` の一部* |
+| 🔄 *印刷の前に、打った字を取り込み、絵がそろうのを待つ* | 🔄 *Use Case* | 🔄 *`PrepareDocumentForPrint`* | 🔄 *`PdfOutput`（窓の分は残す）* |
+| 🔄 *パレットを動かして縮める、選んだ範囲の帯を出す* | 🔄 *Framework* | 🔄 *`PaletteDrag`、`BlockRangeToolbar`* | 🔄 *`EditPalette`、`BlockRangeSelection`（どちらも残す）* |
+| 🔄 *目次の項目を作る、キーの案内とファイルの情報と知らせを出す* | 🔄 *Framework* | 🔄 *`HeadingIndexEntries`、`CodeIndexEntries`、`KeyHint`、`FileInfoLine`、`ToastList`* | 🔄 *`DocumentIndex`、`ViewModeChrome`（どちらも残す）、`utils.ts`* |
+| 🔄 *字をクリップボードへ書く* | 🔄 *Adapter* | 🔄 *`BrowserClipboard`* | 🔄 *`PromptCopy`、`BlockClipboard`（どちらも残す）* |
+| 🔄 *1 枚の図の中の数式に、量を割り当てる* | 🔄 *Entity* | 🔄 *`FormulaBudget`* | 🔄 *`lazy/diagramMath.ts`（描く分は残す）* |
+| 🔄 *KaTeX で数式を書く* | 🔄 *Adapter* | 🔄 *`KatexFormulaWriter`* | 🔄 *`lazyMath.ts`* |
+
+- 🔄 *関数だけの小さいファイル（約 60。例 `lineEndings.ts`、`jsonOutline.ts`）は、寄せ集めだった `utils.ts`・`config.ts`・`MarkdownTextOps` などを中身ごとに分けた物です。同じ決まりで BOSS が名を付けます。*
+- 🔄 *「開く」「上の入力欄」「表のセル」の 3 つの束の名は、設計ができてから、もう 1 度だけ聞きます。*
+
+| 選択 | 内容 |
+|:---|:---|
+| **a（推奨）この名で進める** | 🔄 *直す中で名が合わないと分かったら、その名だけを聞き直す* |
+| b 直したい名を書く | 🔄 *「今の案 → 直した名」と書いてください。書いていない名は a と同じです* |
+
+回答:
+
 ### [leftovers] 🔄 *残す不具合と、後回しの期限 ✅*
 
-🔄 *BOSS が後回しにしていた物を、記録の全部から探しました。オーナーの答えがまだ無い物と、期限の無い物を、ここで決めます。*
+BOSS が後回しにしていた物を、記録の全部から探しました。オーナーの答えがまだ無い物と、期限の無い物を、ここで決めます。
 
-### [root-cause] 設計が基準書から外れた原因と、再発防止 ✅
+### [root-cause] 🔄 *設計が基準書から外れた原因と、再発防止 ✅*
+
+### [new-repo] 🔄 *新しいリポジトリ gr-simple-md への引っ越し（❓ 2）*
+
+🔄 *引っ越しの準備はできました。GitHub には、まだ何も作っていません。*
+
+#### 🔄 *❓ 問 MV3. 新しいフォルダで、Claude がコミットと push をしてよいか*
+
+🔄 *共通のルールは、Claude のコミットと push を、許したフォルダだけに限っています。新しいフォルダ `C:\GitHub\gr-simple-md` には、まだ許しがありません。*
+
+| 選択 | 内容 |
+|:---|:---|
+| 🔄 ***a（推奨）今と同じ形で許す*** | 🔄 *`develop` は Claude がコミットと push をする。毎回、個人情報を数えて 0 の時だけ。`main` は PR を出し、オーナーが merge する。最初の 1 つのコミットを `main` に置くのは、オーナーが行う* |
+| 🔄 *b 許さない* | 🔄 *コミットと push は、全部オーナーが打つ* |
+
+回答:
+
+#### 🔄 *❓ 問 MV4. 古いリポジトリをどう見せるか*
+
+🔄 *引っ越しの後、古いページ（`goodrelax.github.io/gr-simple-md-renderer/`）は、新しいページへ自動で飛ばします。古いリポジトリの README は、今のままだと、古い説明が残ります。*
+
+| 選択 | 内容 |
+|:---|:---|
+| 🔄 ***a（推奨）README を短い案内に替える*** | 🔄 *「gr-simple-md へ引っ越しました」と新しい場所だけを書く。前の履歴はそのまま残る。古いリポジトリには、新しいリリースを作らない* |
+| 🔄 *b README を残し、先頭に 1 行だけ足す* | 🔄 *古い説明も読める。どちらが新しいか、迷う人が出る* |
+
+回答:
 
 ***
 
