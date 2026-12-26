@@ -317,7 +317,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     await settle();
     expect(app.ui.palette.isShown()).toBe(false);
     expect(app.blockEditor()).toBeNull();
-    expect(app.orchestrator.isPreRenderState()).toBe(true);
+    expect(app.orchestrator.isInitialState()).toBe(true);
   });
 
   it.each(["touch"])("AT-DBL-17 INV-31 should start no empty document on a %s double tap in the initial state with an empty #editor (AQ3)", async (pointerType) => {
@@ -330,7 +330,7 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     await settle();
     expect(app.ui.palette.isShown()).toBe(false);
     expect(app.blockEditor()).toBeNull();
-    expect(app.orchestrator.isPreRenderState()).toBe(true);
+    expect(app.orchestrator.isInitialState()).toBe(true);
   });
 
   it("AT-DBL-10 should do nothing in the code view", async () => {

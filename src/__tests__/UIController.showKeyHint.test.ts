@@ -10,7 +10,7 @@ describe("AT-UI-73 ViewModeChrome.showKeyHint dismiss on scroll (FS-03, spec 5.7
   let UIController: typeof import("../js/classes/UIController.ts").default;
   let mockOrchestrator: {
     isCodeViewActive: Mock;
-    isPreRenderState: Mock;
+    isInitialState: Mock;
     reRender: Mock;
     reloadCodeView: Mock;
     readMarkdownFile: Mock;
@@ -44,7 +44,7 @@ describe("AT-UI-73 ViewModeChrome.showKeyHint dismiss on scroll (FS-03, spec 5.7
 
     mockOrchestrator = {
       isCodeViewActive: vi.fn().mockReturnValue(false),
-      isPreRenderState: vi.fn().mockReturnValue(false),
+      isInitialState: vi.fn().mockReturnValue(false),
       reRender: vi.fn().mockResolvedValue(undefined),
       reloadCodeView: vi.fn().mockResolvedValue(undefined),
       readMarkdownFile: vi.fn().mockResolvedValue(null),

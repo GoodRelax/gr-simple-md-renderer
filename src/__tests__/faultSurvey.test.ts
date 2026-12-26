@@ -594,7 +594,7 @@ function modeFault(): string | null {
   const state = app.ui.blockEdit._currentBlockEditState;
   const isShown = app.ui.palette.isShown();
   const view = [...document.body.classList].find((name) => name.startsWith("view-"));
-  const isView = app.orchestrator.isPreRenderState() ? "view-unrendered" : isInCode() ? "view-code" : "view-markdown";
+  const isView = app.orchestrator.isInitialState() ? "view-unrendered" : isInCode() ? "view-code" : "view-markdown";
   if (view !== isView && !(view === undefined && isView === "view-unrendered")) return `the page has ${view} for ${isView}`;
   if (isInCode()) return isShown === app.codeEdit.isEditing() ? null : `the palette is ${isShown ? "" : "not "}shown and code edit mode is ${app.codeEdit.isEditing()}`;
   if (state.startsWith("browsing") === isShown) return `the palette is ${isShown ? "" : "not "}shown in ${state}`;
@@ -631,7 +631,7 @@ async function goOn(): Promise<string | null> {
   window.getSelection()?.removeAllRanges();
   access.writes.length = 0;
   const { editor, editBtn, renderLightBtn } = app.elements;
-  const isStart = app.orchestrator.isPreRenderState();
+  const isStart = app.orchestrator.isInitialState();
   let way: string | null = null;
   if (isStart) {
     editor.value += `\n\n${GO_ON}.\n`;
@@ -711,7 +711,7 @@ async function measure(operation: Operation, step: string, call: number): Promis
   if (!isInCode()) {
     const now = allBodies();
     const gone = [...bodiesBefore].filter((body) => !now.has(body)).length;
-    add(gone > 0 && !app.orchestrator.isPreRenderState(), `HISTORY ${gone} versions gone`);
+    add(gone > 0 && !app.orchestrator.isInitialState(), `HISTORY ${gone} versions gone`);
   }
   const mode = modeFault();
   add(mode, `MODE ${mode}`);
@@ -721,7 +721,7 @@ async function measure(operation: Operation, step: string, call: number): Promis
   const file = fileOfDocument();
   const onDisk = file ? textOf(file.state.content[0]) : null;
   const marks = [isMarked(), isCloseStopped()];
-  const isStart = app.orchestrator.isPreRenderState();
+  const isStart = app.orchestrator.isInitialState();
   const { told } = row;
   const wasWritten = access.writes.length;
   strays.length = 0;

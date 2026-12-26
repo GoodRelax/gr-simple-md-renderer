@@ -120,4 +120,4 @@
 - [ ] 試験で網羅を確かめていない点（`AT-BSM` のガードの各枝）を、次のレビューで読んで確かめる。
 
 ### リリースの手順で書き換えるもの (機械が読む原本、段階 U5、BOSS の決定 2026-12-14)
-- [ ] `spec/data/glossary.json` の `renames[].version` が `"unreleased"` の行を、リリースのバージョン (`YYYYMMDDTHHMMSSZ`) に書き換える (今は `preRenderState` と `findBox` の 2 行)。`spec/data/ui-texts.json` の同じ行 (今は Find・Light・Dark の 3 行) も書き換える
+- [ ] `spec/data/glossary.json` の `renames[].version` が `"unreleased"` の行を全部、リリースのバージョン (`YYYYMMDDTHHMMSSZ`) に書き換える。`spec/data/ui-texts.json` の同じ行も全部書き換える

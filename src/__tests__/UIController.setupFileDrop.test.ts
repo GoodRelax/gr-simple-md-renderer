@@ -13,7 +13,7 @@ describe("UIController.setupFileDrop", () => {
   let CodeEdit: typeof import("../js/classes/CodeEditController.ts").default;
   let mockOrchestrator: {
     isCodeViewActive: Mock;
-    isPreRenderState: Mock;
+    isInitialState: Mock;
     reRender: Mock;
     reloadCodeView: Mock;
     renderAll: Mock;
@@ -60,7 +60,7 @@ describe("UIController.setupFileDrop", () => {
 
     mockOrchestrator = {
       isCodeViewActive: vi.fn().mockReturnValue(false),
-      isPreRenderState: vi.fn().mockReturnValue(true),
+      isInitialState: vi.fn().mockReturnValue(true),
       reRender: vi.fn().mockResolvedValue(undefined),
       reloadCodeView: vi.fn().mockResolvedValue(mockMetadata),
       renderAll: vi.fn().mockResolvedValue(undefined),
@@ -375,7 +375,7 @@ describe("UIController.setupFileDrop", () => {
     it("should show the reload toast for a reload of the code view whose reading fails", async () => {
       const { showToast } = await import("../js/utils.ts");
       const controller = createController();
-      mockOrchestrator.isPreRenderState.mockReturnValue(false);
+      mockOrchestrator.isInitialState.mockReturnValue(false);
       mockOrchestrator.isCodeViewActive.mockReturnValue(true);
       mockOrchestrator.reloadCodeView.mockRejectedValue(new DOMException("gone", "NotFoundError"));
       vi.mocked(showToast).mockClear();

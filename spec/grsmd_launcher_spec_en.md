@@ -1,4 +1,4 @@
-**Version:** 20261224T064206Z
+**Version:** 20261225T224047Z
 **Template:** ANMS v0.36
 **Changelog:** [grsmd_launcher_spec_changelog_en.md](grsmd_launcher_spec_changelog_en.md)
 
@@ -122,32 +122,32 @@ The decisions of the launcher stay in 4.6 (ADR-L1 to ADR-L11), and 4.1 gives the
 
 ### 1.11 Glossary
 
-The tool `tools/launcherTables.mjs` makes the table from the original `spec/data/launcher-glossary.json` (APR-1). An editor changes the original and runs `npm run generate`. A term of the main spec (the row `receiver`) comes from the main original `spec/data/glossary.json`. The rows from `path` down hold the external identifiers. The terms stay as written until the owner confirms the terms, and every row of the launcher original has a provisional mark until then. (provisional: OPI-3)
+The tool `tools/launcherTables.mjs` makes the table from the original `spec/data/launcher-glossary.json` (APR-1). An editor changes the original and runs `npm run generate`. A term of the main spec (the row `receiver`) comes from the main original `spec/data/glossary.json`. The rows from `path` down hold the external identifiers. The owner confirmed the terms (JGQA GL11, GL12 2026-12-24; JGQA GL13 2026-12-25).
 
 | Key | Term (label) | Definition | Rephrasings to Avoid | Rename History | Ruling Record |
 | --- | --- | --- | --- | --- | --- |
-| launcher | Launcher | The script `launcher/Open-Grsmd.ps1` | — | — | (provisional: OPI-3) |
-| grsmdHtml | GRSMD.html | A GRSMD build (the file of this name of a release) that the user keeps on the PC (PL-1) | — | — | (provisional: OPI-3) |
-| targetFile | Target file | The file that the user names on the command line | — | — | (provisional: OPI-3) |
-| launchSlot | Launch slot | The HTML comment `<!--grsmd-launch-slot-->` in the `<head>` of the build. The launcher replaces it | — | — | (provisional: OPI-3) |
-| launchBlock | Launch block | `<script type="text/plain" id="grsmd-launch-file" data-name="..." data-path="..." data-last-modified="..." data-grsmd-url="...">...</script>`: the target file's name, full path, last write time and bytes, and the URL of `GRSMD.html` (5.3) | — | — | (provisional: OPI-3) |
-| temporaryCopy | Temporary copy | A copy of `GRSMD.html` with the launch block in place of the launch slot: `%TEMP%\grsmd-launcher\grsmd-launch-<delete time>-<32 hex>.html` (FR-L07) | — | — | (provisional: OPI-3) |
-| deleteTime | Delete time | The UTC time from which any run may delete a copy: the time of writing plus that run's `KeepSeconds`, in the copy's name | — | — | (provisional: OPI-3) |
-| tempFolder | Temp folder | `%TEMP%\grsmd-launcher`: the folder `grsmd-launcher` in the user's temporary folder (`[System.IO.Path]::GetTempPath()`, from `TMP` / `TEMP`) (PL-14). Outside the repository and outside synced folders such as OneDrive | — | — | (provisional: OPI-3) |
-| receiver | Receiver | A small script that runs before the core (`boot.ts`, which the build makes from `bootScript.ts`). It sets `window.__grsmdBoot`, receives the notes that the data of a library has arrived, and holds in memory only the drops and pastes that come before the core runs (INV-81 (4)). | — | — | — |
-| earlyInput | Early input | The last drop or paste that the receiver keeps until the core runs (`takeEarlyInput`) | — | — | (provisional: OPI-3) |
-| personalHelp | Personal help | `grsmd-launcher-personal-help.md` next to the launcher: the temp folder's full path, how to open it, and where the usage is (5.3, PL-16 to PL-18) | — | — | (provisional: OPI-3) |
-| referencePc | Reference PC | The development PC of 2026-10-30: Windows 11 Pro, PowerShell 7.6.9 and Windows PowerShell 5.1, Edge 156, Chrome 156 | — | — | (provisional: OPI-3) |
-| path | `-Path` | The parameter that names the target file (5.1) | — | — | (provisional: OPI-3) |
-| grsmdPath | `-GrsmdPath` | The parameter that names the GRSMD build to copy (5.1) | — | — | (provisional: OPI-3) |
-| browser | `-Browser` | The parameter that chooses the browser (5.1) | — | — | (provisional: OPI-3) |
-| keepSeconds | `-KeepSeconds`, `KeepSeconds` | The parameter that sets the wait before the launcher deletes the temporary copy (5.1) | — | — | (provisional: OPI-3) |
-| noStart | `-NoStart` | The switch that makes the launcher write the temporary copy without a browser start (5.1) | — | — | (provisional: OPI-3) |
-| grsmdLaunchFile | `grsmd-launch-file` | The id of the launch block (5.3) | — | — | (provisional: OPI-3) |
-| dataName | `data-name` | The attribute of the launch block that holds the Base64 of the leaf name of the target file (5.3) | — | — | (provisional: OPI-3) |
-| dataPath | `data-path` | The attribute of the launch block that holds the Base64 of the full path of the target file (5.3) | — | — | (provisional: OPI-3) |
-| dataGrsmdUrl | `data-grsmd-url` | The attribute of the launch block that holds the Base64 of the `file:` URL of `GRSMD.html` (5.3) | — | — | (provisional: OPI-3) |
-| dataLastModified | `data-last-modified` | The attribute of the launch block that holds the last write time of the target file, as the milliseconds since 1970-01-01 UTC (5.3) | — | — | (provisional: OPI-3) |
+| launcher | Launcher | The script `launcher/Open-Grsmd.ps1` | — | — | JGQA GL11, GL12 2026-12-24 |
+| grsmdHtml | GRSMD.html | A GRSMD build (the file of this name of a release) that the user keeps on the PC (PL-1) | — | — | JGQA GL11, GL12 2026-12-24 |
+| targetFile | Target file | The file that the user names on the command line | — | — | JGQA GL11, GL12 2026-12-24 |
+| launchSlot | Launch slot | The HTML comment `<!--grsmd-launch-slot-->` in the `<head>` of the build. The launcher replaces it | — | — | JGQA GL11, GL12 2026-12-24 |
+| launchBlock | Launch block | `<script type="text/plain" id="grsmd-launch-file" data-name="..." data-path="..." data-last-modified="..." data-grsmd-url="...">...</script>`: the target file's name, full path, last write time and bytes, and the URL of `GRSMD.html` (5.3) | — | — | JGQA GL11, GL12 2026-12-24 |
+| temporaryCopy | Temporary copy | A copy of `GRSMD.html` with the launch block in place of the launch slot: `%TEMP%\grsmd-launcher\grsmd-launch-<delete time>-<32 hex>.html` (FR-L07) | — | — | JGQA GL11, GL12 2026-12-24 |
+| deleteTime | Delete time | The UTC time from which any run may delete a copy: the time of writing plus that run's `KeepSeconds`, in the copy's name | — | — | JGQA GL11, GL12 2026-12-24 |
+| tempFolder | Temp folder | `%TEMP%\grsmd-launcher`: the folder `grsmd-launcher` in the user's temporary folder (`[System.IO.Path]::GetTempPath()`, from `TMP` / `TEMP`) (PL-14). Outside the repository and outside synced folders such as OneDrive | — | — | JGQA GL11, GL12 2026-12-24 |
+| receiver | Receiver | A small script that runs before the core (`boot.ts`, which the build makes from `bootScript.ts`). It sets `window.__grsmdBoot`, receives the notes that the data of a library has arrived, and holds in memory only the drops and pastes that come before the core runs (INV-81 (4)). | — | — | JGQA GL11, GL12 2026-12-24 |
+| earlyInput | Early input | The last drop or paste that the receiver keeps until the core runs (`takeEarlyInput`) | — | — | JGQA GL11, GL12 2026-12-24 |
+| personalHelp | Personal help | `grsmd-launcher-personal-help.md` next to the launcher: the temp folder's full path, how to open it, and where the usage is (5.3, PL-16 to PL-18) | — | — | JGQA GL11, GL12 2026-12-24 |
+| referencePc | Reference PC | The development PC of 2026-10-30: Windows 11 Pro, PowerShell 7.6.9 and Windows PowerShell 5.1, Edge 156, Chrome 156 | — | — | JGQA GL11, GL12 2026-12-24 |
+| path | `-Path` | The parameter that names the target file (5.1) | — | — | JGQA GL11, GL12 2026-12-24 |
+| grsmdPath | `-GrsmdPath` | The parameter that names the GRSMD build to copy (5.1) | — | — | JGQA GL11, GL12 2026-12-24 |
+| browser | `-Browser` | The parameter that chooses the browser (5.1) | — | — | JGQA GL11, GL12 2026-12-24 |
+| keepSeconds | `-KeepSeconds`, `KeepSeconds` | The parameter that sets the wait before the launcher deletes the temporary copy (5.1) | — | — | JGQA GL11, GL12 2026-12-24 |
+| noStart | `-NoStart` | The switch that makes the launcher write the temporary copy without a browser start (5.1) | — | — | JGQA GL11, GL12 2026-12-24 |
+| grsmdLaunchFile | `grsmd-launch-file` | The id of the launch block (5.3) | — | — | JGQA GL11, GL12 2026-12-24 |
+| dataName | `data-name` | The attribute of the launch block that holds the Base64 of the leaf name of the target file (5.3) | — | — | JGQA GL11, GL12 2026-12-24 |
+| dataPath | `data-path` | The attribute of the launch block that holds the Base64 of the full path of the target file (5.3) | — | — | JGQA GL11, GL12 2026-12-24 |
+| dataGrsmdUrl | `data-grsmd-url` | The attribute of the launch block that holds the Base64 of the `file:` URL of `GRSMD.html` (5.3) | — | — | JGQA GL11, GL12 2026-12-24 |
+| dataLastModified | `data-last-modified` | The attribute of the launch block that holds the last write time of the target file, as the milliseconds since 1970-01-01 UTC (5.3) | — | — | JGQA GL13 2026-12-25 |
 
 ### 1.12 Notation
 
@@ -764,7 +764,6 @@ No dependency is added. The launcher is part of this repository (MIT, `LICENSE`)
 | ID | Undecided point | Places searched | Decider | Provisional handling (first candidate and reasons) | Tests to fix on reversal |
 | --- | --- | --- | --- | --- | --- |
 | OPI-1 | The wording of the Chapter 1 line of reasoning (PUR-1, ISS-1, CH-1 to CH-4) and of the intents of UC-1 and UC-2, and a form of GL-4 that an observation can judge. The AI drafted the sentences in the move to ANMS v0.36 from the earlier text (the earlier 1.1 to 1.3 and the earlier Chapter 2). The earlier CH-1 to CH-3 held facts; the facts moved word for word to AN-1 to AN-3, and CH-1 to CH-3 now hold the matching Challenges on the same topics | This spec (version 0.8), the main spec (SC-29, INV-104, INV-105), the rulings PL-1 to PL-23 as this spec cites the rulings, JGQA question V8 | Owner | The drafted sentences. The Goals keep the meaning of the earlier text (GL-2 now in the active voice), and GL-4 keeps the earlier words "few steps" | None |
-| OPI-3 | The ruling records of the 20 terms of the launcher glossary (1.11). The upstream review standards ask a ruling record or a provisional mark on every term | This spec, JGQA question V6 (the owner confirms the 57 terms of the main spec in one GQA when the project makes the JSON, and keeps the provisional terms until then) | Owner | The terms stay as written, each with the provisional mark. The 20 terms join the one check of the main glossary (JGQA questions V6 and GL9) | None |
 
 ### A.4 ID Registry
 

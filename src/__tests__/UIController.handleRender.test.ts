@@ -11,7 +11,7 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
   let mockOrchestrator: {
     isCodeViewActive: Mock;
-    isPreRenderState: Mock;
+    isInitialState: Mock;
     reRender: Mock;
     reloadCodeView: Mock;
     readMarkdownFile: Mock;
@@ -55,7 +55,7 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
 
     mockOrchestrator = {
       isCodeViewActive: vi.fn().mockReturnValue(false),
-      isPreRenderState: vi.fn().mockReturnValue(false),
+      isInitialState: vi.fn().mockReturnValue(false),
       reRender: vi.fn().mockResolvedValue(undefined),
       reloadCodeView: vi.fn().mockResolvedValue(mockMetadata),
       readMarkdownFile: vi.fn().mockResolvedValue(null),
@@ -121,9 +121,9 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
     expect(mockOrchestrator.reRender).not.toHaveBeenCalled();
   });
 
-  it("should call reRender when the Markdown view is active (not pre-render, not code)", async () => {
+  it("should call reRender when the Markdown view is active (not initial state, not code)", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isPreRenderState.mockReturnValue(false);
+    mockOrchestrator.isInitialState.mockReturnValue(false);
     mockElements.editor.value = "# Hello World";
 
     const ctrl = createController();
@@ -134,9 +134,9 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
     expect(mockOrchestrator.reRender).toHaveBeenCalledWith("light");
   });
 
-  it("should do nothing in the pre-render state with an empty editor", async () => {
+  it("should do nothing in the initial state with an empty editor", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isPreRenderState.mockReturnValue(true);
+    mockOrchestrator.isInitialState.mockReturnValue(true);
     mockElements.editor.value = "";
 
     const ctrl = createController();
@@ -147,9 +147,9 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
     expect(mockOrchestrator.loadMarkdown).not.toHaveBeenCalled();
   });
 
-  it("should call loadMarkdown in the pre-render state with content in the editor", async () => {
+  it("should call loadMarkdown in the initial state with content in the editor", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isPreRenderState.mockReturnValue(true);
+    mockOrchestrator.isInitialState.mockReturnValue(true);
     mockElements.editor.value = "# Hello";
 
     const ctrl = createController();
@@ -162,7 +162,7 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
   it("should not call applyTheme directly (LOD compliance)", async () => {
     const { applyTheme } = await import("../js/utils.ts");
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isPreRenderState.mockReturnValue(false);
+    mockOrchestrator.isInitialState.mockReturnValue(false);
     mockElements.editor.value = "test";
 
     const ctrl = createController();
@@ -177,7 +177,7 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
 
   it("INV-44 should not strip the wrapper in the Markdown view, and only normalize line endings (ruling T33)", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isPreRenderState.mockReturnValue(false);
+    mockOrchestrator.isInitialState.mockReturnValue(false);
     mockElements.editor.value = "```markdown\r\n# Hello\r\n```";
 
     const ctrl = createController();
@@ -189,7 +189,7 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
 
   it("AT-UI-46, INV-08 should normalize line endings and then strip the wrapper in the initial state (comparison)", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isPreRenderState.mockReturnValue(true);
+    mockOrchestrator.isInitialState.mockReturnValue(true);
     mockElements.editor.value = "```markdown\r\n# Hello\r\n```";
 
     const ctrl = createController();

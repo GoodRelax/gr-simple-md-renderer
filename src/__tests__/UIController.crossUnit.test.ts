@@ -269,7 +269,7 @@ describe("AT-UI-54 T-3 (2) Esc with a popover open while a cell is open (INV-53,
   }
 });
 
-describe("AT-UI-55 T-3 (3) Bold over invisible characters in a cell (INV-67, INV-70, ruling V1)", () => {
+describe("AT-UI-55 T-3 (3) Bold over hidden characters in a cell (INV-67, INV-70, ruling V1)", () => {
   it("should show the marks again after the cell is drawn again, keep the selection and keep the characters in the file", async () => {
     await withDocument("| A | B |\n|---|---|\n| a\u00a0b\u200bc | y |\n");
     tap(cellEl(1, 0));

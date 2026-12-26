@@ -307,7 +307,7 @@ export default class RendererOrchestrator implements LibraryHost {
   // Section: semi-pure-mutable
 
   /** @purity semi-pure-mutable */
-  isPreRenderState(): boolean {
+  isInitialState(): boolean {
     return this._currentViewState === UNRENDERED;
   }
 

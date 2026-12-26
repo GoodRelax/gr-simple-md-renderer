@@ -16,7 +16,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
   let mockOrchestrator: {
     isCodeViewActive: Mock;
-    isPreRenderState: Mock;
+    isInitialState: Mock;
     reRender: Mock;
     reloadCodeView: Mock;
     renderAll: Mock;
@@ -62,7 +62,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
 
     mockOrchestrator = {
       isCodeViewActive: vi.fn().mockReturnValue(false),
-      isPreRenderState: vi.fn().mockReturnValue(false),
+      isInitialState: vi.fn().mockReturnValue(false),
       reRender: vi.fn().mockResolvedValue(undefined),
       reloadCodeView: vi.fn().mockResolvedValue(mockMetadata),
       renderAll: vi.fn().mockResolvedValue(undefined),
@@ -115,8 +115,8 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
     return inTurn(new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services), services.turn);
   }
 
-  it("should do nothing when in the pre-render state", async () => {
-    mockOrchestrator.isPreRenderState.mockReturnValue(true);
+  it("should do nothing when in the initial state", async () => {
+    mockOrchestrator.isInitialState.mockReturnValue(true);
     const ctrl = createController();
 
     await ctrl.reloadDocument();
@@ -163,7 +163,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
 
   it("should read through LocalFileAccess.readFile in the markdown view, and then load the file body (wrapper split)", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isPreRenderState.mockReturnValue(false);
+    mockOrchestrator.isInitialState.mockReturnValue(false);
     mockState.currentThemeState = "light";
     const handle = { name: "doc.md" };
     services.fileAccess.readFile.mockResolvedValue({
@@ -184,7 +184,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
   it("should show a toast and read or load nothing in the markdown view without a save target (INV-55, Q7)", async () => {
     const { showToast } = await import("../js/utils.ts");
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isPreRenderState.mockReturnValue(false);
+    mockOrchestrator.isInitialState.mockReturnValue(false);
     const ctrl = createController();
     const setViewModeSpy = vi.spyOn(ctrl.chrome, "setViewMode");
 
@@ -199,7 +199,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
   it("should show the toast synchronously, before any await, in the markdown view without a save target (as before the split)", async () => {
     const { showToast } = await import("../js/utils.ts");
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isPreRenderState.mockReturnValue(false);
+    mockOrchestrator.isInitialState.mockReturnValue(false);
     const ctrl = createController();
 
     const reloading = ctrl.reloadDocument();
@@ -211,7 +211,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
   it("should tell a read failure in the first microtask after the read rejects, in the markdown view (one step, as before the split)", async () => {
     const { showToast } = await import("../js/utils.ts");
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isPreRenderState.mockReturnValue(false);
+    mockOrchestrator.isInitialState.mockReturnValue(false);
     const gate = deferred();
     services.fileAccess.readFile.mockReturnValue(gate.promise);
     const ctrl = createController();
@@ -227,7 +227,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
 
   it("should load nothing on a read failure in the markdown view", async () => {
     mockOrchestrator.isCodeViewActive.mockReturnValue(false);
-    mockOrchestrator.isPreRenderState.mockReturnValue(false);
+    mockOrchestrator.isInitialState.mockReturnValue(false);
     services.fileAccess.readFile.mockRejectedValue(new Error("NotReadableError"));
     const ctrl = createController();
     withSaveTarget(ctrl, { name: "doc.md" });

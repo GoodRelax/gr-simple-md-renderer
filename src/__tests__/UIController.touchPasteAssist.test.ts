@@ -10,7 +10,7 @@ describe("AT-TPA-01 FS-16: Touch paste assist via editor.focus()", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
   let mockOrchestrator: {
     isCodeViewActive: Mock;
-    isPreRenderState: Mock;
+    isInitialState: Mock;
     reRender: Mock;
     reloadCodeView: Mock;
     readMarkdownFile: Mock;
@@ -45,7 +45,7 @@ describe("AT-TPA-01 FS-16: Touch paste assist via editor.focus()", () => {
 
     mockOrchestrator = {
       isCodeViewActive: vi.fn().mockReturnValue(false),
-      isPreRenderState: vi.fn().mockReturnValue(true),
+      isInitialState: vi.fn().mockReturnValue(true),
       reRender: vi.fn().mockResolvedValue(undefined),
       reloadCodeView: vi.fn().mockResolvedValue(undefined),
       readMarkdownFile: vi.fn().mockResolvedValue(null),
@@ -100,9 +100,9 @@ describe("AT-TPA-01 FS-16: Touch paste assist via editor.focus()", () => {
     return new UIController(withEditMethods(mockOrchestrator) as unknown as RendererOrchestrator, mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices());
   }
 
-  it("should focus the editor at a click on the preview in the pre-render state", () => {
+  it("should focus the editor at a click on the preview in the initial state", () => {
     createController();
-    mockOrchestrator.isPreRenderState.mockReturnValue(true);
+    mockOrchestrator.isInitialState.mockReturnValue(true);
     mockElements.editor.value = "";
     const focusSpy = vi.spyOn(mockElements.editor, "focus");
 
@@ -113,7 +113,7 @@ describe("AT-TPA-01 FS-16: Touch paste assist via editor.focus()", () => {
 
   it("should not focus the editor at a click on the preview in the rendered state", () => {
     createController();
-    mockOrchestrator.isPreRenderState.mockReturnValue(false);
+    mockOrchestrator.isInitialState.mockReturnValue(false);
     const focusSpy = vi.spyOn(mockElements.editor, "focus");
 
     mockElements.preview.click();
@@ -123,7 +123,7 @@ describe("AT-TPA-01 FS-16: Touch paste assist via editor.focus()", () => {
 
   it("should not focus the editor at a click on the preview when the editor is not empty", () => {
     createController();
-    mockOrchestrator.isPreRenderState.mockReturnValue(true);
+    mockOrchestrator.isInitialState.mockReturnValue(true);
     mockElements.editor.value = "existing content";
     const focusSpy = vi.spyOn(mockElements.editor, "focus");
 

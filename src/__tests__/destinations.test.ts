@@ -53,7 +53,7 @@ describe("AT-RTE the routing table and who asks for a state (INV-14, 5.11, 3.3)"
     let method = "";
     for (const line of source.split("\n")) {
       method = /^(?: {2}(?:async |static )?|function )(\w+)\(.*\{\r?$/.exec(line)?.[1] ?? method;
-      const asked = /\.(isPreRenderState|isCodeViewActive|isEditing|isEditingTable|isSaving|isShown|isChangedSinceRender)\(/.exec(line);
+      const asked = /\.(isInitialState|isCodeViewActive|isEditing|isEditingTable|isSaving|isShown|isChangedSinceRender)\(/.exec(line);
       if (asked) asking.push(`${method}: ${asked[1]}`);
     }
     expect(asking).toEqual([

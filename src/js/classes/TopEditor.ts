@@ -181,7 +181,7 @@ export default class TopEditor {
    * @purity semi-pure-mutable
    */
   hasUnopenedText(): boolean {
-    return this.orchestrator.isPreRenderState() && this.text().trim() !== "";
+    return this.orchestrator.isInitialState() && this.text().trim() !== "";
   }
 
   /**

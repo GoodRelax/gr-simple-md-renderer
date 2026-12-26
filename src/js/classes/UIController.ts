@@ -249,7 +249,7 @@ export default class UIController {
 
   /**
    * Spec: FS-16.
-   * Why: In the pre-render state with an empty editor, touching or clicking #preview focuses the editor so the user can long-press to paste on iOS.
+   * Why: In the initial state with an empty editor, touching or clicking #preview focuses the editor so the user can long-press to paste on iOS.
    * @purity non-pure
    */
   setupTouchPasteAssist() {

@@ -10,7 +10,7 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
   let mockOrchestrator: {
     isCodeViewActive: Mock;
-    isPreRenderState: Mock;
+    isInitialState: Mock;
     reRender: Mock;
     reloadCodeView: Mock;
     readMarkdownFile: Mock;
@@ -44,7 +44,7 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
 
     mockOrchestrator = {
       isCodeViewActive: vi.fn().mockReturnValue(false),
-      isPreRenderState: vi.fn().mockReturnValue(false),
+      isInitialState: vi.fn().mockReturnValue(false),
       reRender: vi.fn().mockResolvedValue(undefined),
       reloadCodeView: vi.fn().mockResolvedValue(undefined),
       readMarkdownFile: vi.fn().mockResolvedValue(null),
@@ -215,8 +215,8 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("should call startScroll at a bare ArrowDown when not in the pre-render state", () => {
-    mockOrchestrator.isPreRenderState.mockReturnValue(false);
+  it("should call startScroll at a bare ArrowDown when not in the initial state", () => {
+    mockOrchestrator.isInitialState.mockReturnValue(false);
     createController();
     mockScrollEngine.startScroll.mockClear();
 
@@ -226,7 +226,7 @@ describe("AT-KEY-09 KeyboardShortcuts.listen (modifier guard, INV-14)", () => {
   });
 
   it("INV-14 should not call startScroll at Ctrl+ArrowDown", () => {
-    mockOrchestrator.isPreRenderState.mockReturnValue(false);
+    mockOrchestrator.isInitialState.mockReturnValue(false);
     createController();
     mockScrollEngine.startScroll.mockClear();
 

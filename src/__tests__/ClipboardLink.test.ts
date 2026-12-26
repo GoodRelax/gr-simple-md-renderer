@@ -20,7 +20,7 @@ describe("AT-CL-01 isLinkableUrl (pure)", () => {
     ["example.com", false],
     ["https://a.example/\nb", false],
     ["", false],
-    // Why: No control, white space or invisible character may stand inside, as new URL() would drop or encode it and what is checked would not be what is written (INV-69).
+    // Why: No control, white space or hidden character may stand inside, as new URL() would drop or encode it and what is checked would not be what is written (INV-69).
     ["https://a\tb.example", false],
     ["\u0000https://x.example", false],
     ["\u0001https://a.example/", false],

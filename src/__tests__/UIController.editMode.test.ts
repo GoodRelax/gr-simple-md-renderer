@@ -145,7 +145,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     app = await setupApp();
     app.elements.editBtn.click();
     await settle();
-    expect(app.orchestrator.isPreRenderState()).toBe(false);
+    expect(app.orchestrator.isInitialState()).toBe(false);
     expect(app.ui.palette.isShown()).toBe(true);
     expect(app.blockEditor()).not.toBeNull();
     expect(document.activeElement).toBe(app.blockEditor());
@@ -198,7 +198,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     await settle();
     expect(app.ui.palette.isShown()).toBe(true);
     expect(document.activeElement).toBe(app.blockEditor());
-    expect(app.orchestrator.isPreRenderState()).toBe(false);
+    expect(app.orchestrator.isInitialState()).toBe(false);
   });
 
   it.each(["touch"])("AT-UI-22 INV-31 should start no empty document on a %s double tap (0 ms, 0 px apart, then the browser's dblclick) in the initial state with an empty #editor (AQ3)", async (pointerType) => {
@@ -209,7 +209,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     }
     app.preview.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     await settle();
-    expect(app.orchestrator.isPreRenderState()).toBe(true);
+    expect(app.orchestrator.isInitialState()).toBe(true);
     expect(app.ui.palette.isShown()).toBe(false);
   });
 
@@ -218,7 +218,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     app.elements.editor.value = "text";
     app.preview.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     await settle();
-    expect(app.orchestrator.isPreRenderState()).toBe(true);
+    expect(app.orchestrator.isInitialState()).toBe(true);
     expect(app.ui.palette.isShown()).toBe(false);
   });
 });
@@ -361,7 +361,7 @@ describe("AT-UI-24 Esc (Ctrl+S: UIController.shortcuts.test.ts)", () => {
     const dispatch = vi.spyOn(app.ui.blockEdit, "dispatch");
     keydown(document.body, "Escape");
     expect(dispatch).not.toHaveBeenCalled();
-    expect(app.orchestrator.isPreRenderState()).toBe(true);
+    expect(app.orchestrator.isInitialState()).toBe(true);
     document.dispatchEvent(dropEvent(new File(["x"], "a.py"), null));
     await settle();
     dispatch.mockClear();

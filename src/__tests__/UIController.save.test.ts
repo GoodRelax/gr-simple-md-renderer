@@ -520,7 +520,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     expect(app.ui.documents.session).toBe(session);
     expect(app.ui.documents.location).toBe(location);
     expect(app.orchestrator.getModel()).toBe(model);
-    expect(app.orchestrator.isPreRenderState()).toBe(false);
+    expect(app.orchestrator.isInitialState()).toBe(false);
     permission.resolve("granted");
     await saving;
   });
@@ -574,7 +574,7 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
   it("AT-SSM-07d should not refuse a replace in idle (the save machine is not involved)", async () => {
     await withDocument();
     keydown(document.body, "c");
-    expect(app.orchestrator.isPreRenderState()).toBe(true);
+    expect(app.orchestrator.isInitialState()).toBe(true);
     expect(showToast).not.toHaveBeenCalledWith(M.savingInProgress, TOAST_MS);
   });
 

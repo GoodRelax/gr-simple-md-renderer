@@ -1903,7 +1903,7 @@ body.view-code.dark #editor {
   }
 }
 
-/* Invisible character marks (INV-70): a layer right behind the block
+/* Hidden character marks (INV-70): a layer right behind the block
    editor with the same text box (font, size, padding, border width,
    wrapping; the text style the editor takes from its block (INV-83) is
    copied by InvisibleCharOverlay); its text is transparent, only the marks

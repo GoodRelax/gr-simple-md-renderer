@@ -12,7 +12,7 @@
     {"key":"clipboardText","label":{"en":"Text to copy","ja":"写す文"}}
   ],
   "places": [
-    {"key":"topBar","label":{"en":"Top bar","ja":"上部バー"}},
+    {"key":"topBar","term":"TRM-86"},
     {"key":"keyHint","label":{"en":"Key hint line","ja":"キーの案内"}},
     {"key":"preview","label":{"en":"Preview","ja":"プレビュー"}},
     {"key":"fileInfo","label":{"en":"File line of the top bar","ja":"上部バーのファイルの行"}},

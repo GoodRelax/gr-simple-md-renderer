@@ -60,7 +60,7 @@ beforeAll(() => {
   };
   const orchestrator = {
     isCodeViewActive: vi.fn().mockReturnValue(false),
-    isPreRenderState: vi.fn().mockReturnValue(false),
+    isInitialState: vi.fn().mockReturnValue(false),
     reRender: vi.fn().mockResolvedValue(undefined),
     reloadCodeView: vi.fn().mockResolvedValue(undefined),
     loadMarkdown: vi.fn().mockResolvedValue(undefined),

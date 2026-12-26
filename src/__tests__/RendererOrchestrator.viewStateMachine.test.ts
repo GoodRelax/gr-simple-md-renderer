@@ -85,7 +85,7 @@ function createOrchestrator() {
 
 /** Summary: The function shall return the state as seen through the two queries that UIController reads. */
 function observedState(orchestrator: RendererOrchestrator): string {
-  if (orchestrator.isPreRenderState()) return UNRENDERED;
+  if (orchestrator.isInitialState()) return UNRENDERED;
   return orchestrator.isCodeViewActive() ? CODE : MARKDOWN;
 }
 

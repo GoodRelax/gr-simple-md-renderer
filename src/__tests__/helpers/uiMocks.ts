@@ -138,10 +138,10 @@ export function fakeEditServices({ CodeEdit = CodeEditController }: { CodeEdit?:
 }
 
 /** Summary: The function shall return the input side of the view (11-i) with the table of the app, in the kind of view that the mock tells. */
-function viewInputsOf(view: { isPreRenderState?: () => boolean; isCodeViewActive?: () => boolean }) {
+function viewInputsOf(view: { isInitialState?: () => boolean; isCodeViewActive?: () => boolean }) {
   const stateNow = () => {
     if (view.isCodeViewActive?.()) return "code";
-    return view.isPreRenderState?.() ? "unrendered" : "markdown";
+    return view.isInitialState?.() ? "unrendered" : "markdown";
   };
   return {
     createCodeViewCheck: vi.fn(() => () => stateNow() === "code"),
@@ -171,7 +171,7 @@ export function withEditMethods<T extends object>(orchestrator: T): T {
     canUndo: vi.fn(() => false),
     resetExternalImageConsent: vi.fn(),
     requestTheme: vi.fn(),
-    ...viewInputsOf(orchestrator as { isPreRenderState?: () => boolean; isCodeViewActive?: () => boolean }),
+    ...viewInputsOf(orchestrator as { isInitialState?: () => boolean; isCodeViewActive?: () => boolean }),
   };
   for (const [key, value] of Object.entries(defaults)) if (!(key in orchestrator)) (orchestrator as Record<string, unknown>)[key] = value;
   return orchestrator;

@@ -533,7 +533,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
   it("AT-ORC-21 should go to the markdown view with an empty body on startEmptyDocument", async () => {
     const t = setup();
     await t.orchestrator.startEmptyDocument();
-    expect(t.orchestrator.isPreRenderState()).toBe(false);
+    expect(t.orchestrator.isInitialState()).toBe(false);
     expect(t.orchestrator.isCodeViewActive()).toBe(false);
     expect(t.orchestrator.getBody()).toBe("");
     expect(t.markdownRenderer.renderBlocks).toHaveBeenCalledTimes(1);
@@ -543,7 +543,7 @@ describe("RendererOrchestrator edit API (INV-47, INV-48, spec 5.14.3)", () => {
     const t = await loaded("Only\n");
     await t.orchestrator.commitBlock(t.idOf("Only"), "");
     expect(t.orchestrator.getBody()).toBe("");
-    expect(t.orchestrator.isPreRenderState()).toBe(false);
+    expect(t.orchestrator.isInitialState()).toBe(false);
     expect(t.orchestrator.isCodeViewActive()).toBe(false);
   });
 

@@ -41,7 +41,7 @@ describe("AT-UI-72 ViewModeChrome._formatFileInfo (FS-03)", () => {
   function createController() {
     const mockOrchestrator = {
       isCodeViewActive: vi.fn().mockReturnValue(false),
-      isPreRenderState: vi.fn().mockReturnValue(true),
+      isInitialState: vi.fn().mockReturnValue(true),
       reRender: vi.fn(),
       reloadCodeView: vi.fn(),
       readMarkdownFile: vi.fn(),

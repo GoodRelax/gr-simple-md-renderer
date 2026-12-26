@@ -256,7 +256,7 @@ test("PRT-AH01, 5.8.1 should not print the key hint and toasts", async ({ page }
   await page.emulateMedia({ media: null });
 });
 
-test("INV-70 should take the ground of an invisible character's mark away in print, and keep the character", async ({ page }) => {
+test("INV-70 should take the ground of a hidden character's mark away in print, and keep the character", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, MARKDOWN);
   await afterFullRender(page, () => page.keyboard.press("d"));

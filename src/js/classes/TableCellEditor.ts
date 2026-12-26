@@ -750,7 +750,7 @@ export default class TableCellEditor {
       /** @purity semi-pure-mutable */
       isLinkableUrl: (text: string): boolean => {
         // Spec: INV-69.
-        // Why: isLinkableUrl takes no white space, control or invisible character inside, and the text is written as it is, so none around it either.
+        // Why: isLinkableUrl takes no white space, control or hidden character inside, and the text is written as it is, so none around it either.
         if (text !== text.trim() || !isLinkableUrl(text, CONFIG.edit.linkSchemes, CONFIG.edit.maxPastedUrlLength)) return false;
         const bare = lexInline(text);
         const angle = lexInline(`<${text}>`);

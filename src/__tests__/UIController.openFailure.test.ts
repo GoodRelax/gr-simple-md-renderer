@@ -648,7 +648,7 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
     await openWithBreak(() => app.elements.clearBtn.click(), breakIt);
     expect(ignoredErrors).toBe(0); // Why: The console line replaces the error of the page.
     // Why: Clear hides the view by the class of the page and leaves its blocks there.
-    expect([app.documents.hasSession(), app.orchestrator.getBody(), app.orchestrator.isPreRenderState(), document.body.classList.contains("view-unrendered")]).toEqual([false, "", true, true]);
+    expect([app.documents.hasSession(), app.orchestrator.getBody(), app.orchestrator.isInitialState(), document.body.classList.contains("view-unrendered")]).toEqual([false, "", true, true]);
   });
 
   it.each([
@@ -658,7 +658,7 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
     await openOldAndType();
     const messages = await openWithBreak(TO_CODE.go, breakIt);
     expect(messages).toEqual([READ_ERROR]);
-    expect([app.documents.hasSession(), app.codeEdit.hasDocument(), app.orchestrator.isPreRenderState()]).toEqual([false, false, true]);
+    expect([app.documents.hasSession(), app.codeEdit.hasDocument(), app.orchestrator.isInitialState()]).toEqual([false, false, true]);
   });
 
   it.each([
@@ -674,7 +674,7 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
     await settle();
     if (message.includes("safe")) expect(app.elements.editor.value).toBe(NEW);
     expect(log.mock.calls.filter(([line]) => String(line).startsWith("the start of "))).toEqual([[`${name} failed; document 0 is there:`, "Error"]]);
-    expect([app.documents.hasSession(), app.orchestrator.isPreRenderState(), told()]).toEqual([false, true, [message]]);
+    expect([app.documents.hasSession(), app.orchestrator.isInitialState(), told()]).toEqual([false, true, [message]]);
     vi.mocked(MarkdownBlockModel.fromBody).mockRestore();
     go();
     await settle();

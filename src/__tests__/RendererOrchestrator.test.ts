@@ -102,9 +102,9 @@ describe("RendererOrchestrator", () => {
   });
 
   describe("state queries (spec 11-i)", () => {
-    it("should return true from isPreRenderState() initially", () => {
+    it("should return true from isInitialState() initially", () => {
       const { orchestrator } = createOrchestrator();
-      expect(orchestrator.isPreRenderState()).toBe(true);
+      expect(orchestrator.isInitialState()).toBe(true);
     });
 
     it("should return false from isCodeViewActive() initially", () => {
@@ -119,10 +119,10 @@ describe("RendererOrchestrator", () => {
       // Why: The state is moved to markdown first.
       state.markdownText = "# test";
       await orchestrator.loadMarkdown("# test", "light");
-      expect(orchestrator.isPreRenderState()).toBe(false);
+      expect(orchestrator.isInitialState()).toBe(false);
 
       orchestrator.clear();
-      expect(orchestrator.isPreRenderState()).toBe(true);
+      expect(orchestrator.isInitialState()).toBe(true);
       expect(orchestrator.isCodeViewActive()).toBe(false);
     });
 
@@ -323,7 +323,7 @@ describe("RendererOrchestrator", () => {
     it("should set _currentViewState to markdown", async () => {
       const { orchestrator } = createOrchestrator();
       await orchestrator.loadMarkdown("# Test", "light");
-      expect(orchestrator.isPreRenderState()).toBe(false);
+      expect(orchestrator.isInitialState()).toBe(false);
       expect(orchestrator.isCodeViewActive()).toBe(false);
     });
 

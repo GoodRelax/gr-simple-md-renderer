@@ -203,7 +203,7 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
       go();
       await settle();
       expect(confirmSpy.mock.calls).toEqual([[M.unsavedConfirm]]);
-      expect([app.elements.editor.value, app.orchestrator.isPreRenderState()]).toEqual([TYPED, true]);
+      expect([app.elements.editor.value, app.orchestrator.isInitialState()]).toEqual([TYPED, true]);
     });
 
     it.each(WAYS)("(b) should go on at %s when the user answers OK", async (_way, go, after) => {
@@ -391,7 +391,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(app.blockEditor()).toBe(ta);
     expect(ta.value).toBe("Unsaved text.");
     expect(app.elements.editor.value).toBe(editorText);
-    expect(app.orchestrator.isPreRenderState()).toBe(false);
+    expect(app.orchestrator.isInitialState()).toBe(false);
     expect(reset).not.toHaveBeenCalled();
   });
 
@@ -572,7 +572,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     confirmSpy.mockReturnValueOnce(false);
     keydown(document.body, "c");
     expect(app.blockEditor()).toBe(ta);
-    expect(app.orchestrator.isPreRenderState()).toBe(false);
+    expect(app.orchestrator.isInitialState()).toBe(false);
     expect(applyTheme).not.toHaveBeenCalled();
 
     const commit = vi.spyOn(app.orchestrator, "commitBlock");
@@ -580,7 +580,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     app.elements.clearBtn.click();
     expect(commit).not.toHaveBeenCalled();
     expect(app.blockEditor()).toBeNull();
-    expect(app.orchestrator.isPreRenderState()).toBe(true);
+    expect(app.orchestrator.isInitialState()).toBe(true);
     expect(app.orchestrator.getModel()).toBeNull();
     expect(app.ui.documents.session).toBeNull();
     expect(app.ui.documents.location).toBeNull();
