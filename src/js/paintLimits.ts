@@ -50,6 +50,16 @@ export const limitedFont = <F extends { readonly size: number }>(font: F): F => 
 /** Why: A wider line is drawn plain: the time for one dash grows with the width of the line. No dashed line of 5,372 real pictures is wider than 2 px. */
 export const WIDEST_STYLED_LINE_PX = 20;
 
+/**
+ * Summary: The function shall return the opacity of an element as one of its line and one of its filling.
+ * Why: The opacity of a whole element takes long to paint when its line is wide; the picture of a line without a filling stays the same.
+ * @purity pure
+ */
+export function partedOpacity(attrs: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const [whole, line, filling] = [attrs.opacity, attrs["stroke-opacity"], attrs["fill-opacity"]].map((opacity) => Number(opacity ?? 1));
+  return { opacity: undefined, "stroke-opacity": whole * line, "fill-opacity": whole * filling };
+}
+
 const PLAIN_PX = /^(?:\d+\.?\d*|\.\d+)(?:px)?$/i;
 
 /**

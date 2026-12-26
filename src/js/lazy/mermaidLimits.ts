@@ -10,7 +10,7 @@ import { handDrawn } from "@mermaid-js/plugin-hand-drawn";
 import { json } from "@mermaid-js/diagram-json";
 import { venn } from "@mermaid-js/diagram-venn";
 import { countText, resetText } from "../mermaidRepairs.ts";
-import { LARGEST_LETTERS_PX, WIDEST_LINE_PX, WIDEST_STYLED_LINE_PX, dashesOn, limitedLetters, limitedWidth } from "../paintLimits.ts";
+import { LARGEST_LETTERS_PX, WIDEST_LINE_PX, WIDEST_STYLED_LINE_PX, dashesOn, limitedLetters, limitedWidth, partedOpacity } from "../paintLimits.ts";
 import { fontSearchCost } from "../rareScripts.ts";
 import type { SvgNode } from "@mermaid-js/core/svg";
 import type { MermaidPlugin } from "mermaid";
@@ -193,14 +193,15 @@ function withoutSlowPaint(tree: WrittenTree, parent: SvgNode, tag: string, attrs
   const { "font-size": size } = attrs;
   // Why: It is the only style of a shape that mermaid writes as a style, and nothing else stands with it. The time to mix grows with the area around a line and not with its width. The bands of a sankey diagram have it on their groups, where no text writes it.
   const isMixed = tag !== "g" && String(attrs.style ?? "").includes("mix-blend-mode");
-  const isStyled = attrs["stroke-width"] !== undefined || attrs["stroke-dasharray"] !== undefined;
+  const isStyled = ["stroke-width", "stroke-dasharray", "opacity"].some((name) => attrs[name] !== undefined);
   const width = isStyled ? lineWidth(tree, parent, attrs) : 0;
   const isDashed = hasTooManyDashes(tag, attrs, width);
   const isLarge = size !== undefined && limitedLetters(String(size), lettersIn(tree, parent)) === LARGEST_LETTERS_PX;
   const isWide = attrs["stroke-width"] !== undefined && width === WIDEST_LINE_PX;
-  const isQuick = ![isDashed, isMixed, isLarge, isWide].includes(true);
+  const isFaint = attrs.opacity !== undefined && width > WIDEST_STYLED_LINE_PX;
+  const isQuick = ![isDashed, isMixed, isFaint, isLarge, isWide].includes(true);
   if (isQuick) return attrs;
-  return { ...attrs, ...(isMixed && { style: undefined }), ...(isDashed && { "stroke-dasharray": undefined }), ...(isLarge && { "font-size": LARGEST_LETTERS_PX }), ...(isWide && { "stroke-width": WIDEST_LINE_PX }) };
+  return { ...attrs, ...(isMixed && { style: undefined }), ...(isFaint && partedOpacity(attrs)), ...(isDashed && { "stroke-dasharray": undefined }), ...(isLarge && { "font-size": LARGEST_LETTERS_PX }), ...(isWide && { "stroke-width": WIDEST_LINE_PX }) };
 }
 
 /**
