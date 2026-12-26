@@ -25,6 +25,7 @@ export default class KeepReadingPlace {
   declare _body: Pick<MarkdownBody, "getGeneration" | "getModel">;
   declare _pendingAnchor: PendingAnchor | null;
   declare _renderingAnchor: PendingAnchor | null;
+  declare _userMoves: ReturnType<ScrollPort["watchUserMoves"]> | null;
 
   /** @purity non-pure */
   constructor(
@@ -39,6 +40,7 @@ export default class KeepReadingPlace {
     this._body = body;
     this._pendingAnchor = null; // Summary: The field shall hold the anchor of the latest request, which counts for its own document only (_waitingAnchor).
     this._renderingAnchor = null; // Summary: The field shall hold the anchor of the partial render in progress.
+    this._userMoves = null; // Summary: The field shall hold the watch of the user's moves while one of the two anchors is there.
   }
 
   // Section: semi-pure-mutable
@@ -145,7 +147,12 @@ export default class KeepReadingPlace {
    * @purity non-pure
    */
   waitWith(scroll: CapturedAnchor | null, blockId: number | null) {
-    this._pendingAnchor = scroll && blockId !== null ? { scroll, blockId, generation: this._body.getGeneration() } : null;
+    const anchor = scroll && blockId !== null ? { scroll, blockId, generation: this._body.getGeneration() } : null;
+    if (anchor) {
+      this._userMoves?.place();
+      this._watchUser();
+    }
+    this._pendingAnchor = anchor;
   }
 
   /**
@@ -176,6 +183,7 @@ export default class KeepReadingPlace {
    * @purity non-pure
    */
   beginRendering() {
+    this._userMoves?.place();
     this._renderingAnchor = this._waitingAnchor();
     this._pendingAnchor = null;
     this.scrollManager.letGoOfPlace(true);
@@ -198,6 +206,9 @@ export default class KeepReadingPlace {
    */
   endRendering() {
     this._renderingAnchor = null;
+    if (this._waitingAnchor()) return;
+    this._userMoves?.stop();
+    this._userMoves = null;
   }
 
   /**
@@ -208,6 +219,15 @@ export default class KeepReadingPlace {
    * @purity non-pure
    */
   retargetPendingAnchor(blockId: number, offsetTop?: number) {
+    this._moveAnchors(blockId, offsetTop);
+    if (this._userMoves) this._watchUser();
+  }
+
+  /**
+   * Spec: INV-46.
+   * @purity non-pure
+   */
+  _moveAnchors(blockId: number, offsetTop?: number) {
     const waiting = this._waitingAnchor();
     if (!waiting && !this._renderingAnchor) return;
     const element = this.markdownRenderer.getBlockElement(blockId);
@@ -215,6 +235,22 @@ export default class KeepReadingPlace {
     const anchor = { scroll: offsetTop === undefined ? this.scrollManager.captureAnchor(element) : { offsetTop }, blockId, generation: this._body.getGeneration() };
     if (waiting) this._pendingAnchor = anchor;
     if (this._renderingAnchor) this._renderingAnchor = anchor;
+  }
+
+  /**
+   * Spec: INV-46 (18).
+   * Summary: From now until the last drawing that has an anchor ends, the method shall make the block that the user reads after each move of the view the anchor.
+   * Why: The latest place counts, so a change, an editor that opens and a jump start the watch anew, and a move before them is forgotten.
+   * @purity non-pure
+   */
+  _watchUser() {
+    /** @purity non-pure */
+    const onMoved = (block: DrawnBlock, blockTop: number) => {
+      const blockId = this.markdownRenderer.findBlockIdAt(block);
+      if (blockId !== null) this._moveAnchors(blockId, blockTop);
+    };
+    this._userMoves?.stop();
+    this._userMoves = this.scrollManager.watchUserMoves(onMoved);
   }
 
   /**
@@ -279,6 +315,7 @@ export default class KeepReadingPlace {
    * @purity non-pure
    */
   restoreRenderingAnchor(generation: number, renderedModel: MarkdownBlockModel | null) {
+    this._userMoves?.place(); // Why: The scroll event comes a frame after the view moved.
     const anchor = this._renderingAnchor;
     if (!anchor || generation !== this._body.getGeneration()) return;
     const element = this.markdownRenderer.getBlockElement(anchor.blockId);

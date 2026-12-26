@@ -641,6 +641,77 @@ describe("AT-ORC-T6 a table commit keeps the anchor an earlier commit left pendi
   });
 });
 
+describe("a move of the user before the drawing of a change ends (INV-46 (18))", () => {
+  /** Summary: The function shall make the fake view tell a move of the user to each watch that is on. */
+  function withMoves(t: ReturnType<typeof setup>) {
+    const watches: { tell: ((block: object, blockTop: number) => void) | null; isOn: boolean }[] = [];
+    Object.assign(t.markdownRenderer, { findBlockIdAt: (el: { id: number }) => el.id });
+    t.scrollManager.watchUserMoves = vi.fn((tell = null) => {
+      const watch = { tell, isOn: true };
+      watches.push(watch);
+      return { place: () => null, stop: () => void (watch.isOn = false) };
+    });
+    const move = (text: string, blockTop: number) => {
+      for (const watch of watches) if (watch.isOn) watch.tell?.(t.elements.get(t.idOf(text)), blockTop);
+    };
+    return { move, countOn: () => watches.filter((watch) => watch.isOn).length };
+  }
+
+  it("AT-ORC-54a should bring the block back that the user moved to while the change was drawn, and end the watch with the drawing", async () => {
+    const t = await loaded("A\n\nB\n\nC\n");
+    const { move, countOn } = withMoves(t);
+    const gate = deferred();
+    t.mermaidRenderer.render.mockImplementationOnce(() => gate.promise);
+    t.drawing.editing.commitBlock(t.idOf("A"), "A2");
+    await flush();
+    t.scrollManager.restoreAnchor.mockClear();
+    move("C", 12);
+    gate.resolve();
+    await flush();
+    expect(t.scrollManager.restoreAnchor.mock.calls).toEqual([[{ offsetTop: 12 }, t.elements.get(t.idOf("C"))]]);
+    expect(countOn()).toBe(0);
+  });
+
+  it("AT-ORC-54b should bring it back for a change that waited too, and watch until that one is drawn", async () => {
+    const t = await loaded("A\n\nB\n\nC\n");
+    const { move, countOn } = withMoves(t);
+    const gate = deferred();
+    t.mermaidRenderer.render.mockImplementationOnce(() => gate.promise);
+    t.drawing.editing.commitBlock(t.idOf("A"), "A2");
+    await flush();
+    t.drawing.editing.commitBlock(t.idOf("B"), "B2");
+    move("C", 12);
+    t.scrollManager.restoreAnchor.mockClear();
+    gate.resolve();
+    await flush();
+    await flush();
+    expect(t.calls.filter((call) => call === "replaceBlocks")).toHaveLength(2);
+    expect(t.scrollManager.restoreAnchor.mock.calls.length).toBeGreaterThan(1);
+    for (const call of t.scrollManager.restoreAnchor.mock.calls) expect(call).toEqual([{ offsetTop: 12 }, t.elements.get(t.idOf("C"))]);
+    expect(countOn()).toBe(0);
+  });
+
+  it("AT-ORC-54c should bring the block back that was opened after the move, and watch no table change", async () => {
+    const t = await loaded("A\n\nB\n\nC\n\n| a |\n| --- |\n| 1 |\n");
+    const { move, countOn } = withMoves(t);
+    const gate = deferred();
+    t.mermaidRenderer.render.mockImplementationOnce(() => gate.promise);
+    t.drawing.editing.commitBlock(t.idOf("A"), "A2");
+    await flush();
+    move("C", 12);
+    t.drawing.place.retargetPendingAnchor(t.idOf("B"));
+    expect(countOn()).toBe(1);
+    const opened = t.scrollManager.captureAnchor.mock.results.at(-1)?.value;
+    gate.resolve();
+    await flush();
+    expect(t.scrollManager.restoreAnchor.mock.lastCall).toEqual([opened, t.elements.get(t.idOf("B"))]);
+    const id = ((t.drawing.body.getModel() as MarkdownBlockModel).getBlocks().find((b) => b.type === "table") as Readonly<MarkdownBlock>).id;
+    t.drawing.editing.replaceTableBlock(id, t.drawing.editing.planTableReplace(id, "| a |\n| --- |\n| 2 |"));
+    expect(countOn()).toBe(0);
+    await flush();
+  });
+});
+
 describe("AT-ORC-R holdReadingPosition (5.1, PRT-X08, INV-46)", () => {
   const keepReadingPosition = (t: ReturnType<typeof setup>, change: () => void) => {
     const restore = t.drawing.viewKind.holdReadingPosition();

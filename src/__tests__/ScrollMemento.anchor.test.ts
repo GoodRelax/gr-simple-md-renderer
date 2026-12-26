@@ -1012,6 +1012,36 @@ describe("ScrollMemento: the place held over a full render (INV-120)", () => {
     outside.remove();
   });
 
+  it("AT-SM-53 should tell a listener the first block that starts in view at each move of the user, and count no editor that opens and no hold of a full render", () => {
+    draw([500, 500, 500, 500, 500]);
+    c.scrollTop = 1000;
+    const full = memento.watchUserMoves();
+    const told: [Element, number][] = [];
+    const moves = memento.watchUserMoves((block: object, blockTop: number) => void told.push([block as Element, blockTop]));
+    const field = document.createElement("textarea");
+    c.children[2].append(field);
+    // Why: The editor that opens has its own place, and follows its caret by itself.
+    field.dispatchEvent(new Event("focusin", { bubbles: true }));
+    c.scrollTop += 30;
+    c.dispatchEvent(new Event("scroll"));
+    expect(told).toEqual([]);
+    c.dispatchEvent(new Event("wheel", { bubbles: true }));
+    c.scrollTop += 100;
+    c.dispatchEvent(new Event("scroll"));
+    expect(told).toEqual([[c.children[3], 370]]);
+    // Why: The scroll event comes a frame after the view moved.
+    c.scrollTop += 20;
+    moves.place();
+    moves.place();
+    expect(told.slice(1)).toEqual([[c.children[3], 350]]);
+    // Why: The watch of the full render under way still hears of a jump.
+    moves.stop();
+    memento.scrollTargetTo(c.children[4], 0);
+    expect(full.place()).toMatchObject({ element: c.children[4] });
+    expect(told).toHaveLength(2);
+    full.stop();
+  });
+
   it("AT-SM-48 should give a document too short for the place room at its end until stop()", () => {
     draw([500, 500, 500]);
     c.scrollTop = 1000;

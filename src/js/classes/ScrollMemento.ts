@@ -457,13 +457,21 @@ export default class ScrollMemento implements ScrollPort {
   }
 
   /**
-   * Spec: INV-78.
+   * Spec: INV-78, INV-46 (18).
    * Summary: place() shall be the last place noted, or null when the user has not moved the view.
    * Why: The acts are seen in the capture phase, before any handler can stop them.
+   * @param onMoved - is told, in place of a note, the block read after each move with its top; such a watch counts no editor that opens, because the editor gives the drawing of a change its own place
    * @purity non-pure
    */
-  watchUserMoves(): { place: () => ReadingPlace | null; stop: () => void } {
+  watchUserMoves(onMoved: ((block: Element, blockTop: number) => void) | null = null): { place: () => ReadingPlace | null; stop: () => void } {
     const watch: ScrollWatch = { isMoving: false, top: 0, place: null, block: null };
+    /** @purity non-pure */
+    const note = () => {
+      if (!onMoved) return this._notePlace(watch);
+      watch.top = this.readScrollTop();
+      const block = this.captureBlockPlace();
+      if (block) onMoved(block.element, block.offsetTop);
+    };
     /** @purity non-pure */
     const onAct = (e: Event) => {
       if (watch.isMoving || !this._isMove(e)) return;
@@ -473,7 +481,7 @@ export default class ScrollMemento implements ScrollPort {
     /** @purity non-pure */
     const onScroll = (e: Event) => {
       const isScrollOfView = e.target === this.container || e.target === document;
-      if (watch.isMoving && isScrollOfView) this._notePlace(watch);
+      if (watch.isMoving && isScrollOfView) note();
     };
     // Spec: INV-120 (3).
     // Why: The editor moves the view by itself to follow the caret, and its height changes as the user types, so from its opening the place is where the view is.
@@ -485,13 +493,15 @@ export default class ScrollMemento implements ScrollPort {
     };
     for (const type of USER_ACTS) window.addEventListener(type, onAct, true);
     window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("focusin", onFocus, true);
-    this._watch = watch;
+    if (!onMoved) {
+      window.addEventListener("focusin", onFocus, true);
+      this._watch = watch;
+    }
     return {
       // Why: The scroll event comes a frame after the view moved, and the place asked for in between would be the one before the move.
       /** @purity non-pure */
       place: () => {
-        if (watch.isMoving && this.readScrollTop() !== watch.top) this._notePlace(watch);
+        if (watch.isMoving && this.readScrollTop() !== watch.top) note();
         return watch.place;
       },
       /** @purity non-pure */

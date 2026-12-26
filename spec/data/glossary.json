@@ -221,8 +221,8 @@
         "ja": "ScrollMemento"
       },
       "definition": {
-        "en": "A class. It saves and restores the scroll position around a redraw of the Markdown (INV-09, INV-46). It watches the user's moves during a full render (`watchUserMoves`, INV-78) and jumps for the Index and the search (`scrollTargetTo`).",
-        "ja": "クラス。Markdown の描き直しの前後で、スクロールの位置を保存・復元する (INV-09、INV-46)。全体の描画の間の利用者の操作を見張り (`watchUserMoves`。INV-78)、目次と検索で飛ぶ (`scrollTargetTo`)。"
+        "en": "A class. It saves and restores the scroll position around a redraw of the Markdown (INV-09, INV-46). It watches the user's moves during a render (`watchUserMoves`, INV-78, INV-46) and jumps for the Index and the search (`scrollTargetTo`).",
+        "ja": "クラス。Markdown の描き直しの前後で、スクロールの位置を保存・復元する (INV-09、INV-46)。描画の間の利用者の操作を見張り (`watchUserMoves`。INV-78、INV-46)、目次と検索で飛ぶ (`scrollTargetTo`)。"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },

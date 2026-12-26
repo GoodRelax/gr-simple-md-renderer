@@ -132,7 +132,7 @@ export interface ScrollPort {
   restore(pos: number): void;
   isPulledBackFrom(pos: number): boolean;
   shownTopEdge(): number;
-  watchUserMoves(): { place: () => ReadPlace | null; stop: () => void };
+  watchUserMoves(onMoved?: (block: DrawnBlock, blockTop: number) => void): { place: () => ReadPlace | null; stop: () => void };
   captureBlockPlace(): ShownPlace | null;
   captureShownBlocks(): ShownPlace[];
   holdPlace(kept: ShownPlace | null): PlaceHold;

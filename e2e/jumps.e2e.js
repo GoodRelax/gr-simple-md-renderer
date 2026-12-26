@@ -72,6 +72,49 @@ for (const { name, open, change, jump } of JUMPS) {
   });
 }
 
+// Why: The wheel turns 30 ms after the new block is on screen, while the drawing of the change waits for the page to be stable.
+for (const { name, markdown, block, before, after } of [
+  { name: "a paragraph", markdown: TEXT, block: "p", before: "edit me", after: "edited" },
+  { name: "a diagram that gets higher", markdown: TEXT, block: ".mermaid", before: "A[One] --> B[Two]", after: "A[One] --> B[Two]\n  A --> C\n  A --> D\n  A --> E\n  A --> F\n  A --> G\n  A --> H" },
+]) {
+  test(`INV-46 should keep a turn of the wheel right after a change of ${name}`, async ({ page, browserName }) => {
+    await page.goto("/");
+    await dropFile(page, { name: "wheel.md", text: markdown });
+    await expect(page.locator("#preview .mermaid svg")).toBeVisible();
+    await settled(page);
+    await page.click("#editBtn");
+    await page.locator(`#preview ${block}`).first().click();
+    const editor = page.locator("textarea.md-block-editor");
+    await editor.fill((await editor.inputValue()).replace(before, after));
+    await page.evaluate(() => {
+      const preview = document.querySelector("#preview");
+      window.__turned = new Promise((resolve) => {
+        const observer = new MutationObserver(() => {
+          if (preview.querySelector("textarea")) return;
+          observer.disconnect();
+          setTimeout(() => {
+            preview.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 900 }));
+            const from = preview.scrollTop;
+            preview.scrollTop += 900;
+            const top = preview.getBoundingClientRect().top;
+            const read = [...preview.querySelectorAll("p")].find((p) => p.getBoundingClientRect().top >= top);
+            resolve({ by: preview.scrollTop - from, text: read.textContent, top: read.getBoundingClientRect().top });
+          }, 30);
+        });
+        observer.observe(preview, { childList: true, subtree: true });
+      });
+    });
+    await page.keyboard.press("Escape");
+    const turned = await page.evaluate(() => window.__turned);
+    expect(turned.by).toBeCloseTo(900, 0); // Why: Firefox scrolls by parts of a pixel.
+    // Why: The drawing ends at most CONFIG.rendering.stabilityTimeout after the change, and only its end could take the view back.
+    await page.waitForTimeout(CONFIG.rendering.stabilityTimeout + 200);
+    const top = await page.locator("#preview p", { hasText: new RegExp(`^${turned.text}$`) }).first().evaluate((el) => el.getBoundingClientRect().top);
+    console.log(`${browserName} ${name}: "${turned.text}" at ${turned.top} -> ${top}`);
+    expect(Math.abs(top - turned.top)).toBeLessThanOrEqual(1);
+  });
+}
+
 // Why: The formulas are drawn again when KaTeX arrives after the document, which pausedServer makes happen at a chosen time.
 for (const how of ["a link", "the Index", "the wheel"]) {
   test(`INV-78 should keep a move by ${how} while formulas that arrived late are drawn`, async ({ page, extraOrigins }) => {
