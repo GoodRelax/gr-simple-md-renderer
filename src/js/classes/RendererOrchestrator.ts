@@ -1,16 +1,17 @@
 import { CONFIG } from "../config.ts";
 import MarkdownBlockModel from "./MarkdownBlockModel.ts";
-import BlockDiff from "./BlockDiff.ts";
 import MarkdownTable from "./MarkdownTable.ts";
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import { CODE, MARKDOWN, UNRENDERED, viewStateMachine } from "../viewKindTransitions.ts";
 import ChangeTheme from "./ChangeTheme.ts";
+import KeepReadingPlace from "./KeepReadingPlace.ts";
 import MarkdownBody from "./MarkdownBody.ts";
 import RenderQueue from "./RenderQueue.ts";
 import type { Transition } from "../stateTable.ts";
 import type { ViewInputAction, ViewInputName } from "../viewKindTransitions.ts";
 import type ApplicationState from "./ApplicationState.ts";
+import type { CapturedAnchor } from "./KeepReadingPlace.ts";
 import type { NewDocument } from "./MarkdownBody.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { Press } from "./EventTurn.ts";
@@ -22,7 +23,6 @@ import type {
   KeptForRender,
   LibraryHost,
   LibraryPort,
-  LinePlace,
   MarkdownDrawingPort,
   MarkdownLexers,
   MermaidDrawingPort,
@@ -32,23 +32,14 @@ import type {
   PlantUmlMode,
   PlantUmlStepInput,
   ScrollPort,
-  ShownPlace,
   Theme,
   ViewPort,
 } from "../renderingPorts.ts";
 import { isSameDocument } from "./MarkdownBlockModel.ts";
 
 type TablePlan = TableReplacePlan & { base: MarkdownBlockModel };
-export type CapturedAnchor = { offsetTop: number; line?: { offset: number; sourceOffset: number } };
 /** Summary: The type shall hold the id of the block on screen and the id of the block that comes back for it (null: none is left). */
 type HeldPair = [shownId: number | null, comingId: number | null];
-/** Summary: The type shall hold a place to bring a block back to, and the generation in which it was measured. */
-type PendingAnchor = {
-  scroll: CapturedAnchor | null;
-  blockId: number;
-  generation: number;
-  found?: { element: DrawnBlock; place: LinePlace | null };
-};
 /** Summary: The step shall be "full" or "partial" inside a render, which puts the view back by itself, and "loaded" from the render queue. */
 type RedrawStep = "full" | "partial" | "loaded";
 
@@ -135,6 +126,7 @@ export default class RendererOrchestrator implements LibraryHost {
   declare theme: ChangeTheme;
   declare markdownBody: MarkdownBody;
   declare renderQueue: RenderQueue;
+  declare place: KeepReadingPlace;
   declare markdownRenderer: MarkdownDrawingPort;
   declare mermaidRenderer: MermaidDrawingPort;
   declare plantumlRenderer: PlantUmlDrawingPort;
@@ -147,8 +139,6 @@ export default class RendererOrchestrator implements LibraryHost {
   declare _renderedModel: MarkdownBlockModel | null;
   declare _heldPairs: WeakMap<MarkdownBlockModel, HeldPair>;
   declare _shownGeneration: number;
-  declare _pendingAnchor: PendingAnchor | null;
-  declare _renderingAnchor: PendingAnchor | null;
   declare _modelChangedListener: ModelChangedPort | null;
   declare _prepared: PreparedChange | null;
   declare _unfinished: { before: MarkdownBlockModel; change: BlockChange } | null;
@@ -180,6 +170,7 @@ export default class RendererOrchestrator implements LibraryHost {
     this.theme = new ChangeTheme(state, view);
     this.markdownBody = new MarkdownBody((src) => this.markdownRenderer.lex(src), CONFIG.edit.undoMaxSteps);
     this.renderQueue = new RenderQueue(this.markdownBody);
+    this.place = new KeepReadingPlace(scrollManager, markdownRenderer, view, this.markdownBody);
     this.markdownRenderer = markdownRenderer;
     this.mermaidRenderer = mermaidRenderer;
     this.plantumlRenderer = plantumlRenderer;
@@ -191,8 +182,6 @@ export default class RendererOrchestrator implements LibraryHost {
     this._renderedModel = null;
     this._heldPairs = new WeakMap(); // Summary: The field shall hold, for a model in the undo or the redo record whose unit is a replace, the block to keep in place when it comes back.
     this._shownGeneration = 0; // Summary: The field shall hold the generation whose blocks are on screen.
-    this._pendingAnchor = null; // Summary: The field shall hold the anchor of the latest request, which counts for its own document only (_waitingAnchor).
-    this._renderingAnchor = null; // Summary: The field shall hold the anchor of the partial render in progress.
     this._modelChangedListener = null;
     this._prepared = null; // Summary: The field shall hold the change made before its editor closes (prepareBlock, prepareInsert), or null.
     this._unfinished = null; // Summary: The field shall hold the change whose text is in the body already but whose rest is still to come, or null.
@@ -326,15 +315,10 @@ export default class RendererOrchestrator implements LibraryHost {
 
   /**
    * Spec: INV-46 (20), INV-80 (5).
-   * Summary: The method shall return the places that a replace of all can keep on screen, best first: offset when its block starts in what is shown, else the start of each block that starts there.
-   * Why: A block committed just before is on screen with its old id still, which the model does not have.
-   * @param offset - the current match, a body offset
    * @purity semi-pure-mutable
    */
   offsetsToHold(offset: number): number[] {
-    const model = this.markdownBody.getModel() as MarkdownBlockModel;
-    const shown = this._shownBlockIds();
-    return shown.includes(model.blockIdAt(offset)) ? [offset] : shown.map((id) => model.startOffsetOf(id as number)).filter((start) => start >= 0);
+    return this.place.offsetsToHold(offset);
   }
 
   /**
@@ -396,36 +380,6 @@ export default class RendererOrchestrator implements LibraryHost {
     return model.insertAfter(isKnown ? at.afterBlockId : null, raw, this.markdownBody.lexBlocks, maxCells);
   }
 
-  /**
-   * Spec: INV-46, INV-55.
-   * Summary: The method shall return the anchor that waits for the next drawing, or null when it is of an older document.
-   * @purity semi-pure-mutable
-   */
-  _waitingAnchor(): PendingAnchor | null {
-    return this._pendingAnchor?.generation === this.markdownBody.getGeneration() ? this._pendingAnchor : null;
-  }
-
-  /**
-   * Spec: INV-46 (20)(21).
-   * Summary: The method shall return the ids of the blocks that start in what is shown, in their order.
-   * @purity semi-pure-mutable
-   */
-  _shownBlockIds(): (number | null)[] {
-    const top = this.scrollManager.shownTopEdge();
-    return this.scrollManager.captureShownBlocks().filter((place) => place.offsetTop >= top).map((place) => this.markdownRenderer.findBlockIdAt(place.element));
-  }
-
-  /**
-   * Spec: INV-46 (20)(21).
-   * Summary: The method shall return id when its block starts in what is shown, else the first block that starts there and is in the model too, or id without one.
-   * Why: A replace of all changes blocks above the view too, and with a block out of the view held the text being read would move by all the heights between.
-   * @purity semi-pure-mutable
-   */
-  _blockIdToHold(id: number | null, model: MarkdownBlockModel): number | null {
-    const shown = this._shownBlockIds();
-    return shown.includes(id) ? id : (shown.find((other) => model.findIndexById(other as number) >= 0) ?? id);
-  }
-
   // Section: semi-pure-mutable: internals
 
   /**
@@ -435,39 +389,12 @@ export default class RendererOrchestrator implements LibraryHost {
    * @purity semi-pure-mutable
    */
   _heldPairNow(pair: HeldPair, current: MarkdownBlockModel, restored: MarkdownBlockModel): HeldPair {
-    const id = this._blockIdToHold(pair[0], restored);
+    const id = this.place.blockIdToHold(pair[0], restored);
     if (id !== pair[0]) return [id, id];
-    const shown = this._shownBlockIds();
+    const shown = this.place.shownBlockIds();
     const blocks = restored.getBlocks();
     const index = shown.includes(id) || blocks.length !== current.getBlocks().length ? -1 : current.findIndexById(shown[0] as number);
     return index >= 0 ? [shown[0], blocks[index].id] : pair;
-  }
-
-  /**
-   * Spec: INV-120 (2).
-   * Summary: The method shall return the first block shown now that the changed document has too, with its number there and the top it has now, or null without one, at the head of the document, and for a document from elsewhere.
-   * Why: Who reads the head sees what was added there.
-   * @purity semi-pure-mutable
-   */
-  _shownBlockIn(model: MarkdownBlockModel): ShownPlace | null {
-    const before = this._renderedModel?.getBlocks() ?? [];
-    const after = model.getBlocks();
-    const hasNoPlaceToKeep = this._isFromElsewhere || this.scrollManager.readScrollTop() <= 0 || before.length === 0;
-    if (hasNoPlaceToKeep) return null;
-    const shown = this.scrollManager.captureShownBlocks();
-    if (shown.length === 0 || shown[0].count !== before.length) return null;
-    const pairs = BlockDiff.diffBlocks(before, after, CONFIG.edit.diffMaxCells);
-    const indexAfter = new Map(pairs.map(({ oldIndex, newIndex }) => [oldIndex, newIndex]));
-    const place = shown.find(({ index }) => indexAfter.has(index));
-    return place ? { ...place, index: indexAfter.get(place.index) as number, count: after.length } : null;
-  }
-
-  /** @purity semi-pure-mutable */
-  _isOnlyAnchorBlockReplaced(before: MarkdownBlockModel, target: MarkdownBlockModel, replaced: DrawnBlock[]): boolean {
-    const anchor = this._renderingAnchor;
-    if (!anchor || replaced.length !== 1) return false;
-    if (before.getBlocks().length !== target.getBlocks().length) return false;
-    return replaced[0] === this.markdownRenderer.getBlockElement(anchor.blockId);
   }
 
   // Section: non-pure: LibraryHost (spec 11-g, INV-81): the drawing side of the library and the page startup state machines (LibraryLoader holds the states)
@@ -547,35 +474,13 @@ export default class RendererOrchestrator implements LibraryHost {
    */
   async _runWaitingPlantUml() {
     /** @purity non-pure */
-    await this._keepPlaceWhile(() => {
+    await this.place.keepPlaceWhile(() => {
       let answering = Promise.resolve(false);
       if (this._isShownReplaced()) this.plantumlRenderer.turnHeldToRender();
       else answering = this.plantumlRenderer.runWaiting();
       this.libraries?.dispatchPage("waitingPlantUmlAnswered");
       return answering;
     });
-  }
-
-  /**
-   * Spec: INV-78.
-   * Summary: When draw drew something, the method shall wait until the page is stable and put the view back at the place being read before, or at the user's last place when the user moved the view meanwhile.
-   * @param draw - resolves true when it drew something; goBack brings the view back at once, for draw to call before it chooses what is on screen
-   * @returns what draw resolved to
-   * @purity non-pure
-   */
-  async _keepPlaceWhile(draw: (goBack: () => void) => Promise<boolean>): Promise<boolean> {
-    const place = this.scrollManager.captureReadingAnchor();
-    const userMoves = this.scrollManager.watchUserMoves();
-    /** @purity non-pure */
-    const goBack = () => this.scrollManager.restoreReadingAnchor(userMoves.place() ?? place);
-    try {
-      if (!(await draw(goBack))) return false;
-      await this.view.waitForStable();
-      goBack();
-      return true;
-    } finally {
-      userMoves.stop();
-    }
   }
 
   /**
@@ -652,7 +557,7 @@ export default class RendererOrchestrator implements LibraryHost {
   async _redrawPendingMath(step: RedrawStep): Promise<boolean> {
     if (!this._renderedModel) return false;
     /** @purity non-pure */
-    return step === "loaded" ? this._keepPlaceWhile((goBack) => this._redrawMath(step, goBack)) : this._redrawMath(step);
+    return step === "loaded" ? this.place.keepPlaceWhile((goBack) => this._redrawMath(step, goBack)) : this._redrawMath(step);
   }
 
   /**
@@ -952,7 +857,7 @@ export default class RendererOrchestrator implements LibraryHost {
     if (!model || model.findIndexById(blockId) < 0) return Promise.resolve();
     const prepared = this._takePrepared(`block ${blockId}`, newRaw, model);
     if (!prepared) markCommitStart();
-    const scroll = anchor !== undefined ? anchor : this._captureElementAnchor(this.markdownRenderer.getBlockElement(blockId));
+    const scroll = anchor !== undefined ? anchor : this.place.captureElementAnchor(this.markdownRenderer.getBlockElement(blockId));
     const change = prepared ?? model.replaceBlock(blockId, newRaw, this.markdownBody.lexBlocks, CONFIG.edit.diffMaxCells);
     if (!change.isChanged) {
       clearCommitMark();
@@ -977,7 +882,7 @@ export default class RendererOrchestrator implements LibraryHost {
       clearCommitMark();
       return Promise.resolve();
     }
-    const scroll = this._captureElementAnchor(this.markdownRenderer.getBlockElement(firstId));
+    const scroll = this.place.captureElementAnchor(this.markdownRenderer.getBlockElement(firstId));
     return this._applyUnit(model, change, scroll, change.anchorBlockId);
   }
 
@@ -999,8 +904,8 @@ export default class RendererOrchestrator implements LibraryHost {
       return Promise.resolve();
     }
     const idAtOffset = model.blockIdAt(offset);
-    const id = newOffset === undefined ? idAtOffset : this._blockIdToHold(idAtOffset, change.model); // Why: The view can have moved since the caller chose the place (a slow regular expression), and a block that does not change needs no newOffset.
-    const scroll = this._captureElementAnchor(this.markdownRenderer.getBlockElement(id));
+    const id = newOffset === undefined ? idAtOffset : this.place.blockIdToHold(idAtOffset, change.model); // Why: The view can have moved since the caller chose the place (a slow regular expression), and a block that does not change needs no newOffset.
+    const scroll = this.place.captureElementAnchor(this.markdownRenderer.getBlockElement(id));
     const newId = change.model.blockIdAfterChange(id, newOffset ?? offset);
     this._heldPairs.set(model, [newId, id]);
     return this._applyUnit(model, change, scroll, newId);
@@ -1022,12 +927,7 @@ export default class RendererOrchestrator implements LibraryHost {
     if (!change?.isChanged || !isOfCurrent) return Promise.resolve();
     void blockId; // Why: blockId is unused, because the table is identified by the plan (anchorBlockId).
     markCommitStart();
-    const pending = this._waitingAnchor();
-    try {
-      return this._applyUnit(change.base, change, null, change.anchorBlockId);
-    } finally {
-      this._pendingAnchor = pending;
-    }
+    return this.place.keepWaitingAnchor(() => this._applyUnit(change.base, change, null, change.anchorBlockId));
   }
 
   /**
@@ -1070,7 +970,7 @@ export default class RendererOrchestrator implements LibraryHost {
     let anchorBlockId;
     if ("afterBlockId" in at) {
       const known = at.afterBlockId !== null && model.findIndexById(at.afterBlockId) >= 0;
-      scroll = known ? this._captureElementAnchor(this.markdownRenderer.getBlockElement(at.afterBlockId)) : null;
+      scroll = known ? this.place.captureElementAnchor(this.markdownRenderer.getBlockElement(at.afterBlockId)) : null;
       anchorBlockId = known ? at.afterBlockId : change.anchorBlockId;
     } else {
       scroll = at.scroll ?? null;
@@ -1130,54 +1030,29 @@ export default class RendererOrchestrator implements LibraryHost {
 
   /**
    * Spec: INV-46.
-   * Summary: The method shall make the block just opened, or just jumped to (keepJump), the anchor of the partial render of the commit before it, queued or already running, and change nothing without such an anchor.
-   * Why: With a mouse the commit happens at pointerdown, and its render can be waiting for the DOM when pointerup opens the block.
-   * @param offsetTop - the top the block is wanted at; left out, the one it has
    * @purity non-pure
    */
   retargetPendingAnchor(blockId: number, offsetTop?: number) {
-    const waiting = this._waitingAnchor();
-    if (!waiting && !this._renderingAnchor) return;
-    const element = this.markdownRenderer.getBlockElement(blockId);
-    if (!element) return;
-    const anchor = { scroll: offsetTop === undefined ? this.scrollManager.captureAnchor(element) : { offsetTop }, blockId, generation: this.markdownBody.getGeneration() };
-    if (waiting) this._pendingAnchor = anchor;
-    if (this._renderingAnchor) this._renderingAnchor = anchor;
+    this.place.retargetPendingAnchor(blockId, offsetTop);
   }
 
   /**
-   * Spec: INV-46, INV-77 (3), INV-80 (4), INV-113 (5), INV-126 (3).
-   * Summary: After a jump of the view, the method shall make the block of the target the anchor of the partial render still to end.
+   * Spec: INV-46.
    * @purity non-pure
    */
   keepJump(target: DrawnBlock, blockTop?: number) {
-    const blockId = this.markdownRenderer.findBlockIdAt(target);
-    if (blockId !== null) this.retargetPendingAnchor(blockId, blockTop);
+    this.place.keepJump(target, blockTop);
   }
 
   /**
-   * Spec: 5.1, PRT-X08, INV-46.
-   * Summary: The method shall note what the reader is looking at before a change (edit mode on or off), only in the markdown view, and return the function that puts it back where it was after the change.
-   * Why: Edit mode shows the hidden bands and the empty block (the tables' tabs take no room), and a browser without scroll anchoring would let the text move.
-   * Why: The anchor of a render still to come (a block committed as edit mode is left) was measured in the layout before the change, so it follows its place, or that render would move the text back.
+   * Spec: 5.1, INV-46.
+   * Summary: The method shall hold what the reader is looking at over a change of the page, only in the markdown view, and return the function that puts it back.
    * @purity non-pure
    */
   holdReadingPosition(): () => void {
     /** @purity pure */
     const stay = () => {};
-    if (this._currentViewState !== MARKDOWN) return stay;
-    const memento = this.scrollManager;
-    const saved = memento.captureReadingAnchor();
-    const anchors = [...new Set([this._waitingAnchor(), this._renderingAnchor])].filter((a) => a && a.scroll) as Array<PendingAnchor & { scroll: CapturedAnchor }>;
-    const places = anchors.map((a) => memento.capturePlaceAt(a.scroll.offsetTop));
-    /** @purity non-pure */
-    return () => {
-      memento.restoreReadingAnchor(saved);
-      for (const [i, anchor] of anchors.entries()) {
-        const moved = memento.movedBy(places[i]);
-        if (moved !== 0) anchor.scroll = { ...anchor.scroll, offsetTop: anchor.scroll.offsetTop + moved };
-      }
-    };
+    return this._currentViewState === MARKDOWN ? this.place.holdReadingPosition() : stay;
   }
 
   /**
@@ -1383,7 +1258,7 @@ export default class RendererOrchestrator implements LibraryHost {
     if (pair) {
       const [shownId, comingId] = this._heldPairNow(pair, current, restored);
       this._heldPairs.set(left, [comingId, shownId]);
-      const scroll = this._captureElementAnchor(this.markdownRenderer.getBlockElement(shownId) ?? this.markdownRenderer.getBlockElement(comingId));
+      const scroll = this.place.captureElementAnchor(this.markdownRenderer.getBlockElement(shownId) ?? this.markdownRenderer.getBlockElement(comingId));
       return this._applyChange(current, { model: restored, isChanged: true, anchorBlockId: comingId }, { scroll, anchorBlockId: comingId, record, force: true });
     }
     let index = restoredBlocks.findIndex((b) => current.findIndexById(b.id) < 0);
@@ -1400,14 +1275,9 @@ export default class RendererOrchestrator implements LibraryHost {
         element = same ? this.markdownRenderer.getBlockElement(same.id) : null;
       }
     }
-    const scroll = this._captureElementAnchor(element);
+    const scroll = this.place.captureElementAnchor(element);
     const change = { model: restored, isChanged: true, anchorBlockId };
     return this._applyChange(current, change, { scroll, anchorBlockId, record, force: true });
-  }
-
-  /** @purity non-pure */
-  _captureElementAnchor(element: DrawnBlock | null): CapturedAnchor | null {
-    return element ? this.scrollManager.captureAnchor(element) : null;
   }
 
   /**
@@ -1440,11 +1310,11 @@ export default class RendererOrchestrator implements LibraryHost {
   ): Promise<void> {
     this._unfinished = null; // Why: It holds a model, which the page would keep in memory.
     if (this.markdownBody.getModel() !== change.model) this.markdownBody.takeChange(change);
-    this._pendingAnchor = scroll && anchorBlockId !== null ? { scroll, blockId: anchorBlockId, generation: this.markdownBody.getGeneration() } : null;
+    this.place.waitWith(scroll, anchorBlockId);
     const errors = attemptEach([
       () => record?.(),
       () => this.state.setMarkdownText(this.markdownBody.getBody()),
-      () => this.scrollManager.letGoOfPlace(),
+      () => this.place.letGoOfPlace(),
       () => this._modelChangedListener?.onModelChanged(change),
       () => this._noticeWholeDocument(before, change.model),
     ]);
@@ -1505,7 +1375,7 @@ export default class RendererOrchestrator implements LibraryHost {
     const userMoves = this.scrollManager.watchUserMoves();
     // Spec: INV-120.
     const isSame = isSameDocument(this._renderedModel, model);
-    const kept = isSame ? this.scrollManager.captureBlockPlace() : this._shownBlockIn(model);
+    const kept = isSame ? this.scrollManager.captureBlockPlace() : this.place.shownBlockIn(model, this._renderedModel, this._isFromElsewhere);
     const heights = isSame && kept ? this.mermaidRenderer.diagramHeights() : [];
     this._isFromElsewhere = false;
     let hold: PlaceHold | null = null;
@@ -1565,17 +1435,16 @@ export default class RendererOrchestrator implements LibraryHost {
       if (generation !== this.markdownBody.getGeneration()) return;
       this._isFullRedrawDue = true;
       const scrollTop = this.scrollManager.readScrollTop();
-      const anchor = this._waitingAnchor() ?? this._renderingAnchor;
-      this._pendingAnchor = anchor;
+      const hasAnchor = this.place.waitForSecondTry();
       try {
         await this._renderPartial(generation, true, oldBlocks);
-        if (!anchor && generation === this.markdownBody.getGeneration()) this.scrollManager.restore(scrollTop);
+        if (!hasAnchor && generation === this.markdownBody.getGeneration()) this.scrollManager.restore(scrollTop);
       } catch (again) {
         console.error(`Drawing every block of render generation ${generation} again failed:`, errorNameForLog(again));
         if (generation === this.markdownBody.getGeneration()) this._modelChangedListener?.onDrawFailed();
       }
     } finally {
-      this._renderingAnchor = null;
+      this.place.endRendering();
     }
   }
 
@@ -1592,9 +1461,7 @@ export default class RendererOrchestrator implements LibraryHost {
     const before = this._renderedModel;
     const isNothingToDraw = !target || !before || (target === before && !force);
     if (isNothingToDraw) return;
-    this._renderingAnchor = this._waitingAnchor();
-    this._pendingAnchor = null;
-    this.scrollManager.letGoOfPlace(true);
+    this.place.beginRendering();
     let replaced: DrawnBlock[];
     try {
       replaced = this._isFullRedrawDue
@@ -1609,48 +1476,18 @@ export default class RendererOrchestrator implements LibraryHost {
     this._renderedModel = target;
     const redrawn = await this._requestMissingLibraries("partial");
     // Why: Nothing above the anchor block moved when it is the only block that changed and the number of blocks is the same: its top is where it was, so the correction can wait for the one after DOM stability (a correction here forces a layout of the whole preview). A caret line (INV-84) moves inside the block, so it is corrected now.
-    const line = Boolean(this._renderingAnchor?.scroll?.line);
-    if (line || !this._isOnlyAnchorBlockReplaced(before, target, replaced)) this._restoreAnchor(this._renderingAnchor, generation);
+    const line = this.place.isCaretLineHeld();
+    if (line || !this.place.isOnlyAnchorBlockReplaced(before, target, replaced)) this.place.restoreRenderingAnchor(generation, this._renderedModel);
     // Why: A block drawn again with its math (settled above) left the page, so only the blocks still in it are rendered.
     const shown = redrawn ? this.markdownRenderer.stillShown(replaced) : replaced;
     if (shown.length > 0) {
       const theme = this.state.currentThemeState;
-      await this.mermaidRenderer.render(theme, shown, [], () => this._restoreAnchor(this._renderingAnchor, generation));
+      await this.mermaidRenderer.render(theme, shown, [], () => this.place.restoreRenderingAnchor(generation, this._renderedModel));
       await this._requestMissingLibraries("partial");
       await this._plantUmlStep(theme, shown, "placeholder");
     }
     await this.view.waitForStable();
-    // Why: An editor opened meanwhile may have retargeted the anchor, so it is read again.
-    this._restoreAnchor(this._renderingAnchor, generation);
+    this.place.restoreRenderingAnchor(generation, this._renderedModel);
     this._isFullRedrawDue = false;
-  }
-
-  /**
-   * Spec: INV-47.
-   * @purity non-pure
-   */
-  _restoreAnchor(anchor: PendingAnchor | null, generation: number) {
-    if (!anchor || generation !== this.markdownBody.getGeneration()) return;
-    const element = this.markdownRenderer.getBlockElement(anchor.blockId);
-    this.scrollManager.restoreAnchor(this._lineAnchor(anchor, element), element);
-  }
-
-  /**
-   * Spec: INV-84.
-   * Summary: The method shall return the anchor's scroll, with the caret line of a commit turned into the block's top: the line is found in the rendered block from the block's source as the editor shows it.
-   * Why: The anchor is restored again when the DOM is stable, so the place found is noted on it (anchor.found), once per rendered block.
-   * @purity non-pure
-   */
-  _lineAnchor(anchor: PendingAnchor, element: DrawnBlock | null): { offsetTop: number } | null {
-    if (!anchor.scroll?.line) return anchor.scroll;
-    const model = this._renderedModel;
-    const index = model ? model.findIndexById(anchor.blockId) : -1;
-    if (index < 0) return { offsetTop: anchor.scroll.offsetTop };
-    if (!element) return anchor.scroll;
-    if (anchor.found?.element !== element) {
-      const block = (model as MarkdownBlockModel).getBlocks()[index];
-      anchor.found = { element, place: this.view.placeOfLine(anchor.scroll.line, element, MarkdownBlockModel.toEditableText(block.raw), block.type) };
-    }
-    return this.view.anchorMovedToCaretLine(anchor.scroll, element, anchor.found.place);
   }
 }

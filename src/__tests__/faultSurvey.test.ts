@@ -64,6 +64,7 @@ import InlineRuns from "../js/classes/InlineRuns.ts";
 import InvisibleCharOverlay from "../js/classes/InvisibleCharOverlay.ts";
 import KeyboardShortcuts from "../js/classes/KeyboardShortcuts.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
+import KeepReadingPlace from "../js/classes/KeepReadingPlace.ts";
 import MarkdownBody from "../js/classes/MarkdownBody.ts";
 import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkdownTable from "../js/classes/MarkdownTable.ts";
@@ -99,7 +100,7 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   ApplicationState, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ChangeTheme, ClipboardLink, CodeDocument, CodeEditController,
   CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, EditPalette, EventDispatcher,
-  EventTurn, InlineRuns, InvisibleCharOverlay, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands,
+  EventTurn, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands,
   RendererOrchestrator, RenderQueue, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
   WriteDocumentFile,
 };

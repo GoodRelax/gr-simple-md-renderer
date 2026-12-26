@@ -192,7 +192,7 @@ describe("a press on a link of the document (INV-124)", () => {
     // Why: jsdom's Range has no boxes, and Find goes to a range.
     Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
     Range.prototype.getBoundingClientRect = () => new DOMRect();
-    const retarget = vi.spyOn(app.orchestrator, "retargetPendingAnchor");
+    const retarget = vi.spyOn(app.orchestrator.place, "retargetPendingAnchor");
     const idOf = (text: string) => app.block((b) => b.raw.startsWith(text)).block.id;
     press("a");
     app.index.show();

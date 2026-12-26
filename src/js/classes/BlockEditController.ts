@@ -21,7 +21,7 @@ import EventDispatcher from "./EventDispatcher.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { Press, WorkFailed } from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
-import type { CapturedAnchor } from "./RendererOrchestrator.ts";
+import type { CapturedAnchor } from "./KeepReadingPlace.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type ScrollMemento from "./ScrollMemento.ts";

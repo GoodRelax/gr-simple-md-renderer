@@ -477,6 +477,8 @@
 
 **改訂:** 2026-12-26 — **本文と元に戻す記録を持つ `MarkdownBody` と、描画の列 `RenderQueue` を、`RendererOrchestrator` から分ける (1.4・3.1・3.2・5.14.11 の改め。指摘の台帳の RVF-113)。** 動きは変えない。文書を替える段の代入は `MarkdownBody.takeDocument` だけになり、描画を待つ位置は、世代 (generation) を持つので、古い文書の物は無い物として読む。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-26 — **読んでいる所を保つ use case `KeepReadingPlace` を、`RendererOrchestrator` から分ける (1.4・3.1・3.2 の改め。指摘の台帳の RVF-113)。** 動きは変えない。描画を待つ位置と、進んでいる描画の位置を書くのは、このクラスだけになった。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -854,6 +856,7 @@ gr-simple-md-renderer/
 │   │       ├── RendererOrchestrator.ts
 │   │       ├── MarkdownBody.ts       # the text of now with its block model, and the undo and redo records (INV-47, INV-48)
 │   │       ├── RenderQueue.ts        # runs the drawings one after the other (INV-47)
+│   │       ├── KeepReadingPlace.ts   # keeps what the user reads at the same place on screen (INV-46)
 │   │       ├── ChangeTheme.ts        # changes the theme of the page (11-m)
 │   │       ├── LibraryLoader.ts
 │   │       ├── ModalController.ts
@@ -1670,6 +1673,7 @@ graph TB
             ORCH["RendererOrchestrator<br/>(Coordination)"]:::usecase
             MARKDOWNBODY["MarkdownBody<br/>(The text of now, undo and redo)"]:::entity
             RENDERQUEUE["RenderQueue<br/>(One drawing after the other)"]:::entity
+            KEEPPLACE["KeepReadingPlace<br/>(What the user reads stays where it is)"]:::usecase
             CHANGETHEME["ChangeTheme<br/>(Changes the theme, 11-m)"]:::usecase
             STATE["ApplicationState<br/>(Theme + Text)"]:::entity
             MD["MarkdownRenderer<br/>(Markdown to clean HTML)"]:::adapter
@@ -1825,6 +1829,9 @@ graph TB
     MARKDOWNBODY -->|"owns"| BLOCKMODEL
     RENDERQUEUE -->|"reads the generation from"| MARKDOWNBODY
     ORCH -->|"changes the theme with"| CHANGETHEME
+    ORCH -->|"keeps the place with"| KEEPPLACE
+    KEEPPLACE -->|"reads the model and the generation from"| MARKDOWNBODY
+    KEEPPLACE -->|"reads and moves the view through"| DRAWPORTS
     CHANGETHEME -->|"shows the theme through"| DRAWPORTS
     ORCH -->|"notifies through"| PORTS
     SAVEDOC -->|"makes the next value of"| SESSION
@@ -3425,6 +3432,7 @@ classDiagram
 | `DocumentLocation` | Use Case | 保存先を表す値を持つ | INV-55 |
 | `CheckFileChange` | Use Case | ファイルが基準から変わったかを答える | INV-111 |
 | `ChangeTheme` | Use Case | テーマを替える | 11-m |
+| `KeepReadingPlace` | Use Case | 読んでいる所を、画面の同じ所に保つ | INV-46, INV-78, INV-84, INV-120 |
 | `RendererOrchestrator` | Use Case | 描画の順と、本文の変え方を持つ | SC-01, INV-47 |
 | `RunOneSave` | Use Case | 保存を、同時に 1 つだけ進める | INV-54, 11-e |
 | `WriteDocumentFile` | Use Case | 文書の中身を、文書のファイル・選んだファイル・ダウンロードのどれかへ書く | INV-33, INV-111 |

@@ -78,6 +78,7 @@ function withoutJapaneseHelp(html: string) {
 }
 
 const NEW_FILES = [
+  "classes/KeepReadingPlace.ts",
   "classes/ChangeTheme.ts",
   "viewKindTransitions.ts",
   "classes/DocumentSession.ts",
