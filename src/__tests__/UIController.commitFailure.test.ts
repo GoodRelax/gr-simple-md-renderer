@@ -126,7 +126,7 @@ const AFTER_CLOSE: Break[] = [
   ["the undo record cannot be written", () => void vi.spyOn(app.orchestrator.markdownBody, "record").mockImplementation(fail)],
 ];
 const BLOCK_AFTER_CLOSE: Break[] = [
-  ["the prepared change cannot be read", () => void vi.spyOn(app.orchestrator, "_takePrepared").mockImplementation(fail)],
+  ["the prepared change cannot be read", () => void vi.spyOn(app.orchestrator.editing, "_takePrepared").mockImplementation(fail)],
   ["the commit of the block cannot start", () => void vi.spyOn(app.orchestrator, "commitBlock").mockImplementation(fail)],
 ];
 const breakCells = (method: string) => () => void vi.spyOn(app.ui.blockEdit._cells as unknown as Record<string, () => void>, method).mockImplementation(fail);
@@ -345,7 +345,7 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
     ["cell", changeCell, "insertRow", "_applyChange"],
   ] as const)("AT-BSM-39z (INV-21, INV-48) should keep the text of a %s through the next change after the rest of its commit threw twice (%s, %s, %s)", async (_kind, change, command, method) => {
     await change();
-    vi.spyOn(app.orchestrator, method).mockImplementation(fail);
+    vi.spyOn(app.orchestrator.editing, method).mockImplementation(fail);
     await tryTo(async () => app.ui.paletteCommands.runCommand(command));
     await settle();
     vi.restoreAllMocks();

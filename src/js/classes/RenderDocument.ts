@@ -341,7 +341,7 @@ export default class RenderDocument {
   /**
    * Spec: 5.14.3, INV-23, 11-g.
    * Summary: The method shall do a partial render from the last rendered model to the current one, where PlantUML is never sent (placeholder mode), held as Loading boxes while the page is loading and [Render] boxes from answering on.
-   * Why: force runs the render even when the model is the one last rendered, because a held block was released or an Undo or a Redo brought a model back (RendererOrchestrator._applyChange).
+   * Why: force runs the render even when the model is the one last rendered, because a held block was released or an Undo or a Redo brought a model back (EditMarkdownBody).
    * @param oldBlocks - what was on screen before a first try that failed, put back when the blocks cannot be placed this time either
    * @purity non-pure
    */

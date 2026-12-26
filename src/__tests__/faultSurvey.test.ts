@@ -58,6 +58,7 @@ import DocumentOpening from "../js/classes/DocumentOpening.ts";
 import DocumentSaving from "../js/classes/DocumentSaving.ts";
 import DocumentSession from "../js/classes/DocumentSession.ts";
 import DrawDiagrams from "../js/classes/DrawDiagrams.ts";
+import EditMarkdownBody from "../js/classes/EditMarkdownBody.ts";
 import EditPalette from "../js/classes/EditPalette.ts";
 import EventDispatcher from "../js/classes/EventDispatcher.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
@@ -101,7 +102,7 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 /** Summary: The map shall hold each class whose methods are the steps of an operation. */
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   ApplicationState, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ChangeTheme, ClipboardLink, CodeDocument, CodeEditController,
-  CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DrawDiagrams, EditPalette, EventDispatcher,
+  CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DrawDiagrams, EditMarkdownBody, EditPalette, EventDispatcher,
   EventTurn, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands,
   RendererOrchestrator, RenderDocument, RenderQueue, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
   WriteDocumentFile,
@@ -825,7 +826,7 @@ const KNOWN_FAULTS: Readonly<Record<string, readonly string[]>> = {
   "MarkdownBody.record": ["HISTORY"],
   "ApplicationState.setMarkdownText": [],
   "UnsavedMark.askMark": ["FALSEMARK", "MODE", "NOMARK"],
-  "RendererOrchestrator._restoreModel": ["REDOONLY"],
+  "EditMarkdownBody._restoreModel": ["REDOONLY"],
   "MarkdownRenderer.renderBlocks": ["STUCK"],
   "TableCellEditor._setEditable": [],
   "TopEditor.setText": ["STUCK", "TOPOLD"],

@@ -481,6 +481,8 @@
 
 **改訂:** 2026-12-26 — **本文を描く use case `RenderDocument` と、図を描く use case `DrawDiagrams` を、`RendererOrchestrator` から分ける (1.4・3.1・3.2 の改め。指摘の台帳の RVF-113)。** 動きは変えない。確定から描画までの時間の目印は `commitMeasure.ts` へ移した。依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-26 — **本文を変える use case `EditMarkdownBody` を、`RendererOrchestrator` から分ける (1.4・3.1・3.2 の改め。指摘の台帳の RVF-113)。** 動きは変えない。1 つの変更の中の順 (本文 → 記録 → 知らせ → 描画) は、`EditMarkdownBody._applyChange` だけに在る。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -862,6 +864,7 @@ gr-simple-md-renderer/
 │   │       ├── KeepReadingPlace.ts   # keeps what the user reads at the same place on screen (INV-46)
 │   │       ├── DrawDiagrams.ts       # draws the diagrams of the document (INV-132)
 │   │       ├── RenderDocument.ts     # draws the text of now on screen (5.14.4, INV-121)
+│   │       ├── EditMarkdownBody.ts   # changes the text, each change as one unit of Undo (5.14.3, INV-48)
 │   │       ├── ChangeTheme.ts        # changes the theme of the page (11-m)
 │   │       ├── LibraryLoader.ts
 │   │       ├── ModalController.ts
@@ -1678,6 +1681,7 @@ graph TB
             ORCH["RendererOrchestrator<br/>(Coordination)"]:::usecase
             MARKDOWNBODY["MarkdownBody<br/>(The text of now, undo and redo)"]:::entity
             RENDERQUEUE["RenderQueue<br/>(One drawing after the other)"]:::entity
+            EDITBODY["EditMarkdownBody<br/>(Changes the text)"]:::usecase
             RENDERDOC["RenderDocument<br/>(Draws the text of now)"]:::usecase
             DRAWDIAGRAMS["DrawDiagrams<br/>(Draws the diagrams)"]:::usecase
             KEEPPLACE["KeepReadingPlace<br/>(What the user reads stays where it is)"]:::usecase
@@ -1825,7 +1829,7 @@ graph TB
     LIFECYCLE -->|"reads for Reload through"| PORTS
     BLOCKEDIT -->|"commits blocks"| ORCH
     BLOCKEDIT -->|"format edits"| TEXTOPS
-    ORCH -->|"align tables (INV-61)"| TABLE
+    EDITBODY -->|"align tables (INV-61)"| TABLE
     TABLE -->|"split cells"| TEXTOPS
     TEXTOPS -->|"rewrites formats (INV-67)"| INLINE
     BLOCKEDIT -->|"marks layer (INV-70)"| MARKS
@@ -1838,6 +1842,10 @@ graph TB
     ORCH -->|"changes the theme with"| CHANGETHEME
     ORCH -->|"keeps the place with"| KEEPPLACE
     ORCH -->|"asks for the drawing"| RENDERDOC
+    ORCH -->|"changes the text with"| EDITBODY
+    EDITBODY -->|"changes the text of"| MARKDOWNBODY
+    EDITBODY -->|"asks for the drawing"| RENDERDOC
+    EDITBODY -->|"measures the place with"| KEEPPLACE
     RENDERDOC -->|"queues the drawings in"| RENDERQUEUE
     RENDERDOC -->|"reads the model of now"| MARKDOWNBODY
     RENDERDOC -->|"brings the place back with"| KEEPPLACE
@@ -3450,7 +3458,8 @@ classDiagram
 | `KeepReadingPlace` | Use Case | 読んでいる所を、画面の同じ所に保つ | INV-46, INV-78, INV-84, INV-120 |
 | `DrawDiagrams` | Use Case | 図を描く | INV-132, INV-139, 11-g |
 | `RenderDocument` | Use Case | 今の本文を画面に描く | SC-01, INV-47, INV-121 |
-| `RendererOrchestrator` | Use Case | 本文の変え方と、閲覧の種類を持つ | SC-01, INV-47 |
+| `EditMarkdownBody` | Use Case | 本文を、元に戻せる 1 つの単位で変える | INV-47, INV-48, 11-c |
+| `RendererOrchestrator` | Use Case | 閲覧の種類と、遅れて届くライブラリの描き直しを持つ | SC-01, INV-47 |
 | `RunOneSave` | Use Case | 保存を、同時に 1 つだけ進める | INV-54, 11-e |
 | `WriteDocumentFile` | Use Case | 文書の中身を、文書のファイル・選んだファイル・ダウンロードのどれかへ書く | INV-33, INV-111 |
 | `BackgroundTask` | Adapter | Worker の仕事 1 つを動かし、時間で止める | SC-38 |

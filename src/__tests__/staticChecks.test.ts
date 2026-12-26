@@ -78,6 +78,7 @@ function withoutJapaneseHelp(html: string) {
 }
 
 const NEW_FILES = [
+  "classes/EditMarkdownBody.ts",
   "classes/DrawDiagrams.ts",
   "classes/RenderDocument.ts",
   "commitMeasure.ts",
@@ -1131,6 +1132,7 @@ const EXPECTED_DROPPED: string[] = [
   "DocumentOpening.ts _open",
   "DocumentSaving.ts reload",
   "DrawDiagrams.ts drawAllDiagrams",
+  "EditMarkdownBody.ts _applyUnit",
   "KeyboardShortcuts.ts reload",
   "KeyboardShortcuts.ts requestSave",
   "KeyboardShortcuts.ts requestSaveAs",
@@ -1151,7 +1153,6 @@ const EXPECTED_DROPPED: string[] = [
   "PdfOutput.ts print",
   "RenderDocument.ts dispatchPage",
   "RenderDocument.ts enqueue",
-  "RendererOrchestrator.ts _applyUnit",
   "RendererOrchestrator.ts dispatchPage",
   "RendererOrchestrator.ts enqueue",
   "RendererOrchestrator.ts enqueue",
