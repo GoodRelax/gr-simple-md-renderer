@@ -94,7 +94,7 @@ describe("UIController.receiveEarlyInput (INV-81 (4))", () => {
     // Summary: The map shall give what insertHTML of a browser puts into a field, or null for a browser that has none there.
     const BROWSERS = {
       chromium: (text: string) => text,
-      webkit: (text: string) => text.replace(/\n{1,2}$/, ""),
+      webkit: (text: string) => text.replace(/[\n\u2028\u2029]{1,2}$/, ""),
       firefox: null,
       other: (text: string) => text.replace(/\n+$/, ""),
     };
@@ -127,6 +127,7 @@ describe("UIController.receiveEarlyInput (INV-81 (4))", () => {
     it.each([
       ["chromium", LINES, ["insertHTML"]],
       ["webkit", `${LINES}\n\n`, ["insertHTML", "insertText"]],
+      ["webkit", `${LINES}end\u2028\u2029`, ["insertHTML", "insertText"]],
       ["webkit", `${LINES}end`, ["insertHTML"]],
       ["firefox", LINES, ["insertHTML", "insertText"]],
     ] as [keyof typeof BROWSERS, string, string[]][])("AT-FAST-76 (INV-81 (4)) should have %s put it in whole, by the command that is fast for it", async (browser, pasted, used) => {

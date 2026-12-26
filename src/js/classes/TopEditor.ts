@@ -36,7 +36,7 @@ const DELETIONS: Readonly<Record<string, "delete" | "forwardDelete" | undefined>
   deleteContentForward: "forwardDelete",
 };
 
-// Why: WebKit drops one or two line ends at the end of an insertHTML.
+// Why: WebKit drops one or two line ends, U+2028 and U+2029 too, at the end of an insertHTML.
 const MAX_DROPPED_LINE_ENDS = 2;
 
 const WRITTEN = "writtenByApp";
@@ -124,8 +124,8 @@ function changeByBrowser(command: "insertText" | "insertHTML" | "delete" | "forw
 function appendByBrowser(field: HTMLTextAreaElement, text: string): boolean {
   const whole = field.value + text;
   if (changeByBrowser("insertHTML", text.replace(/&/g, "&amp;").replace(/</g, "&lt;"))) {
-    const missing = whole.length - field.value.length;
-    if (missing > 0 && missing <= MAX_DROPPED_LINE_ENDS) changeByBrowser("insertText", "\n".repeat(missing));
+    const missing = whole.slice(field.value.length);
+    if (missing && missing.length <= MAX_DROPPED_LINE_ENDS) changeByBrowser("insertText", missing);
   } else {
     changeByBrowser("insertText", text);
   }
