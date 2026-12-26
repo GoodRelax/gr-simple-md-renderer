@@ -4,8 +4,10 @@ import BlockDiff from "./BlockDiff.ts";
 import MarkdownTable from "./MarkdownTable.ts";
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { errorNameForLog } from "../textTransforms.ts";
-import { cell, row } from "../stateTable.ts";
-import type { TableEntry, Transition } from "../stateTable.ts";
+import { CODE, MARKDOWN, UNRENDERED, viewStateMachine } from "../viewKindTransitions.ts";
+import ChangeTheme from "./ChangeTheme.ts";
+import type { Transition } from "../stateTable.ts";
+import type { ViewInputAction, ViewInputName } from "../viewKindTransitions.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { Press } from "./EventTurn.ts";
@@ -62,25 +64,6 @@ type ModelChangedPort = {
   onCodeViewRecolored?: (metadata: CodeViewMeta) => void;
 };
 
-/** Summary: The type shall name the inputs whose meaning depends on the kind of view (11-i). */
-export type ViewInputName = "scrollKeyPressed" | "renderRequested" | "editRequested" | "fileSaveRequested" | "reloadRequested" | "textPasted" | "pagePressed" | "pageDoubleClicked";
-/** Summary: The type shall name what an input means in the kind of view that takes it. */
-export type ViewInputAction =
-  | "startScroll"
-  | "startDocumentFromTopEditor"
-  | "renderTopEditor"
-  | "changeCodeTheme"
-  | "startEditing"
-  | "toggleEditMode"
-  | "toggleCodeEditMode"
-  | "saveMarkdown"
-  | "saveCode"
-  | "reloadMarkdownFile"
-  | "reloadCodeFile"
-  | "startPastedDocument"
-  | "focusTopEditor"
-  | "startEmptyDocument"
-  | "openDoubleClicked";
 /** Summary: The type shall be where a block goes in: after a block (null: at the end), or at a body offset. */
 type InsertPlace = { afterBlockId: number | null } | { offset: number; scroll?: CapturedAnchor | null; anchorOffset?: number; removeBefore?: number };
 /** Summary: The type shall hold a change that is made but not in the document yet, and the place, the text and the model it is for. */
@@ -89,55 +72,11 @@ type PreparedChange = { place: string; raw: string; model: MarkdownBlockModel; c
 /** @purity pure */
 const placeOfInsert = (at: InsertPlace) => ("afterBlockId" in at ? `after ${at.afterBlockId}` : `at ${at.offset}, ${at.anchorOffset}, ${at.removeBefore ?? 0}`);
 
-type StateTable = Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>>;
 /** Summary: The type shall hold a body with the session it belongs to and its model, made before it takes the place of the document shown. */
 export type NewDocument = { documentId: number | null; body: string; model: MarkdownBlockModel; nextBlockId: number };
 
 /** Summary: The type shall hold what the events of 11-i carry (a Markdown text or a code file). */
 type ViewInput = { text?: string; theme?: Theme; isReload?: boolean; file?: File };
-
-const UNRENDERED = "unrendered";
-const MARKDOWN = "markdown";
-const CODE = "code";
-const VIEW_STATES = [UNRENDERED, MARKDOWN, CODE];
-/**
- * Why: The next kind of view depends on the event only.
- * @purity pure
- */
-const view = (to: string, actions: string[]) => row(VIEW_STATES, VIEW_STATES.map(() => cell(to, actions)));
-/**
- * Why: An input changes no kind of view by itself; what it starts sends the events that do.
- * @purity pure
- * @param actions - what the input means in each state, or null when it means nothing there
- */
-const viewInput = (...actions: (ViewInputAction | null)[]) => row(VIEW_STATES, VIEW_STATES.map((state, i) => (actions[i] ? cell(state, [actions[i]]) : null)));
-
-/** Spec: 11-i. */
-export const viewStateMachine: StateTable = Object.freeze({
-  markdownLoadRequested: view(MARKDOWN, ["setReloadMark", "keepTextAndTheme", "renderAll"]),
-  emptyDocumentRequested: view(MARKDOWN, ["clearReloadMark", "keepEmptyText", "renderAll"]),
-  codeViewRequested: view(CODE, ["clearDocument", "applyCodeTheme", "renderCodeFile", "settleCodeView"]),
-  viewClearRequested: view(UNRENDERED, ["clearDocument", "resetImageConsent", "clearReloadMark", "destroyCodeView"]),
-  // Spec: 5.11.
-  scrollKeyPressed: viewInput(null, "startScroll", "startScroll"),
-  renderRequested: viewInput("startDocumentFromTopEditor", "renderTopEditor", "changeCodeTheme"),
-  editRequested: viewInput("startEditing", "toggleEditMode", "toggleCodeEditMode"),
-  fileSaveRequested: viewInput(null, "saveMarkdown", "saveCode"),
-  reloadRequested: viewInput(null, "reloadMarkdownFile", "reloadCodeFile"),
-  textPasted: viewInput("startPastedDocument", null, null),
-  pagePressed: viewInput("focusTopEditor", null, null),
-  pageDoubleClicked: viewInput("startEmptyDocument", "openDoubleClicked", null),
-});
-
-const THEMES = ["light", "dark"];
-/** @purity pure */
-const themeRow = (to: Theme) => row(THEMES, THEMES.map(() => cell(to, ["showTheme"])));
-
-/** Spec: 11-m. */
-export const themeStateMachine: StateTable = Object.freeze({
-  lightThemeRequested: themeRow("light"),
-  darkThemeRequested: themeRow("dark"),
-});
 
 // Spec: PRT-U25, 5.14.3.
 // Summary: The measure shall run from the start of a commit to the DOM swap of its partial render, with only the last one kept and nothing leaving the page.
@@ -191,6 +130,7 @@ function measureCommit() {
  */
 export default class RendererOrchestrator implements LibraryHost {
   declare state: ApplicationState;
+  declare theme: ChangeTheme;
   declare markdownRenderer: MarkdownDrawingPort;
   declare mermaidRenderer: MermaidDrawingPort;
   declare plantumlRenderer: PlantUmlDrawingPort;
@@ -244,6 +184,7 @@ export default class RendererOrchestrator implements LibraryHost {
     libraries: LibraryPort | null = null,
   ) {
     this.state = state;
+    this.theme = new ChangeTheme(state, view);
     this.markdownRenderer = markdownRenderer;
     this.mermaidRenderer = mermaidRenderer;
     this.plantumlRenderer = plantumlRenderer;
@@ -794,14 +735,10 @@ export default class RendererOrchestrator implements LibraryHost {
 
   /**
    * Spec: 11-m.
-   * Summary: The method shall be the only one that changes the theme, so the diagrams are drawn in the theme that the page shows, and the last request wins.
    * @purity non-pure
    */
   requestTheme(theme: Theme) {
-    const next = themeStateMachine[`${theme}ThemeRequested`][this.state.currentThemeState] as Transition;
-    const to = next.to as Theme;
-    this.state.setTheme(to);
-    if (next.actions.includes("showTheme")) this.view.applyTheme(to);
+    this.theme.requestTheme(theme);
   }
 
   /**

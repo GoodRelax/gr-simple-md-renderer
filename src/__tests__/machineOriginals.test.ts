@@ -38,7 +38,8 @@ import { eventTimerStateMachine } from "../js/classes/EventTimer.ts";
 import { topEditorStateMachine } from "../js/classes/TopEditor.ts";
 import { helpPressStateMachine } from "../js/classes/HelpPress.ts";
 import { spellCheckStateMachine } from "../js/classes/SpellPanel.ts";
-import { themeStateMachine, viewStateMachine } from "../js/classes/RendererOrchestrator.ts";
+import { themeStateMachine } from "../js/classes/ChangeTheme.ts";
+import { viewStateMachine } from "../js/viewKindTransitions.ts";
 import type { TableEntry, Transition } from "../js/stateTable.ts";
 import type { IdRegistry, MachineTransition, StateMachine } from "../../tools/specTables.mjs";
 

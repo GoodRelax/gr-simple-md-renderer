@@ -21,7 +21,7 @@ import { dirname, resolve } from "node:path";
 import { INPUT_ROUTES } from "../js/inputRoutes.ts";
 import { blockEditStateMachine, renderWaitStateMachine } from "../js/classes/BlockEditController.ts";
 import { codeEditModeStateMachine } from "../js/classes/CodeEditController.ts";
-import { viewStateMachine } from "../js/classes/RendererOrchestrator.ts";
+import { viewStateMachine } from "../js/viewKindTransitions.ts";
 import { SCREENS, destinationsOn, startPage, endPage } from "./helpers/destinations.ts";
 
 // Why: The records in fixtures/destinations are the behavior of the page before the routing table of C4d; a change of a line is a change that a user can notice, so it needs a decision first.

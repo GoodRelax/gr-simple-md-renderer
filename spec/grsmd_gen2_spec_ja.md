@@ -473,6 +473,8 @@
 
 **改訂:** 2026-12-26 — **`DocumentLifecycle` を `HoldMarkdownDocument` に改める (3.1・3.2・用語集の改め。指摘の台帳の RVF-114)。** 動きは変えない。Use Case の層のクラスの名を、1 つの動詞句にする (今の Markdown の文書を持つ)。名 `HoldMarkdownDocument` は、利用者の裁定 NM1 (JGQA 問 NM1 = a、2026-12-25) のとおり。 依存の追加はない (付録A 不変)。
 
+**改訂:** 2026-12-26 — **テーマを替える use case `ChangeTheme` と、閲覧の種類の表 `viewKindTransitions.ts` を、`RendererOrchestrator` から分ける (1.4・3.1・3.2・11-i・11-m の改め。指摘の台帳の RVF-113)。** 動きは変えない。表と文は同じで、置く所だけが変わった。依存の追加はない (付録A 不変)。
+
 ---
 
 ## 目次
@@ -724,6 +726,7 @@ gr-simple-md-renderer/
 │   │   ├── savingPorts.ts        # the ports and the values of the save use cases (types only, 5.14.7, 5.16.7)
 │   │   ├── inputRoutes.ts        # which parts are offered a key, a button or an event, in which order (5.11)
 │   │   ├── stateTable.ts         # helpers for the transition tables (11-c to 11-g, 11-h)
+│   │   ├── viewKindTransitions.ts # the state machine of the kind of view (11-i)
 │   │   ├── textTransforms.ts     # wrapper split, line endings, BOM, trailing runs, error names for the console, HTML escapes, date and time
 │   │   ├── textSample.ts         # the lines of a file that the open dialog shows (pure, INV-89)
 │   │   ├── textWidth.ts          # display width (pure, INV-61)
@@ -847,6 +850,7 @@ gr-simple-md-renderer/
 │   │       ├── HljsColorizer.ts      # the only caller of highlight.js, in its data block (5.16.7)
 │   │       ├── SmoothScrollEngine.ts
 │   │       ├── RendererOrchestrator.ts
+│   │       ├── ChangeTheme.ts        # changes the theme of the page (11-m)
 │   │       ├── LibraryLoader.ts
 │   │       ├── ModalController.ts
 │   │       ├── HelpLanguageSwitch.ts
@@ -1660,6 +1664,7 @@ graph TB
             BLOCKCLIPBOARD["BlockClipboard<br/>(The clipboard of the blocks)"]:::framework
             VIEWMODECHROME["ViewModeChrome<br/>(What surrounds the document)"]:::framework
             ORCH["RendererOrchestrator<br/>(Coordination)"]:::usecase
+            CHANGETHEME["ChangeTheme<br/>(Changes the theme, 11-m)"]:::usecase
             STATE["ApplicationState<br/>(Theme + Text)"]:::entity
             MD["MarkdownRenderer<br/>(Markdown to clean HTML)"]:::adapter
             PARSER["MarkedParser<br/>(Reads Markdown with marked, 5.16.7)"]:::adapter
@@ -1810,6 +1815,8 @@ graph TB
     BLOCKEDIT -->|"owns the block range (INV-74)"| RANGE
     PALETTE -->|"invokes commands"| UI
     ORCH -->|"owns"| BLOCKMODEL
+    ORCH -->|"changes the theme with"| CHANGETHEME
+    CHANGETHEME -->|"shows the theme through"| DRAWPORTS
     ORCH -->|"notifies through"| PORTS
     SAVEDOC -->|"makes the next value of"| SESSION
     SAVEDOC -->|"writes the file with"| WRITEFILE
@@ -3406,6 +3413,7 @@ classDiagram
 | `SaveMarkdownDocument` | Use Case | Markdown の文書の保存を、押下から結果を文書へ入れる所まで進める | INV-24, INV-33, INV-54 |
 | `DocumentLocation` | Use Case | 保存先を表す値を持つ | INV-55 |
 | `CheckFileChange` | Use Case | ファイルが基準から変わったかを答える | INV-111 |
+| `ChangeTheme` | Use Case | テーマを替える | 11-m |
 | `RendererOrchestrator` | Use Case | 描画の順と、今のモデルを持つ | SC-01, INV-47 |
 | `RunOneSave` | Use Case | 保存を、同時に 1 つだけ進める | INV-54, 11-e |
 | `WriteDocumentFile` | Use Case | 文書の中身を、文書のファイル・選んだファイル・ダウンロードのどれかへ書く | INV-33, INV-111 |
@@ -3494,6 +3502,7 @@ classDiagram
 | `mermaidSource.ts` | Entity | 図の原文を mermaid が読む形に整える |
 | `fileNames.ts` | Entity | ファイルの名の拡張子を読み、保存の窓が受ける形かを判じる |
 | `fileStamps.ts` | Use Case | ファイルの 2 つの印 (大きさと時刻) か、確かめる先が同じかを判じる |
+| `viewKindTransitions.ts` | Use Case | 閲覧の種類の状態遷移表を持つ |
 | `wheelTurns.ts` | Entity | ホイールの回転を、スクロールの画素に直す |
 | `pasteChecks.ts` | Entity | 貼った文字が文書を始めるかを判じる |
 | `base64.ts` | Adapter | Base64 をバイトと文字に戻す |
@@ -4201,7 +4210,7 @@ stateDiagram-v2
 
 **11-i 閲覧の種類のステートマシン (2026-12-12、段階 F。段階 E の監査の候補 2・3)**
 
-プレビューが何を見せているか (閲覧の種類) だけをステートマシンにする。今の状態を持つ変数は `currentViewState` (`RendererOrchestrator` の `_currentViewState`)。入力の意味は閲覧の種類で変わるので、入力もこの表が受ける (5.11)。UIController は、状態を尋ねずに入力を差し出す。`isInitialState()` (`unrendered` か) と `isCodeViewActive()` (`code` か) を UIController が読むのは、[Reload] の 2 つのメソッドだけである。状態: `unrendered` (初期状態。何も描画していない) / `markdown` (Markdown の文書を描いている) / `code` (コードビュー)。はじめの状態は `unrendered` (アプリの起動)。定義の名前は `viewStateMachine` (`RendererOrchestrator.ts` が持つ)。状態を変える出来事は `RendererOrchestrator` の 4 つのメソッドの呼び出しで、メソッドは出来事の名を `_dispatchView(event, input)` に渡す。
+プレビューが何を見せているか (閲覧の種類) だけをステートマシンにする。今の状態を持つ変数は `currentViewState` (`RendererOrchestrator` の `_currentViewState`)。入力の意味は閲覧の種類で変わるので、入力もこの表が受ける (5.11)。UIController は、状態を尋ねずに入力を差し出す。`isInitialState()` (`unrendered` か) と `isCodeViewActive()` (`code` か) を UIController が読むのは、[Reload] の 2 つのメソッドだけである。状態: `unrendered` (初期状態。何も描画していない) / `markdown` (Markdown の文書を描いている) / `code` (コードビュー)。はじめの状態は `unrendered` (アプリの起動)。定義の名前は `viewStateMachine` (`viewKindTransitions.ts` が持つ)。状態を変える出来事は `RendererOrchestrator` の 4 つのメソッドの呼び出しで、メソッドは出来事の名を `_dispatchView(event, input)` に渡す。
 
 **View kind state machine:**
 
@@ -4260,7 +4269,7 @@ stateDiagram-v2
 - 状態を変えない呼び出し: テーマの切り替え (`l` / `d`。Markdown は `reRender`、コードビューは `requestTheme`)、新しいタブ (`n`)、断ったドロップ (大きさの上限を超える、ファイルの種類の表に無い、U+0000 を含む。INV-11、INV-18) は表に載せない (この表の出来事ではない)。
 - コードビューの中のコード編集モード (INV-85) は `code` のまま。その出入りは 11-h で決める (2026-10-29)。
 - UI から届かない交点 (例: `code` × emptyDocumentRequested) も、メソッドを直接呼べば表のとおりに動く。
-- 実装: この表を `viewStateMachine` というデータとして持つ。`_currentViewState` を書くのは、`constructor` と `_dispatchView` だけである。`_dispatchView` は遷移を `EventTurn.transit` で動かし、ほかの遷移の途中なら例外を投げる (「イベントの列」)。
+- 実装: この表を `viewStateMachine` というデータとして `viewKindTransitions.ts` が持つ。`_currentViewState` を書くのは、`constructor` と `_dispatchView` だけである。`_dispatchView` は遷移を `EventTurn.transit` で動かし、ほかの遷移の途中なら例外を投げる (「イベントの列」)。
 - 試験: AT-VSM (`RendererOrchestrator.viewStateMachine.test.ts`。36 の交点のすべて、`_currentViewState` を書く所が 2 つだけ、コードの表と仕様の図の一致。仕様の表・原本との一致は AT-MRO-03〜05)。
 
 **11-j 裏の仕事のステートマシン (2026-12-20、INV-127・INV-128)**
@@ -4410,7 +4419,7 @@ stateDiagram-v2
 
 **11-m テーマのステートマシン (2026-12-22、INV-08・INV-12)**
 
-定義の名前は `themeStateMachine` (`RendererOrchestrator.ts` が持つ)、今の状態を持つ変数は `currentThemeState` (`ApplicationState`)。文書をどちらの配色で描くかを 1 つの状態で持つ。状態: `light` (明るい配色)、`dark` (暗い配色)。はじめの状態は `light`。出来事は `RendererOrchestrator.requestTheme(theme)` の呼び出しで、引数の `"light"`・`"dark"` が下の表の 2 行にあたる。
+定義の名前は `themeStateMachine` (`ChangeTheme.ts` が持つ)、今の状態を持つ変数は `currentThemeState` (`ApplicationState`)。文書をどちらの配色で描くかを 1 つの状態で持つ。状態: `light` (明るい配色)、`dark` (暗い配色)。はじめの状態は `light`。出来事は `RendererOrchestrator.requestTheme(theme)` の呼び出しで、引数の `"light"`・`"dark"` が下の表の 2 行にあたる。
 
 **Theme state machine:**
 

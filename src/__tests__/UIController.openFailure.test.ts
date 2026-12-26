@@ -203,7 +203,7 @@ const AFTER_THE_STEP: Break[] = [
   NOTE,
   ["#editor cannot be written", () => spy(app.ui.topEditor, "setText")()],
   ["the state cannot take the text", () => spy(app.state, "setMarkdownText")()],
-  ["the theme cannot be shown", () => spy(app.orchestrator, "requestTheme")()],
+  ["the theme cannot be shown", () => spy(app.orchestrator.theme, "requestTheme")()],
   ["the reload mark cannot be set", () => spy(app.markdownRenderer, "setImageReloadMark")()],
   ["the image consent cannot be reset", () => spy(app.orchestrator, "resetExternalImageConsent")()],
   ["the unsaved mark cannot be shown", () => spy(app.ui.palette, "setUnsaved")()],
@@ -226,7 +226,7 @@ describe("AT-UI-134 text typed in #editor waits there until the document has it,
   }
   const AFTER_THE_TEXT: Break[] = [
     ["the state cannot take the text", () => spy(app.state, "setMarkdownText")()],
-    ["the theme cannot be shown", () => spy(app.orchestrator, "requestTheme")()],
+    ["the theme cannot be shown", () => spy(app.orchestrator.theme, "requestTheme")()],
     ["the coloring of the code cannot stop", () => void Object.assign(app.sourceFileRenderer, { stopColoring: fail })],
     ["the blocks cannot be drawn", () => spy(app.markdownRenderer, "renderBlocks")()],
   ];
@@ -641,7 +641,7 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
   it.each([
     ["the edit mode cannot end", () => spy(app.ui.blockEdit._waitEvents, "post")()],
     ["#editor cannot be written", () => spy(app.ui.topEditor, "setText")()],
-    ["the theme cannot be shown", () => spy(app.orchestrator, "requestTheme")()],
+    ["the theme cannot be shown", () => spy(app.orchestrator.theme, "requestTheme")()],
     ["the image consent cannot be reset", () => spy(app.markdownRenderer, "resetExternalImageConsent")()],
   ] as Break[])("AT-UI-133d should leave no document on the screen at [Clear] when %s", async (_name, breakIt) => {
     await openOldAndType();

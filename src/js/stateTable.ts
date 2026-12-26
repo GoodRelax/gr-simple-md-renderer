@@ -5,6 +5,9 @@ export type Transition = Readonly<{ to: string; actions: ReadonlyArray<string>; 
 
 export type TableEntry = Transition | ReadonlyArray<Transition>;
 
+/** Summary: The type shall hold a state machine whose rows are the events and whose columns are the states. */
+export type StateTable = Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>>;
+
 /**
  * @purity pure
  * @param to - next state

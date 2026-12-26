@@ -10,7 +10,8 @@ vi.mock("../js/utils.ts", () => ({
 }));
 
 import EventTurn from "../js/classes/EventTurn.ts";
-import RendererOrchestrator, { viewStateMachine } from "../js/classes/RendererOrchestrator.ts";
+import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { viewStateMachine } from "../js/viewKindTransitions.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { CONFIG } from "../js/config.ts";
 import { makeLexer } from "./helpers/samples.ts";
@@ -22,7 +23,7 @@ import type MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import type PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import type ScrollMemento from "../js/classes/ScrollMemento.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
-import type { ViewInputName } from "../js/classes/RendererOrchestrator.ts";
+import type { ViewInputName } from "../js/viewKindTransitions.ts";
 import type { MockInstance } from "vitest";
 import type { MachineTransition, StateMachine } from "../../tools/specTables.mjs";
 

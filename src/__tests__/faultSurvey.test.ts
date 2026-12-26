@@ -45,6 +45,7 @@ import BlockClipboard from "../js/classes/BlockClipboard.ts";
 import BlockEditController from "../js/classes/BlockEditController.ts";
 import BlockGapInsert from "../js/classes/BlockGapInsert.ts";
 import BlockRangeSelection from "../js/classes/BlockRangeSelection.ts";
+import ChangeTheme from "../js/classes/ChangeTheme.ts";
 import ClipboardLink from "../js/classes/ClipboardLink.ts";
 import CodeDocument from "../js/classes/CodeDocument.ts";
 import CodeEditController from "../js/classes/CodeEditController.ts";
@@ -94,7 +95,7 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 
 /** Summary: The map shall hold each class whose methods are the steps of an operation. */
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
-  ApplicationState, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ClipboardLink, CodeDocument, CodeEditController,
+  ApplicationState, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ChangeTheme, ClipboardLink, CodeDocument, CodeEditController,
   CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, EditPalette, EventDispatcher,
   EventTurn, InlineRuns, InvisibleCharOverlay, KeyboardShortcuts, MarkdownBlockModel, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands,
   RendererOrchestrator, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,

@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, relative, resolve } from "node:path";
 import EventTurn from "../js/classes/EventTurn.ts";
-import RendererOrchestrator, { themeStateMachine } from "../js/classes/RendererOrchestrator.ts";
+import RendererOrchestrator from "../js/classes/RendererOrchestrator.ts";
+import { themeStateMachine } from "../js/classes/ChangeTheme.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
 import { listFiles } from "./helpers/listFiles.ts";
@@ -77,11 +78,11 @@ describe("AT-TSM the table of the code matches the spec (11-m)", () => {
       [...readFileSync(file, "utf8").matchAll(/(?<!function )(?<!this\.)\b(setTheme|applyTheme)\((?=\w*\)?;)/g)].map((m) => `${relative(js, file).replace(/\\/g, "/")}: ${m[1]}`),
     );
     expect(uses.sort()).toEqual([
-      "classes/RendererOrchestrator.ts: applyTheme",
-      "classes/RendererOrchestrator.ts: setTheme",
+      "classes/ChangeTheme.ts: applyTheme",
+      "classes/ChangeTheme.ts: setTheme",
     ]);
-    const orchestratorSource = readFileSync(resolve(js, "classes/RendererOrchestrator.ts"), "utf8");
-    const method = /\r?\n {2}requestTheme\([\s\S]*?\r?\n {2}\}/.exec(orchestratorSource)?.[0];
+    const source = readFileSync(resolve(js, "classes/ChangeTheme.ts"), "utf8");
+    const method = /\r?\n {2}requestTheme\([\s\S]*?\r?\n {2}\}/.exec(source)?.[0];
     expect(method).toContain(".setTheme(");
     expect(method).toContain(".applyTheme(");
   });

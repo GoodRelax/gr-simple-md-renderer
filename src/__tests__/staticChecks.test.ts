@@ -78,6 +78,8 @@ function withoutJapaneseHelp(html: string) {
 }
 
 const NEW_FILES = [
+  "classes/ChangeTheme.ts",
+  "viewKindTransitions.ts",
   "classes/DocumentSession.ts",
   "classes/DocumentLocation.ts",
   "classes/MarkdownBlockModel.ts",

@@ -19,7 +19,7 @@ import DocumentSaving from "./DocumentSaving.ts";
 import type EventTurn from "./EventTurn.ts";
 import { handlePress, type Press, type WorkFailed } from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
-import type { ViewInputAction, ViewInputName } from "./RendererOrchestrator.ts";
+import type { ViewInputAction, ViewInputName } from "../viewKindTransitions.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
 import type { FileDialog } from "../fileDecoding.ts";
