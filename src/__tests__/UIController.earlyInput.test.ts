@@ -141,6 +141,18 @@ describe("UIController.receiveEarlyInput (INV-81 (4))", () => {
       expect(setRangeText).toHaveBeenCalledTimes(browser === "firefox" ? 1 : used.length); // Why: Each call is one of the stand-in, none of the page itself.
     });
 
+    it("AT-FAST-79 (INV-81 (4)) should have the browser put in a text with NUL characters too, each as U+FFFD, and write none of it itself", async () => {
+      standInFor("chromium");
+      const { editor } = app.elements;
+      editor.value = "typed";
+      const setRangeText = vi.spyOn(editor, "setRangeText");
+      await app.ui.receiveEarlyInput({ kind: "paste", text: "a\0b\n\0" });
+      await settle();
+      expect(editor.value).toBe("typed\na\ufffdb\n\ufffd");
+      expect(commands).toEqual(["insertHTML"]);
+      expect(setRangeText).toHaveBeenCalledTimes(1); // Why: The call is one of the stand-in, none of the page itself.
+    });
+
     it("AT-FAST-77 (INV-81 (4)) should put the text in whole itself where the browser put in another one, and type no long row of line ends", async () => {
       standInFor("other");
       const { editor } = app.elements;

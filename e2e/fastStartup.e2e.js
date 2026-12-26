@@ -189,7 +189,8 @@ test("INV-81 (4) should keep a text pasted before the core runs, and open it whe
 // Why: insertText sends two inputs for each line, and 100 pieces of work are the most of one turn, which pageProblems would tell of.
 const HUNDRED_LINES = `${Array.from({ length: 100 }, (_, i) => `${i}\t<b>&amp;  x `).join("\n")}${"\n".repeat(150)}`;
 const MANY_LINES = `${Array.from({ length: 1000 }, (_, i) => `${i} <b>&amp;  x`).join("\n")}\n\n`;
-for (const [what, where, hasFocus, pasted] of [["a text", "#editor", true, "# Pasted"], ["a text", "the page", false, "# Pasted"], ["100 lines and 150 empty ones", "#editor", true, HUNDRED_LINES], ["1,000 lines", "#editor", true, MANY_LINES]]) {
+for (const [what, where, hasFocus, pasted] of [["a text", "#editor", true, "# Pasted"], ["a text", "the page", false, "# Pasted"], ["100 lines and 150 empty ones", "#editor", true, HUNDRED_LINES], ["1,000 lines", "#editor", true, MANY_LINES], ["a text with NUL characters", "#editor", true, "# Pa\0sted\n\0"]]) {
+  const added = pasted.replaceAll("\0", "\ufffd");
   test(`INV-81 (4) should let Undo and Redo of the browser go through ${what} pasted before the core runs, with no letter twice, while ${where} has the focus`, async ({ page, extraOrigins }) => {
     test.setTimeout(60000);
     const server = await openPaused(page, extraOrigins, BEFORE_CORE);
@@ -200,19 +201,19 @@ for (const [what, where, hasFocus, pasted] of [["a text", "#editor", true, "# Pa
       await page.keyboard.type("typed");
       if (!hasFocus) await editor.blur();
       server.resume();
-      await expect(editor).toHaveValue(`typed\n${pasted}`, { timeout: 30000 });
+      await expect(editor).toHaveValue(`typed\n${added}`, { timeout: 30000 });
       await expect.poll(() => editor.evaluate((element) => document.activeElement === element)).toBe(hasFocus);
       await editor.focus();
       await page.keyboard.type("X");
-      await expect(editor).toHaveValue(`typedX\n${pasted}`);
+      await expect(editor).toHaveValue(`typedX\n${added}`);
       const seen = [];
       for (const key of [...Array(9).fill("ControlOrMeta+z"), ...Array(9).fill("ControlOrMeta+Shift+z")]) {
         await page.keyboard.press(key);
         seen.push(await editor.inputValue());
       }
       const steps = JSON.stringify(seen.map((text) => [text.length, text.slice(0, 20)]));
-      expect([seen[8], seen.at(-1)], steps).toEqual(["", `typedX\n${pasted}`]);
-      expect(seen.filter((text) => text !== `typedX\n${pasted}` && !`typed\n${pasted}`.startsWith(text)), steps).toEqual([]);
+      expect([seen[8], seen.at(-1)], steps).toEqual(["", `typedX\n${added}`]);
+      expect(seen.filter((text) => text !== `typedX\n${added}` && !`typed\n${added}`.startsWith(text)), steps).toEqual([]);
     } finally {
       await server.close();
     }

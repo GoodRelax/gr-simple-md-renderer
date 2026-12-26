@@ -382,11 +382,12 @@ export default class TopEditor {
    * Spec: INV-81 (4).
    * Summary: The method shall put a pasted text on a line of its own behind the text that the user typed, as an input of the user, and leave the caret where it is.
    * Why: A text that the page writes itself is not in the browser's history, and then Undo and Redo put the typed text in twice (Chromium, WebKit).
+   * Why: A browser puts in another text than the one given when that holds a NUL character, so U+FFFD stands for each.
    * @purity non-pure
    */
   addPastedText(text: string) {
     const { value } = this.editor;
-    const added = (value.endsWith("\n") ? "" : "\n") + normalizeLineEndings(text);
+    const added = (value.endsWith("\n") ? "" : "\n") + normalizeLineEndings(text).replaceAll("\0", "\ufffd");
     if (this._addByBrowser(added)) return;
     this.editor.setRangeText(added, value.length, this.editor.value.length, "preserve"); // Why: The user can be typing, and the browser can have put in a part of the text.
     this.editor.dispatchEvent(new Event("input", { bubbles: true }));
