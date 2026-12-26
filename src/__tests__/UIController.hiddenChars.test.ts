@@ -24,6 +24,7 @@ import { fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
 import { keydown } from "./helpers/editDom.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
+import { reloadsBy } from "./helpers/codeViewShown.ts";
 import type { Mocked } from "vitest";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 
@@ -237,10 +238,10 @@ describe("AT-HID-14 INV-101 (3), INV-21 Reload: Reload tells the hidden characte
     await start();
     const handle = fakeFileHandle({ name: "a.js", content: ["let a = 1;\n"], calls: access.calls });
     await drop("let a = 1;\n", "a.js", handle);
-    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, _isCurrent, readText) => {
       await readText(await handle.getFile());
       return { fileName: "a.js", fileSize: 1, lineCount: 2, language: "javascript", updatedAtStr: "y" };
-    });
+    }));
     vi.mocked(showToast).mockClear();
     const order: string[] = [];
     const setViewMode = app.ui.chrome.setViewMode.bind(app.ui.chrome);

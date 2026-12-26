@@ -496,3 +496,5 @@
 **改訂:** 2026-12-26 — **足りないライブラリの名前を、問い合わせとコマンドに分ける (3.2・5.5・11-g・5.17.3 の改め、台帳の RVF-49 の 1 つ目)。** `takeMissingLibraries` は、名前を返し、同時に忘れていた。`missingLibraries` が答え、`forgetMissingLibraries` が忘れる。描き手 3 つが両方を持つ。画面の動きと、`libraryRequested` を送る順は変えない。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-26 — **コードビューの待たないコマンドは、値を返さない (3.2・5.5 の改め、台帳の RVF-49 の 2 つ目)。** `showText`・`takeSavedFile` は何も返さず、呼ぶ側は `currentMeta()` を読む。`recolor` は、描いた時だけ `viewRecolored` で知らせる。後から届いた highlight.js の色も、裏で付けた色と同じ知らせで伝わるので、`DrawingSideListener` の `onCodeViewRecolored` と `RedrawWithLibraries.setListener` を消した。画面の動きは変えない。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-26 — **コードビューの待つコマンドは、描いた時だけ `onShown` で知らせる (1.2・3.2・3.4・5.5・5.8・5.16 の改め、台帳の RVF-49 の 3 つ目)。** `render`・`reload`・`renderCodeView`・`reloadCodeView` は `CodeViewMeta` か null を返していた。今は何も返さず、描いたその場で `onShown(metadata)` を 1 度だけ呼ぶ。待つ間に別の文書が来た時、読み直しが止まった時、ファイルの参照が無い時は呼ばない。`DocumentOpening` は、受けた物を覚え、前と同じ時に見る。`DocumentChange.changeDocument` も、何も返さない。5.16 の CQS の「実用的例外」を消し、RVF-49 を閉じた。画面の動きは変えない。依存の追加はない (付録A 不変)。

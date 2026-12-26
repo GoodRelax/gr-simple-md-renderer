@@ -31,6 +31,7 @@ import { deferred, fakeFileAccess, fakeFileHandle, loadedMarkdown } from "./help
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
+import { reloadsBy, rendersBy } from "./helpers/codeViewShown.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type { BlockEditTarget } from "../js/blockEditTargets.ts";
 
@@ -167,12 +168,12 @@ const RELOAD_CODE: Way = {
   /** Summary: The step shall read the new text from the file, as the real code view does. */
   go: () => {
     oldFile.state.content = [NEW_CODE];
-    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, _isCurrent, readText) => {
       const text = await readText((await oldFile.getFile()) as File);
       if (text === null) return null;
       app.sourceFileRenderer.showText(text);
       return { fileName: "old.js", fileSize: text.length, lineCount: 1, language: "javascript", updatedAtStr: "" } satisfies CodeViewMeta;
-    });
+    }));
     app.elements.reloadBtn.click();
   },
   oldName: "old.js",
@@ -342,7 +343,7 @@ describe("AT-UI-135 the text of an editor never goes into another document (INV-
     await openOldCodeAndType();
     const old = app.preview.querySelector("textarea.code-edit-input") as HTMLTextAreaElement;
     let draw = () => {};
-    const drawNow = app.sourceFileRenderer.render.getMockImplementation() as (...args: unknown[]) => Promise<CodeViewMeta | null>;
+    const drawNow = app.sourceFileRenderer.render.getMockImplementation() as (...args: unknown[]) => Promise<void>;
     app.sourceFileRenderer.render.mockImplementationOnce((...args: unknown[]) => new Promise((settled) => {
       draw = () => settled(drawNow(...args));
     }));
@@ -372,14 +373,14 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
   async function reloadUntilColors() {
     await openOldCodeAndType();
     const colors = deferred();
-    app.sourceFileRenderer.reload.mockImplementation(async (_handle, isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, isCurrent, readText) => {
       const text = await readText((await oldFile.getFile()) as File);
       if (text === null) return null;
       await colors.promise;
       if (!isCurrent()) return null;
       app.sourceFileRenderer.showText(text);
       return { fileName: "old.js", fileSize: text.length, lineCount: 1, language: "javascript", updatedAtStr: "" } satisfies CodeViewMeta;
-    });
+    }));
     app.elements.reloadBtn.click();
     await settle();
     return colors.resolve;
@@ -438,11 +439,11 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     await openOld("old.js", OLD_CODE);
     oldFile.state.content = [NEW_CODE];
     const colors = deferred();
-    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, _isCurrent, readText) => {
       await readText((await oldFile.getFile()) as File);
       await colors.promise;
       return answer;
-    });
+    }));
     app.elements.reloadBtn.click();
     await settle();
     keydown(document.body, "e");
@@ -472,13 +473,13 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     await openOld("old.js", OLD_CODE);
     oldFile.state.content = [NEW_CODE];
     const colors = deferred();
-    app.sourceFileRenderer.reload.mockImplementation(async (_handle, isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, isCurrent, readText) => {
       const text = (await readText((await oldFile.getFile()) as File)) as string;
       await colors.promise;
       if (isAsked && !isCurrent()) return null;
       app.sourceFileRenderer.showText(text);
       return RELOADED;
-    });
+    }));
     app.elements.reloadBtn.click();
     await settle();
     return async () => { colors.resolve(); await settle(); };
@@ -574,19 +575,19 @@ describe("AT-UI-151 the view of a code file that waited shows the text of the do
       draw(text);
       return META;
     });
-    app.sourceFileRenderer.render.mockImplementationOnce(async (_file, _isCurrent, text) => {
+    app.sourceFileRenderer.render.mockImplementationOnce(rendersBy(async (_file, _isCurrent, text) => {
       await colors.promise;
       if (isFailing) throw new Error("mistake in the program");
       draw(text);
       return META;
-    });
-    app.sourceFileRenderer.reload.mockImplementationOnce(async (_handle, _isCurrent, readText) => {
+    }));
+    app.sourceFileRenderer.reload.mockImplementationOnce(reloadsBy(async (_handle, _isCurrent, readText) => {
       const text = (await readText((await onDisk.getFile()) as File)) as string;
       await colors.promise;
       for (let i = 0; i < awaits; i++) await null;
       draw(text);
       return META;
-    });
+    }));
     document.dispatchEvent(dropEvent(new File(["let a = 1;\n"], "a.js"), onDisk));
     await settle();
     keydown(document.body, "e");

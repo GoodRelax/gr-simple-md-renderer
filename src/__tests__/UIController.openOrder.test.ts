@@ -28,6 +28,7 @@ import { deferred, fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileHandle } from "./helpers/fakeFs.ts";
+import { reloadsBy, rendersBy } from "./helpers/codeViewShown.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 
 let app: TestApp;
@@ -272,10 +273,10 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
         const file = new File([SJIS], name, { lastModified: 2000 });
         return Object.assign(file, { arrayBuffer: () => read.promise.then(() => SJIS.buffer) });
       });
-      app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
+      app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, _isCurrent, readText) => {
         const text = await readText((await handle.getFile()) as File);
         return text === null ? null : { fileName: name, fileSize: 2, lineCount: 1, language: "javascript", updatedAtStr: "" };
-      });
+      }));
       return {
         fail: async () => { read.reject(new Error("NotReadableError")); await settle(); },
         press: async () => { app.elements.reloadBtn.click(); await settle(); },
@@ -427,7 +428,7 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
       const drawings: (() => Promise<void>)[] = [];
       const drawn: string[] = [];
       await drop("old.js", utf8("old\n"), fakeFileHandle({ name: "old.js" }));
-      app.sourceFileRenderer.reload.mockImplementation(async (_handle, isCurrent, readText) => {
+      app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, isCurrent, readText) => {
         const text = `read ${drawings.length + 1}\n`;
         await readText(new File([text], "old.js", { lastModified: 2000 }));
         const colors = deferred<void>();
@@ -436,17 +437,17 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
         if (!isCurrent()) return null;
         drawn.push(text);
         return { fileName: "old.js", fileSize: 7, lineCount: 1, language: "javascript", updatedAtStr: "" };
-      });
+      }));
       return { drawings, drawn, press: async () => { app.elements.reloadBtn.click(); await settle(); } };
     }
 
     it("AT-UI-145u should keep the document and the file information of a later file when the view of a Reload gives its answer after that file opened", async () => {
       const { press } = await openToDraw();
       const drawn = deferred<CodeViewMeta>();
-      app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
+      app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, _isCurrent, readText) => {
         await readText(new File(["new\n"], "old.js", { lastModified: 2000 }));
         return drawn.promise;
-      });
+      }));
       await press();
       const between = dropSlow("between.md", utf8("# Between\n"));
       await drop("later.js", utf8("let later = 1;\n"));
@@ -473,7 +474,7 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
       let failing = "";
       const handle = fakeFileHandle({ name: "old.js", content: ["old\n"] });
       await drop("old.js", utf8("old\n"), handle);
-      app.sourceFileRenderer.reload.mockImplementation(async (_handle, isCurrent, readText) => {
+      app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, isCurrent, readText) => {
         const file = (await handle.getFile()) as File;
         const text = await readText(file);
         if (text === null) return null;
@@ -483,7 +484,7 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
         if (!isCurrent()) return null;
         app.sourceFileRenderer.showText(text);
         return { ...(app.sourceFileRenderer.currentMeta() as CodeViewMeta), fileName: file.name };
-      });
+      }));
       return {
         handle,
         press: async (text: string) => { handle.state.content = [text]; app.elements.reloadBtn.click(); await settle(); },
@@ -537,7 +538,7 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
   async function dropUndrawn() {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const drawing = deferred<CodeViewMeta | null>();
-    app.sourceFileRenderer.render.mockImplementationOnce(() => drawing.promise);
+    app.sourceFileRenderer.render.mockImplementationOnce(rendersBy(() => drawing.promise));
     await drop("first.js", utf8("let first = 1;\n"));
     return async () => { drawing.reject(new Error("NotReadableError")); await settle(); };
   }

@@ -6,6 +6,7 @@ import type { Mock, MockInstance } from "vitest";
 import { drawingSideOf } from "./helpers/uiMocks.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
+import type { CodeViewShown } from "../js/renderingPorts.ts";
 
 /** Why: jsdom keeps the document-level listeners of every UIController from test to test, so each test makes one controller, and clears the spies right before it dispatches to leave out the calls of earlier listeners. */
 describe("UIController.setupFileDrop", () => {
@@ -62,10 +63,10 @@ describe("UIController.setupFileDrop", () => {
       isCodeViewActive: vi.fn().mockReturnValue(false),
       isInitialState: vi.fn().mockReturnValue(true),
       reRender: vi.fn().mockResolvedValue(undefined),
-      reloadCodeView: vi.fn().mockResolvedValue(mockMetadata),
+      reloadCodeView: vi.fn(async (_handle, _readText, _canReplace, onShown: CodeViewShown) => onShown(mockMetadata)),
       renderAll: vi.fn().mockResolvedValue(undefined),
       loadMarkdown: vi.fn().mockResolvedValue(undefined),
-      renderCodeView: vi.fn().mockResolvedValue(mockMetadata),
+      renderCodeView: vi.fn(async (_file, _text, onShown: CodeViewShown) => onShown(mockMetadata)),
       readMarkdownFile: vi.fn().mockResolvedValue(null),
       clear: vi.fn(),
     };

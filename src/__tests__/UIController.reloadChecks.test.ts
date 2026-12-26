@@ -24,6 +24,7 @@ import { fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
 import { keydown } from "./helpers/editDom.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
+import { reloadsBy } from "./helpers/codeViewShown.ts";
 import type { Mocked } from "vitest";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
@@ -141,10 +142,10 @@ describe("AT-FT-20 INV-18 (1)(4)(5), INV-89 (6), INV-21 Reload: the code view's 
     await drop("let a = 1;\n", "a.js", handle);
     app.codeEdit.updateText("let a = 2;\n");
     app.ui.unsavedMark.askMark();
-    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, _isCurrent, readText) => {
       await readText(await handle.getFile());
       return { fileName: handle.name, fileSize: 1, lineCount: 1, language: "javascript", updatedAtStr: "y" };
-    });
+    }));
     const info = app.elements.fileInfo.textContent;
     return { handle, info };
   }
@@ -199,11 +200,11 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     type("let a = 2;\n");
     app.ui.unsavedMark.askMark();
     expect(app.codeEdit.isEditing()).toBe(true);
-    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, _isCurrent, readText) => {
       const text = await readText(await handle.getFile());
       if (text === null) return null;
       return { fileName: handle.name, fileSize: 1, lineCount: 1, language: "javascript", updatedAtStr: "y" };
-    });
+    }));
     return handle;
   }
 
@@ -274,13 +275,13 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     const handle = await openEditingCode();
     handle.state.content = [`let a${ZWSP} = 3;\n`]; // Why: Without the stop the toast would tell 1 place.
     const reload = app.sourceFileRenderer.reload.getMockImplementation() as SourceFileRenderer["reload"];
-    app.sourceFileRenderer.reload.mockImplementation(async (fileHandle, isCurrent, readText) =>
+    app.sourceFileRenderer.reload.mockImplementation(async (fileHandle, isCurrent, readText, onShown) =>
       reload(fileHandle, isCurrent, async (file: File) => {
         await drop(content, name); // Why: The drop asks about the unsaved code (OK).
         if (name.endsWith(".js")) keydown(document.body, "e");
         vi.mocked(window.confirm).mockClear();
         return readText(file);
-      }),
+      }, onShown),
     );
     await app.ui.reloadDocument();
     await settle();

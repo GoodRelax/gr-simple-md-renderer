@@ -44,7 +44,7 @@ import type MarkdownBlockModel from "../../js/classes/MarkdownBlockModel.ts";
 import type SaveConflictDialog from "../../js/classes/SaveConflictDialog.ts";
 import type SmoothScrollEngine from "../../js/classes/SmoothScrollEngine.ts";
 import type SourceFileRenderer from "../../js/classes/SourceFileRenderer.ts";
-import type { CodeViewMeta } from "../../js/renderingPorts.ts";
+import type { CodeViewMeta, CodeViewShown } from "../../js/renderingPorts.ts";
 
 export { createUiElements, trackGlobalListeners };
 
@@ -154,17 +154,17 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   let shownFile: File | null = null; // Why: Reload reads the shown file again.
   let shownMeta: CodeViewMeta = meta;
   const sourceFileRenderer = {
-    render: vi.fn(async (file: File, _isCurrent: () => boolean, text: string) => {
+    render: vi.fn(async (file: File, _isCurrent: () => boolean, text: string, onShown: CodeViewShown) => {
       shownFile = file;
       shownMeta = meta;
       if (codeEditor) drawCode(text);
-      return meta;
+      onShown(meta);
     }),
     // Why: SourceFileRenderer.reload lets readText run the caller's checks and questions (INV-21 (2)-(4)), and null stops the reload.
-    reload: vi.fn(async (_handle: FileSystemFileHandle | null, _isCurrent: () => boolean, readText: (file: File) => Promise<string | null>) => {
-      if (shownFile && (await readText(shownFile)) === null) return null;
+    reload: vi.fn(async (_handle: FileSystemFileHandle | null, _isCurrent: () => boolean, readText: (file: File) => Promise<string | null>, onShown: CodeViewShown) => {
+      if (shownFile && (await readText(shownFile)) === null) return;
       shownMeta = meta;
-      return meta;
+      onShown(meta);
     }),
     destroy: vi.fn(),
     showText: vi.fn((text: string) => {

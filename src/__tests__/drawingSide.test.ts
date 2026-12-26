@@ -20,6 +20,7 @@ import { applyTheme } from "../js/utils.ts";
 import { makeLexer } from "./helpers/samples.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
 import { fakeFileHandle } from "./helpers/fakeFs.ts";
+import { shownBy } from "./helpers/codeViewShown.ts";
 import type MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import type PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import type ScrollMemento from "../js/classes/ScrollMemento.ts";
@@ -61,8 +62,8 @@ function createDrawing(real: { markdownRenderer?: MarkdownRenderer; sourceFileRe
     updatedAtStr: "2024-01-01 12:00:00",
   };
   const sourceFileRenderer: Record<string, Mock> = {
-    render: vi.fn().mockResolvedValue(mockMetadata),
-    reload: vi.fn().mockResolvedValue(mockMetadata),
+    render: vi.fn().mockResolvedValue(undefined),
+    reload: vi.fn().mockResolvedValue(undefined),
     destroy: vi.fn(),
   };
 
@@ -241,9 +242,9 @@ describe("the drawing side", () => {
   });
 
   describe("renderCodeView() (spec 11-i)", () => {
-    it("should show the lines of the file and return its name, size and line count", async () => {
+    it("should show the lines of the file and tell its name, size and line count", async () => {
       const { drawing, lines } = withCodeView();
-      const result = await drawing.viewKind.renderCodeView(new File(["a = 1\nb"], "test.py"), "a = 1\nb");
+      const result = await shownBy((onShown) => drawing.viewKind.renderCodeView(new File(["a = 1\nb"], "test.py"), "a = 1\nb", onShown));
       expect(result).toMatchObject({ fileName: "test.py", fileSize: 7, lineCount: 2 });
       expect(lines()).toEqual(["a = 1", "b"]);
       expect(drawing.viewKind.isCodeViewActive()).toBe(true);
@@ -256,7 +257,7 @@ describe("the drawing side", () => {
       throw new Error("worker lost");
     });
     let rendering: Promise<unknown> | undefined;
-    expect(() => (rendering = drawing.viewKind.renderCodeView(new File(["x"], "a.py"), "x"))).not.toThrow();
+    expect(() => (rendering = drawing.viewKind.renderCodeView(new File(["x"], "a.py"), "x", () => {}))).not.toThrow();
     await expect(rendering).rejects.toThrow("worker lost");
   });
 
@@ -267,40 +268,41 @@ describe("the drawing side", () => {
     it("should read the file again and show its lines as they are now", async () => {
       const { drawing, lines } = withCodeView();
       const handle = fakeFileHandle({ name: "test.py", content: ["old"] });
-      await drawing.viewKind.renderCodeView(await handle.getFile(), "old");
+      await drawing.viewKind.renderCodeView(await handle.getFile(), "old", () => {});
       expect(lines()).toEqual(["old"]);
       handle.state.content = ["new\nmore"];
-      await drawing.viewKind.reloadCodeView(handle as unknown as FileSystemFileHandle, readText, always);
+      await drawing.viewKind.reloadCodeView(handle as unknown as FileSystemFileHandle, readText, always, () => {});
       expect(lines()).toEqual(["new", "more"]);
     });
 
-    it("should return the size and the line count that the file has now, and null when the file came without a handle", async () => {
+    it("should tell the size and the line count that the file has now, and nothing when the file came without a handle", async () => {
       const { drawing } = withCodeView();
       const handle = fakeFileHandle({ name: "test.py", content: ["old"] });
-      await drawing.viewKind.renderCodeView(await handle.getFile(), "old");
+      await drawing.viewKind.renderCodeView(await handle.getFile(), "old", () => {});
       handle.state.content = ["new\nmore"];
-      expect(await drawing.viewKind.reloadCodeView(handle as unknown as FileSystemFileHandle, readText, always)).toMatchObject({ fileName: "test.py", fileSize: 8, lineCount: 2 });
-      await drawing.viewKind.renderCodeView(new File(["x"], "b.py"), "x");
-      expect(await drawing.viewKind.reloadCodeView(null, readText, always)).toBeNull();
+      expect(await shownBy((onShown) => drawing.viewKind.reloadCodeView(handle as unknown as FileSystemFileHandle, readText, always, onShown))).toMatchObject({ fileName: "test.py", fileSize: 8, lineCount: 2 });
+      await drawing.viewKind.renderCodeView(new File(["x"], "b.py"), "x", () => {});
+      expect(await shownBy((onShown) => drawing.viewKind.reloadCodeView(null, readText, always, onShown))).toBeNull();
     });
   });
 
   describe("code document pass-through (INV-89, INV-90)", () => {
-    it("AT-ORC-29 should pass the decoded text in renderCodeView and the reader in reloadCodeView", async () => {
+    it("AT-ORC-29 should pass the decoded text in renderCodeView, the reader in reloadCodeView, and who is told of the drawing in both", async () => {
       const { drawing, sourceFileRenderer } = createDrawing();
       const file = new File(["x"], "a.txt");
-      await drawing.viewKind.renderCodeView(file, "decoded");
-      expect(sourceFileRenderer.render).toHaveBeenCalledWith(file, expect.any(Function), "decoded");
+      const onShown = () => {};
+      await drawing.viewKind.renderCodeView(file, "decoded", onShown);
+      expect(sourceFileRenderer.render).toHaveBeenCalledWith(file, expect.any(Function), "decoded", onShown);
       const readText = async () => "t";
-      await drawing.viewKind.reloadCodeView(null, readText, () => true);
-      expect(sourceFileRenderer.reload).toHaveBeenCalledWith(null, expect.any(Function), readText);
+      await drawing.viewKind.reloadCodeView(null, readText, () => true, onShown);
+      expect(sourceFileRenderer.reload).toHaveBeenCalledWith(null, expect.any(Function), readText, onShown);
     });
 
     it("AT-ORC-29b (INV-21 (14-d)) should stop the reload of the code view when the text read may not take the place any more", async () => {
       const { drawing, sourceFileRenderer } = createDrawing();
-      await drawing.viewKind.renderCodeView(new File(["x"], "a.txt"), "decoded");
+      await drawing.viewKind.renderCodeView(new File(["x"], "a.txt"), "decoded", () => {});
       let canReplace = true;
-      await drawing.viewKind.reloadCodeView(null, async () => "t", () => canReplace);
+      await drawing.viewKind.reloadCodeView(null, async () => "t", () => canReplace, () => {});
       const isCurrent = sourceFileRenderer.reload.mock.calls[0][1] as () => boolean;
       const before = isCurrent();
       canReplace = false;
@@ -309,14 +311,14 @@ describe("the drawing side", () => {
 
     it("AT-ORC-30 should show a new text of the same file in showText, take over the name and the size of a written file in takeSavedFile, and give both in currentMeta", async () => {
       const { drawing, lines } = withCodeView();
-      await drawing.viewKind.renderCodeView(new File(["x"], "a.py"), "x");
+      await drawing.viewKind.renderCodeView(new File(["x"], "a.py"), "x", () => {});
       drawing.codeView.showText("a\nb\nc");
       expect(drawing.codeView.currentMeta()).toMatchObject({ fileName: "a.py", lineCount: 3 });
       expect(lines()).toEqual(["a", "b", "c"]);
       const handle = fakeFileHandle({ name: "b.py", content: ["from b"] });
       drawing.codeView.takeSavedFile(new File(["xy"], "b.py"));
       expect(drawing.codeView.currentMeta()).toMatchObject({ fileName: "b.py", fileSize: 2, lineCount: 3 });
-      await drawing.viewKind.reloadCodeView(handle as unknown as FileSystemFileHandle, (file) => file.text(), () => true);
+      await drawing.viewKind.reloadCodeView(handle as unknown as FileSystemFileHandle, (file) => file.text(), () => true, () => {});
       expect(lines()).toEqual(["from b"]);
     });
   });

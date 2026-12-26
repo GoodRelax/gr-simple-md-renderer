@@ -8,7 +8,7 @@ import type { CodeColorizerPort } from "../libraryPorts.ts";
 import type BackgroundTask from "./BackgroundTask.ts";
 import type { Outcome } from "./BackgroundTask.ts";
 import type { ColorResult, ColorTask } from "../backgroundTasks.ts";
-import type { CodeDrawingPort, CodeViewMeta } from "../renderingPorts.ts";
+import type { CodeDrawingPort, CodeViewMeta, CodeViewShown } from "../renderingPorts.ts";
 import { textChange } from "../textChanges.ts";
 import { splitHighlightedLines } from "../highlightedLines.ts";
 
@@ -313,14 +313,15 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * @param isCurrent - () => false when another document was
    *   opened while the file was read or highlight.js awaited: nothing is shown
    * @param text - the decoded LF text (INV-89)
-   * @returns null when it is no longer current
+   * @param onShown - told when the view is drawn, or when an editor opened during a wait keeps its place; not called when it is no longer current
    * @purity non-pure
    */
   async render(
     file: File,
     isCurrent: () => boolean,
     text: string,
-  ): Promise<CodeViewMeta | null> {
+    onShown: CodeViewShown,
+  ): Promise<void> {
     const waitStartedAt = performance.now();
     this._fileName = file.name;
     this._file = file; // Why: The file is there before the waits, because a save during them can give the document another name (INV-90 (7-g)).
@@ -328,13 +329,14 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     this._lastScrollTop = 0;
     this._forgetColoring();
     await this._waitForHljs();
-    if (!isCurrent()) return null;
+    if (!isCurrent()) return;
     if (this._backgroundLanguage(text, this._fileName) !== null) {
       await this._waitForColors(text, this._fileName, waitStartedAt);
-      if (!isCurrent()) return null;
+      if (!isCurrent()) return;
     }
     // Why: Who started to edit during a wait keeps the editor, and its end draws the view.
-    return this._show(text, this._file as File, !this._isEditorShown());
+    this._show(text, this._file as File, !this._isEditorShown());
+    onShown(this._meta as CodeViewMeta);
   }
 
   /**
@@ -371,42 +373,43 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    *   read again as the document was read (INV-89 (6)).
    *   It may answer null: the reload stops and nothing is drawn (the caller's
    *   questions after the read, INV-21 (2)-(4))
-   * @returns null if fileHandle is unavailable,
-   *   when readText answered null, or when it is no longer current
+   * @param onShown - told when the view is drawn; not called when fileHandle is
+   *   unavailable, when readText answered null, or when it is no longer current
    * @purity non-pure
    */
   async reload(
     fileHandle: FileSystemFileHandle | null,
     isCurrent: () => boolean,
     readText: (file: File) => Promise<string | null>,
-  ): Promise<CodeViewMeta | null> {
+    onShown: CodeViewShown,
+  ): Promise<void> {
     if (!fileHandle) {
       const codeView = this._cfg.codeView;
       this._tellUser(
         this._isFileHandleSupported ? codeView.reloadNoFileMsg : codeView.reloadUnavailableMsg,
         codeView.toastDurationMs,
       );
-      return null;
+      return;
     }
     const file = await fileHandle.getFile();
     const text = await readText(file);
-    if (text === null) return null;
+    if (text === null) return;
     this._lastScrollTop = window.scrollY; // Why: Code edit mode may have ended during readText, so the scroll position is read after it.
     const waitStartedAt = performance.now();
     await this._waitForHljs();
     // Why: Who started to edit during a wait would lose what was typed, so this reload stops.
-    if (!isCurrent() || this._isEditorShown()) return null;
+    if (!isCurrent() || this._isEditorShown()) return;
     this._forgetColoring();
     if (this._backgroundLanguage(text, file.name) !== null) {
       await this._waitForColors(text, file.name, waitStartedAt);
-      if (!isCurrent() || this._isEditorShown()) return null;
+      if (!isCurrent() || this._isEditorShown()) return;
       if (this._previewEl.querySelector(":scope > #codeViewBody")) this._lastScrollTop = window.scrollY;
     }
-    const metadata = this._show(text, file);
+    this._show(text, file);
     this._fileName = file.name;
     this._file = file; // Why: A drawing that failed leaves the old file, whose text is shown again then.
     window.scrollTo(0, this._lastScrollTop);
-    return metadata;
+    onShown(this._meta as CodeViewMeta);
   }
 
   /**
@@ -427,9 +430,9 @@ export default class SourceFileRenderer implements CodeDrawingPort {
       return;
     }
     const scrollTop = window.scrollY;
-    const metadata = this._show(text, this._file as File);
+    this._show(text, this._file as File);
     window.scrollTo(0, scrollTop);
-    this._listener?.viewRecolored(metadata);
+    this._listener?.viewRecolored(this._meta as CodeViewMeta);
   }
 
   /**
@@ -625,7 +628,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * @param isDrawn - false: the screen stays, and only the metadata follows the file
    * @purity non-pure
    */
-  _show(text: string, file: File, isDrawn = true): CodeViewMeta {
+  _show(text: string, file: File, isDrawn = true) {
     const { html, language } = this._buildCodeBody(text, file);
     if (isDrawn) {
       releaseCodeView(this._previewEl);
@@ -636,7 +639,6 @@ export default class SourceFileRenderer implements CodeDrawingPort {
       if (plain) this._isLibraryMissing = true;
     }
     this._meta = this._metaOf(file, text, language);
-    return this._meta;
   }
 
   /**

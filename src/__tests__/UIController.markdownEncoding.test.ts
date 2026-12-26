@@ -27,6 +27,7 @@ import { withBom } from "./helpers/samples.ts";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
+import { reloadsBy } from "./helpers/codeViewShown.ts";
 import { encodeText } from "../js/textWriting.ts";
 
 // Spec: INV-89 (10), INV-44, INV-18, INV-21.
@@ -407,10 +408,10 @@ describe("AT-UI-143 a file that could not be read whole asks once before the fir
 
   it.each(KINDS)("AT-UI-143d should take the mark from %s as it is read at a Reload", async (_name, file, text) => {
     const handle = await open(file, utf8(text));
-    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, _isCurrent, readText) => {
       const read = await readText(await handle.getFile());
       return read === null ? null : { fileName: file, fileSize: 1, lineCount: 1, language: "javascript", updatedAtStr: "" };
-    });
+    }));
     const reload = async (bytes: Bytes) => {
       handle.state.content = [bytes];
       app.elements.reloadBtn.click();

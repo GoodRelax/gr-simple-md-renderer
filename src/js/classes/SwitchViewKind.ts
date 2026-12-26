@@ -10,10 +10,10 @@ import type { Press } from "./EventTurn.ts";
 import type KeepReadingPlace from "./KeepReadingPlace.ts";
 import type MarkdownBody from "./MarkdownBody.ts";
 import type RenderDocument from "./RenderDocument.ts";
-import type { CodeDrawingPort, CodeViewMeta, LibraryPort, MarkdownDrawingPort, Theme } from "../renderingPorts.ts";
+import type { CodeDrawingPort, CodeViewShown, LibraryPort, MarkdownDrawingPort, Theme } from "../renderingPorts.ts";
 
 /** Summary: The type shall hold what the events of 11-i carry (a Markdown text or a code file). */
-type ViewInput = { text?: string; theme?: Theme; isReload?: boolean; file?: File };
+type ViewInput = { text?: string; theme?: Theme; isReload?: boolean; file?: File; onShown?: CodeViewShown };
 
 /** Summary: The type shall hold the outer parts that a change of the view uses. */
 type ViewKindPorts = {
@@ -128,31 +128,33 @@ export default class SwitchViewKind {
   }
 
   /**
-   * Summary: The method shall load a non-.md file into code view, force the dark theme on first load, and return CodeViewMeta for UIController to display in #fileInfo, or null when another document was opened meanwhile (nothing was shown).
+   * Summary: The method shall load a non-.md file into code view, and force the dark theme on first load.
    * @param text - the decoded LF text (INV-89)
+   * @param onShown - told when the view is drawn; not called when another document was opened meanwhile (nothing was shown)
    * @purity non-pure
    */
-  async renderCodeView(file: File, text: string): Promise<CodeViewMeta | null> {
-    return await (this._dispatchView("codeViewRequested", { file, text }) as Promise<CodeViewMeta | null>);
+  async renderCodeView(file: File, text: string, onShown: CodeViewShown): Promise<void> {
+    await (this._dispatchView("codeViewRequested", { file, text, onShown }) as Promise<void>);
   }
 
   /**
    * Spec: 5.8.
-   * Summary: The method shall reload the current code view and return CodeViewMeta for UIController to update #fileInfo, or null when there is no file to reload or another document was opened meanwhile.
+   * Summary: The method shall reload the current code view.
    * @param fileHandle - the file that the document is saved to, or null for none
    * @param readText - (file) => Promise of the decoded LF text (INV-89)
    * @param canReplace - whether the text read may still take the place of the text shown, asked right before it is drawn (INV-21 (14-d))
+   * @param onShown - told when the view is drawn; not called when there is no file to reload or another document was opened meanwhile
    * @purity non-pure
    */
-  async reloadCodeView(fileHandle: FileSystemFileHandle | null, readText: (file: File) => Promise<string | null>, canReplace: () => boolean): Promise<CodeViewMeta | null> {
+  async reloadCodeView(fileHandle: FileSystemFileHandle | null, readText: (file: File) => Promise<string | null>, canReplace: () => boolean, onShown: CodeViewShown): Promise<void> {
     const isCurrent = this.createCodeViewCheck();
-    const metadata = await this.sourceFileRenderer.reload(
+    await this.sourceFileRenderer.reload(
       fileHandle,
       () => isCurrent() && canReplace(),
       readText,
+      onShown,
     );
     this._requestCodeViewLibraries();
-    return metadata;
   }
 
   /**
@@ -239,13 +241,11 @@ export default class SwitchViewKind {
           file as File,
           this.createCodeViewCheck(),
           text as string,
+          input.onShown as CodeViewShown,
         );
       case "settleCodeView":
         /** @purity non-pure */
-        return (before as Promise<CodeViewMeta | null> | undefined)?.then((metadata) => {
-          this._requestCodeViewLibraries();
-          return metadata;
-        });
+        return (before as Promise<void> | undefined)?.then(() => this._requestCodeViewLibraries());
       case "resetImageConsent":
         this.markdownRenderer.resetExternalImageConsent();
         break;

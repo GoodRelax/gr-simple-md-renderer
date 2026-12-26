@@ -11,6 +11,7 @@ import type { Mock } from "vitest";
 import { drawingSideOf } from "./helpers/uiMocks.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
+import type { CodeViewShown } from "../js/renderingPorts.ts";
 
 describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
@@ -64,10 +65,10 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
       isCodeViewActive: vi.fn().mockReturnValue(false),
       isInitialState: vi.fn().mockReturnValue(false),
       reRender: vi.fn().mockResolvedValue(undefined),
-      reloadCodeView: vi.fn().mockResolvedValue(mockMetadata),
+      reloadCodeView: vi.fn(async (_handle, _readText, _canReplace, onShown: CodeViewShown) => onShown(mockMetadata)),
       renderAll: vi.fn().mockResolvedValue(undefined),
       loadMarkdown: vi.fn().mockResolvedValue(undefined),
-      renderCodeView: vi.fn().mockResolvedValue(mockMetadata),
+      renderCodeView: vi.fn(async (_file, _text, onShown: CodeViewShown) => onShown(mockMetadata)),
       clear: vi.fn(),
     };
 
@@ -125,14 +126,14 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
     expect(services.fileAccess.readFile).not.toHaveBeenCalled();
   });
 
-  it("should reload the code view when it is active, and show the name and the line count that come back", async () => {
+  it("should reload the code view when it is active, and show the name and the line count that the view tells", async () => {
     mockDrawing.isCodeViewActive.mockReturnValue(true);
     const ctrl = createController();
 
     await ctrl.reloadDocument();
 
     // Why: readText decodes with the open checks of a drop (INV-18 on Reload).
-    expect(mockDrawing.reloadCodeView).toHaveBeenCalledWith(null, expect.any(Function), expect.any(Function));
+    expect(mockDrawing.reloadCodeView).toHaveBeenCalledWith(null, expect.any(Function), expect.any(Function), expect.any(Function));
     expect(mockElements.fileInfo.textContent).toContain("test.py  |  42 lines");
   });
 
@@ -146,7 +147,6 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
       const reading = readText(new File(["x = 1\n"], "test.py"));
       isSameView = false;
       taken = await reading;
-      return null;
     });
     const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
     vi.mocked(showToast).mockClear();

@@ -13,7 +13,9 @@ import { createDrawingSide, listenToDrawingSide } from "../js/drawingSide.ts";
 import { deferred } from "./helpers/fakeFs.ts";
 import { makeLexer } from "./helpers/samples.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
+import { reloadsBy, rendersBy, shownBy } from "./helpers/codeViewShown.ts";
 import type { Mock } from "vitest";
+import type { CodeViewMeta } from "../js/renderingPorts.ts";
 
 // Spec: 5.14.3, 11-c, 11-g, INV-46, INV-47, INV-48.
 // Why: The other tests of this class passed with each of these promises broken by hand, so its split into parts (RVF-113) could break them unseen.
@@ -77,8 +79,8 @@ function setup() {
   };
   const code: Record<string, Mock> = {
     ...fakePart("code", log, { stopColoring: undefined, useLibrary: undefined, destroy: undefined, recolor: undefined }),
-    render: vi.fn().mockResolvedValue({ fileName: "a.py" }),
-    reload: vi.fn().mockResolvedValue({ fileName: "a.py" }),
+    render: vi.fn(rendersBy(async () => SHOWN)),
+    reload: vi.fn(reloadsBy(async () => SHOWN)),
     missingLibraries: vi.fn((): string[] => []),
     forgetMissingLibraries: vi.fn(),
   };
@@ -125,6 +127,7 @@ async function loaded(body = BODY) {
   return s;
 }
 
+const SHOWN: CodeViewMeta = { fileName: "a.py", fileSize: 6, lineCount: 2, language: "python", updatedAtStr: "" };
 const codeFile = (name = "a.py") => new File(["x = 1\n"], name);
 /** Summary: The function shall return the logged lines that are in names, in their order. */
 const only = (log: string[], ...names: string[]) => log.filter((line) => names.includes(line));
@@ -301,10 +304,9 @@ describe("AT-ORC-50 the code view (INV-81 (3), INV-21 (14-d), 5.17.3)", () => {
     s.code.render.mockImplementation(async (_file: File, isCurrent: () => boolean) => {
       checks.push(isCurrent);
       seen.push(isCurrent());
-      return { fileName: "a.py" };
     });
-    await s.drawing.viewKind.renderCodeView(codeFile(), "x = 1\n");
-    await s.drawing.viewKind.renderCodeView(codeFile("b.py"), "y = 1\n");
+    await s.drawing.viewKind.renderCodeView(codeFile(), "x = 1\n", () => {});
+    await s.drawing.viewKind.renderCodeView(codeFile("b.py"), "y = 1\n", () => {});
     expect([seen, checks.map((check) => check())]).toEqual([[true, true], [false, true]]);
     s.drawing.viewKind.clear();
     expect(checks.map((check) => check())).toEqual([false, false]);
@@ -313,20 +315,20 @@ describe("AT-ORC-50 the code view (INV-81 (3), INV-21 (14-d), 5.17.3)", () => {
 
   it("AT-ORC-50b should ask on Reload whether the text may be replaced when it was read, not before, and then request what the view lacks", async () => {
     const s = setup();
-    await s.drawing.viewKind.renderCodeView(codeFile(), "x = 1\n");
+    await s.drawing.viewKind.renderCodeView(codeFile(), "x = 1\n", () => {});
     let mayReplace = true;
-    s.code.reload.mockImplementation(async (_handle: unknown, canReplace: () => boolean) => {
+    s.code.reload.mockImplementation(reloadsBy(async (_handle, canReplace) => {
       mayReplace = false;
-      return canReplace() ? { fileName: "a.py" } : null;
-    });
+      return canReplace() ? SHOWN : null;
+    }));
     s.code.missingLibraries.mockReturnValueOnce(["hljs"]);
-    expect(await s.drawing.viewKind.reloadCodeView(null, async () => "", () => mayReplace)).toBeNull();
+    expect(await shownBy((onShown) => s.drawing.viewKind.reloadCodeView(null, async () => "", () => mayReplace, onShown))).toBeNull();
     expect(s.libraries.dispatch.mock.calls).toEqual([["hljs", "libraryRequested"]]);
   });
 
   it("AT-ORC-50c should color the code view, not the Markdown blocks, when highlight.js comes later", async () => {
     const s = setup();
-    await s.drawing.viewKind.renderCodeView(codeFile(), "x = 1\n");
+    await s.drawing.viewKind.renderCodeView(codeFile(), "x = 1\n", () => {});
     s.drawing.redrawing.redrawShownWithout("hljs", null);
     await s.drawing.queue.rendered();
     expect(only(s.log, "code.recolor", "markdown.highlightPending")).toEqual(["code.recolor"]);

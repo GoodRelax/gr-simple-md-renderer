@@ -6,6 +6,7 @@ import SourceFileRenderer, { releaseCodeView } from "../js/classes/SourceFileRen
 import { CONFIG } from "../js/config.ts";
 import { setToastContainer, showToast } from "../js/utils.ts";
 import { fakeBackground, refusedBackground } from "./helpers/fakeWorker.ts";
+import { shownBy } from "./helpers/codeViewShown.ts";
 import type { CodeColorizerPort } from "../js/libraryPorts.ts";
 import type { ColorTask } from "../js/backgroundTasks.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
@@ -56,7 +57,7 @@ const isColored = () => preview.querySelector(".hljs-keyword") !== null;
 const toasts = () => [...document.querySelectorAll(".toast")].map((t) => t.textContent);
 /** Summary: The function shall open a text and let the wait for its colors pass. */
 async function open(renderer: SourceFileRenderer, text: string, name = "a.js") {
-  const rendering = renderer.render(fileOf(name), () => true, text);
+  const rendering = shownBy((onShown) => renderer.render(fileOf(name), () => true, text, onShown));
   await vi.advanceTimersByTimeAsync(C.colorWaitMs);
   return rendering;
 }
@@ -78,7 +79,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(renderer.highlightText(LONG, "plaintext")).toBe(LONG);
     expect([renderer.isColoringOff(LONG, "plaintext"), workers.length]).toEqual([false, 0]); // Why: A .txt file has the language plaintext, which has no colors to wait for.
     highlight.mockClear();
-    const rendering = renderer.render(fileOf(), () => true, LONG);
+    const rendering = shownBy((onShown) => renderer.render(fileOf(), () => true, LONG, onShown));
     await vi.advanceTimersByTimeAsync(1);
     expect(highlight).not.toHaveBeenCalled();
     expect(workers).toHaveLength(1);
@@ -98,7 +99,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(recolored.map((m) => m.language)).toEqual(["javascript"]);
     const direct = document.createElement("div");
     const here = new SourceFileRenderer(CONFIG, direct, new HljsColorizer(), true, showToast);
-    await here.render(fileOf(), () => true, HUGE);
+    await here.render(fileOf(), () => true, HUGE, () => {});
     expect(preview.innerHTML).toBe(direct.innerHTML);
     expect(workers[0].isEnded).toBe(true);
     expect(toasts()).toEqual([]);
@@ -114,7 +115,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
       const renderer = new SourceFileRenderer(CONFIG, preview, null, true, showToast, load, background.task);
       const startedAt = performance.now();
       let shownAt = -1;
-      void renderer.render(fileOf(), () => true, text).then(() => (shownAt = performance.now()));
+      void renderer.render(fileOf(), () => true, text, () => {}).then(() => (shownAt = performance.now()));
       await vi.advanceTimersByTimeAsync(C.highlightWaitMs * 2);
       renderer.destroy();
       return [Math.round(shownAt - startedAt), background.workers.length];
@@ -179,7 +180,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     const ofDocument = '<div class="md-block"><div id="codeViewBody"><b>of</b> the document</div></div>';
     const late = () => new Promise<CodeColorizerPort>(() => {});
     const renderer = new SourceFileRenderer(CONFIG, preview, null, true, showToast, late, fakeBackground("waits").task);
-    const rendering = renderer.render(fileOf(), () => true, SHORT);
+    const rendering = renderer.render(fileOf(), () => true, SHORT, () => {});
     await vi.advanceTimersByTimeAsync(C.highlightWaitMs);
     await rendering;
     preview.insertAdjacentHTML("afterbegin", ofDocument);
@@ -200,7 +201,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     const handle = { getFile: async () => fileOf() } as unknown as FileSystemFileHandle;
     const editor = '<div id="codeEditBody">typed</div>';
     const opened = new SourceFileRenderer(CONFIG, preview, null, true, showToast, load, fakeBackground("waits").task);
-    const rendering = opened.render(fileOf(), () => true, SHORT);
+    const rendering = shownBy((onShown) => opened.render(fileOf(), () => true, SHORT, onShown));
     await vi.advanceTimersByTimeAsync(1);
     preview.innerHTML = editor;
     arrive(new HljsColorizer());
@@ -208,7 +209,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(preview.innerHTML).toBe(editor);
 
     const reloaded = new SourceFileRenderer(CONFIG, preview, null, true, showToast, load, fakeBackground("waits").task);
-    const reloading = reloaded.reload(handle, () => true, async () => SHORT);
+    const reloading = shownBy((onShown) => reloaded.reload(handle, () => true, async () => SHORT, onShown));
     await vi.advanceTimersByTimeAsync(1);
     arrive(new HljsColorizer());
     await expect(reloading).resolves.toBeNull();
@@ -222,7 +223,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
       let arrive!: (library: CodeColorizerPort) => void;
       const load = () => new Promise<CodeColorizerPort>((resolve) => (arrive = resolve));
       const renderer = new SourceFileRenderer(CONFIG, preview, null, true, showToast, load);
-      const rendering = renderer.render(fileOf("a.js"), () => true, SHORT);
+      const rendering = shownBy((onShown) => renderer.render(fileOf("a.js"), () => true, SHORT, onShown));
       await vi.advanceTimersByTimeAsync(1);
       const lineCount = SHORT.split("\n").length;
       renderer.takeSavedFile(saved(name));
@@ -233,7 +234,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
 
     it("AT-SFR-33b should open it under the new name when the colors of a long text come", async () => {
       const { renderer, workers } = setup();
-      const rendering = renderer.render(fileOf("a.js"), () => true, LONG);
+      const rendering = shownBy((onShown) => renderer.render(fileOf("a.js"), () => true, LONG, onShown));
       await vi.advanceTimersByTimeAsync(1);
       renderer.takeSavedFile(saved("b.js"));
       workers[0].send({ kind: "started" });
@@ -254,7 +255,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     it("AT-SFR-33d should tell the new name when highlight.js comes after the view", async () => {
       const renderer = new SourceFileRenderer(CONFIG, preview, null, true, showToast, () => new Promise(() => {}));
       renderer.setColoringListener({ viewRecolored: (m) => recolored.push(m), editorColorsChanged() {} });
-      const rendering = renderer.render(fileOf("a.js"), () => true, SHORT);
+      const rendering = renderer.render(fileOf("a.js"), () => true, SHORT, () => {});
       await vi.advanceTimersByTimeAsync(C.highlightWaitMs);
       await rendering;
       renderer.takeSavedFile(saved("b.js"));
@@ -285,7 +286,7 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
   it("AT-SFR-20 (3) should show nothing for a document that is not current any more after the wait", async () => {
     const { renderer } = setup();
     let current = true;
-    const rendering = renderer.render(fileOf(), () => current, LONG);
+    const rendering = shownBy((onShown) => renderer.render(fileOf(), () => current, LONG, onShown));
     await vi.advanceTimersByTimeAsync(1);
     current = false;
     renderer.stopColoring();
@@ -294,9 +295,42 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(preview.innerHTML).toBe("");
   });
 
+  describe("AT-SFR-36 (INV-81 (3), INV-127 (1)) who is told of the drawing (onShown) hears of it once, right when the view stands, and never when another document came during a wait", () => {
+    const WAITS = ["highlight.js", "the colors"];
+    const WAYS = ["render", "reload"] as const;
+
+    /** Summary: The function shall draw a long text one way, let the other document come after the given number of waits, and return the lines that stood on screen at each call of onShown. */
+    async function toldLines(way: (typeof WAYS)[number], waitsBefore: number) {
+      let arrive!: (library: CodeColorizerPort) => void;
+      const background = fakeBackground("waits", new HljsColorizer());
+      const renderer = new SourceFileRenderer(CONFIG, preview, null, true, showToast, () => new Promise((resolve) => (arrive = resolve)), background.task);
+      const told: number[] = [];
+      let isCurrent = true;
+      const onShown = () => void told.push(preview.querySelectorAll(".code-line").length);
+      const handle = { getFile: async () => fileOf() } as unknown as FileSystemFileHandle;
+      const drawing = way === "render" ? renderer.render(fileOf(), () => isCurrent, LONG, onShown) : renderer.reload(handle, () => isCurrent, async () => LONG, onShown);
+      await vi.advanceTimersByTimeAsync(1);
+      if (waitsBefore === 0) isCurrent = false;
+      arrive(new HljsColorizer());
+      await vi.advanceTimersByTimeAsync(1);
+      if (waitsBefore === 1) isCurrent = false;
+      await vi.advanceTimersByTimeAsync(C.colorWaitMs);
+      expect(await drawing).toBeUndefined();
+      return told;
+    }
+
+    it.each(WAYS.flatMap((way) => WAITS.map((name, waitsBefore) => ({ way, name, waitsBefore }))))("AT-SFR-36a should tell nothing and draw nothing when another document comes while $way waits for $name", async ({ way, waitsBefore }) => {
+      expect([await toldLines(way, waitsBefore), preview.innerHTML]).toEqual([[], ""]);
+    });
+
+    it.each(WAYS)("AT-SFR-36b should tell once, with the lines on screen, when %s ends in the same document", async (way) => {
+      expect(await toldLines(way, WAITS.length)).toEqual([LONG.split("\n").length]);
+    });
+  });
+
   it("AT-SFR-21 (3) should keep a theme pressed while the colors are awaited", async () => {
     const { renderer } = setup();
-    const rendering = renderer.render(fileOf(), () => true, LONG);
+    const rendering = renderer.render(fileOf(), () => true, LONG, () => {});
     await vi.advanceTimersByTimeAsync(1);
     document.body.classList.remove("dark");
     await vi.advanceTimersByTimeAsync(C.colorWaitMs);
@@ -308,17 +342,17 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     const { renderer, workers } = setup();
     const next = code(C.backgroundColorChars + 1, "later");
     const handle = { getFile: async () => fileOf() } as unknown as FileSystemFileHandle;
-    const first = renderer.render(fileOf(), () => true, LONG);
+    const first = renderer.render(fileOf(), () => true, LONG, () => {});
     await vi.advanceTimersByTimeAsync(C.colorWaitMs);
     await first;
-    const reloading = renderer.reload(handle, () => true, async () => next);
+    const reloading = shownBy((onShown) => renderer.reload(handle, () => true, async () => next, onShown));
     await vi.advanceTimersByTimeAsync(1);
     expect(workers.map((w) => w.isEnded)).toEqual([true, false]);
     await finish(workers);
     expect((await reloading)?.language).toBe("javascript");
     expect(preview.textContent).toContain("later");
 
-    const dropped = renderer.reload(handle, () => true, async () => LONG);
+    const dropped = shownBy((onShown) => renderer.reload(handle, () => true, async () => LONG, onShown));
     await vi.advanceTimersByTimeAsync(1);
     preview.innerHTML = '<div id="codeEditBody"></div>';
     await vi.advanceTimersByTimeAsync(C.colorWaitMs);

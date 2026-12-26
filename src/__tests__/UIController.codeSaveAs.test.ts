@@ -25,6 +25,7 @@ import { deferred, fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess } from "./helpers/fakeFs.ts";
+import { rendersBy } from "./helpers/codeViewShown.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 
 type OpenAnswer = Awaited<ReturnType<CodeFileDialog["askOpen"]>>;
@@ -175,7 +176,7 @@ describe("AT-UI-153 a code file saved as .md opens again in the turn of its docu
 
   it("AT-UI-153g (INV-81 (3-l)) should keep the Markdown view when the code view of the same file gives its answer only then", async () => {
     const drawing = deferred<CodeViewMeta>();
-    app.sourceFileRenderer.render.mockImplementationOnce(() => drawing.promise);
+    app.sourceFileRenderer.render.mockImplementationOnce(rendersBy(() => drawing.promise));
     await drop("a.js", "let a = 1;\n");
     await saveAs("b.md");
     drawing.resolve({ fileName: "a.js", fileSize: 11, lineCount: 2, language: "javascript", updatedAtStr: "" });
@@ -192,7 +193,7 @@ describe("AT-UI-154 a code document that the user worked on stays when its first
   beforeEach(async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const drawing = deferred<never>();
-    app.sourceFileRenderer.render.mockImplementationOnce(() => drawing.promise);
+    app.sourceFileRenderer.render.mockImplementationOnce(rendersBy(() => drawing.promise));
     await drop("a.js", OPENED);
     failDrawing = async () => {
       drawing.reject(new Error("mistake in the program"));

@@ -25,6 +25,7 @@ import { setupApp, dropEvent, settle, BASE_TITLE } from "./helpers/appStack.ts";
 import { fakeFileAccess, fakeFileHandle, deferred, domError } from "./helpers/fakeFs.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
+import { reloadsBy } from "./helpers/codeViewShown.ts";
 import type { Mocked } from "vitest";
 import CodeDocument from "../js/classes/CodeDocument.ts";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
@@ -134,10 +135,10 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\n" });
     const handle = fakeFileHandle({ name: "a.txt", content: [sjis(`${A}\n`)] });
     await drop(sjis(`${A}\n`), "a.txt", handle);
-    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, _isCurrent, readText) => {
       if ((await readText(new File([sjis(`${A}${A}\n`)], "a.txt", { lastModified: 3000 }))) === null) return null;
       return { fileName: "a.txt", fileSize: 5, lineCount: 2, language: "plaintext", updatedAtStr: "y" };
-    });
+    }));
     app.codeEdit.updateText("typed\n");
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     await app.ui.reloadDocument();
@@ -152,10 +153,10 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
   it("AT-UI-139 (INV-89 (6)) should change nothing at Reload when the user closes the open dialog, and say nothing", async () => {
     await start();
     await drop("a\n", "a.txt", fakeFileHandle({ name: "a.txt" }));
-    app.sourceFileRenderer.reload.mockImplementation(async (_handle, _isCurrent, readText) => {
+    app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, _isCurrent, readText) => {
       if ((await readText(new File([sjis(`${A}\n`)], "a.txt", { lastModified: 3000 }))) === null) return null;
       return { fileName: "a.txt", fileSize: 5, lineCount: 2, language: "plaintext", updatedAtStr: "y" };
-    });
+    }));
     app.codeEdit.updateText("typed\n");
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     vi.mocked(showToast).mockClear();

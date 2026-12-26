@@ -66,7 +66,7 @@ function createDrawing() {
     holdPlace: vi.fn(() => ({ follow: vi.fn(), stop: vi.fn() })),
   };
   const sourceFileRenderer = {
-    render: vi.fn().mockResolvedValue({ fileName: "a.py" }),
+    render: vi.fn().mockResolvedValue(undefined),
     reload: vi.fn(),
     destroy: vi.fn(),
   };
@@ -95,7 +95,7 @@ function observedState(drawing: DrawingSide): string {
 async function fire(drawing: DrawingSide, event: string, done: string[] = []): Promise<void> {
   if (event === "markdownLoadRequested") await drawing.viewKind.loadMarkdown("# a", "light");
   else if (event === "emptyDocumentRequested") await drawing.viewKind.startEmptyDocument();
-  else if (event === "codeViewRequested") await drawing.viewKind.renderCodeView(new File(["x = 1\n"], "a.py"), "x = 1\n");
+  else if (event === "codeViewRequested") await drawing.viewKind.renderCodeView(new File(["x = 1\n"], "a.py"), "x = 1\n", () => {});
   else if (event === "viewClearRequested") drawing.viewKind.clear();
   else drawing.viewKind.takeInput(event as ViewInputName, {}, (action) => done.push(action));
 }

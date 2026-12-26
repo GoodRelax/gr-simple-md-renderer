@@ -23,9 +23,9 @@ type NewDocuments = { body?: NewDocument | null; opened?: OpenedDocument | null;
  * Spec: 5.14.11.
  * Summary: The type shall hold one way of changing the document: prepare makes all that can fail and changes nothing, leave lets go of the old editors, show draws the new document, and tell tells the user that the document before was kept.
  */
-export type DocumentChangeStages<Shown> = {
+export type DocumentChangeStages = {
   name: string;
-  prepare: () => { next: NewDocuments; show: () => Promise<Shown> };
+  prepare: () => { next: NewDocuments; show: () => Promise<void> };
   leave: readonly (() => void)[];
   tell?: () => void;
 };
@@ -47,16 +47,16 @@ export default class DocumentChange {
    * Summary: The method shall change the document in three stages, the same for every way: make all that can fail, take it in one step, and then let go of the old editors and show the new document, each also after a step that threw.
    * Summary: When something throws in the first stage, the method shall keep the document before, with its screen, and tell the user.
    * Why: The second stage calls nothing that can throw, so the text and the file it is saved to always change together.
-   * @returns what show() gave, or null when the document before was kept
+   * @returns settles as show() does, or at once when the document before was kept
    * @purity non-pure
    */
-  changeDocument<Shown>({ name, prepare, leave, tell }: DocumentChangeStages<Shown>): Promise<Shown | null> {
+  changeDocument({ name, prepare, leave, tell }: DocumentChangeStages): Promise<void> {
     let ready: ReturnType<typeof prepare>;
     try {
       ready = prepare();
     } catch (error) {
       this.noteDocumentFailure(name, error, tell);
-      return Promise.resolve(null);
+      return Promise.resolve();
     }
     const { next, show } = ready;
     this._takeDocument(next);

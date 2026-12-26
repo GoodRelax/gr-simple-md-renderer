@@ -93,7 +93,7 @@ function setup() {
     }),
   };
   const sourceFileRenderer = {
-    render: vi.fn().mockResolvedValue({ fileName: "a.py" }),
+    render: vi.fn().mockResolvedValue(undefined),
     reload: vi.fn(),
     destroy: vi.fn(),
   };
@@ -476,7 +476,7 @@ describe("EditMarkdownBody (INV-47, INV-48, spec 5.14.3)", () => {
   it("AT-ORC-16 should drop the queued partial render on switching to the code view, with no Markdown full render", async () => {
     const t = await loaded();
     t.drawing.editing.commitBlock(t.idOf("B"), "B2");
-    const p = t.drawing.viewKind.renderCodeView(new File(["x"], "a.py"), "x");
+    const p = t.drawing.viewKind.renderCodeView(new File(["x"], "a.py"), "x", () => {});
     await p;
     await flush();
     expect(t.markdownRenderer.replaceBlocks).not.toHaveBeenCalled();
@@ -493,7 +493,7 @@ describe("EditMarkdownBody (INV-47, INV-48, spec 5.14.3)", () => {
     await t.drawing.viewKind.loadMarkdown("C\n\nD\n", "light");
     const second = t.ids();
     expect(Math.min(...second)).toBeGreaterThan(first);
-    await t.drawing.viewKind.renderCodeView(new File(["x"], "a.py"), "x");
+    await t.drawing.viewKind.renderCodeView(new File(["x"], "a.py"), "x", () => {});
     await t.drawing.viewKind.loadMarkdown("E\n", "light");
     expect(Math.min(...t.ids())).toBeGreaterThan(Math.max(...second));
   });

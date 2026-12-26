@@ -6,6 +6,7 @@ import type { Mock } from "vitest";
 import { drawingSideOf } from "./helpers/uiMocks.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
+import type { CodeViewShown } from "../js/renderingPorts.ts";
 
 describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
@@ -57,7 +58,7 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
       isCodeViewActive: vi.fn().mockReturnValue(false),
       isInitialState: vi.fn().mockReturnValue(false),
       reRender: vi.fn().mockResolvedValue(undefined),
-      reloadCodeView: vi.fn().mockResolvedValue(mockMetadata),
+      reloadCodeView: vi.fn(async (_handle, _readText, _canReplace, onShown: CodeViewShown) => onShown(mockMetadata)),
       readMarkdownFile: vi.fn().mockResolvedValue(null),
       renderAll: vi.fn().mockResolvedValue(undefined),
       loadMarkdown: vi.fn().mockResolvedValue(undefined),

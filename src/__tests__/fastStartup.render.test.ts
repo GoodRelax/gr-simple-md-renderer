@@ -32,6 +32,7 @@ import { LIBRARY_NAMES } from "../js/libraryNames.ts";
 import { fakeBoot, arriveData } from "./helpers/fakeBoot.ts";
 import { drawingOf } from "./helpers/fakeDrawer.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
+import { shownBy } from "./helpers/codeViewShown.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { CodeColorizerPort, DiagramDrawer, PlantUmlEncoderPort } from "../js/libraryPorts.ts";
@@ -556,7 +557,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     const load = deferred<CodeColorizerPort | null>();
     const r = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => load.promise);
     const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
-    const rendering = r.render(file, () => true, "const a = 1;\n");
+    const rendering = shownBy((onShown) => r.render(file, () => true, "const a = 1;\n", onShown));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(preview.innerHTML).toBe("");
     load.resolve(new HljsColorizer());
@@ -572,7 +573,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
       const recolored: CodeViewMeta[] = [];
       sourceFileRenderer.setColoringListener({ viewRecolored: (m) => recolored.push(m), editorColorsChanged() {} });
       const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
-      const rendering = drawing.viewKind.renderCodeView(file, "const a = 1;\n");
+      const rendering = shownBy((onShown) => drawing.viewKind.renderCodeView(file, "const a = 1;\n", onShown));
       await vi.advanceTimersByTimeAsync(CONFIG.codeView.highlightWaitMs);
       const meta = await rendering as CodeViewMeta;
       expect(meta.language).toBe("plaintext");
@@ -591,7 +592,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
   it("AT-FAST-55 should keep shown, when highlight.js comes, a Markdown document opened while the code view waits for it (M1)", async () => {
     const { preview, libraries, drawing } = stack();
     const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
-    const coding = drawing.viewKind.renderCodeView(file, "const a = 1;\n");
+    const coding = shownBy((onShown) => drawing.viewKind.renderCodeView(file, "const a = 1;\n", onShown));
     await drawing.viewKind.loadMarkdown("# Markdown B\n", "light");
     libraries.arrive("hljs");
     await expect(coding).resolves.toBeNull();
@@ -633,7 +634,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
         await mermaidRenderer.render("light");
         const code = document.createElement("div");
         preview.append(code);
-        const drawing = sourceFileRenderer.render(new File(["const a = 1;\n"], "a.js", { lastModified: 0 }), () => true, "const a = 1;\n");
+        const drawing = sourceFileRenderer.render(new File(["const a = 1;\n"], "a.js", { lastModified: 0 }), () => true, "const a = 1;\n", () => {});
         await vi.advanceTimersByTimeAsync(CONFIG.codeView.highlightWaitMs);
         await drawing;
       };
@@ -658,9 +659,9 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
       const r = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => load.promise);
       const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
       expect(r.isWaitingForHljs()).toBe(false);
-      const first = r.render(file, () => false, "const a = 1;\n"); // Why: Another document was opened meanwhile.
+      const first = shownBy((onShown) => r.render(file, () => false, "const a = 1;\n", onShown)); // Why: Another document was opened meanwhile.
       await vi.advanceTimersByTimeAsync(1000);
-      const second = r.render(file, () => true, "const a = 1;\n");
+      const second = shownBy((onShown) => r.render(file, () => true, "const a = 1;\n", onShown));
       expect(r.isWaitingForHljs()).toBe(true);
       await vi.advanceTimersByTimeAsync(CONFIG.codeView.highlightWaitMs - 1000);
       await expect(first).resolves.toBeNull(); // Why: The first wait is over, with nothing shown.
@@ -679,7 +680,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const preview = document.createElement("div");
     const r = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => Promise.reject(new Error("no")));
-    await r.render(new File(["const a = 1;\n"], "a.js", { lastModified: 0 }), () => true, "const a = 1;\n");
+    await r.render(new File(["const a = 1;\n"], "a.js", { lastModified: 0 }), () => true, "const a = 1;\n", () => {});
     expect(preview.textContent).toContain("const a = 1;");
     expect(preview.querySelector(".hljs-keyword")).toBeNull();
   });

@@ -156,8 +156,8 @@
         "ja": "SourceFileRenderer"
       },
       "definition": {
-        "en": "A JS class that renders the code body of the Code View: syntax highlighting and line numbers. It returns a CodeViewMeta. UIController manages the UI chrome (header, status bar, key hint).",
-        "ja": "JS クラス。コードビューのコード本体レンダリングを担当: シンタックスハイライト、行番号。CodeViewMeta を返す。UI chrome (ヘッダー、ステータスバー、キーヒント) は UIController が管理する。"
+        "en": "A JS class that renders the code body of the Code View: syntax highlighting and line numbers. It tells what it shows with a CodeViewMeta. UIController manages the UI chrome (header, status bar, key hint).",
+        "ja": "JS クラス。コードビューのコード本体レンダリングを担当: シンタックスハイライト、行番号。表示した物のファイル情報を CodeViewMeta で知らせる。UI chrome (ヘッダー、ステータスバー、キーヒント) は UIController が管理する。"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },

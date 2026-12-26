@@ -257,7 +257,7 @@ export default class DocumentOpening {
    * @param opening - the number that the opening got when it began; not given: it began now
    * @purity non-pure
    */
-  _open<Shown>(stages: DocumentChangeStages<Shown>, opening = ++this._lastOpening): Promise<Shown | null> {
+  _open(stages: DocumentChangeStages, opening = ++this._lastOpening): Promise<void> {
     /** @purity non-pure */
     const prepare = () => {
       const made = stages.prepare();
@@ -441,9 +441,13 @@ export default class DocumentOpening {
       const isViewOfLater = this._lastReadReload > opening.number; // Why: A later Reload can have drawn its text a moment before its document comes, and it shows the old text itself when it stops.
       if (isStillOpen() && !isViewOfLater) this.parts.codeEdit.showDocumentText(); // Why: The editor left the view empty, or the new text is in it already.
     };
-    let metadata;
+    let metadata = null as CodeViewMeta | null; // Summary: The variable shall hold what the view told when it had drawn the text read, and null while it drew nothing.
+    /** @purity non-pure */
+    const keepShown = (drawn: CodeViewMeta) => {
+      metadata = drawn;
+    };
     try {
-      metadata = await this.parts.drawing.viewKind.reloadCodeView(fileHandle, readText, () => !opening.isReplaced && canReplace());
+      await this.parts.drawing.viewKind.reloadCodeView(fileHandle, readText, () => !opening.isReplaced && canReplace(), keepShown);
     } catch (error) {
       if (text !== null) showOldText();
       // Summary: A refusal shall get the alert of a drop, and any other error the toast that the file could not be read (N4).
@@ -642,15 +646,20 @@ export default class DocumentOpening {
   async _showDroppedCode(file: File, place: CodeFilePlace, opened: CodeDocument, theme: "light" | "dark" | null, opening: number) {
     const name = "the opening of a code file";
     const { text } = opened;
+    let metadata = null as CodeViewMeta | null; // Summary: The variable shall hold what the view told when it had drawn the text, and null while it drew nothing.
+    /** @purity non-pure */
+    const keepShown = (drawn: CodeViewMeta) => {
+      metadata = drawn;
+    };
     /** @purity non-pure */
     const tell = () => alert(CONFIG.fileDrop.messages.readError);
     /** @purity non-pure */
     const show = () => {
-      let drawing: Promise<CodeViewMeta | null> = Promise.resolve(null);
+      let drawing = Promise.resolve();
       /** @purity non-pure */
       const draw = () => {
         try {
-          drawing = this.parts.drawing.viewKind.renderCodeView(file, text);
+          drawing = this.parts.drawing.viewKind.renderCodeView(file, text, keepShown);
         } catch (error) {
           drawing = Promise.reject(error);
         }
@@ -671,9 +680,8 @@ export default class DocumentOpening {
     });
     /** @purity semi-pure-mutable */
     const isStillThere = () => opening === this._shownOpening && this.parts.codeEdit.hasDocument(); // Why: The file opened again as Markdown has the same number.
-    let metadata: CodeViewMeta | null;
     try {
-      metadata = await this._open({
+      await this._open({
         name,
         prepare,
         leave: [() => this.parts.blockEdit.dispatch("viewSwitchedToCode"), () => this.parts.codeEdit.letEditorGo()],

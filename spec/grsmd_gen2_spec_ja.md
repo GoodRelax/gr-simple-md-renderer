@@ -84,7 +84,7 @@
 | Markdownプレビュー | Markdown の表示モード。.mdファイルまたは利用者がペーストしたMarkdownテキストをmarked.js経由でHTMLとしてレンダリングする。 |
 | 初期状態 | ページを開いた直後か、Clear の後の状態。プレビューに何も描画していない。上部入力欄 (`#editor`) に文字があってもよい (ペーストで自動に描くのは、入力欄が空のときだけ。INV-08)。コードの値は `unrendered` で、「プレビューにまだ何も描いていない」を指す。11-c の状態 `browsingWithUnrenderedEditor` と `editModeIdleWithUnrenderedEditor` の「`#editor` に未描画の文字がある」とは別である。 |
 | fileHandle | FileSystemFileHandle インスタンス（Chrome/Edge 86+）。ドロップの事象 (CON-01) か、保存のダイアログ (`showSaveFilePicker`。SC-24、INV-79) から取る。再ドロップなしの Reload と上書き保存に使う。メモリだけに持つ (CON-13)。 |
-| SourceFileRenderer | JS クラス。コードビューのコード本体レンダリングを担当: シンタックスハイライト、行番号。CodeViewMeta を返す。UI chrome (ヘッダー、ステータスバー、キーヒント) は UIController が管理する。 |
+| SourceFileRenderer | JS クラス。コードビューのコード本体レンダリングを担当: シンタックスハイライト、行番号。表示した物のファイル情報を CodeViewMeta で知らせる。UI chrome (ヘッダー、ステータスバー、キーヒント) は UIController が管理する。 |
 | CodeViewMeta | SourceFileRenderer が返すデータ転送オブジェクト (DTO)。型は `renderingPorts.ts` が持つ。fileName, fileSize, lineCount, language, updatedAtStr を含む。updatedAtStr は file.lastModified を formatDateTime() で整形した文字列。 |
 | setViewMode | ViewModeChrome のメソッド。ビュー状態に応じた UI chrome (body クラス、#fileInfo、#editor 状態) を一元管理する。 |
 | showKeyHint | ViewModeChrome のメソッド。#keyHint 要素にショートカットヒントを表示し、一定時間後にフェードアウトする。 |
@@ -1668,8 +1668,8 @@ classDiagram
         -_colorizer : CodeColorizerPort
         -_fileName : string
         -_lastScrollTop : number
-        +render(file, isCurrent, text) : Promise~CodeViewMeta~
-        +reload(isCurrent, readText) : Promise~CodeViewMeta~
+        +render(file, isCurrent, text, onShown) : Promise
+        +reload(fileHandle, isCurrent, readText, onShown) : Promise
         +showText(text) : void
         +takeSavedFile(file) : void
         +currentMeta() : CodeViewMeta
@@ -1788,8 +1788,8 @@ classDiagram
 
     class CodeDrawingPort {
         <<port>>
-        +render(file, isCurrent, text) Promise
-        +reload(isCurrent, readText) Promise
+        +render(file, isCurrent, text, onShown) Promise
+        +reload(fileHandle, isCurrent, readText, onShown) Promise
         +showText(text) void
         +currentMeta() CodeViewMeta
         +destroy() void
@@ -1910,8 +1910,8 @@ classDiagram
         +isInitialState() : boolean
         +isCodeViewActive() : boolean
         +loadMarkdown(text, theme, options) : Promise
-        +renderCodeView(file, text) : Promise~CodeViewMeta~
-        +reloadCodeView(fileHandle, readText, canReplace) : Promise~CodeViewMeta~
+        +renderCodeView(file, text, onShown) : Promise
+        +reloadCodeView(fileHandle, readText, canReplace, onShown) : Promise
         +createCodeViewCheck() : Function
         +clear() : void
     }
@@ -2306,7 +2306,7 @@ classDiagram
     LibraryLoader ..|> LibraryPort : implements
     LibraryLoader --> LibraryHost : tells the drawing side (11-g)
     LibraryLoader --> LibrarySourcePort : reads arrivals (boot.ts implements it)
-    SwitchViewKind ..> CodeViewMeta : returns
+    SwitchViewKind ..> CodeViewMeta : passes on who is told of it
     SourceFileRenderer ..> CodeViewMeta : creates
     MarkdownRenderer --> ExternalImageGate : owns
     MarkdownBlockModel ..> MarkdownTextOps : uses
@@ -3177,7 +3177,7 @@ classDiagram
 | `MarkdownRenderer` | `+lex(src)` (`MarkdownBody` がモデルを作るときの lexer。ブロックの字句解析だけを行い、インラインの解析はしない。ブロックの境界と参照リンクの定義は全体の解析と同じ。各ブロックの HTML は `blockHtml` がそのブロックを全体で解析して作る) / `+lexInline(src, links)` / `+lexFull(src)` / `+walkTokens(tokens, fn)` (同じ marked の設定。INV-67 / INV-71) / `+documentHtml(markdownText)` / `+blockHtml(raw, links)` (どちらも `{html, error}` を返し、DOM に書かない) / `+findBlockIdAt(node) number\|null` / `+getBlockElement(blockId) HTMLElement\|null` / `+getEmptyBlockElement() HTMLElement\|null` (ブロックの特定は、レンダラーが作った外枠の参照だけで行う。INV-29) / `+isStale(blockId) boolean` (編集中で差し替えなかった外枠が古い描画のままか。INV-47) / `+inlineHtml(cellRaw, links) string` (表のセル用。逃がした縦棒を `\|` に戻す前処理の後、同じ marked の設定 (KaTeX を含む) のインラインの字句解析と `Parser.parseInline`、同じ私的な DOMPurify とフック。DOM に書かない。INV-62) / `+uncleanedInlineHtml(cellRaw, links) string \| null` (同じ HTML の掃除の前の形。読めなければ null。セルの開き方の比較だけが、inert な `<template>` の中で読む。INV-62 (8-a)) / `+getTableElement(blockId) HTMLTableElement\|null` (種類が `table` のブロックの外枠の直下の、描画が作った `table`) / `+isTableTab(node) boolean` (描画が作った表のつまみか。参照で判定。INV-29 (b)) / `+getBlockElements() ReadonlyArray<HTMLElement>` (画面のブロックの外枠を順に。空のブロックとすき間の編集欄は含まない。凍結した配列を、描画で順が変わるまで (または別のビューがプレビューを書き換えるまで) 同じものとして返す。INV-73、レビューの M3) / `+placeGapEditor(element, afterBlockId, nextBlockId)` / `+removeGapEditor()` (すき間の編集欄の外枠を置く・外す。置いている間、部分描画は `afterBlockId` のブロックの後ろ (`null` なら先頭) に置き続ける。INV-73) / `+applyImageGate(root)` (書き換えた範囲への ExternalImageGate。INV-47 の例外) / `+markWrittenInPlace(block, links)` (保持中の外枠をその原文で書いたことを記録する。その原文と参照リンクの定義が変わらない間、部分描画はその外枠を今の描画とみなし、そのブロックの HTML を作らない。原文が変われば、変わったブロックとして描く) / `+cachedBlockHtml(block, links) string` (キャッシュを通した `blockHtml`)。種類が `table` のブロックの外枠には、右上に表のつまみ (`span.grsmd-table-tab`、文字 `Markdown`、`title` は `messages.edit.tableSourceTab`) を作り、参照を保持する。外枠の印: 不可視のブロックは `.md-block-hidden` と `data-hidden-kind` (`link` / `html`) と `title` (`messages.edit.hiddenLinkDefinition` / `hiddenHtml`)。空の文書は ID を持たない `.md-block.md-block-empty`。編集中は `.md-block-editing` |
 | `PlantUMLRenderer` | `+askConsent()` / `+createPendingElement(code, theme)` (`.plantuml-pending`: `messages.edit.plantumlPending` の文と `plantumlRenderButton` のボタン)。[Render] の確認で Cancel を選んだ場合は、プレースホルダを残す (もう一度押せる) |
 | `LibraryLoader` (INV-81) | `+workerLibraryText()` は、highlight.js のデータの塊の文字を返す (動かした後も持つ。Worker に渡すため。INV-129)。コンストラクタ `(boot, doc, {idle, adapters})` (`adapters` は、ライブラリの名 → 動いたライブラリを受けて、ページが使う物を返す関数。main.ts は mermaid に `MermaidDrawer` を作る関数を渡す。5.28) (`boot` は `window.__grsmdBoot`。`doc.readyState` が `loading` でなければ、作るときに `parsingEnded` を送る)。11-g の 2 つの表 `libraryStateMachine` / `pageStartupStateMachine` を持ち、状態は `_currentLibraryStateByName` (ライブラリごとに 1 つの値) と `_currentPageStartupState` だけ。`+connect(host)` (`LibraryHost`。`RedrawWithLibraries`。main.ts が `coreStarted` の前に呼ぶ) / `+dispatch(name, event, input)` (ライブラリの表) / `+dispatchPage(event, input)` (ページの表) / `+currentPageStartupState` (読み取りだけ。`receiving` / `loading` / `answering` / `settled`) / `+isSettled()` (settled のときだけ真) / `+peek(name)` (ready のライブラリ、または null) / `+isArrived(name)` (arrived か ready) / `+isFailed(name)` (failed) / `+get(name)` (`libraryRequested` を送り、ready で解決・failed で reject する Promise。いつも同じもの) / `+libraryState(name)` (`notArrived` / `arrived` / `ready` / `failed`。読み取りだけ)。`dispatch` / `dispatchPage` は `Promise<boolean>` を返す (呼び出し側の描画の段の中で描き直したら真)。モジュールは、ほかに表と状態の名前を出す: `libraryStateMachine` / `pageStartupStateMachine` (11-g の表のデータ)、`PAGE_STARTUP_STATES` (表の列の順の状態の名前。ライブラリの状態の名前 `LIBRARY_STATES` は `libraryStates.ts`)、`initialLibraryState(boot, name)` (はじめの状態。`@purity semi-pure-immutable`)。手が空いた時に 1 つずつ動かすのは、表の `requestIdleTurn` / `idleTurnGranted` (前の `preloadWhenIdle` と `loadIfArrived` は 11-g の表に置き換えた)。名前は `mermaid`・`hljs`・`katex`・`plantuml` (`libraryNames.ts` の `LIBRARY_NAMES`。ビルドも同じものを使う)。データの塊は、受け口 (`boot.ts` の `installBoot`) が届いた知らせ `arrive(name, data)` で受け取った参照だけを使う |
-| 遅れて読むライブラリを使うレンダラー (INV-81) | `+useLibrary(name, library)` は `MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer` の 4 つが持つ (`RedrawWithLibraries` が 4 つすべてに渡す)。`MarkdownRenderer` / `MermaidRenderer` と `SourceFileRenderer` は、問い合わせ `+missingLibraries()` (描画に要ったのに無かったライブラリの名前。前に忘れた時より後の分) と、コマンド `+forgetMissingLibraries()` (その名前を忘れる) を持つ。描画の Use Case は、名前を聞き、忘れさせてから、`libraryRequested` を送る。11-g のガード `isShownWithout` は、レンダラーが自分で作った印を読む問い合わせ (`@purity semi-pure-mutable`。状態を持たない) から求める: `MarkdownRenderer.+hasPendingMath()` (待ちの数式を含む HTML がプレビュー・キャッシュ・その場で書いたブロックに残っている)、`MarkdownRenderer.+hasPendingHighlight()` (highlight.js の前に色なしで描いたコードがプレビューにある)、`MermaidRenderer.+hasLoadingBoxes()` (自分が作った `.mermaid-loading` の枠がある)、`SourceFileRenderer.+isWaitingForHljs()` (コードビューが highlight.js を待っている、または色なしで出している。迷う場合は真)。`MarkdownRenderer` のコンストラクタの 6 番目は `math` (`lazyMath.ts` の戻り値)。`PlantUMLRenderer(preview, encoder)` は、エンコーダーを待たない (確認と送信は 4 つのライブラリが決まってからなので、エンコーダーは ready か failed。11-g)。それまでの図は `hold` の「Loading diagram...」の枠 (`.plantuml-loading`) にし、4 つが決まった後に `runWaiting` が 1 回だけ扱う。前の `loadEncoder` と `render` の `"repeat"` は無くした (AQ7)。`SourceFileRenderer(config, previewEl, colorizer, fileHandleSupported, tellUser, loadColorizer, background)` は highlight.js を上限つきで待ち、`render(file, handle, isCurrent)` / `reload(isCurrent)` は、`isCurrent()` が偽なら何も出さずに null を返す。`+recolor()` は、色なしで出したコードに色を付け直し、描いた時だけ、聞き手 (`setColoringListener`) に `viewRecolored(metadata)` で知らせる。main.ts が、この知らせを `UIController.onCodeViewRecolored(metadata)` へつなぎ、UIController が上の欄 (`#fileInfo`) を書き直す。ドロップとペーストの決まり (ほかの入力欄か、文書を始めるペーストか、ハンドルの求め方) は `earlyInput.ts` の 1 か所にあり、受け口と UIController が使う。`createDrawingSide` の 9 番目の引数は `libraries` (`LibraryLoader`。null なら、レンダラーがライブラリを持っていて、ページは始めから settled とみなす) |
+| 遅れて読むライブラリを使うレンダラー (INV-81) | `+useLibrary(name, library)` は `MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer` の 4 つが持つ (`RedrawWithLibraries` が 4 つすべてに渡す)。`MarkdownRenderer` / `MermaidRenderer` と `SourceFileRenderer` は、問い合わせ `+missingLibraries()` (描画に要ったのに無かったライブラリの名前。前に忘れた時より後の分) と、コマンド `+forgetMissingLibraries()` (その名前を忘れる) を持つ。描画の Use Case は、名前を聞き、忘れさせてから、`libraryRequested` を送る。11-g のガード `isShownWithout` は、レンダラーが自分で作った印を読む問い合わせ (`@purity semi-pure-mutable`。状態を持たない) から求める: `MarkdownRenderer.+hasPendingMath()` (待ちの数式を含む HTML がプレビュー・キャッシュ・その場で書いたブロックに残っている)、`MarkdownRenderer.+hasPendingHighlight()` (highlight.js の前に色なしで描いたコードがプレビューにある)、`MermaidRenderer.+hasLoadingBoxes()` (自分が作った `.mermaid-loading` の枠がある)、`SourceFileRenderer.+isWaitingForHljs()` (コードビューが highlight.js を待っている、または色なしで出している。迷う場合は真)。`MarkdownRenderer` のコンストラクタの 6 番目は `math` (`lazyMath.ts` の戻り値)。`PlantUMLRenderer(preview, encoder)` は、エンコーダーを待たない (確認と送信は 4 つのライブラリが決まってからなので、エンコーダーは ready か failed。11-g)。それまでの図は `hold` の「Loading diagram...」の枠 (`.plantuml-loading`) にし、4 つが決まった後に `runWaiting` が 1 回だけ扱う。前の `loadEncoder` と `render` の `"repeat"` は無くした (AQ7)。`SourceFileRenderer(config, previewEl, colorizer, fileHandleSupported, tellUser, loadColorizer, background)` は highlight.js を上限つきで待ち、`render(file, isCurrent, text, onShown)` / `reload(fileHandle, isCurrent, readText, onShown)` は、`isCurrent()` が偽なら何も出さず、`onShown` も呼ばない。`+recolor()` は、色なしで出したコードに色を付け直し、描いた時だけ、聞き手 (`setColoringListener`) に `viewRecolored(metadata)` で知らせる。main.ts が、この知らせを `UIController.onCodeViewRecolored(metadata)` へつなぎ、UIController が上の欄 (`#fileInfo`) を書き直す。ドロップとペーストの決まり (ほかの入力欄か、文書を始めるペーストか、ハンドルの求め方) は `earlyInput.ts` の 1 か所にあり、受け口と UIController が使う。`createDrawingSide` の 9 番目の引数は `libraries` (`LibraryLoader`。null なら、レンダラーがライブラリを持っていて、ページは始めから settled とみなす) |
 | `MermaidRenderer` / `PlantUMLRenderer` | `render(theme, root)` の `root` は `Element` または `Element[]` (省略時は preview 全体)。要素の収集は `utils.queryAllIn(roots, selector)`。Mermaid は変換したコンテナだけを `MermaidDrawer.draw` に渡す |
 | `BlockEditController` | コンストラクタ `(preview, drawing, blockLocator, scrollMemento, host, createOverlay, createGaps, createRanges)`。`createGaps(gapHost)` は INV-73 のすき間を扱うもの (既定は `BlockGapInsert`。`gapHost` は `{onGapChosen(target), isSuppressed(), turn}`、`isSuppressed` はブロックの範囲がある間は真)、`createRanges(rangeHost)` は INV-74 のブロックの範囲を扱うもの (既定は `BlockRangeSelection`)。`readSelectedBlockRange()` (`@purity semi-pure-mutable`。今の選択が作るブロックの範囲 `{kind: "blockRange", firstId, lastId}`。無ければ `null`。読むだけで表示を変えない。`KeyboardShortcuts` のキーと `BlockClipboard` の `copy` の事象が使う。INV-74)。`blockLocator` は MarkdownRenderer、`host` は `BlockEditHost`、`createOverlay(textarea, options)` は INV-70 の層を作る (既定は `InvisibleCharOverlay`)。`canFormatSelection()` (5.15.5) / `formatSelection(op)` (INV-66 / 67。編集欄の文字列の変更で、確定しない。セルが開いていればセルの選択に対して `TableCellEditor` が行う)。`editGeneration` (編集欄を開く・閉じる・内容が変わるたびに進む番号。INV-69) / `linkPasteTarget()` (INV-69 のボタンの待つ間の対象: 編集欄ならブロック ID、セルなら表のブロック ID と (r, c)、選択の開始と終了、編集の世代。何も開いていなければ `null`) / `canPasteLink()` / `canRemoveLink()` (5.15.5) / `pasteLink(url, label)` / `removeLink()` (INV-69。編集欄の文字列の変更で、確定しない。セルが開いていれば `TableCellEditor` が行う)。`canInsertInlineMath()` (5.15.5。セル・大きなブロックでは偽) / `insertInlineMath(math)` (INV-52 の行内の数式。編集欄の文字列の変更で、確定しない)。編集欄の `paste` で INV-69 の Ctrl+V の方式を判定する (5.14.15)。表のセルの編集は、このクラスが持つ `TableCellEditor` が行い、このクラスの 11-c が動かす。`cellState()` (`{row, col, columns, alignment, kind}`。5.15.5) / `isCellElement(node)` (開いているセルの内側か。INV-59 (c))。11-c の遷移表を `blockEditStateMachine` (出来事 → 状態 → `{to, actions, guard}`) として持ち、出来事の入口は `dispatch(event, target)` 1 つとする。`dispatch` は何も返さない。空の文書と挿入したブロックは、描画の後に 11-k の表 `renderWaitStateMachine` が起こす出来事で開く (それまでの状態は editModeIdle。INV-31、INV-52)。`take(event, target, press)` は、5.11 の入力を受け取れるか 11-c の表で見て、受け取れば行い、真を返す。`takeOneKey(press)` は、1 文字のキーを 11-k の `oneKeyPressed` として受ける (ブロックが開くのを待つ間は、受け取って何もしない。INV-52、オーナーの裁定 D5)。`isHugeBlock()` は、開いている編集欄が `CONFIG.edit.invisibleMarkMaxChars` を超える大きなブロックか (書式とリンクのボタンを確かめずに有効にし、押したときに入らなければトーストで知らせる。5.15.5)。`isEditing()` は編集欄またはセルが開いているかどうかを返す。`hasUncommittedChange()` はセルの変更を含む (11-e)。`isEditorElement(node)` は開いている編集欄の textarea かどうか (参照で判定。INV-59 (b))。`doubleClickTarget(event)` は INV-57 の対象 (11-c。マウスのダブルクリックと、ペンのダブルタップの `dblclick` を受ける。タッチのダブルタップは扱わない (AQ3)。ペンはマウスと同じ (オーナーへの問 2-8 の答えを待つ)) |
 | `BlockEditHost` (UIController が実装するポート) | `showPalette(failed)` / `hidePalette(failed)` はパレットの出し入れを列に入れ、読んでいる位置を保つ (`failed` は、できなかった時に動く)。`isPaletteNode(node)` はパレットと全部のポップオーバーを参照で判定する。`renderFromEditor()` は INV-45 の全体描画とトーストを行う。`onEditorInput()` は編集欄・セルの `input` で、`onEditStateChanged()` は編集欄・セルの開閉で呼ばれる (未保存の印とパレットのボタンを更新する)。`onCommitFailed()` は、ブロックかセルの確定が例外を投げ、文が編集欄に残った時に呼ばれる (INV-134 (4) のトースト。保存の準備中は出さない)。`showToast(message)` は 11-c の表のトースト (`tableNotCellEditable` / `tableEditEnded`)。`isApple` は INV-14 の判定式の主の修飾キーが Cmd か (UIController の値。帯の tooltip にも使う)。`turn` は画面のイベントの列 (3.3)。`writeClipboardNow(text, copyEvent)` (`boolean`。`copyEvent` は、ブラウザが始めたコピーの `copy` の事象) と `writeClipboardAsync(text)` (`Promise<boolean>`) は INV-74 (4) の書き込みの 2 つの口 (前者は処理の中の `copy` の事象、後者は `navigator.clipboard.writeText`。どちらもトーストは出さない) |
@@ -3197,8 +3197,8 @@ classDiagram
 | `SaveTrace` (Adapter。2026-11-01) | 保存のログ (INV-109)。コンストラクタ `(context, env)`: `context` = `{hasPickerId, hasStartIn, type, names}` (`hasPickerId`・`hasStartIn` は真偽か、保存のダイアログを使わない上書きの `null`。`names` はログから除く名前)、`env` = `SaveTrace.environment()` (`{now, log, userAgent, buildDate}`。`now` は `performance.now`、`log` は `console.info`、`buildDate` は `buildDateOf(document)`)。時計の起点はコンストラクタの時。`addName(name)` (選んだファイルの名前を除く名前に足す)、`ok(step)`、`fail(step, error)`、`permission(state)` (`granted` は ok、ほかは `fail state=<状態>`) が 1 行を `env.log` に渡す。行を作るか出す間の例外は捨てる (INV-109 (6))。`silentTrace()` は何も書かないトレースを返す。モジュール関数 (`@purity pure` か `semi-pure-mutable`): `browserOf(userAgent)` (`saveTraceText.ts`)、`buildDateOf(document)`、`fileTypeOf(typesOrName)` (`saveTraceText.ts`)、`cleanMessage(message, names)` (`saveTraceText.ts`) (名前を `<name>` に換え、`\`・`/`・`~` が残れば `<hidden>`。INV-109 (3)(4)) |
 | `ModalController` (2026-10-29) | `setupModal(modal, closeTriggers, onHide?)`: `onHide` は、開いていたモーダルが閉じるたびに (ボタン・Esc・外の押下のどれでも)、フォーカスを戻した後に呼ぶ (INV-89 のダイアログが、閉じ方によらず答えるため) |
 | `ModalController` (2026-10-30) | 開いているモーダルの積み重ね (`openModals`)。`show` で積み、`hide` で外す。キーは一番上のモーダルだけが受ける (5.11。詳しい使い方の窓がヘルプの上に開くため)。Tab の対象に `details > summary` を含める (ヘルプの折りたたんだライセンス。HT-1。2026-10-31) |
-| `SourceFileRenderer` (2026-10-29、SC-27) | `render(file, isCurrent, text)` (読んだ文字を受ける。自分では読まない) / `reload(fileHandle, isCurrent, readText)` (`fileHandle` は、コードの文書の保存先。自分では持たない。INV-89 (6) のとおりに読む関数を受ける。`readText` は、読んで確かめた後に呼び手の問い (INV-21) を行い、null を返せば何も描かずに null を返す) / `showText(text)` (同じファイルの別の文字を同じ所に描く。名前・大きさ・日時は保ち、行数は従う) / `takeSavedFile(file)` (保存の後: 書いたファイルの名前を取る。描き直さない。色を待つ間なら、待ちの後の描画も新しい名前と言語に従う。INV-90 (7-g)) / `currentMeta()` (今のファイルのファイル情報。`showText`・`takeSavedFile` は何も返さず、呼ぶ側は、すぐ後にこの問い合わせを読む。描けなかった文書を残す時にも使う。INV-21 (16-m)) / `highlightText(text, language)` (編集欄の色。highlight.js の HTML、無ければ null。INV-86) / モジュール関数 `languageOfFileName(fileName)` (EXT_TO_HLJS の言語か null)。highlight.js が遅れて届いたときの色付け (INV-81 (3)) は `#codeViewBody` があるときだけ |
-| `SwitchViewKind` (2026-10-29、SC-27) | `renderCodeView(file, text)` / `reloadCodeView(fileHandle, readText, canReplace)` / `createCodeViewCheck()` (今のコードビューがまだ見えているかを答える関数を返す。Reload は、読んだ後、尋ねる前に見る。INV-21)。編集した文字と保存したファイルは、`UIController` が `SourceFileRenderer.showText`・`takeSavedFile` に直に渡す。ファイル情報に出す値は、`UIController` と `DocumentOpening` が `SourceFileRenderer.currentMeta` から直に読む |
+| `SourceFileRenderer` (2026-10-29、SC-27) | `render(file, isCurrent, text, onShown)` (読んだ文字を受ける。自分では読まない。`onShown(metadata)` は、描いたその場で 1 度だけ呼ぶ (待つ間に利用者が編集を始めていれば、`render` は編集欄を残し、描かずに呼ぶ)。待つ間に別の文書が来れば呼ばない。`render` と `reload` は何も返さない (型 `CodeViewShown`)) / `reload(fileHandle, isCurrent, readText, onShown)` (`fileHandle` は、コードの文書の保存先。自分では持たない。INV-89 (6) のとおりに読む関数を受ける。`readText` は、読んで確かめた後に呼び手の問い (INV-21) を行い、null を返せば何も描かず、`onShown` も呼ばない) / `showText(text)` (同じファイルの別の文字を同じ所に描く。名前・大きさ・日時は保ち、行数は従う) / `takeSavedFile(file)` (保存の後: 書いたファイルの名前を取る。描き直さない。色を待つ間なら、待ちの後の描画も新しい名前と言語に従う。INV-90 (7-g)) / `currentMeta()` (今のファイルのファイル情報。`showText`・`takeSavedFile` は何も返さず、呼ぶ側は、すぐ後にこの問い合わせを読む。描けなかった文書を残す時にも使う。INV-21 (16-m)) / `highlightText(text, language)` (編集欄の色。highlight.js の HTML、無ければ null。INV-86) / モジュール関数 `languageOfFileName(fileName)` (EXT_TO_HLJS の言語か null)。highlight.js が遅れて届いたときの色付け (INV-81 (3)) は `#codeViewBody` があるときだけ |
+| `SwitchViewKind` (2026-10-29、SC-27) | `renderCodeView(file, text, onShown)` / `reloadCodeView(fileHandle, readText, canReplace, onShown)` (`onShown` は、描き手へそのまま渡す。`DocumentOpening` は、受けたファイル情報を覚え、完了を待った後に見る。覚えた物が無ければ、何も描かなかったと分かる) / `createCodeViewCheck()` (今のコードビューがまだ見えているかを答える関数を返す。Reload は、読んだ後、尋ねる前に見る。INV-21)。編集した文字と保存したファイルは、`UIController` が `SourceFileRenderer.showText`・`takeSavedFile` に直に渡す。ファイル情報に出す値は、`UIController` と `DocumentOpening` が `SourceFileRenderer.currentMeta` から直に読む |
 | `CodeDocument` (Entity、不変の値。2026-10-29) | `fromDecoded({fileName, lastModified, text, encoding, hasBom, lineEndingMode, fileBytes, diskBytes})` (静的。文字を LF にして文字と基準に入れる。`keep` なら元の行と改行を持つ。`diskBytes` は読んだファイルのバイト列で、INV-111 の基準。無ければ null) / `isDirty()` / `withText(text)` / `withSaveEncoding(choice)` (`"original"`) / `withReloaded({text, isLossy, lineEndingMode}, lastModified, hasBom, fileBytes, diskBytes)` (文字コードは保つ。`fileRereading.ts` の `readCodeAsBefore` の答えを受ける。INV-89 (6)) / `withSaved(text, fileName, lastModified, encoding, fileBytes, diskBytes)` (大きさは書いたバイト数 (NE-32)。`diskBytes` は書いたバイト列で、次の比べの基準 (INV-111)。別の文字コードで書いたらその文字コードにし、BOM なし、覚えた答えを消す。`keep` は書いた文字を新しい元にする) / `toBytes(text, encoding)` → `{bytes, unencodableLines}` (`@purity semi-pure-immutable`: 逆引きの表をモジュールに持つ)。ほかは `@purity pure`。モジュール関数 `singleLineEnding(counts)` (1 種類の改行。無ければ LF)。fileHandle とブラウザの型は持たない (AT-STA の Entity の検査の対象) |
 | `CodeEditHistory` (2026-10-29) | コンストラクタ `({limit = 30, pauseMs = 1000, now})` (`now` は時計で、無ければ投げる。CodeEditController が `CONFIG.edit.undoMaxSteps` と `CONFIG.codeEdit.undoPauseMs` と単調時計 `performance.now` を渡す。経過時間を壁時計で測らない。2026-12-17、RVF-56)。`reset(text, selStart, selEnd)` / `recordTyping(...)` / `recordOperation(...)` / `noteCaretMove()` / `canUndo()` / `canRedo()` (`@purity semi-pure-mutable`) / `undo()` / `redo()` (→ `{text, selStart, selEnd}` か null)。閉じた手順は差分 `{at, removed, inserted}` だけを持つ (共通の前と後ろを除く。線形)。開いている打つ手順は、その前の文字を持ち、閉じるときに差分にする。上限は手順が閉じるときに当てる。DOM と CONFIG を使わない (INV-88) |
 | `textEncoding.ts` (2026-10-29) | `TEXT_ENCODINGS` / `detectBom(bytes)` / `decodeFileBytes(bytes)` → `{text, encoding, hasBom, valid}` / `decodeStrict(bytes, encoding)` (読めなければ null) / `decodeAs(bytes, encoding)` / `readAs(bytes, encoding)` → `{text, isLossy}` (`isLossy` は、読めないバイトがあった印。INV-89 (11)) / `textBeforeUnreadable(bytes, encoding)` (初めの読めないバイトより前の文字) / `loneSurrogateLines(text)` (対の無いサロゲートのある行。1 から) / `buildReverseTable(encoding)` (試験も使う) / `countLineEndings(text)` → `{crlf, lf, cr}` / `hasMixedLineEndings(counts)` / `lineEndingsOf(text)` / `majorityLineEnding(counts)` (最も多い改行。同数なら LF、CRLF、CR の順で選ぶ。`detectLineEnding`・`singleLineEnding`・`applyLineEndings` が使う) / `applyLineEndings(lfText, mode, original)`。どれも `@purity pure`。5.19.2・5.19.3 |
@@ -3396,7 +3396,7 @@ classDiagram
 | `textWidth.ts` | Entity | 文字列の表示の幅を数える | `unpackRanges`・`codePointWidth`・`displayWidth` | INV-61 |
 | `uiTexts.ts` | Entity | 画面の文を持つ (生成物。5.2.1) | `UI_TEXTS` | CON-18, 5.2.1 |
 | `urlEnds.ts` | Entity | URL の両端の、ブラウザが読まない文字を除く | `trimUrlWhitespace` | INV-19, INV-110 |
-| `renderingPorts.ts` | Use Case | 描画の use case のポートの型を持つ (型だけ) | `DrawnBlock`・`OpaqueLibrary`・`Theme`・`PlantUmlMode`・`KeptForRender`・`MarkdownLexers`・`MarkdownDrawingPort`・`MermaidDrawingPort`・`PlantUmlDrawingPort`・`CodeViewMeta`・`CodeDrawingPort`・`ShownPlace`・`PlaceHold`・`ScrollPort`・`LinePlace`・`ViewPort`・`PlantUmlStepInput`・`LibraryPort`・`LibraryHost` | SC-01, 5.16.7 |
+| `renderingPorts.ts` | Use Case | 描画の use case のポートの型を持つ (型だけ) | `DrawnBlock`・`OpaqueLibrary`・`Theme`・`PlantUmlMode`・`KeptForRender`・`MarkdownLexers`・`MarkdownDrawingPort`・`MermaidDrawingPort`・`PlantUmlDrawingPort`・`CodeViewMeta`・`CodeViewShown`・`CodeDrawingPort`・`ShownPlace`・`PlaceHold`・`ScrollPort`・`LinePlace`・`ViewPort`・`PlantUmlStepInput`・`LibraryPort`・`LibraryHost` | SC-01, 5.16.7 |
 | `savingPorts.ts` | Use Case | 保存の use case のポートと値の型を持つ (型だけ) | `EditMessages`・`OverwriteConfirmPort`・`SavePickerType`・`FileAccessPort`・`DiskBase`・`DiskTarget`・`SaveAccess`・`OwnFileAccess`・`PickedFileAccess`・`OfferedFile`・`FileContent`・`WriteRequest`・`FileToWrite`・`WrittenFile`・`WriteOutcome`・`DownloadOffer` | SC-24, 5.16.7 |
 | `backgroundTasks.ts` | Adapter | Worker の中で、色付け・検索・置換を行う | `runTask`・`ColorTask`・`FindTask`・`ReplaceTask`・`WorkerTask`・`ColorResult`・`ReplaceResult`・`ResultOf`・`WorkerMessage` | INV-127, INV-128 |
 | `documentAnchors.ts` | Adapter | `#` のリンクの行き先の要素を探す | `textWithTex`・`findAnchor`・`openDetailsAround` | INV-126 |
@@ -4546,24 +4546,25 @@ sequenceDiagram
     DocumentOpening->>BlockEditController : dispatch("viewSwitchedToCode") (11-c)
     DocumentOpening->>CodeEditController : letEditorGo() (11-h), noteFile()
     DocumentOpening->>DocumentOpening : editor.value = "" (RTC2-07)
-    DocumentOpening->>SwitchViewKind : renderCodeView(file, document.text)
+    DocumentOpening->>SwitchViewKind : renderCodeView(file, document.text, onShown)
     SwitchViewKind->>SwitchViewKind : _dispatchView("codeViewRequested") (11-i), _clearDocument()
     SwitchViewKind->>ChangeTheme : requestTheme("dark") (11-m)
-    SwitchViewKind->>SourceFileRenderer : render(file, isCurrent, text)
+    SwitchViewKind->>SourceFileRenderer : render(file, isCurrent, text, onShown)
     SourceFileRenderer->>SourceFileRenderer : the decoded text given (INV-89)
     SourceFileRenderer->>LibraryLoader : Wait for highlight.js (at most codeView.highlightWaitMs, 3000 ms)
     alt another document opened meanwhile (isCurrent() is false)
-        SourceFileRenderer-->>SwitchViewKind : null (nothing shown)
+        Note over SourceFileRenderer : nothing shown, onShown is not called
     else
         SourceFileRenderer->>SourceFileRenderer : _buildCodeBody(text, file) (CodeColorizerPort.color, or plain without highlight.js)
         SourceFileRenderer->>SourceFileRenderer : Inject into preview
-        SourceFileRenderer-->>SwitchViewKind : CodeViewMeta
+        SourceFileRenderer->>DocumentOpening : onShown(CodeViewMeta), which it keeps
     end
+    SourceFileRenderer-->>SwitchViewKind : done
     SwitchViewKind->>SwitchViewKind : _requestCodeViewLibraries() (shown plain: recolor() when highlight.js arrives)
-    SwitchViewKind-->>DocumentOpening : CodeViewMeta or null
+    SwitchViewKind-->>DocumentOpening : done
     alt the file could not be read
         DocumentOpening->>User : alert, back to the initial state
-    else CodeViewMeta
+    else onShown was called
         DocumentOpening->>DocumentOpening : setViewMode("code", metadata), showKeyHint("code")
         DocumentOpening->>User : hidden characters: toast once (INV-101), marks in the code view (5.21)
     end
@@ -4583,11 +4584,11 @@ sequenceDiagram
     UIController->>SwitchViewKind : takeInput("reloadRequested") (11-i)
     SwitchViewKind->>UIController : reloadCodeFile (the code view)
     UIController->>DocumentOpening : reloadCodeFile()
-    DocumentOpening->>SwitchViewKind : reloadCodeView(codeEdit.fileHandle, readText, canReplace)
-    SwitchViewKind->>SourceFileRenderer : reload(fileHandle, isCurrent, readText)
+    DocumentOpening->>SwitchViewKind : reloadCodeView(codeEdit.fileHandle, readText, canReplace, onShown)
+    SwitchViewKind->>SourceFileRenderer : reload(fileHandle, isCurrent, readText, onShown)
     alt fileHandle is null
         SourceFileRenderer->>SourceFileRenderer : tellUser(reloadNoFileMsg if the browser gives handles, else reloadUnavailableMsg)
-        SourceFileRenderer-->>SwitchViewKind : null
+        Note over SourceFileRenderer : nothing shown, onShown is not called
     else fileHandle exists
         SourceFileRenderer->>DocumentOpening : fileHandle.getFile(), readText(file)
         Note over DocumentOpening : readText (INV-21 order of a drop): (2) the checks of a drop (INV-18 (8): name, size limit), decode in the opened encoding (INV-89 (6)), U+0000, (3) refuse while saving, (4) ask when unsaved, then stopEditing (reloadStarted)
@@ -4598,19 +4599,20 @@ sequenceDiagram
         end
         SourceFileRenderer->>SourceFileRenderer : Save scrollTop
         SourceFileRenderer->>SourceFileRenderer : Wait for highlight.js (as for a drop)
-        Note over SourceFileRenderer : isCurrent() asks canReplace() too: null when a save started or finished meanwhile (INV-21 (14-d))
+        Note over SourceFileRenderer : isCurrent() asks canReplace() too: nothing is drawn, and onShown is not called, when a save started or finished meanwhile (INV-21 (14-d))
         SourceFileRenderer->>SourceFileRenderer : _buildCodeBody(text, file)
         SourceFileRenderer->>SourceFileRenderer : Restore scrollTop
-        SourceFileRenderer-->>SwitchViewKind : CodeViewMeta (null when no longer current)
+        SourceFileRenderer->>DocumentOpening : onShown(CodeViewMeta), which it keeps
     end
-    SwitchViewKind-->>DocumentOpening : CodeViewMeta or null
+    SourceFileRenderer-->>SwitchViewKind : done
+    SwitchViewKind-->>DocumentOpening : done
     alt refused by the checks (INV-18 (8))
         DocumentOpening->>User : Alert (fileDrop.messages, as for a drop). Nothing changes
     else the file could not be read
         DocumentOpening->>User : Toast (messages.edit.reloadFailed)
     else a save started or finished meanwhile (INV-21 (14-d))
         DocumentOpening->>User : The text of the document again, toast (savingInProgress or reloadCanceled)
-    else CodeViewMeta
+    else onShown was called
         DocumentOpening->>DocumentOpening : setViewMode("code", metadata)
         DocumentOpening->>User : hidden characters: toast once (INV-101)
     end
@@ -5230,7 +5232,7 @@ Feature: コードビューリロード
     And ドロップと同じ確かめ (名前で種類の表、大きさの上限、U+0000) を通る (INV-18 (8))
     And GRSMD はコンテンツを今のテーマのまま再ハイライトする
     And GRSMD はスクロール位置を保持する
-    And CodeViewMeta が返され、UIController が #fileInfo を更新する
+    And GRSMD は #fileInfo を、読み直したファイルのファイル情報に更新する
 
   Scenario: fileHandleが無いときのリロード
     Given コードビューがアクティブだがfileHandleがnullである
@@ -8141,20 +8143,21 @@ class SourceFileRenderer {
 
   /**
    * @param {Function} isCurrent - () => false when another document was opened meanwhile
-   * @returns {Promise<CodeViewMeta|null>} null when it is no longer current
+   * @param {Function} onShown - told the CodeViewMeta when the view is drawn; not called when it is no longer current
    */
-  async render(file, isCurrent, text) { // text: read already (INV-89)
+  async render(file, isCurrent, text, onShown) { // text: read already (INV-89)
     await this._waitForHljs(); // at most CONFIG.codeView.highlightWaitMs
-    if (!isCurrent()) return null;
+    if (!isCurrent()) return;
     this._fileName = file.name;
     this._lastScrollTop = 0;
-    return this._show(text, file);
+    this._show(text, file);
+    onShown(this._meta);
   }
 
   /**
-   * @returns {Promise<CodeViewMeta|null>} null if fileHandle is unavailable, or not current
+   * @param {Function} onShown - as for render; not called either when fileHandle is unavailable or readText answered null
    */
-  async reload(fileHandle, isCurrent, readText) {
+  async reload(fileHandle, isCurrent, readText, onShown) {
     if (!fileHandle) {
       // as the Markdown Reload: no file (handles supported) or the browser
       const codeView = this._cfg.codeView;
@@ -8162,17 +8165,17 @@ class SourceFileRenderer {
         this._isFileHandleSupported ? codeView.reloadNoFileMsg : codeView.reloadUnavailableMsg,
         codeView.toastDurationMs,
       );
-      return null;
+      return;
     }
     const file = await fileHandle.getFile();
     const text = await readText(file); // null: the caller stopped the reload (INV-21)
-    if (text === null) return null;
+    if (text === null) return;
     this._lastScrollTop = window.scrollY;
     await this._waitForHljs();
-    if (!isCurrent()) return null;
-    const metadata = this._show(text, file);
+    if (!isCurrent()) return;
+    this._show(text, file);
     window.scrollTo(0, this._lastScrollTop);
-    return metadata;
+    onShown(this._meta);
   }
 
   /** The code shown plain colored now, where the view is (INV-81 (3)); the listener hears of it. */
@@ -8180,9 +8183,9 @@ class SourceFileRenderer {
     if (!this._shown || !this._colorizer) return;
     const { text, file } = this._shown;
     const scrollTop = window.scrollY;
-    const metadata = this._show(text, file);
+    this._show(text, file);
     window.scrollTo(0, scrollTop);
-    this._listener?.viewRecolored(metadata);
+    this._listener?.viewRecolored(this._meta);
   }
 
   /** ["hljs"] when the code was shown plain since the last forgetMissingLibraries, else []. */
@@ -8217,7 +8220,7 @@ class SourceFileRenderer {
     const plain = !this._colorizer && this._loadColorizer !== null;
     this._shown = plain ? { text, file } : null;
     if (plain) this._isLibraryMissing = true;
-    return {
+    this._meta = {
       fileName: file.name,
       fileSize: file.size,
       lineCount,
@@ -8605,20 +8608,20 @@ async reRender(theme) {
   await this.renderAll();
 }
 
-async reloadCodeView(fileHandle, readText, canReplace) {
+async reloadCodeView(fileHandle, readText, canReplace, onShown) {
   const isCurrent = this.createCodeViewCheck();
   // canReplace: no save started or finished since (INV-21 (14-d))
-  const metadata = await this.sourceFileRenderer.reload(fileHandle, () => isCurrent() && canReplace(), readText);
+  // onShown: the renderer calls it with the CodeViewMeta when it has drawn, and never otherwise
+  await this.sourceFileRenderer.reload(fileHandle, () => isCurrent() && canReplace(), readText, onShown);
   this._requestCodeViewLibraries(); // highlight.js still missing: recolor when it comes (INV-81 (3))
-  return metadata;
 }
 
 // 11-i: _dispatchView moves the state to the next one, runs the actions of the
 // table in order and returns what the last drawing action returned
-async renderCodeView(file, text) {
+async renderCodeView(file, text, onShown) {
   // the actions of 11-i: clearDocument (_clearDocument), applyCodeTheme, renderCodeFile, settleCodeView;
-  // null when another document was opened meanwhile
-  return await this._dispatchView("codeViewRequested", { file, text });
+  // onShown is not called when another document was opened meanwhile
+  await this._dispatchView("codeViewRequested", { file, text, onShown });
 }
 
 async loadMarkdown(text, theme, { isReload = false } = {}) {
@@ -9762,9 +9765,9 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | **LSP**      | MermaidRendererとPlantUMLRendererは、互換性のある `render(theme, root)` を持つ (共通の親クラスは、中身が無いので 2026-12-22 に消した)。                                                                                                                                                                                                    |
 | **ISP**      | 描き手ごとに 1 つのポートを置く。ポートは、描く側の部品が呼ぶメソッドだけを持つ。部品は、要るメソッドだけを `Pick` で受け取る。画面の部品だけが使うメソッド (例: `MarkdownRenderer.inlineHtml`) は、ポートに無い。 |
 | **DIP**      | 描く側の部品は、`renderingPorts.ts` の型だけに依存し、具象の描き手を import しない。保存の use case は、`FileAccessPort` と `OverwriteConfirmPort` に依存する。UIController は、具象の描き手に直接依存しない。main.ts が、実装と `CONFIG` をコンストラクタで渡す。 |
-| **SLAP**     | 各メソッドは単一の抽象レベルで動作する。`render()` は `_buildCodeBody()` に委譲し CodeViewMeta を返す。`setViewMode()` はモードごとのUI設定に委譲する。                                                                                                                                      |
+| **SLAP**     | 各メソッドは単一の抽象レベルで動作する。`render()` は `_buildCodeBody()` に委譲する。`setViewMode()` はモードごとのUI設定に委譲する。                                                                                                                                      |
 | **LOD**      | UIController は、描く側の部品のパブリックメソッド (`reRender()`、`loadMarkdown()`、`reloadCodeView()`、`renderCodeView()`、`clear()`、`getBody()`、`holdReadingPosition()` など) のみを呼び出す。内部のSourceFileRendererへの直接アクセスは禁止。委譲深度は1レベル。 **(その場編集。2026-10-10 追記)** BlockEditController は編集欄の要素を外へ渡さず、`getSelectionRange()` / `applyTextEdit()` で値だけを受け渡す |
-| **CQS**      | `isInitialState()` / `isCodeViewActive()` は純粋なクエリ（副作用なし）。`render()` / `reload()` はコマンド + CodeViewMeta 返却（CQS の実用的例外: レンダリング副作用とメタデータ返却を分離すると呼び出し側が複雑化するため）。`destroy()` / `setViewMode()` は純粋なコマンド。 **(その場編集。2026-10-10 追記)** `isBodyChanged()` / `toFileText()` / `diffBlocks()` / `toBody()` は副作用の無いクエリ。`isEditing()` / `hasUncommittedChange()` / `canUndo()` は副作用は無いが可変の状態を読むクエリ (純粋ではない) |
+| **CQS**      | `isInitialState()` / `isCodeViewActive()` は純粋なクエリ（副作用なし）。コードビューの `render()` / `reload()` / `showText()` / `takeSavedFile()` / `recolor()` は何も返さないコマンドで、描いた物のファイル情報は `onShown`・`viewRecolored` の知らせか、クエリ `currentMeta()` が渡す (2026-12-26、台帳の RVF-49)。`destroy()` / `setViewMode()` は純粋なコマンド。 **(その場編集。2026-10-10 追記)** `isBodyChanged()` / `toFileText()` / `diffBlocks()` / `toBody()` は副作用の無いクエリ。`isEditing()` / `hasUncommittedChange()` / `canUndo()` は副作用は無いが可変の状態を読むクエリ (純粋ではない) |
 | **POLA**     | `L` = ライト、`D` = ダーク — 両ビューで一貫。`C` = 常にクリア。`N` = 常に新規タブ。Ctrl+C = ブラウザネイティブコピー（修飾キーガードにより bare key ショートカットと衝突しない）。`setViewMode()` で全ビュー切替を統一API化。リロードはGRSMD がファイルを読み込んでいる場合のみ発火。 **(その場編集。2026-10-10 追記)** パレットのボタンは「押して離した」ときだけ動き、ずらすと移動になる。Esc は常に「閉じる」(ブロック編集欄・セルは反映して閉じる。D1)。閲覧中 (編集モードでない) のプレビューの操作は従来どおり |
 | **PIE**      | 自己説明的な命名: SourceFileRenderer、SmoothScrollEngine、EXT_TO_HLJS、keyHintDurationMs。CONFIGのキーは自然な英語として読める。                                                                                                                                                                                    |
 | **CA**       | 依存の方向は内側へだけ向く: Framework → Adapter → Use Case → Entity。層は、3.1 の決め方で選ぶ。クラスとモジュールの層は、3.2 の要素の一覧とモジュールの一覧を正とする。4 つの描き手 (`MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer`) は、描画のポートを、ブラウザの画面と外のライブラリという方式で満たすので Adapter である (オーナーの裁定 JGQA 問 A 改、2026-11-07)。Use Case は、外側の部品をポートだけで知り、画面の要素の中身を見ない。`main.ts` が、ポートに実装を渡す。`CONFIG` は、全部の層が読む定数のデータである。import の循環は、型だけの物も入れて無い (試験 AT-STA-30)。`DocumentLocation` の fileHandle と、保存の use case が渡す `FileSystemFileHandle` は、中を見ない参照である。試験 AT-LAY が向きを見張る (5.16.7) |
@@ -11616,7 +11619,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | `_lookIn`・`_row` | `lookIn`・`rowOf` | 2026-12-26 | `Layout` のメソッドを関数にした (指摘の台帳の RVF-87) |
 | `MarkdownFileAccess` | `LocalFileAccess` | 2026-12-24 | クラスの名。Markdown だけでなく、コードのファイルも読み書きする (指摘の台帳の RVF-131) |
 | `RendererOrchestrator` | `MarkdownBody`・`RenderQueue`・`KeepReadingPlace`・`DrawDiagrams`・`RenderDocument`・`EditMarkdownBody`・`SwitchViewKind`・`RedrawWithLibraries`・`ChangeTheme` と、作ってつなぐ `drawingSide.ts` | 2026-12-26 | クラスを分けた (指摘の台帳の RVF-113) |
-| `ModelChangedPort` | `DrawingSideListener` | 2026-12-26 | 型の名。`TextChangeListener`・`DrawingListener`・`RecolorListener` を合わせた物 (指摘の台帳の RVF-113) |
+| `ModelChangedPort` | `DrawingSideListener` | 2026-12-26 | 型の名。`TextChangeListener`・`DrawingListener` を合わせた物 (指摘の台帳の RVF-113) |
 
 ### B.2 ID の頭文字の表 (2026-12-23 追記)
 

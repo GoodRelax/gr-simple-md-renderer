@@ -98,10 +98,17 @@ export interface CodeViewMeta {
   updatedAtStr: string;
 }
 
+/**
+ * Spec: INV-81 (3).
+ * Summary: The type shall be told what the code view shows, once, right when it has drawn, and never when nothing is shown (another document came during a wait, a reload that stopped, no file).
+ * Why: An editor that the user opened while render waited keeps its place, so render tells then without a drawing.
+ */
+export type CodeViewShown = (metadata: CodeViewMeta) => void;
+
 /** Summary: SourceFileRenderer shall implement the port. */
 export interface CodeDrawingPort {
-  render(file: File, isCurrent: () => boolean, text: string): Promise<CodeViewMeta | null>;
-  reload(fileHandle: FileSystemFileHandle | null, isCurrent: () => boolean, readText: (file: File) => Promise<string | null>): Promise<CodeViewMeta | null>;
+  render(file: File, isCurrent: () => boolean, text: string, onShown: CodeViewShown): Promise<void>;
+  reload(fileHandle: FileSystemFileHandle | null, isCurrent: () => boolean, readText: (file: File) => Promise<string | null>, onShown: CodeViewShown): Promise<void>;
   showText(text: string): void;
   takeSavedFile(file: File): void;
   currentMeta(): CodeViewMeta | null;
