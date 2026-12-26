@@ -15,7 +15,7 @@ export type ReloadTarget = { location: DocumentLocation; session: DocumentSessio
  * Summary: The class shall hold the session and the target of the Markdown document that is open now.
  * Why: It never touches the UI: the caller asks the questions of INV-21 itself.
  */
-export default class DocumentLifecycle {
+export default class HoldMarkdownDocument {
   declare fileAccess: FileAccessPort;
   declare _oneSave: RunOneSave;
   declare _defaultFileName: string;

@@ -2,12 +2,12 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { CONFIG } from "../js/config.ts";
 import { fakeFileAccess, fakeFileHandle, loadedMarkdown, deferred, domError } from "./helpers/fakeFs.ts";
 import { createSavingDocuments } from "./helpers/uiMocks.ts";
-import type DocumentLifecycle from "../js/classes/DocumentLifecycle.ts";
+import type HoldMarkdownDocument from "../js/classes/HoldMarkdownDocument.ts";
 import type DocumentSession from "../js/classes/DocumentSession.ts";
 import type RunOneSave from "../js/classes/RunOneSave.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
 import type LocalFileAccess from "../js/classes/LocalFileAccess.ts";
-import type { ReloadTarget } from "../js/classes/DocumentLifecycle.ts";
+import type { ReloadTarget } from "../js/classes/HoldMarkdownDocument.ts";
 import type { DiskTarget } from "../js/savingPorts.ts";
 
 // Spec: 5.14.11, 11-e, INV-54, INV-55.
@@ -32,7 +32,7 @@ function startWriting(oneSave: RunOneSave) {
 
 const loaded = (text: string, { bom = false, lastModified = 7000 } = {}) => loadedMarkdown(text, { hasBom: bom, lastModified });
 
-describe("AT-DLC DocumentLifecycle: the rows of 5.14.11", () => {
+describe("AT-DLC HoldMarkdownDocument: the rows of 5.14.11", () => {
   it("AT-DLC-01 should have no session and no target, be idle, and give the default name when new", () => {
     const { documents } = setup();
     expect(documents.session).toBeNull();
@@ -155,24 +155,24 @@ describe("AT-DLC Reload: reloadTarget / readFile / isStale (INV-21 Reload order:
   });
 
   it.each([
-    ["the document was rebuilt", (d: DocumentLifecycle) => d.takeDocument(d.documentOfPaste("# P\n"))],
-    ["the document was cleared", (d: DocumentLifecycle) => d.takeDocument(null)],
-    ["another file was dropped", (d: DocumentLifecycle) => d.takeDocument(d.documentOfFile(loadedMarkdown("# B\n", { lastModified: 1 }), "b.md", fakeFileHandle()))],
-    ["another Reload finished (same target, new id)", (d: DocumentLifecycle) => d.takeDocument(d.documentOfReload(loaded("# R\n")))],
+    ["the document was rebuilt", (d: HoldMarkdownDocument) => d.takeDocument(d.documentOfPaste("# P\n"))],
+    ["the document was cleared", (d: HoldMarkdownDocument) => d.takeDocument(null)],
+    ["another file was dropped", (d: HoldMarkdownDocument) => d.takeDocument(d.documentOfFile(loadedMarkdown("# B\n", { lastModified: 1 }), "b.md", fakeFileHandle()))],
+    ["another Reload finished (same target, new id)", (d: HoldMarkdownDocument) => d.takeDocument(d.documentOfReload(loaded("# R\n")))],
     [
       "a Save finished in the same file",
-      (d: DocumentLifecycle) => {
+      (d: HoldMarkdownDocument) => {
         const session = d.session as DocumentSession;
         d.takeDocument({ session: session.withSaved("# Y\n", 2, new Uint8Array()), location: d.location });
       },
     ],
     [
       "the save target changed (a Save as finished; white box: its state)",
-      (d: DocumentLifecycle) => {
+      (d: HoldMarkdownDocument) => {
         d.takeDocument({ session: d.session as DocumentSession, location: { fileName: "x.md" } as DocumentLocation });
       },
     ],
-  ] as [name: string, change: (d: DocumentLifecycle) => void][])("AT-DLC-10 should be stale when %s while the file was read", async (_name, change) => {
+  ] as [name: string, change: (d: HoldMarkdownDocument) => void][])("AT-DLC-10 should be stale when %s while the file was read", async (_name, change) => {
     const { access, documents } = setup();
     documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { lastModified: 1 }), "a.md", fakeFileHandle()));
     const gate = deferred<Awaited<ReturnType<LocalFileAccess["readFile"]>>>();

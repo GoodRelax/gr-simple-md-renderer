@@ -35,7 +35,7 @@ import type DocumentFind from "./DocumentFind.ts";
 import type SpellPanel from "./SpellPanel.ts";
 import type CodeCommandPalette from "./CodeCommandPalette.ts";
 import type DocumentIndex from "./DocumentIndex.ts";
-import type DocumentLifecycle from "./DocumentLifecycle.ts";
+import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type SaveMarkdownDocument from "./SaveMarkdownDocument.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
 import type { SpellDictionary } from "../spellCheck.ts";
@@ -82,7 +82,7 @@ interface SpellingService {
 /** Summary: main.ts shall compose these in-place editing parts for UIController. */
 interface UIServices {
   turn: EventTurn;
-  documents: DocumentLifecycle;
+  documents: HoldMarkdownDocument;
   saveMarkdownDocument: SaveMarkdownDocument;
   saveConflict: SaveConflictDialog;
   documentIndex?: DocumentIndex;
@@ -134,7 +134,7 @@ export default class UIController {
   declare saving: DocumentSaving;
   declare opening: DocumentOpening;
   declare keyboard: KeyboardShortcuts;
-  declare documents: DocumentLifecycle;
+  declare documents: HoldMarkdownDocument;
   declare documentIndex: DocumentIndex | null;
   declare _isApple: boolean;
   declare _grsmdUrl: string | null;
@@ -154,7 +154,7 @@ export default class UIController {
   /**
    * @param services - in-place editing parts (composed in main.ts):
    *   turn (the page's one queue of events),
-   *   documents (DocumentLifecycle), saveMarkdownDocument
+   *   documents (HoldMarkdownDocument), saveMarkdownDocument
    *   (SaveMarkdownDocument), createPalette(host) -> EditPalette,
    *   createBlockEdit(host) -> BlockEditController, isApple (Cmd is the
    *   primary shortcut modifier, INV-14), clipboard (what the Paste link

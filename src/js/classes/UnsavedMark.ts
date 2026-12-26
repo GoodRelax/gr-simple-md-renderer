@@ -2,7 +2,7 @@ import { CONFIG } from "../config.ts";
 import { nextFrame } from "../utils.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CodeEditController from "./CodeEditController.ts";
-import type DocumentLifecycle from "./DocumentLifecycle.ts";
+import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type EditPalette from "./EditPalette.ts";
 import type EventTurn from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
@@ -11,7 +11,7 @@ import type TopEditor from "./TopEditor.ts";
 /** Summary: The type shall hold what UIController hands to the unsaved mark. */
 type MarkedParts = {
   turn: EventTurn;
-  documents: DocumentLifecycle;
+  documents: HoldMarkdownDocument;
   orchestrator: RendererOrchestrator;
   blockEdit: BlockEditController;
   codeEdit: CodeEditController;

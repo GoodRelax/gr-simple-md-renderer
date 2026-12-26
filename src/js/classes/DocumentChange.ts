@@ -2,8 +2,8 @@ import { attemptEach } from "../attemptEach.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type { NewCodeDocument } from "./CodeEditController.ts";
-import type DocumentLifecycle from "./DocumentLifecycle.ts";
-import type { OpenedDocument } from "./DocumentLifecycle.ts";
+import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
+import type { OpenedDocument } from "./HoldMarkdownDocument.ts";
 import type EventTurn from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
 import type { NewDocument } from "./RendererOrchestrator.ts";
@@ -11,7 +11,7 @@ import type { NewDocument } from "./RendererOrchestrator.ts";
 /** Summary: The type shall hold what UIController hands to the change of the document. */
 type ChangeParts = {
   turn: EventTurn;
-  documents: DocumentLifecycle;
+  documents: HoldMarkdownDocument;
   orchestrator: RendererOrchestrator;
   codeEdit: CodeEditController;
 };

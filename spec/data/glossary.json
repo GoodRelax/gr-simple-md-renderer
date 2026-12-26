@@ -498,23 +498,35 @@
         "ja": "DocumentLocation"
       },
       "definition": {
-        "en": "A value (UseCase layer) for the save destination: the file name and the fileHandle (either may be missing). DocumentLifecycle holds the one current value (the single source of the save destination, INV-55).",
-        "ja": "値 (UseCase 層)。保存先を表す: ファイル名と fileHandle (どちらも無い場合がある)。DocumentLifecycle が現在の値を 1 つだけ持つ (保存先の唯一の正。INV-55)"
+        "en": "A value (UseCase layer) for the save destination: the file name and the fileHandle (either may be missing). HoldMarkdownDocument holds the one current value (the single source of the save destination, INV-55).",
+        "ja": "値 (UseCase 層)。保存先を表す: ファイル名と fileHandle (どちらも無い場合がある)。HoldMarkdownDocument が現在の値を 1 つだけ持つ (保存先の唯一の正。INV-55)"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
     {
-      "key": "documentLifecycle",
+      "key": "holdMarkdownDocument",
       "id": "TRM-34",
       "label": {
-        "en": "DocumentLifecycle",
-        "ja": "DocumentLifecycle"
+        "en": "HoldMarkdownDocument",
+        "ja": "HoldMarkdownDocument"
       },
       "definition": {
         "en": "A class (UseCase layer) that holds the Markdown document that is open now: the current DocumentSession and DocumentLocation. It numbers the document IDs, makes a new document by the table of 5.14.11, and reads the file for Reload. SaveMarkdownDocument runs the save. It does not touch the UI (`#editor`, the display, the confirm dialogs, the toasts). UIController receives it as `services.documents`.",
         "ja": "クラス (UseCase 層)。今の Markdown の文書 (現在の DocumentSession と DocumentLocation) を持つ。文書 ID を振り、5.14.11 の表どおりに新しい文書を作り、Reload のファイルを読む。保存は SaveMarkdownDocument が行う。UI (`#editor`、表示、確認ダイアログ、トースト) には触れない。UIController が `services.documents` として受け取る"
       },
-      "checkedBasis": "JGQA GL11, GL12 2026-12-24"
+      "renames": [
+        {
+          "from": "DocumentLifecycle",
+          "xIsDone": true,
+          "version": "unreleased",
+          "reason": {
+            "en": "A class of the use case layer has a verb phrase as its name (RVF-114).",
+            "ja": "Use Case の層のクラスの名は動詞句である (RVF-114)"
+          },
+          "basis": "JGQA NM1 2026-12-25"
+        }
+      ],
+      "checkedBasis": "JGQA NM1 2026-12-25"
     },
     {
       "key": "documentId",

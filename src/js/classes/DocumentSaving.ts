@@ -5,7 +5,7 @@ import { showActionToast } from "../utils.ts";
 import type { DiskTarget } from "../savingPorts.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CodeEditController from "./CodeEditController.ts";
-import type DocumentLifecycle from "./DocumentLifecycle.ts";
+import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type SaveMarkdownDocument from "./SaveMarkdownDocument.ts";
 import type { SaveResult, SaveSteps } from "./SaveMarkdownDocument.ts";
 import type EventTurn from "./EventTurn.ts";
@@ -19,7 +19,7 @@ import { isSameDiskTarget } from "../fileStamps.ts";
 /** Summary: The type shall hold what UIController hands to the page's side of a save. */
 type SavingParts = {
   turn: EventTurn;
-  documents: DocumentLifecycle;
+  documents: HoldMarkdownDocument;
   saveMarkdownDocument: SaveMarkdownDocument;
   orchestrator: RendererOrchestrator;
   blockEdit: BlockEditController;

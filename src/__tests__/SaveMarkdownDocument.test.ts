@@ -3,8 +3,8 @@ import DocumentSession from "../js/classes/DocumentSession.ts";
 import { CONFIG } from "../js/config.ts";
 import { fakeFileAccess, fakeFileHandle, loadedMarkdown, deferred, domError } from "./helpers/fakeFs.ts";
 import { createSavingDocuments, outcomeOf, sourceOf } from "./helpers/uiMocks.ts";
-import type DocumentLifecycle from "../js/classes/DocumentLifecycle.ts";
-import type { ReloadTarget } from "../js/classes/DocumentLifecycle.ts";
+import type HoldMarkdownDocument from "../js/classes/HoldMarkdownDocument.ts";
+import type { ReloadTarget } from "../js/classes/HoldMarkdownDocument.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
 import type { DiskTarget } from "../js/savingPorts.ts";
 
@@ -28,7 +28,7 @@ function setup(opts = {}) {
  * Summary: The function shall return a fake SaveSteps whose every call goes into `calls`.
  * Why: The file access shares `calls`, so one list holds the order of all.
  */
-function fakeSteps(documents: DocumentLifecycle, calls: string[], { confirm = true, body = "# Saved\n" } = {}) {
+function fakeSteps(documents: HoldMarkdownDocument, calls: string[], { confirm = true, body = "# Saved\n" } = {}) {
   return {
     getDocumentId: () => documents.session?.documentId ?? null,
     confirmStart: vi.fn(() => (calls.push("confirmStart"), confirm)),

@@ -86,7 +86,7 @@ const NEW_FILES = [
   "classes/LocalFileAccess.ts",
   "classes/WriteDocumentFile.ts",
   "classes/SaveMarkdownDocument.ts",
-  "classes/DocumentLifecycle.ts",
+  "classes/HoldMarkdownDocument.ts",
   "classes/RunOneSave.ts",
   "classes/BlockEditController.ts",
   "classes/EditPalette.ts",
@@ -232,8 +232,8 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     }
   });
 
-  it("AT-STA-17 should import no config and use no window / document in DocumentLifecycle and SaveMarkdownDocument (UseCase), and keep no file access in UIController and the opening of documents (INV-55)", () => {
-    for (const file of ["DocumentLifecycle", "SaveMarkdownDocument"]) {
+  it("AT-STA-17 should import no config and use no window / document in HoldMarkdownDocument and SaveMarkdownDocument (UseCase), and keep no file access in UIController and the opening of documents (INV-55)", () => {
+    for (const file of ["HoldMarkdownDocument", "SaveMarkdownDocument"]) {
       const { identifiers, imports } = scan(resolve(jsDir, `classes/${file}.ts`));
       expect(imports.filter((i) => i.includes("config")), file).toEqual([]);
       expect([identifiers.has("window"), identifiers.has("document")], file).toEqual([false, false]);
@@ -1008,7 +1008,7 @@ describe("AT-STA-27 the step that changes the document runs nothing that can thr
     expect(riskyParts(source, "good", settersOf(source))).toEqual([]);
   });
 
-  it.each(["RendererOrchestrator", "DocumentLifecycle", "CodeEditController"])("AT-STA-27b should only assign to plain fields in takeDocument() of %s", (name) => {
+  it.each(["RendererOrchestrator", "HoldMarkdownDocument", "CodeEditController"])("AT-STA-27b should only assign to plain fields in takeDocument() of %s", (name) => {
     const source = read(resolve(jsDir, `classes/${name}.ts`));
     expect(riskyParts(source, "takeDocument", settersOf(source))).toEqual([]);
   });

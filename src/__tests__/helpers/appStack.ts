@@ -36,7 +36,7 @@ import { viewPortOf } from "./viewPort.ts";
 import type { TestUiElements } from "./uiMocks.ts";
 import type { ShownBlock } from "./editStack.ts";
 import type CodeFileDialog from "../../js/classes/CodeFileDialog.ts";
-import type DocumentLifecycle from "../../js/classes/DocumentLifecycle.ts";
+import type HoldMarkdownDocument from "../../js/classes/HoldMarkdownDocument.ts";
 import type SaveMarkdownDocument from "../../js/classes/SaveMarkdownDocument.ts";
 import type { MarkdownBlock } from "../../js/classes/MarkdownBlockModel.ts";
 import type MarkdownBlockModel from "../../js/classes/MarkdownBlockModel.ts";
@@ -71,7 +71,7 @@ export interface TestApp {
   sourceFileRenderer: FakeSourceFileRenderer;
   scrollEngine: Record<"startScroll" | "stopScroll" | "destroy", Mock>;
   fileAccess: LocalFileAccess;
-  documents: DocumentLifecycle;
+  documents: HoldMarkdownDocument;
   saveMarkdownDocument: SaveMarkdownDocument;
   mermaidLib: ReturnType<typeof fakeDrawer>;
   codeEdit: CodeEditController;

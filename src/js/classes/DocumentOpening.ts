@@ -14,8 +14,8 @@ import type CodeEditController from "./CodeEditController.ts";
 import type { CodeFilePlace, CodeReloadReader, NewCodeDocument } from "./CodeEditController.ts";
 import type DocumentChange from "./DocumentChange.ts";
 import type { DocumentChangeStages } from "./DocumentChange.ts";
-import type DocumentLifecycle from "./DocumentLifecycle.ts";
-import type { OpenedDocument, ReloadTarget } from "./DocumentLifecycle.ts";
+import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
+import type { OpenedDocument, ReloadTarget } from "./HoldMarkdownDocument.ts";
 import type { LoadedMarkdown } from "./DocumentSession.ts";
 import type EventTurn from "./EventTurn.ts";
 import type RendererOrchestrator from "./RendererOrchestrator.ts";
@@ -29,7 +29,7 @@ import type { CodeViewMeta } from "../renderingPorts.ts";
 /** Summary: The type shall hold what UIController hands to the opening of documents. */
 type OpeningParts = {
   turn: EventTurn;
-  documents: DocumentLifecycle;
+  documents: HoldMarkdownDocument;
   orchestrator: RendererOrchestrator;
   state: ApplicationState;
   scrollEngine: SmoothScrollEngine;

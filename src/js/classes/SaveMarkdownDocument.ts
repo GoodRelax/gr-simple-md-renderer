@@ -1,8 +1,8 @@
 import DocumentLocation from "./DocumentLocation.ts";
 import { loneSurrogateLines, utf8BytesOf } from "../textEncoding.ts";
 import { errorNameForLog } from "../textTransforms.ts";
-import type DocumentLifecycle from "./DocumentLifecycle.ts";
-import type { OpenedDocument } from "./DocumentLifecycle.ts";
+import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
+import type { OpenedDocument } from "./HoldMarkdownDocument.ts";
 import type DocumentSession from "./DocumentSession.ts";
 import type RunOneSave from "./RunOneSave.ts";
 import type { SaveEnd, SaveStart } from "./RunOneSave.ts";
@@ -63,7 +63,7 @@ const toldOf = (source: MarkdownSource, event: SaveEnd, message: string) => ({ m
  * Why: It never touches the UI: the UI steps of a save (confirm, commit, toasts) are called back through SaveSteps.
  */
 export default class SaveMarkdownDocument {
-  declare _documents: DocumentLifecycle;
+  declare _documents: HoldMarkdownDocument;
   declare _writeDocumentFile: WriteDocumentFile;
   declare _oneSave: RunOneSave;
   declare _messages: EditMessages;
@@ -74,7 +74,7 @@ export default class SaveMarkdownDocument {
    * @param deps.oneSave - shared with the code document (CodeEditController)
    * @param deps.messages - CONFIG.messages.edit
    */
-  constructor(documents: DocumentLifecycle, { writeDocumentFile, oneSave, messages }: { writeDocumentFile: WriteDocumentFile; oneSave: RunOneSave; messages: EditMessages }) {
+  constructor(documents: HoldMarkdownDocument, { writeDocumentFile, oneSave, messages }: { writeDocumentFile: WriteDocumentFile; oneSave: RunOneSave; messages: EditMessages }) {
     this._documents = documents;
     this._writeDocumentFile = writeDocumentFile;
     this._oneSave = oneSave;

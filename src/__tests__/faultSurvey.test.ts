@@ -52,7 +52,7 @@ import CodeEditHistory from "../js/classes/CodeEditHistory.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
 import DocumentChange from "../js/classes/DocumentChange.ts";
 import DocumentFind from "../js/classes/DocumentFind.ts";
-import DocumentLifecycle from "../js/classes/DocumentLifecycle.ts";
+import HoldMarkdownDocument from "../js/classes/HoldMarkdownDocument.ts";
 import DocumentOpening from "../js/classes/DocumentOpening.ts";
 import DocumentSaving from "../js/classes/DocumentSaving.ts";
 import DocumentSession from "../js/classes/DocumentSession.ts";
@@ -95,7 +95,7 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 /** Summary: The map shall hold each class whose methods are the steps of an operation. */
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   ApplicationState, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ClipboardLink, CodeDocument, CodeEditController,
-  CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, DocumentLifecycle, DocumentOpening, DocumentSaving, DocumentSession, EditPalette, EventDispatcher,
+  CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, EditPalette, EventDispatcher,
   EventTurn, InlineRuns, InvisibleCharOverlay, KeyboardShortcuts, MarkdownBlockModel, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands,
   RendererOrchestrator, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
   WriteDocumentFile,

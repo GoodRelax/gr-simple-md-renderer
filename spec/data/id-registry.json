@@ -76,7 +76,7 @@
     {"prefix": "AT-SAVE", "standsFor": "Save", "meaning": {"en": "What a save of the Markdown document writes, and the base after it", "ja": "Markdown の文書の保存が書く物と、書いた後の基準"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-WDF", "standsFor": "Write Document File", "meaning": {"en": "WriteDocumentFile", "ja": "WriteDocumentFile"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SSM", "standsFor": "Save State Machine", "meaning": {"en": "The save operation state machine (11-e)", "ja": "保存の処理のステートマシン (11-e)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
-    {"prefix": "AT-DLC", "standsFor": "Document Lifecycle", "meaning": {"en": "DocumentLifecycle and SaveMarkdownDocument", "ja": "DocumentLifecycle と SaveMarkdownDocument"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-DLC", "standsFor": "Document Lifecycle", "meaning": {"en": "HoldMarkdownDocument and SaveMarkdownDocument", "ja": "HoldMarkdownDocument と SaveMarkdownDocument"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-UI", "standsFor": "UI", "meaning": {"en": "UIController", "ja": "UIController"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-KEY", "standsFor": "Key", "meaning": {"en": "Shortcuts with the main modifier key", "ja": "主の修飾キーのショートカット"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-DBL", "standsFor": "Double click", "meaning": {"en": "Double click outside edit mode", "ja": "編集モードでないときのダブルクリック"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

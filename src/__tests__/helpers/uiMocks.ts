@@ -4,7 +4,7 @@ import SaveMarkdownDocument from "../../js/classes/SaveMarkdownDocument.ts";
 import WriteDocumentFile from "../../js/classes/WriteDocumentFile.ts";
 import CodeEditController from "../../js/classes/CodeEditController.ts";
 import RunOneSave from "../../js/classes/RunOneSave.ts";
-import DocumentLifecycle from "../../js/classes/DocumentLifecycle.ts";
+import HoldMarkdownDocument from "../../js/classes/HoldMarkdownDocument.ts";
 import EventTurn from "../../js/classes/EventTurn.ts";
 import { viewStateMachine } from "../../js/classes/RendererOrchestrator.ts";
 import type { Press } from "../../js/classes/EventTurn.ts";
@@ -33,13 +33,13 @@ export type TestUiElements = UIElements & { _bar: HTMLElement };
  */
 export function createSavingDocuments(fileAccess: Partial<LocalFileAccess>, oneSave: RunOneSave = new RunOneSave()) {
   const messages = CONFIG.messages.edit;
-  const documents = new DocumentLifecycle(fileAccess as LocalFileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
+  const documents = new HoldMarkdownDocument(fileAccess as LocalFileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
   const writeDocumentFile = new WriteDocumentFile(fileAccess as LocalFileAccess, messages);
   return { documents, saveMarkdownDocument: new SaveMarkdownDocument(documents, { writeDocumentFile, oneSave, messages }), writeDocumentFile, oneSave };
 }
 
 /** Summary: The function shall return what a save of the document that is open now takes of it. */
-export function sourceOf(documents: DocumentLifecycle, bodyText: string): MarkdownSource {
+export function sourceOf(documents: HoldMarkdownDocument, bodyText: string): MarkdownSource {
   const { session } = documents;
   if (!session) throw new Error("no document is open");
   return { session, saveTarget: documents.location, fileName: documents.fileName(), bodyText, access: null };

@@ -19,7 +19,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 
 import { setupApp, settle } from "./helpers/appStack.ts";
 import type { TestApp } from "./helpers/appStack.ts";
-import type { ReloadTarget } from "../js/classes/DocumentLifecycle.ts";
+import type { ReloadTarget } from "../js/classes/HoldMarkdownDocument.ts";
 
 // Spec: INV-81.
 // Why: boot.ts keeps the last drop or paste made before the core ran, and main.ts hands it over to UIController as if it came now.

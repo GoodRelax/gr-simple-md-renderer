@@ -47,7 +47,7 @@ import LocalFileAccess from "./classes/LocalFileAccess.ts";
 import RunOneSave from "./classes/RunOneSave.ts";
 import SaveMarkdownDocument from "./classes/SaveMarkdownDocument.ts";
 import WriteDocumentFile from "./classes/WriteDocumentFile.ts";
-import DocumentLifecycle from "./classes/DocumentLifecycle.ts";
+import HoldMarkdownDocument from "./classes/HoldMarkdownDocument.ts";
 import CheckFileChange from "./classes/CheckFileChange.ts";
 import SaveConflictDialog from "./classes/SaveConflictDialog.ts";
 import DiskChangeNotice from "./classes/DiskChangeNotice.ts";
@@ -224,7 +224,7 @@ const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview, () 
 // Spec: INV-55, 11-e.
 const fileAccess = new LocalFileAccess(window);
 const oneSave = new RunOneSave(); // Spec: INV-54.
-const documents = new DocumentLifecycle(fileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
+const documents = new HoldMarkdownDocument(fileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
 const saveMarkdownDocument = new SaveMarkdownDocument(documents, {
   writeDocumentFile: new WriteDocumentFile(fileAccess, CONFIG.messages.edit),
   oneSave,
