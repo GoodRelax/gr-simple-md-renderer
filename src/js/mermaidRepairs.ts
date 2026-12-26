@@ -3,7 +3,7 @@
 
 import { LimitError } from "@mermaid-js/core/limits";
 import { limitedFont } from "./paintLimits.ts";
-import { rareLetters } from "./rareScripts.ts";
+import { rareParts } from "./rareScripts.ts";
 import { digestOf } from "./textDigest.ts";
 
 const LONGEST_ID = 1000;
@@ -46,12 +46,12 @@ export const resetText = () => void (laidOut.chars = 0);
  * Summary: The function shall count the characters of a text that mermaid is about to lay out, or a share of them.
  * Why: One label of 45,000 characters on 499 edges is laid out 499 times. The number of characters and not the time decides, so the same text always gives the same picture.
  * @param share - how much one character counts, because some work takes less time for it, and some more, than to lay it out
- * @param rareLetter - how many characters a letter that often has no font counts besides
+ * @param rarePart - how many characters a part in a script that often has no font counts besides
  * @throws {LimitError} the text is too long, or the texts of this drawing have too many characters together
  * @purity non-pure
  */
-export function countText(text: string, share = 1, rareLetter = 0) {
-  laidOut.chars += text.length * share + (rareLetter > 0 ? rareLetters(text) * rareLetter : 0);
+export function countText(text: string, share = 1, rarePart = 0) {
+  laidOut.chars += text.length * share + (rarePart > 0 ? rareParts(text) * rarePart : 0);
   if (text.length > LONGEST_LABEL) throw new LimitError("maxSourceLength", LONGEST_LABEL, text.length, `A label of this diagram, or the path to one of its values, is longer than the limit of ${LONGEST_LABEL} characters.`);
   if (laidOut.chars > MOST_TEXT) throw new LimitError("maxSourceLength", MOST_TEXT, undefined, "This diagram has too much text to draw.");
 }

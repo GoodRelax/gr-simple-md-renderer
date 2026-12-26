@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { isMonotoneMeasurer } from "@mermaid-js/core/text";
 import { countingMeasurer } from "../js/countingMeasurer.ts";
 import { LONGEST_LABEL, MOST_TEXT, countText, resetText, shortId } from "../js/mermaidRepairs.ts";
-import { RARE_LETTER } from "../js/rareScripts.ts";
+import { RARE_PART } from "../js/rareScripts.ts";
 import { REPAIRED_FILES, mermaidRepairs, repaired } from "../../tools/mermaidRepairs.mjs";
 
 const TOO_MUCH_TEXT = "This diagram has too much text to draw.";
@@ -60,13 +60,13 @@ describe("AT-MRP the repairs of mermaid (5.28.2 (2), INV-135 (2))", () => {
     expect(() => measurer.width("a".repeat(LONGEST_LABEL + 1), FONT, 0)).toThrow(TOO_LONG_LABEL);
   });
 
-  it("AT-MRP-08 should measure large letters as 100 px, and count each rare letter of a measured text", () => {
+  it("AT-MRP-08 should measure large letters as 100 px, and count each rare part of a measured text", () => {
     const sizes: number[] = [];
     const measurer = countingMeasurer({ ...PLAIN_MEASURER, width: (text, { size }) => sizes.push(size) && text.length, metrics: ({ size }) => ({ ascent: size, descent: 1, lineHeight: 2 }) });
     resetText();
     measurer.width("abc", { ...FONT, size: 500 }, 0);
     expect([...sizes, measurer.metrics({ ...FONT, size: 500 }).ascent]).toEqual([100, 100]);
-    const most = Math.floor(MOST_TEXT / (RARE_LETTER + 0.5));
+    const most = Math.floor(MOST_TEXT / (RARE_PART + 0.5));
     for (const letter of Array(most).fill("\u1b05")) measurer.width(letter, FONT, 0);
     expect(() => measurer.width("\u1b05", FONT, 0)).toThrow(TOO_MUCH_TEXT);
     resetText();

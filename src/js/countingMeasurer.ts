@@ -5,7 +5,7 @@
 import { markMonotone } from "@mermaid-js/core/text";
 import { countText } from "./mermaidRepairs.ts";
 import { limitedFont } from "./paintLimits.ts";
-import { RARE_LETTER } from "./rareScripts.ts";
+import { RARE_PART } from "./rareScripts.ts";
 import type { Measurer } from "@mermaid-js/core/text";
 
 const LONGEST_MEASURED = 500; // Why: Only the time depends on it: the parts of a text have the same width together.
@@ -16,7 +16,7 @@ const countingMeasurers = new WeakMap<Measurer, Measurer>();
 
 /**
  * Summary: The function shall return a measurer that counts each text, and measures one of more than 500 characters in parts.
- * Why: A letter without a font takes as long to measure as to draw, so it counts as much.
+ * Why: A part without a font takes as long to measure as to draw, so it counts as much.
  * Why: A JSON diagram measures the whole path to a list for each of its rows, so what is measured can be far more than what is written. In a page with fonts of its own, Chromium also asks for each text whether they are loaded, 0.7 s for a million characters; the table of widths, which Node takes, is far faster.
  * Why: Chromium measures letters from right to left with spaces between them in a time that grows with the square of the length: 0.1 s for 10,000 characters, 1.9 s for 40,000, once. The longest text that 1,762 real diagrams measure has 340 characters, so their widths stay as they are.
  * Why: The new measurer has the old one as its prototype, because mermaid finds the faster way of its table of widths in properties that have no public name.
@@ -27,7 +27,7 @@ export function countingMeasurer(measurer: Measurer): Measurer {
   if (known) return known;
   /** @purity non-pure */
   const width: Measurer["width"] = (text, font, style) => {
-    countText(text, 0.5, RARE_LETTER);
+    countText(text, 0.5, RARE_PART);
     const parts = text.length <= LONGEST_MEASURED ? [text] : (text.match(MEASURED_PARTS) as string[]);
     return parts.reduce((sum, part) => sum + measurer.width(part, limitedFont(font), style), 0);
   };

@@ -1,9 +1,9 @@
 // Spec: 5.28.2 (2), INV-135 (2).
 
 import { describe, it, expect } from "vitest";
-import { rareLetters } from "../js/rareScripts.ts";
+import { rareParts } from "../js/rareScripts.ts";
 
-describe("AT-RSC rare letters in the text of a diagram (5.28.2 (2), INV-135 (2))", () => {
+describe("AT-RSC rare parts in the text of a diagram (5.28.2 (2), INV-135 (2))", () => {
   it.each([
     ["Latin and digits", "Read 12 files, then stop."],
     ["Vietnamese and phonetic letters", "Ti\u1ebfng Vi\u1ec7t \u0259 \u1d40"],
@@ -18,21 +18,25 @@ describe("AT-RSC rare letters in the text of a diagram (5.28.2 (2), INV-135 (2))
     ["emoji, flags, marks, signs and letters of mathematics", "\u{1f468}\u200d\u{1f469}\u200d\u{1f467} \u{1f1ef}\u{1f1f5} \u{1f3f4}\u{e0067} \u26a0\ufe0f e\u0301 \u2192 \u2265 \u20ac \u{1d400}"],
     ["private use and the marks of formulas", "\ue0001m*l*\ue001 \ue0a0a\uf8ff\u{f0000}"],
     ["no letters", ""],
-  ])("AT-RSC-01 should find no rare letter in %s", (_name, text) => {
-    expect(rareLetters(text)).toBe(0);
+  ])("AT-RSC-01 should find no rare part in %s", (_name, text) => {
+    expect(rareParts(text)).toBe(0);
   });
 
   it.each([
-    ["one script", "\u1b05\u1b06\u1b07", 3],
-    ["one script, and blanks", "\u1b05 \u1b06 a", 2],
-    ["two scripts", "\u1b05\u{11103}\u1b05", 3],
+    ["one script", "\u1b05\u1b06\u1b07", 1],
+    ["one script, and blanks", "\u1b05 \u1b06 a", 1],
+    ["one script, with an ordinary letter or two blanks between", "\u1b05a\u1b06  \u1b07", 3],
+    ["one script of 10, 11 and 21 letters", `${"\u13a0".repeat(10)}a${"\u13a0".repeat(11)}a${"\u13a0".repeat(21)}`, 6],
+    ["an old script, and one of which a computer has some letters only", "\u{10300}\u{10301}\u{10d00}\u{10d01}", 4],
+    ["two scripts", "\u1b05\uaa00\u1b05", 3],
     ["two scripts of one block", "\u1720\u1740\u1720\u1740", 4],
     ["two other scripts of one block", "\u{11083}\u{110d0}", 2],
     ["the later blocks of Tamil and Sinhala", "\u{11fc0}\u{111e1}", 2],
     ["the later blocks of Latin, Cyrillic, Ethiopic, Georgian, Canadian syllables and Devanagari", "\u{1df00}\u{1e030}\u{1e7e0}\u1c90\u{11ab0}\u{11b00}", 6],
     ["signs of old scripts between ordinary letters", "a\u{10100}a\u1735a\u1cd3a\ua830a\u{1ec71}a\ufe2e", 6],
     ["a rare letter beside one for private use", "\ue000\u1b05", 1],
-  ])("AT-RSC-02 should count each letter of %s", (_name, text, count) => {
-    expect(rareLetters(text)).toBe(count);
+    ["the words of sentences in Cherokee and Javanese", "\u13e3\u13b3\u13a9 \u13a0\u13a1 \ua9a7\ua9a4\ua9ad \ua9a4\ua9a4", 2],
+  ])("AT-RSC-02 should count the parts of %s", (_name, text, count) => {
+    expect(rareParts(text)).toBe(count);
   });
 });
