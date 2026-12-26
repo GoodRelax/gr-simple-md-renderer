@@ -2715,8 +2715,9 @@ classDiagram
         +readFile(fileHandle, check) Promise
         +writeFile(fileHandle, data) Promise
         +startPermissionRequest(fileHandle) Promise
-        +startSavePicker(suggestedName) Promise
-        +startDownload(suggestedName, data) void
+        +startSavePicker(suggestedName, types, otherNames) Promise
+        +isSameFile(one, other) Promise
+        +startDownload(suggestedName, data, mimeType) void
     }
     class OverwriteConfirmPort {
         +confirmOverwrite(facts) Promise~boolean~

@@ -1,5 +1,5 @@
 import { areSameBytes } from "../ranges.ts";
-import type { FileAccessPort, OverwriteConfirmPort } from "../savingPorts.ts";
+import type { DiskBase, FileAccessPort, OverwriteConfirmPort } from "../savingPorts.ts";
 import { isSameStamp } from "../fileStamps.ts";
 
 /**
@@ -66,10 +66,8 @@ export default class CheckFileChange {
    */
   async confirmBeforeWrite({ fileHandle, baselineBytes, baselineTime, confirmer }: {
     fileHandle: FileSystemFileHandle;
-    baselineBytes: Uint8Array | null;
-    baselineTime: number | null;
     confirmer: OverwriteConfirmPort;
-  }): Promise<boolean> {
+  } & DiskBase): Promise<boolean> {
     for (;;) {
       const seen = await this.inspect(fileHandle, baselineBytes, { readAll: true });
       if (seen.state === "same") return true;

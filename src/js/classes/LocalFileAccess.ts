@@ -1,7 +1,7 @@
 import { CONFIG } from "../config.ts";
 import SaveTrace from "./SaveTrace.ts";
 import type { SaveTraceContext, SaveTraceEnv } from "./SaveTrace.ts";
-import type { FileAccessPort } from "../savingPorts.ts";
+import type { FileAccessPort, SavePickerType } from "../savingPorts.ts";
 import { fileTypeOf, silentTrace } from "../saveTraceText.ts";
 import type { SaveTraceLike } from "../saveTraceText.ts";
 
@@ -13,8 +13,6 @@ const DOWNLOAD_URL_LIFETIME_MS = 60000;
 // Spec: INV-137 (4).
 // Why: The browser answers at once, and a save that waits longer than this for the answer would only look stuck.
 const SAME_FILE_LIMIT_MS = 2000;
-
-export type SavePickerType = { description?: string; accept: Record<string, string[]> };
 
 /**
  * Spec: 5.14.7, INV-90, CON-14, CON-13, INV-109.

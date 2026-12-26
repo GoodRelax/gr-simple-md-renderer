@@ -2,7 +2,7 @@
 
 import type { LoadedMarkdown } from "../../js/classes/DocumentSession.ts";
 import type LocalFileAccess from "../../js/classes/LocalFileAccess.ts";
-import type { SavePickerType } from "../../js/classes/LocalFileAccess.ts";
+import type { SavePickerType } from "../../js/savingPorts.ts";
 
 /** Summary: The type shall be a fake handle with the file's content on the fake disk and what was written. */
 export type FakeFileHandle = FileSystemFileHandle & {

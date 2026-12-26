@@ -21,9 +21,8 @@ import type Editor from "./CodeEditor.ts";
 import type { CodeEditorHost } from "./CodeEditor.ts";
 import type { TableEntry } from "../stateTable.ts";
 import type LocalFileAccess from "./LocalFileAccess.ts";
-import type { SavePickerType } from "./LocalFileAccess.ts";
 import type CodeFileDialog from "./CodeFileDialog.ts";
-import type { DiskTarget, OverwriteConfirmPort } from "../savingPorts.ts";
+import type { DiskBase, DiskTarget, OverwriteConfirmPort, SavePickerType } from "../savingPorts.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { Press } from "./EventTurn.ts";
 import type RunOneSave from "./RunOneSave.ts";
@@ -120,9 +119,6 @@ export const codeEditModeStateMachine = Object.freeze({
  * Why: It is remembered by one assignment right after the write, before any step that can throw.
  */
 type UnfollowedWrite = { generation: number; fileHandle: FileSystemFileHandle; bytes: Uint8Array; lastModified: number | null };
-
-/** Summary: The type shall hold what a file held when it was last read or written here: its bytes and its time, or null for what is not known. */
-type DiskBase = { baselineBytes: Uint8Array | null; baselineTime: number | null };
 
 type RememberedEncoding = "original" | "utf-8" | null;
 

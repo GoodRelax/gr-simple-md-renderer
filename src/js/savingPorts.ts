@@ -12,6 +12,9 @@ export type OverwriteConfirmPort = {
   confirmOverwrite: (facts: { reason: "changed" | "unreadable"; baselineTime: number | null; diskTime: number | null }) => Promise<boolean>;
 };
 
+/** Summary: The type shall be one file type of the save dialog. */
+export type SavePickerType = { description?: string; accept: Record<string, string[]> };
+
 /**
  * Spec: 5.14.7.
  * Summary: The port shall be the file access as the save and reload use cases call it (LocalFileAccess implements it).
@@ -21,11 +24,15 @@ export interface FileAccessPort {
   noteFile(fileHandle: FileSystemFileHandle | null): void;
   getFile(fileHandle: FileSystemFileHandle): Promise<File>;
   readFile(fileHandle: FileSystemFileHandle, check?: (file: File) => void): Promise<{ bytes: Uint8Array; lastModified: number }>;
-  writeFile(fileHandle: FileSystemFileHandle, data: string): Promise<number | null>;
+  writeFile(fileHandle: FileSystemFileHandle, data: string | Uint8Array): Promise<number | null>;
   startPermissionRequest(fileHandle: FileSystemFileHandle): Promise<string>;
-  startSavePicker(suggestedName: string): Promise<FileSystemFileHandle>;
-  startDownload(suggestedName: string, data: string): void;
+  startSavePicker(suggestedName: string, types?: SavePickerType[], otherNames?: string[]): Promise<FileSystemFileHandle>;
+  isSameFile(one: FileSystemFileHandle, other: FileSystemFileHandle): Promise<boolean>;
+  startDownload(suggestedName: string, data: string | Uint8Array, mimeType?: string): void;
 }
+
+/** Summary: The type shall hold what a file held when it was last read or written here: its bytes and its time, or null for what is not known. */
+export type DiskBase = { baselineBytes: Uint8Array | null; baselineTime: number | null };
 
 /** Summary: The type shall hold the file on the disk and the bytes it had at the last load or save. */
 export type DiskTarget = { fileHandle: FileSystemFileHandle; baselineBytes: Uint8Array };
