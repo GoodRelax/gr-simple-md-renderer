@@ -24,7 +24,7 @@ import type TopEditor from "./TopEditor.ts";
 import type UnsavedMark from "./UnsavedMark.ts";
 import type ViewModeChrome from "./ViewModeChrome.ts";
 import type { FileDialog } from "../fileDecoding.ts";
-import type { CodeViewMeta } from "../renderingPorts.ts";
+import type { CodeViewMeta, CodeViewShown } from "../renderingPorts.ts";
 
 /** Summary: The type shall hold what UIController hands to the opening of documents. */
 type OpeningParts = {
@@ -55,6 +55,20 @@ type Drop = {
 
 /** Summary: The type shall hold the number of an opening that waits for a file, holdOlder, which makes the files that the user asked for before it wait for its end, and whether a later Reload of the same file does its work. */
 type Opening = { number: number; holdOlder: () => void; isReplaced: boolean };
+
+/**
+ * Spec: INV-81 (3).
+ * Summary: The function shall give who is told of one drawing of the code view, and the question what it was told, null while it was told nothing (CodeViewShown).
+ * @purity pure
+ */
+function createShownNote(): { keepShown: CodeViewShown; readShown: () => CodeViewMeta | null } {
+  let shown: CodeViewMeta | null = null;
+  /** @purity non-pure */
+  const keepShown = (metadata: CodeViewMeta) => void (shown = metadata);
+  /** @purity semi-pure-mutable */
+  const readShown = () => shown;
+  return { keepShown, readShown };
+}
 
 /**
  * Spec: 5.8, 5.9, 5.14.11, INV-21, INV-55.
@@ -441,27 +455,23 @@ export default class DocumentOpening {
       const isViewOfLater = this._lastReadReload > opening.number; // Why: A later Reload can have drawn its text a moment before its document comes, and it shows the old text itself when it stops.
       if (isStillOpen() && !isViewOfLater) this.parts.codeEdit.showDocumentText(); // Why: The editor left the view empty, or the new text is in it already.
     };
-    let metadata = null as CodeViewMeta | null; // Summary: The variable shall hold what the view told when it had drawn the text read, and null while it drew nothing.
-    /** @purity non-pure */
-    const keepShown = (drawn: CodeViewMeta) => {
-      metadata = drawn;
-    };
+    const note = createShownNote();
     try {
-      await this.parts.drawing.viewKind.reloadCodeView(fileHandle, readText, () => !opening.isReplaced && canReplace(), keepShown);
+      await this.parts.drawing.viewKind.reloadCodeView(fileHandle, readText, () => !opening.isReplaced && canReplace(), note.keepShown);
     } catch (error) {
       if (text !== null) showOldText();
       // Summary: A refusal shall get the alert of a drop, and any other error the toast that the file could not be read (N4).
       if (!opening.isReplaced && !this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
       return;
     }
-    if (!metadata) {
+    const shown = note.readShown();
+    if (!shown) {
       if (text === null) return; // Why: The user was told already.
       const isTold = opening.isReplaced || (isStillOpen() && this._rejectAfterSave(reader));
       if (!isTold) this.parts.toast(CONFIG.messages.edit.reloadCanceled); // Why: The user started to edit or changed the text, or another document came, while the new text waited for its colors.
       showOldText();
       return;
     }
-    const shown = metadata;
     const name = "the reload of a code file";
     /** @purity non-pure */
     const showReloaded = async () =>
@@ -646,11 +656,7 @@ export default class DocumentOpening {
   async _showDroppedCode(file: File, place: CodeFilePlace, opened: CodeDocument, theme: "light" | "dark" | null, opening: number) {
     const name = "the opening of a code file";
     const { text } = opened;
-    let metadata = null as CodeViewMeta | null; // Summary: The variable shall hold what the view told when it had drawn the text, and null while it drew nothing.
-    /** @purity non-pure */
-    const keepShown = (drawn: CodeViewMeta) => {
-      metadata = drawn;
-    };
+    const note = createShownNote();
     /** @purity non-pure */
     const tell = () => alert(CONFIG.fileDrop.messages.readError);
     /** @purity non-pure */
@@ -659,7 +665,7 @@ export default class DocumentOpening {
       /** @purity non-pure */
       const draw = () => {
         try {
-          drawing = this.parts.drawing.viewKind.renderCodeView(file, text, keepShown);
+          drawing = this.parts.drawing.viewKind.renderCodeView(file, text, note.keepShown);
         } catch (error) {
           drawing = Promise.reject(error);
         }
@@ -698,8 +704,8 @@ export default class DocumentOpening {
     // Spec: INV-81 (3).
     // Why: Another document was opened while it read or waited for highlight.js, so that one is shown, or the document before was kept.
     // Why: The Markdown document can have come right after the view gave its answer.
-    if (!metadata || !this.parts.codeEdit.hasDocument()) return;
-    const shown = metadata;
+    const shown = note.readShown();
+    if (!shown || !this.parts.codeEdit.hasDocument()) return;
     const steps = [
       () => this.parts.chrome.setViewMode("code", shown),
       () => this.parts.chrome.showKeyHint("code"),

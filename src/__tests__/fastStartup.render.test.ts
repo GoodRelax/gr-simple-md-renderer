@@ -561,7 +561,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(preview.innerHTML).toBe("");
     load.resolve(new HljsColorizer());
-    const meta = await rendering as CodeViewMeta;
+    const [meta] = await rendering;
     expect(meta.language).not.toBe("plaintext");
     expect(preview.querySelector(".hljs-keyword")).not.toBeNull();
   });
@@ -575,7 +575,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
       const file = new File(["const a = 1;\n"], "a.js", { lastModified: 0 });
       const rendering = shownBy((onShown) => drawing.viewKind.renderCodeView(file, "const a = 1;\n", onShown));
       await vi.advanceTimersByTimeAsync(CONFIG.codeView.highlightWaitMs);
-      const meta = await rendering as CodeViewMeta;
+      const [meta] = await rendering;
       expect(meta.language).toBe("plaintext");
       expect(preview.querySelector(".hljs-keyword")).toBeNull();
       expect(preview.textContent).toContain("const a = 1;");
@@ -595,7 +595,7 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     const coding = shownBy((onShown) => drawing.viewKind.renderCodeView(file, "const a = 1;\n", onShown));
     await drawing.viewKind.loadMarkdown("# Markdown B\n", "light");
     libraries.arrive("hljs");
-    await expect(coding).resolves.toBeNull();
+    await expect(coding).resolves.toEqual([]);
     await settle();
     expect((preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("Markdown B");
     expect(drawing.viewKind.isCodeViewActive()).toBe(false);
@@ -664,10 +664,10 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
       const second = shownBy((onShown) => r.render(file, () => true, "const a = 1;\n", onShown));
       expect(r.isWaitingForHljs()).toBe(true);
       await vi.advanceTimersByTimeAsync(CONFIG.codeView.highlightWaitMs - 1000);
-      await expect(first).resolves.toBeNull(); // Why: The first wait is over, with nothing shown.
+      await expect(first).resolves.toEqual([]); // Why: The first wait is over, with nothing shown.
       expect(r.isWaitingForHljs()).toBe(true);
       await vi.advanceTimersByTimeAsync(1000);
-      await expect(second).resolves.toMatchObject({ language: "plaintext" });
+      await expect(second).resolves.toMatchObject([{ language: "plaintext" }]);
       expect(r.isWaitingForHljs()).toBe(true); // Why: The code is shown plain.
       r.useLibrary("hljs", new HljsColorizer());
       expect(r.isWaitingForHljs()).toBe(false);

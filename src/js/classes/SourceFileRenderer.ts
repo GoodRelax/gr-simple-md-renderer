@@ -313,7 +313,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * @param isCurrent - () => false when another document was
    *   opened while the file was read or highlight.js awaited: nothing is shown
    * @param text - the decoded LF text (INV-89)
-   * @param onShown - told when the view is drawn, or when an editor opened during a wait keeps its place; not called when it is no longer current
+   * @param onShown - told as CodeViewShown says
    * @purity non-pure
    */
   async render(
@@ -373,8 +373,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    *   read again as the document was read (INV-89 (6)).
    *   It may answer null: the reload stops and nothing is drawn (the caller's
    *   questions after the read, INV-21 (2)-(4))
-   * @param onShown - told when the view is drawn; not called when fileHandle is
-   *   unavailable, when readText answered null, or when it is no longer current
+   * @param onShown - told as CodeViewShown says
    * @purity non-pure
    */
   async reload(

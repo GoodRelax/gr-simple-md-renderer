@@ -245,7 +245,7 @@ describe("the drawing side", () => {
     it("should show the lines of the file and tell its name, size and line count", async () => {
       const { drawing, lines } = withCodeView();
       const result = await shownBy((onShown) => drawing.viewKind.renderCodeView(new File(["a = 1\nb"], "test.py"), "a = 1\nb", onShown));
-      expect(result).toMatchObject({ fileName: "test.py", fileSize: 7, lineCount: 2 });
+      expect(result).toMatchObject([{ fileName: "test.py", fileSize: 7, lineCount: 2 }]);
       expect(lines()).toEqual(["a = 1", "b"]);
       expect(drawing.viewKind.isCodeViewActive()).toBe(true);
     });
@@ -280,9 +280,9 @@ describe("the drawing side", () => {
       const handle = fakeFileHandle({ name: "test.py", content: ["old"] });
       await drawing.viewKind.renderCodeView(await handle.getFile(), "old", () => {});
       handle.state.content = ["new\nmore"];
-      expect(await shownBy((onShown) => drawing.viewKind.reloadCodeView(handle as unknown as FileSystemFileHandle, readText, always, onShown))).toMatchObject({ fileName: "test.py", fileSize: 8, lineCount: 2 });
+      expect(await shownBy((onShown) => drawing.viewKind.reloadCodeView(handle as unknown as FileSystemFileHandle, readText, always, onShown))).toMatchObject([{ fileName: "test.py", fileSize: 8, lineCount: 2 }]);
       await drawing.viewKind.renderCodeView(new File(["x"], "b.py"), "x", () => {});
-      expect(await shownBy((onShown) => drawing.viewKind.reloadCodeView(null, readText, always, onShown))).toBeNull();
+      expect(await shownBy((onShown) => drawing.viewKind.reloadCodeView(null, readText, always, onShown))).toEqual([]);
     });
   });
 

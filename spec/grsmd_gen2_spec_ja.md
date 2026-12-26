@@ -1,7 +1,7 @@
 # GRSMD Gen2 ソフトウェア仕様書
 
 **バージョン:** Gen2 (製品のバージョンは 1.7 の規則による。最初のリリースより前なので、まだバージョンは無い。前の「Gen2 v0.5」は 1.7 より前の呼び名)
-**日付:** 2026-12-26 (Gen2 v0.5: 2026-03-05)
+**日付:** 2026-12-27 (Gen2 v0.5: 2026-03-05)
 **ステータス:** 統合仕様書 (Spec①②③ 統合 + アーキテクチャレビュー反映 + UI改善 + Reload/テーマ分離 + preprocessInput/トースト修正)
 **変更の履歴:** [grsmd_gen2_spec_changelog_ja.md](grsmd_gen2_spec_changelog_ja.md)
 
@@ -9767,7 +9767,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | **DIP**      | 描く側の部品は、`renderingPorts.ts` の型だけに依存し、具象の描き手を import しない。保存の use case は、`FileAccessPort` と `OverwriteConfirmPort` に依存する。UIController は、具象の描き手に直接依存しない。main.ts が、実装と `CONFIG` をコンストラクタで渡す。 |
 | **SLAP**     | 各メソッドは単一の抽象レベルで動作する。`render()` は `_buildCodeBody()` に委譲する。`setViewMode()` はモードごとのUI設定に委譲する。                                                                                                                                      |
 | **LOD**      | UIController は、描く側の部品のパブリックメソッド (`reRender()`、`loadMarkdown()`、`reloadCodeView()`、`renderCodeView()`、`clear()`、`getBody()`、`holdReadingPosition()` など) のみを呼び出す。内部のSourceFileRendererへの直接アクセスは禁止。委譲深度は1レベル。 **(その場編集。2026-10-10 追記)** BlockEditController は編集欄の要素を外へ渡さず、`getSelectionRange()` / `applyTextEdit()` で値だけを受け渡す |
-| **CQS**      | `isInitialState()` / `isCodeViewActive()` は純粋なクエリ（副作用なし）。コードビューの `render()` / `reload()` / `showText()` / `takeSavedFile()` / `recolor()` は何も返さないコマンドで、描いた物のファイル情報は `onShown`・`viewRecolored` の知らせか、クエリ `currentMeta()` が渡す (2026-12-26、台帳の RVF-49)。`destroy()` / `setViewMode()` は純粋なコマンド。 **(その場編集。2026-10-10 追記)** `isBodyChanged()` / `toFileText()` / `diffBlocks()` / `toBody()` は副作用の無いクエリ。`isEditing()` / `hasUncommittedChange()` / `canUndo()` は副作用は無いが可変の状態を読むクエリ (純粋ではない) |
+| **CQS**      | `isInitialState()` / `isCodeViewActive()` は純粋なクエリ（副作用なし）。コードビューの `render()` / `reload()` / `showText()` / `takeSavedFile()` / `recolor()` は何も返さないコマンドで、描いた物のファイル情報は `onShown`・`viewRecolored` の知らせか、クエリ `currentMeta()` が渡す (2026-12-26、台帳の RVF-49)。状態を変えて値も返すメソッドは、下の「CQS の行の例外」に置く。`destroy()` / `setViewMode()` は純粋なコマンド。 **(その場編集。2026-10-10 追記)** `isBodyChanged()` / `toFileText()` / `diffBlocks()` / `toBody()` は副作用の無いクエリ。`isEditing()` / `hasUncommittedChange()` / `canUndo()` は副作用は無いが可変の状態を読むクエリ (純粋ではない) |
 | **POLA**     | `L` = ライト、`D` = ダーク — 両ビューで一貫。`C` = 常にクリア。`N` = 常に新規タブ。Ctrl+C = ブラウザネイティブコピー（修飾キーガードにより bare key ショートカットと衝突しない）。`setViewMode()` で全ビュー切替を統一API化。リロードはGRSMD がファイルを読み込んでいる場合のみ発火。 **(その場編集。2026-10-10 追記)** パレットのボタンは「押して離した」ときだけ動き、ずらすと移動になる。Esc は常に「閉じる」(ブロック編集欄・セルは反映して閉じる。D1)。閲覧中 (編集モードでない) のプレビューの操作は従来どおり |
 | **PIE**      | 自己説明的な命名: SourceFileRenderer、SmoothScrollEngine、EXT_TO_HLJS、keyHintDurationMs。CONFIGのキーは自然な英語として読める。                                                                                                                                                                                    |
 | **CA**       | 依存の方向は内側へだけ向く: Framework → Adapter → Use Case → Entity。層は、3.1 の決め方で選ぶ。クラスとモジュールの層は、3.2 の要素の一覧とモジュールの一覧を正とする。4 つの描き手 (`MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer`) は、描画のポートを、ブラウザの画面と外のライブラリという方式で満たすので Adapter である (オーナーの裁定 JGQA 問 A 改、2026-11-07)。Use Case は、外側の部品をポートだけで知り、画面の要素の中身を見ない。`main.ts` が、ポートに実装を渡す。`CONFIG` は、全部の層が読む定数のデータである。import の循環は、型だけの物も入れて無い (試験 AT-STA-30)。`DocumentLocation` の fileHandle と、保存の use case が渡す `FileSystemFileHandle` は、中を見ない参照である。試験 AT-LAY が向きを見張る (5.16.7) |
@@ -9796,6 +9796,19 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | RVF-251 (N9 飾り・パレット・印刷・設定) | `EditPalette`・`config.ts`・`BlockCaretMap`・`DocumentIndex`・`PromptCopy`・`ViewModeChrome` |
 | RVF-252 (N10 寄せ集めのファイル) | `InlineRuns`・`MarkdownTextOps`・`utils.ts`・`codeOutline.ts`・`longLineTokens.ts`・`ranges.ts`・`textEncoding.ts`・`textTransforms.ts` |
 | RVF-253 (N11 図と数式の道具) | `formulaSize.ts`・`lazy/diagramMath.ts`・`lazyMath.ts`・`mermaidRepairs.ts`・`lazy/mermaidSizes.ts` |
+
+**CQS の行の例外 (2026-12-27 追記):** 次の表のメソッドは、状態を変えて値も返し、この形のまま残る。値が無ければ、呼ぶ側は次の仕事を選べない。
+
+| 返す値 | メソッド | 残す理由 |
+| --- | --- | --- |
+| 受けたかどうか (5.11) | `EventTurn` の `take`・`run`・`answerAfter`、`BlockEditController` の `take`・`takeOneKey`、`CodeEditController.take`、`SwitchViewKind.takeInput`、`RunOneSave.dispatch` | 呼ぶ側は、部品が受けなかった時だけ、次の部品かブラウザへ入力を渡す。受けた事は状態を替えるので、後の問い合わせでは答えが変わる |
+| 利用者の答え | `CheckFileChange.confirmBeforeWrite`、`DocumentSaving.takeEditsIn`、`DocumentOpening._confirmDiscardIfDirty`、`PlantUMLRenderer.askConsent`、`CodeFileDialog` の `askOpen`・`askSaveEncoding`・`askSaveUtf8`、`SaveConflictDialog.ask` | 答えは、尋ねた時に決まる。呼ぶ側は、答えが「はい」の時だけ続ける |
+| ページの外の仕事の結果 | `BlockClipboard` の `writeNow`・`writeAsync`、`WriteDocumentFile` の `startAccess`・`execute`、`LocalFileAccess` の `writeFile`・`startSavePicker`・`startPermissionRequest`、`BackgroundTask.run`、`earlyInput.ts` の `requestDroppedHandle` | 成否と中身は、ブラウザが仕事の終わりに 1 度だけ渡す。部品は、結果を後から答える状態を持たない |
+| 始めた仕事を終える関数 | `ScrollMemento` の `holdPlace`・`watchUserMoves`・`noteScrolls`、`holdReadingPosition`、`MermaidRenderer.showOnPaper`、`DrawDiagrams.showDiagramsForPaper`、`ModalController.setupModal`、`showEditorsOnPaper`・`fitTablesToPaper`・`whenPrintEnds` | 始めた呼び手だけが、始めた分だけを終える。別のメソッドに分けると、どの分を終えるかを番号で渡す事になる |
+| 控えから出す値 | `MarkdownRenderer.cachedBlockHtml`、`CaretGapMeter.spacingPx`、`SourceFileRenderer.highlightText` | 控えは速さのためだけに在り、呼ぶ側から見える答えは変わらない |
+| 渡された仕事の結果 | `attemptEach`、`runEditStep` | 関数は仕事を動かすだけで、自分の状態を持たない。誤りと成否は、仕事ごとに 1 度だけ決まる |
+
+ほかに残るメソッドは、指摘の台帳の RVF-254 が、直す作業ごとに持つ。期限は正式版の前である。
 
 #### 5.16.1 最小構成との比較 (レビュー基準の「R2 最小構成との比較」)
 

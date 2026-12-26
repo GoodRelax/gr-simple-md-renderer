@@ -2,12 +2,10 @@ import type { CodeDrawingPort, CodeViewMeta, CodeViewShown } from "../../js/rend
 
 type Drawn = Promise<CodeViewMeta | null>;
 
-/** Summary: The function shall start a drawing of the code view, and give what it told through onShown when it has ended, or null when it told nothing. */
-export async function shownBy(start: (onShown: CodeViewShown) => Promise<void>): Drawn {
-  let shown = null as CodeViewMeta | null;
-  await start((metadata) => {
-    shown = metadata;
-  });
+/** Summary: The function shall start a drawing of the code view, and give all that it told through onShown, in order, when it has ended: [] when it told nothing. */
+export async function shownBy(start: (onShown: CodeViewShown) => Promise<void>): Promise<CodeViewMeta[]> {
+  const shown: CodeViewMeta[] = [];
+  await start((metadata) => void shown.push(metadata));
   return shown;
 }
 

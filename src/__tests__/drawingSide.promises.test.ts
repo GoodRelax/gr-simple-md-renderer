@@ -322,7 +322,7 @@ describe("AT-ORC-50 the code view (INV-81 (3), INV-21 (14-d), 5.17.3)", () => {
       return canReplace() ? SHOWN : null;
     }));
     s.code.missingLibraries.mockReturnValueOnce(["hljs"]);
-    expect(await shownBy((onShown) => s.drawing.viewKind.reloadCodeView(null, async () => "", () => mayReplace, onShown))).toBeNull();
+    expect(await shownBy((onShown) => s.drawing.viewKind.reloadCodeView(null, async () => "", () => mayReplace, onShown))).toEqual([]);
     expect(s.libraries.dispatch.mock.calls).toEqual([["hljs", "libraryRequested"]]);
   });
 
@@ -439,5 +439,32 @@ describe("AT-ORC-53 what the class lends to others (INV-67, AT-PERF-06)", () => 
     const marks = performance.getEntriesByType("mark").length;
     await s.drawing.editing.commitBlock(s.idOf("B"), "B");
     expect(performance.getEntriesByType("mark")).toHaveLength(marks);
+  });
+});
+
+describe("AT-ORC-55 what the drawings lacked is asked for, forgotten and requested in this order (INV-81, 11-g)", () => {
+  /** Summary: The function shall let a stand-in lack one library until it is told to forget, and return how many it lacks now. */
+  function lack(missingLibraries: Mock, forgetMissingLibraries: Mock, name: string): () => number {
+    let names = [name];
+    missingLibraries.mockImplementation(() => names);
+    forgetMissingLibraries.mockImplementation(() => void (names = []));
+    return () => names.length;
+  }
+
+  it("AT-ORC-55 should request each library once, after all renderers that were asked have forgotten", async () => {
+    const s = setup();
+    const left = [
+      lack(s.markdown.missingLibraries, s.markdown.forgetMissingLibraries, "katex"),
+      lack(s.mermaid.missingLibraries, s.mermaid.forgetMissingLibraries, "mermaid"),
+      lack(s.code.missingLibraries, s.code.forgetMissingLibraries, "hljs"),
+    ];
+    const requests: [name: string, left: number[]][] = [];
+    s.libraries.dispatch.mockImplementation(async (name) => {
+      requests.push([name, left.map((count) => count())]);
+      return false;
+    });
+    await s.drawing.diagrams.requestMissingLibraries("full");
+    await s.drawing.viewKind.renderCodeView(codeFile(), "x = 1\n", () => {});
+    expect(requests).toEqual([["katex", [0, 0, 1]], ["mermaid", [0, 0, 1]], ["hljs", [0, 0, 0]]]);
   });
 });

@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Mock } from "vitest";
-import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type { Library } from "../js/libraryNames.ts";
 import type { CodeColorizerPort } from "../js/libraryPorts.ts";
 import { splitHighlightedLines } from "../js/highlightedLines.ts";
@@ -257,7 +256,7 @@ describe("SourceFileRenderer", () => {
       const { renderer, previewEl } = createRenderer();
       const file = sjisFile();
       const text = vi.spyOn(file, "text");
-      const meta = (await shownBy((onShown) => renderer.render(file, () => true, "\u3042\nsecond", onShown))) as CodeViewMeta;
+      const [meta] = await shownBy((onShown) => renderer.render(file, () => true, "\u3042\nsecond", onShown));
       expect(text).not.toHaveBeenCalled();
       expect(lines(previewEl)).toEqual(["\u3042", "second"]);
       expect([meta.fileName, meta.fileSize, meta.lineCount]).toEqual(["a.txt", 4, 2]);
@@ -268,7 +267,7 @@ describe("SourceFileRenderer", () => {
       const handle = { getFile: async () => sjisFile() };
       await renderer.render(new File(["x"], "a.txt"), () => true, "x", () => {});
       const readText = vi.fn(async (_file: File) => "decoded\nagain");
-      const meta = (await shownBy((onShown) => renderer.reload(handle as unknown as FileSystemFileHandle, () => true, readText, onShown))) as CodeViewMeta;
+      const [meta] = await shownBy((onShown) => renderer.reload(handle as unknown as FileSystemFileHandle, () => true, readText, onShown));
       expect(readText.mock.calls[0][0].name).toBe("a.txt");
       expect(lines(previewEl)).toEqual(["decoded", "again"]);
       expect(meta.lineCount).toBe(2);
@@ -278,7 +277,7 @@ describe("SourceFileRenderer", () => {
       const { renderer } = createRenderer();
       const handle = { getFile: async () => sjisFile() };
       await renderer.render(new File(["x"], "a.txt", { lastModified: 86_400_000 }), () => true, "x", () => {});
-      const reloaded = (await shownBy((onShown) => renderer.reload(handle as unknown as FileSystemFileHandle, () => true, async () => "decoded", onShown))) as CodeViewMeta;
+      const [reloaded] = await shownBy((onShown) => renderer.reload(handle as unknown as FileSystemFileHandle, () => true, async () => "decoded", onShown));
       expect(reloaded.fileSize).toBe(4);
       renderer.showText("decoded");
       expect(renderer.currentMeta()).toEqual(reloaded);
@@ -290,7 +289,7 @@ describe("SourceFileRenderer", () => {
       await renderer.render(new File(["x"], "a.txt"), () => true, "x", () => {});
       const before = previewEl.innerHTML;
       const meta = await shownBy((onShown) => renderer.reload(handle as unknown as FileSystemFileHandle, () => true, async () => null, onShown));
-      expect(meta).toBeNull();
+      expect(meta).toEqual([]);
       expect(previewEl.innerHTML).toBe(before);
     });
 

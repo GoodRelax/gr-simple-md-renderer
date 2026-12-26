@@ -130,7 +130,7 @@ export default class SwitchViewKind {
   /**
    * Summary: The method shall load a non-.md file into code view, and force the dark theme on first load.
    * @param text - the decoded LF text (INV-89)
-   * @param onShown - told when the view is drawn; not called when another document was opened meanwhile (nothing was shown)
+   * @param onShown - told as CodeViewShown says
    * @purity non-pure
    */
   async renderCodeView(file: File, text: string, onShown: CodeViewShown): Promise<void> {
@@ -143,7 +143,7 @@ export default class SwitchViewKind {
    * @param fileHandle - the file that the document is saved to, or null for none
    * @param readText - (file) => Promise of the decoded LF text (INV-89)
    * @param canReplace - whether the text read may still take the place of the text shown, asked right before it is drawn (INV-21 (14-d))
-   * @param onShown - told when the view is drawn; not called when there is no file to reload or another document was opened meanwhile
+   * @param onShown - told as CodeViewShown says
    * @purity non-pure
    */
   async reloadCodeView(fileHandle: FileSystemFileHandle | null, readText: (file: File) => Promise<string | null>, canReplace: () => boolean, onShown: CodeViewShown): Promise<void> {

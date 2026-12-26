@@ -100,7 +100,7 @@ export interface CodeViewMeta {
 
 /**
  * Spec: INV-81 (3).
- * Summary: The type shall be told what the code view shows, once, right when it has drawn, and never when nothing is shown (another document came during a wait, a reload that stopped, no file).
+ * Summary: The type shall be told what the code view shows, once, right when it has drawn, and never when nothing is shown: another document came during a wait, there is no file to reload, or a reload stopped (its reader gave no text, the text may not be replaced, or an editor opened during a wait).
  * Why: An editor that the user opened while render waited keeps its place, so render tells then without a drawing.
  */
 export type CodeViewShown = (metadata: CodeViewMeta) => void;

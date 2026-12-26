@@ -19,7 +19,6 @@ import { setupEdit, flush } from "./helpers/editStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 import { shownBy } from "./helpers/codeViewShown.ts";
-import type { CodeViewMeta } from "../js/renderingPorts.ts";
 import type { Library } from "../js/libraryNames.ts";
 
 // Spec: INV-101 (4)(5)(7), 5.21.4.
@@ -236,7 +235,7 @@ describe("AT-HID-09 INV-101 (4): marks in the code view, every time its lines ar
   it("should not change the line count and the lines' text", async () => {
     const previewEl = document.createElement("div");
     const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false, vi.fn());
-    const meta = (await shownBy((onShown) => renderer.render(new File(["x"], "a.txt"), () => true, `a${ZWSP}\n${RLO}b\n`, onShown))) as CodeViewMeta;
+    const [meta] = await shownBy((onShown) => renderer.render(new File(["x"], "a.txt"), () => true, `a${ZWSP}\n${RLO}b\n`, onShown));
     expect(meta.lineCount).toBe(3);
     expect((previewEl.querySelector("#codeViewBody") as Element).textContent).toBe(`a${ZWSP}${RLO}b`);
     expect(previewEl.querySelectorAll("span.grsmd-hidden-mark")).toHaveLength(2);
