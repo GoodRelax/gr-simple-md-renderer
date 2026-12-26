@@ -308,6 +308,7 @@ gr-simple-md-renderer/
 │   │   ├── editorTextStyle.ts    # what a block editor takes from its block (INV-83)
 │   │   ├── sidePanels.ts         # the right-edge column (#sidePanels) (INV-77)
 │   │   ├── textSearch.ts         # search and replace in a text (pure, INV-80)
+│   │   ├── domTextRanges.ts      # the ranges of a text in what is drawn, and the scroll to them (INV-80, INV-113)
 │   │   ├── backgroundTasks.ts    # hand the task of a Web Worker to the function of its kind (INV-127, INV-128)
 │   │   ├── workerColorWork.ts    # color a code text and measure the time (INV-127)
 │   │   ├── workerRegexWork.ts    # find and replace, and notice an engine that gave up (INV-128)
@@ -1250,6 +1251,7 @@ graph TB
             INDEX["DocumentIndex<br/>(Index of headings, INV-77)"]:::framework
             FIND["DocumentFind<br/>(Search and replace, INV-80)"]:::framework
             SPELL["SpellPanel<br/>(Spelling panel, INV-113)"]:::framework
+            TEXTRANGES["domTextRanges.ts<br/>(Places of a text in what is drawn, INV-80, INV-113)"]:::adapter
             SPELLPURE["spellWords, spellCheck, spellPack<br/>(Pure: words, check, suggestions, unpack, INV-113, INV-115)"]:::entity
             ZOOM["DiagramZoomController<br/>(Ctrl+Scroll)"]:::framework
             PAN["DiagramPanController<br/>(Drag)"]:::framework
@@ -1344,7 +1346,8 @@ graph TB
     SPELL -->|"reads the model of"| MARKDOWNBODY
     SPELL -->|"replaces the body with"| EDITBODY
     SPELL -->|"finds words, checks, suggests"| SPELLPURE
-    SPELL -->|"uses textRanges (goes to a word as Find does)"| FIND
+    FIND -->|"finds and shows the places of a match with"| TEXTRANGES
+    SPELL -->|"finds and shows the place of a word with"| TEXTRANGES
     SPELL -->|"runs the dictionary when first needed (main.ts spelling)"| LOADER
     BLOCKEDIT -->|"wavy lines: finds and checks words (INV-114)"| SPELLPURE
     LOADER -->|"runs the dictionary data once"| SPELLDICT
@@ -3174,11 +3177,12 @@ classDiagram
 | `backgroundTasks.ts` | `runTask(task, colorizer)` (`@purity semi-pure-mutable`。時間を測るため。`colorizer` は `CodeColorizerPort`、要らない仕事では null): `{kind: "color", text, language}` → `{html, ms}`、`{kind: "find", text, source, flags, limit}` → `{index, 0: 一致した文字}` の配列、`{kind: "replace", text, source, flags, template, starts, before}` (`starts` は置き換える一致の位置。null ならすべて。[All] では、`before` が基準の所 (INV-46 (20)) より前の一致の位置で、`starts` は残りの位置) → `{text, count, moved}` (`moved` は、`before` の置き換えで基準の所が動いた字数)。仕事の種類ごとに、`workerColorWork.ts` か `workerRegexWork.ts` の関数へ渡す。INV-127、INV-128 |
 | `workerColorWork.ts` | `colorInBackground(task, colorizer)` (`@purity semi-pure-mutable`。時間を測るため。highlight.js が無い時と、highlight.js が途中でやめた時に、例外を投げる)。`ColorTask`・`ColorResult` の型も持つ。INV-127 |
 | `workerRegexWork.ts` | `findInBackground(task)`・`replaceInBackground(task)` (どちらも `@purity semi-pure-mutable`。ブラウザの名を読むため)。探す計算と置き換える計算は `textSearch.ts` の `findMatches` と `replaceFound` が行う。内側の `watchedExecFor(text)` は、WebKit の時だけ、エンジンが途中でやめた事に気付く関数を返し、ほかのブラウザでは null を返す (5.23.4)。INV-128 |
+| `domTextRanges.ts` | `textRanges(element, text, matchesCase, atLeast)` (描画された文字の中の一致の Range。`@purity semi-pure-mutable`)、`revealRoomPx(shownTopEdge)` (行く先を、見えている範囲の上端から何 px 下に置くか。高さの 1/4、最小 8 px。`@purity semi-pure-mutable`)、`revealSideways(range)` (見えない範囲を横に動かして見せる。`@purity non-pure`)。`DocumentFind` と `SpellPanel` が、行く時に使う。`SpellPanel` は `revealSideways` を使わない。INV-80 (4)、INV-113 (5) |
 | `scriptWorker.ts` | `startScriptWorker(scripts)` → `{worker, release}` (スクリプトの文字をつないだ 1 つの blob の URL から Worker を作る。ブラウザが断れば、URL を解放して例外を投げる)。INV-129 |
 | `workerScript.ts` | Worker の中で動く入口。`started` を知らせ、受けた仕事を `runTask` に渡し、`answered` (結果) か `failed` (例外の文を持たない) を返す。ビルドが文字にして中核に入れる (5.23.2)。INV-129 |
 | `BackgroundTask` (Framework 層) | コンストラクタ `(startWorker, startLimitMs)` (`startWorker` は `{worker, release}` を返すか、例外を投げる)。11-j の表と、自分の列 (`EventTurn`) と、時計 (`EventTimer`) を 1 つずつ持つ。`+run(task, limitMs) Promise<{kind, value?}>` (いつも解ける。動いている仕事があれば、やめてから始める) / `+cancel()` / `+isBusy()`。main.ts が、色付け用 (highlight.js 入り) と正規表現用 (中核だけ) の 2 つを作る。INV-127、INV-128 |
-| `DocumentFind` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, regexTask)`。`regexTask` は正規表現を動かす `BackgroundTask` (INV-128)。`documents` = `{getModel(), getBody(), blockElement(id), replaceBody(body, offset, newOffset), offsetsToHold(offset)}` (main.ts が drawing と renderer から作る)、`host` = `{beforeReplace(then, failed), toast(message), turn}` (UIController。`beforeReplace` は 11-c の `commitRequested` を列に入れ、その後に `#editor` の取り込みと `then` (置換) を行う。INV-56 で取り消されたら偽で、`then` は動かない)、`messages` = `CONFIG.messages.find`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()`。定数 `TYPING_PAUSE_MS` (150) と `REGEX_TYPING_PAUSE_MS` (300) を export する (試験が使う)。関数 `textRanges(element, text, matchesCase, atLeast)` (描画された文字の中の一致の Range。`@purity semi-pure-mutable`) も export する (SpellPanel が語へ行く時に使う。INV-113 (5))。移動は `utils.nextFrame` で 1 フレームに 1 回、スクロールは `scrollMemento.scrollTargetTo` **(2026-10-29)** `setCodeEditor(editor)` (CodeEditor か null)。間は編集欄の文字を探し、一致を `editor.select` で選び (フォーカスは移さない)、`editor.rangeOf` があれば色を付け、`editor.placeOf` の行へスクロールする。置換は `editor.setText` (Undo 1 回) で、置換の段を出す (INV-80 (5)) |
-| `SpellPanel` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, limits, {idle})`。`elements` = `{button, column, panel, close, status, list}`、`documents` = DocumentFind と同じ `{getModel(), getBody(), blockElement(id), replaceBody(body, offset)}`、`host` = `{turn, beforeReplace(then), spelling, onIgnoredChanged()}` (UIController。`turn` は画面の列。`beforeReplace` は DocumentFind と同じ。`spelling` は main.ts の `{load(), peek(), lex, ignored, ignore(key)}`。`ignored` は読み取りだけの組で、語を足すのは main.ts の `ignore` だけ。`onIgnoredChanged` は開いている編集欄の波線を引き直す)、`messages` = `CONFIG.messages.spell`、`limits` = `CONFIG.spell`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()` (手の空いた時に 1 回だけ調べ直す。11-o) / `ignoredWords()` (`host.spelling.ignored` を返す)。行くと色付け (`grsmd-spell-current`) は DocumentFind と同じ道。INV-113 |
+| `DocumentFind` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, regexTask)`。`regexTask` は正規表現を動かす `BackgroundTask` (INV-128)。`documents` = `{getModel(), getBody(), blockElement(id), replaceBody(body, offset, newOffset), offsetsToHold(offset)}` (main.ts が drawing と renderer から作る)、`host` = `{beforeReplace(then, failed), toast(message), turn}` (UIController。`beforeReplace` は 11-c の `commitRequested` を列に入れ、その後に `#editor` の取り込みと `then` (置換) を行う。INV-56 で取り消されたら偽で、`then` は動かない)、`messages` = `CONFIG.messages.find`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()`。定数 `TYPING_PAUSE_MS` (150) と `REGEX_TYPING_PAUSE_MS` (300) を export する (試験が使う)。移動は `utils.nextFrame` で 1 フレームに 1 回、スクロールは `scrollMemento.scrollTargetTo` **(2026-10-29)** `setCodeEditor(editor)` (CodeEditor か null)。間は編集欄の文字を探し、一致を `editor.select` で選び (フォーカスは移さない)、`editor.rangeOf` があれば色を付け、`editor.placeOf` の行へスクロールする。置換は `editor.setText` (Undo 1 回) で、置換の段を出す (INV-80 (5)) |
+| `SpellPanel` (Framework 層) | コンストラクタ `(elements, scrollMemento, documents, host, messages, limits, {idle})`。`elements` = `{button, column, panel, close, status, list}`、`documents` = DocumentFind と同じ `{getModel(), getBody(), blockElement(id), replaceBody(body, offset)}`、`host` = `{turn, beforeReplace(then), spelling, onIgnoredChanged()}` (UIController。`turn` は画面の列。`beforeReplace` は DocumentFind と同じ。`spelling` は main.ts の `{load(), peek(), lex, ignored, ignore(key)}`。`ignored` は読み取りだけの組で、語を足すのは main.ts の `ignore` だけ。`onIgnoredChanged` は開いている編集欄の波線を引き直す)、`messages` = `CONFIG.messages.spell`、`limits` = `CONFIG.spell`。`isShown()` / `setMode(mode)` / `setReplaceEnabled(canReplace)` / `open()` / `hide()` / `refresh()` (手の空いた時に 1 回だけ調べ直す。11-o) / `ignoredWords()` (`host.spelling.ignored` を返す)。行くと色付け (`grsmd-spell-current`) は、`domTextRanges.ts` の関数を使う。INV-113 |
 | `textSample.ts` (2026-12-24) | `sampleOfText(bytes, encoding, maxLines)` (`@purity pure`。開くダイアログの見本。先頭の行と、ASCII でない字の最初の行と、読めない最初の行。INV-89 (2-h)〜(2-k)) |
 | `textWidth.ts` | `displayWidth(text)` / `codePointWidth(cp)` (`@purity pure`。INV-61、5.14.13。範囲表は Unicode 16.0.0 から作った定数) |
 | `MarkdownTable` | `+parse(raw)$` / `+format(table)$` / `+formatTablesIn(text, lexer)$` / `+trimCell(text)$` (セルの前後の空白とタブを除く。`parse` とセルの確定で同じ規則) / `+insertRow$` / `+deleteRow$` / `+insertColumn$` / `+deleteColumn$` / `+setAlignment$` (すべて `@purity pure`。5.14.13) |
@@ -3315,7 +3319,7 @@ classDiagram
 | `PaperLayout` | Framework | 印刷の前にページを紙に合わせ、後で戻す | 無い | FS-14 |
 | `PdfOutput` | Framework | 選んだ紙で、ブラウザの印刷の窓を開く | `textWidthPx`・`print` | INV-116 |
 | `PrintTitle` | Framework | 印刷の間、題をファイルの名前にする | 無い | INV-116 |
-| `DocumentFind` | Framework | 文書を検索し、置き換える | `isShown`・`setMode`・`setCodeEditor`・`setReplaceEnabled`・`open`・`hide`・`refresh`・`FIND_HIGHLIGHTS`・`TYPING_PAUSE_MS`・`REGEX_TYPING_PAUSE_MS`・`textRanges`・`revealSideways` | SC-26 |
+| `DocumentFind` | Framework | 文書を検索し、置き換える | `isShown`・`setMode`・`setCodeEditor`・`setReplaceEnabled`・`open`・`hide`・`refresh`・`FIND_HIGHLIGHTS`・`TYPING_PAUSE_MS`・`REGEX_TYPING_PAUSE_MS` | SC-26 |
 | `DocumentChange` | Framework | 今の文書を新しい文書に、5.14.11 の 3 つの段で替える | `changeDocument`・`runSteps`・`noteDocumentFailure`・`DocumentChangeStages` | SC-09, SC-10, INV-55 |
 | `DocumentOpening` | Framework | 文書を開く・読み直す・消す道ごとに、読んで確かめ、尋ね、段を用意する | `noteChosenTheme`・`reloadMarkdownFile`・`reloadCodeFile`・`clearDocument`・`openDroppedFile`・`reopenSavedFile`・`openEmptyDocument`・`openPastedDocument` | SC-07, SC-09, SC-10, INV-21, INV-55 |
 | `DocumentSaving` | Framework | 保存の押下から知らせまでの、画面側の手順を進める | `buttonTitle`・`diskCheckTarget`・`saveFromButton`・`startSave`・`takeEditsIn`・`offerDownload`・`confirmLossyWrite`・`confirmOverwrite`・`notifyDiskChanged` | SC-23, INV-111 |
@@ -3415,6 +3419,7 @@ classDiagram
 | `backgroundTasks.ts` | Adapter | Worker の仕事を、種類ごとの関数へ渡す | `runTask`・`WorkerTask`・`ResultOf`・`WorkerMessage` | INV-127, INV-128 |
 | `workerColorWork.ts` | Adapter | Worker の中で、コードの文字を色付けし、時間を測る | `colorInBackground`・`ColorTask`・`ColorResult` | INV-127 |
 | `workerRegexWork.ts` | Adapter | Worker の中で正規表現を動かし、途中でやめたエンジンを見分ける | `findInBackground`・`replaceInBackground` | INV-128 |
+| `domTextRanges.ts` | Adapter | 描いた文字の範囲を探し、見える所へ動かす | `revealRoomPx`・`textRanges`・`revealSideways` | INV-80, INV-113 |
 | `documentAnchors.ts` | Adapter | `#` のリンクの行き先の要素を探す | `textWithTex`・`findAnchor`・`openDetailsAround` | INV-126 |
 | `hiddenCharMarks.ts` | Adapter | 見えない文字の前に印の要素を入れる | `isHiddenMark`・`firstTextNode`・`markHiddenChars`・`unmarkHiddenChars` | INV-101 |
 | `imageReloadMark.ts` | Adapter | 画像の URL に Reload の印を付ける | `RELOAD_MARK_PARAM`・`isSignedUrl`・`isReloadable`・`markUrlForReload`・`markSrcsetForReload` | INV-110 |
@@ -10906,7 +10911,7 @@ C の仲間の決まり:
 | `src/js/lazy/spell.ts` | 遅れて動くデータ (INV-115 (2)) | 詰めた辞書の文字列を `__grsmdBoot.provide("spell", {packed})` で渡すだけ。検査のコードは持たない |
 | `src/js/spellWords.ts` | 純粋な関数 | 本文 (または編集欄の文字) から、調べる語とその場所を取る (INV-113 (2))。字句解析の関数は引数で受け取る (中核の marked と数式の字句解析を `main.ts` が渡す) |
 | `src/js/spellCheck.ts` | 純粋な関数とクラス `SpellDictionary` | 語の判定 (INV-113 (3)) と候補 (INV-113 (6)、5.22.3)。無視する語の組は持たない (呼ぶ側が渡す) |
-| `src/js/classes/SpellPanel.ts` | UI 層 | スペルの窓 (INV-113): 一覧・行く・候補・置き換え・[Ignore]・調べ直し・閉じる。[Ignore] は、main.ts の `spelling` が持つ無視する語の組 (`spelling.ignored`。メモリだけ。波線と共に使う) に、`spelling.ignore` で足す。行くと色付けは `DocumentFind` と同じ道 (描画された文字の n 番目、`ScrollMemento.scrollTargetTo`) を使う |
+| `src/js/classes/SpellPanel.ts` | UI 層 | スペルの窓 (INV-113): 一覧・行く・候補・置き換え・[Ignore]・調べ直し・閉じる。[Ignore] は、main.ts の `spelling` が持つ無視する語の組 (`spelling.ignored`。メモリだけ。波線と共に使う) に、`spelling.ignore` で足す。行くと色付けは、`DocumentFind` と同じ `domTextRanges.ts` の関数 (描画された文字の n 番目) と `ScrollMemento.scrollTargetTo` を使う |
 | `InvisibleCharOverlay` (変更) | UI 層 | 印の層に、外から渡す語の場所 (`spellMarks`) を `.spell-miss` で描く (INV-114 (2)) |
 | `BlockEditController` (変更) | UI 層 | 文を書く編集欄で、打つのが止まった時に語を調べ、層に渡す (INV-114 (1)) |
 | `LibraryLoader` (変更) | Infrastructure 層 | 辞書のデータの塊を受け、初めて要る時に 1 回だけ動かす (`runDictionary`。INV-115 (2))。11-g のステートマシンには入れない |

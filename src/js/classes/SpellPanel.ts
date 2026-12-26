@@ -6,7 +6,7 @@ import { placeSidePanels } from "../sidePanels.ts";
 import { countOccurrences } from "../textSearch.ts";
 import { spellWordsOf, isWordChar } from "../spellWords.ts";
 import { cell, choice, row, selectCell } from "../stateTable.ts";
-import { textRanges } from "./DocumentFind.ts";
+import { revealRoomPx, textRanges } from "../domTextRanges.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import EventTimer from "./EventTimer.ts";
 import type EventTurn from "./EventTurn.ts";
@@ -54,9 +54,6 @@ type SpellHost = {
  * Summary: The constant shall hold the name of the CSS highlight of the word gone to (style.css ::highlight).
  */
 const SPELL_HIGHLIGHT = "grsmd-spell-current";
-/** Spec: INV-113 (5), INV-80 (4). */
-const REVEAL_RATIO = 0.25;
-const REVEAL_MIN_PX = 8;
 /**
  * Spec: INV-113 (7).
  * Summary: The constant shall hold how long after a press is lifted its click may still come.
@@ -546,8 +543,7 @@ export default class SpellPanel {
     const target = current ?? element;
     const box = (current ? current.startContainer.parentElement : target) as HTMLElement;
     box.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    const shown = window.innerHeight - this.scrollMemento.shownTopEdge();
-    this.scrollMemento.scrollTargetTo(target, Math.max(REVEAL_MIN_PX, REVEAL_RATIO * shown));
+    this.scrollMemento.scrollTargetTo(target, revealRoomPx(this.scrollMemento.shownTopEdge()));
   }
 
   /** @purity non-pure */
