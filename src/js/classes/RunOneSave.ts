@@ -41,6 +41,8 @@ export default class RunOneSave {
     this._currentSaveOperationState = "idle";
   }
 
+  // Section: semi-pure-mutable
+
   /** @purity semi-pure-mutable */
   get currentSaveOperationState(): SaveOperationState {
     return this._currentSaveOperationState;
@@ -53,6 +55,8 @@ export default class RunOneSave {
   isSaving(): boolean {
     return saveOperationStateMachine.replaceRequested[this._currentSaveOperationState] !== null;
   }
+
+  // Section: non-pure
 
   /**
    * Summary: The method shall go to the state that the event leads to.

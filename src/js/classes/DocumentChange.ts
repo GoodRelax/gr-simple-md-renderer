@@ -65,6 +65,27 @@ export default class DocumentChange {
   }
 
   /**
+   * Summary: The method shall run each step, also after one that threw, and log the errors.
+   * @purity non-pure
+   */
+  runSteps(name: string, steps: ReadonlyArray<() => void>) {
+    for (const error of attemptEach(steps)) this.noteDocumentFailure(name, error);
+  }
+
+  /**
+   * Spec: CON-03, 5.14.11.
+   * Summary: When a step of changing the document threw, the method shall write the name of the error and the id of the document that is there now to the console, and tell the user when the document before was kept.
+   * Why: [Clear] tells nothing (owner ruling JGQA FW1), and a step after the change does not either, because the new document is there.
+   * @param name - the way, a fixed text of the program
+   * @purity non-pure
+   */
+  noteDocumentFailure(name: string, error: unknown, tell: () => void = () => {}) {
+    const documentId = this.parts.documents.session?.documentId ?? 0;
+    console.error(`${name} failed; document ${documentId} is there:`, errorNameForLog(error));
+    tell();
+  }
+
+  /**
    * Spec: 5.14.11, INV-55.
    * Summary: The method shall put the parts that were made in the place of the current ones; a part left out stays.
    * @purity non-pure
@@ -98,26 +119,5 @@ export default class DocumentChange {
       return true;
     };
     this.parts.turn.add(work, goOn, failed);
-  }
-
-  /**
-   * Summary: The method shall run each step, also after one that threw, and log the errors.
-   * @purity non-pure
-   */
-  runSteps(name: string, steps: ReadonlyArray<() => void>) {
-    for (const error of attemptEach(steps)) this.noteDocumentFailure(name, error);
-  }
-
-  /**
-   * Spec: CON-03, 5.14.11.
-   * Summary: When a step of changing the document threw, the method shall write the name of the error and the id of the document that is there now to the console, and tell the user when the document before was kept.
-   * Why: [Clear] tells nothing (owner ruling JGQA FW1), and a step after the change does not either, because the new document is there.
-   * @param name - the way, a fixed text of the program
-   * @purity non-pure
-   */
-  noteDocumentFailure(name: string, error: unknown, tell: () => void = () => {}) {
-    const documentId = this.parts.documents.session?.documentId ?? 0;
-    console.error(`${name} failed; document ${documentId} is there:`, errorNameForLog(error));
-    tell();
   }
 }

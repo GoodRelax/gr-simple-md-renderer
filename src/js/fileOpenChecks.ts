@@ -7,6 +7,29 @@ import { hasNul } from "./textEncoding.ts";
 import FileRefusal from "./classes/FileRefusal.ts";
 
 /**
+ * Spec: INV-18 (8).
+ * Summary: The function shall check only the size of a file that a Reload reads again.
+ * Why: The document is open already, and the name that the user saved it under can be of no listed type.
+ * @purity pure
+ * @throws {FileRefusal} too large
+ */
+export function checkFileToReload(file: { size: number }) {
+  if (file.size > CONFIG.fileDrop.maxBytes) throw new FileRefusal("tooLarge");
+}
+
+/**
+ * Spec: INV-18 (5).
+ * Why: Owner ruling AQ11 refuses a text that holds U+0000.
+ * @purity pure
+ * @returns the text
+ * @throws {FileRefusal} the text holds U+0000
+ */
+export function checkTextToOpen(text: string): string {
+  if (hasNul(text)) throw new FileRefusal("binaryFile");
+  return text;
+}
+
+/**
  * Spec: INV-11, INV-18, 5.4.
  * Summary: The function shall return "tooLarge" over the size limit, else "markdown" or "code" by the file type of the lower-case extension and then of the whole name, and "notAllowed" for a file of no listed type.
  * Why: The content is not checked here, because U+0000 is checked after decoding (AQ11).
@@ -41,27 +64,4 @@ export function checkFileToOpen(file: { name: string; size: number }): "markdown
   const kind = classifyDroppedFile(file.name, file.size);
   if (kind === "tooLarge" || kind === "notAllowed") throw new FileRefusal(kind);
   return kind;
-}
-
-/**
- * Spec: INV-18 (8).
- * Summary: The function shall check only the size of a file that a Reload reads again.
- * Why: The document is open already, and the name that the user saved it under can be of no listed type.
- * @purity pure
- * @throws {FileRefusal} too large
- */
-export function checkFileToReload(file: { size: number }) {
-  if (file.size > CONFIG.fileDrop.maxBytes) throw new FileRefusal("tooLarge");
-}
-
-/**
- * Spec: INV-18 (5).
- * Why: Owner ruling AQ11 refuses a text that holds U+0000.
- * @purity pure
- * @returns the text
- * @throws {FileRefusal} the text holds U+0000
- */
-export function checkTextToOpen(text: string): string {
-  if (hasNul(text)) throw new FileRefusal("binaryFile");
-  return text;
 }

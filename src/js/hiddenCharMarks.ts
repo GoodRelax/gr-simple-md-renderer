@@ -20,16 +20,6 @@ export function firstTextNode(root: Node): Text | null {
   return document.createTreeWalker(root, NodeFilter.SHOW_TEXT).nextNode() as Text | null;
 }
 
-/** @purity non-pure */
-function createMark(label: string): HTMLSpanElement {
-  const mark = document.createElement("span");
-  mark.className = HIDDEN_MARK_CLASS;
-  mark.setAttribute("aria-hidden", "true");
-  mark.setAttribute("data-label", label);
-  MARKS.add(mark);
-  return mark;
-}
-
 /**
  * @purity semi-pure-mutable
  * @param skip - a selector
@@ -46,6 +36,18 @@ function candidateTexts(root: Node, skip: string | null): Text[] {
   const texts: Text[] = [];
   for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(n as Text);
   return texts;
+}
+
+// Section: non-pure
+
+/** @purity non-pure */
+function createMark(label: string): HTMLSpanElement {
+  const mark = document.createElement("span");
+  mark.className = HIDDEN_MARK_CLASS;
+  mark.setAttribute("aria-hidden", "true");
+  mark.setAttribute("data-label", label);
+  MARKS.add(mark);
+  return mark;
 }
 
 /**

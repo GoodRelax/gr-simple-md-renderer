@@ -25,14 +25,6 @@ const spent = { vennParts: 0, laneEdges: 0, handDrawnPx: 0, writtenChars: 0, das
 // Why: The kinds are changed in place (applyKindLimits), so their own functions are kept here.
 const UNLIMITED_KINDS = { parseVenn: venn.parse, layoutVenn: venn.layout, parseFlowchart: flowchart.parse, layoutFlowchart: flowchart.layout, parseJson: json.parse, layoutJson: json.layout };
 
-/** @purity non-pure */
-export function resetSpent() {
-  Object.assign(spent, { vennParts: 0, laneEdges: 0, handDrawnPx: 0, writtenChars: 0, dashes: 0 });
-  resetText();
-}
-
-// Section: the length of the picture
-
 /** Summary: The type shall be the parts of mermaid's tree of a picture through which its writer puts everything into it. */
 type WrittenTree = {
   appendElement(parent: SvgNode, tag: string, attrs?: Readonly<Record<string, unknown>>): SvgNode;
@@ -57,16 +49,65 @@ const SAME_TEXT_PART = 0.04; // Why: When a picture is replaced, Safari takes th
 type WrittenText = { chars: number; readonly whole: { parts: number } };
 const writtenTexts = new WeakMap<WrittenTree, Map<SvgNode, WrittenText>>();
 
+const BROWSER_LETTERS_PX = 16;
+
+const DASH_OF_PATH = 2; // Why: Firefox takes twice as long for a dash on a curve or on a line with corners as for one on a straight line (100,000 dashes: 1.7 to 2.5 s, and 0.8 to 1.1 s).
+
+/** @purity pure */
+const parseVenn: typeof venn.parse = (text, context) => UNLIMITED_KINDS.parseVenn(text, { ...context, limits: { ...resolveLimits(), ...context.limits, maxNodes: SLOW_DIAGRAM_LIMITS.vennParts } });
+
+/** @purity pure */
+const parseFlowchart: typeof flowchart.parse = (text, context) => {
+  const isLanes = detectFlowchart(text, context.preprocessed) === "swimlane";
+  return UNLIMITED_KINDS.parseFlowchart(text, isLanes ? { ...context, limits: { ...resolveLimits(), ...context.limits, maxEdges: SLOW_DIAGRAM_LIMITS.laneEdges } } : context);
+};
+
+/** @purity pure */
+const parseJson: typeof json.parse = (text, context) => {
+  refuseSlowJson(text, detectYaml(text, context.preprocessed), context.preprocessed?.bodyStart);
+  return UNLIMITED_KINDS.parseJson(text, context);
+};
+
 /**
- * @throws {LimitError} the picture is longer than mermaid allows
+ * Why: The line from an alias goes around every box of the diagram, so its time grows with the size of the file, and one alias is enough to stop the page.
+ * @purity pure
+ */
+const layoutJson: typeof json.layout = (model, context) => UNLIMITED_KINDS.layoutJson(model.root ? { ...model, root: withoutAliasTargets(model.root) } : model, context);
+
+/**
+ * @throws {LimitError} the venn diagrams of this drawing have too many parts together
  * @purity non-pure
  */
-function noteWritten(length: number) {
-  spent.writtenChars += length;
-  if (spent.writtenChars > resolveLimits().maxOutputLength) throw pictureTooLong();
-}
+const layoutVenn: typeof venn.layout = (model, context) => {
+  spent.vennParts += model.subsets.length + model.textNodes.length;
+  if (spent.vennParts > SLOW_DIAGRAM_LIMITS.vennParts) throw new LimitError("maxNodes", SLOW_DIAGRAM_LIMITS.vennParts, spent.vennParts, `The venn diagrams of one diagram have more than ${SLOW_DIAGRAM_LIMITS.vennParts} parts.`);
+  return UNLIMITED_KINDS.layoutVenn(model, context);
+};
 
-const BROWSER_LETTERS_PX = 16;
+/**
+ * @throws {LimitError} the swimlane diagrams of this drawing have too many edges together
+ * @purity non-pure
+ */
+const layoutFlowchart: typeof flowchart.layout = (model, context) => {
+  if (model.swimlane) spent.laneEdges += model.edges.length;
+  if (spent.laneEdges > SLOW_DIAGRAM_LIMITS.laneEdges) throw new LimitError("maxEdges", SLOW_DIAGRAM_LIMITS.laneEdges, spent.laneEdges, `The swimlane diagrams of one diagram have more than ${SLOW_DIAGRAM_LIMITS.laneEdges} edges.`);
+  return UNLIMITED_KINDS.layoutFlowchart(model, context);
+};
+
+const { active, draw } = handDrawn.outline as Outline;
+
+/** @purity non-pure */
+const drawOutline: Outline["draw"] = (role, tag, attributes, sink, context) => {
+  const size = filledWidthPlusHeight(tag, attributes); // Why: An edge has no filling, so it adds nothing.
+  if (Number.isNaN(size)) return false;
+  spent.handDrawnPx += size;
+  return spent.handDrawnPx <= SLOW_DIAGRAM_LIMITS.handDrawnPx && draw(role, tag, attributes, sink, context);
+};
+
+/** Summary: The part shall draw the hand-drawn look, and plain outlines after a length. */
+export const limitedHandDrawnPlugin = { ...handDrawn, outline: { active, draw: drawOutline } } as MermaidPlugin;
+
+// Section: the length of the picture
 
 /**
  * Summary: The function shall return the size of the letters that an element gives to what it holds, in px.
@@ -109,7 +150,24 @@ function widthAround(tree: WrittenTree, node: SvgNode | undefined): number {
   return limitedWidth(tree.getAttr(node, "stroke-width") ?? "", 0) ?? widthAround(tree, tree.parent(node));
 }
 
-const DASH_OF_PATH = 2; // Why: Firefox takes twice as long for a dash on a curve or on a line with corners as for one on a straight line (100,000 dashes: 1.7 to 2.5 s, and 0.8 to 1.1 s).
+// Section: non-pure
+
+/** @purity non-pure */
+export function resetSpent() {
+  Object.assign(spent, { vennParts: 0, laneEdges: 0, handDrawnPx: 0, writtenChars: 0, dashes: 0 });
+  resetText();
+}
+
+// Section: non-pure: the length of the picture
+
+/**
+ * @throws {LimitError} the picture is longer than mermaid allows
+ * @purity non-pure
+ */
+function noteWritten(length: number) {
+  spent.writtenChars += length;
+  if (spent.writtenChars > resolveLimits().maxOutputLength) throw pictureTooLong();
+}
 
 /**
  * Summary: The function shall tell whether the dashes of a line are more than this drawing has left, or stand on a line that is too wide for them, and count them if not.
@@ -185,56 +243,7 @@ function limitWriting() {
   } satisfies Omit<WrittenTree, "parent" | "getAttr">);
 }
 
-// Section: venn and swimlane
-
-/** @purity pure */
-const parseVenn: typeof venn.parse = (text, context) => UNLIMITED_KINDS.parseVenn(text, { ...context, limits: { ...resolveLimits(), ...context.limits, maxNodes: SLOW_DIAGRAM_LIMITS.vennParts } });
-
-/** @purity pure */
-const parseFlowchart: typeof flowchart.parse = (text, context) => {
-  const isLanes = detectFlowchart(text, context.preprocessed) === "swimlane";
-  return UNLIMITED_KINDS.parseFlowchart(text, isLanes ? { ...context, limits: { ...resolveLimits(), ...context.limits, maxEdges: SLOW_DIAGRAM_LIMITS.laneEdges } } : context);
-};
-
-// Section: JSON and YAML
-
-/** @purity pure */
-const parseJson: typeof json.parse = (text, context) => {
-  refuseSlowJson(text, detectYaml(text, context.preprocessed), context.preprocessed?.bodyStart);
-  return UNLIMITED_KINDS.parseJson(text, context);
-};
-
-/**
- * Why: The line from an alias goes around every box of the diagram, so its time grows with the size of the file, and one alias is enough to stop the page.
- * @purity pure
- */
-const layoutJson: typeof json.layout = (model, context) => UNLIMITED_KINDS.layoutJson(model.root ? { ...model, root: withoutAliasTargets(model.root) } : model, context);
-
-// Section: how long an outline is
-
-// Section: the hand-drawn look
-
-// Section: all of them
-
-/**
- * @throws {LimitError} the venn diagrams of this drawing have too many parts together
- * @purity non-pure
- */
-const layoutVenn: typeof venn.layout = (model, context) => {
-  spent.vennParts += model.subsets.length + model.textNodes.length;
-  if (spent.vennParts > SLOW_DIAGRAM_LIMITS.vennParts) throw new LimitError("maxNodes", SLOW_DIAGRAM_LIMITS.vennParts, spent.vennParts, `The venn diagrams of one diagram have more than ${SLOW_DIAGRAM_LIMITS.vennParts} parts.`);
-  return UNLIMITED_KINDS.layoutVenn(model, context);
-};
-
-/**
- * @throws {LimitError} the swimlane diagrams of this drawing have too many edges together
- * @purity non-pure
- */
-const layoutFlowchart: typeof flowchart.layout = (model, context) => {
-  if (model.swimlane) spent.laneEdges += model.edges.length;
-  if (spent.laneEdges > SLOW_DIAGRAM_LIMITS.laneEdges) throw new LimitError("maxEdges", SLOW_DIAGRAM_LIMITS.laneEdges, spent.laneEdges, `The swimlane diagrams of one diagram have more than ${SLOW_DIAGRAM_LIMITS.laneEdges} edges.`);
-  return UNLIMITED_KINDS.layoutFlowchart(model, context);
-};
+// Section: non-pure: all of them
 
 /**
  * Summary: The function shall give three kinds of mermaid their limits.
@@ -247,16 +256,3 @@ export function applyKindLimits() {
   Object.assign(json, { parse: parseJson, layout: layoutJson });
   limitWriting();
 }
-
-const { active, draw } = handDrawn.outline as Outline;
-
-/** @purity non-pure */
-const drawOutline: Outline["draw"] = (role, tag, attributes, sink, context) => {
-  const size = filledWidthPlusHeight(tag, attributes); // Why: An edge has no filling, so it adds nothing.
-  if (Number.isNaN(size)) return false;
-  spent.handDrawnPx += size;
-  return spent.handDrawnPx <= SLOW_DIAGRAM_LIMITS.handDrawnPx && draw(role, tag, attributes, sink, context);
-};
-
-/** Summary: The part shall draw the hand-drawn look, and plain outlines after a length. */
-export const limitedHandDrawnPlugin = { ...handDrawn, outline: { active, draw: drawOutline } } as MermaidPlugin;

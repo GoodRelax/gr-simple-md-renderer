@@ -36,6 +36,62 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
     this._waiting = new WeakMap();
   }
 
+  // Section: semi-pure-immutable
+
+  /** @purity semi-pure-immutable */
+  addThemeLine(code: string, theme: string): string {
+    if (theme === "dark" && !code.includes("!theme")) {
+      return code.replace(
+        /(@start\w+.*)/i,
+        `$1\n!theme ${CONFIG.plantuml.darkTheme}`,
+      );
+    }
+    return code;
+  }
+
+  /** @purity semi-pure-immutable */
+  createErrorElement(message: string): HTMLDivElement {
+    const div = document.createElement("div");
+    div.className = "plantuml-error";
+    div.textContent = message;
+    return div;
+  }
+
+  // Section: semi-pure-mutable
+
+  /**
+   * Why: The diagrams that wait for [Render] are read before a KaTeX redraw, because the redraw replaces their blocks.
+   * @returns theme -> sources
+   * @purity semi-pure-mutable
+   */
+  heldForRender(): Map<string, Set<string>> {
+    const kept: Map<string, Set<string>> = new Map();
+    /** @purity non-pure */
+    const keep = ({ code, theme }: PendingEntry) => {
+      if (!kept.has(theme)) kept.set(theme, new Set());
+      (kept.get(theme) as Set<string>).add(code);
+    };
+    for (const box of this.preview.querySelectorAll(".plantuml-loading")) {
+      const entry = this._waiting.get(box);
+      if (entry?.later === "render") keep(entry);
+    }
+    for (const box of this.preview.querySelectorAll(".plantuml-pending")) {
+      const entry = this._pending.get(box);
+      if (entry) keep(entry);
+    }
+    return kept;
+  }
+
+  /**
+   * Summary: The method shall leave user-written .plantuml-loading elements out.
+   * @purity semi-pure-mutable
+   */
+  _waitingBoxes(): HTMLElement[] {
+    return ([...this.preview.querySelectorAll(".plantuml-loading")] as HTMLElement[]).filter((box) => this._waiting.has(box));
+  }
+
+  // Section: non-pure
+
   /**
    * Spec: INV-02, INV-23, 11-g.
    * Summary: In mode "consent" (full render) the method shall ask one confirm and then send, and in mode "placeholder" (partial render after an edit) it sends nothing and shows a [Render] box, while without the encoder every block shows the encoding error with no dialog.
@@ -103,29 +159,6 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
   }
 
   /**
-   * Why: The diagrams that wait for [Render] are read before a KaTeX redraw, because the redraw replaces their blocks.
-   * @returns theme -> sources
-   * @purity semi-pure-mutable
-   */
-  heldForRender(): Map<string, Set<string>> {
-    const kept: Map<string, Set<string>> = new Map();
-    /** @purity non-pure */
-    const keep = ({ code, theme }: PendingEntry) => {
-      if (!kept.has(theme)) kept.set(theme, new Set());
-      (kept.get(theme) as Set<string>).add(code);
-    };
-    for (const box of this.preview.querySelectorAll(".plantuml-loading")) {
-      const entry = this._waiting.get(box);
-      if (entry?.later === "render") keep(entry);
-    }
-    for (const box of this.preview.querySelectorAll(".plantuml-pending")) {
-      const entry = this._pending.get(box);
-      if (entry) keep(entry);
-    }
-    return kept;
-  }
-
-  /**
    * Spec: 11-g, INV-03, INV-23.
    * Summary: The method shall take the boxes, ask one dialog for the "consent" ones (OK sends them, Cancel shows "not sent") and start the requests before the first await, turn the "render" ones into [Render] boxes, and without the encoder show the encoding error in every box with no dialog.
    * @returns false when no held box was there
@@ -145,35 +178,6 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
   }
 
   /**
-   * Spec: INV-23.
-   * Summary: The method shall turn a "render" box into a [Render] box, and so a "consent" box when consentBoxes is "render", return the "consent" boxes left in place otherwise, to be asked about, and without the encoder show the encoding error in each box.
-   * Why: runWaiting() and turnHeldToRender() share it, so the rules for the boxes are in one place.
-   * @param boxes - from _waitingBoxes()
-   * @param consentBoxes - what the "consent" boxes wait for now
-   * @returns the boxes still to be asked about
-   * @purity non-pure
-   */
-  _releaseHeld(boxes: HTMLElement[], consentBoxes: "consent" | "render"): { box: HTMLElement; code: string; theme: string }[] {
-    const asked: { box: HTMLElement; code: string; theme: string }[] = [];
-    for (const box of boxes) {
-      const { code, theme, later } = this._waiting.get(box) as WaitingEntry;
-      this._waiting.delete(box);
-      if (!this.encoder) box.replaceWith(this._encodingFailedElement());
-      else if (later === "consent" && consentBoxes === "consent") asked.push({ box, code, theme });
-      else box.replaceWith(this.createPendingElement(code, theme));
-    }
-    return asked;
-  }
-
-  /**
-   * Summary: The method shall leave user-written .plantuml-loading elements out.
-   * @purity semi-pure-mutable
-   */
-  _waitingBoxes(): HTMLElement[] {
-    return ([...this.preview.querySelectorAll(".plantuml-loading")] as HTMLElement[]).filter((box) => this._waiting.has(box));
-  }
-
-  /**
    * Spec: 11-g, INV-23.
    * Why: A held box that an editor had kept aside missed runWaiting(), so it becomes a [Render] box without a dialog.
    * Summary: Without the encoder, the method shall show the encoding error in the box.
@@ -186,35 +190,6 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
   /** @purity non-pure */
   useLibrary(name: string, library: PlantUmlEncoderPort) {
     if (name === "plantuml") this.encoder = library;
-  }
-
-  /**
-   * Why: This is the only place that makes the server's image, so every caller must have the user's consent for the diagram first.
-   * Summary: The method shall put the diagram in place of target, which is a code block (with its <pre>) or a box.
-   * @purity non-pure
-   */
-  _send(target: HTMLElement, code: string, theme: string): Promise<boolean> {
-    let img;
-    try {
-      img = this.createImage(this.addThemeLine(code, theme));
-    } catch (error) {
-      const place = placeIn(this.preview, DIAGRAMS_SELECTOR, target);
-      console.error(`PlantUML encoding of diagram ${place} failed:`, errorNameForLog(error));
-      replaceCodeBlock(target, this._encodingFailedElement());
-      return Promise.resolve(false);
-    }
-    replaceCodeBlock(target, this.createWrapper(img));
-    return this.waitForImageLoad(img, CONFIG.plantuml.imageLoadTimeout);
-  }
-
-  /** @purity non-pure */
-  _canceledElement(): HTMLDivElement {
-    return this.createErrorElement(CONFIG.messages.plantuml.canceled);
-  }
-
-  /** @purity non-pure */
-  _encodingFailedElement(): HTMLDivElement {
-    return this.createErrorElement(CONFIG.messages.plantuml.encodingFailed);
   }
 
   /**
@@ -260,17 +235,6 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
     if (!this.askConsent()) return Promise.resolve(false);
     this._pending.delete(placeholder);
     return this._send(placeholder, entry.code, theme ?? entry.theme);
-  }
-
-  /** @purity semi-pure-immutable */
-  addThemeLine(code: string, theme: string): string {
-    if (theme === "dark" && !code.includes("!theme")) {
-      return code.replace(
-        /(@start\w+.*)/i,
-        `$1\n!theme ${CONFIG.plantuml.darkTheme}`,
-      );
-    }
-    return code;
   }
 
   /** @purity non-pure */
@@ -327,11 +291,53 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
     });
   }
 
-  /** @purity semi-pure-immutable */
-  createErrorElement(message: string): HTMLDivElement {
-    const div = document.createElement("div");
-    div.className = "plantuml-error";
-    div.textContent = message;
-    return div;
+  /**
+   * Spec: INV-23.
+   * Summary: The method shall turn a "render" box into a [Render] box, and so a "consent" box when consentBoxes is "render", return the "consent" boxes left in place otherwise, to be asked about, and without the encoder show the encoding error in each box.
+   * Why: runWaiting() and turnHeldToRender() share it, so the rules for the boxes are in one place.
+   * @param boxes - from _waitingBoxes()
+   * @param consentBoxes - what the "consent" boxes wait for now
+   * @returns the boxes still to be asked about
+   * @purity non-pure
+   */
+  _releaseHeld(boxes: HTMLElement[], consentBoxes: "consent" | "render"): { box: HTMLElement; code: string; theme: string }[] {
+    const asked: { box: HTMLElement; code: string; theme: string }[] = [];
+    for (const box of boxes) {
+      const { code, theme, later } = this._waiting.get(box) as WaitingEntry;
+      this._waiting.delete(box);
+      if (!this.encoder) box.replaceWith(this._encodingFailedElement());
+      else if (later === "consent" && consentBoxes === "consent") asked.push({ box, code, theme });
+      else box.replaceWith(this.createPendingElement(code, theme));
+    }
+    return asked;
+  }
+
+  /**
+   * Why: This is the only place that makes the server's image, so every caller must have the user's consent for the diagram first.
+   * Summary: The method shall put the diagram in place of target, which is a code block (with its <pre>) or a box.
+   * @purity non-pure
+   */
+  _send(target: HTMLElement, code: string, theme: string): Promise<boolean> {
+    let img;
+    try {
+      img = this.createImage(this.addThemeLine(code, theme));
+    } catch (error) {
+      const place = placeIn(this.preview, DIAGRAMS_SELECTOR, target);
+      console.error(`PlantUML encoding of diagram ${place} failed:`, errorNameForLog(error));
+      replaceCodeBlock(target, this._encodingFailedElement());
+      return Promise.resolve(false);
+    }
+    replaceCodeBlock(target, this.createWrapper(img));
+    return this.waitForImageLoad(img, CONFIG.plantuml.imageLoadTimeout);
+  }
+
+  /** @purity non-pure */
+  _canceledElement(): HTMLDivElement {
+    return this.createErrorElement(CONFIG.messages.plantuml.canceled);
+  }
+
+  /** @purity non-pure */
+  _encodingFailedElement(): HTMLDivElement {
+    return this.createErrorElement(CONFIG.messages.plantuml.encodingFailed);
   }
 }

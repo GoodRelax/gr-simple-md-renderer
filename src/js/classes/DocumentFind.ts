@@ -106,6 +106,8 @@ export function textRanges(element: HTMLElement, text: string, matchesCase: bool
   return ranges;
 }
 
+// Section: non-pure
+
 /**
  * Spec: INV-80 (4).
  * Summary: The function shall scroll sideways, in each box that scrolls by itself and then in the window, so far that a range out of sight comes to the middle of what is shown, or its start to the left edge when it is wider than that.
@@ -199,60 +201,104 @@ export default class DocumentFind {
     this._wire();
   }
 
-  /** @purity non-pure */
-  _wire() {
-    const el = this.el;
-    el.button.addEventListener("click", this.host.turn.entry(() => (this.isShown() ? this.hide() : this.open())));
-    el.close.addEventListener("click", this.host.turn.entry(() => this.hide()));
-    el.prev.addEventListener("click", this.host.turn.entry(() => this._queueStep(-1)));
-    el.next.addEventListener("click", this.host.turn.entry(() => this._queueStep(1)));
-    el.replaceOne.addEventListener("click", this.host.turn.entry(() => this._replace(false)));
-    el.replaceAll.addEventListener("click", this.host.turn.entry(() => this._replace(true)));
-    for (const toggle of [el.matchCase, el.regex]) {
-      /** @purity non-pure */
-      toggle.addEventListener("click", this.host.turn.entry(() => {
-        toggle.setAttribute("aria-pressed", String(!this._isTogglePressed(toggle)));
-        this._cancelPending();
-        this._search();
-      }));
-    }
-    // Why: A key costs only the search (G10); the view moves when typing stops.
-    // Why: A regular expression is searched only then (owner ruling S13): a slow
-    // one does not block each key typed.
-    /** @purity non-pure */
-    el.input.addEventListener("input", this.host.turn.entry(() => {
-      this._cancelPending();
-      this._isStale = false;
-      if (this._isTogglePressed(el.regex)) {
-        this._showCount();
-        this._typingTimer = setTimeout(this.host.turn.entry(() => this._search()), REGEX_TYPING_PAUSE_MS);
-        return;
-      }
-      this._searchDocument();
-      this._showCount();
-      this._typingTimer = setTimeout(this.host.turn.entry(() => this._step(1)), TYPING_PAUSE_MS);
-    }));
-    // Why: Down / Up: next / previous (owner ruling S7). Enter does nothing in
-    // either field (S7, S12: it is pressed by mistake); Esc closes the panel
-    // at once (S11).
-    /** @purity non-pure */
-    el.panel.addEventListener("keydown", this.host.turn.entry((e: KeyboardEvent) => {
-      if (isImeKey(e)) return; // Why: The IME's own keys (choosing, canceling) must not act as panel keys.
-      const isStepKey = (e.key === "ArrowDown" || e.key === "ArrowUp") && e.target === el.input;
-      if (e.key === "Escape") {
-        e.preventDefault();
-        this.hide();
-      } else if (isStepKey) {
-        e.preventDefault();
-        this._queueStep(e.key === "ArrowDown" ? 1 : -1);
-      }
-    }));
-  }
+  // Section: semi-pure-mutable
 
   /** @purity semi-pure-mutable */
   isShown() {
     return !this.el.panel.hidden;
   }
+
+  // Section: semi-pure-mutable: internals
+
+  /** @purity semi-pure-mutable */
+  _isTogglePressed(toggle: HTMLElement): boolean {
+    return toggle.getAttribute("aria-pressed") === "true";
+  }
+
+  /** @purity semi-pure-mutable */
+  _conditions(): FindConditions {
+    return { query: this.el.input.value, isRegex: this._isTogglePressed(this.el.regex), matchesCase: this._isTogglePressed(this.el.matchCase) };
+  }
+
+  /**
+   * @purity semi-pure-mutable
+   */
+  _isSearched() {
+    return this._searched !== null && isSameSearch(this._searched, this._conditions());
+  }
+
+  /**
+   * @purity semi-pure-mutable
+   */
+  _documentText() {
+    if (this._codeEditor) return this._codeEditor.text();
+    if (this._mode === "markdown") return this.documents.getBody();
+    return Array.from(this._codeLines(), (line) => line.textContent).join("\n");
+  }
+
+  /** @purity semi-pure-mutable */
+  _codeLines() {
+    return this.el.preview.querySelector(":scope > #codeViewBody")?.children ?? [];
+  }
+
+  /**
+   * Spec: INV-80 (4), INV-128 (4).
+   * Why: A search can end after the user has gone on to type elsewhere, and a selection or a scroll then would take the place typed at away, with the next key deleting the match.
+   * @purity semi-pure-mutable
+   */
+  _isTypingElsewhere(): boolean {
+    const active = document.activeElement;
+    return active !== null && active.matches("input, textarea, [contenteditable]") && !this.el.panel.contains(active);
+  }
+
+  /**
+   * Why: Only the code editor's text changes without a refresh() at once (it comes at the typing pause).
+   * @purity semi-pure-mutable
+   */
+  _isEditedSince(): boolean {
+    return this._codeEditor !== null && this._codeEditor.text() !== this._text;
+  }
+
+  /** @purity semi-pure-mutable */
+  _blockPlace(match: TextMatch): { element: HTMLElement; start: number } | null {
+    const model = this.documents.getModel();
+    const id = model ? model.blockIdAt(match.index) : null;
+    const element = id === null ? null : this.documents.blockElement(id);
+    return element ? { element, start: (model as MarkdownBlockModel).startOffsetOf(id as number) } : null;
+  }
+
+  /** @purity semi-pure-mutable */
+  _codePlace(match: TextMatch): { element: HTMLElement; start: number } | null {
+    const line = countBefore(this._text, "\n", match.index);
+    const element = this._codeLines()[line] as HTMLElement | undefined;
+    return element ? { element, start: lineStartIn(this._text, line) } : null;
+  }
+
+  /**
+   * Summary: The method shall count the first two source lines for the header (the header and the delimiter row), then one a row.
+   * @purity semi-pure-mutable
+   * @param before - the block's source up to the match
+   */
+  _tableRow(element: HTMLElement, before: string): HTMLTableRowElement | null {
+    const table = element.querySelector("table");
+    if (!table) return null;
+    const line = countOccurrences(before, "\n");
+    return table.rows[line < 2 ? 0 : line - 1] ?? null;
+  }
+
+  /**
+   * Spec: INV-46 (20).
+   * Why: Past the last match counted, it is not known how far the replacements move a place, and a place inside a match goes with it.
+   * @purity semi-pure-mutable
+   */
+  _offsetToHold(match: TextMatch): number {
+    const last = this._matches.length < MAX_MATCHES ? Infinity : this._matches[MAX_MATCHES - 1].index;
+    /** @purity pure */
+    const isInside = (at: number) => this._matches.some((m) => m.index < at && at < m.index + m[0].length);
+    return this.documents.offsetsToHold(match.index).find((at) => at <= last && !isInside(at)) ?? match.index;
+  }
+
+  // Section: non-pure
 
   /** @purity non-pure */
   setMode(mode: 'unrendered' | 'markdown' | 'code') {
@@ -275,14 +321,6 @@ export default class DocumentFind {
     this._codeEditor = editor;
     this._showReplaceRow();
     if (this.isShown()) this.refresh();
-  }
-
-  /**
-   * Summary: The method shall show the replace row where replacing can be: the Markdown view and the code editor (its controls are on in edit mode only).
-   * @purity non-pure
-   */
-  _showReplaceRow() {
-    this.el.replaceRow.hidden = this._mode !== "markdown" && !this._codeEditor;
   }
 
   /**
@@ -340,38 +378,65 @@ export default class DocumentFind {
     this._showCount();
   }
 
-  // Section: internals
-
-  /** @purity semi-pure-mutable */
-  _isTogglePressed(toggle: HTMLElement): boolean {
-    return toggle.getAttribute("aria-pressed") === "true";
-  }
-
-  /** @purity semi-pure-mutable */
-  _conditions(): FindConditions {
-    return { query: this.el.input.value, isRegex: this._isTogglePressed(this.el.regex), matchesCase: this._isTogglePressed(this.el.matchCase) };
+  /** @purity non-pure */
+  _wire() {
+    const el = this.el;
+    el.button.addEventListener("click", this.host.turn.entry(() => (this.isShown() ? this.hide() : this.open())));
+    el.close.addEventListener("click", this.host.turn.entry(() => this.hide()));
+    el.prev.addEventListener("click", this.host.turn.entry(() => this._queueStep(-1)));
+    el.next.addEventListener("click", this.host.turn.entry(() => this._queueStep(1)));
+    el.replaceOne.addEventListener("click", this.host.turn.entry(() => this._replace(false)));
+    el.replaceAll.addEventListener("click", this.host.turn.entry(() => this._replace(true)));
+    for (const toggle of [el.matchCase, el.regex]) {
+      /** @purity non-pure */
+      toggle.addEventListener("click", this.host.turn.entry(() => {
+        toggle.setAttribute("aria-pressed", String(!this._isTogglePressed(toggle)));
+        this._cancelPending();
+        this._search();
+      }));
+    }
+    // Why: A key costs only the search (G10); the view moves when typing stops.
+    // Why: A regular expression is searched only then (owner ruling S13): a slow
+    // one does not block each key typed.
+    /** @purity non-pure */
+    el.input.addEventListener("input", this.host.turn.entry(() => {
+      this._cancelPending();
+      this._isStale = false;
+      if (this._isTogglePressed(el.regex)) {
+        this._showCount();
+        this._typingTimer = setTimeout(this.host.turn.entry(() => this._search()), REGEX_TYPING_PAUSE_MS);
+        return;
+      }
+      this._searchDocument();
+      this._showCount();
+      this._typingTimer = setTimeout(this.host.turn.entry(() => this._step(1)), TYPING_PAUSE_MS);
+    }));
+    // Why: Down / Up: next / previous (owner ruling S7). Enter does nothing in
+    // either field (S7, S12: it is pressed by mistake); Esc closes the panel
+    // at once (S11).
+    /** @purity non-pure */
+    el.panel.addEventListener("keydown", this.host.turn.entry((e: KeyboardEvent) => {
+      if (isImeKey(e)) return; // Why: The IME's own keys (choosing, canceling) must not act as panel keys.
+      const isStepKey = (e.key === "ArrowDown" || e.key === "ArrowUp") && e.target === el.input;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        this.hide();
+      } else if (isStepKey) {
+        e.preventDefault();
+        this._queueStep(e.key === "ArrowDown" ? 1 : -1);
+      }
+    }));
   }
 
   /**
-   * @purity semi-pure-mutable
+   * Summary: The method shall show the replace row where replacing can be: the Markdown view and the code editor (its controls are on in edit mode only).
+   * @purity non-pure
    */
-  _isSearched() {
-    return this._searched !== null && isSameSearch(this._searched, this._conditions());
+  _showReplaceRow() {
+    this.el.replaceRow.hidden = this._mode !== "markdown" && !this._codeEditor;
   }
 
-  /**
-   * @purity semi-pure-mutable
-   */
-  _documentText() {
-    if (this._codeEditor) return this._codeEditor.text();
-    if (this._mode === "markdown") return this.documents.getBody();
-    return Array.from(this._codeLines(), (line) => line.textContent).join("\n");
-  }
-
-  /** @purity semi-pure-mutable */
-  _codeLines() {
-    return this.el.preview.querySelector(":scope > #codeViewBody")?.children ?? [];
-  }
+  // Section: non-pure: internals
 
   /**
    * Spec: INV-80 (3), INV-128.
@@ -456,24 +521,6 @@ export default class DocumentFind {
     this._dropMatches();
     this._isStale = true;
     this._showCount();
-  }
-
-  /**
-   * Spec: INV-80 (4), INV-128 (4).
-   * Why: A search can end after the user has gone on to type elsewhere, and a selection or a scroll then would take the place typed at away, with the next key deleting the match.
-   * @purity semi-pure-mutable
-   */
-  _isTypingElsewhere(): boolean {
-    const active = document.activeElement;
-    return active !== null && active.matches("input, textarea, [contenteditable]") && !this.el.panel.contains(active);
-  }
-
-  /**
-   * Why: Only the code editor's text changes without a refresh() at once (it comes at the typing pause).
-   * @purity semi-pure-mutable
-   */
-  _isEditedSince(): boolean {
-    return this._codeEditor !== null && this._codeEditor.text() !== this._text;
   }
 
   /** @purity non-pure */
@@ -627,33 +674,6 @@ export default class DocumentFind {
     return { target, box: (current ? current.startContainer.parentElement : target) as HTMLElement };
   }
 
-  /** @purity semi-pure-mutable */
-  _blockPlace(match: TextMatch): { element: HTMLElement; start: number } | null {
-    const model = this.documents.getModel();
-    const id = model ? model.blockIdAt(match.index) : null;
-    const element = id === null ? null : this.documents.blockElement(id);
-    return element ? { element, start: (model as MarkdownBlockModel).startOffsetOf(id as number) } : null;
-  }
-
-  /** @purity semi-pure-mutable */
-  _codePlace(match: TextMatch): { element: HTMLElement; start: number } | null {
-    const line = countBefore(this._text, "\n", match.index);
-    const element = this._codeLines()[line] as HTMLElement | undefined;
-    return element ? { element, start: lineStartIn(this._text, line) } : null;
-  }
-
-  /**
-   * Summary: The method shall count the first two source lines for the header (the header and the delimiter row), then one a row.
-   * @purity semi-pure-mutable
-   * @param before - the block's source up to the match
-   */
-  _tableRow(element: HTMLElement, before: string): HTMLTableRowElement | null {
-    const table = element.querySelector("table");
-    if (!table) return null;
-    const line = countOccurrences(before, "\n");
-    return table.rows[line < 2 ? 0 : line - 1] ?? null;
-  }
-
   /** @purity non-pure */
   _clearHit() {
     this._hit?.classList.remove("find-hit");
@@ -755,18 +775,6 @@ export default class DocumentFind {
         if (!this.host.beforeReplace(() => settle(show()), stop)) stop();
       });
     });
-  }
-
-  /**
-   * Spec: INV-46 (20).
-   * Why: Past the last match counted, it is not known how far the replacements move a place, and a place inside a match goes with it.
-   * @purity semi-pure-mutable
-   */
-  _offsetToHold(match: TextMatch): number {
-    const last = this._matches.length < MAX_MATCHES ? Infinity : this._matches[MAX_MATCHES - 1].index;
-    /** @purity pure */
-    const isInside = (at: number) => this._matches.some((m) => m.index < at && at < m.index + m[0].length);
-    return this.documents.offsetsToHold(match.index).find((at) => at <= last && !isInside(at)) ?? match.index;
   }
 
   /** @purity non-pure */

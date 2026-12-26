@@ -29,6 +29,33 @@ const countsByExpander = new WeakMap<Expander, Count>();
 /** @purity pure */
 const cellPieces = (pieces: Piece[]) => pieces.filter(({ text }) => CELL_MARKS.includes(text)).length * (PIECES_PER_CELL - 1);
 
+/** @purity pure */
+const isOwnCommand = (value: unknown): value is OwnCommand => typeof value === "object" && value !== null && "tokens" in value && !(value as OwnCommand).unexpandable;
+
+/**
+ * Spec: INV-138 (1).
+ * Summary: The function shall return a copy of the option "macros" of KaTeX for one formula, in which the commands that the formula defines count what they add.
+ * Why: KaTeX keeps each definition in this object and takes a function there too; the function gives the same definition back, so a command works as before.
+ * @param formulaLength - the number of characters of the formula
+ * @purity pure
+ */
+export function limitedMacros(macros: object, formulaLength: number): object {
+  return new Proxy({ ...macros }, {
+    /** @purity non-pure */
+    set(kept, name, value: unknown) {
+      if (!isOwnCommand(value)) return Reflect.set(kept, name, value);
+      /** @purity non-pure */
+      const countedCommand = (expander: Expander) => {
+        noteUse(expander, value, formulaLength);
+        return value;
+      };
+      return Reflect.set(kept, name, countedCommand);
+    },
+  });
+}
+
+// Section: non-pure
+
 /**
  * Summary: The function shall make the expander count what the commands of its formula add, from the first command on, and return that count.
  * Why: Only what a command adds is counted: the text around it and its arguments are in the formula already, and KaTeX hands back the arguments of its own commands in the same way.
@@ -67,29 +94,4 @@ function noteUse(expander: Expander, { tokens, numArgs }: OwnCommand, formulaLen
   const copiesArguments = uses > numArgs;
   if (!copiesArguments) count.added += cellPieces(tokens);
   count.running = { waitingBefore, copiesArguments };
-}
-
-/** @purity pure */
-const isOwnCommand = (value: unknown): value is OwnCommand => typeof value === "object" && value !== null && "tokens" in value && !(value as OwnCommand).unexpandable;
-
-/**
- * Spec: INV-138 (1).
- * Summary: The function shall return a copy of the option "macros" of KaTeX for one formula, in which the commands that the formula defines count what they add.
- * Why: KaTeX keeps each definition in this object and takes a function there too; the function gives the same definition back, so a command works as before.
- * @param formulaLength - the number of characters of the formula
- * @purity pure
- */
-export function limitedMacros(macros: object, formulaLength: number): object {
-  return new Proxy({ ...macros }, {
-    /** @purity non-pure */
-    set(kept, name, value: unknown) {
-      if (!isOwnCommand(value)) return Reflect.set(kept, name, value);
-      /** @purity non-pure */
-      const countedCommand = (expander: Expander) => {
-        noteUse(expander, value, formulaLength);
-        return value;
-      };
-      return Reflect.set(kept, name, countedCommand);
-    },
-  });
 }

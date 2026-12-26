@@ -147,8 +147,6 @@ export default class MarkdownTable {
     return text.replace(OUTER_BLANKS, "");
   }
 
-  // Section: helpers (pure)
-
   /**
    * Summary: The method shall keep trailing newlines.
    * @purity pure

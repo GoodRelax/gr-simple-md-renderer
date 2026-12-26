@@ -55,17 +55,19 @@ type PathBuilder = ReturnType<typeof pathBuilder>;
 const paintOf = (color: string | null) => (color === null ? {} : { fill: checkCssColor(color) });
 
 /**
- * Summary: The function shall write one step at its place in the picture.
- * @purity non-pure
+ * Why: The source of the formula is what a screen reader says for the shapes.
+ * @purity pure
  */
-function addStep(path: PathBuilder, { kind, points }: Step, px: number, top: number) {
-  const [a, b, c, d, e, f] = points.map((value, index) => value * px + (index % 2 === 0 ? 0 : top));
-  if (kind === "M") path.moveTo(a, b);
-  else if (kind === "L") path.lineTo(a, b);
-  else if (kind === "Q") path.quadTo(a, b, c, d);
-  else if (kind === "C") path.curveTo(a, b, c, d, e, f);
-  else path.close();
-}
+const boxOf = (tex: string, size: Omit<InlineBox, "node">, children: SvgFragment[]): InlineBox => ({ ...size, node: { tag: "g", attrs: { role: "math", "aria-label": tex }, children } });
+
+/**
+ * Why: "&lt;" and "#lt;" are how mermaid writes the characters that it reads as its own, so a formula can hold them too.
+ * @purity pure
+ */
+const decoded = (tex: string) => tex.replace(/[&#]#?(lt|gt|amp|quot|\d{2,});/g, (_, name: string) => decodeEntities(/\d/.test(name) ? `&#${name};` : `&${name};`));
+
+/** Summary: The type shall be a formula that was laid out: its shapes, or null when it cannot be drawn, and the work that it took. */
+type KnownFormula = { shapes: FormulaShapes | null; work: number };
 
 /**
  * Summary: The function shall return the shapes as parts of the picture, the outlines of one color that follow each other as one path.
@@ -89,12 +91,6 @@ function fragmentsOf(shapes: Shape[], px: number, top: number): SvgFragment[] {
   return parts;
 }
 
-/**
- * Why: The source of the formula is what a screen reader says for the shapes.
- * @purity pure
- */
-const boxOf = (tex: string, size: Omit<InlineBox, "node">, children: SvgFragment[]): InlineBox => ({ ...size, node: { tag: "g", attrs: { role: "math", "aria-label": tex }, children } });
-
 /** @purity pure */
 function boxOfShapes(tex: string, { width, height, depth, shapes }: FormulaShapes, px: number, gap: number): InlineBox {
   const baseline = height * px + gap;
@@ -113,14 +109,20 @@ function boxOfSource(tex: string, { font, measurer, metrics }: LabelRoom): Inlin
   return boxOf(tex, { width: Math.max(...shown.map((text) => measurer.width(text, font, 0))), height: lineHeight * shown.length, baseline: metrics.ascent }, texts);
 }
 
-/**
- * Why: "&lt;" and "#lt;" are how mermaid writes the characters that it reads as its own, so a formula can hold them too.
- * @purity pure
- */
-const decoded = (tex: string) => tex.replace(/[&#]#?(lt|gt|amp|quot|\d{2,});/g, (_, name: string) => decodeEntities(/\d/.test(name) ? `&#${name};` : `&${name};`));
+// Section: non-pure
 
-/** Summary: The type shall be a formula that was laid out: its shapes, or null when it cannot be drawn, and the work that it took. */
-type KnownFormula = { shapes: FormulaShapes | null; work: number };
+/**
+ * Summary: The function shall write one step at its place in the picture.
+ * @purity non-pure
+ */
+function addStep(path: PathBuilder, { kind, points }: Step, px: number, top: number) {
+  const [a, b, c, d, e, f] = points.map((value, index) => value * px + (index % 2 === 0 ? 0 : top));
+  if (kind === "M") path.moveTo(a, b);
+  else if (kind === "L") path.lineTo(a, b);
+  else if (kind === "Q") path.quadTo(a, b, c, d);
+  else if (kind === "C") path.curveTo(a, b, c, d, e, f);
+  else path.close();
+}
 
 /** Summary: The class shall lay out the formulas of the diagrams, and count what those of one drawing hold together. */
 export default class DiagramMath {
@@ -142,48 +144,7 @@ export default class DiagramMath {
     this.startDrawing("", 0);
   }
 
-  /** @purity non-pure */
-  useFormulas(formulas: FormulaPort) {
-    this._formulas = formulas;
-  }
-
-  /**
-   * Summary: The method shall return the text of a diagram for mermaid, with a mark in place of each formula.
-   * Why: A diagram can hold other diagrams, so what a drawing holds is counted over all of them.
-   * @param mostLength - how long a text mermaid takes
-   * @purity non-pure
-   */
-  startDrawing(text: string, mostLength: number): string {
-    this._drawnLength = 0;
-    this._fitting = new Map();
-    this._spendLayout = workBudget(FORMULA_LIMITS.drawingWork); // Why: This limits the time.
-    this._spendLayoutAgain = workBudget(FORMULA_LIMITS.drawingWork); // Why: A formula with letters that KaTeX lacks is laid out once more for the font of the diagram, and must not take the room of the other formulas for that.
-    this._spendPlace = workBudget(FORMULA_LIMITS.drawingWork); // Why: This limits the size of the picture, into which a formula comes once for each of its places.
-    this._known = new Map();
-    this._places = new Map();
-    const marked = markFormulas(text, (formula) => this._fillerOf(formula), mostLength);
-    this._marked = marked.formulas;
-    return marked.text;
-  }
-
-  /**
-   * Summary: The method shall put the formulas as written in place of the marks that are left in the picture, in its attributes and in a text that no part of mermaid gives a formula.
-   * Why: Mermaid has looked at the length of the picture before, and a mark is far shorter than a long formula.
-   * @throws {LimitError} the picture gets longer than mermaid allows
-   * @purity semi-pure-mutable
-   */
-  finishDrawing(svg: string): string {
-    const { maxOutputLength } = resolveLimits();
-    let length = svg.length;
-    /** @purity non-pure */
-    const written = (source: string) => {
-      const text = esc(source); // Why: esc() also drops the characters that no XML may hold.
-      length += text.length;
-      if (length > maxOutputLength) throw pictureTooLong();
-      return text;
-    };
-    return withSources(svg, this._marked, written);
-  }
+  // Section: pure
 
   /**
    * Summary: The method shall return the part of mermaid that takes the formulas out of the labels.
@@ -208,6 +169,53 @@ export default class DiagramMath {
       if (this._marked.length > 0) drawMarkedLabels(tree, context, (index, room) => this._boxOfMark(index, room) ?? null);
     };
     return { kind: "extension", id: "math", inline: [marks, pairs], postRender } as MermaidPlugin;
+  }
+
+  // Section: semi-pure-mutable
+
+  /**
+   * Summary: The method shall put the formulas as written in place of the marks that are left in the picture, in its attributes and in a text that no part of mermaid gives a formula.
+   * Why: Mermaid has looked at the length of the picture before, and a mark is far shorter than a long formula.
+   * @throws {LimitError} the picture gets longer than mermaid allows
+   * @purity semi-pure-mutable
+   */
+  finishDrawing(svg: string): string {
+    const { maxOutputLength } = resolveLimits();
+    let length = svg.length;
+    /** @purity non-pure */
+    const written = (source: string) => {
+      const text = esc(source); // Why: esc() also drops the characters that no XML may hold.
+      length += text.length;
+      if (length > maxOutputLength) throw pictureTooLong();
+      return text;
+    };
+    return withSources(svg, this._marked, written);
+  }
+
+  // Section: non-pure
+
+  /** @purity non-pure */
+  useFormulas(formulas: FormulaPort) {
+    this._formulas = formulas;
+  }
+
+  /**
+   * Summary: The method shall return the text of a diagram for mermaid, with a mark in place of each formula.
+   * Why: A diagram can hold other diagrams, so what a drawing holds is counted over all of them.
+   * @param mostLength - how long a text mermaid takes
+   * @purity non-pure
+   */
+  startDrawing(text: string, mostLength: number): string {
+    this._drawnLength = 0;
+    this._fitting = new Map();
+    this._spendLayout = workBudget(FORMULA_LIMITS.drawingWork); // Why: This limits the time.
+    this._spendLayoutAgain = workBudget(FORMULA_LIMITS.drawingWork); // Why: A formula with letters that KaTeX lacks is laid out once more for the font of the diagram, and must not take the room of the other formulas for that.
+    this._spendPlace = workBudget(FORMULA_LIMITS.drawingWork); // Why: This limits the size of the picture, into which a formula comes once for each of its places.
+    this._known = new Map();
+    this._places = new Map();
+    const marked = markFormulas(text, (formula) => this._fillerOf(formula), mostLength);
+    this._marked = marked.formulas;
+    return marked.text;
   }
 
   /**

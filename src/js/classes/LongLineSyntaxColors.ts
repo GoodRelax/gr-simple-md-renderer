@@ -9,8 +9,6 @@ import { CHUNK_CLASS, COLOR_GROUPS, TOKENS_ATTRIBUTE, editedTokens, layerLineHtm
 
 const HIGHLIGHT_PREFIX = "grsmd-code-";
 
-// Section: semi-pure-mutable
-
 /**
  * @purity semi-pure-mutable
  * @returns [group, start, end]
@@ -121,6 +119,29 @@ export default class LongLineSyntaxColors {
   declare _onFrame: () => void;
   declare _onViewChanged: () => void;
 
+  /**
+   * @purity non-pure
+   * @param layer - holds the chunks
+   */
+  constructor(layer: HTMLElement) {
+    this._layer = layer;
+    this._chunks = layer.getElementsByClassName(CHUNK_CLASS); // Why: live, and only its length is read
+    this._graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    this._highlights = new Map(); // Why: registered only while it has ranges: a registered one costs every text box a look (40 KB of lines: WebKit 19 -> 73 ms a frame)
+    this._coloredChunks = new Map();
+    // Summary: The field shall hold the id of the frame asked for, where 0 means that none is waiting.
+    this._frame = 0;
+    /** @purity non-pure */
+    this._onFrame = () => {
+      this._frame = 0;
+      this.colorNearScreen();
+    };
+    /** @purity non-pure */
+    this._onViewChanged = () => this.colorNearScreen();
+    document.addEventListener("scroll", this._onViewChanged, { capture: true, passive: true });
+    window.addEventListener("resize", this._onViewChanged);
+  }
+
   // Section: semi-pure-mutable
 
   /**
@@ -160,29 +181,6 @@ export default class LongLineSyntaxColors {
   // Section: non-pure
 
   /**
-   * @purity non-pure
-   * @param layer - holds the chunks
-   */
-  constructor(layer: HTMLElement) {
-    this._layer = layer;
-    this._chunks = layer.getElementsByClassName(CHUNK_CLASS); // Why: live, and only its length is read
-    this._graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-    this._highlights = new Map(); // Why: registered only while it has ranges: a registered one costs every text box a look (40 KB of lines: WebKit 19 -> 73 ms a frame)
-    this._coloredChunks = new Map();
-    // Summary: The field shall hold the id of the frame asked for, where 0 means that none is waiting.
-    this._frame = 0;
-    /** @purity non-pure */
-    this._onFrame = () => {
-      this._frame = 0;
-      this.colorNearScreen();
-    };
-    /** @purity non-pure */
-    this._onViewChanged = () => this.colorNearScreen();
-    document.addEventListener("scroll", this._onViewChanged, { capture: true, passive: true });
-    window.addEventListener("resize", this._onViewChanged);
-  }
-
-  /**
    * Spec: INV-86 (e).
    * @purity non-pure
    */
@@ -209,42 +207,6 @@ export default class LongLineSyntaxColors {
   colorNearScreenSoon() {
     if (this._chunks.length === 0 || this._frame !== 0) return;
     this._frame = requestAnimationFrame(this._onFrame);
-  }
-
-  /** @purity non-pure */
-  _color(chunk: Element) {
-    if (this._coloredChunks.has(chunk)) return;
-    const node = chunk.firstChild as Text | null;
-    if (!node) return;
-    const ranges = [];
-    for (const [group, start, end] of readTokens(chunk)) {
-      const range = new StaticRange({ startContainer: node, startOffset: start, endContainer: node, endOffset: Math.min(end, node.data.length) });
-      this._registerHighlight(group);
-      (this._highlights.get(group) as Highlight).add(range);
-      ranges.push({ group, range });
-    }
-    this._coloredChunks.set(chunk, ranges);
-  }
-
-  /** @purity non-pure */
-  _uncolor(chunk: Element) {
-    for (const { group, range } of this._coloredChunks.get(chunk) ?? []) {
-      const highlight = this._highlights.get(group) as Highlight;
-      highlight.delete(range);
-      if (highlight.size > 0) continue;
-      CSS.highlights.delete(HIGHLIGHT_PREFIX + COLOR_GROUPS[group][0]);
-      this._highlights.delete(group);
-    }
-    this._coloredChunks.delete(chunk);
-  }
-
-  /** @purity non-pure */
-  _registerHighlight(group: number) {
-    if (this._highlights.has(group)) return;
-    const highlight = new Highlight();
-    highlight.priority = -1; // Why: The priority -1 puts the colors under Find's marks and the IME's underline, so those stay visible.
-    CSS.highlights.set(HIGHLIGHT_PREFIX + COLOR_GROUPS[group][0], highlight);
-    this._highlights.set(group, highlight);
   }
 
   /**
@@ -320,5 +282,41 @@ export default class LongLineSyntaxColors {
     cancelAnimationFrame(this._frame);
     this._frame = 0;
     this.clear();
+  }
+
+  /** @purity non-pure */
+  _color(chunk: Element) {
+    if (this._coloredChunks.has(chunk)) return;
+    const node = chunk.firstChild as Text | null;
+    if (!node) return;
+    const ranges = [];
+    for (const [group, start, end] of readTokens(chunk)) {
+      const range = new StaticRange({ startContainer: node, startOffset: start, endContainer: node, endOffset: Math.min(end, node.data.length) });
+      this._registerHighlight(group);
+      (this._highlights.get(group) as Highlight).add(range);
+      ranges.push({ group, range });
+    }
+    this._coloredChunks.set(chunk, ranges);
+  }
+
+  /** @purity non-pure */
+  _uncolor(chunk: Element) {
+    for (const { group, range } of this._coloredChunks.get(chunk) ?? []) {
+      const highlight = this._highlights.get(group) as Highlight;
+      highlight.delete(range);
+      if (highlight.size > 0) continue;
+      CSS.highlights.delete(HIGHLIGHT_PREFIX + COLOR_GROUPS[group][0]);
+      this._highlights.delete(group);
+    }
+    this._coloredChunks.delete(chunk);
+  }
+
+  /** @purity non-pure */
+  _registerHighlight(group: number) {
+    if (this._highlights.has(group)) return;
+    const highlight = new Highlight();
+    highlight.priority = -1; // Why: The priority -1 puts the colors under Find's marks and the IME's underline, so those stay visible.
+    CSS.highlights.set(HIGHLIGHT_PREFIX + COLOR_GROUPS[group][0], highlight);
+    this._highlights.set(group, highlight);
   }
 }

@@ -4,24 +4,6 @@ import type { ReadText } from "../textEncoding.ts";
 import { encodeText } from "../textWriting.ts";
 
 /**
- * Spec: INV-89.
- * Summary: The function shall return the line ending of a text that has one kind only (CRLF, LF or CR), and LF when it has none.
- * @purity pure
- * @param counts - countLineEndings
- */
-export function singleLineEnding(counts: { crlf: number; lf: number; cr: number }): "\r\n" | "\n" | "\r" {
-  return majorityLineEnding(counts);
-}
-
-/**
- * @purity pure
- * @param text - decoded text, any line endings
- */
-function originalOf(text: string): { lines: string[]; endings: string[] } {
-  return { lines: normalizeLineEndings(text).split("\n"), endings: lineEndingsOf(text) };
-}
-
-/**
  * Spec: SC-27, INV-89, INV-90.
  * Why: The class holds the encoding chosen for Save (NE-24) but no browser types, so the file handle stays with CodeEditController.
  */
@@ -79,6 +61,8 @@ export default class CodeDocument {
     this.isLossy = v.isLossy ?? false;
     Object.freeze(this);
   }
+
+  // Section: pure
 
   /**
    * Summary: The method shall make a document from a file read: the decoded text with LF line endings, and for "keep" its lines and endings (applyLineEndings).
@@ -207,6 +191,8 @@ export default class CodeDocument {
     });
   }
 
+  // Section: semi-pure-immutable
+
   /**
    * Spec: INV-90.
    * Summary: The method shall keep the BOM when the text is written in the document's own encoding, and write UTF-8 chosen for another encoding without one.
@@ -222,6 +208,16 @@ export default class CodeDocument {
 }
 
 /**
+ * Spec: INV-89.
+ * Summary: The function shall return the line ending of a text that has one kind only (CRLF, LF or CR), and LF when it has none.
+ * @purity pure
+ * @param counts - countLineEndings
+ */
+export function singleLineEnding(counts: { crlf: number; lf: number; cr: number }): "\r\n" | "\n" | "\r" {
+  return majorityLineEnding(counts);
+}
+
+/**
  * Summary: The function shall return the encoding to write without asking (NE-24): UTF-8 for a UTF-8 file, or Save's remembered choice; null: ask (Save as always asks).
  * @purity pure
  */
@@ -229,4 +225,12 @@ export function knownEncoding(doc: CodeDocument, isSaveAs: boolean): string | nu
   if (doc.encoding === "utf-8") return "utf-8";
   if (isSaveAs || !doc.saveEncoding) return null;
   return doc.saveEncoding === "original" ? doc.encoding : "utf-8";
+}
+
+/**
+ * @purity pure
+ * @param text - decoded text, any line endings
+ */
+function originalOf(text: string): { lines: string[]; endings: string[] } {
+  return { lines: normalizeLineEndings(text).split("\n"), endings: lineEndingsOf(text) };
 }

@@ -81,6 +81,21 @@ type TableEditPlan = {
 };
 
 /**
+ * Spec: INV-72 (d).
+ * Why: marked takes the backslash before a pipe away before it reads a cell.
+ * @purity pure
+ */
+const unescapePipes = (cell: string): string => cell.replace(/\\\|/g, "|");
+
+/**
+ * Spec: INV-63.
+ * @purity semi-pure-immutable
+ */
+export function fixRawCellText(text: string): string {
+  return InlineRuns.escapeCellPipes(text, { isInTableCell: true }).replace(/\n/g, CONFIG.edit.tableLineBreak);
+}
+
+/**
  * Spec: INV-63, 5.14.12, INV-70.
  * Summary: The function shall copy the kind of each allowed element, the link index of an a element that was there when the cell opened (by reference), a span's style, and the text, with marks as "mark" nodes and without filler line breaks or any other attribute.
  * @purity semi-pure-mutable
@@ -135,20 +150,7 @@ export function snapshotNodes(
   return out;
 }
 
-/**
- * Spec: INV-63.
- * @purity semi-pure-immutable
- */
-export function fixRawCellText(text: string): string {
-  return InlineRuns.escapeCellPipes(text, { isInTableCell: true }).replace(/\n/g, CONFIG.edit.tableLineBreak);
-}
-
-/**
- * Spec: INV-72 (d).
- * Why: marked takes the backslash before a pipe away before it reads a cell.
- * @purity pure
- */
-const unescapePipes = (cell: string): string => cell.replace(/\\\|/g, "|");
+// Section: non-pure
 
 /**
  * Spec: INV-62, INV-63, INV-64, INV-65, INV-72, 5.14.12, INV-47, AT-STA-07, 11-c.
@@ -221,7 +223,32 @@ export default class TableCellEditor {
     });
   }
 
-  // Section: queries
+  // Section: semi-pure-immutable: internals: opening
+
+  /**
+   * Spec: INV-62 (8).
+   * Summary: The method shall tell whether each tag in the HTML of a cell before its cleaning is a line break, opens a format around some content, or closes one that is open.
+   * Why: The browser drops some tags and makes no element of them (<head>, a closing tag alone), so the method looks at the letters. marked writes a < of a text as &lt;, so a < left over is of a tag.
+   * @purity semi-pure-immutable
+   */
+  static _hasOnlyFormatTags(html: string): boolean {
+    const openCounts = new Map<string, number>();
+    /** @purity non-pure */
+    const rest = html.replace(CELL_TAG, (tag: string, slash: string, tagName: string) => {
+      const name = tagName.toLowerCase();
+      if (name === "br") return "";
+      const count = (openCounts.get(name) ?? 0) + (slash ? -1 : 1);
+      if (!FORMAT_TAGS.has(name) || count < 0) return tag;
+      openCounts.set(name, count);
+      return "";
+    });
+    if (rest.includes("<")) return false;
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    return template.content.querySelector(":empty:not(br)") === null;
+  }
+
+  // Section: semi-pure-mutable: queries
 
   /**
    * @purity semi-pure-mutable
@@ -330,6 +357,426 @@ export default class TableCellEditor {
     return ["insertRow", "insertColumn", "align"].includes(op.kind);
   }
 
+  // Section: semi-pure-mutable: session and cell
+
+  /**
+   * Spec: INV-55 (6).
+   * Summary: The method shall tell whether the table being edited is of a document that is not there any more.
+   * @purity semi-pure-mutable
+   */
+  isLeft(): boolean {
+    return this._session !== null && this._session.documentId !== this.orchestrator.getDocumentId();
+  }
+
+  /**
+   * Spec: INV-29 (a).
+   * Why: A cell of a table nested inside is not one, so closest("td") is not used.
+   * @purity semi-pure-mutable
+   */
+  static cellPositionOf(table: HTMLTableElement, node: Node | null): { row: number; col: number } | null {
+    for (let el = node; el && el !== table; el = el.parentNode) {
+      const isCell = el.nodeType === Node.ELEMENT_NODE && ((el as Element).tagName === "TD" || (el as Element).tagName === "TH");
+      if (!isCell) continue;
+      const row = (el.parentNode as HTMLTableRowElement | null)?.rowIndex ?? -1;
+      if (row >= 0 && table.rows[row]?.cells[(el as HTMLTableCellElement).cellIndex] === el) return { row, col: (el as HTMLTableCellElement).cellIndex };
+    }
+    return null;
+  }
+
+  // Section: semi-pure-mutable: formats (INV-66 / 67)
+
+  /**
+   * Spec: 5.15.5, INV-67 (6).
+   * @purity semi-pure-mutable
+   */
+  canFormatSelection(): boolean {
+    const range = this._selectionOffsets();
+    if (!range || range.start === range.end) return false;
+    if ((this._cell as TableCellState).kind === "wysiwyg") return true;
+    const text = this._rawText();
+    return MarkdownTextOps.canFormatRange(text, range.start, range.end, this.orchestrator.textLexers().lexBlocks);
+  }
+
+  // Section: semi-pure-mutable: links (INV-69)
+
+  /**
+   * Summary: The method shall return what Paste link acts on, with start and end null when the selection is not in the cell, or null when no cell is open.
+   * @purity semi-pure-mutable
+   */
+  linkPasteTarget(): { kind: "cell"; blockId: number; row: number; col: number; generation: number; start: number | null; end: number | null } | null {
+    if (!this._cell) return null;
+    const range = this._selectionOffsets();
+    return {
+      kind: "cell",
+      blockId: (this._session as { blockId: number }).blockId,
+      row: this._cell.row,
+      col: this._cell.col,
+      generation: this.editGeneration,
+      start: range ? range.start : null,
+      end: range ? range.end : null,
+    };
+  }
+
+  /**
+   * Spec: 5.15.5.
+   * Why: Owner ruling F-R1 allows no link inside a link, a code span or another piece kept whole.
+   * @purity semi-pure-mutable
+   */
+  canPasteLink(): boolean {
+    const range = this._selectionOffsets();
+    if (!range) return false;
+    if (range.start !== range.end) return this.canFormatSelection();
+    if ((this._cell as TableCellState).kind === "raw") return MarkdownTextOps.canInsertLink(this._rawText(), range.start, this._formatContext());
+    const runs = this._runs();
+    const index = this._caretRunIndex();
+    return InlineRuns.canInsertLinkAt(runs, index) && this._isLinkRecognizedAfter(runs, index);
+  }
+
+  /**
+   * Spec: 5.15.5.
+   * @purity semi-pure-mutable
+   */
+  canRemoveLink(): boolean {
+    const range = this._selectionOffsets();
+    if (!range) return false;
+    if ((this._cell as TableCellState).kind === "wysiwyg") return InlineRuns.hasLinkAt(this._runs(), range.start, range.end);
+    return MarkdownTextOps.canRemoveLink(this._rawText(), range.start, range.end, this._formatContext());
+  }
+
+  /**
+   * Summary: The method shall return true when a link written before run index i is read as a link, because the word right before it (its text up to a space, a bare URL too) does not swallow it.
+   * Why: marked reads "https://a.example/[L](u)" as one bare URL.
+   * Summary: The method shall write the word and a stand-in link as insertLinkAt writes them (a "!" before it as \!).
+   * @purity semi-pure-mutable
+   */
+  _isLinkRecognizedAfter(runs: InlineRun[], i: number): boolean {
+    const a = startOfRun(runs, i, (run) => run.type === "text" && !/\s/.test(run.text));
+    if (a === i) return true;
+    const options = this._serializeOptions();
+    const probe = InlineRuns.insertLinkAt(runs.slice(a, i), i - a, "x", InlineRuns.inlineLink("u"), options);
+    if (!probe) return false;
+    const tokens = this.orchestrator.textLexers().lexInline(InlineRuns.serialize(probe.runs, options));
+    return tokens.some((t) => t.type === "link" && t.href === "u");
+  }
+
+  // Section: semi-pure-mutable: internals: opening
+
+  /** @purity semi-pure-mutable */
+  _hasOnlyAllowedFormats(tree: InlineNode[], linkInfo: Array<InlineLink | null>): boolean {
+    const colors = this._colors().colors.map((c) => c.toLowerCase());
+    for (const node of tree) {
+      if (!FORMAT_KINDS.has(node.kind)) return false;
+      const hasLink = Number.isInteger(node.link) && linkInfo[node.link as number];
+      if (node.kind === "a" && !hasLink) return false;
+      if (node.kind === "span") {
+        const color = /^color: (#[0-9A-Fa-f]{6})$/.exec(node.style ?? "");
+        if (!color || !colors.includes(color[1].toLowerCase())) return false;
+      }
+      if (node.children && !this._hasOnlyAllowedFormats(node.children, linkInfo)) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Why: The result is compared with an element's innerHTML, so the DOM writes the HTML back, in an inert template where nothing of it runs.
+   * @purity semi-pure-mutable
+   */
+  _normalizedHtml(html: string): string {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    return template.innerHTML;
+  }
+
+  // Section: semi-pure-mutable: internals: reading and closing
+
+  /**
+   * Spec: INV-67, INV-72, INV-63.
+   * @purity semi-pure-mutable
+   */
+  _readCell(): string {
+    // Spec: INV-61, INV-62.
+    // Why: The text is trimmed as the table holds a cell, so what is compared, planned and drawn is what the table's text will have.
+    if ((this._cell as TableCellState).kind === "raw") return MarkdownTable.trimCell(fixRawCellText(this._rawText()));
+    return MarkdownTable.trimCell(InlineRuns.serialize(this._runs(), this._serializeOptions()));
+  }
+
+  /**
+   * Spec: INV-64 (7), INV-67 (10).
+   * Summary: The method shall return the cell's text without the line breaks at its end, written so that marked reads what the cell shows, and the text the cell opened with when only such breaks came to it.
+   * Why: Many tables end a cell with Enter, and a break at the end shows nothing, so it would go into the file unseen.
+   * Why: A browser leaves a break of its own in a cell whose text was deleted, so after a deletion a break at the end is not taken for the one of the source.
+   * @purity semi-pure-mutable
+   */
+  _textToCommit(): string {
+    const { openedMarkdown, openedBody, isTextRemoved, kind } = this._cell as TableCellState;
+    if (!isTextRemoved && this._readBody() === openedBody) return openedMarkdown;
+    if (kind === "raw") return this._readBody();
+    return MarkdownTable.trimCell(this._writeReadable(this._bodyRuns()));
+  }
+
+  /**
+   * Spec: INV-67 (10), INV-72 (d-4).
+   * @purity semi-pure-mutable
+   */
+  _writeReadable(runs: InlineRun[]): string {
+    const { lexInline } = this.orchestrator.textLexers();
+    /** @purity semi-pure-mutable */
+    const read = (source: string) => InlineRuns.fromTokens(lexInline(unescapePipes(source)), this._colors());
+    return InlineRuns.writeReadable(runs, this._serializeOptions(), read);
+  }
+
+  /**
+   * Spec: INV-64 (7).
+   * Summary: The method shall return the cell's text without the line breaks and the blanks at its end, also when a link or a format holds them.
+   * @purity semi-pure-mutable
+   */
+  _readBody(): string {
+    if ((this._cell as TableCellState).kind === "raw") return MarkdownTable.trimCell(fixRawCellText(trimTrailingRun(this._rawText(), " \t\n")));
+    return MarkdownTable.trimCell(InlineRuns.serialize(this._bodyRuns(), this._serializeOptions()));
+  }
+
+  /**
+   * Spec: INV-64 (7).
+   * Summary: The method shall return the runs of a WYSIWYG cell without the line breaks and the blanks at its end.
+   * @purity semi-pure-mutable
+   */
+  _bodyRuns(): InlineRun[] {
+    const runs = this._runs();
+    /** @purity pure */
+    const hasContent = (run: InlineRun) => run.type !== "br" && !(run.type === "text" && MarkdownTable.trimCell(run.text) === "");
+    return runs.slice(0, runs.findLastIndex(hasContent) + 1);
+  }
+
+  /**
+   * Why: A cell has no line of its own, so a newline in a text node is read as a line break.
+   * @purity semi-pure-mutable
+   */
+  _runs(): InlineRun[] {
+    const { element, links, linkInfo } = this._cell as TableCellState;
+    const tree = snapshotNodes(element, { links, marks: this._marks, fillers: this._fillers });
+    /** @purity pure */
+    return InlineRuns.fromNodes(tree, linkInfo, this._colors()).map((r) =>
+      r.type === "text" && r.text === "\n" ? { ...r, type: "br", text: "" } : r,
+    );
+  }
+
+  /** @purity semi-pure-mutable */
+  _rawText(): string {
+    let text = "";
+    /** @purity semi-pure-mutable */
+    const walk = (node: Node) => {
+      for (const child of node.childNodes) {
+        if (child.nodeType === Node.TEXT_NODE) text += (child as Text).data;
+        else if (child.nodeType !== Node.ELEMENT_NODE || this._fillers.has(child as Element)) continue;
+        else if ((child as Element).tagName === "BR") text += "\n";
+        else walk(child);
+      }
+    };
+    walk((this._cell as TableCellState).element);
+    return text;
+  }
+
+  /**
+   * Summary: The method shall return null when the open cell did not change.
+   * @purity semi-pure-mutable
+   */
+  _planCommit(): TableReplacePlan | null {
+    if (!this._cell || !this._session) return null;
+    const text = this._textToCommit();
+    if (text === this._cell.openedMarkdown) return null;
+    const table = this._sessionTable();
+    if (!table) return null;
+    const rows = table.rows.map((r) => [...r]);
+    rows[this._cell.row][this._cell.col] = text;
+    return this.orchestrator.planTableReplace(this._session.blockId, MarkdownTable.format({ ...table, rows }));
+  }
+
+  /** @purity semi-pure-mutable */
+  _operatedTable(table: TableData, op: TableOperation): TableData | null {
+    const at = this._cell ?? this._lastPosition;
+    if (!at) return null;
+    switch (op.kind) {
+      case "insertRow":
+        return MarkdownTable.insertRow(table, at.row);
+      case "deleteRow":
+        return MarkdownTable.deleteRow(table, at.row);
+      case "insertColumn":
+        return MarkdownTable.insertColumn(table, at.col);
+      case "deleteColumn":
+        return MarkdownTable.deleteColumn(table, at.col);
+      case "align":
+        return table.aligns[at.col] === op.value ? null : MarkdownTable.setAlignment(table, at.col, op.value as string);
+      default:
+        return null;
+    }
+  }
+
+  // Section: semi-pure-mutable: internals: keys and input (INV-63, INV-64)
+
+  /** @purity semi-pure-mutable */
+  _isRedo(e: KeyboardEvent): boolean {
+    const letter = shortcutLetter(e, this.isApple);
+    return (letter === "z" && e.shiftKey) || (letter === "y" && !e.shiftKey && !this.isApple);
+  }
+
+  /**
+   * Why: It is asked for an input to the open cell only, so the selection is there; Firefox can put its ends on the row at Ctrl+A.
+   * @purity semi-pure-mutable
+   */
+  _isTextSelected(): boolean {
+    return window.getSelection()?.isCollapsed === false;
+  }
+
+  /**
+   * Summary: The method shall return the run index of the caret, or -1 when it is not in the cell or is inside a code span or another piece kept whole.
+   * Why: A line break counts 1, so a caret at a line start is after its break.
+   * @purity semi-pure-mutable
+   */
+  _caretRunIndex(): number {
+    const caret = this._selectionOffsets(1);
+    return caret ? InlineRuns.runIndexAt(this._runs(), caret.start, 1) : -1;
+  }
+
+  // Section: semi-pure-mutable: internals: INV-70 marks
+
+  /** @purity semi-pure-mutable */
+  _hasStaleMarks(root: Node): boolean {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const parts = segments((n as Text).data);
+      const inMark = this._marks.has(n.parentNode as Element);
+      if (inMark ? parts.some((p) => !p.mark) : parts.some((p) => p.mark)) return true;
+    }
+    return false;
+  }
+
+  // Section: semi-pure-mutable: internals: selection offsets
+
+  /**
+   * Summary: The method shall return the selection as text offsets, where a line break counts brWidth (0 for the format runs, 1 for a raw cell and the caret), or null when it is not inside the open cell.
+   * @purity semi-pure-mutable
+   */
+  _selectionOffsets(brWidth: number = this._cell?.kind === "raw" ? 1 : 0): { start: number; end: number } | null {
+    if (!this._cell) return null;
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0) return null;
+    const range = selection.getRangeAt(0);
+    if (!this.isInOpenCell(range.startContainer) || !this.isInOpenCell(range.endContainer)) return null;
+    const start = this._offsetOf(range.startContainer, range.startOffset, brWidth);
+    const end = this._offsetOf(range.endContainer, range.endOffset, brWidth);
+    return { start: Math.min(start, end), end: Math.max(start, end) };
+  }
+
+  /** @purity semi-pure-mutable */
+  _offsetOf(container: Node, offset: number, brWidth: number): number {
+    let n = 0;
+    let done = false;
+    /** @purity semi-pure-mutable */
+    const walk = (node: Node) => {
+      for (const [i, child] of node.childNodes.entries()) {
+        if (done) return;
+        if (node === container && i === offset) {
+          done = true;
+          return;
+        }
+        if (child.nodeType === Node.TEXT_NODE) {
+          if (child === container) {
+            n += offset;
+            done = true;
+            return;
+          }
+          n += (child as Text).data.length;
+        } else if (child.nodeType === Node.ELEMENT_NODE && (child as Element).tagName === "BR") {
+          if (!this._fillers.has(child as Element)) n += brWidth;
+        } else if (child.nodeType === Node.ELEMENT_NODE) {
+          walk(child);
+        }
+      }
+      if (node === container) done = true;
+    };
+    walk((this._cell as TableCellState).element);
+    return n;
+  }
+
+  /** @purity semi-pure-mutable */
+  _domPointAt(target: number, brWidth: number): { node: Node; offset: number } {
+    const root = (this._cell as TableCellState).element;
+    let left = target;
+    let found: { node: Node; offset: number } | null = null;
+    /** @purity semi-pure-mutable */
+    const walk = (node: Node) => {
+      for (const [i, child] of node.childNodes.entries()) {
+        if (found) return;
+        if (child.nodeType === Node.TEXT_NODE) {
+          if (left <= (child as Text).data.length) found = { node: child, offset: left };
+          else left -= (child as Text).data.length;
+        } else if (child.nodeType === Node.ELEMENT_NODE && (child as Element).tagName === "BR") {
+          if (this._fillers.has(child as Element)) continue;
+          if (left === 0) found = { node, offset: i };
+          else left -= brWidth;
+        } else if (child.nodeType === Node.ELEMENT_NODE) {
+          walk(child);
+        }
+      }
+    };
+    walk(root);
+    return found ?? { node: root, offset: root.childNodes.length };
+  }
+
+  // Section: semi-pure-mutable: internals: data
+
+  /** @purity semi-pure-mutable */
+  _colors(): { colors: string[] } {
+    return { colors: Object.values(CONFIG.edit.textColors).map((c) => c.light) };
+  }
+
+  /**
+   * @purity semi-pure-mutable
+   */
+  _formatContext() {
+    const { lexBlocks, lexInline } = this.orchestrator.textLexers();
+    return { lexBlocks, lexInline, colors: this._colors().colors };
+  }
+
+  /**
+   * Spec: INV-72 (a), INV-72 (d), INV-69.
+   * @purity semi-pure-mutable
+   */
+  _serializeOptions(): InlineContext {
+    const { lexInline } = this.orchestrator.textLexers();
+    return {
+      isInTableCell: true,
+      literalUrls: this._cell?.literals ?? [],
+      /** @purity semi-pure-mutable */
+      isLinkableUrl: (text: string): boolean => {
+        // Spec: INV-69.
+        // Why: isLinkableUrl takes no white space, control or invisible character inside, and the text is written as it is, so none around it either.
+        if (text !== text.trim() || !isLinkableUrl(text, CONFIG.edit.linkSchemes, CONFIG.edit.maxPastedUrlLength)) return false;
+        const bare = lexInline(text);
+        const angle = lexInline(`<${text}>`);
+        return bare.length === 1 && bare[0].type === "link" && bare[0].raw === text && angle.length === 1 && angle[0].type === "link";
+      },
+    };
+  }
+
+  /** @purity semi-pure-mutable */
+  _modelBlock(blockId: number) {
+    const model = this.orchestrator.getModel();
+    const index = model ? model.findIndexById(blockId) : -1;
+    return index < 0 ? null : (model as MarkdownBlockModel).getBlocks()[index];
+  }
+
+  /** @purity semi-pure-mutable */
+  _sessionTable(): TableData | null {
+    const block = this._session ? this._modelBlock(this._session.blockId) : null;
+    if (!block) return null;
+    // Why: The table is parsed once per raw, because the guards and the palette ask several times.
+    if (this._parsed?.raw !== block.raw) this._parsed = { raw: block.raw, table: MarkdownTable.parse(block.raw) };
+    return this._parsed.table;
+  }
+
+  // Section: non-pure: queries
+
   /**
    * Spec: 11-c.
    * Summary: The guard canKeepTableId shall hold when every commit of this crossing (the open cell's and the table operation's) keeps the table's id.
@@ -351,7 +798,7 @@ export default class TableCellEditor {
     return (!commit || commit.isIdKept) && (!operation || operation.isIdKept);
   }
 
-  // Section: session and cell
+  // Section: non-pure: session and cell
 
   /**
    * Spec: INV-47.
@@ -360,23 +807,6 @@ export default class TableCellEditor {
   startSession(blockId: number) {
     this._session = { blockId, documentId: this.orchestrator.getDocumentId() };
     this.orchestrator.holdBlock(blockId);
-  }
-
-  /**
-   * Spec: INV-55 (6).
-   * Summary: The method shall tell whether the table being edited is of a document that is not there any more.
-   * @purity semi-pure-mutable
-   */
-  isLeft(): boolean {
-    return this._session !== null && this._session.documentId !== this.orchestrator.getDocumentId();
-  }
-
-  /**
-   * Spec: INV-55 (6).
-   * @purity non-pure
-   */
-  _isOfThisDocument(): boolean {
-    return isTextOfDocument("the table cell", this._session?.documentId ?? null, this.orchestrator.getDocumentId());
   }
 
   /**
@@ -478,20 +908,6 @@ export default class TableCellEditor {
   }
 
   /**
-   * Spec: INV-47.
-   * @purity non-pure
-   */
-  _drawCell(blockId: number, element: HTMLElement, text: string) {
-    const links = (this.orchestrator.getModel() as MarkdownBlockModel).links;
-    /** @purity non-pure */
-    this.orchestrator.writeHeldInterior(blockId, () => {
-      element.innerHTML = this.renderer.inlineHtml(text, links, blockId);
-      this.renderer.applyImageGate(element);
-      this.renderer.markHiddenChars?.(element); // Spec: INV-101 (4).
-    });
-  }
-
-  /**
    * Why: The document is replaced, so the cell's children come back without a commit.
    * @purity non-pure
    */
@@ -529,6 +945,28 @@ export default class TableCellEditor {
       this.renderer.markHiddenChars?.(table); // Spec: INV-101 (4).
     });
     return from ? cellPositionAfterOperation(op, from) : null;
+  }
+
+  /**
+   * Spec: INV-55 (6).
+   * @purity non-pure
+   */
+  _isOfThisDocument(): boolean {
+    return isTextOfDocument("the table cell", this._session?.documentId ?? null, this.orchestrator.getDocumentId());
+  }
+
+  /**
+   * Spec: INV-47.
+   * @purity non-pure
+   */
+  _drawCell(blockId: number, element: HTMLElement, text: string) {
+    const links = (this.orchestrator.getModel() as MarkdownBlockModel).links;
+    /** @purity non-pure */
+    this.orchestrator.writeHeldInterior(blockId, () => {
+      element.innerHTML = this.renderer.inlineHtml(text, links, blockId);
+      this.renderer.applyImageGate(element);
+      this.renderer.markHiddenChars?.(element); // Spec: INV-101 (4).
+    });
   }
 
   /**
@@ -605,34 +1043,7 @@ export default class TableCellEditor {
     return template.content.querySelector("table");
   }
 
-  /**
-   * Spec: INV-29 (a).
-   * Why: A cell of a table nested inside is not one, so closest("td") is not used.
-   * @purity semi-pure-mutable
-   */
-  static cellPositionOf(table: HTMLTableElement, node: Node | null): { row: number; col: number } | null {
-    for (let el = node; el && el !== table; el = el.parentNode) {
-      const isCell = el.nodeType === Node.ELEMENT_NODE && ((el as Element).tagName === "TD" || (el as Element).tagName === "TH");
-      if (!isCell) continue;
-      const row = (el.parentNode as HTMLTableRowElement | null)?.rowIndex ?? -1;
-      if (row >= 0 && table.rows[row]?.cells[(el as HTMLTableCellElement).cellIndex] === el) return { row, col: (el as HTMLTableCellElement).cellIndex };
-    }
-    return null;
-  }
-
-  // Section: formats (INV-66 / 67)
-
-  /**
-   * Spec: 5.15.5, INV-67 (6).
-   * @purity semi-pure-mutable
-   */
-  canFormatSelection(): boolean {
-    const range = this._selectionOffsets();
-    if (!range || range.start === range.end) return false;
-    if ((this._cell as TableCellState).kind === "wysiwyg") return true;
-    const text = this._rawText();
-    return MarkdownTextOps.canFormatRange(text, range.start, range.end, this.orchestrator.textLexers().lexBlocks);
-  }
+  // Section: non-pure: formats (INV-66 / 67)
 
   /**
    * Spec: INV-66, INV-67, INV-47.
@@ -646,67 +1057,7 @@ export default class TableCellEditor {
     return (this._cell as TableCellState).kind === "wysiwyg" ? this._formatWysiwyg(op, range) : this._formatRaw(op, range);
   }
 
-  // Section: links (INV-69)
-
-  /**
-   * Summary: The method shall return what Paste link acts on, with start and end null when the selection is not in the cell, or null when no cell is open.
-   * @purity semi-pure-mutable
-   */
-  linkPasteTarget(): { kind: "cell"; blockId: number; row: number; col: number; generation: number; start: number | null; end: number | null } | null {
-    if (!this._cell) return null;
-    const range = this._selectionOffsets();
-    return {
-      kind: "cell",
-      blockId: (this._session as { blockId: number }).blockId,
-      row: this._cell.row,
-      col: this._cell.col,
-      generation: this.editGeneration,
-      start: range ? range.start : null,
-      end: range ? range.end : null,
-    };
-  }
-
-  /**
-   * Spec: 5.15.5.
-   * Why: Owner ruling F-R1 allows no link inside a link, a code span or another piece kept whole.
-   * @purity semi-pure-mutable
-   */
-  canPasteLink(): boolean {
-    const range = this._selectionOffsets();
-    if (!range) return false;
-    if (range.start !== range.end) return this.canFormatSelection();
-    if ((this._cell as TableCellState).kind === "raw") return MarkdownTextOps.canInsertLink(this._rawText(), range.start, this._formatContext());
-    const runs = this._runs();
-    const index = this._caretRunIndex();
-    return InlineRuns.canInsertLinkAt(runs, index) && this._isLinkRecognizedAfter(runs, index);
-  }
-
-  /**
-   * Summary: The method shall return true when a link written before run index i is read as a link, because the word right before it (its text up to a space, a bare URL too) does not swallow it.
-   * Why: marked reads "https://a.example/[L](u)" as one bare URL.
-   * Summary: The method shall write the word and a stand-in link as insertLinkAt writes them (a "!" before it as \!).
-   * @purity semi-pure-mutable
-   */
-  _isLinkRecognizedAfter(runs: InlineRun[], i: number): boolean {
-    const a = startOfRun(runs, i, (run) => run.type === "text" && !/\s/.test(run.text));
-    if (a === i) return true;
-    const options = this._serializeOptions();
-    const probe = InlineRuns.insertLinkAt(runs.slice(a, i), i - a, "x", InlineRuns.inlineLink("u"), options);
-    if (!probe) return false;
-    const tokens = this.orchestrator.textLexers().lexInline(InlineRuns.serialize(probe.runs, options));
-    return tokens.some((t) => t.type === "link" && t.href === "u");
-  }
-
-  /**
-   * Spec: 5.15.5.
-   * @purity semi-pure-mutable
-   */
-  canRemoveLink(): boolean {
-    const range = this._selectionOffsets();
-    if (!range) return false;
-    if ((this._cell as TableCellState).kind === "wysiwyg") return InlineRuns.hasLinkAt(this._runs(), range.start, range.end);
-    return MarkdownTextOps.canRemoveLink(this._rawText(), range.start, range.end, this._formatContext());
-  }
+  // Section: non-pure: links (INV-69)
 
   /**
    * @purity non-pure
@@ -762,7 +1113,7 @@ export default class TableCellEditor {
     return false;
   }
 
-  // Section: internals: opening
+  // Section: non-pure: internals: opening
 
   /**
    * Spec: INV-62 (2).
@@ -814,55 +1165,6 @@ export default class TableCellEditor {
     if (!this._hasOnlyAllowedFormats(drawn, linkInfo)) return false;
     const again = InlineRuns.fromNodes(drawn, linkInfo, this._colors());
     return JSON.stringify(InlineRuns.signature(again)) === JSON.stringify(InlineRuns.signature(runs));
-  }
-
-  /**
-   * Spec: INV-62 (8).
-   * Summary: The method shall tell whether each tag in the HTML of a cell before its cleaning is a line break, opens a format around some content, or closes one that is open.
-   * Why: The browser drops some tags and makes no element of them (<head>, a closing tag alone), so the method looks at the letters. marked writes a < of a text as &lt;, so a < left over is of a tag.
-   * @purity semi-pure-immutable
-   */
-  static _hasOnlyFormatTags(html: string): boolean {
-    const openCounts = new Map<string, number>();
-    /** @purity non-pure */
-    const rest = html.replace(CELL_TAG, (tag: string, slash: string, tagName: string) => {
-      const name = tagName.toLowerCase();
-      if (name === "br") return "";
-      const count = (openCounts.get(name) ?? 0) + (slash ? -1 : 1);
-      if (!FORMAT_TAGS.has(name) || count < 0) return tag;
-      openCounts.set(name, count);
-      return "";
-    });
-    if (rest.includes("<")) return false;
-    const template = document.createElement("template");
-    template.innerHTML = html;
-    return template.content.querySelector(":empty:not(br)") === null;
-  }
-
-  /** @purity semi-pure-mutable */
-  _hasOnlyAllowedFormats(tree: InlineNode[], linkInfo: Array<InlineLink | null>): boolean {
-    const colors = this._colors().colors.map((c) => c.toLowerCase());
-    for (const node of tree) {
-      if (!FORMAT_KINDS.has(node.kind)) return false;
-      const hasLink = Number.isInteger(node.link) && linkInfo[node.link as number];
-      if (node.kind === "a" && !hasLink) return false;
-      if (node.kind === "span") {
-        const color = /^color: (#[0-9A-Fa-f]{6})$/.exec(node.style ?? "");
-        if (!color || !colors.includes(color[1].toLowerCase())) return false;
-      }
-      if (node.children && !this._hasOnlyAllowedFormats(node.children, linkInfo)) return false;
-    }
-    return true;
-  }
-
-  /**
-   * Why: The result is compared with an element's innerHTML, so the DOM writes the HTML back, in an inert template where nothing of it runs.
-   * @purity semi-pure-mutable
-   */
-  _normalizedHtml(html: string): string {
-    const template = document.createElement("template");
-    template.innerHTML = html;
-    return template.innerHTML;
   }
 
   /** @purity non-pure */
@@ -927,94 +1229,7 @@ export default class TableCellEditor {
     selection.addRange(range);
   }
 
-  // Section: internals: reading and closing
-
-  /**
-   * Spec: INV-67, INV-72, INV-63.
-   * @purity semi-pure-mutable
-   */
-  _readCell(): string {
-    // Spec: INV-61, INV-62.
-    // Why: The text is trimmed as the table holds a cell, so what is compared, planned and drawn is what the table's text will have.
-    if ((this._cell as TableCellState).kind === "raw") return MarkdownTable.trimCell(fixRawCellText(this._rawText()));
-    return MarkdownTable.trimCell(InlineRuns.serialize(this._runs(), this._serializeOptions()));
-  }
-
-  /**
-   * Spec: INV-64 (7), INV-67 (10).
-   * Summary: The method shall return the cell's text without the line breaks at its end, written so that marked reads what the cell shows, and the text the cell opened with when only such breaks came to it.
-   * Why: Many tables end a cell with Enter, and a break at the end shows nothing, so it would go into the file unseen.
-   * Why: A browser leaves a break of its own in a cell whose text was deleted, so after a deletion a break at the end is not taken for the one of the source.
-   * @purity semi-pure-mutable
-   */
-  _textToCommit(): string {
-    const { openedMarkdown, openedBody, isTextRemoved, kind } = this._cell as TableCellState;
-    if (!isTextRemoved && this._readBody() === openedBody) return openedMarkdown;
-    if (kind === "raw") return this._readBody();
-    return MarkdownTable.trimCell(this._writeReadable(this._bodyRuns()));
-  }
-
-  /**
-   * Spec: INV-67 (10), INV-72 (d-4).
-   * @purity semi-pure-mutable
-   */
-  _writeReadable(runs: InlineRun[]): string {
-    const { lexInline } = this.orchestrator.textLexers();
-    /** @purity semi-pure-mutable */
-    const read = (source: string) => InlineRuns.fromTokens(lexInline(unescapePipes(source)), this._colors());
-    return InlineRuns.writeReadable(runs, this._serializeOptions(), read);
-  }
-
-  /**
-   * Spec: INV-64 (7).
-   * Summary: The method shall return the cell's text without the line breaks and the blanks at its end, also when a link or a format holds them.
-   * @purity semi-pure-mutable
-   */
-  _readBody(): string {
-    if ((this._cell as TableCellState).kind === "raw") return MarkdownTable.trimCell(fixRawCellText(trimTrailingRun(this._rawText(), " \t\n")));
-    return MarkdownTable.trimCell(InlineRuns.serialize(this._bodyRuns(), this._serializeOptions()));
-  }
-
-  /**
-   * Spec: INV-64 (7).
-   * Summary: The method shall return the runs of a WYSIWYG cell without the line breaks and the blanks at its end.
-   * @purity semi-pure-mutable
-   */
-  _bodyRuns(): InlineRun[] {
-    const runs = this._runs();
-    /** @purity pure */
-    const hasContent = (run: InlineRun) => run.type !== "br" && !(run.type === "text" && MarkdownTable.trimCell(run.text) === "");
-    return runs.slice(0, runs.findLastIndex(hasContent) + 1);
-  }
-
-  /**
-   * Why: A cell has no line of its own, so a newline in a text node is read as a line break.
-   * @purity semi-pure-mutable
-   */
-  _runs(): InlineRun[] {
-    const { element, links, linkInfo } = this._cell as TableCellState;
-    const tree = snapshotNodes(element, { links, marks: this._marks, fillers: this._fillers });
-    /** @purity pure */
-    return InlineRuns.fromNodes(tree, linkInfo, this._colors()).map((r) =>
-      r.type === "text" && r.text === "\n" ? { ...r, type: "br", text: "" } : r,
-    );
-  }
-
-  /** @purity semi-pure-mutable */
-  _rawText(): string {
-    let text = "";
-    /** @purity semi-pure-mutable */
-    const walk = (node: Node) => {
-      for (const child of node.childNodes) {
-        if (child.nodeType === Node.TEXT_NODE) text += (child as Text).data;
-        else if (child.nodeType !== Node.ELEMENT_NODE || this._fillers.has(child as Element)) continue;
-        else if ((child as Element).tagName === "BR") text += "\n";
-        else walk(child);
-      }
-    };
-    walk((this._cell as TableCellState).element);
-    return text;
-  }
+  // Section: non-pure: internals: reading and closing
 
   /**
    * Spec: INV-62, INV-63, INV-70.
@@ -1085,42 +1300,7 @@ export default class TableCellEditor {
     return { commit: this._planCommit() };
   }
 
-  /**
-   * Summary: The method shall return null when the open cell did not change.
-   * @purity semi-pure-mutable
-   */
-  _planCommit(): TableReplacePlan | null {
-    if (!this._cell || !this._session) return null;
-    const text = this._textToCommit();
-    if (text === this._cell.openedMarkdown) return null;
-    const table = this._sessionTable();
-    if (!table) return null;
-    const rows = table.rows.map((r) => [...r]);
-    rows[this._cell.row][this._cell.col] = text;
-    return this.orchestrator.planTableReplace(this._session.blockId, MarkdownTable.format({ ...table, rows }));
-  }
-
-  /** @purity semi-pure-mutable */
-  _operatedTable(table: TableData, op: TableOperation): TableData | null {
-    const at = this._cell ?? this._lastPosition;
-    if (!at) return null;
-    switch (op.kind) {
-      case "insertRow":
-        return MarkdownTable.insertRow(table, at.row);
-      case "deleteRow":
-        return MarkdownTable.deleteRow(table, at.row);
-      case "insertColumn":
-        return MarkdownTable.insertColumn(table, at.col);
-      case "deleteColumn":
-        return MarkdownTable.deleteColumn(table, at.col);
-      case "align":
-        return table.aligns[at.col] === op.value ? null : MarkdownTable.setAlignment(table, at.col, op.value as string);
-      default:
-        return null;
-    }
-  }
-
-  // Section: internals: keys and input (INV-63, INV-64)
+  // Section: non-pure: internals: keys and input (INV-63, INV-64)
 
   /**
    * Spec: INV-64, INV-118 (5), INV-14 (1).
@@ -1150,12 +1330,6 @@ export default class TableCellEditor {
     }
   }
 
-  /** @purity semi-pure-mutable */
-  _isRedo(e: KeyboardEvent): boolean {
-    const letter = shortcutLetter(e, this.isApple);
-    return (letter === "z" && e.shiftKey) || (letter === "y" && !e.shiftKey && !this.isApple);
-  }
-
   /** @purity non-pure */
   _handleBeforeInput(e: InputEvent) {
     if (!ALLOWED_INPUT_TYPES.has(e.inputType)) e.preventDefault();
@@ -1178,14 +1352,6 @@ export default class TableCellEditor {
     if (links.length === 0) return;
     for (const link of links) link.replaceWith(...link.childNodes);
     this._selectOffsets(selected.start, selected.end, 1);
-  }
-
-  /**
-   * Why: It is asked for an input to the open cell only, so the selection is there; Firefox can put its ends on the row at Ctrl+A.
-   * @purity semi-pure-mutable
-   */
-  _isTextSelected(): boolean {
-    return window.getSelection()?.isCollapsed === false;
   }
 
   /**
@@ -1218,16 +1384,6 @@ export default class TableCellEditor {
       // Why: A browser that refuses insertText gets the direct insert below.
     }
     this._insertNodes([document.createTextNode(text)]);
-  }
-
-  /**
-   * Summary: The method shall return the run index of the caret, or -1 when it is not in the cell or is inside a code span or another piece kept whole.
-   * Why: A line break counts 1, so a caret at a line start is after its break.
-   * @purity semi-pure-mutable
-   */
-  _caretRunIndex(): number {
-    const caret = this._selectionOffsets(1);
-    return caret ? InlineRuns.runIndexAt(this._runs(), caret.start, 1) : -1;
   }
 
   /**
@@ -1320,7 +1476,7 @@ export default class TableCellEditor {
     throwFirst(attemptEach([markAgain, () => this.host.onCellInput()]), "an input in a cell");
   }
 
-  // Section: internals: INV-70 marks
+  // Section: non-pure: internals: INV-70 marks
 
   /**
    * Spec: INV-63.
@@ -1354,64 +1510,7 @@ export default class TableCellEditor {
     root.normalize();
   }
 
-  /** @purity semi-pure-mutable */
-  _hasStaleMarks(root: Node): boolean {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      const parts = segments((n as Text).data);
-      const inMark = this._marks.has(n.parentNode as Element);
-      if (inMark ? parts.some((p) => !p.mark) : parts.some((p) => p.mark)) return true;
-    }
-    return false;
-  }
-
-  // Section: internals: selection offsets
-
-  /**
-   * Summary: The method shall return the selection as text offsets, where a line break counts brWidth (0 for the format runs, 1 for a raw cell and the caret), or null when it is not inside the open cell.
-   * @purity semi-pure-mutable
-   */
-  _selectionOffsets(brWidth: number = this._cell?.kind === "raw" ? 1 : 0): { start: number; end: number } | null {
-    if (!this._cell) return null;
-    const selection = window.getSelection();
-    if (!selection || selection.rangeCount === 0) return null;
-    const range = selection.getRangeAt(0);
-    if (!this.isInOpenCell(range.startContainer) || !this.isInOpenCell(range.endContainer)) return null;
-    const start = this._offsetOf(range.startContainer, range.startOffset, brWidth);
-    const end = this._offsetOf(range.endContainer, range.endOffset, brWidth);
-    return { start: Math.min(start, end), end: Math.max(start, end) };
-  }
-
-  /** @purity semi-pure-mutable */
-  _offsetOf(container: Node, offset: number, brWidth: number): number {
-    let n = 0;
-    let done = false;
-    /** @purity semi-pure-mutable */
-    const walk = (node: Node) => {
-      for (const [i, child] of node.childNodes.entries()) {
-        if (done) return;
-        if (node === container && i === offset) {
-          done = true;
-          return;
-        }
-        if (child.nodeType === Node.TEXT_NODE) {
-          if (child === container) {
-            n += offset;
-            done = true;
-            return;
-          }
-          n += (child as Text).data.length;
-        } else if (child.nodeType === Node.ELEMENT_NODE && (child as Element).tagName === "BR") {
-          if (!this._fillers.has(child as Element)) n += brWidth;
-        } else if (child.nodeType === Node.ELEMENT_NODE) {
-          walk(child);
-        }
-      }
-      if (node === container) done = true;
-    };
-    walk((this._cell as TableCellState).element);
-    return n;
-  }
+  // Section: non-pure: internals: selection offsets
 
   /** @purity non-pure */
   _selectOffsets(start: number, end: number, brWidth: number) {
@@ -1426,32 +1525,7 @@ export default class TableCellEditor {
     selection.addRange(range);
   }
 
-  /** @purity semi-pure-mutable */
-  _domPointAt(target: number, brWidth: number): { node: Node; offset: number } {
-    const root = (this._cell as TableCellState).element;
-    let left = target;
-    let found: { node: Node; offset: number } | null = null;
-    /** @purity semi-pure-mutable */
-    const walk = (node: Node) => {
-      for (const [i, child] of node.childNodes.entries()) {
-        if (found) return;
-        if (child.nodeType === Node.TEXT_NODE) {
-          if (left <= (child as Text).data.length) found = { node: child, offset: left };
-          else left -= (child as Text).data.length;
-        } else if (child.nodeType === Node.ELEMENT_NODE && (child as Element).tagName === "BR") {
-          if (this._fillers.has(child as Element)) continue;
-          if (left === 0) found = { node, offset: i };
-          else left -= brWidth;
-        } else if (child.nodeType === Node.ELEMENT_NODE) {
-          walk(child);
-        }
-      }
-    };
-    walk(root);
-    return found ?? { node: root, offset: root.childNodes.length };
-  }
-
-  // Section: internals: formats
+  // Section: non-pure: internals: formats
 
   /** @purity non-pure */
   _formatWysiwyg(op: InlineOp, range: { start: number; end: number }): boolean {
@@ -1558,57 +1632,5 @@ export default class TableCellEditor {
     (this._cell as TableCellState).element.replaceChildren(...nodes);
     this._showWritten(edit.selStart, edit.selEnd, 1);
     return true;
-  }
-
-  // Section: internals: data
-
-  /** @purity semi-pure-mutable */
-  _colors(): { colors: string[] } {
-    return { colors: Object.values(CONFIG.edit.textColors).map((c) => c.light) };
-  }
-
-  /**
-   * @purity semi-pure-mutable
-   */
-  _formatContext() {
-    const { lexBlocks, lexInline } = this.orchestrator.textLexers();
-    return { lexBlocks, lexInline, colors: this._colors().colors };
-  }
-
-  /**
-   * Spec: INV-72 (a), INV-72 (d), INV-69.
-   * @purity semi-pure-mutable
-   */
-  _serializeOptions(): InlineContext {
-    const { lexInline } = this.orchestrator.textLexers();
-    return {
-      isInTableCell: true,
-      literalUrls: this._cell?.literals ?? [],
-      /** @purity semi-pure-mutable */
-      isLinkableUrl: (text: string): boolean => {
-        // Spec: INV-69.
-        // Why: isLinkableUrl takes no white space, control or invisible character inside, and the text is written as it is, so none around it either.
-        if (text !== text.trim() || !isLinkableUrl(text, CONFIG.edit.linkSchemes, CONFIG.edit.maxPastedUrlLength)) return false;
-        const bare = lexInline(text);
-        const angle = lexInline(`<${text}>`);
-        return bare.length === 1 && bare[0].type === "link" && bare[0].raw === text && angle.length === 1 && angle[0].type === "link";
-      },
-    };
-  }
-
-  /** @purity semi-pure-mutable */
-  _modelBlock(blockId: number) {
-    const model = this.orchestrator.getModel();
-    const index = model ? model.findIndexById(blockId) : -1;
-    return index < 0 ? null : (model as MarkdownBlockModel).getBlocks()[index];
-  }
-
-  /** @purity semi-pure-mutable */
-  _sessionTable(): TableData | null {
-    const block = this._session ? this._modelBlock(this._session.blockId) : null;
-    if (!block) return null;
-    // Why: The table is parsed once per raw, because the guards and the palette ask several times.
-    if (this._parsed?.raw !== block.raw) this._parsed = { raw: block.raw, table: MarkdownTable.parse(block.raw) };
-    return this._parsed.table;
   }
 }

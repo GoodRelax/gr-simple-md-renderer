@@ -87,6 +87,8 @@ export default class DocumentLifecycle {
     this._nextDocumentId = 1;
   }
 
+  // Section: semi-pure-mutable
+
   /** @purity semi-pure-mutable */
   get session(): DocumentSession | null {
     return this._session;
@@ -156,6 +158,46 @@ export default class DocumentLifecycle {
     return this._oneSave.isSaving();
   }
 
+  // Section: semi-pure-mutable: document rebuilt (5.14.11)
+
+  /**
+   * Spec: INV-21.
+   * Summary: The method shall note the save target and the current session before the read, and return null when there is no file handle.
+   * @purity semi-pure-mutable
+   */
+  reloadTarget(): ReloadTarget | null {
+    const saveTarget = this._location;
+    if (!saveTarget || !saveTarget.fileHandle) return null;
+    return { location: saveTarget, session: this._session };
+  }
+
+  /**
+   * Spec: INV-21.
+   * Why: Another drop, Reload, paste, Clear or save may have finished while
+   * the file was read (a save makes a new session), so the caller calls it synchronously right after the read
+   * settles, in the same step as the replace.
+   * @purity semi-pure-mutable
+   */
+  isStale(target: ReloadTarget): boolean {
+    return this._location !== target.location || this._session !== target.session;
+  }
+
+  /**
+   * Summary: The method shall return what the check on the return to the tab reads, the file handle and the baseline bytes of the document, or null.
+   * Why: a save in progress and a document without a handle or baseline bytes are not checked.
+   * Spec: INV-112 (1).
+   * @purity semi-pure-mutable
+   */
+  diskCheckTarget(): DiskTarget | null {
+    if (this.isSaving()) return null;
+    const fileHandle = (this._location?.fileHandle ?? null) as FileSystemFileHandle | null;
+    const baselineBytes = this._session?.baselineFileBytes ?? null;
+    if (!fileHandle || !baselineBytes) return null;
+    return { fileHandle, baselineBytes };
+  }
+
+  // Section: non-pure
+
   /**
    * Spec: 11-e, INV-54.
    * Summary: The method shall ask for another document in the place of this one (replaceRequested).
@@ -167,7 +209,7 @@ export default class DocumentLifecycle {
     return this._oneSave.dispatch("replaceRequested");
   }
 
-  // Section: document rebuilt (5.14.11)
+  // Section: non-pure: document rebuilt (5.14.11)
 
   /**
    * Summary: The method shall make the session of a dropped .md file, with the file's name and handle as the target, and change nothing yet (takeDocument).
@@ -204,17 +246,6 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Spec: INV-21.
-   * Summary: The method shall note the save target and the current session before the read, and return null when there is no file handle.
-   * @purity semi-pure-mutable
-   */
-  reloadTarget(): ReloadTarget | null {
-    const saveTarget = this._location;
-    if (!saveTarget || !saveTarget.fileHandle) return null;
-    return { location: saveTarget, session: this._session };
-  }
-
-  /**
    * Summary: The method shall read the target's file: its bytes and its time.
    * Why: the promise of the file access is returned as it is (no await here), so the caller's await settles in the same microtask as the read itself.
    * Spec: INV-21, INV-111.
@@ -230,37 +261,12 @@ export default class DocumentLifecycle {
   }
 
   /**
-   * Spec: INV-21.
-   * Why: Another drop, Reload, paste, Clear or save may have finished while
-   * the file was read (a save makes a new session), so the caller calls it synchronously right after the read
-   * settles, in the same step as the replace.
-   * @purity semi-pure-mutable
-   */
-  isStale(target: ReloadTarget): boolean {
-    return this._location !== target.location || this._session !== target.session;
-  }
-
-  /**
    * Summary: The method shall make the session of the file read by readFile (BOM, line ending and baseline bytes read again) with the same target, and change nothing yet (takeDocument).
    * Spec: 5.14.11, INV-111.
    * @purity non-pure
    */
   documentOfReload(loaded: LoadedMarkdown): OpenedDocument {
     return { session: DocumentSession.fromFile(loaded, this._newDocumentId()), location: this._location };
-  }
-
-  /**
-   * Summary: The method shall return what the check on the return to the tab reads, the file handle and the baseline bytes of the document, or null.
-   * Why: a save in progress and a document without a handle or baseline bytes are not checked.
-   * Spec: INV-112 (1).
-   * @purity semi-pure-mutable
-   */
-  diskCheckTarget(): DiskTarget | null {
-    if (this.isSaving()) return null;
-    const fileHandle = (this._location?.fileHandle ?? null) as FileSystemFileHandle | null;
-    const baselineBytes = this._session?.baselineFileBytes ?? null;
-    if (!fileHandle || !baselineBytes) return null;
-    return { fileHandle, baselineBytes };
   }
 
   /**
@@ -272,7 +278,7 @@ export default class DocumentLifecycle {
     return { session: DocumentSession.fromPastedText(bodyText, this._newDocumentId()), location: null };
   }
 
-  // Section: save (11-e)
+  // Section: non-pure: save (11-e)
 
   /**
    * Spec: INV-33, INV-56, 11-e.
@@ -335,6 +341,30 @@ export default class DocumentLifecycle {
         fail(error);
       }
     });
+  }
+
+  /**
+   * Spec: 11-e, INV-24, INV-54.
+   * Summary: The method shall change the session and the target only for the document the save started from, and leave it unsaved on a failure.
+   * @purity non-pure
+   * @returns null when
+   *   the state has no cell for it; downloadOffer: the save dialog ended with AbortError (INV-108)
+   */
+  finishSave(outcome: SaveOutcome): SaveResult | null {
+    const event = SAVE_EVENT_BY_STATUS[outcome.status] ?? "writeFailed";
+    if (!this._oneSave.dispatch(event)) return null;
+    const isApplied = event === "fileWritten" && this._session !== null && outcome.documentId === this._session.documentId;
+    if (isApplied) {
+      this._session = outcome.session;
+      this._location = outcome.location;
+    }
+    const message = event !== "saveCanceled" && outcome.message ? outcome.message : null;
+    return {
+      isApplied,
+      message,
+      ...(outcome.downloadOffer ? { downloadOffer: outcome.downloadOffer } : {}),
+      ...(outcome.isMadeUtf8 ? { isMadeUtf8: true } : {}),
+    };
   }
 
   /**
@@ -404,30 +434,6 @@ export default class DocumentLifecycle {
       result = { isApplied: false, message: outcome.message ?? null, ...(outcome.isMadeUtf8 ? { isMadeUtf8: true } : {}) };
     }
     if (result) steps.onFinished(result);
-  }
-
-  /**
-   * Spec: 11-e, INV-24, INV-54.
-   * Summary: The method shall change the session and the target only for the document the save started from, and leave it unsaved on a failure.
-   * @purity non-pure
-   * @returns null when
-   *   the state has no cell for it; downloadOffer: the save dialog ended with AbortError (INV-108)
-   */
-  finishSave(outcome: SaveOutcome): SaveResult | null {
-    const event = SAVE_EVENT_BY_STATUS[outcome.status] ?? "writeFailed";
-    if (!this._oneSave.dispatch(event)) return null;
-    const isApplied = event === "fileWritten" && this._session !== null && outcome.documentId === this._session.documentId;
-    if (isApplied) {
-      this._session = outcome.session;
-      this._location = outcome.location;
-    }
-    const message = event !== "saveCanceled" && outcome.message ? outcome.message : null;
-    return {
-      isApplied,
-      message,
-      ...(outcome.downloadOffer ? { downloadOffer: outcome.downloadOffer } : {}),
-      ...(outcome.isMadeUtf8 ? { isMadeUtf8: true } : {}),
-    };
   }
 
   /**

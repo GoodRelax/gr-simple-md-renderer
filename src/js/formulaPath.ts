@@ -8,6 +8,25 @@ import { closeStep } from "./outlineShapes.ts";
 /** Summary: The table shall hold how many numbers a command of KaTeX's paths takes. */
 const NUMBER_COUNTS: Readonly<Record<string, number>> = Object.freeze({ m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, z: 0 });
 
+/**
+ * Summary: The function shall read the path data that KaTeX writes.
+ * @throws {Error} the path has a command that KaTeX does not use
+ * @purity pure
+ */
+export function readPath(data: string): Step[] {
+  const reader = new PathReader();
+  for (const [, command, rest] of data.matchAll(/([a-df-z])([^a-df-z]*)/gi)) {
+    const numbers = (rest.match(/-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g) ?? []).map(Number);
+    const count = NUMBER_COUNTS[command.toLowerCase()];
+    if (count === undefined) throw new Error("another path command");
+    if (count === 0) reader.read(command, []);
+    else for (const turn of indexRange(0, numbers.length / count)) reader.read(turn > 0 && command.toLowerCase() === "m" ? (command === "m" ? "l" : "L") : command, numbers.slice(turn * count, (turn + 1) * count));
+  }
+  return reader.steps;
+}
+
+// Section: non-pure
+
 /** Summary: The class shall follow the commands of one path, each of which goes on from where the last one ended. */
 class PathReader {
   declare steps: Step[];
@@ -62,21 +81,4 @@ class PathReader {
     this._at = this._start;
     this._handle = this._start;
   }
-}
-
-/**
- * Summary: The function shall read the path data that KaTeX writes.
- * @throws {Error} the path has a command that KaTeX does not use
- * @purity pure
- */
-export function readPath(data: string): Step[] {
-  const reader = new PathReader();
-  for (const [, command, rest] of data.matchAll(/([a-df-z])([^a-df-z]*)/gi)) {
-    const numbers = (rest.match(/-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g) ?? []).map(Number);
-    const count = NUMBER_COUNTS[command.toLowerCase()];
-    if (count === undefined) throw new Error("another path command");
-    if (count === 0) reader.read(command, []);
-    else for (const turn of indexRange(0, numbers.length / count)) reader.read(turn > 0 && command.toLowerCase() === "m" ? (command === "m" ? "l" : "L") : command, numbers.slice(turn * count, (turn + 1) * count));
-  }
-  return reader.steps;
 }

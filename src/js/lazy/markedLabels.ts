@@ -44,6 +44,8 @@ function markedLabels(tree: SvgTree): LabelText[] {
   });
 }
 
+// Section: non-pure
+
 /** @purity non-pure */
 function append(tree: SvgTree, parent: SvgNode, { tag, attrs, children = [] }: SvgFragment) {
   const element = tree.append(parent, tag, attrs);

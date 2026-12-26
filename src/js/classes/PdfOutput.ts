@@ -53,6 +53,30 @@ export default class PdfOutput {
     whenPrintEnds(win, () => this._leavePaperToUser());
   }
 
+  // Section: semi-pure-mutable
+
+  /**
+   * Spec: 5.24.7.
+   * Summary: The method shall return the width of the text on the paper of the print that starts now.
+   * Why: No page can read the paper that the user chooses in the browser's own print window, so that one counts as the usual paper; a diagram as wide as this is whole on every wider paper too.
+   * @purity semi-pure-mutable
+   */
+  textWidthPx(): number {
+    return CONFIG.print.textWidthPx[this._paper.textContent === "" ? CONFIG.print.usualPaper : this._size];
+  }
+
+  /** @purity semi-pure-mutable */
+  _missingImages(): HTMLImageElement[] {
+    return [...this._preview.querySelectorAll("img")].filter((img) => !img.complete && NearView.isRendered(img));
+  }
+
+  /** @purity semi-pure-mutable */
+  _arePicturesMissing(): boolean {
+    return this._missingImages().length > 0 || [...this._preview.querySelectorAll(LOADING_SELECTOR)].some(NearView.isRendered);
+  }
+
+  // Section: non-pure
+
   /**
    * Spec: INV-116 (4).
    * Summary: The method shall open the window when the document is ready, on the paper chosen last, and not at all when another document came or the edit of the press stayed open.
@@ -103,16 +127,6 @@ export default class PdfOutput {
   }
 
   /**
-   * Spec: 5.24.7.
-   * Summary: The method shall return the width of the text on the paper of the print that starts now.
-   * Why: No page can read the paper that the user chooses in the browser's own print window, so that one counts as the usual paper; a diagram as wide as this is whole on every wider paper too.
-   * @purity semi-pure-mutable
-   */
-  textWidthPx(): number {
-    return CONFIG.print.textWidthPx[this._paper.textContent === "" ? CONFIG.print.usualPaper : this._size];
-  }
-
-  /**
    * Why: The next print may be the browser's own (Ctrl+P, its menu), where the user chooses the paper (PB-8).
    * @purity non-pure
    */
@@ -138,15 +152,5 @@ export default class PdfOutput {
     for (const img of lazy) img.loading = "eager";
     while (this._arePicturesMissing() && performance.now() < end) await new Promise((go) => setTimeout(go, LOOK_EVERY_MS));
     for (const step of back) step();
-  }
-
-  /** @purity semi-pure-mutable */
-  _missingImages(): HTMLImageElement[] {
-    return [...this._preview.querySelectorAll("img")].filter((img) => !img.complete && NearView.isRendered(img));
-  }
-
-  /** @purity semi-pure-mutable */
-  _arePicturesMissing(): boolean {
-    return this._missingImages().length > 0 || [...this._preview.querySelectorAll(LOADING_SELECTOR)].some(NearView.isRendered);
   }
 }

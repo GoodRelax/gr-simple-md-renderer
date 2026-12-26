@@ -34,6 +34,10 @@ type ShortcutParts = {
   toast: (message: string) => void;
 };
 
+// Spec: 5.11, INV-52.
+// Why: These one-key shortcuts wait while a block is about to open: an inserted one, or the first one of an empty document (owner ruling D5).
+const ONE_KEY_SHORTCUTS = new Set(["i", "f", "l", "d", "r", "n", "c", "e", "p"]);
+
 /**
  * Spec: INV-59 (a).
  * @purity semi-pure-mutable
@@ -43,9 +47,7 @@ function isTextEntry(el: Element | null): boolean {
   return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el as HTMLElement).isContentEditable === true;
 }
 
-// Spec: 5.11, INV-52.
-// Why: These one-key shortcuts wait while a block is about to open: an inserted one, or the first one of an empty document (owner ruling D5).
-const ONE_KEY_SHORTCUTS = new Set(["i", "f", "l", "d", "r", "n", "c", "e", "p"]);
+// Section: non-pure
 
 /**
  * Spec: 5.11, INV-14.
@@ -58,6 +60,20 @@ export default class KeyboardShortcuts {
   constructor(parts: ShortcutParts) {
     this.parts = parts;
   }
+
+  // Section: pure
+
+  /**
+   * Spec: 5.11, INV-50.
+   * Summary: The method shall return what goes with a key that changes the document: the unsaved mark is asked for after the change, also when it threw.
+   * @purity pure
+   */
+  _changePress(e: KeyboardEvent): Press {
+    /** @purity non-pure */
+    return { accept: () => e.preventDefault(), handled: () => this.parts.refreshDirtyMark(), isHeld: e.repeat };
+  }
+
+  // Section: non-pure
 
   /**
    * Spec: 5.11.
@@ -249,16 +265,6 @@ export default class KeyboardShortcuts {
     if (isTypingTarget(document.activeElement) || isTypingTarget(e.target as Element | null)) return;
     const range = this.parts.blockEdit.readSelectedBlockRange();
     if (range) this.parts.offer(letter === "c" ? "blockRangeCopyRequested" : "blockRangeCutRequested", range, this._changePress(e));
-  }
-
-  /**
-   * Spec: 5.11, INV-50.
-   * Summary: The method shall return what goes with a key that changes the document: the unsaved mark is asked for after the change, also when it threw.
-   * @purity pure
-   */
-  _changePress(e: KeyboardEvent): Press {
-    /** @purity non-pure */
-    return { accept: () => e.preventDefault(), handled: () => this.parts.refreshDirtyMark(), isHeld: e.repeat };
   }
 
   /**

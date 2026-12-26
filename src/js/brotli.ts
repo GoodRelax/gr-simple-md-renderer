@@ -58,6 +58,19 @@ type Blocks = { typeCount: number; type: number; before: number; left: number; c
 type PartHeader = { literals: Blocks; commands: Blocks; distances: Blocks; postfix: number; direct: number; literalMap: number[]; distanceMap: number[]; literalCodes: PrefixCode[]; commandCodes: PrefixCode[]; distanceCodes: PrefixCode[] };
 
 /**
+ * @param size - how many bytes to decompress from the start
+ * @throws {Error} the stream uses a part of Brotli that no font of the file uses
+ * @purity pure
+ */
+export function brotliDecode(data: Uint8Array, size: number): Uint8Array {
+  const decompression = new Decompression(data, size);
+  decompression.run();
+  return decompression.out;
+}
+
+// Section: non-pure
+
+/**
  * Summary: The class shall read numbers and prefix codes out of the bits of a stream.
  * Why: Behind the end of a cut stream there would be zeros without end, so a read past it throws.
  */
@@ -69,13 +82,6 @@ class BitReader {
   constructor(data: Uint8Array) {
     this._data = data;
     this._bit = 0;
-  }
-
-  /** @purity non-pure */
-  _nextBit(): number {
-    const bit = (this._data[this._bit >> 3] >> (this._bit & 7)) & 1;
-    this.skip(1);
-    return bit;
   }
 
   /**
@@ -109,15 +115,6 @@ class BitReader {
     return only ?? this._symbolUnder(branches, 0);
   }
 
-  /**
-   * Summary: The method shall follow the bits down from a branch to the symbol at its end, which stands there as a negative number.
-   * @purity non-pure
-   */
-  _symbolUnder(branches: ArrayLike<number>, branch: number): number {
-    const next = branches[2 * branch + this._nextBit()];
-    return next > 0 ? this._symbolUnder(branches, next) : ~next;
-  }
-
   /** @purity non-pure */
   numberOf({ first, extra }: NumberTable, code: number): number {
     return first[code] + this.number(extra[code]);
@@ -137,6 +134,68 @@ class BitReader {
   prefixCode(symbolCount: number): PrefixCode {
     const skipped = this.number(2);
     return skipped === 1 ? this._simpleCode(symbolCount) : prefixCodeOf(this._codeLengths(symbolCount, skipped));
+  }
+
+  /**
+   * Summary: The method shall read which of the codes stands for each context.
+   * @purity non-pure
+   */
+  contextMap(size: number, codeCount: number): number[] {
+    if (codeCount < 2) return new Array<number>(size).fill(0);
+    const longestRun = this.number(1) === 1 ? this.number(4) + 1 : 0;
+    const code = this.prefixCode(codeCount + longestRun);
+    const map: number[] = [];
+    while (map.length < size) {
+      const symbol = this.symbol(code);
+      if (symbol > longestRun) map.push(symbol - longestRun);
+      else map.push(...new Array<number>(2 ** symbol + this.number(symbol)).fill(0));
+    }
+    if (this.number(1) === 0) return map;
+    const recent = indexRange(0, 256);
+    return map.map(/** @purity non-pure */ (place) => {
+      const [value] = recent.splice(place, 1);
+      recent.unshift(value);
+      return value;
+    });
+  }
+
+  /** @purity non-pure */
+  blocks(): Blocks {
+    const typeCount = this.count();
+    if (typeCount < 2) return { typeCount, type: 0, before: 1, left: Infinity, codes: null };
+    const codes = { type: this.prefixCode(typeCount + 2), length: this.prefixCode(26) };
+    return { typeCount, type: 0, before: 1, left: this.numberOf(BLOCK_LENGTHS, this.symbol(codes.length)), codes };
+  }
+
+  /**
+   * Summary: The method shall count one symbol of the running block, and start the next block when it is used up.
+   * @purity non-pure
+   */
+  countSymbol(blocks: Blocks) {
+    if (blocks.left === 0 && blocks.codes) {
+      const symbol = this.symbol(blocks.codes.type);
+      const next = [blocks.before, (blocks.type + 1) % blocks.typeCount][symbol] ?? symbol - 2;
+      blocks.before = blocks.type;
+      blocks.type = next;
+      blocks.left = this.numberOf(BLOCK_LENGTHS, this.symbol(blocks.codes.length));
+    }
+    blocks.left--;
+  }
+
+  /** @purity non-pure */
+  _nextBit(): number {
+    const bit = (this._data[this._bit >> 3] >> (this._bit & 7)) & 1;
+    this.skip(1);
+    return bit;
+  }
+
+  /**
+   * Summary: The method shall follow the bits down from a branch to the symbol at its end, which stands there as a negative number.
+   * @purity non-pure
+   */
+  _symbolUnder(branches: ArrayLike<number>, branch: number): number {
+    const next = branches[2 * branch + this._nextBit()];
+    return next > 0 ? this._symbolUnder(branches, next) : ~next;
   }
 
   /** @purity non-pure */
@@ -199,52 +258,6 @@ class BitReader {
     }
     return lengths;
   }
-
-  /**
-   * Summary: The method shall read which of the codes stands for each context.
-   * @purity non-pure
-   */
-  contextMap(size: number, codeCount: number): number[] {
-    if (codeCount < 2) return new Array<number>(size).fill(0);
-    const longestRun = this.number(1) === 1 ? this.number(4) + 1 : 0;
-    const code = this.prefixCode(codeCount + longestRun);
-    const map: number[] = [];
-    while (map.length < size) {
-      const symbol = this.symbol(code);
-      if (symbol > longestRun) map.push(symbol - longestRun);
-      else map.push(...new Array<number>(2 ** symbol + this.number(symbol)).fill(0));
-    }
-    if (this.number(1) === 0) return map;
-    const recent = indexRange(0, 256);
-    return map.map(/** @purity non-pure */ (place) => {
-      const [value] = recent.splice(place, 1);
-      recent.unshift(value);
-      return value;
-    });
-  }
-
-  /** @purity non-pure */
-  blocks(): Blocks {
-    const typeCount = this.count();
-    if (typeCount < 2) return { typeCount, type: 0, before: 1, left: Infinity, codes: null };
-    const codes = { type: this.prefixCode(typeCount + 2), length: this.prefixCode(26) };
-    return { typeCount, type: 0, before: 1, left: this.numberOf(BLOCK_LENGTHS, this.symbol(codes.length)), codes };
-  }
-
-  /**
-   * Summary: The method shall count one symbol of the running block, and start the next block when it is used up.
-   * @purity non-pure
-   */
-  countSymbol(blocks: Blocks) {
-    if (blocks.left === 0 && blocks.codes) {
-      const symbol = this.symbol(blocks.codes.type);
-      const next = [blocks.before, (blocks.type + 1) % blocks.typeCount][symbol] ?? symbol - 2;
-      blocks.before = blocks.type;
-      blocks.type = next;
-      blocks.left = this.numberOf(BLOCK_LENGTHS, this.symbol(blocks.codes.length));
-    }
-    blocks.left--;
-  }
 }
 
 /** Summary: The class shall write the decompressed bytes of one stream, up to the wanted size. */
@@ -261,6 +274,15 @@ class Decompression {
     this._size = 0;
     this._distances = [...LAST_DISTANCES]; // Summary: The list shall hold the last four distances, the last one first.
   }
+
+  // Section: semi-pure-mutable
+
+  /** @purity semi-pure-mutable */
+  _before(distance: number): number {
+    return this.out[this._size - distance] ?? 0;
+  }
+
+  // Section: non-pure
 
   /**
    * @throws {Error} the stream uses a part of Brotli that no font of the file uses
@@ -329,11 +351,6 @@ class Decompression {
     }
   }
 
-  /** @purity semi-pure-mutable */
-  _before(distance: number): number {
-    return this.out[this._size - distance] ?? 0;
-  }
-
   /**
    * Why: A byte behind the wanted size is dropped by the array itself.
    * @purity non-pure
@@ -379,15 +396,4 @@ class Decompression {
     if (code > 0) this._distances = [distance, ...this._distances.slice(0, 3)];
     forEachIndex(0, count, () => this._write(this._before(distance)));
   }
-}
-
-/**
- * @param size - how many bytes to decompress from the start
- * @throws {Error} the stream uses a part of Brotli that no font of the file uses
- * @purity pure
- */
-export function brotliDecode(data: Uint8Array, size: number): Uint8Array {
-  const decompression = new Decompression(data, size);
-  decompression.run();
-  return decompression.out;
 }

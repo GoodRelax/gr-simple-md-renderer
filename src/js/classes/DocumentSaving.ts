@@ -46,15 +46,26 @@ export default class DocumentSaving {
     this.parts = parts;
   }
 
+  // Section: semi-pure-mutable
+
   /**
    * Spec: INV-105.
-   * Why: When GRSMD knows the file's full path (the launcher opened it) and the save will ask where, the path goes to the clipboard first, inside the press, so that it can be pasted as the file name with Ctrl+V.
-   * @purity non-pure
+   * @purity semi-pure-mutable
    */
-  saveFromButton(): Promise<void> {
-    const path = this._savePathToOffer();
-    if (path && !this.parts.writeClipboardNow(path)) void this.parts.writeClipboardAsync(path);
-    return this.parts.requestSave();
+  buttonTitle(): string {
+    const labels = CONFIG.messages.saveButton;
+    const mod = this.parts.isApple ? CONFIG.messages.palette.modifier.apple : CONFIG.messages.palette.modifier.other;
+    if (!this._savePathToOffer()) return labels.title(mod);
+    return this.parts.documents.isSavedByDownload ? labels.titleWithPathDownload(mod) : labels.titleWithPath(mod);
+  }
+
+  /**
+   * Summary: The method shall return what the check on the return to the tab reads: the code document in the code view, else the Markdown document.
+   * Spec: INV-112 (1).
+   * @purity semi-pure-mutable
+   */
+  diskCheckTarget(): DiskTarget | null {
+    return this.parts.codeEdit.diskCheckTarget() ?? this.parts.documents.diskCheckTarget();
   }
 
   /**
@@ -66,15 +77,17 @@ export default class DocumentSaving {
     return this.parts.codeEdit.pathToOffer ?? this.parts.documents.pathToOffer;
   }
 
+  // Section: non-pure
+
   /**
    * Spec: INV-105.
-   * @purity semi-pure-mutable
+   * Why: When GRSMD knows the file's full path (the launcher opened it) and the save will ask where, the path goes to the clipboard first, inside the press, so that it can be pasted as the file name with Ctrl+V.
+   * @purity non-pure
    */
-  buttonTitle(): string {
-    const labels = CONFIG.messages.saveButton;
-    const mod = this.parts.isApple ? CONFIG.messages.palette.modifier.apple : CONFIG.messages.palette.modifier.other;
-    if (!this._savePathToOffer()) return labels.title(mod);
-    return this.parts.documents.isSavedByDownload ? labels.titleWithPathDownload(mod) : labels.titleWithPath(mod);
+  saveFromButton(): Promise<void> {
+    const path = this._savePathToOffer();
+    if (path && !this.parts.writeClipboardNow(path)) void this.parts.writeClipboardAsync(path);
+    return this.parts.requestSave();
   }
 
   /**
@@ -109,37 +122,6 @@ export default class DocumentSaving {
         else settle(false);
       });
     });
-  }
-
-  /**
-   * @purity non-pure
-   */
-  _saveSteps(): SaveSteps {
-    return {
-      // Spec: INV-56.
-      // Summary: In step (0), when #editor is about to be taken in, Cancel shall start nothing.
-      confirmStart: () => this.parts.topEditor.confirmTypedText(),
-      confirmLossyWrite: () => this.confirmLossyWrite(),
-      /** @purity non-pure */
-      commitEdits: (then: () => void, failed: WorkFailed) =>
-        this.parts.blockEdit.dispatch("commitRequested", null, () => this.parts.takeTypedText(then), failed),
-      getBody: () => this.parts.orchestrator.getBody(),
-      textsToSave: () => [this.parts.orchestrator.getBody(), this.parts.topEditor.text(), this.parts.blockEdit.openText() ?? ""],
-      tellUnwritable: (lines: number[]) => window.alert(unencodableMessage("utf-8", lines)),
-      getDocumentId: () => this.parts.orchestrator.getDocumentId(),
-      confirmer: this,
-      // Summary: When the use case settles, the host shall show the outcome at once (11-e).
-      /** @purity non-pure */
-      onFinished: this.parts.turn.entry((result: SaveResult) => {
-        const errors = attemptEach([
-          () => result.message && this.parts.toast(result.message),
-          () => result.isMadeUtf8 && this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8), // Spec: INV-89 (10).
-          () => result.downloadOffer && this.offerDownload(result.downloadOffer), // Spec: INV-108.
-          () => this.parts.refreshDirtyMark(), // Why: A save that failed committed the open edits before it, so the mark may be old then too.
-        ]);
-        throwFirst(errors, "the end of a save");
-      }),
-    };
   }
 
   /**
@@ -181,15 +163,6 @@ export default class DocumentSaving {
   }
 
   /**
-   * Summary: The method shall return what the check on the return to the tab reads: the code document in the code view, else the Markdown document.
-   * Spec: INV-112 (1).
-   * @purity semi-pure-mutable
-   */
-  diskCheckTarget(): DiskTarget | null {
-    return this.parts.codeEdit.diskCheckTarget() ?? this.parts.documents.diskCheckTarget();
-  }
-
-  /**
    * Summary: The method shall tell that the file changed on disk, with a [Reload] button that reloads as the Reload button does, while the document is still the one the toast was shown for.
    * Why: Reload asks first when the document is unsaved (INV-21), so the button never drops edits silently; a press after another document opened, a save or a Reload does nothing, so the toast never reloads a document it was not about.
    * Spec: INV-112 (6).
@@ -203,5 +176,36 @@ export default class DocumentSaving {
       if (isSameDiskTarget(this.diskCheckTarget(), target)) this.parts.reload();
     });
     showActionToast(m.diskChanged, m.diskChangedReload, reload, CONFIG.edit.diskChangedToastMs);
+  }
+
+  /**
+   * @purity non-pure
+   */
+  _saveSteps(): SaveSteps {
+    return {
+      // Spec: INV-56.
+      // Summary: In step (0), when #editor is about to be taken in, Cancel shall start nothing.
+      confirmStart: () => this.parts.topEditor.confirmTypedText(),
+      confirmLossyWrite: () => this.confirmLossyWrite(),
+      /** @purity non-pure */
+      commitEdits: (then: () => void, failed: WorkFailed) =>
+        this.parts.blockEdit.dispatch("commitRequested", null, () => this.parts.takeTypedText(then), failed),
+      getBody: () => this.parts.orchestrator.getBody(),
+      textsToSave: () => [this.parts.orchestrator.getBody(), this.parts.topEditor.text(), this.parts.blockEdit.openText() ?? ""],
+      tellUnwritable: (lines: number[]) => window.alert(unencodableMessage("utf-8", lines)),
+      getDocumentId: () => this.parts.orchestrator.getDocumentId(),
+      confirmer: this,
+      // Summary: When the use case settles, the host shall show the outcome at once (11-e).
+      /** @purity non-pure */
+      onFinished: this.parts.turn.entry((result: SaveResult) => {
+        const errors = attemptEach([
+          () => result.message && this.parts.toast(result.message),
+          () => result.isMadeUtf8 && this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8), // Spec: INV-89 (10).
+          () => result.downloadOffer && this.offerDownload(result.downloadOffer), // Spec: INV-108.
+          () => this.parts.refreshDirtyMark(), // Why: A save that failed committed the open edits before it, so the mark may be old then too.
+        ]);
+        throwFirst(errors, "the end of a save");
+      }),
+    };
   }
 }

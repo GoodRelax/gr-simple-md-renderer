@@ -41,14 +41,7 @@ export default class LocalFileAccess implements FileAccessPort {
     this._traces = new WeakMap(); // Summary: The field shall hold the SaveTrace of the save that will write each file handle (INV-109).
   }
 
-  /**
-   * Spec: INV-79.
-   * Why: The next save dialog starts in the folder of the user's file, and nothing is stored (memory only).
-   * @purity non-pure
-   */
-  noteFile(fileHandle: FileSystemFileHandle | null) {
-    if (fileHandle) this._lastFile = fileHandle;
-  }
+  // Section: semi-pure-immutable
 
   /**
    * Why: Chrome and Edge can write in place, and Firefox cannot.
@@ -56,6 +49,53 @@ export default class LocalFileAccess implements FileAccessPort {
    */
   canWriteInPlace(): boolean {
     return typeof this._win.showSaveFilePicker === "function";
+  }
+
+  // Section: semi-pure-mutable
+
+  /**
+   * Summary: The method shall read a file for Reload: all its bytes (the baseline of the check before a save, and what the text is decoded from) and lastModified.
+   * Why: check(file) runs before anything is read (the open checks by name and size, INV-18 (1) (4)), and what it throws rejects the read.
+   * Spec: INV-18, INV-111 (6).
+   * @purity semi-pure-mutable
+   */
+  async readFile(
+    fileHandle: FileSystemFileHandle,
+    check: (file: File) => void = () => undefined,
+  ): Promise<{ bytes: Uint8Array; lastModified: number }> {
+    const file = await fileHandle.getFile();
+    check(file);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    return { bytes, lastModified: file.lastModified };
+  }
+
+  /**
+   * Summary: The method shall return the file a handle points to now, for the check before a save (NotFoundError passes through).
+   * Spec: INV-111, INV-112.
+   * @purity semi-pure-mutable
+   */
+  getFile(fileHandle: FileSystemFileHandle): Promise<File> {
+    return fileHandle.getFile();
+  }
+
+  /**
+   * @purity semi-pure-mutable
+   * @returns lastModified of the file on disk (NotFoundError passes through)
+   */
+  async readLastModified(fileHandle: FileSystemFileHandle): Promise<number> {
+    const file = await fileHandle.getFile();
+    return file.lastModified;
+  }
+
+  // Section: non-pure
+
+  /**
+   * Spec: INV-79.
+   * Why: The next save dialog starts in the folder of the user's file, and nothing is stored (memory only).
+   * @purity non-pure
+   */
+  noteFile(fileHandle: FileSystemFileHandle | null) {
+    if (fileHandle) this._lastFile = fileHandle;
   }
 
   /**
@@ -149,40 +189,6 @@ export default class LocalFileAccess implements FileAccessPort {
   }
 
   /**
-   * Summary: The method shall read a file for Reload: all its bytes (the baseline of the check before a save, and what the text is decoded from) and lastModified.
-   * Why: check(file) runs before anything is read (the open checks by name and size, INV-18 (1) (4)), and what it throws rejects the read.
-   * Spec: INV-18, INV-111 (6).
-   * @purity semi-pure-mutable
-   */
-  async readFile(
-    fileHandle: FileSystemFileHandle,
-    check: (file: File) => void = () => undefined,
-  ): Promise<{ bytes: Uint8Array; lastModified: number }> {
-    const file = await fileHandle.getFile();
-    check(file);
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    return { bytes, lastModified: file.lastModified };
-  }
-
-  /**
-   * Summary: The method shall return the file a handle points to now, for the check before a save (NotFoundError passes through).
-   * Spec: INV-111, INV-112.
-   * @purity semi-pure-mutable
-   */
-  getFile(fileHandle: FileSystemFileHandle): Promise<File> {
-    return fileHandle.getFile();
-  }
-
-  /**
-   * @purity semi-pure-mutable
-   * @returns lastModified of the file on disk (NotFoundError passes through)
-   */
-  async readLastModified(fileHandle: FileSystemFileHandle): Promise<number> {
-    const file = await fileHandle.getFile();
-    return file.lastModified;
-  }
-
-  /**
    * Spec: INV-39, INV-109.
    * Why: On a failed write or close the writable is aborted before the error is
    * passed on, so no partial file is left open, and an abort that fails too does not hide that error.
@@ -230,21 +236,6 @@ export default class LocalFileAccess implements FileAccessPort {
   }
 
   /**
-   * Spec: INV-109, INV-109 (6).
-   * Summary: The method shall start the trace's clock now (at the press).
-   * Why: When it cannot be made, a silent one is used, so the log never changes the save.
-   * @purity non-pure
-   * @param context - see SaveTrace
-   */
-  _startTrace(context: SaveTraceContext): SaveTraceLike {
-    try {
-      return new SaveTrace(context, this._traceEnvironment());
-    } catch {
-      return silentTrace();
-    }
-  }
-
-  /**
    * Spec: INV-90, INV-33.
    * Summary: The method shall download a .md text by default, or the bytes of a code file with their own type.
    * Why: The link is clicked synchronously (inside the press handler), and the URL
@@ -262,5 +253,20 @@ export default class LocalFileAccess implements FileAccessPort {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_LIFETIME_MS);
+  }
+
+  /**
+   * Spec: INV-109, INV-109 (6).
+   * Summary: The method shall start the trace's clock now (at the press).
+   * Why: When it cannot be made, a silent one is used, so the log never changes the save.
+   * @purity non-pure
+   * @param context - see SaveTrace
+   */
+  _startTrace(context: SaveTraceContext): SaveTraceLike {
+    try {
+      return new SaveTrace(context, this._traceEnvironment());
+    } catch {
+      return silentTrace();
+    }
   }
 }

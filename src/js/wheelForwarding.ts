@@ -18,6 +18,8 @@ function isScrollingElement(el: HTMLElement): boolean {
   );
 }
 
+// Section: non-pure
+
 /**
  * Summary: When the scroller scrolls itself and Ctrl is not held, the function shall take the browser's default and scroll the scroller by the turn, otherwise leave the turn to the browser.
  * @purity non-pure

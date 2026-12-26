@@ -127,6 +127,8 @@ function withoutClosingHashes(text: string): string {
  * Why: The class is pure: no DOM, no CONFIG (templates, colors and lexers come in as arguments) and no state; a caller that asks often keeps the leaf tables and hands their reader in (leafTableOf).
  */
 export default class MarkdownTextOps {
+  // Section: pure
+
   /**
    * Summary: The method shall insert an empty row under the caret line of a table, right under the delimiter on the header or the delimiter line (Q6 b), with the caret at the end of the new row.
    * @purity pure
@@ -406,6 +408,271 @@ export default class MarkdownTextOps {
   }
 
   /**
+   * Spec: 5.15.5.
+   * Summary: The method shall return whether Paste link with no selection can run: insertLink would put a link at the caret (owner ruling F-R1).
+   * @purity pure
+   */
+  static canInsertLink(text: string, caret: number, context: LexContext): boolean {
+    return MarkdownTextOps.insertLink(text, caret, "x", InlineRuns.inlineLink("u"), { ...context, checksLocally: true }) !== null;
+  }
+
+  /**
+   * Spec: INV-52, INV-67 (8).
+   * Summary: The method shall insert the palette's inline math at the caret, where a link could go in (owner ruling F-R1), or as a paragraph of its own on a line with only spaces that is in no block, with the caret right after the math, and return null when it does not apply (owner ruling 2026-10-25).
+   * Why: A space goes before it unless a space or the start of the inline range is there, and after it unless a space, one of ?!.,: (half or full width) or the end is there, because marked-katex-extension reads "$...$" as math only so.
+   * Why: The inner edges of emphasis count as the start and the end, because marked lexes its inside on its own ("**Note $...$**"; review L1).
+   * @purity pure
+   */
+  static insertInlineMath(
+    text: string,
+    caret: number,
+    math: string,
+    context: LexContext,
+  ): TextEdit | null {
+    const c = MarkdownTextOps._clamp(caret, text);
+    const place = MarkdownTextOps._inlineInsertPlace(text, c, context);
+    if (!place) return null;
+    if (!place.lexed) return MarkdownTextOps._insertMathOnBlankLine(text, c, math, context);
+    const { segments, inline, tokens, runs, colors } = place.lexed;
+    const o = place.offset;
+    const before = inline.slice(0, o);
+    const after = inline.slice(o);
+    const edge = MarkdownTextOps._emphasisEdgeAt(tokens, 0, o);
+    const canOpenMath = o === 0 || edge.start || before.endsWith(" ");
+    const canCloseMath = after === "" || edge.end || MATH_CLOSE_FOLLOW.test(after[0]);
+    const lead = canOpenMath ? "" : " ";
+    const trail = canCloseMath ? "" : " ";
+    const at = o + lead.length;
+    const next = before + lead + math + trail + after;
+    const check = context.lexInline(next);
+    if (rawOf(check) !== next || !hasToken(check, "inlineKatex", math)) return null;
+    // Summary: Without the inserted runs (spaces and the math atom), the runs shall read as before.
+    const added = math.length + lead.length + trail.length;
+    const now = InlineRuns.fromTokens(check, { colors }) as Run[];
+    const isInsertedPiece = (r: Run) => r.srcFrom >= o && r.srcFrom < o + added && !(r.type === "text" && r.text === " ");
+    const atom = now.filter(isInsertedPiece);
+    const isMathInPlace = atom.length === 1 && atom[0].type === "atom" && atom[0].src === math && atom[0].srcFrom === at;
+    if (!isMathInPlace) return null;
+    const rest = now.filter((r) => r.srcFrom < o || r.srcFrom >= o + added);
+    if (JSON.stringify(InlineRuns.signature(rest)) !== JSON.stringify(InlineRuns.signature(runs))) return null;
+    return MarkdownTextOps._writeInline(text, segments, next, at + math.length, at + math.length);
+  }
+
+  /**
+   * Spec: 5.15.5, INV-51.
+   * Why: Only the place is checked (one inline lexing, as Paste link); the reading of the result is checked when pressed.
+   * @purity pure
+   */
+  static canInsertInlineMath(text: string, caret: number, context: LexContext): boolean {
+    return MarkdownTextOps._inlineInsertPlace(text, MarkdownTextOps._clamp(caret, text), context) !== null;
+  }
+
+  /**
+   * Spec: INV-69.
+   * Summary: The method shall remove every link the selection touches, or the link the caret is on (its text, edges included, or anywhere in its source), keeping its text and other formats, and return null when there is none.
+   * Why: The text is written so that marked does not make it an autolink again.
+   * @purity pure
+   */
+  static removeLink(
+    text: string,
+    selStart: number,
+    selEnd: number,
+    context: LexContext,
+  ): TextEdit | null {
+    if (selStart !== selEnd) return MarkdownTextOps.formatRange(text, selStart, selEnd, { kind: "unlink" }, context);
+    const lexed = MarkdownTextOps._lexedRange(text, selStart, selEnd, context, true);
+    const at = lexed && MarkdownTextOps._linkAt(lexed.tokens, 0, MarkdownTextOps._inlineOffsetOf(lexed.segments, lexed.range.s));
+    const touched = at && InlineRuns.unitRangeOfSource(lexed.runs, at.from, at.to);
+    if (!touched) return null;
+    return MarkdownTextOps._rewritePicked(text, lexed, InlineRuns.expandRange(lexed.runs, touched.from, touched.to), { kind: "unlink" }, context);
+  }
+
+  /**
+   * Spec: 5.15.5, INV-51.
+   * @purity pure
+   */
+  static canRemoveLink(text: string, selStart: number, selEnd: number, context: LexContext): boolean {
+    const range = MarkdownTextOps._inlineRangeAt(text, selStart, selEnd, MarkdownTextOps._leafReaderOf(context), selStart === selEnd);
+    if (!range) return false;
+    // Why: No link can be written without one of these, so no inline lexing is needed then.
+    if (!range.segments.some((g) => /[[<:@]|www\./i.test(text.slice(g.from, g.to)))) return false;
+    return MarkdownTextOps.removeLink(text, selStart, selEnd, { ...context, checksLocally: true }) !== null;
+  }
+
+  /**
+   * Spec: 5.15.5.
+   * Why: Bold / Italic / colors need the selection in one inline range; only the blocks are lexed.
+   * @purity pure
+   */
+  static canFormatRange(text: string, selStart: number, selEnd: number, lexBlocks: Lexer, leafTableOf?: LeafTableReader): boolean {
+    return MarkdownTextOps._inlineRangeAt(text, selStart, selEnd, MarkdownTextOps._leafReaderOf({ lexBlocks, leafTableOf })) !== null;
+  }
+
+  /**
+   * Spec: INV-71 (1)-(5).
+   * Summary: The method shall return null when Enter stays the browser's normal newline.
+   * Why: Owner ruling 2026-10-22 keeps the normal newline inside a code span, an inline HTML tag, inline math or other inline syntax.
+   * @purity pure
+   */
+  static insertHardBreak(text: string, selStart: number, selEnd: number, lexers: LexContext): TextEdit | null {
+    return MarkdownTextOps._insertBreak(text, selStart, selEnd, lexers, false);
+  }
+
+  /**
+   * Spec: INV-118 (1)-(4).
+   * Summary: The method shall put a newline without the line break mark at the selection, so that the lines stay one in the preview, and return null where insertHardBreak does.
+   * @purity pure
+   */
+  static insertSoftBreak(text: string, selStart: number, selEnd: number, lexers: LexContext): TextEdit | null {
+    return MarkdownTextOps._insertBreak(text, selStart, selEnd, lexers, true);
+  }
+
+  /**
+   * Spec: INV-118 (6).
+   * Summary: The method shall return the offset at the end of the text of the cell below, in the same column of a table's source, or null when the row of the offset is the last one.
+   * Why: The rows are read line by line, because a table that is being typed is not always one for marked.
+   * @purity pure
+   */
+  static cellBelowInSource(text: string, offset: number): number | null {
+    const lines = text.split("\n");
+    const at = countNewlines(text.slice(0, offset));
+    const next = at + 1;
+    const isDelimiterNext = at === 0 && next < lines.length && MarkdownTextOps._isDelimiterRow(lines[next]);
+    const below = isDelimiterNext ? next + 1 : next;
+    if (below >= lines.length || lines[below].trim() === "") return null;
+    const from = MarkdownTextOps.splitTableRow(lines[at]);
+    const caret = offset - MarkdownTextOps._lineStart(lines, at);
+    const pipesBefore = MarkdownTextOps._pipePositions(lines[at]).filter((pipe) => pipe < caret).length;
+    const column = Math.max(0, pipesBefore - from.start);
+    const to = MarkdownTextOps.splitTableRow(lines[below]);
+    const index = Math.min(to.start + column, Math.max(to.start, to.end - 1));
+    const cell = to.segments[index];
+    const shown = trimTrailingRun(cell, BLANKS).length;
+    const inCell = shown > 0 ? shown : Math.min(1, cell.length); // Why: In an empty cell the caret stands after the space that follows the pipe.
+    return MarkdownTextOps._lineStart(lines, below) + sizeBefore(to.segments, index, (segment) => segment.length + 1) + inCell;
+  }
+
+  /**
+   * Spec: INV-71 (6).
+   * @purity pure
+   * @param lexFull - blocks and inline tokens
+   * @param walkTokens - marked.walkTokens
+   * @param lexBlocks - blocks only; given, a text of many blocks is decided block by block
+   */
+  static stripMeaninglessHardBreaks(
+    raw: string,
+    lexFull: Lexer,
+    walkTokens: (tokens: Tok[], fn: (token: Tok) => void) => void,
+    lexBlocks: Lexer | null = null,
+  ): string {
+    const candidates: number[] = [];
+    // Why: the spaces after a "$" or "$$" line decide whether it opens or closes a math block, with the other end anywhere in the document (review N1, L1); they stay, but still count as line breaks below (review N3)
+    const fenced: number[] = [];
+    const lines = raw.split("\n");
+    for (const [n, line] of lines.entries()) {
+      if (MarkdownTextOps.lineBreakSpaceCount(line) > 0) (MarkdownTextOps._isMathFenceLine(line) ? fenced : candidates).push(n);
+    }
+    if (candidates.length === 0) return raw;
+    const blocks = lexBlocks ? lexBlocks(raw) : [];
+    if (blocks.filter((block) => block.type !== "space").length > 1 && rawOf(blocks) === raw) {
+      // Why: a lexing of the whole text costs more than its length (a gap editor's paste of 400 kB: 8 lexings, over 2 s in jsdom); one block at a time costs its length (review G10)
+      const joined = MarkdownTextOps._linesByBlock(blocks)
+        .map((block) => (SPACE_CONTENT_BLOCKS.has(block.type) ? block.raw : MarkdownTextOps.stripMeaninglessHardBreaks(block.raw, lexFull, walkTokens)))
+        .join("");
+      // Why: a block alone does not show what joins it to another block, so when the blocks change, the whole text decides (review N1)
+      const after = (lexBlocks as Lexer)(joined);
+      if (after.length === blocks.length && after.every((block, k) => block.type === blocks[k].type)) return joined;
+    }
+    const tokens = lexFull(raw);
+    const state = { text: raw, shape: MarkdownTextOps._tokenShape(tokens, walkTokens), lexes: 1 };
+    // Spec: INV-51.
+    // Why: A line of paragraph text that is not the last line of its paragraph is expected to make a line break; the others are expected not to.
+    // Why: Each group is tried at once and halved only when that fails, so a usual block is lexed two or three times.
+    const info = MarkdownTextOps.leafTable(raw, tokens)?.info;
+    /** @purity pure */
+    const isBreakAt = (n: number) =>
+      PARAGRAPH_LEAVES.has(info?.[n]?.leaf?.type as string) &&
+      (info as LeafInfo[])[n].index < (info as LeafInfo[])[n].count - 1;
+    // Why: the kept $ / $$ lines are counted as develop counts them: all of them in the first check (each line of end spaces makes a break), the ones expected to break in the second; a guess of which kept line breaks failed in a setext heading and without the per-line table (review N3, N7)
+    const keptBreaks = fenced.filter(isBreakAt).length;
+    // Why: Every candidate makes a line break, so none can go.
+    if (state.shape.spaceBreaks === candidates.length + fenced.length) return raw;
+    const breaking: number[] = [];
+    const others: number[] = [];
+    for (const n of candidates) {
+      const at = info?.[n];
+      const isLineToKeep = at && !(at.leaf && STRIPPABLE_LEAVES.has(at.leaf.type));
+      if (isLineToKeep) continue;
+      if (isBreakAt(n)) breaking.push(n);
+      else others.push(n);
+    }
+    MarkdownTextOps._stripBreaksOfGroup(state, others, lexFull, walkTokens);
+    if (state.shape.spaceBreaks !== breaking.length + keptBreaks) MarkdownTextOps._stripBreaksOfGroup(state, breaking, lexFull, walkTokens);
+    return state.text;
+  }
+
+  /**
+   * Spec: INV-71, INV-70.
+   * Summary: The method shall return the number of spaces of a line break mark at the end of text when there are two or more, else 0.
+   * Why: They are counted from the end (trailingRunLength), so the work is linear in a long run of spaces.
+   * @purity pure
+   * @param text - one line
+   */
+  static lineBreakSpaceCount(text: string): number {
+    const n = trailingRunLength(text, " ");
+    return n >= 2 ? n : 0;
+  }
+
+  /**
+   * Spec: INV-70.
+   * Summary: The method shall return, per line, whether it ends with a line break mark (two or more spaces) in paragraph text, not in code, HTML or math.
+   * @purity pure
+   */
+  static hardBreakLines(text: string, lexBlocks: Lexer, leafTableOf?: LeafTableReader): boolean[] {
+    const lines = text.split("\n");
+    const ends = lines.map((line) => MarkdownTextOps.lineBreakSpaceCount(line) > 0);
+    if (!ends.includes(true)) return ends; // Why: There is nothing to mark, so the cost of lexing is saved.
+    const info = MarkdownTextOps._leafReaderOf({ lexBlocks, leafTableOf })(text)?.info;
+    return ends.map((end, n) => end && PARAGRAPH_LEAVES.has(info?.[n]?.leaf?.type as string));
+  }
+
+  /**
+   * Summary: The method shall split a table line into segments at separating pipes (not escaped with a backslash; a pipe inside a code span separates too, as in marked), with the first and last segments the (empty) outside parts when there are outer pipes.
+   * @purity pure
+   */
+  static splitTableRow(line: string): { segments: string[]; start: number; end: number } {
+    const segments = [];
+    let from = 0;
+    for (const p of MarkdownTextOps._pipePositions(line)) {
+      segments.push(line.slice(from, p));
+      from = p + 1;
+    }
+    segments.push(line.slice(from));
+    const start = segments.length > 1 && segments[0].trim() === "" ? 1 : 0;
+    const end =
+      segments.length - 1 > start && segments[segments.length - 1].trim() === ""
+        ? segments.length - 1
+        : segments.length;
+    return { segments, start, end };
+  }
+
+  /**
+   * Summary: The method shall return the lines of text, where each starts (starts has one more entry: the end) and per line its leaf block, or null when the tokens do not add up to the text.
+   * Why: In info, index is the line within the leaf and prefix the length of the list / quote marks in front; a leaf is null where its line is not found in the text, and the whole entry is null for a blank line.
+   * @purity pure
+   * @param tokens - the block tokens of text
+   */
+  static leafTable(text: string, tokens: Tok[]): LeafTable | null {
+    if (rawOf(tokens) !== text) return null;
+    const lines = text.split("\n");
+    const starts = [0];
+    for (const line of lines) starts.push(starts[starts.length - 1] + line.length + 1);
+    const info = new Array(lines.length).fill(null);
+    MarkdownTextOps._fillLeafLines(tokens, 0, lines, info, { isInQuote: false, isInList: false });
+    return { info, lines, starts };
+  }
+
+  /**
    * Spec: INV-69, INV-52, 5.14.15.
    * Summary: The method shall return {lexed, offset} when an inline piece (a link, inline math) can go in at the caret c (offset is c in the inline range's own text), {lexed: null} on a blank line in no block, where the piece starts a paragraph (_paragraphOnBlankLine), else null.
    * Why: Owner ruling F-R1 sets the places.
@@ -500,66 +767,6 @@ export default class MarkdownTextOps {
   }
 
   /**
-   * Spec: 5.15.5.
-   * Summary: The method shall return whether Paste link with no selection can run: insertLink would put a link at the caret (owner ruling F-R1).
-   * @purity pure
-   */
-  static canInsertLink(text: string, caret: number, context: LexContext): boolean {
-    return MarkdownTextOps.insertLink(text, caret, "x", InlineRuns.inlineLink("u"), { ...context, checksLocally: true }) !== null;
-  }
-
-  /**
-   * Spec: INV-52, INV-67 (8).
-   * Summary: The method shall insert the palette's inline math at the caret, where a link could go in (owner ruling F-R1), or as a paragraph of its own on a line with only spaces that is in no block, with the caret right after the math, and return null when it does not apply (owner ruling 2026-10-25).
-   * Why: A space goes before it unless a space or the start of the inline range is there, and after it unless a space, one of ?!.,: (half or full width) or the end is there, because marked-katex-extension reads "$...$" as math only so.
-   * Why: The inner edges of emphasis count as the start and the end, because marked lexes its inside on its own ("**Note $...$**"; review L1).
-   * @purity pure
-   */
-  static insertInlineMath(
-    text: string,
-    caret: number,
-    math: string,
-    context: LexContext,
-  ): TextEdit | null {
-    const c = MarkdownTextOps._clamp(caret, text);
-    const place = MarkdownTextOps._inlineInsertPlace(text, c, context);
-    if (!place) return null;
-    if (!place.lexed) return MarkdownTextOps._insertMathOnBlankLine(text, c, math, context);
-    const { segments, inline, tokens, runs, colors } = place.lexed;
-    const o = place.offset;
-    const before = inline.slice(0, o);
-    const after = inline.slice(o);
-    const edge = MarkdownTextOps._emphasisEdgeAt(tokens, 0, o);
-    const canOpenMath = o === 0 || edge.start || before.endsWith(" ");
-    const canCloseMath = after === "" || edge.end || MATH_CLOSE_FOLLOW.test(after[0]);
-    const lead = canOpenMath ? "" : " ";
-    const trail = canCloseMath ? "" : " ";
-    const at = o + lead.length;
-    const next = before + lead + math + trail + after;
-    const check = context.lexInline(next);
-    if (rawOf(check) !== next || !hasToken(check, "inlineKatex", math)) return null;
-    // Summary: Without the inserted runs (spaces and the math atom), the runs shall read as before.
-    const added = math.length + lead.length + trail.length;
-    const now = InlineRuns.fromTokens(check, { colors }) as Run[];
-    const isInsertedPiece = (r: Run) => r.srcFrom >= o && r.srcFrom < o + added && !(r.type === "text" && r.text === " ");
-    const atom = now.filter(isInsertedPiece);
-    const isMathInPlace = atom.length === 1 && atom[0].type === "atom" && atom[0].src === math && atom[0].srcFrom === at;
-    if (!isMathInPlace) return null;
-    const rest = now.filter((r) => r.srcFrom < o || r.srcFrom >= o + added);
-    if (JSON.stringify(InlineRuns.signature(rest)) !== JSON.stringify(InlineRuns.signature(runs))) return null;
-    return MarkdownTextOps._writeInline(text, segments, next, at + math.length, at + math.length);
-  }
-
-  /**
-   * Spec: 5.15.5, INV-51.
-   * Why: Only the place is checked (one inline lexing, as Paste link); the reading of the result is checked when pressed.
-   * @purity pure
-   */
-  static canInsertInlineMath(text: string, caret: number, context: LexContext): boolean {
-    return MarkdownTextOps._inlineInsertPlace(text, MarkdownTextOps._clamp(caret, text), context) !== null;
-  }
-
-  /**
    * Summary: The method shall run insertInlineMath on a blank line in no block, so the math is a paragraph of its own, and return null when it would not read so.
    * @purity pure
    */
@@ -597,38 +804,6 @@ export default class MarkdownTextOps {
       return { start: deeper.start || o === from + inner.from, end: deeper.end || o === from + inner.to };
     }
     return { start: false, end: false };
-  }
-
-  /**
-   * Spec: INV-69.
-   * Summary: The method shall remove every link the selection touches, or the link the caret is on (its text, edges included, or anywhere in its source), keeping its text and other formats, and return null when there is none.
-   * Why: The text is written so that marked does not make it an autolink again.
-   * @purity pure
-   */
-  static removeLink(
-    text: string,
-    selStart: number,
-    selEnd: number,
-    context: LexContext,
-  ): TextEdit | null {
-    if (selStart !== selEnd) return MarkdownTextOps.formatRange(text, selStart, selEnd, { kind: "unlink" }, context);
-    const lexed = MarkdownTextOps._lexedRange(text, selStart, selEnd, context, true);
-    const at = lexed && MarkdownTextOps._linkAt(lexed.tokens, 0, MarkdownTextOps._inlineOffsetOf(lexed.segments, lexed.range.s));
-    const touched = at && InlineRuns.unitRangeOfSource(lexed.runs, at.from, at.to);
-    if (!touched) return null;
-    return MarkdownTextOps._rewritePicked(text, lexed, InlineRuns.expandRange(lexed.runs, touched.from, touched.to), { kind: "unlink" }, context);
-  }
-
-  /**
-   * Spec: 5.15.5, INV-51.
-   * @purity pure
-   */
-  static canRemoveLink(text: string, selStart: number, selEnd: number, context: LexContext): boolean {
-    const range = MarkdownTextOps._inlineRangeAt(text, selStart, selEnd, MarkdownTextOps._leafReaderOf(context), selStart === selEnd);
-    if (!range) return false;
-    // Why: No link can be written without one of these, so no inline lexing is needed then.
-    if (!range.segments.some((g) => /[[<:@]|www\./i.test(text.slice(g.from, g.to)))) return false;
-    return MarkdownTextOps.removeLink(text, selStart, selEnd, { ...context, checksLocally: true }) !== null;
   }
 
   /**
@@ -771,34 +946,6 @@ export default class MarkdownTextOps {
     return MarkdownTextOps._writeInline(work.text, work.segments, next, selFrom, selTo);
   }
 
-  /**
-   * Spec: 5.15.5.
-   * Why: Bold / Italic / colors need the selection in one inline range; only the blocks are lexed.
-   * @purity pure
-   */
-  static canFormatRange(text: string, selStart: number, selEnd: number, lexBlocks: Lexer, leafTableOf?: LeafTableReader): boolean {
-    return MarkdownTextOps._inlineRangeAt(text, selStart, selEnd, MarkdownTextOps._leafReaderOf({ lexBlocks, leafTableOf })) !== null;
-  }
-
-  /**
-   * Spec: INV-71 (1)-(5).
-   * Summary: The method shall return null when Enter stays the browser's normal newline.
-   * Why: Owner ruling 2026-10-22 keeps the normal newline inside a code span, an inline HTML tag, inline math or other inline syntax.
-   * @purity pure
-   */
-  static insertHardBreak(text: string, selStart: number, selEnd: number, lexers: LexContext): TextEdit | null {
-    return MarkdownTextOps._insertBreak(text, selStart, selEnd, lexers, false);
-  }
-
-  /**
-   * Spec: INV-118 (1)-(4).
-   * Summary: The method shall put a newline without the line break mark at the selection, so that the lines stay one in the preview, and return null where insertHardBreak does.
-   * @purity pure
-   */
-  static insertSoftBreak(text: string, selStart: number, selEnd: number, lexers: LexContext): TextEdit | null {
-    return MarkdownTextOps._insertBreak(text, selStart, selEnd, lexers, true);
-  }
-
   /** @purity pure */
   static _insertBreak(text: string, selStart: number, selEnd: number, lexers: LexContext, isSoft: boolean): TextEdit | null {
     const s = MarkdownTextOps._clamp(Math.min(selStart, selEnd), text);
@@ -898,122 +1045,11 @@ export default class MarkdownTextOps {
       .replace(LIST_MARK, (mark) => " ".repeat(mark.length));
   }
 
-  /**
-   * Spec: INV-118 (6).
-   * Summary: The method shall return the offset at the end of the text of the cell below, in the same column of a table's source, or null when the row of the offset is the last one.
-   * Why: The rows are read line by line, because a table that is being typed is not always one for marked.
-   * @purity pure
-   */
-  static cellBelowInSource(text: string, offset: number): number | null {
-    const lines = text.split("\n");
-    const at = countNewlines(text.slice(0, offset));
-    const next = at + 1;
-    const isDelimiterNext = at === 0 && next < lines.length && MarkdownTextOps._isDelimiterRow(lines[next]);
-    const below = isDelimiterNext ? next + 1 : next;
-    if (below >= lines.length || lines[below].trim() === "") return null;
-    const from = MarkdownTextOps.splitTableRow(lines[at]);
-    const caret = offset - MarkdownTextOps._lineStart(lines, at);
-    const pipesBefore = MarkdownTextOps._pipePositions(lines[at]).filter((pipe) => pipe < caret).length;
-    const column = Math.max(0, pipesBefore - from.start);
-    const to = MarkdownTextOps.splitTableRow(lines[below]);
-    const index = Math.min(to.start + column, Math.max(to.start, to.end - 1));
-    const cell = to.segments[index];
-    const shown = trimTrailingRun(cell, BLANKS).length;
-    const inCell = shown > 0 ? shown : Math.min(1, cell.length); // Why: In an empty cell the caret stands after the space that follows the pipe.
-    return MarkdownTextOps._lineStart(lines, below) + sizeBefore(to.segments, index, (segment) => segment.length + 1) + inCell;
-  }
-
   /** @purity pure */
   static _isDelimiterRow(line: string): boolean {
     const { segments, start, end } = MarkdownTextOps.splitTableRow(line);
     return segments.slice(start, end).every((cell) => DELIMITER_CELL.test(cell.trim()));
   }
-
-  /**
-   * Spec: INV-71 (6).
-   * @purity pure
-   * @param lexFull - blocks and inline tokens
-   * @param walkTokens - marked.walkTokens
-   * @param lexBlocks - blocks only; given, a text of many blocks is decided block by block
-   */
-  static stripMeaninglessHardBreaks(
-    raw: string,
-    lexFull: Lexer,
-    walkTokens: (tokens: Tok[], fn: (token: Tok) => void) => void,
-    lexBlocks: Lexer | null = null,
-  ): string {
-    const candidates: number[] = [];
-    // Why: the spaces after a "$" or "$$" line decide whether it opens or closes a math block, with the other end anywhere in the document (review N1, L1); they stay, but still count as line breaks below (review N3)
-    const fenced: number[] = [];
-    const lines = raw.split("\n");
-    for (const [n, line] of lines.entries()) {
-      if (MarkdownTextOps.lineBreakSpaceCount(line) > 0) (MarkdownTextOps._isMathFenceLine(line) ? fenced : candidates).push(n);
-    }
-    if (candidates.length === 0) return raw;
-    const blocks = lexBlocks ? lexBlocks(raw) : [];
-    if (blocks.filter((block) => block.type !== "space").length > 1 && rawOf(blocks) === raw) {
-      // Why: a lexing of the whole text costs more than its length (a gap editor's paste of 400 kB: 8 lexings, over 2 s in jsdom); one block at a time costs its length (review G10)
-      const joined = MarkdownTextOps._linesByBlock(blocks)
-        .map((block) => (SPACE_CONTENT_BLOCKS.has(block.type) ? block.raw : MarkdownTextOps.stripMeaninglessHardBreaks(block.raw, lexFull, walkTokens)))
-        .join("");
-      // Why: a block alone does not show what joins it to another block, so when the blocks change, the whole text decides (review N1)
-      const after = (lexBlocks as Lexer)(joined);
-      if (after.length === blocks.length && after.every((block, k) => block.type === blocks[k].type)) return joined;
-    }
-    const tokens = lexFull(raw);
-    const state = { text: raw, shape: MarkdownTextOps._tokenShape(tokens, walkTokens), lexes: 1 };
-    // Spec: INV-51.
-    // Why: A line of paragraph text that is not the last line of its paragraph is expected to make a line break; the others are expected not to.
-    // Why: Each group is tried at once and halved only when that fails, so a usual block is lexed two or three times.
-    const info = MarkdownTextOps.leafTable(raw, tokens)?.info;
-    /** @purity pure */
-    const isBreakAt = (n: number) =>
-      PARAGRAPH_LEAVES.has(info?.[n]?.leaf?.type as string) &&
-      (info as LeafInfo[])[n].index < (info as LeafInfo[])[n].count - 1;
-    // Why: the kept $ / $$ lines are counted as develop counts them: all of them in the first check (each line of end spaces makes a break), the ones expected to break in the second; a guess of which kept line breaks failed in a setext heading and without the per-line table (review N3, N7)
-    const keptBreaks = fenced.filter(isBreakAt).length;
-    // Why: Every candidate makes a line break, so none can go.
-    if (state.shape.spaceBreaks === candidates.length + fenced.length) return raw;
-    const breaking: number[] = [];
-    const others: number[] = [];
-    for (const n of candidates) {
-      const at = info?.[n];
-      const isLineToKeep = at && !(at.leaf && STRIPPABLE_LEAVES.has(at.leaf.type));
-      if (isLineToKeep) continue;
-      if (isBreakAt(n)) breaking.push(n);
-      else others.push(n);
-    }
-    MarkdownTextOps._stripBreaksOfGroup(state, others, lexFull, walkTokens);
-    if (state.shape.spaceBreaks !== breaking.length + keptBreaks) MarkdownTextOps._stripBreaksOfGroup(state, breaking, lexFull, walkTokens);
-    return state.text;
-  }
-
-  /**
-   * Spec: INV-71, INV-70.
-   * Summary: The method shall return the number of spaces of a line break mark at the end of text when there are two or more, else 0.
-   * Why: They are counted from the end (trailingRunLength), so the work is linear in a long run of spaces.
-   * @purity pure
-   * @param text - one line
-   */
-  static lineBreakSpaceCount(text: string): number {
-    const n = trailingRunLength(text, " ");
-    return n >= 2 ? n : 0;
-  }
-
-  /**
-   * Spec: INV-70.
-   * Summary: The method shall return, per line, whether it ends with a line break mark (two or more spaces) in paragraph text, not in code, HTML or math.
-   * @purity pure
-   */
-  static hardBreakLines(text: string, lexBlocks: Lexer, leafTableOf?: LeafTableReader): boolean[] {
-    const lines = text.split("\n");
-    const ends = lines.map((line) => MarkdownTextOps.lineBreakSpaceCount(line) > 0);
-    if (!ends.includes(true)) return ends; // Why: There is nothing to mark, so the cost of lexing is saved.
-    const info = MarkdownTextOps._leafReaderOf({ lexBlocks, leafTableOf })(text)?.info;
-    return ends.map((end, n) => end && PARAGRAPH_LEAVES.has(info?.[n]?.leaf?.type as string));
-  }
-
-  // Section: helpers (pure)
 
   /**
    * Spec: INV-71 (1).
@@ -1226,47 +1262,11 @@ export default class MarkdownTextOps {
     return placesOf(line, "|").filter((pipe) => (pipe - startOfRun(line, pipe, (character) => character === "\\")) % 2 === 0);
   }
 
-  /**
-   * Summary: The method shall split a table line into segments at separating pipes (not escaped with a backslash; a pipe inside a code span separates too, as in marked), with the first and last segments the (empty) outside parts when there are outer pipes.
-   * @purity pure
-   */
-  static splitTableRow(line: string): { segments: string[]; start: number; end: number } {
-    const segments = [];
-    let from = 0;
-    for (const p of MarkdownTextOps._pipePositions(line)) {
-      segments.push(line.slice(from, p));
-      from = p + 1;
-    }
-    segments.push(line.slice(from));
-    const start = segments.length > 1 && segments[0].trim() === "" ? 1 : 0;
-    const end =
-      segments.length - 1 > start && segments[segments.length - 1].trim() === ""
-        ? segments.length - 1
-        : segments.length;
-    return { segments, start, end };
-  }
-
   /** @purity pure */
   static _joinRow(row: { segments: string[]; start: number; end: number }, cells: string[]): string {
     const head = row.start === 1 ? [row.segments[0]] : [];
     const tail = row.end < row.segments.length ? [row.segments[row.segments.length - 1]] : [];
     return [...head, ...cells, ...tail].join("|");
-  }
-
-  /**
-   * Summary: The method shall return the lines of text, where each starts (starts has one more entry: the end) and per line its leaf block, or null when the tokens do not add up to the text.
-   * Why: In info, index is the line within the leaf and prefix the length of the list / quote marks in front; a leaf is null where its line is not found in the text, and the whole entry is null for a blank line.
-   * @purity pure
-   * @param tokens - the block tokens of text
-   */
-  static leafTable(text: string, tokens: Tok[]): LeafTable | null {
-    if (rawOf(tokens) !== text) return null;
-    const lines = text.split("\n");
-    const starts = [0];
-    for (const line of lines) starts.push(starts[starts.length - 1] + line.length + 1);
-    const info = new Array(lines.length).fill(null);
-    MarkdownTextOps._fillLeafLines(tokens, 0, lines, info, { isInQuote: false, isInList: false });
-    return { info, lines, starts };
   }
 
   /**

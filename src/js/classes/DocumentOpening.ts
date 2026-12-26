@@ -82,6 +82,175 @@ export default class DocumentOpening {
     this._chosenTheme = null; // Summary: The field shall hold the theme pressed last, a new object for each press, or null (11-m).
   }
 
+  // Section: semi-pure-mutable
+
+  /**
+   * Spec: INV-21 (16).
+   * Summary: The method shall return the end of each opening that the user asked for after this one and that this one waits for.
+   * @purity semi-pure-mutable
+   */
+  _laterHolding(opening: number): Promise<void>[] {
+    return [...this._holding].filter(([number]) => number > opening).map(([, over]) => over);
+  }
+
+  /**
+   * Spec: INV-21 (16).
+   * Summary: The method shall tell whether a document that was asked for after this opening is there.
+   * @purity semi-pure-mutable
+   */
+  _isOvertaken(opening: number): boolean {
+    return opening < this._shownOpening;
+  }
+
+  /**
+   * Spec: INV-21 (16).
+   * Summary: The method shall tell whether a file does not come any more.
+   * @purity semi-pure-mutable
+   */
+  _isUnwanted({ isWanted }: Drop, { number }: Opening): boolean {
+    return this._isOvertaken(number) || isWanted?.() === false;
+  }
+
+  /**
+   * Spec: INV-81 (3), INV-21 (16).
+   * Summary: The method shall tell whether a Reload that has read its text still brings it to the view.
+   * Why: The document has the older text until then, which must not cover the new one; a Reload that stops shows the text of the document itself.
+   * @purity semi-pure-mutable
+   */
+  _isReloadToDraw(): boolean {
+    return this._lastReadReload > this._shownOpening && this._holding.has(this._lastReadReload);
+  }
+
+  /**
+   * Spec: INV-21 (16).
+   * Summary: The method shall tell whether the user edited or saved the code document since it opened, or does so now.
+   * @param opened - the document as it opened
+   * @purity semi-pure-mutable
+   */
+  _isWorkedOn(opened: CodeDocument): boolean {
+    const { codeEdit } = this.parts;
+    return codeEdit.document !== opened || codeEdit.isEditing() || codeEdit.isSaving();
+  }
+
+  // Section: non-pure
+
+  /**
+   * Spec: 11-m.
+   * Summary: The method shall keep the theme that the user pressed, for a dropped file that is still read.
+   * @purity non-pure
+   */
+  noteChosenTheme(theme: "light" | "dark") {
+    this._chosenTheme = { theme };
+  }
+
+  /**
+   * Spec: 5.8, INV-21, INV-55.
+   * Summary: The method shall read the file from the save target first, then check saving and unsaved changes, then replace the document synchronously.
+   * @purity non-pure
+   */
+  async reloadMarkdownFile() {
+    const target = this.parts.documents.reloadTarget();
+    if (!target) {
+      const msg = FILE_SYSTEM_HANDLE_SUPPORTED
+        ? CONFIG.codeView.reloadNoFileMsg
+        : CONFIG.codeView.reloadUnavailableMsg;
+      this.parts.toast(msg);
+      return;
+    }
+    await this._runOpening((opening) => this._reloadMarkdown(target, opening));
+  }
+
+  /**
+   * Spec: INV-21, INV-89 (6), INV-18 (8), INV-101 (3).
+   * Summary: In the order of a drop, the method shall read the file in the encoding it was opened with (CodeEditController.createReloadReader) with the open checks of a Reload, refuse while saving, ask when unsaved, then end code edit mode and draw, and a refusal, a read error or Cancel changes nothing.
+   * Summary: When a save started while the new text waited for its colors, the method shall show the text of the document again and refuse (INV-21 (14-d)).
+   * Summary: When the user started to edit, changed the text, or opened another document during that wait, the method shall change nothing and tell the user (INV-21 (14-g) to (14-j)).
+   * @purity non-pure
+   */
+  async reloadCodeFile() {
+    await this._runOpening((opening) => this._reloadCode(opening));
+  }
+
+  /**
+   * Spec: INV-21.
+   * @purity non-pure
+   */
+  clearDocument() {
+    if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
+    this._resetToUnrendered();
+  }
+
+  /**
+   * Spec: INV-21, INV-89.
+   * Summary: The method shall classify and read, refuse while saving, ask when unsaved and replace synchronously right after the answer, with .md to the Markdown preview (new session and save target) and other text to the code view (a code document, decoded with the open dialog when needed).
+   * Summary: When a document that was asked for later is there already, the method shall let this one go and change nothing (INV-21 (16)).
+   * Summary: While a file dropped later asks how to read it, the method shall wait for the end of its opening (INV-21 (16)).
+   * @param handlePromise - taken before the first await (CON-01)
+   * @param fullPath - the file's full path, from the launcher
+   *   only (INV-105); kept with the document for [Save]
+   * @param lastModified - the time of the file (INV-111, INV-89 (5)); null: not known
+   * @purity non-pure
+   */
+  async openDroppedFile(
+    file: File,
+    handlePromise: Promise<FileSystemHandle | null> | null,
+    fullPath: string | null = null,
+    lastModified: number | null = file.lastModified,
+  ) {
+    await this._runOpening((opening) => this._openDropped(file, { handlePromise, fullPath, lastModified }, opening));
+  }
+
+  /**
+   * Spec: INV-90 (8), INV-21 (16).
+   * Summary: The method shall open the code file that was just saved as .md in the Markdown view, in the turn of the document that is there, and let it go without a word when that document was saved again or replaced meanwhile.
+   * Why: The user asked for a save and for no other document, so a file that was dropped, before the save or after it, still comes.
+   * @purity non-pure
+   */
+  async reopenSavedFile(file: File, fileHandle: FileSystemFileHandle, lastModified: number | null) {
+    const { canReplace: isWanted } = this.parts.codeEdit.createReloadReader();
+    /** @purity pure */
+    const holdOlder = () => {}; // Why: Each file older than the document there is given up already, so none waits for this one.
+    const opening = { number: this._shownOpening, holdOlder, isReplaced: false };
+    await this._openDropped(file, { handlePromise: Promise.resolve(fileHandle), fullPath: null, lastModified, isWanted }, opening);
+  }
+
+  /**
+   * Spec: INV-31.
+   * @purity non-pure
+   */
+  openEmptyDocument() {
+    if (this._rejectWhileSaving()) return;
+    const name = "the start of an empty document";
+    /** @purity non-pure */
+    const show = async () =>
+      this.change.runSteps(name, [
+        () => this._writeTopEditor(""),
+        () => this.parts.chrome.setViewMode("markdown"),
+        () => this.parts.chrome.showKeyHint("markdown"),
+        () => this.parts.blockEdit.dispatch("emptyDocumentStarted"),
+        () => this.parts.unsavedMark.askMark(),
+      ]);
+    void this._open({ name, prepare: () => ({ next: this._newMarkdown(this.parts.documents.documentOfPaste("")), show }), leave: [], tell: () => this.parts.toast(CONFIG.failureMessages.startEdit) });
+  }
+
+  /**
+   * Spec: 5.14.1.
+   * Summary: The method shall normalize line endings before it splits the wrapper.
+   * @param opened - a paste opened it (INV-101: the hidden
+   *   characters are told; not for [Light] / [Dark] of #editor)
+   * @purity non-pure
+   */
+  async openPastedDocument(rawText: string, theme: 'light' | 'dark', opened = false) {
+    const { body } = splitMarkdownWrapper(normalizeLineEndings(rawText)); // Spec: 5.13.
+    if (!body.trim() || this._rejectWhileSaving()) return;
+    /** @purity non-pure */
+    const show = () => (opened ? this._showOpenedBody(body, theme) : this._showBody(body, theme));
+    const { paste, showDocument } = CONFIG.failureMessages;
+    /** @purity non-pure */
+    const tell = () => this.parts.toast(opened ? paste : showDocument);
+    await this._open({ name: "the start of a document", prepare: () => ({ next: this._newMarkdown(this.parts.documents.documentOfPaste(body)), show }), leave: [], tell });
+  }
+
   /**
    * Spec: INV-21 (16), 5.14.11.
    * Summary: The method shall change the document, and note the number of the opening that brought it.
@@ -97,15 +266,6 @@ export default class DocumentOpening {
       return made;
     };
     return this.change.changeDocument({ ...stages, prepare });
-  }
-
-  /**
-   * Spec: INV-21 (16).
-   * Summary: The method shall return the end of each opening that the user asked for after this one and that this one waits for.
-   * @purity semi-pure-mutable
-   */
-  _laterHolding(opening: number): Promise<void>[] {
-    return [...this._holding].filter(([number]) => number > opening).map(([, over]) => over);
   }
 
   /**
@@ -192,32 +352,6 @@ export default class DocumentOpening {
   }
 
   /**
-   * Spec: 11-m.
-   * Summary: The method shall keep the theme that the user pressed, for a dropped file that is still read.
-   * @purity non-pure
-   */
-  noteChosenTheme(theme: "light" | "dark") {
-    this._chosenTheme = { theme };
-  }
-
-  /**
-   * Spec: 5.8, INV-21, INV-55.
-   * Summary: The method shall read the file from the save target first, then check saving and unsaved changes, then replace the document synchronously.
-   * @purity non-pure
-   */
-  async reloadMarkdownFile() {
-    const target = this.parts.documents.reloadTarget();
-    if (!target) {
-      const msg = FILE_SYSTEM_HANDLE_SUPPORTED
-        ? CONFIG.codeView.reloadNoFileMsg
-        : CONFIG.codeView.reloadUnavailableMsg;
-      this.parts.toast(msg);
-      return;
-    }
-    await this._runOpening((opening) => this._reloadMarkdown(target, opening));
-  }
-
-  /**
    * Spec: 5.8, INV-21, INV-55.
    * Summary: The method shall do what reloadMarkdownFile says, for the document that is there now.
    * @purity non-pure
@@ -261,17 +395,6 @@ export default class DocumentOpening {
         tell: () => this.parts.toast(CONFIG.messages.edit.reloadFailed),
       }, opening.number);
     });
-  }
-
-  /**
-   * Spec: INV-21, INV-89 (6), INV-18 (8), INV-101 (3).
-   * Summary: In the order of a drop, the method shall read the file in the encoding it was opened with (CodeEditController.createReloadReader) with the open checks of a Reload, refuse while saving, ask when unsaved, then end code edit mode and draw, and a refusal, a read error or Cancel changes nothing.
-   * Summary: When a save started while the new text waited for its colors, the method shall show the text of the document again and refuse (INV-21 (14-d)).
-   * Summary: When the user started to edit, changed the text, or opened another document during that wait, the method shall change nothing and tell the user (INV-21 (14-g) to (14-j)).
-   * @purity non-pure
-   */
-  async reloadCodeFile() {
-    await this._runOpening((opening) => this._reloadCode(opening));
   }
 
   /**
@@ -367,15 +490,6 @@ export default class DocumentOpening {
   }
 
   /**
-   * Spec: INV-21.
-   * @purity non-pure
-   */
-  clearDocument() {
-    if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
-    this._resetToUnrendered();
-  }
-
-  /**
    * Spec: 5.14.11, INV-55.
    * Summary: The method shall leave no document and show the start screen.
    * @param opening - the number of the opening that ends here; not given: the user asked for the start screen now
@@ -438,40 +552,6 @@ export default class DocumentOpening {
 
   /**
    * Spec: INV-21, INV-89.
-   * Summary: The method shall classify and read, refuse while saving, ask when unsaved and replace synchronously right after the answer, with .md to the Markdown preview (new session and save target) and other text to the code view (a code document, decoded with the open dialog when needed).
-   * Summary: When a document that was asked for later is there already, the method shall let this one go and change nothing (INV-21 (16)).
-   * Summary: While a file dropped later asks how to read it, the method shall wait for the end of its opening (INV-21 (16)).
-   * @param handlePromise - taken before the first await (CON-01)
-   * @param fullPath - the file's full path, from the launcher
-   *   only (INV-105); kept with the document for [Save]
-   * @param lastModified - the time of the file (INV-111, INV-89 (5)); null: not known
-   * @purity non-pure
-   */
-  async openDroppedFile(
-    file: File,
-    handlePromise: Promise<FileSystemHandle | null> | null,
-    fullPath: string | null = null,
-    lastModified: number | null = file.lastModified,
-  ) {
-    await this._runOpening((opening) => this._openDropped(file, { handlePromise, fullPath, lastModified }, opening));
-  }
-
-  /**
-   * Spec: INV-90 (8), INV-21 (16).
-   * Summary: The method shall open the code file that was just saved as .md in the Markdown view, in the turn of the document that is there, and let it go without a word when that document was saved again or replaced meanwhile.
-   * Why: The user asked for a save and for no other document, so a file that was dropped, before the save or after it, still comes.
-   * @purity non-pure
-   */
-  async reopenSavedFile(file: File, fileHandle: FileSystemFileHandle, lastModified: number | null) {
-    const { canReplace: isWanted } = this.parts.codeEdit.createReloadReader();
-    /** @purity pure */
-    const holdOlder = () => {}; // Why: Each file older than the document there is given up already, so none waits for this one.
-    const opening = { number: this._shownOpening, holdOlder, isReplaced: false };
-    await this._openDropped(file, { handlePromise: Promise.resolve(fileHandle), fullPath: null, lastModified, isWanted }, opening);
-  }
-
-  /**
-   * Spec: INV-21, INV-89.
    * Summary: The method shall do what openDroppedFile says, for this opening.
    * @purity non-pure
    */
@@ -496,24 +576,6 @@ export default class DocumentOpening {
       if ("markdown" in read) return this._showDroppedMarkdown(file, place, read.markdown, theme, opening.number);
       return this._showDroppedCode(file, place, read.code, theme, opening.number);
     });
-  }
-
-  /**
-   * Spec: INV-21 (16).
-   * Summary: The method shall tell whether a document that was asked for after this opening is there.
-   * @purity semi-pure-mutable
-   */
-  _isOvertaken(opening: number): boolean {
-    return opening < this._shownOpening;
-  }
-
-  /**
-   * Spec: INV-21 (16).
-   * Summary: The method shall tell whether a file does not come any more.
-   * @purity semi-pure-mutable
-   */
-  _isUnwanted({ isWanted }: Drop, { number }: Opening): boolean {
-    return this._isOvertaken(number) || isWanted?.() === false;
   }
 
   /**
@@ -640,27 +702,6 @@ export default class DocumentOpening {
   }
 
   /**
-   * Spec: INV-81 (3), INV-21 (16).
-   * Summary: The method shall tell whether a Reload that has read its text still brings it to the view.
-   * Why: The document has the older text until then, which must not cover the new one; a Reload that stops shows the text of the document itself.
-   * @purity semi-pure-mutable
-   */
-  _isReloadToDraw(): boolean {
-    return this._lastReadReload > this._shownOpening && this._holding.has(this._lastReadReload);
-  }
-
-  /**
-   * Spec: INV-21 (16).
-   * Summary: The method shall tell whether the user edited or saved the code document since it opened, or does so now.
-   * @param opened - the document as it opened
-   * @purity semi-pure-mutable
-   */
-  _isWorkedOn(opened: CodeDocument): boolean {
-    const { codeEdit } = this.parts;
-    return codeEdit.document !== opened || codeEdit.isEditing() || codeEdit.isSaving();
-  }
-
-  /**
    * Spec: INV-21 (16).
    * Summary: The method shall show the code document that is there, after its first drawing failed, and tell the user when it cannot be drawn now either; a text that a Reload brings to the view stays.
    * @param name - the way, for the log
@@ -683,43 +724,6 @@ export default class DocumentOpening {
       () => this._announceHiddenChars(this.parts.codeEdit.currentText()),
       drawText,
     ]);
-  }
-
-  /**
-   * Spec: INV-31.
-   * @purity non-pure
-   */
-  openEmptyDocument() {
-    if (this._rejectWhileSaving()) return;
-    const name = "the start of an empty document";
-    /** @purity non-pure */
-    const show = async () =>
-      this.change.runSteps(name, [
-        () => this._writeTopEditor(""),
-        () => this.parts.chrome.setViewMode("markdown"),
-        () => this.parts.chrome.showKeyHint("markdown"),
-        () => this.parts.blockEdit.dispatch("emptyDocumentStarted"),
-        () => this.parts.unsavedMark.askMark(),
-      ]);
-    void this._open({ name, prepare: () => ({ next: this._newMarkdown(this.parts.documents.documentOfPaste("")), show }), leave: [], tell: () => this.parts.toast(CONFIG.failureMessages.startEdit) });
-  }
-
-  /**
-   * Spec: 5.14.1.
-   * Summary: The method shall normalize line endings before it splits the wrapper.
-   * @param opened - a paste opened it (INV-101: the hidden
-   *   characters are told; not for [Light] / [Dark] of #editor)
-   * @purity non-pure
-   */
-  async openPastedDocument(rawText: string, theme: 'light' | 'dark', opened = false) {
-    const { body } = splitMarkdownWrapper(normalizeLineEndings(rawText)); // Spec: 5.13.
-    if (!body.trim() || this._rejectWhileSaving()) return;
-    /** @purity non-pure */
-    const show = () => (opened ? this._showOpenedBody(body, theme) : this._showBody(body, theme));
-    const { paste, showDocument } = CONFIG.failureMessages;
-    /** @purity non-pure */
-    const tell = () => this.parts.toast(opened ? paste : showDocument);
-    await this._open({ name: "the start of a document", prepare: () => ({ next: this._newMarkdown(this.parts.documents.documentOfPaste(body)), show }), leave: [], tell });
   }
 
   /**

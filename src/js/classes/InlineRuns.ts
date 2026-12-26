@@ -369,26 +369,6 @@ export default class InlineRuns {
   }
 
   /**
-   * Summary: The method shall return the range grown over the links at its ends, then over the other tag of each tag in it.
-   * @purity pure
-   * @param partner - from _tagPartners
-   */
-  static _grownOnce(runs: InlineRun[], partner: number[], { from, to }: { from: number; to: number }): { from: number; to: number } {
-    const firstLink = runs[from].marks.link;
-    const lastLink = runs[to - 1].marks.link;
-    const start = firstLink ? startOfRun(runs, from, (run) => run.marks.link === firstLink) : from;
-    const end = lastLink ? endOfRun(runs, to, (run) => run.marks.link === lastLink) : to;
-    let first = start;
-    let last = end - 1;
-    for (const index of partner.slice(start, end)) {
-      if (index < 0) continue;
-      first = Math.min(first, index);
-      last = Math.max(last, index);
-    }
-    return { from: first, to: last + 1 };
-  }
-
-  /**
    * Spec: INV-67 (1), INV-72.
    * @purity pure
    * @param options - isInTableCell, isLinkableUrl(text)
@@ -427,20 +407,6 @@ export default class InlineRuns {
   }
 
   /**
-   * Summary: The method shall return the index of the first run that marked reads otherwise than it is, or -1.
-   * @purity pure
-   */
-  static _misreadAt(runs: InlineRun[], options: InlineContext, read: (source: string) => InlineRun[]): number {
-    /** @purity pure */
-    const shown = (run: InlineRun): InlineRun[] => {
-      // Why: marked shows "&amp;" in a URL as these five characters.
-      const isInUrl = run.type === "text" && InlineRuns._isUrlAsText(run.marks.link);
-      return isInUrl ? Array.from(run.text).map((ch) => ({ ...run, text: ch })) : [run];
-    };
-    return InlineRuns._firstDifference(runs, read(InlineRuns.serialize(runs, options)).flatMap(shown));
-  }
-
-  /**
    * Spec: INV-72 (d-7), INV-72 (d-8).
    * Summary: The method shall return copies of the runs of a table cell where neighbouring code spans of the same formats are one, and where a code span that would end the cell is text.
    * Why: Two code spans side by side read as one with backticks in it.
@@ -458,6 +424,145 @@ export default class InlineRuns {
       return [to - from === 1 ? copy : { ...copy, text, src: null }];
     };
     return InlineRuns._groupsOf(runs, 0, runs.length, isOneCode).flatMap(writable);
+  }
+
+  /**
+   * Spec: INV-69.
+   * Summary: The method shall return the text of serialize() with the place of each run in it (unitFrom, unitTo) and the emphasis markers (delimiters).
+   * @purity pure
+   * @param options - also literalUrls: texts taken off a link
+   *   that stay text where they stand outside a link (a table cell written
+   *   again from its DOM, INV-69)
+   */
+  static layout(runs: InlineRun[], options: InlineContext = {}): InlineLayout {
+    const out = InlineRuns._emptyLayout(runs.length);
+    const written = options.literalUrls?.length ? InlineRuns._withLiteralUrls(runs, options.literalUrls) : runs;
+    InlineRuns._writeLevel(written, 0, written.length, 0, options, out);
+    return out;
+  }
+
+  /**
+   * Spec: INV-67 (8).
+   * Summary: The method shall return what marked shows of the runs, without how it is written, to check a rewrite against marked.
+   * @purity pure
+   */
+  static signature(runs: InlineRun[]): Array<Array<string | boolean | null>> {
+    let group = 0;
+    let previous: InlineLink | null = null;
+    /** @purity pure */
+    return runs.map((r) => {
+      const m = r.marks;
+      if (m.link !== previous) {
+        if (m.link) group++;
+        previous = m.link;
+      }
+      const link = m.link ? `${group}:${m.link.href}:${m.link.title ?? ""}` : null;
+      const shown = r.type === "atom" ? (r.src ?? r.text) : r.text;
+      return [r.type, shown, m.strong, m.em, m.del, m.color ? m.color.toLowerCase() : null, link];
+    });
+  }
+
+  /**
+   * @purity pure
+   * @returns indices, to exclusive
+   */
+  static unitRangeOfSource(runs: InlineRun[], srcFrom: number, srcTo: number): { from: number; to: number } | null {
+    /** @purity pure */
+    const isPicked = (run: InlineRun) => (run.srcTo as number) > srcFrom && (run.srcFrom as number) < srcTo;
+    const from = runs.findIndex(isPicked);
+    return from < 0 ? null : { from, to: runs.findLastIndex(isPicked) + 1 };
+  }
+
+  /**
+   * Summary: The method shall return runs[from, to) grown over the text runs next to it that are in no link and are no white space: the word an autolink of marked could take.
+   * @purity pure
+   * @param to - exclusive
+   */
+  static textAround(runs: InlineRun[], from: number, to: number): { from: number; to: number } {
+    /** @purity pure */
+    const isPlain = (r: InlineRun): boolean => r.type === "text" && !r.marks.link && !WHITESPACE.test(r.text);
+    return { from: startOfRun(runs, from, isPlain), to: endOfRun(runs, to, isPlain) };
+  }
+
+  /** @purity pure */
+  static textParts(raw: string): string[] {
+    const parts = [];
+    let last = 0;
+    for (const m of raw.matchAll(ENTITY)) {
+      parts.push(...Array.from(raw.slice(last, m.index)), m[0]);
+      last = m.index + m[0].length;
+    }
+    parts.push(...Array.from(raw.slice(last)));
+    return parts;
+  }
+
+  /**
+   * Spec: INV-67 (4).
+   * @purity pure
+   */
+  static isBlank(run: InlineRun): boolean {
+    return run.type === "br" || (run.type === "text" && WHITESPACE.test(run.text));
+  }
+
+  /**
+   * Spec: INV-69, INV-72 (d).
+   * Summary: In a table cell (options.isInTableCell), the method shall write each pipe not escaped by a backslash as \|, and elsewhere return the text as it is.
+   * @purity pure
+   */
+  static escapeCellPipes(text: string, options: InlineContext): string {
+    if (!options.isInTableCell || !text.includes("|")) return text;
+    let out = "";
+    let backslashes = 0;
+    for (const ch of text) {
+      out += ch === "|" && backslashes % 2 === 0 ? "\\|" : ch;
+      backslashes = ch === "\\" ? backslashes + 1 : 0;
+    }
+    return out;
+  }
+
+  /**
+   * Spec: INV-69.
+   * Summary: The method shall return whether the run is a backslash that is written as it is and escapes nothing.
+   * Why: A backslash of a URL shown as text belongs to the URL, where it escapes nothing.
+   * @purity pure
+   */
+  static isBareBackslash(run: InlineRun): boolean {
+    const isBackslash = run.type === "text" && run.text === "\\" && run.src === "\\";
+    return isBackslash && !InlineRuns._isUrlAsText(run.marks.link);
+  }
+
+  /**
+   * Summary: The method shall return the range grown over the links at its ends, then over the other tag of each tag in it.
+   * @purity pure
+   * @param partner - from _tagPartners
+   */
+  static _grownOnce(runs: InlineRun[], partner: number[], { from, to }: { from: number; to: number }): { from: number; to: number } {
+    const firstLink = runs[from].marks.link;
+    const lastLink = runs[to - 1].marks.link;
+    const start = firstLink ? startOfRun(runs, from, (run) => run.marks.link === firstLink) : from;
+    const end = lastLink ? endOfRun(runs, to, (run) => run.marks.link === lastLink) : to;
+    let first = start;
+    let last = end - 1;
+    for (const index of partner.slice(start, end)) {
+      if (index < 0) continue;
+      first = Math.min(first, index);
+      last = Math.max(last, index);
+    }
+    return { from: first, to: last + 1 };
+  }
+
+  /**
+   * Summary: The method shall return the index of the first run that marked reads otherwise than it is, or -1.
+   * @purity pure
+   */
+  static _misreadAt(runs: InlineRun[], options: InlineContext, read: (source: string) => InlineRun[]): number {
+    /** @purity pure */
+    const shown = (run: InlineRun): InlineRun[] => {
+      // Why: marked shows "&amp;" in a URL as these five characters.
+      const isInUrl = run.type === "text" && InlineRuns._isUrlAsText(run.marks.link);
+      return isInUrl ? Array.from(run.text).map((ch) => ({ ...run, text: ch })) : [run];
+    };
+    return InlineRuns._firstDifference(runs, read(InlineRuns.serialize(runs, options)).flatMap(shown));
   }
 
   /**
@@ -602,55 +707,6 @@ export default class InlineRuns {
     return InlineRuns._misreadAt(next, options, read) < 0 ? next : plainFrom(0);
   }
 
-  /**
-   * Spec: INV-69.
-   * Summary: The method shall return the text of serialize() with the place of each run in it (unitFrom, unitTo) and the emphasis markers (delimiters).
-   * @purity pure
-   * @param options - also literalUrls: texts taken off a link
-   *   that stay text where they stand outside a link (a table cell written
-   *   again from its DOM, INV-69)
-   */
-  static layout(runs: InlineRun[], options: InlineContext = {}): InlineLayout {
-    const out = InlineRuns._emptyLayout(runs.length);
-    const written = options.literalUrls?.length ? InlineRuns._withLiteralUrls(runs, options.literalUrls) : runs;
-    InlineRuns._writeLevel(written, 0, written.length, 0, options, out);
-    return out;
-  }
-
-  /**
-   * Spec: INV-67 (8).
-   * Summary: The method shall return what marked shows of the runs, without how it is written, to check a rewrite against marked.
-   * @purity pure
-   */
-  static signature(runs: InlineRun[]): Array<Array<string | boolean | null>> {
-    let group = 0;
-    let previous: InlineLink | null = null;
-    /** @purity pure */
-    return runs.map((r) => {
-      const m = r.marks;
-      if (m.link !== previous) {
-        if (m.link) group++;
-        previous = m.link;
-      }
-      const link = m.link ? `${group}:${m.link.href}:${m.link.title ?? ""}` : null;
-      const shown = r.type === "atom" ? (r.src ?? r.text) : r.text;
-      return [r.type, shown, m.strong, m.em, m.del, m.color ? m.color.toLowerCase() : null, link];
-    });
-  }
-
-  /**
-   * @purity pure
-   * @returns indices, to exclusive
-   */
-  static unitRangeOfSource(runs: InlineRun[], srcFrom: number, srcTo: number): { from: number; to: number } | null {
-    /** @purity pure */
-    const isPicked = (run: InlineRun) => (run.srcTo as number) > srcFrom && (run.srcFrom as number) < srcTo;
-    const from = runs.findIndex(isPicked);
-    return from < 0 ? null : { from, to: runs.findLastIndex(isPicked) + 1 };
-  }
-
-  // Section: helpers (pure)
-
   /** @purity pure */
   static _isRunInRange(offsets: number[], k: number, start: number, end: number): boolean {
     const a = offsets[k];
@@ -768,17 +824,6 @@ export default class InlineRuns {
       return end;
     });
     return groups;
-  }
-
-  /**
-   * Summary: The method shall return runs[from, to) grown over the text runs next to it that are in no link and are no white space: the word an autolink of marked could take.
-   * @purity pure
-   * @param to - exclusive
-   */
-  static textAround(runs: InlineRun[], from: number, to: number): { from: number; to: number } {
-    /** @purity pure */
-    const isPlain = (r: InlineRun): boolean => r.type === "text" && !r.marks.link && !WHITESPACE.test(r.text);
-    return { from: startOfRun(runs, from, isPlain), to: endOfRun(runs, to, isPlain) };
   }
 
   /**
@@ -1047,18 +1092,6 @@ export default class InlineRuns {
     return nodes.map(textOf).join("");
   }
 
-  /** @purity pure */
-  static textParts(raw: string): string[] {
-    const parts = [];
-    let last = 0;
-    for (const m of raw.matchAll(ENTITY)) {
-      parts.push(...Array.from(raw.slice(last, m.index)), m[0]);
-      last = m.index + m[0].length;
-    }
-    parts.push(...Array.from(raw.slice(last)));
-    return parts;
-  }
-
   /**
    * Summary: The method shall return, for each run, the index of the run with the other tag of its inline HTML element, or -1.
    * Why: Tags are matched by name, and an unclosed tag inside a pair is dropped, as an HTML parser does.
@@ -1193,14 +1226,6 @@ export default class InlineRuns {
     const offsets = [0];
     for (const r of runs) offsets.push(offsets[offsets.length - 1] + r.text.length);
     return offsets;
-  }
-
-  /**
-   * Spec: INV-67 (4).
-   * @purity pure
-   */
-  static isBlank(run: InlineRun): boolean {
-    return run.type === "br" || (run.type === "text" && WHITESPACE.test(run.text));
   }
 
   /**
@@ -1464,22 +1489,6 @@ export default class InlineRuns {
     return out;
   }
 
-  /**
-   * Spec: INV-69, INV-72 (d).
-   * Summary: In a table cell (options.isInTableCell), the method shall write each pipe not escaped by a backslash as \|, and elsewhere return the text as it is.
-   * @purity pure
-   */
-  static escapeCellPipes(text: string, options: InlineContext): string {
-    if (!options.isInTableCell || !text.includes("|")) return text;
-    let out = "";
-    let backslashes = 0;
-    for (const ch of text) {
-      out += ch === "|" && backslashes % 2 === 0 ? "\\|" : ch;
-      backslashes = ch === "\\" ? backslashes + 1 : 0;
-    }
-    return out;
-  }
-
   /** @purity pure */
   static _appendLayout(out: InlineLayout, part: InlineLayout, prefix: string, suffix: string, i: number, j: number) {
     const shift = out.text.length + prefix.length;
@@ -1504,17 +1513,6 @@ export default class InlineRuns {
   static _isSameMark(key: string, a: string | boolean | InlineLink | null, b: string | boolean | InlineLink | null): boolean {
     if (key === "color") return (a ? (a as string).toLowerCase() : null) === (b ? (b as string).toLowerCase() : null);
     return a === b;
-  }
-
-  /**
-   * Spec: INV-69.
-   * Summary: The method shall return whether the run is a backslash that is written as it is and escapes nothing.
-   * Why: A backslash of a URL shown as text belongs to the URL, where it escapes nothing.
-   * @purity pure
-   */
-  static isBareBackslash(run: InlineRun): boolean {
-    const isBackslash = run.type === "text" && run.text === "\\" && run.src === "\\";
-    return isBackslash && !InlineRuns._isUrlAsText(run.marks.link);
   }
 
   /**

@@ -21,6 +21,15 @@ export default class DiagramPanController {
     this.setupListeners();
   }
 
+  // Section: semi-pure-mutable
+
+  /** @purity semi-pure-mutable */
+  findScrollContainerAt(target: Element): HTMLElement | null {
+    return (target.closest(".mermaid") ?? target.closest(".plantuml-wrapper")) as HTMLElement | null;
+  }
+
+  // Section: non-pure
+
   /** @purity non-pure */
   setupListeners() {
     this.preview.addEventListener("mousedown", (e) => this._takePress(e));
@@ -32,6 +41,25 @@ export default class DiagramPanController {
     document.addEventListener("mouseup", end);
     document.addEventListener("pointerup", end);
     document.addEventListener("pointercancel", end);
+  }
+
+  /**
+   * @purity non-pure
+   */
+  endPan() {
+    if (!this.panState) return;
+    if (this.panState.active) {
+      this.setCursor(this.panState.container, false);
+      this.isPanned = true;
+    }
+    this.panState = null;
+  }
+
+  /** @purity non-pure */
+  setCursor(container: HTMLElement, active: boolean) {
+    const cursor = active ? "grabbing" : "";
+    container.style.cursor = cursor;
+    document.body.style.cursor = cursor;
   }
 
   /**
@@ -91,29 +119,5 @@ export default class DiagramPanController {
    */
   _stopClickOfPan(e: MouseEvent) {
     if (this.isPanned && !isPointerlessClick(e)) e.preventDefault();
-  }
-
-  /**
-   * @purity non-pure
-   */
-  endPan() {
-    if (!this.panState) return;
-    if (this.panState.active) {
-      this.setCursor(this.panState.container, false);
-      this.isPanned = true;
-    }
-    this.panState = null;
-  }
-
-  /** @purity non-pure */
-  setCursor(container: HTMLElement, active: boolean) {
-    const cursor = active ? "grabbing" : "";
-    container.style.cursor = cursor;
-    document.body.style.cursor = cursor;
-  }
-
-  /** @purity semi-pure-mutable */
-  findScrollContainerAt(target: Element): HTMLElement | null {
-    return (target.closest(".mermaid") ?? target.closest(".plantuml-wrapper")) as HTMLElement | null;
   }
 }

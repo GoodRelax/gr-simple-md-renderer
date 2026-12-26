@@ -5,6 +5,18 @@ export type SaveTraceContext = { hasPickerId: boolean | null; hasStartIn: boolea
 export type SaveTraceEnv = { now: () => number; log: (line: string) => void; userAgent: string; buildDate: string };
 
 /**
+ * Spec: 1.7.
+ * Summary: The function shall return "unknown" for the dev server before the slot is stamped, and for the tests.
+ * @purity semi-pure-mutable
+ */
+export function buildDateOf(doc?: Document): string {
+  const instant = doc?.querySelector?.("[data-build-version] time[datetime]")?.getAttribute("datetime") ?? "";
+  return /^\d{4}-\d{2}-\d{2}/.test(instant) ? instant.slice(0, 10) : "unknown";
+}
+
+// Section: non-pure
+
+/**
  * Spec: INV-109, INV-109 (6), INV-33.
  * Summary: A line shall hold the step, the result, the error's name and message, the time since the press, whether the save dialog got an id, a startIn and a file type, the browser and the build date, and no path, file name or content (the file type is its extension only).
  * Why: The log is for finding out why a save did not write (R5), so it goes to the DevTools console only: nothing is shown, sent or stored.
@@ -30,6 +42,8 @@ export default class SaveTrace {
     this._startedAt = env.now();
   }
 
+  // Section: semi-pure-mutable
+
   /**
    * Spec: 1.7.
    * @purity semi-pure-mutable
@@ -43,6 +57,8 @@ export default class SaveTrace {
       buildDate: buildDateOf(globalThis.document),
     };
   }
+
+  // Section: non-pure
 
   /**
    * Summary: The method shall keep the chosen file's name out of the messages from now on.
@@ -90,14 +106,4 @@ export default class SaveTrace {
       // Why: The log never changes the save.
     }
   }
-}
-
-/**
- * Spec: 1.7.
- * Summary: The function shall return "unknown" for the dev server before the slot is stamped, and for the tests.
- * @purity semi-pure-mutable
- */
-export function buildDateOf(doc?: Document): string {
-  const instant = doc?.querySelector?.("[data-build-version] time[datetime]")?.getAttribute("datetime") ?? "";
-  return /^\d{4}-\d{2}-\d{2}/.test(instant) ? instant.slice(0, 10) : "unknown";
 }

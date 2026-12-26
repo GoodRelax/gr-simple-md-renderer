@@ -9,19 +9,6 @@ import { NOT_ENCODABLE, buildReverseTable, hasTable, encodeWithList, loneSurroga
 const byteLists: Map<string, Int32Array> = new Map();
 
 /**
- * Why: The list is built on the first call and kept in the module, so its entries (about 7,000 for a Japanese one) are not built again.
- * @purity non-pure
- */
-function bytesByCodePoint(encoding: TableEncoding): Int32Array {
-  const known = byteLists.get(encoding);
-  if (known) return known;
-  const list = new Int32Array(0x10000).fill(NOT_ENCODABLE);
-  for (const [codePoint, bytes] of buildReverseTable(encoding)) list[codePoint] = bytes;
-  byteLists.set(encoding, list);
-  return list;
-}
-
-/**
  * Summary: text shall be final (line endings applied), and hasBom counts for utf-8 and utf-16* only.
  * Summary: When a line holds a character the encoding cannot write, the function shall return empty bytes (the caller does not save) and list those lines in unencodableLines, 1-based, as in the LF text.
  * Why: The reverse table of an encoding is built once and kept in the module; the result depends on the arguments only.
@@ -44,4 +31,19 @@ export function encodeText(text: string, encoding: string, hasBom: boolean): { b
   out.set(BOMS["utf-8"]);
   out.set(body, 3);
   return { bytes: out, unencodableLines: [] };
+}
+
+// Section: non-pure
+
+/**
+ * Why: The list is built on the first call and kept in the module, so its entries (about 7,000 for a Japanese one) are not built again.
+ * @purity non-pure
+ */
+function bytesByCodePoint(encoding: TableEncoding): Int32Array {
+  const known = byteLists.get(encoding);
+  if (known) return known;
+  const list = new Int32Array(0x10000).fill(NOT_ENCODABLE);
+  for (const [codePoint, bytes] of buildReverseTable(encoding)) list[codePoint] = bytes;
+  byteLists.set(encoding, list);
+  return list;
 }

@@ -29,6 +29,8 @@ function charLeftPx(node: Text, offset: number): number {
   return range.getBoundingClientRect().left;
 }
 
+// Section: non-pure
+
 /**
  * Spec: INV-130, INV-86 (e).
  * Summary: The class shall be the one place that tells whether the colors (the characters the layer shows) stand off the caret, for a text, in this browser, at this zoom.

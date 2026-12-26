@@ -45,13 +45,7 @@ export default class CodeEditHistory {
     this.reset("", 0, 0);
   }
 
-  /**
-   * Summary: The method shall set where the selection is read when a typing record left it unknown (null: nowhere; then [0, 0]).
-   * @purity non-pure
-   */
-  readSelectionWith(read: (() => number[]) | null) {
-    this._readSelection = read;
-  }
+  // Section: semi-pure-mutable
 
   /**
    * Why: The selection before the next typing record is wanted only when that record begins a new step (none open, or the pause passed).
@@ -59,6 +53,32 @@ export default class CodeEditHistory {
    */
   isNextTypingNewStep(): boolean {
     return this._open === null || this._now() - this._open.lastTime >= this._pauseMs;
+  }
+
+  /**
+   * @purity semi-pure-mutable
+   * @returns true when there is a step to undo (exact after shrinkClosedSteps())
+   */
+  canUndo(): boolean {
+    return this._undo.length > 0 || (this._open !== null && this._open.isChanged !== false);
+  }
+
+  /**
+   * @purity semi-pure-mutable
+   * @returns true when there is a step to redo
+   */
+  canRedo(): boolean {
+    return this._redo.length > 0;
+  }
+
+  // Section: non-pure
+
+  /**
+   * Summary: The method shall set where the selection is read when a typing record left it unknown (null: nowhere; then [0, 0]).
+   * @purity non-pure
+   */
+  readSelectionWith(read: (() => number[]) | null) {
+    this._readSelection = read;
   }
 
   /** @purity non-pure */
@@ -142,22 +162,6 @@ export default class CodeEditHistory {
   shrinkClosedSteps() {
     this._undo = this._undo.filter((step) => this._shrinkStep(step));
     if (this._open && this._open.isChanged === null) this._open.isChanged = this._open.beforeText !== this._text;
-  }
-
-  /**
-   * @purity semi-pure-mutable
-   * @returns true when there is a step to undo (exact after shrinkClosedSteps())
-   */
-  canUndo(): boolean {
-    return this._undo.length > 0 || (this._open !== null && this._open.isChanged !== false);
-  }
-
-  /**
-   * @purity semi-pure-mutable
-   * @returns true when there is a step to redo
-   */
-  canRedo(): boolean {
-    return this._redo.length > 0;
   }
 
   /**

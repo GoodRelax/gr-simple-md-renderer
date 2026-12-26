@@ -32,6 +32,23 @@ export function textWithTex(element: HTMLElement, leftOut: string | null = null)
 }
 
 /**
+ * Spec: INV-126.
+ * Summary: The function shall return the element that a link such as #chapter-2 leads to, or null when the document has no such place.
+ * Why: As on GitHub, the name is tried as written, then percent-decoded, then in lower case; # and #top lead to the start, as HTML says.
+ * @purity semi-pure-mutable
+ * @param href - starts with # (isAnchorLink)
+ */
+export function findAnchor(preview: HTMLElement, href: string): Element | null {
+  const written = trimUrlWhitespace(href).slice(1);
+  const decoded = decodedOrAsWritten(written);
+  const places = namedPlaces(preview);
+  const found = places.get(written) ?? places.get(decoded) ?? places.get(decoded.toLowerCase());
+  if (found) return found;
+  // Why: A block that only edit mode shows (a comment at the start) has no place in the view.
+  return decoded === "" || decoded.toLowerCase() === "top" ? preview.querySelector(":scope > :not(.md-block-hidden)") : null;
+}
+
+/**
  * Spec: INV-126 (1)(2).
  * Summary: The function shall map each name of a place in the document to its element: the ids and the anchors of the headings, then the names of the a elements, where the first of two in the document wins.
  * @purity semi-pure-mutable
@@ -55,22 +72,7 @@ function namedPlaces(preview: HTMLElement): Map<string, Element> {
   return places;
 }
 
-/**
- * Spec: INV-126.
- * Summary: The function shall return the element that a link such as #chapter-2 leads to, or null when the document has no such place.
- * Why: As on GitHub, the name is tried as written, then percent-decoded, then in lower case; # and #top lead to the start, as HTML says.
- * @purity semi-pure-mutable
- * @param href - starts with # (isAnchorLink)
- */
-export function findAnchor(preview: HTMLElement, href: string): Element | null {
-  const written = trimUrlWhitespace(href).slice(1);
-  const decoded = decodedOrAsWritten(written);
-  const places = namedPlaces(preview);
-  const found = places.get(written) ?? places.get(decoded) ?? places.get(decoded.toLowerCase());
-  if (found) return found;
-  // Why: A block that only edit mode shows (a comment at the start) has no place in the view.
-  return decoded === "" || decoded.toLowerCase() === "top" ? preview.querySelector(":scope > :not(.md-block-hidden)") : null;
-}
+// Section: non-pure
 
 /**
  * Spec: INV-126 (3).

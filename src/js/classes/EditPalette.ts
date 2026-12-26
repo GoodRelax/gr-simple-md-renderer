@@ -222,50 +222,6 @@ const POPOVERS: Record<string, PopoverDef> = {
   },
 };
 
-/**
- * Spec: 5.15.1.
- * Summary: mod shall be the primary modifier shown in the tooltips ("Ctrl", or "Cmd" on Apple platforms), and secondSaveAs the second key of Save as, or null where there is none.
- * @purity semi-pure-immutable
- */
-function paletteRows(mod: string, secondSaveAs: string | null): Array<Array<PaletteItem | "grip">> {
-  return [
-    [
-      "grip",
-      { id: "paletteBold", command: "bold", label: L.bold(mod), icon: "bold", stateKey: "bold" },
-      { id: "paletteItalic", command: "italic", label: L.italic(mod), icon: "italic", stateKey: "italic" },
-      { id: "paletteFormat", command: "openPopover", popover: "format", label: L.format, icon: "format", stateKey: "format" },
-      { id: "paletteMermaid", command: "openPopover", popover: "mermaid", label: L.mermaid, icon: "mermaid", stateKey: "insertMermaid" },
-      { id: "paletteSave", command: "save", label: L.save(mod), icon: "save", stateKey: null },
-      { id: "paletteSaveAs", command: "saveAs", popover: "saveAs", label: L.saveAs(mod, secondSaveAs), icon: "saveas", stateKey: null },
-    ],
-    [
-      { id: "paletteTable", command: "insertTable", label: L.insertTable, icon: "table", stateKey: "insertTable" },
-      { id: "paletteRow", command: "insertRow", label: L.insertRow, icon: "row", stateKey: "insertRow" },
-      { id: "paletteRowDelete", command: "rowDelete", label: L.rowDelete, icon: "rowDelete", stateKey: "rowDelete" },
-      { id: "paletteColumn", command: "insertColumn", label: L.insertColumn, icon: "col", stateKey: "insertColumn" },
-      { id: "paletteColumnDelete", command: "columnDelete", label: L.columnDelete, icon: "colDelete", stateKey: "columnDelete" },
-      { id: "paletteTableOptions", command: "openPopover", popover: "table", label: L.tableOptions, icon: "tableOptions", stateKey: "tableOptions" },
-      { id: "paletteUndo", command: "undo", label: L.undo(mod), icon: "undo", stateKey: "undo" },
-    ],
-  ];
-}
-
-/**
- * Why: A mouse is left to the browser's dblclick (the OS double-click time), ruling PD1, PD2.
- * @purity semi-pure-immutable
- * @param limits - CONFIG.edit
- */
-export function isQuickSecondGripTap(
-  lastTap: { pointerType: string; time: number } | null,
-  press: { pointerType: string; time: number },
-  limits: { paletteDoubleTapMs: number } = CONFIG.edit,
-): boolean {
-  const isSameTouch = lastTap && press.pointerType !== "mouse" && lastTap.pointerType === press.pointerType;
-  if (!isSameTouch) return false;
-  const interval = press.time - lastTap.time;
-  return interval >= 0 && interval <= limits.paletteDoubleTapMs;
-}
-
 const GESTURE_STATES = [IDLE, PRESS, GRIP, DRAG, LONG];
 /** @purity pure */
 const gestureTransitions = (...cells: (TableEntry | null)[]) => row(GESTURE_STATES, cells);
@@ -375,6 +331,50 @@ export const paletteDisplayStateMachine: PaletteStateMachine = Object.freeze({
 });
 
 /**
+ * Why: A mouse is left to the browser's dblclick (the OS double-click time), ruling PD1, PD2.
+ * @purity semi-pure-immutable
+ * @param limits - CONFIG.edit
+ */
+export function isQuickSecondGripTap(
+  lastTap: { pointerType: string; time: number } | null,
+  press: { pointerType: string; time: number },
+  limits: { paletteDoubleTapMs: number } = CONFIG.edit,
+): boolean {
+  const isSameTouch = lastTap && press.pointerType !== "mouse" && lastTap.pointerType === press.pointerType;
+  if (!isSameTouch) return false;
+  const interval = press.time - lastTap.time;
+  return interval >= 0 && interval <= limits.paletteDoubleTapMs;
+}
+
+/**
+ * Spec: 5.15.1.
+ * Summary: mod shall be the primary modifier shown in the tooltips ("Ctrl", or "Cmd" on Apple platforms), and secondSaveAs the second key of Save as, or null where there is none.
+ * @purity semi-pure-immutable
+ */
+function paletteRows(mod: string, secondSaveAs: string | null): Array<Array<PaletteItem | "grip">> {
+  return [
+    [
+      "grip",
+      { id: "paletteBold", command: "bold", label: L.bold(mod), icon: "bold", stateKey: "bold" },
+      { id: "paletteItalic", command: "italic", label: L.italic(mod), icon: "italic", stateKey: "italic" },
+      { id: "paletteFormat", command: "openPopover", popover: "format", label: L.format, icon: "format", stateKey: "format" },
+      { id: "paletteMermaid", command: "openPopover", popover: "mermaid", label: L.mermaid, icon: "mermaid", stateKey: "insertMermaid" },
+      { id: "paletteSave", command: "save", label: L.save(mod), icon: "save", stateKey: null },
+      { id: "paletteSaveAs", command: "saveAs", popover: "saveAs", label: L.saveAs(mod, secondSaveAs), icon: "saveas", stateKey: null },
+    ],
+    [
+      { id: "paletteTable", command: "insertTable", label: L.insertTable, icon: "table", stateKey: "insertTable" },
+      { id: "paletteRow", command: "insertRow", label: L.insertRow, icon: "row", stateKey: "insertRow" },
+      { id: "paletteRowDelete", command: "rowDelete", label: L.rowDelete, icon: "rowDelete", stateKey: "rowDelete" },
+      { id: "paletteColumn", command: "insertColumn", label: L.insertColumn, icon: "col", stateKey: "insertColumn" },
+      { id: "paletteColumnDelete", command: "columnDelete", label: L.columnDelete, icon: "colDelete", stateKey: "columnDelete" },
+      { id: "paletteTableOptions", command: "openPopover", popover: "table", label: L.tableOptions, icon: "tableOptions", stateKey: "tableOptions" },
+      { id: "paletteUndo", command: "undo", label: L.undo(mod), icon: "undo", stateKey: "undo" },
+    ],
+  ];
+}
+
+/**
  * Spec: INV-35.
  * Why: The state is aria-disabled, not the disabled attribute, because a
  * disabled palette button still gets the pointer events that move the palette.
@@ -383,6 +383,8 @@ export const paletteDisplayStateMachine: PaletteStateMachine = Object.freeze({
 function isPaletteButtonDisabled(button: HTMLElement): boolean {
   return button.getAttribute("aria-disabled") === "true";
 }
+
+// Section: non-pure
 
 /**
  * Why: setButtonStates runs on every selection change, so an attribute is set
@@ -488,6 +490,109 @@ export default class EditPalette {
     this.setButtonStates({});
   }
 
+  // Section: semi-pure-mutable: public API (spec 3.2)
+
+  /** @purity semi-pure-mutable */
+  isShown(): boolean {
+    return this._currentPaletteDisplayState !== HIDDEN;
+  }
+
+  /**
+   * Spec: 11-f.
+   * @purity semi-pure-mutable
+   */
+  openPopoverKey(): string | null {
+    return this._findOpenPopoverKey();
+  }
+
+  /**
+   * Spec: 11-f.
+   * @purity semi-pure-mutable
+   */
+  isMinimized(): boolean {
+    return this._currentPaletteDisplayState === MINIMIZED;
+  }
+
+  /**
+   * Spec: INV-36.
+   * @purity semi-pure-mutable
+   */
+  isPaletteNode(node: Node | null): boolean {
+    return Boolean(node) && this._containers().some((el) => el.contains(node));
+  }
+
+  // Section: semi-pure-mutable: 11-d actions and guards
+
+  /** @purity semi-pure-mutable */
+  _isGestureGuardTrue(guard: string, input: PaletteGestureFull): boolean {
+    switch (guard) {
+      case "hasMovedBeyondThreshold":
+        return isBeyondDragThreshold((this._gesture as PaletteGesture).start, input);
+      case "isPaletteButton":
+        return this._root.contains((this._gesture as PaletteGesture).button);
+      case "isQuickSecondGripTap":
+        return isQuickSecondGripTap(this._gripTap, this._gesture as PaletteGesture);
+      case "isSecondMouseGripTap":
+        // Why: The browser's dblclick (the OS double-click time) comes from any part of
+        // the palette, so it counts only when both presses were mouse taps on the grip (ruling PD2).
+        return this._gripTap?.pointerType === "mouse" && this._gripTap.count >= 2;
+      default:
+        throw new Error(`Unknown palette gesture guard: ${guard}`);
+    }
+  }
+
+  /**
+   * Spec: INV-116 (5).
+   * Why: The code editor's [Save as] saves at once: its file has one kind.
+   * @purity semi-pure-mutable
+   */
+  _opensPopover(button: HTMLElement, { popover, command }: PaletteButtonInfo): boolean {
+    const isOpener = popover !== null && this._openers[popover] === button;
+    return isOpener && !(command === "saveAs" && this._root.classList.contains(CODE_CLASS));
+  }
+
+  // Section: semi-pure-mutable: 11-f actions
+
+  /**
+   * @purity semi-pure-mutable
+   * @returns the popover key of a display state
+   */
+  _popoverKeyOf(state: string): string | null {
+    return Object.keys(POPOVERS).find((key) => POPOVERS[key].openState === state) ?? null;
+  }
+
+  /** @purity semi-pure-mutable */
+  _findOpenPopoverKey(): string | null {
+    return this._popoverKeyOf(this._currentPaletteDisplayState);
+  }
+
+  // Section: semi-pure-mutable: pointer (11-d)
+
+  /** @purity semi-pure-mutable */
+  _buttonAt(node: EventTarget | null): HTMLButtonElement | null {
+    const button = node instanceof Element ? node.closest("button") : null;
+    return button && this._buttons.has(button) ? button : null;
+  }
+
+  // Section: semi-pure-mutable: layout
+
+  // Spec: INV-32, INV-37.
+
+  /** @purity semi-pure-mutable */
+  _containers(): HTMLElement[] {
+    return [this._root, ...Object.values(this._popovers)];
+  }
+
+  /**
+   * @purity semi-pure-mutable
+   */
+  _position() {
+    const rect = this._root.getBoundingClientRect();
+    return { left: rect.left, top: rect.top };
+  }
+
+  // Section: non-pure
+
   /** @purity non-pure */
   _createListeners() {
     /** @purity non-pure */
@@ -508,7 +613,7 @@ export default class EditPalette {
     this._onContextMenu = this.host.turn.entry((e: Event) => e.preventDefault()); // Spec: INV-68.
   }
 
-  // Section: public API (spec 3.2)
+  // Section: non-pure: public API (spec 3.2)
 
   /**
    * Spec: INV-32, 3.3.
@@ -528,19 +633,6 @@ export default class EditPalette {
    */
   hide(failed?: () => void) {
     this._displayEvents.post("paletteHidden", {}, undefined, failed);
-  }
-
-  /** @purity semi-pure-mutable */
-  isShown(): boolean {
-    return this._currentPaletteDisplayState !== HIDDEN;
-  }
-
-  /**
-   * Spec: 11-f.
-   * @purity semi-pure-mutable
-   */
-  openPopoverKey(): string | null {
-    return this._findOpenPopoverKey();
   }
 
   /**
@@ -643,32 +735,6 @@ export default class EditPalette {
   }
 
   /**
-   * Summary: The method shall make the button once, for setMode("code") to put in the palette (NE-2).
-   * @purity non-pure
-   */
-  _codeButton(item: { id: string; command: string; label: string; icon: string; stateKey: string | null }): HTMLButtonElement {
-    const button = createButton(item.id, item.label, ICONS[item.icon]);
-    this._buttons.set(button, { command: item.command, arg: undefined, stateKey: item.stateKey, popover: null });
-    return button;
-  }
-
-  /**
-   * Spec: 11-f.
-   * @purity semi-pure-mutable
-   */
-  isMinimized(): boolean {
-    return this._currentPaletteDisplayState === MINIMIZED;
-  }
-
-  /**
-   * Spec: INV-36.
-   * @purity semi-pure-mutable
-   */
-  isPaletteNode(node: Node | null): boolean {
-    return Boolean(node) && this._containers().some((el) => el.contains(node));
-  }
-
-  /**
    * Spec: 11-d, 3.3.
    * Summary: The method shall queue the event and return at once.
    * @purity non-pure
@@ -690,6 +756,16 @@ export default class EditPalette {
   dispatchDisplay(event: string, input: PaletteDisplayInput = {}) {
     if (!paletteDisplayStateMachine[event]) throw new Error(`Unknown palette display event: ${event}`);
     this._displayEvents.post(event, input);
+  }
+
+  /**
+   * Summary: The method shall make the button once, for setMode("code") to put in the palette (NE-2).
+   * @purity non-pure
+   */
+  _codeButton(item: { id: string; command: string; label: string; icon: string; stateKey: string | null }): HTMLButtonElement {
+    const button = createButton(item.id, item.label, ICONS[item.icon]);
+    this._buttons.set(button, { command: item.command, arg: undefined, stateKey: item.stateKey, popover: null });
+    return button;
   }
 
   /**
@@ -748,25 +824,7 @@ export default class EditPalette {
     }
   }
 
-  // Section: 11-d actions and guards
-
-  /** @purity semi-pure-mutable */
-  _isGestureGuardTrue(guard: string, input: PaletteGestureFull): boolean {
-    switch (guard) {
-      case "hasMovedBeyondThreshold":
-        return isBeyondDragThreshold((this._gesture as PaletteGesture).start, input);
-      case "isPaletteButton":
-        return this._root.contains((this._gesture as PaletteGesture).button);
-      case "isQuickSecondGripTap":
-        return isQuickSecondGripTap(this._gripTap, this._gesture as PaletteGesture);
-      case "isSecondMouseGripTap":
-        // Why: The browser's dblclick (the OS double-click time) comes from any part of
-        // the palette, so it counts only when both presses were mouse taps on the grip (ruling PD2).
-        return this._gripTap?.pointerType === "mouse" && this._gripTap.count >= 2;
-      default:
-        throw new Error(`Unknown palette gesture guard: ${guard}`);
-    }
-  }
+  // Section: non-pure: 11-d actions and guards
 
   /** @purity non-pure */
   _runGestureAction(action: string, input: PaletteGestureFull) {
@@ -856,17 +914,7 @@ export default class EditPalette {
     }
   }
 
-  /**
-   * Spec: INV-116 (5).
-   * Why: The code editor's [Save as] saves at once: its file has one kind.
-   * @purity semi-pure-mutable
-   */
-  _opensPopover(button: HTMLElement, { popover, command }: PaletteButtonInfo): boolean {
-    const isOpener = popover !== null && this._openers[popover] === button;
-    return isOpener && !(command === "saveAs" && this._root.classList.contains(CODE_CLASS));
-  }
-
-  // Section: 11-f actions
+  // Section: non-pure: 11-f actions
 
   /** @purity non-pure */
   _runDisplayAction(
@@ -958,19 +1006,6 @@ export default class EditPalette {
     window.removeEventListener("resize", this._onResize);
   }
 
-  /**
-   * @purity semi-pure-mutable
-   * @returns the popover key of a display state
-   */
-  _popoverKeyOf(state: string): string | null {
-    return Object.keys(POPOVERS).find((key) => POPOVERS[key].openState === state) ?? null;
-  }
-
-  /** @purity semi-pure-mutable */
-  _findOpenPopoverKey(): string | null {
-    return this._popoverKeyOf(this._currentPaletteDisplayState);
-  }
-
   /** @purity non-pure */
   _setPopoverOpen(key: string | null, open: boolean) {
     if (!key) return;
@@ -982,7 +1017,7 @@ export default class EditPalette {
     if (open) this._placePopover(el);
   }
 
-  // Section: pointer (11-d)
+  // Section: non-pure: pointer (11-d)
 
   /** @purity non-pure */
   _handlePointerDown(e: PointerEvent) {
@@ -1055,27 +1090,7 @@ export default class EditPalette {
     if (!e.repeat) this.dispatchDisplay("popoverEscapePressed"); // Why: A held Esc acts once (ruling Q-a).
   }
 
-  /** @purity semi-pure-mutable */
-  _buttonAt(node: EventTarget | null): HTMLButtonElement | null {
-    const button = node instanceof Element ? node.closest("button") : null;
-    return button && this._buttons.has(button) ? button : null;
-  }
-
-  // Section: layout
-  // Spec: INV-32, INV-37.
-
-  /** @purity semi-pure-mutable */
-  _containers(): HTMLElement[] {
-    return [this._root, ...Object.values(this._popovers)];
-  }
-
-  /**
-   * @purity semi-pure-mutable
-   */
-  _position() {
-    const rect = this._root.getBoundingClientRect();
-    return { left: rect.left, top: rect.top };
-  }
+  // Section: non-pure: layout
 
   /**
    * Why: The size may have changed since the last placement, so the bottom-right corner is kept where that placement left it.
@@ -1118,7 +1133,7 @@ export default class EditPalette {
     popover.style.top = `${clamp(top, 0, window.innerHeight - popoverRect.height)}px`;
   }
 
-  // Section: building
+  // Section: non-pure: building
 
   /**
    * Summary: The method shall return the palette with its rows and the status line under them, hidden.

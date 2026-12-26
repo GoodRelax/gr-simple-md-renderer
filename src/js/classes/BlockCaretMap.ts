@@ -35,6 +35,8 @@ const MIRROR_PROPS = [
 ];
 
 export default class BlockCaretMap {
+  // Section: semi-pure-mutable
+
   /** @purity semi-pure-mutable */
   static textOf(element: Element): string {
     return BlockCaretMap._textNodes(element)
@@ -121,25 +123,6 @@ export default class BlockCaretMap {
   }
 
   /**
-   * Summary: The method shall return the top of the caret's line in a textarea from the textarea's top, taken at the character the caret is after, else the one it is before (the last one at the end), or null when more than maxChars come before the caret.
-   * Why: The same character rule as textPlaceAtPoint and lineTopOfPlace puts a caret at a wrap on the same line in the editor and in the rendered block.
-   * @purity non-pure
-   */
-  static caretTextLineTopIn(textarea: HTMLTextAreaElement, offset: number, maxChars: number = Infinity): number | null {
-    return BlockCaretMap._lineTopIn(textarea, offset, lineCharIn(textarea.value, offset), maxChars);
-  }
-
-  /**
-   * Spec: INV-40.
-   * Summary: The method shall return the top of the line that the caret itself is on in a textarea, from the textarea's top, or null when more than maxChars come before the caret.
-   * Why: caretTextLineTopIn passes over blank lines to the next text, as the rendered block has no place in them, so after an Enter among blank lines it gives a line far below the caret.
-   * @purity non-pure
-   */
-  static caretLineTopIn(textarea: HTMLTextAreaElement, offset: number, maxChars: number = Infinity): number | null {
-    return BlockCaretMap._lineTopIn(textarea, offset, ownLineCharIn(textarea.value, offset), maxChars);
-  }
-
-  /**
    * Spec: INV-84.
    * Summary: The method shall return null when the caret is past the source (the block was cut).
    * @purity semi-pure-mutable
@@ -175,7 +158,59 @@ export default class BlockCaretMap {
     return { offsetTop: anchor.offsetTop + line.offset - offset };
   }
 
-  // Section: internals
+  // Section: semi-pure-mutable: internals
+
+  /** @purity semi-pure-mutable */
+  static _textNodes(element: Element): Text[] {
+    const nodes = [];
+    // Why: Elements are visited too, so that a skipped one skips its whole subtree (one check per element, not one per text node).
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      /** @purity semi-pure-mutable */
+      acceptNode: (node: Node): number => {
+        if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+        return (node as Element).matches(SKIP_SELECTOR) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+      },
+    });
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text);
+    return nodes;
+  }
+
+  /**
+   * @purity semi-pure-mutable
+   * @returns the top of one character, from the block's top
+   */
+  static _charTop(element: Element, node: Text, index: number): number | null {
+    const range = document.createRange();
+    range.setStart(node, index);
+    range.setEnd(node, index + 1);
+    if (typeof range.getClientRects !== "function") return null; // Why: jsdom has no layout, so there is nothing to measure.
+    const rects = range.getClientRects();
+    if (rects.length === 0) return null;
+    return rects[0].top - element.getBoundingClientRect().top;
+  }
+
+  // Section: non-pure
+
+  /**
+   * Summary: The method shall return the top of the caret's line in a textarea from the textarea's top, taken at the character the caret is after, else the one it is before (the last one at the end), or null when more than maxChars come before the caret.
+   * Why: The same character rule as textPlaceAtPoint and lineTopOfPlace puts a caret at a wrap on the same line in the editor and in the rendered block.
+   * @purity non-pure
+   */
+  static caretTextLineTopIn(textarea: HTMLTextAreaElement, offset: number, maxChars: number = Infinity): number | null {
+    return BlockCaretMap._lineTopIn(textarea, offset, lineCharIn(textarea.value, offset), maxChars);
+  }
+
+  /**
+   * Spec: INV-40.
+   * Summary: The method shall return the top of the line that the caret itself is on in a textarea, from the textarea's top, or null when more than maxChars come before the caret.
+   * Why: caretTextLineTopIn passes over blank lines to the next text, as the rendered block has no place in them, so after an Enter among blank lines it gives a line far below the caret.
+   * @purity non-pure
+   */
+  static caretLineTopIn(textarea: HTMLTextAreaElement, offset: number, maxChars: number = Infinity): number | null {
+    return BlockCaretMap._lineTopIn(textarea, offset, ownLineCharIn(textarea.value, offset), maxChars);
+  }
+
+  // Section: non-pure: internals
 
   /**
    * Summary: The method shall return the top of the line of the character at index at, or of the place offset when at is -1, or null when more than maxChars come before the caret.
@@ -236,34 +271,5 @@ export default class BlockCaretMap {
     const lineHeight = rects.length > 1 ? rects[rects.length - 1].top - rects[0].top : 0;
     copy.remove();
     return { markTop, firstTop: markTop, lineHeight };
-  }
-
-  /** @purity semi-pure-mutable */
-  static _textNodes(element: Element): Text[] {
-    const nodes = [];
-    // Why: Elements are visited too, so that a skipped one skips its whole subtree (one check per element, not one per text node).
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
-      /** @purity semi-pure-mutable */
-      acceptNode: (node: Node): number => {
-        if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
-        return (node as Element).matches(SKIP_SELECTOR) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
-      },
-    });
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text);
-    return nodes;
-  }
-
-  /**
-   * @purity semi-pure-mutable
-   * @returns the top of one character, from the block's top
-   */
-  static _charTop(element: Element, node: Text, index: number): number | null {
-    const range = document.createRange();
-    range.setStart(node, index);
-    range.setEnd(node, index + 1);
-    if (typeof range.getClientRects !== "function") return null; // Why: jsdom has no layout, so there is nothing to measure.
-    const rects = range.getClientRects();
-    if (rects.length === 0) return null;
-    return rects[0].top - element.getBoundingClientRect().top;
   }
 }

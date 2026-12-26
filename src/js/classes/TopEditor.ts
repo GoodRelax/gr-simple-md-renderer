@@ -36,49 +36,8 @@ const DELETIONS: Readonly<Record<string, "delete" | "forwardDelete" | undefined>
   deleteContentForward: "forwardDelete",
 };
 
-/**
- * Summary: The function shall return the range of the whole character (with its surrogates, joiners and marks) that a deletion takes beside the caret, or an empty range at the end of the text in that direction and in a browser without Intl.Segmenter.
- * @purity semi-pure-immutable
- */
-function characterBeside(text: string, caret: number, command: "delete" | "forwardDelete"): [from: number, to: number] {
-  if (typeof Intl.Segmenter !== "function") return [caret, caret];
-  const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text);
-  if (command === "delete") return [caret > 0 ? (characters.containing(caret - 1)?.index ?? caret) : caret, caret];
-  const next = characters.containing(caret);
-  return [caret, next ? next.index + next.segment.length : caret];
-}
-
-/**
- * Summary: The function shall change the text at the caret of the focused field by a command of the browser, which its Undo knows, and return false when the browser does not.
- * @purity non-pure
- */
-function changeByBrowser(command: "insertText" | "insertHTML" | "delete" | "forwardDelete", value: string): boolean {
-  try {
-    return typeof document.execCommand === "function" && document.execCommand(command, false, value);
-  } catch {
-    return false;
-  }
-}
-
 // Why: WebKit drops one or two line ends at the end of an insertHTML.
 const MAX_DROPPED_LINE_ENDS = 2;
-
-/**
- * Spec: INV-81 (4).
- * Summary: The function shall put a text in behind the text of a field, where the caret is, by commands of the browser, which its Undo knows, and return false when the browser did not put in all of it.
- * Why: insertHTML puts all lines in at once, as one input. The time of insertText grows with the square of the lines in Chromium and WebKit, and it sends two inputs for each line. Firefox has no insertHTML in a field, and its insertText is fast.
- * @purity non-pure
- */
-function appendByBrowser(field: HTMLTextAreaElement, text: string): boolean {
-  const whole = field.value + text;
-  if (changeByBrowser("insertHTML", text.replace(/&/g, "&amp;").replace(/</g, "&lt;"))) {
-    const missing = whole.length - field.value.length;
-    if (missing > 0 && missing <= MAX_DROPPED_LINE_ENDS) changeByBrowser("insertText", "\n".repeat(missing));
-  } else {
-    changeByBrowser("insertText", text);
-  }
-  return field.value === whole;
-}
 
 const WRITTEN = "writtenByApp";
 const TYPED = "typed";
@@ -131,6 +90,49 @@ export const topEditorStateMachine: Readonly<Record<string, Readonly<Record<stri
 });
 
 /**
+ * Summary: The function shall return the range of the whole character (with its surrogates, joiners and marks) that a deletion takes beside the caret, or an empty range at the end of the text in that direction and in a browser without Intl.Segmenter.
+ * @purity semi-pure-immutable
+ */
+function characterBeside(text: string, caret: number, command: "delete" | "forwardDelete"): [from: number, to: number] {
+  if (typeof Intl.Segmenter !== "function") return [caret, caret];
+  const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text);
+  if (command === "delete") return [caret > 0 ? (characters.containing(caret - 1)?.index ?? caret) : caret, caret];
+  const next = characters.containing(caret);
+  return [caret, next ? next.index + next.segment.length : caret];
+}
+
+// Section: non-pure
+
+/**
+ * Summary: The function shall change the text at the caret of the focused field by a command of the browser, which its Undo knows, and return false when the browser does not.
+ * @purity non-pure
+ */
+function changeByBrowser(command: "insertText" | "insertHTML" | "delete" | "forwardDelete", value: string): boolean {
+  try {
+    return typeof document.execCommand === "function" && document.execCommand(command, false, value);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Spec: INV-81 (4).
+ * Summary: The function shall put a text in behind the text of a field, where the caret is, by commands of the browser, which its Undo knows, and return false when the browser did not put in all of it.
+ * Why: insertHTML puts all lines in at once, as one input. The time of insertText grows with the square of the lines in Chromium and WebKit, and it sends two inputs for each line. Firefox has no insertHTML in a field, and its insertText is fast.
+ * @purity non-pure
+ */
+function appendByBrowser(field: HTMLTextAreaElement, text: string): boolean {
+  const whole = field.value + text;
+  if (changeByBrowser("insertHTML", text.replace(/&/g, "&amp;").replace(/</g, "&lt;"))) {
+    const missing = whole.length - field.value.length;
+    if (missing > 0 && missing <= MAX_DROPPED_LINE_ENDS) changeByBrowser("insertText", "\n".repeat(missing));
+  } else {
+    changeByBrowser("insertText", text);
+  }
+  return field.value === whole;
+}
+
+/**
  * Spec: 5.7, 11-l, INV-45, INV-47, INV-56.
  * Summary: The class shall keep the text of the top box (#editor) and the body of the document the same.
  */
@@ -161,42 +163,48 @@ export default class TopEditor {
     this._isInputUnheard = false; // Summary: The field shall be true from an input into #editor until the state machine has heard of it (INV-45 (9)).
   }
 
+  // Section: semi-pure-mutable
+
   /**
-   * Spec: 11-l.
-   * Summary: The method shall handle one 11-l event, and change nothing for a "-" cell.
-   * @purity non-pure
-   * @param isLargeBody - the only guard of the table (modelChanged)
+   * Spec: INV-45.
+   * Summary: The method shall return true when #editor has a change of the user that is not rendered yet.
+   * @purity semi-pure-mutable
    */
-  _step(event: TopEditorEvent, isLargeBody: boolean) {
-    const next = selectCell(topEditorStateMachine[event][this._currentTopEditorState], () => isLargeBody);
-    if (!next) return;
-    this._currentTopEditorState = next.to;
-    if (event === "textTyped" || event === "historyApplied") this._isInputUnheard = false;
-    const run: Record<string, () => void> = {
-      writeBody: () => this._write(this.orchestrator.getBody()),
-      sendTopEditorChanged: () => this.host.dispatchBlockEdit("topEditorChanged"),
-      sendTopEditorMatched: () => this.host.dispatchBlockEdit("topEditorMatched"),
-    };
-    throwFirst(attemptEach(next.actions.map((action) => run[action])), "an event of #editor");
+  isChangedSinceRender(): boolean {
+    return this._isInputUnheard || UNRENDERED_STATES.has(this._currentTopEditorState);
   }
 
   /**
-   * Spec: 11-l, INV-47.
-   * Summary: The method shall write a text into #editor, and send writingFailed when that throws.
-   * Why: An old text in #editor must not come into the document with the next key typed there.
-   * @purity non-pure
+   * Spec: INV-21 (18), INV-22 (2).
+   * Summary: The method shall return true when #editor of the start screen holds text that is not blank, which no document has yet.
+   * Why: After an error #editor can still show the text of a document that the user let go of, and text() gives none then.
+   * @purity semi-pure-mutable
    */
-  _write(text: string) {
-    try {
-      this.editor.value = text;
-      this._textDocumentId = this.orchestrator.getDocumentId();
-      this._textRevision = this.orchestrator.getBodyRevision();
-      this._isInputUnheard = false;
-    } catch (error) {
-      this.stayBehind();
-      throw error;
-    }
+  hasUnopenedText(): boolean {
+    return this.orchestrator.isPreRenderState() && this.text().trim() !== "";
   }
+
+  /**
+   * Spec: INV-47.
+   * Summary: The method shall return the body while #editor is behind it, and otherwise what #editor shows.
+   * @purity semi-pure-mutable
+   */
+  text(): string {
+    return this._currentTopEditorState === BEHIND || this._isOlderThanBody() ? this.orchestrator.getBody() : this.editor.value;
+  }
+
+  /**
+   * Spec: INV-45 (8).
+   * Summary: The method shall tell whether the body changed after #editor was last the same as it, and #editor does not know it.
+   * Why: The state behindModel is the one that knows, and a text of the user that waits is newer than the body.
+   * @purity semi-pure-mutable
+   */
+  _isOlderThanBody(): boolean {
+    if (this._currentTopEditorState === BEHIND || UNRENDERED_STATES.has(this._currentTopEditorState)) return false;
+    return this._textRevision !== this.orchestrator.getBodyRevision();
+  }
+
+  // Section: non-pure
 
   /**
    * Spec: 5.7 (2), 5.7 (5), 5.7 (6), INV-45, INV-47.
@@ -252,6 +260,190 @@ export default class TopEditor {
       this._dropOldText();
       this.host.turn.add(() => void this._catchUpWithBody()); // Why: The commit that editorFocused starts changes the body.
     }));
+  }
+
+  /**
+   * Spec: INV-47, 11-l.
+   * Summary: The method shall note that #editor could not be written after a change of the model.
+   * @purity non-pure
+   */
+  stayBehind() {
+    this._events.post("writingFailed");
+  }
+
+  /**
+   * Spec: INV-47.
+   * Why: Writing a large body into #editor costs a long layout on each commit, so it is written before the user can use #editor (textNeeded), and the system reads the model meanwhile (text).
+   * @purity non-pure
+   * @param body - the body of a model that a commit, an insert or an undo just changed
+   */
+  followModel(body: string) {
+    const isLargeBody = body.length > CONFIG.edit.editorSyncMaxChars;
+    if (!isLargeBody) this._write(body);
+    this._events.post("modelChanged", { isLargeBody });
+  }
+
+  /**
+   * Spec: 5.14.11.
+   * Why: Ruling T33: only line endings are normalized and the wrapper is not split again, and the session and its baseline stay.
+   * @purity non-pure
+   */
+  async renderIntoDocument(theme: "light" | "dark") {
+    /** @purity non-pure */
+    const render = () => {
+      const rendering = this.takeIntoModel(theme);
+      this.host.showMarkdownView();
+      return rendering;
+    };
+    await this.host.turn.answerAfter(() => this.host.dispatchBlockEdit("fullRenderRequested"), render);
+  }
+
+  /**
+   * Spec: INV-45 (7), INV-43 (6).
+   * Summary: The method shall make the text of #editor the body of the same document, or throw at once and change nothing, and then go through each step also after one that threw.
+   * Summary: When the text took the place of most of the body, the method shall end the consent for the images, as for another document.
+   * Why: Ruling T33: only line endings are normalized, and the mark drops here (T32).
+   * Why: textRendered comes only when the body has the text, because the next commit writes over a #editor that waits for nothing.
+   * Why: An error before that stops the save that asked; one after it is only logged, because the save has the text.
+   * @returns the queued render
+   * @purity non-pure
+   */
+  takeIntoModel(theme: "light" | "dark"): Promise<void> {
+    this._dropOldText();
+    const late = attemptEach([() => this._catchUpWithBody()]); // Why: A text typed into an old one goes with it, so it must not stay in #editor after a save.
+    // Spec: INV-45, 11-c.
+    // Why: Without a change of the user the body is the text; #editor can be behind it when a commit threw before it followed.
+    const isTextTaken = this.isChangedSinceRender();
+    const isTextOfBody = isTextTaken || !this._isOlderThanBody();
+    const before = this.orchestrator.getBody();
+    const body = normalizeLineEndings(isTextTaken ? this.text() : before);
+    const isOtherText = isTextTaken && MarkdownTextOps.isMostlyReplaced(before, body);
+    this.orchestrator.takeDocument(this.orchestrator.prepareDocument(body, this.orchestrator.getDocumentId()));
+    if (isTextOfBody) this._textRevision = this.orchestrator.getBodyRevision();
+    this._isInputUnheard = false;
+    let rendering: Promise<void> = Promise.resolve();
+    const errors = attemptEach([
+      () => isOtherText && this.orchestrator.resetExternalImageConsent(), // Spec: INV-43 (6).
+      () => this.state.setMarkdownText(body),
+      () => this._events.post("textRendered"),
+      /** @purity non-pure */
+      () => {
+        rendering = this.orchestrator.reRender(theme);
+      },
+      () => this.host.refreshDirtyMark(),
+    ]);
+    const documentId = this.orchestrator.getDocumentId() ?? 0;
+    for (const error of [...late, ...errors]) console.error(`A step of taking in the text of #editor, document ${documentId}, failed:`, errorNameForLog(error));
+    return rendering;
+  }
+
+  /**
+   * Spec: INV-45.
+   * @purity non-pure
+   */
+  renderFirst() {
+    if (!this.confirmIntoDocument()) return;
+    void this.renderIntoDocument(this.state.currentThemeState);
+    this.host.turn.add(() => this.host.toast(CONFIG.messages.edit.editorRenderedFirst));
+  }
+
+  /**
+   * Spec: INV-33 (0), INV-56, INV-80 (5).
+   * Summary: The method shall ask as confirmIntoDocument does before a save or a replace takes the typed text in, and ask nothing when no typed text waits.
+   * @returns true to go on
+   * @purity non-pure
+   */
+  confirmTypedText(): boolean {
+    this._dropOldText();
+    return !this.isChangedSinceRender() || this.confirmIntoDocument();
+  }
+
+  /**
+   * Spec: 5.7 (4), INV-80 (5).
+   * @purity non-pure
+   */
+  takeTypedText(theme: "light" | "dark") {
+    this._dropOldText();
+    if (this.isChangedSinceRender()) void this.takeIntoModel(theme);
+  }
+
+  /**
+   * Spec: 5.7 (6).
+   * Summary: The method shall write the text into #editor, where nothing then waits to be rendered.
+   * Why: A system write leaves the browser's undo history of #editor not matching its text, so #editor's own Undo / Redo waits until the user types in #editor again.
+   * @purity non-pure
+   */
+  setText(text: string) {
+    this._write(text);
+    this._events.post("textWritten");
+  }
+
+  /**
+   * Spec: INV-81 (4).
+   * Summary: The method shall put a pasted text on a line of its own behind the text that the user typed, as an input of the user, and leave the caret where it is.
+   * Why: A text that the page writes itself is not in the browser's history, and then Undo and Redo put the typed text in twice (Chromium, WebKit).
+   * @purity non-pure
+   */
+  addPastedText(text: string) {
+    const { value } = this.editor;
+    const added = (value.endsWith("\n") ? "" : "\n") + normalizeLineEndings(text);
+    if (this._addByBrowser(added)) return;
+    this.editor.setRangeText(added, value.length, this.editor.value.length, "preserve"); // Why: The user can be typing, and the browser can have put in a part of the text.
+    this.editor.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  /**
+   * Spec: INV-56.
+   * Why: An empty #editor (whitespace only) taken into a document that is not empty would empty the document, so it asks first, before anything changes.
+   * Summary: On Cancel, the method shall put the document back into #editor (a value assignment: no input event, so the mark stays down), recompute the unsaved mark, and leave the model, an open block editor and the save state as they were.
+   * @returns true to go on
+   * @purity non-pure
+   */
+  confirmIntoDocument(): boolean {
+    const isEditorBlank = this.text().trim() === "";
+    const isDocumentBlank = this.orchestrator.getBody().trim() === "";
+    if (!isEditorBlank || isDocumentBlank) return true;
+    if (window.confirm(CONFIG.messages.edit.emptyEditorConfirm)) return true;
+    this.setText(this.orchestrator.getBody());
+    this.host.refreshDirtyMark();
+    return false;
+  }
+
+  /**
+   * Spec: 11-l.
+   * Summary: The method shall handle one 11-l event, and change nothing for a "-" cell.
+   * @purity non-pure
+   * @param isLargeBody - the only guard of the table (modelChanged)
+   */
+  _step(event: TopEditorEvent, isLargeBody: boolean) {
+    const next = selectCell(topEditorStateMachine[event][this._currentTopEditorState], () => isLargeBody);
+    if (!next) return;
+    this._currentTopEditorState = next.to;
+    if (event === "textTyped" || event === "historyApplied") this._isInputUnheard = false;
+    const run: Record<string, () => void> = {
+      writeBody: () => this._write(this.orchestrator.getBody()),
+      sendTopEditorChanged: () => this.host.dispatchBlockEdit("topEditorChanged"),
+      sendTopEditorMatched: () => this.host.dispatchBlockEdit("topEditorMatched"),
+    };
+    throwFirst(attemptEach(next.actions.map((action) => run[action])), "an event of #editor");
+  }
+
+  /**
+   * Spec: 11-l, INV-47.
+   * Summary: The method shall write a text into #editor, and send writingFailed when that throws.
+   * Why: An old text in #editor must not come into the document with the next key typed there.
+   * @purity non-pure
+   */
+  _write(text: string) {
+    try {
+      this.editor.value = text;
+      this._textDocumentId = this.orchestrator.getDocumentId();
+      this._textRevision = this.orchestrator.getBodyRevision();
+      this._isInputUnheard = false;
+    } catch (error) {
+      this.stayBehind();
+      throw error;
+    }
   }
 
   /**
@@ -355,121 +547,6 @@ export default class TopEditor {
   }
 
   /**
-   * Spec: INV-47, 11-l.
-   * Summary: The method shall note that #editor could not be written after a change of the model.
-   * @purity non-pure
-   */
-  stayBehind() {
-    this._events.post("writingFailed");
-  }
-
-  /**
-   * Spec: INV-45.
-   * Summary: The method shall return true when #editor has a change of the user that is not rendered yet.
-   * @purity semi-pure-mutable
-   */
-  isChangedSinceRender(): boolean {
-    return this._isInputUnheard || UNRENDERED_STATES.has(this._currentTopEditorState);
-  }
-
-  /**
-   * Spec: INV-21 (18), INV-22 (2).
-   * Summary: The method shall return true when #editor of the start screen holds text that is not blank, which no document has yet.
-   * Why: After an error #editor can still show the text of a document that the user let go of, and text() gives none then.
-   * @purity semi-pure-mutable
-   */
-  hasUnopenedText(): boolean {
-    return this.orchestrator.isPreRenderState() && this.text().trim() !== "";
-  }
-
-  /**
-   * Spec: INV-47.
-   * Why: Writing a large body into #editor costs a long layout on each commit, so it is written before the user can use #editor (textNeeded), and the system reads the model meanwhile (text).
-   * @purity non-pure
-   * @param body - the body of a model that a commit, an insert or an undo just changed
-   */
-  followModel(body: string) {
-    const isLargeBody = body.length > CONFIG.edit.editorSyncMaxChars;
-    if (!isLargeBody) this._write(body);
-    this._events.post("modelChanged", { isLargeBody });
-  }
-
-  /**
-   * Spec: 5.14.11.
-   * Why: Ruling T33: only line endings are normalized and the wrapper is not split again, and the session and its baseline stay.
-   * @purity non-pure
-   */
-  async renderIntoDocument(theme: "light" | "dark") {
-    /** @purity non-pure */
-    const render = () => {
-      const rendering = this.takeIntoModel(theme);
-      this.host.showMarkdownView();
-      return rendering;
-    };
-    await this.host.turn.answerAfter(() => this.host.dispatchBlockEdit("fullRenderRequested"), render);
-  }
-
-  /**
-   * Spec: INV-45 (7), INV-43 (6).
-   * Summary: The method shall make the text of #editor the body of the same document, or throw at once and change nothing, and then go through each step also after one that threw.
-   * Summary: When the text took the place of most of the body, the method shall end the consent for the images, as for another document.
-   * Why: Ruling T33: only line endings are normalized, and the mark drops here (T32).
-   * Why: textRendered comes only when the body has the text, because the next commit writes over a #editor that waits for nothing.
-   * Why: An error before that stops the save that asked; one after it is only logged, because the save has the text.
-   * @returns the queued render
-   * @purity non-pure
-   */
-  takeIntoModel(theme: "light" | "dark"): Promise<void> {
-    this._dropOldText();
-    const late = attemptEach([() => this._catchUpWithBody()]); // Why: A text typed into an old one goes with it, so it must not stay in #editor after a save.
-    // Spec: INV-45, 11-c.
-    // Why: Without a change of the user the body is the text; #editor can be behind it when a commit threw before it followed.
-    const isTextTaken = this.isChangedSinceRender();
-    const isTextOfBody = isTextTaken || !this._isOlderThanBody();
-    const before = this.orchestrator.getBody();
-    const body = normalizeLineEndings(isTextTaken ? this.text() : before);
-    const isOtherText = isTextTaken && MarkdownTextOps.isMostlyReplaced(before, body);
-    this.orchestrator.takeDocument(this.orchestrator.prepareDocument(body, this.orchestrator.getDocumentId()));
-    if (isTextOfBody) this._textRevision = this.orchestrator.getBodyRevision();
-    this._isInputUnheard = false;
-    let rendering: Promise<void> = Promise.resolve();
-    const errors = attemptEach([
-      () => isOtherText && this.orchestrator.resetExternalImageConsent(), // Spec: INV-43 (6).
-      () => this.state.setMarkdownText(body),
-      () => this._events.post("textRendered"),
-      /** @purity non-pure */
-      () => {
-        rendering = this.orchestrator.reRender(theme);
-      },
-      () => this.host.refreshDirtyMark(),
-    ]);
-    const documentId = this.orchestrator.getDocumentId() ?? 0;
-    for (const error of [...late, ...errors]) console.error(`A step of taking in the text of #editor, document ${documentId}, failed:`, errorNameForLog(error));
-    return rendering;
-  }
-
-  /**
-   * Spec: INV-45.
-   * @purity non-pure
-   */
-  renderFirst() {
-    if (!this.confirmIntoDocument()) return;
-    void this.renderIntoDocument(this.state.currentThemeState);
-    this.host.turn.add(() => this.host.toast(CONFIG.messages.edit.editorRenderedFirst));
-  }
-
-  /**
-   * Spec: INV-33 (0), INV-56, INV-80 (5).
-   * Summary: The method shall ask as confirmIntoDocument does before a save or a replace takes the typed text in, and ask nothing when no typed text waits.
-   * @returns true to go on
-   * @purity non-pure
-   */
-  confirmTypedText(): boolean {
-    this._dropOldText();
-    return !this.isChangedSinceRender() || this.confirmIntoDocument();
-  }
-
-  /**
    * Spec: INV-55 (6).
    * Summary: When #editor still holds the text of a document that is not there any more, the method shall write the text of the current one into it.
    * Why: #editor is written after the document changed, so an error between the two leaves the old text, and what is typed into it.
@@ -484,17 +561,6 @@ export default class TopEditor {
 
   /**
    * Spec: INV-45 (8).
-   * Summary: The method shall tell whether the body changed after #editor was last the same as it, and #editor does not know it.
-   * Why: The state behindModel is the one that knows, and a text of the user that waits is newer than the body.
-   * @purity semi-pure-mutable
-   */
-  _isOlderThanBody(): boolean {
-    if (this._currentTopEditorState === BEHIND || UNRENDERED_STATES.has(this._currentTopEditorState)) return false;
-    return this._textRevision !== this.orchestrator.getBodyRevision();
-  }
-
-  /**
-   * Spec: INV-45 (8).
    * Summary: When #editor is older than the body, the method shall write the body into it.
    * Why: The notice of a change can be lost by an error, and what is typed into the old text would take the change back.
    * @purity non-pure
@@ -504,40 +570,6 @@ export default class TopEditor {
     if (!this._isOlderThanBody()) return false;
     this.setText(this.orchestrator.getBody());
     return true;
-  }
-
-  /**
-   * Spec: 5.7 (4), INV-80 (5).
-   * @purity non-pure
-   */
-  takeTypedText(theme: "light" | "dark") {
-    this._dropOldText();
-    if (this.isChangedSinceRender()) void this.takeIntoModel(theme);
-  }
-
-  /**
-   * Spec: 5.7 (6).
-   * Summary: The method shall write the text into #editor, where nothing then waits to be rendered.
-   * Why: A system write leaves the browser's undo history of #editor not matching its text, so #editor's own Undo / Redo waits until the user types in #editor again.
-   * @purity non-pure
-   */
-  setText(text: string) {
-    this._write(text);
-    this._events.post("textWritten");
-  }
-
-  /**
-   * Spec: INV-81 (4).
-   * Summary: The method shall put a pasted text on a line of its own behind the text that the user typed, as an input of the user, and leave the caret where it is.
-   * Why: A text that the page writes itself is not in the browser's history, and then Undo and Redo put the typed text in twice (Chromium, WebKit).
-   * @purity non-pure
-   */
-  addPastedText(text: string) {
-    const { value } = this.editor;
-    const added = (value.endsWith("\n") ? "" : "\n") + normalizeLineEndings(text);
-    if (this._addByBrowser(added)) return;
-    this.editor.setRangeText(added, value.length, this.editor.value.length, "preserve"); // Why: The user can be typing, and the browser can have put in a part of the text.
-    this.editor.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   /**
@@ -558,31 +590,5 @@ export default class TopEditor {
       if (focused instanceof HTMLElement && focused !== document.body) focused.focus({ preventScroll: true });
     }
     return isDone;
-  }
-
-  /**
-   * Spec: INV-47.
-   * Summary: The method shall return the body while #editor is behind it, and otherwise what #editor shows.
-   * @purity semi-pure-mutable
-   */
-  text(): string {
-    return this._currentTopEditorState === BEHIND || this._isOlderThanBody() ? this.orchestrator.getBody() : this.editor.value;
-  }
-
-  /**
-   * Spec: INV-56.
-   * Why: An empty #editor (whitespace only) taken into a document that is not empty would empty the document, so it asks first, before anything changes.
-   * Summary: On Cancel, the method shall put the document back into #editor (a value assignment: no input event, so the mark stays down), recompute the unsaved mark, and leave the model, an open block editor and the save state as they were.
-   * @returns true to go on
-   * @purity non-pure
-   */
-  confirmIntoDocument(): boolean {
-    const isEditorBlank = this.text().trim() === "";
-    const isDocumentBlank = this.orchestrator.getBody().trim() === "";
-    if (!isEditorBlank || isDocumentBlank) return true;
-    if (window.confirm(CONFIG.messages.edit.emptyEditorConfirm)) return true;
-    this.setText(this.orchestrator.getBody());
-    this.host.refreshDirtyMark();
-    return false;
   }
 }

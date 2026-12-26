@@ -16,6 +16,20 @@ export default class DiagramZoomController {
     this.setupListeners();
   }
 
+  // Section: semi-pure-mutable
+
+  /** @purity semi-pure-mutable */
+  findDiagramAt(target: Element): SVGSVGElement | HTMLImageElement | HTMLElement | null {
+    const mermaidContainer = target.closest(".mermaid");
+    if (mermaidContainer) {
+      if (mermaidContainer.classList.contains("mermaid-loading")) return null; // Spec: INV-132 (7).
+      return mermaidContainer.querySelector("svg") ?? (mermaidContainer as HTMLElement);
+    }
+    return target.closest(".plantuml-diagram") as HTMLImageElement | null;
+  }
+
+  // Section: non-pure
+
   /** @purity non-pure */
   setupListeners() {
     this.preview.addEventListener(
@@ -37,16 +51,6 @@ export default class DiagramZoomController {
       if (!diagram) return;
       this.resetZoom(diagram);
     });
-  }
-
-  /** @purity semi-pure-mutable */
-  findDiagramAt(target: Element): SVGSVGElement | HTMLImageElement | HTMLElement | null {
-    const mermaidContainer = target.closest(".mermaid");
-    if (mermaidContainer) {
-      if (mermaidContainer.classList.contains("mermaid-loading")) return null; // Spec: INV-132 (7).
-      return mermaidContainer.querySelector("svg") ?? (mermaidContainer as HTMLElement);
-    }
-    return target.closest(".plantuml-diagram") as HTMLImageElement | null;
   }
 
   /**

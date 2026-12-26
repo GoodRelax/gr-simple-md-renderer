@@ -67,58 +67,13 @@ export default class ScrollMemento implements ScrollPort {
     this._isLettingGo = false; // Summary: The field shall be true once the acts of the user are listened to, from the first place kept on.
   }
 
+  // Section: semi-pure-mutable
+
   /** @purity semi-pure-mutable */
   readScrollTop(): number {
     return this.isDocumentScrollUsed
       ? window.scrollY
       : this.container.scrollTop;
-  }
-
-  /**
-   * Summary: When the document scrolls, the method shall try the requests from pos up to the search span past it until scrollY reads pos, and keep the nearest.
-   * Why: A request can land a step below pos (see _scrollDocumentNear), and where it lands depends on the request alone, so going back to the nearest one lands where it did.
-   * @purity non-pure
-   */
-  restore(pos: number) {
-    if (!this.isDocumentScrollUsed) {
-      this.container.scrollTop = pos;
-      return;
-    }
-    window.scrollTo(0, pos);
-    const span = ScrollMemento._scrollSearchSpanPx();
-    let best = pos;
-    let bestMiss = Math.abs(window.scrollY - pos);
-    let last = pos;
-    for (const k of indexRange(1, span + 1)) {
-      if (window.scrollY >= pos) break;
-      last = pos + k;
-      window.scrollTo(0, last);
-      const miss = Math.abs(window.scrollY - pos);
-      if (miss < bestMiss) {
-        best = last;
-        bestMiss = miss;
-      }
-    }
-    if (last !== best) window.scrollTo(0, best);
-  }
-
-  /**
-   * Spec: INV-40.
-   * Summary: From now until stop(), last() shall give the position after the view's last scroll, without laying out the page.
-   * @purity non-pure
-   */
-  noteScrolls(): { last: () => number; stop: () => void } {
-    let last = this.readScrollTop();
-    /** @purity non-pure */
-    const onScroll = (e: Event) => {
-      if (e.target === this.container || e.target === document) last = this.readScrollTop();
-    };
-    window.addEventListener("scroll", onScroll, true);
-    return {
-      last: () => last,
-      /** @purity non-pure */
-      stop: () => window.removeEventListener("scroll", onScroll, true),
-    };
   }
 
   /**
@@ -137,64 +92,6 @@ export default class ScrollMemento implements ScrollPort {
   }
 
   /**
-   * Spec: INV-78.
-   * Summary: place() shall be the last place noted, or null when the user has not moved the view.
-   * Why: The acts are seen in the capture phase, before any handler can stop them.
-   * @purity non-pure
-   */
-  watchUserMoves(): { place: () => ReadingPlace | null; stop: () => void } {
-    const watch: ScrollWatch = { isMoving: false, top: 0, place: null, block: null };
-    /** @purity non-pure */
-    const onAct = (e: Event) => {
-      if (watch.isMoving || !this._isMove(e)) return;
-      watch.isMoving = true;
-      watch.top = this.readScrollTop();
-    };
-    /** @purity non-pure */
-    const onScroll = (e: Event) => {
-      const isScrollOfView = e.target === this.container || e.target === document;
-      if (watch.isMoving && isScrollOfView) this._notePlace(watch);
-    };
-    // Spec: INV-120 (3).
-    // Why: The editor moves the view by itself to follow the caret, and its height changes as the user types, so from its opening the place is where the view is.
-    /** @purity non-pure */
-    const onFocus = (e: Event) => {
-      if (!isTypingTarget(e.target as Element | null) || !this.container.contains(e.target as Node)) return;
-      watch.isMoving = true;
-      this._notePlace(watch);
-    };
-    for (const type of USER_ACTS) window.addEventListener(type, onAct, true);
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("focusin", onFocus, true);
-    this._watch = watch;
-    return {
-      // Why: The scroll event comes a frame after the view moved, and the place asked for in between would be the one before the move.
-      /** @purity non-pure */
-      place: () => {
-        if (watch.isMoving && this.readScrollTop() !== watch.top) this._notePlace(watch);
-        return watch.place;
-      },
-      /** @purity non-pure */
-      stop: () => {
-        for (const type of USER_ACTS) window.removeEventListener(type, onAct, true);
-        window.removeEventListener("scroll", onScroll, true);
-        window.removeEventListener("focusin", onFocus, true);
-        if (this._watch === watch) this._watch = null;
-      },
-    };
-  }
-
-  /**
-   * Spec: INV-78, INV-120 (3).
-   * @purity non-pure
-   */
-  _notePlace(watch: ScrollWatch) {
-    watch.top = this.readScrollTop();
-    watch.place = this.captureReadingAnchor();
-    watch.block = this._withInner(this._blockPlace(this._placeIndex(this.shownTopEdge())));
-  }
-
-  /**
    * Spec: INV-120 (1).
    * Summary: The method shall return the first block that starts in what is shown, or, without one, the block at the top of what is shown, or null without a block.
    * Why: A block that starts above the top (a diagram the reader is inside of) can change its height in the part that is not shown, and what starts below it would move.
@@ -208,57 +105,6 @@ export default class ScrollMemento implements ScrollPort {
     const next = ScrollMemento._placeIndexFrom(children, at + 1, children.length);
     const isShown = next < children.length && children[next].getBoundingClientRect().top < this.shownBottomEdge();
     return isShown ? this._blockPlace(next) : this._withInner(this._blockPlace(at));
-  }
-
-  /**
-   * Spec: INV-120 (1).
-   * Summary: The method shall add to a block that began above what is shown the element read inside it.
-   * Why: A list or a details can be longer than the view, and with its own top held the text being read would move when a diagram above it in the same block gets another height.
-   * @purity semi-pure-mutable
-   */
-  _withInner(place: BlockPlace | null): BlockPlace | null {
-    const top = this.shownTopEdge();
-    if (!place || place.offsetTop >= top) return place;
-    const inner = ScrollMemento._placeInside(place.element, top, this.shownBottomEdge());
-    const path = inner && ScrollMemento._pathTo(place.element, inner.element);
-    return path ? { ...place, inner: { path, edge: inner.edge, offsetTop: inner.element.getBoundingClientRect()[inner.edge] } } : place;
-  }
-
-  /**
-   * Why: The copy buttons come and go with the diagrams, so they are not counted.
-   * @purity semi-pure-mutable
-   */
-  static _partsOf(parent: Element): Element[] {
-    return [...parent.children].filter((child) => !child.classList.contains(COPY_BAR_CLASS));
-  }
-
-  /**
-   * @returns the numbers of the elements from the block down to element, or null when one of them is not counted
-   * @purity semi-pure-mutable
-   */
-  static _pathTo(block: Element, element: Element): number[] | null {
-    const path: number[] = [];
-    for (let at = element; at !== block; at = at.parentElement as Element) {
-      if (!at.parentElement) return null;
-      path.unshift(ScrollMemento._partsOf(at.parentElement).indexOf(at));
-    }
-    return path.includes(-1) ? null : path;
-  }
-
-  /**
-   * Spec: INV-120, INV-78.
-   * Summary: The method shall return the element that stands for the place now, with the top it is wanted at: the part of the block that has the same numbers, or the block itself, or null when the block is gone.
-   * @purity non-pure
-   */
-  _heldOf(place: BlockPlace): { element: Element; offsetTop: number } | null {
-    const block = this._elementOf(place);
-    if (!block) return null;
-    const { inner } = place;
-    let part: Element | undefined = inner && block;
-    for (const number of inner?.path ?? []) part = part && ScrollMemento._partsOf(part)[number];
-    if (!inner || !part?.getClientRects().length) return { element: block, offsetTop: place.offsetTop };
-    const { edge, offsetTop } = inner;
-    return { element: part, offsetTop: edge === "top" ? offsetTop : offsetTop - part.getBoundingClientRect().height };
   }
 
   /**
@@ -284,197 +130,6 @@ export default class ScrollMemento implements ScrollPort {
   }
 
   /**
-   * Spec: INV-132 (3).
-   * Summary: The method shall return the place to bring the view back to after a change of heights: the one kept, or, when the view is not there any more, the place being read, which is kept from now on.
-   * Why: Taking it anew each time would add up the parts of a pixel (or of a step, WebKit) that a scroll misses.
-   * @purity non-pure
-   */
-  keepPlace(): KeptPlace | null {
-    const kept = this._kept;
-    const isViewAtPlace = kept && kept.at === this.readScrollTop() && (kept.element.isConnected || this._elementOf(kept.block));
-    if (isViewAtPlace) return kept;
-    return this._keep(this._placeRead());
-  }
-
-  /**
-   * Spec: INV-132 (3), INV-120 (1).
-   * Summary: The method shall return the first element that starts in what is shown, looked for inside a block that began above it too, or, without one, what is at the top of what is shown.
-   * Why: A list or a details can hold many texts and diagrams, and with its own top held the text being read would move when a diagram above it in the same block changes its height.
-   * @purity semi-pure-mutable
-   */
-  _placeRead(): KeptPlace | null {
-    const block = this.captureBlockPlace();
-    if (!block) return null;
-    const top = this.shownTopEdge();
-    const first = this._blockPlace(this._placeIndex(top)) as BlockPlace;
-    const inner = first.offsetTop < top ? ScrollMemento._placeInside(first.element, top, this.shownBottomEdge()) : null;
-    const isInside = inner !== null && (inner.startsInView || block.element === first.element);
-    const { element, edge } = isInside ? inner : { element: block.element, edge: "top" as const };
-    return { element, edge, offsetTop: element.getBoundingClientRect()[edge], block: isInside ? first : block, isJump: false, at: this.readScrollTop() };
-  }
-
-  /**
-   * Summary: The method shall return the first element in the parent that starts in what is shown, or else the one at top, or the bottom of the one that ended above top, where a bare text can follow it.
-   * @purity semi-pure-mutable
-   */
-  static _placeInside(parent: Element, top: number, bottom: number): InnerPlace | null {
-    if (!parent.matches?.(CONTAINER_SELECTOR)) return null;
-    const last = ScrollMemento._childAt(parent, top);
-    let atTop: InnerPlace | null = null;
-    if (last) {
-      const rect = last.getBoundingClientRect();
-      if (rect.top >= top) return { element: last, edge: "top", startsInView: true };
-      const inner = rect.bottom > top ? ScrollMemento._placeInside(last, top, bottom) : null;
-      if (inner?.startsInView) return inner;
-      atTop = inner ?? { element: last, edge: rect.bottom > top ? "top" : "bottom", startsInView: false };
-    }
-    let next = last ? last.nextElementSibling : parent.firstElementChild;
-    const isBesideText = (element: Element) => element.classList.contains(COPY_BAR_CLASS) || !ScrollMemento._isInFlow(element);
-    while (next && isBesideText(next)) next = next.nextElementSibling;
-    if (next && next.getBoundingClientRect().top < bottom) return { element: next, edge: "top", startsInView: true };
-    return atTop;
-  }
-
-  /**
-   * Spec: INV-132 (3).
-   * Why: The acts are seen in the capture phase, before the handler of a press that jumps.
-   * @purity non-pure
-   */
-  _keep(place: KeptPlace | null): KeptPlace | null {
-    this._kept = place;
-    if (this._isLettingGo) return place;
-    this._isLettingGo = true;
-    /** @purity non-pure */
-    const letGo = () => {
-      this._kept = null;
-    };
-    for (const type of KEPT_PLACE_ENDERS) window.addEventListener(type, letGo, { capture: true, passive: true });
-    return place;
-  }
-
-  /**
-   * Spec: INV-132 (3), INV-78.
-   * Summary: The method shall bring the view back to a place, and during a full render note where it is then when the user moved it before.
-   * Why: The hold of a full render brings the view back to the place noted, which for a jump out of reach is not the one it reaches now.
-   * @param place - from keepPlace()
-   * @purity non-pure
-   */
-  returnTo(place: KeptPlace) {
-    const { element, edge, offsetTop, block } = place;
-    if (element.isConnected) this.restoreAnchor({ offsetTop: edge === "top" ? offsetTop : offsetTop - element.getBoundingClientRect().height }, element);
-    else this._restoreBlock(block);
-    place.at = this.readScrollTop();
-    if (this._watch?.place) this._notePlace(this._watch);
-  }
-
-  /** @purity non-pure */
-  _restoreBlock(block: BlockPlace) {
-    const held = this._heldOf(block);
-    if (held) this.restoreAnchor(held, held.element);
-  }
-
-  /**
-   * Spec: INV-132 (3).
-   * Summary: The method shall let go of the kept place, or, with butJump, of one that is no jump.
-   * Why: A change of the document lets go of every place, and a jump made between the change and its render is newer than the change.
-   * @purity non-pure
-   */
-  letGoOfPlace(butJump = false) {
-    if (!butJump || !this._kept?.isJump) this._kept = null;
-  }
-
-  /** @purity semi-pure-mutable */
-  _blockPlace(index: number): BlockPlace | null {
-    if (index < 0) return null;
-    const element = this.container.children[index];
-    return { element, index, count: this.container.children.length, offsetTop: element.getBoundingClientRect().top };
-  }
-
-  /**
-   * Spec: INV-120.
-   * Summary: From now until stop(), the method shall bring the view back to the user's last place, or else to kept, at once and each time a block changes its height, before that frame is shown.
-   * Why: A ResizeObserver is told after the layout and before the paint of a frame, so no frame shows the view elsewhere.
-   * @param kept - from captureBlockPlace() before the blocks were drawn again, or null to keep only the user's place
-   * @returns follow: the blocks were replaced since; stop: let go, with the view at the place
-   * @purity non-pure
-   */
-  holdPlace(kept: BlockPlace | null): PlaceHold {
-    this._kept = null; // Why: The blocks it counts are being drawn again.
-    const watch = this._watch;
-    let isHeld = true;
-    /** @purity non-pure */
-    const restore = () => {
-      const place = watch?.block ?? kept;
-      const held = place && this._heldOf(place);
-      if (!held) return;
-      this.restoreAnchor(held, held.element);
-      if (isHeld && this._addRoomBelow(held.element, held.offsetTop)) this.restoreAnchor(held, held.element);
-    };
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(restore) : null;
-    /** @purity non-pure */
-    const follow = () => {
-      observer?.disconnect();
-      // Why: Without an observer the children are not read, because a read of them makes jsdom slow down each removal after it (AT-PERF-12).
-      if (observer) for (const child of this.container.children) observer.observe(child);
-      restore();
-    };
-    follow();
-    return {
-      follow,
-      /** @purity non-pure */
-      stop: () => {
-        if (!isHeld) return;
-        isHeld = false;
-        observer?.disconnect();
-        this.container.style.paddingBottom = "";
-        restore();
-      },
-    };
-  }
-
-  /**
-   * Spec: INV-120 (5).
-   * Summary: When the element is still below the top it must have, the method shall make the container that much longer at its end and return true.
-   * Why: While the diagrams are short source texts, the document can end too early for the view to reach the place.
-   * Why: A miss within the search span is the rounding of a scroll (see _scrollDocumentNear), not the end of the document.
-   * @purity non-pure
-   */
-  _addRoomBelow(element: Element, offsetTop: number): boolean {
-    const missing = element.getBoundingClientRect().top - offsetTop;
-    if (missing <= ScrollMemento._scrollSearchSpanPx()) return false;
-    const padding = parseFloat(window.getComputedStyle(this.container).paddingBottom) || 0;
-    this.container.style.paddingBottom = `${padding + missing}px`;
-    return true;
-  }
-
-  /**
-   * Summary: The method shall return the element of the place, or, when the block was drawn again, the one that has its number now (kept on the place), or null when the number of blocks changed.
-   * @purity non-pure
-   */
-  _elementOf(place: BlockPlace): Element | null {
-    const children = this.container.children;
-    if (!place.element.isConnected) {
-      if (children.length !== place.count) return null;
-      place.element = children[place.index];
-    }
-    return place.element;
-  }
-
-  /**
-   * Spec: INV-78.
-   * @purity semi-pure-mutable
-   */
-  _isMove(e: Event): boolean {
-    if (e.type === "keydown") {
-      const { key } = e as KeyboardEvent;
-      const pressed = e.target as Element | null;
-      return MOVE_KEYS.has(key) && !isTypingTarget(pressed) && !usesMoveKey(pressed, key);
-    }
-    if (e.type === "pointerdown") return this.isScrollbarPress(e as PointerEvent);
-    return true;
-  }
-
-  /**
    * Spec: INV-30, INV-78.
    * @purity semi-pure-mutable
    */
@@ -482,45 +137,6 @@ export default class ScrollMemento implements ScrollPort {
     const el = e.target as HTMLElement;
     if (el !== this.container && el !== document.documentElement) return false;
     return (el.clientWidth > 0 && e.offsetX > el.clientWidth) || (el.clientHeight > 0 && e.offsetY > el.clientHeight);
-  }
-
-  /**
-   * Spec: INV-46.
-   * Summary: From now on, each jump shall tell the listener the target after the view moved, and the top its block is wanted at (undefined outside the blocks).
-   * @purity non-pure
-   */
-  setJumpListener(listener: (target: Element | Range, blockTop?: number) => void) {
-    this._onJump = listener;
-  }
-
-  /**
-   * Spec: INV-77 (3), INV-80 (4), INV-113 (5), INV-126 (3), INV-78, INV-46, INV-132 (3).
-   * Summary: The method shall put the target's top offsetPx below the top of what is shown, and during a full render make that the place where the view goes back to.
-   * Why: Every jump the user asks for comes here, and the press may have committed an open block, whose partial render puts that block back where it was once the page is stable, so the listener gives that render the new place.
-   * Why: Near the end of a document the target can be out of reach until a diagram below it is drawn, so its block is kept with the top it is wanted at.
-   * @purity non-pure
-   */
-  scrollTargetTo(target: Element | Range, offsetPx: number) {
-    const offsetTop = this.shownTopEdge() + offsetPx;
-    this.restoreAnchor({ offsetTop }, target);
-    const kept = this._keep(this._placeOfTarget(target, offsetTop));
-    if (this._watch) this._notePlace(this._watch);
-    this._onJump?.(target, kept?.block.offsetTop);
-  }
-
-  /**
-   * Why: A Range shrinks to nothing when its text is drawn again, so the element around the text stands for it, and the block for that element.
-   * @purity semi-pure-mutable
-   */
-  _placeOfTarget(target: Element | Range, offsetTop: number): KeptPlace | null {
-    const element = target instanceof Range ? target.startContainer.parentElement : target;
-    let node: Node | null | undefined = element;
-    while (node && node.parentNode !== this.container) node = node.parentNode;
-    if (!element || !node) return null;
-    const block = this._blockPlace([...this.container.children].indexOf(node as Element));
-    if (!block) return null;
-    const moved = offsetTop - target.getBoundingClientRect().top;
-    return { element, edge: "top", offsetTop: element.getBoundingClientRect().top + moved, block: { ...block, offsetTop: block.offsetTop + moved }, isJump: true, at: this.readScrollTop() };
   }
 
   /**
@@ -585,17 +201,6 @@ export default class ScrollMemento implements ScrollPort {
   }
 
   /**
-   * Spec: INV-78.
-   * Summary: The method shall bring the view back to the place captureReadingAnchor saw, by the block with the same number when its element was drawn again, and leave it without one or when it is no longer shown.
-   * @purity non-pure
-   */
-  restoreReadingAnchor(saved: ReadingPlace | null) {
-    if (saved?.block && !saved.element.isConnected) return this._restoreBlock(saved.block);
-    if (this.movedBy(saved) === 0) return;
-    this.restoreAnchor((saved as ReadingPlace).anchor, (saved as ReadingPlace).element);
-  }
-
-  /**
    * Summary: The method shall return the left of the container's scroll bar, or, when the document scrolls, the left of the page's.
    * @purity semi-pure-mutable
    */
@@ -621,6 +226,116 @@ export default class ScrollMemento implements ScrollPort {
     if (!this.isDocumentScrollUsed) return this.container.getBoundingClientRect().top + this.container.clientHeight;
     const viewport = window.visualViewport;
     return viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+  }
+
+  /**
+   * Spec: INV-120 (1).
+   * Summary: The method shall add to a block that began above what is shown the element read inside it.
+   * Why: A list or a details can be longer than the view, and with its own top held the text being read would move when a diagram above it in the same block gets another height.
+   * @purity semi-pure-mutable
+   */
+  _withInner(place: BlockPlace | null): BlockPlace | null {
+    const top = this.shownTopEdge();
+    if (!place || place.offsetTop >= top) return place;
+    const inner = ScrollMemento._placeInside(place.element, top, this.shownBottomEdge());
+    const path = inner && ScrollMemento._pathTo(place.element, inner.element);
+    return path ? { ...place, inner: { path, edge: inner.edge, offsetTop: inner.element.getBoundingClientRect()[inner.edge] } } : place;
+  }
+
+  /**
+   * Why: The copy buttons come and go with the diagrams, so they are not counted.
+   * @purity semi-pure-mutable
+   */
+  static _partsOf(parent: Element): Element[] {
+    return [...parent.children].filter((child) => !child.classList.contains(COPY_BAR_CLASS));
+  }
+
+  /**
+   * @returns the numbers of the elements from the block down to element, or null when one of them is not counted
+   * @purity semi-pure-mutable
+   */
+  static _pathTo(block: Element, element: Element): number[] | null {
+    const path: number[] = [];
+    for (let at = element; at !== block; at = at.parentElement as Element) {
+      if (!at.parentElement) return null;
+      path.unshift(ScrollMemento._partsOf(at.parentElement).indexOf(at));
+    }
+    return path.includes(-1) ? null : path;
+  }
+
+  /**
+   * Spec: INV-132 (3), INV-120 (1).
+   * Summary: The method shall return the first element that starts in what is shown, looked for inside a block that began above it too, or, without one, what is at the top of what is shown.
+   * Why: A list or a details can hold many texts and diagrams, and with its own top held the text being read would move when a diagram above it in the same block changes its height.
+   * @purity semi-pure-mutable
+   */
+  _placeRead(): KeptPlace | null {
+    const block = this.captureBlockPlace();
+    if (!block) return null;
+    const top = this.shownTopEdge();
+    const first = this._blockPlace(this._placeIndex(top)) as BlockPlace;
+    const inner = first.offsetTop < top ? ScrollMemento._placeInside(first.element, top, this.shownBottomEdge()) : null;
+    const isInside = inner !== null && (inner.startsInView || block.element === first.element);
+    const { element, edge } = isInside ? inner : { element: block.element, edge: "top" as const };
+    return { element, edge, offsetTop: element.getBoundingClientRect()[edge], block: isInside ? first : block, isJump: false, at: this.readScrollTop() };
+  }
+
+  /**
+   * Summary: The method shall return the first element in the parent that starts in what is shown, or else the one at top, or the bottom of the one that ended above top, where a bare text can follow it.
+   * @purity semi-pure-mutable
+   */
+  static _placeInside(parent: Element, top: number, bottom: number): InnerPlace | null {
+    if (!parent.matches?.(CONTAINER_SELECTOR)) return null;
+    const last = ScrollMemento._childAt(parent, top);
+    let atTop: InnerPlace | null = null;
+    if (last) {
+      const rect = last.getBoundingClientRect();
+      if (rect.top >= top) return { element: last, edge: "top", startsInView: true };
+      const inner = rect.bottom > top ? ScrollMemento._placeInside(last, top, bottom) : null;
+      if (inner?.startsInView) return inner;
+      atTop = inner ?? { element: last, edge: rect.bottom > top ? "top" : "bottom", startsInView: false };
+    }
+    let next = last ? last.nextElementSibling : parent.firstElementChild;
+    const isBesideText = (element: Element) => element.classList.contains(COPY_BAR_CLASS) || !ScrollMemento._isInFlow(element);
+    while (next && isBesideText(next)) next = next.nextElementSibling;
+    if (next && next.getBoundingClientRect().top < bottom) return { element: next, edge: "top", startsInView: true };
+    return atTop;
+  }
+
+  /** @purity semi-pure-mutable */
+  _blockPlace(index: number): BlockPlace | null {
+    if (index < 0) return null;
+    const element = this.container.children[index];
+    return { element, index, count: this.container.children.length, offsetTop: element.getBoundingClientRect().top };
+  }
+
+  /**
+   * Spec: INV-78.
+   * @purity semi-pure-mutable
+   */
+  _isMove(e: Event): boolean {
+    if (e.type === "keydown") {
+      const { key } = e as KeyboardEvent;
+      const pressed = e.target as Element | null;
+      return MOVE_KEYS.has(key) && !isTypingTarget(pressed) && !usesMoveKey(pressed, key);
+    }
+    if (e.type === "pointerdown") return this.isScrollbarPress(e as PointerEvent);
+    return true;
+  }
+
+  /**
+   * Why: A Range shrinks to nothing when its text is drawn again, so the element around the text stands for it, and the block for that element.
+   * @purity semi-pure-mutable
+   */
+  _placeOfTarget(target: Element | Range, offsetTop: number): KeptPlace | null {
+    const element = target instanceof Range ? target.startContainer.parentElement : target;
+    let node: Node | null | undefined = element;
+    while (node && node.parentNode !== this.container) node = node.parentNode;
+    if (!element || !node) return null;
+    const block = this._blockPlace([...this.container.children].indexOf(node as Element));
+    if (!block) return null;
+    const moved = offsetTop - target.getBoundingClientRect().top;
+    return { element, edge: "top", offsetTop: element.getBoundingClientRect().top + moved, block: { ...block, offsetTop: block.offsetTop + moved }, isJump: true, at: this.readScrollTop() };
   }
 
   /**
@@ -683,6 +398,228 @@ export default class ScrollMemento implements ScrollPort {
   }
 
   /**
+   * Summary: The method shall return one screen pixel (1 / the zoom) rounded up, and one more for the whole number scrollY reads, within the bounds.
+   * Why: One screen pixel is the step of WebKit on a zoomed-out page as measured in the e2e emulation, whatever the device pixel ratio, which there already holds the zoom.
+   * @purity semi-pure-mutable
+   */
+  static _scrollSearchSpanPx(): number {
+    const scale = window.visualViewport?.scale || 1;
+    return Math.min(SCROLL_SEARCH_MAX_PX, Math.max(SCROLL_SEARCH_MIN_PX, Math.ceil(1 / scale) + 1));
+  }
+
+  // Section: non-pure
+
+  /**
+   * Summary: When the document scrolls, the method shall try the requests from pos up to the search span past it until scrollY reads pos, and keep the nearest.
+   * Why: A request can land a step below pos (see _scrollDocumentNear), and where it lands depends on the request alone, so going back to the nearest one lands where it did.
+   * @purity non-pure
+   */
+  restore(pos: number) {
+    if (!this.isDocumentScrollUsed) {
+      this.container.scrollTop = pos;
+      return;
+    }
+    window.scrollTo(0, pos);
+    const span = ScrollMemento._scrollSearchSpanPx();
+    let best = pos;
+    let bestMiss = Math.abs(window.scrollY - pos);
+    let last = pos;
+    for (const k of indexRange(1, span + 1)) {
+      if (window.scrollY >= pos) break;
+      last = pos + k;
+      window.scrollTo(0, last);
+      const miss = Math.abs(window.scrollY - pos);
+      if (miss < bestMiss) {
+        best = last;
+        bestMiss = miss;
+      }
+    }
+    if (last !== best) window.scrollTo(0, best);
+  }
+
+  /**
+   * Spec: INV-40.
+   * Summary: From now until stop(), last() shall give the position after the view's last scroll, without laying out the page.
+   * @purity non-pure
+   */
+  noteScrolls(): { last: () => number; stop: () => void } {
+    let last = this.readScrollTop();
+    /** @purity non-pure */
+    const onScroll = (e: Event) => {
+      if (e.target === this.container || e.target === document) last = this.readScrollTop();
+    };
+    window.addEventListener("scroll", onScroll, true);
+    return {
+      last: () => last,
+      /** @purity non-pure */
+      stop: () => window.removeEventListener("scroll", onScroll, true),
+    };
+  }
+
+  /**
+   * Spec: INV-78.
+   * Summary: place() shall be the last place noted, or null when the user has not moved the view.
+   * Why: The acts are seen in the capture phase, before any handler can stop them.
+   * @purity non-pure
+   */
+  watchUserMoves(): { place: () => ReadingPlace | null; stop: () => void } {
+    const watch: ScrollWatch = { isMoving: false, top: 0, place: null, block: null };
+    /** @purity non-pure */
+    const onAct = (e: Event) => {
+      if (watch.isMoving || !this._isMove(e)) return;
+      watch.isMoving = true;
+      watch.top = this.readScrollTop();
+    };
+    /** @purity non-pure */
+    const onScroll = (e: Event) => {
+      const isScrollOfView = e.target === this.container || e.target === document;
+      if (watch.isMoving && isScrollOfView) this._notePlace(watch);
+    };
+    // Spec: INV-120 (3).
+    // Why: The editor moves the view by itself to follow the caret, and its height changes as the user types, so from its opening the place is where the view is.
+    /** @purity non-pure */
+    const onFocus = (e: Event) => {
+      if (!isTypingTarget(e.target as Element | null) || !this.container.contains(e.target as Node)) return;
+      watch.isMoving = true;
+      this._notePlace(watch);
+    };
+    for (const type of USER_ACTS) window.addEventListener(type, onAct, true);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("focusin", onFocus, true);
+    this._watch = watch;
+    return {
+      // Why: The scroll event comes a frame after the view moved, and the place asked for in between would be the one before the move.
+      /** @purity non-pure */
+      place: () => {
+        if (watch.isMoving && this.readScrollTop() !== watch.top) this._notePlace(watch);
+        return watch.place;
+      },
+      /** @purity non-pure */
+      stop: () => {
+        for (const type of USER_ACTS) window.removeEventListener(type, onAct, true);
+        window.removeEventListener("scroll", onScroll, true);
+        window.removeEventListener("focusin", onFocus, true);
+        if (this._watch === watch) this._watch = null;
+      },
+    };
+  }
+
+  /**
+   * Spec: INV-132 (3).
+   * Summary: The method shall return the place to bring the view back to after a change of heights: the one kept, or, when the view is not there any more, the place being read, which is kept from now on.
+   * Why: Taking it anew each time would add up the parts of a pixel (or of a step, WebKit) that a scroll misses.
+   * @purity non-pure
+   */
+  keepPlace(): KeptPlace | null {
+    const kept = this._kept;
+    const isViewAtPlace = kept && kept.at === this.readScrollTop() && (kept.element.isConnected || this._elementOf(kept.block));
+    if (isViewAtPlace) return kept;
+    return this._keep(this._placeRead());
+  }
+
+  /**
+   * Spec: INV-132 (3), INV-78.
+   * Summary: The method shall bring the view back to a place, and during a full render note where it is then when the user moved it before.
+   * Why: The hold of a full render brings the view back to the place noted, which for a jump out of reach is not the one it reaches now.
+   * @param place - from keepPlace()
+   * @purity non-pure
+   */
+  returnTo(place: KeptPlace) {
+    const { element, edge, offsetTop, block } = place;
+    if (element.isConnected) this.restoreAnchor({ offsetTop: edge === "top" ? offsetTop : offsetTop - element.getBoundingClientRect().height }, element);
+    else this._restoreBlock(block);
+    place.at = this.readScrollTop();
+    if (this._watch?.place) this._notePlace(this._watch);
+  }
+
+  /**
+   * Spec: INV-132 (3).
+   * Summary: The method shall let go of the kept place, or, with butJump, of one that is no jump.
+   * Why: A change of the document lets go of every place, and a jump made between the change and its render is newer than the change.
+   * @purity non-pure
+   */
+  letGoOfPlace(butJump = false) {
+    if (!butJump || !this._kept?.isJump) this._kept = null;
+  }
+
+  /**
+   * Spec: INV-120.
+   * Summary: From now until stop(), the method shall bring the view back to the user's last place, or else to kept, at once and each time a block changes its height, before that frame is shown.
+   * Why: A ResizeObserver is told after the layout and before the paint of a frame, so no frame shows the view elsewhere.
+   * @param kept - from captureBlockPlace() before the blocks were drawn again, or null to keep only the user's place
+   * @returns follow: the blocks were replaced since; stop: let go, with the view at the place
+   * @purity non-pure
+   */
+  holdPlace(kept: BlockPlace | null): PlaceHold {
+    this._kept = null; // Why: The blocks it counts are being drawn again.
+    const watch = this._watch;
+    let isHeld = true;
+    /** @purity non-pure */
+    const restore = () => {
+      const place = watch?.block ?? kept;
+      const held = place && this._heldOf(place);
+      if (!held) return;
+      this.restoreAnchor(held, held.element);
+      if (isHeld && this._addRoomBelow(held.element, held.offsetTop)) this.restoreAnchor(held, held.element);
+    };
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(restore) : null;
+    /** @purity non-pure */
+    const follow = () => {
+      observer?.disconnect();
+      // Why: Without an observer the children are not read, because a read of them makes jsdom slow down each removal after it (AT-PERF-12).
+      if (observer) for (const child of this.container.children) observer.observe(child);
+      restore();
+    };
+    follow();
+    return {
+      follow,
+      /** @purity non-pure */
+      stop: () => {
+        if (!isHeld) return;
+        isHeld = false;
+        observer?.disconnect();
+        this.container.style.paddingBottom = "";
+        restore();
+      },
+    };
+  }
+
+  /**
+   * Spec: INV-46.
+   * Summary: From now on, each jump shall tell the listener the target after the view moved, and the top its block is wanted at (undefined outside the blocks).
+   * @purity non-pure
+   */
+  setJumpListener(listener: (target: Element | Range, blockTop?: number) => void) {
+    this._onJump = listener;
+  }
+
+  /**
+   * Spec: INV-77 (3), INV-80 (4), INV-113 (5), INV-126 (3), INV-78, INV-46, INV-132 (3).
+   * Summary: The method shall put the target's top offsetPx below the top of what is shown, and during a full render make that the place where the view goes back to.
+   * Why: Every jump the user asks for comes here, and the press may have committed an open block, whose partial render puts that block back where it was once the page is stable, so the listener gives that render the new place.
+   * Why: Near the end of a document the target can be out of reach until a diagram below it is drawn, so its block is kept with the top it is wanted at.
+   * @purity non-pure
+   */
+  scrollTargetTo(target: Element | Range, offsetPx: number) {
+    const offsetTop = this.shownTopEdge() + offsetPx;
+    this.restoreAnchor({ offsetTop }, target);
+    const kept = this._keep(this._placeOfTarget(target, offsetTop));
+    if (this._watch) this._notePlace(this._watch);
+    this._onJump?.(target, kept?.block.offsetTop);
+  }
+
+  /**
+   * Spec: INV-78.
+   * Summary: The method shall bring the view back to the place captureReadingAnchor saw, by the block with the same number when its element was drawn again, and leave it without one or when it is no longer shown.
+   * @purity non-pure
+   */
+  restoreReadingAnchor(saved: ReadingPlace | null) {
+    if (saved?.block && !saved.element.isConnected) return this._restoreBlock(saved.block);
+    if (this.movedBy(saved) === 0) return;
+    this.restoreAnchor((saved as ReadingPlace).anchor, (saved as ReadingPlace).element);
+  }
+
+  /**
    * Spec: INV-52.
    * Summary: The method shall move nothing when the element is in view, else bring its nearer edge to that edge of what is shown (its top, when it is taller), not smooth.
    * @purity non-pure
@@ -721,6 +658,83 @@ export default class ScrollMemento implements ScrollPort {
   }
 
   /**
+   * Spec: INV-78, INV-120 (3).
+   * @purity non-pure
+   */
+  _notePlace(watch: ScrollWatch) {
+    watch.top = this.readScrollTop();
+    watch.place = this.captureReadingAnchor();
+    watch.block = this._withInner(this._blockPlace(this._placeIndex(this.shownTopEdge())));
+  }
+
+  /**
+   * Spec: INV-120, INV-78.
+   * Summary: The method shall return the element that stands for the place now, with the top it is wanted at: the part of the block that has the same numbers, or the block itself, or null when the block is gone.
+   * @purity non-pure
+   */
+  _heldOf(place: BlockPlace): { element: Element; offsetTop: number } | null {
+    const block = this._elementOf(place);
+    if (!block) return null;
+    const { inner } = place;
+    let part: Element | undefined = inner && block;
+    for (const number of inner?.path ?? []) part = part && ScrollMemento._partsOf(part)[number];
+    if (!inner || !part?.getClientRects().length) return { element: block, offsetTop: place.offsetTop };
+    const { edge, offsetTop } = inner;
+    return { element: part, offsetTop: edge === "top" ? offsetTop : offsetTop - part.getBoundingClientRect().height };
+  }
+
+  /**
+   * Spec: INV-132 (3).
+   * Why: The acts are seen in the capture phase, before the handler of a press that jumps.
+   * @purity non-pure
+   */
+  _keep(place: KeptPlace | null): KeptPlace | null {
+    this._kept = place;
+    if (this._isLettingGo) return place;
+    this._isLettingGo = true;
+    /** @purity non-pure */
+    const letGo = () => {
+      this._kept = null;
+    };
+    for (const type of KEPT_PLACE_ENDERS) window.addEventListener(type, letGo, { capture: true, passive: true });
+    return place;
+  }
+
+  /** @purity non-pure */
+  _restoreBlock(block: BlockPlace) {
+    const held = this._heldOf(block);
+    if (held) this.restoreAnchor(held, held.element);
+  }
+
+  /**
+   * Spec: INV-120 (5).
+   * Summary: When the element is still below the top it must have, the method shall make the container that much longer at its end and return true.
+   * Why: While the diagrams are short source texts, the document can end too early for the view to reach the place.
+   * Why: A miss within the search span is the rounding of a scroll (see _scrollDocumentNear), not the end of the document.
+   * @purity non-pure
+   */
+  _addRoomBelow(element: Element, offsetTop: number): boolean {
+    const missing = element.getBoundingClientRect().top - offsetTop;
+    if (missing <= ScrollMemento._scrollSearchSpanPx()) return false;
+    const padding = parseFloat(window.getComputedStyle(this.container).paddingBottom) || 0;
+    this.container.style.paddingBottom = `${padding + missing}px`;
+    return true;
+  }
+
+  /**
+   * Summary: The method shall return the element of the place, or, when the block was drawn again, the one that has its number now (kept on the place), or null when the number of blocks changed.
+   * @purity non-pure
+   */
+  _elementOf(place: BlockPlace): Element | null {
+    const children = this.container.children;
+    if (!place.element.isConnected) {
+      if (children.length !== place.count) return null;
+      place.element = children[place.index];
+    }
+    return place.element;
+  }
+
+  /**
    * Summary: The method shall try the requests from request up to the search span past it (toward the aim), and keep the one that lands nearest.
    * Why: WebKit on a zoomed-out page (no viewport meta) scrolls by steps (measured in the e2e emulation: one screen pixel, 1 / the zoom, about 2.5 CSS px, whatever the device pixel ratio), rounding down, and reads scrollY as a whole number, so one request lands below the aim, and corrections that follow one another (in and out of edit mode, again and again) would add up.
    * Why: The nearest request is within half a step of the aim (nearer cannot be scrolled to), and back on the same step when the layout comes back, so nothing adds up.
@@ -753,16 +767,6 @@ export default class ScrollMemento implements ScrollPort {
       if (miss * toward < 0) break; // Why: The loop stops here, because the request is past the aim.
     }
     if (last !== best) window.scrollTo(0, best);
-  }
-
-  /**
-   * Summary: The method shall return one screen pixel (1 / the zoom) rounded up, and one more for the whole number scrollY reads, within the bounds.
-   * Why: One screen pixel is the step of WebKit on a zoomed-out page as measured in the e2e emulation, whatever the device pixel ratio, which there already holds the zoom.
-   * @purity semi-pure-mutable
-   */
-  static _scrollSearchSpanPx(): number {
-    const scale = window.visualViewport?.scale || 1;
-    return Math.min(SCROLL_SEARCH_MAX_PX, Math.max(SCROLL_SEARCH_MIN_PX, Math.ceil(1 / scale) + 1));
   }
 
   /**

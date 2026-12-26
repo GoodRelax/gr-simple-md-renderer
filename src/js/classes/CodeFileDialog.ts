@@ -95,6 +95,15 @@ export default class CodeFileDialog {
     this._wireSave();
   }
 
+  // Section: semi-pure-immutable: private
+
+  /** @purity semi-pure-immutable */
+  _encodingName(encoding: string): string {
+    return (this._messages.encodingNames as Record<string, string>)[encoding] ?? encoding;
+  }
+
+  // Section: non-pure
+
   /**
    * Spec: INV-89.
    * Summary: The method shall show the encoding part only when the bytes are not valid UTF-8, and the three line ending buttons only when the endings are mixed (else one Open button).
@@ -155,7 +164,7 @@ export default class CodeFileDialog {
     return this._askSave(question, null, this._messages.saveInUtf8).then((answer) => answer === "utf-8");
   }
 
-  // Section: private
+  // Section: non-pure: private
 
   /** @purity non-pure */
   _askSave(question: string, original: string | null, utf8: string): Promise<"original" | "utf-8" | null> {
@@ -172,11 +181,6 @@ export default class CodeFileDialog {
     ModalController.show(s.modal);
     (original === null ? s.utf8 : s.original).focus();
     return asked;
-  }
-
-  /** @purity semi-pure-immutable */
-  _encodingName(encoding: string): string {
-    return (this._messages.encodingNames as Record<string, string>)[encoding] ?? encoding;
   }
 
   /**

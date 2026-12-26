@@ -11,6 +11,12 @@ export const FILE_SYSTEM_HANDLE_SUPPORTED =
   typeof DataTransferItem.prototype.getAsFileSystemHandle === "function";
 
 /**
+ * Spec: INV-104, SC-29.
+ * Summary: The PowerShell launcher shall put its file in a copy of the page under this id, in place of the launch slot.
+ */
+export const LAUNCH_BLOCK_ID = `${APP_ID_PREFIX}launch-file`;
+
+/**
  * Summary: The function shall leave a paste into a text field other than the top editor to that field.
  * @purity semi-pure-immutable
  * @param editor - the top editor
@@ -33,28 +39,6 @@ export function isTextDragOverField(e: DragEvent): boolean {
   const isWritable = isTextField && !field.readOnly && !field.disabled;
   return !hasFile && isWritable;
 }
-
-/**
- * Spec: CON-01.
- * Why: The handle is asked for at once, inside the drop, and a handle that cannot be had is caught here, so
- * that the awaits before it is used leave no rejection unhandled.
- * @purity non-pure
- * @param supported - FILE_SYSTEM_HANDLE_SUPPORTED
- */
-export function requestDroppedHandle(
-  item: DataTransferItem | null,
-  supported: boolean,
-): Promise<FileSystemHandle | null> | null {
-  return supported && typeof item?.getAsFileSystemHandle === "function"
-    ? Promise.resolve(item.getAsFileSystemHandle()).catch(() => null)
-    : null;
-}
-
-/**
- * Spec: INV-104, SC-29.
- * Summary: The PowerShell launcher shall put its file in a copy of the page under this id, in place of the launch slot.
- */
-export const LAUNCH_BLOCK_ID = `${APP_ID_PREFIX}launch-file`;
 
 /**
  * Spec: INV-104 (4).
@@ -99,4 +83,22 @@ export function readGrsmdUrl(block: Element): string | null {
   } catch {
     return null;
   }
+}
+
+// Section: non-pure
+
+/**
+ * Spec: CON-01.
+ * Why: The handle is asked for at once, inside the drop, and a handle that cannot be had is caught here, so
+ * that the awaits before it is used leave no rejection unhandled.
+ * @purity non-pure
+ * @param supported - FILE_SYSTEM_HANDLE_SUPPORTED
+ */
+export function requestDroppedHandle(
+  item: DataTransferItem | null,
+  supported: boolean,
+): Promise<FileSystemHandle | null> | null {
+  return supported && typeof item?.getAsFileSystemHandle === "function"
+    ? Promise.resolve(item.getAsFileSystemHandle()).catch(() => null)
+    : null;
 }

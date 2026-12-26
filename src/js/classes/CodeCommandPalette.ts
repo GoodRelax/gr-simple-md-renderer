@@ -57,10 +57,14 @@ export default class CodeCommandPalette {
     this.box.addEventListener("keydown", (e) => this._handleKeyDown(e));
   }
 
+  // Section: semi-pure-immutable
+
   /** @purity semi-pure-immutable */
   isShown() {
     return !this.box.hidden;
   }
+
+  // Section: non-pure
 
   /**
    * Summary: Outside the code view of a JSON file, the method shall turn the button off and close the box.
@@ -109,7 +113,7 @@ export default class CodeCommandPalette {
     if (canReturnFocus) back.focus({ preventScroll: true });
   }
 
-  // Section: internals
+  // Section: non-pure: internals
 
   /** @purity non-pure */
   _handleClick(e: MouseEvent) {

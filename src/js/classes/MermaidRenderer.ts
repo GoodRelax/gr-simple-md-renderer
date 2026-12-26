@@ -33,6 +33,36 @@ export default class MermaidRenderer implements MermaidDrawingPort {
     this._isLibraryMissing = false;
   }
 
+  // Section: semi-pure-mutable
+
+  /**
+   * Spec: 11-g.
+   * Summary: The method shall count no user-written .mermaid-loading as a loading box made here.
+   * @purity semi-pure-mutable
+   */
+  hasLoadingBoxes(): boolean {
+    return [...this.preview.querySelectorAll(".mermaid-loading")].some((box) => this._loading.has(box));
+  }
+
+  /**
+   * Spec: INV-120 (4).
+   * Summary: The method shall return the heights of the diagrams on screen, in their order, for render() to keep.
+   * @purity semi-pure-mutable
+   */
+  diagramHeights(): number[] {
+    return Array.from(this.preview.querySelectorAll(".mermaid"), (box) => box.getBoundingClientRect().height);
+  }
+
+  /**
+   * Summary: The method shall return the boxes made here that still wait, in their order.
+   * @purity semi-pure-mutable
+   */
+  _waitingIn(element: Element): HTMLElement[] {
+    return ([...element.querySelectorAll(".mermaid-loading")] as HTMLElement[]).filter((box) => this._loading.has(box));
+  }
+
+  // Section: non-pure
+
   /** @purity non-pure */
   useLibrary(name: string, library: DiagramDrawer) {
     if (name === "mermaid") this.mermaid = library;
@@ -50,15 +80,6 @@ export default class MermaidRenderer implements MermaidDrawingPort {
   }
 
   /**
-   * Spec: 11-g.
-   * Summary: The method shall count no user-written .mermaid-loading as a loading box made here.
-   * @purity semi-pure-mutable
-   */
-  hasLoadingBoxes(): boolean {
-    return [...this.preview.querySelectorAll(".mermaid-loading")].some((box) => this._loading.has(box));
-  }
-
-  /**
    * Spec: INV-81 (3), INV-132 (1).
    * Summary: When mermaid has run, the method shall draw the diagrams on screen.
    * @purity non-pure
@@ -73,15 +94,6 @@ export default class MermaidRenderer implements MermaidDrawingPort {
    */
   showLoadFailed() {
     for (const box of this._waitingIn(this.preview)) this._letGo(box, `${CONFIG.messages.diagram.loadFailed}\n\n${this._loading.get(box)}`);
-  }
-
-  /**
-   * Spec: INV-120 (4).
-   * Summary: The method shall return the heights of the diagrams on screen, in their order, for render() to keep.
-   * @purity semi-pure-mutable
-   */
-  diagramHeights(): number[] {
-    return Array.from(this.preview.querySelectorAll(".mermaid"), (box) => box.getBoundingClientRect().height);
   }
 
   /**
@@ -180,6 +192,17 @@ export default class MermaidRenderer implements MermaidDrawingPort {
     return () => {
       for (const swapBack of swaps) swapBack();
     };
+  }
+
+  /** @purity non-pure */
+  convertCodeBlockToContainer(block: HTMLElement): HTMLElement {
+    const container = document.createElement("div");
+    container.className = "mermaid";
+    container.textContent = block.textContent;
+    container.title = CONFIG.messages.diagram.tooltip;
+
+    replaceCodeBlock(block, container);
+    return container;
   }
 
   /**
@@ -307,14 +330,6 @@ export default class MermaidRenderer implements MermaidDrawingPort {
   }
 
   /**
-   * Summary: The method shall return the boxes made here that still wait, in their order.
-   * @purity semi-pure-mutable
-   */
-  _waitingIn(element: Element): HTMLElement[] {
-    return ([...element.querySelectorAll(".mermaid-loading")] as HTMLElement[]).filter((box) => this._loading.has(box));
-  }
-
-  /**
    * Why: The heights are kept for a reload of a changed document (INV-132 (2)), so the diagrams of another document are let go.
    * @purity non-pure
    */
@@ -343,16 +358,5 @@ export default class MermaidRenderer implements MermaidDrawingPort {
   _wait(box: HTMLElement, source: string) {
     this._loading.set(box, source);
     this.nearView?.watch(box);
-  }
-
-  /** @purity non-pure */
-  convertCodeBlockToContainer(block: HTMLElement): HTMLElement {
-    const container = document.createElement("div");
-    container.className = "mermaid";
-    container.textContent = block.textContent;
-    container.title = CONFIG.messages.diagram.tooltip;
-
-    replaceCodeBlock(block, container);
-    return container;
   }
 }

@@ -52,6 +52,28 @@ export default class ViewModeChrome {
     this._affordance = null; // Summary: The field shall hold the text of the start screen once it was shown.
   }
 
+  // Section: semi-pure-immutable
+
+  /**
+   * Spec: INV-89.
+   * @purity semi-pure-immutable
+   */
+  _formatFileInfo(metadata: (CodeViewMeta & { encoding?: string; hasBom?: boolean; lineEndingMode?: string }) | undefined): string {
+    if (!metadata) return "";
+    const { fileName, fileSize, lineCount, updatedAtStr, encoding } = metadata;
+    const text = CONFIG.messages.fileInfo;
+    const sizeStr = text.size((fileSize / 1024).toFixed(2));
+    const linesStr = text.lines(lineCount.toLocaleString());
+    let second = text.updated(updatedAtStr);
+    if (encoding) {
+      const name = (CONFIG.messages.codeEdit.encodingNames as Record<string, string>)[encoding] ?? encoding;
+      second += `  |  ${text.encoding(name, metadata.hasBom ?? false)}  |  ${(text.lineEndings as Record<string, string>)[metadata.lineEndingMode as string]}`;
+    }
+    return `${fileName}  |  ${linesStr}  |  ${sizeStr}\n${second}`;
+  }
+
+  // Section: non-pure
+
   /**
    * @param metadata - required when mode is 'code'
    * @purity non-pure
@@ -107,23 +129,6 @@ export default class ViewModeChrome {
     this.parts.codeCommands?.setAvailable(language === "json");
   }
 
-  /**
-   * Spec: INV-91.
-   * Summary: The outline shall be of the text shown (the view's, with its folds, or the editor's), and an entry goes to its line in the editor (with the caret) or in the view.
-   * @purity non-pure
-   */
-  _codeOutline(): {
-    entries: () => ReturnType<typeof buildCodeOutline>;
-    place: (line: number) => { element: HTMLElement; offset: number } | null;
-    picked: (line: number) => void;
-  } {
-    return {
-      entries: () => buildCodeOutline(this.parts.codeEdit.shownText(), this.parts.codeEdit.language()),
-      place: (line: number) => this.parts.codeEdit.editor?.linePlace(line) ?? null,
-      picked: (line: number) => this.parts.codeEdit.editor?.moveCaretToLine(line),
-    };
-  }
-
   /** @purity non-pure */
   showKeyHint(mode: ViewMode) {
     const hint = this.elements.keyHint;
@@ -163,38 +168,6 @@ export default class ViewModeChrome {
   }
 
   /**
-   * @purity non-pure
-   */
-  _clearKeyHintDismiss() {
-    clearTimeout(this._keyHintTimer as number);
-    if (this._keyHintDismissHandler) {
-      document.removeEventListener("keydown", this._keyHintDismissHandler);
-      this.elements.preview.removeEventListener("scroll", this._keyHintDismissHandler);
-      document.removeEventListener("click", this._keyHintDismissHandler);
-      document.removeEventListener("touchmove", this._keyHintDismissHandler);
-      this._keyHintDismissHandler = null;
-    }
-  }
-
-  /**
-   * Spec: INV-89.
-   * @purity semi-pure-immutable
-   */
-  _formatFileInfo(metadata: (CodeViewMeta & { encoding?: string; hasBom?: boolean; lineEndingMode?: string }) | undefined): string {
-    if (!metadata) return "";
-    const { fileName, fileSize, lineCount, updatedAtStr, encoding } = metadata;
-    const text = CONFIG.messages.fileInfo;
-    const sizeStr = text.size((fileSize / 1024).toFixed(2));
-    const linesStr = text.lines(lineCount.toLocaleString());
-    let second = text.updated(updatedAtStr);
-    if (encoding) {
-      const name = (CONFIG.messages.codeEdit.encodingNames as Record<string, string>)[encoding] ?? encoding;
-      second += `  |  ${text.encoding(name, metadata.hasBom ?? false)}  |  ${(text.lineEndings as Record<string, string>)[metadata.lineEndingMode as string]}`;
-    }
-    return `${fileName}  |  ${linesStr}  |  ${sizeStr}\n${second}`;
-  }
-
-  /**
    * Spec: INV-89 (5).
    * Summary: The method shall show the file of the code view, with the time that the code document holds, or "unknown" when it holds none.
    * @purity non-pure
@@ -225,5 +198,36 @@ export default class ViewModeChrome {
     const pad = "\n" + " \n".repeat(50);
     el.textContent = msg + pad;
     el.style.display = "block";
+  }
+
+  /**
+   * Spec: INV-91.
+   * Summary: The outline shall be of the text shown (the view's, with its folds, or the editor's), and an entry goes to its line in the editor (with the caret) or in the view.
+   * @purity non-pure
+   */
+  _codeOutline(): {
+    entries: () => ReturnType<typeof buildCodeOutline>;
+    place: (line: number) => { element: HTMLElement; offset: number } | null;
+    picked: (line: number) => void;
+  } {
+    return {
+      entries: () => buildCodeOutline(this.parts.codeEdit.shownText(), this.parts.codeEdit.language()),
+      place: (line: number) => this.parts.codeEdit.editor?.linePlace(line) ?? null,
+      picked: (line: number) => this.parts.codeEdit.editor?.moveCaretToLine(line),
+    };
+  }
+
+  /**
+   * @purity non-pure
+   */
+  _clearKeyHintDismiss() {
+    clearTimeout(this._keyHintTimer as number);
+    if (this._keyHintDismissHandler) {
+      document.removeEventListener("keydown", this._keyHintDismissHandler);
+      this.elements.preview.removeEventListener("scroll", this._keyHintDismissHandler);
+      document.removeEventListener("click", this._keyHintDismissHandler);
+      document.removeEventListener("touchmove", this._keyHintDismissHandler);
+      this._keyHintDismissHandler = null;
+    }
   }
 }

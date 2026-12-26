@@ -16,6 +16,8 @@ export default class HljsColorizer implements CodeColorizerPort {
     this._preparedLanguages = new Set();
   }
 
+  // Section: semi-pure-mutable
+
   /** @purity semi-pure-mutable */
   isKnownLanguage(language: string): boolean {
     return Boolean(hljs.getLanguage(language));
@@ -35,32 +37,10 @@ export default class HljsColorizer implements CodeColorizerPort {
     return { html: value, isFailed: Boolean(errorRaised) };
   }
 
-  /**
-   * Spec: INV-127 (7).
-   * Why: highlight.js compiles the rules of a language when it first colors a text in it (about 5 ms, measured 2026-12-24).
-   * @purity non-pure
-   */
-  prepare(language: string, sample: string) {
-    if (this._preparedLanguages.has(language)) return;
-    this._preparedLanguages.add(language);
-    hljs.highlight(sample, { language });
-  }
-
   /** @purity semi-pure-mutable */
   hasLanguageName(block: HTMLElement): boolean {
     const classes = this._classesOf(block);
     return LANGUAGE_CLASS_RE.test(classes) || this._plainLanguageOf(classes) !== "";
-  }
-
-  /**
-   * Spec: CON-03.
-   * Why: highlightElement logs a block that holds elements (raw HTML) and then colors its text alone, so the elements go first.
-   * @purity non-pure
-   */
-  colorBlock(block: HTMLElement) {
-    if (!this._canColor(block)) return;
-    if (block.children.length > 0) block.textContent = block.textContent;
-    hljs.highlightElement(block);
   }
 
   /**
@@ -94,5 +74,29 @@ export default class HljsColorizer implements CodeColorizerPort {
    */
   _classesOf(block: HTMLElement): string {
     return `${block.className} ${(block.parentNode as Element | null)?.className ?? ""}`;
+  }
+
+  // Section: non-pure
+
+  /**
+   * Spec: INV-127 (7).
+   * Why: highlight.js compiles the rules of a language when it first colors a text in it (about 5 ms, measured 2026-12-24).
+   * @purity non-pure
+   */
+  prepare(language: string, sample: string) {
+    if (this._preparedLanguages.has(language)) return;
+    this._preparedLanguages.add(language);
+    hljs.highlight(sample, { language });
+  }
+
+  /**
+   * Spec: CON-03.
+   * Why: highlightElement logs a block that holds elements (raw HTML) and then colors its text alone, so the elements go first.
+   * @purity non-pure
+   */
+  colorBlock(block: HTMLElement) {
+    if (!this._canColor(block)) return;
+    if (block.children.length > 0) block.textContent = block.textContent;
+    hljs.highlightElement(block);
   }
 }

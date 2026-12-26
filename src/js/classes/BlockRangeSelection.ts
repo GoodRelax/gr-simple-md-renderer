@@ -77,6 +77,8 @@ function isAtEdge(wrapper: Element, container: Node, offset: number, after: bool
   return true;
 }
 
+// Section: non-pure
+
 /**
  * Spec: INV-74, INV-41, INV-34, INV-36, 11-c.
  * Why: Owner rulings D1 to D14 decided the block range.
@@ -161,7 +163,7 @@ export default class BlockRangeSelection {
     this._onBarWheel = this.host.turn.entry((e: WheelEvent) => forwardWheel(e, this.preview)); // Why: The bar is on the body, so the turn goes to the preview.
   }
 
-  // Section: Queries (semi-pure-mutable: they read the selection and the layout, and change nothing)
+  // Section: semi-pure-mutable
 
   /**
    * Summary: The method shall return the range the selection makes now, read again, or null (none, edit mode off or busy, or the focus in a text entry), and show nothing.
@@ -334,7 +336,7 @@ export default class BlockRangeSelection {
     return KINDS.find((kind) => (this._buttons as Record<string, HTMLButtonElement>)[kind].contains(node)) ?? null;
   }
 
-  // Section: Commands (non-pure)
+  // Section: non-pure
 
   /**
    * @purity non-pure

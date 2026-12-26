@@ -96,6 +96,8 @@ function rangeIn(root: Element, start: number, end: number): Range | null {
   return null;
 }
 
+// Section: non-pure
+
 /**
  * Spec: SC-27, INV-85, INV-86, INV-87, INV-88, INV-92.
  * Summary: The class shall be the editing surface of the code view: the whole file in one textarea laid over a highlighted layer, with line numbers, no wrapping and no scroll of its own (the page scrolls as in the view).
@@ -179,6 +181,24 @@ export default class CodeEditor {
     this._stopPrintEnds = null;
   }
 
+  // Section: semi-pure-immutable: internals
+
+  /**
+   * Summary: The method shall return the fold key pressed, by its place (event.code, NE-27): Ctrl+Shift+[ / ] (Mac: Cmd+Option+[ / ], without Shift); null for any other key.
+   * @purity semi-pure-immutable
+   */
+  _foldDirection(e: KeyboardEvent): "fold" | "unfold" | null {
+    const hasMacModifiers = e.metaKey && e.altKey && !e.ctrlKey && !e.shiftKey;
+    const hasOtherModifiers = e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey;
+    const isHeld = this._isApple ? hasMacModifiers : hasOtherModifiers;
+    if (!isHeld) return null;
+    if (e.code === "BracketLeft") return "fold";
+    if (e.code === "BracketRight") return "unfold";
+    return null;
+  }
+
+  // Section: semi-pure-mutable
+
   /**
    * @purity semi-pure-mutable
    * @returns true while editing
@@ -208,6 +228,159 @@ export default class CodeEditor {
   get isPlain(): boolean {
     return this.plainReason !== null;
   }
+
+  /**
+   * @purity semi-pure-mutable
+   * @returns the text being edited ("" when not editing)
+   */
+  text(): string {
+    return this._input ? this._input.value : "";
+  }
+
+  /** @purity semi-pure-mutable */
+  get input(): HTMLTextAreaElement | null {
+    return this._input;
+  }
+
+  /** @purity semi-pure-mutable */
+  canUndo(): boolean {
+    return Boolean(this._history?.canUndo());
+  }
+
+  /** @purity semi-pure-mutable */
+  canRedo(): boolean {
+    return Boolean(this._history?.canRedo());
+  }
+
+  /**
+   * Summary: The method shall return where a line is: the textarea, and how far below its top the line's top is (for ScrollMemento.scrollTargetTo).
+   * @purity semi-pure-mutable
+   * @param line - 0-based
+   */
+  linePlace(line: number): { element: HTMLElement; offset: number } | null {
+    if (!this._root) return null;
+    return { element: this._input as HTMLTextAreaElement, offset: this._metrics().top + this._readLineTops()(line) };
+  }
+
+  /** @purity semi-pure-mutable */
+  placeOf(offset: number): { element: HTMLElement; offset: number } | null {
+    if (!this._root) return null;
+    return this.linePlace(lineOfOffset((this._input as HTMLTextAreaElement).value, offset));
+  }
+
+  // Section: semi-pure-mutable: internals
+
+  /**
+   * Summary: The method shall return the text an input inserted, from the event (not from the whole text): its data, a line break, or the piece between the selection before it and the caret after it (a paste or a drop without data), and "" when not known.
+   * @purity semi-pure-mutable
+   * @param text - the text after the input
+   * @param before - the selection before the input
+   */
+  _insertedText(e: { data?: string | null; inputType?: string } | undefined, text: string, before: number[] | null): string {
+    if (!e) return "";
+    if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") return "\n";
+    if (typeof e.data === "string") return e.data;
+    const isInsertWithoutData = before && typeof e.inputType === "string" && e.inputType.startsWith("insert");
+    if (isInsertWithoutData) {
+      return text.slice(before[0], Math.max(before[0], (this._input as HTMLTextAreaElement).selectionEnd));
+    }
+    return "";
+  }
+
+  /**
+   * Summary: The method shall return whether the layer can follow an edit that leaves this text: it holds the colored text (not plain, not hidden) and the text is not over the plain limit.
+   * Why: The layer follows an edit only within the plain limit, so the comparison stays within it.
+   * @purity semi-pure-mutable
+   */
+  _canFollow(text: string): boolean {
+    return this._plainReason === null && !this._isLayerHidden && text.length <= CONFIG.codeEdit.highlightMaxChars;
+  }
+
+  /**
+   * Summary: The method shall return the blocks that hold count lines from the line first: their indexes [from, to), the line the first starts with, and their lines in all; null when the layer does not hold those lines (a block missing, or taken off the layer).
+   * @purity semi-pure-mutable
+   * @param count - at least 1
+   */
+  _blockSpan(first: number, count: number): { from: number; to: number; start: number; count: number } | null {
+    const blocks = this._blocks;
+    let lines = 0;
+    const ends = blocks.map((block) => (lines += block.count)); // Summary: The constant shall hold for each block the line after its last.
+    if (lines < first + count) return null;
+    const from = ends.findIndex((end) => end > first);
+    const to = ends.findIndex((end) => end >= first + count) + 1;
+    if (blocks.slice(from, to).some(({ el }) => !el.isConnected)) return null;
+    const start = ends[from] - blocks[from].count;
+    return { from, to, start, count: ends[to - 1] - start };
+  }
+
+  /**
+   * Spec: INV-86 (e).
+   * @purity semi-pure-mutable
+   */
+  _makeLayerLine(html: string): string {
+    return this._colors ? this._colors.makeLayerLine(html) : html;
+  }
+
+  /**
+   * Summary: The method shall return a DOM range over the layer's text from start to end, within one line (found in its block, not by walking the whole layer), or null when the layer does not hold that text.
+   * @purity semi-pure-mutable
+   */
+  _lineRange(start: number, end: number): Range | null {
+    const text = this._shown;
+    if (end > text.length) return null;
+    const span = this._blockSpan(lineOfOffset(text, start), 1);
+    if (!span) return null;
+    const blockStart = lineStartIn(text, span.start);
+    return rangeIn(this._blocks[span.from].el, start - blockStart, end - blockStart);
+  }
+
+  /**
+   * Spec: INV-86 (2), INV-130 (6).
+   * @purity semi-pure-mutable
+   */
+  _isLayerEmpty(): boolean {
+    return this._plainReason !== null && this._plainReason !== "longLine";
+  }
+
+  /**
+   * Spec: INV-80 (5), INV-91.
+   * Why: Browsers round the height of each line their own way (WebKit in 32-bit sums, other steps further down), so a line number times the line height was up to 1,700 px off at line 100,000; the gutter has the same lines at the same places, and to read there lays nothing out.
+   * @purity semi-pure-mutable
+   * @returns how far a line's top (0-based) is below the first one's; what all lines share is read once, here
+   */
+  _readLineTops(): (line: number) => number {
+    const { lineHeight } = this._metrics();
+    const gutter = this._gutter as HTMLDivElement;
+    const numbers = gutter.firstChild as Text | null;
+    const height = gutter.offsetHeight;
+    if (!numbers || height === 0) return (line) => line * lineHeight;
+    const scale = gutter.getBoundingClientRect().height / height;
+    const firstTop = charTopPx(numbers, 0);
+    return (line) => (line >= this._lineCount ? line * lineHeight : (charTopPx(numbers, lineNumberCharIndex(line)) - firstTop) / scale);
+  }
+
+  /** @purity semi-pure-mutable */
+  _metrics(): { top: number; lineHeight: number } {
+    const style = window.getComputedStyle(this._input as HTMLTextAreaElement);
+    const top = parseFloat(style.paddingTop);
+    const lineHeight = parseFloat(style.lineHeight);
+    return { top: Number.isFinite(top) ? top : 0, lineHeight: Number.isFinite(lineHeight) ? lineHeight : 0 };
+  }
+
+  /**
+   * Why: The caret goes to the first line shown at the top of the preview when editing starts, so the view does not move.
+   * @purity semi-pure-mutable
+   */
+  _firstShownLine(): number {
+    const { top, lineHeight } = this._metrics();
+    if (lineHeight <= 0) return 0;
+    const shownTop = Math.max(0, this._previewEl.getBoundingClientRect().top);
+    const below = shownTop - (this._input as HTMLTextAreaElement).getBoundingClientRect().top - top;
+    const topOf = this._readLineTops();
+    return firstInOrder(0, this._lineCount, (line) => !(topOf(line) < below));
+  }
+
+  // Section: non-pure
 
   /**
    * Why: The editor takes the place of the view's body in the preview at the same scroll place (the same line height and top), so the view does not move.
@@ -283,59 +456,6 @@ export default class CodeEditor {
   }
 
   /**
-   * Summary: The method shall end the open typing step with the selection now.
-   * @purity non-pure
-   */
-  _closeHistory() {
-    (this._history as CodeEditHistory).noteCaretMove();
-    (this._history as CodeEditHistory).shrinkClosedSteps();
-  }
-
-  /**
-   * Spec: INV-137 (7).
-   * Summary: The method shall tell the history of a move of the caret, which ends the open typing step.
-   * Why: When it throws, the step can be lost, and an Undo past it would write a text that never was.
-   * @purity non-pure
-   */
-  _noteInHistory(note: (history: CodeEditHistory) => void) {
-    if (!runEditStep("history", () => note(this._history as CodeEditHistory))) this._restartHistory(this.text());
-  }
-
-  /**
-   * Spec: INV-137 (7).
-   * Summary: The method shall make the history begin again from this text, with nothing to undo or redo.
-   * Why: After a record that failed, the parts kept in the older steps have other places in the text now, so an Undo of them would write a text that never was.
-   * @purity non-pure
-   */
-  _restartHistory(text: string) {
-    const input = this._input as HTMLTextAreaElement;
-    (this._history as CodeEditHistory).reset(text, input.selectionStart, input.selectionEnd);
-  }
-
-  /**
-   * @purity semi-pure-mutable
-   * @returns the text being edited ("" when not editing)
-   */
-  text(): string {
-    return this._input ? this._input.value : "";
-  }
-
-  /** @purity semi-pure-mutable */
-  get input(): HTMLTextAreaElement | null {
-    return this._input;
-  }
-
-  /** @purity semi-pure-mutable */
-  canUndo(): boolean {
-    return Boolean(this._history?.canUndo());
-  }
-
-  /** @purity semi-pure-mutable */
-  canRedo(): boolean {
-    return Boolean(this._history?.canRedo());
-  }
-
-  /**
    * Spec: INV-88.
    * @purity non-pure
    * @returns true when a step was undone
@@ -400,22 +520,6 @@ export default class CodeEditor {
   }
 
   /**
-   * Summary: The method shall return where a line is: the textarea, and how far below its top the line's top is (for ScrollMemento.scrollTargetTo).
-   * @purity semi-pure-mutable
-   * @param line - 0-based
-   */
-  linePlace(line: number): { element: HTMLElement; offset: number } | null {
-    if (!this._root) return null;
-    return { element: this._input as HTMLTextAreaElement, offset: this._metrics().top + this._readLineTops()(line) };
-  }
-
-  /** @purity semi-pure-mutable */
-  placeOf(offset: number): { element: HTMLElement; offset: number } | null {
-    if (!this._root) return null;
-    return this.linePlace(lineOfOffset((this._input as HTMLTextAreaElement).value, offset));
-  }
-
-  /**
    * Spec: INV-80 (5), INV-86 (2), INV-130 (6).
    * Summary: The method shall return a DOM range over the layer's text from start to end (a Find match is marked on it), or null when Find's offsets wait for the pause (edited since the layer was written whole).
    * Why: An empty layer gets that text alone, so the range of an earlier call is gone then.
@@ -426,7 +530,37 @@ export default class CodeEditor {
     return this._isLayerEmpty() ? this._putMatch(start, end) : rangeIn(this._code as HTMLElement, start, end);
   }
 
-  // Section: internals
+  /**
+   * Summary: The method shall end the open typing step with the selection now.
+   * @purity non-pure
+   */
+  _closeHistory() {
+    (this._history as CodeEditHistory).noteCaretMove();
+    (this._history as CodeEditHistory).shrinkClosedSteps();
+  }
+
+  /**
+   * Spec: INV-137 (7).
+   * Summary: The method shall tell the history of a move of the caret, which ends the open typing step.
+   * Why: When it throws, the step can be lost, and an Undo past it would write a text that never was.
+   * @purity non-pure
+   */
+  _noteInHistory(note: (history: CodeEditHistory) => void) {
+    if (!runEditStep("history", () => note(this._history as CodeEditHistory))) this._restartHistory(this.text());
+  }
+
+  /**
+   * Spec: INV-137 (7).
+   * Summary: The method shall make the history begin again from this text, with nothing to undo or redo.
+   * Why: After a record that failed, the parts kept in the older steps have other places in the text now, so an Undo of them would write a text that never was.
+   * @purity non-pure
+   */
+  _restartHistory(text: string) {
+    const input = this._input as HTMLTextAreaElement;
+    (this._history as CodeEditHistory).reset(text, input.selectionStart, input.selectionEnd);
+  }
+
+  // Section: non-pure: internals
 
   /**
    * Summary: The DOM of the editor shall be #codeEditBody > .code-edit-gutter + .code-edit-stack > (pre.code-edit-layer > code > span.code-edit-block*) + textarea.
@@ -497,23 +631,6 @@ export default class CodeEditor {
   }
 
   /**
-   * Summary: The method shall return the text an input inserted, from the event (not from the whole text): its data, a line break, or the piece between the selection before it and the caret after it (a paste or a drop without data), and "" when not known.
-   * @purity semi-pure-mutable
-   * @param text - the text after the input
-   * @param before - the selection before the input
-   */
-  _insertedText(e: { data?: string | null; inputType?: string } | undefined, text: string, before: number[] | null): string {
-    if (!e) return "";
-    if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") return "\n";
-    if (typeof e.data === "string") return e.data;
-    const isInsertWithoutData = before && typeof e.inputType === "string" && e.inputType.startsWith("insert");
-    if (isInsertWithoutData) {
-      return text.slice(before[0], Math.max(before[0], (this._input as HTMLTextAreaElement).selectionEnd));
-    }
-    return "";
-  }
-
-  /**
    * Why: The layer gives the height of the lines it holds, so lines added since it was written need room; lines removed by the editor's own edits are taken off (count < 0), while those removed by typing are not known, so the room is never less than the lines need.
    * @purity non-pure
    */
@@ -521,15 +638,6 @@ export default class CodeEditor {
     if (count === 0) return;
     this._extraLines += count;
     (this._stack as HTMLDivElement).style.setProperty("--code-extra-lines", String(Math.max(0, this._extraLines)));
-  }
-
-  /**
-   * Summary: The method shall return whether the layer can follow an edit that leaves this text: it holds the colored text (not plain, not hidden) and the text is not over the plain limit.
-   * Why: The layer follows an edit only within the plain limit, so the comparison stays within it.
-   * @purity semi-pure-mutable
-   */
-  _canFollow(text: string): boolean {
-    return this._plainReason === null && !this._isLayerHidden && text.length <= CONFIG.codeEdit.highlightMaxChars;
   }
 
   /**
@@ -691,23 +799,6 @@ export default class CodeEditor {
   }
 
   /**
-   * Summary: The method shall return the blocks that hold count lines from the line first: their indexes [from, to), the line the first starts with, and their lines in all; null when the layer does not hold those lines (a block missing, or taken off the layer).
-   * @purity semi-pure-mutable
-   * @param count - at least 1
-   */
-  _blockSpan(first: number, count: number): { from: number; to: number; start: number; count: number } | null {
-    const blocks = this._blocks;
-    let lines = 0;
-    const ends = blocks.map((block) => (lines += block.count)); // Summary: The constant shall hold for each block the line after its last.
-    if (lines < first + count) return null;
-    const from = ends.findIndex((end) => end > first);
-    const to = ends.findIndex((end) => end >= first + count) + 1;
-    if (blocks.slice(from, to).some(({ el }) => !el.isConnected)) return null;
-    const start = ends[from] - blocks[from].count;
-    return { from, to, start, count: ends[to - 1] - start };
-  }
-
-  /**
    * Spec: INV-86 (e).
    * @purity non-pure
    * @param span - _blockSpan
@@ -756,14 +847,6 @@ export default class CodeEditor {
     if (scope.isText) return this._makeLayerLine(carried + escapeHtml(line) + close);
     const html = scope.language ? this._host.highlight(line, scope.language) : this._host.highlight(line);
     return this._makeLayerLine(carried + (html ?? escapeHtml(line)) + close);
-  }
-
-  /**
-   * Spec: INV-86 (e).
-   * @purity semi-pure-mutable
-   */
-  _makeLayerLine(html: string): string {
-    return this._colors ? this._colors.makeLayerLine(html) : html;
   }
 
   /**
@@ -834,19 +917,6 @@ export default class CodeEditor {
   }
 
   /**
-   * Summary: The method shall return a DOM range over the layer's text from start to end, within one line (found in its block, not by walking the whole layer), or null when the layer does not hold that text.
-   * @purity semi-pure-mutable
-   */
-  _lineRange(start: number, end: number): Range | null {
-    const text = this._shown;
-    if (end > text.length) return null;
-    const span = this._blockSpan(lineOfOffset(text, start), 1);
-    if (!span) return null;
-    const blockStart = lineStartIn(text, span.start);
-    return rangeIn(this._blocks[span.from].el, start - blockStart, end - blockStart);
-  }
-
-  /**
    * Spec: INV-88 (3).
    * Summary: The method shall replace the browser's Undo / Redo (the Edit menu, a context menu) by this editor's own (NE-7).
    * Why: Any other input that begins a typing step, or pastes or drops, needs the selection before it (where the step begins); it is read only then, because WebKit's cost grows with the text.
@@ -906,20 +976,6 @@ export default class CodeEditor {
       e.preventDefault();
       (this._input as HTMLTextAreaElement).blur(); // Why: Esc blurs the textarea so that Tab then moves the focus (NE-5).
     }
-  }
-
-  /**
-   * Summary: The method shall return the fold key pressed, by its place (event.code, NE-27): Ctrl+Shift+[ / ] (Mac: Cmd+Option+[ / ], without Shift); null for any other key.
-   * @purity semi-pure-immutable
-   */
-  _foldDirection(e: KeyboardEvent): "fold" | "unfold" | null {
-    const hasMacModifiers = e.metaKey && e.altKey && !e.ctrlKey && !e.shiftKey;
-    const hasOtherModifiers = e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey;
-    const isHeld = this._isApple ? hasMacModifiers : hasOtherModifiers;
-    if (!isHeld) return null;
-    if (e.code === "BracketLeft") return "fold";
-    if (e.code === "BracketRight") return "unfold";
-    return null;
   }
 
   /**
@@ -1103,14 +1159,6 @@ export default class CodeEditor {
   }
 
   /**
-   * Spec: INV-86 (2), INV-130 (6).
-   * @purity semi-pure-mutable
-   */
-  _isLayerEmpty(): boolean {
-    return this._plainReason !== null && this._plainReason !== "longLine";
-  }
-
-  /**
    * Spec: INV-86 (2).
    * Summary: The method shall put a match into the empty layer, transparent, where the textarea lays it out, in place of the match put before.
    * Why: The whole text there takes too long (INV-86 (2)), and Find marks one match at a time here.
@@ -1259,43 +1307,5 @@ export default class CodeEditor {
     this._printText?.remove();
     this._printText = null;
     this._colors?.colorNearScreen();
-  }
-
-  /**
-   * Spec: INV-80 (5), INV-91.
-   * Why: Browsers round the height of each line their own way (WebKit in 32-bit sums, other steps further down), so a line number times the line height was up to 1,700 px off at line 100,000; the gutter has the same lines at the same places, and to read there lays nothing out.
-   * @purity semi-pure-mutable
-   * @returns how far a line's top (0-based) is below the first one's; what all lines share is read once, here
-   */
-  _readLineTops(): (line: number) => number {
-    const { lineHeight } = this._metrics();
-    const gutter = this._gutter as HTMLDivElement;
-    const numbers = gutter.firstChild as Text | null;
-    const height = gutter.offsetHeight;
-    if (!numbers || height === 0) return (line) => line * lineHeight;
-    const scale = gutter.getBoundingClientRect().height / height;
-    const firstTop = charTopPx(numbers, 0);
-    return (line) => (line >= this._lineCount ? line * lineHeight : (charTopPx(numbers, lineNumberCharIndex(line)) - firstTop) / scale);
-  }
-
-  /** @purity semi-pure-mutable */
-  _metrics(): { top: number; lineHeight: number } {
-    const style = window.getComputedStyle(this._input as HTMLTextAreaElement);
-    const top = parseFloat(style.paddingTop);
-    const lineHeight = parseFloat(style.lineHeight);
-    return { top: Number.isFinite(top) ? top : 0, lineHeight: Number.isFinite(lineHeight) ? lineHeight : 0 };
-  }
-
-  /**
-   * Why: The caret goes to the first line shown at the top of the preview when editing starts, so the view does not move.
-   * @purity semi-pure-mutable
-   */
-  _firstShownLine(): number {
-    const { top, lineHeight } = this._metrics();
-    if (lineHeight <= 0) return 0;
-    const shownTop = Math.max(0, this._previewEl.getBoundingClientRect().top);
-    const below = shownTop - (this._input as HTMLTextAreaElement).getBoundingClientRect().top - top;
-    const topOf = this._readLineTops();
-    return firstInOrder(0, this._lineCount, (line) => !(topOf(line) < below));
   }
 }

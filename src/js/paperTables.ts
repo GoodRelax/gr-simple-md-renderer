@@ -27,6 +27,8 @@ function contentWidth(element: HTMLElement): number {
   return parseFloat(getComputedStyle(element).width);
 }
 
+// Section: non-pure
+
 /**
  * Spec: FS-14.
  * Summary: The function shall let each table break inside its words where the paper is too narrow for them, the longest words first, and return the step that takes this back.

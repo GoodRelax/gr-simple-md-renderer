@@ -33,10 +33,14 @@ export default class HelpLanguageSwitch {
     this.setLanguage(initialLanguage(browserLanguage));
   }
 
+  // Section: semi-pure-immutable
+
   /** @purity semi-pure-immutable */
   get language(): "en" | "ja" {
     return this._language as "en" | "ja";
   }
+
+  // Section: non-pure
 
   /** @purity non-pure */
   setLanguage(lang: "en" | "ja") {

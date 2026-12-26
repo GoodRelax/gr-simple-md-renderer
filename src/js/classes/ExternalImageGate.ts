@@ -20,6 +20,8 @@ function hostOf(url: string): string {
   }
 }
 
+// Section: non-pure
+
 /**
  * Spec: CON-12, INV-19, INV-04.
  * Summary: The class shall hold back images from other sites until window.confirm gives consent (the same UI as PlantUML), which it keeps in memory only, for the document that is on screen when the user gives it, and revokes on Clear or when a new file is dropped: neutralize() is the DOMPurify hook, and apply() puts in the placeholders or loads the images.
@@ -58,7 +60,7 @@ export default class ExternalImageGate {
     });
   }
 
-  // Section: Queries
+  // Section: semi-pure-mutable
 
   /**
    * Spec: INV-19, INV-110 (1).
@@ -78,7 +80,18 @@ export default class ExternalImageGate {
     return this._grantedDocument === this._shownDocument;
   }
 
-  // Section: Commands
+  // Section: semi-pure-mutable: internals
+
+  /** @purity semi-pure-mutable */
+  _findPlaceholderOf(target: EventTarget | null): HTMLElement | null {
+    if (!(target instanceof Element)) return null;
+    const placeholder = target.closest(`.${PLACEHOLDER_CLASS}`) as HTMLElement | null;
+    return placeholder && this.preview.contains(placeholder)
+      ? placeholder
+      : null;
+  }
+
+  // Section: non-pure
 
   /**
    * Summary: The method shall run as the DOMPurify afterSanitizeAttributes hook.
@@ -171,7 +184,28 @@ export default class ExternalImageGate {
     this._reloadMark = mark;
   }
 
-  // Section: Internals
+  // Section: non-pure: internals
+
+  /**
+   * Spec: INV-19, 5.28 (4).
+   * @param show - called after the consent, with the placeholder in its place
+   * @purity non-pure
+   */
+  placeholderOf(urls: string[], show: (placeholder: HTMLElement) => void, alt?: string): HTMLSpanElement {
+    const hosts = [...new Set(urls.filter((u) => !isLocalUrl(u)).map(hostOf))];
+
+    // Why: A span, not a <button>, because badges are often wrapped in <a>, and a button
+    // inside a link is invalid HTML.
+    const placeholder = document.createElement("span");
+    placeholder.className = PLACEHOLDER_CLASS;
+    placeholder.setAttribute("role", "button");
+    placeholder.tabIndex = 0;
+    placeholder.textContent = CONFIG.messages.externalImage.placeholder(alt ?? "", hosts.join(", "));
+    placeholder.title = CONFIG.messages.externalImage.placeholderTitle;
+
+    this._held.set(placeholder, show);
+    return placeholder;
+  }
 
   /**
    * @param name - "src" | "srcset"
@@ -215,35 +249,5 @@ export default class ExternalImageGate {
       this._restoreImage(img);
       placeholder.replaceWith(img);
     }, img.getAttribute("alt")?.trim());
-  }
-
-  /**
-   * Spec: INV-19, 5.28 (4).
-   * @param show - called after the consent, with the placeholder in its place
-   * @purity non-pure
-   */
-  placeholderOf(urls: string[], show: (placeholder: HTMLElement) => void, alt?: string): HTMLSpanElement {
-    const hosts = [...new Set(urls.filter((u) => !isLocalUrl(u)).map(hostOf))];
-
-    // Why: A span, not a <button>, because badges are often wrapped in <a>, and a button
-    // inside a link is invalid HTML.
-    const placeholder = document.createElement("span");
-    placeholder.className = PLACEHOLDER_CLASS;
-    placeholder.setAttribute("role", "button");
-    placeholder.tabIndex = 0;
-    placeholder.textContent = CONFIG.messages.externalImage.placeholder(alt ?? "", hosts.join(", "));
-    placeholder.title = CONFIG.messages.externalImage.placeholderTitle;
-
-    this._held.set(placeholder, show);
-    return placeholder;
-  }
-
-  /** @purity semi-pure-mutable */
-  _findPlaceholderOf(target: EventTarget | null): HTMLElement | null {
-    if (!(target instanceof Element)) return null;
-    const placeholder = target.closest(`.${PLACEHOLDER_CLASS}`) as HTMLElement | null;
-    return placeholder && this.preview.contains(placeholder)
-      ? placeholder
-      : null;
   }
 }

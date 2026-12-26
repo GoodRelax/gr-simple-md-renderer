@@ -76,10 +76,14 @@ export default class BackgroundTask {
     this._limitTimer = new EventTimer(this._turn, () => this._events.post("limitPassed"), { yieldsToMessages: true });
   }
 
+  // Section: semi-pure-mutable
+
   /** @purity semi-pure-mutable */
   isBusy(): boolean {
     return this._currentBackgroundTaskState !== IDLE;
   }
+
+  // Section: non-pure
 
   /**
    * Summary: The method shall always resolve, and cancel the task that runs now.
@@ -99,7 +103,7 @@ export default class BackgroundTask {
     this._dispatch("taskCanceled");
   }
 
-  // Section: internals
+  // Section: non-pure: internals
 
   /**
    * Summary: The method shall be the entry of each event: a call, a message or an error of the worker.

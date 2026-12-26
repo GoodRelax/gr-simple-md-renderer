@@ -156,27 +156,6 @@ const RANGE_EVENTS: Record<string, string> = { delete: "blockRangeDeleteRequeste
 // Summary: The constant shall be a line height of "normal" as a multiple of the font size, about what browsers use.
 const NORMAL_LINE_HEIGHT = 1.2;
 
-/**
- * Spec: INV-30.
- * Summary: The function shall return true when the control is the pressed one, or the one a redraw during the press made in its place: a link with the same address, or an equal element.
- * Why: A pressed control that is still on the page is known by itself, so another link with its address does not stand in for it.
- * @purity semi-pure-mutable
- */
-function isPressedElement(control: Element, pressed: Element | null): boolean {
-  if (control === pressed) return true;
-  if (!pressed || pressed.isConnected) return false;
-  const address = linkAddressOf(control);
-  return address === null ? control.isEqualNode(pressed) : address === linkAddressOf(pressed);
-}
-
-/**
- * Why: A link in a diagram is drawn with ids of its own each time, so the address, not the element, tells it.
- * @purity semi-pure-mutable
- */
-function linkAddressOf(control: Element): string | null {
-  return control.getAttribute("href") ?? control.getAttribute("xlink:href");
-}
-
 // Why: A press of the middle button ends in auxclick.
 const CLICK_TYPES = ["click", "auxclick"];
 
@@ -213,18 +192,6 @@ const OPPOSITE_GUARDS: Readonly<Record<string, string>> = Object.freeze({
   hasNoChange: "hasUncommittedChange",
   isInLastSourceRow: "hasSourceRowBelow",
 });
-
-/**
- * Spec: INV-64, 11-c.
- * @purity pure
- * @param guard - hasNextCell, hasPreviousCell or hasCellBelow
- */
-function moveCellTransition(guard: string): ReadonlyArray<Transition> {
-  return choice(
-    cell(CELL, ["commitCell", "moveToCell", "openCell"], `${guard}&&canKeepTableId`),
-    cell(IDLE, ["commitCell", "endTableSession", "showTableEditEndedToast"], `${guard}&&isTableIdLost`),
-  );
-}
 
 /**
  * Spec: 11-c, INV-45.
@@ -533,6 +500,41 @@ export const renderWaitStateMachine: Readonly<Record<string, Readonly<Record<str
 });
 
 /**
+ * Spec: INV-64, 11-c.
+ * @purity pure
+ * @param guard - hasNextCell, hasPreviousCell or hasCellBelow
+ */
+function moveCellTransition(guard: string): ReadonlyArray<Transition> {
+  return choice(
+    cell(CELL, ["commitCell", "moveToCell", "openCell"], `${guard}&&canKeepTableId`),
+    cell(IDLE, ["commitCell", "endTableSession", "showTableEditEndedToast"], `${guard}&&isTableIdLost`),
+  );
+}
+
+/**
+ * Spec: INV-30.
+ * Summary: The function shall return true when the control is the pressed one, or the one a redraw during the press made in its place: a link with the same address, or an equal element.
+ * Why: A pressed control that is still on the page is known by itself, so another link with its address does not stand in for it.
+ * @purity semi-pure-mutable
+ */
+function isPressedElement(control: Element, pressed: Element | null): boolean {
+  if (control === pressed) return true;
+  if (!pressed || pressed.isConnected) return false;
+  const address = linkAddressOf(control);
+  return address === null ? control.isEqualNode(pressed) : address === linkAddressOf(pressed);
+}
+
+/**
+ * Why: A link in a diagram is drawn with ids of its own each time, so the address, not the element, tells it.
+ * @purity semi-pure-mutable
+ */
+function linkAddressOf(control: Element): string | null {
+  return control.getAttribute("href") ?? control.getAttribute("xlink:href");
+}
+
+// Section: non-pure
+
+/**
  * Spec: 5.14.6, 11-c, INV-45, INV-74 (4), INV-62, INV-65.
  * Why: The editor element never leaves this class; text and selection go through getSelectionRange() and applyTextEdit() (LoD).
  */
@@ -640,162 +642,27 @@ export default class BlockEditController {
     this._ranges = createRanges(this._createRangeHost());
   }
 
-  /** @purity non-pure */
-  _makeListeners() {
-    /** @purity non-pure */
-    this._onPointerDown = this.host.turn.entry((e: PointerEvent) => this._handlePointerDown(e));
-    /** @purity non-pure */
-    this._onPointerUp = this.host.turn.entry((e: PointerEvent) => this._handlePointerUp(e));
-    this._onPointerCancel = this.host.turn.entry(() => this._forgetPress());
-    this._onMouseDown = this.host.turn.entry((e: MouseEvent) => this._handleMouseDown(e));
-    this._onClick = this.host.turn.entry((e: MouseEvent) => this._handleClick(e));
-    /** @purity non-pure */
-    this._onKeyDown = this.host.turn.entry((e: KeyboardEvent) => this._handleKeyDown(e));
-    this._onInput = this.host.turn.entry(() => this._handleInput());
-    /** @purity non-pure */
-    this._onPaste = this.host.turn.entry((e: ClipboardEvent) => this._handlePaste(e));
-    this._onCompositionStart = this.host.turn.entry(() => this._setComposing(true));
-    this._onCompositionEnd = this.host.turn.entry(() => this._handleCompositionEnd());
-  }
-
-  /** @purity non-pure */
-  _createGapHost(): BlockGapHost {
-    return {
-      turn: this.host.turn,
-      /** @purity non-pure */
-      onGapChosen: (target: GapTarget) => this.dispatch("gapInsertRequested", target),
-      isSuppressed: () => this._ranges.hasRange(), // Spec: INV-74.
-    };
-  }
-
-  /** @purity non-pure */
-  _createRangeHost(): BlockRangeHost {
-    return {
-      turn: this.host.turn,
-      canSelect: () => IDLE_STATES.has(this._currentBlockEditState) && !this.isEditing(),
-      /** @purity non-pure */
-      isPaletteNode: (node: Node) => this.host.isPaletteNode(node),
-      /** @purity non-pure */
-      onRangeChanged: (range: BlockRange | null) => {
-        if (range) this._gaps.hide();
-      },
-      /** @purity non-pure */
-      onActionRequested: (kind: string, range: BlockRange) => this.dispatch(RANGE_EVENTS[kind], range),
-    };
-  }
-
-  // Section: state machine (11-c)
-
-  /**
-   * Spec: 11-c, 3.3.
-   * Summary: The method shall queue the event and return at once.
-   * @purity non-pure
-   * @param target - the tapped block
-   * @param then - runs when the event and all that came from it are done; what reads the committed text belongs here
-   * @param failed - runs once when any of them, or then, threw
-   */
-  dispatch(event: string, target: BlockEditTarget | null = null, then?: () => void, failed?: WorkFailed) {
-    if (!blockEditStateMachine[event]) throw new Error(`Unknown block edit event: ${event}`);
-    this._editEvents.post(event, target, then, failed);
-  }
-
-  /**
-   * Summary: The method shall handle one 11-c event, and change nothing for a "-" cell.
-   * @purity non-pure
-   */
-  _step(event: string, target: BlockEditTarget | null) {
-    this._workOf(event, target)?.();
-  }
-
-  /**
-   * Summary: The method shall return the work of the cell for the event, or null when the state now has none.
-   * @purity non-pure
-   */
-  _workOf(event: string, target: BlockEditTarget | null): (() => void) | null {
-    // Why: The guards work the commit out already, so it can throw there too.
-    const next = this._tellWhenKept(() => this._nextTransition(event, target));
-    return next && (() => this._tellWhenKept(() => this._cross(next, target, event)));
-  }
-
-  /**
-   * Spec: 11-c, 5.11.
-   * Summary: The method shall take an input that means something in the state now.
-   * @purity non-pure
-   * @returns true when the input was taken
-   */
-  take(event: BlockEditInputEvent, target: BlockEditTarget | null = null, press: Press = {}): boolean {
-    return this.host.turn.take(() => this._workOf(event, target), press);
-  }
-
-  /**
-   * Spec: 11-k, INV-52.
-   * Summary: The method shall take a one-key shortcut, and do nothing for it, while a block is about to open.
-   * @purity non-pure
-   * @returns true when the key was taken
-   */
-  takeOneKey(press: Press = {}): boolean {
-    /** @purity non-pure */
-    const find = () => this._nextWait("oneKeyPressed", null) && (() => {});
-    return this.host.turn.take(find, press);
-  }
-
-  /**
-   * Summary: The method shall return what the event does in the current state, or null when it changes nothing.
-   * @purity non-pure
-   */
-  _nextTransition(event: string, target: BlockEditTarget | null): Transition | null {
-    return selectCell(blockEditStateMachine[event][this._currentBlockEditState], this._createGuardEvaluator(target));
-  }
-
-  /**
-   * Spec: 11-c, 11-l, INV-45.
-   * Why: The text is in #editor even when the commit before it fails, so the state follows it all the same, unless the editor or the cell is still open (_enterReachedState); else a later commit would write over that text without a word.
-   * Why: A commit whose new model cannot be made leaves the editor open, so the user keeps the text and can try again, or leaves it with Clear, Reload or another document, which ask first (INV-21).
-   * Why: After any other error the state follows the screen, because a state that says something else refuses an insert from the palette or drops it.
-   * Why: A table session with no open cell ends, because it holds the table back from every later render.
-   * Why: An editor or a cell of a document that is not there any more goes, with the state that the event asked for, because its text belongs nowhere.
-   * @purity non-pure
-   */
-  _cross(next: Transition, target: BlockEditTarget | null, event: string) {
-    try {
-      this._performTransition(next, target, event);
-    } catch (error) {
-      const isLeft = this._isEditorLeft() || this._cells.isLeft();
-      if (isLeft) attemptEach([() => this._discardEditor(), () => this._cells.endSession()]);
-      const isTextKept = event === "topEditorChanged";
-      try {
-        this._enterReachedState(isTextKept || isLeft ? next.to : this._shownState());
-        if (!this.isEditing()) this._cells.endSession();
-        this.host.onEditStateChanged(); // Why: The text may be in the document by now, or still in the editor, and the unsaved mark follows it.
-      } catch {
-        // Why: The caller gets the first error, not one of its repair.
-      }
-      throw error;
-    }
-  }
-
-  /**
-   * Spec: INV-55 (6).
-   * Summary: The method shall tell whether the open editor is of a document that is not there any more.
-   * @purity semi-pure-mutable
-   */
-  _isEditorLeft(): boolean {
-    return this._editor !== null && this._editor.documentId !== this.orchestrator.getDocumentId();
-  }
+  // Section: pure: internals: guards and actions
 
   /**
    * Spec: 11-c.
-   * Summary: The method shall return the state that fits what is on screen after a failed transition: the open editor or cell, else in or out of the edit mode, and with the text of #editor, as before the transition.
-   * Why: The palette moves after the transition only, so it is as it was.
-   * @purity semi-pure-mutable
+   * Summary: The method shall return the function that tells whether a guard of the table ("A", or "A&&B" for both) is true for this event.
+   * Why: Each guard is read once per event, because canKeepTableId plans the commit (it lexes the text) and more than one alternative asks for it.
+   * @purity pure
    */
-  _shownState(): string {
-    if (this._editor) return EDITING;
-    if (this._cells.isOpen()) return CELL;
-    const isUnrendered = [BROWSING_UNRENDERED, IDLE_UNRENDERED].includes(this._currentBlockEditState);
-    if (BROWSING_STATES.has(this._currentBlockEditState)) return isUnrendered ? BROWSING_UNRENDERED : BROWSING;
-    return isUnrendered ? IDLE_UNRENDERED : IDLE;
+  _createGuardEvaluator(target: BlockEditTarget | null): (guard: string) => boolean {
+    const read: Map<string, boolean> = new Map();
+    /** @purity non-pure */
+    const isTrue = (name: string): boolean => {
+      if (name in OPPOSITE_GUARDS) return !isTrue(OPPOSITE_GUARDS[name]);
+      const value = read.get(name) ?? this._isGuardTrue(name, target);
+      read.set(name, value);
+      return value;
+    };
+    return (guard) => guard.split("&&").every(isTrue);
   }
+
+  // Section: semi-pure-mutable: state machine (11-c)
 
   /**
    * Spec: INV-57, INV-29.
@@ -815,16 +682,6 @@ export default class BlockEditController {
     if (target?.kind === "block") return { ...target, textPlace: this._textPlaceOf(target, e) };
     const isOpenable = target && target.kind !== "tableSource" && target.kind !== "tableMargin";
     return isOpenable ? target : { kind: "none" };
-  }
-
-  /**
-   * Spec: 5.7 (5), 11-c.
-   * Summary: The method shall put the focus into the open editor or cell, and bring it into view.
-   * Why: Its text could not go into the document, so the user goes on there.
-   * @purity non-pure
-   */
-  focusOpenEdit() {
-    (this._editor?.textarea ?? this._cells.openCellElement())?.focus();
   }
 
   /**
@@ -922,21 +779,6 @@ export default class BlockEditController {
   }
 
   /**
-   * Spec: INV-66, INV-67.
-   * @purity non-pure
-   * @returns true when the text changed
-   */
-  formatSelection(op: { kind: "strong" | "em" | "color"; value?: string | null }): boolean {
-    if (this._cells.isOpen()) return this._cells.applyFormat(op);
-    const range = this.getSelectionRange();
-    if (!range) return false;
-    const edit = MarkdownTextOps.formatRange(range.text, range.selStart, range.selEnd, op, this._formatContext());
-    if (!edit) return false;
-    this.applyTextEdit(edit);
-    return true;
-  }
-
-  /**
    * Spec: INV-69.
    * Summary: The method shall return the link target of the open editor or cell, which the button compares by value once the clipboard has been read, or null when none is open.
    * @purity semi-pure-mutable
@@ -972,6 +814,429 @@ export default class BlockEditController {
     if (!range) return false;
     if (this._isHugeBlock()) return range.selStart !== range.selEnd;
     return MarkdownTextOps.canRemoveLink(range.text, range.selStart, range.selEnd, this._formatContext());
+  }
+
+  /**
+   * Spec: 5.15.5, INV-51, INV-71.
+   * Why: Only the place is checked with one inline lexing, and a huge block is not lexed.
+   * @purity semi-pure-mutable
+   */
+  canInsertInlineMath(): boolean {
+    if (this._cells.isOpen() || this._isHugeBlock()) return false;
+    const range = this.getSelectionRange();
+    if (!range) return false;
+    return MarkdownTextOps.canInsertInlineMath(range.text, range.selEnd, this._formatContext());
+  }
+
+  /**
+   * Spec: INV-55 (6).
+   * Summary: The method shall tell whether the open editor is of a document that is not there any more.
+   * @purity semi-pure-mutable
+   */
+  _isEditorLeft(): boolean {
+    return this._editor !== null && this._editor.documentId !== this.orchestrator.getDocumentId();
+  }
+
+  /**
+   * Spec: 11-c.
+   * Summary: The method shall return the state that fits what is on screen after a failed transition: the open editor or cell, else in or out of the edit mode, and with the text of #editor, as before the transition.
+   * Why: The palette moves after the transition only, so it is as it was.
+   * @purity semi-pure-mutable
+   */
+  _shownState(): string {
+    if (this._editor) return EDITING;
+    if (this._cells.isOpen()) return CELL;
+    const isUnrendered = [BROWSING_UNRENDERED, IDLE_UNRENDERED].includes(this._currentBlockEditState);
+    if (BROWSING_STATES.has(this._currentBlockEditState)) return isUnrendered ? BROWSING_UNRENDERED : BROWSING;
+    return isUnrendered ? IDLE_UNRENDERED : IDLE;
+  }
+
+  // Section: semi-pure-mutable: state machine (11-k)
+
+  /**
+   * Spec: 11-k.
+   * Summary: The method shall return what the event does in the current state, or null when it changes nothing.
+   * @purity semi-pure-mutable
+   */
+  _nextWait(event: string, wait: RenderWait | null): Transition | null {
+    /** @purity semi-pure-mutable */
+    const isTrue = (name: string): boolean => {
+      if (name in OPPOSITE_GUARDS) return !isTrue(OPPOSITE_GUARDS[name]);
+      if (name === "isInEditMode") return !BROWSING_STATES.has(this._currentBlockEditState);
+      return name === "isLatestWait" ? wait === this._latestWait : this._isAwaitedBlockCurrent(wait);
+    };
+    return selectCell(renderWaitStateMachine[event][this._currentRenderWaitState], (guard) => guard.split("&&").every(isTrue));
+  }
+
+  /**
+   * Spec: INV-52, 11-k.
+   * Summary: The method shall return true when the model is the one the wait began with, and an inserted block is of the inserted kind (a whole document that could not be split is not).
+   * @purity semi-pure-mutable
+   */
+  _isAwaitedBlockCurrent(wait: RenderWait | null): boolean {
+    if (!wait || this.orchestrator.getModel() !== wait.model) return false;
+    if (wait.kind === "emptyBlock") return true;
+    const { opens } = wait.target;
+    if (opens === "none") return true;
+    const block = wait.model.getBlocks()[wait.model.findIndexById(wait.blockId)];
+    return block?.type === (opens === "cell" ? "table" : "code");
+  }
+
+  // Section: semi-pure-mutable: internals: guards and actions
+
+  /**
+   * Why: The format buttons of a huge block (_isHugeBlock) are on without checking, so a format that cannot go in is told (owner ruling Q-f).
+   * @purity semi-pure-mutable
+   */
+  isHugeBlock(): boolean {
+    return this._isHugeBlock();
+  }
+
+  /**
+   * Spec: INV-70.
+   * Summary: The method shall return true when the open block editor holds more than CONFIG.edit.invisibleMarkMaxChars characters (owner ruling 2026-10-23).
+   * Why: Its whole text is not lexed on each key or frame, so Enter is the browser's newline, and the format and link buttons are on for a selection and check when pressed.
+   * @purity semi-pure-mutable
+   */
+  _isHugeBlock(): boolean {
+    return this._editor !== null && this._editor.textarea.value.length > CONFIG.edit.invisibleMarkMaxChars;
+  }
+
+  /**
+   * Summary: The method shall note what must be read before the first action of a transition changes the document or the layout.
+   * @purity semi-pure-mutable
+   */
+  _startCrossing(next: Transition, target: BlockEditTarget | null, event: string): Crossing {
+    const direction = MOVE_EVENTS[event];
+    return {
+      next,
+      target,
+      resolved: target,
+      // Spec: INV-64.
+      // Why: The next cell is found before the open cell closes, because neighbour() starts from the open cell.
+      move: direction ? this._cellTarget(this._cells.neighbour(direction)) : null,
+      modelBefore: this.orchestrator.getModel(),
+      tapped: this._tappedPlace(next, target), // Spec: INV-46, PRT-U07.
+      committed: null,
+    };
+  }
+
+  // Section: semi-pure-mutable: internals: the block range (INV-74)
+
+  /** @purity semi-pure-mutable */
+  _readRangeSource(target: BlockEditTarget | null): string | null {
+    if (target?.kind !== "blockRange") return null;
+    return this.orchestrator.readBlocksSource(target.firstId, target.lastId);
+  }
+
+  // Section: semi-pure-mutable: internals: insert (INV-52)
+
+  /**
+   * Spec: INV-30.
+   * Summary: The method shall return the tapped block's element and its place on screen before anything of the tap changed the layout, taken at pointerdown (a mouse press outside commits there) or else before the actions of the cell run, or null when the cell opens no block.
+   * @purity semi-pure-mutable
+   */
+  _tappedPlace(next: Transition, target: BlockEditTarget | null): TappedPlace | null {
+    if (!target || !PLACED_KINDS.has(target.kind)) return null;
+    if (!next.actions.some((a) => OPENING_ACTIONS.has(a))) return null;
+    return (target as PlacedTarget).place ?? this._placeOf((target as PlacedTarget).id);
+  }
+
+  /** @purity semi-pure-mutable */
+  _placeOf(blockId: number): TappedPlace | null {
+    const wrapper = this.blockLocator.getBlockElement(blockId);
+    return wrapper ? { wrapper, anchor: this.scrollMemento.captureAnchor(wrapper) } : null;
+  }
+
+  /**
+   * Spec: INV-30.
+   * @purity semi-pure-mutable
+   */
+  _resolve(target: BlockEditTarget | null): BlockEditTarget | null {
+    if (target?.kind === "gap") return this._resolveGap(target);
+    if (!target || target.id === undefined) return target;
+    const model = this.orchestrator.getModel();
+    return model && model.findIndexById(target.id) >= 0 ? target : null;
+  }
+
+  /**
+   * Spec: INV-73.
+   * Summary: The method shall return the gap of a gapInsertRequested on the current model, as the block it comes after (null: before the first block) and the block after it, or null when it is gone.
+   * Why: The start and the end of the document always stay; another gap follows its upper block, or else its lower one, because a commit before it may have changed either.
+   * @purity semi-pure-mutable
+   */
+  _resolveGap(target: GapTarget): GapTarget | null {
+    const model = this.orchestrator.getModel();
+    const blocks = model ? model.getBlocks() : [];
+    if (blocks.length === 0) return null;
+    /** @purity semi-pure-mutable */
+    const gap = (index: number): GapTarget => ({ kind: "gap", afterBlockId: index < 0 ? null : blocks[index].id, beforeBlockId: blocks[index + 1]?.id ?? null });
+    if (target.afterBlockId === null) return gap(-1);
+    const after = (model as MarkdownBlockModel).findIndexById(target.afterBlockId);
+    if (after >= 0) return gap(after);
+    if (target.beforeBlockId === null) return gap(blocks.length - 1);
+    const before = (model as MarkdownBlockModel).findIndexById(target.beforeBlockId);
+    return before >= 0 ? gap(before - 1) : null;
+  }
+
+  /**
+   * Spec: INV-57, INV-62.
+   * Why: The cell can move before it opens (the palette's edit-mode layout, a commit above or in the same table), and the caret point follows it.
+   * @purity semi-pure-mutable
+   */
+  _readPressPoint(target: CellTarget, e: MouseEvent | PointerEvent): { x: number; y: number; top: number | null } {
+    const cell = this.blockLocator.getTableElement(target.id)?.rows[target.row]?.cells[target.col];
+    return { x: e.clientX, y: e.clientY, top: cell ? cell.getBoundingClientRect().top : null };
+  }
+
+  /**
+   * Spec: INV-84.
+   * Why: It is taken at the press, because the block can move before it opens, and its text is matched to the source when it opens.
+   * @purity semi-pure-mutable
+   */
+  _textPlaceOf(target: BlockIdTarget, e: MouseEvent | PointerEvent): TextPlace | null {
+    const element = this.blockLocator.getBlockElement(target.id);
+    return element ? BlockCaretMap.textPlaceAtPoint(element, e.clientX, e.clientY) : null;
+  }
+
+  /**
+   * Spec: INV-83.
+   * Summary: The method shall return the text style (font, size, weight, line height, margins, and a code block's padding) a block editor takes from the rendered block (the body text's for a new block: an empty document, a gap), or null so that the editor keeps its monospace (style.css).
+   * Why: The style comes from the rendered block, so it is read before the block's content is taken out.
+   * @purity semi-pure-mutable
+   */
+  _matchedTextStyle(wrapper: Element, blockType: string | null, isNew: boolean): Record<string, string> | null {
+    if (isNew) return BlockEditController._pickStyleProps(getComputedStyle(this.preview), EDITOR_TEXT_PROPS);
+    const spec = MATCHED_TEXT[blockType as string];
+    if (!spec) return null;
+    let text = null;
+    for (const selector of spec.text) {
+      text = wrapper.querySelector(selector);
+      if (text) break;
+    }
+    if (!text) return null;
+    const box = getComputedStyle(wrapper.querySelector(spec.box) ?? text);
+    return {
+      ...BlockEditController._pickStyleProps(getComputedStyle(text), EDITOR_TEXT_PROPS),
+      ...BlockEditController._pickStyleProps(box, ["marginTop", "marginBottom", ...(spec.padding ? EDITOR_PADDING_PROPS : [])]),
+    };
+  }
+
+  /** @purity semi-pure-mutable */
+  static _pickStyleProps(style: CSSStyleDeclaration, props: ReadonlyArray<string>): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const prop of props) out[prop] = (style as unknown as Record<string, string>)[prop];
+    return out;
+  }
+
+  /** @purity semi-pure-mutable */
+  _cellTarget(at: { row: number; col: number } | null): CellTarget | null {
+    const id = this._cells.sessionBlockId();
+    return at && id !== null ? { kind: "cell", id, row: at.row, col: at.col } : null;
+  }
+
+  /**
+   * Spec: INV-61, INV-71 (6), INV-73 (5).
+   * Summary: The method shall return the text a changed block is committed with: a table is aligned, and in a paragraph, list or quote, or in an editor with no type (a gap editor, the empty block), line ends of spaces that make no line break go.
+   * @purity semi-pure-mutable
+   */
+  _textToCommit(closed: { blockType: string | null; text: string }): string {
+    if (closed.blockType === "table") return this.orchestrator.formatTableText(closed.text);
+    if (!MarkdownTextOps.canHoldHardBreaks(closed.blockType)) return closed.text;
+    // Why: The editor closes right after this, so its kept lexing (_textLexers) is not used for a text of one commit.
+    const { lexFull, walkTokens, lexBlocks } = this.orchestrator.textLexers();
+    return MarkdownTextOps.stripMeaninglessHardBreaks(closed.text, lexFull, walkTokens, lexBlocks);
+  }
+
+  // Section: semi-pure-mutable: internals: pointer (INV-29, INV-30)
+
+  /**
+   * Spec: INV-30.
+   * Summary: whileEditing shall name a touch tap outside the open editor or cell, which commits there.
+   * @purity semi-pure-mutable
+   */
+  _eventNameForTarget(target: BlockEditTarget, whileEditing: boolean): string | null {
+    switch (target.kind) {
+      case "cell":
+        return "cellTapped";
+      case "tableSource":
+        return "tableSourceTapped";
+      case "tableMargin":
+        return whileEditing ? "pointerPressedOutside" : null; // Why: Rulings W6 / M1 decided that a table's margin opens nothing.
+      default:
+        return whileEditing ? "otherBlockTapped" : "blockTapped";
+    }
+  }
+
+  /**
+   * Spec: INV-29.
+   * @purity semi-pure-mutable
+   */
+  _targetAt(node: EventTarget | null): BlockEditTarget | null {
+    const isInsidePreview = node instanceof Element && this.preview.contains(node) && node !== this.preview;
+    if (!isInsidePreview) return null;
+    if (node.closest(OPEN_EXCLUDED_SELECTOR)) return null;
+    const empty = this.blockLocator.getEmptyBlockElement();
+    if (empty && empty.contains(node)) return { kind: "empty" };
+    const id = this.blockLocator.findBlockIdAt(node);
+    if (id === null) return null;
+    const table = this.blockLocator.getTableElement(id);
+    if (!table) return { kind: "block", id };
+    // Spec: INV-29 (a), INV-29 (b), INV-29 (c).
+    if (this.blockLocator.isTableTab(node)) return { kind: "tableSource", id };
+    const at = TableCellEditor.cellPositionOf(table, node);
+    return at ? { kind: "cell", id, row: at.row, col: at.col } : { kind: "tableMargin", id };
+  }
+
+  /** @purity semi-pure-mutable */
+  _isInEditor(node: EventTarget | null): boolean {
+    const openEditor = this._editor;
+    return openEditor !== null && (node === openEditor.wrapper || openEditor.textarea.contains(node as Node | null));
+  }
+
+  /**
+   * Summary: A press on the scroll bar of the preview or of the page shall be neither "outside" nor a double click on the preview.
+   * @purity semi-pure-mutable
+   */
+  _isScrollbarPress(e: MouseEvent): boolean {
+    return this.scrollMemento.isScrollbarPress(e);
+  }
+
+  /**
+   * @purity semi-pure-mutable
+   */
+  _isSelectionEmpty() {
+    const selection = window.getSelection();
+    return !selection || selection.isCollapsed;
+  }
+
+  // Section: semi-pure-mutable: internals: editor keys and size
+
+  /**
+   * Spec: INV-118 (6).
+   * @purity semi-pure-mutable
+   */
+  _cellBelowOffset(): number | null {
+    const { textarea } = this._editor as OpenEditor;
+    return MarkdownTextOps.cellBelowInSource(textarea.value, textarea.selectionEnd);
+  }
+
+  /**
+   * Spec: INV-40.
+   * Why: In an editor that is in view as a whole the caret is in view too, so its line need not be measured (G10).
+   * @purity semi-pure-mutable
+   */
+  _isPartlyOutOfView(textarea: HTMLTextAreaElement): boolean {
+    const { top, bottom } = textarea.getBoundingClientRect();
+    return top < this.scrollMemento.shownTopEdge() || bottom > this.scrollMemento.shownBottomEdge();
+  }
+
+  // Section: non-pure
+
+  /** @purity non-pure */
+  _makeListeners() {
+    /** @purity non-pure */
+    this._onPointerDown = this.host.turn.entry((e: PointerEvent) => this._handlePointerDown(e));
+    /** @purity non-pure */
+    this._onPointerUp = this.host.turn.entry((e: PointerEvent) => this._handlePointerUp(e));
+    this._onPointerCancel = this.host.turn.entry(() => this._forgetPress());
+    this._onMouseDown = this.host.turn.entry((e: MouseEvent) => this._handleMouseDown(e));
+    this._onClick = this.host.turn.entry((e: MouseEvent) => this._handleClick(e));
+    /** @purity non-pure */
+    this._onKeyDown = this.host.turn.entry((e: KeyboardEvent) => this._handleKeyDown(e));
+    this._onInput = this.host.turn.entry(() => this._handleInput());
+    /** @purity non-pure */
+    this._onPaste = this.host.turn.entry((e: ClipboardEvent) => this._handlePaste(e));
+    this._onCompositionStart = this.host.turn.entry(() => this._setComposing(true));
+    this._onCompositionEnd = this.host.turn.entry(() => this._handleCompositionEnd());
+  }
+
+  /** @purity non-pure */
+  _createGapHost(): BlockGapHost {
+    return {
+      turn: this.host.turn,
+      /** @purity non-pure */
+      onGapChosen: (target: GapTarget) => this.dispatch("gapInsertRequested", target),
+      isSuppressed: () => this._ranges.hasRange(), // Spec: INV-74.
+    };
+  }
+
+  /** @purity non-pure */
+  _createRangeHost(): BlockRangeHost {
+    return {
+      turn: this.host.turn,
+      canSelect: () => IDLE_STATES.has(this._currentBlockEditState) && !this.isEditing(),
+      /** @purity non-pure */
+      isPaletteNode: (node: Node) => this.host.isPaletteNode(node),
+      /** @purity non-pure */
+      onRangeChanged: (range: BlockRange | null) => {
+        if (range) this._gaps.hide();
+      },
+      /** @purity non-pure */
+      onActionRequested: (kind: string, range: BlockRange) => this.dispatch(RANGE_EVENTS[kind], range),
+    };
+  }
+
+  // Section: non-pure: state machine (11-c)
+
+  /**
+   * Spec: 11-c, 3.3.
+   * Summary: The method shall queue the event and return at once.
+   * @purity non-pure
+   * @param target - the tapped block
+   * @param then - runs when the event and all that came from it are done; what reads the committed text belongs here
+   * @param failed - runs once when any of them, or then, threw
+   */
+  dispatch(event: string, target: BlockEditTarget | null = null, then?: () => void, failed?: WorkFailed) {
+    if (!blockEditStateMachine[event]) throw new Error(`Unknown block edit event: ${event}`);
+    this._editEvents.post(event, target, then, failed);
+  }
+
+  /**
+   * Spec: 11-c, 5.11.
+   * Summary: The method shall take an input that means something in the state now.
+   * @purity non-pure
+   * @returns true when the input was taken
+   */
+  take(event: BlockEditInputEvent, target: BlockEditTarget | null = null, press: Press = {}): boolean {
+    return this.host.turn.take(() => this._workOf(event, target), press);
+  }
+
+  /**
+   * Spec: 11-k, INV-52.
+   * Summary: The method shall take a one-key shortcut, and do nothing for it, while a block is about to open.
+   * @purity non-pure
+   * @returns true when the key was taken
+   */
+  takeOneKey(press: Press = {}): boolean {
+    /** @purity non-pure */
+    const find = () => this._nextWait("oneKeyPressed", null) && (() => {});
+    return this.host.turn.take(find, press);
+  }
+
+  /**
+   * Spec: 5.7 (5), 11-c.
+   * Summary: The method shall put the focus into the open editor or cell, and bring it into view.
+   * Why: Its text could not go into the document, so the user goes on there.
+   * @purity non-pure
+   */
+  focusOpenEdit() {
+    (this._editor?.textarea ?? this._cells.openCellElement())?.focus();
+  }
+
+  /**
+   * Spec: INV-66, INV-67.
+   * @purity non-pure
+   * @returns true when the text changed
+   */
+  formatSelection(op: { kind: "strong" | "em" | "color"; value?: string | null }): boolean {
+    if (this._cells.isOpen()) return this._cells.applyFormat(op);
+    const range = this.getSelectionRange();
+    if (!range) return false;
+    const edit = MarkdownTextOps.formatRange(range.text, range.selStart, range.selEnd, op, this._formatContext());
+    if (!edit) return false;
+    this.applyTextEdit(edit);
+    return true;
   }
 
   /**
@@ -1013,18 +1278,6 @@ export default class BlockEditController {
   }
 
   /**
-   * Spec: 5.15.5, INV-51, INV-71.
-   * Why: Only the place is checked with one inline lexing, and a huge block is not lexed.
-   * @purity semi-pure-mutable
-   */
-  canInsertInlineMath(): boolean {
-    if (this._cells.isOpen() || this._isHugeBlock()) return false;
-    const range = this.getSelectionRange();
-    if (!range) return false;
-    return MarkdownTextOps.canInsertInlineMath(range.text, range.selEnd, this._formatContext());
-  }
-
-  /**
    * Spec: INV-52.
    * @purity non-pure
    * @param math - the "$...$" template
@@ -1051,25 +1304,123 @@ export default class BlockEditController {
     this._fitHeight();
   }
 
-  // Section: internals: guards and actions
-
   /**
-   * Spec: INV-70.
-   * Summary: The method shall return true when the open block editor holds more than CONFIG.edit.invisibleMarkMaxChars characters (owner ruling 2026-10-23).
-   * Why: Its whole text is not lexed on each key or frame, so Enter is the browser's newline, and the format and link buttons are on for a selection and check when pressed.
-   * @purity semi-pure-mutable
+   * Summary: The method shall handle one 11-c event, and change nothing for a "-" cell.
+   * @purity non-pure
    */
-  _isHugeBlock(): boolean {
-    return this._editor !== null && this._editor.textarea.value.length > CONFIG.edit.invisibleMarkMaxChars;
+  _step(event: string, target: BlockEditTarget | null) {
+    this._workOf(event, target)?.();
   }
 
   /**
-   * Why: The format buttons of a huge block (_isHugeBlock) are on without checking, so a format that cannot go in is told (owner ruling Q-f).
-   * @purity semi-pure-mutable
+   * Summary: The method shall return the work of the cell for the event, or null when the state now has none.
+   * @purity non-pure
    */
-  isHugeBlock(): boolean {
-    return this._isHugeBlock();
+  _workOf(event: string, target: BlockEditTarget | null): (() => void) | null {
+    // Why: The guards work the commit out already, so it can throw there too.
+    const next = this._tellWhenKept(() => this._nextTransition(event, target));
+    return next && (() => this._tellWhenKept(() => this._cross(next, target, event)));
   }
+
+  /**
+   * Summary: The method shall return what the event does in the current state, or null when it changes nothing.
+   * @purity non-pure
+   */
+  _nextTransition(event: string, target: BlockEditTarget | null): Transition | null {
+    return selectCell(blockEditStateMachine[event][this._currentBlockEditState], this._createGuardEvaluator(target));
+  }
+
+  /**
+   * Spec: 11-c, 11-l, INV-45.
+   * Why: The text is in #editor even when the commit before it fails, so the state follows it all the same, unless the editor or the cell is still open (_enterReachedState); else a later commit would write over that text without a word.
+   * Why: A commit whose new model cannot be made leaves the editor open, so the user keeps the text and can try again, or leaves it with Clear, Reload or another document, which ask first (INV-21).
+   * Why: After any other error the state follows the screen, because a state that says something else refuses an insert from the palette or drops it.
+   * Why: A table session with no open cell ends, because it holds the table back from every later render.
+   * Why: An editor or a cell of a document that is not there any more goes, with the state that the event asked for, because its text belongs nowhere.
+   * @purity non-pure
+   */
+  _cross(next: Transition, target: BlockEditTarget | null, event: string) {
+    try {
+      this._performTransition(next, target, event);
+    } catch (error) {
+      const isLeft = this._isEditorLeft() || this._cells.isLeft();
+      if (isLeft) attemptEach([() => this._discardEditor(), () => this._cells.endSession()]);
+      const isTextKept = event === "topEditorChanged";
+      try {
+        this._enterReachedState(isTextKept || isLeft ? next.to : this._shownState());
+        if (!this.isEditing()) this._cells.endSession();
+        this.host.onEditStateChanged(); // Why: The text may be in the document by now, or still in the editor, and the unsaved mark follows it.
+      } catch {
+        // Why: The caller gets the first error, not one of its repair.
+      }
+      throw error;
+    }
+  }
+
+  // Section: non-pure: state machine (11-k)
+
+  /**
+   * Spec: INV-31, 3.3.
+   * Summary: The method shall queue the start of an empty document, and go back out of the edit mode when that throws before the palette showed.
+   * Why: The start is a transition of 11-i, which must not run in the middle of this one.
+   * @purity non-pure
+   */
+  _queueEmptyDocument(transition: Transition) {
+    const isEntering = transition.actions.includes("showPalette");
+    this.host.turn.add(() => this._startEmptyDocument(), undefined, isEntering ? () => this.dispatch("paletteShowFailed") : undefined);
+  }
+
+  /**
+   * Spec: INV-31, 11-k.
+   * @purity non-pure
+   */
+  _startEmptyDocument() {
+    const rendering = this.orchestrator.startEmptyDocument();
+    this._waitForRender("emptyRenderStarted", rendering, { kind: "emptyBlock", model: this.orchestrator.getModel() as MarkdownBlockModel });
+  }
+
+  /**
+   * Spec: 11-k.
+   * Summary: The method shall send the start of a render that something opens after, and its end when it is done.
+   * @purity non-pure
+   */
+  _waitForRender(started: "insertRenderStarted" | "emptyRenderStarted", rendering: Promise<void>, wait: RenderWait) {
+    this._waitEvents.post(started, wait);
+    const opened = wait.kind === "insertedBlock" ? "inserted" : "empty";
+    rendering
+      .then(this.host.turn.entry(() => this._waitEvents.post("renderFinished", wait)))
+      .catch(this.host.turn.entry((error) => console.error(`Opening the ${opened} block failed:`, errorNameForLog(error)))); // Spec: CON-03.
+  }
+
+  /**
+   * Spec: 11-k.
+   * Why: The state moves before the actions run, so that a failed opening ends the wait too.
+   * @purity non-pure
+   * @param wait - what the render of this event opens; null: the event is of no render
+   */
+  _stepRenderWait(event: string, wait: RenderWait | null) {
+    const next = this._nextWait(event, wait);
+    if (!next) return;
+    this._currentRenderWaitState = next.to;
+    for (const action of next.actions) {
+      switch (action) {
+        case "keepWait":
+          this._latestWait = wait;
+          break;
+        case "dropWait":
+          this._latestWait = null; // Why: The wait holds a model, which the page would keep in memory.
+          break;
+        case "sendInsertedBlockRendered":
+          if (wait?.kind === "insertedBlock") this.dispatch("insertedBlockRendered", insertedTarget(wait.blockId, wait.target.opens));
+          break;
+        case "sendEmptyBlockRendered":
+          this.dispatch("emptyBlockRendered", { kind: "empty" });
+          break;
+      }
+    }
+  }
+
+  // Section: non-pure: internals: guards and actions
 
   /** @purity non-pure */
   _formatContext(): { lexBlocks: Lexer; lexInline: Lexer; leafTableOf: LeafTableReader; colors: string[] } {
@@ -1103,24 +1454,6 @@ export default class BlockEditController {
     const leafTableOf = cached((src: string) => MarkdownTextOps.leafTable(src, lexBlocks(src)));
     this._lexers = { ...lexers, lexBlocks, lexInline: cached(lexers.lexInline), leafTableOf };
     return this._lexers;
-  }
-
-  /**
-   * Spec: 11-c.
-   * Summary: The method shall return the function that tells whether a guard of the table ("A", or "A&&B" for both) is true for this event.
-   * Why: Each guard is read once per event, because canKeepTableId plans the commit (it lexes the text) and more than one alternative asks for it.
-   * @purity pure
-   */
-  _createGuardEvaluator(target: BlockEditTarget | null): (guard: string) => boolean {
-    const read: Map<string, boolean> = new Map();
-    /** @purity non-pure */
-    const isTrue = (name: string): boolean => {
-      if (name in OPPOSITE_GUARDS) return !isTrue(OPPOSITE_GUARDS[name]);
-      const value = read.get(name) ?? this._isGuardTrue(name, target);
-      read.set(name, value);
-      return value;
-    };
-    return (guard) => guard.split("&&").every(isTrue);
   }
 
   /**
@@ -1200,25 +1533,6 @@ export default class BlockEditController {
     if (next.actions.some((a) => CELL_ACTIONS.has(a))) this.host.onEditStateChanged();
     // Why: The state is the new one also when a part of the edit mode could not follow it, so the palette moves all the same.
     throwFirst(attemptEach([() => this._enterReachedState(next.to), () => this._queueInOrder(following)]), "the end of a transition");
-  }
-
-  /**
-   * Summary: The method shall note what must be read before the first action of a transition changes the document or the layout.
-   * @purity semi-pure-mutable
-   */
-  _startCrossing(next: Transition, target: BlockEditTarget | null, event: string): Crossing {
-    const direction = MOVE_EVENTS[event];
-    return {
-      next,
-      target,
-      resolved: target,
-      // Spec: INV-64.
-      // Why: The next cell is found before the open cell closes, because neighbour() starts from the open cell.
-      move: direction ? this._cellTarget(this._cells.neighbour(direction)) : null,
-      modelBefore: this.orchestrator.getModel(),
-      tapped: this._tappedPlace(next, target), // Spec: INV-46, PRT-U07.
-      committed: null,
-    };
   }
 
   /**
@@ -1345,99 +1659,7 @@ export default class BlockEditController {
     this.dispatch(event, tapped ? ({ ...target, place: tapped } as BlockEditTarget) : target);
   }
 
-  // Section: state machine (11-k)
-
-  /**
-   * Spec: INV-31, 3.3.
-   * Summary: The method shall queue the start of an empty document, and go back out of the edit mode when that throws before the palette showed.
-   * Why: The start is a transition of 11-i, which must not run in the middle of this one.
-   * @purity non-pure
-   */
-  _queueEmptyDocument(transition: Transition) {
-    const isEntering = transition.actions.includes("showPalette");
-    this.host.turn.add(() => this._startEmptyDocument(), undefined, isEntering ? () => this.dispatch("paletteShowFailed") : undefined);
-  }
-
-  /**
-   * Spec: INV-31, 11-k.
-   * @purity non-pure
-   */
-  _startEmptyDocument() {
-    const rendering = this.orchestrator.startEmptyDocument();
-    this._waitForRender("emptyRenderStarted", rendering, { kind: "emptyBlock", model: this.orchestrator.getModel() as MarkdownBlockModel });
-  }
-
-  /**
-   * Spec: 11-k.
-   * Summary: The method shall send the start of a render that something opens after, and its end when it is done.
-   * @purity non-pure
-   */
-  _waitForRender(started: "insertRenderStarted" | "emptyRenderStarted", rendering: Promise<void>, wait: RenderWait) {
-    this._waitEvents.post(started, wait);
-    const opened = wait.kind === "insertedBlock" ? "inserted" : "empty";
-    rendering
-      .then(this.host.turn.entry(() => this._waitEvents.post("renderFinished", wait)))
-      .catch(this.host.turn.entry((error) => console.error(`Opening the ${opened} block failed:`, errorNameForLog(error)))); // Spec: CON-03.
-  }
-
-  /**
-   * Spec: 11-k.
-   * Why: The state moves before the actions run, so that a failed opening ends the wait too.
-   * @purity non-pure
-   * @param wait - what the render of this event opens; null: the event is of no render
-   */
-  _stepRenderWait(event: string, wait: RenderWait | null) {
-    const next = this._nextWait(event, wait);
-    if (!next) return;
-    this._currentRenderWaitState = next.to;
-    for (const action of next.actions) {
-      switch (action) {
-        case "keepWait":
-          this._latestWait = wait;
-          break;
-        case "dropWait":
-          this._latestWait = null; // Why: The wait holds a model, which the page would keep in memory.
-          break;
-        case "sendInsertedBlockRendered":
-          if (wait?.kind === "insertedBlock") this.dispatch("insertedBlockRendered", insertedTarget(wait.blockId, wait.target.opens));
-          break;
-        case "sendEmptyBlockRendered":
-          this.dispatch("emptyBlockRendered", { kind: "empty" });
-          break;
-      }
-    }
-  }
-
-  /**
-   * Spec: 11-k.
-   * Summary: The method shall return what the event does in the current state, or null when it changes nothing.
-   * @purity semi-pure-mutable
-   */
-  _nextWait(event: string, wait: RenderWait | null): Transition | null {
-    /** @purity semi-pure-mutable */
-    const isTrue = (name: string): boolean => {
-      if (name in OPPOSITE_GUARDS) return !isTrue(OPPOSITE_GUARDS[name]);
-      if (name === "isInEditMode") return !BROWSING_STATES.has(this._currentBlockEditState);
-      return name === "isLatestWait" ? wait === this._latestWait : this._isAwaitedBlockCurrent(wait);
-    };
-    return selectCell(renderWaitStateMachine[event][this._currentRenderWaitState], (guard) => guard.split("&&").every(isTrue));
-  }
-
-  /**
-   * Spec: INV-52, 11-k.
-   * Summary: The method shall return true when the model is the one the wait began with, and an inserted block is of the inserted kind (a whole document that could not be split is not).
-   * @purity semi-pure-mutable
-   */
-  _isAwaitedBlockCurrent(wait: RenderWait | null): boolean {
-    if (!wait || this.orchestrator.getModel() !== wait.model) return false;
-    if (wait.kind === "emptyBlock") return true;
-    const { opens } = wait.target;
-    if (opens === "none") return true;
-    const block = wait.model.getBlocks()[wait.model.findIndexById(wait.blockId)];
-    return block?.type === (opens === "cell" ? "table" : "code");
-  }
-
-  // Section: internals: the block range (INV-74)
+  // Section: non-pure: internals: the block range (INV-74)
 
   /**
    * Spec: INV-74 (4).
@@ -1480,13 +1702,7 @@ export default class BlockEditController {
     this._ranges.clearSelection();
   }
 
-  /** @purity semi-pure-mutable */
-  _readRangeSource(target: BlockEditTarget | null): string | null {
-    if (target?.kind !== "blockRange") return null;
-    return this.orchestrator.readBlocksSource(target.firstId, target.lastId);
-  }
-
-  // Section: internals: insert (INV-52)
+  // Section: non-pure: internals: insert (INV-52)
 
   /**
    * Spec: INV-52.
@@ -1593,17 +1809,6 @@ export default class BlockEditController {
   }
 
   /**
-   * Spec: INV-30.
-   * Summary: The method shall return the tapped block's element and its place on screen before anything of the tap changed the layout, taken at pointerdown (a mouse press outside commits there) or else before the actions of the cell run, or null when the cell opens no block.
-   * @purity semi-pure-mutable
-   */
-  _tappedPlace(next: Transition, target: BlockEditTarget | null): TappedPlace | null {
-    if (!target || !PLACED_KINDS.has(target.kind)) return null;
-    if (!next.actions.some((a) => OPENING_ACTIONS.has(a))) return null;
-    return (target as PlacedTarget).place ?? this._placeOf((target as PlacedTarget).id);
-  }
-
-  /**
    * Spec: INV-46.
    * @purity non-pure
    * @param blockId - the table block
@@ -1613,93 +1818,6 @@ export default class BlockEditController {
     if (!tapped || tapped.wrapper !== wrapper) return;
     this.scrollMemento.restoreAnchor(tapped.anchor, wrapper);
     this.orchestrator.retargetPendingAnchor(blockId);
-  }
-
-  /** @purity semi-pure-mutable */
-  _placeOf(blockId: number): TappedPlace | null {
-    const wrapper = this.blockLocator.getBlockElement(blockId);
-    return wrapper ? { wrapper, anchor: this.scrollMemento.captureAnchor(wrapper) } : null;
-  }
-
-  /**
-   * Spec: INV-30.
-   * @purity semi-pure-mutable
-   */
-  _resolve(target: BlockEditTarget | null): BlockEditTarget | null {
-    if (target?.kind === "gap") return this._resolveGap(target);
-    if (!target || target.id === undefined) return target;
-    const model = this.orchestrator.getModel();
-    return model && model.findIndexById(target.id) >= 0 ? target : null;
-  }
-
-  /**
-   * Spec: INV-73.
-   * Summary: The method shall return the gap of a gapInsertRequested on the current model, as the block it comes after (null: before the first block) and the block after it, or null when it is gone.
-   * Why: The start and the end of the document always stay; another gap follows its upper block, or else its lower one, because a commit before it may have changed either.
-   * @purity semi-pure-mutable
-   */
-  _resolveGap(target: GapTarget): GapTarget | null {
-    const model = this.orchestrator.getModel();
-    const blocks = model ? model.getBlocks() : [];
-    if (blocks.length === 0) return null;
-    /** @purity semi-pure-mutable */
-    const gap = (index: number): GapTarget => ({ kind: "gap", afterBlockId: index < 0 ? null : blocks[index].id, beforeBlockId: blocks[index + 1]?.id ?? null });
-    if (target.afterBlockId === null) return gap(-1);
-    const after = (model as MarkdownBlockModel).findIndexById(target.afterBlockId);
-    if (after >= 0) return gap(after);
-    if (target.beforeBlockId === null) return gap(blocks.length - 1);
-    const before = (model as MarkdownBlockModel).findIndexById(target.beforeBlockId);
-    return before >= 0 ? gap(before - 1) : null;
-  }
-
-  /**
-   * Spec: INV-57, INV-62.
-   * Why: The cell can move before it opens (the palette's edit-mode layout, a commit above or in the same table), and the caret point follows it.
-   * @purity semi-pure-mutable
-   */
-  _readPressPoint(target: CellTarget, e: MouseEvent | PointerEvent): { x: number; y: number; top: number | null } {
-    const cell = this.blockLocator.getTableElement(target.id)?.rows[target.row]?.cells[target.col];
-    return { x: e.clientX, y: e.clientY, top: cell ? cell.getBoundingClientRect().top : null };
-  }
-
-  /**
-   * Spec: INV-84.
-   * Why: It is taken at the press, because the block can move before it opens, and its text is matched to the source when it opens.
-   * @purity semi-pure-mutable
-   */
-  _textPlaceOf(target: BlockIdTarget, e: MouseEvent | PointerEvent): TextPlace | null {
-    const element = this.blockLocator.getBlockElement(target.id);
-    return element ? BlockCaretMap.textPlaceAtPoint(element, e.clientX, e.clientY) : null;
-  }
-
-  /**
-   * Spec: INV-83.
-   * Summary: The method shall return the text style (font, size, weight, line height, margins, and a code block's padding) a block editor takes from the rendered block (the body text's for a new block: an empty document, a gap), or null so that the editor keeps its monospace (style.css).
-   * Why: The style comes from the rendered block, so it is read before the block's content is taken out.
-   * @purity semi-pure-mutable
-   */
-  _matchedTextStyle(wrapper: Element, blockType: string | null, isNew: boolean): Record<string, string> | null {
-    if (isNew) return BlockEditController._pickStyleProps(getComputedStyle(this.preview), EDITOR_TEXT_PROPS);
-    const spec = MATCHED_TEXT[blockType as string];
-    if (!spec) return null;
-    let text = null;
-    for (const selector of spec.text) {
-      text = wrapper.querySelector(selector);
-      if (text) break;
-    }
-    if (!text) return null;
-    const box = getComputedStyle(wrapper.querySelector(spec.box) ?? text);
-    return {
-      ...BlockEditController._pickStyleProps(getComputedStyle(text), EDITOR_TEXT_PROPS),
-      ...BlockEditController._pickStyleProps(box, ["marginTop", "marginBottom", ...(spec.padding ? EDITOR_PADDING_PROPS : [])]),
-    };
-  }
-
-  /** @purity semi-pure-mutable */
-  static _pickStyleProps(style: CSSStyleDeclaration, props: ReadonlyArray<string>): Record<string, string> {
-    const out: Record<string, string> = {};
-    for (const prop of props) out[prop] = (style as unknown as Record<string, string>)[prop];
-    return out;
   }
 
   /**
@@ -1712,12 +1830,6 @@ export default class BlockEditController {
     const { textarea, wrapper } = editor;
     const top = BlockCaretMap.caretTextLineTopIn(textarea, offset, CONFIG.edit.caretLineMaxChars);
     return top === null ? null : top + textarea.getBoundingClientRect().top - wrapper.getBoundingClientRect().top;
-  }
-
-  /** @purity semi-pure-mutable */
-  _cellTarget(at: { row: number; col: number } | null): CellTarget | null {
-    const id = this._cells.sessionBlockId();
-    return at && id !== null ? { kind: "cell", id, row: at.row, col: at.col } : null;
   }
 
   /**
@@ -1985,19 +2097,6 @@ export default class BlockEditController {
   }
 
   /**
-   * Spec: INV-61, INV-71 (6), INV-73 (5).
-   * Summary: The method shall return the text a changed block is committed with: a table is aligned, and in a paragraph, list or quote, or in an editor with no type (a gap editor, the empty block), line ends of spaces that make no line break go.
-   * @purity semi-pure-mutable
-   */
-  _textToCommit(closed: { blockType: string | null; text: string }): string {
-    if (closed.blockType === "table") return this.orchestrator.formatTableText(closed.text);
-    if (!MarkdownTextOps.canHoldHardBreaks(closed.blockType)) return closed.text;
-    // Why: The editor closes right after this, so its kept lexing (_textLexers) is not used for a text of one commit.
-    const { lexFull, walkTokens, lexBlocks } = this.orchestrator.textLexers();
-    return MarkdownTextOps.stripMeaninglessHardBreaks(closed.text, lexFull, walkTokens, lexBlocks);
-  }
-
-  /**
    * Spec: INV-70, INV-71.
    * @purity non-pure
    */
@@ -2017,7 +2116,7 @@ export default class BlockEditController {
     this._scheduleSpellCheck(0);
   }
 
-  // Section: internals: pointer (INV-29, INV-30)
+  // Section: non-pure: internals: pointer (INV-29, INV-30)
 
   /** @purity non-pure */
   _handlePointerDown(e: PointerEvent) {
@@ -2117,24 +2216,6 @@ export default class BlockEditController {
 
   /**
    * Spec: INV-30.
-   * Summary: whileEditing shall name a touch tap outside the open editor or cell, which commits there.
-   * @purity semi-pure-mutable
-   */
-  _eventNameForTarget(target: BlockEditTarget, whileEditing: boolean): string | null {
-    switch (target.kind) {
-      case "cell":
-        return "cellTapped";
-      case "tableSource":
-        return "tableSourceTapped";
-      case "tableMargin":
-        return whileEditing ? "pointerPressedOutside" : null; // Why: Rulings W6 / M1 decided that a table's margin opens nothing.
-      default:
-        return whileEditing ? "otherBlockTapped" : "blockTapped";
-    }
-  }
-
-  /**
-   * Spec: INV-30.
    * @purity non-pure
    */
   _commitAtClick() {
@@ -2172,49 +2253,40 @@ export default class BlockEditController {
     this._press = null;
   }
 
-  /**
-   * Spec: INV-29.
-   * @purity semi-pure-mutable
-   */
-  _targetAt(node: EventTarget | null): BlockEditTarget | null {
-    const isInsidePreview = node instanceof Element && this.preview.contains(node) && node !== this.preview;
-    if (!isInsidePreview) return null;
-    if (node.closest(OPEN_EXCLUDED_SELECTOR)) return null;
-    const empty = this.blockLocator.getEmptyBlockElement();
-    if (empty && empty.contains(node)) return { kind: "empty" };
-    const id = this.blockLocator.findBlockIdAt(node);
-    if (id === null) return null;
-    const table = this.blockLocator.getTableElement(id);
-    if (!table) return { kind: "block", id };
-    // Spec: INV-29 (a), INV-29 (b), INV-29 (c).
-    if (this.blockLocator.isTableTab(node)) return { kind: "tableSource", id };
-    const at = TableCellEditor.cellPositionOf(table, node);
-    return at ? { kind: "cell", id, row: at.row, col: at.col } : { kind: "tableMargin", id };
-  }
-
-  /** @purity semi-pure-mutable */
-  _isInEditor(node: EventTarget | null): boolean {
-    const openEditor = this._editor;
-    return openEditor !== null && (node === openEditor.wrapper || openEditor.textarea.contains(node as Node | null));
-  }
+  // Section: non-pure: internals: editor keys and size
 
   /**
-   * Summary: A press on the scroll bar of the preview or of the page shall be neither "outside" nor a double click on the preview.
-   * @purity semi-pure-mutable
+   * Spec: INV-114 (1), INV-114 (4).
+   * Why: Nothing runs while an IME composes, because its end checks again.
+   * Why: The dictionary runs here the first time, never in the task that opens the editor.
+   * @purity non-pure
    */
-  _isScrollbarPress(e: MouseEvent): boolean {
-    return this.scrollMemento.isScrollbarPress(e);
+  refreshSpelling() {
+    const spelling = this.host.spelling;
+    const editor = this._editor;
+    const overlay = editor?.overlay;
+    const canCheckSpelling = spelling && editor && overlay && !this._isComposing && SPELL_BLOCK_TYPES.has(editor.blockType);
+    if (!canCheckSpelling) return;
+    const dictionary = spelling.peek();
+    if (!dictionary) {
+      /** @purity non-pure */
+      const again = this.host.turn.entry(() => {
+        if (this._editor === editor) this.refreshSpelling();
+      });
+      // Spec: INV-115 (2).
+      // Why: A dictionary that cannot run draws no wavy lines, and there is nothing to tell here.
+      /** @purity pure */
+      const noLines = () => {};
+      spelling.load().then(again, noLines);
+      return;
+    }
+    const text = editor.textarea.value;
+    if (text.length > CONFIG.edit.invisibleMarkMaxChars) return;
+    const ranges = spellWordsOf(text, spelling.lex)
+      .filter(({ word }) => !dictionary.isKnown(word, spelling.ignored))
+      .map(({ start, length }) => ({ start, length }));
+    overlay.setSpellMarks(text, ranges);
   }
-
-  /**
-   * @purity semi-pure-mutable
-   */
-  _isSelectionEmpty() {
-    const selection = window.getSelection();
-    return !selection || selection.isCollapsed;
-  }
-
-  // Section: internals: editor keys and size
 
   /**
    * Spec: INV-28, INV-27, INV-71, INV-73 (5), INV-53.
@@ -2265,15 +2337,6 @@ export default class BlockEditController {
     const start = textarea.selectionStart;
     const text = textarea.value.slice(0, start) + textarea.value.slice(textarea.selectionEnd);
     if (!this._replaceText(MarkdownTextOps.insertTextAt(text, start, CONFIG.edit.tableLineBreak))) this._handleInput();
-  }
-
-  /**
-   * Spec: INV-118 (6).
-   * @purity semi-pure-mutable
-   */
-  _cellBelowOffset(): number | null {
-    const { textarea } = this._editor as OpenEditor;
-    return MarkdownTextOps.cellBelowInSource(textarea.value, textarea.selectionEnd);
   }
 
   /**
@@ -2350,39 +2413,6 @@ export default class BlockEditController {
   }
 
   /**
-   * Spec: INV-114 (1), INV-114 (4).
-   * Why: Nothing runs while an IME composes, because its end checks again.
-   * Why: The dictionary runs here the first time, never in the task that opens the editor.
-   * @purity non-pure
-   */
-  refreshSpelling() {
-    const spelling = this.host.spelling;
-    const editor = this._editor;
-    const overlay = editor?.overlay;
-    const canCheckSpelling = spelling && editor && overlay && !this._isComposing && SPELL_BLOCK_TYPES.has(editor.blockType);
-    if (!canCheckSpelling) return;
-    const dictionary = spelling.peek();
-    if (!dictionary) {
-      /** @purity non-pure */
-      const again = this.host.turn.entry(() => {
-        if (this._editor === editor) this.refreshSpelling();
-      });
-      // Spec: INV-115 (2).
-      // Why: A dictionary that cannot run draws no wavy lines, and there is nothing to tell here.
-      /** @purity pure */
-      const noLines = () => {};
-      spelling.load().then(again, noLines);
-      return;
-    }
-    const text = editor.textarea.value;
-    if (text.length > CONFIG.edit.invisibleMarkMaxChars) return;
-    const ranges = spellWordsOf(text, spelling.lex)
-      .filter(({ word }) => !dictionary.isKnown(word, spelling.ignored))
-      .map(({ start, length }) => ({ start, length }));
-    overlay.setSpellMarks(text, ranges);
-  }
-
-  /**
    * Spec: INV-40.
    * @param isCaretPlaced - the caret was put elsewhere after the input, maybe on another line
    * @purity non-pure
@@ -2431,16 +2461,6 @@ export default class BlockEditController {
     if (top < shownTop) target += top - shownTop;
     else if (top + lineHeight > shownBottom) target += Math.min(top + lineHeight - shownBottom, top - shownTop);
     if (Math.abs(target - at) >= 1) this.scrollMemento.restore(target);
-  }
-
-  /**
-   * Spec: INV-40.
-   * Why: In an editor that is in view as a whole the caret is in view too, so its line need not be measured (G10).
-   * @purity semi-pure-mutable
-   */
-  _isPartlyOutOfView(textarea: HTMLTextAreaElement): boolean {
-    const { top, bottom } = textarea.getBoundingClientRect();
-    return top < this.scrollMemento.shownTopEdge() || bottom > this.scrollMemento.shownBottomEdge();
   }
 
   /**

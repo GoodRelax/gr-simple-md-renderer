@@ -26,6 +26,20 @@ export default class SaveDocumentAs {
     this.defaultFileName = defaultFileName;
   }
 
+  // Section: semi-pure-immutable
+
+  /**
+   * Spec: INV-25.
+   * @purity semi-pure-immutable
+   */
+  failureMessage(error: unknown): string {
+    if ((error as { name?: string } | null)?.name === "SecurityError") return this.messages.saveActivationLost;
+    if ((error as { name?: string } | null)?.name === "NotFoundError") return this.messages.saveNotFound;
+    return this.messages.saveFailed;
+  }
+
+  // Section: non-pure
+
   /**
    * Spec: INV-33.
    * Why: The download (no write API) starts synchronously, before the first await, so it still runs inside the user activation of the press.
@@ -84,15 +98,5 @@ export default class SaveDocumentAs {
       console.error(`Taking the written text of document ${documentId} as the base failed:`, errorNameForLog(error));
     }
     return saved;
-  }
-
-  /**
-   * Spec: INV-25.
-   * @purity semi-pure-immutable
-   */
-  failureMessage(error: unknown): string {
-    if ((error as { name?: string } | null)?.name === "SecurityError") return this.messages.saveActivationLost;
-    if ((error as { name?: string } | null)?.name === "NotFoundError") return this.messages.saveNotFound;
-    return this.messages.saveFailed;
   }
 }

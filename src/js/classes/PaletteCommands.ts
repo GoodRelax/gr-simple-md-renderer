@@ -44,6 +44,8 @@ export default class PaletteCommands {
     this._runs = new Map(Object.entries(this._createRuns()));
   }
 
+  // Section: semi-pure-mutable
+
   /**
    * Spec: 5.15.5, INV-60.
    * Summary: The keys shall be those of EditPalette.setButtonStates, and bold and italic are also the condition of INV-60 for primary + B / I.
@@ -84,6 +86,8 @@ export default class PaletteCommands {
       alignment: cell ? cell.alignment : null,
     };
   }
+
+  // Section: non-pure
 
   /**
    * Summary: The method shall run the command of a button, and do nothing for a name that no command has.

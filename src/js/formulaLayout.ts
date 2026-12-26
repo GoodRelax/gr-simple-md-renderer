@@ -44,25 +44,6 @@ const WORK_PER_TEXT = 10; // Why: A letter drawn as text is one element of the p
 /** Summary: The type shall be told of an amount of work each time some is done, and throw when no more is allowed. */
 export type SpendWork = (amount: number) => void;
 
-/**
- * Spec: INV-135 (9).
- * Summary: The function shall return what counts work up to a limit, and tells the outer count of it too.
- * Why: The work is counted while it is done and not by what it leaves: a part that shows nothing, drawn twice by each of 20 parts around it, takes minutes and leaves nothing to count.
- * @purity non-pure
- */
-export function workBudget(most: number, outer: SpendWork | null = null): SpendWork {
-  let left = most;
-  /**
-   * @throws {Error} the work is over the limit
-   * @purity non-pure
-   */
-  return (amount) => {
-    outer?.(amount);
-    left -= amount;
-    if (left < 0) throw new Error("too much work");
-  };
-}
-
 /** Summary: The table shall hold the space, in em, that a class puts beside its part. */
 const SPACES: Readonly<Record<string, Sides>> = Object.freeze({
   "katex-root": [5 * MU, -10 * MU],
@@ -106,6 +87,53 @@ const ignore = () => {};
 /** @purity pure */
 const emptyBox = (width: number): Box => ({ width, isFilling: false, paint: ignore });
 
+// Section: the whole formula
+
+/**
+ * Summary: The function shall lay out a formula from the tree that KaTeX makes, with its lines in the middle.
+ * @param spend - the count of the work around this formula, such as that of the whole diagram
+ * @throws {Error} the formula is wrong, takes too much work, or has a part that KaTeX does not make with "trust" off
+ * @purity semi-pure-immutable
+ */
+export function layOutFormula(tree: FormulaNode, letters: LetterSource, spend: SpendWork | null = null): FormulaShapes {
+  const layout = new Layout(letters, workBudget(MOST_WORK, spend));
+  const lines = linesOf(tree, layout);
+  const width = Math.max(...lines.map(({ boxes }) => widthsOf(boxes)));
+  let baseline = 0;
+  let depthBefore: number | null = null;
+  for (const { gap, boxes, height, depth } of lines) {
+    if (depthBefore !== null) baseline += Math.max(depthBefore, NEXT_LINE.depth) + gap + height;
+    let x = (width - widthsOf(boxes)) / 2;
+    for (const box of boxes) {
+      box.paint(x, baseline, box.width);
+      x += box.width;
+    }
+    depthBefore = depth;
+  }
+  return { width, height: lines[0].height, depth: baseline + (depthBefore ?? 0), shapes: layout.shapes };
+}
+
+// Section: non-pure
+
+/**
+ * Spec: INV-135 (9).
+ * Summary: The function shall return what counts work up to a limit, and tells the outer count of it too.
+ * Why: The work is counted while it is done and not by what it leaves: a part that shows nothing, drawn twice by each of 20 parts around it, takes minutes and leaves nothing to count.
+ * @purity non-pure
+ */
+export function workBudget(most: number, outer: SpendWork | null = null): SpendWork {
+  let left = most;
+  /**
+   * @throws {Error} the work is over the limit
+   * @purity non-pure
+   */
+  return (amount) => {
+    outer?.(amount);
+    left -= amount;
+    if (left < 0) throw new Error("too much work");
+  };
+}
+
 /** Summary: The class shall lay out one formula. */
 class Layout {
   declare shapes: Shape[];
@@ -117,17 +145,6 @@ class Layout {
     this.shapes = [];
     this._letters = letters;
     this._spend = spend;
-  }
-
-  /** @purity non-pure */
-  _draw(shape: Shape) {
-    this._spend(shape.kind === "outline" ? shape.steps.length : WORK_PER_TEXT);
-    if (shape.color !== "transparent") this.shapes.push(shape);
-  }
-
-  /** @purity non-pure */
-  _outline(color: string | null, steps: Step[]) {
-    this._draw({ kind: "outline", color, steps });
   }
 
   /**
@@ -159,6 +176,17 @@ class Layout {
       if (isDoubled) inner.paint(x + moveX + BOLD_MOVE.x * size, y + moveY + BOLD_MOVE.y * size, room);
     };
     return { width: left + inner.width + right, isFilling: inner.isFilling, paint };
+  }
+
+  /** @purity non-pure */
+  _draw(shape: Shape) {
+    this._spend(shape.kind === "outline" ? shape.steps.length : WORK_PER_TEXT);
+    if (shape.color !== "transparent") this.shapes.push(shape);
+  }
+
+  /** @purity non-pure */
+  _outline(color: string | null, steps: Step[]) {
+    this._draw({ kind: "outline", color, steps });
   }
 
   /**
@@ -367,7 +395,7 @@ class Layout {
   }
 }
 
-// Section: parts of the boxes
+// Section: non-pure: parts of the boxes
 
 /**
  * Summary: The function shall tell whether a node is an SVG of KaTeX, the one kind with attributes and no classes.
@@ -389,7 +417,7 @@ function stepsOf(glyph: Glyph): Step[] {
   return steps;
 }
 
-// Section: the whole formula
+// Section: non-pure: the whole formula
 
 /** Summary: The type shall be a line of a formula: the space above it, its boxes, and how far it goes up and down from its baseline. */
 type FormulaLine = { gap: number; boxes: Box[]; height: number; depth: number };
@@ -410,28 +438,4 @@ function linesOf(tree: FormulaNode, layout: Layout): FormulaLine[] {
     line.depth = Math.max(line.depth, part.depth ?? 0);
   }
   return lines;
-}
-
-/**
- * Summary: The function shall lay out a formula from the tree that KaTeX makes, with its lines in the middle.
- * @param spend - the count of the work around this formula, such as that of the whole diagram
- * @throws {Error} the formula is wrong, takes too much work, or has a part that KaTeX does not make with "trust" off
- * @purity semi-pure-immutable
- */
-export function layOutFormula(tree: FormulaNode, letters: LetterSource, spend: SpendWork | null = null): FormulaShapes {
-  const layout = new Layout(letters, workBudget(MOST_WORK, spend));
-  const lines = linesOf(tree, layout);
-  const width = Math.max(...lines.map(({ boxes }) => widthsOf(boxes)));
-  let baseline = 0;
-  let depthBefore: number | null = null;
-  for (const { gap, boxes, height, depth } of lines) {
-    if (depthBefore !== null) baseline += Math.max(depthBefore, NEXT_LINE.depth) + gap + height;
-    let x = (width - widthsOf(boxes)) / 2;
-    for (const box of boxes) {
-      box.paint(x, baseline, box.width);
-      x += box.width;
-    }
-    depthBefore = depth;
-  }
-  return { width, height: lines[0].height, depth: baseline + (depthBefore ?? 0), shapes: layout.shapes };
 }

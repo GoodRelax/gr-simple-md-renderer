@@ -19,6 +19,24 @@ export default class DiagramCopyController {
     this.observer.observe(this.preview, { childList: true, subtree: true });
   }
 
+  // Section: semi-pure-mutable
+
+  /**
+   * Why: Mermaid writes its colors and fonts into the attributes and its labels as SVG text, so a copy needs nothing from the page but its size.
+   * @purity semi-pure-mutable
+   */
+  prepareSvg(svg: SVGSVGElement): SVGSVGElement {
+    const clone = svg.cloneNode(true) as SVGSVGElement;
+    if (!clone.getAttribute("xmlns"))
+      clone.setAttribute("xmlns", SVG_NAMESPACE);
+    const bbox = svg.getBoundingClientRect();
+    clone.setAttribute("width", String(bbox.width));
+    clone.setAttribute("height", String(bbox.height));
+    return clone;
+  }
+
+  // Section: non-pure
+
   /**
    * Why: main.ts keeps the one controller for the page's life and never calls dispose, so only a caller that drops a controller calls it.
    * @purity non-pure
@@ -43,26 +61,6 @@ export default class DiagramCopyController {
       const isDiagramNext = nextSibling instanceof Element && nextSibling.matches(DIAGRAM_SELECTOR) && this.preview.contains(nextSibling);
       if (isDiagramNext) this._attachOnce(nextSibling); // Why: What was added can stand between the next diagram and its bar.
     }
-  }
-
-  /**
-   * Why: A bar and its diagram that left together (an open editor keeps them aside) stay together, so only a bar still in the preview goes.
-   * @purity non-pure
-   */
-  _removeLeftBar(node: Node) {
-    const bar = this._bars.get(node as Element);
-    const isBarLeftAlone = bar && this.preview.contains(bar) && !this.preview.contains(node);
-    if (isBarLeftAlone) bar.remove();
-  }
-
-  /**
-   * Why: The bar is looked up by its diagram, because a bar that stands before the diagram can be another diagram's, whose buttons copy that one.
-   * @purity non-pure
-   */
-  _attachOnce(container: Element) {
-    const bar = this._bars.get(container);
-    if (!bar) this.attachBar(container);
-    else if (container.previousElementSibling !== bar) container.before(bar);
   }
 
   /** @purity non-pure */
@@ -92,20 +90,6 @@ export default class DiagramCopyController {
     bar.appendChild(pngBtn);
     (container.parentElement as HTMLElement).insertBefore(bar, container);
     this._bars.set(container, bar);
-  }
-
-  /**
-   * Why: Mermaid writes its colors and fonts into the attributes and its labels as SVG text, so a copy needs nothing from the page but its size.
-   * @purity semi-pure-mutable
-   */
-  prepareSvg(svg: SVGSVGElement): SVGSVGElement {
-    const clone = svg.cloneNode(true) as SVGSVGElement;
-    if (!clone.getAttribute("xmlns"))
-      clone.setAttribute("xmlns", SVG_NAMESPACE);
-    const bbox = svg.getBoundingClientRect();
-    clone.setAttribute("width", String(bbox.width));
-    clone.setAttribute("height", String(bbox.height));
-    return clone;
   }
 
   /** @purity non-pure */
@@ -179,5 +163,25 @@ export default class DiagramCopyController {
       console.error(`PNG copy of diagram ${place} failed:`, errorNameForLog(err));
       this.showFeedback(btn, D.copyFailed, D.copyPng, CONFIG.ui.copyFeedbackDuration * 4);
     }
+  }
+
+  /**
+   * Why: A bar and its diagram that left together (an open editor keeps them aside) stay together, so only a bar still in the preview goes.
+   * @purity non-pure
+   */
+  _removeLeftBar(node: Node) {
+    const bar = this._bars.get(node as Element);
+    const isBarLeftAlone = bar && this.preview.contains(bar) && !this.preview.contains(node);
+    if (isBarLeftAlone) bar.remove();
+  }
+
+  /**
+   * Why: The bar is looked up by its diagram, because a bar that stands before the diagram can be another diagram's, whose buttons copy that one.
+   * @purity non-pure
+   */
+  _attachOnce(container: Element) {
+    const bar = this._bars.get(container);
+    if (!bar) this.attachBar(container);
+    else if (container.previousElementSibling !== bar) container.before(bar);
   }
 }

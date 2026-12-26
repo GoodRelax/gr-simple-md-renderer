@@ -487,7 +487,7 @@ export default class MarkdownBlockModel {
     return index < 0 ? -1 : this._offsetOf(index);
   }
 
-  // Section: internals (pure)
+  // Section: internals
 
   /**
    * Summary: The method shall return the body with block index's raw replaced by an editor text (its trailing newlines kept; an empty text removes the block and its separator), start, the block's offset, and whether the body changes.

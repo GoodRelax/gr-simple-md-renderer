@@ -6,10 +6,14 @@ import { isLinkableUrl, isSameUrl } from "../linkAddresses.ts";
  * Why: The clipboard is read inside the browser only, and nothing is fetched (no page title, ruling V2).
  */
 export default class ClipboardLink {
+  // Section: semi-pure-immutable
+
   /** @purity semi-pure-immutable */
   static urlOptions(): { schemes: string[]; maxLength: number } {
     return { schemes: CONFIG.edit.linkSchemes, maxLength: CONFIG.edit.maxPastedUrlLength };
   }
+
+  // Section: semi-pure-mutable
 
   /**
    * Spec: INV-69.
@@ -26,6 +30,35 @@ export default class ClipboardLink {
     const text = data.getData("text/plain");
     return isLinkableUrl(text, schemes, maxLength) ? text.trim() : null;
   }
+
+  /**
+   * Summary: The method shall make newlines spaces, drop the spaces around the text, and return null for none, more than one, or an empty text.
+   * @purity semi-pure-mutable
+   */
+  static linkTextOf(html: string, url: string, parseHtml: (html: string) => Document = ClipboardLink._parseHtml): string | null {
+    let doc;
+    try {
+      doc = parseHtml(html);
+    } catch {
+      return null;
+    }
+    /** @purity pure */
+    const isUrl = (a: Element) => isSameUrl(a.getAttribute("href"), url);
+    const anchors = [...doc.querySelectorAll("a[href]")].filter(isUrl);
+    if (anchors.length !== 1) return null;
+    const text = anchors[0].textContent.replace(/\r\n?|\n/g, " ").trim();
+    return text === "" ? null : text;
+  }
+
+  /**
+   * Why: DOMParser runs no script and loads no image, so the document is inert.
+   * @purity semi-pure-mutable
+   */
+  static _parseHtml(html: string) {
+    return new DOMParser().parseFromString(html, "text/html");
+  }
+
+  // Section: non-pure
 
   /**
    * Spec: INV-69.
@@ -71,32 +104,5 @@ export default class ClipboardLink {
     }
     if (typeof clipboard.readText === "function") return { plainText: await clipboard.readText(), html: null };
     return null;
-  }
-
-  /**
-   * Summary: The method shall make newlines spaces, drop the spaces around the text, and return null for none, more than one, or an empty text.
-   * @purity semi-pure-mutable
-   */
-  static linkTextOf(html: string, url: string, parseHtml: (html: string) => Document = ClipboardLink._parseHtml): string | null {
-    let doc;
-    try {
-      doc = parseHtml(html);
-    } catch {
-      return null;
-    }
-    /** @purity pure */
-    const isUrl = (a: Element) => isSameUrl(a.getAttribute("href"), url);
-    const anchors = [...doc.querySelectorAll("a[href]")].filter(isUrl);
-    if (anchors.length !== 1) return null;
-    const text = anchors[0].textContent.replace(/\r\n?|\n/g, " ").trim();
-    return text === "" ? null : text;
-  }
-
-  /**
-   * Why: DOMParser runs no script and loads no image, so the document is inert.
-   * @purity semi-pure-mutable
-   */
-  static _parseHtml(html: string) {
-    return new DOMParser().parseFromString(html, "text/html");
   }
 }

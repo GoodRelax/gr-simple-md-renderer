@@ -15,14 +15,6 @@ export function isApplePlatform(nav: { userAgentData?: { platform?: string }; pl
 }
 
 /**
- * Summary: The function shall tell whether a key press belongs to the IME: a word is being composed, or the browser gives the key code of the IME (229).
- * @purity semi-pure-immutable
- */
-export function isImeKey(e: { isComposing?: boolean; keyCode?: number }): boolean {
-  return e.isComposing === true || e.keyCode === 229;
-}
-
-/**
  * Spec: INV-14 (2), INV-58, INV-59, INV-60.
  * Why: AltGr arrives as Ctrl+Alt, so any Alt press is no shortcut.
  * Why: Russian and other layouts give no Latin event.key, so event.code (KeyS)
@@ -50,6 +42,19 @@ export function shortcutLetter(e: {
   return m ? m[1].toLowerCase() : null;
 }
 
+/** @purity pure */
+export function isHistoryInput(e: InputEvent): boolean {
+  return e.inputType === "historyUndo" || e.inputType === "historyRedo";
+}
+
+/**
+ * Summary: The function shall tell whether a key press belongs to the IME: a word is being composed, or the browser gives the key code of the IME (229).
+ * @purity semi-pure-immutable
+ */
+export function isImeKey(e: { isComposing?: boolean; keyCode?: number }): boolean {
+  return e.isComposing === true || e.keyCode === 229;
+}
+
 /**
  * Spec: INV-118 (5)(6).
  * Summary: The function shall tell whether a key goes to the cell below in a table: Enter with the primary modifier alone.
@@ -72,9 +77,4 @@ export function isSecondSaveAsKey(e: KeyboardEvent, isApple: boolean): boolean {
   const hasItsModifiers = e.ctrlKey === ctrlKey && e.altKey === altKey && e.shiftKey === shiftKey && !e.metaKey;
   if (!hasItsModifiers) return false;
   return e.key.toLowerCase() === key && !e.getModifierState("AltGraph");
-}
-
-/** @purity pure */
-export function isHistoryInput(e: InputEvent): boolean {
-  return e.inputType === "historyUndo" || e.inputType === "historyRedo";
 }

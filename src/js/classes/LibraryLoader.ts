@@ -117,6 +117,8 @@ function initialLibraryState(boot: { provided: Map<string, Library>; arrived: Se
   return NOT_ARRIVED;
 }
 
+// Section: non-pure
+
 /** @purity non-pure */
 function whenIdle(task: () => void) {
   if (typeof requestIdleCallback === "function") requestIdleCallback(() => task());
@@ -199,14 +201,7 @@ export default class LibraryLoader implements LibraryPort {
     else parsingEnded();
   }
 
-  /**
-   * Summary: main.ts shall connect the host before coreStarted.
-   * @param host - LibraryHost
-   * @purity non-pure
-   */
-  connect(host: LibraryHost) {
-    this._host = host;
-  }
+  // Section: semi-pure-mutable
 
   /**
    * @returns receiving | loading | answering | settled (spec 11-g (2))
@@ -268,6 +263,37 @@ export default class LibraryLoader implements LibraryPort {
     return this._currentLibraryStateByName.get(name) === FAILED;
   }
 
+  // Section: semi-pure-mutable: internals
+
+  /** @purity semi-pure-mutable */
+  _isLibraryGuardTrue(guard: string, name: string): boolean {
+    if (guard === "isShownWithout") return Boolean(this._host?.isShownWithout(name));
+    throw new Error(`Unknown library guard: ${guard}`);
+  }
+
+  /** @purity semi-pure-mutable */
+  _isPageGuardTrue(guard: string, input: LoaderInput): boolean {
+    if (guard === "areLibrariesSettled") return this._areLibrariesSettled();
+    if (guard === "isConsentStep") return input.mode === "consent";
+    throw new Error(`Unknown page startup guard: ${guard}`);
+  }
+
+  /** @purity semi-pure-mutable */
+  _areLibrariesSettled(): boolean {
+    return [...this._currentLibraryStateByName.values()].every(isFinal);
+  }
+
+  // Section: non-pure
+
+  /**
+   * Summary: main.ts shall connect the host before coreStarted.
+   * @param host - LibraryHost
+   * @purity non-pure
+   */
+  connect(host: LibraryHost) {
+    this._host = host;
+  }
+
   /**
    * Summary: The method shall send libraryRequested and return the same promise for every call, resolved when the library is ready and rejected when it failed.
    * @purity non-pure
@@ -307,7 +333,34 @@ export default class LibraryLoader implements LibraryPort {
     return this._send((results, then, failed) => this._pageEvents.post(event, { input, results }, then, failed));
   }
 
-  // Section: internals
+  // Section: non-pure: internals
+
+  /**
+   * Spec: INV-115 (2), 5.22.4.
+   * Summary: The method shall run a dictionary once, when it is first needed and its data has arrived, and give this call and every later one the same failure when the data has not arrived by the end of parsing or does not run.
+   * @param name - one of DICTIONARY_NAMES
+   * @purity non-pure
+   */
+  runDictionary(name: string = DICTIONARY_NAMES[0]): Promise<Library> {
+    const known = this._dictionaryRuns.get(name);
+    if (known) return known;
+    /** @purity non-pure */
+    const promise = new Promise<Library>((resolve, reject) => {
+      /** @purity non-pure */
+      const run = () => {
+        try {
+          resolve(this.boot.provided.get(name) ?? this._runScript(name));
+        } catch (error) {
+          reject(error);
+        }
+      };
+      if (this.boot.provided.has(name) || this.boot.data.has(name)) run();
+      else if (this.doc.readyState !== "loading") reject(new Error(`${name} did not arrive`));
+      else this._dictionaryWaits.set(name, { run, reject });
+    });
+    this._dictionaryRuns.set(name, promise);
+    return promise;
+  }
 
   /**
    * Summary: The method shall post one event as an entry of the queue, and tell when all that came from it is done whether the host drew blocks again.
@@ -347,24 +400,6 @@ export default class LibraryLoader implements LibraryPort {
     this._currentPageStartupState = next.to;
     const context = { early: null };
     for (const action of next.actions) this._runPageAction(action, input, context, results);
-  }
-
-  /** @purity semi-pure-mutable */
-  _isLibraryGuardTrue(guard: string, name: string): boolean {
-    if (guard === "isShownWithout") return Boolean(this._host?.isShownWithout(name));
-    throw new Error(`Unknown library guard: ${guard}`);
-  }
-
-  /** @purity semi-pure-mutable */
-  _isPageGuardTrue(guard: string, input: LoaderInput): boolean {
-    if (guard === "areLibrariesSettled") return this._areLibrariesSettled();
-    if (guard === "isConsentStep") return input.mode === "consent";
-    throw new Error(`Unknown page startup guard: ${guard}`);
-  }
-
-  /** @purity semi-pure-mutable */
-  _areLibrariesSettled(): boolean {
-    return [...this._currentLibraryStateByName.values()].every(isFinal);
   }
 
   /** @purity non-pure */
@@ -497,33 +532,6 @@ export default class LibraryLoader implements LibraryPort {
     const state = this._currentLibraryStateByName.get(name);
     if (state === READY) waiter.resolve(this.peek(name) as Library);
     else if (state === FAILED) waiter.reject(new Error(`Library ${name} could not run`));
-  }
-
-  /**
-   * Spec: INV-115 (2), 5.22.4.
-   * Summary: The method shall run a dictionary once, when it is first needed and its data has arrived, and give this call and every later one the same failure when the data has not arrived by the end of parsing or does not run.
-   * @param name - one of DICTIONARY_NAMES
-   * @purity non-pure
-   */
-  runDictionary(name: string = DICTIONARY_NAMES[0]): Promise<Library> {
-    const known = this._dictionaryRuns.get(name);
-    if (known) return known;
-    /** @purity non-pure */
-    const promise = new Promise<Library>((resolve, reject) => {
-      /** @purity non-pure */
-      const run = () => {
-        try {
-          resolve(this.boot.provided.get(name) ?? this._runScript(name));
-        } catch (error) {
-          reject(error);
-        }
-      };
-      if (this.boot.provided.has(name) || this.boot.data.has(name)) run();
-      else if (this.doc.readyState !== "loading") reject(new Error(`${name} did not arrive`));
-      else this._dictionaryWaits.set(name, { run, reject });
-    });
-    this._dictionaryRuns.set(name, promise);
-    return promise;
   }
 
   /**

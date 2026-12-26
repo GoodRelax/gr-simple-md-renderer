@@ -15,14 +15,6 @@ export default class NearView {
   declare _observer: IntersectionObserver;
   declare _onNear: (() => void) | null;
 
-  /**
-   * @returns null in a browser without IntersectionObserver, where nothing is ever far
-   * @purity non-pure
-   */
-  static create(scroll: ScrollMemento): NearView | null {
-    return typeof IntersectionObserver === "function" ? new NearView(scroll) : null;
-  }
-
   /** @purity non-pure */
   constructor(scroll: ScrollMemento) {
     this.scroll = scroll;
@@ -35,36 +27,7 @@ export default class NearView {
     });
   }
 
-  /** @purity non-pure */
-  setListener(listener: () => void) {
-    this._onNear = listener;
-  }
-
-  /** @purity non-pure */
-  watch(element: Element) {
-    this._watched.add(element);
-    this._observer.observe(element);
-  }
-
-  /** @purity non-pure */
-  unwatch(element: Element) {
-    this._watched.delete(element);
-    this._observer.unobserve(element);
-    this._near.delete(element);
-  }
-
-  /**
-   * Why: An element that left the page, or whose details closed, is reported as not intersecting, so it leaves the set.
-   * Why: A report made before unwatch() can come after it, and the element is then no longer one that waits.
-   * @purity non-pure
-   */
-  _note(entries: IntersectionObserverEntry[]) {
-    for (const { isIntersecting, target } of entries) {
-      if (isIntersecting && this._watched.has(target)) this._near.add(target);
-      else this._near.delete(target);
-    }
-    if (this._near.size > 0) this._onNear?.();
-  }
+  // Section: semi-pure-mutable
 
   /**
    * Summary: The method shall return the near elements on screen, or, without one, the near element with the smallest distance to it.
@@ -103,5 +66,46 @@ export default class NearView {
   _distance(element: Element): number {
     const { top, bottom } = element.getBoundingClientRect();
     return Math.max(0, this.scroll.shownTopEdge() - bottom, top - this.scroll.shownBottomEdge());
+  }
+
+  // Section: non-pure
+
+  /**
+   * @returns null in a browser without IntersectionObserver, where nothing is ever far
+   * @purity non-pure
+   */
+  static create(scroll: ScrollMemento): NearView | null {
+    return typeof IntersectionObserver === "function" ? new NearView(scroll) : null;
+  }
+
+  /** @purity non-pure */
+  setListener(listener: () => void) {
+    this._onNear = listener;
+  }
+
+  /** @purity non-pure */
+  watch(element: Element) {
+    this._watched.add(element);
+    this._observer.observe(element);
+  }
+
+  /** @purity non-pure */
+  unwatch(element: Element) {
+    this._watched.delete(element);
+    this._observer.unobserve(element);
+    this._near.delete(element);
+  }
+
+  /**
+   * Why: An element that left the page, or whose details closed, is reported as not intersecting, so it leaves the set.
+   * Why: A report made before unwatch() can come after it, and the element is then no longer one that waits.
+   * @purity non-pure
+   */
+  _note(entries: IntersectionObserverEntry[]) {
+    for (const { isIntersecting, target } of entries) {
+      if (isIntersecting && this._watched.has(target)) this._near.add(target);
+      else this._near.delete(target);
+    }
+    if (this._near.size > 0) this._onNear?.();
   }
 }

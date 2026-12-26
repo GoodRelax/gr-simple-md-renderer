@@ -102,16 +102,6 @@ export function escapeHtml(str: string): string {
     .replace(/'/g, "&#39;");
 }
 
-/** @purity semi-pure-immutable */
-export function formatDateTime(ms: number): string {
-  const d = new Date(ms);
-  const pad: (n: number) => string = (n) => String(n).padStart(2, "0");
-  return (
-    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
-    `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-  );
-}
-
 /**
  * Spec: INV-73.
  * Summary: The function shall return value without the leading blank lines and trailing white space of a gap editor, which belong to the gap and not to the block, and lead, the length taken off the start.
@@ -120,4 +110,14 @@ export function formatDateTime(ms: number): string {
 export function gapText(value: string): { text: string; lead: number } {
   const lead = (/^(?:[ \t]*\n)*/.exec(value) as RegExpExecArray)[0].length;
   return { text: value.slice(lead).trimEnd(), lead };
+}
+
+/** @purity semi-pure-immutable */
+export function formatDateTime(ms: number): string {
+  const d = new Date(ms);
+  const pad: (n: number) => string = (n) => String(n).padStart(2, "0");
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
+    `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+  );
 }

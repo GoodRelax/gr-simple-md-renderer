@@ -33,13 +33,17 @@ export default class DompurifyDocumentSanitizer implements DocumentSanitizerPort
     this._purify.setConfig(PURIFY_CONFIG as Config);
   }
 
-  /** @purity non-pure */
-  checkElements(check: (element: Element) => void) {
-    this._purify.addHook("afterSanitizeAttributes", check);
-  }
+  // Section: semi-pure-immutable
 
   /** @purity semi-pure-immutable */
   sanitize(html: string): string {
     return this._purify.sanitize(html);
+  }
+
+  // Section: non-pure
+
+  /** @purity non-pure */
+  checkElements(check: (element: Element) => void) {
+    this._purify.addHook("afterSanitizeAttributes", check);
   }
 }

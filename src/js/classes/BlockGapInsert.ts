@@ -78,29 +78,7 @@ export default class BlockGapInsert {
     });
   }
 
-  /**
-   * @purity non-pure
-   */
-  enable() {
-    if (this._isEnabled) return;
-    this._isEnabled = true;
-    document.addEventListener("pointermove", this._onPointerMove, { passive: true });
-    this.preview.addEventListener("scroll", this._onScroll, { passive: true });
-    window.addEventListener("scroll", this._onScroll, { passive: true });
-  }
-
-  /**
-   * @purity non-pure
-   */
-  disable() {
-    if (!this._isEnabled) return;
-    this._isEnabled = false;
-    document.removeEventListener("pointermove", this._onPointerMove);
-    this.preview.removeEventListener("scroll", this._onScroll);
-    window.removeEventListener("scroll", this._onScroll);
-    this._move = null;
-    this.hide();
-  }
+  // Section: semi-pure-mutable
 
   /** @purity semi-pure-mutable */
   isLineNode(node: Node | null): boolean {
@@ -140,37 +118,12 @@ export default class BlockGapInsert {
     return null;
   }
 
-  /**
-   * @purity non-pure
-   * @param target - from gapAt()
-   */
-  show(target: GapShown) {
-    const line = this._lineElement();
-    line.style.left = `${target.left}px`;
-    line.style.width = `${target.width}px`;
-    line.style.top = `${target.top}px`;
-    line.style.height = `${Math.max(target.bottom - target.top, 1)}px`;
-    line.style.setProperty("--grsmd-gap-line", `${target.line - target.top}px`);
-    line.hidden = false;
-    this._shown = target;
-  }
-
-  /**
-   * @purity non-pure
-   */
-  hide() {
-    if (this._line) this._line.hidden = true;
-    this._shown = null;
-    this._isPressed = false;
-    this._move = null; // Why: A move before the hide must not show the line again.
-  }
-
   /** @purity semi-pure-mutable */
   shownGap(): GapShown | null {
     return this._shown;
   }
 
-  // Section: internals
+  // Section: semi-pure-mutable: internals
 
   /**
    * Summary: The method shall return the block wrappers in order with an open gap editor among them, whose id is null so that the gaps next to it are not offered.
@@ -241,6 +194,59 @@ export default class BlockGapInsert {
     for (const child of wrapper.children) if (this.blockLocator.isTableTab(child)) return child as HTMLElement;
     return null;
   }
+
+  // Section: non-pure
+
+  /**
+   * @purity non-pure
+   */
+  enable() {
+    if (this._isEnabled) return;
+    this._isEnabled = true;
+    document.addEventListener("pointermove", this._onPointerMove, { passive: true });
+    this.preview.addEventListener("scroll", this._onScroll, { passive: true });
+    window.addEventListener("scroll", this._onScroll, { passive: true });
+  }
+
+  /**
+   * @purity non-pure
+   */
+  disable() {
+    if (!this._isEnabled) return;
+    this._isEnabled = false;
+    document.removeEventListener("pointermove", this._onPointerMove);
+    this.preview.removeEventListener("scroll", this._onScroll);
+    window.removeEventListener("scroll", this._onScroll);
+    this._move = null;
+    this.hide();
+  }
+
+  /**
+   * @purity non-pure
+   * @param target - from gapAt()
+   */
+  show(target: GapShown) {
+    const line = this._lineElement();
+    line.style.left = `${target.left}px`;
+    line.style.width = `${target.width}px`;
+    line.style.top = `${target.top}px`;
+    line.style.height = `${Math.max(target.bottom - target.top, 1)}px`;
+    line.style.setProperty("--grsmd-gap-line", `${target.line - target.top}px`);
+    line.hidden = false;
+    this._shown = target;
+  }
+
+  /**
+   * @purity non-pure
+   */
+  hide() {
+    if (this._line) this._line.hidden = true;
+    this._shown = null;
+    this._isPressed = false;
+    this._move = null; // Why: A move before the hide must not show the line again.
+  }
+
+  // Section: non-pure: internals
 
   /** @purity non-pure */
   _lineElement(): HTMLElement {

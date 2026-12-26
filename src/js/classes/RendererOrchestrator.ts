@@ -152,6 +152,8 @@ function canMeasure(): boolean {
   return typeof performance !== "undefined" && typeof performance.mark === "function" && typeof performance.measure === "function";
 }
 
+// Section: non-pure
+
 /**
  * Summary: The function shall start (or restart) the commit mark, so that at most one mark exists.
  * @purity non-pure
@@ -282,7 +284,7 @@ export default class RendererOrchestrator implements LibraryHost {
     this._isFromElsewhere = false; // Summary: The field shall be true from the opening of another document until its full render (INV-120 (2)).
   }
 
-  // Section: LibraryHost (spec 11-g, INV-81): the drawing side of the library and the page startup state machines (LibraryLoader holds the states)
+  // Section: semi-pure-mutable: LibraryHost (spec 11-g, INV-81): the drawing side of the library and the page startup state machines (LibraryLoader holds the states)
 
   /**
    * Spec: 11-g.
@@ -292,6 +294,248 @@ export default class RendererOrchestrator implements LibraryHost {
   isShownWithout(name: string): boolean {
     return this._libraryUses.get(name)?.isShownWithout() ?? false; // Why: PlantUML waits for the four libraries (answering), not for the encoder.
   }
+
+  /**
+   * Spec: INV-02 (6).
+   * Summary: The method shall tell whether another document took the place of the one that is still on screen.
+   * @purity semi-pure-mutable
+   */
+  _isShownReplaced(): boolean {
+    return this._shownGeneration !== this._generation;
+  }
+
+  // Section: semi-pure-mutable
+
+  /** @purity semi-pure-mutable */
+  isPreRenderState(): boolean {
+    return this._currentViewState === UNRENDERED;
+  }
+
+  /** @purity semi-pure-mutable */
+  isCodeViewActive(): boolean {
+    return this._currentViewState === CODE;
+  }
+
+  /**
+   * @returns the current model (an immutable value)
+   * @purity semi-pure-mutable
+   */
+  getModel(): MarkdownBlockModel | null {
+    return this._currentModel;
+  }
+
+  /**
+   * @returns the current body ("" without a document)
+   * @purity semi-pure-mutable
+   */
+  getBody(): string {
+    return this._currentBody;
+  }
+
+  /**
+   * Spec: INV-47.
+   * Why: Two bodies are compared by their numbers, because a comparison of long texts at each key is slow.
+   * @returns a number that goes up with each new body
+   * @purity semi-pure-mutable
+   */
+  getBodyRevision(): number {
+    return this._bodyRevision;
+  }
+
+  /**
+   * Spec: INV-55.
+   * Summary: The method shall return the id of the session that the body belongs to, so that a save can compare the two.
+   * @purity semi-pure-mutable
+   */
+  getDocumentId(): number | null {
+    return this._currentDocumentId;
+  }
+
+  /**
+   * @returns true when the last change can be undone (INV-48)
+   * @purity semi-pure-mutable
+   */
+  canUndo(): boolean {
+    return this._undoModels.length > 0;
+  }
+
+  /**
+   * @returns true when the last undo can be redone (INV-48)
+   * @purity semi-pure-mutable
+   */
+  canRedo(): boolean {
+    return this._redoModels.length > 0;
+  }
+
+  /**
+   * Spec: INV-81 (3).
+   * Why: Another file or a Markdown document opened while it read or waited makes the view stale, so it must not be shown (M1).
+   * @returns whether the code view is still the current document
+   * @purity semi-pure-mutable
+   */
+  createCodeViewCheck(): () => boolean {
+    const generation = this._generation;
+    return () => generation === this._generation && this.isCodeViewActive();
+  }
+
+  /**
+   * Spec: INV-21 (16).
+   * Summary: The method shall return what the file info shows of the code file, or null when there is none.
+   * @purity semi-pure-mutable
+   */
+  codeFileMeta(): CodeViewMeta | null {
+    return this.sourceFileRenderer.currentMeta();
+  }
+
+  /**
+   * Spec: INV-46 (20), INV-80 (5).
+   * Summary: The method shall return the places that a replace of all can keep on screen, best first: offset when its block starts in what is shown, else the start of each block that starts there.
+   * Why: A block committed just before is on screen with its old id still, which the model does not have.
+   * @param offset - the current match, a body offset
+   * @purity semi-pure-mutable
+   */
+  offsetsToHold(offset: number): number[] {
+    const model = this._currentModel as MarkdownBlockModel;
+    const shown = this._shownBlockIds();
+    return shown.includes(model.blockIdAt(offset)) ? [offset] : shown.map((id) => model.startOffsetOf(id as number)).filter((start) => start >= 0);
+  }
+
+  /**
+   * Spec: INV-74.
+   * @purity semi-pure-mutable
+   */
+  readBlocksSource(firstId: number, lastId: number): string | null {
+    return this._currentModel ? this._currentModel.rangeSource(firstId, lastId) : null;
+  }
+
+  /**
+   * Spec: INV-42, INV-62, 11-c.
+   * Summary: The method shall return the change a table block's new text would make, on base (the current model by default; a table operation after a cell commit plans on the cell commit's model), or null without a model.
+   * Summary: The method shall apply nothing (guard canKeepTableId), so that replaceTableBlock() applies the change as it is, with isIdKept telling that the table keeps its id.
+   * @purity semi-pure-mutable
+   */
+  planTableReplace(blockId: number, newRaw: string, base: MarkdownBlockModel | null = this._currentModel): TablePlan | null {
+    if (!base) return null;
+    return { ...base.planTableReplace(blockId, newRaw, this._lexer, CONFIG.edit.diffMaxCells), base };
+  }
+
+  /**
+   * Spec: INV-67, INV-71.
+   * Summary: The method shall return the lexers the block editor's text edits use: blocks only (as the model), inline tokens with the document's reference definitions, blocks and inline tokens, and marked.walkTokens.
+   * @purity semi-pure-mutable
+   */
+  textLexers(): MarkdownLexers {
+    const renderer = this.markdownRenderer;
+    return {
+      lexBlocks: this._lexer,
+      lexInline: (src) => renderer.lexInline(src, this._currentModel?.links),
+      lexFull: (src) => renderer.lexFull(src),
+      walkTokens: (tokens, fn) => renderer.walkTokens(tokens, fn),
+    };
+  }
+
+  /**
+   * Spec: INV-61.
+   * Summary: The method shall return the edited text of a table block with its tables aligned, lexing the text alone with the same lexer as the model.
+   * @purity semi-pure-mutable
+   */
+  formatTableText(text: string): string {
+    return MarkdownTable.formatTablesIn(text, this._lexer);
+  }
+
+  /**
+   * Summary: The method shall return the model that a commit or an insert starts from: the one before the change when takePreparedBody() took its text already, else the current one.
+   * @purity semi-pure-mutable
+   */
+  _modelBefore(): MarkdownBlockModel | null {
+    return this._unfinished?.change.model === this._currentModel ? (this._unfinished?.before ?? null) : this._currentModel;
+  }
+
+  /** @purity semi-pure-mutable */
+  _insertChange(model: MarkdownBlockModel, raw: string, at: InsertPlace): BlockInsertChange {
+    const maxCells = CONFIG.edit.diffMaxCells;
+    if (!("afterBlockId" in at)) return model.insertAt(at.offset, raw, this._lexer, maxCells, { anchorOffset: at.anchorOffset, removeBefore: at.removeBefore ?? 0 });
+    const isKnown = at.afterBlockId !== null && model.findIndexById(at.afterBlockId) >= 0;
+    return model.insertAfter(isKnown ? at.afterBlockId : null, raw, this._lexer, maxCells);
+  }
+
+  /**
+   * Spec: INV-46 (20)(21).
+   * Summary: The method shall return the ids of the blocks that start in what is shown, in their order.
+   * @purity semi-pure-mutable
+   */
+  _shownBlockIds(): (number | null)[] {
+    const top = this.scrollManager.shownTopEdge();
+    return this.scrollManager.captureShownBlocks().filter((place) => place.offsetTop >= top).map((place) => this.markdownRenderer.findBlockIdAt(place.element));
+  }
+
+  /**
+   * Spec: INV-46 (20)(21).
+   * Summary: The method shall return id when its block starts in what is shown, else the first block that starts there and is in the model too, or id without one.
+   * Why: A replace of all changes blocks above the view too, and with a block out of the view held the text being read would move by all the heights between.
+   * @purity semi-pure-mutable
+   */
+  _blockIdToHold(id: number | null, model: MarkdownBlockModel): number | null {
+    const shown = this._shownBlockIds();
+    return shown.includes(id) ? id : (shown.find((other) => model.findIndexById(other as number) >= 0) ?? id);
+  }
+
+  // Section: semi-pure-mutable: Diagrams that wait until they are near (INV-132)
+
+  /**
+   * Spec: INV-47, INV-116.
+   * Summary: The method shall settle when the renders asked for so far have ended.
+   * @purity semi-pure-mutable
+   */
+  async rendered(): Promise<void> {
+    await this._renderQueue;
+  }
+
+  // Section: semi-pure-mutable: internals
+
+  /**
+   * Spec: INV-46 (21).
+   * Summary: The method shall return the block to keep in place over the Undo or the Redo of a replace, as it is shown and as it comes back: the one the replace kept when it starts in what is shown, else the first that starts there and comes back as it is, else the first that starts there when the number of blocks stays, else the one the replace kept.
+   * Why: A replace changes the text of blocks and seldom their number, so with the same number of blocks each comes back at its own place in the order.
+   * @purity semi-pure-mutable
+   */
+  _heldPairNow(pair: HeldPair, current: MarkdownBlockModel, restored: MarkdownBlockModel): HeldPair {
+    const id = this._blockIdToHold(pair[0], restored);
+    if (id !== pair[0]) return [id, id];
+    const shown = this._shownBlockIds();
+    const blocks = restored.getBlocks();
+    const index = shown.includes(id) || blocks.length !== current.getBlocks().length ? -1 : current.findIndexById(shown[0] as number);
+    return index >= 0 ? [shown[0], blocks[index].id] : pair;
+  }
+
+  /**
+   * Spec: INV-120 (2).
+   * Summary: The method shall return the first block shown now that the changed document has too, with its number there and the top it has now, or null without one, at the head of the document, and for a document from elsewhere.
+   * Why: Who reads the head sees what was added there.
+   * @purity semi-pure-mutable
+   */
+  _shownBlockIn(model: MarkdownBlockModel): ShownPlace | null {
+    const before = this._renderedModel?.getBlocks() ?? [];
+    const after = model.getBlocks();
+    const hasNoPlaceToKeep = this._isFromElsewhere || this.scrollManager.readScrollTop() <= 0 || before.length === 0;
+    if (hasNoPlaceToKeep) return null;
+    const shown = this.scrollManager.captureShownBlocks();
+    if (shown.length === 0 || shown[0].count !== before.length) return null;
+    const pairs = BlockDiff.diffBlocks(before, after, CONFIG.edit.diffMaxCells);
+    const indexAfter = new Map(pairs.map(({ oldIndex, newIndex }) => [oldIndex, newIndex]));
+    const place = shown.find(({ index }) => indexAfter.has(index));
+    return place ? { ...place, index: indexAfter.get(place.index) as number, count: after.length } : null;
+  }
+
+  /** @purity semi-pure-mutable */
+  _isOnlyAnchorBlockReplaced(before: MarkdownBlockModel, target: MarkdownBlockModel, replaced: DrawnBlock[]): boolean {
+    const anchor = this._renderingAnchor;
+    if (!anchor || replaced.length !== 1) return false;
+    if (before.getBlocks().length !== target.getBlocks().length) return false;
+    return replaced[0] === this.markdownRenderer.getBlockElement(anchor.blockId);
+  }
+
+  // Section: non-pure: LibraryHost (spec 11-g, INV-81): the drawing side of the library and the page startup state machines (LibraryLoader holds the states)
 
   /**
    * Spec: 11-g.
@@ -351,6 +595,15 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
+   * Spec: 11-g, INV-23.
+   * Summary: As turnHeldPlantUmlToRender, the method shall turn a held box that an editor kept aside into a [Render] box when the page is settled and the editor gave its block back.
+   * @purity non-pure
+   */
+  turnHeldPlantUmlToRender() {
+    this.plantumlRenderer.turnHeldToRender();
+  }
+
+  /**
    * Spec: 11-g.
    * Summary: The method shall let runWaiting take every held box and ask before its first await, and then the page leaves answering (waitingPlantUmlAnswered).
    * Why: When Clear, another document or the code view took the boxes away, nothing else is done because runWaiting finds none.
@@ -388,24 +641,6 @@ export default class RendererOrchestrator implements LibraryHost {
     } finally {
       userMoves.stop();
     }
-  }
-
-  /**
-   * Spec: INV-02 (6).
-   * Summary: The method shall tell whether another document took the place of the one that is still on screen.
-   * @purity semi-pure-mutable
-   */
-  _isShownReplaced(): boolean {
-    return this._shownGeneration !== this._generation;
-  }
-
-  /**
-   * Spec: 11-g, INV-23.
-   * Summary: As turnHeldPlantUmlToRender, the method shall turn a held box that an editor kept aside into a [Render] box when the page is settled and the editor gave its block back.
-   * @purity non-pure
-   */
-  turnHeldPlantUmlToRender() {
-    this.plantumlRenderer.turnHeldToRender();
   }
 
   /**
@@ -534,96 +769,7 @@ export default class RendererOrchestrator implements LibraryHost {
     return true;
   }
 
-  // Section: State queries (CQS: pure queries, no side effects)
-
-  /** @purity semi-pure-mutable */
-  isPreRenderState(): boolean {
-    return this._currentViewState === UNRENDERED;
-  }
-
-  /** @purity semi-pure-mutable */
-  isCodeViewActive(): boolean {
-    return this._currentViewState === CODE;
-  }
-
-  /**
-   * @returns the current model (an immutable value)
-   * @purity semi-pure-mutable
-   */
-  getModel(): MarkdownBlockModel | null {
-    return this._currentModel;
-  }
-
-  /**
-   * @returns the current body ("" without a document)
-   * @purity semi-pure-mutable
-   */
-  getBody(): string {
-    return this._currentBody;
-  }
-
-  /**
-   * Spec: INV-47.
-   * Why: Two bodies are compared by their numbers, because a comparison of long texts at each key is slow.
-   * @returns a number that goes up with each new body
-   * @purity semi-pure-mutable
-   */
-  getBodyRevision(): number {
-    return this._bodyRevision;
-  }
-
-  /**
-   * Spec: INV-55.
-   * Summary: The method shall return the id of the session that the body belongs to, so that a save can compare the two.
-   * @purity semi-pure-mutable
-   */
-  getDocumentId(): number | null {
-    return this._currentDocumentId;
-  }
-
-  /**
-   * @returns true when the last change can be undone (INV-48)
-   * @purity semi-pure-mutable
-   */
-  canUndo(): boolean {
-    return this._undoModels.length > 0;
-  }
-
-  /**
-   * @returns true when the last undo can be redone (INV-48)
-   * @purity semi-pure-mutable
-   */
-  canRedo(): boolean {
-    return this._redoModels.length > 0;
-  }
-
-  // Section: Commands
-
-  /**
-   * Spec: 11-i, 3.3.
-   * Summary: The method shall run the transition at once, and throw when it is called in the middle of another one (EventTurn.transit).
-   * Why: The callers need the promise of the drawing, so each calls it in a piece of work of its own, where nothing else is in the middle.
-   * Why: The state moves before the actions, with no await between, so that all they start belongs to the new kind of view.
-   * Why: An action that throws stops none of the rest, because the document is the new one by then and must be drawn; while the drawing goes on, the errors are only logged, or the caller would take it as failed.
-   * @returns what the last action returned
-   * @purity non-pure
-   */
-  _dispatchView(event: string, input: ViewInput = {}): unknown {
-    const next = viewStateMachine[event][this._currentViewState] as Transition;
-    let result: unknown;
-    /** @purity non-pure */
-    this._turn.transit(() => {
-      this._currentViewState = next.to;
-      /** @purity non-pure */
-      const steps = next.actions.map((action) => () => {
-        result = this._runViewAction(action, input, result);
-      });
-      const errors = attemptEach(steps);
-      if (result === undefined) throwFirst(errors, "a change of the view");
-      this._logBesideDrawing(errors);
-    });
-    return result;
-  }
+  // Section: non-pure
 
   /**
    * Spec: 11-i, 5.11.
@@ -644,71 +790,6 @@ export default class RendererOrchestrator implements LibraryHost {
     const isTaken = this._turn.take(find, press);
     if (meant) run(meant as ViewInputAction);
     return isTaken;
-  }
-
-  /**
-   * Spec: CON-03.
-   * Why: The document is the new one and its drawing goes on, so the caller must not take such an error as a document that did not change.
-   * @purity non-pure
-   */
-  _logBesideDrawing(errors: readonly unknown[]) {
-    const generation = this._generation;
-    for (const error of errors) console.error(`A step beside the drawing of render generation ${generation} failed:`, errorNameForLog(error));
-  }
-
-  /**
-   * Spec: 11-i.
-   * @param before - what the action before it returned
-   * @returns the promise of the drawing, from an action that draws
-   * @purity non-pure
-   */
-  _runViewAction(action: string, input: ViewInput, before: unknown): unknown {
-    const { text, isReload, file } = input;
-    switch (action) {
-      case "setReloadMark": // Spec: INV-110 (1).
-        this.markdownRenderer.setImageReloadMark(isReload ? this._nextImageReloadMark() : null);
-        break;
-      case "clearReloadMark": // Spec: INV-110 (5).
-        this.markdownRenderer.setImageReloadMark(null);
-        break;
-      case "keepTextAndTheme":
-        this.state.setMarkdownText(text as string);
-        this.requestTheme(input.theme as Theme);
-        if (!isReload) this._isFromElsewhere = true;
-        break;
-      case "keepEmptyText":
-        this.state.setMarkdownText("");
-        break;
-      case "renderAll":
-        return this.renderAll(text ?? "");
-      case "clearDocument":
-        this.clearDocument();
-        break;
-      case "applyCodeTheme":
-        this.requestTheme(CONFIG.codeView.defaultTheme as Theme);
-        break;
-      case "renderCodeFile":
-        return this.sourceFileRenderer.render(
-          file as File,
-          this.createCodeViewCheck(),
-          text as string,
-        );
-      case "settleCodeView":
-        /** @purity non-pure */
-        return (before as Promise<CodeViewMeta | null> | undefined)?.then((metadata) => {
-          this._requestCodeViewLibraries();
-          return metadata;
-        });
-      case "resetImageConsent":
-        this.markdownRenderer.resetExternalImageConsent();
-        break;
-      case "destroyCodeView":
-        this.sourceFileRenderer.destroy();
-        break;
-      default:
-        throw new Error(`Unknown view action: ${action}`);
-    }
-    return undefined;
   }
 
   /**
@@ -775,16 +856,6 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
-   * Spec: INV-110 (2).
-   * Why: Two reloads in the same millisecond would share one mark, and the second one would show the cached image
-   * @purity non-pure
-   */
-  _nextImageReloadMark(): string {
-    this._lastImageReloadMark = Math.max(Date.now(), this._lastImageReloadMark + 1);
-    return String(this._lastImageReloadMark);
-  }
-
-  /**
    * Spec: INV-43.
    * Summary: For a new document from another source, the method shall make GRSMD ask again before contacting the image hosts it names, while a reload and theme switches keep the consent.
    * @purity non-pure
@@ -809,27 +880,6 @@ export default class RendererOrchestrator implements LibraryHost {
    */
   async renderCodeView(file: File, text: string): Promise<CodeViewMeta | null> {
     return await (this._dispatchView("codeViewRequested", { file, text }) as Promise<CodeViewMeta | null>);
-  }
-
-  /**
-   * Spec: INV-81 (3).
-   * Why: Another file or a Markdown document opened while it read or waited makes the view stale, so it must not be shown (M1).
-   * @returns whether the code view is still the current document
-   * @purity semi-pure-mutable
-   */
-  createCodeViewCheck(): () => boolean {
-    const generation = this._generation;
-    return () => generation === this._generation && this.isCodeViewActive();
-  }
-
-  /**
-   * Spec: 11-g.
-   * Summary: When the code view was shown plain (highlight.js did not come within its wait), the method shall send libraryRequested and color the view when highlight.js is ready (redrawShownWithout, in the render queue).
-   * @purity non-pure
-   */
-  _requestCodeViewLibraries() {
-    if (!this.libraries) return;
-    for (const name of this.sourceFileRenderer.takeMissingLibraries?.() ?? []) this.libraries.dispatch(name, "libraryRequested");
   }
 
   /**
@@ -899,15 +949,6 @@ export default class RendererOrchestrator implements LibraryHost {
    */
   showSavedCodeFile(file: File): CodeViewMeta | null {
     return this.sourceFileRenderer.takeSavedFile(file);
-  }
-
-  /**
-   * Spec: INV-21 (16).
-   * Summary: The method shall return what the file info shows of the code file, or null when there is none.
-   * @purity semi-pure-mutable
-   */
-  codeFileMeta(): CodeViewMeta | null {
-    return this.sourceFileRenderer.currentMeta();
   }
 
   /**
@@ -985,52 +1026,6 @@ export default class RendererOrchestrator implements LibraryHost {
     if (unfinished?.change.model === this._currentModel) void this._applyUnit(unfinished.before, unfinished.change, null, unfinished.change.anchorBlockId);
   }
 
-  /** @purity non-pure */
-  _takeFirst(before: MarkdownBlockModel, change: BlockChange) {
-    if (!change.isChanged) return;
-    this._takeBody(change);
-    this._unfinished = { before, change };
-  }
-
-  /**
-   * Summary: The method shall return the model that a commit or an insert starts from: the one before the change when takePreparedBody() took its text already, else the current one.
-   * @purity semi-pure-mutable
-   */
-  _modelBefore(): MarkdownBlockModel | null {
-    return this._unfinished?.change.model === this._currentModel ? (this._unfinished?.before ?? null) : this._currentModel;
-  }
-
-  /**
-   * Why: The body is joined before the first assignment, so an error leaves the old body with the old model.
-   * @purity non-pure
-   */
-  _takeBody(change: BlockChange) {
-    const body = change.body ?? change.model.toBody();
-    this._nextBlockId = Math.max(this._nextBlockId, change.model.getNextBlockId());
-    this._currentBody = body;
-    this._bodyRevision++;
-    this._currentModel = change.model;
-  }
-
-  /**
-   * Summary: The method shall give the change made beforehand once, or null when it is of another change or of another model.
-   * @purity non-pure
-   */
-  _takePrepared<Change extends BlockChange>(place: string, raw: string, model: MarkdownBlockModel): Change | null {
-    const prepared = this._prepared;
-    this._prepared = null; // Why: It holds a model, which the page would keep in memory.
-    const isForThisChange = prepared && prepared.place === place && prepared.raw === raw && prepared.model === model;
-    return isForThisChange ? (prepared.change as Change) : null;
-  }
-
-  /** @purity semi-pure-mutable */
-  _insertChange(model: MarkdownBlockModel, raw: string, at: InsertPlace): BlockInsertChange {
-    const maxCells = CONFIG.edit.diffMaxCells;
-    if (!("afterBlockId" in at)) return model.insertAt(at.offset, raw, this._lexer, maxCells, { anchorOffset: at.anchorOffset, removeBefore: at.removeBefore ?? 0 });
-    const isKnown = at.afterBlockId !== null && model.findIndexById(at.afterBlockId) >= 0;
-    return model.insertAfter(isKnown ? at.afterBlockId : null, raw, this._lexer, maxCells);
-  }
-
   /**
    * Spec: 5.14.3, INV-48, AT-ORC-18, INV-46, INV-84.
    * Summary: The method shall commit the text of one block, and an unknown id or an unchanged text changes nothing.
@@ -1080,40 +1075,6 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
-   * Spec: INV-46 (20)(21).
-   * Summary: The method shall return the ids of the blocks that start in what is shown, in their order.
-   * @purity semi-pure-mutable
-   */
-  _shownBlockIds(): (number | null)[] {
-    const top = this.scrollManager.shownTopEdge();
-    return this.scrollManager.captureShownBlocks().filter((place) => place.offsetTop >= top).map((place) => this.markdownRenderer.findBlockIdAt(place.element));
-  }
-
-  /**
-   * Spec: INV-46 (20)(21).
-   * Summary: The method shall return id when its block starts in what is shown, else the first block that starts there and is in the model too, or id without one.
-   * Why: A replace of all changes blocks above the view too, and with a block out of the view held the text being read would move by all the heights between.
-   * @purity semi-pure-mutable
-   */
-  _blockIdToHold(id: number | null, model: MarkdownBlockModel): number | null {
-    const shown = this._shownBlockIds();
-    return shown.includes(id) ? id : (shown.find((other) => model.findIndexById(other as number) >= 0) ?? id);
-  }
-
-  /**
-   * Spec: INV-46 (20), INV-80 (5).
-   * Summary: The method shall return the places that a replace of all can keep on screen, best first: offset when its block starts in what is shown, else the start of each block that starts there.
-   * Why: A block committed just before is on screen with its old id still, which the model does not have.
-   * @param offset - the current match, a body offset
-   * @purity semi-pure-mutable
-   */
-  offsetsToHold(offset: number): number[] {
-    const model = this._currentModel as MarkdownBlockModel;
-    const shown = this._shownBlockIds();
-    return shown.includes(model.blockIdAt(offset)) ? [offset] : shown.map((id) => model.startOffsetOf(id as number)).filter((start) => start >= 0);
-  }
-
-  /**
    * Spec: INV-80, INV-42, INV-46.
    * Summary: The method shall replace the whole body as one undoable change (search and replace), where blocks whose text did not change keep their ids, so the render is partial, and the block at offset keeps its place on screen.
    * @param offset - a body offset in that block
@@ -1136,25 +1097,6 @@ export default class RendererOrchestrator implements LibraryHost {
     const newId = change.model.blockIdAfterChange(id, newOffset ?? offset);
     this._heldPairs.set(model, [newId, id]);
     return this._applyUnit(model, change, scroll, newId);
-  }
-
-  /**
-   * Spec: INV-74.
-   * @purity semi-pure-mutable
-   */
-  readBlocksSource(firstId: number, lastId: number): string | null {
-    return this._currentModel ? this._currentModel.rangeSource(firstId, lastId) : null;
-  }
-
-  /**
-   * Spec: INV-42, INV-62, 11-c.
-   * Summary: The method shall return the change a table block's new text would make, on base (the current model by default; a table operation after a cell commit plans on the cell commit's model), or null without a model.
-   * Summary: The method shall apply nothing (guard canKeepTableId), so that replaceTableBlock() applies the change as it is, with isIdKept telling that the table keeps its id.
-   * @purity semi-pure-mutable
-   */
-  planTableReplace(blockId: number, newRaw: string, base: MarkdownBlockModel | null = this._currentModel): TablePlan | null {
-    if (!base) return null;
-    return { ...base.planTableReplace(blockId, newRaw, this._lexer, CONFIG.edit.diffMaxCells), base };
   }
 
   /**
@@ -1195,30 +1137,6 @@ export default class RendererOrchestrator implements LibraryHost {
     const index = model ? model.findIndexById(blockId) : -1;
     if (index >= 0) this.markdownRenderer.markWrittenInPlace((model as MarkdownBlockModel).getBlocks()[index], (model as MarkdownBlockModel).links);
     return true;
-  }
-
-  /**
-   * Spec: INV-67, INV-71.
-   * Summary: The method shall return the lexers the block editor's text edits use: blocks only (as the model), inline tokens with the document's reference definitions, blocks and inline tokens, and marked.walkTokens.
-   * @purity semi-pure-mutable
-   */
-  textLexers(): MarkdownLexers {
-    const renderer = this.markdownRenderer;
-    return {
-      lexBlocks: this._lexer,
-      lexInline: (src) => renderer.lexInline(src, this._currentModel?.links),
-      lexFull: (src) => renderer.lexFull(src),
-      walkTokens: (tokens, fn) => renderer.walkTokens(tokens, fn),
-    };
-  }
-
-  /**
-   * Spec: INV-61.
-   * Summary: The method shall return the edited text of a table block with its tables aligned, lexing the text alone with the same lexer as the model.
-   * @purity semi-pure-mutable
-   */
-  formatTableText(text: string): string {
-    return MarkdownTable.formatTablesIn(text, this._lexer);
   }
 
   /**
@@ -1358,7 +1276,149 @@ export default class RendererOrchestrator implements LibraryHost {
     };
   }
 
-  // Section: Diagrams that wait until they are near (INV-132)
+  /**
+   * Spec: 11-i, 3.3.
+   * Summary: The method shall run the transition at once, and throw when it is called in the middle of another one (EventTurn.transit).
+   * Why: The callers need the promise of the drawing, so each calls it in a piece of work of its own, where nothing else is in the middle.
+   * Why: The state moves before the actions, with no await between, so that all they start belongs to the new kind of view.
+   * Why: An action that throws stops none of the rest, because the document is the new one by then and must be drawn; while the drawing goes on, the errors are only logged, or the caller would take it as failed.
+   * @returns what the last action returned
+   * @purity non-pure
+   */
+  _dispatchView(event: string, input: ViewInput = {}): unknown {
+    const next = viewStateMachine[event][this._currentViewState] as Transition;
+    let result: unknown;
+    /** @purity non-pure */
+    this._turn.transit(() => {
+      this._currentViewState = next.to;
+      /** @purity non-pure */
+      const steps = next.actions.map((action) => () => {
+        result = this._runViewAction(action, input, result);
+      });
+      const errors = attemptEach(steps);
+      if (result === undefined) throwFirst(errors, "a change of the view");
+      this._logBesideDrawing(errors);
+    });
+    return result;
+  }
+
+  /**
+   * Spec: CON-03.
+   * Why: The document is the new one and its drawing goes on, so the caller must not take such an error as a document that did not change.
+   * @purity non-pure
+   */
+  _logBesideDrawing(errors: readonly unknown[]) {
+    const generation = this._generation;
+    for (const error of errors) console.error(`A step beside the drawing of render generation ${generation} failed:`, errorNameForLog(error));
+  }
+
+  /**
+   * Spec: 11-i.
+   * @param before - what the action before it returned
+   * @returns the promise of the drawing, from an action that draws
+   * @purity non-pure
+   */
+  _runViewAction(action: string, input: ViewInput, before: unknown): unknown {
+    const { text, isReload, file } = input;
+    switch (action) {
+      case "setReloadMark": // Spec: INV-110 (1).
+        this.markdownRenderer.setImageReloadMark(isReload ? this._nextImageReloadMark() : null);
+        break;
+      case "clearReloadMark": // Spec: INV-110 (5).
+        this.markdownRenderer.setImageReloadMark(null);
+        break;
+      case "keepTextAndTheme":
+        this.state.setMarkdownText(text as string);
+        this.requestTheme(input.theme as Theme);
+        if (!isReload) this._isFromElsewhere = true;
+        break;
+      case "keepEmptyText":
+        this.state.setMarkdownText("");
+        break;
+      case "renderAll":
+        return this.renderAll(text ?? "");
+      case "clearDocument":
+        this.clearDocument();
+        break;
+      case "applyCodeTheme":
+        this.requestTheme(CONFIG.codeView.defaultTheme as Theme);
+        break;
+      case "renderCodeFile":
+        return this.sourceFileRenderer.render(
+          file as File,
+          this.createCodeViewCheck(),
+          text as string,
+        );
+      case "settleCodeView":
+        /** @purity non-pure */
+        return (before as Promise<CodeViewMeta | null> | undefined)?.then((metadata) => {
+          this._requestCodeViewLibraries();
+          return metadata;
+        });
+      case "resetImageConsent":
+        this.markdownRenderer.resetExternalImageConsent();
+        break;
+      case "destroyCodeView":
+        this.sourceFileRenderer.destroy();
+        break;
+      default:
+        throw new Error(`Unknown view action: ${action}`);
+    }
+    return undefined;
+  }
+
+  /**
+   * Spec: INV-110 (2).
+   * Why: Two reloads in the same millisecond would share one mark, and the second one would show the cached image
+   * @purity non-pure
+   */
+  _nextImageReloadMark(): string {
+    this._lastImageReloadMark = Math.max(Date.now(), this._lastImageReloadMark + 1);
+    return String(this._lastImageReloadMark);
+  }
+
+  /**
+   * Spec: 11-g.
+   * Summary: When the code view was shown plain (highlight.js did not come within its wait), the method shall send libraryRequested and color the view when highlight.js is ready (redrawShownWithout, in the render queue).
+   * @purity non-pure
+   */
+  _requestCodeViewLibraries() {
+    if (!this.libraries) return;
+    for (const name of this.sourceFileRenderer.takeMissingLibraries?.() ?? []) this.libraries.dispatch(name, "libraryRequested");
+  }
+
+  /** @purity non-pure */
+  _takeFirst(before: MarkdownBlockModel, change: BlockChange) {
+    if (!change.isChanged) return;
+    this._takeBody(change);
+    this._unfinished = { before, change };
+  }
+
+  /**
+   * Why: The body is joined before the first assignment, so an error leaves the old body with the old model.
+   * @purity non-pure
+   */
+  _takeBody(change: BlockChange) {
+    const body = change.body ?? change.model.toBody();
+    this._nextBlockId = Math.max(this._nextBlockId, change.model.getNextBlockId());
+    this._currentBody = body;
+    this._bodyRevision++;
+    this._currentModel = change.model;
+  }
+
+  /**
+   * Summary: The method shall give the change made beforehand once, or null when it is of another change or of another model.
+   * @purity non-pure
+   */
+  _takePrepared<Change extends BlockChange>(place: string, raw: string, model: MarkdownBlockModel): Change | null {
+    const prepared = this._prepared;
+    this._prepared = null; // Why: It holds a model, which the page would keep in memory.
+    const isForThisChange = prepared && prepared.place === place && prepared.raw === raw && prepared.model === model;
+    return isForThisChange ? (prepared.change as Change) : null;
+  }
+
+  // Section: non-pure: Diagrams that wait until they are near (INV-132)
+
   // Why: They are drawn outside the render queue, because the queue can wait 5 s for a PlantUML image and a print waits for nothing. Mermaid draws one diagram after the other by itself, and a box whose drawing began is not drawn twice.
 
   /**
@@ -1383,15 +1443,6 @@ export default class RendererOrchestrator implements LibraryHost {
       }
       if (isDrawn) this.drawNearDiagrams();
     }, 0);
-  }
-
-  /**
-   * Spec: INV-47, INV-116.
-   * Summary: The method shall settle when the renders asked for so far have ended.
-   * @purity semi-pure-mutable
-   */
-  async rendered(): Promise<void> {
-    await this._renderQueue;
   }
 
   /**
@@ -1422,7 +1473,7 @@ export default class RendererOrchestrator implements LibraryHost {
     return this.mermaidRenderer.drawIn(this.state.currentThemeState, element);
   }
 
-  // Section: internals
+  // Section: non-pure: internals
 
   /**
    * Spec: INV-48.
@@ -1473,21 +1524,6 @@ export default class RendererOrchestrator implements LibraryHost {
     const scroll = this._captureElementAnchor(element);
     const change = { model: restored, isChanged: true, anchorBlockId };
     return this._applyChange(current, change, { scroll, anchorBlockId, record, force: true });
-  }
-
-  /**
-   * Spec: INV-46 (21).
-   * Summary: The method shall return the block to keep in place over the Undo or the Redo of a replace, as it is shown and as it comes back: the one the replace kept when it starts in what is shown, else the first that starts there and comes back as it is, else the first that starts there when the number of blocks stays, else the one the replace kept.
-   * Why: A replace changes the text of blocks and seldom their number, so with the same number of blocks each comes back at its own place in the order.
-   * @purity semi-pure-mutable
-   */
-  _heldPairNow(pair: HeldPair, current: MarkdownBlockModel, restored: MarkdownBlockModel): HeldPair {
-    const id = this._blockIdToHold(pair[0], restored);
-    if (id !== pair[0]) return [id, id];
-    const shown = this._shownBlockIds();
-    const blocks = restored.getBlocks();
-    const index = shown.includes(id) || blocks.length !== current.getBlocks().length ? -1 : current.findIndexById(shown[0] as number);
-    return index >= 0 ? [shown[0], blocks[index].id] : pair;
   }
 
   /** @purity non-pure */
@@ -1649,25 +1685,6 @@ export default class RendererOrchestrator implements LibraryHost {
   }
 
   /**
-   * Spec: INV-120 (2).
-   * Summary: The method shall return the first block shown now that the changed document has too, with its number there and the top it has now, or null without one, at the head of the document, and for a document from elsewhere.
-   * Why: Who reads the head sees what was added there.
-   * @purity semi-pure-mutable
-   */
-  _shownBlockIn(model: MarkdownBlockModel): ShownPlace | null {
-    const before = this._renderedModel?.getBlocks() ?? [];
-    const after = model.getBlocks();
-    const hasNoPlaceToKeep = this._isFromElsewhere || this.scrollManager.readScrollTop() <= 0 || before.length === 0;
-    if (hasNoPlaceToKeep) return null;
-    const shown = this.scrollManager.captureShownBlocks();
-    if (shown.length === 0 || shown[0].count !== before.length) return null;
-    const pairs = BlockDiff.diffBlocks(before, after, CONFIG.edit.diffMaxCells);
-    const indexAfter = new Map(pairs.map(({ oldIndex, newIndex }) => [oldIndex, newIndex]));
-    const place = shown.find(({ index }) => indexAfter.has(index));
-    return place ? { ...place, index: indexAfter.get(place.index) as number, count: after.length } : null;
-  }
-
-  /**
    * Spec: INV-121.
    * Summary: The method shall show a change with a partial render, draw every block again once when that fails, and tell the listener when that fails too.
    * Why: The model holds the change already, so without a second try or a word the screen would show an older document than the one that is saved.
@@ -1744,14 +1761,6 @@ export default class RendererOrchestrator implements LibraryHost {
     // Why: An editor opened meanwhile may have retargeted the anchor, so it is read again.
     this._restoreAnchor(this._renderingAnchor, generation);
     this._isFullRedrawDue = false;
-  }
-
-  /** @purity semi-pure-mutable */
-  _isOnlyAnchorBlockReplaced(before: MarkdownBlockModel, target: MarkdownBlockModel, replaced: DrawnBlock[]): boolean {
-    const anchor = this._renderingAnchor;
-    if (!anchor || replaced.length !== 1) return false;
-    if (before.getBlocks().length !== target.getBlocks().length) return false;
-    return replaced[0] === this.markdownRenderer.getBlockElement(anchor.blockId);
   }
 
   /**

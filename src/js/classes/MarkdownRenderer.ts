@@ -125,23 +125,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this._hasBomAtBodyStart = false; // Summary: The field shall tell whether the shown body starts with U+FEFF, which is not a hidden character there (5.21.1).
   }
 
-  /**
-   * @purity non-pure
-   */
-  resetExternalImageConsent() {
-    this.imageGate.revoke();
-  }
-
-  /**
-   * Spec: INV-110 (1)(5).
-   * @purity non-pure
-   * @param mark - the reload mark of the document, or null
-   */
-  setImageReloadMark(mark: string | null) {
-    this.imageGate.setReloadMark(mark);
-  }
-
-  // Section: HTML generation (no DOM writes)
+  // Section: semi-pure-immutable: HTML generation (no DOM writes)
 
   /**
    * Spec: INV-41.
@@ -245,7 +229,139 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     return `<pre style="color:red;">${escapeHtml(CONFIG.messages.markdown.parseError(String(error?.message)))}</pre>`;
   }
 
-  // Section: DOM writes
+  // Section: semi-pure-mutable: DOM writes
+
+  /**
+   * Spec: INV-121 (2).
+   * Summary: The method shall return what is on screen now, for putBackBlocks when the next draw fails.
+   * Why: The nodes are walked one by one, because a read of childNodes makes jsdom slow down each removal after it (AT-PERF-12: every block of 1 MB took 4.4 s instead of 0.15 s).
+   * @purity semi-pure-mutable
+   * @returns the children of the preview, in their order
+   */
+  keepShownBlocks(): ChildNode[] {
+    const nodes: ChildNode[] = [];
+    for (let node = this.preview.firstChild; node; node = node.nextSibling) nodes.push(node);
+    return nodes;
+  }
+
+  // Section: semi-pure-mutable: Block identity (Q1): by reference, never by attributes
+
+  /**
+   * Summary: The method shall return the given wrappers that are still in the page, in their order.
+   * @purity semi-pure-mutable
+   */
+  stillShown(blocks: HTMLElement[]): HTMLElement[] {
+    return blocks.filter((el) => el.isConnected);
+  }
+
+  /**
+   * Summary: The method shall return the id of the block that holds a node, or the start of a range, or null outside the blocks.
+   * @purity semi-pure-mutable
+   */
+  findBlockIdAt(place: Node | Range | null): number | null {
+    let el = place instanceof Range ? place.startContainer : place;
+    while (el && el.parentNode !== this.preview) el = el.parentNode;
+    if (!el) return null;
+    const id = this._idByWrapper.get(el as Element);
+    return id === undefined ? null : id;
+  }
+
+  /**
+   * @purity semi-pure-mutable
+   * @returns the wrapper on screen for that block
+   */
+  getBlockElement(blockId: number | null): HTMLElement | null {
+    return this._wrapperById.get(blockId as number) ?? null;
+  }
+
+  /**
+   * Spec: INV-73, INV-51.
+   * Summary: The method shall return the wrappers of the blocks on screen, in their order, without the empty block and an open gap editor.
+   * Why: The list is kept until the order changes (a render; or the preview was written by another view), because the mouse asks for it on every frame.
+   * @purity semi-pure-mutable
+   */
+  getBlockElements(): ReadonlyArray<HTMLElement> {
+    const kept = this._blockElements;
+    const isStillOnScreen = kept && (kept.length === 0 || kept[0].parentNode === this.preview);
+    if (isStillOnScreen) return kept;
+    this._blockElements = Object.freeze(Array.prototype.filter.call(this.preview.children, (el) => this._idByWrapper.has(el)));
+    return this._blockElements;
+  }
+
+  /**
+   * Spec: INV-49.
+   * Why: Only the element this renderer created counts, because a user-written .md-block-empty is not the empty block.
+   * @purity semi-pure-mutable
+   */
+  getEmptyBlockElement(): HTMLElement | null {
+    return this._emptyBlock;
+  }
+
+  /**
+   * Spec: INV-29, INV-62.
+   * @purity semi-pure-mutable
+   */
+  getTableElement(blockId: number): HTMLTableElement | null {
+    if (!this._tabById.has(blockId)) return null;
+    const wrapper = this._wrapperById.get(blockId);
+    for (const child of wrapper?.children ?? []) if (child.tagName === "TABLE") return child as HTMLTableElement;
+    return null;
+  }
+
+  /**
+   * Spec: INV-29 (b).
+   * Why: The tab is found by reference, because a user-written class="grsmd-table-tab" must not count as one.
+   * @purity semi-pure-mutable
+   */
+  isTableTab(node: Node | null): boolean {
+    const el = node?.nodeType === Node.TEXT_NODE ? node.parentNode : node;
+    return Boolean(el) && this._tabs.has(el as Element);
+  }
+
+  /** @purity semi-pure-mutable */
+  isStale(blockId: number): boolean {
+    return this._staleIds.has(blockId);
+  }
+
+  // Section: semi-pure-mutable: Libraries that run on demand (INV-81)
+
+  /**
+   * Spec: 11-g.
+   * Summary: The method shall tell whether HTML that shows a formula waiting for KaTeX is kept (the preview, the cache or a block written in place), as isShownWithout asks.
+   * @purity semi-pure-mutable
+   */
+  hasPendingMath(): boolean {
+    return this._mathPendingHtml.size > 0 || this._mathPendingWritten.size > 0;
+  }
+
+  /**
+   * Spec: 11-g.
+   * @purity semi-pure-mutable
+   */
+  hasPendingHighlight(): boolean {
+    if (this.colorizer) return false;
+    return ([...this.preview.querySelectorAll(HIGHLIGHT_SELECTOR)] as HTMLElement[]).some((block) => !block.classList.contains("hljs"));
+  }
+
+  // Section: non-pure
+
+  /**
+   * @purity non-pure
+   */
+  resetExternalImageConsent() {
+    this.imageGate.revoke();
+  }
+
+  /**
+   * Spec: INV-110 (1)(5).
+   * @purity non-pure
+   * @param mark - the reload mark of the document, or null
+   */
+  setImageReloadMark(mark: string | null) {
+    this.imageGate.setReloadMark(mark);
+  }
+
+  // Section: non-pure: DOM writes
 
   /** @purity non-pure */
   async render(markdownText: string) {
@@ -313,6 +429,46 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this._blockElements = null;
     for (const el of replaced) this._afterInsert(el);
     return replaced;
+  }
+
+  /**
+   * Spec: INV-121 (1).
+   * Summary: The method shall draw every block of the model again after a draw that failed, as replaceBlocks does for changed blocks, and return the new wrappers.
+   * Why: A draw that failed part way can leave on screen something else than what is recorded for a block, so nothing recorded is trusted.
+   * @purity non-pure
+   */
+  redrawBlocks(model: MarkdownBlockModel, keepBlockId: number | null = null): HTMLElement[] {
+    this._htmlCache.clear();
+    this._htmlById.clear();
+    this._writtenKeys.clear();
+    return this.replaceBlocks(model, model, keepBlockId);
+  }
+
+  /**
+   * Spec: INV-121 (2).
+   * Summary: The method shall show what was on screen before a draw that failed, and record its blocks again, so that a press finds them.
+   * Why: The failed draw dropped the records with the elements, and a block without a record opens no editor.
+   * Why: The numbers are read from the wrappers, which only this class makes as children of the preview, so no text of the document stands in for them.
+   * @param nodes - from keepShownBlocks() before the draw
+   * @purity non-pure
+   */
+  putBackBlocks(nodes: ChildNode[]) {
+    this.preview.replaceChildren(...nodes);
+    this._wrapperById.clear();
+    this._tabById.clear();
+    this._blockElements = null;
+    this._emptyBlock = null;
+    for (const el of this.preview.children as HTMLCollectionOf<HTMLElement>) {
+      if (el.dataset.blockId === undefined) {
+        if (el.classList.contains("md-block-empty")) this._emptyBlock = el;
+        continue;
+      }
+      const id = Number(el.dataset.blockId);
+      this._wrapperById.set(id, el);
+      this._idByWrapper.set(el, id);
+      const tab = [...el.children].find((child) => this._tabs.has(child));
+      if (tab) this._tabById.set(id, tab as HTMLElement);
+    }
   }
 
   /**
@@ -396,102 +552,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     }
   }
 
-  /**
-   * Spec: INV-121 (1).
-   * Summary: The method shall draw every block of the model again after a draw that failed, as replaceBlocks does for changed blocks, and return the new wrappers.
-   * Why: A draw that failed part way can leave on screen something else than what is recorded for a block, so nothing recorded is trusted.
-   * @purity non-pure
-   */
-  redrawBlocks(model: MarkdownBlockModel, keepBlockId: number | null = null): HTMLElement[] {
-    this._htmlCache.clear();
-    this._htmlById.clear();
-    this._writtenKeys.clear();
-    return this.replaceBlocks(model, model, keepBlockId);
-  }
-
-  /**
-   * Spec: INV-121 (2).
-   * Summary: The method shall return what is on screen now, for putBackBlocks when the next draw fails.
-   * Why: The nodes are walked one by one, because a read of childNodes makes jsdom slow down each removal after it (AT-PERF-12: every block of 1 MB took 4.4 s instead of 0.15 s).
-   * @purity semi-pure-mutable
-   * @returns the children of the preview, in their order
-   */
-  keepShownBlocks(): ChildNode[] {
-    const nodes: ChildNode[] = [];
-    for (let node = this.preview.firstChild; node; node = node.nextSibling) nodes.push(node);
-    return nodes;
-  }
-
-  /**
-   * Spec: INV-121 (2).
-   * Summary: The method shall show what was on screen before a draw that failed, and record its blocks again, so that a press finds them.
-   * Why: The failed draw dropped the records with the elements, and a block without a record opens no editor.
-   * Why: The numbers are read from the wrappers, which only this class makes as children of the preview, so no text of the document stands in for them.
-   * @param nodes - from keepShownBlocks() before the draw
-   * @purity non-pure
-   */
-  putBackBlocks(nodes: ChildNode[]) {
-    this.preview.replaceChildren(...nodes);
-    this._wrapperById.clear();
-    this._tabById.clear();
-    this._blockElements = null;
-    this._emptyBlock = null;
-    for (const el of this.preview.children as HTMLCollectionOf<HTMLElement>) {
-      if (el.dataset.blockId === undefined) {
-        if (el.classList.contains("md-block-empty")) this._emptyBlock = el;
-        continue;
-      }
-      const id = Number(el.dataset.blockId);
-      this._wrapperById.set(id, el);
-      this._idByWrapper.set(el, id);
-      const tab = [...el.children].find((child) => this._tabs.has(child));
-      if (tab) this._tabById.set(id, tab as HTMLElement);
-    }
-  }
-
-  // Section: Block identity (Q1): by reference, never by attributes
-
-  /**
-   * Summary: The method shall return the given wrappers that are still in the page, in their order.
-   * @purity semi-pure-mutable
-   */
-  stillShown(blocks: HTMLElement[]): HTMLElement[] {
-    return blocks.filter((el) => el.isConnected);
-  }
-
-  /**
-   * Summary: The method shall return the id of the block that holds a node, or the start of a range, or null outside the blocks.
-   * @purity semi-pure-mutable
-   */
-  findBlockIdAt(place: Node | Range | null): number | null {
-    let el = place instanceof Range ? place.startContainer : place;
-    while (el && el.parentNode !== this.preview) el = el.parentNode;
-    if (!el) return null;
-    const id = this._idByWrapper.get(el as Element);
-    return id === undefined ? null : id;
-  }
-
-  /**
-   * @purity semi-pure-mutable
-   * @returns the wrapper on screen for that block
-   */
-  getBlockElement(blockId: number | null): HTMLElement | null {
-    return this._wrapperById.get(blockId as number) ?? null;
-  }
-
-  /**
-   * Spec: INV-73, INV-51.
-   * Summary: The method shall return the wrappers of the blocks on screen, in their order, without the empty block and an open gap editor.
-   * Why: The list is kept until the order changes (a render; or the preview was written by another view), because the mouse asks for it on every frame.
-   * @purity semi-pure-mutable
-   */
-  getBlockElements(): ReadonlyArray<HTMLElement> {
-    const kept = this._blockElements;
-    const isStillOnScreen = kept && (kept.length === 0 || kept[0].parentNode === this.preview);
-    if (isStillOnScreen) return kept;
-    this._blockElements = Object.freeze(Array.prototype.filter.call(this.preview.children, (el) => this._idByWrapper.has(el)));
-    return this._blockElements;
-  }
+  // Section: non-pure: Block identity (Q1): by reference, never by attributes
 
   /**
    * Spec: INV-73.
@@ -515,36 +576,6 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   removeGapEditor() {
     this._gap?.element.remove();
     this._gap = null;
-  }
-
-  /**
-   * Spec: INV-49.
-   * Why: Only the element this renderer created counts, because a user-written .md-block-empty is not the empty block.
-   * @purity semi-pure-mutable
-   */
-  getEmptyBlockElement(): HTMLElement | null {
-    return this._emptyBlock;
-  }
-
-  /**
-   * Spec: INV-29, INV-62.
-   * @purity semi-pure-mutable
-   */
-  getTableElement(blockId: number): HTMLTableElement | null {
-    if (!this._tabById.has(blockId)) return null;
-    const wrapper = this._wrapperById.get(blockId);
-    for (const child of wrapper?.children ?? []) if (child.tagName === "TABLE") return child as HTMLTableElement;
-    return null;
-  }
-
-  /**
-   * Spec: INV-29 (b).
-   * Why: The tab is found by reference, because a user-written class="grsmd-table-tab" must not count as one.
-   * @purity semi-pure-mutable
-   */
-  isTableTab(node: Node | null): boolean {
-    const el = node?.nodeType === Node.TEXT_NODE ? node.parentNode : node;
-    return Boolean(el) && this._tabs.has(el as Element);
   }
 
   /**
@@ -599,12 +630,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     return this._cachedHtml(block, links, linksIdOf(links));
   }
 
-  /** @purity semi-pure-mutable */
-  isStale(blockId: number): boolean {
-    return this._staleIds.has(blockId);
-  }
-
-  // Section: Libraries that run on demand (INV-81)
+  // Section: non-pure: Libraries that run on demand (INV-81)
 
   /**
    * Summary: The method shall color the code from now on for "hljs" and draw the math for "katex" (the HTML that shows a formula pending is made again).
@@ -640,24 +666,6 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   }
 
   /**
-   * Spec: 11-g.
-   * Summary: The method shall tell whether HTML that shows a formula waiting for KaTeX is kept (the preview, the cache or a block written in place), as isShownWithout asks.
-   * @purity semi-pure-mutable
-   */
-  hasPendingMath(): boolean {
-    return this._mathPendingHtml.size > 0 || this._mathPendingWritten.size > 0;
-  }
-
-  /**
-   * Spec: 11-g.
-   * @purity semi-pure-mutable
-   */
-  hasPendingHighlight(): boolean {
-    if (this.colorizer) return false;
-    return ([...this.preview.querySelectorAll(HIGHLIGHT_SELECTOR)] as HTMLElement[]).some((block) => !block.classList.contains("hljs"));
-  }
-
-  /**
    * @purity non-pure
    */
   highlightPending() {
@@ -665,7 +673,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this._highlightAll([...this.preview.querySelectorAll<HTMLElement>(HIGHLIGHT_SELECTOR)].filter((block) => !block.classList.contains("hljs")));
   }
 
-  // Section: internals
+  // Section: non-pure: internals
 
   /** @purity non-pure */
   _cachedHtml(block: { id: number; raw: string }, links: BlockLinks, signature: string): string {

@@ -40,6 +40,8 @@ export default class UnsavedMark {
     this._baseTitle = document.title;
   }
 
+  // Section: semi-pure-mutable
+
   /**
    * Spec: 11-e.
    * Summary: The method shall derive unsaved each time, because it is never stored (glossary).
@@ -76,6 +78,8 @@ export default class UnsavedMark {
     return this.parts.documents.isInNoFile() && this.parts.orchestrator.getBody().trim() !== "";
   }
 
+  // Section: non-pure
+
   /**
    * Spec: INV-50, 5.15.5, 3.3.
    * Summary: The method shall ask for the unsaved mark and the button states, which show once at the end of the operation, or the buttons in the next frame (deferButtonStates).
@@ -105,30 +109,6 @@ export default class UnsavedMark {
   }
 
   /**
-   * Spec: INV-50.
-   * Summary: The method shall put no file name in the title, and call a document that no file holds yet "not saved" in the palette.
-   * @purity non-pure
-   */
-  _showDirtyMark(isCodeTyping: boolean) {
-    const dirty = this.isDirty(isCodeTyping);
-    document.title = dirty ? CONFIG.edit.titleUnsavedPrefix + this._baseTitle : this._baseTitle;
-    const m = CONFIG.messages.edit;
-    const { documents } = this.parts;
-    const name = documents.fileName();
-    let status = "";
-    if (documents.hasSession()) {
-      const statusUnchanged = documents.location ? m.statusSaved : m.statusNoFile;
-      status = dirty ? m.statusUnsaved(name) : statusUnchanged(name);
-    }
-    else if (this.parts.codeEdit.hasDocument()) {
-      const codeName = this.parts.codeEdit.fileName();
-      status = dirty ? m.statusUnsaved(codeName) : m.statusSaved(codeName);
-    }
-    this.parts.palette.setStatusText(status);
-    this.parts.palette.setUnsaved(dirty);
-  }
-
-  /**
    * Spec: 5.15.5, 3.3.
    * Summary: The method shall ask for the button states, which show once at the end of the operation.
    * @purity non-pure
@@ -150,5 +130,29 @@ export default class UnsavedMark {
       this._isFrameAsked = false;
       if (this.parts.palette.isShown()) this.askButtons();
     }));
+  }
+
+  /**
+   * Spec: INV-50.
+   * Summary: The method shall put no file name in the title, and call a document that no file holds yet "not saved" in the palette.
+   * @purity non-pure
+   */
+  _showDirtyMark(isCodeTyping: boolean) {
+    const dirty = this.isDirty(isCodeTyping);
+    document.title = dirty ? CONFIG.edit.titleUnsavedPrefix + this._baseTitle : this._baseTitle;
+    const m = CONFIG.messages.edit;
+    const { documents } = this.parts;
+    const name = documents.fileName();
+    let status = "";
+    if (documents.hasSession()) {
+      const statusUnchanged = documents.location ? m.statusSaved : m.statusNoFile;
+      status = dirty ? m.statusUnsaved(name) : statusUnchanged(name);
+    }
+    else if (this.parts.codeEdit.hasDocument()) {
+      const codeName = this.parts.codeEdit.fileName();
+      status = dirty ? m.statusUnsaved(codeName) : m.statusSaved(codeName);
+    }
+    this.parts.palette.setStatusText(status);
+    this.parts.palette.setUnsaved(dirty);
   }
 }

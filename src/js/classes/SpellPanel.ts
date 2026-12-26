@@ -153,6 +153,8 @@ export function suspectEntries(
   return [...byKey.values()];
 }
 
+// Section: non-pure
+
 export default class SpellPanel {
   declare el: SpellElements;
   declare scrollMemento: ScrollMemento;
@@ -222,48 +224,37 @@ export default class SpellPanel {
     this._wire();
   }
 
-  /** @purity non-pure */
-  _wire() {
-    const { turn } = this.host;
-    this.el.button.addEventListener("click", turn.entry(() => (this.isShown() ? this.hide() : this.open())));
-    this.el.close.addEventListener("click", turn.entry(() => this.hide()));
-    /** @purity non-pure */
-    this.el.panel.addEventListener("keydown", turn.entry((e: KeyboardEvent) => {
-      if (e.key !== "Escape" || isImeKey(e)) return;
-      // Spec: INV-113 (10).
-      e.preventDefault();
-      e.stopPropagation();
-      this.hide();
-    }));
-    // Spec: INV-113 (7).
-    /** @purity non-pure */
-    this.el.panel.addEventListener(
-      "pointerdown",
-      turn.entry((e: PointerEvent) => {
-        if (e.button === 0) this._events.post("pressStarted");
-      }),
-      true,
-    );
-    /** @purity non-pure */
-    this.el.list.addEventListener("click", turn.entry((e: MouseEvent) => {
-      const button = (e.target as Element).closest?.("button") as HTMLButtonElement | null | undefined;
-      if (!button || !this.el.list.contains(button)) return;
-      const key = (button.closest("[data-spell-key]") as HTMLElement | null)?.dataset.spellKey;
-      if (key === undefined) return;
-      if (button.classList.contains("spell-word")) {
-        // Why: A press that committed an editor left the list one change behind, so it checks first, then goes.
-        if (this.host.spelling.peek() && this._bodyText() !== this._text) this._check();
-        this._goNext(key);
-      }
-      else if (button.classList.contains("spell-ignore")) this._ignore(key);
-      else if (button.classList.contains("spell-suggestion")) this._replace(key, button.dataset.suggestion as string);
-    }));
-  }
+  // Section: semi-pure-immutable
 
   /** @purity semi-pure-immutable */
   isShown(): boolean {
     return !this.el.panel.hidden;
   }
+
+  /**
+   * Summary: The method shall return the ignored words as lookup forms, kept in memory only.
+   * @purity semi-pure-immutable
+   */
+  ignoredWords(): ReadonlySet<string> {
+    return this.host.spelling.ignored;
+  }
+
+  // Section: semi-pure-immutable: internals
+
+  /**
+   * @returns the model's body, or ""
+   * @purity semi-pure-immutable
+   */
+  _bodyText(): string {
+    return this.documents.getBody();
+  }
+
+  /** @purity semi-pure-immutable */
+  _entry(key: string | null): SpellEntry | undefined {
+    return this._entries.find((e) => e.key === key);
+  }
+
+  // Section: non-pure
 
   /** @purity non-pure */
   setMode(mode: 'unrendered' | 'markdown' | 'code') {
@@ -310,15 +301,45 @@ export default class SpellPanel {
     this.host.turn.run(() => this._events.post("checkRequested"));
   }
 
-  /**
-   * Summary: The method shall return the ignored words as lookup forms, kept in memory only.
-   * @purity semi-pure-immutable
-   */
-  ignoredWords(): ReadonlySet<string> {
-    return this.host.spelling.ignored;
+  /** @purity non-pure */
+  _wire() {
+    const { turn } = this.host;
+    this.el.button.addEventListener("click", turn.entry(() => (this.isShown() ? this.hide() : this.open())));
+    this.el.close.addEventListener("click", turn.entry(() => this.hide()));
+    /** @purity non-pure */
+    this.el.panel.addEventListener("keydown", turn.entry((e: KeyboardEvent) => {
+      if (e.key !== "Escape" || isImeKey(e)) return;
+      // Spec: INV-113 (10).
+      e.preventDefault();
+      e.stopPropagation();
+      this.hide();
+    }));
+    // Spec: INV-113 (7).
+    /** @purity non-pure */
+    this.el.panel.addEventListener(
+      "pointerdown",
+      turn.entry((e: PointerEvent) => {
+        if (e.button === 0) this._events.post("pressStarted");
+      }),
+      true,
+    );
+    /** @purity non-pure */
+    this.el.list.addEventListener("click", turn.entry((e: MouseEvent) => {
+      const button = (e.target as Element).closest?.("button") as HTMLButtonElement | null | undefined;
+      if (!button || !this.el.list.contains(button)) return;
+      const key = (button.closest("[data-spell-key]") as HTMLElement | null)?.dataset.spellKey;
+      if (key === undefined) return;
+      if (button.classList.contains("spell-word")) {
+        // Why: A press that committed an editor left the list one change behind, so it checks first, then goes.
+        if (this.host.spelling.peek() && this._bodyText() !== this._text) this._check();
+        this._goNext(key);
+      }
+      else if (button.classList.contains("spell-ignore")) this._ignore(key);
+      else if (button.classList.contains("spell-suggestion")) this._replace(key, button.dataset.suggestion as string);
+    }));
   }
 
-  // Section: internals
+  // Section: non-pure: internals
 
   /**
    * Spec: 11-o.
@@ -375,14 +396,6 @@ export default class SpellPanel {
   }
 
   /**
-   * @returns the model's body, or ""
-   * @purity semi-pure-immutable
-   */
-  _bodyText(): string {
-    return this.documents.getBody();
-  }
-
-  /**
    * Summary: The method shall check the document (after the dictionary has run) and show the list.
    * @purity non-pure
    */
@@ -412,11 +425,6 @@ export default class SpellPanel {
     }
     this._place = Math.min(this._place, (this._entry(this._selected)?.places.length ?? 0) - 1);
     this._render();
-  }
-
-  /** @purity semi-pure-immutable */
-  _entry(key: string | null): SpellEntry | undefined {
-    return this._entries.find((e) => e.key === key);
   }
 
   /** @purity non-pure */

@@ -47,6 +47,18 @@ export default class SaveConflictDialog {
     });
   }
 
+  // Section: semi-pure-immutable
+
+  /**
+   * Summary: The method shall return a file time as shown in the modal, or the word for unknown.
+   * @purity semi-pure-immutable
+   */
+  _time(ms: number | null): string {
+    return typeof ms === "number" ? formatDateTime(ms) : this._messages.unknownTime;
+  }
+
+  // Section: non-pure
+
   /**
    * Summary: The method shall show the modal and settle with the answer: true for Overwrite, false for Cancel, Esc or a click outside.
    * Why: a question still open is settled with false first, so no save waits forever.
@@ -73,14 +85,6 @@ export default class SaveConflictDialog {
     ModalController.show(e.modal);
     e.cancel.focus();
     return asked;
-  }
-
-  /**
-   * Summary: The method shall return a file time as shown in the modal, or the word for unknown.
-   * @purity semi-pure-immutable
-   */
-  _time(ms: number | null): string {
-    return typeof ms === "number" ? formatDateTime(ms) : this._messages.unknownTime;
   }
 
   /**

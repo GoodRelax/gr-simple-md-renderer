@@ -36,6 +36,8 @@ function nearestScript(element: Element | null): Element | null {
   return found;
 }
 
+// Section: non-pure
+
 /**
  * Spec: INV-81 (4).
  * Summary: The function shall keep the last drop or paste on the page in boot.early, and return the function that ends this.

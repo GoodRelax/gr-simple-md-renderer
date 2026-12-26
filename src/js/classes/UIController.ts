@@ -213,6 +213,19 @@ export default class UIController {
     this.turn.run(() => this.chrome.setViewMode("unrendered"));
   }
 
+  // Section: semi-pure-mutable: In-place editing (SC-22 to SC-24)
+
+  /**
+   * Summary: The method shall return true when the last press on the preview was the mouse's or there was none (a dblclick without Pointer Events counts as the mouse's), and false for touch, a pen (owner ruling AQ13) and an empty pointer type.
+   * @purity semi-pure-mutable
+   */
+  _isMouseDoubleClick(): boolean {
+    const type = this._lastPressPointerType;
+    return type === null || type === "mouse";
+  }
+
+  // Section: non-pure
+
   /** @purity non-pure */
   setupEventListeners() {
     this.setupRenderButtons();
@@ -232,7 +245,7 @@ export default class UIController {
     this.orchestrator.requestTheme(systemTheme());
   }
 
-  // Section: Event setup
+  // Section: non-pure: Event setup
 
   /**
    * Spec: FS-16.
@@ -295,17 +308,6 @@ export default class UIController {
   }
 
   /**
-   * Spec: SC-15, INV-125.
-   * Summary: The method shall open the GRSMD.html that the launcher copied, when the page knows it, else the address of the page itself.
-   * Why: The launcher deletes its copy, so the page's own address leads to a missing file then.
-   * Why: noopener lets the browser run the new tab in a process of its own, as Chromium does, so that a long task there does not stop this tab (INV-125 (4)).
-   * @purity non-pure
-   */
-  _openNewTab() {
-    window.open(this._grsmdUrl ?? window.location.href, "_blank", "noopener");
-  }
-
-  /**
    * Spec: INV-124, INV-126.
    * Summary: The method shall take a press on a link of the preview to its place in the document, or, for a relative link, keep it from leaving the page and say why in one alert; every other link stays with the browser.
    * Why: The browser's own jump would change the address and the history, and a new tab would open an empty GRSMD.
@@ -333,27 +335,6 @@ export default class UIController {
     });
     this.elements.preview.addEventListener("click", onPress);
     this.elements.preview.addEventListener("auxclick", onPress);
-  }
-
-  /**
-   * Spec: INV-126.
-   * @purity non-pure
-   */
-  _goToAnchor(href: string) {
-    const place = findAnchor(this.elements.preview, href);
-    if (!place) return;
-    openDetailsAround(this.elements.preview, place);
-    this.documentIndex?.jumpTo(place);
-  }
-
-  /**
-   * Spec: 11-m.
-   * Summary: The method shall render in the theme the user pressed, and keep it for a dropped file that is still read.
-   * @purity non-pure
-   */
-  _chooseTheme(theme: 'light' | 'dark'): Promise<void> {
-    this.opening.noteChosenTheme(theme);
-    return this.renderWithTheme(theme);
   }
 
   /**
@@ -446,7 +427,39 @@ export default class UIController {
     }));
   }
 
-  // Section: where an input goes (5.11, 3.3)
+  /**
+   * Spec: SC-15, INV-125.
+   * Summary: The method shall open the GRSMD.html that the launcher copied, when the page knows it, else the address of the page itself.
+   * Why: The launcher deletes its copy, so the page's own address leads to a missing file then.
+   * Why: noopener lets the browser run the new tab in a process of its own, as Chromium does, so that a long task there does not stop this tab (INV-125 (4)).
+   * @purity non-pure
+   */
+  _openNewTab() {
+    window.open(this._grsmdUrl ?? window.location.href, "_blank", "noopener");
+  }
+
+  /**
+   * Spec: INV-126.
+   * @purity non-pure
+   */
+  _goToAnchor(href: string) {
+    const place = findAnchor(this.elements.preview, href);
+    if (!place) return;
+    openDetailsAround(this.elements.preview, place);
+    this.documentIndex?.jumpTo(place);
+  }
+
+  /**
+   * Spec: 11-m.
+   * Summary: The method shall render in the theme the user pressed, and keep it for a dropped file that is still read.
+   * @purity non-pure
+   */
+  _chooseTheme(theme: 'light' | 'dark'): Promise<void> {
+    this.opening.noteChosenTheme(theme);
+    return this.renderWithTheme(theme);
+  }
+
+  // Section: non-pure: where an input goes (5.11, 3.3)
 
   /**
    * Spec: 5.11, 3.3.
@@ -562,7 +575,7 @@ export default class UIController {
     this.turn.run(() => this.blockEdit.dispatch("editModeRequested"));
   }
 
-  // Section: In-place editing (SC-22 to SC-24)
+  // Section: non-pure: In-place editing (SC-22 to SC-24)
 
   /**
    * Spec: 5.11, INV-31, SC-27, INV-85.
@@ -589,20 +602,6 @@ export default class UIController {
       ]);
       throwFirst(errors, "what follows a change of the document");
     });
-  }
-
-  /**
-   * Spec: INV-47, 11-l.
-   * Why: A #editor that could not be written keeps an old text, which must not come into the document, so it is written before the user can use it.
-   * @purity non-pure
-   */
-  _letTopEditorFollow() {
-    try {
-      this.topEditor.followModel(this.orchestrator.getBody());
-    } catch (error) {
-      this.topEditor.stayBehind();
-      throw error;
-    }
   }
 
   /**
@@ -664,12 +663,30 @@ export default class UIController {
   }
 
   /**
-   * Summary: The method shall return true when the last press on the preview was the mouse's or there was none (a dblclick without Pointer Events counts as the mouse's), and false for touch, a pen (owner ruling AQ13) and an empty pointer type.
-   * @purity semi-pure-mutable
+   * Spec: INV-22.
+   * @purity non-pure
    */
-  _isMouseDoubleClick(): boolean {
-    const type = this._lastPressPointerType;
-    return type === null || type === "mouse";
+  setupUnloadGuard() {
+    /** @purity non-pure */
+    window.addEventListener("beforeunload", this.turn.entry((e) => {
+      if (!this.unsavedMark.hasTextToLose()) return;
+      e.preventDefault();
+      e.returnValue = "";
+    }));
+  }
+
+  /**
+   * Spec: INV-47, 11-l.
+   * Why: A #editor that could not be written keeps an old text, which must not come into the document, so it is written before the user can use it.
+   * @purity non-pure
+   */
+  _letTopEditorFollow() {
+    try {
+      this.topEditor.followModel(this.orchestrator.getBody());
+    } catch (error) {
+      this.topEditor.stayBehind();
+      throw error;
+    }
   }
 
   /**
@@ -683,19 +700,6 @@ export default class UIController {
     if (!target) return;
     this.blockEdit.dispatch("previewDoubleClicked", target);
     this.unsavedMark.askMark();
-  }
-
-  /**
-   * Spec: INV-22.
-   * @purity non-pure
-   */
-  setupUnloadGuard() {
-    /** @purity non-pure */
-    window.addEventListener("beforeunload", this.turn.entry((e) => {
-      if (!this.unsavedMark.hasTextToLose()) return;
-      e.preventDefault();
-      e.returnValue = "";
-    }));
   }
 
   /**
@@ -854,7 +858,7 @@ export default class UIController {
     };
   }
 
-  // Section: Save (11-e, 5.14.7)
+  // Section: non-pure: Save (11-e, 5.14.7)
 
   /**
    * Spec: INV-33, INV-90.
@@ -869,6 +873,18 @@ export default class UIController {
   /** @purity non-pure */
   requestSaveAs(): Promise<void> {
     return this._askView("fileSaveRequested", { isSaveAs: true });
+  }
+
+  /** @purity non-pure */
+  setupModals() {
+    const helpCloseBtn = this.elements.helpModal.querySelector(".close-btn") as HTMLElement;
+    const promptCloseBtn = this.elements.promptModal.querySelector(".prompt-close") as HTMLElement;
+    ModalController.setupModal(this.elements.helpModal, [helpCloseBtn]);
+    const guide = this.elements.guideModal;
+    ModalController.setupModal(guide, [guide.querySelector(".close-btn") as HTMLElement]);
+    ModalController.setupModal(this.elements.promptModal, [
+      promptCloseBtn,
+    ]);
   }
 
   /**
@@ -941,19 +957,7 @@ export default class UIController {
     this.unsavedMark.askMark(); // Summary: The host shall make the unsaved mark and the Undo button exact now (L17).
   }
 
-  /** @purity non-pure */
-  setupModals() {
-    const helpCloseBtn = this.elements.helpModal.querySelector(".close-btn") as HTMLElement;
-    const promptCloseBtn = this.elements.promptModal.querySelector(".prompt-close") as HTMLElement;
-    ModalController.setupModal(this.elements.helpModal, [helpCloseBtn]);
-    const guide = this.elements.guideModal;
-    ModalController.setupModal(guide, [guide.querySelector(".close-btn") as HTMLElement]);
-    ModalController.setupModal(this.elements.promptModal, [
-      promptCloseBtn,
-    ]);
-  }
-
-  // Section: the parts, each made with what it needs of the others (the constructor makes them in the order in which they need each other)
+  // Section: non-pure: the parts, each made with what it needs of the others (the constructor makes them in the order in which they need each other)
 
   /** @purity non-pure */
   _createBlockClipboard(services: UIServices): BlockClipboard {

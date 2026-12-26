@@ -17,6 +17,112 @@ export type OutlinePoint = readonly [x: number, y: number, isOn: boolean];
 export type Glyph = { width: number; contours: readonly (readonly OutlinePoint[])[] };
 
 type Contours = Glyph["contours"];
+
+// Section: the characters
+
+/** @purity pure */
+function readCharacters(data: Uint8Array, table: number): Map<number, number> {
+  const glyphs = new Map<number, number>();
+  const head = new ByteReader(data, table + 2);
+  forEachIndex(0, head.short(), /** @purity non-pure */ () => {
+    head.skip(4);
+    const part = table + head.long();
+    if (new ByteReader(data, part).short() === SEGMENT_MAP) readSegments(data, part, glyphs);
+  });
+  return glyphs;
+}
+
+// Section: the outlines
+
+/**
+ * Summary: The function shall read the outline of each glyph out of the "glyf" table as WOFF2 changes it (5.1 of the WOFF2 specification): one list for each kind of data.
+ * @throws {Error} a glyph is made of others, which no font of the file has
+ * @purity pure
+ */
+function readOutlines(data: Uint8Array, table: number): Contours[] {
+  const head = new ByteReader(data, table + 4);
+  const glyphCount = head.short();
+  head.skip(2);
+  let next = table + 36;
+  const [contourCounts, pointCounts, flags, steps] = indexRange(0, 7).map(/** @purity non-pure */ () => {
+    const start = next;
+    next += head.long();
+    return new ByteReader(data, start);
+  }) as [ByteReader, ByteReader, ByteReader, ByteReader];
+  /** @purity non-pure */
+  const readContours = (count: number): Contours => {
+    const lengths = indexRange(0, count).map(() => pointCounts.count());
+    let [x, y] = [0, 0];
+    /** @purity non-pure */
+    const readPoint = (): OutlinePoint => {
+      const flag = flags.byte();
+      const [dx, dy] = readStep(flag & 127, steps);
+      x += dx;
+      y += dy;
+      return [x, y, flag < 128];
+    };
+    const contours = lengths.map((length) => indexRange(0, length).map(readPoint));
+    if (count > 0) steps.count(); // Why: The program that fits the glyph to a coarse screen stands elsewhere, and only its length is here.
+    return contours;
+  };
+  return indexRange(0, glyphCount).map(/** @purity non-pure */ () => {
+    const count = contourCounts.signedShort();
+    if (count < 0) throw new Error("a glyph made of others");
+    return readContours(count);
+  });
+}
+
+// Section: the file
+
+/**
+ * Summary: The function shall read a WOFF2 font whose em has 1000 units, as the fonts of KaTeX have.
+ * @returns the glyph of each character, by its code point
+ * @throws {Error} the font is written in a way that no font of the file uses
+ * @purity pure
+ */
+export function readGlyphs(woff2: Uint8Array): Map<number, Glyph> {
+  const { places, needed, hasWidthsAlone, dataStart, dataLength } = readDirectory(woff2);
+  const data = brotliDecode(woff2.subarray(dataStart, dataStart + dataLength), needed);
+  /** @purity pure */
+  const placeOf = (table: number) => places.get(table) as number;
+  const outlines = readOutlines(data, placeOf(TABLES.glyf));
+  const widthCount = new ByteReader(data, placeOf(TABLES.hhea) + 34).short();
+  /** @purity pure */
+  const widthOf = (glyph: number) => {
+    const index = Math.min(glyph, widthCount - 1);
+    return new ByteReader(data, placeOf(TABLES.hmtx) + (hasWidthsAlone ? 1 + 2 * index : 4 * index)).short();
+  };
+  const characters = readCharacters(data, placeOf(TABLES.cmap));
+  return new Map([...characters].map(([character, glyph]) => [character, { width: widthOf(glyph), contours: outlines[glyph] }]));
+}
+
+/** Summary: The type shall tell where each table starts in the decompressed data, how much of the data is needed, and in which form the widths are. */
+type Directory = { places: Map<number, number>; needed: number; hasWidthsAlone: boolean; dataStart: number; dataLength: number };
+
+/** @purity pure */
+function readDirectory(woff2: Uint8Array): Directory {
+  const tableCount = new ByteReader(woff2, 12).short();
+  const dataLength = new ByteReader(woff2, 20).long();
+  const reader = new CountingReader(woff2, DIRECTORY_START);
+  const directory: Directory = { places: new Map(), needed: 0, hasWidthsAlone: false, dataStart: 0, dataLength };
+  let size = 0;
+  forEachIndex(0, tableCount, /** @purity non-pure */ () => {
+    const flags = reader.byte();
+    const table = flags & NAMED_TABLE;
+    if (table === NAMED_TABLE) reader.skip(4);
+    const length = reader.base128();
+    const isOutline = table === TABLES.glyf || table === TABLES.loca;
+    const isChanged = isOutline ? flags >> 6 === 0 : flags >> 6 > 0;
+    directory.places.set(table, size);
+    size += isChanged ? reader.base128() : length;
+    if (table === TABLES.hmtx) Object.assign(directory, { needed: size, hasWidthsAlone: isChanged });
+  });
+  directory.dataStart = reader.position();
+  return directory;
+}
+
+// Section: non-pure
+
 /** Summary: The class shall read numbers one after the other. */
 class ByteReader {
   declare _data: Uint8Array;
@@ -64,12 +170,6 @@ class ByteReader {
     return byte < 128 ? byte : this._base128After(byte - 128);
   }
 
-  /** @purity non-pure */
-  _base128After(value: number): number {
-    const byte = this.byte();
-    return byte < 128 ? value * 128 + byte : this._base128After(value * 128 + byte - 128);
-  }
-
   /**
    * Summary: The method shall read a number that WOFF2 writes in one byte up to 252 and in two or three above (255UInt16, 4.1 of the WOFF2 specification).
    * @purity non-pure
@@ -80,9 +180,15 @@ class ByteReader {
     if (byte === 253) return this.short();
     return (byte === 254 ? 506 : 253) + this.byte();
   }
+
+  /** @purity non-pure */
+  _base128After(value: number): number {
+    const byte = this.byte();
+    return byte < 128 ? value * 128 + byte : this._base128After(value * 128 + byte - 128);
+  }
 }
 
-// Section: the characters
+// Section: non-pure: the characters
 
 /**
  * Summary: The function shall read the glyph of each character out of one part of the "cmap" table, in the form with segments.
@@ -107,19 +213,7 @@ function readSegments(data: Uint8Array, table: number, glyphs: Map<number, numbe
   }
 }
 
-/** @purity pure */
-function readCharacters(data: Uint8Array, table: number): Map<number, number> {
-  const glyphs = new Map<number, number>();
-  const head = new ByteReader(data, table + 2);
-  forEachIndex(0, head.short(), /** @purity non-pure */ () => {
-    head.skip(4);
-    const part = table + head.long();
-    if (new ByteReader(data, part).short() === SEGMENT_MAP) readSegments(data, part, glyphs);
-  });
-  return glyphs;
-}
-
-// Section: the outlines
+// Section: non-pure: the outlines
 
 /** @purity pure */
 const signedBy = (flag: number, size: number) => ((flag & 1) === 1 ? size : -size);
@@ -150,70 +244,7 @@ function readStep(code: number, bytes: ByteReader): [number, number] {
   return [signedBy(code, x), signedBy(upCode, bytes.short())];
 }
 
-/**
- * Summary: The function shall read the outline of each glyph out of the "glyf" table as WOFF2 changes it (5.1 of the WOFF2 specification): one list for each kind of data.
- * @throws {Error} a glyph is made of others, which no font of the file has
- * @purity pure
- */
-function readOutlines(data: Uint8Array, table: number): Contours[] {
-  const head = new ByteReader(data, table + 4);
-  const glyphCount = head.short();
-  head.skip(2);
-  let next = table + 36;
-  const [contourCounts, pointCounts, flags, steps] = indexRange(0, 7).map(/** @purity non-pure */ () => {
-    const start = next;
-    next += head.long();
-    return new ByteReader(data, start);
-  }) as [ByteReader, ByteReader, ByteReader, ByteReader];
-  /** @purity non-pure */
-  const readContours = (count: number): Contours => {
-    const lengths = indexRange(0, count).map(() => pointCounts.count());
-    let [x, y] = [0, 0];
-    /** @purity non-pure */
-    const readPoint = (): OutlinePoint => {
-      const flag = flags.byte();
-      const [dx, dy] = readStep(flag & 127, steps);
-      x += dx;
-      y += dy;
-      return [x, y, flag < 128];
-    };
-    const contours = lengths.map((length) => indexRange(0, length).map(readPoint));
-    if (count > 0) steps.count(); // Why: The program that fits the glyph to a coarse screen stands elsewhere, and only its length is here.
-    return contours;
-  };
-  return indexRange(0, glyphCount).map(/** @purity non-pure */ () => {
-    const count = contourCounts.signedShort();
-    if (count < 0) throw new Error("a glyph made of others");
-    return readContours(count);
-  });
-}
-
-// Section: the file
-
-/** Summary: The type shall tell where each table starts in the decompressed data, how much of the data is needed, and in which form the widths are. */
-type Directory = { places: Map<number, number>; needed: number; hasWidthsAlone: boolean; dataStart: number; dataLength: number };
-
-/** @purity pure */
-function readDirectory(woff2: Uint8Array): Directory {
-  const tableCount = new ByteReader(woff2, 12).short();
-  const dataLength = new ByteReader(woff2, 20).long();
-  const reader = new CountingReader(woff2, DIRECTORY_START);
-  const directory: Directory = { places: new Map(), needed: 0, hasWidthsAlone: false, dataStart: 0, dataLength };
-  let size = 0;
-  forEachIndex(0, tableCount, /** @purity non-pure */ () => {
-    const flags = reader.byte();
-    const table = flags & NAMED_TABLE;
-    if (table === NAMED_TABLE) reader.skip(4);
-    const length = reader.base128();
-    const isOutline = table === TABLES.glyf || table === TABLES.loca;
-    const isChanged = isOutline ? flags >> 6 === 0 : flags >> 6 > 0;
-    directory.places.set(table, size);
-    size += isChanged ? reader.base128() : length;
-    if (table === TABLES.hmtx) Object.assign(directory, { needed: size, hasWidthsAlone: isChanged });
-  });
-  directory.dataStart = reader.position();
-  return directory;
-}
+// Section: non-pure: the file
 
 /** Summary: The class shall also tell where it has come to. */
 class CountingReader extends ByteReader {
@@ -221,26 +252,4 @@ class CountingReader extends ByteReader {
   position(): number {
     return this._at;
   }
-}
-
-/**
- * Summary: The function shall read a WOFF2 font whose em has 1000 units, as the fonts of KaTeX have.
- * @returns the glyph of each character, by its code point
- * @throws {Error} the font is written in a way that no font of the file uses
- * @purity pure
- */
-export function readGlyphs(woff2: Uint8Array): Map<number, Glyph> {
-  const { places, needed, hasWidthsAlone, dataStart, dataLength } = readDirectory(woff2);
-  const data = brotliDecode(woff2.subarray(dataStart, dataStart + dataLength), needed);
-  /** @purity pure */
-  const placeOf = (table: number) => places.get(table) as number;
-  const outlines = readOutlines(data, placeOf(TABLES.glyf));
-  const widthCount = new ByteReader(data, placeOf(TABLES.hhea) + 34).short();
-  /** @purity pure */
-  const widthOf = (glyph: number) => {
-    const index = Math.min(glyph, widthCount - 1);
-    return new ByteReader(data, placeOf(TABLES.hmtx) + (hasWidthsAlone ? 1 + 2 * index : 4 * index)).short();
-  };
-  const characters = readCharacters(data, placeOf(TABLES.cmap));
-  return new Map([...characters].map(([character, glyph]) => [character, { width: widthOf(glyph), contours: outlines[glyph] }]));
 }

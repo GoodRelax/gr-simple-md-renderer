@@ -12,15 +12,6 @@ import type { CodeDrawingPort, CodeViewMeta } from "../renderingPorts.ts";
 import { textChange } from "../textChanges.ts";
 import { splitHighlightedLines } from "../highlightedLines.ts";
 
-/**
- * Summary: The function shall take the language from the extension, or from the whole name for Dockerfile and the like.
- * @purity semi-pure-immutable
- */
-export function languageOfFileName(fileName: string): string | null {
-  const ext = fileName.includes(".") ? fileName.slice(fileName.lastIndexOf(".")).toLowerCase() : "";
-  return EXT_TO_HLJS[ext] ?? EXT_TO_HLJS[fileName] ?? null;
-}
-
 // Spec: 5.19.5.
 // Summary: The lines shall be removed in pieces of this many, each one timed.
 const RELEASE_PIECE_LINES = 256;
@@ -32,6 +23,27 @@ const RELEASE_SLOWER_RATIO = 4;
 const RELEASE_SLOW_PIECE_MS = 8;
 // Why: One slow piece alone is often a pause of the browser's own (a garbage collection) in the fast end, where timing the other end would cost more than it saves.
 const RELEASE_SLOW_PIECES = 2;
+
+/** Spec: INV-127. */
+interface CodeColoringListener {
+  /** Summary: The method shall come when a view shown plain got its colors. */
+  viewRecolored: (metadata: CodeViewMeta) => void;
+  /** Summary: The method shall come when the colors of this whole text, or the word that it gets none, are there for the code editor. */
+  editorColorsChanged: (text: string) => void;
+}
+
+type ColoringJob = { text: string; language: string; isForEditor: boolean };
+
+/**
+ * Summary: The function shall take the language from the extension, or from the whole name for Dockerfile and the like.
+ * @purity semi-pure-immutable
+ */
+export function languageOfFileName(fileName: string): string | null {
+  const ext = fileName.includes(".") ? fileName.slice(fileName.lastIndexOf(".")).toLowerCase() : "";
+  return EXT_TO_HLJS[ext] ?? EXT_TO_HLJS[fileName] ?? null;
+}
+
+// Section: non-pure
 
 /**
  * Spec: 5.19.5.
@@ -67,16 +79,6 @@ export function releaseCodeView(previewEl: HTMLElement, now: () => number = () =
   }
   body.remove();
 }
-
-/** Spec: INV-127. */
-interface CodeColoringListener {
-  /** Summary: The method shall come when a view shown plain got its colors. */
-  viewRecolored: (metadata: CodeViewMeta) => void;
-  /** Summary: The method shall come when the colors of this whole text, or the word that it gets none, are there for the code editor. */
-  editorColorsChanged: (text: string) => void;
-}
-
-type ColoringJob = { text: string; language: string; isForEditor: boolean };
 
 /**
  * Summary: The class shall own the code body only, because ViewModeChrome manages the UI chrome (fileInfo, keyHint).
@@ -145,6 +147,144 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     this._tellEditorColorsOff = null;
   }
 
+  // Section: semi-pure-immutable: the colors of a long text (INV-127)
+
+  /**
+   * Why: Plain text (a .txt file) has no colors to wait for, and no worker can be missing for it.
+   * @purity semi-pure-immutable
+   */
+  _isForBackground(text: string, language: string): boolean {
+    return this._background !== null && language !== "plaintext" && text.length > this._cfg.codeView.backgroundColorChars;
+  }
+
+  /**
+   * Spec: INV-140 (2).
+   * Why: Only a direct child of the preview is the editor: an element of a document stands deeper, in its block, and can have the same id.
+   * @purity semi-pure-immutable
+   */
+  _isEditorShown(): boolean {
+    return this._previewEl.querySelector(":scope > #codeEditBody") !== null;
+  }
+
+  // Section: semi-pure-immutable: private helpers
+
+  /** @purity semi-pure-immutable */
+  _metaOf(file: File, text: string, language: string): CodeViewMeta {
+    return {
+      fileName: file.name,
+      fileSize: file.size,
+      lineCount: text.split("\n").length,
+      language,
+      updatedAtStr: formatDateTime(file.lastModified),
+    };
+  }
+
+  /** @purity semi-pure-immutable */
+  _buildCodeBody(text: string, file: File): { html: string; language: string } {
+    const mapped = languageOfFileName(file.name);
+
+    // Why: Unknown extensions and languages missing from the bundle are shown as
+    // plaintext, because highlightAuto is slow on large files and guesses unreliably.
+    let lang = mapped && this._colorizer?.isKnownLanguage(mapped) ? mapped : null;
+    const highlighted = lang && (this._isForBackground(text, lang) ? this._storedColorHtml(text, lang) : this._highlightNow(text, lang));
+    if (highlighted === null) lang = null;
+
+    const { lines } = splitHighlightedLines(highlighted ?? escapeHtml(text));
+
+    const lineHtml = lines
+      .map((line) => `<span class="code-line">${line}</span>`)
+      .join("");
+
+    return {
+      html: `<div id="codeViewBody">${lineHtml}</div>`,
+      language: lang || "plaintext",
+    };
+  }
+
+  /**
+   * @purity semi-pure-immutable
+   * @returns null when highlight.js threw
+   */
+  _highlightNow(text: string, language: string): string | null {
+    try {
+      return (this._colorizer as CodeColorizerPort).color(text, language).html;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Section: semi-pure-mutable
+
+  /**
+   * Spec: INV-21 (16).
+   * @returns what the file info shows of the file, or null when no file is shown
+   * @purity semi-pure-mutable
+   */
+  currentMeta(): CodeViewMeta | null {
+    return this._meta;
+  }
+
+  /**
+   * Spec: INV-127 (4).
+   * Summary: The method shall tell the code editor to show its text plain, because the coloring of the document was given up or takes longer than a typing pause allows.
+   * Why: The answer is about coloring this whole text at once; a short text, or a part given to highlightText, is colored all the same.
+   * @purity semi-pure-mutable
+   */
+  isColoringOff(text: string, language: string | null): boolean {
+    if (language === null || !this._isForBackground(text, language)) return false;
+    return this._offLanguage === language || this._isSlowToEdit(language);
+  }
+
+  /**
+   * Spec: INV-130 (5).
+   * Summary: The method shall return true when the coloring of this document was given up, which a toast has told by then.
+   * @purity semi-pure-mutable
+   */
+  isColoringGivenUp(): boolean {
+    return this._offLanguage !== null;
+  }
+
+  /**
+   * Spec: 11-g.
+   * @purity semi-pure-mutable
+   */
+  isWaitingForHljs(): boolean {
+    return !this._colorizer && (this._hljsWaits > 0 || this._shown !== null);
+  }
+
+  // Section: semi-pure-mutable: the colors of a long text (INV-127)
+
+  /**
+   * @purity semi-pure-mutable
+   * @returns the language to color the text in, in the background, or null when it is colored here and now or stays plain
+   */
+  _backgroundLanguage(text: string, fileName: string): string | null {
+    const language = languageOfFileName(fileName);
+    const isColoredInBackground = language && this._isForBackground(text, language) && this._colorizer?.isKnownLanguage(language);
+    return isColoredInBackground ? language : null;
+  }
+
+  /** @purity semi-pure-mutable */
+  _storedColorHtml(text: string, language: string): string | null {
+    return this._colored?.language === language && this._colored.text === text ? this._colored.html : null;
+  }
+
+  /** @purity semi-pure-mutable */
+  _isSlowToEdit(language: string | null): boolean {
+    return this._measured?.language === language && this._measured !== null && this._measured.ms > this._cfg.codeView.editingColorMaxMs;
+  }
+
+  /**
+   * Why: A large paste can be of any content, so it is measured in the background first.
+   * @purity semi-pure-mutable
+   */
+  _isKnownFast(text: string, language: string): boolean {
+    if (this._measured?.language !== language || this._isSlowToEdit(language)) return false;
+    return textChange(this._measured.text, text).inserted.length <= this._cfg.codeView.backgroundColorChars;
+  }
+
+  // Section: non-pure
+
   /**
    * Spec: INV-130 (5).
    * Why: The code editor can have no colors for other reasons too, so the one who knows them all (CodeEditController) remembers that it told.
@@ -201,15 +341,6 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     const metadata = this._show(text, this._file);
     window.scrollTo(0, scrollTop);
     return metadata;
-  }
-
-  /**
-   * Spec: INV-21 (16).
-   * @returns what the file info shows of the file, or null when no file is shown
-   * @purity semi-pure-mutable
-   */
-  currentMeta(): CodeViewMeta | null {
-    return this._meta;
   }
 
   /**
@@ -335,38 +466,6 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   }
 
   /**
-   * Spec: INV-127 (7).
-   * Why: The Worker colored the whole text, so the page has not used the language yet, and the first key would wait for that.
-   * Why: It comes a typing pause later, so the editor opens as fast as without it.
-   * @purity non-pure
-   */
-  _prepareForKeys(text: string, language: string) {
-    const { highlightPauseMs, typedColorMaxChars } = this._cfg.codeEdit;
-    /** @purity non-pure */
-    setTimeout(() => this._colorizer?.prepare(language, text.slice(0, typedColorMaxChars)), highlightPauseMs);
-  }
-
-  /**
-   * Spec: INV-127 (4).
-   * Summary: The method shall tell the code editor to show its text plain, because the coloring of the document was given up or takes longer than a typing pause allows.
-   * Why: The answer is about coloring this whole text at once; a short text, or a part given to highlightText, is colored all the same.
-   * @purity semi-pure-mutable
-   */
-  isColoringOff(text: string, language: string | null): boolean {
-    if (language === null || !this._isForBackground(text, language)) return false;
-    return this._offLanguage === language || this._isSlowToEdit(language);
-  }
-
-  /**
-   * Spec: INV-130 (5).
-   * Summary: The method shall return true when the coloring of this document was given up, which a toast has told by then.
-   * @purity semi-pure-mutable
-   */
-  isColoringGivenUp(): boolean {
-    return this._offLanguage !== null;
-  }
-
-  /**
    * Spec: INV-127 (3)(4).
    * Summary: When code edit mode starts, the method shall stop the coloring that only the view asked for, and tell when the editor shows no colors although the view did.
    * @purity non-pure
@@ -383,14 +482,6 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   stopColoring() {
     this._job = null;
     this._background?.cancel();
-  }
-
-  /**
-   * Spec: 11-g.
-   * @purity semi-pure-mutable
-   */
-  isWaitingForHljs(): boolean {
-    return !this._colorizer && (this._hljsWaits > 0 || this._shown !== null);
   }
 
   /**
@@ -412,154 +503,19 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     if (name === "hljs") this._colorizer = library as CodeColorizerPort;
   }
 
-  // Section: private helpers
-
   /**
-   * @param isDrawn - false: the screen stays, and only the metadata follows the file
+   * Spec: INV-127 (7).
+   * Why: The Worker colored the whole text, so the page has not used the language yet, and the first key would wait for that.
+   * Why: It comes a typing pause later, so the editor opens as fast as without it.
    * @purity non-pure
    */
-  _show(text: string, file: File, isDrawn = true): CodeViewMeta {
-    const { html, language } = this._buildCodeBody(text, file);
-    if (isDrawn) {
-      releaseCodeView(this._previewEl);
-      this._previewEl.innerHTML = html;
-      this._markHiddenChars(text);
-      const plain = !this._colorizer && this._loadColorizer !== null;
-      this._shown = plain || this._startMissingColors(text, file.name) ? { text } : null;
-      if (plain) this._isLibraryMissing = true;
-    }
-    this._meta = this._metaOf(file, text, language);
-    return this._meta;
-  }
-
-  /** @purity semi-pure-immutable */
-  _metaOf(file: File, text: string, language: string): CodeViewMeta {
-    return {
-      fileName: file.name,
-      fileSize: file.size,
-      lineCount: text.split("\n").length,
-      language,
-      updatedAtStr: formatDateTime(file.lastModified),
-    };
-  }
-
-  /**
-   * Spec: INV-101 (4), INV-101 (7).
-   * Why: The code editor draws its own layer, so it gets no marks here.
-   * @param text - the text drawn
-   * @purity non-pure
-   */
-  _markHiddenChars(text: string) {
-    const body = this._previewEl.querySelector(":scope > #codeViewBody");
-    if (!body) return;
-    // Spec: 5.21.1.
-    // Summary: The method shall leave a U+FEFF at the start of the text unmarked.
-    const textStart = text.charCodeAt(0) === 0xfeff ? firstTextNode(body) : null;
-    markHiddenChars(body, { textStart });
-  }
-
-  /**
-   * Summary: Past config.codeView.highlightWaitMs (or when highlight.js cannot load), the view shall show the code plain and color it when highlight.js comes (recolor).
-   * @purity non-pure
-   */
-  async _waitForHljs() {
-    if (this._colorizer || !this._loadColorizer) return;
-    let timer = 0;
+  _prepareForKeys(text: string, language: string) {
+    const { highlightPauseMs, typedColorMaxChars } = this._cfg.codeEdit;
     /** @purity non-pure */
-    const limit = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), this._cfg.codeView.highlightWaitMs)));
-    this._hljsWaits++;
-    try {
-      const colorizer = await Promise.race([this._loadColorizer(), limit]);
-      if (colorizer) this._colorizer = colorizer;
-    } catch (error) {
-      console.error("Loading highlight.js for the code view failed:", errorNameForLog(error));
-    } finally {
-      this._hljsWaits--;
-      clearTimeout(timer);
-    }
+    setTimeout(() => this._colorizer?.prepare(language, text.slice(0, typedColorMaxChars)), highlightPauseMs);
   }
 
-  /** @purity semi-pure-immutable */
-  _buildCodeBody(text: string, file: File): { html: string; language: string } {
-    const mapped = languageOfFileName(file.name);
-
-    // Why: Unknown extensions and languages missing from the bundle are shown as
-    // plaintext, because highlightAuto is slow on large files and guesses unreliably.
-    let lang = mapped && this._colorizer?.isKnownLanguage(mapped) ? mapped : null;
-    const highlighted = lang && (this._isForBackground(text, lang) ? this._storedColorHtml(text, lang) : this._highlightNow(text, lang));
-    if (highlighted === null) lang = null;
-
-    const { lines } = splitHighlightedLines(highlighted ?? escapeHtml(text));
-
-    const lineHtml = lines
-      .map((line) => `<span class="code-line">${line}</span>`)
-      .join("");
-
-    return {
-      html: `<div id="codeViewBody">${lineHtml}</div>`,
-      language: lang || "plaintext",
-    };
-  }
-
-  /**
-   * @purity semi-pure-immutable
-   * @returns null when highlight.js threw
-   */
-  _highlightNow(text: string, language: string): string | null {
-    try {
-      return (this._colorizer as CodeColorizerPort).color(text, language).html;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  // Section: the colors of a long text (INV-127)
-
-  /**
-   * Why: Plain text (a .txt file) has no colors to wait for, and no worker can be missing for it.
-   * @purity semi-pure-immutable
-   */
-  _isForBackground(text: string, language: string): boolean {
-    return this._background !== null && language !== "plaintext" && text.length > this._cfg.codeView.backgroundColorChars;
-  }
-
-  /**
-   * @purity semi-pure-mutable
-   * @returns the language to color the text in, in the background, or null when it is colored here and now or stays plain
-   */
-  _backgroundLanguage(text: string, fileName: string): string | null {
-    const language = languageOfFileName(fileName);
-    const isColoredInBackground = language && this._isForBackground(text, language) && this._colorizer?.isKnownLanguage(language);
-    return isColoredInBackground ? language : null;
-  }
-
-  /** @purity semi-pure-mutable */
-  _storedColorHtml(text: string, language: string): string | null {
-    return this._colored?.language === language && this._colored.text === text ? this._colored.html : null;
-  }
-
-  /** @purity semi-pure-mutable */
-  _isSlowToEdit(language: string | null): boolean {
-    return this._measured?.language === language && this._measured !== null && this._measured.ms > this._cfg.codeView.editingColorMaxMs;
-  }
-
-  /**
-   * Why: A large paste can be of any content, so it is measured in the background first.
-   * @purity semi-pure-mutable
-   */
-  _isKnownFast(text: string, language: string): boolean {
-    if (this._measured?.language !== language || this._isSlowToEdit(language)) return false;
-    return textChange(this._measured.text, text).inserted.length <= this._cfg.codeView.backgroundColorChars;
-  }
-
-  /**
-   * Spec: INV-140 (2).
-   * Why: Only a direct child of the preview is the editor: an element of a document stands deeper, in its block, and can have the same id.
-   * @purity semi-pure-immutable
-   */
-  _isEditorShown(): boolean {
-    return this._previewEl.querySelector(":scope > #codeEditBody") !== null;
-  }
+  // Section: non-pure: the colors of a long text (INV-127)
 
   /**
    * Summary: For another document or a Reload, the method shall stop the coloring and drop all that is known about the colors of the one before.
@@ -657,5 +613,61 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   /** @purity non-pure */
   _toast(message: string) {
     this._tellUser(message, this._cfg.codeView.toastDurationMs);
+  }
+
+  // Section: non-pure: private helpers
+
+  /**
+   * @param isDrawn - false: the screen stays, and only the metadata follows the file
+   * @purity non-pure
+   */
+  _show(text: string, file: File, isDrawn = true): CodeViewMeta {
+    const { html, language } = this._buildCodeBody(text, file);
+    if (isDrawn) {
+      releaseCodeView(this._previewEl);
+      this._previewEl.innerHTML = html;
+      this._markHiddenChars(text);
+      const plain = !this._colorizer && this._loadColorizer !== null;
+      this._shown = plain || this._startMissingColors(text, file.name) ? { text } : null;
+      if (plain) this._isLibraryMissing = true;
+    }
+    this._meta = this._metaOf(file, text, language);
+    return this._meta;
+  }
+
+  /**
+   * Spec: INV-101 (4), INV-101 (7).
+   * Why: The code editor draws its own layer, so it gets no marks here.
+   * @param text - the text drawn
+   * @purity non-pure
+   */
+  _markHiddenChars(text: string) {
+    const body = this._previewEl.querySelector(":scope > #codeViewBody");
+    if (!body) return;
+    // Spec: 5.21.1.
+    // Summary: The method shall leave a U+FEFF at the start of the text unmarked.
+    const textStart = text.charCodeAt(0) === 0xfeff ? firstTextNode(body) : null;
+    markHiddenChars(body, { textStart });
+  }
+
+  /**
+   * Summary: Past config.codeView.highlightWaitMs (or when highlight.js cannot load), the view shall show the code plain and color it when highlight.js comes (recolor).
+   * @purity non-pure
+   */
+  async _waitForHljs() {
+    if (this._colorizer || !this._loadColorizer) return;
+    let timer = 0;
+    /** @purity non-pure */
+    const limit = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), this._cfg.codeView.highlightWaitMs)));
+    this._hljsWaits++;
+    try {
+      const colorizer = await Promise.race([this._loadColorizer(), limit]);
+      if (colorizer) this._colorizer = colorizer;
+    } catch (error) {
+      console.error("Loading highlight.js for the code view failed:", errorNameForLog(error));
+    } finally {
+      this._hljsWaits--;
+      clearTimeout(timer);
+    }
   }
 }

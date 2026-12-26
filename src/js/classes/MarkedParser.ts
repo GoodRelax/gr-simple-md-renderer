@@ -24,18 +24,7 @@ export default class MarkedParser implements MarkdownParserPort {
     this._marked = library;
   }
 
-  /**
-   * Spec: INV-122, INV-123, INV-136.
-   * Summary: The method shall set marked up as the product reads a document: with math, very long texts and the nesting limit.
-   * Why: The three calls keep the order that main.ts had, and another order gives the same result, so marked asks for none.
-   * @purity non-pure
-   */
-  static create(math: LazyMath, limits: NestingLimits): MarkedParser {
-    marked.use(math.extension);
-    useLongTextRules();
-    marked.use(createNestingLimiter(limits));
-    return new MarkedParser(marked);
-  }
+  // Section: semi-pure-immutable
 
   /** @purity semi-pure-immutable */
   lexBlocks(src: string): TokensList {
@@ -92,5 +81,20 @@ export default class MarkedParser implements MarkdownParserPort {
   _runTokenHook(tokens: Token[]) {
     const walk = this._marked.defaults?.walkTokens;
     if (typeof walk === "function") this._marked.walkTokens(tokens, walk);
+  }
+
+  // Section: non-pure
+
+  /**
+   * Spec: INV-122, INV-123, INV-136.
+   * Summary: The method shall set marked up as the product reads a document: with math, very long texts and the nesting limit.
+   * Why: The three calls keep the order that main.ts had, and another order gives the same result, so marked asks for none.
+   * @purity non-pure
+   */
+  static create(math: LazyMath, limits: NestingLimits): MarkedParser {
+    marked.use(math.extension);
+    useLongTextRules();
+    marked.use(createNestingLimiter(limits));
+    return new MarkedParser(marked);
   }
 }

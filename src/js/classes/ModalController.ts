@@ -15,6 +15,20 @@ const hideListeners: WeakMap<HTMLElement, () => void> = new WeakMap();
 const openModals: HTMLElement[] = [];
 
 export default class ModalController {
+  // Section: semi-pure-immutable
+
+  /** @purity semi-pure-immutable */
+  static focusables(modal: HTMLElement): HTMLElement[] {
+    return [...modal.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest("[hidden]")) as HTMLElement[];
+  }
+
+  /** @purity semi-pure-immutable */
+  static isOpen(modal: HTMLElement): boolean {
+    return modal.style.display === "block";
+  }
+
+  // Section: non-pure
+
   /**
    * Summary: While the modal is open, the method shall close it on Esc, the close controls and a click outside the content, keep a key without Ctrl / Cmd / Alt from the app's one-key shortcuts, and make Tab / Shift+Tab go round the modal's own controls.
    * Why: The listener runs in the capture phase on document, before the shortcuts, and other keys keep their default so Enter and Space still work on the modal's buttons.
@@ -51,11 +65,6 @@ export default class ModalController {
     return () => document.removeEventListener("keydown", onKeydown, true);
   }
 
-  /** @purity semi-pure-immutable */
-  static focusables(modal: HTMLElement): HTMLElement[] {
-    return [...modal.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest("[hidden]")) as HTMLElement[];
-  }
-
   /** @purity non-pure */
   static moveFocus(modal: HTMLElement, step: 1 | -1) {
     const list = ModalController.focusables(modal);
@@ -63,11 +72,6 @@ export default class ModalController {
     const at = list.indexOf(document.activeElement as HTMLElement);
     const next = at < 0 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length;
     list[next].focus();
-  }
-
-  /** @purity semi-pure-immutable */
-  static isOpen(modal: HTMLElement): boolean {
-    return modal.style.display === "block";
   }
 
   /**

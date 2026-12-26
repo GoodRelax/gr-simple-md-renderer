@@ -228,6 +228,50 @@ export default class CodeEditController {
     this._history = this._newHistory();
   }
 
+  // Section: semi-pure-immutable: saving (INV-90)
+
+  /**
+   * Summary: The method shall return the bytes to write under a name in the chosen encoding (NE-30), or the lines of the characters the encoding cannot hold instead of bytes.
+   * Why: A name ending in .md is always UTF-8 (the BOM as CodeDocument.toBytes keeps it).
+   * @purity semi-pure-immutable
+   * @param text - LF text
+   * @param chosen - the encoding chosen (or known)
+   * @param name - the name written to
+   */
+  _encode(
+    doc: CodeDocument,
+    text: string,
+    chosen: string,
+    name: string,
+  ): EncodedText | UnencodableText {
+    const encoding = isMarkdownFileName(name) ? "utf-8" : chosen;
+    const { bytes, unencodableLines } = doc.toBytes(text, encoding);
+    return unencodableLines.length > 0 ? { bytes: null, encoding, unencodableLines } : { bytes, encoding, unencodableLines: null };
+  }
+
+  /**
+   * Why: The save dialog keeps the extension of its file type on the name, so the type is the file's own extension, and "all files" stays offered so that the user can change it (NE-8).
+   * @purity semi-pure-immutable
+   */
+  _pickerTypes(name: string): SavePickerType[] {
+    const ext = extensionOf(name);
+    if (!PICKER_EXTENSION.test(ext)) return [];
+    return [{ description: CONFIG.messages.codeEdit.fileType(ext.slice(1).toUpperCase()), accept: { "text/plain": [ext] } }];
+  }
+
+  /**
+   * Spec: INV-25.
+   * @purity semi-pure-immutable
+   */
+  _failureMessage(error: unknown): string {
+    const m = CONFIG.messages.edit;
+    if ((error as Error | undefined)?.name === "SecurityError") return m.saveActivationLost;
+    if ((error as Error | undefined)?.name === "NotFoundError") return m.saveNotFound;
+    return m.saveFailed;
+  }
+
+  // Section: semi-pure-mutable
+
   /** @purity semi-pure-mutable */
   get document(): CodeDocument | null {
     return this._document;
@@ -249,17 +293,6 @@ export default class CodeEditController {
   }
 
   /**
-   * Why: A key does no comparison of the texts (G10), so another length counts as unsaved for sure and the same length is compared when asked (isDirty).
-   * @purity non-pure
-   * @param text - LF text
-   */
-  updateText(text: string) {
-    if (!this._document) return;
-    this._setDocument(this._document.withText(text));
-    if (text.length !== this._document.savedText.length) this._isDirty = true;
-  }
-
-  /**
    * Spec: INV-21.
    * Spec: INV-137 (4).
    * Why: A key does no comparison of the texts (G10), so while typing a text not compared yet counts as unsaved, and it is compared when typing stops or when asked otherwise.
@@ -278,33 +311,6 @@ export default class CodeEditController {
       this._isDirty = this._document.isDirty();
     }
     return this._isDirty;
-  }
-
-  /**
-   * @purity semi-pure-mutable
-   * @returns the text of the open editor, or null when not editing
-   */
-  _editedText(): string | null {
-    return this.isEditing() ? (this._editor as Editor).text() : null;
-  }
-
-  /**
-   * Spec: INV-137 (3)(5).
-   * Summary: The method shall take the text on the screen into the document when they differ.
-   * @purity non-pure
-   */
-  _takeEditedText() {
-    const edited = this._editedText();
-    if (edited !== null && edited !== this.currentText()) this._takeEditorText(edited);
-  }
-
-  /**
-   * Why: Setting _isDirty to null defers the comparison of the texts to the next isDirty call, so a key does none (G10).
-   * @purity non-pure
-   */
-  _setDocument(codeDocument: CodeDocument | null) {
-    this._document = codeDocument;
-    this._isDirty = null;
   }
 
   /**
@@ -363,6 +369,112 @@ export default class CodeEditController {
     return this._displayText ?? this.currentText();
   }
 
+  /** @purity semi-pure-mutable */
+  canUndo(): boolean {
+    return this.isEditing() && (this._editor as Editor).canUndo();
+  }
+
+  /** @purity semi-pure-mutable */
+  canRedo(): boolean {
+    return this.isEditing() && (this._editor as Editor).canRedo();
+  }
+
+  /**
+   * @purity semi-pure-mutable
+   * @returns the text of the open editor, or null when not editing
+   */
+  _editedText(): string | null {
+    return this.isEditing() ? (this._editor as Editor).text() : null;
+  }
+
+  /** @purity semi-pure-mutable */
+  _isGuardTrue(guard: string): boolean {
+    if (guard === "canEdit") return this._document !== null && this._createEditor !== null;
+    throw new Error("Unknown guard: " + guard);
+  }
+
+  // Section: semi-pure-mutable: opening (INV-89)
+
+  /**
+   * Spec: INV-55 (1), INV-21.
+   * Summary: The field shall give the file that a Save writes and a Reload reads, or null.
+   * @purity semi-pure-mutable
+   */
+  get fileHandle(): FileSystemFileHandle | null {
+    return (this._location?.fileHandle ?? null) as FileSystemFileHandle | null;
+  }
+
+  /**
+   * Spec: INV-105.
+   * Why: The path is offered only while a save would ask where (no file handle yet; a download gives none, so the path stays); otherwise null.
+   * @purity semi-pure-mutable
+   */
+  get pathToOffer(): string | null {
+    return this.fileHandle ? null : (this._location?.fullPath ?? null);
+  }
+
+  // Section: semi-pure-mutable: saving (INV-90)
+
+  /**
+   * Summary: The method shall return what the check on the return to the tab reads, the file handle and the baseline bytes of the code document, or null.
+   * Why: a save in progress and a document without a handle or baseline bytes are not checked.
+   * Spec: INV-112 (1).
+   * @purity semi-pure-mutable
+   */
+  diskCheckTarget(): DiskTarget | null {
+    const { baselineBytes } = this._diskBase();
+    const { fileHandle } = this;
+    const canCheckDisk = !this.isSaving() && fileHandle && baselineBytes;
+    return canCheckDisk ? { fileHandle, baselineBytes } : null;
+  }
+
+  /**
+   * Spec: INV-90 (8).
+   * Summary: The method shall return true when the name of the document has another language than the colors and the tools show.
+   * Why: After a save as .md they follow only when the opening as Markdown ended, and another save can give another .md name before that.
+   * @purity semi-pure-mutable
+   */
+  _hasNewLanguage(): boolean {
+    return languageOfFileName(this.fileName()) !== this._shownLanguage;
+  }
+
+  /**
+   * Summary: The method shall return the offered name of the save dialog (NE-8): the file's name with the extension it was opened with (after a Save as to another extension, the opened one again); a name without one stays as it is.
+   * @purity semi-pure-mutable
+   * @param name - the file's name now
+   */
+  _offeredName(name: string): string {
+    const ext = extensionOf(name);
+    if (!this._openedExtension || ext === this._openedExtension) return name;
+    return name.slice(0, name.length - ext.length) + this._openedExtension;
+  }
+
+  /**
+   * Spec: INV-111, INV-137 (4).
+   * Summary: The method shall return the bytes and the time that the document's file had when it was last read or written here.
+   * Why: After a write that the document could not take as its base, the file holds what was written, and another base would tell the user that another app wrote it.
+   * @purity semi-pure-mutable
+   */
+  _diskBase(): DiskBase {
+    const write = this._unfollowedWrite;
+    const isOwnFileWritten = write !== null && write.generation === this._generation && write.fileHandle === this.fileHandle;
+    if (isOwnFileWritten) return { baselineBytes: write.bytes, baselineTime: write.lastModified };
+    return { baselineBytes: this._document?.diskBytes ?? null, baselineTime: this._document?.lastModified ?? null };
+  }
+
+  // Section: non-pure
+
+  /**
+   * Why: A key does no comparison of the texts (G10), so another length counts as unsaved for sure and the same length is compared when asked (isDirty).
+   * @purity non-pure
+   * @param text - LF text
+   */
+  updateText(text: string) {
+    if (!this._document) return;
+    this._setDocument(this._document.withText(text));
+    if (text.length !== this._document.savedText.length) this._isDirty = true;
+  }
+
   /**
    * Spec: INV-85.
    * @purity non-pure
@@ -415,6 +527,133 @@ export default class CodeEditController {
   showTextOver(drawn: string) {
     const text = this.shownText();
     if (text !== drawn && !this.isEditing()) this._host.showCodeText(text, this._displayText === null);
+  }
+
+  /**
+   * Spec: 5.14.11, INV-88.
+   * Summary: The method shall make all that a new code document, or none (null), brings with it, and change nothing yet.
+   * @param place - the file, or null without a document; left out for a Reload, which keeps the file
+   * @purity non-pure
+   */
+  prepareDocument(codeDocument: CodeDocument | null, place?: CodeFilePlace | null): NewCodeDocument {
+    const history = this._newHistory();
+    history.reset(codeDocument?.text ?? "", 0, 0);
+    const fileName = codeDocument?.fileName ?? "";
+    const language = languageOfFileName(fileName);
+    if (place === undefined) return { document: codeDocument, history, place: null, language };
+    const location = place && new DocumentLocation(fileName, place.fileHandle, place.fullPath);
+    return { document: codeDocument, history, place: { location, extension: extensionOf(fileName) }, language };
+  }
+
+  /**
+   * Spec: 5.14.11, INV-55, INV-90.
+   * Summary: The method shall put a prepared code document, or none, in the place of the current one, with the file it is saved to, and set the editor of the one before aside for letEditorGo().
+   * Why: The Markdown document changes in the same step, and nothing here is called, so nothing can throw between them.
+   * @purity non-pure
+   */
+  takeDocument(next: NewCodeDocument) {
+    this._generation++;
+    this._displayText = null;
+    this._viewUnit = null;
+    this._isSlowToastShown = false;
+    this._isPlainToastShown = false;
+    this._history = next.history;
+    this._leftEditor = this._editor;
+    this._editor = null;
+    this._openedExtension = next.place ? next.place.extension : this._openedExtension;
+    this._location = next.place ? next.place.location : this._location;
+    this._document = next.document;
+    this._isDirty = null;
+    this._shownLanguage = next.language;
+  }
+
+  /**
+   * Spec: 11-h, 5.14.11.
+   * Summary: After takeDocument(), the method shall end the editor of the document before.
+   * @purity non-pure
+   */
+  letEditorGo() {
+    this._events.post("codeDocumentReplaced");
+  }
+
+  /**
+   * Spec: INV-88.
+   * @purity non-pure
+   * @returns true when a step was undone
+   */
+  undo(): boolean {
+    return this.isEditing() && (this._editor as Editor).undo();
+  }
+
+  /**
+   * @purity non-pure
+   * @returns true when a step was redone
+   */
+  redo(): boolean {
+    return this.isEditing() && (this._editor as Editor).redo();
+  }
+
+  /**
+   * Spec: INV-92.
+   * Summary: The method shall fold or unfold one level of a JSON file (NE-21, NE-22): in the editor its text as one undo step, in the view the text shown only.
+   * @purity non-pure
+   */
+  fold(direction: "fold" | "unfold") {
+    if (!this._document) return;
+    const m = CONFIG.messages.codeEdit;
+    if (!this.isJson()) {
+      this._host.toast(m.foldJsonOnly);
+      return;
+    }
+    const source = this.shownText();
+    const result = direction === "fold" ? foldJsonOnce(source) : unfoldJsonOnce(source, this._indentUnit());
+    if (result.error) {
+      this._host.toast(m.foldInvalid);
+      return;
+    }
+    if (!result.changed) {
+      this._host.toast(direction === "fold" ? m.nothingToFold : m.nothingToUnfold);
+      return;
+    }
+    if (this.isEditing()) {
+      // Spec: INV-86 (4).
+      // Summary: The replacement shall be one undo step, and Find and the Index follow at the typing pause (N1).
+      const caret = Math.min(((this._editor as Editor).input as HTMLTextAreaElement).selectionStart, result.text.length);
+      (this._editor as Editor).setText(result.text, caret, caret);
+      return;
+    }
+    this._displayText = result.text;
+    this._host.showCodeText(result.text, false);
+  }
+
+  /**
+   * Spec: INV-130 (5).
+   * Summary: The method shall show the toast that the code editor has no colors, once for a document, whatever the reason and whoever calls.
+   * @purity non-pure
+   * @param message - null: the view told it already, so it is only remembered
+   */
+  tellColorsOff(message: string | null) {
+    if (!this._isPlainToastShown && message !== null) this._host.toast(message);
+    this._isPlainToastShown = true;
+  }
+
+  /**
+   * Spec: INV-137 (3)(5).
+   * Summary: The method shall take the text on the screen into the document when they differ.
+   * @purity non-pure
+   */
+  _takeEditedText() {
+    const edited = this._editedText();
+    if (edited !== null && edited !== this.currentText()) this._takeEditorText(edited);
+  }
+
+  /**
+   * Why: Setting _isDirty to null defers the comparison of the texts to the next isDirty call, so a key does none (G10).
+   * @purity non-pure
+   */
+  _setDocument(codeDocument: CodeDocument | null) {
+    this._document = codeDocument;
+    this._isDirty = null;
   }
 
   /**
@@ -471,12 +710,6 @@ export default class CodeEditController {
   _takeEditorBack() {
     this._editor ??= this._leftEditor;
     this._leftEditor = null;
-  }
-
-  /** @purity semi-pure-mutable */
-  _isGuardTrue(guard: string): boolean {
-    if (guard === "canEdit") return this._document !== null && this._createEditor !== null;
-    throw new Error("Unknown guard: " + guard);
   }
 
   /**
@@ -543,113 +776,6 @@ export default class CodeEditController {
   }
 
   /**
-   * Spec: 5.14.11, INV-88.
-   * Summary: The method shall make all that a new code document, or none (null), brings with it, and change nothing yet.
-   * @param place - the file, or null without a document; left out for a Reload, which keeps the file
-   * @purity non-pure
-   */
-  prepareDocument(codeDocument: CodeDocument | null, place?: CodeFilePlace | null): NewCodeDocument {
-    const history = this._newHistory();
-    history.reset(codeDocument?.text ?? "", 0, 0);
-    const fileName = codeDocument?.fileName ?? "";
-    const language = languageOfFileName(fileName);
-    if (place === undefined) return { document: codeDocument, history, place: null, language };
-    const location = place && new DocumentLocation(fileName, place.fileHandle, place.fullPath);
-    return { document: codeDocument, history, place: { location, extension: extensionOf(fileName) }, language };
-  }
-
-  /**
-   * Spec: 5.14.11, INV-55, INV-90.
-   * Summary: The method shall put a prepared code document, or none, in the place of the current one, with the file it is saved to, and set the editor of the one before aside for letEditorGo().
-   * Why: The Markdown document changes in the same step, and nothing here is called, so nothing can throw between them.
-   * @purity non-pure
-   */
-  takeDocument(next: NewCodeDocument) {
-    this._generation++;
-    this._displayText = null;
-    this._viewUnit = null;
-    this._isSlowToastShown = false;
-    this._isPlainToastShown = false;
-    this._history = next.history;
-    this._leftEditor = this._editor;
-    this._editor = null;
-    this._openedExtension = next.place ? next.place.extension : this._openedExtension;
-    this._location = next.place ? next.place.location : this._location;
-    this._document = next.document;
-    this._isDirty = null;
-    this._shownLanguage = next.language;
-  }
-
-  /**
-   * Spec: 11-h, 5.14.11.
-   * Summary: After takeDocument(), the method shall end the editor of the document before.
-   * @purity non-pure
-   */
-  letEditorGo() {
-    this._events.post("codeDocumentReplaced");
-  }
-
-  /** @purity semi-pure-mutable */
-  canUndo(): boolean {
-    return this.isEditing() && (this._editor as Editor).canUndo();
-  }
-
-  /** @purity semi-pure-mutable */
-  canRedo(): boolean {
-    return this.isEditing() && (this._editor as Editor).canRedo();
-  }
-
-  /**
-   * Spec: INV-88.
-   * @purity non-pure
-   * @returns true when a step was undone
-   */
-  undo(): boolean {
-    return this.isEditing() && (this._editor as Editor).undo();
-  }
-
-  /**
-   * @purity non-pure
-   * @returns true when a step was redone
-   */
-  redo(): boolean {
-    return this.isEditing() && (this._editor as Editor).redo();
-  }
-
-  /**
-   * Spec: INV-92.
-   * Summary: The method shall fold or unfold one level of a JSON file (NE-21, NE-22): in the editor its text as one undo step, in the view the text shown only.
-   * @purity non-pure
-   */
-  fold(direction: "fold" | "unfold") {
-    if (!this._document) return;
-    const m = CONFIG.messages.codeEdit;
-    if (!this.isJson()) {
-      this._host.toast(m.foldJsonOnly);
-      return;
-    }
-    const source = this.shownText();
-    const result = direction === "fold" ? foldJsonOnce(source) : unfoldJsonOnce(source, this._indentUnit());
-    if (result.error) {
-      this._host.toast(m.foldInvalid);
-      return;
-    }
-    if (!result.changed) {
-      this._host.toast(direction === "fold" ? m.nothingToFold : m.nothingToUnfold);
-      return;
-    }
-    if (this.isEditing()) {
-      // Spec: INV-86 (4).
-      // Summary: The replacement shall be one undo step, and Find and the Index follow at the typing pause (N1).
-      const caret = Math.min(((this._editor as Editor).input as HTMLTextAreaElement).selectionStart, result.text.length);
-      (this._editor as Editor).setText(result.text, caret, caret);
-      return;
-    }
-    this._displayText = result.text;
-    this._host.showCodeText(result.text, false);
-  }
-
-  /**
    * Why: An unfold uses the editor's indent unit while editing (it inferred it when editing started), else one inferred once from the document's text, not from the folded text shown (L24).
    * @purity non-pure
    */
@@ -711,18 +837,7 @@ export default class CodeEditController {
     this.tellColorsOff(reason === "longLine" ? colorsOffLongLine : colorsOff(CONFIG.codeEdit.highlightMaxChars / 1024));
   }
 
-  /**
-   * Spec: INV-130 (5).
-   * Summary: The method shall show the toast that the code editor has no colors, once for a document, whatever the reason and whoever calls.
-   * @purity non-pure
-   * @param message - null: the view told it already, so it is only remembered
-   */
-  tellColorsOff(message: string | null) {
-    if (!this._isPlainToastShown && message !== null) this._host.toast(message);
-    this._isPlainToastShown = true;
-  }
-
-  // Section: opening (INV-89)
+  // Section: non-pure: opening (INV-89)
 
   /**
    * Spec: INV-18, INV-89.
@@ -759,24 +874,6 @@ export default class CodeEditController {
   }
 
   /**
-   * Spec: INV-55 (1), INV-21.
-   * Summary: The field shall give the file that a Save writes and a Reload reads, or null.
-   * @purity semi-pure-mutable
-   */
-  get fileHandle(): FileSystemFileHandle | null {
-    return (this._location?.fileHandle ?? null) as FileSystemFileHandle | null;
-  }
-
-  /**
-   * Spec: INV-105.
-   * Why: The path is offered only while a save would ask where (no file handle yet; a download gives none, so the path stays); otherwise null.
-   * @purity semi-pure-mutable
-   */
-  get pathToOffer(): string | null {
-    return this.fileHandle ? null : (this._location?.fullPath ?? null);
-  }
-
-  /**
    * Spec: INV-89 (6).
    * Summary: readText shall decode the bytes of the file, which the caller read (for SourceFileRenderer.reload), as before or as a file that opens, or give null when the user closed the open dialog, and next gives the document read, ready to take the place of the current one once the view has shown it, or null when the reload went stale.
    * Why: isCurrent tells that no other document came since, so the caller asks its questions only then.
@@ -810,7 +907,7 @@ export default class CodeEditController {
     };
   }
 
-  // Section: saving (INV-90)
+  // Section: non-pure: saving (INV-90)
 
   /**
    * Spec: INV-33.
@@ -1082,16 +1179,6 @@ export default class CodeEditController {
   }
 
   /**
-   * Spec: INV-90 (8).
-   * Summary: The method shall return true when the name of the document has another language than the colors and the tools show.
-   * Why: After a save as .md they follow only when the opening as Markdown ended, and another save can give another .md name before that.
-   * @purity semi-pure-mutable
-   */
-  _hasNewLanguage(): boolean {
-    return languageOfFileName(this.fileName()) !== this._shownLanguage;
-  }
-
-  /**
    * Spec: INV-90 (7), INV-90 (8).
    * Summary: After a Save as gave a name of another language, the method shall color the text of the editor again, and tell the host.
    * Why: recolor does the pause's work without its onTextSettled, and a text typed over the limit just before may be plain now (INV-86 (2)), so _tellNoColorsReason follows it.
@@ -1106,25 +1193,6 @@ export default class CodeEditController {
       this._tellNoColorsReason();
     });
     this._followWrite(generation, () => this._host.codeLanguageChanged(!this.isEditing())); // Why: The editor colors its text itself, and the view does not.
-  }
-
-  /**
-   * Summary: The method shall return the bytes to write under a name in the chosen encoding (NE-30), or the lines of the characters the encoding cannot hold instead of bytes.
-   * Why: A name ending in .md is always UTF-8 (the BOM as CodeDocument.toBytes keeps it).
-   * @purity semi-pure-immutable
-   * @param text - LF text
-   * @param chosen - the encoding chosen (or known)
-   * @param name - the name written to
-   */
-  _encode(
-    doc: CodeDocument,
-    text: string,
-    chosen: string,
-    name: string,
-  ): EncodedText | UnencodableText {
-    const encoding = isMarkdownFileName(name) ? "utf-8" : chosen;
-    const { bytes, unencodableLines } = doc.toBytes(text, encoding);
-    return unencodableLines.length > 0 ? { bytes: null, encoding, unencodableLines } : { bytes, encoding, unencodableLines: null };
   }
 
   /**
@@ -1165,17 +1233,6 @@ export default class CodeEditController {
   }
 
   /**
-   * Summary: The method shall return the offered name of the save dialog (NE-8): the file's name with the extension it was opened with (after a Save as to another extension, the opened one again); a name without one stays as it is.
-   * @purity semi-pure-mutable
-   * @param name - the file's name now
-   */
-  _offeredName(name: string): string {
-    const ext = extensionOf(name);
-    if (!this._openedExtension || ext === this._openedExtension) return name;
-    return name.slice(0, name.length - ext.length) + this._openedExtension;
-  }
-
-  /**
    * Summary: The method shall ask for the permission, then check the content and ask with the save conflict modal when the file changed since it was read or saved, and let errors pass through (NotFoundError gives the toast saveNotFound in the caller).
    * Spec: INV-90 (4), INV-111 (9).
    * @purity non-pure
@@ -1190,52 +1247,5 @@ export default class CodeEditController {
     }
     const isAgreed = await this._changeCheck.confirmBeforeWrite({ fileHandle, ...diskBase, confirmer: this._host });
     return isAgreed ? null : NOT_WRITTEN;
-  }
-
-  /**
-   * Spec: INV-111, INV-137 (4).
-   * Summary: The method shall return the bytes and the time that the document's file had when it was last read or written here.
-   * Why: After a write that the document could not take as its base, the file holds what was written, and another base would tell the user that another app wrote it.
-   * @purity semi-pure-mutable
-   */
-  _diskBase(): DiskBase {
-    const write = this._unfollowedWrite;
-    const isOwnFileWritten = write !== null && write.generation === this._generation && write.fileHandle === this.fileHandle;
-    if (isOwnFileWritten) return { baselineBytes: write.bytes, baselineTime: write.lastModified };
-    return { baselineBytes: this._document?.diskBytes ?? null, baselineTime: this._document?.lastModified ?? null };
-  }
-
-  /**
-   * Summary: The method shall return what the check on the return to the tab reads, the file handle and the baseline bytes of the code document, or null.
-   * Why: a save in progress and a document without a handle or baseline bytes are not checked.
-   * Spec: INV-112 (1).
-   * @purity semi-pure-mutable
-   */
-  diskCheckTarget(): DiskTarget | null {
-    const { baselineBytes } = this._diskBase();
-    const { fileHandle } = this;
-    const canCheckDisk = !this.isSaving() && fileHandle && baselineBytes;
-    return canCheckDisk ? { fileHandle, baselineBytes } : null;
-  }
-
-  /**
-   * Why: The save dialog keeps the extension of its file type on the name, so the type is the file's own extension, and "all files" stays offered so that the user can change it (NE-8).
-   * @purity semi-pure-immutable
-   */
-  _pickerTypes(name: string): SavePickerType[] {
-    const ext = extensionOf(name);
-    if (!PICKER_EXTENSION.test(ext)) return [];
-    return [{ description: CONFIG.messages.codeEdit.fileType(ext.slice(1).toUpperCase()), accept: { "text/plain": [ext] } }];
-  }
-
-  /**
-   * Spec: INV-25.
-   * @purity semi-pure-immutable
-   */
-  _failureMessage(error: unknown): string {
-    const m = CONFIG.messages.edit;
-    if ((error as Error | undefined)?.name === "SecurityError") return m.saveActivationLost;
-    if ((error as Error | undefined)?.name === "NotFoundError") return m.saveNotFound;
-    return m.saveFailed;
   }
 }

@@ -42,6 +42,8 @@ function laterFirst(a: Node, b: Node): number {
   return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : -1;
 }
 
+// Section: non-pure
+
 export default class DocumentIndex {
   declare button: HTMLButtonElement;
   declare panel: HTMLElement;
@@ -106,10 +108,26 @@ export default class DocumentIndex {
     this.panel.addEventListener("click", (e) => this._onEntryClick(e));
   }
 
+  // Section: semi-pure-mutable
+
   /** @purity semi-pure-mutable */
   isShown() {
     return !this.panel.hidden;
   }
+
+  /**
+   * Summary: The method shall return null when no later block has entries.
+   * @purity semi-pure-mutable
+   */
+  _firstEntryAfter(block: HTMLElement): HTMLButtonElement | null {
+    for (let next = block.nextElementSibling; next; next = next.nextElementSibling) {
+      const entries = this._entries.get(next);
+      if (entries) return entries[0];
+    }
+    return null;
+  }
+
+  // Section: non-pure
 
   /**
    * Spec: INV-91.
@@ -178,6 +196,16 @@ export default class DocumentIndex {
     this.panel.replaceChildren();
     this._entries.clear();
     this._codeItems = null; // Why: Null here so that the next build makes them all.
+  }
+
+  /**
+   * Spec: INV-77 (3), INV-126 (3).
+   * Summary: The method shall bring the element to the top of the view, also while the panel is hidden.
+   * Why: A link in the document and an entry of the Index go to a heading in the same way.
+   * @purity non-pure
+   */
+  jumpTo(element: Element) {
+    this.scrollMemento.scrollTargetTo(element, JUMP_MARGIN_PX);
   }
 
   /**
@@ -309,18 +337,6 @@ export default class DocumentIndex {
   }
 
   /**
-   * Summary: The method shall return null when no later block has entries.
-   * @purity semi-pure-mutable
-   */
-  _firstEntryAfter(block: HTMLElement): HTMLButtonElement | null {
-    for (let next = block.nextElementSibling; next; next = next.nextElementSibling) {
-      const entries = this._entries.get(next);
-      if (entries) return entries[0];
-    }
-    return null;
-  }
-
-  /**
    * Summary: The method shall show the empty text only when the list has no entry.
    * @purity non-pure
    */
@@ -351,16 +367,6 @@ export default class DocumentIndex {
       heading = this._headingOf.get(this.panel.children[n]);
     }
     if (heading) this.jumpTo(heading);
-  }
-
-  /**
-   * Spec: INV-77 (3), INV-126 (3).
-   * Summary: The method shall bring the element to the top of the view, also while the panel is hidden.
-   * Why: A link in the document and an entry of the Index go to a heading in the same way.
-   * @purity non-pure
-   */
-  jumpTo(element: Element) {
-    this.scrollMemento.scrollTargetTo(element, JUMP_MARGIN_PX);
   }
 
   /**
