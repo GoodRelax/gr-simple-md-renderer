@@ -135,7 +135,7 @@
         {"source": "editingCell", "target": "editingBlock", "trigger": "gapInsertRequested", "effect": ["commitCell", "endTableSession", "resolveBlockById", "openBlockEditor"]},
         {"source": "editModeIdleWithUnrenderedEditor", "target": "editModeIdleWithUnrenderedEditor", "trigger": "gapInsertRequested", "effect": ["renderFromEditor", "showToast"], "xNote": {"ja": "INV-45"}},
         {"source": "browsingPreview", "target": "editModeIdle", "trigger": "previewDoubleClicked", "effect": ["clearSelection", "showPalette", "sendTargetTapped"], "xNote": {"ja": "押した物は、パレットを出した後に開く。セルの編集の条件を満たさない表は、クリックと同じ (オーナーの裁定 Q-c)"}},
-        {"source": "browsingWithUnrenderedEditor", "target": "editModeIdleWithUnrenderedEditor", "trigger": "previewDoubleClicked", "effect": ["clearSelection", "showPalette", "renderFromEditor", "showToast"], "xNote": {"ja": "押した所を問わない。INV-45"}},
+        {"source": "browsingWithUnrenderedEditor", "target": "editModeIdleWithUnrenderedEditor", "trigger": "previewDoubleClicked", "effect": ["clearSelection", "showPalette", "renderFromEditor", "showToast"], "xNote": {"ja": "どこを押しても同じ。INV-45"}},
         {"source": "editModeIdle", "target": "editModeIdle", "trigger": "blockInsertRequested", "effect": ["insertBlock"]},
         {"source": "editingBlock", "target": "editModeIdle", "trigger": "blockInsertRequested", "guard": "canInsertBlock", "effect": ["commitBlock", "insertBlock"]},
         {"source": "editingBlock", "target": "editingBlock", "trigger": "blockInsertRequested", "guard": "else", "effect": ["showInsertRefusedToast"]},
@@ -419,7 +419,7 @@
         {"trigger": "downloadStarted"},
         {"trigger": "writeFailed"},
         {"trigger": "saveCanceled"},
-        {"trigger": "replaceRequested", "note": {"ja": "5.14.11 で文書を作り直す出来事。テーマの切り替えは含まない"}}
+        {"trigger": "replaceRequested", "note": {"ja": "5.14.11 で文書を作り直す出来事。テーマの切り替えは対象外"}}
       ],
       "transitions": [
         {"source": "initial", "target": "idle", "trigger": "appStarted"},
@@ -685,7 +685,7 @@
       ],
       "transitions": [
         {"source": "initial", "target": "viewing", "trigger": "appStarted"},
-        {"source": "viewing", "target": "editing", "trigger": "editToggled", "guard": "canEdit", "effect": ["dropViewFolds", "startEditor", "showCodePalette"], "xNote": {"ja": "ガードが偽なら変化しない"}},
+        {"source": "viewing", "target": "editing", "trigger": "editToggled", "guard": "canEdit", "effect": ["dropViewFolds", "startEditor", "showCodePalette"], "xNote": {"ja": "ガードが真の時だけ変化する"}},
         {"source": "editing", "target": "viewing", "trigger": "editToggled", "effect": ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]},
         {"source": "editing", "target": "viewing", "trigger": "reloadStarted", "effect": ["keepEditedText", "stopEditor", "hideCodePalette"]},
         {"source": "viewing", "target": "viewing", "trigger": "reloadArrived"},

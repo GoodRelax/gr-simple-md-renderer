@@ -9,7 +9,7 @@
       },
       "definition": {
         "en": "Short name of GR Simple Markdown: a client-side Markdown viewer and editor in a single file (index.html). **Former name**: GR Simple MD Renderer & Viewer (GoodRelax Simple Markdown Renderer). It was renamed because in-place editing made it more than a display tool (Renderer / Viewer) (owner's instruction, 2026-10-23). The short name GRSMD, the repository name `gr-simple-md-renderer`, the URL, the spec file names and the class names stay.",
-        "ja": "GR Simple Markdown の略称。単一ファイル (index.html) のクライアントサイドの Markdown のビューワー兼エディター。**旧名**は GR Simple MD Renderer & Viewer (GoodRelax Simple Markdown Renderer)。その場での編集の機能が加わり、表示するだけの道具 (Renderer / Viewer) ではなくなったため改名した (オーナーの指示、2026-10-23)。略称 GRSMD・リポジトリ名 `gr-simple-md-renderer`・URL・仕様書のファイル名・クラス名は変えない。"
+        "ja": "GR Simple Markdown の略称。単一ファイル (index.html) のクライアントサイドの Markdown のビューワー兼エディター。**旧名**は GR Simple MD Renderer & Viewer (GoodRelax Simple Markdown Renderer)。その場での編集の機能が加わり、表示するだけの道具 (Renderer / Viewer) ではなくなったため改名した (オーナーの指示、2026-10-23)。略称 GRSMD・リポジトリ名 `gr-simple-md-renderer`・URL・仕様書のファイル名・クラス名は保つ。"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
@@ -69,7 +69,7 @@
       },
       "definition": {
         "en": "The display mode for Markdown. It renders a .md file or pasted Markdown text as HTML through marked.js.",
-        "ja": "Markdown の表示モード。.mdファイルまたはペーストされたMarkdownテキストをmarked.js経由でHTMLとしてレンダリングする。"
+        "ja": "Markdown の表示モード。.mdファイルまたは利用者がペーストしたMarkdownテキストをmarked.js経由でHTMLとしてレンダリングする。"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
@@ -351,7 +351,7 @@
       },
       "definition": {
         "en": "A short notice overlay shown at the top of the viewport (top: 60px) that disappears by itself after a time.",
-        "ja": "ビューポート上部 (top: 60px) に表示される、時間経過で自動消去される短い通知オーバーレイ。"
+        "ja": "ビューポート上部 (top: 60px) に出て、時間がたつと自動で消える短い通知オーバーレイ。"
       },
       "xSpecTerm": "トースト (Toast)",
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
@@ -365,7 +365,7 @@
       },
       "definition": {
         "en": "Subresource Integrity: a check by hash that a CDN resource is not tampered with. GRSMD stopped using CDNs on 2026-07-16, so it is not used now (a word kept for reading the revision history).",
-        "ja": "Subresource Integrity。CDNリソースが改ざんされていないことをハッシュ値で検証する仕組み。2026-07-16 に CDN をやめたので、今は使わない (改訂履歴を読むための語)。"
+        "ja": "Subresource Integrity。CDNリソースに改ざんが無いことをハッシュ値で検証する仕組み。2026-07-16 に CDN をやめたので、今は使わない (改訂履歴を読むための語)。"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
@@ -668,7 +668,7 @@
       },
       "definition": {
         "en": "A range where formatting can apply: the text of a paragraph, a heading or one list item, a paragraph in a quote, or one table cell. Code blocks, math blocks, HTML blocks and reference link definitions are not part of it (INV-67).",
-        "ja": "書式を適用できる範囲: 段落・見出し・リストの 1 項目の文字・引用の中の段落・表の 1 セル。コードブロック・数式のブロック・HTML のブロック・参照リンクの定義は含まない (INV-67)"
+        "ja": "書式を適用できる範囲: 段落・見出し・リストの 1 項目の文字・引用の中の段落・表の 1 セル。コードブロック・数式のブロック・HTML のブロック・参照リンクの定義は範囲の外である (INV-67)"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
@@ -769,7 +769,7 @@
       },
       "definition": {
         "en": "The part of the distributed file that runs right after the body. It holds the app (main.ts and the classes), marked, DOMPurify and the math lexer (marked-katex-extension), and not the libraries read later (mermaid, highlight.js, KaTeX, the PlantUML encoder) (INV-81, 5.17).",
-        "ja": "配布ファイルの中で、本文の直後に動く部分。アプリ (main.ts とクラス)・marked・DOMPurify・数式の字句解析 (marked-katex-extension) を含み、遅れて読むライブラリ (mermaid・highlight.js・KaTeX・PlantUML のエンコーダー) を含まない (INV-81、5.17)"
+        "ja": "配布ファイルの中で、本文の直後に動く部分。アプリ (main.ts とクラス)・marked・DOMPurify・数式の字句解析 (marked-katex-extension) を含み、遅れて読むライブラリ (mermaid・highlight.js・KaTeX・PlantUML のエンコーダー) を除く (INV-81、5.17)"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },

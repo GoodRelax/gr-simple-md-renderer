@@ -439,3 +439,5 @@
 > v2.216 の変更 (2026-12-26、`RendererOrchestrator` を 9 つの部品に分ける。台帳の RVF-113): 試験のファイル 7 つの名を、部品の名に改めた (`EditMarkdownBody.test.ts`・`EditMarkdownBody.replace.test.ts`・`RenderDocument.drawFailure.test.ts`・`SwitchViewKind.stateMachine.test.ts`・`ChangeTheme.stateMachine.test.ts`・`drawingSide.test.ts`・`drawingSide.promises.test.ts`)。試験の番号と、見る事は変えていない。手で行うケースも変えていない。
 
 > v2.217 の変更 (2026-12-26、変更の履歴の移しと、あいまいな言葉の直し。台帳の RVF-24): 変更の履歴を `spec/gen2_prerelease_test_spec_changelog_ja.md` へ移した。履歴の字は変えていない。「など」「等」・指示代名詞・つなぎの語を、指す物の名か「(例: …)」に替えた。AT-VER-06 は、頭のバージョンと日付を変更の履歴のファイルと比べ、仕様に改訂の行が残っていない事も見る。AT-MRO-07 は、2 つの変更の履歴も読む。試験の番号と、手で行うケースの手順は変えていない。
+
+> v2.218 の変更 (2026-12-26、受動態の文と、肯定で言える否定の文の直し。オーナーの裁定 JGQA 問 PV1 = a): 行う物を主語に書いた。残りは、受動態 15 件、肯定で言える否定 3 件で、名を替えた後、正式版の前に直す。手で行うケースの手順と期待する結果の意味、試験の番号は変えていない。
