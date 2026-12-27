@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { LAUNCH_SLOT } from "../../vite.config.js";
 import { CONFIG } from "../js/config.ts";
@@ -299,6 +299,15 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
     expect(decodedPath).toBe(join(dir, "a[1].md"));
   }, RUN_TIMEOUT);
 
+  it("AT-LAUNCH-69 should open a hidden file and a system file (FR-L01)", () => {
+    const dir = setUp();
+    for (const [name, attributes] of [["hidden.md", ["+h"]], ["system.md", ["+h", "+s"]]] as const) {
+      writeFileSync(join(dir, name), "# A\n");
+      spawnSync("attrib.exe", [...attributes, join(dir, name)]);
+      expect(run(shell, dir, [name, "-NoStart", "-KeepSeconds", "0"]), name).toMatchObject({ status: 0, stderr: "" });
+    }
+  }, RUN_TIMEOUT);
+
   it("AT-LAUNCH-58 should write the last write time of the file in milliseconds (FR-L36)", async () => {
     const dir = setUp();
     writeFileSync(join(dir, "a.md"), "# A\n");
@@ -488,9 +497,17 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
 describe("the registration of the double-click (Register-Grsmd.ps1)", () => {
   const REGISTER = join(process.cwd(), "launcher", "Register-Grsmd.ps1");
   const source = readFileSync(REGISTER, "utf8");
-  const plan = (shell: string, args: string[]) => {
-    const { status, stdout, stderr } = spawnSync(shell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", REGISTER, "-Plan", ...args], { encoding: "utf8" });
+  const plan = (shell: string, args: string[], script = REGISTER) => {
+    const { status, stdout, stderr } = spawnSync(shell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Plan", ...args], { encoding: "utf8" });
     return { status, stderr, lines: stdout.trim().split(/\r?\n/).map((line) => line.trimEnd()) };
+  };
+  /** Summary: The function shall make a folder with the script and these files next to it, and return the path of the script. */
+  const registerIn = (name: string, files: string[]) => {
+    const dir = join(mkdtempSync(join(root, "r-")), name);
+    mkdirSync(dir);
+    for (const file of files) writeFileSync(join(dir, file), "");
+    copyFileSync(REGISTER, join(dir, "Register-Grsmd.ps1"));
+    return join(dir, "Register-Grsmd.ps1");
   };
   const registered = () => ["HKCU\\Software\\GRSMD", "HKCU\\Software\\Classes\\GRSMD.Markdown"].map((key) => spawnSync("reg.exe", ["query", key, "/s"], { encoding: "utf8" }).stdout);
 
@@ -513,9 +530,10 @@ describe("the registration of the double-click (Register-Grsmd.ps1)", () => {
   describe.skipIf(SHELLS.length === 0)("with -Plan", () => {
     it.each(SHELLS)("AT-LAUNCH-62 should list the values it would set, and change nothing, in %s (FR-L39, FR-L41, FR-L45)", { timeout: RUN_TIMEOUT }, (shell) => {
       const before = registered();
-      const { status, stderr, lines } = plan(shell, []);
+      const script = registerIn("tools", ["Open-Grsmd.ps1", "GRSMD.html"]);
+      const { status, stderr, lines } = plan(shell, [], script);
       const system = join(process.env.SystemRoot ?? "", "System32");
-      const command = `"${system}\\conhost.exe" --headless "${system}\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "${SCRIPT}" "%1" -ErrorWindow`;
+      const command = `"${system}\\conhost.exe" --headless "${system}\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "${join(dirname(script), "Open-Grsmd.ps1")}" "%1" -ErrorWindow`;
       expect([status, stderr]).toEqual([0, ""]);
       expect(lines.map((line) => line.toLowerCase())).toEqual([
         "Set  HKCU:\\Software\\Classes\\GRSMD.Markdown [] = Markdown document (GRSMD)",
@@ -541,9 +559,7 @@ describe("the registration of the double-click (Register-Grsmd.ps1)", () => {
       ["Japanese", "\u9053\u5177 \u56f3", "\u8a08\u753b\u3000\u8868.md"],
       ["long names", `${"d".repeat(60)} ${"e".repeat(20)}`, `${"f".repeat(80)}.md`],
     ])("AT-LAUNCH-66 should register a command that hands the whole path to the launcher (%s) (FR-L39)", { timeout: RUN_TIMEOUT }, async (_name, folder, file) => {
-      const dir = join(mkdtempSync(join(root, "r-")), folder);
-      mkdirSync(dir);
-      copyFileSync(REGISTER, join(dir, "Register-Grsmd.ps1"));
+      const dir = dirname(registerIn(folder, ["GRSMD.html"]));
       writeFileSync(join(dir, "Open-Grsmd.ps1"), "param([string]$Path, [switch]$ErrorWindow)\r\n[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'got.txt'), \"$Path|$ErrorWindow\")\r\n");
       // Why: Windows PowerShell writes to a pipe in the code page of the PC, so the plan goes through a file with all letters.
       const read = "[IO.File]::WriteAllLines($env:PLAN_FILE, [string[]](& $env:REGISTER -Plan))";
@@ -556,6 +572,32 @@ describe("the registration of the double-click (Register-Grsmd.ps1)", () => {
       child.stdout.resume();
       expect(await new Promise((resolve) => void child.on("close", resolve))).toBe(0);
       expect(readFileSync(join(dir, "got.txt"), "utf8")).toBe(`${join(dir, file)}|True`);
+    });
+
+    it.each(SHELLS)("AT-LAUNCH-67 should end with the error of a registration, and list nothing, where a registration would end so, in %s (FR-L41, FR-L43, FR-L44)", { timeout: RUN_TIMEOUT }, (shell) => {
+      const [LAUNCHER, BUILD] = ["Open-Grsmd.ps1", "GRSMD.html"];
+      const wrong: [string, string[], RegExp][] = [
+        ["no launcher", [BUILD], /^Register-Grsmd: Not found: .*Open-Grsmd\.ps1\. Put /],
+        ["no build", [LAUNCHER], /^Register-Grsmd: Not found: .*GRSMD\.html\. Put /],
+        ["50% off", [LAUNCHER, BUILD], /^Register-Grsmd: The path of the folder has a % sign: .*50% off\. Use another folder\./],
+      ];
+      for (const [name, files, message] of wrong) {
+        const script = registerIn(name, files);
+        const { status, stderr, lines } = plan(shell, [], script);
+        expect([status, lines], name).toEqual([1, [""]]);
+        expect(stderr, name).toMatch(message);
+        expect(plan(shell, ["-Remove"], script).status, name).toBe(0);
+      }
+    });
+
+    // Why: The function runs alone here, without the rest of the script, because a registration would change this PC.
+    it.each(SHELLS)("AT-LAUNCH-68 should warn and go on when it cannot tell the Explorer, in %s (FR-L48)", { timeout: RUN_TIMEOUT }, (shell) => {
+      const tell = /^function Send-AssociationChange \{[\s\S]*?^\}/m.exec(source.replaceAll("\r\n", "\n"))?.[0] ?? "";
+      const run = `$ErrorActionPreference = 'Stop'\nfunction Add-Type { throw 'no compiler' }\n${tell}\nSend-AssociationChange\nWrite-Output 'went on'`;
+      const { status, stdout } = spawnSync(shell, ["-NoProfile", "-Command", run], { encoding: "utf8" });
+      expect(tell).not.toBe("");
+      expect(status).toBe(0);
+      expect(stdout).toMatch(/Could not tell the Explorer about the change: no compiler\S*\s+went on/);
     });
 
     it.each(SHELLS)("AT-LAUNCH-63 should list for -Remove the two keys of GRSMD and its values alone in the shared keys, in %s (FR-L41, FR-L42)", { timeout: RUN_TIMEOUT }, (shell) => {

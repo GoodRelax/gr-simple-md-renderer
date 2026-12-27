@@ -1,4 +1,4 @@
-**Version:** 20261227T020000Z
+**Version:** 20261227T080000Z
 **Template:** ANMS v0.36
 **Changelog:** [grsmd_launcher_spec_changelog_en.md](grsmd_launcher_spec_changelog_en.md)
 
@@ -272,13 +272,14 @@ Each row has one response. "Before the launcher writes anything" means before th
 | FR-L38 | Where the `-ErrorWindow` switch is on, when the launcher ends with an error of 5.2, the launcher shall show the message in a window before the launcher ends. | UC-1.RJ1, UC-1.RJ2 | A double-click has no console window |
 | FR-L39 | When the user runs `Register-Grsmd.ps1`, the registration script shall write the registry values of 5.3. | UC-1.OK | JGQA EX6 = a |
 | FR-L40 | The registration script shall write and delete under `HKEY_CURRENT_USER` only. | GL-3 | JGQA EX6 = a |
-| FR-L41 | Where the `-Plan` switch is on, the registration script shall print each change of the registry and shall change nothing. | UC-1.OK | JGQA EX6 = a |
+| FR-L41 | Where the `-Plan` switch is on, the registration script shall print each change of the registry and shall change nothing. FR-L43 and FR-L44 apply to a run with `-Plan` too. | UC-1.OK | JGQA EX6 = a |
 | FR-L42 | Where the `-Remove` switch is on, the registration script shall delete the keys of GRSMD and only the values of GRSMD in the shared keys of 5.3. | UC-1.OK | JGQA EX6 = a |
 | FR-L43 | If `Open-Grsmd.ps1` or `GRSMD.html` is missing next to the registration script, then the registration script shall end with exit code 1 and the error of 5.2 before the registration script writes anything. | UC-1.RJ1 | — |
 | FR-L44 | If the path of the folder has a `%` sign, then the registration script shall end with exit code 1 and the error of 5.2 before the registration script writes anything. | UC-1.RJ1 | Windows replaces `%1` in the command |
 | FR-L45 | When the registration script has written the values, the registration script shall tell the Explorer and shall open the page of the Windows Settings where the user chooses the default app. | UC-1.OK | Windows lets no program make the choice |
 | FR-L46 | The registration script shall carry a comment-based help with the synopsis, every parameter and examples. | UC-1.OK | — |
 | FR-L47 | If the registration script fails to change the registry, then the registration script shall end with exit code 1 and the error of 5.2. | UC-1.RJ1 | — |
+| FR-L48 | If the registration script cannot tell the Explorer about the change, then the registration script shall print the warning of 5.2 and shall go on. | UC-1.OK | The registry holds the change by then |
 
 **GRSMD (receiver and build). The normative text is main spec INV-104, INV-105 and INV-125; the rows here trace the main spec.**
 
@@ -384,7 +385,7 @@ graph LR
 ```text
 launcher/
   Open-Grsmd.ps1          the launcher (FR-L01 to FR-L38)
-  Register-Grsmd.ps1      the registration of the double-click (FR-L39 to FR-L47)
+  Register-Grsmd.ps1      the registration of the double-click (FR-L39 to FR-L48)
   GRSMD.html              placed by the user (ignored by git)
   grsmd-launcher-personal-help.md   written by the launcher (ignored by git, PL-16 to PL-18)
 %TEMP%\grsmd-launcher\     temporary copies (outside the repository, PL-14)
@@ -394,7 +395,7 @@ src/js/boot.ts            the receiver takes the block (FR-G02 to FR-G05, FR-G08
 src/js/classes/UIController.ts   [Save] (FR-G09, FR-G10, main spec INV-105), [New Tab] (FR-G12, main spec INV-125)
 src/js/classes/HoldMarkdownDocument.ts, CodeEditController.ts   pathToOffer, isSavedByDownload (FR-G09, FR-G10)
 vite.config.js            LAUNCH_SLOT, launchSlotError, the launch-slot plugin (FR-G01)
-src/__tests__/launcher.test.ts       AT-LAUNCH-01 to 19, 33 to 35, 43, 52, 53, 56, 58 to 64, 66: static checks and script runs
+src/__tests__/launcher.test.ts       AT-LAUNCH-01 to 19, 33 to 35, 43, 52, 53, 56, 58 to 64, 66 to 69: static checks and script runs
 src/__tests__/launchBlock.test.ts    AT-LAUNCH-20 to 32, 36, 47 to 49: the block, the receiver, the slot
 src/__tests__/UIController.saveButton.test.ts   AT-LAUNCH-37 to 39, 45, 46: [Save]
 src/__tests__/UIController.documentLinks.test.ts   AT-LAUNCH-50, 51: [New Tab]
@@ -571,6 +572,7 @@ The launcher's own words are English ASCII. A `<reason>` is the system's message
 | LMSG-26 | Terminal | Standard error | `Register-Grsmd: The path of the folder has a % sign: <folder>. Use another folder.` |  | FR-L44 |
 | LMSG-27 | Terminal | Standard error | `Register-Grsmd: Cannot change the registry: <reason>` |  | FR-L47 |
 | LMSG-28 | Terminal | Warning stream | `Could not open the Windows Settings: <reason>` |  | FR-L45 |
+| LMSG-29 | Terminal | Warning stream | `Could not tell the Explorer about the change: <reason>` |  | FR-L48 |
 
 ### 5.3 Data Schema
 

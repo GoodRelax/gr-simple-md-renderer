@@ -21,7 +21,8 @@ Takes GRSMD off the programs that Windows offers. The next double-click on a
 
 .PARAMETER Plan
 Prints what would change in the registry, and changes nothing. Works with
--Remove too.
+-Remove too. Where the registration would end with an error before it writes,
+-Plan ends with the same error.
 
 .EXAMPLE
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Register-Grsmd.ps1 -Plan
@@ -146,19 +147,34 @@ function Remove-RegistryValue($Value) {
 
 <#
 .SYNOPSIS
-Tells the Explorer that the programs for some file types changed.
+Tells the Explorer that the programs for some file types changed; warns and
+goes on when it cannot, because the registry is changed by then (spec FR-L48).
 @purity non-pure
 #>
 function Send-AssociationChange {
-    Add-Type -Namespace Grsmd -Name Shell -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);'
-    $associationChanged = 0x08000000
-    [Grsmd.Shell]::SHChangeNotify($associationChanged, 0, [IntPtr]::Zero, [IntPtr]::Zero)
+    try {
+        Add-Type -Namespace Grsmd -Name Shell -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);'
+        $associationChanged = 0x08000000
+        [Grsmd.Shell]::SHChangeNotify($associationChanged, 0, [IntPtr]::Zero, [IntPtr]::Zero)
+    } catch {
+        Write-Warning "Could not tell the Explorer about the change: $($_.Exception.Message)"
+    }
 }
 
 $launcherPath = Join-Path $PSScriptRoot 'Open-Grsmd.ps1'
 $ownKeys = "$ClassesKey\$ProgId", $AppKey
 $ownValues = @(Get-OwnValues (New-OpenCommand (Join-Path $env:SystemRoot 'System32') $launcherPath))
 $sharedValues = @(Get-SharedValues)
+
+if (-not $Remove) {
+    foreach ($needed in $launcherPath, (Join-Path $PSScriptRoot 'GRSMD.html')) {
+        if (-not (Test-Path -LiteralPath $needed -PathType Leaf)) {
+            Stop-Registration "Not found: $needed. Put Register-Grsmd.ps1, Open-Grsmd.ps1 and GRSMD.html in one folder."
+        }
+    }
+    # Windows replaces %1 and the like anywhere in the command.
+    if ($launcherPath.Contains('%')) { Stop-Registration "The path of the folder has a % sign: $PSScriptRoot. Use another folder." }
+}
 
 if ($Plan) {
     if ($Remove) {
@@ -172,16 +188,6 @@ if ($Plan) {
     exit 0
 }
 
-if (-not $Remove) {
-    foreach ($needed in $launcherPath, (Join-Path $PSScriptRoot 'GRSMD.html')) {
-        if (-not (Test-Path -LiteralPath $needed -PathType Leaf)) {
-            Stop-Registration "Not found: $needed. Put Register-Grsmd.ps1, Open-Grsmd.ps1 and GRSMD.html in one folder."
-        }
-    }
-    # Windows replaces %1 and the like anywhere in the command.
-    if ($launcherPath.Contains('%')) { Stop-Registration "The path of the folder has a % sign: $PSScriptRoot. Use another folder." }
-}
-
 try {
     if ($Remove) {
         foreach ($value in $sharedValues) { Remove-RegistryValue $value }
@@ -191,10 +197,10 @@ try {
     } else {
         foreach ($value in $ownValues + $sharedValues) { Set-RegistryValue $value }
     }
-    Send-AssociationChange
 } catch {
     Stop-Registration "Cannot change the registry: $($_.Exception.Message)"
 }
+Send-AssociationChange
 
 if ($Remove) {
     Write-Output 'GRSMD is no longer offered for .md and .markdown files.'

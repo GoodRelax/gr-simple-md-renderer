@@ -319,7 +319,7 @@ if (-not $NoStart -and $KeepSeconds -lt $MinBrowserKeepSeconds) {
 $targetPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
 if (Test-Path -LiteralPath $targetPath -PathType Container) { Stop-Launch "Not a file: $targetPath" }
 if (-not (Test-Path -LiteralPath $targetPath -PathType Leaf)) { Stop-Launch "File not found: $targetPath" }
-$targetItem = Get-Item -LiteralPath $targetPath
+$targetItem = Get-Item -LiteralPath $targetPath -Force # Get-Item finds a hidden file with -Force only.
 $targetSize = $targetItem.Length
 # Read before the bytes: a file written in between shows an older time, not a newer one.
 $targetTime = [DateTimeOffset]::new($targetItem.LastWriteTimeUtc).ToUnixTimeMilliseconds()

@@ -8,7 +8,8 @@ const DRIVE_PATH = /^[a-z]:\//i;
 const SHARE_PATH = /^\/\/[^/?.][^/]*\/[^/]+\//;
 
 // Why: Windows drops a dot or a space at the end of a name, and a browser can read an encoded separator as one, so such a name can stand for another folder than the one it shows.
-const UNCLEAR_NAME = /[\\/:\u0000-\u001f]|[. ]$/;
+// Why: Windows can open a device for a name such as NUL or COM1, in whatever folder it stands.
+const UNCLEAR_NAME = /[\\/:\u0000-\u001f]|[. ]$|^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9\u00b9\u00b2\u00b3]) *(?:\.|$)/i;
 
 /** @purity pure */
 function urlOrNull(address: string, baseUrl?: string): URL | null {
@@ -34,7 +35,7 @@ function pathNames(url: URL): string[] | null {
 /**
  * Spec: INV-143 (1).
  * Summary: The function shall return the file: URL of the folder of a file on a drive (C:\...) or a share (\\server\share\...), with "/" at its end, or null for any other path.
- * Why: A URL drops the server name localhost, so the folder of \\localhost\share\ has no URL that names it.
+ * Why: A URL drops the server name localhost and writes some others in another way (full-width letters, a number), so it would name the folder of another PC.
  * @purity pure
  */
 export function folderUrlOf(fullPath: string | null): string | null {
@@ -43,7 +44,7 @@ export function folderUrlOf(fullPath: string | null): string | null {
   if (!isShare && !DRIVE_PATH.test(path)) return null;
   const folder = path.slice(0, path.lastIndexOf("/") + 1).replace(/[%#?]/g, encodeURIComponent);
   const url = urlOrNull(isShare ? `file:${folder}` : `file:///${folder}`);
-  return url && (!isShare || url.host !== "") ? url.href : null;
+  return url && (!isShare || url.host === path.split("/")[2].toLowerCase()) ? url.href : null;
 }
 
 /**

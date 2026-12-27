@@ -18,6 +18,12 @@ describe("AT-DFOLDER the folder of the document (INV-143)", () => {
       ["\\\\.\\C:\\work\\plan.md", null],
       ["\\\\server\\plan.md", null],
       ["\\\\localhost\\share\\plan.md", null],
+      ["\\\\SERVER\\share\\plan.md", "file://server/share/"],
+      ["\\\\192.168.0.10\\share\\plan.md", "file://192.168.0.10/share/"],
+      ["\\\\\uff53erver\\share\\plan.md", null],
+      ["\\\\ser\u200bver\\share\\plan.md", null],
+      ["\\\\\u56f3\\share\\plan.md", null],
+      ["\\\\1\\share\\plan.md", null],
       ["C:\\work\\x\\..\\doc\\plan.md", FOLDER],
       ["C:plan.md", null],
       ["plan.md", null],
@@ -70,6 +76,13 @@ describe("AT-DFOLDER the folder of the document (INV-143)", () => {
   it("AT-DFOLDER-04 should never call an address inside whose names Windows or a browser can read as another folder", () => {
     const unclear = ["..%5Ca.png", "images%5C..%5C..%5Ca.png", "images%2F..%2F..%2Fa.png", "..%20/a.png", "... /a.png", ".../a.png", "images./a.png", "./a.png:b", "a%00.png", "%2e%2e%2fa.png", "%2E%2E%5Ca.png", "..%09/a.png", "x/..%2F../a.png", "C%3A/a.png", "/C:a.png", "/C:/../D:/a.png"];
     expect(placesOf(unclear)).toEqual(allAre(unclear, "otherFolder"));
+  });
+
+  it("AT-DFOLDER-09 should never call an address inside whose names Windows can read as a device, and leave the names that only look like one", () => {
+    const devices = ["NUL", "nul/a.png", "con.png", "images/AUX.png", "PRN%20.png", "COM1", "com9.png", "LPT\u00b9.png", "CONIN$", "conout$"];
+    expect(placesOf(devices)).toEqual(allAre(devices, "otherFolder"));
+    const names = ["null.png", "console.png", "com.png", "com10.png", "a.con", "my nul.png", "auxiliary/a.png"];
+    expect(placesOf(names)).toEqual(allAre(names, "inside"));
   });
 
   it("AT-DFOLDER-05 should leave as written the web, another PC, another drive, and what is no picture", () => {
