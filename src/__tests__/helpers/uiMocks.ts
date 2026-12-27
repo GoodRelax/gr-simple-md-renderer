@@ -114,6 +114,7 @@ export function fakeEditServices({ createCodeEditAgain = createCodeEdit }: { cre
     setStatusText: vi.fn(),
     setUnsaved: vi.fn(),
     setButtonStates: vi.fn(),
+    followButtonStates: vi.fn(),
   };
   const blockEdit = {
     dispatch: vi.fn((_event: string, _target?: unknown, then?: () => void) => then?.()),

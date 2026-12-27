@@ -15,7 +15,7 @@ export type OutsideCall = { key: string; line: number; chain: string };
 /** Summary: The methods that need a turn shall be told as "Class.method". */
 export const THROWS_OUTSIDE = ["EventTurn.add"];
 // Why: Outside a turn these throw nothing: the mark and the buttons then show at the end of the next turn, which may never come.
-export const LATE_OUTSIDE = ["UnsavedMark.askMark", "UnsavedMark.askButtons"];
+export const LATE_OUTSIDE = ["UnsavedMark.askMark", "PaletteButtonRefresh.ask"];
 
 /** Summary: The type shall tell what is known of the turn at one place: inTurn (one runs), outside (none runs), or caller (it is as where the function was called). */
 type Turn = "inTurn" | "outside" | "caller";

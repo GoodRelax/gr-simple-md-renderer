@@ -913,6 +913,38 @@ describe("AT-PAL states, status, life cycle, security", () => {
     expect(host.runCommand).toHaveBeenCalledWith("save");
   });
 
+  it("AT-PAL-43 (INV-51) should work out no button states while hidden, and those of now once when it shows", () => {
+    let hasUndo = false;
+    const createStates = vi.fn(() => ({ undo: hasUndo }));
+    palette.followButtonStates(createStates);
+    palette.followButtonStates(createStates);
+    expect(createStates).not.toHaveBeenCalled();
+    hasUndo = true;
+    palette.show();
+    expect(createStates).toHaveBeenCalledTimes(1);
+    expect(off(btn("paletteUndo"))).toBe(false);
+    hasUndo = false;
+    palette.followButtonStates(createStates);
+    expect([createStates.mock.calls.length, off(btn("paletteUndo"))]).toEqual([2, true]);
+    palette.hide();
+    palette.show();
+    expect(createStates).toHaveBeenCalledTimes(2); // Why: Nothing was asked for while it was hidden.
+  });
+
+  it("AT-PAL-44 (INV-51) should forget the states that wait when newer ones are set, and show also when they throw", () => {
+    const createStates = vi.fn((): { undo: boolean } => {
+      throw new Error("no states");
+    });
+    palette.followButtonStates(createStates);
+    palette.setButtonStates({ undo: true });
+    palette.show();
+    expect([createStates.mock.calls.length, off(btn("paletteUndo"))]).toEqual([0, false]);
+    palette.hide();
+    palette.followButtonStates(createStates);
+    expect(() => palette.show()).toThrow("no states");
+    expect([createStates.mock.calls.length, palette.isShown()]).toEqual([1, true]);
+  });
+
   it("AT-PAL-24 should change the status line on setStatusText", () => {
     palette.setStatusText("notes.md * unsaved");
     expect((root.querySelector("#paletteStatus") as Element).textContent).toBe("notes.md * unsaved");

@@ -23,6 +23,27 @@ type PaletteItem = {
 /** Summary: The type shall hold what a palette button does when it is pressed and released. */
 type PaletteButtonInfo = { command: string; arg: string | undefined; stateKey: string | null; popover: string | null };
 
+/** Summary: The type shall hold which buttons can work now, by their state key, and the alignment of the column of now (5.15.5). */
+export type PaletteButtonStates = {
+  bold?: boolean;
+  italic?: boolean;
+  format?: boolean;
+  textColor?: boolean;
+  linkPaste?: boolean;
+  linkRemove?: boolean;
+  insertTable?: boolean;
+  insertMermaid?: boolean;
+  undo?: boolean;
+  insertRow?: boolean;
+  insertColumn?: boolean;
+  rowDelete?: boolean;
+  columnDelete?: boolean;
+  tableOptions?: boolean;
+  insertInlineMath?: boolean;
+  insertMathBox?: boolean;
+  alignment?: "left" | "center" | "right" | "none" | null;
+};
+
 type PopoverDef = {
   id: string;
   label: string;
@@ -439,6 +460,7 @@ export default class EditPalette {
   declare _onResize: () => void;
   declare _onContextMenu: (e: Event) => void;
   declare _cornerFrame: number;
+  declare _dueButtonStates: (() => PaletteButtonStates) | null;
   declare _lastBox: { width: number; height: number; right: number; bottom: number } | null;
   declare _grip: HTMLDivElement | null;
 
@@ -458,6 +480,7 @@ export default class EditPalette {
     this._longPressTimer = new EventTimer(host.turn, () => this.dispatch("longPressElapsed"));
     this._gripTap = null;
     this._cornerFrame = 0;
+    this._dueButtonStates = null; // Summary: The field shall hold how to work out the button states that were asked for while the palette was hidden, or null.
     this._lastBox = null;
     this._grip = null;
     this._buttons = new Map();
@@ -640,25 +663,8 @@ export default class EditPalette {
    * Summary: The method shall read a missing key as false, and mark the pressed alignment button for alignment (aria-pressed).
    * @purity non-pure
    */
-  setButtonStates(states: {
-    bold?: boolean;
-    italic?: boolean;
-    format?: boolean;
-    textColor?: boolean;
-    linkPaste?: boolean;
-    linkRemove?: boolean;
-    insertTable?: boolean;
-    insertMermaid?: boolean;
-    undo?: boolean;
-    insertRow?: boolean;
-    insertColumn?: boolean;
-    rowDelete?: boolean;
-    columnDelete?: boolean;
-    tableOptions?: boolean;
-    insertInlineMath?: boolean;
-    insertMathBox?: boolean;
-    alignment?: "left" | "center" | "right" | "none" | null;
-  }) {
+  setButtonStates(states: PaletteButtonStates) {
+    this._dueButtonStates = null;
     for (const [button, info] of this._buttons) {
       const enabled = info.stateKey === null || Boolean((states as Record<string, unknown>)[info.stateKey]);
       setAttributeIfChanged(button, "aria-disabled", String(!enabled));
@@ -666,6 +672,22 @@ export default class EditPalette {
     }
     const key = this._findOpenPopoverKey();
     if (key && isPaletteButtonDisabled(this._openers[key])) this.dispatchDisplay("openerDisabled");
+  }
+
+  /**
+   * Spec: INV-51, 5.15.5.
+   * Summary: The method shall show the button states that createStates works out, and while the palette is hidden work out nothing and remember it until the palette shows.
+   * Why: So no caller asks whether the palette is shown, and a palette that comes back never shows the states of before.
+   * @purity non-pure
+   */
+  followButtonStates(createStates: () => PaletteButtonStates) {
+    if (this.isShown()) this.setButtonStates(createStates());
+    else this._dueButtonStates = createStates;
+  }
+
+  /** @purity non-pure */
+  _showDueButtonStates() {
+    if (this._dueButtonStates) this.followButtonStates(this._dueButtonStates);
   }
 
   /** @purity non-pure */
@@ -804,6 +826,8 @@ export default class EditPalette {
       if (event === "paletteShown" || event === "paletteHidden") this._undoMove(from);
       throw error;
     }
+    // Why: The states are a piece of their own, so an error in them does not keep the palette hidden.
+    if (this._dueButtonStates && this.isShown()) this.host.turn.add(() => this._showDueButtonStates());
     // Spec: 5.15.5.
     // Why: The host is told after the move, because it may set the button states of the open popover.
     const opened = this._popoverKeyOf(next.to);

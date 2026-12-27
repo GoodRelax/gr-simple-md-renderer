@@ -107,7 +107,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     const undoBtn = app.paletteRoot().querySelector("#paletteUndo") as Element;
     expect(undoBtn.getAttribute("aria-disabled")).toBe("true");
     type("ab\n");
-    app.ui.unsavedMark.askButtons();
+    app.ui.paletteButtons.ask();
     expect(undoBtn.getAttribute("aria-disabled")).toBe("false");
     app.ui.paletteCommands.runCommand("undo");
     expect(textarea().value).toBe("a\n");

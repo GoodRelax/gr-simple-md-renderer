@@ -323,7 +323,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
         createBlockEdit: (host: ConstructorParameters<typeof BlockEditController>[4]) => new BlockEditController(preview, drawing, markdownRenderer, scrollMemento, host),
       }),
   );
-  const ui = inTurn(result, turn, ["palette", "blockEdit", "topEditor", "documentFind", "spellPanel", "unsavedMark", "paletteCommands", "saving", "opening"]);
+  const ui = inTurn(result, turn, ["palette", "blockEdit", "topEditor", "documentFind", "spellPanel", "unsavedMark", "paletteButtons", "paletteCommands", "saving", "opening"]);
   const app = { ui, drawing, markdownRenderer, state, elements, preview, sourceFileRenderer, scrollEngine, fileAccess, documents, saveMarkdownDocument, mermaidLib, codeEdit: codeInTurn(result.codeEdit, turn), commandsBtn, commandsBox } as unknown as TestApp;
   if (documentIndex) Object.assign(app, { index: documentIndex, indexBtn: documentIndex.button, indexPanel: documentIndex.panel });
   if (searchEl) Object.assign(app, { search: ui.documentFind, searchEl });

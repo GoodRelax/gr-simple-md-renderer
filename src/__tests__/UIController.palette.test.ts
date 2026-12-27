@@ -164,6 +164,24 @@ describe("Bold / Italic / Insert row / column (INV-52, INV-36)", () => {
     expect(off(btn("paletteBold"))).toBe(false);
   });
 
+  it("AT-UI-160 (INV-51) should work out no states for a selection while the palette is hidden, and show those of now when it comes back", async () => {
+    await withDocument();
+    await app.ui.toggleEditPalette();
+    expect(app.ui.palette.isShown()).toBe(false);
+    const states = vi.spyOn(app.ui.paletteCommands, "buttonStates");
+    states.mockClear();
+    document.dispatchEvent(new Event("selectionchange"));
+    await nextFrame();
+    expect(states).not.toHaveBeenCalled();
+    await app.ui.toggleEditPalette();
+    expect(app.ui.palette.isShown()).toBe(true);
+    expect(states).toHaveBeenCalled();
+    states.mockRestore();
+    const shown = [...app.paletteRoot().querySelectorAll("button")].map((button) => [button.id, off(button)]);
+    app.ui.paletteButtons.ask(); // Why: The states worked out at the end of an operation are the right ones.
+    expect([...app.paletteRoot().querySelectorAll("button")].map((button) => [button.id, off(button)])).toEqual(shown);
+  });
+
   it("should disable Bold, Italic and colors where no inline range holds the selection (INV-67 (6))", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));

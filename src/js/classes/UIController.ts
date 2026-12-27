@@ -3,6 +3,7 @@ import { CONFIG } from "../config.ts";
 import { systemTheme, showToast, isInActionToast } from "../utils.ts";
 import ModalController from "./ModalController.ts";
 import TopEditor from "./TopEditor.ts";
+import PaletteButtonRefresh from "./PaletteButtonRefresh.ts";
 import UnsavedMark from "./UnsavedMark.ts";
 import ViewModeChrome from "./ViewModeChrome.ts";
 import HelpPress from "./HelpPress.ts";
@@ -159,6 +160,7 @@ export default class UIController {
   declare chrome: ViewModeChrome;
   declare blockClipboard: BlockClipboard;
   declare checkUnsavedText: CheckUnsavedText;
+  declare paletteButtons: PaletteButtonRefresh;
   declare unsavedMark: UnsavedMark;
   declare paletteCommands: PaletteCommands;
   declare saving: DocumentSaving;
@@ -231,6 +233,7 @@ export default class UIController {
       : null;
     this.paletteCommands = this._createPaletteCommands(services);
     this.checkUnsavedText = services.createUnsavedCheck({ body: drawing.body, editCodeText: this.codeEdit.editCodeText, openEdit: this.blockEdit, topEditor: this.topEditor });
+    this.paletteButtons = new PaletteButtonRefresh({ turn: this.turn, palette: this.palette, createStates: () => this.paletteCommands.buttonStates() });
     this.unsavedMark = this._createUnsavedMark();
     this.saving = this._createSaving(services);
     this.chrome = this._createChrome();
@@ -273,7 +276,7 @@ export default class UIController {
     this.blockClipboard.listen();
     this.setupTouchPasteAssist();
     this.topEditor.listen();
-    this.setupSelectionStates();
+    this.paletteButtons.listen();
     this.setupDoubleClickGestures();
     this.setupDocumentLinks();
     this.setupUnloadGuard();
@@ -657,23 +660,6 @@ export default class UIController {
   }
 
   /**
-   * Spec: 5.15.5, INV-51.
-   * Summary: Bold / Italic shall follow the editor's selection, once per frame.
-   * Why: The listener uses capture, so it also sees the event when it is fired at the textarea.
-   * @purity non-pure
-   */
-  setupSelectionStates() {
-    /** @purity non-pure */
-    document.addEventListener(
-      "selectionchange",
-      this.turn.entry(() => {
-        if (this.palette.isShown()) this.unsavedMark.askButtonsNextFrame();
-      }),
-      true,
-    );
-  }
-
-  /**
    * Spec: INV-31, INV-57, INV-29, 11-c.
    * Summary: On a mouse double click, the method shall start an empty document from the empty initial preview, and in the Markdown view outside edit mode enter edit mode and open what was double-clicked (previewDoubleClicked).
    * Why: Owner rulings AQ3, AQ13: a touch or pen double tap does neither (the pen is as touch), the browser's default stays (zooming is by pinch, IPD1), and touch or a pen enters edit mode with [Edit], then a tap opens a block.
@@ -888,7 +874,7 @@ export default class UIController {
       // Summary: While their popover is open, and only then, the host shall work out the link buttons' states.
       /** @purity non-pure */
       onPopoverOpened: (key: string) => {
-        if (key === "format") this.unsavedMark.askButtons();
+        if (key === "format") this.paletteButtons.ask();
       },
     };
   }
@@ -1015,7 +1001,7 @@ export default class UIController {
       clipboard: "clipboard" in services ? () => services.clipboard ?? null : () => navigator.clipboard ?? null,
       offerCopy: (range) => this._offer("blockRangeCopyRequested", range),
       refreshDirtyMark: () => this.unsavedMark.askMark(),
-      updatePaletteStates: () => this.unsavedMark.askButtons(),
+      updatePaletteStates: () => this.paletteButtons.ask(),
       toast: (message) => this._toast(message),
     });
   }
@@ -1042,12 +1028,11 @@ export default class UIController {
   /** @purity non-pure */
   _createUnsavedMark(): UnsavedMark {
     return new UnsavedMark({
-      turn: this.turn,
       documents: this.documents,
       currentCodeDocument: this.codeEdit.currentCodeDocument,
       checkUnsavedText: this.checkUnsavedText,
       palette: this.palette,
-      buttonStates: () => this.paletteCommands.buttonStates(),
+      paletteButtons: this.paletteButtons,
     });
   }
 
