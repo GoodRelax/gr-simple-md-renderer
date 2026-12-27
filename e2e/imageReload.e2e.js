@@ -214,4 +214,40 @@ test.describe("INV-110 Reload loads an external image again", () => {
       await context.close();
     }
   });
+
+  test("should copy a diagram after [Reload] without a request for the URL of its web image without the reload mark (INV-143 (6), INV-110)", async ({ browser }) => {
+    const markdown = `# Diagram\n\n\`\`\`mermaid\nflowchart LR\n  A@{ img: "${server.origin}/pic.svg", label: "x", h: 60 } --> B\n\`\`\`\n`;
+    const { context, check } = await cachingContext(browser, server.origin);
+    try {
+      const page = await context.newPage();
+      await page.addInitScript(fakeSaveDialog);
+      // Why: The clipboard belongs to the person at the PC, so a stand-in keeps what [Copy SVG] writes.
+      await page.addInitScript(() => {
+        window.ClipboardItem = class {
+          constructor(parts) {
+            window.__e2eCopied = parts["image/svg+xml"].text();
+          }
+        };
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write: async () => {} } });
+      });
+      page.on("dialog", (dialog) => dialog.accept());
+      await page.goto(`${server.origin}/`);
+      await renderMarkdown(page, markdown);
+      // Why: The consent comes after [Reload], so the URL without the mark was never loaded, and no cache can hide a request for it.
+      await saveAndReload(page);
+      await page.locator("#preview .external-image-placeholder").click();
+      await expect(page.locator("#preview .mermaid image")).toHaveAttribute("href", /\?grsmd=\d+$/);
+      await expect.poll(() => server.imageRequests.length).toBeGreaterThan(0);
+
+      await page.getByRole("button", { name: "Copy SVG" }).click();
+      await expect.poll(() => page.evaluate(() => window.__e2eCopied)).toContain(`href="${server.origin}/pic.svg"`);
+      await settled(page);
+      // Why: A request that the copy starts reaches the server within a frame or two; one more round trip of an image of its own orders the log after it.
+      await page.evaluate(() => new Promise((done) => Object.assign(new Image(), { onload: done, onerror: done, src: "/pic.svg?after" })));
+      expect(server.imageRequests.filter((url) => url === "/pic.svg")).toEqual([]);
+      check();
+    } finally {
+      await context.close();
+    }
+  });
 });

@@ -38,7 +38,8 @@ export default class DiagramCopyController {
    * @purity semi-pure-mutable
    */
   prepareSvg(svg: SVGSVGElement): SVGSVGElement {
-    const clone = svg.cloneNode(true) as SVGSVGElement;
+    // Why: A document without a window loads nothing, so no URL written on the copy is requested.
+    const clone = document.implementation.createHTMLDocument("").importNode(svg, true) as SVGSVGElement;
     if (!clone.getAttribute("xmlns"))
       clone.setAttribute("xmlns", SVG_NAMESPACE);
     const bbox = svg.getBoundingClientRect();
