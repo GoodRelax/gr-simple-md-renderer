@@ -10,8 +10,9 @@ import ClipboardLink from "./ClipboardLink.ts";
 import BlockGapInsert from "./BlockGapInsert.ts";
 import BlockRangeSelection from "./BlockRangeSelection.ts";
 import BlockCaretMap from "./BlockCaretMap.ts";
+import BlockTextareaHeight from "./BlockTextareaHeight.ts";
 import { sourceOffsetFor } from "../caretMatching.ts";
-import { EDITOR_PADDING_PROPS, EDITOR_TEXT_PROPS } from "../editorTextStyle.ts";
+import { matchedTextStyle } from "../editorTextStyle.ts";
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import { isSpellCheckedType, suspectWordsIn } from "../spellWords.ts";
@@ -36,7 +37,6 @@ import type { PlaceAnchor, TappedPlace, TextPlace, BlockTarget, CellTarget, Tabl
 import { isBeyondDragThreshold, isPointerlessClick, CLICK_CONTROL_SELECTOR, OPEN_EXCLUDED_SELECTOR } from "../pointerInput.ts";
 import { isImeKey } from "../keyInput.ts";
 import { linkOp } from "./InlineRuns.ts";
-import { isOnlyInsertion } from "../textChanges.ts";
 import { BROWSING, IDLE, EDITING, CELL, BROWSING_UNRENDERED, IDLE_UNRENDERED, BROWSING_STATES, IDLE_STATES, OPPOSITE_GUARDS, blockEditStateMachine } from "../blockEditTransitions.ts";
 import type { BlockEditInputKind } from "../blockEditTransitions.ts";
 
@@ -58,9 +58,7 @@ type OpenEditor = {
   savedNodes: ChildNode[];
   overlay: InvisibleCharOverlay | null;
   isStyleMatched: boolean;
-  scrolls: { last: () => number; stop: () => void } | null;
-  fitted: string | null;
-  fittedWidth: number | null;
+  height: BlockTextareaHeight;
 };
 
 /**
@@ -121,26 +119,12 @@ const INSERTED_TARGETS: Readonly<Record<InsertTarget["opens"], (id: number) => B
   source: (id) => ({ kind: "block", id, caretAfterLines: 2 }),
   none: (id) => ({ kind: "showOnly", id }),
 };
-// Spec: INV-40.
-// Summary: The constant shall be a line height of "normal" as a multiple of the font size, about what browsers use.
-const NORMAL_LINE_HEIGHT = 1.2;
 
 // Why: A press of the middle button ends in auxclick.
 const CLICK_TYPES = ["click", "auxclick"];
 
 // Why: When the browser starts to drag a pressed link, Chromium and Firefox send pointercancel, and WebKit sends dragstart and no pointer event after it.
 const PRESS_LOST_TYPES = ["pointercancel", "dragstart"];
-
-// Spec: INV-83, 5.14.13.
-// Summary: Each entry shall name the selectors of the rendered element a block editor takes its text style from (the first that matches), the element whose margins it takes, and whether it takes its padding too (a code block's).
-// Summary: A block type that is not here (a table's source, math, a diagram, HTML) shall keep the monospace.
-const MATCHED_TEXT: Record<string, { text: string[]; box: string; padding?: boolean }> = {
-  paragraph: { text: ["p"], box: "p" },
-  heading: { text: ["h1, h2, h3, h4, h5, h6"], box: "h1, h2, h3, h4, h5, h6" },
-  list: { text: ["li"], box: "ul, ol" },
-  blockquote: { text: ["blockquote p", "blockquote"], box: "blockquote" },
-  code: { text: ["pre code", "pre"], box: "pre", padding: true },
-};
 
 // Spec: INV-57.
 // Why: A double click here keeps its own meaning, the zoom reset of a diagram.
@@ -676,36 +660,6 @@ export default class BlockEditController {
     return element ? BlockCaretMap.textPlaceAtPoint(element, e.clientX, e.clientY) : null;
   }
 
-  /**
-   * Spec: INV-83.
-   * Summary: The method shall return the text style (font, size, weight, line height, margins, and a code block's padding) a block editor takes from the rendered block (the body text's for a new block: an empty document, a gap), or null so that the editor keeps its monospace (style.css).
-   * Why: The style comes from the rendered block, so it is read before the block's content is taken out.
-   * @purity semi-pure-mutable
-   */
-  _matchedTextStyle(wrapper: Element, blockType: string | null, isNew: boolean): Record<string, string> | null {
-    if (isNew) return BlockEditController._pickStyleProps(getComputedStyle(this.preview), EDITOR_TEXT_PROPS);
-    const spec = MATCHED_TEXT[blockType as string];
-    if (!spec) return null;
-    let text = null;
-    for (const selector of spec.text) {
-      text = wrapper.querySelector(selector);
-      if (text) break;
-    }
-    if (!text) return null;
-    const box = getComputedStyle(wrapper.querySelector(spec.box) ?? text);
-    return {
-      ...BlockEditController._pickStyleProps(getComputedStyle(text), EDITOR_TEXT_PROPS),
-      ...BlockEditController._pickStyleProps(box, ["marginTop", "marginBottom", ...(spec.padding ? EDITOR_PADDING_PROPS : [])]),
-    };
-  }
-
-  /** @purity semi-pure-mutable */
-  static _pickStyleProps(style: CSSStyleDeclaration, props: ReadonlyArray<string>): Record<string, string> {
-    const out: Record<string, string> = {};
-    for (const prop of props) out[prop] = (style as unknown as Record<string, string>)[prop];
-    return out;
-  }
-
   /** @purity semi-pure-mutable */
   _cellTarget(at: { row: number; col: number } | null): CellTarget | null {
     const id = this._cells.sessionBlockId();
@@ -765,16 +719,6 @@ export default class BlockEditController {
   _cellBelowOffset(): number | null {
     const { textarea } = this._editor as OpenEditor;
     return MarkdownTextOps.cellBelowInSource(textarea.value, textarea.selectionEnd);
-  }
-
-  /**
-   * Spec: INV-40.
-   * Why: In an editor that is in view as a whole the caret is in view too, so its line need not be measured (G10).
-   * @purity semi-pure-mutable
-   */
-  _isPartlyOutOfView(textarea: HTMLTextAreaElement): boolean {
-    const { top, bottom } = textarea.getBoundingClientRect();
-    return top < this.scrollMemento.shownTopEdge() || bottom > this.scrollMemento.shownBottomEdge();
   }
 
   // Section: non-pure
@@ -947,7 +891,7 @@ export default class BlockEditController {
     if (!this._editor) return;
     // Why: a value assigned without the browser fires no input event, so no wavy-line check would follow (INV-114 (1)).
     if (!this._replaceText(edit)) this._scheduleSpellCheck(CONFIG.spell.squigglePauseMs);
-    this._fitHeight();
+    this._editor.height.fit();
   }
 
   /**
@@ -1500,12 +1444,13 @@ export default class BlockEditController {
     const block = new OpenedBlock({ documentId: this.drawing.body.getDocumentId(), blockId, blockType, original, gap });
     const anchor = tapped && tapped.wrapper === wrapper ? tapped.anchor : this.scrollMemento.captureAnchor(wrapper);
     // Spec: INV-83, INV-84.
-    const textStyle = this._matchedTextStyle(wrapper, blockType, blockId === null);
+    const textStyle = matchedTextStyle(this.preview, wrapper, blockType, blockId === null);
     const textarea = BlockEditController._makeTextarea(original, textStyle);
     const savedNodes = [...wrapper.childNodes];
     wrapper.replaceChildren(textarea);
     wrapper.classList.add("md-block-editing");
-    this._editor = { block, wrapper, textarea, savedNodes, overlay: null, isStyleMatched: textStyle !== null, scrolls: null, fitted: null, fittedWidth: null };
+    const height = new BlockTextareaHeight(textarea, this.scrollMemento, () => this._isComposing);
+    this._editor = { block, wrapper, textarea, savedNodes, overlay: null, isStyleMatched: textStyle !== null, height };
     this._gaps.hide();
     this._isComposing = false;
     this.editGeneration++;
@@ -1515,13 +1460,13 @@ export default class BlockEditController {
     }
 
     this._listenTo(textarea);
-    this._fitHeight();
+    height.fit();
     this._attachOverlay(textarea, blockType);
     textarea.focus({ preventScroll: true });
     this.scrollMemento.restoreAnchor(this._placeOpeningCaret(this._editor, target, anchor), wrapper);
     // Spec: INV-40.
     // Why: This runs after the anchor, so the view is where it stays while typing.
-    this._editor.scrolls = this.scrollMemento.noteScrolls();
+    height.noteScrolls();
     if (blockId !== null) this.drawing.place.retargetPendingAnchor(blockId);
     this.host.onEditStateChanged();
   }
@@ -1552,7 +1497,7 @@ export default class BlockEditController {
 
   /**
    * @purity non-pure
-   * @param textStyle - _matchedTextStyle
+   * @param textStyle - matchedTextStyle
    */
   static _makeTextarea(text: string, textStyle: Record<string, string> | null): HTMLTextAreaElement {
     const textarea = document.createElement("textarea");
@@ -1621,7 +1566,7 @@ export default class BlockEditController {
     return attemptEach([
       () => this.host.turn.run(() => this._spellTimer.stop()),
       () => open.overlay?.detach(),
-      () => open.scrolls?.stop(),
+      () => open.height.stop(),
       () => open.wrapper.replaceChildren(...open.savedNodes),
       () => open.wrapper.classList.remove("md-block-editing"),
       () => open.block.gap && this.blockLocator.removeGapEditor(), // Why: Its text is in the document, so a gap editor that stayed would show it twice.
@@ -1976,8 +1921,9 @@ export default class BlockEditController {
   _moveCaretToCellBelow() {
     const below = this._cellBelowOffset();
     if (below === null) return;
-    (this._editor as OpenEditor).textarea.setSelectionRange(below, below);
-    this._fitKeepingView(true); // Why: A caret that a program moves does not take the view with it.
+    const { textarea, height } = this._editor as OpenEditor;
+    textarea.setSelectionRange(below, below);
+    height.fitKeepingView(true); // Why: A caret that a program moves does not take the view with it.
   }
 
   /**
@@ -2010,7 +1956,7 @@ export default class BlockEditController {
     // Spec: INV-40.
     // Why: The browser's input event ran with the caret after the changed range; a second Enter changes the marks of the line above, so its caret goes a line further down only here.
     const isCaretMovedOn = byBrowser && edit.selStart === edit.selEnd && insertedEnd !== edit.selEnd;
-    if (isCaretMovedOn) this._fitKeepingView(true);
+    if (isCaretMovedOn) (this._editor as OpenEditor).height.fitKeepingView(true);
     return byBrowser;
   }
 
@@ -2022,7 +1968,7 @@ export default class BlockEditController {
   _handleInput() {
     this.editGeneration++;
     const errors = attemptEach([
-      () => this._fitKeepingView(),
+      () => (this._editor as OpenEditor).height.fitKeepingView(),
       () => this.host.onEditorInput(),
       () => this._scheduleSpellCheck(CONFIG.spell.squigglePauseMs),
     ]);
@@ -2040,57 +1986,6 @@ export default class BlockEditController {
     const canCheckSpelling = spelling && this._editor && isSpellCheckedType(this._editor.block.blockType);
     if (!canCheckSpelling) return;
     this.host.turn.run(() => this._spellTimer.start(pauseMs)); // Why: A caller may come outside a turn (applyTextEdit after a wait).
-  }
-
-  /**
-   * Spec: INV-40.
-   * @param isCaretPlaced - the caret was put elsewhere after the input, maybe on another line
-   * @purity non-pure
-   */
-  _fitKeepingView(isCaretPlaced: boolean = false) {
-    const { scrolls } = this._editor as OpenEditor;
-    // Why: The view before this input is where it was at its last scroll, because reading it now would lay out the document once more (G10).
-    const before = scrolls ? scrolls.last() : null;
-    const now = this._fitHeight(before);
-    if (now) this._keepViewAcrossInput(before as number, { ...now, caretLineMoved: now.caretLineMoved || isCaretPlaced });
-  }
-
-  /**
-   * Spec: INV-40.
-   * Summary: The method shall put the view back where it was before the input and from there scroll the least that shows the caret's line, none when the line is in view.
-   * Why: WebKit can move the view far off at an insert, even past the caret (the iPad, beta2: to the start of the block, and back at the next key), and Chromium's scroll anchoring moves it a line at a hard break.
-   * Why: A browser can leave the view where it is at an Enter on the last line shown of a long paragraph, so the caret's line is looked for too after an input that can put the caret on another line (_fitHeight).
-   * Why: A caret too far into a wrapping text to be measured keeps the browser's move, except for a view pulled back to the end, because measuring it costs a layout; layout happens only after a move or such an input.
-   * @purity non-pure
-   * @param before - the view's position before the input
-   * @param now - its position after it,
-   *   whether the browser pulled it back to its end while the editor was
-   *   short (both read in the layout of the measure), and whether the
-   *   input can have put the caret on another line
-   */
-  _keepViewAcrossInput(before: number, now: { at: number; pulled: boolean; caretLineMoved: boolean }) {
-    if (Math.abs(now.at - before) < 1 && !now.caretLineMoved) return;
-    const { textarea } = this._editor as OpenEditor;
-    // Why: The view is read again with the new height, in the layout the caret's line is read in: when an editor made short to be measured grows again, Chromium's scroll anchoring can move the view by that height.
-    const at = this.scrollMemento.readScrollTop();
-    const moved = at - before;
-    const isCaretInView = Math.abs(moved) < 1 && !(now.caretLineMoved && this._isPartlyOutOfView(textarea));
-    if (isCaretInView) return;
-    const lineTop = BlockCaretMap.caretLineTopIn(textarea, textarea.selectionEnd, CONFIG.edit.caretLineMaxChars);
-    if (lineTop === null) {
-      // Why: When the caret's line cannot be measured, only a view pulled back to the end is put back (ESF-1, ESF-8) and another move is the browser's.
-      if (now.pulled) this.scrollMemento.restore(before);
-      return;
-    }
-    const style = getComputedStyle(textarea);
-    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * NORMAL_LINE_HEIGHT;
-    const top = textarea.getBoundingClientRect().top + lineTop + moved;
-    const shownTop = this.scrollMemento.shownTopEdge();
-    const shownBottom = this.scrollMemento.shownBottomEdge();
-    let target = before;
-    if (top < shownTop) target += top - shownTop;
-    else if (top + lineHeight > shownBottom) target += Math.min(top + lineHeight - shownBottom, top - shownTop);
-    if (Math.abs(target - at) >= 1) this.scrollMemento.restore(target);
   }
 
   /**
@@ -2124,50 +2019,8 @@ export default class BlockEditController {
   _handleCompositionEnd() {
     this._setComposing(false);
     if (!this._editor) return;
-    this._editor.fitted = null;
-    this._fitKeepingView();
+    this._editor.height.refit();
     this._scheduleSpellCheck(CONFIG.spell.squigglePauseMs);
   }
 
-  /**
-   * Spec: INV-40.
-   * Why: An input that only added text (or one during an IME composition, or no change) cannot make the editor shorter while its width stays, so its own scrollHeight shows how much it grew and it is not made short to be measured; made short, WebKit can move the view to the start of the block (the iPad, beta2).
-   * Why: When the editor opens, after an input that took text away (a deletion, a replacement, an undo), and when the editor got wider (fewer lines wrap), the height is set to auto, because a shorter text can only be measured so; _keepViewAcrossInput puts back a view the browser moves then.
-   * @purity non-pure
-   * @param before - the view's position before the input:
-   *   the view is then read too
-   * @returns the view's position,
-   *   whether it was pulled back to its end from before (both read in the layout
-   *   of the measure, before the new height) and whether the input can have put
-   *   the caret on another line, or null when not asked
-   */
-  _fitHeight(before: number | null = null): { at: number; pulled: boolean; caretLineMoved: boolean } | null {
-    const editor = this._editor as OpenEditor;
-    const { textarea } = editor;
-    const oldHeight = textarea.style.height;
-    const text = textarea.value;
-    const prev = editor.fitted;
-    const grew = prev !== null && (text === prev || this._isComposing || isOnlyInsertion(prev, text, textarea.selectionEnd));
-    editor.fitted = text;
-    // Why: style.css sets box-sizing: border-box, so the height includes the borders.
-    const measure = () => textarea.scrollHeight + textarea.offsetHeight - textarea.clientHeight;
-    let height = grew ? measure() : null;
-    // Why: The width is read in the layout that measure() just made, and an editor whose width changed is measured short.
-    if (height !== null && textarea.clientWidth !== editor.fittedWidth) height = null;
-    const shortened = height === null;
-    if (height === null) {
-      textarea.style.height = "auto";
-      height = measure();
-    }
-    editor.fittedWidth = textarea.clientWidth;
-    let view = null;
-    if (before !== null) {
-      const at = this.scrollMemento.readScrollTop();
-      // Why: An Enter where a line wraps and a deletion can move the caret a line with the height unchanged; a typed letter has none of the three, so it is not measured (G10).
-      const caretLineMoved = `${height}px` !== oldHeight || shortened || text[textarea.selectionEnd - 1] === "\n";
-      view = { at, pulled: at < before && this.scrollMemento.isPulledBackFrom(before), caretLineMoved };
-    }
-    textarea.style.height = `${height}px`;
-    return view;
-  }
 }

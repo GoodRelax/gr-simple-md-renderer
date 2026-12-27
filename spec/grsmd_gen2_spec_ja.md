@@ -454,6 +454,7 @@ gr-simple-md-renderer/
 │   │       ├── SaveTrace.ts
 │   │       ├── BlockEditController.ts
 │   │       ├── OpenedBlock.ts
+│   │       ├── BlockTextareaHeight.ts
 │   │       ├── BlockCaretMap.ts
 │   │       ├── BlockGapInsert.ts
 │   │       ├── BlockRangeSelection.ts
@@ -1298,6 +1299,7 @@ graph TB
             DRAWPORTS["renderingPorts.ts<br/>(Ports for drawing, scroll, libraries, the view)"]:::usecase
             BLOCKPORTS["blockEditPorts.ts<br/>(What the events of the block editor point at)"]:::usecase
             BLOCKTABLE["blockEditTransitions.ts<br/>(State table 11-c)"]:::usecase
+            BLOCKHEIGHT["BlockTextareaHeight<br/>(Height of the block editor, INV-40)"]:::framework
             TAPEVENT["matchTapToEditEvent.ts<br/>(Which event a press stands for)"]:::usecase
             OPENEDBLOCK["OpenedBlock<br/>(What a block was when it opened)"]:::entity
             MAIN["main.ts<br/>(Wires the parts, outside the layers)"]
@@ -1451,6 +1453,8 @@ graph TB
     BLOCKEDIT -->|"looks up each event in"| BLOCKTABLE
     BLOCKEDIT -->|"turns a press into an event with"| TAPEVENT
     BLOCKEDIT -->|"asks what is committed"| OPENEDBLOCK
+    BLOCKEDIT -->|"fits the height of the text box with"| BLOCKHEIGHT
+    BLOCKHEIGHT -->|"reads and puts back the view with"| SMGR
     OPENEDBLOCK -->|"tidies the text with"| TEXTOPS
     BLOCKEDIT -->|"format edits"| TEXTOPS
     OPENEDBLOCK -->|"aligns tables (INV-61) with"| TABLE
@@ -2904,6 +2908,14 @@ classDiagram
         +isHugeBlock() boolean
     }
 
+    class BlockTextareaHeight {
+        +fit() void
+        +fitKeepingView(isCaretPlaced) void
+        +refit() void
+        +noteScrolls() void
+        +stop() void
+    }
+
     class OpenedBlock {
         +blockId : number
         +blockType : string
@@ -3208,6 +3220,9 @@ classDiagram
     BlockEditController --> SwitchViewKind : starts an empty document
     BlockEditController ..> MarkdownTextOps : uses
     BlockEditController --> OpenedBlock : makes one at each opening
+    BlockEditController --> BlockTextareaHeight : makes one at each opening
+    BlockTextareaHeight --> ScrollMemento : reads and puts back the view
+    BlockTextareaHeight ..> BlockCaretMap : measures the caret's line
     OpenedBlock ..> MarkdownTextOps : tidies the text
     BlockEditController --> InvisibleCharOverlay : marks layer
     UIController ..|> DrawingSideListener : implements
@@ -3314,6 +3329,7 @@ classDiagram
     style LocalFileAccess fill:#90EE90,stroke:#333,color:#000
     style BlockEditController fill:#87CEEB,stroke:#333,color:#000
     style OpenedBlock fill:#FF8C00,stroke:#333,color:#000
+    style BlockTextareaHeight fill:#87CEEB,stroke:#333,color:#000
     style TableCellEditor fill:#87CEEB,stroke:#333,color:#000
     style ClipboardLink fill:#90EE90,stroke:#333,color:#000
     style EditPalette fill:#87CEEB,stroke:#333,color:#000
@@ -3552,6 +3568,7 @@ classDiagram
 | `BlockCaretMap` | Adapter | 描画した字と原文の位置を対応付ける | `textOf`・`caretAt`・`textPlaceAtPoint`・`lineTopOfPlace`・`placeOfLine`・`anchorMovedToCaretLine`・`caretTextLineTopIn`・`caretLineTopIn` | INV-84 |
 | `BlockClipboard` | Framework | ブロックの原文とリンクを、クリップボードとやり取りする | `listen`・`writeNow`・`writeAsync`・`pasteLink`・`endWait` | INV-69, INV-74 |
 | `OpenedBlock` | Entity | 開いたブロックの、開いた時の素性を持ち、打った文字から確定する文字を答える | `isChangedBy`・`textToCommit`・`textForInsertPlan`・`OpenedBlockFacts` | INV-21, INV-31, INV-49, INV-73 |
+| `BlockTextareaHeight` | Framework | 入力欄の高さを文字に合わせ、見ている所を動かさない | `fit`・`fitKeepingView`・`refit`・`noteScrolls`・`stop` | INV-40 |
 | `BlockEditController` | Framework | ブロックの編集の開始と確定を決める | `doubleClickTarget`・`isEditorElement`・`isCellElement`・`readSelectedBlockRange`・`isEditing`・`cellState`・`isEditingTable`・`getLastOpenedBlockId`・`hasUncommittedChange`・`openText`・`getSelectionRange`・`canFormatSelection`・`linkPasteTarget`・`canPasteLink`・`canRemoveLink`・`canInsertInlineMath`・`isHugeBlock`・`dispatch`・`take`・`takeOneKey`・`focusOpenEdit`・`formatSelection`・`pasteLink`・`removeLink`・`insertInlineMath`・`applyTextEdit`・`refreshSpelling`・`renderWaitStateMachine` | SC-22 |
 | `BlockGapInsert` | Framework | すき間の線を出し、挿入を頼む | `isLineNode`・`gapAt`・`shownGap`・`enable`・`disable`・`show`・`hide`・`BlockGapHost`・`GapShown` | INV-73 |
 | `BlockRangeSelection` | Framework | ブロックの範囲を選ばせる | `readRange`・`hasRange`・`isBarNode`・`enable`・`disable`・`update`・`reset`・`clearSelection`・`showCopied`・`BlockRangeHost` | INV-74 |
@@ -3711,7 +3728,7 @@ classDiagram
 | `boot.ts` | Framework | 中核より前に、ドロップ・ペースト・ライブラリの到着を受ける | `installBoot`・`GrsmdBoot` | INV-81, INV-104 |
 | `bootScript.ts` | Framework | 受け口をビルドする時の入口になる | 無い | INV-81 |
 | `earlyInput.ts` | Framework | ドロップとペーストの決まりを持つ | `FILE_SYSTEM_HANDLE_SUPPORTED`・`LAUNCH_BLOCK_ID`・`isOtherField`・`isTextDragOverField`・`isLaunchBlock`・`readLaunchBlock`・`readGrsmdUrl`・`requestDroppedHandle` | INV-81, INV-104 |
-| `editorTextStyle.ts` | Framework | 編集欄がブロックから写す CSS の属性の名前を持つ | `EDITOR_TEXT_PROPS`・`EDITOR_PADDING_PROPS` | INV-70, INV-83 |
+| `editorTextStyle.ts` | Framework | 編集欄がブロックから写す見た目を読む | `EDITOR_TEXT_PROPS`・`EDITOR_PADDING_PROPS`・`matchedTextStyle` | INV-70, INV-83 |
 | `fileOpenChecks.ts` | Entity | 開くファイルを確かめ、断る | `checkFileToReload`・`checkTextToOpen`・`classifyDroppedFile`・`isMarkdownFileName`・`checkFileToOpen` | INV-11, INV-18 |
 | `unencodableText.ts` | Entity | 文字コードで書けない行を知らせる文を作る | `listedLines`・`unencodableMessage` | INV-44, INV-90 |
 | `editSteps.ts` | Entity | コードの編集欄の処理を 1 つずつ動かし、例外を記録して先へ進める | `runEditStep` | INV-137 |
@@ -10170,7 +10187,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | 最小構成 (イベントの列) | 列を置かず、遷移の処理がほかの部品の遷移を直接に動かす | 不採用 (指摘の台帳の RVF-68)。1 つの遷移が終わる前に次の遷移が始まり、途中の例外で部品どうしの状態がずれる (RVF-92 の型)。増えた要素と増やした理由: 1 本の列 `EventTurn` と、部品の表を引く `EventDispatcher` (遷移を 1 つずつ終わらせる。3.3) |
 | 最小構成 (入力の行き先) | 押した時に、UIController がほかの部品の状態を読んで、行き先を選ぶ | 不採用。状態を読む所が 40 以上あり、部品の表と条件の 2 か所が同じ事を決める。増えた要素とその理由: 入力ごとの順の表 `INPUT_ROUTES` (`inputRoutes.ts`) と、部品の `take` (受け取るかどうかを、部品の表だけが決める。5.11) |
 | 最小構成 (UIController の分割) | UIController を、保存・上部入力欄・クリップボードの 3 つにだけ分ける | 不採用 (指摘の台帳の RVF-36)。画面の飾り・文書の入れ替え・パレットのボタンの決まりが残り、責務が 1 つにならない。部品どうしは互いを import せず、要る関数だけを UIController がコンストラクタで渡す |
-| 最小構成 (ブロックの編集の分割) | `BlockEditController` 1 つを使い続ける。または、層ごとに 1 つの部品にする | 不採用 (指摘の台帳の RVF-233、オーナーの裁定 JGQA 問 SW1 = b)。1 つのままでは、状態遷移・確定・書式・押下・入力欄の見た目が 1 つの部品に残る。層ごとに 1 つでは、Use Case の部品が 5 つの仕事を持つ。増えた要素と増やした理由: 出来事が指す物の型 `blockEditPorts.ts` (Use Case が、画面の部品を import せずに出来事を受ける)、状態遷移表 11-c の `blockEditTransitions.ts` (表は画面が無くても要る決まりなので、画面の部品の外に置く)、`OpenedBlock` (打った文字から確定する文字を決める。INV-21・INV-49 を、画面なしで試せる)、`matchTapToEditEvent.ts` (押した物の意味が 1 か所に在る。INV-29・INV-30・INV-57・INV-74) |
+| 最小構成 (ブロックの編集の分割) | `BlockEditController` 1 つを使い続ける。または、層ごとに 1 つの部品にする | 不採用 (指摘の台帳の RVF-233、オーナーの裁定 JGQA 問 SW1 = b)。1 つのままでは、状態遷移・確定・書式・押下・入力欄の見た目が 1 つの部品に残る。層ごとに 1 つでは、Use Case の部品が 5 つの仕事を持つ。増えた要素と増やした理由: 出来事が指す物の型 `blockEditPorts.ts` (Use Case が、画面の部品を import せずに出来事を受ける)、状態遷移表 11-c の `blockEditTransitions.ts` (表は画面が無くても要る決まりなので、画面の部品の外に置く)、`OpenedBlock` (打った文字から確定する文字を決める。INV-21・INV-49 を、画面なしで試せる)、`matchTapToEditEvent.ts` (押した物の意味が 1 か所に在る。INV-29・INV-30・INV-57・INV-74)、`BlockTextareaHeight` (高さと見ている所の計算は、確定や書式と別の理由で変わる。INV-40) |
 | 最小構成 (コードの文書) | 外側の層のクラス 1 つが、今の文書・編集モード・編集欄の字・表示・保存を持つ | 不採用 (指摘の台帳の RVF-235、オーナーの裁定 JGQA 問 SW1 = b)。画面が無くても要る決まりが、外側の層に残る。1 つのコミットごとに部品を分け、増えた要素と理由を、この行に足す。増えた要素とその理由: 編集モードの表 `codeEditTransitions.ts` (表 11-h を、画面の部品から離す。`viewKindTransitions.ts` と同じ形)、口の型 `codeEditPorts.ts` (編集欄と、文書を進める部品が、型のために互いを import しない)、今の文書を持つ `CurrentCodeDocument` (「未保存」「同じ文書」「ファイルの基準」を決める決まりは、画面が無くても要るので、Entity に置く。文書だけで答えられる問い (文字コード・文書が在るか) と、ファイルの名だけで答えられる問い (言語・JSON か) は、公開面に置かない)、編集欄の字を文書へ入れる `EditCodeText` (途中の故障で字を守る決まり INV-137 が、編集モードを進める部品に混ざらない。保存と折りたたみも、この部品に字を聞く)、色の無い理由を知らせる `TellColoringDisabled` (「文書ごとに 1 度」の覚えを、知らせる 2 か所が共に使う)、部品を作ってつなぐ `codeEditWiring.ts` (Framework は Use Case を作らない。AT-ARC-07)、見せる文字を決める `ShowCodeText` (畳んだ文字を、文書にも保存にも渡さない。INV-92 (2))、折りたたみを進める `FoldOrUnfoldJson` (編集欄と表示の 2 つの道を 1 か所で選ぶ)、文書を作る `ReadCodeFile` (読み方と、読み直しがまだ使えるかを、画面と保存から離す。保存中かは、`RunOneSave` の知らせで覚え、外から状態を聞かない)、保存を進める `SaveCodeDocument` (保存の順と問いは、画面が無くても要る。`SaveMarkdownDocument` と同じ形)、編集モードを進める `SwitchCodeEditMode` (「編集を始めてよいか」「落ちた時にどこへ戻るか」は、画面の形によらない)、知らせの文を選ぶ `codeEditNotices.ts` (Use Case は知らせの種類だけを言い、画面の文は外側の層が選ぶ) |
 | 最小構成 (検索の一致を見せる部品) | `DocumentFind` が、探す事・置き換える事と一緒に、枠・色・スクロールも持つ | 不採用 (指摘の台帳の RVF-247)。画面の見た目が変わる時と、検索の決まりが変わる時に、同じクラスを書き替える。増えた要素: `MatchHighlight` |
 | 最小構成 (描いた文字の範囲) | `SpellPanel` が、`DocumentFind` の関数を import し、行く先の高さの値を写して持つ | 不採用 (指摘の台帳の RVF-247)。隣の画面の部品に依存し、同じ値が 2 か所に在る。増えた要素: `domTextRanges.ts` |
@@ -10517,7 +10534,6 @@ should の形を選ぶ理由:
 | AT-ARC-09 | `cssFetch.ts` | `none` | CSS の値の形を読む |
 | AT-ARC-09 | `diagramFormulaMarks.ts` | `none` | mermaid に渡す図の文の中の印を扱う |
 | AT-ARC-09 | `diagramZoom.ts` | `none` | 図の拡大の CSS の値を作る |
-| AT-ARC-09 | `editorTextStyle.ts` | `none` | 編集欄がブロックから写す CSS の属性の名を持つ |
 | AT-ARC-09 | `floatingPlacement.ts` | `none` | 画面に浮く帯の位置を計算する |
 | AT-ARC-09 | `formulaLimits.ts` | `none` | KaTeX の命令に、KaTeX の書き方で上限を足す |
 | AT-ARC-09 | `formulaParts.ts` | `none` | KaTeX の節点の形を読む |

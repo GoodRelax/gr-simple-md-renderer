@@ -18,6 +18,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
   default: { setupModal: vi.fn(), show: vi.fn(), hide: vi.fn() },
 }));
 
+import BlockTextareaHeight from "../js/classes/BlockTextareaHeight.ts";
 import { showToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
@@ -160,11 +161,10 @@ async function saveOnceMore() {
   return access.writes.map((write) => String(write.text).includes(TYPED));
 }
 
-const breakBlocks = (method: string) => () => void vi.spyOn(app.ui.blockEdit as unknown as Record<string, () => void>, method).mockImplementation(fail);
 
 describe("AT-BSM-47 a mistake while the user types or a cell opens leaves the mark and the cell right (INV-50, INV-134)", () => {
   it.each([
-    ["a block", "the view cannot be fitted", async () => (await openForEditing(), tap(paragraph("Hello"))), () => typeInBlock(TYPED), breakBlocks("_fitKeepingView")],
+    ["a block", "the view cannot be fitted", async () => (await openForEditing(), tap(paragraph("Hello"))), () => typeInBlock(TYPED), () => void vi.spyOn(BlockTextareaHeight.prototype, "fitKeepingView").mockImplementation(fail)],
     ["a cell", "its hidden characters cannot be looked for", async () => (await openForEditing(TABLE), tap(app.preview.querySelector("td") as HTMLElement)), () => typeInCell(TYPED), breakCells("_hasStaleMarks")],
   ] as [string, string, () => Promise<unknown>, () => void, () => void][])("AT-BSM-47a (INV-50, INV-21) should show the unsaved mark for the text typed in %s when %s", async (_kind, _name, open, type, breakIt) => {
     await open();

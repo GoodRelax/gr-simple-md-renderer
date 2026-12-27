@@ -102,6 +102,7 @@ const NEW_FILES = [
   "classes/HoldMarkdownDocument.ts",
   "classes/RunOneSave.ts",
   "classes/BlockEditController.ts",
+  "classes/BlockTextareaHeight.ts",
   "classes/EditPalette.ts",
   "classes/MarkdownTable.ts",
   "classes/InlineRuns.ts",
@@ -724,8 +725,7 @@ describe("style.css for in-place editing", () => {
     expect(ruleBody(css, ".md-block-editor")).toMatch(stack);
     expect(css).not.toMatch(/@font-face/);
     // Why: A block editor takes a matched block's font from the rendered block (its computed style), so no font is named in the code (INV-83).
-    const bec = readFileSync(resolve(jsDir, "classes/BlockEditController.ts"), "utf8");
-    expect(bec).not.toMatch(/BIZ UDGothic|sans-serif|monospace["']/);
+    for (const file of ["classes/BlockEditController.ts", "editorTextStyle.ts"]) expect(readFileSync(resolve(jsDir, file), "utf8"), file).not.toMatch(/BIZ UDGothic|sans-serif|monospace["']/);
   });
 
   it("AT-STA-12 should use no url() in the editing rules, selectors and declarations both (CSP, no external fetch; review T-5)", () => {
