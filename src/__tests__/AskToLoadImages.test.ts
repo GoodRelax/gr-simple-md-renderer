@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import AskToLoadImages from "../js/classes/AskToLoadImages.ts";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
+import { listFiles } from "./helpers/listFiles.ts";
 
 const PLACEHOLDER = {};
 
@@ -48,5 +52,11 @@ describe("AT-EIG-11 AskToLoadImages without a page (INV-19, INV-43)", () => {
     expect(images.isAllowed()).toBe(true);
     images.noteDocumentShown();
     expect(images.isAllowed()).toBe(false);
+  });
+
+  it("(e) should be ended by the parts that change the document only, so that an edit, an Undo and a Reload keep the consent", () => {
+    const files = listFiles(resolve(dirname(fileURLToPath(import.meta.url)), "../js"), /\.ts$/);
+    const callers = files.flatMap((file) => [...readFileSync(file, "utf8").matchAll(/\.(endConsent(?:IfOtherText)?)\(/g)].map(([, method]) => `${basename(file)} ${method}`));
+    expect(callers.sort()).toEqual(["AskToLoadImages.ts endConsent", "DocumentOpening.ts endConsent", "SwitchViewKind.ts endConsent", "TopEditor.ts endConsentIfOtherText"]);
   });
 });

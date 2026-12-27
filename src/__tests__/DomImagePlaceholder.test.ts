@@ -8,6 +8,7 @@ import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import { CONFIG } from "../js/config.ts";
 import { srcsetCandidates } from "../js/srcset.ts";
+import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { imagesOf } from "./helpers/consentParts.ts";
 import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 
@@ -348,6 +349,21 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       await renderer.render(A);
       expect([liveImages().length, placeholders().length]).toEqual([1, 0]);
     });
+  });
+
+  it("AT-EIG-12 should tell that a document is shown only when a full drawing has its blocks on the page (INV-43 (5))", () => {
+    const lexer = (src: string) => renderer.lex(src);
+    const [a, b] = ["# a\n\nOne\n", "# b\n\nTwo\n"].map((body) => MarkdownBlockModel.fromBody(body, lexer));
+    const headings: (string | null | undefined)[] = [];
+    vi.spyOn(imagesOf(renderer), "noteDocumentShown").mockImplementation(() => void headings.push(preview.querySelector("h1")?.textContent));
+    renderer.renderBlocks(a);
+    renderer.renderBlocks(b);
+    expect(headings).toEqual(["a", "b"]);
+    const shown = renderer.keepShownBlocks();
+    renderer.replaceBlocks(b, a);
+    renderer.redrawBlocks(a);
+    renderer.putBackBlocks(shown);
+    expect(headings).toEqual(["a", "b"]);
   });
 
   describe("AT-EIG-04 crafted srcset values are held before consent (INV-19)", () => {

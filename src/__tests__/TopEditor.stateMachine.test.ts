@@ -545,6 +545,14 @@ describe("AT-TEM 11-l and 11-c together (INV-45)", () => {
       await settle();
       expect(shown(opened)).toEqual([1, 0]);
     });
+
+    it("(f) should compare no texts when [Dark] finds no new text, because two blank ones count as another document", async () => {
+      const opened = await openConsented();
+      const compare = vi.spyOn(opened.drawing.images, "endConsentIfOtherText");
+      opened.elements.renderDarkBtn.click();
+      await settle();
+      expect(compare).not.toHaveBeenCalled();
+    });
   });
 
   it("AT-TEM-07b should still handle the later events after an error in a waiting event, tell the host of the end once and throw the first error", async () => {

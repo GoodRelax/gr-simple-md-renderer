@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Marked } from "marked";
+import { partRows } from "../../tools/partSurfaces.mjs";
 
 /** Summary: The probe shall count the steps an operation runs while it is armed, and throw at the step under test from its call number on. */
 const probe = vi.hoisted(() => {
@@ -40,12 +43,15 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 import { showToast, showActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
+import AskToLoadImages from "../js/classes/AskToLoadImages.ts";
+import AskToSendDiagrams from "../js/classes/AskToSendDiagrams.ts";
 import BlockCaretMap from "../js/classes/BlockCaretMap.ts";
 import BlockClipboard from "../js/classes/BlockClipboard.ts";
 import BlockEditController from "../js/classes/BlockEditController.ts";
 import BlockGapInsert from "../js/classes/BlockGapInsert.ts";
 import BlockRangeSelection from "../js/classes/BlockRangeSelection.ts";
 import ChangeTheme from "../js/classes/ChangeTheme.ts";
+import CheckFileChange from "../js/classes/CheckFileChange.ts";
 import ClipboardLink from "../js/classes/ClipboardLink.ts";
 import CodeDocument from "../js/classes/CodeDocument.ts";
 import CodeEditController from "../js/classes/CodeEditController.ts";
@@ -57,6 +63,7 @@ import HoldMarkdownDocument from "../js/classes/HoldMarkdownDocument.ts";
 import DocumentOpening from "../js/classes/DocumentOpening.ts";
 import DocumentSaving from "../js/classes/DocumentSaving.ts";
 import DocumentSession from "../js/classes/DocumentSession.ts";
+import DomImagePlaceholder from "../js/classes/DomImagePlaceholder.ts";
 import DrawDiagrams from "../js/classes/DrawDiagrams.ts";
 import EditMarkdownBody from "../js/classes/EditMarkdownBody.ts";
 import EditPalette from "../js/classes/EditPalette.ts";
@@ -102,8 +109,8 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 
 /** Summary: The map shall hold each class whose methods are the steps of an operation. */
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
-  ApplicationState, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ChangeTheme, ClipboardLink, CodeDocument, CodeEditController,
-  CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DrawDiagrams, EditMarkdownBody, EditPalette, EventDispatcher,
+  ApplicationState, AskToLoadImages, AskToSendDiagrams, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ChangeTheme, CheckFileChange, ClipboardLink, CodeDocument, CodeEditController,
+  CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DomImagePlaceholder, DrawDiagrams, EditMarkdownBody, EditPalette, EventDispatcher,
   EventTurn, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands, RedrawWithLibraries,
   RenderDocument, RenderQueue, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, SwitchViewKind, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
   WriteDocumentFile,
@@ -857,6 +864,22 @@ const measuredRows = new Set(
     ? readFileSync(SURVEY_PATH, "utf8").split("\n").filter(Boolean).map((line) => nameOf(JSON.parse(line) as Row))
     : [],
 );
+
+describe("the steps where the survey throws", () => {
+  it("should hold each class of the use cases (3.2), so that a rule that moves into a new one is still measured", () => {
+    const spec = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../spec/grsmd_gen2_spec_ja.md"), "utf8").replaceAll("\r\n", "\n");
+    const useCases = partRows(spec).filter(({ path, layer }) => layer === "Use Case" && path.startsWith("classes/")).map(({ path }) => path.slice("classes/".length, -".ts".length));
+    expect(useCases.length).toBeGreaterThan(10);
+    expect(useCases.filter((name) => !(name in STEP_CLASSES))).toEqual([]);
+  });
+
+  it("should count the end of the consent for the images and the reload mark when a document is dropped (INV-43, INV-110)", async () => {
+    await measure(OPERATIONS.find(({ name }) => name === "document: drop over a typed block") as Operation, NO_STEP, 1);
+    const steps = [...probe.state.counts.keys()];
+    close();
+    expect(steps).toEqual(expect.arrayContaining(["AskToLoadImages.endConsent", "AskToLoadImages.noteDocumentShown", "DomImagePlaceholder.setReloadMark"]));
+  });
+});
 
 describe("a throw in the middle of an operation (INV-134, INV-21, INV-45, INV-50)", () => {
   it.each(OPERATIONS)("should do no harm that is not known: $name", async (operation) => {

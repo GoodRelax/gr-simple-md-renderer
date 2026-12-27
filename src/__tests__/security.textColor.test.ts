@@ -6,7 +6,7 @@ import { CONFIG } from "../js/config.ts";
 import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 
 // Spec: INV-66.
-// Why: The text color span goes through the same marked -> DOMPurify path; DOMPurify, DomImagePlaceholder and the CSP are not changed for it.
+// Why: The text color span goes through the same marked -> DOMPurify path; DOMPurify, attributeRemoval.ts and the CSP are not changed for it.
 
 function renderer() {
   const preview = document.createElement("div");
@@ -32,7 +32,7 @@ describe("AT-TC text color spans (INV-66)", () => {
     expect(span.textContent).toBe("b");
   });
 
-  it("AT-TC-02 should take the style from a span whose style loads a remote image (DomImagePlaceholder)", () => {
+  it("AT-TC-02 should take the style from a span whose style loads a remote image (removeFetchingAttributes)", () => {
     const { html } = renderer().blockHtml('a <span style="background:url(https://example.com/x.png)">b</span>', {});
     const span = parse(html).querySelector("span") as HTMLSpanElement;
     expect(span.getAttribute("style") ?? "").not.toMatch(/url\(/i);

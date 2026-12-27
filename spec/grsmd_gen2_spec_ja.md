@@ -4823,7 +4823,7 @@ sequenceDiagram
     RenderDocument->>ScrollMemento : save(), watchUserMoves(), captureBlockPlace() (INV-120)
     RenderDocument->>MermaidRenderer : diagramHeights()
     RenderDocument->>MarkdownRenderer : renderBlocks(model)
-    MarkdownRenderer->>DOM : div.md-block per block, innerHTML = sanitize(html) (private DOMPurify, DomImagePlaceholder)
+    MarkdownRenderer->>DOM : div.md-block per block, innerHTML = sanitize(html) (private DOMPurify, removeFetchingAttributes)
     MarkdownRenderer->>DOM : CodeColorizerPort.colorBlock() for code blocks (when highlight.js has run)
     RenderDocument->>ScrollMemento : holdPlace(place): from here on the view is put back in each frame where a block changes its height
     RenderDocument->>DrawDiagrams : requestMissingLibraries("full") (once more after the diagrams)

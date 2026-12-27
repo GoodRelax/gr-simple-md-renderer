@@ -33,7 +33,7 @@ export type DrawingSide = {
   viewKind: SwitchViewKind;
   redrawing: RedrawWithLibraries;
   codeView: Pick<CodeDrawingPort, "showText" | "takeSavedFile" | "currentMeta">;
-  images: AskToLoadImages;
+  images: Pick<AskToLoadImages, "endConsent" | "endConsentIfOtherText">;
 };
 
 /** Summary: The type shall hold who is told what happens to the document and its drawing. */
@@ -55,7 +55,7 @@ export function createDrawingSide(
   view: ViewPort,
   sourceFileRenderer: CodeDrawingPort,
   turn: Pick<EventTurn, "transit" | "take">,
-  { images, placeholders }: { images: AskToLoadImages; placeholders: ImageReloadMarkPort },
+  { images, placeholders }: { images: DrawingSide["images"]; placeholders: ImageReloadMarkPort },
   libraries: LibraryPort | null = null,
 ): DrawingSide {
   const theme = new ChangeTheme(state, view);
