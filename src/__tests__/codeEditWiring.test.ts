@@ -1466,6 +1466,18 @@ describe("The parts of the code document: a .md name is written in UTF-8 (INV-90
     expect([codeEdit.currentCodeDocument.fileName(), codeEdit.currentCodeDocument.currentText(), codeEdit.editCodeText.isUnsaved(), oneSave.isSaving()]).toEqual(["c.py", "c\n", false, false]);
   });
 
+  it.each(["save", "saveAs"] as const)("AT-CEC-98 (INV-90 (2), INV-21) should write nothing and leave the new document alone when another one is opened while the question about the encoding is there (%s)", async (press) => {
+    await sjisDoc(`${A}\n`);
+    const answer = deferred<"original">();
+    dialog.askSaveEncoding.mockReturnValue(answer.promise);
+    const saving = codeEdit.saveCodeDocument[press]();
+    await open(utf8("c\n"), { name: "c.py" });
+    answer.resolve("original");
+    await saving;
+    expect([dialog.askSaveEncoding.mock.calls.length, access.calls, access.writes, host.toast.mock.calls]).toEqual([1, [], [], []]);
+    expect([codeEdit.currentCodeDocument.fileName(), codeEdit.currentCodeDocument.currentText(), codeEdit.editCodeText.isUnsaved(), oneSave.isSaving()]).toEqual(["c.py", "c\n", false, false]);
+  });
+
   it("AT-CEC-37 (INV-90 (3)(6)) should keep the chosen encoding for another name, and ask before the dialog on a later Save as with characters it cannot write (NE-31)", async () => {
     const picked = fakeFileHandle({ name: "copy.txt" });
     access = fakeFileAccess({ picker: Promise.resolve(picked) });

@@ -38,8 +38,8 @@ const VERBS = wordList("AT-ARC-02");
 const WAYS_OF_WORK = wordList("AT-ARC-12 way");
 const NOT_NOUNS = wordList("AT-ARC-12 noun");
 
-// Why: Each work that ends an exception lowers the number; only a new ruling of the owner may raise it.
-const MOST_EXCEPTIONS = 92;
+// Why: Each work that ends an exception lowers the number, or as many new ones could come unseen; only a new ruling of the owner may raise it.
+const MOST_EXCEPTIONS = 88;
 
 const linesOf = (rule: string, allowed: readonly { rule: string; path: string; names: string[] }[]) => allowed.filter((row) => row.rule === rule).flatMap(({ path, names }) => names.map((name) => `${path}: ${name}`));
 const allowedBy = (rule: string) => [...linesOf(rule, EXCEPTIONS), ...linesOf(rule, KEPT)].sort();
@@ -235,7 +235,7 @@ describe("AT-ARC the names and the places of the parts (5.16.13)", () => {
   });
 
   it("AT-ARC-13 should keep the exceptions from growing, and allow for good and outside of the layers only what 5.16.13 says", () => {
-    expect(EXCEPTIONS.length).toBeLessThanOrEqual(MOST_EXCEPTIONS);
+    expect(EXCEPTIONS).toHaveLength(MOST_EXCEPTIONS);
     expect(EXCEPTIONS.filter(({ ruling, end }) => ruling !== "JGQA \u554f SW1" || end !== BEFORE_RELEASE)).toEqual([]);
     expect(KEPT.filter(({ rule }) => !["AT-ARC-05", "AT-ARC-06", "AT-ARC-07", "AT-ARC-09"].includes(rule))).toEqual([]);
     expect(ROWS.filter(({ path, layer }) => layer === OUTSIDE && path !== "main.ts" && !path.endsWith("Wiring.ts"))).toEqual([]);
