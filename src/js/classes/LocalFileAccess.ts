@@ -2,7 +2,7 @@ import { CONFIG } from "../config.ts";
 import { extensionOf, PICKER_EXTENSION } from "../fileNames.ts";
 import SaveTrace from "./SaveTrace.ts";
 import type { SaveTraceContext, SaveTraceEnv } from "./SaveTrace.ts";
-import type { FileAccessPort, SavePickerType } from "../savingPorts.ts";
+import type { FileAccessPort, SavedKind } from "../savingPorts.ts";
 import { fileTypeOf, silentTrace } from "../saveTraceText.ts";
 import type { SaveTraceLike } from "../saveTraceText.ts";
 
@@ -15,13 +15,18 @@ const DOWNLOAD_URL_LIFETIME_MS = 60000;
 // Why: The browser answers at once, and a save that waits longer than this for the answer would only look stuck.
 const SAME_FILE_LIMIT_MS = 2000;
 
+/** Summary: The type shall be one file type of the save dialog. */
+type SavePickerType = { description?: string; accept: Record<string, string[]> };
+
 /**
  * Spec: INV-90.
- * Summary: The function shall return the file types that the save dialog offers for a name.
- * Why: The save dialog keeps the extension of its file type on the name, so the type is the file's own extension, and "all files" stays offered so that the user can change it.
+ * Summary: The function shall return the file types that the save dialog offers for a name: those of Markdown for a Markdown document, the file's own extension for a code document, and none for an extension that the dialog does not take.
+ * Why: The save dialog keeps the extension of its file type on the name, so the type of a code file is its own extension, and "all files" stays offered so that the user can change it.
+ * Why: The browser puts the type's own extension behind a name that has none of the type's, so both extensions of Markdown are in one type.
  * @purity semi-pure-immutable
  */
-export function pickerTypesOf(name: string): SavePickerType[] {
+export function pickerTypesOf(name: string, kind: SavedKind): SavePickerType[] {
+  if (kind === "markdown") return [{ description: CONFIG.messages.edit.saveFileType, accept: { "text/markdown": [".md", ".markdown"] } }];
   const extension = extensionOf(name);
   if (!PICKER_EXTENSION.test(extension)) return [];
   return [{ description: CONFIG.messages.codeEdit.fileType(extension.slice(1).toUpperCase()), accept: { "text/plain": [extension] } }];
@@ -151,18 +156,17 @@ export default class LocalFileAccess implements FileAccessPort {
    * Spec: INV-33, INV-79.
    * Summary: The method shall start the dialog in the folder of the last file noted in this tab (startIn), or, without one, where the browser last saved with this dialog's id (the browser remembers that by itself), and note the chosen file.
    * @purity non-pure
-   * @param types - the file types offered; default: Markdown.
-   *   An empty list offers all files only (a code file without an extension)
    * @param otherNames - more names to keep out of the log (INV-109 (4))
    * @returns the chosen FileSystemFileHandle
    */
   startSavePicker(
     suggestedName: string,
-    types: SavePickerType[] = [{ description: CONFIG.messages.edit.saveFileType, accept: { "text/markdown": [".md", ".markdown"] } }], // Why: The browser puts the type's own extension behind a name that has none of the type's.
+    kind: SavedKind = "markdown",
     otherNames: string[] = [],
   ): Promise<FileSystemFileHandle> {
     let trace: SaveTraceLike | null = null;
     try {
+      const types = pickerTypesOf(suggestedName, kind);
       const options: { id: string; suggestedName: string; types?: SavePickerType[]; startIn?: FileSystemFileHandle } = { id: CONFIG.edit.savePickerId, suggestedName };
       if (types.length > 0) options.types = types;
       if (this._lastFile) options.startIn = this._lastFile;

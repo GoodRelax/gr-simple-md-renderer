@@ -843,7 +843,7 @@ describe("The parts of the code document: Save (INV-90)", () => {
   });
 
   it("AT-CEC-45 INV-90 (4): should take as the save dialog's file type 1 to 15 letters, digits or +, and none for a name starting with its only dot", async () => {
-    const types = (name: string) => pickerTypesOf(name).map((t) => t.accept["text/plain"][0]);
+    const types = (name: string) => pickerTypesOf(name, "code").map((t) => t.accept["text/plain"][0]);
     expect(types("a.c++")).toEqual([".c++"]);
     expect(types("a." + "x".repeat(15))).toEqual(["." + "x".repeat(15)]);
     expect(types("a." + "x".repeat(16))).toEqual([]);

@@ -602,3 +602,5 @@
 **改訂:** 2026-12-27 — **上書きの前に尋ねる部品 `ConfirmOverwrite` (Use Case。新) を、`CheckFileChange` から分けた (1.4・3.1・3.2・5.14.7・5.16.1・5.19 の改め、台帳の RVF-236)。** 尋ねる時、尋ね直す時、待ちの数は変えない。`CheckFileChange` は、ファイルが変わったかを答えるだけになった。画面の動きは変えない。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-27 — **ファイルの参照の型 `FileReference` を、新しい `fileReference.ts` (Entity。型だけ) に置き、内側の層と画面の部品が、ブラウザの型 `FileSystemFileHandle` の代わりに使うようにした (1.4・3.2・5.16.1・5.16.7・5.16.13 の改め、台帳の RVF-236)。** 参照の中を見るのは、`LocalFileAccess` と、コードビューを描く `SourceFileRenderer` だけである。保存のダイアログの答えの型は、まだ替えない。5.16.13 の期限つきの例外から、AT-ARC-08 の `SaveMarkdownDocument` の行と、4 つの行の `FileSystemFileHandle` を消した。型のほかの字は同じなので、画面の動きは変わらない。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-27 — **保存のダイアログに出すファイルの種類の形を、`LocalFileAccess.ts` の `pickerTypesOf(name, kind)` の 1 か所にした (3.2・5.16.7・5.19 の改め、台帳の RVF-236)。** 保存を進める部品は、文書の種類 (`"markdown"` か `"code"`) だけを渡す。ポート `PickerTypesPort` と、保存のポートの型 `SavePickerType` を消した。ダイアログに出す種類は変わらない。依存の追加はない (付録A 不変)。

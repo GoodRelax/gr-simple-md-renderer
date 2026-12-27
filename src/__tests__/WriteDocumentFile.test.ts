@@ -12,7 +12,7 @@ import type { FakeFileAccessOptions } from "./helpers/fakeFs.ts";
 
 const M = CONFIG.messages.edit;
 const utf8 = (text: string) => new TextEncoder().encode(text);
-const OFFERED = { fileName: "a.txt", types: [], otherNames: ["b.txt"] };
+const OFFERED = { fileName: "a.txt", kind: "code" as const, otherNames: ["b.txt"] };
 
 function setup(opts: FakeFileAccessOptions = {}) {
   const access = fakeFileAccess(opts);
@@ -38,7 +38,7 @@ describe("WriteDocumentFile: the way to the file (INV-33)", () => {
     expect(writeDocumentFile.startAccess(own, true, OFFERED).way).toBe("pickedFile");
     expect(writeDocumentFile.startAccess(null, false, OFFERED).way).toBe("pickedFile");
     expect(access.calls).toEqual(["startPermissionRequest", "startSavePicker:a.txt", "startSavePicker:a.txt"]);
-    expect(startSavePicker.mock.calls).toEqual([["a.txt", [], ["b.txt"]], ["a.txt", [], ["b.txt"]]]); // Why: Without the other names the save log would show the document's name (INV-109 (4)).
+    expect(startSavePicker.mock.calls).toEqual([["a.txt", "code", ["b.txt"]], ["a.txt", "code", ["b.txt"]]]); // Why: Without the other names the save log would show the document's name (INV-109 (4)).
     const download = setup({ canWrite: false });
     expect(download.writeDocumentFile.startAccess(own, false, OFFERED)).toEqual({ way: "download" });
     expect(download.access.calls).toEqual([]);

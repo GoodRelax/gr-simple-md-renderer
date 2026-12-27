@@ -1,8 +1,9 @@
 // Why: Every call goes into a shared `calls` array, so that a test can check the order.
 
 import type { LoadedMarkdown } from "../../js/classes/DocumentSession.ts";
+import { pickerTypesOf } from "../../js/classes/LocalFileAccess.ts";
 import type LocalFileAccess from "../../js/classes/LocalFileAccess.ts";
-import type { SavePickerType } from "../../js/savingPorts.ts";
+import type { SavedKind } from "../../js/savingPorts.ts";
 
 /** Summary: The type shall be a fake handle with the file's content on the fake disk and what was written. */
 export type FakeFileHandle = FileSystemFileHandle & {
@@ -16,7 +17,7 @@ export type FakeFileAccess = LocalFileAccess & {
   downloads: { name: string; text: string | Uint8Array }[];
   writes: { handle: FileSystemFileHandle; text: string | Uint8Array }[];
   noted: (FileSystemFileHandle | null)[];
-  pickerTypes: (SavePickerType[] | undefined)[];
+  pickerTypes: ReturnType<typeof pickerTypesOf>[];
   downloadTypes: (string | undefined)[];
 };
 
@@ -124,11 +125,11 @@ export function fakeFileAccess(opts: FakeFileAccessOptions = {}): FakeFileAccess
     async isSameFile(one: FakeFileHandle, other: FakeFileHandle) {
       return one === other || (one.state !== undefined && one.state === other.state);
     },
-    pickerTypes: [] as FakeFileAccess["pickerTypes"], // Why: undefined stands for the Markdown default.
+    pickerTypes: [] as FakeFileAccess["pickerTypes"],
     downloadTypes: [] as FakeFileAccess["downloadTypes"],
-    startSavePicker(this: FakeFileAccess, name: string, types?: SavePickerType[]) {
+    startSavePicker(this: FakeFileAccess, name: string, kind: SavedKind = "markdown") {
       calls.push(`startSavePicker:${name}`);
-      this.pickerTypes.push(types);
+      this.pickerTypes.push(pickerTypesOf(name, kind));
       return opts.picker ?? Promise.resolve(fakeFileHandle({ name: "picked.md", calls }));
     },
     async readLastModified(_handle: FileSystemFileHandle) {

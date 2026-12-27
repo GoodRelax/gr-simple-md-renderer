@@ -175,7 +175,7 @@ export default class SaveMarkdownDocument {
 
   /** @purity non-pure */
   _startAccess(event: SaveStart, { saveTarget, fileName }: MarkdownSource): SaveAccess {
-    return this._writeDocumentFile.startAccess(saveTarget?.fileHandle ?? null, event === "saveAsRequested", { fileName });
+    return this._writeDocumentFile.startAccess(saveTarget?.fileHandle ?? null, event === "saveAsRequested", { fileName, kind: "markdown" });
   }
 
   /**

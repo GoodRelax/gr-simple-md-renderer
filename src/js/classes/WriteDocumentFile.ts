@@ -70,7 +70,7 @@ export default class WriteDocumentFile {
   startAccess(ownFile: FileReference | null, isSaveAs: boolean, offered: OfferedFile): SaveAccess {
     if (!this._fileAccess.canWriteInPlace()) return { way: "download" };
     if (!isSaveAs && ownFile) return { way: "ownFile", fileHandle: ownFile, permission: this._fileAccess.startPermissionRequest(ownFile) };
-    return { way: "pickedFile", picked: this._fileAccess.startSavePicker(offered.fileName, offered.types, offered.otherNames) };
+    return { way: "pickedFile", picked: this._fileAccess.startSavePicker(offered.fileName, offered.kind, offered.otherNames) };
   }
 
   /**

@@ -26,8 +26,8 @@ export interface SaveOutcomePort {
   offerDownload(offer: DownloadOffer): void;
 }
 
-/** Summary: The type shall be one file type of the save dialog. */
-export type SavePickerType = { description?: string; accept: Record<string, string[]> };
+/** Summary: The type shall be the kind of a document to save, which decides the file types that the save dialog offers. */
+export type SavedKind = "markdown" | "code";
 
 /**
  * Spec: 5.14.7.
@@ -40,7 +40,7 @@ export interface FileAccessPort {
   readFile(fileHandle: FileReference, check?: (file: File) => void): Promise<{ bytes: Uint8Array; lastModified: number }>;
   writeFile(fileHandle: FileReference, data: string | Uint8Array): Promise<number | null>;
   startPermissionRequest(fileHandle: FileReference): Promise<string>;
-  startSavePicker(suggestedName: string, types?: SavePickerType[], otherNames?: string[]): Promise<FileSystemFileHandle>;
+  startSavePicker(suggestedName: string, kind?: SavedKind, otherNames?: string[]): Promise<FileSystemFileHandle>;
   isSameFile(one: FileReference, other: FileReference): Promise<boolean>;
   startDownload(suggestedName: string, data: string | Uint8Array, mimeType?: string): void;
 }
@@ -50,8 +50,8 @@ export type SaveAccess = { way: "download" } | OwnFileAccess | PickedFileAccess;
 export type OwnFileAccess = { way: "ownFile"; fileHandle: FileReference; permission: Promise<string> };
 export type PickedFileAccess = { way: "pickedFile"; picked: Promise<FileSystemFileHandle> };
 
-/** Summary: The type shall hold what the save dialog offers (without types: Markdown), and other names to keep out of the log (INV-109 (4)). */
-export type OfferedFile = { fileName: string; types?: SavePickerType[]; otherNames?: string[] };
+/** Summary: The type shall hold the name and the kind that the save dialog offers, and other names to keep out of the log (INV-109 (4)). */
+export type OfferedFile = { fileName: string; kind: SavedKind; otherNames?: string[] };
 
 /** Summary: The type shall hold what goes into a file, and beside it what the caller wants back with the outcome. */
 export type FileContent = { data: string | Uint8Array };

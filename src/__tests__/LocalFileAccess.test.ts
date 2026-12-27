@@ -283,13 +283,12 @@ describe("writeFile clean-up and the lastModified read (spec 5.14.7)", () => {
 });
 
 describe("LocalFileAccess for code files (INV-90)", () => {
-  it("AT-FA-10 should offer in startSavePicker the types given (a code file's extension), none for an empty list, with the same dialog id", async () => {
+  it("AT-FA-10 should offer in startSavePicker the extension of a code file, and no type without an extension, with the same dialog id", async () => {
     const picker = vi.fn((opts) => Promise.resolve(fakeFileHandle({ name: opts.suggestedName })));
     const access = new LocalFileAccess({ showSaveFilePicker: picker });
-    const types = [{ description: "PY file", accept: { "text/plain": [".py"] } }];
-    await access.startSavePicker("a.py", types);
-    await access.startSavePicker("Makefile", []);
-    expect(picker.mock.calls[0][0]).toEqual({ id: CONFIG.edit.savePickerId, suggestedName: "a.py", types });
+    await access.startSavePicker("a.py", "code");
+    await access.startSavePicker("Makefile", "code");
+    expect(picker.mock.calls[0][0]).toEqual({ id: CONFIG.edit.savePickerId, suggestedName: "a.py", types: [{ description: "PY file", accept: { "text/plain": [".py"] } }] });
     // Spec: INV-79.
     // Why: A picked file is noted, so the second dialog starts in its folder.
     expect(Object.keys(picker.mock.calls[1][0]).sort()).toEqual(["id", "startIn", "suggestedName"]);
@@ -353,7 +352,7 @@ describe("LocalFileAccess: the save log (INV-109)", () => {
     await expect(access.startSavePicker("notes.md")).rejects.toMatchObject({ name: "AbortError" });
     expect(env.lines).toEqual([`GRSMD save: picker fail AbortError "The user aborted a request." 412 ms id=yes startIn=no type=.md ${TAIL}`]);
     const throwing = new LocalFileAccess({ showSaveFilePicker: () => { throw domError("SecurityError", "Must be handling a user gesture"); } }, env.make);
-    await expect(throwing.startSavePicker("notes.md", [])).rejects.toMatchObject({ name: "SecurityError" });
+    await expect(throwing.startSavePicker("notes", "code")).rejects.toMatchObject({ name: "SecurityError" });
     expect(env.lines.at(-1)).toBe(`GRSMD save: picker fail SecurityError "Must be handling a user gesture" 0 ms id=yes startIn=no type=none ${TAIL}`);
   });
 
@@ -454,7 +453,7 @@ describe("LocalFileAccess: the save log never changes the save (INV-109 (5)(6), 
     const writeDocumentFile = new WriteDocumentFile(access, CONFIG.messages.edit, new ConfirmOverwrite(new CheckFileChange(access)));
     const fileName = CONFIG.edit.defaultFileName;
     const outcome = await writeDocumentFile.execute({
-      access: writeDocumentFile.startAccess(null, true, { fileName }),
+      access: writeDocumentFile.startAccess(null, true, { fileName, kind: "markdown" }),
       fileName,
       fileToRecognize: null,
       diskBase: { baselineBytes: null, baselineTime: null },
@@ -485,11 +484,11 @@ describe("LocalFileAccess: the save log never changes the save (INV-109 (5)(6), 
     const env = traceEnv();
     const picker = () => Promise.reject(domError("AbortError", "a.py and a.txt are open"));
     const access = new LocalFileAccess({ showSaveFilePicker: picker }, env.make);
-    await expect(access.startSavePicker("a.txt", [], ["a.py"])).rejects.toMatchObject({ name: "AbortError" });
+    await expect(access.startSavePicker("a.txt", "code", ["a.py"])).rejects.toMatchObject({ name: "AbortError" });
     expect(env.lines.at(-1)).toContain('picker fail AbortError "<name> and <name> are open"');
     let started;
     expect(() => {
-      started = access.startSavePicker("a.md", null as unknown as undefined);
+      started = access.startSavePicker("a.md", "markdown", null as unknown as string[]);
     }).not.toThrow();
     await expect(started).rejects.toBeInstanceOf(TypeError);
     expect(() => {

@@ -8,7 +8,7 @@ import type RunOneSave from "./RunOneSave.ts";
 import type WriteDocumentFile from "./WriteDocumentFile.ts";
 import type { RememberedEncoding } from "./CurrentCodeDocument.ts";
 import type { SaveEnd } from "./RunOneSave.ts";
-import type { CodeNoticePort, CodeSaveFollowUpPort, CodeTextPort, PickerTypesPort, SaveEncodingQuestionPort } from "../codeEditPorts.ts";
+import type { CodeNoticePort, CodeSaveFollowUpPort, CodeTextPort, SaveEncodingQuestionPort } from "../codeEditPorts.ts";
 import type { DiskBase, DiskTarget } from "../fileStamps.ts";
 import type { FileAccessPort, SaveConfirmPort, SavedCodeFile, SaveOutcomePort, UnwrittenOutcome, WrittenOutcome } from "../savingPorts.ts";
 import type { FileReference } from "../fileReference.ts";
@@ -26,7 +26,6 @@ type SaveCodeParts = {
   notices: CodeNoticePort;
   followUp: CodeSaveFollowUpPort;
   screen: Pick<CodeTextPort, "codeTextChanged">;
-  pickerTypes: PickerTypesPort;
   settings: { readonly downloadMimeType: string };
 };
 
@@ -193,7 +192,7 @@ export default class SaveCodeDocument {
     this._parts.oneSave.dispatch("editsCommitted");
     // Why: Nothing may wait from the last question to here, because the press or the button of the question opens the file (INV-33).
     const offeredName = currentCodeDocument.offeredName(source.name);
-    const access = writeDocumentFile.startAccess(source.ownFile, isSaveAs, { fileName: offeredName, types: this._parts.pickerTypes.typesOf(offeredName), otherNames: [source.name] });
+    const access = writeDocumentFile.startAccess(source.ownFile, isSaveAs, { fileName: offeredName, kind: "code", otherNames: [source.name] });
     const outcome = await writeDocumentFile.execute({
       access,
       fileName: source.name,

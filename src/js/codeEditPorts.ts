@@ -3,7 +3,7 @@
 // Why: The use cases of the code document and the editor on the screen share these types, so neither imports the other for a type.
 
 import type CodeEditHistory from "./classes/CodeEditHistory.ts";
-import type { SavedCodeFile, SavePickerType } from "./savingPorts.ts";
+import type { SavedCodeFile } from "./savingPorts.ts";
 import type { FileReference } from "./fileReference.ts";
 
 // Spec: INV-86 (2), INV-127 (4), INV-130.
@@ -85,11 +85,6 @@ export interface CodeSaveFollowUpPort {
   codeFileSaved(file: SavedCodeFile): void;
   codeLanguageChanged(isViewShown: boolean): void;
   reopenAsMarkdown(file: SavedCodeFile, fileHandle: FileReference, lastModified: number | null): Promise<void>;
-}
-
-/** Summary: The port shall give the file types that the save dialog offers for a name. */
-export interface PickerTypesPort {
-  typesOf(name: string): SavePickerType[];
 }
 
 /**

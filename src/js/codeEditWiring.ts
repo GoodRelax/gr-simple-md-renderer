@@ -14,7 +14,7 @@ import ShowCodeText from "./classes/ShowCodeText.ts";
 import SwitchCodeEditMode from "./classes/SwitchCodeEditMode.ts";
 import TellColoringDisabled from "./classes/TellColoringDisabled.ts";
 import WriteDocumentFile from "./classes/WriteDocumentFile.ts";
-import { createFile, pickerTypesOf } from "./classes/LocalFileAccess.ts";
+import { createFile } from "./classes/LocalFileAccess.ts";
 import { alertUnencodable, textOfNotice } from "./codeEditNotices.ts";
 import { listedLines } from "./unencodableText.ts";
 import type CodeEditor from "./classes/CodeEditor.ts";
@@ -100,7 +100,6 @@ export function createCodeEdit(fileAccess: LocalFileAccess, dialog: CodeFileDial
       reopenAsMarkdown: (file, fileHandle, lastModified) => host.reopenAsMarkdown(file, fileHandle, lastModified),
     },
     screen: host,
-    pickerTypes: { typesOf: pickerTypesOf },
     settings: CONFIG.codeEdit,
   });
   const switchCodeEditMode = new SwitchCodeEditMode({ turn: host.turn, editCodeText, showCodeText, screen: host });
