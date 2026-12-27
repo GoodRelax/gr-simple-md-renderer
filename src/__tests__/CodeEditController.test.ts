@@ -1335,6 +1335,54 @@ describe("CodeEditController: edit mode (INV-85, INV-88) and the JSON fold (INV-
     wallClock.mockRestore();
   });
 
+  it.each(["save", "saveAs"] as const)("AT-CEC-93 (INV-137 (3), INV-55 (6)) should take the text of the open editor into the document and write it on %s, when the document did not hear of a change", async (press) => {
+    access = fakeFileAccess({ picker: Promise.resolve(fakeFileHandle({ name: "b.py" })) });
+    withEditor();
+    await open(utf8("a\n"));
+    ctrl.toggleEdit();
+    textarea().value = "newer\n"; // Why: No input event, as after a key whose way into the document failed.
+    expect([ctrl.currentText(), ctrl.isDirty()]).toEqual(["a\n", true]);
+    await ctrl[press]();
+    expect(access.writes.map(({ text }) => bytesOf(text))).toEqual([bytesOf(utf8("newer\n"))]);
+    expect([ctrl.currentText(), ctrl.isDirty(), ctrl.isEditing(), textarea().value, ctrl.fileName()]).toEqual(["newer\n", false, true, "newer\n", press === "save" ? "a.py" : "b.py"]);
+  });
+
+  it("AT-CEC-94 (5.14.11, INV-55 (6)) should make a new editor with the text of the new document at the next edit, when the editor of the document before could not stop", async () => {
+    const createEditor = withEditor();
+    await open(utf8("a\n"));
+    ctrl.toggleEdit();
+    vi.spyOn(ctrl.editor as CodeEditor, "stop").mockImplementation(() => {
+      throw new RangeError("mistake in the program");
+    });
+    const next = await readCode(ctrl, file(utf8("other\n"), "b.py")) as CodeDocument;
+    expect(() => openCode(ctrl, next, null)).toThrow(RangeError);
+    expect([ctrl.isEditing(), ctrl.isDirty()]).toEqual([false, false]);
+    ctrl.toggleEdit();
+    expect([createEditor.mock.calls.length, ctrl.editor?.text(), ctrl.currentText()]).toEqual([2, "other\n", "other\n"]);
+    ctrl.toggleEdit();
+    expect(host.showCodeText.mock.lastCall).toEqual(["other\n", true]);
+    ctrl.toggleEdit();
+    expect(createEditor).toHaveBeenCalledTimes(2);
+  });
+
+  it("AT-CEC-95 (INV-85 (1), INV-86 (2)) should tell of a large file and of no colors once more for each document that takes the place of the one before, a Reload and another file alike", async () => {
+    withEditor();
+    const big = utf8("x".repeat(CONFIG.codeEdit.slowEditBytes));
+    const told = [[m.codeEdit.slowEdit], [colorsOff]];
+    const editTwice = () => [1, 2].forEach(() => (ctrl.toggleEdit(), ctrl.toggleEdit()));
+    await open(big);
+    editTwice();
+    expect(host.toast.mock.calls).toEqual(told);
+    const reload = ctrl.createReloadReader();
+    await readAgain(reload, file(big, "a.py"));
+    takeReloaded(ctrl, reload);
+    editTwice();
+    expect(host.toast.mock.calls).toEqual([...told, ...told]);
+    await open(big, { name: "b.py" });
+    editTwice();
+    expect(host.toast.mock.calls).toEqual([...told, ...told, ...told]);
+  });
+
   it("AT-CEC-34 should follow the file name for the language (EXT_TO_HLJS), and take plaintext for none", async () => {
     withEditor();
     expect(ctrl.language()).toBe("plaintext");
