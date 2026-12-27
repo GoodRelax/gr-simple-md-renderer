@@ -1,5 +1,5 @@
 // Spec: INV-81 (2), INV-81 (5), 5.17, 3.3, 11-g.
-// Summary: The loader shall run each on-demand library (mermaid, highlight.js, KaTeX, the PlantUML encoder) once, through a per-library state machine (libraryStateMachine) and a page state machine (pageStartupStateMachine) that the action checkSettled joins by sending librariesSettled.
+// Summary: The loader shall run each on-demand library (mermaid, highlight.js, KaTeX, the PlantUML encoder) once, through a per-library state machine (libraryStateMachine) and a page state machine (pageStartupStateMachine of pageStartupTransitions.ts) that the action checkSettled joins by sending librariesSettled.
 // Why: The data block of a library arrives by reference (boot.ts keeps it) and is never looked up by its id, because a document's element with the same id would stand in for it (INV-81 (5)).
 // Why: The block's text goes into a new <script> element, because the build's CSP allows its sha256 hash and has no unsafe-eval or unsafe-inline.
 // Why: A library the page already provides (the dev server imports them) is used as it is, so it is not run again.
@@ -10,6 +10,7 @@ import EventTurn from "./EventTurn.ts";
 import { DICTIONARY_NAMES, LIBRARY_NAMES, WORKER_LIBRARY_NAME } from "../libraryNames.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import { errorNameForLog } from "../textTransforms.ts";
+import { RECEIVING, SETTLED, pageStartupStateMachine } from "../pageStartupTransitions.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type { Library } from "../libraryNames.ts";
 import type { LibraryHost, LibraryPort, PlantUmlStepInput } from "../renderingPorts.ts";
@@ -73,38 +74,12 @@ export const libraryStateMachine = Object.freeze({
   parsingEnded: libraryTransitions(cell(FAILED, ["logNotArrived", "showFailure", "settleWaiters", "checkSettled"])),
 }) as TransitionTable;
 
-const RECEIVING = "receiving";
-const LOADING = "loading";
-const ANSWERING = "answering";
-const SETTLED = "settled";
-
-/** Spec: 11-g (2). */
-export const PAGE_STARTUP_STATES = Object.freeze([RECEIVING, LOADING, ANSWERING, SETTLED]) as string[];
-/** @purity pure */
-const pageStartupTransitions = (...cells: (TableEntry | null)[]): TransitionRow => row(PAGE_STARTUP_STATES, cells) as TransitionRow;
-const CORE_STARTED_ACTIONS = ["takeEarlyInput", "receiveEarlyInput", "requestIdleTurn"];
-
 /**
  * Spec: 11-g (2).
  * Why: The receiver (boot.ts) handles these before the core runs; they are in
  * the table to match the spec, and the core never gets them.
  */
 const RECEIVER_EVENTS = Object.freeze(new Set(["earlyInputArrived"]));
-
-/** Spec: 11-g (2). */
-export const pageStartupStateMachine = Object.freeze({
-  earlyInputArrived: pageStartupTransitions(cell(RECEIVING, ["keepLastInput"])), // Summary: The receiver shall do it (RECEIVER_EVENTS), before the core runs.
-  coreStarted: pageStartupTransitions(choice(cell(SETTLED, CORE_STARTED_ACTIONS, "areLibrariesSettled"), cell(LOADING, CORE_STARTED_ACTIONS))),
-  librariesSettled: pageStartupTransitions(null, cell(ANSWERING, ["runWaitingPlantUml"])),
-  plantUmlStepReached: pageStartupTransitions(
-    null,
-    cell(LOADING, ["holdPlantUml"]),
-    choice(cell(ANSWERING, ["holdPlantUml"], "isConsentStep"), cell(ANSWERING, ["runPlantUmlStep"])),
-    cell(SETTLED, ["runPlantUmlStep"]),
-  ),
-  waitingPlantUmlAnswered: pageStartupTransitions(null, null, cell(SETTLED, [])),
-  blockReleased: pageStartupTransitions(null, null, null, cell(SETTLED, ["turnHeldPlantUmlToRender"])),
-}) as TransitionTable;
 
 /**
  * Spec: 11-g (1).

@@ -31,7 +31,8 @@ import { LAUNCHER_SPEC, launcherGlossaryTable, launcherIdTable, launcherProblems
 import { blockEditStateMachine, renderWaitStateMachine } from "../js/classes/BlockEditController.ts";
 import { paletteGestureStateMachine, paletteDisplayStateMachine } from "../js/classes/EditPalette.ts";
 import { saveOperationStateMachine } from "../js/classes/RunOneSave.ts";
-import { libraryStateMachine, pageStartupStateMachine } from "../js/classes/LibraryLoader.ts";
+import { libraryStateMachine } from "../js/classes/LibraryLoader.ts";
+import { pageStartupStateMachine } from "../js/pageStartupTransitions.ts";
 import { codeEditModeStateMachine } from "../js/classes/CodeEditController.ts";
 import { backgroundTaskStateMachine } from "../js/classes/BackgroundTask.ts";
 import { eventTimerStateMachine } from "../js/classes/EventTimer.ts";

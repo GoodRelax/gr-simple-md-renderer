@@ -88,6 +88,7 @@ const NEW_FILES = [
   "classes/KeepReadingPlace.ts",
   "classes/ChangeTheme.ts",
   "viewKindTransitions.ts",
+  "pageStartupTransitions.ts",
   "classes/DocumentSession.ts",
   "classes/DocumentLocation.ts",
   "classes/MarkdownBlockModel.ts",

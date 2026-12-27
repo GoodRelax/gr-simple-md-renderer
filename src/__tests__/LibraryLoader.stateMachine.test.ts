@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { JSDOM } from "jsdom";
 import { installBoot } from "../js/boot.ts";
-import LibraryLoader, { libraryStateMachine, pageStartupStateMachine, PAGE_STARTUP_STATES } from "../js/classes/LibraryLoader.ts";
+import LibraryLoader, { libraryStateMachine } from "../js/classes/LibraryLoader.ts";
+import { PAGE_STARTUP_STATES, pageStartupStateMachine } from "../js/pageStartupTransitions.ts";
 import { LIBRARY_NAMES } from "../js/libraryNames.ts";
 import { fakeBoot } from "./helpers/fakeBoot.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
