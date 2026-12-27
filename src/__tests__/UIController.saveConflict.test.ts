@@ -154,7 +154,7 @@ describe("UIController and the check on the return to the tab (INV-112)", () => 
 
     document.dispatchEvent(dropEvent(new File(["y = 2\n"], "b.py", { lastModified: 1000 }), null));
     await settle();
-    expect(app.ui.codeEdit?.fileName()).toBe("b.py");
+    expect(app.codeEdit.currentCodeDocument.fileName()).toBe("b.py");
     expect(app.ui.saving.diskCheckTarget()).toBeNull();
   });
 });

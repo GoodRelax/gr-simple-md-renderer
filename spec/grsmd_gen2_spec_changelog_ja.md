@@ -570,3 +570,5 @@
 **改訂:** 2026-12-27 — **コードの文書の保存を進める部品 `SaveCodeDocument` (Use Case。新) を、`CodeEditController` から分けた (1.4・3.1・3.2・5.16.1・5.16.7・5.16.13・5.19 の改め、台帳の RVF-235)。** 保存の順と待ちの数は変えない。ファイルに書く `WriteDocumentFile` は、2 つの種類の文書で同じ 1 つを使う。5.16.13 の例外から、`CodeEditController` が `WriteDocumentFile` を作る行を消した。画面の動きは変えない。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-27 — **コードの編集モードを進める部品 `SwitchCodeEditMode` (Use Case。新) を、`CodeEditController` から分けた (1.4・3.1・3.2・3.3 の 11-h・5.16.1・5.19 の改め、台帳の RVF-235)。** 表 11-h と、処理の順と、故障の扱いは変えない。`CodeEditController` は、呼ばれた事を各部品へ渡すだけになった。画面の動きは変えない。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-27 — **`CodeEditController` を消した (1.4・3.1・3.2・3.3 の 11-e と 11-h・5.14・5.16.1・5.16.7・5.16.13・5.19・改名の表・ID の台帳の改め、台帳の RVF-235)。** `UIController` と画面の部品は、`codeEditWiring.ts` が作る部品のうち、使う物だけを受け取る。文字コードで書けない行の `alert` と、知らせの文の選びは、新しい `codeEditNotices.ts` (Framework) へ移した。5.16.13 の期限つきの例外から、`CodeEditController` の 3 行 (AT-ARC-01・04・06) を消し、「ずっと許す物」に `codeEditNotices.ts` の `alert` の 1 行を足した。3.3 の 11-h で、表の外に重なっていた `codeDocumentReplaced` の 1 行と、5.19 に残っていた今は無い関数の名を直した。画面の動きは変えない。依存の追加はない (付録A 不変)。

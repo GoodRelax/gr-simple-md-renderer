@@ -54,7 +54,6 @@ import ChangeTheme from "../js/classes/ChangeTheme.ts";
 import CheckFileChange from "../js/classes/CheckFileChange.ts";
 import ClipboardLink from "../js/classes/ClipboardLink.ts";
 import CodeDocument from "../js/classes/CodeDocument.ts";
-import CodeEditController from "../js/classes/CodeEditController.ts";
 import CodeEditHistory from "../js/classes/CodeEditHistory.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
 import CurrentCodeDocument from "../js/classes/CurrentCodeDocument.ts";
@@ -117,7 +116,7 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 
 /** Summary: The map shall hold each class whose methods are the steps of an operation. */
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
-  ApplicationState, AskToLoadImages, AskToSendDiagrams, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ChangeTheme, CheckFileChange, ClipboardLink, CodeDocument, CodeEditController,
+  ApplicationState, AskToLoadImages, AskToSendDiagrams, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ChangeTheme, CheckFileChange, ClipboardLink, CodeDocument,
   CodeEditHistory, CodeEditor, CurrentCodeDocument, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DomImagePlaceholder, DrawDiagrams, EditCodeText, EditMarkdownBody, EditPalette, EventDispatcher,
   EventTurn, FoldOrUnfoldJson, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands, RedrawWithLibraries,
   ReadCodeFile, RenderDocument, RenderQueue, RunOneSave, SaveCodeDocument, SaveMarkdownDocument, ScrollMemento, ShowCodeText, SpellPanel, SwitchCodeEditMode, SwitchViewKind, TableCellEditor, TellColoringDisabled, TopEditor, UIController, UnsavedMark, ViewModeChrome,
@@ -265,7 +264,7 @@ function drop(name: string, text: string) {
 
 async function open(name: string, text: string) {
   drop(name, text);
-  await until(() => app.documents.hasSession() || app.codeEdit.hasDocument());
+  await until(() => app.documents.hasSession() || app.codeEdit.currentCodeDocument.document !== null);
   await until(() => document.body.classList.contains("view-markdown") || document.body.classList.contains("view-code"));
   await rest();
 }
@@ -594,7 +593,7 @@ const lastWrite = () => {
   const write = access.writes.at(-1);
   return write ? textOf(write.text) : null;
 };
-const fileOfDocument = () => (isInCode() ? app.codeEdit.diskCheckTarget()?.fileHandle : app.documents.location?.fileHandle) as FakeFileHandle | null | undefined;
+const fileOfDocument = () => (isInCode() ? app.codeEdit.saveCodeDocument.diskCheckTarget()?.fileHandle : app.documents.location?.fileHandle) as FakeFileHandle | null | undefined;
 const isMarked = () => document.title === CONFIG.edit.titleUnsavedPrefix + BASE_TITLE;
 
 function isCloseStopped() {
@@ -615,7 +614,7 @@ const allBodies = () => new Set([app.drawing.body.getBody(), ...history().undo, 
 function placeOf(word: string): string | null {
   const { undo, redo } = history();
   const isIn = (text: string) => text.replace(/[*]|<[^>]*>|\]\([^)]*\)|\[/g, "").includes(word);
-  if (isIn(app.drawing.body.getBody()) || isIn(app.codeEdit.currentText())) return "document";
+  if (isIn(app.drawing.body.getBody()) || isIn(app.codeEdit.currentCodeDocument.currentText())) return "document";
   if (isIn(openText()) || isIn(codeInput()?.value ?? "")) return "editor";
   if (undo.some(isIn)) return "Undo";
   if (redo.some(isIn)) return "Redo";
@@ -628,7 +627,7 @@ function modeFault(): string | null {
   const view = [...document.body.classList].find((name) => name.startsWith("view-"));
   const isView = app.drawing.viewKind.isInitialState() ? "view-unrendered" : isInCode() ? "view-code" : "view-markdown";
   if (view !== isView && !(view === undefined && isView === "view-unrendered")) return `the page has ${view} for ${isView}`;
-  if (isInCode()) return isShown === app.codeEdit.isEditing() ? null : `the palette is ${isShown ? "" : "not "}shown and code edit mode is ${app.codeEdit.isEditing()}`;
+  if (isInCode()) return isShown === app.codeEdit.editCodeText.isEditing() ? null : `the palette is ${isShown ? "" : "not "}shown and code edit mode is ${app.codeEdit.editCodeText.isEditing()}`;
   if (state.startsWith("browsing") === isShown) return `the palette is ${isShown ? "" : "not "}shown in ${state}`;
   if (state === "editingBlock" && !app.blockEditor()) return "editingBlock without an editor";
   if (app.blockEditor() && state !== "editingBlock") return `an editor on the page in ${state}`;
@@ -670,7 +669,7 @@ async function goOn(): Promise<string | null> {
     fireInput(editor);
     renderLightBtn.click();
   } else if (isInCode()) {
-    if (!app.codeEdit.isEditing()) editBtn.click();
+    if (!app.codeEdit.editCodeText.isEditing()) editBtn.click();
     await rest();
     if (!codeInput()) return "the code editor does not open";
     codeInput().value += `// ${GO_ON}\n`;
@@ -728,7 +727,7 @@ async function measure(operation: Operation, step: string, call: number): Promis
   await rest();
   probe.state.isArmed = false;
   const row: Row = { operation: operation.name, step, call, thrown: probe.state.thrown, faults: [], told: toldNow(), places: {}, errors: [...new Set(strays)] };
-  const texts = [app.drawing.body.getBody(), app.codeEdit.currentText(), openText(), openedCell()?.innerHTML ?? ""];
+  const texts = [app.drawing.body.getBody(), app.codeEdit.currentCodeDocument.currentText(), openText(), openedCell()?.innerHTML ?? ""];
   if (step === NO_STEP) expect(texts.join("\n")).toContain(operation.gives ?? "");
   const add = (isFault: unknown, fault: string) => void (isFault && row.faults.push(fault));
   const isWaiting = app.ui.topEditor.isChangedSinceRender();

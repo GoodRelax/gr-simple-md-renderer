@@ -118,7 +118,7 @@ const textOf = (part: string | Uint8Array) => (typeof part === "string" ? part :
 /** Summary: The function shall save, and return which document the app holds, shows and writes, and into which file. */
 async function documentNow() {
   const isCode = app.drawing.viewKind.isCodeViewActive();
-  const text = isCode ? app.codeEdit.currentText() : app.drawing.body.getBody();
+  const text = isCode ? app.codeEdit.currentCodeDocument.currentText() : app.drawing.body.getBody();
   const shown = isCode ? app.preview.querySelector("textarea")?.value ?? app.preview.textContent : app.preview.textContent; // Why: In the Markdown view a textarea is an open block only.
   access.writes.length = 0;
   await app.ui.requestSave();
@@ -353,16 +353,16 @@ describe("AT-UI-135 the text of an editor never goes into another document (INV-
     typeLeftover(old);
     draw();
     await settle();
-    expect(app.codeEdit.currentText()).toBe(NEW_CODE);
+    expect(app.codeEdit.currentCodeDocument.currentText()).toBe(NEW_CODE);
   });
 
   it("AT-UI-135c should use the same code editor again after another file came, when it could stop", async () => {
     await openOldCodeAndType();
-    const { editor } = app.codeEdit;
+    const editor = app.codeEdit.openCodeEditor();
     drop("new.js", NEW_CODE);
     await settle();
     keydown(document.body, "e");
-    expect(app.codeEdit.editor).toBe(editor);
+    expect(app.codeEdit.openCodeEditor()).toBe(editor);
     expect((app.preview.querySelector("textarea.code-edit-input") as HTMLTextAreaElement).value).toBe(NEW_CODE);
   });
 });
@@ -385,7 +385,7 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     await settle();
     return colors.resolve;
   }
-  const now = () => [app.codeEdit.currentText(), app.preview.textContent, access.writes.map(({ text }) => textOf(text))];
+  const now = () => [app.codeEdit.currentCodeDocument.currentText(), app.preview.textContent, access.writes.map(({ text }) => textOf(text))];
   const messages = () => vi.mocked(showToast).mock.calls.map(([message]) => message);
 
   it("AT-UI-136a should keep and show the text that is written when a save runs at the end of the wait", async () => {
@@ -402,7 +402,7 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     await saved;
     await settle();
     const [text, shown, writes] = now();
-    expect([text, writes, app.codeEdit.isDirty()]).toEqual([TYPED_CODE, [TYPED_CODE], false]);
+    expect([text, writes, app.codeEdit.editCodeText.isUnsaved()]).toEqual([TYPED_CODE, [TYPED_CODE], false]);
     expect(shown).toContain("// typed");
   });
 
@@ -413,7 +413,7 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     endWait();
     await settle();
     const [text, shown, writes] = now();
-    expect([text, writes, app.codeEdit.isDirty()]).toEqual([TYPED_CODE, [TYPED_CODE], false]);
+    expect([text, writes, app.codeEdit.editCodeText.isUnsaved()]).toEqual([TYPED_CODE, [TYPED_CODE], false]);
     expect(shown).toContain("// typed");
     expect(messages()).toContain(CONFIG.messages.edit.reloadCanceled);
   });
@@ -429,7 +429,7 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     endWait();
     await settle();
     const [text, shown, writes] = now();
-    expect([text, writes, app.codeEdit.isDirty()]).toEqual([TYPED_CODE, [TYPED_CODE], true]);
+    expect([text, writes, app.codeEdit.editCodeText.isUnsaved()]).toEqual([TYPED_CODE, [TYPED_CODE], true]);
     expect(shown).toContain("// typed");
     expect(messages()).toContain(CONFIG.messages.edit.reloadCanceled);
   });
@@ -453,7 +453,7 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     await settle();
     input.value += "// more\n";
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    expect([app.codeEdit.isEditing(), app.codeEdit.currentText()]).toEqual([true, `${OLD_CODE}${LEFTOVER}\n// more\n`]);
+    expect([app.codeEdit.editCodeText.isEditing(), app.codeEdit.currentCodeDocument.currentText()]).toEqual([true, `${OLD_CODE}${LEFTOVER}\n// more\n`]);
     expect(messages()).toEqual([CONFIG.messages.edit.reloadCanceled]);
   });
 
@@ -491,7 +491,7 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     await settle();
     await endWait();
     const [text, shown] = now();
-    expect([text, app.codeEdit.isDirty(), messages()]).toEqual([TYPED_CODE, true, [CONFIG.messages.edit.reloadCanceled]]);
+    expect([text, app.codeEdit.editCodeText.isUnsaved(), messages()]).toEqual([TYPED_CODE, true, [CONFIG.messages.edit.reloadCanceled]]);
     expect(shown).toContain("// typed");
     const drawn = app.sourceFileRenderer.showText.mock.calls.map(([each]) => each);
     expect(drawn.includes(NEW_CODE)).toBe(!isAsked); // Why: A view that asks draws nothing that has to go again.
@@ -509,7 +509,7 @@ describe("AT-UI-136 a Reload of code never comes into a save (INV-21 (14-d), INV
     const endWait = await reloadUntilColors();
     endWait();
     await settle();
-    expect([...now(), app.codeEdit.isDirty()]).toEqual([OLD_CODE, expect.not.stringContaining("typed"), [], false]);
+    expect([...now(), app.codeEdit.editCodeText.isUnsaved()]).toEqual([OLD_CODE, expect.not.stringContaining("typed"), [], false]);
     expect(messages()).toEqual([]);
   });
 });
@@ -541,13 +541,13 @@ describe("AT-UI-151 the view of a code file that waited shows the text of the do
       typeInCode();
       app.elements.editBtn.click();
     }, "let a = 1;\n// typed\n", "3 lines"],
-    ["folded the JSON", "new.json", '{"a": [\n  1\n]}\n', () => app.codeEdit.fold("fold"), '{"a": [ 1 ]}\n', "1 lines"], // Why: The fold is not in the document, so the file information keeps the count of the file (1 in the stand-in).
+    ["folded the JSON", "new.json", '{"a": [\n  1\n]}\n', () => app.codeEdit.foldOrUnfoldJson.fold("fold"), '{"a": [ 1 ]}\n', "1 lines"], // Why: The fold is not in the document, so the file information keeps the count of the file (1 in the stand-in).
   ])("AT-UI-151a should show it when the user %s during the wait", async (_name, name, code, act, text, lines) => {
     const endWait = await dropToWait(name, code);
     act();
     await settle();
     await endWait();
-    expect(app.codeEdit.shownText()).toBe(text);
+    expect(app.codeEdit.showCodeText.shownText()).toBe(text);
     expect([...app.preview.querySelectorAll(".code-line")].map((line) => line.textContent).join("\n")).toBe(text);
     expect(app.elements.fileInfo.textContent).toContain(`|  ${lines}  |`);
   });
@@ -556,7 +556,7 @@ describe("AT-UI-151 the view of a code file that waited shows the text of the do
     const endWait = await dropToWait("new.js", "let a = 1;\n");
     typeInCode();
     await endWait();
-    expect([app.codeEdit.isEditing(), app.codeEdit.currentText()]).toEqual([true, "let a = 1;\n// typed\n"]);
+    expect([app.codeEdit.editCodeText.isEditing(), app.codeEdit.currentCodeDocument.currentText()]).toEqual([true, "let a = 1;\n// typed\n"]);
     expect(app.sourceFileRenderer.showText).not.toHaveBeenCalled();
   });
 
@@ -600,7 +600,7 @@ describe("AT-UI-151 the view of a code file that waited shows the text of the do
     await settle();
     colors.resolve();
     await settle();
-    expect([app.codeEdit.currentText(), app.preview.textContent]).toEqual(["let b = 2;\n", "let b = 2;\n"]);
+    expect([app.codeEdit.currentCodeDocument.currentText(), app.preview.textContent]).toEqual(["let b = 2;\n", "let b = 2;\n"]);
   });
 });
 
@@ -659,7 +659,7 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
     await openOldAndType();
     const messages = await openWithBreak(TO_CODE.go, breakIt);
     expect(messages).toEqual([READ_ERROR]);
-    expect([app.documents.hasSession(), app.codeEdit.hasDocument(), app.drawing.viewKind.isInitialState()]).toEqual([false, false, true]);
+    expect([app.documents.hasSession(), app.codeEdit.currentCodeDocument.document !== null, app.drawing.viewKind.isInitialState()]).toEqual([false, false, true]);
   });
 
   it.each([

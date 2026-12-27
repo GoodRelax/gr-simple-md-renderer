@@ -17,6 +17,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
   default: { setupModal: vi.fn(), show: vi.fn(), hide: vi.fn() },
 }));
 
+import { languageOrPlaintext } from "../js/fileNames.ts";
 import { showToast } from "../js/utils.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import UIController from "../js/classes/UIController.ts";
@@ -82,20 +83,20 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     await drop("a\nb\n", "a.py");
     expect(app.elements.editBtn.disabled).toBe(false);
     expect(keydown(document.body, "e").defaultPrevented).toBe(true); // Why: The "e" must not be typed into the editor that it focuses.
-    expect([app.codeEdit.isEditing(), app.ui.palette.isShown(), document.body.classList.contains("code-edit")]).toEqual([true, true, true]);
+    expect([app.codeEdit.editCodeText.isEditing(), app.ui.palette.isShown(), document.body.classList.contains("code-edit")]).toEqual([true, true, true]);
     expect(shownButtons()).toEqual(["paletteSave", "paletteSaveAs", "paletteUndo", "paletteRedo", "paletteFind"]);
     expect(document.activeElement).toBe(textarea());
     type("a\nb\nc\n");
     expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
     expect(keydown(textarea(), "Escape").defaultPrevented).toBe(true);
     expect(document.activeElement).not.toBe(textarea());
-    expect(app.codeEdit.isEditing()).toBe(true);
+    expect(app.codeEdit.editCodeText.isEditing()).toBe(true);
     keydown(document.body, "e");
-    expect([app.codeEdit.isEditing(), app.ui.palette.isShown(), document.body.classList.contains("code-edit")]).toEqual([false, false, false]);
+    expect([app.codeEdit.editCodeText.isEditing(), app.ui.palette.isShown(), document.body.classList.contains("code-edit")]).toEqual([false, false, false]);
     expect(lines()).toEqual(["a", "b", "c", ""]);
     expect(app.elements.fileInfo.textContent).toMatch(/^a\.py {2}\| {2}4 lines/);
     app.elements.editBtn.click();
-    expect(app.codeEdit.isEditing()).toBe(true);
+    expect(app.codeEdit.editCodeText.isEditing()).toBe(true);
     expect(textarea().value).toBe("a\nb\nc\n");
   });
 
@@ -144,7 +145,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     keydown(textarea(), "s", { ctrlKey: true });
     await settle();
     expect(new TextDecoder().decode(access.writes[0].text as unknown as AllowSharedBufferSource)).toBe("typed\n");
-    expect([app.codeEdit.isEditing(), app.codeEdit.isDirty(), document.title]).toEqual([true, false, BASE_TITLE]);
+    expect([app.codeEdit.editCodeText.isEditing(), app.codeEdit.editCodeText.isUnsaved(), document.title]).toEqual([true, false, BASE_TITLE]);
   });
 
   it("AT-UI-88 should end edit mode first at Reload and at a dropped Markdown file, show the Markdown palette again, and not draw the edited text before the Reload (L5)", async () => {
@@ -152,11 +153,11 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     await drop("a\n", "a.py", fakeFileHandle({ name: "a.py", content: ["a\n"] }));
     keydown(document.body, "e");
     await app.ui.reloadDocument();
-    expect([app.codeEdit.isEditing(), app.ui.palette.isShown(), app.sourceFileRenderer.showText.mock.calls.length]).toEqual([false, false, 0]);
+    expect([app.codeEdit.editCodeText.isEditing(), app.ui.palette.isShown(), app.sourceFileRenderer.showText.mock.calls.length]).toEqual([false, false, 0]);
     expect(app.sourceFileRenderer.reload).toHaveBeenCalledTimes(1);
     keydown(document.body, "e");
     await drop("# Doc\n", "doc.md");
-    expect([app.codeEdit.isEditing(), app.ui.palette.isShown(), document.body.classList.contains("code-edit")]).toEqual([false, false, false]);
+    expect([app.codeEdit.editCodeText.isEditing(), app.ui.palette.isShown(), document.body.classList.contains("code-edit")]).toEqual([false, false, false]);
     keydown(document.body, "e");
     expect(shownButtons()).toContain("paletteBold");
   });
@@ -171,7 +172,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
       throw new Error("gone");
     });
     await app.ui.reloadDocument();
-    expect(app.codeEdit.isEditing()).toBe(false);
+    expect(app.codeEdit.editCodeText.isEditing()).toBe(false);
     expect(app.sourceFileRenderer.showText.mock.calls.map((c) => c[0])).toEqual(["typed\n"]);
     expect(toasts()).toContain(CONFIG.messages.edit.reloadFailed);
   });
@@ -180,7 +181,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     await start();
     await drop("same\n", "a.py");
     keydown(document.body, "e");
-    const compare = vi.spyOn(Object.getPrototypeOf(app.codeEdit.document), "isDirty");
+    const compare = vi.spyOn(Object.getPrototypeOf(app.codeEdit.currentCodeDocument.document), "isDirty");
     type("samX\n");
     type("same\n");
     expect(document.title).toBe("* " + BASE_TITLE);
@@ -209,10 +210,10 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     dialog.askOpen.mockResolvedValue({ encoding: "utf-16le", lineEndingMode: "\n" }); // Why: A file that is not UTF-8 opens the open dialog (NE-15).
     await drop(le, "x.txt");
     expect(alert).not.toHaveBeenCalled();
-    expect([app.codeEdit.currentText(), (app.codeEdit.fileInfo() as { encoding: string; hasBom: boolean; lineEndingMode: string }).encoding]).toEqual(["a\n", "utf-16le"]);
+    expect([app.codeEdit.currentCodeDocument.currentText(), app.codeEdit.currentCodeDocument.document?.encoding]).toEqual(["a\n", "utf-16le"]);
     await drop(le.slice(2), "y.txt");
     expect(alert).toHaveBeenCalledWith(CONFIG.fileDrop.messages.binaryFile);
-    expect(app.codeEdit.currentText()).toBe("a\n");
+    expect(app.codeEdit.currentCodeDocument.currentText()).toBe("a\n");
   });
 
   it("AT-UI-89 should close the command palette, then Search, then the Index at Esc outside the editor in edit mode, and keep edit mode", async () => {
@@ -231,7 +232,7 @@ describe("UIController: the code view's edit mode (SC-27; INV-85, INV-88, INV-90
     keydown(document.body, "Escape");
     expect([app.search.isShown(), app.index.isShown()]).toEqual([false, true]);
     keydown(document.body, "Escape");
-    expect([app.search.isShown(), app.index.isShown(), app.codeEdit.isEditing(), app.ui.palette.isShown()]).toEqual([false, false, true, true]);
+    expect([app.search.isShown(), app.index.isShown(), app.codeEdit.editCodeText.isEditing(), app.ui.palette.isShown()]).toEqual([false, false, true, true]);
   });
 });
 
@@ -241,7 +242,7 @@ describe("UIController: JSON fold keys and the command palette (INV-92)", () => 
     await drop(JSON_TEXT, "a.json");
     expect(keydown(document.body, "ArrowLeft", { ctrlKey: true }).defaultPrevented).toBe(true);
     expect(lines().join("\n")).toBe(JSON_FOLDED);
-    expect([app.codeEdit.isDirty(), document.title]).toEqual([false, BASE_TITLE]);
+    expect([app.codeEdit.editCodeText.isUnsaved(), document.title]).toEqual([false, BASE_TITLE]);
     keydown(document.body, "ArrowRight", { ctrlKey: true });
     expect(lines().join("\n")).toBe(JSON_TEXT);
     expect(keydown(app.elements.editor, "ArrowLeft", { ctrlKey: true }).defaultPrevented).toBe(false);
@@ -255,7 +256,7 @@ describe("UIController: JSON fold keys and the command palette (INV-92)", () => 
     keydown(document.body, "e");
     textarea().blur();
     keydown(document.body, "ArrowLeft", { ctrlKey: true });
-    expect([textarea().value, app.codeEdit.isDirty()]).toEqual([JSON_FOLDED, true]);
+    expect([textarea().value, app.codeEdit.editCodeText.isUnsaved()]).toEqual([JSON_FOLDED, true]);
     keydown(document.body, "z", { ctrlKey: true });
     expect(textarea().value).toBe(JSON_TEXT);
   });
@@ -321,7 +322,7 @@ describe("UIController: code edit behaviour of the spec without a test before (I
     keydown(document.body, "e");
     expect(keydown(textarea(), "e").defaultPrevented).toBe(false);
     expect(keydown(textarea(), "p").defaultPrevented).toBe(false);
-    expect([app.codeEdit.isEditing(), (app.ui.codeCommands as CodeCommandPalette).isShown()]).toEqual([true, false]);
+    expect([app.codeEdit.editCodeText.isEditing(), (app.ui.codeCommands as CodeCommandPalette).isShown()]).toEqual([true, false]);
   });
 
   it("AT-UI-105 (INV-58) should run Save as at primary+Shift+S in the code view (the save dialog with the file's name)", async () => {
@@ -391,7 +392,7 @@ describe("UIController: the Index and Search of a code file (INV-91, INV-80)", (
     app.searchEl.input.dispatchEvent(new Event("input", { bubbles: true }));
     app.searchEl.replaceInput.value = "cow";
     app.searchEl.replaceAll.click();
-    expect([textarea().value, app.codeEdit.isDirty()]).toEqual(["cow dog cow\n", true]);
+    expect([textarea().value, app.codeEdit.editCodeText.isUnsaved()]).toEqual(["cow dog cow\n", true]);
     keydown(app.searchEl.panel, "Escape");
     keydown(document.body, "z", { ctrlKey: true });
     expect(textarea().value).toBe("cat dog cat\n");
@@ -409,7 +410,7 @@ describe("UIController: the Index and Search of a code file (INV-91, INV-80)", (
     keydown(document.body, "e");
     expect(app.searchEl.replaceOne.disabled).toBe(false);
     keydown(document.body, "Escape"); // Why: The code edit mode stays at Esc (SC-27).
-    expect([app.codeEdit.isEditing(), app.searchEl.replaceOne.disabled]).toEqual([true, false]);
+    expect([app.codeEdit.editCodeText.isEditing(), app.searchEl.replaceOne.disabled]).toEqual([true, false]);
     app.ui.opening.clearDocument();
     expect([app.ui.palette.isShown(), app.searchEl.replaceOne.disabled]).toEqual([false, true]);
   });
@@ -424,7 +425,7 @@ describe("UIController: the open checks of a dropped file (INV-18; owner rulings
     return alert;
   }
   const unchanged = () => {
-    expect([app.drawing.viewKind.isCodeViewActive(), app.codeEdit.currentText()]).toEqual([true, "a\n"]);
+    expect([app.drawing.viewKind.isCodeViewActive(), app.codeEdit.currentCodeDocument.currentText()]).toEqual([true, "a\n"]);
     expect(window.confirm).not.toHaveBeenCalled();
   };
 
@@ -488,9 +489,9 @@ describe("UIController: the open checks of a dropped file (INV-18; owner rulings
     await drop("# Notes\n", "notes.markdown");
     expect([app.drawing.viewKind.isCodeViewActive(), app.drawing.body.getBody()]).toEqual([false, "# Notes\n"]);
     await drop("MIT License\n", "LICENSE");
-    expect([app.drawing.viewKind.isCodeViewActive(), app.codeEdit.currentText(), app.codeEdit.language()]).toEqual([true, "MIT License\n", "plaintext"]);
+    expect([app.drawing.viewKind.isCodeViewActive(), app.codeEdit.currentCodeDocument.currentText(), languageOrPlaintext(app.codeEdit.currentCodeDocument.fileName())]).toEqual([true, "MIT License\n", "plaintext"]);
     await drop("<template></template>\n", "a.vue");
-    expect([app.codeEdit.currentText(), app.codeEdit.language()]).toEqual(["<template></template>\n", "xml"]);
+    expect([app.codeEdit.currentCodeDocument.currentText(), languageOrPlaintext(app.codeEdit.currentCodeDocument.fileName())]).toEqual(["<template></template>\n", "xml"]);
     expect(alert).not.toHaveBeenCalled();
   });
 });
@@ -557,8 +558,8 @@ it.each([["edit mode", true], ["the view", false]])("AT-UI-114 should mark the c
     expect(marked()).toEqual([["cat", true]]);
     const moves = scrollTargetTo.mock.calls.length;
     access.startSavePicker = async () => fakeFileHandle({ name: "b.py", calls: access.calls }) as unknown as FileSystemFileHandle;
-    await app.codeEdit.saveAs();
-    expect([app.codeEdit.language(), app.codeEdit.isEditing()]).toEqual(["python", isEditing]);
+    await app.codeEdit.saveCodeDocument.saveAs();
+    expect([languageOrPlaintext(app.codeEdit.currentCodeDocument.fileName()), app.codeEdit.editCodeText.isEditing()]).toEqual(["python", isEditing]);
     expect(marked()).toEqual([["cat", true]]);
     expect(scrollTargetTo).toHaveBeenCalledTimes(moves);
     if (isEditing) expect([textarea().selectionStart, textarea().selectionEnd]).toEqual([2, 5]);

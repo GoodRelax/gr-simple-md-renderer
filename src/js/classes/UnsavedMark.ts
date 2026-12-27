@@ -1,7 +1,8 @@
 import { CONFIG } from "../config.ts";
 import { nextFrame } from "../utils.ts";
 import type BlockEditController from "./BlockEditController.ts";
-import type CodeEditController from "./CodeEditController.ts";
+import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
+import type EditCodeText from "./EditCodeText.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type EditPalette from "./EditPalette.ts";
 import type EventTurn from "./EventTurn.ts";
@@ -14,7 +15,8 @@ type MarkedParts = {
   documents: HoldMarkdownDocument;
   drawing: Pick<DrawingSide, "body">;
   blockEdit: BlockEditController;
-  codeEdit: CodeEditController;
+  currentCodeDocument: CurrentCodeDocument;
+  editCodeText: EditCodeText;
   topEditor: TopEditor;
   palette: EditPalette;
   buttonStates: () => Record<string, boolean | string | null>;
@@ -51,7 +53,7 @@ export default class UnsavedMark {
   isDirty(isCodeTyping = false): boolean {
     // Spec: SC-27.
     // Why: A key typed in the code document must stay fast, so the texts are not compared on each key (G10).
-    if (this.parts.codeEdit.isDirty(isCodeTyping)) return true;
+    if (this.parts.editCodeText.isUnsaved(isCodeTyping)) return true;
     if (!this.parts.documents.hasSession()) return false;
     return (
       this.parts.documents.isBodyChanged(this.parts.drawing.body.getBody()) ||
@@ -148,8 +150,8 @@ export default class UnsavedMark {
       const statusUnchanged = documents.location ? m.statusSaved : m.statusNoFile;
       status = dirty ? m.statusUnsaved(name) : statusUnchanged(name);
     }
-    else if (this.parts.codeEdit.hasDocument()) {
-      const codeName = this.parts.codeEdit.fileName();
+    else if (this.parts.currentCodeDocument.document) {
+      const codeName = this.parts.currentCodeDocument.fileName();
       status = dirty ? m.statusUnsaved(codeName) : m.statusSaved(codeName);
     }
     this.parts.palette.setStatusText(status);

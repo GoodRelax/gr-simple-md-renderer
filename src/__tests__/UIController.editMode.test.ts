@@ -169,7 +169,7 @@ describe("AT-UI e / [Edit], double click, double tap (INV-31, OS-06)", () => {
     document.dispatchEvent(dropEvent(new File(["print(1)"], "a.py"), null));
     await settle();
     expect(app.ui.palette.isShown()).toBe(false);
-    expect([app.elements.editBtn.disabled, app.elements.saveBtn?.disabled, app.codeEdit.hasDocument()]).toEqual([false, false, true]);
+    expect([app.elements.editBtn.disabled, app.elements.saveBtn?.disabled, app.codeEdit.currentCodeDocument.document !== null]).toEqual([false, false, true]);
   });
 
   it.each([

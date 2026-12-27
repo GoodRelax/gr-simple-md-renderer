@@ -1,12 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type CodeEditController from "../js/classes/CodeEditController.ts";
 import { createCodeEdit } from "../js/codeEditWiring.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import { CONFIG } from "../js/config.ts";
-import { openCode, readCode } from "./helpers/codeDocuments.ts";
+import { codeInTurn, openCode, readCode } from "./helpers/codeDocuments.ts";
 import { deferred, domError, fakeFileAccess, fakeFileHandle, loadedMarkdown } from "./helpers/fakeFs.ts";
-import { inTurn } from "./helpers/inTurn.ts";
 import { createSavingDocuments } from "./helpers/uiMocks.ts";
 import type CodeDocument from "../js/classes/CodeDocument.ts";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
@@ -104,18 +102,19 @@ async function openCodeFile(): Promise<SavedDocument> {
     codeFileSaved: () => {},
     codeTextChanged: () => {},
   } as unknown as Parameters<typeof createCodeEdit>[2];
-  const ctrl = inTurn(createCodeEdit(access, {} as CodeFileDialog, host, new RunOneSave()), turn);
-  const open = async (text: string, handle: FakeFileHandle) => openCode(ctrl, await readCode(ctrl, new File([text], handle.name, { lastModified: 1000 })) as CodeDocument, handle);
+  const oneSave = new RunOneSave();
+  const codeEdit = codeInTurn(createCodeEdit(access, {} as CodeFileDialog, host, oneSave), turn);
+  const open = async (text: string, handle: FakeFileHandle) => openCode(codeEdit, await readCode(codeEdit, new File([text], handle.name, { lastModified: 1000 })) as CodeDocument, handle);
   const file = fakeFileHandle({ name: NAMES.code, content: [OPENED] });
   await open(OPENED, file);
   return {
-    save: () => ctrl.save(),
-    saveAs: () => ctrl.saveAs(),
-    type: (text) => ctrl.updateText(text),
-    isUnsaved: () => ctrl.isDirty(),
-    isSaving: () => ctrl.isSaving(),
+    save: () => codeEdit.saveCodeDocument.save(),
+    saveAs: () => codeEdit.saveCodeDocument.saveAs(),
+    type: (text) => codeEdit.currentCodeDocument.updateText(text),
+    isUnsaved: () => codeEdit.editCodeText.isUnsaved(),
+    isSaving: () => oneSave.isSaving(),
     openOther: () => open("other\n", fakeFileHandle({ name: OTHER_NAMES.code, content: ["other\n"] })),
-    openNow: () => ({ name: ctrl.fileName(), isUnsaved: ctrl.isDirty(), base: baseText(ctrl.diskCheckTarget()) }),
+    openNow: () => ({ name: codeEdit.currentCodeDocument.fileName(), isUnsaved: codeEdit.editCodeText.isUnsaved(), base: baseText(codeEdit.saveCodeDocument.diskCheckTarget()) }),
     file,
   };
 }

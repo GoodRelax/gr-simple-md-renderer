@@ -145,7 +145,7 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     const screen = textarea().value;
     states.push(screen);
     expect(uncaught).toEqual([]);
-    expect(app.codeEdit.currentText() === screen || step === "the text of the document", "the document has the text").toBe(true);
+    expect(app.codeEdit.currentCodeDocument.currentText() === screen || step === "the text of the document", "the document has the text").toBe(true);
     expect(warnsBeforeClosing()).toBe(screen !== JSON_TEXT);
     for (const [line, name] of logged.mock.calls) expect([line, name]).toEqual([expect.stringMatching(LOG_LINE), "Error"]);
 
@@ -158,14 +158,14 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     for (const _press of [1, 2, 3]) {
       undoOnce();
       expect(states).toContain(textarea().value);
-      expect(app.codeEdit.currentText()).toBe(textarea().value);
+      expect(app.codeEdit.currentCodeDocument.currentText()).toBe(textarea().value);
     }
   });
 
   const CARET_MOVES: [string, () => void][] = [
     ["an arrow key", () => void keydown(textarea(), "ArrowLeft")],
     ["a press in the field", () => void textarea().dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }))],
-    ["the selection of a match", () => app.codeEdit.editor?.select(2, 5)],
+    ["the selection of a match", () => app.codeEdit.openCodeEditor()?.select(2, 5)],
   ];
 
   it.each(CARET_MOVES)("AT-UI-129 (INV-137 (2), (7)) should go back only to texts that were on the screen after %s could not close the typing step", async (_move, moveCaret) => {
@@ -190,7 +190,7 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     for (const _press of [1, 2, 3]) {
       undoOnce();
       expect(states).toContain(textarea().value);
-      expect(app.codeEdit.currentText()).toBe(textarea().value);
+      expect(app.codeEdit.currentCodeDocument.currentText()).toBe(textarea().value);
     }
   });
 
@@ -212,24 +212,24 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     BREAKS["the text of the document"]();
     typeIn(EDITED);
     app.elements.editBtn.click();
-    expect([textarea().value, app.codeEdit.isEditing(), app.ui.palette.isShown()]).toEqual([EDITED, true, true]);
+    expect([textarea().value, app.codeEdit.editCodeText.isEditing(), app.ui.palette.isShown()]).toEqual([EDITED, true, true]);
     expect(logged.mock.lastCall).toEqual(['Step "edit mode" of an edit in the code editor failed:', "Error"]);
     vi.restoreAllMocks();
     app.elements.editBtn.click();
     await settle();
-    expect([app.codeEdit.isEditing(), app.codeEdit.currentText(), app.preview.textContent?.includes("111")]).toEqual([false, EDITED, true]);
+    expect([app.codeEdit.editCodeText.isEditing(), app.codeEdit.currentCodeDocument.currentText(), app.preview.textContent?.includes("111")]).toEqual([false, EDITED, true]);
   });
 
   it("AT-UI-132 (INV-137 (5), 11-h) should keep the editor open with its text when the palette could not show while the document cannot take the text", async () => {
     await openForEditing();
     BREAKS["the text of the document"]();
     typeIn(EDITED);
-    app.ui.turn.run(() => app.codeEdit.leaveWithoutPalette());
-    expect([textarea()?.value, app.codeEdit.isEditing(), uncaught]).toEqual([EDITED, true, []]);
+    app.ui.turn.run(() => app.codeEdit.switchCodeEditMode.leaveWithoutPalette());
+    expect([textarea()?.value, app.codeEdit.editCodeText.isEditing(), uncaught]).toEqual([EDITED, true, []]);
     expect(logged.mock.lastCall).toEqual(['Step "edit mode" of an edit in the code editor failed:', "Error"]);
     vi.restoreAllMocks();
-    app.ui.turn.run(() => app.codeEdit.leaveWithoutPalette());
-    expect([app.codeEdit.isEditing(), app.codeEdit.currentText()]).toEqual([false, EDITED]);
+    app.ui.turn.run(() => app.codeEdit.switchCodeEditMode.leaveWithoutPalette());
+    expect([app.codeEdit.editCodeText.isEditing(), app.codeEdit.currentCodeDocument.currentText()]).toEqual([false, EDITED]);
   });
 
   it("AT-UI-130 (INV-137 (5), 11-h) should stop a Reload and keep the editor with its text while the document cannot take the text", async () => {
@@ -239,7 +239,7 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     vi.spyOn(window, "confirm").mockReturnValue(true);
     await app.ui.reloadDocument();
     expect(toasts()).toContain(M.reloadFailed);
-    expect([textarea()?.value, app.codeEdit.isEditing(), app.ui.palette.isShown(), document.title]).toEqual([EDITED, true, true, DIRTY_TITLE]);
+    expect([textarea()?.value, app.codeEdit.editCodeText.isEditing(), app.ui.palette.isShown(), document.title]).toEqual([EDITED, true, true, DIRTY_TITLE]);
     vi.restoreAllMocks();
     await app.ui.requestSave();
     expect(written()).toEqual([EDITED]);
@@ -283,11 +283,11 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     app.elements.editBtn.click();
     await settle();
     expect(uncaught).toEqual([]);
-    expect([textarea()?.value, app.codeEdit.isEditing(), app.ui.palette.isShown(), document.title]).toEqual([EDITED, true, true, DIRTY_TITLE]);
+    expect([textarea()?.value, app.codeEdit.editCodeText.isEditing(), app.ui.palette.isShown(), document.title]).toEqual([EDITED, true, true, DIRTY_TITLE]);
     draw.mockRestore();
     app.elements.editBtn.click();
     await settle();
-    expect([app.codeEdit.isEditing(), app.preview.textContent?.includes("111"), app.ui.palette.isShown()]).toEqual([false, true, false]);
+    expect([app.codeEdit.editCodeText.isEditing(), app.preview.textContent?.includes("111"), app.ui.palette.isShown()]).toEqual([false, true, false]);
   });
 
   it("AT-UI-127 (INV-137 (5)) should leave edit mode with the text when the history cannot close its step", async () => {
@@ -297,7 +297,7 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     app.elements.editBtn.click();
     await settle();
     expect(uncaught).toEqual([]);
-    expect([app.codeEdit.isEditing(), app.codeEdit.currentText(), app.preview.textContent?.includes("111")]).toEqual([false, EDITED, true]);
+    expect([app.codeEdit.editCodeText.isEditing(), app.codeEdit.currentCodeDocument.currentText(), app.preview.textContent?.includes("111")]).toEqual([false, EDITED, true]);
   });
 
   it("AT-UI-128 (INV-86, INV-137 (1)) should read the text of a file of 500,000 characters once and make one document for a key, with no other work on the whole text", async () => {
@@ -313,6 +313,6 @@ describe("a mistake in the program in the middle of an edit of a code file", () 
     input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: "b" }));
     work.stop();
     expect([reads.mock.calls.length, documents.mock.calls.length, work.calls, work.valueWrites]).toEqual([1, 1, [], 0]);
-    expect(app.codeEdit.currentText().length).toBe(text.length + 2);
+    expect(app.codeEdit.currentCodeDocument.currentText().length).toBe(text.length + 2);
   });
 });

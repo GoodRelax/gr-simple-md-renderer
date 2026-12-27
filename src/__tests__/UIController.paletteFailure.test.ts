@@ -131,9 +131,9 @@ describe("AT-UI-122 the palette and the edit mode agree after a mistake in the p
     await open("a();\n", "a.js");
     vi.spyOn(app.ui.palette, "_startEditLook").mockImplementationOnce(failOnce);
     await pressEdit();
-    expect([errors, app.codeEdit.isEditing(), app.ui.palette.isShown(), document.body.classList.contains("code-edit")]).toEqual([[failure], false, false, false]);
+    expect([errors, app.codeEdit.editCodeText.isEditing(), app.ui.palette.isShown(), document.body.classList.contains("code-edit")]).toEqual([[failure], false, false, false]);
     expect(app.preview.textContent).toContain("a();");
     await pressEdit();
-    expect([app.codeEdit.isEditing(), app.ui.palette.isShown()]).toEqual([true, true]);
+    expect([app.codeEdit.editCodeText.isEditing(), app.ui.palette.isShown()]).toEqual([true, true]);
   });
 });

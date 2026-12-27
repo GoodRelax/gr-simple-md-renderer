@@ -1,10 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type CodeEditController from "../js/classes/CodeEditController.ts";
+import type { CodeEditSide } from "../js/classes/UIController.ts";
 import { createCodeEdit } from "../js/codeEditWiring.ts";
 import { codeEditModeStateMachine } from "../js/codeEditTransitions.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
-import { leaveCode, openCode, readAgain, readCode, takeReloaded } from "./helpers/codeDocuments.ts";
-import { inTurn } from "./helpers/inTurn.ts";
+import { codeInTurn, leaveCode, openCode, readAgain, readCode, takeReloaded } from "./helpers/codeDocuments.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
 import { fakeFileAccess } from "./helpers/fakeFs.ts";
@@ -58,7 +57,7 @@ let host: {
   codeTextChanged: Mock;
   codeTextSettled: Mock;
 };
-let ctrl: CodeEditController;
+let codeEdit: CodeEditSide;
 let ran: string[];
 const turn = new EventTurn();
 
@@ -77,34 +76,34 @@ function makeController({ withFactory = true } = {}) {
     codeTextSettled: vi.fn(),
   };
   const editing = withFactory ? { createEditor: (h: CodeEditorHost) => new CodeEditor(preview, h), highlight: () => null, now: () => 0 } : {};
-  ctrl = createCodeEdit(fakeFileAccess(), { askOpen: vi.fn(), askSaveEncoding: vi.fn() } as unknown as CodeFileDialog, { ...host, turn } as unknown as Parameters<typeof createCodeEdit>[2], new RunOneSave(), editing);
+  codeEdit = createCodeEdit(fakeFileAccess(), { askOpen: vi.fn(), askSaveEncoding: vi.fn() } as unknown as CodeFileDialog, { ...host, turn } as unknown as Parameters<typeof createCodeEdit>[2], new RunOneSave(), editing);
   ran = [];
-  const mode = ctrl._switchCodeEditMode;
+  const mode = codeEdit.switchCodeEditMode;
   const original = mode._runTransitionAction.bind(mode);
   vi.spyOn(mode, "_runTransitionAction").mockImplementation((action) => {
     ran.push(action);
     return original(action);
   });
-  ctrl = inTurn(ctrl, turn);
+  codeEdit = codeInTurn(codeEdit, turn);
 }
 
 async function openJson(text = JSON_TEXT, name = "x.json") {
-  const doc = await readCode(ctrl, new File([text], name, { lastModified: 1 })) as CodeDocument;
-  openCode(ctrl, doc, null);
+  const doc = await readCode(codeEdit, new File([text], name, { lastModified: 1 })) as CodeDocument;
+  openCode(codeEdit, doc, null);
 }
 
 const textarea = () => preview.querySelector("#codeEditBody textarea.code-edit-input") as HTMLInputElement;
 
 function observedState() {
-  expect(ctrl.isEditing()).toBe(textarea() !== null);
+  expect(codeEdit.editCodeText.isEditing()).toBe(textarea() !== null);
   return textarea() ? EDITING : VIEWING;
 }
 
 async function inState(state: string) {
   await openJson();
-  ctrl.fold("fold"); // Why: A fold of the view is dropped when editing starts.
+  codeEdit.foldOrUnfoldJson.fold("fold"); // Why: A fold of the view is dropped when editing starts.
   if (state === EDITING) {
-    ctrl.toggleEdit();
+    codeEdit.switchCodeEditMode.toggleEdit();
     const ta = textarea() as HTMLInputElement;
     ta.value = JSON_TEXT + "typed";
     ta.dispatchEvent(new Event("input", { bubbles: true }));
@@ -114,14 +113,14 @@ async function inState(state: string) {
 }
 
 async function fire(event: string) {
-  if (event === "editToggled") ctrl.toggleEdit();
-  else if (event === "reloadStarted") ctrl.stopEditing();
-  else if (event === "codePaletteShowFailed") ctrl.leaveWithoutPalette();
-  else if (event !== "codeDocumentReplaced") ctrl.take(event as CodeEditInputKind);
+  if (event === "editToggled") codeEdit.switchCodeEditMode.toggleEdit();
+  else if (event === "reloadStarted") codeEdit.switchCodeEditMode.stopEditing();
+  else if (event === "codePaletteShowFailed") codeEdit.switchCodeEditMode.leaveWithoutPalette();
+  else if (event !== "codeDocumentReplaced") codeEdit.switchCodeEditMode.take(event as CodeEditInputKind);
   else {
-    const reader = ctrl.createReloadReader();
+    const reader = codeEdit.readCodeFile.startReload();
     await readAgain(reader, new File(["[1]\n"], "x.json", { lastModified: 2 }));
-    takeReloaded(ctrl, reader);
+    takeReloaded(codeEdit, reader);
   }
 }
 
@@ -132,7 +131,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  leaveCode(ctrl);
+  leaveCode(codeEdit);
   preview.remove();
   vi.restoreAllMocks();
 });
@@ -161,7 +160,7 @@ describe("AT-CEM 11-h code edit mode (INV-85): 8 events x 2 states", () => {
     const editedText = state === EDITING ? JSON_TEXT + "typed" : null;
     await fire(event);
     if (event === "codeDocumentReplaced") {
-      expect([ctrl.currentText(), ctrl.isDirty(), ctrl.undoState(), ctrl.shownText()]).toEqual(["[1]\n", false, null, "[1]\n"]);
+      expect([codeEdit.currentCodeDocument.currentText(), codeEdit.editCodeText.isUnsaved(), codeEdit.editCodeText.undoState(), codeEdit.showCodeText.shownText()]).toEqual(["[1]\n", false, null, "[1]\n"]);
     }
     if (cell === null) {
       expect(ran).toEqual([]);
@@ -179,47 +178,47 @@ describe("AT-CEM 11-h code edit mode (INV-85): 8 events x 2 states", () => {
     expect(host.showCodeText.mock.calls).toEqual(actions.includes("drawView") ? [[editedText, true]] : []);
     if (actions.includes("startEditor")) expect(textarea().value).toBe(JSON_TEXT); // Why: Starting the editor drops the fold of the view.
     if (actions.includes("keepEditedText")) {
-      expect([ctrl.currentText(), ctrl.isDirty()]).toEqual([editedText, true]);
+      expect([codeEdit.currentCodeDocument.currentText(), codeEdit.editCodeText.isUnsaved()]).toEqual([editedText, true]);
     }
   });
 });
 
 describe("AT-CEM guards and other ways in (INV-85 (8))", () => {
   it("should do nothing on editToggled in viewing when canEdit is false (no document, or no editor factory)", async () => {
-    ctrl.toggleEdit();
+    codeEdit.switchCodeEditMode.toggleEdit();
     expect([observedState(), ran]).toEqual([VIEWING, []]);
     makeController({ withFactory: false });
     await openJson();
     ran = [];
-    ctrl.toggleEdit();
-    expect([ctrl.isEditing(), ran, host.codeEditModeChanged.mock.calls]).toEqual([false, [], []]);
+    codeEdit.switchCodeEditMode.toggleEdit();
+    expect([codeEdit.editCodeText.isEditing(), ran, host.codeEditModeChanged.mock.calls]).toEqual([false, [], []]);
   });
 
   it("should run the codeDocumentReplaced cells for another file and for close too", async () => {
     await inState(EDITING);
     await openJson("[2]\n", "y.json");
     expect(ran).toEqual(TABLE.codeDocumentReplaced[EDITING]?.[1]);
-    expect([observedState(), ctrl.currentText(), ctrl.undoState()]).toEqual([VIEWING, "[2]\n", null]);
+    expect([observedState(), codeEdit.currentCodeDocument.currentText(), codeEdit.editCodeText.undoState()]).toEqual([VIEWING, "[2]\n", null]);
     ran = [];
-    leaveCode(ctrl);
+    leaveCode(codeEdit);
     expect(ran).toEqual([]);
-    expect([ctrl.hasDocument(), ctrl.isDirty()]).toEqual([false, false]);
+    expect([codeEdit.currentCodeDocument.document !== null, codeEdit.editCodeText.isUnsaved()]).toEqual([false, false]);
   });
 
   it("AT-CEM (INV-88, INV-80) should undo and redo the editor's step and open Find for the inputs it takes while editing", async () => {
     await inState(EDITING);
-    expect([ctrl.take("undoRequested"), textarea().value]).toEqual([true, JSON_TEXT]);
-    expect([ctrl.take("redoRequested"), textarea().value]).toEqual([true, JSON_TEXT + "typed"]);
-    expect([ctrl.take("findKeyPressed"), host.openFind.mock.calls.length]).toEqual([true, 1]);
+    expect([codeEdit.switchCodeEditMode.take("undoRequested"), textarea().value]).toEqual([true, JSON_TEXT]);
+    expect([codeEdit.switchCodeEditMode.take("redoRequested"), textarea().value]).toEqual([true, JSON_TEXT + "typed"]);
+    expect([codeEdit.switchCodeEditMode.take("findKeyPressed"), host.openFind.mock.calls.length]).toEqual([true, 1]);
   });
 
   it("AT-CEM (5.14.11) should let go of an editor that cannot stop, hide its palette and pass the error on", async () => {
     await inState(EDITING);
-    vi.spyOn(ctrl.editor as CodeEditor, "stop").mockImplementation(() => {
+    vi.spyOn(codeEdit.openCodeEditor() as CodeEditor, "stop").mockImplementation(() => {
       throw new RangeError("mistake in the program");
     });
-    expect(() => leaveCode(ctrl)).toThrow(RangeError);
-    expect([ctrl.isEditing(), ctrl.hasDocument(), ran]).toEqual([false, false, ["stopEditor", "hideCodePalette"]]);
+    expect(() => leaveCode(codeEdit)).toThrow(RangeError);
+    expect([codeEdit.editCodeText.isEditing(), codeEdit.currentCodeDocument.document !== null, ran]).toEqual([false, false, ["stopEditor", "hideCodePalette"]]);
   });
 
   it("AT-CEM (3.3) should start the editor only after the transition that asks for it, and in the same turn", async () => {
@@ -228,7 +227,7 @@ describe("AT-CEM guards and other ways in (INV-85 (8))", () => {
     turn.run(() =>
       turn.add(() =>
         turn.transit(() => {
-          ctrl.toggleEdit();
+          codeEdit.switchCodeEditMode.toggleEdit();
           seen.push(observedState());
         }),
       ),
@@ -238,8 +237,8 @@ describe("AT-CEM guards and other ways in (INV-85 (8))", () => {
   });
 
   it("should throw for an unknown guard or action (the table and the code cannot drift apart)", () => {
-    expect(() => ctrl._switchCodeEditMode._isGuardTrue("isNothing")).toThrow();
-    expect(() => ctrl._switchCodeEditMode._runTransitionAction("doNothing")).toThrow();
+    expect(() => codeEdit.switchCodeEditMode._isGuardTrue("isNothing")).toThrow();
+    expect(() => codeEdit.switchCodeEditMode._runTransitionAction("doNothing")).toThrow();
   });
 });
 

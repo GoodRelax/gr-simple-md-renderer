@@ -97,7 +97,7 @@ async function paste(text: string) {
   await settle();
 }
 
-const shown = () => ({ view: document.body.className, name: app.documents.fileName(), body: app.drawing.body.getBody(), code: app.codeEdit.hasDocument() ? app.codeEdit.currentText() : null });
+const shown = () => ({ view: document.body.className, name: app.documents.fileName(), body: app.drawing.body.getBody(), code: (app.codeEdit.currentCodeDocument.document !== null) ? app.codeEdit.currentCodeDocument.currentText() : null });
 
 describe("AT-UI-146 what the user asked for last stays, also when a file dropped before it arrives later (INV-21 (16))", () => {
   const LATER: [name: string, act: () => Promise<void>][] = [
@@ -181,7 +181,7 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
   const SJIS = Uint8Array.from([0x82, 0xa0]);
   const OLDER: [name: string, bytes: Uint8Array<ArrayBuffer>][] = [["older.md", utf8("# Older\n")], ["older.js", utf8("let older = 1;\n")], ["asks.md", SJIS], ["asks.js", SJIS]];
   const pairs = OLDER.flatMap(([name, bytes]) => ["later.md", "later.js"].map((later) => [name, later, bytes] as const));
-  const nameShown = () => (app.codeEdit.hasDocument() ? app.codeEdit.fileName() : app.documents.hasSession() ? app.documents.fileName() : null);
+  const nameShown = () => ((app.codeEdit.currentCodeDocument.document !== null) ? app.codeEdit.currentCodeDocument.fileName() : app.documents.hasSession() ? app.documents.fileName() : null);
 
   it.each(pairs)("AT-UI-145a should keep the question when %s arrives while %s asks, and let the older file go once the later one is open", async (name, later, bytes) => {
     const dialog = showQuestions();
@@ -283,7 +283,7 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
         finish: async () => { read.resolve(); await settle(); },
       };
     }
-    const textShown = () => (app.codeEdit.hasDocument() ? app.codeEdit.currentText() : app.drawing.body.getBody());
+    const textShown = () => ((app.codeEdit.currentCodeDocument.document !== null) ? app.codeEdit.currentCodeDocument.currentText() : app.drawing.body.getBody());
     const toasts = () => vi.mocked(showToast).mock.calls.map(([message]) => message);
 
     it.each(["old.md", "old.js"])("AT-UI-145j should keep the question of a file dropped after a Reload of %s, and go on with the Reload when the user closes it", async (name) => {
@@ -613,7 +613,7 @@ describe("AT-UI-147 the document changes once for each opening (INV-55 (3), 5.14
     const take = vi.spyOn(app.codeEdit.currentCodeDocument, "takeDocument");
     await act();
     expect(take).toHaveBeenCalledTimes(1);
-    expect([app.codeEdit.hasDocument(), app.codeEdit.isEditing()]).toEqual([false, false]);
+    expect([app.codeEdit.currentCodeDocument.document !== null, app.codeEdit.editCodeText.isEditing()]).toEqual([false, false]);
   });
 });
 

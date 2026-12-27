@@ -102,7 +102,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
   it("AT-UI-78 should show the title mark, guard the unload, and ask first at Clear (Cancel keeps it) for an unsaved code document", async () => {
     await start();
     await drop("a\n", "a.py");
-    app.codeEdit.updateText("b\n");
+    app.codeEdit.currentCodeDocument.updateText("b\n");
     app.ui.unsavedMark.askMark();
     expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
     const unload = new Event("beforeunload", { cancelable: true });
@@ -111,23 +111,23 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     app.elements.clearBtn.click();
     expect(confirm).toHaveBeenCalledWith(CONFIG.messages.edit.unsavedConfirm);
-    expect([bodyView(), app.codeEdit.currentText()]).toEqual(["view-code", "b\n"]);
+    expect([bodyView(), app.codeEdit.currentCodeDocument.currentText()]).toEqual(["view-code", "b\n"]);
     confirm.mockReturnValue(true);
     app.elements.clearBtn.click();
-    expect([bodyView(), app.codeEdit.hasDocument(), document.title]).toEqual(["view-unrendered", false, BASE_TITLE]);
+    expect([bodyView(), app.codeEdit.currentCodeDocument.document !== null, document.title]).toEqual(["view-unrendered", false, BASE_TITLE]);
   });
 
   it("AT-UI-79 should ask first at a Markdown drop over an unsaved code document, and drop the code document at OK", async () => {
     await start();
     await drop("a\n", "a.py");
-    app.codeEdit.updateText("b\n");
+    app.codeEdit.currentCodeDocument.updateText("b\n");
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     await drop("# Doc\n", "doc.md");
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(bodyView()).toBe("view-code");
     confirm.mockReturnValue(true);
     await drop("# Doc\n", "doc.md");
-    expect([bodyView(), app.codeEdit.hasDocument(), document.title]).toEqual(["view-markdown", false, BASE_TITLE]);
+    expect([bodyView(), app.codeEdit.currentCodeDocument.document !== null, document.title]).toEqual(["view-markdown", false, BASE_TITLE]);
   });
 
   it("AT-UI-80 should read in the opened encoding at Reload in the code view, read first and then ask when unsaved (INV-21 (2)-(4)), and change nothing at Cancel", async () => {
@@ -139,14 +139,14 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
       if ((await readText(new File([sjis(`${A}${A}\n`)], "a.txt", { lastModified: 3000 }))) === null) return null;
       return { fileName: "a.txt", fileSize: 5, lineCount: 2, language: "plaintext", updatedAtStr: "y" };
     }));
-    app.codeEdit.updateText("typed\n");
+    app.codeEdit.currentCodeDocument.updateText("typed\n");
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     await app.ui.reloadDocument();
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect([app.codeEdit.currentText(), app.codeEdit.isDirty()]).toEqual(["typed\n", true]); // Why: The answer was Cancel, so nothing may change.
+    expect([app.codeEdit.currentCodeDocument.currentText(), app.codeEdit.editCodeText.isUnsaved()]).toEqual(["typed\n", true]); // Why: The answer was Cancel, so nothing may change.
     confirm.mockReturnValue(true);
     await app.ui.reloadDocument();
-    expect([app.codeEdit.currentText(), app.codeEdit.isDirty(), dialog.askOpen.mock.calls.length]).toEqual([`${A}${A}\n`, false, 1]);
+    expect([app.codeEdit.currentCodeDocument.currentText(), app.codeEdit.editCodeText.isUnsaved(), dialog.askOpen.mock.calls.length]).toEqual([`${A}${A}\n`, false, 1]);
     expect(app.elements.fileInfo.textContent).toBe(`a.txt  |  2 lines  |  0.00 KB\nUpdated: ${formatDateTime(3000)}  |  Shift_JIS  |  LF`);
   });
 
@@ -157,12 +157,12 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
       if ((await readText(new File([sjis(`${A}\n`)], "a.txt", { lastModified: 3000 }))) === null) return null;
       return { fileName: "a.txt", fileSize: 5, lineCount: 2, language: "plaintext", updatedAtStr: "y" };
     }));
-    app.codeEdit.updateText("typed\n");
+    app.codeEdit.currentCodeDocument.updateText("typed\n");
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     vi.mocked(showToast).mockClear();
     await app.ui.reloadDocument();
     expect([dialog.askOpen.mock.calls.length, confirm.mock.calls.length, vi.mocked(showToast).mock.calls.length]).toEqual([1, 0, 0]);
-    expect([app.codeEdit.currentText(), app.codeEdit.isDirty()]).toEqual(["typed\n", true]);
+    expect([app.codeEdit.currentCodeDocument.currentText(), app.codeEdit.editCodeText.isUnsaved()]).toEqual(["typed\n", true]);
   });
 
   it("AT-UI-141 (INV-55 (1)(2), INV-90 (7-b)) should read at Reload the file that the last save of the code document wrote", async () => {
@@ -207,7 +207,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     await start({ permission: permission.promise });
     await drop("a\n", "a.py", fakeFileHandle({ name: "a.py" }));
     const saving = app.ui.requestSave();
-    expect([app.documents.currentSaveOperationState, app.codeEdit.isSaving()]).toEqual(["writingFile", true]); // Why: both documents share one state (11-e).
+    expect([app.documents.currentSaveOperationState, app.documents.isSaving()]).toEqual(["writingFile", true]); // Why: both documents share one state (11-e).
     await drop("# Doc\n", "doc.md");
     expect(showToast).toHaveBeenCalledWith(CONFIG.messages.edit.savingInProgress, CONFIG.codeView.toastDurationMs);
     expect(bodyView()).toBe("view-code");
@@ -218,7 +218,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
   it("AT-UI-109 (INV-108) should show the toast with [Download] at the save dialog's AbortError in Save as of a code file, download the bytes at [Download], and stay unsaved", async () => {
     await start({ get picker() { return Promise.reject(domError("AbortError")); } });
     await drop("a\n", "a.py");
-    app.codeEdit.updateText("bb\n");
+    app.codeEdit.currentCodeDocument.updateText("bb\n");
     app.ui.unsavedMark.askMark();
     await app.ui.requestSaveAs();
     expect(showActionToast).toHaveBeenCalledWith(CONFIG.messages.edit.saveAborted, CONFIG.messages.edit.saveAbortedDownload, expect.any(Function), CONFIG.edit.saveAbortedToastMs);
@@ -235,10 +235,10 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     const picked = fakeFileHandle({ name: "b.py" });
     await start({ picker: Promise.resolve(picked) });
     await drop("a\n", "a.py");
-    app.codeEdit.updateText("bb\n");
+    app.codeEdit.currentCodeDocument.updateText("bb\n");
     app.ui.unsavedMark.askMark();
     await app.ui.requestSaveAs();
-    expect(app.codeEdit.fileHandle).toBe(picked);
+    expect(app.codeEdit.currentCodeDocument.fileHandle).toBe(picked);
     expect(app.elements.fileInfo.textContent).toBe(`b.py  |  1 lines  |  0.00 KB\nUpdated: ${formatDateTime(2000)}  |  UTF-8  |  LF`);
     expect(document.title).toBe(BASE_TITLE);
     expect(showToast).toHaveBeenCalledWith(CONFIG.messages.edit.saved("b.py"), CONFIG.codeView.toastDurationMs);
@@ -250,7 +250,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     await drop("# Title\n\nBody.\n", "a.txt");
     await app.ui.requestSaveAs();
     await settle();
-    expect([bodyView(), app.documents.fileName(), app.codeEdit.hasDocument()]).toEqual(["view-markdown", "notes.md", false]);
+    expect([bodyView(), app.documents.fileName(), app.codeEdit.currentCodeDocument.document !== null]).toEqual(["view-markdown", "notes.md", false]);
     expect(app.elements.editor.value).toBe("# Title\n\nBody.\n");
     expect((app.preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("Title");
     expect((app.documents.location as DocumentLocation).fileHandle).toBe(picked);

@@ -194,7 +194,7 @@ Version rule: `spec/grsmd_gen2_spec_ja.md` section 1.7.
 
 - Markdown rendering is handled by a dedicated `MarkdownRenderer`
 - Diagram rendering is separated into Mermaid and PlantUML renderers
-- Code View is handled by `SourceFileRenderer`; editing, encodings and saving of code files by `CodeEditController`
+- Code View is handled by `SourceFileRenderer`; editing, encodings and saving of code files by the parts that `codeEditWiring.ts` connects (`SwitchCodeEditMode`, `EditCodeText`, `ReadCodeFile`, `SaveCodeDocument`)
 - Nine small parts hold the Markdown text, change it, draw it and keep the scroll position stable; `drawingSide.ts` makes and connects them
 - Privacy and UX are treated as first-class design concerns
 
@@ -415,7 +415,7 @@ npm run test:e2e
 
 - Markdown は専用の `MarkdownRenderer` で処理
 - 図表レンダリングは Mermaid / PlantUML で分離
-- コードビューは `SourceFileRenderer` で処理し、コードのファイルの編集・文字コード・保存は `CodeEditController` が受け持つ
+- コードビューは `SourceFileRenderer` で処理し、コードのファイルの編集・文字コード・保存は、`codeEditWiring.ts` がつなぐ部品 (`SwitchCodeEditMode`・`EditCodeText`・`ReadCodeFile`・`SaveCodeDocument`) が受け持つ
 - 中央のオーケストレーターが描画とスクロール安定性を制御
 - プライバシーと UX を最重要設計要素として扱っています
 

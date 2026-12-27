@@ -124,7 +124,7 @@
     {"prefix": "AT-PPR", "standsFor": "Paper", "meaning": {"en": "PaperLayout, paperTables.ts and print.css", "ja": "PaperLayout・paperTables.ts・print.css (FS-14)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-PTT", "standsFor": "Print Title", "meaning": {"en": "PrintTitle", "ja": "PrintTitle (INV-116)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-PDF", "standsFor": "PDF Output", "meaning": {"en": "PdfOutput and its entry in the palette", "ja": "PdfOutput とパレットの入口 (INV-116)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
-    {"prefix": "AT-CEC", "standsFor": "Code Edit Controller", "meaning": {"en": "CodeEditController", "ja": "CodeEditController"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-CEC", "standsFor": "Code Edit Controller", "meaning": {"en": "The parts of the code document (the eight that `createCodeEdit` makes)", "ja": "コードの文書の部品 (`createCodeEdit` が作る 8 つ)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-CED", "standsFor": "Code Editor", "meaning": {"en": "CodeEditor", "ja": "CodeEditor"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-CSO", "standsFor": "Color Stand-Off", "meaning": {"en": "CaretGapMeter", "ja": "CaretGapMeter"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-LLC", "standsFor": "Long Line Colors", "meaning": {"en": "LongLineSyntaxColors", "ja": "LongLineSyntaxColors"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

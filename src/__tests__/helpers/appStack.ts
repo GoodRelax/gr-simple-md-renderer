@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import { codeViewOf } from "./codeViewOf.ts";
-import { leaveCode } from "./codeDocuments.ts";
+import { codeInTurn, leaveCode } from "./codeDocuments.ts";
 import { fakeDrawer } from "./fakeDrawer.ts";
 import type { Mock } from "vitest";
 import { Marked } from "marked";
@@ -21,7 +21,7 @@ import DocumentIndex from "../../js/classes/DocumentIndex.ts";
 import DocumentFind from "../../js/classes/DocumentFind.ts";
 import MatchHighlight from "../../js/classes/MatchHighlight.ts";
 import SpellPanel from "../../js/classes/SpellPanel.ts";
-import type CodeEditController from "../../js/classes/CodeEditController.ts";
+import type { CodeEditSide } from "../../js/classes/UIController.ts";
 import { createCodeEdit } from "../../js/codeEditWiring.ts";
 import RunOneSave from "../../js/classes/RunOneSave.ts";
 import CodeEditor from "../../js/classes/CodeEditor.ts";
@@ -77,7 +77,7 @@ export interface TestApp {
   documents: HoldMarkdownDocument;
   saveMarkdownDocument: SaveMarkdownDocument;
   mermaidLib: ReturnType<typeof fakeDrawer>;
-  codeEdit: CodeEditController;
+  codeEdit: CodeEditSide;
   commandsBtn: HTMLButtonElement;
   commandsBox: HTMLElement;
   index: DocumentIndex;
@@ -321,8 +321,8 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
         createBlockEdit: (host: ConstructorParameters<typeof BlockEditController>[4]) => new BlockEditController(preview, drawing, markdownRenderer, scrollMemento, host),
       }),
   );
-  const ui = inTurn(result, turn, ["palette", "blockEdit", "topEditor", "codeEdit", "documentFind", "spellPanel", "unsavedMark", "paletteCommands", "saving", "opening"]);
-  const app = { ui, drawing, markdownRenderer, state, elements, preview, sourceFileRenderer, scrollEngine, fileAccess, documents, saveMarkdownDocument, mermaidLib, codeEdit: ui.codeEdit, commandsBtn, commandsBox } as unknown as TestApp;
+  const ui = inTurn(result, turn, ["palette", "blockEdit", "topEditor", "documentFind", "spellPanel", "unsavedMark", "paletteCommands", "saving", "opening"]);
+  const app = { ui, drawing, markdownRenderer, state, elements, preview, sourceFileRenderer, scrollEngine, fileAccess, documents, saveMarkdownDocument, mermaidLib, codeEdit: codeInTurn(result.codeEdit, turn), commandsBtn, commandsBox } as unknown as TestApp;
   if (documentIndex) Object.assign(app, { index: documentIndex, indexBtn: documentIndex.button, indexPanel: documentIndex.panel });
   if (searchEl) Object.assign(app, { search: ui.documentFind, searchEl });
   if (spelling) Object.assign(app, { spellEl });
@@ -334,7 +334,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   };
   app.teardown = () => {
     dispose();
-    leaveCode(ui.codeEdit); // Why: The code editor's typing pause must not fire into the next test.
+    leaveCode(app.codeEdit); // Why: The code editor's typing pause must not fire into the next test.
     ui.blockEdit.dispatch("documentCleared");
     ui.palette.hide();
     app.paletteRoot()?.remove();

@@ -1,4 +1,5 @@
 import { CONFIG } from "../config.ts";
+import { extensionOf, PICKER_EXTENSION } from "../fileNames.ts";
 import SaveTrace from "./SaveTrace.ts";
 import type { SaveTraceContext, SaveTraceEnv } from "./SaveTrace.ts";
 import type { FileAccessPort, SavePickerType } from "../savingPorts.ts";
@@ -13,6 +14,18 @@ const DOWNLOAD_URL_LIFETIME_MS = 60000;
 // Spec: INV-137 (4).
 // Why: The browser answers at once, and a save that waits longer than this for the answer would only look stuck.
 const SAME_FILE_LIMIT_MS = 2000;
+
+/**
+ * Spec: INV-90.
+ * Summary: The function shall return the file types that the save dialog offers for a name.
+ * Why: The save dialog keeps the extension of its file type on the name, so the type is the file's own extension, and "all files" stays offered so that the user can change it.
+ * @purity semi-pure-immutable
+ */
+export function pickerTypesOf(name: string): SavePickerType[] {
+  const extension = extensionOf(name);
+  if (!PICKER_EXTENSION.test(extension)) return [];
+  return [{ description: CONFIG.messages.codeEdit.fileType(extension.slice(1).toUpperCase()), accept: { "text/plain": [extension] } }];
+}
 
 /**
  * @purity non-pure

@@ -26,7 +26,7 @@ export default class HoldMarkdownDocument {
 
   /**
    * @purity non-pure
-   * @param deps.oneSave - shared with the code document (CodeEditController)
+   * @param deps.oneSave - shared with the code document (SaveCodeDocument)
    * @param deps.defaultFileName - CONFIG.edit.defaultFileName
    */
   constructor(fileAccess: FileAccessPort, { oneSave, defaultFileName }: { oneSave: RunOneSave; defaultFileName: string }) {

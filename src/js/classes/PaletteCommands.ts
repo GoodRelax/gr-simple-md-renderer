@@ -1,7 +1,7 @@
 import { CONFIG } from "../config.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
 import type BlockEditController from "./BlockEditController.ts";
-import type CodeEditController from "./CodeEditController.ts";
+import type EditCodeText from "./EditCodeText.ts";
 import type DocumentFind from "./DocumentFind.ts";
 import type EditPalette from "./EditPalette.ts";
 import type { Press } from "./EventTurn.ts";
@@ -14,7 +14,7 @@ import type { TableOperation } from "../tableOperations.ts";
 type CommandParts = {
   drawing: Pick<DrawingSide, "body">;
   blockEdit: BlockEditController;
-  codeEdit: CodeEditController;
+  editCodeText: EditCodeText;
   documentFind: DocumentFind | null;
   palette: EditPalette;
   offer: (event: "undoRequested" | "tableOperationRequested", input?: BlockEditTarget | null, press?: Press) => void;
@@ -53,7 +53,7 @@ export default class PaletteCommands {
    */
   buttonStates(): Record<string, boolean | string | null> {
     // Spec: INV-85.
-    const undoState = this.parts.codeEdit.undoState();
+    const undoState = this.parts.editCodeText.undoState();
     if (undoState) return { undo: undoState.canUndo, redo: undoState.canRedo };
     const isEditing = this.parts.blockEdit.isEditing();
     // Spec: INV-67 (6).
@@ -144,7 +144,7 @@ export default class PaletteCommands {
    * @purity non-pure
    */
   _redo() {
-    this.parts.codeEdit.redo();
+    this.parts.editCodeText.redo();
     this.parts.refreshDirtyMark();
   }
 

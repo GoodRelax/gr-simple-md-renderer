@@ -25,7 +25,15 @@ import type ApplicationState from "./ApplicationState.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
 import type { FileDialog } from "../readFileText.ts";
 import type { CodeViewMeta, MarkdownLexers } from "../renderingPorts.ts";
-import type CodeEditController from "./CodeEditController.ts";
+import type CodeEditor from "./CodeEditor.ts";
+import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
+import type EditCodeText from "./EditCodeText.ts";
+import type FoldOrUnfoldJson from "./FoldOrUnfoldJson.ts";
+import type ReadCodeFile from "./ReadCodeFile.ts";
+import type SaveCodeDocument from "./SaveCodeDocument.ts";
+import type ShowCodeText from "./ShowCodeText.ts";
+import type SwitchCodeEditMode from "./SwitchCodeEditMode.ts";
+import type TellColoringDisabled from "./TellColoringDisabled.ts";
 import type { CodeEditInputKind } from "../codeEditTransitions.ts";
 import type EditPalette from "./EditPalette.ts";
 import type { BlockEditEventOfTopEditor } from "./TopEditor.ts";
@@ -80,6 +88,22 @@ interface SpellingService {
   load: () => Promise<SpellDictionary>;
 }
 
+/**
+ * Spec: SC-27.
+ * Summary: The type shall hold the parts of the code document, which codeEditWiring.ts makes; openCodeEditor returns the editor while its text is of the current document, or null, for the parts of the screen that work with the editor itself.
+ */
+export type CodeEditSide = {
+  currentCodeDocument: CurrentCodeDocument;
+  editCodeText: EditCodeText;
+  switchCodeEditMode: SwitchCodeEditMode;
+  showCodeText: ShowCodeText;
+  foldOrUnfoldJson: FoldOrUnfoldJson;
+  readCodeFile: ReadCodeFile;
+  saveCodeDocument: SaveCodeDocument;
+  tellColoringDisabled: TellColoringDisabled;
+  openCodeEditor: () => CodeEditor | null;
+};
+
 /** Summary: main.ts shall compose these in-place editing parts for UIController. */
 interface UIServices {
   turn: EventTurn;
@@ -97,7 +121,7 @@ interface UIServices {
   createBlockEdit: (host: ReturnType<UIController["_blockEditHost"]>) => BlockEditController;
   createFind?: (host: ReturnType<UIController["_findHost"]>) => DocumentFind;
   createSpell?: (host: ReturnType<UIController["_spellHost"]>) => SpellPanel;
-  createCodeEdit: (host: ReturnType<UIController["_codeEditHost"]>) => CodeEditController;
+  createCodeEdit: (host: ReturnType<UIController["_codeEditHost"]>) => CodeEditSide;
   createCodeCommands?: (host: { runCommand: (command: string) => void }) => CodeCommandPalette;
 }
 
@@ -149,7 +173,7 @@ export default class UIController {
   declare blockEdit: BlockEditController;
   declare documentFind: DocumentFind | null;
   declare spellPanel: SpellPanel | null;
-  declare codeEdit: CodeEditController;
+  declare codeEdit: CodeEditSide;
   declare codeCommands: CodeCommandPalette | null;
 
   /**
@@ -162,7 +186,7 @@ export default class UIController {
    *   button reads, INV-69; navigator.clipboard when not given),
    *   documentIndex (DocumentIndex; optional), createFind(host) ->
    *   DocumentFind (optional), createCodeEdit(host) ->
-   *   CodeEditController (the code document, SC-27),
+   *   CodeEditSide (the parts of the code document, SC-27),
    *   createCodeCommands(host) -> CodeCommandPalette (INV-92; optional)
    * @purity non-pure
    */
@@ -197,7 +221,7 @@ export default class UIController {
     this.spellPanel = services.createSpell ? services.createSpell(this._spellHost()) : null;
     this.codeEdit = services.createCodeEdit(this._codeEditHost());
     this.codeCommands = services.createCodeCommands
-      ? services.createCodeCommands({ runCommand: (command) => this.codeEdit.fold(command as "fold" | "unfold") })
+      ? services.createCodeCommands({ runCommand: (command) => this.codeEdit.foldOrUnfoldJson.fold(command as "fold" | "unfold") })
       : null;
     this.paletteCommands = this._createPaletteCommands(services);
     this.unsavedMark = this._createUnsavedMark();
@@ -499,7 +523,7 @@ export default class UIController {
         };
         return this.drawing.viewKind.takeInput(event as ViewInputName, press, run);
       },
-      codeEdit: (event, _input, press) => this.codeEdit.take(event as CodeEditInputKind, press),
+      codeEdit: (event, _input, press) => this.codeEdit.switchCodeEditMode.take(event as CodeEditInputKind, press),
       blockEdit: (event, input, press) => this.blockEdit.take(event as BlockEditInputEvent, input as BlockEditTarget | null, press),
       renderWait: (_event, _input, press) => this.blockEdit.takeOneKey(press),
       commandWindow: (_event, _input, press) => closeWindow(this.codeCommands, press),
@@ -538,12 +562,12 @@ export default class UIController {
       /** @purity non-pure */
       toggleCodeEditMode: ({ event }) => {
         event?.preventDefault(); // Why: The code editor takes the focus at once, so otherwise the e is typed into it.
-        this.codeEdit.toggleEdit();
+        this.codeEdit.switchCodeEditMode.toggleEdit();
       },
       saveMarkdown: ({ isSaveAs }) => this.saving.startSave(isSaveAs ? "saveAsRequested" : "saveRequested"),
       reloadMarkdownFile: () => this.opening.reloadMarkdownFile(),
       reloadCodeFile: () => this.opening.reloadCodeFile(),
-      saveCode: ({ isSaveAs }) => (isSaveAs ? this.codeEdit.saveAs() : this.codeEdit.save()),
+      saveCode: ({ isSaveAs }) => (isSaveAs ? this.codeEdit.saveCodeDocument.saveAs() : this.codeEdit.saveCodeDocument.save()),
       /** @purity non-pure */
       startPastedDocument: ({ event, text }) => {
         const pasted = text ?? ((event as ClipboardEvent).clipboardData as DataTransfer).getData("text/plain");
@@ -911,7 +935,7 @@ export default class UIController {
       /** @purity non-pure */
       codeLanguageChanged: this.turn.entry((isViewShown: boolean) => {
         if (isViewShown) {
-          this.drawing.codeView.showText(this.codeEdit.shownText());
+          this.drawing.codeView.showText(this.codeEdit.showCodeText.shownText());
           this._followCodeFileInfo();
         }
         this.chrome.updateCodeTools("code");
@@ -953,14 +977,14 @@ export default class UIController {
     const follow = () => {
       if (!isEditing) this.palette.setMode("markdown");
       document.body.classList.toggle("code-edit", isEditing);
-      this.documentFind?.setCodeEditor(isEditing ? this.codeEdit.editor : null);
+      this.documentFind?.setCodeEditor(isEditing ? this.codeEdit.openCodeEditor() : null);
       this.documentFind?.setReplaceEnabled(isEditing);
       this.documentIndex?.refresh();
       this.unsavedMark.askMark();
     };
     if (isEditing) this.palette.setMode("code");
     // Why: The code editor is gone also when the palette could not hide, so all but the palette follows; the next [Edit] starts the editor under it.
-    this.turn.add(() => (isEditing ? this.palette.show(() => this.codeEdit.leaveWithoutPalette()) : this.palette.hide()), follow, isEditing ? undefined : () => void follow());
+    this.turn.add(() => (isEditing ? this.palette.show(() => this.codeEdit.switchCodeEditMode.leaveWithoutPalette()) : this.palette.hide()), follow, isEditing ? undefined : () => void follow());
   }
 
   /**
@@ -994,7 +1018,7 @@ export default class UIController {
     return new PaletteCommands({
       drawing: this.drawing,
       blockEdit: this.blockEdit,
-      codeEdit: this.codeEdit,
+      editCodeText: this.codeEdit.editCodeText,
       documentFind: this.documentFind,
       palette: this.palette,
       offer: (event, input, press) => this._offer(event, input, press),
@@ -1015,7 +1039,8 @@ export default class UIController {
       documents: this.documents,
       drawing: this.drawing,
       blockEdit: this.blockEdit,
-      codeEdit: this.codeEdit,
+      currentCodeDocument: this.codeEdit.currentCodeDocument,
+      editCodeText: this.codeEdit.editCodeText,
       topEditor: this.topEditor,
       palette: this.palette,
       buttonStates: () => this.paletteCommands.buttonStates(),
@@ -1030,7 +1055,8 @@ export default class UIController {
       saveMarkdownDocument: services.saveMarkdownDocument,
       drawing: this.drawing,
       blockEdit: this.blockEdit,
-      codeEdit: this.codeEdit,
+      currentCodeDocument: this.codeEdit.currentCodeDocument,
+      saveCodeDocument: this.codeEdit.saveCodeDocument,
       topEditor: this.topEditor,
       saveConflict: services.saveConflict,
       isApple: this._isApple,
@@ -1049,7 +1075,9 @@ export default class UIController {
     return new ViewModeChrome(this.elements, {
       turn: this.turn,
       isApple: this._isApple,
-      codeEdit: this.codeEdit,
+      currentCodeDocument: this.codeEdit.currentCodeDocument,
+      showCodeText: this.codeEdit.showCodeText,
+      openCodeEditor: this.codeEdit.openCodeEditor,
       codeCommands: this.codeCommands,
       documentIndex: this.documentIndex,
       documentFind: this.documentFind,
@@ -1067,7 +1095,12 @@ export default class UIController {
       state: this.state,
       scrollEngine: this.scrollEngine,
       blockEdit: this.blockEdit,
-      codeEdit: this.codeEdit,
+      currentCodeDocument: this.codeEdit.currentCodeDocument,
+      editCodeText: this.codeEdit.editCodeText,
+      switchCodeEditMode: this.codeEdit.switchCodeEditMode,
+      showCodeText: this.codeEdit.showCodeText,
+      readCodeFile: this.codeEdit.readCodeFile,
+      saveCodeDocument: this.codeEdit.saveCodeDocument,
       topEditor: this.topEditor,
       chrome: this.chrome,
       unsavedMark: this.unsavedMark,
@@ -1083,7 +1116,8 @@ export default class UIController {
       isApple: this._isApple,
       scrollEngine: this.scrollEngine,
       blockEdit: this.blockEdit,
-      codeEdit: this.codeEdit,
+      currentCodeDocument: this.codeEdit.currentCodeDocument,
+      foldOrUnfoldJson: this.codeEdit.foldOrUnfoldJson,
       codeCommands: this.codeCommands,
       documentIndex: this.documentIndex,
       documentFind: this.documentFind,

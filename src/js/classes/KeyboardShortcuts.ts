@@ -3,7 +3,8 @@ import type { RoutedInput } from "../inputRoutes.ts";
 import { isTypingTarget, usesMoveKey } from "../utils.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CodeCommandPalette from "./CodeCommandPalette.ts";
-import type CodeEditController from "./CodeEditController.ts";
+import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
+import type FoldOrUnfoldJson from "./FoldOrUnfoldJson.ts";
 import type DocumentFind from "./DocumentFind.ts";
 import type DocumentIndex from "./DocumentIndex.ts";
 import type EventTurn from "./EventTurn.ts";
@@ -18,7 +19,8 @@ type ShortcutParts = {
   isApple: boolean;
   scrollEngine: SmoothScrollEngine;
   blockEdit: BlockEditController;
-  codeEdit: CodeEditController;
+  currentCodeDocument: CurrentCodeDocument;
+  foldOrUnfoldJson: FoldOrUnfoldJson;
   codeCommands: CodeCommandPalette | null;
   documentIndex: DocumentIndex | null;
   documentFind: DocumentFind | null;
@@ -183,9 +185,9 @@ export default class KeyboardShortcuts {
     const isOnlyAlt = e.altKey && !e.ctrlKey && !e.metaKey;
     const isOnlyCtrl = e.ctrlKey && !e.altKey && !e.metaKey;
     const isFoldKey = (this.parts.isApple ? isOnlyAlt : isOnlyCtrl) && !e.shiftKey && !isImeKey(e);
-    if (!isFoldKey || !this.parts.codeEdit.isJson()) return false;
+    if (!isFoldKey || !this.parts.foldOrUnfoldJson.canFold()) return false;
     e.preventDefault();
-    if (!e.repeat) this.parts.codeEdit.fold(e.key === "ArrowLeft" ? "fold" : "unfold");
+    if (!e.repeat) this.parts.foldOrUnfoldJson.fold(e.key === "ArrowLeft" ? "fold" : "unfold");
     return true;
   }
 
@@ -194,8 +196,8 @@ export default class KeyboardShortcuts {
    * @purity non-pure
    */
   _toggleCodeCommands() {
-    if (!this.parts.codeEdit.hasDocument()) return;
-    if (!this.parts.codeEdit.isJson()) this.parts.toast(CONFIG.messages.codeEdit.foldJsonOnly);
+    if (!this.parts.currentCodeDocument.document) return;
+    if (!this.parts.foldOrUnfoldJson.canFold()) this.parts.toast(CONFIG.messages.codeEdit.foldJsonOnly);
     else this.parts.codeCommands?.toggle();
   }
 

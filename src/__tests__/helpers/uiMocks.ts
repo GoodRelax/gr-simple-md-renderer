@@ -2,7 +2,6 @@ import { vi } from "vitest";
 import { CONFIG } from "../../js/config.ts";
 import SaveMarkdownDocument from "../../js/classes/SaveMarkdownDocument.ts";
 import WriteDocumentFile from "../../js/classes/WriteDocumentFile.ts";
-import type CodeEditController from "../../js/classes/CodeEditController.ts";
 import { createCodeEdit } from "../../js/codeEditWiring.ts";
 import RunOneSave from "../../js/classes/RunOneSave.ts";
 import HoldMarkdownDocument from "../../js/classes/HoldMarkdownDocument.ts";
@@ -31,7 +30,7 @@ export type TestUiElements = UIElements & { _bar: HTMLElement };
 /**
  * Summary: The function shall compose the Markdown document and its save as main.ts does.
  * @param fileAccess - LocalFileAccess or a fake
- * @param oneSave - given when a CodeEditController shares it
+ * @param oneSave - given when the code document shares it
  */
 export function createSavingDocuments(fileAccess: Partial<LocalFileAccess>, oneSave: RunOneSave = new RunOneSave()) {
   const messages = CONFIG.messages.edit;

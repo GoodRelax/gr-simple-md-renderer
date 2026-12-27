@@ -126,7 +126,7 @@ function rangeIn(root: Element, start: number, end: number): Range | null {
  * Why: A key makes again the lines it touched while the layer stays shown under the textarea, whose text is transparent, so the text typed is colored at once (BI-26).
  * Why: Each line is colored alone, so inside a comment or a string of several lines it takes that scope's color, and inside another span open at its start (a sub-language of an HTML file, parameters over several lines) it is colored in that span's language and wrapped in the span.
  * Why: In lines longer than CONFIG.codeEdit.typedColorMaxChars a key runs no highlight.js, so an edit writes its characters, line feeds too, into the lines' colored text and the pause colors them.
- * Summary: In the port CodeEditorHost (CodeEditController), highlight shall give highlight.js HTML in a language (the file's by default) or null when not colored, canFold whether the fold keys are taken (JSON), and onTextSettled comes when typing stopped for CONFIG.codeEdit.highlightPauseMs (the pause).
+ * Summary: In the port CodeEditorHost (codeEditWiring.ts), highlight shall give highlight.js HTML in a language (the file's by default) or null when not colored, canFold whether the fold keys are taken (JSON), and onTextSettled comes when typing stopped for CONFIG.codeEdit.highlightPauseMs (the pause).
  */
 export default class CodeEditor {
   declare _previewEl: HTMLElement;

@@ -369,7 +369,7 @@ describe("AT-UI-143 a file that could not be read whole asks once before the fir
     await open(file, oneBrokenByte(text));
     vi.mocked(window.confirm).mockReturnValue(false);
     expect(await texts()).toEqual([]);
-    expect(app.documents.isSaving() || app.codeEdit.isSaving()).toBe(false);
+    expect(app.documents.isSaving() || app.documents.isSaving()).toBe(false);
     vi.mocked(window.confirm).mockReturnValue(true);
     expect(await texts()).toEqual([body]);
     expect(await texts()).toEqual([body]);

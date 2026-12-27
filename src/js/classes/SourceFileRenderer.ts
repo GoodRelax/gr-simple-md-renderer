@@ -303,7 +303,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
 
   /**
    * Spec: INV-130 (5).
-   * Why: The code editor can have no colors for other reasons too, so the one who knows them all (CodeEditController) remembers that it told.
+   * Why: The code editor can have no colors for other reasons too, so the one who knows them all (TellColoringDisabled) remembers that it told.
    * @purity non-pure
    * @param tell - gets the toast's text
    */

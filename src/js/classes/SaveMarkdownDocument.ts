@@ -71,7 +71,7 @@ export default class SaveMarkdownDocument {
   /**
    * @purity non-pure
    * @param documents - holds the document to save
-   * @param deps.oneSave - shared with the code document (CodeEditController)
+   * @param deps.oneSave - shared with the code document (SaveCodeDocument)
    * @param deps.messages - CONFIG.messages.edit
    */
   constructor(documents: HoldMarkdownDocument, { writeDocumentFile, oneSave, messages }: { writeDocumentFile: WriteDocumentFile; oneSave: RunOneSave; messages: EditMessages }) {

@@ -102,7 +102,7 @@ function type(text: string) {
 
 /** Summary: The function shall return the name and the text of the document that is there, with the view it is in. */
 function shown() {
-  if (app.codeEdit.hasDocument()) return ["code", app.codeEdit.fileName(), app.codeEdit.currentText()];
+  if (app.codeEdit.currentCodeDocument.document !== null) return ["code", app.codeEdit.currentCodeDocument.fileName(), app.codeEdit.currentCodeDocument.currentText()];
   if (app.documents.hasSession()) return ["markdown", app.documents.fileName(), app.drawing.body.getBody()];
   return ["none"];
 }
@@ -207,7 +207,7 @@ describe("AT-UI-154 a code document that the user worked on stays when its first
     keydown(document.body, "e");
     type("typed\n");
     await failDrawing();
-    expect([...shown(), app.codeEdit.isEditing(), document.body.classList.contains("view-code"), alerts()]).toEqual(["code", "a.js", TYPED, true, true, []]);
+    expect([...shown(), app.codeEdit.editCodeText.isEditing(), document.body.classList.contains("view-code"), alerts()]).toEqual(["code", "a.js", TYPED, true, true, []]);
     expect(infoName()).not.toBe("");
   });
 
@@ -229,7 +229,7 @@ describe("AT-UI-154 a code document that the user worked on stays when its first
     await failDrawing();
     writing.reject(new Error("disk full"));
     await settle();
-    expect([...shown(), app.codeEdit.isDirty(), messages()]).toEqual(["code", "a.js", TYPED, true, [CONFIG.messages.edit.saveFailed]]);
+    expect([...shown(), app.codeEdit.editCodeText.isUnsaved(), messages()]).toEqual(["code", "a.js", TYPED, true, [CONFIG.messages.edit.saveFailed]]);
   });
 
   it("AT-UI-154d should tell the user, and keep the text, when it cannot be drawn the second time either", async () => {
@@ -255,7 +255,7 @@ describe("AT-UI-154 a code document that the user worked on stays when its first
     vi.spyOn(access, "writeFile").mockImplementationOnce(() => writing.promise);
     keydown(document.body, "s", { ctrlKey: true });
     await settle();
-    expect(app.codeEdit.isSaving()).toBe(true);
+    expect(app.documents.isSaving()).toBe(true);
     await failDrawing();
     writing.resolve(2000);
     await settle();
@@ -265,7 +265,7 @@ describe("AT-UI-154 a code document that the user worked on stays when its first
   it("AT-UI-154h should keep an editor that was opened, before anything is typed", async () => {
     keydown(document.body, "e");
     await failDrawing();
-    expect([...shown(), app.codeEdit.isEditing(), alerts()]).toEqual(["code", "a.js", OPENED, true, []]);
+    expect([...shown(), app.codeEdit.editCodeText.isEditing(), alerts()]).toEqual(["code", "a.js", OPENED, true, []]);
   });
 
   it("AT-UI-154f should tell the user and show the initial state when nothing was typed or saved", async () => {

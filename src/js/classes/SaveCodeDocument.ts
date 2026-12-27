@@ -9,14 +9,15 @@ import type WriteDocumentFile from "./WriteDocumentFile.ts";
 import type { RememberedEncoding } from "./CurrentCodeDocument.ts";
 import type { SaveEnd } from "./RunOneSave.ts";
 import type { CodeNoticePort, CodeSaveFollowUpPort, CodeTextPort, PickerTypesPort, SaveEncodingQuestionPort } from "../codeEditPorts.ts";
-import type { DiskBase } from "../fileStamps.ts";
-import type { SaveConfirmPort, SavedCodeFile, SavedFileHandle, SaveOutcomePort, UnwrittenOutcome, WrittenOutcome } from "../savingPorts.ts";
+import type { DiskBase, DiskTarget } from "../fileStamps.ts";
+import type { FileAccessPort, SaveConfirmPort, SavedCodeFile, SavedFileHandle, SaveOutcomePort, UnwrittenOutcome, WrittenOutcome } from "../savingPorts.ts";
 
 /** Summary: The type shall hold what the class works with; oneSave and writeDocumentFile are shared with the Markdown document (INV-54). */
 type SaveCodeParts = {
   currentCodeDocument: CurrentCodeDocument;
   editCodeText: EditCodeText;
   oneSave: RunOneSave;
+  fileAccess: Pick<FileAccessPort, "noteFile">;
   writeDocumentFile: WriteDocumentFile;
   questions: SaveEncodingQuestionPort;
   confirm: SaveConfirmPort;
@@ -82,7 +83,31 @@ export default class SaveCodeDocument {
     return unencodableLines.length > 0 ? { data: null, encoding, unencodableLines } : { data: bytes, encoding, unencodableLines: null };
   }
 
+  // Section: semi-pure-mutable
+
+  /**
+   * Spec: INV-112 (1).
+   * Summary: The method shall return what the check on the return to the tab reads, the file handle and the baseline bytes of the code document, or null.
+   * Why: a save in progress and a document without a handle or baseline bytes are not checked.
+   * @purity semi-pure-mutable
+   */
+  diskCheckTarget(): DiskTarget<SavedFileHandle> | null {
+    const { baselineBytes } = this._parts.currentCodeDocument.diskBase();
+    const fileHandle = this._parts.currentCodeDocument.fileHandle as SavedFileHandle | null;
+    const canCheckDisk = !this._parts.oneSave.isSaving() && fileHandle && baselineBytes;
+    return canCheckDisk ? { fileHandle, baselineBytes } : null;
+  }
+
   // Section: non-pure
+
+  /**
+   * Spec: INV-79.
+   * Summary: The method shall note the file of the current document, so that the next save dialog starts in its folder.
+   * @purity non-pure
+   */
+  noteFile() {
+    this._parts.fileAccess.noteFile(this._parts.currentCodeDocument.fileHandle as SavedFileHandle | null);
+  }
 
   /**
    * Spec: INV-33.

@@ -110,7 +110,6 @@ const NEW_FILES = [
   "classes/ClipboardLink.ts",
   "classes/CodeDocument.ts",
   "classes/CodeFileDialog.ts",
-  "classes/CodeEditController.ts",
   "classes/EditCodeText.ts",
   "classes/TellColoringDisabled.ts",
   "classes/ShowCodeText.ts",
@@ -119,6 +118,7 @@ const NEW_FILES = [
   "classes/SaveCodeDocument.ts",
   "classes/SwitchCodeEditMode.ts",
   "codeEditWiring.ts",
+  "codeEditNotices.ts",
   "codeEditTransitions.ts",
   "codeEditPorts.ts",
   "classes/CodeEditor.ts",
@@ -151,7 +151,7 @@ const ENTITY_FILES = [
   "indentText.ts",
   "jsonFold.ts",
   "codeOutline.ts",
-  // Why: The clock comes from CodeEditController (L21).
+  // Why: The clock comes from codeEditWiring.ts (L21).
   "classes/CodeEditHistory.ts",
   // Why: This module holds the hidden characters (INV-101, spec 5.21.1).
   "hiddenChars.ts",

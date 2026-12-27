@@ -505,3 +505,5 @@
 > v2.249 の変更 (2026-12-27、コードの文書の保存を進める部品を分けた): 故障の総当たり (faultSurvey) に、`SaveCodeDocument` のメソッドを足した。製品の動きと、手で行うケースは変えていない。
 
 > v2.250 の変更 (2026-12-27、コードの編集モードを進める部品を分けた): AT-CEM のファイルを `SwitchCodeEditMode.stateMachine.test.ts` に改名した。故障の総当たり (faultSurvey) に、`SwitchCodeEditMode` のメソッドを足した。製品の動きと、手で行うケースは変えていない。
+
+> v2.251 の変更 (2026-12-27、`CodeEditController` を消した): AT-CEC のファイルを `codeEditWiring.test.ts` に改名し、試験はコードの文書の部品を直に呼ぶ。番号と、確かめる事は変えていない。製品の動きと、手で行うケースは変えていない。

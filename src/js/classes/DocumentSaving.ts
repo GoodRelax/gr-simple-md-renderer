@@ -4,7 +4,8 @@ import { unencodableMessage } from "../unencodableText.ts";
 import { showActionToast } from "../utils.ts";
 import type { DiskTarget } from "../fileStamps.ts";
 import type BlockEditController from "./BlockEditController.ts";
-import type CodeEditController from "./CodeEditController.ts";
+import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
+import type SaveCodeDocument from "./SaveCodeDocument.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type SaveMarkdownDocument from "./SaveMarkdownDocument.ts";
 import type { SaveResult, SaveSteps } from "./SaveMarkdownDocument.ts";
@@ -23,7 +24,8 @@ type SavingParts = {
   saveMarkdownDocument: SaveMarkdownDocument;
   drawing: Pick<DrawingSide, "body">;
   blockEdit: BlockEditController;
-  codeEdit: CodeEditController;
+  currentCodeDocument: CurrentCodeDocument;
+  saveCodeDocument: SaveCodeDocument;
   topEditor: TopEditor;
   saveConflict: SaveConflictDialog; // Spec: INV-111.
   isApple: boolean;
@@ -67,7 +69,7 @@ export default class DocumentSaving {
    * @purity semi-pure-mutable
    */
   diskCheckTarget(): DiskTarget<FileSystemFileHandle> | null {
-    return this.parts.codeEdit.diskCheckTarget() ?? this.parts.documents.diskCheckTarget();
+    return this.parts.saveCodeDocument.diskCheckTarget() ?? this.parts.documents.diskCheckTarget();
   }
 
   /**
@@ -76,7 +78,7 @@ export default class DocumentSaving {
    * @purity semi-pure-mutable
    */
   _savePathToOffer(): string | null {
-    return this.parts.codeEdit.pathToOffer ?? this.parts.documents.pathToOffer;
+    return this.parts.currentCodeDocument.pathToOffer ?? this.parts.documents.pathToOffer;
   }
 
   // Section: non-pure

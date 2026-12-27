@@ -2,7 +2,6 @@
 // Summary: The module shall make the parts of the code document and give each the parts that it works with.
 import { CONFIG } from "./config.ts";
 import { languageOrPlaintext } from "./fileNames.ts";
-import CodeEditController from "./classes/CodeEditController.ts";
 import CodeEditHistory from "./classes/CodeEditHistory.ts";
 import CurrentCodeDocument from "./classes/CurrentCodeDocument.ts";
 import EditCodeText from "./classes/EditCodeText.ts";
@@ -13,14 +12,23 @@ import ShowCodeText from "./classes/ShowCodeText.ts";
 import SwitchCodeEditMode from "./classes/SwitchCodeEditMode.ts";
 import TellColoringDisabled from "./classes/TellColoringDisabled.ts";
 import WriteDocumentFile from "./classes/WriteDocumentFile.ts";
-import { createFile } from "./classes/LocalFileAccess.ts";
+import { createFile, pickerTypesOf } from "./classes/LocalFileAccess.ts";
+import { alertUnencodable, textOfNotice } from "./codeEditNotices.ts";
 import { listedLines } from "./unencodableText.ts";
-import type { CodeEditHost } from "./classes/CodeEditController.ts";
 import type CodeEditor from "./classes/CodeEditor.ts";
 import type CodeFileDialog from "./classes/CodeFileDialog.ts";
 import type LocalFileAccess from "./classes/LocalFileAccess.ts";
+import type EventTurn from "./classes/EventTurn.ts";
 import type RunOneSave from "./classes/RunOneSave.ts";
-import type { CodeEditorHost, CodeNoticePort, EditedTextListener } from "./codeEditPorts.ts";
+import type { CodeEditSide } from "./classes/UIController.ts";
+import type { CodeEditModePort, CodeEditorHost, CodeNoticePort, CodeSaveFollowUpPort, CodeTextPort, CodeViewPort, EditedTextListener } from "./codeEditPorts.ts";
+import type { SaveConfirmPort, SaveOutcomePort } from "./savingPorts.ts";
+
+/** Summary: The type shall be what the screen answers for the code document (UIController). */
+type CodeEditHost = SaveConfirmPort & CodeEditModePort & CodeViewPort & CodeTextPort & Omit<CodeSaveFollowUpPort, "createFile"> & Pick<SaveOutcomePort, "offerDownload"> & {
+  turn: EventTurn;
+  toast(message: string): void;
+};
 
 /**
  * Summary: The type shall hold what the edit mode works with: the editor (without it there is no edit mode), the colors (SourceFileRenderer), the clock of the Undo steps, and the write of a file that the Markdown document uses too.
@@ -39,10 +47,10 @@ interface CodeEditing {
  * @param host - CodeEditHost
  * @param oneSave - shared with the Markdown document (SaveMarkdownDocument), INV-54
  */
-export function createCodeEdit(fileAccess: LocalFileAccess, dialog: CodeFileDialog, host: CodeEditHost, oneSave: RunOneSave, editing: CodeEditing = {}): CodeEditController {
+export function createCodeEdit(fileAccess: LocalFileAccess, dialog: CodeFileDialog, host: CodeEditHost, oneSave: RunOneSave, editing: CodeEditing = {}): CodeEditSide {
   const { createEditor, highlight = () => null, isColoringOff = () => false, isColoringGivenUp = () => false, now = () => performance.now() } = editing; // Why: A pause (INV-88) is an elapsed time, so a monotonic clock measures it (R3 Time).
   const currentCodeDocument = new CurrentCodeDocument(() => new CodeEditHistory({ limit: CONFIG.edit.undoMaxSteps, pauseMs: CONFIG.codeEdit.undoPauseMs, now }));
-  const notices: CodeNoticePort = { tell: (notice) => controller.tell(notice), tellWriteEnded: (message) => host.toast(message) };
+  const notices: CodeNoticePort = { tell: (notice) => host.toast(textOfNotice(notice)), tellWriteEnded: (message) => host.toast(message) };
   const tellColoringDisabled = new TellColoringDisabled(currentCodeDocument, notices, { isColoringGivenUp });
   /** @purity semi-pure-mutable */
   const language = () => languageOrPlaintext(currentCodeDocument.fileName());
@@ -71,6 +79,7 @@ export function createCodeEdit(fileAccess: LocalFileAccess, dialog: CodeFileDial
     currentCodeDocument,
     editCodeText,
     oneSave,
+    fileAccess,
     writeDocumentFile: editing.writeDocumentFile ?? new WriteDocumentFile(fileAccess, CONFIG.messages.edit), // Spec: INV-111 (9).
     questions: {
       askSaveEncoding: (encoding) => dialog.askSaveEncoding(encoding),
@@ -78,7 +87,7 @@ export function createCodeEdit(fileAccess: LocalFileAccess, dialog: CodeFileDial
     },
     confirm: host,
     outcomes: {
-      tellUnencodable: (encoding, lines) => controller.tellUnencodable(encoding, lines),
+      tellUnencodable: alertUnencodable,
       offerDownload: (offer) => host.offerDownload(offer),
     },
     notices,
@@ -89,10 +98,11 @@ export function createCodeEdit(fileAccess: LocalFileAccess, dialog: CodeFileDial
       reopenAsMarkdown: (file, fileHandle, lastModified) => host.reopenAsMarkdown(file, fileHandle, lastModified),
     },
     screen: host,
-    pickerTypes: { typesOf: (name) => controller.pickerTypesOf(name) },
+    pickerTypes: { typesOf: pickerTypesOf },
     settings: CONFIG.codeEdit,
   });
   const switchCodeEditMode = new SwitchCodeEditMode({ turn: host.turn, editCodeText, showCodeText, screen: host });
-  const controller = new CodeEditController(fileAccess, host, oneSave, { currentCodeDocument, editCodeText, tellColoringDisabled, showCodeText, foldOrUnfoldJson, readCodeFile, saveCodeDocument, switchCodeEditMode, openEditor: () => editor });
-  return controller;
+  /** @purity semi-pure-mutable */
+  const openCodeEditor = () => (editCodeText.isEditing() ? editor : null); // Spec: INV-80.
+  return { currentCodeDocument, editCodeText, switchCodeEditMode, showCodeText, foldOrUnfoldJson, readCodeFile, saveCodeDocument, tellColoringDisabled, openCodeEditor };
 }

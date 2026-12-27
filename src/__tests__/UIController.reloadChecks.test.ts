@@ -140,7 +140,7 @@ describe("AT-FT-20 INV-18 (1)(4)(5), INV-89 (6), INV-21 Reload: the code view's 
     await start();
     const handle = fakeFileHandle({ name: "a.js", content: ["let a = 1;\n"], calls: access.calls });
     await drop("let a = 1;\n", "a.js", handle);
-    app.codeEdit.updateText("let a = 2;\n");
+    app.codeEdit.currentCodeDocument.updateText("let a = 2;\n");
     app.ui.unsavedMark.askMark();
     app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, _isCurrent, readText) => {
       await readText(await handle.getFile());
@@ -157,13 +157,13 @@ describe("AT-FT-20 INV-18 (1)(4)(5), INV-89 (6), INV-21 Reload: the code view's 
     await app.ui.reloadDocument();
     await settle();
     expect(window.alert).not.toHaveBeenCalled();
-    expect([bodyView(), app.codeEdit.currentText(), app.codeEdit.isDirty()]).toEqual(["view-code", "let b = 3;\n", false]);
+    expect([bodyView(), app.codeEdit.currentCodeDocument.currentText(), app.codeEdit.editCodeText.isUnsaved()]).toEqual(["view-code", "let b = 3;\n", false]);
   });
 
   function expectCodeKept(info: string) {
     expect(bodyView()).toBe("view-code");
-    expect(app.codeEdit.currentText()).toBe("let a = 2;\n");
-    expect(app.codeEdit.isDirty()).toBe(true);
+    expect(app.codeEdit.currentCodeDocument.currentText()).toBe("let a = 2;\n");
+    expect(app.codeEdit.editCodeText.isUnsaved()).toBe(true);
     expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
     expect(app.elements.fileInfo.textContent).toBe(info);
     expect(toasts()).not.toContain(CONFIG.messages.edit.reloadFailed);
@@ -199,7 +199,7 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     keydown(document.body, "e");
     type("let a = 2;\n");
     app.ui.unsavedMark.askMark();
-    expect(app.codeEdit.isEditing()).toBe(true);
+    expect(app.codeEdit.editCodeText.isEditing()).toBe(true);
     app.sourceFileRenderer.reload.mockImplementation(reloadsBy(async (_handle, _isCurrent, readText) => {
       const text = await readText(await handle.getFile());
       if (text === null) return null;
@@ -209,9 +209,9 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
   }
 
   function expectStillEditing() {
-    expect(app.codeEdit.isEditing()).toBe(true);
+    expect(app.codeEdit.editCodeText.isEditing()).toBe(true);
     expect(textarea().value).toBe("let a = 2;\n");
-    expect(app.codeEdit.shownText()).toBe("let a = 2;\n");
+    expect(app.codeEdit.showCodeText.shownText()).toBe("let a = 2;\n");
     expect(app.sourceFileRenderer.showText).not.toHaveBeenCalled(); // Why: The view was not drawn again.
     expect(document.title).toBe(CONFIG.edit.titleUnsavedPrefix + BASE_TITLE);
   }
@@ -259,13 +259,13 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     handle.calls.length = 0;
     const order: string[] = [];
     vi.mocked(window.confirm).mockImplementation(() => {
-      order.push(`confirm after ${handle.calls.join(",")}, editing ${app.codeEdit.isEditing()}`);
+      order.push(`confirm after ${handle.calls.join(",")}, editing ${app.codeEdit.editCodeText.isEditing()}`);
       return true;
     });
     await app.ui.reloadDocument();
     await settle();
     expect(order).toEqual(["confirm after getFile, editing true"]);
-    expect([app.codeEdit.isEditing(), app.codeEdit.currentText(), app.codeEdit.isDirty()]).toEqual([false, "let c = 3;\n", false]);
+    expect([app.codeEdit.editCodeText.isEditing(), app.codeEdit.currentCodeDocument.currentText(), app.codeEdit.editCodeText.isUnsaved()]).toEqual([false, "let c = 3;\n", false]);
   });
 
   it.each([
@@ -290,8 +290,8 @@ describe("AT-FT-22 INV-21 (2) before (3)(4), INV-18 (8): the code view's Reload 
     expect(toasts()).not.toContain(CONFIG.messages.hiddenChars.found(1));
     expect(toasts()).toContain(CONFIG.messages.edit.reloadCanceled); // Spec: INV-21.
     if (name.endsWith(".js")) {
-      expect(app.codeEdit.isEditing()).toBe(true);
-      expect(app.codeEdit.currentText()).toBe(content);
+      expect(app.codeEdit.editCodeText.isEditing()).toBe(true);
+      expect(app.codeEdit.currentCodeDocument.currentText()).toBe(content);
     } else {
       expect((app.preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("Other");
     }

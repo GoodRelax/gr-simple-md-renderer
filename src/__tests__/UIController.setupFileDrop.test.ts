@@ -346,7 +346,7 @@ describe("UIController.setupFileDrop", () => {
       alertSpy.mockClear();
       document.dispatchEvent(event);
       await vi.waitFor(() => expect(mockDrawing.renderCodeView).toHaveBeenCalled());
-      expect(controller.codeEdit.fileHandle).toBe(null);
+      expect(controller.codeEdit.currentCodeDocument.fileHandle).toBe(null);
     });
 
     it("should leave no unhandled rejection while the file is read, for a .md drop whose handle is refused at once (review L1)", async () => {

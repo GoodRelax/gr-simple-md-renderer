@@ -62,7 +62,7 @@ export interface CodeViewPort {
   showCodeText(text: string, isEdited: boolean): void;
 }
 
-/** Summary: The type shall name what the user is told about the code document (CodeEditController holds the texts). */
+/** Summary: The type shall name what the user is told about the code document (codeEditNotices.ts holds the texts). */
 export type CodeNotice = "foldJsonOnly" | "foldInvalid" | "nothingToFold" | "nothingToUnfold" | "slowEdit" | "colorsOffByLength" | "colorsOffByLongLine" | "savedMarkdownInUtf8" | "saveFailed";
 
 export interface CodeNoticePort {

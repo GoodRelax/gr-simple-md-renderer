@@ -1,9 +1,12 @@
 import { CONFIG } from "../config.ts";
+import { languageOrPlaintext } from "../fileNames.ts";
 import { hasCodeOutline, buildCodeOutline } from "../codeOutline.ts";
 import { formatDateTime } from "../textTransforms.ts";
 import type { CodeViewMeta } from "../renderingPorts.ts";
 import type CodeCommandPalette from "./CodeCommandPalette.ts";
-import type CodeEditController from "./CodeEditController.ts";
+import type CodeEditor from "./CodeEditor.ts";
+import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
+import type ShowCodeText from "./ShowCodeText.ts";
 import type DocumentFind from "./DocumentFind.ts";
 import type DocumentIndex from "./DocumentIndex.ts";
 import type EventTurn from "./EventTurn.ts";
@@ -25,7 +28,9 @@ type ChromeElements = {
 type FollowingParts = {
   turn: EventTurn;
   isApple: boolean;
-  codeEdit: CodeEditController;
+  currentCodeDocument: CurrentCodeDocument;
+  showCodeText: ShowCodeText;
+  openCodeEditor: () => CodeEditor | null;
   codeCommands: CodeCommandPalette | null;
   documentIndex: DocumentIndex | null;
   documentFind: DocumentFind | null;
@@ -122,7 +127,8 @@ export default class ViewModeChrome {
    * @purity non-pure
    */
   updateCodeTools(mode: ViewMode) {
-    const language = mode === "code" && this.parts.codeEdit.hasDocument() ? this.parts.codeEdit.language() : null;
+    const { currentCodeDocument } = this.parts;
+    const language = mode === "code" && currentCodeDocument.document ? languageOrPlaintext(currentCodeDocument.fileName()) : null;
     const hasOutline = language !== null && hasCodeOutline(language);
     this.parts.documentIndex?.setAvailable(mode === "markdown" || hasOutline);
     this.parts.documentIndex?.setCodeOutline(hasOutline ? this._codeOutline() : null);
@@ -174,14 +180,14 @@ export default class ViewModeChrome {
    */
   showCodeFileInfo(metadata?: CodeViewMeta) {
     if (!this.elements.fileInfo) return;
-    const codeInfo = metadata ? this.parts.codeEdit.fileInfo() : null;
-    if (!metadata || !codeInfo) {
+    const codeDocument = this.parts.currentCodeDocument.document;
+    if (!metadata || !codeDocument) {
       this.elements.fileInfo.textContent = this._formatFileInfo(metadata);
       return;
     }
-    const { lastModified } = codeInfo;
+    const { encoding, hasBom, lineEndingMode, lastModified } = codeDocument;
     const updatedAtStr = lastModified === null ? CONFIG.messages.edit.saveConflict.unknownTime : formatDateTime(lastModified);
-    this.elements.fileInfo.textContent = this._formatFileInfo({ ...metadata, ...codeInfo, updatedAtStr });
+    this.elements.fileInfo.textContent = this._formatFileInfo({ ...metadata, encoding, hasBom, lineEndingMode, updatedAtStr });
   }
 
   /**
@@ -211,9 +217,9 @@ export default class ViewModeChrome {
     picked: (line: number) => void;
   } {
     return {
-      entries: () => buildCodeOutline(this.parts.codeEdit.shownText(), this.parts.codeEdit.language()),
-      place: (line: number) => this.parts.codeEdit.editor?.linePlace(line) ?? null,
-      picked: (line: number) => this.parts.codeEdit.editor?.moveCaretToLine(line),
+      entries: () => buildCodeOutline(this.parts.showCodeText.shownText(), languageOrPlaintext(this.parts.currentCodeDocument.fileName())),
+      place: (line: number) => this.parts.openCodeEditor()?.linePlace(line) ?? null,
+      picked: (line: number) => this.parts.openCodeEditor()?.moveCaretToLine(line),
     };
   }
 
