@@ -44,7 +44,8 @@ export function folderUrlOf(fullPath: string | null): string | null {
   if (!isShare && !DRIVE_PATH.test(path)) return null;
   const folder = path.slice(0, path.lastIndexOf("/") + 1).replace(/[%#?]/g, encodeURIComponent);
   const url = urlOrNull(isShare ? `file:${folder}` : `file:///${folder}`);
-  return url && (!isShare || url.host === path.split("/")[2].toLowerCase()) ? url.href : null;
+  const isServerKept = !isShare || url?.host === path.split("/")[2].toLowerCase();
+  return url && isServerKept ? url.href : null;
 }
 
 /**

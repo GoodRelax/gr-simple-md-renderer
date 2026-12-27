@@ -249,6 +249,7 @@ test("AT-LAUNCH-65 (SC-L11, INV-143) should show the pictures of the document's 
   await expect(page.locator("#preview .mermaid image")).toHaveAttribute("href", pathToFileURL(join(dir, "doc/near.png")).href);
   await page.getByRole("button", { name: "Copy SVG" }).click();
   await expect.poll(() => page.evaluate(() => window.__e2eCopied)).toContain('href="near.png"');
+  // Why: The page writes the copy once, and the poll above has seen it, so one read shows its last state.
   expect(await page.evaluate(() => window.__e2eCopied)).not.toMatch(/file:|grsmd-launcher-e2e/);
 
   const { externalImage, otherFolderImage } = CONFIG.messages;
