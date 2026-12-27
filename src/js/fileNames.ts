@@ -1,6 +1,6 @@
 // Spec: SC-27.
-// Summary: The module shall read the extension and the language of a file name, and tell which extensions the save dialog takes.
-import { EXT_TO_HLJS } from "./config.ts";
+// Summary: The module shall read the extension, the file type and the language of a file name, and tell which extensions the save dialog takes.
+import { FILE_TYPE_BY_MATCH } from "./config.ts";
 
 /** @purity pure */
 export function extensionOf(name: string): string {
@@ -12,12 +12,22 @@ export function extensionOf(name: string): string {
 export const PICKER_EXTENSION = /^\.[A-Za-z0-9+]{1,15}$/;
 
 /**
- * Summary: The function shall take the language from the extension, or from the whole name for Dockerfile and the like.
+ * Spec: INV-18, INV-102, 5.3, 5.4.
+ * Summary: The function shall return the row of the file type table for the lower-case extension, or for the whole name for Dockerfile and the like, and null for a name of no listed type.
+ * Why: The opening and the colors read a name in this one place, so the two never take one file for two types.
+ * @purity semi-pure-immutable
+ */
+export function fileTypeOfName(fileName: string) {
+  const ext = fileName.includes(".") ? fileName.slice(fileName.lastIndexOf(".")).toLowerCase() : "";
+  return FILE_TYPE_BY_MATCH.get(ext) ?? FILE_TYPE_BY_MATCH.get(fileName) ?? null;
+}
+
+/**
+ * Summary: The function shall return the highlight.js language of a file of this name, and null for a file type of no colors and for no listed type.
  * @purity semi-pure-immutable
  */
 export function languageOfFileName(fileName: string): string | null {
-  const ext = fileName.includes(".") ? fileName.slice(fileName.lastIndexOf(".")).toLowerCase() : "";
-  return EXT_TO_HLJS.get(ext) ?? EXT_TO_HLJS.get(fileName) ?? null;
+  return fileTypeOfName(fileName)?.hljs ?? null;
 }
 
 /**

@@ -1386,7 +1386,7 @@ describe("The parts of the code document: edit mode (INV-85, INV-88) and the JSO
     expect(host.toast.mock.calls).toEqual([...told, ...told, ...told]);
   });
 
-  it("AT-CEC-34 should follow the file name for the language (EXT_TO_HLJS), and take plaintext for none", async () => {
+  it("AT-CEC-34 should follow the file name for the language (5.3), and take plaintext for none", async () => {
     withEditor();
     expect(languageOrPlaintext(codeEdit.currentCodeDocument.fileName())).toBe("plaintext");
     await open(utf8("{}"), { name: "x.JSON" });

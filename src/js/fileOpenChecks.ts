@@ -2,7 +2,8 @@
 // Why: The owner ruled (AQ1, AQ9, AQ11) that the size and file type by name are checked before a file is read, and U+0000 in its decoded text after.
 // Why: A drop and a Reload share the checks of the size and of U+0000, so the checks sit here, and a refusal is thrown as a FileRefusal for the caller to show its alert.
 
-import { CONFIG, FILE_TYPE_BY_MATCH } from "./config.ts";
+import { CONFIG } from "./config.ts";
+import { fileTypeOfName } from "./fileNames.ts";
 import { hasNul } from "./textEncoding.ts";
 import FileRefusal from "./classes/FileRefusal.ts";
 
@@ -31,17 +32,13 @@ export function checkTextToOpen(text: string): string {
 
 /**
  * Spec: INV-11, INV-18, 5.4.
- * Summary: The function shall return "tooLarge" over the size limit, else "markdown" or "code" by the file type of the lower-case extension and then of the whole name, and "notAllowed" for a file of no listed type.
+ * Summary: The function shall return "tooLarge" over the size limit, else "markdown" or "code" by the file type of the name, and "notAllowed" for a file of no listed type.
  * Why: The content is not checked here, because U+0000 is checked after decoding (AQ11).
  * @purity semi-pure-immutable
  */
 export function classifyDroppedFile(fileName: string, fileSize: number): "tooLarge" | "markdown" | "code" | "notAllowed" {
   if (fileSize > CONFIG.fileDrop.maxBytes) return "tooLarge";
-  const ext = fileName.includes(".")
-    ? fileName.slice(fileName.lastIndexOf(".")).toLowerCase()
-    : "";
-  const type = FILE_TYPE_BY_MATCH.get(ext) ?? FILE_TYPE_BY_MATCH.get(fileName);
-  return type ? type.open : "notAllowed";
+  return fileTypeOfName(fileName)?.open ?? "notAllowed";
 }
 
 /**

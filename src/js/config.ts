@@ -236,10 +236,9 @@ export const CONFIG = {
 // Summary: tools/fileTypes.mjs shall generate the list from spec/data/file-types.json.
 export { FILE_TYPES };
 
-/** Summary: The map shall give each file type by its match: an extension (lower case) or a whole file name. */
+/**
+ * Spec: 5.3, 5.4.
+ * Summary: The map shall give each file type by its match: an extension (lower case) or a whole file name.
+ * Why: A plain object would answer for a file named constructor or toString too, with a function that every object has.
+ */
 export const FILE_TYPE_BY_MATCH = new Map(FILE_TYPES.map((t) => [t.match, t]));
-
-// Spec: 5.3.
-// Summary: The map shall leave out a file type of no colors.
-// Why: A plain object would answer for a file named constructor or toString too, with a function that every object has.
-export const EXT_TO_HLJS = new Map<string, string>(FILE_TYPES.flatMap(({ match, hljs }) => (hljs === null ? [] : [[match, hljs] as const])));

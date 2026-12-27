@@ -19,6 +19,7 @@ import {
 } from "../../tools/fileTypes.mjs";
 import { FILE_TYPES } from "../js/fileTypes.ts";
 import { CONFIG } from "../js/config.ts";
+import { fileTypeOfName, languageOfFileName } from "../js/fileNames.ts";
 import { classifyDroppedFile } from "../js/fileOpenChecks.ts";
 import { hasNul } from "../js/textEncoding.ts";
 
@@ -117,6 +118,16 @@ describe("AT-FT INV-18: what a dropped file opens in, by its file type (classify
     expect(classifyDroppedFile("big.md", CONFIG.fileDrop.maxBytes + 1)).toBe("tooLarge");
     expect(classifyDroppedFile("big.png", CONFIG.fileDrop.maxBytes + 1)).toBe("tooLarge");
     expect(classifyDroppedFile("edge.md", CONFIG.fileDrop.maxBytes)).toBe("markdown");
+  });
+
+  it("AT-FT-24 INV-18 should give the opening and the language of a name from one and the same row of the table (fileTypeOfName, 5.3)", () => {
+    for (const t of FILE_TYPES) {
+      const names = t.match.startsWith(".") ? [t.match, `a${t.match}`, `a.b${t.match.toUpperCase()}`, `Dockerfile${t.match}`] : [t.match];
+      for (const name of names) expect([fileTypeOfName(name), classifyDroppedFile(name, 10), languageOfFileName(name)], name).toEqual([t, t.open, t.hljs]);
+    }
+    for (const name of ["", ".", "py", "a.py.xyz", "dockerfile", "x.Dockerfile", "constructor"]) {
+      expect([fileTypeOfName(name), classifyDroppedFile(name, 10), languageOfFileName(name)], name).toEqual([null, "notAllowed", null]);
+    }
   });
 
   it("AT-FT-05 INV-18 should find with hasNul U+0000 anywhere in the decoded text, also past 8 KB (AQ11)", () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import * as configModule from "../js/config.ts";
-import { CONFIG, EXT_TO_HLJS, FILE_TYPES } from "../js/config.ts";
+import { CONFIG, FILE_TYPES, FILE_TYPE_BY_MATCH } from "../js/config.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "../js/earlyInput.ts";
 import { UI_TEXTS } from "../js/uiTexts.ts";
 
@@ -157,34 +157,34 @@ describe("CONFIG UI texts in plain English", () => {
   });
 });
 
-describe("AT-CFG-12 INV-18, spec 5.3: EXT_TO_HLJS", () => {
+describe("AT-CFG-12 INV-18, spec 5.3: the language of a file type in FILE_TYPE_BY_MATCH", () => {
   it("should map .py to python", () => {
-    expect(EXT_TO_HLJS.get(".py")).toBe("python");
+    expect(FILE_TYPE_BY_MATCH.get(".py")?.hljs).toBe("python");
   });
 
   it("should map .js to javascript", () => {
-    expect(EXT_TO_HLJS.get(".js")).toBe("javascript");
+    expect(FILE_TYPE_BY_MATCH.get(".js")?.hljs).toBe("javascript");
   });
 
   it("should map .md to markdown", () => {
-    expect(EXT_TO_HLJS.get(".md")).toBe("markdown");
+    expect(FILE_TYPE_BY_MATCH.get(".md")?.hljs).toBe("markdown");
   });
 
   it("should map Dockerfile to dockerfile", () => {
-    expect(EXT_TO_HLJS.get("Dockerfile")).toBe("dockerfile");
+    expect(FILE_TYPE_BY_MATCH.get("Dockerfile")?.hljs).toBe("dockerfile");
   });
 
   it("should map Makefile to makefile", () => {
-    expect(EXT_TO_HLJS.get("Makefile")).toBe("makefile");
+    expect(FILE_TYPE_BY_MATCH.get("Makefile")?.hljs).toBe("makefile");
   });
 
   it("should map .txt to plaintext", () => {
-    expect(EXT_TO_HLJS.get(".txt")).toBe("plaintext");
+    expect(FILE_TYPE_BY_MATCH.get(".txt")?.hljs).toBe("plaintext");
   });
 
   it("should not contain unknown extensions", () => {
-    expect(EXT_TO_HLJS.get(".xyz")).toBeUndefined();
-    expect(EXT_TO_HLJS.get(".banana")).toBeUndefined();
+    expect(FILE_TYPE_BY_MATCH.get(".xyz")).toBeUndefined();
+    expect(FILE_TYPE_BY_MATCH.get(".banana")).toBeUndefined();
   });
 });
 
@@ -193,20 +193,17 @@ describe("AT-CFG-13 INV-18, INV-102 (D29, owner rulings AQ1, AQ9): the file type
     expect(configModule).not.toHaveProperty("BINARY_EXTENSIONS");
   });
 
-  it("AT-FT-04b INV-102 should make EXT_TO_HLJS from FILE_TYPES and have no unused markdownExtensions and editorColors any more (RVF-48)", () => {
+  it("AT-FT-04b INV-102 should give every row of FILE_TYPES by its match, and have no second table EXT_TO_HLJS and no unused markdownExtensions and editorColors any more (RVF-48)", () => {
     expect(CONFIG.fileDrop).not.toHaveProperty("markdownExtensions");
     expect(CONFIG).not.toHaveProperty("editorColors");
-    const colored = FILE_TYPES.filter((t) => t.hljs !== null);
-    expect([...EXT_TO_HLJS.keys()]).toEqual(colored.map((t) => t.match));
-    for (const t of colored) expect(EXT_TO_HLJS.get(t.match), t.match).toBe(t.hljs);
+    expect(configModule).not.toHaveProperty("EXT_TO_HLJS");
+    expect([...FILE_TYPE_BY_MATCH]).toEqual(FILE_TYPES.map((t) => [t.match, t]));
   });
 
   it("AT-FT-04c INV-102 should color .vue and .svelte as XML and .env and .properties as INI, and give the other AQ9 additions no colors", () => {
-    expect([EXT_TO_HLJS.get(".vue"), EXT_TO_HLJS.get(".svelte"), EXT_TO_HLJS.get(".env"), EXT_TO_HLJS.get(".properties")]).toEqual(["xml", "xml", "ini", "ini"]);
-    const byMatch = new Map(FILE_TYPES.map((t) => [t.match, t]));
+    expect([".vue", ".svelte", ".env", ".properties"].map((m) => FILE_TYPE_BY_MATCH.get(m)?.hljs)).toEqual(["xml", "xml", "ini", "ini"]);
     for (const m of [".mmd", ".puml", ".plantuml", ".bat", ".cmd", ".rst", ".adoc", ".jsonl", ".gitignore", ".gitattributes", ".editorconfig", "LICENSE"]) {
-      expect(byMatch.get(m), m).toMatchObject({ open: "code", hljs: null });
-      expect(EXT_TO_HLJS.has(m), m).toBe(false);
+      expect(FILE_TYPE_BY_MATCH.get(m), m).toMatchObject({ open: "code", hljs: null });
     }
   });
 });
