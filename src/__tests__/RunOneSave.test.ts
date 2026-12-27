@@ -42,4 +42,26 @@ describe("RunOneSave (11-e)", () => {
     expect(oneSave.isSaving()).toBe(state !== "idle");
     expect(entry?.to ?? null).toBe(state === "idle" ? null : state);
   });
+
+  it("AT-SSM-12 (INV-54) should tell each new state to the listeners in the order in which they came, once the state is there and before dispatch returns", () => {
+    const oneSave = new RunOneSave();
+    const heard: string[] = [];
+    for (const name of ["first", "second"]) oneSave.listenToSaveState((state) => heard.push(`${name} ${state} ${oneSave.currentSaveOperationState} ${oneSave.isSaving()}`));
+    expect(heard).toEqual([]);
+    const told = (event: SaveEvent) => (oneSave.dispatch(event), heard.splice(0));
+    const both = (line: string) => [`first ${line}`, `second ${line}`];
+    expect(told("saveRequested")).toEqual(both("preparing preparing true"));
+    expect(told("editsCommitted")).toEqual(both("writingFile writingFile true"));
+    expect(told("fileWritten")).toEqual(both("idle idle false"));
+    expect(told("saveAsRequested")).toEqual(both("preparing preparing true"));
+    expect(told("saveCanceled")).toEqual(both("idle idle false"));
+  });
+
+  it.each(CELLS)("AT-SSM-13 should tell the listeners of %s in %s only when the state becomes another one (%s)", (event, state, next) => {
+    const oneSave = saveIn(state);
+    const heard: SaveOperationState[] = [];
+    oneSave.listenToSaveState((to) => heard.push(to));
+    oneSave.dispatch(event);
+    expect(heard).toEqual(next !== null && next !== state ? [next] : []);
+  });
 });

@@ -573,35 +573,29 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     const I = "idle";
     const P = "preparing";
     const W = "writingFile";
-    const refused = ["rejectReplace", "showSavingToast"];
-    const TABLE: Record<string, Record<string, [next: string, actions: string[]] | null>> = {
-      saveRequested: { [I]: [P, ["prepareSave"]], [P]: null, [W]: null },
-      saveAsRequested: { [I]: [P, ["prepareSave"]], [P]: null, [W]: null },
-      editsCommitted: { [I]: null, [P]: [W, ["startWriting"]], [W]: null },
-      fileWritten: { [I]: null, [P]: null, [W]: [I, ["applyOutcomeIfSameDocument", "refreshDirtyMark", "showSavedToast"]] },
-      downloadStarted: { [I]: null, [P]: null, [W]: [I, ["showDownloadStartedToast"]] },
-      writeFailed: { [I]: null, [P]: [I, ["showErrorToast"]], [W]: [I, ["showErrorToast"]] },
-      saveCanceled: { [I]: null, [P]: [I, []], [W]: [I, []] },
-      replaceRequested: { [I]: null, [P]: [P, refused], [W]: [W, refused] },
+    const TABLE: Record<string, Record<string, string | null>> = {
+      saveRequested: { [I]: P, [P]: null, [W]: null },
+      saveAsRequested: { [I]: P, [P]: null, [W]: null },
+      editsCommitted: { [I]: null, [P]: W, [W]: null },
+      fileWritten: { [I]: null, [P]: null, [W]: I },
+      downloadStarted: { [I]: null, [P]: null, [W]: I },
+      writeFailed: { [I]: null, [P]: I, [W]: I },
+      saveCanceled: { [I]: null, [P]: I, [W]: I },
+      replaceRequested: { [I]: null, [P]: P, [W]: W },
     };
     const table = saveOperationStateMachine as unknown as Record<string, Record<string, Transition | null>>;
     expect(Object.keys(table).sort()).toEqual(Object.keys(TABLE).sort());
     for (const [event, row] of Object.entries(TABLE)) {
       expect(Object.keys(table[event]).sort(), event).toEqual([I, P, W].sort());
       for (const state of [I, P, W]) {
-        const def = table[event][state];
-        const expected = row[state];
-        if (expected === null) expect(def, `${event} x ${state}`).toBeNull();
-        else {
-          expect(def?.to, `${event} x ${state}`).toBe(expected[0]);
-          expect(def?.actions, `${event} x ${state}`).toEqual(expected[1]);
-        }
+        const to = row[state];
+        expect(table[event][state], `${event} x ${state}`).toEqual(to && { to, actions: [] });
       }
     }
   });
 });
 
-describe("the steps of a save follow the order of the 11-e note (prepareSave, then startWriting) (INV-33)", () => {
+describe("the steps of a save follow the order of the 11-e note (saveRequested or saveAsRequested, then editsCommitted) (INV-33)", () => {
   // Why: commitOpenBlock runs only with an open block editor and applyEditorText only with unrendered #editor text (a commit's onModelChanged already took #editor in).
   const CONDITIONAL = new Set(["commitOpenBlock", "applyEditorText"]);
   // Spec: 11-e, INV-33.

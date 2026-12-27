@@ -16,16 +16,17 @@ export type SaveEnd = "fileWritten" | "downloadStarted" | "writeFailed" | "saveC
  * Spec: 11-e, INV-54, INV-58.
  * Why: Only the save in progress is a state; "unsaved" is derived (UnsavedMark.isDirty).
  * Why: A save can also end while it is prepared, so it never stays in progress.
+ * Why: The cells hold no action, because what follows an event differs between the two kinds of documents, and 11-e writes it for each.
  */
 export const saveOperationStateMachine = Object.freeze({
-  saveRequested: saving(cell("preparing", ["prepareSave"])),
-  saveAsRequested: saving(cell("preparing", ["prepareSave"])),
-  editsCommitted: saving(null, cell("writingFile", ["startWriting"])),
-  fileWritten: saving(null, null, cell("idle", ["applyOutcomeIfSameDocument", "refreshDirtyMark", "showSavedToast"])),
-  downloadStarted: saving(null, null, cell("idle", ["showDownloadStartedToast"])),
-  writeFailed: saving(null, cell("idle", ["showErrorToast"]), cell("idle", ["showErrorToast"])),
+  saveRequested: saving(cell("preparing", [])),
+  saveAsRequested: saving(cell("preparing", [])),
+  editsCommitted: saving(null, cell("writingFile", [])),
+  fileWritten: saving(null, null, cell("idle", [])),
+  downloadStarted: saving(null, null, cell("idle", [])),
+  writeFailed: saving(null, cell("idle", []), cell("idle", [])),
   saveCanceled: saving(null, cell("idle", []), cell("idle", [])),
-  replaceRequested: saving(null, cell("preparing", ["rejectReplace", "showSavingToast"]), cell("writingFile", ["rejectReplace", "showSavingToast"])),
+  replaceRequested: saving(null, cell("preparing", []), cell("writingFile", [])),
 });
 
 /**
@@ -35,10 +36,12 @@ export const saveOperationStateMachine = Object.freeze({
  */
 export default class RunOneSave {
   declare _currentSaveOperationState: SaveOperationState;
+  declare _stateListeners: ((state: SaveOperationState) => void)[];
 
   /** @purity non-pure */
   constructor() {
     this._currentSaveOperationState = "idle";
+    this._stateListeners = [];
   }
 
   // Section: semi-pure-mutable
@@ -59,14 +62,27 @@ export default class RunOneSave {
   // Section: non-pure
 
   /**
-   * Summary: The method shall go to the state that the event leads to.
+   * Spec: 11-e, INV-54.
+   * Summary: The method shall add a listener that hears each new state at once, while dispatch() runs, in the order in which the listeners came.
+   * Why: A part that must know within a press whether a save goes on cannot wait for its turn in the queue (EventTurn), and asking the state from outside is no event.
+   * Why: A listener only remembers what it hears, because an error in it would reach the save.
+   * @purity non-pure
+   */
+  listenToSaveState(listener: (state: SaveOperationState) => void) {
+    this._stateListeners.push(listener);
+  }
+
+  /**
+   * Summary: The method shall go to the state that the event leads to, and tell the listeners when it is another one.
    * @purity non-pure
    * @returns false: the state ignores the event, so the caller does nothing for it
    */
   dispatch(event: SaveStart | "editsCommitted" | SaveEnd | "replaceRequested"): boolean {
-    const next = saveOperationStateMachine[event][this._currentSaveOperationState] as { to: string } | null;
+    const next = saveOperationStateMachine[event][this._currentSaveOperationState] as { to: SaveOperationState } | null;
     if (!next) return false;
-    this._currentSaveOperationState = next.to as SaveOperationState;
+    if (next.to === this._currentSaveOperationState) return true;
+    this._currentSaveOperationState = next.to;
+    for (const listener of this._stateListeners) listener(next.to);
     return true;
   }
 }

@@ -423,17 +423,17 @@
       ],
       "transitions": [
         {"source": "initial", "target": "idle", "trigger": "appStarted"},
-        {"source": "idle", "target": "preparing", "trigger": "saveRequested", "effect": ["prepareSave"]},
-        {"source": "idle", "target": "preparing", "trigger": "saveAsRequested", "effect": ["prepareSave"]},
-        {"source": "preparing", "target": "writingFile", "trigger": "editsCommitted", "effect": ["startWriting"]},
-        {"source": "writingFile", "target": "idle", "trigger": "fileWritten", "effect": ["applyOutcomeIfSameDocument", "refreshDirtyMark", "showSavedToast"], "xNote": {"ja": "トーストは文書 ID によらず出す"}},
-        {"source": "writingFile", "target": "idle", "trigger": "downloadStarted", "effect": ["showDownloadStartedToast"], "xNote": {"ja": "基準は更新しない。INV-26"}},
-        {"source": "preparing", "target": "idle", "trigger": "writeFailed", "effect": ["showErrorToast"]},
-        {"source": "writingFile", "target": "idle", "trigger": "writeFailed", "effect": ["showErrorToast"]},
+        {"source": "idle", "target": "preparing", "trigger": "saveRequested"},
+        {"source": "idle", "target": "preparing", "trigger": "saveAsRequested"},
+        {"source": "preparing", "target": "writingFile", "trigger": "editsCommitted"},
+        {"source": "writingFile", "target": "idle", "trigger": "fileWritten"},
+        {"source": "writingFile", "target": "idle", "trigger": "downloadStarted"},
+        {"source": "preparing", "target": "idle", "trigger": "writeFailed"},
+        {"source": "writingFile", "target": "idle", "trigger": "writeFailed"},
         {"source": "preparing", "target": "idle", "trigger": "saveCanceled"},
         {"source": "writingFile", "target": "idle", "trigger": "saveCanceled"},
-        {"source": "preparing", "target": "preparing", "trigger": "replaceRequested", "effect": ["rejectReplace", "showSavingToast"], "xNote": {"ja": "INV-54"}},
-        {"source": "writingFile", "target": "writingFile", "trigger": "replaceRequested", "effect": ["rejectReplace", "showSavingToast"], "xNote": {"ja": "INV-54"}}
+        {"source": "preparing", "target": "preparing", "trigger": "replaceRequested"},
+        {"source": "writingFile", "target": "writingFile", "trigger": "replaceRequested"}
       ],
       "unhandled": [
         {"source": "preparing", "trigger": "saveRequested", "handling": "ignore", "xNote": {"ja": "無視する。二重保存の防止"}},
