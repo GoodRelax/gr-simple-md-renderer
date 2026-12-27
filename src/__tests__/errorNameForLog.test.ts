@@ -153,7 +153,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
   it("AT-ELN-15 CON-03 should name the step and the render generation it began in when a render step or a near draw fails", async () => {
     const drawing = connectedDrawing(
       new ApplicationState(),
-      { setImageReloadMark: vi.fn(), lex: () => [] } as unknown as MarkdownRenderer,
+      { lex: () => [] } as unknown as MarkdownRenderer,
       { drawNearest: fail } as unknown as MermaidRenderer,
       { runWaiting: fail, turnHeldToRender: fail } as unknown as PlantUMLRenderer,
       { readScrollTop: fail, captureReadingAnchor: () => null, watchUserMoves: () => ({ place: () => null, stop: vi.fn() }) } as unknown as ScrollMemento,

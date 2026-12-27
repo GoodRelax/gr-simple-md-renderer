@@ -29,7 +29,7 @@ import DompurifyDiagramSanitizer from "./classes/DompurifyDiagramSanitizer.ts";
 import DompurifyDocumentSanitizer from "./classes/DompurifyDocumentSanitizer.ts";
 import ConsentDialog from "./classes/ConsentDialog.ts";
 import AskToLoadImages from "./classes/AskToLoadImages.ts";
-import ExternalImageGate from "./classes/ExternalImageGate.ts";
+import DomImagePlaceholder from "./classes/DomImagePlaceholder.ts";
 import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
 import MarkedParser from "./classes/MarkedParser.ts";
 import MermaidDrawer from "./classes/MermaidDrawer.ts";
@@ -132,7 +132,7 @@ const boot = window.__grsmdBoot;
 const libraries = new LibraryLoader(boot, document, {
   adapters: {
     // Spec: 5.28.
-    mermaid: (library) => new MermaidDrawer(library as MermaidLibrary, new DompurifyDiagramSanitizer(), markdownRenderer.imageGate, loadFormulaPort),
+    mermaid: (library) => new MermaidDrawer(library as MermaidLibrary, new DompurifyDiagramSanitizer(), placeholders, loadFormulaPort),
   },
 });
 
@@ -142,12 +142,13 @@ const state = new ApplicationState();
 const scrollManager = new ScrollMemento(elements.preview, document.getElementById("topbar"));
 const consentDialog = new ConsentDialog();
 const images = new AskToLoadImages(consentDialog);
+const placeholders = new DomImagePlaceholder(elements.preview, images);
 const markdownRenderer = new MarkdownRenderer(
   elements.preview,
   MarkedParser.create(math, CONFIG.nesting),
   null,
   new DompurifyDocumentSanitizer(),
-  { imageGate: new ExternalImageGate(elements.preview, images), images, appPartIds },
+  { placeholders, images, appPartIds },
   math,
 );
 const nearView = NearView.create(scrollManager);
@@ -197,7 +198,7 @@ const drawing = createDrawingSide(
   view,
   sourceFileRenderer,
   turn,
-  { images },
+  { images, placeholders },
   libraries,
 );
 

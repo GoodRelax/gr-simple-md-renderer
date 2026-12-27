@@ -170,7 +170,7 @@ export default class RenderDocument {
   /**
    * Spec: INV-47.
    * Summary: The method shall write inside the held block only (a cell's children, or its table element after a table operation), outside the render queue, and afterwards the block counts as showing the current model; when it is not held (or not on screen), nothing is written.
-   * Why: Nothing sanitizes the block after write(), so write() must put in marked + DOMPurify output (and run the image gate on it) or the nodes saved when a cell opened.
+   * Why: Nothing sanitizes the block after write(), so write() must put in marked + DOMPurify output (and run applyImageConsentIn on it) or the nodes saved when a cell opened.
    * @purity non-pure
    * @returns true when written
    */

@@ -2,7 +2,7 @@ import { CONFIG } from "../config.ts";
 import { markSrcsetForReload, markUrlForReload } from "../imageReloadMark.ts";
 import { isLocalUrl, srcsetUrls, approximateSrcsetUrls } from "../attributeFetches.ts";
 import { PENDING_SRC, PENDING_SRCSET } from "../attributeRemoval.ts";
-import type { ImagePlaceholderPort } from "../consentPorts.ts";
+import type { ImagePlaceholderPort, ImageReloadMarkPort } from "../consentPorts.ts";
 import type AskToLoadImages from "./AskToLoadImages.ts";
 
 const PLACEHOLDER_CLASS = "external-image-placeholder";
@@ -25,7 +25,7 @@ function hostOf(url: string): string {
  * Spec: CON-12, INV-19.
  * Summary: The class shall put placeholders in the place of the images from other sites until AskToLoadImages allows them, and then the images.
  */
-export default class ExternalImageGate implements ImagePlaceholderPort {
+export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageReloadMarkPort {
   declare preview: HTMLElement;
   declare _reloadMark: string | null;
   declare _images: Pick<AskToLoadImages, "isAllowed" | "ask">;
@@ -90,14 +90,14 @@ export default class ExternalImageGate implements ImagePlaceholderPort {
    * Summary: The method shall turn the pending images under root (the whole preview by default, the replaced block in a partial render) into placeholders, or load them right away when consent is active.
    * @purity non-pure
    */
-  apply(root: ParentNode = this.preview) {
+  applyImageConsentIn(root: ParentNode = this.preview) {
     const pending = root.querySelectorAll(`img[${PENDING_SRC}], img[${PENDING_SRCSET}]`) as NodeListOf<HTMLImageElement>;
     /** @purity non-pure */
     pending.forEach((img) => {
       if (this._images.isAllowed()) {
         this._restoreImage(img);
       } else {
-        img.replaceWith(this._placeholderOfImage(img));
+        img.replaceWith(this._createPlaceholderOfImage(img));
       }
     });
   }
@@ -127,7 +127,7 @@ export default class ExternalImageGate implements ImagePlaceholderPort {
    * @param show - called after the consent, with the placeholder in its place
    * @purity non-pure
    */
-  placeholderOf(urls: string[], show: (placeholder: HTMLElement) => void, alt?: string): HTMLSpanElement {
+  createPlaceholder(urls: string[], show: (placeholder: HTMLElement) => void, alt?: string): HTMLSpanElement {
     const hosts = [...new Set(urls.filter((u) => !isLocalUrl(u)).map(hostOf))];
 
     // Why: A span, not a <button>, because badges are often wrapped in <a>, and a button
@@ -158,7 +158,7 @@ export default class ExternalImageGate implements ImagePlaceholderPort {
   }
 
   /** @purity non-pure */
-  _placeholderOfImage(img: HTMLImageElement): HTMLSpanElement {
+  _createPlaceholderOfImage(img: HTMLImageElement): HTMLSpanElement {
     const urls = [];
     const src = img.getAttribute(PENDING_SRC);
     if (src !== null) urls.push(src);
@@ -168,7 +168,7 @@ export default class ExternalImageGate implements ImagePlaceholderPort {
       urls.push(...(external.length > 0 ? external : approximateSrcsetUrls(srcset)));
     }
     /** @purity non-pure */
-    return this.placeholderOf(urls, (placeholder) => {
+    return this.createPlaceholder(urls, (placeholder) => {
       this._restoreImage(img);
       placeholder.replaceWith(img);
     }, img.getAttribute("alt")?.trim());

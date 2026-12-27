@@ -61,7 +61,6 @@ function setup() {
     getBlockElement: vi.fn((id) => elements.get(id) ?? null),
     keepShownBlocks: vi.fn(() => []),
     stillShown: vi.fn((blocks: object[]) => blocks),
-    setImageReloadMark: vi.fn(),
   };
   const mermaidRenderer = {
     render: vi.fn(async () => {

@@ -2,7 +2,7 @@ import { removeFetchingAttributes } from "../attributeRemoval.ts";
 import { dropOwnClasses } from "../documentConfine.ts";
 import { GANTT_SELECTOR, thinGanttDates } from "../ganttDates.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
-import type ExternalImageGate from "./ExternalImageGate.ts";
+import type DomImagePlaceholder from "./DomImagePlaceholder.ts";
 import type { DiagramDrawer, DiagramSanitizerPort, Drawing, FormulaPort, MermaidLibrary } from "../libraryPorts.ts";
 import { preparedSource } from "../mermaidSource.ts";
 
@@ -15,7 +15,7 @@ const FORMULA_MARK = "$$";
  * Why: Mermaid makes its picture as a text and puts nothing into a document, so nothing of a diagram is in the page before it was cleaned.
  */
 export default class MermaidDrawer implements DiagramDrawer {
-  declare gate: Pick<ExternalImageGate, "addressOf" | "placeholderOf">;
+  declare placeholders: Pick<DomImagePlaceholder, "addressOf" | "createPlaceholder">;
   declare _sanitizer: DiagramSanitizerPort;
   declare _mermaid: MermaidLibrary;
   declare _nextId: number;
@@ -28,8 +28,8 @@ export default class MermaidDrawer implements DiagramDrawer {
    * @param loadFormulas - what gives the port of KaTeX when KaTeX is there (5.28.6); without it, a formula is shown as its source
    * @purity non-pure
    */
-  constructor(mermaid: MermaidLibrary, sanitizer: DiagramSanitizerPort, gate: Pick<ExternalImageGate, "addressOf" | "placeholderOf">, loadFormulas: (() => Promise<FormulaPort>) | null = null) {
-    this.gate = gate;
+  constructor(mermaid: MermaidLibrary, sanitizer: DiagramSanitizerPort, placeholders: Pick<DomImagePlaceholder, "addressOf" | "createPlaceholder">, loadFormulas: (() => Promise<FormulaPort>) | null = null) {
+    this.placeholders = placeholders;
     this._sanitizer = sanitizer;
     this._mermaid = mermaid;
     this._nextId = Date.now(); // Why: Diagrams of one page need ids of their own that no heading has.
@@ -94,7 +94,7 @@ export default class MermaidDrawer implements DiagramDrawer {
       const held = this._putImages(this._clean(content));
       const chart = content.querySelector(GANTT_SELECTOR);
       if (chart) thinGanttDates(chart);
-      return { content: content.childElementCount > 0 ? content : null, error, ...(held.length > 0 && { held: (redraw) => this.gate.placeholderOf(held, redraw) }) };
+      return { content: content.childElementCount > 0 ? content : null, error, ...(held.length > 0 && { held: (redraw) => this.placeholders.createPlaceholder(held, redraw) }) };
     } catch (failure) {
       return { content: null, error: failure };
     }
@@ -144,7 +144,7 @@ export default class MermaidDrawer implements DiagramDrawer {
   _putImages(images: Map<Element, string>): string[] {
     const held = new Set<string>();
     for (const [image, url] of images) {
-      const address = this.gate.addressOf(url);
+      const address = this.placeholders.addressOf(url);
       if (address === null) held.add(url);
       else {
         image.setAttribute("href", address);

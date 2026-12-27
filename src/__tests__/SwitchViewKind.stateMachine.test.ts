@@ -53,7 +53,7 @@ function createDrawing() {
     getBlockElement: vi.fn().mockReturnValue(null),
     keepShownBlocks: vi.fn(() => []),
     images: { endConsent: vi.fn() },
-    setImageReloadMark: vi.fn(),
+    placeholders: { setReloadMark: vi.fn() },
   };
   const scrollManager = {
     readScrollTop: vi.fn().mockReturnValue(0),
@@ -120,12 +120,12 @@ function expectActionsRan(
 ) {
   const { drawing, state, markdownRenderer, sourceFileRenderer, renderAll } = made;
   if (event === "markdownLoadRequested") {
-    expect(markdownRenderer.setImageReloadMark).toHaveBeenCalledWith(null);
+    expect(markdownRenderer.placeholders.setReloadMark).toHaveBeenCalledWith(null);
     expect(state.markdownText).toBe("# a");
     expect(state.currentThemeState).toBe("light");
     expect(renderAll).toHaveBeenCalledOnce();
   } else if (event === "emptyDocumentRequested") {
-    expect(markdownRenderer.setImageReloadMark).toHaveBeenCalledWith(null);
+    expect(markdownRenderer.placeholders.setReloadMark).toHaveBeenCalledWith(null);
     expect(state.markdownText).toBe("");
     expect(renderAll).toHaveBeenCalledOnce();
   } else if (event === "codeViewRequested") {
@@ -137,7 +137,7 @@ function expectActionsRan(
   } else {
     expect(drawing.body.getGeneration()).toBe(generationBefore + 1);
     expect(markdownRenderer.images.endConsent).toHaveBeenCalledOnce();
-    expect(markdownRenderer.setImageReloadMark).toHaveBeenCalledWith(null);
+    expect(markdownRenderer.placeholders.setReloadMark).toHaveBeenCalledWith(null);
     expect(sourceFileRenderer.destroy).toHaveBeenCalledOnce();
     expect(renderAll).not.toHaveBeenCalled();
   }

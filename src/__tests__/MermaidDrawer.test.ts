@@ -3,7 +3,7 @@ import { handDrawn } from "@mermaid-js/plugin-hand-drawn";
 import { treeWriter } from "@mermaid-js/core/svg";
 import { createMermaid } from "mermaid";
 import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
-import type ExternalImageGate from "../js/classes/ExternalImageGate.ts";
+import type DomImagePlaceholder from "../js/classes/DomImagePlaceholder.ts";
 import MermaidDrawer from "../js/classes/MermaidDrawer.ts";
 import { CONFIG } from "../js/config.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
@@ -57,7 +57,7 @@ const KINDS = [
 
 describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleaned (5.28)", () => {
   let preview: HTMLElement;
-  let gate: ExternalImageGate;
+  let placeholders: DomImagePlaceholder;
   let box: HTMLElement;
   let real: MermaidLibrary;
   const plainPictures = new Map<string, string>();
@@ -79,7 +79,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     document.body.innerHTML = '<div id="preview"><blockquote class="q"><div class="mermaid"></div></blockquote></div>';
     preview = document.getElementById("preview") as HTMLElement;
     box = preview.querySelector(".mermaid") as HTMLElement;
-    gate = imagePartsOf(preview).imageGate;
+    placeholders = imagePartsOf(preview).placeholders;
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -88,7 +88,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     document.head.innerHTML = "";
   });
 
-  const open = (library: MermaidLibrary) => new MermaidDrawer(library, new DompurifyDiagramSanitizer(), gate);
+  const open = (library: MermaidLibrary) => new MermaidDrawer(library, new DompurifyDiagramSanitizer(), placeholders);
   const draw = (drawer: MermaidDrawer, source: string, theme = "light") => drawer.draw(source, box, 500, theme);
   const htmlOf = ({ content }: Drawing) => {
     const holder = document.createElement("div");
@@ -150,7 +150,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
 
   const IMAGE = 'flowchart LR\n  A@{ img: "https://a.invalid/x.png", label: "x" } --> B';
 
-  it("AT-MMF-08 (INV-19) should hold an external image: no URL, and the placeholder of the gate, whose consent asks for the drawing again", async () => {
+  it("AT-MMF-08 (INV-19) should hold an external image: no URL, and the placeholder, whose consent asks for the drawing again", async () => {
     const drawing = await draw(open(real), IMAGE);
     expect(drawing.content?.querySelectorAll("image")).toHaveLength(1);
     expect(htmlOf(drawing)).not.toContain("a.invalid");
@@ -164,8 +164,8 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     expect(redraw).toHaveBeenCalledExactlyOnceWith(placeholder);
   });
 
-  it("AT-MMF-09 (INV-19) should put the address of the gate into the image after the consent, whole and not stretched", async () => {
-    vi.spyOn(gate, "addressOf").mockImplementation((url) => `${url}?marked`);
+  it("AT-MMF-09 (INV-19) should put the address from the placeholders into the image after the consent, whole and not stretched", async () => {
+    vi.spyOn(placeholders, "addressOf").mockImplementation((url) => `${url}?marked`);
     const drawing = await draw(open(real), IMAGE);
     const image = drawing.content?.querySelector("image");
     expect(image?.getAttribute("href")).toBe("https://a.invalid/x.png?marked");

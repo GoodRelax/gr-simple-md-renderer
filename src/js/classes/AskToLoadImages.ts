@@ -2,7 +2,7 @@ import MarkdownTextOps from "./MarkdownTextOps.ts";
 import type { ImageConsentPort, ImagePlaceholderPort } from "../consentPorts.ts";
 
 /**
- * Spec: CON-12, INV-19, INV-43.
+ * Spec: CON-12, INV-04, INV-19, INV-43.
  * Summary: The class shall load the images from other sites only when the user allows them, for one document, and keep the consent in memory only.
  */
 export default class AskToLoadImages {

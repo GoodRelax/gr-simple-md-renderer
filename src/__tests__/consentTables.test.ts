@@ -49,7 +49,7 @@ describe("AT-EIG-10 the consent for the images, for each state and each event (I
     opened = null;
   });
 
-  const mayLoad = ({ app }: Shown) => app.markdownRenderer.imageGate.addressOf("https://any.example/x.png") !== null;
+  const mayLoad = ({ app }: Shown) => app.markdownRenderer.placeholders.addressOf("https://any.example/x.png") !== null;
   const drop = async (name: string, text: string) => {
     document.dispatchEvent(dropEvent(new File([text], name, { lastModified: 1000 }), fakeFileHandle({ name, content: [text] })));
     await settlePage();

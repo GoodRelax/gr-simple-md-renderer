@@ -16,6 +16,7 @@ import type AskToLoadImages from "./classes/AskToLoadImages.ts";
 import type { TextChangeListener } from "./classes/EditMarkdownBody.ts";
 import type EventTurn from "./classes/EventTurn.ts";
 import type { DrawingListener } from "./classes/RenderDocument.ts";
+import type { ImageReloadMarkPort } from "./consentPorts.ts";
 import type { CodeDrawingPort, LibraryPort, MarkdownDrawingPort, MermaidDrawingPort, PlantUmlDrawingPort, ScrollPort, ViewPort } from "./renderingPorts.ts";
 
 /** Summary: The type shall hold the parts of the drawing side, and the two ports that a caller uses without a part between. */
@@ -39,7 +40,7 @@ export type DrawingSideListener = TextChangeListener & DrawingListener;
 /**
  * Spec: 3.1, 3.2.
  * @param turn - the page's queue of events
- * @param consent - what asks the user before images load, the same part that the renderer of Markdown has
+ * @param consent - what asks the user before images load, and the placeholders of the images: the same parts that the renderer of Markdown has
  * @param libraries - the libraries that run on demand (INV-81); null: the renderers have them
  * @purity non-pure
  */
@@ -52,7 +53,7 @@ export function createDrawingSide(
   view: ViewPort,
   sourceFileRenderer: CodeDrawingPort,
   turn: Pick<EventTurn, "transit" | "take">,
-  { images }: { images: AskToLoadImages },
+  { images, placeholders }: { images: AskToLoadImages; placeholders: ImageReloadMarkPort },
   libraries: LibraryPort | null = null,
 ): DrawingSide {
   const theme = new ChangeTheme(state, view);
@@ -60,7 +61,7 @@ export function createDrawingSide(
   const queue = new RenderQueue(body);
   const place = new KeepReadingPlace(scrollManager, markdownRenderer, view, body);
   const diagrams = new DrawDiagrams(state, markdownRenderer, mermaidRenderer, plantumlRenderer, libraries, body);
-  const ports = { markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, view, sourceFileRenderer, libraries };
+  const ports = { markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, view, sourceFileRenderer, libraries, placeholders };
   const rendering = new RenderDocument(state, ports, { theme, body, queue, place, diagrams });
   const editing = new EditMarkdownBody(state, markdownRenderer, body, place, rendering);
   const viewKind = new SwitchViewKind(state, turn, ports, { theme, body, place, rendering, images });

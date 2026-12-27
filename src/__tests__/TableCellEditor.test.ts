@@ -855,9 +855,9 @@ describe("AT-TCE-14 unsaved and hasUncommittedChange (INV-21 b')", () => {
   });
 });
 
-describe("AT-TCE-25..27 the external image gate after a write in place (INV-47, INV-43; review S-2)", () => {
+describe("AT-TCE-25..27 the placeholders of external images after a write in place (INV-47, INV-43; review S-2)", () => {
   const IMG = "https://img.example/a.png";
-  // Why: No image may load from outside, and the gate's placeholders stand for them.
+  // Why: No image may load from outside, and the placeholders stand for them.
   const loaded = () => [...tableEl().querySelectorAll("img")].filter((img) => /^https?:/.test(img.getAttribute("src") ?? ""));
   const held = () => tableEl().querySelectorAll("img");
   const placeholders = () => tableEl().querySelectorAll(".external-image-placeholder");
@@ -875,7 +875,7 @@ describe("AT-TCE-25..27 the external image gate after a write in place (INV-47, 
     expect(placeholders()).toHaveLength(2);
   });
 
-  it("AT-TCE-26 INV-65 should keep the gate on a table with images for new rows and a table drawn again", async () => {
+  it("AT-TCE-26 INV-65 should keep the placeholders on a table with images for new rows and a table drawn again", async () => {
     s = await setupEdit(`| ![h](${IMG}) | B |\n| --- | --- |\n| x | ![i](${IMG}) |\n`);
     expect(placeholders()).toHaveLength(2);
     openCell(1, 0);
@@ -902,10 +902,10 @@ describe("AT-TCE-25..27 the external image gate after a write in place (INV-47, 
     const td = openCell(1, 0);
     expect(td.classList.contains("grsmd-cell-raw")).toBe(false);
     typeText((td.querySelector("strong") as HTMLElement).firstChild as ChildNode, `b ![i](${IMG})`);
-    // Why: The written HTML still goes through the gate (defence in depth: here the syntax is escaped).
-    const gate = vi.spyOn(s.markdownRenderer, "applyImageGate");
+    // Why: The written HTML still goes through the consent for images (defence in depth: here the syntax is escaped).
+    const apply = vi.spyOn(s.markdownRenderer, "applyImageConsentIn");
     keydown(td, "Tab");
-    expect(gate).toHaveBeenCalledWith(cellEl(1, 0));
+    expect(apply).toHaveBeenCalledWith(cellEl(1, 0));
     expect(tableRaw()).toContain("!\\[i\\](");
     expect(loaded()).toEqual([]);
     expect(held()).toHaveLength(0);

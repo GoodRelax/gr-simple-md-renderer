@@ -39,7 +39,7 @@ function createDrawing(real: { markdownRenderer?: MarkdownRenderer; sourceFileRe
     getBlockElement: vi.fn().mockReturnValue(null),
     keepShownBlocks: vi.fn(() => []),
     images: { endConsent: vi.fn() },
-    setImageReloadMark: vi.fn(),
+    placeholders: { setReloadMark: vi.fn() },
   };
   const mermaidRenderer = { render: vi.fn().mockResolvedValue(undefined), diagramHeights: vi.fn((): number[] => []) };
   const plantumlRenderer = { render: vi.fn().mockResolvedValue(undefined) };
@@ -135,13 +135,13 @@ describe("the drawing side", () => {
   });
 
   describe("AT-ORC-31 the image reload mark (INV-110)", () => {
-    const lastMark = (renderer: { setImageReloadMark: Mock }) => renderer.setImageReloadMark.mock.lastCall?.[0];
+    const lastMark = (renderer: { placeholders: { setReloadMark: Mock } }) => renderer.placeholders.setReloadMark.mock.lastCall?.[0];
 
     // Spec: INV-110 (1)(2).
     it("(a) should set a new mark of digits before the render on loadMarkdown with isReload", async () => {
       const { drawing, markdownRenderer } = createDrawing();
       markdownRenderer.renderBlocks.mockImplementation(() => {
-        expect(markdownRenderer.setImageReloadMark).toHaveBeenCalledOnce();
+        expect(markdownRenderer.placeholders.setReloadMark).toHaveBeenCalledOnce();
       });
       await drawing.viewKind.loadMarkdown("# a", "light", { isReload: true });
       expect(lastMark(markdownRenderer)).toMatch(/^\d+$/);
@@ -179,9 +179,9 @@ describe("the drawing side", () => {
     it("(d) should keep the mark of the document on a theme switch", async () => {
       const { drawing, markdownRenderer } = createDrawing();
       await drawing.viewKind.loadMarkdown("# a", "light", { isReload: true });
-      const calls = markdownRenderer.setImageReloadMark.mock.calls.length;
+      const calls = markdownRenderer.placeholders.setReloadMark.mock.calls.length;
       await drawing.rendering.reRender("dark");
-      expect(markdownRenderer.setImageReloadMark.mock.calls.length).toBe(calls);
+      expect(markdownRenderer.placeholders.setReloadMark.mock.calls.length).toBe(calls);
     });
   });
 

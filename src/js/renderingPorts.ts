@@ -54,7 +54,6 @@ export interface MarkdownDrawingPort {
   missingLibraries(): string[];
   forgetMissingLibraries(): void;
   useLibrary(name: string, library: OpaqueLibrary | null): void;
-  setImageReloadMark(mark: string | null): void;
 }
 
 /**

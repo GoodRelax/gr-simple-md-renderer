@@ -23,7 +23,7 @@ function createMarked() {
   return marked;
 }
 
-describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify, hljs, gate)", () => {
+describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify, hljs, placeholders)", () => {
   let preview: HTMLDivElement;
   let renderer: MarkdownRenderer;
   let marked: Marked<string, string>;
@@ -292,7 +292,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
 
     vi.spyOn(window, "confirm").mockReturnValue(true);
     (preview.querySelector(".external-image-placeholder") as HTMLElement).click();
-    expect(renderer.imageGate.addressOf("https://example.com/a.png")).not.toBeNull();
+    expect(renderer.placeholders.addressOf("https://example.com/a.png")).not.toBeNull();
 
     const m3 = m2.withBody("Intro\n\n![s](https://example.com/b.png)\n", lexer, MAX).model;
     renderer.replaceBlocks(m2, m3);

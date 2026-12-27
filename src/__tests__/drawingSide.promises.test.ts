@@ -64,7 +64,6 @@ function setup() {
     stillShown: vi.fn((blocks: object[]) => blocks),
     missingLibraries: vi.fn((): string[] => []),
     forgetMissingLibraries: vi.fn(),
-    setImageReloadMark: vi.fn(),
     drawNear: vi.fn(() => log.push("markdown.drawNear")),
   };
   const mermaid = {

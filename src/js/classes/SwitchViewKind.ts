@@ -11,14 +11,15 @@ import type { Press } from "./EventTurn.ts";
 import type KeepReadingPlace from "./KeepReadingPlace.ts";
 import type MarkdownBody from "./MarkdownBody.ts";
 import type RenderDocument from "./RenderDocument.ts";
-import type { CodeDrawingPort, CodeViewShown, LibraryPort, MarkdownDrawingPort, Theme } from "../renderingPorts.ts";
+import type { ImageReloadMarkPort } from "../consentPorts.ts";
+import type { CodeDrawingPort, CodeViewShown, LibraryPort, Theme } from "../renderingPorts.ts";
 
 /** Summary: The type shall hold what the events of 11-i carry (a Markdown text or a code file). */
 type ViewInput = { text?: string; theme?: Theme; isReload?: boolean; file?: File; onShown?: CodeViewShown };
 
 /** Summary: The type shall hold the outer parts that a change of the view uses. */
 type ViewKindPorts = {
-  markdownRenderer: Pick<MarkdownDrawingPort, "setImageReloadMark">;
+  placeholders: ImageReloadMarkPort;
   sourceFileRenderer: Pick<CodeDrawingPort, "render" | "reload" | "missingLibraries" | "forgetMissingLibraries" | "destroy">;
   libraries: Pick<LibraryPort, "dispatch"> | null;
 };
@@ -33,7 +34,7 @@ type ViewKindParts = { theme: ChangeTheme; body: MarkdownBody; place: KeepReadin
 export default class SwitchViewKind {
   declare state: ApplicationState;
   declare theme: ChangeTheme;
-  declare markdownRenderer: ViewKindPorts["markdownRenderer"];
+  declare placeholders: ImageReloadMarkPort;
   declare sourceFileRenderer: ViewKindPorts["sourceFileRenderer"];
   declare libraries: ViewKindPorts["libraries"];
   declare _turn: Pick<EventTurn, "transit" | "take">;
@@ -51,7 +52,7 @@ export default class SwitchViewKind {
   constructor(state: ApplicationState, turn: Pick<EventTurn, "transit" | "take">, ports: ViewKindPorts, parts: ViewKindParts) {
     this.state = state;
     this.theme = parts.theme;
-    this.markdownRenderer = ports.markdownRenderer;
+    this.placeholders = ports.placeholders;
     this.sourceFileRenderer = ports.sourceFileRenderer;
     this.libraries = ports.libraries;
     this._turn = turn;
@@ -218,10 +219,10 @@ export default class SwitchViewKind {
     const { text, isReload, file } = input;
     switch (action) {
       case "setReloadMark": // Spec: INV-110 (1).
-        this.markdownRenderer.setImageReloadMark(isReload ? this._nextImageReloadMark() : null);
+        this.placeholders.setReloadMark(isReload ? this._nextImageReloadMark() : null);
         break;
       case "clearReloadMark": // Spec: INV-110 (5).
-        this.markdownRenderer.setImageReloadMark(null);
+        this.placeholders.setReloadMark(null);
         break;
       case "keepTextAndTheme":
         this.state.setMarkdownText(text as string);

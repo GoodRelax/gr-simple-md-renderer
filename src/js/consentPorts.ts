@@ -15,13 +15,22 @@ export interface ImageConsentPort {
 
 /**
  * Spec: INV-19.
- * Summary: ExternalImageGate shall implement the port.
+ * Summary: DomImagePlaceholder shall implement the port.
  */
 export interface ImagePlaceholderPort {
   /** Summary: The method shall return the placeholders of the images that wait on the page. */
   placeholders(): DrawnBlock[];
   /** Summary: The method shall put the images back in the place of these placeholders. */
   showImages(placeholders: DrawnBlock[]): void;
+}
+
+/**
+ * Spec: INV-110.
+ * Summary: DomImagePlaceholder shall implement the port.
+ */
+export interface ImageReloadMarkPort {
+  /** Summary: The method shall put this mark on the images loaded from now on, while null loads them as written. */
+  setReloadMark(mark: string | null): void;
 }
 
 /**

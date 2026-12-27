@@ -76,7 +76,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
 
     it("should not gate blob: or data: (DOMPurify itself drops them where unsafe)", async () => {
-      // Why: DOMPurify's URI rules remove blob: src and data: in srcset, so the gate must neither resurrect them nor show a placeholder for them.
+      // Why: DOMPurify's URI rules remove blob: src and data: in srcset, so the page must neither resurrect them nor show a placeholder for them.
       await renderer.render(
         `<img src="blob:https://example.com/0000" alt="b"><img srcset="${PNG_DATA} 2x" alt="s">`,
       );
@@ -193,7 +193,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       (placeholders()[0] as HTMLElement).click();
       expect(liveImages().length).toBe(0);
       expect(placeholders().length).toBe(1);
-      expect(renderer.imageGate.addressOf("https://example.com/a.png")).toBeNull();
+      expect(renderer.placeholders.addressOf("https://example.com/a.png")).toBeNull();
     });
 
     it("should not follow a surrounding link when the placeholder is clicked", async () => {
@@ -258,7 +258,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
       await renderer.render("![a](https://example.com/a.png)");
       (placeholders()[0] as HTMLElement).click();
-      renderer.setImageReloadMark(MARK);
+      renderer.placeholders.setReloadMark(MARK);
       await renderer.render("![a](https://example.com/a.png?w=1)");
       const img = liveImages()[0];
       expect(img.getAttribute("src")).toBe(`https://example.com/a.png?w=1&grsmd=${MARK}`);
@@ -268,7 +268,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     // Spec: INV-110 (1).
     it("(b) should put the mark on an image loaded by the consent click", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
-      renderer.setImageReloadMark(MARK);
+      renderer.placeholders.setReloadMark(MARK);
       await renderer.render("![a](https://example.com/a.png)");
       expect(liveImages().length).toBe(0);
       (placeholders()[0] as HTMLElement).click();
@@ -278,7 +278,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     // Spec: INV-110 (3)(4).
     it("(c) should put the mark on srcset candidates, and keep a signed URL and a data: image as written", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
-      renderer.setImageReloadMark(MARK);
+      renderer.placeholders.setReloadMark(MARK);
       await renderer.render(
         `<img src="https://example.com/a.png?sig=x" srcset="https://example.com/a@2x.png 2x">\n\n![d](${PNG_DATA})`,
       );
@@ -292,7 +292,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     // Spec: INV-19, INV-110 (4).
     it("(e) should hold a srcset URL with a comma whole before consent, and put the mark on it after it", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
-      renderer.setImageReloadMark(MARK);
+      renderer.placeholders.setReloadMark(MARK);
       await renderer.render('<img alt="c" srcset="https://example.com/a,b.png 1x">');
       expect(liveImages().length).toBe(0);
       expect(placeholders()[0].textContent).toBe(CONFIG.messages.externalImage.placeholder("c", "example.com"));
@@ -303,7 +303,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     // Spec: INV-19, INV-110 (2)(7).
     it("(f) should still send a srcset URL that starts with U+00A0 to the host the placeholder names, after the mark", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
-      renderer.setImageReloadMark(MARK);
+      renderer.placeholders.setReloadMark(MARK);
       await renderer.render('<img alt="m" srcset=", \u00a0https://h.example/a.png 1x">');
       const host = new URL(document.baseURI).host;
       expect(placeholders()[0].textContent).toBe(CONFIG.messages.externalImage.placeholder("m", host));
@@ -316,8 +316,8 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     // Spec: INV-110 (5).
     it("(d) should load images as written without a mark (null)", async () => {
       vi.spyOn(window, "confirm").mockReturnValue(true);
-      renderer.setImageReloadMark(MARK);
-      renderer.setImageReloadMark(null);
+      renderer.placeholders.setReloadMark(MARK);
+      renderer.placeholders.setReloadMark(null);
       await renderer.render("![a](https://example.com/a.png)");
       (placeholders()[0] as HTMLElement).click();
       expect(liveImages()[0].getAttribute("src")).toBe("https://example.com/a.png");
@@ -336,10 +336,10 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       imagesOf(renderer).endConsent();
       consent();
       expect([...liveImages()].map((image) => image.src)).toEqual(["https://a.example/a.png"]);
-      expect(renderer.imageGate.addressOf("https://a.example/c.png")).toBe("https://a.example/c.png");
+      expect(renderer.placeholders.addressOf("https://a.example/c.png")).toBe("https://a.example/c.png");
       await renderer.render(B);
       expect([liveImages().length, placeholders().length]).toEqual([0, 1]);
-      expect(renderer.imageGate.addressOf("https://b.example/c.png")).toBeNull();
+      expect(renderer.placeholders.addressOf("https://b.example/c.png")).toBeNull();
     });
 
     it("(b) should keep the consent for each later drawing of the same document", async () => {
@@ -602,7 +602,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       }
     });
 
-    // Why: The gate stands behind the cleaning, so this shows that it changes no picture that a document shows today.
+    // Why: The check stands behind the cleaning, so this shows that it changes no picture that a document shows today.
     it("(b) should take nothing that the cleaning lets through today", () => {
       const cleaning = new DompurifyDocumentSanitizer();
       const elements = READERS.map((name) => `<${name} href="${PNG_DATA}" xlink:href="${PNG_DATA}">x</${name}>`).join("");

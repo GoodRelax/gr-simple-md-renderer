@@ -6,7 +6,7 @@ import { APP_ID_PREFIX } from "../libraryNames.ts";
 import { markHiddenChars, unmarkHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
 import { errorNameForLog, escapeHtml } from "../textTransforms.ts";
 import type AskToLoadImages from "./AskToLoadImages.ts";
-import type ExternalImageGate from "./ExternalImageGate.ts";
+import type DomImagePlaceholder from "./DomImagePlaceholder.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type { BlockLinks, MarkdownBlock } from "./MarkdownBlockModel.ts";
 import type { DocumentToken, DocumentTokens } from "../documentTokens.ts";
@@ -61,7 +61,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   declare _mathCountAtWrite: number;
   declare _mathCountSeen: number;
   declare sanitizer: DocumentSanitizerPort;
-  declare imageGate: ExternalImageGate;
+  declare placeholders: DomImagePlaceholder;
   declare images: Pick<AskToLoadImages, "noteDocumentShown">;
   declare _htmlCache: Map<string, string>;
   declare _wrapperById: Map<number, HTMLElement>;
@@ -79,7 +79,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   /**
    * @param colorizer - null until highlight.js has run (useLibrary, INV-81)
    * @param sanitizer - for this renderer only, as it gets the renderer's check of each element (marked has no built-in sanitizer)
-   * @param guards - what checks each element of a document: the gate of the images, the consent for them, and the ids of the parts of the app that the page has from its start (INV-140 (4)). All are always given, because a check that is missing would not be noticed
+   * @param guards - what checks each element of a document: the placeholders of the images, the consent for them, and the ids of the parts of the app that the page has from its start (INV-140 (4)). All are always given, because a check that is missing would not be noticed
    * @param math - the lazyMath of marked's math extension, when KaTeX runs on demand
    * @purity non-pure
    */
@@ -88,7 +88,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     parser: MarkdownParserPort,
     colorizer: CodeColorizerPort | null,
     sanitizer: DocumentSanitizerPort,
-    { imageGate, images, appPartIds }: { imageGate: ExternalImageGate; images: Pick<AskToLoadImages, "noteDocumentShown">; appPartIds: ReadonlySet<string> },
+    { placeholders, images, appPartIds }: { placeholders: DomImagePlaceholder; images: Pick<AskToLoadImages, "noteDocumentShown">; appPartIds: ReadonlySet<string> },
     math: LazyMath | null = null,
   ) {
     this.preview = preview;
@@ -103,7 +103,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this._mathCountAtWrite = 0; // Summary: The field shall hold math.pendingCount() at the last markWrittenInPlace.
     this._mathCountSeen = 0; // Summary: The field shall hold math.pendingCount() at the last forgetMissingLibraries.
     this.sanitizer = sanitizer;
-    this.imageGate = imageGate;
+    this.placeholders = placeholders;
     this.images = images;
     /** @purity non-pure */
     this.sanitizer.checkElements((node: Element) => {
@@ -200,7 +200,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   /**
    * Spec: INV-62, INV-47.
    * Summary: The method shall return the sanitized HTML of one table cell's text, in which an escaped pipe is a pipe, as marked's tables read a cell.
-   * Why: The inline tokens use the same marked setup (KaTeX included), the document's reference definitions and the same private DOMPurify with its hook, so a cell renders as in the document; the caller writes the HTML and then runs the image gate on it.
+   * Why: The inline tokens use the same marked setup (KaTeX included), the document's reference definitions and the same private DOMPurify with its hook, so a cell renders as in the document; the caller writes the HTML and then runs applyImageConsentIn on it.
    * @purity semi-pure-immutable
    * @param links - MarkdownBlockModel.links
    * @param blockId - the table's block, for the console line of a failure
@@ -371,15 +371,6 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   }
 
   // Section: non-pure
-
-  /**
-   * Spec: INV-110 (1)(5).
-   * @purity non-pure
-   * @param mark - the reload mark of the document, or null
-   */
-  setImageReloadMark(mark: string | null) {
-    this.imageGate.setReloadMark(mark);
-  }
 
   // Section: non-pure: DOM writes
 
@@ -602,8 +593,8 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * Spec: INV-47, INV-43.
    * @purity non-pure
    */
-  applyImageGate(root: HTMLElement) {
-    this.imageGate.apply(root);
+  applyImageConsentIn(root: HTMLElement) {
+    this.placeholders.applyImageConsentIn(root);
   }
 
   /**
@@ -828,7 +819,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
 
   /** @purity non-pure */
   _afterInsert(root: HTMLElement) {
-    this.imageGate.apply(root);
+    this.placeholders.applyImageConsentIn(root);
     const blocks = root.querySelectorAll<HTMLElement>(HIGHLIGHT_SELECTOR);
     if (this.colorizer) this._highlightAll(blocks);
     else if (blocks.length > 0) this._missing.add("hljs"); // Spec: INV-81.

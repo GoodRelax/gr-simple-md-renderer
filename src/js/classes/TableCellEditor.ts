@@ -181,7 +181,7 @@ export default class TableCellEditor {
   declare _onCompositionEnd: () => void;
 
   /**
-   * @param renderer - tables, cell HTML and the image gate
+   * @param renderer - tables, cell HTML and the placeholders of the images
    * @param options - isApple: the primary modifier is Cmd (INV-14), as UIController has it
    * @purity non-pure
    */
@@ -946,7 +946,7 @@ export default class TableCellEditor {
       const table = this._parsedTable(this.renderer.cachedBlockHtml(block as NonNullable<ReturnType<TableCellEditor["_modelBlock"]>>, links));
       if (!table) return;
       old.replaceWith(table);
-      this.renderer.applyImageGate(table);
+      this.renderer.applyImageConsentIn(table);
       this.renderer.markHiddenChars?.(table); // Spec: INV-101 (4).
     });
     return from ? cellPositionAfterOperation(op, from) : null;
@@ -979,14 +979,14 @@ export default class TableCellEditor {
     /** @purity non-pure */
     this.drawing.rendering.writeHeldInterior(blockId, () => {
       element.innerHTML = this.renderer.inlineHtml(text, links, blockId);
-      this.renderer.applyImageGate(element);
+      this.renderer.applyImageConsentIn(element);
       this.renderer.markHiddenChars?.(element); // Spec: INV-101 (4).
     });
   }
 
   /**
    * Spec: INV-65, INV-47, INV-51.
-   * Summary: The method shall change only the changed rows or cells of the held table element, with new elements from marked + DOMPurify (blockHtml of a small table with the same alignment) through the image gate, and return false when the change is not one of these.
+   * Summary: The method shall change only the changed rows or cells of the held table element, with new elements from marked + DOMPurify (blockHtml of a small table with the same alignment) through applyImageConsentIn, and return false when the change is not one of these.
    * Why: Patching avoids drawing a big table again, so only on false is the whole table drawn again.
    * @purity non-pure
    * @param at - where the operation was done
@@ -1009,7 +1009,7 @@ export default class TableCellEditor {
         if (!fresh) return false;
         if (at.row === 0) body.prepend(fresh.row);
         else rows[at.row].after(fresh.row);
-        this.renderer.applyImageGate(fresh.row);
+        this.renderer.applyImageConsentIn(fresh.row);
         return true;
       }
       case "insertColumn":
@@ -1569,7 +1569,7 @@ export default class TableCellEditor {
     /** @purity non-pure */
     const drawCell = () => {
       cell.element.innerHTML = this.renderer.inlineHtml(markdown, defs, this._session?.blockId);
-      this.renderer.applyImageGate(cell.element);
+      this.renderer.applyImageConsentIn(cell.element);
     };
     try {
       if (!this.drawing.rendering.writeHeldInterior((this._session as { blockId: number }).blockId, drawCell)) return false;

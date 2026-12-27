@@ -209,8 +209,8 @@ describe("AT-DGM the work of a formula (5.28.6, INV-135 (9))", () => {
 
 describe("AT-DGM formulas in the labels of a diagram (5.28.6, INV-135 (9))", () => {
   let mermaid: MermaidLibrary;
-  const gate = () => imagePartsOf(document.createElement("div")).imageGate;
-  const open = (load: (() => Promise<FormulaPort>) | null = async () => PORT) => new MermaidDrawer(mermaid, new DompurifyDiagramSanitizer(), gate(), load);
+  const placeholders = () => imagePartsOf(document.createElement("div")).placeholders;
+  const open = (load: (() => Promise<FormulaPort>) | null = async () => PORT) => new MermaidDrawer(mermaid, new DompurifyDiagramSanitizer(), placeholders(), load);
   const draw = (source: string, theme = "light") => open().draw(source, document.createElement("div"), 800, theme);
   const svgOf = async (source: string, theme?: string) => ((await draw(source, theme)).content as DocumentFragment).firstElementChild as SVGSVGElement;
   const boxWidth = (svg: Element) => Number(svg.getAttribute("viewBox")?.split(" ")[2]);

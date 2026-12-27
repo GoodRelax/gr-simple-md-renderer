@@ -170,16 +170,16 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(error.textContent).toBe("The PlantUML request timed out after 5 seconds.");
   });
 
-  it("AT-MR-11 should touch only the root in ExternalImageGate.apply(root), and take no argument for the whole preview", () => {
-    const gate = imagePartsOf(preview).imageGate;
+  it("AT-MR-11 should touch only the root in DomImagePlaceholder.applyImageConsentIn(root), and take no argument for the whole preview", () => {
+    const placeholders = imagePartsOf(preview).placeholders;
     preview.innerHTML =
       '<div><img data-external-src="https://a.example/x.png" alt="a"></div>' +
       '<div><img data-external-src="https://b.example/y.png" alt="b"></div>';
     const [first, second] = [...preview.children];
-    gate.apply(first);
+    placeholders.applyImageConsentIn(first);
     expect(first.querySelector(".external-image-placeholder")).not.toBeNull();
     expect(second.querySelector("img")).not.toBeNull();
-    gate.apply();
+    placeholders.applyImageConsentIn();
     expect(second.querySelector(".external-image-placeholder")).not.toBeNull();
   });
 });
