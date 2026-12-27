@@ -15,7 +15,7 @@ import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { Transition } from "../js/stateTable.ts";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 import type { Mock } from "vitest";
-import type { BlockEditTarget } from "../js/blockEditTargets.ts";
+import type { BlockEditTarget } from "../js/blockEditPorts.ts";
 
 // Spec: 11-c.
 // Why: The state is judged from outside only: browsingPreview is a tap on a block that opens nothing, editModeIdle is not editing with a tap on a block that opens it, editingBlock is an open block editor, editingCell is an open table cell (isEditingCell()), and the ...WithUnrenderedEditor states are as browsingPreview and editModeIdle but the double click and the tap ask to render #editor first.

@@ -1,13 +1,13 @@
-// Spec: SC-22.
-// Summary: The module shall hold what the events of the block editor point at.
+// Spec: 3.1, 3.2, SC-22, 5.16.7.
+// Summary: The module shall hold what the events of the block editor point at, types only.
+// Why: The use cases of the block editor name what they need in their own words, so their code imports no part of the screen.
 
-import type { GapTarget } from "./classes/BlockGapInsert.ts";
-import type { BlockRange } from "./classes/BlockRangeSelection.ts";
+import type { DrawnBlock } from "./renderingPorts.ts";
 import type { TableOperation } from "./tableOperations.ts";
 
 export type PlaceAnchor = { offsetTop: number } | null;
 
-export type TappedPlace = { wrapper: Element; anchor: PlaceAnchor };
+export type TappedPlace = { wrapper: DrawnBlock; anchor: PlaceAnchor };
 
 export type TextPlace = { count: number; isAfterSpace: boolean; lineOffset: number; index: number; text: string };
 
@@ -38,13 +38,19 @@ export type TableSourceTarget = { kind: "tableSource"; id: number; place?: Tappe
 
 export type TableMarginTarget = { kind: "tableMargin"; id: number };
 
+/** Summary: A null afterBlockId shall mean the start of the document, and a null beforeBlockId its end. */
+export type GapTarget = { kind: "gap"; afterBlockId: number | null; beforeBlockId: number | null };
+
 export type InsertTarget = { kind: "insert"; raw: string; opens: "cell" | "source" | "none"; id?: undefined };
 
 /** Summary: The target shall be an inserted block that opens nothing and is only brought into view. */
 export type ShowOnlyTarget = { kind: "showOnly"; id: number };
 
-/** Summary: The target shall carry the copy event when the browser started the copy, so that the source goes into it. */
-type RangeTarget = BlockRange & { id?: undefined; copyEvent?: ClipboardEvent };
+/** Summary: The type shall hold the top-level blocks a selection touches, by id. */
+export type BlockRange = { kind: "blockRange"; firstId: number; lastId: number };
+
+/** Summary: The target shall carry the copy event, which only the clipboard's part looks into, when the browser started the copy, so that the source goes into it. */
+type RangeTarget = BlockRange & { id?: undefined; copyEvent?: object };
 
 export type TableOperationTarget = { op: TableOperation; kind?: undefined; id?: undefined };
 
@@ -63,23 +69,3 @@ export type BlockEditTarget =
   | RangeTarget
   | FormatTarget
   | TableOperationTarget;
-
-/**
- * Spec: INV-52.
- * Summary: The function shall return the target of insertedBlockRendered: the first cell with its text selected, the source with the caret at the end of its second line, or a block that is only shown.
- * @purity pure
- */
-export function insertedTarget(id: number, opens: InsertTarget["opens"]): BlockEditTarget {
-  if (opens === "none") return { kind: "showOnly", id };
-  return opens === "cell" ? { kind: "cell", id, row: 0, col: 0, caret: null, selectsAll: true } : { kind: "block", id, caretAfterLines: 2 };
-}
-
-/** @purity pure */
-export function isSameLinkTarget(
-  a: Readonly<object> | null,
-  b: Readonly<object> | null,
-): boolean {
-  if (!a || !b) return false;
-  const keys = ["kind", "blockId", "row", "col", "generation", "start", "end"];
-  return keys.every((k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]);
-}

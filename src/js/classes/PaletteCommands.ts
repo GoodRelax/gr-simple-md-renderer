@@ -7,7 +7,7 @@ import type EditPalette from "./EditPalette.ts";
 import type { Press } from "./EventTurn.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
 import type { DrawingSide } from "../drawingSide.ts";
-import type { BlockEditTarget } from "../blockEditTargets.ts";
+import type { BlockEditTarget } from "../blockEditPorts.ts";
 import type { TableOperation } from "../tableOperations.ts";
 
 /** Summary: The type shall hold what UIController hands to the commands of the palette. */

@@ -4,8 +4,13 @@ import ClipboardLink from "./ClipboardLink.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type EditPalette from "./EditPalette.ts";
 import type EventTurn from "./EventTurn.ts";
-import type { BlockEditTarget } from "../blockEditTargets.ts";
-import { isSameLinkTarget } from "../blockEditTargets.ts";
+import type { BlockEditTarget } from "../blockEditPorts.ts";
+
+// Spec: INV-69.
+// Summary: The constant shall name the values of a link target that must be as they were for the link to go in there.
+const LINK_TARGET_KEYS = ["kind", "blockId", "row", "col", "generation", "start", "end"];
+/** @purity pure */
+const isSameLinkTarget = (a: object, b: object | null) => b !== null && LINK_TARGET_KEYS.every((key) => (a as Record<string, unknown>)[key] === (b as Record<string, unknown>)[key]);
 
 /** Summary: The type shall hold what UIController hands to the clipboard's part of the page. */
 type ClipboardParts = {

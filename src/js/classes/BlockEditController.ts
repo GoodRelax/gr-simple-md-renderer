@@ -25,12 +25,11 @@ import type { CapturedAnchor } from "./KeepReadingPlace.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
-import type { BlockGapHost, GapTarget } from "./BlockGapInsert.ts";
-import type { BlockRange, BlockRangeHost } from "./BlockRangeSelection.ts";
+import type { BlockGapHost } from "./BlockGapInsert.ts";
+import type { BlockRangeHost } from "./BlockRangeSelection.ts";
 import type { LeafTableReader, Lexer, TextEdit } from "./MarkdownTextOps.ts";
 import type { DocumentToken } from "../documentTokens.ts";
-import type { PlaceAnchor, TappedPlace, TextPlace, BlockTarget, CellTarget, TableSourceTarget, TableMarginTarget, InsertTarget, ShowOnlyTarget, TableOperationTarget, FormatTarget, BlockEditTarget } from "../blockEditTargets.ts";
-import { insertedTarget } from "../blockEditTargets.ts";
+import type { PlaceAnchor, TappedPlace, TextPlace, BlockTarget, CellTarget, TableSourceTarget, TableMarginTarget, GapTarget, InsertTarget, ShowOnlyTarget, BlockRange, TableOperationTarget, FormatTarget, BlockEditTarget } from "../blockEditPorts.ts";
 import { isLinkableUrl } from "../linkAddresses.ts";
 import { isBeyondDragThreshold, isPointerlessClick, CLICK_CONTROL_SELECTOR, OPEN_EXCLUDED_SELECTOR } from "../pointerInput.ts";
 import { isImeKey } from "../keyInput.ts";
@@ -152,6 +151,13 @@ const CELL_ACTIONS = new Set(["openCell", "commitCell", "discardCell", "endTable
 // Spec: INV-74.
 const RANGE_MESSAGES = CONFIG.messages.blockRange;
 const RANGE_EVENTS: Record<string, string> = { delete: "blockRangeDeleteRequested", cut: "blockRangeCutRequested", copy: "blockRangeCopyRequested" };
+// Spec: INV-52.
+// Summary: The map shall give the target of insertedBlockRendered by what opens: the first cell with its text selected, the source with the caret at the end of its second line, or a block that is only shown.
+const INSERTED_TARGETS: Readonly<Record<InsertTarget["opens"], (id: number) => BlockEditTarget>> = {
+  cell: (id) => ({ kind: "cell", id, row: 0, col: 0, caret: null, selectsAll: true }),
+  source: (id) => ({ kind: "block", id, caretAfterLines: 2 }),
+  none: (id) => ({ kind: "showOnly", id }),
+};
 // Spec: INV-40.
 // Summary: The constant shall be a line height of "normal" as a multiple of the font size, about what browsers use.
 const NORMAL_LINE_HEIGHT = 1.2;
@@ -1411,7 +1417,7 @@ export default class BlockEditController {
           this._latestWait = null; // Why: The wait holds a model, which the page would keep in memory.
           break;
         case "sendInsertedBlockRendered":
-          if (wait?.kind === "insertedBlock") this.dispatch("insertedBlockRendered", insertedTarget(wait.blockId, wait.target.opens));
+          if (wait?.kind === "insertedBlock") this.dispatch("insertedBlockRendered", INSERTED_TARGETS[wait.target.opens](wait.blockId));
           break;
         case "sendEmptyBlockRendered":
           this.dispatch("emptyBlockRendered", { kind: "empty" });
@@ -1669,7 +1675,7 @@ export default class BlockEditController {
   _copyBlockRange(target: BlockEditTarget | null) {
     const text = this._readRangeSource(target);
     if (text === null) return;
-    if (this.host.writeClipboardNow(text, target?.kind === "blockRange" ? target.copyEvent : null)) {
+    if (this.host.writeClipboardNow(text, target?.kind === "blockRange" ? (target.copyEvent as ClipboardEvent | undefined) : null)) {
       this._ranges.showCopied();
       return;
     }

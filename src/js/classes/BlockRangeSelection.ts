@@ -5,6 +5,7 @@ import { placementNearLine } from "../floatingPlacement.ts";
 import { forwardWheel } from "../wheelForwarding.ts";
 import type EventTurn from "./EventTurn.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
+import type { BlockRange } from "../blockEditPorts.ts";
 import { isDragFrom } from "../pointerInput.ts";
 
 const RANGE_MESSAGES = CONFIG.messages.blockRange;
@@ -26,9 +27,6 @@ const KINDS = ["delete", "cut", "copy"];
 // Spec: INV-74 (1).
 // Summary: A selection end in one of these shall make no range (ruling U5): an editor, a cell, a gap editor or another text entry.
 const ENTRY_SELECTOR = "textarea, input, select, .md-block-editing, .md-block-gap";
-
-/** Summary: The type shall hold the top-level blocks a selection touches, by id. */
-export type BlockRange = { kind: "blockRange"; firstId: number; lastId: number };
 
 /** Summary: The type shall hold one end of a selection. */
 type SelectionPoint = { node: Node; offset: number };

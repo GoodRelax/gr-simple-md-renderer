@@ -278,7 +278,7 @@ gr-simple-md-renderer/
 │   │   ├── floatingPlacement.ts  # where the block range bar goes (pure, INV-74)
 │   │   ├── wheelForwarding.ts    # a wheel turn over the gap line or the range bar scrolls the preview (INV-73, INV-74)
 │   │   ├── caretMatching.ts      # rendered text matched to a block's source (pure, INV-84)
-│   │   ├── blockEditTargets.ts  # hold what the events of the block editor point at (SC-22)
+│   │   ├── blockEditPorts.ts    # what the events of the block editor point at (types only, SC-22, 5.16.7)
 │   │   ├── linkMarkdown.ts      # write a URL as the destination of a link (INV-69)
 │   │   ├── codeEditorText.ts    # make the lines, the line numbers and the blocks of the code editor as text (SC-27)
 │   │   ├── attributeFetches.ts  # tell whether an attribute of an element makes the browser fetch (INV-19)
@@ -1293,6 +1293,7 @@ graph TB
             ASKIMAGES["AskToLoadImages<br/>(Loads images only when the user allows them, INV-19, INV-43)"]:::usecase
             CONSENTPORTS["consentPorts.ts<br/>(Ports of the consent for images and diagrams)"]:::usecase
             DRAWPORTS["renderingPorts.ts<br/>(Ports for drawing, scroll, libraries, the view)"]:::usecase
+            BLOCKPORTS["blockEditPorts.ts<br/>(What the events of the block editor point at)"]:::usecase
             MAIN["main.ts<br/>(Wires the parts, outside the layers)"]
             BLOCKMODEL["MarkdownBlockModel<br/>(Source as blocks)"]:::entity
             TEXTOPS["MarkdownTextOps<br/>(Pure text edits)"]:::entity
@@ -1440,6 +1441,7 @@ graph TB
     BLOCKEDIT -->|"starts an empty document with"| SWITCHVIEW
     EDITBODY -->|"tells the change through"| PORTS
     RENDERDOC -->|"tells a failed drawing through"| PORTS
+    BLOCKEDIT -->|"takes the events with what they point at from"| BLOCKPORTS
     BLOCKEDIT -->|"format edits"| TEXTOPS
     EDITBODY -->|"align tables (INV-61)"| TABLE
     TABLE -->|"split cells"| TEXTOPS
@@ -3529,8 +3531,8 @@ classDiagram
 | `BlockCaretMap` | Adapter | 描画した字と原文の位置を対応付ける | `textOf`・`caretAt`・`textPlaceAtPoint`・`lineTopOfPlace`・`placeOfLine`・`anchorMovedToCaretLine`・`caretTextLineTopIn`・`caretLineTopIn` | INV-84 |
 | `BlockClipboard` | Framework | ブロックの原文とリンクを、クリップボードとやり取りする | `listen`・`writeNow`・`writeAsync`・`pasteLink`・`endWait` | INV-69, INV-74 |
 | `BlockEditController` | Framework | ブロックの編集の開始と確定を決める | `doubleClickTarget`・`isEditorElement`・`isCellElement`・`readSelectedBlockRange`・`isEditing`・`cellState`・`isEditingTable`・`getLastOpenedBlockId`・`hasUncommittedChange`・`openText`・`getSelectionRange`・`canFormatSelection`・`linkPasteTarget`・`canPasteLink`・`canRemoveLink`・`canInsertInlineMath`・`isHugeBlock`・`dispatch`・`take`・`takeOneKey`・`focusOpenEdit`・`formatSelection`・`pasteLink`・`removeLink`・`insertInlineMath`・`applyTextEdit`・`refreshSpelling`・`blockEditStateMachine`・`renderWaitStateMachine`・`BlockEditInputEvent` | SC-22 |
-| `BlockGapInsert` | Framework | すき間の線を出し、挿入を頼む | `isLineNode`・`gapAt`・`shownGap`・`enable`・`disable`・`show`・`hide`・`GapTarget`・`BlockGapHost`・`GapShown` | INV-73 |
-| `BlockRangeSelection` | Framework | ブロックの範囲を選ばせる | `readRange`・`hasRange`・`isBarNode`・`enable`・`disable`・`update`・`reset`・`clearSelection`・`showCopied`・`BlockRange`・`BlockRangeHost` | INV-74 |
+| `BlockGapInsert` | Framework | すき間の線を出し、挿入を頼む | `isLineNode`・`gapAt`・`shownGap`・`enable`・`disable`・`show`・`hide`・`BlockGapHost`・`GapShown` | INV-73 |
+| `BlockRangeSelection` | Framework | ブロックの範囲を選ばせる | `readRange`・`hasRange`・`isBarNode`・`enable`・`disable`・`update`・`reset`・`clearSelection`・`showCopied`・`BlockRangeHost` | INV-74 |
 | `ClipboardLink` | Adapter | クリップボードからリンク先を読む | `urlOptions`・`urlFromPasteEvent`・`linkTextOf`・`readUrlAndText` | INV-69 |
 | `CodeCommandPalette` | Framework | コードの命令の箱を出す | `isShown`・`setAvailable`・`toggle`・`show`・`hide` | INV-92 |
 | `codeEditNotices.ts` | Framework | コードの文書について、利用者に知らせる文を選び、`alert` を出す | `textOfNotice`・`alertUnencodable` | 5.16.7, INV-90 |
@@ -3574,7 +3576,7 @@ classDiagram
 | 名前 | 層 | 責務 | 公開面 | 親の ID |
 | --- | --- | --- | --- | --- |
 | `caretMatching.ts` | Entity | 描画した字と原文の位置の対応を計算する | `align`・`sourceOffsetFor`・`renderedPlaceFor`・`isSpace`・`countText`・`countLines`・`lineFeedsIn`・`lineCharIn`・`nextCharIn`・`lastCharIn`・`ownLineCharIn` | INV-84 |
-| `blockEditTargets.ts` | Framework | ブロックの編集の出来事が指す物の形を決める | `insertedTarget`・`isSameLinkTarget`・`PlaceAnchor`・`TappedPlace`・`TextPlace`・`BlockTarget`・`CellTarget`・`TableSourceTarget`・`TableMarginTarget`・`InsertTarget`・`ShowOnlyTarget`・`TableOperationTarget`・`FormatTarget`・`BlockEditTarget` | SC-22, INV-52 |
+| `blockEditPorts.ts` | Use Case | ブロックの編集の出来事が指す物の型を持つ (型だけ) | `PlaceAnchor`・`TappedPlace`・`TextPlace`・`BlockTarget`・`CellTarget`・`TableSourceTarget`・`TableMarginTarget`・`GapTarget`・`InsertTarget`・`ShowOnlyTarget`・`BlockRange`・`TableOperationTarget`・`FormatTarget`・`BlockEditTarget` | SC-22, INV-52 |
 | `linkMarkdown.ts` | Entity | URL をリンクの行き先として書く | `toDestination` | INV-69 |
 | `codeEditorText.ts` | Framework | コードの編集欄の行と行番号の文字を作る | `BLOCK_CLASS`・`lineOfOffset`・`textBeforeInLine`・`blockInnerHtml`・`blocksHtml`・`gutterText`・`lineNumberCharIndex` | SC-27, INV-86 |
 | `attributeFetches.ts` | Adapter | 画像の属性が通信を起こすかを判じる | `FETCHING_ATTRS`・`CSS_ATTRS`・`HREFS`・`isLocalUrl`・`srcsetUrls`・`approximateSrcsetUrls`・`isLocalSrcset`・`canAttributeFetch` | INV-19, INV-110 |
@@ -10144,6 +10146,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | 最小構成 (イベントの列) | 列を置かず、遷移の処理がほかの部品の遷移を直接に動かす | 不採用 (指摘の台帳の RVF-68)。1 つの遷移が終わる前に次の遷移が始まり、途中の例外で部品どうしの状態がずれる (RVF-92 の型)。増えた要素と増やした理由: 1 本の列 `EventTurn` と、部品の表を引く `EventDispatcher` (遷移を 1 つずつ終わらせる。3.3) |
 | 最小構成 (入力の行き先) | 押した時に、UIController がほかの部品の状態を読んで、行き先を選ぶ | 不採用。状態を読む所が 40 以上あり、部品の表と条件の 2 か所が同じ事を決める。増えた要素とその理由: 入力ごとの順の表 `INPUT_ROUTES` (`inputRoutes.ts`) と、部品の `take` (受け取るかどうかを、部品の表だけが決める。5.11) |
 | 最小構成 (UIController の分割) | UIController を、保存・上部入力欄・クリップボードの 3 つにだけ分ける | 不採用 (指摘の台帳の RVF-36)。画面の飾り・文書の入れ替え・パレットのボタンの決まりが残り、責務が 1 つにならない。部品どうしは互いを import せず、要る関数だけを UIController がコンストラクタで渡す |
+| 最小構成 (ブロックの編集の分割) | `BlockEditController` 1 つを使い続ける。または、層ごとに 1 つの部品にする | 不採用 (指摘の台帳の RVF-233、オーナーの裁定 JGQA 問 SW1 = b)。1 つのままでは、状態遷移・確定・書式・押下・入力欄の見た目が 1 つの部品に残る。層ごとに 1 つでは、Use Case の部品が 5 つの仕事を持つ。増えた要素と増やした理由: 出来事が指す物の型 `blockEditPorts.ts` (Use Case が、画面の部品を import せずに出来事を受ける) |
 | 最小構成 (コードの文書) | 外側の層のクラス 1 つが、今の文書・編集モード・編集欄の字・表示・保存を持つ | 不採用 (指摘の台帳の RVF-235、オーナーの裁定 JGQA 問 SW1 = b)。画面が無くても要る決まりが、外側の層に残る。1 つのコミットごとに部品を分け、増えた要素と理由を、この行に足す。増えた要素とその理由: 編集モードの表 `codeEditTransitions.ts` (表 11-h を、画面の部品から離す。`viewKindTransitions.ts` と同じ形)、口の型 `codeEditPorts.ts` (編集欄と、文書を進める部品が、型のために互いを import しない)、今の文書を持つ `CurrentCodeDocument` (「未保存」「同じ文書」「ファイルの基準」を決める決まりは、画面が無くても要るので、Entity に置く。文書だけで答えられる問い (文字コード・文書が在るか) と、ファイルの名だけで答えられる問い (言語・JSON か) は、公開面に置かない)、編集欄の字を文書へ入れる `EditCodeText` (途中の故障で字を守る決まり INV-137 が、編集モードを進める部品に混ざらない。保存と折りたたみも、この部品に字を聞く)、色の無い理由を知らせる `TellColoringDisabled` (「文書ごとに 1 度」の覚えを、知らせる 2 か所が共に使う)、部品を作ってつなぐ `codeEditWiring.ts` (Framework は Use Case を作らない。AT-ARC-07)、見せる文字を決める `ShowCodeText` (畳んだ文字を、文書にも保存にも渡さない。INV-92 (2))、折りたたみを進める `FoldOrUnfoldJson` (編集欄と表示の 2 つの道を 1 か所で選ぶ)、文書を作る `ReadCodeFile` (読み方と、読み直しがまだ使えるかを、画面と保存から離す。保存中かは、`RunOneSave` の知らせで覚え、外から状態を聞かない)、保存を進める `SaveCodeDocument` (保存の順と問いは、画面が無くても要る。`SaveMarkdownDocument` と同じ形)、編集モードを進める `SwitchCodeEditMode` (「編集を始めてよいか」「落ちた時にどこへ戻るか」は、画面の形によらない)、知らせの文を選ぶ `codeEditNotices.ts` (Use Case は知らせの種類だけを言い、画面の文は外側の層が選ぶ) |
 | 最小構成 (検索の一致を見せる部品) | `DocumentFind` が、探す事・置き換える事と一緒に、枠・色・スクロールも持つ | 不採用 (指摘の台帳の RVF-247)。画面の見た目が変わる時と、検索の決まりが変わる時に、同じクラスを書き替える。増えた要素: `MatchHighlight` |
 | 最小構成 (描いた文字の範囲) | `SpellPanel` が、`DocumentFind` の関数を import し、行く先の高さの値を写して持つ | 不採用 (指摘の台帳の RVF-247)。隣の画面の部品に依存し、同じ値が 2 か所に在る。増えた要素: `domTextRanges.ts` |
@@ -10321,7 +10324,7 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 | `MermaidLibrary` | `libraryPorts.ts` | `lazy/openMermaid.ts` の `openMermaid()` が返す物 |
 | `FormulaPort` | `libraryPorts.ts` | main.ts の `loadFormulaPort()` が返す物 (`formulaTree` と `katexFont`) |
 
-- `renderingPorts.ts`・`consentPorts.ts`・`savingPorts.ts`・`backgroundWorkPorts.ts`・`libraryPorts.ts` は型だけを持つので、配布ファイルに 1 バイトも入らない。
+- `renderingPorts.ts`・`consentPorts.ts`・`savingPorts.ts`・`backgroundWorkPorts.ts`・`blockEditPorts.ts`・`libraryPorts.ts` は型だけを持つので、配布ファイルに 1 バイトも入らない。
 - 画面の要素は、ポートの型では `DrawnBlock` (中を見ない `object`) である。描く範囲を省くと、描き手はプレビューの全体を描く。
 
 **ライブラリを import するファイル:** ライブラリは、ポートを実装する側 (クラス。mermaid は `openMermaid()`) だけが import する。描き手は、ポートだけを知る。試験 AT-STA-29 (`src/__tests__/staticChecks.test.ts`) が、`src/js` の全部の import (型も数える) を次の表と照らし、足りないファイルと余るファイルの両方で落ちる。

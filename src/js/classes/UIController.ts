@@ -48,7 +48,7 @@ import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type SaveMarkdownDocument from "./SaveMarkdownDocument.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
 import type { SpellDictionary } from "../spellCheck.ts";
-import type { BlockEditTarget } from "../blockEditTargets.ts";
+import type { BlockEditTarget } from "../blockEditPorts.ts";
 import { anchorOfLink, isRelativeLink, linkedFileName } from "../linkAddresses.ts";
 import { canPasteStartDocument } from "../pasteChecks.ts";
 

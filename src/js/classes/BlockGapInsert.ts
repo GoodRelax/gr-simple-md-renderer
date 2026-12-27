@@ -5,12 +5,10 @@ import { forwardWheel } from "../wheelForwarding.ts";
 import { OPEN_EXCLUDED_SELECTOR } from "../pointerInput.ts";
 import type EventTurn from "./EventTurn.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
+import type { GapTarget } from "../blockEditPorts.ts";
 
 // Summary: The constant shall be the room left between the end of the line and a table's tab.
 const TAB_MARGIN_PX = 8;
-
-/** Summary: A null afterBlockId shall mean the start of the document, and a null beforeBlockId its end. */
-export type GapTarget = { kind: "gap"; afterBlockId: number | null; beforeBlockId: number | null };
 
 /** Spec: 3.2. */
 export type BlockGapHost = { turn: EventTurn; onGapChosen: (target: GapTarget) => void; isSuppressed: () => boolean };

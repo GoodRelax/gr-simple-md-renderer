@@ -10,7 +10,7 @@ import type DocumentIndex from "./DocumentIndex.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { Press } from "./EventTurn.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
-import type { BlockEditTarget } from "../blockEditTargets.ts";
+import type { BlockEditTarget } from "../blockEditPorts.ts";
 import { isCellBelowKey, isImeKey, isSecondSaveAsKey, shortcutLetter } from "../keyInput.ts";
 
 /** Summary: The type shall hold what UIController hands to the keyboard shortcuts. */
