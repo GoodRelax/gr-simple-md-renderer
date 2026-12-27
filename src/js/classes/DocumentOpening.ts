@@ -9,6 +9,7 @@ import FileRefusal from "./FileRefusal.ts";
 import QuestionReplaced from "./QuestionReplaced.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type BlockEditController from "./BlockEditController.ts";
+import type CheckUnsavedText from "./CheckUnsavedText.ts";
 import type CodeDocument from "./CodeDocument.ts";
 import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
 import type EditCodeText from "./EditCodeText.ts";
@@ -49,6 +50,7 @@ type OpeningParts = {
   saveCodeDocument: SaveCodeDocument;
   topEditor: TopEditor;
   chrome: ViewModeChrome;
+  checkUnsavedText: CheckUnsavedText;
   unsavedMark: UnsavedMark;
   fileDialog: FileDialog;
   toast: (message: string) => void;
@@ -804,7 +806,7 @@ export default class DocumentOpening {
    * @returns true to go on
    */
   _confirmDiscardIfDirty(): boolean {
-    return !this.parts.unsavedMark.hasTextToLose() || window.confirm(CONFIG.messages.edit.unsavedConfirm);
+    return !this.parts.checkUnsavedText.hasTextToLose() || window.confirm(CONFIG.messages.edit.unsavedConfirm);
   }
 
   /**

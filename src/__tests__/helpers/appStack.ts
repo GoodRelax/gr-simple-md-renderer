@@ -22,6 +22,7 @@ import DocumentFind from "../../js/classes/DocumentFind.ts";
 import MatchHighlight from "../../js/classes/MatchHighlight.ts";
 import SpellPanel from "../../js/classes/SpellPanel.ts";
 import type { CodeEditSide } from "../../js/classes/UIController.ts";
+import CheckUnsavedText from "../../js/classes/CheckUnsavedText.ts";
 import { createCodeEdit } from "../../js/codeEditWiring.ts";
 import RunOneSave from "../../js/classes/RunOneSave.ts";
 import CodeEditor from "../../js/classes/CodeEditor.ts";
@@ -306,6 +307,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
                 ),
             }
           : {}),
+        createUnsavedCheck: (places) => new CheckUnsavedText(documents, places),
         createCodeEdit: (host: Parameters<typeof createCodeEdit>[2]) =>
           createCodeEdit(
             fileAccess,

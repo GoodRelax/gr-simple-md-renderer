@@ -4,6 +4,8 @@ import CheckFileChange from "../../js/classes/CheckFileChange.ts";
 import ConfirmOverwrite from "../../js/classes/ConfirmOverwrite.ts";
 import SaveMarkdownDocument from "../../js/classes/SaveMarkdownDocument.ts";
 import WriteDocumentFile from "../../js/classes/WriteDocumentFile.ts";
+import CheckUnsavedText from "../../js/classes/CheckUnsavedText.ts";
+import type { TextPlaces } from "../../js/classes/CheckUnsavedText.ts";
 import { createCodeEdit } from "../../js/codeEditWiring.ts";
 import RunOneSave from "../../js/classes/RunOneSave.ts";
 import HoldMarkdownDocument from "../../js/classes/HoldMarkdownDocument.ts";
@@ -139,6 +141,7 @@ export function fakeEditServices({ createCodeEditAgain = createCodeEdit }: { cre
     documents,
     saveMarkdownDocument,
     saveConflict: conflictByConfirm,
+    createUnsavedCheck: (places: TextPlaces) => new CheckUnsavedText(documents, places),
     createCodeEdit: (host: Parameters<typeof createCodeEdit>[2]) => createCodeEditAgain(fileAccess as unknown as LocalFileAccess, fileDialog as unknown as CodeFileDialog, host, oneSave),
     fileDialog,
     createPalette: () => palette as unknown as EditPalette,

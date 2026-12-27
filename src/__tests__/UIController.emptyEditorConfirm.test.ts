@@ -126,7 +126,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
       expect(confirmCalls()).toHaveLength(1);
       expect(app.elements.editor.value).toBe(DOC);
       expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
-      expect(app.ui.unsavedMark.isDirty()).toBe(false);
+      expect(app.ui.checkUnsavedText.isUnsaved()).toBe(false);
       expect(document.title).toBe(BASE_TITLE);
       expect(snapshot()).toEqual(before);
       expect(app.blockEditor()).toBeNull();

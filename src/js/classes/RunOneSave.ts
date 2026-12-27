@@ -14,7 +14,7 @@ export type SaveEnd = "fileWritten" | "downloadStarted" | "writeFailed" | "saveC
 
 /**
  * Spec: 11-e, INV-54, INV-58.
- * Why: Only the save in progress is a state; "unsaved" is derived (UnsavedMark.isDirty).
+ * Why: Only the save in progress is a state; "unsaved" is derived (CheckUnsavedText.isUnsaved).
  * Why: A save can also end while it is prepared, so it never stays in progress.
  * Why: The cells hold no action, because what follows an event differs between the two kinds of documents, and 11-e writes it for each.
  */

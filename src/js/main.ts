@@ -52,6 +52,7 @@ import SaveMarkdownDocument from "./classes/SaveMarkdownDocument.ts";
 import WriteDocumentFile from "./classes/WriteDocumentFile.ts";
 import HoldMarkdownDocument from "./classes/HoldMarkdownDocument.ts";
 import CheckFileChange from "./classes/CheckFileChange.ts";
+import CheckUnsavedText from "./classes/CheckUnsavedText.ts";
 import ConfirmOverwrite from "./classes/ConfirmOverwrite.ts";
 import SaveConflictDialog from "./classes/SaveConflictDialog.ts";
 import DiskChangeNotice from "./classes/DiskChangeNotice.ts";
@@ -290,6 +291,7 @@ const ui = new UIController(drawing, state, elements, scrollEngine, {
   /** @purity non-pure */
   printPdf: (size) => void pdfOutput.print(size),
   documentIndex,
+  createUnsavedCheck: (places) => new CheckUnsavedText(documents, places), // Spec: INV-21, INV-22.
   // Spec: INV-85.
   // Summary: The code view's highlight.js shall color the code editor.
   createCodeEdit: (host) =>

@@ -163,7 +163,7 @@ describe("AT-UI-153 a code file saved as .md opens again in the turn of its docu
     type("typed\n");
     vi.mocked(window.confirm).mockReturnValue(false);
     await endWrite();
-    expect([...shown(), infoName(), app.ui.unsavedMark.isDirty()]).toEqual(["code", "b.md", "# Hello\ntyped\n", "b.md", true]);
+    expect([...shown(), infoName(), app.ui.checkUnsavedText.isUnsaved()]).toEqual(["code", "b.md", "# Hello\ntyped\n", "b.md", true]);
     expect(document.querySelector(".edit-palette-status")?.textContent).toContain("b.md");
   });
 
@@ -171,7 +171,7 @@ describe("AT-UI-153 a code file saved as .md opens again in the turn of its docu
     keydown(document.body, "e");
     type("\0\n");
     await saveAs("b.md");
-    expect([shown()[1], infoName(), app.ui.unsavedMark.isDirty(), alerts().length]).toEqual(["b.md", "b.md", false, 1]);
+    expect([shown()[1], infoName(), app.ui.checkUnsavedText.isUnsaved(), alerts().length]).toEqual(["b.md", "b.md", false, 1]);
   });
 
   it("AT-UI-153g (INV-81 (3-l)) should keep the Markdown view when the code view of the same file gives its answer only then", async () => {

@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
+import CheckUnsavedText from "../js/classes/CheckUnsavedText.ts";
 import DocumentLocation from "../js/classes/DocumentLocation.ts";
-import EventTurn from "../js/classes/EventTurn.ts";
-import UnsavedMark from "../js/classes/UnsavedMark.ts";
 import { fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
 import { createSavingDocuments } from "./helpers/uiMocks.ts";
 
@@ -37,14 +36,12 @@ function partOver(open: (typeof DOCUMENTS)[number][1], { code, block, top, unope
     const { session } = documents.documentOfPaste(open.opened);
     documents.takeDocument({ session, location: open.isInFile ? new DocumentLocation("doc.md", fakeFileHandle()) : null });
   }
-  return new UnsavedMark({
-    turn: new EventTurn(),
-    documents,
-    drawing: { body: { getBody: () => open?.now ?? TEXT } },
+  return new CheckUnsavedText(documents, {
+    body: { getBody: () => open?.now ?? TEXT },
     editCodeText: { isUnsaved: (isTyping = false) => (askedAs.push(isTyping), code) },
-    blockEdit: { hasUncommittedChange: () => block },
+    openEdit: { hasUncommittedChange: () => block },
     topEditor: { isChangedSinceRender: () => top, hasUnopenedText: () => unopened },
-  } as unknown as ConstructorParameters<typeof UnsavedMark>[0]);
+  });
 }
 
 describe("AT-TTL text to lose", () => {
@@ -53,7 +50,7 @@ describe("AT-TTL text to lose", () => {
     for (const others of OTHERS) {
       const part = partOver(open, others);
       const isUnsaved = expected.isUnsaved || others.code || (expected.isOpen && (others.block || others.top));
-      expect({ ...others, isUnsaved: part.isDirty() }).toEqual({ ...others, isUnsaved });
+      expect({ ...others, isUnsaved: part.isUnsaved() }).toEqual({ ...others, isUnsaved });
       expect({ ...others, hasTextToLose: part.hasTextToLose() }).toEqual({ ...others, hasTextToLose: isUnsaved || expected.hasTextToLose || others.unopened });
     }
   });
@@ -61,8 +58,8 @@ describe("AT-TTL text to lose", () => {
   it("AT-TTL-02 (SC-27) should pass on that a key was typed for the mark only, so that the question before a loss compares the texts", () => {
     const askedAs: boolean[] = [];
     const part = partOver(null, { code: false, block: false, top: false, unopened: false }, askedAs);
-    part.isDirty(true);
-    part.isDirty();
+    part.isUnsaved(true);
+    part.isUnsaved();
     part.hasTextToLose();
     expect(askedAs).toEqual([true, false, false]);
   });

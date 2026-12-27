@@ -27,6 +27,17 @@ export interface EditsToSavePort {
   commitEdits(then: () => void, failed: (error: unknown) => boolean): void;
 }
 
+/** Summary: The port shall tell whether the open editor or cell of a block holds a change that is not in the body yet. */
+export interface UncommittedTextPort {
+  hasUncommittedChange(): boolean;
+}
+
+/** Summary: The port shall tell of the text of #editor whether it differs from the document that was drawn, and whether it is text of the initial state that is no document yet (INV-21 (18)). */
+export interface TopEditorTextPort {
+  isChangedSinceRender(): boolean;
+  hasUnopenedText(): boolean;
+}
+
 /** Summary: The port shall tell the user how a save ended: the lines (1-based) that the encoding cannot write, the download to offer (INV-108), and what became of a save of the Markdown document. */
 export interface SaveOutcomePort {
   tellUnencodable(encoding: string, lines: readonly number[]): void;

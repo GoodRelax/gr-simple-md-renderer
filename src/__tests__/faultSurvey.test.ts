@@ -55,6 +55,7 @@ import BlockTextareaHeight from "../js/classes/BlockTextareaHeight.ts";
 import BlockTextareaSpellMarks from "../js/classes/BlockTextareaSpellMarks.ts";
 import ChangeTheme from "../js/classes/ChangeTheme.ts";
 import CheckFileChange from "../js/classes/CheckFileChange.ts";
+import CheckUnsavedText from "../js/classes/CheckUnsavedText.ts";
 import ConfirmOverwrite from "../js/classes/ConfirmOverwrite.ts";
 import ClipboardLink from "../js/classes/ClipboardLink.ts";
 import CodeDocument from "../js/classes/CodeDocument.ts";
@@ -121,7 +122,7 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 
 /** Summary: The map shall hold each class whose methods are the steps of an operation. */
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
-  ApplicationState, AskToLoadImages, AskToSendDiagrams, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, BlockTextarea, BlockTextareaHeight, BlockTextareaSpellMarks, ChangeTheme, CheckFileChange, ClipboardLink, CodeDocument, ConfirmOverwrite,
+  ApplicationState, AskToLoadImages, AskToSendDiagrams, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, BlockTextarea, BlockTextareaHeight, BlockTextareaSpellMarks, ChangeTheme, CheckFileChange, CheckUnsavedText, ClipboardLink, CodeDocument, ConfirmOverwrite,
   CodeEditHistory, CodeEditor, CurrentCodeDocument, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DomImagePlaceholder, DrawDiagrams, EditCodeText, EditMarkdownBody, EditPalette, EventDispatcher,
   EventTurn, FoldOrUnfoldJson, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, OpenedBlock, PaletteCommands, RedrawWithLibraries,
   ReadCodeFile, RenderDocument, RenderQueue, RunOneSave, SaveCodeDocument, SaveMarkdownDocument, ScrollMemento, ShowCodeText, SpellPanel, SwitchCodeEditMode, SwitchViewKind, TableCellEditor, TellColoringDisabled, TopEditor, UIController, UnsavedMark, ViewModeChrome,

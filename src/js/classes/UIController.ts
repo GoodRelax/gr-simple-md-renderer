@@ -22,6 +22,8 @@ import { listenToDrawingSide } from "../drawingSide.ts";
 import type { DrawingSide } from "../drawingSide.ts";
 import type { ViewInputAction, ViewInputName } from "../viewKindTransitions.ts";
 import type ApplicationState from "./ApplicationState.ts";
+import type CheckUnsavedText from "./CheckUnsavedText.ts";
+import type { TextPlaces } from "./CheckUnsavedText.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
 import type { FileDialog } from "../readFileText.ts";
 import type { CodeViewMeta, MarkdownLexers } from "../renderingPorts.ts";
@@ -123,6 +125,7 @@ interface UIServices {
   createFind?: (host: ReturnType<UIController["_findHost"]>) => DocumentFind;
   createSpell?: (host: ReturnType<UIController["_spellHost"]>) => SpellPanel;
   createCodeEdit: (host: ReturnType<UIController["_codeEditHost"]>) => CodeEditSide;
+  createUnsavedCheck: (places: TextPlaces) => CheckUnsavedText;
   createCodeCommands?: (host: { runCommand: (command: string) => void }) => CodeCommandPalette;
 }
 
@@ -155,6 +158,7 @@ export default class UIController {
   declare scrollEngine: SmoothScrollEngine;
   declare chrome: ViewModeChrome;
   declare blockClipboard: BlockClipboard;
+  declare checkUnsavedText: CheckUnsavedText;
   declare unsavedMark: UnsavedMark;
   declare paletteCommands: PaletteCommands;
   declare saving: DocumentSaving;
@@ -188,6 +192,7 @@ export default class UIController {
    *   documentIndex (DocumentIndex; optional), createFind(host) ->
    *   DocumentFind (optional), createCodeEdit(host) ->
    *   CodeEditSide (the parts of the code document, SC-27),
+   *   createUnsavedCheck(places) -> CheckUnsavedText (INV-21, INV-22),
    *   createCodeCommands(host) -> CodeCommandPalette (INV-92; optional)
    * @purity non-pure
    */
@@ -225,6 +230,7 @@ export default class UIController {
       ? services.createCodeCommands({ runCommand: (command) => this.codeEdit.foldOrUnfoldJson.fold(command as "fold" | "unfold") })
       : null;
     this.paletteCommands = this._createPaletteCommands(services);
+    this.checkUnsavedText = services.createUnsavedCheck({ body: drawing.body, editCodeText: this.codeEdit.editCodeText, openEdit: this.blockEdit, topEditor: this.topEditor });
     this.unsavedMark = this._createUnsavedMark();
     this.saving = this._createSaving(services);
     this.chrome = this._createChrome();
@@ -698,7 +704,7 @@ export default class UIController {
   setupUnloadGuard() {
     /** @purity non-pure */
     window.addEventListener("beforeunload", this.turn.entry((e) => {
-      if (!this.unsavedMark.hasTextToLose()) return;
+      if (!this.checkUnsavedText.hasTextToLose()) return;
       e.preventDefault();
       e.returnValue = "";
     }));
@@ -1038,11 +1044,8 @@ export default class UIController {
     return new UnsavedMark({
       turn: this.turn,
       documents: this.documents,
-      drawing: this.drawing,
-      blockEdit: this.blockEdit,
       currentCodeDocument: this.codeEdit.currentCodeDocument,
-      editCodeText: this.codeEdit.editCodeText,
-      topEditor: this.topEditor,
+      checkUnsavedText: this.checkUnsavedText,
       palette: this.palette,
       buttonStates: () => this.paletteCommands.buttonStates(),
     });
@@ -1103,6 +1106,7 @@ export default class UIController {
       saveCodeDocument: this.codeEdit.saveCodeDocument,
       topEditor: this.topEditor,
       chrome: this.chrome,
+      checkUnsavedText: this.checkUnsavedText,
       unsavedMark: this.unsavedMark,
       fileDialog: services.fileDialog,
       toast: (message) => this._toast(message),

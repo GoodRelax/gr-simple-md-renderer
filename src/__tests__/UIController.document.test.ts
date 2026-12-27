@@ -114,20 +114,20 @@ describe("AT-UI unsaved state (INV-21, INV-22, INV-50)", () => {
 
   it("AT-UI-01 should derive the state: clean with no session, dirty after a commit, clean after undoing back, dirty with an open change or #editor input, and clean after a render to the same body", async () => {
     app = await setupApp();
-    expect(app.ui.unsavedMark.isDirty()).toBe(false);
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(false);
     await dropMd(DOC);
-    expect(app.ui.unsavedMark.isDirty()).toBe(false);
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(false);
     editBlock("Hello", "Hello there.");
-    expect(app.ui.unsavedMark.isDirty()).toBe(true); // Why: The editor is open with a change.
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(true); // Why: The editor is open with a change.
     commitByPressingOutside();
-    expect(app.ui.unsavedMark.isDirty()).toBe(true); // Why: The committed body differs.
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(true); // Why: The committed body differs.
     app.drawing.editing.undoLastCommit();
-    expect(app.ui.unsavedMark.isDirty()).toBe(false);
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(false);
     typeInEditor(app.elements.editor.value + "x");
-    expect(app.ui.unsavedMark.isDirty()).toBe(true);
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(true);
     typeInEditor(DOC);
     await app.ui.renderWithTheme("light");
-    expect(app.ui.unsavedMark.isDirty()).toBe(false);
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(false);
   });
 
   it("AT-UI-02 should put '* ' on the title while dirty and never the file name", async () => {
@@ -420,7 +420,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect((app.ui.documents.location as DocumentLocation).fileName).toBe("new.md");
     expect((app.ui.documents.location as DocumentLocation).fileHandle).toBe(handle);
     expect((app.ui.documents.session as DocumentSession).baselineLastModified).toBe(5000);
-    expect(app.ui.unsavedMark.isDirty()).toBe(false);
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(false);
   });
 
   it("AT-UI-09 should leave no document, the code view, consent kept and a clean title on OK for a non-.md drop on an unsaved document", async () => {
@@ -438,7 +438,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(app.state.markdownText).toBe("");
     expect(app.ui.documents.session).toBeNull();
     expect(app.ui.documents.location).toBeNull();
-    expect(app.ui.unsavedMark.isDirty()).toBe(false);
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(false);
     expect(document.title).toBe(BASE_TITLE);
     expect(load).not.toHaveBeenCalled();
     expect(reset).not.toHaveBeenCalled();
@@ -549,7 +549,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect((app.ui.documents.session as DocumentSession).baselineLastModified).toBe(7000);
     expect(app.ui.documents.location).toBe(location);
     expect(reset).not.toHaveBeenCalled();
-    expect(app.ui.unsavedMark.isDirty()).toBe(false);
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(false);
   });
 
   it("AT-UI-13 should show the old toast and change nothing on Reload of a pasted document (no save target)", async () => {
@@ -584,7 +584,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(app.ui.documents.location).toBeNull();
     expect(app.ui.palette.isShown()).toBe(false);
     expect(reset).toHaveBeenCalled();
-    expect(app.ui.unsavedMark.isDirty()).toBe(false);
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(false);
     expect(document.title).toBe(BASE_TITLE);
     expect(vi.mocked(applyTheme).mock.calls).toEqual([["light"]]);
   });
@@ -629,7 +629,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     const md = "[a]: https://example.com/x\n\n[a]: https://example.com/y\n\nSee [a].\n";
     await dropMd(md);
     expect(app.drawing.body.getBody()).toBe(md);
-    expect(app.ui.unsavedMark.isDirty()).toBe(false);
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(false);
     expect(document.title).toBe(BASE_TITLE);
     editBlock("See", "See [a]. More.");
     commitByPressingOutside();
@@ -642,7 +642,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     await dropMd("# A\n\nB\n");
     expect(app.drawing.body.getBody()).toBe("# A\n\nB\n");
     expect((app.drawing.body.getModel() as MarkdownBlockModel).getBlocks()).toHaveLength(1);
-    expect(app.ui.unsavedMark.isDirty()).toBe(false);
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(false);
     expect(showToast).toHaveBeenCalledWith(M.blockSplitFailed, CONFIG.codeView.toastDurationMs);
   });
 
@@ -659,7 +659,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     await vi.waitFor(() => expect(showToast).toHaveBeenCalled());
     expect(vi.mocked(showToast).mock.calls).toEqual([[M.drawFailed, CONFIG.codeView.toastDurationMs]]);
     expect(app.elements.editor.value).toBe("First.\n\nSecond, edited.\n");
-    expect(app.ui.unsavedMark.isDirty()).toBe(true);
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(true);
     consoleError.mockRestore();
   });
 
@@ -675,7 +675,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     await dropMd("# A\n");
     expect(app.preview.textContent).toContain("Reading this Markdown failed: boom");
     expect(app.drawing.body.getBody()).toBe("# A\n");
-    expect(app.ui.unsavedMark.isDirty()).toBe(false);
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(false);
     expect(error).toHaveBeenCalled();
   });
 
@@ -785,7 +785,7 @@ describe("AT-UI rendering from #editor and pasting (INV-45, 5.14.1, T33)", () =>
     const gate = deferred<boolean>();
     vi.mocked(waitForDOMStability).mockReturnValueOnce(gate.promise);
     const rendering = app.ui.renderWithTheme("light");
-    expect(app.ui.unsavedMark.isDirty()).toBe(true); // Why: The body now differs from the baseline.
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(true); // Why: The body now differs from the baseline.
     expect(app.ui.topEditor.isChangedSinceRender()).toBe(false);
     typeInEditor(app.elements.editor.value + "B\n");
     expect(app.ui.topEditor.isChangedSinceRender()).toBe(true);
