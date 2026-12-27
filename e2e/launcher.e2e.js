@@ -7,7 +7,7 @@ import { CONFIG } from "../src/js/config.ts";
 import { fileLog, forgetFileLog, installFakeFiles, pickFile, writeOutside } from "./fakeFiles.js";
 import { test, expect } from "./fixtures.js";
 
-// Spec: SC-L01, SC-L07, SC-L10, INV-104, INV-105, INV-125, INV-143.
+// Spec: SC-L01, SC-L07, SC-L10, SC-L11, INV-104, INV-105, INV-125, INV-143.
 // Why: The launcher copies the build in output/e2e, which npm run test:e2e makes.
 // Why: The launcher targets Edge and Chrome on Windows, so these tests run in Chromium only.
 
@@ -220,7 +220,7 @@ for (const [id, how, press] of /** @type {[string, string, (page: import("@playw
   });
 }
 
-test("AT-LAUNCH-65 (INV-143) should show the pictures of the document's folder at once, ask for the other folder, hold the web and another PC, and forget the folder with the next document", async ({ page }) => {
+test("AT-LAUNCH-65 (SC-L11, INV-143) should show the pictures of the document's folder at once, ask for the other folder, hold the web and another PC, and forget the folder with the next document", async ({ page }) => {
   const asked = [];
   page.on("dialog", (dialog) => {
     asked.push(dialog.message());

@@ -1,4 +1,4 @@
-**Version:** 20261226T092000Z
+**Version:** 20261227T020000Z
 **Template:** ANMS v0.36
 **Changelog:** [grsmd_launcher_spec_changelog_en.md](grsmd_launcher_spec_changelog_en.md)
 
@@ -82,13 +82,15 @@ The decisions of the launcher stay in 4.6 (ADR-L1 to ADR-L11), and 4.1 gives the
 | SC-L3 | The receiver's reading of the launch block (main spec INV-104) |
 | SC-L4 | The script's built-in help (`Get-Help`), with examples for a terminal and a desktop shortcut (PL-12) |
 | SC-L5 | Tests: Vitest (unit and script runs), one Playwright e2e (PL-11) |
+| SC-L6 | `launcher/Register-Grsmd.ps1`: the registration of GRSMD for a double-click on `.md` and `.markdown`, and the removal of the registration (JGQA EX6 = a) |
+| SC-L7 | The pictures next to the target file (main spec INV-143) |
 
 **Out of scope**
 
 | ID | Item | Reason |
 | --- | --- | --- |
 | OS-L1 | Saving over the original file (Ctrl+S writes to the file) | GRSMD gets no file handle (L-1). PL-5 accepts Save as; [Save] makes Save as one paste (PL-19) |
-| OS-L2 | Explorer integration (Send to, file association, context menu) | PL-12 |
+| OS-L2 | Explorer integration other than the double-click of SC-L6 (Send to, context menu) | PL-12 |
 | OS-L3 | GitHub Pages GRSMD | PL-1. Taking the page from the web would be a network request |
 | OS-L4 | macOS and Linux | The launcher does not target PowerShell on those systems. The browser start is a Windows way |
 | OS-L5 | Attaching the script to a GitHub Release | Not asked. A user takes the script from the repository |
@@ -103,7 +105,7 @@ The decisions of the launcher stay in 4.6 (ADR-L1 to ADR-L11), and 4.1 gives the
 | CON-L2 | Nothing of the document goes into browser storage (main spec CON-03, CON-13). The receiver removes the launch block from the page after the receiver reads the launch block |
 | CON-L3 | The CSP of GRSMD stays the same (main spec INV-20). The build's script and `text/plain` checks do not become looser |
 | CON-L4 | The script is English and ASCII only: code, comments, messages, help (main spec CON-06) |
-| CON-L5 | The script does not change the execution policy, the registry or any setting. The script writes only the temporary copy (in the temp folder) and `grsmd-launcher-personal-help.md` next to the script. The script does not touch the clipboard (PL-22) |
+| CON-L5 | `Open-Grsmd.ps1` does not change the execution policy, the registry or any setting. The script writes only the temporary copy (in the temp folder) and `grsmd-launcher-personal-help.md` next to the script. The script does not touch the clipboard (PL-22). `Register-Grsmd.ps1` alone changes the registry, and only under `HKEY_CURRENT_USER` (FR-L40) |
 | CON-L6 | No new dependency (npm or other). No `npx` in the tests or the tools |
 | CON-L7 | The size limit is the one of GRSMD: the "Maximum Target Size" of the 5.1 Configuration table (main spec CON-08, `CONFIG.fileDrop.maxBytes`) |
 
@@ -267,6 +269,16 @@ Each row has one response. "Before the launcher writes anything" means before th
 | FR-L13 | If the launcher fails to write the temporary copy or fails to start the browser, then the launcher shall end with exit code 1 and the error of 5.2. | UC-1.OK | — |
 | FR-L14 | The launcher shall carry a comment-based help (`Get-Help Open-Grsmd.ps1 -Full`) with the synopsis, every parameter, examples for a terminal and for a desktop shortcut, the [Save] and Ctrl+V tip (L-1), and the way to run a downloaded script without a change of the execution policy. | UC-1.OK | PL-12 |
 | FR-L37 | When another program or a shortcut runs the launcher with `-Path`, `-GrsmdPath`, `-Browser`, `-KeepSeconds`, or `-NoStart`, the launcher shall give the parameter the meaning that 5.1 of version 20261226T092000Z states, also after a later version replaces the parameter with another form. | UC-1.OK | Owner ruling JGQA EX2 = a, 2026-12-26: the names and the meanings are a promise to other tools. The promise stands until the owner decides the new form of the external editor (JGQA EX1, EX3-2); the owner then decides the end of the promise again |
+| FR-L38 | Where the `-ErrorWindow` switch is on, when the launcher ends with an error of 5.2, the launcher shall show the message in a window before the launcher ends. | UC-1.RJ1, UC-1.RJ2 | A double-click has no console window |
+| FR-L39 | When the user runs `Register-Grsmd.ps1`, the registration script shall write the registry values of 5.3. | UC-1.OK | JGQA EX6 = a |
+| FR-L40 | The registration script shall write and delete under `HKEY_CURRENT_USER` only. | GL-3 | JGQA EX6 = a |
+| FR-L41 | Where the `-Plan` switch is on, the registration script shall print each change of the registry and shall change nothing. | UC-1.OK | JGQA EX6 = a |
+| FR-L42 | Where the `-Remove` switch is on, the registration script shall delete the keys of GRSMD and only the values of GRSMD in the shared keys of 5.3. | UC-1.OK | JGQA EX6 = a |
+| FR-L43 | If `Open-Grsmd.ps1` or `GRSMD.html` is missing next to the registration script, then the registration script shall end with exit code 1 and the error of 5.2 before the registration script writes anything. | UC-1.RJ1 | — |
+| FR-L44 | If the path of the folder has a `%` sign, then the registration script shall end with exit code 1 and the error of 5.2 before the registration script writes anything. | UC-1.RJ1 | Windows replaces `%1` in the command |
+| FR-L45 | When the registration script has written the values, the registration script shall tell the Explorer and shall open the page of the Windows Settings where the user chooses the default app. | UC-1.OK | Windows lets no program make the choice |
+| FR-L46 | The registration script shall carry a comment-based help with the synopsis, every parameter and examples. | UC-1.OK | — |
+| FR-L47 | If the registration script fails to change the registry, then the registration script shall end with exit code 1 and the error of 5.2. | UC-1.RJ1 | — |
 
 **GRSMD (receiver and build). The normative text is main spec INV-104, INV-105 and INV-125; the rows here trace the main spec.**
 
@@ -371,7 +383,8 @@ graph LR
 
 ```text
 launcher/
-  Open-Grsmd.ps1          the launcher (FR-L01 to FR-L37)
+  Open-Grsmd.ps1          the launcher (FR-L01 to FR-L38)
+  Register-Grsmd.ps1      the registration of the double-click (FR-L39 to FR-L47)
   GRSMD.html              placed by the user (ignored by git)
   grsmd-launcher-personal-help.md   written by the launcher (ignored by git, PL-16 to PL-18)
 %TEMP%\grsmd-launcher\     temporary copies (outside the repository, PL-14)
@@ -381,11 +394,11 @@ src/js/boot.ts            the receiver takes the block (FR-G02 to FR-G05, FR-G08
 src/js/classes/UIController.ts   [Save] (FR-G09, FR-G10, main spec INV-105), [New Tab] (FR-G12, main spec INV-125)
 src/js/classes/HoldMarkdownDocument.ts, CodeEditController.ts   pathToOffer, isSavedByDownload (FR-G09, FR-G10)
 vite.config.js            LAUNCH_SLOT, launchSlotError, the launch-slot plugin (FR-G01)
-src/__tests__/launcher.test.ts       AT-LAUNCH-01 to 19, 33 to 35, 43, 52, 53: static checks and script runs
+src/__tests__/launcher.test.ts       AT-LAUNCH-01 to 19, 33 to 35, 43, 52, 53, 56, 58 to 64, 66: static checks and script runs
 src/__tests__/launchBlock.test.ts    AT-LAUNCH-20 to 32, 36, 47 to 49: the block, the receiver, the slot
 src/__tests__/UIController.saveButton.test.ts   AT-LAUNCH-37 to 39, 45, 46: [Save]
 src/__tests__/UIController.documentLinks.test.ts   AT-LAUNCH-50, 51: [New Tab]
-e2e/launcher.e2e.js       AT-LAUNCH-40 to 42, 44, 44b, 54, 55: the copy opened in a browser, [Save], [New Tab]
+e2e/launcher.e2e.js       AT-LAUNCH-40 to 42, 44, 44b, 54, 55, 65: the copy opened in a browser, [Save], [New Tab], the pictures next to the file
 ```
 
 ### 4.4 Domain Model
@@ -491,6 +504,7 @@ sequenceDiagram
 | ADR-L8 | Accepted | Runs with different `KeepSeconds` can overlap: a sweep by file age would delete the copy of a run that still waits | Each copy's name carries the copy's own delete time; the sweep deletes only copies whose time has passed | FR-L07, FR-L08. The sweep never deletes a name without the time (not a copy) | Session, review 1 (L1) |
 | ADR-L10 | Accepted | A page cannot open the save dialog at a path (`showSaveFilePicker` takes only a handle or a well-known folder; `suggestedName` is a name), and any later copy replaces a path put on the clipboard at launch (the owner's manual check) | The launcher passes the full path in the block (`data-path`); GRSMD's [Save] puts the path on the clipboard when the user presses [Save], before the first save (main spec INV-105) | The page holds the full path in memory until the first save (5.3); L-6. The launcher no longer touches the clipboard | Owner, PL-19 to PL-22 |
 | ADR-L11 | Accepted | The launcher deletes the copy after `KeepSeconds`, and [New Tab] opened the address of the copy (defect R7) | The launcher passes the place of the original `GRSMD.html` in the block. The value is the `file:` URL, not the path: the launcher already makes such URLs with .NET, which escapes `#`, `%` and non-ASCII characters, so GRSMD needs no path rules of Windows. The URL is optional: a path without a URL, and an older launcher or an older `GRSMD.html`, keep working with the former [New Tab] | The page holds the place of `GRSMD.html` in memory until the tab closes (5.3); L-8. The copy on disk holds the place too, under the limits of L-2 | Owner, RL-12 (the form: session) |
+| ADR-L12 | Accepted | A double-click starts a program without a console, and PowerShell alone shows a black window for the whole wait | The registered command runs the launcher under `conhost.exe --headless`, a part of Windows, so the launcher needs no further file | The launcher shows an error in a window (`-ErrorWindow`). If a later Windows drops the switch, a small program takes the place of `conhost.exe` | Session, trial of 2026-12-26 |
 | ADR-L7 | Accepted | The core already opens a dropped file with all the core's checks | The receiver hands the launch file over as an early drop | GL-2 holds by construction. No second open path | Session |
 
 ---
@@ -511,6 +525,7 @@ Open-Grsmd.ps1 [-Path] <string> [-GrsmdPath <string>] [-Browser Default|Edge|Chr
 | `-Browser` | `Default`, `Edge`, `Chrome`, `Firefox` | `Default` | The four values | The browser (FR-L09) |
 | `-KeepSeconds` | int | 30 | 0 to 3600; at least the "Minimum KeepSeconds With a Browser" unless `-NoStart` (FR-L18) | The wait before the launcher deletes the copy (FR-L11); with the time of writing, the value makes the copy's delete time (FR-L07) |
 | `-NoStart` | switch | off | on, off | Do not start a browser, do not look `-Browser` up (FR-L12, FR-L16) |
+| `-ErrorWindow` | switch | off | on, off | Show an error in a window too (FR-L38). The parameter is not a part of the promise of FR-L37 |
 | Maximum Target Size | bytes | 5,242,880 (5 MiB; main spec CON-08, `CONFIG.fileDrop.maxBytes`) | Fixed | The largest target file (FR-L04, FR-L17, CON-L7) |
 | Minimum KeepSeconds With a Browser | seconds | 5 | Fixed | The floor of `-KeepSeconds` when a browser starts (FR-L18) |
 | Run Time Limit, 100 KiB | seconds | 1.0 | Fixed | The longest run for a 100 KiB file (NFR-L01) |
@@ -518,7 +533,9 @@ Open-Grsmd.ps1 [-Path] <string> [-GrsmdPath <string>] [-Browser Default|Edge|Chr
 | Launch Slot Size Limit | bytes | 200 | Fixed | The largest growth of the build for the launch slot and the explaining comment (NFR-L06) |
 | Build Gzip Limit | kB | The gzip limit of the build in the main spec (since the spelling checker) | Fixed | The largest gzip size of the build (NFR-L7) |
 
-Exit codes: 0 = done; 1 = any error of 5.2.
+`Register-Grsmd.ps1` has two switches: `-Remove` (FR-L42) and `-Plan` (FR-L41).
+
+Exit codes of both scripts: 0 = done; 1 = any error of 5.2.
 
 ### 5.2 UI Elements Map
 
@@ -546,6 +563,14 @@ The launcher's own words are English ASCII. A `<reason>` is the system's message
 | LMSG-18 | Terminal | Standard error | `Open-Grsmd: <Edge or Chrome or Firefox> was not found.` |  | FR-L16 |
 | LMSG-19 | Terminal | Standard error | `Open-Grsmd: Cannot start the browser: <reason>` |  | FR-L13 |
 | LMSG-20 | Browser | Console of GRSMD | `GRSMD: the launch file could not be read.` |  | FR-G07 |
+| LMSG-21 | Window | Message, with the title `GRSMD` | `<the error of LMSG-10 to LMSG-19 without "Open-Grsmd: ">` |  | FR-L38 |
+| LMSG-22 | Terminal | Output stream | `GRSMD is now offered for .md and .markdown files. Choose GRSMD for .md in the Windows Settings.` |  | FR-L45 |
+| LMSG-23 | Terminal | Output stream | `GRSMD is no longer offered for .md and .markdown files.` |  | FR-L42 |
+| LMSG-24 | Terminal | Output stream | `Nothing was changed.` |  | FR-L41 |
+| LMSG-25 | Terminal | Standard error | `Register-Grsmd: Not found: <path>. Put Register-Grsmd.ps1, Open-Grsmd.ps1 and GRSMD.html in one folder.` |  | FR-L43 |
+| LMSG-26 | Terminal | Standard error | `Register-Grsmd: The path of the folder has a % sign: <folder>. Use another folder.` |  | FR-L44 |
+| LMSG-27 | Terminal | Standard error | `Register-Grsmd: Cannot change the registry: <reason>` |  | FR-L47 |
+| LMSG-28 | Terminal | Warning stream | `Could not open the Windows Settings: <reason>` |  | FR-L45 |
 
 ### 5.3 Data Schema
 
@@ -554,6 +579,7 @@ The launcher's own words are English ASCII. A `<reason>` is the system's message
 | Launch slot | The build, once, inside `<head>` | FR-G01, FR-G06, FR-L06 |
 | Launch block | The temporary copy, in place of the launch slot | FR-L07, FR-L10, FR-L33, FR-G02, FR-G04, FR-G08, FR-G13 |
 | Personal help | `grsmd-launcher-personal-help.md` next to the launcher | FR-L27 |
+| Registry values | `HKEY_CURRENT_USER`, written by `Register-Grsmd.ps1` | FR-L39, FR-L42 |
 
 **Launch slot** (in the build, once, inside `<head>`):
 
@@ -569,10 +595,19 @@ The launcher's own words are English ASCII. A `<reason>` is the system's message
 
 - Base64 is the standard alphabet with padding (RFC 4648 section 4), no line breaks.
 - `data-name` is the leaf name only (no folder): the name the drop path uses.
-- `data-path` is the full path, for [Save] (FR-L10, FR-G08, FR-G09). The page keeps the path in memory only, until the first save, and gives the path only to the clipboard when the user presses [Save] (main spec INV-105, CON-03). A block without `data-path` (an older launcher) gives no path.
+- `data-path` is the full path, for [Save] (FR-L10, FR-G08, FR-G09). The page keeps the path in memory only, until the first save, and gives the path only to the clipboard when the user presses [Save] (main spec INV-105, CON-03). GRSMD also takes the folder of the document from the path, for the pictures next to the document (main spec INV-143). A block without `data-path` (an older launcher) gives no path.
 - `data-last-modified` is the last write time of the target file, read before the bytes, as the milliseconds since 1970-01-01 UTC in decimal digits (FR-L36, FR-G15). A block without `data-last-modified` (an older launcher) gives no time, and GRSMD shows the time as unknown (FR-G16, main spec INV-89 (5)).
 - `data-grsmd-url` is the `file:` URL of `GRSMD.html`, for [New Tab] (FR-L33, FR-G12). The place can hold the user's name, so the limits of `data-path` apply: the page keeps the URL in memory only, and uses the URL only as the address of a new tab. The URL never goes to the console, the page, the saved file or the network (main spec INV-125 (5)). Unlike `data-path`, the URL belongs to the tab, not to the document, and stays after a save, another drop and [Clear]. A block without `data-grsmd-url` (an older launcher, FR-L34) gives no URL.
 - The receiver accepts the block only as a child of `<head>` with `type="text/plain"`: a document rendered later can never stand in for the block (the document does not exist yet when the receiver runs, and GRSMD drops ids that start with `grsmd-` from documents, main spec INV-81 (5)).
+
+**Registry values** (under `HKEY_CURRENT_USER\Software`; `-Plan` prints the values with the full texts):
+
+| Key | Value | Removal |
+| --- | --- | --- |
+| `Classes\GRSMD.Markdown` and the keys below the key | The name of the file type, the name of the app, and the command of a double-click (ADR-L12) | The whole key |
+| `GRSMD\Capabilities` and the key below the key | The name and the description of the app, and the file types `.md` and `.markdown` | The whole key `GRSMD` |
+| `RegisteredApplications` | `GRSMD` = the place of `GRSMD\Capabilities` | The value alone |
+| `Classes\.md\OpenWithProgids`, `Classes\.markdown\OpenWithProgids` | `GRSMD.Markdown` | The value alone |
 
 **Personal help** (`grsmd-launcher-personal-help.md`, written by the launcher next to the launcher; UTF-8 without BOM, LF; three paragraphs, nothing else):
 
@@ -608,7 +643,7 @@ How to use the launcher: `Get-Help .\Open-Grsmd.ps1 -Full`
 
 | Test Level | Target | Policy | Tool / Framework | Pass Criteria | IDs |
 | --- | --- | --- | --- | --- | --- |
-| Use case test | All marks in Chapter 2 | The scenarios of 6.2. The rows below run SC-L01 and SC-L03 to SC-L10; the owner checks SC-L02 (`@manual`) | Vitest, Playwright, the owner | All scenarios passed | SC-L01 to SC-L10 |
+| Use case test | All marks in Chapter 2 | The scenarios of 6.2. The rows below run SC-L01 and SC-L03 to SC-L11; the owner checks SC-L02 and SC-L12 (`@manual`) | Vitest, Playwright, the owner | All scenarios passed | SC-L01 to SC-L12 |
 | Unit test | `readLaunchBlock`, `isLaunchBlock`, the receiver with a launch block, `launchSlotError` and the build plugin, the source page's slot | jsdom pages; every branch of FR-G01 to FR-G07 (SC-L08, SC-L09): a non-ASCII name, kept bytes (BOM, CR LF, NUL), an empty file, each undecodable case, a block outside `<head>`, a drop after the block, the full path (FR-G08), the URL of `GRSMD.html` (FR-G13, FR-G14) | Vitest (`npm test`, `src/__tests__/launchBlock.test.ts`) | All pass | AT-LAUNCH-20 to 32, 36, 47 to 49 |
 | Unit test | [New Tab] (FR-G12, main spec INV-125) | The app stack in jsdom: [New Tab] and `n` open the URL of `GRSMD.html`, also after another drop and [Clear]; without a URL, both open the address of the tab | Vitest (`src/__tests__/UIController.documentLinks.test.ts`) | All pass | AT-LAUNCH-50, 51 |
 | Unit test | [Save] (FR-G09, FR-G10, main spec INV-105) | The app stack in jsdom with a fake file access and a fake clipboard: a launched Markdown or code document puts the document's path on the clipboard and opens the save dialog; after the first save, no path; a dropped document (with or without a handle) never; off in the initial view and in a code view without the code editor; the tooltip with and without the path; where saving is a download, the path at each press and the download tooltip; a clipboard that refuses the path, with the save dialog still asked for inside the press. Each check was seen to fail on changed code | Vitest (`src/__tests__/UIController.saveButton.test.ts`) | All pass | AT-LAUNCH-37 to 39, 45, 46 |
@@ -617,7 +652,7 @@ How to use the launcher: `Get-Help .\Open-Grsmd.ps1 -Full`
 | Build test | The built HTML | The build fails without exactly one slot in `<head>` (the `launch-slot` plugin, FR-G01, FR-G06); the size limit (NFR-L06); the gzip limit (NFR-L7) | `npm run build`, `npm run build:e2e` | The build passes | (the build) |
 | E2E test | SC-L01, SC-L07 | Build to `output/e2e`, make a copy with the launcher (`-NoStart`), open the copy by `file:///` in Chromium (a page route lets through that one URL; the fixtures' guards stay on for everything else): a Markdown file with math and a diagram, a JavaScript file, a PNG file refused with GRSMD's message (FR-G11); [Save] on a launched file puts the file's full path on the clipboard (the copy event) and opens a fake save dialog, and after the save neither (FR-G08, FR-G09); [New Tab] and `n` after the launcher deletes the copy open `GRSMD.html` (FR-G12). Run only after the coordinator's OK | Playwright (`e2e/launcher.e2e.js`, `npm run test:e2e`) | All pass | AT-LAUNCH-40 to 42, 44, 54, 55 |
 | Performance test (T-L-PERF) | NFR-L01 | For each PowerShell version and each size (100 KiB and 5 MiB), one run that the measurement discards (PowerShell warm), then 3 runs one after another; the median of the 3, on the reference PC | Manual with `Measure-Command` | Within NFR-L01 (the measured values up to version 0.8: the earlier changelog, versions 0.1 and 0.2) | T-L-PERF |
-| Manual test (`@manual`) | What the automatic tests cannot reach: the browser started by the `.html` association and by `-Browser`, [Save] and the save dialog with the pasted path, the desktop shortcut, Ctrl+C during the wait, [New Tab] after the wait | By the owner on the reference PC: PRT-AM01 to AM05 of the pre-release test spec (= M-L1 to M-L5) | - | All pass | M-L1 to M-L5 |
+| Manual test (`@manual`) | What the automatic tests cannot reach: the browser started by the `.html` association and by `-Browser`, [Save] and the save dialog with the pasted path, the desktop shortcut, Ctrl+C during the wait, [New Tab] after the wait | By the owner on the reference PC: PRT-AM01 to AM06 of the pre-release test spec (= M-L1 to M-L6); PRT-AM06 is the double-click with the registration and the removal | - | All pass | M-L1 to M-L6 |
 
 **Test record:** The project writes the results of the tests before a release in `test-records/<version>/` (JGQA question V5 = a). The results up to version 0.8 of the launcher spec stay in the earlier changelog ([grsmd_launcher_spec_changelog_anms034_en.md](grsmd_launcher_spec_changelog_anms034_en.md)).
 
@@ -691,6 +726,20 @@ Feature: UC-1 Open a file in GRSMD
     When the user presses [New Tab]
     Then the browser opens the GRSMD.html of the launch in a new tab
     But the first tab keeps note.md and the unsaved changes
+
+  @UC-1.OK @FR-L10
+  Scenario: SC-L11 The pictures next to the file
+    Given note.md names a picture in the folder of note.md, a picture in another folder and a picture of a web site
+    When the user opens note.md through the launcher
+    Then GRSMD shows the picture in the folder of note.md without a question
+    And GRSMD asks before GRSMD shows the picture of the other folder (main spec INV-143)
+    But GRSMD holds the picture of the web site
+
+  @UC-1.OK @FR-L39 @FR-L42 @FR-L45 @manual
+  Scenario: SC-L12 A double-click on a .md file
+    Given the user has run Register-Grsmd.ps1 and has chosen GRSMD for .md in the Windows Settings
+    When the user double-clicks note.md
+    Then note.md opens in GRSMD without a console window
 ```
 
 ```gherkin
@@ -779,7 +828,7 @@ The tool `tools/launcherTables.mjs` makes the table from the original `spec/data
 | CH | Challenge | What to take on for the Issue | 1.5 |
 | GL | Goal | The state after the Challenge | 1.6 |
 | APR | Approach | A choice that affects the whole launcher | 1.7 |
-| SC-L | Scope, Launcher | An in-scope item of the launcher spec. The items have one digit (SC-L1 to SC-L5). The scenarios use the same letters with two digits (SC-L01 to SC-L10) | 1.8, 6.2 |
+| SC-L | Scope, Launcher | An in-scope item of the launcher spec. The items have one digit (SC-L1 to SC-L7). The scenarios use the same letters with two digits (SC-L01 to SC-L12) | 1.8, 6.2 |
 | OS-L | Out of Scope, Launcher | An out-of-scope item | 1.8 |
 | CON-L | Constraint, Launcher | A constraint | 1.9 |
 | L | Limitation | A limitation of the launcher spec | 1.10 |

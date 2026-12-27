@@ -50,6 +50,10 @@ Write the temporary copy and print its path, but do not start a browser.
 The copy is still deleted after -KeepSeconds.
 -Browser is not checked.
 
+.PARAMETER ErrorWindow
+Show an error in a small window too. Register-Grsmd.ps1 uses it for the
+double-click, which has no console window.
+
 .EXAMPLE
 .\Open-Grsmd.ps1 .\notes\plan.md
 
@@ -68,6 +72,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Tools\grsmd\Open-Grs
 A desktop shortcut: create a shortcut whose target is the line above (with
 the folder of this script). Drop a file on the shortcut's icon to open it in
 GRSMD: Windows adds the file's path to the line.
+
+.EXAMPLE
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Tools\grsmd\Register-Grsmd.ps1"
+
+A double-click: run this line once, and choose GRSMD for .md files in the
+Windows Settings. "Get-Help .\Register-Grsmd.ps1 -Full" tells the rest.
 
 .NOTES
 A script downloaded from the internet may be blocked by the execution
@@ -94,7 +104,9 @@ param(
     [ValidateRange(0, 3600)]
     [int]$KeepSeconds = 30,
 
-    [switch]$NoStart
+    [switch]$NoStart,
+
+    [switch]$ErrorWindow
 )
 
 Set-StrictMode -Version 2
@@ -119,11 +131,16 @@ $PersonalHelpName = 'grsmd-launcher-personal-help.md'
 
 <#
 .SYNOPSIS
-Ends the run with one error line and exit code 1 (spec 5.2).
+Ends the run with one error line, a window with the same message when
+-ErrorWindow asks for it, and exit code 1 (spec 5.2, FR-L38).
 @purity non-pure
 #>
 function Stop-Launch([string]$Message) {
     [Console]::Error.WriteLine("Open-Grsmd: $Message")
+    if ($ErrorWindow) {
+        Add-Type -AssemblyName PresentationFramework
+        [System.Windows.MessageBox]::Show($Message, 'GRSMD', 'OK', 'Error') | Out-Null
+    }
     exit 1
 }
 

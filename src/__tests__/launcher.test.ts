@@ -150,7 +150,7 @@ describe("the launcher file (NFR-L02, NFR-L05, FR-L14, FR-L37, spec 4.4)", () =>
 
   it("AT-LAUNCH-03 should have the help of FR-L14", () => {
     const source = text.toString("ascii");
-    for (const part of [".SYNOPSIS", ".DESCRIPTION", ".PARAMETER Path", ".PARAMETER GrsmdPath", ".PARAMETER Browser", ".PARAMETER KeepSeconds", ".PARAMETER NoStart", ".EXAMPLE", ".NOTES", "[Save]", "Ctrl+V", "Unblock-File", "ExecutionPolicy Bypass", "shortcut"]) {
+    for (const part of [".SYNOPSIS", ".DESCRIPTION", ".PARAMETER Path", ".PARAMETER GrsmdPath", ".PARAMETER Browser", ".PARAMETER KeepSeconds", ".PARAMETER NoStart", ".PARAMETER ErrorWindow", ".EXAMPLE", ".NOTES", "[Save]", "Ctrl+V", "Unblock-File", "ExecutionPolicy Bypass", "shortcut"]) {
       expect(source.includes(part), part).toBe(true);
     }
   });
@@ -481,4 +481,96 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
   }, RUN_TIMEOUT);
+});
+
+// Spec: SC-L12.
+// Why: A real registration would change the PC of whoever runs the tests, so only -Plan runs here; the owner checks the rest by hand (SC-L12).
+describe("the registration of the double-click (Register-Grsmd.ps1)", () => {
+  const REGISTER = join(process.cwd(), "launcher", "Register-Grsmd.ps1");
+  const source = readFileSync(REGISTER, "utf8");
+  const plan = (shell: string, args: string[]) => {
+    const { status, stdout, stderr } = spawnSync(shell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", REGISTER, "-Plan", ...args], { encoding: "utf8" });
+    return { status, stderr, lines: stdout.trim().split(/\r?\n/).map((line) => line.trimEnd()) };
+  };
+  const registered = () => ["HKCU\\Software\\GRSMD", "HKCU\\Software\\Classes\\GRSMD.Markdown"].map((key) => spawnSync("reg.exe", ["query", key, "/s"], { encoding: "utf8" }).stdout);
+
+  it("AT-LAUNCH-60 should be ASCII only, use no network, and name no key outside the current user (FR-L40, CON-L1)", () => {
+    expect(source).not.toMatch(/[^\t\r\n\x20-\x7e]/);
+    expect(source).not.toMatch(/Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|WebClient|HttpClient|curl|wget/i);
+    expect(source).not.toMatch(/HKLM|HKEY_LOCAL_MACHINE|HKCR|HKEY_CLASSES_ROOT|UserChoice|RunAs/i);
+  });
+
+  it("AT-LAUNCH-64 should have a help that names each parameter and the choice in the Windows Settings (FR-L46)", () => {
+    for (const part of [".SYNOPSIS", ".DESCRIPTION", ".PARAMETER Remove", ".PARAMETER Plan", ".EXAMPLE", "Windows Settings", "Exit code"]) expect(source.includes(part), part).toBe(true);
+  });
+
+  it("AT-LAUNCH-61 should show an error window only when -ErrorWindow asks for it (FR-L38)", () => {
+    const launcher = readFileSync(SCRIPT, "utf8");
+    expect(launcher).toMatch(/if \(\$ErrorWindow\) \{\s+Add-Type -AssemblyName PresentationFramework\s+\[System\.Windows\.MessageBox\]::Show\(\$Message,/);
+    expect(launcher.split("MessageBox").length - 1).toBe(1);
+  });
+
+  describe.skipIf(SHELLS.length === 0)("with -Plan", () => {
+    it.each(SHELLS)("AT-LAUNCH-62 should list the values it would set, and change nothing, in %s (FR-L39, FR-L41, FR-L45)", { timeout: RUN_TIMEOUT }, (shell) => {
+      const before = registered();
+      const { status, stderr, lines } = plan(shell, []);
+      const system = join(process.env.SystemRoot ?? "", "System32");
+      const command = `"${system}\\conhost.exe" --headless "${system}\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "${SCRIPT}" "%1" -ErrorWindow`;
+      expect([status, stderr]).toEqual([0, ""]);
+      expect(lines.map((line) => line.toLowerCase())).toEqual([
+        "Set  HKCU:\\Software\\Classes\\GRSMD.Markdown [] = Markdown document (GRSMD)",
+        "Set  HKCU:\\Software\\Classes\\GRSMD.Markdown\\Application [ApplicationName] = GRSMD",
+        `Set  HKCU:\\Software\\Classes\\GRSMD.Markdown\\shell\\open\\command [] = ${command}`,
+        "Set  HKCU:\\Software\\GRSMD\\Capabilities [ApplicationName] = GRSMD",
+        "Set  HKCU:\\Software\\GRSMD\\Capabilities [ApplicationDescription] = GR Simple Markdown, the copy on this PC",
+        "Set  HKCU:\\Software\\GRSMD\\Capabilities\\FileAssociations [.md] = GRSMD.Markdown",
+        "Set  HKCU:\\Software\\GRSMD\\Capabilities\\FileAssociations [.markdown] = GRSMD.Markdown",
+        "Set  HKCU:\\Software\\RegisteredApplications [GRSMD] = Software\\GRSMD\\Capabilities",
+        "Set  HKCU:\\Software\\Classes\\.md\\OpenWithProgids [GRSMD.Markdown] =",
+        "Set  HKCU:\\Software\\Classes\\.markdown\\OpenWithProgids [GRSMD.Markdown] =",
+        "Open  ms-settings:defaultapps?registeredAppUser=GRSMD",
+        "Nothing was changed.",
+      ].map((line) => line.toLowerCase()));
+      expect(registered()).toEqual(before);
+    });
+
+    // Why: Windows puts the path of the file in the place of %1, and the command then runs without a shell, so this test does the same with a stand-in for the launcher.
+    it.each([
+      ["spaces", "my tools", "my plan.md"],
+      ["signs that a shell reads", "R&D it's (1) $x `n;", "50% %1 & it's $home `t [a-b]^!.md"],
+      ["Japanese", "\u9053\u5177 \u56f3", "\u8a08\u753b\u3000\u8868.md"],
+      ["long names", `${"d".repeat(60)} ${"e".repeat(20)}`, `${"f".repeat(80)}.md`],
+    ])("AT-LAUNCH-66 should register a command that hands the whole path to the launcher (%s) (FR-L39)", { timeout: RUN_TIMEOUT }, async (_name, folder, file) => {
+      const dir = join(mkdtempSync(join(root, "r-")), folder);
+      mkdirSync(dir);
+      copyFileSync(REGISTER, join(dir, "Register-Grsmd.ps1"));
+      writeFileSync(join(dir, "Open-Grsmd.ps1"), "param([string]$Path, [switch]$ErrorWindow)\r\n[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'got.txt'), \"$Path|$ErrorWindow\")\r\n");
+      // Why: Windows PowerShell writes to a pipe in the code page of the PC, so the plan goes through a file with all letters.
+      const read = "[IO.File]::WriteAllLines($env:PLAN_FILE, [string[]](& $env:REGISTER -Plan))";
+      const planFile = join(dir, "plan.txt");
+      spawnSync(SHELLS[0], ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", read], { env: { ...process.env, PLAN_FILE: planFile, REGISTER: join(dir, "Register-Grsmd.ps1") } });
+      const command = /\\command \[\] = "([^"]+)" (.*)$/m.exec(readFileSync(planFile, "utf8").replaceAll("\r\n", "\n"));
+      const [program, args] = [command?.[1] ?? "", command?.[2] ?? ""];
+      // Why: The console host ends the run at the end of its input, so the input stays open, as it does for a double-click.
+      const child = spawn(program, [args.replace("%1", () => join(dir, file))], { windowsVerbatimArguments: true });
+      child.stdout.resume();
+      expect(await new Promise((resolve) => void child.on("close", resolve))).toBe(0);
+      expect(readFileSync(join(dir, "got.txt"), "utf8")).toBe(`${join(dir, file)}|True`);
+    });
+
+    it.each(SHELLS)("AT-LAUNCH-63 should list for -Remove the two keys of GRSMD and its values alone in the shared keys, in %s (FR-L41, FR-L42)", { timeout: RUN_TIMEOUT }, (shell) => {
+      expect(plan(shell, ["-Remove"])).toEqual({
+        status: 0,
+        stderr: "",
+        lines: [
+          "Delete the key    HKCU:\\Software\\Classes\\GRSMD.Markdown",
+          "Delete the key    HKCU:\\Software\\GRSMD",
+          "Delete the value  HKCU:\\Software\\RegisteredApplications [GRSMD]",
+          "Delete the value  HKCU:\\Software\\Classes\\.md\\OpenWithProgids [GRSMD.Markdown]",
+          "Delete the value  HKCU:\\Software\\Classes\\.markdown\\OpenWithProgids [GRSMD.Markdown]",
+          "Nothing was changed.",
+        ],
+      });
+    });
+  });
 });

@@ -117,6 +117,16 @@ Keep GRSMD on your PC: save the `GRSMD.html` of the latest release (the Download
 
 opens the file in GRSMD as if you had dropped it. The script writes a temporary copy of `GRSMD.html` that carries the file into `%TEMP%\grsmd-launcher` (your temporary folder, outside folders that OneDrive or another cloud service syncs), opens the copy in your browser and deletes it after 30 seconds (Ctrl+C deletes it at once; if you close the window first, the copy stays there until a later run deletes it). To find that folder, the script keeps its full path in `grsmd-launcher-personal-help.md` next to itself. The script sends nothing over the network. GRSMD has no handle to the file, so the first save asks where to save: press [Save] in GRSMD, which puts the file's full path on the clipboard, and paste it as the file name with Ctrl+V. Later saves write to the file. `Get-Help .\Open-Grsmd.ps1 -Full` shows every option (browser, wait time, a desktop shortcut you can drop files on).
 
+To open `.md` files with a double-click, put [`launcher/Register-Grsmd.ps1`](launcher/Register-Grsmd.ps1) next to the two files and run it once:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Register-Grsmd.ps1
+```
+
+It adds GRSMD to the programs that Windows offers for `.md` and `.markdown` files, for your account only, and opens the Windows Settings, where you choose GRSMD. `-Plan` only prints what it would change, and `-Remove` undoes it.
+
+In a file opened by the launcher, images in the folder of the file and below it show at once. For images in another folder, GRSMD asks you first.
+
 ### Known limitations
 
 - Code editor: in a file with a very long line (over 3,000 characters) whose colored text would stand off the cursor, the colors are off while you edit, and a toast says so once. It happens mostly in Safari: in lines with many full-width characters (Japanese, for example), and at a zoom other than 100 %. The view keeps its colors. To edit with colors, break the long line.
@@ -131,7 +141,7 @@ opens the file in GRSMD as if you had dropped it. The script writes a temporary 
 
 - **Nothing is sent without consent.** The only external requests are:
   - PlantUML: the diagram source is sent to the official PlantUML server, only after a confirmation dialog when the document renders (a diagram you changed while editing: when you press its [Render] button). Only the diagrams you allowed in the dialog are sent; Copy SVG / PNG of such a diagram fetches it again without asking. While the page is still loading, a diagram shows "Loading diagram..." and the dialog comes when loading is done.
-  - External images (`![](https://...)`, `<img src="https://...">`, and pictures in Mermaid diagrams): shown as placeholders until you click one and confirm. The consent is for the document on the screen, and lasts until `[Clear]`, a new file drop, or another document in the top box. While you edit the same document, the consent stays, even if you replace all of its content.
+  - External images (`![](https://...)`, `<img src="https://...">`, and pictures in Mermaid diagrams): shown as placeholders until you click one and confirm. The consent is for the document on the screen, and lasts until `[Clear]`, a new file drop, or another document in the top box. While you edit the same document, the consent stays, even if you replace all of its content. In a file opened by the PowerShell launcher, images in the folder of the file and below it show without a question, and images in other folders have a consent of their own.
 - **Nothing is stored.** Your content is never written to localStorage, sessionStorage, or cookies.
 - **Edits are not stored in the browser either.** They live only in the open page until you save them to a file.
 - **Spell check runs in the page.** The dictionary is part of the file and runs only when first needed. The words checked, the suggestions and the words you ignore are not sent and not stored.
@@ -338,6 +348,16 @@ GRSMD を PC に置きます。最新のリリースの `GRSMD.html`（ヘルプ
 
 で、そのファイルをドロップしたときと同じに GRSMD で開きます。スクリプトは、ファイルを入れた `GRSMD.html` の一時的な写しを `%TEMP%\grsmd-launcher`（一時フォルダ。OneDrive などが同期するフォルダの外）に書き、ブラウザで開き、30 秒後に消します (Ctrl+C ですぐ消えます。先に窓を閉じると、写しは後の実行が消すまでそこに残ります)。そのフォルダを見つけられるよう、スクリプトはフルパスを横の `grsmd-launcher-personal-help.md` に書きます。スクリプトはネットワークに何も送りません。GRSMD はファイルのハンドルを持たないので、最初の保存では保存先を聞かれます。GRSMD の [Save] を押すと、ファイルのフルパスがクリップボードに入るので、ファイル名の欄に Ctrl+V で貼ってください。次からはそのファイルに保存します。`Get-Help .\Open-Grsmd.ps1 -Full` ですべての使い方 (ブラウザ、待つ時間、ファイルをドロップできるデスクトップのショートカット) を見られます。
 
+`.md` をダブルクリックで開くには、[`launcher/Register-Grsmd.ps1`](launcher/Register-Grsmd.ps1) を 2 つのファイルの横に置き、1 回だけ動かします。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Register-Grsmd.ps1
+```
+
+スクリプトは、Windows が `.md` と `.markdown` に勧めるアプリに GRSMD を足し（今の利用者だけ）、Windows の設定を開きます。そこで GRSMD を選んでください。`-Plan` は変える物の一覧だけを出し、`-Remove` は元に戻します。
+
+起動役で開いたファイルでは、ファイルのフォルダとその下の画像がすぐに出ます。ほかのフォルダの画像は、出す前に確認します。
+
 ### 既知の制限
 
 - コードの編集: 色の付いた字がカーソルからずれる、とても長い行（3,000 字を超える行）があるファイルでは、編集の間だけ色を出しません（トーストで 1 回知らせます）。主に Safari で、全角の字（日本語など）の多い行と、拡大率が 100 % でないときに起きます。表示では色が付きます。色を付けて編集するには、長い行を改行で分けてください。
@@ -352,7 +372,7 @@ GRSMD を PC に置きます。最新のリリースの `GRSMD.html`（ヘルプ
 
 - **同意なしには何も送信しません。** 外部への通信は次の 2 つだけです。
   - PlantUML: 文書を描くときに (編集で変えた図は、その [Render] を押したときに) 確認ダイアログを出し、その後にだけ、図のソースを公式 PlantUML サーバーへ送信します。送るのは、ダイアログで許した図だけです。許した図の Copy SVG / PNG は、確認なしにその図をもう一度取りに行きます。ページの読み込みの途中は、図の所に「Loading diagram...」と出し、読み込みが終わってから確認します。
-  - 外部画像（`![](https://...)`、`<img src="https://...">`、Mermaid の図の中の画像）: クリックして確認するまでプレースホルダーを表示します。同意は画面に出ている文書だけに効き、`[Clear]`、新しいファイルのドロップ、上部入力欄での別の文書への入れ替えまで有効です。同じ文書を編集している間は、中身を全部入れ替えても同意は続きます。
+  - 外部画像（`![](https://...)`、`<img src="https://...">`、Mermaid の図の中の画像）: クリックして確認するまでプレースホルダーを表示します。同意は画面に出ている文書だけに効き、`[Clear]`、新しいファイルのドロップ、上部入力欄での別の文書への入れ替えまで有効です。同じ文書を編集している間は、中身を全部入れ替えても同意は続きます。PowerShell の起動役で開いたファイルでは、ファイルのフォルダとその下の画像を聞かずに出し、ほかのフォルダの画像は別に確認します。
 - **何も保存しません。** 入力内容を localStorage・sessionStorage・Cookie に書き込みません。
 - **編集内容もブラウザに保存しません。** ファイルに保存するまでは、開いているページの中にだけあります。
 - **スペルチェックはページの中で行います。** 辞書はファイルの一部で、初めて要る時にだけ動かします。調べた語・候補・Ignore した語は、送らず、保存もしません。

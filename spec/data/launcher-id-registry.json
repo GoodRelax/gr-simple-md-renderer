@@ -7,7 +7,7 @@
     {"prefix": "CH", "standsFor": "Challenge", "meaning": {"en": "What to take on for the Issue"}, "section": "1.5"},
     {"prefix": "GL", "standsFor": "Goal", "meaning": {"en": "The state after the Challenge"}, "section": "1.6"},
     {"prefix": "APR", "standsFor": "Approach", "meaning": {"en": "A choice that affects the whole launcher"}, "section": "1.7"},
-    {"xMainPrefix": "SC-L", "section": "1.8, 6.2", "xNote": {"en": "The items have one digit (SC-L1 to SC-L5). The scenarios use the same letters with two digits (SC-L01 to SC-L10)"}},
+    {"xMainPrefix": "SC-L", "section": "1.8, 6.2", "xNote": {"en": "The items have one digit (SC-L1 to SC-L7). The scenarios use the same letters with two digits (SC-L01 to SC-L12)"}},
     {"prefix": "OS-L", "standsFor": "Out of Scope, Launcher", "meaning": {"en": "An out-of-scope item"}, "section": "1.8"},
     {"prefix": "CON-L", "standsFor": "Constraint, Launcher", "meaning": {"en": "A constraint"}, "section": "1.9"},
     {"xMainPrefix": "L", "section": "1.10"},
