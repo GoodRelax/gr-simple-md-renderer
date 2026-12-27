@@ -5,14 +5,19 @@ import { SVG_NAMESPACE, placeIn } from "../utils.ts";
 const DIAGRAM_SELECTOR = ".mermaid, .plantuml-wrapper";
 const D = CONFIG.messages.diagram;
 
+/** Summary: The type shall fetch a PlantUML diagram that the user allowed again, and give null when there is none to fetch. */
+type RefetchDiagram = (diagram: Element, format: "svg" | "png") => Promise<object | null>;
+
 export default class DiagramCopyController {
   declare preview: HTMLElement;
   declare observer: MutationObserver;
   declare _bars: WeakMap<Element, HTMLElement>;
+  declare _refetchDiagram: RefetchDiagram;
 
   /** @purity non-pure */
-  constructor(preview: HTMLElement) {
+  constructor(preview: HTMLElement, refetchDiagram: RefetchDiagram) {
     this.preview = preview;
+    this._refetchDiagram = refetchDiagram;
     this._bars = new WeakMap(); // Summary: The field shall hold the bar of each diagram container.
     // Why: Only the added nodes are searched, because a scan of the whole preview on every change of a large document (a commit, highlighting) costs ~10 ms.
     this.observer = new MutationObserver((records) => this.attachBarsIn(records));
@@ -102,19 +107,17 @@ export default class DiagramCopyController {
   /** @purity non-pure */
   async copyAsSvg(container: Element, btn: HTMLButtonElement) {
     try {
-      let blob;
+      let svgBlob: Blob | null;
       if (container.classList.contains("mermaid")) {
         const svg = container.querySelector("svg");
         if (!svg) return;
         const svgText = new XMLSerializer().serializeToString(this.prepareSvg(svg));
-        blob = new Blob([svgText], { type: "image/svg+xml" });
+        svgBlob = new Blob([svgText], { type: "image/svg+xml" });
       } else {
-        const img = container.querySelector("img.plantuml-diagram") as HTMLImageElement | null;
-        if (!img) return;
-        const svgText = await (await fetch(img.src)).text();
-        blob = new Blob([svgText], { type: "image/svg+xml" });
+        svgBlob = (await this._refetchDiagram(container, "svg")) as Blob | null;
+        if (!svgBlob) return;
       }
-      await navigator.clipboard.write([new ClipboardItem({ "image/svg+xml": blob })]);
+      await navigator.clipboard.write([new ClipboardItem({ "image/svg+xml": svgBlob })]);
       this.showFeedback(btn, D.copied, D.copySvg);
     } catch (err) {
       const place = placeIn(this.preview, DIAGRAM_SELECTOR, container);
@@ -151,10 +154,8 @@ export default class DiagramCopyController {
         ctx.drawImage(img, 0, 0);
         pngBlob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
       } else {
-        const img = container.querySelector("img.plantuml-diagram") as HTMLImageElement | null;
-        if (!img) return;
-        const pngUrl = img.src.replace("/plantuml/svg/", "/plantuml/png/");
-        pngBlob = await (await fetch(pngUrl)).blob();
+        pngBlob = (await this._refetchDiagram(container, "png")) as Blob | null;
+        if (!pngBlob) return;
       }
       await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob as Blob })]);
       this.showFeedback(btn, D.copied, D.copyPng);

@@ -195,7 +195,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
     const diagrams = plantUmlRendererOf(preview, new PlantUmlTextEncoder());
     sentBy(diagrams);
     preview.replaceChildren(document.createElement("div"));
-    expect(await diagrams.send(preview.firstElementChild as HTMLElement, "@startuml\nsecret \u79d8\n@enduml", "light")).toBe(true);
+    expect(await diagrams.send(preview.firstElementChild as HTMLElement, "@startuml\nsecret \u79d8\n@enduml", "light").hasImage).toBe(true);
     expect(lines).toEqual([]);
   });
 });

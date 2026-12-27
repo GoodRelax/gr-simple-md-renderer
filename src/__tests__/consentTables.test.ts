@@ -74,6 +74,13 @@ describe("AT-EIG-10 the consent for the images, for each state and each event (I
     app.drawing.editing.commitBlock(block?.id as number, "Other words.\n");
   };
 
+  const replaceAll = ({ app: { drawing } }: Shown) => {
+    const blocks = (drawing.body.getModel() as MarkdownBlockModel).getBlocks();
+    void drawing.editing.deleteBlocks(blocks[0].id, (blocks.at(-1) as (typeof blocks)[number]).id);
+    expect(drawing.body.getBody().trim()).toBe("");
+    void drawing.editing.insertBlock(textOf("z"), { offset: 0 }).rendering;
+  };
+
   const undoChange = (shown: Shown) => {
     const before = shown.app.drawing.body.getBody();
     changeWords(shown);
@@ -130,6 +137,7 @@ describe("AT-EIG-10 the consent for the images, for each state and each event (I
     ["the blocks of the next document, or of the same one again", async (shown) => (shown.app.elements.renderDarkBtn.click(), endOf(shown)), [false, true, false, false], SAME],
     ["an edit of a block", changeWords, KEPT, SAME],
     ["an edit and its Undo", undoChange, KEPT, SAME],
+    ["an edit that replaces all of the text with another document", replaceAll, KEPT, [["z", 0, 1], ["z", 1, 0], ["z", 0, 1], ["z", 0, 1]]],
     ["[Reload]", async ({ app }) => (app.elements.reloadBtn.click(), settlePage()), KEPT, SAME],
     ["[Save]", async ({ app }) => (void app.ui.requestSave(), settlePage()), KEPT, SAME],
     ["another theme", ({ app }) => app.elements.renderDarkBtn.click(), KEPT, SAME],

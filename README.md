@@ -131,7 +131,7 @@ opens the file in GRSMD as if you had dropped it. The script writes a temporary 
 
 - **Nothing is sent without consent.** The only external requests are:
   - PlantUML: the diagram source is sent to the official PlantUML server, only after a confirmation dialog when the document renders (a diagram you changed while editing: when you press its [Render] button). Only the diagrams you allowed in the dialog are sent; Copy SVG / PNG of such a diagram fetches it again without asking. While the page is still loading, a diagram shows "Loading diagram..." and the dialog comes when loading is done.
-  - External images (`![](https://...)`, `<img src="https://...">`, and pictures in Mermaid diagrams): shown as placeholders until you click one and confirm. The consent is for the document on the screen, and lasts until `[Clear]`, a new file drop, or another document in the top box.
+  - External images (`![](https://...)`, `<img src="https://...">`, and pictures in Mermaid diagrams): shown as placeholders until you click one and confirm. The consent is for the document on the screen, and lasts until `[Clear]`, a new file drop, or another document in the top box. While you edit the same document, the consent stays, even if you replace all of its content.
 - **Nothing is stored.** Your content is never written to localStorage, sessionStorage, or cookies.
 - **Edits are not stored in the browser either.** They live only in the open page until you save them to a file.
 - **Spell check runs in the page.** The dictionary is part of the file and runs only when first needed. The words checked, the suggestions and the words you ignore are not sent and not stored.
@@ -352,7 +352,7 @@ GRSMD を PC に置きます。最新のリリースの `GRSMD.html`（ヘルプ
 
 - **同意なしには何も送信しません。** 外部への通信は次の 2 つだけです。
   - PlantUML: 文書を描くときに (編集で変えた図は、その [Render] を押したときに) 確認ダイアログを出し、その後にだけ、図のソースを公式 PlantUML サーバーへ送信します。送るのは、ダイアログで許した図だけです。許した図の Copy SVG / PNG は、確認なしにその図をもう一度取りに行きます。ページの読み込みの途中は、図の所に「Loading diagram...」と出し、読み込みが終わってから確認します。
-  - 外部画像（`![](https://...)`、`<img src="https://...">`、Mermaid の図の中の画像）: クリックして確認するまでプレースホルダーを表示します。同意は画面に出ている文書だけに効き、`[Clear]`、新しいファイルのドロップ、上部入力欄での別の文書への入れ替えまで有効です。
+  - 外部画像（`![](https://...)`、`<img src="https://...">`、Mermaid の図の中の画像）: クリックして確認するまでプレースホルダーを表示します。同意は画面に出ている文書だけに効き、`[Clear]`、新しいファイルのドロップ、上部入力欄での別の文書への入れ替えまで有効です。同じ文書を編集している間は、中身を全部入れ替えても同意は続きます。
 - **何も保存しません。** 入力内容を localStorage・sessionStorage・Cookie に書き込みません。
 - **編集内容もブラウザに保存しません。** ファイルに保存するまでは、開いているページの中にだけあります。
 - **スペルチェックはページの中で行います。** 辞書はファイルの一部で、初めて要る時にだけ動かします。調べた語・候補・Ignore した語は、送らず、保存もしません。

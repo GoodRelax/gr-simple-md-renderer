@@ -394,7 +394,7 @@ describe("AT-ORC-52 the PlantUML boxes that wait (11-g, INV-23)", () => {
     const answer = deferred<boolean>();
     s.mermaid.render.mockImplementationOnce(() => drawing.promise);
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    s.plantuml.send.mockImplementationOnce(() => answer.promise);
+    s.plantuml.send.mockImplementationOnce(() => ({ box: {}, hasImage: answer.promise }));
     s.drawing.sending.holdPlantUml({ theme: "light", mode: "consent" });
     s.drawing.sending.noteShown(s.drawing.body.getGeneration());
     void s.drawing.editing.commitBlock(s.idOf("A"), "A2");

@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { PlantUmlDrawingPort } from "../../js/consentPorts.ts";
+import type { DiagramFormat, PlantUmlDrawingPort, SentDiagram } from "../../js/consentPorts.ts";
 
 /** Summary: The type shall hold what stands at the place of one diagram. */
 export type FakePlace = { shows: "code" | "loading" | "[Render]" | "not sent" | "encoding failed" | "sent"; code: string; press?: () => void };
@@ -31,11 +31,11 @@ export function fakePlantUmlPage(sources: string[], log: string[] = []) {
     }),
     showNotSent: vi.fn((place: object) => void swap("showNotSent", place, "not sent")),
     showEncodingFailed: vi.fn((place: object) => void swap("showEncodingFailed", place, "encoding failed")),
-    send: vi.fn((place: object, code: string, theme: string) => {
+    send: vi.fn((place: object, code: string, theme: string): SentDiagram => {
       page.sent.push([code, theme]);
-      swap("send", place, "sent");
-      return Promise.resolve(true);
+      return { box: swap("send", place, "sent"), hasImage: Promise.resolve(true) };
     }),
+    refetchDiagram: vi.fn(async (box: object, format: DiagramFormat) => ({ picture: (box as FakePlace).code, format })),
   } satisfies PlantUmlDrawingPort;
   return { page, drawing };
 }

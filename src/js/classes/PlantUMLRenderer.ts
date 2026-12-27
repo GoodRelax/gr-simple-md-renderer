@@ -1,7 +1,7 @@
 import { CONFIG } from "../config.ts";
 import { placeIn, replaceCodeBlock, queryAllIn } from "../utils.ts";
 import { errorNameForLog } from "../textTransforms.ts";
-import type { DiagramSource, PlantUmlDrawingPort } from "../consentPorts.ts";
+import type { DiagramFormat, DiagramSource, PlantUmlDrawingPort, SentDiagram } from "../consentPorts.ts";
 import type { PlantUmlEncoderPort } from "../libraryPorts.ts";
 import type { LibraryTakerPort } from "../renderingPorts.ts";
 
@@ -123,11 +123,11 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort, LibraryTak
   }
 
   /**
-   * Why: This is the only place that makes the server's image, so every caller must have the user's consent for the diagram first.
+   * Why: Only this method and refetchDiagram() call the server, so every caller must have the user's consent for the diagram first.
    * Summary: The method shall put the diagram in place of a code block (with its <pre>) or of a box.
    * @purity non-pure
    */
-  send(place: HTMLElement, code: string, theme: string): Promise<boolean> {
+  send(place: HTMLElement, code: string, theme: string): SentDiagram {
     let img;
     try {
       img = this._createImage(this._addThemeLine(code, theme));
@@ -135,10 +135,23 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort, LibraryTak
       const where = this.positionOf(place);
       console.error(`PlantUML encoding of diagram ${where} failed:`, errorNameForLog(error));
       replaceCodeBlock(place, this._createErrorElement(CONFIG.messages.plantuml.encodingFailed));
-      return Promise.resolve(false);
+      return { box: null, hasImage: Promise.resolve(false) };
     }
-    replaceCodeBlock(place, this._createWrapper(img));
-    return this._waitForImageLoad(img, CONFIG.plantuml.imageLoadTimeout);
+    const box = this._createWrapper(img);
+    replaceCodeBlock(place, box);
+    return { box, hasImage: this._waitForImageLoad(img, CONFIG.plantuml.imageLoadTimeout) };
+  }
+
+  /**
+   * Spec: INV-02 (4), FS-09.
+   * @purity non-pure
+   */
+  async refetchDiagram(box: HTMLElement, format: DiagramFormat): Promise<Blob | null> {
+    const img = box.querySelector<HTMLImageElement>("img.plantuml-diagram");
+    if (!img) return null;
+    const url = format === "png" ? img.src.replace("/plantuml/svg/", "/plantuml/png/") : img.src;
+    const answer = await fetch(url);
+    return format === "png" ? answer.blob() : new Blob([await answer.text()], { type: "image/svg+xml" });
   }
 
   // Section: non-pure: internals

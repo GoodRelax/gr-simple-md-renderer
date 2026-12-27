@@ -7,6 +7,12 @@ import type { DrawnBlock } from "./renderingPorts.ts";
 /** Summary: The type shall hold a PlantUML diagram that the page shows as code: its place, and its source. */
 export type DiagramSource = { place: DrawnBlock; code: string };
 
+/** Summary: The type shall hold a PlantUML diagram that was sent: the box of its image, or null when its source could not be encoded, and whether the image came. */
+export type SentDiagram = { box: DrawnBlock | null; hasImage: Promise<boolean> };
+
+/** Spec: FS-09. */
+export type DiagramFormat = "svg" | "png";
+
 /**
  * Spec: INV-19.
  * Summary: ConsentDialog shall implement the port.
@@ -71,7 +77,12 @@ export interface PlantUmlDrawingPort {
   /**
    * Summary: The method shall send the diagram to the PlantUML server and show its image.
    * Why: This method asks nothing, so the caller has the consent of the user for this diagram.
-   * @returns true when the image came
    */
-  send(place: DrawnBlock, code: string, theme: string): Promise<boolean>;
+  send(place: DrawnBlock, code: string, theme: string): SentDiagram;
+  /**
+   * Spec: INV-02 (4).
+   * Summary: The method shall fetch the diagram in the box from the PlantUML server again, as a picture for a copy.
+   * @returns the picture, or null when the box shows no image
+   */
+  refetchDiagram(box: DrawnBlock, format: DiagramFormat): Promise<object | null>;
 }

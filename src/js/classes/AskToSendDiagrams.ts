@@ -2,7 +2,7 @@ import { errorNameForLog } from "../textTransforms.ts";
 import type KeepReadingPlace from "./KeepReadingPlace.ts";
 import type MarkdownBody from "./MarkdownBody.ts";
 import type RenderQueue from "./RenderQueue.ts";
-import type { DiagramConsentPort, DiagramSource, PlantUmlDrawingPort } from "../consentPorts.ts";
+import type { DiagramConsentPort, DiagramFormat, DiagramSource, PlantUmlDrawingPort } from "../consentPorts.ts";
 import type { DiagramSendingPort, DrawnBlock, KeptForRender, LibraryPort, PlantUmlMode, PlantUmlStepInput } from "../renderingPorts.ts";
 
 /** Summary: The type shall hold the parts of the drawing side that the class uses. */
@@ -37,6 +37,7 @@ export default class AskToSendDiagrams implements DiagramSendingPort {
   declare _shownGeneration: number;
   declare _waiting: WeakMap<DrawnBlock, WaitingDiagram>;
   declare _unsent: WeakMap<DrawnBlock, DiagramText>;
+  declare _sent: WeakSet<DrawnBlock>;
 
   /**
    * @param libraries - null: the renderers have their libraries
@@ -51,9 +52,10 @@ export default class AskToSendDiagrams implements DiagramSendingPort {
     this._place = place;
     this._shownGeneration = 0; // Summary: The field shall hold the generation whose blocks are on screen.
     // Spec: INV-23.
-    // Why: Only the boxes that this class asked for are in the two maps, so a box that the document wrote is never taken for one and never sends.
+    // Why: Only the boxes that this class asked for are in the three lists, so a box that the document wrote is never taken for one, never sends and is never fetched again.
     this._waiting = new WeakMap(); // Summary: The field shall hold the diagrams that wait for the libraries, by their box.
     this._unsent = new WeakMap(); // Summary: The field shall hold the diagrams that wait for [Render], by their box.
+    this._sent = new WeakSet(); // Summary: The field shall hold the boxes of the diagrams that the user allowed.
   }
 
   // Section: semi-pure-mutable
@@ -120,6 +122,17 @@ export default class AskToSendDiagrams implements DiagramSendingPort {
     return this._libraries.dispatchPage("plantUmlStepReached", { theme, root, mode, keepRender });
   }
 
+  /**
+   * Spec: INV-02 (4), INV-02 (5), FS-09.
+   * Summary: The method shall fetch a diagram that this class sent again, without a question, for the copy that the user asked for, and fetch nothing for any other one.
+   * @param diagram - the box of the image of the diagram
+   * @returns the picture, or null when there is none
+   * @purity non-pure
+   */
+  refetchDiagram(diagram: DrawnBlock, format: DiagramFormat): Promise<object | null> {
+    return this._sent.has(diagram) ? this._drawing.refetchDiagram(diagram, format) : Promise.resolve(null);
+  }
+
   // Section: non-pure: Actions of the page startup (11-g)
 
   /**
@@ -162,7 +175,7 @@ export default class AskToSendDiagrams implements DiagramSendingPort {
         for ({ place: drawn } of asked) this._drawing.showNotSent(drawn);
         return;
       }
-      await Promise.allSettled(asked.map((source) => this._drawing.send((drawn = source.place), source.code, theme)));
+      await Promise.allSettled(asked.map((source) => this._send((drawn = source.place), { code: source.code, theme })));
     } catch (error) {
       const place = this._drawing.positionOf(drawn);
       console.error(`PlantUML ${mode} step failed at diagram ${place}:`, errorNameForLog(error));
@@ -224,7 +237,7 @@ export default class AskToSendDiagrams implements DiagramSendingPort {
       for (const { box } of asked) this._drawing.showNotSent(box);
       return true;
     }
-    await Promise.allSettled(asked.map(({ box, code, theme }) => this._drawing.send(box, code, theme)));
+    await Promise.allSettled(asked.map(({ box, code, theme }) => this._send(box, { code, theme })));
     return true;
   }
 
@@ -275,6 +288,18 @@ export default class AskToSendDiagrams implements DiagramSendingPort {
     }
     if (!this._question.confirmDiagramSending()) return Promise.resolve(false);
     this._unsent.delete(box);
-    return this._drawing.send(box, diagram.code, diagram.theme);
+    return this._send(box, diagram);
+  }
+
+  /**
+   * Spec: INV-02 (3), INV-02 (4).
+   * Summary: The method shall send a diagram that the user allowed, and note the box of its image, which a copy may fetch again.
+   * @returns true when the image came
+   * @purity non-pure
+   */
+  _send(place: DrawnBlock, { code, theme }: DiagramText): Promise<boolean> {
+    const { box, hasImage } = this._drawing.send(place, code, theme);
+    if (box) this._sent.add(box);
+    return hasImage;
   }
 }

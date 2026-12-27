@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import DiagramCopyController from "../js/classes/DiagramCopyController.ts";
 import { CONFIG } from "../js/config.ts";
+import { plantUmlPartsOf } from "./helpers/consentParts.ts";
 
 // Spec: FS-09.
 // Why: Only the added nodes are searched, because a scan of the whole preview on every change cost about 9 ms per commit on a 1 MB document.
@@ -21,7 +22,8 @@ function setup(paragraphs = 200) {
     preview.appendChild(p);
   }
   document.body.appendChild(preview);
-  return new DiagramCopyController(preview);
+  const { sending } = plantUmlPartsOf(preview, { encode: () => "ENCODED" });
+  return Object.assign(new DiagramCopyController(preview, (diagram, format) => sending.refetchDiagram(diagram, format)), { sending });
 }
 
 const hasBar = (container: HTMLDivElement) => container.previousElementSibling?.classList.contains("diagram-copy-bar") === true;
@@ -126,10 +128,10 @@ describe("AT-DCC-01 DiagramCopyController attaches bars to added diagram contain
 });
 
 describe("AT-DCC-02 INV-02, FS-09 (owner ruling AQ7, review L9): Copy SVG / PNG of an allowed PlantUML diagram fetches it again without a dialog", () => {
-  it("should fetch the image's own /svg/ address for Copy SVG and the same diagram's /png/ address for Copy PNG, with no confirm", async () => {
-    setup(0);
+  it("should fetch the image's own /svg/ address for Copy SVG and the same diagram's /png/ address for Copy PNG with no confirm, and nothing for an image that was not sent", async () => {
+    const { sending } = setup(0);
     await tick();
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const fetched: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url) => {
       fetched.push(url);
@@ -144,23 +146,31 @@ describe("AT-DCC-02 INV-02, FS-09 (owner ruling AQ7, review L9): Copy SVG / PNG 
       }
     });
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write: vi.fn(async ([item]) => written.push(item.types[0])) } });
-    const wrapper = document.createElement("div");
-    wrapper.className = "plantuml-wrapper";
-    const img = document.createElement("img");
-    img.className = "plantuml-diagram";
-    img.src = `${CONFIG.plantuml.serverUrl}ENCODED`; // Why: The image is drawn after the dialog's OK.
-    wrapper.append(img);
-    preview.append(wrapper);
+    preview.innerHTML = '<pre><code class="language-plantuml">@startuml</code></pre>';
+    void sending.runPlantUmlStep({ theme: "light", mode: "consent" });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    confirm.mockReturnValue(false);
+    const wrapper = preview.querySelector(".plantuml-wrapper") as HTMLElement;
+    const forged = wrapper.cloneNode(true) as HTMLElement;
+    preview.append(forged);
     await tick();
-    const [svgButton, pngButton] = (wrapper.previousElementSibling as Element).querySelectorAll("button");
-    svgButton.click();
-    await tick();
-    pngButton.click();
-    await tick();
-    expect(fetched).toEqual([img.src, img.src.replace("/plantuml/svg/", "/plantuml/png/")]);
+    const press = async (diagram: HTMLElement) => {
+      for (const button of (diagram.previousElementSibling as Element).querySelectorAll("button")) {
+        button.click();
+        await tick();
+      }
+    };
+    await press(wrapper);
+    const { src } = wrapper.querySelector("img") as HTMLImageElement;
+    expect(src).toBe(`${CONFIG.plantuml.serverUrl}ENCODED`);
+    expect(fetched).toEqual([src, src.replace("/plantuml/svg/", "/plantuml/png/")]);
     expect(fetched[1]).toContain("/plantuml/png/ENCODED");
     expect(written).toEqual(["image/svg+xml", "image/png"]);
-    expect(confirm).not.toHaveBeenCalled();
+    await press(forged);
+    (wrapper.querySelector("img") as HTMLImageElement).remove(); // Why: An image that did not come leaves its error in the wrapper.
+    await press(wrapper);
+    expect([fetched.length, written.length]).toEqual([2, 2]);
+    expect(confirm).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
     delete (navigator as { clipboard?: Clipboard }).clipboard;
   });

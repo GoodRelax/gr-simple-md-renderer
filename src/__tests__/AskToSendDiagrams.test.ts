@@ -28,7 +28,7 @@ describe("AT-DG-10 AskToSendDiagrams without a page (INV-02, INV-03, INV-23)", (
     const { page, drawing, sending, shown, questions } = setup(true);
     drawing.send.mockImplementationOnce(() => {
       expect(questions()).toBe(1);
-      return Promise.reject(new Error("one image is not the others"));
+      return { box: {}, hasImage: Promise.reject(new Error("one image is not the others")) };
     });
     await sending.runPlantUmlStep({ theme: "dark", mode: "consent" });
     expect([questions(), drawing.send.mock.calls.length, page.sent, shown()]).toEqual([1, 2, [["two", "dark"]], ["code", "sent"]]);
@@ -110,5 +110,23 @@ describe("AT-DG-10 AskToSendDiagrams without a page (INV-02, INV-03, INV-23)", (
     expect(shown()).toEqual(["code"]);
     sending.runWaitingPlantUml();
     expect(dispatchPage.mock.calls).toEqual([["plantUmlStepReached", { theme: "dark", root: undefined, mode: "consent", keepRender: null }], ["waitingPlantUmlAnswered"]]);
+  });
+
+  it("(i) should fetch again, without a question, the diagrams that it sent only: at a step, after the wait and at a press (INV-02 (4))", async () => {
+    const step = setup(true, ["one"]);
+    await step.sending.runPlantUmlStep({ theme: "light", mode: "consent" });
+    const waiting = setup(true, ["one"]);
+    waiting.sending.holdPlantUml({ theme: "light", mode: "consent" });
+    waiting.sending.runWaitingPlantUml();
+    const pressed = setup(true, ["one"]);
+    await pressed.sending.runPlantUmlStep({ theme: "light", mode: "placeholder" });
+    expect(await pressed.sending.refetchDiagram(pressed.page.places[0], "svg")).toBeNull();
+    pressed.page.places[0].press?.();
+    for (const { page, drawing, sending, questions } of [step, waiting, pressed]) {
+      const asked = questions();
+      expect(await sending.refetchDiagram(page.places[0], "png")).toEqual({ picture: "one", format: "png" });
+      expect(await sending.refetchDiagram({ shows: "sent", code: "forged" }, "svg")).toBeNull();
+      expect([drawing.refetchDiagram.mock.calls.length, questions() - asked]).toEqual([1, 0]);
+    }
   });
 });

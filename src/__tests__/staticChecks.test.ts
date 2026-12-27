@@ -158,7 +158,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     for (const f of FILES) expect(stripComments(read(f)), rel(f)).not.toMatch(pattern);
   });
 
-  it("AT-STA-02 should call fetch( only in DiagramCopyController.ts (2) and use no XMLHttpRequest / sendBeacon / WebSocket / EventSource (CON-14)", () => {
+  it("AT-STA-02 should call fetch( only in PlantUMLRenderer.ts (1) and use no XMLHttpRequest / sendBeacon / WebSocket / EventSource (CON-14)", () => {
     const counts: Record<string, number> = {};
     for (const f of FILES) {
       const src = stripComments(read(f));
@@ -166,7 +166,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
       if (n) counts[rel(f)] = n;
       expect(src, rel(f)).not.toMatch(/\bXMLHttpRequest\b|\bsendBeacon\b|\bWebSocket\b|\bEventSource\b/);
     }
-    expect(counts).toEqual({ "classes/DiagramCopyController.ts": 2 });
+    expect(counts).toEqual({ "classes/PlantUMLRenderer.ts": 1 });
   });
 
   it("AT-STA-03a should keep every file ASCII only (CON-06)", () => {
