@@ -52,6 +52,7 @@ import SaveMarkdownDocument from "./classes/SaveMarkdownDocument.ts";
 import WriteDocumentFile from "./classes/WriteDocumentFile.ts";
 import HoldMarkdownDocument from "./classes/HoldMarkdownDocument.ts";
 import CheckFileChange from "./classes/CheckFileChange.ts";
+import ConfirmOverwrite from "./classes/ConfirmOverwrite.ts";
 import SaveConflictDialog from "./classes/SaveConflictDialog.ts";
 import DiskChangeNotice from "./classes/DiskChangeNotice.ts";
 import EditPalette from "./classes/EditPalette.ts";
@@ -234,7 +235,8 @@ const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview, () 
 const fileAccess = new LocalFileAccess(window);
 const oneSave = new RunOneSave(); // Spec: INV-54.
 const documents = new HoldMarkdownDocument(fileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
-const writeDocumentFile = new WriteDocumentFile(fileAccess, CONFIG.messages.edit); // Spec: INV-111 (9).
+const checkFileChange = new CheckFileChange(fileAccess);
+const writeDocumentFile = new WriteDocumentFile(fileAccess, CONFIG.messages.edit, new ConfirmOverwrite(checkFileChange)); // Spec: INV-111 (9).
 const saveMarkdownDocument = new SaveMarkdownDocument(documents, {
   writeDocumentFile,
   oneSave,
@@ -398,7 +400,7 @@ new PrintTitle(window, document, () => (drawing.viewKind.isCodeViewActive() ? ui
 // Spec: INV-112.
 new DiskChangeNotice(window, document, {
   target: () => ui.saving.diskCheckTarget(),
-  check: new CheckFileChange(fileAccess),
+  check: checkFileChange,
   notify: turn.entry((target) => ui.saving.notifyDiskChanged(target)),
 });
 

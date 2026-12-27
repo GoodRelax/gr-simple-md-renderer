@@ -11,6 +11,9 @@ export type OverwriteConfirmPort = {
   confirmOverwrite: (facts: { reason: "changed" | "unreadable"; baselineTime: number | null; diskTime: number | null }) => Promise<boolean>;
 };
 
+/** Summary: The type shall be the answer to the question whether a save may overwrite its file. */
+export type OverwriteAnswer = "mayWrite" | "canceled";
+
 /** Summary: The port shall ask before a save writes over what it would lose: a file that changed, or one whose text could not be read whole (INV-89 (11)). */
 export interface SaveConfirmPort extends OverwriteConfirmPort {
   confirmLossyWrite: () => boolean;

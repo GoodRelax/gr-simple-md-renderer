@@ -122,7 +122,7 @@
     {"prefix": "AT-CEH", "standsFor": "Code Edit History", "meaning": {"en": "CodeEditHistory", "ja": "CodeEditHistory"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-CDOC", "standsFor": "Code Document", "meaning": {"en": "CodeDocument", "ja": "CodeDocument"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-CFD", "standsFor": "Code File Dialog", "meaning": {"en": "CodeFileDialog", "ja": "CodeFileDialog"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
-    {"prefix": "AT-FCC", "standsFor": "File Change Check", "meaning": {"en": "CheckFileChange", "ja": "CheckFileChange"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-FCC", "standsFor": "File Change Check", "meaning": {"en": "CheckFileChange and ConfirmOverwrite", "ja": "CheckFileChange と ConfirmOverwrite"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SCD", "standsFor": "Save Conflict Dialog", "meaning": {"en": "SaveConflictDialog and its wiring in UIController", "ja": "SaveConflictDialog と UIController の結線"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-DCN", "standsFor": "Disk Change Notice", "meaning": {"en": "DiskChangeNotice and its wiring in UIController", "ja": "DiskChangeNotice と UIController の結線"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-PPR", "standsFor": "Paper", "meaning": {"en": "PaperLayout, paperTables.ts and print.css", "ja": "PaperLayout・paperTables.ts・print.css (FS-14)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

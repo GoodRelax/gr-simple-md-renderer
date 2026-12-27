@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, afterEach, onTestFinished } from "vitest";
+import CheckFileChange from "../js/classes/CheckFileChange.ts";
+import ConfirmOverwrite from "../js/classes/ConfirmOverwrite.ts";
 import LocalFileAccess from "../js/classes/LocalFileAccess.ts";
 import { CONFIG } from "../js/config.ts";
 import { fakeFileHandle, domError } from "./helpers/fakeFs.ts";
@@ -449,7 +451,7 @@ describe("LocalFileAccess: the save log never changes the save (INV-109 (5)(6), 
     const handle = fakeFileHandle({ name: "chosen.md" });
     const make = () => ({ now: () => 0, log: () => { throw new Error("console replaced"); }, userAgent: "", buildDate: "x" });
     const access = new LocalFileAccess({ showSaveFilePicker: () => Promise.resolve(handle) }, make);
-    const writeDocumentFile = new WriteDocumentFile(access, CONFIG.messages.edit);
+    const writeDocumentFile = new WriteDocumentFile(access, CONFIG.messages.edit, new ConfirmOverwrite(new CheckFileChange(access)));
     const fileName = CONFIG.edit.defaultFileName;
     const outcome = await writeDocumentFile.execute({
       access: writeDocumentFile.startAccess(null, true, { fileName }),

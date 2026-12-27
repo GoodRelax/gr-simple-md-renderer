@@ -1,0 +1,37 @@
+import type CheckFileChange from "./CheckFileChange.ts";
+import type { DiskBase } from "../fileStamps.ts";
+import type { OverwriteAnswer, OverwriteConfirmPort, SavedFileHandle } from "../savingPorts.ts";
+
+/**
+ * Spec: INV-111, 5.14.7.
+ * Summary: The class shall ask before a save overwrites a file that changed, and ask again when the file changed once more during the question.
+ */
+export default class ConfirmOverwrite {
+  declare _checkFileChange: CheckFileChange;
+
+  /** @purity non-pure */
+  constructor(checkFileChange: CheckFileChange) {
+    this._checkFileChange = checkFileChange;
+  }
+
+  /**
+   * Spec: INV-111 (1)-(5).
+   * Summary: The method shall tell whether a save may write now: at once when the content is the same, else by the answer of the save conflict modal.
+   * Why: After [Overwrite] the file is read again; when its content moved while the modal was open, the check starts again, so a write made during the question is not lost silently, and a change of the time alone does not ask again (owner ruling JGQA F4 = a).
+   * @purity non-pure
+   * @param check.baselineTime - the file time of the baseline; null: not known
+   * @throws {DOMException} NotFoundError
+   */
+  async confirm({ fileHandle, baselineBytes, baselineTime, confirmer }: {
+    fileHandle: SavedFileHandle;
+    confirmer: OverwriteConfirmPort;
+  } & DiskBase): Promise<OverwriteAnswer> {
+    for (;;) {
+      const seen = await this._checkFileChange.inspect(fileHandle, baselineBytes, { readAll: true });
+      if (seen.state === "same") return "mayWrite";
+      const isConfirmed = await confirmer.confirmOverwrite({ reason: seen.state, baselineTime, diskTime: seen.diskTime });
+      if (!isConfirmed) return "canceled";
+      if (await this._checkFileChange.isStillAsSeen(fileHandle, seen)) return "mayWrite";
+    }
+  }
+}

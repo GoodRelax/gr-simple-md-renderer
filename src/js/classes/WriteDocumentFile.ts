@@ -1,4 +1,4 @@
-import CheckFileChange from "./CheckFileChange.ts";
+import type ConfirmOverwrite from "./ConfirmOverwrite.ts";
 import type { DownloadOffer, EditMessages, FileAccessPort, FileContent, FileToWrite, OfferedFile, OwnFileAccess, PickedFileAccess, SaveAccess, WriteOutcome, WriteRequest } from "../savingPorts.ts";
 
 /**
@@ -10,16 +10,16 @@ import type { DownloadOffer, EditMessages, FileAccessPort, FileContent, FileToWr
 export default class WriteDocumentFile {
   declare _fileAccess: FileAccessPort;
   declare _messages: EditMessages;
-  declare _changeCheck: CheckFileChange;
+  declare _confirmOverwrite: ConfirmOverwrite;
 
   /**
    * @purity non-pure
    * @param messages - CONFIG.messages.edit
    */
-  constructor(fileAccess: FileAccessPort, messages: EditMessages) {
+  constructor(fileAccess: FileAccessPort, messages: EditMessages, confirmOverwrite: ConfirmOverwrite) {
     this._fileAccess = fileAccess;
     this._messages = messages;
-    this._changeCheck = new CheckFileChange(fileAccess);
+    this._confirmOverwrite = confirmOverwrite;
   }
 
   // Section: semi-pure-immutable
@@ -118,8 +118,8 @@ export default class WriteDocumentFile {
   ): Promise<WriteOutcome<Content>> {
     try {
       if ((await permission) !== "granted") return { event: "writeFailed", message: this._messages.saveDenied };
-      const mayWrite = await this._changeCheck.confirmBeforeWrite({ fileHandle, ...diskBase, confirmer });
-      if (!mayWrite) return { event: "saveCanceled" };
+      const answer = await this._confirmOverwrite.confirm({ fileHandle, ...diskBase, confirmer });
+      if (answer === "canceled") return { event: "saveCanceled" };
     } catch (error) {
       return this._failedWith(error);
     }

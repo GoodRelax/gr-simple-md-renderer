@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import CheckFileChange from "../js/classes/CheckFileChange.ts";
+import ConfirmOverwrite from "../js/classes/ConfirmOverwrite.ts";
 import { areSameBytes } from "../js/ranges.ts";
 import { domError } from "./helpers/fakeFs.ts";
 import { isSameStamp } from "../js/fileStamps.ts";
@@ -34,17 +35,19 @@ function access(...files: (File | DOMException)[]) {
   };
 }
 
+const confirming = (fileAccess: ReturnType<typeof access>) => new ConfirmOverwrite(new CheckFileChange(fileAccess));
+
 const handle = { name: "doc.md" } as FileSystemFileHandle;
 
-describe("CheckFileChange (INV-111)", () => {
-  it("AT-FCC-01 should give same for the same content and time, and write in confirmBeforeWrite without asking", async () => {
+describe("CheckFileChange and ConfirmOverwrite (INV-111)", () => {
+  it("AT-FCC-01 should give same for the same content and time, and let ConfirmOverwrite write without asking", async () => {
     const file = diskFile("# Doc\n");
     const check = new CheckFileChange(access(file));
     const seen = await check.inspect(handle, utf8("# Doc\n"));
     expect(seen).toMatchObject({ state: "same", diskTime: 1000, stamp: { size: 6, lastModified: 1000 } });
     expect([...(seen.bytes as Uint8Array)]).toEqual([...utf8("# Doc\n")]); // Why: the content read is kept as the version a modal would show (INV-111 (5))
     const confirmer = { confirmOverwrite: vi.fn() };
-    expect(await check.confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer })).toBe(true);
+    expect(await new ConfirmOverwrite(check).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer })).toBe("mayWrite");
     expect(confirmer.confirmOverwrite).not.toHaveBeenCalled();
   });
 
@@ -68,11 +71,11 @@ describe("CheckFileChange (INV-111)", () => {
     expect(seen).toMatchObject({ state: "same", diskTime: 99999 });
   });
 
-  it("AT-FCC-05 should let NotFoundError pass through inspect and confirmBeforeWrite", async () => {
+  it("AT-FCC-05 should let NotFoundError pass through inspect and ConfirmOverwrite", async () => {
     const check = new CheckFileChange(access(domError("NotFoundError")));
     await expect(check.inspect(handle, utf8("x"))).rejects.toMatchObject({ name: "NotFoundError" });
     const confirmer = { confirmOverwrite: vi.fn() };
-    await expect(check.confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("x"), baselineTime: 1, confirmer })).rejects.toMatchObject({ name: "NotFoundError" });
+    await expect(new ConfirmOverwrite(check).confirm({ fileHandle: handle, baselineBytes: utf8("x"), baselineTime: 1, confirmer })).rejects.toMatchObject({ name: "NotFoundError" });
     expect(confirmer.confirmOverwrite).not.toHaveBeenCalled();
   });
 
@@ -86,20 +89,20 @@ describe("CheckFileChange (INV-111)", () => {
     expect(seen.diskTime).toBe(diskTime);
   });
 
-  it("AT-FCC-07 should give false on Cancel, and not read the file again", async () => {
+  it("AT-FCC-07 should give canceled on Cancel, and not read the file again", async () => {
     const fa = access(diskFile("# Other\n", 2000));
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(false) };
-    const ok = await new CheckFileChange(fa).confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
-    expect(ok).toBe(false);
+    const answer = await confirming(fa).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
+    expect(answer).toBe("canceled");
     expect(fa.getFile).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-FCC-08 (INV-111 (5)) should give true after one more read of size and time on Overwrite when the file did not move while asked", async () => {
+  it("AT-FCC-08 (INV-111 (5)) should give mayWrite after one more read of size and time on Overwrite when the file did not move while asked", async () => {
     const changed = diskFile("# Other\n", 2000);
     const fa = access(changed as unknown as File);
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(true) };
-    const ok = await new CheckFileChange(fa).confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
-    expect(ok).toBe(true);
+    const answer = await confirming(fa).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
+    expect(answer).toBe("mayWrite");
     expect(confirmer.confirmOverwrite).toHaveBeenCalledTimes(1);
     expect(fa.getFile).toHaveBeenCalledTimes(2);
   });
@@ -109,17 +112,17 @@ describe("CheckFileChange (INV-111)", () => {
     const moved = diskFile("# Other, again\n", 2500);
     const fa = access(first as unknown as File, moved as unknown as File);
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(true) };
-    const ok = await new CheckFileChange(fa).confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
-    expect(ok).toBe(true);
+    const answer = await confirming(fa).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
+    expect(answer).toBe("mayWrite");
     expect(confirmer.confirmOverwrite.mock.calls.map(([facts]) => facts.diskTime)).toEqual([2000, 2500]);
   });
 
   it("AT-FCC-10 should give the modal the reason and both times, with null for a baseline time that is not known", async () => {
     const unknown = { confirmOverwrite: vi.fn().mockResolvedValue(false) };
-    await new CheckFileChange(access(diskFile("# Other\n", 2000))).confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: null, confirmer: unknown });
+    await confirming(access(diskFile("# Other\n", 2000))).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: null, confirmer: unknown });
     expect(unknown.confirmOverwrite).toHaveBeenCalledWith({ reason: "changed", baselineTime: null, diskTime: 2000 });
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(false) };
-    await new CheckFileChange(access(domError("NotReadableError"))).confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
+    await confirming(access(domError("NotReadableError"))).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
     expect(confirmer.confirmOverwrite).toHaveBeenCalledWith({ reason: "unreadable", baselineTime: 1000, diskTime: null });
   });
 
@@ -139,16 +142,16 @@ describe("CheckFileChange (INV-111)", () => {
   ])("AT-FCC-12 (INV-111 (5)) should write without asking again when after Overwrite only the time moved (%s) (JGQA F4 = a)", async (_name, text) => {
     const fa = access(diskFile(text, 2000) as unknown as File, diskFile(text, 2600));
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(true) };
-    const ok = await new CheckFileChange(fa).confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
-    expect(ok).toBe(true);
+    const answer = await confirming(fa).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
+    expect(answer).toBe("mayWrite");
     expect(confirmer.confirmOverwrite).toHaveBeenCalledTimes(1);
   });
 
   it("AT-FCC-13 (INV-111 (5)) should ask again when after Overwrite the content moved with the same size", async () => {
     const fa = access(diskFile("# Oth\n", 2000) as unknown as File, diskFile("# Otx\n", 2600));
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false) };
-    const ok = await new CheckFileChange(fa).confirmBeforeWrite({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
-    expect(ok).toBe(false);
+    const answer = await confirming(fa).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
+    expect(answer).toBe("canceled");
     expect(confirmer.confirmOverwrite.mock.calls.map(([facts]) => facts.diskTime)).toEqual([2000, 2600]);
   });
 });

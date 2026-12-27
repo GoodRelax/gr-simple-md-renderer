@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
+import CheckFileChange from "../js/classes/CheckFileChange.ts";
+import ConfirmOverwrite from "../js/classes/ConfirmOverwrite.ts";
 import WriteDocumentFile from "../js/classes/WriteDocumentFile.ts";
 import { CONFIG } from "../js/config.ts";
 import { deferred, domError, fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
@@ -15,7 +17,7 @@ const OFFERED = { fileName: "a.txt", types: [], otherNames: ["b.txt"] };
 function setup(opts: FakeFileAccessOptions = {}) {
   const access = fakeFileAccess(opts);
   const own = fakeFileHandle({ name: "a.txt", content: ["old\n"] });
-  const writeDocumentFile = new WriteDocumentFile(access, M);
+  const writeDocumentFile = new WriteDocumentFile(access, M, new ConfirmOverwrite(new CheckFileChange(access)));
   const request = (isSaveAs: boolean, given: Partial<WriteRequest<FileContent>> = {}): WriteRequest<FileContent> => ({
     access: writeDocumentFile.startAccess(own, isSaveAs, OFFERED),
     fileName: "a.txt",

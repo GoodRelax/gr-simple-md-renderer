@@ -1,10 +1,9 @@
 import { areSameBytes } from "../ranges.ts";
-import type { FileAccessPort, OverwriteConfirmPort } from "../savingPorts.ts";
+import type { FileAccessPort } from "../savingPorts.ts";
 import { isSameStamp } from "../fileStamps.ts";
-import type { DiskBase } from "../fileStamps.ts";
 
 /**
- * Summary: Before a save overwrites a file, the class shall read the file again and compare its bytes with the baseline (the bytes GRSMD read or wrote last).
+ * Summary: The class shall tell whether a file changed, by reading it again and comparing its bytes with the baseline (the bytes GRSMD read or wrote last).
  * Why: comparing the time only told a time change (OneDrive) as a change and missed writers that keep the time; the bytes tell what a save would lose (owner ruling JGQA F1 = a).
  * Spec: INV-111, 5.14.7.
  */
@@ -56,36 +55,13 @@ export default class CheckFileChange {
   }
 
   /**
-   * Summary: The method shall tell whether a save may write now: true at once when the content is the same, else the answer of the save conflict modal.
-   * Why: after [Overwrite] the file is read again; when its content moved while the modal was open, the check starts again, so a write made during the question is not lost silently, and a change of the time alone does not ask again (owner ruling JGQA F4 = a).
-   * Spec: INV-111 (1)-(5).
-   * @purity non-pure
-   * @param check.baselineTime - the file time of the baseline; null: not known
-   * @param check.confirmer - OverwriteConfirmPort
-   * @returns true: write; false: [Cancel]
-   * @throws {DOMException} NotFoundError
-   */
-  async confirmBeforeWrite({ fileHandle, baselineBytes, baselineTime, confirmer }: {
-    fileHandle: FileSystemFileHandle;
-    confirmer: OverwriteConfirmPort;
-  } & DiskBase): Promise<boolean> {
-    for (;;) {
-      const seen = await this.inspect(fileHandle, baselineBytes, { readAll: true });
-      if (seen.state === "same") return true;
-      const overwrite = await confirmer.confirmOverwrite({ reason: seen.state, baselineTime, diskTime: seen.diskTime });
-      if (!overwrite) return false;
-      if (await this._checkFileUnchanged(fileHandle, seen)) return true;
-    }
-  }
-
-  /**
    * Summary: The method shall tell whether the file is still the version the modal showed: the same size and time, or the same size and bytes when only the time moved.
    * Why: NotFoundError passes through; a file that can't be read now counts as unchanged only when it couldn't be read when the modal showed it either.
    * Spec: INV-111 (5).
    * @purity non-pure
    * @param seen - what the modal showed
    */
-  async _checkFileUnchanged(
+  async isStillAsSeen(
     fileHandle: FileSystemFileHandle,
     seen: { stamp: { size: number; lastModified: number } | null; bytes: Uint8Array | null },
   ): Promise<boolean> {

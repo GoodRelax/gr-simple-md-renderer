@@ -1,5 +1,7 @@
 import { vi } from "vitest";
 import { CONFIG } from "../../js/config.ts";
+import CheckFileChange from "../../js/classes/CheckFileChange.ts";
+import ConfirmOverwrite from "../../js/classes/ConfirmOverwrite.ts";
 import SaveMarkdownDocument from "../../js/classes/SaveMarkdownDocument.ts";
 import WriteDocumentFile from "../../js/classes/WriteDocumentFile.ts";
 import { createCodeEdit } from "../../js/codeEditWiring.ts";
@@ -35,7 +37,7 @@ export type TestUiElements = UIElements & { _bar: HTMLElement };
 export function createSavingDocuments(fileAccess: Partial<LocalFileAccess>, oneSave: RunOneSave = new RunOneSave()) {
   const messages = CONFIG.messages.edit;
   const documents = new HoldMarkdownDocument(fileAccess as LocalFileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
-  const writeDocumentFile = new WriteDocumentFile(fileAccess as LocalFileAccess, messages);
+  const writeDocumentFile = new WriteDocumentFile(fileAccess as LocalFileAccess, messages, new ConfirmOverwrite(new CheckFileChange(fileAccess as LocalFileAccess)));
   return { documents, saveMarkdownDocument: new SaveMarkdownDocument(documents, { writeDocumentFile, oneSave, messages }), writeDocumentFile, oneSave };
 }
 

@@ -2,7 +2,9 @@
 // Summary: The module shall make the parts of the code document and give each the parts that it works with.
 import { CONFIG } from "./config.ts";
 import { languageOrPlaintext } from "./fileNames.ts";
+import CheckFileChange from "./classes/CheckFileChange.ts";
 import CodeEditHistory from "./classes/CodeEditHistory.ts";
+import ConfirmOverwrite from "./classes/ConfirmOverwrite.ts";
 import CurrentCodeDocument from "./classes/CurrentCodeDocument.ts";
 import EditCodeText from "./classes/EditCodeText.ts";
 import FoldOrUnfoldJson from "./classes/FoldOrUnfoldJson.ts";
@@ -80,7 +82,7 @@ export function createCodeEdit(fileAccess: LocalFileAccess, dialog: CodeFileDial
     editCodeText,
     oneSave,
     fileAccess,
-    writeDocumentFile: editing.writeDocumentFile ?? new WriteDocumentFile(fileAccess, CONFIG.messages.edit), // Spec: INV-111 (9).
+    writeDocumentFile: editing.writeDocumentFile ?? new WriteDocumentFile(fileAccess, CONFIG.messages.edit, new ConfirmOverwrite(new CheckFileChange(fileAccess))), // Spec: INV-111 (9).
     questions: {
       askSaveEncoding: (encoding) => dialog.askSaveEncoding(encoding),
       askSaveUtf8: (encoding, lines) => dialog.askSaveUtf8(encoding, listedLines(lines)),
