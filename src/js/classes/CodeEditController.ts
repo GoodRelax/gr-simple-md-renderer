@@ -5,8 +5,6 @@ import { readCodeText } from "../readFileText.ts";
 import { isMarkdownFileName } from "../fileOpenChecks.ts";
 import { readCodeAsBefore } from "../fileRereading.ts";
 import { listedLines, unencodableMessage } from "../unencodableText.ts";
-import { inferIndentUnit } from "../indentText.ts";
-import { foldJsonOnce, unfoldJsonOnce } from "../jsonFold.ts";
 import CodeDocument from "./CodeDocument.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import WriteDocumentFile from "./WriteDocumentFile.ts";
@@ -21,6 +19,8 @@ import type LocalFileAccess from "./LocalFileAccess.ts";
 import type CodeFileDialog from "./CodeFileDialog.ts";
 import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
 import type EditCodeText from "./EditCodeText.ts";
+import type FoldOrUnfoldJson from "./FoldOrUnfoldJson.ts";
+import type ShowCodeText from "./ShowCodeText.ts";
 import type TellColoringDisabled from "./TellColoringDisabled.ts";
 import type { CodeFilePlace, NewCodeDocument, RememberedEncoding } from "./CurrentCodeDocument.ts";
 import type { DiskBase, DiskTarget } from "../fileStamps.ts";
@@ -72,11 +72,10 @@ type CodeEditParts = {
   currentCodeDocument: CurrentCodeDocument;
   editCodeText: EditCodeText;
   tellColoringDisabled: TellColoringDisabled;
+  showCodeText: ShowCodeText;
+  foldOrUnfoldJson: FoldOrUnfoldJson;
   openEditor: () => Editor | null;
 };
-
-/** Summary: The type shall be a text that belongs to one document, the document of that generation. */
-type TextOfGeneration = { text: string; generation: number };
 
 /** Summary: The type shall hold what a save takes of the document before its first wait. */
 type SavedSource = { doc: CodeDocument; text: string; name: string; ownFile: FileSystemFileHandle | null; diskBase: DiskBase; generation: number };
@@ -94,8 +93,12 @@ type WrittenCode = Extract<WriteOutcome<EncodedText>, { event: "fileWritten" }>;
 function textOfNotice(notice: CodeNotice): string {
   const texts = CONFIG.messages.codeEdit;
   switch (notice) {
+    case "foldJsonOnly":
+    case "foldInvalid":
+    case "nothingToFold":
+    case "nothingToUnfold":
     case "slowEdit":
-      return texts.slowEdit;
+      return texts[notice];
     case "colorsOffByLength":
       return texts.colorsOff(CONFIG.codeEdit.highlightMaxChars / 1024);
     case "colorsOffByLongLine":
@@ -125,11 +128,11 @@ export default class CodeEditController {
   declare _host: CodeEditHost & OverwriteConfirmPort;
   declare _editCodeText: EditCodeText;
   declare _tellColoringDisabled: TellColoringDisabled;
+  declare _showCodeText: ShowCodeText;
+  declare _foldOrUnfoldJson: FoldOrUnfoldJson;
   declare _events: EventDispatcher<CodeEditModeEventKind>;
-  declare _viewUnit: TextOfGeneration | null;
   declare _oneSave: RunOneSave;
   declare _openEditor: () => Editor | null;
-  declare _displayText: TextOfGeneration | null;
 
   /**
    * @purity non-pure
@@ -151,10 +154,10 @@ export default class CodeEditController {
     this.currentCodeDocument = parts.currentCodeDocument;
     this._editCodeText = parts.editCodeText;
     this._tellColoringDisabled = parts.tellColoringDisabled;
+    this._showCodeText = parts.showCodeText;
+    this._foldOrUnfoldJson = parts.foldOrUnfoldJson;
     this._openEditor = parts.openEditor;
     this._events = new EventDispatcher(host.turn, (event: CodeEditModeEventKind) => this._step(event)); // Spec: 11-h.
-    this._viewUnit = null; // Summary: The field shall hold the indent unit of an unfold in the view, inferred once a document (L24), or null before the first one.
-    this._displayText = null; // Summary: The field shall hold the view's text with its JSON folds (INV-92), or null when the view shows the document's text.
   }
 
   // Section: semi-pure-immutable: saving (INV-90)
@@ -246,7 +249,7 @@ export default class CodeEditController {
    * @purity semi-pure-mutable
    */
   isJson(): boolean {
-    return this.language() === "json";
+    return this._foldOrUnfoldJson.canFold();
   }
 
   /**
@@ -255,15 +258,6 @@ export default class CodeEditController {
    */
   isEditing(): boolean {
     return this._editCodeText.isEditing();
-  }
-
-  /**
-   * Spec: INV-92.
-   * @purity semi-pure-mutable
-   * @returns the text of the view with its folds, or null when the view shows the text of the document
-   */
-  _foldedText(): string | null {
-    return this._displayText?.generation === this.currentCodeDocument.generation ? this._displayText.text : null;
   }
 
   /**
@@ -280,7 +274,7 @@ export default class CodeEditController {
    * @purity semi-pure-mutable
    */
   shownText(): string {
-    return this._editCodeText.editedText() ?? this._foldedText() ?? this.currentText();
+    return this._showCodeText.shownText();
   }
 
   /**
@@ -377,23 +371,19 @@ export default class CodeEditController {
   }
 
   /**
-   * Why: stopEditing leaves the view empty, so a Reload that fails after it calls this to show the document's text again. An editor that could not be left holds the text itself, and the view would be drawn over it (INV-137 (5)).
    * @purity non-pure
    */
   showDocumentText() {
-    if (this.hasDocument() && !this.isEditing()) this._host.showCodeText(this.shownText(), true);
+    this._showCodeText.showDocumentText();
   }
 
   /**
    * Spec: INV-81 (3).
-   * Summary: When the text to show differs from the text that the view drew, the method shall draw the view again.
-   * Why: While the view of a file that was opened waits for highlight.js or its colors, the user can edit the text and leave edit mode, or fold JSON.
    * @param drawn - the text that the view drew
    * @purity non-pure
    */
   showTextOver(drawn: string) {
-    const text = this.shownText();
-    if (text !== drawn && !this.isEditing()) this._host.showCodeText(text, this._foldedText() === null);
+    this._showCodeText.showTextOver(drawn);
   }
 
   /**
@@ -430,33 +420,10 @@ export default class CodeEditController {
 
   /**
    * Spec: INV-92.
-   * Summary: The method shall fold or unfold one level of a JSON file (NE-21, NE-22): in the editor its text as one undo step, in the view the text shown only.
    * @purity non-pure
    */
   fold(direction: "fold" | "unfold") {
-    if (!this.hasDocument()) return;
-    const m = CONFIG.messages.codeEdit;
-    if (!this.isJson()) {
-      this._host.toast(m.foldJsonOnly);
-      return;
-    }
-    const source = this.shownText();
-    const result = direction === "fold" ? foldJsonOnce(source) : unfoldJsonOnce(source, this._indentUnit());
-    if (result.error) {
-      this._host.toast(m.foldInvalid);
-      return;
-    }
-    if (!result.changed) {
-      this._host.toast(direction === "fold" ? m.nothingToFold : m.nothingToUnfold);
-      return;
-    }
-    const caret = this._editCodeText.caret();
-    if (caret !== null) {
-      this._editCodeText.replaceText(result.text, Math.min(caret, result.text.length));
-      return;
-    }
-    this._displayText = { text: result.text, generation: this.currentCodeDocument.generation };
-    this._host.showCodeText(result.text, false);
+    this._foldOrUnfoldJson.fold(direction);
   }
 
   /**
@@ -529,7 +496,7 @@ export default class CodeEditController {
   _runTransitionAction(action: string): boolean {
     switch (action) {
       case "dropViewFolds": // Spec: INV-92.
-        this._displayText = null;
+        this._showCodeText.dropFolds();
         break;
       case "startEditor":
         this._editCodeText.start();
@@ -544,8 +511,7 @@ export default class CodeEditController {
         this._editCodeText.takeEditedText();
         break;
       case "drawView":
-        // Why: keepEditedText put the text of the editor into the document, and the text of a document before is not shown (INV-55 (6)).
-        if (runEditStep("view", () => this._host.showCodeText(this.currentText(), true))) break;
+        if (runEditStep("view", () => this._showCodeText.draw())) break;
         // Spec: INV-137 (6).
         this._editCodeText.start();
         return true;
@@ -565,19 +531,6 @@ export default class CodeEditController {
         throw new Error("Unknown action: " + action);
     }
     return false;
-  }
-
-  /**
-   * Why: An unfold uses the editor's indent unit while editing (it inferred it when editing started), else one inferred once from the document's text, not from the folded text shown (L24).
-   * @purity non-pure
-   */
-  _indentUnit(): string {
-    const editedUnit = this._editCodeText.indentUnit();
-    if (editedUnit !== null) return editedUnit;
-    if (this._viewUnit?.generation !== this.currentCodeDocument.generation) {
-      this._viewUnit = { text: inferIndentUnit((this.document as CodeDocument).text, CONFIG.codeEdit.defaultIndent), generation: this.currentCodeDocument.generation };
-    }
-    return this._viewUnit.text;
   }
 
   // Section: non-pure: opening (INV-89)

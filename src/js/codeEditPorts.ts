@@ -50,8 +50,13 @@ export interface CodeTextPort {
   codeTextSettled(): void;
 }
 
+/** Summary: The port shall draw a text of the code document in the code view; isEdited tells that the line count of the file info follows the text. */
+export interface CodeViewPort {
+  showCodeText(text: string, isEdited: boolean): void;
+}
+
 /** Summary: The type shall name what the user is told about the code document (CodeEditController holds the texts). */
-export type CodeNotice = "slowEdit" | "colorsOffByLength" | "colorsOffByLongLine";
+export type CodeNotice = "foldJsonOnly" | "foldInvalid" | "nothingToFold" | "nothingToUnfold" | "slowEdit" | "colorsOffByLength" | "colorsOffByLongLine";
 
 export interface CodeNoticePort {
   tell(notice: CodeNotice): void;

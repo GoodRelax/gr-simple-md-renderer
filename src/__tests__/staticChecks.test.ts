@@ -113,6 +113,8 @@ const NEW_FILES = [
   "classes/CodeEditController.ts",
   "classes/EditCodeText.ts",
   "classes/TellColoringDisabled.ts",
+  "classes/ShowCodeText.ts",
+  "classes/FoldOrUnfoldJson.ts",
   "codeEditWiring.ts",
   "codeEditTransitions.ts",
   "codeEditPorts.ts",

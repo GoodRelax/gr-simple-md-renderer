@@ -6,6 +6,8 @@ import CodeEditController from "./classes/CodeEditController.ts";
 import CodeEditHistory from "./classes/CodeEditHistory.ts";
 import CurrentCodeDocument from "./classes/CurrentCodeDocument.ts";
 import EditCodeText from "./classes/EditCodeText.ts";
+import FoldOrUnfoldJson from "./classes/FoldOrUnfoldJson.ts";
+import ShowCodeText from "./classes/ShowCodeText.ts";
 import TellColoringDisabled from "./classes/TellColoringDisabled.ts";
 import type { CodeEditHost } from "./classes/CodeEditController.ts";
 import type CodeEditor from "./classes/CodeEditor.ts";
@@ -43,8 +45,8 @@ export function createCodeEdit(fileAccess: LocalFileAccess, dialog: CodeFileDial
     ...listener,
     highlight: (text, given) => highlight(text, given ?? language()),
     isColoringOff: (text) => isColoringOff(text, language()),
-    canFold: () => controller.isJson(),
-    onFold: (direction) => controller.fold(direction),
+    canFold: () => foldOrUnfoldJson.canFold(),
+    onFold: (direction) => foldOrUnfoldJson.fold(direction),
   });
   let editor: CodeEditor | null = null;
   const editCodeText = new EditCodeText({
@@ -55,6 +57,8 @@ export function createCodeEdit(fileAccess: LocalFileAccess, dialog: CodeFileDial
     tellColoringDisabled,
     settings: CONFIG.codeEdit,
   });
-  const controller = new CodeEditController(fileAccess, dialog, host, oneSave, { currentCodeDocument, editCodeText, tellColoringDisabled, openEditor: () => editor });
+  const showCodeText = new ShowCodeText(currentCodeDocument, editCodeText, host);
+  const foldOrUnfoldJson = new FoldOrUnfoldJson({ currentCodeDocument, editCodeText, showCodeText, notices, settings: CONFIG.codeEdit });
+  const controller = new CodeEditController(fileAccess, dialog, host, oneSave, { currentCodeDocument, editCodeText, tellColoringDisabled, showCodeText, foldOrUnfoldJson, openEditor: () => editor });
   return controller;
 }
