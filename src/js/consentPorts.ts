@@ -2,14 +2,13 @@
 // Summary: The module shall hold the ports of the consent use cases, types only, which the outer layers implement and main.ts wires.
 // Why: Each answer comes at once, not as a promise, so what the user allowed starts inside the press that allowed it.
 
-import type { PicturePlace } from "./documentFolder.ts";
 import type { DrawnBlock } from "./renderingPorts.ts";
 
 /**
  * Spec: INV-143 (3).
  * Summary: The type shall name the two consents for images: for other sites, and for other folders.
  */
-export type AskedPlace = Exclude<PicturePlace["place"], "inside">;
+export type AskedPlace = "otherFolder" | "elsewhere";
 
 /** Summary: The type shall hold a PlantUML diagram that the page shows as code: its place, and its source. */
 export type DiagramSource = { place: DrawnBlock; code: string };
