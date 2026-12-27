@@ -55,6 +55,8 @@
     {"prefix": "AT-ORC", "standsFor": "Orchestrator", "meaning": {"en": "The drawing side (drawingSide.ts)", "ja": "描く側 (drawingSide.ts)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-IDX", "standsFor": "Index", "meaning": {"en": "DocumentIndex", "ja": "DocumentIndex"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-BEC", "standsFor": "Block Edit Controller", "meaning": {"en": "BlockEditController", "ja": "BlockEditController"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-OPB", "standsFor": "Opened Block", "meaning": {"en": "OpenedBlock", "ja": "OpenedBlock"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-TPE", "standsFor": "Tap to Edit event", "meaning": {"en": "Taps and the events of the block editor", "ja": "押下とブロックの編集の出来事"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-BEC-TS", "standsFor": "Block Edit Controller Text Style", "meaning": {"en": "Text style and scrolling of block editors", "ja": "ブロック編集欄の字とスクロール"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-BCM", "standsFor": "Block Caret Map", "meaning": {"en": "Mapping between rendered characters and the source", "ja": "描画した字と原文の対応"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-BSM", "standsFor": "Block edit State Machine", "meaning": {"en": "The block edit state machine (11-c)", "ja": "ブロック編集のステートマシン (11-c)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

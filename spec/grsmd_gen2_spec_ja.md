@@ -280,6 +280,7 @@ gr-simple-md-renderer/
 │   │   ├── caretMatching.ts      # rendered text matched to a block's source (pure, INV-84)
 │   │   ├── blockEditPorts.ts    # what the events of the block editor point at (types only, SC-22, 5.16.7)
 │   │   ├── blockEditTransitions.ts # the state machine of the block editor (11-c)
+│   │   ├── matchTapToEditEvent.ts # which event of the block editor a press stands for (pure, 11-c)
 │   │   ├── linkMarkdown.ts      # write a URL as the destination of a link (INV-69)
 │   │   ├── codeEditorText.ts    # make the lines, the line numbers and the blocks of the code editor as text (SC-27)
 │   │   ├── attributeFetches.ts  # tell whether an attribute of an element makes the browser fetch (INV-19)
@@ -452,6 +453,7 @@ gr-simple-md-renderer/
 │   │       ├── LocalFileAccess.ts
 │   │       ├── SaveTrace.ts
 │   │       ├── BlockEditController.ts
+│   │       ├── OpenedBlock.ts
 │   │       ├── BlockCaretMap.ts
 │   │       ├── BlockGapInsert.ts
 │   │       ├── BlockRangeSelection.ts
@@ -1296,6 +1298,8 @@ graph TB
             DRAWPORTS["renderingPorts.ts<br/>(Ports for drawing, scroll, libraries, the view)"]:::usecase
             BLOCKPORTS["blockEditPorts.ts<br/>(What the events of the block editor point at)"]:::usecase
             BLOCKTABLE["blockEditTransitions.ts<br/>(State table 11-c)"]:::usecase
+            TAPEVENT["matchTapToEditEvent.ts<br/>(Which event a press stands for)"]:::usecase
+            OPENEDBLOCK["OpenedBlock<br/>(What a block was when it opened)"]:::entity
             MAIN["main.ts<br/>(Wires the parts, outside the layers)"]
             BLOCKMODEL["MarkdownBlockModel<br/>(Source as blocks)"]:::entity
             TEXTOPS["MarkdownTextOps<br/>(Pure text edits)"]:::entity
@@ -1445,6 +1449,9 @@ graph TB
     RENDERDOC -->|"tells a failed drawing through"| PORTS
     BLOCKEDIT -->|"takes the events with what they point at from"| BLOCKPORTS
     BLOCKEDIT -->|"looks up each event in"| BLOCKTABLE
+    BLOCKEDIT -->|"turns a press into an event with"| TAPEVENT
+    BLOCKEDIT -->|"asks what is committed"| OPENEDBLOCK
+    OPENEDBLOCK -->|"tidies the text with"| TEXTOPS
     BLOCKEDIT -->|"format edits"| TEXTOPS
     EDITBODY -->|"align tables (INV-61)"| TABLE
     TABLE -->|"split cells"| TEXTOPS
@@ -2898,6 +2905,15 @@ classDiagram
         +isHugeBlock() boolean
     }
 
+    class OpenedBlock {
+        +blockId : number
+        +blockType : string
+        +original : string
+        +isChangedBy(typed) boolean
+        +textToCommit(typed, lexers) string
+        +textForInsertPlan(selection) object
+    }
+
     class TableCellEditor {
         +editGeneration : number
         +isCellEditableTable(blockId) boolean
@@ -3192,6 +3208,8 @@ classDiagram
     BlockEditController --> MarkdownBody : reads the model
     BlockEditController --> SwitchViewKind : starts an empty document
     BlockEditController ..> MarkdownTextOps : uses
+    BlockEditController --> OpenedBlock : makes one at each opening
+    OpenedBlock ..> MarkdownTextOps : tidies the text
     BlockEditController --> InvisibleCharOverlay : marks layer
     UIController ..|> DrawingSideListener : implements
     DocumentSaving ..|> OverwriteConfirmPort : implements
@@ -3484,11 +3502,11 @@ classDiagram
 | `EventDispatcher` | Entity | 部品のイベントを列に入れ、1 つずつ遷移として渡す | `post` | SC-22, SC-23 |
 | `EventTimer` | Adapter | ステートマシンの時計を持ち、時間が過ぎたら持ち主に 1 回知らせる | `start`・`stop`・`EVENT_TIMER_STATES`・`eventTimerStateMachine` | SC-17, SC-23, SC-30, SC-38 |
 | `EventTurn` | Entity | 1 回の操作で起きる仕事を、1 本の列で順に動かす | `run`・`entry`・`add`・`answerAfter`・`transit`・`take`・`offer`・`checkBetweenTransitions`・`setEndListener`・`handlePress`・`WorkFailed`・`Press` | SC-22, SC-23 |
-| `InlineRuns` | Entity | 書式の並びを原文と行き来させる | `fromTokens`・`fromNodes`・`linkOf`・`linksOf`・`apply`・`hasLinkAt`・`inlineLink`・`insertLinkAt`・`canInsertLinkAt`・`runIndexAt`・`applyUnits`・`expandRange`・`serialize`・`writeReadable`・`withWritableCodes`・`layout`・`signature`・`unitRangeOfSource`・`textAround`・`textParts`・`isBlank`・`escapeCellPipes`・`isBareBackslash`・`COLOR_OPEN`・`SPAN_OPEN`・`SPAN_CLOSE`・`rawOf`・`linkOp`・`InlineLink`・`InlineMarks`・`InlineRun`・`InlineNode`・`InlineContext`・`InlineEdit`・`InlineOp` | INV-67, INV-72 |
+| `InlineRuns` | Entity | 書式の並びを原文と行き来させる | `fromTokens`・`fromNodes`・`linkOf`・`linksOf`・`apply`・`hasLinkAt`・`inlineLink`・`insertLinkAt`・`canInsertLinkAt`・`runIndexAt`・`applyUnits`・`expandRange`・`serialize`・`writeReadable`・`withWritableCodes`・`layout`・`signature`・`unitRangeOfSource`・`textAround`・`textParts`・`isBlank`・`escapeCellPipes`・`isBareBackslash`・`COLOR_OPEN`・`SPAN_OPEN`・`SPAN_CLOSE`・`rawOf`・`linkOp`・`pastedLinkOp`・`InlineLink`・`InlineMarks`・`InlineRun`・`InlineNode`・`InlineContext`・`InlineEdit`・`InlineOp` | INV-67, INV-72 |
 | `MarkdownBlockModel` | Entity | 本文とブロックの対応を持つ | `fromBody`・`toEditableText`・`getBlocks`・`getNextBlockId`・`withNextBlockId`・`findIndexById`・`toBody`・`startsWithBom`・`withBody`・`replaceBlock`・`planTableReplace`・`insertAfter`・`insertAt`・`removeRange`・`rangeSource`・`gapOffset`・`blockIdAt`・`blockIdAfterChange`・`startOffsetOf`・`hiddenKind`・`isSameDocument`・`MarkdownBlock`・`BlockLinks`・`BlockLexer`・`BlockChange`・`TableReplacePlan`・`BlockInsertChange` | INV-41 |
 | `MarkdownBody` | Entity | 今の Markdown の本文と、元に戻す記録を持つ | `getModel`・`getBody`・`getBodyRevision`・`getDocumentId`・`canUndo`・`canRedo`・`getGeneration`・`lastUndoModel`・`lastRedoModel`・`renumbered`・`takenBody`・`prepareDocument`・`takeDocument`・`letGoOfTaken`・`takeChange`・`record`・`moveUndoToRedo`・`moveRedoToUndo`・`NewDocument` | INV-47, INV-48, INV-55 |
 | `MarkdownTable` | Entity | 表を解析し、整える | `parse`・`format`・`formatTablesIn`・`insertRow`・`deleteRow`・`insertColumn`・`deleteColumn`・`setAlignment`・`trimCell`・`TableData` | INV-61 |
-| `MarkdownTextOps` | Entity | 原文の文字列に書式の操作を当てる | `insertTableRow`・`insertTableColumn`・`insertBlockText`・`planBlockInsert`・`insertOffset`・`lineEndBreakLength`・`insertTextAt`・`changedRange`・`isMostlyReplaced`・`formatRange`・`insertLink`・`canInsertLink`・`insertInlineMath`・`canInsertInlineMath`・`removeLink`・`canRemoveLink`・`canFormatRange`・`insertHardBreak`・`insertSoftBreak`・`cellBelowInSource`・`stripMeaninglessHardBreaks`・`lineBreakSpaceCount`・`hardBreakLines`・`splitTableRow`・`leafTable`・`canHoldHardBreaks`・`DELIMITER_CELL`・`Lexer`・`TextEdit`・`LeafTableReader` | INV-52 |
+| `MarkdownTextOps` | Entity | 原文の文字列に書式の操作を当てる | `insertTableRow`・`insertTableColumn`・`insertBlockText`・`planBlockInsert`・`insertOffset`・`lineEndBreakLength`・`insertTextAt`・`changedRange`・`isMostlyReplaced`・`formatRange`・`insertLink`・`canInsertLink`・`insertInlineMath`・`canInsertInlineMath`・`removeLink`・`canRemoveLink`・`canFormatRange`・`insertHardBreak`・`insertSoftBreak`・`editForEnter`・`hardBreakMarksFor`・`editForPastedUrl`・`cellBelowInSource`・`stripMeaninglessHardBreaks`・`lineBreakSpaceCount`・`hardBreakLines`・`splitTableRow`・`leafTable`・`canHoldHardBreaks`・`DELIMITER_CELL`・`Lexer`・`TextEdit`・`LeafTableReader` | INV-52 |
 | `RenderQueue` | Entity | 描画の仕事を、1 本の列で順に動かす | `rendered`・`enqueue` | INV-47, INV-121 |
 | `HoldMarkdownDocument` | Use Case | 今の Markdown の文書のセッションと保存先を持つ | `session`・`location`・`pathToOffer`・`isSavedByDownload`・`currentSaveOperationState`・`hasSession`・`isInNoFile`・`isBodyChanged`・`fileName`・`isSaving`・`reloadTarget`・`isStale`・`diskCheckTarget`・`rejectReplace`・`documentOfFile`・`takeDocument`・`noteFile`・`readFile`・`documentOfReload`・`documentOfPaste`・`OpenedDocument`・`ReloadTarget` | INV-55 |
 | `SaveMarkdownDocument` | Use Case | Markdown の文書の保存を、押下から結果を文書へ入れる所まで進める | `save`・`finishSave`・`SaveSteps`・`SaveResult`・`MarkdownSource` | INV-24, INV-33, INV-54 |
@@ -3533,6 +3551,7 @@ classDiagram
 | `SourceFileRenderer` | Adapter | コードビューの本体を描く | `currentMeta`・`isColoringOff`・`isColoringGivenUp`・`isWaitingForHljs`・`readCodeLineElements`・`readDrawnLinesText`・`missingLibraries`・`setEditorColorsOffTeller`・`setColoringListener`・`render`・`showText`・`takeSavedFile`・`reload`・`recolor`・`forgetMissingLibraries`・`highlightText`・`editingStarted`・`stopColoring`・`destroy`・`useLibrary`・`releaseCodeView` | SC-05 |
 | `BlockCaretMap` | Adapter | 描画した字と原文の位置を対応付ける | `textOf`・`caretAt`・`textPlaceAtPoint`・`lineTopOfPlace`・`placeOfLine`・`anchorMovedToCaretLine`・`caretTextLineTopIn`・`caretLineTopIn` | INV-84 |
 | `BlockClipboard` | Framework | ブロックの原文とリンクを、クリップボードとやり取りする | `listen`・`writeNow`・`writeAsync`・`pasteLink`・`endWait` | INV-69, INV-74 |
+| `OpenedBlock` | Entity | 開いたブロックの、開いた時の素性を持ち、打った文字から確定する文字を答える | `isChangedBy`・`textToCommit`・`textForInsertPlan`・`OpenedBlockFacts` | INV-21, INV-31, INV-49, INV-73 |
 | `BlockEditController` | Framework | ブロックの編集の開始と確定を決める | `doubleClickTarget`・`isEditorElement`・`isCellElement`・`readSelectedBlockRange`・`isEditing`・`cellState`・`isEditingTable`・`getLastOpenedBlockId`・`hasUncommittedChange`・`openText`・`getSelectionRange`・`canFormatSelection`・`linkPasteTarget`・`canPasteLink`・`canRemoveLink`・`canInsertInlineMath`・`isHugeBlock`・`dispatch`・`take`・`takeOneKey`・`focusOpenEdit`・`formatSelection`・`pasteLink`・`removeLink`・`insertInlineMath`・`applyTextEdit`・`refreshSpelling`・`renderWaitStateMachine` | SC-22 |
 | `BlockGapInsert` | Framework | すき間の線を出し、挿入を頼む | `isLineNode`・`gapAt`・`shownGap`・`enable`・`disable`・`show`・`hide`・`BlockGapHost`・`GapShown` | INV-73 |
 | `BlockRangeSelection` | Framework | ブロックの範囲を選ばせる | `readRange`・`hasRange`・`isBarNode`・`enable`・`disable`・`update`・`reset`・`clearSelection`・`showCopied`・`BlockRangeHost` | INV-74 |
@@ -3581,6 +3600,7 @@ classDiagram
 | `caretMatching.ts` | Entity | 描画した字と原文の位置の対応を計算する | `align`・`sourceOffsetFor`・`renderedPlaceFor`・`isSpace`・`countText`・`countLines`・`lineFeedsIn`・`lineCharIn`・`nextCharIn`・`lastCharIn`・`ownLineCharIn` | INV-84 |
 | `blockEditPorts.ts` | Use Case | ブロックの編集の出来事が指す物の型を持つ (型だけ) | `PlaceAnchor`・`TappedPlace`・`TextPlace`・`BlockTarget`・`CellTarget`・`TableSourceTarget`・`TableMarginTarget`・`GapTarget`・`InsertTarget`・`ShowOnlyTarget`・`BlockRange`・`TableOperationTarget`・`FormatTarget`・`BlockEditTarget` | SC-22, INV-52 |
 | `blockEditTransitions.ts` | Use Case | ブロックの編集の状態遷移表 (11-c) を持つ | `BROWSING`・`IDLE`・`EDITING`・`CELL`・`BROWSING_UNRENDERED`・`IDLE_UNRENDERED`・`BROWSING_STATES`・`IDLE_STATES`・`OPPOSITE_GUARDS`・`blockEditStateMachine`・`BlockEditInputKind` | 11-c, 5.11 |
+| `matchTapToEditEvent.ts` | Use Case | 押した物・ダブルクリックした物・範囲のボタンが、どの出来事になるかを答える | `matchTapToEditEvent`・`matchDoubleClickToEditEvent`・`matchRangeActionToEditEvent` | 11-c, INV-29, INV-30, INV-57, INV-74 |
 | `linkMarkdown.ts` | Entity | URL をリンクの行き先として書く | `toDestination` | INV-69 |
 | `codeEditorText.ts` | Framework | コードの編集欄の行と行番号の文字を作る | `BLOCK_CLASS`・`lineOfOffset`・`textBeforeInLine`・`blockInnerHtml`・`blocksHtml`・`gutterText`・`lineNumberCharIndex` | SC-27, INV-86 |
 | `attributeFetches.ts` | Adapter | 画像の属性が通信を起こすかを判じる | `FETCHING_ATTRS`・`CSS_ATTRS`・`HREFS`・`isLocalUrl`・`srcsetUrls`・`approximateSrcsetUrls`・`isLocalSrcset`・`canAttributeFetch` | INV-19, INV-110 |
@@ -3639,7 +3659,7 @@ classDiagram
 | `formulaRules.ts` | Entity | 文字の中のどこが数式かを答える (INV-142) | `displayFormulasIn`・`canOpenAfter`・`isClearAfter`・`characterBefore`・`formulaAt`・`firstFormulaIn`・`blockDelimiterAt`・`blockFormulaAt`・`paragraphStop`・`fenceOf`・`Formula`・`LineFormula` | INV-142, 5.13.6 |
 | `spellCheck.ts` | Entity | 語のつづりを判じ、候補を出す | `size`・`isKnown`・`suggest` | INV-113 |
 | `spellPack.ts` | Entity | 詰めた辞書を解く | `FLAG_CHARS`・`MAX_SHARED_PREFIX`・`forms`・`rankGroupOf`・`unpackDictionary`・`PackedDictionary` | INV-115 |
-| `spellWords.ts` | Entity | 調べる語を本文から切り出す | `isCheckedWord`・`spellWordsOf`・`isWordChar` | INV-113 |
+| `spellWords.ts` | Entity | 調べる語を本文から切り出す | `isCheckedWord`・`spellWordsOf`・`isSpellCheckedType`・`suspectWordsIn`・`isWordChar` | INV-113 |
 | `srcset.ts` | Adapter | `srcset` の値を候補に分ける | `srcsetCandidates` | INV-19, INV-110 |
 | `inputRoutes.ts` | Use Case | 入力を部品へ差し出す順を、データとして持つ | `INPUT_ROUTES`・`InputPart`・`RoutedInput` | INV-14, 5.11 |
 | `stateTable.ts` | Entity | 状態遷移表の行と交点を作る | `cell`・`row`・`choice`・`selectCell`・`Transition`・`TableEntry`・`StateTable` | 3.3, 11-b |
@@ -10150,7 +10170,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | 最小構成 (イベントの列) | 列を置かず、遷移の処理がほかの部品の遷移を直接に動かす | 不採用 (指摘の台帳の RVF-68)。1 つの遷移が終わる前に次の遷移が始まり、途中の例外で部品どうしの状態がずれる (RVF-92 の型)。増えた要素と増やした理由: 1 本の列 `EventTurn` と、部品の表を引く `EventDispatcher` (遷移を 1 つずつ終わらせる。3.3) |
 | 最小構成 (入力の行き先) | 押した時に、UIController がほかの部品の状態を読んで、行き先を選ぶ | 不採用。状態を読む所が 40 以上あり、部品の表と条件の 2 か所が同じ事を決める。増えた要素とその理由: 入力ごとの順の表 `INPUT_ROUTES` (`inputRoutes.ts`) と、部品の `take` (受け取るかどうかを、部品の表だけが決める。5.11) |
 | 最小構成 (UIController の分割) | UIController を、保存・上部入力欄・クリップボードの 3 つにだけ分ける | 不採用 (指摘の台帳の RVF-36)。画面の飾り・文書の入れ替え・パレットのボタンの決まりが残り、責務が 1 つにならない。部品どうしは互いを import せず、要る関数だけを UIController がコンストラクタで渡す |
-| 最小構成 (ブロックの編集の分割) | `BlockEditController` 1 つを使い続ける。または、層ごとに 1 つの部品にする | 不採用 (指摘の台帳の RVF-233、オーナーの裁定 JGQA 問 SW1 = b)。1 つのままでは、状態遷移・確定・書式・押下・入力欄の見た目が 1 つの部品に残る。層ごとに 1 つでは、Use Case の部品が 5 つの仕事を持つ。増えた要素と増やした理由: 出来事が指す物の型 `blockEditPorts.ts` (Use Case が、画面の部品を import せずに出来事を受ける)、状態遷移表 11-c の `blockEditTransitions.ts` (表は画面が無くても要る決まりなので、画面の部品の外に置く) |
+| 最小構成 (ブロックの編集の分割) | `BlockEditController` 1 つを使い続ける。または、層ごとに 1 つの部品にする | 不採用 (指摘の台帳の RVF-233、オーナーの裁定 JGQA 問 SW1 = b)。1 つのままでは、状態遷移・確定・書式・押下・入力欄の見た目が 1 つの部品に残る。層ごとに 1 つでは、Use Case の部品が 5 つの仕事を持つ。増えた要素と増やした理由: 出来事が指す物の型 `blockEditPorts.ts` (Use Case が、画面の部品を import せずに出来事を受ける)、状態遷移表 11-c の `blockEditTransitions.ts` (表は画面が無くても要る決まりなので、画面の部品の外に置く)、`OpenedBlock` (打った文字から確定する文字を決める。INV-21・INV-49 を、画面なしで試せる)、`matchTapToEditEvent.ts` (押した物の意味が 1 か所に在る。INV-29・INV-30・INV-57・INV-74) |
 | 最小構成 (コードの文書) | 外側の層のクラス 1 つが、今の文書・編集モード・編集欄の字・表示・保存を持つ | 不採用 (指摘の台帳の RVF-235、オーナーの裁定 JGQA 問 SW1 = b)。画面が無くても要る決まりが、外側の層に残る。1 つのコミットごとに部品を分け、増えた要素と理由を、この行に足す。増えた要素とその理由: 編集モードの表 `codeEditTransitions.ts` (表 11-h を、画面の部品から離す。`viewKindTransitions.ts` と同じ形)、口の型 `codeEditPorts.ts` (編集欄と、文書を進める部品が、型のために互いを import しない)、今の文書を持つ `CurrentCodeDocument` (「未保存」「同じ文書」「ファイルの基準」を決める決まりは、画面が無くても要るので、Entity に置く。文書だけで答えられる問い (文字コード・文書が在るか) と、ファイルの名だけで答えられる問い (言語・JSON か) は、公開面に置かない)、編集欄の字を文書へ入れる `EditCodeText` (途中の故障で字を守る決まり INV-137 が、編集モードを進める部品に混ざらない。保存と折りたたみも、この部品に字を聞く)、色の無い理由を知らせる `TellColoringDisabled` (「文書ごとに 1 度」の覚えを、知らせる 2 か所が共に使う)、部品を作ってつなぐ `codeEditWiring.ts` (Framework は Use Case を作らない。AT-ARC-07)、見せる文字を決める `ShowCodeText` (畳んだ文字を、文書にも保存にも渡さない。INV-92 (2))、折りたたみを進める `FoldOrUnfoldJson` (編集欄と表示の 2 つの道を 1 か所で選ぶ)、文書を作る `ReadCodeFile` (読み方と、読み直しがまだ使えるかを、画面と保存から離す。保存中かは、`RunOneSave` の知らせで覚え、外から状態を聞かない)、保存を進める `SaveCodeDocument` (保存の順と問いは、画面が無くても要る。`SaveMarkdownDocument` と同じ形)、編集モードを進める `SwitchCodeEditMode` (「編集を始めてよいか」「落ちた時にどこへ戻るか」は、画面の形によらない)、知らせの文を選ぶ `codeEditNotices.ts` (Use Case は知らせの種類だけを言い、画面の文は外側の層が選ぶ) |
 | 最小構成 (検索の一致を見せる部品) | `DocumentFind` が、探す事・置き換える事と一緒に、枠・色・スクロールも持つ | 不採用 (指摘の台帳の RVF-247)。画面の見た目が変わる時と、検索の決まりが変わる時に、同じクラスを書き替える。増えた要素: `MatchHighlight` |
 | 最小構成 (描いた文字の範囲) | `SpellPanel` が、`DocumentFind` の関数を import し、行く先の高さの値を写して持つ | 不採用 (指摘の台帳の RVF-247)。隣の画面の部品に依存し、同じ値が 2 か所に在る。増えた要素: `domTextRanges.ts` |
@@ -12047,6 +12067,8 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | AT-ORC | Orchestrator | 描く側 (drawingSide.ts) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-IDX | Index | DocumentIndex | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-BEC | Block Edit Controller | BlockEditController | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-OPB | Opened Block | OpenedBlock | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TPE | Tap to Edit event | 押下とブロックの編集の出来事 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-BEC-TS | Block Edit Controller Text Style | ブロック編集欄の字とスクロール | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-BCM | Block Caret Map | 描画した字と原文の対応 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-BSM | Block edit State Machine | ブロック編集のステートマシン (11-c) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |

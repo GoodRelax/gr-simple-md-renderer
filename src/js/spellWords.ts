@@ -11,6 +11,12 @@ const SKIPPED_TYPES = new Set([
   "code", "codespan", "html", "blockKatex", "inlineKatex", "image", "def", "hr", "space", "br", "escape", "checkbox",
 ]);
 
+/**
+ * Spec: INV-114 (3).
+ * Summary: In the set, null shall stand for an editor with no type (a gap, an empty document).
+ */
+const CHECKED_BLOCK_TYPES = new Set([null, "paragraph", "heading", "list", "blockquote", "table"]);
+
 /** Spec: INV-113 (2). */
 const CHUNK = /[!-~\u2019]+/g;
 
@@ -258,6 +264,26 @@ export function spellWordsOf(
     wordsOfBlock(token, raw, at, out);
   }
   return out;
+}
+
+/**
+ * Spec: INV-114 (3).
+ * @purity pure
+ */
+export function isSpellCheckedType(blockType: string | null): boolean {
+  return CHECKED_BLOCK_TYPES.has(blockType);
+}
+
+/**
+ * Spec: INV-114 (1)(4).
+ * Summary: The function shall return the places of the words of a block editor's text that are not known, or null for a text over maxChars, which is not looked at.
+ * @purity pure
+ */
+export function suspectWordsIn(text: string, lex: (text: string) => DocumentToken[], isKnown: (word: string) => boolean, maxChars: number): { start: number; length: number }[] | null {
+  if (text.length > maxChars) return null;
+  return spellWordsOf(text, lex)
+    .filter(({ word }) => !isKnown(word))
+    .map(({ start, length }) => ({ start, length }));
 }
 
 /**

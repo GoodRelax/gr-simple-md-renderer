@@ -21,7 +21,7 @@ import { HTML_COMMENT, hasOnlyFormatElements } from "../cellFormats.ts";
 import { isLinkableUrl, isSameHref } from "../linkAddresses.ts";
 import { segments } from "../overlaySegments.ts";
 import { isCellBelowKey, isImeKey, shortcutLetter } from "../keyInput.ts";
-import { linkOp } from "./InlineRuns.ts";
+import { linkOp, pastedLinkOp } from "./InlineRuns.ts";
 
 // Spec: INV-63, INV-64.
 // Summary: A cell shall take only these input types, while a line break goes in through INV-64 and a paste through the paste event.
@@ -1411,12 +1411,12 @@ export default class TableCellEditor {
     if (this._isComposing) return false; // Why: As in the block editor, nothing acts during IME composition.
     const range = this._selectionOffsets();
     if (!range || range.start === range.end) return false;
-    const options = ClipboardLink.urlOptions();
-    const url = ClipboardLink.urlFromPasteEvent(e, options);
+    const limits = ClipboardLink.urlOptions();
+    const url = ClipboardLink.urlFromPasteEvent(e, limits);
     if (!url) return false;
     const shown = (this._cell as TableCellState).kind === "wysiwyg" ? this._runs().map((r) => r.text).join("") : this._rawText();
-    if (isLinkableUrl(shown.slice(range.start, range.end), options.schemes, options.maxLength)) return false;
-    return this.applyFormat(linkOp(url, true));
+    const op = pastedLinkOp(shown.slice(range.start, range.end), url, limits);
+    return op !== null && this.applyFormat(op);
   }
 
   /**

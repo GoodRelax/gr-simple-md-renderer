@@ -1,4 +1,4 @@
-import InlineRuns, { COLOR_OPEN, SPAN_CLOSE, SPAN_OPEN, rawOf } from "./InlineRuns.ts";
+import InlineRuns, { COLOR_OPEN, SPAN_CLOSE, SPAN_OPEN, pastedLinkOp, rawOf } from "./InlineRuns.ts";
 import { countBefore, endOfRun, firstInOrder, indexRange, placesOf, sameTextEnd, sameTextStart, sizeBefore, startOfRun } from "../ranges.ts";
 import { canOpenAfter, fenceOf, isClearAfter } from "../formulaRules.ts";
 import { normalizeLineEndings, trailingRunLength, trimTrailingRun } from "../textTransforms.ts";
@@ -523,6 +523,43 @@ export default class MarkdownTextOps {
    */
   static insertSoftBreak(text: string, selStart: number, selEnd: number, lexers: LexContext): TextEdit | null {
     return MarkdownTextOps._insertBreak(text, selStart, selEnd, lexers, true);
+  }
+
+  /**
+   * Spec: INV-27, INV-71, INV-118.
+   * Summary: The method shall return the edit that Enter makes in a block editor: a line break for the preview too, or with Shift one in the source only, and in a table's source with Shift the text of a break inside the cell; null leaves the key to the browser's newline.
+   * Why: Enter in a table is the browser's newline (owner ruling B2), and a huge block keeps the browser's newline, because its whole text is not lexed at a key (owner ruling 2026-10-23); the break in a table lexes nothing, so it works in a huge table too.
+   * @purity pure
+   */
+  static editForEnter(
+    { text, selStart, selEnd }: TextEdit,
+    { blockType, isShift, isHuge, tableLineBreak }: { blockType: string | null; isShift: boolean; isHuge: boolean; tableLineBreak: string },
+    lexers: LexContext,
+  ): TextEdit | null {
+    if (blockType === "table") return isShift ? MarkdownTextOps.insertTextAt(text.slice(0, selStart) + text.slice(selEnd), selStart, tableLineBreak) : null;
+    if (isHuge || !MarkdownTextOps.canHoldHardBreaks(blockType)) return null;
+    return isShift ? MarkdownTextOps.insertSoftBreak(text, selStart, selEnd, lexers) : MarkdownTextOps.insertHardBreak(text, selStart, selEnd, lexers);
+  }
+
+  /**
+   * Spec: INV-70, INV-71.
+   * Summary: The method shall return the reader of the lines that end with a line break, for the marks behind a block editor, or null when the block's type has no such marks.
+   * @purity pure
+   */
+  static hardBreakMarksFor(blockType: string | null, { lexBlocks, leafTableOf }: Pick<LexContext, "lexBlocks" | "leafTableOf">): ((text: string) => boolean[]) | null {
+    if (!MarkdownTextOps.canHoldHardBreaks(blockType)) return null;
+    return (text) => MarkdownTextOps.hardBreakLines(text, lexBlocks, leafTableOf);
+  }
+
+  /**
+   * Spec: INV-69.
+   * Summary: The method shall return the edit that makes the selected text a link to the pasted URL, or null when the paste stays the browser's: with no selection, on a selected URL, or where no link can go in.
+   * @purity pure
+   */
+  static editForPastedUrl({ text, selStart, selEnd }: TextEdit, url: string, limits: { schemes: string[]; maxLength: number }, context: LexContext): TextEdit | null {
+    if (selStart === selEnd) return null;
+    const op = pastedLinkOp(text.slice(selStart, selEnd), url, limits);
+    return op && MarkdownTextOps.formatRange(text, selStart, selEnd, op, context);
   }
 
   /**

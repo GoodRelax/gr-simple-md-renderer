@@ -1,6 +1,7 @@
 import { endOfRun, firstIndexIn, forEachIndex, indexRange, occurrences, startOfRun, walkWhile } from "../ranges.ts";
 import type { DocumentToken, LinkToken } from "../documentTokens.ts";
 import { toDestination } from "../linkMarkdown.ts";
+import { isLinkableUrl } from "../linkAddresses.ts";
 
 // Spec: INV-67 (1).
 // Summary: The constant shall hold the formats of the normal form, from the outside in.
@@ -1599,4 +1600,14 @@ export default class InlineRuns {
 export function linkOp(url: string, hasStrictEnds = false): { kind: "link"; link: InlineLink; url: string; hasStrictEnds: boolean } {
   const text = String(url).trim();
   return { kind: "link", link: InlineRuns.inlineLink(toDestination(text)), url: text, hasStrictEnds };
+}
+
+/**
+ * Spec: INV-69.
+ * Summary: The function shall return the op that makes the selected text a link to the pasted URL, or null when the selected text is a URL itself, which the pasted one replaces.
+ * @purity pure
+ * @param limits - which URLs can be a link
+ */
+export function pastedLinkOp(selected: string, url: string, { schemes, maxLength }: { schemes: string[]; maxLength: number }): ReturnType<typeof linkOp> | null {
+  return isLinkableUrl(selected, schemes, maxLength) ? null : linkOp(url, true);
 }

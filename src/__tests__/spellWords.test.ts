@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { Marked } from "marked";
 import { mathExtension } from "./helpers/math.ts";
-import { isCheckedWord, spellWordsOf } from "../js/spellWords.ts";
+import { isCheckedWord, isSpellCheckedType, spellWordsOf, suspectWordsIn } from "../js/spellWords.ts";
 
 // Summary: The function shall return the lexer as the core has it (marked with the math tokenizer).
 const marked = new Marked();
@@ -152,5 +152,19 @@ describe("the words the spelling checker looks at (INV-113 (2))", () => {
     expect(spellWordsOf(small, lex).map((w) => small.slice(w.start, w.start + w.length))).toEqual(["head", "langauge", "cell", "wrongg", "plain"]);
     const list = "- first linne\n  second linne\n";
     expect(spellWordsOf(list, lex).map((w) => list.slice(w.start, w.start + w.length))).toEqual(["first", "linne", "second", "linne"]);
+  });
+});
+
+describe("the words that a block editor marks (INV-114)", () => {
+  it("AT-SPW-09 should check the types that hold prose, and an editor with no type", () => {
+    const types = [null, "paragraph", "heading", "list", "blockquote", "table", "code", "html", "blockKatex"];
+    expect(types.filter(isSpellCheckedType)).toEqual([null, "paragraph", "heading", "list", "blockquote", "table"]);
+  });
+
+  it("AT-SPW-10 should give the places of the unknown words, and look at no text over the limit", () => {
+    const text = "Known wrongg known";
+    const isKnown = (word: string) => word.toLowerCase() === "known";
+    expect(suspectWordsIn(text, lex, isKnown, text.length)).toEqual([{ start: 6, length: 6 }]);
+    expect(suspectWordsIn(text, lex, isKnown, text.length - 1)).toBeNull();
   });
 });
