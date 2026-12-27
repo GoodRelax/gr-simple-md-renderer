@@ -21,7 +21,7 @@ import type PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
-import { createDrawingSide } from "../js/drawingSide.ts";
+import { connectedDrawing } from "./helpers/connectedDrawing.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { CONFIG } from "../js/config.ts";
 import { deferred } from "./helpers/fakeFs.ts";
@@ -846,7 +846,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     const markdownRenderer = markdownRendererOf(preview, new MarkedParser(marked), { colorizer: null, math });
     const plantumlRenderer = plantUmlRendererOf(preview, libraries.peek("plantuml") as unknown as PlantUmlEncoderPort);
     const sent = sentCodes(plantumlRenderer);
-    const drawing = createDrawingSide(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>), new EventTurn(), libraries);
+    const drawing = connectedDrawing(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>), new EventTurn(), libraries);
     libraries.connect(drawing.redrawing);
     libraries.dispatchPage("coreStarted", {});
     expect(libraries.isSettled()).toBe(true);

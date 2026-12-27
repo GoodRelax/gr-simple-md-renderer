@@ -9,7 +9,8 @@ vi.mock("../js/utils.ts", async () => ({
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
-import { createDrawingSide, listenToDrawingSide } from "../js/drawingSide.ts";
+import { listenToDrawingSide } from "../js/drawingSide.ts";
+import { connectedDrawing } from "./helpers/connectedDrawing.ts";
 import { deferred } from "./helpers/fakeFs.ts";
 import { makeLexer } from "./helpers/samples.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
@@ -64,7 +65,6 @@ function setup() {
     missingLibraries: vi.fn((): string[] => []),
     forgetMissingLibraries: vi.fn(),
     setImageReloadMark: vi.fn(),
-    resetExternalImageConsent: vi.fn(),
     drawNear: vi.fn(() => log.push("markdown.drawNear")),
   };
   const mermaid = {
@@ -111,7 +111,7 @@ function setup() {
   const state = new ApplicationState();
   const view = viewPortOf(document.createElement("div"));
   const parts = [state, markdown, mermaid, plantuml, scroll, view, code, new EventTurn(), libraries];
-  const drawing = createDrawingSide(...(parts as unknown as Parameters<typeof createDrawingSide>));
+  const drawing = connectedDrawing(...(parts as unknown as Parameters<typeof connectedDrawing>));
   const listener = { onModelChanged: vi.fn(), onBlockSplitFailed: vi.fn(), onDrawFailed: vi.fn() };
   listenToDrawingSide(drawing, listener);
   const idOf = (text: string) => (drawing.body.getModel() as MarkdownBlockModel).getBlocks().find(({ raw }) => raw.trim() === text)?.id as number;

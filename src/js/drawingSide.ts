@@ -12,6 +12,7 @@ import RenderDocument from "./classes/RenderDocument.ts";
 import RenderQueue from "./classes/RenderQueue.ts";
 import SwitchViewKind from "./classes/SwitchViewKind.ts";
 import type ApplicationState from "./classes/ApplicationState.ts";
+import type AskToLoadImages from "./classes/AskToLoadImages.ts";
 import type { TextChangeListener } from "./classes/EditMarkdownBody.ts";
 import type EventTurn from "./classes/EventTurn.ts";
 import type { DrawingListener } from "./classes/RenderDocument.ts";
@@ -29,7 +30,7 @@ export type DrawingSide = {
   viewKind: SwitchViewKind;
   redrawing: RedrawWithLibraries;
   codeView: Pick<CodeDrawingPort, "showText" | "takeSavedFile" | "currentMeta">;
-  images: Pick<MarkdownDrawingPort, "resetExternalImageConsent">;
+  images: AskToLoadImages;
 };
 
 /** Summary: The type shall hold who is told what happens to the document and its drawing. */
@@ -38,6 +39,7 @@ export type DrawingSideListener = TextChangeListener & DrawingListener;
 /**
  * Spec: 3.1, 3.2.
  * @param turn - the page's queue of events
+ * @param consent - what asks the user before images load, the same part that the renderer of Markdown has
  * @param libraries - the libraries that run on demand (INV-81); null: the renderers have them
  * @purity non-pure
  */
@@ -50,6 +52,7 @@ export function createDrawingSide(
   view: ViewPort,
   sourceFileRenderer: CodeDrawingPort,
   turn: Pick<EventTurn, "transit" | "take">,
+  { images }: { images: AskToLoadImages },
   libraries: LibraryPort | null = null,
 ): DrawingSide {
   const theme = new ChangeTheme(state, view);
@@ -60,9 +63,9 @@ export function createDrawingSide(
   const ports = { markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, view, sourceFileRenderer, libraries };
   const rendering = new RenderDocument(state, ports, { theme, body, queue, place, diagrams });
   const editing = new EditMarkdownBody(state, markdownRenderer, body, place, rendering);
-  const viewKind = new SwitchViewKind(state, turn, ports, { theme, body, place, rendering });
+  const viewKind = new SwitchViewKind(state, turn, ports, { theme, body, place, rendering, images });
   const redrawing = new RedrawWithLibraries(state, ports, { queue, place, diagrams, rendering, viewKind });
-  return { theme, body, queue, place, diagrams, rendering, editing, viewKind, redrawing, codeView: sourceFileRenderer, images: markdownRenderer };
+  return { theme, body, queue, place, diagrams, rendering, editing, viewKind, redrawing, codeView: sourceFileRenderer, images };
 }
 
 /**

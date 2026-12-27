@@ -12,7 +12,7 @@ import { CONFIG } from "../js/config.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
-import { createDrawingSide } from "../js/drawingSide.ts";
+import { connectedDrawing } from "./helpers/connectedDrawing.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { applyTheme } from "../js/utils.ts";
@@ -38,7 +38,7 @@ function createDrawing(real: { markdownRenderer?: MarkdownRenderer; sourceFileRe
     replaceBlocks: vi.fn().mockReturnValue([]),
     getBlockElement: vi.fn().mockReturnValue(null),
     keepShownBlocks: vi.fn(() => []),
-    resetExternalImageConsent: vi.fn(),
+    images: { endConsent: vi.fn() },
     setImageReloadMark: vi.fn(),
   };
   const mermaidRenderer = { render: vi.fn().mockResolvedValue(undefined), diagramHeights: vi.fn((): number[] => []) };
@@ -67,7 +67,7 @@ function createDrawing(real: { markdownRenderer?: MarkdownRenderer; sourceFileRe
     destroy: vi.fn(),
   };
 
-  const drawing = createDrawingSide(
+  const drawing = connectedDrawing(
     state,
     real.markdownRenderer ?? (markdownRenderer as unknown as MarkdownRenderer),
     mermaidRenderer as unknown as MermaidRenderer,
@@ -130,7 +130,7 @@ describe("the drawing side", () => {
     it("should revoke external image consent", () => {
       const { drawing, markdownRenderer } = createDrawing();
       drawing.viewKind.clear();
-      expect(markdownRenderer.resetExternalImageConsent).toHaveBeenCalledOnce();
+      expect(markdownRenderer.images.endConsent).toHaveBeenCalledOnce();
     });
   });
 
@@ -186,7 +186,7 @@ describe("the drawing side", () => {
   });
 
   describe("external image consent scope (INV-43)", () => {
-    it("should show the placeholder again after resetExternalImageConsent() (UIController calls it for a dropped .md, INV-43)", async () => {
+    it("should show the placeholder again after endConsent() (UIController calls it for a dropped .md, INV-43)", async () => {
       const preview = document.createElement("div");
       const { drawing } = createDrawing({ markdownRenderer: markdownRendererOf(preview, new MarkedParser(new Marked()), { colorizer: null }) });
       const placeholder = () => preview.querySelector(".external-image-placeholder") as HTMLElement | null;
@@ -196,7 +196,7 @@ describe("the drawing side", () => {
       placeholder()?.click();
       await load();
       expect([placeholder(), preview.querySelector("img")?.getAttribute("src")]).toEqual([null, "https://example.com/a.png"]);
-      drawing.images.resetExternalImageConsent();
+      drawing.images.endConsent();
       await load();
       expect(placeholder()).not.toBeNull();
       expect(preview.querySelector("img[src]")).toBeNull();
@@ -206,7 +206,7 @@ describe("the drawing side", () => {
       const { drawing, markdownRenderer } = createDrawing();
       await drawing.viewKind.loadMarkdown("# a", "light");
       await drawing.rendering.reRender("dark");
-      expect(markdownRenderer.resetExternalImageConsent).not.toHaveBeenCalled();
+      expect(markdownRenderer.images.endConsent).not.toHaveBeenCalled();
     });
   });
 

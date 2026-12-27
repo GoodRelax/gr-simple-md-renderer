@@ -184,7 +184,8 @@ export function withEditMethods<T extends object>(drawing: T): T {
     getBody: vi.fn(() => ""),
     getModel: vi.fn(() => null),
     canUndo: vi.fn(() => false),
-    resetExternalImageConsent: vi.fn(),
+    endConsent: vi.fn(),
+    endConsentIfOtherText: vi.fn(),
     requestTheme: vi.fn(),
     ...viewInputsOf(drawing as { isInitialState?: () => boolean; isCodeViewActive?: () => boolean }),
   };

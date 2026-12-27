@@ -9,7 +9,7 @@ import type MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../../js/classes/MermaidRenderer.ts";
 import ScrollMemento from "../../js/classes/ScrollMemento.ts";
-import { createDrawingSide } from "../../js/drawingSide.ts";
+import { connectedDrawing } from "./connectedDrawing.ts";
 import type { DrawingSide } from "../../js/drawingSide.ts";
 import ApplicationState from "../../js/classes/ApplicationState.ts";
 import BlockEditController from "../../js/classes/BlockEditController.ts";
@@ -179,7 +179,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   };
   const state = new ApplicationState();
   const turn = new EventTurn();
-  const drawing = createDrawingSide(
+  const drawing = connectedDrawing(
     state,
     markdownRenderer,
     new MermaidRenderer(preview, mermaidLib),

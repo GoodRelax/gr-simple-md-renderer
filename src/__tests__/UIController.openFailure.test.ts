@@ -206,7 +206,7 @@ const AFTER_THE_STEP: Break[] = [
   ["the state cannot take the text", () => spy(app.state, "setMarkdownText")()],
   ["the theme cannot be shown", () => spy(app.drawing.theme, "requestTheme")()],
   ["the reload mark cannot be set", () => spy(app.markdownRenderer, "setImageReloadMark")()],
-  ["the image consent cannot be reset", () => spy(app.drawing.images, "resetExternalImageConsent")()],
+  ["the image consent cannot be reset", () => spy(app.drawing.images, "endConsent")()],
   ["the unsaved mark cannot be shown", () => spy(app.ui.palette, "setUnsaved")()],
   ["the coloring of the code cannot stop", () => void Object.assign(app.sourceFileRenderer, { stopColoring: fail })],
 ];
@@ -643,7 +643,7 @@ describe("AT-UI-133 a document that opens halfway never belongs to another file 
     ["the edit mode cannot end", () => spy(app.ui.blockEdit._waitEvents, "post")()],
     ["#editor cannot be written", () => spy(app.ui.topEditor, "setText")()],
     ["the theme cannot be shown", () => spy(app.drawing.theme, "requestTheme")()],
-    ["the image consent cannot be reset", () => spy(app.markdownRenderer, "resetExternalImageConsent")()],
+    ["the image consent cannot be reset", () => spy(app.drawing.images, "endConsent")()],
   ] as Break[])("AT-UI-133d should leave no document on the screen at [Clear] when %s", async (_name, breakIt) => {
     await openOldAndType();
     await openWithBreak(() => app.elements.clearBtn.click(), breakIt);

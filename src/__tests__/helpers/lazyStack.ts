@@ -11,7 +11,7 @@ import MermaidRenderer from "../../js/classes/MermaidRenderer.ts";
 import ScrollMemento from "../../js/classes/ScrollMemento.ts";
 import SourceFileRenderer from "../../js/classes/SourceFileRenderer.ts";
 import { CONFIG } from "../../js/config.ts";
-import { createDrawingSide } from "../../js/drawingSide.ts";
+import { connectedDrawing } from "./connectedDrawing.ts";
 import { lazyMath } from "../../js/lazyMath.ts";
 import { LIBRARY_NAMES } from "../../js/libraryNames.ts";
 import { arriveData, fakeBoot } from "./fakeBoot.ts";
@@ -72,7 +72,7 @@ export function stack(libs = {}) {
   const sourceFileRenderer = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>);
   const scrollManager = new ScrollMemento(preview);
   const state = new ApplicationState();
-  const drawing = createDrawingSide(state, markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, viewPortOf(preview), sourceFileRenderer, new EventTurn(), libraries);
+  const drawing = connectedDrawing(state, markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, viewPortOf(preview), sourceFileRenderer, new EventTurn(), libraries);
   libraries.connect(drawing.redrawing);
   libraries.dispatchPage("coreStarted", {});
   return { preview, libraries, drawing, markdownRenderer, mermaidRenderer, plantumlRenderer, sourceFileRenderer, mermaidLib, scrollManager };

@@ -28,6 +28,7 @@ import ScrollMemento from "./classes/ScrollMemento.ts";
 import DompurifyDiagramSanitizer from "./classes/DompurifyDiagramSanitizer.ts";
 import DompurifyDocumentSanitizer from "./classes/DompurifyDocumentSanitizer.ts";
 import ConsentDialog from "./classes/ConsentDialog.ts";
+import AskToLoadImages from "./classes/AskToLoadImages.ts";
 import ExternalImageGate from "./classes/ExternalImageGate.ts";
 import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
 import MarkedParser from "./classes/MarkedParser.ts";
@@ -140,12 +141,13 @@ const math = lazyMath(markedKatex, KATEX_OPTIONS);
 const state = new ApplicationState();
 const scrollManager = new ScrollMemento(elements.preview, document.getElementById("topbar"));
 const consentDialog = new ConsentDialog();
+const images = new AskToLoadImages(consentDialog);
 const markdownRenderer = new MarkdownRenderer(
   elements.preview,
   MarkedParser.create(math, CONFIG.nesting),
   null,
   new DompurifyDocumentSanitizer(),
-  { imageGate: new ExternalImageGate(elements.preview, consentDialog), appPartIds },
+  { imageGate: new ExternalImageGate(elements.preview, images), images, appPartIds },
   math,
 );
 const nearView = NearView.create(scrollManager);
@@ -195,6 +197,7 @@ const drawing = createDrawingSide(
   view,
   sourceFileRenderer,
   turn,
+  { images },
   libraries,
 );
 

@@ -11,7 +11,7 @@ import { resetSpent } from "../js/lazy/mermaidLimits.ts";
 import { LONGEST_LABEL } from "../js/mermaidRepairs.ts";
 import { MERMAID_CONFIG, openMermaid } from "../js/lazy/openMermaid.ts";
 import { DRAWING_OPTIONS, DRAWN, LONG_IDS, LONG_LABELS, LONG_NAMES, ORDINARY, REFUSED, TOO_LONG_LABELS, composeOf, inTurn, lanesOf, many, oneLabel, sketched, vennOf } from "./helpers/limitedDiagrams.ts";
-import { imageGateOf } from "./helpers/consentParts.ts";
+import { imagePartsOf } from "./helpers/consentParts.ts";
 import type NearView from "../js/classes/NearView.ts";
 import type { Drawing, MermaidLibrary } from "../js/libraryPorts.ts";
 import { preparedSource } from "../js/mermaidSource.ts";
@@ -79,7 +79,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     document.body.innerHTML = '<div id="preview"><blockquote class="q"><div class="mermaid"></div></blockquote></div>';
     preview = document.getElementById("preview") as HTMLElement;
     box = preview.querySelector(".mermaid") as HTMLElement;
-    gate = imageGateOf(preview);
+    gate = imagePartsOf(preview).imageGate;
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -158,8 +158,9 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     const placeholder = (drawing.held as NonNullable<Drawing["held"]>)(redraw);
     expect(placeholder.textContent).toBe(CONFIG.messages.externalImage.placeholder("", "a.invalid"));
     preview.append(placeholder);
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-    expect(gate.requestConsent()).toBe(true);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    placeholder.click();
+    expect(confirm).toHaveBeenCalledOnce();
     expect(redraw).toHaveBeenCalledExactlyOnceWith(placeholder);
   });
 

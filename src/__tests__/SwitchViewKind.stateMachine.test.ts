@@ -10,7 +10,7 @@ vi.mock("../js/utils.ts", () => ({
 }));
 
 import EventTurn from "../js/classes/EventTurn.ts";
-import { createDrawingSide } from "../js/drawingSide.ts";
+import { connectedDrawing } from "./helpers/connectedDrawing.ts";
 import type { DrawingSide } from "../js/drawingSide.ts";
 import { viewStateMachine } from "../js/viewKindTransitions.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
@@ -52,7 +52,7 @@ function createDrawing() {
     replaceBlocks: vi.fn().mockReturnValue([]),
     getBlockElement: vi.fn().mockReturnValue(null),
     keepShownBlocks: vi.fn(() => []),
-    resetExternalImageConsent: vi.fn(),
+    images: { endConsent: vi.fn() },
     setImageReloadMark: vi.fn(),
   };
   const scrollManager = {
@@ -71,7 +71,7 @@ function createDrawing() {
     destroy: vi.fn(),
   };
   const turn = new EventTurn();
-  const drawing = createDrawingSide(
+  const drawing = connectedDrawing(
     state,
     markdownRenderer as unknown as MarkdownRenderer,
     { render: vi.fn().mockResolvedValue(undefined) } as unknown as MermaidRenderer,
@@ -136,7 +136,7 @@ function expectActionsRan(
     expect(sourceFileRenderer.destroy).not.toHaveBeenCalled();
   } else {
     expect(drawing.body.getGeneration()).toBe(generationBefore + 1);
-    expect(markdownRenderer.resetExternalImageConsent).toHaveBeenCalledOnce();
+    expect(markdownRenderer.images.endConsent).toHaveBeenCalledOnce();
     expect(markdownRenderer.setImageReloadMark).toHaveBeenCalledWith(null);
     expect(sourceFileRenderer.destroy).toHaveBeenCalledOnce();
     expect(renderAll).not.toHaveBeenCalled();

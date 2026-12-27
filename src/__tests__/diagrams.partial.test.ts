@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import { CONFIG } from "../js/config.ts";
 import { fakeDrawer } from "./helpers/fakeDrawer.ts";
-import { imageGateOf, plantUmlRendererOf } from "./helpers/consentParts.ts";
+import { imagePartsOf, plantUmlRendererOf } from "./helpers/consentParts.ts";
 import type { Mock } from "vitest";
 
 const SERVER = CONFIG.plantuml.serverUrl;
@@ -171,7 +171,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
   });
 
   it("AT-MR-11 should touch only the root in ExternalImageGate.apply(root), and take no argument for the whole preview", () => {
-    const gate = imageGateOf(preview);
+    const gate = imagePartsOf(preview).imageGate;
     preview.innerHTML =
       '<div><img data-external-src="https://a.example/x.png" alt="a"></div>' +
       '<div><img data-external-src="https://b.example/y.png" alt="b"></div>';

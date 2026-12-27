@@ -5,6 +5,7 @@ import { confineElement } from "../documentConfine.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
 import { markHiddenChars, unmarkHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
 import { errorNameForLog, escapeHtml } from "../textTransforms.ts";
+import type AskToLoadImages from "./AskToLoadImages.ts";
 import type ExternalImageGate from "./ExternalImageGate.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type { BlockLinks, MarkdownBlock } from "./MarkdownBlockModel.ts";
@@ -61,6 +62,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   declare _mathCountSeen: number;
   declare sanitizer: DocumentSanitizerPort;
   declare imageGate: ExternalImageGate;
+  declare images: Pick<AskToLoadImages, "noteDocumentShown">;
   declare _htmlCache: Map<string, string>;
   declare _wrapperById: Map<number, HTMLElement>;
   declare _htmlById: Map<number, string>;
@@ -77,7 +79,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   /**
    * @param colorizer - null until highlight.js has run (useLibrary, INV-81)
    * @param sanitizer - for this renderer only, as it gets the renderer's check of each element (marked has no built-in sanitizer)
-   * @param guards - what checks each element of a document: the gate of the images, and the ids of the parts of the app that the page has from its start (INV-140 (4)). Both are always given, because a check that is missing would not be noticed
+   * @param guards - what checks each element of a document: the gate of the images, the consent for them, and the ids of the parts of the app that the page has from its start (INV-140 (4)). All are always given, because a check that is missing would not be noticed
    * @param math - the lazyMath of marked's math extension, when KaTeX runs on demand
    * @purity non-pure
    */
@@ -86,7 +88,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     parser: MarkdownParserPort,
     colorizer: CodeColorizerPort | null,
     sanitizer: DocumentSanitizerPort,
-    { imageGate, appPartIds }: { imageGate: ExternalImageGate; appPartIds: ReadonlySet<string> },
+    { imageGate, images, appPartIds }: { imageGate: ExternalImageGate; images: Pick<AskToLoadImages, "noteDocumentShown">; appPartIds: ReadonlySet<string> },
     math: LazyMath | null = null,
   ) {
     this.preview = preview;
@@ -102,6 +104,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this._mathCountSeen = 0; // Summary: The field shall hold math.pendingCount() at the last forgetMissingLibraries.
     this.sanitizer = sanitizer;
     this.imageGate = imageGate;
+    this.images = images;
     /** @purity non-pure */
     this.sanitizer.checkElements((node: Element) => {
       // Spec: INV-81 (5).
@@ -370,13 +373,6 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   // Section: non-pure
 
   /**
-   * @purity non-pure
-   */
-  resetExternalImageConsent() {
-    this.imageGate.revoke();
-  }
-
-  /**
    * Spec: INV-110 (1)(5).
    * @purity non-pure
    * @param mark - the reload mark of the document, or null
@@ -394,7 +390,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     if (error) console.error("Markdown parse of the whole document failed:", errorNameForLog(error));
     this._hasBomAtBodyStart = markdownText.charCodeAt(0) === 0xfeff;
     this.preview.innerHTML = html;
-    this.imageGate.noteDocumentShown();
+    this.images.noteDocumentShown();
     this._afterInsert(this.preview);
   }
 
@@ -415,7 +411,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       elements.push(this._emptyBlock);
     }
     this.preview.replaceChildren(...elements);
-    this.imageGate.noteDocumentShown(); // Spec: INV-43 (5).
+    this.images.noteDocumentShown(); // Spec: INV-43 (5).
     this._afterInsert(this.preview);
   }
 

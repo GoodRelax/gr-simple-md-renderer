@@ -1,14 +1,33 @@
 // Spec: 5.16.7, INV-02, INV-19.
-// Summary: The module shall hold the ports of the questions before something leaves or enters the page, types only, which ConsentDialog implements and main.ts wires.
+// Summary: The module shall hold the ports of the consent use cases, types only, which the outer layers implement and main.ts wires.
 // Why: Each answer comes at once, not as a promise, so what the user allowed starts inside the press that allowed it.
 
-/** Spec: INV-19. */
+import type { DrawnBlock } from "./renderingPorts.ts";
+
+/**
+ * Spec: INV-19.
+ * Summary: ConsentDialog shall implement the port.
+ */
 export interface ImageConsentPort {
   /** Summary: The method shall return true when the user allows the images from other sites. */
   confirmImageLoading(): boolean;
 }
 
-/** Spec: INV-02. */
+/**
+ * Spec: INV-19.
+ * Summary: ExternalImageGate shall implement the port.
+ */
+export interface ImagePlaceholderPort {
+  /** Summary: The method shall return the placeholders of the images that wait on the page. */
+  placeholders(): DrawnBlock[];
+  /** Summary: The method shall put the images back in the place of these placeholders. */
+  showImages(placeholders: DrawnBlock[]): void;
+}
+
+/**
+ * Spec: INV-02.
+ * Summary: ConsentDialog shall implement the port.
+ */
 export interface DiagramConsentPort {
   /** Summary: The method shall return true when the user allows sending the sources of the diagrams to the PlantUML server. */
   confirmDiagramSending(): boolean;

@@ -380,7 +380,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     app = await setupApp();
     await dropMd(DOC);
     const ta = editBlock("Hello", "Unsaved text.");
-    const reset = vi.spyOn(app.drawing.images, "resetExternalImageConsent");
+    const reset = vi.spyOn(app.drawing.images, "endConsent");
     const model = app.drawing.body.getModel();
     const editorText = app.elements.editor.value;
     confirmSpy.mockReturnValue(false);
@@ -401,7 +401,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     editBlock("Hello", "Unsaved text.");
     const order: string[] = [];
     const commit = vi.spyOn(app.drawing.editing, "commitBlock");
-    vi.spyOn(app.drawing.images, "resetExternalImageConsent").mockImplementation(() => order.push("resetConsent"));
+    vi.spyOn(app.drawing.images, "endConsent").mockImplementation(() => order.push("resetConsent"));
     const load = vi.spyOn(app.drawing.viewKind, "loadMarkdown");
     load.mockImplementation(function (...args) {
       order.push("loadMarkdown");
@@ -429,7 +429,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     app = await setupApp();
     await dropMd(DOC);
     typeInEditor("# changed\n");
-    const reset = vi.spyOn(app.drawing.images, "resetExternalImageConsent");
+    const reset = vi.spyOn(app.drawing.images, "endConsent");
     const load = vi.spyOn(app.drawing.viewKind, "loadMarkdown");
     document.dispatchEvent(dropEvent(new File(["print(1)\n"], "a.py"), null));
     await settle();
@@ -534,7 +534,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     typeInEditor("# changed\n");
     handle.state.content = [BOM + toCrlf("# Disk\n\nNew.\n")];
     handle.state.lastModified = 7000;
-    const reset = vi.spyOn(app.drawing.images, "resetExternalImageConsent");
+    const reset = vi.spyOn(app.drawing.images, "endConsent");
 
     confirmSpy.mockReturnValueOnce(false);
     await app.ui.reloadDocument();
@@ -576,7 +576,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(applyTheme).not.toHaveBeenCalled();
 
     const commit = vi.spyOn(app.drawing.editing, "commitBlock");
-    const reset = vi.spyOn(app.markdownRenderer, "resetExternalImageConsent");
+    const reset = vi.spyOn(app.drawing.images, "endConsent");
     app.elements.clearBtn.click();
     expect(commit).not.toHaveBeenCalled();
     expect(app.blockEditor()).toBeNull();
@@ -837,7 +837,7 @@ describe("AT-UI-41 rebuilding the document (5.14.11, first 7 rows)", () => {
     app = await setupApp();
     await withUndoRecord();
     const before = { session: app.ui.documents.session, location: app.ui.documents.location };
-    const reset = vi.spyOn(app.markdownRenderer, "resetExternalImageConsent");
+    const reset = vi.spyOn(app.drawing.images, "endConsent");
     await act();
     await settle();
     if (session === "new") expect((app.ui.documents.session as DocumentSession).documentId).not.toBe((before.session as DocumentSession).documentId);
@@ -855,7 +855,7 @@ describe("AT-UI-41 rebuilding the document (5.14.11, first 7 rows)", () => {
     ["an empty document", async () => app.ui.opening.openEmptyDocument()],
   ])("should start a new session with no target, keep consent and leave no undo record for %s", async (_name, act) => {
     app = await setupApp();
-    const reset = vi.spyOn(app.markdownRenderer, "resetExternalImageConsent");
+    const reset = vi.spyOn(app.drawing.images, "endConsent");
     await act();
     await settle();
     expect((app.ui.documents.session as DocumentSession).documentId).toBeGreaterThan(0);

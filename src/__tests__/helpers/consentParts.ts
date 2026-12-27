@@ -1,11 +1,19 @@
+import AskToLoadImages from "../../js/classes/AskToLoadImages.ts";
 import ConsentDialog from "../../js/classes/ConsentDialog.ts";
 import ExternalImageGate from "../../js/classes/ExternalImageGate.ts";
 import PlantUMLRenderer from "../../js/classes/PlantUMLRenderer.ts";
+import type MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
 import type { PlantUmlEncoderPort } from "../../js/libraryPorts.ts";
 
-/** Summary: The function shall make the gate of the images with the dialog of the page, as main.ts does. */
-export function imageGateOf(preview: HTMLElement): ExternalImageGate {
-  return new ExternalImageGate(preview, new ConsentDialog());
+/** Summary: The function shall make the gate of the images and the consent for them with the dialog of the page, as main.ts does. */
+export function imagePartsOf(preview: HTMLElement): { imageGate: ExternalImageGate; images: AskToLoadImages } {
+  const images = new AskToLoadImages(new ConsentDialog());
+  return { imageGate: new ExternalImageGate(preview, images), images };
+}
+
+/** Summary: The function shall return the consent that a renderer of markdownRendererOf() tells which document is shown. */
+export function imagesOf(renderer: Pick<MarkdownRenderer, "images">): AskToLoadImages {
+  return renderer.images as AskToLoadImages;
 }
 
 /**

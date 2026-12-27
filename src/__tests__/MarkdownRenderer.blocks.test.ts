@@ -7,6 +7,7 @@ import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { CONFIG } from "../js/config.ts";
 import { loadSampleLf, loadFixtureLf } from "./helpers/samples.ts";
+import { imagesOf } from "./helpers/consentParts.ts";
 import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 import type { Links, Token, TokensList } from "marked";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
@@ -280,8 +281,8 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     expect(renderer._htmlCache.size).toBe(1);
   });
 
-  it("AT-MR-10 should gate external images in a replaced block before consent and put them direct after, never revoking on a replace", () => {
-    const revoke = vi.spyOn(renderer.imageGate, "revoke");
+  it("AT-MR-10 should gate external images in a replaced block before consent and put them direct after, never ending the consent on a replace", () => {
+    const ends = vi.spyOn(imagesOf(renderer), "endConsent");
     const m1 = model("Intro\n\nNo image yet\n");
     renderer.renderBlocks(m1);
     const m2 = m1.withBody("Intro\n\n![r](https://example.com/a.png)\n", lexer, MAX).model;
@@ -296,7 +297,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     const m3 = m2.withBody("Intro\n\n![s](https://example.com/b.png)\n", lexer, MAX).model;
     renderer.replaceBlocks(m2, m3);
     expect((preview.querySelector("img") as HTMLImageElement).getAttribute("src")).toBe("https://example.com/b.png");
-    expect(revoke).not.toHaveBeenCalled();
+    expect(ends).not.toHaveBeenCalled();
   });
 
   it("AT-MR-12 should highlight only the replaced block's code, not mermaid and plantuml", () => {

@@ -317,13 +317,12 @@ export default class TopEditor {
     const isTextOfBody = isTextTaken || !this._isOlderThanBody();
     const before = this.drawing.body.getBody();
     const body = normalizeLineEndings(isTextTaken ? this.text() : before);
-    const isOtherText = isTextTaken && MarkdownTextOps.isMostlyReplaced(before, body);
     this.drawing.body.takeDocument(this.drawing.body.prepareDocument(body, this.drawing.body.getDocumentId()));
     if (isTextOfBody) this._textRevision = this.drawing.body.getBodyRevision();
     this._isInputUnheard = false;
     let rendering: Promise<void> = Promise.resolve();
     const errors = attemptEach([
-      () => isOtherText && this.drawing.images.resetExternalImageConsent(), // Spec: INV-43 (6).
+      () => isTextTaken && this.drawing.images.endConsentIfOtherText(before, body), // Spec: INV-43 (6).
       () => this.state.setMarkdownText(body),
       () => this._events.post("textRendered"),
       /** @purity non-pure */

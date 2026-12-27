@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, relative, resolve } from "node:path";
 import EventTurn from "../js/classes/EventTurn.ts";
-import { createDrawingSide } from "../js/drawingSide.ts";
+import { connectedDrawing } from "./helpers/connectedDrawing.ts";
 import type { DrawingSide } from "../js/drawingSide.ts";
 import { themeStateMachine } from "../js/classes/ChangeTheme.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
@@ -33,7 +33,7 @@ const shownTheme = (): Theme => (document.body.classList.contains("dark") ? "dar
 
 beforeEach(() => {
   state = new ApplicationState();
-  drawing = createDrawingSide(
+  drawing = connectedDrawing(
     state,
     {} as MarkdownRenderer,
     {} as MermaidRenderer,

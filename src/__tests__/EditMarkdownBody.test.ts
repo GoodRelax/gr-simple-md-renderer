@@ -11,7 +11,8 @@ vi.mock("../js/utils.ts", async () => {
 });
 
 import EventTurn from "../js/classes/EventTurn.ts";
-import { createDrawingSide, listenToDrawingSide } from "../js/drawingSide.ts";
+import { listenToDrawingSide } from "../js/drawingSide.ts";
+import { connectedDrawing } from "./helpers/connectedDrawing.ts";
 import type { DrawingSide, DrawingSideListener } from "../js/drawingSide.ts";
 import BlockCaretMap from "../js/classes/BlockCaretMap.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
@@ -60,7 +61,6 @@ function setup() {
     getBlockElement: vi.fn((id) => elements.get(id) ?? null),
     keepShownBlocks: vi.fn(() => []),
     stillShown: vi.fn((blocks: object[]) => blocks),
-    resetExternalImageConsent: vi.fn(),
     setImageReloadMark: vi.fn(),
   };
   const mermaidRenderer = {
@@ -98,7 +98,7 @@ function setup() {
     destroy: vi.fn(),
   };
   const state = new ApplicationState();
-  const drawing = createDrawingSide(
+  const drawing = connectedDrawing(
     state,
     markdownRenderer as unknown as MarkdownRenderer,
     mermaidRenderer as unknown as MermaidRenderer,

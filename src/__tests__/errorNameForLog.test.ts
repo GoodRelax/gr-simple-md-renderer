@@ -10,7 +10,7 @@ import MarkedParser from "../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import type PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
-import { createDrawingSide } from "../js/drawingSide.ts";
+import { connectedDrawing } from "./helpers/connectedDrawing.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import { listFiles } from "./helpers/listFiles.ts";
 import { isAstNode, parseRuntimeAst } from "./helpers/runtimeAst.ts";
@@ -151,9 +151,9 @@ describe("AT-ELN a console line of an error names its step and the item it was a
   });
 
   it("AT-ELN-15 CON-03 should name the step and the render generation it began in when a render step or a near draw fails", async () => {
-    const drawing = createDrawingSide(
+    const drawing = connectedDrawing(
       new ApplicationState(),
-      { setImageReloadMark: vi.fn(), lex: () => [], resetExternalImageConsent: vi.fn() } as unknown as MarkdownRenderer,
+      { setImageReloadMark: vi.fn(), lex: () => [] } as unknown as MarkdownRenderer,
       { drawNearest: fail } as unknown as MermaidRenderer,
       { runWaiting: fail, turnHeldToRender: fail } as unknown as PlantUMLRenderer,
       { readScrollTop: fail, captureReadingAnchor: () => null, watchUserMoves: () => ({ place: () => null, stop: vi.fn() }) } as unknown as ScrollMemento,

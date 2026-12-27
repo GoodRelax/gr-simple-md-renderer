@@ -8,6 +8,7 @@ import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import { CONFIG } from "../js/config.ts";
 import { srcsetCandidates } from "../js/srcset.ts";
+import { imagesOf } from "./helpers/consentParts.ts";
 import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 
 const PNG_DATA =
@@ -214,12 +215,12 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect(liveImages().length).toBe(2);
     });
 
-    it("should ask again after resetExternalImageConsent()", async () => {
+    it("should ask again after endConsent()", async () => {
       const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
       await renderer.render("![a](https://example.com/a.png)");
       (placeholders()[0] as HTMLElement).click();
 
-      renderer.resetExternalImageConsent();
+      imagesOf(renderer).endConsent();
       await renderer.render("![a](https://example.com/a.png)");
       expect(liveImages().length).toBe(0);
       expect(placeholders().length).toBe(1);
@@ -332,7 +333,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
 
     it("(a) should show the image of the old document, and hold back the image of the next one", async () => {
       await renderer.render(A);
-      renderer.resetExternalImageConsent();
+      imagesOf(renderer).endConsent();
       consent();
       expect([...liveImages()].map((image) => image.src)).toEqual(["https://a.example/a.png"]);
       expect(renderer.imageGate.addressOf("https://a.example/c.png")).toBe("https://a.example/c.png");

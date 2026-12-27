@@ -11,7 +11,7 @@ import MarkedParser from "../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
-import { createDrawingSide } from "../js/drawingSide.ts";
+import { connectedDrawing } from "./helpers/connectedDrawing.ts";
 import ApplicationState from "../js/classes/ApplicationState.ts";
 import DocumentIndex from "../js/classes/DocumentIndex.ts";
 import { fakeDrawer } from "./helpers/fakeDrawer.ts";
@@ -32,7 +32,7 @@ function realStack() {
   marked.use(mathExtension());
   const mermaidLib = fakeDrawer();
   const markdownRenderer = markdownRendererOf(preview, new MarkedParser(marked));
-  const drawing = createDrawingSide(
+  const drawing = connectedDrawing(
     new ApplicationState(),
     markdownRenderer,
     new MermaidRenderer(preview, mermaidLib),

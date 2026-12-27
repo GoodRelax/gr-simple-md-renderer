@@ -405,7 +405,7 @@ describe("AT-UI-149 the save rows of 5.14.11", () => {
     pointer(document.body, "pointerdown");
     expect(app.drawing.body.canUndo()).toBe(true);
     const before = { session: app.ui.documents.session, location: app.ui.documents.location };
-    const reset = vi.spyOn(app.markdownRenderer, "resetExternalImageConsent");
+    const reset = vi.spyOn(app.drawing.images, "endConsent");
     await app.ui[method as "requestSave" | "requestSaveAs"]();
     if (sessionRow === "same") expect(app.ui.documents.session).toBe(before.session);
     else {

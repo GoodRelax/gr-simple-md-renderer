@@ -2,7 +2,8 @@ import { CONFIG } from "../config.ts";
 import { markSrcsetForReload, markUrlForReload } from "../imageReloadMark.ts";
 import { isLocalUrl, srcsetUrls, approximateSrcsetUrls } from "../attributeFetches.ts";
 import { PENDING_SRC, PENDING_SRCSET } from "../attributeRemoval.ts";
-import type { ImageConsentPort } from "../consentPorts.ts";
+import type { ImagePlaceholderPort } from "../consentPorts.ts";
+import type AskToLoadImages from "./AskToLoadImages.ts";
 
 const PLACEHOLDER_CLASS = "external-image-placeholder";
 
@@ -21,25 +22,19 @@ function hostOf(url: string): string {
 // Section: non-pure
 
 /**
- * Spec: CON-12, INV-19, INV-04.
- * Summary: The class shall hold back images from other sites until the user gives consent (ImageConsentPort), which it keeps in memory only, for the document that is on screen when the user gives it, and revokes on Clear or when a new file is dropped: apply() puts in the placeholders or loads the images.
+ * Spec: CON-12, INV-19.
+ * Summary: The class shall put placeholders in the place of the images from other sites until AskToLoadImages allows them, and then the images.
  */
-export default class ExternalImageGate {
+export default class ExternalImageGate implements ImagePlaceholderPort {
   declare preview: HTMLElement;
-  declare _currentDocument: number;
-  declare _shownDocument: number;
-  declare _grantedDocument: number | null;
   declare _reloadMark: string | null;
-  declare _question: ImageConsentPort;
+  declare _images: Pick<AskToLoadImages, "isAllowed" | "ask">;
   declare _held: WeakMap<HTMLElement, (placeholder: HTMLElement) => void>;
 
   /** @purity non-pure */
-  constructor(preview: HTMLElement, question: ImageConsentPort) {
+  constructor(preview: HTMLElement, images: Pick<AskToLoadImages, "isAllowed" | "ask">) {
     this.preview = preview;
-    this._question = question;
-    this._currentDocument = 0; // Summary: The field shall hold a number that goes up with each document that needs a consent of its own (INV-43).
-    this._shownDocument = 0; // Summary: The field shall hold the number of the document whose blocks are on screen.
-    this._grantedDocument = null; // Summary: The field shall hold the number of the document that the consent is for, or null for none.
+    this._images = images;
     /** Summary: The field shall hold the reload mark of the shown document (INV-110), or null. */
     this._reloadMark = null;
     this._held = new WeakMap();
@@ -49,14 +44,14 @@ export default class ExternalImageGate {
       if (!this._findPlaceholderOf(e.target)) return;
       // Why: The image may sit inside a link (badges), and the click must not follow it.
       e.preventDefault();
-      this.requestConsent();
+      this._images.ask(this);
     });
     /** @purity non-pure */
     preview.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
       if (!this._findPlaceholderOf(e.target)) return;
       e.preventDefault();
-      this.requestConsent();
+      this._images.ask(this);
     });
   }
 
@@ -69,15 +64,12 @@ export default class ExternalImageGate {
    */
   addressOf(url: string): string | null {
     if (isLocalUrl(url)) return url;
-    return this._isGranted() ? markUrlForReload(url, this._reloadMark, document.baseURI) : null;
+    return this._images.isAllowed() ? markUrlForReload(url, this._reloadMark, document.baseURI) : null;
   }
 
-  /**
-   * Spec: INV-19 (4), INV-43 (5).
-   * @purity semi-pure-mutable
-   */
-  _isGranted(): boolean {
-    return this._grantedDocument === this._shownDocument;
+  /** @purity semi-pure-mutable */
+  placeholders(): HTMLElement[] {
+    return [...this.preview.querySelectorAll<HTMLElement>(`.${PLACEHOLDER_CLASS}`)];
   }
 
   // Section: semi-pure-mutable: internals
@@ -102,7 +94,7 @@ export default class ExternalImageGate {
     const pending = root.querySelectorAll(`img[${PENDING_SRC}], img[${PENDING_SRCSET}]`) as NodeListOf<HTMLImageElement>;
     /** @purity non-pure */
     pending.forEach((img) => {
-      if (this._isGranted()) {
+      if (this._images.isAllowed()) {
         this._restoreImage(img);
       } else {
         img.replaceWith(this._placeholderOfImage(img));
@@ -111,42 +103,12 @@ export default class ExternalImageGate {
   }
 
   /**
-   * Summary: On OK, the method shall keep the consent for later renders of the document on screen and load the pending images.
-   * @returns true if consent was given
+   * Spec: INV-19 (3).
+   * Summary: The method shall put the image of each placeholder back, and leave a placeholder that the document itself wrote.
    * @purity non-pure
    */
-  requestConsent(): boolean {
-    const placeholders = [
-      ...this.preview.querySelectorAll(`.${PLACEHOLDER_CLASS}`),
-    ] as HTMLElement[];
-    if (placeholders.length === 0) return false;
-
-    if (!this._question.confirmImageLoading()) return false;
-
-    this._grantedDocument = this._shownDocument;
-    /** @purity non-pure */
-    placeholders.forEach((placeholder) => this._held.get(placeholder)?.(placeholder));
-    return true;
-  }
-
-  /**
-   * Spec: INV-43 (2)(5).
-   * Summary: The method shall end the consent, and let no consent for the document still on screen count for the next one.
-   * @purity non-pure
-   */
-  revoke() {
-    this._currentDocument++;
-    this._grantedDocument = null;
-  }
-
-  /**
-   * Spec: INV-43 (5).
-   * Summary: The method shall take the current document as the one on screen, from the moment its blocks are there.
-   * Why: The blocks of the document before can stay for seconds after revoke(), and the user can still click them.
-   * @purity non-pure
-   */
-  noteDocumentShown() {
-    this._shownDocument = this._currentDocument;
+  showImages(placeholders: HTMLElement[]) {
+    for (const placeholder of placeholders) this._held.get(placeholder)?.(placeholder);
   }
 
   /**

@@ -4,6 +4,7 @@ import { CODE, MARKDOWN, UNRENDERED, viewStateMachine } from "../viewKindTransit
 import type { Transition } from "../stateTable.ts";
 import type { ViewInputAction, ViewInputName } from "../viewKindTransitions.ts";
 import type ApplicationState from "./ApplicationState.ts";
+import type AskToLoadImages from "./AskToLoadImages.ts";
 import type ChangeTheme from "./ChangeTheme.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { Press } from "./EventTurn.ts";
@@ -17,13 +18,13 @@ type ViewInput = { text?: string; theme?: Theme; isReload?: boolean; file?: File
 
 /** Summary: The type shall hold the outer parts that a change of the view uses. */
 type ViewKindPorts = {
-  markdownRenderer: Pick<MarkdownDrawingPort, "setImageReloadMark" | "resetExternalImageConsent">;
+  markdownRenderer: Pick<MarkdownDrawingPort, "setImageReloadMark">;
   sourceFileRenderer: Pick<CodeDrawingPort, "render" | "reload" | "missingLibraries" | "forgetMissingLibraries" | "destroy">;
   libraries: Pick<LibraryPort, "dispatch"> | null;
 };
 
 /** Summary: The type shall hold the parts of the drawing side that a change of the view uses. */
-type ViewKindParts = { theme: ChangeTheme; body: MarkdownBody; place: KeepReadingPlace; rendering: RenderDocument };
+type ViewKindParts = { theme: ChangeTheme; body: MarkdownBody; place: KeepReadingPlace; rendering: RenderDocument; images: Pick<AskToLoadImages, "endConsent"> };
 
 /**
  * Spec: 11-i, 5.11.
@@ -39,6 +40,7 @@ export default class SwitchViewKind {
   declare _body: MarkdownBody;
   declare _place: KeepReadingPlace;
   declare _rendering: RenderDocument;
+  declare _images: ViewKindParts["images"];
   declare _currentViewState: string;
   declare _lastImageReloadMark: number;
 
@@ -56,6 +58,7 @@ export default class SwitchViewKind {
     this._body = parts.body;
     this._place = parts.place;
     this._rendering = parts.rendering;
+    this._images = parts.images;
     this._currentViewState = UNRENDERED; // Spec: 11-i.
     this._lastImageReloadMark = 0; // Spec: INV-110 (2).
   }
@@ -247,7 +250,7 @@ export default class SwitchViewKind {
         /** @purity non-pure */
         return (before as Promise<void> | undefined)?.then(() => this._requestCodeViewLibraries());
       case "resetImageConsent":
-        this.markdownRenderer.resetExternalImageConsent();
+        this._images.endConsent();
         break;
       case "destroyCodeView":
         this.sourceFileRenderer.destroy();
