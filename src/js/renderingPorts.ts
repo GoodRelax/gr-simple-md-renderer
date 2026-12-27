@@ -76,18 +76,6 @@ export interface MermaidDrawingPort {
 }
 
 /**
- * Summary: PlantUMLRenderer shall implement the port.
- * Summary: A root that is left out shall be the whole preview.
- */
-export interface PlantUmlDrawingPort {
-  render(theme: string, root?: DrawnBlock | DrawnBlock[], mode?: PlantUmlMode, keepRender?: KeptForRender | null): Promise<void>;
-  hold(theme: string, root?: DrawnBlock | DrawnBlock[], mode?: PlantUmlMode, keepRender?: KeptForRender | null): void;
-  heldForRender(): KeptForRender;
-  runWaiting(): Promise<boolean>;
-  turnHeldToRender(): void;
-}
-
-/**
  * Spec: 11-g.
  * Summary: PlantUMLRenderer shall implement the port.
  */

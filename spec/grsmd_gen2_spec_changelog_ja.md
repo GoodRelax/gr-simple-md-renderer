@@ -546,3 +546,5 @@
 **改訂:** 2026-12-27 — **`ExternalImageGate` を `DomImagePlaceholder` に改名し、Reload の印を `ImageReloadMarkPort` で渡す (INV-62・INV-110・3.1・3.2・5.16.7、指摘の台帳の RVF-237)。** 同意の決まりが `AskToLoadImages` へ移り、残る仕事は、代替表示を置く事と画像へ戻す事だけになったためである。`MarkdownRenderer` の素通しの `setImageReloadMark` は無くなり、`SwitchViewKind` がポートで渡す。`applyImageGate` は `applyImageConsentIn` にした。画面の動きは変えていない。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-27 — **PlantUML の図を送る決まりを、`AskToSendDiagrams` (Use Case) が持つ (3.1・3.2・11-g の実装の文・5.16.7、指摘の台帳の RVF-237)。** 描画の PlantUML の段と、画面にある文書の世代と、待つ枠に答える順番を、`DrawDiagrams` と `RedrawWithLibraries` から移した。ポート `LibraryHost` の 8 つの動作は、4 つずつ `LibraryHost` と `DiagramSendingPort` に分けた。`RedrawWithLibraries` は、PlantUML にはライブラリを渡す事だけをする (`LibraryTakerPort`)。聞く時・送る時と画面の動きは変えていない。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-27 — **PlantUML を、いつ聞き、いつ送るかの決まりを、`PlantUMLRenderer` (Adapter) から `AskToSendDiagrams` へ移す (3.1・3.2・5.16.1・5.16.7、指摘の台帳の RVF-237)。** 待つ枠と [Render] の枠の一覧も `AskToSendDiagrams` が持つ。`PlantUMLRenderer` に残る仕事は、図の場所に枠・文・画像を置く事と、送る事である。ポート `PlantUmlDrawingPort` は `consentPorts.ts` へ移し、この仕事だけを名指す形にした。聞く時・送る時、画面の文、コンソールの行は変えていない。依存の追加はない (付録A 不変)。

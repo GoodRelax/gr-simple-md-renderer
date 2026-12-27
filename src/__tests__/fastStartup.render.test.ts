@@ -17,7 +17,6 @@ import { KATEX_OPTIONS, lazyMath, MATH_PENDING_CLASS } from "../js/lazyMath.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
-import type PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
@@ -31,7 +30,7 @@ import { fakeBoot } from "./helpers/fakeBoot.ts";
 import { fakeMermaid, settle, stack } from "./helpers/lazyStack.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
 import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
-import { plantUmlRendererOf } from "./helpers/consentParts.ts";
+import { plantUmlPartsOf, plantUmlRendererOf, sentBy } from "./helpers/consentParts.ts";
 import type { RealLibraries } from "./helpers/lazyStack.ts";
 import { shownBy } from "./helpers/codeViewShown.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
@@ -331,8 +330,7 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
   it("AT-FAST-52 should redraw a block with math when KaTeX arrives later, hold its PlantUML and send it once after the one dialog of answering (the libraries are settled) (L2, AQ7)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const { preview, libraries, drawing, plantumlRenderer } = stack();
-    vi.spyOn(plantumlRenderer, "waitForImageLoad").mockResolvedValue(true);
-    const createImage = vi.spyOn(plantumlRenderer, "createImage");
+    const sent = sentBy(plantumlRenderer);
     drawing.rendering.state.setMarkdownText("- $x$\n\n  ```plantuml\n  @startuml\n  A -> B\n  @enduml\n  ```\n");
     await drawing.rendering.renderAll();
     expect(preview.querySelectorAll(".plantuml-loading")).toHaveLength(1);
@@ -341,12 +339,12 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
     expect(preview.querySelector(".katex")).not.toBeNull();
     expect(preview.querySelectorAll(".plantuml-loading")).toHaveLength(1); // Why: The diagram is held again, not sent.
     expect(confirm).not.toHaveBeenCalled();
-    expect(createImage).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
     for (const name of ["mermaid", "hljs", "plantuml"]) libraries.arrive(name);
     await settle();
     expect(libraries.isSettled()).toBe(true);
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(createImage).toHaveBeenCalledTimes(1);
+    expect(sent).toHaveLength(1);
     expect(preview.querySelector("img.plantuml-diagram")).not.toBeNull();
     expect(preview.querySelector(".plantuml-pending, .plantuml-loading")).toBeNull();
   });
@@ -354,13 +352,7 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
   it("AT-FAST-56 should never send a PlantUML diagram a commit added when KaTeX arrives later, leaving it [Render] (N1, AQ7, INV-23, INV-02)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const { preview, libraries, drawing, plantumlRenderer } = stack();
-    vi.spyOn(plantumlRenderer, "waitForImageLoad").mockResolvedValue(true);
-    const sent: string[] = [];
-    const createImage = plantumlRenderer.createImage.bind(plantumlRenderer);
-    vi.spyOn(plantumlRenderer, "createImage").mockImplementation((code) => {
-      sent.push(code);
-      return createImage(code);
-    });
+    const sent = sentBy(plantumlRenderer);
     drawing.rendering.state.setMarkdownText("```plantuml\n@startuml\nA -> B\n@enduml\n```\n\n- $x$\n");
     await drawing.rendering.renderAll();
     const list = (drawing.body.getModel() as MarkdownBlockModel).getBlocks()[1];
@@ -381,7 +373,7 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
   it("AT-FAST-57 should show 'not sent' for the held diagram and send nothing on Cancel in the dialog of answering (the libraries are settled) (N1, AQ7, INV-03)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const { preview, libraries, drawing, plantumlRenderer } = stack();
-    const createImage = vi.spyOn(plantumlRenderer, "createImage");
+    const sent = sentBy(plantumlRenderer);
     drawing.rendering.state.setMarkdownText("- $x$\n\n  ```plantuml\n  @startuml\n  A -> B\n  @enduml\n  ```\n");
     await drawing.rendering.renderAll();
     libraries.arrive("katex");
@@ -390,7 +382,7 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
     await settle();
     expect(preview.querySelector(".katex")).not.toBeNull();
     expect(preview.textContent).toContain(CONFIG.messages.plantuml.canceled);
-    expect(createImage).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
     expect(confirm).toHaveBeenCalledTimes(1);
   });
 
@@ -412,23 +404,24 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
 });
 
 describe("renderers that wait for their library (INV-81 (3))", () => {
-  it("AT-FAST-25 should show a Loading box with no dialog and nothing sent for PlantUML before the libraries are settled (loading), and ask once and draw it on runWaiting (M2, AQ7)", async () => {
+  it("AT-FAST-25 should show a Loading box with no dialog and nothing sent for PlantUML before the libraries are settled (loading), and ask once and draw it on runWaitingPlantUml (M2, AQ7)", async () => {
     const preview = document.createElement("div");
     document.body.replaceChildren(preview);
     preview.innerHTML = '<pre><code class="language-plantuml">@startuml\nA -> B\n@enduml</code></pre>';
-    const r = plantUmlRendererOf(preview, null);
+    const { renderer, sending } = plantUmlPartsOf(preview, null);
     const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
-    vi.spyOn(r, "waitForImageLoad").mockResolvedValue(true);
-    r.hold("light", preview, "consent");
+    sentBy(renderer);
+    sending.holdPlantUml({ theme: "light", root: preview, mode: "consent" });
     expect((preview.querySelector(".plantuml-loading") as Element).textContent).toBe("Loading diagram...");
     expect(preview.querySelector("img")).toBeNull();
     expect(ask).not.toHaveBeenCalled();
-    r.useLibrary("plantuml", { encode: () => "ENC" });
-    await expect(r.runWaiting()).resolves.toBe(true);
+    renderer.useLibrary("plantuml", { encode: () => "ENC" });
+    sending.runWaitingPlantUml();
     expect(ask).toHaveBeenCalledTimes(1);
     expect(preview.querySelector(".plantuml-loading")).toBeNull();
     expect((preview.querySelector("img") as HTMLImageElement).src).toBe(`${CONFIG.plantuml.serverUrl}ENC`);
-    await expect(r.runWaiting()).resolves.toBe(false);
+    sending.runWaitingPlantUml();
+    await settle();
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
@@ -448,28 +441,31 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
   it("AT-FAST-48 should start the dialog and the image request inside the click of PlantUML [Render] with the encoder (L6, AQ7)", () => {
     const preview = document.createElement("div");
     document.body.replaceChildren(preview);
-    const r = plantUmlRendererOf(preview, { encode: () => "ENC" });
+    preview.innerHTML = '<pre><code class="language-plantuml">@startuml\nA -> B\n@enduml</code></pre>';
+    const { renderer, sending } = plantUmlPartsOf(preview, { encode: () => "ENC" });
     const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
-    vi.spyOn(r, "waitForImageLoad").mockResolvedValue(true);
-    const box = r.createPendingElement("@startuml\nA -> B\n@enduml", "light");
-    preview.append(box);
-    (box.querySelector("button") as HTMLButtonElement).click();
+    sentBy(renderer);
+    void sending.runPlantUmlStep({ theme: "light", mode: "placeholder" });
+    expect(ask).not.toHaveBeenCalled();
+    (preview.querySelector("button") as HTMLButtonElement).click();
     expect(ask).toHaveBeenCalledTimes(1);
     expect((preview.querySelector("img") as HTMLImageElement).src).toBe(`${CONFIG.plantuml.serverUrl}ENC`);
   });
 
-  it("AT-FAST-26 should show the encoding error with no dialog on [Render] and runWaiting for PlantUML without the encoder (it could not run) (AQ7)", async () => {
+  it("AT-FAST-26 should show the encoding error with no dialog on [Render] and runWaitingPlantUml for PlantUML without the encoder (it could not run) (AQ7)", async () => {
     const preview = document.createElement("div");
     document.body.replaceChildren(preview);
-    const r = plantUmlRendererOf(preview, null);
+    preview.innerHTML = '<pre><code class="language-plantuml">@startuml\nA -> B\n@enduml</code></pre>';
+    const { renderer, sending } = plantUmlPartsOf(preview, { encode: () => "ENC" });
     const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
-    const box = r.createPendingElement("@startuml\nA -> B\n@enduml", "light");
-    preview.append(box);
-    await expect(r.renderPending(box)).resolves.toBe(false);
+    void sending.runPlantUmlStep({ theme: "light", mode: "placeholder" });
+    renderer.encoder = null;
+    (preview.querySelector("button") as HTMLButtonElement).click();
     expect(preview.textContent).toContain(CONFIG.messages.plantuml.encodingFailed);
     preview.innerHTML = '<pre><code class="language-plantuml">@startuml\nC -> D\n@enduml</code></pre>';
-    r.hold("light");
-    await r.runWaiting();
+    sending.holdPlantUml({ theme: "light", mode: "consent" });
+    sending.runWaitingPlantUml();
+    await settle();
     expect(preview.querySelectorAll(".plantuml-error")).toHaveLength(1);
     expect(preview.textContent).toBe(CONFIG.messages.plantuml.encodingFailed);
     expect(ask).not.toHaveBeenCalled();
@@ -614,21 +610,11 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
   const allArrive = (libraries: RealLibraries) => {
     for (const name of LIBRARY_NAMES) if (libraries.libraryState(name) === "notArrived") libraries.arrive(name);
   };
-  const sentCodes = (plantumlRenderer: PlantUMLRenderer) => {
-    const sent: string[] = [];
-    const createImage = plantumlRenderer.createImage.bind(plantumlRenderer);
-    vi.spyOn(plantumlRenderer, "createImage").mockImplementation((code) => {
-      sent.push(code);
-      return createImage(code);
-    });
-    vi.spyOn(plantumlRenderer, "waitForImageLoad").mockResolvedValue(true);
-    return sent;
-  };
 
   it("AT-LSM-12 (INV-02, INV-23) should show no dialog and send nothing before the libraries are settled, and in answering show one dialog in the render queue, send the full render's diagrams, keep a commit's diagram [Render] and keep the reading place", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const { preview, libraries, drawing, plantumlRenderer, scrollManager } = stack();
-    const sent = sentCodes(plantumlRenderer);
+    const sent = sentBy(plantumlRenderer);
     drawing.rendering.state.setMarkdownText(`# T\n\n${PUML("FULL1")}\n${PUML("FULL2")}\nText.\n`);
     await drawing.rendering.renderAll();
     const text = (drawing.body.getModel() as MarkdownBlockModel).getBlocks()[3];
@@ -641,7 +627,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     const place = { blockId: 1, offset: 3 };
     vi.spyOn(scrollManager, "captureReadingAnchor").mockReturnValue(place as unknown as ReadingPlace);
     allArrive(libraries);
-    expect(confirm).not.toHaveBeenCalled(); // Why: In answering, runWaiting waits for its turn in the queue.
+    expect(confirm).not.toHaveBeenCalled(); // Why: In answering, runWaitingPlantUml waits for its turn in the queue.
     await settle();
     expect(libraries.isSettled()).toBe(true);
     expect(confirm).toHaveBeenCalledTimes(1);
@@ -659,7 +645,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
   it("AT-LSM-13 (INV-03) should show 'not sent' for the held diagrams, send nothing and keep a commit's diagram [Render] on Cancel in answering (the libraries are settled)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const { preview, libraries, drawing, plantumlRenderer } = stack();
-    const sent = sentCodes(plantumlRenderer);
+    const sent = sentBy(plantumlRenderer);
     drawing.rendering.state.setMarkdownText(`${PUML("FULL")}\nText.\n`);
     await drawing.rendering.renderAll();
     drawing.editing.commitBlock((drawing.body.getModel() as MarkdownBlockModel).getBlocks()[1].id, PUML("COMMIT"));
@@ -676,7 +662,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     vi.spyOn(console, "error").mockImplementation(() => {});
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const { preview, libraries, drawing, plantumlRenderer } = stack({ plantuml: new Error("blocked") });
-    const sent = sentCodes(plantumlRenderer);
+    const sent = sentBy(plantumlRenderer);
     drawing.rendering.state.setMarkdownText(`${PUML("FULL")}\nText.\n`);
     await drawing.rendering.renderAll();
     drawing.editing.commitBlock((drawing.body.getModel() as MarkdownBlockModel).getBlocks()[1].id, PUML("COMMIT"));
@@ -722,7 +708,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
   it("AT-LSM-25 (INV-81 (3), INV-02) should go from answering to settled with no held box (a document without PlantUML), and ask once and send on a later full render (review N4)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const { preview, libraries, drawing, plantumlRenderer } = stack();
-    const sent = sentCodes(plantumlRenderer);
+    const sent = sentBy(plantumlRenderer);
     drawing.rendering.state.setMarkdownText("# Title\n\nNo diagram.\n");
     await drawing.rendering.renderAll();
     allArrive(libraries);
@@ -736,10 +722,10 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     expect(sent.map((c) => (c.match(/(\w+) -> B/) as RegExpMatchArray)[1])).toEqual(["LATER"]);
   });
 
-  it("AT-LSM-18 (INV-02, INV-81 (3)) should run KaTeX's queued redraw in answering, before runWaiting, when KaTeX is the last library, and still give the full render one dialog for all its diagrams (G6)", async () => {
+  it("AT-LSM-18 (INV-02, INV-81 (3)) should run KaTeX's queued redraw in answering, before runWaitingPlantUml, when KaTeX is the last library, and still give the full render one dialog for all its diagrams (G6)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const { preview, libraries, drawing, plantumlRenderer } = stack();
-    const sent = sentCodes(plantumlRenderer);
+    const sent = sentBy(plantumlRenderer);
     drawing.rendering.state.setMarkdownText(`- $x$\n\n  \`\`\`plantuml\n  @startuml\n  MATH -> B\n  @enduml\n  \`\`\`\n\n${PUML("OTHER")}`);
     await drawing.rendering.renderAll();
     expect(preview.querySelectorAll(".plantuml-loading")).toHaveLength(2);
@@ -747,7 +733,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     await settle();
     expect(libraries.isSettled()).toBe(false);
     expect(confirm).not.toHaveBeenCalled();
-    libraries.arrive("katex"); // Why: Ready, the redraw is queued and then answering queues runWaiting.
+    libraries.arrive("katex"); // Why: Ready, the redraw is queued and then answering queues runWaitingPlantUml.
     await settle();
     expect(libraries.isSettled()).toBe(true);
     expect(preview.querySelector(".katex")).not.toBeNull();
@@ -759,7 +745,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
   it("AT-LSM-19 (INV-03) should show one dialog, both diagrams 'not sent' and send nothing on Cancel in the same case (G6)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const { preview, libraries, drawing, plantumlRenderer } = stack();
-    const sent = sentCodes(plantumlRenderer);
+    const sent = sentBy(plantumlRenderer);
     drawing.rendering.state.setMarkdownText(`- $x$\n\n  \`\`\`plantuml\n  @startuml\n  MATH -> B\n  @enduml\n  \`\`\`\n\n${PUML("OTHER")}`);
     await drawing.rendering.renderAll();
     for (const name of ["mermaid", "hljs", "plantuml"]) libraries.arrive(name);
@@ -789,7 +775,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     const parts = stack({ mermaid });
     libraries = parts.libraries;
     const { preview, drawing, plantumlRenderer } = parts;
-    const sent = sentCodes(plantumlRenderer);
+    const sent = sentBy(plantumlRenderer);
     libraries.arrive("mermaid");
     libraries.arrive("hljs");
     await settle();
@@ -807,7 +793,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
   it("AT-LSM-24 (INV-23, INV-81 (3)) should turn the held diagram of a block open in the editor into [Render] when the editor closes, show one dialog for the others and send nothing of it (review M2)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const { preview, libraries, drawing, plantumlRenderer, markdownRenderer } = stack();
-    const sent = sentCodes(plantumlRenderer);
+    const sent = sentBy(plantumlRenderer);
     drawing.rendering.state.setMarkdownText(`${PUML("OPEN")}\n${PUML("OTHER")}`);
     await drawing.rendering.renderAll();
     expect(preview.querySelectorAll(".plantuml-loading")).toHaveLength(2);
@@ -845,7 +831,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     marked.use(math.extension);
     const markdownRenderer = markdownRendererOf(preview, new MarkedParser(marked), { colorizer: null, math });
     const plantumlRenderer = plantUmlRendererOf(preview, libraries.peek("plantuml") as unknown as PlantUmlEncoderPort);
-    const sent = sentCodes(plantumlRenderer);
+    const sent = sentBy(plantumlRenderer);
     const drawing = connectedDrawing(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>), new EventTurn(), libraries);
     libraries.connect(drawing.redrawing, drawing.sending);
     libraries.dispatchPage("coreStarted", {});

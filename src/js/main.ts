@@ -156,7 +156,7 @@ const mermaidRenderer = new MermaidRenderer(elements.preview, null, nearView);
 // Spec: 11-g.
 // Why: The built page hands the encoder over when it runs (handToRenderers), but the dev
 // server provides it before the core, so it is read here too.
-const plantumlRenderer = new PlantUMLRenderer(elements.preview, libraries.peek("plantuml") as PlantUmlEncoderPort | null, consentDialog);
+const plantumlRenderer = new PlantUMLRenderer(elements.preview, libraries.peek("plantuml") as PlantUmlEncoderPort | null);
 
 // Spec: INV-127, INV-128.
 // Why: The search needs no highlight.js, so it works before that library has arrived and starts faster.
@@ -198,7 +198,7 @@ const drawing = createDrawingSide(
   view,
   sourceFileRenderer,
   turn,
-  { images, placeholders },
+  { images, placeholders, question: consentDialog },
   libraries,
 );
 

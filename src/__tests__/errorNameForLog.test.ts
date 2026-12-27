@@ -20,7 +20,7 @@ import type { AstNode } from "./helpers/runtimeAst.ts";
 import { drawingOf } from "./helpers/fakeDrawer.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
 import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
-import { plantUmlRendererOf } from "./helpers/consentParts.ts";
+import { plantUmlPartsOf, sentBy } from "./helpers/consentParts.ts";
 import type ScrollMemento from "../js/classes/ScrollMemento.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 
@@ -125,14 +125,14 @@ describe("AT-ELN a console line of an error names its step and the item it was a
     const html = '<div data-block-id="6"><pre><code class="language-plantuml">secret one</code></pre><pre><code class="language-puml">secret two</code></pre></div>';
     const encoder = { encode: (text: string) => (text === "secret two" ? fail() : "x") as unknown as string };
     vi.stubGlobal("confirm", () => true);
-    const encoding = plantUmlRendererOf(previewOf(html), encoder);
-    vi.spyOn(encoding, "waitForImageLoad").mockResolvedValue(true);
-    expect(await linesOf(() => encoding.render("light"))).toEqual([["PlantUML encoding of diagram 2 in block 6 failed:", "RangeError"]]);
+    const encoding = plantUmlPartsOf(previewOf(html), encoder);
+    sentBy(encoding.renderer);
+    expect(await linesOf(() => encoding.sending.runPlantUmlStep({ theme: "light", mode: "consent" }))).toEqual([["PlantUML encoding of diagram 2 in block 6 failed:", "RangeError"]]);
     vi.unstubAllGlobals();
-    const placing = plantUmlRendererOf(previewOf(html), encoder);
-    const createPendingElement = placing.createPendingElement.bind(placing);
-    vi.spyOn(placing, "createPendingElement").mockImplementation((code, theme) => (code === "secret two" ? fail() : createPendingElement(code, theme)) as HTMLDivElement);
-    expect(await linesOf(() => placing.render("light", undefined, "placeholder"))).toEqual([["PlantUML placeholder step failed at diagram 2 in block 6:", "RangeError"]]);
+    const placing = plantUmlPartsOf(previewOf(html), encoder);
+    const showRenderBox = placing.renderer.showRenderBox.bind(placing.renderer);
+    vi.spyOn(placing.renderer, "showRenderBox").mockImplementation((place, press) => (place.textContent === "secret two" ? fail() : showRenderBox(place, press)) as HTMLElement);
+    expect(await linesOf(() => placing.sending.runPlantUmlStep({ theme: "light", mode: "placeholder" }))).toEqual([["PlantUML placeholder step failed at diagram 2 in block 6:", "RangeError"]]);
   });
 
   it("AT-ELN-14 CON-03 should name the block, the document or the code block in the line for a failed parse of a block, of a table cell and of the document, and a failed coloring of a code block", async () => {
@@ -155,7 +155,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
       new ApplicationState(),
       { lex: () => [] } as unknown as MarkdownRenderer,
       { drawNearest: fail } as unknown as MermaidRenderer,
-      { runWaiting: fail, turnHeldToRender: fail } as unknown as PlantUMLRenderer,
+      { boxesOf: fail } as unknown as PlantUMLRenderer,
       { readScrollTop: fail, captureReadingAnchor: () => null, watchUserMoves: () => ({ place: () => null, stop: vi.fn() }) } as unknown as ScrollMemento,
       viewPortOf(document.createElement("div")),
       {} as SourceFileRenderer,
@@ -189,7 +189,8 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/MarkdownRenderer.ts": ["id", "blockId", "place"],
   "classes/MermaidRenderer.ts": ["place"],
   "classes/PaperLayout.ts": ["part"],
-  "classes/PlantUMLRenderer.ts": ["mode", "place"],
+  "classes/AskToSendDiagrams.ts": ["mode", "place"],
+  "classes/PlantUMLRenderer.ts": ["where"],
   "classes/RenderQueue.ts": ["step", "generation"],
   "classes/DrawDiagrams.ts": ["generation"],
   "classes/RenderDocument.ts": ["generation", "id"],

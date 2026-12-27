@@ -21,12 +21,12 @@ import { CONFIG } from "../js/config.ts";
 import { waitForDOMStability } from "../js/utils.ts";
 import { makeLexer } from "./helpers/samples.ts";
 import { deferred } from "./helpers/fakeFs.ts";
+import { fakePlantUmlPage } from "./helpers/fakePlantUmlPage.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
 import type { Mock } from "vitest";
 import type { BlockChange, MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import type MermaidRenderer from "../js/classes/MermaidRenderer.ts";
-import type PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import type ScrollMemento from "../js/classes/ScrollMemento.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 
@@ -67,11 +67,7 @@ function setup() {
       calls.push("mermaid");
     }),
   };
-  const plantumlRenderer = {
-    render: vi.fn(async (_theme, _root, mode) => {
-      calls.push(`plantuml:${mode ?? "consent"}`);
-    }),
-  };
+  const { page: plantUmlPage, drawing: plantumlRenderer } = fakePlantUmlPage([]);
   let anchorSeq = 0;
   const scrollManager: Record<string, Mock> = {
     readScrollTop: vi.fn().mockReturnValue(0),
@@ -101,12 +97,13 @@ function setup() {
     state,
     markdownRenderer as unknown as MarkdownRenderer,
     mermaidRenderer as unknown as MermaidRenderer,
-    plantumlRenderer as unknown as PlantUMLRenderer,
+    { ...plantumlRenderer, useLibrary: vi.fn() },
     scrollManager as unknown as ScrollMemento,
     viewPortOf(document.createElement("div")),
     sourceFileRenderer as unknown as SourceFileRenderer,
     new EventTurn(),
   );
+  const plantUmlStep = vi.spyOn(drawing.sending, "runPlantUmlStep").mockImplementation(async ({ mode }) => void calls.push(`plantuml:${mode}`));
   const listener = { onModelChanged: vi.fn() };
   listenToDrawingSide(drawing, listener as unknown as DrawingSideListener);
   const ids = () => (drawing.body.getModel() as MarkdownBlockModel).getBlocks().map((b) => b.id);
@@ -116,7 +113,8 @@ function setup() {
     state,
     markdownRenderer,
     mermaidRenderer,
-    plantumlRenderer,
+    plantUmlPage,
+    plantUmlStep,
     scrollManager,
     sourceFileRenderer,
     listener,
@@ -515,7 +513,7 @@ describe("EditMarkdownBody (INV-47, INV-48, spec 5.14.3)", () => {
     expect(t.markdownRenderer.renderBlocks).toHaveBeenCalledTimes(1);
     expect(t.markdownRenderer.renderBlocks.mock.calls[0][0].toBody()).toBe("# H\n\nP\n");
     expect(t.mermaidRenderer.render).toHaveBeenCalledWith("dark", undefined, [], expect.any(Function));
-    expect(t.plantumlRenderer.render).toHaveBeenCalledWith("dark", undefined, "consent", null); // Why: With no loader the page counts as settled (11-g).
+    expect(t.plantUmlStep).toHaveBeenCalledWith({ theme: "dark", root: undefined, mode: "consent", keepRender: null }); // Why: With no loader the page counts as settled (11-g).
     expect(t.scrollManager.readScrollTop).toHaveBeenCalled();
     expect(t.scrollManager.restore).toHaveBeenCalled();
     expect(t.drawing.body.canUndo()).toBe(false);
@@ -526,8 +524,8 @@ describe("EditMarkdownBody (INV-47, INV-48, spec 5.14.3)", () => {
     await t.drawing.editing.commitBlock(t.idOf("B"), "B2");
     const replaced = t.markdownRenderer.replaceBlocks.mock.results[0].value;
     expect(t.mermaidRenderer.render).toHaveBeenCalledWith("light", replaced, [], expect.any(Function));
-    expect(t.plantumlRenderer.render).toHaveBeenCalledWith("light", replaced, "placeholder", null);
-    expect(t.plantumlRenderer.render).toHaveBeenCalledTimes(1);
+    expect(t.plantUmlStep).toHaveBeenCalledWith({ theme: "light", root: replaced, mode: "placeholder", keepRender: null });
+    expect(t.plantUmlStep).toHaveBeenCalledTimes(1);
   });
 
   it("AT-ORC-21 should go to the markdown view with an empty body on startEmptyDocument", async () => {
@@ -930,7 +928,8 @@ describe("AT-ORC-39 the waiting PlantUML boxes drawn late keep the view at the u
     t.scrollManager.captureReadingAnchor = vi.fn(() => "read before");
     t.scrollManager.restoreReadingAnchor = vi.fn();
     t.scrollManager.watchUserMoves = vi.fn(() => ({ place: () => moved, stop }));
-    Object.assign(t.plantumlRenderer, { runWaiting: vi.fn(async () => true) });
+    t.plantUmlPage.places = [{ shows: "code", code: "@startuml" }];
+    t.drawing.sending.holdPlantUml({ theme: "light", mode: "placeholder" });
     t.drawing.sending.runWaitingPlantUml();
     await flush();
     expect(t.scrollManager.restoreReadingAnchor.mock.calls).toEqual([[expected]]);
@@ -968,7 +967,7 @@ describe("AT-ORC-40 diagrams that wait until they are near (INV-132)", () => {
     const drawNearest = vi.fn(async () => false);
     Object.assign(t.mermaidRenderer, { drawNearest });
     const image = deferred<undefined>();
-    t.plantumlRenderer.render.mockReturnValueOnce(image.promise);
+    t.plantUmlStep.mockReturnValueOnce(image.promise);
     const rendering = t.drawing.rendering.renderAll();
     await flush();
     t.drawing.diagrams.drawNearDiagrams();
@@ -1057,7 +1056,6 @@ describe("AT-ORC-41 a change of the document and the kept place (INV-132 (3))", 
     const t = await loaded();
     const place = { element: {}, anchor: { offsetTop: 5 } };
     Object.assign(t.scrollManager, { captureReadingAnchor: vi.fn(() => place), restoreReadingAnchor: vi.fn(() => void t.calls.push("back")) });
-    Object.assign(t.plantumlRenderer, { heldForRender: vi.fn(() => null) });
     t.markdownRenderer.replaceBlocks.mockReturnValueOnce([t.elementFor(1)]);
     t.mermaidRenderer.render.mockImplementation((async (...args: unknown[]) => {
       (args[3] as () => void)();

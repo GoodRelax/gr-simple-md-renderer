@@ -42,7 +42,7 @@ function createDrawing(real: { markdownRenderer?: MarkdownRenderer; sourceFileRe
     placeholders: { setReloadMark: vi.fn() },
   };
   const mermaidRenderer = { render: vi.fn().mockResolvedValue(undefined), diagramHeights: vi.fn((): number[] => []) };
-  const plantumlRenderer = { render: vi.fn().mockResolvedValue(undefined) };
+  const plantumlRenderer = { sourcesIn: vi.fn(() => []) };
   const scrollManager: Record<string, Mock> = {
     readScrollTop: vi.fn().mockReturnValue(0),
     restore: vi.fn(),
@@ -237,7 +237,7 @@ describe("the drawing side", () => {
 
       expect(markdownRenderer.renderBlocks).toHaveBeenCalledOnce();
       expect(mermaidRenderer.render).toHaveBeenCalledOnce();
-      expect(plantumlRenderer.render).toHaveBeenCalledOnce();
+      expect(plantumlRenderer.sourcesIn).toHaveBeenCalledOnce();
     });
   });
 
@@ -347,7 +347,7 @@ describe("the drawing side", () => {
       const second = drawing.rendering.renderAll();
       await Promise.all([first, second]);
       expect(markdownRenderer.renderBlocks).toHaveBeenCalledTimes(1);
-      expect(plantumlRenderer.render).toHaveBeenCalledTimes(1);
+      expect(plantumlRenderer.sourcesIn).toHaveBeenCalledTimes(1);
     });
   });
 

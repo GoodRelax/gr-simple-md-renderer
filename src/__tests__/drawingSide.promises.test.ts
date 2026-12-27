@@ -12,6 +12,7 @@ import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { listenToDrawingSide } from "../js/drawingSide.ts";
 import { connectedDrawing } from "./helpers/connectedDrawing.ts";
 import { deferred } from "./helpers/fakeFs.ts";
+import { fakePlantUmlPage } from "./helpers/fakePlantUmlPage.ts";
 import { makeLexer } from "./helpers/samples.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
 import { reloadsBy, rendersBy, shownBy } from "./helpers/codeViewShown.ts";
@@ -73,8 +74,8 @@ function setup() {
     forgetMissingLibraries: vi.fn(),
   };
   const plantuml = {
-    ...fakePart("plantuml", log, { runWaiting: Promise.resolve(true), turnHeldToRender: undefined, useLibrary: undefined, render: drawn }),
-    heldForRender: vi.fn((): unknown => null),
+    ...fakePart("plantuml", log, { useLibrary: undefined }),
+    ...fakePlantUmlPage(["@startuml"], log).drawing,
   };
   const code: Record<string, Mock> = {
     ...fakePart("code", log, { stopColoring: undefined, useLibrary: undefined, destroy: undefined, recolor: undefined }),
@@ -343,8 +344,8 @@ describe("AT-ORC-51 a library that comes later (11-g, INV-23, INV-81)", () => {
 
   it("AT-ORC-51b should draw the math again around the block of an open editor, and leave the diagrams that wait for [Render] waiting", async () => {
     const s = await loaded();
-    const kept = { waiting: 1 };
-    s.plantuml.heldForRender.mockReturnValue(kept);
+    s.drawing.sending.holdPlantUml({ theme: "light", mode: "placeholder" });
+    const kept = new Map([["light", new Set(["@startuml"])]]);
     const open = s.idOf("B");
     s.drawing.rendering.holdBlock(open);
     s.drawing.redrawing.redrawShownWithout("katex", null);
@@ -392,13 +393,17 @@ describe("AT-ORC-52 the PlantUML boxes that wait (11-g, INV-23)", () => {
     const drawing = deferred();
     const answer = deferred<boolean>();
     s.mermaid.render.mockImplementationOnce(() => drawing.promise);
-    s.plantuml.runWaiting.mockImplementationOnce(() => answer.promise);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    s.plantuml.send.mockImplementationOnce(() => answer.promise);
+    s.drawing.sending.holdPlantUml({ theme: "light", mode: "consent" });
+    s.drawing.sending.noteShown(s.drawing.body.getGeneration());
     void s.drawing.editing.commitBlock(s.idOf("A"), "A2");
     s.drawing.sending.runWaitingPlantUml();
     await vi.waitFor(() => expect(s.mermaid.render).toHaveBeenCalledTimes(1));
-    expect(s.plantuml.runWaiting).not.toHaveBeenCalled();
+    expect(s.plantuml.send).not.toHaveBeenCalled();
     drawing.resolve();
     await vi.waitFor(() => expect(s.log.at(-1)).toBe("waitingPlantUmlAnswered"));
+    expect(s.plantuml.send).toHaveBeenCalledTimes(1);
     answer.resolve(false);
     await s.drawing.queue.rendered();
   });
@@ -407,8 +412,9 @@ describe("AT-ORC-52 the PlantUML boxes that wait (11-g, INV-23)", () => {
     const s = await loaded();
     s.drawing.rendering.holdBlock(s.idOf("A"));
     s.drawing.rendering.releaseBlock();
+    s.drawing.sending.holdPlantUml({ theme: "light", mode: "consent" });
     s.drawing.sending.turnHeldPlantUmlToRender();
-    expect(only(s.log, "blockReleased", "plantuml.turnHeldToRender")).toEqual(["blockReleased", "plantuml.turnHeldToRender"]);
+    expect(only(s.log, "blockReleased", "plantuml.showRenderBox")).toEqual(["blockReleased", "plantuml.showRenderBox"]);
   });
 
   it("AT-ORC-52c should draw a block that the drawings left out while its editor was open, also when the document is the one drawn last", async () => {

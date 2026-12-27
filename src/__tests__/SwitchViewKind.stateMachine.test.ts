@@ -75,7 +75,7 @@ function createDrawing() {
     state,
     markdownRenderer as unknown as MarkdownRenderer,
     { render: vi.fn().mockResolvedValue(undefined) } as unknown as MermaidRenderer,
-    { render: vi.fn().mockResolvedValue(undefined) } as unknown as PlantUMLRenderer,
+    { sourcesIn: () => [] } as unknown as PlantUMLRenderer,
     scrollManager as unknown as ScrollMemento,
     viewPortOf(document.createElement("div")),
     sourceFileRenderer as unknown as SourceFileRenderer,
