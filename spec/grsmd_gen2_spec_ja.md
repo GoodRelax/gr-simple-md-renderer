@@ -12198,6 +12198,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | AT-VER | Version | バージョンの規則 (仕様 1.7) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-FAST | Fast startup | 高速起動 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-BGT | Background Task | BackgroundTask とそのステートマシン (11-j) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-TTL | Text To Lose | 未保存か、失う字が在るかの 2 つの問い (UnsavedMark) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-LSM | Library State Machine | 起動とライブラリのステートマシン (11-g) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-OSS | Open Source Software | 同梱 OSS の表記 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-BETA | Beta | ベータ版のビルド | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
