@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import AskToSendDiagrams from "../js/classes/AskToSendDiagrams.ts";
 import { fakePlantUmlPage } from "./helpers/fakePlantUmlPage.ts";
+import { listFiles } from "./helpers/listFiles.ts";
 
 /** Summary: The function shall return the consent for a page that shows these diagrams as code, with a user who gives this answer. */
 function setup(answer: boolean, sources = ["one", "two"], libraries: { dispatchPage: () => Promise<boolean> } | null = null) {
@@ -128,5 +132,11 @@ describe("AT-DG-10 AskToSendDiagrams without a page (INV-02, INV-03, INV-23)", (
       expect(await sending.refetchDiagram({ shows: "sent", code: "forged" }, "svg")).toBeNull();
       expect([drawing.refetchDiagram.mock.calls.length, questions() - asked]).toEqual([1, 0]);
     }
+  });
+
+  it("(j) should be the only part that has a diagram sent or fetched again, and main.ts shall hand its method to the copy (INV-02 (3)-(5))", () => {
+    const files = listFiles(resolve(dirname(fileURLToPath(import.meta.url)), "../js"), /\.ts$/);
+    const callers = files.flatMap((file) => [...readFileSync(file, "utf8").matchAll(/([\w)\]]+)!?\??\.(send|refetchDiagram)\(/g)].map(([, part, method]) => `${basename(file)} ${part}.${method}`));
+    expect(callers.sort()).toEqual(["AskToSendDiagrams.ts _drawing.refetchDiagram", "AskToSendDiagrams.ts _drawing.send", "main.ts sending.refetchDiagram"]);
   });
 });

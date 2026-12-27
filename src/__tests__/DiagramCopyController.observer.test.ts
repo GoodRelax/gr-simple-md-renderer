@@ -137,15 +137,13 @@ describe("AT-DCC-02 INV-02, FS-09 (owner ruling AQ7, review L9): Copy SVG / PNG 
       fetched.push(url);
       return { text: async () => "<svg></svg>", blob: async () => new Blob(["png"], { type: "image/png" }) };
     }));
-    const written: string[] = [];
+    const written: Record<string, Blob>[] = [];
     vi.stubGlobal("ClipboardItem", class {
-      declare types: string[];
-
       constructor(items: Record<string, Blob>) {
-        this.types = Object.keys(items);
+        return items;
       }
     });
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write: vi.fn(async ([item]) => written.push(item.types[0])) } });
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write: vi.fn(async ([item]) => written.push(item)) } });
     preview.innerHTML = '<pre><code class="language-plantuml">@startuml</code></pre>';
     void sending.runPlantUmlStep({ theme: "light", mode: "consent" });
     expect(confirm).toHaveBeenCalledTimes(1);
@@ -165,7 +163,7 @@ describe("AT-DCC-02 INV-02, FS-09 (owner ruling AQ7, review L9): Copy SVG / PNG 
     expect(src).toBe(`${CONFIG.plantuml.serverUrl}ENCODED`);
     expect(fetched).toEqual([src, src.replace("/plantuml/svg/", "/plantuml/png/")]);
     expect(fetched[1]).toContain("/plantuml/png/ENCODED");
-    expect(written).toEqual(["image/svg+xml", "image/png"]);
+    expect(written.map((item) => Object.entries(item).map(([type, { type: made, size }]) => [type, made, size]))).toEqual([[["image/svg+xml", "image/svg+xml", "<svg></svg>".length]], [["image/png", "image/png", "png".length]]]);
     await press(forged);
     (wrapper.querySelector("img") as HTMLImageElement).remove(); // Why: An image that did not come leaves its error in the wrapper.
     await press(wrapper);
