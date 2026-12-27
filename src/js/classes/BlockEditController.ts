@@ -5,21 +5,16 @@ import MarkdownTextOps from "./MarkdownTextOps.ts";
 import OpenedBlock from "./OpenedBlock.ts";
 import InvisibleCharOverlay from "./InvisibleCharOverlay.ts";
 import TableCellEditor from "./TableCellEditor.ts";
-import ClipboardLink from "./ClipboardLink.ts";
 import BlockGapInsert from "./BlockGapInsert.ts";
 import BlockRangeSelection from "./BlockRangeSelection.ts";
 import BlockCaretMap from "./BlockCaretMap.ts";
-import BlockTextareaHeight from "./BlockTextareaHeight.ts";
+import BlockTextarea from "./BlockTextarea.ts";
 import BlockTextareaSpellMarks from "./BlockTextareaSpellMarks.ts";
 import type { BlockEditSpelling } from "./BlockTextareaSpellMarks.ts";
-import { sourceOffsetFor } from "../caretMatching.ts";
-import { matchedTextStyle } from "../editorTextStyle.ts";
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
 import { errorNameForLog } from "../textTransforms.ts";
-import { keepTextFromBrowser } from "../unkeptText.ts";
 import type { InlineLink } from "./InlineRuns.ts";
-import type { OpenedBlockFacts } from "./OpenedBlock.ts";
 import { matchDoubleClickToEditEvent, matchRangeActionToEditEvent, matchTapToEditEvent } from "../matchTapToEditEvent.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import type EventTurn from "./EventTurn.ts";
@@ -31,10 +26,9 @@ import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 import type { BlockGapHost } from "./BlockGapInsert.ts";
 import type { BlockRangeHost } from "./BlockRangeSelection.ts";
-import type { LeafTableReader, Lexer, TextEdit } from "./MarkdownTextOps.ts";
-import type { PlaceAnchor, TappedPlace, TextPlace, BlockTarget, CellTarget, TableSourceTarget, TableMarginTarget, GapTarget, InsertTarget, ShowOnlyTarget, BlockRange, TableOperationTarget, FormatTarget, BlockEditTarget } from "../blockEditPorts.ts";
+import type { LeafTableReader, TextEdit } from "./MarkdownTextOps.ts";
+import type { TappedPlace, TextPlace, BlockTarget, CellTarget, TableSourceTarget, TableMarginTarget, GapTarget, InsertTarget, ShowOnlyTarget, BlockRange, TableOperationTarget, FormatTarget, BlockEditTarget, BlockTextEntryNeeds, BlockTextEntryPort, OpenBlockTextEntry, TextEditContext } from "../blockEditPorts.ts";
 import { isBeyondDragThreshold, isPointerlessClick, CLICK_CONTROL_SELECTOR, OPEN_EXCLUDED_SELECTOR } from "../pointerInput.ts";
-import { isImeKey } from "../keyInput.ts";
 import { linkOp } from "./InlineRuns.ts";
 import { BROWSING, IDLE, EDITING, CELL, BROWSING_UNRENDERED, IDLE_UNRENDERED, BROWSING_STATES, IDLE_STATES, OPPOSITE_GUARDS, blockEditStateMachine } from "../blockEditTransitions.ts";
 import type { BlockEditInputKind } from "../blockEditTransitions.ts";
@@ -50,15 +44,7 @@ type RenderWait =
   | { kind: "insertedBlock"; blockId: number; model: MarkdownBlockModel; target: InsertTarget }
   | { kind: "emptyBlock"; model: MarkdownBlockModel };
 
-type OpenEditor = {
-  block: OpenedBlock;
-  textarea: HTMLTextAreaElement;
-  wrapper: Element;
-  savedNodes: ChildNode[];
-  overlay: InvisibleCharOverlay | null;
-  isStyleMatched: boolean;
-  height: BlockTextareaHeight;
-};
+type OpenEditor = { block: OpenedBlock; entry: BlockTextEntryPort };
 
 /**
  * Spec: 11-c.
@@ -189,7 +175,7 @@ function linkAddressOf(control: Element): string | null {
 
 /**
  * Spec: 5.14.6, 11-c, INV-45, INV-74 (4), INV-62, INV-65.
- * Why: The editor element never leaves this class; text and selection go through getSelectionRange() and applyTextEdit() (LoD).
+ * Why: The text box never leaves BlockTextarea and its parts; text and selection go through getSelectionRange() and applyTextEdit() (LoD).
  */
 export default class BlockEditController {
   declare preview: HTMLElement;
@@ -197,7 +183,6 @@ export default class BlockEditController {
   declare blockLocator: MarkdownRenderer;
   declare scrollMemento: ScrollMemento;
   declare host: BlockEditHost;
-  declare createOverlay: (textarea: HTMLTextAreaElement, options: ConstructorParameters<typeof InvisibleCharOverlay>[1]) => InvisibleCharOverlay;
   declare _currentBlockEditState: string;
   declare _editor: OpenEditor | null;
   declare _lexers: (ReturnType<DrawingSide["editing"]["textLexers"]> & { leafTableOf: LeafTableReader }) | null;
@@ -212,8 +197,8 @@ export default class BlockEditController {
   declare _pressedControl: Element | null;
   declare _isCommitDueAtClick: boolean;
   declare _onClick: (e: MouseEvent) => void;
-  declare _isComposing: boolean;
   declare _spellMarks: BlockTextareaSpellMarks;
+  declare _openTextEntry: OpenBlockTextEntry;
   declare _lastOpenedBlockId: number | null;
   declare _editEvents: EventDispatcher<string, BlockEditTarget>;
   declare _waitEvents: EventDispatcher<string, RenderWait>;
@@ -226,11 +211,6 @@ export default class BlockEditController {
   declare _onPointerCancel: () => void;
   declare _onMouseDown: (e: MouseEvent) => void;
   declare _isOpenedByTap: boolean;
-  declare _onKeyDown: (e: KeyboardEvent) => void;
-  declare _onInput: () => void;
-  declare _onPaste: (e: ClipboardEvent) => void;
-  declare _onCompositionStart: () => void;
-  declare _onCompositionEnd: () => void;
   declare _cells: TableCellEditor;
   declare _gaps: BlockGapInsert;
   declare _ranges: BlockRangeSelection;
@@ -261,13 +241,14 @@ export default class BlockEditController {
     this.blockLocator = blockLocator;
     this.scrollMemento = scrollMemento;
     this.host = host;
-    this.createOverlay = createOverlay;
     this._currentBlockEditState = BROWSING;
     this._editor = null;
     this._lexers = null;
     this._press = null;
-    this._isComposing = false;
     this._spellMarks = new BlockTextareaSpellMarks(host.turn, host.spelling ?? null); // Spec: INV-114.
+    const textareaParts = { preview, blocks: blockLocator, scrollMemento, turn: host.turn, spellMarks: this._spellMarks, createOverlay };
+    /** @purity non-pure */
+    this._openTextEntry = (target, block, tapped, needs) => BlockTextarea.open(textareaParts, target, block, tapped, needs);
     this._lastOpenedBlockId = null;
     this._editEvents = new EventDispatcher(host.turn, (event: string, target: BlockEditTarget | null) => this._step(event, target)); // Spec: 11-c.
     this._waitEvents = new EventDispatcher(host.turn, (event: string, wait: RenderWait | null) => this._stepRenderWait(event, wait)); // Spec: 11-k.
@@ -338,7 +319,7 @@ export default class BlockEditController {
    * @purity semi-pure-mutable
    */
   isEditorElement(node: Node | null): boolean {
-    return this._editor !== null && node === this._editor.textarea;
+    return this._editor !== null && node === this._editor.entry.shownElement();
   }
 
   /**
@@ -394,7 +375,7 @@ export default class BlockEditController {
    */
   hasUncommittedChange(): boolean {
     if (this._cells.isOpen()) return this._cells.hasUncommittedChange();
-    return this._editor !== null && !this._isEditorLeft() && this._editor.block.isChangedBy(this._editor.textarea.value);
+    return this._editor !== null && !this._isEditorLeft() && this._editor.block.isChangedBy(this._editor.entry.readSelection().text);
   }
 
   /**
@@ -403,14 +384,12 @@ export default class BlockEditController {
    * @purity semi-pure-mutable
    */
   openText(): string | null {
-    return this._cells.openCellElement()?.textContent ?? this._editor?.textarea.value ?? null;
+    return this._cells.openCellElement()?.textContent ?? this._editor?.entry.readSelection().text ?? null;
   }
 
   /** @purity semi-pure-mutable */
   getSelectionRange(): TextEdit | null {
-    if (!this._editor) return null;
-    const { textarea } = this._editor as OpenEditor;
-    return { text: textarea.value, selStart: textarea.selectionStart, selEnd: textarea.selectionEnd };
+    return this._editor ? this._editor.entry.readSelection() : null;
   }
 
   /**
@@ -435,8 +414,9 @@ export default class BlockEditController {
   linkPasteTarget(): BlockLinkTarget | ReturnType<TableCellEditor["linkPasteTarget"]> {
     if (this._cells.isOpen()) return this._cells.linkPasteTarget();
     if (!this._editor) return null;
-    const { textarea, block } = this._editor;
-    return { kind: "block", blockId: block.blockId, generation: this.editGeneration, start: textarea.selectionStart, end: textarea.selectionEnd };
+    const { entry, block } = this._editor;
+    const { selStart, selEnd } = entry.readSelection();
+    return { kind: "block", blockId: block.blockId, generation: this.editGeneration, start: selStart, end: selEnd };
   }
 
   /**
@@ -548,7 +528,7 @@ export default class BlockEditController {
    * @purity semi-pure-mutable
    */
   _isHugeBlock(): boolean {
-    return this._editor !== null && this._editor.textarea.value.length > CONFIG.edit.invisibleMarkMaxChars;
+    return this._editor !== null && this._editor.entry.readSelection().text.length > CONFIG.edit.invisibleMarkMaxChars;
   }
 
   /**
@@ -676,10 +656,18 @@ export default class BlockEditController {
     return at ? { kind: "cell", id, row: at.row, col: at.col } : { kind: "tableMargin", id };
   }
 
+  /**
+   * Summary: The method shall return the text box or the cell that is open, or null when none is.
+   * @purity semi-pure-mutable
+   */
+  _openElement(): HTMLElement | null {
+    return (this._editor?.entry.shownElement() as HTMLTextAreaElement | undefined) ?? this._cells.openCellElement();
+  }
+
   /** @purity semi-pure-mutable */
   _isInEditor(node: EventTarget | null): boolean {
-    const openEditor = this._editor;
-    return openEditor !== null && (node === openEditor.wrapper || openEditor.textarea.contains(node as Node | null));
+    const shown = this._editor?.entry.shownElement() as HTMLTextAreaElement | undefined;
+    return shown !== undefined && node !== null && (node === shown.parentElement || shown.contains(node as Node));
   }
 
   /**
@@ -705,8 +693,8 @@ export default class BlockEditController {
    * @purity semi-pure-mutable
    */
   _cellBelowOffset(): number | null {
-    const { textarea } = this._editor as OpenEditor;
-    return MarkdownTextOps.cellBelowInSource(textarea.value, textarea.selectionEnd);
+    const { text, selEnd } = (this._editor as OpenEditor).entry.readSelection();
+    return MarkdownTextOps.cellBelowInSource(text, selEnd);
   }
 
   // Section: non-pure
@@ -720,13 +708,6 @@ export default class BlockEditController {
     this._onPointerCancel = this.host.turn.entry(() => this._forgetPress());
     this._onMouseDown = this.host.turn.entry((e: MouseEvent) => this._handleMouseDown(e));
     this._onClick = this.host.turn.entry((e: MouseEvent) => this._handleClick(e));
-    /** @purity non-pure */
-    this._onKeyDown = this.host.turn.entry((e: KeyboardEvent) => this._handleKeyDown(e));
-    this._onInput = this.host.turn.entry(() => this._handleInput());
-    /** @purity non-pure */
-    this._onPaste = this.host.turn.entry((e: ClipboardEvent) => this._handlePaste(e));
-    this._onCompositionStart = this.host.turn.entry(() => this._setComposing(true));
-    this._onCompositionEnd = this.host.turn.entry(() => this._handleCompositionEnd());
   }
 
   /** @purity non-pure */
@@ -799,7 +780,7 @@ export default class BlockEditController {
    * @purity non-pure
    */
   focusOpenEdit() {
-    (this._editor?.textarea ?? this._cells.openCellElement())?.focus();
+    this._openElement()?.focus();
   }
 
   /**
@@ -876,10 +857,7 @@ export default class BlockEditController {
    * @purity non-pure
    */
   applyTextEdit(edit: TextEdit) {
-    if (!this._editor) return;
-    // Why: a value assigned without the browser fires no input event, so no wavy-line check would follow (INV-114 (1)).
-    if (!this._replaceText(edit)) this._spellMarks.checkSoon(CONFIG.spell.squigglePauseMs);
-    this._editor.height.fit();
+    this._editor?.entry.replaceText(edit);
   }
 
   /**
@@ -1001,7 +979,7 @@ export default class BlockEditController {
   // Section: non-pure: internals: guards and actions
 
   /** @purity non-pure */
-  _formatContext(): { lexBlocks: Lexer; lexInline: Lexer; leafTableOf: LeafTableReader; colors: string[] } {
+  _formatContext(): TextEditContext {
     return { ...this._lexersOnDemand(), colors: Object.values(CONFIG.edit.textColors).map((c) => c.light) };
   }
 
@@ -1009,7 +987,7 @@ export default class BlockEditController {
    * Summary: The method shall return lexers that are made when the first text is lexed, for a caller that may need none.
    * @purity non-pure
    */
-  _lexersOnDemand(): { lexBlocks: Lexer; lexInline: Lexer; leafTableOf: LeafTableReader } {
+  _lexersOnDemand(): Omit<TextEditContext, "colors"> {
     return {
       /** @purity non-pure */
       lexBlocks: (src: string) => this._textLexers().lexBlocks(src),
@@ -1055,7 +1033,7 @@ export default class BlockEditController {
   _isGuardTrue(guard: string, target: BlockEditTarget | null): boolean {
     switch (guard) {
       case "isImeIdle":
-        return !this._isComposing && !this._cells.isComposing();
+        return !this._editor?.entry.isComposing() && !this._cells.isComposing();
       case "hasUncommittedChange":
         return this.hasUncommittedChange();
       case "hasDocument":
@@ -1167,7 +1145,7 @@ export default class BlockEditController {
       showTableEditEndedToast: () => this.host.showToast(CONFIG.messages.edit.tableEditEnded),
       insertBlock: ({ target, committed }) => this._insertBlock(target as InsertTarget, committed),
       revealInsertedBlock: ({ target }) => this.scrollMemento.reveal(this.blockLocator.getBlockElement((target as ShowOnlyTarget).id)),
-      revealOpened: () => this.scrollMemento.reveal(this._editor?.textarea ?? this._cells.openCellElement()),
+      revealOpened: () => this.scrollMemento.reveal(this._openElement()),
       showInsertRefusedToast: () => this.host.showToast(CONFIG.messages.edit.insertNotPossible),
       clearBlockRange: () => this._ranges.clearSelection(),
       copyBlockRange: ({ target }) => this._copyBlockRange(target),
@@ -1408,134 +1386,60 @@ export default class BlockEditController {
   }
 
   /**
-   * Spec: INV-84.
-   * Summary: The method shall return the top of the caret's line from the wrapper's top, or null for a long wrapping text (CONFIG.edit.caretLineMaxChars).
-   * Why: caretTextLineTopIn adds a measuring copy to the page and removes it, so the method is non-pure.
-   * @purity non-pure
-   */
-  _editorLineOffset(editor: { textarea: HTMLTextAreaElement; wrapper: Element }, offset: number): number | null {
-    const { textarea, wrapper } = editor;
-    const top = BlockCaretMap.caretTextLineTopIn(textarea, offset, CONFIG.edit.caretLineMaxChars);
-    return top === null ? null : top + textarea.getBoundingClientRect().top - wrapper.getBoundingClientRect().top;
-  }
-
-  /**
    * Spec: INV-46.
    * @purity non-pure
    */
   _openBlockEditor(target: BlockEditTarget | null, tapped: TappedPlace | null = null) {
     if (!target || this._editor) return;
-    const place = this._editorPlaceOf(target);
-    if (!place) return;
-    const { wrapper, blockId, blockType, original } = place;
-    const gap = target.kind === "gap" ? { afterBlockId: target.afterBlockId } : null;
-    const block = new OpenedBlock({ documentId: this.drawing.body.getDocumentId(), blockId, blockType, original, gap });
-    const anchor = tapped && tapped.wrapper === wrapper ? tapped.anchor : this.scrollMemento.captureAnchor(wrapper);
-    // Spec: INV-83, INV-84.
-    const textStyle = matchedTextStyle(this.preview, wrapper, blockType, blockId === null);
-    const textarea = BlockEditController._makeTextarea(original, textStyle);
-    const savedNodes = [...wrapper.childNodes];
-    wrapper.replaceChildren(textarea);
-    wrapper.classList.add("md-block-editing");
-    const height = new BlockTextareaHeight(textarea, this.scrollMemento, () => this._isComposing);
-    this._editor = { block, wrapper, textarea, savedNodes, overlay: null, isStyleMatched: textStyle !== null, height };
-    this._spellMarks.watch({
-      textarea,
-      blockType,
-      readOverlay: () => this._editor?.overlay ?? null,
-      isComposing: () => this._isComposing,
-    });
+    const block = this._openedBlockOf(target);
+    const entry = block && this._openTextEntry(target, block, tapped, this._textEntryNeeds());
+    if (!block || !entry) return;
+    const { blockId } = block;
+    this._editor = { block, entry };
     this._gaps.hide();
-    this._isComposing = false;
     this.editGeneration++;
     if (blockId !== null) {
       this.drawing.rendering.holdBlock(blockId); // Why: The block of an open editor is not drawn again until it closes (ruling Q-d1).
       this._lastOpenedBlockId = blockId;
     }
-
-    this._listenTo(textarea);
-    height.fit();
-    this._attachOverlay(textarea, blockType);
-    textarea.focus({ preventScroll: true });
-    this.scrollMemento.restoreAnchor(this._placeOpeningCaret(this._editor, target, anchor), wrapper);
-    // Spec: INV-40.
-    // Why: This runs after the anchor, so the view is where it stays while typing.
-    height.noteScrolls();
+    entry.letTypeIn();
     if (blockId !== null) this.drawing.place.retargetPendingAnchor(blockId);
     this.host.onEditStateChanged();
   }
 
   /**
    * Spec: INV-46, INV-73.
-   * Summary: The method shall return the element an editor opens in with the block and the text it edits (no block: an empty document, a gap), after putting a gap's element on the page, or null when the target is gone.
-   * @purity non-pure
+   * Summary: The method shall return what the block of a target is now (no block: an empty document, a gap), or null when it is not in the document.
+   * @purity semi-pure-mutable
    */
-  _editorPlaceOf(target: BlockEditTarget): (Pick<OpenEditor, "wrapper"> & Pick<OpenedBlockFacts, "blockId" | "blockType" | "original">) | null {
-    if (target.kind === "empty") {
-      const wrapper = this.blockLocator.getEmptyBlockElement();
-      return wrapper && { wrapper, blockId: null, blockType: null, original: "" };
-    }
-    if (target.kind === "gap") {
-      const wrapper = document.createElement("div");
-      wrapper.className = "md-block md-block-gap";
-      this.blockLocator.placeGapEditor(wrapper, target.afterBlockId, target.beforeBlockId);
-      return { wrapper, blockId: null, blockType: null, original: "" };
+  _openedBlockOf(target: BlockEditTarget): OpenedBlock | null {
+    const documentId = this.drawing.body.getDocumentId();
+    if (target.kind === "empty" || target.kind === "gap") {
+      const gap = target.kind === "gap" ? { afterBlockId: target.afterBlockId } : null;
+      return new OpenedBlock({ documentId, blockId: null, blockType: null, original: "", gap });
     }
     const model = this.drawing.body.getModel();
     const index = model ? model.findIndexById(target.id as number) : -1;
     if (index < 0) return null;
     const block = (model as MarkdownBlockModel).getBlocks()[index];
-    const wrapper = this.blockLocator.getBlockElement(block.id);
-    return wrapper && { wrapper, blockId: block.id, blockType: block.type, original: MarkdownBlockModel.toEditableText(block.raw) };
+    return new OpenedBlock({ documentId, blockId: block.id, blockType: block.type, original: MarkdownBlockModel.toEditableText(block.raw), gap: null });
   }
 
   /**
+   * Spec: INV-50, INV-69.
    * @purity non-pure
-   * @param textStyle - matchedTextStyle
    */
-  static _makeTextarea(text: string, textStyle: Record<string, string> | null): HTMLTextAreaElement {
-    const textarea = document.createElement("textarea");
-    textarea.className = "md-block-editor";
-    keepTextFromBrowser(textarea);
-    textarea.spellcheck = false;
-    textarea.rows = 1;
-    textarea.value = text;
-    textarea.style.overflowY = "hidden"; // Spec: INV-40.
-    if (textStyle) Object.assign(textarea.style, textStyle);
-    return textarea;
-  }
-
-  /** @purity non-pure */
-  _listenTo(textarea: HTMLTextAreaElement) {
-    textarea.addEventListener("keydown", this._onKeyDown);
-    textarea.addEventListener("input", this._onInput);
-    textarea.addEventListener("paste", this._onPaste);
-    textarea.addEventListener("compositionstart", this._onCompositionStart);
-    textarea.addEventListener("compositionend", this._onCompositionEnd);
-  }
-
-  /**
-   * Spec: INV-52, INV-84.
-   * Summary: The method shall put the caret of an editor just opened where the target wants it (after its first lines, or at the pressed place of the rendered text), and return the anchor that keeps the pressed line, or else the block, in its place on screen.
-   * @purity non-pure
-   * @param anchor - the block's place before it opened
-   */
-  _placeOpeningCaret(editor: OpenEditor, target: BlockEditTarget, anchor: PlaceAnchor): PlaceAnchor {
-    const { textarea, isStyleMatched } = editor;
-    const { original, blockId, blockType } = editor.block;
-    const { caretAfterLines, textPlace } = target as BlockTarget;
-    if (caretAfterLines !== undefined) {
-      const end = original.split("\n").slice(0, caretAfterLines).join("\n").length;
-      textarea.setSelectionRange(end, end);
-      return anchor;
-    }
-    const canFindPressedText = textPlace && blockId !== null && isStyleMatched;
-    if (!canFindPressedText) return anchor;
-    // Why: The block's text is as it was at the press, the same unless a commit at that press changed this block too, and then the caret is a little off.
-    const offset = sourceOffsetFor(original, textPlace.text, blockType, textPlace.count, textPlace.isAfterSpace, textPlace.index);
-    textarea.setSelectionRange(offset, offset);
-    const line = anchor ? this._editorLineOffset(editor, offset) : null;
-    return anchor && line !== null ? { offsetTop: anchor.offsetTop + textPlace.lineOffset - line } : anchor;
+  _textEntryNeeds(): BlockTextEntryNeeds {
+    return {
+      context: this._formatContext(),
+      isHuge: () => this._isHugeBlock(),
+      /** @purity non-pure */
+      onTextEdited: () => void this.editGeneration++,
+      /** @purity non-pure */
+      onTyped: () => this.host.onEditorInput(),
+      /** @purity non-pure */
+      onEscape: () => this.dispatch("escapePressed"),
+    };
   }
 
   /**
@@ -1547,23 +1451,12 @@ export default class BlockEditController {
   _closeEditor(): unknown[] {
     const open = this._editor;
     if (!open) return [];
-    const { textarea } = open;
     this._editor = null;
-    this._isComposing = false;
     this.editGeneration++;
     this._lexers = null; // Why: The kept block lexing belongs to the editor, so it is dropped when the editor closes.
-    textarea.removeEventListener("keydown", this._onKeyDown);
-    textarea.removeEventListener("input", this._onInput);
-    textarea.removeEventListener("paste", this._onPaste);
-    textarea.removeEventListener("compositionstart", this._onCompositionStart);
-    textarea.removeEventListener("compositionend", this._onCompositionEnd);
+    open.entry.stopListening();
     return attemptEach([
-      () => this._spellMarks.stop(),
-      () => open.overlay?.detach(),
-      () => open.height.stop(),
-      () => open.wrapper.replaceChildren(...open.savedNodes),
-      () => open.wrapper.classList.remove("md-block-editing"),
-      () => open.block.gap && this.blockLocator.removeGapEditor(), // Why: Its text is in the document, so a gap editor that stayed would show it twice.
+      ...open.entry.closingSteps(),
       () => this.drawing.rendering.releaseBlock(),
       () => this.host.onEditStateChanged(),
     ]);
@@ -1593,40 +1486,20 @@ export default class BlockEditController {
       this._discardEditor();
       return null;
     }
-    const { anchor, line } = this._placeOfOpen(open);
+    const { anchor, line } = open.entry.measurePlace();
     const planned = this._planCommit(open);
-    let committed = { start: planned.start, text: blockId === null ? "" : original, anchor: anchor ?? null };
+    let committed = { start: planned.start, text: blockId === null ? "" : original, anchor };
     if (planned.text !== null) this.drawing.editing.takePreparedBody();
     const errors: unknown[] = [];
     /** @purity non-pure */
     const takeText = () => {
       if (planned.text !== null) committed = { ...committed, ...this._applyCommit(open, planned.start, planned.text, line && anchor ? { ...anchor, line } : anchor) };
-      else if (line && anchor) this._keepCaretLine(open, line, anchor);
+      else if (line && anchor) open.entry.keepCaretLine(line, anchor);
     };
     // Why: The end of the editor is one of the steps, so when it throws the undo record is still written.
     errors.push(...attemptEach([() => void errors.push(...this._closeEditor()), takeText, () => this.drawing.editing.finishTakenBody()]));
     throwFirst(errors, "the commit of a block");
     return committed;
-  }
-
-  /**
-   * Spec: INV-46, INV-84.
-   * Summary: The method shall return the place on screen of the open editor and of its caret's line, to be kept over the commit.
-   * Why: The anchor is taken while the editor is still open and the layout is still clean, because taking it after closing forced a layout of the whole preview (~20 ms on a 1 MB document); the block's top does not move when its own content changes.
-   * Why: A place that cannot be measured is left out, because the text must get into the document all the same.
-   * @purity non-pure
-   */
-  _placeOfOpen(open: OpenEditor): { anchor: CapturedAnchor | null | undefined; line: { offset: number; sourceOffset: number } | null } {
-    if (open.block.blockId === null && !open.block.gap) return { anchor: undefined, line: null };
-    try {
-      const anchor = this.scrollMemento.captureAnchor(open.wrapper);
-      const canMeasureLine = anchor && open.block.blockId !== null && open.isStyleMatched;
-      return { anchor, line: canMeasureLine ? this._caretLine(open) : null };
-    } catch (error) {
-      const { blockId } = open.block;
-      console.error(`Measuring the place of the open editor of block ${blockId} failed:`, errorNameForLog(error)); // Spec: CON-03.
-      return { anchor: null, line: null };
-    }
   }
 
   /**
@@ -1639,7 +1512,7 @@ export default class BlockEditController {
     const { block } = open;
     const start = this._startOfText(block, model);
     // Why: The editor closes right after this, so its kept lexing (_textLexers) is not used for a text of one commit.
-    const text = block.textToCommit(open.textarea.value, this.drawing.editing.textLexers());
+    const text = block.textToCommit(open.entry.readSelection().text, this.drawing.editing.textLexers());
     const hasNoPlace = block.gap !== null && !model;
     if (text === null || hasNoPlace) return { start, text: null };
     if (block.gap) this.drawing.editing.prepareInsert(text, { offset: start });
@@ -1665,9 +1538,9 @@ export default class BlockEditController {
    * @param start - from _planCommit
    * @returns where the text is in the body now
    */
-  _applyCommit(open: OpenEditor, start: number, text: string, anchor: CapturedAnchor | null | undefined): { start: number; text: string } {
+  _applyCommit(open: OpenEditor, start: number, text: string, anchor: CapturedAnchor | null): { start: number; text: string } {
     if (open.block.gap) {
-      const { blockId } = this.drawing.editing.insertBlock(text, { offset: start, scroll: anchor ?? null });
+      const { blockId } = this.drawing.editing.insertBlock(text, { offset: start, scroll: anchor });
       if (blockId === null) return { start, text: "" };
       this._lastOpenedBlockId = blockId; // Spec: INV-52.
       // Why: The text went in as typed, after the blank lines the gap needed, which are only newlines, so indexOf finds its start.
@@ -1679,41 +1552,6 @@ export default class BlockEditController {
     }
     void this.drawing.editing.commitBlock(open.block.blockId, text, anchor);
     return { start, text };
-  }
-
-  /**
-   * Spec: INV-84.
-   * Summary: The method shall keep the caret's line where it was when the editor closes without a change.
-   * @purity non-pure
-   */
-  _keepCaretLine(open: OpenEditor, line: { offset: number; sourceOffset: number }, anchor: CapturedAnchor) {
-    const place = BlockCaretMap.placeOfLine(line, open.wrapper, open.block.original, open.block.blockType);
-    this.scrollMemento.restoreAnchor(BlockCaretMap.anchorMovedToCaretLine({ ...anchor, line } as CapturedAnchor, open.wrapper, place), open.wrapper);
-  }
-
-  /**
-   * Spec: INV-84.
-   * @purity non-pure
-   */
-  _caretLine(editor: { textarea: HTMLTextAreaElement; wrapper: Element }): { offset: number; sourceOffset: number } | null {
-    const sourceOffset = editor.textarea.selectionStart;
-    const offset = this._editorLineOffset(editor, sourceOffset);
-    return offset === null ? null : { offset, sourceOffset };
-  }
-
-  /**
-   * Spec: INV-70, INV-71.
-   * @purity non-pure
-   */
-  _attachOverlay(textarea: HTMLTextAreaElement, blockType: string | null) {
-    const overlay = this.createOverlay(textarea, {
-      maxChars: CONFIG.edit.invisibleMarkMaxChars,
-      maxMarks: CONFIG.edit.invisibleMarkMaxMarks,
-      lineEndMarks: MarkdownTextOps.hardBreakMarksFor(blockType, this._lexersOnDemand()),
-    });
-    (this._editor as OpenEditor).overlay = overlay;
-    overlay.attach();
-    this._spellMarks.checkSoon(0);
   }
 
   // Section: non-pure: internals: pointer (INV-29, INV-30)
@@ -1861,125 +1699,14 @@ export default class BlockEditController {
     this._spellMarks.refresh();
   }
 
-  // Section: non-pure: internals: editor keys and size
+  // Section: non-pure: internals: editor keys
 
   /**
-   * Spec: INV-28, INV-27, INV-71, INV-73 (5), INV-53.
-   * Why: Nothing is done during IME composition, because the composition owns the keys.
-   * @purity non-pure
-   */
-  _handleKeyDown(e: KeyboardEvent) {
-    if (isImeKey(e) || this._isComposing) return;
-    // Why: Enter with the primary modifier goes on to the page (INPUT_ROUTES), and with any other modifier it is the browser's (owner ruling Q-b).
-    const isEnter = e.key === "Enter" && !e.ctrlKey && !e.altKey && !e.metaKey;
-    if (e.key === "Escape") {
-      e.preventDefault();
-      if (!e.repeat) this.dispatch("escapePressed"); // Why: A held Esc acts once (ruling Q-a).
-    } else if (isEnter) {
-      const { textarea, block } = this._editor as OpenEditor;
-      const selection = { text: textarea.value, selStart: textarea.selectionStart, selEnd: textarea.selectionEnd };
-      const key = { blockType: block.blockType, isShift: e.shiftKey, isHuge: this._isHugeBlock(), tableLineBreak: CONFIG.edit.tableLineBreak };
-      const edit = MarkdownTextOps.editForEnter(selection, key, this._lexersOnDemand());
-      if (!edit) return;
-      e.preventDefault();
-      if (!this._replaceText(edit)) this._handleInput();
-    }
-  }
-
-  /**
-   * Spec: INV-118 (6), INV-40.
+   * Spec: INV-118 (6).
    * @purity non-pure
    */
   _moveCaretToCellBelow() {
     const below = this._cellBelowOffset();
-    if (below === null) return;
-    const { textarea, height } = this._editor as OpenEditor;
-    textarea.setSelectionRange(below, below);
-    height.fitKeepingView(true); // Why: A caret that a program moves does not take the view with it.
+    if (below !== null) (this._editor as OpenEditor).entry.moveCaret(below);
   }
-
-  /**
-   * Spec: INV-52, OS-18.
-   * Why: Only the changed range is selected and inserted with execCommand("insertText"), because the browser puts that on the editor's own undo history; where that is refused or missing, the value is assigned instead.
-   * @purity non-pure
-   * @returns true when the browser inserted it (its input event has run)
-   */
-  _replaceText(edit: TextEdit): boolean {
-    const { textarea } = this._editor as OpenEditor;
-    let byBrowser = false;
-    if (textarea.value !== edit.text) {
-      const range = MarkdownTextOps.changedRange(textarea.value, edit.text);
-      textarea.focus({ preventScroll: true });
-      textarea.setSelectionRange(range.start, range.end);
-      let inserted = false;
-      try {
-        inserted = typeof document.execCommand === "function" && document.execCommand("insertText", false, range.text);
-      } catch {
-        inserted = false;
-      }
-      byBrowser = inserted && textarea.value === edit.text;
-      if (!byBrowser) textarea.value = edit.text;
-      this.editGeneration++; // Why: An assigned value fires no input event, so the generation moves here too.
-    }
-    const insertedEnd = textarea.selectionEnd;
-    textarea.setSelectionRange(edit.selStart, edit.selEnd);
-    textarea.focus({ preventScroll: true });
-    (this._editor as OpenEditor).overlay?.refresh(); // Why: An assigned value fires no input event, so the overlay is refreshed by hand.
-    // Spec: INV-40.
-    // Why: The browser's input event ran with the caret after the changed range; a second Enter changes the marks of the line above, so its caret goes a line further down only here.
-    const isCaretMovedOn = byBrowser && edit.selStart === edit.selEnd && insertedEnd !== edit.selEnd;
-    if (isCaretMovedOn) (this._editor as OpenEditor).height.fitKeepingView(true);
-    return byBrowser;
-  }
-
-  /**
-   * Spec: INV-50.
-   * Why: The text is in the editor by now, so the unsaved mark comes also when the view could not be fitted to it.
-   * @purity non-pure
-   */
-  _handleInput() {
-    this.editGeneration++;
-    const errors = attemptEach([
-      () => (this._editor as OpenEditor).height.fitKeepingView(),
-      () => this.host.onEditorInput(),
-      () => this._spellMarks.checkSoon(CONFIG.spell.squigglePauseMs),
-    ]);
-    throwFirst(errors, "an input in a block");
-  }
-
-  /**
-   * Spec: INV-69.
-   * Why: The URL is read synchronously, so no permission is needed.
-   * @purity non-pure
-   */
-  _handlePaste(e: ClipboardEvent) {
-    const selection = this.getSelectionRange();
-    if (!selection || this._isComposing) return;
-    // Why: A paste without a selection is the browser's, so the pasted text, which can be long, is not read here.
-    if (selection.selStart === selection.selEnd) return;
-    const limits = ClipboardLink.urlOptions();
-    const url = ClipboardLink.urlFromPasteEvent(e, limits);
-    const edit = url && MarkdownTextOps.editForPastedUrl(selection, url, limits, this._formatContext());
-    if (!edit) return;
-    e.preventDefault();
-    if (!this._replaceText(edit)) this._handleInput();
-  }
-
-  /** @purity non-pure */
-  _setComposing(isComposing: boolean) {
-    this._isComposing = isComposing;
-  }
-
-  /**
-   * Spec: INV-40.
-   * Why: The composed text can be shorter than what was being composed, so the height is fitted to it in full.
-   * @purity non-pure
-   */
-  _handleCompositionEnd() {
-    this._setComposing(false);
-    if (!this._editor) return;
-    this._editor.height.refit();
-    this._spellMarks.checkSoon(CONFIG.spell.squigglePauseMs);
-  }
-
 }

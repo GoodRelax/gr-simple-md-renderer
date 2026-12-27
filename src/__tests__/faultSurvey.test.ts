@@ -50,6 +50,7 @@ import BlockClipboard from "../js/classes/BlockClipboard.ts";
 import BlockEditController from "../js/classes/BlockEditController.ts";
 import BlockGapInsert from "../js/classes/BlockGapInsert.ts";
 import BlockRangeSelection from "../js/classes/BlockRangeSelection.ts";
+import BlockTextarea from "../js/classes/BlockTextarea.ts";
 import BlockTextareaHeight from "../js/classes/BlockTextareaHeight.ts";
 import BlockTextareaSpellMarks from "../js/classes/BlockTextareaSpellMarks.ts";
 import ChangeTheme from "../js/classes/ChangeTheme.ts";
@@ -119,7 +120,7 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 
 /** Summary: The map shall hold each class whose methods are the steps of an operation. */
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
-  ApplicationState, AskToLoadImages, AskToSendDiagrams, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, BlockTextareaHeight, BlockTextareaSpellMarks, ChangeTheme, CheckFileChange, ClipboardLink, CodeDocument,
+  ApplicationState, AskToLoadImages, AskToSendDiagrams, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, BlockTextarea, BlockTextareaHeight, BlockTextareaSpellMarks, ChangeTheme, CheckFileChange, ClipboardLink, CodeDocument,
   CodeEditHistory, CodeEditor, CurrentCodeDocument, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DomImagePlaceholder, DrawDiagrams, EditCodeText, EditMarkdownBody, EditPalette, EventDispatcher,
   EventTurn, FoldOrUnfoldJson, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, OpenedBlock, PaletteCommands, RedrawWithLibraries,
   ReadCodeFile, RenderDocument, RenderQueue, RunOneSave, SaveCodeDocument, SaveMarkdownDocument, ScrollMemento, ShowCodeText, SpellPanel, SwitchCodeEditMode, SwitchViewKind, TableCellEditor, TellColoringDisabled, TopEditor, UIController, UnsavedMark, ViewModeChrome,

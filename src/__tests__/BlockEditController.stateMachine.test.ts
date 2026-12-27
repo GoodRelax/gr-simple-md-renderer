@@ -6,6 +6,7 @@ vi.mock("../js/utils.ts", async () => {
 });
 
 import { blockEditStateMachine } from "../js/blockEditTransitions.ts";
+import BlockTextarea from "../js/classes/BlockTextarea.ts";
 import { CONFIG } from "../js/config.ts";
 import { setupEdit, drawn, flush } from "./helpers/editStack.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
@@ -958,7 +959,7 @@ describe("AT-BSM-37 an error in a transition: the state follows what is open (RV
 
   it("should commit the editor on Esc when the opening of a block fails after its editor is on the page", async () => {
     await inState(I);
-    vi.spyOn(s.bec, "_attachOverlay").mockImplementationOnce(fail);
+    vi.spyOn(BlockTextarea.prototype, "_attachOverlay").mockImplementationOnce(fail);
     expect(() => s.bec.dispatch("blockTapped", { kind: "block", id: s.block((b) => b.raw.startsWith("Hello")).block.id })).toThrow("commit failed");
     expect(s.bec._currentBlockEditState).toBe(E);
     s.editor().value = "Hello changed.";

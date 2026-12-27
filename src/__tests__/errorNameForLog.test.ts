@@ -181,7 +181,8 @@ describe("AT-ELN a console line of an error names its step and the item it was a
 const LISTED_VALUES: Record<string, string[]> = {
   "attemptEach.ts": ["number", "count", "where"],
   "classes/BackgroundTask.ts": ["kind"],
-  "classes/BlockEditController.ts": ["opened", "blockId", "openedOn", "now"],
+  "classes/BlockEditController.ts": ["opened", "openedOn", "now"],
+  "classes/BlockTextarea.ts": ["blockId"],
   "classes/DiagramCopyController.ts": ["place"],
   "classes/DocumentChange.ts": ["name", "documentId"],
   "classes/EditCodeText.ts": ["openedOn", "now"],

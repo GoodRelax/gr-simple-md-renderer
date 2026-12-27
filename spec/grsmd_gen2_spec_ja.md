@@ -278,7 +278,7 @@ gr-simple-md-renderer/
 │   │   ├── floatingPlacement.ts  # where the block range bar goes (pure, INV-74)
 │   │   ├── wheelForwarding.ts    # a wheel turn over the gap line or the range bar scrolls the preview (INV-73, INV-74)
 │   │   ├── caretMatching.ts      # rendered text matched to a block's source (pure, INV-84)
-│   │   ├── blockEditPorts.ts    # what the events of the block editor point at (types only, SC-22, 5.16.7)
+│   │   ├── blockEditPorts.ts    # what the events of the block editor point at, and the ports of the block editor (types only, SC-22, 5.16.7)
 │   │   ├── blockEditTransitions.ts # the state machine of the block editor (11-c)
 │   │   ├── matchTapToEditEvent.ts # which event of the block editor a press stands for (pure, 11-c)
 │   │   ├── linkMarkdown.ts      # write a URL as the destination of a link (INV-69)
@@ -454,6 +454,7 @@ gr-simple-md-renderer/
 │   │       ├── SaveTrace.ts
 │   │       ├── BlockEditController.ts
 │   │       ├── OpenedBlock.ts
+│   │       ├── BlockTextarea.ts
 │   │       ├── BlockTextareaHeight.ts
 │   │       ├── BlockTextareaSpellMarks.ts
 │   │       ├── BlockCaretMap.ts
@@ -1298,8 +1299,9 @@ graph TB
             ASKIMAGES["AskToLoadImages<br/>(Loads images only when the user allows them, INV-19, INV-43)"]:::usecase
             CONSENTPORTS["consentPorts.ts<br/>(Ports of the consent for images and diagrams)"]:::usecase
             DRAWPORTS["renderingPorts.ts<br/>(Ports for drawing, scroll, libraries, the view)"]:::usecase
-            BLOCKPORTS["blockEditPorts.ts<br/>(What the events of the block editor point at)"]:::usecase
+            BLOCKPORTS["blockEditPorts.ts<br/>(What the events of the block editor point at, and its ports)"]:::usecase
             BLOCKTABLE["blockEditTransitions.ts<br/>(State table 11-c)"]:::usecase
+            BLOCKTEXT["BlockTextarea<br/>(Text box of the open block, 5.14.6)"]:::framework
             BLOCKSPELL["BlockTextareaSpellMarks<br/>(Wavy lines in the block editor, INV-114)"]:::framework
             BLOCKHEIGHT["BlockTextareaHeight<br/>(Height of the block editor, INV-40)"]:::framework
             TAPEVENT["matchTapToEditEvent.ts<br/>(Which event a press stands for)"]:::usecase
@@ -1455,8 +1457,12 @@ graph TB
     BLOCKEDIT -->|"looks up each event in"| BLOCKTABLE
     BLOCKEDIT -->|"turns a press into an event with"| TAPEVENT
     BLOCKEDIT -->|"asks what is committed"| OPENEDBLOCK
-    BLOCKEDIT -->|"fits the height of the text box with"| BLOCKHEIGHT
-    BLOCKEDIT -->|"has the wavy lines drawn by"| BLOCKSPELL
+    BLOCKEDIT -->|"opens, reads, changes and closes the text through the port with"| BLOCKTEXT
+    BLOCKTEXT -->|"implements a port of"| BLOCKPORTS
+    BLOCKTEXT -->|"asks what Enter and a pasted URL put in"| TEXTOPS
+    BLOCKTEXT -->|"fits its height with"| BLOCKHEIGHT
+    BLOCKTEXT -->|"has the wavy lines drawn by"| BLOCKSPELL
+    BLOCKTEXT -->|"caret places, link paste"| BLOCKREADERS
     BLOCKSPELL -->|"draws on"| MARKS
     BLOCKHEIGHT -->|"reads and puts back the view with"| SMGR
     OPENEDBLOCK -->|"tidies the text with"| TEXTOPS
@@ -1464,7 +1470,7 @@ graph TB
     OPENEDBLOCK -->|"aligns tables (INV-61) with"| TABLE
     TABLE -->|"split cells"| TEXTOPS
     TEXTOPS -->|"rewrites formats (INV-67)"| INLINE
-    BLOCKEDIT -->|"marks layer (INV-70)"| MARKS
+    BLOCKTEXT -->|"marks layer (INV-70)"| MARKS
     BLOCKEDIT -->|"owns the block range (INV-74)"| RANGE
     PALETTE -->|"invokes commands"| UI
     MARKDOWNBODY -->|"owns"| BLOCKMODEL
@@ -2912,6 +2918,20 @@ classDiagram
         +isHugeBlock() boolean
     }
 
+    class BlockTextarea {
+        +readSelection() TextEdit
+        +isComposing() boolean
+        +shownElement() object
+        +open(parts, target, block, tapped, needs)$ BlockTextarea
+        +letTypeIn() void
+        +replaceText(edit) void
+        +moveCaret(offset) void
+        +measurePlace() object
+        +keepCaretLine(line, anchor) void
+        +stopListening() void
+        +closingSteps() Function[]
+    }
+
     class BlockTextareaHeight {
         +fit() void
         +fitKeepingView(isCaretPlaced) void
@@ -3222,7 +3242,7 @@ classDiagram
     InvisibleCharOverlay ..> MarkdownTextOps : lineBreakSpaceCount
     TableCellEditor ..> MarkdownTextOps : uses
     TableCellEditor ..> InvisibleCharOverlay : marks layer
-    BlockEditController ..> BlockCaretMap : caret and line places
+    BlockEditController ..> BlockCaretMap : place of a press
     TableCellEditor ..> BlockCaretMap : caret in a cell
     BlockEditController --> EditMarkdownBody : commits blocks
     BlockEditController --> RenderDocument : keeps its block while it is open
@@ -3231,13 +3251,21 @@ classDiagram
     BlockEditController --> SwitchViewKind : starts an empty document
     BlockEditController ..> MarkdownTextOps : uses
     BlockEditController --> OpenedBlock : makes one at each opening
-    BlockEditController --> BlockTextareaHeight : makes one at each opening
+    BlockEditController --> BlockTextarea : makes one at each opening, reads and changes the text through the port
     BlockEditController --> BlockTextareaSpellMarks : owns
+    BlockTextarea --> OpenedBlock : is made for
+    BlockTextarea --> BlockTextareaHeight : fits its height with
+    BlockTextarea --> BlockTextareaSpellMarks : has the wavy lines drawn by
+    BlockTextarea ..> MarkdownTextOps : asks what Enter and a pasted URL put in
+    BlockTextarea ..> BlockCaretMap : caret and line places
+    BlockTextarea --> MarkdownRenderer : finds block wrappers
+    BlockTextarea --> ScrollMemento : anchors on open
+    BlockTextarea ..> ClipboardLink : Ctrl+V link
     BlockTextareaSpellMarks ..> InvisibleCharOverlay : draws the wavy lines on
     BlockTextareaHeight --> ScrollMemento : reads and puts back the view
     BlockTextareaHeight ..> BlockCaretMap : measures the caret's line
     OpenedBlock ..> MarkdownTextOps : tidies the text
-    BlockEditController --> InvisibleCharOverlay : marks layer
+    BlockTextarea --> InvisibleCharOverlay : marks layer
     UIController ..|> DrawingSideListener : implements
     DocumentSaving ..|> OverwriteConfirmPort : implements
     EditPalette ..> UIController : calls back commands
@@ -3246,7 +3274,7 @@ classDiagram
     UIController --> HoldMarkdownDocument : document lifecycle
     DocumentSaving ..> SaveSteps : provides
     BlockEditController --> MarkdownRenderer : finds block wrappers
-    BlockEditController --> ScrollMemento : anchors on open
+    BlockEditController --> ScrollMemento : keeps the place of a tapped block
     BlockEditController --> BlockEditHost : calls back
     BlockEditController --> TableCellEditor : owns, drives by 11-c
     BlockEditController --> BlockGapInsert : owns (INV-73)
@@ -3260,7 +3288,6 @@ classDiagram
     TableCellEditor ..> InlineRuns : DOM copy to Markdown
     TableCellEditor ..> MarkdownTable : parses and operates
     TableCellEditor ..> ClipboardLink : URL condition, Ctrl+V link
-    BlockEditController ..> ClipboardLink : Ctrl+V link
     EditPalette --> EditPaletteHost : calls back
     UIController ..|> BlockEditHost : implements
     UIController ..|> EditPaletteHost : implements
@@ -3342,6 +3369,7 @@ classDiagram
     style LocalFileAccess fill:#90EE90,stroke:#333,color:#000
     style BlockEditController fill:#87CEEB,stroke:#333,color:#000
     style OpenedBlock fill:#FF8C00,stroke:#333,color:#000
+    style BlockTextarea fill:#87CEEB,stroke:#333,color:#000
     style BlockTextareaHeight fill:#87CEEB,stroke:#333,color:#000
     style BlockTextareaSpellMarks fill:#87CEEB,stroke:#333,color:#000
     style TableCellEditor fill:#87CEEB,stroke:#333,color:#000
@@ -3455,7 +3483,7 @@ classDiagram
 | `LibraryLoader` (INV-81) | `+workerLibraryText()` は、highlight.js のデータの塊の文字を返す (動かした後も持つ。Worker に渡すため。INV-129)。コンストラクタ `(boot, doc, {idle, adapters})` (`adapters` は、ライブラリの名 → 動いたライブラリを受けて、ページが使う物を返す関数。main.ts は mermaid に `MermaidDrawer` を作る関数を渡す。5.28) (`boot` は `window.__grsmdBoot`。`doc.readyState` が `loading` でなければ、作るときに `parsingEnded` を送る)。11-g の 2 つの表 `libraryStateMachine` (`LibraryLoader` が持つ) と `pageStartupStateMachine` (`pageStartupTransitions.ts` が持つ) を引き、状態は `_currentLibraryStateByName` (ライブラリごとに 1 つの値) と `_currentPageStartupState` だけ。`+connect(host, sending)` (`host` は `LibraryHost` で `RedrawWithLibraries`、`sending` は `DiagramSendingPort` で `AskToSendDiagrams`。main.ts が `coreStarted` の前に呼ぶ) / `+dispatch(name, event, input)` (ライブラリの表) / `+dispatchPage(event, input)` (ページの表) / `+currentPageStartupState` (読み取りだけ。`receiving` / `loading` / `answering` / `settled`) / `+isSettled()` (settled のときだけ真) / `+peek(name)` (ready のライブラリ、または null) / `+isArrived(name)` (arrived か ready) / `+isFailed(name)` (failed) / `+get(name)` (`libraryRequested` を送り、ready で解決・failed で reject する Promise。いつも同じもの) / `+libraryState(name)` (`notArrived` / `arrived` / `ready` / `failed`。読み取りだけ)。`dispatch` / `dispatchPage` は `Promise<boolean>` を返す (呼び出し側の描画の段の中で描き直したら真)。モジュールは、ほかに次の物を出す: 表 `libraryStateMachine` (ライブラリの状態の名前 `LIBRARY_STATES` は `libraryStates.ts`、ページの状態の名前 `PAGE_STARTUP_STATES` は `pageStartupTransitions.ts`)、`initialLibraryState(boot, name)` (はじめの状態。`@purity semi-pure-immutable`)。手が空いた時に 1 つずつ動かすのは、表の `requestIdleTurn` / `idleTurnGranted` (前の `preloadWhenIdle` と `loadIfArrived` は 11-g の表に置き換えた)。名前は `mermaid`・`hljs`・`katex`・`plantuml` (`libraryNames.ts` の `LIBRARY_NAMES`。ビルドも同じものを使う)。データの塊は、受け口 (`boot.ts` の `installBoot`) が届いた知らせ `arrive(name, data)` で受け取った参照だけを使う |
 | 遅れて読むライブラリを使うレンダラー (INV-81) | `+useLibrary(name, library)` は `MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer` の 4 つが持つ (`RedrawWithLibraries` が 4 つすべてに渡す)。`MarkdownRenderer` / `MermaidRenderer` と `SourceFileRenderer` は、問い合わせ `+missingLibraries()` (描画に要ったのに無かったライブラリの名前。前に忘れた時より後の分) と、コマンド `+forgetMissingLibraries()` (その名前を忘れる) を持つ。描画の Use Case は、名前を聞き、忘れさせてから、`libraryRequested` を送る。11-g のガード `isShownWithout` は、レンダラーが自分で作った印を読む問い合わせ (`@purity semi-pure-mutable`。状態を持たない) から求める: `MarkdownRenderer.+hasPendingMath()` (待ちの数式を含む HTML がプレビュー・キャッシュ・その場で書いたブロックに残っている)、`MarkdownRenderer.+hasPendingHighlight()` (highlight.js の前に色なしで描いたコードがプレビューにある)、`MermaidRenderer.+hasLoadingBoxes()` (自分が作った `.mermaid-loading` の枠がある)、`SourceFileRenderer.+isWaitingForHljs()` (コードビューが highlight.js を待っている、または色なしで出している。迷う場合は真)。`MarkdownRenderer` のコンストラクタの 5 番目は、文書の要素を調べる物 `{ placeholders, images, appPartIds }` で、3 つを必ず取る (省けると、渡し忘れた時に、守りが黙って消える)。6 番目は `math` (`lazyMath.ts` の戻り値)。`PlantUMLRenderer(preview, encoder)` は、エンコーダーを待たない (確認と送信は 4 つのライブラリが決まってからなので、エンコーダーは ready か failed。11-g)。それまでの図は、`AskToSendDiagrams` が「Loading diagram...」の枠 (`.plantuml-loading`) にさせ、4 つが決まった後に `runWaitingPlantUml` で 1 回だけ扱う。前の `loadEncoder` と `render` の `"repeat"` は無くした (AQ7)。`SourceFileRenderer(config, previewEl, colorizer, fileHandleSupported, tellUser, loadColorizer, background)` は highlight.js を上限つきで待ち、`render(file, isCurrent, text, onShown)` / `reload(fileHandle, isCurrent, readText, onShown)` は、`isCurrent()` が偽なら何も出さず、`onShown` も呼ばない。`+recolor()` は、色なしで出したコードに色を付け直し、描いた時だけ、聞き手 (`setColoringListener`) に `viewRecolored(metadata)` で知らせる。main.ts が、この知らせを `UIController.onCodeViewRecolored(metadata)` へつなぎ、UIController が上の欄 (`#fileInfo`) を書き直す。ドロップとペーストの決まり (ほかの入力欄か、文書を始めるペーストか、ハンドルの求め方) は `earlyInput.ts` の 1 か所にあり、受け口と UIController が使う。`createDrawingSide` の 9 番目の引数は `libraries` (`LibraryLoader`。null なら、レンダラーがライブラリを持っていて、ページは始めから settled とみなす) |
 | `MermaidRenderer` / `PlantUMLRenderer` | `MermaidRenderer.render(theme, root)` と `PlantUMLRenderer.sourcesIn(root)` の `root` は `Element` または `Element[]` (省略時は preview 全体)。要素の収集は `utils.queryAllIn(roots, selector)`。Mermaid は変換したコンテナだけを `MermaidDrawer.draw` に渡す |
-| `BlockEditController` | コンストラクタ `(preview, drawing, blockLocator, scrollMemento, host, createOverlay, createGaps, createRanges)`。`createGaps(gapHost)` は INV-73 のすき間を扱うもの (既定は `BlockGapInsert`。`gapHost` は `{onGapChosen(target), isSuppressed(), turn}`、`isSuppressed` はブロックの範囲がある間は真)、`createRanges(rangeHost)` は INV-74 のブロックの範囲を扱うもの (既定は `BlockRangeSelection`)。`readSelectedBlockRange()` (`@purity semi-pure-mutable`。今の選択が作るブロックの範囲 `{kind: "blockRange", firstId, lastId}`。無ければ `null`。読むだけで表示を変えない。`KeyboardShortcuts` のキーと `BlockClipboard` の `copy` の事象が使う。INV-74)。`blockLocator` は MarkdownRenderer、`host` は `BlockEditHost`、`createOverlay(textarea, options)` は INV-70 の層を作る (既定は `InvisibleCharOverlay`)。`canFormatSelection()` (5.15.5) / `formatSelection(op)` (INV-66 / 67。編集欄の文字列の変更で、確定しない。セルが開いていればセルの選択に対して `TableCellEditor` が行う)。`editGeneration` (編集欄を開く・閉じる・内容が変わるたびに進む番号。INV-69) / `linkPasteTarget()` (INV-69 のボタンの待つ間の対象: 編集欄ならブロック ID、セルなら表のブロック ID と (r, c)、選択の開始と終了、編集の世代。何も開いていなければ `null`) / `canPasteLink()` / `canRemoveLink()` (5.15.5) / `pasteLink(url, label)` / `removeLink()` (INV-69。編集欄の文字列の変更で、確定しない。セルが開いていれば `TableCellEditor` が行う)。`canInsertInlineMath()` (5.15.5。セル・大きなブロックでは偽) / `insertInlineMath(math)` (INV-52 の行内の数式。編集欄の文字列の変更で、確定しない)。編集欄の `paste` で INV-69 の Ctrl+V の方式を判定する (5.14.15)。表のセルの編集は、このクラスが持つ `TableCellEditor` が行い、このクラスの 11-c が動かす。`cellState()` (`{row, col, columns, alignment, kind}`。5.15.5) / `isCellElement(node)` (開いているセルの内側か。INV-59 (c))。11-c の遷移表を `blockEditStateMachine` (出来事 → 状態 → `{to, actions, guard}`) として持ち、出来事の入口は `dispatch(event, target)` 1 つとする。`dispatch` は何も返さない。空の文書と挿入したブロックは、描画の後に 11-k の表 `renderWaitStateMachine` が起こす出来事で開く (それまでの状態は editModeIdle。INV-31、INV-52)。`take(event, target, press)` は、5.11 の入力を受け取れるか 11-c の表で見て、受け取れば行い、真を返す。`takeOneKey(press)` は、1 文字のキーを 11-k の `oneKeyPressed` として受ける (ブロックが開くのを待つ間は、受け取って何もしない。INV-52、オーナーの裁定 D5)。`isHugeBlock()` は、開いている編集欄が `CONFIG.edit.invisibleMarkMaxChars` を超える大きなブロックか (書式とリンクのボタンを確かめずに有効にし、押したときに入らなければトーストで知らせる。5.15.5)。`isEditing()` は編集欄またはセルが開いているかどうかを返す。`hasUncommittedChange()` はセルの変更を含む (11-e)。`isEditorElement(node)` は開いている編集欄の textarea かどうか (参照で判定。INV-59 (b))。`doubleClickTarget(event)` は INV-57 の対象 (11-c。マウスのダブルクリックと、ペンのダブルタップの `dblclick` を受ける。タッチのダブルタップは扱わない (AQ3)。ペンはマウスと同じ (オーナーへの問 2-8 の答えを待つ)) |
+| `BlockEditController` | コンストラクタ `(preview, drawing, blockLocator, scrollMemento, host, createOverlay, createGaps, createRanges)`。`createGaps(gapHost)` は INV-73 のすき間を扱うもの (既定は `BlockGapInsert`。`gapHost` は `{onGapChosen(target), isSuppressed(), turn}`、`isSuppressed` はブロックの範囲がある間は真)、`createRanges(rangeHost)` は INV-74 のブロックの範囲を扱うもの (既定は `BlockRangeSelection`)。`readSelectedBlockRange()` (`@purity semi-pure-mutable`。今の選択が作るブロックの範囲 `{kind: "blockRange", firstId, lastId}`。無ければ `null`。読むだけで表示を変えない。`KeyboardShortcuts` のキーと `BlockClipboard` の `copy` の事象が使う。INV-74)。`blockLocator` は MarkdownRenderer、`host` は `BlockEditHost`、`createOverlay(textarea, options)` は INV-70 の層を作る (既定は `InvisibleCharOverlay`。`BlockTextarea` へ渡す)。開いた入力欄は、`blockEditPorts.ts` の口 `BlockTextEntryPort` を通して使う (実装は `BlockTextarea`)。`canFormatSelection()` (5.15.5) / `formatSelection(op)` (INV-66 / 67。編集欄の文字列の変更で、確定しない。セルが開いていればセルの選択に対して `TableCellEditor` が行う)。`editGeneration` (編集欄を開く・閉じる・内容が変わるたびに進む番号。INV-69) / `linkPasteTarget()` (INV-69 のボタンの待つ間の対象: 編集欄ならブロック ID、セルなら表のブロック ID と (r, c)、選択の開始と終了、編集の世代。何も開いていなければ `null`) / `canPasteLink()` / `canRemoveLink()` (5.15.5) / `pasteLink(url, label)` / `removeLink()` (INV-69。編集欄の文字列の変更で、確定しない。セルが開いていれば `TableCellEditor` が行う)。`canInsertInlineMath()` (5.15.5。セル・大きなブロックでは偽) / `insertInlineMath(math)` (INV-52 の行内の数式。編集欄の文字列の変更で、確定しない)。編集欄の `paste` で INV-69 の Ctrl+V の方式を判定する (5.14.15)。表のセルの編集は、このクラスが持つ `TableCellEditor` が行い、このクラスの 11-c が動かす。`cellState()` (`{row, col, columns, alignment, kind}`。5.15.5) / `isCellElement(node)` (開いているセルの内側か。INV-59 (c))。11-c の遷移表を `blockEditStateMachine` (出来事 → 状態 → `{to, actions, guard}`) として持ち、出来事の入口は `dispatch(event, target)` 1 つとする。`dispatch` は何も返さない。空の文書と挿入したブロックは、描画の後に 11-k の表 `renderWaitStateMachine` が起こす出来事で開く (それまでの状態は editModeIdle。INV-31、INV-52)。`take(event, target, press)` は、5.11 の入力を受け取れるか 11-c の表で見て、受け取れば行い、真を返す。`takeOneKey(press)` は、1 文字のキーを 11-k の `oneKeyPressed` として受ける (ブロックが開くのを待つ間は、受け取って何もしない。INV-52、オーナーの裁定 D5)。`isHugeBlock()` は、開いている編集欄が `CONFIG.edit.invisibleMarkMaxChars` を超える大きなブロックか (書式とリンクのボタンを確かめずに有効にし、押したときに入らなければトーストで知らせる。5.15.5)。`isEditing()` は編集欄またはセルが開いているかどうかを返す。`hasUncommittedChange()` はセルの変更を含む (11-e)。`isEditorElement(node)` は開いている編集欄の textarea かどうか (参照で判定。INV-59 (b))。`doubleClickTarget(event)` は INV-57 の対象 (11-c。マウスのダブルクリックと、ペンのダブルタップの `dblclick` を受ける。タッチのダブルタップは扱わない (AQ3)。ペンはマウスと同じ (オーナーへの問 2-8 の答えを待つ)) |
 | `BlockEditHost` (UIController が実装するポート) | `showPalette(failed)` / `hidePalette(failed)` はパレットの出し入れを列に入れ、読んでいる位置を保つ (`failed` は、できなかった時に動く)。`isPaletteNode(node)` はパレットと全部のポップオーバーを参照で判定する。`renderFromEditor()` は INV-45 の全体描画とトーストを行う。`onEditorInput()` は編集欄・セルの `input` で、`onEditStateChanged()` は編集欄・セルの開閉で呼ばれる (未保存の印とパレットのボタンを更新する)。`onCommitFailed()` は、ブロックかセルの確定が例外を投げ、文が編集欄に残った時に呼ばれる (INV-134 (4) のトースト。保存の準備中は出さない)。`showToast(message)` は 11-c の表のトースト (`tableNotCellEditable` / `tableEditEnded`)。`isApple` は INV-14 の判定式の主の修飾キーが Cmd か (UIController の値。帯の tooltip にも使う)。`turn` は画面のイベントの列 (3.3)。`writeClipboardNow(text, copyEvent)` (`boolean`。`copyEvent` は、ブラウザが始めたコピーの `copy` の事象) と `writeClipboardAsync(text)` (`Promise<boolean>`) は INV-74 (4) の書き込みの 2 つの口 (前者は処理の中の `copy` の事象、後者は `navigator.clipboard.writeText`。どちらもトーストは出さない) |
 | `EditPalette` | コンストラクタ `(host, {isApple})` (`isApple` は tooltip を `Cmd` で書くか。INV-14 の判定式で main.ts が `isApplePlatform(navigator)` から決める)。7 列 × 2 段、ポップオーバー 5 つ (`paletteMermaidMenu` / `paletteFormatMenu` / `paletteTableMenu` / `paletteSaveAsMenu` / `palettePaperMenu`)。11-d の遷移表を `paletteGestureStateMachine`、11-f の遷移表を `paletteDisplayStateMachine` として持ち、入口は `dispatch(event, input)` (11-d) と `dispatchDisplay(event, input)` (11-f)。どちらも出来事を列に入れて、すぐ戻る (3.3)。`show(failed)` と `hide(failed)` も `paletteShown` と `paletteHidden` を列に入れるだけで、結果を読む続きは `EventTurn.add` の `then` に書く。`failed` は、出せなかった時・隠せなかった時に動く。`openPopoverKey()` は開いているポップオーバーのキー (無ければ `null`)。表示・最小化・ポップオーバーは 11-f の状態 (`currentPaletteDisplayState`) だけで決める。`setButtonStates(states)` は 5.15.5 の表の値をそのまま受け取る (キーが無ければ無効。Save / Save as と Mermaid の雛形は常に有効。`alignment` は配置のボタンの `aria-pressed`)。`setUnsaved(isUnsaved)` は最小化中の未保存の点。`isMinimized()`。`isPaletteNode(node)` はパレットとポップオーバーを参照で判定する (`isPaletteNode` の実体)。無効なボタンは `disabled` 属性ではなく `aria-disabled="true"` で示す (パレット本体の無効なボタンの押下を移動にするため、ポインタの事象を受ける必要がある。INV-35)。キーボードの処理は持たない (INV-53)。表示中は `body` に class `edit-mode` を付ける (帯と空のブロックを編集モードの間だけ見せる CSS のため) **(2026-10-29、INV-85 (4)、NE-2)** `setMode("code" \| "markdown")`: `"code"` は、グリップ・Save・Save as・Undo と、コードのモードだけのボタン `paletteRedo` (`redo`、状態の鍵 `redo`)・`paletteFind` (`find`) を 1 段目に並べ (class `edit-palette-code`。6 列、2 段目は出さない)、ほかのボタンを `hidden` にする。開いているポップオーバーは先に `popoverEscapePressed` で閉じる。`"markdown"` で元に戻す (Undo は 2 段目へ、Redo と Find は外す) |
 | `EditPaletteHost` (UIController が実装するポート) | `runCommand(command, arg)` と、画面のイベントの列 `turn` (3.3) と、任意の `onPopoverOpened(key)` (ポップオーバー (`format` / `mermaid` / `table`) が開いた直後に呼ぶ。UIController は `format` のとき、リンクのボタンの状態を決める。5.15.5、INV-51)。`command` は `bold` / `italic` / `undo` / `save` / `saveAs` / `insertTable` / `insertRow` / `rowDelete` / `insertColumn` / `columnDelete` / `insertMermaid` / `textColor` / `linkPaste` / `linkRemove` / `alignColumn` / `insertInlineMath` / `insertMathBox`。`arg` は `insertMermaid` のときの `CONFIG.edit.mermaidSamples` のキー、`textColor` のときの `red` / `blue` / `green` / `none`、`alignColumn` のときの `left` / `center` / `right` / `none` |
@@ -3582,6 +3610,7 @@ classDiagram
 | `BlockCaretMap` | Adapter | 描画した字と原文の位置を対応付ける | `textOf`・`caretAt`・`textPlaceAtPoint`・`lineTopOfPlace`・`placeOfLine`・`anchorMovedToCaretLine`・`caretTextLineTopIn`・`caretLineTopIn` | INV-84 |
 | `BlockClipboard` | Framework | ブロックの原文とリンクを、クリップボードとやり取りする | `listen`・`writeNow`・`writeAsync`・`pasteLink`・`endWait` | INV-69, INV-74 |
 | `OpenedBlock` | Entity | 開いたブロックの、開いた時の素性を持ち、打った文字から確定する文字を答える | `isChangedBy`・`textToCommit`・`textForInsertPlan`・`OpenedBlockFacts` | INV-21, INV-31, INV-49, INV-73 |
+| `BlockTextarea` | Framework | 開いたブロックの入力欄の文字とカーソルを、キー・日本語入力・貼り付けに合わせて変える | `readSelection`・`isComposing`・`shownElement`・`open`・`letTypeIn`・`replaceText`・`moveCaret`・`measurePlace`・`keepCaretLine`・`stopListening`・`closingSteps` | INV-27, INV-28, INV-40, INV-69, INV-71 |
 | `BlockTextareaHeight` | Framework | 入力欄の高さを文字に合わせ、見ている所を動かさない | `fit`・`fitKeepingView`・`refit`・`noteScrolls`・`stop` | INV-40 |
 | `BlockTextareaSpellMarks` | Framework | 入力欄の、辞書に無い語に波線を引く | `watch`・`checkSoon`・`refresh`・`stop`・`BlockEditSpelling` | INV-114 |
 | `BlockEditController` | Framework | ブロックの編集の開始と確定を決める | `doubleClickTarget`・`isEditorElement`・`isCellElement`・`readSelectedBlockRange`・`isEditing`・`cellState`・`isEditingTable`・`getLastOpenedBlockId`・`hasUncommittedChange`・`openText`・`getSelectionRange`・`canFormatSelection`・`linkPasteTarget`・`canPasteLink`・`canRemoveLink`・`canInsertInlineMath`・`isHugeBlock`・`dispatch`・`take`・`takeOneKey`・`focusOpenEdit`・`formatSelection`・`pasteLink`・`removeLink`・`insertInlineMath`・`applyTextEdit`・`refreshSpelling`・`renderWaitStateMachine` | SC-22 |
@@ -3630,7 +3659,7 @@ classDiagram
 | 名前 | 層 | 責務 | 公開面 | 親の ID |
 | --- | --- | --- | --- | --- |
 | `caretMatching.ts` | Entity | 描画した字と原文の位置の対応を計算する | `align`・`sourceOffsetFor`・`renderedPlaceFor`・`isSpace`・`countText`・`countLines`・`lineFeedsIn`・`lineCharIn`・`nextCharIn`・`lastCharIn`・`ownLineCharIn` | INV-84 |
-| `blockEditPorts.ts` | Use Case | ブロックの編集の出来事が指す物の型を持つ (型だけ) | `PlaceAnchor`・`TappedPlace`・`TextPlace`・`BlockTarget`・`CellTarget`・`TableSourceTarget`・`TableMarginTarget`・`GapTarget`・`InsertTarget`・`ShowOnlyTarget`・`BlockRange`・`TableOperationTarget`・`FormatTarget`・`BlockEditTarget` | SC-22, INV-52 |
+| `blockEditPorts.ts` | Use Case | ブロックの編集の出来事が指す物の型と、ブロックの編集が外に求める口の型を持つ (型だけ) | `PlaceAnchor`・`TappedPlace`・`TextPlace`・`BlockTarget`・`CellTarget`・`TableSourceTarget`・`TableMarginTarget`・`GapTarget`・`InsertTarget`・`ShowOnlyTarget`・`BlockRange`・`TableOperationTarget`・`FormatTarget`・`BlockEditTarget`・`TextEditContext`・`CaretLine`・`OpenTextPlace`・`BlockTextEntryNeeds`・`BlockTextEntryPort`・`OpenBlockTextEntry` | SC-22, INV-52 |
 | `blockEditTransitions.ts` | Use Case | ブロックの編集の状態遷移表 (11-c) を持つ | `BROWSING`・`IDLE`・`EDITING`・`CELL`・`BROWSING_UNRENDERED`・`IDLE_UNRENDERED`・`BROWSING_STATES`・`IDLE_STATES`・`OPPOSITE_GUARDS`・`blockEditStateMachine`・`BlockEditInputKind` | 11-c, 5.11 |
 | `matchTapToEditEvent.ts` | Use Case | 押した物・ダブルクリックした物・範囲のボタンが、どの出来事になるかを答える | `matchTapToEditEvent`・`matchDoubleClickToEditEvent`・`matchRangeActionToEditEvent` | 11-c, INV-29, INV-30, INV-57, INV-74 |
 | `linkMarkdown.ts` | Entity | URL をリンクの行き先として書く | `toDestination` | INV-69 |
@@ -10012,7 +10041,7 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 
 #### 5.14.15 リンクを貼る・外す (INV-69)
 
-- Ctrl+V / Cmd+V (主の方法。権限なし): ブロック編集欄の `paste` (BlockEditController) と、セルの `paste` (TableCellEditor。INV-63 の貼り付けより先) で、選択があり、`ClipboardLink.urlFromPasteEvent` が URL を返し、選んだ文字そのものが URL でなく (裁定 Q6)、`linkOp(url, true)` の適用が `null` でないときだけ、`preventDefault()` して適用する。リンクにする形は、下のボタンの「選択があれば」と同じ (既存のリンクの中なら URL を置き換え、参照リンクは普通のリンクに、裸の URL・`<URL>` の一部を選んでいれば文字も新しい URL にする。AT-FR-44 / 45)。ブロック編集欄は `MarkdownTextOps.formatRange` の結果を `execCommand("insertText")` で入れる (ブラウザの文字単位の Undo。5.14.6)。セルは、WYSIWYG なら `InlineRuns.apply` (セルの書式の適用と同じ)、原文のセルなら `formatRange`。`hasStrictEnds` は、選択の端がコードスパン・インラインの HTML のタグ・画像・インラインの数式・エスケープ・実体参照・リンクの行き先やラベル (リンクの文字の `]` の後) の中にあれば `null` とする (WYSIWYG のセルでは、コードスパンなど 1 つの要素の途中。画像と数式はオーナーの裁定 F-R3)。どれかに当たれば、ブロック編集欄はブラウザの既定の貼り付け、セルは INV-63 の文字の貼り付けになる。
+- Ctrl+V / Cmd+V (主の方法。権限なし): ブロック編集欄の `paste` (BlockTextarea) と、セルの `paste` (TableCellEditor。INV-63 の貼り付けより先) で、選択があり、`ClipboardLink.urlFromPasteEvent` が URL を返し、選んだ文字そのものが URL でなく (裁定 Q6)、`linkOp(url, true)` の適用が `null` でないときだけ、`preventDefault()` して適用する。リンクにする形は、下のボタンの「選択があれば」と同じ (既存のリンクの中なら URL を置き換え、参照リンクは普通のリンクに、裸の URL・`<URL>` の一部を選んでいれば文字も新しい URL にする。AT-FR-44 / 45)。ブロック編集欄は `MarkdownTextOps.formatRange` の結果を `execCommand("insertText")` で入れる (ブラウザの文字単位の Undo。5.14.6)。セルは、WYSIWYG なら `InlineRuns.apply` (セルの書式の適用と同じ)、原文のセルなら `formatRange`。`hasStrictEnds` は、選択の端がコードスパン・インラインの HTML のタグ・画像・インラインの数式・エスケープ・実体参照・リンクの行き先やラベル (リンクの文字の `]` の後) の中にあれば `null` とする (WYSIWYG のセルでは、コードスパンなど 1 つの要素の途中。画像と数式はオーナーの裁定 F-R3)。どれかに当たれば、ブロック編集欄はブラウザの既定の貼り付け、セルは INV-63 の文字の貼り付けになる。
 - ボタン: BlockClipboard は、押した時点で `BlockEditController.linkPasteTarget()` を記録し、`ClipboardLink.readUrlAndText(clipboard, ClipboardLink.urlOptions())` をボタンの `pointerup` の中で始める (ユーザーアクティベーション)。読み終えた時点で、URL が無ければ (拒否・失敗を含む) `noUrlInClipboard`、対象が変わっていれば (`isSameLinkTarget`) `linkTargetChanged` のトーストを出し、何も変えない。同じなら `pasteLink(url, text)`: 選択があれば、その文字をリンクにする (既存のリンクの中なら URL を置き換え、参照リンクは普通のリンクに、裸の URL・`<URL>` は文字も新しい URL にする)。選択が無ければ、カーソルの位置に `[文字](URL)` を入れ、その文字を選ぶ (`insertLink`。文字は、クリップボードの HTML のリンクの文字、無ければ URL。その文字では書けない (読み直すと別のリンクになるなど) 場合は、URL を文字として入れる。入れられる位置はオーナーの裁定 F-R1: 1 つのインラインの範囲の文字の中で、コードスパン・HTML のタグ・リンク・画像・数式・エスケープ・実体参照・強調の記号の中でない。表の行では、先頭の `|` の前と末尾の `|` の後ろには入れない。WYSIWYG のセルでは、直前の語 (空白までの文字。裸の URL を含む) がリンクを飲み込む位置 (URL の直後など) にも入れない。行の外の空の行も入れられ、新しい段落になる (行の空白を除き、前後にブロックがあれば空行を補う。前後のブロックが変わらないことをブロックの字句解析で確かめる。リストの項目の間など、変わってしまう場所には入れない)。直前の `!` は `\!`。入れた結果を marked で読み直して照合する)。付けられなかった場合は `linkNotPastable` のトースト (オーナーの裁定 F-R2)。
 - 書く形: 普通のリンク `[文字](行き先)`。行き先は `toDestination(url)` (確かめた文字列そのもの。実体参照の形は書いたとおりに残すが、marked が文字に解く。既知の制約)。リンクの文字は INV-72 (d) で逃がす。リンクにする範囲の生の `[` `]` は `\[` `\]` と書く。表のセル (WYSIWYG のセルと、表の原文の編集欄の表の行) では、行き先の `|` も `\|` と書く。原文のセルは INV-63 の自動の修正で `\|` になる。
 - リンクを外す (`removeLink`): カーソルのあるリンク (リンクの文字の上。両端を含む。ブロック編集欄では、リンクの原文の中も) または選択が触れるすべてのリンクを外す。外した文字は自動リンクにならないよう、スキームの後の `:`、`www.` の `.`、`@` を逃がす。WYSIWYG のセルでは、外した文字をセル (`literals`) に覚え、閉じるときの DOM からの書き出し (`InlineRuns.serialize` の `literalUrls`) でも同じく逃がす。
@@ -10202,7 +10231,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | 最小構成 (イベントの列) | 列を置かず、遷移の処理がほかの部品の遷移を直接に動かす | 不採用 (指摘の台帳の RVF-68)。1 つの遷移が終わる前に次の遷移が始まり、途中の例外で部品どうしの状態がずれる (RVF-92 の型)。増えた要素と増やした理由: 1 本の列 `EventTurn` と、部品の表を引く `EventDispatcher` (遷移を 1 つずつ終わらせる。3.3) |
 | 最小構成 (入力の行き先) | 押した時に、UIController がほかの部品の状態を読んで、行き先を選ぶ | 不採用。状態を読む所が 40 以上あり、部品の表と条件の 2 か所が同じ事を決める。増えた要素とその理由: 入力ごとの順の表 `INPUT_ROUTES` (`inputRoutes.ts`) と、部品の `take` (受け取るかどうかを、部品の表だけが決める。5.11) |
 | 最小構成 (UIController の分割) | UIController を、保存・上部入力欄・クリップボードの 3 つにだけ分ける | 不採用 (指摘の台帳の RVF-36)。画面の飾り・文書の入れ替え・パレットのボタンの決まりが残り、責務が 1 つにならない。部品どうしは互いを import せず、要る関数だけを UIController がコンストラクタで渡す |
-| 最小構成 (ブロックの編集の分割) | `BlockEditController` 1 つを使い続ける。または、層ごとに 1 つの部品にする | 不採用 (指摘の台帳の RVF-233、オーナーの裁定 JGQA 問 SW1 = b)。1 つのままでは、状態遷移・確定・書式・押下・入力欄の見た目が 1 つの部品に残る。層ごとに 1 つでは、Use Case の部品が 5 つの仕事を持つ。増えた要素と増やした理由: 出来事が指す物の型 `blockEditPorts.ts` (Use Case が、画面の部品を import せずに出来事を受ける)、状態遷移表 11-c の `blockEditTransitions.ts` (表は画面が無くても要る決まりなので、画面の部品の外に置く)、`OpenedBlock` (打った文字から確定する文字を決める。INV-21・INV-49 を、画面なしで試せる)、`matchTapToEditEvent.ts` (押した物の意味が 1 か所に在る。INV-29・INV-30・INV-57・INV-74)、`BlockTextareaHeight` (高さと見ている所の計算は、確定や書式と別の理由で変わる。INV-40)、`BlockTextareaSpellMarks` (波線の時計と辞書の待ちを、確定の順から離す。INV-114) |
+| 最小構成 (ブロックの編集の分割) | `BlockEditController` 1 つを使い続ける。または、層ごとに 1 つの部品にする | 不採用 (指摘の台帳の RVF-233、オーナーの裁定 JGQA 問 SW1 = b)。1 つのままでは、状態遷移・確定・書式・押下・入力欄の見た目が 1 つの部品に残る。層ごとに 1 つでは、Use Case の部品が 5 つの仕事を持つ。増えた要素と増やした理由: 出来事が指す物の型 `blockEditPorts.ts` (Use Case が、画面の部品を import せずに出来事を受ける)、状態遷移表 11-c の `blockEditTransitions.ts` (表は画面が無くても要る決まりなので、画面の部品の外に置く)、`OpenedBlock` (打った文字から確定する文字を決める。INV-21・INV-49 を、画面なしで試せる)、`matchTapToEditEvent.ts` (押した物の意味が 1 か所に在る。INV-29・INV-30・INV-57・INV-74)、`BlockTextarea` と口 `BlockTextEntryPort` (キー・日本語入力・貼り付けと、確定の順を、別の部品にする。確定の側は、画面の部品を知らずに済む)、`BlockTextareaHeight` (高さと見ている所の計算は、確定や書式と別の理由で変わる。INV-40)、`BlockTextareaSpellMarks` (波線の時計と辞書の待ちを、確定の順から離す。INV-114) |
 | 最小構成 (コードの文書) | 外側の層のクラス 1 つが、今の文書・編集モード・編集欄の字・表示・保存を持つ | 不採用 (指摘の台帳の RVF-235、オーナーの裁定 JGQA 問 SW1 = b)。画面が無くても要る決まりが、外側の層に残る。1 つのコミットごとに部品を分け、増えた要素と理由を、この行に足す。増えた要素とその理由: 編集モードの表 `codeEditTransitions.ts` (表 11-h を、画面の部品から離す。`viewKindTransitions.ts` と同じ形)、口の型 `codeEditPorts.ts` (編集欄と、文書を進める部品が、型のために互いを import しない)、今の文書を持つ `CurrentCodeDocument` (「未保存」「同じ文書」「ファイルの基準」を決める決まりは、画面が無くても要るので、Entity に置く。文書だけで答えられる問い (文字コード・文書が在るか) と、ファイルの名だけで答えられる問い (言語・JSON か) は、公開面に置かない)、編集欄の字を文書へ入れる `EditCodeText` (途中の故障で字を守る決まり INV-137 が、編集モードを進める部品に混ざらない。保存と折りたたみも、この部品に字を聞く)、色の無い理由を知らせる `TellColoringDisabled` (「文書ごとに 1 度」の覚えを、知らせる 2 か所が共に使う)、部品を作ってつなぐ `codeEditWiring.ts` (Framework は Use Case を作らない。AT-ARC-07)、見せる文字を決める `ShowCodeText` (畳んだ文字を、文書にも保存にも渡さない。INV-92 (2))、折りたたみを進める `FoldOrUnfoldJson` (編集欄と表示の 2 つの道を 1 か所で選ぶ)、文書を作る `ReadCodeFile` (読み方と、読み直しがまだ使えるかを、画面と保存から離す。保存中かは、`RunOneSave` の知らせで覚え、外から状態を聞かない)、保存を進める `SaveCodeDocument` (保存の順と問いは、画面が無くても要る。`SaveMarkdownDocument` と同じ形)、編集モードを進める `SwitchCodeEditMode` (「編集を始めてよいか」「落ちた時にどこへ戻るか」は、画面の形によらない)、知らせの文を選ぶ `codeEditNotices.ts` (Use Case は知らせの種類だけを言い、画面の文は外側の層が選ぶ) |
 | 最小構成 (検索の一致を見せる部品) | `DocumentFind` が、探す事・置き換える事と一緒に、枠・色・スクロールも持つ | 不採用 (指摘の台帳の RVF-247)。画面の見た目が変わる時と、検索の決まりが変わる時に、同じクラスを書き替える。増えた要素: `MatchHighlight` |
 | 最小構成 (描いた文字の範囲) | `SpellPanel` が、`DocumentFind` の関数を import し、行く先の高さの値を写して持つ | 不採用 (指摘の台帳の RVF-247)。隣の画面の部品に依存し、同じ値が 2 か所に在る。増えた要素: `domTextRanges.ts` |
