@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import CheckFileChange from "../js/classes/CheckFileChange.ts";
 import ConfirmOverwrite from "../js/classes/ConfirmOverwrite.ts";
 import WriteDocumentFile from "../js/classes/WriteDocumentFile.ts";
-import { textOfEnd } from "../js/codeEditNotices.ts";
+import { textOfEnd } from "../js/documentNotices.ts";
 import { CONFIG } from "../js/config.ts";
 import { deferred, domError, fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
 import type { FileContent, ToldEnd, WriteRequest } from "../js/savingPorts.ts";
@@ -132,7 +132,7 @@ describe("WriteDocumentFile: the picked file", () => {
   });
 });
 
-describe("codeEditNotices: the text of each end of a save (INV-25, INV-26)", () => {
+describe("documentNotices: the text of each end of a save (INV-25, INV-26)", () => {
   it.each<[ToldEnd, string]>([
     [{ event: "fileWritten", fileName: "a.txt" }, M.saved("a.txt")],
     [{ event: "downloadStarted", fileName: "a.txt" }, M.downloadStarted("a.txt")],

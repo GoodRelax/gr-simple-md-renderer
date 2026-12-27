@@ -610,3 +610,5 @@
 **改訂:** 2026-12-27 — **保存の終わりを、文でなく種類と理由で返すようにし、文は `codeEditNotices.ts` の `textOfEnd` が選ぶようにした (1.4・3.2・5.16.7 の改め、台帳の RVF-236)。** `WriteDocumentFile` と `SaveMarkdownDocument` は `CONFIG.messages.edit` を受け取らない。`SaveResult.message` を `told` (`ToldEnd`) に、`CodeNoticePort.tellWriteEnded` の引数を同じ `ToldEnd` に替え、型 `EditMessages` を消した。トーストの字は 1 字も変わらない。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-27 — **保存の画面側を、9 つの関数の組 `SaveSteps` から、3 つのポート `EditsToSavePort`・`SaveConfirmPort`・`SaveOutcomePort` に替えた (3.2・3.4・5.16.7・5.16.13 の改め、台帳の RVF-236)。** `SaveMarkdownDocument` は、本文と文書の ID を `MarkdownBody` からじかに読み、`finishSave` を外へ出さず、保存の終わりの例外で「保存中か」を聞かない。`DocumentSaving` は 3 つのポートをじかに満たし、`alert` を呼ばない (5.16.13 の例外が 1 つ減る)。`SaveResult` は `savingPorts.ts` へ移した。画面の動き・文・順は変わらない。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-27 — **知らせの文を選ぶファイル `codeEditNotices.ts` の名を `documentNotices.ts` に改めた (1.4・3.2・5.16.7・5.16.13・5.19・改名の表の改め、台帳の RVF-236)。** コードの文書だけでなく、Markdown の文書の保存の終わりの文も選ぶため。例外の行の数は変わらない。`SaveMarkdownDocument` は、`console.error` が例外を投げても、保存中の状態を終わらせ、終わりを知らせる (前は、状態が残り、後の Save が何もしなかった)。3.2 の `_finishSave` の文の順を直した。画面の文は変えない。依存の追加はない (付録A 不変)。

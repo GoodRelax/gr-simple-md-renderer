@@ -1,6 +1,6 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
-import { alertUnencodable, textOfEnd } from "../codeEditNotices.ts";
+import { alertUnencodable, textOfEnd } from "../documentNotices.ts";
 import { showActionToast } from "../utils.ts";
 import type { DiskTarget } from "../fileStamps.ts";
 import type BlockEditController from "./BlockEditController.ts";

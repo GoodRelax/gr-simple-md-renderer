@@ -118,7 +118,7 @@ export type UnwrittenOutcome = DownloadOutcome | FailedOutcome | { event: "saveC
 type DownloadOutcome = { event: "downloadStarted"; fileName: string };
 type FailedOutcome = { event: "writeFailed"; reason: FileFailure };
 
-/** Summary: The type shall be the end of a save as the user is told it (codeEditNotices.ts holds the texts); nothing is told of a canceled one. */
+/** Summary: The type shall be the end of a save as the user is told it (documentNotices.ts holds the texts); nothing is told of a canceled one. */
 export type ToldEnd = { event: "fileWritten" | "downloadStarted"; fileName: string } | FailedOutcome;
 
 /**

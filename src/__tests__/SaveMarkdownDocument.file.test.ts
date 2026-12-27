@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import DocumentSession from "../js/classes/DocumentSession.ts";
 import DocumentLocation from "../js/classes/DocumentLocation.ts";
 import { CONFIG } from "../js/config.ts";
-import { textOfEnd } from "../js/codeEditNotices.ts";
+import { textOfEnd } from "../js/documentNotices.ts";
 import { fakeFileAccess, fakeFileHandle, loadedMarkdown, deferred, domError } from "./helpers/fakeFs.ts";
 import { createSavingDocuments } from "./helpers/uiMocks.ts";
 import type { SaveStart } from "../js/classes/RunOneSave.ts";

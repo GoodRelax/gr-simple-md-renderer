@@ -188,26 +188,31 @@ export default class SaveMarkdownDocument {
    */
   _endFailed(source: MarkdownSource, ports: SavePorts, error: unknown) {
     const { documentId } = source.session;
-    console.error(`Saving document ${documentId} failed:`, errorNameForLog(error));
-    this._end(source, { event: "writeFailed", reason: "failed" }, ports.outcomes);
+    try {
+      console.error(`Saving document ${documentId} failed:`, errorNameForLog(error));
+    } finally {
+      this._end(source, { event: "writeFailed", reason: "failed" }, ports.outcomes);
+    }
   }
 
   /**
    * Spec: 11-e, INV-54.
    * Why: A save that stays "writing" makes every later Save do nothing without a word, so an error in its end ends it too, with the message of what became of the file.
+   * Why: A console that something else on the page replaced can throw, so the state ends before the log is written, and the end is told after it in any case.
    * @purity non-pure
    */
   _end(source: MarkdownSource, outcome: WriteOutcome<TextContent>, outcomes: SaveOutcomePort) {
-    let result: SaveResult | null;
+    let result: SaveResult | null = null;
     try {
       result = this._finishSave(source, outcome);
     } catch (error) {
-      const documentId = this._documents.session?.documentId ?? 0;
-      console.error(`Ending the save of document ${documentId} failed:`, errorNameForLog(error));
       this._oneSave.dispatch("writeFailed"); // Why: The error can come before the state ended, and a state that ended ignores the event.
       result = { isApplied: false, ...(outcome.event === "saveCanceled" ? { told: null } : toldOf(source, outcome)) };
+      const documentId = this._documents.session?.documentId ?? 0;
+      console.error(`Ending the save of document ${documentId} failed:`, errorNameForLog(error));
+    } finally {
+      if (result) outcomes.saveFinished(result);
     }
-    if (result) outcomes.saveFinished(result);
   }
 
   /**

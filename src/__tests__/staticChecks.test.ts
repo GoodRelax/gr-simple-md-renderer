@@ -121,7 +121,7 @@ const NEW_FILES = [
   "classes/SaveCodeDocument.ts",
   "classes/SwitchCodeEditMode.ts",
   "codeEditWiring.ts",
-  "codeEditNotices.ts",
+  "documentNotices.ts",
   "codeEditTransitions.ts",
   "codeEditPorts.ts",
   "classes/CodeEditor.ts",

@@ -3,7 +3,7 @@ import { createCodeEdit } from "../js/codeEditWiring.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import { CONFIG } from "../js/config.ts";
-import { textOfEnd } from "../js/codeEditNotices.ts";
+import { textOfEnd } from "../js/documentNotices.ts";
 import type { SavePorts } from "../js/classes/SaveMarkdownDocument.ts";
 import { codeInTurn, openCode, readCode } from "./helpers/codeDocuments.ts";
 import { deferred, domError, fakeFileAccess, fakeFileHandle, loadedMarkdown } from "./helpers/fakeFs.ts";

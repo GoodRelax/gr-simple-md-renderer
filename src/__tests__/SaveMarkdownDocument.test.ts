@@ -431,6 +431,26 @@ describe("AT-DLC-34 an end of a save that throws (11-e, INV-54)", () => {
   });
 });
 
+describe("AT-DLC-41 a console that throws at every line (11-e, INV-54)", () => {
+  it.each<[string, { event: string; reason?: string; fileName?: string }, (made: ReturnType<typeof setup>) => void]>([
+    ["the write throws", FAILED, ({ writeDocumentFile }) => vi.spyOn(writeDocumentFile, "execute").mockRejectedValueOnce(new Error("boom"))],
+    ["the commit throws", FAILED, ({ shown }) => shown.getBody.mockReturnValueOnce("# Saved\n").mockImplementationOnce(() => { throw new Error("boom"); })],
+    ["the written text cannot be the base", savedAs("a.md"), ({ documents }) => vi.spyOn(Object.getPrototypeOf(documents.session) as DocumentSession, "withSaved").mockImplementationOnce(() => { throw new RangeError("boom"); })],
+  ])("AT-DLC-41 should end the save, tell once how it ended, and let the next Save work when %s", async (_name, told, breakIt) => {
+    const made = setup();
+    const { access, shown, documents, saveMarkdownDocument } = made;
+    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle({ name: "a.md" })));
+    const heard = vi.spyOn(console, "error").mockImplementation(() => { throw new Error("console replaced"); });
+    const steps = fakePorts(shown, access.calls);
+    breakIt(made);
+    await expect(saveMarkdownDocument.save("saveRequested", steps)).rejects.toThrow("console replaced");
+    expect(heard).toHaveBeenCalled();
+    expect([documents.currentSaveOperationState, steps.outcomes.saveFinished.mock.calls]).toEqual(["idle", [[{ isApplied: false, told }]]]);
+    await saveMarkdownDocument.save("saveRequested", steps);
+    expect(steps.outcomes.saveFinished.mock.calls[1][0]).toEqual({ isApplied: true, told: savedAs("a.md") });
+  });
+});
+
 describe("AT-DLC-32 a body of another document (INV-55)", () => {
   it.each(["saveRequested", "saveAsRequested"] as const)("AT-DLC-32 should write nothing at %s and end as failed, and save again once the body is the session's", async (event) => {
     const { access, shown, documents, saveMarkdownDocument } = setup();

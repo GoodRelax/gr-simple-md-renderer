@@ -15,7 +15,7 @@ import SwitchCodeEditMode from "./classes/SwitchCodeEditMode.ts";
 import TellColoringDisabled from "./classes/TellColoringDisabled.ts";
 import WriteDocumentFile from "./classes/WriteDocumentFile.ts";
 import { createFile } from "./classes/LocalFileAccess.ts";
-import { alertUnencodable, textOfEnd, textOfNotice } from "./codeEditNotices.ts";
+import { alertUnencodable, textOfEnd, textOfNotice } from "./documentNotices.ts";
 import { listedLines } from "./unencodableText.ts";
 import type CodeEditor from "./classes/CodeEditor.ts";
 import type CodeFileDialog from "./classes/CodeFileDialog.ts";
