@@ -93,6 +93,7 @@ import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import ReadCodeFile from "../js/classes/ReadCodeFile.ts";
 import ShowCodeText from "../js/classes/ShowCodeText.ts";
 import SpellPanel from "../js/classes/SpellPanel.ts";
+import SwitchCodeEditMode from "../js/classes/SwitchCodeEditMode.ts";
 import SwitchViewKind from "../js/classes/SwitchViewKind.ts";
 import TableCellEditor from "../js/classes/TableCellEditor.ts";
 import TellColoringDisabled from "../js/classes/TellColoringDisabled.ts";
@@ -119,7 +120,7 @@ const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   ApplicationState, AskToLoadImages, AskToSendDiagrams, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ChangeTheme, CheckFileChange, ClipboardLink, CodeDocument, CodeEditController,
   CodeEditHistory, CodeEditor, CurrentCodeDocument, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DomImagePlaceholder, DrawDiagrams, EditCodeText, EditMarkdownBody, EditPalette, EventDispatcher,
   EventTurn, FoldOrUnfoldJson, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands, RedrawWithLibraries,
-  ReadCodeFile, RenderDocument, RenderQueue, RunOneSave, SaveCodeDocument, SaveMarkdownDocument, ScrollMemento, ShowCodeText, SpellPanel, SwitchViewKind, TableCellEditor, TellColoringDisabled, TopEditor, UIController, UnsavedMark, ViewModeChrome,
+  ReadCodeFile, RenderDocument, RenderQueue, RunOneSave, SaveCodeDocument, SaveMarkdownDocument, ScrollMemento, ShowCodeText, SpellPanel, SwitchCodeEditMode, SwitchViewKind, TableCellEditor, TellColoringDisabled, TopEditor, UIController, UnsavedMark, ViewModeChrome,
   WriteDocumentFile,
 };
 // Why: EventTurn.run and what empties the queue are the frame of every step, so a throw there is no step of an operation.

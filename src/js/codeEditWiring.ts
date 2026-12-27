@@ -10,6 +10,7 @@ import FoldOrUnfoldJson from "./classes/FoldOrUnfoldJson.ts";
 import ReadCodeFile from "./classes/ReadCodeFile.ts";
 import SaveCodeDocument from "./classes/SaveCodeDocument.ts";
 import ShowCodeText from "./classes/ShowCodeText.ts";
+import SwitchCodeEditMode from "./classes/SwitchCodeEditMode.ts";
 import TellColoringDisabled from "./classes/TellColoringDisabled.ts";
 import WriteDocumentFile from "./classes/WriteDocumentFile.ts";
 import { createFile } from "./classes/LocalFileAccess.ts";
@@ -91,6 +92,7 @@ export function createCodeEdit(fileAccess: LocalFileAccess, dialog: CodeFileDial
     pickerTypes: { typesOf: (name) => controller.pickerTypesOf(name) },
     settings: CONFIG.codeEdit,
   });
-  const controller = new CodeEditController(fileAccess, host, oneSave, { currentCodeDocument, editCodeText, tellColoringDisabled, showCodeText, foldOrUnfoldJson, readCodeFile, saveCodeDocument, openEditor: () => editor });
+  const switchCodeEditMode = new SwitchCodeEditMode({ turn: host.turn, editCodeText, showCodeText, screen: host });
+  const controller = new CodeEditController(fileAccess, host, oneSave, { currentCodeDocument, editCodeText, tellColoringDisabled, showCodeText, foldOrUnfoldJson, readCodeFile, saveCodeDocument, switchCodeEditMode, openEditor: () => editor });
   return controller;
 }

@@ -117,6 +117,7 @@ const NEW_FILES = [
   "classes/FoldOrUnfoldJson.ts",
   "classes/ReadCodeFile.ts",
   "classes/SaveCodeDocument.ts",
+  "classes/SwitchCodeEditMode.ts",
   "codeEditWiring.ts",
   "codeEditTransitions.ts",
   "codeEditPorts.ts",

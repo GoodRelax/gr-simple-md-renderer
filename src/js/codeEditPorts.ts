@@ -51,6 +51,12 @@ export interface CodeTextPort {
   codeTextSettled(): void;
 }
 
+/** Summary: The port shall let the screen follow the edit mode: its palette and buttons, and the find window over the editor (INV-80). */
+export interface CodeEditModePort {
+  codeEditModeChanged(isEditing: boolean): void;
+  openFind(): void;
+}
+
 /** Summary: The port shall draw a text of the code document in the code view; isEdited tells that the line count of the file info follows the text. */
 export interface CodeViewPort {
   showCodeText(text: string, isEdited: boolean): void;

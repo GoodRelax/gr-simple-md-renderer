@@ -1,13 +1,8 @@
-import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
 import { unencodableMessage } from "../unencodableText.ts";
-import EventDispatcher from "./EventDispatcher.ts";
-import { codeEditModeStateMachine, EDITING, VIEWING } from "../codeEditTransitions.ts";
-import { selectCell } from "../stateTable.ts";
-import { runEditStep } from "../editSteps.ts";
 import type Editor from "./CodeEditor.ts";
 import type { CodeNotice } from "../codeEditPorts.ts";
-import type { CodeEditInputKind, CodeEditModeEventKind } from "../codeEditTransitions.ts";
+import type { CodeEditInputKind } from "../codeEditTransitions.ts";
 import type LocalFileAccess from "./LocalFileAccess.ts";
 import type CodeDocument from "./CodeDocument.ts";
 import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
@@ -17,6 +12,7 @@ import type ReadCodeFile from "./ReadCodeFile.ts";
 import type { CodeReloadReader } from "./ReadCodeFile.ts";
 import type SaveCodeDocument from "./SaveCodeDocument.ts";
 import type ShowCodeText from "./ShowCodeText.ts";
+import type SwitchCodeEditMode from "./SwitchCodeEditMode.ts";
 import type TellColoringDisabled from "./TellColoringDisabled.ts";
 import type { CodeFilePlace, NewCodeDocument } from "./CurrentCodeDocument.ts";
 import type { DiskTarget } from "../fileStamps.ts";
@@ -50,6 +46,7 @@ type CodeEditParts = {
   foldOrUnfoldJson: FoldOrUnfoldJson;
   readCodeFile: ReadCodeFile;
   saveCodeDocument: SaveCodeDocument;
+  switchCodeEditMode: SwitchCodeEditMode;
   openEditor: () => Editor | null;
 };
 
@@ -93,7 +90,7 @@ export default class CodeEditController {
   declare _foldOrUnfoldJson: FoldOrUnfoldJson;
   declare _readCodeFile: ReadCodeFile;
   declare _saveCodeDocument: SaveCodeDocument;
-  declare _events: EventDispatcher<CodeEditModeEventKind>;
+  declare _switchCodeEditMode: SwitchCodeEditMode;
   declare _oneSave: RunOneSave;
   declare _openEditor: () => Editor | null;
 
@@ -119,7 +116,7 @@ export default class CodeEditController {
     this._readCodeFile = parts.readCodeFile;
     this._saveCodeDocument = parts.saveCodeDocument;
     this._openEditor = parts.openEditor;
-    this._events = new EventDispatcher(host.turn, (event: CodeEditModeEventKind) => this._step(event)); // Spec: 11-h.
+    this._switchCodeEditMode = parts.switchCodeEditMode;
   }
 
   // Section: semi-pure-immutable: saving (INV-90)
@@ -228,12 +225,6 @@ export default class CodeEditController {
     return this._editCodeText.undoState();
   }
 
-  /** @purity semi-pure-mutable */
-  _isGuardTrue(guard: string): boolean {
-    if (guard === "canEdit") return this._editCodeText.canStart();
-    throw new Error("Unknown guard: " + guard);
-  }
-
   // Section: semi-pure-mutable: opening (INV-89)
 
   /**
@@ -284,7 +275,7 @@ export default class CodeEditController {
    * @purity non-pure
    */
   toggleEdit() {
-    this._events.post("editToggled");
+    this._switchCodeEditMode.toggleEdit();
   }
 
   /**
@@ -292,7 +283,7 @@ export default class CodeEditController {
    * @purity non-pure
    */
   leaveWithoutPalette() {
-    this._events.post("codePaletteShowFailed");
+    this._switchCodeEditMode.leaveWithoutPalette();
   }
 
   /**
@@ -302,7 +293,7 @@ export default class CodeEditController {
    * @returns true when the input was taken
    */
   take(event: CodeEditInputKind, press: Press = {}): boolean {
-    return this._host.turn.take(() => this._workOf(event), press);
+    return this._switchCodeEditMode.take(event, press);
   }
 
   /**
@@ -310,7 +301,7 @@ export default class CodeEditController {
    * @purity non-pure
    */
   stopEditing() {
-    this._events.post("reloadStarted");
+    this._switchCodeEditMode.stopEditing();
   }
 
   /**
@@ -345,7 +336,7 @@ export default class CodeEditController {
    * @purity non-pure
    */
   letEditorGo() {
-    this._events.post("codeDocumentReplaced");
+    this._switchCodeEditMode.letEditorGo();
   }
 
   /**
@@ -385,95 +376,6 @@ export default class CodeEditController {
    */
   tell(notice: CodeNotice) {
     this._host.toast(textOfNotice(notice));
-  }
-
-  /**
-   * Spec: 11-h.
-   * Summary: The method shall handle one 11-h event, and change nothing for a "-" cell.
-   * @purity non-pure
-   */
-  _step(event: CodeEditModeEventKind) {
-    this._workOf(event)?.();
-  }
-
-  /**
-   * Summary: The method shall return the work of the cell for the event, or null when the state now has none.
-   * @purity non-pure
-   */
-  _workOf(event: CodeEditModeEventKind): (() => void) | null {
-    const currentCodeEditModeState = this._editCodeText.isShown() ? EDITING : VIEWING;
-    const next = selectCell(codeEditModeStateMachine[event][currentCodeEditModeState], (guard) => this._isGuardTrue(guard));
-    if (!next) return null;
-    if (event === "codeDocumentReplaced") return () => this._runEach(next.actions);
-    /** @purity non-pure */
-    const act = () => this._runActions(next.actions);
-    // Why: The button, the key and a palette that could not show take no error, so it is logged without its message, which can hold text of the document (CON-03). A Reload is stopped by it instead.
-    const isErrorLogged = event === "editToggled" || event === "codePaletteShowFailed";
-    return isErrorLogged ? () => void runEditStep("edit mode", act) : act;
-  }
-
-  /** @purity non-pure */
-  _runActions(actions: readonly string[]) {
-    for (const action of actions) {
-      const isLast = this._runTransitionAction(action);
-      if (isLast) break;
-    }
-  }
-
-  /**
-   * Spec: 5.14.11.
-   * Summary: The method shall run each action, also after one that threw, and keep the editor for the next edit only when it could stop.
-   * @purity non-pure
-   */
-  _runEach(actions: readonly string[]) {
-    const errors = attemptEach(actions.map((action) => () => void this._runTransitionAction(action)));
-    this._editCodeText.forgetStuckEditor();
-    throwFirst(errors, "the end of the code editor");
-  }
-
-  /**
-   * Spec: 11-h.
-   * @purity non-pure
-   * @returns true: no action follows any more
-   */
-  _runTransitionAction(action: string): boolean {
-    switch (action) {
-      case "dropViewFolds": // Spec: INV-92.
-        this._showCodeText.dropFolds();
-        break;
-      case "startEditor":
-        this._editCodeText.start();
-        break;
-      case "showCodePalette":
-        this._host.codeEditModeChanged(true);
-        break;
-      case "stopEditor":
-        this._editCodeText.stop();
-        break;
-      case "keepEditedText": // Why: Taken before the editor goes, so when the document cannot take the text, the editor stays with it (INV-137 (5)).
-        this._editCodeText.takeEditedText();
-        break;
-      case "drawView":
-        if (runEditStep("view", () => this._showCodeText.draw())) break;
-        // Spec: INV-137 (6).
-        this._editCodeText.start();
-        return true;
-      case "hideCodePalette":
-        this._host.codeEditModeChanged(false);
-        break;
-      case "undoStep":
-        this.undo();
-        break;
-      case "redoStep":
-        this.redo();
-        break;
-      case "openFind":
-        this._host.turn.add(() => this._host.openFind());
-        break;
-      default:
-        throw new Error("Unknown action: " + action);
-    }
-    return false;
   }
 
   // Section: non-pure: opening (INV-89)

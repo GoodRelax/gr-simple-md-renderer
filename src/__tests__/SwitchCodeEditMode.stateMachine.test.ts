@@ -17,7 +17,7 @@ import type { CodeEditorHost } from "../js/codeEditPorts.ts";
 import type { Transition } from "../js/stateTable.ts";
 
 // Spec: 11-h, INV-85.
-// Why: The cells are reached through the public API of CodeEditController and the state is judged from outside (the editor's DOM, the host's calls).
+// Why: The cells are reached through the calls that the screen makes and the state is judged from outside (the editor's DOM, the host's calls).
 
 const VIEWING = "viewing";
 const EDITING = "editing";
@@ -79,8 +79,9 @@ function makeController({ withFactory = true } = {}) {
   const editing = withFactory ? { createEditor: (h: CodeEditorHost) => new CodeEditor(preview, h), highlight: () => null, now: () => 0 } : {};
   ctrl = createCodeEdit(fakeFileAccess(), { askOpen: vi.fn(), askSaveEncoding: vi.fn() } as unknown as CodeFileDialog, { ...host, turn } as unknown as Parameters<typeof createCodeEdit>[2], new RunOneSave(), editing);
   ran = [];
-  const original = ctrl._runTransitionAction.bind(ctrl);
-  vi.spyOn(ctrl, "_runTransitionAction").mockImplementation((action) => {
+  const mode = ctrl._switchCodeEditMode;
+  const original = mode._runTransitionAction.bind(mode);
+  vi.spyOn(mode, "_runTransitionAction").mockImplementation((action) => {
     ran.push(action);
     return original(action);
   });
@@ -237,8 +238,8 @@ describe("AT-CEM guards and other ways in (INV-85 (8))", () => {
   });
 
   it("should throw for an unknown guard or action (the table and the code cannot drift apart)", () => {
-    expect(() => ctrl._isGuardTrue("isNothing")).toThrow();
-    expect(() => ctrl._runTransitionAction("doNothing")).toThrow();
+    expect(() => ctrl._switchCodeEditMode._isGuardTrue("isNothing")).toThrow();
+    expect(() => ctrl._switchCodeEditMode._runTransitionAction("doNothing")).toThrow();
   });
 });
 
