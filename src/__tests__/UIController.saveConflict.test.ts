@@ -24,9 +24,8 @@ import { setupApp, dropEvent, settle, BASE_TITLE } from "./helpers/appStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
 import { fakeFileAccess, fakeFileHandle, deferred } from "./helpers/fakeFs.ts";
 import type { TestApp } from "./helpers/appStack.ts";
-import type { FakeFileAccess } from "./helpers/fakeFs.ts";
+import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 import type { MockInstance } from "vitest";
-import type { DiskTarget } from "../js/fileStamps.ts";
 
 // Spec: INV-111, INV-112.
 
@@ -94,25 +93,36 @@ describe("UIController and the save conflict modal (INV-111)", () => {
   });
 });
 
+// Summary: The function shall write the file as another program does, so that the next check finds a new version.
+function writeByOtherApp(handle: FakeFileHandle, text: string) {
+  handle.state.content = [text];
+  handle.state.lastModified += 1000;
+}
+
 describe("UIController and the check on the return to the tab (INV-112)", () => {
-  it("AT-DCN-07 should take the Markdown document with its handle and baseline bytes as the target, none while saving, and show the notice as a toast with [Reload] that reloads", async () => {
+  it("AT-DCN-07 should look at the Markdown document's file, not while saving, and show the notice as a toast with [Reload] that reloads", async () => {
     const { handle } = await withDocument({ ask: vi.fn().mockResolvedValue(true) });
-    const target = app.ui.saving.diskCheckTarget() as DiskTarget;
-    expect(target.fileHandle).toBe(handle);
-    expect(new TextDecoder().decode(target.baselineBytes)).toBe(DOC);
+    const openFile = vi.spyOn(access, "openFile");
+    await app.diskCheck.checkFile();
+    expect(openFile.mock.calls).toEqual([[handle]]);
+    expect(showActionToast).not.toHaveBeenCalled();
 
     // Why: a save waits for its permission here, so the document is saving.
     const permission = deferred<"granted">();
     access.startPermissionRequest = () => permission.promise;
     editHello();
     const saving = app.ui.requestSave();
-    expect(app.ui.saving.diskCheckTarget()).toBeNull();
+    openFile.mockClear();
+    await app.diskCheck.checkFile();
+    expect(openFile).not.toHaveBeenCalled();
     permission.resolve("granted");
     await saving;
-    expect((app.ui.saving.diskCheckTarget() as DiskTarget).baselineBytes).not.toBe(target.baselineBytes); // Why: The bytes written are the new baseline (INV-111 (6)).
+    await app.diskCheck.checkFile();
+    expect(showActionToast).not.toHaveBeenCalled(); // Why: The bytes written are the new baseline (INV-111 (6)).
 
     const reload = vi.spyOn(app.ui, "reloadDocument").mockResolvedValue(undefined);
-    app.ui.saving.notifyDiskChanged(app.ui.saving.diskCheckTarget() as DiskTarget);
+    writeByOtherApp(handle, "# Other app\n");
+    await app.diskCheck.checkFile();
     expect(showActionToast).toHaveBeenCalledTimes(1);
     const [message, label, action, durationMs] = vi.mocked(showActionToast).mock.calls[0];
     expect([message, label, durationMs]).toEqual(["This file changed on disk.", "Reload", CONFIG.edit.diskChangedToastMs]);
@@ -121,40 +131,57 @@ describe("UIController and the check on the return to the tab (INV-112)", () => 
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it("AT-DCN-10 should give a pasted document no target", async () => {
+  it("AT-DCN-10 should look at no file for a pasted document", async () => {
     access = fakeFileAccess();
     app = await setupApp({ fileAccess: access });
     app.elements.editor.value = "# Pasted\n";
     await app.ui.renderWithTheme("light");
     await settle();
-    expect(app.ui.saving.diskCheckTarget()).toBeNull();
+    const openFile = vi.spyOn(access, "openFile");
+    await app.diskCheck.checkFile();
+    expect(openFile).not.toHaveBeenCalled();
   });
 
-  it("AT-DCN-08 (INV-112 (6)) should do nothing at [Reload] when the document is no longer the one the toast was about (saved since)", async () => {
-    await withDocument({ ask: vi.fn().mockResolvedValue(true) });
+  it("AT-DCN-08 (INV-112 (6)) should do nothing at [Reload] while a save goes on, nor when the document is no longer the one the toast was about (saved since)", async () => {
+    const { handle } = await withDocument({ ask: vi.fn().mockResolvedValue(true) });
     const reload = vi.spyOn(app.ui, "reloadDocument").mockResolvedValue(undefined);
-    app.ui.saving.notifyDiskChanged(app.ui.saving.diskCheckTarget() as DiskTarget);
+    writeByOtherApp(handle, "# Other app\n");
+    await app.diskCheck.checkFile();
     const [, , action] = vi.mocked(showActionToast).mock.calls[0];
+    const permission = deferred<"granted">();
+    access.startPermissionRequest = () => permission.promise;
     editHello();
-    await app.ui.requestSave(); // Why: a save gives new baseline bytes, so the toast is about an older version
+    const saving = app.ui.requestSave();
+    action();
+    expect(reload).not.toHaveBeenCalled();
+    permission.resolve("granted");
+    await saving; // Why: a save gives new baseline bytes, so the toast is about an older version
     action();
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it("AT-DCN-09 (INV-112 (1)) should take the document in view as the target: the Markdown document, then the code document, and none for a code document without a place", async () => {
+  it("AT-DCN-09 (INV-112 (1)) should look at the document in view: the Markdown document, then the code document, and none for a code document without a place", async () => {
     const { handle: markdownHandle } = await withDocument();
-    expect(app.ui.saving.diskCheckTarget()?.fileHandle).toBe(markdownHandle);
+    const openFile = vi.spyOn(access, "openFile");
+    await app.diskCheck.checkFile();
+    expect(openFile.mock.calls).toEqual([[markdownHandle]]);
 
     const codeHandle = fakeFileHandle({ name: "a.py", content: ["x = 1\n"], lastModified: 1000, calls: access.calls });
     document.dispatchEvent(dropEvent(new File(["x = 1\n"], "a.py", { lastModified: 1000 }), codeHandle));
     await settle();
-    const target = app.ui.saving.diskCheckTarget() as DiskTarget;
-    expect(target.fileHandle).toBe(codeHandle);
-    expect(new TextDecoder().decode(target.baselineBytes)).toBe("x = 1\n");
+    openFile.mockClear();
+    await app.diskCheck.checkFile();
+    expect(openFile.mock.calls).toEqual([[codeHandle]]);
+    expect(showActionToast).not.toHaveBeenCalled(); // Why: The bytes of the code document's own file are its base.
+    writeByOtherApp(codeHandle, "x = 2\n");
+    await app.diskCheck.checkFile();
+    expect(showActionToast).toHaveBeenCalledTimes(1);
 
     document.dispatchEvent(dropEvent(new File(["y = 2\n"], "b.py", { lastModified: 1000 }), null));
     await settle();
     expect(app.codeEdit.currentCodeDocument.fileName()).toBe("b.py");
-    expect(app.ui.saving.diskCheckTarget()).toBeNull();
+    openFile.mockClear();
+    await app.diskCheck.checkFile();
+    expect(openFile).not.toHaveBeenCalled();
   });
 });

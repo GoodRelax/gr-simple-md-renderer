@@ -11,6 +11,7 @@ import RunOneSave from "../../js/classes/RunOneSave.ts";
 import SwitchDocument from "../../js/classes/SwitchDocument.ts";
 import type { DocumentTexts } from "../../js/classes/SwitchDocument.ts";
 import HoldMarkdownDocument from "../../js/classes/HoldMarkdownDocument.ts";
+import TellFileChangedOnDisk from "../../js/classes/TellFileChangedOnDisk.ts";
 import EventTurn from "../../js/classes/EventTurn.ts";
 import { viewStateMachine } from "../../js/viewKindTransitions.ts";
 import type { Press } from "../../js/classes/EventTurn.ts";
@@ -43,6 +44,13 @@ export function createSavingDocuments(fileAccess: Partial<LocalFileAccess>, oneS
   const documents = new HoldMarkdownDocument(fileAccess as LocalFileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
   const writeDocumentFile = new WriteDocumentFile(fileAccess as LocalFileAccess, new ConfirmOverwrite(new CheckFileChange(fileAccess as LocalFileAccess)));
   return { documents, saveMarkdownDocument: new SaveMarkdownDocument(documents, { writeDocumentFile, oneSave, body: body ?? { getBody: () => "", getDocumentId: () => documents.session?.documentId ?? null } }), writeDocumentFile, oneSave };
+}
+
+/** Summary: The function shall compose the check on the return to the tab as main.ts does, without the events of the browser. */
+export function createDiskCheck(fileAccess: Partial<LocalFileAccess>, oneSave: RunOneSave, parts: Omit<ConstructorParameters<typeof TellFileChangedOnDisk>[0], "checkFileChange">) {
+  const diskCheck = new TellFileChangedOnDisk({ ...parts, checkFileChange: new CheckFileChange(fileAccess as LocalFileAccess) });
+  oneSave.listenToSaveState((state) => diskCheck.noteSaving(state !== "idle"));
+  return diskCheck;
 }
 
 /** Summary: The function shall return a made-up end of a write. */

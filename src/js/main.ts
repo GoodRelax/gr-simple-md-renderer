@@ -56,7 +56,8 @@ import CheckFileChange from "./classes/CheckFileChange.ts";
 import CheckUnsavedText from "./classes/CheckUnsavedText.ts";
 import ConfirmOverwrite from "./classes/ConfirmOverwrite.ts";
 import SaveConflictDialog from "./classes/SaveConflictDialog.ts";
-import DiskChangeNotice from "./classes/DiskChangeNotice.ts";
+import TabReturnListener from "./classes/TabReturnListener.ts";
+import TellFileChangedOnDisk from "./classes/TellFileChangedOnDisk.ts";
 import EditPalette from "./classes/EditPalette.ts";
 import BlockEditController from "./classes/BlockEditController.ts";
 import UIController from "./classes/UIController.ts";
@@ -398,11 +399,14 @@ sourceFileRenderer.setEditorColorsOffTeller((message) => ui.codeEdit.tellColorin
 new PrintTitle(window, document, () => (drawing.viewKind.isCodeViewActive() ? ui.codeEdit.currentCodeDocument.fileName() : documents.location?.fileName) ?? null);
 
 // Spec: INV-112.
-new DiskChangeNotice(window, document, {
-  target: () => ui.saving.diskCheckTarget(),
-  check: checkFileChange,
-  notify: turn.entry((target) => ui.saving.notifyDiskChanged(target)),
+const tellFileChangedOnDisk = new TellFileChangedOnDisk({
+  currentCodeDocument: ui.codeEdit.currentCodeDocument,
+  documents,
+  checkFileChange,
+  notice: { notifyDiskChanged: turn.entry((isStillTarget) => ui.saving.notifyDiskChanged(isStillTarget)) },
 });
+oneSave.listenToSaveState((state) => tellFileChangedOnDisk.noteSaving(state !== "idle"));
+new TabReturnListener(window, document, () => void tellFileChangedOnDisk.checkFile());
 
 // Spec: SC-16.
 // Summary: The first help language shall follow the browser's, and the choice stays in memory only.

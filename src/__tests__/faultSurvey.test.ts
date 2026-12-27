@@ -63,6 +63,7 @@ import CodeEditHistory from "../js/classes/CodeEditHistory.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
 import CurrentCodeDocument from "../js/classes/CurrentCodeDocument.ts";
 import SwitchDocument from "../js/classes/SwitchDocument.ts";
+import TellFileChangedOnDisk from "../js/classes/TellFileChangedOnDisk.ts";
 import DocumentFind from "../js/classes/DocumentFind.ts";
 import FoldOrUnfoldJson from "../js/classes/FoldOrUnfoldJson.ts";
 import HoldMarkdownDocument from "../js/classes/HoldMarkdownDocument.ts";
@@ -124,7 +125,7 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 /** Summary: The map shall hold each class whose methods are the steps of an operation. */
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   ApplicationState, AskToLoadImages, AskToSendDiagrams, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, BlockTextarea, BlockTextareaHeight, BlockTextareaSpellMarks, ChangeTheme, CheckFileChange, CheckUnsavedText, ClipboardLink, CodeDocument, ConfirmOverwrite,
-  CodeEditHistory, CodeEditor, CurrentCodeDocument, SwitchDocument, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DomImagePlaceholder, DrawDiagrams, EditCodeText, EditMarkdownBody, EditPalette, EventDispatcher,
+  CodeEditHistory, CodeEditor, CurrentCodeDocument, SwitchDocument, TellFileChangedOnDisk, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DomImagePlaceholder, DrawDiagrams, EditCodeText, EditMarkdownBody, EditPalette, EventDispatcher,
   EventTurn, FoldOrUnfoldJson, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, OpenedBlock, PaletteButtonRefresh, PaletteCommands, RedrawWithLibraries,
   ReadCodeFile, RenderDocument, RenderQueue, RunOneSave, SaveCodeDocument, SaveMarkdownDocument, ScrollMemento, ShowCodeText, SpellPanel, SwitchCodeEditMode, SwitchViewKind, TableCellEditor, TellColoringDisabled, TopEditor, UIController, UnsavedMark, ViewModeChrome,
   WriteDocumentFile,
@@ -600,7 +601,7 @@ const lastWrite = () => {
   const write = access.writes.at(-1);
   return write ? textOf(write.text) : null;
 };
-const fileOfDocument = () => (isInCode() ? app.codeEdit.saveCodeDocument.diskCheckTarget()?.fileHandle : app.documents.location?.fileHandle) as FakeFileHandle | null | undefined;
+const fileOfDocument = () => (isInCode() ? app.codeEdit.currentCodeDocument.fileHandle : app.documents.location?.fileHandle) as FakeFileHandle | null | undefined;
 const isMarked = () => document.title === CONFIG.edit.titleUnsavedPrefix + BASE_TITLE;
 
 function isCloseStopped() {

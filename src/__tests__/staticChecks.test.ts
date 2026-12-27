@@ -1103,7 +1103,7 @@ function droppedPromises(files: Record<string, string>): string[] {
   return found.sort();
 }
 
-// Why: Each was read: the call throws at once when the document does not change (no async function), or it changes no document, and what is left in the promise is a drawing, a picture, a hint, a color or the print window (PdfOutput.ts print is window.print(), which gives no promise).
+// Why: Each was read: the call throws at once when the document does not change (no async function), or it changes no document, and what is left in the promise is a drawing, a picture, a hint, a notice, a color or the print window (PdfOutput.ts print is window.print(), which gives no promise).
 const EXPECTED_DROPPED: string[] = [
   "AskToSendDiagrams.ts dispatchPage",
   "AskToSendDiagrams.ts enqueue",
@@ -1114,7 +1114,6 @@ const EXPECTED_DROPPED: string[] = [
   "BlockEditController.ts undoLastCommit",
   "DiagramCopyController.ts copyAsPng",
   "DiagramCopyController.ts copyAsSvg",
-  "DiskChangeNotice.ts checkNow",
   "DocumentFind.ts _goIntoDiagram",
   "DocumentFind.ts _searchDocument",
   "DocumentFind.ts _searchDocument",
@@ -1160,6 +1159,7 @@ const EXPECTED_DROPPED: string[] = [
   "UIController.ts requestSaveAs",
   "UIController.ts toggleEditPalette",
   "UIController.ts toggleEditPalette",
+  "main.ts checkFile",
   "main.ts dispatchPage",
   "main.ts print",
 ];

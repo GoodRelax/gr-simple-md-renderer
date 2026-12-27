@@ -1047,7 +1047,6 @@ export default class UIController {
       saveMarkdownDocument: services.saveMarkdownDocument,
       blockEdit: this.blockEdit,
       currentCodeDocument: this.codeEdit.currentCodeDocument,
-      saveCodeDocument: this.codeEdit.saveCodeDocument,
       topEditor: this.topEditor,
       saveConflict: services.saveConflict,
       isApple: this._isApple,

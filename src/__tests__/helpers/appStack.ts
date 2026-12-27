@@ -34,7 +34,7 @@ import { createNestingLimiter } from "../../js/nestingLimit.ts";
 import { useLongTextRules } from "../../js/longTextRules.ts";
 import { fakeBackground } from "./fakeWorker.ts";
 import { inTurn } from "./inTurn.ts";
-import { conflictByConfirm, createUiElements, trackGlobalListeners, createSavingDocuments } from "./uiMocks.ts";
+import { conflictByConfirm, createUiElements, trackGlobalListeners, createDiskCheck, createSavingDocuments } from "./uiMocks.ts";
 import { viewPortOf } from "./viewPort.ts";
 import { markdownRendererOf } from "./markdownRendererOf.ts";
 import { plantUmlRendererOf } from "./consentParts.ts";
@@ -45,6 +45,7 @@ import type HoldMarkdownDocument from "../../js/classes/HoldMarkdownDocument.ts"
 import type SaveMarkdownDocument from "../../js/classes/SaveMarkdownDocument.ts";
 import type { MarkdownBlock } from "../../js/classes/MarkdownBlockModel.ts";
 import type MarkdownBlockModel from "../../js/classes/MarkdownBlockModel.ts";
+import type TellFileChangedOnDisk from "../../js/classes/TellFileChangedOnDisk.ts";
 import type SaveConflictDialog from "../../js/classes/SaveConflictDialog.ts";
 import type SmoothScrollEngine from "../../js/classes/SmoothScrollEngine.ts";
 import type SourceFileRenderer from "../../js/classes/SourceFileRenderer.ts";
@@ -80,6 +81,7 @@ export interface TestApp {
   saveMarkdownDocument: SaveMarkdownDocument;
   mermaidLib: ReturnType<typeof fakeDrawer>;
   codeEdit: CodeEditSide;
+  diskCheck: TellFileChangedOnDisk;
   commandsBtn: HTMLButtonElement;
   commandsBox: HTMLElement;
   index: DocumentIndex;
@@ -326,7 +328,12 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
       }),
   );
   const ui = inTurn(result, turn, ["palette", "blockEdit", "topEditor", "documentFind", "spellPanel", "unsavedMark", "paletteButtons", "paletteCommands", "saving", "opening"]);
-  const app = { ui, drawing, markdownRenderer, state, elements, preview, sourceFileRenderer, scrollEngine, fileAccess, documents, saveMarkdownDocument, mermaidLib, codeEdit: codeInTurn(result.codeEdit, turn), commandsBtn, commandsBox } as unknown as TestApp;
+  const diskCheck = createDiskCheck(fileAccess, oneSave, {
+    currentCodeDocument: ui.codeEdit.currentCodeDocument,
+    documents,
+    notice: { notifyDiskChanged: turn.entry((isStillTarget) => ui.saving.notifyDiskChanged(isStillTarget)) },
+  });
+  const app = { ui, drawing, markdownRenderer, state, elements, preview, sourceFileRenderer, scrollEngine, fileAccess, documents, saveMarkdownDocument, mermaidLib, codeEdit: codeInTurn(result.codeEdit, turn), diskCheck, commandsBtn, commandsBox } as unknown as TestApp;
   if (documentIndex) Object.assign(app, { index: documentIndex, indexBtn: documentIndex.button, indexPanel: documentIndex.panel });
   if (searchEl) Object.assign(app, { search: ui.documentFind, searchEl });
   if (spelling) Object.assign(app, { spellEl });

@@ -2,18 +2,15 @@ import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
 import { alertUnencodable, textOfEnd } from "../documentNotices.ts";
 import { showActionToast } from "../utils.ts";
-import type { DiskTarget } from "../fileStamps.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
-import type SaveCodeDocument from "./SaveCodeDocument.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type SaveMarkdownDocument from "./SaveMarkdownDocument.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { WorkFailed } from "./EventTurn.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
-import type { DownloadOffer, EditsToSavePort, SaveConfirmPort, SaveOutcomePort, SaveResult } from "../savingPorts.ts";
+import type { DiskNoticePort, DownloadOffer, EditsToSavePort, SaveConfirmPort, SaveOutcomePort, SaveResult } from "../savingPorts.ts";
 import type TopEditor from "./TopEditor.ts";
-import { isSameDiskTarget } from "../fileStamps.ts";
 
 /** Summary: The type shall hold what UIController hands to the page's side of a save. */
 type SavingParts = {
@@ -22,7 +19,6 @@ type SavingParts = {
   saveMarkdownDocument: SaveMarkdownDocument;
   blockEdit: BlockEditController;
   currentCodeDocument: CurrentCodeDocument;
-  saveCodeDocument: SaveCodeDocument;
   topEditor: TopEditor;
   saveConflict: SaveConflictDialog; // Spec: INV-111.
   isApple: boolean;
@@ -39,7 +35,7 @@ type SavingParts = {
  * Spec: 11-e, 5.14.7, INV-105, INV-108, INV-111, INV-112.
  * Summary: The class shall lead the page's side of a save, from the press to what is told about the file.
  */
-export default class DocumentSaving implements EditsToSavePort, SaveConfirmPort, SaveOutcomePort {
+export default class DocumentSaving implements DiskNoticePort, EditsToSavePort, SaveConfirmPort, SaveOutcomePort {
   declare parts: SavingParts;
 
   /** @purity non-pure */
@@ -58,15 +54,6 @@ export default class DocumentSaving implements EditsToSavePort, SaveConfirmPort,
     const mod = this.parts.isApple ? CONFIG.messages.palette.modifier.apple : CONFIG.messages.palette.modifier.other;
     if (!this._savePathToOffer()) return labels.title(mod);
     return this.parts.documents.isSavedByDownload ? labels.titleWithPathDownload(mod) : labels.titleWithPath(mod);
-  }
-
-  /**
-   * Summary: The method shall return what the check on the return to the tab reads: the code document in the code view, else the Markdown document.
-   * Spec: INV-112 (1).
-   * @purity semi-pure-mutable
-   */
-  diskCheckTarget(): DiskTarget | null {
-    return this.parts.saveCodeDocument.diskCheckTarget() ?? this.parts.documents.diskCheckTarget();
   }
 
   /**
@@ -190,13 +177,13 @@ export default class DocumentSaving implements EditsToSavePort, SaveConfirmPort,
    * Why: Reload asks first when the document is unsaved (INV-21), so the button never drops edits silently; a press after another document opened, a save or a Reload does nothing, so the toast never reloads a document it was not about.
    * Spec: INV-112 (6).
    * @purity non-pure
-   * @param target - the document the check found changed (DiskChangeNotice)
+   * @param isStillTarget - asked at the press, tells whether the document is still the one the check found changed (TellFileChangedOnDisk)
    */
-  notifyDiskChanged(target: DiskTarget) {
+  notifyDiskChanged(isStillTarget: () => boolean) {
     const m = CONFIG.messages.edit;
     /** @purity non-pure */
     const reload = this.parts.turn.entry(() => {
-      if (isSameDiskTarget(this.diskCheckTarget(), target)) this.parts.reload();
+      if (isStillTarget()) this.parts.reload();
     });
     showActionToast(m.diskChanged, m.diskChangedReload, reload, CONFIG.edit.diskChangedToastMs);
   }

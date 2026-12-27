@@ -3,7 +3,6 @@ import DocumentLocation from "./DocumentLocation.ts";
 import type { LoadedMarkdown } from "./DocumentSession.ts";
 import type RunOneSave from "./RunOneSave.ts";
 import type { SaveOperationState } from "./RunOneSave.ts";
-import type { DiskTarget } from "../fileStamps.ts";
 import type { FileAccessPort } from "../savingPorts.ts";
 import type { FileReference } from "../fileReference.ts";
 
@@ -132,20 +131,6 @@ export default class HoldMarkdownDocument {
    */
   isStale(target: ReloadTarget): boolean {
     return this._location !== target.location || this._session !== target.session;
-  }
-
-  /**
-   * Summary: The method shall return what the check on the return to the tab reads, the file handle and the baseline bytes of the document, or null.
-   * Why: a save in progress and a document without a handle or baseline bytes are not checked.
-   * Spec: INV-112 (1).
-   * @purity semi-pure-mutable
-   */
-  diskCheckTarget(): DiskTarget | null {
-    if (this.isSaving()) return null;
-    const fileHandle = this._location?.fileHandle ?? null;
-    const baselineBytes = this._session?.baselineFileBytes ?? null;
-    if (!fileHandle || !baselineBytes) return null;
-    return { fileHandle, baselineBytes };
   }
 
   // Section: non-pure

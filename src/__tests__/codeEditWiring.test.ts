@@ -12,6 +12,7 @@ import CaretGapMeter from "../js/classes/CaretGapMeter.ts";
 import { CONFIG } from "../js/config.ts";
 import { setToastContainer, showToast } from "../js/utils.ts";
 import FileRefusal from "../js/classes/FileRefusal.ts";
+import { createDiskCheck } from "./helpers/uiMocks.ts";
 import { refusedBackground } from "./helpers/fakeWorker.ts";
 import { fakeFileAccess, fakeFileHandle, domError, deferred, pickedFile } from "./helpers/fakeFs.ts";
 import LocalFileAccess, { pickerTypesOf } from "../js/classes/LocalFileAccess.ts";
@@ -20,7 +21,6 @@ import type { FakeFileAccess, FakeFileAccessOptions, FakeFileHandle } from "./he
 import type { Mock, Mocked } from "vitest";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type CodeDocument from "../js/classes/CodeDocument.ts";
-import type { DiskTarget } from "../js/fileStamps.ts";
 import { encodeText } from "../js/textWriting.ts";
 
 // Spec: SC-27, INV-89, INV-90.
@@ -594,7 +594,7 @@ describe("The parts of the code document: Save (INV-90)", () => {
     });
     codeEdit.currentCodeDocument.updateText("b\n");
     await codeEdit.saveCodeDocument.save();
-    expect([codeEdit.saveCodeDocument.diskCheckTarget()?.fileHandle, bytesOf(codeEdit.saveCodeDocument.diskCheckTarget()?.baselineBytes ?? null)]).toEqual([handle, bytesOf(utf8("b\n"))]);
+    expect([codeEdit.currentCodeDocument.fileHandle, bytesOf(codeEdit.currentCodeDocument.diskBase().baselineBytes)]).toEqual([handle, bytesOf(utf8("b\n"))]);
     codeEdit.currentCodeDocument.updateText("c\n");
     await codeEdit.saveCodeDocument.save();
     expect([access.writes.length, host.confirmOverwrite.mock.calls.length]).toEqual([2, 0]);
@@ -632,7 +632,7 @@ describe("The parts of the code document: Save (INV-90)", () => {
     const breakBase = () => vi.spyOn(Object.getPrototypeOf(doc) as CodeDocument, "withSaved").mockImplementationOnce(() => {
       throw new RangeError("the text of the document");
     });
-    const base = () => [codeEdit.saveCodeDocument.diskCheckTarget()?.fileHandle, bytesOf(codeEdit.saveCodeDocument.diskCheckTarget()?.baselineBytes ?? null)];
+    const base = () => [codeEdit.currentCodeDocument.fileHandle, bytesOf(codeEdit.currentCodeDocument.diskBase().baselineBytes)];
     codeEdit.currentCodeDocument.updateText("b\n");
     breakBase();
     await codeEdit.saveCodeDocument.saveAs();
@@ -655,7 +655,7 @@ describe("The parts of the code document: Save (INV-90)", () => {
     });
     codeEdit.currentCodeDocument.updateText("b\n");
     await codeEdit.saveCodeDocument.saveAs();
-    expect([codeEdit.saveCodeDocument.diskCheckTarget()?.fileHandle, bytesOf(codeEdit.saveCodeDocument.diskCheckTarget()?.baselineBytes ?? null)]).toEqual([handle, bytesOf(utf8("b\n"))]);
+    expect([codeEdit.currentCodeDocument.fileHandle, bytesOf(codeEdit.currentCodeDocument.diskBase().baselineBytes)]).toEqual([handle, bytesOf(utf8("b\n"))]);
     await codeEdit.saveCodeDocument.save();
     expect([access.writes.map((write) => write.handle), host.confirmOverwrite.mock.calls.length]).toEqual([[own, handle], 0]);
   });
@@ -672,7 +672,7 @@ describe("The parts of the code document: Save (INV-90)", () => {
     const other = await open(utf8("c\n"), { name: "c.py" });
     answer.resolve(true);
     await saving;
-    expect([codeEdit.saveCodeDocument.diskCheckTarget()?.fileHandle, bytesOf(codeEdit.saveCodeDocument.diskCheckTarget()?.baselineBytes ?? null)]).toEqual([other.handle, bytesOf(utf8("c\n"))]);
+    expect([codeEdit.currentCodeDocument.fileHandle, bytesOf(codeEdit.currentCodeDocument.diskBase().baselineBytes)]).toEqual([other.handle, bytesOf(utf8("c\n"))]);
     expect(codeEdit.editCodeText.isUnsaved()).toBe(false);
   });
 
@@ -1608,34 +1608,43 @@ describe("The parts of the code document: the content check before a write in pl
     expect(access.writes).toHaveLength(1);
   });
 
-  it("AT-CEC-58 (INV-111 (6)) should take the Shift_JIS bytes written as the next baseline, so that the next Save does not ask, and let the disk target follow them", async () => {
+  it("AT-CEC-58 (INV-111 (6)) should take the Shift_JIS bytes written as the next baseline, so that the next Save does not ask, and keep them as the base of the document", async () => {
     dialog.askOpen.mockResolvedValue({ encoding: "shift_jis", lineEndingMode: "\r\n" });
     const { handle } = await open(sjis(`${A}\r\n`) as Uint8Array<ArrayBuffer>, { name: "a.txt" });
-    expect(bytesOf((codeEdit.saveCodeDocument.diskCheckTarget() as DiskTarget).baselineBytes)).toEqual(bytesOf(sjis(`${A}\r\n`)));
-    expect((codeEdit.saveCodeDocument.diskCheckTarget() as DiskTarget).fileHandle).toBe(handle);
+    expect(bytesOf(codeEdit.currentCodeDocument.diskBase().baselineBytes)).toEqual(bytesOf(sjis(`${A}\r\n`)));
+    expect(codeEdit.currentCodeDocument.fileHandle).toBe(handle);
     codeEdit.currentCodeDocument.updateText(`${KAN}\n`);
     dialog.askSaveEncoding.mockResolvedValue("original");
     await codeEdit.saveCodeDocument.save();
     expect(bytesOf((codeEdit.currentCodeDocument.document as CodeDocument).diskBytes)).toEqual(bytesOf(sjis(`${KAN}\r\n`)));
-    expect(bytesOf((codeEdit.saveCodeDocument.diskCheckTarget() as DiskTarget).baselineBytes)).toEqual(bytesOf(sjis(`${KAN}\r\n`)));
+    expect(bytesOf(codeEdit.currentCodeDocument.diskBase().baselineBytes)).toEqual(bytesOf(sjis(`${KAN}\r\n`)));
     codeEdit.currentCodeDocument.updateText(`${A}${KAN}\n`);
     await codeEdit.saveCodeDocument.save();
     expect(host.confirmOverwrite).not.toHaveBeenCalled();
     expect(access.writes).toHaveLength(2);
   });
 
-  it("AT-CEC-59 (INV-112 (1)) should give no disk target while saving, or without a file handle", async () => {
+  it("AT-CEC-59 (INV-112 (1)) should not look at the file on the return to the tab while saving, or without a file handle", async () => {
+    const openFile = () => vi.spyOn(access, "openFile");
+    const check = () => createDiskCheck(access, oneSave, { currentCodeDocument: codeEdit.currentCodeDocument, documents: { location: null, session: null }, notice: { notifyDiskChanged: vi.fn() } });
     await open(utf8("x\n"), { handle: null });
-    expect(codeEdit.saveCodeDocument.diskCheckTarget()).toBeNull();
+    const withoutHandle = openFile();
+    await check().checkFile();
+    expect(withoutHandle).not.toHaveBeenCalled();
     const permission = deferred<string>();
     access = fakeFileAccess({ permission: permission.promise });
     codeEdit = codeInTurn(createCodeEdit(access, dialog as unknown as CodeFileDialog, host as unknown as Parameters<typeof createCodeEdit>[2], oneSave), turn);
-    await open(utf8("x\n"));
+    const { handle } = await open(utf8("x\n"));
+    const diskCheck = check();
     codeEdit.currentCodeDocument.updateText("y\n");
     const saving = codeEdit.saveCodeDocument.save();
-    expect(codeEdit.saveCodeDocument.diskCheckTarget()).toBeNull();
+    const looked = openFile();
+    await diskCheck.checkFile();
+    expect(looked).not.toHaveBeenCalled();
     permission.resolve("granted");
     await saving;
-    expect(codeEdit.saveCodeDocument.diskCheckTarget()).not.toBeNull();
+    looked.mockClear();
+    await diskCheck.checkFile();
+    expect(looked.mock.calls).toEqual([[handle]]);
   });
 });

@@ -8,7 +8,6 @@ import type RunOneSave from "../js/classes/RunOneSave.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
 import type LocalFileAccess from "../js/classes/LocalFileAccess.ts";
 import type { ReloadTarget } from "../js/classes/HoldMarkdownDocument.ts";
-import type { DiskTarget } from "../js/fileStamps.ts";
 
 // Spec: 5.14.11, 11-e, INV-54, INV-55.
 
@@ -218,29 +217,17 @@ describe("AT-DLC the current document (5.14.11, INV-54, INV-79)", () => {
   });
 });
 
-describe("AT-DLC-25..27 the baseline bytes of the file (INV-111, INV-112)", () => {
-  it("AT-DLC-25 should make the baseline bytes of a dropped and of a reloaded file, and give the handle with them as the disk target", () => {
+describe("AT-DLC-25 the baseline bytes of the file (INV-111, INV-112)", () => {
+  it("AT-DLC-25 should make the baseline bytes of a dropped and of a reloaded file, and keep the handle", () => {
     const { documents } = setup();
     const handle = fakeFileHandle({ name: "a.md" });
     const bytes = utf8("# A\n");
     documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { bytes }), "a.md", handle));
     expect((documents.session as DocumentSession).baselineFileBytes).toBe(bytes);
-    expect(documents.diskCheckTarget()).toEqual({ fileHandle: handle, baselineBytes: bytes });
+    expect(documents.location?.fileHandle).toBe(handle);
     const reread = utf8("# B\n");
     documents.takeDocument(documents.documentOfReload({ ...loaded("# B\n"), bytes: reread }));
     expect((documents.session as DocumentSession).baselineFileBytes).toBe(reread);
-    expect((documents.diskCheckTarget() as DiskTarget).baselineBytes).toBe(reread);
-  });
-
-  it("AT-DLC-27 should give no disk target without a handle, without baseline bytes, or while saving", () => {
-    const { documents, oneSave } = setup();
-    expect(documents.diskCheckTarget()).toBeNull();
-    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { bytes: utf8("# A\n") }), "a.md", null));
-    expect(documents.diskCheckTarget()).toBeNull();
-    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle()));
-    expect(documents.diskCheckTarget()).toBeNull();
-    documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n", { bytes: utf8("# A\n") }), "a.md", fakeFileHandle()));
-    startWriting(oneSave);
-    expect(documents.diskCheckTarget()).toBeNull();
+    expect(documents.location?.fileHandle).toBe(handle);
   });
 });

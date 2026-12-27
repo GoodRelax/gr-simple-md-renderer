@@ -45,6 +45,12 @@ export interface SaveOutcomePort {
   saveFinished(result: SaveResult): void;
 }
 
+/** Summary: The port shall tell the user that another program changed the file of the document, and offer a Reload. */
+export interface DiskNoticePort {
+  /** Summary: The method shall ask isStillTarget when the user takes the offer, and reload only the document that was looked at (INV-112 (6)). */
+  notifyDiskChanged(isStillTarget: () => boolean): void;
+}
+
 /** Summary: The type shall be what became of a save: isApplied tells that the document took what was written as its base, told is the end to tell the user, or null after a cancel, and isMadeUtf8 tells that a file read in another encoding was written in UTF-8. */
 export type SaveResult = {
   isApplied: boolean;

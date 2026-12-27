@@ -9,7 +9,7 @@ import type WriteDocumentFile from "./WriteDocumentFile.ts";
 import type { RememberedEncoding } from "./CurrentCodeDocument.ts";
 import type { SaveEnd } from "./RunOneSave.ts";
 import type { CodeNoticePort, CodeSaveFollowUpPort, CodeTextPort, SaveEncodingQuestionPort } from "../codeEditPorts.ts";
-import type { DiskBase, DiskTarget } from "../fileStamps.ts";
+import type { DiskBase } from "../fileStamps.ts";
 import type { FileAccessPort, SaveConfirmPort, SavedCodeFile, SaveOutcomePort, UnwrittenOutcome, WrittenOutcome } from "../savingPorts.ts";
 import type { FileReference } from "../fileReference.ts";
 
@@ -81,21 +81,6 @@ export default class SaveCodeDocument {
     const encoding = isMarkdownFileName(name) ? "utf-8" : chosen;
     const { bytes, unencodableLines } = doc.toBytes(text, encoding);
     return unencodableLines.length > 0 ? { data: null, encoding, unencodableLines } : { data: bytes, encoding, unencodableLines: null };
-  }
-
-  // Section: semi-pure-mutable
-
-  /**
-   * Spec: INV-112 (1).
-   * Summary: The method shall return what the check on the return to the tab reads, the file handle and the baseline bytes of the code document, or null.
-   * Why: a save in progress and a document without a handle or baseline bytes are not checked.
-   * @purity semi-pure-mutable
-   */
-  diskCheckTarget(): DiskTarget | null {
-    const { baselineBytes } = this._parts.currentCodeDocument.diskBase();
-    const fileHandle = this._parts.currentCodeDocument.fileHandle;
-    const canCheckDisk = !this._parts.oneSave.isSaving() && fileHandle && baselineBytes;
-    return canCheckDisk ? { fileHandle, baselineBytes } : null;
   }
 
   // Section: non-pure

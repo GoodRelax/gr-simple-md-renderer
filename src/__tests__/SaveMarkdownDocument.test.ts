@@ -6,7 +6,6 @@ import { createSavingDocuments, outcomeOf } from "./helpers/uiMocks.ts";
 import type HoldMarkdownDocument from "../js/classes/HoldMarkdownDocument.ts";
 import type { ReloadTarget } from "../js/classes/HoldMarkdownDocument.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
-import type { DiskTarget } from "../js/fileStamps.ts";
 
 // Spec: 5.14.7, 11-e, INV-33, INV-54, INV-55.
 // Why: The UI steps of a save are fake ports that record their calls, so the save runs without the UI.
@@ -353,7 +352,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
       throw new RangeError("the text of the document");
     });
     await saveMarkdownDocument.save(event, fakePorts(shown, access.calls, { body: "# B\n" }));
-    expect((documents.diskCheckTarget() as DiskTarget).baselineBytes).toEqual(utf8("# B\n"));
+    expect(documents.session?.baselineFileBytes).toEqual(utf8("# B\n"));
     const again = fakePorts(shown, access.calls, { body: "# C\n" });
     await saveMarkdownDocument.save("saveRequested", again);
     expect(again.confirm.confirmOverwrite).not.toHaveBeenCalled();
@@ -381,7 +380,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     expect(breaking).toHaveBeenCalled();
     expect(first.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: true, told: savedAs("a.md") });
     expect(["# A\n", "# B\n"].map((body) => documents.isBodyChanged(body))).toEqual([true, true]);
-    expect(documents.diskCheckTarget()).toBeNull();
+    expect(documents.session?.baselineFileBytes).toBeNull();
     const again = fakePorts(shown, access.calls, { body: "# C\n" });
     await saveMarkdownDocument.save("saveRequested", again);
     expect(again.confirm.confirmOverwrite.mock.calls.map(([facts]) => (facts as { reason: string }).reason)).toEqual(["unreadable"]);

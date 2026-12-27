@@ -124,7 +124,7 @@
     {"prefix": "AT-CFD", "standsFor": "Code File Dialog", "meaning": {"en": "CodeFileDialog", "ja": "CodeFileDialog"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-FCC", "standsFor": "File Change Check", "meaning": {"en": "CheckFileChange and ConfirmOverwrite", "ja": "CheckFileChange と ConfirmOverwrite"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SCD", "standsFor": "Save Conflict Dialog", "meaning": {"en": "SaveConflictDialog and its wiring in UIController", "ja": "SaveConflictDialog と UIController の結線"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
-    {"prefix": "AT-DCN", "standsFor": "Disk Change Notice", "meaning": {"en": "DiskChangeNotice and its wiring in UIController", "ja": "DiskChangeNotice と UIController の結線"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-DCN", "standsFor": "Disk Change Notice", "meaning": {"en": "TellFileChangedOnDisk, TabReturnListener and their wiring to DocumentSaving", "ja": "TellFileChangedOnDisk・TabReturnListener と DocumentSaving の結線"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-PPR", "standsFor": "Paper", "meaning": {"en": "PaperLayout, paperTables.ts and print.css", "ja": "PaperLayout・paperTables.ts・print.css (FS-14)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-PTT", "standsFor": "Print Title", "meaning": {"en": "PrintTitle", "ja": "PrintTitle (INV-116)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-PDF", "standsFor": "PDF Output", "meaning": {"en": "PdfOutput and its entry in the palette", "ja": "PdfOutput とパレットの入口 (INV-116)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

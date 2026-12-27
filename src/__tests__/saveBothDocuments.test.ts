@@ -55,7 +55,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const baseText = (target: { baselineBytes: Uint8Array } | null) => (target ? new TextDecoder().decode(target.baselineBytes) : null);
+const baseText = (baselineBytes: Uint8Array | null | undefined) => (baselineBytes ? new TextDecoder().decode(baselineBytes) : null);
 
 async function openMarkdown(): Promise<SavedDocument> {
   let body = OPENED;
@@ -87,7 +87,7 @@ async function openMarkdown(): Promise<SavedDocument> {
     isUnsaved: () => documents.isBodyChanged(body),
     isSaving: () => documents.isSaving(),
     openOther: async () => open("other\n", OTHER_NAMES.markdown, fakeFileHandle({ name: OTHER_NAMES.markdown, content: ["other\n"] })),
-    openNow: () => ({ name: documents.fileName(), isUnsaved: documents.isBodyChanged(body), base: baseText(documents.diskCheckTarget()) }),
+    openNow: () => ({ name: documents.fileName(), isUnsaved: documents.isBodyChanged(body), base: baseText(documents.session?.baselineFileBytes) }),
     file,
   };
 }
@@ -114,7 +114,7 @@ async function openCodeFile(): Promise<SavedDocument> {
     isUnsaved: () => codeEdit.editCodeText.isUnsaved(),
     isSaving: () => oneSave.isSaving(),
     openOther: () => open("other\n", fakeFileHandle({ name: OTHER_NAMES.code, content: ["other\n"] })),
-    openNow: () => ({ name: codeEdit.currentCodeDocument.fileName(), isUnsaved: codeEdit.editCodeText.isUnsaved(), base: baseText(codeEdit.saveCodeDocument.diskCheckTarget()) }),
+    openNow: () => ({ name: codeEdit.currentCodeDocument.fileName(), isUnsaved: codeEdit.editCodeText.isUnsaved(), base: baseText(codeEdit.currentCodeDocument.diskBase().baselineBytes) }),
     file,
   };
 }
