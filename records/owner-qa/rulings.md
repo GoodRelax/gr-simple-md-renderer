@@ -280,6 +280,10 @@
 | 2026-12-27 | double-click | 問 DC1: ほかのフォルダの図を出す前の文 | `Image from another folder: x.png (C:\work\images) - click to show`、`Click to show images from other folders (asks you first)`、`Is it OK to show images from other folders?` の 3 つを使う | 「a」2026-12-27 | - |
 | 2026-12-27 | double-click | 問 DC2: ほかの PC と、別のドライブに在る図 | 今の形のまま: Web の図と同じ窓で OK を押すと、どちらも読む。会社の共有フォルダの図も出せる | 「b」2026-12-27 | - |
 | 2026-12-27 | visible-fixes | 問 VF1: 不具合の直しで見え方が変わる 9 か所 | 9 つとも、直した後の見え方のままでよい（段落の途中の `<details>`、描けなかったブロック、起動の直後に貼った NUL、Safari の拡大、確定の直後のスクロール、珍しい文字の図、とても大きい図、図の色の混ぜ方、図の太い線） | 「a」2026-12-27 | - |
+| 2026-12-27 | external-editor | 問 EX7: 絶対パスのリンクを含むファイルの保存 | 絶対パスのリンクを含むファイルを保存する時に、絶対パスが入っている事と、パスにユーザー名やユーザー ID が入る場合がある事を知らせる（出し方と、写した時の道は、問 EX7-2・EX7-3 で聞く） | 「絶対Pathのリンクを含むファイルを保存するとき、絶対Pathが入っている旨警告する。 　その際、ユーザー名やユーザーIDがpathに入る場合がある旨警告する。」2026-12-27 | - |
+| 2026-12-27 | external-editor | 問 EX8: ダブルクリックの機能で増えた文 2 つ | `Image from another site: <図の説明> (C:\work, web.example) - click to show`（かっこの中は、まだ許していない場所の名）と、登録の台本の `Could not tell the Explorer about the change: <理由>` を使う | 「a」2026-12-27 | - |
+| 2026-12-27 | external-editor | 問 EX7-2: 画像を含む所を写した時の、PC のフォルダの道 | ダブルクリックで開いた文書だけで起きる。このまま受け、ヘルプと「既知の制限」に書く。写した時の書式は、今のまま残る | 「a」2026-12-27 | - |
+| 2026-12-27 | external-editor | 問 EX7-3: 保存の時の知らせの出し方 | 保存は止めない。保存した後に、画面の隅の知らせで `This file has 2 links with a full path (for example C:\Users\...\a.png). A full path can contain your user name or user ID.` を出す（数と例の道は実際の物）。同じ文書では 1 回だけ出し、絶対パスのリンクが増えたら、もう 1 回出す。数える物は、行き先が `C:\…`・`file:///C:/…`・`\\server\share\…`・`/Users/name/…`・`/home/name/…` のリンクと画像。Web の URL、相対の道、コードブロックの中の字は数えない | 「a」2026-12-27 | - |
 
 ## JGQA の前の記録（形を変えずに移した）
 
