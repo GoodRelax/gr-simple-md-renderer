@@ -89,6 +89,9 @@ type UnfollowedWrite = { generation: number; fileHandle: FileSystemFileHandle; b
 
 type RememberedEncoding = "original" | "utf-8" | null;
 
+/** Summary: The type shall be a text that belongs to one document, the document of that generation. */
+type TextOfGeneration = { text: string; generation: number };
+
 /** Summary: The type shall hold what a save takes of the document before its first wait. */
 type SavedSource = { doc: CodeDocument; text: string; name: string; ownFile: FileSystemFileHandle | null; diskBase: DiskBase; generation: number };
 
@@ -125,17 +128,16 @@ export default class CodeEditController {
   declare _document: CodeDocument | null;
   declare _isDirty: boolean | null;
   declare _openedExtension: string;
-  declare _viewUnit: string | null;
+  declare _viewUnit: TextOfGeneration | null;
   declare _location: DocumentLocation | null;
   declare _generation: number;
   declare _unfollowedWrite: UnfollowedWrite | null;
   declare _oneSave: RunOneSave;
   declare _editor: Editor | null;
-  declare _leftEditor: Editor | null;
   declare _editorGeneration: number;
-  declare _displayText: string | null;
-  declare _isSlowToastShown: boolean;
-  declare _isPlainToastShown: boolean;
+  declare _displayText: TextOfGeneration | null;
+  declare _slowToastGeneration: number | null;
+  declare _plainToastGeneration: number | null;
   declare _shownLanguage: string | null;
   declare _history: CodeEditHistory;
   declare _newHistory: () => CodeEditHistory;
@@ -170,16 +172,15 @@ export default class CodeEditController {
     this._document = null;
     this._isDirty = null; // Summary: The field shall hold whether the document is unsaved, or null until compared (isDirty).
     this._openedExtension = ""; // Summary: The field shall hold the extension of the file opened, e.g. ".txt" (NE-8).
-    this._viewUnit = null; // Summary: The field shall hold the indent unit of an unfold in the view, inferred once a document (L24).
+    this._viewUnit = null; // Summary: The field shall hold the indent unit of an unfold in the view, inferred once a document (L24), or null before the first one.
     this._location = null; // Summary: The field shall hold where the code document is saved, the only place that tells it, or null without a document (INV-55 (1)).
-    this._generation = 0; // Why: A new document (open, close, reload) since a save started makes that save stale.
+    this._generation = 0; // Why: A new document (open, close, reload) since a save started makes that save stale, and what a field holds with the generation of a document before counts as none.
     this._unfollowedWrite = null; // Summary: The field shall hold the last write until the document has taken it as its base, or null.
-    this._editor = null; // Summary: The field shall hold the CodeEditor, made at the first edit.
-    this._leftEditor = null; // Summary: The field shall hold the editor of the document before from takeDocument() until letEditorGo().
+    this._editor = null; // Summary: The field shall hold the CodeEditor, made at the first edit, also while it still shows the document before (from takeDocument() until letEditorGo()).
     this._editorGeneration = 0; // Summary: The field shall hold the generation of the document that the editor was started with (INV-55 (6)).
     this._displayText = null; // Summary: The field shall hold the view's text with its JSON folds (INV-92), or null when the view shows the document's text.
-    this._isSlowToastShown = false; // Summary: The field shall be true once the large file toast (NE-32) was shown for this document.
-    this._isPlainToastShown = false; // Summary: The field shall be true once a toast that the editor has no colors (INV-86 (2), INV-127 (4), INV-130 (5)) was shown for this document.
+    this._slowToastGeneration = null; // Summary: The field shall hold the generation of the document that the large file toast (NE-32) was shown for last, or null for none.
+    this._plainToastGeneration = null; // Summary: The field shall hold the generation of the document that a toast that the editor has no colors (INV-86 (2), INV-127 (4), INV-130 (5)) was shown for last, or null for none.
     this._shownLanguage = null; // Summary: The field shall hold the language (languageOfFileName) that the colors and the tools followed last.
     /** @purity non-pure */
     this._newHistory = () =>
@@ -296,11 +297,30 @@ export default class CodeEditController {
   }
 
   /**
-   * Spec: INV-85.
+   * Spec: INV-85, INV-55 (6).
+   * Summary: The method shall tell whether the document of now is edited; the editor of a document before does not count.
    * @purity semi-pure-mutable
    */
   isEditing(): boolean {
+    return this._isEditorShown() && isTextOfDocument(this._editorGeneration, this._generation);
+  }
+
+  /**
+   * Spec: 5.14.11.
+   * Summary: The method shall tell whether an editor is on the screen, of the document of now or of the one before.
+   * @purity semi-pure-mutable
+   */
+  _isEditorShown(): boolean {
     return this._editor !== null && this._editor.isActive();
+  }
+
+  /**
+   * Spec: INV-92.
+   * @purity semi-pure-mutable
+   * @returns the text of the view with its folds, or null when the view shows the text of the document
+   */
+  _foldedText(): string | null {
+    return this._displayText?.generation === this._generation ? this._displayText.text : null;
   }
 
   /**
@@ -318,7 +338,7 @@ export default class CodeEditController {
    */
   shownText(): string {
     if (this.isEditing()) return (this._editor as Editor).text();
-    return this._displayText ?? this.currentText();
+    return this._foldedText() ?? this.currentText();
   }
 
   /** @purity semi-pure-mutable */
@@ -478,7 +498,7 @@ export default class CodeEditController {
    */
   showTextOver(drawn: string) {
     const text = this.shownText();
-    if (text !== drawn && !this.isEditing()) this._host.showCodeText(text, this._displayText === null);
+    if (text !== drawn && !this.isEditing()) this._host.showCodeText(text, this._foldedText() === null);
   }
 
   /**
@@ -499,19 +519,14 @@ export default class CodeEditController {
 
   /**
    * Spec: 5.14.11, INV-55, INV-90.
-   * Summary: The method shall put a prepared code document, or none, in the place of the current one, with the file it is saved to, and set the editor of the one before aside for letEditorGo().
+   * Summary: The method shall put a prepared code document, or none, in the place of the current one, with the file it is saved to; the editor of the one before stays until letEditorGo().
    * Why: The Markdown document changes in the same step, and nothing here is called, so nothing can throw between them.
+   * Why: The new generation alone parts what belongs to the document before (its editor, its folds, its indent unit, the toasts it had), so there is no list of things to set back that could miss one.
    * @purity non-pure
    */
   takeDocument(next: NewCodeDocument) {
     this._generation++;
-    this._displayText = null;
-    this._viewUnit = null;
-    this._isSlowToastShown = false;
-    this._isPlainToastShown = false;
     this._history = next.history;
-    this._leftEditor = this._editor;
-    this._editor = null;
     this._openedExtension = next.place ? next.place.extension : this._openedExtension;
     this._location = next.place ? next.place.location : this._location;
     this._document = next.document;
@@ -574,7 +589,7 @@ export default class CodeEditController {
       (this._editor as Editor).setText(result.text, caret, caret);
       return;
     }
-    this._displayText = result.text;
+    this._displayText = { text: result.text, generation: this._generation };
     this._host.showCodeText(result.text, false);
   }
 
@@ -585,8 +600,8 @@ export default class CodeEditController {
    * @param message - null: the view told it already, so it is only remembered
    */
   tellColorsOff(message: string | null) {
-    if (!this._isPlainToastShown && message !== null) this._host.toast(message);
-    this._isPlainToastShown = true;
+    if (this._plainToastGeneration !== this._generation && message !== null) this._host.toast(message);
+    this._plainToastGeneration = this._generation;
   }
 
   /**
@@ -622,8 +637,7 @@ export default class CodeEditController {
    * @purity non-pure
    */
   _workOf(event: CodeEditModeEventKind): (() => void) | null {
-    if (this._leftEditor && !this._leftEditor.isActive()) this._takeEditorBack();
-    const currentCodeEditModeState = this._leftEditor || this.isEditing() ? EDITING : VIEWING;
+    const currentCodeEditModeState = this._isEditorShown() ? EDITING : VIEWING;
     const next = selectCell(codeEditModeStateMachine[event][currentCodeEditModeState], (guard) => this._isGuardTrue(guard));
     if (!next) return null;
     if (event === "codeDocumentReplaced") return () => this._runEach(next.actions);
@@ -651,17 +665,18 @@ export default class CodeEditController {
   _runEach(actions: readonly string[]) {
     const run = { text: "", isCut: false };
     const errors = attemptEach(actions.map((action) => () => this._runTransitionAction(action, run)));
-    this._leftEditor = null; // Why: One that could not stop is not started again.
+    this._forgetStuckEditor();
     throwFirst(errors, "the end of the code editor");
   }
 
   /**
-   * Summary: The method shall take the editor that takeDocument() set aside back for the next edit, once it is stopped.
+   * Spec: 5.14.11.
+   * Summary: The method shall let go of the editor of a document before that is still shown after its end, so that the next edit makes a new one.
+   * Why: One that could not stop is not started again.
    * @purity non-pure
    */
-  _takeEditorBack() {
-    this._editor ??= this._leftEditor;
-    this._leftEditor = null;
+  _forgetStuckEditor() {
+    if (this._isEditorShown() && !this.isEditing()) this._editor = null;
   }
 
   /**
@@ -681,8 +696,7 @@ export default class CodeEditController {
         this._host.codeEditModeChanged(true);
         break;
       case "stopEditor":
-        run.text = ((this._leftEditor ?? this._editor) as Editor).stop();
-        this._takeEditorBack();
+        run.text = (this._editor as Editor).stop();
         if (this._editorGeneration !== this._generation) run.text = this.currentText(); // Why: The text of a document before is not shown either (INV-55 (6)).
         break;
       case "keepEditedText": // Why: Taken before the editor goes, so when the document cannot take the text, the editor stays with it (INV-137 (5)).
@@ -717,8 +731,8 @@ export default class CodeEditController {
     this._editorGeneration = this._generation;
     this._editor.start((this._document as CodeDocument).text, this._history);
     // Why: NE-32: a file of slowEditBytes or more (its size now, as the file info shows) gets one toast a document.
-    if (!this._isSlowToastShown && (this._document as CodeDocument).fileBytes >= CONFIG.codeEdit.slowEditBytes) {
-      this._isSlowToastShown = true;
+    if (this._slowToastGeneration !== this._generation && (this._document as CodeDocument).fileBytes >= CONFIG.codeEdit.slowEditBytes) {
+      this._slowToastGeneration = this._generation;
       this._host.toast(CONFIG.messages.codeEdit.slowEdit);
     }
     // Spec: INV-130 (5).
@@ -733,8 +747,10 @@ export default class CodeEditController {
    */
   _indentUnit(): string {
     if (this.isEditing()) return (this._editor as Editor).indentUnit;
-    this._viewUnit ??= inferIndentUnit((this._document as CodeDocument).text, CONFIG.codeEdit.defaultIndent);
-    return this._viewUnit;
+    if (this._viewUnit?.generation !== this._generation) {
+      this._viewUnit = { text: inferIndentUnit((this._document as CodeDocument).text, CONFIG.codeEdit.defaultIndent), generation: this._generation };
+    }
+    return this._viewUnit.text;
   }
 
   /**
@@ -787,7 +803,7 @@ export default class CodeEditController {
    * @purity non-pure
    */
   _tellNoColorsReason() {
-    const reason = this._editor?.plainReason ?? null;
+    const reason = this.editor?.plainReason ?? null; // Why: The editor of a document before tells nothing about this one.
     if (reason === null || reason === "slow") return; // Why: whoever turned the colors off for the time they take tells it (INV-127 (2)(4)), through tellColorsOff.
     if (this.language() === "plaintext") return; // Why: no colors of this text can go (INV-86 (2), INV-130 (7)).
     const { colorsOff, colorsOffLongLine } = CONFIG.messages.codeEdit;

@@ -1,5 +1,5 @@
 import { test, expect, dropFile, renderMarkdown, discardShownText } from "./fixtures.js";
-import { installFakeFiles, pickFile } from "./fakeFiles.js";
+import { installFakeFiles, pickFile, textOfFile } from "./fakeFiles.js";
 
 // Spec: SC-27, INV-89, INV-90, INV-140.
 // Why: A fake save dialog keeps the bytes that the app writes.
@@ -245,4 +245,89 @@ for (const [encoding, bytes] of SAVED_AS_READ) test(`INV-90 (2)(4)(5) should wri
   expect(saves[0].closed).toBe(true);
   expect(saves[0].bytes).toEqual(bytes);
   await expect(page.locator("#fileInfo")).toHaveText(/^copy\.py/);
+});
+
+test("INV-55 (6), INV-88 should keep every Undo and Redo of a second code file to its own text, after the first one was edited and reloaded", async ({ page }) => {
+  const FIRST = "first = 1\n";
+  const SECOND = "second = 2\n";
+  const input = page.locator("#codeEditBody textarea.code-edit-input");
+  const mod = await (async () => {
+    await page.addInitScript(installFakeFiles);
+    discardShownText(page); // Why: [Reload] asks before it drops the text typed.
+    await page.goto("/");
+    return primaryKey(page);
+  })();
+
+  await dropFile(page, { name: "first.py", text: FIRST });
+  await expect(page.locator("#codeViewBody")).toContainText("first = 1");
+  await page.keyboard.press("e");
+  await expect(input).toBeFocused();
+  // Why: Enter and Tab end the typing step, so the record of the first file holds several steps, not one.
+  for (const line of ["OLDTEXT1", "OLDTEXT2", "OLDTEXT3"]) {
+    await page.keyboard.type(line);
+    await page.keyboard.press("Enter");
+  }
+  await expect(input).toHaveValue(/OLDTEXT1\nOLDTEXT2\nOLDTEXT3\n/);
+  await page.locator("#reloadBtn").click();
+  await expect(input).toHaveCount(0);
+  await expect(page.locator("#codeViewBody")).toContainText("first = 1");
+  await expect(page.locator("#codeViewBody")).not.toContainText("OLDTEXT");
+
+  await dropFile(page, { name: "second.py", text: SECOND });
+  await expect(page.locator("#codeViewBody")).toContainText("second = 2");
+  await page.keyboard.press("e");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue(SECOND);
+
+  /** Summary: The function shall do one step again and again, and return each other text that the editor showed on the way. */
+  const textsDuring = async (step, times = 20) => {
+    const texts = new Set();
+    for (let i = 0; i < times; i++) {
+      await step();
+      texts.add(await input.inputValue());
+    }
+    return [...texts];
+  };
+  const press = (keys) => () => page.keyboard.press(keys);
+  // Why: The menu of the browser calls its own Undo, which keeps a record beside that of the app.
+  const byBrowser = (command) => () => page.evaluate((name) => void document.execCommand(name), command);
+  const undoBtn = page.locator("#paletteUndo");
+  const undoByPalette = async () => {
+    const texts = [];
+    while ((await undoBtn.getAttribute("aria-disabled")) !== "true" && texts.length < 20) {
+      await undoBtn.click();
+      texts.push(await input.inputValue());
+    }
+    return texts;
+  };
+  // Why: Each way comes twice, before the second file has a step of its own and after.
+  await expect(undoBtn).toHaveAttribute("aria-disabled", "true");
+  for (const step of [press(`${mod}+z`), byBrowser("undo"), press(`${mod}+y`), press(`${mod}+Shift+z`), byBrowser("redo")]) {
+    await input.focus();
+    // Why: The editor answers a key in the same task, so each text is read once, and a text that comes for a moment is not waited away.
+    expect(await textsDuring(step)).toEqual([SECOND]);
+  }
+  await expect(page).not.toHaveTitle(/^\* /);
+
+  await input.evaluate((field) => field.setSelectionRange(0, 0));
+  await page.keyboard.type("new");
+  const typed = `new${SECOND}`;
+  await expect(input).toHaveValue(typed);
+  // Why: The key is answered in the same task, and waiting could hide a wrong text that goes away.
+  expect(await textsDuring(press(`${mod}+z`))).toEqual([SECOND]);
+  expect(await textsDuring(press(`${mod}+Shift+z`))).toEqual([typed]);
+  // Why: A browser can have no step of its own here, so its Undo may leave the text as it is, but no other text may come.
+  for (const text of [...(await textsDuring(byBrowser("undo"))), ...(await textsDuring(byBrowser("redo")))]) expect([SECOND, typed]).toContain(text);
+  await textsDuring(press(`${mod}+Shift+z`));
+  await expect(input).toHaveValue(typed);
+  // Why: A click is answered in the same task, and waiting could hide a wrong text that goes away.
+  expect(await undoByPalette()).toEqual([SECOND]);
+
+  await input.focus();
+  await page.keyboard.press(`${mod}+Shift+z`);
+  await expect(input).toHaveValue(typed);
+  await page.locator("#paletteSave").click();
+  await expect(page.locator("#toastContainer")).toContainText("Saved: second.py");
+  // Why: The toast comes after the write, so the files are read once.
+  expect([await textOfFile(page, "second.py"), await textOfFile(page, "first.py")]).toEqual([typed, FIRST]);
 });

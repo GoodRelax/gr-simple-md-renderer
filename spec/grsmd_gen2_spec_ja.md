@@ -4246,7 +4246,7 @@ stateDiagram-v2
 | findKeyPressed (主 + F。INV-80) | — | → editing / openFind |
 
 - ガード `canEdit`: 文書がある、かつ編集欄の作り手 (`createEditor`) がある (INV-85 (8))。
-- 処理: `dropViewFolds` は表示の折りたたみ (`_displayText`) を捨てる (INV-92 (2))。`startEditor` は編集欄を (初めてなら作って) 文書の文字と履歴で始める。`showCodePalette` / `hideCodePalette` は `CodeEditHost.codeEditModeChanged(true / false)` (パレットのコードのモード、検索と目次の向き先。INV-85 (4))。`keepEditedText` は、編集欄の文字が文書の文字と違えば、文書に入れる (未保存はそのまま)。`stopEditor` は編集欄を止めて、編集した文字を返す (開いている打つ手順を閉じる。INV-88 (1))。`drawView` は表示をその文字で描き直す (`showCodeText(text, true)`)。`takeDocument` (出来事ではない) は、世代を進め、表示の折りたたみと表示の 1 段の文字を捨て、新しい文書 (無ければ null)、その履歴、ファイルの場所 (ハンドル、起動役のパス、開いた時の拡張子。Reload では替えない) を一緒に置く。別の時に変えると、途中の故障の後に、前の文書を新しい場所へ書きうるためである。
+- 処理: `dropViewFolds` は表示の折りたたみ (`_displayText`) を捨てる (INV-92 (2))。`startEditor` は編集欄を (初めてなら作って) 文書の文字と履歴で始める。`showCodePalette` / `hideCodePalette` は `CodeEditHost.codeEditModeChanged(true / false)` (パレットのコードのモード、検索と目次の向き先。INV-85 (4))。`keepEditedText` は、編集欄の文字が文書の文字と違えば、文書に入れる (未保存はそのまま)。`stopEditor` は編集欄を止めて、編集した文字を返す (開いている打つ手順を閉じる。INV-88 (1))。`drawView` は表示をその文字で描き直す (`showCodeText(text, true)`)。`takeDocument` (出来事ではない) は、世代を進め、新しい文書 (無ければ null)、その履歴、ファイルの場所 (ハンドル、起動役のパス、開いた時の拡張子。Reload では替えない) を一緒に置く。別の時に変えると、途中の故障の後に、前の文書を新しい場所へ書きうるためである。編集欄・表示の折りたたみ・表示の 1 段の文字・2 つの知らせ (NE-32、INV-130 (5)) は、文書の世代と組で持ち、世代が今と違えば無い物として読む。画面に編集欄が在る間は、前の文書の物でも、状態は editing である。
 
 | codeDocumentReplaced (`letEditorGo`。新しい文書か、文書無しが、もう取って代わった後 (5.14.11)) | — | → viewing / stopEditor, hideCodePalette |
 
@@ -9818,7 +9818,7 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 
 - コードの Reload は、コードの文書と履歴をファイルを読んだ直後に作り (段 1)、表示を描いた直後の同じ流れで替える。表示が highlight.js を待つ間に文書を替えないためである。もし確認の後に描けなかった場合、システムは、今の文書の文字を描き直す (`showDocumentText`)。
 - コードのファイルのドロップで描けなかった時、利用者がその文書で仕事をしていれば、`DocumentOpening._showKeptCode` が文書を残して見せる (INV-21 (16-m))。していなければ、初期状態に戻る。
-- **編集欄と文書の番号 (INV-55 (6)):** 編集欄は、開いた時の文書の番号 (Markdown は文書 ID、コードは世代) を持つ。`#editor` は、最後に書いた文字の文書の番号を持つ。文字を本文へ渡す入口は、`isTextOfDocument` (`textOwner.ts`) で今の番号と比べる: ブロックとすき間は `BlockEditController._commitBlock`、セルは `TableCellEditor.commitCell` と `applyTableOperation`、コードは `CodeEditController._takeEditorText`、`#editor` は `TopEditor._dropOldText`。番号が違えば、入口が、編集欄の名と 2 つの番号をコンソールに書く (CON-03)。だから、段 3 の片付けがどこで例外を投げても、前の文書の文字は新しい文書に入らない。コードの編集欄は、段 2 の代入で外れる。`#editor` は、古い文字のままなら、使う前に今の本文を書く。同じ文書の中で本文より古い時も、`TopEditor._catchUpWithBody` が同じ事をする (INV-45 (8))。
+- **編集欄と文書の番号 (INV-55 (6)):** 編集欄は、開いた時の文書の番号 (Markdown は文書 ID、コードは世代) を持つ。`#editor` は、最後に書いた文字の文書の番号を持つ。文字を本文へ渡す入口は、`isTextOfDocument` (`textOwner.ts`) で今の番号と比べる: ブロックとすき間は `BlockEditController._commitBlock`、セルは `TableCellEditor.commitCell` と `applyTableOperation`、コードは `CodeEditController._takeEditorText`、`#editor` は `TopEditor._dropOldText`。番号が違えば、入口が、編集欄の名と 2 つの番号をコンソールに書く (CON-03)。だから、段 3 の片付けがどこで例外を投げても、前の文書の文字は新しい文書に入らない。コードの編集欄は、段 2 で世代が進むので、段 3 で止めるまで、前の文書の編集欄として見分ける。`#editor` は、古い文字のままなら、使う前に今の本文を書く。同じ文書の中で本文より古い時も、`TopEditor._catchUpWithBody` が同じ事をする (INV-45 (8))。
 - 知らせは、どの出来事でも `DocumentChange.noteDocumentFailure` の 1 か所を通る。コンソールには、例外の名前と、今の文書の ID だけを書く (CON-03)。
 
 #### 5.14.12 表のセルの編集 (INV-62〜65、INV-72)
@@ -10759,7 +10759,7 @@ UIController は道を分けるだけ (ドロップ・Reload・保存・[Edit] /
 - **畳む** (`foldJsonOnce`): 開き括弧と閉じ括弧が別の行にある組のうち、深さが最大 (1 以上) のものを、どれも 1 行にする。変わるのは、1 行にする組の開き括弧から閉じ括弧までの文字だけ: 開き括弧、空白 1 つ、一番上の要素 (入れ子の組と文字列の外のカンマで分け、前後の空白を除く) を `, ` でつないだもの、空白 1 つ、閉じ括弧 (`{ "a":1, "b":2 }`。要素の無い組は `[ ]`)。要素はそれぞれの書き方のまま。何行にもわたる要素 (例 `"k":` の次の行に値) は、行の前後の空白を除き、空の行を落とし、空白 1 つでつなぐ。組の外 (開き括弧の前と閉じ括弧の後ろの文字、ほかの行の行末の空白) は保つ (レビュー 1 回目の M3)。カンマを行頭に書く JSON でも結果は同じ (NE-22 の「`, ` でつなぐ」。レビュー 1 回目の L26)。1 つの行を前の組の閉じ括弧と次の組の開き括弧が分けていても、どちらも 1 行にする。
 - **開く** (`unfoldJsonOnce(text, unit)`): 両方の括弧が 1 行にあり、要素が 1 つ以上ある組のうち、深さが最小のもの (一番外も含む) を開く。開き括弧はその場に残して行を終え、一番上の要素 (入れ子の組と文字列の外のカンマで分け、前後の空白を除く。入れ子の 1 行の組は 1 行のまま) を 1 つずつ、その組の行のインデント + `unit` の行に、`,` を付けて置く。閉じ括弧は、その行のインデントの行に置き、後ろの文字を続ける。1 つの行に同じ深さの組がいくつあっても、右から順に 1 回で開く。`unit` は、コード編集モードでは編集を始めたときに決めた 1 段 (`CodeEditor.indentUnit`)、表示では文書ごとに 1 回、文書の文字 (畳んだ表示の文字ではない) から推し量る (5.19.7。無ければ空白 4 つ。レビュー 1 回目の L24)。空の `{}` / `[]` は開かない。
 - オーナーの例 (NE-10。2 段目の 2 つの `{ }` が、それぞれ 1 行になる) は、1 回畳むと例の形になり、畳んだ形を 1 回開くと元の文字に戻る (AT-JFO-01・02)。
-- 表示では、畳んだ文字を `_displayText` に持ち、`SourceFileRenderer.showText` で描く (ファイル情報の行数は変えない)。コード編集モードに入る・Reload・開く・閉じるで捨てる。コード編集モードでは `CodeEditor.setText` (操作 1 回)。
+- 表示では、畳んだ文字を、文書の世代と組で `_displayText` に持ち、`SourceFileRenderer.showText` で描く (ファイル情報の行数は変えない)。コード編集モードに入る・Reload・開く・閉じるで捨てる。コード編集モードでは `CodeEditor.setText` (操作 1 回)。
 - 拡張子 `.jsonc` も EXT_TO_HLJS で `json` なので、折りたたみと目次の対象になる。コメントのある文字は `JSON.parse` で読めないので、折りたたみはいつもトースト `foldInvalid` (目次はコメントを飛ばして作る。5.19.9)。
 
 #### 5.19.9 目次の拾い方 (`codeOutline.ts`)
