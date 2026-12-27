@@ -4,6 +4,7 @@ import { measureCommit } from "../commitMeasure.ts";
 import { isSameDocument } from "./MarkdownBlockModel.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type ChangeTheme from "./ChangeTheme.ts";
+import type AskToSendDiagrams from "./AskToSendDiagrams.ts";
 import type DrawDiagrams from "./DrawDiagrams.ts";
 import type KeepReadingPlace from "./KeepReadingPlace.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
@@ -25,7 +26,7 @@ type DrawingPorts = {
 };
 
 /** Summary: The type shall hold the parts of the drawing side that a drawing uses. */
-type DrawingParts = { theme: ChangeTheme; body: MarkdownBody; queue: RenderQueue; place: KeepReadingPlace; diagrams: DrawDiagrams };
+type DrawingParts = { theme: ChangeTheme; body: MarkdownBody; queue: RenderQueue; place: KeepReadingPlace; diagrams: DrawDiagrams; sending: AskToSendDiagrams };
 
 /**
  * Spec: 5.14.3, 5.14.4, INV-47, INV-121.
@@ -45,6 +46,7 @@ export default class RenderDocument {
   declare _queue: RenderQueue;
   declare _place: KeepReadingPlace;
   declare _diagrams: DrawDiagrams;
+  declare _sending: AskToSendDiagrams;
   declare _listener: DrawingListener | null;
   declare _renderedModel: MarkdownBlockModel | null;
   declare _heldBlockId: number | null;
@@ -66,6 +68,7 @@ export default class RenderDocument {
     this._queue = parts.queue;
     this._place = parts.place;
     this._diagrams = parts.diagrams;
+    this._sending = parts.sending;
     this._listener = null;
     this._renderedModel = null;
     this._heldBlockId = null; // Summary: The field shall hold the block with an open editor, whose wrapper is kept (Q-d1), or null.
@@ -251,7 +254,7 @@ export default class RenderDocument {
 
   /**
    * Spec: 5.14.4, INV-02, INV-81 (3), 11-g.
-   * Summary: The method shall do a full render by block, with PlantUML with consent when the page is settled and held while it is loading or answering, so that runWaiting's one dialog answers it.
+   * Summary: The method shall do a full render by block, with PlantUML with consent when the page is settled and held while it is loading or answering, so that the one dialog of runWaitingPlantUml answers it.
    * Why: A full render queued for an older generation is skipped: the newer one draws the same model, and PlantUML asks once.
    * Summary: The method shall hold the view at the block being read from the first frame on when the new document has it too (INV-120), and put the scroll position back when it has none of the blocks shown: as soon as the diagrams have their heights, or at the end when the document has no diagram or is too short until then.
    * @purity non-pure
@@ -287,14 +290,14 @@ export default class RenderDocument {
     try {
       this.markdownRenderer.renderBlocks(model);
       this._renderedModel = model;
-      this._diagrams.noteShown(generation);
+      this._sending.noteShown(generation);
       this._isFullRedrawDue = false;
       this._hasFullRenderFailed = false;
       hold = this.scrollManager.holdPlace(kept);
       if (await this._diagrams.requestMissingLibraries("full")) hold.follow();
       await this.mermaidRenderer.render(this.state.currentThemeState, undefined, heights, goToPlace);
       if (await this._diagrams.requestMissingLibraries("full")) hold.follow();
-      await this._diagrams.reachPlantUmlStep(this.state.currentThemeState, "consent");
+      await this._sending.takePlantUmlStep(this.state.currentThemeState, "consent");
       await this.view.waitForStable();
       hold.stop();
       const place = userMoves.place();
@@ -374,7 +377,7 @@ export default class RenderDocument {
       const theme = this.state.currentThemeState;
       await this.mermaidRenderer.render(theme, shown, [], () => this._place.restoreRenderingAnchor(generation, this._renderedModel));
       await this._diagrams.requestMissingLibraries("partial");
-      await this._diagrams.reachPlantUmlStep(theme, "placeholder", shown);
+      await this._sending.takePlantUmlStep(theme, "placeholder", shown);
     }
     await this.view.waitForStable();
     this._place.restoreRenderingAnchor(generation, this._renderedModel);

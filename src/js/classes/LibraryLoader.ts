@@ -3,7 +3,7 @@
 // Why: The data block of a library arrives by reference (boot.ts keeps it) and is never looked up by its id, because a document's element with the same id would stand in for it (INV-81 (5)).
 // Why: The block's text goes into a new <script> element, because the build's CSP allows its sha256 hash and has no unsafe-eval or unsafe-inline.
 // Why: A library the page already provides (the dev server imports them) is used as it is, so it is not run again.
-// Summary: The loader shall keep its state only in _currentLibraryStateByName (one value per library) and _currentPageStartupState, and the drawing side is the LibraryHost port (RedrawWithLibraries).
+// Summary: The loader shall keep its state only in _currentLibraryStateByName (one value per library) and _currentPageStartupState, and the drawing side is the two ports LibraryHost (RedrawWithLibraries) and DiagramSendingPort (AskToSendDiagrams).
 
 import EventDispatcher from "./EventDispatcher.ts";
 import EventTurn from "./EventTurn.ts";
@@ -13,7 +13,7 @@ import { errorNameForLog } from "../textTransforms.ts";
 import { RECEIVING, SETTLED, pageStartupStateMachine } from "../pageStartupTransitions.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type { Library } from "../libraryNames.ts";
-import type { LibraryHost, LibraryPort, PlantUmlStepInput } from "../renderingPorts.ts";
+import type { DiagramSendingPort, LibraryHost, LibraryPort, PlantUmlStepInput } from "../renderingPorts.ts";
 import { NOT_ARRIVED, ARRIVED, READY, FAILED, LIBRARY_STATES, isFinal } from "../libraryStates.ts";
 
 type TransitionRow = Readonly<Record<string, TableEntry | null>>;
@@ -112,6 +112,7 @@ export default class LibraryLoader implements LibraryPort {
   declare idle: (task: () => void) => void;
   declare adapters: Record<string, (library: Library) => Library>;
   declare _host: LibraryHost | null;
+  declare _sending: DiagramSendingPort | null;
   declare _currentLibraryStateByName: Map<string, string>;
   declare _currentPageStartupState: string;
   declare _waiters: Map<string, Waiter>;
@@ -134,6 +135,7 @@ export default class LibraryLoader implements LibraryPort {
     this.idle = idle;
     this.adapters = adapters;
     this._host = null;
+    this._sending = null;
     this._currentLibraryStateByName = new Map(LIBRARY_NAMES.map((name) => [name, initialLibraryState(boot, name)]));
     this._currentPageStartupState = RECEIVING;
     // Why: get() keeps one promise per library for those who wait; it is not a state.
@@ -261,12 +263,14 @@ export default class LibraryLoader implements LibraryPort {
   // Section: non-pure
 
   /**
-   * Summary: main.ts shall connect the host before coreStarted.
-   * @param host - LibraryHost
+   * Summary: main.ts shall connect the drawing side before coreStarted.
+   * @param host - who draws again what a library changes
+   * @param sending - who does the PlantUML step
    * @purity non-pure
    */
-  connect(host: LibraryHost) {
+  connect(host: LibraryHost, sending: DiagramSendingPort) {
     this._host = host;
+    this._sending = sending;
   }
 
   /**
@@ -420,7 +424,7 @@ export default class LibraryLoader implements LibraryPort {
 
   /** @purity non-pure */
   _runPageAction(action: string, input: LoaderInput, context: { early: EarlyInput | null }, results: Promise<unknown>[]) {
-    const host = this._host;
+    const sending = this._sending;
     switch (action) {
       case "takeEarlyInput":
         context.early = this.boot.takeEarlyInput();
@@ -432,16 +436,16 @@ export default class LibraryLoader implements LibraryPort {
         this._requestIdleTurn();
         return;
       case "runWaitingPlantUml":
-        this._callHost(action, () => host?.runWaitingPlantUml()); // Why: It is queued and never awaited here, because the caller may be a render step.
+        this._callHost(action, () => sending?.runWaitingPlantUml()); // Why: It is queued and never awaited here, because the caller may be a render step.
         return;
       case "holdPlantUml":
-        this._callHost(action, () => host?.holdPlantUml(input as PlantUmlStepInput));
+        this._callHost(action, () => sending?.holdPlantUml(input as PlantUmlStepInput));
         return;
       case "runPlantUmlStep":
-        if (host) results.push(this._callHost(action, () => host.runPlantUmlStep(input as PlantUmlStepInput)));
+        if (sending) results.push(this._callHost(action, () => sending.runPlantUmlStep(input as PlantUmlStepInput)));
         return;
       case "turnHeldPlantUmlToRender":
-        this._callHost(action, () => host?.turnHeldPlantUmlToRender());
+        this._callHost(action, () => sending?.turnHeldPlantUmlToRender());
         return;
       default:
         throw new Error(`Unknown page startup action: ${action}`);

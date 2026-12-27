@@ -169,8 +169,8 @@ describe("AT-DG-09 the PlantUML step, for each state and each kind of drawing (I
       block.append(Object.assign(document.createElement("code"), { className: "language-plantuml", textContent: source }));
       return block;
     }));
-    if (kind === "document before") vi.spyOn(drawing.diagrams, "isShownReplaced").mockReturnValue(true);
-    void drawing.diagrams.reachPlantUmlStep("light", kind === "partial" ? "placeholder" : "consent", undefined, kind === "waited for [Render]" ? new Map([["light", new Set(sources)]]) : null);
+    if (kind === "document before") drawing.sending.noteShown(-1);
+    void drawing.sending.takePlantUmlStep("light", kind === "partial" ? "placeholder" : "consent", undefined, kind === "waited for [Render]" ? new Map([["light", new Set(sources)]]) : null);
     return shownIn(preview);
   }
 

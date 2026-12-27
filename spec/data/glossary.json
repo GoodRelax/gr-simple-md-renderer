@@ -287,7 +287,7 @@
       },
       "definition": {
         "en": "The nine parts that hold the Markdown text, change it and draw it. `drawingSide.ts` makes and connects them. They get the renderers through ports and do not change the DOM classList.",
-        "ja": "本文を持ち、変え、描く 9 つの部品の組。`drawingSide.ts` が作る。描き手をポートで受け、DOM classList 操作は行わない。"
+        "ja": "本文を持ち、変え、描く 10 の部品の組。`drawingSide.ts` が作る。描き手をポートで受け、DOM classList 操作は行わない。"
       },
       "renames": [
         {

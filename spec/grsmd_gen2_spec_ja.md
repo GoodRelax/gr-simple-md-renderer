@@ -94,7 +94,7 @@
 | MermaidDrawer | クラス (Adapter 層)。Mermaid で描き、掃除した図を 1 つずつ返す (5.28)。 |
 | 待ちの枠 | まだ描いていない Mermaid の図の場所を取る枠 (class `mermaid-loading`)。図を描くまで「Loading diagram...」を出す (INV-132)。 |
 | UIController | クラス。すべてのUIイベント（キーボード、ドラッグ＆ドロップ、ボタン）を配線し、各レンダラーに委譲する。 |
-| 描く側 (DrawingSide) | 本文を持ち、変え、描く 9 つの部品の組。`drawingSide.ts` が作る。描き手をポートで受け、DOM classList 操作は行わない。 |
+| 描く側 (DrawingSide) | 本文を持ち、変え、描く 10 の部品の組。`drawingSide.ts` が作る。描き手をポートで受け、DOM classList 操作は行わない。 |
 | CONFIG | `src/js/config.ts` に宣言する中央集権的な設定オブジェクト (5.2)。すべての調整可能な定数は `CONFIG` に集約する。 |
 | EXT_TO_HLJS | ファイル拡張子から highlight.js 言語IDへのルックアップテーブル。 |
 | 速度＋摩擦モデル | スクロールの物理モデル。キー押下中は速度がmaxSpeedまで加速し、キー解放後はフレームごとの摩擦係数で速度が減衰する。物理パラメータの詳細は 5.6 を参照。 |
@@ -235,7 +235,7 @@
 | ライブラリ取込 | npm依存をViteでバンドル            | 全描画ライブラリを単一ファイルに内包 (実行時CDNなし) |
 | ホスティング   | GitHub Pages                       | https://goodrelax.github.io/gr-simple-md-renderer/ |
 
-**アーキテクチャ:** ES6クラスベースのSPA。Rendererパターン + 描く側の 9 つの部品 (3.2)。本番ではすべてのクラス、設定、スタイル、HTMLを単一ファイルに統合する。開発時はViteのマルチファイルソースを使用する。
+**アーキテクチャ:** ES6クラスベースのSPA。Rendererパターン + 描く側の 10 の部品 (3.2)。本番ではすべてのクラス、設定、スタイル、HTMLを単一ファイルに統合する。開発時はViteのマルチファイルソースを使用する。
 
 **ディレクトリ構成:**
 
@@ -378,6 +378,7 @@ gr-simple-md-renderer/
 │   │       ├── DompurifyDocumentSanitizer.ts  # cleans the HTML of a document with DOMPurify (OS-14, 5.16.7)
 │   │       ├── DompurifyDiagramSanitizer.ts   # cleans the drawing of a diagram with DOMPurify (5.28)
 │   │       ├── AskToLoadImages.ts   # loads images from other sites only when the user allows them (INV-19, INV-43)
+│   │       ├── AskToSendDiagrams.ts # sends the PlantUML diagrams only when the user allows it (INV-02, INV-23, 11-g)
 │   │       ├── ConsentDialog.ts     # asks before the page loads images or sends diagrams (INV-02, INV-19)
 │   │       ├── DomImagePlaceholder.ts  # placeholders in the place of external images (INV-19)
 │   │       ├── MermaidRenderer.ts
@@ -1239,6 +1240,7 @@ graph TB
             EDITBODY["EditMarkdownBody<br/>(Changes the text)"]:::usecase
             RENDERDOC["RenderDocument<br/>(Draws the text of now)"]:::usecase
             DRAWDIAGRAMS["DrawDiagrams<br/>(Draws the diagrams)"]:::usecase
+            ASKDIAGRAMS["AskToSendDiagrams<br/>(Sends diagrams only when the user allows it, INV-02, INV-23)"]:::usecase
             KEEPPLACE["KeepReadingPlace<br/>(What the user reads stays where it is)"]:::usecase
             CHANGETHEME["ChangeTheme<br/>(Changes the theme, 11-m)"]:::usecase
             STATE["ApplicationState<br/>(Theme + Text)"]:::entity
@@ -1327,6 +1329,7 @@ graph TB
     UI -->|"changes the theme with"| CHANGETHEME
     DRAWINGSIDE -->|"makes and connects"| SWITCHVIEW
     DRAWINGSIDE -->|"makes and connects"| REDRAWLIBS
+    DRAWINGSIDE -->|"makes and connects"| ASKDIAGRAMS
     DRAWINGSIDE -->|"makes and connects"| EDITBODY
     MAIN -->|"gets the parts that draw from"| DRAWINGSIDE
     UI -->|"reads and writes"| STATE
@@ -1439,6 +1442,7 @@ graph TB
     REDRAWLIBS -->|"asks for the kind of view"| SWITCHVIEW
     REDRAWLIBS -->|"reads what is shown"| RENDERDOC
     REDRAWLIBS -->|"draws the diagrams with"| DRAWDIAGRAMS
+    REDRAWLIBS -->|"takes the PlantUML step with"| ASKDIAGRAMS
     REDRAWLIBS -->|"keeps the place with"| KEEPPLACE
     REDRAWLIBS -->|"queues the drawings in"| RENDERQUEUE
     REDRAWLIBS -->|"hands the libraries to"| DRAWPORTS
@@ -1449,7 +1453,12 @@ graph TB
     RENDERDOC -->|"reads the model of now"| MARKDOWNBODY
     RENDERDOC -->|"brings the place back with"| KEEPPLACE
     RENDERDOC -->|"draws the diagrams with"| DRAWDIAGRAMS
+    RENDERDOC -->|"takes the PlantUML step with"| ASKDIAGRAMS
     RENDERDOC -->|"changes the theme with"| CHANGETHEME
+    ASKDIAGRAMS -->|"reads the generation of"| MARKDOWNBODY
+    ASKDIAGRAMS -->|"queues the waiting diagrams in"| RENDERQUEUE
+    ASKDIAGRAMS -->|"keeps the place with"| KEEPPLACE
+    ASKDIAGRAMS -->|"holds, draws and tells the page through"| DRAWPORTS
     RENDERDOC -->|"draws the blocks through"| DRAWPORTS
     DRAWDIAGRAMS -->|"draws and asks for libraries through"| DRAWPORTS
     KEEPPLACE -->|"reads the model and the generation from"| MARKDOWNBODY
@@ -1492,7 +1501,7 @@ graph TB
     classDef framework fill:#87CEEB,stroke:#333,color:#000
 ```
 
-描く側の 9 つの部品 (`MarkdownBody`・`RenderQueue`・`KeepReadingPlace`・`DrawDiagrams`・`RenderDocument`・`EditMarkdownBody`・`SwitchViewKind`・`RedrawWithLibraries`・`ChangeTheme`) は、描き手・`ScrollMemento`・`LibraryLoader`・画面を、`renderingPorts.ts` のポートだけで知る。`drawingSide.ts` が 9 つを作ってつなぎ、main.ts が、ポートに実装を渡す。画面の要素は、描く側の中では中身を見ない値 (`DrawnBlock`) である (5.16.7)。UIControllerがユーザーイベントを受け取り、仕事をする部品へ渡す。`RenderDocument` は、Markdown、Mermaid、PlantUMLの順に描き、スクロール位置を復元する。Diagram系コントローラ（Zoom/Pan/Copy）は描く側との直接のコード依存はなく、`#preview` DOM要素を共有して監視・操作する（図中に矢印なし）。SourceFileRendererはMarkdownパイプラインとは独立してコードビューパスを処理する。TopEditor は UIController が作り、上部入力欄 (`#editor`) の文字を文書の本文とそろえる (5.7)。画面のほかの部品には、UIController が渡す `TopEditorHost` の関数でだけ触る。SmoothScrollEngine は、Markdown ビューとコードビューの両方のキーボードスクロールを受け持つ。HelpLanguageSwitch も、main.ts が作り、ヘルプのモーダルの DOM だけを扱う (他のクラスとのコードの依存は無く、図中に矢印なし。SC-16)。DocumentIndex は main.ts が作って UIController に渡し、UIController が `i`・Esc・ビューの切り替えで呼ぶ。DocumentIndex は、見出しをプレビューの DOM から読み、コードの行を main.ts が渡す関数 (`SourceFileRenderer.readCodeLineElements`) から読む。描く側とモデルを知らない (INV-77)。DocumentFind は UIController が作り (host は UIController)、文書には main.ts が渡す関数でだけ触る (INV-80)。一致の枠と色とスクロールは、main.ts が作って渡す MatchHighlight が受け持つ。SpellPanel は main.ts の `createSpell` で UIController が作り (host は UIController)、文書には main.ts が渡す 4 つの関数 (`getModel`・`getBody`・`blockElement`・`replaceBody`) でだけ触る。辞書と無視する語の組は main.ts の `spelling` が持ち (辞書は `LibraryLoader.runDictionary` で初めて要る時に 1 回だけ動かす。無視する語の組はメモリだけ)、SpellPanel と BlockEditController (波線) が共に読む。SpellPanel は、語を `spelling.ignore` で足す (図は SpellPanel からの矢印だけを描く。INV-113〜INV-115)。辞書は 4 つのライブラリと別の枠 (Lazy_Data) に描く (11-g のライブラリに数えない。INV-115 (2))。MarkdownRenderer は、私用の DOMPurify のフックで外部画像の属性を外し (`removeFetchingAttributes`)、`DomImagePlaceholder` で、同意まで読まない代替表示にする。同意は `AskToLoadImages` が持つ (INV-19、INV-43)。
+描く側の 10 の部品 (`MarkdownBody`・`RenderQueue`・`KeepReadingPlace`・`DrawDiagrams`・`AskToSendDiagrams`・`RenderDocument`・`EditMarkdownBody`・`SwitchViewKind`・`RedrawWithLibraries`・`ChangeTheme`) は、描き手・`ScrollMemento`・`LibraryLoader`・画面を、`renderingPorts.ts` のポートだけで知る。`drawingSide.ts` が 10 を作ってつなぎ、main.ts が、ポートに実装を渡す。画面の要素は、描く側の中では中身を見ない値 (`DrawnBlock`) である (5.16.7)。UIControllerがユーザーイベントを受け取り、仕事をする部品へ渡す。`RenderDocument` は、Markdown、Mermaid、PlantUMLの順に描き、スクロール位置を復元する。Diagram系コントローラ（Zoom/Pan/Copy）は描く側との直接のコード依存はなく、`#preview` DOM要素を共有して監視・操作する（図中に矢印なし）。SourceFileRendererはMarkdownパイプラインとは独立してコードビューパスを処理する。TopEditor は UIController が作り、上部入力欄 (`#editor`) の文字を文書の本文とそろえる (5.7)。画面のほかの部品には、UIController が渡す `TopEditorHost` の関数でだけ触る。SmoothScrollEngine は、Markdown ビューとコードビューの両方のキーボードスクロールを受け持つ。HelpLanguageSwitch も、main.ts が作り、ヘルプのモーダルの DOM だけを扱う (他のクラスとのコードの依存は無く、図中に矢印なし。SC-16)。DocumentIndex は main.ts が作って UIController に渡し、UIController が `i`・Esc・ビューの切り替えで呼ぶ。DocumentIndex は、見出しをプレビューの DOM から読み、コードの行を main.ts が渡す関数 (`SourceFileRenderer.readCodeLineElements`) から読む。描く側とモデルを知らない (INV-77)。DocumentFind は UIController が作り (host は UIController)、文書には main.ts が渡す関数でだけ触る (INV-80)。一致の枠と色とスクロールは、main.ts が作って渡す MatchHighlight が受け持つ。SpellPanel は main.ts の `createSpell` で UIController が作り (host は UIController)、文書には main.ts が渡す 4 つの関数 (`getModel`・`getBody`・`blockElement`・`replaceBody`) でだけ触る。辞書と無視する語の組は main.ts の `spelling` が持ち (辞書は `LibraryLoader.runDictionary` で初めて要る時に 1 回だけ動かす。無視する語の組はメモリだけ)、SpellPanel と BlockEditController (波線) が共に読む。SpellPanel は、語を `spelling.ignore` で足す (図は SpellPanel からの矢印だけを描く。INV-113〜INV-115)。辞書は 4 つのライブラリと別の枠 (Lazy_Data) に描く (11-g のライブラリに数えない。INV-115 (2))。MarkdownRenderer は、私用の DOMPurify のフックで外部画像の属性を外し (`removeFetchingAttributes`)、`DomImagePlaceholder` で、同意まで読まない代替表示にする。同意は `AskToLoadImages` が持つ (INV-19、INV-43)。
 
 **遅れて読むライブラリ (INV-81):** 受け口 (`boot.ts`) は中核より前に動き、`window.__grsmdBoot` を置く。中核より前のドロップとペーストは受け口が預かり、main.ts が `takeEarlyInput()` で受け取って UIController に渡す。mermaid・highlight.js・KaTeX・PlantUML のエンコーダーは、配布ファイルの後ろの実行しないデータ (`src/js/lazy/` がそれぞれの入口) で、届くと受け口に知らせる。LibraryLoader は、描画が求めたとき (`libraryRequested`) か手が空いた時 (`idleTurnGranted`) に、それを 1 回だけ script として動かす。レンダラーは `useLibrary` で受け取るまで、数式を TeX のまま、図を「Loading diagram...」の枠、コードを色なしで出す。届いて動いたら、`RedrawWithLibraries` が描き直す。PlantUML の確認と送信は、4 つが全部動いたか動かせないと決まった (11-g の `librariesSettled`) 後に始める。ページとライブラリ 1 つの状態は 3.3 の 11-g、流れは 3.4 の「起動と遅れて読むライブラリ」。
 
@@ -1860,7 +1869,14 @@ classDiagram
         <<port>>
         +render(theme, root, mode, keepRender) Promise
         +hold(theme, root, mode, keepRender) void
+        +heldForRender() Map
         +runWaiting() Promise
+        +turnHeldToRender() void
+    }
+
+    class LibraryTakerPort {
+        <<port>>
+        +useLibrary(name, library) void
     }
 
     class CodeDrawingPort {
@@ -1892,7 +1908,15 @@ classDiagram
         +isShownWithout(name) boolean
         +handToRenderers(name, library) void
         +redrawShownWithout(name, step) Promise
+        +showFailure(name) void
+    }
+
+    class DiagramSendingPort {
+        <<port>>
+        +holdPlantUml(step) void
         +runPlantUmlStep(step) Promise
+        +runWaitingPlantUml() void
+        +turnHeldPlantUmlToRender() void
     }
 
     class LibrarySourcePort {
@@ -1942,7 +1966,6 @@ classDiagram
 
     class DrawDiagrams {
         -mermaidRenderer : MermaidDrawingPort
-        -plantumlRenderer : PlantUmlDrawingPort
         -libraries : LibraryPort
         +drawNearDiagrams() void
         +drawAllDiagrams() Promise
@@ -1993,16 +2016,24 @@ classDiagram
         +clear() : void
     }
 
+    class AskToSendDiagrams {
+        -_drawing : PlantUmlDrawingPort
+        -_libraries : LibraryPort
+        -_shownGeneration : number
+        +sourcesHeldForRender() Map
+        +noteShown(generation) void
+        +takePlantUmlStep(theme, wantedMode, root, keepRender) Promise
+        +holdPlantUml(step) void
+        +runPlantUmlStep(step) Promise
+        +runWaitingPlantUml() void
+        +turnHeldPlantUmlToRender() void
+    }
+
     class RedrawWithLibraries {
-        -libraries : LibraryPort
         +isShownWithout(name) : boolean
         +handToRenderers(name, library) : void
         +redrawShownWithout(name, step) : Promise
         +showFailure(name) : void
-        +holdPlantUml(step) : void
-        +runPlantUmlStep(step) : Promise
-        +runWaitingPlantUml() : void
-        +turnHeldPlantUmlToRender() : void
     }
 
     class ChangeTheme {
@@ -2352,8 +2383,8 @@ classDiagram
     NearView --> ScrollMemento : reads what is shown
     MermaidRenderer ..> ScrollMemento : keepPlace, returnTo (through NearView, INV-132 (3))
     NearView ..> DrawDiagrams : tells that a diagram came near (through main.ts)
-    DrawDiagrams --> PlantUmlDrawingPort : draws through
-    RedrawWithLibraries --> PlantUmlDrawingPort : holds and runs through
+    AskToSendDiagrams --> PlantUmlDrawingPort : holds and draws through
+    RedrawWithLibraries --> LibraryTakerPort : hands the encoder through
     KeepReadingPlace --> ScrollPort : keeps the place through
     RenderDocument --> ScrollPort : keeps the place through
     SwitchViewKind --> CodeDrawingPort : shows code through
@@ -2362,12 +2393,14 @@ classDiagram
     DrawDiagrams --> LibraryPort : runs libraries on demand (11-g)
     SwitchViewKind --> LibraryPort : asks for the colors of the code view (11-g)
     RenderDocument --> LibraryPort : tells that a block was released (11-g)
-    RedrawWithLibraries --> LibraryPort : tells that the waiting PlantUML was answered (11-g)
+    AskToSendDiagrams --> LibraryPort : tells that the PlantUML step came and that the waiting PlantUML was answered (11-g)
     ChangeTheme --> ViewPort : shows the theme (main.ts makes it)
     KeepReadingPlace --> ViewPort : waits, finds the line
     RenderDocument --> ViewPort : waits
     RedrawWithLibraries ..|> LibraryHost : implements
+    AskToSendDiagrams ..|> DiagramSendingPort : implements
     PlantUMLRenderer ..|> PlantUmlDrawingPort : implements
+    PlantUMLRenderer ..|> LibraryTakerPort : implements
     ScrollMemento ..|> ScrollPort : implements
     SourceFileRenderer ..|> CodeDrawingPort : implements
     HljsColorizer ..|> CodeColorizerPort : implements
@@ -2392,6 +2425,7 @@ classDiagram
     SourceFileRenderer --> CodeColorizerPort : colors files through
     LibraryLoader ..|> LibraryPort : implements
     LibraryLoader --> LibraryHost : tells the drawing side (11-g)
+    LibraryLoader --> DiagramSendingPort : starts the PlantUML step (11-g)
     LibraryLoader --> LibrarySourcePort : reads arrivals (boot.ts implements it)
     SwitchViewKind ..> CodeViewMeta : passes on who is told of it
     SourceFileRenderer ..> CodeViewMeta : creates
@@ -2442,6 +2476,11 @@ classDiagram
     RenderDocument --> ChangeTheme : changes the theme with
     RedrawWithLibraries --> RenderDocument : reads what is shown
     RedrawWithLibraries --> DrawDiagrams : draws the diagrams with
+    RenderDocument --> AskToSendDiagrams : takes the PlantUML step with
+    RedrawWithLibraries --> AskToSendDiagrams : takes the PlantUML step with
+    AskToSendDiagrams --> MarkdownBody : reads the generation
+    AskToSendDiagrams --> RenderQueue : queues in
+    AskToSendDiagrams --> KeepReadingPlace : keeps the place with
     RedrawWithLibraries --> KeepReadingPlace : keeps the place with
     RedrawWithLibraries --> RenderQueue : queues in
     RedrawWithLibraries --> SwitchViewKind : asks for the kind of view
@@ -2463,6 +2502,9 @@ classDiagram
     style MarkdownDrawingPort fill:#FFD700,stroke:#333,color:#000
     style MermaidDrawingPort fill:#FFD700,stroke:#333,color:#000
     style PlantUmlDrawingPort fill:#FFD700,stroke:#333,color:#000
+    style LibraryTakerPort fill:#FFD700,stroke:#333,color:#000
+    style DiagramSendingPort fill:#FFD700,stroke:#333,color:#000
+    style AskToSendDiagrams fill:#FFD700,stroke:#333,color:#000
     style ImageConsentPort fill:#FFD700,stroke:#333,color:#000
     style ImagePlaceholderPort fill:#FFD700,stroke:#333,color:#000
     style ImageReloadMarkPort fill:#FFD700,stroke:#333,color:#000
@@ -3220,7 +3262,7 @@ classDiagram
 | `RenderDocument` | `+holdBlock(blockId)` / `+releaseBlock()` (編集中のブロック・表の編集の表のブロックの外枠の保持。INV-47。`releaseBlock` は 11-g の `blockReleased` を送る) / `+writeHeldInterior(blockId, write) boolean` (INV-47 の例外の入口。保持中のブロックのときだけ `write()` を呼び、`markWrittenInPlace` を記録する) / `+drawChange(force, blockId) Promise` (1 つの変更の描画を列に入れる) / `-_renderedModel` (今、画面に出ているモデル。INV-47) |
 | `EditMarkdownBody` | `+prepareBlock(blockId, newRaw) void` / `+prepareInsert(raw, at) void` (編集欄を閉じる前に、続く `commitBlock`・`insertBlock` が使う新しいモデルを作る。文書は変えない。作れなければ例外を投げる。11-c の故障の扱い (10)) / `+takePreparedBody() void` / `+takeTableBody(plan) void` (その文字だけを、編集欄かセルを閉じる前に本文へ入れる。11-c の故障の扱い (11)) / `+finishTakenBody() void` (本文へ入れた変更の残りが済んでいない時だけ、残りを行う) / `+commitBlock(blockId, newRaw, anchor?) Promise` (`anchor` は BlockEditController が編集欄を閉じる前に取ったもの。無ければ自分で取る) / `+insertBlock(raw, at) {rendering, blockId, lastBlockId}` (INV-52。`at` は `{afterBlockId}` (そのブロックの後。`null` か、今のモデルに無い ID なら本文の終わり) か `{offset, scroll, anchorOffset, removeBefore}` (本文の位置に挿入し、ブロックの中なら割る。`removeBefore` は位置の直前の、同じ変更で除く文字の数。`scroll` は呼び出し側が編集欄を閉じる前に取った基準で、新しいモデルの `anchorOffset` の位置のブロックをそこに保つ。INV-46)。`blockId` は挿入したブロック (原文が複数のブロックなら先頭)、`lastBlockId` はその最後のブロック (1 ブロックなら `blockId` と同じ)) / `+deleteBlocks(firstId, lastId) Promise` (INV-74。範囲のブロックを 1 つの変更の単位として消す。基準は消える最初のブロックの上端で、その場所に来るブロックを保つ。ID が今のモデルに無ければ何もしない) / `+undoLastCommit() Promise` / `+redoLastCommit() Promise` / `+textLexers()` (`{lexBlocks, lexInline, lexFull, walkTokens}`: ブロックだけ (モデルと同じ)、文書の参照リンクの定義を入れたインライン、ブロックとインライン、`marked.walkTokens`。INV-67 / INV-71) / `+formatTableText(text) string` (表のブロックの編集欄の文字列の中の表を整える。モデルと同じ lexer で、その文字列だけを字句解析する。INV-61) / `+replaceBody(body, offset, newOffset) Promise` (INV-80 (5) の置換。本文全体を 1 つの変更の単位として置き換える。原文の変わらないブロックは ID を保ち、部分描画にする (INV-42)。`offset` の位置のブロックを画面の同じ高さに保つ (INV-46)。`newOffset` は、新しい本文の同じ所 (省くと `offset`)。保ったブロックの組を Undo の記録ごとに持ち、置換の Undo と Redo の基準にする (INV-46 (21))) / `+planTableReplace(blockId, newRaw, base) object\|null` (`MarkdownBlockModel.planTableReplace` を base (既定は今のモデル。INV-65 の操作はセルの確定の後のモデル) で求め、`base` を添えて返す) / `+replaceTableBlock(blockId, change) Promise` (`commitBlock` の表版。計画の `base` が今のモデルのときだけ、同期でモデルを更新し (1 つの変更の単位)、部分描画をキューに入れる。スクロールの基準は取らない (保持中の表は内側だけが変わり、上端は動かない。大きな表の配置を読むと、その場で表の配置の計算が走る。INV-46 / 51)。前の確定が残した基準はそのまま残す。INV-47 / 48)。`commitBlock` / `insertBlock` / `deleteBlocks` / `undoLastCommit` / `redoLastCommit` は、最初の `await` より前の同期の部分でモデルを更新して `onModelChanged` を呼び、描画だけをキューに入れて、描画の完了で解決する Promise を返す (INV-47 / INV-48) |
 | `SwitchViewKind` | `+startEmptyDocument() Promise` / `-_clearDocument() void` / `+holdReadingPosition() Function` (編集モードの切り替えの前に、読んでいる位置を覚え、切り替えの後にその位置へ戻す関数を返す。Markdown 表示中だけ。編集モードから出るときに確定したブロックのように、まだ描画していない部分描画の基準 (INV-46) は、切り替えの前の配置で測ってある。その基準の位置に掛かるブロックが切り替えで動いた分だけ、基準を動かす (動かさないと、その描画が読んでいる位置を戻してしまう)。5.1)。`clear()` は `_clearDocument()` を呼ぶ。`renderCodeView()` も最初に `_clearDocument()` を呼ぶ (`state.markdownText` は `""` になる) |
-| `drawingSide.ts` | `createDrawingSide(state, markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, view, sourceFileRenderer, turn, {images, placeholders}, libraries) DrawingSide` (`images` と `placeholders` は、`MarkdownRenderer` にも渡した `AskToLoadImages` と `DomImagePlaceholder`。上の 9 つを作ってつなぎ、組にして返す) / `listenToDrawingSide(drawing, listener) void` (1 人の聞き手を、`EditMarkdownBody`・`RenderDocument` に渡す) |
+| `drawingSide.ts` | `createDrawingSide(state, markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, view, sourceFileRenderer, turn, {images, placeholders}, libraries) DrawingSide` (`images` と `placeholders` は、`MarkdownRenderer` にも渡した `AskToLoadImages` と `DomImagePlaceholder`。上の 10 を作ってつなぎ、組にして返す) / `listenToDrawingSide(drawing, listener) void` (1 人の聞き手を、`EditMarkdownBody`・`RenderDocument` に渡す) |
 | `SwitchViewKind.loadMarkdown` | 前の `RendererOrchestrator.readMarkdownFile` は廃止し、Reload は `LocalFileAccess.readFile(location.fileHandle)` でバイト列と更新日時を読み、`fileDecoding.readMarkdown` で `LoadedMarkdown` (文字列、文字コード、BOM の有無、バイト列、更新日時) にする (文字コードと BOM と改行コードを読み直すため。INV-44 / INV-55 / INV-89 (10))。`loadMarkdown(text, theme, fileHandle)` の第 3 引数 `fileHandle` は廃止した。今の第 3 引数は `{isReload}` (INV-110。Reload の全体の描画だけが `true` を渡す) |
 | `MarkdownRenderer` | `+redrawBlocks(model, keepBlockId) HTMLElement[]` (INV-121。記録とキャッシュを捨てて、`replaceBlocks` と同じく全部のブロックを描く) / `+putBackBlocks(nodes) void` (INV-121 (2)。失敗した描画の前の要素を画面に戻し、ブロックの記録を作り直す) / `+renderBlocks(model) void` (全体描画。ブロックごとに `div.md-block` を作り、`wrapper.innerHTML = sanitize(html)` で代入する) / `+replaceBlocks(renderedModel, currentModel, keepBlockId) HTMLElement[]` (ブロック ID で対応付け、HTML が変わったブロックだけ差し替える。参照リンクは `model.links`。`keepBlockId` は編集欄が開いているブロックで、外枠を差し替えない。INV-47) / `-_htmlCache : Map` (キー: 原文 + 参照リンク定義の署名。署名は定義の全文でなく、`links` オブジェクトごとの番号。5.14.3。描画のたびに、現在のモデルに無いキーを捨てる。全体描画・文書の作り直し・Clear で空にする) |
 | `MermaidRenderer` | `render(theme, root, heights)` (描画範囲を引数で取る。省略時は preview 全体。全部の図を待ちの枠にし、見えている図だけを描く。`heights` は描画の前の図の高さで、数が同じなら待ちの枠の高さにする。INV-120 (4)、INV-132) / `+drawNearest(theme) Promise` (見えている待ちの枠、無ければ一番近い 1 つを描く。描く物が無ければ `false`) / `+drawIn(theme, element) Promise` (要素の中の待ちの枠を描く) / `+drawAll(theme) Promise` (全部描く。mermaid の用意ができていれば、戻る前に描き終える。INV-132 (6)) / `+showOnPaper(isScreenDark, textWidthPx) Function` (描けているガントチャートを紙の本文の幅の絵に、画面がダークなら全部の図をライトの絵に替えてから戻る。返す手順は、前の絵をそのまま戻す。INV-139、5.24.7) / `+diagramHeights() number[]` (画面の図の高さを順に読む) / `+hasLoadingBoxes() boolean` (自分が作った `.mermaid-loading` の枠がプレビューにあるか。文書が自分で書いた枠は数えない。11-g の `isShownWithout`) |
@@ -3285,7 +3327,7 @@ classDiagram
 | `MarkdownBlockModel` | `+toEditableText(raw)$` (末尾の改行を除いた、編集欄に入れる文字列。`replaceBlock` が元の末尾の改行を付け直す) / `+getNextBlockId()` / `+withNextBlockId(nextBlockId)` (同じブロックを共有する新しい値を返す。次の ID は、引数と今の値の大きい方。Undo / Redo で戻したモデルに現在のカウンタを引き継ぐ。値はいつも新しい: 描画を待つ側と記録は、文書の状態をモデルで見分ける。INV-48) / `+startsWithBom()` (本文が U+FEFF で始まるか。本文をつながずに答える) / `+gapOffset(afterBlockId)` (すき間の本文の位置。`null` は最初のブロックの前、知らない ID は本文の末尾。INV-73) / 新しい本文から作るモデルは、前のモデルの同じ ID・同じ原文のブロックの値 (凍結したもの) と、同じ内容の参照リンクの定義 (凍結したもの) をそのまま共有し、ほかのブロックの原文と区切り、先頭の空行、参照リンクのラベル・行き先・タイトルは、新しい本文から切り出したままにせず自前の文字列にする (切り出した文字列が新しい本文全体を保持しないため。1 MB の文書で 30 件の記録 約 2.0 MiB。AT-PERF-11) / `+planTableReplace(blockId, newRaw, lexer, maxCells)` (`@purity pure`。`replaceBlock` と同じく本文全体を作り直して字句解析し、前後の一致 (BlockDiff と同じく原文の一致) を除いた区間が「元の表 1 × 種類が `table` の新しいブロック 1」なら、そのブロックに元の ID を与える。`{model, isChanged, anchorBlockId, isIdKept}` を返し、自身は変えない (R7 純粋側クラスの不変性)。表が空行の後 (または先頭) にあり、新しい原文を単独で字句解析して表 1 個だけになるときは、本文全体を字句解析せずに、その表の原文だけを差し替えたモデルを作る (本文全体の解析と同じ結果になる。表の原文は、前のブロックの終わりも自分の終わりも決めず、参照リンクの定義も持たないため。INV-51)。INV-42、11-c の `canKeepTableId`) / `+insertAt(offset, raw, lexer, maxCells, {anchorOffset?, removeBefore?})` (`@purity pure`。本文の位置 (行の終わり) に、前後の空行を補って挿入する。`removeBefore` の数だけ、位置の直前の文字を同じ変更で除く。ブロックの中なら、そのブロックを 2 つに割る。`insertedBlockId` は挿入したブロック (原文が複数のブロックなら先頭)、`lastInsertedBlockId` はその最後のブロック (1 ブロックなら `insertedBlockId` と同じ)、`anchorBlockId` は `anchorOffset` の位置のブロック (省けば挿入したブロック)。`insertAfter` はブロックの後ろの位置でこれを呼ぶ。INV-52) / `+startOffsetOf(blockId)` (ブロックの本文の中の開始位置。無ければ -1) / `+blockIdAt(offset)` (`@purity pure`。本文の位置を含むブロックの ID。末尾の後ろは最後のブロック、ブロックが無ければ `null`。INV-80 の一致の枠) / `+blockIdAfterChange(blockId, offset)` (`@purity pure`。前のモデルのブロックに当たる、このモデルのブロックの ID: 残っていればそのまま、無ければ本文の位置を文字の中に持つブロック、文字が消えていれば次のブロック、次も無ければ最後のブロック。INV-46 (2)、INV-80 の置換) / `+removeRange(firstId, lastId, lexer, maxCells)` (`@purity pure`。最初から最後のブロックまでを、最後のブロックの後ろの区切りとともに除いた本文を、`replaceBlock` の空の確定と同じく本文全体で字句解析し直す。アンカーは消えた最初のブロックの位置に来たブロック。ID が無いか順が逆なら `isChanged` が偽で自身を返す。INV-74) / `+rangeSource(firstId, lastId)` (`@purity pure`。最初のブロックの始まりから最後のブロックの原文の終わり (末尾の改行を除く) までの本文。無ければ `null`。INV-74) |
 | `MarkdownRenderer` | `+lex(src)` (`MarkdownBody` がモデルを作るときの lexer。ブロックの字句解析だけを行い、インラインの解析はしない。ブロックの境界と参照リンクの定義は全体の解析と同じ。各ブロックの HTML は `blockHtml` がそのブロックを全体で解析して作る) / `+lexInline(src, links)` / `+lexFull(src)` / `+walkTokens(tokens, fn)` (同じ marked の設定。INV-67 / INV-71) / `+documentHtml(markdownText)` / `+blockHtml(raw, links)` (どちらも `{html, error}` を返し、DOM に書かない) / `+findBlockIdAt(node) number\|null` / `+getBlockElement(blockId) HTMLElement\|null` / `+getEmptyBlockElement() HTMLElement\|null` (ブロックの特定は、レンダラーが作った外枠の参照だけで行う。INV-29) / `+isStale(blockId) boolean` (編集中で差し替えなかった外枠が古い描画のままか。INV-47) / `+inlineHtml(cellRaw, links) string` (表のセル用。逃がした縦棒を `\|` に戻す前処理の後、同じ marked の設定 (KaTeX を含む) のインラインの字句解析と `Parser.parseInline`、同じ私的な DOMPurify とフック。DOM に書かない。INV-62) / `+uncleanedInlineHtml(cellRaw, links) string \| null` (同じ HTML の掃除の前の形。読めなければ null。セルの開き方の比較だけが、inert な `<template>` の中で読む。INV-62 (8-a)) / `+getTableElement(blockId) HTMLTableElement\|null` (種類が `table` のブロックの外枠の直下の、描画が作った `table`) / `+isTableTab(node) boolean` (描画が作った表のつまみか。参照で判定。INV-29 (b)) / `+getBlockElements() ReadonlyArray<HTMLElement>` (画面のブロックの外枠を順に。空のブロックとすき間の編集欄は含まない。凍結した配列を、描画で順が変わるまで (または別のビューがプレビューを書き換えるまで) 同じものとして返す。INV-73、レビューの M3) / `+placeGapEditor(element, afterBlockId, nextBlockId)` / `+removeGapEditor()` (すき間の編集欄の外枠を置く・外す。置いている間、部分描画は `afterBlockId` のブロックの後ろ (`null` なら先頭) に置き続ける。INV-73) / `+applyImageConsentIn(root)` (書き換えた範囲の外部画像を、同意に合わせて代替表示か画像にする。INV-47 の例外) / `+markWrittenInPlace(block, links)` (保持中の外枠をその原文で書いたことを記録する。その原文と参照リンクの定義が変わらない間、部分描画はその外枠を今の描画とみなし、そのブロックの HTML を作らない。原文が変われば、変わったブロックとして描く) / `+cachedBlockHtml(block, links) string` (キャッシュを通した `blockHtml`)。種類が `table` のブロックの外枠には、右上に表のつまみ (`span.grsmd-table-tab`、文字 `Markdown`、`title` は `messages.edit.tableSourceTab`) を作り、参照を保持する。外枠の印: 不可視のブロックは `.md-block-hidden` と `data-hidden-kind` (`link` / `html`) と `title` (`messages.edit.hiddenLinkDefinition` / `hiddenHtml`)。空の文書は ID を持たない `.md-block.md-block-empty`。編集中は `.md-block-editing` |
 | `PlantUMLRenderer` | コンストラクタ `(preview, encoder, question)` (`question` は `DiagramConsentPort`。送る前に `confirmDiagramSending()` で聞く) / `+createPendingElement(code, theme)` (`.plantuml-pending`: `messages.edit.plantumlPending` の文と `plantumlRenderButton` のボタン)。[Render] の確認で Cancel を選んだ場合は、プレースホルダを残す (もう一度押せる) |
-| `LibraryLoader` (INV-81) | `+workerLibraryText()` は、highlight.js のデータの塊の文字を返す (動かした後も持つ。Worker に渡すため。INV-129)。コンストラクタ `(boot, doc, {idle, adapters})` (`adapters` は、ライブラリの名 → 動いたライブラリを受けて、ページが使う物を返す関数。main.ts は mermaid に `MermaidDrawer` を作る関数を渡す。5.28) (`boot` は `window.__grsmdBoot`。`doc.readyState` が `loading` でなければ、作るときに `parsingEnded` を送る)。11-g の 2 つの表 `libraryStateMachine` (`LibraryLoader` が持つ) と `pageStartupStateMachine` (`pageStartupTransitions.ts` が持つ) を引き、状態は `_currentLibraryStateByName` (ライブラリごとに 1 つの値) と `_currentPageStartupState` だけ。`+connect(host)` (`LibraryHost`。`RedrawWithLibraries`。main.ts が `coreStarted` の前に呼ぶ) / `+dispatch(name, event, input)` (ライブラリの表) / `+dispatchPage(event, input)` (ページの表) / `+currentPageStartupState` (読み取りだけ。`receiving` / `loading` / `answering` / `settled`) / `+isSettled()` (settled のときだけ真) / `+peek(name)` (ready のライブラリ、または null) / `+isArrived(name)` (arrived か ready) / `+isFailed(name)` (failed) / `+get(name)` (`libraryRequested` を送り、ready で解決・failed で reject する Promise。いつも同じもの) / `+libraryState(name)` (`notArrived` / `arrived` / `ready` / `failed`。読み取りだけ)。`dispatch` / `dispatchPage` は `Promise<boolean>` を返す (呼び出し側の描画の段の中で描き直したら真)。モジュールは、ほかに次の物を出す: 表 `libraryStateMachine` (ライブラリの状態の名前 `LIBRARY_STATES` は `libraryStates.ts`、ページの状態の名前 `PAGE_STARTUP_STATES` は `pageStartupTransitions.ts`)、`initialLibraryState(boot, name)` (はじめの状態。`@purity semi-pure-immutable`)。手が空いた時に 1 つずつ動かすのは、表の `requestIdleTurn` / `idleTurnGranted` (前の `preloadWhenIdle` と `loadIfArrived` は 11-g の表に置き換えた)。名前は `mermaid`・`hljs`・`katex`・`plantuml` (`libraryNames.ts` の `LIBRARY_NAMES`。ビルドも同じものを使う)。データの塊は、受け口 (`boot.ts` の `installBoot`) が届いた知らせ `arrive(name, data)` で受け取った参照だけを使う |
+| `LibraryLoader` (INV-81) | `+workerLibraryText()` は、highlight.js のデータの塊の文字を返す (動かした後も持つ。Worker に渡すため。INV-129)。コンストラクタ `(boot, doc, {idle, adapters})` (`adapters` は、ライブラリの名 → 動いたライブラリを受けて、ページが使う物を返す関数。main.ts は mermaid に `MermaidDrawer` を作る関数を渡す。5.28) (`boot` は `window.__grsmdBoot`。`doc.readyState` が `loading` でなければ、作るときに `parsingEnded` を送る)。11-g の 2 つの表 `libraryStateMachine` (`LibraryLoader` が持つ) と `pageStartupStateMachine` (`pageStartupTransitions.ts` が持つ) を引き、状態は `_currentLibraryStateByName` (ライブラリごとに 1 つの値) と `_currentPageStartupState` だけ。`+connect(host, sending)` (`host` は `LibraryHost` で `RedrawWithLibraries`、`sending` は `DiagramSendingPort` で `AskToSendDiagrams`。main.ts が `coreStarted` の前に呼ぶ) / `+dispatch(name, event, input)` (ライブラリの表) / `+dispatchPage(event, input)` (ページの表) / `+currentPageStartupState` (読み取りだけ。`receiving` / `loading` / `answering` / `settled`) / `+isSettled()` (settled のときだけ真) / `+peek(name)` (ready のライブラリ、または null) / `+isArrived(name)` (arrived か ready) / `+isFailed(name)` (failed) / `+get(name)` (`libraryRequested` を送り、ready で解決・failed で reject する Promise。いつも同じもの) / `+libraryState(name)` (`notArrived` / `arrived` / `ready` / `failed`。読み取りだけ)。`dispatch` / `dispatchPage` は `Promise<boolean>` を返す (呼び出し側の描画の段の中で描き直したら真)。モジュールは、ほかに次の物を出す: 表 `libraryStateMachine` (ライブラリの状態の名前 `LIBRARY_STATES` は `libraryStates.ts`、ページの状態の名前 `PAGE_STARTUP_STATES` は `pageStartupTransitions.ts`)、`initialLibraryState(boot, name)` (はじめの状態。`@purity semi-pure-immutable`)。手が空いた時に 1 つずつ動かすのは、表の `requestIdleTurn` / `idleTurnGranted` (前の `preloadWhenIdle` と `loadIfArrived` は 11-g の表に置き換えた)。名前は `mermaid`・`hljs`・`katex`・`plantuml` (`libraryNames.ts` の `LIBRARY_NAMES`。ビルドも同じものを使う)。データの塊は、受け口 (`boot.ts` の `installBoot`) が届いた知らせ `arrive(name, data)` で受け取った参照だけを使う |
 | 遅れて読むライブラリを使うレンダラー (INV-81) | `+useLibrary(name, library)` は `MarkdownRenderer`・`MermaidRenderer`・`PlantUMLRenderer`・`SourceFileRenderer` の 4 つが持つ (`RedrawWithLibraries` が 4 つすべてに渡す)。`MarkdownRenderer` / `MermaidRenderer` と `SourceFileRenderer` は、問い合わせ `+missingLibraries()` (描画に要ったのに無かったライブラリの名前。前に忘れた時より後の分) と、コマンド `+forgetMissingLibraries()` (その名前を忘れる) を持つ。描画の Use Case は、名前を聞き、忘れさせてから、`libraryRequested` を送る。11-g のガード `isShownWithout` は、レンダラーが自分で作った印を読む問い合わせ (`@purity semi-pure-mutable`。状態を持たない) から求める: `MarkdownRenderer.+hasPendingMath()` (待ちの数式を含む HTML がプレビュー・キャッシュ・その場で書いたブロックに残っている)、`MarkdownRenderer.+hasPendingHighlight()` (highlight.js の前に色なしで描いたコードがプレビューにある)、`MermaidRenderer.+hasLoadingBoxes()` (自分が作った `.mermaid-loading` の枠がある)、`SourceFileRenderer.+isWaitingForHljs()` (コードビューが highlight.js を待っている、または色なしで出している。迷う場合は真)。`MarkdownRenderer` のコンストラクタの 5 番目は、文書の要素を調べる物 `{ placeholders, images, appPartIds }` で、3 つを必ず取る (省けると、渡し忘れた時に、守りが黙って消える)。6 番目は `math` (`lazyMath.ts` の戻り値)。`PlantUMLRenderer(preview, encoder)` は、エンコーダーを待たない (確認と送信は 4 つのライブラリが決まってからなので、エンコーダーは ready か failed。11-g)。それまでの図は `hold` の「Loading diagram...」の枠 (`.plantuml-loading`) にし、4 つが決まった後に `runWaiting` が 1 回だけ扱う。前の `loadEncoder` と `render` の `"repeat"` は無くした (AQ7)。`SourceFileRenderer(config, previewEl, colorizer, fileHandleSupported, tellUser, loadColorizer, background)` は highlight.js を上限つきで待ち、`render(file, isCurrent, text, onShown)` / `reload(fileHandle, isCurrent, readText, onShown)` は、`isCurrent()` が偽なら何も出さず、`onShown` も呼ばない。`+recolor()` は、色なしで出したコードに色を付け直し、描いた時だけ、聞き手 (`setColoringListener`) に `viewRecolored(metadata)` で知らせる。main.ts が、この知らせを `UIController.onCodeViewRecolored(metadata)` へつなぎ、UIController が上の欄 (`#fileInfo`) を書き直す。ドロップとペーストの決まり (ほかの入力欄か、文書を始めるペーストか、ハンドルの求め方) は `earlyInput.ts` の 1 か所にあり、受け口と UIController が使う。`createDrawingSide` の 9 番目の引数は `libraries` (`LibraryLoader`。null なら、レンダラーがライブラリを持っていて、ページは始めから settled とみなす) |
 | `MermaidRenderer` / `PlantUMLRenderer` | `render(theme, root)` の `root` は `Element` または `Element[]` (省略時は preview 全体)。要素の収集は `utils.queryAllIn(roots, selector)`。Mermaid は変換したコンテナだけを `MermaidDrawer.draw` に渡す |
 | `BlockEditController` | コンストラクタ `(preview, drawing, blockLocator, scrollMemento, host, createOverlay, createGaps, createRanges)`。`createGaps(gapHost)` は INV-73 のすき間を扱うもの (既定は `BlockGapInsert`。`gapHost` は `{onGapChosen(target), isSuppressed(), turn}`、`isSuppressed` はブロックの範囲がある間は真)、`createRanges(rangeHost)` は INV-74 のブロックの範囲を扱うもの (既定は `BlockRangeSelection`)。`readSelectedBlockRange()` (`@purity semi-pure-mutable`。今の選択が作るブロックの範囲 `{kind: "blockRange", firstId, lastId}`。無ければ `null`。読むだけで表示を変えない。`KeyboardShortcuts` のキーと `BlockClipboard` の `copy` の事象が使う。INV-74)。`blockLocator` は MarkdownRenderer、`host` は `BlockEditHost`、`createOverlay(textarea, options)` は INV-70 の層を作る (既定は `InvisibleCharOverlay`)。`canFormatSelection()` (5.15.5) / `formatSelection(op)` (INV-66 / 67。編集欄の文字列の変更で、確定しない。セルが開いていればセルの選択に対して `TableCellEditor` が行う)。`editGeneration` (編集欄を開く・閉じる・内容が変わるたびに進む番号。INV-69) / `linkPasteTarget()` (INV-69 のボタンの待つ間の対象: 編集欄ならブロック ID、セルなら表のブロック ID と (r, c)、選択の開始と終了、編集の世代。何も開いていなければ `null`) / `canPasteLink()` / `canRemoveLink()` (5.15.5) / `pasteLink(url, label)` / `removeLink()` (INV-69。編集欄の文字列の変更で、確定しない。セルが開いていれば `TableCellEditor` が行う)。`canInsertInlineMath()` (5.15.5。セル・大きなブロックでは偽) / `insertInlineMath(math)` (INV-52 の行内の数式。編集欄の文字列の変更で、確定しない)。編集欄の `paste` で INV-69 の Ctrl+V の方式を判定する (5.14.15)。表のセルの編集は、このクラスが持つ `TableCellEditor` が行い、このクラスの 11-c が動かす。`cellState()` (`{row, col, columns, alignment, kind}`。5.15.5) / `isCellElement(node)` (開いているセルの内側か。INV-59 (c))。11-c の遷移表を `blockEditStateMachine` (出来事 → 状態 → `{to, actions, guard}`) として持ち、出来事の入口は `dispatch(event, target)` 1 つとする。`dispatch` は何も返さない。空の文書と挿入したブロックは、描画の後に 11-k の表 `renderWaitStateMachine` が起こす出来事で開く (それまでの状態は editModeIdle。INV-31、INV-52)。`take(event, target, press)` は、5.11 の入力を受け取れるか 11-c の表で見て、受け取れば行い、真を返す。`takeOneKey(press)` は、1 文字のキーを 11-k の `oneKeyPressed` として受ける (ブロックが開くのを待つ間は、受け取って何もしない。INV-52、オーナーの裁定 D5)。`isHugeBlock()` は、開いている編集欄が `CONFIG.edit.invisibleMarkMaxChars` を超える大きなブロックか (書式とリンクのボタンを確かめずに有効にし、押したときに入らなければトーストで知らせる。5.15.5)。`isEditing()` は編集欄またはセルが開いているかどうかを返す。`hasUncommittedChange()` はセルの変更を含む (11-e)。`isEditorElement(node)` は開いている編集欄の textarea かどうか (参照で判定。INV-59 (b))。`doubleClickTarget(event)` は INV-57 の対象 (11-c。マウスのダブルクリックと、ペンのダブルタップの `dblclick` を受ける。タッチのダブルタップは扱わない (AQ3)。ペンはマウスと同じ (オーナーへの問 2-8 の答えを待つ)) |
@@ -3368,10 +3410,10 @@ classDiagram
 | `CheckFileChange` | Use Case | ファイルが基準から変わったかを答える | `inspect`・`confirmBeforeWrite`・`InspectResult` | INV-111 |
 | `ChangeTheme` | Use Case | テーマを替える | `requestTheme`・`themeStateMachine` | 11-m |
 | `KeepReadingPlace` | Use Case | 読んでいる所を、画面の同じ所に保つ | `offsetsToHold`・`shownBlockIds`・`blockIdToHold`・`shownBlockIn`・`isOnlyAnchorBlockReplaced`・`isCaretLineHeld`・`captureElementAnchor`・`waitWith`・`keepWaitingAnchor`・`letGoOfPlace`・`beginRendering`・`waitForSecondTry`・`endRendering`・`retargetPendingAnchor`・`keepJump`・`holdReadingPosition`・`keepPlaceWhile`・`restoreRenderingAnchor`・`CapturedAnchor` | INV-46, INV-78, INV-84, INV-120 |
-| `DrawDiagrams` | Use Case | 図を描く | `isShownReplaced`・`noteShown`・`drawNearDiagrams`・`drawAllDiagrams`・`showDiagramsForPaper`・`drawDiagramsIn`・`reachPlantUmlStep`・`requestMissingLibraries` | INV-132, INV-139, 11-g |
+| `DrawDiagrams` | Use Case | 図を描く | `drawNearDiagrams`・`drawAllDiagrams`・`showDiagramsForPaper`・`drawDiagramsIn`・`requestMissingLibraries` | INV-132, INV-139, 11-g |
 | `RenderDocument` | Use Case | 今の本文を画面に描く | `getRenderedModel`・`getHeldBlockId`・`setListener`・`renderAll`・`reRender`・`drawChange`・`holdBlock`・`releaseBlock`・`writeHeldInterior`・`noteFromElsewhere`・`forgetRendered`・`noticeWholeDocument`・`logBesideDrawing`・`DrawingListener` | SC-01, INV-47, INV-121 |
 | `EditMarkdownBody` | Use Case | 本文を、元に戻せる 1 つの単位で変える | `planTableReplace`・`textLexers`・`formatTableText`・`setListener`・`prepareBlock`・`prepareInsert`・`takePreparedBody`・`takeTableBody`・`finishTakenBody`・`commitBlock`・`deleteBlocks`・`replaceBody`・`replaceTableBlock`・`insertBlock`・`undoLastCommit`・`redoLastCommit`・`TablePlan`・`InsertPlace`・`TextChangeListener` | INV-47, INV-48, 11-c |
-| `RedrawWithLibraries` | Use Case | ライブラリが届いたら、それを待っていた所を描き直す | `isShownWithout`・`handToRenderers`・`redrawShownWithout`・`showFailure`・`holdPlantUml`・`runPlantUmlStep`・`runWaitingPlantUml`・`turnHeldPlantUmlToRender` | INV-23, INV-81, 11-g |
+| `RedrawWithLibraries` | Use Case | ライブラリが届いたら、それを待っていた所を描き直す | `isShownWithout`・`handToRenderers`・`redrawShownWithout`・`showFailure` | INV-23, INV-81, 11-g |
 | `SwitchViewKind` | Use Case | 閲覧の種類を切り替える | `isInitialState`・`isCodeViewActive`・`createCodeViewCheck`・`takeInput`・`loadMarkdown`・`startEmptyDocument`・`renderCodeView`・`reloadCodeView`・`clear`・`holdReadingPosition` | 11-i |
 | `RunOneSave` | Use Case | 保存を、同時に 1 つだけ進める | `currentSaveOperationState`・`isSaving`・`dispatch`・`saveOperationStateMachine`・`SaveOperationState`・`SaveStart`・`SaveEnd` | INV-54, 11-e |
 | `WriteDocumentFile` | Use Case | 文書の中身を、文書のファイル・選んだファイル・ダウンロードのどれかへ書く | `canReplaceFile`・`asksForFile`・`startAccess`・`ignoreAccess`・`execute` | INV-33, INV-111 |
@@ -3379,6 +3421,7 @@ classDiagram
 | `DompurifyDiagramSanitizer` | Adapter | DOMPurify を呼び、Mermaid の図を掃除する | `sanitize` | INV-19, CON-12, 5.28 |
 | `DompurifyDocumentSanitizer` | Adapter | DOMPurify を呼び、文書の HTML を掃除する | `sanitize`・`checkElements`・`PURIFY_CONFIG` | OS-14, INV-19 |
 | `AskToLoadImages` | Use Case | 外の画像を、利用者が文書ごとに許した時だけ読ませる | `isAllowed`・`ask`・`endConsent`・`endConsentIfOtherText`・`noteDocumentShown` | INV-19, INV-43 |
+| `AskToSendDiagrams` | Use Case | PlantUML の図を、利用者が許した時だけ送る | `sourcesHeldForRender`・`noteShown`・`takePlantUmlStep`・`holdPlantUml`・`runPlantUmlStep`・`runWaitingPlantUml`・`turnHeldPlantUmlToRender` | INV-02, INV-03, INV-23, 11-g |
 | `DomImagePlaceholder` | Adapter | 外部画像の代わりに代替表示を置き、同意の後に画像へ戻す | `addressOf`・`placeholders`・`applyImageConsentIn`・`showImages`・`setReloadMark`・`createPlaceholder` | INV-19 |
 | `HljsColorizer` | Adapter | highlight.js を呼び、コードに色を付ける | `isKnownLanguage`・`detect`・`color`・`hasLanguageName`・`prepare`・`colorBlock` | INV-127, INV-129, 5.8.1 |
 | `LibraryLoader` | Adapter | 遅れて届くライブラリと辞書を動かす | `currentPageStartupState`・`isSettled`・`libraryState`・`peek`・`workerLibraryText`・`isArrived`・`isFailed`・`connect`・`get`・`dispatch`・`dispatchPage`・`runDictionary`・`libraryStateMachine`・`EarlyInput`・`LibrarySourcePort` | INV-81, INV-115 |
@@ -3466,7 +3509,7 @@ classDiagram
 | `viewKindTransitions.ts` | Use Case | 閲覧の種類の状態遷移表を持つ | `UNRENDERED`・`MARKDOWN`・`CODE`・`viewStateMachine`・`ViewInputName`・`ViewInputAction` | 11-i, 5.11 |
 | `pageStartupTransitions.ts` | Use Case | ページの始まりの状態遷移表を持つ | `RECEIVING`・`SETTLED`・`PAGE_STARTUP_STATES`・`pageStartupStateMachine` | 11-g, INV-81, INV-02 |
 | `commitMeasure.ts` | Use Case | 確定から描画までの時間の目印を付ける | `markCommitStart`・`clearCommitMark`・`measureCommit` | INV-51, 5.14.3 |
-| `drawingSide.ts` | Use Case | 描く側の 9 つの部品を作ってつなぐ | `createDrawingSide`・`listenToDrawingSide`・`DrawingSide`・`DrawingSideListener` | SC-01, 5.14.3 |
+| `drawingSide.ts` | Use Case | 描く側の 10 の部品を作ってつなぐ | `createDrawingSide`・`listenToDrawingSide`・`DrawingSide`・`DrawingSideListener` | SC-01, 5.14.3 |
 | `wheelTurns.ts` | Adapter | ホイールの回転を、スクロールの画素に直す | `WHEEL_LINE_PX`・`wheelScrollDelta` | INV-73 |
 | `pasteChecks.ts` | Entity | 貼った文字が文書を始めるかを判じる | `canPasteStartDocument` | INV-81 |
 | `base64.ts` | Adapter | Base64 をバイトと文字に戻す | `base64Bytes`・`textFromBase64` | INV-81 |
@@ -3513,7 +3556,7 @@ classDiagram
 | `textWidth.ts` | Entity | 文字列の表示の幅を数える | `unpackRanges`・`codePointWidth`・`displayWidth` | INV-61 |
 | `uiTexts.ts` | Entity | 画面の文を持つ (生成物。5.2.1) | `UI_TEXTS` | CON-18, 5.2.1 |
 | `urlEnds.ts` | Entity | URL の両端の、ブラウザが読まない文字を除く | `trimUrlWhitespace` | INV-19, INV-110 |
-| `renderingPorts.ts` | Use Case | 描画の use case のポートの型を持つ (型だけ) | `DrawnBlock`・`OpaqueLibrary`・`Theme`・`PlantUmlMode`・`KeptForRender`・`MarkdownLexers`・`MarkdownDrawingPort`・`MermaidDrawingPort`・`PlantUmlDrawingPort`・`CodeViewMeta`・`CodeViewShown`・`CodeDrawingPort`・`ShownPlace`・`PlaceHold`・`ScrollPort`・`LinePlace`・`ViewPort`・`PlantUmlStepInput`・`LibraryPort`・`LibraryHost` | SC-01, 5.16.7 |
+| `renderingPorts.ts` | Use Case | 描画の use case のポートの型を持つ (型だけ) | `DrawnBlock`・`OpaqueLibrary`・`Theme`・`PlantUmlMode`・`KeptForRender`・`MarkdownLexers`・`MarkdownDrawingPort`・`MermaidDrawingPort`・`PlantUmlDrawingPort`・`LibraryTakerPort`・`CodeViewMeta`・`CodeViewShown`・`CodeDrawingPort`・`ShownPlace`・`PlaceHold`・`ScrollPort`・`LinePlace`・`ViewPort`・`PlantUmlStepInput`・`LibraryPort`・`LibraryHost`・`DiagramSendingPort` | SC-01, 5.16.7 |
 | `consentPorts.ts` | Use Case | 同意の use case のポートの型を持つ (型だけ) | `ImageConsentPort`・`ImagePlaceholderPort`・`ImageReloadMarkPort`・`DiagramConsentPort` | INV-02, INV-19 |
 | `savingPorts.ts` | Use Case | 保存の use case のポートと値の型を持つ (型だけ) | `EditMessages`・`OverwriteConfirmPort`・`SavePickerType`・`FileAccessPort`・`DiskBase`・`DiskTarget`・`SaveAccess`・`OwnFileAccess`・`PickedFileAccess`・`OfferedFile`・`FileContent`・`WriteRequest`・`FileToWrite`・`WrittenFile`・`WriteOutcome`・`DownloadOffer` | SC-24, 5.16.7 |
 | `backgroundWorkPorts.ts` | Use Case | 裏で動かす仕事のポートと、答えの型、色付けの仕事と答えの型を持つ (型だけ) | `ColorTask`・`ColorResult`・`WorkOutcome`・`BackgroundWorkPort` | INV-127, INV-128 |
@@ -4136,11 +4179,11 @@ stateDiagram-v2
 
 ガード: `areLibrariesSettled` は、4 つが全部 ready か failed (開発サーバーでは始めから真)。`isConsentStep` は、段の `mode` が `"consent"` (全体の描画と、KaTeX が動いた後の描画の列の描き直し)。
 
-処理: `keepLastInput` は INV-81 (4) の受け口の預かりで、受け口が行う。`takeEarlyInput` / `receiveEarlyInput` は、受け口のリスナーを外し、預かった入力をそのとき来たものとして UIController に渡す。`holdPlantUml` は、図の場所に「Loading diagram...」の枠 (`.plantuml-loading`。文は `CONFIG.messages.diagram.loading`) を出し、枠ごとに原文・テーマ・後の扱いを覚える。後の扱いは、全体の描画と、KaTeX が動いた後の描き直し (利用者の操作ではない) なら「確認」、部分の描画なら「[Render]」(INV-23)。ただし、KaTeX が動いた後の描き直しでも、描き直す前に「[Render]」を待っていた図 (待ちの枠か [Render] の枠。同じ原文とテーマ) は「[Render]」のまま (`keepRender`。描き直しの前に `heldForRender()` で読む)。確定などで足した図を、描き直しで確認だけで送らないため (INV-02、レビューの N1)。`runPlantUmlStep` の「確認」でも同じ。`runWaitingPlantUml` は、描画の列に 1 回だけ入れ、今のプレビューの、つながっている待ちの枠について PlantUML の段を行う: 「確認」の枠が 1 つ以上あれば確認 (CON-04) を 1 回出し、OK ならそれらを送り、Cancel なら "PlantUML diagram (not sent)" を出す (INV-03)。「[Render]」の枠は、送らずに INV-23 のプレースホルダにする。エンコーダーが failed なら、確認を出さず、どの枠もエンコードの失敗の表示にする (送れるものが無い)。読んでいる位置は動かさない (INV-81 (3))。枠を全部取り、確認を出し、送信を始めた後 (送信の終わりは待たない)、描画の側が `waitingPlantUmlAnswered` を送る。Clear・別の文書・コードビューで枠が外れていれば、何もせずに `waitingPlantUmlAnswered` を送る。`runPlantUmlStep` は今までの PlantUML の段 (全体の描画は 1 回の確認で送る。INV-02。部分の描画は INV-23 のプレースホルダ)。エンコーダーが failed なら、確認を出さず、エンコードの失敗の表示。answering と settled ではエンコーダーは ready か failed なので、エンコーダーを待つことは無い。answering の間 (`runWaitingPlantUml` がまだ動いていない) に来た「確認」の段は、`holdPlantUml` で待ちの組に入る (KaTeX が動いた後の描き直しは、4 つが決まる前に描画の列に入り、`runWaitingPlantUml` より先に動くことがある。全体の描画の PlantUML の段も、描画の途中で 4 つが決まれば answering の間に来る)。`runWaitingPlantUml` の 1 回の確認が、全部に答える (1 回の全体の描画に、確認は 1 回。G6・POLA)。settled には待ちの枠が無い。ただし、`runWaitingPlantUml` が動いた時に編集欄が開いていれば、その外した子 (5.14.6) の中の待ちの枠はプレビューに無く、扱われない。`turnHeldPlantUmlToRender` は、編集欄を閉じて子を戻した時 (`blockReleased`) に、その枠を確認を出さずに INV-23 のプレースホルダにする (エンコーダーが failed ならエンコードの失敗の表示。レビューの M2)。
+処理: `keepLastInput` は INV-81 (4) の受け口の預かりで、受け口が行う。`takeEarlyInput` / `receiveEarlyInput` は、受け口のリスナーを外し、預かった入力をそのとき来たものとして UIController に渡す。`holdPlantUml` は、図の場所に「Loading diagram...」の枠 (`.plantuml-loading`。文は `CONFIG.messages.diagram.loading`) を出し、枠ごとに原文・テーマ・後の扱いを覚える。後の扱いは、全体の描画と、KaTeX が動いた後の描き直し (利用者の操作ではない) なら「確認」、部分の描画なら「[Render]」(INV-23)。ただし、KaTeX が動いた後の描き直しでも、描き直す前に「[Render]」を待っていた図 (待ちの枠か [Render] の枠。同じ原文とテーマ) は「[Render]」のまま (`keepRender`。描き直しの前に `sourcesHeldForRender()` で読む)。確定などで足した図を、描き直しで確認だけで送らないため (INV-02、レビューの N1)。`runPlantUmlStep` の「確認」でも同じ。`runWaitingPlantUml` は、描画の列に 1 回だけ入れ、今のプレビューの、つながっている待ちの枠について PlantUML の段を行う: 「確認」の枠が 1 つ以上あれば確認 (CON-04) を 1 回出し、OK ならそれらを送り、Cancel なら "PlantUML diagram (not sent)" を出す (INV-03)。「[Render]」の枠は、送らずに INV-23 のプレースホルダにする。エンコーダーが failed なら、確認を出さず、どの枠もエンコードの失敗の表示にする (送れるものが無い)。読んでいる位置は動かさない (INV-81 (3))。枠を全部取り、確認を出し、送信を始めた後 (送信の終わりは待たない)、描画の側が `waitingPlantUmlAnswered` を送る。Clear・別の文書・コードビューで枠が外れていれば、何もせずに `waitingPlantUmlAnswered` を送る。`runPlantUmlStep` は今までの PlantUML の段 (全体の描画は 1 回の確認で送る。INV-02。部分の描画は INV-23 のプレースホルダ)。エンコーダーが failed なら、確認を出さず、エンコードの失敗の表示。answering と settled ではエンコーダーは ready か failed なので、エンコーダーを待つことは無い。answering の間 (`runWaitingPlantUml` がまだ動いていない) に来た「確認」の段は、`holdPlantUml` で待ちの組に入る (KaTeX が動いた後の描き直しは、4 つが決まる前に描画の列に入り、`runWaitingPlantUml` より先に動くことがある。全体の描画の PlantUML の段も、描画の途中で 4 つが決まれば answering の間に来る)。`runWaitingPlantUml` の 1 回の確認が、全部に答える (1 回の全体の描画に、確認は 1 回。G6・POLA)。settled には待ちの枠が無い。ただし、`runWaitingPlantUml` が動いた時に編集欄が開いていれば、その外した子 (5.14.6) の中の待ちの枠はプレビューに無く、扱われない。`turnHeldPlantUmlToRender` は、編集欄を閉じて子を戻した時 (`blockReleased`) に、その枠を確認を出さずに INV-23 のプレースホルダにする (エンコーダーが failed ならエンコードの失敗の表示。レビューの M2)。
 
 注: KaTeX は PlantUML のエンコーダーより先に届き (INV-81 (1))、4 つが決まった後にライブラリの状態は同じままである。そのため、本番の KaTeX が動いた後の描き直しは 4 つが決まる前に描画の列に入り、PlantUML の図は `holdPlantUml` の枠になる。列が混んでいて answering の間に動いても、answering の `holdPlantUml` で同じ組に入り、確認は 1 回。開発サーバー (始めから settled) では、最初の描画の段の中で KaTeX を渡して描き直し、その段の決まり (全体の描画は自分の 1 回の確認、部分の描画は [Render]) に従う。どちらでも、確認なしに図を送ることは無い (前の `"repeat"` の送り直しは無くなった。AQ7)。同意の後に確認なしでサーバーへ取りに行くのは、図の [Copy SVG] / [Copy PNG] だけ (INV-02、FS-09)。遅い回線の初回の訪問では、確認が出るのが遅れる (4 Mbps で最大およそ 3 秒。オーナーが受け入れた)。
 
-**実装:** 2 つの表は、`stateTable.ts` の補助 (`cell` / `choice`) で作るデータ `libraryStateMachine` と `pageStartupStateMachine` である。`libraryStateMachine` は `LibraryLoader.ts` が、`pageStartupStateMachine` は `pageStartupTransitions.ts` が持つ (`RunOneSave.ts` の `saveOperationStateMachine` と同じ形)。入口は `LibraryLoader.dispatch(name, event, input)` と `dispatchPage(event, input)`。2 つの表は、`LibraryLoader` の 1 本の列 (`EventTurn`) と、表ごとの `EventDispatcher` を使う。画面の列とは分ける (利用者の押下は、ライブラリの遷移の結果を同じ操作の中で待たない)。表の処理が起こす出来事 (`libraryRan`・`libraryRunFailed`・`librariesSettled`) は列に入り、入口は列を空にしてから戻る。列をマイクロタスクまで遅らせず、その場で空にするのは、描画の段が、入口の戻ったすぐ後に、描き直しの始まった画面を読むためである。描画の側の処理 (`LibraryHost`) の中から送った出来事は、動いている遷移が終わってから動く。`dispatch` と `dispatchPage` の答え (描き直したか) は、出来事とそこから生まれた出来事が全部終わってから決まる。出来事が例外を投げた時も、それまでに描いた分で答える (例外は入口が投げる)。状態は、1 つのライブラリにつき `_currentLibraryStateByName` の 1 つの値と、`_currentPageStartupState` の 1 つの値だけで持ち、ほかの Set・Map・真偽に分けない (R4 ステートマシン（状態の定義）。待ちの枠にもう答えたかは `answering` と `settled` で表す。前の `PlantUMLRenderer._waitingAnswered` は無くした。レビューの M1)。`peek` / `isArrived` / `isFailed` / `isSettled` は、この値から求める。受け口の `data` (データの塊の参照) と `provided` (ライブラリの値) はデータで、状態ではない。受け口の `arrived` は、LibraryLoader を作るときに 1 回だけ読む (`hasArrivedBefore`)。`get(name)` の Promise は待つ側のためのもので、ライブラリごとに 1 つを作り、`settleWaiters` で解く (状態ではない)。`get(name)` は `libraryRequested` を送ってから、その Promise を返す。描画の側 (`isShownWithout`・`handToRenderers`・`redrawShownWithout`・`showFailure`・`runWaitingPlantUml`・`holdPlantUml`・`runPlantUmlStep`・`turnHeldPlantUmlToRender`) は、`RedrawWithLibraries` が実装するポート (`LibraryHost`) を通して行い、main.ts が `coreStarted` より前に LibraryLoader とつなぐ。`waitingPlantUmlAnswered` (`runWaitingPlantUml` の中) と `blockReleased` (`releaseBlock`) は、`RedrawWithLibraries` と `RenderDocument` が `dispatchPage` で送る。`holdPlantUml` / `runPlantUmlStep` の入力の `keepRender` は、テーマ → 原文の集合の `Map` (`PlantUMLRenderer.heldForRender()` が作る)。
+**実装:** 2 つの表は、`stateTable.ts` の補助 (`cell` / `choice`) で作るデータ `libraryStateMachine` と `pageStartupStateMachine` である。`libraryStateMachine` は `LibraryLoader.ts` が、`pageStartupStateMachine` は `pageStartupTransitions.ts` が持つ (`RunOneSave.ts` の `saveOperationStateMachine` と同じ形)。入口は `LibraryLoader.dispatch(name, event, input)` と `dispatchPage(event, input)`。2 つの表は、`LibraryLoader` の 1 本の列 (`EventTurn`) と、表ごとの `EventDispatcher` を使う。画面の列とは分ける (利用者の押下は、ライブラリの遷移の結果を同じ操作の中で待たない)。表の処理が起こす出来事 (`libraryRan`・`libraryRunFailed`・`librariesSettled`) は列に入り、入口は列を空にしてから戻る。列をマイクロタスクまで遅らせず、その場で空にするのは、描画の段が、入口の戻ったすぐ後に、描き直しの始まった画面を読むためである。描画の側の処理 (`LibraryHost` と `DiagramSendingPort`) の中から送った出来事は、動いている遷移が終わってから動く。`dispatch` と `dispatchPage` の答え (描き直したか) は、出来事とそこから生まれた出来事が全部終わってから決まる。出来事が例外を投げた時も、それまでに描いた分で答える (例外は入口が投げる)。状態は、1 つのライブラリにつき `_currentLibraryStateByName` の 1 つの値と、`_currentPageStartupState` の 1 つの値だけで持ち、ほかの Set・Map・真偽に分けない (R4 ステートマシン（状態の定義）。待ちの枠にもう答えたかは `answering` と `settled` で表す。前の `PlantUMLRenderer._waitingAnswered` は無くした。レビューの M1)。`peek` / `isArrived` / `isFailed` / `isSettled` は、この値から求める。受け口の `data` (データの塊の参照) と `provided` (ライブラリの値) はデータで、状態ではない。受け口の `arrived` は、LibraryLoader を作るときに 1 回だけ読む (`hasArrivedBefore`)。`get(name)` の Promise は待つ側のためのもので、ライブラリごとに 1 つを作り、`settleWaiters` で解く (状態ではない)。`get(name)` は `libraryRequested` を送ってから、その Promise を返す。描画の側は、2 つのポートを通して行う: `isShownWithout`・`handToRenderers`・`redrawShownWithout`・`showFailure` は `RedrawWithLibraries` が実装する `LibraryHost`、`runWaitingPlantUml`・`holdPlantUml`・`runPlantUmlStep`・`turnHeldPlantUmlToRender` は `AskToSendDiagrams` が実装する `DiagramSendingPort`。main.ts が、2 つを `coreStarted` より前に LibraryLoader とつなぐ。`waitingPlantUmlAnswered` (`runWaitingPlantUml` の中) と `blockReleased` (`releaseBlock`) は、`AskToSendDiagrams` と `RenderDocument` が `dispatchPage` で送る。`holdPlantUml` / `runPlantUmlStep` の入力の `keepRender` は、テーマ → 原文の集合の `Map` (`AskToSendDiagrams.sourcesHeldForRender()` が渡す)。
 
 **試験 (G9):** 2 つの表の全交点 (ライブラリ 6 × 4 = 24、ページ 6 × 4 = 24。`—` とガードの枝を含む。ページの `earlyInputArrived` の行は受け口 (`installBoot`) で確かめる) を試験し、コードの表と仕様の表の一致を確かめる。はじめの状態の 3 つの枝 (`isProvided` / `hasArrivedBefore` / else) も試験する。11-b の既知の制限のとおり、図はこの表のすべての遷移を載せる。
 
@@ -4572,7 +4615,7 @@ sequenceDiagram
     participant MarkdownBody
     participant RenderDocument
     participant DrawDiagrams
-    participant RedrawWithLibraries
+    participant AskToSendDiagrams
     participant ChangeTheme
     participant ScrollMemento
     participant MarkdownRenderer
@@ -4603,17 +4646,18 @@ sequenceDiagram
     RenderDocument->>DrawDiagrams : requestMissingLibraries("full")
     DrawDiagrams->>LibraryLoader : dispatch(name, "libraryRequested") for a library the blocks lacked (11-g, INV-81)
     RenderDocument->>MermaidRenderer : render(theme)
-    RenderDocument->>DrawDiagrams : requestMissingLibraries("full"), then reachPlantUmlStep(theme, "consent")
+    RenderDocument->>DrawDiagrams : requestMissingLibraries("full")
     DrawDiagrams->>LibraryLoader : the same for the diagrams
-    DrawDiagrams->>LibraryLoader : dispatchPage("plantUmlStepReached") (11-g)
+    RenderDocument->>AskToSendDiagrams : takePlantUmlStep(theme, "consent")
+    AskToSendDiagrams->>LibraryLoader : dispatchPage("plantUmlStepReached") (11-g)
     alt page settled
-        LibraryLoader->>RedrawWithLibraries : runPlantUmlStep
-        RedrawWithLibraries->>PlantUMLRenderer : render(theme, undefined, "consent")
+        LibraryLoader->>AskToSendDiagrams : runPlantUmlStep
+        AskToSendDiagrams->>PlantUMLRenderer : render(theme, undefined, "consent")
         PlantUMLRenderer->>User : confirmDiagramSending (ConsentDialog, window.confirm)
         User-->>PlantUMLRenderer : OK or Cancel
     else page loading or answering
-        LibraryLoader->>RedrawWithLibraries : holdPlantUml
-        RedrawWithLibraries->>PlantUMLRenderer : hold: Loading diagram... boxes, no dialog, not awaited (AQ7). runWaitingPlantUml asks once later
+        LibraryLoader->>AskToSendDiagrams : holdPlantUml
+        AskToSendDiagrams->>PlantUMLRenderer : hold: Loading diagram... boxes, no dialog, not awaited (AQ7). runWaitingPlantUml asks once later
     end
     RenderDocument->>RenderDocument : view.waitForStable()
     RenderDocument->>ScrollMemento : stop holding
@@ -4754,7 +4798,7 @@ sequenceDiagram
     participant SwitchViewKind
     participant RenderDocument
     participant DrawDiagrams
-    participant RedrawWithLibraries
+    participant AskToSendDiagrams
     participant ChangeTheme
     participant ScrollMemento
     participant MarkdownRenderer
@@ -4788,10 +4832,10 @@ sequenceDiagram
     MermaidRenderer->>DOM : a waiting box for each diagram, with its height (INV-132)
     MermaidRenderer->>MermaidRenderer : MermaidDrawer.draw() for each diagram on screen (5.28)
     MermaidRenderer->>DOM : the cleaned diagrams together (the near ones follow through drawNearDiagrams)
-    RenderDocument->>DrawDiagrams : reachPlantUmlStep(theme, "consent")
-    DrawDiagrams->>LibraryLoader : dispatchPage("plantUmlStepReached") (11-g)
-    LibraryLoader->>RedrawWithLibraries : runPlantUmlStep
-    RedrawWithLibraries->>PlantUMLRenderer : render(theme, undefined, "consent") when the page is settled (loading or answering: holdPlantUml, 11-g)
+    RenderDocument->>AskToSendDiagrams : takePlantUmlStep(theme, "consent")
+    AskToSendDiagrams->>LibraryLoader : dispatchPage("plantUmlStepReached") (11-g)
+    LibraryLoader->>AskToSendDiagrams : runPlantUmlStep
+    AskToSendDiagrams->>PlantUMLRenderer : render(theme, undefined, "consent") when the page is settled (loading or answering: holdPlantUml, 11-g)
     alt PlantUML blocks exist
         PlantUMLRenderer->>User : confirmDiagramSending (ConsentDialog, window.confirm)
         alt User accepts
@@ -4878,6 +4922,7 @@ sequenceDiagram
     participant LibraryLoader
     participant DrawDiagrams
     participant RedrawWithLibraries
+    participant AskToSendDiagrams
     participant PlantUMLRenderer
 
     Browser->>Receiver : Run right after the markup (classic script). Page receiving
@@ -4886,7 +4931,7 @@ sequenceDiagram
     Receiver->>Receiver : keepLastInput (only the last one, in memory. A drop never leaves the page)
     Browser->>Core : Run the core (classic script)
     Core->>LibraryLoader : new LibraryLoader(boot). Each library notArrived (ready on the dev server)
-    Core->>LibraryLoader : Connect the LibraryHost (RedrawWithLibraries), then dispatchPage("coreStarted")
+    Core->>LibraryLoader : Connect the LibraryHost (RedrawWithLibraries) and the DiagramSendingPort (AskToSendDiagrams), then dispatchPage("coreStarted")
     LibraryLoader->>Core : takeEarlyInput, receiveEarlyInput (page loading, or settled when all are ready, as on the dev server)
     loop mermaid, hljs, katex, plantuml (the order they arrive)
         Browser->>Receiver : Data block, then arrive(name, data) (kept by reference)
@@ -4901,11 +4946,11 @@ sequenceDiagram
         LibraryLoader->>LibraryLoader : checkSettled
     end
     LibraryLoader->>LibraryLoader : All four are ready or failed. librariesSettled (page answering)
-    LibraryLoader->>RedrawWithLibraries : runWaitingPlantUml
-    RedrawWithLibraries->>PlantUMLRenderer : In the render queue, once. runWaiting: one dialog for the waiting boxes, then send
-    RedrawWithLibraries->>LibraryLoader : dispatchPage("waitingPlantUmlAnswered") (page settled)
-    Note over RedrawWithLibraries,PlantUMLRenderer : While the page is loading, a PlantUML step only shows Loading diagram... (holdPlantUml). No dialog, nothing is sent, and the render queue does not wait. While answering, a consent step is held too and joins the one dialog.
-    Note over RedrawWithLibraries,PlantUMLRenderer : A box an open editor kept aside becomes a Render box when the editor closes (blockReleased, turnHeldPlantUmlToRender).
+    LibraryLoader->>AskToSendDiagrams : runWaitingPlantUml
+    AskToSendDiagrams->>PlantUMLRenderer : In the render queue, once. runWaiting: one dialog for the waiting boxes, then send
+    AskToSendDiagrams->>LibraryLoader : dispatchPage("waitingPlantUmlAnswered") (page settled)
+    Note over AskToSendDiagrams,PlantUMLRenderer : While the page is loading, a PlantUML step only shows Loading diagram... (holdPlantUml). No dialog, nothing is sent, and the render queue does not wait. While answering, a consent step is held too and joins the one dialog.
+    Note over AskToSendDiagrams,PlantUMLRenderer : A box an open editor kept aside becomes a Render box when the editor closes (blockReleased, turnHeldPlantUmlToRender).
     Note over LibraryLoader,DrawDiagrams : A render step that lacked a library sends libraryRequested. arrived runs it at once and the step draws again in the same task. failed shows the failure at once. notArrived keeps the pre-arrival display.
 ```
 
@@ -4921,7 +4966,7 @@ sequenceDiagram
     participant RenderDocument
     participant KeepReadingPlace
     participant DrawDiagrams
-    participant RedrawWithLibraries
+    participant AskToSendDiagrams
     participant MarkdownBlockModel
     participant UIController
     participant ScrollMemento
@@ -4947,16 +4992,17 @@ sequenceDiagram
     KeepReadingPlace->>ScrollMemento : restoreAnchor(anchor)
     RenderDocument->>MermaidRenderer : render(theme, replaced elements)
     MermaidRenderer-->>RenderDocument : Diagrams rendered
-    RenderDocument->>DrawDiagrams : requestMissingLibraries("partial"), then reachPlantUmlStep(theme, "placeholder", replaced elements)
+    RenderDocument->>DrawDiagrams : requestMissingLibraries("partial")
     DrawDiagrams->>LibraryLoader : the same for the diagrams
-    DrawDiagrams->>LibraryLoader : dispatchPage("plantUmlStepReached", placeholder) (11-g)
+    RenderDocument->>AskToSendDiagrams : takePlantUmlStep(theme, "placeholder", replaced elements)
+    AskToSendDiagrams->>LibraryLoader : dispatchPage("plantUmlStepReached", placeholder) (11-g)
     alt page answering or settled
-        LibraryLoader->>RedrawWithLibraries : runPlantUmlStep
-        RedrawWithLibraries->>PlantUMLRenderer : render(theme, replaced elements, placeholder)
-        PlantUMLRenderer-->>RedrawWithLibraries : Pending placeholders shown (no request)
+        LibraryLoader->>AskToSendDiagrams : runPlantUmlStep
+        AskToSendDiagrams->>PlantUMLRenderer : render(theme, replaced elements, placeholder)
+        PlantUMLRenderer-->>AskToSendDiagrams : Pending placeholders shown (no request)
     else page loading
-        LibraryLoader->>RedrawWithLibraries : holdPlantUml
-        RedrawWithLibraries->>PlantUMLRenderer : hold: Loading diagram... boxes (they become Render boxes when the libraries are settled)
+        LibraryLoader->>AskToSendDiagrams : holdPlantUml
+        AskToSendDiagrams->>PlantUMLRenderer : hold: Loading diagram... boxes (they become Render boxes when the libraries are settled)
     end
     RenderDocument->>KeepReadingPlace : restoreRenderingAnchor() after DOM is stable
     KeepReadingPlace->>ScrollMemento : restoreAnchor(anchor)
@@ -9920,8 +9966,8 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | **KISS**     | SourceFileRenderer は、コードの本体の描画と、その色の時期の決めだけを持つ。SmoothScrollEngine は、速度と摩擦の計算と、フレームの予約だけを持つ。過度な抽象化なし。                                                                                                                                                                                                                             |
 | **YAGNI**    | 差分、プラグインシステム、マルチファイルタブは実装しない (検索と置換はオーナーの依頼で SC-26 として加えた。単語単位・選択範囲の中だけ・置換の確認は要望に無いので持たない)。指定の機能のみ実装する。                                                                                                                                                                                                                        |
 | **DRY**      | EXT_TO_HLJSは単一のルックアップテーブル。テーマ適用は `applyTheme()`。トーストは `showToast()`。`renderWithTheme()` はキーとボタンで共用。                                                                                                                                                                             |
-| **SoC**      | SourceFileRenderer: コード本体レンダリングのみ（UI chrome は ViewModeChrome が持つ）。SmoothScrollEngine: アニメーション物理のみ。UIController: 画面の出来事を、受け取る部品へ渡すことのみ (表示の種類・クリップボード・未保存の印・パレットのボタン・保存・ショートカットは、部品ごとのクラスが持つ)。HoldMarkdownDocument: 今の Markdown の文書 (セッション・保存先) だけで、UI に触れない。描く側の 9 つの部品: 1 つずつ別の仕事を持つ (3.2。DOM classList 操作なし)。CONFIG: 2 つ以上のファイルが使う値と、仕様が名で引く値を持つ (1 つのファイルだけの値は、そのファイルの頭に置く)。 |
-| **SRP**      | 各クラスは変更理由がちょうど1つ。SourceFileRendererはコード描画変更時のみ変更。UIController: 画面の出来事を各部品へ渡すことだけ。DocumentOpening: 文書を開く・読み直す・消す道ごとの手順だけ。DocumentChange: 今の文書を新しい文書に替えることだけ。TopEditor: 上部入力欄の文字を文書の本文とそろえることだけ。HelpPress: [?] の押し方を窓に分けることだけ。PromptCopy: プロンプトの文をクリップボードへ写すことだけ。KeyboardShortcuts: ページで押したキーを、操作に変えることだけ。DocumentSaving: 保存の押下から知らせまでの、画面側の手順を進めることだけ。PaletteCommands: パレットのボタンの有効・無効と実行を決めることだけ。UnsavedMark: 未保存の印とパレットのボタンの状態を、操作の終わりに今の文書に合わせることだけ。BlockClipboard: ブロックの原文とリンクを、クリップボードとやり取りすることだけ。ViewModeChrome: 画面の状態に合わせて、文書のまわりの飾りを切り替えることだけ。MarkdownBody: 今の本文と記録を持つことだけ。RenderQueue: 描画を順に動かすことだけ。KeepReadingPlace: 読んでいる所を保つことだけ。DrawDiagrams: 図を描くことだけ。RenderDocument: 今の本文を描くことだけ。EditMarkdownBody: 本文を変えることだけ。SwitchViewKind: 閲覧の種類を切り替えることだけ。RedrawWithLibraries: 届いたライブラリで描き直すことだけ。ChangeTheme: テーマを替えることだけ。 **(その場編集。2026-10-10 追記)** MarkdownBlockModel: 本文とブロックの対応だけ。BlockDiff: ブロック列の対応付けだけ。MarkdownTextOps: 文字列の書式操作だけ。MarkdownTable: 表の解析と整形だけ (幅は textWidth.ts)。InlineRuns: インラインの書式の並びと書き出しだけ。InvisibleCharOverlay: 編集欄の後ろの印の層だけ。DocumentSession: 保存に関わる値だけ。WriteDocumentFile: 文書のファイルへ書く手順だけ。SaveMarkdownDocument: Markdown の文書の保存を、押下から結果を文書へ入れる所まで進めることだけ (11-e)。HoldMarkdownDocument: 今の Markdown の文書を持つことだけ (5.14.11)。RunOneSave: 保存を同時に 1 つだけ進めることだけ (11-e)。LocalFileAccess: ローカルファイルへの入出力だけ。BlockEditController: ブロック編集の UI イベントだけ。EditPalette: パレットの表示とジェスチャだけ (機能の実行はコールバックで UIController へ)。BlockRangeSelection: 編集モードの選択を、ブロックの範囲 (枠と帯) として示すことだけ (範囲への操作は host を通して 11-c が行う。帯の位置の計算は純粋な `floatingPlacement.placementNearLine`。2026-10-25)。TableCellEditor: セルの編集の UI イベントと DOM だけ (INV-62〜65)。BlockGapInsert: すき間の当たり判定と点線の表示だけ (挿入は host を通して 11-c。INV-73)。ClipboardLink: クリップボードの文字がリンクにできる URL かの判定とリンクの文字列だけ (INV-69)。AskToLoadImages: 外の画像の同意を、いつ聞き、どの文書に効かせるかだけ (INV-19、INV-43)。DomImagePlaceholder: 外部画像の代替表示を置き、同意の後に画像へ戻すことだけ (INV-19)。DocumentIndex: 目次の表示と飛ぶことだけ (INV-77)。DocumentFind: 検索ボックスと置換の UI だけ (探す計算は純粋な `textSearch.ts`。INV-80)。MatchHighlight: 検索の一致に枠と色を付けて見せることだけ (INV-80 (4))。SpellPanel: スペルの窓の UI だけ (無視する語の組は main.ts の `spelling` が持つ。語の切り出しと判定は純粋な `spellWords.ts`・`spellCheck.ts`。INV-113)。LibraryLoader: 遅れて読むライブラリのデータを動かして配ることだけ (INV-81)。ModalController: モーダルの開閉・キー・フォーカスだけ (5.11)。HelpLanguageSwitch: ヘルプの言語の切り替えだけ (SC-16) |
+| **SoC**      | SourceFileRenderer: コード本体レンダリングのみ（UI chrome は ViewModeChrome が持つ）。SmoothScrollEngine: アニメーション物理のみ。UIController: 画面の出来事を、受け取る部品へ渡すことのみ (表示の種類・クリップボード・未保存の印・パレットのボタン・保存・ショートカットは、部品ごとのクラスが持つ)。HoldMarkdownDocument: 今の Markdown の文書 (セッション・保存先) だけで、UI に触れない。描く側の 10 の部品: 1 つずつ別の仕事を持つ (3.2。DOM classList 操作なし)。CONFIG: 2 つ以上のファイルが使う値と、仕様が名で引く値を持つ (1 つのファイルだけの値は、そのファイルの頭に置く)。 |
+| **SRP**      | 各クラスは変更理由がちょうど1つ。SourceFileRendererはコード描画変更時のみ変更。UIController: 画面の出来事を各部品へ渡すことだけ。DocumentOpening: 文書を開く・読み直す・消す道ごとの手順だけ。DocumentChange: 今の文書を新しい文書に替えることだけ。TopEditor: 上部入力欄の文字を文書の本文とそろえることだけ。HelpPress: [?] の押し方を窓に分けることだけ。PromptCopy: プロンプトの文をクリップボードへ写すことだけ。KeyboardShortcuts: ページで押したキーを、操作に変えることだけ。DocumentSaving: 保存の押下から知らせまでの、画面側の手順を進めることだけ。PaletteCommands: パレットのボタンの有効・無効と実行を決めることだけ。UnsavedMark: 未保存の印とパレットのボタンの状態を、操作の終わりに今の文書に合わせることだけ。BlockClipboard: ブロックの原文とリンクを、クリップボードとやり取りすることだけ。ViewModeChrome: 画面の状態に合わせて、文書のまわりの飾りを切り替えることだけ。MarkdownBody: 今の本文と記録を持つことだけ。RenderQueue: 描画を順に動かすことだけ。KeepReadingPlace: 読んでいる所を保つことだけ。DrawDiagrams: 図を描くことだけ。AskToSendDiagrams: PlantUML の図を、いつ聞き、いつ送るかだけ (INV-02、INV-23)。RenderDocument: 今の本文を描くことだけ。EditMarkdownBody: 本文を変えることだけ。SwitchViewKind: 閲覧の種類を切り替えることだけ。RedrawWithLibraries: 届いたライブラリで描き直すことだけ。ChangeTheme: テーマを替えることだけ。 **(その場編集。2026-10-10 追記)** MarkdownBlockModel: 本文とブロックの対応だけ。BlockDiff: ブロック列の対応付けだけ。MarkdownTextOps: 文字列の書式操作だけ。MarkdownTable: 表の解析と整形だけ (幅は textWidth.ts)。InlineRuns: インラインの書式の並びと書き出しだけ。InvisibleCharOverlay: 編集欄の後ろの印の層だけ。DocumentSession: 保存に関わる値だけ。WriteDocumentFile: 文書のファイルへ書く手順だけ。SaveMarkdownDocument: Markdown の文書の保存を、押下から結果を文書へ入れる所まで進めることだけ (11-e)。HoldMarkdownDocument: 今の Markdown の文書を持つことだけ (5.14.11)。RunOneSave: 保存を同時に 1 つだけ進めることだけ (11-e)。LocalFileAccess: ローカルファイルへの入出力だけ。BlockEditController: ブロック編集の UI イベントだけ。EditPalette: パレットの表示とジェスチャだけ (機能の実行はコールバックで UIController へ)。BlockRangeSelection: 編集モードの選択を、ブロックの範囲 (枠と帯) として示すことだけ (範囲への操作は host を通して 11-c が行う。帯の位置の計算は純粋な `floatingPlacement.placementNearLine`。2026-10-25)。TableCellEditor: セルの編集の UI イベントと DOM だけ (INV-62〜65)。BlockGapInsert: すき間の当たり判定と点線の表示だけ (挿入は host を通して 11-c。INV-73)。ClipboardLink: クリップボードの文字がリンクにできる URL かの判定とリンクの文字列だけ (INV-69)。AskToLoadImages: 外の画像の同意を、いつ聞き、どの文書に効かせるかだけ (INV-19、INV-43)。DomImagePlaceholder: 外部画像の代替表示を置き、同意の後に画像へ戻すことだけ (INV-19)。DocumentIndex: 目次の表示と飛ぶことだけ (INV-77)。DocumentFind: 検索ボックスと置換の UI だけ (探す計算は純粋な `textSearch.ts`。INV-80)。MatchHighlight: 検索の一致に枠と色を付けて見せることだけ (INV-80 (4))。SpellPanel: スペルの窓の UI だけ (無視する語の組は main.ts の `spelling` が持つ。語の切り出しと判定は純粋な `spellWords.ts`・`spellCheck.ts`。INV-113)。LibraryLoader: 遅れて読むライブラリのデータを動かして配ることだけ (INV-81)。ModalController: モーダルの開閉・キー・フォーカスだけ (5.11)。HelpLanguageSwitch: ヘルプの言語の切り替えだけ (SC-16) |
 | **OCP**      | EXT_TO_HLJSへの拡張子追加にロジック変更は不要。新レンダラーは UIController を変更せず、`DrawDiagrams` と `RedrawWithLibraries` に追加可能。                                                                                                                                                                                                 |
 | **LSP**      | MermaidRendererとPlantUMLRendererは、互換性のある `render(theme, root)` を持つ (共通の親クラスは、中身が無いので 2026-12-22 に消した)。                                                                                                                                                                                                    |
 | **ISP**      | 描き手ごとに 1 つのポートを置く。ポートは、描く側の部品が呼ぶメソッドだけを持つ。部品は、要るメソッドだけを `Pick` で受け取る。画面の部品だけが使うメソッド (例: `MarkdownRenderer.inlineHtml`) は、ポートに無い。 |
@@ -10142,10 +10188,12 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 | `MarkdownDrawingPort` | `renderingPorts.ts` | `MarkdownRenderer` |
 | `MermaidDrawingPort` | `renderingPorts.ts` | `MermaidRenderer` |
 | `PlantUmlDrawingPort` | `renderingPorts.ts` | `PlantUMLRenderer` |
+| `LibraryTakerPort` | `renderingPorts.ts` | `PlantUMLRenderer` |
 | `CodeDrawingPort` | `renderingPorts.ts` | `SourceFileRenderer` |
 | `ScrollPort` | `renderingPorts.ts` | `ScrollMemento` |
 | `LibraryPort` | `renderingPorts.ts` | `LibraryLoader` |
 | `LibraryHost` | `renderingPorts.ts` | `RedrawWithLibraries` |
+| `DiagramSendingPort` | `renderingPorts.ts` | `AskToSendDiagrams` |
 | `ViewPort` | `renderingPorts.ts` | main.ts の `view` (`utils.ts` と `BlockCaretMap` の関数) |
 | `ImageConsentPort` | `consentPorts.ts` | `ConsentDialog` |
 | `ImagePlaceholderPort` | `consentPorts.ts` | `DomImagePlaceholder` |
@@ -11805,6 +11853,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | `guardAppParts` | `keepLabelPressesInside` | 2026-12-27 | `documentConfine.ts` の関数。`id` の一覧を持たなくなり、ラベルの押下を止める事だけを行う (指摘の台帳の RVF-237) |
 | `ExternalImageGate.neutralize`・`_holdAttribute` | `removeFetchingAttributes`・`holdAttribute` | 2026-12-27 | `ExternalImageGate` のメソッドを、状態を持たないので、`attributeRemoval.ts` の関数にした (指摘の台帳の RVF-237) |
 | `ExternalImageGate` の `requestConsent`・`revoke`・`noteDocumentShown`・`_isGranted` | `AskToLoadImages` の `ask`・`endConsent`・`noteDocumentShown`・`isAllowed` | 2026-12-27 | 同意の決まりを Use Case へ移した。`MarkdownRenderer.resetExternalImageConsent` (素通し) は無くなり、呼ぶ側が `endConsent` を呼ぶ (指摘の台帳の RVF-237) |
+| `DrawDiagrams` の `isShownReplaced`・`noteShown`・`reachPlantUmlStep` と、`RedrawWithLibraries` の `holdPlantUml`・`runPlantUmlStep`・`runWaitingPlantUml`・`turnHeldPlantUmlToRender` | `AskToSendDiagrams` の `_isShownReplaced`・`noteShown`・`takePlantUmlStep` と、同じ名の 4 つ | 2026-12-27 | PlantUML を送る決まりを Use Case の 1 か所へ移した。ポート `LibraryHost` の 8 つは、4 つずつ `LibraryHost` と `DiagramSendingPort` に分けた (指摘の台帳の RVF-237) |
 | `ExternalImageGate` | `DomImagePlaceholder` | 2026-12-27 | 同意の決まりを移した後に残る仕事を言う名にした。メソッドの `apply` は `applyImageConsentIn`、`placeholderOf` は `createPlaceholder` にした。`MarkdownRenderer.applyImageGate` も `applyImageConsentIn` にし、素通しの `setImageReloadMark` は無くした (指摘の台帳の RVF-237) |
 | `PlantUMLRenderer.askConsent` | `ConsentDialog.confirmDiagramSending` | 2026-12-27 | 問いを `ConsentDialog` へ移した。`ExternalImageGate` の中の問いも、`confirmImageLoading` として同じ所へ移した (指摘の台帳の RVF-237) |
 | `silent` | `silentTrace` | 2026-12-26 | `SaveTrace` のメソッドを関数にした (指摘の台帳の RVF-87) |

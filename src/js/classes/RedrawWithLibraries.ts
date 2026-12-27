@@ -1,11 +1,12 @@
 import type ApplicationState from "./ApplicationState.ts";
+import type AskToSendDiagrams from "./AskToSendDiagrams.ts";
 import type DrawDiagrams from "./DrawDiagrams.ts";
 import type KeepReadingPlace from "./KeepReadingPlace.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type RenderDocument from "./RenderDocument.ts";
 import type RenderQueue from "./RenderQueue.ts";
 import type SwitchViewKind from "./SwitchViewKind.ts";
-import type { CodeDrawingPort, LibraryHost, LibraryPort, MarkdownDrawingPort, MermaidDrawingPort, OpaqueLibrary, PlantUmlDrawingPort, PlantUmlStepInput } from "../renderingPorts.ts";
+import type { CodeDrawingPort, LibraryHost, LibraryTakerPort, MarkdownDrawingPort, MermaidDrawingPort, OpaqueLibrary } from "../renderingPorts.ts";
 
 /** Summary: The step shall be "full" or "partial" inside a render, which puts the view back by itself, and "loaded" from the render queue. */
 type RedrawStep = "full" | "partial" | "loaded";
@@ -24,29 +25,28 @@ type LibraryUse = {
 type LibraryPorts = {
   markdownRenderer: MarkdownDrawingPort;
   mermaidRenderer: MermaidDrawingPort;
-  plantumlRenderer: PlantUmlDrawingPort;
+  plantumlRenderer: LibraryTakerPort;
   sourceFileRenderer: CodeDrawingPort;
-  libraries: Pick<LibraryPort, "dispatchPage"> | null;
 };
 
 /** Summary: The type shall hold the parts of the drawing side that a later drawing uses. */
-type LibraryParts = { queue: RenderQueue; place: KeepReadingPlace; diagrams: DrawDiagrams; rendering: RenderDocument; viewKind: SwitchViewKind };
+type LibraryParts = { queue: RenderQueue; place: KeepReadingPlace; diagrams: DrawDiagrams; sending: AskToSendDiagrams; rendering: RenderDocument; viewKind: SwitchViewKind };
 
 /**
  * Spec: 11-g, INV-23, INV-81.
  * Summary: The class shall draw again what the screen shows without a library, when that library comes or fails.
- * Why: LibraryLoader holds the states of the libraries and of the startup, and this class is the drawing side that it calls (LibraryHost).
+ * Why: LibraryLoader holds the states of the libraries, and this class is the drawing side that it calls (LibraryHost).
  */
 export default class RedrawWithLibraries implements LibraryHost {
   declare state: ApplicationState;
   declare markdownRenderer: MarkdownDrawingPort;
   declare mermaidRenderer: MermaidDrawingPort;
-  declare plantumlRenderer: PlantUmlDrawingPort;
+  declare plantumlRenderer: LibraryTakerPort;
   declare sourceFileRenderer: CodeDrawingPort;
-  declare libraries: Pick<LibraryPort, "dispatchPage"> | null;
   declare _queue: RenderQueue;
   declare _place: KeepReadingPlace;
   declare _diagrams: DrawDiagrams;
+  declare _sending: AskToSendDiagrams;
   declare _rendering: RenderDocument;
   declare _viewKind: SwitchViewKind;
   declare _libraryUses: Map<string, LibraryUse>;
@@ -58,10 +58,10 @@ export default class RedrawWithLibraries implements LibraryHost {
     this.mermaidRenderer = ports.mermaidRenderer;
     this.plantumlRenderer = ports.plantumlRenderer;
     this.sourceFileRenderer = ports.sourceFileRenderer;
-    this.libraries = ports.libraries;
     this._queue = parts.queue;
     this._place = parts.place;
     this._diagrams = parts.diagrams;
+    this._sending = parts.sending;
     this._rendering = parts.rendering;
     this._viewKind = parts.viewKind;
     this._libraryUses = new Map(Object.entries(this._createLibraryUses()));
@@ -111,60 +111,7 @@ export default class RedrawWithLibraries implements LibraryHost {
     this._libraryUses.get(name)?.showFailure?.();
   }
 
-  /**
-   * Spec: 11-g.
-   * Summary: As holdPlantUml, the method shall make the PlantUML step only show "Loading diagram..." (no dialog, nothing sent, not awaited) before the held boxes are dealt with (loading, and a "consent" step in answering).
-   * @purity non-pure
-   */
-  holdPlantUml({ theme, root, mode, keepRender = null }: PlantUmlStepInput) {
-    this.plantumlRenderer.hold(theme, root, mode, keepRender);
-  }
-
-  /**
-   * Spec: 11-g.
-   * @purity non-pure
-   */
-  runPlantUmlStep({ theme, root, mode, keepRender = null }: PlantUmlStepInput): Promise<void> {
-    return this.plantumlRenderer.render(theme, root, mode, keepRender);
-  }
-
-  /**
-   * Spec: 11-g.
-   * Summary: As runWaitingPlantUml, the method shall deal with the held PlantUML boxes once in the render queue when the libraries are settled (answering), and the place being read stays.
-   * @purity non-pure
-   */
-  runWaitingPlantUml() {
-    this._queue.enqueue("waiting PlantUML", () => this._runWaitingPlantUml());
-  }
-
-  /**
-   * Spec: 11-g, INV-23.
-   * Summary: As turnHeldPlantUmlToRender, the method shall turn a held box that an editor kept aside into a [Render] box when the page is settled and the editor gave its block back.
-   * @purity non-pure
-   */
-  turnHeldPlantUmlToRender() {
-    this.plantumlRenderer.turnHeldToRender();
-  }
-
   // Section: non-pure: internals
-
-  /**
-   * Spec: 11-g.
-   * Summary: The method shall let runWaiting take every held box and ask before its first await, and then the page leaves answering (waitingPlantUmlAnswered).
-   * Why: When Clear, another document or the code view took the boxes away, nothing else is done because runWaiting finds none.
-   * Summary: While the document before is still on screen, the method shall ask nothing, and turn its boxes into [Render] boxes (INV-02 (6)).
-   * @purity non-pure
-   */
-  async _runWaitingPlantUml() {
-    /** @purity non-pure */
-    await this._place.keepPlaceWhile(() => {
-      let answering = Promise.resolve(false);
-      if (this._diagrams.isShownReplaced()) this.plantumlRenderer.turnHeldToRender();
-      else answering = this.plantumlRenderer.runWaiting();
-      this.libraries?.dispatchPage("waitingPlantUmlAnswered");
-      return answering;
-    });
-  }
 
   /**
    * Summary: The step shall be "full" or "partial" inside a render (which puts the view back by itself), and "loaded" from the render queue.
@@ -237,21 +184,21 @@ export default class RedrawWithLibraries implements LibraryHost {
   /**
    * Spec: INV-23, INV-02.
    * Summary: The method shall draw again the blocks that show a formula as TeX (KaTeX has run) and their diagrams unless the full render draws them next.
-   * Why: PlantUML is never sent again without a dialog (owner ruling AQ7): from the render queue (no one acted) its step asks as a full render does (held while loading or answering, so the one dialog of runWaiting answers them all), and in a partial render it is [Render].
+   * Why: PlantUML is never sent again without a dialog (owner ruling AQ7): from the render queue (no one acted) its step asks as a full render does (held while loading or answering, so the one dialog of runWaitingPlantUml answers them all), and in a partial render it is [Render].
    * Why: The redraw must not turn a diagram that waited for [Render] (a commit put it there) into one that the dialog sends, so it still waits for [Render] (review N1).
    * @returns true when blocks were replaced
    * @purity non-pure
    */
   async _redrawMath(step: RedrawStep, goBack: () => void = () => {}): Promise<boolean> {
     const model = this._rendering.getRenderedModel() as MarkdownBlockModel;
-    const keepRender = step === "loaded" ? this.plantumlRenderer.heldForRender() : null;
+    const keepRender = step === "loaded" ? this._sending.sourcesHeldForRender() : null;
     const replaced = this.markdownRenderer.replaceBlocks(model, model, this._rendering.getHeldBlockId());
     if (replaced.length === 0) return false;
     if (step === "full") return true;
     const theme = this.state.currentThemeState;
     await this.mermaidRenderer.render(theme, replaced, [], goBack);
     await this._diagrams.requestMissingLibraries("partial");
-    await this._diagrams.reachPlantUmlStep(theme, step === "loaded" ? "consent" : "placeholder", replaced, keepRender);
+    await this._sending.takePlantUmlStep(theme, step === "loaded" ? "consent" : "placeholder", replaced, keepRender);
     return true;
   }
 }

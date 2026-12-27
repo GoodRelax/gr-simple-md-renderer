@@ -162,7 +162,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
       new EventTurn(),
     );
     expect(await linesOf(() => drawing.viewKind.startEmptyDocument())).toEqual(["failed", "again failed"].map((end) => [`Drawing the document of render generation 1 ${end}:`, "RangeError"]));
-    expect(await linesOf(() => { drawing.redrawing.runWaitingPlantUml(); return drawing.queue.rendered(); })).toEqual([['Render step "waiting PlantUML" of render generation 1 failed:', "RangeError"]]);
+    expect(await linesOf(() => { drawing.sending.runWaitingPlantUml(); return drawing.queue.rendered(); })).toEqual([['Render step "waiting PlantUML" of render generation 1 failed:', "RangeError"]]);
     vi.useFakeTimers();
     expect(await linesOf(() => { drawing.diagrams.drawNearDiagrams(); return vi.runAllTimersAsync(); })).toEqual([["Drawing the diagrams near the view of render generation 1 failed:", "RangeError"]]);
     vi.spyOn(drawing.redrawing.mermaidRenderer, "drawNearest").mockImplementation(async () => {

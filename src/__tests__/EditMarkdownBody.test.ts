@@ -931,7 +931,7 @@ describe("AT-ORC-39 the waiting PlantUML boxes drawn late keep the view at the u
     t.scrollManager.restoreReadingAnchor = vi.fn();
     t.scrollManager.watchUserMoves = vi.fn(() => ({ place: () => moved, stop }));
     Object.assign(t.plantumlRenderer, { runWaiting: vi.fn(async () => true) });
-    t.drawing.redrawing.runWaitingPlantUml();
+    t.drawing.sending.runWaitingPlantUml();
     await flush();
     expect(t.scrollManager.restoreReadingAnchor.mock.calls).toEqual([[expected]]);
     expect(stop).toHaveBeenCalledTimes(1);

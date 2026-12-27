@@ -394,7 +394,7 @@ describe("AT-ORC-52 the PlantUML boxes that wait (11-g, INV-23)", () => {
     s.mermaid.render.mockImplementationOnce(() => drawing.promise);
     s.plantuml.runWaiting.mockImplementationOnce(() => answer.promise);
     void s.drawing.editing.commitBlock(s.idOf("A"), "A2");
-    s.drawing.redrawing.runWaitingPlantUml();
+    s.drawing.sending.runWaitingPlantUml();
     await vi.waitFor(() => expect(s.mermaid.render).toHaveBeenCalledTimes(1));
     expect(s.plantuml.runWaiting).not.toHaveBeenCalled();
     drawing.resolve();
@@ -407,7 +407,7 @@ describe("AT-ORC-52 the PlantUML boxes that wait (11-g, INV-23)", () => {
     const s = await loaded();
     s.drawing.rendering.holdBlock(s.idOf("A"));
     s.drawing.rendering.releaseBlock();
-    s.drawing.redrawing.turnHeldPlantUmlToRender();
+    s.drawing.sending.turnHeldPlantUmlToRender();
     expect(only(s.log, "blockReleased", "plantuml.turnHeldToRender")).toEqual(["blockReleased", "plantuml.turnHeldToRender"]);
   });
 

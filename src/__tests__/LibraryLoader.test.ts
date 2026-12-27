@@ -13,7 +13,7 @@ import { LIBRARY_NAMES, DATA_ID_PREFIX } from "../js/libraryNames.ts";
 import { LAZY_LIBRARIES, DATA_ID_PREFIX as BUILD_DATA_ID_PREFIX, arrivalNote } from "../../tools/fastStartup.mjs";
 import type { Library } from "../js/libraryNames.ts";
 import type { EarlyInput } from "../js/classes/LibraryLoader.ts";
-import type { LibraryHost } from "../js/renderingPorts.ts";
+import type { DiagramSendingPort, LibraryHost } from "../js/renderingPorts.ts";
 
 /** Summary: The type shall be the window of the test's page, with the globals that the libraries' data blocks set. */
 type TestWindow = Window & typeof globalThis & { marks: string[]; runs?: number; tried?: number; hijacked?: unknown };
@@ -149,7 +149,7 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
   it("AT-FAST-07 should run each library in its own idle time, in order, after it arrives (owner ruling 2026-10-25, 11-g requestIdleTurn)", async () => {
     const { window, loader, addData, runIdle, idleTasks } = await page();
     const loaded: [name: string, runs: number][] = [];
-    loader.connect({ isShownWithout: () => false, handToRenderers: (name: string, lib: unknown) => loaded.push([name, (lib as { runs: number }).runs]), redrawShownWithout() {}, showFailure() {}, runWaitingPlantUml() {} } as unknown as LibraryHost);
+    loader.connect({ isShownWithout: () => false, handToRenderers: (name: string, lib: unknown) => loaded.push([name, (lib as { runs: number }).runs]), redrawShownWithout() {}, showFailure() {} } as unknown as LibraryHost, { runWaitingPlantUml() {} } as unknown as DiagramSendingPort);
     loader.dispatchPage("coreStarted", {});
     addData("mermaid");
     expect(idleTasks).toHaveLength(1);
@@ -177,7 +177,7 @@ describe("LibraryLoader (INV-81 (2), spec 5.17.2)", () => {
     const { loader, addData, runIdle } = await page();
     vi.spyOn(console, "error").mockImplementation(() => {});
     const loaded: string[] = [];
-    loader.connect({ isShownWithout: () => false, handToRenderers: (name: string) => loaded.push(name), redrawShownWithout() {}, showFailure() {}, runWaitingPlantUml() {} } as unknown as LibraryHost);
+    loader.connect({ isShownWithout: () => false, handToRenderers: (name: string) => loaded.push(name), redrawShownWithout() {}, showFailure() {} } as unknown as LibraryHost, { runWaitingPlantUml() {} } as unknown as DiagramSendingPort);
     addData("mermaid", "/* nothing */");
     addData("hljs");
     addData("katex");

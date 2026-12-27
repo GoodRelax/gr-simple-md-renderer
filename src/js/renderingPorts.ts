@@ -85,6 +85,14 @@ export interface PlantUmlDrawingPort {
   heldForRender(): KeptForRender;
   runWaiting(): Promise<boolean>;
   turnHeldToRender(): void;
+}
+
+/**
+ * Spec: 11-g.
+ * Summary: PlantUMLRenderer shall implement the port.
+ */
+export interface LibraryTakerPort {
+  /** Summary: The method shall take a library that has run, and leave alone one that the renderer does not use. */
   useLibrary(name: string, library: OpaqueLibrary | null): void;
 }
 
@@ -183,6 +191,13 @@ export interface LibraryHost {
   handToRenderers: (name: string, library: OpaqueLibrary | null) => void;
   redrawShownWithout: (name: string, step: "full" | "partial" | null) => Promise<boolean> | null;
   showFailure: (name: string) => void;
+}
+
+/**
+ * Spec: 11-g.
+ * Summary: The port shall be what the loader calls for the PlantUML step (AskToSendDiagrams implements it).
+ */
+export interface DiagramSendingPort {
   holdPlantUml: (input: PlantUmlStepInput) => void;
   runPlantUmlStep: (input: PlantUmlStepInput) => Promise<unknown>;
   runWaitingPlantUml: () => void;

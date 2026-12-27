@@ -73,7 +73,7 @@ export function stack(libs = {}) {
   const scrollManager = new ScrollMemento(preview);
   const state = new ApplicationState();
   const drawing = connectedDrawing(state, markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, viewPortOf(preview), sourceFileRenderer, new EventTurn(), libraries);
-  libraries.connect(drawing.redrawing);
+  libraries.connect(drawing.redrawing, drawing.sending);
   libraries.dispatchPage("coreStarted", {});
   return { preview, libraries, drawing, markdownRenderer, mermaidRenderer, plantumlRenderer, sourceFileRenderer, mermaidLib, scrollManager };
 }

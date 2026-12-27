@@ -432,6 +432,6 @@ if (diagramControllers.pan) {
 // Why: The libraries run one by one when the page is idle (owner ruling 2026-10-25).
 // Why: PlantUML asks and sends only after the four libraries are ready or failed (AQ7), so one
 // dialog answers all the boxes held until then.
-libraries.connect(drawing.redrawing);
+libraries.connect(drawing.redrawing, drawing.sending);
 libraries.dispatchPage("coreStarted", { receiveEarlyInput: turn.entry((early) => ui.receiveEarlyInput(early)) });
 performance.mark("grsmd-core-ready");

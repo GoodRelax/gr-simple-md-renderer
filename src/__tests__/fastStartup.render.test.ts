@@ -847,7 +847,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     const plantumlRenderer = plantUmlRendererOf(preview, libraries.peek("plantuml") as unknown as PlantUmlEncoderPort);
     const sent = sentCodes(plantumlRenderer);
     const drawing = connectedDrawing(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>), new EventTurn(), libraries);
-    libraries.connect(drawing.redrawing);
+    libraries.connect(drawing.redrawing, drawing.sending);
     libraries.dispatchPage("coreStarted", {});
     expect(libraries.isSettled()).toBe(true);
     drawing.rendering.state.setMarkdownText(`- $x$\n\n  \`\`\`plantuml\n  @startuml\n  A -> B\n  @enduml\n  \`\`\`\n\n${PUML("C")}`);

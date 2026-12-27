@@ -1090,6 +1090,8 @@ function droppedPromises(files: Record<string, string>): string[] {
 
 // Why: Each was read: the call throws at once when the document does not change (no async function), or it changes no document, and what is left in the promise is a drawing, a picture, a hint, a color or the print window (PdfOutput.ts print is window.print(), which gives no promise).
 const EXPECTED_DROPPED: string[] = [
+  "AskToSendDiagrams.ts dispatchPage",
+  "AskToSendDiagrams.ts enqueue",
   "BlockEditController.ts commitBlock",
   "BlockEditController.ts deleteBlocks",
   "BlockEditController.ts redoLastCommit",
@@ -1126,8 +1128,6 @@ const EXPECTED_DROPPED: string[] = [
   "PaletteCommands.ts save",
   "PaletteCommands.ts saveAs",
   "PdfOutput.ts print",
-  "RedrawWithLibraries.ts dispatchPage",
-  "RedrawWithLibraries.ts enqueue",
   "RedrawWithLibraries.ts enqueue",
   "RenderDocument.ts dispatchPage",
   "RenderDocument.ts enqueue",

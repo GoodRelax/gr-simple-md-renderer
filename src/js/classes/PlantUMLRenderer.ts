@@ -3,7 +3,7 @@ import { placeIn, replaceCodeBlock, queryAllIn } from "../utils.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type { DiagramConsentPort } from "../consentPorts.ts";
 import type { PlantUmlEncoderPort } from "../libraryPorts.ts";
-import type { PlantUmlDrawingPort } from "../renderingPorts.ts";
+import type { LibraryTakerPort, PlantUmlDrawingPort } from "../renderingPorts.ts";
 
 type PendingEntry = { code: string; theme: string };
 type WaitingEntry = { code: string; theme: string; later: "consent" | "render" };
@@ -12,7 +12,7 @@ const PLANTUML_SELECTOR = "code.language-plantuml, code.language-puml";
 // Why: An image that failed leaves its error inside its wrapper, and the two are one diagram.
 const DIAGRAMS_SELECTOR = `${PLANTUML_SELECTOR}, .plantuml-loading, .plantuml-pending, .plantuml-wrapper, :not(.plantuml-wrapper) > .plantuml-error`;
 
-export default class PlantUMLRenderer implements PlantUmlDrawingPort {
+export default class PlantUMLRenderer implements PlantUmlDrawingPort, LibraryTakerPort {
   declare preview: HTMLElement;
   declare encoder: PlantUmlEncoderPort | null;
   declare _question: DiagramConsentPort;

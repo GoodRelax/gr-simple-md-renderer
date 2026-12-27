@@ -7,7 +7,7 @@ import { LIBRARY_NAMES } from "../js/libraryNames.ts";
 import { fakeBoot } from "./helpers/fakeBoot.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
 import type { Library } from "../js/libraryNames.ts";
-import type { LibraryHost } from "../js/renderingPorts.ts";
+import type { DiagramSendingPort, LibraryHost } from "../js/renderingPorts.ts";
 import type { EarlyInput } from "../js/classes/LibraryLoader.ts";
 import type { MockInstance } from "vitest";
 import { LIBRARY_STATES } from "../js/libraryStates.ts";
@@ -108,7 +108,7 @@ function loaderIn(state: string, { shown = false, othersFinal = true, page = "lo
     runWaitingPlantUml: vi.fn(),
     turnHeldPlantUmlToRender: vi.fn(),
   };
-  loader.connect(host);
+  loader.connect(host, host);
   for (const name of LIBRARY_NAMES) {
     if (name !== LIB) loader._currentLibraryStateByName.set(name, (libsFinal ?? othersFinal) ? "ready" : "notArrived");
   }
@@ -361,7 +361,7 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
       window.document.body.dispatchEvent(event);
     };
     const loader = new LibraryLoader(boot, document.implementation.createHTMLDocument(""), { idle: () => {} });
-    loader.connect({ runWaitingPlantUml: vi.fn() } as unknown as LibraryHost);
+    loader.connect({} as LibraryHost, { runWaitingPlantUml: vi.fn() } as unknown as DiagramSendingPort);
     if (state !== "receiving") {
       loader.dispatchPage("coreStarted", {});
       loader._currentPageStartupState = state;
@@ -396,7 +396,7 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     const idle: (() => void)[] = [];
     const loader = new LibraryLoader(boot, doc, { idle: (task) => idle.push(task) });
     const host = { isShownWithout: () => false, handToRenderers: vi.fn(), redrawShownWithout: vi.fn(), showFailure: vi.fn(), holdPlantUml: vi.fn(), runPlantUmlStep: vi.fn(), runWaitingPlantUml: vi.fn(), turnHeldPlantUmlToRender: vi.fn() };
-    loader.connect(host);
+    loader.connect(host, host);
     loader.dispatchPage("coreStarted", {});
     expect(loader.currentPageStartupState).toBe("loading");
     const { arriveData } = await import("./helpers/fakeBoot.ts");
@@ -424,11 +424,11 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
     const doc = document.implementation.createHTMLDocument("");
     const provided = Object.fromEntries(LIBRARY_NAMES.map((n) => [n, { n }]));
     const loader = new LibraryLoader(fakeBoot({ provided }), doc, { idle: () => {} });
-    const host = { runWaitingPlantUml: vi.fn() };
-    loader.connect(host as unknown as LibraryHost);
+    const sending = { runWaitingPlantUml: vi.fn() };
+    loader.connect({} as LibraryHost, sending as unknown as DiagramSendingPort);
     loader.dispatchPage("coreStarted", {});
     expect(loader.isSettled()).toBe(true);
-    expect(host.runWaitingPlantUml).not.toHaveBeenCalled();
+    expect(sending.runWaitingPlantUml).not.toHaveBeenCalled();
   });
 
   it("AT-LSM-11 (INV-81) should fail (logged) a library that never arrived on DOMContentLoaded's parsingEnded, reject its get() and settle the page", async () => {
@@ -463,7 +463,7 @@ describe("AT-LSM page startup state machine (spec 11-g (2), INV-81 (3) (4), INV-
         log.push(`${name} redrawn`);
         return name === "hljs";
       },
-    } as unknown as LibraryHost);
+    } as unknown as LibraryHost, {} as DiagramSendingPort);
     for (const name of ["katex", "hljs"]) arriveData(boot, name, { name });
     return { loader, log, answers };
   }

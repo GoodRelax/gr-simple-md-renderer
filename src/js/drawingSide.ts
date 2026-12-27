@@ -2,6 +2,7 @@
 // Summary: The module shall make the parts of the drawing side, the use cases that hold the Markdown text, change it and draw it, and connect them.
 // Why: main.ts and the tests make the same parts in the same way, so a part that is not connected fails in both.
 import { CONFIG } from "./config.ts";
+import AskToSendDiagrams from "./classes/AskToSendDiagrams.ts";
 import ChangeTheme from "./classes/ChangeTheme.ts";
 import DrawDiagrams from "./classes/DrawDiagrams.ts";
 import EditMarkdownBody from "./classes/EditMarkdownBody.ts";
@@ -17,7 +18,7 @@ import type { TextChangeListener } from "./classes/EditMarkdownBody.ts";
 import type EventTurn from "./classes/EventTurn.ts";
 import type { DrawingListener } from "./classes/RenderDocument.ts";
 import type { ImageReloadMarkPort } from "./consentPorts.ts";
-import type { CodeDrawingPort, LibraryPort, MarkdownDrawingPort, MermaidDrawingPort, PlantUmlDrawingPort, ScrollPort, ViewPort } from "./renderingPorts.ts";
+import type { CodeDrawingPort, LibraryPort, LibraryTakerPort, MarkdownDrawingPort, MermaidDrawingPort, PlantUmlDrawingPort, ScrollPort, ViewPort } from "./renderingPorts.ts";
 
 /** Summary: The type shall hold the parts of the drawing side, and the two ports that a caller uses without a part between. */
 export type DrawingSide = {
@@ -26,6 +27,7 @@ export type DrawingSide = {
   queue: RenderQueue;
   place: KeepReadingPlace;
   diagrams: DrawDiagrams;
+  sending: AskToSendDiagrams;
   rendering: RenderDocument;
   editing: EditMarkdownBody;
   viewKind: SwitchViewKind;
@@ -48,7 +50,7 @@ export function createDrawingSide(
   state: ApplicationState,
   markdownRenderer: MarkdownDrawingPort,
   mermaidRenderer: MermaidDrawingPort,
-  plantumlRenderer: PlantUmlDrawingPort,
+  plantumlRenderer: PlantUmlDrawingPort & LibraryTakerPort,
   scrollManager: ScrollPort,
   view: ViewPort,
   sourceFileRenderer: CodeDrawingPort,
@@ -60,13 +62,14 @@ export function createDrawingSide(
   const body = new MarkdownBody((src) => markdownRenderer.lex(src), CONFIG.edit.undoMaxSteps);
   const queue = new RenderQueue(body);
   const place = new KeepReadingPlace(scrollManager, markdownRenderer, view, body);
-  const diagrams = new DrawDiagrams(state, markdownRenderer, mermaidRenderer, plantumlRenderer, libraries, body);
+  const diagrams = new DrawDiagrams(state, markdownRenderer, mermaidRenderer, libraries, body);
+  const sending = new AskToSendDiagrams(plantumlRenderer, libraries, { body, queue, place });
   const ports = { markdownRenderer, mermaidRenderer, plantumlRenderer, scrollManager, view, sourceFileRenderer, libraries, placeholders };
-  const rendering = new RenderDocument(state, ports, { theme, body, queue, place, diagrams });
+  const rendering = new RenderDocument(state, ports, { theme, body, queue, place, diagrams, sending });
   const editing = new EditMarkdownBody(state, markdownRenderer, body, place, rendering);
   const viewKind = new SwitchViewKind(state, turn, ports, { theme, body, place, rendering, images });
-  const redrawing = new RedrawWithLibraries(state, ports, { queue, place, diagrams, rendering, viewKind });
-  return { theme, body, queue, place, diagrams, rendering, editing, viewKind, redrawing, codeView: sourceFileRenderer, images };
+  const redrawing = new RedrawWithLibraries(state, ports, { queue, place, diagrams, sending, rendering, viewKind });
+  return { theme, body, queue, place, diagrams, sending, rendering, editing, viewKind, redrawing, codeView: sourceFileRenderer, images };
 }
 
 /**

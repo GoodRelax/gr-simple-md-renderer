@@ -5,7 +5,7 @@ import type AskToLoadImages from "../../js/classes/AskToLoadImages.ts";
 import type DomImagePlaceholder from "../../js/classes/DomImagePlaceholder.ts";
 import type EventTurn from "../../js/classes/EventTurn.ts";
 import type { DrawingSide } from "../../js/drawingSide.ts";
-import type { CodeDrawingPort, LibraryPort, MarkdownDrawingPort, MermaidDrawingPort, PlantUmlDrawingPort, ScrollPort, ViewPort } from "../../js/renderingPorts.ts";
+import type { CodeDrawingPort, LibraryPort, LibraryTakerPort, MarkdownDrawingPort, MermaidDrawingPort, PlantUmlDrawingPort, ScrollPort, ViewPort } from "../../js/renderingPorts.ts";
 
 /**
  * Summary: The function shall connect the parts of the drawing side as main.ts does, with the consent and the placeholders that the renderer of Markdown has.
@@ -15,7 +15,7 @@ export function connectedDrawing(
   state: ApplicationState,
   markdownRenderer: MarkdownDrawingPort,
   mermaidRenderer: MermaidDrawingPort,
-  plantumlRenderer: PlantUmlDrawingPort,
+  plantumlRenderer: PlantUmlDrawingPort & LibraryTakerPort,
   scrollManager: ScrollPort,
   view: ViewPort,
   sourceFileRenderer: CodeDrawingPort,
