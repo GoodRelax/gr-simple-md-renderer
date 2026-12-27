@@ -419,7 +419,7 @@ export default class DocumentOpening {
           /** @purity non-pure */
           return { next, show: () => this._showOpenedBody(next.body.body, theme, { isReload: true }) }; // Spec: INV-101 (3), INV-110 (1).
         },
-        leave: [() => this.parts.blockEdit.dispatch("documentReplaced")],
+        leave: [() => this.parts.blockEdit.dispatch("documentReplaced"), () => this.parts.blockEdit.letLeftEditorGo()],
         tell: () => this.parts.toast(CONFIG.messages.edit.reloadFailed),
       }, opening.number);
     });
@@ -525,24 +525,34 @@ export default class DocumentOpening {
    */
   _resetToUnrendered(opening?: number) {
     const name = "the clearing of the document";
+    const { viewKind } = this.parts.drawing;
     /** @purity non-pure */
     const prepare = () => {
       const theme = systemTheme();
       /** @purity non-pure */
-      const show = async () =>
+      const show = async () => {
         this.change.runSteps(name, [
           () => this.parts.scrollEngine.destroy(),
-          () => this.parts.drawing.viewKind.clear(),
+          () => viewKind.clear(),
           () => this._writeTopEditor(""),
           () => this.parts.drawing.theme.requestTheme(theme),
           () => this.parts.chrome.showAffordance(),
           () => this.parts.chrome.setViewMode("unrendered"),
           () => this.parts.unsavedMark.askMark(),
         ]);
+        /** @purity semi-pure-mutable */
+        const isStillGone = () => !this.parts.documents.hasSession() && !this.parts.currentCodeDocument.document;
+        try {
+          const clearing = viewKind.finishRefusedClear(isStillGone);
+          if (clearing) await clearing;
+        } catch (error) {
+          this.change.noteDocumentFailure(name, error);
+        }
+      };
       return { next: { body: null, opened: null, code: this._noCode() }, show };
     };
     // Why: Find lets go of the code editor before the view changes under it.
-    void this._open({ name, prepare, leave: [() => this.parts.switchCodeEditMode.letEditorGo(), () => this.parts.blockEdit.dispatch("documentCleared")] }, opening);
+    void this._open({ name, prepare, leave: [() => this.parts.switchCodeEditMode.letEditorGo(), () => this.parts.blockEdit.dispatch("documentCleared"), () => this.parts.blockEdit.letLeftEditorGo()] }, opening);
   }
 
   /**
@@ -658,7 +668,7 @@ export default class DocumentOpening {
     return this._open({
       name,
       prepare,
-      leave: [() => this.parts.blockEdit.dispatch("documentReplaced"), () => this.parts.switchCodeEditMode.letEditorGo()],
+      leave: [() => this.parts.blockEdit.dispatch("documentReplaced"), () => this.parts.blockEdit.letLeftEditorGo(), () => this.parts.switchCodeEditMode.letEditorGo()],
       tell: () => alert(CONFIG.fileDrop.messages.readError),
     }, opening);
   }
@@ -707,7 +717,7 @@ export default class DocumentOpening {
       await this._open({
         name,
         prepare,
-        leave: [() => this.parts.blockEdit.dispatch("viewSwitchedToCode"), () => this.parts.switchCodeEditMode.letEditorGo()],
+        leave: [() => this.parts.blockEdit.dispatch("viewSwitchedToCode"), () => this.parts.blockEdit.letLeftEditorGo(), () => this.parts.switchCodeEditMode.letEditorGo()],
         tell,
       }, opening);
     } catch (error) {

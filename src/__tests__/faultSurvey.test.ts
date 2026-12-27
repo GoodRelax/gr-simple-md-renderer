@@ -938,6 +938,40 @@ const OLD_SCREENS: readonly (readonly [operation: string, step: string, call: nu
   ["document: Reload over a typed block", "SwitchDocument._queueNext", 1],
 ];
 
+/**
+ * Summary: The list shall hold the throws that left a box of the document before open after the user had let it go, so that new typing went nowhere (measured 2026-12-28): the operation and the step.
+ */
+const LEFT_BOXES: readonly (readonly [operation: string, step: string])[] = ["drop over", "drop code over", "Reload over", "Clear over"].flatMap((way) =>
+  ["EventTurn.transit", "EventTurn.checkBetweenTransitions", "MarkdownBody.getModel"].map((step) => [`document: ${way} a typed block`, step] as const));
+
+describe("a box of the document before (INV-55 (4-b)(4-c))", () => {
+  it.each(LEFT_BOXES)("should take no text that no document has: %s, %s", async (operation, step) => {
+    const { before, act } = OPERATIONS.find(({ name }) => name === operation) as Operation;
+    await before();
+    const { blockEdit, checkUnsavedText } = app.ui;
+    app.sourceFileRenderer.destroy.mockImplementation(() => app.preview.replaceChildren()); // Why: The real one empties the page, and the fake one does not.
+    // Why: The first transition of a Reload is the press itself, and without it nothing is replaced.
+    const fromCall = operation.includes("Reload") && step.startsWith("EventTurn") ? 2 : 1;
+    Object.assign(probe.state, { isArmed: true, target: step, fromCall, thrown: 0 });
+    probe.state.counts.clear();
+    await act();
+    await rest().catch(noteStray);
+    await frame();
+    await rest();
+    probe.state.isArmed = false;
+    const { thrown } = probe.state;
+    const left = [app.blockEditor()?.value ?? null, openedCell()?.textContent ?? null, blockEdit.isEditing()];
+    typeInTop(`\n${GO_ON}.\n`);
+    await rest();
+    const isAsked = checkUnsavedText.hasTextToLose();
+    const isCode = isInCode();
+    close();
+    expect(thrown).toBeGreaterThan(0);
+    expect(left).toEqual([null, null, false]);
+    expect(isAsked || isCode).toBe(true); // Why: #editor is not on the page of the code view.
+  });
+});
+
 describe("a new document whose work the queue refuses (INV-55 (4-b), INV-21)", () => {
   const operationOf = (operation: string) => OPERATIONS.find(({ name }) => name === operation) as Operation;
   const written = () => access.writes.map(({ handle, text }) => [handle.name, textOf(text)] as const);

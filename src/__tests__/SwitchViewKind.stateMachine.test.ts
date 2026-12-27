@@ -203,6 +203,13 @@ describe("AT-VSM the document just taken is shown also when its transition was r
     await viewKind.showUndrawnMarkdown("# a", "light", false);
     expect([observedState(drawing), body.takenBody(), drawing.rendering.getRenderedModel() === body.getModel()]).toEqual([MARKDOWN, null, true]);
     expect(viewKind.showUndrawnMarkdown("# a", "light", false)).toBeNull();
+    expect(() => turn.transit(() => viewKind.clear())).toThrow("In the middle of a transition");
+    expect(observedState(drawing)).toBe(MARKDOWN);
+    await viewKind.finishRefusedClear(() => false);
+    expect(observedState(drawing)).toBe(MARKDOWN);
+    await viewKind.finishRefusedClear(() => true);
+    expect([observedState(drawing), body.getModel()]).toEqual([UNRENDERED, null]);
+    expect(viewKind.finishRefusedClear(() => true)).toBeNull();
   });
 });
 

@@ -185,6 +185,24 @@ export default class SwitchViewKind {
   }
 
   /**
+   * Spec: INV-55, 3.3.
+   * Summary: When clear was refused, the method shall do it without the guard of the transitions.
+   * Why: No document is there, so the page must not keep the one before, nor take text for it.
+   * Why: A transition ends before the browser runs a promise, so the work waits for one, and none is running then.
+   * @param isStillGone - whether no document came meanwhile, asked right before the work
+   * @returns settles when the view is the initial one, or null when clear was not refused
+   * @purity non-pure
+   */
+  finishRefusedClear(isStillGone: () => boolean): Promise<void> | null {
+    if (this.isInitialState()) return null;
+    /** @purity non-pure */
+    const finish = () => {
+      if (!this.isInitialState() && isStillGone()) this._changeView("viewClearRequested", {});
+    };
+    return Promise.resolve().then(finish);
+  }
+
+  /**
    * Spec: 5.1, INV-46.
    * Summary: The method shall hold what the reader is looking at over a change of the page, only in the markdown view, and return the function that puts it back.
    * @purity non-pure

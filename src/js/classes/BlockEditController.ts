@@ -784,6 +784,17 @@ export default class BlockEditController {
   }
 
   /**
+   * Spec: 5.14.11, INV-55.
+   * Summary: After the current document was replaced, the method shall close an editor or a cell of the document before that is still open, without the queue and the transitions.
+   * Why: The event that ends it can fail before it does anything, and what is typed into it then goes nowhere, without a word.
+   * @purity non-pure
+   */
+  letLeftEditorGo() {
+    if (!this._isEditorLeft() && !this._cells.isLeft()) return;
+    throwFirst([...this._endLeftEditing(), ...attemptEach([() => this._enterReachedState(this._shownState())])], "the end of an editor of the document before");
+  }
+
+  /**
    * Spec: INV-66, INV-67.
    * @purity non-pure
    * @returns true when the text changed
@@ -900,7 +911,7 @@ export default class BlockEditController {
       this._performTransition(next, target, event);
     } catch (error) {
       const isLeft = this._isEditorLeft() || this._cells.isLeft();
-      if (isLeft) attemptEach([() => this._discardEditor(), () => this._cells.endSession()]);
+      if (isLeft) this._endLeftEditing();
       const isTextKept = event === "topEditorChanged";
       try {
         this._enterReachedState(isTextKept || isLeft ? next.to : this._shownState());
@@ -911,6 +922,15 @@ export default class BlockEditController {
       }
       throw error;
     }
+  }
+
+  /**
+   * Spec: INV-55, 11-c.
+   * @purity non-pure
+   * @returns the errors of the steps
+   */
+  _endLeftEditing(): unknown[] {
+    return attemptEach([() => this._discardEditor(), () => this._cells.endSession()]);
   }
 
   // Section: non-pure: state machine (11-k)

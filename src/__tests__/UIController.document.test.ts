@@ -704,6 +704,16 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     consoleError.mockRestore();
   });
 
+  it("AT-UI-163 (INV-55 (4-b), INV-101 (3)) should go on as after any opening when the view refused the document and it was shown without the guard", async () => {
+    app = await setupApp();
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(app.drawing.viewKind, "loadMarkdown").mockRejectedValueOnce(new TypeError("view refused"));
+    await dropMd("# A\n\nzero\u200Bwidth\n");
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(CONFIG.messages.hiddenChars.found(1), expect.anything()));
+    expect(app.preview.querySelector("h1")?.textContent).toBe("A");
+    consoleError.mockRestore();
+  });
+
   it("AT-UI-33 should keep BOM and CRLF in the session and the LF body in #editor for a BOM + CRLF .md", async () => {
     app = await setupApp();
     await dropMd(BOM + toCrlf("# A\n\nB\n"));
