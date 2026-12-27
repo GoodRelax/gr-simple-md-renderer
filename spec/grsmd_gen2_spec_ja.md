@@ -10007,7 +10007,6 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | RVF-234 (K2 名と層を替える 9 つ) | `DiagramCopyController` |
 | RVF-235 (K3 コードの文書) | `CodeEditController` |
 | RVF-236 (K4 保存していない字の問い) | `CheckFileChange`・`UnsavedMark`・`fileNames.ts` |
-| RVF-237 (K5 外へ送る・外から読む同意) | `DomImagePlaceholder`・`RedrawWithLibraries` |
 | RVF-238 (K6 ページの入力) | `UIController` |
 | RVF-239 (N1 開く) | `DocumentOpening`・`HoldMarkdownDocument`・`CodeFileDialog`・`saveTraceText.ts` |
 | RVF-244 (N2 上の入力欄) | `ApplicationState`・`TopEditor`・`DocumentSaving`・`MarkdownBody` |
