@@ -774,7 +774,7 @@ describe("CodeEditController: Save (INV-90)", () => {
 
   it.each([
     ["stays in the code view", async () => {}, 1],
-    ["opened as Markdown", async () => ctrl.takeDocument(ctrl.prepareDocument(null, null)), 0],
+    ["opened as Markdown", async () => ctrl.currentCodeDocument.takeDocument(ctrl.prepareDocument(null, null)), 0],
     ["was saved under another name meanwhile", async () => void (await ctrl.saveAs()), 1],
     ["was saved under another .md name meanwhile and stays in the code view", async () => void (await ctrl.saveAs()), 1, ["notes.md", "other.md"]],
   ] as [string, () => Promise<void>, number, string[]?][])("AT-CEC-90 (INV-90 (7), (8)) should let the colors and the tools follow the language of a .md name only after the opening as Markdown ended, and not when the document %s", async (_name, end, told, picked = ["notes.md", "data.json"]) => {

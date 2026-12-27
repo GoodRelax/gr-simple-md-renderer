@@ -1059,7 +1059,7 @@ export default class UIController {
 
   /** @purity non-pure */
   _createOpening(services: UIServices): DocumentOpening {
-    const change = new DocumentChange({ turn: this.turn, documents: this.documents, drawing: this.drawing, codeEdit: this.codeEdit });
+    const change = new DocumentChange({ turn: this.turn, documents: this.documents, drawing: this.drawing, currentCodeDocument: this.codeEdit.currentCodeDocument });
     return new DocumentOpening(change, {
       turn: this.turn,
       documents: this.documents,

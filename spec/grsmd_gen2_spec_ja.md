@@ -449,6 +449,7 @@ gr-simple-md-renderer/
 │   │       ├── InvisibleCharOverlay.ts
 │   │       ├── ClipboardLink.ts
 │   │       ├── CodeDocument.ts
+│   │       ├── CurrentCodeDocument.ts
 │   │       ├── CodeEditHistory.ts
 │   │       ├── BackgroundTask.ts
 │   │       ├── EventTimer.ts
@@ -1294,7 +1295,7 @@ graph TB
             BOOT["Receiver boot.ts<br/>(window.__grsmdBoot: arrivals, early drop and paste)"]:::framework
             CODEEDIT["CodeEditController<br/>(Code document: open, save, edit mode, SC-27)"]:::framework
             CODEUI["CodeEditor, CodeFileDialog, CodeCommandPalette<br/>(Code editor, dialogs, commands)"]:::framework
-            CODEDOC["CodeDocument and CodeEditHistory<br/>(Code file value, own Undo)"]:::entity
+            CODEDOC["CurrentCodeDocument, CodeDocument, CodeEditHistory<br/>(Code document of now, code file value, own Undo)"]:::entity
             CELL["TableCellEditor<br/>(Table cells, INV-62)"]:::framework
             BLOCKAIDS["BlockGapInsert<br/>(Gap line, INV-73)"]:::framework
             BLOCKREADERS["BlockCaretMap, ClipboardLink<br/>(Caret places, link from the clipboard)"]:::adapter
@@ -1511,7 +1512,7 @@ graph TB
 
 編集モード (パレットの表示中) の間だけ、BlockEditController がプレビューのクリックを編集の開始として扱う。すき間の点線 (`BlockGapInsert`) と範囲の帯 (`BlockRangeSelection`) は `body` の直下の要素なので、その上のホイールは、モジュールの関数 `wheelForwarding.ts` の `forwardWheel` がプレビューに渡す (INV-73 (2)、INV-74 (2)。5.12)。確定・挿入・Undo によるモデルの更新は同期的に行い、`EditMarkdownBody` が `DrawingSideListener` を通して知らせる (UIController がそのポートを実装する。ソースの依存は UI から UseCase への内向き)。DOM の描画だけを直列のキューで処理する (INV-47)。保存の手順 (権限、外部変更の確認、書き込み、基準の更新) は UseCase 層の WriteDocumentFile と SaveMarkdownDocument が持ち、確認ダイアログは `OverwriteConfirmPort` (DocumentSaving が実装) を通して出す。現在の文書 (`DocumentSession`)、保存先 (`DocumentLocation`)、保存の状態 (11-e) は UseCase 層の HoldMarkdownDocument と RunOneSave が持ち (状態は RunOneSave。コードの文書と共に使う)、保存先は HoldMarkdownDocument が持つ `DocumentLocation` だけを正とする (INV-55)。HoldMarkdownDocument と SaveMarkdownDocument は UI に触れず、SaveMarkdownDocument は、保存の UI の手順 (INV-56 の確認、開いている編集欄の確定、結果のトースト) は `SaveSteps` で DocumentSaving を呼び返す。LocalFileAccess はローカルファイルの読み込み (Reload) と書き込み (保存) だけを行い、通信しない (CON-14)。
 
-コードビューでは (SC-27。2026-10-29)、UIController はドロップ・Reload・Save / Save as・[Edit] / `e`・Undo / Redo・折りたたみのキー・`p` を CodeEditController に渡すだけで、パレット・検索・目次をコード編集モードに合わせる。CodeEditController はコードの文書 (CodeDocument) と Undo の履歴 (CodeEditHistory) を持ち、編集欄 (CodeEditor)・ダイアログ (CodeFileDialog) を動かし、書き込みは LocalFileAccess を通す。文字コード・インデント・折りたたみ・目次の計算は純粋なモジュール (5.19)。
+コードビューでは (SC-27。2026-10-29)、UIController はドロップ・Reload・Save / Save as・[Edit] / `e`・Undo / Redo・折りたたみのキー・`p` を CodeEditController に渡すだけで、パレット・検索・目次をコード編集モードに合わせる。CurrentCodeDocument がコードの文書 (CodeDocument) と Undo の履歴 (CodeEditHistory) と保存先を持ち、CodeEditController は CurrentCodeDocument を進め、編集欄 (CodeEditor)・ダイアログ (CodeFileDialog) を動かし、書き込みは LocalFileAccess を通す。文字コード・インデント・折りたたみ・目次の計算は純粋なモジュール (5.19)。
 
 ### 3.2 クラス図
 
@@ -2997,12 +2998,25 @@ classDiagram
         +hide(options) void
     }
 
-    class CodeEditController {
-        -document : CodeDocument
-        -history : CodeEditHistory
-        +read(file, bytes, lastModified) Promise~CodeDocument~
+    class CurrentCodeDocument {
+        +document : CodeDocument
+        +history : CodeEditHistory
+        +generation : number
+        +fileHandle : object
+        +writeMark : object
         +prepareDocument(document, place) NewCodeDocument
         +takeDocument(next) void
+        +updateText(text) void
+        +isUnsaved(readEditedText, isTyping) boolean
+        +diskBase() DiskBase
+        +noteWritten(written) void
+        +takeWritten(written) void
+    }
+
+    class CodeEditController {
+        +currentCodeDocument : CurrentCodeDocument
+        +read(file, bytes, lastModified) Promise~CodeDocument~
+        +prepareDocument(document, place) NewCodeDocument
         +letEditorGo() void
         +noteFile() void
         +createReloadReader() object
@@ -3050,6 +3064,7 @@ classDiagram
     class MarkdownTable
     class CodeDocument
     class CodeEditHistory
+    class DocumentLocation
     class LocalFileAccess
     class WriteDocumentFile
 
@@ -3078,7 +3093,7 @@ classDiagram
     UIController --> DocumentChange : owns
     DocumentChange ..> MarkdownBody : takes the new body
     DocumentChange ..> HoldMarkdownDocument : takes the new session and file
-    DocumentChange ..> CodeEditController : takes the new code document
+    DocumentChange ..> CurrentCodeDocument : takes the new code document
     UIController --> DocumentOpening : owns
     DocumentOpening --> DocumentChange : the three stages
     DocumentOpening ..> HoldMarkdownDocument : reads files, makes sessions
@@ -3190,8 +3205,10 @@ classDiagram
     UIController ..|> EditPaletteHost : implements
     UIController --> CodeEditController : routes the code view (SC-27)
     UIController --> CodeCommandPalette : owns (INV-92)
-    CodeEditController --> CodeDocument : holds current value
-    CodeEditController --> CodeEditHistory : owns, kept across edit modes
+    CodeEditController --> CurrentCodeDocument : owns
+    CurrentCodeDocument --> CodeDocument : holds current value
+    CurrentCodeDocument --> CodeEditHistory : owns, kept across edit modes
+    CurrentCodeDocument --> DocumentLocation : holds the file to save to
     CodeEditController --> CodeEditor : creates and drives
     CodeEditController --> CodeFileDialog : asks
     CodeEditController --> LocalFileAccess : reads, notes the file
@@ -3257,6 +3274,8 @@ classDiagram
     style CodeEditor fill:#87CEEB,stroke:#333,color:#000
     style CodeCommandPalette fill:#87CEEB,stroke:#333,color:#000
     style CodeEditController fill:#87CEEB,stroke:#333,color:#000
+    style CurrentCodeDocument fill:#FF8C00,stroke:#333,color:#000
+    style DocumentLocation fill:#FF8C00,stroke:#333,color:#000
     style entity fill:#FF8C00,stroke:#333,color:#000
     style usecase fill:#FFD700,stroke:#333,color:#000
     style adapter fill:#90EE90,stroke:#333,color:#000
@@ -3402,7 +3421,8 @@ classDiagram
 | `DiskChangeNotice` (UI 層。2026-12-12) | コンストラクタ `(win, doc, {target, check, notify})`。`win` の `focus` と `doc` の `visibilitychange` (`visible` の時) で `target()` (`{fileHandle, baselineBytes}` か null) を読み、`check.inspect` で比べ、`"changed"` で、同じ基準のバイト列とバージョン (大きさと更新日時) にまだ知らせていなければ `notify(target)` を呼ぶ。確かめは 1 度に 1 つ。読む間に `target()` のハンドルか基準のバイト列が変われば捨てる。読みの失敗は何もしない。DocumentSaving は `target` を、Markdown は `HoldMarkdownDocument.diskCheckTarget()`、コードは `CodeEditController.diskCheckTarget()` から作り (保存中は null)、`notify` で `showActionToast(diskChanged, diskChangedReload, …, diskChangedToastMs)` を出す。[Reload] は、その時の `diskCheckTarget()` がトーストの `target` と同じハンドルと基準のバイト列の時だけ `reloadDocument` を呼ぶ (INV-112 (6)) |
 | `CodeEditor` (UI 層。2026-10-29) | コンストラクタ `(previewEl, host, {isApple})`。`host` = `CodeEditorHost` `{highlight(text) → string\|null, canFold(), onFold(direction), onTextChanged(text), onTextSettled()}` (CodeEditController)。`start(text, history)` / `stop()` → 編集した文字 / `isActive()` / `text()` / `input` / `canUndo()` / `canRedo()` / `undo()` / `redo()` / `setText(text, selStart, selEnd)` (操作 1 回) / `select(start, end)` と `moveCaretToLine(line)` (フォーカスを移さない。Undo の区切り) / `linePlace(line)` と `placeOf(offset)` → `{element, offset}` (`ScrollMemento.scrollTargetTo` 用) / `rangeOf(start, end)` → 色の層の上の `Range` か null (打つのが止まるのを待つ間は null)。5.19.5・5.19.7 **(2026-12-20)** `plainReason`: 色なしの理由 (`"length"`・`"slow"`・`"longLine"`) か null (INV-130 (8))。`rangeOf` は、`"longLine"` の間も透明な層の範囲を返す (INV-130 (6))。**(2026-12-21)** `"length"` と `"slow"` の間は、一致の文字だけを層に置いて、その範囲を返す (INV-86 (2)) |
 | `CodeCommandPalette` (UI 層。2026-10-29) | コンストラクタ `({button, box}, host, labels, {isApple})`。`host` = `{runCommand(command)}`、`labels` = `CONFIG.messages.codeCommands`。`isShown()` / `setAvailable(isAvailable)` (偽: ボタンを無効にし、閉じる) / `toggle()` / `show()` / `hide({restoreFocus})`。開いている間だけ document の `pointerdown` (capture) と window の `resize` を聞く (INV-92 (5)) |
-| `CodeEditController` (UI 層。2026-10-29) | コンストラクタ `(fileAccess, dialog, host, oneSave, {createEditor, highlight, now})` (`oneSave` は `RunOneSave`。`createEditor` が無ければコード編集モードは無い)。`host` = `CodeEditHost` `{toast(message), offerDownload(offer) (INV-108), confirmLossyWrite() (INV-89 (11)), confirmOverwrite({reason, baselineTime, diskTime}) (INV-111), codeFileSaved(file), codeLanguageChanged(isViewShown), reopenAsMarkdown(file, fileHandle), codeEditModeChanged(isEditing), showCodeText(text, isEdited), codeTextChanged(), codeTextSettled()}` (UIController)。読む: `read(file, bytes, lastModified)` (`lastModified` は、分からなければ null) → `CodeDocument\|null` (null はダイアログの Cancel。読み解いた文字に U+0000 があれば、`checkTextToOpen` の `FileRefusal` を投げる。alert は呼んだ `DocumentOpening._alertRefusal` が出す。INV-18 (5)) / `prepareDocument(document\|null, place)` → `NewCodeDocument` (履歴と保存先を付けて作る。今の文書は変えない) / `takeDocument(next)` (代入だけで替える。5.14.11) / `letEditorGo()` (11-h の `codeDocumentReplaced`。前の文書の編集欄を終える) / `noteFile()` (INV-79) / `createReloadReader()` → `{readText(file, bytes), isCurrent(), canReplace(), next()}` (`readText(file, bytes)` は、呼び手が読んだバイト列を、INV-89 (6) のとおりに読む。開くダイアログを利用者が閉じたら null。`canReplace()` は、開始の後に、別の文書が来ず、保存が始まりも終わりもしていなければ真。INV-21 (14-d)。`next()` は、読み終えて作った文書。古くなっていれば null)。保存: `save()` / `saveAs()` / `isSaving()`。編集: `toggleEdit()` / `stopEditing()` (Reload の時。表示は描かない) / `leaveWithoutPalette()` / `isEditing()` / `editor` / `undo()` / `redo()` / `canUndo()` / `canRedo()` / `fold(direction)`。問い: `hasDocument()` / `document` / `fileName()` / `currentText()` / `shownText()` / `isDirty()` / `fileInfo()` / `language()` / `isJson()`。文書の世代 (`_generation`。開く・閉じる・Reload で増える) で、終わった保存と Reload が別の文書を変えないようにする **(2026-12-21)** `tellColorsOff(message)`: 編集欄に色が無いことのトーストを文書ごとに 1 回だけ出し、「もう知らせた」を覚える唯一の所。null は、表示がもう知らせたので覚えるだけ、の意味で、編集の始まりに `isColoringGivenUp` が真のとき、自分の知らせの前に渡す (INV-130 (5)) |
+| `CurrentCodeDocument` (Entity 層。2026-12-27) | コンストラクタ `(createHistory)` (`createHistory()` は、文書 1 つの空の Undo の履歴を作る。CodeEditController が `CONFIG` と時計を入れて渡す)。`window` と config を使わない (AT-STA-17)。問い: `document` / `history` / `generation` (文書の世代。開く・閉じる・Reload で増える) / `fileName()` / `currentText()` / `fileHandle` (中を見ない物) / `pathToOffer` / `offeredName(name)` / `diskBase()` → `{baselineBytes, baselineTime}` (INV-111) / `writeMark` (保存がファイルを書くか、文書が新しい基準を持つと、別の物になる印。打った字では替わらない。Reload が比べる。INV-21 (14)) / `hasNewLanguage()` / `isUnsaved(readEditedText, isTyping)` (`readEditedText()` は、この文書の編集欄の字か null を返す。書いた後に文書が従えなかった時は、`readEditedText` を呼ばずに真。INV-137 (4))。変える: `prepareDocument(document\|null, place)` → `NewCodeDocument` (履歴と保存先を付けて作る。今の文書は変えない) / `takeDocument(next)` (代入だけで替える。5.14.11) / `updateText(text)` (前の「未保存か」の答えを先に捨て、次に字を入れる) / `acceptLoss()` / `rememberEncoding(answer)` / `noteWritten({fileHandle, bytes, lastModified})` (書いた物を、書いたその場で覚える) / `takeWritten(written)` (書いた物を基準にする) / `followLanguage()` |
+| `CodeEditController` (UI 層。2026-10-29) | コンストラクタ `(fileAccess, dialog, host, oneSave, {createEditor, highlight, now})` (`oneSave` は `RunOneSave`。`createEditor` が無ければコード編集モードは無い)。`host` = `CodeEditHost` `{toast(message), offerDownload(offer) (INV-108), confirmLossyWrite() (INV-89 (11)), confirmOverwrite({reason, baselineTime, diskTime}) (INV-111), codeFileSaved(file), codeLanguageChanged(isViewShown), reopenAsMarkdown(file, fileHandle), codeEditModeChanged(isEditing), showCodeText(text, isEdited), codeTextChanged(), codeTextSettled()}` (UIController)。読む: `read(file, bytes, lastModified)` (`lastModified` は、分からなければ null) → `CodeDocument\|null` (null はダイアログの Cancel。読み解いた文字に U+0000 があれば、`checkTextToOpen` の `FileRefusal` を投げる。alert は呼んだ `DocumentOpening._alertRefusal` が出す。INV-18 (5)) / `currentCodeDocument` (今のコードの文書を持つ `CurrentCodeDocument`) / `prepareDocument(document\|null, place)` (`CurrentCodeDocument` へ渡す) / `letEditorGo()` (11-h の `codeDocumentReplaced`。前の文書の編集欄を終える) / `noteFile()` (INV-79) / `createReloadReader()` → `{readText(file, bytes), isCurrent(), canReplace(), next()}` (`readText(file, bytes)` は、呼び手が読んだバイト列を、INV-89 (6) のとおりに読む。開くダイアログを利用者が閉じたら null。`canReplace()` は、開始の後に、別の文書が来ず、保存が始まりも終わりもしていなければ真。INV-21 (14-d)。`next()` は、読み終えて作った文書。古くなっていれば null)。保存: `save()` / `saveAs()` / `isSaving()`。編集: `toggleEdit()` / `stopEditing()` (Reload の時。表示は描かない) / `leaveWithoutPalette()` / `isEditing()` / `editor` / `undo()` / `redo()` / `canUndo()` / `canRedo()` / `fold(direction)`。問い: `hasDocument()` / `document` / `fileName()` / `currentText()` / `shownText()` / `isDirty()` / `fileInfo()` / `language()` / `isJson()`。文書の世代 (`CurrentCodeDocument.generation`) で、終わった保存と Reload が別の文書を変えないようにする **(2026-12-21)** `tellColorsOff(message)`: 編集欄に色が無いことのトーストを文書ごとに 1 回だけ出し、「もう知らせた」を覚える唯一の所。null は、表示がもう知らせたので覚えるだけ、の意味で、編集の始まりに `isColoringGivenUp` が真のとき、自分の知らせの前に渡す (INV-130 (5)) |
 
 **要素の一覧 (2026-12-22 追記):** `src/js/classes/` のクラスの層・責務・公開面・親の ID を、次の表に置く。公開面の列は、公開のメソッドの名と、同じファイルが export するほかの名である。公開のフィールドは書かない。`node tools/partSurfaces.mjs` (`npm run generate` の一部) が、列をコードから書く (2026-12-26)。引数と答えは、上のクラス図と、この節の「既存クラスに追加するメンバ」「新しいクラスとインターフェース」の表に置く。層の決め方と色は 3.1 と同じである。層の列は、試験 AT-LAY (5.16.7) と AT-ARC (5.16.13) が読む。
 
@@ -3412,6 +3432,7 @@ classDiagram
 | `BlockDiff` | Entity | 2 つのブロックの列を対応付ける | `diffBlocks` | INV-42 |
 | `CodeDocument` | Entity | コードの文書 1 つの値を持つ | `fromDecoded`・`isDirty`・`withText`・`withSaveEncoding`・`withLossAccepted`・`withReloaded`・`withSaved`・`toBytes`・`singleLineEnding`・`knownEncoding` | SC-27 |
 | `CodeEditHistory` | Entity | コードの編集の Undo と Redo の記録を持つ | `isNextTypingNewStep`・`canUndo`・`canRedo`・`readSelectionWith`・`reset`・`noteSelection`・`recordTyping`・`recordOperation`・`noteCaretMove`・`shrinkClosedSteps`・`undo`・`redo` | INV-88 |
+| `CurrentCodeDocument` | Entity | 今のコードの文書を、履歴・保存先・ファイルの基準と組で持つ | `document`・`history`・`generation`・`fileName`・`currentText`・`fileHandle`・`pathToOffer`・`offeredName`・`diskBase`・`writeMark`・`hasNewLanguage`・`isUnsaved`・`prepareDocument`・`takeDocument`・`updateText`・`acceptLoss`・`rememberEncoding`・`noteWritten`・`takeWritten`・`followLanguage`・`CodeFilePlace`・`NewCodeDocument`・`RememberedEncoding` | SC-27, INV-55, INV-111, INV-137 |
 | `DocumentSession` | Entity | 編集中の文書の値を持つ | `fromFile`・`fromPastedText`・`getBaselineBodyText`・`isBodyChanged`・`withLossAccepted`・`withSaved`・`withUnknownFile`・`withWrittenFile`・`toFileText`・`LoadedMarkdown` | INV-55 |
 | `EventDispatcher` | Entity | 部品のイベントを列に入れ、1 つずつ遷移として渡す | `post` | SC-22, SC-23 |
 | `EventTimer` | Adapter | ステートマシンの時計を持ち、時間が過ぎたら持ち主に 1 回知らせる | `start`・`stop`・`EVENT_TIMER_STATES`・`eventTimerStateMachine` | SC-17, SC-23, SC-30, SC-38 |
@@ -3463,7 +3484,7 @@ classDiagram
 | `BlockRangeSelection` | Framework | ブロックの範囲を選ばせる | `readRange`・`hasRange`・`isBarNode`・`enable`・`disable`・`update`・`reset`・`clearSelection`・`showCopied`・`BlockRange`・`BlockRangeHost` | INV-74 |
 | `ClipboardLink` | Adapter | クリップボードからリンク先を読む | `urlOptions`・`urlFromPasteEvent`・`linkTextOf`・`readUrlAndText` | INV-69 |
 | `CodeCommandPalette` | Framework | コードの命令の箱を出す | `isShown`・`setAvailable`・`toggle`・`show`・`hide` | INV-92 |
-| `CodeEditController` | Framework | コードの文書の開始・編集・保存を進める | `document`・`hasDocument`・`fileName`・`currentText`・`isDirty`・`isSaving`・`fileInfo`・`language`・`isJson`・`isEditing`・`editor`・`shownText`・`canUndo`・`canRedo`・`fileHandle`・`pathToOffer`・`diskCheckTarget`・`updateText`・`toggleEdit`・`leaveWithoutPalette`・`take`・`stopEditing`・`showDocumentText`・`showTextOver`・`prepareDocument`・`takeDocument`・`letEditorGo`・`undo`・`redo`・`fold`・`tellColorsOff`・`read`・`noteFile`・`createReloadReader`・`save`・`saveAs`・`CodeFilePlace`・`NewCodeDocument`・`CodeReloadReader` | SC-27 |
+| `CodeEditController` | Framework | コードの文書の開始・編集・保存を進める | `document`・`hasDocument`・`fileName`・`currentText`・`isDirty`・`isSaving`・`fileInfo`・`language`・`isJson`・`isEditing`・`editor`・`shownText`・`canUndo`・`canRedo`・`fileHandle`・`pathToOffer`・`diskCheckTarget`・`updateText`・`toggleEdit`・`leaveWithoutPalette`・`take`・`stopEditing`・`showDocumentText`・`showTextOver`・`prepareDocument`・`letEditorGo`・`undo`・`redo`・`fold`・`tellColorsOff`・`read`・`noteFile`・`createReloadReader`・`save`・`saveAs`・`CodeReloadReader` | SC-27 |
 | `CodeEditor` | Framework | コードの編集欄を出す | `isActive`・`indentUnit`・`plainReason`・`isPlain`・`text`・`input`・`canUndo`・`canRedo`・`linePlace`・`placeOf`・`start`・`stop`・`undo`・`redo`・`setText`・`recolor`・`select`・`moveCaretToLine`・`rangeOf` | INV-86 |
 | `CodeFileDialog` | Framework | 文字コードと改行を利用者に聞く | `askOpen`・`closeOpen`・`askSaveEncoding`・`askSaveUtf8` | INV-89 |
 | `CaretGapMeter` | Framework | 色の層の字がカーソルから離れるかを答える | `checkGapOverLimit`・`forgetMeasures`・`spacingPx`・`caretPlacePx` | INV-130 |
@@ -4023,7 +4044,7 @@ stateDiagram-v2
 - 書き込みの故障: 書き込みの間の例外も `writeFailed` にする。
 - 書いた後の故障: ファイルを書けた後の手順 (基準の置き換え、色付けのし直し、ファイル情報) が例外を投げても、出来事は `fileWritten` のままとし、トーストは `saved` を出す。例外の名はコンソールに書き、残りの手順を続ける。基準を置き換えられなかった文書は、未保存のまま残る。コードの文書では、名前と保存先も前のままにし、`codeFileSaved` を呼ばない (画面の名前と、次の Save が書くファイルを同じにするため)。
 - 書けない文字の `alert` の後、窓の Cancel、保存のダイアログの取り消しは、`saveCanceled` を起こす。権限の拒否は `writeFailed` を起こす。
-- `fileWritten` の後、Markdown の文書は、保存を始めたセッションの `documentId` が現在の `DocumentSession.documentId` と一致するときだけ、セッションと保存先を置き換え、未保存の印を再計算する (INV-54)。コードの文書では、文書の世代 (`_generation`) で判じる。保存のトースト (`messages.edit.saved`) は、別の文書の結果でも出す。ファイルは実際に書かれたので、それを知らせない方が利用者を惑わせるためである。
+- `fileWritten` の後、Markdown の文書は、保存を始めたセッションの `documentId` が現在の `DocumentSession.documentId` と一致するときだけ、セッションと保存先を置き換え、未保存の印を再計算する (INV-54)。コードの文書では、文書の世代 (`CurrentCodeDocument.generation`) で判じる。保存のトースト (`messages.edit.saved`) は、別の文書の結果でも出す。ファイルは実際に書かれたので、それを知らせない方が利用者を惑わせるためである。
 
 交点は 3 つの状態 × 8 の出来事で 24 (AT-SSM-08・10・11・13)。`isSaving()` は `replaceRequested` の交点が有るか (preparing と writingFile で真)。実装では、この表を `RunOneSave.ts` の `saveOperationStateMachine` というデータとして持つ。`RunOneSave.dispatch(event)` は、交点が無ければ偽を返し、呼んだ側は何もしない。`RunOneSave.listenToSaveState(受け手)` は、状態が別の状態に替わったその場で、新しい状態を受け手へ、足した順に知らせる (AT-SSM-12・13)。イベントの列 (3.3) の後ろには積まない。積むと、押下の中の確かめに間に合わない。受け手は、聞いた事を覚えるだけにする (始めの値は「保存していない」)。受け手を結ぶのは、`main.ts` のような層の外の結線だけである。2026-12-12 に `pushing` の状態と `pushRequested`・`pushFinished` の出来事を外した (JGQA PT-4)。2026-12-23 に `preparing` の状態と `editsCommitted` の出来事を足し、コードの文書の保存 (前は `CodeEditController` の真偽値 `_saving`) をこの表に入れた (指摘の台帳の RVF-66)。
 
@@ -9757,7 +9778,7 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 - 書き込みの可否は `LocalFileAccess.canWriteInPlace()` (`typeof window.showSaveFilePicker === "function"`) で判定する (WriteDocumentFile と HoldMarkdownDocument が使う。3.2)。ドロップでハンドルを取れるかの `FILE_SYSTEM_HANDLE_SUPPORTED` (5.4) とは別にする。
 - 大きさの上限 (CON-08) を超えた文書も保存できる (読み込みの上限は保つ)。
 - 保存のダイアログの始まりのフォルダ (INV-79): `startSavePicker` は `{id: CONFIG.edit.savePickerId, suggestedName, types}` に、GRSMD を開いたタブで覚えたファイルがあれば `startIn` (覚えたファイルのハンドル) を足して `showSaveFilePicker` を呼ぶ。`startIn` のハンドルは `id` の記憶より先に効く (ブラウザの決まり)。選んだファイルを `noteFile` で覚える。`HoldMarkdownDocument.noteFile()` は、ドロップした `.md` が今の文書になった後に、ドロップした `.md` のハンドルをファイル層の `noteFile` に渡す。**[要検証]** `startIn` に渡したファイルが動かされた・消されたときに、ブラウザが既定のフォルダに戻すか (例外にしないか) を Chrome / Edge で確かめる (PRT-AC01)。
-- 保存先は `DocumentLocation` だけを正とする。Markdown の文書の物は `HoldMarkdownDocument` が、コードの文書の物は `CodeEditController` が持つ (`RendererOrchestrator._mdFileHandle` は廃止。INV-55)。`DocumentSession` は fileHandle を持たない。
+- 保存先は `DocumentLocation` だけを正とする。Markdown の文書の物は `HoldMarkdownDocument` が、コードの文書の物は `CurrentCodeDocument` が持つ (`RendererOrchestrator._mdFileHandle` は廃止。INV-55)。`DocumentSession` は fileHandle を持たない。
 
 - 保存先が無い Save は、名 `defaultFileName` で、保存ダイアログを使う Save as と同じに動く。書き込み API が無い場合は、権限の要求もダイアログも始めず (口は `download`)、ダウンロードにする。
 - `WriteDocumentFile` が例外を投げた場合は、`writeFailed` (`saveFailed`) として扱う (未保存のまま)。
@@ -9804,7 +9825,7 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 文書を替えるどの道も、`DocumentChange.changeDocument` の同じ 3 つの段を通る。
 
 1. **用意 (`prepare`):** システムは、失敗し得る物 (セッションと保存先、モデル、コードの文書と履歴、配色) を全部 `prepare` で作る。システムは、`prepare` の段では何も変えない。
-2. **取り替え (`_takeDocument`):** システムは、本文・セッション・保存先・コードの文書を、`MarkdownBody`・`HoldMarkdownDocument`・`CodeEditController` の `takeDocument` で続けて替える。3 つとも代入だけを行い、何も呼ばないので、間で例外は起きない (試験 AT-STA-27 がコードの形を見る)。
+2. **取り替え (`_takeDocument`):** システムは、本文・セッション・保存先・コードの文書を、`MarkdownBody`・`HoldMarkdownDocument`・`CurrentCodeDocument` の `takeDocument` で続けて替える。3 つとも代入だけを行い、何も呼ばないので、間で例外は起きない (試験 AT-STA-27 がコードの形を見る)。
 3. **片付けと描画 (`leave`・`show`):** システムは、前の文書の編集欄とパレットを閉じ、`#editor`、描画、未保存の印、ビュー、キーヒントを新しい文書に合わせる。もし片付けと描画の処理のうちの 1 つが例外を投げた場合、システムは、コンソールに 1 行を書き、残りを行う。
 
 | 出来事 | 段 1 で例外が起きた時の文書と画面 | 知らせ |
@@ -10072,7 +10093,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | 最小構成 (イベントの列) | 列を置かず、遷移の処理がほかの部品の遷移を直接に動かす | 不採用 (指摘の台帳の RVF-68)。1 つの遷移が終わる前に次の遷移が始まり、途中の例外で部品どうしの状態がずれる (RVF-92 の型)。増えた要素と増やした理由: 1 本の列 `EventTurn` と、部品の表を引く `EventDispatcher` (遷移を 1 つずつ終わらせる。3.3) |
 | 最小構成 (入力の行き先) | 押した時に、UIController がほかの部品の状態を読んで、行き先を選ぶ | 不採用。状態を読む所が 40 以上あり、部品の表と条件の 2 か所が同じ事を決める。増えた要素とその理由: 入力ごとの順の表 `INPUT_ROUTES` (`inputRoutes.ts`) と、部品の `take` (受け取るかどうかを、部品の表だけが決める。5.11) |
 | 最小構成 (UIController の分割) | UIController を、保存・上部入力欄・クリップボードの 3 つにだけ分ける | 不採用 (指摘の台帳の RVF-36)。画面の飾り・文書の入れ替え・パレットのボタンの決まりが残り、責務が 1 つにならない。部品どうしは互いを import せず、要る関数だけを UIController がコンストラクタで渡す |
-| 最小構成 (コードの文書) | `CodeEditController` 1 つが、今の文書・編集モード・編集欄の字・表示・保存を持つ | 不採用 (指摘の台帳の RVF-235、オーナーの裁定 JGQA 問 SW1 = b)。画面が無くても要る決まりが、外側の層に残る。1 つのコミットごとに部品を分け、増えた要素と理由を、この行に足す。増えた要素とその理由: 編集モードの表 `codeEditTransitions.ts` (表 11-h を、画面の部品から離す。`viewKindTransitions.ts` と同じ形)、口の型 `codeEditPorts.ts` (編集欄と、文書を進める部品が、型のために互いを import しない) |
+| 最小構成 (コードの文書) | `CodeEditController` 1 つが、今の文書・編集モード・編集欄の字・表示・保存を持つ | 不採用 (指摘の台帳の RVF-235、オーナーの裁定 JGQA 問 SW1 = b)。画面が無くても要る決まりが、外側の層に残る。1 つのコミットごとに部品を分け、増えた要素と理由を、この行に足す。増えた要素とその理由: 編集モードの表 `codeEditTransitions.ts` (表 11-h を、画面の部品から離す。`viewKindTransitions.ts` と同じ形)、口の型 `codeEditPorts.ts` (編集欄と、文書を進める部品が、型のために互いを import しない)、今の文書を持つ `CurrentCodeDocument` (「未保存」「同じ文書」「ファイルの基準」を決める決まりは、画面が無くても要るので、Entity に置く。文書だけで答えられる問い (文字コード・文書が在るか) と、ファイルの名だけで答えられる問い (言語・JSON か) は、公開面に置かない) |
 | 最小構成 (検索の一致を見せる部品) | `DocumentFind` が、探す事・置き換える事と一緒に、枠・色・スクロールも持つ | 不採用 (指摘の台帳の RVF-247)。画面の見た目が変わる時と、検索の決まりが変わる時に、同じクラスを書き替える。増えた要素: `MatchHighlight` |
 | 最小構成 (描いた文字の範囲) | `SpellPanel` が、`DocumentFind` の関数を import し、行く先の高さの値を写して持つ | 不採用 (指摘の台帳の RVF-247)。隣の画面の部品に依存し、同じ値が 2 か所に在る。増えた要素: `domTextRanges.ts` |
 | 最小構成 (裏の仕事のポート) | 色付けが、`BackgroundTask` を直接受ける | 不採用 (指摘の台帳の RVF-247)。色付けの決まりを Use Case に置くと、Worker の部品を import して、依存の向きに反する。増えた要素: 型だけのファイル `backgroundWorkPorts.ts` |
@@ -10454,7 +10475,7 @@ should の形を選ぶ理由:
 | AT-ARC-02 | `inputRoutes.ts` | `input` | RVF-238 (K6) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `classes/BlockEditController.ts` | `lines`・`methods`・`fields` | RVF-233 (K1) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `classes/BlockRangeSelection.ts` | `fields` | RVF-233 (K1) | JGQA 問 SW1 | 正式版の前 |
-| AT-ARC-04 | `classes/CodeEditController.ts` | `lines`・`methods`・`fields` | RVF-235 (K3) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-04 | `classes/CodeEditController.ts` | `lines`・`methods` | RVF-235 (K3) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `classes/CodeEditor.ts` | `lines`・`fields` | RVF-246 (N4) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `classes/DocumentFind.ts` | `lines`・`fields` | RVF-247 (N5) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `classes/DocumentOpening.ts` | `lines` | RVF-239 (N1) | JGQA 問 SW1 | 正式版の前 |
@@ -10580,7 +10601,7 @@ should の形を選ぶ理由:
   - (4) 色付けが失敗したとき、`MarkdownRenderer` は、コードブロックの場所を行に書くこと。
   - (5) 描画の列の仕事が失敗したとき、`RenderQueue` は、仕事を頼んだ時の描画の世代 (`MarkdownBody` の `_generation`。行では render generation) を行に書くこと。
   - (6) 変更の描画が失敗したとき、`RenderDocument` は、変更を頼んだ時の、変更の基準のブロックの ID を行に書くこと (無ければ 0)。
-  - (7) 保存が失敗したとき、`SaveMarkdownDocument` は文書の ID (`documentId`) を、`CodeEditController` はコードの文書の番号 (`_generation`。行では code document) を行に書くこと。
+  - (7) 保存が失敗したとき、`SaveMarkdownDocument` は文書の ID (`documentId`) を、`CodeEditController` はコードの文書の番号 (`CurrentCodeDocument.generation`。行では code document) を行に書くこと。
   - (8) コードビューが highlight.js を待つ間に失敗したとき、`SourceFileRenderer` は、ライブラリの名を行に書くこと。
 - **ライブラリのコンソールの行 (CON-03。2026-12-20):** ライブラリは、文書の文字を自分でコンソールに書くことがある。次の 2 つで止める。
   - 呼び方: `HljsColorizer` は、`highlightElement` が何もしない 3 つのコードブロックに、`highlightElement` を呼ばない: highlight.js の知らない言語、`data-highlighted` を持つ物 (HTML で書ける。前の物と合わせて、要素を丸ごとコンソールに書く)、`nohighlight` か `no-highlight` のクラスを持つ物。3 つとも、中の要素 (太字やリンク) を残す。色付けするコードブロックが要素を含むとき (HTML で書ける) は、文字だけにしてから渡す (`highlightElement` も文字だけを色付けする)。KaTeX には `lazyMath.ts` の `KATEX_OPTIONS` を渡す (`strict: "ignore"` と、引数をコンソールに書く `\message`・`\errmessage`・`\show` を、同じ引数を読んで何も書かないマクロに替えたもの)。画面の見え方は前と同じである (コードブロックは AT-ELN-10、数式は AT-ELN-07)。マクロの表は数式ごとに写す (KaTeX は `\gdef` を表に書き込むため)。
@@ -10652,6 +10673,7 @@ should の形を選ぶ理由:
 | `longLineTokens.ts` | UI | 長い行の字句と断片の HTML を作る純粋な関数 (INV-86 (e))。DOM と範囲は `LongLineSyntaxColors` が持つ |
 | `CodeEditor` | UI | 編集欄の DOM・色付け・キー (5.19.5・5.19.7) |
 | `CodeCommandPalette` | UI | [Commands] の箱 (5.19.10) |
+| `CurrentCodeDocument` | Entity (状態を持つ。DOM・CONFIG・時計を使わない。AT-STA-17 の対象) | 今のコードの文書 1 つと、Undo の履歴・保存先・開いた時の拡張子・世代・書いたのに従えなかった記録・色と道具が従う言語。未保存か (INV-21・INV-137 (4))、ファイルの基準 (INV-111)、保存のダイアログに出す名 (NE-8) を答える |
 | `CodeEditController` | UI | コードビューの間のコードの文書: 読む (ダイアログ)、Reload、Save / Save as (5.19.6)、コード編集モードの出入り、折りたたみ。UIController へは `CodeEditHost` で知らせる |
 
 UIController は道を分けるだけ (ドロップ・Reload・保存・[Edit] / `e`・Undo / Redo・折りたたみのキー・`p` を CodeEditController へ)。`main.ts` が `createCodeEdit(host)` (CodeFileDialog・CodeEditor・`SourceFileRenderer.highlightText` を組む) と `createCodeCommands(host)` を `services` に渡す。`createCodeEdit` はいつも要る (試験の組み立ても渡す)。
@@ -10726,7 +10748,7 @@ UIController は道を分けるだけ (ドロップ・Reload・保存・[Edit] /
 6. 上書き: 権限が `granted` でなければトースト `saveDenied` で終える。`CheckFileChange.confirmBeforeWrite` でファイルの中身を基準 (`CodeDocument.diskBytes`) と比べ、違えば INV-111 の窓 ([Cancel] なら終える)。保存のダイアログ: 選んだ名前が `.md` で、選んだ文字コードが UTF-8 でなければ、UTF-8 で作り直す (NE-30。ここで書けないのは対の無いサロゲートだけ)。
 7. 書く (`writeFile(handle, bytes)`)。手順 3 のダウンロードと、6・7 は、`WriteDocumentFile.execute` の中で進む (Markdown の文書と同じ use case)。
 8. 同じ世代の文書なら `withSaved` (基準・名前・日時・文字コード・大きさ) とし、Save で聞いて元の文字コードで書けたら答えを覚える (`withSaveEncoding("original")`)。トースト `saved`。UTF-8 でない文字コードを選んでいて NE-30 で UTF-8 で書いたら `savedMarkdownUtf8` も (UTF-8 を選んでいたら出さない。INV-90 (6))。トーストは、書く間に別の文書を開いていても出す (11-e と同じ)。
-9. 書き終えたその場で (名前が `.md` でも。11-e は `writingFile` のまま。同じ世代の文書のときだけ)、`codeFileSaved(file)`: `SourceFileRenderer.takeSavedFile`、ファイル情報、未保存の印。言語が変わったら、続けて `_followLanguage`: 編集欄をすぐ色付けし直し (`recolor`)、`codeLanguageChanged(isViewShown)`: 表示の描き直し (編集中でない時)、目次とコマンドパレットの有無、検索の印。名前が `.md` なら、`_followLanguage` は、下の開き直しが終わっても文書がコードビューに残る時だけ行う (INV-90 (8-c))。言語が変わったかは、最後に合わせた言語 (`_shownLanguage`) と比べる (INV-90 (8-d))。名前が `.md` なら、11-e が idle に戻った後に `reopenAsMarkdown(file, handle)` (書いたバイト列の `File` を、`DocumentOpening.reopenSavedFile` が、ドロップの道で、今の文書の番のまま開く。NE-19、INV-21 (16-l))。`.md` でも `codeFileSaved` を呼ぶのは、開き直しが待つか断られると、文書がコードビューに残るからである (INV-90 (8-b))。開き直しは文書を作り直すので、保存中に置くと INV-54 で断られる。`codeFileSaved` は文書を作り直さないので、保存中のままでよい (Markdown の 11-e の `saved` のトーストと同じく、書き終えた処理の続き)。この順は実装 (`CodeEditController._write` と `_save` の `finally` の後) のとおり (レビュー 2 回目の N4)。
+9. 書き終えたその場で (名前が `.md` でも。11-e は `writingFile` のまま。同じ世代の文書のときだけ)、`codeFileSaved(file)`: `SourceFileRenderer.takeSavedFile`、ファイル情報、未保存の印。言語が変わったら、続けて `_followLanguage`: 編集欄をすぐ色付けし直し (`recolor`)、`codeLanguageChanged(isViewShown)`: 表示の描き直し (編集中でない時)、目次とコマンドパレットの有無、検索の印。名前が `.md` なら、`_followLanguage` は、下の開き直しが終わっても文書がコードビューに残る時だけ行う (INV-90 (8-c))。言語が変わったかは、最後に合わせた言語 (`CurrentCodeDocument` が覚える) と比べる (INV-90 (8-d))。名前が `.md` なら、11-e が idle に戻った後に `reopenAsMarkdown(file, handle)` (書いたバイト列の `File` を、`DocumentOpening.reopenSavedFile` が、ドロップの道で、今の文書の番のまま開く。NE-19、INV-21 (16-l))。`.md` でも `codeFileSaved` を呼ぶのは、開き直しが待つか断られると、文書がコードビューに残るからである (INV-90 (8-b))。開き直しは文書を作り直すので、保存中に置くと INV-54 で断られる。`codeFileSaved` は文書を作り直さないので、保存中のままでよい (Markdown の 11-e の `saved` のトーストと同じく、書き終えた処理の続き)。この順は実装 (`CodeEditController._write` と `_save` の `finally` の後) のとおり (レビュー 2 回目の N4)。
 10. 失敗: 保存のダイアログが `AbortError` で終わったら、INV-108 のトーストを出す (`host.offerDownload({fileName: 文書の名前, start})`。`start()` は手順 4 で作ったバイト列を、文書の今の名前で `startDownload(name, bytes, "application/octet-stream")` でダウンロードする。文字コードの答えは覚えない)。ほかはトースト (`saveActivationLost` / `saveNotFound` / `saveFailed`)。保存のダイアログの後の書き込みの `AbortError` も、`saveFailed` を出す (2026-11-01 から。前は何も出さなかった)。ログは `LocalFileAccess` が出す (INV-109)。
 
 `LocalFileAccess` は写さずに広げて使う: `startSavePicker(suggestedName, types?)` (コードのファイルは、その拡張子の 1 つの種類 `{description: "<EXT> file", accept: {"text/plain": [".ext"]}}`。拡張子が無い・`/^\.[A-Za-z0-9+]{1,15}$/` に合わないときは種類を出さない。どちらでも「すべてのファイル」を選べる)、`writeFile(handle, data)` (バイト列)、`startDownload(name, data, mimeType)`。保存のダイアログの `id` は Markdown と共通なので、開くフォルダも共通 (INV-79)。

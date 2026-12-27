@@ -610,7 +610,7 @@ describe("AT-UI-147 the document changes once for each opening (INV-55 (3), 5.14
     ["[Clear]", async () => { app.elements.clearBtn.click(); await settle(); }],
   ])("AT-UI-147a should end the code document in one step at %s", async (_name, act) => {
     await drop("a.js", utf8("let a = 1;\n"));
-    const take = vi.spyOn(app.codeEdit, "takeDocument");
+    const take = vi.spyOn(app.codeEdit.currentCodeDocument, "takeDocument");
     await act();
     expect(take).toHaveBeenCalledTimes(1);
     expect([app.codeEdit.hasDocument(), app.codeEdit.isEditing()]).toEqual([false, false]);

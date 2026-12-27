@@ -6,7 +6,7 @@ import type CodeEditController from "../../js/classes/CodeEditController.ts";
 // Why: The app changes a code document in these steps with a step of the Markdown document between them (UIController), which a test of the controller alone has not.
 
 export function openCode(ctrl: CodeEditController, codeDocument: CodeDocument, fileHandle: FileSystemFileHandle | null) {
-  ctrl.takeDocument(ctrl.prepareDocument(codeDocument, { fileHandle, fullPath: null }));
+  ctrl.currentCodeDocument.takeDocument(ctrl.prepareDocument(codeDocument, { fileHandle, fullPath: null }));
   ctrl.letEditorGo();
   ctrl.noteFile();
 }
@@ -18,7 +18,7 @@ export async function readCode(ctrl: CodeEditController, file: File): Promise<Co
 
 /** Summary: The function shall leave the code document as [Clear] and a Markdown document do. */
 export function leaveCode(ctrl: CodeEditController) {
-  ctrl.takeDocument(ctrl.prepareDocument(null, null));
+  ctrl.currentCodeDocument.takeDocument(ctrl.prepareDocument(null, null));
   ctrl.letEditorGo();
 }
 
@@ -26,7 +26,7 @@ export function leaveCode(ctrl: CodeEditController) {
 export function takeReloaded(ctrl: CodeEditController, reader: ReturnType<CodeEditController["createReloadReader"]>) {
   const next = reader.next();
   if (!next) return;
-  ctrl.takeDocument(next);
+  ctrl.currentCodeDocument.takeDocument(next);
   ctrl.letEditorGo();
 }
 

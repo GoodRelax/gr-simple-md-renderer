@@ -57,6 +57,7 @@ import CodeDocument from "../js/classes/CodeDocument.ts";
 import CodeEditController from "../js/classes/CodeEditController.ts";
 import CodeEditHistory from "../js/classes/CodeEditHistory.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
+import CurrentCodeDocument from "../js/classes/CurrentCodeDocument.ts";
 import DocumentChange from "../js/classes/DocumentChange.ts";
 import DocumentFind from "../js/classes/DocumentFind.ts";
 import HoldMarkdownDocument from "../js/classes/HoldMarkdownDocument.ts";
@@ -110,7 +111,7 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 /** Summary: The map shall hold each class whose methods are the steps of an operation. */
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   ApplicationState, AskToLoadImages, AskToSendDiagrams, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ChangeTheme, CheckFileChange, ClipboardLink, CodeDocument, CodeEditController,
-  CodeEditHistory, CodeEditor, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DomImagePlaceholder, DrawDiagrams, EditMarkdownBody, EditPalette, EventDispatcher,
+  CodeEditHistory, CodeEditor, CurrentCodeDocument, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DomImagePlaceholder, DrawDiagrams, EditMarkdownBody, EditPalette, EventDispatcher,
   EventTurn, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands, RedrawWithLibraries,
   RenderDocument, RenderQueue, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, SwitchViewKind, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
   WriteDocumentFile,

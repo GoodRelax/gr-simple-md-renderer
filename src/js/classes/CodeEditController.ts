@@ -10,7 +10,7 @@ import { inferIndentUnit } from "../indentText.ts";
 import { foldJsonOnce, unfoldJsonOnce } from "../jsonFold.ts";
 import CodeDocument from "./CodeDocument.ts";
 import CodeEditHistory from "./CodeEditHistory.ts";
-import DocumentLocation from "./DocumentLocation.ts";
+import CurrentCodeDocument from "./CurrentCodeDocument.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import WriteDocumentFile from "./WriteDocumentFile.ts";
 import { codeEditModeStateMachine, EDITING, VIEWING } from "../codeEditTransitions.ts";
@@ -22,6 +22,7 @@ import type { CodeEditorHost } from "../codeEditPorts.ts";
 import type { CodeEditInputKind, CodeEditModeEventKind } from "../codeEditTransitions.ts";
 import type LocalFileAccess from "./LocalFileAccess.ts";
 import type CodeFileDialog from "./CodeFileDialog.ts";
+import type { CodeFilePlace, NewCodeDocument, RememberedEncoding } from "./CurrentCodeDocument.ts";
 import type { DiskBase, DiskTarget } from "../fileStamps.ts";
 import type { OverwriteConfirmPort, SavePickerType, WriteOutcome } from "../savingPorts.ts";
 import type EventTurn from "./EventTurn.ts";
@@ -31,11 +32,6 @@ import type { SaveEnd } from "./RunOneSave.ts";
 import { knownEncoding } from "./CodeDocument.ts";
 import { extensionOf, languageOfFileName, PICKER_EXTENSION } from "../fileNames.ts";
 
-/** Summary: The type shall hold where a file is: the handle to write it, and its path from the launcher (INV-105). */
-export type CodeFilePlace = { fileHandle: FileSystemFileHandle | null; fullPath: string | null };
-
-/** Summary: The type shall hold a code document, or none, with an undo record of its own, made before it takes the place of the current one; without a place the file stays (Reload). */
-export type NewCodeDocument = { document: CodeDocument | null; history: CodeEditHistory; place: { location: DocumentLocation | null; extension: string } | null; language: string | null };
 /** Summary: The type shall be what CodeEditController.createReloadReader() gives to one Reload. */
 export type CodeReloadReader = { readText: (file: File, bytes: Uint8Array) => Promise<string | null>; isCurrent: () => boolean; canReplace: () => boolean; next: () => NewCodeDocument | null };
 
@@ -81,14 +77,6 @@ interface CodeEditing {
   now?: () => number;
 }
 
-/**
- * Summary: The type shall hold what a save put into a file, while the document could not take it as its base.
- * Why: It is remembered by one assignment right after the write, before any step that can throw.
- */
-type UnfollowedWrite = { generation: number; fileHandle: FileSystemFileHandle; bytes: Uint8Array; lastModified: number | null };
-
-type RememberedEncoding = "original" | "utf-8" | null;
-
 /** Summary: The type shall be a text that belongs to one document, the document of that generation. */
 type TextOfGeneration = { text: string; generation: number };
 
@@ -116,6 +104,7 @@ function fileOfBytes(bytes: Uint8Array, name: string, lastModified: number | nul
  * Summary: In the port CodeEditHost (UIController), languageChanged shall tell that Save as gave a name of another language, isEdited that the file info's line count follows the text, and codeTextSettled that typing stopped or a fold ran, so that Find and the Index follow.
  */
 export default class CodeEditController {
+  declare currentCodeDocument: CurrentCodeDocument;
   declare _fileAccess: LocalFileAccess;
   declare _writeDocumentFile: WriteDocumentFile;
   declare _dialog: CodeFileDialog;
@@ -125,22 +114,13 @@ export default class CodeEditController {
   declare _isColoringOff: (text: string, language: string | null) => boolean;
   declare _isColoringGivenUp: () => boolean;
   declare _events: EventDispatcher<CodeEditModeEventKind>;
-  declare _document: CodeDocument | null;
-  declare _isDirty: boolean | null;
-  declare _openedExtension: string;
   declare _viewUnit: TextOfGeneration | null;
-  declare _location: DocumentLocation | null;
-  declare _generation: number;
-  declare _unfollowedWrite: UnfollowedWrite | null;
   declare _oneSave: RunOneSave;
   declare _editor: Editor | null;
   declare _editorGeneration: number;
   declare _displayText: TextOfGeneration | null;
   declare _slowToastGeneration: number | null;
   declare _plainToastGeneration: number | null;
-  declare _shownLanguage: string | null;
-  declare _history: CodeEditHistory;
-  declare _newHistory: () => CodeEditHistory;
 
   /**
    * @purity non-pure
@@ -168,28 +148,21 @@ export default class CodeEditController {
     this._highlight = editing.highlight ?? (() => null);
     this._isColoringOff = editing.isColoringOff ?? (() => false);
     this._isColoringGivenUp = editing.isColoringGivenUp ?? (() => false);
-    this._events = new EventDispatcher(host.turn, (event: CodeEditModeEventKind) => this._step(event)); // Spec: 11-h.
-    this._document = null;
-    this._isDirty = null; // Summary: The field shall hold whether the document is unsaved, or null until compared (isDirty).
-    this._openedExtension = ""; // Summary: The field shall hold the extension of the file opened, e.g. ".txt" (NE-8).
-    this._viewUnit = null; // Summary: The field shall hold the indent unit of an unfold in the view, inferred once a document (L24), or null before the first one.
-    this._location = null; // Summary: The field shall hold where the code document is saved, the only place that tells it, or null without a document (INV-55 (1)).
-    this._generation = 0; // Why: A new document (open, close, reload) since a save started makes that save stale, and what a field holds with the generation of a document before counts as none.
-    this._unfollowedWrite = null; // Summary: The field shall hold the last write until the document has taken it as its base, or null.
-    this._editor = null; // Summary: The field shall hold the CodeEditor, made at the first edit, also while it still shows the document before (from takeDocument() until letEditorGo()).
-    this._editorGeneration = 0; // Summary: The field shall hold the generation of the document that the editor was started with (INV-55 (6)).
-    this._displayText = null; // Summary: The field shall hold the view's text with its JSON folds (INV-92), or null when the view shows the document's text.
-    this._slowToastGeneration = null; // Summary: The field shall hold the generation of the document that the large file toast (NE-32) was shown for last, or null for none.
-    this._plainToastGeneration = null; // Summary: The field shall hold the generation of the document that a toast that the editor has no colors (INV-86 (2), INV-127 (4), INV-130 (5)) was shown for last, or null for none.
-    this._shownLanguage = null; // Summary: The field shall hold the language (languageOfFileName) that the colors and the tools followed last.
     /** @purity non-pure */
-    this._newHistory = () =>
+    const createHistory = () =>
       new CodeEditHistory({
         limit: CONFIG.edit.undoMaxSteps,
         pauseMs: CONFIG.codeEdit.undoPauseMs,
         now: editing.now ?? (() => performance.now()), // Why: A pause (INV-88) is an elapsed time, so a monotonic clock measures it (R3 Time).
       });
-    this._history = this._newHistory();
+    this.currentCodeDocument = new CurrentCodeDocument(createHistory);
+    this._events = new EventDispatcher(host.turn, (event: CodeEditModeEventKind) => this._step(event)); // Spec: 11-h.
+    this._viewUnit = null; // Summary: The field shall hold the indent unit of an unfold in the view, inferred once a document (L24), or null before the first one.
+    this._editor = null; // Summary: The field shall hold the CodeEditor, made at the first edit, also while it still shows the document before (from takeDocument() until letEditorGo()).
+    this._editorGeneration = 0; // Summary: The field shall hold the generation of the document that the editor was started with (INV-55 (6)).
+    this._displayText = null; // Summary: The field shall hold the view's text with its JSON folds (INV-92), or null when the view shows the document's text.
+    this._slowToastGeneration = null; // Summary: The field shall hold the generation of the document that the large file toast (NE-32) was shown for last, or null for none.
+    this._plainToastGeneration = null; // Summary: The field shall hold the generation of the document that a toast that the editor has no colors (INV-86 (2), INV-127 (4), INV-130 (5)) was shown for last, or null for none.
   }
 
   // Section: semi-pure-immutable: saving (INV-90)
@@ -227,43 +200,31 @@ export default class CodeEditController {
 
   /** @purity semi-pure-mutable */
   get document(): CodeDocument | null {
-    return this._document;
+    return this.currentCodeDocument.document;
   }
 
   /** @purity semi-pure-mutable */
   hasDocument(): boolean {
-    return this._document !== null;
+    return this.document !== null;
   }
 
   /** @purity semi-pure-mutable */
   fileName(): string {
-    return this._document?.fileName ?? "";
+    return this.currentCodeDocument.fileName();
   }
 
   /** @purity semi-pure-mutable */
   currentText(): string {
-    return this._document?.text ?? "";
+    return this.currentCodeDocument.currentText();
   }
 
   /**
    * Spec: INV-21.
-   * Spec: INV-137 (4).
-   * Why: A key does no comparison of the texts (G10), so while typing a text not compared yet counts as unsaved, and it is compared when typing stops or when asked otherwise.
-   * Why: Asked otherwise, the text on the screen decides, because the document can be behind it after a failure.
-   * Why: When the saved text did not follow a write, no text is known to be the file's, not even the one the document was opened with, so the document counts as unsaved until the next save or document.
    * @purity semi-pure-mutable
    * @param isTyping - asked for the mark while typing
    */
   isDirty(isTyping = false): boolean {
-    if (this._document === null) return false;
-    if (this._unfollowedWrite?.generation === this._generation) return true;
-    const edited = isTyping ? null : this._editedText();
-    if (edited !== null && edited !== this._document.text) return edited !== this._document.savedText;
-    if (this._isDirty === null) {
-      if (isTyping) return true;
-      this._isDirty = this._document.isDirty();
-    }
-    return this._isDirty;
+    return this.currentCodeDocument.isUnsaved(() => this._editedText(), isTyping);
   }
 
   /**
@@ -279,13 +240,13 @@ export default class CodeEditController {
    * @purity semi-pure-mutable
    */
   fileInfo(): { encoding: string; hasBom: boolean; lineEndingMode: string; lastModified: number | null } | null {
-    const d = this._document;
+    const d = this.document;
     return d ? { encoding: d.encoding, hasBom: d.hasBom, lineEndingMode: d.lineEndingMode, lastModified: d.lastModified } : null;
   }
 
   /** @purity semi-pure-mutable */
   language(): string {
-    return (this._document && languageOfFileName(this._document.fileName)) || "plaintext";
+    return languageOfFileName(this.fileName()) || "plaintext";
   }
 
   /**
@@ -302,7 +263,7 @@ export default class CodeEditController {
    * @purity semi-pure-mutable
    */
   isEditing(): boolean {
-    return this._isEditorShown() && isTextOfDocument(this._editorGeneration, this._generation);
+    return this._isEditorShown() && isTextOfDocument(this._editorGeneration, this.currentCodeDocument.generation);
   }
 
   /**
@@ -320,7 +281,7 @@ export default class CodeEditController {
    * @returns the text of the view with its folds, or null when the view shows the text of the document
    */
   _foldedText(): string | null {
-    return this._displayText?.generation === this._generation ? this._displayText.text : null;
+    return this._displayText?.generation === this.currentCodeDocument.generation ? this._displayText.text : null;
   }
 
   /**
@@ -361,7 +322,7 @@ export default class CodeEditController {
 
   /** @purity semi-pure-mutable */
   _isGuardTrue(guard: string): boolean {
-    if (guard === "canEdit") return this._document !== null && this._createEditor !== null;
+    if (guard === "canEdit") return this.hasDocument() && this._createEditor !== null;
     throw new Error("Unknown guard: " + guard);
   }
 
@@ -373,7 +334,7 @@ export default class CodeEditController {
    * @purity semi-pure-mutable
    */
   get fileHandle(): FileSystemFileHandle | null {
-    return (this._location?.fileHandle ?? null) as FileSystemFileHandle | null;
+    return this.currentCodeDocument.fileHandle as FileSystemFileHandle | null;
   }
 
   /**
@@ -382,7 +343,7 @@ export default class CodeEditController {
    * @purity semi-pure-mutable
    */
   get pathToOffer(): string | null {
-    return this.fileHandle ? null : (this._location?.fullPath ?? null);
+    return this.currentCodeDocument.pathToOffer;
   }
 
   // Section: semi-pure-mutable: saving (INV-90)
@@ -394,57 +355,20 @@ export default class CodeEditController {
    * @purity semi-pure-mutable
    */
   diskCheckTarget(): DiskTarget<FileSystemFileHandle> | null {
-    const { baselineBytes } = this._diskBase();
+    const { baselineBytes } = this.currentCodeDocument.diskBase();
     const { fileHandle } = this;
     const canCheckDisk = !this.isSaving() && fileHandle && baselineBytes;
     return canCheckDisk ? { fileHandle, baselineBytes } : null;
   }
 
-  /**
-   * Spec: INV-90 (8).
-   * Summary: The method shall return true when the name of the document has another language than the colors and the tools show.
-   * Why: After a save as .md they follow only when the opening as Markdown ended, and another save can give another .md name before that.
-   * @purity semi-pure-mutable
-   */
-  _hasNewLanguage(): boolean {
-    return languageOfFileName(this.fileName()) !== this._shownLanguage;
-  }
-
-  /**
-   * Summary: The method shall return the offered name of the save dialog (NE-8): the file's name with the extension it was opened with (after a Save as to another extension, the opened one again); a name without one stays as it is.
-   * @purity semi-pure-mutable
-   * @param name - the file's name now
-   */
-  _offeredName(name: string): string {
-    const ext = extensionOf(name);
-    if (!this._openedExtension || ext === this._openedExtension) return name;
-    return name.slice(0, name.length - ext.length) + this._openedExtension;
-  }
-
-  /**
-   * Spec: INV-111, INV-137 (4).
-   * Summary: The method shall return the bytes and the time that the document's file had when it was last read or written here.
-   * Why: After a write that the document could not take as its base, the file holds what was written, and another base would tell the user that another app wrote it.
-   * @purity semi-pure-mutable
-   */
-  _diskBase(): DiskBase {
-    const write = this._unfollowedWrite;
-    const isOwnFileWritten = write !== null && write.generation === this._generation && write.fileHandle === this.fileHandle;
-    if (isOwnFileWritten) return { baselineBytes: write.bytes, baselineTime: write.lastModified };
-    return { baselineBytes: this._document?.diskBytes ?? null, baselineTime: this._document?.lastModified ?? null };
-  }
-
   // Section: non-pure
 
   /**
-   * Why: A key does no comparison of the texts (G10), so another length counts as unsaved for sure and the same length is compared when asked (isDirty).
    * @purity non-pure
    * @param text - LF text
    */
   updateText(text: string) {
-    if (!this._document) return;
-    this._setDocument(this._document.withText(text));
-    if (text.length !== this._document.savedText.length) this._isDirty = true;
+    this.currentCodeDocument.updateText(text);
   }
 
   /**
@@ -486,7 +410,7 @@ export default class CodeEditController {
    * @purity non-pure
    */
   showDocumentText() {
-    if (this._document && !this.isEditing()) this._host.showCodeText(this.shownText(), true);
+    if (this.hasDocument() && !this.isEditing()) this._host.showCodeText(this.shownText(), true);
   }
 
   /**
@@ -508,30 +432,7 @@ export default class CodeEditController {
    * @purity non-pure
    */
   prepareDocument(codeDocument: CodeDocument | null, place?: CodeFilePlace | null): NewCodeDocument {
-    const history = this._newHistory();
-    history.reset(codeDocument?.text ?? "", 0, 0);
-    const fileName = codeDocument?.fileName ?? "";
-    const language = languageOfFileName(fileName);
-    if (place === undefined) return { document: codeDocument, history, place: null, language };
-    const location = place && new DocumentLocation(fileName, place.fileHandle, place.fullPath);
-    return { document: codeDocument, history, place: { location, extension: extensionOf(fileName) }, language };
-  }
-
-  /**
-   * Spec: 5.14.11, INV-55, INV-90.
-   * Summary: The method shall put a prepared code document, or none, in the place of the current one, with the file it is saved to; the editor of the one before stays until letEditorGo().
-   * Why: The Markdown document changes in the same step, and nothing here is called, so nothing can throw between them.
-   * Why: The new generation alone parts what belongs to the document before (its editor, its folds, its indent unit, the toasts it had), so there is no list of things to set back that could miss one.
-   * @purity non-pure
-   */
-  takeDocument(next: NewCodeDocument) {
-    this._generation++;
-    this._history = next.history;
-    this._openedExtension = next.place ? next.place.extension : this._openedExtension;
-    this._location = next.place ? next.place.location : this._location;
-    this._document = next.document;
-    this._isDirty = null;
-    this._shownLanguage = next.language;
+    return this.currentCodeDocument.prepareDocument(codeDocument, place);
   }
 
   /**
@@ -566,7 +467,7 @@ export default class CodeEditController {
    * @purity non-pure
    */
   fold(direction: "fold" | "unfold") {
-    if (!this._document) return;
+    if (!this.hasDocument()) return;
     const m = CONFIG.messages.codeEdit;
     if (!this.isJson()) {
       this._host.toast(m.foldJsonOnly);
@@ -589,7 +490,7 @@ export default class CodeEditController {
       (this._editor as Editor).setText(result.text, caret, caret);
       return;
     }
-    this._displayText = { text: result.text, generation: this._generation };
+    this._displayText = { text: result.text, generation: this.currentCodeDocument.generation };
     this._host.showCodeText(result.text, false);
   }
 
@@ -600,8 +501,8 @@ export default class CodeEditController {
    * @param message - null: the view told it already, so it is only remembered
    */
   tellColorsOff(message: string | null) {
-    if (this._plainToastGeneration !== this._generation && message !== null) this._host.toast(message);
-    this._plainToastGeneration = this._generation;
+    if (this._plainToastGeneration !== this.currentCodeDocument.generation && message !== null) this._host.toast(message);
+    this._plainToastGeneration = this.currentCodeDocument.generation;
   }
 
   /**
@@ -612,15 +513,6 @@ export default class CodeEditController {
   _takeEditedText() {
     const edited = this._editedText();
     if (edited !== null && edited !== this.currentText()) this._takeEditorText(edited);
-  }
-
-  /**
-   * Why: Setting _isDirty to null defers the comparison of the texts to the next isDirty call, so a key does none (G10).
-   * @purity non-pure
-   */
-  _setDocument(codeDocument: CodeDocument | null) {
-    this._document = codeDocument;
-    this._isDirty = null;
   }
 
   /**
@@ -697,7 +589,7 @@ export default class CodeEditController {
         break;
       case "stopEditor":
         run.text = (this._editor as Editor).stop();
-        if (this._editorGeneration !== this._generation) run.text = this.currentText(); // Why: The text of a document before is not shown either (INV-55 (6)).
+        if (this._editorGeneration !== this.currentCodeDocument.generation) run.text = this.currentText(); // Why: The text of a document before is not shown either (INV-55 (6)).
         break;
       case "keepEditedText": // Why: Taken before the editor goes, so when the document cannot take the text, the editor stays with it (INV-137 (5)).
         this._takeEditedText();
@@ -728,11 +620,11 @@ export default class CodeEditController {
   /** @purity non-pure */
   _startEditor() {
     this._editor ??= (this._createEditor as CreateEditor)(this._createEditorCallbacks());
-    this._editorGeneration = this._generation;
-    this._editor.start((this._document as CodeDocument).text, this._history);
+    this._editorGeneration = this.currentCodeDocument.generation;
+    this._editor.start((this.document as CodeDocument).text, this.currentCodeDocument.history);
     // Why: NE-32: a file of slowEditBytes or more (its size now, as the file info shows) gets one toast a document.
-    if (this._slowToastGeneration !== this._generation && (this._document as CodeDocument).fileBytes >= CONFIG.codeEdit.slowEditBytes) {
-      this._slowToastGeneration = this._generation;
+    if (this._slowToastGeneration !== this.currentCodeDocument.generation && (this.document as CodeDocument).fileBytes >= CONFIG.codeEdit.slowEditBytes) {
+      this._slowToastGeneration = this.currentCodeDocument.generation;
       this._host.toast(CONFIG.messages.codeEdit.slowEdit);
     }
     // Spec: INV-130 (5).
@@ -747,8 +639,8 @@ export default class CodeEditController {
    */
   _indentUnit(): string {
     if (this.isEditing()) return (this._editor as Editor).indentUnit;
-    if (this._viewUnit?.generation !== this._generation) {
-      this._viewUnit = { text: inferIndentUnit((this._document as CodeDocument).text, CONFIG.codeEdit.defaultIndent), generation: this._generation };
+    if (this._viewUnit?.generation !== this.currentCodeDocument.generation) {
+      this._viewUnit = { text: inferIndentUnit((this.document as CodeDocument).text, CONFIG.codeEdit.defaultIndent), generation: this.currentCodeDocument.generation };
     }
     return this._viewUnit.text;
   }
@@ -761,13 +653,12 @@ export default class CodeEditController {
    */
   _takeEditorText(text: string): boolean {
     const openedOn = this._editorGeneration;
-    const now = this._generation;
+    const now = this.currentCodeDocument.generation;
     if (!isTextOfDocument(openedOn, now)) {
       console.error(`The text of the code editor was not taken: it is of document ${openedOn}, and document ${now} is there`);
       return false;
     }
-    this._isDirty = null; // Why: Until the document has the text, the text counts as unsaved (INV-137).
-    this.updateText(text);
+    this.currentCodeDocument.updateText(text);
     return true;
   }
 
@@ -855,15 +746,14 @@ export default class CodeEditController {
    * @purity non-pure
    */
   createReloadReader(): CodeReloadReader {
-    const generation = this._generation;
-    const before = this._document as CodeDocument;
-    const diskBytes = this._document?.diskBytes; // Why: A save makes new ones, and typed text keeps them.
-    const lastWrite = this._unfollowedWrite; // Why: A save whose bytes the document could not take shows here only (INV-137 (4)).
+    const generation = this.currentCodeDocument.generation;
+    const before = this.document as CodeDocument;
+    const { writeMark } = this.currentCodeDocument;
     let next: NewCodeDocument | null = null;
     /** @purity semi-pure-mutable */
-    const isCurrent = () => generation === this._generation;
+    const isCurrent = () => generation === this.currentCodeDocument.generation;
     /** @purity semi-pure-mutable */
-    const isFileAsRead = () => diskBytes === this._document?.diskBytes && lastWrite === this._unfollowedWrite && !this.isSaving();
+    const isFileAsRead = () => writeMark === this.currentCodeDocument.writeMark && !this.isSaving();
     return {
       /** @purity non-pure */
       readText: async (file: File, bytes: Uint8Array) => {
@@ -899,9 +789,9 @@ export default class CodeEditController {
 
   /** @purity non-pure */
   async _save(isSaveAs: boolean): Promise<void> {
-    const doc = this._document;
+    const doc = this.document;
     if (!doc || !this._oneSave.dispatch(isSaveAs ? "saveAsRequested" : "saveRequested")) return; // Spec: 11-e, INV-58.
-    const generation = this._generation;
+    const generation = this.currentCodeDocument.generation;
     let end = NOT_WRITTEN;
     try {
       if (!this._mayWriteLossy(doc, isSaveAs)) return;
@@ -909,7 +799,7 @@ export default class CodeEditController {
       let remember = null;
       if (encoding === null) {
         const answer = await this._dialog.askSaveEncoding(doc.encoding);
-        if (!answer || generation !== this._generation) return;
+        if (!answer || generation !== this.currentCodeDocument.generation) return;
         encoding = answer === "original" ? doc.encoding : "utf-8";
         if (!isSaveAs) remember = answer;
       }
@@ -924,8 +814,8 @@ export default class CodeEditController {
     const { reopen } = end;
     if (!reopen) return;
     await this._host.reopenAsMarkdown(reopen.file, reopen.fileHandle, reopen.lastModified);
-    const isStillShown = generation === this._generation && this.fileName() === reopen.file.name;
-    if (isStillShown && this._hasNewLanguage()) this._followLanguage(generation);
+    const isStillShown = generation === this.currentCodeDocument.generation && this.fileName() === reopen.file.name;
+    if (isStillShown && this.currentCodeDocument.hasNewLanguage()) this._followLanguage(generation);
   }
 
   /**
@@ -937,7 +827,7 @@ export default class CodeEditController {
   _mayWriteLossy(doc: CodeDocument, isSaveAs: boolean): boolean {
     if (!doc.isLossy || !this._writeDocumentFile.canReplaceFile(isSaveAs)) return true;
     if (!this._host.confirmLossyWrite()) return false;
-    this._setDocument((this._document as CodeDocument).withLossAccepted());
+    this.currentCodeDocument.acceptLoss();
     return true;
   }
 
@@ -954,8 +844,8 @@ export default class CodeEditController {
    */
   async _write({ isSaveAs, encoding: chosen, generation, remember }: { isSaveAs: boolean; encoding: string; generation: number; remember: RememberedEncoding }): Promise<CodeSaveEnd> {
     this._takeEditedText(); // Spec: INV-137 (3).
-    const doc = this._document as CodeDocument;
-    const source: SavedSource = { doc, text: this.currentText(), name: doc.fileName, ownFile: this.fileHandle, diskBase: this._diskBase(), generation };
+    const doc = this.document as CodeDocument;
+    const source: SavedSource = { doc, text: this.currentText(), name: doc.fileName, ownFile: this.fileHandle, diskBase: this.currentCodeDocument.diskBase(), generation };
     // Why: The text is encoded and checked before the permission request or the save dialog, because the dialog may create the file it returns, so a stop after it could leave an empty file.
     // Why: In place or downloaded the name is known (NE-30: a .md name is UTF-8); the name of the save dialog only after it (_contentForPicked).
     const first = this._encode(doc, source.text, chosen, this._writeDocumentFile.asksForFile(source.ownFile, isSaveAs) ? "" : source.name);
@@ -963,7 +853,7 @@ export default class CodeEditController {
     if (!content) return NOT_WRITTEN;
     this._oneSave.dispatch("editsCommitted");
     // Why: Nothing may wait from the last question to here, because the press or the button of the question opens the file (INV-33).
-    const offeredName = this._offeredName(source.name);
+    const offeredName = this.currentCodeDocument.offeredName(source.name);
     const access = this._writeDocumentFile.startAccess(source.ownFile, isSaveAs, { fileName: offeredName, types: this._pickerTypes(offeredName), otherNames: [source.name] });
     const outcome = await this._writeDocumentFile.execute({
       access,
@@ -1005,8 +895,8 @@ export default class CodeEditController {
       return;
     }
     const isDownloaded = outcome.event === "downloadStarted";
-    const answer = isDownloaded && generation === this._generation ? remember : null;
-    if (answer) this._document = (this._document as CodeDocument).withSaveEncoding(answer);
+    const answer = isDownloaded && generation === this.currentCodeDocument.generation ? remember : null;
+    if (answer) this.currentCodeDocument.rememberEncoding(answer);
     this._host.toast(outcome.message);
     if (isDownloaded) this._toastIfMadeUtf8(chosen, encoded.encoding);
   }
@@ -1018,7 +908,7 @@ export default class CodeEditController {
    * @returns null: nothing is written
    */
   async _encodeInUtf8({ doc, text, name, generation }: SavedSource, unencodable: UnencodableText, remember: RememberedEncoding): Promise<SavedContent | null> {
-    if (!(await this._askUtf8(unencodable)) || generation !== this._generation) return null;
+    if (!(await this._askUtf8(unencodable)) || generation !== this.currentCodeDocument.generation) return null;
     const encoded = this._encode(doc, text, "utf-8", name);
     if (encoded.unencodableLines) return this._tellUnencodable(encoded);
     return { encoded, chosen: "utf-8", remember: remember && "utf-8" }; // Why: The answer UTF-8 is what Save remembers.
@@ -1031,14 +921,14 @@ export default class CodeEditController {
    * @returns the file to reopen as Markdown (NE-19), or null for none
    */
   _followWritten({ text, ownFile, generation }: SavedSource, { chosen, remember }: SavedContent, { message, written: { fileHandle, isRecognized, fileName: savedName, content: encoded, lastModified } }: WrittenCode): CodeSaveEnd["reopen"] {
-    const isCurrent = generation === this._generation;
-    // Why: The save dialog gives a new handle, also for the document's own file, and _diskBase compares handles.
-    if (isCurrent) this._unfollowedWrite = { generation, fileHandle: isRecognized ? (ownFile as FileSystemFileHandle) : fileHandle, bytes: encoded.data, lastModified };
-    const isBaseTaken = isCurrent && this._followWrite(generation, () => this._takeWrittenAsBase({ text, savedName, lastModified, encoded, fileHandle, remember }));
+    const isCurrent = generation === this.currentCodeDocument.generation;
+    // Why: The save dialog gives a new handle, also for the document's own file, and diskBase() compares handles.
+    if (isCurrent) this.currentCodeDocument.noteWritten({ fileHandle: isRecognized ? (ownFile as FileSystemFileHandle) : fileHandle, bytes: encoded.data, lastModified });
+    const isBaseTaken = isCurrent && this._followWrite(generation, () => this.currentCodeDocument.takeWritten({ text, savedName, lastModified, encoding: encoded.encoding, bytes: encoded.data, fileHandle, remember }));
     this._followWrite(generation, () => this._host.toast(message));
     this._followWrite(generation, () => this._toastIfMadeUtf8(chosen, encoded.encoding));
     if (!isCurrent) return null;
-    const hasNewLanguage = isBaseTaken && this._hasNewLanguage();
+    const hasNewLanguage = isBaseTaken && this.currentCodeDocument.hasNewLanguage();
     let reopen: CodeSaveEnd["reopen"] = null;
     /** @purity non-pure */
     const isTold = this._followWrite(generation, () => {
@@ -1084,29 +974,6 @@ export default class CodeEditController {
   }
 
   /**
-   * Spec: INV-24, INV-90, INV-111 (6).
-   * Summary: The method shall make the written text, name, time, encoding and bytes the base of the document, and the written file its target.
-   * Why: When UTF-8 was chosen, the document is UTF-8 now, so nothing is left to remember.
-   * @purity non-pure
-   * @param w.remember - Save asked: the answer to remember
-   */
-  _takeWrittenAsBase({ text, savedName, lastModified, encoded, fileHandle, remember }: {
-    text: string;
-    savedName: string;
-    lastModified: number | null;
-    encoded: EncodedText;
-    fileHandle: FileSystemFileHandle;
-    remember: RememberedEncoding;
-  }) {
-    const doc = this._document as CodeDocument;
-    const { data: bytes, encoding } = encoded;
-    const saved = doc.withSaved(text, savedName, lastModified, encoding, bytes.length, bytes);
-    this._setDocument(remember === "original" && encoding === doc.encoding ? saved.withSaveEncoding("original") : saved);
-    this._location = new DocumentLocation(savedName, fileHandle);
-    this._unfollowedWrite = null;
-  }
-
-  /**
    * Spec: INV-90 (7), INV-90 (8).
    * Summary: After a Save as gave a name of another language, the method shall color the text of the editor again, and tell the host.
    * Why: recolor does the pause's work without its onTextSettled, and a text typed over the limit just before may be plain now (INV-86 (2)), so _tellNoColorsReason follows it.
@@ -1114,7 +981,7 @@ export default class CodeEditController {
    * @param generation - of the document the save started from
    */
   _followLanguage(generation: number) {
-    this._shownLanguage = languageOfFileName(this.fileName());
+    this.currentCodeDocument.followLanguage();
     /** @purity non-pure */
     this._followWrite(generation, () => {
       this.editor?.recolor();

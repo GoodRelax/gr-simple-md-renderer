@@ -1,7 +1,7 @@
 import { attemptEach } from "../attemptEach.ts";
 import { errorNameForLog } from "../textTransforms.ts";
-import type CodeEditController from "./CodeEditController.ts";
-import type { NewCodeDocument } from "./CodeEditController.ts";
+import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
+import type { NewCodeDocument } from "./CurrentCodeDocument.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type { OpenedDocument } from "./HoldMarkdownDocument.ts";
 import type EventTurn from "./EventTurn.ts";
@@ -13,7 +13,7 @@ type ChangeParts = {
   turn: EventTurn;
   documents: HoldMarkdownDocument;
   drawing: Pick<DrawingSide, "body">;
-  codeEdit: CodeEditController;
+  currentCodeDocument: CurrentCodeDocument;
 };
 
 /** Summary: The type shall hold what takes the place of the current document, made before anything changes: null for none, and left out for a part that stays. */
@@ -93,7 +93,7 @@ export default class DocumentChange {
   _takeDocument({ body, opened, code }: NewDocuments) {
     if (body !== undefined) this.parts.drawing.body.takeDocument(body);
     if (opened !== undefined) this.parts.documents.takeDocument(opened);
-    if (code) this.parts.codeEdit.takeDocument(code);
+    if (code) this.parts.currentCodeDocument.takeDocument(code);
   }
 
   /**

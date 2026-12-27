@@ -11,7 +11,8 @@ import type ApplicationState from "./ApplicationState.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CodeDocument from "./CodeDocument.ts";
 import type CodeEditController from "./CodeEditController.ts";
-import type { CodeFilePlace, CodeReloadReader, NewCodeDocument } from "./CodeEditController.ts";
+import type { CodeReloadReader } from "./CodeEditController.ts";
+import type { CodeFilePlace, NewCodeDocument } from "./CurrentCodeDocument.ts";
 import type DocumentChange from "./DocumentChange.ts";
 import type { DocumentChangeStages } from "./DocumentChange.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
@@ -622,7 +623,7 @@ export default class DocumentOpening {
    * @param opening - the number of the drop
    * @purity non-pure
    */
-  _showDroppedMarkdown(file: File, place: CodeFilePlace, loaded: LoadedMarkdown, theme: "light" | "dark" | null, opening: number) {
+  _showDroppedMarkdown(file: File, place: CodeFilePlace<FileSystemFileHandle>, loaded: LoadedMarkdown, theme: "light" | "dark" | null, opening: number) {
     const name = "the opening of a Markdown file";
     /** @purity non-pure */
     const prepare = () => {
@@ -653,7 +654,7 @@ export default class DocumentOpening {
    * @param opening - the number of the drop
    * @purity non-pure
    */
-  async _showDroppedCode(file: File, place: CodeFilePlace, opened: CodeDocument, theme: "light" | "dark" | null, opening: number) {
+  async _showDroppedCode(file: File, place: CodeFilePlace<FileSystemFileHandle>, opened: CodeDocument, theme: "light" | "dark" | null, opening: number) {
     const name = "the opening of a code file";
     const { text } = opened;
     const note = createShownNote();

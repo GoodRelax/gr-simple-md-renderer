@@ -5,7 +5,7 @@ import { encodeText } from "../textWriting.ts";
 
 /**
  * Spec: SC-27, INV-89, INV-90.
- * Why: The class holds the encoding chosen for Save (NE-24) but no browser types, so the file handle stays with CodeEditController.
+ * Why: The class holds the encoding chosen for Save (NE-24) but no browser types, so the file handle stays with CurrentCodeDocument.
  */
 export default class CodeDocument {
   declare fileName: string;

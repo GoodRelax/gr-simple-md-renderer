@@ -1,6 +1,6 @@
 # GRSMD Gen2 プレリリース総合テスト仕様書
 
-**バージョン:** 2.244
+**バージョン:** 2.245
 **日付:** 2026-12-27 (v2.0: 2026-03-07)
 **対象:** `docs/index.html` (Vite ビルド出力, GitHub Pages HTTPS)
 **目的:** 全機能の正常動作を確認し、公開品質であることを保証する
@@ -5559,7 +5559,7 @@ AT の ID の無い試験も `npm test` の全件に含まれる。2026-10-29 �
 | AT-STA-14 | アプリの class (`.grsmd-table-tab`・`.md-block-hidden`・`.md-block-empty`) の CSS は、描画側が作った要素 (`#preview > …`) だけに当たる。不可視ブロックの帯のホバーのカーソルは pointer (リリース前の試験の N2 / N3) |
 | AT-STA-15 | `src/js` の、生成物の `uiTexts.ts` の外に、利用者に見える英文の文字列が無い (R15)。`config.ts` の数式の雛形の見出しは、文書へ挿す字なので数えない。文字列とテンプレートの字句のうち、文の終わり (2 文字以上の語と `.` `?` `!`) を持つもの、または空白を含み大文字と小文字で始まるものを数える (`console.*`・例外・import は除く)。検査そのものの試験を含む |
 | AT-STA-16 | トーストが画面の中で折り返す (`.toast` は `nowrap` でなく、`max-width: calc(100vw - 32px)`・中央揃え。`#toastContainer` も画面より広くならない。R11) |
-| AT-STA-17 | `HoldMarkdownDocument.ts` と `SaveMarkdownDocument.ts` (UseCase 層) は config を import せず、`window` / `document` を使わない。`UIController.ts`・`DocumentOpening.ts`・`DocumentChange.ts` は `fileAccess`・`DocumentSession`・`DocumentLocation`・`WriteDocumentFile` を使わない (今の保存先を持つのは HoldMarkdownDocument だけである。ファイルを読む入口は HoldMarkdownDocument、書く入口は SaveMarkdownDocument と、それが使う WriteDocumentFile である。INV-55) |
+| AT-STA-17 | `HoldMarkdownDocument.ts`・`SaveMarkdownDocument.ts` (UseCase 層) と `CurrentCodeDocument.ts` (Entity 層) は config を import せず、`window` / `document` を使わない。`UIController.ts`・`DocumentOpening.ts`・`DocumentChange.ts` は `fileAccess`・`DocumentSession`・`DocumentLocation`・`WriteDocumentFile` を使わない (今の保存先を持つのは HoldMarkdownDocument だけである。ファイルを読む入口は HoldMarkdownDocument、書く入口は SaveMarkdownDocument と、それが使う WriteDocumentFile である。INV-55) |
 | AT-STA-18 | `src/js` の正規表現 (正規表現の字句と、字句の文字列から作る `RegExp`) に、入れ子の量指定子が無い (ReDoS)。入れ子の量指定子は、繰り返す群 (`*`・`+`、または上限が 2 以上の `{n}`・`{n,}`・`{n,m}`) が、可変の部分 (`*`・`+`・`?`・`{n,}`・m > n の `{n,m}`、または選択の `\|`) を持つもの。例 `(?:\s*\n)*`・`(a+)+`・`(a+){2,8}`・`(?:a?a?)*`・`(?:\s\|\n)*`。遅延の `?` と、群の頭の `?` (例: `(?:`・`(?=`・`(?<name>`) は量指定子と数えない。線形と確かめたもの (区切りの文字を内側の量指定子が取れず、分け方が 1 通り: 空行の並び 2 件と引用の印 3 件) だけを、理由のコメント付きの一覧で許す。一覧の型は、src/js にあって検査が見つけるものに限る。検査そのものの試験を含む (5.13)。**AT-STA-18 が見ない形:** 入れ子の無い型が、始まりの位置ごとに長い並びを読み直して 2 乗の時間になるもの (例 `/[ \t]+$/` に、末尾でない長い空白の並び)。分け方の数ではなく、やり直しの回数で遅くなるため、AT-STA-19 が見る |
 | AT-STA-19 | `src/js` の正規表現に、(1) 先頭に錨 (`^`) が無く、1 つの字 (文字・エスケープ・文字の組) を上限なく繰り返す (`*`・`+`・`{n,}`) 所で始まり、くり返しの後ろに型が続くもの (例 `/[ \t]+$/`・`/ {2,}$/`・`/\n*$/`・`/(?:^\|[ \t]+)#+[ \t]*$/`。先頭の群は選択の枝ごとに見る。先頭の型 (例: 後ろ読み) は飛ばす。繰り返す群は AT-STA-18) が無い。長い並びの中のどの位置からも試し、試すたびに並びの残りを読み直すので 2 乗の時間になる (ReDoS)。並びだけの型 (`/\s+/`) は試した位置で一致するので線形。許す一覧は無い (末尾の並びは 関数 (例: `trailingRunLength`) で数える。AT-RUN)。(2) 後ろ読み (`(?<=`・`(?<!`) が無い (Safari 16.4 より前で構文の誤りになり、スクリプト全体が動かない。P-05 の iOS 15+)。検査そのものの試験を含む。**AT-STA-19 が見ない形:** 字で始まり、後ろの長い並びが始まりの字も取れるもの (例 `MarkdownBlockModel` の `TAG_RE` `/<…[^>]*?(\/?)>/` に、`>` の無い `<` の多い文字列。`<` ごとに残りを全部読む)。2 乗になるかは、並びの前の部分が長い並びの中で一致しうるかで決まり (閉じフェンスの `` /\n`{n}\s*$/ `` は `\s` が `\n` を取れるが、`` ` `` が続くので線形)、型の字面だけでは誤りなく分けられないため、静的な検査にしない。`TAG_RE` は最後の `>` より後ろを読まない形に直し、時間の試験 AT-BM-36 で見る |
 | AT-STA-22 | `src/index.html` の上部バーの `renderLight` と `renderDark` のボタンの要素が、字 "Light" と "Dark" だけを持つ (改行なし)。ファイルの中に、"Render" の後に改行 (`<br>`・`<br />`) か空白 (`&nbsp;` を含む) を挟んで "Light" / "Dark" が続く字が無い (SC-08、2026-11-01 のボタンの名前) |

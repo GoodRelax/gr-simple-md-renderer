@@ -249,12 +249,15 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     }
   });
 
-  it("AT-STA-17 should import no config and use no window / document in HoldMarkdownDocument and SaveMarkdownDocument (UseCase), and keep no file access in UIController and the opening of documents (INV-55)", () => {
+  it("AT-STA-17 should import no config and use no window / document in HoldMarkdownDocument, SaveMarkdownDocument (UseCase) and CurrentCodeDocument (Entity), and keep no file access in UIController and the opening of documents (INV-55)", () => {
     for (const file of ["HoldMarkdownDocument", "SaveMarkdownDocument"]) {
       const { identifiers, imports } = scan(resolve(jsDir, `classes/${file}.ts`));
       expect(imports.filter((i) => i.includes("config")), file).toEqual([]);
       expect([identifiers.has("window"), identifiers.has("document")], file).toEqual([false, false]);
     }
+    const code = scan(resolve(jsDir, "classes/CurrentCodeDocument.ts"));
+    const ownDocument = [...code.members].filter((name) => /^document\./.test(String(name))); // Why: The class has a field of the name document, so only a call on the page counts.
+    expect([code.imports.filter((i) => i.includes("config")), code.identifiers.has("window"), ownDocument], "CurrentCodeDocument").toEqual([[], false, []]);
     for (const file of ["UIController", "DocumentOpening", "DocumentChange"]) {
       const page = scan(resolve(jsDir, `classes/${file}.ts`));
       for (const name of ["fileAccess", "DocumentSession", "DocumentLocation", "WriteDocumentFile"]) {
@@ -1025,7 +1028,7 @@ describe("AT-STA-27 the step that changes the document runs nothing that can thr
     expect(riskyParts(source, "good", settersOf(source))).toEqual([]);
   });
 
-  it.each(["MarkdownBody", "HoldMarkdownDocument", "CodeEditController"])("AT-STA-27b should only assign to plain fields in takeDocument() of %s", (name) => {
+  it.each(["MarkdownBody", "HoldMarkdownDocument", "CurrentCodeDocument"])("AT-STA-27b should only assign to plain fields in takeDocument() of %s", (name) => {
     const source = read(resolve(jsDir, `classes/${name}.ts`));
     expect(riskyParts(source, "takeDocument", settersOf(source))).toEqual([]);
   });
