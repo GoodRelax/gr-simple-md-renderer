@@ -17,12 +17,11 @@ import { mathExtension } from "./helpers/math.ts";
 import { CONFIG } from "../js/config.ts";
 import { BLOCK_SETS, INLINE_SETS, useLongTextRules } from "../js/longTextRules.ts";
 import { createNestingLimiter } from "../js/nestingLimit.ts";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupEdit, flush } from "./helpers/editStack.ts";
 import { listFixtures, loadFixtureLf, loadSampleLf } from "./helpers/samples.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 import { takeRuns } from "../js/patternRuns.ts";
 
@@ -108,7 +107,7 @@ describe("AT-LTX a very long text (INV-136)", () => {
 
   it("AT-LTX-02 should take such a picture too in the inline reading alone (a table cell, the runs of a block)", () => {
     useLongTextRules();
-    const renderer = new MarkdownRenderer(document.createElement("div"), new MarkedParser(makeMarked()), null, new DompurifyDocumentSanitizer());
+    const renderer = markdownRendererOf(document.createElement("div"), new MarkedParser(makeMarked()), { colorizer: null });
     const text = `a ${picture()} b`;
     const tokens = renderer.lexInline(text);
     expect(tokens.map((t) => t.type)).toEqual(["text", "image", "text"]);

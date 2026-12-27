@@ -2,13 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Marked } from "marked";
 import { mathExtension } from "./helpers/math.ts";
 import hljs from "highlight.js/lib/common";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import HljsColorizer from "../js/classes/HljsColorizer.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { CONFIG } from "../js/config.ts";
 import { loadSampleLf, loadFixtureLf } from "./helpers/samples.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 import type { Links, Token, TokensList } from "marked";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 
@@ -35,7 +34,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     document.body.appendChild(preview);
     marked = createMarked();
     lexer = (src) => marked.lexer(src);
-    renderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
+    renderer = markdownRendererOf(preview, new MarkedParser(marked));
   });
 
   afterEach(() => {
@@ -77,7 +76,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
     renderer.renderBlocks(model(body));
     const other = document.createElement("div");
     document.body.appendChild(other);
-    await new MarkdownRenderer(other, new MarkedParser(createMarked()), new HljsColorizer(), new DompurifyDocumentSanitizer()).render(body);
+    await markdownRendererOf(other, new MarkedParser(createMarked())).render(body);
     expect(flatHtml(preview, true)).toBe(flatHtml(other, false));
     other.remove();
   }, HEAVY_TEST_TIMEOUT_MS);
@@ -89,7 +88,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
       renderer.renderBlocks(model(body));
       const other = document.createElement("div");
       document.body.appendChild(other);
-      await new MarkdownRenderer(other, new MarkedParser(createMarked()), new HljsColorizer(), new DompurifyDocumentSanitizer()).render(body);
+      await markdownRendererOf(other, new MarkedParser(createMarked())).render(body);
       expect(flatHtml(preview, true)).toBe(flatHtml(other, false));
       other.remove();
     },
@@ -386,7 +385,7 @@ describe("MarkdownRenderer.renderBlocks / replaceBlocks (real marked, DOMPurify,
       defaults: marked.defaults,
       parser: () => "",
     };
-    const r = new MarkdownRenderer(preview, new MarkedParser(broken as unknown as ConstructorParameters<typeof MarkedParser>[0]), new HljsColorizer(), new DompurifyDocumentSanitizer());
+    const r = markdownRendererOf(preview, new MarkedParser(broken as unknown as ConstructorParameters<typeof MarkedParser>[0]));
     r.renderBlocks(m);
     expect(preview.querySelector("img")).toBeNull();
     const message = "Reading this Markdown failed: <img src=x onerror=alert(1)>";

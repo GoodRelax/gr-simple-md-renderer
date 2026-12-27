@@ -23,14 +23,14 @@ import { CONFIG } from "../js/config.ts";
 import { createNestingLimiter } from "../js/nestingLimit.ts";
 import { KATEX_OPTIONS, lazyMath } from "../js/lazyMath.ts";
 import { spellWordsOf } from "../js/spellWords.ts";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupEdit, flush } from "./helpers/editStack.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
 import { listFixtures, loadFixtureLf, loadSampleLf } from "./helpers/samples.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 import type { TokensList } from "marked";
 import type { EditStack } from "./helpers/editStack.ts";
 import type { TestApp } from "./helpers/appStack.ts";
@@ -112,7 +112,7 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
     ["em in link text", "[*a ".repeat(4000) + "x" + "b*](u)".repeat(4000), "em", null],
     ["a run of stars", "*".repeat(8000) + "a" + "*".repeat(8000), "strong", null],
   ])("AT-NST-03 should draw a paragraph of very many nested spans (%s)", (_name, text, tag, levels) => {
-    const renderer = new MarkdownRenderer(document.createElement("div"), new MarkedParser(makeMarked()), null, new DompurifyDocumentSanitizer());
+    const renderer = markdownRendererOf(document.createElement("div"), new MarkedParser(makeMarked()), { colorizer: null });
     for (const result of [renderer.blockHtml(text), renderer.documentHtml(text)]) {
       expect(result.error).toBeNull();
       const shown = count(result.html, tag);
@@ -269,7 +269,7 @@ describe("AT-NST a formula of very many levels (INV-122 (5))", () => {
     marked.use(math.extension);
     marked.use(createNestingLimiter(CONFIG.nesting));
     const preview = document.createElement("div");
-    const renderer = new MarkdownRenderer(preview, new MarkedParser(marked), null, new DompurifyDocumentSanitizer(), undefined, math);
+    const renderer = markdownRendererOf(preview, new MarkedParser(marked), { colorizer: null, math });
     const body = `${raw}\n\nafter *it* $y$\n`;
     const model = MarkdownBlockModel.fromBody(body, (text) => renderer.lex(text));
     renderer.renderBlocks(model);

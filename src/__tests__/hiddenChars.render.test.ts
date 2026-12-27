@@ -5,18 +5,16 @@ vi.mock("../js/utils.ts", async () => {
   return { ...actual, applyTheme: vi.fn(), waitForDOMStability: vi.fn().mockResolvedValue(true) };
 });
 
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import { CONFIG } from "../js/config.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import { isHiddenMark, markHiddenChars } from "../js/hiddenCharMarks.ts";
 import { Marked } from "marked";
 import hljs from "highlight.js/lib/common";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { setupEdit, flush } from "./helpers/editStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 import type { EditStack } from "./helpers/editStack.ts";
 import { shownBy } from "./helpers/codeViewShown.ts";
 import type { Library } from "../js/libraryNames.ts";
@@ -143,7 +141,7 @@ describe("AT-HID-07 INV-101 (4)(5): marks in the Markdown preview", () => {
     document.body.appendChild(preview);
     try {
       const marked = new Marked();
-      const renderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
+      const renderer = markdownRendererOf(preview, new MarkedParser(marked));
       const fence = (lang: string) => `\`\`\`${lang}\nA${ZWSP}B\n\`\`\``;
       const md = ["mermaid", "plantuml", "puml", "js"].map(fence).join("\n\n");
       renderer.renderBlocks(MarkdownBlockModel.fromBody(md, (src) => marked.lexer(src), 1));

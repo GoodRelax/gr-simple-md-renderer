@@ -1,11 +1,9 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { Marked } from "marked";
 import { mathExtension } from "./helpers/math.ts";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import HljsColorizer from "../js/classes/HljsColorizer.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import { CONFIG } from "../js/config.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 
 // Spec: INV-66.
 // Why: The text color span goes through the same marked -> DOMPurify path; DOMPurify, ExternalImageGate and the CSP are not changed for it.
@@ -15,7 +13,7 @@ function renderer() {
   document.body.appendChild(preview);
   const marked = new Marked();
   marked.use(mathExtension());
-  return new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
+  return markdownRendererOf(preview, new MarkedParser(marked));
 }
 
 afterEach(() => document.body.replaceChildren());

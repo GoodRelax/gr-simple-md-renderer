@@ -6,8 +6,7 @@ import { KATEX_OPTIONS, lazyMath } from "../js/lazyMath.ts";
 import { CONFIG } from "../js/config.ts";
 import { PIECES_ALWAYS, PIECES_PER_CELL, PIECES_PER_CHARACTER, limitedMacros } from "../js/formulaLimits.ts";
 import { loadSampleLf } from "./helpers/samples.ts";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type { KatexOptions } from "katex";
@@ -192,7 +191,7 @@ describe("AT-FML a formula that makes very much (INV-138)", () => {
     const [, tex] = ENDLESS[1] as [string, string];
     const { marked, math } = appMarked();
     const preview = document.createElement("div");
-    const renderer = new MarkdownRenderer(preview, new MarkedParser(marked), null, new DompurifyDocumentSanitizer(), undefined, math);
+    const renderer = markdownRendererOf(preview, new MarkedParser(marked), { colorizer: null, math });
     const body = `${around(tex)}\n\nafter $y$\n`;
     const model = MarkdownBlockModel.fromBody(body, (text) => renderer.lex(text));
     renderer.renderBlocks(model);

@@ -4,9 +4,7 @@ import { fakeDrawer } from "./fakeDrawer.ts";
 import type { Mock } from "vitest";
 import { Marked } from "marked";
 import { mathExtension } from "./math.ts";
-import DompurifyDocumentSanitizer from "../../js/classes/DompurifyDocumentSanitizer.ts";
-import HljsColorizer from "../../js/classes/HljsColorizer.ts";
-import MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
+import type MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../../js/classes/PlantUMLRenderer.ts";
@@ -21,6 +19,7 @@ import { CONFIG } from "../../js/config.ts";
 import { createNestingLimiter } from "../../js/nestingLimit.ts";
 import { useLongTextRules } from "../../js/longTextRules.ts";
 import { viewPortOf } from "./viewPort.ts";
+import { markdownRendererOf } from "./markdownRendererOf.ts";
 import type { BlockRangeHost } from "../../js/classes/BlockRangeSelection.ts";
 import type { MarkdownBlock } from "../../js/classes/MarkdownBlockModel.ts";
 import type MarkdownBlockModel from "../../js/classes/MarkdownBlockModel.ts";
@@ -112,7 +111,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   useLongTextRules();
   marked.use(createNestingLimiter(CONFIG.nesting));
   const mermaidLib = fakeDrawer();
-  const markdownRenderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
+  const markdownRenderer = markdownRendererOf(preview, new MarkedParser(marked));
   const scrollMemento = new ScrollMemento(preview);
   const host = fakeHost();
   const drawing = createDrawingSide(

@@ -10,8 +10,7 @@ vi.mock("../js/utils.ts", async () => ({
 import { Marked } from "marked";
 import { CONFIG } from "../js/config.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import { createDrawingSide } from "../js/drawingSide.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
@@ -20,6 +19,7 @@ import { applyTheme } from "../js/utils.ts";
 import { makeLexer } from "./helpers/samples.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
 import { fakeFileHandle } from "./helpers/fakeFs.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 import { shownBy } from "./helpers/codeViewShown.ts";
 import type MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import type PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
@@ -188,7 +188,7 @@ describe("the drawing side", () => {
   describe("external image consent scope (INV-43)", () => {
     it("should show the placeholder again after resetExternalImageConsent() (UIController calls it for a dropped .md, INV-43)", async () => {
       const preview = document.createElement("div");
-      const { drawing } = createDrawing({ markdownRenderer: new MarkdownRenderer(preview, new MarkedParser(new Marked()), null, new DompurifyDocumentSanitizer()) });
+      const { drawing } = createDrawing({ markdownRenderer: markdownRendererOf(preview, new MarkedParser(new Marked()), { colorizer: null }) });
       const placeholder = () => preview.querySelector(".external-image-placeholder") as HTMLElement | null;
       const load = () => drawing.viewKind.loadMarkdown("![a](https://example.com/a.png)\n", "light");
       vi.spyOn(window, "confirm").mockReturnValue(true);

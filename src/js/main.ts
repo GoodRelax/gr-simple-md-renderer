@@ -13,7 +13,7 @@ import workerSource from "grsmd-worker-source";
 
 // Section: Local imports
 import { CONFIG } from "./config.ts";
-import { guardAppParts } from "./documentConfine.ts";
+import { keepLabelPressesInside } from "./documentConfine.ts";
 import { applyTheme, setToastContainer, showToast, waitForDOMStability } from "./utils.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
 import { katexFont } from "./katexFonts.ts";
@@ -27,6 +27,7 @@ import ApplicationState from "./classes/ApplicationState.ts";
 import ScrollMemento from "./classes/ScrollMemento.ts";
 import DompurifyDiagramSanitizer from "./classes/DompurifyDiagramSanitizer.ts";
 import DompurifyDocumentSanitizer from "./classes/DompurifyDocumentSanitizer.ts";
+import ExternalImageGate from "./classes/ExternalImageGate.ts";
 import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
 import MarkedParser from "./classes/MarkedParser.ts";
 import MermaidDrawer from "./classes/MermaidDrawer.ts";
@@ -104,7 +105,8 @@ const elements = {
 
 // Spec: INV-140 (2)(4).
 setToastContainer(document.getElementById("toastContainer"));
-guardAppParts(elements.preview, [...document.querySelectorAll("[id]")].map((part) => part.id));
+const appPartIds = new Set([...document.querySelectorAll("[id]")].map((part) => part.id)); // Why: No document is on the page yet, so each id is one of the app.
+keepLabelPressesInside(elements.preview);
 
 /**
  * Spec: 5.28.6.
@@ -141,7 +143,7 @@ const markdownRenderer = new MarkdownRenderer(
   MarkedParser.create(math, CONFIG.nesting),
   null,
   new DompurifyDocumentSanitizer(),
-  undefined,
+  { imageGate: new ExternalImageGate(elements.preview), appPartIds },
   math,
 );
 const nearView = NearView.create(scrollManager);

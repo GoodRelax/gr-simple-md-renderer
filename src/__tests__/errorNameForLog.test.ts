@@ -5,8 +5,7 @@ import { dirname, relative, resolve } from "node:path";
 import { errorNameForLog } from "../js/textTransforms.ts";
 import { Marked } from "marked";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
@@ -20,6 +19,7 @@ import type { ESTree } from "vite";
 import type { AstNode } from "./helpers/runtimeAst.ts";
 import { drawingOf } from "./helpers/fakeDrawer.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 import type ScrollMemento from "../js/classes/ScrollMemento.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 
@@ -138,7 +138,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
     const marked = new Marked();
     const preview = document.createElement("div");
     const colorizer: CodeColorizerPort = { isKnownLanguage: () => true, detect: () => null, color: fail, prepare: fail, hasLanguageName: () => true, colorBlock: fail };
-    const renderer = new MarkdownRenderer(preview, new MarkedParser(marked), colorizer, new DompurifyDocumentSanitizer());
+    const renderer = markdownRendererOf(preview, new MarkedParser(marked), { colorizer });
     const model = MarkdownBlockModel.fromBody("secret one\n\n```js\nsecret two\n```\n", (src) => marked.lexer(src), 7);
     expect(await linesOf(() => renderer.renderBlocks(model))).toEqual([["Coloring of code block 1 in block 8 failed:", "RangeError"]]);
     vi.spyOn(marked, "Lexer").mockImplementation(fail);

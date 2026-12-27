@@ -1,11 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Marked } from "marked";
 import { mathExtension } from "./helpers/math.ts";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import HljsColorizer from "../js/classes/HljsColorizer.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 import type { TokensList } from "marked";
 
 // Why: The marked setup is the same as in src/js/main.ts, on an isolated instance.
@@ -29,7 +28,7 @@ describe.each(PATHS)("MarkdownRenderer via %s", (path) => {
     document.body.appendChild(preview);
     const marked = createMarked();
     lexer = (src) => marked.lexer(src);
-    renderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
+    renderer = markdownRendererOf(preview, new MarkedParser(marked));
   });
 
   afterEach(() => {
@@ -160,7 +159,7 @@ describe.each(PATHS)("MarkdownRenderer via %s", (path) => {
           throw new Error("<img src=x onerror=alert(1)>");
         },
       };
-      renderer = new MarkdownRenderer(preview, new MarkedParser(throwingMarked as unknown as ConstructorParameters<typeof MarkedParser>[0]), new HljsColorizer(), new DompurifyDocumentSanitizer());
+      renderer = markdownRendererOf(preview, new MarkedParser(throwingMarked as unknown as ConstructorParameters<typeof MarkedParser>[0]));
       await renderer.render("anything");
 
       expect(preview.querySelector("img")).toBeNull();

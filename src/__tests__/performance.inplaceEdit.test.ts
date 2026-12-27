@@ -8,9 +8,6 @@ vi.mock("../js/utils.ts", async () => {
 import { Marked } from "marked";
 import { mathExtension } from "./helpers/math.ts";
 import hljs from "highlight.js/lib/common";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import HljsColorizer from "../js/classes/HljsColorizer.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
@@ -26,6 +23,7 @@ import { setupEdit, drawn } from "./helpers/editStack.ts";
 import { tap } from "./helpers/editDom.ts";
 import { fakeDrawer } from "./helpers/fakeDrawer.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 import type { TokensList } from "marked";
 import type { MarkdownBlock } from "../js/classes/MarkdownBlockModel.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
@@ -41,7 +39,7 @@ function realStack() {
   const marked = new Marked();
   marked.use(mathExtension());
   const mermaidLib = fakeDrawer();
-  const markdownRenderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
+  const markdownRenderer = markdownRendererOf(preview, new MarkedParser(marked));
   const drawing = createDrawingSide(
     new ApplicationState(),
     markdownRenderer,

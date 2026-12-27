@@ -3,11 +3,10 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import { confineElement, guardAppParts } from "../js/documentConfine.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import { confineElement, keepLabelPressesInside } from "../js/documentConfine.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import { marked } from "marked";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 
 // Spec: INV-140, INV-124.
 
@@ -30,8 +29,9 @@ const css = readCss("style.css");
 
 describe("AT-CNF what a document holds stays inside the preview (INV-140)", () => {
   let preview: HTMLDivElement;
+  let appPartIds: string[] = [];
   const shown = async (html: string) => {
-    await new MarkdownRenderer(preview, new MarkedParser(marked), null, new DompurifyDocumentSanitizer()).render(html);
+    await markdownRendererOf(preview, new MarkedParser(marked), { colorizer: null, appPartIds }).render(html);
     return preview.querySelector("#x") as HTMLElement;
   };
 
@@ -65,7 +65,7 @@ describe("AT-CNF what a document holds stays inside the preview (INV-140)", () =
     const form = preview.firstElementChild as HTMLFormElement;
     // Why: A browser gives the field in the place of the style, and jsdom does not.
     Object.defineProperty(form, "style", { value: form.firstElementChild });
-    confineElement(form);
+    confineElement(form, new Set());
     expect(form.getAttribute("style")).toBe("color: red;");
   });
 
@@ -75,7 +75,7 @@ describe("AT-CNF what a document holds stays inside the preview (INV-140)", () =
     // Why: A browser gives the field in the place of each part, and jsdom does not. DOMPurify takes away a form that hides the other parts, before these checks.
     for (const name of ["getAttribute", "hasAttribute", "hasAttributes", "getAttributeNames", "localName", "classList", "className", "id", "matches", "closest"]) Object.defineProperty(form, name, { value: form.firstElementChild });
     new ExternalImageGate(preview).neutralize(form);
-    confineElement(form);
+    confineElement(form, new Set());
     expect([...form.attributes].map(({ name, value }) => `${name}=${value}`)).toEqual(["class=mine", "style="]);
   });
 
@@ -91,11 +91,12 @@ describe("AT-CNF what a document holds stays inside the preview (INV-140)", () =
       part = document.createElement("button");
       part.id = "part";
       document.body.prepend(part);
-      guardAppParts(preview, ["part"]);
+      appPartIds = ["part"];
+      keepLabelPressesInside(preview);
     });
     afterEach(() => {
       part.remove();
-      guardAppParts(document.createElement("div"), []);
+      appPartIds = [];
     });
 
     it.each(["part", " part\t", "part part"])("AT-CNF-06 should take off every attribute that names it alone: %j", async (value) => {

@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import HljsColorizer from "../js/classes/HljsColorizer.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import { Marked } from "marked";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 
 // Spec: INV-01, INV-19, CON-12.
 // Why: A later DOMPurify can let through an element or an attribute that is new to it, so the test goes through the names and shows what is left of an address.
@@ -54,7 +52,7 @@ const ADDRESSES: [label: string, value: string][] = [
 
 /** Summary: The function shall clean every element with every attribute of this value as a document's, and return the names of the elements that are left, and those that hold the value by attribute. */
 function sweep(value: string): { elements: Set<string>; holders: Map<string, Set<string>> } {
-  const { sanitizer } = new MarkdownRenderer(document.createElement("div"), new MarkedParser(new Marked()), new HljsColorizer(), new DompurifyDocumentSanitizer());
+  const { sanitizer } = markdownRendererOf(document.createElement("div"), new MarkedParser(new Marked()));
   const attributes = [
     ...URL_ATTRIBUTES.split(" ").map((name) => `${name}="${value}"`),
     ...CSS_ATTRIBUTES.split(" ").map((name) => `${name}="url(${value})"`),

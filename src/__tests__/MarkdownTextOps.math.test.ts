@@ -4,12 +4,10 @@ import markedKatex from "marked-katex-extension";
 import { mathExtension } from "./helpers/math.ts";
 import { lazyMath } from "../js/lazyMath.ts";
 import katex from "katex";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import { CONFIG } from "../js/config.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 import type { Token, Tokens } from "marked";
 import type { TextEdit } from "../js/classes/MarkdownTextOps.ts";
 
@@ -220,7 +218,7 @@ describe("AT-MATH-05 the templates render with KaTeX without an error", () => {
     const preview = document.createElement("div");
     const marked = new Marked();
     marked.use(mathExtension());
-    new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer()).render(`${boxes}\n\nNapier: ${M}\n`);
+    markdownRendererOf(preview, new MarkedParser(marked)).render(`${boxes}\n\nNapier: ${M}\n`);
     expect(preview.querySelectorAll(".katex-display")).toHaveLength(3);
     expect(preview.querySelectorAll(".katex")).toHaveLength(4);
     expect(preview.querySelector(".katex-error")).toBeNull();

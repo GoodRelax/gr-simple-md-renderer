@@ -4,11 +4,10 @@ import { mathExtension } from "./helpers/math.ts";
 import DOMPurify from "dompurify";
 import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
 import DompurifyDocumentSanitizer, { PURIFY_CONFIG } from "../js/classes/DompurifyDocumentSanitizer.ts";
-import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import { confineElement } from "../js/documentConfine.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 import type { Config } from "dompurify";
 
 // Why: The private DOMPurify instance gets its config once (setConfig) because passing it on every call made DOMPurify clone and parse it for each of the ~15,000 blocks of a 1 MB document, which was most of the full render time, and the sanitizing rules must stay exactly the same.
@@ -19,7 +18,7 @@ function setup() {
   const marked = new Marked();
   marked.use(mathExtension());
   const sanitizer = new DompurifyDocumentSanitizer();
-  const renderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), sanitizer);
+  const renderer = markdownRendererOf(preview, new MarkedParser(marked), { sanitizer });
   return { preview, marked, renderer, sanitizer };
 }
 
@@ -67,7 +66,7 @@ describe("the private DOMPurify instance is configured once (render speed, OS-14
     const reference = DOMPurify(window);
     reference.addHook("afterSanitizeAttributes", (node) => {
       renderer.imageGate.neutralize(node);
-      confineElement(node);
+      confineElement(node, new Set());
     });
     expect(renderer.sanitizer.sanitize(html)).toBe(reference.sanitize(html, PURIFY_CONFIG as Config));
   });

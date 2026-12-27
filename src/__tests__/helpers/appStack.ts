@@ -5,9 +5,7 @@ import { fakeDrawer } from "./fakeDrawer.ts";
 import type { Mock } from "vitest";
 import { Marked } from "marked";
 import { mathExtension } from "./math.ts";
-import DompurifyDocumentSanitizer from "../../js/classes/DompurifyDocumentSanitizer.ts";
-import HljsColorizer from "../../js/classes/HljsColorizer.ts";
-import MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
+import type MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../../js/classes/PlantUMLRenderer.ts";
@@ -36,6 +34,7 @@ import { fakeBackground } from "./fakeWorker.ts";
 import { inTurn } from "./inTurn.ts";
 import { conflictByConfirm, createUiElements, trackGlobalListeners, createSavingDocuments } from "./uiMocks.ts";
 import { viewPortOf } from "./viewPort.ts";
+import { markdownRendererOf } from "./markdownRendererOf.ts";
 import type { TestUiElements } from "./uiMocks.ts";
 import type { ShownBlock } from "./editStack.ts";
 import type CodeFileDialog from "../../js/classes/CodeFileDialog.ts";
@@ -144,7 +143,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   useLongTextRules();
   marked.use(createNestingLimiter(CONFIG.nesting));
   const mermaidLib = fakeDrawer();
-  const markdownRenderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
+  const markdownRenderer = markdownRendererOf(preview, new MarkedParser(marked));
   const scrollMemento = new ScrollMemento(preview);
   const meta = { fileName: "a.py", fileSize: 10, lineCount: 1, language: "python", lastModified: 0, updatedAtStr: "x" };
   const drawCode = (text: string) => {

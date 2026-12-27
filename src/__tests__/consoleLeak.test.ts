@@ -3,9 +3,8 @@ import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import katex from "katex";
 import hljs from "highlight.js/lib/common";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import PlantUmlTextEncoder from "../js/classes/PlantUmlTextEncoder.ts";
@@ -13,6 +12,7 @@ import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import { CONFIG } from "../js/config.ts";
 import { KATEX_OPTIONS, lazyMath } from "../js/lazyMath.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 import type { BlockLexer } from "../js/classes/MarkdownBlockModel.ts";
 import type { LazyMath } from "../js/lazyMath.ts";
 import type { AutoHighlightResult } from "highlight.js";
@@ -59,7 +59,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
     math = lazyMath(markedKatex, KATEX_OPTIONS, library ? katex : null);
     marked.use(math.extension);
     lexer = (src) => marked.lexer(src);
-    renderer = new MarkdownRenderer(preview, new MarkedParser(marked), library ? new HljsColorizer() : null, new DompurifyDocumentSanitizer(), undefined, math);
+    renderer = markdownRendererOf(preview, new MarkedParser(marked), { colorizer: library ? new HljsColorizer() : null, math });
   };
   const show = (markdown: string) => renderer.renderBlocks(MarkdownBlockModel.fromBody(markdown, lexer, 1));
 

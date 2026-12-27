@@ -1,13 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Marked } from "marked";
 import { mathExtension } from "./helpers/math.ts";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import HljsColorizer from "../js/classes/HljsColorizer.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { findAnchor, openDetailsAround } from "../js/documentAnchors.ts";
 import { headingSlug, numberRepeated } from "../js/headingSlugs.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 
 // Spec: INV-126.
 // Why: The test files are ASCII (AT-STA-20), so the other characters are escapes.
@@ -25,7 +24,7 @@ beforeEach(() => {
   document.body.append(preview);
   marked = new Marked();
   marked.use(mathExtension());
-  renderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
+  renderer = markdownRendererOf(preview, new MarkedParser(marked));
 });
 afterEach(() => {
   preview.remove();

@@ -4,12 +4,10 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { Marked } from "marked";
 import { mathExtension } from "./helpers/math.ts";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import HljsColorizer from "../js/classes/HljsColorizer.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { makeLexer, loadFixtureLf, loadSampleLf, makeOneMegabyteTextDoc } from "./helpers/samples.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 import type { Token } from "marked";
 
 // Spec: INV-41.
@@ -21,7 +19,7 @@ const fullLexer = makeLexer();
 function renderer() {
   const marked = new Marked();
   marked.use(mathExtension());
-  return new MarkdownRenderer(document.createElement("div"), new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
+  return markdownRendererOf(document.createElement("div"), new MarkedParser(marked));
 }
 
 const shape = (m: MarkdownBlockModel) => ({

@@ -1,10 +1,10 @@
 import { attributeBeforeCleaning, placeIn } from "../utils.ts";
 import { CONFIG } from "../config.ts";
 import { confineElement } from "../documentConfine.ts";
-import ExternalImageGate from "./ExternalImageGate.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
 import { markHiddenChars, unmarkHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
 import { errorNameForLog, escapeHtml } from "../textTransforms.ts";
+import type ExternalImageGate from "./ExternalImageGate.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type { BlockLinks, MarkdownBlock } from "./MarkdownBlockModel.ts";
 import type { DocumentToken, DocumentTokens } from "../documentTokens.ts";
@@ -76,6 +76,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   /**
    * @param colorizer - null until highlight.js has run (useLibrary, INV-81)
    * @param sanitizer - for this renderer only, as it gets the renderer's check of each element (marked has no built-in sanitizer)
+   * @param guards - what checks each element of a document: the gate of the images, and the ids of the parts of the app that the page has from its start (INV-140 (4)). Both are always given, because a check that is missing would not be noticed
    * @param math - the lazyMath of marked's math extension, when KaTeX runs on demand
    * @purity non-pure
    */
@@ -84,7 +85,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     parser: MarkdownParserPort,
     colorizer: CodeColorizerPort | null,
     sanitizer: DocumentSanitizerPort,
-    imageGate: ExternalImageGate = new ExternalImageGate(preview),
+    { imageGate, appPartIds }: { imageGate: ExternalImageGate; appPartIds: ReadonlySet<string> },
     math: LazyMath | null = null,
   ) {
     this.preview = preview;
@@ -106,7 +107,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       // Why: The app keeps these ids for itself, so a document's own id like a library's data block id is dropped.
       if (attributeBeforeCleaning(node, "id")?.toLowerCase().startsWith(APP_ID_PREFIX)) node.removeAttribute("id");
       this.imageGate.neutralize(node); // Spec: INV-19.
-      confineElement(node);
+      confineElement(node, appPartIds);
     });
     // Spec: INV-01 (1).
     // Why: A form of the document stays as it looks, but its button sends nothing; the policy of the page (form-action) refuses a sending too. A form with method="dialog" only closes the <dialog> around it.

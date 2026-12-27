@@ -3,11 +3,9 @@ import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import katex from "katex";
 import ApplicationState from "../../js/classes/ApplicationState.ts";
-import DompurifyDocumentSanitizer from "../../js/classes/DompurifyDocumentSanitizer.ts";
 import EventTurn from "../../js/classes/EventTurn.ts";
 import HljsColorizer from "../../js/classes/HljsColorizer.ts";
 import LibraryLoader from "../../js/classes/LibraryLoader.ts";
-import MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../../js/classes/MermaidRenderer.ts";
 import PlantUMLRenderer from "../../js/classes/PlantUMLRenderer.ts";
@@ -20,6 +18,7 @@ import { LIBRARY_NAMES } from "../../js/libraryNames.ts";
 import { arriveData, fakeBoot } from "./fakeBoot.ts";
 import { drawingOf } from "./fakeDrawer.ts";
 import { viewPortOf } from "./viewPort.ts";
+import { markdownRendererOf } from "./markdownRendererOf.ts";
 import type { CodeColorizerPort, DiagramDrawer } from "../../js/libraryPorts.ts";
 
 /** Summary: The function shall wait until all has run that waits for no more than a turn. */
@@ -67,7 +66,7 @@ export function stack(libs = {}) {
   const marked = new Marked();
   const math = lazyMath(markedKatex, { throwOnError: false });
   marked.use(math.extension);
-  const markdownRenderer = new MarkdownRenderer(preview, new MarkedParser(marked), null, new DompurifyDocumentSanitizer(), undefined, math);
+  const markdownRenderer = markdownRendererOf(preview, new MarkedParser(marked), { colorizer: null, math });
   const mermaidRenderer = new MermaidRenderer(preview, null);
   const plantumlRenderer = new PlantUMLRenderer(preview, null);
   const sourceFileRenderer = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>);

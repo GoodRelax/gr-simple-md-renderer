@@ -2,12 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Marked } from "marked";
 import { mathExtension } from "./helpers/math.ts";
 import hljs from "highlight.js/lib/common";
-import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
-import HljsColorizer from "../js/classes/HljsColorizer.ts";
-import MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
+import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import { CONFIG } from "../js/config.ts";
+import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
 import type { TokensList } from "marked";
 
 // Why: highlight.js has language patterns that are quadratic in a long block, and its language detection runs every language over the whole block, so a block without a language is detected from its first CONFIG.rendering.highlightDetectChars characters and a block longer than CONFIG.rendering.highlightMaxChars is not highlighted (plain text) (owner ruling 2026-10-25, review of the render hang Q3).
@@ -27,7 +26,7 @@ describe("AT-MR code block highlighting limits (5.8)", () => {
     const marked = new Marked();
     marked.use(mathExtension());
     lexer = (src) => marked.lexer(src);
-    renderer = new MarkdownRenderer(preview, new MarkedParser(marked), new HljsColorizer(), new DompurifyDocumentSanitizer());
+    renderer = markdownRendererOf(preview, new MarkedParser(marked));
   });
 
   afterEach(() => {

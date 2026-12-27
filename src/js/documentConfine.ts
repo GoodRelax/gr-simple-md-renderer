@@ -20,18 +20,13 @@ const HTML_SPACES = /[\t\n\f\r ]+/;
 // Summary: The constant shall hold the classes that the style sheets give to the parts of the app (tools/ownPartRules.mjs).
 const OWN_CLASSES: ReadonlySet<string> = new Set(ownClasses.split(" "));
 
-// Summary: The variable shall hold the ids of the parts of the app that the page has from its start.
-let appPartIds: ReadonlySet<string> = new Set();
-
 /**
  * Spec: INV-140 (4).
- * Summary: The function shall take the ids of the parts of the app, and from then on let no press on a label of the document reach an element outside the preview.
+ * Summary: The function shall let no press on a label of the document reach an element outside the preview from then on.
  * Why: The app makes some parts later, and the text of a document is cleaned only once, so the press is checked when it comes.
  * @purity non-pure
- * @param ids - of the whole page before a document is shown
  */
-export function guardAppParts(preview: HTMLElement, ids: Iterable<string>) {
-  appPartIds = new Set(ids);
+export function keepLabelPressesInside(preview: HTMLElement) {
   /** @purity non-pure */
   preview.addEventListener("click", (e) => {
     const control = (e.target as Element).closest("label")?.control;
@@ -59,7 +54,7 @@ function dropNames(element: Element, attribute: string, ofApp: ReadonlySet<strin
  * Why: The browser takes the first element of the page that has an id, so a reference to an id of the app does not lead to an element of the document that has the same one.
  * @purity non-pure
  */
-function dropReferencesToApp(element: Element) {
+function dropReferencesToApp(element: Element, appPartIds: ReadonlySet<string>) {
   for (const { name } of [...element.attributes]) {
     if (!ID_REFERENCES.has(name)) continue;
     const isListOfOutput = name === "for" && element.localName === "output";
@@ -99,13 +94,14 @@ function dropLeavingPosition(element: Element) {
  * Summary: The function shall take off an element of a document a position that does not go with the text, a reference to a part of the app, the classes of one, and the links of a formula in MathML and of an animation.
  * Why: Only some browsers follow a link of MathML, and no press on one passes the checks of the links of a document.
  * Why: The link of an animation names the element that moves; without it the animation moves its parent.
+ * @param appPartIds - the ids of the parts of the app that the page has from its start
  * @purity non-pure
  */
-export function confineElement(element: Element) {
+export function confineElement(element: Element, appPartIds: ReadonlySet<string>) {
   const isAnimation = element.namespaceURI === SVG_NAMESPACE && element.localName.startsWith("animate");
   if (isAnimation || element.namespaceURI === MATHML_NAMESPACE) for (const name of LINKS) element.removeAttribute(name);
   if (element.attributes.length === 0) return;
-  dropReferencesToApp(element);
+  dropReferencesToApp(element, appPartIds);
   dropOwnClasses(element);
   dropLeavingPosition(element);
 }
