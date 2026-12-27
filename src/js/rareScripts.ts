@@ -56,10 +56,10 @@ const PARTED_SCRIPTS = [
 
 /**
  * Summary: The list shall hold the ordinary letters that are quick in three browsers wherever they stand.
- * Why: The ranges stand for, in turn: Latin to Arabic; Arabic; Thai; Hangul; Latin, Greek and signs; arrows and mathematics; technical signs; numbers in circles; lines, blocks and signs; Chinese, Japanese and Korean; Hangul; ideographs; the look of an emoji; Arabic; wide and narrow letters; flags; emoji (without one that few fonts have).
+ * Why: The ranges stand for, in turn: Latin to Arabic without Armenian; Arabic; Thai; Hangul; Latin, Greek and signs; arrows and mathematics; technical signs; numbers in circles; lines, blocks and signs; Chinese, Japanese and Korean; Hangul; ideographs; the look of an emoji; Arabic; wide and narrow letters; flags; emoji (without one that few fonts have).
  */
 const QUICK_RANGES = [
-  "\\0-\\u06ff",
+  "\\0-\\u0530\\u0590-\\u06ff",
   "\\u0750-\\u077f",
   "\\u0e00-\\u0e7f",
   "\\u1100-\\u11ff",
@@ -78,35 +78,41 @@ const QUICK_RANGES = [
   "\\u{1f300}-\\u{1f64f}\\u{1f680}-\\u{1f6ff}\\u{1f7e0}-\\u{1f7eb}\\u{1f900}-\\u{1f93a}\\u{1f93c}-\\u{1faff}",
 ];
 const NO_LETTER = "\\p{Co}\\p{Cn}\\p{Cs}"; // Why: What has no script (private use, not assigned) is quick; the marks of the formulas are such letters.
-// Why: A blank between two words does not make the browser look again.
 /** @purity pure */
-const partsOf = (scripts: readonly string[], length: string) => scripts.map((script) => `(?: ?\\p{Script=${script}})${length}`).join("|");
+const oneOf = (scripts: readonly string[]) => scripts.map((script) => `\\p{Script=${script}}`).join("");
 /** @purity pure */
 const othersThan = (ranges: readonly string[]) => `[^${NO_LETTER}${ranges.join("")}]`;
+/**
+ * Summary: The function shall return a pattern for the parts of a text outside some ranges: letters of one of the scripts beside each other, and each other letter.
+ * Why: A blank between two words does not make the browser look again.
+ * Why: The look at the ranges comes first, because each text of a diagram goes through the pattern, and WebKit tries all scripts at each letter without it.
+ * @param more - how many letters follow the first one of a part
+ * @purity pure
+ */
+const partsBeside = (ranges: readonly string[], scripts: readonly string[], more: string) =>
+  new RegExp(`(?=${othersThan(ranges)})(?:[^${oneOf(scripts)}]|${scripts.map((script) => `\\p{Script=${script}}(?: ?\\p{Script=${script}})${more}`).join("|")})`, "gu");
 // Why: A part ends after 10 letters, so that a script of which a computer has only some letters cannot stop the page.
-const PART_LENGTH = "{1,10}";
-const RARE_PARTS = new RegExp(`${partsOf(RARE_SCRIPTS, PART_LENGTH)}|${othersThan(ORDINARY_RANGES)}`, "gu");
-const SLOWEST_PARTS = new RegExp(partsOf(SLOWEST_SCRIPTS, PART_LENGTH), "gu");
-const SLOW_PARTS = new RegExp(`${partsOf(PARTED_SCRIPTS, "+")}|${othersThan(QUICK_RANGES)}`, "gu");
-
-/** @purity pure */
-const countOf = (parts: RegExp, text: string) => text.match(parts)?.length ?? 0;
+const RARE_PARTS = partsBeside(ORDINARY_RANGES, RARE_SCRIPTS, "{0,9}");
+const SLOW_PARTS = partsBeside(QUICK_RANGES, PARTED_SCRIPTS, "*");
+const SLOWEST_LETTER = new RegExp(`[${oneOf(SLOWEST_SCRIPTS)}]`, "u");
+const NOT_QUICK = new RegExp(othersThan(QUICK_RANGES), "u");
 
 /**
  * Summary: The function shall return the number of parts of a text for which a browser may look through all fonts, with those of SLOWEST_SCRIPTS three times.
  * @purity pure
  */
-export const rareParts = (text: string) => countOf(RARE_PARTS, text) + (SLOWEST_COUNT - 1) * countOf(SLOWEST_PARTS, text);
+export const rareParts = (text: string) => (text.match(RARE_PARTS) ?? []).reduce((sum, part) => sum + (SLOWEST_LETTER.test(part) ? SLOWEST_COUNT : 1), 0);
 
 /**
  * Summary: The function shall return the number of parts of ordinary letters of a text that take a font of their own.
  * Why: The parts in rare scripts have a weight of their own, so a quick letter takes their place.
  * @purity pure
  */
-export const slowParts = (text: string) => countOf(SLOW_PARTS, text.replace(RARE_PARTS, "a"));
+export const slowParts = (text: string) => text.replace(RARE_PARTS, "a").match(SLOW_PARTS)?.length ?? 0;
 
 /**
  * Summary: The function shall return how many characters the search for the fonts of a text counts for.
+ * Why: Most texts have quick letters only, and QUICK_RANGES lie inside ORDINARY_RANGES, so one look is enough for them.
  * @purity pure
  */
-export const fontSearchCost = (text: string) => rareParts(text) * RARE_PART + slowParts(text) * SLOW_PART;
+export const fontSearchCost = (text: string) => (NOT_QUICK.test(text) ? rareParts(text) * RARE_PART + slowParts(text) * SLOW_PART : 0);

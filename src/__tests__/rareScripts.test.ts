@@ -1,7 +1,7 @@
 // Spec: 5.28.2 (2), INV-135 (2).
 
 import { describe, it, expect } from "vitest";
-import { rareParts, slowParts } from "../js/rareScripts.ts";
+import { fontSearchCost, rareParts, slowParts } from "../js/rareScripts.ts";
 
 describe("AT-RSC rare parts in the text of a diagram (5.28.2 (2), INV-135 (2))", () => {
   it.each([
@@ -55,5 +55,11 @@ describe("AT-RSC rare parts in the text of a diagram (5.28.2 (2), INV-135 (2))",
     ["rare letters, which rareParts() counts, between ordinary ones", "\u13a0\u13a1 a\u{10300}\u0ba4\u{11fc0}\u0ba4", 2],
   ])("AT-RSC-04 should count the parts in a font of their own: %s", (_name, text, count) => {
     expect(slowParts(text)).toBe(count);
+  });
+
+  it("AT-RSC-05 should give each letter a cost that rareParts() or slowParts() counts, and no other one", () => {
+    const letters = Array.from({ length: 0x20000 }, (_, code) => String.fromCodePoint(code));
+    const wrong = letters.filter((letter) => fontSearchCost(letter) > 0 !== rareParts(letter) + slowParts(letter) > 0);
+    expect(wrong).toEqual([]);
   });
 });
