@@ -6,6 +6,9 @@ vi.mock("../js/utils.ts", async () => {
 });
 
 import BlockCaretMap from "../js/classes/BlockCaretMap.ts";
+import BlockTextarea from "../js/classes/BlockTextarea.ts";
+import BlockTextareaHeight from "../js/classes/BlockTextareaHeight.ts";
+import BlockTextareaSpellMarks from "../js/classes/BlockTextareaSpellMarks.ts";
 import InvisibleCharOverlay from "../js/classes/InvisibleCharOverlay.ts";
 import { setupEdit } from "./helpers/editStack.ts";
 import { pointer, tap, keydown } from "./helpers/editDom.ts";
@@ -35,6 +38,13 @@ function open(start: string): HTMLTextAreaElement {
 function type(ta: HTMLTextAreaElement, text: string) {
   ta.value = text;
   ta.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** Summary: The function shall paste the text into the box, and return the event. */
+function paste(ta: HTMLTextAreaElement, getData: () => string): Event {
+  const e = Object.assign(new Event("paste", { bubbles: true, cancelable: true }), { clipboardData: { getData } });
+  ta.dispatchEvent(e);
+  return e;
 }
 
 const bodyNow = () => s.drawing.body.getBody();
@@ -144,6 +154,53 @@ describe("an editor that opens, stays or closes keeps what is around it", () => 
     keydown(ta, "Escape");
     expect(s.editor()).toBeNull();
   });
+
+  it("AT-BEC-56 should hold a text box from the moment it is on the page, so that a text typed in it is committed (INV-134)", async () => {
+    s = await setupEdit(DOC);
+    vi.spyOn(BlockTextareaSpellMarks.prototype, "watch").mockImplementationOnce(() => {
+      throw new Error("no watch");
+    });
+    expect(() => open("Hello")).toThrow("no watch");
+    expect(s.bec.isEditing()).toBe(true);
+    type(s.editor(), "Hello changed.");
+    s.bec.dispatch("commitRequested");
+    expect(bodyNow()).toContain("Hello changed.");
+  });
+
+  it("AT-BEC-57 should take a gap's text box off the page also when its listening does not end (INV-73, INV-134)", async () => {
+    s = await setupEdit(DOC);
+    const [title, hello] = (s.drawing.body.getModel() as NonNullable<ReturnType<typeof s.drawing.body.getModel>>).getBlocks();
+    s.bec.dispatch("gapInsertRequested", { kind: "gap", afterBlockId: title.id, beforeBlockId: hello.id });
+    type(s.editor(), "Typed in the gap.");
+    vi.spyOn(BlockTextarea.prototype, "stopListening").mockImplementationOnce(() => {
+      throw new Error("still listening");
+    });
+    expect(() => s.bec.dispatch("commitRequested")).toThrow("still listening");
+    expect(bodyNow()).toContain("Typed in the gap.");
+    expect(s.editor()).toBeNull();
+  });
+
+  it("AT-BEC-58 should take a press on the frame around the text box as one inside it (INV-30)", async () => {
+    s = await setupEdit(DOC);
+    const ta = open("Hello");
+    tap(ta.parentElement as HTMLElement);
+    expect(s.editor()).toBe(ta);
+  });
+
+  it("AT-BEC-59 should never let the focus move the view, and note the scrolls only from the place the block opened at (INV-40, INV-46)", async () => {
+    s = await setupEdit(DOC);
+    const focus = vi.spyOn(HTMLTextAreaElement.prototype, "focus");
+    const restore = vi.spyOn(s.scrollMemento, "restoreAnchor");
+    const note = vi.spyOn(s.scrollMemento, "noteScrolls");
+    const ta = open("Hello");
+    expect(restore.mock.invocationCallOrder[0]).toBeLessThan(note.mock.invocationCallOrder[0]);
+    const fit = vi.spyOn(BlockTextareaHeight.prototype, "fit");
+    s.bec.applyTextEdit({ text: "Howdy world.", selStart: 0, selEnd: 5 });
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(focus.mock.calls.length).toBeGreaterThan(1);
+    expect(focus.mock.calls.every(([options]) => options?.preventScroll === true)).toBe(true);
+    expect(document.activeElement).toBe(ta);
+  });
 });
 
 describe("a text put in without the browser (INV-52)", () => {
@@ -164,6 +221,29 @@ describe("a text put in without the browser (INV-52)", () => {
     const after = s.bec.linkPasteTarget();
     expect(after).toMatchObject({ start: 0, end: 5 });
     expect(after).not.toEqual(before);
+    type(s.editor(), "Hallo world.");
+    s.editor().setSelectionRange(0, 5);
+    expect(s.bec.linkPasteTarget()).toMatchObject({ start: 0, end: 5 });
+    expect(s.bec.linkPasteTarget()).not.toEqual(after);
+  });
+
+  it("AT-BEC-60 should have the browser type in the box that has the focus, and put the line break of an Enter in also when the browser throws at it (OS-18)", async () => {
+    s = await setupEdit(DOC);
+    const ta = open("Hello");
+    ta.setSelectionRange(5, 5);
+    ta.blur();
+    let focused: Element | null = null;
+    document.execCommand = () => {
+      focused = document.activeElement;
+      throw new Error("not allowed");
+    };
+    try {
+      expect(keydown(ta, "Enter").defaultPrevented).toBe(true);
+    } finally {
+      delete (document as Partial<Document>).execCommand;
+    }
+    expect(focused).toBe(ta);
+    expect(ta.value).toMatch(/^Hello *\\?\n *world\.$/);
   });
 });
 
@@ -177,10 +257,22 @@ describe("what a key and a paste do not ask for (INV-51, INV-69)", () => {
     open("Hello").setSelectionRange(5, 5);
     lexers.mockClear();
     const getData = vi.fn(() => "https://a.example/");
-    const paste = Object.assign(new Event("paste", { bubbles: true, cancelable: true }), { clipboardData: { getData } });
-    s.editor().dispatchEvent(paste);
+    const pasted = paste(s.editor(), getData);
     expect(getData).not.toHaveBeenCalled();
     expect(lexers).not.toHaveBeenCalled();
-    expect(paste.defaultPrevented).toBe(false);
+    expect(pasted.defaultPrevented).toBe(false);
+  });
+
+  it("AT-BEC-61 should leave a paste to the browser while an IME composes over a selection", async () => {
+    s = await setupEdit(DOC);
+    const ta = open("Hello");
+    ta.setSelectionRange(0, 5);
+    ta.dispatchEvent(new CompositionEvent("compositionstart"));
+    expect(paste(ta, () => "https://a.example/").defaultPrevented).toBe(false);
+    expect(ta.value).toBe("Hello world.");
+    ta.dispatchEvent(new CompositionEvent("compositionend"));
+    ta.setSelectionRange(0, 5);
+    expect(paste(ta, () => "https://a.example/").defaultPrevented).toBe(true);
+    expect(ta.value).toBe("[Hello](https://a.example/) world.");
   });
 });

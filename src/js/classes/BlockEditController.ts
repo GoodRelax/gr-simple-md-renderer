@@ -1454,8 +1454,8 @@ export default class BlockEditController {
     this._editor = null;
     this.editGeneration++;
     this._lexers = null; // Why: The kept block lexing belongs to the editor, so it is dropped when the editor closes.
-    open.entry.stopListening();
     return attemptEach([
+      () => open.entry.stopListening(),
       ...open.entry.closingSteps(),
       () => this.drawing.rendering.releaseBlock(),
       () => this.host.onEditStateChanged(),

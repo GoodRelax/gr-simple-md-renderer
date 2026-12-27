@@ -59,6 +59,7 @@ export default class BlockTextarea implements BlockTextEntryPort {
 
   /**
    * Summary: The constructor shall put the text box on the page in place of what the block shows, and listen to nothing yet.
+   * Why: Nothing that can fail follows the text box, because the block editor holds it only after this; letTypeIn() does the rest.
    * @purity non-pure
    */
   constructor(parts: BlockTextareaParts, { block, target, anchor, wrapper, needs }: TextareaOpening) {
@@ -86,7 +87,6 @@ export default class BlockTextarea implements BlockTextEntryPort {
     this._onPaste = turn.entry((e: ClipboardEvent) => this._handlePaste(e));
     this._onCompositionStart = turn.entry(() => this._setComposing(true));
     this._onCompositionEnd = turn.entry(() => this._handleCompositionEnd());
-    parts.spellMarks.watch({ textarea: this._textarea, blockType: block.blockType, readOverlay: () => this._overlay, isComposing: () => this._isComposing });
   }
 
   // Section: semi-pure-mutable
@@ -127,6 +127,7 @@ export default class BlockTextarea implements BlockTextEntryPort {
    */
   letTypeIn() {
     this._listen();
+    this._parts.spellMarks.watch({ textarea: this._textarea, blockType: this._block.blockType, readOverlay: () => this._overlay, isComposing: () => this._isComposing });
     this._height.fit();
     this._attachOverlay();
     this._textarea.focus({ preventScroll: true });

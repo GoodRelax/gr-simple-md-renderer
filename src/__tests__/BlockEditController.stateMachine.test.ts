@@ -7,6 +7,7 @@ vi.mock("../js/utils.ts", async () => {
 
 import { blockEditStateMachine } from "../js/blockEditTransitions.ts";
 import BlockTextarea from "../js/classes/BlockTextarea.ts";
+import BlockTextareaHeight from "../js/classes/BlockTextareaHeight.ts";
 import { CONFIG } from "../js/config.ts";
 import { setupEdit, drawn, flush } from "./helpers/editStack.ts";
 import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
@@ -1126,7 +1127,9 @@ describe("AT-BSM-46 the cell below in a table's source (INV-118 (6), 11-c)", () 
   it("AT-BSM-46a should put the caret at the end of the text below, over the delimiter row, and change no text", async () => {
     await openSource("| A");
     const before = s.editor().value;
+    const fit = vi.spyOn(BlockTextareaHeight.prototype, "fitKeepingView");
     expect(s.bec.take("cellBelowRequested")).toBe(true);
+    expect(fit.mock.calls).toEqual([[true]]); // Why: The caret can be on a line out of view (INV-40).
     const { value, selectionStart, selectionEnd } = s.editor();
     expect([s.bec._currentBlockEditState, value, value.slice(0, selectionStart).endsWith("| x"), selectionEnd]).toEqual([E, before, true, selectionStart]);
   });
