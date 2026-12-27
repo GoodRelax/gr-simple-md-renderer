@@ -11,7 +11,7 @@ import EventTurn from "../../js/classes/EventTurn.ts";
 import { viewStateMachine } from "../../js/viewKindTransitions.ts";
 import type { Press } from "../../js/classes/EventTurn.ts";
 import type { SaveEnd } from "../../js/classes/RunOneSave.ts";
-import type { MarkdownSource } from "../../js/classes/SaveMarkdownDocument.ts";
+import type MarkdownBody from "../../js/classes/MarkdownBody.ts";
 import type { ViewInputAction, ViewInputName } from "../../js/viewKindTransitions.ts";
 import type { DrawingSide } from "../../js/drawingSide.ts";
 import type { Transition } from "../../js/stateTable.ts";
@@ -33,18 +33,12 @@ export type TestUiElements = UIElements & { _bar: HTMLElement };
  * Summary: The function shall compose the Markdown document and its save as main.ts does.
  * @param fileAccess - LocalFileAccess or a fake
  * @param oneSave - given when the code document shares it
+ * @param body - the text to save with the session it belongs to, or an empty text of the document that is open
  */
-export function createSavingDocuments(fileAccess: Partial<LocalFileAccess>, oneSave: RunOneSave = new RunOneSave()) {
+export function createSavingDocuments(fileAccess: Partial<LocalFileAccess>, oneSave: RunOneSave = new RunOneSave(), body?: Pick<MarkdownBody, "getBody" | "getDocumentId">) {
   const documents = new HoldMarkdownDocument(fileAccess as LocalFileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
   const writeDocumentFile = new WriteDocumentFile(fileAccess as LocalFileAccess, new ConfirmOverwrite(new CheckFileChange(fileAccess as LocalFileAccess)));
-  return { documents, saveMarkdownDocument: new SaveMarkdownDocument(documents, { writeDocumentFile, oneSave }), writeDocumentFile, oneSave };
-}
-
-/** Summary: The function shall return what a save of the document that is open now takes of it. */
-export function sourceOf(documents: HoldMarkdownDocument, bodyText: string): MarkdownSource {
-  const { session } = documents;
-  if (!session) throw new Error("no document is open");
-  return { session, saveTarget: documents.location, fileName: documents.fileName(), bodyText, access: null };
+  return { documents, saveMarkdownDocument: new SaveMarkdownDocument(documents, { writeDocumentFile, oneSave, body: body ?? { getBody: () => "", getDocumentId: () => documents.session?.documentId ?? null } }), writeDocumentFile, oneSave };
 }
 
 /** Summary: The function shall return a made-up end of a write. */

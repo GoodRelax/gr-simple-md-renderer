@@ -1565,7 +1565,7 @@ graph TB
 
 **遅れて読むライブラリ (INV-81):** 受け口 (`boot.ts`) は中核より前に動き、`window.__grsmdBoot` を置く。中核より前のドロップとペーストは受け口が預かり、main.ts が `takeEarlyInput()` で受け取って UIController に渡す。mermaid・highlight.js・KaTeX・PlantUML のエンコーダーは、配布ファイルの後ろの実行しないデータ (`src/js/lazy/` がそれぞれの入口) で、届くと受け口に知らせる。LibraryLoader は、描画が求めたとき (`libraryRequested`) か手が空いた時 (`idleTurnGranted`) に、それを 1 回だけ script として動かす。レンダラーは `useLibrary` で受け取るまで、数式を TeX のまま、図を「Loading diagram...」の枠、コードを色なしで出す。届いて動いたら、`RedrawWithLibraries` が描き直す。PlantUML の確認と送信は、4 つが全部動いたか動かせないと決まった (11-g の `librariesSettled`) 後に始める。ページとライブラリ 1 つの状態は 3.3 の 11-g、流れは 3.4 の「起動と遅れて読むライブラリ」。
 
-編集モード (パレットの表示中) の間だけ、BlockEditController がプレビューのクリックを編集の開始として扱う。すき間の点線 (`BlockGapInsert`) と範囲の帯 (`BlockRangeSelection`) は `body` の直下の要素なので、その上のホイールは、モジュールの関数 `wheelForwarding.ts` の `forwardWheel` がプレビューに渡す (INV-73 (2)、INV-74 (2)。5.12)。確定・挿入・Undo によるモデルの更新は同期的に行い、`EditMarkdownBody` が `DrawingSideListener` を通して知らせる (UIController がそのポートを実装する。ソースの依存は UI から UseCase への内向き)。DOM の描画だけを直列のキューで処理する (INV-47)。保存の手順 (権限、外部変更の確認、書き込み、基準の更新) は UseCase 層の WriteDocumentFile と SaveMarkdownDocument が持ち、確認ダイアログは `OverwriteConfirmPort` (DocumentSaving が実装) を通して出す。現在の文書 (`DocumentSession`)、保存先 (`DocumentLocation`)、保存の状態 (11-e) は UseCase 層の HoldMarkdownDocument と RunOneSave が持ち (状態は RunOneSave。コードの文書と共に使う)、保存先は HoldMarkdownDocument が持つ `DocumentLocation` だけを正とする (INV-55)。HoldMarkdownDocument と SaveMarkdownDocument は UI に触れず、SaveMarkdownDocument は、保存の UI の手順 (INV-56 の確認、開いている編集欄の確定、結果のトースト) は `SaveSteps` で DocumentSaving を呼び返す。LocalFileAccess はローカルファイルの読み込み (Reload) と書き込み (保存) だけを行い、通信しない (CON-14)。
+編集モード (パレットの表示中) の間だけ、BlockEditController がプレビューのクリックを編集の開始として扱う。すき間の点線 (`BlockGapInsert`) と範囲の帯 (`BlockRangeSelection`) は `body` の直下の要素なので、その上のホイールは、モジュールの関数 `wheelForwarding.ts` の `forwardWheel` がプレビューに渡す (INV-73 (2)、INV-74 (2)。5.12)。確定・挿入・Undo によるモデルの更新は同期的に行い、`EditMarkdownBody` が `DrawingSideListener` を通して知らせる (UIController がそのポートを実装する。ソースの依存は UI から UseCase への内向き)。DOM の描画だけを直列のキューで処理する (INV-47)。保存の手順 (権限、外部変更の確認、書き込み、基準の更新) は UseCase 層の WriteDocumentFile と SaveMarkdownDocument が持ち、確認ダイアログは `OverwriteConfirmPort` (DocumentSaving が実装) を通して出す。現在の文書 (`DocumentSession`)、保存先 (`DocumentLocation`)、保存の状態 (11-e) は UseCase 層の HoldMarkdownDocument と RunOneSave が持ち (状態は RunOneSave。コードの文書と共に使う)、保存先は HoldMarkdownDocument が持つ `DocumentLocation` だけを正とする (INV-55)。HoldMarkdownDocument と SaveMarkdownDocument は UI に触れず、SaveMarkdownDocument は、保存の UI の手順 (INV-56 の確認、開いている編集欄の確定、結果のトースト) は 3 つのポート (`EditsToSavePort`・`SaveConfirmPort`・`SaveOutcomePort`) で DocumentSaving に頼む。LocalFileAccess はローカルファイルの読み込み (Reload) と書き込み (保存) だけを行い、通信しない (CON-14)。
 
 コードビューでは (SC-27。2026-10-29)、UIController はドロップ・Reload・Save / Save as・[Edit] / `e`・Undo / Redo・折りたたみのキー・`p` を SwitchCodeEditMode・SaveCodeDocument・ReadCodeFile・FoldOrUnfoldJson に渡すだけで、パレット・検索・目次をコード編集モードに合わせる。CurrentCodeDocument がコードの文書 (CodeDocument) と Undo の履歴 (CodeEditHistory) と保存先を持つ。Use Case の部品は CurrentCodeDocument を進め、編集欄 (CodeEditor)・ダイアログ (CodeFileDialog)・ファイル (LocalFileAccess) をポート (`codeEditPorts.ts`・`savingPorts.ts`) を通して使う。`codeEditWiring.ts` が部品を作ってつなぐ。文字コード・インデント・折りたたみ・目次の計算は純粋なモジュール (5.19)。
 
@@ -2309,16 +2309,23 @@ classDiagram
         +dispatch(event) boolean
     }
 
-    class SaveSteps {
+    class EditsToSavePort {
+        <<port>>
         +confirmStart() boolean
-        +textsToSave() string[]
-        +tellUnwritable(lines) void
-        +confirmLossyWrite() boolean
+        +openTexts() string[]
         +commitEdits(then, failed) void
-        +getBody() string
-        +getDocumentId() number
-        +confirmer : OverwriteConfirmPort
-        +onFinished(result) void
+    }
+
+    class SaveConfirmPort {
+        <<port>>
+        +confirmLossyWrite() boolean
+    }
+
+    class SaveOutcomePort {
+        <<port>>
+        +tellUnencodable(encoding, lines) void
+        +offerDownload(offer) void
+        +saveFinished(result) void
     }
 
     class DrawingSideListener {
@@ -2365,8 +2372,7 @@ classDiagram
 
     class SaveMarkdownDocument {
         +SaveMarkdownDocument(documents, deps)
-        +save(event, steps) Promise
-        +finishSave(source, outcome) SaveResult
+        +save(event, ports) Promise
     }
 
     class SaveTrace {
@@ -2540,7 +2546,11 @@ classDiagram
     HoldMarkdownDocument --> DocumentSession : holds current value
     HoldMarkdownDocument --> DocumentLocation : holds current value
     HoldMarkdownDocument --> FileAccessPort : reads for Reload
-    SaveMarkdownDocument ..> SaveSteps : calls back
+    SaveMarkdownDocument ..> MarkdownBody : reads the text to save
+    SaveMarkdownDocument ..> EditsToSavePort : takes the open edits in through
+    SaveMarkdownDocument ..> SaveConfirmPort : asks through
+    SaveMarkdownDocument ..> SaveOutcomePort : tells the end through
+    SaveConfirmPort --|> OverwriteConfirmPort : adds a question to
     MarkdownBody --> MarkdownBlockModel : owns the current one and the records
     RenderDocument --> MarkdownBlockModel : owns the rendered one
     SwitchViewKind --> RenderDocument : draws all with
@@ -2860,8 +2870,12 @@ classDiagram
         +confirmOverwrite(facts) Promise~boolean~
         +diskCheckTarget() DiskTarget
         +notifyDiskChanged(target) void
+        +confirmStart() boolean
+        +openTexts() string[]
+        +commitEdits(then, failed) void
+        +tellUnencodable(encoding, lines) void
+        +saveFinished(result) void
         -_savePathToOffer() string
-        -_saveSteps() SaveSteps
     }
 
     class KeyboardShortcuts {
@@ -3137,7 +3151,9 @@ classDiagram
     class KeepReadingPlace
     class DrawingSideListener
     class OverwriteConfirmPort
-    class SaveSteps
+    class EditsToSavePort
+    class SaveConfirmPort
+    class SaveOutcomePort
     class RunOneSave
     class MarkdownRenderer
     class ScrollMemento
@@ -3207,7 +3223,6 @@ classDiagram
     UIController --> DocumentSaving : owns
     DocumentSaving ..> HoldMarkdownDocument : asks what to check and offer
     DocumentSaving ..> SaveMarkdownDocument : saves
-    DocumentSaving ..> MarkdownBody : reads the body
     DocumentSaving ..> BlockEditController : commits the open edit
     DocumentSaving ..> CurrentCodeDocument : reads the place
     DocumentSaving ..> SaveCodeDocument : asks for the file to check
@@ -3290,12 +3305,13 @@ classDiagram
     OpenedBlock ..> MarkdownTextOps : tidies the text
     BlockTextarea --> InvisibleCharOverlay : marks layer
     UIController ..|> DrawingSideListener : implements
-    DocumentSaving ..|> OverwriteConfirmPort : implements
+    DocumentSaving ..|> EditsToSavePort : implements
+    DocumentSaving ..|> SaveConfirmPort : implements
+    DocumentSaving ..|> SaveOutcomePort : implements
     EditPalette ..> UIController : calls back commands
     UIController --> BlockEditController : owns
     UIController --> EditPalette : owns
     UIController --> HoldMarkdownDocument : document lifecycle
-    DocumentSaving ..> SaveSteps : provides
     BlockEditController --> MarkdownRenderer : finds block wrappers
     BlockEditController --> ScrollMemento : keeps the place of a tapped block
     BlockEditController --> BlockEditHost : calls back
@@ -3455,13 +3471,13 @@ classDiagram
 | `KeyboardShortcuts` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{turn, isApple, scrollEngine, blockEdit, codeEdit, codeCommands, documentIndex, documentFind, offer(event, input, press), chooseTheme(theme), reload(), openNewTab(), clear(), toggleEditPalette(key), requestSave(), requestSaveAs(), refreshDirtyMark(), toast(message)}`。UIController が渡す)。`listen()` (`document` の `keydown` と `keyup`。5.11)。行き先が画面で変わるキーは `offer` で出し (`INPUT_ROUTES`)、ほかは操作を直接呼ぶ。責務: ページで押したキーを、操作に変えることだけ |
 | `DocumentChange` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{turn, documents, drawing, codeEdit}`。UIController が渡す)。`changeDocument({name, prepare, leave, tell})` (5.14.11 の 3 つの段。`show()` の答えか、前の文書を残した時は `null` で解決する) / `runSteps(name, steps)` (1 つが例外を投げても残りを行い、コンソールに書く) / `noteDocumentFailure(name, error, tell)` (コンソールの 1 行と知らせ)。責務: 今の文書を新しい文書に替えることだけ |
 | `DocumentOpening` (Framework 層) | コンストラクタ `(change, parts)` (`change` は DocumentChange、`parts` = `{turn, documents, drawing, state, scrollEngine, blockEdit, codeEdit, topEditor, chrome, unsavedMark, fileDialog, toast(message)}`。UIController が渡す。`fileDialog` は `main.ts` が作る `CodeFileDialog` で、UIController の `services` から来る)。`openDroppedFile(file, handlePromise, fullPath, lastModified)` (ドロップ、起動の時に届いた物、.md で保存したコードのファイル) / `openPastedDocument(rawText, theme, opened)` / `openEmptyDocument()` / `reloadMarkdownFile()` / `reloadCodeFile()` / `clearDocument()` / `noteChosenTheme(theme)` (読んでいるファイルを開く配色。11-m)。責務: 文書を開く・読み直す・消すどの道でも、読む・確かめる・尋ねる・DocumentChange の段を用意することだけ |
-| `DocumentSaving` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{turn, documents, saveMarkdownDocument, drawing, blockEdit, codeEdit, topEditor, saveConflict, isApple, requestSave(), reload(), takeTypedText(then), writeClipboardNow(text), writeClipboardAsync(text), refreshDirtyMark(), toast(message)}`。UIController が渡す)。`saveFromButton()` / `buttonTitle()` ([Save] の押下と説明。INV-105) / `startSave(event)` (`saveMarkdownDocument.save(event, steps)` を、押下のハンドラの中で同期的に呼ぶ。`SaveSteps` を渡す) / `offerDownload(offer)` (INV-108) / `confirmOverwrite({reason, baselineTime, diskTime}) Promise~boolean~` (`OverwriteConfirmPort` の実装。`SaveConflictDialog.ask` に渡し、保存の変化の窓 `saveConflictModal` を出す。`reason` は `"changed"` か `"unreadable"`。時刻はミリ秒か null (不明)。INV-111) / `diskCheckTarget()` / `notifyDiskChanged(target)` (INV-112)。責務: 保存の押下から知らせまでの、画面側の手順を進めることだけ `takeEditsIn() Promise~boolean~` は、編集中の字を文書に入れる (利用者が断れば `false`、入れられなければ拒否で終わり、編集欄は開いたまま。INV-116 (4)(4-e)) |
+| `DocumentSaving` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{turn, documents, saveMarkdownDocument, blockEdit, currentCodeDocument, saveCodeDocument, topEditor, saveConflict, isApple, requestSave(), reload(), takeTypedText(then), writeClipboardNow(text), writeClipboardAsync(text), refreshDirtyMark(), toast(message)}`。UIController が渡す)。`saveFromButton()` / `buttonTitle()` ([Save] の押下と説明。INV-105) / `startSave(event)` (`saveMarkdownDocument.save(event, {edits, confirm, outcomes})` を、押下のハンドラの中で同期的に呼ぶ。3 つのポートとも、自分を渡す) / `confirmStart()`・`openTexts()`・`commitEdits(then, failed)` (`EditsToSavePort` の実装) / `confirmLossyWrite()` / `tellUnencodable(encoding, lines)`・`saveFinished(result)` (`SaveOutcomePort` の実装。`saveFinished` は、画面のイベントの列の 1 回を自分で開く) / `offerDownload(offer)` (INV-108) / `confirmOverwrite({reason, baselineTime, diskTime}) Promise~boolean~` (`OverwriteConfirmPort` の実装。`SaveConflictDialog.ask` に渡し、保存の変化の窓 `saveConflictModal` を出す。`reason` は `"changed"` か `"unreadable"`。時刻はミリ秒か null (不明)。INV-111) / `diskCheckTarget()` / `notifyDiskChanged(target)` (INV-112)。責務: 保存の押下から知らせまでの、画面側の手順を進めることだけ `takeEditsIn() Promise~boolean~` は、編集中の字を文書に入れる (利用者が断れば `false`、入れられなければ拒否で終わり、編集欄は開いたまま。INV-116 (4)(4-e)) |
 | `PaletteCommands` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{drawing, blockEdit, codeEdit, documentFind, palette, offer(event, input, press), isPastingLink(), pasteLink(), save(), saveAs(), savePdf(size), refreshDirtyMark(), toast(message)}`。UIController が渡す)。`buttonStates()` (5.15.5 の表の判定。キーは `EditPalette.setButtonStates` と同じ) / `runCommand(command, arg)` (パレットのボタンの実行)。責務: パレットのボタンの有効・無効と実行を決めることだけ |
 | `UnsavedMark` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{turn, documents, drawing, blockEdit, codeEdit, topEditor, palette, buttonStates()}`。UIController が渡す)。`isDirty(isCodeTyping)` (`@purity semi-pure-mutable`。11-e の導出値) / `hasTextToLose()` (未保存か、どのファイルにも無い文書に本文があるか、初期状態の `#editor` に文書でない文字がある。INV-21 (18)(19)・INV-22 (2)(3) の確認が使う) / `askMark(options)` (未保存の印とボタンの状態を、操作の終わりに 1 回示すように頼む) / `askButtons()` (ボタンの状態だけを頼む) / `askButtonsNextFrame()` (次のフレームに頼む。INV-51) / `showAsked()` (列の終わりに、頼まれた物を示す。3.3)。責務: 未保存の印とパレットのボタンの状態を、操作の終わりに今の文書に合わせることだけ |
 | `BlockClipboard` (Framework 層) | コンストラクタ `(parts)` (`parts` = `{turn, blockEdit, palette, clipboard(), offerCopy(range), refreshDirtyMark(), updatePaletteStates(), toast(message)}`。UIController が渡す)。`listen()` (`copy` のイベント。INV-74 (4)) / `writeNow(text, copyEvent)` (押した時に書く。書けたら真) / `writeAsync(text)` / `pasteLink()` ([Paste link]。INV-69) / `endWait()` (待っている読み取りをやめる) / `isReading` (読み取りを待つ間だけ真)。待つ間に対象が変わったかは、ファイルの中の `isSameLinkTarget` が比べる (INV-69)。責務: ブロックの原文とリンクを、クリップボードとやり取りすることだけ |
 | `ViewModeChrome` (Framework 層) | コンストラクタ `(elements, parts)` (`parts` は、ビューに従う部品 `{turn, isApple, codeEdit, codeCommands, documentIndex, documentFind, spellPanel}`)。`setViewMode(mode, metadata)` (`body` の class、上部バーのボタン、`#fileInfo`、`#editor`、初期状態の画面の文を切り替え、窓に知らせる。5.7) / `updateCodeTools(mode)` (目次とコマンドパレットを、コードの言語に合わせる。INV-91、INV-92) / `showCodeFileInfo(metadata)` (INV-89) / `showKeyHint(mode)` (5.7) / `showAffordance()` (FS-16)。責務: 画面の状態に合わせて、文書のまわりの飾りを切り替えることだけ |
 | `HoldMarkdownDocument` | `+session : DocumentSession` / `+location : DocumentLocation` / `+currentSaveOperationState : string` (読み取りだけ。`RunOneSave` の値) / `-_nextDocumentId : number` / `+isInNoFile() boolean` (文書が在り、保存先が無い。INV-21 (19)) / `+documentOfFile(loaded, fileName, fileHandle, fullPath) OpenedDocument` / `+reloadTarget() object\|null` / `+readFile(target, check) Promise` (`check(file)` は中身を読む前に呼ぶ確かめ。INV-18 (8)) / `+isStale(target) boolean` / `+documentOfReload(loaded) OpenedDocument` / `+documentOfPaste(bodyText) OpenedDocument` / `+takeDocument(next\|null) void` / `+noteFile() void` |
-| `SaveMarkdownDocument` | `+save(event, steps) Promise` / `+finishSave(source, outcome) SaveResult\|null` |
+| `SaveMarkdownDocument` | `+save(event, ports) Promise` |
 
 **実装で確定したメンバと決めごと (その場編集):**
 
@@ -3514,9 +3530,9 @@ classDiagram
 | `BlockGapInsert` (UI 層) | コンストラクタ `(preview, blockLocator, host, {requestFrame})` (`requestFrame` はマウスの動きを 1 フレームに 1 回まとめるもの。既定は `utils.nextFrame`)。`blockLocator` は MarkdownRenderer (`getBlockElements()` / `findBlockIdAt(node)` / `isTableTab(node)`)、`host` は `{onGapChosen(target), isSuppressed()}` (BlockEditController。`turn` も渡す。`onGapChosen` は `dispatch("gapInsertRequested", target)`、`isSuppressed` はブロックの範囲がある間は真で、その間は点線を出さない。INV-73 / INV-74)。BlockEditController がコンストラクタの第 7 引数 `createGaps(gapHost)` で作る (既定はこのクラス)。`enable()` / `disable()` (編集モードの出入りで。`pointermove` と `scroll` の受け手) / `gapAt(x, y)` (INV-73 (1) の当たり判定。ブロックの外枠を二分探索する。`{kind: "gap", afterBlockId, beforeBlockId, top, bottom, line, left, width}` か `null`) / `show(target)` / `hide()` / `isLineNode(node)` / `shownGap()`。点線は `body` の直下の `.grsmd-gap-insert` (最初に要るときに作る)。点線は、表のつまみの 8 px (`TAB_MARGIN_PX`) 手前で終わる。点線の上のホイールは、点線を消して `wheelForwarding.forwardWheel` でプレビューに渡す (INV-73 (2))。タッチの 1 回目のタップは BlockEditController の `pointerdown` / `pointerup` で `gapAt` を使って扱う |
 | `BlockRangeSelection` (Framework 層) | 責務: 編集モードの選択を、ブロックの範囲 (枠と帯) として示すことだけ。範囲への操作 (削除・カット・コピー) は host を通して 11-c が行う。コンストラクタ `(preview, blockLocator, host, {isApple, requestFrame})` (`isApple` は帯の tooltip の主の修飾キー、`requestFrame` は既定 `utils.nextFrame`)。`blockLocator` は MarkdownRenderer (`getBlockElements()` / `findBlockIdAt(node)` / `isTableTab(node)`)、`host` は `{canSelect(), isPaletteNode(node), onRangeChanged(range), onActionRequested(kind, range), turn}` (BlockEditController。`canSelect` は editModeIdle で編集欄もセルも開いていないこと、`onRangeChanged` は範囲ができたらすき間の点線を隠す、`onActionRequested` は帯の押下を 11-c の `blockRangeDeleteRequested` / `blockRangeCutRequested` / `blockRangeCopyRequested` にする)。BlockEditController がコンストラクタの第 8 引数 `createRanges(rangeHost)` で作る。クエリ (`semi-pure-mutable`): `readRange()` (選択を読み直した範囲か `null`。表示を変えない) / `hasRange()` (最後に表示した範囲があるか。すき間の判定が使う) / `isBarNode(node)`。コマンド (`non-pure`): `enable()` / `disable()` (編集モードの出入りで。`selectionchange`・スクロール・リサイズ・マウスの押下と離しの受け手。マウスの `mouseup` は、INV-74 (2) の条件 (プレビューで始まったドラッグが選択を残したとき) で既定の動作を止める。Edge のミニメニュー、S1) / `update()` (選択を読んで枠と帯を出す。1 フレームに 1 回) / `reset()` (枠と帯を消す。選択は残す) / `clearSelection()` (選択も解く) / `showCopied()` (コピーのボタンを一瞬 ✓ に)。メンバはクエリ → コマンドの順に並べる。枠は、範囲のうちビューポートとその上下 1 画面分のブロックにだけ付け、同じ外枠の並びの上では増減した分だけ付け外しする。帯の位置は純粋な `floatingPlacement.placementNearLine(line, size, view, gap, margin)` で決める。帯は `body` の直下の `.grsmd-block-range-bar` (最初に要るときに作る)。帯の上のホイールは `wheelForwarding.forwardWheel` でプレビューに渡す (帯は消さない。INV-74 (2))。INV-74 |
 | `ClipboardLink` (Adapter 層) | `+isLinkableUrl(text, schemes, maxLength)$` (`@purity pure`。INV-69 の URL の条件。制御文字・空白類・見えない文字 (双方向の制御文字、廃止された書式の文字、幅 0 の文字、U+FEFF など) を含む文字列は通さない。INV-72 (a) の `<URL>`・裸の URL の文字の変更の判定にも使う) / `+urlOptions()$` (`@purity semi-pure-immutable`。`CONFIG.edit.linkSchemes` と `maxPastedUrlLength`) / `linkOp(url, hasStrictEnds)` (`classes/InlineRuns.ts`) (リンクを付ける書式の操作。`toDestination(url)` (`linkMarkdown.ts`) を行き先とする普通のリンク) / `+urlFromPasteEvent(event, options)$` (Ctrl+V の方式。`clipboardData` の `text/plain` だけを同期に読む。権限は要らない) / `+readUrlAndText(clipboard, options)$` (ボタン。`clipboard` は `navigator.clipboard` (テストでは偽物)。`read()` があればそれを、無ければ `readText()` を使い、拒否・失敗で読み直さない。URL でなければ、または拒否・失敗なら `null`。`text/html` は `DOMParser` の inert な文書で解析し (スクリプトは動かず、画像も読まない。DOM には入れない)、`href` が同じ URL の `a` がちょうど 1 つならその文字を返す) / `+linkTextOf(html, url, parseHtml)$` / `+toDestination(url)$` (`@purity pure`。利用者の文字列のまま (`new URL().href` にしない)。`\` → `%5C`。`<`・`>`・括弧の不釣り合いがあれば `<…>` (`<` `>` は `%3C` `%3E`)。表のセルの縦棒の逃がし (前に `\` を付ける) は書き出し (`InlineRuns`) が行う)。外部へ通信しない (CON-12) |
-| `UIController` | コンストラクタの第 5 引数 `services` = `{turn, documents, saveMarkdownDocument, isApple, createPalette(host), createBlockEdit(host), clipboard, documentIndex, createFind(host), grsmdUrl}` (main.ts が組み立てる。`turn` は画面のイベントの列で、main.ts が 1 つだけ作る (3.3)。`grsmdUrl` は受け口の `grsmdUrl` (INV-125)。省略か null なら [New Tab] は今のページの URL を開く。`documents` は HoldMarkdownDocument、`saveMarkdownDocument` は SaveMarkdownDocument。`isApple` は `isApplePlatform(navigator)`。`clipboard` は INV-69 のボタンが読むもので、省略すれば押した時点の `navigator.clipboard`。テストでは偽物を渡す)。`setupDoubleClickGestures()` (`setupEventListeners` から呼ぶ。プレビューのマウスのダブルクリックだけを受け (直前のプレビューの `pointerdown` がマウスでない (タッチ・ペン・空文字) `dblclick` は無視する。タッチとペンのダブルタップは扱わない (AQ3・AQ13)。5.14.6)、空の初期状態では空の文書を始め (INV-31)、Markdown 表示中は 11-c の `previewDoubleClicked` を起こす (交点は `browsingPreview` の列だけなので、編集モードの中では何もしない。INV-57))。`shortcutLetter(event, isApple)` (`@purity pure`。TableCellEditor の Redo の判定と共有する) は INV-14 の判定式で主の修飾キーの文字 (`a`〜`z`) か `null` を返す。`requestSave()` / `requestSaveAs()` は、Markdown 表示では `DocumentSaving.startSave(event)` を通して `documents.save(event, steps)` を呼ぶ。`steps` (`SaveSteps`) は `confirmStart()` (`#editor` に未描画の変更があれば INV-56 の確認。偽なら何も始めない) / `commitEdits(then, failed)` (11-c の `commitRequested` を列に入れ、その後に、`#editor` に未描画の変更があれば取り込み、`then` を動かす。確定が例外を投げたら `failed`) / `getBody()` / `textsToSave()` (本文と、本文に入るのを待つ文字。INV-44 (8-b)) / `tellUnwritable(lines)` (UTF-8 で書けない行を `alert` で知らせる) / `confirmer` (DocumentSaving。`OverwriteConfirmPort`) / `onFinished(result)` (保存の結果を、use case が終わった直後に同期で示す: `applied` なら未保存の印を再計算し、`message` があればトーストを出し、`downloadOffer` があれば `offerDownload(offer)` で INV-108 のトーストを出す)。`DocumentSaving.offerDownload(offer)` は `utils.showActionToast` を呼び、[Download] の押下で `offer.start()` とトースト `downloadStarted` を行う (UIController はファイルの読み書きの部品を持たない。AT-STA-17)。`SaveOutcomePort.offerDownload(offer)` も同じ `offerDownload` に渡す。`_rejectWhileSaving()` は `documents.isSaving()` を見てトーストを出す (INV-54)。`UnsavedMark.isDirty()` は `documents.hasSession()` が偽なら偽で、そうでなければ `documents.isBodyChanged(drawing.body.getBody())`・開いている編集欄の変更・`topEditor.isChangedSinceRender()` のいずれか。モジュール関数: `classifyDroppedFile(fileName, fileSize)` (`@purity semi-pure-immutable`。ファイルの種類の表を読む。5.4。`hasNullByte` は 2026-10-30 に消した) **(2026-10-29、SC-27)** `services` に `createCodeEdit(host)` (`CodeEditSide` = コードの文書の部品 8 つと、今の文書の編集欄か null を返す `openCodeEditor()`。`host` は `UIController` が満たすポートの全部) と `createCodeCommands(host)` (CodeCommandPalette。`host.runCommand(command)` は `FoldOrUnfoldJson.fold`) を足す (どちらも任意。無ければ、コードビューは今までどおり UTF-8 で読み、編集も保存もしない)。`UnsavedMark.isDirty()` はコードの文書の未保存も見る。`_rejectWhileSaving()` は、2 つの種類の文書が共に使う `RunOneSave` を見る。`ViewModeChrome.updateCodeTools(mode)` が目次とコマンドパレットの有効を言語に合わせる。`KeyboardShortcuts._handleCodeFoldKey(e)` は修飾キーのガードより前に Ctrl+← / → (Apple は Option) を受ける。`_codeEditModeChanged(isEditing)` がパレットのモード・`body.code-edit`・検索の編集欄・目次を合わせる。`requestSave` / `requestSaveAs` はコードビューでは `SaveCodeDocument.save()` / `saveAs()`。 |
+| `UIController` | コンストラクタの第 5 引数 `services` = `{turn, documents, saveMarkdownDocument, isApple, createPalette(host), createBlockEdit(host), clipboard, documentIndex, createFind(host), grsmdUrl}` (main.ts が組み立てる。`turn` は画面のイベントの列で、main.ts が 1 つだけ作る (3.3)。`grsmdUrl` は受け口の `grsmdUrl` (INV-125)。省略か null なら [New Tab] は今のページの URL を開く。`documents` は HoldMarkdownDocument、`saveMarkdownDocument` は SaveMarkdownDocument。`isApple` は `isApplePlatform(navigator)`。`clipboard` は INV-69 のボタンが読むもので、省略すれば押した時点の `navigator.clipboard`。テストでは偽物を渡す)。`setupDoubleClickGestures()` (`setupEventListeners` から呼ぶ。プレビューのマウスのダブルクリックだけを受け (直前のプレビューの `pointerdown` がマウスでない (タッチ・ペン・空文字) `dblclick` は無視する。タッチとペンのダブルタップは扱わない (AQ3・AQ13)。5.14.6)、空の初期状態では空の文書を始め (INV-31)、Markdown 表示中は 11-c の `previewDoubleClicked` を起こす (交点は `browsingPreview` の列だけなので、編集モードの中では何もしない。INV-57))。`shortcutLetter(event, isApple)` (`@purity pure`。TableCellEditor の Redo の判定と共有する) は INV-14 の判定式で主の修飾キーの文字 (`a`〜`z`) か `null` を返す。`requestSave()` / `requestSaveAs()` は、Markdown 表示では `DocumentSaving.startSave(event)` を通して `saveMarkdownDocument.save(event, ports)` を呼ぶ。`ports` は、`DocumentSaving` が満たす 3 つのポートである。`EditsToSavePort` は `confirmStart()` (`#editor` に未描画の変更があれば INV-56 の確認。偽なら何も始めない) / `commitEdits(then, failed)` (11-c の `commitRequested` を列に入れ、その後に、`#editor` に未描画の変更があれば取り込み、`then` を動かす。確定が例外を投げたら `failed`) / `openTexts()` (本文に入るのを待つ文字。INV-44 (8-b))、`SaveConfirmPort` は `confirmLossyWrite()` (INV-89 (11)) と `OverwriteConfirmPort` の `confirmOverwrite(facts)`、`SaveOutcomePort` は `tellUnencodable(encoding, lines)` (書けない行を `alert` で知らせる) / `offerDownload(offer)` / `saveFinished(result)` (保存の結果を、use case が終わった直後に同期で示す: 未保存の印を再計算し、`told` があればトーストを出し、`downloadOffer` があれば `offerDownload(offer)` で INV-108 のトーストを出す)。`DocumentSaving.offerDownload(offer)` は `utils.showActionToast` を呼び、[Download] の押下で `offer.start()` とトースト `downloadStarted` を行う (UIController はファイルの読み書きの部品を持たない。AT-STA-17)。`SaveOutcomePort.offerDownload(offer)` も同じ `offerDownload` に渡す。`_rejectWhileSaving()` は `documents.isSaving()` を見てトーストを出す (INV-54)。`UnsavedMark.isDirty()` は `documents.hasSession()` が偽なら偽で、そうでなければ `documents.isBodyChanged(drawing.body.getBody())`・開いている編集欄の変更・`topEditor.isChangedSinceRender()` のいずれか。モジュール関数: `classifyDroppedFile(fileName, fileSize)` (`@purity semi-pure-immutable`。ファイルの種類の表を読む。5.4。`hasNullByte` は 2026-10-30 に消した) **(2026-10-29、SC-27)** `services` に `createCodeEdit(host)` (`CodeEditSide` = コードの文書の部品 8 つと、今の文書の編集欄か null を返す `openCodeEditor()`。`host` は `UIController` が満たすポートの全部) と `createCodeCommands(host)` (CodeCommandPalette。`host.runCommand(command)` は `FoldOrUnfoldJson.fold`) を足す (どちらも任意。無ければ、コードビューは今までどおり UTF-8 で読み、編集も保存もしない)。`UnsavedMark.isDirty()` はコードの文書の未保存も見る。`_rejectWhileSaving()` は、2 つの種類の文書が共に使う `RunOneSave` を見る。`ViewModeChrome.updateCodeTools(mode)` が目次とコマンドパレットの有効を言語に合わせる。`KeyboardShortcuts._handleCodeFoldKey(e)` は修飾キーのガードより前に Ctrl+← / → (Apple は Option) を受ける。`_codeEditModeChanged(isEditing)` がパレットのモード・`body.code-edit`・検索の編集欄・目次を合わせる。`requestSave` / `requestSaveAs` はコードビューでは `SaveCodeDocument.save()` / `saveAs()`。 |
 | `HoldMarkdownDocument` (UseCase 層) | コンストラクタ `(fileAccess, {oneSave, defaultFileName})` (main.ts が `CONFIG.edit.defaultFileName` を渡す。config を import しない)。`window` / `document` を使わない (AT-STA-17)。5.14.11 の行は、`{session, location}` (`OpenedDocument`) を作るだけで、今の文書を変えない: `.md` のドロップ → `documentOfFile` (`fromFile`、ファイル名とドロップで得た handle)、Reload → `reloadTarget()` (同期。保存先か handle が無ければ `null`、あれば `{location, session}` を読む前に記録する) → `readFile(target)` (`LocalFileAccess.readFile` の Promise をそのまま返す。間に `await` を挟まないので、呼び出し側の `await` は読み込みと同じマイクロタスクで settle する) → `isStale(target)` (同期。保存先の参照かセッションの参照が変わったか。保存が終わると、セッションは新しい物になる。判定はここだけ。呼び出し側は読み込みが settle した直後の 1 回の同期の流れで、`isStale` → 保存中の拒否 → 未保存の確認 → 置き換えを行う。INV-21) → `documentOfReload(loaded)` (`fromFile`。文字コードと BOM は `readFileText.readMarkdown` が読み直した物。保存先は変えない)、初期状態からのペースト・`#editor` からの描画・空の文書 → `documentOfPaste(body)` (`fromPastedText`。保存先は無し)。`takeDocument(next)` が、作った組を今の文書にする (代入だけ)。Clear と非 `.md` のドロップ → `takeDocument(null)`。`noteFile()` が、今の文書のファイルを INV-79 のために覚える。文書 ID は 1 本の数で、作り直すたびに増える。`isSaving()` は `RunOneSave.isSaving()` (INV-54)。 |
-| `SaveMarkdownDocument` (UseCase 層。2026-12-26) | コンストラクタ `(documents, {writeDocumentFile, oneSave})` (main.ts が渡す。画面の文を持たない)。`window` / `document` を使わない (AT-STA-17)。`save(event, steps)` の順 (最初の `await` は `WriteDocumentFile.execute` だけ。INV-33): セッションが無いか、11-e が受けない (保存中) なら何もしない → `preparing` → `steps.confirmStart()` → `steps.confirmLossyWrite()` (Save で、読めないバイトを替えて開いた文書だけ。INV-89 (11)) → `WriteDocumentFile.startAccess` で、権限の要求 (Save で保存先の handle があるとき) または保存ダイアログ (`startSavePicker(documents.fileName())`)。書き込み API が無ければどちらも始めない (`steps.textsToSave()` に対の無いサロゲートがあれば、`steps.getBody()` を確かめた後に始める。残っていれば `steps.tellUnwritable(lines)` と 11-e の `saveCanceled` で終える。INV-44 (8)) → `steps.commitEdits(then, failed)` → `then` で `steps.getDocumentId()` をセッションの文書 ID と比べ、違えば失敗 (`failed`) で終える (INV-55 (5)) → `steps.getBody()` → `writingFile` → `execute` (中身は `toFileText` の文字。書き込みのストリームは文字を UTF-8 で書く。例外は `console.error` と、理由 `failed` の失敗の結果) → `finishSave(source, outcome)` → `steps.onFinished(result)`。書けた時は、書いた文字の UTF-8 のバイト列 (`utf8BytesOf`。`TextEncoder`) を `withSaved` の新しい基準にする (INV-111 (6))。`finishSave(source, outcome)` は交点が無ければ `null`。あれば状態を移し、fileWritten で同じ文書 ID のときだけセッションと保存先を置き換え (`documents.takeDocument`)、`{isApplied, told}` (`told` は利用者に知らせる終わり `ToldEnd`。saveCanceled では `null`。文は `codeEditNotices.ts` が選ぶ) を返す。結果が `downloadOffer` を持てば、それも渡す (INV-108)。UTF-8 でない文字コードで読んだ文書を UTF-8 で書いた結果は `isMadeUtf8` を持ち、それも渡す (INV-89 (10-f))。 |
+| `SaveMarkdownDocument` (UseCase 層。2026-12-26) | コンストラクタ `(documents, {writeDocumentFile, oneSave, body})` (main.ts が渡す。`body` は `MarkdownBody`。画面の文を持たない)。`window` / `document` を使わない (AT-STA-17)。`ports` = `{edits, confirm, outcomes}` (`EditsToSavePort`・`SaveConfirmPort`・`SaveOutcomePort`)。`save(event, ports)` の順 (最初の `await` は `WriteDocumentFile.execute` だけ。INV-33): セッションが無いか、11-e が受けない (保存中) なら何もしない → `preparing` → `edits.confirmStart()` → `confirm.confirmLossyWrite()` (Save で、読めないバイトを替えて開いた文書だけ。INV-89 (11)) → `WriteDocumentFile.startAccess` で、権限の要求 (Save で保存先の handle があるとき) または保存ダイアログ (`startSavePicker(documents.fileName())`)。書き込み API が無ければどちらも始めない (`body.getBody()` か `edits.openTexts()` に対の無いサロゲートがあれば、確定の後の `body.getBody()` を確かめた後に始める。残っていれば `outcomes.tellUnencodable("utf-8", lines)` と 11-e の `saveCanceled` で終える。INV-44 (8)) → `edits.commitEdits(then, failed)` → `then` で `body.getDocumentId()` をセッションの文書 ID と比べ、違えば失敗 (`failed`) で終える (INV-55 (5)) → `body.getBody()` → `writingFile` → `execute` (中身は `toFileText` の文字。書き込みのストリームは文字を UTF-8 で書く。例外は `console.error` と、理由 `failed` の失敗の結果) → `_finishSave(source, outcome)` → `outcomes.saveFinished(result)`。書けた時は、書いた文字の UTF-8 のバイト列 (`utf8BytesOf`。`TextEncoder`) を `withSaved` の新しい基準にする (INV-111 (6))。`_finishSave(source, outcome)` は交点が無ければ `null` (`saveFinished` を呼ばない)。`_finishSave` が例外を投げたら、保存中かを聞かずに 11-e へ `writeFailed` を送り (`idle` は受けない)、ファイルがどうなったかを知らせる。あれば状態を移し、fileWritten で同じ文書 ID のときだけセッションと保存先を置き換え (`documents.takeDocument`)、`{isApplied, told}` (`told` は利用者に知らせる終わり `ToldEnd`。saveCanceled では `null`。文は `codeEditNotices.ts` が選ぶ) を返す。結果が `downloadOffer` を持てば、それも渡す (INV-108)。UTF-8 でない文字コードで読んだ文書を UTF-8 で書いた結果は `isMadeUtf8` を持ち、それも渡す (INV-89 (10-f))。 |
 | `RunOneSave` (UseCase 層。2026-12-23) | コンストラクタは引数を持たない。`currentSaveOperationState` / `isSaving()` (`replaceRequested` の交点が有るか。INV-54) / `listenToSaveState(listener)` → 状態が替わったその場で、新しい状態を受け手へ知らせる (2026-12-27) / `dispatch(event)` → 11-e の交点が有れば状態を移して真、無ければ偽。main.ts が 1 つ作り、`HoldMarkdownDocument`・`SaveMarkdownDocument`・`SaveCodeDocument` に渡す |
 | `WriteDocumentFile` (UseCase 層。2026-12-26) | コンストラクタ `(fileAccess, confirmOverwrite)`。文書の種類を知らず、文字コードもセッションも、画面の文も知らない。`startAccess(ownFile, isSaveAs, offered)` は、押下の中で口を開く (INV-33): 権限の要求か、保存のダイアログ (`offered` の名と種類) か、書き込み API が無ければ何も開かない。`canReplaceFile(isSaveAs)` は、保存が文書のファイルを置き換え得るかを答える (INV-89 (11))。`asksForFile(ownFile, isSaveAs)` は、保存のダイアログでファイルを選ぶ保存かを答える (その時は、書く名がまだ分からない)。口は、失敗を値で返し、同期でも Promise でも投げない。だから、答えを読まずに終えてよい。`execute(request)` は、`request.access` (呼ぶ側が押下の中で開いた口: `ownFile`・`pickedFile`・`download`) のとおりに書き、11-e の出来事 (`fileWritten`・`downloadStarted`・`writeFailed`・`saveCanceled`) を、書いたファイル・ダウンロードの名・失敗の理由と共に返す。`ownFile`: 権限 → `ConfirmOverwrite.confirm` (INV-111) → 書く。`pickedFile`: ダイアログの答え → 中身 → `fileToRecognize` があれば同じファイルかを聞く → 書く (比べない。INV-111 (7))。`download`: 最初の `await` の前に `startDownload`。中身は `contentFor(pickedName)` が作り (保存のダイアログで選んだ名。文書の名のままで書く時・ダウンロード・申し出では null)、中身が null なら何も書かない (呼ぶ側が知らせた後)。失敗の理由 (`FileFailure`) からトーストへは、`codeEditNotices.ts` の `textOfEnd` が替える: `activationLost` → `saveActivationLost`、`fileGone` → `saveNotFound`、`denied` → `saveDenied`、`failed` → `saveFailed`。上書きの窓が例外を投げた時も `failed`。取り消し (`canceled`) はダイアログの答えだけに在り、その時だけ `downloadOffer` `{fileName, start()}` を返す (INV-108)。中身を作る所と `startDownload` の例外は、呼ぶ側へ渡す。書いた後は何も待たない |
 | `CheckFileChange` (UseCase 層。2026-12-12) | コンストラクタ `(fileAccess)`。`inspect(fileHandle, baselineBytes)` → `{state, diskTime, stamp}`: `fileAccess.openFile` で開き、大きさが違えば `"changed"` (中身を読まない)、同じなら全部を読んで 1 バイトずつ比べ `"same"` か `"changed"`。ファイルが無ければ `"gone"`、ほかの失敗と基準の無い文書は `"unreadable"`。`stamp` は `{size, lastModified}` (読めなければ null)。`compareWithSeen(fileHandle, seen)` は、もう 1 度開き、大きさと時刻が `inspect` の時と同じか、時刻だけ違って中身が同じなら `"asSeen"`、違えば `"moved"`、ファイルが無ければ `"gone"` を返す。開けない時は、`inspect` の時も開けなかった時だけ `"asSeen"`。`ConfirmOverwrite` が使い、タブに戻った時の確かめ (INV-112) も `inspect` を使う |
@@ -3591,7 +3607,7 @@ classDiagram
 | `MarkdownTextOps` | Entity | 原文の文字列に書式の操作を当てる | `insertTableRow`・`insertTableColumn`・`insertBlockText`・`planBlockInsert`・`insertOffset`・`lineEndBreakLength`・`insertTextAt`・`changedRange`・`isMostlyReplaced`・`formatRange`・`insertLink`・`canInsertLink`・`insertInlineMath`・`canInsertInlineMath`・`removeLink`・`canRemoveLink`・`canFormatRange`・`insertHardBreak`・`insertSoftBreak`・`editForEnter`・`hardBreakMarksFor`・`editForPastedUrl`・`cellBelowInSource`・`stripMeaninglessHardBreaks`・`lineBreakSpaceCount`・`hardBreakLines`・`splitTableRow`・`leafTable`・`canHoldHardBreaks`・`DELIMITER_CELL`・`Lexer`・`TextEdit`・`LeafTableReader` | INV-52 |
 | `RenderQueue` | Entity | 描画の仕事を、1 本の列で順に動かす | `rendered`・`enqueue` | INV-47, INV-121 |
 | `HoldMarkdownDocument` | Use Case | 今の Markdown の文書のセッションと保存先を持つ | `session`・`location`・`pathToOffer`・`isSavedByDownload`・`currentSaveOperationState`・`hasSession`・`isInNoFile`・`isBodyChanged`・`fileName`・`isSaving`・`reloadTarget`・`isStale`・`diskCheckTarget`・`rejectReplace`・`documentOfFile`・`takeDocument`・`noteFile`・`readFile`・`documentOfReload`・`documentOfPaste`・`OpenedDocument`・`ReloadTarget` | INV-55 |
-| `SaveMarkdownDocument` | Use Case | Markdown の文書の保存を、押下から結果を文書へ入れる所まで進める | `save`・`finishSave`・`SaveSteps`・`SaveResult`・`MarkdownSource` | INV-24, INV-33, INV-54 |
+| `SaveMarkdownDocument` | Use Case | Markdown の文書の保存を、押下から結果を文書へ入れる所まで進める | `save`・`SavePorts` | INV-24, INV-33, INV-54 |
 | `DocumentLocation` | Entity | 保存先を表す値を持つ | 無い | INV-55 |
 | `CheckFileChange` | Use Case | ファイルが基準から変わったかを答える | `inspect`・`compareWithSeen`・`SeenAgain`・`InspectResult` | INV-111 |
 | `ConfirmOverwrite` | Use Case | 上書きの前に尋ね、答えの間の変化を確かめ直す | `confirm` | INV-111 |
@@ -3659,7 +3675,7 @@ classDiagram
 | `MatchHighlight` | Framework | 検索の一致に、画面の上で枠と色を付けて見せる | `markedBlock`・`markMatch`・`revealMatch`・`clearMarks`・`FIND_HIGHLIGHTS`・`MarkedEditor`・`MatchPlace` | INV-80, INV-86 |
 | `DocumentChange` | Framework | 今の文書を新しい文書に、5.14.11 の 3 つの段で替える | `changeDocument`・`runSteps`・`noteDocumentFailure`・`DocumentChangeStages` | SC-09, SC-10, INV-55 |
 | `DocumentOpening` | Framework | 文書を開く・読み直す・消す道ごとに、読んで確かめ、尋ね、段を用意する | `noteChosenTheme`・`reloadMarkdownFile`・`reloadCodeFile`・`clearDocument`・`openDroppedFile`・`reopenSavedFile`・`openEmptyDocument`・`openPastedDocument` | SC-07, SC-09, SC-10, INV-21, INV-55 |
-| `DocumentSaving` | Framework | 保存の押下から知らせまでの、画面側の手順を進める | `buttonTitle`・`diskCheckTarget`・`saveFromButton`・`startSave`・`takeEditsIn`・`offerDownload`・`confirmLossyWrite`・`confirmOverwrite`・`notifyDiskChanged` | SC-23, INV-111 |
+| `DocumentSaving` | Framework | 保存の押下から知らせまでの、画面側の手順を進める | `buttonTitle`・`diskCheckTarget`・`openTexts`・`saveFromButton`・`startSave`・`confirmStart`・`commitEdits`・`takeEditsIn`・`offerDownload`・`confirmLossyWrite`・`confirmOverwrite`・`notifyDiskChanged`・`tellUnencodable`・`saveFinished` | SC-23, INV-111 |
 | `EditPalette` | Framework | 編集パレットを出す | `isShown`・`openPopoverKey`・`isMinimized`・`isPaletteNode`・`show`・`hide`・`setButtonStates`・`setStatusText`・`setUnsaved`・`showWaiting`・`setMode`・`dispatch`・`dispatchDisplay`・`paletteGestureStateMachine`・`paletteDisplayStateMachine`・`isQuickSecondGripTap` | SC-23 |
 | `FileRefusal` | Entity | ファイルを断る理由を運ぶ | 無い | INV-18 |
 | `QuestionReplaced` | Framework | 別の問いがダイアログの席を取ったことを運ぶ | 無い | INV-21, INV-89 |
@@ -3761,7 +3777,7 @@ classDiagram
 | `urlEnds.ts` | Entity | URL の両端の、ブラウザが読まない文字を除く | `trimUrlWhitespace` | INV-19, INV-110 |
 | `renderingPorts.ts` | Use Case | 描画の use case のポートの型を持つ (型だけ) | `DrawnBlock`・`OpaqueLibrary`・`Theme`・`PlantUmlMode`・`KeptForRender`・`MarkdownLexers`・`MarkdownDrawingPort`・`MermaidDrawingPort`・`LibraryTakerPort`・`CodeViewMeta`・`CodeViewShown`・`CodeDrawingPort`・`ShownPlace`・`PlaceHold`・`ScrollPort`・`LinePlace`・`ViewPort`・`PlantUmlStepInput`・`LibraryPort`・`LibraryHost`・`DiagramSendingPort` | SC-01, 5.16.7 |
 | `consentPorts.ts` | Use Case | 同意の use case のポートの型を持つ (型だけ) | `AskedPlace`・`DiagramSource`・`SentDiagram`・`DiagramFormat`・`ImageConsentPort`・`ImagePlaceholderPort`・`ImageReloadMarkPort`・`DiagramConsentPort`・`PlantUmlDrawingPort` | INV-02, INV-19, INV-143 |
-| `savingPorts.ts` | Use Case | 保存の use case のポートと値の型を持つ (型だけ) | `OverwriteConfirmPort`・`OverwriteAnswer`・`SaveConfirmPort`・`SaveOutcomePort`・`SavedKind`・`FileFailure`・`PickedFile`・`FileOnDisk`・`FileAccessPort`・`SaveAccess`・`OwnFileAccess`・`PickedFileAccess`・`OfferedFile`・`FileContent`・`WriteRequest`・`FileToWrite`・`WrittenFile`・`WriteOutcome`・`ToldOutcome`・`WrittenOutcome`・`UnwrittenOutcome`・`ToldEnd`・`SavedCodeFile`・`DownloadOffer` | SC-24, 5.16.7 |
+| `savingPorts.ts` | Use Case | 保存の use case のポートと値の型を持つ (型だけ) | `OverwriteConfirmPort`・`OverwriteAnswer`・`SaveConfirmPort`・`EditsToSavePort`・`SaveOutcomePort`・`SaveResult`・`SavedKind`・`FileFailure`・`PickedFile`・`FileOnDisk`・`FileAccessPort`・`SaveAccess`・`OwnFileAccess`・`PickedFileAccess`・`OfferedFile`・`FileContent`・`WriteRequest`・`FileToWrite`・`WrittenFile`・`WriteOutcome`・`ToldOutcome`・`WrittenOutcome`・`UnwrittenOutcome`・`ToldEnd`・`SavedCodeFile`・`DownloadOffer` | SC-24, 5.16.7 |
 | `codeEditPorts.ts` | Use Case | コードの編集のポートの型を持つ (型だけ) | `PlainReason`・`EditedTextListener`・`CodeEditorHost`・`CodeEditorPort`・`CreateEditor`・`CodeTextPort`・`CodeEditModePort`・`CodeViewPort`・`CodeNotice`・`CodeNoticePort`・`SaveEncodingQuestionPort`・`CodeSaveFollowUpPort`・`ColoringPort` | SC-27, 5.16.7 |
 | `readFileText.ts` | Use Case | ファイルのバイト列から文字を読み解き、要る時に文字コードを聞く | `readCodeText`・`readMarkdown`・`EncodingQuestion`・`FileDialog` | INV-44, INV-89 |
 | `backgroundWorkPorts.ts` | Use Case | 裏で動かす仕事のポートと、答えの型、色付けの仕事と答えの型を持つ (型だけ) | `ColorTask`・`ColorResult`・`WorkOutcome`・`BackgroundWorkPort` | INV-127, INV-128 |
@@ -5242,14 +5258,14 @@ sequenceDiagram
     User->>EditPalette : Press and release Save
     EditPalette->>UIController : requestSave()
     UIController->>DocumentSaving : startSave(saveRequested)
-    DocumentSaving->>SaveMarkdownDocument : save(saveRequested, steps)
-    SaveMarkdownDocument->>DocumentSaving : steps.confirmStart() (INV-56 only with unrendered top box text)
+    DocumentSaving->>SaveMarkdownDocument : save(saveRequested, ports)
+    SaveMarkdownDocument->>DocumentSaving : edits.confirmStart() (INV-56 only with unrendered top box text)
     opt some bytes of the file could not be read (INV-89 (11))
-        SaveMarkdownDocument->>DocumentSaving : steps.confirmLossyWrite() (Cancel: nothing starts)
+        SaveMarkdownDocument->>DocumentSaving : confirm.confirmLossyWrite() (Cancel: nothing starts)
     end
     SaveMarkdownDocument->>WriteDocumentFile : startAccess(fileHandle, false, offered) in the gesture
     WriteDocumentFile->>LocalFileAccess : startPermissionRequest(fileHandle)
-    SaveMarkdownDocument->>DocumentSaving : steps.commitEdits(then, failed)
+    SaveMarkdownDocument->>DocumentSaving : edits.commitEdits(then, failed)
     DocumentSaving->>BlockEditController : dispatch(commitRequested) (11-c, commitBlock while editing, model updated synchronously)
     SaveMarkdownDocument->>WriteDocumentFile : execute(request with the permission, contentFor and OverwriteConfirmPort as confirmer)
     WriteDocumentFile->>WriteDocumentFile : Await permission
@@ -5270,7 +5286,7 @@ sequenceDiagram
     SaveMarkdownDocument->>DocumentSession : withSaved(bodyText, lastModified, UTF-8 bytes of fileText)
     DocumentSession-->>SaveMarkdownDocument : New session value
     SaveMarkdownDocument->>HoldMarkdownDocument : takeDocument(session, location) only if documentId is current
-    SaveMarkdownDocument->>DocumentSaving : steps.onFinished(applied, the end to tell)
+    SaveMarkdownDocument->>DocumentSaving : outcomes.saveFinished(applied, the end to tell)
     DocumentSaving->>User : Toast (Saved)
 ```
 
@@ -9954,7 +9970,7 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 - `LocalFileAccess.writeFile`: `write()` または `close()` が失敗したら `abort()` してから、元の失敗の理由を返す (`abort()` 自体の失敗は無視し、元の失敗を隠さない)。書き込みと `close()` が成功した後の `lastModified` の読み直しが失敗した場合は、失敗ではなく `lastModified` が `null` の答えを返す (保存は成功で、`saved` とする)。そのとき `DocumentSession.withSaved` は基準の `lastModified` を `null` として記録する。`baselineLastModified` の `null` の意味は「ファイルの更新日時が分からない」の 1 つだけである (ファイルに由来しない文書も、更新日時が分からないので `null`)。文書がファイルを持つかは `DocumentLocation` が表す。比べは中身で行うので (INV-111)、不明な時刻は窓の時刻の行に `unknown` と出るだけで、中身が同じなら窓は出ない (2026-12-12 から。前は、基準が不明なら必ず確認を出した)。次の保存が成功して更新日時を読めれば、基準は改めて記録される。
 - 基準のバイト列 (INV-111。2026-12-12): `DocumentSession.baselineFileBytes` (`Uint8Array`。ファイルに由来しない文書は null)。`.md` のドロップと起動役の文書は、開く時に読んだ `File` の全部のバイト列 (`file.arrayBuffer()`)、Reload は `readFile` の `bytes`、保存は書いたバイト列。
 
-- 保存のダイアログの `AbortError` (INV-108。2026-11-01): `WriteDocumentFile` は、`saveCanceled` の結果に `downloadOffer` `{fileName, start()}` を付ける。`fileName` は保存のダイアログに出した名前 (保存先の名前か `defaultFileName`)、`start()` はその保存の `toFileText` の文字を `startDownload` でダウンロードする (文字はダイアログが終わった時に作る)。`SaveMarkdownDocument.finishSave` は `downloadOffer` を結果に渡す (UTF-8 でないファイルなら `isMadeUtf8` を付ける)。DocumentSaving の `onFinished` は `offerDownload(offer)` で `showActionToast(saveAborted, saveAbortedDownload, …, saveAbortedToastMs)` を出す。[Download] の押下で、DocumentSaving は `offer.start()` を呼び、トースト `downloadStarted` を出す (INV-26)。保存先の無い Save も、同じ口 (`pickedFile`) を通るので同じになる。上書きの確認の No と、保存先のある Save の権限の要求の失敗 (`writeFailed`) は、`downloadOffer` を持たない。
+- 保存のダイアログの `AbortError` (INV-108。2026-11-01): `WriteDocumentFile` は、`saveCanceled` の結果に `downloadOffer` `{fileName, start()}` を付ける。`fileName` は保存のダイアログに出した名前 (保存先の名前か `defaultFileName`)、`start()` はその保存の `toFileText` の文字を `startDownload` でダウンロードする (文字はダイアログが終わった時に作る)。`SaveMarkdownDocument` は `downloadOffer` を結果に渡す (UTF-8 でないファイルなら `isMadeUtf8` を付ける)。DocumentSaving の `saveFinished` は `offerDownload(offer)` で `showActionToast(saveAborted, saveAbortedDownload, …, saveAbortedToastMs)` を出す。[Download] の押下で、DocumentSaving は `offer.start()` を呼び、トースト `downloadStarted` を出す (INV-26)。保存先の無い Save も、同じ口 (`pickedFile`) を通るので同じになる。上書きの確認の No と、保存先のある Save の権限の要求の失敗 (`writeFailed`) は、`downloadOffer` を持たない。
 - 保存のログ (INV-109。2026-11-01): `LocalFileAccess` が `SaveTrace` で行を出す (部品の表の `LocalFileAccess`・`SaveTrace` の行)。`SaveMarkdownDocument` と `WriteDocumentFile` は、ログのために何もしない (ファイルの読み書きの部品を通る保存は、すべて行を持つ)。`SaveCodeDocument` は、ログから除く文書の今の名前を `startSavePicker` に渡すだけである。書かずに終わった保存のトレースは、同じハンドルで次の保存を始めたときに、その開始が置き換える (INV-109 (5))。ログの失敗は保存を変えない (INV-109 (6))。
 
 #### 5.14.8 未保存の判定とタブのタイトル
@@ -10421,8 +10437,8 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 | `ImageReloadMarkPort` | `consentPorts.ts` | `DomImagePlaceholder` |
 | `DiagramConsentPort` | `consentPorts.ts` | `ConsentDialog` |
 | `FileAccessPort` | `savingPorts.ts` | `LocalFileAccess` |
-| `OverwriteConfirmPort`・`SaveConfirmPort` | `savingPorts.ts` | `DocumentSaving` |
-| `SaveOutcomePort` | `savingPorts.ts` | `DocumentSaving` (`offerDownload`)・`codeEditNotices.ts` (`tellUnencodable`) |
+| `OverwriteConfirmPort`・`SaveConfirmPort`・`EditsToSavePort` | `savingPorts.ts` | `DocumentSaving` |
+| `SaveOutcomePort` | `savingPorts.ts` | `DocumentSaving`。コードの文書では、`codeEditNotices.ts` (`tellUnencodable`) と `DocumentSaving` (`offerDownload`) |
 | `CodeEditorPort` | `codeEditPorts.ts` | `CodeEditor` |
 | `CodeEditModePort`・`CodeViewPort`・`CodeTextPort` | `codeEditPorts.ts` | `UIController` |
 | `CodeSaveFollowUpPort` | `codeEditPorts.ts` | `UIController` (ファイルを作る `createFile` は `LocalFileAccess.ts`) |
@@ -10671,7 +10687,7 @@ should の形を選ぶ理由:
 | AT-ARC-05 | `classes/SpellPanel.ts` | `spellCheckStateMachine` | RVF-247 (N5) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-05 | `classes/TopEditor.ts` | `topEditorStateMachine` | RVF-244 (N2) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-06 | `classes/DocumentOpening.ts` | `confirm`・`alert` | RVF-239 (N1) | JGQA 問 SW1 | 正式版の前 |
-| AT-ARC-06 | `classes/DocumentSaving.ts` | `confirm`・`alert` | RVF-236 (K4) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-06 | `classes/DocumentSaving.ts` | `confirm` | RVF-236 (K4) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-06 | `classes/PromptCopy.ts` | `alert` | RVF-251 (N9) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-06 | `classes/TopEditor.ts` | `confirm` | RVF-244 (N2) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-06 | `classes/UIController.ts` | `alert` | RVF-238 (K6) | JGQA 問 SW1 | 正式版の前 |

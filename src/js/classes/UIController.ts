@@ -1054,7 +1054,6 @@ export default class UIController {
       turn: this.turn,
       documents: this.documents,
       saveMarkdownDocument: services.saveMarkdownDocument,
-      drawing: this.drawing,
       blockEdit: this.blockEdit,
       currentCodeDocument: this.codeEdit.currentCodeDocument,
       saveCodeDocument: this.codeEdit.saveCodeDocument,

@@ -22,7 +22,7 @@ type SaveCodeParts = {
   writeDocumentFile: WriteDocumentFile;
   questions: SaveEncodingQuestionPort;
   confirm: SaveConfirmPort;
-  outcomes: SaveOutcomePort;
+  outcomes: Pick<SaveOutcomePort, "tellUnencodable" | "offerDownload">;
   notices: CodeNoticePort;
   followUp: CodeSaveFollowUpPort;
   screen: Pick<CodeTextPort, "codeTextChanged">;

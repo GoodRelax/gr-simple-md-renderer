@@ -6,8 +6,7 @@ import { textOfEnd } from "../js/codeEditNotices.ts";
 import { fakeFileAccess, fakeFileHandle, loadedMarkdown, deferred, domError } from "./helpers/fakeFs.ts";
 import { createSavingDocuments } from "./helpers/uiMocks.ts";
 import type { SaveStart } from "../js/classes/RunOneSave.ts";
-import type { SaveResult } from "../js/classes/SaveMarkdownDocument.ts";
-import type { OverwriteConfirmPort } from "../js/savingPorts.ts";
+import type { OverwriteConfirmPort, SaveResult } from "../js/savingPorts.ts";
 import type { FakeFileAccessOptions, FakeFileHandle } from "./helpers/fakeFs.ts";
 
 const M = CONFIG.messages.edit;
@@ -38,7 +37,8 @@ function setup(opts: FakeFileAccessOptions = {}) {
   };
   access.startPermissionRequest = (handle) => quietly(() => startPermissionRequest.call(access, handle));
   access.startSavePicker = (...args) => quietly(() => startSavePicker.apply(access, args));
-  const { documents, saveMarkdownDocument, writeDocumentFile } = createSavingDocuments(access);
+  const shown = { text: "", documentId: 0 };
+  const { documents, saveMarkdownDocument, writeDocumentFile } = createSavingDocuments(access, undefined, { getBody: () => shown.text, getDocumentId: () => shown.documentId });
   const ended = vi.spyOn(writeDocumentFile, "execute");
   const run = (event: SaveStart) => ({
     async execute({ session, location, bodyText, permissionOrPicker, confirmer }: SaveRequest): Promise<SaveOutcome> {
@@ -48,18 +48,12 @@ function setup(opts: FakeFileAccessOptions = {}) {
       const finished = (result: SaveResult) => {
         told = result;
       };
-      const steps = {
-        getDocumentId: () => session.documentId,
-        confirmStart: () => true,
-        confirmLossyWrite: () => true,
-        commitEdits: (then: () => void) => then(),
-        getBody: () => bodyText,
-        textsToSave: () => [bodyText],
-        tellUnwritable: () => {},
-        confirmer,
-        onFinished: finished,
-      };
-      await saveMarkdownDocument.save(event, steps);
+      Object.assign(shown, { text: bodyText, documentId: session.documentId });
+      await saveMarkdownDocument.save(event, {
+        edits: { confirmStart: () => true, openTexts: () => [], commitEdits: (then) => then() },
+        confirm: { confirmLossyWrite: () => true, confirmOverwrite: (facts) => confirmer.confirmOverwrite(facts) },
+        outcomes: { tellUnencodable: () => {}, offerDownload: () => {}, saveFinished: finished },
+      });
       const outcome = await ended.mock.results[ended.mock.results.length - 1].value;
       const status = ({ fileWritten: "saved", downloadStarted: "downloadStarted", writeFailed: "failed", saveCanceled: "canceled" } as const)[outcome.event as "fileWritten"];
       const end = (told as SaveResult | null)?.told ?? null;

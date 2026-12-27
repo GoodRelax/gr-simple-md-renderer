@@ -4,7 +4,7 @@ import EventTurn from "../js/classes/EventTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import { CONFIG } from "../js/config.ts";
 import { textOfEnd } from "../js/codeEditNotices.ts";
-import type { ToldEnd } from "../js/savingPorts.ts";
+import type { SavePorts } from "../js/classes/SaveMarkdownDocument.ts";
 import { codeInTurn, openCode, readCode } from "./helpers/codeDocuments.ts";
 import { deferred, domError, fakeFileAccess, fakeFileHandle, loadedMarkdown } from "./helpers/fakeFs.ts";
 import { createSavingDocuments } from "./helpers/uiMocks.ts";
@@ -58,26 +58,24 @@ afterEach(() => {
 const baseText = (target: { baselineBytes: Uint8Array } | null) => (target ? new TextDecoder().decode(target.baselineBytes) : null);
 
 async function openMarkdown(): Promise<SavedDocument> {
-  const { documents, saveMarkdownDocument } = createSavingDocuments(access);
-  const file = fakeFileHandle({ name: NAMES.markdown, content: [OPENED] });
   let body = OPENED;
+  const { documents, saveMarkdownDocument } = createSavingDocuments(access, undefined, { getBody: () => body, getDocumentId: () => documents.session?.documentId ?? null });
+  const file = fakeFileHandle({ name: NAMES.markdown, content: [OPENED] });
   const open = (text: string, name: string, handle: FakeFileHandle) => {
     body = text;
     documents.takeDocument(documents.documentOfFile(loadedMarkdown(text, { bytes: utf8(text) }), name, handle));
   };
   open(OPENED, NAMES.markdown, file);
-  const steps = {
-    getDocumentId: () => documents.session?.documentId ?? null,
-    confirmStart: () => true,
-    confirmLossyWrite: () => true,
-    commitEdits: (then: () => void) => then(),
-    getBody: () => body,
-    textsToSave: () => [body],
-    tellUnwritable: () => {},
-    confirmer: { confirmOverwrite: () => told.overwrite() },
-    onFinished: (result: { told: ToldEnd | null; downloadOffer?: Told["offers"][number] }) => {
-      if (result.told) told.toasts.push(textOfEnd(result.told));
-      if (result.downloadOffer) told.offers.push(result.downloadOffer);
+  const steps: SavePorts = {
+    edits: { confirmStart: () => true, openTexts: () => [], commitEdits: (then) => then() },
+    confirm: { confirmLossyWrite: () => true, confirmOverwrite: () => told.overwrite() },
+    outcomes: {
+      tellUnencodable: () => {},
+      offerDownload: () => {},
+      saveFinished: (result) => {
+        if (result.told) told.toasts.push(textOfEnd(result.told));
+        if (result.downloadOffer) told.offers.push(result.downloadOffer);
+      },
     },
   };
   return {

@@ -27,7 +27,7 @@ import { setupApp, dropEvent, settle, BASE_TITLE } from "./helpers/appStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
 import { fakeFileAccess, fakeFileHandle, deferred, domError } from "./helpers/fakeFs.ts";
 import { loadFixtureLf } from "./helpers/samples.ts";
-import { outcomeOf, sourceOf } from "./helpers/uiMocks.ts";
+import { outcomeOf } from "./helpers/uiMocks.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess, FakeFileAccessOptions } from "./helpers/fakeFs.ts";
 import type { MockInstance } from "vitest";
@@ -251,14 +251,14 @@ describe("AT-UI-27 / 28 / 06 / 39 save results", () => {
     const permission = deferred<string>();
     await withDocument({ permission: permission.promise });
     const saving = app.ui.requestSave();
+    app.documents.takeDocument(app.documents.documentOfPaste("# X\n")); // Why: The page refuses another document while a save goes on (white box here).
     const { session, location } = { session: app.ui.documents.session, location: app.ui.documents.location };
-    const source = { ...sourceOf(app.documents, "# X\n"), session: DocumentSession.fromPastedText("# X\n", 999) };
-    const result = app.saveMarkdownDocument.finishSave(source, outcomeOf("fileWritten"));
-    expect(result).toEqual({ isApplied: false, told: { event: "fileWritten", fileName: "x.md" } }); // Why: The toast is still shown (11-e).
-    expect(app.ui.documents.session).toBe(session);
-    expect(app.ui.documents.location).toBe(location);
     permission.resolve("granted");
     await saving;
+    expect(access.writes).toHaveLength(1);
+    expect(showToast).toHaveBeenCalledWith(M.saved("doc.md"), TOAST_MS); // Why: The toast is still shown (11-e).
+    expect(app.ui.documents.session).toBe(session);
+    expect(app.ui.documents.location).toBe(location);
   });
 
   it("INV-39, INV-111 should keep unsaved and write nothing on Cancel for a file whose content changed on disk, and save without asking when only the time changed", async () => {
@@ -470,21 +470,26 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     expect(showActionToast).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["fileWritten", "downloadStarted", "writeFailed", "saveCanceled"] as const)("AT-SSM-03..06a should return null from finishSave(%s) in idle and change nothing", async (event) => {
+  it.each(["fileWritten", "downloadStarted", "writeFailed", "saveCanceled"] as const)("AT-SSM-03..06a should show no toast and change nothing when %s comes in idle", async (event) => {
     await withDocument();
+    const ended = deferred<ReturnType<typeof outcomeOf>>();
+    vi.spyOn(WriteDocumentFile.prototype, "execute").mockReturnValue(ended.promise);
     const session = app.ui.documents.session as DocumentSession;
-    const result = app.saveMarkdownDocument.finishSave(sourceOf(app.documents, "# X\n"), outcomeOf(event));
-    expect(result).toBeNull();
+    const saving = app.ui.requestSave();
+    app.saveMarkdownDocument._oneSave.dispatch("writeFailed"); // Why: The page never ends a save from outside (white box here).
+    ended.resolve(outcomeOf(event));
+    await saving;
+    expect(showToast).not.toHaveBeenCalled();
+    expect(showActionToast).not.toHaveBeenCalled();
     expect(app.ui.documents.session).toBe(session);
     expect(app.ui.documents.currentSaveOperationState).toBe("idle");
   });
 
-  it("AT-SSM-03..06b should show no toast and change nothing for a save outcome that comes in idle, through the UI", async () => {
+  it("AT-SSM-03..06b should show no toast and change nothing for a save outcome that comes in idle, with the file written", async () => {
     const permission = deferred<string>();
     await withDocument({ permission: permission.promise });
     const saving = app.ui.requestSave();
-    // Why: The save state goes back to idle before the use case settles (white box: another outcome).
-    app.saveMarkdownDocument.finishSave(sourceOf(app.documents, "# X\n"), outcomeOf("writeFailed"));
+    app.saveMarkdownDocument._oneSave.dispatch("writeFailed"); // Why: As above.
     const session = app.ui.documents.session;
     permission.resolve("granted");
     await saving;
@@ -538,8 +543,9 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
   });
 
   it("AT-SSM-07c should still refuse the Reload for a Save as that finishes right after Reload read the file while writingFile (INV-54; the read and the checks are one synchronous step)", async () => {
-    const picker = deferred<FileSystemFileHandle>();
-    await withDocument({ picker: picker.promise });
+    await withDocument();
+    const ended = deferred<ReturnType<typeof outcomeOf>>();
+    vi.spyOn(WriteDocumentFile.prototype, "execute").mockReturnValue(ended.promise);
     const saving = app.ui.requestSaveAs();
     expect(app.ui.documents.currentSaveOperationState).toBe("writingFile");
     const read = deferred<Awaited<ReturnType<FakeFileAccess["readFile"]>>>();
@@ -549,16 +555,12 @@ describe("AT-SSM 11-e save operation (24 cells), with UI stimuli", () => {
     const session = app.ui.documents.session as DocumentSession;
     // Why: The Save as outcome comes in the same turn, in the microtask right after the read settles.
     read.resolve({ bytes: new TextEncoder().encode("# Old file\n"), lastModified: 500 } as Awaited<ReturnType<FakeFileAccess["readFile"]>>);
-    void Promise.resolve().then(() => {
-      const picked = fakeFileHandle({ name: "picked.md" });
-      app.saveMarkdownDocument.finishSave(sourceOf(app.documents, body), outcomeOf("fileWritten", { fileHandle: picked, fileName: "picked.md", content: { data: body }, lastModified: 3000 }));
-    });
+    ended.resolve(outcomeOf("fileWritten", { fileHandle: fakeFileHandle({ name: "picked.md" }), fileName: "picked.md", content: { data: body }, lastModified: 3000 }));
     await reloading;
     expect(showToast).toHaveBeenCalledWith(M.savingInProgress, TOAST_MS);
     expect(app.drawing.body.getBody()).toBe(body);
     expect(app.elements.editor.value).not.toContain("Old file");
     expect((app.ui.documents.location as DocumentLocation).fileName).toBe("picked.md");
-    picker.resolve(fakeFileHandle({ name: "picked.md" }));
     await saving;
   });
 

@@ -132,17 +132,17 @@ describe("AT-EVQ-27 (3.3) the calls outside a turn of the queue in src/js", () =
    * Why: This is the form of a fault that a branch had: the print called a method of DocumentSaving after a wait, and the method opened no turn.
    */
   function reportOfPrint(commit: string): string[] {
-    const method = `takeOpenEdits(): Promise<boolean> { const steps = this._saveSteps(); return new Promise((settle, refuse) => { ${commit} }); }\n  _saveSteps(): SaveSteps {`;
+    const method = `takeOpenEdits(): Promise<boolean> { return new Promise((settle, refuse) => { ${commit} }); }\n  confirmStart(): boolean {`;
     const print = "class Printing { declare saving: DocumentSaving; async print() { await document.fonts.ready; await this.saving.takeOpenEdits(); } }";
-    const sources = [...withChange("DocumentSaving", "_saveSteps(): SaveSteps {", method), { name: "Printing", text: print }];
+    const sources = [...withChange("DocumentSaving", "confirmStart(): boolean {", method), { name: "Printing", text: print }];
     return keysOf(sources).filter((key) => key.startsWith("Printing."));
   }
 
   it("AT-EVQ-27h should report a print that commits the open edits behind an await without a turn", () => {
-    expect(reportOfPrint("steps.commitEdits(() => settle(true), refuse);")).toEqual(["Printing.print -> DocumentSaving.takeOpenEdits"]);
+    expect(reportOfPrint("this.commitEdits(() => settle(true), refuse);")).toEqual(["Printing.print -> DocumentSaving.takeOpenEdits"]);
   });
 
   it("AT-EVQ-27i should not report the same print when the method opens a turn for the commit", () => {
-    expect(reportOfPrint("this.parts.turn.run(() => steps.commitEdits(() => settle(true), refuse));")).toEqual([]);
+    expect(reportOfPrint("this.parts.turn.run(() => this.commitEdits(() => settle(true), refuse));")).toEqual([]);
   });
 });

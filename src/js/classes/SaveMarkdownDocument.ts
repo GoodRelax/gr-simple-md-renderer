@@ -4,37 +4,17 @@ import { errorNameForLog } from "../textTransforms.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type { OpenedDocument } from "./HoldMarkdownDocument.ts";
 import type DocumentSession from "./DocumentSession.ts";
+import type MarkdownBody from "./MarkdownBody.ts";
 import type RunOneSave from "./RunOneSave.ts";
 import type { SaveStart } from "./RunOneSave.ts";
 import type WriteDocumentFile from "./WriteDocumentFile.ts";
-import type { DownloadOffer, OverwriteConfirmPort, SaveAccess, ToldEnd, ToldOutcome, WriteOutcome, WrittenFile } from "../savingPorts.ts";
+import type { EditsToSavePort, SaveAccess, SaveConfirmPort, SaveOutcomePort, SaveResult, ToldOutcome, WriteOutcome, WrittenFile } from "../savingPorts.ts";
 
-export type SaveSteps = {
-  confirmStart: () => boolean;
-  confirmLossyWrite: () => boolean;
-  /** Summary: The step shall go on with then when the open edits are in the document, or with failed when they could not go in. */
-  commitEdits: (then: () => void, failed: (error: unknown) => boolean) => void;
-  getBody: () => string;
-  /** Summary: The step shall give the body and what waits to go into it. */
-  textsToSave: () => string[];
-  /** Summary: The step shall tell that nothing was written, because UTF-8 has no bytes for a character of these lines (1-based). */
-  tellUnwritable: (lines: number[]) => void;
-  /** Summary: The step shall tell which session the body belongs to. */
-  getDocumentId: () => number | null;
-  confirmer: OverwriteConfirmPort;
-  onFinished: (result: SaveResult) => void;
-};
-
-/** Summary: The type shall be what became of a save: isApplied tells that the document took what was written as its base, told is the end to tell the user, or null after a cancel, and isMadeUtf8 tells that a file read in another encoding was written in UTF-8. */
-export type SaveResult = {
-  isApplied: boolean;
-  told: ToldEnd | null;
-  downloadOffer?: DownloadOffer;
-  isMadeUtf8?: boolean;
-};
+/** Summary: The type shall be what one save asks of the outside: the edits that wait, the questions, and what is told. */
+export type SavePorts = { edits: EditsToSavePort; confirm: SaveConfirmPort; outcomes: SaveOutcomePort };
 
 /** Summary: The type shall hold what a save takes of the document in the press; access is null until the way to the file is open. */
-export type MarkdownSource = {
+type MarkdownSource = {
   session: DocumentSession;
   saveTarget: DocumentLocation | null;
   fileName: string;
@@ -63,22 +43,25 @@ const toldOf = (source: MarkdownSource, outcome: ToldOutcome<TextContent>): Pick
 /**
  * Spec: 5.14.7, 11-e, INV-24, INV-33, INV-54, INV-55, INV-56.
  * Summary: The class shall lead the save of the Markdown document from the press to what the document takes of the written file.
- * Why: It never touches the UI: the UI steps of a save (confirm, commit, toasts) are called back through SaveSteps.
+ * Why: It never touches the UI: the questions, the open edits and what is told go through the ports that each save brings.
  */
 export default class SaveMarkdownDocument {
   declare _documents: HoldMarkdownDocument;
   declare _writeDocumentFile: WriteDocumentFile;
   declare _oneSave: RunOneSave;
+  declare _body: Pick<MarkdownBody, "getBody" | "getDocumentId">;
 
   /**
    * @purity non-pure
    * @param documents - holds the document to save
    * @param deps.oneSave - shared with the code document (SaveCodeDocument)
+   * @param deps.body - the text to save, and the session that it belongs to
    */
-  constructor(documents: HoldMarkdownDocument, { writeDocumentFile, oneSave }: { writeDocumentFile: WriteDocumentFile; oneSave: RunOneSave }) {
+  constructor(documents: HoldMarkdownDocument, { writeDocumentFile, oneSave, body }: { writeDocumentFile: WriteDocumentFile; oneSave: RunOneSave; body: Pick<MarkdownBody, "getBody" | "getDocumentId"> }) {
     this._documents = documents;
     this._writeDocumentFile = writeDocumentFile;
     this._oneSave = oneSave;
+    this._body = body;
   }
 
   // Section: non-pure
@@ -91,10 +74,10 @@ export default class SaveMarkdownDocument {
    * Why: The save dialog can empty the file it gives, so a text that UTF-8 may not hold (a lone surrogate) is taken in and looked at before the access starts, still within the press (INV-44 (8)).
    * @purity non-pure
    * @returns settles when the save has finished (after
-   *   steps.onFinished), or at once when it was not started (ignored or
-   *   canceled by confirmStart); onFinished is not called then
+   *   saveFinished), or at once when it was not started (ignored or
+   *   canceled by confirmStart); saveFinished is not called then
    */
-  save(event: SaveStart, steps: SaveSteps): Promise<void> {
+  save(event: SaveStart, ports: SavePorts): Promise<void> {
     const { session } = this._documents;
     if (!session || !this._oneSave.dispatch(event)) return Promise.resolve();
     const source: MarkdownSource = { session, saveTarget: this._documents.location, fileName: this._documents.fileName(), bodyText: "", access: null };
@@ -102,38 +85,38 @@ export default class SaveMarkdownDocument {
     return new Promise((settle) => {
       /** @purity non-pure */
       const fail = (error: unknown) => {
-        this._endFailed(source, steps, error);
+        this._endFailed(source, ports, error);
         settle();
         return true;
       };
       /** @purity non-pure */
       const write = () => {
-        if (steps.getDocumentId() !== this._documents.session?.documentId) {
+        if (this._body.getDocumentId() !== this._documents.session?.documentId) {
           fail(new Error("The body belongs to another document"));
           return;
         }
         source.session = this._documents.session as DocumentSession; // Why: The answer to the question about a lossy file made a new one.
-        source.bodyText = steps.getBody();
+        source.bodyText = this._body.getBody();
         const unwritable = loneSurrogateLines(source.bodyText);
         if (unwritable.length > 0) {
           this._oneSave.dispatch("saveCanceled"); // Why: The commit itself can make such a character, after the access started, whose answer nobody reads then.
-          steps.tellUnwritable(unwritable);
+          ports.outcomes.tellUnencodable("utf-8", unwritable);
           settle();
           return;
         }
         const access = source.access ?? this._startAccess(event, source);
         this._oneSave.dispatch("editsCommitted");
-        settle(this._write(source, access, steps));
+        settle(this._write(source, access, ports));
       };
       try {
-        if (!steps.confirmStart() || !this._mayWriteLossy(event, steps)) {
+        if (!ports.edits.confirmStart() || !this._mayWriteLossy(event, ports)) {
           this._oneSave.dispatch("saveCanceled");
           settle();
           return;
         }
-        const isDoubtful = steps.textsToSave().some((text) => loneSurrogateLines(text).length > 0);
+        const isDoubtful = [this._body.getBody(), ...ports.edits.openTexts()].some((text) => loneSurrogateLines(text).length > 0);
         if (!isDoubtful) source.access = this._startAccess(event, source);
-        steps.commitEdits(write, fail);
+        ports.edits.commitEdits(write, fail);
       } catch (error) {
         fail(error);
       }
@@ -146,7 +129,7 @@ export default class SaveMarkdownDocument {
    * @purity non-pure
    * @returns null when the state has no cell for the event
    */
-  finishSave(source: MarkdownSource, outcome: WriteOutcome<TextContent>): SaveResult | null {
+  _finishSave(source: MarkdownSource, outcome: WriteOutcome<TextContent>): SaveResult | null {
     const taken = outcome.event === "fileWritten" ? this._documentOfWritten(source, outcome.written) : null;
     if (!this._oneSave.dispatch(outcome.event)) return null;
     const isApplied = taken !== null && source.session.documentId === this._documents.session?.documentId;
@@ -163,10 +146,10 @@ export default class SaveMarkdownDocument {
    * @purity non-pure
    * @returns false: nothing is written
    */
-  _mayWriteLossy(event: SaveStart, steps: SaveSteps): boolean {
+  _mayWriteLossy(event: SaveStart, ports: SavePorts): boolean {
     const { session } = this._documents;
     if (!session?.isLossy || !this._writeDocumentFile.canReplaceFile(event === "saveAsRequested")) return true;
-    if (!steps.confirmLossyWrite()) return false;
+    if (!ports.confirm.confirmLossyWrite()) return false;
     this._documents.takeDocument({ session: session.withLossAccepted(), location: this._documents.location });
     return true;
   }
@@ -180,7 +163,7 @@ export default class SaveMarkdownDocument {
    * Spec: 11-e, INV-24.
    * @purity non-pure
    */
-  async _write(source: MarkdownSource, access: SaveAccess, steps: SaveSteps): Promise<void> {
+  async _write(source: MarkdownSource, access: SaveAccess, ports: SavePorts): Promise<void> {
     const { session, bodyText, fileName } = source;
     let outcome;
     try {
@@ -190,23 +173,23 @@ export default class SaveMarkdownDocument {
         fileToRecognize: null, // Why: The document takes the file that was written, whichever it is, so nothing has to know the one of before.
         diskBase: { baselineBytes: session.baselineFileBytes, baselineTime: session.baselineLastModified },
         contentFor: () => ({ data: session.toFileText(bodyText) }),
-        confirmer: steps.confirmer,
+        confirmer: ports.confirm,
       });
     } catch (error) {
-      this._endFailed(source, steps, error);
+      this._endFailed(source, ports, error);
       return;
     }
-    this._end(source, outcome, steps);
+    this._end(source, outcome, ports.outcomes);
   }
 
   /**
    * Spec: 11-e, INV-24, CON-03.
    * @purity non-pure
    */
-  _endFailed(source: MarkdownSource, steps: SaveSteps, error: unknown) {
+  _endFailed(source: MarkdownSource, ports: SavePorts, error: unknown) {
     const { documentId } = source.session;
     console.error(`Saving document ${documentId} failed:`, errorNameForLog(error));
-    this._end(source, { event: "writeFailed", reason: "failed" }, steps);
+    this._end(source, { event: "writeFailed", reason: "failed" }, ports.outcomes);
   }
 
   /**
@@ -214,17 +197,17 @@ export default class SaveMarkdownDocument {
    * Why: A save that stays "writing" makes every later Save do nothing without a word, so an error in its end ends it too, with the message of what became of the file.
    * @purity non-pure
    */
-  _end(source: MarkdownSource, outcome: WriteOutcome<TextContent>, steps: SaveSteps) {
+  _end(source: MarkdownSource, outcome: WriteOutcome<TextContent>, outcomes: SaveOutcomePort) {
     let result: SaveResult | null;
     try {
-      result = this.finishSave(source, outcome);
+      result = this._finishSave(source, outcome);
     } catch (error) {
       const documentId = this._documents.session?.documentId ?? 0;
       console.error(`Ending the save of document ${documentId} failed:`, errorNameForLog(error));
-      if (this._oneSave.isSaving()) this._oneSave.dispatch("writeFailed");
+      this._oneSave.dispatch("writeFailed"); // Why: The error can come before the state ended, and a state that ended ignores the event.
       result = { isApplied: false, ...(outcome.event === "saveCanceled" ? { told: null } : toldOf(source, outcome)) };
     }
-    if (result) steps.onFinished(result);
+    if (result) outcomes.saveFinished(result);
   }
 
   /**

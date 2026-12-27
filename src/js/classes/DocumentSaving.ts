@@ -1,7 +1,6 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
-import { textOfEnd } from "../codeEditNotices.ts";
-import { unencodableMessage } from "../unencodableText.ts";
+import { alertUnencodable, textOfEnd } from "../codeEditNotices.ts";
 import { showActionToast } from "../utils.ts";
 import type { DiskTarget } from "../fileStamps.ts";
 import type BlockEditController from "./BlockEditController.ts";
@@ -9,12 +8,10 @@ import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
 import type SaveCodeDocument from "./SaveCodeDocument.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type SaveMarkdownDocument from "./SaveMarkdownDocument.ts";
-import type { SaveResult, SaveSteps } from "./SaveMarkdownDocument.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { WorkFailed } from "./EventTurn.ts";
-import type { DrawingSide } from "../drawingSide.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
-import type { DownloadOffer } from "../savingPorts.ts";
+import type { DownloadOffer, EditsToSavePort, SaveConfirmPort, SaveOutcomePort, SaveResult } from "../savingPorts.ts";
 import type TopEditor from "./TopEditor.ts";
 import { isSameDiskTarget } from "../fileStamps.ts";
 
@@ -23,7 +20,6 @@ type SavingParts = {
   turn: EventTurn;
   documents: HoldMarkdownDocument;
   saveMarkdownDocument: SaveMarkdownDocument;
-  drawing: Pick<DrawingSide, "body">;
   blockEdit: BlockEditController;
   currentCodeDocument: CurrentCodeDocument;
   saveCodeDocument: SaveCodeDocument;
@@ -43,7 +39,7 @@ type SavingParts = {
  * Spec: 11-e, 5.14.7, INV-105, INV-108, INV-111, INV-112.
  * Summary: The class shall lead the page's side of a save, from the press to what is told about the file.
  */
-export default class DocumentSaving {
+export default class DocumentSaving implements EditsToSavePort, SaveConfirmPort, SaveOutcomePort {
   declare parts: SavingParts;
 
   /** @purity non-pure */
@@ -82,6 +78,15 @@ export default class DocumentSaving {
     return this.parts.currentCodeDocument.pathToOffer ?? this.parts.documents.pathToOffer;
   }
 
+  /**
+   * Spec: INV-44 (8).
+   * Summary: The method shall give the text of #editor and that of the open editor of a block, which wait to go into the body.
+   * @purity semi-pure-mutable
+   */
+  openTexts(): string[] {
+    return [this.parts.topEditor.text(), this.parts.blockEdit.openText() ?? ""];
+  }
+
   // Section: non-pure
 
   /**
@@ -101,7 +106,21 @@ export default class DocumentSaving {
    * @purity non-pure
    */
   startSave(event: "saveRequested" | "saveAsRequested"): Promise<void> {
-    return this.parts.saveMarkdownDocument.save(event, this._saveSteps());
+    return this.parts.saveMarkdownDocument.save(event, { edits: this, confirm: this, outcomes: this });
+  }
+
+  /**
+   * Spec: INV-56.
+   * Summary: The method shall ask in step (0), when #editor is about to be taken in, and return false when nothing may start.
+   * @purity non-pure
+   */
+  confirmStart(): boolean {
+    return this.parts.topEditor.confirmTypedText();
+  }
+
+  /** @purity non-pure */
+  commitEdits(then: () => void, failed: WorkFailed) {
+    this.parts.blockEdit.dispatch("commitRequested", null, () => this.parts.takeTypedText(then), failed);
   }
 
   /**
@@ -112,7 +131,6 @@ export default class DocumentSaving {
    * @purity non-pure
    */
   takeEditsIn(): Promise<boolean> {
-    const steps = this._saveSteps();
     /** @purity non-pure */
     return new Promise((settle, refuse) => {
       /** @purity non-pure */
@@ -123,7 +141,7 @@ export default class DocumentSaving {
       // Why: The question comes inside the turn too, because its answer can put the text of the document back into #editor, which queues work.
       /** @purity non-pure */
       this.parts.turn.run(() => {
-        if (steps.confirmStart()) steps.commitEdits(() => settle(true), fail);
+        if (this.confirmStart()) this.commitEdits(() => settle(true), fail);
         else settle(false);
       });
     });
@@ -184,33 +202,29 @@ export default class DocumentSaving {
   }
 
   /**
+   * Spec: INV-44 (8).
    * @purity non-pure
    */
-  _saveSteps(): SaveSteps {
-    return {
-      // Spec: INV-56.
-      // Summary: In step (0), when #editor is about to be taken in, Cancel shall start nothing.
-      confirmStart: () => this.parts.topEditor.confirmTypedText(),
-      confirmLossyWrite: () => this.confirmLossyWrite(),
-      /** @purity non-pure */
-      commitEdits: (then: () => void, failed: WorkFailed) =>
-        this.parts.blockEdit.dispatch("commitRequested", null, () => this.parts.takeTypedText(then), failed),
-      getBody: () => this.parts.drawing.body.getBody(),
-      textsToSave: () => [this.parts.drawing.body.getBody(), this.parts.topEditor.text(), this.parts.blockEdit.openText() ?? ""],
-      tellUnwritable: (lines: number[]) => window.alert(unencodableMessage("utf-8", lines)),
-      getDocumentId: () => this.parts.drawing.body.getDocumentId(),
-      confirmer: this,
-      // Summary: When the use case settles, the host shall show the outcome at once (11-e).
-      /** @purity non-pure */
-      onFinished: this.parts.turn.entry((result: SaveResult) => {
-        const errors = attemptEach([
-          () => result.told && this.parts.toast(textOfEnd(result.told)),
-          () => result.isMadeUtf8 && this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8), // Spec: INV-89 (10).
-          () => result.downloadOffer && this.offerDownload(result.downloadOffer), // Spec: INV-108.
-          () => this.parts.refreshDirtyMark(), // Why: A save that failed committed the open edits before it, so the mark may be old then too.
-        ]);
-        throwFirst(errors, "the end of a save");
-      }),
-    };
+  tellUnencodable(encoding: string, lines: readonly number[]) {
+    alertUnencodable(encoding, lines);
+  }
+
+  /**
+   * Spec: 11-e.
+   * Summary: The method shall show at once what became of a save.
+   * Why: The save settles behind a wait, outside the press, so the method opens a turn of the queue.
+   * @purity non-pure
+   */
+  saveFinished(result: SaveResult) {
+    /** @purity non-pure */
+    this.parts.turn.run(() => {
+      const errors = attemptEach([
+        () => result.told && this.parts.toast(textOfEnd(result.told)),
+        () => result.isMadeUtf8 && this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8), // Spec: INV-89 (10).
+        () => result.downloadOffer && this.offerDownload(result.downloadOffer), // Spec: INV-108.
+        () => this.parts.refreshDirtyMark(), // Why: A save that failed committed the open edits before it, so the mark may be old then too.
+      ]);
+      throwFirst(errors, "the end of a save");
+    });
   }
 }

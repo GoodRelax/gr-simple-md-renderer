@@ -17,11 +17,30 @@ export interface SaveConfirmPort extends OverwriteConfirmPort {
   confirmLossyWrite: () => boolean;
 }
 
-/** Summary: The port shall tell the user of a save that wrote nothing: the lines (1-based) that the encoding cannot write, and the download to offer (INV-108). */
+/** Summary: The port shall take into the Markdown document what the user is still typing, before a save reads the document. */
+export interface EditsToSavePort {
+  /** Summary: The method shall ask first when the text of #editor is about to be taken in (INV-56), and return false when nothing may start. */
+  confirmStart(): boolean;
+  /** Summary: The method shall give the texts that wait to go into the body. */
+  openTexts(): string[];
+  /** Summary: The method shall go on with then when the open edits are in the document, or with failed when they could not go in. */
+  commitEdits(then: () => void, failed: (error: unknown) => boolean): void;
+}
+
+/** Summary: The port shall tell the user how a save ended: the lines (1-based) that the encoding cannot write, the download to offer (INV-108), and what became of a save of the Markdown document. */
 export interface SaveOutcomePort {
   tellUnencodable(encoding: string, lines: readonly number[]): void;
   offerDownload(offer: DownloadOffer): void;
+  saveFinished(result: SaveResult): void;
 }
+
+/** Summary: The type shall be what became of a save: isApplied tells that the document took what was written as its base, told is the end to tell the user, or null after a cancel, and isMadeUtf8 tells that a file read in another encoding was written in UTF-8. */
+export type SaveResult = {
+  isApplied: boolean;
+  told: ToldEnd | null;
+  downloadOffer?: DownloadOffer;
+  isMadeUtf8?: boolean;
+};
 
 /** Summary: The type shall be the kind of a document to save, which decides the file types that the save dialog offers. */
 export type SavedKind = "markdown" | "code";

@@ -194,7 +194,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
   const scrollEngine = { startScroll: vi.fn(), stopScroll: vi.fn(), destroy: vi.fn() };
   const fileAccess = (fakeAccess ?? new LocalFileAccess(window)) as LocalFileAccess;
   const oneSave = new RunOneSave();
-  const { documents, saveMarkdownDocument } = createSavingDocuments(fileAccess, oneSave);
+  const { documents, saveMarkdownDocument } = createSavingDocuments(fileAccess, oneSave, drawing.body);
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string): HTMLElementTagNameMap[K] => Object.assign(document.createElement(tag), { id });
   const column = make("div", "sidePanels");
   document.body.append(column);
