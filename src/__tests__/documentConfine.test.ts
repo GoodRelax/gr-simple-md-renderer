@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
+import { removeFetchingAttributes } from "../js/attributeRemoval.ts";
 import { confineElement, keepLabelPressesInside } from "../js/documentConfine.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import { marked } from "marked";
@@ -74,7 +74,7 @@ describe("AT-CNF what a document holds stays inside the preview (INV-140)", () =
     const form = preview.firstElementChild as HTMLFormElement;
     // Why: A browser gives the field in the place of each part, and jsdom does not. DOMPurify takes away a form that hides the other parts, before these checks.
     for (const name of ["getAttribute", "hasAttribute", "hasAttributes", "getAttributeNames", "localName", "classList", "className", "id", "matches", "closest"]) Object.defineProperty(form, name, { value: form.firstElementChild });
-    new ExternalImageGate(preview).neutralize(form);
+    removeFetchingAttributes(form);
     confineElement(form, new Set());
     expect([...form.attributes].map(({ name, value }) => `${name}=${value}`)).toEqual(["class=mine", "style="]);
   });

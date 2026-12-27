@@ -1,3 +1,4 @@
+import { removeFetchingAttributes } from "../attributeRemoval.ts";
 import { dropOwnClasses } from "../documentConfine.ts";
 import { GANTT_SELECTOR, thinGanttDates } from "../ganttDates.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
@@ -14,7 +15,7 @@ const FORMULA_MARK = "$$";
  * Why: Mermaid makes its picture as a text and puts nothing into a document, so nothing of a diagram is in the page before it was cleaned.
  */
 export default class MermaidDrawer implements DiagramDrawer {
-  declare gate: ExternalImageGate;
+  declare gate: Pick<ExternalImageGate, "addressOf" | "placeholderOf">;
   declare _sanitizer: DiagramSanitizerPort;
   declare _mermaid: MermaidLibrary;
   declare _nextId: number;
@@ -27,7 +28,7 @@ export default class MermaidDrawer implements DiagramDrawer {
    * @param loadFormulas - what gives the port of KaTeX when KaTeX is there (5.28.6); without it, a formula is shown as its source
    * @purity non-pure
    */
-  constructor(mermaid: MermaidLibrary, sanitizer: DiagramSanitizerPort, gate: ExternalImageGate, loadFormulas: (() => Promise<FormulaPort>) | null = null) {
+  constructor(mermaid: MermaidLibrary, sanitizer: DiagramSanitizerPort, gate: Pick<ExternalImageGate, "addressOf" | "placeholderOf">, loadFormulas: (() => Promise<FormulaPort>) | null = null) {
     this.gate = gate;
     this._sanitizer = sanitizer;
     this._mermaid = mermaid;
@@ -117,7 +118,7 @@ export default class MermaidDrawer implements DiagramDrawer {
         node.setAttribute("target", "_blank");
         node.setAttribute("rel", "noopener");
       }
-      this.gate.neutralize(node);
+      removeFetchingAttributes(node);
     }
     return images;
   }

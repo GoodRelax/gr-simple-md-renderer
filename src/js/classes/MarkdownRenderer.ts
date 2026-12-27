@@ -1,4 +1,5 @@
 import { attributeBeforeCleaning, placeIn } from "../utils.ts";
+import { removeFetchingAttributes } from "../attributeRemoval.ts";
 import { CONFIG } from "../config.ts";
 import { confineElement } from "../documentConfine.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
@@ -106,7 +107,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       // Spec: INV-81 (5).
       // Why: The app keeps these ids for itself, so a document's own id like a library's data block id is dropped.
       if (attributeBeforeCleaning(node, "id")?.toLowerCase().startsWith(APP_ID_PREFIX)) node.removeAttribute("id");
-      this.imageGate.neutralize(node); // Spec: INV-19.
+      removeFetchingAttributes(node); // Spec: INV-19.
       confineElement(node, appPartIds);
     });
     // Spec: INV-01 (1).

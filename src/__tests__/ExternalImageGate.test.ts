@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Marked } from "marked";
 import { mathExtension } from "./helpers/math.ts";
 import DOMPurify from "dompurify";
+import { removeFetchingAttributes } from "../js/attributeRemoval.ts";
 import DompurifyDocumentSanitizer from "../js/classes/DompurifyDocumentSanitizer.ts";
 import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
@@ -434,13 +435,12 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
   describe("AT-EIG-06 the CSS allow list (INV-19)", () => {
     const U = "https://one.example/a.png";
     const SVG_NS = "http://www.w3.org/2000/svg";
-    const gate = () => renderer.imageGate;
 
-    /** Summary: The function shall return the value that stays on an attribute after the gate, or null. */
+    /** Summary: The function shall return the value that stays on an attribute after the removal, or null. */
     const attributeAfter = (name: string, value: string) => {
       const el = name === "style" ? document.createElement("span") : document.createElementNS(SVG_NS, "rect");
       el.setAttribute(name, value);
-      gate().neutralize(el);
+      removeFetchingAttributes(el);
       return el.getAttribute(name);
     };
 
@@ -566,7 +566,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       const hrefAfter = (value: string) => {
         const image = document.createElementNS(SVG_NS, "image");
         image.setAttribute("href", value);
-        gate().neutralize(image);
+        removeFetchingAttributes(image);
         return image.getAttribute("href");
       };
       expect(hrefAfter(" #a")).toBe(" #a");
@@ -590,7 +590,7 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     const kept = (name: string, attribute: string, value: string) => {
       const element = document.createElementNS(SVG_NS, name);
       element.setAttribute(attribute, value);
-      renderer.imageGate.neutralize(element);
+      removeFetchingAttributes(element);
       return element.getAttribute(attribute);
     };
 

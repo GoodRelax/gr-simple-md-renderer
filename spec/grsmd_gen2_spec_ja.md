@@ -277,6 +277,7 @@ gr-simple-md-renderer/
 │   │   ├── linkMarkdown.ts      # write a URL as the destination of a link (INV-69)
 │   │   ├── codeEditorText.ts    # make the lines, the line numbers and the blocks of the code editor as text (SC-27)
 │   │   ├── attributeFetches.ts  # tell whether an attribute of an element makes the browser fetch (INV-19)
+│   │   ├── attributeRemoval.ts  # take off an element the attributes that make the browser fetch (INV-19)
 │   │   ├── overlaySegments.ts   # cut the text of an editor into the segments of the layer behind it (INV-70)
 │   │   ├── saveTraceText.ts     # make the words of the save log from values only (INV-109)
 │   │   ├── scrollMotion.ts      # compute the motion of a scroll from numbers only (SC-06)
@@ -565,7 +566,7 @@ gr-simple-md-renderer/
 | OS-11 | ファイル保存 / エクスポート（クリップボードコピー以外）       | YAGNI。**ただし Markdown の編集内容の明示保存 (SC-24) はスコープ内 (2026-10-10 改訂)**。HTML への書き出しと、PDF を GRSMD が自分で作る事は、スコープ外のまま (PDF は、ブラウザの印刷の窓で作る。SC-32)。**コードビューのファイルの保存 (元の文字コード・改行での Save / Save as。SC-27、INV-90) もスコープ内 (2026-10-29)** |
 | OS-12 | リアルタイムコラボレーション                                  | スコープ外                                                                                                            |
 | OS-13 | 描画済み HTML を直接編集する WYSIWYG (contenteditable で編集し、Markdown へ逆変換する方式) | 逆変換で Markdown の表記が消え、図や数式の原文を復元できない。**SC-22 は原文を編集する方式なので、WYSIWYG には当たらない。ただし表のセルに限り、表示のまま編集する (INV-62)。逆変換は、(1) 開く時点で表の構造が原文と一致する表 (INV-62 の構造の確認 (1))、(2) 開くセルの描画が原文と一致し、書き出した Markdown を描画すると今の表示と一致するセル (同 (2))、に限る。ほかのセルは原文で開く。変更していないセルの内容 (前後の空白を除く) は保つ (縦棒そろえで前後の空白は変わる。INV-61)。変更したセルの書き出しでは、次の表記が変わる: `__x__` → `**x**`、`_x_` → `*x*`、実体参照 → 文字 (`&nbsp;` は U+00A0)、逃がしの付け方。リンクの表記 (普通・参照・`<URL>`・裸の URL) は保つ (INV-72) (2026-10-22 改訂)** |
-| OS-14 | HTMLサニタイゼーション（DOMPurify）                           | **スコープ外から除外 (2026-10-10、実装済み)。** 旧記述「marked.js のビルトインサニタイズに依存、DOMPurify不要、リスク受容」は前提が誤り: marked (v18) にはサニタイズ機能が存在せず、Markdown中の生HTML (例: `<img src=x onerror=...>`) がそのままDOM化されスクリプトが実行され得た。現行: `MarkdownRenderer` は marked の全出力を DOMPurify (npm依存としてバンドル。`main.ts` が、`DocumentSanitizerPort` を実装する `DompurifyDocumentSanitizer` をコンストラクタで渡す) で `sanitize()` してから `innerHTML` に挿入する。設定は既定値に、KaTeX の MathML 出力用として `semantics` / `annotation` タグと `encoding` 属性のみを追加 (追加しないと `annotation` 内のTeXソースが `<math>` 直下の裸テキストとして残る)。`annotation-xml` は禁止のまま。`language-mermaid` / `language-plantuml` / `language-puml` クラス、KaTeXの `style` 属性、タスクリストのチェックボックス、表は既定設定で保持される。**関連 (2026-10-10 実装済み):** 外部画像読込の同意は CON-12 / INV-19、CSP は INV-20 を参照。DOMPurify の `afterSanitizeAttributes` フック (`ExternalImageGate.neutralize`) は MarkdownRenderer 専用の DOMPurify インスタンス (`DompurifyDocumentSanitizer` が `DOMPurify(window)` で作る) に、`checkElements` で登録し、mermaid が共有するバンドル版 DOMPurify には影響させない。文書の `grsmd-` で始まる id は、同じインスタンスのフックで落とす (アプリの id と取り違えないため。INV-81 (5)、2026-10-26)。`<style>` 要素は `FORBID_TAGS` で除去する (外部CSS取得とアプリ全体の書き換えを防ぐ。GitHub も除去する)。 |
+| OS-14 | HTMLサニタイゼーション（DOMPurify）                           | **スコープ外から除外 (2026-10-10、実装済み)。** 旧記述「marked.js のビルトインサニタイズに依存、DOMPurify不要、リスク受容」は前提が誤り: marked (v18) にはサニタイズ機能が存在せず、Markdown中の生HTML (例: `<img src=x onerror=...>`) がそのままDOM化されスクリプトが実行され得た。現行: `MarkdownRenderer` は marked の全出力を DOMPurify (npm依存としてバンドル。`main.ts` が、`DocumentSanitizerPort` を実装する `DompurifyDocumentSanitizer` をコンストラクタで渡す) で `sanitize()` してから `innerHTML` に挿入する。設定は既定値に、KaTeX の MathML 出力用として `semantics` / `annotation` タグと `encoding` 属性のみを追加 (追加しないと `annotation` 内のTeXソースが `<math>` 直下の裸テキストとして残る)。`annotation-xml` は禁止のまま。`language-mermaid` / `language-plantuml` / `language-puml` クラス、KaTeXの `style` 属性、タスクリストのチェックボックス、表は既定設定で保持される。**関連 (2026-10-10 実装済み):** 外部画像読込の同意は CON-12 / INV-19、CSP は INV-20 を参照。DOMPurify の `afterSanitizeAttributes` フック (`attributeRemoval.ts` の `removeFetchingAttributes`) は MarkdownRenderer 専用の DOMPurify インスタンス (`DompurifyDocumentSanitizer` が `DOMPurify(window)` で作る) に、`checkElements` で登録し、mermaid が共有するバンドル版 DOMPurify には影響させない。文書の `grsmd-` で始まる id は、同じインスタンスのフックで落とす (アプリの id と取り違えないため。INV-81 (5)、2026-10-26)。`<style>` 要素は `FORBID_TAGS` で除去する (外部CSS取得とアプリ全体の書き換えを防ぐ。GitHub も除去する)。 |
 | OS-15 | オフラインPWA                                                 | スコープ外                                                                                                            |
 | OS-16 | アクセシビリティ（スクリーンリーダーの全面対応）              | 画面読み上げの全面対応は将来のフェーズに延期。今あるのは、キーボードナビゲーション、[Index] / [Find] の `aria-expanded`・`aria-controls`、検索ボックスの `role="search"`・件数の `aria-live`、[Aa] / [.*] とヘルプの言語のトグルの `aria-pressed`、パレットの `role="toolbar"` と無効なボタンの `aria-disabled`、ヘルプとプロンプトのモーダルのフォーカスの閉じ込め (ModalController。FS-10)。**ただし編集パレットはポインタ専用とする (2026-10-23、裁定 K1)。キーボードでは、ショートカット (Ctrl+S / Ctrl+Shift+S / Ctrl+Z / Ctrl+B / Ctrl+I。INV-58〜60) と、文字を選んで URL を Ctrl+V / Cmd+V で貼るとリンクになる方式 (INV-69) だけが使え、Insert table・Mermaid・行と列の操作・Align column・文字色・リンクを貼る・外すのボタンはキーボードでは使えない (後退として記録する。INV-53)。** |
 | OS-17 | highlight.js 非common言語の個別インポート                     | YAGNIとする。バンドルした `highlight.js/lib/common` (36言語) で十分。非common言語はplaintext表示のみ (highlightAutoは使わない。5.3参照)。 |
@@ -1374,7 +1375,7 @@ graph TB
     DOCSAN -->|"calls (own instance)"| PURIFY
     MDRAWER -->|"sanitizes through DiagramSanitizerPort"| DIAGSAN
     DIAGSAN -->|"calls (own instance)"| PURIFY
-    MD -->|"owns (sanitize hook)"| GATE
+    MD -->|"owns (placeholders of images)"| GATE
     MD -->|"colors code through CodeColorizerPort, once run"| COLORIZER
     COLORIZER -->|"calls"| HLJS
     MD -->|"draws math with, once run"| KATEX
@@ -1456,7 +1457,7 @@ graph TB
     BLOCKEDIT -->|"caret places, link paste"| BLOCKREADERS
     BLOCKMODEL -->|"matches blocks"| BLOCKDIFF
     MERM -->|"draws through DiagramDrawer"| MDRAWER
-    MDRAWER -->|"judges and holds"| GATE
+    MDRAWER -->|"asks for addresses and placeholders of images"| GATE
     CODEUI -->|"colors long lines"| LONGLINES
     SRC -->|"colors long code"| WORKERTASK
     WORKERTASK -->|"colors in the Worker with"| COLORIZER
@@ -1584,7 +1585,6 @@ classDiagram
 
     class ExternalImageGate {
         -preview : HTMLElement
-        +neutralize(node) void
         +apply(root) void
         +requestConsent() boolean
         +revoke() void
@@ -2290,7 +2290,7 @@ classDiagram
     MermaidRenderer --> DiagramDrawer : draws each diagram through (5.28)
     MermaidDrawer ..|> DiagramDrawer : implements
     MermaidDrawer --> MermaidLibrary : calls mermaid through (openMermaid makes it, 5.28)
-    MermaidDrawer --> ExternalImageGate : judges values, holds images (5.28)
+    MermaidDrawer --> ExternalImageGate : asks for addresses and placeholders of images (5.28)
     LibraryLoader ..> MermaidDrawer : puts it in the place of mermaid (through main.ts)
     MermaidRenderer --> NearView : asks which waiting diagrams are near (INV-132)
     NearView --> ScrollMemento : reads what is shown
@@ -3155,7 +3155,7 @@ classDiagram
 | `MermaidDrawer` (5.28) | コンストラクタ `(mermaid, sanitizer, gate, loadFormulas?)` (`mermaid` は `MermaidLibrary`、`sanitizer` は図を掃除する `DiagramSanitizerPort`、`loadFormulas` は数式のポート `FormulaPort` を待って返す関数。無ければ、図の数式は赤い原文になる) / `+draw(source, box, width, theme) Drawing \| Promise<Drawing>` (mermaid の用意ができていれば、その場で返す。まだなら、用意を待つ Promise を返す。`$$` を持つ図は、KaTeX の用意も待つ。例外を投げず、reject しない。`box` は使わない。`width` はガントチャートの幅になる)。`Drawing` は `{content, held, error}`: `content` は掃除した断片 (描けなければ null)、`held(redraw)` は同意を待つ画像の代替表示を作る関数、`error` は mermaid の例外。ポート `DiagramDrawer` (`libraryPorts.ts`) は `draw` だけを持ち、`MermaidRenderer` が使う。mermaid から使う物は、ポート `MermaidLibrary` (`libraryPorts.ts`) の 4 つ (`ready`・`renderSync`・`renderErrorSvg`・`useFormulas`) だけである。`src/js/lazy/openMermaid.ts` の `openMermaid()` が、設定を付けて作る。上限は `src/js/lazy/mermaidLimits.ts` が付ける |
 | `NearView` (INV-132) | `IntersectionObserver` (ルートは `#preview`、タッチ端末では画面。余白は上下 1 画面) で、近い待ちの枠の組を持ち、枠が入るたびに `setListener` の相手へ知らせる。位置は持たない (`ScrollMemento` が持つ) |
 | `PlantUMLRenderer` | `render(theme, root, mode, keepRender)` (`mode` は `"consent"`・`"placeholder"`。INV-23。11-g の `runPlantUmlStep`: ページが settled のとき、または answering の部分の描画) / `+hold(theme, root, mode, keepRender)` (11-g の `holdPlantUml`: loading のとき、または answering の「確認」の段) / `+heldForRender()` (「[Render]」を待つ図。テーマ → 原文の集合の `Map`。11-g の `keepRender`) / `+runWaiting()` (11-g の `runWaitingPlantUml`。待ちの枠を取り、確認を出し、送信を始めるまでを最初の `await` の前に行う。待ちの枠が無ければ `false` で解決) / `+turnHeldToRender()` (11-g の `turnHeldPlantUmlToRender`。待ちの枠を、確認を出さずに [Render] の枠にする) / `+renderPending(placeholder, theme) Promise`。サーバーの画像を作るのは `_send` の 1 か所 (全体の描画、`runWaiting`、[Render]) |
-| `ExternalImageGate` | `neutralize(node)` (DOMPurify のフック。`MarkdownRenderer` が、アプリの ID を外した後に呼ぶ。CSS の属性は 5.12 の `cssFetch.ts` の規則で判定する。INV-19) / `apply(root)` (適用範囲を引数で取る。省略時は preview 全体。INV-43) / `revoke()` (同意を終え、次の文書の番号へ進む) / `noteDocumentShown()` (今の文書のブロックが画面に入った時に `MarkdownRenderer` が呼ぶ。同意は、画面にある文書の番号に結ぶ。INV-43 (5)) / `+setReloadMark(mark) void` (INV-110。`mark` は Reload の印の文字列か null。以後に読む画像の `src` / `srcset` に付ける。`MarkdownRenderer.setImageReloadMark(mark)` が渡し、`SwitchViewKind.loadMarkdown(text, theme, {isReload})` が、`isReload` なら新しい印、そうでなければ null で呼ぶ。`startEmptyDocument`・`clear` は null で呼ぶ) / `+addressOf(url)` (画像を今読む URL。手元の URL はそのまま、同意の後は Reload の印付き、同意の前は null) / `+placeholderOf(urls, show, alt)` (代替表示を作る。同意の後に `show(代替表示)` を呼ぶ)。モジュールは `canAttributeFetch(node, name, value)` (`attributeFetches.ts`) も出す (属性の値が通信を起こすか。`neutralize` が使う) |
+| `ExternalImageGate` | `apply(root)` (適用範囲を引数で取る。省略時は preview 全体。INV-43) / `revoke()` (同意を終え、次の文書の番号へ進む) / `noteDocumentShown()` (今の文書のブロックが画面に入った時に `MarkdownRenderer` が呼ぶ。同意は、画面にある文書の番号に結ぶ。INV-43 (5)) / `+setReloadMark(mark) void` (INV-110。`mark` は Reload の印の文字列か null。以後に読む画像の `src` / `srcset` に付ける。`MarkdownRenderer.setImageReloadMark(mark)` が渡し、`SwitchViewKind.loadMarkdown(text, theme, {isReload})` が、`isReload` なら新しい印、そうでなければ null で呼ぶ。`startEmptyDocument`・`clear` は null で呼ぶ) / `+addressOf(url)` (画像を今読む URL。手元の URL はそのまま、同意の後は Reload の印付き、同意の前は null) / `+placeholderOf(urls, show, alt)` (代替表示を作る。同意の後に `show(代替表示)` を呼ぶ)。通信を起こす属性を外す `removeFetchingAttributes(element)` は `attributeRemoval.ts` に在る (DOMPurify のフック。`MarkdownRenderer` が、アプリの ID を外した後に呼ぶ。`MermaidDrawer` も、図の要素ごとに呼ぶ (5.28 (3))。画像の `src` / `srcset` は `PENDING_SRC` / `PENDING_SRCSET` の属性へ退避する。CSS の属性は 5.12 の `cssFetch.ts` の規則で判定する。INV-19) |
 | `ScrollMemento` | `+captureBlockPlace()` (INV-120 (1) の基準のブロック: 要素、何番目か、ブロックの数、上端。ブロックが無ければ `null`) / `+holdPlace(kept) {follow, stop}` (INV-120。`watchUserMoves` が覚えた利用者の所か、無ければ `kept` へ、すぐに 1 回と、`ResizeObserver` がブロックの高さの変化を知らせるたびに戻す。知らせは配置の後で描画の前に来るので、ずれた画面は出ない。`follow()` は差し替わったブロックを見直し、`stop()` は足した余白を消して位置を戻し、見るのをやめる。ブロックが差し替わったら、同じ番目のブロックを使う。ブロックの数が変わったら何もしない) / `+captureAnchor(element) ScrollAnchor` (`@purity semi-pure-mutable`。要素の上端の画面上の位置を読む) / `+captureReadingAnchor()` / `+restoreReadingAnchor(saved)` / `+capturePlaceAt(top)` / `+movedBy(saved)` (読んでいる位置: 表示の上端に掛かる最初の子の中身の上端。表示の上端は、Markdown の表示の上端 (タッチ端末で document がスクロールするときは、上に貼り付く `#topbar` の下端)。子を半分ずつ探し、各子を読むのは高々 1 回。表示されていない子 (`display: none`。閲覧中の隠れたブロックなど) と、編集モードの間だけ見えるブロック (`.md-block-hidden` / `.md-block-empty`) は飛ばす。戻す時点で基準の要素が表示されていなければ、何もしない。`capturePlaceAt(top)` は、その位置がブロックの中なら、そこに掛かる流れの中の表示中の子 (表のつまみは流れの外なので選ばない。無ければブロック) を、ブロックの間 (編集モードだけの帯や余白) なら、その前のブロックの下端を返す。5.1 の表のつまみ、PRT-X08) / `+restoreAnchor(anchor, element) void` (基準の要素は呼び出し側が `anchorBlockId` で探して渡す。要素が無いか、箱を持たない (閲覧中の隠れたブロックなど) なら補正しない。タッチ端末で document がスクロールするとき、スクロールが刻みで止まるブラウザ (viewport の meta が無く縮めて表示する WebKit。刻みは、Playwright の WebKit の実測で画面の 1 px (縮尺の逆数。約 2.5 CSS px で、DPR によらない) で、切り捨てる。実機の刻みは PRT-X08 で記録する) でも、基準がいちばん近くに来る位置に止める (頼んだ位置から目標の側へ数 px の範囲を試す)。これにより、出るたびに元の位置へ戻り、何度出入りしても、ずれは溜まらない。編集モードの間のずれは、刻みの半分以内 (ブラウザが止められる、いちばん近い位置) に収まる。試す範囲は刻み (画面の 1 px) と 1 px (`1 / 縮尺` の切り上げ + 1。2〜32 px。`devicePixelRatio` は、Playwright の WebKit では縮尺を含んだ値になり、実機での出方も分からないので使わない)。最初の 1 回で動かず、範囲の先でも動かなければ、文書の端として止める。`restore(pos)` も同じく、`readScrollTop()` が読んだ位置に戻るまで、範囲の中で試す) (INV-46。タッチ端末では document のスクロールを使う既存の切り替えに従う) / `+reveal(element) void` (INV-52。要素が表示の中 (表示の上端から、プレビューの下端、または document がスクロールするときは画面の下端まで) にあれば何もしない。外にあれば、近い方の端がその端に来るだけスクロールする (表示より高ければ上端をそろえる)。滑らかなスクロールはしない) / `+watchUserMoves(onMoved)` (`onMoved` を渡すと、位置を覚える代わりに、動くたびに `captureBlockPlace()` のブロックと上端を渡し、開いた編集欄を数えない。INV-46 (18-a)(18-b)) / `+scrollTargetTo(target, offsetPx)` (INV-78。目次・見出しへのリンク・検索・スペルで飛ぶ) / `+setJumpListener(listener)` (飛ぶたびに、動かした後で行き先を渡す。main.ts が `KeepReadingPlace.keepJump` につなぐ。INV-46) / `+shownTopEdge()` / `+shownRightEdge()` (見えている範囲の上端と右端。右端はスクロールバーの左、タッチ端末では文書の幅。INV-77 (6)) / `+shownBottomEdge()` (見えている範囲の下端。プレビューの下端、タッチ端末では visual viewport の下端 (画面のキーボードの上)。無ければ画面の下端。INV-40) / `+noteScrolls()` (INV-40。編集欄を開いている間、スクロールのたびに位置を覚え、`last()` で配置せずに返す) / `+isPulledBackFrom(pos)` (INV-40。ビューが pos より上で、かつ終わりにある。今の配置の中で読む) / `+isScrollbarPress(e)` (コンテナかページのスクロールバーの押下。INV-30 の「外側」でなく、INV-78 の動かす操作) |
 | `ScrollAnchor` (新しい値の型) | `{ offsetTop : number }` (押下・確定の時点の、基準のブロックの上端の画面上の位置)。描画の時点の基準の要素は `ModelChange.anchorBlockId` で決める (INV-46) |
 | `UIController` | `+onDrawFailed() void` (`DrawingSideListener` の実装。INV-121 (2) のトースト) / `+toggleEditPalette() void` / `+requestSave() Promise` / `+requestSaveAs() Promise` / `+onModelChanged(change) void` (`DrawingSideListener` の実装。同期で `topEditor.followModel(body)` を呼び、未保存の印を更新する) / `+onBlockSplitFailed() void` (`DrawingSideListener` の実装。本文をブロックに分けられず全体を 1 ブロックにしたことを `messages.edit.blockSplitFailed` のトーストで知らせる。5.14.2) / `-documents : HoldMarkdownDocument` / `-topEditor : TopEditor` |
@@ -3305,7 +3305,7 @@ classDiagram
 | `BackgroundTask` | Adapter | Worker の仕事 1 つを動かし、時間で止める | `isBusy`・`run`・`cancel`・`BACKGROUND_TASK_STATES`・`backgroundTaskStateMachine` | SC-38 |
 | `DompurifyDiagramSanitizer` | Adapter | DOMPurify を呼び、Mermaid の図を掃除する | `sanitize` | INV-19, CON-12, 5.28 |
 | `DompurifyDocumentSanitizer` | Adapter | DOMPurify を呼び、文書の HTML を掃除する | `sanitize`・`checkElements`・`PURIFY_CONFIG` | OS-14, INV-19 |
-| `ExternalImageGate` | Adapter | 外部画像を同意まで止める | `addressOf`・`neutralize`・`apply`・`requestConsent`・`revoke`・`noteDocumentShown`・`setReloadMark`・`placeholderOf` | INV-19 |
+| `ExternalImageGate` | Adapter | 外部画像を同意まで止める | `addressOf`・`apply`・`requestConsent`・`revoke`・`noteDocumentShown`・`setReloadMark`・`placeholderOf` | INV-19 |
 | `HljsColorizer` | Adapter | highlight.js を呼び、コードに色を付ける | `isKnownLanguage`・`detect`・`color`・`hasLanguageName`・`prepare`・`colorBlock` | INV-127, INV-129, 5.8.1 |
 | `LibraryLoader` | Adapter | 遅れて届くライブラリと辞書を動かす | `currentPageStartupState`・`isSettled`・`libraryState`・`peek`・`workerLibraryText`・`isArrived`・`isFailed`・`connect`・`get`・`dispatch`・`dispatchPage`・`runDictionary`・`libraryStateMachine`・`EarlyInput`・`LibrarySourcePort` | INV-81, INV-115 |
 | `LocalFileAccess` | Adapter | ブラウザのファイルの API を呼ぶ | `canWriteInPlace`・`readFile`・`getFile`・`readLastModified`・`noteFile`・`startPermissionRequest`・`startSavePicker`・`isSameFile`・`writeFile`・`startDownload` | SC-24 |
@@ -3372,6 +3372,7 @@ classDiagram
 | `linkMarkdown.ts` | Entity | URL をリンクの行き先として書く | `toDestination` | INV-69 |
 | `codeEditorText.ts` | Framework | コードの編集欄の行と行番号の文字を作る | `BLOCK_CLASS`・`lineOfOffset`・`textBeforeInLine`・`blockInnerHtml`・`blocksHtml`・`gutterText`・`lineNumberCharIndex` | SC-27, INV-86 |
 | `attributeFetches.ts` | Adapter | 画像の属性が通信を起こすかを判じる | `FETCHING_ATTRS`・`CSS_ATTRS`・`HREFS`・`isLocalUrl`・`srcsetUrls`・`approximateSrcsetUrls`・`isLocalSrcset`・`canAttributeFetch` | INV-19, INV-110 |
+| `attributeRemoval.ts` | Adapter | 通信を起こす属性を要素から外し、画像の属性を同意まで退避する | `PENDING_SRC`・`PENDING_SRCSET`・`removeFetchingAttributes` | INV-19 |
 | `overlaySegments.ts` | Framework | 編集欄の裏の層の字の区切りを作る | `segments`・`withSpellMarks` | INV-70, INV-101, INV-114 |
 | `saveTraceText.ts` | Adapter | 保存のログの字を作る | `browserOf`・`fileTypeOf`・`errorNameOf`・`cleanMessage`・`silentTrace`・`SaveTraceLike` | INV-109 |
 | `scrollMotion.ts` | Adapter | スクロールの速度と距離を計算する | `frameStepMs`・`nextVelocity`・`isMotionContinued`・`ScrollConfig` | SC-06 |
@@ -9242,7 +9243,7 @@ async function waitForDOMStability(element, timeout = CONFIG.rendering.stability
 | `findAnchor(preview, href)` | `@purity semi-pure-mutable`。INV-126 (2) の順に探した要素か null。プレビューの中だけを探すので、アプリの `id` に当たらない |
 | `openDetailsAround(preview, place)` | `@purity non-pure`。場所を囲む閉じた `details` を開く (INV-126 (3)) |
 
-**文書の要素を留める関数 (`documentConfine.ts`。INV-140 (3)(4)(5)、INV-124 (1-g)、2026-12-24):** `confineElement(element, appPartIds)` (`@purity non-pure`) を、`MarkdownRenderer` が、DOMPurify のフックの中で `ExternalImageGate.neutralize` の後に呼ぶ。属性を持つ要素だけを調べ、`style` は、文字に `position` を含むときだけブラウザに読ませるので、ほかの要素には時間をかけない。`main.ts` は、文書を表示する前に 1 度だけ、ページの全部の `id` を集め、`MarkdownRenderer` のコンストラクタに `appPartIds` として渡す。`keepLabelPressesInside(preview)` (`@purity non-pure`) を、`main.ts` が、文書を表示する前に 1 度だけ呼ぶ。`dropOwnClasses(element)` (`@purity non-pure`) は、アプリの部品のクラスを外す。`confineElement` と、図を掃除する `MermaidDrawer` (5.28 (3)) が呼ぶ。
+**文書の要素を留める関数 (`documentConfine.ts`。INV-140 (3)(4)(5)、INV-124 (1-g)、2026-12-24):** `confineElement(element, appPartIds)` (`@purity non-pure`) を、`MarkdownRenderer` が、DOMPurify のフックの中で `removeFetchingAttributes` の後に呼ぶ。属性を持つ要素だけを調べ、`style` は、文字に `position` を含むときだけブラウザに読ませるので、ほかの要素には時間をかけない。`main.ts` は、文書を表示する前に 1 度だけ、ページの全部の `id` を集め、`MarkdownRenderer` のコンストラクタに `appPartIds` として渡す。`keepLabelPressesInside(preview)` (`@purity non-pure`) を、`main.ts` が、文書を表示する前に 1 度だけ呼ぶ。`dropOwnClasses(element)` (`@purity non-pure`) は、アプリの部品のクラスを外す。`confineElement` と、図を掃除する `MermaidDrawer` (5.28 (3)) が呼ぶ。
 
 **`#preview` の箱と層の作り方 (`style.css`。INV-140 (1)、2026-12-24):** マウスの画面では `contain: layout` を、タッチの画面 (`any-pointer: coarse`) では `will-change: contain` を使う。タッチの画面ではページそのものが動くので、`contain: layout` を使うと、画面より広い物がページの動く幅に入らない。`will-change: contain` は、箱と層だけを作り、動く幅を保つ。`contain: layout` と `will-change: contain` を知らないブラウザ (古い iOS の Safari) でも層ができるように、`z-index: 0` を足す。知らないブラウザでは、箱はできない。`transform` と `perspective` は、6,000 段落の文書で 1 打鍵の描画を約 7 ms から約 15 ms に延ばすので (Chromium)、使わない。`will-change: transform` は、ブラウザがプレビューの全体を別の 1 枚の絵として持つので、使わない。紙には、箱と層を作らない。
 
@@ -9250,13 +9251,13 @@ async function waitForDOMStability(element, timeout = CONFIG.rendering.stability
 
 **文書から外すクラスの一覧 (`tools/ownPartRules.mjs` の `ownClasses`。INV-140 (5-c)〜(5-e)、2026-12-25):** ビルドと開発サーバーは、`src/css` の全部の CSS からクラスの名を集め、`documentConfine.ts` が読む仮想のモジュール `grsmd-own-classes` を作る。新しい規則のクラスも自動で一覧に入る。クラスには、`id` のように場所を足せない。GRSMD は、図や代替表示のクラスを、文書のブロックの中の要素に付けるためである。文書は `<style>` を持てないので、外したクラスは、アプリの部品の見た目を借りるほかに働きを持たない。一覧に入れないクラスは、`hljs` で始まる名と副の名 (`class_`・`function_`・`inherited__`・`language_`)、`katex`・`katex-display`、`math-pending` である。数式のクラスは、掃除の前に付く。ほかの場所で色を付けたコードを写した文書は、`hljs` のクラスを持つ。文書が自分で書いた `mermaid` や `md-block` のクラスは外す。GRSMD は、クラスを掃除の後に付けるので、GRSMD が作った物の見た目は同じまま。名の集め方は、エスケープ (`.a\:b`) と ASCII でない字 (`.見出し`) を読めない。だから、選択子にどちらかがあると、`ownClassNames` が選択子を書いた誤りを投げ、ビルドが止まる (INV-140 (5-g))。
 
-**CSS が通信を起こすかの関数 (`cssFetch.ts`。INV-19、2026-12-22):** 許す形だけを決めた規則で、`ExternalImageGate.neutralize` が使う。判定できない文は、通信を起こすものとして扱う。
+**CSS が通信を起こすかの関数 (`cssFetch.ts`。INV-19、2026-12-22):** 許す形だけを決めた規則で、`attributeFetches.ts` の `canAttributeFetch` が使う。判定できない文は、通信を起こすものとして扱う。
 
 | 関数 | 決めごと |
 | --- | --- |
 | `canCssValueFetch(css)` | `@purity pure`。style 属性と SVG の表示属性の値を判定する。値の中のすべての `url(` について、閉じ括弧までの引数の全体が、`#id` か、画素の画像の `data:` (`data:image/` の後が `png`・`gif`・`jpg`・`jpeg`・`webp`・`avif`・`bmp` で、形式の名の次の字が `;` か `,`) の 1 つ (引用符は付けても付けなくてもよい) であるときだけ、手元のものとする。次のどれかを含む値は、通信を起こすものとする: 手元でない `url(`、通信を起こせる関数 (`image()`・`image-set()`・`cross-fade()`・`element()`・`src()`・`filter()`・`attr()`。接頭辞の付いた形と大文字も)、`@import`、エスケープ (`\`)、`url(` と一緒にあるコメント。`url(` の無い値のコメントは許す |
 
-`neutralize` は、`canCssValueFetch` が真の属性を、属性ごと除く。`<style>` の要素は、文書の物も図の物も、`neutralize` より前に DOMPurify が要素ごと落とす。同意の後も同じである (CSS の外部参照は同意の対象にしない。CON-12)。
+`removeFetchingAttributes` は、`canCssValueFetch` が真の属性を、属性ごと除く。`<style>` の要素は、文書の物も図の物も、`removeFetchingAttributes` より前に DOMPurify が要素ごと落とす。同意の後も同じである (CSS の外部参照は同意の対象にしない。CON-12)。
 
 - **SVG の背景:** `url()` の中の SVG の `data:` は、安全のために落とす。SVG は、自分の中にほかのサイトへの参照を持てる。画素の画像の `data:` は残す。`<img>` の SVG の `data:` は、今までどおり表示する。
 - **`blob:`:** 文書は GRSMD のページの `blob:` の URL を知り得ないので、`url()` の中では落とす。
@@ -11340,7 +11341,7 @@ mermaid 13 は、文書に何も入れない。字の幅を canvas で測り、S
   json の値の外を数える所は、図の文の始まり (front matter の後) からである。yaml の別名の線は、図の全部の箱をよけて通るので、時間が文書の大きさと別名の数の積で増える。別名 1 つと 900 字ほどの文書でも数秒かかる。数で見え方が変わらないように、線はいつも引かない。別名の字 (`*base`) は出るので、何を指すかは読める。手書き風の塗りの線は 1.5 px おきに並ぶので、時間と SVG の長さは図形の幅と高さで決まり、置く所にはよらない。80,000 px で SVG は約 330 万字になる (mermaid の上限は 400 万字)。節 400 個の流れ図が 77,000 px である。
 
   上の表のほかは、素の mermaid 13 と同じ絵である。venn・swimlane・json・yaml・手書き風の普通の図を 10 個ずつ、SVG の字で比べる (AT-MMF-29)。別名を持つ yaml は、箱と字と線が同じで、別名の線だけが無い (AT-MMF-26)。
-- **(3) 守り (本体に入れる前):** mermaid が返した SVG の文字を、専用の DOMPurify で断片 (`DocumentFragment`) にし、断片の全部の要素に `ExternalImageGate.neutralize` をもう 1 度当てる。文字に戻さないので、調べた木と入れる木は同じである。断片は、入れるまで、通信をしない文書に属する。HTML (`foreignObject`・`<img>`) と `<style>` は通さない。色を値で書く設定 (7) では、mermaid 13 は `<style>` を書かない。`grsmd-` で始まる id は、Markdown と同じに消す (INV-81 (5))。アプリの部品のクラスも、Markdown と同じに外す (INV-140 (5-c))。図の原文は `classDef` と `:::` でクラスを書けるので、外さないと、`modal` のクラスを持つ箱が消える。mermaid 13 が SVG に付ける `mermaid` のクラスも、これで外れる。GRSMD は、図の枠をこの名で探す。図の色は値で書いてあるので、クラスを外しても変わらない。リンクに `target` があれば、`target="_blank"` と `rel="noopener"` にそろえる。だから、リンク先は新しいタブで開き、GRSMD のタブに触れない (Markdown のリンクは `target` を持たない)。
+- **(3) 守り (本体に入れる前):** mermaid が返した SVG の文字を、専用の DOMPurify で断片 (`DocumentFragment`) にし、断片の全部の要素に `removeFetchingAttributes` をもう 1 度当てる。文字に戻さないので、調べた木と入れる木は同じである。断片は、入れるまで、通信をしない文書に属する。HTML (`foreignObject`・`<img>`) と `<style>` は通さない。色を値で書く設定 (7) では、mermaid 13 は `<style>` を書かない。`grsmd-` で始まる id は、Markdown と同じに消す (INV-81 (5))。アプリの部品のクラスも、Markdown と同じに外す (INV-140 (5-c))。図の原文は `classDef` と `:::` でクラスを書けるので、外さないと、`modal` のクラスを持つ箱が消える。mermaid 13 が SVG に付ける `mermaid` のクラスも、これで外れる。GRSMD は、図の枠をこの名で探す。図の色は値で書いてあるので、クラスを外しても変わらない。リンクに `target` があれば、`target="_blank"` と `rel="noopener"` にそろえる。だから、リンク先は新しいタブで開き、GRSMD のタブに触れない (Markdown のリンクは `target` を持たない)。
 - **(4) 外部の画像:** 返った断片の `<image>` から、本体に入れる前に URL を外す。同意の前は URL を入れず、図の下に外部画像と同じ代替表示 (1 つの図に 1 つ。ホスト名を並べる) を出す。同意すると、図を待ちの枠に戻し、見えている図と近い図から描き直す。Reload の印 (INV-110) も付く。CSS の `url(...)`、`<feImage>`、`poster` の画像は、同意の後も出さない (CON-12)。
 - **(5) 画像の大きさ:** mermaid 13 は画像を読まない。大きさを書かない画像は、80 x 80 px の枠になる。GRSMD は、`preserveAspectRatio` を替えて、縦横の比を保つ。
 - **(6) 描けない時:** 図の構文の誤りは、行と理由を書いた絵 (`renderErrorSvg`) を出す (同じ掃除を通す)。絵も無い時と、掃除が例外を投げた時は、"Drawing this diagram failed." (`CONFIG.messages.diagram.drawFailed`) と図の原文を出す。mermaid が動かない時は、"Loading the diagram library failed." と図の原文を出す。掃除の前の SVG は、どの時も入れない。
@@ -11722,6 +11723,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | `outcome` | `outcomeOf` | 2026-12-26 | `SaveDocumentAs` のメソッドを関数にした (指摘の台帳の RVF-87)。関数にした後、`SaveMarkdownDocument` の中へ移して消えた (RVF-114) |
 | `SaveDocument`・`SaveDocumentAs` | `WriteDocumentFile` (書く手順) と `SaveMarkdownDocument` (結果を文書へ入れる) | 2026-12-26 | クラスを分け直した (指摘の台帳の RVF-112・RVF-114) |
 | `guardAppParts` | `keepLabelPressesInside` | 2026-12-27 | `documentConfine.ts` の関数。`id` の一覧を持たなくなり、ラベルの押下を止める事だけを行う (指摘の台帳の RVF-237) |
+| `ExternalImageGate.neutralize`・`_holdAttribute` | `removeFetchingAttributes`・`holdAttribute` | 2026-12-27 | `ExternalImageGate` のメソッドを、状態を持たないので、`attributeRemoval.ts` の関数にした (指摘の台帳の RVF-237) |
 | `silent` | `silentTrace` | 2026-12-26 | `SaveTrace` のメソッドを関数にした (指摘の台帳の RVF-87) |
 | `_lookIn`・`_row` | `lookIn`・`rowOf` | 2026-12-26 | `Layout` のメソッドを関数にした (指摘の台帳の RVF-87) |
 | `MarkdownFileAccess` | `LocalFileAccess` | 2026-12-24 | クラスの名。Markdown だけでなく、コードのファイルも読み書きする (指摘の台帳の RVF-131) |

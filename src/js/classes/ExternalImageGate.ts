@@ -1,12 +1,9 @@
 import { CONFIG } from "../config.ts";
 import { markSrcsetForReload, markUrlForReload } from "../imageReloadMark.ts";
-import { SVG_NAMESPACE, attributeBeforeCleaning } from "../utils.ts";
-import { FETCHING_ATTRS, CSS_ATTRS, HREFS, isLocalUrl, srcsetUrls, approximateSrcsetUrls, isLocalSrcset, canAttributeFetch } from "../attributeFetches.ts";
+import { isLocalUrl, srcsetUrls, approximateSrcsetUrls } from "../attributeFetches.ts";
+import { PENDING_SRC, PENDING_SRCSET } from "../attributeRemoval.ts";
 
-const PENDING_SRC = "data-external-src";
-const PENDING_SRCSET = "data-external-srcset";
 const PLACEHOLDER_CLASS = "external-image-placeholder";
-const GATED_ATTRS = [...FETCHING_ATTRS, ...HREFS, ...CSS_ATTRS];
 
 /**
  * @returns host name for display, or the raw value if unparsable
@@ -24,7 +21,7 @@ function hostOf(url: string): string {
 
 /**
  * Spec: CON-12, INV-19, INV-04.
- * Summary: The class shall hold back images from other sites until window.confirm gives consent (the same UI as PlantUML), which it keeps in memory only, for the document that is on screen when the user gives it, and revokes on Clear or when a new file is dropped: neutralize() is the DOMPurify hook, and apply() puts in the placeholders or loads the images.
+ * Summary: The class shall hold back images from other sites until window.confirm gives consent (the same UI as PlantUML), which it keeps in memory only, for the document that is on screen when the user gives it, and revokes on Clear or when a new file is dropped: apply() puts in the placeholders or loads the images.
  */
 export default class ExternalImageGate {
   declare preview: HTMLElement;
@@ -92,31 +89,6 @@ export default class ExternalImageGate {
   }
 
   // Section: non-pure
-
-  /**
-   * Summary: The method shall run as the DOMPurify afterSanitizeAttributes hook.
-   * Why: It runs on every element of the sanitized fragment, before it is
-   * inserted into the live document, so no request can start from the attributes it removes.
-   * @purity non-pure
-   */
-  neutralize(node: Element) {
-    if (node.nodeType !== 1) return;
-    const tag = node.nodeName.toLowerCase();
-
-    // Why: Only this class may write these markers, so the document's own are never trusted.
-    node.removeAttribute(PENDING_SRC);
-    node.removeAttribute(PENDING_SRCSET);
-
-    if (tag === "img" && node.namespaceURI !== SVG_NAMESPACE) {
-      this._holdAttribute(node, "src", PENDING_SRC);
-      this._holdAttribute(node, "srcset", PENDING_SRCSET);
-    }
-
-    for (const name of GATED_ATTRS) {
-      const value = attributeBeforeCleaning(node, name);
-      if (value !== null && canAttributeFetch(node, name, value)) node.removeAttribute(name);
-    }
-  }
 
   /**
    * Spec: INV-43.
@@ -205,19 +177,6 @@ export default class ExternalImageGate {
 
     this._held.set(placeholder, show);
     return placeholder;
-  }
-
-  /**
-   * @param name - "src" | "srcset"
-   * @purity non-pure
-   */
-  _holdAttribute(img: Element, name: string, pendingName: string) {
-    const value = img.getAttribute(name);
-    if (value === null) return;
-    const isLocal = name === "srcset" ? isLocalSrcset(value) : isLocalUrl(value);
-    if (isLocal) return;
-    img.setAttribute(pendingName, value);
-    img.removeAttribute(name);
   }
 
   /** @purity non-pure */

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { Marked } from "marked";
 import { mathExtension } from "./helpers/math.ts";
 import DOMPurify from "dompurify";
+import { removeFetchingAttributes } from "../js/attributeRemoval.ts";
 import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
 import DompurifyDocumentSanitizer, { PURIFY_CONFIG } from "../js/classes/DompurifyDocumentSanitizer.ts";
 import { confineElement } from "../js/documentConfine.ts";
@@ -65,7 +66,7 @@ describe("the private DOMPurify instance is configured once (render speed, OS-14
     const { renderer } = setup();
     const reference = DOMPurify(window);
     reference.addHook("afterSanitizeAttributes", (node) => {
-      renderer.imageGate.neutralize(node);
+      removeFetchingAttributes(node);
       confineElement(node, new Set());
     });
     expect(renderer.sanitizer.sanitize(html)).toBe(reference.sanitize(html, PURIFY_CONFIG as Config));
