@@ -9,8 +9,8 @@ import type AskToLoadImages from "./AskToLoadImages.ts";
 
 const PLACEHOLDER_CLASS = "external-image-placeholder";
 
-/** Summary: The type shall hold what a placeholder waits with: the addresses that need a consent, and what puts the image back. */
-type HeldImage = { addresses: string[]; show: (placeholder: HTMLElement) => void };
+/** Summary: The type shall hold what a placeholder waits with: the addresses that need a consent, what puts the image back, and the alt and the addresses that its text names. */
+type HeldImage = { addresses: string[]; show: (placeholder: HTMLElement) => void; alt: string; namedUrls: () => string[] };
 
 /** Summary: The type shall hold the use case that the class asks. */
 type ImageConsent = Pick<AskToLoadImages, "isAllowed" | "pictureOf" | "ask">;
@@ -41,6 +41,7 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
   declare _reloadMark: string | null;
   declare _images: ImageConsent;
   declare _held: WeakMap<HTMLElement, HeldImage>;
+  declare _writtenUrls: WeakMap<Element, string>;
 
   /** @purity non-pure */
   constructor(preview: HTMLElement, images: ImageConsent) {
@@ -49,6 +50,8 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
     /** Summary: The field shall hold the reload mark of the shown document (INV-110), or null. */
     this._reloadMark = null;
     this._held = new WeakMap();
+    /** Summary: The field shall hold the URL of each image of a diagram as the document writes it (INV-143 (6)). */
+    this._writtenUrls = new WeakMap();
 
     /** @purity non-pure */
     preview.addEventListener("click", (e) => {
@@ -56,7 +59,7 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
       if (!pressed) return;
       // Why: The image may sit inside a link (badges), and the click must not follow it.
       e.preventDefault();
-      this._images.ask(this, pressed);
+      this._askAbout(pressed);
     });
     /** @purity non-pure */
     preview.addEventListener("keydown", (e) => {
@@ -64,7 +67,7 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
       const pressed = this._findPlaceholderOf(e.target);
       if (!pressed) return;
       e.preventDefault();
-      this._images.ask(this, pressed);
+      this._askAbout(pressed);
     });
   }
 
@@ -77,6 +80,15 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
    */
   addressOf(url: string): string | null {
     return this._images.isAllowed(outsideOf([url])) ? this._loadedAddress(url) : null;
+  }
+
+  /**
+   * Spec: INV-143 (6).
+   * @returns the URL of an image of a diagram as the document writes it, or null for an image that noteWrittenUrl() did not name
+   * @purity semi-pure-mutable
+   */
+  writtenUrlOf(image: Element): string | null {
+    return this._writtenUrls.get(image) ?? null;
   }
 
   /** @purity semi-pure-mutable */
@@ -113,6 +125,20 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
     const src = img.getAttribute(PENDING_SRC);
     const srcset = img.getAttribute(PENDING_SRCSET) ?? "";
     return outsideOf([...(src === null ? [] : [src]), ...srcsetUrls(srcset), ...approximateSrcsetUrls(srcset)]);
+  }
+
+  /**
+   * Spec: INV-19, INV-143 (4).
+   * Summary: The method shall return the texts of a placeholder, which name each place that the user must still allow.
+   * @purity semi-pure-mutable
+   */
+  _textsOf({ alt, namedUrls }: HeldImage): { text: string; title: string } {
+    const { externalImage, otherFolderImage } = CONFIG.messages;
+    const pictures = outsideOf(namedUrls()).filter((url) => !this._images.isAllowed([url])).map((url) => this._images.pictureOf(url));
+    const isOnlyFolders = pictures.length > 0 && pictures.every(({ place }) => place === "otherFolder");
+    const texts = isOnlyFolders ? otherFolderImage : externalImage;
+    const sources = pictures.map(({ place, address }) => (place === "otherFolder" ? shownFolderOf(address) : hostOf(address)));
+    return { text: texts.placeholder(alt, [...new Set(sources)].join(", ")), title: texts.placeholderTitle };
   }
 
   /** @purity semi-pure-mutable */
@@ -161,33 +187,60 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
     this._reloadMark = mark;
   }
 
-  // Section: non-pure: internals
+  /**
+   * Spec: INV-143 (6).
+   * Summary: The method shall keep the URL of an image of a diagram as the document writes it, because the image itself holds the address that it loads from.
+   * @purity non-pure
+   */
+  noteWrittenUrl(image: Element, url: string) {
+    this._writtenUrls.set(image, url);
+  }
 
   /**
    * Spec: INV-19, INV-143 (4), 5.28 (4).
-   * @param urls - the ones that the text names
+   * @param urls - the ones that wait for a consent
    * @param show - called after the consent, with the placeholder in its place
-   * @param held - all that the consent must cover, or the URLs of the text when it is left out
    * @purity non-pure
    */
-  createPlaceholder(urls: string[], show: (placeholder: HTMLElement) => void, alt?: string, held: string[] = urls): HTMLSpanElement {
-    const { externalImage, otherFolderImage } = CONFIG.messages;
-    const pictures = outsideOf(urls).filter((url) => !this._images.isAllowed([url])).map((url) => this._images.pictureOf(url));
-    const hosts = pictures.filter(({ place }) => place === "elsewhere").map(({ address }) => hostOf(address));
-    const folders = pictures.filter(({ place }) => place === "otherFolder").map(({ address }) => shownFolderOf(address));
-    const isOnlyFolders = hosts.length === 0 && folders.length > 0;
-    const [texts, sources] = isOnlyFolders ? [otherFolderImage, folders] : [externalImage, hosts];
+  createPlaceholder(urls: string[], show: (placeholder: HTMLElement) => void): HTMLSpanElement {
+    /** @purity pure */
+    return this._createPlaceholderFor({ addresses: outsideOf(urls), show, alt: "", namedUrls: () => urls });
+  }
 
+  // Section: non-pure: internals
+
+  /**
+   * Spec: INV-19 (3), INV-143 (3)(4).
+   * Summary: The method shall ask about the pressed placeholder, and make the text of each placeholder that still waits name what the user must still allow.
+   * @purity non-pure
+   */
+  _askAbout(pressed: HTMLElement) {
+    this._images.ask(this, pressed);
+    for (const placeholder of this.placeholders()) {
+      const held = this._held.get(placeholder);
+      // Why: A diagram that waits for nothing more keeps its placeholder until it is drawn again.
+      if (held && !this._images.isAllowed(held.addresses)) this._writeTexts(placeholder, held);
+    }
+  }
+
+  /** @purity non-pure */
+  _writeTexts(placeholder: HTMLElement, held: HeldImage) {
+    const { text, title } = this._textsOf(held);
+    if (placeholder.textContent === text) return;
+    placeholder.textContent = text;
+    placeholder.title = title;
+  }
+
+  /** @purity non-pure */
+  _createPlaceholderFor(held: HeldImage): HTMLSpanElement {
     // Why: A span, not a <button>, because badges are often wrapped in <a>, and a button
     // inside a link is invalid HTML.
     const placeholder = document.createElement("span");
     placeholder.className = PLACEHOLDER_CLASS;
     placeholder.setAttribute("role", "button");
     placeholder.tabIndex = 0;
-    placeholder.textContent = texts.placeholder(alt ?? "", [...new Set(sources)].join(", "));
-    placeholder.title = texts.placeholderTitle;
-
-    this._held.set(placeholder, { addresses: outsideOf(held), show });
+    this._writeTexts(placeholder, held);
+    this._held.set(placeholder, held);
     return placeholder;
   }
 
@@ -208,18 +261,16 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
 
   /** @purity non-pure */
   _createPlaceholderOfImage(img: HTMLImageElement): HTMLSpanElement {
-    const urls = [];
     const src = img.getAttribute(PENDING_SRC);
-    if (src !== null) urls.push(src);
-    const srcset = img.getAttribute(PENDING_SRCSET);
-    if (srcset !== null) {
-      const read = outsideOf(srcsetUrls(srcset));
-      urls.push(...(this._images.isAllowed(read) ? approximateSrcsetUrls(srcset) : read));
-    }
+    const srcset = img.getAttribute(PENDING_SRCSET) ?? "";
+    const read = outsideOf(srcsetUrls(srcset));
+    /** @purity semi-pure-mutable */
+    const namedUrls = () => [...(src === null ? [] : [src]), ...(this._images.isAllowed(read) ? approximateSrcsetUrls(srcset) : read)];
     /** @purity non-pure */
-    return this.createPlaceholder(urls, (placeholder) => {
+    const show = (placeholder: HTMLElement) => {
       this._restoreImage(img);
       placeholder.replaceWith(img);
-    }, img.getAttribute("alt")?.trim(), this._pendingUrls(img));
+    };
+    return this._createPlaceholderFor({ addresses: this._pendingUrls(img), show, alt: img.getAttribute("alt")?.trim() ?? "", namedUrls });
   }
 }

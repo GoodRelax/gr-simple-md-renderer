@@ -9,13 +9,16 @@ import { preparedSource } from "../mermaidSource.ts";
 const HREFS = ["href", "xlink:href"];
 const FORMULA_MARK = "$$";
 
+/** Summary: The type shall hold what the class asks for the images of a diagram. */
+type DiagramImages = Pick<DomImagePlaceholder, "addressOf" | "noteWrittenUrl" | "createPlaceholder">;
+
 /**
  * Spec: 5.28.
  * Summary: The class shall draw with mermaid and give each diagram as a cleaned fragment for the page.
  * Why: Mermaid makes its picture as a text and puts nothing into a document, so nothing of a diagram is in the page before it was cleaned.
  */
 export default class MermaidDrawer implements DiagramDrawer {
-  declare placeholders: Pick<DomImagePlaceholder, "addressOf" | "createPlaceholder">;
+  declare placeholders: DiagramImages;
   declare _sanitizer: DiagramSanitizerPort;
   declare _mermaid: MermaidLibrary;
   declare _nextId: number;
@@ -28,7 +31,7 @@ export default class MermaidDrawer implements DiagramDrawer {
    * @param loadFormulas - what gives the port of KaTeX when KaTeX is there (5.28.6); without it, a formula is shown as its source
    * @purity non-pure
    */
-  constructor(mermaid: MermaidLibrary, sanitizer: DiagramSanitizerPort, placeholders: Pick<DomImagePlaceholder, "addressOf" | "createPlaceholder">, loadFormulas: (() => Promise<FormulaPort>) | null = null) {
+  constructor(mermaid: MermaidLibrary, sanitizer: DiagramSanitizerPort, placeholders: DiagramImages, loadFormulas: (() => Promise<FormulaPort>) | null = null) {
     this.placeholders = placeholders;
     this._sanitizer = sanitizer;
     this._mermaid = mermaid;
@@ -137,7 +140,7 @@ export default class MermaidDrawer implements DiagramDrawer {
   }
 
   /**
-   * Spec: 5.28 (4)(5).
+   * Spec: 5.28 (4)(5), INV-143 (6).
    * @returns the URLs that wait for the consent
    * @purity non-pure
    */
@@ -148,6 +151,7 @@ export default class MermaidDrawer implements DiagramDrawer {
       if (address === null) held.add(url);
       else {
         image.setAttribute("href", address);
+        this.placeholders.noteWrittenUrl(image, url);
         // Why: Mermaid does not read images, so one without a size of its own gets a square, which it would be stretched to.
         image.setAttribute("preserveAspectRatio", "xMidYMid meet");
       }

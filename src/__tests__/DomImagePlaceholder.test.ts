@@ -410,6 +410,28 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
       expect([...block.children].map((each) => each.getAttribute("src") ?? each.textContent)).toEqual(["file:///C:/work/doc/a.png", otherFolderImage.placeholder("up", "C:\\work"), otherFolderImage.placeholder("both", "C:\\work")]);
     });
 
+    it("(k) should name each place that the user must still allow, and name what is left after each answer (INV-143 (4))", async () => {
+      const both = "<img src='../both.png' srcset='https://web.example/2.png 2x' alt='both'>";
+      const ask = confirmWith(true);
+      await open(`${WEB}\n\n${both}\n\n![up](../up.png)`);
+      const title = () => (placeholders()[0] as HTMLElement).title;
+      expect(texts()).toEqual([externalImage.placeholder("web", "web.example"), externalImage.placeholder("both", "C:\\work, web.example"), otherFolderImage.placeholder("up", "C:\\work")]);
+      (placeholders()[0] as HTMLElement).click();
+      expect(texts()).toEqual([otherFolderImage.placeholder("both", "C:\\work"), otherFolderImage.placeholder("up", "C:\\work")]);
+      expect(title()).toBe(otherFolderImage.placeholderTitle);
+
+      await open(`${both}\n\n![up](../up.png)`);
+      (placeholders()[1] as HTMLElement).click();
+      expect(texts()).toEqual([externalImage.placeholder("both", "web.example")]);
+      expect(title()).toBe(externalImage.placeholderTitle);
+
+      await open(both);
+      ask.mockReset().mockReturnValueOnce(true).mockReturnValue(false);
+      (placeholders()[0] as HTMLElement).click();
+      expect(ask.mock.calls).toEqual([[otherFolderImage.consent], [externalImage.consent]]);
+      expect(texts()).toEqual([externalImage.placeholder("both", "web.example")]);
+    });
+
     it("(i) should put an image on the page without an address, before it asks or restores one", async () => {
       const written: string[] = [];
       const insert = renderer.placeholders.applyImageConsentIn.bind(renderer.placeholders);

@@ -112,6 +112,10 @@ param(
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 
+# An error that no check below names ends the run in the same way: one line,
+# and a window for a double-click (spec FR-L49).
+trap { Stop-Launch $_.Exception.GetBaseException().Message }
+
 # The contract with the GRSMD build (spec 5.3, main spec INV-104).
 $LaunchSlot = '<!--grsmd-launch-slot-->'
 $LaunchBlockId = 'grsmd-launch-file'

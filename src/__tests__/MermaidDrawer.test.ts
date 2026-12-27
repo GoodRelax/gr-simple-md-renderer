@@ -187,9 +187,12 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     const before = await draw(three, "a");
     expect(addresses(before)).toEqual(["file:///C:/work/doc/a.png", null, null]);
     page.append((before.held as NonNullable<Drawing["held"]>)(vi.fn()));
+    const waiting = CONFIG.messages.externalImage.placeholder("", "C:\\work, a.invalid");
+    expect(page.textContent).toBe(waiting);
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     page.querySelector<HTMLElement>(".external-image-placeholder")?.click();
     expect(confirm.mock.calls).toEqual([[CONFIG.messages.otherFolderImage.consent], [CONFIG.messages.externalImage.consent]]);
+    expect(page.textContent).toBe(waiting); // Why: The placeholder stands until the diagram is drawn again.
     expect(addresses(await draw(three, "a"))).toEqual(["file:///C:/work/doc/a.png", "file:///C:/work/b.png", "https://a.invalid/x.png"]);
   });
 

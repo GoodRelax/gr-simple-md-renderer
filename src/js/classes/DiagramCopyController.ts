@@ -8,16 +8,21 @@ const D = CONFIG.messages.diagram;
 /** Summary: The type shall fetch a PlantUML diagram that the user allowed again, and give null when there is none to fetch. */
 type RefetchDiagram = (diagram: Element, format: "svg" | "png") => Promise<object | null>;
 
+/** Summary: The type shall give the URL of an image of a diagram as the document writes it, or null when it is not known. */
+type WrittenUrlOf = (image: Element) => string | null;
+
 export default class DiagramCopyController {
   declare preview: HTMLElement;
   declare observer: MutationObserver;
   declare _bars: WeakMap<Element, HTMLElement>;
   declare _refetchDiagram: RefetchDiagram;
+  declare _writtenUrlOf: WrittenUrlOf;
 
   /** @purity non-pure */
-  constructor(preview: HTMLElement, refetchDiagram: RefetchDiagram) {
+  constructor(preview: HTMLElement, refetchDiagram: RefetchDiagram, writtenUrlOf: WrittenUrlOf) {
     this.preview = preview;
     this._refetchDiagram = refetchDiagram;
+    this._writtenUrlOf = writtenUrlOf;
     this._bars = new WeakMap(); // Summary: The field shall hold the bar of each diagram container.
     // Why: Only the added nodes are searched, because a scan of the whole preview on every change of a large document (a commit, highlighting) costs ~10 ms.
     this.observer = new MutationObserver((records) => this.attachBarsIn(records));
@@ -27,7 +32,9 @@ export default class DiagramCopyController {
   // Section: semi-pure-mutable
 
   /**
-   * Why: Mermaid writes its colors and fonts into the attributes and its labels as SVG text, so a copy needs nothing from the page but its size.
+   * Spec: INV-143 (6).
+   * Summary: The method shall return a copy of a diagram with its size on the page, and with the URLs of its images as the document writes them.
+   * Why: Mermaid writes its colors and fonts into the attributes and its labels as SVG text, so a copy needs nothing else from the page.
    * @purity semi-pure-mutable
    */
   prepareSvg(svg: SVGSVGElement): SVGSVGElement {
@@ -37,6 +44,13 @@ export default class DiagramCopyController {
     const bbox = svg.getBoundingClientRect();
     clone.setAttribute("width", String(bbox.width));
     clone.setAttribute("height", String(bbox.height));
+    const shown = svg.querySelectorAll("image");
+    /** @purity non-pure */
+    clone.querySelectorAll("image").forEach((image, at) => {
+      const url = this._writtenUrlOf(shown[at]);
+      if (url === null) image.removeAttribute("href"); // Why: The address on the page can belong to this PC, so an image without a known URL goes without one.
+      else image.setAttribute("href", url);
+    });
     return clone;
   }
 

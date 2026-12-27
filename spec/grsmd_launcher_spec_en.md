@@ -1,4 +1,4 @@
-**Version:** 20261227T080000Z
+**Version:** 20261227T083000Z
 **Template:** ANMS v0.36
 **Changelog:** [grsmd_launcher_spec_changelog_en.md](grsmd_launcher_spec_changelog_en.md)
 
@@ -280,6 +280,7 @@ Each row has one response. "Before the launcher writes anything" means before th
 | FR-L46 | The registration script shall carry a comment-based help with the synopsis, every parameter and examples. | UC-1.OK | — |
 | FR-L47 | If the registration script fails to change the registry, then the registration script shall end with exit code 1 and the error of 5.2. | UC-1.RJ1 | — |
 | FR-L48 | If the registration script cannot tell the Explorer about the change, then the registration script shall print the warning of 5.2 and shall go on. | UC-1.OK | The registry holds the change by then |
+| FR-L49 | If an error that no other requirement names stops the launcher, then the launcher shall end with exit code 1 and the error of 5.2 that gives the reason. | UC-1.RJ1 | A double-click shows only the errors of 5.2 (FR-L38) |
 
 **GRSMD (receiver and build). The normative text is main spec INV-104, INV-105 and INV-125; the rows here trace the main spec.**
 
@@ -384,7 +385,7 @@ graph LR
 
 ```text
 launcher/
-  Open-Grsmd.ps1          the launcher (FR-L01 to FR-L38)
+  Open-Grsmd.ps1          the launcher (FR-L01 to FR-L38, FR-L49)
   Register-Grsmd.ps1      the registration of the double-click (FR-L39 to FR-L48)
   GRSMD.html              placed by the user (ignored by git)
   grsmd-launcher-personal-help.md   written by the launcher (ignored by git, PL-16 to PL-18)
@@ -395,7 +396,7 @@ src/js/boot.ts            the receiver takes the block (FR-G02 to FR-G05, FR-G08
 src/js/classes/UIController.ts   [Save] (FR-G09, FR-G10, main spec INV-105), [New Tab] (FR-G12, main spec INV-125)
 src/js/classes/HoldMarkdownDocument.ts, CodeEditController.ts   pathToOffer, isSavedByDownload (FR-G09, FR-G10)
 vite.config.js            LAUNCH_SLOT, launchSlotError, the launch-slot plugin (FR-G01)
-src/__tests__/launcher.test.ts       AT-LAUNCH-01 to 19, 33 to 35, 43, 52, 53, 56, 58 to 64, 66 to 69: static checks and script runs
+src/__tests__/launcher.test.ts       AT-LAUNCH-01 to 19, 33 to 35, 43, 52, 53, 56, 58 to 64, 66 to 70: static checks and script runs
 src/__tests__/launchBlock.test.ts    AT-LAUNCH-20 to 32, 36, 47 to 49: the block, the receiver, the slot
 src/__tests__/UIController.saveButton.test.ts   AT-LAUNCH-37 to 39, 45, 46: [Save]
 src/__tests__/UIController.documentLinks.test.ts   AT-LAUNCH-50, 51: [New Tab]
@@ -564,7 +565,7 @@ The launcher's own words are English ASCII. A `<reason>` is the system's message
 | LMSG-18 | Terminal | Standard error | `Open-Grsmd: <Edge or Chrome or Firefox> was not found.` |  | FR-L16 |
 | LMSG-19 | Terminal | Standard error | `Open-Grsmd: Cannot start the browser: <reason>` |  | FR-L13 |
 | LMSG-20 | Browser | Console of GRSMD | `GRSMD: the launch file could not be read.` |  | FR-G07 |
-| LMSG-21 | Window | Message, with the title `GRSMD` | `<the error of LMSG-10 to LMSG-19 without "Open-Grsmd: ">` |  | FR-L38 |
+| LMSG-21 | Window | Message, with the title `GRSMD` | `<the error of LMSG-10 to LMSG-19 or LMSG-30 without "Open-Grsmd: ">` |  | FR-L38 |
 | LMSG-22 | Terminal | Output stream | `GRSMD is now offered for .md and .markdown files. Choose GRSMD for .md in the Windows Settings.` |  | FR-L45 |
 | LMSG-23 | Terminal | Output stream | `GRSMD is no longer offered for .md and .markdown files.` |  | FR-L42 |
 | LMSG-24 | Terminal | Output stream | `Nothing was changed.` |  | FR-L41 |
@@ -573,6 +574,7 @@ The launcher's own words are English ASCII. A `<reason>` is the system's message
 | LMSG-27 | Terminal | Standard error | `Register-Grsmd: Cannot change the registry: <reason>` |  | FR-L47 |
 | LMSG-28 | Terminal | Warning stream | `Could not open the Windows Settings: <reason>` |  | FR-L45 |
 | LMSG-29 | Terminal | Warning stream | `Could not tell the Explorer about the change: <reason>` |  | FR-L48 |
+| LMSG-30 | Terminal | Standard error | `Open-Grsmd: <reason>` |  | FR-L49 |
 
 ### 5.3 Data Schema
 
@@ -597,7 +599,7 @@ The launcher's own words are English ASCII. A `<reason>` is the system's message
 
 - Base64 is the standard alphabet with padding (RFC 4648 section 4), no line breaks.
 - `data-name` is the leaf name only (no folder): the name the drop path uses.
-- `data-path` is the full path, for [Save] (FR-L10, FR-G08, FR-G09). The page keeps the path in memory only, until the first save, and gives the path only to the clipboard when the user presses [Save] (main spec INV-105, CON-03). GRSMD also takes the folder of the document from the path, for the pictures next to the document (main spec INV-143). A block without `data-path` (an older launcher) gives no path.
+- `data-path` is the full path, for [Save] (FR-L10, FR-G08, FR-G09) and for the pictures next to the document. The page keeps the path in memory only (CON-03). For [Save], the page keeps the path until the first save, and [Save] puts the path on the clipboard when the user presses [Save] (main spec INV-105). For the pictures, GRSMD takes the folder of the document from the path and keeps the folder until the next document, also after a save (main spec INV-143 (1)). The page loads a picture from the full address of the picture, and the text of a placeholder names the folder of a picture that waits. [Copy SVG] and [Copy PNG] give the URL of a picture as the document writes the URL (main spec INV-143 (6)); a copy of the shown text that the browser makes (Ctrl+C) can hold the full address of a picture. A block without `data-path` (an older launcher) gives no path.
 - `data-last-modified` is the last write time of the target file, read before the bytes, as the milliseconds since 1970-01-01 UTC in decimal digits (FR-L36, FR-G15). A block without `data-last-modified` (an older launcher) gives no time, and GRSMD shows the time as unknown (FR-G16, main spec INV-89 (5)).
 - `data-grsmd-url` is the `file:` URL of `GRSMD.html`, for [New Tab] (FR-L33, FR-G12). The place can hold the user's name, so the limits of `data-path` apply: the page keeps the URL in memory only, and uses the URL only as the address of a new tab. The URL never goes to the console, the page, the saved file or the network (main spec INV-125 (5)). Unlike `data-path`, the URL belongs to the tab, not to the document, and stays after a save, another drop and [Clear]. A block without `data-grsmd-url` (an older launcher, FR-L34) gives no URL.
 - The receiver accepts the block only as a child of `<head>` with `type="text/plain"`: a document rendered later can never stand in for the block (the document does not exist yet when the receiver runs, and GRSMD drops ids that start with `grsmd-` from documents, main spec INV-81 (5)).
@@ -650,7 +652,7 @@ How to use the launcher: `Get-Help .\Open-Grsmd.ps1 -Full`
 | Unit test | [New Tab] (FR-G12, main spec INV-125) | The app stack in jsdom: [New Tab] and `n` open the URL of `GRSMD.html`, also after another drop and [Clear]; without a URL, both open the address of the tab | Vitest (`src/__tests__/UIController.documentLinks.test.ts`) | All pass | AT-LAUNCH-50, 51 |
 | Unit test | [Save] (FR-G09, FR-G10, main spec INV-105) | The app stack in jsdom with a fake file access and a fake clipboard: a launched Markdown or code document puts the document's path on the clipboard and opens the save dialog; after the first save, no path; a dropped document (with or without a handle) never; off in the initial view and in a code view without the code editor; the tooltip with and without the path; where saving is a download, the path at each press and the download tooltip; a clipboard that refuses the path, with the save dialog still asked for inside the press. Each check was seen to fail on changed code | Vitest (`src/__tests__/UIController.saveButton.test.ts`) | All pass | AT-LAUNCH-37 to 39, 45, 46 |
 | Static test | The launcher file | ASCII only (NFR-L05); none of the network names of CON-L1 (NFR-L02); the help of FR-L14; the names, the types, the ranges and the defaults of the five parameters (FR-L37); the same slot, block id and size limit as the build, the receiver and `CONFIG` (DRY across the two languages); git ignores the personal help and `launcher/GRSMD.html` (L-7); the copy prefix written once, the sweep's name pattern made from the prefix; no clipboard command and the [Save] line (FR-L21, FR-L26) | Vitest (`src/__tests__/launcher.test.ts`) | All pass | AT-LAUNCH-01 to 04, 34, 35, 43, 59 |
-| Integration test (script) | The launcher, with `-NoStart` except for runs refused in the checks | Vitest starts `powershell.exe` and, when installed, `pwsh.exe`, each with `-NoProfile -ExecutionPolicy Bypass -File` (that process only; no setting changes), in a temporary folder with a copy of the launcher and a small `GRSMD.html`; each run gets a separate `TEMP` and `TMP` (the tests never touch the real temp folder). Checks: the temp folder made in an empty `TEMP` (FR-L32); the copy is the build with the slot replaced, the copy's name carries the delete time, and the copy's block decodes to the file's name (non-ASCII, a space) and bytes (FR-L07); the launcher keeps the copy for `KeepSeconds` and then deletes the copy, with the line of FR-L30 (SC-L03); the sweep by delete time, the sweep's line (FR-L31) and the sweep's warning (SC-L04, FR-L20); a literal relative path, checked by the block's name and bytes (FR-L02); the size limit and an empty file (FR-L17); `-GrsmdPath` (FR-L05); the URL of `GRSMD.html`, with characters that a URL escapes, and a path without a URL (FR-L33, FR-L34); each error of SC-L05 with the error's exact message, exit code 1 and no temp folder; a copy that the launcher cannot write (FR-L13); SC-L06 and `-NoStart` with an unregistered browser when Firefox has no registration (skipped otherwise). The personal help: the help's exact text (and nothing of the opened file), which the launcher leaves untouched when unchanged, a warning when the launcher cannot write the help, and none written by a run that stops in the checks (FR-L27 to FR-L29). Each new check failed on a changed launcher (wildcards expanded, every copy swept, no wait, the personal help always rewritten, the deletion lines removed) | Vitest (`src/__tests__/launcher.test.ts`) | All pass on both PowerShell versions | AT-LAUNCH-05 to 19, 33, 52, 53, 56 |
+| Integration test (script) | The launcher, with `-NoStart` except for runs refused in the checks | Vitest starts `powershell.exe` and, when installed, `pwsh.exe`, each with `-NoProfile -ExecutionPolicy Bypass -File` (that process only; no setting changes), in a temporary folder with a copy of the launcher and a small `GRSMD.html`; each run gets a separate `TEMP` and `TMP` (the tests never touch the real temp folder). Checks: the temp folder made in an empty `TEMP` (FR-L32); the copy is the build with the slot replaced, the copy's name carries the delete time, and the copy's block decodes to the file's name (non-ASCII, a space) and bytes (FR-L07); the launcher keeps the copy for `KeepSeconds` and then deletes the copy, with the line of FR-L30 (SC-L03); the sweep by delete time, the sweep's line (FR-L31) and the sweep's warning (SC-L04, FR-L20); a literal relative path, checked by the block's name and bytes (FR-L02); the size limit and an empty file (FR-L17); `-GrsmdPath` (FR-L05); the URL of `GRSMD.html`, with characters that a URL escapes, and a path without a URL (FR-L33, FR-L34); each error of SC-L05 with the error's exact message, exit code 1 and no temp folder; a copy that the launcher cannot write (FR-L13); an error that no other requirement names, also with a stand-in for the window (FR-L49); SC-L06 and `-NoStart` with an unregistered browser when Firefox has no registration (skipped otherwise). The personal help: the help's exact text (and nothing of the opened file), which the launcher leaves untouched when unchanged, a warning when the launcher cannot write the help, and none written by a run that stops in the checks (FR-L27 to FR-L29). Each new check failed on a changed launcher (wildcards expanded, every copy swept, no wait, the personal help always rewritten, the deletion lines removed) | Vitest (`src/__tests__/launcher.test.ts`) | All pass on both PowerShell versions | AT-LAUNCH-05 to 19, 33, 52, 53, 56, 58, 69, 70 |
 | Build test | The built HTML | The build fails without exactly one slot in `<head>` (the `launch-slot` plugin, FR-G01, FR-G06); the size limit (NFR-L06); the gzip limit (NFR-L7) | `npm run build`, `npm run build:e2e` | The build passes | (the build) |
 | E2E test | SC-L01, SC-L07 | Build to `output/e2e`, make a copy with the launcher (`-NoStart`), open the copy by `file:///` in Chromium (a page route lets through that one URL; the fixtures' guards stay on for everything else): a Markdown file with math and a diagram, a JavaScript file, a PNG file refused with GRSMD's message (FR-G11); [Save] on a launched file puts the file's full path on the clipboard (the copy event) and opens a fake save dialog, and after the save neither (FR-G08, FR-G09); [New Tab] and `n` after the launcher deletes the copy open `GRSMD.html` (FR-G12). Run only after the coordinator's OK | Playwright (`e2e/launcher.e2e.js`, `npm run test:e2e`) | All pass | AT-LAUNCH-40 to 42, 44, 54, 55 |
 | Performance test (T-L-PERF) | NFR-L01 | For each PowerShell version and each size (100 KiB and 5 MiB), one run that the measurement discards (PowerShell warm), then 3 runs one after another; the median of the 3, on the reference PC | Manual with `Measure-Command` | Within NFR-L01 (the measured values up to version 0.8: the earlier changelog, versions 0.1 and 0.2) | T-L-PERF |
@@ -736,6 +738,7 @@ Feature: UC-1 Open a file in GRSMD
     Then GRSMD shows the picture in the folder of note.md without a question
     And GRSMD asks before GRSMD shows the picture of the other folder (main spec INV-143)
     But GRSMD holds the picture of the web site
+    And [Copy SVG] of a diagram gives the URL of a picture as note.md writes the URL
 
   @UC-1.OK @FR-L39 @FR-L42 @FR-L45 @manual
   Scenario: SC-L12 A double-click on a .md file

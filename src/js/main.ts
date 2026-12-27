@@ -424,7 +424,7 @@ const diagramControllers = enabledDiagramControls({
 });
 if (diagramControllers.zoomAndCopy) {
   new DiagramZoomController(elements.preview);
-  new DiagramCopyController(elements.preview, (diagram, format) => drawing.sending.refetchDiagram(diagram, format));
+  new DiagramCopyController(elements.preview, (diagram, format) => drawing.sending.refetchDiagram(diagram, format), (image) => placeholders.writtenUrlOf(image));
 }
 if (diagramControllers.pan) {
   new DiagramPanController(elements.preview);

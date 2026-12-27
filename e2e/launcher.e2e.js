@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CONFIG } from "../src/js/config.ts";
 import { fileLog, forgetFileLog, installFakeFiles, pickFile, writeOutside } from "./fakeFiles.js";
-import { test, expect } from "./fixtures.js";
+import { drawAllDiagrams, test, expect } from "./fixtures.js";
 
 // Spec: SC-L01, SC-L07, SC-L10, SC-L11, INV-104, INV-105, INV-125, INV-143.
 // Why: The launcher copies the build in output/e2e, which npm run test:e2e makes.
@@ -16,7 +16,7 @@ const SCRIPT = join(process.cwd(), "launcher", "Open-Grsmd.ps1");
 // Why: A look for the file, because each worker and each run of any e2e file loads this one, and a start of PowerShell only to ask costs as much as the launcher.
 const POWERSHELL = join(process.env.SystemRoot ?? "", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
-const PICTURES = "# Pictures\n\n![near](near.png)\n\n![below](images\\below.png)\n\n![other](%2e%2e/other/other.png)\n\n![web](https://web.invalid/web.png)\n\n![pc](//name.invalid/share/pc.png)\n";
+const PICTURES = "# Pictures\n\n![near](near.png)\n\n![below](images\\below.png)\n\n![other](%2e%2e/other/other.png)\n\n![web](https://web.invalid/web.png)\n\n![pc](//name.invalid/share/pc.png)\n\n```mermaid\nflowchart LR\n  A@{ img: \"near.png\", label: \"x\" } --> B\n```\n";
 const NOTE = "# Launched heading\n\nInline $x^2$ math.\n\n```mermaid\ngraph LR\n  A --> B\n```\n";
 
 test.skip(({ browserName }) => browserName !== "chromium" || process.platform !== "win32" || !existsSync(POWERSHELL), "the launcher runs on Windows; the copy is checked in Chromium");
@@ -226,6 +226,15 @@ test("AT-LAUNCH-65 (SC-L11, INV-143) should show the pictures of the document's 
     asked.push(dialog.message());
     void dialog.accept();
   });
+  // Why: The clipboard belongs to the person at the PC, so a stand-in keeps what [Copy SVG] writes.
+  await page.addInitScript(() => {
+    window.ClipboardItem = class {
+      constructor(parts) {
+        window.__e2eCopied = parts["image/svg+xml"].text();
+      }
+    };
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write: async () => {} } });
+  });
   for (const picture of PICTURE_FILES) await page.route(pathToFileURL(join(dir, picture)).href, (route) => route.continue());
   await openCopy(page, copies["pictures.md"]);
   /** Summary: The function shall give the alt of each picture that the browser has drawn. */
@@ -234,6 +243,13 @@ test("AT-LAUNCH-65 (SC-L11, INV-143) should show the pictures of the document's 
   await expect.poll(drawn).toEqual(["near", "below"]);
   await expect(held).toHaveCount(3);
   expect(asked).toEqual([]);
+
+  // Spec: INV-143 (6).
+  await drawAllDiagrams(page);
+  await expect(page.locator("#preview .mermaid image")).toHaveAttribute("href", pathToFileURL(join(dir, "doc/near.png")).href);
+  await page.getByRole("button", { name: "Copy SVG" }).click();
+  await expect.poll(() => page.evaluate(() => window.__e2eCopied)).toContain('href="near.png"');
+  expect(await page.evaluate(() => window.__e2eCopied)).not.toMatch(/file:|grsmd-launcher-e2e/);
 
   const { externalImage, otherFolderImage } = CONFIG.messages;
   await expect(held.first()).toHaveText(otherFolderImage.placeholder("other", join(dir, "other")));

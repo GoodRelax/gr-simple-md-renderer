@@ -308,6 +308,21 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
     }
   }, RUN_TIMEOUT);
 
+  // Why: A window would stop the test, so a line on the output stands in for it.
+  it("AT-LAUNCH-70 should end with one line, and a window where -ErrorWindow asks for it, on an error that has no message of its own (FR-L38, FR-L49)", () => {
+    const dir = setUp();
+    const script = join(dir, "Open-Grsmd.ps1");
+    const windowed = readFileSync(script, "utf8").replace("Add-Type -AssemblyName PresentationFramework", "").replace(/\[System\.Windows\.MessageBox\]::Show\((\$Message), .*$/m, "[Console]::Out.WriteLine(\"WINDOW $1\")");
+    expect(windowed).not.toContain("MessageBox");
+    writeFileSync(script, windowed);
+    const args = ["nodrive:\\a.md", "-NoStart", "-KeepSeconds", "0"];
+    const plain = run(shell, dir, args);
+    expect(plain).toMatchObject({ status: 1, stdout: "" });
+    expect(plain.stderr).toMatch(/^Open-Grsmd: [^\r\n]*nodrive[^\r\n]*$/);
+    expect(run(shell, dir, [...args, "-ErrorWindow"])).toEqual({ ...plain, stdout: `WINDOW ${plain.stderr.replace("Open-Grsmd: ", "")}` });
+    expect(copies(dir)).toEqual([]);
+  }, RUN_TIMEOUT);
+
   it("AT-LAUNCH-58 should write the last write time of the file in milliseconds (FR-L36)", async () => {
     const dir = setUp();
     writeFileSync(join(dir, "a.md"), "# A\n");

@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import DiagramCopyController from "../js/classes/DiagramCopyController.ts";
 import { CONFIG } from "../js/config.ts";
-import { plantUmlPartsOf } from "./helpers/consentParts.ts";
+import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
+import MermaidDrawer from "../js/classes/MermaidDrawer.ts";
+import { imagePartsOf, plantUmlPartsOf } from "./helpers/consentParts.ts";
 
 // Spec: FS-09.
 // Why: Only the added nodes are searched, because a scan of the whole preview on every change cost about 9 ms per commit on a 1 MB document.
@@ -23,7 +25,9 @@ function setup(paragraphs = 200) {
   }
   document.body.appendChild(preview);
   const { sending } = plantUmlPartsOf(preview, { encode: () => "ENCODED" });
-  return Object.assign(new DiagramCopyController(preview, (diagram, format) => sending.refetchDiagram(diagram, format)), { sending });
+  const { placeholders, images } = imagePartsOf(preview);
+  const ctrl = new DiagramCopyController(preview, (diagram, format) => sending.refetchDiagram(diagram, format), (image) => placeholders.writtenUrlOf(image));
+  return Object.assign(ctrl, { sending, placeholders, images });
 }
 
 const hasBar = (container: HTMLDivElement) => container.previousElementSibling?.classList.contains("diagram-copy-bar") === true;
@@ -234,5 +238,42 @@ describe("the copy of a diagram (FS-09)", () => {
     expect(clone.innerHTML).toBe(svg.innerHTML);
     expect([clone.getAttribute("width"), clone.getAttribute("height"), clone.getAttribute("viewBox")]).toEqual(["90", "40", "0 0 9 9"]);
     expect(svg.getAttribute("width")).toBe("100%");
+  });
+
+  // Why: Each image is drawn as the page draws it: its address on the page is not the one that the document writes.
+  it("AT-DCC-06 (INV-143 (6), INV-105 (6)) should copy the images of a diagram with the URLs that the document writes, and leave the ones on the page", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const ctrl = setup(0);
+    const { placeholders, images } = ctrl;
+    const written = ["a.png", "images\\b.png", "../up.png", "/C:/work/doc/c.png", "https://web.example/w.png", "data:image/png;base64,AAAA", "#part"];
+    const svg = `<svg>${written.map((url, at) => `<image ${at % 2 ? "xlink:href" : "href"}="${url}"></image>`).join("")}</svg>`;
+    const library = { ready: Promise.resolve(), renderSync: () => ({ svg }), renderErrorSvg: () => "", useFormulas: () => {} };
+    const drawer = new MermaidDrawer(library, new DompurifyDiagramSanitizer(), placeholders);
+    images.endConsent("C:\\work\\doc\\plan.md");
+    images.noteDocumentShown();
+    placeholders.setReloadMark("1");
+    const show = async () => {
+      const drawing = await drawer.draw("a", preview, 0, "light");
+      preview.replaceChildren(drawing.content as DocumentFragment);
+      const shown = preview.querySelector("svg") as SVGSVGElement;
+      return { drawing, shown, copy: ctrl.prepareSvg(shown) };
+    };
+    const hrefs = (picture: SVGSVGElement) => [...picture.querySelectorAll("image")].map((image) => image.getAttribute("href"));
+
+    const before = await show();
+    expect(hrefs(before.copy)).toEqual(["a.png", "images\\b.png", null, "/C:/work/doc/c.png", null, "data:image/png;base64,AAAA", null]);
+    preview.append((before.drawing.held as NonNullable<typeof before.drawing.held>)(() => {}));
+    preview.querySelector<HTMLElement>(".external-image-placeholder")?.click();
+
+    const { shown, copy } = await show();
+    expect(hrefs(copy)).toEqual([...written.slice(0, -1), null]);
+    expect(hrefs(shown)[0]).toMatch(/^file:\/\/\/C:\/work\/doc\/a\.png/);
+    expect(new XMLSerializer().serializeToString(copy)).not.toContain("file:");
+  });
+
+  it("AT-DCC-07 (INV-143 (6)) should copy an image without its address when the URL in the document is not known", () => {
+    const ctrl = setup(0);
+    preview.innerHTML = '<svg><image href="file:///C:/work/a.png" width="9"></image></svg>';
+    expect(ctrl.prepareSvg(preview.querySelector("svg") as SVGSVGElement).innerHTML).toBe('<image width="9"></image>');
   });
 });
