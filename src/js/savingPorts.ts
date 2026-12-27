@@ -2,11 +2,8 @@
 // Summary: The module shall hold the ports and the values of the save use cases, types only, which the adapters implement and main.ts wires.
 // Why: The adapters, the classes that hold and save a document, and the dialog share these types, so none of them imports another for a type, as the parts of the drawing use renderingPorts.ts.
 
-import type { CONFIG } from "./config.ts";
 import type { DiskBase } from "./fileStamps.ts";
 import type { FileReference } from "./fileReference.ts";
-
-export type EditMessages = typeof CONFIG.messages.edit;
 
 export type OverwriteConfirmPort = {
   confirmOverwrite: (facts: { reason: "changed" | "unreadable"; baselineTime: number | null; diskTime: number | null }) => Promise<boolean>;
@@ -91,12 +88,19 @@ export type FileToWrite<Content extends FileContent> = {
 /** Summary: The type shall hold what was written and where, with the file's time, or null when it could not be read. */
 export type WrittenFile<Content extends FileContent> = FileToWrite<Content> & { lastModified: number | null };
 
-/** Summary: The type shall be the end of a write, by its event of 11-e, with the toast. */
+/** Summary: The type shall be the end of a write, by its event of 11-e. */
 export type WriteOutcome<Content extends FileContent> =
   | WrittenOutcome<Content>
   | UnwrittenOutcome;
-export type WrittenOutcome<Content extends FileContent> = { event: "fileWritten"; message: string; written: WrittenFile<Content> };
-export type UnwrittenOutcome = { event: "downloadStarted" | "writeFailed"; message: string } | { event: "saveCanceled"; downloadOffer?: DownloadOffer };
+/** Summary: The type shall be an end of a write that the user is told, which is every one but a cancel. */
+export type ToldOutcome<Content extends FileContent> = WrittenOutcome<Content> | DownloadOutcome | FailedOutcome;
+export type WrittenOutcome<Content extends FileContent> = { event: "fileWritten"; written: WrittenFile<Content> };
+export type UnwrittenOutcome = DownloadOutcome | FailedOutcome | { event: "saveCanceled"; downloadOffer?: DownloadOffer };
+type DownloadOutcome = { event: "downloadStarted"; fileName: string };
+type FailedOutcome = { event: "writeFailed"; reason: FileFailure };
+
+/** Summary: The type shall be the end of a save as the user is told it (codeEditNotices.ts holds the texts); nothing is told of a canceled one. */
+export type ToldEnd = { event: "fileWritten" | "downloadStarted"; fileName: string } | FailedOutcome;
 
 /**
  * Summary: The type shall be the file of a code document as a save wrote it.

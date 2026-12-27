@@ -3,6 +3,8 @@ import { createCodeEdit } from "../js/codeEditWiring.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import { CONFIG } from "../js/config.ts";
+import { textOfEnd } from "../js/codeEditNotices.ts";
+import type { ToldEnd } from "../js/savingPorts.ts";
 import { codeInTurn, openCode, readCode } from "./helpers/codeDocuments.ts";
 import { deferred, domError, fakeFileAccess, fakeFileHandle, loadedMarkdown } from "./helpers/fakeFs.ts";
 import { createSavingDocuments } from "./helpers/uiMocks.ts";
@@ -73,8 +75,8 @@ async function openMarkdown(): Promise<SavedDocument> {
     textsToSave: () => [body],
     tellUnwritable: () => {},
     confirmer: { confirmOverwrite: () => told.overwrite() },
-    onFinished: (result: { message: string | null; downloadOffer?: Told["offers"][number] }) => {
-      if (result.message) told.toasts.push(result.message);
+    onFinished: (result: { told: ToldEnd | null; downloadOffer?: Told["offers"][number] }) => {
+      if (result.told) told.toasts.push(textOfEnd(result.told));
       if (result.downloadOffer) told.offers.push(result.downloadOffer);
     },
   };

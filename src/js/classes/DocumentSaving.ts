@@ -1,5 +1,6 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
+import { textOfEnd } from "../codeEditNotices.ts";
 import { unencodableMessage } from "../unencodableText.ts";
 import { showActionToast } from "../utils.ts";
 import type { DiskTarget } from "../fileStamps.ts";
@@ -138,7 +139,7 @@ export default class DocumentSaving {
     /** @purity non-pure */
     const download = this.parts.turn.entry(() => {
       offer.start();
-      this.parts.toast(messages.downloadStarted(offer.fileName));
+      this.parts.toast(textOfEnd({ event: "downloadStarted", fileName: offer.fileName }));
       if (offer.isMadeUtf8) this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8); // Spec: INV-89 (10).
     });
     showActionToast(messages.saveAborted, messages.saveAbortedDownload, download, CONFIG.edit.saveAbortedToastMs);
@@ -203,7 +204,7 @@ export default class DocumentSaving {
       /** @purity non-pure */
       onFinished: this.parts.turn.entry((result: SaveResult) => {
         const errors = attemptEach([
-          () => result.message && this.parts.toast(result.message),
+          () => result.told && this.parts.toast(textOfEnd(result.told)),
           () => result.isMadeUtf8 && this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8), // Spec: INV-89 (10).
           () => result.downloadOffer && this.offerDownload(result.downloadOffer), // Spec: INV-108.
           () => this.parts.refreshDirtyMark(), // Why: A save that failed committed the open edits before it, so the mark may be old then too.

@@ -472,7 +472,7 @@ describe("LocalFileAccess: the save log never changes the save (INV-109 (5)(6), 
     const handle = fakeFileHandle({ name: "chosen.md" });
     const make = () => ({ now: () => 0, log: () => { throw new Error("console replaced"); }, userAgent: "", buildDate: "x" });
     const access = new LocalFileAccess({ showSaveFilePicker: () => Promise.resolve(handle) }, make);
-    const writeDocumentFile = new WriteDocumentFile(access, CONFIG.messages.edit, new ConfirmOverwrite(new CheckFileChange(access)));
+    const writeDocumentFile = new WriteDocumentFile(access, new ConfirmOverwrite(new CheckFileChange(access)));
     const fileName = CONFIG.edit.defaultFileName;
     const outcome = await writeDocumentFile.execute({
       access: writeDocumentFile.startAccess(null, true, { fileName, kind: "markdown" }),

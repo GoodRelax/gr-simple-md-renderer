@@ -11,7 +11,8 @@ import type { DiskTarget } from "../js/fileStamps.ts";
 // Spec: 5.14.7, 11-e, INV-33, INV-54, INV-55.
 // Why: The UI steps of a save are a fake SaveSteps that records its calls, so the save runs without the UI.
 
-const M = CONFIG.messages.edit;
+const FAILED = { event: "writeFailed", reason: "failed" };
+const savedAs = (fileName: string) => ({ event: "fileWritten", fileName });
 const NAME = CONFIG.edit.defaultFileName;
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
@@ -114,7 +115,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     const steps = fakeSteps(documents, access.calls);
     await saveMarkdownDocument.save("saveRequested", steps);
     expect(access.calls).toEqual(["confirmStart", "commitEdits", "getBody", `startDownload:${NAME}`]);
-    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: false, message: M.downloadStarted(NAME) });
+    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: false, told: { event: "downloadStarted", fileName: NAME } });
     expect(documents.currentSaveOperationState).toBe("idle");
   });
 
@@ -152,7 +153,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     const steps = fakeSteps(documents, access.calls, { body: "# A2\n" });
     await saveMarkdownDocument.save("saveRequested", steps);
     expect(steps.onFinished).toHaveBeenCalledTimes(1);
-    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: true, message: M.saved("a.md") });
+    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: true, told: savedAs("a.md") });
     expect((documents.session as DocumentSession).documentId).toBe(id);
     expect((documents.session as DocumentSession).baselineLastModified).toBe(2000);
     expect(documents.isBodyChanged("# A2\n")).toBe(false);
@@ -192,7 +193,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     await saving;
     expect(documents.session).toBe(other);
     expect(documents.location).toBeNull();
-    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: false, message: M.saved("a.md") });
+    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: false, told: savedAs("a.md") });
   });
 
   it("AT-DLC-19 should end as failed with saveFailed and go back to idle when a use case throws", async () => {
@@ -203,7 +204,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     vi.spyOn(writeDocumentFile, "execute").mockRejectedValue(new Error("boom"));
     const steps = fakeSteps(documents, access.calls);
     await saveMarkdownDocument.save("saveRequested", steps);
-    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: false, message: M.saveFailed });
+    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: false, told: FAILED });
     expect(documents.session).toBe(session);
     expect(documents.currentSaveOperationState).toBe("idle");
   });
@@ -215,7 +216,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     documents.takeDocument(documents.documentOfPaste("# P\n"));
     const steps = fakeSteps(documents, access.calls);
     await saveMarkdownDocument.save("saveAsRequested", steps);
-    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: false, message: null, downloadOffer: { fileName: NAME, start: expect.any(Function) } });
+    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: false, told: null, downloadOffer: { fileName: NAME, start: expect.any(Function) } });
     expect(documents.currentSaveOperationState).toBe("idle");
     expect(access.downloads).toEqual([]);
     steps.onFinished.mock.calls[0][0].downloadOffer.start();
@@ -230,7 +231,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     steps.confirmer.confirmOverwrite.mockResolvedValue(false);
     await saveMarkdownDocument.save("saveRequested", steps);
     expect(steps.confirmer.confirmOverwrite).toHaveBeenCalledTimes(1);
-    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: false, message: null });
+    expect(steps.onFinished).toHaveBeenCalledWith({ isApplied: false, told: null });
   });
 
   it.each(["fileWritten", "downloadStarted", "writeFailed", "saveCanceled"] as const)("AT-DLC-21 should return null and change nothing for finishSave(%s) in idle", (event) => {
@@ -277,12 +278,12 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     });
     await saveMarkdownDocument.save("saveRequested", steps);
     expect(error.mock.calls).toEqual([[`Saving document ${session.documentId} failed:`, "RangeError"]]);
-    expect(steps.onFinished.mock.calls).toEqual([[{ isApplied: false, message: M.saveFailed }]]);
+    expect(steps.onFinished.mock.calls).toEqual([[{ isApplied: false, told: FAILED }]]);
     expect(access.writes).toEqual([]);
     expect([documents.session, documents.currentSaveOperationState]).toEqual([session, "idle"]);
     const again = fakeSteps(documents, access.calls);
     await saveMarkdownDocument.save("saveRequested", again);
-    expect(again.onFinished).toHaveBeenCalledWith({ isApplied: true, message: M.saved("a.md") });
+    expect(again.onFinished).toHaveBeenCalledWith({ isApplied: true, told: savedAs("a.md") });
   });
 
   it.each<[string, (picker: { resolve: (handle: FileSystemFileHandle) => void; reject: (error: Error) => void }) => void]>([
@@ -318,7 +319,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     const steps = fakeSteps(documents, access.calls, { body: "# B\n" });
     await saveMarkdownDocument.save(event, steps);
     expect(access.writes).toHaveLength(1);
-    expect(steps.onFinished.mock.calls).toEqual([[{ isApplied: true, message: M.saved(event === "saveRequested" ? "a.md" : "picked.md") }]]);
+    expect(steps.onFinished.mock.calls).toEqual([[{ isApplied: true, told: savedAs(event === "saveRequested" ? "a.md" : "picked.md") }]]);
     expect(error.mock.calls).toEqual([[`Taking the written text of document ${session.documentId} as the base failed:`, "RangeError"]]);
     expect([documents.isBodyChanged("# B\n"), documents.isBodyChanged("# A\n"), documents.currentSaveOperationState]).toEqual([true, true, "idle"]);
   });
@@ -357,7 +358,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     await saveMarkdownDocument.save("saveRequested", first);
     vi.unstubAllGlobals();
     expect(breaking).toHaveBeenCalled();
-    expect(first.onFinished).toHaveBeenCalledWith({ isApplied: true, message: M.saved("a.md") });
+    expect(first.onFinished).toHaveBeenCalledWith({ isApplied: true, told: savedAs("a.md") });
     expect(["# A\n", "# B\n"].map((body) => documents.isBodyChanged(body))).toEqual([true, true]);
     expect(documents.diskCheckTarget()).toBeNull();
     const again = fakeSteps(documents, access.calls, { body: "# C\n" });
@@ -377,7 +378,7 @@ describe("AT-DLC-34 an end of a save that throws (11-e, INV-54)", () => {
     });
     await saveMarkdownDocument.save(event, steps);
     const name = event === "saveRequested" ? "a.md" : "picked.md";
-    expect([documents.currentSaveOperationState, steps.onFinished.mock.calls]).toEqual(["idle", [[{ isApplied: false, message: M.saved(name) }]]]);
+    expect([documents.currentSaveOperationState, steps.onFinished.mock.calls]).toEqual(["idle", [[{ isApplied: false, told: savedAs(name) }]]]);
     expect(documents.isBodyChanged("# Saved\n")).toBe(true);
     await saveMarkdownDocument.save(event, steps);
     expect(steps.onFinished.mock.calls[1][0].isApplied).toBe(true);
@@ -392,7 +393,7 @@ describe("AT-DLC-34 an end of a save that throws (11-e, INV-54)", () => {
       throw new RangeError("mistake in the program");
     });
     await saveMarkdownDocument.save("saveRequested", steps);
-    expect(steps.onFinished.mock.calls).toEqual([[{ isApplied: false, message: M.saved("a.md"), isMadeUtf8: true }]]);
+    expect(steps.onFinished.mock.calls).toEqual([[{ isApplied: false, told: savedAs("a.md"), isMadeUtf8: true }]]);
   });
 });
 
@@ -403,7 +404,7 @@ describe("AT-DLC-32 a body of another document (INV-55)", () => {
     documents.takeDocument(documents.documentOfFile(loadedMarkdown("# A\n"), "a.md", fakeFileHandle({ name: "a.md" })));
     const steps = fakeSteps(documents, access.calls);
     await saveMarkdownDocument.save(event, { ...steps, getDocumentId: () => null });
-    expect([access.writes, steps.onFinished.mock.calls, documents.currentSaveOperationState]).toEqual([[], [[{ isApplied: false, message: M.saveFailed }]], "idle"]);
+    expect([access.writes, steps.onFinished.mock.calls, documents.currentSaveOperationState]).toEqual([[], [[{ isApplied: false, told: FAILED }]], "idle"]);
     await saveMarkdownDocument.save(event, steps);
     expect(access.writes).toHaveLength(1);
   });

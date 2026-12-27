@@ -5,9 +5,9 @@ import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type { OpenedDocument } from "./HoldMarkdownDocument.ts";
 import type DocumentSession from "./DocumentSession.ts";
 import type RunOneSave from "./RunOneSave.ts";
-import type { SaveEnd, SaveStart } from "./RunOneSave.ts";
+import type { SaveStart } from "./RunOneSave.ts";
 import type WriteDocumentFile from "./WriteDocumentFile.ts";
-import type { DownloadOffer, EditMessages, OverwriteConfirmPort, SaveAccess, WriteOutcome, WrittenFile } from "../savingPorts.ts";
+import type { DownloadOffer, OverwriteConfirmPort, SaveAccess, ToldEnd, ToldOutcome, WriteOutcome, WrittenFile } from "../savingPorts.ts";
 
 export type SaveSteps = {
   confirmStart: () => boolean;
@@ -25,10 +25,10 @@ export type SaveSteps = {
   onFinished: (result: SaveResult) => void;
 };
 
-/** Summary: The type shall be what became of a save: isApplied tells that the document took what was written as its base, message is the toast, or null, and isMadeUtf8 tells that a file read in another encoding was written in UTF-8. */
+/** Summary: The type shall be what became of a save: isApplied tells that the document took what was written as its base, told is the end to tell the user, or null after a cancel, and isMadeUtf8 tells that a file read in another encoding was written in UTF-8. */
 export type SaveResult = {
   isApplied: boolean;
-  message: string | null;
+  told: ToldEnd | null;
   downloadOffer?: DownloadOffer;
   isMadeUtf8?: boolean;
 };
@@ -55,7 +55,10 @@ const madeUtf8 = ({ session }: MarkdownSource): { isMadeUtf8?: true } => (sessio
  * Summary: The function shall return what is told of a save that was not canceled.
  * @purity pure
  */
-const toldOf = (source: MarkdownSource, event: SaveEnd, message: string) => ({ message, ...(event === "writeFailed" ? {} : madeUtf8(source)) });
+const toldOf = (source: MarkdownSource, outcome: ToldOutcome<TextContent>): Pick<SaveResult, "told" | "isMadeUtf8"> => {
+  if (outcome.event === "writeFailed") return { told: outcome };
+  return { told: { event: outcome.event, fileName: outcome.event === "fileWritten" ? outcome.written.fileName : outcome.fileName }, ...madeUtf8(source) };
+};
 
 /**
  * Spec: 5.14.7, 11-e, INV-24, INV-33, INV-54, INV-55, INV-56.
@@ -66,19 +69,16 @@ export default class SaveMarkdownDocument {
   declare _documents: HoldMarkdownDocument;
   declare _writeDocumentFile: WriteDocumentFile;
   declare _oneSave: RunOneSave;
-  declare _messages: EditMessages;
 
   /**
    * @purity non-pure
    * @param documents - holds the document to save
    * @param deps.oneSave - shared with the code document (SaveCodeDocument)
-   * @param deps.messages - CONFIG.messages.edit
    */
-  constructor(documents: HoldMarkdownDocument, { writeDocumentFile, oneSave, messages }: { writeDocumentFile: WriteDocumentFile; oneSave: RunOneSave; messages: EditMessages }) {
+  constructor(documents: HoldMarkdownDocument, { writeDocumentFile, oneSave }: { writeDocumentFile: WriteDocumentFile; oneSave: RunOneSave }) {
     this._documents = documents;
     this._writeDocumentFile = writeDocumentFile;
     this._oneSave = oneSave;
-    this._messages = messages;
   }
 
   // Section: non-pure
@@ -151,9 +151,9 @@ export default class SaveMarkdownDocument {
     if (!this._oneSave.dispatch(outcome.event)) return null;
     const isApplied = taken !== null && source.session.documentId === this._documents.session?.documentId;
     if (isApplied) this._documents.takeDocument(taken);
-    if (outcome.event !== "saveCanceled") return { isApplied, ...toldOf(source, outcome.event, outcome.message) };
+    if (outcome.event !== "saveCanceled") return { isApplied, ...toldOf(source, outcome) };
     const { downloadOffer } = outcome;
-    return { isApplied, message: null, ...(downloadOffer ? { downloadOffer: { ...downloadOffer, ...madeUtf8(source) } } : {}) };
+    return { isApplied, told: null, ...(downloadOffer ? { downloadOffer: { ...downloadOffer, ...madeUtf8(source) } } : {}) };
   }
 
   /**
@@ -206,7 +206,7 @@ export default class SaveMarkdownDocument {
   _endFailed(source: MarkdownSource, steps: SaveSteps, error: unknown) {
     const { documentId } = source.session;
     console.error(`Saving document ${documentId} failed:`, errorNameForLog(error));
-    this._end(source, { event: "writeFailed", message: this._messages.saveFailed }, steps);
+    this._end(source, { event: "writeFailed", reason: "failed" }, steps);
   }
 
   /**
@@ -222,7 +222,7 @@ export default class SaveMarkdownDocument {
       const documentId = this._documents.session?.documentId ?? 0;
       console.error(`Ending the save of document ${documentId} failed:`, errorNameForLog(error));
       if (this._oneSave.isSaving()) this._oneSave.dispatch("writeFailed");
-      result = { isApplied: false, ...(outcome.event === "saveCanceled" ? { message: null } : toldOf(source, outcome.event, outcome.message)) };
+      result = { isApplied: false, ...(outcome.event === "saveCanceled" ? { told: null } : toldOf(source, outcome)) };
     }
     if (result) steps.onFinished(result);
   }

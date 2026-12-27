@@ -2,9 +2,10 @@ import { describe, it, expect, vi } from "vitest";
 import CheckFileChange from "../js/classes/CheckFileChange.ts";
 import ConfirmOverwrite from "../js/classes/ConfirmOverwrite.ts";
 import WriteDocumentFile from "../js/classes/WriteDocumentFile.ts";
+import { textOfEnd } from "../js/codeEditNotices.ts";
 import { CONFIG } from "../js/config.ts";
 import { deferred, domError, fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
-import type { FileContent, WriteRequest } from "../js/savingPorts.ts";
+import type { FileContent, ToldEnd, WriteRequest } from "../js/savingPorts.ts";
 import type { FakeFileAccessOptions } from "./helpers/fakeFs.ts";
 
 // Spec: 5.14.7, INV-24, INV-33, INV-90, INV-108, INV-111, INV-137 (4).
@@ -17,7 +18,7 @@ const OFFERED = { fileName: "a.txt", kind: "code" as const, otherNames: ["b.txt"
 function setup(opts: FakeFileAccessOptions = {}) {
   const access = fakeFileAccess(opts);
   const own = fakeFileHandle({ name: "a.txt", content: ["old\n"] });
-  const writeDocumentFile = new WriteDocumentFile(access, M, new ConfirmOverwrite(new CheckFileChange(access)));
+  const writeDocumentFile = new WriteDocumentFile(access, new ConfirmOverwrite(new CheckFileChange(access)));
   const request = (isSaveAs: boolean, given: Partial<WriteRequest<FileContent>> = {}): WriteRequest<FileContent> => ({
     access: writeDocumentFile.startAccess(own, isSaveAs, OFFERED),
     fileName: "a.txt",
@@ -100,8 +101,8 @@ describe("WriteDocumentFile: the content of the caller", () => {
     const { own, writeDocumentFile, request } = setup();
     expect(own.name).toBe("a.txt");
     const contentFor = vi.fn(() => ({ data: "new\n" }));
-    expect(await writeDocumentFile.execute(request(false, { fileName: "document.txt", contentFor }))).toMatchObject({ event: "fileWritten", message: M.saved("document.txt"), written: { fileName: "document.txt" } });
-    expect(await writeDocumentFile.execute(request(true, { fileName: "document.txt", contentFor }))).toMatchObject({ event: "fileWritten", message: M.saved("picked.md"), written: { fileName: "picked.md" } });
+    expect(await writeDocumentFile.execute(request(false, { fileName: "document.txt", contentFor }))).toMatchObject({ event: "fileWritten", written: { fileName: "document.txt" } });
+    expect(await writeDocumentFile.execute(request(true, { fileName: "document.txt", contentFor }))).toMatchObject({ event: "fileWritten", written: { fileName: "picked.md" } });
     expect(contentFor.mock.calls).toEqual([[null], ["picked.md"]]);
   });
 });
@@ -127,6 +128,26 @@ describe("WriteDocumentFile: the picked file", () => {
     picker.reject(domError("AbortError"));
     expect(await ending).toMatchObject({ event: "saveCanceled", downloadOffer: { fileName: "a.txt" } });
     const refused = setup({ writeError: domError("AbortError") });
-    expect(await refused.writeDocumentFile.execute(refused.request(true))).toEqual({ event: "writeFailed", message: M.saveFailed });
+    expect(await refused.writeDocumentFile.execute(refused.request(true))).toEqual({ event: "writeFailed", reason: "failed" });
+  });
+});
+
+describe("codeEditNotices: the text of each end of a save (INV-25, INV-26)", () => {
+  it.each<[ToldEnd, string]>([
+    [{ event: "fileWritten", fileName: "a.txt" }, M.saved("a.txt")],
+    [{ event: "downloadStarted", fileName: "a.txt" }, M.downloadStarted("a.txt")],
+    [{ event: "writeFailed", reason: "activationLost" }, M.saveActivationLost],
+    [{ event: "writeFailed", reason: "fileGone" }, M.saveNotFound],
+    [{ event: "writeFailed", reason: "denied" }, M.saveDenied],
+    [{ event: "writeFailed", reason: "failed" }, M.saveFailed],
+  ])("AT-WDF-12 should tell %j as: %s", (end, text) => {
+    expect(textOfEnd(end)).toBe(text);
+  });
+
+  it("AT-WDF-13 (INV-25) should end a save as failed, and write nothing, when the question about the overwrite throws", async () => {
+    const { access, writeDocumentFile, request } = setup();
+    const confirmOverwrite = () => Promise.reject(domError("NotFoundError"));
+    expect(await writeDocumentFile.execute(request(false, { diskBase: { baselineBytes: utf8("other\n"), baselineTime: 1000 }, confirmer: { confirmOverwrite } }))).toEqual({ event: "writeFailed", reason: "failed" });
+    expect(access.writes).toEqual([]);
   });
 });

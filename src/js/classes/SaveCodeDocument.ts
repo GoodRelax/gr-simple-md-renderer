@@ -235,7 +235,7 @@ export default class SaveCodeDocument {
     const isDownloaded = outcome.event === "downloadStarted";
     const answer = isDownloaded && generation === this._parts.currentCodeDocument.generation ? remember : null;
     if (answer) this._parts.currentCodeDocument.rememberEncoding(answer);
-    this._parts.notices.tellWriteEnded(outcome.message);
+    this._parts.notices.tellWriteEnded(outcome);
     if (isDownloaded) this._toastIfMadeUtf8(chosen, encoded.encoding);
   }
 
@@ -258,12 +258,12 @@ export default class SaveCodeDocument {
    * @purity non-pure
    * @returns the file to reopen as Markdown (NE-19), or null for none
    */
-  _followWritten({ text, ownFile, generation }: SavedSource, { chosen, remember }: SavedContent, { message, written: { fileHandle, isRecognized, fileName: savedName, content: encoded, lastModified } }: WrittenOutcome<EncodedText>): CodeSaveEnd["reopen"] {
+  _followWritten({ text, ownFile, generation }: SavedSource, { chosen, remember }: SavedContent, { written: { fileHandle, isRecognized, fileName: savedName, content: encoded, lastModified } }: WrittenOutcome<EncodedText>): CodeSaveEnd["reopen"] {
     const isCurrent = generation === this._parts.currentCodeDocument.generation;
     // Why: The save dialog gives a new handle, also for the document's own file, and diskBase() compares handles.
     if (isCurrent) this._parts.currentCodeDocument.noteWritten({ fileHandle: isRecognized ? (ownFile as FileReference) : fileHandle, bytes: encoded.data, lastModified });
     const isBaseTaken = isCurrent && this._followWrite(generation, () => this._parts.currentCodeDocument.takeWritten({ text, savedName, lastModified, encoding: encoded.encoding, bytes: encoded.data, fileHandle, remember }));
-    this._followWrite(generation, () => this._parts.notices.tellWriteEnded(message));
+    this._followWrite(generation, () => this._parts.notices.tellWriteEnded({ event: "fileWritten", fileName: savedName }));
     this._followWrite(generation, () => this._toastIfMadeUtf8(chosen, encoded.encoding));
     if (!isCurrent) return null;
     const hasNewLanguage = isBaseTaken && this._parts.currentCodeDocument.hasNewLanguage();

@@ -236,12 +236,8 @@ const fileAccess = new LocalFileAccess(window);
 const oneSave = new RunOneSave(); // Spec: INV-54.
 const documents = new HoldMarkdownDocument(fileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
 const checkFileChange = new CheckFileChange(fileAccess);
-const writeDocumentFile = new WriteDocumentFile(fileAccess, CONFIG.messages.edit, new ConfirmOverwrite(checkFileChange)); // Spec: INV-111 (9).
-const saveMarkdownDocument = new SaveMarkdownDocument(documents, {
-  writeDocumentFile,
-  oneSave,
-  messages: CONFIG.messages.edit,
-});
+const writeDocumentFile = new WriteDocumentFile(fileAccess, new ConfirmOverwrite(checkFileChange)); // Spec: INV-111 (9).
+const saveMarkdownDocument = new SaveMarkdownDocument(documents, { writeDocumentFile, oneSave });
 
 // Spec: INV-14.
 // Summary: UIController shall own the in-place editing parts and be their host (BlockEditHost, EditPaletteHost).

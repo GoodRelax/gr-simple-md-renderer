@@ -1,5 +1,5 @@
 import type ConfirmOverwrite from "./ConfirmOverwrite.ts";
-import type { DownloadOffer, EditMessages, FileAccessPort, FileContent, FileFailure, FileToWrite, OfferedFile, OwnFileAccess, PickedFileAccess, SaveAccess, WriteOutcome, WriteRequest } from "../savingPorts.ts";
+import type { DownloadOffer, FileAccessPort, FileContent, FileToWrite, OfferedFile, OwnFileAccess, PickedFileAccess, SaveAccess, WriteOutcome, WriteRequest } from "../savingPorts.ts";
 import type { FileReference } from "../fileReference.ts";
 
 /**
@@ -10,30 +10,12 @@ import type { FileReference } from "../fileReference.ts";
  */
 export default class WriteDocumentFile {
   declare _fileAccess: FileAccessPort;
-  declare _messages: EditMessages;
   declare _confirmOverwrite: ConfirmOverwrite;
 
-  /**
-   * @purity non-pure
-   * @param messages - CONFIG.messages.edit
-   */
-  constructor(fileAccess: FileAccessPort, messages: EditMessages, confirmOverwrite: ConfirmOverwrite) {
+  /** @purity non-pure */
+  constructor(fileAccess: FileAccessPort, confirmOverwrite: ConfirmOverwrite) {
     this._fileAccess = fileAccess;
-    this._messages = messages;
     this._confirmOverwrite = confirmOverwrite;
-  }
-
-  // Section: semi-pure-immutable
-
-  /**
-   * Spec: INV-25.
-   * Summary: The method shall choose the toast by the reason of the failure.
-   * @purity semi-pure-immutable
-   */
-  _failedWith(reason: FileFailure): { event: "writeFailed"; message: string } {
-    const { saveActivationLost, saveNotFound, saveDenied, saveFailed } = this._messages;
-    const messages: Record<FileFailure, string> = { activationLost: saveActivationLost, fileGone: saveNotFound, denied: saveDenied, failed: saveFailed };
-    return { event: "writeFailed", message: messages[reason] };
   }
 
   // Section: semi-pure-mutable
@@ -92,7 +74,7 @@ export default class WriteDocumentFile {
     const content = contentFor(null);
     if (content === null) return { event: "saveCanceled" };
     this._fileAccess.startDownload(fileName, content.data, mimeType);
-    return { event: "downloadStarted", message: this._messages.downloadStarted(fileName) };
+    return { event: "downloadStarted", fileName };
   }
 
   /**
@@ -105,15 +87,15 @@ export default class WriteDocumentFile {
     { fileHandle, permission }: OwnFileAccess,
   ): Promise<WriteOutcome<Content>> {
     const allowed = await permission;
-    if (allowed !== "granted") return this._failedWith(allowed);
+    if (allowed !== "granted") return { event: "writeFailed", reason: allowed };
     let answer;
     try {
       answer = await this._confirmOverwrite.confirm({ fileHandle, ...diskBase, confirmer });
     } catch {
-      return this._failedWith("failed"); // Why: Only the modal can throw here, and without an answer of the user nothing may be written.
+      return { event: "writeFailed", reason: "failed" }; // Why: Only the modal can throw here, and without an answer of the user nothing may be written.
     }
     if (answer === "canceled") return { event: "saveCanceled" };
-    if (answer === "gone") return this._failedWith("fileGone");
+    if (answer === "gone") return { event: "writeFailed", reason: "fileGone" };
     const content = contentFor(null);
     return content === null ? { event: "saveCanceled" } : this._writeTo({ fileHandle, fileName, isRecognized: true, content });
   }
@@ -131,7 +113,7 @@ export default class WriteDocumentFile {
   ): Promise<WriteOutcome<Content>> {
     const answer = await picked;
     if ("failure" in answer) {
-      if (answer.failure !== "canceled") return this._failedWith(answer.failure);
+      if (answer.failure !== "canceled") return { event: "writeFailed", reason: answer.failure };
       return { event: "saveCanceled", ...this._offerOf(request) };
     }
     const { fileHandle, fileName } = answer;
@@ -159,7 +141,7 @@ export default class WriteDocumentFile {
   /** @purity non-pure */
   async _writeTo<Content extends FileContent>(target: FileToWrite<Content>): Promise<WriteOutcome<Content>> {
     const answer = await this._fileAccess.writeFile(target.fileHandle, target.content.data);
-    if ("failure" in answer) return this._failedWith(answer.failure);
-    return { event: "fileWritten", message: this._messages.saved(target.fileName), written: { ...target, lastModified: answer.lastModified } };
+    if ("failure" in answer) return { event: "writeFailed", reason: answer.failure };
+    return { event: "fileWritten", written: { ...target, lastModified: answer.lastModified } };
   }
 }

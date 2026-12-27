@@ -15,7 +15,7 @@ import SwitchCodeEditMode from "./classes/SwitchCodeEditMode.ts";
 import TellColoringDisabled from "./classes/TellColoringDisabled.ts";
 import WriteDocumentFile from "./classes/WriteDocumentFile.ts";
 import { createFile } from "./classes/LocalFileAccess.ts";
-import { alertUnencodable, textOfNotice } from "./codeEditNotices.ts";
+import { alertUnencodable, textOfEnd, textOfNotice } from "./codeEditNotices.ts";
 import { listedLines } from "./unencodableText.ts";
 import type CodeEditor from "./classes/CodeEditor.ts";
 import type CodeFileDialog from "./classes/CodeFileDialog.ts";
@@ -52,7 +52,7 @@ interface CodeEditing {
 export function createCodeEdit(fileAccess: LocalFileAccess, dialog: CodeFileDialog, host: CodeEditHost, oneSave: RunOneSave, editing: CodeEditing = {}): CodeEditSide {
   const { createEditor, highlight = () => null, isColoringOff = () => false, isColoringGivenUp = () => false, now = () => performance.now() } = editing; // Why: A pause (INV-88) is an elapsed time, so a monotonic clock measures it (R3 Time).
   const currentCodeDocument = new CurrentCodeDocument(() => new CodeEditHistory({ limit: CONFIG.edit.undoMaxSteps, pauseMs: CONFIG.codeEdit.undoPauseMs, now }));
-  const notices: CodeNoticePort = { tell: (notice) => host.toast(textOfNotice(notice)), tellWriteEnded: (message) => host.toast(message) };
+  const notices: CodeNoticePort = { tell: (notice) => host.toast(textOfNotice(notice)), tellWriteEnded: (end) => host.toast(textOfEnd(end)) };
   const tellColoringDisabled = new TellColoringDisabled(currentCodeDocument, notices, { isColoringGivenUp });
   /** @purity semi-pure-mutable */
   const language = () => languageOrPlaintext(currentCodeDocument.fileName());
@@ -82,7 +82,7 @@ export function createCodeEdit(fileAccess: LocalFileAccess, dialog: CodeFileDial
     editCodeText,
     oneSave,
     fileAccess,
-    writeDocumentFile: editing.writeDocumentFile ?? new WriteDocumentFile(fileAccess, CONFIG.messages.edit, new ConfirmOverwrite(new CheckFileChange(fileAccess))), // Spec: INV-111 (9).
+    writeDocumentFile: editing.writeDocumentFile ?? new WriteDocumentFile(fileAccess, new ConfirmOverwrite(new CheckFileChange(fileAccess))), // Spec: INV-111 (9).
     questions: {
       askSaveEncoding: (encoding) => dialog.askSaveEncoding(encoding),
       askSaveUtf8: (encoding, lines) => dialog.askSaveUtf8(encoding, listedLines(lines)),

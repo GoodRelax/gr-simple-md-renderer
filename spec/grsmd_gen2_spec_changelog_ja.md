@@ -606,3 +606,5 @@
 **改訂:** 2026-12-27 — **保存のダイアログに出すファイルの種類の形を、`LocalFileAccess.ts` の `pickerTypesOf(name, kind)` の 1 か所にした (3.2・5.16.7・5.19 の改め、台帳の RVF-236)。** 保存を進める部品は、文書の種類 (`"markdown"` か `"code"`) だけを渡す。ポート `PickerTypesPort` と、保存のポートの型 `SavePickerType` を消した。ダイアログに出す種類は変わらない。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-27 — **ファイルの口 `FileAccessPort` の答えを、失敗も含めて値にした (3.2・5.14.7・5.16.7・5.16.13 の改め、台帳の RVF-236)。** ブラウザの例外の名を読むのは `LocalFileAccess.ts` だけになり、保存を進める部品は、理由 (`FileFailure`: `activationLost`・`fileGone`・`denied`・`failed`、保存のダイアログだけ `canceled`) を受け取る。`getFile` を `openFile` (大きさ・時刻・中身を読む関数) に替え、`CheckFileChange.isStillAsSeen` を `compareWithSeen` (3 つの答え) に替え、`WriteDocumentFile.ignoreAccess` を消した。内側の層が使ってよい名から `FileSystemFileHandle` を外した。期限つきの例外は 87 行から 83 行に減った。画面の動き・トーストの字・保存の順は変わらない。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-27 — **保存の終わりを、文でなく種類と理由で返すようにし、文は `codeEditNotices.ts` の `textOfEnd` が選ぶようにした (1.4・3.2・5.16.7 の改め、台帳の RVF-236)。** `WriteDocumentFile` と `SaveMarkdownDocument` は `CONFIG.messages.edit` を受け取らない。`SaveResult.message` を `told` (`ToldEnd`) に、`CodeNoticePort.tellWriteEnded` の引数を同じ `ToldEnd` に替え、型 `EditMessages` を消した。トーストの字は 1 字も変わらない。依存の追加はない (付録A 不変)。

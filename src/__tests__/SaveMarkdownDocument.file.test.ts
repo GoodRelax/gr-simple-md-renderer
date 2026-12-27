@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import DocumentSession from "../js/classes/DocumentSession.ts";
 import DocumentLocation from "../js/classes/DocumentLocation.ts";
 import { CONFIG } from "../js/config.ts";
+import { textOfEnd } from "../js/codeEditNotices.ts";
 import { fakeFileAccess, fakeFileHandle, loadedMarkdown, deferred, domError } from "./helpers/fakeFs.ts";
 import { createSavingDocuments } from "./helpers/uiMocks.ts";
 import type { SaveStart } from "../js/classes/RunOneSave.ts";
@@ -19,7 +20,7 @@ afterEach(() => {
 /** Summary: The type shall be a document to save, and the answer of its permission request or its save dialog. */
 type SaveRequest = { session: DocumentSession; location: DocumentLocation; bodyText: string; permissionOrPicker: Promise<unknown>; confirmer: OverwriteConfirmPort };
 /** Summary: The type shall be what is told of the save, and the document after it. */
-type SaveOutcome = Partial<SaveResult> & { status: "saved" | "downloadStarted" | "canceled" | "failed"; documentId: number; session: DocumentSession; location: DocumentLocation };
+type SaveOutcome = Partial<SaveResult> & { message: string | null; status: "saved" | "downloadStarted" | "canceled" | "failed"; documentId: number; session: DocumentSession; location: DocumentLocation };
 
 /**
  * Summary: The function shall return a save of either press for a document that a test makes up, which puts the document in, saves it and gives the document after the save.
@@ -61,7 +62,8 @@ function setup(opts: FakeFileAccessOptions = {}) {
       await saveMarkdownDocument.save(event, steps);
       const outcome = await ended.mock.results[ended.mock.results.length - 1].value;
       const status = ({ fileWritten: "saved", downloadStarted: "downloadStarted", writeFailed: "failed", saveCanceled: "canceled" } as const)[outcome.event as "fileWritten"];
-      return { ...(told as SaveResult | null), status, documentId: session.documentId, session: documents.session as DocumentSession, location: documents.location as DocumentLocation };
+      const end = (told as SaveResult | null)?.told ?? null;
+      return { ...(told as SaveResult | null), message: end && textOfEnd(end), status, documentId: session.documentId, session: documents.session as DocumentSession, location: documents.location as DocumentLocation };
     },
   });
   return { access, save: run("saveRequested"), saveAs: run("saveAsRequested") };

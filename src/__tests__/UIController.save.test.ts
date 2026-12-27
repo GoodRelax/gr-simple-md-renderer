@@ -254,7 +254,7 @@ describe("AT-UI-27 / 28 / 06 / 39 save results", () => {
     const { session, location } = { session: app.ui.documents.session, location: app.ui.documents.location };
     const source = { ...sourceOf(app.documents, "# X\n"), session: DocumentSession.fromPastedText("# X\n", 999) };
     const result = app.saveMarkdownDocument.finishSave(source, outcomeOf("fileWritten"));
-    expect(result).toEqual({ isApplied: false, message: "m" }); // Why: The toast is still shown (11-e).
+    expect(result).toEqual({ isApplied: false, told: { event: "fileWritten", fileName: "x.md" } }); // Why: The toast is still shown (11-e).
     expect(app.ui.documents.session).toBe(session);
     expect(app.ui.documents.location).toBe(location);
     permission.resolve("granted");

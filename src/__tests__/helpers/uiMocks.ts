@@ -27,7 +27,7 @@ import type { UIElements } from "../../js/classes/UIController.ts";
 export type TestUiElements = UIElements & { _bar: HTMLElement };
 
 // Why: This file does not import UIController, so a test may use vi.resetModules and vi.doMock before it imports it.
-// Why: The document and its save read no config (createSavingDocuments gives them the messages and the default name), so a mocked config does not reach them.
+// Why: The document and its save read no config (createSavingDocuments gives them the default name), so a mocked config does not reach them.
 
 /**
  * Summary: The function shall compose the Markdown document and its save as main.ts does.
@@ -35,10 +35,9 @@ export type TestUiElements = UIElements & { _bar: HTMLElement };
  * @param oneSave - given when the code document shares it
  */
 export function createSavingDocuments(fileAccess: Partial<LocalFileAccess>, oneSave: RunOneSave = new RunOneSave()) {
-  const messages = CONFIG.messages.edit;
   const documents = new HoldMarkdownDocument(fileAccess as LocalFileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
-  const writeDocumentFile = new WriteDocumentFile(fileAccess as LocalFileAccess, messages, new ConfirmOverwrite(new CheckFileChange(fileAccess as LocalFileAccess)));
-  return { documents, saveMarkdownDocument: new SaveMarkdownDocument(documents, { writeDocumentFile, oneSave, messages }), writeDocumentFile, oneSave };
+  const writeDocumentFile = new WriteDocumentFile(fileAccess as LocalFileAccess, new ConfirmOverwrite(new CheckFileChange(fileAccess as LocalFileAccess)));
+  return { documents, saveMarkdownDocument: new SaveMarkdownDocument(documents, { writeDocumentFile, oneSave }), writeDocumentFile, oneSave };
 }
 
 /** Summary: The function shall return what a save of the document that is open now takes of it. */
@@ -48,12 +47,13 @@ export function sourceOf(documents: HoldMarkdownDocument, bodyText: string): Mar
   return { session, saveTarget: documents.location, fileName: documents.fileName(), bodyText, access: null };
 }
 
-/** Summary: The function shall return a made-up end of a write, with the toast "m". */
+/** Summary: The function shall return a made-up end of a write. */
 export function outcomeOf(event: SaveEnd, written: Partial<WrittenFile<{ data: string }>> = {}): WriteOutcome<{ data: string }> {
   if (event === "saveCanceled") return { event };
-  if (event !== "fileWritten") return { event, message: "m" };
+  if (event === "writeFailed") return { event, reason: "failed" };
+  if (event === "downloadStarted") return { event, fileName: "x.md" };
   const file = { name: "x.md" } as FileSystemFileHandle;
-  return { event, message: "m", written: { fileHandle: file, fileName: "x.md", isRecognized: false, content: { data: "# X\n" }, lastModified: 2000, ...written } };
+  return { event, written: { fileHandle: file, fileName: "x.md", isRecognized: false, content: { data: "# X\n" }, lastModified: 2000, ...written } };
 }
 
 /** Why: A test that looks at the save and not at the window answers the question at window.confirm, which it spies on. */

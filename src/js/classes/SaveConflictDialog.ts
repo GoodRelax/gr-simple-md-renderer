@@ -1,6 +1,8 @@
 import ModalController from "./ModalController.ts";
 import { formatDateTime } from "../textTransforms.ts";
-import type { EditMessages } from "../savingPorts.ts";
+import type { CONFIG } from "../config.ts";
+
+type ConflictMessages = typeof CONFIG.messages.edit.saveConflict;
 
 /**
  * Summary: The modal shall ask whether to overwrite a file that another app or tab changed, or that GRSMD can't read now.
@@ -8,7 +10,7 @@ import type { EditMessages } from "../savingPorts.ts";
  * Spec: INV-111 (1) (4).
  */
 export default class SaveConflictDialog {
-  declare _messages: EditMessages["saveConflict"];
+  declare _messages: ConflictMessages;
   declare _el: {
     modal: HTMLElement;
     title: HTMLElement;
@@ -25,7 +27,7 @@ export default class SaveConflictDialog {
    * @param modal - #saveConflictModal
    * @param messages - CONFIG.messages.edit.saveConflict
    */
-  constructor(modal: HTMLElement, messages: EditMessages["saveConflict"]) {
+  constructor(modal: HTMLElement, messages: ConflictMessages) {
     this._messages = messages;
     const find: (id: string) => HTMLElement = (id) => modal.querySelector(`#${id}`) as HTMLElement;
     this._el = {
