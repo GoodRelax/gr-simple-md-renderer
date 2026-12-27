@@ -643,7 +643,7 @@ export default class DocumentOpening {
       const show = () => {
         this.change.runSteps(name, [
           () => this.parts.documents.noteFile(), // Spec: INV-79.
-          () => this.parts.drawing.images.endConsent(), // Spec: INV-43.
+          () => this.parts.drawing.images.endConsent(place.fullPath), // Spec: INV-43, INV-143 (1).
         ]);
         return this._showOpenedBody(next.body.body, shownTheme);
       };

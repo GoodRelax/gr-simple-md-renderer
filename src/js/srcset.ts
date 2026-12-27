@@ -25,6 +25,17 @@ function descriptorsEnd(srcset: string, start: number): number {
 }
 
 /**
+ * Spec: INV-143 (2).
+ * Summary: The function shall write a srcset again with the address of each candidate changed and its descriptors as they are, or return it as written when no address changes.
+ * @purity pure
+ */
+export function srcsetWithAddresses(srcset: string, addressOf: (url: string) => string): string {
+  const candidates = srcsetCandidates(srcset).map(({ url, descriptors }) => ({ url, address: addressOf(url), descriptors }));
+  if (candidates.every(({ url, address }) => address === url)) return srcset;
+  return candidates.map(({ address, descriptors }) => `${address} ${descriptors}`.trim()).join(", ");
+}
+
+/**
  * Spec: INV-19, INV-110 (4).
  * @purity pure
  * @returns descriptors is "" when the candidate has none

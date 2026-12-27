@@ -325,6 +325,109 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
   });
 
+  // Spec: INV-143, INV-19.
+  describe("AT-EIG-13 the images next to a document that the launcher opened (INV-143)", () => {
+    const PLAN = "C:\\work\\doc\\plan.md";
+    const WEB = "![web](https://web.example/w.png)";
+    const confirmWith = (answer: boolean) => vi.spyOn(window, "confirm").mockReturnValue(answer);
+    const open = async (markdown: string, fullPath: string | null = PLAN) => {
+      imagesOf(renderer).endConsent(fullPath);
+      await renderer.render(markdown);
+    };
+    const sources = () => [...liveImages()].map((image) => image.getAttribute("src"));
+    const texts = () => [...placeholders()].map((placeholder) => placeholder.textContent);
+    const { externalImage, otherFolderImage } = CONFIG.messages;
+
+    it("(a) should show the images in the folder and below it without a question", async () => {
+      const ask = confirmWith(false);
+      await open("![a](a.png)\n\n![b](images/b.png)\n\n<img src='x\\..\\c.png' srcset='d.png 1x, images/e.png 2x'>");
+      expect(sources()).toEqual(["file:///C:/work/doc/a.png", "file:///C:/work/doc/images/b.png", "file:///C:/work/doc/c.png"]);
+      expect(liveImages()[2].getAttribute("srcset")).toBe("file:///C:/work/doc/d.png 1x, file:///C:/work/doc/images/e.png 2x");
+      expect([placeholders().length, ask.mock.calls.length]).toEqual([0, 0]);
+    });
+
+    it("(b) should hold the images of the web, of another PC and of another drive as before", async () => {
+      await open(`${WEB}\n\n![pc](//name/a.png)\n\n![drive](/D:/a.png)\n\n<img src='a.png' srcset='https://web.example/2.png 2x'>`);
+      expect(liveImages()).toHaveLength(0);
+      expect(preview.innerHTML).not.toContain("src=");
+      expect(texts()).toEqual([externalImage.placeholder("web", "web.example"), externalImage.placeholder("pc", "name"), externalImage.placeholder("drive", new URL(document.baseURI).host), externalImage.placeholder("", "web.example")]);
+    });
+
+    it("(c) should ask for the images of other folders with their own question, and load nothing of the web by it", async () => {
+      const ask = confirmWith(true);
+      await open(`![up](../up.png)\n\n![dots](%2e%2e/images/dots.png)\n\n${WEB}`);
+      expect(texts()).toEqual([otherFolderImage.placeholder("up", "C:\\work"), otherFolderImage.placeholder("dots", "C:\\work\\images"), externalImage.placeholder("web", "web.example")]);
+      (placeholders()[0] as HTMLElement).click();
+      expect(ask.mock.calls).toEqual([[otherFolderImage.consent]]);
+      expect(sources()).toEqual(["file:///C:/work/up.png", "file:///C:/work/images/dots.png"]);
+      expect(texts()).toEqual([externalImage.placeholder("web", "web.example")]);
+    });
+
+    it("(d) should load no image of another folder by the consent for the web, and ask both for an image that needs both", async () => {
+      const ask = confirmWith(true);
+      await open(`${WEB}\n\n![up](../up.png)\n\n<img src='../both.png' srcset='https://web.example/2.png 2x'>`);
+      (placeholders()[0] as HTMLElement).click();
+      expect(sources()).toEqual(["https://web.example/w.png"]);
+      (placeholders()[1] as HTMLElement).click();
+      expect(ask.mock.calls).toEqual([[externalImage.consent], [otherFolderImage.consent]]);
+      expect(sources()).toEqual(["https://web.example/w.png", "file:///C:/work/up.png", "file:///C:/work/both.png"]);
+    });
+
+    it("(e) should keep the placeholders when the user refuses", async () => {
+      confirmWith(false);
+      await open("![up](../up.png)");
+      (placeholders()[0] as HTMLElement).click();
+      expect([liveImages().length, placeholders().length]).toEqual([0, 1]);
+    });
+
+    it("(f) should use neither the folder nor the consent for the next document", async () => {
+      confirmWith(true);
+      await open("![up](../up.png)");
+      (placeholders()[0] as HTMLElement).click();
+      for (const next of [null, "D:\\other\\b.md"]) {
+        await open("![a](a.png)\n\n![up](../up.png)", next);
+        expect(preview.innerHTML).not.toContain("C:/work");
+      }
+      expect(sources()).toEqual(["file:///D:/other/a.png"]);
+      expect(texts()).toEqual([otherFolderImage.placeholder("up", "D:\\")]);
+    });
+
+    it("(g) should keep the folder of the document on screen until the next one is there", async () => {
+      await open("![a](a.png)");
+      imagesOf(renderer).endConsent();
+      expect(renderer.placeholders.addressOf("b.png")).toBe("file:///C:/work/doc/b.png");
+      await renderer.render("![a](a.png)");
+      expect(renderer.placeholders.addressOf("b.png")).toBeNull();
+    });
+
+    it("(h) should load again only what the document may load, in a block that is drawn again after one of the consents", async () => {
+      confirmWith(true);
+      await open(`${WEB}\n\n![up](../up.png)`);
+      (placeholders()[0] as HTMLElement).click();
+      const block = document.createElement("div");
+      block.innerHTML = "<img data-external-src='a.png'><img data-external-src='../up.png' alt='up'><img data-external-src='../up.png' data-external-srcset='https://web.example/2.png 2x' alt='both'>";
+      renderer.placeholders.applyImageConsentIn(block);
+      expect([...block.children].map((each) => each.getAttribute("src") ?? each.textContent)).toEqual(["file:///C:/work/doc/a.png", otherFolderImage.placeholder("up", "C:\\work"), otherFolderImage.placeholder("both", "C:\\work")]);
+    });
+
+    it("(i) should put an image on the page without an address, before it asks or restores one", async () => {
+      const written: string[] = [];
+      const insert = renderer.placeholders.applyImageConsentIn.bind(renderer.placeholders);
+      vi.spyOn(renderer.placeholders, "applyImageConsentIn").mockImplementation((root) => {
+        written.push(...[...preview.querySelectorAll("img")].map((image) => `${image.getAttribute("src")} ${image.getAttribute("srcset")}`));
+        insert(root);
+      });
+      await open("![a](a.png)\n\n![up](../up.png)\n\n<img src='a.png' srcset='d.png 1x'>");
+      expect(written).toEqual(["null null", "null null", "null null"]);
+      expect(sources()).toEqual(["file:///C:/work/doc/a.png", "file:///C:/work/doc/a.png"]);
+    });
+
+    it("(j) should still take away what else can fetch, and an address that the document wrote for the placeholders", async () => {
+      await open("<video src='a.mp4' poster='a.png'></video><svg><image href='a.png'/></svg><img data-external-src='a.png' style='background:url(a.png)'>");
+      expect(preview.innerHTML).not.toMatch(/a\.(png|mp4)/);
+    });
+  });
+
   describe("AT-EIG-07 a consent belongs to the document on screen when it is given (INV-43 (5))", () => {
     const [A, B] = ["a", "b"].map((name) => `![${name}](https://${name}.example/${name}.png)`);
     const consent = () => {

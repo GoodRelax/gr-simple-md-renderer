@@ -1,59 +1,100 @@
 import MarkdownTextOps from "./MarkdownTextOps.ts";
-import type { ImageConsentPort, ImagePlaceholderPort } from "../consentPorts.ts";
+import { folderUrlOf, picturePlaceOf } from "../documentFolder.ts";
+import type { AskedPlace, ImageConsentPort, ImagePlaceholderPort } from "../consentPorts.ts";
+import type { PicturePlace } from "../documentFolder.ts";
+import type { DrawnBlock } from "../renderingPorts.ts";
+
+/** Summary: The type shall hold what belongs to one document: the folder it came from (null: not known), and the places whose images the user allowed for it. */
+type DocumentImages = { folderUrl: string | null; allowed: Set<AskedPlace> };
 
 /**
- * Spec: CON-12, INV-04, INV-19, INV-43.
- * Summary: The class shall load the images from other sites only when the user allows them, for one document, and keep the consent in memory only.
+ * Spec: CON-12, INV-04, INV-19, INV-43, INV-143.
+ * Summary: The class shall load the images in the folder of the document at once, and those from other sites and from other folders only when the user allows them, for one document, and keep the consents in memory only.
  */
 export default class AskToLoadImages {
   declare _question: ImageConsentPort;
-  declare _currentDocument: number;
-  declare _shownDocument: number;
-  declare _allowedDocument: number | null;
+  declare _currentDocument: DocumentImages;
+  declare _shownDocument: DocumentImages;
 
   /** @purity non-pure */
   constructor(question: ImageConsentPort) {
     this._question = question;
-    this._currentDocument = 0; // Summary: The field shall hold a number that goes up with each document that needs a consent of its own (INV-43).
-    this._shownDocument = 0; // Summary: The field shall hold the number of the document whose blocks are on screen.
-    this._allowedDocument = null; // Summary: The field shall hold the number of the document that the consent is for, or null for none.
+    this._currentDocument = { folderUrl: null, allowed: new Set() }; // Summary: The field shall hold a new object for each document that needs a consent of its own (INV-43).
+    this._shownDocument = this._currentDocument; // Summary: The field shall hold the object of the document whose blocks are on screen.
   }
 
   // Section: semi-pure-mutable
 
   /**
-   * Spec: INV-19 (4), INV-43 (5).
-   * Summary: The method shall return true while the images of the document on screen may load.
+   * Spec: INV-19 (4), INV-43 (5), INV-143 (2)(3).
+   * Summary: The method shall return true while the document on screen may load all of these addresses without a question.
+   * @param addresses - as written in the document, without the ones that load nothing from outside of it
    * @purity semi-pure-mutable
    */
-  isAllowed(): boolean {
-    return this._allowedDocument === this._shownDocument;
+  isAllowed(addresses: string[]): boolean {
+    return this._placesToAsk(addresses).length === 0;
+  }
+
+  /**
+   * Spec: INV-143 (2).
+   * Summary: The method shall tell where an image of the document on screen stands, and the address to load it from.
+   * @param address - as written in the document
+   * @purity semi-pure-mutable
+   */
+  pictureOf(address: string): PicturePlace {
+    return picturePlaceOf(address, this._shownDocument.folderUrl);
+  }
+
+  // Section: semi-pure-mutable: internals
+
+  /**
+   * Spec: INV-143 (2)(3).
+   * Summary: The method shall return the places that the user must still allow before these addresses load.
+   * @purity semi-pure-mutable
+   */
+  _placesToAsk(addresses: string[]): AskedPlace[] {
+    const asked = new Set<AskedPlace>();
+    for (const address of addresses) {
+      const { place } = this.pictureOf(address);
+      if (place !== "inside" && !this._shownDocument.allowed.has(place)) asked.add(place);
+    }
+    return [...asked];
   }
 
   // Section: non-pure
 
   /**
-   * Spec: INV-19 (3)(5).
-   * Summary: When an image waits, the method shall ask the user, and on OK keep the consent for the document on screen and show the images.
-   * Why: The consent is there before the images come back, because a diagram that is drawn again asks for it.
+   * Spec: INV-19 (3)(5), INV-143 (3).
+   * Summary: When an image waits, the method shall ask the user for each place that the pressed placeholder waits for, and on OK keep the consent for the document on screen and show each image that waits for nothing more.
+   * Why: A consent for other folders must load nothing from the web, and the other way round. The consent is there before the images come back, because a diagram that is drawn again asks for it.
+   * @param pressed - asks for other sites when it holds no image
    * @purity non-pure
    */
-  ask(images: ImagePlaceholderPort) {
+  ask(images: ImagePlaceholderPort, pressed: DrawnBlock) {
     const placeholders = images.placeholders();
     if (placeholders.length === 0) return;
-    if (!this._question.confirmImageLoading()) return;
-    this._allowedDocument = this._shownDocument;
-    images.showImages(placeholders);
+    const held = images.addressesOf(pressed);
+    for (const place of held === null ? (["elsewhere"] as const) : this._placesToAsk(held)) {
+      if (!this._question.confirmImageLoading(place)) break;
+      this._shownDocument.allowed.add(place);
+    }
+    /** @purity semi-pure-mutable */
+    const isReady = (placeholder: DrawnBlock) => {
+      const addresses = images.addressesOf(placeholder);
+      return addresses !== null && this.isAllowed(addresses);
+    };
+    images.showImages(placeholders.filter(isReady));
   }
 
   /**
-   * Spec: INV-43 (2)(5).
-   * Summary: The method shall end the consent, and let no consent for the document still on screen count for the next one.
+   * Spec: INV-43 (2)(5), INV-143 (1).
+   * Summary: The method shall end the consents, and let neither a consent nor the folder of the document still on screen count for the next one.
+   * @param fullPath - of the next document, from the launcher only (INV-105), or null when it is not known
    * @purity non-pure
    */
-  endConsent() {
-    this._currentDocument++;
-    this._allowedDocument = null;
+  endConsent(fullPath: string | null = null) {
+    this._shownDocument.allowed.clear();
+    this._currentDocument = { folderUrl: folderUrlOf(fullPath), allowed: new Set() };
   }
 
   /**

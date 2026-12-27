@@ -93,6 +93,7 @@
     {"prefix": "AT-EIG", "standsFor": "External Image Gate", "meaning": {"en": "DomImagePlaceholder and AskToLoadImages", "ja": "DomImagePlaceholder と AskToLoadImages"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-IRM", "standsFor": "Image Reload Mark", "meaning": {"en": "imageReloadMark.ts and urlEnds.ts", "ja": "imageReloadMark.ts と urlEnds.ts"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-SRCSET", "standsFor": "srcset", "meaning": {"en": "srcsetCandidates of srcset.ts", "ja": "srcset.ts の srcsetCandidates"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-DFOLDER", "standsFor": "document folder", "meaning": {"en": "documentFolder.ts: where a picture of a document stands", "ja": "documentFolder.ts の、画像の場所の判じ方"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-MMD", "standsFor": "Mermaid", "meaning": {"en": "MermaidRenderer", "ja": "MermaidRenderer"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-MMF", "standsFor": "Mermaid Figure", "meaning": {"en": "MermaidDrawer", "ja": "MermaidDrawer"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-ELN", "standsFor": "Error Name", "meaning": {"en": "The console lines name an error and leave its message out (errorNameForLog)", "ja": "コンソールの行は例外の名前だけを出す (errorNameForLog)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

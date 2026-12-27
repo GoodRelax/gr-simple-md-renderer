@@ -173,6 +173,26 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     expect(drawing.held).toBeUndefined();
   });
 
+  it("AT-MMF-64 (INV-143) should show an image of the document's folder at once, and wait for the consents of the others", async () => {
+    const page = document.createElement("div");
+    const { placeholders: launched, images } = imagePartsOf(page);
+    images.endConsent("C:\\work\\doc\\plan.md");
+    images.noteDocumentShown();
+    const drawer = (urls: string[]) => new MermaidDrawer(returning(`<svg>${urls.map((url) => `<image href="${url}"></image>`).join("")}</svg>`), new DompurifyDiagramSanitizer(), launched);
+    const addresses = ({ content }: Drawing) => [...(content?.querySelectorAll("image") ?? [])].map((image) => image.getAttribute("href"));
+    const near = await draw(drawer(["images/a.png"]), "a");
+    expect([addresses(near), near.held]).toEqual([["file:///C:/work/doc/images/a.png"], undefined]);
+
+    const three = drawer(["a.png", "../b.png", "https://a.invalid/x.png"]);
+    const before = await draw(three, "a");
+    expect(addresses(before)).toEqual(["file:///C:/work/doc/a.png", null, null]);
+    page.append((before.held as NonNullable<Drawing["held"]>)(vi.fn()));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    page.querySelector<HTMLElement>(".external-image-placeholder")?.click();
+    expect(confirm.mock.calls).toEqual([[CONFIG.messages.otherFolderImage.consent], [CONFIG.messages.externalImage.consent]]);
+    expect(addresses(await draw(three, "a"))).toEqual(["file:///C:/work/doc/a.png", "file:///C:/work/b.png", "https://a.invalid/x.png"]);
+  });
+
   it("AT-MMF-11 (CON-03) should give mermaid's picture of an error, and no content when there is none", async () => {
     const wrong = await draw(open(real), "flowchart LR\n  A[x (((");
     expect(wrong.content?.querySelector("svg")?.textContent).toContain("line 2");

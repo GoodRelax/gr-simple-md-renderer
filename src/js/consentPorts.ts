@@ -2,7 +2,14 @@
 // Summary: The module shall hold the ports of the consent use cases, types only, which the outer layers implement and main.ts wires.
 // Why: Each answer comes at once, not as a promise, so what the user allowed starts inside the press that allowed it.
 
+import type { PicturePlace } from "./documentFolder.ts";
 import type { DrawnBlock } from "./renderingPorts.ts";
+
+/**
+ * Spec: INV-143 (3).
+ * Summary: The type shall name the two consents for images: for other sites, and for other folders.
+ */
+export type AskedPlace = Exclude<PicturePlace["place"], "inside">;
 
 /** Summary: The type shall hold a PlantUML diagram that the page shows as code: its place, and its source. */
 export type DiagramSource = { place: DrawnBlock; code: string };
@@ -18,8 +25,8 @@ export type DiagramFormat = "svg" | "png";
  * Summary: ConsentDialog shall implement the port.
  */
 export interface ImageConsentPort {
-  /** Summary: The method shall return true when the user allows the images from other sites. */
-  confirmImageLoading(): boolean;
+  /** Summary: The method shall return true when the user allows the images from this place. */
+  confirmImageLoading(place: AskedPlace): boolean;
 }
 
 /**
@@ -29,6 +36,8 @@ export interface ImageConsentPort {
 export interface ImagePlaceholderPort {
   /** Summary: The method shall return the placeholders of the images that wait on the page. */
   placeholders(): DrawnBlock[];
+  /** Summary: The method shall return the addresses outside the document that a placeholder waits with, or null for a placeholder that holds no image. */
+  addressesOf(placeholder: DrawnBlock): string[] | null;
   /** Summary: The method shall put the images back in the place of these placeholders. */
   showImages(placeholders: DrawnBlock[]): void;
 }

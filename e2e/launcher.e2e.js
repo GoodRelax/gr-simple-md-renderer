@@ -1,13 +1,13 @@
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CONFIG } from "../src/js/config.ts";
 import { fileLog, forgetFileLog, installFakeFiles, pickFile, writeOutside } from "./fakeFiles.js";
 import { test, expect } from "./fixtures.js";
 
-// Spec: SC-L01, SC-L07, SC-L10, INV-104, INV-105, INV-125.
+// Spec: SC-L01, SC-L07, SC-L10, INV-104, INV-105, INV-125, INV-143.
 // Why: The launcher copies the build in output/e2e, which npm run test:e2e makes.
 // Why: The launcher targets Edge and Chrome on Windows, so these tests run in Chromium only.
 
@@ -15,6 +15,8 @@ const BUILD = join(process.cwd(), "output", "e2e", "index.html");
 const SCRIPT = join(process.cwd(), "launcher", "Open-Grsmd.ps1");
 // Why: A look for the file, because each worker and each run of any e2e file loads this one, and a start of PowerShell only to ask costs as much as the launcher.
 const POWERSHELL = join(process.env.SystemRoot ?? "", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+const PICTURES = "# Pictures\n\n![near](near.png)\n\n![below](images\\below.png)\n\n![other](%2e%2e/other/other.png)\n\n![web](https://web.invalid/web.png)\n\n![pc](//name.invalid/share/pc.png)\n";
 const NOTE = "# Launched heading\n\nInline $x^2$ math.\n\n```mermaid\ngraph LR\n  A --> B\n```\n";
 
 test.skip(({ browserName }) => browserName !== "chromium" || process.platform !== "win32" || !existsSync(POWERSHELL), "the launcher runs on Windows; the copy is checked in Chromium");
@@ -23,10 +25,11 @@ test.describe.configure({ mode: "default" });
 
 let dir;
 let launcher;
+const PICTURE_FILES = ["doc/near.png", "doc/images/below.png", "other/other.png"];
 /** @type {Record<string, string>} */
 const copies = {}; // Summary: The object shall hold the path of the launcher's copy for each launched file.
 test.beforeAll(async () => {
-  // Why: The antivirus scans a new 5 MB page at its first read by another program: 2 to 3 s on the quiet reference PC, up to 12 s on the busy one (Defender, 2026-12-24). GRSMD.html and the three copies take four scans, so 48 s at worst; the limit is over twice that.
+  // Why: The antivirus scans a new 5 MB page at its first read by another program: 2 to 3 s on the quiet reference PC, up to 12 s on the busy one (Defender, 2026-12-24). GRSMD.html and the four copies take five scans, so 60 s at worst; the limit is twice that.
   test.setTimeout(120_000);
   dir = mkdtempSync(join(tmpdir(), "grsmd-launcher-e2e-"));
   copyFileSync(SCRIPT, join(dir, "Open-Grsmd.ps1"));
@@ -34,6 +37,12 @@ test.beforeAll(async () => {
   copies["note.md"] = await launch("note.md", NOTE);
   copies["app.js"] = await launch("app.js", "function hello() {\n  return 'world';\n}\n");
   copies["image.png"] = await launch("image.png", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52]));
+});
+test.beforeAll(async () => {
+  test.setTimeout(120_000);
+  for (const folder of ["doc", "doc/images", "other"]) mkdirSync(join(dir, folder));
+  for (const picture of PICTURE_FILES) writeFileSync(join(dir, picture), PNG);
+  copies["pictures.md"] = await launch("doc/pictures.md", PICTURES);
 });
 test.afterAll(() => {
   launcher?.kill();
@@ -56,7 +65,7 @@ async function openCopy(page, path) {
  */
 async function launch(fileName, content) {
   writeFileSync(join(dir, fileName), content);
-  const temp = join(dir, `tmp-${fileName}`);
+  const temp = join(dir, `tmp-${basename(fileName)}`);
   mkdirSync(temp);
   const child = (launcher = spawn(POWERSHELL, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(dir, "Open-Grsmd.ps1"), join(dir, fileName), "-NoStart", "-KeepSeconds", "60"], {
     env: { ...process.env, TEMP: temp, TMP: temp }, // Why: The copy goes under TEMP (PL-14), so the launcher gets a TEMP of the test and not the real one.
@@ -210,3 +219,36 @@ for (const [id, how, press] of /** @type {[string, string, (page: import("@playw
     await expect(page.locator("#preview h1")).toHaveText("Launched heading");
   });
 }
+
+test("AT-LAUNCH-65 (INV-143) should show the pictures of the document's folder at once, ask for the other folder, hold the web and another PC, and forget the folder with the next document", async ({ page }) => {
+  const asked = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.message());
+    void dialog.accept();
+  });
+  for (const picture of PICTURE_FILES) await page.route(pathToFileURL(join(dir, picture)).href, (route) => route.continue());
+  await openCopy(page, copies["pictures.md"]);
+  /** Summary: The function shall give the alt of each picture that the browser has drawn. */
+  const drawn = () => page.locator("#preview img").evaluateAll((images) => images.filter((image) => image.naturalWidth > 0).map((image) => image.alt));
+  const held = page.locator("#preview .external-image-placeholder");
+  await expect.poll(drawn).toEqual(["near", "below"]);
+  await expect(held).toHaveCount(3);
+  expect(asked).toEqual([]);
+
+  const { externalImage, otherFolderImage } = CONFIG.messages;
+  await expect(held.first()).toHaveText(otherFolderImage.placeholder("other", join(dir, "other")));
+  await held.first().click();
+  await expect.poll(drawn).toEqual(["near", "below", "other"]);
+  expect(asked).toEqual([otherFolderImage.consent]);
+  await expect(held).toHaveText([externalImage.placeholder("web", "web.invalid"), externalImage.placeholder("pc", "name.invalid")]);
+
+  await page.evaluate(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["# Next\n\n![near](near.png)\n\n![other](../other/other.png)\n"], "next.md"));
+    document.body.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator("#preview h1")).toHaveText("Next");
+  await expect(page.locator("#preview img")).toHaveCount(0);
+  await expect(held).toHaveCount(2);
+  expect(asked).toEqual([otherFolderImage.consent]);
+});

@@ -848,6 +848,16 @@ describe("AT-UI-41 rebuilding the document (5.14.11, first 7 rows)", () => {
     expect(app.drawing.body.canUndo()).toBe(false);
   });
 
+  // Spec: INV-143 (1).
+  it("should hand the folder of a launched document to its images, and none of it to the document dropped next", async () => {
+    app = await setupApp();
+    const reset = vi.spyOn(app.drawing.images, "endConsent");
+    await app.ui.opening.openDroppedFile(new File(["# A\n"], "a.md"), null, "C:\\doc\\a.md");
+    await app.ui.opening.openDroppedFile(new File(["# B\n"], "b.md"), null);
+    await settle();
+    expect(reset.mock.calls).toEqual([["C:\\doc\\a.md"], [null]]);
+  });
+
   it.each([
     ["an initial paste / #editor render", async () => app.ui.opening.openPastedDocument("# P\n", "light")],
     ["an empty document", async () => app.ui.opening.openEmptyDocument()],

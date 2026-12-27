@@ -86,6 +86,11 @@ export const UI_TEXTS = {
       placeholder: (alt: string, hosts: string) => (alt ? `Image from another site: ${alt} (${hosts}) - click to show` : `Image from another site (${hosts}) - click to show`), // TXT-81, INV-19
       placeholderTitle: "Click to show images from other sites (asks you first)", // TXT-82, INV-19
     },
+    otherFolderImage: {
+      consent: "Is it OK to show images from other folders?", // TXT-258, CON-12, INV-143
+      placeholder: (alt: string, folders: string) => (alt ? `Image from another folder: ${alt} (${folders}) - click to show` : `Image from another folder (${folders}) - click to show`), // TXT-259, INV-143
+      placeholderTitle: "Click to show images from other folders (asks you first)", // TXT-260, INV-143
+    },
     diagram: {
       tooltip: "Ctrl+wheel: zoom | Double-click: reset | Drag: move", // TXT-83, FS-09
       copySvg: "Copy SVG", // TXT-84, FS-09
