@@ -4,18 +4,18 @@ import MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import MarkdownTextOps from "./MarkdownTextOps.ts";
 import OpenedBlock from "./OpenedBlock.ts";
 import InvisibleCharOverlay from "./InvisibleCharOverlay.ts";
-import EventTimer from "./EventTimer.ts";
 import TableCellEditor from "./TableCellEditor.ts";
 import ClipboardLink from "./ClipboardLink.ts";
 import BlockGapInsert from "./BlockGapInsert.ts";
 import BlockRangeSelection from "./BlockRangeSelection.ts";
 import BlockCaretMap from "./BlockCaretMap.ts";
 import BlockTextareaHeight from "./BlockTextareaHeight.ts";
+import BlockTextareaSpellMarks from "./BlockTextareaSpellMarks.ts";
+import type { BlockEditSpelling } from "./BlockTextareaSpellMarks.ts";
 import { sourceOffsetFor } from "../caretMatching.ts";
 import { matchedTextStyle } from "../editorTextStyle.ts";
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { cell, row, choice, selectCell } from "../stateTable.ts";
-import { isSpellCheckedType, suspectWordsIn } from "../spellWords.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import { keepTextFromBrowser } from "../unkeptText.ts";
 import type { InlineLink } from "./InlineRuns.ts";
@@ -32,7 +32,6 @@ import type ScrollMemento from "./ScrollMemento.ts";
 import type { BlockGapHost } from "./BlockGapInsert.ts";
 import type { BlockRangeHost } from "./BlockRangeSelection.ts";
 import type { LeafTableReader, Lexer, TextEdit } from "./MarkdownTextOps.ts";
-import type { DocumentToken } from "../documentTokens.ts";
 import type { PlaceAnchor, TappedPlace, TextPlace, BlockTarget, CellTarget, TableSourceTarget, TableMarginTarget, GapTarget, InsertTarget, ShowOnlyTarget, BlockRange, TableOperationTarget, FormatTarget, BlockEditTarget } from "../blockEditPorts.ts";
 import { isBeyondDragThreshold, isPointerlessClick, CLICK_CONTROL_SELECTOR, OPEN_EXCLUDED_SELECTOR } from "../pointerInput.ts";
 import { isImeKey } from "../keyInput.ts";
@@ -76,13 +75,6 @@ type Crossing = {
 };
 
 type ActionRun = (crossing: Crossing) => void;
-
-type BlockEditSpelling = {
-  peek: () => { isKnown: (word: string, ignored?: ReadonlySet<string>) => boolean } | null;
-  load: () => Promise<unknown>;
-  lex: (text: string) => DocumentToken[];
-  ignored: ReadonlySet<string>;
-};
 
 type BlockEditHost = {
   turn: EventTurn;
@@ -221,7 +213,7 @@ export default class BlockEditController {
   declare _isCommitDueAtClick: boolean;
   declare _onClick: (e: MouseEvent) => void;
   declare _isComposing: boolean;
-  declare _spellTimer: EventTimer;
+  declare _spellMarks: BlockTextareaSpellMarks;
   declare _lastOpenedBlockId: number | null;
   declare _editEvents: EventDispatcher<string, BlockEditTarget>;
   declare _waitEvents: EventDispatcher<string, RenderWait>;
@@ -275,11 +267,7 @@ export default class BlockEditController {
     this._lexers = null;
     this._press = null;
     this._isComposing = false;
-    // Spec: INV-114 (1).
-    // Summary: The field shall start the check of the spelling after a typing pause.
-    // Why: The check is no transition of a state machine, so it is work of its own in the queue.
-    /** @purity non-pure */
-    this._spellTimer = new EventTimer(this.host.turn, () => this.host.turn.add(() => this.refreshSpelling()));
+    this._spellMarks = new BlockTextareaSpellMarks(host.turn, host.spelling ?? null); // Spec: INV-114.
     this._lastOpenedBlockId = null;
     this._editEvents = new EventDispatcher(host.turn, (event: string, target: BlockEditTarget | null) => this._step(event, target)); // Spec: 11-c.
     this._waitEvents = new EventDispatcher(host.turn, (event: string, wait: RenderWait | null) => this._stepRenderWait(event, wait)); // Spec: 11-k.
@@ -890,7 +878,7 @@ export default class BlockEditController {
   applyTextEdit(edit: TextEdit) {
     if (!this._editor) return;
     // Why: a value assigned without the browser fires no input event, so no wavy-line check would follow (INV-114 (1)).
-    if (!this._replaceText(edit)) this._scheduleSpellCheck(CONFIG.spell.squigglePauseMs);
+    if (!this._replaceText(edit)) this._spellMarks.checkSoon(CONFIG.spell.squigglePauseMs);
     this._editor.height.fit();
   }
 
@@ -1451,6 +1439,12 @@ export default class BlockEditController {
     wrapper.classList.add("md-block-editing");
     const height = new BlockTextareaHeight(textarea, this.scrollMemento, () => this._isComposing);
     this._editor = { block, wrapper, textarea, savedNodes, overlay: null, isStyleMatched: textStyle !== null, height };
+    this._spellMarks.watch({
+      textarea,
+      blockType,
+      readOverlay: () => this._editor?.overlay ?? null,
+      isComposing: () => this._isComposing,
+    });
     this._gaps.hide();
     this._isComposing = false;
     this.editGeneration++;
@@ -1564,7 +1558,7 @@ export default class BlockEditController {
     textarea.removeEventListener("compositionstart", this._onCompositionStart);
     textarea.removeEventListener("compositionend", this._onCompositionEnd);
     return attemptEach([
-      () => this.host.turn.run(() => this._spellTimer.stop()),
+      () => this._spellMarks.stop(),
       () => open.overlay?.detach(),
       () => open.height.stop(),
       () => open.wrapper.replaceChildren(...open.savedNodes),
@@ -1719,7 +1713,7 @@ export default class BlockEditController {
     });
     (this._editor as OpenEditor).overlay = overlay;
     overlay.attach();
-    this._scheduleSpellCheck(0);
+    this._spellMarks.checkSoon(0);
   }
 
   // Section: non-pure: internals: pointer (INV-29, INV-30)
@@ -1859,37 +1853,15 @@ export default class BlockEditController {
     this._press = null;
   }
 
-  // Section: non-pure: internals: editor keys and size
-
   /**
-   * Spec: INV-114 (1), INV-114 (4).
-   * Why: Nothing runs while an IME composes, because its end checks again.
-   * Why: The dictionary runs here the first time, never in the task that opens the editor.
+   * Spec: INV-114.
    * @purity non-pure
    */
   refreshSpelling() {
-    const spelling = this.host.spelling;
-    const editor = this._editor;
-    const overlay = editor?.overlay;
-    const canCheckSpelling = spelling && editor && overlay && !this._isComposing && isSpellCheckedType(editor.block.blockType);
-    if (!canCheckSpelling) return;
-    const dictionary = spelling.peek();
-    if (!dictionary) {
-      /** @purity non-pure */
-      const again = this.host.turn.entry(() => {
-        if (this._editor === editor) this.refreshSpelling();
-      });
-      // Spec: INV-115 (2).
-      // Why: A dictionary that cannot run draws no wavy lines, and there is nothing to tell here.
-      /** @purity pure */
-      const noLines = () => {};
-      spelling.load().then(again, noLines);
-      return;
-    }
-    const text = editor.textarea.value;
-    const ranges = suspectWordsIn(text, spelling.lex, (word) => dictionary.isKnown(word, spelling.ignored), CONFIG.edit.invisibleMarkMaxChars);
-    if (ranges) overlay.setSpellMarks(text, ranges);
+    this._spellMarks.refresh();
   }
+
+  // Section: non-pure: internals: editor keys and size
 
   /**
    * Spec: INV-28, INV-27, INV-71, INV-73 (5), INV-53.
@@ -1970,22 +1942,9 @@ export default class BlockEditController {
     const errors = attemptEach([
       () => (this._editor as OpenEditor).height.fitKeepingView(),
       () => this.host.onEditorInput(),
-      () => this._scheduleSpellCheck(CONFIG.spell.squigglePauseMs),
+      () => this._spellMarks.checkSoon(CONFIG.spell.squigglePauseMs),
     ]);
     throwFirst(errors, "an input in a block");
-  }
-
-  /**
-   * Spec: INV-114 (1).
-   * Why: A key only sets the timer again, so the check runs after a pause.
-   * @param pauseMs - 0: the first idle turn after the editor opened
-   * @purity non-pure
-   */
-  _scheduleSpellCheck(pauseMs: number) {
-    const spelling = this.host.spelling;
-    const canCheckSpelling = spelling && this._editor && isSpellCheckedType(this._editor.block.blockType);
-    if (!canCheckSpelling) return;
-    this.host.turn.run(() => this._spellTimer.start(pauseMs)); // Why: A caller may come outside a turn (applyTextEdit after a wait).
   }
 
   /**
@@ -2020,7 +1979,7 @@ export default class BlockEditController {
     this._setComposing(false);
     if (!this._editor) return;
     this._editor.height.refit();
-    this._scheduleSpellCheck(CONFIG.spell.squigglePauseMs);
+    this._spellMarks.checkSoon(CONFIG.spell.squigglePauseMs);
   }
 
 }

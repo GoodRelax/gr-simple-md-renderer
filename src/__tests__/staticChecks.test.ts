@@ -103,6 +103,7 @@ const NEW_FILES = [
   "classes/RunOneSave.ts",
   "classes/BlockEditController.ts",
   "classes/BlockTextareaHeight.ts",
+  "classes/BlockTextareaSpellMarks.ts",
   "classes/EditPalette.ts",
   "classes/MarkdownTable.ts",
   "classes/InlineRuns.ts",

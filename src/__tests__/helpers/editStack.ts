@@ -24,9 +24,10 @@ import type { BlockRangeHost } from "../../js/classes/BlockRangeSelection.ts";
 import type { MarkdownBlock } from "../../js/classes/MarkdownBlockModel.ts";
 import type MarkdownBlockModel from "../../js/classes/MarkdownBlockModel.ts";
 import type SourceFileRenderer from "../../js/classes/SourceFileRenderer.ts";
+import type { BlockEditSpelling } from "../../js/classes/BlockTextareaSpellMarks.ts";
 
-/** Summary: The type shall be a spelling service made of spies, which a test puts on the host (InvisibleCharOverlay.spell.test.ts). */
-type SpellingFake = { ignored: Set<string>; lex: (text: string) => unknown; peek: Mock; load: Mock };
+/** Summary: The type shall be a spelling service made of spies, which a test hands to setupEdit (InvisibleCharOverlay.spell.test.ts). */
+type SpellingFake = { ignored: Set<string>; lex: BlockEditSpelling["lex"]; peek: Mock; load: Mock };
 
 /** Summary: The type shall hold a block and its wrapper on screen. */
 export type ShownBlock = { block: MarkdownBlock; el: HTMLElement };
@@ -99,9 +100,9 @@ export async function drawn(s: EditStack) {
 /**
  * Summary: The function shall set up a BlockEditController with a fake host on the real renderers and the real drawing.
  * @param md - document to load
- * @param opts - editMode: the palette is shown (editModeToggled dispatched)
+ * @param opts - editMode: the palette is shown (editModeToggled dispatched); spelling: the spelling service of the page (none by default)
  */
-export async function setupEdit(md: string | null, { editMode = true }: { editMode?: boolean } = {}): Promise<EditStack> {
+export async function setupEdit(md: string | null, { editMode = true, spelling }: { editMode?: boolean; spelling?: SpellingFake } = {}): Promise<EditStack> {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   const preview = document.createElement("div");
   preview.id = "preview";
@@ -113,7 +114,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
   const mermaidLib = fakeDrawer();
   const markdownRenderer = markdownRendererOf(preview, new MarkedParser(marked));
   const scrollMemento = new ScrollMemento(preview);
-  const host = fakeHost();
+  const host = Object.assign(fakeHost(), { spelling });
   const drawing = connectedDrawing(
     new ApplicationState(),
     markdownRenderer,

@@ -132,7 +132,6 @@ describe("the wavy lines in a block editor (INV-114 (1)(3)(4))", () => {
 
   /** Summary: The function shall set up the edit stack with a spelling service on its host. */
   async function setupSpelling(md: string, { loaded = true } = {}) {
-    s = await setupEdit(md);
     const dictionary = new SpellDictionary(["receive", "here", "text", "some", "code"].map((w): [word: string, rank: number] => [w, 0]));
     let ready = loaded ? dictionary : null;
     const spelling = {
@@ -144,7 +143,7 @@ describe("the wavy lines in a block editor (INV-114 (1)(3)(4))", () => {
         return Promise.resolve(dictionary);
       }),
     };
-    s.host.spelling = spelling;
+    s = await setupEdit(md, { spelling });
     return s;
   }
   const open = (start: string) => {
@@ -211,9 +210,20 @@ describe("the wavy lines in a block editor (INV-114 (1)(3)(4))", () => {
     vi.advanceTimersByTime(0);
     textarea.value = "Some recieve here wrongg.";
     textarea.dispatchEvent(new Event("input"));
-    expect(s.bec._spellTimer._currentEventTimerState).toBe("running");
+    expect(s.bec._spellMarks._timer._currentEventTimerState).toBe("running");
     s.bec.dispatch("escapePressed");
-    expect([s.bec.isEditing(), s.bec._spellTimer._currentEventTimerState]).toEqual([false, "stopped"]);
+    expect([s.bec.isEditing(), s.bec._spellMarks._timer._currentEventTimerState]).toEqual([false, "stopped"]);
+  });
+
+  it("AT-SPO-11 (INV-114, INV-115) should check nothing more when the dictionary comes after the editor closed", async () => {
+    await setupSpelling("Some recieve here.\n", { loaded: false });
+    open("Some");
+    s.bec.refreshSpelling();
+    expect(s.host.spelling.peek).toHaveBeenCalledTimes(1);
+    s.bec.dispatch("escapePressed");
+    await nextFrames();
+    expect(s.host.spelling.load).toHaveBeenCalledTimes(1);
+    expect(s.host.spelling.peek).toHaveBeenCalledTimes(1);
   });
 
   it("AT-SPO-07 should check the open editor again after Ignore", async () => {
