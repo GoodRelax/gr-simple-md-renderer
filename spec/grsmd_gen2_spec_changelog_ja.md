@@ -566,3 +566,5 @@
 **改訂:** 2026-12-27 — **コードビューが見せる文字を決める部品 `ShowCodeText` と、JSON を畳み、開く部品 `FoldOrUnfoldJson` (どちらも Use Case。新) を、`CodeEditController` から分けた (1.4・3.1・3.2・5.14.11・5.16.1・5.16.5・5.19 の改め、台帳の RVF-235)。** 畳んだ文字は `ShowCodeText` だけが持ち、開く時のインデントの単位は `FoldOrUnfoldJson` が持つ。折りたたみの知らせの文は `CodeEditController.tell` が選ぶ。画面の動きは変えない。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-27 — **ファイルのバイト列からコードの文書を作る部品 `ReadCodeFile` (Use Case。新) を、`CodeEditController` から分けた (1.4・3.1・3.2・5.16.1・5.19 の改め、台帳の RVF-235)。** 読み直した文書を使えるかの判定は、保存中かを `RunOneSave` に聞く代わりに、その知らせ (`listenToSaveState`) で覚えた値を見る。画面の動きは変えない。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-27 — **コードの文書の保存を進める部品 `SaveCodeDocument` (Use Case。新) を、`CodeEditController` から分けた (1.4・3.1・3.2・5.16.1・5.16.7・5.16.13・5.19 の改め、台帳の RVF-235)。** 保存の順と待ちの数は変えない。ファイルに書く `WriteDocumentFile` は、2 つの種類の文書で同じ 1 つを使う。5.16.13 の例外から、`CodeEditController` が `WriteDocumentFile` を作る行を消した。画面の動きは変えない。依存の追加はない (付録A 不変)。

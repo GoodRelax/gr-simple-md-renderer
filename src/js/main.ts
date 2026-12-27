@@ -234,8 +234,9 @@ const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview, () 
 const fileAccess = new LocalFileAccess(window);
 const oneSave = new RunOneSave(); // Spec: INV-54.
 const documents = new HoldMarkdownDocument(fileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
+const writeDocumentFile = new WriteDocumentFile(fileAccess, CONFIG.messages.edit); // Spec: INV-111 (9).
 const saveMarkdownDocument = new SaveMarkdownDocument(documents, {
-  writeDocumentFile: new WriteDocumentFile(fileAccess, CONFIG.messages.edit),
+  writeDocumentFile,
   oneSave,
   messages: CONFIG.messages.edit,
 });
@@ -306,6 +307,7 @@ const ui = new UIController(drawing, state, elements, scrollEngine, {
       highlight: (text, language) => sourceFileRenderer.highlightText(text, language),
       isColoringOff: (text, language) => sourceFileRenderer.isColoringOff(text, language),
       isColoringGivenUp: () => sourceFileRenderer.isColoringGivenUp(),
+      writeDocumentFile,
     }),
   createCodeCommands: (host) =>
     new CodeCommandPalette(

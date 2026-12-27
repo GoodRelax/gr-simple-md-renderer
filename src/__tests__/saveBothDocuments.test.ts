@@ -103,7 +103,7 @@ async function openCodeFile(): Promise<SavedDocument> {
     confirmOverwrite: () => told.overwrite(),
     codeFileSaved: () => {},
     codeTextChanged: () => {},
-  } as unknown as ConstructorParameters<typeof CodeEditController>[2];
+  } as unknown as Parameters<typeof createCodeEdit>[2];
   const ctrl = inTurn(createCodeEdit(access, {} as CodeFileDialog, host, new RunOneSave()), turn);
   const open = async (text: string, handle: FakeFileHandle) => openCode(ctrl, await readCode(ctrl, new File([text], handle.name, { lastModified: 1000 })) as CodeDocument, handle);
   const file = fakeFileHandle({ name: NAMES.code, content: [OPENED] });

@@ -11,6 +11,17 @@ export type OverwriteConfirmPort = {
   confirmOverwrite: (facts: { reason: "changed" | "unreadable"; baselineTime: number | null; diskTime: number | null }) => Promise<boolean>;
 };
 
+/** Summary: The port shall ask before a save writes over what it would lose: a file that changed, or one whose text could not be read whole (INV-89 (11)). */
+export interface SaveConfirmPort extends OverwriteConfirmPort {
+  confirmLossyWrite: () => boolean;
+}
+
+/** Summary: The port shall tell the user of a save that wrote nothing: the lines (1-based) that the encoding cannot write, and the download to offer (INV-108). */
+export interface SaveOutcomePort {
+  tellUnencodable(encoding: string, lines: readonly number[]): void;
+  offerDownload(offer: DownloadOffer): void;
+}
+
 /** Summary: The type shall be one file type of the save dialog. */
 export type SavePickerType = { description?: string; accept: Record<string, string[]> };
 
@@ -65,9 +76,16 @@ export type WrittenFile<Content extends FileContent> = FileToWrite<Content> & { 
 
 /** Summary: The type shall be the end of a write, by its event of 11-e, with the toast. */
 export type WriteOutcome<Content extends FileContent> =
-  | { event: "fileWritten"; message: string; written: WrittenFile<Content> }
-  | { event: "downloadStarted" | "writeFailed"; message: string }
-  | { event: "saveCanceled"; downloadOffer?: DownloadOffer };
+  | WrittenOutcome<Content>
+  | UnwrittenOutcome;
+export type WrittenOutcome<Content extends FileContent> = { event: "fileWritten"; message: string; written: WrittenFile<Content> };
+export type UnwrittenOutcome = { event: "downloadStarted" | "writeFailed"; message: string } | { event: "saveCanceled"; downloadOffer?: DownloadOffer };
+
+/** Summary: The type shall be the handle that a write takes and gives back. */
+export type SavedFileHandle = WrittenFile<FileContent>["fileHandle"];
+
+/** Summary: The type shall be the file of a code document as a save wrote it. */
+export type SavedCodeFile = File;
 
 /** Summary: The type shall be the download that a toast offers when the save dialog ended with AbortError (INV-108), with isMadeUtf8 for a file read in another encoding that it writes in UTF-8. */
 export type DownloadOffer = { fileName: string; start: () => void; isMadeUtf8?: boolean };

@@ -15,6 +15,14 @@ const DOWNLOAD_URL_LIFETIME_MS = 60000;
 const SAME_FILE_LIMIT_MS = 2000;
 
 /**
+ * @purity non-pure
+ * @param lastModified - null: not known, so the file gets the time now
+ */
+export function createFile(bytes: Uint8Array, name: string, lastModified: number | null): File {
+  return new File([bytes as Uint8Array<ArrayBuffer>], name, lastModified === null ? {} : { lastModified });
+}
+
+/**
  * Spec: 5.14.7, INV-90, CON-14, CON-13, INV-109.
  * Summary: The class shall use only the File System Access API and blob: downloads (no network and no browser storage), and write one line to the console for each step of a save (SaveTrace).
  */

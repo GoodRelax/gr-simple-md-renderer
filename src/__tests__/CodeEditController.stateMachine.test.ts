@@ -77,7 +77,7 @@ function makeController({ withFactory = true } = {}) {
     codeTextSettled: vi.fn(),
   };
   const editing = withFactory ? { createEditor: (h: CodeEditorHost) => new CodeEditor(preview, h), highlight: () => null, now: () => 0 } : {};
-  ctrl = createCodeEdit(fakeFileAccess(), { askOpen: vi.fn(), askSaveEncoding: vi.fn() } as unknown as CodeFileDialog, { ...host, turn } as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave(), editing);
+  ctrl = createCodeEdit(fakeFileAccess(), { askOpen: vi.fn(), askSaveEncoding: vi.fn() } as unknown as CodeFileDialog, { ...host, turn } as unknown as Parameters<typeof createCodeEdit>[2], new RunOneSave(), editing);
   ran = [];
   const original = ctrl._runTransitionAction.bind(ctrl);
   vi.spyOn(ctrl, "_runTransitionAction").mockImplementation((action) => {

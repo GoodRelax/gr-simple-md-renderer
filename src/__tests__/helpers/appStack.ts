@@ -306,7 +306,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
                 ),
             }
           : {}),
-        createCodeEdit: (host: ConstructorParameters<typeof CodeEditController>[2]) =>
+        createCodeEdit: (host: Parameters<typeof createCodeEdit>[2]) =>
           createCodeEdit(
             fileAccess,
             codeDialog as CodeFileDialog,

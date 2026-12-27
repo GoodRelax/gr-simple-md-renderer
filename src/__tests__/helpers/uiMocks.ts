@@ -144,7 +144,7 @@ export function fakeEditServices({ createCodeEditAgain = createCodeEdit }: { cre
     documents,
     saveMarkdownDocument,
     saveConflict: conflictByConfirm,
-    createCodeEdit: (host: ConstructorParameters<typeof CodeEditController>[2]) => createCodeEditAgain(fileAccess as unknown as LocalFileAccess, fileDialog as unknown as CodeFileDialog, host, oneSave),
+    createCodeEdit: (host: Parameters<typeof createCodeEdit>[2]) => createCodeEditAgain(fileAccess as unknown as LocalFileAccess, fileDialog as unknown as CodeFileDialog, host, oneSave),
     fileDialog,
     createPalette: () => palette as unknown as EditPalette,
     createBlockEdit: () => blockEdit as unknown as BlockEditController,
