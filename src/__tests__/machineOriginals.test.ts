@@ -28,7 +28,8 @@ import {
 import { HELP_LANGUAGES, HELP_PARTS, helpFileOf, helpFiles, helpPartsOf, expandHelp, readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 import { withUiTexts } from "../../tools/uiTexts.mjs";
 import { LAUNCHER_SPEC, launcherGlossaryTable, launcherIdTable, launcherProblems, launcherSpecOf, readLauncherOriginals, run as runLauncherTables } from "../../tools/launcherTables.mjs";
-import { blockEditStateMachine, renderWaitStateMachine } from "../js/classes/BlockEditController.ts";
+import { blockEditStateMachine } from "../js/blockEditTransitions.ts";
+import { renderWaitStateMachine } from "../js/classes/BlockEditController.ts";
 import { paletteGestureStateMachine, paletteDisplayStateMachine } from "../js/classes/EditPalette.ts";
 import { saveOperationStateMachine } from "../js/classes/RunOneSave.ts";
 import { libraryStateMachine } from "../js/classes/LibraryLoader.ts";

@@ -33,7 +33,7 @@ const OLD_VALUE = /semi-pure-[ab](?![a-z-])/;
 // Why: The ledger tells for each of these why it stays (RVF-87, RVF-88).
 const PURE_NEIGHBORS = {
   "brotli.ts": ["brotliDecode"],
-  "classes/BlockEditController.ts": ["BlockEditController._createGuardEvaluator", "moveCellTransition"],
+  "classes/BlockEditController.ts": ["BlockEditController._createGuardEvaluator"],
   "classes/KeyboardShortcuts.ts": ["KeyboardShortcuts._changePress"],
   "formulaLimits.ts": ["limitedMacros"],
   "formulaPath.ts": ["readPath"],

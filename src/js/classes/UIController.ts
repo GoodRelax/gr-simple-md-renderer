@@ -38,7 +38,7 @@ import type { CodeEditInputKind } from "../codeEditTransitions.ts";
 import type EditPalette from "./EditPalette.ts";
 import type { BlockEditEventOfTopEditor } from "./TopEditor.ts";
 import type BlockEditController from "./BlockEditController.ts";
-import type { BlockEditInputEvent } from "./BlockEditController.ts";
+import type { BlockEditInputKind } from "../blockEditTransitions.ts";
 import type { InputPart, RoutedInput } from "../inputRoutes.ts";
 import type DocumentFind from "./DocumentFind.ts";
 import type SpellPanel from "./SpellPanel.ts";
@@ -524,7 +524,7 @@ export default class UIController {
         return this.drawing.viewKind.takeInput(event as ViewInputName, press, run);
       },
       codeEdit: (event, _input, press) => this.codeEdit.switchCodeEditMode.take(event as CodeEditInputKind, press),
-      blockEdit: (event, input, press) => this.blockEdit.take(event as BlockEditInputEvent, input as BlockEditTarget | null, press),
+      blockEdit: (event, input, press) => this.blockEdit.take(event as BlockEditInputKind, input as BlockEditTarget | null, press),
       renderWait: (_event, _input, press) => this.blockEdit.takeOneKey(press),
       commandWindow: (_event, _input, press) => closeWindow(this.codeCommands, press),
       findWindow: (_event, _input, press) => closeWindow(this.documentFind, press),

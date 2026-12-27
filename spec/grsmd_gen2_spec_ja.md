@@ -279,6 +279,7 @@ gr-simple-md-renderer/
 │   │   ├── wheelForwarding.ts    # a wheel turn over the gap line or the range bar scrolls the preview (INV-73, INV-74)
 │   │   ├── caretMatching.ts      # rendered text matched to a block's source (pure, INV-84)
 │   │   ├── blockEditPorts.ts    # what the events of the block editor point at (types only, SC-22, 5.16.7)
+│   │   ├── blockEditTransitions.ts # the state machine of the block editor (11-c)
 │   │   ├── linkMarkdown.ts      # write a URL as the destination of a link (INV-69)
 │   │   ├── codeEditorText.ts    # make the lines, the line numbers and the blocks of the code editor as text (SC-27)
 │   │   ├── attributeFetches.ts  # tell whether an attribute of an element makes the browser fetch (INV-19)
@@ -1294,6 +1295,7 @@ graph TB
             CONSENTPORTS["consentPorts.ts<br/>(Ports of the consent for images and diagrams)"]:::usecase
             DRAWPORTS["renderingPorts.ts<br/>(Ports for drawing, scroll, libraries, the view)"]:::usecase
             BLOCKPORTS["blockEditPorts.ts<br/>(What the events of the block editor point at)"]:::usecase
+            BLOCKTABLE["blockEditTransitions.ts<br/>(State table 11-c)"]:::usecase
             MAIN["main.ts<br/>(Wires the parts, outside the layers)"]
             BLOCKMODEL["MarkdownBlockModel<br/>(Source as blocks)"]:::entity
             TEXTOPS["MarkdownTextOps<br/>(Pure text edits)"]:::entity
@@ -1442,6 +1444,7 @@ graph TB
     EDITBODY -->|"tells the change through"| PORTS
     RENDERDOC -->|"tells a failed drawing through"| PORTS
     BLOCKEDIT -->|"takes the events with what they point at from"| BLOCKPORTS
+    BLOCKEDIT -->|"looks up each event in"| BLOCKTABLE
     BLOCKEDIT -->|"format edits"| TEXTOPS
     EDITBODY -->|"align tables (INV-61)"| TABLE
     TABLE -->|"split cells"| TEXTOPS
@@ -3530,7 +3533,7 @@ classDiagram
 | `SourceFileRenderer` | Adapter | コードビューの本体を描く | `currentMeta`・`isColoringOff`・`isColoringGivenUp`・`isWaitingForHljs`・`readCodeLineElements`・`readDrawnLinesText`・`missingLibraries`・`setEditorColorsOffTeller`・`setColoringListener`・`render`・`showText`・`takeSavedFile`・`reload`・`recolor`・`forgetMissingLibraries`・`highlightText`・`editingStarted`・`stopColoring`・`destroy`・`useLibrary`・`releaseCodeView` | SC-05 |
 | `BlockCaretMap` | Adapter | 描画した字と原文の位置を対応付ける | `textOf`・`caretAt`・`textPlaceAtPoint`・`lineTopOfPlace`・`placeOfLine`・`anchorMovedToCaretLine`・`caretTextLineTopIn`・`caretLineTopIn` | INV-84 |
 | `BlockClipboard` | Framework | ブロックの原文とリンクを、クリップボードとやり取りする | `listen`・`writeNow`・`writeAsync`・`pasteLink`・`endWait` | INV-69, INV-74 |
-| `BlockEditController` | Framework | ブロックの編集の開始と確定を決める | `doubleClickTarget`・`isEditorElement`・`isCellElement`・`readSelectedBlockRange`・`isEditing`・`cellState`・`isEditingTable`・`getLastOpenedBlockId`・`hasUncommittedChange`・`openText`・`getSelectionRange`・`canFormatSelection`・`linkPasteTarget`・`canPasteLink`・`canRemoveLink`・`canInsertInlineMath`・`isHugeBlock`・`dispatch`・`take`・`takeOneKey`・`focusOpenEdit`・`formatSelection`・`pasteLink`・`removeLink`・`insertInlineMath`・`applyTextEdit`・`refreshSpelling`・`blockEditStateMachine`・`renderWaitStateMachine`・`BlockEditInputEvent` | SC-22 |
+| `BlockEditController` | Framework | ブロックの編集の開始と確定を決める | `doubleClickTarget`・`isEditorElement`・`isCellElement`・`readSelectedBlockRange`・`isEditing`・`cellState`・`isEditingTable`・`getLastOpenedBlockId`・`hasUncommittedChange`・`openText`・`getSelectionRange`・`canFormatSelection`・`linkPasteTarget`・`canPasteLink`・`canRemoveLink`・`canInsertInlineMath`・`isHugeBlock`・`dispatch`・`take`・`takeOneKey`・`focusOpenEdit`・`formatSelection`・`pasteLink`・`removeLink`・`insertInlineMath`・`applyTextEdit`・`refreshSpelling`・`renderWaitStateMachine` | SC-22 |
 | `BlockGapInsert` | Framework | すき間の線を出し、挿入を頼む | `isLineNode`・`gapAt`・`shownGap`・`enable`・`disable`・`show`・`hide`・`BlockGapHost`・`GapShown` | INV-73 |
 | `BlockRangeSelection` | Framework | ブロックの範囲を選ばせる | `readRange`・`hasRange`・`isBarNode`・`enable`・`disable`・`update`・`reset`・`clearSelection`・`showCopied`・`BlockRangeHost` | INV-74 |
 | `ClipboardLink` | Adapter | クリップボードからリンク先を読む | `urlOptions`・`urlFromPasteEvent`・`linkTextOf`・`readUrlAndText` | INV-69 |
@@ -3577,6 +3580,7 @@ classDiagram
 | --- | --- | --- | --- | --- |
 | `caretMatching.ts` | Entity | 描画した字と原文の位置の対応を計算する | `align`・`sourceOffsetFor`・`renderedPlaceFor`・`isSpace`・`countText`・`countLines`・`lineFeedsIn`・`lineCharIn`・`nextCharIn`・`lastCharIn`・`ownLineCharIn` | INV-84 |
 | `blockEditPorts.ts` | Use Case | ブロックの編集の出来事が指す物の型を持つ (型だけ) | `PlaceAnchor`・`TappedPlace`・`TextPlace`・`BlockTarget`・`CellTarget`・`TableSourceTarget`・`TableMarginTarget`・`GapTarget`・`InsertTarget`・`ShowOnlyTarget`・`BlockRange`・`TableOperationTarget`・`FormatTarget`・`BlockEditTarget` | SC-22, INV-52 |
+| `blockEditTransitions.ts` | Use Case | ブロックの編集の状態遷移表 (11-c) を持つ | `BROWSING`・`IDLE`・`EDITING`・`CELL`・`BROWSING_UNRENDERED`・`IDLE_UNRENDERED`・`BROWSING_STATES`・`IDLE_STATES`・`OPPOSITE_GUARDS`・`blockEditStateMachine`・`BlockEditInputKind` | 11-c, 5.11 |
 | `linkMarkdown.ts` | Entity | URL をリンクの行き先として書く | `toDestination` | INV-69 |
 | `codeEditorText.ts` | Framework | コードの編集欄の行と行番号の文字を作る | `BLOCK_CLASS`・`lineOfOffset`・`textBeforeInLine`・`blockInnerHtml`・`blocksHtml`・`gutterText`・`lineNumberCharIndex` | SC-27, INV-86 |
 | `attributeFetches.ts` | Adapter | 画像の属性が通信を起こすかを判じる | `FETCHING_ATTRS`・`CSS_ATTRS`・`HREFS`・`isLocalUrl`・`srcsetUrls`・`approximateSrcsetUrls`・`isLocalSrcset`・`canAttributeFetch` | INV-19, INV-110 |
@@ -3967,7 +3971,7 @@ stateDiagram-v2
 
 試験: AT-BSM-37〜39、AT-PDS-12、AT-UI-122。
 
-実装では、この表を `blockEditStateMachine` というデータとして持ち、出来事の入口 (`BlockEditController.dispatch`) が表を引いて動く。`dispatch(event, target, then, failed)` は、出来事を列に入れて、すぐ戻る。確定した本文を読む続き (保存・置換・全体描画) は `then` に書く。表の `enqueueFullRender` は、`then` で呼び出し側 (TopEditor) が行い、`showToast` は `renderFromEditor` に含まれる。`emptyDocumentStarted` は editModeIdle へ移り、全体描画の後に 11-k が起こす `emptyBlockRendered` で、空の最初のブロックの編集欄を開いて editingBlock になる。`dispatch` は何も返さない (描画の後に開くことは、11-k の出来事で続ける)。遷移の途中に来た出来事は、その遷移の後に、来た順で処理する (例: `commitBlock` の途中の `topEditorMatched`)。途中で例外が出ても、列に残る出来事を最後まで処理してから、最初の例外を投げる。UI から到達しない交点 (例: editModeIdle × emptyDocumentStarted) も、`dispatch` を直接呼べば表のとおりに動く。
+実装では、この表を `blockEditStateMachine` というデータとして `blockEditTransitions.ts` が持ち、出来事の入口 (`BlockEditController.dispatch`) が表を引いて動く。`dispatch(event, target, then, failed)` は、出来事を列に入れて、すぐ戻る。確定した本文を読む続き (保存・置換・全体描画) は `then` に書く。表の `enqueueFullRender` は、`then` で呼び出し側 (TopEditor) が行い、`showToast` は `renderFromEditor` に含まれる。`emptyDocumentStarted` は editModeIdle へ移り、全体描画の後に 11-k が起こす `emptyBlockRendered` で、空の最初のブロックの編集欄を開いて editingBlock になる。`dispatch` は何も返さない (描画の後に開くことは、11-k の出来事で続ける)。遷移の途中に来た出来事は、その遷移の後に、来た順で処理する (例: `commitBlock` の途中の `topEditorMatched`)。途中で例外が出ても、列に残る出来事を最後まで処理してから、最初の例外を投げる。UI から到達しない交点 (例: editModeIdle × emptyDocumentStarted) も、`dispatch` を直接呼べば表のとおりに動く。
 
 **11-d パレットのジェスチャのステートマシン**
 
@@ -10146,7 +10150,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | 最小構成 (イベントの列) | 列を置かず、遷移の処理がほかの部品の遷移を直接に動かす | 不採用 (指摘の台帳の RVF-68)。1 つの遷移が終わる前に次の遷移が始まり、途中の例外で部品どうしの状態がずれる (RVF-92 の型)。増えた要素と増やした理由: 1 本の列 `EventTurn` と、部品の表を引く `EventDispatcher` (遷移を 1 つずつ終わらせる。3.3) |
 | 最小構成 (入力の行き先) | 押した時に、UIController がほかの部品の状態を読んで、行き先を選ぶ | 不採用。状態を読む所が 40 以上あり、部品の表と条件の 2 か所が同じ事を決める。増えた要素とその理由: 入力ごとの順の表 `INPUT_ROUTES` (`inputRoutes.ts`) と、部品の `take` (受け取るかどうかを、部品の表だけが決める。5.11) |
 | 最小構成 (UIController の分割) | UIController を、保存・上部入力欄・クリップボードの 3 つにだけ分ける | 不採用 (指摘の台帳の RVF-36)。画面の飾り・文書の入れ替え・パレットのボタンの決まりが残り、責務が 1 つにならない。部品どうしは互いを import せず、要る関数だけを UIController がコンストラクタで渡す |
-| 最小構成 (ブロックの編集の分割) | `BlockEditController` 1 つを使い続ける。または、層ごとに 1 つの部品にする | 不採用 (指摘の台帳の RVF-233、オーナーの裁定 JGQA 問 SW1 = b)。1 つのままでは、状態遷移・確定・書式・押下・入力欄の見た目が 1 つの部品に残る。層ごとに 1 つでは、Use Case の部品が 5 つの仕事を持つ。増えた要素と増やした理由: 出来事が指す物の型 `blockEditPorts.ts` (Use Case が、画面の部品を import せずに出来事を受ける) |
+| 最小構成 (ブロックの編集の分割) | `BlockEditController` 1 つを使い続ける。または、層ごとに 1 つの部品にする | 不採用 (指摘の台帳の RVF-233、オーナーの裁定 JGQA 問 SW1 = b)。1 つのままでは、状態遷移・確定・書式・押下・入力欄の見た目が 1 つの部品に残る。層ごとに 1 つでは、Use Case の部品が 5 つの仕事を持つ。増えた要素と増やした理由: 出来事が指す物の型 `blockEditPorts.ts` (Use Case が、画面の部品を import せずに出来事を受ける)、状態遷移表 11-c の `blockEditTransitions.ts` (表は画面が無くても要る決まりなので、画面の部品の外に置く) |
 | 最小構成 (コードの文書) | 外側の層のクラス 1 つが、今の文書・編集モード・編集欄の字・表示・保存を持つ | 不採用 (指摘の台帳の RVF-235、オーナーの裁定 JGQA 問 SW1 = b)。画面が無くても要る決まりが、外側の層に残る。1 つのコミットごとに部品を分け、増えた要素と理由を、この行に足す。増えた要素とその理由: 編集モードの表 `codeEditTransitions.ts` (表 11-h を、画面の部品から離す。`viewKindTransitions.ts` と同じ形)、口の型 `codeEditPorts.ts` (編集欄と、文書を進める部品が、型のために互いを import しない)、今の文書を持つ `CurrentCodeDocument` (「未保存」「同じ文書」「ファイルの基準」を決める決まりは、画面が無くても要るので、Entity に置く。文書だけで答えられる問い (文字コード・文書が在るか) と、ファイルの名だけで答えられる問い (言語・JSON か) は、公開面に置かない)、編集欄の字を文書へ入れる `EditCodeText` (途中の故障で字を守る決まり INV-137 が、編集モードを進める部品に混ざらない。保存と折りたたみも、この部品に字を聞く)、色の無い理由を知らせる `TellColoringDisabled` (「文書ごとに 1 度」の覚えを、知らせる 2 か所が共に使う)、部品を作ってつなぐ `codeEditWiring.ts` (Framework は Use Case を作らない。AT-ARC-07)、見せる文字を決める `ShowCodeText` (畳んだ文字を、文書にも保存にも渡さない。INV-92 (2))、折りたたみを進める `FoldOrUnfoldJson` (編集欄と表示の 2 つの道を 1 か所で選ぶ)、文書を作る `ReadCodeFile` (読み方と、読み直しがまだ使えるかを、画面と保存から離す。保存中かは、`RunOneSave` の知らせで覚え、外から状態を聞かない)、保存を進める `SaveCodeDocument` (保存の順と問いは、画面が無くても要る。`SaveMarkdownDocument` と同じ形)、編集モードを進める `SwitchCodeEditMode` (「編集を始めてよいか」「落ちた時にどこへ戻るか」は、画面の形によらない)、知らせの文を選ぶ `codeEditNotices.ts` (Use Case は知らせの種類だけを言い、画面の文は外側の層が選ぶ) |
 | 最小構成 (検索の一致を見せる部品) | `DocumentFind` が、探す事・置き換える事と一緒に、枠・色・スクロールも持つ | 不採用 (指摘の台帳の RVF-247)。画面の見た目が変わる時と、検索の決まりが変わる時に、同じクラスを書き替える。増えた要素: `MatchHighlight` |
 | 最小構成 (描いた文字の範囲) | `SpellPanel` が、`DocumentFind` の関数を import し、行く先の高さの値を写して持つ | 不採用 (指摘の台帳の RVF-247)。隣の画面の部品に依存し、同じ値が 2 か所に在る。増えた要素: `domTextRanges.ts` |
@@ -10552,7 +10556,7 @@ should の形を選ぶ理由:
 | AT-ARC-04 | `ranges.ts` | `exports` | RVF-252 (N10) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `textEncoding.ts` | `exports` | RVF-252 (N10) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `utils.ts` | `exports` | RVF-252 (N10) | JGQA 問 SW1 | 正式版の前 |
-| AT-ARC-05 | `classes/BlockEditController.ts` | `blockEditStateMachine`・`renderWaitStateMachine` | RVF-233 (K1) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-05 | `classes/BlockEditController.ts` | `renderWaitStateMachine` | RVF-233 (K1) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-05 | `classes/LibraryLoader.ts` | `libraryStateMachine` | RVF-249 (N7) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-05 | `classes/SpellPanel.ts` | `spellCheckStateMachine` | RVF-247 (N5) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-05 | `classes/TopEditor.ts` | `topEditorStateMachine` | RVF-244 (N2) | JGQA 問 SW1 | 正式版の前 |
