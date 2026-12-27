@@ -11,7 +11,7 @@ import type { CodeViewShown } from "../js/renderingPorts.ts";
 /** Why: jsdom keeps the document-level listeners of every UIController from test to test, so each test makes one controller, and clears the spies right before it dispatches to leave out the calls of earlier listeners. */
 describe("UIController.setupFileDrop", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
-  let CodeEdit: typeof import("../js/classes/CodeEditController.ts").default;
+  let createCodeEditAgain: typeof import("../js/codeEditWiring.ts").createCodeEdit;
   let mockDrawing: {
     isCodeViewActive: Mock;
     isInitialState: Mock;
@@ -48,7 +48,7 @@ describe("UIController.setupFileDrop", () => {
 
     const mod = await import("../js/classes/UIController.ts");
     UIController = mod.default;
-    CodeEdit = (await import("../js/classes/CodeEditController.ts")).default;
+    createCodeEditAgain = (await import("../js/codeEditWiring.ts")).createCodeEdit;
 
     const mockMetadata = {
       fileName: "test.py",
@@ -117,7 +117,7 @@ describe("UIController.setupFileDrop", () => {
   }
 
   function createController() {
-    const services = fakeEditServices({ CodeEdit });
+    const services = fakeEditServices({ createCodeEditAgain });
     return inTurn(new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services), services.turn);
   }
 

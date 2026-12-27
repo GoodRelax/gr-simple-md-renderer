@@ -64,7 +64,6 @@ describe("AT-RTE the routing table and who asks for a state (INV-14, 5.11, 3.3)"
       "isDirty: isChangedSinceRender",
       "askButtonsNextFrame: isShown",
       "buttonStates: isEditing",
-      "buttonStates: isEditing",
       "buttonStates: isEditingTable",
       "_isWorkedOn: isEditing", // Why: It asks what a failed drawing may throw away, and sends no input anywhere (INV-21 (16-m)).
     ]);

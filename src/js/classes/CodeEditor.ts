@@ -258,6 +258,14 @@ export default class CodeEditor {
     return this._input ? this._input.value : "";
   }
 
+  /**
+   * @purity semi-pure-mutable
+   * @returns where the selection begins (0 when not editing)
+   */
+  caret(): number {
+    return this._input ? this._input.selectionStart : 0;
+  }
+
   /** @purity semi-pure-mutable */
   get input(): HTMLTextAreaElement | null {
     return this._input;

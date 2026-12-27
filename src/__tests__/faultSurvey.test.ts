@@ -66,6 +66,7 @@ import DocumentSaving from "../js/classes/DocumentSaving.ts";
 import DocumentSession from "../js/classes/DocumentSession.ts";
 import DomImagePlaceholder from "../js/classes/DomImagePlaceholder.ts";
 import DrawDiagrams from "../js/classes/DrawDiagrams.ts";
+import EditCodeText from "../js/classes/EditCodeText.ts";
 import EditMarkdownBody from "../js/classes/EditMarkdownBody.ts";
 import EditPalette from "../js/classes/EditPalette.ts";
 import EventDispatcher from "../js/classes/EventDispatcher.ts";
@@ -90,6 +91,7 @@ import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import SpellPanel from "../js/classes/SpellPanel.ts";
 import SwitchViewKind from "../js/classes/SwitchViewKind.ts";
 import TableCellEditor from "../js/classes/TableCellEditor.ts";
+import TellColoringDisabled from "../js/classes/TellColoringDisabled.ts";
 import TopEditor from "../js/classes/TopEditor.ts";
 import UIController from "../js/classes/UIController.ts";
 import UnsavedMark from "../js/classes/UnsavedMark.ts";
@@ -111,9 +113,9 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 /** Summary: The map shall hold each class whose methods are the steps of an operation. */
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   ApplicationState, AskToLoadImages, AskToSendDiagrams, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, ChangeTheme, CheckFileChange, ClipboardLink, CodeDocument, CodeEditController,
-  CodeEditHistory, CodeEditor, CurrentCodeDocument, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DomImagePlaceholder, DrawDiagrams, EditMarkdownBody, EditPalette, EventDispatcher,
+  CodeEditHistory, CodeEditor, CurrentCodeDocument, DocumentChange, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DomImagePlaceholder, DrawDiagrams, EditCodeText, EditMarkdownBody, EditPalette, EventDispatcher,
   EventTurn, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, PaletteCommands, RedrawWithLibraries,
-  RenderDocument, RenderQueue, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, SwitchViewKind, TableCellEditor, TopEditor, UIController, UnsavedMark, ViewModeChrome,
+  RenderDocument, RenderQueue, RunOneSave, SaveMarkdownDocument, ScrollMemento, SpellPanel, SwitchViewKind, TableCellEditor, TellColoringDisabled, TopEditor, UIController, UnsavedMark, ViewModeChrome,
   WriteDocumentFile,
 };
 // Why: EventTurn.run and what empties the queue are the frame of every step, so a throw there is no step of an operation.

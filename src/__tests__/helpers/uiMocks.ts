@@ -2,7 +2,8 @@ import { vi } from "vitest";
 import { CONFIG } from "../../js/config.ts";
 import SaveMarkdownDocument from "../../js/classes/SaveMarkdownDocument.ts";
 import WriteDocumentFile from "../../js/classes/WriteDocumentFile.ts";
-import CodeEditController from "../../js/classes/CodeEditController.ts";
+import type CodeEditController from "../../js/classes/CodeEditController.ts";
+import { createCodeEdit } from "../../js/codeEditWiring.ts";
 import RunOneSave from "../../js/classes/RunOneSave.ts";
 import HoldMarkdownDocument from "../../js/classes/HoldMarkdownDocument.ts";
 import EventTurn from "../../js/classes/EventTurn.ts";
@@ -104,9 +105,9 @@ export function createUiElements({ attach = false }: { attach?: boolean } = {}):
 
 /**
  * Summary: The function shall make in-place editing services that do nothing, with plain spies for the palette and the block editor, and a code document whose dialog cancels.
- * @param opts - CodeEdit: the class that a test loaded again (vi.resetModules), so that its errors are of the same classes as those of UIController
+ * @param opts - createCodeEditAgain: the function that a test loaded again (vi.resetModules), so that its errors are of the same classes as those of UIController
  */
-export function fakeEditServices({ CodeEdit = CodeEditController }: { CodeEdit?: typeof CodeEditController } = {}) {
+export function fakeEditServices({ createCodeEditAgain = createCodeEdit }: { createCodeEditAgain?: typeof createCodeEdit } = {}) {
   const palette = {
     show: vi.fn(),
     hide: vi.fn(),
@@ -143,7 +144,7 @@ export function fakeEditServices({ CodeEdit = CodeEditController }: { CodeEdit?:
     documents,
     saveMarkdownDocument,
     saveConflict: conflictByConfirm,
-    createCodeEdit: (host: ConstructorParameters<typeof CodeEditController>[2]) => new CodeEdit(fileAccess as unknown as LocalFileAccess, fileDialog as unknown as CodeFileDialog, host, oneSave),
+    createCodeEdit: (host: ConstructorParameters<typeof CodeEditController>[2]) => createCodeEditAgain(fileAccess as unknown as LocalFileAccess, fileDialog as unknown as CodeFileDialog, host, oneSave),
     fileDialog,
     createPalette: () => palette as unknown as EditPalette,
     createBlockEdit: () => blockEdit as unknown as BlockEditController,

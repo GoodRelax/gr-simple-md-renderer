@@ -1,5 +1,4 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
-import { isTextOfDocument } from "../textOwner.ts";
 import { CONFIG } from "../config.ts";
 import { detectBom } from "../textEncoding.ts";
 import { readCodeText } from "../readFileText.ts";
@@ -9,8 +8,6 @@ import { listedLines, unencodableMessage } from "../unencodableText.ts";
 import { inferIndentUnit } from "../indentText.ts";
 import { foldJsonOnce, unfoldJsonOnce } from "../jsonFold.ts";
 import CodeDocument from "./CodeDocument.ts";
-import CodeEditHistory from "./CodeEditHistory.ts";
-import CurrentCodeDocument from "./CurrentCodeDocument.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import WriteDocumentFile from "./WriteDocumentFile.ts";
 import { codeEditModeStateMachine, EDITING, VIEWING } from "../codeEditTransitions.ts";
@@ -18,10 +15,13 @@ import { selectCell } from "../stateTable.ts";
 import { runEditStep } from "../editSteps.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type Editor from "./CodeEditor.ts";
-import type { CodeEditorHost } from "../codeEditPorts.ts";
+import type { CodeNotice } from "../codeEditPorts.ts";
 import type { CodeEditInputKind, CodeEditModeEventKind } from "../codeEditTransitions.ts";
 import type LocalFileAccess from "./LocalFileAccess.ts";
 import type CodeFileDialog from "./CodeFileDialog.ts";
+import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
+import type EditCodeText from "./EditCodeText.ts";
+import type TellColoringDisabled from "./TellColoringDisabled.ts";
 import type { CodeFilePlace, NewCodeDocument, RememberedEncoding } from "./CurrentCodeDocument.ts";
 import type { DiskBase, DiskTarget } from "../fileStamps.ts";
 import type { OverwriteConfirmPort, SavePickerType, WriteOutcome } from "../savingPorts.ts";
@@ -30,12 +30,12 @@ import type { Press } from "./EventTurn.ts";
 import type RunOneSave from "./RunOneSave.ts";
 import type { SaveEnd } from "./RunOneSave.ts";
 import { knownEncoding } from "./CodeDocument.ts";
-import { extensionOf, languageOfFileName, PICKER_EXTENSION } from "../fileNames.ts";
+import { extensionOf, languageOrPlaintext, PICKER_EXTENSION } from "../fileNames.ts";
 
 /** Summary: The type shall be what CodeEditController.createReloadReader() gives to one Reload. */
 export type CodeReloadReader = { readText: (file: File, bytes: Uint8Array) => Promise<string | null>; isCurrent: () => boolean; canReplace: () => boolean; next: () => NewCodeDocument | null };
 
-interface CodeEditHost {
+export interface CodeEditHost {
   turn: EventTurn;
   openFind: () => void;
   toast: (message: string) => void;
@@ -67,15 +67,13 @@ type CodeSaveEnd = { event: SaveEnd; reopen: SavedFile | null };
 const NOT_WRITTEN: CodeSaveEnd = Object.freeze({ event: "saveCanceled", reopen: null });
 const FAILED: CodeSaveEnd = Object.freeze({ event: "writeFailed", reopen: null });
 
-type CreateEditor = (host: CodeEditorHost) => Editor;
-
-interface CodeEditing {
-  createEditor?: CreateEditor;
-  highlight?: (text: string, language: string | null) => string | null;
-  isColoringOff?: (text: string, language: string | null) => boolean;
-  isColoringGivenUp?: () => boolean;
-  now?: () => number;
-}
+/** Summary: The type shall hold the parts of the code document that codeEditWiring.ts makes; openEditor returns the editor that was made last, for the parts of the screen that work with the editor itself. */
+type CodeEditParts = {
+  currentCodeDocument: CurrentCodeDocument;
+  editCodeText: EditCodeText;
+  tellColoringDisabled: TellColoringDisabled;
+  openEditor: () => Editor | null;
+};
 
 /** Summary: The type shall be a text that belongs to one document, the document of that generation. */
 type TextOfGeneration = { text: string; generation: number };
@@ -88,6 +86,22 @@ type SavedContent = { encoded: EncodedText; chosen: string; remember: Remembered
 
 /** Summary: The type shall be the outcome of a save that wrote a file. */
 type WrittenCode = Extract<WriteOutcome<EncodedText>, { event: "fileWritten" }>;
+
+/**
+ * Summary: The function shall return the text of a notice.
+ * @purity semi-pure-immutable
+ */
+function textOfNotice(notice: CodeNotice): string {
+  const texts = CONFIG.messages.codeEdit;
+  switch (notice) {
+    case "slowEdit":
+      return texts.slowEdit;
+    case "colorsOffByLength":
+      return texts.colorsOff(CONFIG.codeEdit.highlightMaxChars / 1024);
+    case "colorsOffByLongLine":
+      return texts.colorsOffLongLine;
+  }
+}
 
 /**
  * @purity non-pure
@@ -109,60 +123,38 @@ export default class CodeEditController {
   declare _writeDocumentFile: WriteDocumentFile;
   declare _dialog: CodeFileDialog;
   declare _host: CodeEditHost & OverwriteConfirmPort;
-  declare _createEditor: CreateEditor | null;
-  declare _highlight: (text: string, language: string | null) => string | null;
-  declare _isColoringOff: (text: string, language: string | null) => boolean;
-  declare _isColoringGivenUp: () => boolean;
+  declare _editCodeText: EditCodeText;
+  declare _tellColoringDisabled: TellColoringDisabled;
   declare _events: EventDispatcher<CodeEditModeEventKind>;
   declare _viewUnit: TextOfGeneration | null;
   declare _oneSave: RunOneSave;
-  declare _editor: Editor | null;
-  declare _editorGeneration: number;
+  declare _openEditor: () => Editor | null;
   declare _displayText: TextOfGeneration | null;
-  declare _slowToastGeneration: number | null;
-  declare _plainToastGeneration: number | null;
 
   /**
    * @purity non-pure
    * @param host - CodeEditHost
    * @param oneSave - shared with the Markdown document (SaveMarkdownDocument), INV-54
-   * @param editing - createEditor(editorHost) -> CodeEditor (without
-   *   it there is no edit mode); highlight(text, language) -> string|null
-   *   (SourceFileRenderer.highlightText); isColoringOff(text, language) ->
-   *   boolean (SourceFileRenderer.isColoringOff); isColoringGivenUp() ->
-   *   boolean (SourceFileRenderer.isColoringGivenUp); now: the clock of the Undo steps
    */
   constructor(
     fileAccess: LocalFileAccess,
     dialog: CodeFileDialog,
     host: CodeEditHost & OverwriteConfirmPort,
     oneSave: RunOneSave,
-    editing: CodeEditing = {},
+    parts: CodeEditParts,
   ) {
     this._fileAccess = fileAccess;
     this._writeDocumentFile = new WriteDocumentFile(fileAccess, CONFIG.messages.edit); // Spec: INV-111 (9).
     this._dialog = dialog;
     this._host = host;
     this._oneSave = oneSave;
-    this._createEditor = editing.createEditor ?? null;
-    this._highlight = editing.highlight ?? (() => null);
-    this._isColoringOff = editing.isColoringOff ?? (() => false);
-    this._isColoringGivenUp = editing.isColoringGivenUp ?? (() => false);
-    /** @purity non-pure */
-    const createHistory = () =>
-      new CodeEditHistory({
-        limit: CONFIG.edit.undoMaxSteps,
-        pauseMs: CONFIG.codeEdit.undoPauseMs,
-        now: editing.now ?? (() => performance.now()), // Why: A pause (INV-88) is an elapsed time, so a monotonic clock measures it (R3 Time).
-      });
-    this.currentCodeDocument = new CurrentCodeDocument(createHistory);
+    this.currentCodeDocument = parts.currentCodeDocument;
+    this._editCodeText = parts.editCodeText;
+    this._tellColoringDisabled = parts.tellColoringDisabled;
+    this._openEditor = parts.openEditor;
     this._events = new EventDispatcher(host.turn, (event: CodeEditModeEventKind) => this._step(event)); // Spec: 11-h.
     this._viewUnit = null; // Summary: The field shall hold the indent unit of an unfold in the view, inferred once a document (L24), or null before the first one.
-    this._editor = null; // Summary: The field shall hold the CodeEditor, made at the first edit, also while it still shows the document before (from takeDocument() until letEditorGo()).
-    this._editorGeneration = 0; // Summary: The field shall hold the generation of the document that the editor was started with (INV-55 (6)).
     this._displayText = null; // Summary: The field shall hold the view's text with its JSON folds (INV-92), or null when the view shows the document's text.
-    this._slowToastGeneration = null; // Summary: The field shall hold the generation of the document that the large file toast (NE-32) was shown for last, or null for none.
-    this._plainToastGeneration = null; // Summary: The field shall hold the generation of the document that a toast that the editor has no colors (INV-86 (2), INV-127 (4), INV-130 (5)) was shown for last, or null for none.
   }
 
   // Section: semi-pure-immutable: saving (INV-90)
@@ -224,7 +216,7 @@ export default class CodeEditController {
    * @param isTyping - asked for the mark while typing
    */
   isDirty(isTyping = false): boolean {
-    return this.currentCodeDocument.isUnsaved(() => this._editedText(), isTyping);
+    return this._editCodeText.isUnsaved(isTyping);
   }
 
   /**
@@ -246,7 +238,7 @@ export default class CodeEditController {
 
   /** @purity semi-pure-mutable */
   language(): string {
-    return languageOfFileName(this.fileName()) || "plaintext";
+    return languageOrPlaintext(this.fileName());
   }
 
   /**
@@ -259,20 +251,10 @@ export default class CodeEditController {
 
   /**
    * Spec: INV-85, INV-55 (6).
-   * Summary: The method shall tell whether the document of now is edited; the editor of a document before does not count.
    * @purity semi-pure-mutable
    */
   isEditing(): boolean {
-    return this._isEditorShown() && isTextOfDocument(this._editorGeneration, this.currentCodeDocument.generation);
-  }
-
-  /**
-   * Spec: 5.14.11.
-   * Summary: The method shall tell whether an editor is on the screen, of the document of now or of the one before.
-   * @purity semi-pure-mutable
-   */
-  _isEditorShown(): boolean {
-    return this._editor !== null && this._editor.isActive();
+    return this._editCodeText.isEditing();
   }
 
   /**
@@ -290,7 +272,7 @@ export default class CodeEditController {
    * @purity semi-pure-mutable
    */
   get editor(): Editor | null {
-    return this.isEditing() ? this._editor : null;
+    return this.isEditing() ? this._openEditor() : null;
   }
 
   /**
@@ -298,31 +280,20 @@ export default class CodeEditController {
    * @purity semi-pure-mutable
    */
   shownText(): string {
-    if (this.isEditing()) return (this._editor as Editor).text();
-    return this._foldedText() ?? this.currentText();
-  }
-
-  /** @purity semi-pure-mutable */
-  canUndo(): boolean {
-    return this.isEditing() && (this._editor as Editor).canUndo();
-  }
-
-  /** @purity semi-pure-mutable */
-  canRedo(): boolean {
-    return this.isEditing() && (this._editor as Editor).canRedo();
+    return this._editCodeText.editedText() ?? this._foldedText() ?? this.currentText();
   }
 
   /**
+   * Spec: INV-88.
    * @purity semi-pure-mutable
-   * @returns the text of the open editor, or null when not editing
    */
-  _editedText(): string | null {
-    return this.isEditing() ? (this._editor as Editor).text() : null;
+  undoState(): ReturnType<EditCodeText["undoState"]> {
+    return this._editCodeText.undoState();
   }
 
   /** @purity semi-pure-mutable */
   _isGuardTrue(guard: string): boolean {
-    if (guard === "canEdit") return this.hasDocument() && this._createEditor !== null;
+    if (guard === "canEdit") return this._editCodeText.canStart();
     throw new Error("Unknown guard: " + guard);
   }
 
@@ -447,18 +418,14 @@ export default class CodeEditController {
   /**
    * Spec: INV-88.
    * @purity non-pure
-   * @returns true when a step was undone
    */
-  undo(): boolean {
-    return this.isEditing() && (this._editor as Editor).undo();
+  undo() {
+    this._editCodeText.undo();
   }
 
-  /**
-   * @purity non-pure
-   * @returns true when a step was redone
-   */
-  redo(): boolean {
-    return this.isEditing() && (this._editor as Editor).redo();
+  /** @purity non-pure */
+  redo() {
+    this._editCodeText.redo();
   }
 
   /**
@@ -483,11 +450,9 @@ export default class CodeEditController {
       this._host.toast(direction === "fold" ? m.nothingToFold : m.nothingToUnfold);
       return;
     }
-    if (this.isEditing()) {
-      // Spec: INV-86 (4).
-      // Summary: The replacement shall be one undo step, and Find and the Index follow at the typing pause (N1).
-      const caret = Math.min(((this._editor as Editor).input as HTMLTextAreaElement).selectionStart, result.text.length);
-      (this._editor as Editor).setText(result.text, caret, caret);
+    const caret = this._editCodeText.caret();
+    if (caret !== null) {
+      this._editCodeText.replaceText(result.text, Math.min(caret, result.text.length));
       return;
     }
     this._displayText = { text: result.text, generation: this.currentCodeDocument.generation };
@@ -498,21 +463,18 @@ export default class CodeEditController {
    * Spec: INV-130 (5).
    * Summary: The method shall show the toast that the code editor has no colors, once for a document, whatever the reason and whoever calls.
    * @purity non-pure
-   * @param message - null: the view told it already, so it is only remembered
    */
-  tellColorsOff(message: string | null) {
-    if (this._plainToastGeneration !== this.currentCodeDocument.generation && message !== null) this._host.toast(message);
-    this._plainToastGeneration = this.currentCodeDocument.generation;
+  tellColorsOff(message: string) {
+    this._tellColoringDisabled.tellOnce(() => this._host.toast(message));
   }
 
   /**
-   * Spec: INV-137 (3)(5).
-   * Summary: The method shall take the text on the screen into the document when they differ.
+   * Spec: 5.16.7.
+   * Summary: The method shall show the text of a notice (CodeNoticePort).
    * @purity non-pure
    */
-  _takeEditedText() {
-    const edited = this._editedText();
-    if (edited !== null && edited !== this.currentText()) this._takeEditorText(edited);
+  tell(notice: CodeNotice) {
+    this._host.toast(textOfNotice(notice));
   }
 
   /**
@@ -529,7 +491,7 @@ export default class CodeEditController {
    * @purity non-pure
    */
   _workOf(event: CodeEditModeEventKind): (() => void) | null {
-    const currentCodeEditModeState = this._isEditorShown() ? EDITING : VIEWING;
+    const currentCodeEditModeState = this._editCodeText.isShown() ? EDITING : VIEWING;
     const next = selectCell(codeEditModeStateMachine[event][currentCodeEditModeState], (guard) => this._isGuardTrue(guard));
     if (!next) return null;
     if (event === "codeDocumentReplaced") return () => this._runEach(next.actions);
@@ -542,10 +504,9 @@ export default class CodeEditController {
 
   /** @purity non-pure */
   _runActions(actions: readonly string[]) {
-    const run = { text: "", isCut: false };
     for (const action of actions) {
-      this._runTransitionAction(action, run);
-      if (run.isCut) break;
+      const isLast = this._runTransitionAction(action);
+      if (isLast) break;
     }
   }
 
@@ -555,51 +516,39 @@ export default class CodeEditController {
    * @purity non-pure
    */
   _runEach(actions: readonly string[]) {
-    const run = { text: "", isCut: false };
-    const errors = attemptEach(actions.map((action) => () => this._runTransitionAction(action, run)));
-    this._forgetStuckEditor();
+    const errors = attemptEach(actions.map((action) => () => void this._runTransitionAction(action)));
+    this._editCodeText.forgetStuckEditor();
     throwFirst(errors, "the end of the code editor");
-  }
-
-  /**
-   * Spec: 5.14.11.
-   * Summary: The method shall let go of the editor of a document before that is still shown after its end, so that the next edit makes a new one.
-   * Why: One that could not stop is not started again.
-   * @purity non-pure
-   */
-  _forgetStuckEditor() {
-    if (this._isEditorShown() && !this.isEditing()) this._editor = null;
   }
 
   /**
    * Spec: 11-h.
    * @purity non-pure
-   * @param run - the text the editor stopped with, for the later actions; isCut: no action follows any more
+   * @returns true: no action follows any more
    */
-  _runTransitionAction(action: string, run: { text: string; isCut: boolean }) {
+  _runTransitionAction(action: string): boolean {
     switch (action) {
       case "dropViewFolds": // Spec: INV-92.
         this._displayText = null;
         break;
       case "startEditor":
-        this._startEditor();
+        this._editCodeText.start();
         break;
       case "showCodePalette":
         this._host.codeEditModeChanged(true);
         break;
       case "stopEditor":
-        run.text = (this._editor as Editor).stop();
-        if (this._editorGeneration !== this.currentCodeDocument.generation) run.text = this.currentText(); // Why: The text of a document before is not shown either (INV-55 (6)).
+        this._editCodeText.stop();
         break;
       case "keepEditedText": // Why: Taken before the editor goes, so when the document cannot take the text, the editor stays with it (INV-137 (5)).
-        this._takeEditedText();
+        this._editCodeText.takeEditedText();
         break;
       case "drawView":
-        if (runEditStep("view", () => this._host.showCodeText(run.text, true))) break;
+        // Why: keepEditedText put the text of the editor into the document, and the text of a document before is not shown (INV-55 (6)).
+        if (runEditStep("view", () => this._host.showCodeText(this.currentText(), true))) break;
         // Spec: INV-137 (6).
-        this._startEditor();
-        run.isCut = true;
-        break;
+        this._editCodeText.start();
+        return true;
       case "hideCodePalette":
         this._host.codeEditModeChanged(false);
         break;
@@ -615,22 +564,7 @@ export default class CodeEditController {
       default:
         throw new Error("Unknown action: " + action);
     }
-  }
-
-  /** @purity non-pure */
-  _startEditor() {
-    this._editor ??= (this._createEditor as CreateEditor)(this._createEditorCallbacks());
-    this._editorGeneration = this.currentCodeDocument.generation;
-    this._editor.start((this.document as CodeDocument).text, this.currentCodeDocument.history);
-    // Why: NE-32: a file of slowEditBytes or more (its size now, as the file info shows) gets one toast a document.
-    if (this._slowToastGeneration !== this.currentCodeDocument.generation && (this.document as CodeDocument).fileBytes >= CONFIG.codeEdit.slowEditBytes) {
-      this._slowToastGeneration = this.currentCodeDocument.generation;
-      this._host.toast(CONFIG.messages.codeEdit.slowEdit);
-    }
-    // Spec: INV-130 (5).
-    // Why: Asked here and not told when the view gives up, because the commit of a Reload that comes later would forget it.
-    if (this._isColoringGivenUp()) this.tellColorsOff(null);
-    this._tellNoColorsReason();
+    return false;
   }
 
   /**
@@ -638,67 +572,12 @@ export default class CodeEditController {
    * @purity non-pure
    */
   _indentUnit(): string {
-    if (this.isEditing()) return (this._editor as Editor).indentUnit;
+    const editedUnit = this._editCodeText.indentUnit();
+    if (editedUnit !== null) return editedUnit;
     if (this._viewUnit?.generation !== this.currentCodeDocument.generation) {
       this._viewUnit = { text: inferIndentUnit((this.document as CodeDocument).text, CONFIG.codeEdit.defaultIndent), generation: this.currentCodeDocument.generation };
     }
     return this._viewUnit.text;
-  }
-
-  /**
-   * Spec: INV-55 (6).
-   * Summary: The method shall be the one way of the editor's text into the document, and take no text of a document before.
-   * @purity non-pure
-   * @returns true when the document took it
-   */
-  _takeEditorText(text: string): boolean {
-    const openedOn = this._editorGeneration;
-    const now = this.currentCodeDocument.generation;
-    if (!isTextOfDocument(openedOn, now)) {
-      console.error(`The text of the code editor was not taken: it is of document ${openedOn}, and document ${now} is there`);
-      return false;
-    }
-    this.currentCodeDocument.updateText(text);
-    return true;
-  }
-
-  /** @purity non-pure */
-  _createEditorCallbacks(): CodeEditorHost {
-    return {
-      highlight: (text, language) => this._highlight(text, language ?? this.language()),
-      isColoringOff: (text) => this._isColoringOff(text, this.language()),
-      canFold: () => this.isJson(),
-      onFold: (direction) => this.fold(direction),
-      /** @purity non-pure */
-      onTextChanged: (text) => {
-        let isTaken = true;
-        /** @purity non-pure */
-        const take = () => {
-          isTaken = this._takeEditorText(text);
-        };
-        runEditStep("document", take);
-        if (isTaken) runEditStep("mark", () => this._host.codeTextChanged());
-      },
-      /** @purity non-pure */
-      onTextSettled: () => {
-        runEditStep("colors off toast", () => this._tellNoColorsReason());
-        runEditStep("settled text", () => this._host.codeTextSettled());
-      },
-    };
-  }
-
-  /**
-   * Spec: INV-86 (2), INV-130 (5).
-   * Summary: When the editor first shows the document with no colors (at the start of edit mode or at a pause), the method shall show one toast for the document.
-   * Why: the owner read the white text after a fold as a lost color (JGQA B1 = a); the toast tells the cause.
-   * @purity non-pure
-   */
-  _tellNoColorsReason() {
-    const reason = this.editor?.plainReason ?? null; // Why: The editor of a document before tells nothing about this one.
-    if (reason === null || reason === "slow") return; // Why: whoever turned the colors off for the time they take tells it (INV-127 (2)(4)), through tellColorsOff.
-    if (this.language() === "plaintext") return; // Why: no colors of this text can go (INV-86 (2), INV-130 (7)).
-    const { colorsOff, colorsOffLongLine } = CONFIG.messages.codeEdit;
-    this.tellColorsOff(reason === "longLine" ? colorsOffLongLine : colorsOff(CONFIG.codeEdit.highlightMaxChars / 1024));
   }
 
   // Section: non-pure: opening (INV-89)
@@ -843,7 +722,7 @@ export default class CodeEditController {
    * @returns how the save ended, after its toast
    */
   async _write({ isSaveAs, encoding: chosen, generation, remember }: { isSaveAs: boolean; encoding: string; generation: number; remember: RememberedEncoding }): Promise<CodeSaveEnd> {
-    this._takeEditedText(); // Spec: INV-137 (3).
+    this._editCodeText.takeEditedText(); // Spec: INV-137 (3).
     const doc = this.document as CodeDocument;
     const source: SavedSource = { doc, text: this.currentText(), name: doc.fileName, ownFile: this.fileHandle, diskBase: this.currentCodeDocument.diskBase(), generation };
     // Why: The text is encoded and checked before the permission request or the save dialog, because the dialog may create the file it returns, so a stop after it could leave an empty file.
@@ -976,17 +855,12 @@ export default class CodeEditController {
   /**
    * Spec: INV-90 (7), INV-90 (8).
    * Summary: After a Save as gave a name of another language, the method shall color the text of the editor again, and tell the host.
-   * Why: recolor does the pause's work without its onTextSettled, and a text typed over the limit just before may be plain now (INV-86 (2)), so _tellNoColorsReason follows it.
    * @purity non-pure
    * @param generation - of the document the save started from
    */
   _followLanguage(generation: number) {
     this.currentCodeDocument.followLanguage();
-    /** @purity non-pure */
-    this._followWrite(generation, () => {
-      this.editor?.recolor();
-      this._tellNoColorsReason();
-    });
+    this._followWrite(generation, () => this._editCodeText.recolor());
     this._followWrite(generation, () => this._host.codeLanguageChanged(!this.isEditing())); // Why: The editor colors its text itself, and the view does not.
   }
 

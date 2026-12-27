@@ -66,7 +66,7 @@ import SpellPanel from "./classes/SpellPanel.ts";
 import { SpellDictionary } from "./spellCheck.ts";
 import { unpackDictionary } from "./spellPack.ts";
 import CodeFileDialog from "./classes/CodeFileDialog.ts";
-import CodeEditController from "./classes/CodeEditController.ts";
+import { createCodeEdit } from "./codeEditWiring.ts";
 import CodeEditor from "./classes/CodeEditor.ts";
 import CodeCommandPalette from "./classes/CodeCommandPalette.ts";
 import EventTurn from "./classes/EventTurn.ts";
@@ -294,7 +294,7 @@ const ui = new UIController(drawing, state, elements, scrollEngine, {
   // Spec: INV-85.
   // Summary: The code view's highlight.js shall color the code editor.
   createCodeEdit: (host) =>
-    new CodeEditController(fileAccess, codeFileDialog, {
+    createCodeEdit(fileAccess, codeFileDialog, {
       ...host,
       /** @purity non-pure */
       codeEditModeChanged: (isEditing: boolean) => {

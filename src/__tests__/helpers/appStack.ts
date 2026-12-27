@@ -21,7 +21,8 @@ import DocumentIndex from "../../js/classes/DocumentIndex.ts";
 import DocumentFind from "../../js/classes/DocumentFind.ts";
 import MatchHighlight from "../../js/classes/MatchHighlight.ts";
 import SpellPanel from "../../js/classes/SpellPanel.ts";
-import CodeEditController from "../../js/classes/CodeEditController.ts";
+import type CodeEditController from "../../js/classes/CodeEditController.ts";
+import { createCodeEdit } from "../../js/codeEditWiring.ts";
 import RunOneSave from "../../js/classes/RunOneSave.ts";
 import CodeEditor from "../../js/classes/CodeEditor.ts";
 import CodeCommandPalette from "../../js/classes/CodeCommandPalette.ts";
@@ -306,7 +307,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
             }
           : {}),
         createCodeEdit: (host: ConstructorParameters<typeof CodeEditController>[2]) =>
-          new CodeEditController(
+          createCodeEdit(
             fileAccess,
             codeDialog as CodeFileDialog,
             host,

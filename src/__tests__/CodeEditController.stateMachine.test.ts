@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import CodeEditController from "../js/classes/CodeEditController.ts";
+import type CodeEditController from "../js/classes/CodeEditController.ts";
+import { createCodeEdit } from "../js/codeEditWiring.ts";
 import { codeEditModeStateMachine } from "../js/codeEditTransitions.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import { leaveCode, openCode, readAgain, readCode, takeReloaded } from "./helpers/codeDocuments.ts";
@@ -76,12 +77,12 @@ function makeController({ withFactory = true } = {}) {
     codeTextSettled: vi.fn(),
   };
   const editing = withFactory ? { createEditor: (h: CodeEditorHost) => new CodeEditor(preview, h), highlight: () => null, now: () => 0 } : {};
-  ctrl = new CodeEditController(fakeFileAccess(), { askOpen: vi.fn(), askSaveEncoding: vi.fn() } as unknown as CodeFileDialog, { ...host, turn } as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave(), editing);
+  ctrl = createCodeEdit(fakeFileAccess(), { askOpen: vi.fn(), askSaveEncoding: vi.fn() } as unknown as CodeFileDialog, { ...host, turn } as unknown as ConstructorParameters<typeof CodeEditController>[2], new RunOneSave(), editing);
   ran = [];
   const original = ctrl._runTransitionAction.bind(ctrl);
-  vi.spyOn(ctrl, "_runTransitionAction").mockImplementation((action, run) => {
+  vi.spyOn(ctrl, "_runTransitionAction").mockImplementation((action) => {
     ran.push(action);
-    return original(action, run);
+    return original(action);
   });
   ctrl = inTurn(ctrl, turn);
 }
@@ -159,7 +160,7 @@ describe("AT-CEM 11-h code edit mode (INV-85): 8 events x 2 states", () => {
     const editedText = state === EDITING ? JSON_TEXT + "typed" : null;
     await fire(event);
     if (event === "codeDocumentReplaced") {
-      expect([ctrl.currentText(), ctrl.isDirty(), ctrl.canUndo(), ctrl.shownText()]).toEqual(["[1]\n", false, false, "[1]\n"]);
+      expect([ctrl.currentText(), ctrl.isDirty(), ctrl.undoState(), ctrl.shownText()]).toEqual(["[1]\n", false, null, "[1]\n"]);
     }
     if (cell === null) {
       expect(ran).toEqual([]);
@@ -197,7 +198,7 @@ describe("AT-CEM guards and other ways in (INV-85 (8))", () => {
     await inState(EDITING);
     await openJson("[2]\n", "y.json");
     expect(ran).toEqual(TABLE.codeDocumentReplaced[EDITING]?.[1]);
-    expect([observedState(), ctrl.currentText(), ctrl.canUndo()]).toEqual([VIEWING, "[2]\n", false]);
+    expect([observedState(), ctrl.currentText(), ctrl.undoState()]).toEqual([VIEWING, "[2]\n", null]);
     ran = [];
     leaveCode(ctrl);
     expect(ran).toEqual([]);
@@ -237,7 +238,7 @@ describe("AT-CEM guards and other ways in (INV-85 (8))", () => {
 
   it("should throw for an unknown guard or action (the table and the code cannot drift apart)", () => {
     expect(() => ctrl._isGuardTrue("isNothing")).toThrow();
-    expect(() => ctrl._runTransitionAction("doNothing", { text: "", isCut: false })).toThrow();
+    expect(() => ctrl._runTransitionAction("doNothing")).toThrow();
   });
 });
 

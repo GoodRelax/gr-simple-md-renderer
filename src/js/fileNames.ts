@@ -19,3 +19,11 @@ export function languageOfFileName(fileName: string): string | null {
   const ext = fileName.includes(".") ? fileName.slice(fileName.lastIndexOf(".")).toLowerCase() : "";
   return EXT_TO_HLJS.get(ext) ?? EXT_TO_HLJS.get(fileName) ?? null;
 }
+
+/**
+ * Summary: The function shall return the language that a file of this name is colored in, "plaintext" for a name of no language.
+ * @purity semi-pure-immutable
+ */
+export function languageOrPlaintext(fileName: string): string {
+  return languageOfFileName(fileName) ?? "plaintext";
+}

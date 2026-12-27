@@ -53,7 +53,8 @@ export default class PaletteCommands {
    */
   buttonStates(): Record<string, boolean | string | null> {
     // Spec: INV-85.
-    if (this.parts.codeEdit.isEditing()) return { undo: this.parts.codeEdit.canUndo(), redo: this.parts.codeEdit.canRedo() };
+    const undoState = this.parts.codeEdit.undoState();
+    if (undoState) return { undo: undoState.canUndo, redo: undoState.canRedo };
     const isEditing = this.parts.blockEdit.isEditing();
     // Spec: INV-67 (6).
     // Summary: The value shall be true when the selection is in one inline range.

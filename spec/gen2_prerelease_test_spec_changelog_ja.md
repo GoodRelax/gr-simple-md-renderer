@@ -495,3 +495,5 @@
 > v2.244 の変更 (2026-12-27、前のコードの文書の編集欄を、文書の世代で見分ける): `codeEdit.e2e.js` に、2 つめのファイルの Undo と Redo が前のファイルの字を出さない事を見る試験を 1 つ足した。製品の動きと、手で行うケースは変えていない。
 
 > v2.245 の変更 (2026-12-27、今のコードの文書を持つ部品を分けた): AT-STA-17 の対象に `CurrentCodeDocument.ts` を足した。AT-STA-27 は、コードの文書の入れ替えを `CurrentCodeDocument` で見る。製品の動きと、手で行うケースは変えていない。
+
+> v2.246 の変更 (2026-12-27、コードの編集欄の字を進める部品を分けた): AT の AT-CEC と AT-CEM は、Undo できるかを `undoState` に聞く。故障の総当たり (faultSurvey) に、`CurrentCodeDocument`・`EditCodeText`・`TellColoringDisabled` のメソッドを足した。製品の動きと、手で行うケースは変えていない。

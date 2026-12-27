@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import CodeEditController from "../js/classes/CodeEditController.ts";
+import type CodeEditController from "../js/classes/CodeEditController.ts";
+import { createCodeEdit } from "../js/codeEditWiring.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import RunOneSave from "../js/classes/RunOneSave.ts";
 import { CONFIG } from "../js/config.ts";
@@ -103,7 +104,7 @@ async function openCodeFile(): Promise<SavedDocument> {
     codeFileSaved: () => {},
     codeTextChanged: () => {},
   } as unknown as ConstructorParameters<typeof CodeEditController>[2];
-  const ctrl = inTurn(new CodeEditController(access, {} as CodeFileDialog, host, new RunOneSave()), turn);
+  const ctrl = inTurn(createCodeEdit(access, {} as CodeFileDialog, host, new RunOneSave()), turn);
   const open = async (text: string, handle: FakeFileHandle) => openCode(ctrl, await readCode(ctrl, new File([text], handle.name, { lastModified: 1000 })) as CodeDocument, handle);
   const file = fakeFileHandle({ name: NAMES.code, content: [OPENED] });
   await open(OPENED, file);
