@@ -19,12 +19,12 @@ const COMPOSER = "main.ts";
 const LAYERS = ["Entity", "Use Case", "Adapter", "Framework", OUTSIDE];
 const USE_CASE = LAYERS.indexOf("Use Case");
 
-// Why: File and FileSystemFileHandle are not in the pattern, because the save use cases hand a file on and touch no page with it.
+// Why: File is not in the pattern, because it belongs to no page (AT-ARC-08 holds which inner files may still name it).
 const PAGE_NAMES =
   /^(?:globalThis|self|document|window|location|navigator|alert|confirm|prompt|matchMedia|getComputedStyle|getSelection|(?:request|cancel)(?:AnimationFrame|IdleCallback)|scroll(?:To|By)|Window|Document|DocumentFragment|Element|Node|NodeList|ParentNode|ChildNode|Range|Selection|Text|EventTarget|(?:[A-Z][A-Za-z]*)?Event|(?:HTML|SVG)[A-Z][A-Za-z]*|DOM(?:Rect|Parser|StringMap|TokenList)|(?:Mutation|Resize|Intersection)Observer)$/;
 
-/** Why: They belong to the browser and to no page: the clock, the addresses, the text codecs, and the file that the save use cases hand on (AT-ARC-08 holds which files may still name the last). */
-const HOST_NAMES = ["File", "FileSystemFileHandle", "TextDecoder", "TextEncoder", "URL", "performance", "setTimeout"];
+/** Why: They belong to the browser and to no page: the clock, the addresses, the text codecs, and the content of a file (AT-ARC-08 holds which files may still name the last). */
+const HOST_NAMES = ["File", "TextDecoder", "TextEncoder", "URL", "performance", "setTimeout"];
 
 /** Summary: The function shall read the layer of each file from the lists of the spec (3.2), by its path under src/js. */
 function readLayers(): Map<string, number> {

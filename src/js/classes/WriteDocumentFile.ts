@@ -1,5 +1,5 @@
 import type ConfirmOverwrite from "./ConfirmOverwrite.ts";
-import type { DownloadOffer, EditMessages, FileAccessPort, FileContent, FileToWrite, OfferedFile, OwnFileAccess, PickedFileAccess, SaveAccess, WriteOutcome, WriteRequest } from "../savingPorts.ts";
+import type { DownloadOffer, EditMessages, FileAccessPort, FileContent, FileFailure, FileToWrite, OfferedFile, OwnFileAccess, PickedFileAccess, SaveAccess, WriteOutcome, WriteRequest } from "../savingPorts.ts";
 import type { FileReference } from "../fileReference.ts";
 
 /**
@@ -27,14 +27,13 @@ export default class WriteDocumentFile {
 
   /**
    * Spec: INV-25.
-   * Summary: The method shall choose the toast by the name of the error.
+   * Summary: The method shall choose the toast by the reason of the failure.
    * @purity semi-pure-immutable
    */
-  _failedWith(error: unknown): { event: "writeFailed"; message: string } {
-    const name = (error as { name?: string } | null)?.name;
-    if (name === "SecurityError") return { event: "writeFailed", message: this._messages.saveActivationLost };
-    if (name === "NotFoundError") return { event: "writeFailed", message: this._messages.saveNotFound };
-    return { event: "writeFailed", message: this._messages.saveFailed };
+  _failedWith(reason: FileFailure): { event: "writeFailed"; message: string } {
+    const { saveActivationLost, saveNotFound, saveDenied, saveFailed } = this._messages;
+    const messages: Record<FileFailure, string> = { activationLost: saveActivationLost, fileGone: saveNotFound, denied: saveDenied, failed: saveFailed };
+    return { event: "writeFailed", message: messages[reason] };
   }
 
   // Section: semi-pure-mutable
@@ -63,7 +62,7 @@ export default class WriteDocumentFile {
   /**
    * Spec: INV-33.
    * Summary: The method shall open the way to the file at once: the permission request for the document's own file, or the save dialog, or none for a download.
-   * Why: The browser opens it only inside a press, so the caller calls this before any await. The file access gives an error as a rejected promise, never as a throw.
+   * Why: The browser opens it only inside a press, so the caller calls this before any await. The file access gives an error as an answer, never as a throw, so the caller may leave the answer unread.
    * @purity non-pure
    * @param offered - what the save dialog offers
    */
@@ -71,18 +70,6 @@ export default class WriteDocumentFile {
     if (!this._fileAccess.canWriteInPlace()) return { way: "download" };
     if (!isSaveAs && ownFile) return { way: "ownFile", fileHandle: ownFile, permission: this._fileAccess.startPermissionRequest(ownFile) };
     return { way: "pickedFile", picked: this._fileAccess.startSavePicker(offered.fileName, offered.kind, offered.otherNames) };
-  }
-
-  /**
-   * Summary: The method shall leave the answer of an opened way unread.
-   * Why: Nobody waits for the user's answer any more, and a dialog canceled now would be an unhandled rejection.
-   * @purity non-pure
-   */
-  ignoreAccess(access: SaveAccess) {
-    /** @purity pure */
-    const ignore = () => {};
-    if (access.way === "ownFile") access.permission.catch(ignore);
-    if (access.way === "pickedFile") access.picked.catch(ignore);
   }
 
   /**
@@ -117,13 +104,16 @@ export default class WriteDocumentFile {
     { fileName, diskBase, contentFor, confirmer }: WriteRequest<Content>,
     { fileHandle, permission }: OwnFileAccess,
   ): Promise<WriteOutcome<Content>> {
+    const allowed = await permission;
+    if (allowed !== "granted") return this._failedWith(allowed);
+    let answer;
     try {
-      if ((await permission) !== "granted") return { event: "writeFailed", message: this._messages.saveDenied };
-      const answer = await this._confirmOverwrite.confirm({ fileHandle, ...diskBase, confirmer });
-      if (answer === "canceled") return { event: "saveCanceled" };
-    } catch (error) {
-      return this._failedWith(error);
+      answer = await this._confirmOverwrite.confirm({ fileHandle, ...diskBase, confirmer });
+    } catch {
+      return this._failedWith("failed"); // Why: Only the modal can throw here, and without an answer of the user nothing may be written.
     }
+    if (answer === "canceled") return { event: "saveCanceled" };
+    if (answer === "gone") return this._failedWith("fileGone");
     const content = contentFor(null);
     return content === null ? { event: "saveCanceled" } : this._writeTo({ fileHandle, fileName, isRecognized: true, content });
   }
@@ -131,7 +121,7 @@ export default class WriteDocumentFile {
   /**
    * Spec: INV-24, INV-108, INV-111 (7).
    * Why: The save dialog empties an existing file it returns, so there is nothing left to compare.
-   * Why: Only the answer of the dialog is read as a cancel. An AbortError of the write is a failure, because the file is empty then.
+   * Why: Only the answer of the dialog is read as a cancel. A write that the browser broke off is a failure, because the file is empty then.
    * Why: The question whether the file is the document's own comes before the write, because nothing may wait after it.
    * @purity non-pure
    */
@@ -139,18 +129,17 @@ export default class WriteDocumentFile {
     request: WriteRequest<Content>,
     { picked }: PickedFileAccess,
   ): Promise<WriteOutcome<Content>> {
-    let fileHandle;
-    try {
-      fileHandle = await picked;
-    } catch (error) {
-      if ((error as { name?: string } | null)?.name !== "AbortError") return this._failedWith(error);
+    const answer = await picked;
+    if ("failure" in answer) {
+      if (answer.failure !== "canceled") return this._failedWith(answer.failure);
       return { event: "saveCanceled", ...this._offerOf(request) };
     }
+    const { fileHandle, fileName } = answer;
     const { contentFor, fileToRecognize } = request;
-    const content = contentFor(fileHandle.name);
+    const content = contentFor(fileName);
     if (content === null) return { event: "saveCanceled" };
     const isRecognized = fileToRecognize !== null && (await this._fileAccess.isSameFile(fileHandle, fileToRecognize));
-    return this._writeTo({ fileHandle, fileName: fileHandle.name, isRecognized, content });
+    return this._writeTo({ fileHandle, fileName, isRecognized, content });
   }
 
   /**
@@ -169,12 +158,8 @@ export default class WriteDocumentFile {
 
   /** @purity non-pure */
   async _writeTo<Content extends FileContent>(target: FileToWrite<Content>): Promise<WriteOutcome<Content>> {
-    let lastModified;
-    try {
-      lastModified = await this._fileAccess.writeFile(target.fileHandle, target.content.data);
-    } catch (error) {
-      return this._failedWith(error);
-    }
-    return { event: "fileWritten", message: this._messages.saved(target.fileName), written: { ...target, lastModified } };
+    const answer = await this._fileAccess.writeFile(target.fileHandle, target.content.data);
+    if ("failure" in answer) return this._failedWith(answer.failure);
+    return { event: "fileWritten", message: this._messages.saved(target.fileName), written: { ...target, lastModified: answer.lastModified } };
   }
 }

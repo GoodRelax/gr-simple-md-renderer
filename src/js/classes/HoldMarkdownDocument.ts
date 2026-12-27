@@ -207,7 +207,7 @@ export default class HoldMarkdownDocument {
    */
   readFile(
     target: { location: DocumentLocation },
-    check?: (file: File) => void,
+    check?: (file: { readonly size: number }) => void,
   ): Promise<{ bytes: Uint8Array; lastModified: number }> {
     return this.fileAccess.readFile(target.location.fileHandle as FileReference, check);
   }

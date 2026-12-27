@@ -6,6 +6,10 @@ import { CONFIG } from "../js/config.ts";
 import { fakeFileHandle, domError } from "./helpers/fakeFs.ts";
 import { withBom, toCrlf } from "./helpers/samples.ts";
 import type { SaveTraceEnv } from "../js/classes/SaveTrace.ts";
+import type { FileOnDisk, PickedFile } from "../js/savingPorts.ts";
+
+/** Summary: The function shall return the file that the user picks in the save dialog. */
+const pickedFrom = async (access: LocalFileAccess, name: string) => ((await access.startSavePicker(name)) as PickedFile).fileHandle as FileSystemFileHandle;
 
 const BOM = String.fromCharCode(0xfeff);
 
@@ -30,14 +34,14 @@ describe("LocalFileAccess (Adapter: local file read/write, no network)", () => {
     await expect(p).resolves.toBe("granted");
   });
 
-  it("AT-FA-02b should turn a synchronous throw into a rejected promise", async () => {
+  it("AT-FA-02b should turn a synchronous throw into an answer", async () => {
     const access = new LocalFileAccess(window);
     const handle = {
       requestPermission() {
         throw domError("SecurityError");
       },
     };
-    await expect(access.startPermissionRequest(handle as unknown as FileSystemFileHandle)).rejects.toMatchObject({ name: "SecurityError" });
+    await expect(access.startPermissionRequest(handle as unknown as FileSystemFileHandle)).resolves.toBe("activationLost");
   });
 
   it("AT-FA-03 should call showSaveFilePicker synchronously with the suggested name in startSavePicker (INV-33)", async () => {
@@ -49,7 +53,7 @@ describe("LocalFileAccess (Adapter: local file read/write, no network)", () => {
     const access = new LocalFileAccess({ showSaveFilePicker: picker });
     const p = access.startSavePicker("notes.md");
     expect(calls).toEqual(["notes.md"]);
-    expect((await p).name).toBe("notes.md");
+    expect(await p).toMatchObject({ fileName: "notes.md", fileHandle: { name: "notes.md" } });
     // Why: The file type name that the save dialog shows comes from CONFIG (R15).
     expect((picker.mock.calls[0][0] as SaveFilePickerOptions).types).toEqual([{ description: CONFIG.messages.edit.saveFileType, accept: { "text/markdown": [".md", ".markdown"] } }]);
     expect(CONFIG.messages.edit.saveFileType).toBe("Markdown");
@@ -87,7 +91,7 @@ describe("LocalFileAccess (Adapter: local file read/write, no network)", () => {
     const storedBefore = localStorage.length;
 
     // Why: With no file yet there is only the id, so the browser starts where it last saved with it.
-    const first = await access.startSavePicker("a.md");
+    const first = await pickedFrom(access, "a.md");
     expect((picker.mock.calls[0][0] as SaveFilePickerOptions).id).toBe(CONFIG.edit.savePickerId);
     expect(CONFIG.edit.savePickerId).toMatch(/^[A-Za-z0-9_-]{1,32}$/);
     expect("startIn" in (picker.mock.calls[0][0] as SaveFilePickerOptions)).toBe(false);
@@ -103,7 +107,7 @@ describe("LocalFileAccess (Adapter: local file read/write, no network)", () => {
     expect((picker.mock.calls[2][0] as SaveFilePickerOptions).id).toBe(CONFIG.edit.savePickerId);
 
     picker.mockImplementationOnce(() => Promise.reject(domError("AbortError")));
-    await expect(access.startSavePicker("d.md")).rejects.toMatchObject({ name: "AbortError" });
+    await expect(access.startSavePicker("d.md")).resolves.toEqual({ failure: "canceled" });
     await access.startSavePicker("e.md");
     expect(((picker.mock.calls[4][0] as SaveFilePickerOptions).startIn as FileSystemHandle).name).toBe("picked3.md");
 
@@ -122,24 +126,42 @@ describe("LocalFileAccess (Adapter: local file read/write, no network)", () => {
     expect(loaded.lastModified).toBe(4242);
   });
 
-  it("AT-FA-20 (INV-111) should also return all the bytes (BOM kept) from readFile, return the handle's file from getFile and let NotFoundError through", async () => {
+  it("AT-FA-20 (INV-111) should also return all the bytes (BOM kept) from readFile, and answer from openFile the size, the time and the bytes of the handle's file", async () => {
     const bytes = withBom(toCrlf("# A\nb\n"));
     const handle = fakeFileHandle({ content: [bytes], lastModified: 4242 });
     const access = new LocalFileAccess(window);
     const loaded = await access.readFile(handle);
     expect([...loaded.bytes]).toEqual([...bytes]);
     expect([...loaded.bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
-    const file = await access.getFile(handle);
-    expect([file.name, file.lastModified, file.size]).toEqual(["doc.md", 4242, loaded.bytes.length]);
-    await expect(access.getFile(fakeFileHandle({ getFileError: domError("NotFoundError") }))).rejects.toMatchObject({ name: "NotFoundError" });
+    const file = (await access.openFile(handle)) as FileOnDisk;
+    expect([file.lastModified, file.size, await file.readBytes()]).toEqual([4242, loaded.bytes.length, loaded.bytes]);
+  });
+
+  it.each([
+    ["NotFoundError", "gone", "fileGone"],
+    ["SecurityError", "unreadable", "activationLost"],
+    ["AbortError", "unreadable", "failed"],
+    ["NotReadableError", "unreadable", "failed"],
+  ])("AT-FA-23 (INV-25, INV-108) should answer %s as %s when it opens a file and as %s from the permission and the write, and as a cancel only from the save dialog", async (name, opened, failure) => {
+    const error = domError(name);
+    const throwing = { name: "a.md", getFile: () => Promise.reject(error), requestPermission: () => Promise.reject(error), createWritable: () => Promise.reject(error) } as unknown as FileSystemFileHandle;
+    const access = new LocalFileAccess({ showSaveFilePicker: () => Promise.reject(error) });
+    expect([await access.openFile(throwing), await access.startPermissionRequest(throwing), await access.writeFile(throwing, "x")]).toEqual([opened, failure, { failure }]);
+    expect(await access.startSavePicker("a.md")).toEqual({ failure: name === "AbortError" ? "canceled" : failure });
+  });
+
+  it("AT-FA-24 (INV-111) should answer null from readBytes for a content that cannot be read, also when the file went away after it was opened", async () => {
+    const file = { size: 1, lastModified: 1, arrayBuffer: () => Promise.reject(domError("NotFoundError")) };
+    const opened = (await new LocalFileAccess(window).openFile({ getFile: async () => file } as unknown as FileSystemFileHandle)) as FileOnDisk;
+    expect(await opened.readBytes()).toBeNull();
   });
 
   it("AT-FT-21 INV-18 (1)(4), INV-21 should give the file to check in readFile before its text is read, and stop the read on a refusal (Reload)", async () => {
     const handle = fakeFileHandle({ name: "doc.md", content: ["# A\n"] });
-    const seen: ((string | number)[])[] = [];
+    const seen: number[][] = [];
     const text = vi.spyOn(Blob.prototype, "arrayBuffer");
-    await new LocalFileAccess(window).readFile(handle, (file) => seen.push([file.name, file.size, text.mock.calls.length]));
-    expect(seen).toEqual([["doc.md", 4, 0]]); // Why: the name and size are checked before any content is read
+    await new LocalFileAccess(window).readFile(handle, (file) => seen.push([file.size, text.mock.calls.length]));
+    expect(seen).toEqual([[4, 0]]); // Why: the size is checked before any content is read
     text.mockClear();
     const refused = new Error("refused");
     await expect(
@@ -157,17 +179,17 @@ describe("LocalFileAccess (Adapter: local file read/write, no network)", () => {
     await expect(access.readLastModified(gone)).rejects.toMatchObject({ name: "NotFoundError" });
   });
 
-  it("AT-FA-06a should do createWritable, write and close in writeFile and return the new lastModified", async () => {
+  it("AT-FA-06a should do createWritable, write and close in writeFile and answer the new lastModified", async () => {
     const handle = fakeFileHandle({ lastModified: 1000 });
-    const lm = await new LocalFileAccess(window).writeFile(handle, "new text");
+    const answer = await new LocalFileAccess(window).writeFile(handle, "new text");
     expect(handle.calls).toEqual(["createWritable", "write", "close", "getFile"]);
     expect(handle.state.written).toEqual(["new text"]);
-    expect(lm).toBe(2000);
+    expect(answer).toEqual({ lastModified: 2000 });
   });
 
-  it("AT-FA-06b should abort the writable and then throw on a failed write", async () => {
+  it("AT-FA-06b should abort the writable and then answer the failure on a failed write", async () => {
     const handle = fakeFileHandle({ writeError: new Error("disk full") });
-    await expect(new LocalFileAccess(window).writeFile(handle, "x")).rejects.toThrow("disk full");
+    await expect(new LocalFileAccess(window).writeFile(handle, "x")).resolves.toEqual({ failure: "failed" });
     expect(handle.calls).toEqual(["createWritable", "write", "abort"]);
   });
 
@@ -259,25 +281,25 @@ describe("writeFile clean-up and the lastModified read (spec 5.14.7)", () => {
     };
   }
 
-  it("should abort the writable and throw the close error on a failed close", async () => {
+  it("should abort the writable and answer the failure on a failed close", async () => {
     const h = handle({ closeError: new Error("close failed") });
-    await expect(new LocalFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).rejects.toThrow("close failed");
+    await expect(new LocalFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).resolves.toEqual({ failure: "failed" });
     expect(h.calls).toEqual(["createWritable", "write", "close", "abort"]);
   });
 
-  it("should not hide the write error when abort throws", async () => {
-    const h = handle({ writeError: new Error("disk full"), abortError: new Error("abort failed") });
-    await expect(new LocalFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).rejects.toThrow("disk full");
+  it("should not hide the write failure when abort throws", async () => {
+    const h = handle({ writeError: domError("NotFoundError"), abortError: new Error("abort failed") });
+    await expect(new LocalFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).resolves.toEqual({ failure: "fileGone" });
   });
 
-  it("should not hide the close error when abort throws", async () => {
-    const h = handle({ closeError: new Error("close failed"), abortError: new Error("abort failed") });
-    await expect(new LocalFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).rejects.toThrow("close failed");
+  it("should not hide the close failure when abort throws", async () => {
+    const h = handle({ closeError: domError("NotFoundError"), abortError: new Error("abort failed") });
+    await expect(new LocalFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).resolves.toEqual({ failure: "fileGone" });
   });
 
   it("should give null when the lastModified read fails after a successful write (the file is written)", async () => {
     const h = handle({ getFileError: new Error("gone") });
-    await expect(new LocalFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).resolves.toBeNull();
+    await expect(new LocalFileAccess(window).writeFile(h as unknown as FileSystemFileHandle, "x")).resolves.toEqual({ lastModified: null });
     expect(h.calls).toEqual(["createWritable", "write", "close", "getFile"]);
   });
 });
@@ -328,7 +350,7 @@ describe("LocalFileAccess: the save log (INV-109)", () => {
       return Promise.resolve(handle);
     });
     const access = new LocalFileAccess({ showSaveFilePicker: picker }, env.make);
-    const chosen = await access.startSavePicker("secret-notes.md");
+    const chosen = await pickedFrom(access, "secret-notes.md");
     env.t += 12.4;
     await access.writeFile(chosen, "# A\n");
     expect(env.lines).toEqual([
@@ -349,10 +371,10 @@ describe("LocalFileAccess: the save log (INV-109)", () => {
       return Promise.reject(domError("AbortError", "The user aborted a request."));
     };
     const access = new LocalFileAccess({ showSaveFilePicker: picker }, env.make);
-    await expect(access.startSavePicker("notes.md")).rejects.toMatchObject({ name: "AbortError" });
+    await expect(access.startSavePicker("notes.md")).resolves.toEqual({ failure: "canceled" });
     expect(env.lines).toEqual([`GRSMD save: picker fail AbortError "The user aborted a request." 412 ms id=yes startIn=no type=.md ${TAIL}`]);
     const throwing = new LocalFileAccess({ showSaveFilePicker: () => { throw domError("SecurityError", "Must be handling a user gesture"); } }, env.make);
-    await expect(throwing.startSavePicker("notes", "code")).rejects.toMatchObject({ name: "SecurityError" });
+    await expect(throwing.startSavePicker("notes", "code")).resolves.toEqual({ failure: "activationLost" });
     expect(env.lines.at(-1)).toBe(`GRSMD save: picker fail SecurityError "Must be handling a user gesture" 0 ms id=yes startIn=no type=none ${TAIL}`);
   });
 
@@ -369,16 +391,16 @@ describe("LocalFileAccess: the save log (INV-109)", () => {
       `GRSMD save: close ok 0 ms id=- startIn=- type=.py ${TAIL}`,
     ]);
     env.lines.length = 0;
-    await access.startPermissionRequest(fakeFileHandle({ name: "Makefile", permission: "denied" }));
+    expect(await access.startPermissionRequest(fakeFileHandle({ name: "Makefile", permission: "denied" }))).toBe("denied");
     const refused = Object.assign(new Error("denied"), { name: "NotAllowedError" }); // Why: fakeFileHandle rejects an Error.
-    await expect(access.startPermissionRequest(fakeFileHandle({ permission: refused }))).rejects.toBe(refused);
+    await expect(access.startPermissionRequest(fakeFileHandle({ permission: refused }))).resolves.toBe("failed");
     expect(env.lines).toEqual([
       `GRSMD save: permission fail state=denied 0 ms id=- startIn=- type=none ${TAIL}`,
       `GRSMD save: permission fail NotAllowedError "denied" 0 ms id=- startIn=- type=.md ${TAIL}`,
     ]);
     // Why: An older handle has no requestPermission.
     env.lines.length = 0;
-    await access.startPermissionRequest({ name: "a.md" } as unknown as FileSystemFileHandle);
+    expect(await access.startPermissionRequest({ name: "a.md" } as unknown as FileSystemFileHandle)).toBe("granted");
     expect(env.lines).toEqual([]);
   });
 
@@ -387,7 +409,7 @@ describe("LocalFileAccess: the save log (INV-109)", () => {
     const handle = fakeFileHandle({ name: "diary.md", writeError: domError("InvalidStateError", "diary.md at C:\\Users\\me\\diary.md changed") });
     const access = new LocalFileAccess({ showSaveFilePicker: () => Promise.resolve(handle) }, env.make);
     await access.startSavePicker("untitled.md");
-    await expect(access.writeFile(handle, "x")).rejects.toMatchObject({ name: "InvalidStateError" });
+    await expect(access.writeFile(handle, "x")).resolves.toEqual({ failure: "failed" });
     expect(env.lines.map((l) => l.split(" ms ")[0])).toEqual([
       "GRSMD save: picker ok 0",
       "GRSMD save: createWritable ok 0",
@@ -398,14 +420,14 @@ describe("LocalFileAccess: the save log (INV-109)", () => {
       createWritable: async () => ({ write: async () => {}, close: async () => { throw domError("InvalidStateError", "c.md was closed"); }, abort: async () => {} }),
     };
     await access.startPermissionRequest(closing as unknown as FileSystemFileHandle);
-    await expect(access.writeFile(closing as unknown as FileSystemFileHandle, "x")).rejects.toMatchObject({ name: "InvalidStateError" });
+    await expect(access.writeFile(closing as unknown as FileSystemFileHandle, "x")).resolves.toEqual({ failure: "failed" });
     expect(env.lines.slice(-3).map((l) => l.split(" ms ")[0])).toEqual([
       "GRSMD save: createWritable ok 0",
       "GRSMD save: write ok 0",
       `GRSMD save: close fail InvalidStateError "<name> was closed" 0`,
     ]);
     const broken = { name: "b.md", createWritable: () => Promise.reject(domError("NoModificationAllowedError", "locked")) };
-    await expect(access.writeFile(broken as unknown as FileSystemFileHandle, "x")).rejects.toBeTruthy();
+    await expect(access.writeFile(broken as unknown as FileSystemFileHandle, "x")).resolves.toEqual({ failure: "failed" });
     expect(env.lines.at(-1)).toBe(`GRSMD save: createWritable fail NoModificationAllowedError "locked" 0 ms id=- startIn=- type=.md ${TAIL}`);
     for (const line of env.lines) {
       expect(line).not.toMatch(/diary|untitled|Users|me\\/);
@@ -419,7 +441,7 @@ describe("LocalFileAccess: the save log (INV-109)", () => {
     const bodyBefore = document.body.innerHTML;
     const handle = fakeFileHandle({ name: "a.md" });
     const access = new LocalFileAccess({ showSaveFilePicker: () => Promise.resolve(handle) });
-    await access.writeFile(await access.startSavePicker("a.md"), "# A\n");
+    await access.writeFile(await pickedFrom(access, "a.md"), "# A\n");
     expect(info).toHaveBeenCalledTimes(4);
     expect(info.mock.calls.every(([line]) => line.startsWith("GRSMD save: "))).toBe(true);
     expect(info.mock.calls[0][0]).toMatch(/ build=unknown$/); // Why: The tests have no stamped help.
@@ -436,12 +458,12 @@ describe("LocalFileAccess: the save log never changes the save (INV-109 (5)(6), 
     ]) {
       const handle = fakeFileHandle({ name: "a.md", lastModified: 1000 });
       const access = new LocalFileAccess({ showSaveFilePicker: () => Promise.resolve(handle) }, make);
-      const chosen = await access.startSavePicker("a.md");
+      const chosen = await pickedFrom(access, "a.md");
       expect(chosen).toBe(handle);
-      await expect(access.writeFile(chosen, "# A\n")).resolves.toBe(2000);
+      await expect(access.writeFile(chosen, "# A\n")).resolves.toEqual({ lastModified: 2000 });
       expect(handle.state.written).toEqual(["# A\n"]);
       await expect(access.startPermissionRequest(handle)).resolves.toBe("granted");
-      await expect(access.writeFile(handle, "# B\n")).resolves.toBe(3000);
+      await expect(access.writeFile(handle, "# B\n")).resolves.toEqual({ lastModified: 3000 });
     }
   });
 
@@ -480,20 +502,20 @@ describe("LocalFileAccess: the save log never changes the save (INV-109 (5)(6), 
     ]);
   });
 
-  it("AT-FA-19 (INV-109 (4)) should keep the save dialog's other names out of the log, and still reject, not throw, for bad arguments (review 1, finding 4)", async () => {
+  it("AT-FA-19 (INV-109 (4)) should keep the save dialog's other names out of the log, and still answer, not throw, for bad arguments (review 1, finding 4)", async () => {
     const env = traceEnv();
     const picker = () => Promise.reject(domError("AbortError", "a.py and a.txt are open"));
     const access = new LocalFileAccess({ showSaveFilePicker: picker }, env.make);
-    await expect(access.startSavePicker("a.txt", "code", ["a.py"])).rejects.toMatchObject({ name: "AbortError" });
+    await expect(access.startSavePicker("a.txt", "code", ["a.py"])).resolves.toEqual({ failure: "canceled" });
     expect(env.lines.at(-1)).toContain('picker fail AbortError "<name> and <name> are open"');
     let started;
     expect(() => {
       started = access.startSavePicker("a.md", "markdown", null as unknown as string[]);
     }).not.toThrow();
-    await expect(started).rejects.toBeInstanceOf(TypeError);
+    await expect(started).resolves.toEqual({ failure: "failed" });
     expect(() => {
       started = access.startPermissionRequest(null as unknown as FileSystemFileHandle);
     }).not.toThrow();
-    await expect(started).rejects.toBeInstanceOf(TypeError);
+    await expect(started).resolves.toBe("failed");
   });
 });

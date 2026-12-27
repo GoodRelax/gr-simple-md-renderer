@@ -201,7 +201,7 @@ describe("AT-UI-71 INV-56 an empty #editor taken into a non-empty document asks 
 
   it("should ignore a second Save press while writing, without asking", async () => {
     await withDocument();
-    const permission = deferred<string>();
+    const permission = deferred<"granted">();
     access.startPermissionRequest = () => permission.promise;
     const saving = app.ui.requestSave(); // Why: No change of #editor is unrendered yet, so no question comes.
     expect(app.ui.documents.currentSaveOperationState).toBe("writingFile");

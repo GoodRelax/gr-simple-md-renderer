@@ -39,7 +39,7 @@ const WAYS_OF_WORK = wordList("AT-ARC-12 way");
 const NOT_NOUNS = wordList("AT-ARC-12 noun");
 
 // Why: Each work that ends an exception lowers the number, or as many new ones could come unseen; only a new ruling of the owner may raise it.
-const MOST_EXCEPTIONS = 87;
+const MOST_EXCEPTIONS = 83;
 
 const linesOf = (rule: string, allowed: readonly { rule: string; path: string; names: string[] }[]) => allowed.filter((row) => row.rule === rule).flatMap(({ path, names }) => names.map((name) => `${path}: ${name}`));
 const allowedBy = (rule: string) => [...linesOf(rule, EXCEPTIONS), ...linesOf(rule, KEPT)].sort();

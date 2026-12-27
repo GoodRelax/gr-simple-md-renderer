@@ -21,7 +21,7 @@ export default class ConfirmOverwrite {
    * Why: After [Overwrite] the file is read again; when its content moved while the modal was open, the check starts again, so a write made during the question is not lost silently, and a change of the time alone does not ask again (owner ruling JGQA F4 = a).
    * @purity non-pure
    * @param check.baselineTime - the file time of the baseline; null: not known
-   * @throws {DOMException} NotFoundError
+   * @returns gone: the file is not there any more, so there is nothing to ask about (INV-25)
    */
   async confirm({ fileHandle, baselineBytes, baselineTime, confirmer }: {
     fileHandle: FileReference;
@@ -30,9 +30,12 @@ export default class ConfirmOverwrite {
     for (;;) {
       const seen = await this._checkFileChange.inspect(fileHandle, baselineBytes, { readAll: true });
       if (seen.state === "same") return "mayWrite";
+      if (seen.state === "gone") return "gone";
       const isConfirmed = await confirmer.confirmOverwrite({ reason: seen.state, baselineTime, diskTime: seen.diskTime });
       if (!isConfirmed) return "canceled";
-      if (await this._checkFileChange.isStillAsSeen(fileHandle, seen)) return "mayWrite";
+      const again = await this._checkFileChange.compareWithSeen(fileHandle, seen);
+      if (again === "gone") return "gone";
+      if (again === "asSeen") return "mayWrite";
     }
   }
 }

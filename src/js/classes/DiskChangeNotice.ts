@@ -58,11 +58,10 @@ export default class DiskChangeNotice {
     let seen;
     try {
       seen = await this._check.inspect(target.fileHandle, target.baselineBytes);
-    } catch {
-      return; // Why: a file that is gone or can't be read is not told here; the next save tells it (INV-112 (2)).
     } finally {
       this._isRunning = false;
     }
+    // Why: a file that is gone or can't be read is not told here; the next save tells it (INV-112 (2)).
     if (seen.state !== "changed" || !isSameDiskTarget(this._target(), target)) return;
     const told = this._told;
     const isToldAlready = told && told.baselineBytes === target.baselineBytes && isSameStamp(told.stamp, seen.stamp);

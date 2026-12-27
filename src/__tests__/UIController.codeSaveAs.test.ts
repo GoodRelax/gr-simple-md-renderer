@@ -21,7 +21,7 @@ import { showToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { keydown } from "./helpers/editDom.ts";
-import { deferred, fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
+import { deferred, fakeFileAccess, fakeFileHandle, pickedFile } from "./helpers/fakeFs.ts";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess } from "./helpers/fakeFs.ts";
@@ -80,7 +80,7 @@ async function saveAsToWait(name: string) {
     await writing.promise;
     return write(...args);
   });
-  vi.spyOn(access, "startSavePicker").mockImplementationOnce(async () => fakeFileHandle({ name }));
+  vi.spyOn(access, "startSavePicker").mockImplementationOnce(async () => pickedFile(fakeFileHandle({ name })));
   keydown(document.body, "S", { ctrlKey: true, shiftKey: true });
   await settle();
   return async () => {
@@ -222,12 +222,12 @@ describe("AT-UI-154 a code document that the user worked on stays when its first
   it("AT-UI-154c (INV-54) should keep the document of a save that goes on, so that the word of the failed save is true", async () => {
     keydown(document.body, "e");
     type("typed\n");
-    const writing = deferred<number>();
+    const writing = deferred<Awaited<ReturnType<FakeFileAccess["writeFile"]>>>();
     vi.spyOn(access, "writeFile").mockImplementationOnce(() => writing.promise);
     keydown(document.body, "s", { ctrlKey: true });
     app.elements.editBtn.click();
     await failDrawing();
-    writing.reject(new Error("disk full"));
+    writing.resolve({ failure: "failed" });
     await settle();
     expect([...shown(), app.codeEdit.editCodeText.isUnsaved(), messages()]).toEqual(["code", "a.js", TYPED, true, [CONFIG.messages.edit.saveFailed]]);
   });
@@ -251,13 +251,13 @@ describe("AT-UI-154 a code document that the user worked on stays when its first
   });
 
   it("AT-UI-154g should keep a document that the user only saves, while its file is written", async () => {
-    const writing = deferred<number>();
+    const writing = deferred<Awaited<ReturnType<FakeFileAccess["writeFile"]>>>();
     vi.spyOn(access, "writeFile").mockImplementationOnce(() => writing.promise);
     keydown(document.body, "s", { ctrlKey: true });
     await settle();
     expect(app.documents.isSaving()).toBe(true);
     await failDrawing();
-    writing.resolve(2000);
+    writing.resolve({ lastModified: 2000 });
     await settle();
     expect([...shown(), drawnText(), alerts(), messages()]).toEqual(["code", "a.js", OPENED, OPENED, [], [CONFIG.messages.edit.saved("a.js")]]);
   });

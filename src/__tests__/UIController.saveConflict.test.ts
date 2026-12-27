@@ -102,7 +102,7 @@ describe("UIController and the check on the return to the tab (INV-112)", () => 
     expect(new TextDecoder().decode(target.baselineBytes)).toBe(DOC);
 
     // Why: a save waits for its permission here, so the document is saving.
-    const permission = deferred<string>();
+    const permission = deferred<"granted">();
     access.startPermissionRequest = () => permission.promise;
     editHello();
     const saving = app.ui.requestSave();

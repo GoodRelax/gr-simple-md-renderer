@@ -264,7 +264,7 @@ describe("UIController and the code document (SC-27; INV-85 (5), INV-89, INV-90,
     const write = access.writeFile.bind(access);
     access.writeFile = async (handle, data) => {
       await write(handle, data);
-      return writtenTime;
+      return { lastModified: writtenTime };
     };
     await drop("# Title\n", "a.txt");
     await app.ui.requestSaveAs();

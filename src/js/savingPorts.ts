@@ -13,7 +13,7 @@ export type OverwriteConfirmPort = {
 };
 
 /** Summary: The type shall be the answer to the question whether a save may overwrite its file. */
-export type OverwriteAnswer = "mayWrite" | "canceled";
+export type OverwriteAnswer = "mayWrite" | "canceled" | "gone";
 
 /** Summary: The port shall ask before a save writes over what it would lose: a file that changed, or one whose text could not be read whole (INV-89 (11)). */
 export interface SaveConfirmPort extends OverwriteConfirmPort {
@@ -29,26 +29,39 @@ export interface SaveOutcomePort {
 /** Summary: The type shall be the kind of a document to save, which decides the file types that the save dialog offers. */
 export type SavedKind = "markdown" | "code";
 
+/** Summary: The type shall be why the browser did not open or write a file: the press was over (INV-33), the file is not there any more, the user did not allow it, or anything else. */
+export type FileFailure = "activationLost" | "fileGone" | "denied" | "failed";
+
+/** Summary: The type shall be the file that the user picked in the save dialog, with its name. */
+export type PickedFile = { fileHandle: FileReference; fileName: string };
+
+/**
+ * Spec: INV-111.
+ * Summary: The type shall be a file as it stands on the disk now; readBytes returns null when the content cannot be read, for whatever reason.
+ */
+export type FileOnDisk = { size: number; lastModified: number; readBytes(): Promise<Uint8Array | null> };
+
 /**
  * Spec: 5.14.7.
  * Summary: The port shall be the file access as the save and reload use cases call it (LocalFileAccess implements it).
+ * Why: The answers of openFile, writeFile, startPermissionRequest and startSavePicker are values also when the browser failed, so no use case knows the errors of the browser, and an answer that nobody reads is no unhandled rejection.
  */
 export interface FileAccessPort {
   canWriteInPlace(): boolean;
   noteFile(fileHandle: FileReference | null): void;
-  getFile(fileHandle: FileReference): Promise<File>;
-  readFile(fileHandle: FileReference, check?: (file: File) => void): Promise<{ bytes: Uint8Array; lastModified: number }>;
-  writeFile(fileHandle: FileReference, data: string | Uint8Array): Promise<number | null>;
-  startPermissionRequest(fileHandle: FileReference): Promise<string>;
-  startSavePicker(suggestedName: string, kind?: SavedKind, otherNames?: string[]): Promise<FileSystemFileHandle>;
+  openFile(fileHandle: FileReference): Promise<FileOnDisk | "gone" | "unreadable">;
+  readFile(fileHandle: FileReference, check?: (file: { readonly size: number }) => void): Promise<{ bytes: Uint8Array; lastModified: number }>;
+  writeFile(fileHandle: FileReference, data: string | Uint8Array): Promise<{ lastModified: number | null } | { failure: FileFailure }>;
+  startPermissionRequest(fileHandle: FileReference): Promise<"granted" | FileFailure>;
+  startSavePicker(suggestedName: string, kind?: SavedKind, otherNames?: string[]): Promise<PickedFile | { failure: FileFailure | "canceled" }>;
   isSameFile(one: FileReference, other: FileReference): Promise<boolean>;
   startDownload(suggestedName: string, data: string | Uint8Array, mimeType?: string): void;
 }
 
 /** Summary: The type shall be the way to the file, which the caller opens inside the press (INV-33). */
 export type SaveAccess = { way: "download" } | OwnFileAccess | PickedFileAccess;
-export type OwnFileAccess = { way: "ownFile"; fileHandle: FileReference; permission: Promise<string> };
-export type PickedFileAccess = { way: "pickedFile"; picked: Promise<FileSystemFileHandle> };
+export type OwnFileAccess = { way: "ownFile"; fileHandle: FileReference; permission: ReturnType<FileAccessPort["startPermissionRequest"]> };
+export type PickedFileAccess = { way: "pickedFile"; picked: ReturnType<FileAccessPort["startSavePicker"]> };
 
 /** Summary: The type shall hold the name and the kind that the save dialog offers, and other names to keep out of the log (INV-109 (4)). */
 export type OfferedFile = { fileName: string; kind: SavedKind; otherNames?: string[] };
@@ -85,8 +98,11 @@ export type WriteOutcome<Content extends FileContent> =
 export type WrittenOutcome<Content extends FileContent> = { event: "fileWritten"; message: string; written: WrittenFile<Content> };
 export type UnwrittenOutcome = { event: "downloadStarted" | "writeFailed"; message: string } | { event: "saveCanceled"; downloadOffer?: DownloadOffer };
 
-/** Summary: The type shall be the file of a code document as a save wrote it. */
-export type SavedCodeFile = File;
+/**
+ * Summary: The type shall be the file of a code document as a save wrote it.
+ * Why: The save only hands it on to the screen, which made it, and reads its name.
+ */
+export type SavedCodeFile = { readonly name: string };
 
-/** Summary: The type shall be the download that a toast offers when the save dialog ended with AbortError (INV-108), with isMadeUtf8 for a file read in another encoding that it writes in UTF-8. */
+/** Summary: The type shall be the download that a toast offers when the save dialog ended without a file (INV-108), with isMadeUtf8 for a file read in another encoding that it writes in UTF-8. */
 export type DownloadOffer = { fileName: string; start: () => void; isMadeUtf8?: boolean };

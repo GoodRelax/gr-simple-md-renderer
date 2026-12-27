@@ -116,14 +116,12 @@ export default class SaveMarkdownDocument {
         source.bodyText = steps.getBody();
         const unwritable = loneSurrogateLines(source.bodyText);
         if (unwritable.length > 0) {
-          this._ignoreAccess(source); // Why: The commit itself can make such a character, after the access started.
-          this._oneSave.dispatch("saveCanceled");
+          this._oneSave.dispatch("saveCanceled"); // Why: The commit itself can make such a character, after the access started, whose answer nobody reads then.
           steps.tellUnwritable(unwritable);
           settle();
           return;
         }
         const access = source.access ?? this._startAccess(event, source);
-        source.access = access; // Why: A save that fails later leaves the answer unread, whenever the access started.
         this._oneSave.dispatch("editsCommitted");
         settle(this._write(source, access, steps));
       };
@@ -208,13 +206,7 @@ export default class SaveMarkdownDocument {
   _endFailed(source: MarkdownSource, steps: SaveSteps, error: unknown) {
     const { documentId } = source.session;
     console.error(`Saving document ${documentId} failed:`, errorNameForLog(error));
-    this._ignoreAccess(source);
     this._end(source, { event: "writeFailed", message: this._messages.saveFailed }, steps);
-  }
-
-  /** @purity non-pure */
-  _ignoreAccess({ access }: MarkdownSource) {
-    if (access) this._writeDocumentFile.ignoreAccess(access);
   }
 
   /**

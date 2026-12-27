@@ -23,7 +23,7 @@ import EventTurn from "../js/classes/EventTurn.ts";
 import UIController from "../js/classes/UIController.ts";
 import { CONFIG } from "../js/config.ts";
 import { setupApp, dropEvent, settle, BASE_TITLE } from "./helpers/appStack.ts";
-import { fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
+import { fakeFileAccess, fakeFileHandle, pickedFile } from "./helpers/fakeFs.ts";
 import { keydown } from "./helpers/editDom.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
@@ -557,7 +557,7 @@ it.each([["edit mode", true], ["the view", false]])("AT-UI-114 should mark the c
     app.search._search();
     expect(marked()).toEqual([["cat", true]]);
     const moves = scrollTargetTo.mock.calls.length;
-    access.startSavePicker = async () => fakeFileHandle({ name: "b.py", calls: access.calls }) as unknown as FileSystemFileHandle;
+    access.startSavePicker = async () => pickedFile(fakeFileHandle({ name: "b.py", calls: access.calls }));
     await app.codeEdit.saveCodeDocument.saveAs();
     expect([languageOrPlaintext(app.codeEdit.currentCodeDocument.fileName()), app.codeEdit.editCodeText.isEditing()]).toEqual(["python", isEditing]);
     expect(marked()).toEqual([["cat", true]]);

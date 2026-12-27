@@ -365,7 +365,7 @@ describe("SaveMarkdownDocument: what Save and Save as write and take as the base
     const write = access.writeFile.bind(access);
     access.writeFile = async (h, text) => {
       await write(h, text);
-      return null; // Why: the time after the write could not be read
+      return { lastModified: null }; // Why: the time after the write could not be read
     };
     const first = await save.execute(request({ handle, confirmer, bodyText: "# One\n" }));
     expect(first.session.baselineLastModified).toBeNull();
@@ -407,7 +407,7 @@ describe("SaveMarkdownDocument: what Save and Save as write and take as the base
 describe("the file is written but its new lastModified cannot be read (INV-39, INV-111)", () => {
   it("should give saved on Save, and record the baseline time as not known (null), not as the time before the write", async () => {
     const { access, save } = setup({ lastModified: 1000 });
-    access.writeFile = vi.fn(async () => null);
+    access.writeFile = vi.fn(async () => ({ lastModified: null }));
     const outcome = await save.execute(request());
     expect(outcome.status).toBe("saved");
     expect(outcome.message).toBe(M.saved("doc.md"));
@@ -420,7 +420,7 @@ describe("the file is written but its new lastModified cannot be read (INV-39, I
     ["a pasted document (no file time known)", () => DocumentSession.fromPastedText("# Doc\n", 9)],
   ])("should give saved on Save as of %s, and record the baseline time as not known", async (_name, makeSession) => {
     const { access, saveAs } = setup();
-    access.writeFile = vi.fn(async () => null);
+    access.writeFile = vi.fn(async () => ({ lastModified: null }));
     const req = request({ session: makeSession(), permissionOrPicker: Promise.resolve(fakeFileHandle({ name: "p.md" })) });
     const outcome = await saveAs.execute(req);
     expect(outcome.status).toBe("saved");

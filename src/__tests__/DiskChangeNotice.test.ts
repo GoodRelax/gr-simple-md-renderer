@@ -63,7 +63,7 @@ describe("DiskChangeNotice (INV-112)", () => {
   it.each<[name: string, inspect: () => Promise<Seen>]>([
     ["only the time changed (same)", async () => ({ state: "same", diskTime: 5000, stamp: stamp(3, 5000) })],
     ["the file can't be read", async () => ({ state: "unreadable", diskTime: null, stamp: null })],
-    ["the file is gone (NotFoundError)", async () => Promise.reject(new DOMException("gone", "NotFoundError"))],
+    ["the file is gone", async () => ({ state: "gone", diskTime: null, stamp: null })],
   ])("AT-DCN-03 (INV-112 (2)) should give no notice when %s", async (_name, inspect) => {
     const t = setup();
     t.deps.check.inspect.mockImplementation(inspect);

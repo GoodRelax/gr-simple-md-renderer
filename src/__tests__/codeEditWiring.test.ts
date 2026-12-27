@@ -13,7 +13,7 @@ import { CONFIG } from "../js/config.ts";
 import { setToastContainer, showToast } from "../js/utils.ts";
 import FileRefusal from "../js/classes/FileRefusal.ts";
 import { refusedBackground } from "./helpers/fakeWorker.ts";
-import { fakeFileAccess, fakeFileHandle, domError, deferred } from "./helpers/fakeFs.ts";
+import { fakeFileAccess, fakeFileHandle, domError, deferred, pickedFile } from "./helpers/fakeFs.ts";
 import LocalFileAccess, { pickerTypesOf } from "../js/classes/LocalFileAccess.ts";
 import { languageOrPlaintext } from "../js/fileNames.ts";
 import type { FakeFileAccess, FakeFileAccessOptions, FakeFileHandle } from "./helpers/fakeFs.ts";
@@ -285,7 +285,7 @@ describe("The parts of the code document: Save (INV-90)", () => {
   });
 
   it("AT-CEC-12 should ask on the next Save only when the content changed, with the time unknown, after a write whose time could not be read", async () => {
-    const write = vi.spyOn(access, "writeFile").mockResolvedValue(null);
+    const write = vi.spyOn(access, "writeFile").mockResolvedValue({ lastModified: null });
     const { handle } = await open(utf8("a\n"));
     await codeEdit.saveCodeDocument.save();
     expect((codeEdit.currentCodeDocument.document as CodeDocument).lastModified).toBeNull();
@@ -648,7 +648,7 @@ describe("The parts of the code document: Save (INV-90)", () => {
   it("AT-CEC-88a (INV-137 (4)) should ask nothing at the next save when Save as wrote the document's own file, for which the dialog gives another handle, and the new base then threw", async () => {
     const { doc, handle } = await open(utf8("a\n"));
     const own = { ...handle } as FakeFileHandle;
-    vi.spyOn(access, "startSavePicker").mockResolvedValue(own);
+    vi.spyOn(access, "startSavePicker").mockResolvedValue(pickedFile(own));
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(Object.getPrototypeOf(doc) as CodeDocument, "withSaved").mockImplementationOnce(() => {
       throw new RangeError("the text of the document");
@@ -663,7 +663,7 @@ describe("The parts of the code document: Save (INV-90)", () => {
   it("AT-CEC-88b (INV-137 (4)) should leave the base of a document alone that is opened while Save as finds out whether it writes the own file of the one before", async () => {
     const { handle } = await open(utf8("a\n"));
     const answer = deferred<boolean>();
-    vi.spyOn(access, "startSavePicker").mockResolvedValue({ ...handle } as FakeFileHandle);
+    vi.spyOn(access, "startSavePicker").mockResolvedValue(pickedFile({ ...handle } as FakeFileHandle));
     const isSameFile = vi.spyOn(access, "isSameFile").mockReturnValue(answer.promise);
     codeEdit.currentCodeDocument.updateText("b\n");
     const saving = codeEdit.saveCodeDocument.saveAs();
@@ -679,7 +679,7 @@ describe("The parts of the code document: Save (INV-90)", () => {
   it("AT-CEC-88c (INV-137 (4), INV-58) should write the file and end the save when the browser never tells whether it is the own file", async () => {
     const { handle } = await open(utf8("a\n"));
     const picked = { ...handle, isSameEntry: () => new Promise(() => {}) } as unknown as FakeFileHandle;
-    vi.spyOn(access, "startSavePicker").mockResolvedValue(picked);
+    vi.spyOn(access, "startSavePicker").mockResolvedValue(pickedFile(picked));
     vi.spyOn(access, "isSameFile").mockImplementation((one, other) => new LocalFileAccess(window).isSameFile(one, other));
     codeEdit.currentCodeDocument.updateText("b\n");
     onTestFinished(() => void vi.useRealTimers());
@@ -780,7 +780,7 @@ describe("The parts of the code document: Save (INV-90)", () => {
   ] as [string, () => Promise<void>, number, string[]?][])("AT-CEC-90 (INV-90 (7), (8)) should let the colors and the tools follow the language of a .md name only after the opening as Markdown ended, and not when the document %s", async (_name, end, told, picked = ["notes.md", "data.json"]) => {
     const names = [...picked];
     access = fakeFileAccess();
-    vi.spyOn(access, "startSavePicker").mockImplementation(async () => fakeFileHandle({ name: names.shift() as string }));
+    vi.spyOn(access, "startSavePicker").mockImplementation(async () => pickedFile(fakeFileHandle({ name: names.shift() as string })));
     codeEdit = codeInTurn(createCodeEdit(access, dialog as unknown as CodeFileDialog, host as unknown as Parameters<typeof createCodeEdit>[2], oneSave), turn);
     let toldBefore = -1;
     host.reopenAsMarkdown.mockImplementation(async () => {

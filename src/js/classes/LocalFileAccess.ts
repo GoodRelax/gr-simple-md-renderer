@@ -2,7 +2,7 @@ import { CONFIG } from "../config.ts";
 import { extensionOf, PICKER_EXTENSION } from "../fileNames.ts";
 import SaveTrace from "./SaveTrace.ts";
 import type { SaveTraceContext, SaveTraceEnv } from "./SaveTrace.ts";
-import type { FileAccessPort, SavedKind } from "../savingPorts.ts";
+import type { FileAccessPort, FileFailure, FileOnDisk, PickedFile, SavedKind } from "../savingPorts.ts";
 import { fileTypeOf, silentTrace } from "../saveTraceText.ts";
 import type { SaveTraceLike } from "../saveTraceText.ts";
 
@@ -31,6 +31,27 @@ export function pickerTypesOf(name: string, kind: SavedKind): SavePickerType[] {
   if (!PICKER_EXTENSION.test(extension)) return [];
   return [{ description: CONFIG.messages.codeEdit.fileType(extension.slice(1).toUpperCase()), accept: { "text/plain": [extension] } }];
 }
+
+// Spec: INV-25.
+// Why: The errors of the browser are read only in this file, so the use cases know the reason alone.
+const FAILURES: ReadonlyMap<string | undefined, FileFailure> = new Map([["SecurityError", "activationLost"], ["NotFoundError", "fileGone"]]);
+
+/** @purity pure */
+const nameOf = (error: unknown) => (error as { name?: string } | null)?.name;
+
+/**
+ * Summary: The function shall return the reason that an error of the browser stands for.
+ * @purity pure
+ */
+const failureOf = (error: unknown): FileFailure => FAILURES.get(nameOf(error)) ?? "failed";
+
+/**
+ * Spec: INV-108.
+ * Summary: The function shall return what an error of the save dialog stands for.
+ * Why: Only the dialog answers an AbortError as a cancel, because the permission and the write give one for a failure.
+ * @purity pure
+ */
+const refusalOf = (error: unknown): { failure: FileFailure | "canceled" } => ({ failure: nameOf(error) === "AbortError" ? "canceled" : failureOf(error) });
 
 /**
  * @purity non-pure
@@ -85,7 +106,7 @@ export default class LocalFileAccess implements FileAccessPort {
    */
   async readFile(
     fileHandle: FileSystemFileHandle,
-    check: (file: File) => void = () => undefined,
+    check: (file: { readonly size: number }) => void = () => undefined,
   ): Promise<{ bytes: Uint8Array; lastModified: number }> {
     const file = await fileHandle.getFile();
     check(file);
@@ -94,12 +115,27 @@ export default class LocalFileAccess implements FileAccessPort {
   }
 
   /**
-   * Summary: The method shall return the file a handle points to now, for the check before a save (NotFoundError passes through).
+   * Summary: The method shall return the file a handle points to now, for the check before a save: gone when it is not there any more, unreadable for any other failure.
+   * Why: A SecurityError here is no lost press, because reading needs none.
    * Spec: INV-111, INV-112.
    * @purity semi-pure-mutable
    */
-  getFile(fileHandle: FileSystemFileHandle): Promise<File> {
-    return fileHandle.getFile();
+  async openFile(fileHandle: FileSystemFileHandle): Promise<FileOnDisk | "gone" | "unreadable"> {
+    let file: File;
+    try {
+      file = await fileHandle.getFile();
+    } catch (error) {
+      return failureOf(error) === "fileGone" ? "gone" : "unreadable";
+    }
+    /** @purity semi-pure-mutable */
+    const readBytes = async () => {
+      try {
+        return new Uint8Array(await file.arrayBuffer());
+      } catch {
+        return null;
+      }
+    };
+    return { size: file.size, lastModified: file.lastModified, readBytes };
   }
 
   /**
@@ -126,9 +162,9 @@ export default class LocalFileAccess implements FileAccessPort {
    * Spec: INV-33.
    * Why: It is called synchronously inside the press handler, before any await, so the user activation is still valid.
    * @purity non-pure
-   * @returns "granted" | "denied" | "prompt"
+   * @returns denied: also when the user closed the question of the browser
    */
-  startPermissionRequest(fileHandle: FileSystemFileHandle): Promise<string> {
+  startPermissionRequest(fileHandle: FileSystemFileHandle): Promise<"granted" | FileFailure> {
     let trace: SaveTraceLike | null = null;
     try {
       trace = this._startTrace({ hasPickerId: null, hasStartIn: null, type: fileTypeOf(fileHandle.name ?? ""), names: [fileHandle.name ?? ""] });
@@ -138,17 +174,17 @@ export default class LocalFileAccess implements FileAccessPort {
         /** @purity non-pure */
         (state) => {
           (trace as SaveTraceLike).permission(state);
-          return state;
+          return state === "granted" ? "granted" : "denied";
         },
         /** @purity non-pure */
         (error) => {
           (trace as SaveTraceLike).fail("permission", error);
-          throw error;
+          return failureOf(error);
         },
       );
     } catch (error) {
       trace?.fail("permission", error);
-      return Promise.reject(error);
+      return Promise.resolve(failureOf(error));
     }
   }
 
@@ -157,13 +193,13 @@ export default class LocalFileAccess implements FileAccessPort {
    * Summary: The method shall start the dialog in the folder of the last file noted in this tab (startIn), or, without one, where the browser last saved with this dialog's id (the browser remembers that by itself), and note the chosen file.
    * @purity non-pure
    * @param otherNames - more names to keep out of the log (INV-109 (4))
-   * @returns the chosen FileSystemFileHandle
+   * @returns the chosen file, or canceled when the dialog ended with AbortError
    */
   startSavePicker(
     suggestedName: string,
     kind: SavedKind = "markdown",
     otherNames: string[] = [],
-  ): Promise<FileSystemFileHandle> {
+  ): Promise<PickedFile | { failure: FileFailure | "canceled" }> {
     let trace: SaveTraceLike | null = null;
     try {
       const types = pickerTypesOf(suggestedName, kind);
@@ -178,17 +214,17 @@ export default class LocalFileAccess implements FileAccessPort {
           (trace as SaveTraceLike).ok("picker");
           if (handle && typeof handle === "object") this._traces.set(handle, trace as SaveTraceLike);
           this.noteFile(handle);
-          return handle;
+          return { fileHandle: handle, fileName: handle.name };
         },
         /** @purity non-pure */
         (error) => {
           (trace as SaveTraceLike).fail("picker", error);
-          throw error;
+          return refusalOf(error);
         },
       );
     } catch (error) {
       trace?.fail("picker", error);
-      return Promise.reject(error);
+      return Promise.resolve(refusalOf(error));
     }
   }
 
@@ -213,16 +249,16 @@ export default class LocalFileAccess implements FileAccessPort {
 
   /**
    * Spec: INV-39, INV-109.
-   * Why: On a failed write or close the writable is aborted before the error is
-   * passed on, so no partial file is left open, and an abort that fails too does not hide that error.
+   * Why: On a failed write or close the writable is aborted before the failure is
+   * answered, so no partial file is left open, and an abort that fails too does not hide that failure.
    * Why: Once the file is written, a failure to read its new lastModified gives
    * null instead of an error, because the save itself succeeded (the baseline becomes unknown).
    * Summary: The method shall log a line for each of createWritable, write and close, in the trace of the save that started this write (a new one without it).
    * @purity non-pure
    * @param data - the text, or the encoded bytes of a code file (INV-90)
-   * @returns lastModified after the write, or null
+   * @returns lastModified after the write, or null for not known, or why nothing was written whole
    */
-  async writeFile(fileHandle: FileSystemFileHandle, data: string | Uint8Array): Promise<number | null> {
+  async writeFile(fileHandle: FileSystemFileHandle, data: string | Uint8Array): Promise<{ lastModified: number | null } | { failure: FileFailure }> {
     const trace =
       this._traces.get(fileHandle) ??
       this._startTrace({ hasPickerId: null, hasStartIn: null, type: fileTypeOf(fileHandle.name ?? ""), names: [fileHandle.name ?? ""] });
@@ -232,7 +268,7 @@ export default class LocalFileAccess implements FileAccessPort {
       writable = await fileHandle.createWritable();
     } catch (error) {
       trace.fail("createWritable", error);
-      throw error;
+      return { failure: failureOf(error) };
     }
     trace.ok("createWritable");
     let step = "write";
@@ -249,12 +285,12 @@ export default class LocalFileAccess implements FileAccessPort {
       } catch {
         // Why: The abort error is dropped, because the write or close error is the one to report.
       }
-      throw error;
+      return { failure: failureOf(error) };
     }
     try {
-      return await this.readLastModified(fileHandle);
+      return { lastModified: await this.readLastModified(fileHandle) };
     } catch {
-      return null;
+      return { lastModified: null };
     }
   }
 

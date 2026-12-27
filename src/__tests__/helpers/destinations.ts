@@ -23,7 +23,7 @@ const messageKeys = new Map<unknown, string>(
 let app: TestApp;
 let log: OrderLog | null = null;
 let fileCalls: string[] = [];
-let saving: ReturnType<typeof deferred<PermissionState>> | null = null;
+let saving: ReturnType<typeof deferred<"granted">> | null = null;
 
 const settle = () => vi.advanceTimersByTimeAsync(SETTLE_MS);
 const note = (line: string) => log?.note(line);
@@ -176,7 +176,7 @@ function openWindows() {
 
 /** Summary: The function shall start a save that waits for the answer to the question of the browser. */
 async function startSaving() {
-  saving = deferred<PermissionState>();
+  saving = deferred<"granted">();
   app.elements.saveBtn.click();
   await settle();
 }
