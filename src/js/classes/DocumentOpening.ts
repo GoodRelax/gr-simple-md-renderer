@@ -805,7 +805,13 @@ export default class DocumentOpening {
     try {
       await rendering;
     } catch (error) {
-      const redrawing = this.parts.drawing.viewKind.showUndrawnMarkdown(body, theme, isReload);
+      let redrawing: Promise<void> | null;
+      try {
+        redrawing = this.parts.drawing.viewKind.showUndrawnMarkdown(body, theme, isReload);
+      } catch (redrawError) {
+        this.change.noteDocumentFailure(name, error); // Why: redrawError goes on to the caller, and the name of the refusal must not be lost.
+        throw redrawError;
+      }
       if (!redrawing) throw error;
       this.change.noteDocumentFailure(name, error);
       await redrawing;

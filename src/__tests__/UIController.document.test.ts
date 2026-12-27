@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 
 vi.mock("../js/utils.ts", async () => {
   const actual = await vi.importActual("../js/utils.ts");
@@ -677,6 +677,31 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     expect(app.drawing.body.getBody()).toBe("# A\n");
     expect(app.ui.checkUnsavedText.isUnsaved()).toBe(false);
     expect(error).toHaveBeenCalled();
+  });
+
+  it("AT-UI-162 (INV-55, CON-03) should log the name of the refusal of the view when showing the document without the guard throws too", async () => {
+    app = await setupApp();
+    // Why: The second throw goes on to the caller of the drop, which catches nothing, so this test takes it itself.
+    const strays: unknown[] = [];
+    const listeners = process.listeners("unhandledRejection");
+    process.removeAllListeners("unhandledRejection");
+    process.on("unhandledRejection", (error) => void strays.push(error));
+    onTestFinished(() => {
+      process.removeAllListeners("unhandledRejection");
+      for (const listener of listeners) process.on("unhandledRejection", listener);
+    });
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(app.drawing.viewKind, "loadMarkdown").mockImplementation(async () => {
+      throw new TypeError("view refused");
+    });
+    vi.spyOn(app.drawing.viewKind, "showUndrawnMarkdown").mockImplementation(() => {
+      throw new RangeError("redraw refused");
+    });
+    await dropMd("# A\n");
+    await vi.waitFor(() => expect(strays).toHaveLength(1));
+    const logged = consoleError.mock.calls.filter(([text]) => String(text).startsWith("the showing of a new document failed"));
+    expect(logged.map(([, name]) => name)).toContain("TypeError");
+    consoleError.mockRestore();
   });
 
   it("AT-UI-33 should keep BOM and CRLF in the session and the LF body in #editor for a BOM + CRLF .md", async () => {
