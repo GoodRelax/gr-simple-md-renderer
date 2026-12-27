@@ -421,6 +421,7 @@ describe("AT-BM a <details> opened behind the text of a paragraph (INV-41 (5-a))
   it.each([
     ["a paragraph", "Text <details><summary>S</summary>\n\nBody\n\n- item\n\n</details>\n\nAfter\n"],
     ["a paragraph, closed inside another one", "Text <details>\n\nBody\n\nend </details> of it\n\nAfter\n"],
+    ["a paragraph, closed on the line before a <div>", "Text <details>\n\nBody\n\n</details>\n<div>\n\nInner\n\n</div>\n\nAfter\n"],
     ["a paragraph, closed in capital letters", "Text <DETAILS open>\n\nBody\n\n</Details>\n\nAfter\n"],
     ["a paragraph inside another <details>", "Text <details>\n\nOne <details>\n\nTwo\n\n</details>\n\nThree\n\n</details>\n\nAfter\n"],
     ["a paragraph, with one more opened where the first one closes", "Text <details>\n\nOne\n\n</details> x <details>\n\nTwo\n\n</details>\n\nAfter\n"],

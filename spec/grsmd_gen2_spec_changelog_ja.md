@@ -530,3 +530,5 @@
 **改訂:** 2026-12-26 — **裏の仕事のポート `BackgroundWorkPort` を足し、コードビューの行と文字を `SourceFileRenderer` が答える (3.2・5.5・5.16.1・5.16.7・付録 B.1。オーナーの裁定 JGQA 問 SW1 = b、指摘の台帳の RVF-247)。** 答えの型 `WorkOutcome` (前の名は `Outcome`) は、Use Case のファイル `backgroundWorkPorts.ts` が持つ。色付けの仕事と答えの型 `ColorTask`・`ColorResult` も、内側の層が使えるように、同じファイルに置く。色付けは、`BackgroundTask` の代わりにポートを受ける。`readCodeLineElements()` と `readDrawnLinesText()` は、検索が使う。画面の動きは変えていない。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-26 — **検索の一致を画面に見せる事を `MatchHighlight` に分ける (3.1・3.2・5.16・5.16.1・5.22.1。オーナーの裁定 JGQA 問 SW1 = b、指摘の台帳の RVF-247)。** 枠・色・スクロールは `MatchHighlight` が受け持つ。`DocumentFind` は、描いた物の形 (表の行、コードビューの行の並び、編集欄の塊) を知らない。`DocumentFind`・`MatchHighlight`・`DocumentIndex` は、コードビューの行と文字を `SourceFileRenderer` に聞く。画面の動きは変えていない。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-27 — **段落で開いた `<details>` の `</details>` のすぐ次の行で開いた要素が、続くブロックを中に入れる (INV-41 (5-f) (新)、指摘の台帳の RVF-147)。** 前は、続くブロックが要素の外に出た。文書の全体を 1 度に描く時と同じになる。原文をつなぐだけなので、保存の字は変わらない。依存の追加はない (付録A 不変)。

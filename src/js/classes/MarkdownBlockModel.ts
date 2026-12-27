@@ -35,6 +35,7 @@ const VOID_ELEMENTS = new Set([
 ]);
 const TAG_RE = /<(\/?)([A-Za-z][A-Za-z0-9-]*)\b[^>]*?(\/?)>/g;
 const COMMENT_RE = /<!--[\s\S]*?(?:-->|$)/g;
+const UP_TO_LAST_DETAILS_RE = /^[\s\S]*<\/details\b[^<>]*>/i;
 
 /** @purity pure */
 function tagBalance(raw: string): number {
@@ -60,13 +61,14 @@ function tokensToBlocks(tokens: DocumentToken[]): { leading: string; blocks: Raw
   let leading = "";
   const blocks: RawBlock[] = [];
   const { ends: detailsEnds, balances: detailsBalances } = pairDetails(tokens);
-  let depth = 0; // Summary: The variable shall count the tags that the last block, begun by an html token, still leaves open.
+  let depth = 0; // Summary: The variable shall count the tags that the last block still leaves open.
   let detailsEnd = -1; // Summary: The variable shall hold the index of the last token of a block begun by a paragraph that leaves a <details> open.
   for (const [i, t] of tokens.entries()) {
     const block = blocks[blocks.length - 1];
     if (i <= detailsEnd) {
       block.raw += t.raw;
       detailsEnd = Math.max(detailsEnd, detailsEnds.get(i) ?? -1);
+      if (i === detailsEnd && t.type === "html") depth = tagBalance(t.raw.replace(UP_TO_LAST_DETAILS_RE, "")); // Why: An element that opens behind the closing tag takes in the blocks after it.
     } else if (depth > 0) {
       block.raw += t.raw;
       depth += t.type === "html" ? tagBalance(t.raw) : (detailsBalances.get(i) ?? 0);
