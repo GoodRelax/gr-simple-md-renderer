@@ -1,6 +1,6 @@
 import type { InspectResult } from "./CheckFileChange.ts";
-import type { DiskTarget } from "../savingPorts.ts";
 import { isSameDiskTarget, isSameStamp } from "../fileStamps.ts";
+import type { DiskTarget } from "../fileStamps.ts";
 
 /**
  * Summary: When the user comes back to the tab, the class shall read the document's file again and tell once when its content changed on disk.
@@ -8,7 +8,7 @@ import { isSameDiskTarget, isSameStamp } from "../fileStamps.ts";
  * Spec: INV-112.
  */
 export default class DiskChangeNotice {
-  declare _target: () => (DiskTarget | null);
+  declare _target: () => (DiskTarget<FileSystemFileHandle> | null);
   declare _check: { inspect: (fileHandle: FileSystemFileHandle, baselineBytes: Uint8Array) => Promise<InspectResult> };
   declare _notify: (target: DiskTarget) => void;
   declare _isRunning: boolean;
@@ -26,7 +26,7 @@ export default class DiskChangeNotice {
    * @param deps.notify - shows the toast with [Reload] for this target
    */
   constructor(win: Window, doc: Document, { target, check, notify }: {
-    target: () => (DiskTarget | null);
+    target: () => (DiskTarget<FileSystemFileHandle> | null);
     check: { inspect: (fileHandle: FileSystemFileHandle, baselineBytes: Uint8Array) => Promise<InspectResult> };
     notify: (target: DiskTarget) => void;
   }) {

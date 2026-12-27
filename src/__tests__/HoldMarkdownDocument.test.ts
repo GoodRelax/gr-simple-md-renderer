@@ -8,7 +8,7 @@ import type RunOneSave from "../js/classes/RunOneSave.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
 import type LocalFileAccess from "../js/classes/LocalFileAccess.ts";
 import type { ReloadTarget } from "../js/classes/HoldMarkdownDocument.ts";
-import type { DiskTarget } from "../js/savingPorts.ts";
+import type { DiskTarget } from "../js/fileStamps.ts";
 
 // Spec: 5.14.11, 11-e, INV-54, INV-55.
 

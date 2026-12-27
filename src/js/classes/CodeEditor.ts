@@ -12,6 +12,7 @@ import { whenPrintEnds } from "../printEnd.ts";
 import { keepTextFromBrowser } from "../unkeptText.ts";
 import { releaseCodeView } from "./SourceFileRenderer.ts";
 import type CodeEditHistory from "./CodeEditHistory.ts";
+import type { CodeEditorHost, PlainReason } from "../codeEditPorts.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
 import { textChange } from "../textChanges.ts";
 import { BLOCK_CLASS, lineOfOffset, textBeforeInLine, blockInnerHtml, blocksHtml, gutterText, lineNumberCharIndex } from "../codeEditorText.ts";
@@ -39,20 +40,6 @@ const GROW_PX = 64;
 // Why: WebKit adds up the rounding of the lines' heights from 2^18 px on, and at the largest zoom of a browser (500 %) line 2,526 is there, so a shorter text is not measured.
 const UNROUNDED_LINES = 2500;
 const MIN_SHIFT_PX = 0.5;
-
-// Spec: INV-86 (2), INV-127 (4), INV-130.
-// Summary: The type shall name why an edited text has no colors: "length" over the length limit, "longLine" where the colors stand off the characters of a long line, "slow" where the host turned them off for the time they take.
-type PlainReason = "length" | "longLine" | "slow";
-
-export interface CodeEditorHost {
-  highlight: (text: string, language?: string | null) => string | null;
-  /** Spec: INV-127 (4). */
-  isColoringOff?: (text: string) => boolean;
-  canFold: () => boolean;
-  onFold: (direction: "fold" | "unfold") => void;
-  onTextChanged: (text: string) => void;
-  onTextSettled: () => void;
-}
 
 /**
  * Spec: INV-86 (b).

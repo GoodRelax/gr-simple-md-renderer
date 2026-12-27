@@ -19,7 +19,7 @@ import type { FakeFileAccess, FakeFileAccessOptions, FakeFileHandle } from "./he
 import type { Mock, Mocked } from "vitest";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type CodeDocument from "../js/classes/CodeDocument.ts";
-import type { DiskTarget } from "../js/savingPorts.ts";
+import type { DiskTarget } from "../js/fileStamps.ts";
 import { encodeText } from "../js/textWriting.ts";
 
 // Spec: SC-27, INV-89, INV-90.

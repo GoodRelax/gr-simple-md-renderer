@@ -6,7 +6,7 @@ import { createSavingDocuments, outcomeOf, sourceOf } from "./helpers/uiMocks.ts
 import type HoldMarkdownDocument from "../js/classes/HoldMarkdownDocument.ts";
 import type { ReloadTarget } from "../js/classes/HoldMarkdownDocument.ts";
 import type DocumentLocation from "../js/classes/DocumentLocation.ts";
-import type { DiskTarget } from "../js/savingPorts.ts";
+import type { DiskTarget } from "../js/fileStamps.ts";
 
 // Spec: 5.14.7, 11-e, INV-33, INV-54, INV-55.
 // Why: The UI steps of a save are a fake SaveSteps that records its calls, so the save runs without the UI.

@@ -26,7 +26,7 @@ import { fakeFileAccess, fakeFileHandle, deferred } from "./helpers/fakeFs.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { FakeFileAccess } from "./helpers/fakeFs.ts";
 import type { MockInstance } from "vitest";
-import type { DiskTarget } from "../js/savingPorts.ts";
+import type { DiskTarget } from "../js/fileStamps.ts";
 
 // Spec: INV-111, INV-112.
 

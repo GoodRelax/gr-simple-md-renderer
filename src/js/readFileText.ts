@@ -1,16 +1,31 @@
+// Spec: INV-44, INV-89.
+// Summary: The module shall read the text of a file from its bytes, and ask how to read it when the bytes do not tell.
 import { countLineEndings, decodeFileBytes, detectBom, hasMixedLineEndings, readAs } from "./textEncoding.ts";
 import { checkTextToOpen } from "./fileOpenChecks.ts";
 import { readAsBefore } from "./fileRereading.ts";
 import { singleLineEnding } from "./classes/CodeDocument.ts";
-import type CodeFileDialog from "./classes/CodeFileDialog.ts";
 import type { LoadedMarkdown } from "./classes/DocumentSession.ts";
 import type { ReadBefore } from "./fileRereading.ts";
 import type { ReadText } from "./textEncoding.ts";
 
-/** Summary: The type shall be the dialog that asks how to read a file. */
-export type FileDialog = Pick<CodeFileDialog, "askOpen" | "closeOpen">;
+/** Summary: The type shall be what the user is asked about a file: how its bytes were read, and whether the line endings are to choose too (true when left out). */
+export type EncodingQuestion = {
+  fileName: string;
+  bytes: Uint8Array;
+  decoded: { text: string; encoding: string; hasBom: boolean; valid: boolean };
+  asksLineEnding?: boolean;
+};
+type EncodingAnswer = { encoding: string; lineEndingMode: "\r\n" | "\n" | "\r" | "keep" };
 
-type ReadCode = ReadText & { encoding: string; lineEndingMode: "\r\n" | "\n" | "\r" | "keep" };
+/** Summary: The type shall be the dialog that asks how to read a file (CodeFileDialog). */
+export type FileDialog = {
+  /** Summary: The method shall give the answer, or null when the user closed the dialog. */
+  askOpen(question: EncodingQuestion): Promise<EncodingAnswer | null>;
+  /** Summary: The method shall close the open question of a file that no longer comes. */
+  closeOpen(): void;
+};
+
+type ReadCode = ReadText & EncodingAnswer;
 
 /**
  * Summary: The type shall be what a reading gives: at once when nothing is to ask, else after the answer, and null when the user closed the dialog.
@@ -19,7 +34,7 @@ type ReadCode = ReadText & { encoding: string; lineEndingMode: "\r\n" | "\n" | "
 type Reading<Read> = Read | Promise<Read | null>;
 
 /** @purity non-pure */
-async function askEncoding(dialog: FileDialog, question: Parameters<FileDialog["askOpen"]>[0]): Promise<ReadCode | null> {
+async function askEncoding(dialog: FileDialog, question: EncodingQuestion): Promise<ReadCode | null> {
   const choice = await dialog.askOpen(question);
   if (!choice) return null;
   const read = readAs(question.bytes, choice.encoding);

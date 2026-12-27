@@ -173,7 +173,7 @@ export function fakeFileAccess(opts: FakeFileAccessOptions = {}): FakeFileAccess
   } as unknown as FakeFileAccess;
 }
 
-/** Summary: The function shall return what fileDecoding.readMarkdown gives for a file of this text. */
+/** Summary: The function shall return what readFileText.readMarkdown gives for a file of this text. */
 export function loadedMarkdown(text: string, given: Partial<LoadedMarkdown> = {}): LoadedMarkdown {
   return { text, encoding: "utf-8", isLossy: false, hasBom: false, bytes: null, lastModified: 1000, ...given };
 }

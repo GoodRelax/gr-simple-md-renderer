@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { INPUT_ROUTES } from "../js/inputRoutes.ts";
 import { blockEditStateMachine, renderWaitStateMachine } from "../js/classes/BlockEditController.ts";
-import { codeEditModeStateMachine } from "../js/classes/CodeEditController.ts";
+import { codeEditModeStateMachine } from "../js/codeEditTransitions.ts";
 import { viewStateMachine } from "../js/viewKindTransitions.ts";
 import { SCREENS, destinationsOn, startPage, endPage } from "./helpers/destinations.ts";
 

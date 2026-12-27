@@ -23,10 +23,10 @@ import type { DrawingSide } from "../drawingSide.ts";
 import type { ViewInputAction, ViewInputName } from "../viewKindTransitions.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
-import type { FileDialog } from "../fileDecoding.ts";
+import type { FileDialog } from "../readFileText.ts";
 import type { CodeViewMeta, MarkdownLexers } from "../renderingPorts.ts";
 import type CodeEditController from "./CodeEditController.ts";
-import type { CodeEditInputEvent } from "./CodeEditController.ts";
+import type { CodeEditInputKind } from "../codeEditTransitions.ts";
 import type EditPalette from "./EditPalette.ts";
 import type { BlockEditEventOfTopEditor } from "./TopEditor.ts";
 import type BlockEditController from "./BlockEditController.ts";
@@ -499,7 +499,7 @@ export default class UIController {
         };
         return this.drawing.viewKind.takeInput(event as ViewInputName, press, run);
       },
-      codeEdit: (event, _input, press) => this.codeEdit.take(event as CodeEditInputEvent, press),
+      codeEdit: (event, _input, press) => this.codeEdit.take(event as CodeEditInputKind, press),
       blockEdit: (event, input, press) => this.blockEdit.take(event as BlockEditInputEvent, input as BlockEditTarget | null, press),
       renderWait: (_event, _input, press) => this.blockEdit.takeOneKey(press),
       commandWindow: (_event, _input, press) => closeWindow(this.codeCommands, press),

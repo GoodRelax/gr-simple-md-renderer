@@ -1,4 +1,4 @@
-import { EXT_TO_HLJS } from "../config.ts";
+import { languageOfFileName } from "../fileNames.ts";
 import { markHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
 import { indexRange } from "../ranges.ts";
 import { errorNameForLog, escapeHtml, formatDateTime } from "../textTransforms.ts";
@@ -31,15 +31,6 @@ interface CodeColoringListener {
 }
 
 type ColoringJob = { text: string; language: string; isForEditor: boolean };
-
-/**
- * Summary: The function shall take the language from the extension, or from the whole name for Dockerfile and the like.
- * @purity semi-pure-immutable
- */
-export function languageOfFileName(fileName: string): string | null {
-  const ext = fileName.includes(".") ? fileName.slice(fileName.lastIndexOf(".")).toLowerCase() : "";
-  return EXT_TO_HLJS[ext] ?? EXT_TO_HLJS[fileName] ?? null;
-}
 
 // Section: non-pure
 

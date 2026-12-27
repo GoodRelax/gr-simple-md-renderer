@@ -2,7 +2,7 @@ import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { isTextOfDocument } from "../textOwner.ts";
 import { CONFIG } from "../config.ts";
 import { detectBom } from "../textEncoding.ts";
-import { readCodeText } from "../fileDecoding.ts";
+import { readCodeText } from "../readFileText.ts";
 import { isMarkdownFileName } from "../fileOpenChecks.ts";
 import { readCodeAsBefore } from "../fileRereading.ts";
 import { listedLines, unencodableMessage } from "../unencodableText.ts";
@@ -13,32 +13,24 @@ import CodeEditHistory from "./CodeEditHistory.ts";
 import DocumentLocation from "./DocumentLocation.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import WriteDocumentFile from "./WriteDocumentFile.ts";
-import { languageOfFileName } from "./SourceFileRenderer.ts";
-import { cell, row, choice, selectCell } from "../stateTable.ts";
+import { codeEditModeStateMachine, EDITING, VIEWING } from "../codeEditTransitions.ts";
+import { selectCell } from "../stateTable.ts";
 import { runEditStep } from "../editSteps.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type Editor from "./CodeEditor.ts";
-import type { CodeEditorHost } from "./CodeEditor.ts";
-import type { TableEntry } from "../stateTable.ts";
+import type { CodeEditorHost } from "../codeEditPorts.ts";
+import type { CodeEditInputKind, CodeEditModeEventKind } from "../codeEditTransitions.ts";
 import type LocalFileAccess from "./LocalFileAccess.ts";
 import type CodeFileDialog from "./CodeFileDialog.ts";
-import type { DiskBase, DiskTarget, OverwriteConfirmPort, SavePickerType, WriteOutcome } from "../savingPorts.ts";
+import type { DiskBase, DiskTarget } from "../fileStamps.ts";
+import type { OverwriteConfirmPort, SavePickerType, WriteOutcome } from "../savingPorts.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { Press } from "./EventTurn.ts";
 import type RunOneSave from "./RunOneSave.ts";
 import type { SaveEnd } from "./RunOneSave.ts";
 import { knownEncoding } from "./CodeDocument.ts";
-import { extensionOf, PICKER_EXTENSION } from "../fileNames.ts";
+import { extensionOf, languageOfFileName, PICKER_EXTENSION } from "../fileNames.ts";
 
-const VIEWING = "viewing";
-const EDITING = "editing";
-const MODE_STATES = [VIEWING, EDITING];
-/** @purity pure */
-const codeEditModeTransitions = (...cells: (TableEntry | null)[]) => row(MODE_STATES, cells);
-
-/** Summary: The type shall name the inputs that the code edit mode takes (5.11). */
-export type CodeEditInputEvent = "undoRequested" | "redoRequested" | "findKeyPressed" | "reloadArrived";
-type CodeEditEvent = "editToggled" | "codePaletteShowFailed" | "reloadStarted" | "codeDocumentReplaced" | CodeEditInputEvent;
 /** Summary: The type shall hold where a file is: the handle to write it, and its path from the launcher (INV-105). */
 export type CodeFilePlace = { fileHandle: FileSystemFileHandle | null; fullPath: string | null };
 
@@ -90,34 +82,6 @@ interface CodeEditing {
 }
 
 /**
- * Spec: 11-h, INV-85.
- * Why: The state is not stored: it is "editing" while the CodeEditor is active (its DOM is in the preview), else "viewing".
- */
-export const codeEditModeStateMachine = Object.freeze({
-  editToggled: codeEditModeTransitions(
-    choice(cell(EDITING, ["dropViewFolds", "startEditor", "showCodePalette"], "canEdit")),
-    cell(VIEWING, ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"]),
-  ),
-  // Spec: 11-f.
-  // Why: A palette that cannot show leaves the code as it was before [Edit].
-  codePaletteShowFailed: codeEditModeTransitions(null, cell(VIEWING, ["keepEditedText", "stopEditor", "drawView", "hideCodePalette"])),
-  // Spec: 5.11, INV-88, INV-80.
-  undoRequested: codeEditModeTransitions(null, cell(EDITING, ["undoStep"])),
-  redoRequested: codeEditModeTransitions(null, cell(EDITING, ["redoStep"])),
-  findKeyPressed: codeEditModeTransitions(null, cell(EDITING, ["openFind"])),
-  // Spec: INV-21.
-  // Why: The reload draws the view itself, after its questions (L5), so this event draws nothing.
-  reloadStarted: codeEditModeTransitions(null, cell(VIEWING, ["keepEditedText", "stopEditor", "hideCodePalette"])),
-  // Spec: 5.14.11, INV-21.
-  // Summary: The event shall come when the text of a reload is ready to take the place of the document.
-  // Why: Who started to edit while it waited for its colors would lose the text typed, or an editor whose keys go nowhere would stay, so the reload gives way.
-  reloadArrived: codeEditModeTransitions(cell(VIEWING, []), null),
-  // Spec: 5.14.11.
-  // Summary: The event shall come when a new document, or none, has taken the place of the one that the editor still shows.
-  codeDocumentReplaced: codeEditModeTransitions(null, cell(VIEWING, ["stopEditor", "hideCodePalette"])),
-});
-
-/**
  * Summary: The type shall hold what a save put into a file, while the document could not take it as its base.
  * Why: It is remembered by one assignment right after the write, before any step that can throw.
  */
@@ -157,7 +121,7 @@ export default class CodeEditController {
   declare _highlight: (text: string, language: string | null) => string | null;
   declare _isColoringOff: (text: string, language: string | null) => boolean;
   declare _isColoringGivenUp: () => boolean;
-  declare _events: EventDispatcher<CodeEditEvent>;
+  declare _events: EventDispatcher<CodeEditModeEventKind>;
   declare _document: CodeDocument | null;
   declare _isDirty: boolean | null;
   declare _openedExtension: string;
@@ -202,7 +166,7 @@ export default class CodeEditController {
     this._highlight = editing.highlight ?? (() => null);
     this._isColoringOff = editing.isColoringOff ?? (() => false);
     this._isColoringGivenUp = editing.isColoringGivenUp ?? (() => false);
-    this._events = new EventDispatcher(host.turn, (event: CodeEditEvent) => this._step(event)); // Spec: 11-h.
+    this._events = new EventDispatcher(host.turn, (event: CodeEditModeEventKind) => this._step(event)); // Spec: 11-h.
     this._document = null;
     this._isDirty = null; // Summary: The field shall hold whether the document is unsaved, or null until compared (isDirty).
     this._openedExtension = ""; // Summary: The field shall hold the extension of the file opened, e.g. ".txt" (NE-8).
@@ -409,7 +373,7 @@ export default class CodeEditController {
    * Spec: INV-112 (1).
    * @purity semi-pure-mutable
    */
-  diskCheckTarget(): DiskTarget | null {
+  diskCheckTarget(): DiskTarget<FileSystemFileHandle> | null {
     const { baselineBytes } = this._diskBase();
     const { fileHandle } = this;
     const canCheckDisk = !this.isSaving() && fileHandle && baselineBytes;
@@ -485,7 +449,7 @@ export default class CodeEditController {
    * @purity non-pure
    * @returns true when the input was taken
    */
-  take(event: CodeEditInputEvent, press: Press = {}): boolean {
+  take(event: CodeEditInputKind, press: Press = {}): boolean {
     return this._host.turn.take(() => this._workOf(event), press);
   }
 
@@ -649,7 +613,7 @@ export default class CodeEditController {
    * Summary: The method shall handle one 11-h event, and change nothing for a "-" cell.
    * @purity non-pure
    */
-  _step(event: CodeEditEvent) {
+  _step(event: CodeEditModeEventKind) {
     this._workOf(event)?.();
   }
 
@@ -657,7 +621,7 @@ export default class CodeEditController {
    * Summary: The method shall return the work of the cell for the event, or null when the state now has none.
    * @purity non-pure
    */
-  _workOf(event: CodeEditEvent): (() => void) | null {
+  _workOf(event: CodeEditModeEventKind): (() => void) | null {
     if (this._leftEditor && !this._leftEditor.isActive()) this._takeEditorBack();
     const currentCodeEditModeState = this._leftEditor || this.isEditing() ? EDITING : VIEWING;
     const next = selectCell(codeEditModeStateMachine[event][currentCodeEditModeState], (guard) => this._isGuardTrue(guard));

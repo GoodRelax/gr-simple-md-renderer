@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import CodeEditController, { codeEditModeStateMachine } from "../js/classes/CodeEditController.ts";
+import CodeEditController from "../js/classes/CodeEditController.ts";
+import { codeEditModeStateMachine } from "../js/codeEditTransitions.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import { leaveCode, openCode, readAgain, readCode, takeReloaded } from "./helpers/codeDocuments.ts";
 import { inTurn } from "./helpers/inTurn.ts";
@@ -10,8 +11,8 @@ import { diagramTransitions, tableTransitions } from "./helpers/specDiagram.ts";
 import type { Mock } from "vitest";
 import type CodeFileDialog from "../js/classes/CodeFileDialog.ts";
 import type CodeDocument from "../js/classes/CodeDocument.ts";
-import type { CodeEditInputEvent } from "../js/classes/CodeEditController.ts";
-import type { CodeEditorHost } from "../js/classes/CodeEditor.ts";
+import type { CodeEditInputKind } from "../js/codeEditTransitions.ts";
+import type { CodeEditorHost } from "../js/codeEditPorts.ts";
 import type { Transition } from "../js/stateTable.ts";
 
 // Spec: 11-h, INV-85.
@@ -114,7 +115,7 @@ async function fire(event: string) {
   if (event === "editToggled") ctrl.toggleEdit();
   else if (event === "reloadStarted") ctrl.stopEditing();
   else if (event === "codePaletteShowFailed") ctrl.leaveWithoutPalette();
-  else if (event !== "codeDocumentReplaced") ctrl.take(event as CodeEditInputEvent);
+  else if (event !== "codeDocumentReplaced") ctrl.take(event as CodeEditInputKind);
   else {
     const reader = ctrl.createReloadReader();
     await readAgain(reader, new File(["[1]\n"], "x.json", { lastModified: 2 }));

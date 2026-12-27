@@ -111,6 +111,8 @@ const NEW_FILES = [
   "classes/CodeDocument.ts",
   "classes/CodeFileDialog.ts",
   "classes/CodeEditController.ts",
+  "codeEditTransitions.ts",
+  "codeEditPorts.ts",
   "classes/CodeEditor.ts",
   "classes/CodeCommandPalette.ts",
   "classes/CodeEditHistory.ts",

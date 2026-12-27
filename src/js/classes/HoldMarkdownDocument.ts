@@ -3,7 +3,8 @@ import DocumentLocation from "./DocumentLocation.ts";
 import type { LoadedMarkdown } from "./DocumentSession.ts";
 import type RunOneSave from "./RunOneSave.ts";
 import type { SaveOperationState } from "./RunOneSave.ts";
-import type { DiskTarget, FileAccessPort } from "../savingPorts.ts";
+import type { DiskTarget } from "../fileStamps.ts";
+import type { FileAccessPort } from "../savingPorts.ts";
 
 /** Summary: The type shall hold the session and the target of a new document, made before it takes the place of the current one. */
 export type OpenedDocument = { session: DocumentSession; location: DocumentLocation | null };
@@ -138,7 +139,7 @@ export default class HoldMarkdownDocument {
    * Spec: INV-112 (1).
    * @purity semi-pure-mutable
    */
-  diskCheckTarget(): DiskTarget | null {
+  diskCheckTarget(): DiskTarget<FileSystemFileHandle> | null {
     if (this.isSaving()) return null;
     const fileHandle = (this._location?.fileHandle ?? null) as FileSystemFileHandle | null;
     const baselineBytes = this._session?.baselineFileBytes ?? null;

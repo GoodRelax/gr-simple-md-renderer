@@ -1,6 +1,6 @@
 import { CONFIG } from "../config.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED } from "../earlyInput.ts";
-import { readMarkdown } from "../fileDecoding.ts";
+import { readMarkdown } from "../readFileText.ts";
 import { checkFileToOpen, checkFileToReload, checkTextToOpen } from "../fileOpenChecks.ts";
 import { countHiddenRuns } from "../hiddenChars.ts";
 import { normalizeLineEndings, splitMarkdownWrapper } from "../textTransforms.ts";
@@ -23,7 +23,7 @@ import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
 import type TopEditor from "./TopEditor.ts";
 import type UnsavedMark from "./UnsavedMark.ts";
 import type ViewModeChrome from "./ViewModeChrome.ts";
-import type { FileDialog } from "../fileDecoding.ts";
+import type { FileDialog } from "../readFileText.ts";
 import type { CodeViewMeta, CodeViewShown } from "../renderingPorts.ts";
 
 /** Summary: The type shall hold what UIController hands to the opening of documents. */

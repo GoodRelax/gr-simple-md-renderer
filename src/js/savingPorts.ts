@@ -3,6 +3,7 @@
 // Why: The adapters, the classes that hold and save a document, and the dialog share these types, so none of them imports another for a type, as the parts of the drawing use renderingPorts.ts.
 
 import type { CONFIG } from "./config.ts";
+import type { DiskBase } from "./fileStamps.ts";
 
 export type EditMessages = typeof CONFIG.messages.edit;
 
@@ -28,12 +29,6 @@ export interface FileAccessPort {
   isSameFile(one: FileSystemFileHandle, other: FileSystemFileHandle): Promise<boolean>;
   startDownload(suggestedName: string, data: string | Uint8Array, mimeType?: string): void;
 }
-
-/** Summary: The type shall hold what a file held when it was last read or written here: its bytes and its time, or null for what is not known. */
-export type DiskBase = { baselineBytes: Uint8Array | null; baselineTime: number | null };
-
-/** Summary: The type shall hold the file on the disk and the bytes it had at the last load or save. */
-export type DiskTarget = { fileHandle: FileSystemFileHandle; baselineBytes: Uint8Array };
 
 /** Summary: The type shall be the way to the file, which the caller opens inside the press (INV-33). */
 export type SaveAccess = { way: "download" } | OwnFileAccess | PickedFileAccess;

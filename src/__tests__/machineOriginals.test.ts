@@ -33,7 +33,7 @@ import { paletteGestureStateMachine, paletteDisplayStateMachine } from "../js/cl
 import { saveOperationStateMachine } from "../js/classes/RunOneSave.ts";
 import { libraryStateMachine } from "../js/classes/LibraryLoader.ts";
 import { pageStartupStateMachine } from "../js/pageStartupTransitions.ts";
-import { codeEditModeStateMachine } from "../js/classes/CodeEditController.ts";
+import { codeEditModeStateMachine } from "../js/codeEditTransitions.ts";
 import { backgroundTaskStateMachine } from "../js/classes/BackgroundTask.ts";
 import { eventTimerStateMachine } from "../js/classes/EventTimer.ts";
 import { topEditorStateMachine } from "../js/classes/TopEditor.ts";

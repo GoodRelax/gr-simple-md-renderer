@@ -2,7 +2,7 @@ import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
 import { unencodableMessage } from "../unencodableText.ts";
 import { showActionToast } from "../utils.ts";
-import type { DiskTarget } from "../savingPorts.ts";
+import type { DiskTarget } from "../fileStamps.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CodeEditController from "./CodeEditController.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
@@ -66,7 +66,7 @@ export default class DocumentSaving {
    * Spec: INV-112 (1).
    * @purity semi-pure-mutable
    */
-  diskCheckTarget(): DiskTarget | null {
+  diskCheckTarget(): DiskTarget<FileSystemFileHandle> | null {
     return this.parts.codeEdit.diskCheckTarget() ?? this.parts.documents.diskCheckTarget();
   }
 

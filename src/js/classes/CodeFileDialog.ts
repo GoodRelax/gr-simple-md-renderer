@@ -4,6 +4,7 @@ import { TEXT_ENCODINGS, countLineEndings, detectBom, hasMixedLineEndings, readA
 import { sampleOfText } from "../textSample.ts";
 import { singleLineEnding } from "./CodeDocument.ts";
 import type { CONFIG } from "../config.ts";
+import type { EncodingQuestion } from "../readFileText.ts";
 
 type OpenAnswer = { encoding: string; lineEndingMode: "\r\n" | "\n" | "\r" | "keep" };
 
@@ -113,12 +114,7 @@ export default class CodeFileDialog {
    * @returns null: canceled
    * @throws {QuestionReplaced} another question took the dialog
    */
-  askOpen({ fileName, bytes, decoded, asksLineEnding = true }: {
-    fileName: string;
-    bytes: Uint8Array;
-    decoded: { text: string; encoding: string; hasBom: boolean; valid: boolean };
-    asksLineEnding?: boolean;
-  }): Promise<{ encoding: string; lineEndingMode: "\r\n" | "\n" | "\r" | "keep" } | null> {
+  askOpen({ fileName, bytes, decoded, asksLineEnding = true }: EncodingQuestion): Promise<{ encoding: string; lineEndingMode: "\r\n" | "\n" | "\r" | "keep" } | null> {
     this._opening?.reject(new QuestionReplaced());
     const o = this._open;
     o.fileName.textContent = fileName;

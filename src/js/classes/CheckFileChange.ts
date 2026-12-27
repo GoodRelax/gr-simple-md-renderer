@@ -1,6 +1,7 @@
 import { areSameBytes } from "../ranges.ts";
-import type { DiskBase, FileAccessPort, OverwriteConfirmPort } from "../savingPorts.ts";
+import type { FileAccessPort, OverwriteConfirmPort } from "../savingPorts.ts";
 import { isSameStamp } from "../fileStamps.ts";
+import type { DiskBase } from "../fileStamps.ts";
 
 /**
  * Summary: Before a save overwrites a file, the class shall read the file again and compare its bytes with the baseline (the bytes GRSMD read or wrote last).
