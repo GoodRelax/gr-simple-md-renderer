@@ -17,7 +17,7 @@ import { KATEX_OPTIONS, lazyMath, MATH_PENDING_CLASS } from "../js/lazyMath.ts";
 import HljsColorizer from "../js/classes/HljsColorizer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
-import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
+import type PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
@@ -31,6 +31,7 @@ import { fakeBoot } from "./helpers/fakeBoot.ts";
 import { fakeMermaid, settle, stack } from "./helpers/lazyStack.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
 import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
+import { plantUmlRendererOf } from "./helpers/consentParts.ts";
 import type { RealLibraries } from "./helpers/lazyStack.ts";
 import { shownBy } from "./helpers/codeViewShown.ts";
 import type { CodeViewMeta } from "../js/renderingPorts.ts";
@@ -415,8 +416,8 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
     const preview = document.createElement("div");
     document.body.replaceChildren(preview);
     preview.innerHTML = '<pre><code class="language-plantuml">@startuml\nA -> B\n@enduml</code></pre>';
-    const r = new PlantUMLRenderer(preview, null);
-    const ask = vi.spyOn(r, "askConsent").mockReturnValue(true);
+    const r = plantUmlRendererOf(preview, null);
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
     vi.spyOn(r, "waitForImageLoad").mockResolvedValue(true);
     r.hold("light", preview, "consent");
     expect((preview.querySelector(".plantuml-loading") as Element).textContent).toBe("Loading diagram...");
@@ -447,8 +448,8 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
   it("AT-FAST-48 should start the dialog and the image request inside the click of PlantUML [Render] with the encoder (L6, AQ7)", () => {
     const preview = document.createElement("div");
     document.body.replaceChildren(preview);
-    const r = new PlantUMLRenderer(preview, { encode: () => "ENC" });
-    const ask = vi.spyOn(r, "askConsent").mockReturnValue(true);
+    const r = plantUmlRendererOf(preview, { encode: () => "ENC" });
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
     vi.spyOn(r, "waitForImageLoad").mockResolvedValue(true);
     const box = r.createPendingElement("@startuml\nA -> B\n@enduml", "light");
     preview.append(box);
@@ -460,8 +461,8 @@ describe("renderers that wait for their library (INV-81 (3))", () => {
   it("AT-FAST-26 should show the encoding error with no dialog on [Render] and runWaiting for PlantUML without the encoder (it could not run) (AQ7)", async () => {
     const preview = document.createElement("div");
     document.body.replaceChildren(preview);
-    const r = new PlantUMLRenderer(preview, null);
-    const ask = vi.spyOn(r, "askConsent").mockReturnValue(true);
+    const r = plantUmlRendererOf(preview, null);
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
     const box = r.createPendingElement("@startuml\nA -> B\n@enduml", "light");
     preview.append(box);
     await expect(r.renderPending(box)).resolves.toBe(false);
@@ -843,7 +844,7 @@ describe("AT-LSM PlantUML waits for the four libraries to be settled (answering,
     const math = lazyMath(markedKatex, { throwOnError: false });
     marked.use(math.extension);
     const markdownRenderer = markdownRendererOf(preview, new MarkedParser(marked), { colorizer: null, math });
-    const plantumlRenderer = new PlantUMLRenderer(preview, libraries.peek("plantuml") as unknown as PlantUmlEncoderPort);
+    const plantumlRenderer = plantUmlRendererOf(preview, libraries.peek("plantuml") as unknown as PlantUmlEncoderPort);
     const sent = sentCodes(plantumlRenderer);
     const drawing = createDrawingSide(new ApplicationState(), markdownRenderer, new MermaidRenderer(preview, null), plantumlRenderer, new ScrollMemento(preview), viewPortOf(preview), new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>), new EventTurn(), libraries);
     libraries.connect(drawing.redrawing);

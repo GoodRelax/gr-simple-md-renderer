@@ -538,3 +538,5 @@
 **改訂:** 2026-12-27 — **アプリの部品の `id` を、`MarkdownRenderer` のコンストラクタの引数で渡す (3.2・5.12、指摘の台帳の RVF-237)。** `documentConfine.ts` は `id` の一覧をモジュールの変数に持っていた。渡し忘れると守りが黙って消えるので、必ず取る引数にした。`guardAppParts` は `keepLabelPressesInside` に改めた (仕事が、ラベルの押下を止める事だけになったため)。画面の動きは変えていない。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-27 — **通信を起こす属性を外す関数を、新しい `attributeRemoval.ts` の `removeFetchingAttributes` へ移す (3.1・3.2・5.12・5.28、指摘の台帳の RVF-237)。** `ExternalImageGate.neutralize` は状態を使わず、図を掃除する `MermaidDrawer` も呼ぶので、関数にした。属性を判じる `attributeFetches.ts` は純粋な関数だけを持つので、別のファイルに置いた (5.16.2)。`MermaidDrawer` は、`ExternalImageGate` の `addressOf`・`placeholderOf` だけを見る。画面の動きは変えていない。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-27 — **同意の 2 つの問いを、`ConsentDialog` が出す (3.1・3.2・5.16.7・5.16.13、指摘の台帳の RVF-237)。** `ExternalImageGate` と `PlantUMLRenderer` は、`window.confirm` をじかに呼ばず、`consentPorts.ts` のポートで聞く。答えは真偽で返り、Promise ではないので、許された事は押下と同じ手番で始まる。5.16.13 の期限つきの例外から 2 行を消し、`ConsentDialog` の `confirm` を「ずっと許す物」に足した。問いの文と画面の動きは変えていない。依存の追加はない (付録A 不変)。

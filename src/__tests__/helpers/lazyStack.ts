@@ -8,7 +8,6 @@ import HljsColorizer from "../../js/classes/HljsColorizer.ts";
 import LibraryLoader from "../../js/classes/LibraryLoader.ts";
 import MarkedParser from "../../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../../js/classes/MermaidRenderer.ts";
-import PlantUMLRenderer from "../../js/classes/PlantUMLRenderer.ts";
 import ScrollMemento from "../../js/classes/ScrollMemento.ts";
 import SourceFileRenderer from "../../js/classes/SourceFileRenderer.ts";
 import { CONFIG } from "../../js/config.ts";
@@ -19,6 +18,7 @@ import { arriveData, fakeBoot } from "./fakeBoot.ts";
 import { drawingOf } from "./fakeDrawer.ts";
 import { viewPortOf } from "./viewPort.ts";
 import { markdownRendererOf } from "./markdownRendererOf.ts";
+import { plantUmlRendererOf } from "./consentParts.ts";
 import type { CodeColorizerPort, DiagramDrawer } from "../../js/libraryPorts.ts";
 
 /** Summary: The function shall wait until all has run that waits for no more than a turn. */
@@ -68,7 +68,7 @@ export function stack(libs = {}) {
   marked.use(math.extension);
   const markdownRenderer = markdownRendererOf(preview, new MarkedParser(marked), { colorizer: null, math });
   const mermaidRenderer = new MermaidRenderer(preview, null);
-  const plantumlRenderer = new PlantUMLRenderer(preview, null);
+  const plantumlRenderer = plantUmlRendererOf(preview, null);
   const sourceFileRenderer = new SourceFileRenderer(CONFIG, preview, null, false, vi.fn(), () => libraries.get("hljs") as Promise<CodeColorizerPort>);
   const scrollManager = new ScrollMemento(preview);
   const state = new ApplicationState();

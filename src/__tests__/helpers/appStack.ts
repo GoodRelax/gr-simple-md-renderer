@@ -8,7 +8,6 @@ import { mathExtension } from "./math.ts";
 import type MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../../js/classes/MermaidRenderer.ts";
-import PlantUMLRenderer from "../../js/classes/PlantUMLRenderer.ts";
 import ScrollMemento from "../../js/classes/ScrollMemento.ts";
 import { createDrawingSide } from "../../js/drawingSide.ts";
 import type { DrawingSide } from "../../js/drawingSide.ts";
@@ -35,6 +34,7 @@ import { inTurn } from "./inTurn.ts";
 import { conflictByConfirm, createUiElements, trackGlobalListeners, createSavingDocuments } from "./uiMocks.ts";
 import { viewPortOf } from "./viewPort.ts";
 import { markdownRendererOf } from "./markdownRendererOf.ts";
+import { plantUmlRendererOf } from "./consentParts.ts";
 import type { TestUiElements } from "./uiMocks.ts";
 import type { ShownBlock } from "./editStack.ts";
 import type CodeFileDialog from "../../js/classes/CodeFileDialog.ts";
@@ -183,7 +183,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     state,
     markdownRenderer,
     new MermaidRenderer(preview, mermaidLib),
-    new PlantUMLRenderer(preview, { encode: () => "ENC" }),
+    plantUmlRendererOf(preview, { encode: () => "ENC" }),
     scrollMemento,
     viewPortOf(preview),
     sourceFileRenderer as unknown as SourceFileRenderer,

@@ -7,7 +7,6 @@ import { mathExtension } from "./math.ts";
 import type MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../../js/classes/MermaidRenderer.ts";
-import PlantUMLRenderer from "../../js/classes/PlantUMLRenderer.ts";
 import ScrollMemento from "../../js/classes/ScrollMemento.ts";
 import { createDrawingSide } from "../../js/drawingSide.ts";
 import type { DrawingSide } from "../../js/drawingSide.ts";
@@ -20,6 +19,7 @@ import { createNestingLimiter } from "../../js/nestingLimit.ts";
 import { useLongTextRules } from "../../js/longTextRules.ts";
 import { viewPortOf } from "./viewPort.ts";
 import { markdownRendererOf } from "./markdownRendererOf.ts";
+import { plantUmlRendererOf } from "./consentParts.ts";
 import type { BlockRangeHost } from "../../js/classes/BlockRangeSelection.ts";
 import type { MarkdownBlock } from "../../js/classes/MarkdownBlockModel.ts";
 import type MarkdownBlockModel from "../../js/classes/MarkdownBlockModel.ts";
@@ -118,7 +118,7 @@ export async function setupEdit(md: string | null, { editMode = true }: { editMo
     new ApplicationState(),
     markdownRenderer,
     new MermaidRenderer(preview, mermaidLib),
-    new PlantUMLRenderer(preview, { encode: () => "ENC" }),
+    plantUmlRendererOf(preview, { encode: () => "ENC" }),
     scrollMemento,
     viewPortOf(preview),
     { render: vi.fn(), reload: vi.fn(), destroy: vi.fn() } as unknown as SourceFileRenderer,

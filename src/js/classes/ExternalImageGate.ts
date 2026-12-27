@@ -2,6 +2,7 @@ import { CONFIG } from "../config.ts";
 import { markSrcsetForReload, markUrlForReload } from "../imageReloadMark.ts";
 import { isLocalUrl, srcsetUrls, approximateSrcsetUrls } from "../attributeFetches.ts";
 import { PENDING_SRC, PENDING_SRCSET } from "../attributeRemoval.ts";
+import type { ImageConsentPort } from "../consentPorts.ts";
 
 const PLACEHOLDER_CLASS = "external-image-placeholder";
 
@@ -21,7 +22,7 @@ function hostOf(url: string): string {
 
 /**
  * Spec: CON-12, INV-19, INV-04.
- * Summary: The class shall hold back images from other sites until window.confirm gives consent (the same UI as PlantUML), which it keeps in memory only, for the document that is on screen when the user gives it, and revokes on Clear or when a new file is dropped: apply() puts in the placeholders or loads the images.
+ * Summary: The class shall hold back images from other sites until the user gives consent (ImageConsentPort), which it keeps in memory only, for the document that is on screen when the user gives it, and revokes on Clear or when a new file is dropped: apply() puts in the placeholders or loads the images.
  */
 export default class ExternalImageGate {
   declare preview: HTMLElement;
@@ -29,11 +30,13 @@ export default class ExternalImageGate {
   declare _shownDocument: number;
   declare _grantedDocument: number | null;
   declare _reloadMark: string | null;
+  declare _question: ImageConsentPort;
   declare _held: WeakMap<HTMLElement, (placeholder: HTMLElement) => void>;
 
   /** @purity non-pure */
-  constructor(preview: HTMLElement) {
+  constructor(preview: HTMLElement, question: ImageConsentPort) {
     this.preview = preview;
+    this._question = question;
     this._currentDocument = 0; // Summary: The field shall hold a number that goes up with each document that needs a consent of its own (INV-43).
     this._shownDocument = 0; // Summary: The field shall hold the number of the document whose blocks are on screen.
     this._grantedDocument = null; // Summary: The field shall hold the number of the document that the consent is for, or null for none.
@@ -118,8 +121,7 @@ export default class ExternalImageGate {
     ] as HTMLElement[];
     if (placeholders.length === 0) return false;
 
-    // Why: The sentence is fixed (owner ruling R14), so the placeholders name the hosts.
-    if (!window.confirm(CONFIG.messages.externalImage.consent)) return false;
+    if (!this._question.confirmImageLoading()) return false;
 
     this._grantedDocument = this._shownDocument;
     /** @purity non-pure */

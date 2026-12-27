@@ -27,6 +27,7 @@ import ApplicationState from "./classes/ApplicationState.ts";
 import ScrollMemento from "./classes/ScrollMemento.ts";
 import DompurifyDiagramSanitizer from "./classes/DompurifyDiagramSanitizer.ts";
 import DompurifyDocumentSanitizer from "./classes/DompurifyDocumentSanitizer.ts";
+import ConsentDialog from "./classes/ConsentDialog.ts";
 import ExternalImageGate from "./classes/ExternalImageGate.ts";
 import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
 import MarkedParser from "./classes/MarkedParser.ts";
@@ -138,12 +139,13 @@ const math = lazyMath(markedKatex, KATEX_OPTIONS);
 
 const state = new ApplicationState();
 const scrollManager = new ScrollMemento(elements.preview, document.getElementById("topbar"));
+const consentDialog = new ConsentDialog();
 const markdownRenderer = new MarkdownRenderer(
   elements.preview,
   MarkedParser.create(math, CONFIG.nesting),
   null,
   new DompurifyDocumentSanitizer(),
-  { imageGate: new ExternalImageGate(elements.preview), appPartIds },
+  { imageGate: new ExternalImageGate(elements.preview, consentDialog), appPartIds },
   math,
 );
 const nearView = NearView.create(scrollManager);
@@ -151,7 +153,7 @@ const mermaidRenderer = new MermaidRenderer(elements.preview, null, nearView);
 // Spec: 11-g.
 // Why: The built page hands the encoder over when it runs (handToRenderers), but the dev
 // server provides it before the core, so it is read here too.
-const plantumlRenderer = new PlantUMLRenderer(elements.preview, libraries.peek("plantuml") as PlantUmlEncoderPort | null);
+const plantumlRenderer = new PlantUMLRenderer(elements.preview, libraries.peek("plantuml") as PlantUmlEncoderPort | null, consentDialog);
 
 // Spec: INV-127, INV-128.
 // Why: The search needs no highlight.js, so it works before that library has arrived and starts faster.

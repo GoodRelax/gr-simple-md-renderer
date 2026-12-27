@@ -3,7 +3,7 @@ import { handDrawn } from "@mermaid-js/plugin-hand-drawn";
 import { treeWriter } from "@mermaid-js/core/svg";
 import { createMermaid } from "mermaid";
 import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
-import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
+import type ExternalImageGate from "../js/classes/ExternalImageGate.ts";
 import MermaidDrawer from "../js/classes/MermaidDrawer.ts";
 import { CONFIG } from "../js/config.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
@@ -11,6 +11,7 @@ import { resetSpent } from "../js/lazy/mermaidLimits.ts";
 import { LONGEST_LABEL } from "../js/mermaidRepairs.ts";
 import { MERMAID_CONFIG, openMermaid } from "../js/lazy/openMermaid.ts";
 import { DRAWING_OPTIONS, DRAWN, LONG_IDS, LONG_LABELS, LONG_NAMES, ORDINARY, REFUSED, TOO_LONG_LABELS, composeOf, inTurn, lanesOf, many, oneLabel, sketched, vennOf } from "./helpers/limitedDiagrams.ts";
+import { imageGateOf } from "./helpers/consentParts.ts";
 import type NearView from "../js/classes/NearView.ts";
 import type { Drawing, MermaidLibrary } from "../js/libraryPorts.ts";
 import { preparedSource } from "../js/mermaidSource.ts";
@@ -78,7 +79,7 @@ describe("AT-MMF MermaidDrawer: mermaid draws, and the page gets what was cleane
     document.body.innerHTML = '<div id="preview"><blockquote class="q"><div class="mermaid"></div></blockquote></div>';
     preview = document.getElementById("preview") as HTMLElement;
     box = preview.querySelector(".mermaid") as HTMLElement;
-    gate = new ExternalImageGate(preview);
+    gate = imageGateOf(preview);
   });
   afterEach(() => {
     vi.useRealTimers();

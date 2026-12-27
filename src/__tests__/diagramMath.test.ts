@@ -8,7 +8,6 @@ import { treeWriter, translate } from "@mermaid-js/core/svg";
 import { createMermaid } from "mermaid";
 import katex from "katex";
 import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
-import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
 import MermaidDrawer from "../js/classes/MermaidDrawer.ts";
 import DiagramMath from "../js/lazy/diagramMath.ts";
 import { brotliDecode } from "../js/brotli.ts";
@@ -21,6 +20,7 @@ import { drawMarkedLabels } from "../js/lazy/markedLabels.ts";
 import { openMermaid } from "../js/lazy/openMermaid.ts";
 import { COMPARED_FORMULAS } from "./helpers/comparedFormulas.ts";
 import { DIAGRAMS_WITH, KINDS_WITHOUT_FORMULAS, NAMES_WITH } from "./helpers/formulaDiagrams.ts";
+import { imageGateOf } from "./helpers/consentParts.ts";
 import type { KatexLike } from "../js/lazyMath.ts";
 import type { FormulaPort, MermaidLibrary } from "../js/libraryPorts.ts";
 
@@ -209,7 +209,7 @@ describe("AT-DGM the work of a formula (5.28.6, INV-135 (9))", () => {
 
 describe("AT-DGM formulas in the labels of a diagram (5.28.6, INV-135 (9))", () => {
   let mermaid: MermaidLibrary;
-  const gate = () => new ExternalImageGate(document.createElement("div"));
+  const gate = () => imageGateOf(document.createElement("div"));
   const open = (load: (() => Promise<FormulaPort>) | null = async () => PORT) => new MermaidDrawer(mermaid, new DompurifyDiagramSanitizer(), gate(), load);
   const draw = (source: string, theme = "light") => open().draw(source, document.createElement("div"), 800, theme);
   const svgOf = async (source: string, theme?: string) => ((await draw(source, theme)).content as DocumentFragment).firstElementChild as SVGSVGElement;

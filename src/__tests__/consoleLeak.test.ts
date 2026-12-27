@@ -8,11 +8,11 @@ import type MarkdownRenderer from "../js/classes/MarkdownRenderer.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import PlantUmlTextEncoder from "../js/classes/PlantUmlTextEncoder.ts";
-import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 import { CONFIG } from "../js/config.ts";
 import { KATEX_OPTIONS, lazyMath } from "../js/lazyMath.ts";
 import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
+import { plantUmlRendererOf } from "./helpers/consentParts.ts";
 import type { BlockLexer } from "../js/classes/MarkdownBlockModel.ts";
 import type { LazyMath } from "../js/lazyMath.ts";
 import type { AutoHighlightResult } from "highlight.js";
@@ -192,7 +192,7 @@ describe("AT-ELN the libraries write no text of the document to the console (CON
     }
     expect(view.highlightText("let secret = 1;", "js")).toContain("hljs-");
     expect(view.highlightText("let secret = 1;", "secretlang")).toBeNull();
-    const diagrams = new PlantUMLRenderer(preview, new PlantUmlTextEncoder());
+    const diagrams = plantUmlRendererOf(preview, new PlantUmlTextEncoder());
     expect(diagrams.createImage("@startuml\nsecret \u79d8\n@enduml")).toBeTruthy();
     expect(lines).toEqual([]);
   });

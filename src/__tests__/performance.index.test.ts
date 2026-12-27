@@ -9,7 +9,6 @@ import { Marked } from "marked";
 import { mathExtension } from "./helpers/math.ts";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
-import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 import { createDrawingSide } from "../js/drawingSide.ts";
@@ -18,6 +17,7 @@ import DocumentIndex from "../js/classes/DocumentIndex.ts";
 import { fakeDrawer } from "./helpers/fakeDrawer.ts";
 import { viewPortOf } from "./helpers/viewPort.ts";
 import { markdownRendererOf } from "./helpers/markdownRendererOf.ts";
+import { plantUmlRendererOf } from "./helpers/consentParts.ts";
 import type MarkdownBlockModel from "../js/classes/MarkdownBlockModel.ts";
 import type SourceFileRenderer from "../js/classes/SourceFileRenderer.ts";
 
@@ -36,7 +36,7 @@ function realStack() {
     new ApplicationState(),
     markdownRenderer,
     new MermaidRenderer(preview, mermaidLib),
-    new PlantUMLRenderer(preview, { encode: () => "ENC" }),
+    plantUmlRendererOf(preview, { encode: () => "ENC" }),
     new ScrollMemento(preview),
     viewPortOf(preview),
     { render: vi.fn(), reload: vi.fn(), destroy: vi.fn() } as unknown as SourceFileRenderer,

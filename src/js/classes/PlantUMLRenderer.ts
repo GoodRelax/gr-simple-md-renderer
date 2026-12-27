@@ -1,6 +1,7 @@
 import { CONFIG } from "../config.ts";
 import { placeIn, replaceCodeBlock, queryAllIn } from "../utils.ts";
 import { errorNameForLog } from "../textTransforms.ts";
+import type { DiagramConsentPort } from "../consentPorts.ts";
 import type { PlantUmlEncoderPort } from "../libraryPorts.ts";
 import type { PlantUmlDrawingPort } from "../renderingPorts.ts";
 
@@ -14,6 +15,7 @@ const DIAGRAMS_SELECTOR = `${PLANTUML_SELECTOR}, .plantuml-loading, .plantuml-pe
 export default class PlantUMLRenderer implements PlantUmlDrawingPort {
   declare preview: HTMLElement;
   declare encoder: PlantUmlEncoderPort | null;
+  declare _question: DiagramConsentPort;
   declare _pending: WeakMap<Element, PendingEntry>;
   declare _waiting: WeakMap<Element, WaitingEntry>;
 
@@ -24,9 +26,10 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
    * @param encoder - null until the encoder has run (useLibrary)
    * @purity non-pure
    */
-  constructor(preview: HTMLElement, encoder: PlantUmlEncoderPort | null) {
+  constructor(preview: HTMLElement, encoder: PlantUmlEncoderPort | null, question: DiagramConsentPort) {
     this.preview = preview;
     this.encoder = encoder;
+    this._question = question;
     // Spec: INV-23.
     // Why: Only the placeholders created here ({ code, theme }) are in this map, so a
     // user-written .plantuml-pending element is never taken for one and never sends.
@@ -124,7 +127,7 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
       }
       if (asked.length === 0) return;
 
-      if (!this.askConsent()) {
+      if (!this._question.confirmDiagramSending()) {
         for (block of asked) replaceCodeBlock(block, this._canceledElement());
         return;
       }
@@ -169,7 +172,7 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
     if (boxes.length === 0) return false;
     const asked = this._releaseHeld(boxes, "consent");
     if (asked.length === 0) return true;
-    if (!this.askConsent()) {
+    if (!this._question.confirmDiagramSending()) {
       for (const { box } of asked) box.replaceWith(this._canceledElement());
       return true;
     }
@@ -190,15 +193,6 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
   /** @purity non-pure */
   useLibrary(name: string, library: PlantUmlEncoderPort) {
     if (name === "plantuml") this.encoder = library;
-  }
-
-  /**
-   * Spec: CON-04, INV-02.
-   * @returns true when the user allows sending
-   * @purity non-pure
-   */
-  askConsent(): boolean {
-    return window.confirm(CONFIG.messages.plantuml.consent);
   }
 
   /**
@@ -232,7 +226,7 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort {
       placeholder.replaceWith(this._encodingFailedElement());
       return Promise.resolve(false);
     }
-    if (!this.askConsent()) return Promise.resolve(false);
+    if (!this._question.confirmDiagramSending()) return Promise.resolve(false);
     this._pending.delete(placeholder);
     return this._send(placeholder, entry.code, theme ?? entry.theme);
   }

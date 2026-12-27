@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import PlantUMLRenderer from "../js/classes/PlantUMLRenderer.ts";
 import MermaidRenderer from "../js/classes/MermaidRenderer.ts";
-import ExternalImageGate from "../js/classes/ExternalImageGate.ts";
 import { CONFIG } from "../js/config.ts";
 import { fakeDrawer } from "./helpers/fakeDrawer.ts";
+import { imageGateOf, plantUmlRendererOf } from "./helpers/consentParts.ts";
 import type { Mock } from "vitest";
 
 const SERVER = CONFIG.plantuml.serverUrl;
@@ -36,7 +35,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
   it("AT-DG-01 should ask nothing, load no server image, and show a pending box with a Render button in placeholder mode", async () => {
     const confirm = vi.spyOn(window, "confirm");
     const [w] = blocks(PUML("A -> B"));
-    await new PlantUMLRenderer(preview, encoder).render("light", w, "placeholder");
+    await plantUmlRendererOf(preview, encoder).render("light", w, "placeholder");
     expect(confirm).not.toHaveBeenCalled();
     expect(preview.querySelector("img")).toBeNull();
     const pending = w.querySelector(".plantuml-pending") as Element;
@@ -50,7 +49,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
   it("AT-DG-02a should ask once at Render, send nothing at Cancel, and create the server image at OK", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     const [w] = blocks(PUML("A -> B"));
-    const r = new PlantUMLRenderer(preview, encoder);
+    const r = plantUmlRendererOf(preview, encoder);
     await r.render("dark", w, "placeholder");
 
     (w.querySelector(".plantuml-pending button") as HTMLElement).click();
@@ -70,7 +69,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
   it("AT-DG-02b should ignore an element that renderPending did not create (no user-written pending box)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const [w] = blocks('<div class="plantuml-pending"><button>Render</button></div>');
-    const r = new PlantUMLRenderer(preview, encoder);
+    const r = plantUmlRendererOf(preview, encoder);
     (w.querySelector("button") as HTMLButtonElement).click();
     await r.renderPending(w.firstElementChild as HTMLElement, "light");
     expect(confirm).not.toHaveBeenCalled();
@@ -80,7 +79,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
   it("AT-DG-03a should ask once for all PlantUML blocks in the root in consent mode (unchanged behaviour)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     blocks(PUML("A -> B"), PUML("C -> D"));
-    await Promise.race([new PlantUMLRenderer(preview, encoder).render("light"), Promise.resolve()]);
+    await Promise.race([plantUmlRendererOf(preview, encoder).render("light"), Promise.resolve()]);
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(preview.querySelectorAll("img.plantuml-diagram")).toHaveLength(2);
   });
@@ -88,7 +87,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
   it("AT-DG-03b should take the consent, the alt text and the tooltip from CONFIG (R14, R15)", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     blocks(PUML("A -> B"));
-    await Promise.race([new PlantUMLRenderer(preview, encoder).render("light"), Promise.resolve()]);
+    await Promise.race([plantUmlRendererOf(preview, encoder).render("light"), Promise.resolve()]);
     expect(confirm).toHaveBeenCalledWith(CONFIG.messages.plantuml.consent);
     const img = preview.querySelector("img.plantuml-diagram") as HTMLImageElement;
     expect(img.alt).toBe(CONFIG.messages.plantuml.diagramAlt);
@@ -99,14 +98,14 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
   it("AT-DG-03c (INV-03) should show the canceled text in place of each diagram at Cancel", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     blocks(PUML("A -> B"));
-    await new PlantUMLRenderer(preview, encoder).render("light");
+    await plantUmlRendererOf(preview, encoder).render("light");
     expect((preview.querySelector(".plantuml-error") as Element).textContent).toBe("PlantUML diagram (not sent)");
   });
 
   it("AT-DG-04 should leave PlantUML images outside the root alone at a partial render", async () => {
     const [done, edited] = blocks(`<div class="plantuml-wrapper"><img class="plantuml-diagram" src="${SERVER}OLD"></div>`, PUML("X"));
     const oldImg = done.querySelector("img") as HTMLImageElement;
-    await new PlantUMLRenderer(preview, encoder).render("light", edited, "placeholder");
+    await plantUmlRendererOf(preview, encoder).render("light", edited, "placeholder");
     expect(done.querySelector("img")).toBe(oldImg);
     expect(oldImg.getAttribute("src")).toBe(`${SERVER}OLD`);
     expect(preview.querySelectorAll("img")).toHaveLength(1);
@@ -145,7 +144,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const confirm = vi.spyOn(window, "confirm");
     const [w] = blocks(PUML("A -> B"), PUML("C -> D"));
-    await new PlantUMLRenderer(preview, encoder).render("light", preview, "placeholder");
+    await plantUmlRendererOf(preview, encoder).render("light", preview, "placeholder");
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(confirm).not.toHaveBeenCalled();
     expect(preview.innerHTML).not.toContain(SERVER);
@@ -158,7 +157,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
     expect(CONFIG.plantuml.imageLoadTimeout).toBe(5000);
     const [w] = blocks(PUML("A -> B"));
     let done = false;
-    const rendering = new PlantUMLRenderer(preview, encoder).render("light", w).then(() => (done = true));
+    const rendering = plantUmlRendererOf(preview, encoder).render("light", w).then(() => (done = true));
     await vi.advanceTimersByTimeAsync(4999);
     expect(w.querySelector("img.plantuml-diagram")).not.toBeNull();
     expect(w.querySelector(".plantuml-error")).toBeNull();
@@ -172,7 +171,7 @@ describe("partial diagram rendering (INV-23, INV-42)", () => {
   });
 
   it("AT-MR-11 should touch only the root in ExternalImageGate.apply(root), and take no argument for the whole preview", () => {
-    const gate = new ExternalImageGate(preview);
+    const gate = imageGateOf(preview);
     preview.innerHTML =
       '<div><img data-external-src="https://a.example/x.png" alt="a"></div>' +
       '<div><img data-external-src="https://b.example/y.png" alt="b"></div>';
