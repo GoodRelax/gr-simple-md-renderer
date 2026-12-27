@@ -1,14 +1,13 @@
 // Spec: INV-111.
 // Summary: The module shall hold what a file held here last, and compare the stamps of a file and what a check of a file was about.
 
+import type { FileReference } from "./fileReference.ts";
+
 /** Summary: The type shall hold what a file held when it was last read or written here: its bytes and its time, or null for what is not known. */
 export type DiskBase = { baselineBytes: Uint8Array | null; baselineTime: number | null };
 
-/**
- * Summary: The type shall hold the file on the disk and the bytes it had at the last load or save.
- * Why: Only what opens the file knows what the handle is, so here it is any object (as in DocumentLocation).
- */
-export type DiskTarget<Handle extends object = object> = { fileHandle: Handle; baselineBytes: Uint8Array };
+/** Summary: The type shall hold the file on the disk and the bytes it had at the last load or save. */
+export type DiskTarget = { fileHandle: FileReference; baselineBytes: Uint8Array };
 
 /**
  * Spec: INV-112 (6).

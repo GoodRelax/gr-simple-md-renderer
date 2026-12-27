@@ -1,5 +1,6 @@
 import type ConfirmOverwrite from "./ConfirmOverwrite.ts";
 import type { DownloadOffer, EditMessages, FileAccessPort, FileContent, FileToWrite, OfferedFile, OwnFileAccess, PickedFileAccess, SaveAccess, WriteOutcome, WriteRequest } from "../savingPorts.ts";
+import type { FileReference } from "../fileReference.ts";
 
 /**
  * Spec: 5.14.7, INV-24, INV-25, INV-26, INV-33, INV-39, INV-90, INV-108, INV-111.
@@ -53,7 +54,7 @@ export default class WriteDocumentFile {
    * Summary: The method shall tell whether the user picks the file in the save dialog, so that its name is not known yet.
    * @purity semi-pure-mutable
    */
-  asksForFile(ownFile: FileSystemFileHandle | null, isSaveAs: boolean): boolean {
+  asksForFile(ownFile: FileReference | null, isSaveAs: boolean): boolean {
     return this._fileAccess.canWriteInPlace() && (isSaveAs || ownFile === null);
   }
 
@@ -66,7 +67,7 @@ export default class WriteDocumentFile {
    * @purity non-pure
    * @param offered - what the save dialog offers
    */
-  startAccess(ownFile: FileSystemFileHandle | null, isSaveAs: boolean, offered: OfferedFile): SaveAccess {
+  startAccess(ownFile: FileReference | null, isSaveAs: boolean, offered: OfferedFile): SaveAccess {
     if (!this._fileAccess.canWriteInPlace()) return { way: "download" };
     if (!isSaveAs && ownFile) return { way: "ownFile", fileHandle: ownFile, permission: this._fileAccess.startPermissionRequest(ownFile) };
     return { way: "pickedFile", picked: this._fileAccess.startSavePicker(offered.fileName, offered.types, offered.otherNames) };

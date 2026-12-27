@@ -51,6 +51,7 @@ import type { SpellDictionary } from "../spellCheck.ts";
 import type { BlockEditTarget } from "../blockEditPorts.ts";
 import { anchorOfLink, isRelativeLink, linkedFileName } from "../linkAddresses.ts";
 import { canPasteStartDocument } from "../pasteChecks.ts";
+import type { FileReference } from "../fileReference.ts";
 
 /** Summary: main.ts shall look up these elements of index.html for UIController to wire. */
 export interface UIElements {
@@ -942,7 +943,7 @@ export default class UIController {
         this.documentFind?.refresh(); // Why: the new language wrote the view or the editor's layer again, without the current match's mark (INV-80 (3)).
       }),
       // Summary: The host shall open a file saved as .md in the Markdown view (NE-19).
-      reopenAsMarkdown: (file: File, fileHandle: FileSystemFileHandle, lastModified: number | null) =>
+      reopenAsMarkdown: (file: File, fileHandle: FileReference, lastModified: number | null) =>
         this.opening.reopenSavedFile(file, fileHandle, lastModified),
       codeEditModeChanged: this.turn.entry((isEditing: boolean) => this._codeEditModeChanged(isEditing)),
       /** @purity non-pure */

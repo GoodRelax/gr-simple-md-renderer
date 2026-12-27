@@ -3,18 +3,16 @@ import DocumentLocation from "./DocumentLocation.ts";
 import type CodeDocument from "./CodeDocument.ts";
 import type CodeEditHistory from "./CodeEditHistory.ts";
 import type { DiskBase } from "../fileStamps.ts";
+import type { FileReference } from "../fileReference.ts";
 
-/**
- * Summary: The type shall hold where a file is: the handle to write it, and its path from the launcher (INV-105).
- * Why: Only what opens the file knows what the handle is, so here it is any object (as in DiskTarget).
- */
-export type CodeFilePlace<Handle extends object = object> = { fileHandle: Handle | null; fullPath: string | null };
+/** Summary: The type shall hold where a file is: the reference to write it, and its path from the launcher (INV-105). */
+export type CodeFilePlace = { fileHandle: FileReference | null; fullPath: string | null };
 
 /** Summary: The type shall hold a code document, or none, with an undo record of its own, made before it takes the place of the current one; without a place the file stays (Reload). */
 export type NewCodeDocument = { document: CodeDocument | null; history: CodeEditHistory; place: { location: DocumentLocation | null; extension: string } | null; language: string | null };
 
 /** Summary: The type shall hold the bytes that a save put into a file, and the time of that file. */
-type WrittenFile = { fileHandle: object; bytes: Uint8Array; lastModified: number | null };
+type WrittenFile = { fileHandle: FileReference; bytes: Uint8Array; lastModified: number | null };
 
 /**
  * Summary: The type shall hold what a save put into a file, while the document of that generation could not take it as its base.
@@ -96,7 +94,7 @@ export default class CurrentCodeDocument {
    * Summary: The field shall give the file that a Save writes and a Reload reads, or null.
    * @purity semi-pure-mutable
    */
-  get fileHandle(): object | null {
+  get fileHandle(): FileReference | null {
     return this._location?.fileHandle ?? null;
   }
 

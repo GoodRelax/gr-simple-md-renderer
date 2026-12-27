@@ -10,7 +10,8 @@ import type { RememberedEncoding } from "./CurrentCodeDocument.ts";
 import type { SaveEnd } from "./RunOneSave.ts";
 import type { CodeNoticePort, CodeSaveFollowUpPort, CodeTextPort, PickerTypesPort, SaveEncodingQuestionPort } from "../codeEditPorts.ts";
 import type { DiskBase, DiskTarget } from "../fileStamps.ts";
-import type { FileAccessPort, SaveConfirmPort, SavedCodeFile, SavedFileHandle, SaveOutcomePort, UnwrittenOutcome, WrittenOutcome } from "../savingPorts.ts";
+import type { FileAccessPort, SaveConfirmPort, SavedCodeFile, SaveOutcomePort, UnwrittenOutcome, WrittenOutcome } from "../savingPorts.ts";
+import type { FileReference } from "../fileReference.ts";
 
 /** Summary: The type shall hold what the class works with; oneSave and writeDocumentFile are shared with the Markdown document (INV-54). */
 type SaveCodeParts = {
@@ -37,7 +38,7 @@ type UnencodableText = { data: null; encoding: string; unencodableLines: number[
  * Summary: The type shall be the file that a save wrote, as the host shows it or opens it again.
  * Why: A file always has a time, so lastModified tells apart a time that could not be read after the write (null).
  */
-type SavedFile = { file: SavedCodeFile; fileHandle: SavedFileHandle; lastModified: number | null };
+type SavedFile = { file: SavedCodeFile; fileHandle: FileReference; lastModified: number | null };
 
 /** Summary: The type shall be how a save ended, with the file saved as .md to reopen (NE-19), or null for none. */
 type CodeSaveEnd = { event: SaveEnd; reopen: SavedFile | null };
@@ -45,7 +46,7 @@ const NOT_WRITTEN: CodeSaveEnd = Object.freeze({ event: "saveCanceled", reopen: 
 const FAILED: CodeSaveEnd = Object.freeze({ event: "writeFailed", reopen: null });
 
 /** Summary: The type shall hold what a save takes of the document before its first wait. */
-type SavedSource = { doc: CodeDocument; text: string; name: string; ownFile: SavedFileHandle | null; diskBase: DiskBase; generation: number };
+type SavedSource = { doc: CodeDocument; text: string; name: string; ownFile: FileReference | null; diskBase: DiskBase; generation: number };
 
 /** Summary: The type shall hold the bytes to write, the encoding that was chosen for them (a .md name is written in UTF-8 all the same), and the answer to remember. */
 type SavedContent = { encoded: EncodedText; chosen: string; remember: RememberedEncoding };
@@ -91,9 +92,9 @@ export default class SaveCodeDocument {
    * Why: a save in progress and a document without a handle or baseline bytes are not checked.
    * @purity semi-pure-mutable
    */
-  diskCheckTarget(): DiskTarget<SavedFileHandle> | null {
+  diskCheckTarget(): DiskTarget | null {
     const { baselineBytes } = this._parts.currentCodeDocument.diskBase();
-    const fileHandle = this._parts.currentCodeDocument.fileHandle as SavedFileHandle | null;
+    const fileHandle = this._parts.currentCodeDocument.fileHandle;
     const canCheckDisk = !this._parts.oneSave.isSaving() && fileHandle && baselineBytes;
     return canCheckDisk ? { fileHandle, baselineBytes } : null;
   }
@@ -106,7 +107,7 @@ export default class SaveCodeDocument {
    * @purity non-pure
    */
   noteFile() {
-    this._parts.fileAccess.noteFile(this._parts.currentCodeDocument.fileHandle as SavedFileHandle | null);
+    this._parts.fileAccess.noteFile(this._parts.currentCodeDocument.fileHandle);
   }
 
   /**
@@ -183,7 +184,7 @@ export default class SaveCodeDocument {
     const { currentCodeDocument, writeDocumentFile } = this._parts;
     this._parts.editCodeText.takeEditedText(); // Spec: INV-137 (3).
     const doc = currentCodeDocument.document as CodeDocument;
-    const source: SavedSource = { doc, text: currentCodeDocument.currentText(), name: doc.fileName, ownFile: currentCodeDocument.fileHandle as SavedFileHandle | null, diskBase: currentCodeDocument.diskBase(), generation };
+    const source: SavedSource = { doc, text: currentCodeDocument.currentText(), name: doc.fileName, ownFile: currentCodeDocument.fileHandle, diskBase: currentCodeDocument.diskBase(), generation };
     // Why: The text is encoded and checked before the permission request or the save dialog, because the dialog may create the file it returns, so a stop after it could leave an empty file.
     // Why: In place or downloaded the name is known (NE-30: a .md name is UTF-8); the name of the save dialog only after it (_contentForPicked).
     const first = this._encode(doc, source.text, chosen, writeDocumentFile.asksForFile(source.ownFile, isSaveAs) ? "" : source.name);
@@ -261,7 +262,7 @@ export default class SaveCodeDocument {
   _followWritten({ text, ownFile, generation }: SavedSource, { chosen, remember }: SavedContent, { message, written: { fileHandle, isRecognized, fileName: savedName, content: encoded, lastModified } }: WrittenOutcome<EncodedText>): CodeSaveEnd["reopen"] {
     const isCurrent = generation === this._parts.currentCodeDocument.generation;
     // Why: The save dialog gives a new handle, also for the document's own file, and diskBase() compares handles.
-    if (isCurrent) this._parts.currentCodeDocument.noteWritten({ fileHandle: isRecognized ? (ownFile as SavedFileHandle) : fileHandle, bytes: encoded.data, lastModified });
+    if (isCurrent) this._parts.currentCodeDocument.noteWritten({ fileHandle: isRecognized ? (ownFile as FileReference) : fileHandle, bytes: encoded.data, lastModified });
     const isBaseTaken = isCurrent && this._followWrite(generation, () => this._parts.currentCodeDocument.takeWritten({ text, savedName, lastModified, encoding: encoded.encoding, bytes: encoded.data, fileHandle, remember }));
     this._followWrite(generation, () => this._parts.notices.tellWriteEnded(message));
     this._followWrite(generation, () => this._toastIfMadeUtf8(chosen, encoded.encoding));

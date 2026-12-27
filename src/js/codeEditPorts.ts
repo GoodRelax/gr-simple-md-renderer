@@ -3,7 +3,8 @@
 // Why: The use cases of the code document and the editor on the screen share these types, so neither imports the other for a type.
 
 import type CodeEditHistory from "./classes/CodeEditHistory.ts";
-import type { SavedCodeFile, SavedFileHandle, SavePickerType } from "./savingPorts.ts";
+import type { SavedCodeFile, SavePickerType } from "./savingPorts.ts";
+import type { FileReference } from "./fileReference.ts";
 
 // Spec: INV-86 (2), INV-127 (4), INV-130.
 // Summary: The type shall name why an edited text has no colors: "length" over the length limit, "longLine" where the colors stand off the characters of a long line, "slow" where the host turned them off for the time they take.
@@ -83,7 +84,7 @@ export interface CodeSaveFollowUpPort {
   createFile(bytes: Uint8Array, fileName: string, lastModified: number | null): SavedCodeFile;
   codeFileSaved(file: SavedCodeFile): void;
   codeLanguageChanged(isViewShown: boolean): void;
-  reopenAsMarkdown(file: SavedCodeFile, fileHandle: SavedFileHandle, lastModified: number | null): Promise<void>;
+  reopenAsMarkdown(file: SavedCodeFile, fileHandle: FileReference, lastModified: number | null): Promise<void>;
 }
 
 /** Summary: The port shall give the file types that the save dialog offers for a name. */

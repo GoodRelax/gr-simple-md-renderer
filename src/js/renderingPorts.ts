@@ -6,6 +6,7 @@
 import type MarkdownBlockModel from "./classes/MarkdownBlockModel.ts";
 import type { BlockLinks, MarkdownBlock } from "./classes/MarkdownBlockModel.ts";
 import type { DocumentToken, DocumentTokens } from "./documentTokens.ts";
+import type { FileReference } from "./fileReference.ts";
 
 /** Summary: The type shall stand for something on screen (a block, a diagram, a range), which the use case hands on and never looks into. */
 export type DrawnBlock = object;
@@ -102,7 +103,7 @@ export type CodeViewShown = (metadata: CodeViewMeta) => void;
 /** Summary: SourceFileRenderer shall implement the port. */
 export interface CodeDrawingPort {
   render(file: File, isCurrent: () => boolean, text: string, onShown: CodeViewShown): Promise<void>;
-  reload(fileHandle: FileSystemFileHandle | null, isCurrent: () => boolean, readText: (file: File) => Promise<string | null>, onShown: CodeViewShown): Promise<void>;
+  reload(fileHandle: FileReference | null, isCurrent: () => boolean, readText: (file: File) => Promise<string | null>, onShown: CodeViewShown): Promise<void>;
   showText(text: string): void;
   takeSavedFile(file: File): void;
   currentMeta(): CodeViewMeta | null;

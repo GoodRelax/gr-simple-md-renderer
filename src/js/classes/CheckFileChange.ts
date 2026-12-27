@@ -1,6 +1,7 @@
 import { areSameBytes } from "../ranges.ts";
 import type { FileAccessPort } from "../savingPorts.ts";
 import { isSameStamp } from "../fileStamps.ts";
+import type { FileReference } from "../fileReference.ts";
 
 /**
  * Summary: The class shall tell whether a file changed, by reading it again and comparing its bytes with the baseline (the bytes GRSMD read or wrote last).
@@ -34,7 +35,7 @@ export default class CheckFileChange {
    * @throws {DOMException} NotFoundError
    */
   async inspect(
-    fileHandle: FileSystemFileHandle,
+    fileHandle: FileReference,
     baselineBytes: Uint8Array | null,
     { readAll = false }: { readAll?: boolean } = {},
   ): Promise<InspectResult> {
@@ -62,7 +63,7 @@ export default class CheckFileChange {
    * @param seen - what the modal showed
    */
   async isStillAsSeen(
-    fileHandle: FileSystemFileHandle,
+    fileHandle: FileReference,
     seen: { stamp: { size: number; lastModified: number } | null; bytes: Uint8Array | null },
   ): Promise<boolean> {
     let file;

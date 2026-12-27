@@ -31,6 +31,7 @@ import type UnsavedMark from "./UnsavedMark.ts";
 import type ViewModeChrome from "./ViewModeChrome.ts";
 import type { FileDialog } from "../readFileText.ts";
 import type { CodeViewMeta, CodeViewShown } from "../renderingPorts.ts";
+import type { FileReference } from "../fileReference.ts";
 
 /** Summary: The type shall hold what UIController hands to the opening of documents. */
 type OpeningParts = {
@@ -58,7 +59,7 @@ type DroppedDocument = { markdown: LoadedMarkdown } | { code: CodeDocument };
 
 /** Summary: The type shall hold what came with a dropped file, and for a file that GRSMD opens by itself, whether it is still wanted. */
 type Drop = {
-  handlePromise: Promise<FileSystemHandle | null> | null;
+  handlePromise: Promise<FileSystemHandle | FileReference | null> | null;
   fullPath: string | null;
   lastModified: number | null;
   isWanted?: () => boolean;
@@ -91,7 +92,7 @@ export default class DocumentOpening {
   declare _lastOpening: number;
   declare _shownOpening: number;
   declare _holding: Map<number, Promise<void>>;
-  declare _lastReload: { opening: Opening; fileHandle: object | null } | null;
+  declare _lastReload: { opening: Opening; fileHandle: FileReference | null } | null;
   declare _lastReadReload: number;
   declare _chosenTheme: { theme: "light" | "dark" } | null;
 
@@ -231,7 +232,7 @@ export default class DocumentOpening {
    * Why: The user asked for a save and for no other document, so a file that was dropped, before the save or after it, still comes.
    * @purity non-pure
    */
-  async reopenSavedFile(file: File, fileHandle: FileSystemFileHandle, lastModified: number | null) {
+  async reopenSavedFile(file: File, fileHandle: FileReference, lastModified: number | null) {
     const { canReplace: isWanted } = this.parts.readCodeFile.startReload();
     /** @purity pure */
     const holdOlder = () => {}; // Why: Each file older than the document there is given up already, so none waits for this one.
@@ -348,7 +349,7 @@ export default class DocumentOpening {
    * Why: The later one reads the same file again, so the user is asked once and told once, however often [Reload] is pressed.
    * @purity non-pure
    */
-  _beginReload(opening: Opening, fileHandle: object | null) {
+  _beginReload(opening: Opening, fileHandle: FileReference | null) {
     opening.holdOlder(); // Why: An older file that opened now would take the place of the document that is read again.
     if (this._lastReload?.fileHandle === fileHandle) this._lastReload.opening.isReplaced = true;
     this._lastReload = { opening, fileHandle };
@@ -428,7 +429,7 @@ export default class DocumentOpening {
    * @purity non-pure
    */
   async _reloadCode(opening: Opening) {
-    const fileHandle = this.parts.currentCodeDocument.fileHandle as FileSystemFileHandle | null;
+    const fileHandle = this.parts.currentCodeDocument.fileHandle;
     this._beginReload(opening, fileHandle);
     const isShown = this.parts.drawing.viewKind.createCodeViewCheck();
     const reader = this.parts.readCodeFile.startReload();
@@ -591,7 +592,7 @@ export default class DocumentOpening {
     }
     if (!dropped) return;
     const read = dropped;
-    const place = { fileHandle: (drop.handlePromise ? await drop.handlePromise : null) as FileSystemFileHandle | null, fullPath: drop.fullPath };
+    const place = { fileHandle: (drop.handlePromise ? await drop.handlePromise : null) as FileReference | null, fullPath: drop.fullPath };
     if (this._laterHolding(opening.number).length) await this._waitForLater(opening.number); // Why: A Reload can have begun while the user was asked or the handle came.
     /** @purity non-pure */
     await this.parts.turn.run(() => {
@@ -633,7 +634,7 @@ export default class DocumentOpening {
    * @param opening - the number of the drop
    * @purity non-pure
    */
-  _showDroppedMarkdown(file: File, place: CodeFilePlace<FileSystemFileHandle>, loaded: LoadedMarkdown, theme: "light" | "dark" | null, opening: number) {
+  _showDroppedMarkdown(file: File, place: CodeFilePlace, loaded: LoadedMarkdown, theme: "light" | "dark" | null, opening: number) {
     const name = "the opening of a Markdown file";
     /** @purity non-pure */
     const prepare = () => {
@@ -664,7 +665,7 @@ export default class DocumentOpening {
    * @param opening - the number of the drop
    * @purity non-pure
    */
-  async _showDroppedCode(file: File, place: CodeFilePlace<FileSystemFileHandle>, opened: CodeDocument, theme: "light" | "dark" | null, opening: number) {
+  async _showDroppedCode(file: File, place: CodeFilePlace, opened: CodeDocument, theme: "light" | "dark" | null, opening: number) {
     const name = "the opening of a code file";
     const { text } = opened;
     const note = createShownNote();

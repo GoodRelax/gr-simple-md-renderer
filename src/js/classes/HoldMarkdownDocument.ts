@@ -5,6 +5,7 @@ import type RunOneSave from "./RunOneSave.ts";
 import type { SaveOperationState } from "./RunOneSave.ts";
 import type { DiskTarget } from "../fileStamps.ts";
 import type { FileAccessPort } from "../savingPorts.ts";
+import type { FileReference } from "../fileReference.ts";
 
 /** Summary: The type shall hold the session and the target of a new document, made before it takes the place of the current one. */
 export type OpenedDocument = { session: DocumentSession; location: DocumentLocation | null };
@@ -139,9 +140,9 @@ export default class HoldMarkdownDocument {
    * Spec: INV-112 (1).
    * @purity semi-pure-mutable
    */
-  diskCheckTarget(): DiskTarget<FileSystemFileHandle> | null {
+  diskCheckTarget(): DiskTarget | null {
     if (this.isSaving()) return null;
-    const fileHandle = (this._location?.fileHandle ?? null) as FileSystemFileHandle | null;
+    const fileHandle = this._location?.fileHandle ?? null;
     const baselineBytes = this._session?.baselineFileBytes ?? null;
     if (!fileHandle || !baselineBytes) return null;
     return { fileHandle, baselineBytes };
@@ -169,7 +170,7 @@ export default class HoldMarkdownDocument {
    * @purity non-pure
    * @param fullPath - from the launcher (INV-105)
    */
-  documentOfFile(loaded: LoadedMarkdown, fileName: string, fileHandle: FileSystemFileHandle | null, fullPath: string | null = null): OpenedDocument {
+  documentOfFile(loaded: LoadedMarkdown, fileName: string, fileHandle: FileReference | null, fullPath: string | null = null): OpenedDocument {
     return {
       session: DocumentSession.fromFile(loaded, this._newDocumentId()),
       location: new DocumentLocation(fileName, fileHandle, fullPath),
@@ -193,7 +194,7 @@ export default class HoldMarkdownDocument {
    * @purity non-pure
    */
   noteFile() {
-    this.fileAccess.noteFile((this._location?.fileHandle ?? null) as FileSystemFileHandle | null);
+    this.fileAccess.noteFile(this._location?.fileHandle ?? null);
   }
 
   /**
@@ -208,7 +209,7 @@ export default class HoldMarkdownDocument {
     target: { location: DocumentLocation },
     check?: (file: File) => void,
   ): Promise<{ bytes: Uint8Array; lastModified: number }> {
-    return this.fileAccess.readFile(target.location.fileHandle as FileSystemFileHandle, check);
+    return this.fileAccess.readFile(target.location.fileHandle as FileReference, check);
   }
 
   /**

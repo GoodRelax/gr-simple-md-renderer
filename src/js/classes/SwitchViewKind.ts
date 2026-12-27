@@ -13,6 +13,7 @@ import type MarkdownBody from "./MarkdownBody.ts";
 import type RenderDocument from "./RenderDocument.ts";
 import type { ImageReloadMarkPort } from "../consentPorts.ts";
 import type { CodeDrawingPort, CodeViewShown, LibraryPort, Theme } from "../renderingPorts.ts";
+import type { FileReference } from "../fileReference.ts";
 
 /** Summary: The type shall hold what the events of 11-i carry (a Markdown text or a code file). */
 type ViewInput = { text?: string; theme?: Theme; isReload?: boolean; file?: File; onShown?: CodeViewShown };
@@ -150,7 +151,7 @@ export default class SwitchViewKind {
    * @param onShown - told as CodeViewShown says
    * @purity non-pure
    */
-  async reloadCodeView(fileHandle: FileSystemFileHandle | null, readText: (file: File) => Promise<string | null>, canReplace: () => boolean, onShown: CodeViewShown): Promise<void> {
+  async reloadCodeView(fileHandle: FileReference | null, readText: (file: File) => Promise<string | null>, canReplace: () => boolean, onShown: CodeViewShown): Promise<void> {
     const isCurrent = this.createCodeViewCheck();
     await this.sourceFileRenderer.reload(
       fileHandle,

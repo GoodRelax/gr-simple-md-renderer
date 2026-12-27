@@ -299,6 +299,7 @@ gr-simple-md-renderer/
 │   │   ├── diagramZoom.ts       # compute the scale of a diagram and the styles for it (SC-11)
 │   │   ├── mermaidSource.ts     # make the source of a diagram ready for mermaid (INV-135)
 │   │   ├── fileNames.ts         # read the extension and the language of a file name, and tell which extensions the save dialog takes (SC-27)
+│   │   ├── fileReference.ts     # the type of a reference to a file, handed on and not looked into (type only)
 │   │   ├── fileStamps.ts        # compare the stamps of a file, and what a check of a file was about (INV-111)
 │   │   ├── wheelTurns.ts        # turn a wheel event into pixels (INV-73)
 │   │   ├── pasteChecks.ts       # tell whether a pasted text starts a document (INV-81)
@@ -3703,6 +3704,7 @@ classDiagram
 | `diagramZoom.ts` | Adapter | 図の拡大の倍率と、その CSS の値を計算する | `nextZoomScale`・`zoomStyle` | SC-11 |
 | `mermaidSource.ts` | Adapter | 図の原文を mermaid が読む形に整える | `preparedSource` | INV-135 |
 | `fileNames.ts` | Entity | ファイルの名の拡張子と言語を読み、保存の窓が受ける形かを判じる | `extensionOf`・`PICKER_EXTENSION`・`languageOfFileName`・`languageOrPlaintext` | SC-27 |
+| `fileReference.ts` | Entity | 中を見ないファイルの参照の型を持つ (型だけ) | `FileReference` | INV-55, 5.16.7 |
 | `fileStamps.ts` | Entity | ファイルの 2 つの印 (大きさと時刻) か、確かめる先が同じかを判じる | `isSameDiskTarget`・`isSameStamp`・`DiskBase`・`DiskTarget` | INV-111, INV-112 |
 | `viewKindTransitions.ts` | Use Case | 閲覧の種類の状態遷移表を持つ | `UNRENDERED`・`MARKDOWN`・`CODE`・`viewStateMachine`・`ViewInputName`・`ViewInputAction` | 11-i, 5.11 |
 | `codeEditTransitions.ts` | Use Case | コードの編集モードの状態遷移表を持つ | `VIEWING`・`EDITING`・`codeEditModeStateMachine`・`CodeEditInputKind`・`CodeEditModeEventKind` | 11-h |
@@ -3758,7 +3760,7 @@ classDiagram
 | `urlEnds.ts` | Entity | URL の両端の、ブラウザが読まない文字を除く | `trimUrlWhitespace` | INV-19, INV-110 |
 | `renderingPorts.ts` | Use Case | 描画の use case のポートの型を持つ (型だけ) | `DrawnBlock`・`OpaqueLibrary`・`Theme`・`PlantUmlMode`・`KeptForRender`・`MarkdownLexers`・`MarkdownDrawingPort`・`MermaidDrawingPort`・`LibraryTakerPort`・`CodeViewMeta`・`CodeViewShown`・`CodeDrawingPort`・`ShownPlace`・`PlaceHold`・`ScrollPort`・`LinePlace`・`ViewPort`・`PlantUmlStepInput`・`LibraryPort`・`LibraryHost`・`DiagramSendingPort` | SC-01, 5.16.7 |
 | `consentPorts.ts` | Use Case | 同意の use case のポートの型を持つ (型だけ) | `AskedPlace`・`DiagramSource`・`SentDiagram`・`DiagramFormat`・`ImageConsentPort`・`ImagePlaceholderPort`・`ImageReloadMarkPort`・`DiagramConsentPort`・`PlantUmlDrawingPort` | INV-02, INV-19, INV-143 |
-| `savingPorts.ts` | Use Case | 保存の use case のポートと値の型を持つ (型だけ) | `EditMessages`・`OverwriteConfirmPort`・`OverwriteAnswer`・`SaveConfirmPort`・`SaveOutcomePort`・`SavePickerType`・`FileAccessPort`・`SaveAccess`・`OwnFileAccess`・`PickedFileAccess`・`OfferedFile`・`FileContent`・`WriteRequest`・`FileToWrite`・`WrittenFile`・`WriteOutcome`・`WrittenOutcome`・`UnwrittenOutcome`・`SavedFileHandle`・`SavedCodeFile`・`DownloadOffer` | SC-24, 5.16.7 |
+| `savingPorts.ts` | Use Case | 保存の use case のポートと値の型を持つ (型だけ) | `EditMessages`・`OverwriteConfirmPort`・`OverwriteAnswer`・`SaveConfirmPort`・`SaveOutcomePort`・`SavePickerType`・`FileAccessPort`・`SaveAccess`・`OwnFileAccess`・`PickedFileAccess`・`OfferedFile`・`FileContent`・`WriteRequest`・`FileToWrite`・`WrittenFile`・`WriteOutcome`・`WrittenOutcome`・`UnwrittenOutcome`・`SavedCodeFile`・`DownloadOffer` | SC-24, 5.16.7 |
 | `codeEditPorts.ts` | Use Case | コードの編集のポートの型を持つ (型だけ) | `PlainReason`・`EditedTextListener`・`CodeEditorHost`・`CodeEditorPort`・`CreateEditor`・`CodeTextPort`・`CodeEditModePort`・`CodeViewPort`・`CodeNotice`・`CodeNoticePort`・`SaveEncodingQuestionPort`・`CodeSaveFollowUpPort`・`PickerTypesPort`・`ColoringPort` | SC-27, 5.16.7 |
 | `readFileText.ts` | Use Case | ファイルのバイト列から文字を読み解き、要る時に文字コードを聞く | `readCodeText`・`readMarkdown`・`EncodingQuestion`・`FileDialog` | INV-44, INV-89 |
 | `backgroundWorkPorts.ts` | Use Case | 裏で動かす仕事のポートと、答えの型、色付けの仕事と答えの型を持つ (型だけ) | `ColorTask`・`ColorResult`・`WorkOutcome`・`BackgroundWorkPort` | INV-127, INV-128 |
@@ -10262,7 +10264,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | 最小構成 (コードの文書) | 外側の層のクラス 1 つが、今の文書・編集モード・編集欄の字・表示・保存を持つ | 不採用 (指摘の台帳の RVF-235、オーナーの裁定 JGQA 問 SW1 = b)。画面が無くても要る決まりが、外側の層に残る。1 つのコミットごとに部品を分け、増えた要素と理由を、この行に足す。増えた要素とその理由: 編集モードの表 `codeEditTransitions.ts` (表 11-h を、画面の部品から離す。`viewKindTransitions.ts` と同じ形)、口の型 `codeEditPorts.ts` (編集欄と、文書を進める部品が、型のために互いを import しない)、今の文書を持つ `CurrentCodeDocument` (「未保存」「同じ文書」「ファイルの基準」を決める決まりは、画面が無くても要るので、Entity に置く。文書だけで答えられる問い (文字コード・文書が在るか) と、ファイルの名だけで答えられる問い (言語・JSON か) は、公開面に置かない)、編集欄の字を文書へ入れる `EditCodeText` (途中の故障で字を守る決まり INV-137 が、編集モードを進める部品に混ざらない。保存と折りたたみも、この部品に字を聞く)、色の無い理由を知らせる `TellColoringDisabled` (「文書ごとに 1 度」の覚えを、知らせる 2 か所が共に使う)、部品を作ってつなぐ `codeEditWiring.ts` (Framework は Use Case を作らない。AT-ARC-07)、見せる文字を決める `ShowCodeText` (畳んだ文字を、文書にも保存にも渡さない。INV-92 (2))、折りたたみを進める `FoldOrUnfoldJson` (編集欄と表示の 2 つの道を 1 か所で選ぶ)、文書を作る `ReadCodeFile` (読み方と、読み直しがまだ使えるかを、画面と保存から離す。保存中かは、`RunOneSave` の知らせで覚え、外から状態を聞かない)、保存を進める `SaveCodeDocument` (保存の順と問いは、画面が無くても要る。`SaveMarkdownDocument` と同じ形)、編集モードを進める `SwitchCodeEditMode` (「編集を始めてよいか」「落ちた時にどこへ戻るか」は、画面の形によらない)、知らせの文を選ぶ `codeEditNotices.ts` (Use Case は知らせの種類だけを言い、画面の文は外側の層が選ぶ) |
 | 最小構成 (検索の一致を見せる部品) | `DocumentFind` が、探す事・置き換える事と一緒に、枠・色・スクロールも持つ | 不採用 (指摘の台帳の RVF-247)。画面の見た目が変わる時と、検索の決まりが変わる時に、同じクラスを書き替える。増えた要素: `MatchHighlight` |
 | 最小構成 (描いた文字の範囲) | `SpellPanel` が、`DocumentFind` の関数を import し、行く先の高さの値を写して持つ | 不採用 (指摘の台帳の RVF-247)。隣の画面の部品に依存し、同じ値が 2 か所に在る。増えた要素: `domTextRanges.ts` |
-| 最小構成 (保存の問いとファイルの口) | 部品を足さず、上書きの問いを `CheckFileChange` に、失う字の問いを `UnsavedMark` に残す | 不採用 (指摘の台帳の RVF-236、オーナーの裁定 JGQA 問 SW1 = b)。1 つのコミットごとに部品を分け、増えた要素と理由を、この行に足す。増えた要素とその理由: 上書きを確かめる `ConfirmOverwrite` (尋ねる時と尋ね直す時の決まり INV-111 (1)〜(5) が、ファイルが変わったかを答える部品に混ざらない。タブへ戻った時の確かめ INV-112 は、尋ねずに比べるだけ) |
+| 最小構成 (保存の問いとファイルの口) | 部品を足さず、上書きの問いを `CheckFileChange` に、失う字の問いを `UnsavedMark` に残す | 不採用 (指摘の台帳の RVF-236、オーナーの裁定 JGQA 問 SW1 = b)。1 つのコミットごとに部品を分け、増えた要素と理由を、この行に足す。増えた要素とその理由: 上書きを確かめる `ConfirmOverwrite` (尋ねる時と尋ね直す時の決まり INV-111 (1)〜(5) が、ファイルが変わったかを答える部品に混ざらない。タブへ戻った時の確かめ INV-112 は、尋ねずに比べるだけ)、ファイルの参照の型 `fileReference.ts` (内側の層は参照を渡すだけなので、ブラウザの型の名 `FileSystemFileHandle` を持たない) |
 | 最小構成 (裏の仕事のポート) | 色付けが、`BackgroundTask` を直接受ける | 不採用 (指摘の台帳の RVF-247)。色付けの決まりを Use Case に置くと、Worker の部品を import して、依存の向きに反する。増えた要素: 型だけのファイル `backgroundWorkPorts.ts` |
 
 #### 5.16.2 `@purity` の検査 (CON-15)
@@ -10437,7 +10439,7 @@ GRSMD は、作り直しに時間のかかる値だけを、メモリの中に�
 | `MermaidLibrary` | `libraryPorts.ts` | `lazy/openMermaid.ts` の `openMermaid()` が返す物 |
 | `FormulaPort` | `libraryPorts.ts` | main.ts の `loadFormulaPort()` が返す物 (`formulaTree` と `katexFont`) |
 
-- `renderingPorts.ts`・`consentPorts.ts`・`savingPorts.ts`・`backgroundWorkPorts.ts`・`blockEditPorts.ts`・`libraryPorts.ts` は型だけを持つので、配布ファイルに 1 バイトも入らない。
+- `fileReference.ts`・`renderingPorts.ts`・`consentPorts.ts`・`savingPorts.ts`・`backgroundWorkPorts.ts`・`blockEditPorts.ts`・`libraryPorts.ts` は型だけを持つので、配布ファイルに 1 バイトも入らない。
 - 画面の要素は、ポートの型では `DrawnBlock` (中を見ない `object`) である。描く範囲を省くと、描き手はプレビューの全体を描く。
 
 **ライブラリを import するファイル:** ライブラリは、ポートを実装する側 (クラス。mermaid は `openMermaid()`) だけが import する。描き手は、ポートだけを知る。試験 AT-STA-29 (`src/__tests__/staticChecks.test.ts`) が、`src/js` の全部の import (型も数える) を次の表と照らし、足りないファイルと余るファイルの両方で落ちる。
@@ -10674,13 +10676,12 @@ should の形を選ぶ理由:
 | AT-ARC-06 | `classes/TopEditor.ts` | `confirm` | RVF-244 (N2) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-06 | `classes/UIController.ts` | `alert` | RVF-238 (K6) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-07 | `classes/SourceFileRenderer.ts` | `getFile` | RVF-248 (N6) | JGQA 問 SW1 | 正式版の前 |
-| AT-ARC-08 | `classes/CheckFileChange.ts` | `File`・`FileSystemFileHandle`・`NotFoundError` | RVF-236 (K4) | JGQA 問 SW1 | 正式版の前 |
-| AT-ARC-08 | `classes/HoldMarkdownDocument.ts` | `File`・`FileSystemFileHandle` | RVF-239 (N1) | JGQA 問 SW1 | 正式版の前 |
-| AT-ARC-08 | `classes/SaveMarkdownDocument.ts` | `FileSystemFileHandle` | RVF-236 (K4) | JGQA 問 SW1 | 正式版の前 |
-| AT-ARC-08 | `classes/SwitchViewKind.ts` | `File`・`FileSystemFileHandle` | RVF-250 (N8) | JGQA 問 SW1 | 正式版の前 |
-| AT-ARC-08 | `classes/WriteDocumentFile.ts` | `AbortError`・`FileSystemFileHandle`・`NotFoundError`・`SecurityError` | RVF-236 (K4) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-08 | `classes/CheckFileChange.ts` | `File`・`NotFoundError` | RVF-236 (K4) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-08 | `classes/HoldMarkdownDocument.ts` | `File` | RVF-239 (N1) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-08 | `classes/SwitchViewKind.ts` | `File` | RVF-250 (N8) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-08 | `classes/WriteDocumentFile.ts` | `AbortError`・`NotFoundError`・`SecurityError` | RVF-236 (K4) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-08 | `commitMeasure.ts` | `performance` | RVF-250 (N8) | JGQA 問 SW1 | 正式版の前 |
-| AT-ARC-08 | `renderingPorts.ts` | `File`・`FileSystemFileHandle` | RVF-250 (N8) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-08 | `renderingPorts.ts` | `File` | RVF-250 (N8) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-08 | `savingPorts.ts` | `File`・`FileSystemFileHandle` | RVF-236 (K4) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-09 | `classes/DocumentChange.ts` | `none` | RVF-236 (K4) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-09 | `classes/QuestionReplaced.ts` | `none` | RVF-239 (N1) | JGQA 問 SW1 | 正式版の前 |

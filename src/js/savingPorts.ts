@@ -4,6 +4,7 @@
 
 import type { CONFIG } from "./config.ts";
 import type { DiskBase } from "./fileStamps.ts";
+import type { FileReference } from "./fileReference.ts";
 
 export type EditMessages = typeof CONFIG.messages.edit;
 
@@ -34,19 +35,19 @@ export type SavePickerType = { description?: string; accept: Record<string, stri
  */
 export interface FileAccessPort {
   canWriteInPlace(): boolean;
-  noteFile(fileHandle: FileSystemFileHandle | null): void;
-  getFile(fileHandle: FileSystemFileHandle): Promise<File>;
-  readFile(fileHandle: FileSystemFileHandle, check?: (file: File) => void): Promise<{ bytes: Uint8Array; lastModified: number }>;
-  writeFile(fileHandle: FileSystemFileHandle, data: string | Uint8Array): Promise<number | null>;
-  startPermissionRequest(fileHandle: FileSystemFileHandle): Promise<string>;
+  noteFile(fileHandle: FileReference | null): void;
+  getFile(fileHandle: FileReference): Promise<File>;
+  readFile(fileHandle: FileReference, check?: (file: File) => void): Promise<{ bytes: Uint8Array; lastModified: number }>;
+  writeFile(fileHandle: FileReference, data: string | Uint8Array): Promise<number | null>;
+  startPermissionRequest(fileHandle: FileReference): Promise<string>;
   startSavePicker(suggestedName: string, types?: SavePickerType[], otherNames?: string[]): Promise<FileSystemFileHandle>;
-  isSameFile(one: FileSystemFileHandle, other: FileSystemFileHandle): Promise<boolean>;
+  isSameFile(one: FileReference, other: FileReference): Promise<boolean>;
   startDownload(suggestedName: string, data: string | Uint8Array, mimeType?: string): void;
 }
 
 /** Summary: The type shall be the way to the file, which the caller opens inside the press (INV-33). */
 export type SaveAccess = { way: "download" } | OwnFileAccess | PickedFileAccess;
-export type OwnFileAccess = { way: "ownFile"; fileHandle: FileSystemFileHandle; permission: Promise<string> };
+export type OwnFileAccess = { way: "ownFile"; fileHandle: FileReference; permission: Promise<string> };
 export type PickedFileAccess = { way: "pickedFile"; picked: Promise<FileSystemFileHandle> };
 
 /** Summary: The type shall hold what the save dialog offers (without types: Markdown), and other names to keep out of the log (INV-109 (4)). */
@@ -59,7 +60,7 @@ export type FileContent = { data: string | Uint8Array };
 export type WriteRequest<Content extends FileContent> = {
   access: SaveAccess;
   fileName: string; // Summary: The field shall hold the document's name now.
-  fileToRecognize: FileSystemFileHandle | null; // Summary: The field shall hold the file that a picked file is compared with, or null to compare with none, because the answer can hold the write for 2 s.
+  fileToRecognize: FileReference | null; // Summary: The field shall hold the file that a picked file is compared with, or null to compare with none, because the answer can hold the write for 2 s.
   diskBase: DiskBase;
   contentFor: (pickedName: string | null) => Content | null; // Summary: The function shall make the content under the name that the user picked, or under the document's own name for null, or return null after it told the user why nothing can be written.
   mimeType?: string;
@@ -68,7 +69,7 @@ export type WriteRequest<Content extends FileContent> = {
 
 /** Summary: The type shall hold what goes to which file; isRecognized tells that the file is the document's own, or fileToRecognize. */
 export type FileToWrite<Content extends FileContent> = {
-  fileHandle: FileSystemFileHandle;
+  fileHandle: FileReference;
   fileName: string;
   isRecognized: boolean;
   content: Content;
@@ -83,9 +84,6 @@ export type WriteOutcome<Content extends FileContent> =
   | UnwrittenOutcome;
 export type WrittenOutcome<Content extends FileContent> = { event: "fileWritten"; message: string; written: WrittenFile<Content> };
 export type UnwrittenOutcome = { event: "downloadStarted" | "writeFailed"; message: string } | { event: "saveCanceled"; downloadOffer?: DownloadOffer };
-
-/** Summary: The type shall be the handle that a write takes and gives back. */
-export type SavedFileHandle = WrittenFile<FileContent>["fileHandle"];
 
 /** Summary: The type shall be the file of a code document as a save wrote it. */
 export type SavedCodeFile = File;

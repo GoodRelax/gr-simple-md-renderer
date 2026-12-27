@@ -68,7 +68,7 @@ export default class DocumentSaving {
    * Spec: INV-112 (1).
    * @purity semi-pure-mutable
    */
-  diskCheckTarget(): DiskTarget<FileSystemFileHandle> | null {
+  diskCheckTarget(): DiskTarget | null {
     return this.parts.saveCodeDocument.diskCheckTarget() ?? this.parts.documents.diskCheckTarget();
   }
 

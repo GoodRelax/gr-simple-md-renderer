@@ -1,6 +1,7 @@
 import type CheckFileChange from "./CheckFileChange.ts";
 import type { DiskBase } from "../fileStamps.ts";
-import type { OverwriteAnswer, OverwriteConfirmPort, SavedFileHandle } from "../savingPorts.ts";
+import type { OverwriteAnswer, OverwriteConfirmPort } from "../savingPorts.ts";
+import type { FileReference } from "../fileReference.ts";
 
 /**
  * Spec: INV-111, 5.14.7.
@@ -23,7 +24,7 @@ export default class ConfirmOverwrite {
    * @throws {DOMException} NotFoundError
    */
   async confirm({ fileHandle, baselineBytes, baselineTime, confirmer }: {
-    fileHandle: SavedFileHandle;
+    fileHandle: FileReference;
     confirmer: OverwriteConfirmPort;
   } & DiskBase): Promise<OverwriteAnswer> {
     for (;;) {
