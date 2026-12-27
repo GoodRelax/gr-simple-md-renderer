@@ -166,3 +166,21 @@ describe("a text put in without the browser (INV-52)", () => {
     expect(after).not.toEqual(before);
   });
 });
+
+describe("what a key and a paste do not ask for (INV-51, INV-69)", () => {
+  it("AT-BEC-55 should read no pasted text without a selection, and make no lexers for the browser's own Enter", async () => {
+    s = await setupEdit("```\ncode here\n```\n\nHello world.\n");
+    vi.spyOn(InvisibleCharOverlay.prototype, "attach").mockImplementation(() => {});
+    const lexers = vi.spyOn(s.drawing.editing, "textLexers");
+    keydown(open("```"), "Enter");
+    expect(lexers).not.toHaveBeenCalled();
+    open("Hello").setSelectionRange(5, 5);
+    lexers.mockClear();
+    const getData = vi.fn(() => "https://a.example/");
+    const paste = Object.assign(new Event("paste", { bubbles: true, cancelable: true }), { clipboardData: { getData } });
+    s.editor().dispatchEvent(paste);
+    expect(getData).not.toHaveBeenCalled();
+    expect(lexers).not.toHaveBeenCalled();
+    expect(paste.defaultPrevented).toBe(false);
+  });
+});

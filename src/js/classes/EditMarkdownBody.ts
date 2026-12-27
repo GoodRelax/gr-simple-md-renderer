@@ -1,5 +1,4 @@
 import { CONFIG } from "../config.ts";
-import MarkdownTable from "./MarkdownTable.ts";
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { clearCommitMark, markCommitStart } from "../commitMeasure.ts";
 import type ApplicationState from "./ApplicationState.ts";
@@ -88,15 +87,6 @@ export default class EditMarkdownBody {
       lexFull: (src) => renderer.lexFull(src),
       walkTokens: (tokens, fn) => renderer.walkTokens(tokens, fn),
     };
-  }
-
-  /**
-   * Spec: INV-61.
-   * Summary: The method shall return the edited text of a table block with its tables aligned, lexing the text alone with the same lexer as the model.
-   * @purity semi-pure-mutable
-   */
-  formatTableText(text: string): string {
-    return MarkdownTable.formatTablesIn(text, this._body.lexBlocks);
   }
 
   /**

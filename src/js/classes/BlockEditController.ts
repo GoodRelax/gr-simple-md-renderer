@@ -1070,8 +1070,22 @@ export default class BlockEditController {
 
   /** @purity non-pure */
   _formatContext(): { lexBlocks: Lexer; lexInline: Lexer; leafTableOf: LeafTableReader; colors: string[] } {
-    const { lexBlocks, lexInline, leafTableOf } = this._textLexers();
-    return { lexBlocks, lexInline, leafTableOf, colors: Object.values(CONFIG.edit.textColors).map((c) => c.light) };
+    return { ...this._lexersOnDemand(), colors: Object.values(CONFIG.edit.textColors).map((c) => c.light) };
+  }
+
+  /**
+   * Summary: The method shall return lexers that are made when the first text is lexed, for a caller that may need none.
+   * @purity non-pure
+   */
+  _lexersOnDemand(): { lexBlocks: Lexer; lexInline: Lexer; leafTableOf: LeafTableReader } {
+    return {
+      /** @purity non-pure */
+      lexBlocks: (src: string) => this._textLexers().lexBlocks(src),
+      /** @purity non-pure */
+      lexInline: (src: string) => this._textLexers().lexInline(src),
+      /** @purity non-pure */
+      leafTableOf: (src: string) => this._textLexers().leafTableOf(src),
+    };
   }
 
   /**
@@ -1753,17 +1767,10 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _attachOverlay(textarea: HTMLTextAreaElement, blockType: string | null) {
-    // Why: The lexers are made when the first mark is looked for, not when the editor opens.
-    const lexers = {
-      /** @purity non-pure */
-      lexBlocks: (src: string) => this._textLexers().lexBlocks(src),
-      /** @purity non-pure */
-      leafTableOf: (src: string) => this._textLexers().leafTableOf(src),
-    };
     const overlay = this.createOverlay(textarea, {
       maxChars: CONFIG.edit.invisibleMarkMaxChars,
       maxMarks: CONFIG.edit.invisibleMarkMaxMarks,
-      lineEndMarks: MarkdownTextOps.hardBreakMarksFor(blockType, lexers),
+      lineEndMarks: MarkdownTextOps.hardBreakMarksFor(blockType, this._lexersOnDemand()),
     });
     (this._editor as OpenEditor).overlay = overlay;
     overlay.attach();
@@ -1955,7 +1962,7 @@ export default class BlockEditController {
       const { textarea, block } = this._editor as OpenEditor;
       const selection = { text: textarea.value, selStart: textarea.selectionStart, selEnd: textarea.selectionEnd };
       const key = { blockType: block.blockType, isShift: e.shiftKey, isHuge: this._isHugeBlock(), tableLineBreak: CONFIG.edit.tableLineBreak };
-      const edit = MarkdownTextOps.editForEnter(selection, key, this._textLexers());
+      const edit = MarkdownTextOps.editForEnter(selection, key, this._lexersOnDemand());
       if (!edit) return;
       e.preventDefault();
       if (!this._replaceText(edit)) this._handleInput();
@@ -2092,10 +2099,13 @@ export default class BlockEditController {
    * @purity non-pure
    */
   _handlePaste(e: ClipboardEvent) {
-    if (!this._editor || this._isComposing) return;
+    const selection = this.getSelectionRange();
+    if (!selection || this._isComposing) return;
+    // Why: A paste without a selection is the browser's, so the pasted text, which can be long, is not read here.
+    if (selection.selStart === selection.selEnd) return;
     const limits = ClipboardLink.urlOptions();
     const url = ClipboardLink.urlFromPasteEvent(e, limits);
-    const edit = url && MarkdownTextOps.editForPastedUrl(this.getSelectionRange() as TextEdit, url, limits, this._formatContext());
+    const edit = url && MarkdownTextOps.editForPastedUrl(selection, url, limits, this._formatContext());
     if (!edit) return;
     e.preventDefault();
     if (!this._replaceText(edit)) this._handleInput();
