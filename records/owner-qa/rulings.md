@@ -284,6 +284,7 @@
 | 2026-12-27 | external-editor | 問 EX8: ダブルクリックの機能で増えた文 2 つ | `Image from another site: <図の説明> (C:\work, web.example) - click to show`（かっこの中は、まだ許していない場所の名）と、登録の台本の `Could not tell the Explorer about the change: <理由>` を使う | 「a」2026-12-27 | - |
 | 2026-12-27 | external-editor | 問 EX7-2: 画像を含む所を写した時の、PC のフォルダの道 | ダブルクリックで開いた文書だけで起きる。このまま受け、ヘルプと「既知の制限」に書く。写した時の書式は、今のまま残る | 「a」2026-12-27 | - |
 | 2026-12-27 | external-editor | 問 EX7-3: 保存の時の知らせの出し方 | 保存は止めない。保存した後に、画面の隅の知らせで `This file has 2 links with a full path (for example C:\Users\...\a.png). A full path can contain your user name or user ID.` を出す（数と例の道は実際の物）。同じ文書では 1 回だけ出し、絶対パスのリンクが増えたら、もう 1 回出す。数える物は、行き先が `C:\…`・`file:///C:/…`・`\\server\share\…`・`/Users/name/…`・`/home/name/…` のリンクと画像。Web の URL、相対の道、コードブロックの中の字は数えない | 「a」2026-12-27 | - |
+| 2026-12-27 | all-features | 問 PL6: UAT の日 | UAT の日を固定しない。GRS の状況で決める。早ければ 2026-12-31 になる。計画（GRS JSON）は、PMO と BOSS が実績で直す。問 PL5 の日（UAT 1-3、公開 1-4）は、GRS の状況が決まるまでの仮の日になる | 「UATはGRSの状況次第で変える。  早ければ12/31かもしれない。」「PMOと協議してGRS JSONを更新しろ。」2026-12-27（チャット） | - |
 
 ## JGQA の前の記録（形を変えずに移した）
 
