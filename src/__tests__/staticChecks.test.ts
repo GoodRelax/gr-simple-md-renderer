@@ -269,7 +269,7 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     const code = scan(resolve(jsDir, "classes/CurrentCodeDocument.ts"));
     const ownDocument = [...code.members].filter((name) => /^document\./.test(String(name))); // Why: The class has a field of the name document, so only a call on the page counts.
     expect([code.imports.filter((i) => i.includes("config")), code.identifiers.has("window"), ownDocument], "CurrentCodeDocument").toEqual([[], false, []]);
-    for (const file of ["UIController", "DocumentOpening", "DocumentChange"]) {
+    for (const file of ["UIController", "DocumentOpening", "SwitchDocument"]) {
       const page = scan(resolve(jsDir, `classes/${file}.ts`));
       for (const name of ["fileAccess", "DocumentSession", "DocumentLocation", "WriteDocumentFile"]) {
         expect(page.identifiers.has(name), `${name} in ${file}`).toBe(false);
@@ -1030,7 +1030,7 @@ const callsIn = (tree: AstNode | null) => {
 };
 
 describe("AT-STA-27 the step that changes the document runs nothing that can throw (5.14.11, INV-55)", () => {
-  const CHANGE = read(resolve(jsDir, "classes/DocumentChange.ts"));
+  const CHANGE = read(resolve(jsDir, "classes/SwitchDocument.ts"));
 
   it("AT-STA-27a should find a call, a setter, a destructured array, a getter's computed name and a field of another object in the check, and pass plain assignments", () => {
     const source = "class A { set text(v) {} bad() { this.text = 1; [this.a] = b; other.x = 1; this[k] = 1; this.y = f(); } good(next) { this._n++; this.a = next?.a ?? null; this.b = []; this.c = next && { next, d: this.d }; } }";
@@ -1043,7 +1043,7 @@ describe("AT-STA-27 the step that changes the document runs nothing that can thr
     expect(riskyParts(source, "takeDocument", settersOf(source))).toEqual([]);
   });
 
-  it("AT-STA-27c should call takeDocument() of those three and nothing else in the step of DocumentChange", () => {
+  it("AT-STA-27c should call takeDocument() of those three and nothing else in the step of SwitchDocument", () => {
     expect(callsIn(bodyOf(CHANGE, "_takeDocument"))).toEqual(["takeDocument", "takeDocument", "takeDocument"]);
   });
 

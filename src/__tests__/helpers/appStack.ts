@@ -25,6 +25,7 @@ import type { CodeEditSide } from "../../js/classes/UIController.ts";
 import CheckUnsavedText from "../../js/classes/CheckUnsavedText.ts";
 import { createCodeEdit } from "../../js/codeEditWiring.ts";
 import RunOneSave from "../../js/classes/RunOneSave.ts";
+import SwitchDocument from "../../js/classes/SwitchDocument.ts";
 import CodeEditor from "../../js/classes/CodeEditor.ts";
 import CodeCommandPalette from "../../js/classes/CodeCommandPalette.ts";
 import { escapeHtml } from "../../js/textTransforms.ts";
@@ -308,6 +309,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
             }
           : {}),
         createUnsavedCheck: (places) => new CheckUnsavedText(documents, places),
+        createSwitchDocument: (texts) => new SwitchDocument({ turn, documents, ...texts }),
         createCodeEdit: (host: Parameters<typeof createCodeEdit>[2]) =>
           createCodeEdit(
             fileAccess,

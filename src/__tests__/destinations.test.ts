@@ -49,7 +49,7 @@ describe("AT-RTE the routing table and who asks for a state (INV-14, 5.11, 3.3)"
 
   it("AT-RTE-03 (INV-14) should ask a part for its state only to show something", () => {
     // Why: UIController gave a part of its work to the other classes, so the rule goes with it.
-    const source = ["UIController", "ViewModeChrome", "BlockClipboard", "CheckUnsavedText", "UnsavedMark", "PaletteButtonRefresh", "PaletteCommands", "DocumentSaving", "DocumentOpening", "DocumentChange", "KeyboardShortcuts"].map((name) => readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), `../js/classes/${name}.ts`), "utf8")).join("\n");
+    const source = ["UIController", "ViewModeChrome", "BlockClipboard", "CheckUnsavedText", "UnsavedMark", "PaletteButtonRefresh", "PaletteCommands", "DocumentSaving", "DocumentOpening", "SwitchDocument", "KeyboardShortcuts"].map((name) => readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), `../js/classes/${name}.ts`), "utf8")).join("\n");
     const asking: string[] = [];
     let method = "";
     for (const line of source.split("\n")) {

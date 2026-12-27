@@ -547,3 +547,5 @@
 > v2.270 の変更 (2026-12-27、失う字の問いを Use Case へ移した): AT-TTL-01・02 は、`CheckUnsavedText` をじかに呼ぶ (`CheckUnsavedText.test.ts`。前の名は `UnsavedMark.test.ts`)。番号と、確かめる事は変えていない。AT-RTE-03 は、`CheckUnsavedText` も読む。故障の総当たり (faultSurvey) に、`CheckUnsavedText` のメソッドを足した。製品の動きと、手で行うケースは変えていない。
 
 > v2.271 の変更 (2026-12-27、パレットのボタンの更新を分けた): AT-PAL-43・44 (隠れている間はボタンの状態を作らず、出た時に 1 回だけ作る)、AT-UI-160 (隠れている間の選択の変化) を足した。AT-RTE-03 の一覧から、部品の状態を尋ねる 2 か所 (`setupSelectionStates`・`askButtonsNextFrame`) を消した。AT-EVQ-22・27 と故障の総当たり (faultSurvey) は、`PaletteButtonRefresh` も見る。手で行うケースは変えていない。
+
+> v2.272 の変更 (2026-12-27、文書の入れ替えを Use Case へ): AT-STA-17・27、AT-UI-158、AT-EVQ-22・27、故障の総当たり (faultSurvey) は、`DocumentChange` の新しい名 `SwitchDocument` を見る。`DocumentChange.test.ts` は `SwitchDocument.test.ts` に改めた。例外の行の上限を 83 から 82 に下げた。手で行うケースは変えていない。

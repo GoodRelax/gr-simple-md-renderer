@@ -14,7 +14,6 @@ import BlockClipboard from "./BlockClipboard.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED, requestDroppedHandle, isOtherField, isTextDragOverField } from "../earlyInput.ts";
 import { findAnchor, openDetailsAround } from "../documentAnchors.ts";
 import { INPUT_ROUTES } from "../inputRoutes.ts";
-import DocumentChange from "./DocumentChange.ts";
 import DocumentOpening from "./DocumentOpening.ts";
 import DocumentSaving from "./DocumentSaving.ts";
 import type EventTurn from "./EventTurn.ts";
@@ -49,6 +48,8 @@ import type CodeCommandPalette from "./CodeCommandPalette.ts";
 import type DocumentIndex from "./DocumentIndex.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type SaveMarkdownDocument from "./SaveMarkdownDocument.ts";
+import type SwitchDocument from "./SwitchDocument.ts";
+import type { DocumentTexts } from "./SwitchDocument.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
 import type { SpellDictionary } from "../spellCheck.ts";
 import type { BlockEditTarget } from "../blockEditPorts.ts";
@@ -127,6 +128,7 @@ interface UIServices {
   createSpell?: (host: ReturnType<UIController["_spellHost"]>) => SpellPanel;
   createCodeEdit: (host: ReturnType<UIController["_codeEditHost"]>) => CodeEditSide;
   createUnsavedCheck: (places: TextPlaces) => CheckUnsavedText;
+  createSwitchDocument: (texts: DocumentTexts) => SwitchDocument;
   createCodeCommands?: (host: { runCommand: (command: string) => void }) => CodeCommandPalette;
 }
 
@@ -195,6 +197,7 @@ export default class UIController {
    *   DocumentFind (optional), createCodeEdit(host) ->
    *   CodeEditSide (the parts of the code document, SC-27),
    *   createUnsavedCheck(places) -> CheckUnsavedText (INV-21, INV-22),
+   *   createSwitchDocument(texts) -> SwitchDocument (5.14.11),
    *   createCodeCommands(host) -> CodeCommandPalette (INV-92; optional)
    * @purity non-pure
    */
@@ -1075,7 +1078,7 @@ export default class UIController {
 
   /** @purity non-pure */
   _createOpening(services: UIServices): DocumentOpening {
-    const change = new DocumentChange({ turn: this.turn, documents: this.documents, drawing: this.drawing, currentCodeDocument: this.codeEdit.currentCodeDocument });
+    const change = services.createSwitchDocument({ body: this.drawing.body, currentCodeDocument: this.codeEdit.currentCodeDocument });
     return new DocumentOpening(change, {
       turn: this.turn,
       documents: this.documents,

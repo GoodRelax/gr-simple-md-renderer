@@ -8,6 +8,8 @@ import CheckUnsavedText from "../../js/classes/CheckUnsavedText.ts";
 import type { TextPlaces } from "../../js/classes/CheckUnsavedText.ts";
 import { createCodeEdit } from "../../js/codeEditWiring.ts";
 import RunOneSave from "../../js/classes/RunOneSave.ts";
+import SwitchDocument from "../../js/classes/SwitchDocument.ts";
+import type { DocumentTexts } from "../../js/classes/SwitchDocument.ts";
 import HoldMarkdownDocument from "../../js/classes/HoldMarkdownDocument.ts";
 import EventTurn from "../../js/classes/EventTurn.ts";
 import { viewStateMachine } from "../../js/viewKindTransitions.ts";
@@ -136,13 +138,15 @@ export function fakeEditServices({ createCodeEditAgain = createCodeEdit }: { cre
   const oneSave = new RunOneSave();
   const { documents, saveMarkdownDocument } = createSavingDocuments(fileAccess, oneSave);
   const fileDialog = { askOpen: vi.fn(async () => null), closeOpen: vi.fn() };
+  const turn = new EventTurn();
   return {
-    turn: new EventTurn(),
+    turn,
     fileAccess,
     documents,
     saveMarkdownDocument,
     saveConflict: conflictByConfirm,
     createUnsavedCheck: (places: TextPlaces) => new CheckUnsavedText(documents, places),
+    createSwitchDocument: (texts: DocumentTexts) => new SwitchDocument({ turn, documents, ...texts }),
     createCodeEdit: (host: Parameters<typeof createCodeEdit>[2]) => createCodeEditAgain(fileAccess as unknown as LocalFileAccess, fileDialog as unknown as CodeFileDialog, host, oneSave),
     fileDialog,
     createPalette: () => palette as unknown as EditPalette,

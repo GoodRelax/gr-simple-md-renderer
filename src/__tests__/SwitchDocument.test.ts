@@ -1,6 +1,6 @@
 // Spec: 5.14.11, INV-55, AT-UI-158.
 import { describe, it, expect } from "vitest";
-import DocumentChange from "../js/classes/DocumentChange.ts";
+import SwitchDocument from "../js/classes/SwitchDocument.ts";
 import EventTurn from "../js/classes/EventTurn.ts";
 
 type Show = () => Promise<void>;
@@ -8,7 +8,7 @@ type Show = () => Promise<void>;
 /** Summary: The function shall change the document with a drawing, one old editor to let go of, and nothing to take. */
 function changeWith(show: Show): Promise<void> {
   const turn = new EventTurn();
-  const change = new DocumentChange({ turn } as unknown as ConstructorParameters<typeof DocumentChange>[0]);
+  const change = new SwitchDocument({ turn } as unknown as ConstructorParameters<typeof SwitchDocument>[0]);
   return turn.run(() => change.changeDocument({ name: "a test", prepare: () => ({ next: {}, show }), leave: [() => {}] }));
 }
 

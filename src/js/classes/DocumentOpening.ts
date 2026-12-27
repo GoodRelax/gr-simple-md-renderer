@@ -19,8 +19,8 @@ import type ShowCodeText from "./ShowCodeText.ts";
 import type SwitchCodeEditMode from "./SwitchCodeEditMode.ts";
 import type { CodeReloadReader } from "./ReadCodeFile.ts";
 import type { CodeFilePlace, NewCodeDocument } from "./CurrentCodeDocument.ts";
-import type DocumentChange from "./DocumentChange.ts";
-import type { DocumentChangeStages } from "./DocumentChange.ts";
+import type SwitchDocument from "./SwitchDocument.ts";
+import type { DocumentChangeStages } from "./SwitchDocument.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type { OpenedDocument, ReloadTarget } from "./HoldMarkdownDocument.ts";
 import type { LoadedMarkdown } from "./DocumentSession.ts";
@@ -86,11 +86,11 @@ function createShownNote(): { keepShown: CodeViewShown; readShown: () => CodeVie
 
 /**
  * Spec: 5.8, 5.9, 5.14.11, INV-21, INV-55.
- * Summary: The class shall open, reload and clear documents: read the file, ask the user, and give each way its steps for DocumentChange.
+ * Summary: The class shall open, reload and clear documents: read the file, ask the user, and give each way its steps for SwitchDocument.
  */
 export default class DocumentOpening {
   declare parts: OpeningParts;
-  declare change: DocumentChange;
+  declare change: SwitchDocument;
   declare _lastOpening: number;
   declare _shownOpening: number;
   declare _holding: Map<number, Promise<void>>;
@@ -99,7 +99,7 @@ export default class DocumentOpening {
   declare _chosenTheme: { theme: "light" | "dark" } | null;
 
   /** @purity non-pure */
-  constructor(change: DocumentChange, parts: OpeningParts) {
+  constructor(change: SwitchDocument, parts: OpeningParts) {
     this.change = change;
     this.parts = parts;
     this._lastOpening = 0; // Summary: The field shall hold the number of the last opening that began (INV-21 (16)).

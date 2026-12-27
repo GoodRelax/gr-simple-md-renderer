@@ -5,16 +5,14 @@ import type { NewCodeDocument } from "./CurrentCodeDocument.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type { OpenedDocument } from "./HoldMarkdownDocument.ts";
 import type EventTurn from "./EventTurn.ts";
-import type { DrawingSide } from "../drawingSide.ts";
+import type MarkdownBody from "./MarkdownBody.ts";
 import type { NewDocument } from "./MarkdownBody.ts";
 
-/** Summary: The type shall hold what UIController hands to the change of the document. */
-type ChangeParts = {
-  turn: EventTurn;
-  documents: HoldMarkdownDocument;
-  drawing: Pick<DrawingSide, "body">;
-  currentCodeDocument: CurrentCodeDocument;
-};
+/** Summary: The type shall hold the two parts that keep a text and are made after the queue and the Markdown document. */
+export type DocumentTexts = { body: MarkdownBody; currentCodeDocument: CurrentCodeDocument };
+
+/** Summary: The type shall hold the queue of events of the page and the three parts that take the new document. */
+type SwitchParts = DocumentTexts & { turn: EventTurn; documents: HoldMarkdownDocument };
 
 /** Summary: The type shall hold what takes the place of the current document, made before anything changes: null for none, and left out for a part that stays. */
 type NewDocuments = { body?: NewDocument | null; opened?: OpenedDocument | null; code?: NewCodeDocument };
@@ -34,11 +32,11 @@ export type DocumentChangeStages = {
  * Spec: 5.14.11, INV-55.
  * Summary: The class shall put a new document in the place of the current one, in the same three stages for every way of opening, and log what fails.
  */
-export default class DocumentChange {
-  declare parts: ChangeParts;
+export default class SwitchDocument {
+  declare parts: SwitchParts;
 
   /** @purity non-pure */
-  constructor(parts: ChangeParts) {
+  constructor(parts: SwitchParts) {
     this.parts = parts;
   }
 
@@ -91,7 +89,7 @@ export default class DocumentChange {
    * @purity non-pure
    */
   _takeDocument({ body, opened, code }: NewDocuments) {
-    if (body !== undefined) this.parts.drawing.body.takeDocument(body);
+    if (body !== undefined) this.parts.body.takeDocument(body);
     if (opened !== undefined) this.parts.documents.takeDocument(opened);
     if (code) this.parts.currentCodeDocument.takeDocument(code);
   }
