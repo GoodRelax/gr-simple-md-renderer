@@ -499,3 +499,5 @@
 > v2.246 の変更 (2026-12-27、コードの編集欄の字を進める部品を分けた): AT の AT-CEC と AT-CEM は、Undo できるかを `undoState` に聞く。故障の総当たり (faultSurvey) に、`CurrentCodeDocument`・`EditCodeText`・`TellColoringDisabled` のメソッドを足した。製品の動きと、手で行うケースは変えていない。
 
 > v2.247 の変更 (2026-12-27、コードビューが見せる文字を決める部品と、JSON を畳む部品を分けた): 故障の総当たり (faultSurvey) に、`ShowCodeText`・`FoldOrUnfoldJson` のメソッドを足した。製品の動きと、手で行うケースは変えていない。
+
+> v2.248 の変更 (2026-12-27、コードのファイルを読む部品を分けた): 故障の総当たり (faultSurvey) に、`ReadCodeFile` のメソッドを足した。製品の動きと、手で行うケースは変えていない。

@@ -1,11 +1,7 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
-import { detectBom } from "../textEncoding.ts";
-import { readCodeText } from "../readFileText.ts";
 import { isMarkdownFileName } from "../fileOpenChecks.ts";
-import { readCodeAsBefore } from "../fileRereading.ts";
 import { listedLines, unencodableMessage } from "../unencodableText.ts";
-import CodeDocument from "./CodeDocument.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import WriteDocumentFile from "./WriteDocumentFile.ts";
 import { codeEditModeStateMachine, EDITING, VIEWING } from "../codeEditTransitions.ts";
@@ -17,9 +13,12 @@ import type { CodeNotice } from "../codeEditPorts.ts";
 import type { CodeEditInputKind, CodeEditModeEventKind } from "../codeEditTransitions.ts";
 import type LocalFileAccess from "./LocalFileAccess.ts";
 import type CodeFileDialog from "./CodeFileDialog.ts";
+import type CodeDocument from "./CodeDocument.ts";
 import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
 import type EditCodeText from "./EditCodeText.ts";
 import type FoldOrUnfoldJson from "./FoldOrUnfoldJson.ts";
+import type ReadCodeFile from "./ReadCodeFile.ts";
+import type { CodeReloadReader } from "./ReadCodeFile.ts";
 import type ShowCodeText from "./ShowCodeText.ts";
 import type TellColoringDisabled from "./TellColoringDisabled.ts";
 import type { CodeFilePlace, NewCodeDocument, RememberedEncoding } from "./CurrentCodeDocument.ts";
@@ -31,9 +30,6 @@ import type RunOneSave from "./RunOneSave.ts";
 import type { SaveEnd } from "./RunOneSave.ts";
 import { knownEncoding } from "./CodeDocument.ts";
 import { extensionOf, languageOrPlaintext, PICKER_EXTENSION } from "../fileNames.ts";
-
-/** Summary: The type shall be what CodeEditController.createReloadReader() gives to one Reload. */
-export type CodeReloadReader = { readText: (file: File, bytes: Uint8Array) => Promise<string | null>; isCurrent: () => boolean; canReplace: () => boolean; next: () => NewCodeDocument | null };
 
 export interface CodeEditHost {
   turn: EventTurn;
@@ -74,6 +70,7 @@ type CodeEditParts = {
   tellColoringDisabled: TellColoringDisabled;
   showCodeText: ShowCodeText;
   foldOrUnfoldJson: FoldOrUnfoldJson;
+  readCodeFile: ReadCodeFile;
   openEditor: () => Editor | null;
 };
 
@@ -130,6 +127,7 @@ export default class CodeEditController {
   declare _tellColoringDisabled: TellColoringDisabled;
   declare _showCodeText: ShowCodeText;
   declare _foldOrUnfoldJson: FoldOrUnfoldJson;
+  declare _readCodeFile: ReadCodeFile;
   declare _events: EventDispatcher<CodeEditModeEventKind>;
   declare _oneSave: RunOneSave;
   declare _openEditor: () => Editor | null;
@@ -156,6 +154,7 @@ export default class CodeEditController {
     this._tellColoringDisabled = parts.tellColoringDisabled;
     this._showCodeText = parts.showCodeText;
     this._foldOrUnfoldJson = parts.foldOrUnfoldJson;
+    this._readCodeFile = parts.readCodeFile;
     this._openEditor = parts.openEditor;
     this._events = new EventDispatcher(host.turn, (event: CodeEditModeEventKind) => this._step(event)); // Spec: 11-h.
   }
@@ -537,27 +536,14 @@ export default class CodeEditController {
 
   /**
    * Spec: INV-18, INV-89.
-   * Summary: The method shall read a dropped file: decode it, and ask with the open dialog when it is not valid UTF-8 or mixes line endings (NE-15, NE-25).
-   * Why: A decoded text that holds U+0000 is refused before the dialog asks anything (owner ruling AQ11), and so is the text of an encoding chosen in the dialog.
-   * Why: The method changes nothing, because the caller opens the result (prepareDocument, takeDocument) after its own questions.
    * @purity non-pure
    * @param bytes - what the caller read of the file
    * @param lastModified - of the file; null: not known
    * @returns null when the dialog was canceled
    * @throws {FileRefusal} the text holds U+0000 (the caller tells it)
    */
-  async read(file: File, bytes: Uint8Array, lastModified: number | null): Promise<CodeDocument | null> {
-    const reading = readCodeText(this._dialog, file.name, bytes);
-    const decoded = reading instanceof Promise ? await reading : reading;
-    if (!decoded) return null;
-    return CodeDocument.fromDecoded({
-      ...decoded,
-      fileName: file.name,
-      lastModified,
-      hasBom: detectBom(bytes) === decoded.encoding,
-      fileBytes: bytes.length,
-      diskBytes: bytes,
-    });
+  read(file: File, bytes: Uint8Array, lastModified: number | null): Promise<CodeDocument | null> {
+    return this._readCodeFile.read(file.name, bytes, lastModified);
   }
 
   /**
@@ -571,35 +557,10 @@ export default class CodeEditController {
 
   /**
    * Spec: INV-89 (6).
-   * Summary: readText shall decode the bytes of the file, which the caller read (for SourceFileRenderer.reload), as before or as a file that opens, or give null when the user closed the open dialog, and next gives the document read, ready to take the place of the current one once the view has shown it, or null when the reload went stale.
-   * Why: isCurrent tells that no other document came since, so the caller asks its questions only then.
-   * Summary: canReplace shall also tell that no save runs or finished since (INV-21 (14-d)).
-   * Why: Such a save writes the text that the reload throws away, so the text read is not in the file any more.
    * @purity non-pure
    */
   createReloadReader(): CodeReloadReader {
-    const generation = this.currentCodeDocument.generation;
-    const before = this.document as CodeDocument;
-    const { writeMark } = this.currentCodeDocument;
-    let next: NewCodeDocument | null = null;
-    /** @purity semi-pure-mutable */
-    const isCurrent = () => generation === this.currentCodeDocument.generation;
-    /** @purity semi-pure-mutable */
-    const isFileAsRead = () => writeMark === this.currentCodeDocument.writeMark && !this.isSaving();
-    return {
-      /** @purity non-pure */
-      readText: async (file: File, bytes: Uint8Array) => {
-        const same = readCodeAsBefore(bytes, before);
-        if (!same && !isCurrent()) return ""; // Why: Another document came while the file was read, so the caller drops the text and tells it, and no dialog asks about a file that is gone.
-        const read = same ? before.withReloaded(same, file.lastModified, detectBom(bytes) === before.encoding, bytes.length, bytes) : await this.read(file, bytes, file.lastModified);
-        if (!read) return null;
-        next = this.prepareDocument(read);
-        return read.text;
-      },
-      isCurrent,
-      canReplace: () => isCurrent() && isFileAsRead(),
-      next: () => (isCurrent() ? next : null),
-    };
+    return this._readCodeFile.startReload();
   }
 
   // Section: non-pure: saving (INV-90)

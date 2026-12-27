@@ -115,6 +115,7 @@ const NEW_FILES = [
   "classes/TellColoringDisabled.ts",
   "classes/ShowCodeText.ts",
   "classes/FoldOrUnfoldJson.ts",
+  "classes/ReadCodeFile.ts",
   "codeEditWiring.ts",
   "codeEditTransitions.ts",
   "codeEditPorts.ts",

@@ -11,7 +11,7 @@ import type ApplicationState from "./ApplicationState.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CodeDocument from "./CodeDocument.ts";
 import type CodeEditController from "./CodeEditController.ts";
-import type { CodeReloadReader } from "./CodeEditController.ts";
+import type { CodeReloadReader } from "./ReadCodeFile.ts";
 import type { CodeFilePlace, NewCodeDocument } from "./CurrentCodeDocument.ts";
 import type DocumentChange from "./DocumentChange.ts";
 import type { DocumentChangeStages } from "./DocumentChange.ts";

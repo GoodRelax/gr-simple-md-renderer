@@ -1,4 +1,4 @@
-import type { CodeReloadReader } from "../../js/classes/CodeEditController.ts";
+import type { CodeReloadReader } from "../../js/classes/ReadCodeFile.ts";
 import type CodeDocument from "../../js/classes/CodeDocument.ts";
 import type CodeEditController from "../../js/classes/CodeEditController.ts";
 

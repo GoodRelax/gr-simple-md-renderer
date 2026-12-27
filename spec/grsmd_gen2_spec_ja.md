@@ -405,6 +405,7 @@ gr-simple-md-renderer/
 │   │       ├── TellColoringDisabled.ts # tells once for a document that the code editor has no colors (INV-130 (5))
 │   │       ├── ShowCodeText.ts       # which text of the code document the view shows, with its JSON folds (INV-92)
 │   │       ├── FoldOrUnfoldJson.ts   # folds or unfolds one level of a JSON file (INV-92)
+│   │       ├── ReadCodeFile.ts       # makes the code document of a file that opens or is read again (INV-89)
 │   │       ├── SwitchViewKind.ts     # which kind of view the page shows, and what an input means in it (11-i)
 │   │       ├── RedrawWithLibraries.ts # draws again what was shown without a library (11-g, INV-81)
 │   │       ├── ChangeTheme.ts        # changes the theme of the page (11-m)
@@ -1244,6 +1245,7 @@ graph TB
             MARKDOWNBODY["MarkdownBody<br/>(The text of now, undo and redo)"]:::entity
             RENDERQUEUE["RenderQueue<br/>(One drawing after the other)"]:::entity
             EDITCODE["EditCodeText, TellColoringDisabled<br/>(Text of the code editor, and why it has no colors, INV-130, INV-137)"]:::usecase
+            READCODE["ReadCodeFile<br/>(Code document out of the bytes of a file, INV-89)"]:::usecase
             SHOWCODE["ShowCodeText, FoldOrUnfoldJson<br/>(Text that the code view shows, and the JSON fold, INV-92)"]:::usecase
             SWITCHVIEW["SwitchViewKind<br/>(Which kind of view is shown, 11-i)"]:::usecase
             REDRAWLIBS["RedrawWithLibraries<br/>(Draws again when a library comes)"]:::usecase
@@ -3077,6 +3079,7 @@ classDiagram
     class TellColoringDisabled
     class ShowCodeText
     class FoldOrUnfoldJson
+    class ReadCodeFile
     class LocalFileAccess
     class WriteDocumentFile
 
@@ -3234,6 +3237,9 @@ classDiagram
     FoldOrUnfoldJson --> CurrentCodeDocument : asks for the language
     FoldOrUnfoldJson --> EditCodeText : replaces the edited text
     FoldOrUnfoldJson --> ShowCodeText : shows the folded text
+    CodeEditController --> ReadCodeFile : lets read
+    ReadCodeFile --> CurrentCodeDocument : asks whether the file is still the same
+    ReadCodeFile --> CodeDocument : makes
     CodeEditController --> CodeEditor : gives to Find and the Index
     CodeEditController --> CodeFileDialog : asks
     CodeEditController --> LocalFileAccess : reads, notes the file
@@ -3304,6 +3310,7 @@ classDiagram
     style TellColoringDisabled fill:#FFD700,stroke:#333,color:#000
     style ShowCodeText fill:#FFD700,stroke:#333,color:#000
     style FoldOrUnfoldJson fill:#FFD700,stroke:#333,color:#000
+    style ReadCodeFile fill:#FFD700,stroke:#333,color:#000
     style DocumentLocation fill:#FF8C00,stroke:#333,color:#000
     style entity fill:#FF8C00,stroke:#333,color:#000
     style usecase fill:#FFD700,stroke:#333,color:#000
@@ -3455,8 +3462,9 @@ classDiagram
 | `TellColoringDisabled` (UseCase 層。2026-12-27) | コンストラクタ `(currentCodeDocument, notices, coloring)`。編集欄に色が無い事を、文書ごとに 1 回だけ知らせ、「もう知らせた」を覚える唯一の所 (INV-130 (5))。`tellOnce(tell)` (まだ知らせていなければ `tell()` を呼ぶ) / `noteGivenUp()` (`coloring.isColoringGivenUp()` が真なら、表示がもう知らせたので、知らせた事にする) / `tellReason(reason)` (編集欄の `plainReason` を知らせる。色の無い種類と `slow` では知らせない) |
 | `ShowCodeText` (UseCase 層。2026-12-27) | コンストラクタ `(currentCodeDocument, editCodeText, view)` (`view` は `CodeViewPort`)。コードビューが今見せる文字を決め、描かせる。`shownText()` (編集欄の文字、無ければ畳んだ文字、無ければ文書の文字。INV-91) / `draw()` (文書の文字で描く。11-h の `drawView`) / `showDocumentText()` (編集していなければ描き直す。Reload の失敗の後) / `showTextOver(drawn)` (描いた文字と違えば描き直す。INV-81 (3)) / `showFolded(text)` / `dropFolds()`。畳んだ文字は、文書の世代と組でここだけに在り、保存は読まない (INV-92 (2)) |
 | `FoldOrUnfoldJson` (UseCase 層。2026-12-27) | コンストラクタ `({currentCodeDocument, editCodeText, showCodeText, notices, settings})`。`canFold()` (文書の言語が `json` か) / `fold(direction)`: 1 段畳む・開く。編集中は編集欄の文字を操作 1 回で替え、表示では見せる文字だけを替える。畳めない時は、知らせの種類を `notices` に渡す (INV-92) |
+| `ReadCodeFile` (UseCase 層。2026-12-27) | コンストラクタ `(currentCodeDocument, dialog)` (`dialog` は `readFileText.ts` の `FileDialog`)。どの文書も替えない。`read(fileName, bytes, lastModified)` → `CodeDocument\|null` (null はダイアログの Cancel。INV-89) / `startReload()` → `{readText(file, bytes), isCurrent(), canReplace(), next()}` (`readText(file, bytes)` は、呼び手が読んだバイト列を、INV-89 (6) のとおりに読む。開くダイアログを利用者が閉じたら null。`canReplace()` は、開始の後に、別の文書が来ず、保存が始まりも終わりもしていなければ真。INV-21 (14-d)。`next()` は、読み終えて作った文書。古くなっていれば null) / `noteSaving(isSaving)` (保存が進んでいるかを覚えるだけ。`codeEditWiring.ts` が `RunOneSave.listenToSaveState` から渡す) |
 | `codeEditWiring.ts` (層の外。2026-12-27) | `createCodeEdit(fileAccess, dialog, host, oneSave, {createEditor, highlight, isColoringOff, isColoringGivenUp, now})` → `CodeEditController`。コードの文書の部品を作り、つなぐ。`createEditor(host)` が無ければコード編集モードは無い |
-| `CodeEditController` (UI 層。2026-10-29) | コンストラクタ `(fileAccess, dialog, host, oneSave, {currentCodeDocument, editCodeText, tellColoringDisabled, showCodeText, foldOrUnfoldJson, openEditor})` (`oneSave` は `RunOneSave`。5 つの部品と `openEditor` は `codeEditWiring.ts` が作る。`openEditor()` は、最後に作った編集欄か null)。`host` = `CodeEditHost` `{toast(message), offerDownload(offer) (INV-108), confirmLossyWrite() (INV-89 (11)), confirmOverwrite({reason, baselineTime, diskTime}) (INV-111), codeFileSaved(file), codeLanguageChanged(isViewShown), reopenAsMarkdown(file, fileHandle), codeEditModeChanged(isEditing), showCodeText(text, isEdited), codeTextChanged(), codeTextSettled()}` (UIController)。読む: `read(file, bytes, lastModified)` (`lastModified` は、分からなければ null) → `CodeDocument\|null` (null はダイアログの Cancel。読み解いた文字に U+0000 があれば、`checkTextToOpen` の `FileRefusal` を投げる。alert は呼んだ `DocumentOpening._alertRefusal` が出す。INV-18 (5)) / `currentCodeDocument` (今のコードの文書を持つ `CurrentCodeDocument`) / `prepareDocument(document\|null, place)` (`CurrentCodeDocument` へ渡す) / `letEditorGo()` (11-h の `codeDocumentReplaced`。前の文書の編集欄を終える) / `noteFile()` (INV-79) / `createReloadReader()` → `{readText(file, bytes), isCurrent(), canReplace(), next()}` (`readText(file, bytes)` は、呼び手が読んだバイト列を、INV-89 (6) のとおりに読む。開くダイアログを利用者が閉じたら null。`canReplace()` は、開始の後に、別の文書が来ず、保存が始まりも終わりもしていなければ真。INV-21 (14-d)。`next()` は、読み終えて作った文書。古くなっていれば null)。保存: `save()` / `saveAs()` / `isSaving()`。編集: `toggleEdit()` / `stopEditing()` (Reload の時。表示は描かない) / `leaveWithoutPalette()` / `isEditing()` / `editor` / `undo()` / `redo()` / `undoState()` (今の文書を編集していなければ null) / `fold(direction)`。問い: `hasDocument()` / `document` / `fileName()` / `currentText()` / `shownText()` / `isDirty()` / `fileInfo()` / `language()` / `isJson()`。文書の世代 (`CurrentCodeDocument.generation`) で、終わった保存と Reload が別の文書を変えないようにする **(2026-12-21)** `tellColorsOff(message)`: `SourceFileRenderer` の知らせを `TellColoringDisabled.tellOnce` へ渡す (INV-130 (5))。`tell(notice)`: 知らせの種類 (`CodeNotice`) を、画面の文に替えてトーストに出す (`CodeNoticePort`) |
+| `CodeEditController` (UI 層。2026-10-29) | コンストラクタ `(fileAccess, dialog, host, oneSave, {currentCodeDocument, editCodeText, tellColoringDisabled, showCodeText, foldOrUnfoldJson, readCodeFile, openEditor})` (`oneSave` は `RunOneSave`。6 つの部品と `openEditor` は `codeEditWiring.ts` が作る。`openEditor()` は、最後に作った編集欄か null)。`host` = `CodeEditHost` `{toast(message), offerDownload(offer) (INV-108), confirmLossyWrite() (INV-89 (11)), confirmOverwrite({reason, baselineTime, diskTime}) (INV-111), codeFileSaved(file), codeLanguageChanged(isViewShown), reopenAsMarkdown(file, fileHandle), codeEditModeChanged(isEditing), showCodeText(text, isEdited), codeTextChanged(), codeTextSettled()}` (UIController)。読む: `read(file, bytes, lastModified)` (`lastModified` は、分からなければ null) → `CodeDocument\|null` (null はダイアログの Cancel。読み解いた文字に U+0000 があれば、`checkTextToOpen` の `FileRefusal` を投げる。alert は呼んだ `DocumentOpening._alertRefusal` が出す。INV-18 (5)) / `currentCodeDocument` (今のコードの文書を持つ `CurrentCodeDocument`) / `prepareDocument(document\|null, place)` (`CurrentCodeDocument` へ渡す) / `letEditorGo()` (11-h の `codeDocumentReplaced`。前の文書の編集欄を終える) / `noteFile()` (INV-79) / `createReloadReader()` (`ReadCodeFile.startReload` の答え)。保存: `save()` / `saveAs()` / `isSaving()`。編集: `toggleEdit()` / `stopEditing()` (Reload の時。表示は描かない) / `leaveWithoutPalette()` / `isEditing()` / `editor` / `undo()` / `redo()` / `undoState()` (今の文書を編集していなければ null) / `fold(direction)`。問い: `hasDocument()` / `document` / `fileName()` / `currentText()` / `shownText()` / `isDirty()` / `fileInfo()` / `language()` / `isJson()`。文書の世代 (`CurrentCodeDocument.generation`) で、終わった保存と Reload が別の文書を変えないようにする **(2026-12-21)** `tellColorsOff(message)`: `SourceFileRenderer` の知らせを `TellColoringDisabled.tellOnce` へ渡す (INV-130 (5))。`tell(notice)`: 知らせの種類 (`CodeNotice`) を、画面の文に替えてトーストに出す (`CodeNoticePort`) |
 
 **要素の一覧 (2026-12-22 追記):** `src/js/classes/` のクラスの層・責務・公開面・親の ID を、次の表に置く。公開面の列は、公開のメソッドの名と、同じファイルが export するほかの名である。公開のフィールドは書かない。`node tools/partSurfaces.mjs` (`npm run generate` の一部) が、列をコードから書く (2026-12-26)。引数と答えは、上のクラス図と、この節の「既存クラスに追加するメンバ」「新しいクラスとインターフェース」の表に置く。層の決め方と色は 3.1 と同じである。層の列は、試験 AT-LAY (5.16.7) と AT-ARC (5.16.13) が読む。
 
@@ -3489,6 +3497,7 @@ classDiagram
 | `RedrawWithLibraries` | Use Case | ライブラリが届いたら、それを待っていた所を描き直す | `isShownWithout`・`handToRenderers`・`redrawShownWithout`・`showFailure` | INV-23, INV-81, 11-g |
 | `EditCodeText` | Use Case | コードの編集欄の字を、開いてから文書へ入れるまで進める | `canStart`・`isShown`・`isEditing`・`editedText`・`undoState`・`indentUnit`・`caret`・`isUnsaved`・`start`・`stop`・`forgetStuckEditor`・`takeEditedText`・`undo`・`redo`・`replaceText`・`recolor` | INV-55, INV-85, INV-137 |
 | `TellColoringDisabled` | Use Case | コードの編集欄に色が無い理由を、文書ごとに 1 度だけ知らせる | `tellOnce`・`noteGivenUp`・`tellReason` | INV-86, INV-130 |
+| `ReadCodeFile` | Use Case | ファイルのバイト列から、今の文書に取って代わるコードの文書を作る | `noteSaving`・`read`・`startReload`・`CodeReloadReader` | INV-18, INV-21, INV-89 |
 | `ShowCodeText` | Use Case | コードビューが今見せる文字を決め、描かせる | `shownText`・`showDocumentText`・`showTextOver`・`showFolded`・`draw`・`dropFolds` | INV-81, INV-91, INV-92 |
 | `FoldOrUnfoldJson` | Use Case | JSON を 1 段畳み、開く | `canFold`・`fold` | INV-86, INV-92 |
 | `SwitchViewKind` | Use Case | 閲覧の種類を切り替える | `isInitialState`・`isCodeViewActive`・`createCodeViewCheck`・`takeInput`・`loadMarkdown`・`startEmptyDocument`・`renderCodeView`・`reloadCodeView`・`clear`・`holdReadingPosition` | 11-i |
@@ -3522,7 +3531,7 @@ classDiagram
 | `BlockRangeSelection` | Framework | ブロックの範囲を選ばせる | `readRange`・`hasRange`・`isBarNode`・`enable`・`disable`・`update`・`reset`・`clearSelection`・`showCopied`・`BlockRange`・`BlockRangeHost` | INV-74 |
 | `ClipboardLink` | Adapter | クリップボードからリンク先を読む | `urlOptions`・`urlFromPasteEvent`・`linkTextOf`・`readUrlAndText` | INV-69 |
 | `CodeCommandPalette` | Framework | コードの命令の箱を出す | `isShown`・`setAvailable`・`toggle`・`show`・`hide` | INV-92 |
-| `CodeEditController` | Framework | コードの文書の開始・編集・保存を進める | `document`・`hasDocument`・`fileName`・`currentText`・`isDirty`・`isSaving`・`fileInfo`・`language`・`isJson`・`isEditing`・`editor`・`shownText`・`undoState`・`fileHandle`・`pathToOffer`・`diskCheckTarget`・`updateText`・`toggleEdit`・`leaveWithoutPalette`・`take`・`stopEditing`・`showDocumentText`・`showTextOver`・`prepareDocument`・`letEditorGo`・`undo`・`redo`・`fold`・`tellColorsOff`・`tell`・`read`・`noteFile`・`createReloadReader`・`save`・`saveAs`・`CodeReloadReader`・`CodeEditHost` | SC-27 |
+| `CodeEditController` | Framework | コードの文書の開始・編集・保存を進める | `document`・`hasDocument`・`fileName`・`currentText`・`isDirty`・`isSaving`・`fileInfo`・`language`・`isJson`・`isEditing`・`editor`・`shownText`・`undoState`・`fileHandle`・`pathToOffer`・`diskCheckTarget`・`updateText`・`toggleEdit`・`leaveWithoutPalette`・`take`・`stopEditing`・`showDocumentText`・`showTextOver`・`prepareDocument`・`letEditorGo`・`undo`・`redo`・`fold`・`tellColorsOff`・`tell`・`read`・`noteFile`・`createReloadReader`・`save`・`saveAs`・`CodeEditHost` | SC-27 |
 | `CodeEditor` | Framework | コードの編集欄を出す | `isActive`・`indentUnit`・`plainReason`・`isPlain`・`text`・`caret`・`input`・`canUndo`・`canRedo`・`linePlace`・`placeOf`・`start`・`stop`・`undo`・`redo`・`setText`・`recolor`・`select`・`moveCaretToLine`・`rangeOf` | INV-86 |
 | `CodeFileDialog` | Framework | 文字コードと改行を利用者に聞く | `askOpen`・`closeOpen`・`askSaveEncoding`・`askSaveUtf8` | INV-89 |
 | `CaretGapMeter` | Framework | 色の層の字がカーソルから離れるかを答える | `checkGapOverLimit`・`forgetMeasures`・`spacingPx`・`caretPlacePx` | INV-130 |
@@ -10132,7 +10141,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | 最小構成 (イベントの列) | 列を置かず、遷移の処理がほかの部品の遷移を直接に動かす | 不採用 (指摘の台帳の RVF-68)。1 つの遷移が終わる前に次の遷移が始まり、途中の例外で部品どうしの状態がずれる (RVF-92 の型)。増えた要素と増やした理由: 1 本の列 `EventTurn` と、部品の表を引く `EventDispatcher` (遷移を 1 つずつ終わらせる。3.3) |
 | 最小構成 (入力の行き先) | 押した時に、UIController がほかの部品の状態を読んで、行き先を選ぶ | 不採用。状態を読む所が 40 以上あり、部品の表と条件の 2 か所が同じ事を決める。増えた要素とその理由: 入力ごとの順の表 `INPUT_ROUTES` (`inputRoutes.ts`) と、部品の `take` (受け取るかどうかを、部品の表だけが決める。5.11) |
 | 最小構成 (UIController の分割) | UIController を、保存・上部入力欄・クリップボードの 3 つにだけ分ける | 不採用 (指摘の台帳の RVF-36)。画面の飾り・文書の入れ替え・パレットのボタンの決まりが残り、責務が 1 つにならない。部品どうしは互いを import せず、要る関数だけを UIController がコンストラクタで渡す |
-| 最小構成 (コードの文書) | `CodeEditController` 1 つが、今の文書・編集モード・編集欄の字・表示・保存を持つ | 不採用 (指摘の台帳の RVF-235、オーナーの裁定 JGQA 問 SW1 = b)。画面が無くても要る決まりが、外側の層に残る。1 つのコミットごとに部品を分け、増えた要素と理由を、この行に足す。増えた要素とその理由: 編集モードの表 `codeEditTransitions.ts` (表 11-h を、画面の部品から離す。`viewKindTransitions.ts` と同じ形)、口の型 `codeEditPorts.ts` (編集欄と、文書を進める部品が、型のために互いを import しない)、今の文書を持つ `CurrentCodeDocument` (「未保存」「同じ文書」「ファイルの基準」を決める決まりは、画面が無くても要るので、Entity に置く。文書だけで答えられる問い (文字コード・文書が在るか) と、ファイルの名だけで答えられる問い (言語・JSON か) は、公開面に置かない)、編集欄の字を文書へ入れる `EditCodeText` (途中の故障で字を守る決まり INV-137 が、編集モードを進める部品に混ざらない。保存と折りたたみも、この部品に字を聞く)、色の無い理由を知らせる `TellColoringDisabled` (「文書ごとに 1 度」の覚えを、知らせる 2 か所が共に使う)、部品を作ってつなぐ `codeEditWiring.ts` (Framework は Use Case を作らない。AT-ARC-07)、見せる文字を決める `ShowCodeText` (畳んだ文字を、文書にも保存にも渡さない。INV-92 (2))、折りたたみを進める `FoldOrUnfoldJson` (編集欄と表示の 2 つの道を 1 か所で選ぶ) |
+| 最小構成 (コードの文書) | `CodeEditController` 1 つが、今の文書・編集モード・編集欄の字・表示・保存を持つ | 不採用 (指摘の台帳の RVF-235、オーナーの裁定 JGQA 問 SW1 = b)。画面が無くても要る決まりが、外側の層に残る。1 つのコミットごとに部品を分け、増えた要素と理由を、この行に足す。増えた要素とその理由: 編集モードの表 `codeEditTransitions.ts` (表 11-h を、画面の部品から離す。`viewKindTransitions.ts` と同じ形)、口の型 `codeEditPorts.ts` (編集欄と、文書を進める部品が、型のために互いを import しない)、今の文書を持つ `CurrentCodeDocument` (「未保存」「同じ文書」「ファイルの基準」を決める決まりは、画面が無くても要るので、Entity に置く。文書だけで答えられる問い (文字コード・文書が在るか) と、ファイルの名だけで答えられる問い (言語・JSON か) は、公開面に置かない)、編集欄の字を文書へ入れる `EditCodeText` (途中の故障で字を守る決まり INV-137 が、編集モードを進める部品に混ざらない。保存と折りたたみも、この部品に字を聞く)、色の無い理由を知らせる `TellColoringDisabled` (「文書ごとに 1 度」の覚えを、知らせる 2 か所が共に使う)、部品を作ってつなぐ `codeEditWiring.ts` (Framework は Use Case を作らない。AT-ARC-07)、見せる文字を決める `ShowCodeText` (畳んだ文字を、文書にも保存にも渡さない。INV-92 (2))、折りたたみを進める `FoldOrUnfoldJson` (編集欄と表示の 2 つの道を 1 か所で選ぶ)、文書を作る `ReadCodeFile` (読み方と、読み直しがまだ使えるかを、画面と保存から離す。保存中かは、`RunOneSave` の知らせで覚え、外から状態を聞かない) |
 | 最小構成 (検索の一致を見せる部品) | `DocumentFind` が、探す事・置き換える事と一緒に、枠・色・スクロールも持つ | 不採用 (指摘の台帳の RVF-247)。画面の見た目が変わる時と、検索の決まりが変わる時に、同じクラスを書き替える。増えた要素: `MatchHighlight` |
 | 最小構成 (描いた文字の範囲) | `SpellPanel` が、`DocumentFind` の関数を import し、行く先の高さの値を写して持つ | 不採用 (指摘の台帳の RVF-247)。隣の画面の部品に依存し、同じ値が 2 か所に在る。増えた要素: `domTextRanges.ts` |
 | 最小構成 (裏の仕事のポート) | 色付けが、`BackgroundTask` を直接受ける | 不採用 (指摘の台帳の RVF-247)。色付けの決まりを Use Case に置くと、Worker の部品を import して、依存の向きに反する。増えた要素: 型だけのファイル `backgroundWorkPorts.ts` |
@@ -10717,6 +10726,7 @@ should の形を選ぶ理由:
 | `TellColoringDisabled` | UseCase | 編集欄に色が無い事を、文書ごとに 1 回だけ知らせる (INV-130 (5)) |
 | `ShowCodeText` | UseCase | コードビューが今見せる文字を決め、描かせる。畳んだ文字を持つ (INV-92 (2)) |
 | `FoldOrUnfoldJson` | UseCase | JSON を 1 段畳み、開く (5.19.8) |
+| `ReadCodeFile` | UseCase | ファイルのバイト列から、コードの文書を作る。読み直した物が、まだ文書に取って代われるかを答える (INV-89・INV-21 (14)) |
 | `CodeEditController` | UI | コードビューの間のコードの文書: 読む (ダイアログ)、Reload、Save / Save as (5.19.6)、コード編集モードの出入り、折りたたみ。UIController へは `CodeEditHost` で知らせる |
 
 UIController は道を分けるだけ (ドロップ・Reload・保存・[Edit] / `e`・Undo / Redo・折りたたみのキー・`p` を CodeEditController へ)。`main.ts` が `createCodeEdit(host)` (`codeEditWiring.ts` の `createCodeEdit` に、CodeFileDialog・CodeEditor・`SourceFileRenderer.highlightText` を渡す) と `createCodeCommands(host)` を `services` に渡す。`createCodeEdit` はいつも要る (試験の組み立ても渡す)。

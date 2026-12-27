@@ -564,3 +564,5 @@
 **改訂:** 2026-12-27 — **コードの編集欄の字を進める部品 `EditCodeText` と、色の無い理由を知らせる部品 `TellColoringDisabled` (どちらも Use Case。新) を、`CodeEditController` から分けた (1.4・3.1・3.2・5.5・5.14.11・5.16.1・INV-130 (5) の改め、台帳の RVF-235)。** Use Case は知らせの種類だけを渡し、文は `CodeEditController.tell` が選ぶ。部品は `codeEditWiring.ts` (層の外。新) が作ってつなぐ。パレットは、`canUndo`・`canRedo` の 2 つの代わりに `undoState` 1 つに聞く。編集欄は、字の始まりを答える `caret` を持つ。画面の動きは変えない。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-27 — **コードビューが見せる文字を決める部品 `ShowCodeText` と、JSON を畳み、開く部品 `FoldOrUnfoldJson` (どちらも Use Case。新) を、`CodeEditController` から分けた (1.4・3.1・3.2・5.14.11・5.16.1・5.16.5・5.19 の改め、台帳の RVF-235)。** 畳んだ文字は `ShowCodeText` だけが持ち、開く時のインデントの単位は `FoldOrUnfoldJson` が持つ。折りたたみの知らせの文は `CodeEditController.tell` が選ぶ。画面の動きは変えない。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-27 — **ファイルのバイト列からコードの文書を作る部品 `ReadCodeFile` (Use Case。新) を、`CodeEditController` から分けた (1.4・3.1・3.2・5.16.1・5.19 の改め、台帳の RVF-235)。** 読み直した文書を使えるかの判定は、保存中かを `RunOneSave` に聞く代わりに、その知らせ (`listenToSaveState`) で覚えた値を見る。画面の動きは変えない。依存の追加はない (付録A 不変)。
