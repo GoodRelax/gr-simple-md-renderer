@@ -112,6 +112,9 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
   makes a heading of it.
 - [Insert inline math] puts a space only next to a letter or digit of
   English text, so none comes between Japanese characters.
+- Code files: after Save as under a name such as `constructor` or `toString`
+  (a name that every JavaScript object has), you can leave edit mode again,
+  and the text shows. The file itself was written correctly before too.
 - A short formula that defines its own commands on top of each other (with
   `\def` or `\newcommand`; 180 characters were enough) no longer freezes
   the page. It is shown in red as its source, like any wrong formula, and

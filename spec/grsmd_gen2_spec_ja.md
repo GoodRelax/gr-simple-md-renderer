@@ -8117,10 +8117,10 @@ CONFIGはすべてのマジックナンバーとユーザー向けメッセー�
 const ext = fileName.includes(".")
   ? fileName.slice(fileName.lastIndexOf(".")).toLowerCase()
   : "";
-const lang = EXT_TO_HLJS[ext] ?? EXT_TO_HLJS[fileName] ?? null;
+const lang = EXT_TO_HLJS.get(ext) ?? EXT_TO_HLJS.get(fileName) ?? null;
 ```
 
-2番目のルックアップ (`EXT_TO_HLJS[fileName]`) は `Dockerfile` のような拡張子なしファイルを処理する。
+2番目のルックアップ (`EXT_TO_HLJS.get(fileName)`) は `Dockerfile` のような拡張子なしファイルを処理する。`EXT_TO_HLJS` は `Map` である。ふつうの物 (`{}`) は、`constructor`・`toString` のような、どの物も持つ名を引くと、表に無い関数を答える。その名で Save as した後、コード編集モードから抜けられなかった (2026-12-27 に直した。AT-CEC-96・97)。
 
 ### 5.4 ファイルドロップルーティング
 
@@ -8433,7 +8433,7 @@ public は `render` / `reload` / `recolor` / `missingLibraries` / `forgetMissing
 **\_buildCodeBody(text, file) アルゴリズム:**
 
 1. 拡張子を抽出: `fileName.slice(fileName.lastIndexOf('.')).toLowerCase()`
-2. 言語を解決: `EXT_TO_HLJS[ext] ?? EXT_TO_HLJS[fileName] ?? null`
+2. 言語を解決: `EXT_TO_HLJS.get(ext) ?? EXT_TO_HLJS.get(fileName) ?? null`
 3. ハイライト: 言語が決まり、かつ `CodeColorizerPort` の `isKnownLanguage(lang)` が真の場合のみ `color(text, lang)` を使用。表の言語が無いファイル (INV-18 (3)) と、commonビルドに無い言語は `escapeHtml(text)` によるplaintext表示とし、`language` は `"plaintext"` を返す (INV-18 (3))。`hljs.highlightAuto()` は使用しない
 4. ハイライト済みHTMLを行に分割し、各行を `<span class="code-line">` で囲む。行境界をまたぐspanタグは閉じて再度開く処理を行う。
 5. `#codeViewBody` のみを含むHTML文字列を返す (ヘッダー、ステータスバー、キーヒントは生成しない)

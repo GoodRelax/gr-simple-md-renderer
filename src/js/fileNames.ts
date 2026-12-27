@@ -17,5 +17,5 @@ export const PICKER_EXTENSION = /^\.[A-Za-z0-9+]{1,15}$/;
  */
 export function languageOfFileName(fileName: string): string | null {
   const ext = fileName.includes(".") ? fileName.slice(fileName.lastIndexOf(".")).toLowerCase() : "";
-  return EXT_TO_HLJS[ext] ?? EXT_TO_HLJS[fileName] ?? null;
+  return EXT_TO_HLJS.get(ext) ?? EXT_TO_HLJS.get(fileName) ?? null;
 }

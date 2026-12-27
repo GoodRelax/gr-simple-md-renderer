@@ -554,3 +554,5 @@
 **改訂:** 2026-12-27 — **保存の状態の表 11-e は、次の状態だけを持つ (3.2・3.3 の 11-e・5.16 の改め)。** 交点に書いていた処理の名 9 つは、どのコードも動かしていなかった。書いた後の順も、名の順と違った。同じ名でも文書の種類で手順が違うので、出来事ごとの手順を「処理の中身」の表に写してから、名を外した。`RunOneSave` に `listenToSaveState` を足した。状態が替わったその場で、新しい状態を受け手へ知らせる (受け手はまだ無い)。`dispatch` が真偽を返す事を、5.16 の CQS の例外として書いた。画面の動きは変えない。依存の追加はない (付録A 不変)。
 
 **改訂:** 2026-12-27 — **コードの文書の型と計算を、内側の層へ移した (1.4・3.2・3.3 の 11-h・5.3・5.16.1・5.16.13 の改め、台帳の RVF-235)。** 編集モードの表 11-h は `codeEditTransitions.ts`、編集欄の口の型は `codeEditPorts.ts` (どちらも新) が持つ。`DiskBase`・`DiskTarget` は `fileStamps.ts` へ、`languageOfFileName` は `fileNames.ts` へ移した。`fileStamps.ts` の層は Entity にした。ファイルの参照の型は、`DocumentLocation` と同じく中を見ない物とし、使う側が決める。ファイルの字を読む `fileDecoding.ts` の名を `readFileText.ts` に改め、層を Use Case にした。型の名: `CodeEditInputEvent` → `CodeEditInputKind`、`CodeEditEvent` → `CodeEditModeEventKind`。5.16.13 の例外の行を 2 つ消した。画面の動きは変えない。依存の追加はない (付録A 不変)。
+
+**改訂:** 2026-12-27 — **ファイルの名が `constructor` のような、JavaScript のどの物も持つ名でも、コードビューは動く (5.3・5.5 の改め、JGQA 問 KQ1 = a)。** その名で Save as した後、ファイルは正しく書けたが、利用者はコード編集モードから抜けられず、表示も描けなかった。言語の表 `EXT_TO_HLJS` をふつうの物として引き、表に無い関数を言語として受け取っていたためである。表を `Map` に替えた。依存の追加はない (付録A 不変)。

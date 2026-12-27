@@ -159,32 +159,32 @@ describe("CONFIG UI texts in plain English", () => {
 
 describe("AT-CFG-12 INV-18, spec 5.3: EXT_TO_HLJS", () => {
   it("should map .py to python", () => {
-    expect(EXT_TO_HLJS[".py"]).toBe("python");
+    expect(EXT_TO_HLJS.get(".py")).toBe("python");
   });
 
   it("should map .js to javascript", () => {
-    expect(EXT_TO_HLJS[".js"]).toBe("javascript");
+    expect(EXT_TO_HLJS.get(".js")).toBe("javascript");
   });
 
   it("should map .md to markdown", () => {
-    expect(EXT_TO_HLJS[".md"]).toBe("markdown");
+    expect(EXT_TO_HLJS.get(".md")).toBe("markdown");
   });
 
   it("should map Dockerfile to dockerfile", () => {
-    expect(EXT_TO_HLJS["Dockerfile"]).toBe("dockerfile");
+    expect(EXT_TO_HLJS.get("Dockerfile")).toBe("dockerfile");
   });
 
   it("should map Makefile to makefile", () => {
-    expect(EXT_TO_HLJS["Makefile"]).toBe("makefile");
+    expect(EXT_TO_HLJS.get("Makefile")).toBe("makefile");
   });
 
   it("should map .txt to plaintext", () => {
-    expect(EXT_TO_HLJS[".txt"]).toBe("plaintext");
+    expect(EXT_TO_HLJS.get(".txt")).toBe("plaintext");
   });
 
   it("should not contain unknown extensions", () => {
-    expect(EXT_TO_HLJS[".xyz"]).toBeUndefined();
-    expect(EXT_TO_HLJS[".banana"]).toBeUndefined();
+    expect(EXT_TO_HLJS.get(".xyz")).toBeUndefined();
+    expect(EXT_TO_HLJS.get(".banana")).toBeUndefined();
   });
 });
 
@@ -197,16 +197,16 @@ describe("AT-CFG-13 INV-18, INV-102 (D29, owner rulings AQ1, AQ9): the file type
     expect(CONFIG.fileDrop).not.toHaveProperty("markdownExtensions");
     expect(CONFIG).not.toHaveProperty("editorColors");
     const colored = FILE_TYPES.filter((t) => t.hljs !== null);
-    expect(Object.keys(EXT_TO_HLJS)).toEqual(colored.map((t) => t.match));
-    for (const t of colored) expect(EXT_TO_HLJS[t.match], t.match).toBe(t.hljs);
+    expect([...EXT_TO_HLJS.keys()]).toEqual(colored.map((t) => t.match));
+    for (const t of colored) expect(EXT_TO_HLJS.get(t.match), t.match).toBe(t.hljs);
   });
 
   it("AT-FT-04c INV-102 should color .vue and .svelte as XML and .env and .properties as INI, and give the other AQ9 additions no colors", () => {
-    expect([EXT_TO_HLJS[".vue"], EXT_TO_HLJS[".svelte"], EXT_TO_HLJS[".env"], EXT_TO_HLJS[".properties"]]).toEqual(["xml", "xml", "ini", "ini"]);
+    expect([EXT_TO_HLJS.get(".vue"), EXT_TO_HLJS.get(".svelte"), EXT_TO_HLJS.get(".env"), EXT_TO_HLJS.get(".properties")]).toEqual(["xml", "xml", "ini", "ini"]);
     const byMatch = new Map(FILE_TYPES.map((t) => [t.match, t]));
     for (const m of [".mmd", ".puml", ".plantuml", ".bat", ".cmd", ".rst", ".adoc", ".jsonl", ".gitignore", ".gitattributes", ".editorconfig", "LICENSE"]) {
       expect(byMatch.get(m), m).toMatchObject({ open: "code", hljs: null });
-      expect(EXT_TO_HLJS, m).not.toHaveProperty(m);
+      expect(EXT_TO_HLJS.has(m), m).toBe(false);
     }
   });
 });

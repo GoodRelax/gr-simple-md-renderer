@@ -241,4 +241,5 @@ export const FILE_TYPE_BY_MATCH = new Map(FILE_TYPES.map((t) => [t.match, t]));
 
 // Spec: 5.3.
 // Summary: The map shall leave out a file type of no colors.
-export const EXT_TO_HLJS = Object.fromEntries(FILE_TYPES.filter((t) => t.hljs !== null).map((t) => [t.match, t.hljs]));
+// Why: A plain object would answer for a file named constructor or toString too, with a function that every object has.
+export const EXT_TO_HLJS = new Map<string, string>(FILE_TYPES.flatMap(({ match, hljs }) => (hljs === null ? [] : [[match, hljs] as const])));
