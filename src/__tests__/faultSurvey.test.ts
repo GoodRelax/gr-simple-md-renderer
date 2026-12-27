@@ -863,6 +863,9 @@ const KNOWN_FAULTS: Readonly<Record<string, readonly string[]>> = {
   "SwitchViewKind.clear": ["MODE", "NOSAVE", "STUCK"],
   "SwitchViewKind.holdReadingPosition": ["MODE", "STUCK"],
   "utils.showToast": [],
+  // Why: No operation can go on without its queue (measured 2026-12-27), but the screen must never show another document than the one that Save writes.
+  "EventTurn.add": ["MODE", "NOMARK", "REDOONLY", "STUCK"],
+  "EventTurn.transit": ["MODE", "NOSAVE", "REDOONLY", "STUCK"],
 };
 
 // Why: All steps take many minutes, so they run only on request, into a file of one row per line, and a second run goes on where the first one ended.
@@ -915,4 +918,66 @@ describe("a throw in the middle of an operation (INV-134, INV-21, INV-45, INV-50
     const news = rows.flatMap(({ step, call, faults }) => faults.filter((fault) => !isKnown(step, fault)).map((fault) => `${step}, call ${call}: ${fault}`));
     expect(SURVEY_PATH ? [] : news).toEqual([]);
   }, 120_000);
+});
+
+/**
+ * Summary: The list shall hold the throws that left the document before on the screen after the user had let it go, while Save wrote the new one (measured 2026-12-24): the operation, the step, and the call from which on it throws.
+ * Why: takeDocument of the code is here for the day it is called again, because a document without code has none to end.
+ */
+const OLD_SCREENS: readonly (readonly [operation: string, step: string, call: number])[] = [
+  ["document: drop over a typed block", "EventTurn.add", 1],
+  ["document: drop over a typed block", "EventTurn.add", 2],
+  ["document: drop over a typed block", "EventTurn.transit", 1],
+  ["document: drop over a typed block", "EventTurn.checkBetweenTransitions", 1],
+  ["document: drop over a typed block", "SwitchDocument._queueNext", 1],
+  ["document: drop over a typed block", "CurrentCodeDocument.takeDocument", 1],
+  ["document: Reload over a typed block", "EventTurn.add", 2],
+  ["document: Reload over a typed block", "EventTurn.transit", 2],
+  ["document: Reload over a typed block", "EventTurn.checkBetweenTransitions", 2],
+  ["document: Reload over a typed block", "SwitchDocument._queueNext", 1],
+];
+
+describe("a new document whose work the queue refuses (INV-55 (4-b), INV-21)", () => {
+  const operationOf = (operation: string) => OPERATIONS.find(({ name }) => name === operation) as Operation;
+  const written = () => access.writes.map(({ handle, text }) => [handle.name, textOf(text)] as const);
+
+  it.each(OLD_SCREENS)("should show the new document and write only its text, to its own file: %s, %s, call %i", async (operation, step, call) => {
+    const isReload = operation.includes("Reload");
+    const row = await measure(operationOf(operation), step, call);
+    const writes = written();
+    const names = files.map(({ name, state }) => [name, state.content.map(textOf).join("")]);
+    close();
+    expect(row.thrown > 0).toBe(step !== "CurrentCodeDocument.takeDocument");
+    expect(row.faults.filter((fault) => !fault.startsWith("MODE "))).toEqual([]);
+    expect(writes.length).toBeGreaterThan(0);
+    for (const [name, text] of writes) {
+      expect(name).toBe(isReload ? "doc.md" : "other.md");
+      expect(text).toContain(isReload ? FROM_DISK : "Alien text.");
+      expect(text).not.toContain(TYPED);
+    }
+    if (!isReload) expect(Object.fromEntries(names)["doc.md"]).toBe(DOC);
+  });
+
+  it.each(OLD_SCREENS)("should keep the typed text and its file when the user does not let it go: %s, %s, call %i", async (operation, step, call) => {
+    vi.mocked(window.confirm).mockReturnValue(false);
+    const { before, act } = operationOf(operation);
+    await before();
+    const id = app.documents.session?.documentId;
+    access.writes.length = 0;
+    Object.assign(probe.state, { isArmed: true, target: step, fromCall: call, thrown: 0 });
+    probe.state.counts.clear();
+    await act();
+    await rest();
+    await frame();
+    await rest();
+    probe.state.isArmed = false;
+    expect(vi.mocked(window.confirm).mock.calls.length).toBe(1);
+    expect([app.documents.session?.documentId, placeOf(TYPED), access.writes.length]).toEqual([id, "editor", 0]);
+    vi.mocked(window.confirm).mockReturnValue(true);
+    await app.ui.requestSave();
+    await rest();
+    const [name, text] = written().at(-1) ?? [];
+    close();
+    expect([name, text?.includes(TYPED), text?.includes("Alien")]).toEqual(["doc.md", true, false]);
+  });
 });

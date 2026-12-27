@@ -557,10 +557,13 @@ export default class DocumentOpening {
   /**
    * Spec: 5.14.11, SC-27.
    * Summary: The method shall make the end of the code document, and change nothing yet.
+   * Why: With no code document there is nothing to end, so the part of the code is not in the way of the new document (INV-55 (4-b)).
+   * @returns undefined when no code document is there
    * @purity non-pure
    */
-  _noCode(): NewCodeDocument {
-    return this.parts.currentCodeDocument.prepareDocument(null, null);
+  _noCode(): NewCodeDocument | undefined {
+    const { currentCodeDocument } = this.parts;
+    return currentCodeDocument.document ? currentCodeDocument.prepareDocument(null, null) : undefined;
   }
 
   /**
@@ -780,6 +783,7 @@ export default class DocumentOpening {
    * Spec: INV-21, INV-47, INV-110 (1).
    * Summary: The method shall run everything up to the render synchronously, and each step also after one that threw.
    * Why: The body and the session are the new ones by then, so the page must follow them.
+   * Summary: When the view refused the document (3.3), the method shall show it without the guard, so that the page never keeps the document before.
    * @param body - of the document just taken
    * @param options - isReload: [Reload] read the text again
    * @purity non-pure
@@ -790,14 +794,22 @@ export default class DocumentOpening {
     const draw = () => {
       rendering = this.parts.drawing.viewKind.loadMarkdown(body, theme, { isReload });
     };
-    this.change.runSteps("the showing of a new document", [
+    const name = "the showing of a new document";
+    this.change.runSteps(name, [
       () => this._writeTopEditor(body),
       draw,
       () => this.parts.unsavedMark.askMark(),
       () => this.parts.chrome.setViewMode("markdown"),
       () => this.parts.chrome.showKeyHint("markdown"),
     ]);
-    await rendering;
+    try {
+      await rendering;
+    } catch (error) {
+      const redrawing = this.parts.drawing.viewKind.showUndrawnMarkdown(body, theme, isReload);
+      if (!redrawing) throw error;
+      this.change.noteDocumentFailure(name, error);
+      await redrawing;
+    }
   }
 
   /**

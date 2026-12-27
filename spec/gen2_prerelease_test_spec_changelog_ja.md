@@ -549,3 +549,5 @@
 > v2.271 の変更 (2026-12-27、パレットのボタンの更新を分けた): AT-PAL-43・44 (隠れている間はボタンの状態を作らず、出た時に 1 回だけ作る)、AT-UI-160 (隠れている間の選択の変化) を足した。AT-RTE-03 の一覧から、部品の状態を尋ねる 2 か所 (`setupSelectionStates`・`askButtonsNextFrame`) を消した。AT-EVQ-22・27 と故障の総当たり (faultSurvey) は、`PaletteButtonRefresh` も見る。手で行うケースは変えていない。
 
 > v2.272 の変更 (2026-12-27、文書の入れ替えを Use Case へ): AT-STA-17・27、AT-UI-158、AT-EVQ-22・27、故障の総当たり (faultSurvey) は、`DocumentChange` の新しい名 `SwitchDocument` を見る。`DocumentChange.test.ts` は `SwitchDocument.test.ts` に改めた。例外の行の上限を 83 から 82 に下げた。手で行うケースは変えていない。
+
+> v2.273 の変更 (2026-12-27、開く途中の故障でも新しい文書を見せる): AT-UI-161 と、AT-VSM の `showUndrawnMarkdown` の試験を足した。故障の総当たり (faultSurvey) は、`EventTurn.add` と `EventTurn.transit` をいつも測る。前の文書が画面に残った 10 件を、捨てると答えた時 (新しい文書を見せ、その文だけをその保存先へ書く) と、捨てないと答えた時 (打った字と保存先を保つ) の 2 通りで見る。手で行うケースは変えていない。

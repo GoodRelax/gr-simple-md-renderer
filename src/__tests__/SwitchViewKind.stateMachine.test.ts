@@ -188,6 +188,24 @@ describe("AT-VSM the view kind changes between transitions only (3.3, 11-i)", ()
   });
 });
 
+describe("AT-VSM the document just taken is shown also when its transition was refused (INV-55 (4-b), 11-i)", () => {
+  it("should show it once, as the cell of the table says, and only while it is the document just taken and not drawn", async () => {
+    const { turn, drawing } = createDrawing();
+    const { body, viewKind } = drawing;
+    body.takeDocument(body.prepareDocument("# a", 1));
+    let refused: Promise<void> = Promise.resolve();
+    turn.transit(() => {
+      refused = viewKind.loadMarkdown("# a", "light");
+    });
+    await expect(refused).rejects.toThrow("In the middle of a transition");
+    expect(viewKind.showUndrawnMarkdown("# b", "light", false)).toBeNull();
+    expect(observedState(drawing)).toBe(UNRENDERED);
+    await viewKind.showUndrawnMarkdown("# a", "light", false);
+    expect([observedState(drawing), body.takenBody(), drawing.rendering.getRenderedModel() === body.getModel()]).toEqual([MARKDOWN, null, true]);
+    expect(viewKind.showUndrawnMarkdown("# a", "light", false)).toBeNull();
+  });
+});
+
 describe("AT-VSM the code writes only the states of the table (11-i)", () => {
   it("should write _currentViewState in SwitchViewKind.ts in the constructor and from the table only", () => {
     const source = readFileSync(resolve(root, "src/js/classes/SwitchViewKind.ts"), "utf8");

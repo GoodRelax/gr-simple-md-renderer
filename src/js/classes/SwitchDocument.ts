@@ -44,6 +44,7 @@ export default class SwitchDocument {
    * Spec: 5.14.11, INV-21, INV-55.
    * Summary: The method shall change the document in three stages, the same for every way: make all that can fail, take it in one step, and then let go of the old editors and show the new document, each also after a step that threw.
    * Summary: When something throws in the first stage, the method shall keep the document before, with its screen, and tell the user.
+   * Summary: When the queue does not take the work of the last stage, the method shall do the rest of it at once, without the queue.
    * Why: The second stage calls nothing that can throw, so the text and the file it is saved to always change together.
    * @returns settles as show() does, or at once when the document before was kept
    * @purity non-pure
@@ -59,7 +60,23 @@ export default class SwitchDocument {
     const { next, show } = ready;
     this._takeDocument(next);
     /** @purity non-pure */
-    return new Promise((settle) => this._queueEach(name, leave, () => settle(show())));
+    return new Promise((settle) => {
+      const left = [...leave];
+      /** @purity non-pure */
+      const goOn = () => {
+        if (left.length) {
+          try {
+            this._queueNext(name, left, goOn);
+            return;
+          } catch (error) {
+            this.noteDocumentFailure(name, error);
+            this.runSteps(name, left.splice(0)); // Why: The queue did not take the work, and the new document must be shown all the same (INV-55 (4-b)).
+          }
+        }
+        settle(show());
+      };
+      goOn();
+    });
   }
 
   /**
@@ -95,27 +112,24 @@ export default class SwitchDocument {
   }
 
   /**
-   * Summary: The method shall queue each piece of work behind all that came from the one before, also after one that threw, and then run end.
+   * Summary: The method shall queue the first piece of the work that is left, which leaves the list when it runs, and call goOn once behind all that came from it, also after it threw.
    * @purity non-pure
    */
-  _queueEach(name: string, works: readonly (() => void)[], end: () => void) {
-    const [work, ...rest] = works;
-    if (!work) {
-      end();
-      return;
-    }
+  _queueNext(name: string, left: (() => void)[], goOn: () => void) {
     let isOn = false;
     /** @purity non-pure */
-    const goOn = () => {
+    const work = () => left.shift()?.();
+    /** @purity non-pure */
+    const then = () => {
       isOn = true;
-      this._queueEach(name, rest, end);
+      goOn();
     };
     /** @purity non-pure */
     const failed = (error: unknown) => {
       this.noteDocumentFailure(name, error);
-      if (!isOn) goOn();
+      if (!isOn) then();
       return true;
     };
-    this.parts.turn.add(work, goOn, failed);
+    this.parts.turn.add(work, then, failed);
   }
 }

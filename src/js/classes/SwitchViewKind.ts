@@ -124,6 +124,19 @@ export default class SwitchViewKind {
   }
 
   /**
+   * Spec: INV-55, 3.3.
+   * Summary: When the document just taken has this body and is not drawn yet, the method shall show it without the guard of the transitions.
+   * Why: loadMarkdown was refused, but Save writes the new document already, so the screen must not keep the one before.
+   * Why: A transition ends before the browser runs a promise, so the caller asks after an await, where none is running.
+   * @returns settles when the full render is done, or null when the document is drawn already or is another one
+   * @purity non-pure
+   */
+  showUndrawnMarkdown(text: string, theme: Theme, isReload: boolean): Promise<void> | null {
+    if (this._body.takenBody() !== text) return null;
+    return this._changeView("markdownLoadRequested", { text, theme, isReload }) as Promise<void>;
+  }
+
+  /**
    * Spec: INV-31.
    * @returns settles when the full render is done
    * @purity non-pure
@@ -194,19 +207,31 @@ export default class SwitchViewKind {
    * @purity non-pure
    */
   _dispatchView(event: string, input: ViewInput = {}): unknown {
-    const next = viewStateMachine[event][this._currentViewState] as Transition;
     let result: unknown;
     /** @purity non-pure */
     this._turn.transit(() => {
-      this._currentViewState = next.to;
-      /** @purity non-pure */
-      const steps = next.actions.map((action) => () => {
-        result = this._runViewAction(action, input, result);
-      });
-      const errors = attemptEach(steps);
-      if (result === undefined) throwFirst(errors, "a change of the view");
-      this._rendering.logBesideDrawing(errors);
+      result = this._changeView(event, input);
     });
+    return result;
+  }
+
+  /**
+   * Spec: 11-i.
+   * Summary: The method shall move the state and run the actions of the cell, as _dispatchView says.
+   * @returns what the last action returned
+   * @purity non-pure
+   */
+  _changeView(event: string, input: ViewInput): unknown {
+    const next = viewStateMachine[event][this._currentViewState] as Transition;
+    let result: unknown;
+    this._currentViewState = next.to;
+    /** @purity non-pure */
+    const steps = next.actions.map((action) => () => {
+      result = this._runViewAction(action, input, result);
+    });
+    const errors = attemptEach(steps);
+    if (result === undefined) throwFirst(errors, "a change of the view");
+    this._rendering.logBesideDrawing(errors);
     return result;
   }
 
