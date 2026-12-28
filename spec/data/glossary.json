@@ -1044,6 +1044,18 @@
       }
     },
     {
+      "key": "shrunkImage",
+      "id": "TRM-92",
+      "label": {
+        "en": "Shrunk image",
+        "ja": "上限で縮んだ画像"
+      },
+      "definition": {
+        "en": "A document image drawn narrower than its intrinsic width because a preview width or height limit reduces the size set by the document, or the intrinsic size when the document gives none (INV-117).",
+        "ja": "本文幅か画面の高さの上限により、文書が指定した大きさ (指定が無ければ固有の大きさ) より縮み、画像固有の幅より狭く描かれた文書の画像 (INV-117)"
+      }
+    },
+    {
       "key": "commandPalette",
       "id": "TRM-62",
       "label": {

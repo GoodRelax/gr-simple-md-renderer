@@ -43,6 +43,7 @@ export const CONFIG = {
     min: 0.5,
     max: 5.0,
     step: 0.1,
+    imageSteps: 40, // Spec: INV-117.
   },
   pan: {
     activationThresholdPx: 5,

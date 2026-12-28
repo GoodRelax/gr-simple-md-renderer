@@ -89,8 +89,42 @@ function dropLeavingPosition(element: Element) {
   element.setAttribute("style", reader.style.cssText);
 }
 
+/** Spec: INV-117, INV-139. @purity pure */
+const isImageLength = (value: string) => /^(?:[+-]?(?:\d|\.\d)|(?:calc|clamp|min|max)\()/i.test(value) && !/\bvar\(/i.test(value);
+
 /**
- * Spec: INV-140 (3)(4)(5), INV-124.
+ * Spec: INV-117, INV-139.
+ * Why: The screen and paper fit must combine their caps with the document's inline caps. The underlying declarations still size images in table cells.
+ * @purity non-pure
+ */
+function keepImageSizing(image: HTMLImageElement) {
+  const { style } = image;
+  for (const property of ["width", "height", "min-width", "min-height", "max-width", "max-height", "object-fit", "box-sizing"]) {
+    if (style.getPropertyPriority(property) === "important") style.setProperty(property, style.getPropertyValue(property));
+  }
+
+  const inlineWidthSet = style.width && style.width !== "auto";
+  const hasWrittenWidth = inlineWidthSet || image.hasAttribute("width");
+  const attributeHeight = image.getAttribute("height")?.match(/^\s*\+?((?:\d+(?:\.\d*)?|\.\d+)%?)/)?.[1];
+  const writtenHeight = style.height || (attributeHeight
+    ? `${parseFloat(attributeHeight)}${attributeHeight.endsWith("%") ? "%" : "px"}`
+    : "");
+  const heightCap = hasWrittenWidth && isImageLength(writtenHeight) ? writtenHeight : "";
+
+  for (const property of ["max-width", "max-height"]) {
+    const name = `--grsmd-image-${property}`;
+    const value = style.getPropertyValue(property);
+    const maximum = isImageLength(value) ? value : "";
+    const height = property === "max-height" ? heightCap : "";
+    if (maximum && height) style.setProperty(name, `min(${maximum}, ${height})`);
+    else if (maximum || height) style.setProperty(name, maximum || height);
+    else style.removeProperty(name);
+  }
+  if (inlineWidthSet || heightCap) image.classList.add("grsmd-image-width-set");
+}
+
+/**
+ * Spec: INV-140 (3)(4)(5), INV-124, INV-117.
  * Summary: The function shall take off an element of a document a position that does not go with the text, a reference to a part of the app, the classes of one, and the links of a formula in MathML and of an animation.
  * Why: Only some browsers follow a link of MathML, and no press on one passes the checks of the links of a document.
  * Why: The link of an animation names the element that moves; without it the animation moves its parent.
@@ -104,4 +138,5 @@ export function confineElement(element: Element, appPartIds: ReadonlySet<string>
   dropReferencesToApp(element, appPartIds);
   dropOwnClasses(element);
   dropLeavingPosition(element);
+  if (element instanceof HTMLImageElement) keepImageSizing(element);
 }

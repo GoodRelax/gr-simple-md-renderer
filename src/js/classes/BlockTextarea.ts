@@ -45,7 +45,7 @@ export default class BlockTextarea implements BlockTextEntryPort {
   declare _target: BlockEditTarget;
   declare _anchor: PlaceAnchor;
   declare _wrapper: Element;
-  declare _savedNodes: ChildNode[];
+  declare _savedNodes: DocumentFragment;
   declare _isStyleMatched: boolean;
   declare _textarea: HTMLTextAreaElement;
   declare _overlay: InvisibleCharOverlay | null;
@@ -75,8 +75,11 @@ export default class BlockTextarea implements BlockTextEntryPort {
     const textStyle = matchedTextStyle(parts.preview, wrapper, block.blockType, block.blockId === null);
     this._isStyleMatched = textStyle !== null;
     this._textarea = BlockTextarea._makeTextarea(block.original, textStyle);
-    this._savedNodes = [...wrapper.childNodes];
+    const saved = [...wrapper.childNodes];
     wrapper.replaceChildren(this._textarea);
+    // Why: A zoom frame can be unwrapped while this block is being edited.
+    this._savedNodes = wrapper.ownerDocument.createDocumentFragment();
+    this._savedNodes.append(...saved);
     wrapper.classList.add("md-block-editing");
     this._height = new BlockTextareaHeight(this._textarea, parts.scrollMemento, () => this._isComposing);
     const { turn } = parts;
@@ -210,7 +213,7 @@ export default class BlockTextarea implements BlockTextEntryPort {
       () => spellMarks.stop(),
       () => this._overlay?.detach(),
       () => this._height.stop(),
-      () => this._wrapper.replaceChildren(...this._savedNodes),
+      () => this._wrapper.replaceChildren(this._savedNodes),
       () => this._wrapper.classList.remove("md-block-editing"),
       () => void (this._block.gap && blocks.removeGapEditor()), // Why: Its text is in the document, so a gap editor that stayed would show it twice.
     ];

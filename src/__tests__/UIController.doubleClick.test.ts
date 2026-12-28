@@ -16,6 +16,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 import { showToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 import DiagramZoomController from "../js/classes/DiagramZoomController.ts";
+import ImageZoom from "../js/classes/ImageZoom.ts";
 import BlockCaretMap from "../js/classes/BlockCaretMap.ts";
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { pointer, keydown } from "./helpers/editDom.ts";
@@ -207,6 +208,47 @@ describe("AT-DBL INV-57 double click outside edit mode", () => {
     dblclick(container.firstChild as ChildNode);
     expect(reset).toHaveBeenCalledTimes(1);
     expect(app.ui.palette.isShown()).toBe(false);
+  });
+
+  it("AT-IFT-31 INV-117 should reserve double click for fitted-down images and open the editor for a small image", async () => {
+    await withDocument('<p><img alt="large"> <img alt="small" width="200"></p>');
+    const large = app.preview.querySelector<HTMLImageElement>('img[alt="large"]') as HTMLImageElement;
+    const small = app.preview.querySelector<HTMLImageElement>('img[alt="small"]') as HTMLImageElement;
+    Object.defineProperties(large, {
+      naturalWidth: { value: 2400 },
+      naturalHeight: { value: 1200 },
+      offsetWidth: { value: 960 },
+    });
+    Object.defineProperties(small, {
+      naturalWidth: { value: 512 },
+      naturalHeight: { value: 512 },
+      offsetWidth: { value: 200 },
+    });
+    const computed = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation(
+      /** Spec: INV-117. @purity semi-pure-mutable */
+      (element, pseudo) => {
+        if (element === large) return { width: "960px", height: "480px", boxSizing: "content-box" } as CSSStyleDeclaration;
+        if (element === small) return { width: "200px", height: "200px", boxSizing: "content-box" } as CSSStyleDeclaration;
+        return computed(element, pseudo);
+      },
+    );
+    const body = app.drawing.body.getBody();
+    const zoom = new ImageZoom(app.preview);
+    try {
+      expect(dblclick(large).defaultPrevented).toBe(true);
+      expect(app.ui.palette.isShown()).toBe(false);
+      large.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -1 }));
+      expect(large.closest(".grsmd-image-zoom-frame")).not.toBeNull();
+      expect(dblclick(large).defaultPrevented).toBe(true);
+      expect(large.closest(".grsmd-image-zoom-frame")).toBeNull();
+      expect(app.blockEditor()).toBeNull();
+      expect(app.drawing.body.getBody()).toBe(body);
+      expect(dblclick(small).defaultPrevented).toBe(false);
+      expect(app.blockEditor()?.value).toContain('alt="small"');
+    } finally {
+      zoom.dispose();
+    }
   });
 
   it("AT-DBL-12 should do nothing on a double click on the preview's scroll bar", async () => {

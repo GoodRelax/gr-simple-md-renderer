@@ -1,5 +1,8 @@
 import { CONFIG } from "../config.ts";
 import { nextZoomScale, zoomStyle } from "../diagramZoom.ts";
+import { zoomKeyStep } from "../keyInput.ts";
+
+const DIAGRAM_BOXES = ".mermaid, .plantuml-wrapper";
 
 export default class DiagramZoomController {
   declare preview: HTMLElement;
@@ -51,6 +54,58 @@ export default class DiagramZoomController {
       if (!diagram) return;
       this.resetZoom(diagram);
     });
+    this._listenForKeys();
+  }
+
+  /** Spec: INV-14, INV-117. @purity non-pure */
+  _listenForKeys() {
+    /** Spec: INV-14, INV-117. @purity non-pure */
+    this.preview.addEventListener("keydown", (event) => {
+      const step = zoomKeyStep(event);
+      const box = event.target;
+      const hasFocus = box instanceof HTMLElement && box === this.preview.ownerDocument.activeElement && box.matches(DIAGRAM_BOXES);
+      if (step === null || !hasFocus) return;
+      const diagram = this._drawnDiagramOf(box);
+      if (!diagram) return;
+      event.preventDefault();
+      if (step === 0) this.resetZoom(diagram);
+      else this.zoom(diagram, step);
+    });
+    /** Spec: INV-14, INV-117. @purity non-pure */
+    this.preview.addEventListener("load", (event) => {
+      if (event.target instanceof HTMLImageElement) this._updateDiagramTab(event.target.closest(DIAGRAM_BOXES));
+    }, true);
+    this._updateDiagramTabsIn(this.preview);
+    /** Spec: INV-14, INV-117. @purity non-pure */
+    const observer = new MutationObserver((records) => {
+      for (const { target, addedNodes } of records) {
+        if (target instanceof Element) this._updateDiagramTab(target.closest(DIAGRAM_BOXES));
+        for (const node of addedNodes) {
+          if (node instanceof Element && this.preview.contains(node)) this._updateDiagramTabsIn(node);
+        }
+      }
+    });
+    observer.observe(this.preview, { childList: true, subtree: true });
+  }
+
+  /** Spec: INV-14, INV-117. @purity non-pure */
+  _updateDiagramTabsIn(root: Element) {
+    if (root.matches(DIAGRAM_BOXES)) this._updateDiagramTab(root);
+    for (const box of root.querySelectorAll(DIAGRAM_BOXES)) this._updateDiagramTab(box);
+  }
+
+  /** Spec: INV-14, INV-117. @purity non-pure */
+  _updateDiagramTab(box: Element | null) {
+    if (!box || !this.preview.contains(box)) return;
+    if (this._drawnDiagramOf(box)) box.setAttribute("tabindex", "0");
+    else box.removeAttribute("tabindex");
+  }
+
+  /** Spec: INV-14, INV-117. @purity semi-pure-mutable */
+  _drawnDiagramOf(box: Element): SVGSVGElement | HTMLImageElement | null {
+    if (box.matches(".mermaid:not(.mermaid-loading)")) return box.querySelector(":scope > svg");
+    const image = box.querySelector<HTMLImageElement>(":scope > img.plantuml-diagram");
+    return image && image.naturalWidth > 0 ? image : null;
   }
 
   /**

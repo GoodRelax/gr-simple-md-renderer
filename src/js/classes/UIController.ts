@@ -681,7 +681,7 @@ export default class UIController {
     );
     /** @purity non-pure */
     preview.addEventListener("dblclick", this.turn.entry((e) => {
-      if (!this._isMouseDoubleClick()) return;
+      if (e.defaultPrevented || !this._isMouseDoubleClick()) return; // Spec: INV-117.
       this._offer("pageDoubleClicked", { event: e });
     }));
   }

@@ -45,6 +45,7 @@ import SourceFileRenderer from "./classes/SourceFileRenderer.ts";
 import { createDrawingSide } from "./drawingSide.ts";
 import BlockCaretMap from "./classes/BlockCaretMap.ts";
 import DiagramZoomController from "./classes/DiagramZoomController.ts";
+import ImageZoomControls from "./classes/ImageZoomControls.ts";
 import DiagramPanController from "./classes/DiagramPanController.ts";
 import DiagramCopyController from "./classes/DiagramCopyController.ts";
 import LocalFileAccess from "./classes/LocalFileAccess.ts";
@@ -144,7 +145,8 @@ const libraries = new LibraryLoader(boot, document, {
 const math = lazyMath(markedKatex, KATEX_OPTIONS);
 
 const state = new ApplicationState();
-const scrollManager = new ScrollMemento(elements.preview, document.getElementById("topbar"));
+const topbar = document.getElementById("topbar");
+const scrollManager = new ScrollMemento(elements.preview, topbar);
 const consentDialog = new ConsentDialog();
 const images = new AskToLoadImages(consentDialog);
 const placeholders = new DomImagePlaceholder(elements.preview, images);
@@ -424,12 +426,12 @@ for (const button of elements.helpModal.querySelectorAll("[data-open-guide]")) {
   });
 }
 
-// Spec: INV-16, INV-16b.
-// Summary: Only fine-pointer (mouse/trackpad) devices shall get the controllers, and the pan also needs no coarse pointer.
+// Spec: INV-16, INV-16b, INV-117.
 const diagramControllers = enabledDiagramControls({
   fine: window.matchMedia("(pointer: fine)").matches,
   anyCoarse: window.matchMedia("(any-pointer: coarse)").matches,
 });
+new ImageZoomControls(elements.preview, topbar);
 if (diagramControllers.zoomAndCopy) {
   new DiagramZoomController(elements.preview);
   new DiagramCopyController(elements.preview, (diagram, format) => drawing.sending.refetchDiagram(diagram, format), (image) => placeholders.writtenUrlOf(image));

@@ -432,6 +432,76 @@ blockquote {
   vertical-align: top;
 }
 
+/* Spec: INV-117. Resolve the preview's height before descendants can
+   introduce their own size containers. */
+@property --grsmd-image-screen-height {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@media screen {
+  #preview img:where(:not(td *, th *, .mermaid *, .plantuml-wrapper *, .plantuml-diagram, .external-image-placeholder *)) {
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    max-width: min(100%, var(--grsmd-image-max-width, 100%)) !important;
+    object-fit: contain !important;
+  }
+
+  #preview img:where([width][height], .grsmd-image-width-set):where(:not(td *, th *, .mermaid *, .plantuml-wrapper *, .plantuml-diagram, .external-image-placeholder *)) {
+    height: auto !important;
+    max-height: var(--grsmd-image-max-height, none) !important;
+  }
+}
+
+@media screen and (pointer: fine) {
+  #preview {
+    --grsmd-image-screen-height: calc(100svh - var(--grsmd-image-topbar-height, 100px));
+  }
+
+  #preview img:where(:not(td *, th *, .mermaid *, .plantuml-wrapper *, .plantuml-diagram, .external-image-placeholder *)) {
+    min-height: 0 !important;
+    max-height: min(var(--grsmd-image-screen-height), var(--grsmd-image-max-height, var(--grsmd-image-screen-height))) !important;
+  }
+
+  #preview img.grsmd-image-measuring {
+    max-width: var(--grsmd-image-max-width, none) !important;
+    max-height: var(--grsmd-image-max-height, none) !important;
+  }
+
+  #preview .grsmd-image-zoom-frame {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    vertical-align: middle;
+  }
+
+  #preview .grsmd-image-zoom-frame > img,
+  #preview .grsmd-image-zoom-frame > picture > img {
+    display: block;
+    box-sizing: content-box !important;
+    width: var(--grsmd-image-zoom-width) !important;
+    height: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+  }
+}
+
+@media screen and (pointer: fine) and (not (any-pointer: coarse)) {
+  body:not(.view-code) #preview {
+    container-type: size;
+  }
+
+  body:not(.view-code) #preview > * {
+    --grsmd-image-screen-height: 100cqh;
+  }
+
+  #preview .grsmd-image-pannable {
+    cursor: grab;
+  }
+}
+
 .mermaid {
   display: flex;
   justify-content: flex-start;

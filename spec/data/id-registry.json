@@ -164,6 +164,7 @@
     {"prefix": "AT-DTK", "standsFor": "Document Tokens", "meaning": {"en": "The token shapes of the inner layers and the real marked (5.16.7)", "ja": "内側の層が読むトークンの形と本物の marked (5.16.7)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-ORD", "standsFor": "Order", "meaning": {"en": "Order of what a user can notice", "ja": "利用者が気付ける事の順番"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-DZC", "standsFor": "Diagram Zoom Controller", "meaning": {"en": "DiagramZoomController", "ja": "DiagramZoomController"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-IFT", "standsFor": "Image Fit", "meaning": {"en": "Image fitting and zoom", "ja": "画像の収まりとズーム"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-UIT", "standsFor": "User Interface Text", "meaning": {"en": "The original of the screen texts (spec/data/ui-texts.json) and tools/uiTexts.mjs", "ja": "画面の文の原本 (spec/data/ui-texts.json) と tools/uiTexts.mjs"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-RNM", "standsFor": "Rename", "meaning": {"en": "The bulk rename tool (tools/rename.mjs)", "ja": "名前の一括置き換えの道具 (tools/rename.mjs)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"}
   ],

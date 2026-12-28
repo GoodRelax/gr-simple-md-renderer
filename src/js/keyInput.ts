@@ -3,6 +3,18 @@
 
 import { CONFIG } from "./config.ts";
 
+/** Spec: INV-14, INV-117. @purity semi-pure-immutable */
+export function zoomKeyStep(event: KeyboardEvent): -1 | 0 | 1 | null {
+  const isReserved = event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isImeKey(event);
+  if (isReserved) return null;
+  switch (event.key) {
+    case "+": return 1;
+    case "-": return -1;
+    case "0": return 0;
+    default: return null;
+  }
+}
+
 /**
  * Spec: INV-14.
  * @purity pure

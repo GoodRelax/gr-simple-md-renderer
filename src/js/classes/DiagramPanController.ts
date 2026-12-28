@@ -12,35 +12,49 @@ export default class DiagramPanController {
     active: boolean;
   } | null;
   declare isPanned: boolean;
+  declare _imageFrameAt: (target: Element) => HTMLElement | null;
 
-  /** @purity non-pure */
-  constructor(preview: HTMLElement) {
+  /** Spec: INV-16b, INV-117. @purity non-pure */
+  constructor(
+    preview: HTMLElement,
+    imageFrameAt: (target: Element) => HTMLElement | null = () => null,
+    signal?: AbortSignal,
+  ) {
     this.preview = preview;
+    this._imageFrameAt = imageFrameAt;
     this.panState = null;
     this.isPanned = false; // Summary: The field shall be true from the end of a pan until the next press.
-    this.setupListeners();
+    this.setupListeners(signal);
   }
 
   // Section: semi-pure-mutable
 
-  /** @purity semi-pure-mutable */
+  /** Spec: INV-16b, INV-117. @purity semi-pure-mutable */
   findScrollContainerAt(target: Element): HTMLElement | null {
-    return (target.closest(".mermaid") ?? target.closest(".plantuml-wrapper")) as HTMLElement | null;
+    const diagram = target.closest<HTMLElement>(".mermaid, .plantuml-wrapper");
+    return diagram ?? this._imageFrameAt(target);
   }
 
   // Section: non-pure
 
-  /** @purity non-pure */
-  setupListeners() {
-    this.preview.addEventListener("mousedown", (e) => this._takePress(e));
-    document.addEventListener("mousemove", (e) => this._followPointer(e));
-    this.preview.addEventListener("click", (e) => this._stopClickOfPan(e), true);
+  /** Spec: INV-16b, INV-117. @purity non-pure */
+  setupListeners(signal?: AbortSignal) {
+    const options = { signal };
+    this.preview.addEventListener("mousedown", (e) => this._takePress(e), options);
+    this.preview.addEventListener("dragstart",
+      /** Spec: INV-117. @purity non-pure */
+      (e) => {
+        const box = this.panState?.container;
+        if (box && this._imageFrameAt(box) === box) e.preventDefault();
+      }, options);
+    document.addEventListener("mousemove", (e) => this._followPointer(e), options);
+    this.preview.addEventListener("click", (e) => this._stopClickOfPan(e), { capture: true, signal });
     // Why: The pointer events end the pan too, because they come where a mouseup may not.
     /** @purity non-pure */
     const end = () => this.endPan();
-    document.addEventListener("mouseup", end);
-    document.addEventListener("pointerup", end);
-    document.addEventListener("pointercancel", end);
+    document.addEventListener("mouseup", end, options);
+    document.addEventListener("pointerup", end, options);
+    document.addEventListener("pointercancel", end, options);
   }
 
   /**
@@ -103,7 +117,8 @@ export default class DiagramPanController {
 
     s.container.scrollLeft -= e.clientX - s.lastX;
     const dy = e.clientY - s.lastY;
-    if (s.container.scrollHeight > s.container.clientHeight) {
+    const isImageFrame = this._imageFrameAt(s.container) === s.container;
+    if (!isImageFrame && s.container.scrollHeight > s.container.clientHeight) {
       s.container.scrollTop -= dy;
     } else {
       this.preview.scrollTop -= dy;

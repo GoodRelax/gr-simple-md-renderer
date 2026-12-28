@@ -80,6 +80,22 @@
     object-fit: contain;
   }
 
+  /* Spec: INV-117, INV-139. */
+  #preview img:where(:not(.plantuml-wrapper *, .plantuml-diagram)) {
+    box-sizing: border-box !important;
+    max-width: min(100%, var(--grsmd-image-max-width, 100%)) !important;
+    max-height: min(calc(100vh - 80px), var(--grsmd-image-max-height, 100vh)) !important;
+    object-fit: contain !important;
+  }
+
+  #preview img:where([width][height], .grsmd-image-width-set):where(:not(td *, th *, .mermaid *, .plantuml-wrapper *, .plantuml-diagram)) {
+    height: auto !important;
+  }
+
+  #preview .grsmd-image-zoom-frame {
+    display: contents;
+  }
+
   .diagram-copy-bar {
     display: none;
   }
