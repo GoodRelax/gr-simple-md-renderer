@@ -170,6 +170,11 @@ describe("Media heights during a redraw (INV-120 (6))", () => {
     nextRemote.dispatchEvent(new Event("error"));
     nextLocal.dispatchEvent(new Event("load"));
     await Promise.resolve();
+    // Why: INV-110 (8), the retry loads the written URL, so the height stays.
+    expect(nextRemote.getAttribute("src")).toBe(EXTERNAL);
+    expect(images().map((img) => img.style.minHeight)).toEqual(["145px", "12px"]);
+    nextRemote.dispatchEvent(new Event("error"));
+    await Promise.resolve();
     expect(images().map((img) => img.style.minHeight)).toEqual(["", "12px"]);
     expect(confirm).toHaveBeenCalledTimes(1);
   });

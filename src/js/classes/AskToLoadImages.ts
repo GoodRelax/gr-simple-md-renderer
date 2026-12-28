@@ -45,6 +45,18 @@ export default class AskToLoadImages {
     return picturePlaceOf(address, this._shownDocument.folderUrl);
   }
 
+  /**
+   * Spec: INV-110 (8).
+   * Summary: The method shall return a check, for a later time, that returns true while the document now on screen is still the current one and may load these addresses.
+   * @param addresses - as isAllowed() takes them
+   * @purity semi-pure-mutable
+   */
+  laterCheckFor(addresses: string[]): () => boolean {
+    const asked = this._shownDocument;
+    /** @purity semi-pure-mutable */
+    return () => asked === this._currentDocument && this.isAllowed(addresses);
+  }
+
   // Section: semi-pure-mutable: internals
 
   /**

@@ -1,7 +1,7 @@
 import { CONFIG } from "../config.ts";
 import { markSrcsetForReload, markUrlForReload } from "../imageReloadMark.ts";
 import { shownFolderOf } from "../documentFolder.ts";
-import { srcsetWithAddresses } from "../srcset.ts";
+import { srcsetCandidates, srcsetWithAddresses } from "../srcset.ts";
 import { isLocalUrl, srcsetUrls, approximateSrcsetUrls } from "../attributeFetches.ts";
 import { PENDING_SRC, PENDING_SRCSET } from "../attributeRemoval.ts";
 import { noteImagePlaceholder } from "../domMediaHeights.ts";
@@ -14,7 +14,7 @@ const PLACEHOLDER_CLASS = "external-image-placeholder";
 type HeldImage = { addresses: string[]; show: (placeholder: HTMLElement) => void; alt: string; namedUrls: () => string[] };
 
 /** Summary: The type shall hold the use case that the class asks. */
-type ImageConsent = Pick<AskToLoadImages, "isAllowed" | "pictureOf" | "ask">;
+type ImageConsent = Pick<AskToLoadImages, "isAllowed" | "laterCheckFor" | "pictureOf" | "ask">;
 
 /** @purity pure */
 const outsideOf = (urls: string[]) => urls.filter((url) => !isLocalUrl(url));
@@ -191,10 +191,16 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
   /**
    * Spec: INV-143 (6).
    * Summary: The method shall keep the URL of an image of a diagram as the document writes it, because the image itself holds the address that it loads from.
+   * Summary: An image of a diagram that got the reload mark shall be retried as _retryOnce() does (INV-110 (8)).
    * @purity non-pure
    */
   noteWrittenUrl(image: Element, url: string) {
     this._writtenUrls.set(image, url);
+    if (this._reloadMark === null || isLocalUrl(url)) return;
+    const unmarked = this._images.pictureOf(url).address;
+    if (image.getAttribute("href") === unmarked) return;
+    /** @purity non-pure */
+    this._retryOnce(image, [url], () => image.setAttribute("href", unmarked));
   }
 
   /**
@@ -248,16 +254,53 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
   /** @purity non-pure */
   _restoreImage(img: HTMLImageElement) {
     const srcset = img.getAttribute(PENDING_SRCSET);
+    const src = img.getAttribute(PENDING_SRC);
+    const addresses = this._pendingUrls(img);
+    const unmarked: [string, string][] = [];
+    let isMarked = false;
     if (srcset !== null) {
       const placed = srcsetWithAddresses(srcset, (url) => this._images.pictureOf(url).address);
       img.setAttribute("srcset", markSrcsetForReload(placed, this._reloadMark, document.baseURI));
       img.removeAttribute(PENDING_SRCSET);
+      unmarked.push(["srcset", placed]);
+      /** @purity semi-pure-mutable */
+      isMarked = srcsetCandidates(placed).some(({ url }) => markUrlForReload(url, this._reloadMark, document.baseURI) !== url);
     }
-    const src = img.getAttribute(PENDING_SRC);
     if (src !== null) {
-      img.setAttribute("src", this._loadedAddress(src));
+      const address = isLocalUrl(src) ? src : this._images.pictureOf(src).address;
+      const loaded = this._loadedAddress(src);
+      img.setAttribute("src", loaded);
       img.removeAttribute(PENDING_SRC);
+      unmarked.push(["src", address]);
+      isMarked ||= loaded !== address;
     }
+    if (!isMarked) return;
+    /** @purity non-pure */
+    this._retryOnce(img, addresses, () => {
+      for (const [name, value] of unmarked) img.setAttribute(name, value);
+    });
+  }
+
+  /**
+   * Spec: INV-110 (8), INV-19.
+   * Summary: When the first load of a marked image fails, the method shall call restore once, and only while the consent still holds for the same document.
+   * Why: A server that signs with a name that isSignedUrl does not know refuses the marked URL.
+   * @purity non-pure
+   */
+  _retryOnce(image: Element, addresses: string[], restore: () => void) {
+    const mayStillLoad = this._images.laterCheckFor(addresses);
+    /** @purity non-pure */
+    const forget = () => {
+      image.removeEventListener("load", forget);
+      image.removeEventListener("error", onError);
+    };
+    /** @purity non-pure */
+    const onError = () => {
+      forget();
+      if (mayStillLoad()) restore();
+    };
+    image.addEventListener("load", forget);
+    image.addEventListener("error", onError);
   }
 
   /** @purity non-pure */

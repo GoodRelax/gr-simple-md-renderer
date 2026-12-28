@@ -251,6 +251,108 @@ describe("AT-EIG External images (CON-12, INV-19, INV-01)", () => {
     });
   });
 
+  describe("AT-EIG-15 retry after a marked image fails (INV-110)", () => {
+    it("should restore both written attributes once after a failure", async () => {
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      renderer.placeholders.setReloadMark("first");
+      const src = "https://example.com/a.png?custom-signature=x";
+      const srcset = "https://example.com/a.png?custom-signature=x 1x, https://example.com/b.png?custom-signature=y 2x";
+      await renderer.render(`<img src="${src}" srcset="${srcset}">`);
+      (placeholders()[0] as HTMLElement).click();
+      const img = liveImages()[0];
+      expect(img.getAttribute("src")).toContain("grsmd=first");
+      expect(img.getAttribute("srcset")).toContain("grsmd=first");
+
+      img.dispatchEvent(new Event("error"));
+      expect(img.getAttribute("src")).toBe(src);
+      expect(img.getAttribute("srcset")).toBe(srcset);
+
+      const writes = vi.spyOn(img, "setAttribute");
+      img.dispatchEvent(new Event("error"));
+      expect(writes).not.toHaveBeenCalled();
+      expect(img.getAttribute("src")).toBe(src);
+      expect(img.getAttribute("srcset")).toBe(srcset);
+    });
+
+    it("should leave a successfully loaded marked image alone", async () => {
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      renderer.placeholders.setReloadMark("first");
+      await renderer.render("![a](https://example.com/a.png)");
+      (placeholders()[0] as HTMLElement).click();
+      const img = liveImages()[0];
+      const marked = img.getAttribute("src");
+      const writes = vi.spyOn(img, "setAttribute");
+      img.dispatchEvent(new Event("load"));
+      expect(img.getAttribute("src")).toBe(marked);
+      expect(writes).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("AT-EIG-16 no retry (INV-110 (8), INV-19)", () => {
+    it.each([
+      ["a known signed URL", "https://example.com/a.png?sig=x", "first"],
+      ["an ordinary first load", "https://example.com/a.png", null],
+    ])("should not retry %s", async (_name, src, mark) => {
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      renderer.placeholders.setReloadMark(mark);
+      await renderer.render(`![a](${src})`);
+      (placeholders()[0] as HTMLElement).click();
+      const img = liveImages()[0];
+      const writes = vi.spyOn(img, "setAttribute");
+      img.dispatchEvent(new Event("error"));
+      expect(img.getAttribute("src")).toBe(src);
+      expect(writes).not.toHaveBeenCalled();
+    });
+
+    it("should not retry after consent ends", async () => {
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      renderer.placeholders.setReloadMark("first");
+      await renderer.render("![a](https://example.com/a.png)");
+      (placeholders()[0] as HTMLElement).click();
+      const img = liveImages()[0];
+      const marked = img.getAttribute("src");
+      imagesOf(renderer).endConsent();
+      const writes = vi.spyOn(img, "setAttribute");
+      img.dispatchEvent(new Event("error"));
+      expect(img.getAttribute("src")).toBe(marked);
+      expect(writes).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("AT-EIG-17 retry after the next Reload and in a diagram (INV-110)", () => {
+    // Spec: INV-110 (8).
+    it("should retry once more after the next Reload", async () => {
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      renderer.placeholders.setReloadMark("first");
+      await renderer.render("![a](https://example.com/a.png)");
+      (placeholders()[0] as HTMLElement).click();
+      liveImages()[0].dispatchEvent(new Event("error"));
+      renderer.placeholders.setReloadMark("second");
+      await renderer.render("![a](https://example.com/a.png?w=1)");
+      const img = liveImages()[0];
+      expect(img.getAttribute("src")).toBe("https://example.com/a.png?w=1&grsmd=second");
+      img.dispatchEvent(new Event("error"));
+      expect(img.getAttribute("src")).toBe("https://example.com/a.png?w=1");
+    });
+
+    // Spec: INV-110 (8).
+    it("should restore a marked image of a diagram once", () => {
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      renderer.placeholders.setReloadMark("first");
+      const image = document.createElementNS("http://www.w3.org/2000/svg", "image");
+      const url = "https://example.com/a.png";
+      imagesOf(renderer).ask({ placeholders: () => [preview], addressesOf: () => null, showImages: () => {} }, preview);
+      image.setAttribute("href", renderer.placeholders.addressOf(url) as string);
+      renderer.placeholders.noteWrittenUrl(image, url);
+      expect(image.getAttribute("href")).toBe(`${url}?grsmd=first`);
+      image.dispatchEvent(new Event("error"));
+      expect(image.getAttribute("href")).toBe(url);
+      const writes = vi.spyOn(image, "setAttribute");
+      image.dispatchEvent(new Event("error"));
+      expect(writes).not.toHaveBeenCalled();
+    });
+  });
+
   describe("AT-EIG-03 the reload mark (INV-110)", () => {
     const MARK = "1763000000000";
 
