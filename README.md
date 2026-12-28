@@ -36,12 +36,16 @@ This tool was built to provide a **transparent, minimal, and privacy-respecting 
 - Edit the preview block by block and save to a file (no autosave; Save as / download where writing files is not supported)
 - Edit table cells as they are shown, and double-click the preview to start editing what you clicked (on a touch screen, press [Edit], then tap a block)
 - Text color (red, blue, green), and links: paste a URL onto selected text, or remove a link
+- Relative links to local `.md` and `.markdown` files open in a new tab in Chrome and Edge
+- Table tools, text formatting, and Mermaid templates in separate panels next to the edit palette
 - Index of the headings, floating at the right edge: press one to jump to it
 - Search the Markdown source (plain text or a regular expression), and replace one or all in edit mode
 - English spell check: a list of the words that may be misspelled, with suggestions; replace one place at a time in edit mode, and a wavy underline under such words while you edit a text block. The dictionary is inside the file: no text is sent
 - Print, or save as PDF: Save as > .pdf in the edit palette (A4 or A3, portrait or landscape) opens the browser's print window; always in light colors
+- A line of `***` between blocks starts a new page in print and PDF
 - Dark / Light theme rendering
 - Keyboard shortcuts and smooth arrow-key scrolling
+- Large images fit the screen; zoom (Ctrl+Scroll) and pan (drag) them on PC
 - Diagram zoom (Ctrl+Scroll), pan (drag), and copy as SVG / PNG on PC
 - Scroll position preservation during re-rendering
 - A single self-contained HTML file: all libraries are bundled, no CDN, works offline after loading
@@ -99,7 +103,7 @@ To use it locally, download [`GRSMD.html`](https://github.com/GoodRelax/gr-simpl
 
    In edit mode, point between two blocks, above the first one or below the last one (on a phone, tap there) to show a dashed line with `+`; click it to add a new block there.
 
-   In an open block, the second row of the edit palette's Text format adds math: Insert inline math puts a formula at the cursor, and Insert math boxes adds three math boxes (Maxwell, Einstein, Schroedinger), each under its name.
+   While editing a block, open Text format in the edit palette to add math. Insert inline math puts a formula at the cursor. Insert math boxes adds three math boxes (Maxwell, Einstein, Schroedinger), each under its name.
 
    Double-click the edit palette's grip (`::`; on a phone or tablet, double tap it) or press and hold it to shrink the palette to the grip; do it again to bring it back.
 
@@ -130,8 +134,8 @@ In a file opened by the launcher, images in the folder of the file and below it 
 ### Known limitations
 
 - Code editor: in a file with a very long line (over 3,000 characters) whose colored text would stand off the cursor, the colors are off while you edit, and a toast says so once. It happens mostly in Safari: in lines with many full-width characters (Japanese, for example), and at a zoom other than 100 %. The view keeps its colors. To edit with colors, break the long line.
-- Code editor: text over 48 KB has no colors while you edit it, and a toast says so once. The view keeps its colors.
-- Code editor in Firefox: in such a text, far along a line wider than about 280,000 px (about 39,000 half-width characters at 100 %), the characters stand off the cursor: 146 px at character 48,000, 330 px at character 59,000. What you type and save is right. To avoid it, break the long line.
+- The code editor has a 48 KB size limit for colors. JSON (`.json` and `.jsonc`) keeps its colors while you edit up to 1 MB. A toast tells you once if the editor turns colors off because of the file size. The view keeps its colors.
+- Code editor in Firefox: in a file over 48 KB with colors off, far along a line wider than about 280,000 px (about 39,000 half-width characters at 100 %), the characters stand off the cursor: 146 px at character 48,000, 330 px at character 59,000. What you type and save is right. To avoid it, break the long line.
 - Spell check: correct words that are not in the dictionary (names and technical words, such as Firefox or gzip) are listed too; press Ignore. Words of 3 letters or fewer are not checked, so a short typo such as "teh" is not found. Japanese and grammar are not checked.
 - Line breaks: the preview shows a `Shift+Enter` line as one space (in Chrome and Edge, between Japanese characters too). An editor that removes spaces at line ends when it saves also removes the line breaks that `Enter` wrote.
 
@@ -267,12 +271,16 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
 - プレビュー上でのブロック単位の編集と、ファイルへの保存（自動保存はしない。ファイルを書き込めないブラウザではダウンロード）
 - 表のセルを見たままの形で編集。プレビューのダブルクリックで、押した所の編集を始める（タッチ画面では [Edit] を押してからブロックをタップ）
 - 文字色（赤・青・緑）と、リンク（選んだ文字に URL を貼る、リンクを外す）
+- Chrome と Edge では、手元の `.md` や `.markdown` ファイルへの相対リンクを新しいタブで開く
+- 編集パレットの隣に、表の操作、書式、Mermaid のひな形のパレット
 - 見出しの目次（右端に浮かせて出し、押すとその見出しへ飛ぶ）
 - Markdown の原文の検索（文字または正規表現）と、編集モードでの置換（1 件ずつ、またはすべて）
 - 英語のスペルチェック（つづりの怪しい語の一覧と候補。編集モードで 1 か所ずつ置き換え。文のブロックの編集中は、怪しい語の下に波線）。辞書はファイルの中にあり、文を送らない
 - 印刷と PDF: 編集パレットの Save as → .pdf で紙（A4 か A3、縦か横）を選ぶと、ブラウザの印刷の窓が開く。いつもライトの色で出す
+- ブロックの間の `***` だけの行で、印刷と PDF のページを分ける
 - ダーク / ライトテーマ
 - キーボードショートカットと矢印キーのスムーズスクロール
+- 大きな画像を画面に収めて表示。PC では Zoom（Ctrl+Scroll）/ Pan（ドラッグ）
 - PC: ダイアグラムの Zoom（Ctrl+Scroll）/ Pan（ドラッグ）/ SVG・PNG コピー
 - 再レンダリング時のスクロール位置保持
 - 単一の自己完結 HTML ファイル: 全ライブラリを同梱、CDN 不使用、読み込み後はオフラインでも動作
@@ -330,7 +338,7 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
 
    編集モードで、ブロックとブロックのすき間、最初のブロックの上、最後のブロックの下にマウスを置く（スマートフォンではタップする）と、点線と `+` が出ます。押すと、そこに新しいブロックを入れます。
 
-   ブロックを開いているとき、編集パレットの Text format の 2 段目で数式を入れられます。Insert inline math は、カーソルの位置に式を入れます。Insert math boxes は、3 つの数式の箱（Maxwell、Einstein、Schroedinger）を、それぞれの名前の下に入れます。
+   ブロックの編集中に、編集パレットの Text format を開くと数式を入れられます。Insert inline math は、カーソルの位置に式を入れます。Insert math boxes は、3 つの数式の箱（Maxwell、Einstein、Schroedinger）を、それぞれの名前の下に入れます。
 
    編集パレットのグリップ（`::`）をダブルクリック（スマートフォンやタブレットではダブルタップ）するか長押しすると、パレットはグリップだけになります。もう一度で元に戻ります。
 
@@ -361,8 +369,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Register-Grsmd.ps1
 ### 既知の制限
 
 - コードの編集: 色の付いた字がカーソルからずれる、とても長い行（3,000 字を超える行）があるファイルでは、編集の間だけ色を出しません（トーストで 1 回知らせます）。主に Safari で、全角の字（日本語など）の多い行と、拡大率が 100 % でないときに起きます。表示では色が付きます。色を付けて編集するには、長い行を改行で分けてください。
-- コードの編集: 48 KB を超えるファイルでは、編集の間だけ色を出しません（トーストで 1 回知らせます）。表示では色が付きます。
-- Firefox のコードの編集: 48 KB を超えるファイルで、幅が約 28 万 px を超える行（100 % で半角の約 39,000 字）の先のほうで、字がカーソルからずれます。字の位置 48,000 で 146 px、59,000 で 330 px です。打った字と保存する文字は正しいです。避けるには、長い行を改行で分けてください。
+- コードの編集中に色が付く大きさの上限は 48 KB です。JSON（`.json` と `.jsonc`）は 1 MB まで編集中も色が付きます。ファイルが大きくて編集中に色を出さないときは、トーストで 1 回知らせます。表示では色が付きます。
+- Firefox のコードの編集: 48 KB を超えて色が付かないファイルで、幅が約 28 万 px を超える行（100 % で半角の約 39,000 字）の先のほうで、字がカーソルからずれます。字の位置 48,000 で 146 px、59,000 で 330 px です。打った字と保存する文字は正しいです。避けるには、長い行を改行で分けてください。
 - スペルチェック: 辞書に無い正しい語（名前や専門の語。Firefox、gzip など）も一覧に出ます。Ignore で消します。3 字以下の語は調べないので、「teh」のような短い誤字は出ません。日本語と文法は調べません。
 - 改行: `Shift+Enter` の改行は、画面では空白 1 つになります（Chrome と Edge では、日本語の字の間でも）。行末の空白を消す設定のエディターで保存すると、`Enter` で入れた改行も消えます。
 

@@ -160,6 +160,7 @@
               <li><code>[{{TXT-11 Dark}}]</code> / <code>D</code> : Render / switch to dark mode</li>
               <li><code>[{{TXT-12 Reload}}]</code> / <code>R</code> : Reload the current file from disk (Chrome / Edge)</li>
               <li><code>[{{TXT-14 New Tab}}]</code> / <code>N</code> : Open GRSMD in a new tab</li>
+              <li>In Chrome and Edge, follow a relative link to a local <code>.md</code> or <code>.markdown</code> file to open it in a new tab. The first time, choose the folder that contains the open document.</li>
               <li><code>[{{TXT-16 Edit}}]</code> / <code>E</code> : Show or hide the edit palette</li>
               <li>
                 With a mouse, double-click the preview to enter edit mode and open that block. With touch or a
@@ -211,8 +212,8 @@
                 to add a new block there.
               </li>
               <li>
-                Edit mode: in an open block, the second row of the edit palette's {{TXT-208 Text format}}
-                adds math. {{TXT-236 Insert inline math}} puts a formula at the cursor. {{TXT-238 Insert math boxes}}
+                While editing a block, open {{TXT-208 Text format}} in the edit palette to add math.
+                {{TXT-236 Insert inline math}} puts a formula at the cursor. {{TXT-238 Insert math boxes}}
                 adds three math boxes (Maxwell, Einstein, Schroedinger), each under its name.
               </li>
               <li>
@@ -244,10 +245,11 @@
                 <code>Up</code> / <code>Down</code> arrow keys: Smooth scroll (Markdown &amp; Code View)
               </li>
               <li>
-                Zoom (PC): Ctrl + mouse wheel over a diagram. Double-click to
-                reset. Mac pinch also works.
+                Zoom (PC): Ctrl + mouse wheel over a diagram, or over an image that was made smaller to fit the screen.
+                Double-click to reset. Mac pinch also works.
+                Press <code>Tab</code> to reach a diagram or a shrunk image, then press <code>+</code> to zoom in, <code>-</code> to zoom out, or <code>0</code> to reset.
               </li>
-              <li>Pan (PC): Click and drag inside a diagram.</li>
+              <li>Pan (PC): Click and drag inside a diagram or an enlarged image.</li>
               <li>
                 <code>{{TXT-84 Copy SVG}}</code> / <code>{{TXT-85 Copy PNG}}</code> above a diagram (PC):
                 copy the diagram to the clipboard.
@@ -257,6 +259,7 @@
                 document only, in light colors. The top bar and the palette are
                 not printed. A block that is still open for editing is printed
                 as its Markdown source.
+                Between blocks, a line with only <code>***</code>, <code>\newpage</code>, <code>\pagebreak</code>, or <code>\clearpage</code> starts a new page in print and PDF, while <code>---</code> stays a horizontal line.
               </li>
               <li>
                 PDF: in edit mode, press <code>{{TXT-18 Save as}}</code> &gt; <code>{{TXT-242 .pdf}}</code>
