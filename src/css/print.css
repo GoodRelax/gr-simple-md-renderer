@@ -64,6 +64,10 @@
     overflow: visible;
   }
 
+  #preview .grsmd-media-height {
+    min-height: var(--grsmd-media-paper-min-height, revert) !important;
+  }
+
   #preview img,
   #preview .mermaid > svg {
     max-height: calc(100vh - 80px);

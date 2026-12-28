@@ -1,13 +1,10 @@
 import { CONFIG } from "../config.ts";
 import { placeIn, replaceCodeBlock, queryAllIn } from "../utils.ts";
 import { errorNameForLog } from "../textTransforms.ts";
+import { clearMediaHeight, movePlantUmlHeight, PLANTUML_BOX_SELECTOR, PLANTUML_SELECTOR } from "../domMediaHeights.ts";
 import type { DiagramFormat, DiagramSource, PlantUmlDrawingPort, SentDiagram } from "../consentPorts.ts";
 import type { PlantUmlEncoderPort } from "../libraryPorts.ts";
 import type { LibraryTakerPort } from "../renderingPorts.ts";
-
-const PLANTUML_SELECTOR = "code.language-plantuml, code.language-puml";
-// Why: An image that failed leaves its error inside its wrapper, and the two are one diagram.
-const DIAGRAMS_SELECTOR = `${PLANTUML_SELECTOR}, .plantuml-loading, .plantuml-pending, .plantuml-wrapper, :not(.plantuml-wrapper) > .plantuml-error`;
 
 export default class PlantUMLRenderer implements PlantUmlDrawingPort, LibraryTakerPort {
   declare preview: HTMLElement;
@@ -69,7 +66,7 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort, LibraryTak
 
   /** @purity semi-pure-mutable */
   positionOf(place: HTMLElement | null): string {
-    return placeIn(this.preview, DIAGRAMS_SELECTOR, place);
+    return placeIn(this.preview, PLANTUML_BOX_SELECTOR, place);
   }
 
   // Section: non-pure
@@ -134,12 +131,12 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort, LibraryTak
     } catch (error) {
       const where = this.positionOf(place);
       console.error(`PlantUML encoding of diagram ${where} failed:`, errorNameForLog(error));
-      replaceCodeBlock(place, this._createErrorElement(CONFIG.messages.plantuml.encodingFailed));
+      this._put(place, this._createErrorElement(CONFIG.messages.plantuml.encodingFailed));
       return { box: null, hasImage: Promise.resolve(false) };
     }
     const box = this._createWrapper(img);
-    replaceCodeBlock(place, box);
-    return { box, hasImage: this._waitForImageLoad(img, CONFIG.plantuml.imageLoadTimeout) };
+    this._put(place, box);
+    return { box, hasImage: this._waitForImageLoad(box, img, CONFIG.plantuml.imageLoadTimeout) };
   }
 
   /**
@@ -162,6 +159,7 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort, LibraryTak
    * @purity non-pure
    */
   _put(place: HTMLElement, element: HTMLElement) {
+    movePlantUmlHeight(place, element);
     if (place.matches(PLANTUML_SELECTOR)) replaceCodeBlock(place, element);
     else place.replaceWith(element);
   }
@@ -187,36 +185,25 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort, LibraryTak
   }
 
   /**
+   * Spec: INV-10, INV-120 (6).
    * @param timeout - ms
    * @purity non-pure
    */
-  async _waitForImageLoad(img: HTMLImageElement, timeout: number): Promise<boolean> {
+  async _waitForImageLoad(box: HTMLElement, img: HTMLImageElement, timeout: number): Promise<boolean> {
     /** @purity non-pure */
     return new Promise((resolve) => {
       /** @purity non-pure */
-      const timer = setTimeout(() => {
-        const errorDiv = this._createErrorElement(
-          CONFIG.messages.plantuml.timeout(timeout / 1000),
-        );
-        img.replaceWith(errorDiv);
-        resolve(false);
-      }, timeout);
-
-      /** @purity non-pure */
-      img.onload = () => {
+      const finish = (message: string | null) => {
         clearTimeout(timer);
-        resolve(true);
+        img.onload = null;
+        img.onerror = null;
+        if (message !== null) img.replaceWith(this._createErrorElement(message));
+        clearMediaHeight(box);
+        resolve(message === null);
       };
-
-      /** @purity non-pure */
-      img.onerror = () => {
-        clearTimeout(timer);
-        const errorDiv = this._createErrorElement(
-          CONFIG.messages.plantuml.serverError,
-        );
-        img.replaceWith(errorDiv);
-        resolve(false);
-      };
+      const timer = setTimeout(() => finish(CONFIG.messages.plantuml.timeout(timeout / 1000)), timeout);
+      img.onload = () => finish(null);
+      img.onerror = () => finish(CONFIG.messages.plantuml.serverError);
     });
   }
 }

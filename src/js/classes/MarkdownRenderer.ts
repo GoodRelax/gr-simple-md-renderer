@@ -1,5 +1,6 @@
 import { attributeBeforeCleaning, placeIn } from "../utils.ts";
 import { removeFetchingAttributes } from "../attributeRemoval.ts";
+import { applyMediaHeights, readMediaHeights } from "../domMediaHeights.ts";
 import { CONFIG } from "../config.ts";
 import { confineElement } from "../documentConfine.ts";
 import { APP_ID_PREFIX } from "../libraryNames.ts";
@@ -396,11 +397,12 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   }
 
   /**
-   * Spec: 5.14.4.
+   * Spec: 5.14.4, INV-120 (6).
    * Summary: The method shall start with an empty HTML cache and render every block of the model.
    * @purity non-pure
    */
-  renderBlocks(model: MarkdownBlockModel) {
+  renderBlocks(model: MarkdownBlockModel, keepMediaHeights = false) {
+    const heights = keepMediaHeights ? readMediaHeights(this.preview) : undefined;
     this._forgetBlocks();
     this._hasBomAtBodyStart = model.startsWithBom();
     const signature = linksIdOf(model.links);
@@ -413,7 +415,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     }
     this.preview.replaceChildren(...elements);
     this.images.noteDocumentShown(); // Spec: INV-43 (5).
-    this._afterInsert(this.preview);
+    this._afterInsert(this.preview, heights);
     this._pageBreakMarks.refresh(this.preview, this._idByWrapper);
   }
 
@@ -424,11 +426,13 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * @purity non-pure
    * @param renderedModel - the model now on screen
    * @param currentModel - the model to show
+   * @param carryMediaHeights - a library redraw shall carry held heights and measure loaded media (INV-120 (6))
    */
   replaceBlocks(
     renderedModel: MarkdownBlockModel,
     currentModel: MarkdownBlockModel,
     keepBlockId: number | null = null,
+    carryMediaHeights = false,
   ): HTMLElement[] {
     void renderedModel; // Why: renderedModel is unused, because the wrappers on screen are tracked by id.
     this._hasBomAtBodyStart = currentModel.startsWithBom();
@@ -436,10 +440,15 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     const replaced: HTMLElement[] = [];
     const order: HTMLElement[] = [];
     const keep = new Set<number>();
+    const heights = carryMediaHeights ? new Map<HTMLElement, ReturnType<typeof readMediaHeights>>() : null;
     for (const block of currentModel.getBlocks()) {
       const shown = this._wrapperById.get(block.id);
+      const previous = heights && shown ? readMediaHeights(shown) : undefined;
       const el = this._wrapperFor(block, shown, currentModel.links, signature, block.id === keepBlockId);
-      if (el !== shown) replaced.push(el);
+      if (el !== shown) {
+        replaced.push(el);
+        if (previous) heights?.set(el, previous);
+      }
       keep.add(block.id);
       order.push(el);
     }
@@ -449,7 +458,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this._putEmptyBlockInto(order);
     this._placeInOrder(order);
     this._blockElements = null;
-    for (const el of replaced) this._afterInsert(el);
+    for (const el of replaced) this._afterInsert(el, heights?.get(el));
     this._pageBreakMarks.refresh(this.preview, this._idByWrapper);
     return replaced;
   }
@@ -842,8 +851,9 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   }
 
   /** @purity non-pure */
-  _afterInsert(root: HTMLElement) {
+  _afterInsert(root: HTMLElement, heights?: ReturnType<typeof readMediaHeights>) {
     this.placeholders.applyImageConsentIn(root);
+    if (heights) applyMediaHeights(root, heights);
     const blocks = root.querySelectorAll<HTMLElement>(HIGHLIGHT_SELECTOR);
     if (this.colorizer) this._highlightAll(blocks);
     else if (blocks.length > 0) this._missing.add("hljs"); // Spec: INV-81.

@@ -270,6 +270,7 @@ export default class RenderDocument {
     const isSame = isSameDocument(this._renderedModel, model);
     const kept = isSame ? this.scrollManager.captureBlockPlace() : this._place.shownBlockIn(model, this._renderedModel, this._isFromElsewhere);
     const heights = isSame && kept ? this.mermaidRenderer.diagramHeights() : [];
+    const keepMediaHeights = isSame && !this._isFromElsewhere;
     this._isFromElsewhere = false;
     let hold: PlaceHold | null = null;
     let isBack = kept !== null;
@@ -288,7 +289,7 @@ export default class RenderDocument {
       hold?.follow();
     };
     try {
-      this.markdownRenderer.renderBlocks(model);
+      this.markdownRenderer.renderBlocks(model, keepMediaHeights);
       this._renderedModel = model;
       this._sending.noteShown(generation);
       this._isFullRedrawDue = false;

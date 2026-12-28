@@ -192,7 +192,7 @@ export default class RedrawWithLibraries implements LibraryHost {
   async _redrawMath(step: RedrawStep, goBack: () => void = () => {}): Promise<boolean> {
     const model = this._rendering.getRenderedModel() as MarkdownBlockModel;
     const keepRender = step === "loaded" ? this._sending.sourcesHeldForRender() : null;
-    const replaced = this.markdownRenderer.replaceBlocks(model, model, this._rendering.getHeldBlockId());
+    const replaced = this.markdownRenderer.replaceBlocks(model, model, this._rendering.getHeldBlockId(), true);
     if (replaced.length === 0) return false;
     if (step === "full") return true;
     const theme = this.state.currentThemeState;

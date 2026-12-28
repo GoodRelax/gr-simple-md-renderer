@@ -416,6 +416,7 @@ describe("the drawing side", () => {
       const t = await loadedWith("# A\n\nB\n\nC\n");
       await t.drawing.rendering.reRender("dark");
       expect(t.order).toEqual(["capture", "heights", "renderBlocks", "hold", "mermaid", "stop"]);
+      expect(t.markdownRenderer.renderBlocks).toHaveBeenLastCalledWith(expect.anything(), true);
       expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(PLACE);
       expect(t.mermaidRenderer.render).toHaveBeenCalledWith("dark", undefined, [120], expect.any(Function));
       expect(t.scrollManager.restore).not.toHaveBeenCalled();
@@ -437,6 +438,16 @@ describe("the drawing side", () => {
       expect(t.scrollManager.holdPlace).toHaveBeenCalledWith(null);
       expect(t.mermaidRenderer.render).toHaveBeenCalledWith("light", undefined, [], expect.any(Function));
       expect(t.scrollManager.restore).toHaveBeenCalledTimes(1);
+    });
+
+    it("(d) should keep media heights on Reload and start without them when opening the same text", async () => {
+      const body = "# A\n\nB\n\nC\n";
+      const t = await loadedWith(body);
+      expect(t.markdownRenderer.renderBlocks).toHaveBeenLastCalledWith(expect.anything(), false);
+      await t.drawing.viewKind.loadMarkdown(body, "light", { isReload: true });
+      expect(t.markdownRenderer.renderBlocks).toHaveBeenLastCalledWith(expect.anything(), true);
+      await t.drawing.viewKind.loadMarkdown(body, "light");
+      expect(t.markdownRenderer.renderBlocks).toHaveBeenLastCalledWith(expect.anything(), false);
     });
 
     /** Summary: The function shall say which blocks are shown, each 100 px under the one before it, from the top 40. */

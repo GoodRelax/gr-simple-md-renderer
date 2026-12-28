@@ -5,6 +5,7 @@
 **ステータス:** 統合仕様書 (Spec①②③ 統合 + アーキテクチャレビュー反映 + UI改善 + Reload/テーマ分離 + preprocessInput/トースト修正)
 **変更の履歴:** [grsmd_gen2_spec_changelog_ja.md](grsmd_gen2_spec_changelog_ja.md)
 **改訂 (2026-12-28):** Markdown の改ページの印を追加 (SC-31、INV-107、FS-27、5.29)
+**2026-12-28 改訂:** 同じ文書の描き直しで PlantUML の図と画像の高さを読み込みの間だけ保つ (INV-120 (6))。
 
 ---
 
@@ -50,6 +51,7 @@
    - 5.13.1 入れ子の上限 (createNestingLimiter)
    - 5.13.2 長い文字の式 (longTextRules)
    - 5.14 Markdown その場編集
+     - 5.14.4.1 描き直しで保つ PlantUML の図と画像の高さ
    - 5.15 編集パレット
    - 5.16 SW設計原則 準拠確認
    - 5.17 高速起動
@@ -291,6 +293,7 @@ gr-simple-md-renderer/
 │   │   ├── codeEditorText.ts    # make the lines, the line numbers and the blocks of the code editor as text (SC-27)
 │   │   ├── attributeFetches.ts  # tell whether an attribute of an element makes the browser fetch (INV-19)
 │   │   ├── attributeRemoval.ts  # take off an element the attributes that make the browser fetch (INV-19)
+│   │   ├── domMediaHeights.ts   # hold PlantUML and document image heights during a redraw (INV-120)
 │   │   ├── documentFolder.ts    # tell where a picture stands: the folder of the document, another folder, or elsewhere (INV-143)
 │   │   ├── overlaySegments.ts   # cut the text of an editor into the segments of the layer behind it (INV-70)
 │   │   ├── saveTraceText.ts     # make the words of the save log from values only (INV-109)
@@ -561,7 +564,7 @@ gr-simple-md-renderer/
 | SC-15 | マルチタブ対応（New Tabボタン）。起動役で開いたタブでは、起動役が写した元の `GRSMD.html` を開く (INV-125) |
 | SC-16 | ヘルプモーダル（英語/日本語。`English \| Japanese` のトグルで片方だけを表示。最初の言語はブラウザの言語に従い、選んだ言語はメモリだけに持つ (CON-03)。本文の先頭にダウンロードの枠 (最新の Release の `GRSMD.html`) と、開いているファイルのバージョン (1.7) を置く。題名の行 (題名・トグル・×) はスクロールしても上に固定し、ヘルプの中の文字はページの 75% (12px) とする。「編集」の章は置かない (2026-10-23 改訂)。本文は短くし、概要・基本的な使い方・ボタンとキー・プライバシーとセキュリティを短い文で書く。細かい説明は、全画面の窓「More Details」/「詳しい使い方」(`guideModal`) に置く (オーナーの裁定 HT-1・HT-3・HT-4。2026-10-31 改訂)。最後の章「Licenses」/「ライセンス」に、同梱する OSS の一覧と全文の場所を書き、「Licenses」/「ライセンス」の章だけを折りたたむ (付録 A.2。2026-10-24 改訂。HT-1） |
 | SC-17 | MCBSMDプロンプトテンプレート（[?]長押し）                                                       |
-| SC-18 | 再レンダリング時のスクロール位置保持                                                            |
+| SC-18 | 再レンダリング時のスクロール位置保持。同じ文書の描き直しでは、図と画像を待つ間も下の文の位置を保つ (INV-120) |
 | SC-19 | AI出力前処理（マークダウンフェンス除去）                                                        |
 | SC-20 | タッチデバイスレスポンシブレイアウト                                                            |
 | SC-21 | 初期状態のアフォーダンステキスト                                                        |
@@ -894,7 +897,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-116 | イベント駆動 | ブラウザが印刷を始めるとき (`beforeprint`)、システムは、`document.title` を、開いたファイルの名前から最後の拡張子を除いた文字にすること (ブラウザが PDF の名前の初めの値に使う。`notes.md` の PDF は `notes.pdf`。オーナーの裁定 JGQA 分野 `pdf-out`、2026-12-17)。(1) 文書がファイルの名前を持たないとき、システムは、題を変えないこと。(2) ブラウザが印刷を終えたとき (`afterprint`)、システムは、題を印刷の前の題に戻すこと。もし `afterprint` が来ない場合、システムは、ページの次の押下・次のキー・次の印刷の始まりで戻すこと。(2-a) 印刷の間に INV-50 が題を変えたとき、システムは、INV-50 の題を残すこと。(3) **入口:** Markdown の編集モードで利用者がパレットの [Save as] を押したとき、システムは、[.md] と [.pdf] のボタンを出すこと (オーナーの裁定 JGQA 分野 `pdf-out` の問 PF3、2026-12-24)。(3-a) 利用者が [.md] を押したとき、システムは、Save as の保存を始めること (SC-24)。(3-b) 利用者が [.pdf] を押したとき、システムは、紙のボタンを 4 つ出すこと: A4 縦・A4 横・A3 縦・A3 横。(4) 利用者が紙のボタンを押したとき、システムは、編集中の字を文書に入れてから (INV-33)、選んだ大きさの紙で、ブラウザの印刷の窓を開くこと。(4-a) (4) のとき、システムは、描画が終わり、全部の図と画像が届くまで、窓を開くのを待つこと。(4-b) もし描画が終わらないか、図か画像が届かない場合、システムは、(4) の押下から `CONFIG.plantuml.imageLoadTimeout` (5 秒) の後に、届いた物だけで窓を開くこと。(4-c) ブラウザが印刷を終えたとき、システムは、紙の大きさの指定を外すこと (Ctrl+P の紙は、利用者が印刷の窓で選ぶ。PB-8)。もし `afterprint` が来ない場合、システムは、(2) と同じ時に外すこと。(4-d) (4-a) で待つ間、システムは、パレットの [Save as] に `aria-busy="true"` を付け、プレビューとパレットのポインターを `progress` にすること。(4-e) (4-a) で待つ間に利用者が編集欄を開いたとき、システムは、編集欄を閉じず、字を文書に入れないこと。窓を開く時に開いているブロック編集欄の字は、窓を開く時のまま紙に出す (FS-14)。(4-f) (4-a) で待つ間に利用者が別の紙を選んだとき、システムは、最後に選んだ紙で、窓を 1 回だけ開くこと。(4-g) もし (4-a) で待つ間に別の文書が開いた場合、または (4) で編集中の字を文書に入れられない場合、システムは、窓を開かないこと。(4-h) もし窓を開く準備が例外で終わった場合、システムは、窓を開かずに、トースト `CONFIG.failureMessages.makePdf` を出すこと (オーナーの裁定 JGQA 問 FW2 = a、2026-12-24。文は TXT-256。FW3)。(5) コード編集モードで利用者がパレットの [Save as] を押したとき、システムは、ボタンを出さずに、Save as の保存を始めること。(6) システムは、PDF を作るライブラリを持たないこと。 |
 | INV-118 | イベント駆動 | IME の変換中でない時に、利用者が編集欄またはセルで Shift+Enter か 主 + Enter を押したとき、システムは、次のとおりに応じること (オーナーの裁定 JGQA 問 EB1-5、2026-12-24)。**(1) 通常の文の Shift+Enter:** 利用者が INV-71 (1) の段落の文字の行で Shift+Enter を押したとき、システムは、選択した文字と、カーソルの前と後ろの行末の空白を除いてから、改行だけを入れること (ソフトな改行。描画では、改行の前と後の文字が 1 行につながる)。(1-a) カーソルの前の文字が `\` 1 つ (奇数個の並び) で終わるとき、システムは、`\` を 1 つ足すこと (行末の `\` 1 つは改行の印になる。`\\` は同じ `\` を描く)。(1-b) カーソルの前に文字が無いとき、システムは、Enter と同じに応じること (INV-71 (3-a)(3-b)。空の行は、いつも段落の区切りになる)。**(2) 引用:** 引用の中で (1) を行うとき、システムは、INV-71 (4) と同じ引用の印を補うこと。**(3) リスト:** リストの項目の中で (1) を行うとき、システムは、項目の印と同じ幅の空白を補うこと (インデントを保つ)。**(4) 例外:** INV-71 が普通の改行とする所 ((1-a)〜(1-f)、(7-b)、(8)) で利用者が Shift+Enter を押したとき、システムは、普通の改行とすること。(4-a) 項目がチェックの箱 (`- [ ]`) だけのときも、システムは、普通の改行とすること (箱の後ろに文字が無いと、箱が文字に変わる)。**(5) 表のセル:** 利用者がセルで Enter、Shift+Enter、主 + Enter を押したとき、システムは、INV-64 の (5)〜(8) に従うこと。**(6) 表の原文:** 利用者が、表のブロックの原文の編集欄で、最後の行でない所で 主 + Enter を押したとき、システムは、カーソルを、同じ列の 1 つ下の行のセルの文字の末尾へ移すこと。(6-a) 見出しの行の下では、システムは、区切りの行 (`| --- |`) を飛ばすこと。(6-b) 下の行の列が足りないとき、システムは、下の行の最後のセルへ移すこと。(6-c) 利用者が最後の行で 主 + Enter を押したとき、システムは、編集欄を確定して閉じること (INV-64 (6) と同じ)。(6-d) システムは、(6) で原文を変えないこと。**(7) 押し続け:** 利用者が 主 + Enter を押し続けたとき、システムは、繰り返しの 1 回ごとに 1 行ずつ移ること。**(8) ほか:** 表のほかの編集欄で利用者が 主 + Enter を押したとき、システムは、キーをブラウザに任せること (割り当てない)。(9) システムは、(1) の改行を、ブラウザの Undo 1 回で戻る形で入れること (INV-71 (7))。作りは 5.26。 |
 | INV-119 | 状態駆動 | 利用者が動きを減らす設定 (CSS の `prefers-reduced-motion: reduce`) を選んでいる間、システムは、↑ / ↓ のキーの 1 回ごと (押し続けの繰り返しも 1 回と数える) に、ビューを `CONFIG.scroll.reducedMotionStepPx` だけ、加速と惰性を使わずに一度に動かすこと (レビューの台帳の RVF-33)。**(1) 設定の変化:** システムは、キーの 1 回ごとと、なめらかなスクロールの 1 フレームごとに設定を読むこと。(1-a) ページを開いている間に設定が変わったとき、システムは、次のキーから新しい設定に従うこと。(1-b) ビューがなめらかに動いている途中で利用者が設定を入れたとき、システムは、ビューの動きを次のフレームで止めること。**(2) キーのヒント:** 設定がある間、システムは、キーのヒント (`#keyHint`) を、薄れさせずに一度に消すこと。**(3) 範囲:** システムは、設定で変える物を、↑ / ↓ のスクロールとキーのヒントの 2 つだけにすること。(3-a) システムは、目次と検索の移動では、設定によらずビューを一度に動かすこと (INV-77、INV-80)。(3-b) 利用者が設定を選んでいない間、システムは、動きを変えないこと。**(4) ホバー:** システムは、INV-18b の無効化を、利用者がキーを離すまで続けること。 |
-| INV-120 | 状態駆動 | 同じ文書と、変わった文書の全体の描画 (INV-09) の間、システムは、基準のブロックの上端を、画面に出るどのフレームでも、描画の前の画面上の位置から ±`redrawTolerancePx` (2.2) 以内に保つこと (レビューの台帳の RVF-1)。**(1) 基準:** システムは、描画の前に、見えている範囲で始まる最初のブロックを基準とすること。(1-a) 見えている範囲で始まるブロックが無いとき、システムは、見えている範囲の上端に掛かるブロックを基準とすること。(1-b) 基準のブロックがリスト・引用・開いた `<details>` のとき、システムは、ブロックの中で読んでいる要素 (INV-132 (3-e)〜(3-g) と同じ探し方) を基準とすること。(1-c) (1-b) のブロックを描き直した後に、システムは、ブロックの中の同じ番号の要素を基準とすること。**(2) 同じ文書:** システムは、描画の前と後でブロックの数が同じで、文の違うブロックが 1 つ以下の文書を、同じ文書とみなすこと (テーマの切り替え、中身の変わらない Reload。1 つは、描画の直前に確定したブロックである)。(2-a) 利用者が別の文書を開いたとき (ドロップ、ペースト)、システムは、スクロールの位置を前の数値へ戻すこと (INV-09)。(2-b) **変わった文書:** 変わった文書を描き直すとき (変わった文書の Reload、上部入力欄からの描画)、システムは、前と後の文書のブロックを原文で対応付けること。(2-c) (2-b) の後に、システムは、見えていたブロックのうち、後の文書にもある最初のブロックを基準とすること (オーナーの裁定 JGQA 問 KD18 = a、2026-12-23)。(2-d) 文書の頭を表示していて (スクロールの位置が 0)、変わった文書を描き直すとき、システムは、文書の頭を表示したままにすること (頭に足した文が見える)。(2-e) 見えていたブロックが、変わった文書に 1 つも残らないとき、システムは、スクロールの位置を前の数値へ戻すこと (INV-09)。(2-f) (2-a) か (2-e) で位置を戻したとき、システムは、戻した位置にあるブロックを基準とすること。(2-g) (2-a) か (2-e) のとき、システムは、図の枠の高さが決まった時に、位置を戻すこと。(2-h) (2-a) か (2-e) で、文書に図が無いとき、または図の枠の高さが決まった時の文書が短くて前の数値に届かないとき、システムは、描画の終わりに、位置を戻すこと。**(3) 利用者の操作:** 利用者がビューを動かした後 (INV-78)、システムは、利用者が最後に動かした所の、見えている範囲の上端に掛かるブロックを基準とすること。(3-a) プレビューの中の編集欄にフォーカスが入った後も、システムは、フォーカスが入った時のビューを基準とすること。(3-b) プレビューの中の編集欄にフォーカスが入った後に、ビューがスクロールしたとき、システムは、スクロールのたびに基準を取り直すこと (編集欄は、カーソルに合わせて自分でビューを動かす)。(3-c) ほかの文書の描画でも、システムは、利用者がビューを動かした後と、編集欄にフォーカスが入った後の 2 つで、(3)〜(3-b) と同じに基準を決めること。**(4) 図の高さ:** Mermaid の図を描き終えるまでの間、システムは、図の枠を、描画の前の高さより低くしないこと (図 1 つずつに当てる。図の数が同じとき。待ちの枠になっても、枠の下の文が動かない。INV-132 (2))。(4-a) システムは、見えている図を、位置を戻した後に選ぶこと。見えている範囲の図は、最初のフレームから描けている (INV-132 (1))。**(5) 文書の終わり:** 描き直しの途中の文書が短く、基準の位置までスクロールできない間、システムは、文書の終わりに足りない分の余白を足すこと。(5-a) 描画が終わるとき、システムは、足した余白を消すこと。**(6) 範囲:** システムは、PlantUML の図と画像を、高さを保つ対象に含めないこと。見えている PlantUML の図や画像を描き直す間、図や画像の下の文が動くことがある。(6-a) 見えている PlantUML の図や画像を描き直す間、システムは、基準のブロックを動かさないこと。 |
+| INV-120 | 状態駆動 | 同じ文書と、変わった文書の全体の描画 (INV-09) の間、システムは、基準のブロックの上端を、画面に出るどのフレームでも、描画の前の画面上の位置から ±`redrawTolerancePx` (2.2) 以内に保つこと (レビューの台帳の RVF-1)。**(1) 基準:** システムは、描画の前に、見えている範囲で始まる最初のブロックを基準とすること。(1-a) 見えている範囲で始まるブロックが無いとき、システムは、見えている範囲の上端に掛かるブロックを基準とすること。(1-b) 基準のブロックがリスト・引用・開いた `<details>` のとき、システムは、ブロックの中で読んでいる要素 (INV-132 (3-e)〜(3-g) と同じ探し方) を基準とすること。(1-c) (1-b) のブロックを描き直した後に、システムは、ブロックの中の同じ番号の要素を基準とすること。**(2) 同じ文書:** システムは、描画の前と後でブロックの数が同じで、文の違うブロックが 1 つ以下の文書を、同じ文書とみなすこと (テーマの切り替え、中身の変わらない Reload。1 つは、描画の直前に確定したブロックである)。(2-a) 利用者が別の文書を開いたとき (ドロップ、ペースト)、システムは、スクロールの位置を前の数値へ戻すこと (INV-09)。(2-b) **変わった文書:** 変わった文書を描き直すとき (変わった文書の Reload、上部入力欄からの描画)、システムは、前と後の文書のブロックを原文で対応付けること。(2-c) (2-b) の後に、システムは、見えていたブロックのうち、後の文書にもある最初のブロックを基準とすること (オーナーの裁定 JGQA 問 KD18 = a、2026-12-23)。(2-d) 文書の頭を表示していて (スクロールの位置が 0)、変わった文書を描き直すとき、システムは、文書の頭を表示したままにすること (頭に足した文が見える)。(2-e) 見えていたブロックが、変わった文書に 1 つも残らないとき、システムは、スクロールの位置を前の数値へ戻すこと (INV-09)。(2-f) (2-a) か (2-e) で位置を戻したとき、システムは、戻した位置にあるブロックを基準とすること。(2-g) (2-a) か (2-e) のとき、システムは、図の枠の高さが決まった時に、位置を戻すこと。(2-h) (2-a) か (2-e) で、文書に図が無いとき、または図の枠の高さが決まった時の文書が短くて前の数値に届かないとき、システムは、描画の終わりに、位置を戻すこと。**(3) 利用者の操作:** 利用者がビューを動かした後 (INV-78)、システムは、利用者が最後に動かした所の、見えている範囲の上端に掛かるブロックを基準とすること。(3-a) プレビューの中の編集欄にフォーカスが入った後も、システムは、フォーカスが入った時のビューを基準とすること。(3-b) プレビューの中の編集欄にフォーカスが入った後に、ビューがスクロールしたとき、システムは、スクロールのたびに基準を取り直すこと (編集欄は、カーソルに合わせて自分でビューを動かす)。(3-c) ほかの文書の描画でも、システムは、利用者がビューを動かした後と、編集欄にフォーカスが入った後の 2 つで、(3)〜(3-b) と同じに基準を決めること。**(4) 図の高さ:** Mermaid の図を描き終えるまでの間、システムは、図の枠を、描画の前の高さより低くしないこと (図 1 つずつに当てる。図の数が同じとき。待ちの枠になっても、枠の下の文が動かない。INV-132 (2))。(4-a) システムは、見えている図を、位置を戻した後に選ぶこと。見えている範囲の図は、最初のフレームから描けている (INV-132 (1))。**(5) 文書の終わり:** 描き直しの途中の文書が短く、基準の位置までスクロールできない間、システムは、文書の終わりに足りない分の余白を足すこと。(5-a) 描画が終わるとき、システムは、足した余白を消すこと。**(6) PlantUML の図と画像の高さ:** 同じ文書 (2) を全体描画で描き直すとき、システムは、PlantUML の図の枠と、読み込みを許された外部画像および手元の画像の高さを、描き直す前に種類ごとに出現順で覚えること。(6-a) 描き直しの前後で同じ種類の数が同じとき、システムは、新しい枠に同じ順番の前の高さを `min-height` として当てること。最初の描画と、別に開いた文書の描画では、前の高さを当てないこと。(6-b) 前の高さを保ったまま次の描き直しを始めるとき、システムは、保っていた値を使うこと。(6-c) 読み込みが成功または最終的に失敗したとき、システムは、保った高さを外すこと。PlantUML のエラーや時間切れの文を出す枠にも、高さを残さないこと。(6-d) 文と同じ行にあり高さを保つと行の配置に影響する画像と、同意を待つ代替表示には、高さを当てないこと。(6-e) 印刷と PDF への出力では、待つ間に保った高さを使わないこと。(6-f) システムは、(1)〜(3) に従って読んでいるブロックの位置を保ち、既存の同意と読み込みの手順 (INV-02、INV-19、INV-110) に従うこと。 |
 | INV-121 | イベント駆動 | もし確定・挿入・削除・置換・Undo・Redo の後の部分描画 (INV-42) が失敗した場合、システムは、今のモデルの全部のブロックをその場で 1 回描き直すこと (レビューの台帳の RVF-72)。**(1) 描き直し:** 失敗の後に描き直すとき、システムは、HTML のキャッシュと、画面のブロックの記録を使わないこと。(1-a) 失敗の後に描き直すとき、システムは、編集欄が開いているブロックの外枠を残すこと (INV-47)。(1-b) 失敗の後に描き直すとき、システムは、PlantUML の図を [Render] の枠にすること。(1-c) 失敗の後に描き直すとき、システムは、PlantUML の図の確認を出さないこと (INV-02、INV-23)。(1-d) 失敗の後に描き直すとき、システムは、PlantUML の図を送らないこと (INV-02、INV-23)。(1-e) 失敗の後に描き直すとき、システムは、基準のブロックの位置を INV-46 に従って戻すこと。**(2) 知らせ:** もし描き直しも失敗した場合、システムは、変更の描画の前に画面に在ったブロックを画面に戻すこと。(2-a) もし描き直しも失敗した場合、システムは、「Displaying the change failed. Save the file.」(`CONFIG.messages.edit.drawFailed`) をトーストで 1 回出すこと。(2-b) ブロックを画面に戻すとき、システムは、戻したブロックの番号の記録も戻すこと。(2-c) 利用者が戻したブロックを押したとき、システムは、押したブロックの編集欄を開くこと (変更の前と後で番号の変わったブロックは、今のモデルに無いので開かない。INV-29)。(2-d) 描き直しも失敗した後に次の変更を描画するとき、システムは、全部のブロックを描き直すこと (図が原文の文字のまま残らない)。**(3) 文書の置き換え:** もし失敗した時に文書が置き換わっていた場合、システムは、描き直しも知らせも行わないこと (新しい文書の全体描画がキューにある)。(4) もし部分描画が失敗した場合、システムは、モデル・`#editor`・未保存の印を変えないこと (描画の前に変更を持つ (INV-47) ため)。**(5) 全体の描画:** もし全体の描画 (INV-09) がブロックを描けなかった場合、システムは、全体をもう 1 回描くこと (レビューの台帳の RVF-101)。(5-a) もし 2 回目も失敗した場合、システムは、(2-a) のトーストを 1 回出すこと。(5-b) もし 2 回目も失敗した場合、システムは、次の変更で全体を描くこと。(5-c) もしブロックを描いた後の図の描画だけが失敗した場合、システムは、全体を描き直さないこと (PlantUML の確認を 2 回出さない。INV-02)。 |
 | INV-122 | 望ましくない動作 | もし原文の引用とリストの入れ子が `CONFIG.nesting.maxLevels` 段を超える場合、または 1 つの段落・見出し・セルの中の強調・取り消し線・リンク・画像の入れ子が同じ段数を超える場合、システムは、上限より深い記号を文字のまま表示すること (レビューの台帳の RVF-53。前は、marked が 1 段ごとに自分を呼んでスタックを使い切り、文書の全体がエラーになった)。**(1) 数え方:** システムは、引用 1 つとリスト 1 つを、それぞれ 1 段と数えること (`> - ` は 2 段)。(1-a) システムは、引用とリストの段を、一番外のブロックから数えること。(1-b) システムは、強調・取り消し線・リンク・画像の段を、段の文字を持つ段落・見出し・セルの中で別に数えること。**(2) 原文:** システムは、原文を 1 字も変えないこと。(2-a) システムは、編集欄・保存・検索に、利用者が書いた記号をすべて持たせること。**(3) 範囲:** システムは、上限を、Markdown を字句解析するすべての道 (全体の描画、編集の後の部分の描画、ブロックの分割、ブロック編集欄とセルの編集、検索、目次、スペルの語の切り出し) に同じに効かせること。**(4) 普通の文書:** システムは、上限を超えない文書の字句と HTML を、上限が無いときと同じにすること。**(5) 数式:** もし KaTeX が数式を描けずに例外を投げた場合 (例: `{` の入れ子が数千段で、KaTeX がスタックを使い切る)、システムは、描けない数式だけを、誤った数式と同じ見た目 (赤い TeX の原文) で表示すること。(5-a) もし KaTeX が数式を描けずに例外を投げた場合、システムは、同じブロックの残りの文字と、ほかのブロックを、ふだんどおりに描くこと。作りは 5.13.1。(6) もし入れ子が上限を超える場合、システムは、上限までの記号を入れ子として表示すること。 |
 | INV-123 | 望ましくない動作 | もし 1 つの一番外のブロックの中で、入れ子の引用とリストを読み直した字数の合計が、`CONFIG.nesting.maxRereadChars` と、同じブロックで一番長い読み直しの `CONFIG.nesting.maxRereadTimes` 倍との和を超えた場合、または同じブロックで一番長い読み直し (`MIN_REREAD_CHARS` (2.2) より短ければ `MIN_REREAD_CHARS`) の `CONFIG.nesting.maxShortRereadTimes` 倍を超えた場合、システムは、同じブロックの残りの入れ子の引用とリストの記号を、文字のまま表示すること。**(1) 理由:** marked は、記号の少ない行が内側の引用を続けると、内側を読み直す。深さが行ごとに浅くなる引用では、読む回数が 1 段ごとに 2 倍になる。**(2) 数え方:** システムは、短い読み直しも `MIN_REREAD_CHARS` と数えること。(2-a) システムは、数えを、一番外のブロックごとに 0 から始めること (ブロックを単独で読んでも、文書の中と同じ字句になる)。**(3) 範囲:** 11 段までの浅くなる引用は、短ければ上限以下である。8 段のメールの引用は、1 段に 200 行あっても (約 8,600,000 字)、上限以下である。2 つめの上限はブロックの長さに比例するので、短い引用をいくつ並べても、読む時間は文書の長さに比例する。**(4) 原文:** システムは、INV-122 (2) と同じく、原文を変えないこと。作りは 5.13.1。 |
@@ -1118,7 +1121,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-116 | SC-32, SC-14 | FW2 |
 | INV-118 | SC-34 | EB1-5 |
 | INV-119 | SC-06 | RVF-33 |
-| INV-120 | SC-18 | RVF-1、KD18 |
+| INV-120 | SC-18, SC-14 | RVF-1、KD18 |
 | INV-121 | SC-35 | RVF-72、RVF-101 |
 | INV-122 | SC-36 | RVF-53 |
 | INV-123 | SC-36 | — |
@@ -1173,7 +1176,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | FS-27 | SC-31 |
 | FS-28 | SC-32 |
 | FS-30 | SC-34 |
-| FS-31 | SC-18, SC-35 |
+| FS-31 | SC-18, SC-35, SC-14 |
 | FS-32 | SC-36 |
 | FS-33 | SC-37 |
 | FS-34 | SC-40 |
@@ -1293,6 +1296,7 @@ graph TB
             PARSER["MarkedParser<br/>(Reads Markdown with marked, 5.16.7)"]:::adapter
             MERM["MermaidRenderer<br/>(Mermaid diagrams, waiting boxes)"]:::adapter
             PUML["PlantUMLRenderer<br/>(PlantUML diagrams and the boxes in their place)"]:::adapter
+            MEDIAHEIGHTS["domMediaHeights.ts<br/>(PlantUML and image heights during a redraw, INV-120)"]:::adapter
             PUMLTEXT["PlantUmlTextEncoder<br/>(The only caller of plantuml-encoder, 5.16.7)"]:::adapter
             SRC["SourceFileRenderer<br/>(Code View)"]:::adapter
             COLORIZER["HljsColorizer<br/>(The only caller of highlight.js, 5.16.7)"]:::adapter
@@ -1452,6 +1456,9 @@ graph TB
     MDRAWER -->|"sanitizes through DiagramSanitizerPort"| DIAGSAN
     DIAGSAN -->|"calls (own instance)"| PURIFY
     MD -->|"puts placeholders of images with"| IMAGEPLACES
+    MD -->|"reads and applies heights with"| MEDIAHEIGHTS
+    PUML -->|"moves and clears a held height with"| MEDIAHEIGHTS
+    IMAGEPLACES -->|"identifies document image placeholders to"| MEDIAHEIGHTS
     MD -->|"colors code through CodeColorizerPort, once run"| COLORIZER
     COLORIZER -->|"calls"| HLJS
     MD -->|"draws math with, once run"| KATEX
@@ -1671,8 +1678,8 @@ classDiagram
         -parser : MarkdownParserPort
         -colorizer : CodeColorizerPort
         -sanitizer : DocumentSanitizerPort
-        +renderBlocks(model) void
-        +replaceBlocks(renderedModel, currentModel, keepBlockId) HTMLElement[]
+        +renderBlocks(model, keepMediaHeights) void
+        +replaceBlocks(renderedModel, currentModel, keepBlockId, carryMediaHeights) HTMLElement[]
         +redrawBlocks(model, keepBlockId) HTMLElement[]
         +keepShownBlocks() ChildNode[]
         +putBackBlocks(nodes) void
@@ -1819,6 +1826,15 @@ classDiagram
         +isRendered(element)$ boolean
     }
 
+    class domMediaHeights {
+        <<module>>
+        +readMediaHeights(root, heldOnly)$
+        +applyMediaHeights(root, heights)$
+        +movePlantUmlHeight(place, next)$
+        +clearMediaHeight(box)$
+        +noteImagePlaceholder(placeholder)$
+    }
+
     class PlantUMLRenderer {
         -preview : HTMLElement
         -encoder : PlantUmlEncoderPort
@@ -1958,8 +1974,8 @@ classDiagram
     class MarkdownDrawingPort {
         <<port>>
         +lex(src) DocumentTokens
-        +renderBlocks(model) void
-        +replaceBlocks(renderedModel, currentModel, keepBlockId) DrawnBlock[]
+        +renderBlocks(model, keepMediaHeights) void
+        +replaceBlocks(renderedModel, currentModel, keepBlockId, carryMediaHeights) DrawnBlock[]
         +redrawBlocks(model, keepBlockId) DrawnBlock[]
         +keepShownBlocks() DrawnBlock[]
         +putBackBlocks(blocks) void
@@ -2608,6 +2624,9 @@ classDiagram
     SwitchViewKind ..> CodeViewMeta : passes on who is told of it
     SourceFileRenderer ..> CodeViewMeta : creates
     MarkdownRenderer --> DomImagePlaceholder : puts placeholders with
+    MarkdownRenderer --> domMediaHeights : reads and applies heights
+    PlantUMLRenderer --> domMediaHeights : moves and clears a held height
+    DomImagePlaceholder --> domMediaHeights : identifies document image placeholders
     MarkdownRenderer --> AskToLoadImages : tells that the document is shown
     MarkdownBlockModel ..> MarkdownTextOps : uses
     MarkdownBlockModel *-- MarkdownBlock : contains
@@ -2727,6 +2746,7 @@ classDiagram
     style MermaidDrawer fill:#90EE90,stroke:#333,color:#000
     style NearView fill:#90EE90,stroke:#333,color:#000
     style PlantUMLRenderer fill:#90EE90,stroke:#333,color:#000
+    style domMediaHeights fill:#90EE90,stroke:#333,color:#000
     style SourceFileRenderer fill:#90EE90,stroke:#333,color:#000
     style ScrollMemento fill:#90EE90,stroke:#333,color:#000
     style SmoothScrollEngine fill:#90EE90,stroke:#333,color:#000
@@ -3820,6 +3840,7 @@ classDiagram
 | `codeEditorText.ts` | Framework | コードの編集欄の行と行番号の文字を作る | `BLOCK_CLASS`・`lineOfOffset`・`textBeforeInLine`・`blockInnerHtml`・`blocksHtml`・`gutterText`・`lineNumberCharIndex` | SC-27, INV-86 |
 | `attributeFetches.ts` | Adapter | 画像の属性が通信を起こすかを判じる | `FETCHING_ATTRS`・`CSS_ATTRS`・`HREFS`・`isLocalUrl`・`srcsetUrls`・`approximateSrcsetUrls`・`isLocalSrcset`・`canAttributeFetch` | INV-19, INV-110 |
 | `attributeRemoval.ts` | Adapter | 通信を起こす属性を要素から外し、画像の属性を同意まで退避する | `PENDING_SRC`・`PENDING_SRCSET`・`removeFetchingAttributes` | INV-19 |
+| `domMediaHeights.ts` | Adapter | 描き直しで PlantUML の図と文書の画像の高さを読み、読み込みが終わるまで保つ | `PLANTUML_SELECTOR`・`PLANTUML_BOX_SELECTOR`・`clearMediaHeight`・`movePlantUmlHeight`・`noteImagePlaceholder`・`readMediaHeights`・`applyMediaHeights` | INV-120 |
 | `overlaySegments.ts` | Framework | 編集欄の裏の層の字の区切りを作る | `segments`・`withSpellMarks` | INV-70, INV-101, INV-114 |
 | `saveTraceText.ts` | Adapter | 保存のログの字を作る | `browserOf`・`fileTypeOf`・`errorNameOf`・`cleanMessage`・`silentTrace`・`SaveTraceLike` | INV-109 |
 | `scrollMotion.ts` | Adapter | スクロールの速度と距離を計算する | `frameStepMs`・`nextVelocity`・`isMotionContinued`・`ScrollConfig` | SC-06 |
@@ -5166,8 +5187,14 @@ sequenceDiagram
     Note over RenderDocument,DOM : _renderFull, in the render queue
     RenderDocument->>ScrollMemento : save(), watchUserMoves(), captureBlockPlace() (INV-120)
     RenderDocument->>MermaidRenderer : diagramHeights()
-    RenderDocument->>MarkdownRenderer : renderBlocks(model)
+    RenderDocument->>MarkdownRenderer : renderBlocks(model, keepMediaHeights)
+    opt Same document being redrawn
+        MarkdownRenderer->>domMediaHeights : readMediaHeights(preview)
+    end
     MarkdownRenderer->>DOM : div.md-block per block, innerHTML = sanitize(html) (private DOMPurify, removeFetchingAttributes)
+    opt Heights were read
+        MarkdownRenderer->>domMediaHeights : applyMediaHeights after image consent is applied
+    end
     MarkdownRenderer->>DOM : CodeColorizerPort.colorBlock() for code blocks (when highlight.js has run)
     RenderDocument->>ScrollMemento : holdPlace(place): from here on the view is put back in each frame where a block changes its height
     RenderDocument->>DrawDiagrams : requestMissingLibraries("full") (once more after the diagrams)
@@ -6180,7 +6207,7 @@ Feature: ファイルサイズ検証
 
 ### FS-14: 印刷サポート
 
-追跡 (要求 / 不変条件 / 手で行う試験): SC-14・SC-31 / INV-53・INV-74・INV-80 (8)・INV-107 / PRT-V13・Z08・AB04・AD09・AH01・AO01〜AO03・AO05・AO06
+追跡 (要求 / 不変条件 / 手で行う試験): SC-14・SC-31 / INV-53・INV-74・INV-80 (8)・INV-107・INV-120 (6-e) / PRT-V13・Z08・AB04・AD09・AH01・AO01〜AO03・AO05・AO06
 
 ```gherkin
 Feature: 印刷サポート
@@ -6194,6 +6221,7 @@ Feature: 印刷サポート
     And プレビューが自動高さで完全に出る
     And 画面がダークでも、本文・リンク・引用・表・コード・コードビュー・図はライトの色で印刷に出る (INV-139)
     And GRSMD は、画面にまだ出ていなかった Mermaid の図も描き、図は印刷に出る (INV-132 (6))
+    And PlantUML の図や画像の読み込みを待つ間に画面で保つ高さは、印刷と PDF に出ない (INV-120 (6-e))
     And ブロックを編集している途中でも、打った字が、最後まで段落として印刷に出る
     And 空の文書の初めの編集欄と、コメントやリンクの定義の編集欄でも、打った字が印刷に出る
     And 編集パレットとポップオーバー、すき間の点線、ブロックの範囲の帯と枠、目次と検索ボックス (#sidePanels)、検索の枠と色付け、キーのヒント、トースト、ブロック編集欄とセルの枠と印、マウスの下のブロックの枠、字を打つ所のカーソル、表のつまみ、編集モードだけの帯、図のコピーのボタンは印刷に出ない
@@ -7483,7 +7511,8 @@ Feature: 改行のキー
 
 ### FS-31: 描き直しの間の位置と、描画の失敗
 
-追跡 (要求 / 不変条件 / 手で行う試験): SC-18・SC-35 / INV-09・INV-78・INV-120・INV-121 / PRT-P01
+追跡 (要求 / 不変条件 / 手で行う試験): SC-18・SC-35・SC-14 / INV-09・INV-78・INV-120・INV-121 / PRT-P01
+追跡 (高さを保つ自動の試験): AT-DG-09f・09g・10k・10l、AT-EIG-18・19、AT-ORC-32
 
 ```gherkin
 Feature: 描き直しの間の位置と、描画の失敗
@@ -7505,6 +7534,15 @@ Feature: 描き直しの間の位置と、描画の失敗
     Given Mermaid の図が 20 個ある文書で [Dark] を押した
     When 図を描き終える前に、ホイールで 100 px 動かす
     Then 動かした後に読んでいた所が、図を描き終えた後も同じ位置にある
+
+  Scenario: PlantUML の図と画像の読み込みを待つ間、枠の高さを保つ
+    Given 同じ文書に、描けている PlantUML の図、同意済みの外部画像、手元の画像がある
+    When [Light]、[Dark]、または [Reload] で描き直し、読み込みを待つ
+    Then 描き直しの前後で種類ごとの数が同じなら、枠は前の高さを出現順で保つ
+    And 基準のブロックは INV-120 に従って位置を保つ
+    When 読み込みが終わる、または失敗する
+    Then 保っていた高さを外す
+    And 図が時間切れになったときは、保っていた高さを外してエラーを出す
 
   Scenario: 挿入の描画が 1 回失敗する
     Given 編集モードで「First one.」の文書を表示している
@@ -10063,6 +10101,12 @@ AI 用プロンプトは、利用者が AI のチャットに貼る文 (`CONFIG.
 文書が作り直された場合 (`DocumentSession.documentId` が変わった場合) は、キューの中の、それより前の部分描画とアンカーを捨て、新しい文書の全体描画だけを行う (INV-47)。文書が無くなった場合 (Clear、コードビュー) も、キューの中の部分描画とアンカーを捨てる (全体描画は行わない)。ブロック ID は文書をまたいで再利用しないので、描画の待ちの間に画面に残った古い文書の要素の ID は、新しいモデルに存在せず、クリックしても開かない (INV-29)。
 
 #### 5.14.4 全体描画 (`renderAll`) の変更
+
+##### 5.14.4.1 描き直しで保つ PlantUML の図と画像の高さ
+
+`RenderDocument` は同じ文書の全体描画で `MarkdownRenderer.renderBlocks` に高さを保つよう渡す (INV-120 (6))。`domMediaHeights.ts` は古い枠を外す前に、PlantUML の図と文書の画像をそれぞれ出現順に読む。描き直しの途中ですでに保っている高さがあればそれを読み、読み込んでいない枠や失敗した枠の高さは使わない。画像の代替表示と PlantUML のエラーは順番を数える枠に含める。
+
+ブロックを置いて画像の同意を適用した後、対応する種類の数が合うときに、待つ枠へ高さを当てる。PlantUML は原文の枠から待ちの枠と送信した図の枠へ値を渡す。ライブラリが届いてブロックを差し替えるときも、そのブロックで保っている高さと、読み込みを終えた図と画像の高さを、全体描画と同じように読む。画像と文が同じ行にあるかは、`<br>` で区切って確かめる。画像の高さは余白 (`padding`) と境界線を含み、画面で高さを保つ間は `box-sizing: border-box` を当てる。読み込みの結果が決まったときに高さを外し、画像の再試行の間は保つ。差し替わった画像が小さくなったときも、読み込みを終えれば新しい高さで出す。`print.css` は、画面で高さを保っている間も、印刷と PDF では文書自身の指定を使う。
 
 全体描画 (初回、ドロップ、Reload、`l` / `d`、`#editor` からの描画) でも、ブロックごとに `.md-block` を作って描画する。同じ文書の描き直しでは、描画の前に `captureBlockPlace` と `diagramHeights` を読み、変わった文書の描き直しでは、`KeepReadingPlace.shownBlockIn` で、後の文書にもある見えていたブロックを探し (INV-120 (2))、`renderBlocks` の直後から `holdPlace` で位置を保つ (INV-120)。Mermaid の図は、枠の高さが決まった時に位置を合わせ直してから、見えている物だけを描いて先へ進む (INV-132)。生 HTML のまとめ (INV-41) によって、HTML の表示 (例: `<details>`) は従来の `marked.parse` と同じになる。PlantUML は従来どおり `mode: "consent"` で描画する。全体描画では HTML のキャッシュと Undo の記録を空にする。全体描画も、キューに入れた時点の描画の世代を持ち、実行の時点で世代が進んでいれば何もしない (続けて入った全体描画は最後の 1 回だけが描き、PlantUML の確認も 1 回だけ出る)。空の文書 (ブロックが 0 個) では、ID を持たない空のブロック (`.md-block.md-block-empty`) を 1 つ置く (INV-49)。編集モードで空のブロックを開いた編集欄の確定は、本文が空白だけでなければ `insertBlock(text, { afterBlockId: null })` で入れ、空白だけなら何もしない。
 

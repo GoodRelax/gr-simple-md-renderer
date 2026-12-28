@@ -39,8 +39,8 @@ export interface MarkdownDrawingPort {
   lexInline(src: string, links?: BlockLinks): DocumentToken[];
   lexFull(src: string): DocumentTokens;
   walkTokens(tokens: DocumentToken[], fn: (token: DocumentToken) => void): void;
-  renderBlocks(model: MarkdownBlockModel): void;
-  replaceBlocks(renderedModel: MarkdownBlockModel, currentModel: MarkdownBlockModel, keepBlockId?: number | null): DrawnBlock[];
+  renderBlocks(model: MarkdownBlockModel, keepMediaHeights?: boolean): void;
+  replaceBlocks(renderedModel: MarkdownBlockModel, currentModel: MarkdownBlockModel, keepBlockId?: number | null, carryMediaHeights?: boolean): DrawnBlock[];
   redrawBlocks(model: MarkdownBlockModel, keepBlockId?: number | null): DrawnBlock[];
   keepShownBlocks(): DrawnBlock[];
   putBackBlocks(blocks: DrawnBlock[]): void;

@@ -2393,6 +2393,21 @@ body.dark.edit-mode #preview > .md-block-empty.md-block-editing {
   white-space: pre-wrap;
 }
 
+@media screen {
+  /* The saved PlantUML height includes the padding of the box (INV-120 (6)). */
+  pre.grsmd-media-height,
+  .plantuml-loading.grsmd-media-height {
+    box-sizing: border-box;
+  }
+}
+
+@media screen {
+  /* The saved image height includes padding and borders (INV-120 (6)). */
+  #preview img.grsmd-media-height {
+    box-sizing: border-box !important;
+  }
+}
+
 /* a browser that lays out the paper before the diagrams are drawn prints the
    source of a diagram, not "Loading diagram..." (INV-132 (6)) */
 @media print {

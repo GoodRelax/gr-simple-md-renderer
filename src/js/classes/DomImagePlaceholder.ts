@@ -4,6 +4,7 @@ import { shownFolderOf } from "../documentFolder.ts";
 import { srcsetWithAddresses } from "../srcset.ts";
 import { isLocalUrl, srcsetUrls, approximateSrcsetUrls } from "../attributeFetches.ts";
 import { PENDING_SRC, PENDING_SRCSET } from "../attributeRemoval.ts";
+import { noteImagePlaceholder } from "../domMediaHeights.ts";
 import type { ImagePlaceholderPort, ImageReloadMarkPort } from "../consentPorts.ts";
 import type AskToLoadImages from "./AskToLoadImages.ts";
 
@@ -271,6 +272,8 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
       this._restoreImage(img);
       placeholder.replaceWith(img);
     };
-    return this._createPlaceholderFor({ addresses: this._pendingUrls(img), show, alt: img.getAttribute("alt")?.trim() ?? "", namedUrls });
+    const placeholder = this._createPlaceholderFor({ addresses: this._pendingUrls(img), show, alt: img.getAttribute("alt")?.trim() ?? "", namedUrls });
+    noteImagePlaceholder(placeholder);
+    return placeholder;
   }
 }
