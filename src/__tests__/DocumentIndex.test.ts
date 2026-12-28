@@ -195,6 +195,74 @@ describe("DocumentIndex (INV-77)", () => {
     expect(entriesOf).not.toHaveBeenCalled();
   });
 
+  it.each([0, 25.5])("AT-IDX-15 (INV-77 (2)) should keep a visible entry through insertion and removal with %d px of browser anchoring", async (anchored) => {
+    render("# A\n\n## B\n\n## C\n\n## D\n\n## E\n\n## F\n");
+    index.show();
+    const panel = els.panel;
+    const original = entries();
+    const count = panel.childElementCount;
+    const height = 25.5;
+    let scroll = 2 * height;
+
+    // Why: jsdom has no layout. The simulated browser can compensate for a change in row count before the application measures the result.
+    const automatic = () => (panel.childElementCount - count) * anchored;
+    Object.defineProperty(panel, "scrollTop", {
+      configurable: true,
+      get: () => scroll + automatic(),
+      set: (value: number) => { scroll = value - automatic(); },
+    });
+    Object.defineProperty(panel, "clientHeight", { configurable: true, value: 80 });
+    panel.getBoundingClientRect = () => ({ top: 100, bottom: 180 }) as DOMRect;
+    const pager = panel.firstElementChild as HTMLElement;
+    pager.getBoundingClientRect = () => ({ top: 100, bottom: 120 }) as DOMRect;
+    for (const entry of original) {
+      entry.getBoundingClientRect = () => {
+        const top = 120 + entries().indexOf(entry) * height - panel.scrollTop;
+        return { top, bottom: top + height } as DOMRect;
+      };
+    }
+
+    const shown = original[2];
+    const inserted = blockWith(2, "Before A");
+    preview.prepend(inserted);
+    await frame();
+    expect(entries()[3]).toBe(shown);
+    expect(panel.scrollTop).toBe(3 * height);
+    expect(shown.getBoundingClientRect().top).toBe(120);
+
+    inserted.remove();
+    await frame();
+    expect(entries()[2]).toBe(shown);
+    expect(panel.scrollTop).toBe(2 * height);
+    expect(shown.getBoundingClientRect().top).toBe(120);
+  });
+
+  it("AT-IDX-16 (INV-77 (2)) should anchor the next visible entry when the first visible entry is removed", async () => {
+    render("# A\n\n## B\n\n## C\n\n## D\n\n## E\n\n## F\n");
+    index.show();
+    const panel = els.panel;
+    panel.scrollTop = 40;
+    Object.defineProperty(panel, "clientHeight", { configurable: true, value: 80 });
+    panel.getBoundingClientRect = () => ({ top: 100, bottom: 180 }) as DOMRect;
+    const pager = panel.firstElementChild as HTMLElement;
+    pager.getBoundingClientRect = () => ({ top: 100, bottom: 120 }) as DOMRect;
+    const original = entries();
+    for (const entry of original) {
+      entry.getBoundingClientRect = () => {
+        const top = 120 + entries().indexOf(entry) * 20 - panel.scrollTop;
+        return { top, bottom: top + 20 } as DOMRect;
+      };
+    }
+
+    const next = original[3];
+    const before = next.getBoundingClientRect().top;
+    preview.children[2].remove();
+    await frame();
+    expect(entries()[2]).toBe(next);
+    expect(panel.scrollTop).toBe(20);
+    expect(next.getBoundingClientRect().top).toBe(before);
+  });
+
   it("AT-IDX-07 (INV-77 (3)) should ask ScrollMemento to put a pressed entry's heading 8 px below the top of what is shown", () => {
     render("# A\n\n## B\n");
     index.show();

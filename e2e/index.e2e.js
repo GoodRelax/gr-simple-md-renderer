@@ -1,7 +1,7 @@
 import { CONFIG } from "../src/js/config.ts";
 import { test, expect, dropFile, renderMarkdown, settled, drawAllDiagrams, discardShownText } from "./fixtures.js";
 
-// Spec: INV-77, INV-78.
+// Spec: INV-77, INV-78, INV-144.
 // Why: The full render used to put the view back where it was when the render began, which lost a jump made while the diagrams were still drawn.
 
 test.beforeEach(async ({ page }) => {
@@ -55,11 +55,33 @@ test("INV-77 (1)(3)(4)(6) should show the headings over the preview, scroll by i
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "Sub 3.1", exact: true }).click();
   await expectAtTop(page, "Sub 3.1");
+  await expect(panel.locator('.index-entry[aria-current="true"]')).toHaveText("Sub 3.1");
 
-  await button.click();
-  await expect(panel).toBeHidden();
-  await page.keyboard.press("i");
-  await expect(panel).toBeVisible();
+  // Spec: INV-144 (1)(3)(5)(6).
+  const current = panel.locator("#indexCurrentBtn");
+  for (const advance of [() => button.click(), () => page.keyboard.press("i")]) {
+    await advance();
+    await expect(panel).toBeVisible();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(button).toHaveAttribute("data-stage", "current");
+    await expect(panel.locator(".index-entry")).toHaveCount(0);
+    await expect(current).toBeVisible();
+    await expect(current).toHaveText("Sub 3.1");
+    await expect(panel.locator("#indexPrevBtn")).toBeVisible();
+    await expect(panel.locator("#indexNextBtn")).toBeVisible();
+
+    await advance();
+    await expect(panel).toBeHidden();
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+
+    await page.keyboard.press("i");
+    await expect(panel).toBeVisible();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(button).toHaveAttribute("data-stage", "full");
+    await expect(current).toBeHidden();
+    await expect(panel.locator(".index-entry")).toHaveCount(121);
+    await expect(panel.locator('.index-entry[aria-current="true"]')).toHaveText("Sub 3.1");
+  }
 });
 
 test("INV-78 should keep a jump made while the diagrams are drawn", async ({ page }) => {
@@ -190,7 +212,8 @@ test("INV-77 (2) should build the entries of its block only at a commit, and kee
   await panel.evaluate((el) => {
     el.scrollTop = 300;
     const top = el.getBoundingClientRect().top;
-    const entry = [...el.querySelectorAll(".index-entry")].find((e) => e.getBoundingClientRect().top >= top);
+    const belowPager = el.querySelector("#indexPager").getBoundingClientRect().bottom;
+    const entry = [...el.querySelectorAll(".index-entry")].find((e) => e.getBoundingClientRect().top >= belowPager);
     window.__e2eShown = { entry, offset: entry.getBoundingClientRect().top - top };
   });
   await page.locator("#editBtn").click();

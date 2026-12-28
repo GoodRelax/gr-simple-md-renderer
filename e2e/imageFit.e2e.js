@@ -149,9 +149,29 @@ test("AT-IFT-33 should fit a bordered image and zoom from its content width",
       async () => (await size(target)).width,
     ).toBe(300);
     await expect(target).toHaveAttribute("tabindex", "0");
+    // Why: Firefox can snap the two borders to fractional CSS pixels. With exact 10 px borders the first width is 280 + (1400 - 280) / 40 = 308 px.
+    const borders = await target.evaluate(
+      /** Spec: INV-117. @purity semi-pure-mutable */
+      (element) => {
+        const style = getComputedStyle(element);
+        return parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+      },
+    );
+    const base = 300 - borders;
+    expect(Math.abs(base - 280)).toBeLessThanOrEqual(1);
+    const firstWidth = base + (Math.max(5 * base, 310) - base) / 40;
+
     // Why: Repeating the wheel event would advance to a different zoom step.
     expect(await wheelSteps(target, IN)).toEqual([true]);
-    await expect(page.locator("#preview .grsmd-image-zoom-frame")).toHaveCSS("--grsmd-image-zoom-width", "280.75px");
+    const frame = page.locator("#preview .grsmd-image-zoom-frame");
+    await expect.poll(
+      /** Spec: INV-117. @purity semi-pure-mutable */
+      () => frame.evaluate((element) => {
+        const width = getComputedStyle(element).getPropertyValue("--grsmd-image-zoom-width").trim();
+        return width.endsWith("px") ? Number(width.slice(0, -2)) : NaN;
+      }),
+    ).toBeCloseTo(firstWidth, 2);
+    await expectSize(target, firstWidth + borders, firstWidth + borders);
   },
 );
 
@@ -506,7 +526,8 @@ test("INV-117 should keep the code view layout and the reading line after resizi
   await settled(page);
   await expect.poll(readingPlace).toBeCloseTo(before, 0);
   await expect.poll(async () => (await size(line)).height).toBe(lineHeight);
-  await expect.poll(async () => (await size(code)).width - await preview.evaluate((element) => element.clientWidth)).toBe(0);
+  // Why: clientWidth is an integer CSS pixel measurement, while the code body's bounding rectangle retains subpixels.
+  await expect.poll(async () => Math.round((await size(code)).width) - await preview.evaluate((element) => element.clientWidth)).toBe(0);
 });
 
 test.describe("touch only", () => {

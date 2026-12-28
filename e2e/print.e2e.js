@@ -26,11 +26,23 @@ const DOC = [
   TALL_DIAGRAM,
 ].join("\n\n");
 
-/** Summary: The function shall show the document as the browser lays it out for a paper. */
+/**
+ * Spec: FS-14, INV-107.
+ * Summary: The function shall emulate paper layout and return the step that restores the original viewport and media.
+ * @purity non-pure
+ */
 async function putOnPaper(page, paper) {
+  const viewport = page.viewportSize();
   await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
   await page.emulateMedia({ media: "print" });
   await page.setViewportSize(paper);
+  // Why: Forcing screen media also forces the next Chromium PDF to use screen CSS. Clearing the override lets the browser choose its print rules.
+  /** Spec: FS-14, INV-107. @purity non-pure */
+  return async () => {
+    await page.emulateMedia({ media: null });
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    if (viewport) await page.setViewportSize(viewport);
+  };
 }
 
 /** Summary: The function shall return, per table, whether its cells are inside the paper and whether a word of it goes over two lines. */
@@ -58,6 +70,24 @@ const pageMarks = (page) => page.locator("#preview").getByRole("separator", { na
 /** Summary: The function shall count page objects in a PDF written by Chromium. */
 const pdfSheets = (pdf) => [...pdf.toString("latin1").matchAll(/\/Type\s*\/Page\b/g)].length;
 
+/**
+ * Spec: INV-107 (3)(7), FS-14.
+ * Summary: The function shall check the hidden label and forced page break in the print layout of each browser.
+ * @purity non-pure
+ */
+async function expectPageBreakOnPaper(page) {
+  const finish = await putOnPaper(page, PAPER.portrait);
+  const wrapper = page.locator("#preview > .md-block-page-break");
+  await expect(pageMarks(page)).toBeHidden();
+  await expect(wrapper.locator(".grsmd-page-break-mark")).toHaveCSS("display", "none");
+  await expect.poll(() => wrapper.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return style.breakAfter === "page" || style.pageBreakAfter === "always";
+  })).toBe(true);
+  await finish();
+  await expect(pageMarks(page)).toBeVisible();
+}
+
 /** Summary: The function shall choose A4 portrait from the palette's PDF menu. */
 async function chooseA4Pdf(page) {
   await page.locator("#paletteSaveAs").click();
@@ -69,10 +99,7 @@ test("AT-PBK-10 (INV-107, FS-14) should put the two paragraphs on separate sheet
   await page.goto("/");
   await renderMarkdown(page, PAGE_MARK_DOC);
   await expect(pageMarks(page)).toBeVisible();
-  await putOnPaper(page, PAPER.portrait);
-  await expect(pageMarks(page)).toBeHidden();
-  await page.emulateMedia({ media: "screen" });
-  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await expectPageBreakOnPaper(page);
 
   if (browserName === "chromium") {
     expect(pdfSheets(await page.pdf(A4_PDF))).toBe(2);
@@ -163,12 +190,11 @@ test("AT-PBK-14 (INV-107, FS-14) should print the typed words from an open mark 
   const typed = "*** typed here \u0419";
   await editor.fill(typed);
 
-  await putOnPaper(page, PAPER.portrait);
+  const finish = await putOnPaper(page, PAPER.portrait);
   const paperText = page.locator("#preview .grsmd-paper-text");
   await expect(paperText).toBeVisible();
   await expect(paperText).toHaveText(typed);
-  await page.emulateMedia({ media: "screen" });
-  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await finish();
 
   if (browserName === "chromium") {
     const pdf = await page.pdf(A4_PDF);
@@ -232,7 +258,9 @@ test("AT-PBK-17 (INV-107) should show the label in both themes and leave it out 
   const mark = pageMarks(page);
   const labelStyle = () => mark.evaluate((el) => {
     const label = getComputedStyle(el, "::after");
-    return { content: label.content, color: label.color, fontSize: label.fontSize };
+    // Why: Firefox serializes the attribute reference. Resolve that exact reference against the mark to check the displayed words in both themes.
+    const content = label.content === "attr(data-label)" ? JSON.stringify(el.getAttribute("data-label")) : label.content;
+    return { content, color: label.color, fontSize: label.fontSize };
   });
   await expect(mark).toBeVisible();
   await expect.poll(labelStyle).toEqual({ content: '"Page break"', color: "rgb(89, 99, 110)", fontSize: "12px" });
@@ -293,20 +321,24 @@ test("AT-PBK-19 (INV-107, INV-19) should leave the blocked picture and diagram o
   page.on("dialog", (dialog) => dialog.dismiss());
   await page.goto("/");
   await renderMarkdown(page, "First paragraph.\n\n***\n\n![Blocked](https://example.com/blocked.png)\n\n```plantuml\n@startuml\nA -> B\n@enduml\n```\n");
-  await expect(page.locator("#preview .external-image-placeholder")).toBeVisible();
-  await expect(page.locator("#preview .plantuml-pending")).toBeAttached();
+  const picture = page.locator("#preview .external-image-placeholder");
+  const diagram = page.locator("#preview .plantuml-error");
+  await expect(picture).toBeVisible();
+  // Why: Dismissing the full render's consent dialog shows the canceled message. The pending box belongs to a partial render waiting for its Render button.
+  await expect(diagram).toBeVisible();
+  await expect(diagram).toHaveText("PlantUML diagram (not sent)");
   await expect(pageMarks(page)).toBeVisible();
+  await expectPageBreakOnPaper(page);
   if (browserName === "chromium") {
     expect(pdfSheets(await page.pdf(A4_PDF))).toBe(2);
-  } else {
-    await putOnPaper(page, PAPER.portrait);
-    await page.emulateMedia({ media: "screen" });
-    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
   }
+  expect(externalRequests).toEqual([]);
 
   await page.locator("#editBtn").click();
   await chooseA4Pdf(page);
   await expect.poll(() => page.evaluate(() => window.__e2ePrintCalled)).toBe(true);
+  await expect(picture).toBeVisible();
+  await expect(diagram).toHaveText("PlantUML diagram (not sent)");
   expect(externalRequests).toEqual([]);
 });
 

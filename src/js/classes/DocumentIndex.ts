@@ -4,6 +4,7 @@
 // Why: A typing pause in a large file changes only a few entries, and their lines, so a refresh keeps the unchanged entries (N2).
 
 import { placeSidePanels } from "../sidePanels.ts";
+import { keepIndexPlace } from "../indexScroll.ts";
 import { endOfRun, startOfRun } from "../ranges.ts";
 import { nextFrame, cancelFrame } from "../utils.ts";
 import { HEADING_GAP_PX } from "../headingPager.ts";
@@ -305,7 +306,7 @@ export default class DocumentIndex {
     this._buildFrame = nextFrame(() => {
       try {
         this._records.push(...this._observer.takeRecords());
-        if (this._records.length) this._applyChanges();
+        if (this._records.length) keepIndexPlace(this.panel, this._paging.bar.element, () => this._applyChanges());
         this._syncPager();
       } finally {
         this._buildFrame = 0;

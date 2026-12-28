@@ -358,6 +358,7 @@ gr-simple-md-renderer/
 │   │   ├── editorTextStyle.ts    # what a block editor takes from its block (INV-83)
 │   │   ├── sidePanels.ts         # the right-edge column (#sidePanels) (INV-77)
 │   │   ├── subPalettePlacement.ts # positioning sub-palettes (INV-145)
+│   │   ├── indexScroll.ts        # preserve visible Index entries across list changes (INV-77)
 │   │   ├── textSearch.ts         # search and replace in a text (pure, INV-80)
 │   │   ├── domTextRanges.ts      # the ranges of a text in what is drawn, and the scroll to them (INV-80, INV-113)
 │   │   ├── domScrollDeparture.ts # reports a scroll away from a remembered position (INV-144)
@@ -1400,6 +1401,7 @@ graph TB
             INDEX["DocumentIndex<br/>(Index stages and list, INV-77, INV-144)"]:::framework
             HEADINGPAGING["HeadingPaging<br/>(Heading positions and jumps, INV-144)"]:::framework
             INDEXPAGERBAR["IndexPagerBar<br/>(Paging controls, INV-144)"]:::framework
+            INDEXSCROLL["indexScroll.ts<br/>(Visible Index entries, INV-77)"]:::framework
             HEADINGPAGER["headingPager.ts<br/>(Paging destinations, INV-144)"]:::entity
             FIND["DocumentFind<br/>(Search and replace, INV-80)"]:::framework
             MATCHMARK["MatchHighlight<br/>(Shows a match on the screen, INV-80)"]:::framework
@@ -1545,6 +1547,7 @@ graph TB
     MATCHMARK -->|"marks the code lines of"| SRC
     INDEX -->|"owns"| HEADINGPAGING
     INDEX -->|"owns"| INDEXPAGERBAR
+    INDEX -->|"keeps the list in place with"| INDEXSCROLL
     HEADINGPAGING -->|"chooses a destination with"| HEADINGPAGER
     HEADINGPAGING -->|"reads the code lines of"| SRC
     HEADINGPAGING -->|"watches the jump with"| SCROLLDEPARTURE
@@ -2984,6 +2987,9 @@ classDiagram
         +reveal(panel, entry) : void
     }
 
+    class IndexScroll["indexScroll.ts"]
+    IndexScroll : +keepIndexPlace(panel, pager, change) void
+
     class DocumentFind {
         -matches : RegExpExecArray[]
         -current : number
@@ -3537,6 +3543,7 @@ classDiagram
     KeyboardShortcuts ..> ModalController : checks for an open modal
     DocumentIndex --> HeadingPaging : owns
     DocumentIndex --> IndexPagerBar : owns
+    DocumentIndex ..> IndexScroll : preserves visible entries
     HeadingPaging ..> DomScrollDeparture : watches the jump
     KeyboardShortcuts ..> CodeCommandPalette : toggles
     SwitchDocument ..> MarkdownBody : hands over the new body
@@ -3754,6 +3761,7 @@ classDiagram
     style HeadingPaging fill:#87CEEB,stroke:#333,color:#000
     style DomScrollDeparture fill:#90EE90,stroke:#333,color:#000
     style IndexPagerBar fill:#87CEEB,stroke:#333,color:#000
+    style IndexScroll fill:#87CEEB,stroke:#333,color:#000
     style DocumentFind fill:#87CEEB,stroke:#333,color:#000
     style MatchHighlight fill:#87CEEB,stroke:#333,color:#000
     style SpellPanel fill:#87CEEB,stroke:#333,color:#000
@@ -3868,6 +3876,7 @@ classDiagram
 | `stateTable.ts` | 状態遷移表 (11-c / 11-d / 11-e / 11-f / 11-g / 11-h) をデータとして作る補助 (すべて `@purity pure`。凍結した値だけを作る)。`cell(to, actions, guard)` (表の 1 つの交点 `{to, actions, guard?}`) / `row(states, cells)` (1 つの出来事の行。状態ごとの交点。`null` は変化なし) / `choice(...cells)` (ガード付きの選択肢を上から順に試す 1 つの交点。11-b。最後はガードなし (else) でよい) / `selectCell(entry, isGuardTrue)` (交点から、ガードが真の最初の選択肢を選ぶ。無ければ `null`) |
 | `sidePanels.ts` | `placeSidePanels(column, scrollMemento)` (右端の列 `#sidePanels` の `top` / `right` / `max-height`。見えている範囲の上端と右端は `ScrollMemento.shownTopEdge()` / `shownRightEdge()` から読む)。INV-77 (6)、INV-80 (8) |
 | `subPalettePlacement.ts` | `paletteViewport()` は見えている範囲を読む。`placeSubPalette(panel, palette, view, gap)` はサブパレットを置く側と座標を決め、見えている範囲に収める。INV-145 (12)〜(14) |
+| `indexScroll.ts` (Framework 層) | `keepIndexPlace(panel, pager, change)` は、Full の帯の下に見えている項目を二分探索で見つけ、一覧の変更後に残った項目の位置のずれだけを補正する。ブラウザのスクロールのアンカリングが働かない場合も位置を保ち、働いた分は二重に補正しない。見えていた項目がすべてなくなったときは変更前のスクロール位置を戻す (INV-77 (2-a)(2-e)、INV-144 (5)) |
 | `DocumentIndex` (Framework 層) | コンストラクタ `({button, panel, column, preview}, scrollMemento, {emptyText, emptyCodeText}, readCodeLineElements)` (main.ts が組み立てる)。`isShown()` / `setAvailable(isAvailable)` / `cycle()` (Full → Current → 無し → Full) / `show()` / `hide()`。Full の一覧は `MutationObserver` の記録から、変わったブロックの分だけ `utils.nextFrame` で作り直す (INV-77)。`setCodeOutline({entries, place, picked} \| null)` / `refresh()` はコードの項目を更新する (INV-91)。`page(direction, press)` は段によらずめくる。`connectPaging(isApple, stopScroll, afterEdit)` でキーの側から停止と確定の処理を受け取る。`resetForOpen()` は新しい文書の描画の前に位置を 0 にする (INV-144)。`jumpTo(element)` は文書内リンクを見えている範囲の上端から 8 px 下へ動かす (INV-126) |
 | `HeadingPaging` (Framework 層) | 最初に必要な時に見出しの並びを読み、ブロックの変化かコードの目次の更新まで持つ。`read()` は `headingPager.ts` に測った位置を渡し、今の見出しとめくる先を求める。`jumpTo(index)` は `ScrollMemento.scrollTargetTo` で動かし、コード編集欄では `picked(line)` でカーソルを置く。飛んだ先を覚えている間、`watchScrollDeparture` でビューのスクロールを見張り、位置が変われば飛んだ先を忘れる (INV-144) |
 | `IndexPagerBar` (Framework 層) | 帯を目次の先頭に置く。`update(label, canGoBack, canGoNext, entry)` で Current の行、帯のボタンと Full の印を更新する。`reveal(panel, entry)` は必要な分だけ目次の中をスクロールする (INV-144 (5)(6)) |
@@ -4225,6 +4234,7 @@ classDiagram
 | `blockDeleteFocus.ts` | Framework | ブロック削除のキーを、フォーカスとキーの事象の対象から扱えるか判じる | `allowsBlockDeleteFocus` | INV-14, INV-146 |
 | `sidePanels.ts` | Framework | 右端の列の位置を決める | `placeSidePanels` | INV-77, INV-80, FS-15 |
 | `subPalettePlacement.ts` | Framework | 見えている範囲にサブパレットを置く | `paletteViewport`・`placeSubPalette` | INV-145, 5.30 |
+| `indexScroll.ts` | Framework | 目次の一覧の変更前後で見えている項目の位置を保つ | `keepIndexPlace` | INV-77, INV-144 |
 | `wheelForwarding.ts` | Framework | 帯と線の上のホイールをプレビューに渡す | `forwardWheel` | INV-73, INV-74 |
 | `workerScript.ts` | Framework | Worker のスクリプトをビルドする時の入口になる | 無い | INV-129 |
 | `lazy/dev.ts` | Framework | 開発用のサーバーで、遅れて届くライブラリを始めから渡す | 無い | INV-81 |
