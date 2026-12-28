@@ -10,6 +10,8 @@
 **改訂 (2026-12-28):** Markdown の画像を画面内に収め、画像と図にフォーカスしてズームできるようにする (SC-33、INV-117、FS-29)。
 **2026-12-28 改訂:** Markdown の保存後にフルパスへのリンクを知らせる (INV-147、FS-42)。ダブルクリックで開いた文書のプレビューのコピーに関する制限を記載する (1.9)。
 
+**2026-12-28 追記:** 大きな JSON の編集と印刷の色付け (SC-44、INV-148、FS-45、5.31)。
+
 ---
 
 ## 目次
@@ -71,6 +73,7 @@
    - 5.27 画面の近くの図から描く
    - 5.28 Mermaid で描き、掃除して入れる
    - 5.29 Markdown の改ページ
+   - 5.31 大きな JSON を編集するときの色付け
 
 付録 A: バンドル依存ライブラリ
    - A.1 直接の依存
@@ -160,6 +163,8 @@
 | 改ページの印 | 次に表示するブロックを新しい紙の頭から出すための Markdown の最上位ブロック。`*` で書いた水平線か、前後の空白を除くと `\newpage`・`\pagebreak`・`\clearpage` のいずれかだけの段落。Markdown ビューでは Page break のラベルが付いた点線で示す (INV-107) |
 | 上限で縮んだ画像 | 本文幅か画面の高さの上限により、文書が指定した大きさ (指定が無ければ固有の大きさ) より縮み、画像固有の幅より狭く描かれた文書の画像 (INV-117) |
 | コマンドパレット | コードビューの上部バーの [Commands] (`commandsBtn`) または `p` で出す小さな箱 (`#codeCommandPalette`)。今は JSON の折りたたみの 2 つの命令だけ (INV-92 (5)、NE-13) |
+| 画面付近の JSON の層 | 大きな JSON の編集中に、画面の近くの行と長い行の断片を置く層。textarea は本文の全文を持つ (INV-148、5.31) |
+| JSON の印刷用の層 | 印刷開始時の JSON の編集欄の全文から一時的に作る色付きの層 (INV-148、5.31) |
 
 **略語 (2026-12-22 追記):** 用語集の語でない、外の規格と技術の略語を、次の表で開く。
 
@@ -340,6 +345,9 @@ gr-simple-md-renderer/
 │   │   ├── libraryStates.ts     # name the states of an on-demand library, and tell which ones are the last (11-g)
 │   │   ├── wordForms.ts         # write a word in the form of the dictionary, and count the edits between two words (INV-113)
 │   │   ├── longLineTokens.ts     # the tokens and chunks of a long line (pure, INV-86 (e))
+│   │   ├── jsonTokens.ts         # JSON tokens and the state at line and piece boundaries (Entity, INV-148)
+│   │   ├── jsonRowDom.ts         # fills and patches JSON color layer rows (Framework, INV-148, INV-19)
+│   │   ├── nearScreenRange.ts    # finds lines and pieces from recorded positions (Entity, INV-148)
 │   │   ├── editorTextStyle.ts    # what a block editor takes from its block (INV-83)
 │   │   ├── sidePanels.ts         # the right-edge column (#sidePanels) (INV-77)
 │   │   ├── textSearch.ts         # search and replace in a text (pure, INV-80)
@@ -509,6 +517,8 @@ gr-simple-md-renderer/
 │   │       ├── EventTimer.ts
 │   │       ├── CodeFileDialog.ts
 │   │       ├── CodeEditor.ts
+│   │       ├── JsonWindowLayer.ts # the editor's near-screen JSON layer (Framework, INV-148)
+│   │       ├── JsonPrintLayer.ts  # the edited JSON on paper (Framework, INV-148)
 │   │       ├── CodeCommandPalette.ts
 │   │       ├── FileRefusal.ts
 │   │       ├── QuestionReplaced.ts
@@ -611,6 +621,8 @@ gr-simple-md-renderer/
 | SC-40 | 見出しへのリンク: 文書の中の `[x](#chapter-2)` を押すと、GitHub と同じ決まりの名前の見出し、または HTML で書いた `id`・`name` の場所へ、目次と同じに飛ぶ (INV-126。2026-12-20。オーナーの裁定 JGQA 問 KD7 = a) |
 | SC-41 | とても長い文字の表示: 1 つの段落・見出し・項目・セルが、数百万字の続いた文字 (例: 文書に埋め込んだ大きな画像) を持つ文書も、エラーにせずに表示し、編集できる (INV-136) |
 | SC-42 | 目次をめくる: 上部バーの [Index] と `i` で、目次を Full → Current → 無し の順に切り替える。目次の [▲] [▼]、Ctrl+↑↓ (Mac は Option+↑↓)、PageUp / PageDown で、前か次の見出しへめくる。.md をスライドのように使う (INV-144) |
+
+| SC-44 | 大きな JSON の編集: `.json`・`.jsonc` の画面の近くに色を付け、編集中の全文を色付きで印刷する (INV-148、FS-45、5.31) |
 
 #### スコープ外
 
@@ -801,6 +813,8 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 - 否定形の「〜しないこと」は、対象の全体と、してはいけない事が決まっている要求 (例: INV-01 の外部への送信、INV-04 の保存先) にだけ使う。ほかの要求は、代わりにする事を書く。
 - 要求の親の ID は 2.1 の表に置く。閾値・率・期限の値は、`CONFIG` の項目 (5.2) か 2.2 の表の名前で指し、値を要求の文に写さない。
 
+大きな `.json`・`.jsonc` の編集と、その編集中の印刷には INV-148 を適用する。INV-85 (7)、INV-86、INV-127 (4)、INV-130 と共通する場合の適用順は 5.31.1 による。
+
 **番号付きの細目の決まり (2026-10-25、調整役の裁定 Q2。2026-12-22 に BOSS が読み方を改めた):** 1 つの INV は、頭の文と、番号付きの細目 ((1)、(2)、…) を持つ。頭の文と細目は、それぞれ 1 つの要求で、応答を 1 つだけ持つ。要求を引く時は、頭の文を「INV-73」、細目を「INV-73 (1)」と書く。1 つの細目の続きの応答は、(1-a)、(1-b) と書く。細目の番号は、振り直さず、足す時は最後の番号の後に足す。英字の細目 ((a)、(b)、…) を、1 つの INV が 2 組以上持つ時は、組の名を付けて引く。INV-21 の組の名は、操作の名 (Reload、Clear、コードビューの Reload) で、「INV-21 Reload (b)」「INV-21 コードビューの Reload (b)」と引く。INV-74 の組の名は「性能」と「既知の制限」で、「INV-74 (性能) (b)」と引く。細目の親は、2.1 の表の INV の親と同じである。細目の間に置く理由・実測・経緯・試験の置き場の文は、要求でなく、説明である。
 
 | ID      | 種別         | 要件                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -950,6 +964,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-107 | 状態駆動 | Markdown ビューで、最上位のブロック (INV-41) が、`*` で書いた水平線 (例 `***`・`* * *`・`****`) または前後の空白を除いた原文が `\newpage`・`\pagebreak`・`\clearpage` のいずれかと一致する段落である間、システムは、そのブロックを改ページの印として扱うこと。(1) システムは、`---` と `___` の水平線、リスト・引用・表・コードブロックの中の同じ書き方、およびほかの文字を含む段落を通常どおり表示し、印刷すること。(2) 画面でシステムは、印を本文の幅の 1 px の点線と、ページの地を持つ 12 px のラベル `Page break` (TXT-261) で示すこと。ライトの線は `#d1d9e0`、字は `#59636e`、ダークの線は `#3d444d`、字は `#9198a1` とすること。システムは、ラベルを選択・コピー・検索の結果に含めないこと。(3) 印刷と PDF では、システムは点線とラベルを隠すこと。表示ブロックの間に印があるとき、システムは最後の印で 1 回だけ紙を替え、次の表示ブロックを新しい紙の頭から出すこと。先頭と末尾にある印、および印だけの文書では、システムは空の紙を足さないこと。INV-41 の何も描かないブロックは、表示ブロックとして数えないこと。(4) システムは、全体描画と部分描画 (確定・挿入・削除・Undo・Redo・置換を含む) のたびに、描き終わった並びから改ページを 1 回決め直すこと。システムは、描き手が作った外枠を要素の参照で識別し、文書内の HTML が持つ class や属性を改ページの根拠にしないこと。システムは、1 MB の文書でも、外枠の数に比例する処理で改ページを決めること。(5) 利用者が編集モードで印のブロックを開いたとき、システムは INV-29 と同じ操作で原文を開くこと。システムは、印の表示のためにモデルと保存する原文を変えず、原文を変えずに閉じたときは未保存の状態を変えないこと。(6) 開いている印の編集欄を印刷するとき、システムは、確定前の字を全部印刷し、印刷後も欄と字を保つこと。この欄の位置では紙を替えないこと (暫定、OPI-13)。(7) システムは、ブラウザの印刷とパレットの PDF への出力で、同じ印の位置で紙を替えること。システムは、デスクトップの Chrome・Edge と iPad の Safari で、同じ印の位置で紙を替えること。紙の大きさ・向き・余白・フォント・色 (INV-139) とコードビューの印刷は従来どおりとすること。(8) 印の次が、前の紙に収まらない大きさの画像または図であるとき、システムは印による空の紙を足さないこと。印刷を始めたとき、システムは、同意で止まっている外部画像を読み込まず、図のサーバーへ送らないこと (INV-19、INV-02)。 |
 | INV-144 | 状態 / イベント駆動 | 目次が使える間 (INV-77 (5)、INV-91 (5))、利用者が前か次の見出しへめくる操作をしたとき、システムは、本文を前か次の見出しへ動かすこと (オーナーの裁定 IP-0〜IP-23、2026-10-31)。(1) **段:** 利用者が [Index] (`indexBtn`) か `i` を押したとき、システムは、目次の段を Full → Current → 無し → Full の順に 1 つ進めること。(1-a) Full の間、システムは、見出しの一覧 (INV-77 (1)〜(3)) を出すこと。(1-b) Current の間、システムは、今の見出しの 1 行だけを出すこと。(1-c) システムは、段をページのメモリだけに持つこと (ページを読み込み直すと、無しから始まる。IP-16)。(1-d) 描き直し、Reload、テーマの切り替え、別の文書を開く操作の後も、目次が使える間は、システムは、段を保つこと。(2) **[Index] の色:** Full の間、システムは、[Index] の地を緑 (編集中の [Edit] と同じ色) にすること。(2-a) Current の間、システムは、[Index] の地を青にすること。(2-b) Full か Current の間、システムは、[Index] の字を白にすること (色の値は 5.8.1、IP-8・IP-20)。(3) **今の見出し:** システムは、見えている範囲の上端の 8 px 下の線 (INV-77 (3) の飛ぶ先) より上にある、文書の順で最後の見出しを、今の見出しとすること (1 px までの下のずれは、線の上と数える)。見出しの並びは、INV-77 (1) の項目と同じである。(3-a) 線より上に見出しが無いとき、システムは、今の見出しを Top (最初の見出しより前) とすること。ただし、文書の頭では、線の位置によらず、(3-d) に従うこと。(3-b) 利用者が目次の項目・Current の行・[▲] [▼]・めくるキーで飛んだとき、システムは、飛んだ先を今の見出しとすること (文書の終わりの近くで、見出しが線まで上がらない時も)。(3-c) 飛んだ後に、ビューのスクロールの位置か飛んだ先の見出しの高さが変わったとき、または見出しの並びが変わったとき、システムは、今の見出しを (3)(3-a) に従って求め直すこと。目次の段によらず、システムは、飛んだ先を覚えている間だけビューのスクロールを見張り、飛んだ直後と異なる位置を受けた時点で飛んだ先を忘れること (元の位置に戻っても忘れたまま。同じ位置を受けたときは飛んだ先を保つ)。(3-d) 文書を開いたとき、システムは、どの文書も最初の 1 字から表示し、スクロールしないこと。文書の頭では、システムは、見出し (題名) から始まり、その前に何も表示されない文書なら、その題名を初めから今の見出しとし、最初の見出しの前に文章か YAML フロントマターがある文書なら、今の見出しを Top とすること。(4) **めくる先:** 利用者が次の見出しへめくったとき、システムは、今の見出しの次の見出しへ飛ぶこと (Top なら最初の見出しへ、文書の頭で題名が今の見出しなら 2 つ目の見出しへ)。(4-a) 今の見出しの頭が線より 1 px を超えて上にある間 (途中まで読んだ時)、利用者が前の見出しへめくったとき、システムは、今の見出しの頭へ戻ること (IP-4)。(4-b) 今の見出しの頭にいる間、利用者が前の見出しへめくったとき、システムは、前の見出しへ飛ぶこと。(4-c) 最初の見出しの頭にいる間、利用者が前の見出しへめくったとき、システムは、文書の頭 (スクロールの位置 0) を表示し、今の見出しを (3-d) に従って決めること。(4-d) システムは、めくりの飛び方を INV-77 (3) と同じにすること (動きを付けず、描画の途中でも、描き終えた後は飛んだ所に留まる)。(5) **帯:** Full か Current の間、システムは、目次の先頭の帯 (`#indexPager`) に、左から [▲] (`#indexPrevBtn`)、[▼] (`#indexNextBtn`) の順に、2 つのボタンを右端に寄せて出すこと (IP-9・IP-21)。(5-a) 利用者が目次の中をスクロールしたとき、システムは、帯を目次の上に留めること。(5-b) 利用者が [▲] か [▼] を押したとき、システムは、前か次の見出しへめくること。(5-c) めくる先が無い間 (Top の [▲]、最後の見出しの [▼]、見出しの無い文書)、システムは、[▲] か [▼] を薄く出し、`aria-disabled="true"` を持たせ、押下に何もしないこと (反対の端へは回らない。`disabled` を使わないのは、押したボタンからフォーカスが消えて、次のキーが届かなくなる事を防ぐため)。(5-d) システムは、[▲] と [▼] に、読み上げの名 (`Previous heading` / `Next heading`) と、キーの書いてある札 (`title`。`Previous heading (Ctrl+Up)` / `Next heading (Ctrl+Down)`。Mac は `Option`) を持たせること (IP-23)。(5-e) タッチ端末 (`any-pointer: coarse`) では、システムは、[▲] と [▼] を 44 px 角以上にすること (IP-11)。(6) **今の見出しを示す:** Current の間、システムは、帯の左の行 (`#indexCurrentBtn`) に、今の見出しの文字 (INV-77 (1-c)) を、段を下げずに、折り返して出すこと (IP-1・IP-16)。(6-a) 今の見出しが Top のとき、システムは、行に `(Top)` を出すこと (IP-2)。(6-b) 見出しが 1 つも無いとき、システムは、行に INV-77 (1-e) か INV-91 (1-g) の文を出すこと。(6-c) 利用者が行を押したとき、システムは、行の見出しへ飛ぶこと (Top なら文書の頭へ)。(6-d) 行の見出しが変わったとき、システムは、行を読み上げに知らせること (`aria-live="polite"`)。(6-e) Full の間、システムは、今の見出しの項目に `aria-current="true"` を付け、地をホバーの色にすること (IP-10)。(6-f) Full の間に利用者がめくったとき、システムは、今の見出しの項目が帯の下に全部見えるように、目次の中だけをスクロールすること。(6-g) Full か Current の間に利用者が本文を動かしたとき、ウィンドウの大きさが変わったとき、または見出しの並びが変わったとき、システムは、1 フレームに 1 回まで、行・印・ボタンの薄さを今の見出しに合わせること。(6-h) 利用者が本文を手で動かしたとき、システムは、目次の中のスクロールの位置を変えないこと。(7) **めくるキー:** 利用者が Ctrl+↑ / Ctrl+↓ (INV-14 (2-a) の Mac では Option+↑ / Option+↓) か、PageUp / PageDown (修飾キーなし) を押したとき、システムは、目次の段によらず、表示モードでも編集モードでも、前か次の見出しへめくること (IP-5・IP-7・IP-18・IP-19)。(7-a) システムは、めくるとき、キーの既定の動作を止めること。(7-b) 利用者がめくるキーを押し続けた繰り返し (`event.repeat`) のとき、システムは、既定の動作だけを止めること (押し続けても 1 つだけめくる。IP-6)。(7-c) ブロック編集欄かセルが開いている間、利用者がめくるキーを押したとき、システムは、開いている欄を INV-30 の外側の押下と同じに確定して閉じてから、確定した文書でめくること。(7-d) 字を打つ欄 (`#editor`・ブロック編集欄・セル・検索欄・コードの編集欄ほか) にフォーカスがある間、利用者が PageUp / PageDown を押したとき、システムは、キーを欄に残すこと。(7-e) 自分の値を PageUp / PageDown で変える部品 (INV-14 (8) の `range` と SELECT) にフォーカスがある間、利用者が PageUp / PageDown を押したとき、システムは、キーを部品に残すこと。(7-f) めくる先が無い間、目次が使えない間、モーダルが開いている間、または IME の変換中に、利用者がめくるキーを押したとき、システムは、ブラウザの既定の動作に任せること (最後の見出しの後の長い節も、PageDown で読める)。(7-g) ↑↓ の惰性のスクロール (5.11) の間に利用者がめくったとき、システムは、惰性を止めてからめくること。(8) **(性能)** システムは、1 回のめくりと 1 回の (6-g) で位置を読む見出しを、`ceil(log2(n + 1)) + 2` 個までにすること (n は見出しの数)。(8-a) システムは、見出しの並びを、初めてめくるときか目次を出したときに作り、プレビューの最上位のブロックが変わるまで持つこと。プレビューの直下の子要素の並びが変わらない間、システムは、めくりのために全ての子要素を再び辿らないこと。(8-b) 1 MB の文書で、見出しの並びを作り直すめくりを含めて、システムは、1 回のめくりの処理を `longTaskBudgetMs` (2.2) 以下とすること (AT-PERF-16、GRSMD_PERF=1)。(9) **コードビュー:** 目次のある言語のコードビュー (INV-91) でも、システムは、(1)〜(8) を、INV-91 (1) の項目と項目の指す行に当てること (IP-13)。(9-a) コード編集モードで利用者がめくったとき、システムは、INV-91 (3-a)(3-b) のとおりに飛ぶこと (IP-22)。(9-b) INV-91 (2) の時に、システムは、コードの見出しの並びを捨てること (次のめくりか (6-g) で作り直す)。(10) 利用者が印刷するとき、システムは、目次と帯を出さないこと (IP-12)。 |
 | INV-147 | イベント駆動 | Markdown の文書の保存が成功し、書いた本文のフルパスへのリンクの数がこの文書で最後に知らせた数 (初めは 0) より多いとき、システムは、書き込みが完了した後に TXT-262 を画面の隅のトーストに出すこと。**(1) 保存:** システムは、INV-105・INV-108・INV-111 の保存の手順と書く内容を保つこと。(1-a) システムは、フルパスの知らせにトーストだけを使うこと。**(2) 数える形:** システムは、`C:\…`、`file:///C:/…`、`\\server\share\…`、`/Users/name/…`、`/home/name/…` の形の行き先を持つリンクと画像を数えること。ドライブ文字は大文字でも小文字でもよく、ドライブのパスの区切りは `/` と `\` のどちらでもよい。(2-a) システムは、インライン形式・参照形式のリンクと画像、および原文に書いた HTML の `a[href]` と `img[src]` を、出現ごとに数えること。同じ行き先が 2 回出れば 2 件と数える。(2-b) システムは、Web URL、`mailto:`、`#anchor`、`img/a.png`、`../a.png`、`/a.png` を含む対象の形に当てはまらない行き先と、フェンス付き・インデント付きのコードブロック、コードスパン、HTML の生テキストを持つ要素 (例: `textarea`、`script`、`style`、`title`) の中の文字を数えないこと。**(3) 文:** システムは、今回の件数を `count`、本文の出現順で最初の対象の行き先の例を `path` として、`messages.save.fullPathLinks` に渡すこと。1 件は `1 link` とする。(3-a) 例は原文の字を使い、表のセルのインライン形式の行き先にあるエスケープした縦棒は描画と同じように解決し、パスのバックスラッシュを残すこと。(3-b) 例が 80 字を超えるときは、先頭とファイル名の間を 1 個の横三点リーダー `…` に替え、例全体を 80 字以内とすること。ファイル名を収めきれないときはその末尾を残すこと。(3-c) 例の連続するスペースを画面で見えるように保つこと。**(4) 記憶:** システムは、その文書で最後に出した知らせの件数を覚えること。(4-a) 新しい文書を開くか、今の文書を置き換えたとき、システムは、その文書の件数を 0 から始めること。(4-b) もし保存を取り消したか失敗した場合、システムは、フルパスの知らせを出さないこと。(4-c) システムは、Markdown の文書だけにこの知らせを出すこと。**(5) ダウンロード:** Markdown の文書をダウンロードする場合 (INV-26、INV-108 の [Download] を含む)、システムは、ダウンロードを始めた後、同じ条件で、ダウンロードする本文について知らせること。**(6) 表示時間:** システムは、元の保存結果のトーストを通常の表示時間の間読めるようにすること。(6-a) システムは、TXT-262 を既存のトーストの表示時間 (`CONFIG.codeView.toastDurationMs`) の間出すこと。**(7) ヘルプ:** システムは、ダブルクリックで開いた文書のコピーに関する既知の制限 (1.9) を、英語と日本語のヘルプの保存の説明の近くにそれぞれ 1 文で示すこと。(7-a) システムは、プレビューのコピーと画像の表示に既存の規則 (INV-143 を含む) を適用すること。 |
+| INV-148 | 状態 / イベント駆動 | コード編集モードで `.json` または `.jsonc` の本文が `highlightMaxChars` を超え `jsonColorMaxChars` 以下の間、システムは、画面の近くの行と長い行の断片だけを色付きの層に置くこと (5.31)。**(1) 範囲:** 利用者がスクロールまたは検索・目次で移動したとき、システムは、行と断片を今の範囲に入れ替えること。(1-a) システムは、`jsonLongLineChars` 以下の行を同梱の highlight.js で色付けすること。(1-b) それより長い行では、システムは、JSON の字句の色と範囲を同梱の highlight.js にそろえること。(1-c) システムは、複数行コメントの途中の行を、行頭の状態に従って色付けすること。**(2) 編集:** 本文が変わったとき、システムは、触れた所に色を引き継ぐこと。(2-a) `highlightPauseMs` の間入力が止まったとき、システムは、画面付近を今の本文で色付けし直すこと。(2-b) 本文・文書・編集状態が変わったとき、システムは、古い仕事の結果と通知を捨てること。(2-c) 表示用の全文色付けをあきらめた場合も、システムは、画面付近の編集用色付けを行うこと。**(3) 配置:** システムは、行ごとの色の位置を行番号から `redrawTolerancePx` 以内に置くこと。(3-a) とても長い行のある JSON で編集を始めたとき、システムは、字とカーソルの位置を確かめる間、textarea の字を見せること。(3-b) 位置の確認が 2.2 の待ち時間を超えて続いている間、システムは、ファイル情報の横に TXT-266 を出すこと。(3-c) 字の幅の補正で差を縮められる場合、システムは、2.2 の補正上限の範囲で層と textarea を同じように補正して測り直すこと。(3-d) 確認の後も差が INV-130 の上限を超える場合、システムは、同要求に従って色を消し、復帰の条件を満たしたときに戻すこと。(3-e) システムは、これらの切り替えの前後で、本文・選択・カーソル・Undo 履歴・縦横の位置を保つこと。**(4) 長さ:** 本文が `jsonColorMaxChars` を超える間、システムは、画面に textarea の字を見せること。(4-a) 長さで初めて色なしになるときは、システムは、INV-130 (5) の回数で TXT-265 を出すこと。(4-b) 本文の長さまたは Save as の拡張子が変わったとき、システムは、新しい条件で色付けを選び直すこと。**(5) 印刷:** 利用者が大きな JSON を編集中に印刷するとき、システムは、印刷の時点の本文の全文を色付きで紙と PDF に出すこと。(5-a) システムは、紙幅で長い行を折り返すこと。(5-b) 印刷の終了または取消しの後、システムは、編集画面の表示を元に戻すこと。**(6) 性能:** システムは、WebKit・Chromium の各ブラウザで、スクロール 1 回と打鍵 1 回のアプリの処理をそれぞれ中央値で `repeatedWorkBudgetMs` 以内にすること。(6-a) システムは、裏の仕事の各タスクを `longTaskBudgetMs` 以内にすること。(6-b) システムは、編集開始から入力可能になるまでを 2.2 の時間比以内にすること。 |
 
 INV-117 と既存の要求が同じ操作に当たるときは、次のように扱う。
 
@@ -1029,6 +1044,8 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | SC-40 | G-05 |
 | SC-41 | G-05 |
 | SC-42 | G-07 |
+
+| SC-44 | G-06, G-10 |
 
 **制約の親:**
 
@@ -1189,6 +1206,8 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | INV-144 | SC-42 | IP-0〜IP-23 |
 | INV-147 | SC-24 | — |
 
+| INV-148 | SC-44 | — |
+
 **機能シナリオの親:** SC-16・SC-17 は INV を持たず、シナリオが直に確かめる。
 
 | ID | 親 |
@@ -1232,6 +1251,7 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | FS-39 | SC-41 |
 | FS-40 | SC-42 |
 | FS-42 | SC-24 |
+| FS-45 | SC-44 |
 
 ### 2.2 目標と許容差の表 (2026-12-22 追記)
 
@@ -1244,6 +1264,9 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | `repeatedWorkBudgetMs` | 4 ms | 1 打鍵・1 押下・1 フレームごとに繰り返す処理の目標 (レビュー基準 G10) |
 | `longTaskBudgetMs` | 50 ms | 1 回だけの応答の目標 (ブラウザの長いタスクのしきい値) |
 | `pausedWorkBudgetMs` | 100 ms | コードの編集で、打つのが止まった後の 1 回の処理の目安 |
+| JSON の位置確認の待ち時間 | 200 ms | 編集開始時の位置確認がこの時間を超えて続くと、ファイル情報の横に TXT-266 を出す (INV-148 (3-b)) |
+| JSON の字幅の補正上限 | 2.5 % | 補正前の字幅に対して許す変化の絶対値 (INV-148 (3-c)) |
+| JSON の編集開始の時間比 | 1.5 倍 | 同じ本文・ブラウザ・倍率で、色なしで編集を始める場合に対して許す時間比 (INV-148 (6-b)) |
 | `firstVisitUsableBudgetMs` | 1,000 ms | 初回の訪問で、ドロップとペーストを受け付けるまでの目標 |
 | `suspectListBudgetMs` | 1,000 ms | [Spelling] の押下から一覧が出るまでの目標 |
 | `wordSuggestionBudgetMs` | 50 ms | 1 語の候補を出す目標 |
@@ -1414,6 +1437,11 @@ graph TB
             BLOCKREADERS["BlockCaretMap, ClipboardLink<br/>(Caret places, link from the clipboard)"]:::adapter
             BLOCKDIFF["BlockDiff<br/>(Matches two block lists, INV-42)"]:::entity
             LONGLINES["LongLineSyntaxColors and CaretGapMeter<br/>(Long lines, INV-86, INV-130)"]:::framework
+            JSONWINDOW["JsonWindowLayer<br/>(Near-screen JSON, INV-148)"]:::framework
+            JSONROWDOM["jsonRowDom.ts<br/>(JSON row contents, INV-148, INV-19)"]:::framework
+            JSONPRINT["JsonPrintLayer<br/>(Edited JSON on paper, INV-148)"]:::framework
+            JSONTOKENS["jsonTokens.ts<br/>(JSON tokens and states, INV-148)"]:::entity
+            NEARSCREEN["nearScreenRange.ts<br/>(Lines and pieces, INV-148)"]:::entity
             WORKERTASK["BackgroundTask<br/>(One Worker job with a time limit, INV-127, INV-128)"]:::adapter
             CHANGECHECK["CheckFileChange<br/>(Did the file change, INV-111)"]:::usecase
             UNSAVEDCHECK["CheckUnsavedText<br/>(Is there text to lose, INV-21, INV-22)"]:::usecase
@@ -1657,6 +1685,14 @@ graph TB
     MERM -->|"draws through DiagramDrawer"| MDRAWER
     MDRAWER -->|"asks for addresses and placeholders of images"| IMAGEPLACES
     CODEUI -->|"colors long lines"| LONGLINES
+    CODEUI -->|"shows nearby JSON"| JSONWINDOW
+    CODEUI -->|"prints edited JSON"| JSONPRINT
+    JSONWINDOW --> JSONTOKENS
+    JSONWINDOW --> NEARSCREEN
+    JSONWINDOW -->|"fills and patches rows"| JSONROWDOM
+    JSONROWDOM --> JSONTOKENS
+    JSONROWDOM --> LONGLINES
+    JSONPRINT --> JSONTOKENS
     SRC -->|"colors long code"| WORKERTASK
     WORKERTASK -->|"colors in the Worker with"| COLORIZER
     FIND -->|"runs expressions"| WORKERTASK
@@ -3637,6 +3673,18 @@ classDiagram
     SaveCodeDocument --> EditCodeText : takes the edited text through
     SaveCodeDocument --> RunOneSave : holds the save state in
     CodeEditor --> CodeEditHistory : records steps
+    CodeEditor --> JsonWindowLayer : shows nearby JSON
+    CodeEditor --> JsonPrintLayer : prints edited JSON
+    class JsonWindowLayer
+    class JsonPrintLayer
+    class JsonRowDom["jsonRowDom.ts"]
+    class JsonTokens["jsonTokens.ts"]
+    class NearScreenRange["nearScreenRange.ts"]
+    JsonWindowLayer --> JsonTokens : reads tokens and states
+    JsonWindowLayer --> NearScreenRange : finds lines and pieces
+    JsonWindowLayer --> JsonRowDom : fills and patches rows
+    JsonRowDom --> JsonTokens : renders piece text
+    JsonPrintLayer --> JsonTokens : reads the full edited text
     DocumentFind --> CodeEditor : searches and replaces (edit mode)
 
     style ApplicationState fill:#FF8C00,stroke:#333,color:#000
@@ -3707,6 +3755,7 @@ classDiagram
     style CodeEditHistory fill:#FF8C00,stroke:#333,color:#000
     style CodeFileDialog fill:#87CEEB,stroke:#333,color:#000
     style CodeEditor fill:#87CEEB,stroke:#333,color:#000
+    style JsonRowDom fill:#87CEEB,stroke:#333,color:#000
     style CodeCommandPalette fill:#87CEEB,stroke:#333,color:#000
     style CurrentCodeDocument fill:#FF8C00,stroke:#333,color:#000
     style EditCodeText fill:#FFD700,stroke:#333,color:#000
@@ -3863,6 +3912,7 @@ classDiagram
 | `QuestionReplaced` (2026-12-25。INV-21 (16-g)、INV-89 (3-d)) | `Error` の子 (`classes/QuestionReplaced.ts`)。`CodeFileDialog.askOpen` の約束は、別の問いが席を取ると、これで断られる。`DocumentOpening` が受け、後のファイルが開かなければ、もう一度尋ねる |
 | `LongLineSyntaxColors` (UI 層。2026-11-07) | コンストラクタ `(layer)`。`+isSupported()$` / `+colorNearScreen()` / `+colorNearScreenSoon()` / `+makeLayerLine(html)` / `+readColoredPlaces(elements)` / `+releaseChunks(elements)` / `+recolorChunks(elements, coloredPlaces, edit)` / `+noteEdit(node, at, removed, inserted)` / `+colorAll()` / `+clear()` / `+stop()`。純粋な関数は `longLineTokens.ts` に置く: `lineTokens(html)`、`layerLineHtml(html, graphemes)`、`isChunkedLine(html)`、`editedTokens(tokens, at, removed, inserted)`、`tokensByLine(tokens, starts, ends)`、`tokensFromJson(value)`、`tokensJson(tokens)`、`charSpacingPx(widthPx, stepPx, marginPx)` (`pure`。字の幅を step のすぐ下にそろえる `letter-spacing` の px を返す)、`linesOver(text, length)` (`length` より長い行)、`blockCounts(lines, size)`。編集欄の長い行の色 (INV-86 (e)。5.19.12) |
 | `CaretGapMeter` (UI 層。2026-12-20) | コンストラクタ `(host)` (見本を入れる要素。編集欄の字の設定を継ぐ)。`+checkGapOverLimit(text)` → 真偽 (INV-130 の 1 か所の判定。文字の長さによらない。1 打鍵の処理の中では呼ばない) / `+spacingPx(text)` → px か null (INV-86 (e) の `letter-spacing`) / `+caretPlacePx(before)` → 行の初めから `before` を並べた所のカーソルの左の位置、px (INV-86 (2)。2026-12-21) / `+forgetMeasures()` (幅の足し算の誤差の有無と、覚えた行の差を捨てる)。`CodeEditor` が編集の開始に 1 つ作り、終わりに捨てる |
+| `jsonRowDom.ts` (Framework 層) | `fillJsonRow(el, value, content, rowColors)` は、編集中の控えか指定された範囲の色付きの字を行の要素に置く。`patchJsonRow(el, offset, change, colors)` は、行の字と色の範囲をその場で更新し、変更を収められたかを返す (INV-148, INV-19) |
 | `CodeFileDialog` (UI 層。2026-10-29) | コンストラクタ `(openModal, saveModal, messages, sampleLines)` (main.ts: `#codeOpenModal`・`#codeSaveModal`・`CONFIG.messages.codeEdit`・`CONFIG.codeEdit.sampleLines`)。`askOpen({fileName, bytes, decoded, asksLineEnding})` (`asksLineEnding` は省けば真。偽なら改行を聞かない。INV-89 (10-b)) → `Promise<{encoding, lineEndingMode}\|null>` / `askSaveEncoding(encoding)` → `Promise<"original"\|"utf-8"\|null>` / `closeOpen()` (出ている開くダイアログを、null の答えで閉じる。INV-89 (3-c))。どちらも ModalController のモーダルで、ボタンは答えを記録してから閉じ、`setupModal` の `onHide` が記録した答え (無ければ null) で約束を果たす。前の問いが残っていれば、開くダイアログは `QuestionReplaced` で断り、保存の問いは null で終える。ファイルの部分は `textContent` だけ (INV-19) |
 | `SaveConflictDialog` (UI 層。2026-12-12) | コンストラクタ `(modal, messages)` (main.ts: `#saveConflictModal`・`CONFIG.messages.edit.saveConflict`)。`ask({reason, baselineTime, diskTime})` → `Promise<boolean>` (真は [Overwrite])。題と本文は `reason` で選び (`"changed"` / `"unreadable"`)、時刻は `formatDateTime` (null は `unknown`)。ModalController のモーダルで、開くと [Cancel] にフォーカスを置く。[Overwrite] は答えを記録してから閉じ、`setupModal` の `onHide` が記録した答え (無ければ偽) で約束を果たす ([Cancel]・Esc・外の押下は偽)。前の問いが残っていれば偽で終える。文は `textContent` だけ (INV-111) |
 | `TellFileChangedOnDisk` (UseCase 層。2026-12-27) | コンストラクタ `(parts)` (`parts` = `{currentCodeDocument, documents, checkFileChange, notice}`。`notice` は `DiskNoticePort`。main.ts が作る)。`checkFile()`: 確かめる先 (ファイルのハンドルと基準のバイト列。コードの文書に在ればそれ、無ければ Markdown の文書。保存中と、どちらかの欠ける文書は無し) を `checkFileChange.inspect` で比べ、`"changed"` で、同じ基準のバイト列とバージョン (大きさと更新日時) にまだ知らせていなければ `notice.notifyDiskChanged(isStillTarget)` を呼ぶ。確かめは 1 度に 1 つ。読む間に、ハンドルか基準のバイト列が変わるか、保存が始まれば捨てる。読みの失敗は何もしない。`isStillTarget()` は、呼んだ時の確かめる先が、知らせた物と同じハンドルと基準のバイト列なら真 (保存中は偽。INV-112 (6)) / `noteSaving(isSaving)` (保存が進んでいるかを覚えるだけ。main.ts が `RunOneSave.listenToSaveState` から渡す) |
@@ -3960,7 +4010,9 @@ classDiagram
 | `documentNotices.ts` | Framework | コードの文書と、2 つの文書の保存の終わりについて、利用者に知らせる文を選び、`alert` を出す | `textOfEnd`・`textOfNotice`・`alertUnencodable` | 5.16.7, INV-25, INV-26, INV-90 |
 | `CodeEditor` | Framework | コードの編集欄を出す | `isActive`・`indentUnit`・`plainReason`・`isPlain`・`text`・`caret`・`input`・`canUndo`・`canRedo`・`linePlace`・`placeOf`・`start`・`stop`・`undo`・`redo`・`setText`・`recolor`・`select`・`moveCaretToLine`・`rangeOf` | INV-86 |
 | `CodeFileDialog` | Framework | 文字コードと改行を利用者に聞く | `askOpen`・`closeOpen`・`askSaveEncoding`・`askSaveUtf8` | INV-89 |
-| `CaretGapMeter` | Framework | 色の層の字がカーソルから離れるかを答える | `checkGapOverLimit`・`forgetMeasures`・`spacingPx`・`caretPlacePx` | INV-130 |
+| `CaretGapMeter` | Framework | 色の層の字がカーソルから離れるかを答える | `checkGapOverLimit`・`forgetMeasures`・`jsonScale`・`checkJson`・`spacingPx`・`caretPlacePx` | INV-130 |
+| `JsonWindowLayer` | Framework | 画面の近くの JSON の行と断片の DOM、色の範囲、配置を持つ | `lineOf`・`startOf`・`lineTop`・`visibleLine`・`index`・`draw`・`edit`・`invalidateCheck`・`stop` | INV-148 |
+| `JsonPrintLayer` | Framework | 編集中の JSON のスナップショットを色付きの印刷用 DOM にする | `append` | INV-148 |
 | `DiagramCopyController` | Framework | 図をクリップボードへ写す | `prepareSvg`・`dispose`・`attachBarsIn`・`attachBar`・`showFeedback`・`copyAsSvg`・`copyAsPng` | SC-13, INV-143 |
 | `DiagramPanController` | Framework | 図をドラッグで動かす | `findScrollContainerAt`・`setupListeners`・`endPan`・`setCursor` | SC-12 |
 | `DiagramZoomController` | Framework | ホイールまたはフォーカス中のキーで図を拡大・縮小する | `findDiagramAt`・`setupListeners`・`zoom`・`resetZoom`・`applyScale` | SC-11, INV-117 |
@@ -4007,6 +4059,7 @@ classDiagram
 | `matchTapToEditEvent.ts` | Use Case | 押した物・ダブルクリックした物・範囲のボタンが、どの出来事になるかを答える | `matchTapToEditEvent`・`matchDoubleClickToEditEvent`・`matchRangeActionToEditEvent` | 11-c, INV-29, INV-30, INV-57, INV-74 |
 | `linkMarkdown.ts` | Entity | URL をリンクの行き先として書く | `toDestination` | INV-69 |
 | `codeEditorText.ts` | Framework | コードの編集欄の行と行番号の文字を作る | `BLOCK_CLASS`・`lineOfOffset`・`textBeforeInLine`・`blockInnerHtml`・`blocksHtml`・`gutterText`・`lineNumberCharIndex` | SC-27, INV-86 |
+| `jsonRowDom.ts` | Framework | JSON の行の要素に色付きの字を置き、編集で字と色の範囲を更新する | `fillJsonRow`・`patchJsonRow` | INV-148, INV-19 |
 | `attributeFetches.ts` | Adapter | 画像の属性が通信を起こすかを判じる | `FETCHING_ATTRS`・`CSS_ATTRS`・`HREFS`・`isLocalUrl`・`srcsetUrls`・`approximateSrcsetUrls`・`isLocalSrcset`・`canAttributeFetch` | INV-19, INV-110 |
 | `attributeRemoval.ts` | Adapter | 通信を起こす属性を要素から外し、画像の属性を同意まで退避する | `PENDING_SRC`・`PENDING_SRCSET`・`removeFetchingAttributes` | INV-19 |
 | `domMediaHeights.ts` | Adapter | 描き直しで PlantUML の図と文書の画像の高さを読み、読み込みが終わるまで保つ | `PLANTUML_SELECTOR`・`PLANTUML_BOX_SELECTOR`・`clearMediaHeight`・`movePlantUmlHeight`・`noteImagePlaceholder`・`readMediaHeights`・`applyMediaHeights` | INV-120 |
@@ -4035,6 +4088,8 @@ classDiagram
 | `drawingSide.ts` | Use Case | 描く側の 10 の部品を作ってつなぐ | `createDrawingSide`・`listenToDrawingSide`・`DrawingSide`・`DrawingSideListener` | SC-01, 5.14.3 |
 | `wheelTurns.ts` | Adapter | ホイールの回転を、スクロールの画素に直す | `WHEEL_LINE_PX`・`wheelScrollDelta` | INV-73 |
 | `pasteChecks.ts` | Entity | 貼った文字が文書を始めるかを判じる | `canPasteStartDocument` | INV-81 |
+| `jsonTokens.ts` | Entity | コメントを含む JSON の字句と、行頭・断片の切れ目での読みの状態を求める | `jsonTokens`・`jsonTokenHtml`・`jsonHtml`・`jsonCommentHeads`・`jsonHead`・`jsonPieces`・`JsonToken`・`JsonState`・`JsonHeads`・`JsonPieces` | INV-148 |
+| `nearScreenRange.ts` | Entity | 記録した座標から画面の近くの行と断片を求める | `lineStarts`・`lineAt`・`lineEnd`・`changedLineStarts`・`nearScreenRange`・`recordedLinePositions`・`jsonSpacingPx`・`NearRange`・`LinePositions` | INV-148 |
 | `base64.ts` | Adapter | Base64 をバイトと文字に戻す | `base64Bytes`・`textFromBase64` | INV-81 |
 | `patternRuns.ts` | Entity | 正規表現の繰り返しに、文字の並びをまとめて取らせる | `takeRuns` | INV-136 |
 | `pointerInput.ts` | Adapter | 押下・ドラッグ・ポインタの種類と、押下を自分で受ける物を判じる | `isBeyondDragThreshold`・`isPointerlessClick`・`enabledDiagramControls`・`isDragFrom`・`CLICK_CONTROL_SELECTOR`・`OPEN_EXCLUDED_SELECTOR` | INV-29, INV-30, INV-68 |
@@ -8197,6 +8252,43 @@ Feature: 保存後のフルパスの知らせ
     Then ダウンロードを始めた後に今回の 1 件を知らせる
 ```
 
+### FS-45: 大きな JSON を色付きで編集する
+
+追跡 (要求 / 不変条件 / 手で行う試験): SC-44 / INV-148・INV-85・INV-86・INV-127・INV-130 / PRT-AJ21〜AJ24
+
+```gherkin
+Feature: 大きな JSON の編集の色
+  大きな JSON を直す人として
+  畳んだ後も読んでいる所を色付きで見たい
+  キーと値を見分けて直せるように
+
+  Scenario: 畳んで編集する
+    Given 画面の色付けの上限内の 350 KB の JSON がコードビューにある
+    When 利用者が [Edit] を押し、1 段畳み、横にスクロールする
+    Then 位置の確認を通った字は、移動先でも色付きで見える
+    And 48 KB の色なし通知は出ない
+    When 利用者が展開し、Undo と Redo を行う
+    Then 編集欄は操作の結果を色付きで見せる
+
+  Scenario: コメントの途中へ移動する
+    Given 大きな .jsonc を編集中で、画面外に複数行コメントがある
+    When 利用者が検索でコメントの途中に直接移動する
+    Then 移動先の行はコメントの色で出て、一致の印は一致の字に付く
+
+  Scenario: 編集中に上限をまたぐ
+    Given 画面の色付けの上限ちょうどの JSON を編集中である
+    When 利用者が字を 1 つ足して手を止める
+    Then textarea の字が見え、JSON 専用の色なし通知が 1 回出る
+    When 利用者がその字を消して手を止める
+    Then 画面の近くの字に色が戻る
+
+  Scenario: 画面で色なしの編集中の JSON を印刷する
+    Given 上限を超えた JSON を編集中で、未保存の字がある
+    When 利用者が印刷する
+    Then 紙と PDF に、未保存の字、画面外の行、長い行の末尾まで色付きで出る
+    And 印刷を閉じた後も、選択と画面の位置が残る
+```
+
 ## 5. 実装仕様
 
 ### 5.1 UI要素マップ
@@ -8368,6 +8460,10 @@ const CONFIG = {
     // recolor when typing stops, measured back to back in WebKit, takes about 43 ms (JS) and
     // 90 ms to the next frame at 48 KB; at 96 KB it took 83 to 186 ms (JS), over 100 ms
     highlightMaxChars: 48 * 1024,
+    jsonColorMaxChars: 1048576, // PROVISIONAL until measured in WebKit and Chromium (5.31.5)
+    jsonLongLineChars: 2048,
+    jsonPieceChars: 512,
+    nearScreenPx: { vertical: 200, horizontal: 1500 },
     // INV-86 (b) (BI-26): the lines an edit touched, up to this many characters in all, are
     // colored in the key's own handler; in longer lines the characters, line feeds too, go into
     // their colored text (no highlight.js; the pause colors them) (spec 5.19.12)
@@ -8718,6 +8814,8 @@ CONFIGはすべてのマジックナンバーとユーザー向けメッセー�
 | TXT-131 | `This file is 200 KB or larger. Showing and editing it may take time.` | メッセージ | トースト | `messages.codeEdit.slowEdit` | INV-85 |
 | TXT-132 | `Colors are off while editing text over {kb} KB.` | メッセージ | トースト | `messages.codeEdit.colorsOff` | INV-86 |
 | TXT-133 | `Colors are off while editing text with a very long line.` | メッセージ | トースト | `messages.codeEdit.colorsOffLongLine` | INV-130 |
+| TXT-265 | `Colors are off while editing JSON over {limit}.` | メッセージ | トースト | `messages.codeEdit.jsonColorsOff` | INV-148 |
+| TXT-266 | `Checking text alignment...` | メッセージ | 上部バーのファイルの行 | `messages.codeEdit.checkingAlignment` | INV-148 |
 | TXT-134 | `{ext} file` | 部品の名（札・見出し） | ブラウザの保存の窓 | `messages.codeEdit.fileType` | INV-90 |
 | TXT-135 | `Saved in UTF-8: .md files are always UTF-8.` | メッセージ | トースト | `messages.codeEdit.savedMarkdownUtf8` | INV-89・INV-90 |
 | TXT-136 | `Code editor` | 読み上げの名 | コードの編集欄 | `messages.codeEdit.editorLabel` | INV-85 |
@@ -11464,6 +11562,8 @@ UIController は道を分けるだけ (ドロップ・Reload・保存・[Edit] /
 
 #### 5.19.5 編集欄 (`CodeEditor`)
 
+大きな `.json`・`.jsonc` でこの節の色の層を使う条件と、画面付近および印刷の層に切り替える条件は 5.31.1 による。textarea・行番号・選択・検索・目次・履歴は共通の編集欄を通る。
+
 ```
 #preview
   div#codeEditBody            flex; width max-content, min-width 100%; monospace 13px,
@@ -11574,6 +11674,8 @@ C の仲間の決まり:
 ステートマシンは 3.3 の 11-h (`codeEditModeStateMachine`。2 つの状態 `viewing` / `editing`、8 つの出来事 `editToggled` / `codePaletteShowFailed` / `undoRequested` / `redoRequested` / `findKeyPressed` / `reloadStarted` / `reloadArrived` / `codeDocumentReplaced`) に置く (レビュー 1 回目の L1、調整役の裁定 Q3。前はここに文の表で置き、`stateTable.ts` の表のデータにしていなかった)。編集かどうかは、`CodeEditor` の DOM (`#codeEditBody`) があるか (`isActive()`) だけで決め、別の状態の変数は持たない (持つと DOM とずれうる)。`SwitchCodeEditMode` の `toggleEdit`・`stopEditing` (Reload)・`letEditorGo` (文書が替わった後)・`leaveWithoutPalette`・`take` は、11-h の表の交点を通す。保存 (11-e) は、この状態を変えない (編集のまま保存できる。INV-90 (7))。
 
 #### 5.19.12 大きさと既知の制限
+
+この節の従来の色付けの上限と実測値は、その経路に適用する。大きな `.json`・`.jsonc` の編集用の色付け、印刷、上限の測り方は 5.31 による。
 
 - **色付けの遅い文字 (INV-127 (4)。2026-12-20):** 48 KB 以下でも、文字の全体の色付けが 1 秒を超えるか、色付けをあきらめた文書の編集欄は、色なしにする。編集欄は、打つのが止まるたびに主スレッドで全体を色付けするためである。`CodeEditorHost.isColoringOff(text)` の 1 つの事実だけが、`SourceFileRenderer` から編集欄へ渡る。**既知の制限:** 速いと分かった文字への 20,480 字以下の書き足しは、主スレッドで色付けするので、短い変更が 48 KB までの長い文の読み方を変える場合 (例: `.cs` の、改行の無い 40 KB のコメントの印を消す) は、打つのが止まった後に 1 回だけ数秒止まりうる。止まった後は、編集欄が色なしになるので、くり返さない。理由: 変更の後の時間は、色付けするまで分からない。回避: 無い (本物のコードでは起きない見込み)。
 - ファイルの大きさの上限は Markdown と同じ (CON-08。同じまま)。編集も CON-08 の大きさまででき、200 KB 以上のファイルで編集を始めるとトーストで知らせる (NE-32。5.19.5)。48 KB を超える文字を編集して色なしになると、別のトーストで知らせる (INV-86 (2)。JGQA 問 B1 = a)。
@@ -12445,6 +12547,51 @@ mermaid 13 は、ラベルの `$$...$$` を、数式の部品 (`@mermaid-js/plug
 5. **紙での表示。** `print.css` は閉じている印の外枠の高さを 0 とし、点線とラベルを隠す。改ページを担う外枠には箱を残す (`display: none` では改ページが効かない)。印の外枠でブロック編集欄が開いている時は、さきほどの高さ 0 と `break-after: page` を当てず、`paperEditors.ts` が用意する字を出す。パレットから印刷窓を開くときの確定の順は INV-116 (4) に従う。図・画像・数式・表の配置と色は 5.24.1 の規則に従う。
 6. **確かめ方。** AT-PBK で、字句と印の並びの判定、外枠の参照、変更後の全体描画との一致、1 MB での走査回数を確かめる。`print.e2e.js` は印刷の表示と Chromium の PDF を確かめる。PRT-AO01〜AO06 は、利用者の印刷窓、実機、コピー、保存も含めて確かめる。
 
+### 5.31 大きな JSON を編集するときの色付け (SC-44、INV-148、FS-45)
+
+#### 5.31.1 経路と知らせ
+
+文字数は、改行を LF にそろえた本文の JavaScript の `.length` (UTF-16 コード単位) で数える。対象は FT-36 (`.json`) と FT-37 (`.jsonc`) で、両方とも言語は `json`。`.jsonl` (FT-87) を含むほかの種類には従来の経路を使う。開けるファイルのバイト数の上限は CON-08 に従う。
+
+| 編集中の本文 | 画面 | 編集中の紙と PDF |
+| --- | --- | --- |
+| `highlightMaxChars` (49,152 字) 以下、または対象外の種類 | 5.19.5 の層と色なし判定 | INV-85 (7) と INV-130 (6-j) |
+| 対象の種類で 49,153 字から `jsonColorMaxChars` ちょうどまで | `JsonWindowLayer`。位置の確認待ちや INV-130 による色なしの間は textarea の字 | `JsonPrintLayer` |
+| 対象の種類で `jsonColorMaxChars` を超える | textarea の字と、INV-86 (2) の検索の印 | `JsonPrintLayer` |
+
+- 対象の種類で `highlightMaxChars` を超えると、画面の配置・長さの上限・色付け直しは INV-86 に対してこの節を優先する。編集中の印刷は INV-85 (7) と INV-130 (6-j) に対してこの節を優先する。検索、置換、目次、IME、折りたたみ、Undo と Redo は既存の入口を通る。コメントを含む `.jsonc` の折りたたみは INV-92 の扱いに従う。
+- 対象の範囲内なら、表示側が全文色付けをあきらめた場合も編集用の色が付く (問 2 = a、仮決め)。INV-81 (3) と INV-127 (3) の表示側の処理は表示に使う。INV-127 (4) の全文の結果による色なし判定は、画面付近の色付けを選んだ編集欄では適用しない。この判断と、位置確認中の表示 (5.31.3) の判断は独立させ、各仮決めを個別に外せるようにする。
+- 編集開始、変更後に入力が止まった時、Save as の種類変更で経路を判じる。確定前も、textarea の全文を入力でき、画面に見える字を保つ。200 KB 以上のファイルの時間の注意 (INV-85 (9)) は既存の条件で出す。
+- 色なしの理由の判定順は INV-130 (8) に従い、対象の種類では長さの判定に `jsonColorMaxChars` を使う。長さで色なしになった場合は TXT-265 を選び、`limit` に設定値を 1,024 字単位の KB または 1,048,576 字単位の MB で表した数と単位を入れる (仮の設定値なら `1 MB`)。位置のずれで色を消す場合は TXT-133。両方とも表示側を含む INV-130 (5) の文書ごとに 1 回の通知を共用し、Reload と文書の入れ替えでその記録を作り直す。
+
+#### 5.31.2 画面に置く字と色
+
+- textarea が全文を持つ。行頭の文字位置を記録し、変更の影響する所から更新する。1 打鍵のたびに全文の行を数えず、表示側の全文色付けも編集用にやり直さない。
+- `JsonWindowLayer` は、画面の上下 `nearScreenPx.vertical` (200 px) までの行を置く。長い行では、左右 `nearScreenPx.horizontal` (1,500 px) までにかかる断片だけを置く。`nearScreenRange.ts` は実測から記録した順序付きの位置と窓の座標を受け、交わる範囲を計算する。スクロールでは、入った範囲を足し、外れた範囲の要素と色の範囲を外す。毎回、全行・全断片の DOM の位置を読まない。移動先の色が間に合うまで、その位置で読める字を保つ。
+- `jsonLongLineChars` (2,048 字) 以下の行は、行頭のコメント状態を含めて同梱の highlight.js で色付けする。それを超える行は `jsonTokens.ts` で字句に分ける。キー、文字列、エスケープ、指数を含む数、真偽値、`null`、コメント、編集中の未完成の字句を、同梱の `json` の色と範囲にそろえる。`jsonPieceChars` (512 字) を目安とする断片の切れ目に、読みの状態と横の位置を記録する。切れ目は絵文字の連結や結合文字を含む書記素の途中に置かない。横に移動するたびに行頭から読み直さない。
+- `.jsonc` の本文に `/*` がある場合は、文字列とそのエスケープ、`//` とブロックコメントを見分け、各行頭がブロックコメント内かを 1 回の走査で記録する。`/*` の無い本文では行頭のコメント状態を求める走査は 0 回。編集の後は影響のある状態を更新し、以後の未変更部分の状態が一致した所から控えを使う。
+- 打鍵では触れた字に色を引き継ぐ。200 ms 入力が止まった後に、今の画面付近を正しい色に直す。折りたたみ・展開、貼り付け、置換、Undo、Redo も変更の範囲を渡す。検索と目次の移動では、画面外の移動先を置いてから必要な色と検索の範囲を付ける。IME の下線と検索の印は、表示する字と位置に追随する。
+- 色・字句・位置の確認を小分けにし、文書・本文・配置に対応する結果だけを使う。文書の入れ替え、編集の終了、本文や倍率の変更で古くなった仕事と通知を捨てる。`CodeEditor` は既存の編集、検索、スクロール、印刷の口から層を動かす。2 つの Entity は文字、状態、数の位置を処理し、DOM と配置の実測は Framework が持つ。
+
+#### 5.31.3 行の位置ととても長い行
+
+- CSS の行高 (13 px の字に `1.5962`、狙いは 20.75 px) を継ぐ。行番号欄から行の位置を実測し、窓と編集欄の座標を同じ倍率にそろえる。JSON の窓を使うときは、`_firstShownLine` による最初の行の判定も同じ座標を使う。塊の中央と両端を確かめ、差が 2 px に収まらない区間は塊を短くする。位置は記録し、入力中は測り直さない。改行・削除・倍率変更で位置が変わったときは、記録の該当箇所を更新する。textarea の高さと幅は全文から確保し、右端・最終行までスクロールできるようにする。
+- **要検証の位置ずれ。** `13 × 1.5962` を行ごとの実測の代わりに使うと、20.75 px との差だけで 10 万行目に約 60 px が積み上がる。WebKit は textarea と行番号欄の連続した行の丸めを積み上げ、層の塊は別に丸められる。5.19.12 の旧行高 20.8 px の実測では、WebKit の 10 万行目と計算値の差が −1,735 px だった。64 行の中央だけが合う塊でも端は 2 px を超えうる。5.19.12 の 10 万行の記録は色なしの検索印である。色付きの各行、行番号、textarea の選択位置を 3 ブラウザで 10 万行まで確かめる (PRT-AJ22)。
+- `snapLineChars` を超える行があるときは、[Edit] の直後から確認が済むまで textarea の字を見せる。確認中は色なし確定の通知を消費しない。200 ms を超えて確認を続けているときだけファイル情報の横に TXT-266 を出し、確認・取消し・文書の入れ替えで外す (問 1 = a、仮決め)。
+- Safari では約 130,000 字より長い行で、従来の 1/16 px の刻みでは幅の加算がずれるおそれがある。ブラウザ名による分岐の代わりに、実際の字幅、倍率、測った差から刻みを選ぶ。元の字幅の 2.5 % 以内で、textarea と層に同じ補正を施して再測定する。補正後も差が半角 1 字の幅の半分を超える行があれば色を消す。色を消した後は差が 4 分の 1 以下に戻ったときに色を戻す (INV-130 (3))。選択・カーソル・検索の印の位置も同じ補正を使う。
+- Firefox では非常に幅の広い行の textarea 自身の字がカーソルから離れる既知の制限がある (5.19.12)。自動の DOM の位置比較に加え、見える字と textarea の選択の箱を画面で直接比べ、色付きと色なしの結果を記録する (PRT-AJ22)。
+
+#### 5.31.4 紙と PDF
+
+`JsonPrintLayer` は、印刷開始時の textarea の全文を取り、同期の `beforeprint` の間に `jsonTokens.ts` で印刷専用の色付きの層を作る。本文はテキストとして入れ、色の種類は既知の字句の種類から選ぶ。画面の上限超過、位置の確認待ち、色を消した後も同じ処理を使う。未保存の字、画面外の行、長い行の末尾まで、紙幅で折り返し、INV-139 のライトの色で印刷する。検索や変換中の印は紙に出さない。印刷の終了・取消しは既存の印刷の後始末に従い、印刷用の層を外す。編集欄のフォーカス・選択・本文・スクロールは保つ。用紙を組むための時間とメモリは PRT-AJ23 に記録する。
+
+#### 5.31.5 上限の確定と試験
+
+- `jsonColorMaxChars` は **計測まで暫定 (PROVISIONAL)** の 1,048,576 字。候補の 524,288、1,048,576、2,097,152、5,242,880 字それぞれで、短い行の多い JSON、折りたたみ後の JSON、1 行の JSON、コメント入りの `.jsonc` を測る。
+- WebKit と Chromium の各候補・各本文で、スクロール 1 回と打鍵 1 回のアプリの処理が、それぞれ中央値で `repeatedWorkBudgetMs` (4 ms) 以内であることを確かめる。最初の打鍵と繰り返しの 95 パーセンタイルも記録する。色付け、コメント状態、位置確認を含む各バックグラウンドタスクは `longTaskBudgetMs` (50 ms) 以内とし、打鍵が止まった後の処理は `pausedWorkBudgetMs` (100 ms) の目安とともに記録する。
+- 同じ本文・ブラウザ・倍率で [Edit] から実際に入力可能になるまでを、色なしの場合の 1.5 倍以内とする。最初の正しい色が出るまでの時間も記録する。両ブラウザで全条件を満たす最大の候補を採る。該当が無ければ上限は確定せず設計を見直す (PRT-AJ24、OPI-14)。
+- 字句、画面の範囲、入力と通知、印刷の組み立ては AT-JWC。操作と配置のブラウザ試験は `e2e/jsonColors.e2e.js` と `e2e/codeEditor.e2e.js`、実機と性能は PRT-AJ21〜AJ24 による。
+
 ## 付録 A: バンドル依存ライブラリ
 
 ### A.1 直接の依存
@@ -12551,6 +12698,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | OPI-7 | タッチ端末での編集パレットのボタンの大きさ (今は 28 px) | 5.15.1、PRT-V09、`src/css/style.css` | オーナー (PRT-V09 の結果で決める) | マウスと同じ 28 px とする | PRT-V09 |
 | OPI-9 | すき間の点線が出る、すき間の線からの距離 (`gapHitPx`。今は 6 px) | INV-73 (1)、オーナーの裁定 B1 (距離の記録は見つからない)、PRT-Y05、`src/js/config.ts` | オーナー (PRT-Y05 の結果で決める) | 6 px とする。INV-73 (1-a) により、ブロックの中へ入る幅は 3 px に収まる | PRT-Y05 |
 | OPI-13 | 改ページの印の編集欄が開いたままのとき、その位置で紙を替えるか | INV-107 (6)、5.29 | オーナー | その欄の字を段落として出し、その位置で紙を替えない。普通のブロック編集欄と同じ印刷の扱いにする | AT-PBK-08、AT-PBK-14、PRT-AO05 |
+| OPI-14 | 大きな JSON を編集中に色付けする文字数の上限 | INV-148、5.31.5 | オーナー (PRT-AJ24 の結果で決める) | 暫定 1,048,576 字 | AT-JWC、PRT-AJ21、PRT-AJ24 |
 
 ## 付録 B: 機械が読む原本と言語ごとのヘルプ (2026-12-14、段階 U5)
 
@@ -12825,6 +12973,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | AT-ENC | Encoding | textEncoding.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-IND | Indent | indentText.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-JFO | JSON Fold | jsonFold.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-JWC | JSON Window Colors | 大きな JSON の編集と印刷の色付け | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-COL | Code Outline | codeOutline.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-CEH | Code Edit History | CodeEditHistory | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-CDOC | Code Document | CodeDocument | `spec/gen2_prerelease_test_spec_ja.md AT.2` |

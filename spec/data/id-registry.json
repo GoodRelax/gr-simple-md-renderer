@@ -120,6 +120,7 @@
     {"prefix": "AT-ENC", "standsFor": "Encoding", "meaning": {"en": "textEncoding.ts", "ja": "textEncoding.ts"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-IND", "standsFor": "Indent", "meaning": {"en": "indentText.ts", "ja": "indentText.ts"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-JFO", "standsFor": "JSON Fold", "meaning": {"en": "jsonFold.ts", "ja": "jsonFold.ts"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-JWC", "standsFor": "JSON Window Colors", "meaning": {"en": "Colors for large JSON in the editor and on paper", "ja": "大きな JSON の編集と印刷の色付け"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-COL", "standsFor": "Code Outline", "meaning": {"en": "codeOutline.ts", "ja": "codeOutline.ts"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-CEH", "standsFor": "Code Edit History", "meaning": {"en": "CodeEditHistory", "ja": "CodeEditHistory"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-CDOC", "standsFor": "Code Document", "meaning": {"en": "CodeDocument", "ja": "CodeDocument"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

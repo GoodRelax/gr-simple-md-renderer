@@ -516,6 +516,18 @@ describe("CodeEditor: behaviour of the spec without a test before (INV-85 (2), I
     expect(document.activeElement).toBe(input());
   });
 
+  it("AT-JWC-51 should use the existing first shown line calculation for small JSON under zoom", () => {
+    const text = "[\n0,\n1,\n2\n]\n";
+    editor = new CodeEditor(preview, { ...host, isJson: () => true });
+    history.reset(text, 0, 0);
+    vi.spyOn(window, "getComputedStyle").mockReturnValue({ paddingTop: "8px", lineHeight: "20px" } as CSSStyleDeclaration);
+    vi.spyOn(preview, "getBoundingClientRect").mockReturnValue({ top: 0 } as DOMRect);
+    vi.spyOn(HTMLTextAreaElement.prototype, "offsetHeight", "get").mockReturnValue(120);
+    vi.spyOn(HTMLTextAreaElement.prototype, "getBoundingClientRect").mockReturnValue({ top: -48, height: 240 } as DOMRect);
+    editor.start(text, history);
+    expect([input().selectionStart, input().selectionEnd]).toEqual([5, 5]);
+  });
+
   it("AT-CED-32 INV-87 (5): should take a held fold key in the editor and fold once", () => {
     start("{}");
     keydown(input(), "{", { code: "BracketLeft", ctrlKey: true, shiftKey: true });

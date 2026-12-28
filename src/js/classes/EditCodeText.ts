@@ -239,6 +239,9 @@ export default class EditCodeText {
         runEditStep("colors off toast", () => this._tellNoColors());
         runEditStep("settled text", () => this._parts.screen.codeTextSettled());
       },
+      // Spec: INV-148.
+      // Why: A measurement does not change the text, the undo record or the search results.
+      onAlignmentChanged: () => runEditStep("colors off toast", () => this._tellNoColors()),
     };
   }
 }

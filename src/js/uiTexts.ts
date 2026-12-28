@@ -172,6 +172,8 @@ export const UI_TEXTS = {
       slowEdit: "This file is 200 KB or larger. Showing and editing it may take time.", // TXT-131, INV-85
       colorsOff: (kb: number) => `Colors are off while editing text over ${kb} KB.`, // TXT-132, INV-86
       colorsOffLongLine: "Colors are off while editing text with a very long line.", // TXT-133, INV-130
+      jsonColorsOff: (limit: string) => `Colors are off while editing JSON over ${limit}.`, // TXT-265, INV-148
+      checkingAlignment: "Checking text alignment...", // TXT-266, INV-148
       fileType: (ext: string) => `${ext} file`, // TXT-134, INV-90
       savedMarkdownUtf8: "Saved in UTF-8: .md files are always UTF-8.", // TXT-135, INV-89, INV-90
       editorLabel: "Code editor", // TXT-136, INV-85

@@ -8,18 +8,23 @@ import type { FileReference } from "./fileReference.ts";
 
 // Spec: INV-86 (2), INV-127 (4), INV-130.
 // Summary: The type shall name why an edited text has no colors: "length" over the length limit, "longLine" where the colors stand off the characters of a long line, "slow" where the host turned them off for the time they take.
-export type PlainReason = "length" | "longLine" | "slow";
+export type PlainReason = "length" | "jsonLength" | "longLine" | "slow";
 
 /** Summary: The port shall be what the editor tells of its text: a change at each key, and the pause after typing. */
 export interface EditedTextListener {
   onTextChanged: (text: string) => void;
   onTextSettled: () => void;
+  /** Spec: INV-148. */
+  onAlignmentChanged?: () => void;
 }
 
 export interface CodeEditorHost extends EditedTextListener {
   highlight: (text: string, language?: string | null) => string | null;
   /** Spec: INV-127 (4). */
   isColoringOff?: (text: string) => boolean;
+  /** Spec: INV-148. */
+  isJson?: () => boolean;
+  stopWholeColoring?: () => void;
   canFold: () => boolean;
   onFold: (direction: "fold" | "unfold") => void;
 }
@@ -64,7 +69,7 @@ export interface CodeViewPort {
 }
 
 /** Summary: The type shall name what the user is told about the code document (documentNotices.ts holds the texts). */
-export type CodeNotice = "foldJsonOnly" | "foldInvalid" | "nothingToFold" | "nothingToUnfold" | "slowEdit" | "colorsOffByLength" | "colorsOffByLongLine" | "savedMarkdownInUtf8" | "saveFailed";
+export type CodeNotice = "foldJsonOnly" | "foldInvalid" | "nothingToFold" | "nothingToUnfold" | "slowEdit" | "colorsOffByLength" | "jsonColorsOff" | "colorsOffByLongLine" | "savedMarkdownInUtf8" | "saveFailed";
 
 export interface CodeNoticePort {
   tell(notice: CodeNotice): void;

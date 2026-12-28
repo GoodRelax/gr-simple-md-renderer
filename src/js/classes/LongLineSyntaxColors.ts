@@ -185,6 +185,9 @@ export default class LongLineSyntaxColors {
    * @purity non-pure
    */
   colorNearScreen() {
+    // Spec: INV-148.
+    // Why: The JSON window already chose the pieces by their recorded positions.
+    if (this._layer.classList.contains("code-edit-json-window")) return;
     const { chunkMarginXPx: marginXPx, chunkMarginYPx: marginYPx } = CONFIG.codeEdit;
     const chunks = this._layer.querySelectorAll(`.${CHUNK_CLASS}`); // Why: A list is made once, because jsdom walks a live one again at each item.
     const nearFlags = [];

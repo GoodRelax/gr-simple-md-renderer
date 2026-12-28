@@ -1115,6 +1115,30 @@
         "ja": "コードビューの上部バーの [{{TXT-9 Commands}}] (`commandsBtn`) または `p` で出す小さな箱 (`#codeCommandPalette`)。今は JSON の折りたたみの 2 つの命令だけ (INV-92 (5)、NE-13)"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
+    },
+    {
+      "key": "jsonWindowLayer",
+      "id": "TRM-97",
+      "label": {
+        "en": "Near-screen JSON layer",
+        "ja": "画面付近の JSON の層"
+      },
+      "definition": {
+        "en": "The editor layer containing the lines and long-line pieces near the visible area of a large JSON document. The textarea holds the whole text (INV-148, 5.31).",
+        "ja": "大きな JSON の編集中に、画面の近くの行と長い行の断片を置く層。textarea は本文の全文を持つ (INV-148、5.31)"
+      }
+    },
+    {
+      "key": "jsonPrintLayer",
+      "id": "TRM-98",
+      "label": {
+        "en": "JSON print layer",
+        "ja": "JSON の印刷用の層"
+      },
+      "definition": {
+        "en": "The temporary colored layer made from the whole text of the JSON editor when printing starts (INV-148, 5.31).",
+        "ja": "印刷開始時の JSON の編集欄の全文から一時的に作る色付きの層 (INV-148、5.31)"
+      }
     }
   ]
 }

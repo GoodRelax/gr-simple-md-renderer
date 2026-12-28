@@ -107,6 +107,58 @@
     overflow: visible;
   }
 
+  /* Spec: INV-148. The printable copy has its own line numbers so
+     wrapped lines cannot move the following numbers away from their text. */
+  #codeEditBody:has(> .code-edit-json-paper) {
+    display: block;
+    width: auto;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  #codeEditBody:has(> .code-edit-json-paper) > .code-edit-stack,
+  #codeEditBody:has(> .code-edit-json-paper) > .code-edit-gutter,
+  .code-edit-json-check {
+    display: none;
+  }
+
+  #preview #codeEditBody > .code-edit-json-paper {
+    display: block;
+    counter-reset: json-paper-line;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font: inherit;
+    line-height: inherit;
+    letter-spacing: normal;
+    tab-size: inherit;
+    color: inherit;
+    background: transparent;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow: visible;
+    break-inside: auto;
+  }
+
+  .code-edit-json-paper-line {
+    display: block;
+    counter-increment: json-paper-line;
+    padding-left: 5.5em;
+    text-indent: -5.5em;
+  }
+
+  .code-edit-json-paper-line::before {
+    display: inline-block;
+    content: counter(json-paper-line);
+    width: 4em;
+    margin-right: 1.5em;
+    text-indent: 0;
+    text-align: right;
+    color: #59636e;
+  }
+
   /* The cells have the widths of their longest words as far as the paper is
      wide enough (paperTables.ts) */
   #preview .grsmd-paper-table :is(th, td) {

@@ -891,6 +891,50 @@ describe("The parts of the code document: edit mode (INV-85, INV-88) and the JSO
     preview = null as unknown as HTMLDivElement;
   });
 
+  it.each(["data.json", "data.jsonc"])("AT-JWC-41 should keep the large-file warning alone for %s within the JSON limit", async (name) => {
+    withEditor();
+    const text = '{"value":true}\n'.repeat(24000);
+    await open(utf8(text), { name });
+    codeEdit.switchCodeEditMode.toggleEdit();
+    expect(codeEdit.openCodeEditor()?.plainReason).toBeNull();
+    expect(host.toast.mock.calls).toEqual([[m.codeEdit.slowEdit]]);
+  });
+
+  it("AT-JWC-42 should tell the JSON length reason once per document and again after Reload", async () => {
+    withEditor();
+    const text = utf8(" ".repeat(CONFIG.codeEdit.jsonColorMaxChars + 1));
+    await open(text, { name: "data.json" });
+    const notice = m.codeEdit.jsonColorsOff("1 MB");
+    codeEdit.switchCodeEditMode.toggleEdit();
+    expect(host.toast.mock.calls).toEqual([[m.codeEdit.slowEdit], [notice]]);
+    codeEdit.switchCodeEditMode.toggleEdit();
+    codeEdit.switchCodeEditMode.toggleEdit();
+    expect(host.toast.mock.calls.filter(([message]) => message === notice)).toHaveLength(1);
+    codeEdit.switchCodeEditMode.toggleEdit();
+    const reload = codeEdit.readCodeFile.startReload();
+    await readAgain(reload, file(text, "data.json"));
+    takeReloaded(codeEdit, reload);
+    codeEdit.switchCodeEditMode.toggleEdit();
+    expect(host.toast.mock.calls.filter(([message]) => message === notice)).toHaveLength(2);
+    expect(host.toast.mock.calls.some(([message]) => message === colorsOff)).toBe(false);
+  });
+
+  it("AT-JWC-43 should keep JSON colors after the view gave up and count its earlier notice", async () => {
+    withEditor(undefined, { isColoringGivenUp: () => true, isColoringOff: () => true });
+    await open(utf8("true\n".repeat(12000)), { name: "data.jsonc" });
+    codeEdit.switchCodeEditMode.toggleEdit();
+    expect(codeEdit.openCodeEditor()?.plainReason).toBeNull();
+    vi.useFakeTimers();
+    try {
+      type(" ".repeat(CONFIG.codeEdit.jsonColorMaxChars + 1));
+      vi.advanceTimersByTime(CONFIG.codeEdit.highlightPauseMs);
+      expect(codeEdit.openCodeEditor()?.plainReason).toBe("jsonLength");
+      expect(host.toast).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("AT-CEC-26 should start the editor (made once) on the document's text on toggleEdit, tell the host of edit mode, and show the edited text in the view on the next toggle", async () => {
     const createEditor = withEditor();
     await open(utf8("a\n"));

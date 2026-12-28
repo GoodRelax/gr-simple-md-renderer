@@ -124,8 +124,8 @@ test("INV-92 (5) should open the command palette at p, fold and unfold from its 
   await expect(box).toBeHidden();
 });
 
-test("INV-86 (2), INV-92 (2) should keep the colors of a 100 KB JSON folded in the view, show it plain in edit mode with one toast that colors are off, keep it plain and tell no more at a fold there, and color the view again (JGQA B1 = a)", async ({ page }) => {
-  // Why: These are the owner's steps on beta7 (11,476 lines, 350 KB) in small: over the 48 KB plain limit, under the 200 KB toast of NE-32.
+test("INV-148, INV-92 (2) should color a 100 KB JSON when folded in the view and in the editor", async ({ page }) => {
+  // Why: The smaller copy of the fold case stays below the 200 KB time notice.
   const tasks = Array.from({ length: 900 }, (_, i) => ({ uid: i, name: `Task ${i}`, links: [{ uid: i + 1, type: "FS" }] }));
   const json = JSON.stringify({ documentStamp: { at: "2026-08-20" }, scheduleData: { tasks } }, null, 2) + "\n";
   expect(json.length).toBeGreaterThan(48 * 1024);
@@ -151,17 +151,15 @@ test("INV-86 (2), INV-92 (2) should keep the colors of a 100 KB JSON folded in t
   await expect(colored).toBeAttached();
   await page.keyboard.press("Escape");
   await page.locator("#editBtn").click();
-  await expect(page.locator("#codeEditBody")).toHaveClass(/\bcode-edit-plain\b/);
-  await expect(page.locator("#toastContainer .toast", { hasText: message })).toHaveCount(1);
-  // Why: The number of toasts only grows, so a second one that has come by now would show here.
-  expect(await toasts()).toBe(1);
+  const editorColors = page.locator("#codeEditBody .code-edit-layer .hljs-attr").first();
+  await expect(editorColors).toBeVisible();
+  expect(await toasts()).toBe(0); // Why: This checkpoint isolates entering edit mode from the fold that follows.
   await page.locator("#commandsBtn").click();
   for (let i = 0; i < 5; i++) await fold.click();
   await expect(editor(page)).toHaveValue(/^\{\n {2}"documentStamp": \{ "at": "2026-08-20" \},\n {2}"scheduleData": \{ "tasks": \[/);
-  await page.waitForTimeout(500); // Why: the pause after the fold (highlightPauseMs, 200 ms) is where a second toast would come
-  await expect(page.locator("#codeEditBody")).toHaveClass(/\bcode-edit-plain\b/);
-  // Why: The number of toasts only grows, and a second one would have come at the pause above.
-  expect(await toasts()).toBe(1);
+  await expect(editorColors).toBeVisible();
+  await page.waitForTimeout(500); // Why: The observer also counts a toast sent at the pause after the fold.
+  expect(await toasts()).toBe(0);
   await page.locator("#editBtn").click(); // Why: a press outside the command palette closes it too (INV-92 (5))
   await expect(view.locator(".code-line")).toHaveCount(5);
   await expect(colored).toBeAttached();

@@ -53,6 +53,7 @@ export default class TellColoringDisabled {
   tellReason(reason: PlainReason | null) {
     if (reason === null || reason === "slow") return; // Why: whoever turned the colors off for the time they take tells it (INV-127 (2)(4)), through tellOnce.
     if (languageOrPlaintext(this._currentCodeDocument.fileName()) === "plaintext") return; // Why: no colors of this text can go (INV-86 (2), INV-130 (7)).
-    this.tellOnce(() => this._notices.tell(reason === "longLine" ? "colorsOffByLongLine" : "colorsOffByLength"));
+    const notice = reason === "jsonLength" ? "jsonColorsOff" : reason === "longLine" ? "colorsOffByLongLine" : "colorsOffByLength";
+    this.tellOnce(() => this._notices.tell(notice));
   }
 }

@@ -313,7 +313,8 @@ const ui = new UIController(drawing, state, elements, scrollEngine, {
         host.codeEditModeChanged(isEditing);
       },
     }, oneSave, {
-      createEditor: (editorHost) => new CodeEditor(elements.preview, editorHost, { isApple }),
+      createEditor: (editorHost) => new CodeEditor(elements.preview, editorHost, { isApple, fileInfo: elements.fileInfo }),
+      stopWholeColoring: () => sourceFileRenderer.stopColoring(),
       highlight: (text, language) => sourceFileRenderer.highlightText(text, language),
       isColoringOff: (text, language) => sourceFileRenderer.isColoringOff(text, language),
       isColoringGivenUp: () => sourceFileRenderer.isColoringGivenUp(),

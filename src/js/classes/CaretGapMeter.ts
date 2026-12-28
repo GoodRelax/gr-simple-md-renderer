@@ -2,6 +2,8 @@ import { CONFIG } from "../config.ts";
 import { charSpacingPx, layerLineHtml, linesOver } from "../longLineTokens.ts";
 import { indexRange } from "../ranges.ts";
 import { escapeHtml } from "../textTransforms.ts";
+import { jsonSpacingPx } from "../nearScreenRange.ts";
+import type { JsonPieces } from "../jsonTokens.ts";
 
 // Why: A long sample shows a text box's sum error (WebKit 0.0004 px a character at 4,096 characters, Chromium none), so the width comes from a short sample, exact in 32-bit floats at a zoom of 3 too.
 const CHAR_SAMPLE_CLASS = "code-edit-char-sample";
@@ -44,6 +46,7 @@ export default class CaretGapMeter {
   declare _graphemes: Intl.Segmenter | null;
   declare _measured: Map<string, number>;
   declare _isDivAsTextarea: boolean;
+  declare _jsonGaps: WeakMap<JsonPieces, { spacing: number; gap: number }>;
 
   /**
    * @purity non-pure
@@ -56,6 +59,7 @@ export default class CaretGapMeter {
     this._graphemes = null; // Summary: The field shall be null until a line is measured.
     this._measured = new Map(); // Summary: The field shall hold the gap of each long line of the last text (_measureCaretGap), so a key elsewhere measures none again.
     this._isDivAsTextarea = true; // Summary: The field shall be false once a div was not as wide as a textarea with the same text (Chromium).
+    this._jsonGaps = new WeakMap();
   }
 
   /**
@@ -83,9 +87,114 @@ export default class CaretGapMeter {
    * Why: A zoom changes every width, so nothing measured before it counts.
    * @purity non-pure
    */
-  forgetMeasures() {
+  forgetMeasures(jsonWindow = false) {
     this._hasWidthError = null;
     this._measured.clear();
+    this._jsonGaps = new WeakMap();
+    if (jsonWindow) this._isDivAsTextarea = true;
+  }
+
+  /**
+   * Spec: INV-148.
+   * Why: A rounded offsetHeight of a short editor gives too little precision for a line a million px wide.
+   * @purity non-pure
+   */
+  jsonScale(): number {
+    const sample = this._addSample("div");
+    const length = 2 ** 20;
+    sample.style.width = `${length}px`;
+    const scale = sample.getBoundingClientRect().width / length;
+    sample.remove();
+    return scale > 0 ? scale : 1;
+  }
+
+  /**
+   * Spec: INV-148, INV-130.
+   * Summary: The method shall measure the layer's pieces and the caret in separate turns, retrying with a representable width at most once.
+   * Why: Only the final answer changes the hysteresis. A cancelled check leaves the last completed answer in force.
+   * @purity non-pure
+   */
+  *checkJson(lines: ReadonlyArray<readonly [string, JsonPieces]>, root: HTMLElement, scale: number): Generator<void, boolean> {
+    const { snapLineChars, standOffLimitChars, standOffReturnShare, charWidthStepPx, jsonMaxWidthChange } = CONFIG.codeEdit;
+    const limit = this._isOff ? standOffLimitChars * standOffReturnShare : standOffLimitChars;
+    let longest = 0;
+    for (const [line, pieces] of lines) {
+      if (!pieces.whole) longest = Math.max(longest, line.length);
+    }
+    const width = this._readCharWidthPx(CHAR_SAMPLE_EXACT_CHARS) / scale;
+    const correction = longest > snapLineChars ? jsonSpacingPx(width, scale, longest, charWidthStepPx, jsonMaxWidthChange) : null;
+    const current = parseFloat(root.style.getPropertyValue("--code-edit-spacing")) || 0;
+    const canKeep = Math.abs(current) <= width * jsonMaxWidthChange;
+    const first = canKeep && longest > snapLineChars ? current : 0;
+    const attempts = correction !== null && correction !== first ? [first, correction] : [first];
+    let off = false;
+    for (const spacing of attempts) {
+      if (spacing === 0) root.style.removeProperty("--code-edit-spacing");
+      else root.style.setProperty("--code-edit-spacing", `${spacing}px`);
+      off = false;
+      yield;
+      for (const [line, pieces] of lines) {
+        if (pieces.whole) continue;
+        const known = this._jsonGaps.get(pieces);
+        const gap = known?.spacing === spacing ? known.gap : yield* this._jsonGap(line, pieces, width + spacing, scale);
+        this._jsonGaps.set(pieces, { spacing, gap });
+        if (gap > limit) {
+          off = true;
+          break;
+        }
+      }
+      if (!off) break;
+    }
+    this._isOff = off;
+    return off;
+  }
+
+  /**
+   * Spec: INV-148.
+   * Why: Each batch starts at the true indent of its first character, so a tab still uses the line's tab stops.
+   * Why: A sample contains only a few pieces and is removed before yielding. No hidden line survives an edit.
+   * @purity non-pure
+   */
+  *_jsonGap(line: string, pieces: JsonPieces, width: number, scale: number): Generator<void, number> {
+    const { cuts } = pieces;
+    const count = cuts.length - 1;
+    const x = [0];
+    pieces.x = x;
+    if (!(width > 0)) {
+      for (const end of cuts.slice(1)) x.push(end);
+      return 0;
+    }
+    const batchSize = 8;
+    for (const batch of indexRange(0, Math.ceil(count / batchSize))) {
+      const from = batch * batchSize;
+      const to = Math.min(count, from + batchSize);
+      const sample = this._addSample("div");
+      sample.style.textIndent = `${x[from]}px`;
+      try {
+        for (const index of indexRange(from, to)) {
+          const part = document.createElement("span");
+          part.textContent = line.slice(cuts[index], cuts[index + 1]);
+          sample.append(part);
+        }
+        const left = sample.getBoundingClientRect().left;
+        for (const part of sample.children) x.push((part.getBoundingClientRect().right - left) / scale);
+      } finally {
+        sample.remove();
+      }
+      yield;
+    }
+    if (line.length <= CONFIG.codeEdit.snapLineChars) return 0;
+    let gap = 0;
+    const places = CONFIG.codeEdit.standOffPlaces;
+    for (const place of indexRange(1, places + 1).reverse()) {
+      const index = Math.round((count - 1) * place / places);
+      const before = line.slice(0, cuts[index]);
+      const caret = this.caretPlacePx(before);
+      gap = Math.max(gap, Math.abs(x[index] - caret) / width);
+      yield;
+      if (gap > CONFIG.codeEdit.standOffLimitChars) break;
+    }
+    return gap;
   }
 
   /**

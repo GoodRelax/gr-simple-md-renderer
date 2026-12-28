@@ -39,6 +39,11 @@ export function textOfNotice(notice: CodeNotice): string {
       return texts[notice];
     case "colorsOffByLength":
       return texts.colorsOff(CONFIG.codeEdit.highlightMaxChars / 1024);
+    case "jsonColorsOff": {
+      const kb = CONFIG.codeEdit.jsonColorMaxChars / 1024;
+      const limit = kb >= 1024 ? `${kb / 1024} MB` : `${kb} KB`;
+      return texts.jsonColorsOff(limit);
+    }
     case "colorsOffByLongLine":
       return texts.colorsOffLongLine;
     case "savedMarkdownInUtf8":

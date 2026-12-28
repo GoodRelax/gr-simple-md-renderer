@@ -1623,6 +1623,45 @@ body.dark #keyHint {
   color: inherit;
 }
 
+/* Spec: INV-148. The stack gives the textarea the whole document's
+   extent even when its colored rows have no place in the flow. */
+.code-edit-json .code-edit-stack {
+  min-height: calc(var(--code-lines, 0) * var(--code-line-height) * 1em + 44px);
+}
+
+.code-edit-json-row {
+  position: absolute;
+  left: 0;
+  width: max-content;
+  white-space: pre;
+}
+
+.code-edit-json-pending .code-edit-input {
+  color: inherit;
+}
+
+.code-edit-json-check {
+  align-self: center;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.code-edit-json-paper {
+  display: none;
+}
+
+@media screen {
+  #codeEditBody.code-edit-json-pending .code-edit-json-row {
+    visibility: hidden;
+  }
+
+  #codeEditBody .code-edit-json-window .code-edit-match,
+  #codeEditBody .code-edit-json-window .code-edit-match::highlight(grsmd-find),
+  #codeEditBody .code-edit-json-window .code-edit-match::highlight(grsmd-find-current) {
+    color: transparent;
+  }
+}
+
 /* Spec: INV-86 (e). */
 .code-edit-char-sample {
   position: absolute;

@@ -5,6 +5,8 @@ import { inferIndentUnit, indentChange, leadingIndentAt } from "../indentText.ts
 import { FIND_HIGHLIGHTS } from "./MatchHighlight.ts";
 import CaretGapMeter from "./CaretGapMeter.ts";
 import LongLineSyntaxColors from "./LongLineSyntaxColors.ts";
+import JsonWindowLayer from "./JsonWindowLayer.ts";
+import JsonPrintLayer from "./JsonPrintLayer.ts";
 import { lineFeedsIn } from "../caretMatching.ts";
 import { firstInOrder, indexRange, lineStartIn } from "../ranges.ts";
 import { blockCounts, isChunkedLine } from "../longLineTokens.ts";
@@ -154,7 +156,7 @@ export default class CodeEditor {
   declare _standOff: CaretGapMeter | null;
   declare _settleTimer: number;
   declare _viewTimer: number;
-  declare _printText: Text | null;
+  declare _layers: { json: JsonWindowLayer | null; paper: Text | HTMLElement | null; info: HTMLElement | null };
   declare _match: { line: HTMLElement; start: number } | null;
   declare _onViewChanged: () => void;
   declare _isLayerForPrint: boolean;
@@ -168,7 +170,7 @@ export default class CodeEditor {
    * @param platform - isApple: Cmd is the primary modifier, the
    *   fold keys are Cmd+Option+[ / ] (INV-14, INV-92)
    */
-  constructor(previewEl: HTMLElement, host: CodeEditorHost, { isApple = false }: { isApple?: boolean } = {}) {
+  constructor(previewEl: HTMLElement, host: CodeEditorHost, { isApple = false, fileInfo = null }: { isApple?: boolean; fileInfo?: HTMLElement | null } = {}) {
     this._previewEl = previewEl;
     this._host = host;
     this._isApple = isApple;
@@ -194,7 +196,7 @@ export default class CodeEditor {
     this._standOff = null; // Summary: The field shall be null when not editing.
     this._settleTimer = 0;
     this._viewTimer = 0;
-    this._printText = null; // Summary: The field shall hold the text an empty layer shows while printing.
+    this._layers = { json: null, paper: null, info: fileInfo };
     this._isLayerForPrint = false;
     this._match = null; // Summary: The field shall hold the match put into the empty layer (_putMatch) and its place in the text, or null when the layer was written since.
     this._onViewChanged = () => this._scheduleViewCheck();
@@ -288,13 +290,14 @@ export default class CodeEditor {
    */
   linePlace(line: number): { element: HTMLElement; offset: number } | null {
     if (!this._root) return null;
-    return { element: this._input as HTMLTextAreaElement, offset: this._metrics().top + this._readLineTops()(line) };
+    const offset = this._layers.json?.lineTop(line) ?? this._readLineTops()(line);
+    return { element: this._input as HTMLTextAreaElement, offset: this._metrics().top + offset };
   }
 
   /** @purity semi-pure-mutable */
   placeOf(offset: number): { element: HTMLElement; offset: number } | null {
     if (!this._root) return null;
-    return this.linePlace(lineOfOffset((this._input as HTMLTextAreaElement).value, offset));
+    return this.linePlace(this._layers.json?.lineOf(offset) ?? lineOfOffset((this._input as HTMLTextAreaElement).value, offset));
   }
 
   // Section: semi-pure-mutable: internals
@@ -355,6 +358,11 @@ export default class CodeEditor {
    * @purity semi-pure-mutable
    */
   _lineRange(start: number, end: number): Range | null {
+    if (this._layers.json) {
+      const row = this._layers.json.visibleLine(start);
+      if (!row || row.start > start) return null;
+      return rangeIn(row.el, start - row.start, end - row.start);
+    }
     const text = this._shown;
     if (end > text.length) return null;
     const span = this._blockSpan(lineOfOffset(text, start), 1);
@@ -383,9 +391,13 @@ export default class CodeEditor {
     const numbers = gutter.firstChild as Text | null;
     const height = gutter.offsetHeight;
     if (!numbers || height === 0) return (line) => line * lineHeight;
-    const scale = gutter.getBoundingClientRect().height / height;
+    const box = gutter.getBoundingClientRect();
+    const scale = box.height / height;
     const firstTop = charTopPx(numbers, 0);
-    return (line) => (line >= this._lineCount ? line * lineHeight : (charTopPx(numbers, lineNumberCharIndex(line)) - firstTop) / scale);
+    const count = this._lineCount;
+    // Why: The position cache can ask for another line after the whole gutter has scrolled.
+    return (line) => (line >= count ? line * lineHeight
+      : (charTopPx(numbers, lineNumberCharIndex(line)) - firstTop - (this._layers.json ? gutter.getBoundingClientRect().top - box.top : 0)) / scale);
   }
 
   /** @purity semi-pure-mutable */
@@ -404,8 +416,14 @@ export default class CodeEditor {
     const { top, lineHeight } = this._metrics();
     if (lineHeight <= 0) return 0;
     const shownTop = Math.max(0, this._previewEl.getBoundingClientRect().top);
-    const below = shownTop - (this._input as HTMLTextAreaElement).getBoundingClientRect().top - top;
-    const topOf = this._readLineTops();
+    const input = this._input as HTMLTextAreaElement;
+    const box = input.getBoundingClientRect();
+    const json = this._layers.json;
+    const height = json ? input.offsetHeight : 0;
+    const scale = height > 0 ? box.height / height : 1;
+    const below = (shownTop - box.top) / (scale || 1) - top;
+    const read = this._readLineTops();
+    const topOf = (line: number) => json?.lineTop(line) ?? read(line);
     return firstInOrder(0, this._lineCount, (line) => !(topOf(line) < below));
   }
 
@@ -458,7 +476,8 @@ export default class CodeEditor {
     this._previewEl.replaceChildren(this._root as HTMLDivElement);
     this._drawLayer(text);
     if (window.scrollY !== scrollY) window.scrollTo(0, scrollY);
-    const caret = lineStartIn(text, this._firstShownLine());
+    const first = this._firstShownLine();
+    const caret = this._layers.json?.startOf(first) ?? lineStartIn(text, first);
     input.setSelectionRange(caret, caret);
     history.noteSelection(caret, caret);
     history.readSelectionWith(() => [input.selectionStart, input.selectionEnd]);
@@ -481,6 +500,8 @@ export default class CodeEditor {
     this._viewTimer = 0;
     this._composing = null;
     runEditStep("composition", () => this._markComposition());
+    runEditStep("layer", () => this._layers.json?.stop());
+    this._layers.json = null;
     runEditStep("layer", () => this._colors?.stop());
     this._colors = null;
     this._standOff = null;
@@ -489,7 +510,7 @@ export default class CodeEditor {
     window.removeEventListener("beforeprint", this._onBeforePrint);
     this._stopPrintEnds?.();
     this._stopPrintEnds = null;
-    this._printText = null;
+    this._layers.paper = null;
     this._isLayerForPrint = false;
     window.removeEventListener("resize", this._onViewChanged);
     this._root.remove();
@@ -570,7 +591,7 @@ export default class CodeEditor {
    */
   moveCaretToLine(line: number) {
     if (!this._root) return;
-    const at = lineStartIn((this._input as HTMLTextAreaElement).value, line);
+    const at = this._layers.json?.startOf(line) ?? lineStartIn((this._input as HTMLTextAreaElement).value, line);
     this.select(at, at);
   }
 
@@ -582,7 +603,8 @@ export default class CodeEditor {
    */
   rangeOf(start: number, end: number): Range | null {
     if (!this._root || this._isTyping) return null;
-    return this._isLayerEmpty() ? this._putMatch(start, end) : rangeIn(this._code as HTMLElement, start, end);
+    const separate = this._layers.json !== null || this._isLayerEmpty();
+    return separate ? this._putMatch(start, end) : rangeIn(this._code as HTMLElement, start, end);
   }
 
   /**
@@ -668,7 +690,7 @@ export default class CodeEditor {
     const text = input.value;
     const before = this._before;
     this._before = null;
-    this._host.onTextChanged(text);
+    this._reportTextChanged(text);
     // Why: The selection after is read only when needed, because reading it costs WebKit time that grows with the text.
     if (!runEditStep("history", () => (this._history as CodeEditHistory).recordTyping(text, null, null, before))) this._restartHistory(text);
     const composing = this._composing;
@@ -681,6 +703,10 @@ export default class CodeEditor {
 
   /** @purity non-pure */
   _followTyping(e: { data?: string | null; inputType?: string } | undefined, text: string, before: number[] | null) {
+    if (this._layers.json) {
+      this._followJson(text, null);
+      return;
+    }
     if (this._canFollow(text)) this._followEdit(text, textChange(this._shown, text));
     else this._leaveLayer(lineFeedsIn(this._insertedText(e, text, before)));
   }
@@ -941,11 +967,14 @@ export default class CodeEditor {
   }
 
   /**
-   * Why: The mark starts from the selection's start (read once, as at a typing step's start), and not on a plain text, where WebKit's read takes time growing with it.
+   * Spec: INV-86 (c), INV-148.
+   * Why: The JSON window can become ready during an active composition, so it needs the start even while the textarea is visible.
    * @purity non-pure
    */
   _onCompositionStart() {
-    if (this._plainReason !== null || this._isLayerHidden) return;
+    const canWindow = this._canWindowJson((this._input as HTMLTextAreaElement).value);
+    const isPlain = this._plainReason !== null || this._isLayerHidden;
+    if (!canWindow && isPlain) return;
     const start = (this._input as HTMLTextAreaElement).selectionStart;
     this._composing = { start, end: start };
   }
@@ -1111,8 +1140,14 @@ export default class CodeEditor {
     const input = this._input as HTMLTextAreaElement;
     input.setRangeText(inserted, at, at + removed.length);
     const text = input.value;
-    this._host.onTextChanged(text);
+    this._reportTextChanged(text);
     return text;
+  }
+
+  /** Spec: INV-148. @purity non-pure */
+  _reportTextChanged(text: string) {
+    if (this._isLargeJson(text)) this._host.stopWholeColoring?.();
+    this._host.onTextChanged(text);
   }
 
   /**
@@ -1146,9 +1181,26 @@ export default class CodeEditor {
 
   /** @purity non-pure */
   _followOwnEdit(change: { at: number; removed: string; inserted: string }, text: string) {
+    if (this._layers.json) {
+      this._followJson(text, change);
+      return;
+    }
     const isLayerInStep = this._shown.length - change.removed.length + change.inserted.length === text.length;
     if (isLayerInStep && this._canFollow(text)) this._followEdit(text, change);
     else this._leaveLayer(lineFeedsIn(change.inserted) - lineFeedsIn(change.removed));
+  }
+
+  /** Spec: INV-148. @purity non-pure */
+  _followJson(text: string, change: { at: number; removed: string; inserted: string } | null) {
+    const json = this._layers.json as JsonWindowLayer;
+    const follows = json.edit(text, change);
+    this._isTyping = true;
+    this._match?.line.remove();
+    this._match = null;
+    const count = json.index(text);
+    this._addRoomForLines(count - this._lineCount - this._extraLines);
+    if (!follows) this._hideLayer();
+    this._markComposition();
   }
 
   /**
@@ -1201,12 +1253,16 @@ export default class CodeEditor {
    */
   _scheduleViewCheck() {
     clearTimeout(this._viewTimer);
+    if (this._layers.json) {
+      this._layers.json.invalidateCheck();
+      this._standOff?.forgetMeasures(true);
+    }
     /** @purity non-pure */
     this._viewTimer = setTimeout(() => {
       this._viewTimer = 0;
-      (this._standOff as CaretGapMeter).forgetMeasures();
+      if (!this._layers.json) this._standOff?.forgetMeasures();
       if (this._settleTimer !== 0) return; // Why: the pause to come does the same work
-      if (this._readPlainReason((this._input as HTMLTextAreaElement).value) === this._plainReason) {
+      if (!this._layers.json && this._readPlainReason((this._input as HTMLTextAreaElement).value) === this._plainReason) {
         this._placeMatch(); // Why: a zoom lays the lines out anew, and the match and the blocks stand by px.
         this._placeBlocks();
         return;
@@ -1234,7 +1290,10 @@ export default class CodeEditor {
     const line = document.createElement("span");
     line.className = `${BLOCK_CLASS} ${MATCH_CLASS}`;
     line.textContent = isFar ? match : before + match;
-    (this._code as HTMLElement).replaceChildren(line);
+    if (this._layers.json) {
+      this._match?.line.remove();
+      (this._code as HTMLElement).prepend(line);
+    } else (this._code as HTMLElement).replaceChildren(line);
     this._match = { line, start };
     this._placeMatch();
     const from = isFar ? 0 : before.length;
@@ -1282,10 +1341,48 @@ export default class CodeEditor {
    * @purity non-pure
    */
   _readPlainReason(text: string): PlainReason | null {
-    if (text.length > CONFIG.codeEdit.highlightMaxChars) return "length";
+    if (text.length > CONFIG.codeEdit.highlightMaxChars) {
+      if (!this._host.isJson?.()) return "length";
+      if (text.length > CONFIG.codeEdit.jsonColorMaxChars) return "jsonLength";
+      if (!CONFIG.codeEdit.jsonColorsAfterGiveUp && this._host.isColoringOff?.(text)) return "slow";
+      return null;
+    }
     this._keepLongLineInPlace(text);
     if (this._host.isColoringOff?.(text)) return "slow";
     return (this._standOff as CaretGapMeter).checkGapOverLimit(text) ? "longLine" : null;
+  }
+
+  /** Spec: INV-148. @purity semi-pure-mutable */
+  _isLargeJson(text: string): boolean {
+    return text.length > CONFIG.codeEdit.highlightMaxChars && this._host.isJson?.() === true;
+  }
+
+  /** Spec: INV-148. @purity semi-pure-mutable */
+  _canWindowJson(text: string): boolean {
+    return text.length <= CONFIG.codeEdit.jsonColorMaxChars && this._isLargeJson(text);
+  }
+
+  /** Spec: INV-148. @purity non-pure */
+  _jsonLayer(): JsonWindowLayer {
+    return new JsonWindowLayer({
+      root: this._root as HTMLElement,
+      stack: this._stack as HTMLElement,
+      code: this._code as HTMLElement,
+      input: this._input as HTMLTextAreaElement,
+      preview: this._previewEl,
+      info: this._layers.info,
+      colors: this._colors,
+      meter: this._standOff as CaretGapMeter,
+      host: this._host,
+      composition: () => this._markComposition(),
+      /** Spec: INV-148. @purity non-pure */
+      checked: (off) => {
+        this._plainReason = off ? "longLine" : null;
+        this._root?.classList.toggle(PLAIN_CLASS, off);
+        this._placeMatch();
+        this._host.onAlignmentChanged?.();
+      },
+    });
   }
 
   /**
@@ -1293,13 +1390,27 @@ export default class CodeEditor {
    * @purity non-pure
    */
   _writeLayer(text: string) {
+    const largeJson = this._isLargeJson(text);
+    if (largeJson) this._host.stopWholeColoring?.();
+    const canWindow = largeJson && text.length <= CONFIG.codeEdit.jsonColorMaxChars;
+    if (!canWindow && this._layers.json) {
+      this._layers.json.stop();
+      this._layers.json = null;
+      (this._standOff as CaretGapMeter).forgetMeasures();
+    }
     const reason = this._readPlainReason(text);
     const plain = reason !== null;
+    if (canWindow && !plain) this._layers.json ??= this._jsonLayer();
+    if (plain && this._layers.json) {
+      this._layers.json.stop();
+      this._layers.json = null;
+    }
     const style = (this._stack as HTMLDivElement).style;
     this._plainReason = reason;
+    this._match?.line.remove();
     this._match = null;
     (this._root as HTMLDivElement).classList.toggle(PLAIN_CLASS, plain);
-    const count = lineFeedsIn(text) + 1;
+    const count = this._layers.json?.index(text) ?? lineFeedsIn(text) + 1;
     if (count !== this._lineCount) {
       this._lineCount = count;
       (this._gutter as HTMLDivElement).textContent = gutterText(count);
@@ -1308,9 +1419,16 @@ export default class CodeEditor {
     style.removeProperty("--code-extra-lines");
     style.minHeight = "";
     this._extraLines = 0;
-    if (plain) {
+    if (this._layers.json) {
+      this._shown = "";
+      this._lines = [];
+      this._carried = [];
+      this._blocks = [];
+      const { top, lineHeight } = this._metrics();
+      this._layers.json.draw(this._readLineTops(), lineHeight, top);
+    } else if (plain) {
       // Why: The spacing stays in a long line (_readPlainReason set it), so no character jumps when the colors go or come back.
-      if (reason === "length") (this._root as HTMLDivElement).style.removeProperty("--code-edit-spacing");
+      if (reason === "length" || reason === "jsonLength") (this._root as HTMLDivElement).style.removeProperty("--code-edit-spacing");
       if (style.minWidth === "") style.minWidth = `${(this._input as HTMLTextAreaElement).scrollWidth}px`; // Why: before the layer is empty, or the view would lose its place sideways.
       this._colors?.clear();
       // Why: One box a line, with no chunks, stands where the textarea's characters do in the browser that has such a line (spec 5.19.12).
@@ -1363,6 +1481,11 @@ export default class CodeEditor {
     if (!this._root) return;
     this._restoreLayerAfterPrint(); // Why: A second print may start before the end of the first one is told.
     this._isLayerForPrint = true;
+    const text = this.text();
+    if (text.length > CONFIG.codeEdit.highlightMaxChars && this._host.isJson?.()) {
+      this._layers.paper = JsonPrintLayer.append(this._root, text);
+      return;
+    }
     if (this._settleTimer) {
       clearTimeout(this._settleTimer);
       this._settleTimer = 0;
@@ -1370,8 +1493,8 @@ export default class CodeEditor {
       this._host.onTextSettled();
     }
     if (this._isLayerEmpty()) {
-      this._printText = document.createTextNode(`${(this._input as HTMLTextAreaElement).value}\n`);
-      (this._code as HTMLElement).append(this._printText); // Why: beside the match (hidden in print), whose range would end if it left the layer.
+      this._layers.paper = document.createTextNode(`${(this._input as HTMLTextAreaElement).value}\n`);
+      (this._code as HTMLElement).append(this._layers.paper); // Why: beside the match (hidden in print), whose range would end if it left the layer.
     }
     this._colors?.colorAll();
   }
@@ -1384,8 +1507,8 @@ export default class CodeEditor {
   _restoreLayerAfterPrint() {
     if (!this._root || !this._isLayerForPrint) return;
     this._isLayerForPrint = false;
-    this._printText?.remove();
-    this._printText = null;
+    this._layers.paper?.remove();
+    this._layers.paper = null;
     this._colors?.colorNearScreen();
   }
 }

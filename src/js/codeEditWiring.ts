@@ -40,6 +40,7 @@ interface CodeEditing {
   highlight?: (text: string, language: string | null) => string | null;
   isColoringOff?: (text: string, language: string | null) => boolean;
   isColoringGivenUp?: () => boolean;
+  stopWholeColoring?: () => void;
   now?: () => number;
   writeDocumentFile?: WriteDocumentFile;
 }
@@ -61,6 +62,8 @@ export function createCodeEdit(fileAccess: LocalFileAccess, dialog: CodeFileDial
     ...listener,
     highlight: (text, given) => highlight(text, given ?? language()),
     isColoringOff: (text) => isColoringOff(text, language()),
+    isJson: () => language() === "json",
+    stopWholeColoring: editing.stopWholeColoring,
     canFold: () => foldOrUnfoldJson.canFold(),
     onFold: (direction) => foldOrUnfoldJson.fold(direction),
   });

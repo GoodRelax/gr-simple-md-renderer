@@ -161,6 +161,19 @@ describe("AT-CSO (INV-130) CaretGapMeter: one decision from the text, the browse
     expect([measured, host.childElementCount]).toEqual([[5001, 5000, 5000], 0]);
   });
 
+  it("AT-JWC-52 should keep using the textarea after forgetting measurements in the existing editor", () => {
+    const before = line(5000);
+    const check = new CaretGapMeter(host);
+    browser.divWider = 8;
+    expect(check.caretPlacePx(before)).toBe(5000 * WIDTH);
+
+    measured = [];
+    browser.divWider = 0;
+    check.forgetMeasures();
+    expect(check.caretPlacePx(before)).toBe(5000 * WIDTH);
+    expect(measured).toEqual([5000]);
+  });
+
   it("AT-CSO-10 should give from linesOver the lines longer than the length, in order, the last one without a line feed too", () => {
     expect(linesOver("abc\nab\n\nabcd", 2)).toEqual(["abc", "abcd"]);
     expect(linesOver("", 0)).toEqual([]);
