@@ -101,7 +101,7 @@ test("INV-81 (3) should show TeX, plain code and a Loading box before the librar
     await expect(preview.locator(".katex")).toHaveCount(2, { timeout: 30000 });
     await expect(preview.locator("code .hljs-keyword").first()).toBeVisible({ timeout: 30000 });
     await expect(preview.locator(".math-pending, .mermaid-loading")).toHaveCount(0);
-    // Spec: INV-80 (3-n).
+    // Spec: INV-80 (3).
     // Why: The block of the hit was drawn again with the same text, so its mark is put back without a move.
     await expect(preview.locator(".find-hit")).toContainText("Fast");
     await page.locator("#findNext").click();
