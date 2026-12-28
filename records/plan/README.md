@@ -1,6 +1,6 @@
 # GRSMD 計画（GRS JSON）
 
-- `grsmd-plan.json` が生きた計画。GoodRelax Scheduler（GRS）の JSON。形式は β 版（`schemaVersionUtc` 2026-11-29）。版は `scheduleData.project.revision` と `changeLogEntries` と git の履歴で追う。
+- `grsmd-plan.json` が生きた計画。GoodRelax Scheduler（GRS）の JSON。形式は GRS JSON 2.0.0（`grsJsonVersion`、版 204 から）。版は `scheduleData.project.revision` と `changeLogEntries` と git の履歴で追う。
 - 書く者は GRSMD PMO。コミットと push は GRSMD BOSS。
 - 個人名・個人の絶対パス・メール・秘密を入れない（公開リポジトリ）。
 
@@ -13,18 +13,27 @@
   3. 時間軸の文字の大きさ（14 px）。β 版は文字の大きさの段から決める。
   4. 時間軸の高さ（48 px）。同じく段から決める。
 - 計画の中身（タスク・グループ・依存・実績・基準線）は落ちていない。
+- 版 204（2026-12-29）で、GRS CLI（`grs-cli.mjs`）で書いて 2.0.0 にした。版 203（β 版の最後）は git の履歴に残る。
+
+## 開く GRS
+
+- 2.0.0 の計画は、古い GRS（1.1.0 まで）では開けない。2027-01-03 までは試し版 `GRS-develop-49fd23584.html` で開く。
+
+## 完了率
+
+- 完了率（`percentComplete`）は、GRS が開く時に「実績の稼働時間 ÷ 予定の稼働時間」で数え直す値。完了した行でも 100 とは限らない。終わったかは実績の終了（`actualFinish`）で見る。
+- 進行中の行には `stop` を入れる（無いと 0 になる）。
 
 ## 点検に使う schema の版
 
-- 点検は gr-scheduler の commit `999d000ec` の `docs/spec/_source/grs-document.schema.json`（CR-905 の前）で回す。`git -C <gs> show 999d000ec:docs/spec/_source/grs-document.schema.json > <一時ファイル>` で取り出し、下の 1 と 2 に渡す（gr-scheduler は書き換えない）。
-- 理由: 公開中の GRS に合わせて、計画は β 版（`schemaVersionUtc`）のままにする。gr-scheduler の develop は CR-905（12-20）で `grsJsonVersion` 1.0.0 を必須にしたので、今の develop の schema ではこの計画に誤りが出る。公開中の GRS が 1.0.0 になったら、計画を変換し、この節を直す。
+- 点検の schema は、計画を書いた GRS CLI が出す物を使う: `node <grs-cli.mjs> readSchema --returnsWholeSchema true --part document > <一時ファイル>`。このファイルを下の 1 と 2 に渡す。
 
 ## 点検（書くたびに 4 つ）
 
-gr-scheduler の checkout を `<gs>` とする（読むだけ。書き換えない）。
+gr-scheduler の checkout を `<gs>`（読むだけ。書き換えない）、上の節の schema を `<schema>` とする。
 
-1. `node tools/check-plan.cjs <gs>/node_modules/ajv <gs>/docs/spec/_source/grs-document.schema.json grsmd-plan.json`（schema と構造の確かめ）
-2. `python -I <gs>/tools/schema-only-writer/validate.py <gs>/docs/spec/_source/grs-document.schema.json grsmd-plan.json`
+1. `node tools/check-plan.cjs <gs>/node_modules/ajv <schema> grsmd-plan.json`（schema と構造の確かめ）
+2. `python -I <gs>/tools/schema-only-writer/validate.py <schema> grsmd-plan.json`
 3. `node tools/delays.cjs grsmd-plan.json`（遅れの数え）
 4. 個人情報の数え（名前・絶対パス・メール・秘密 = 0 件）
 
