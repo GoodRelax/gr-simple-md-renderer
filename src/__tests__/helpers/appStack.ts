@@ -350,7 +350,7 @@ export async function setupApp({ fileAccess: fakeAccess, isApple = false, clipbo
     ui.palette.hide();
     app.paletteRoot()?.remove();
     for (const el of document.body.querySelectorAll(":scope > div.edit-palette-popover")) el.remove();
-    documentIndex?.hide();
+    documentIndex?.setAvailable(false);
     ui.documentFind?.hide();
     ui.spellPanel?.hide();
     column.remove();

@@ -1,6 +1,7 @@
 import { CONFIG } from "../config.ts";
 import type { RoutedInput } from "../inputRoutes.ts";
-import { isTypingTarget, usesMoveKey } from "../utils.ts";
+import { isTypingTarget, keepsPageKey, usesMoveKey } from "../utils.ts";
+import ModalController from "./ModalController.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CodeCommandPalette from "./CodeCommandPalette.ts";
 import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
@@ -11,7 +12,7 @@ import type EventTurn from "./EventTurn.ts";
 import type { Press } from "./EventTurn.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
 import type { BlockEditTarget } from "../blockEditPorts.ts";
-import { isCellBelowKey, isImeKey, isSecondSaveAsKey, shortcutLetter } from "../keyInput.ts";
+import { headingPageKey, isCellBelowKey, isImeKey, isSecondSaveAsKey, shortcutLetter } from "../keyInput.ts";
 
 /** Summary: The type shall hold what UIController hands to the keyboard shortcuts. */
 type ShortcutParts = {
@@ -24,6 +25,7 @@ type ShortcutParts = {
   codeCommands: CodeCommandPalette | null;
   documentIndex: DocumentIndex | null;
   documentFind: DocumentFind | null;
+  showCommittedBlocksForPaging: () => boolean;
   offer: (event: RoutedInput, input?: BlockEditTarget | { direction: -1 | 1 } | null, press?: Press) => void;
   chooseTheme: (theme: "light" | "dark") => void;
   reload: () => void;
@@ -57,10 +59,27 @@ function isTextEntry(el: Element | null): boolean {
  */
 export default class KeyboardShortcuts {
   declare parts: ShortcutParts;
+  declare _acceptedPagingKeys: Set<string>;
 
   /** @purity non-pure */
   constructor(parts: ShortcutParts) {
     this.parts = parts;
+    this._acceptedPagingKeys = new Set();
+    /** @purity non-pure */
+    const afterEdit = (run: () => void) => parts.turn.run(() => {
+      let committed = false;
+      /** @purity non-pure */
+      const commitOpenEdit = () => {
+        committed = parts.blockEdit.take("pointerPressedOutside");
+      };
+      /** @purity non-pure */
+      const pageAfterCommit = () => {
+        if (committed && !parts.showCommittedBlocksForPaging()) return;
+        run();
+      };
+      parts.turn.add(commitOpenEdit, pageAfterCommit);
+    });
+    parts.documentIndex?.connectPaging(parts.isApple, () => parts.scrollEngine.destroy(), afterEdit);
   }
 
   // Section: pure
@@ -84,10 +103,12 @@ export default class KeyboardShortcuts {
   listen() {
     /** @purity non-pure */
     document.addEventListener("keydown", this.parts.turn.entry((e) => {
+      if (!e.repeat) this._acceptedPagingKeys.delete(e.key);
       // Spec: INV-14 (1).
       if (e.defaultPrevented) return;
       // Spec: INV-14 (2).
       if (this._handlePrimaryShortcut(e) || this._handleCellBelowKey(e)) return;
+      if (this._handleHeadingPageKey(e)) return;
       // Spec: INV-14.
       // Why: The event target counts too, because Esc in the block editor closes it, so the focus has already left when the key reaches the document.
       if (isTypingTarget(document.activeElement) || isTypingTarget(e.target as Element | null)) return;
@@ -100,6 +121,7 @@ export default class KeyboardShortcuts {
 
     /** @purity non-pure */
     document.addEventListener("keyup", this.parts.turn.entry((e) => {
+      this._acceptedPagingKeys.delete(e.key);
       if (e.key === "ArrowUp" || e.key === "ArrowDown")
         this.parts.scrollEngine.stopScroll();
     }));
@@ -119,7 +141,7 @@ export default class KeyboardShortcuts {
         this.parts.offer("scrollKeyPressed", { direction: e.key === "ArrowUp" ? -1 : 1 });
         break;
       case "i":
-        this.parts.documentIndex?.toggle();
+        this.parts.documentIndex?.cycle();
         break;
       case "f":
         e.preventDefault(); // Why: Otherwise the f is typed into the find box.
@@ -158,6 +180,33 @@ export default class KeyboardShortcuts {
         if (!e.repeat) this.parts.offer("escapePressed");
         break;
     }
+  }
+
+  /**
+   * Spec: INV-14 (9), INV-144 (7), 5.11.
+   * @returns true for a paging chord, including when it stays with the browser
+   * @purity non-pure
+   */
+  _handleHeadingPageKey(e: KeyboardEvent): boolean {
+    const direction = headingPageKey(e, this.parts.isApple);
+    if (direction === null) return false;
+    const index = this.parts.documentIndex;
+    if (!index || index.button.disabled) return true;
+    if (ModalController.isAnyOpen()) return true;
+    const isPageKey = e.key === "PageUp" || e.key === "PageDown";
+    const keepsKey = isPageKey && (keepsPageKey(document.activeElement, e.key) || keepsPageKey(e.target as Element | null, e.key));
+    if (keepsKey) return true;
+    if (e.repeat) {
+      if (this._acceptedPagingKeys.has(e.key)) e.preventDefault();
+      return true;
+    }
+    /** @purity non-pure */
+    const accept = () => {
+      this._acceptedPagingKeys.add(e.key);
+      e.preventDefault();
+    };
+    index.page(direction, { accept });
+    return true;
   }
 
   /**

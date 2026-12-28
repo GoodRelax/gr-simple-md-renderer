@@ -698,6 +698,7 @@ export default class DocumentOpening {
         }
       };
       this.change.runSteps(name, [
+        () => this.parts.chrome.startDocument(),
         () => this.parts.saveCodeDocument.noteFile(),
         () => this._writeTopEditor(""), // Why: The text of the Markdown document before must not stay in #editor behind the code view (test round bug RTC2-07).
         draw,
@@ -775,6 +776,7 @@ export default class DocumentOpening {
    */
   async _showOpenedBody(body: string, theme: 'light' | 'dark', { isReload = false }: { isReload?: boolean } = {}) {
     const { session } = this.parts.documents;
+    if (!isReload) this.parts.chrome.startDocument();
     await this._showBody(body, theme, { isReload });
     if (this.parts.documents.session === session) this._announceHiddenChars(body);
   }

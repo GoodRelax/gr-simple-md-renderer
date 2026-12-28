@@ -318,12 +318,12 @@ describe("what else waits (INV-81 (3), spec 5.17.3)", () => {
     await drawing.rendering.renderAll();
     index.setAvailable(true);
     index.show();
-    expect(panel.textContent).toBe("Fast a+b");
+    expect(panel.querySelector(".index-entry")?.textContent).toBe("Fast a+b");
     libraries.arrive("katex");
     await settle();
     await new Promise((r) => requestAnimationFrame(r));
     expect(preview.querySelector("h1 .katex")).not.toBeNull();
-    expect(panel.textContent).toBe("Fast a+b");
+    expect(panel.querySelector(".index-entry")?.textContent).toBe("Fast a+b");
     index.hide();
   });
 

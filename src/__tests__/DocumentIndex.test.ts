@@ -117,19 +117,26 @@ describe("DocumentIndex (INV-77)", () => {
     expect((els.panel.querySelector(".index-empty") as Element).textContent).toBe(EMPTY);
   });
 
-  it("AT-IDX-04 (INV-77 (4) (7)) should show and hide the panel on toggle, set aria-expanded and drop the list on hiding", () => {
+  it("AT-IDX-04 (INV-77 (4)(7), INV-144 (1)) should cycle through Full, Current and off, update aria-expanded and drop the Full list", () => {
     render("# A\n");
-    index.toggle();
+    index.cycle();
     expect(index.isShown()).toBe(true);
     expect(els.panel.hidden).toBe(false);
     expect(els.button.getAttribute("aria-expanded")).toBe("true");
-    index.toggle();
+    expect(els.button.dataset.stage).toBe("full");
+    index.cycle();
+    expect(els.button.dataset.stage).toBe("current");
+    expect(els.button.getAttribute("aria-expanded")).toBe("true");
+    expect(els.panel.hidden).toBe(false);
+    expect(entries()).toHaveLength(0);
+    index.cycle();
     expect(index.isShown()).toBe(false);
     expect(els.panel.hidden).toBe(true);
     expect(els.button.getAttribute("aria-expanded")).toBe("false");
-    expect(els.panel.children).toHaveLength(0);
+    expect(els.button.dataset.stage).toBeUndefined();
+    expect(entries()).toHaveLength(0);
     els.button.click();
-    expect(index.isShown()).toBe(true);
+    expect(els.button.dataset.stage).toBe("full");
   });
 
   it("AT-IDX-05 (INV-77 (5)) should turn the button off and hide the panel on setAvailable(false), and not show a disabled index", () => {
@@ -250,7 +257,7 @@ describe("DocumentIndex code outline (INV-91)", () => {
     ]);
     outline.entries.mockReturnValue([]);
     index.refresh();
-    expect([entries().length, els.panel.textContent]).toEqual([0, CONFIG.messages.index.emptyCode]);
+    expect([entries().length, els.panel.querySelector(".index-empty")?.textContent]).toEqual([0, CONFIG.messages.index.emptyCode]);
     render("# Head\n");
     index.setCodeOutline(null);
     expect(texts()).toEqual(["Head"]);

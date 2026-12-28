@@ -168,7 +168,7 @@ async function editCode() {
 const codeField = () => document.querySelector("textarea.code-edit-input") as HTMLTextAreaElement;
 
 function openWindows() {
-  app.index.toggle();
+  app.index.cycle();
   app.elements._bar.querySelector<HTMLElement>("#spellBtn")?.click();
   app.search.open();
   leaveField();
@@ -386,6 +386,7 @@ function shown() {
   const isOpen = (el: Element | null | undefined) => Boolean(el && !(el as HTMLElement).hidden);
   return {
     index: isOpen(app.indexPanel),
+    indexStage: app.indexBtn.dataset.stage,
     find: isOpen(app.searchEl.panel),
     spelling: isOpen(app.spellEl.panel),
     commands: Boolean(app.ui.codeCommands?.isShown()),
@@ -400,6 +401,8 @@ function shown() {
 function changeOf(before: ReturnType<typeof shown>): string[] {
   const after = shown();
   const lines = (["index", "find", "spelling", "commands"] as const).filter((name) => before[name] !== after[name]).map((name) => `${name} ${after[name] ? "shown" : "hidden"}`);
+  const changedIndexStage = before.index && after.index && before.indexStage !== after.indexStage;
+  if (changedIndexStage) lines.unshift(`index stage ${after.indexStage}`);
   if (before.selection !== after.selection) lines.push(after.selection ? "text selected" : "selection gone");
   if (before.code !== after.code) lines.push(`code: ${JSON.stringify(after.code)}`);
   if (before.theme !== after.theme) lines.push(`theme ${after.theme}`);

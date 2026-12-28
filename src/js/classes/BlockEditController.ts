@@ -67,6 +67,7 @@ type BlockEditHost = {
   showPalette: (failed: () => void) => void;
   hidePalette: (failed: () => void) => void;
   isPaletteNode: (node: EventTarget | null) => boolean;
+  keepsPointerPress?: (node: Node | null) => boolean;
   renderFromEditor: () => void;
   onEditorInput: () => void;
   onEditStateChanged: () => void;
@@ -1588,7 +1589,7 @@ export default class BlockEditController {
     // Spec: INV-30.
     // Why: While a cell is open, its table is not outside, so a press on another of its cells is a cell tap at pointerup.
     const inSessionTable = !inEditor && this._cells.isInSessionTable(node);
-    const outside = !inEditor && !inPalette && !onScrollbar && !inSessionTable;
+    const outside = !inEditor && !inPalette && !onScrollbar && !inSessionTable && !this.host.keepsPointerPress?.(node);
     // Spec: INV-73.
     // Summary: A touch on a gap between blocks, in the preview and not on the top bar over it, shall show its line at pointerup and open no block.
     const onPreview = node instanceof Node && this.preview.contains(node);

@@ -27,6 +27,11 @@ export default class ModalController {
     return modal.style.display === "block";
   }
 
+  /** Spec: INV-144, 5.11. @purity semi-pure-mutable */
+  static isAnyOpen(): boolean {
+    return openModals.some((modal) => modal.isConnected && ModalController.isOpen(modal));
+  }
+
   // Section: non-pure
 
   /**

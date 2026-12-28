@@ -107,6 +107,15 @@ export const UI_TEXTS = {
     index: {
       empty: "This document has no headings.", // TXT-91, INV-77
       emptyCode: "Nothing to list in this file.", // TXT-92, INV-91
+      previousMark: "\u25b2", // TXT-270, INV-144
+      nextMark: "\u25bc", // TXT-271, INV-144
+      previousHeading: "Previous heading", // TXT-272, INV-144
+      nextHeading: "Next heading", // TXT-273, INV-144
+      previousTitle: "Previous heading (Ctrl+Up)", // TXT-274, INV-144
+      nextTitle: "Next heading (Ctrl+Down)", // TXT-275, INV-144
+      previousAppleTitle: "Previous heading (Option+Up)", // TXT-276, INV-144
+      nextAppleTitle: "Next heading (Option+Down)", // TXT-277, INV-144
+      top: "(Top)", // TXT-278, INV-144
     },
     find: {
       count: (current: number, total: number | string) => (current > 0 ? `${current} / ${total}` : `${total}`), // TXT-93, INV-80

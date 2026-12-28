@@ -1,6 +1,7 @@
 import { firstIndexIn, halveTo, indexRange, lastIndexIn } from "../ranges.ts";
 import { isTypingTarget, usesMoveKey } from "../utils.ts";
 import type { PlaceHold, ScrollPort } from "../renderingPorts.ts";
+import ChildElementIndices from "./ChildElementIndices.ts";
 
 // Summary: The bounds shall say how far past a request the document scroll is tried (CSS px): one screen pixel and one more (see _scrollSearchSpanPx).
 const SCROLL_SEARCH_MIN_PX = 2;
@@ -48,6 +49,7 @@ export default class ScrollMemento implements ScrollPort {
   declare _onJump: ((target: Element | Range, blockTop?: number) => void) | null;
   declare _kept: KeptPlace | null;
   declare _isLettingGo: boolean;
+  declare _childIndices: ChildElementIndices | null;
 
   /**
    * @param stickyBar - the top bar, which stays at the top when the document scrolls (style.css, touch), so that what is shown starts under it; null: none
@@ -65,6 +67,7 @@ export default class ScrollMemento implements ScrollPort {
     this._onJump = null; // Summary: The field shall hold what is told each jump (setJumpListener), or null.
     this._kept = null; // Summary: The field shall hold the one place that later changes of heights bring the view back to (INV-132 (3)), or null.
     this._isLettingGo = false; // Summary: The field shall be true once the acts of the user are listened to, from the first place kept on.
+    this._childIndices = null;
   }
 
   // Section: semi-pure-mutable
@@ -324,15 +327,17 @@ export default class ScrollMemento implements ScrollPort {
   }
 
   /**
+   * Spec: INV-144 (8).
    * Why: A Range shrinks to nothing when its text is drawn again, so the element around the text stands for it, and the block for that element.
-   * @purity semi-pure-mutable
+   * @purity non-pure
    */
   _placeOfTarget(target: Element | Range, offsetTop: number): KeptPlace | null {
     const element = target instanceof Range ? target.startContainer.parentElement : target;
     let node: Node | null | undefined = element;
     while (node && node.parentNode !== this.container) node = node.parentNode;
     if (!element || !node) return null;
-    const block = this._blockPlace([...this.container.children].indexOf(node as Element));
+    const indices = this._childIndices ??= new ChildElementIndices(this.container);
+    const block = this._blockPlace(indices.indexOf(node as Element));
     if (!block) return null;
     const moved = offsetTop - target.getBoundingClientRect().top;
     return { element, edge: "top", offsetTop: element.getBoundingClientRect().top + moved, block: { ...block, offsetTop: block.offsetTop + moved }, isJump: true, at: this.readScrollTop() };

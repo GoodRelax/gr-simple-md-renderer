@@ -279,6 +279,7 @@ describe("AT-EVQ the queue of events: what follows a work that fails", () => {
       "noteOpened": "nothing opened",
     },
     EventTurn: { "() => resolve(follow())": "answerAfter leaves the error to run()" },
+    KeyboardShortcuts: { pageAfterCommit: "a failed commit drops the jump, and the event turn reports the error" },
     TopEditor: { render: "nothing is rendered, and the text stays in #editor with its mark" },
     UIController: {
       follow: "what follows a palette that did not move is nothing",

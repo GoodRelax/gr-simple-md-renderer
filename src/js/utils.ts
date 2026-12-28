@@ -86,6 +86,17 @@ export function usesMoveKey(el: Element | null, key: string): boolean {
 }
 
 /**
+ * Spec: INV-144, 5.11.
+ * Why: A palette button can page even though the toolbar keeps the one-letter shortcuts.
+ * @purity semi-pure-mutable
+ */
+export function keepsPageKey(el: Element | null, key: string): boolean {
+  if (usesMoveKey(el, key)) return true;
+  if (el?.tagName === "INPUT" || el?.tagName === "TEXTAREA") return canTakeText(el as HTMLInputElement | HTMLTextAreaElement);
+  return (el as HTMLElement | null)?.isContentEditable === true;
+}
+
+/**
  * Spec: INV-34, 11-n.
  * Summary: The function shall tell whether a pointer or a finger is inside the box of an element.
  * Why: While a press is held, the browser sends its events to the element where it began, wherever the pointer is.

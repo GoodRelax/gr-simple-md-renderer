@@ -88,7 +88,7 @@ describe.runIf(PERF)("AT-PERF-14 the Index on 1 MB (INV-77 (2); GRSMD_PERF=1 onl
     let t0 = performance.now();
     index.show();
     const first = performance.now() - t0;
-    const headings = els.panel.children.length;
+    const headings = els.panel.querySelectorAll(".index-entry").length;
 
     const updates: number[] = [];
     const apply = index._applyChanges.bind(index);
@@ -113,7 +113,7 @@ describe.runIf(PERF)("AT-PERF-14 the Index on 1 MB (INV-77 (2); GRSMD_PERF=1 onl
       await frame();
       undos.push(updates.pop());
     }
-    expect(els.panel.children.length).toBe(headings);
+    expect(els.panel.querySelectorAll(".index-entry")).toHaveLength(headings);
     commits.sort((a, b) => (a as number) - (b as number));
     undos.sort((a, b) => (a as number) - (b as number));
     console.log(

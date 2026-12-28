@@ -6,6 +6,7 @@ import type { TableEntry, Transition } from "./stateTable.ts";
 
 /** Summary: The type shall name the inputs that the block editor takes (5.11). */
 export type BlockEditInputKind =
+  | "pointerPressedOutside"
   | "escapePressed"
   | "findKeyPressed"
   | "undoRequested"

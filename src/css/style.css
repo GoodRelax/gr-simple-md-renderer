@@ -98,6 +98,18 @@ body {
   outline-offset: 1px;
 }
 
+#controls #indexBtn[data-stage="full"] {
+  background: #1f883d;
+  border-color: #1a7f37;
+  color: #ffffff;
+}
+
+#controls #indexBtn[data-stage="current"] {
+  background: #0969da;
+  border-color: #0969da;
+  color: #ffffff;
+}
+
 /* R1 (owner rulings BI-1, BI-2): [Edit] is green while editing: the
    Markdown edit mode or the code edit mode, the palette minimized too
    (EditPalette puts edit-mode on body while it is shown) */
@@ -909,6 +921,18 @@ blockquote {
     outline-color: #1f6feb;
   }
 
+  body.dark #controls #indexBtn[data-stage="full"] {
+    background: #238636;
+    border-color: #2ea043;
+    color: #ffffff;
+  }
+
+  body.dark #controls #indexBtn[data-stage="current"] {
+    background: #1f6feb;
+    border-color: #1f6feb;
+    color: #ffffff;
+  }
+
   body.dark.edit-mode #controls #editBtn {
     background: #238636;
     border-color: #2ea043;
@@ -1142,7 +1166,48 @@ body.dark #keyHint {
   min-height: 0; /* shrinks in the column, then scrolls itself */
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 6px 0;
+  padding: 0 0 6px;
+}
+
+#indexPager {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px;
+  overflow-anchor: none;
+  background: #ffffff;
+}
+
+#indexPrevBtn {
+  margin-inline-start: auto;
+}
+
+#indexPrevBtn,
+#indexNextBtn {
+  flex: none;
+}
+
+#indexPager button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#indexCurrentBtn {
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (any-pointer: coarse) {
+  #indexPrevBtn,
+  #indexNextBtn {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 #findPanel {
@@ -1225,6 +1290,10 @@ body.dark #keyHint {
 
 .index-entry:hover,
 .index-entry:focus-visible {
+  background: rgba(9, 105, 218, 0.15);
+}
+
+.index-entry[aria-current="true"] {
   background: rgba(9, 105, 218, 0.15);
 }
 
@@ -1381,8 +1450,16 @@ body.dark #keyHint {
     border-color: #3d444d;
   }
 
+  body.dark #indexPager {
+    background: #151b23;
+  }
+
   body.dark .index-entry:hover,
   body.dark .index-entry:focus-visible {
+    background: rgba(56, 139, 253, 0.25);
+  }
+
+  body.dark .index-entry[aria-current="true"] {
     background: rgba(56, 139, 253, 0.25);
   }
 

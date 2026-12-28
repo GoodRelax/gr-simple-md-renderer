@@ -321,7 +321,8 @@ export default class DocumentFind {
     /** @purity non-pure */
     el.panel.addEventListener("keydown", this.host.turn.entry((e: KeyboardEvent) => {
       if (isImeKey(e)) return; // Why: The IME's own keys (choosing, canceling) must not act as panel keys.
-      const isStepKey = (e.key === "ArrowDown" || e.key === "ArrowUp") && e.target === el.input;
+      const hasModifier = e.ctrlKey || e.metaKey || e.altKey;
+      const isStepKey = (e.key === "ArrowDown" || e.key === "ArrowUp") && e.target === el.input && !hasModifier;
       if (e.key === "Escape") {
         e.preventDefault();
         this.hide();

@@ -2,6 +2,7 @@
 // Summary: The module shall tell what a pressed key or an input event means on each platform.
 
 import { CONFIG } from "./config.ts";
+import type { PageDirection } from "./headingPager.ts";
 
 /** Spec: INV-14, INV-117. @purity semi-pure-immutable */
 export function zoomKeyStep(event: KeyboardEvent): -1 | 0 | 1 | null {
@@ -75,6 +76,26 @@ export function isImeKey(e: { isComposing?: boolean; keyCode?: number }): boolea
 export function isCellBelowKey(e: KeyboardEvent, isApple: boolean): boolean {
   const hasPrimaryAlone = !e.altKey && !e.shiftKey && (isApple ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
   return e.key === "Enter" && hasPrimaryAlone && !isImeKey(e);
+}
+
+/**
+ * Spec: INV-144, 5.11.
+ * Summary: The function shall give the direction of a paging key.
+ * Why: The caller checks focus and Index availability.
+ * @purity semi-pure-immutable
+ */
+export function headingPageKey(e: KeyboardEvent, isApple: boolean): PageDirection | null {
+  if (e.shiftKey || isImeKey(e)) return null;
+  const hasModifier = e.ctrlKey || e.altKey || e.metaKey;
+  if (e.key === "PageUp" || e.key === "PageDown") {
+    return hasModifier ? null : e.key === "PageUp" ? -1 : 1;
+  }
+  const hasPagingModifier = !e.metaKey && (isApple ? e.altKey && !e.ctrlKey : e.ctrlKey && !e.altKey);
+  const hasUnusablePagingModifier = !hasPagingModifier || (!isApple && e.getModifierState("AltGraph"));
+  if (hasUnusablePagingModifier) return null;
+  if (e.key === "ArrowUp") return -1;
+  if (e.key === "ArrowDown") return 1;
+  return null;
 }
 
 /**

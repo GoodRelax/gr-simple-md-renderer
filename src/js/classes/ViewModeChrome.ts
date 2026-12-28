@@ -79,6 +79,11 @@ export default class ViewModeChrome {
 
   // Section: non-pure
 
+  /** Spec: INV-144. @purity non-pure */
+  startDocument() {
+    this.parts.documentIndex?.resetForOpen();
+  }
+
   /**
    * @param metadata - required when mode is 'code'
    * @purity non-pure

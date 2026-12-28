@@ -17,7 +17,7 @@ Esc held: nothing
 Esc in an IME: palette hidden; edit mode off
 ArrowUp (kept): scroll -1
 ArrowDown (kept): scroll 1
-i: index hidden
+i: index stage current
 f (kept): focus: #findInput
 n: new tab
 p: nothing

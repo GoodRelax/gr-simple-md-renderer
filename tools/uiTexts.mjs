@@ -314,9 +314,10 @@ export function uiTextProblems(originals) {
  * @purity pure
  */
 function literalOf(text) {
-  if (!text.match(PLACEHOLDER)) return JSON.stringify(text);
+  const ascii = /** @purity pure */ (/** @type {string} */ code) => code.replace(/[^\x20-\x7e]/g, /** @purity pure */ (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  if (!text.match(PLACEHOLDER)) return ascii(JSON.stringify(text));
   const escaped = text.replace(/[\\`]|\$(?=\{)/g, "\\$&").replace(/\n/g, "\\n");
-  return `\`${escaped.replace(PLACEHOLDER, "$${$1}")}\``;
+  return ascii(`\`${escaped.replace(PLACEHOLDER, "$${$1}")}\``);
 }
 
 /**

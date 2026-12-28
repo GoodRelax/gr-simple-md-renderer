@@ -820,11 +820,47 @@
         "ja": "目次"
       },
       "definition": {
-        "en": "The list of the document's headings shown by [{{TXT-5 Index}}] on the top bar or `i` (`#indexPanel`, SC-25, INV-77).",
-        "ja": "上部バーの [{{TXT-5 Index}}] または `i` で出す、文書の見出しの一覧 (`#indexPanel`。SC-25、INV-77)"
+        "en": "The panel for the document's headings, cycled by [{{TXT-5 Index}}] on the top bar or `i`. Its Full stage shows the list, and its Current stage shows the current heading. Both show paging buttons (`#indexPanel`, INV-77, INV-144).",
+        "ja": "上部バーの [{{TXT-5 Index}}] または `i` で段を進める、文書の見出しの窓。Full の段で一覧、Current の段で今の見出しを出す。どちらの段もめくるボタンを出す (`#indexPanel`。INV-77、INV-144)"
       },
       "xSpecTerm": "目次 (Index)",
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
+    },
+    {
+      "key": "indexStage",
+      "id": "TRM-94",
+      "label": {
+        "en": "Index Stage",
+        "ja": "目次の段"
+      },
+      "definition": {
+        "en": "One of the three ways the Index is shown: Full (the list of headings), Current (one line, the current heading) and off. [{{TXT-5 Index}}] and `i` go from Full to Current to off (INV-144 (1)).",
+        "ja": "目次の 3 つの出し方。Full (見出しの一覧)、Current (今の見出しの 1 行)、無し。[{{TXT-5 Index}}] と `i` が、Full → Current → 無し の順に進める (INV-144 (1))"
+      }
+    },
+    {
+      "key": "currentHeading",
+      "id": "TRM-95",
+      "label": {
+        "en": "Current Heading",
+        "ja": "今の見出し"
+      },
+      "definition": {
+        "en": "The last heading in the document's order above the line 8 px below the top of what is shown, or Top when no heading is above the line. At the start of the document, however, it is the title in a document that starts with a heading, and Top in a document that starts with text or YAML front matter. Right after paging, the heading that was paged to (INV-144 (3)).",
+        "ja": "見えている範囲の上端の 8 px 下の線より上にある、文書の順で最後の見出し。線より上に見出しが無い時は Top。ただし、文書の頭では、見出し (題名) から始まる文書ならその題名、文章か YAML フロントマターから始まる文書なら Top。めくった直後は、めくった先 (INV-144 (3))"
+      }
+    },
+    {
+      "key": "page",
+      "id": "TRM-96",
+      "label": {
+        "en": "Page",
+        "ja": "めくる"
+      },
+      "definition": {
+        "en": "Going to the previous or next heading with [▲] and [▼] of the Index, Ctrl+Up / Ctrl+Down (Option on a Mac), or PageUp / PageDown (INV-144 (4)(7)).",
+        "ja": "目次の [▲] [▼]、Ctrl+↑↓ (Mac は Option+↑↓)、PageUp / PageDown で、前か次の見出しへ飛ぶこと (INV-144 (4)(7))"
+      }
     },
     {
       "key": "findBox",

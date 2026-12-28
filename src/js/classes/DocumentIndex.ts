@@ -1,4 +1,4 @@
-// Spec: INV-77, INV-77 (2), INV-91.
+// Spec: INV-77, INV-77 (2), INV-91, INV-144.
 // Why: Only the entries of the top-level blocks that changed are built again while the panel is shown, for performance (INV-77 (2)).
 // Summary: In the code view the Index shall take its entries from the code outline the caller gives (setCodeOutline), show level 1 and 2 like h1 and h2, and on a refresh make only the entries that changed.
 // Why: A typing pause in a large file changes only a few entries, and their lines, so a refresh keeps the unchanged entries (N2).
@@ -6,33 +6,15 @@
 import { placeSidePanels } from "../sidePanels.ts";
 import { endOfRun, startOfRun } from "../ranges.ts";
 import { nextFrame, cancelFrame } from "../utils.ts";
-import { textWithTex } from "../documentAnchors.ts";
+import { HEADING_GAP_PX } from "../headingPager.ts";
+import type { PageDirection } from "../headingPager.ts";
+import HeadingPaging, { indexBlockWithChangedHeading, isIndexBlock } from "./HeadingPaging.ts";
+import type { CodeOutline, OutlineEntry } from "./HeadingPaging.ts";
+import IndexPagerBar from "./IndexPagerBar.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 
-type OutlineEntry = { line: number; level: number; label: string };
-type CodeOutline = {
-  entries: () => OutlineEntry[];
-  place: (line: number) => { element: Element; offset: number } | null;
-  picked?: (line: number) => void;
-};
-
-/** Why: The tag is read only on the children of a block the renderer made, because a user-written .md-block is never a direct child of #preview. */
-const HEADING_TAG = /^H[1-6]$/;
-/** Summary: The constant shall hold the room between the top of the view and a heading the index scrolled to. */
-const JUMP_MARGIN_PX = 8;
-
-/**
- * Summary: The function shall return the heading's text with math as its TeX source and the spaces joined.
- * @purity semi-pure-mutable
- */
-function headingText(heading: HTMLElement): string {
-  return textWithTex(heading).replace(/\s+/g, " ").trim();
-}
-
-/** @purity semi-pure-mutable */
-function isBlock(node: Node): node is HTMLElement {
-  return node.nodeType === Node.ELEMENT_NODE && (node as HTMLElement).classList.contains("md-block");
-}
+type AfterEdit = (run: () => void) => void;
+type PagePress = { accept?: () => void };
 
 /**
  * Summary: The function shall put the later sibling first.
@@ -50,7 +32,6 @@ export default class DocumentIndex {
   declare column: HTMLElement;
   declare preview: HTMLElement;
   declare scrollMemento: ScrollMemento;
-  declare _readCodeLineElements: () => ArrayLike<Element>;
   declare _emptyText: string;
   declare _emptyCodeText: string;
   declare _empty: HTMLParagraphElement;
@@ -64,6 +45,13 @@ export default class DocumentIndex {
   declare _buildFrame: number;
   declare _observer: MutationObserver;
   declare _onResize: () => void;
+  declare _paging: {
+    headings: HeadingPaging;
+    bar: IndexPagerBar;
+    afterEdit: AfterEdit;
+    stopScroll: () => void;
+    revealAt: number | null;
+  };
 
   /**
    * @param elements -
@@ -86,7 +74,6 @@ export default class DocumentIndex {
     this.column = elements.column;
     this.preview = elements.preview;
     this.scrollMemento = scrollMemento;
-    this._readCodeLineElements = readCodeLineElements;
     this._emptyText = options.emptyText;
     this._emptyCodeText = options.emptyCodeText ?? options.emptyText;
     this._empty = document.createElement("p");
@@ -100,15 +87,28 @@ export default class DocumentIndex {
     this._codeButtons = [];
     this._codeItems = null;
     this._records = [];
-    this._buildFrame = 0; // Summary: The field shall hold the frame that applies the block changes in _records (a nextFrame id), or 0 when none is asked for.
+    this._buildFrame = 0; // Summary: The field shall hold the frame that applies the block changes and updates the pager, or 0 when none is asked for.
+    this._paging = {
+      headings: new HeadingPaging(this.preview, scrollMemento, readCodeLineElements, () => this._syncSoon()),
+      bar: new IndexPagerBar(this.panel, (direction) => this.page(direction), () => this._goToCurrent()),
+      afterEdit: (run) => run(),
+      stopScroll: () => void 0,
+      revealAt: null,
+    };
     /** @purity non-pure */
     this._observer = new MutationObserver((records) => {
-      this._records.push(...records);
-      if (!this._buildFrame) this._buildFrame = nextFrame(() => this._applyChanges());
+      for (const record of records) {
+        if (record.target === this.preview || indexBlockWithChangedHeading(record, this.preview)) this._records.push(record);
+      }
+      if (this._records.length) this._syncSoon();
     });
-    this._onResize = () => placeSidePanels(this.column, this.scrollMemento);
+    /** @purity non-pure */
+    this._onResize = () => {
+      placeSidePanels(this.column, this.scrollMemento);
+      this._syncSoon();
+    };
 
-    this.button.addEventListener("click", () => this.toggle());
+    this.button.addEventListener("click", () => this.cycle());
     this.panel.addEventListener("click", (e) => this._onEntryClick(e));
   }
 
@@ -140,7 +140,29 @@ export default class DocumentIndex {
    */
   setAvailable(isAvailable: boolean) {
     this.button.disabled = !isAvailable;
-    if (!isAvailable) this.hide();
+    if (!isAvailable) {
+      this.hide();
+      this._paging.headings.setCodeOutline(null);
+    }
+  }
+
+  /** Spec: INV-144. @purity non-pure */
+  connectPaging(isApple: boolean, stopScroll: () => void, afterEdit: AfterEdit) {
+    this._paging.bar.setPlatform(isApple);
+    this._paging.stopScroll = stopScroll;
+    this._paging.afterEdit = afterEdit;
+  }
+
+  /**
+   * Spec: INV-144.
+   * Why: The renderer captures the place as it starts. A newly opened document starts at zero even when the previous one was scrolled.
+   * @purity non-pure
+   */
+  resetForOpen() {
+    this._paging.stopScroll();
+    this._paging.headings.invalidate();
+    this._paging.revealAt = null;
+    if (this.scrollMemento.readScrollTop() !== 0) this.scrollMemento.restore(0);
   }
 
   /**
@@ -155,51 +177,171 @@ export default class DocumentIndex {
   setCodeOutline(outline: CodeOutline | null) {
     this._code = outline;
     this._codeItems = null;
+    this._paging.headings.setCodeOutline(outline);
     this._empty.textContent = outline ? this._emptyCodeText : this._emptyText;
-    if (!this.isShown()) return;
-    if (outline) this._observer.disconnect();
-    else this._observer.observe(this.preview, { childList: true });
-    this._build();
+    this._observer.disconnect();
+    this._records = [];
+    if (this._isFull()) {
+      if (!outline) this._observer.observe(this.preview, { childList: true, subtree: true });
+      this._build();
+    }
+    this._syncSoon();
   }
 
   /**
-   * Summary: The method shall do nothing for the Markdown headings, because they follow the blocks by themselves.
+   * Spec: INV-91, INV-144.
+   * Summary: The method shall discard the code headings and refresh the open Index.
    * @purity non-pure
    */
   refresh() {
-    if (this._code && this.isShown()) this._build();
+    if (!this._code) return;
+    this._paging.headings.invalidate();
+    if (this._isFull()) this._build();
+    this._syncSoon();
   }
 
-  /** @purity non-pure */
-  toggle() {
-    if (this.isShown()) this.hide();
-    else this.show();
+  /** Spec: INV-144 (1). @purity non-pure */
+  cycle() {
+    if (this.button.disabled) return;
+    if (!this.isShown()) {
+      this.show();
+    } else if (this._isFull()) {
+      this.button.dataset.stage = "current";
+      this._forgetList();
+      this._paging.bar.showCurrent(true);
+      this._syncPager();
+    } else {
+      this.hide();
+    }
   }
 
-  /** @purity non-pure */
+  /** Spec: INV-144 (1)(2). @purity non-pure */
   show() {
     if (this.button.disabled || this.isShown()) return;
+    this.button.dataset.stage = "full";
     this._build();
     this.panel.hidden = false;
     this.button.setAttribute("aria-expanded", "true");
-    this._onResize();
-    if (!this._code) this._observer.observe(this.preview, { childList: true });
+    placeSidePanels(this.column, this.scrollMemento);
+    if (!this._code) this._observer.observe(this.preview, { childList: true, subtree: true });
+    this._paging.headings.follow();
     window.addEventListener("resize", this._onResize);
+    this._syncPager();
   }
 
-  /** @purity non-pure */
+  /** Spec: INV-77 (4), INV-144 (1)(2). @purity non-pure */
   hide() {
     if (!this.isShown()) return;
-    this._observer.disconnect();
+    this._forgetList();
+    this._paging.headings.stopFollowing();
     window.removeEventListener("resize", this._onResize);
     cancelFrame(this._buildFrame);
     this._buildFrame = 0;
-    this._records = [];
+    this._paging.revealAt = null;
     this.panel.hidden = true;
+    delete this.button.dataset.stage;
     this.button.setAttribute("aria-expanded", "false");
-    this.panel.replaceChildren();
+    this._paging.bar.showCurrent(false);
+  }
+
+  /** Spec: INV-144. @purity non-pure */
+  page(direction: PageDirection, press: PagePress = {}) {
+    if (this.button.disabled) return;
+    /** @purity non-pure */
+    this._paging.afterEdit(() => {
+      if (this.button.disabled) return;
+      const at = this._destination(direction);
+      if (at !== null && this._jump(at, true)) press.accept?.();
+    });
+  }
+
+  /** Spec: INV-144. @purity semi-pure-mutable */
+  _isFull() {
+    return this.button.dataset.stage === "full";
+  }
+
+  /** Spec: INV-144 (4). @purity non-pure */
+  _destination(direction: PageDirection): number | null {
+    const { previous, next } = this._paging.headings.read();
+    return direction === -1 ? previous : next;
+  }
+
+  /** Spec: INV-144. @purity non-pure */
+  _goToCurrent() {
+    /** @purity non-pure */
+    this._paging.afterEdit(() => {
+      const { current, count } = this._paging.headings.read();
+      if (count > 0 && !this.button.disabled) this._jump(current, false);
+    });
+  }
+
+  /** Spec: INV-144. @purity non-pure */
+  _jump(at: number, reveal: boolean): boolean {
+    this._paging.stopScroll();
+    if (!this._paging.headings.jumpTo(at)) return false;
+    this._paging.revealAt = reveal ? this.scrollMemento.readScrollTop() : null;
+    this._syncSoon();
+    return true;
+  }
+
+  /** Spec: INV-77. @purity non-pure */
+  _forgetList() {
+    this._observer.disconnect();
+    this._records = [];
     this._entries.clear();
-    this._codeItems = null; // Why: Null here so that the next build makes them all.
+    this._codeButtons = [];
+    this._codeItems = null;
+    this._replaceList();
+  }
+
+  /**
+   * Spec: INV-77, INV-144.
+   * Why: Applying list changes first lets the same frame mark the current entry after a redraw.
+   * @purity non-pure
+   */
+  _syncSoon() {
+    if (!this.isShown() || this._buildFrame) return;
+    /** @purity non-pure */
+    this._buildFrame = nextFrame(() => {
+      try {
+        this._records.push(...this._observer.takeRecords());
+        if (this._records.length) this._applyChanges();
+        this._syncPager();
+      } finally {
+        this._buildFrame = 0;
+      }
+    });
+  }
+
+  /** Spec: INV-144. @purity non-pure */
+  _syncPager() {
+    const state = this._paging.headings.read();
+    const label = state.count === 0 ? this._code ? this._emptyCodeText : this._emptyText : state.heading?.label ?? null;
+    const entry = this._isFull() ? this._currentEntry(state) : null;
+    this._paging.bar.update(label, state.previous !== null, state.next !== null, entry);
+    if (entry && this._paging.revealAt === state.scrollTop) this._paging.bar.reveal(this.panel, entry);
+    this._paging.revealAt = null;
+  }
+
+  /** Spec: INV-144. @purity semi-pure-mutable */
+  _currentEntry({ current, heading }: ReturnType<HeadingPaging["read"]>): HTMLButtonElement | null {
+    if (!heading) return null;
+    if ("line" in heading) return this._codeButtons[current] ?? null;
+    const block = heading.element.parentNode;
+    if (!block) return null;
+    return this._entries.get(block)?.find((entry) => this._headingOf.get(entry) === heading.element) ?? null;
+  }
+
+  /**
+   * Spec: INV-144 (5).
+   * Why: Keeping the bar attached preserves focus on its buttons across a Full list rebuild.
+   * @purity non-pure
+   */
+  _replaceList(list?: DocumentFragment) {
+    this._paging.bar.mark(null);
+    const bar = this._paging.bar.element;
+    while (bar.nextSibling) bar.nextSibling.remove();
+    if (list) this.panel.append(list);
   }
 
   /**
@@ -209,7 +351,7 @@ export default class DocumentIndex {
    * @purity non-pure
    */
   jumpTo(element: Element) {
-    this.scrollMemento.scrollTargetTo(element, JUMP_MARGIN_PX);
+    this.scrollMemento.scrollTargetTo(element, HEADING_GAP_PX);
   }
 
   /**
@@ -217,6 +359,8 @@ export default class DocumentIndex {
    * @purity non-pure
    */
   _build() {
+    this._observer.takeRecords();
+    this._records = [];
     this._entries.clear();
     if (this._code) {
       this._buildCode();
@@ -225,7 +369,7 @@ export default class DocumentIndex {
     this._codeItems = null;
     const all = document.createDocumentFragment();
     for (let block = this.preview.firstElementChild; block; block = block.nextElementSibling) {
-      if (!isBlock(block)) continue;
+      if (!isIndexBlock(block)) continue;
       const entries = this._headingEntriesOf(block);
       if (entries.length > 0) {
         this._entries.set(block, entries);
@@ -233,7 +377,7 @@ export default class DocumentIndex {
       }
     }
     const scrollTop = this.panel.scrollTop;
-    this.panel.replaceChildren(all);
+    this._replaceList(all);
     this._showEmptyIfNone();
     this.panel.scrollTop = scrollTop;
   }
@@ -245,7 +389,7 @@ export default class DocumentIndex {
    * @purity non-pure
    */
   _buildCode() {
-    const entries = (this._code as CodeOutline).entries();
+    const entries = this._paging.headings.codeEntries();
     const old = this._codeItems;
     const buttons = this._codeButtons;
     let kept: HTMLButtonElement[];
@@ -265,7 +409,7 @@ export default class DocumentIndex {
     } else {
       kept = entries.map((entry) => this._createOutlineEntry(entry));
       const scrollTop = this.panel.scrollTop;
-      this.panel.replaceChildren(this._fragment(kept));
+      this._replaceList(this._fragment(kept));
       this.panel.scrollTop = scrollTop;
     }
     entries.forEach((entry, i) => this._lineOf.set(kept[i], entry.line));
@@ -290,20 +434,34 @@ export default class DocumentIndex {
    * @purity non-pure
    */
   _applyChanges() {
-    this._buildFrame = 0;
     const records = this._records;
     this._records = [];
     const added: Set<HTMLElement> = new Set();
+    const changed: Set<HTMLElement> = new Set();
     for (const record of records) {
+      if (record.target !== this.preview) {
+        const block = indexBlockWithChangedHeading(record, this.preview);
+        if (block) changed.add(block);
+        continue;
+      }
       for (const node of record.removedNodes) {
         for (const entry of this._entries.get(node) ?? []) entry.remove();
         this._entries.delete(node);
       }
-      for (const node of record.addedNodes) if (isBlock(node)) added.add(node);
+      for (const node of record.addedNodes) if (isIndexBlock(node)) added.add(node);
     }
     if (added.size > 0 && added.size >= this.preview.childElementCount) {
       this._build();
       return;
+    }
+    for (const block of changed) {
+      if (added.has(block)) continue;
+      const entries = this._entries.get(block) ?? [];
+      const headings = this._paging.headings.headingsOfBlock(block);
+      if (entries.length === headings.length && entries.every((entry, i) => this._headingOf.get(entry) === headings[i].element)) continue;
+      for (const entry of entries) entry.remove();
+      this._entries.delete(block);
+      added.add(block);
     }
     const blocks = [...added].filter((block) => block.parentNode === this.preview);
     blocks.sort(laterFirst);
@@ -319,15 +477,12 @@ export default class DocumentIndex {
   /** @purity non-pure */
   _headingEntriesOf(block: HTMLElement): HTMLButtonElement[] {
     const entries: HTMLButtonElement[] = [];
-    for (const heading of block.children as HTMLCollectionOf<HTMLElement>) {
-      if (!HEADING_TAG.test(heading.tagName)) continue;
-      const text = headingText(heading);
-      if (!text) continue;
+    for (const { element, label } of this._paging.headings.headingsOfBlock(block)) {
       const entry = document.createElement("button");
       entry.type = "button";
-      entry.className = `index-entry index-${heading.tagName.toLowerCase()}`;
-      entry.textContent = text;
-      this._headingOf.set(entry, heading);
+      entry.className = `index-entry index-${element.tagName.toLowerCase()}`;
+      entry.textContent = label;
+      this._headingOf.set(entry, element);
       entries.push(entry);
     }
     return entries;
@@ -359,31 +514,26 @@ export default class DocumentIndex {
    */
   _onEntryClick(e: MouseEvent) {
     const entry = (e.target as Element).closest?.(".index-entry") as HTMLButtonElement | null;
-    if (!entry) return;
-    if (this._code) {
-      this._jumpToLine(entry);
-      return;
-    }
-    let heading = this._headingOf.get(entry);
-    if (!heading?.isConnected) {
-      const n = [...this.panel.children].indexOf(entry);
-      this._build();
-      heading = this._headingOf.get(this.panel.children[n]);
-    }
-    if (heading) this.jumpTo(heading);
+    if (entry) this._paging.afterEdit(() => this._jumpToEntry(entry));
   }
 
-  /**
-   * Spec: INV-91.
-   * Summary: The method shall bring the line to the top of the view, in the editor (the outline's place) or in the view (the n-th code line).
-   * @purity non-pure
-   */
-  _jumpToLine(entry: HTMLButtonElement) {
-    const line = this._lineOf.get(entry);
-    if (line === undefined) return;
-    const element = this._readCodeLineElements()[line] ?? null;
-    const place = (this._code as CodeOutline).place(line) ?? (element ? { element, offset: 0 } : null);
-    if (place) this.scrollMemento.scrollTargetTo(place.element, JUMP_MARGIN_PX - place.offset);
-    (this._code as CodeOutline).picked?.(line);
+  /** Spec: INV-77, INV-91, INV-144. @purity non-pure */
+  _jumpToEntry(entry: HTMLButtonElement) {
+    if (!this._isFull()) return;
+    let target: Element | number | undefined;
+    if (this._code) {
+      target = this._lineOf.get(entry);
+    } else {
+      let heading = this._headingOf.get(entry);
+      if (!heading?.isConnected) {
+        const at = [...this.panel.children].indexOf(entry);
+        this._build();
+        heading = this._headingOf.get(this.panel.children[at]);
+      }
+      target = heading;
+    }
+    if (target === undefined) return;
+    const at = this._paging.headings.indexOf(target);
+    if (at !== null) this._jump(at, false);
   }
 }

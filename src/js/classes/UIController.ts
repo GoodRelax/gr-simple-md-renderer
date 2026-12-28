@@ -835,6 +835,10 @@ export default class UIController {
    * @purity non-pure
    */
   _blockEditHost() {
+    /** Spec: INV-144. @purity semi-pure-mutable */
+    const isDisabledPagerPress = (node: Node | null) => node instanceof Element &&
+      this.documentIndex?.panel.contains(node) === true &&
+      node.closest('#indexPrevBtn[aria-disabled="true"], #indexNextBtn[aria-disabled="true"]') !== null;
     return {
       turn: this.turn,
       /** @purity non-pure */
@@ -847,6 +851,7 @@ export default class UIController {
       // Spec: INV-108 (4).
       // Summary: A press on the toast with [Download] shall not count as outside either.
       isPaletteNode: (node: EventTarget | null) => this.palette.isPaletteNode(node as Node | null) || isInActionToast(node as Node | null),
+      keepsPointerPress: isDisabledPagerPress,
       spelling: this._spelling, // Spec: INV-114.
       renderFromEditor: () => this.topEditor.renderFirst(),
       // Spec: INV-51.
@@ -1112,6 +1117,7 @@ export default class UIController {
       codeCommands: this.codeCommands,
       documentIndex: this.documentIndex,
       documentFind: this.documentFind,
+      showCommittedBlocksForPaging: () => this.drawing.rendering.showCommittedBlocksForPaging(),
       offer: (event, input, press) => this._offer(event, input, press),
       chooseTheme: (theme) => void this._chooseTheme(theme),
       reload: () => void this.reloadDocument(),

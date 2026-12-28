@@ -49,6 +49,7 @@ export default class RenderDocument {
   declare _sending: AskToSendDiagrams;
   declare _listener: DrawingListener | null;
   declare _renderedModel: MarkdownBlockModel | null;
+  declare _renderedGeneration: { value: number; blocksDrawnForPaging: { generation: number; blocks: DrawnBlock[] } | null };
   declare _heldBlockId: number | null;
   declare _isFullRedrawDue: boolean;
   declare _hasFullRenderFailed: boolean;
@@ -71,6 +72,7 @@ export default class RenderDocument {
     this._sending = parts.sending;
     this._listener = null;
     this._renderedModel = null;
+    this._renderedGeneration = { value: -1, blocksDrawnForPaging: null };
     this._heldBlockId = null; // Summary: The field shall hold the block with an open editor, whose wrapper is kept (Q-d1), or null.
     // Spec: INV-121 (1).
     // Summary: The field shall be true from a partial render that failed until the next render that does not, which draws every block again.
@@ -149,6 +151,28 @@ export default class RenderDocument {
   }
 
   /**
+   * Spec: INV-144.
+   * Summary: The method shall show the committed blocks before paging reads the heading positions.
+   * Why: The key turn needs the new heading to decide whether to stop the browser default, and the queued render finishes the diagrams and scroll restoration.
+   * @purity non-pure
+   */
+  showCommittedBlocksForPaging(): boolean {
+    const before = this._renderedModel;
+    const target = this._body.getModel();
+    const generation = this._body.getGeneration();
+    if (!target || target === before) return true;
+    const canDraw = before !== null && generation === this._renderedGeneration.value && !this._hasFullRenderFailed;
+    if (!canDraw) return false;
+
+    const oldBlocks = this.markdownRenderer.keepShownBlocks();
+    const replaced = this._drawPartialBlocks(before, target, oldBlocks);
+    const waiting = this._renderedGeneration.blocksDrawnForPaging;
+    const blocks = waiting?.generation === generation ? [...waiting.blocks, ...replaced] : replaced;
+    this._renderedGeneration.blocksDrawnForPaging = { generation, blocks };
+    return true;
+  }
+
+  /**
    * Summary: Partial renders shall keep the wrapper of the block with an open editor even when its HTML changed (Q-d1), and redraw it when released.
    * @purity non-pure
    */
@@ -202,6 +226,7 @@ export default class RenderDocument {
    */
   forgetRendered() {
     this._renderedModel = null;
+    this._renderedGeneration.blocksDrawnForPaging = null;
     this.sourceFileRenderer.stopColoring?.();
   }
 
@@ -263,15 +288,15 @@ export default class RenderDocument {
     if (generation !== this._body.getGeneration()) return;
     const model = this._body.getModel();
     if (!model) return;
-    const scrollTop = this.scrollManager.readScrollTop();
+    // Spec: INV-144.
+    const isFromElsewhere = this._isFromElsewhere;
+    const scrollTop = isFromElsewhere ? 0 : this.scrollManager.readScrollTop();
     // Spec: INV-78.
     const userMoves = this.scrollManager.watchUserMoves();
     // Spec: INV-120.
-    const isSame = isSameDocument(this._renderedModel, model);
-    const kept = isSame ? this.scrollManager.captureBlockPlace() : this._place.shownBlockIn(model, this._renderedModel, this._isFromElsewhere);
+    const isSame = !isFromElsewhere && isSameDocument(this._renderedModel, model);
+    const kept = isSame ? this.scrollManager.captureBlockPlace() : this._place.shownBlockIn(model, this._renderedModel, isFromElsewhere);
     const heights = isSame && kept ? this.mermaidRenderer.diagramHeights() : [];
-    const keepMediaHeights = isSame && !this._isFromElsewhere;
-    this._isFromElsewhere = false;
     let hold: PlaceHold | null = null;
     let isBack = kept !== null;
     // Why: The diagrams on screen are chosen right after this, so the view must be where it stays.
@@ -289,8 +314,12 @@ export default class RenderDocument {
       hold?.follow();
     };
     try {
-      this.markdownRenderer.renderBlocks(model, keepMediaHeights);
+      this.markdownRenderer.renderBlocks(model, isSame);
+      if (isFromElsewhere && this.scrollManager.readScrollTop() !== 0) this.scrollManager.restore(0);
+      this._isFromElsewhere = false;
       this._renderedModel = model;
+      this._renderedGeneration.value = generation;
+      this._renderedGeneration.blocksDrawnForPaging = null;
       this._sending.noteShown(generation);
       this._isFullRedrawDue = false;
       this._hasFullRenderFailed = false;
@@ -353,21 +382,18 @@ export default class RenderDocument {
     if (generation !== this._body.getGeneration()) return;
     const target = this._body.getModel();
     const before = this._renderedModel;
-    const isNothingToDraw = !target || !before || (target === before && !force);
-    if (isNothingToDraw) return;
+    if (!target || !before) return;
+    const waiting = this._renderedGeneration.blocksDrawnForPaging;
+    const drawnForPaging = waiting?.generation === generation ? waiting.blocks : null;
+    const needsBlockDraw = target !== before || force || this._isFullRedrawDue;
+    if (!drawnForPaging && !needsBlockDraw) return;
+
+    this._renderedGeneration.blocksDrawnForPaging = null;
     this._place.beginRendering();
-    let replaced: DrawnBlock[];
-    try {
-      replaced = this._isFullRedrawDue
-        ? this.markdownRenderer.redrawBlocks(target, this._heldBlockId)
-        : this.markdownRenderer.replaceBlocks(before, target, this._heldBlockId);
-    } catch (error) {
-      // Why: The old blocks are taken away before the new ones are in place, so without this the view would have holes or be empty.
-      if (oldBlocks) this.markdownRenderer.putBackBlocks(oldBlocks);
-      throw error;
-    }
-    measureCommit();
-    this._renderedModel = target;
+    const changed = needsBlockDraw ? this._drawPartialBlocks(before, target, oldBlocks) : [];
+    const replaced = drawnForPaging
+      ? this.markdownRenderer.stillShown([...new Set([...drawnForPaging, ...changed])])
+      : changed;
     const redrawn = await this._diagrams.requestMissingLibraries("partial");
     // Why: Nothing above the anchor block moved when it is the only block that changed and the number of blocks is the same: its top is where it was, so the correction can wait for the one after DOM stability (a correction here forces a layout of the whole preview). A caret line (INV-84) moves inside the block, so it is corrected now.
     const line = this._place.isCaretLineHeld();
@@ -383,5 +409,26 @@ export default class RenderDocument {
     await this.view.waitForStable();
     this._place.restoreRenderingAnchor(generation, this._renderedModel);
     this._isFullRedrawDue = false;
+  }
+
+  /**
+   * Spec: INV-47, INV-144.
+   * Summary: The method shall replace the preview blocks and record the model they display.
+   * @purity non-pure
+   */
+  _drawPartialBlocks(before: MarkdownBlockModel, target: MarkdownBlockModel, oldBlocks: DrawnBlock[] | null): DrawnBlock[] {
+    let replaced: DrawnBlock[];
+    try {
+      replaced = this._isFullRedrawDue
+        ? this.markdownRenderer.redrawBlocks(target, this._heldBlockId)
+        : this.markdownRenderer.replaceBlocks(before, target, this._heldBlockId);
+    } catch (error) {
+      // Why: The old blocks are taken away before the new ones are in place, so without this the view would have holes or be empty.
+      if (oldBlocks) this.markdownRenderer.putBackBlocks(oldBlocks);
+      throw error;
+    }
+    measureCommit();
+    this._renderedModel = target;
+    return replaced;
   }
 }
