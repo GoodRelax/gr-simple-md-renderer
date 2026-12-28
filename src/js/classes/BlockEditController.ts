@@ -30,7 +30,7 @@ import type { BlockRangeHost } from "./BlockRangeSelection.ts";
 import type { LeafTableReader, TextEdit } from "./MarkdownTextOps.ts";
 import type { TappedPlace, TextPlace, BlockTarget, CellTarget, TableSourceTarget, TableMarginTarget, GapTarget, InsertTarget, ShowOnlyTarget, BlockRange, TableOperationTarget, FormatTarget, BlockEditTarget, BlockTextEntryNeeds, BlockTextEntryPort, OpenBlockTextEntry, TextEditContext } from "../blockEditPorts.ts";
 import { isBeyondDragThreshold, isPointerlessClick, CLICK_CONTROL_SELECTOR, OPEN_EXCLUDED_SELECTOR } from "../pointerInput.ts";
-import { isRelativeLink } from "../linkAddresses.ts";
+import { documentLinkOf, linkAddressOf } from "../domDocumentLinks.ts";
 import { linkOp } from "./InlineRuns.ts";
 import { BROWSING, IDLE, EDITING, CELL, BROWSING_UNRENDERED, IDLE_UNRENDERED, BROWSING_STATES, IDLE_STATES, OPPOSITE_GUARDS, blockEditStateMachine } from "../blockEditTransitions.ts";
 import type { BlockEditInputKind } from "../blockEditTransitions.ts";
@@ -165,14 +165,6 @@ function isPressedElement(control: Element, pressed: Element | null): boolean {
   if (!pressed || pressed.isConnected) return false;
   const address = linkAddressOf(control);
   return address === null ? control.isEqualNode(pressed) : address === linkAddressOf(pressed);
-}
-
-/**
- * Why: A link in a diagram is drawn with ids of its own each time, so the address, not the element, tells it.
- * @purity semi-pure-mutable
- */
-function linkAddressOf(control: Element): string | null {
-  return control.getAttribute("href") ?? control.getAttribute("xlink:href");
 }
 
 // Section: non-pure
@@ -1654,16 +1646,12 @@ export default class BlockEditController {
     // Spec: INV-73.
     // Summary: A touch on a gap between blocks, in the preview and not on the top bar over it, shall show its line at pointerup and open no block.
     const onPreview = node instanceof Node && this.preview.contains(node);
-    // Spec: INV-149.
-    // Why: The linked document opens elsewhere, so this press must leave the editor, its selection and the layout in place.
-    const canFollow = onPreview && !inEditor && e.button < 2 && typeof window.showDirectoryPicker === "function";
-    const link = canFollow && node instanceof Element ? node.closest("a, area") : null;
-    const href = link && linkAddressOf(link);
-    if (href !== null && isRelativeLink(href, (link as Element).baseURI)) {
+    // Spec: INV-124 (6), INV-149.
+    // Why: Even if the link only shows an alert, its press must leave the editor and layout in place.
+    if (!inEditor && documentLinkOf(this.preview, e)?.kind === "relative") {
       this._press = null;
       this._pressedControl = (node as Element).closest(CLICK_CONTROL_SELECTOR);
       this._isCommitDueAtClick = false;
-      e.preventDefault();
       return;
     }
     const isGapTouch = outside && onPreview && !onGapLine && e.pointerType !== "mouse" && e.button === 0;
@@ -1733,13 +1721,16 @@ export default class BlockEditController {
   }
 
   /**
-   * Spec: INV-131.
+   * Spec: INV-124 (6), INV-131, INV-149.
    * Why: After a tap the browser sends a mousedown to the same point; the opened editor changed the layout, so it can land beside the editor and would take the focus away.
-   * Why: Only the mousedown is stopped, not the touchend, as the click that lands in an editor is what can show the on-screen keyboard of an iPad.
+   * Why: The touchend still lets the click in an editor show the on-screen keyboard of an iPad.
+   * Why: Canceling mousedown keeps focus in the editor and still lets the diagram pan listener receive the event.
    * @purity non-pure
    */
   _handleMouseDown(e: MouseEvent) {
-    if (!this._isOpenedByTap) return;
+    const hasOpenEdit = this._editor !== null || this._cells.isOpen();
+    const keepsEditFocus = hasOpenEdit && documentLinkOf(this.preview, e)?.kind === "relative";
+    if (!this._isOpenedByTap && !keepsEditFocus) return;
     this._isOpenedByTap = false;
     const node = e.target as Node | null;
     const isBesideEditing = !this._isInEditor(node) && !this._cells.isInOpenCell(node) && !this.host.isPaletteNode(node);

@@ -141,6 +141,20 @@ describe("a press on a link of the document (INV-124)", () => {
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
+  /** Spec: INV-124, INV-149. @purity non-pure */
+  function pressWithMouse(selector: string, init: MouseEventInit = {}, type = "click") {
+    const target = app.preview.querySelector(selector) as Element;
+    const event = { bubbles: true, cancelable: true, clientX: 10, clientY: 10, ...init };
+    const point = { ...event, pointerId: 1, pointerType: "mouse" };
+    const pointerDown = new PointerEvent("pointerdown", point);
+    const mouseDown = new MouseEvent("mousedown", event);
+    target.dispatchEvent(pointerDown);
+    if (!pointerDown.defaultPrevented) target.dispatchEvent(mouseDown);
+    target.dispatchEvent(new PointerEvent("pointerup", point));
+    expect(press(selector, { ...init, detail: 1 }, type)).toBe(true);
+    return pointerDown.defaultPrevented || mouseDown.defaultPrevented;
+  }
+
   /** Summary: The function shall open the document with the Index and return the spy of its jumps. */
   async function openForJumps(markdown: string) {
     await open(markdown, { withIndex: true });
@@ -290,6 +304,66 @@ describe("a press on a link of the document (INV-124)", () => {
     expect(app.preview.scrollTop).toBe(top);
   });
 
+  it.each([
+    ["click", { detail: 1 }, "click"],
+    ["Ctrl+click", { detail: 1, ctrlKey: true }, "click"],
+    ["Shift+click", { detail: 1, shiftKey: true }, "click"],
+    ["middle click", { detail: 1, button: 1 }, "auxclick"],
+    ["Enter", { detail: 0 }, "click"],
+  ] as const)("AT-LKD-142 should keep the open paragraph and its typed text on %s without a folder picker", async (_way, init, type) => {
+    vi.stubGlobal("showDirectoryPicker", undefined);
+    const markdown = "[**b**](docs/b%20c.md#part)\n\npara\n";
+    await open(markdown);
+    app.ui.toggleEditPalette();
+    tap(app.block((b) => b.raw.startsWith("para")).el.firstElementChild as HTMLElement);
+    const editor = app.blockEditor();
+    editor.value = "EDITED";
+    editor.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    app.preview.scrollTop = 37;
+
+    if (init.detail === 0) {
+      app.preview.querySelector("a")?.focus();
+      expect(press("a strong", init, type)).toBe(true);
+    } else {
+      expect(pressWithMouse("a strong", init, type)).toBe(true);
+    }
+
+    await settle();
+    expect(alertSpy.mock.calls).toEqual([[notOpened("b c.md")]]);
+    expect(app.blockEditor()).toBe(editor);
+    expect(editor.value).toBe("EDITED");
+    expect(app.drawing.body.getBody()).toBe(markdown);
+    expect(document.title.startsWith(CONFIG.edit.titleUnsavedPrefix)).toBe(true);
+    expect(app.ui.palette.isShown()).toBe(true);
+    expect(app.preview.scrollTop).toBe(37);
+  });
+
+  it.each(["cell", "gap"])("AT-LKD-143 should keep the open %s editor on a relative link in a diagram", async (kind) => {
+    vi.stubGlobal("showDirectoryPicker", undefined);
+    const markdown = '<div><svg><a xlink:href="b.md"><rect width="9" height="9"/></a></svg></div>\n\n| A |\n|---|\n| x |\n';
+    await open(markdown);
+    // Why: A diagram wrapper is normally marked by the renderer.
+    app.preview.querySelector("svg")?.parentElement?.classList.add("mermaid");
+    app.ui.toggleEditPalette();
+    if (kind === "cell") {
+      tap(app.preview.querySelector("td") as HTMLElement);
+    } else {
+      app.ui.blockEdit.dispatch("gapInsertRequested", { kind: "gap", afterBlockId: null, beforeBlockId: app.block(() => true).block.id });
+    }
+    const selector = kind === "cell" ? ".grsmd-cell-editing" : ".md-block-gap textarea";
+    const editor = app.preview.querySelector(selector) as HTMLElement;
+    if (editor instanceof HTMLTextAreaElement) editor.value = "EDITED";
+    else editor.textContent = "EDITED";
+
+    expect(pressWithMouse(".mermaid rect")).toBe(true);
+    await settle();
+    expect(alertSpy.mock.calls).toEqual([[notOpened("b.md")]]);
+    expect(app.preview.querySelector(selector)).toBe(editor);
+    expect(editor instanceof HTMLTextAreaElement ? editor.value : editor.textContent).toBe("EDITED");
+    expect(app.drawing.body.getBody()).toBe(markdown);
+  });
+
   it("AT-LKD-131 should leave a prior document in place when a linked file arrives late", async () => {
     await open("# My document\n");
     const before = app.preview.innerHTML;
@@ -350,10 +424,11 @@ describe("a press on a link of the document (INV-124)", () => {
   async function withLinkedFolders() {
     const folder = { name: "work" };
     const target = { name: "next.md" };
-    const pickFolder = vi.fn(async (_start: FileReference | typeof folder | null) => folder);
+    const pickFolder = vi.fn(async (_start: FileReference | typeof folder | null): Promise<typeof folder | null> => folder);
     const resolveInside = vi.fn(async (_folder: typeof folder, _child: FileReference | typeof folder): Promise<string[] | null> => ["docs", "a.md"]);
     const readTarget = vi.fn(async (_folder: typeof folder, _names: string[]) => target);
     const send = vi.fn(async () => true);
+    const askHigher = vi.fn(() => false);
     let links: OpenLinkedDocument<typeof folder, typeof target>;
     app = await setupApp({
       fileAccess: fakeFileAccess(),
@@ -366,9 +441,9 @@ describe("a press on a link of the document (INV-124)", () => {
     }, {
       hasOriginal: true, openLinkedTab: () => ({ handOver: send, cancel: () => {} }),
     }, {
-      askHigher: () => false, tell: alertLinkedDocument,
+      askHigher, tell: alertLinkedDocument,
     });
-    return { folder, links, pickFolder, resolveInside, readTarget, send };
+    return { folder, links, pickFolder, resolveInside, readTarget, send, askHigher };
   }
 
   /** Spec: INV-149. @purity non-pure */
@@ -378,6 +453,43 @@ describe("a press on a link of the document (INV-124)", () => {
     await app.ui.opening.openDroppedFile(new File([text], name), Promise.resolve(handle));
     return handle;
   }
+
+  it.each(["handover", "picker cancellation", "declined higher folder", "read failure"] as const)(
+    "AT-LKD-144 should keep the open editor and its text through %s",
+    async (outcome) => {
+      const { pickFolder, readTarget, send, askHigher } = await withLinkedFolders();
+      const outside = outcome === "declined higher folder";
+      const href = outside ? "../../next.md" : "next.md";
+      const markdown = `[Next](${href})\n\npara\n`;
+      const handle = fakeFileHandle({ name: "a.md", content: [markdown] });
+      await app.ui.opening.openDroppedFile(new File([markdown], "a.md"), Promise.resolve(handle));
+      await settle();
+      app.ui.toggleEditPalette();
+      tap(app.block((b) => b.raw.startsWith("para")).el.firstElementChild as HTMLElement);
+      const editor = app.blockEditor();
+      editor.value = "EDITED";
+
+      if (outcome === "picker cancellation") pickFolder.mockResolvedValueOnce(null);
+      if (outcome === "read failure") readTarget.mockRejectedValueOnce(new Error("Read refused"));
+      expect(pressWithMouse("a")).toBe(true);
+      await settle();
+
+      const notices = CONFIG.messages.linkedDocuments;
+      const expectedAlerts = {
+        handover: [],
+        "picker cancellation": [[notices.noFolderSelected]],
+        "declined higher folder": [],
+        "read failure": [[notices.cannotRead("next.md")]],
+      };
+      expect(pickFolder).toHaveBeenCalledOnce();
+      expect(askHigher.mock.calls).toHaveLength(outside ? 1 : 0);
+      expect(send.mock.calls).toHaveLength(outcome === "handover" ? 1 : 0);
+      expect(alertSpy.mock.calls).toEqual(expectedAlerts[outcome]);
+      expect(app.blockEditor()).toBe(editor);
+      expect(editor.value).toBe("EDITED");
+      expect(app.drawing.body.getBody()).toBe(markdown);
+    },
+  );
 
   it.each(["replacement", "Clear then replacement"])("AT-LKD-133 should reuse the folder after %s with a file inside it", async (way) => {
     const { folder, pickFolder, resolveInside, send } = await withLinkedFolders();

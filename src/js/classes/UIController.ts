@@ -53,7 +53,8 @@ import type { DocumentTexts } from "./SwitchDocument.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
 import type { SpellDictionary } from "../spellCheck.ts";
 import type { BlockEditTarget } from "../blockEditPorts.ts";
-import { anchorOfLink, isRelativeLink, linkedFileName } from "../linkAddresses.ts";
+import { linkedFileName } from "../linkAddresses.ts";
+import { documentLinkOf } from "../domDocumentLinks.ts";
 import { canPasteStartDocument } from "../pasteChecks.ts";
 import type { FileReference } from "../fileReference.ts";
 
@@ -365,19 +366,12 @@ export default class UIController {
   setupDocumentLinks(openLink?: (href: string) => Promise<void>) {
     /** @purity non-pure */
     const onPress = this.turn.entry((e: MouseEvent) => {
-      if (e.defaultPrevented || e.button > 1) return;
-      const link = (e.target as Element).closest<HTMLElement | SVGElement>("a, area");
-      if (!link || (link as HTMLElement).isContentEditable) return;
-      const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
-      if (href === null) return;
-      const anchor = anchorOfLink(href, link.baseURI);
-      if (anchor !== null) {
-        e.preventDefault();
-        this._goToAnchor(anchor);
-        return;
-      }
-      if (!isRelativeLink(href, link.baseURI)) return;
+      if (e.defaultPrevented) return;
+      const link = documentLinkOf(this.elements.preview, e);
+      if (!link) return;
       e.preventDefault();
+      const { kind, href } = link;
+      if (kind === "anchor") return this._goToAnchor(href);
       if (openLink) return openLink(href);
       alert(CONFIG.messages.link.notOpened(linkedFileName(href)));
     });

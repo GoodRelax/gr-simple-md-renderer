@@ -437,6 +437,7 @@ gr-simple-md-renderer/
 │   │   ├── cssFetch.ts           # whether a CSS value or a <style> text can make the browser fetch (pure, INV-19)
 │   │   ├── srcset.ts             # the candidates of a srcset value, as the HTML parser splits them (pure, INV-19, INV-110)
 │   │   ├── documentAnchors.ts    # the place a #link leads to: GitHub's heading anchors, ids, names (INV-126)
+│   │   ├── domDocumentLinks.ts  # classify a press on a preview link (INV-124, INV-126, INV-149)
 │   │   ├── urlEnds.ts            # the characters URL parsing strips from both ends of a URL (pure, INV-19, INV-110)
 │   │   └── classes/              # one class per file
 │   │       ├── ApplicationState.ts
@@ -880,7 +881,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-27 | イベント駆動 | 利用者が表のブロックを原文の編集欄で編集中に Shift+Enter を押したとき、IME の変換中 (`event.isComposing` が真、または `keyCode === 229`) でなければ、システムは、改行の代わりに `<br>` (`CONFIG.edit.tableLineBreak`) をカーソル位置に挿入すること。(1) 利用者が修飾キーの無い Enter を押したとき、システムは、Enter を処理せず、ブラウザの既定 (普通の改行) に任せること (ほかのブロックと同じ。オーナーの裁定 B2、2026-10-23)。(2) IME の変換の間、システムは、Enter / Shift+Enter を処理しないこと。(3) 利用者が 主 + Enter を押したとき、システムは、INV-118 (6) に従うこと。(3-a) 利用者が Enter をほかの修飾キー (例: Alt) と同時に押したとき、システムは、Enter を処理せず、ブラウザの既定に任せること (オーナーの裁定 Q-b、2026-10-22)。INV-27 は表のブロックの原文の編集欄に適用する。(4) 利用者がセルの編集 (INV-62) で Enter を押したとき、システムは、INV-64 に従うこと。(5) 利用者が表以外のブロックの編集欄で Enter を押したとき、システムは、INV-71 に従うこと。(6) 利用者が表以外のブロックの編集欄で Shift+Enter を押したとき、システムは、INV-118 (1)〜(4) に従うこと。 |
 | INV-28 | イベント駆動 | ブロック編集中に利用者が Esc を押したとき、IME の変換中でなければ、システムは、編集欄の内容を確定して (外側の押下と同じ。INV-30。内容が開いた時点と同じなら確定しない) 編集欄を閉じること (反映して閉じる。オーナーの裁定 D1、2026-10-23)。取り消すには、続けて Undo を 1 回行う (INV-48)。(1) 利用者が全部消した編集欄を Esc で閉じたとき、システムは、外側の押下と同じくブロックを消すこと (Undo で戻る。D9)。(2) 利用者がすき間の空の編集欄を Esc で閉じたとき、システムは、何も変えないこと (INV-73)。(3) IME の変換の間、システムは、Esc を処理しないこと (変換の取り消しだけ。次の Esc で反映して閉じる。D2)。 |
 | INV-29 | イベント駆動 | 編集モードの間 (パレットの表示中)、プレビュー上で利用者がブロック編集の開始ジェスチャ (5.14.6 の定義: 主ボタンの押下から解放までの移動が `CONFIG.pan.activationThresholdPx` 以下、解放時に選択範囲が空、対象がリンク・ボタン・入力要素・`summary`・`[role=button]`・`.external-image-placeholder`・`.plantuml-pending`・図のコピーボタン・編集パレット・ポップオーバー・ブロック編集欄の内側でない) を行ったとき、システムは、押したブロックの編集欄を開くこと。(1) システムは、対象のブロック ID を、`pointerdown` の時点のポインタの下の要素から取ること。(2) `pointerup` のとき、システムは、(1) の ID と移動量・選択範囲だけを判定すること (押下と解放の間に配置が動いても、押したブロックを開く)。(3) (1) の ID が現在のモデルに無いとき (描画の待ちの間に残った古い要素など)、システムは、編集欄を開かないこと。(4) 編集モードでない間、システムは、プレビューのクリックで編集欄を開かないこと。(5) 編集モードでない間、システムは、既存の操作 (リンク、選択、外部画像の同意、図のパン・ズーム解除・コピー) をそのまま動かすこと。(6) システムは、ブロック ID を、MarkdownRenderer が作った外枠 (`#preview` の直下の `.md-block`) だけから取ること。(7) システムは、ブロック編集欄と編集パレット (ポップオーバーを含む) の内側かどうかを、要素の参照で判定すること。(8) システムは、利用者の HTML の中の `class` や `data-block-id` を、開くブロックの ID の決定と、編集欄・パレットの内側かどうかの判定 (INV-30 の「外側」と INV-36) に影響させないこと (利用者の HTML の `class` や `data-block-id` は sanitize を通るため)。(9) システムは、開始ジェスチャの定義に列挙した除外対象の判定と、INV-14 の `role="toolbar"` のガードを、列挙した要素・class・role のままとすること。(10) 利用者が、ブロックの種類が `table` のブロック (モデルの種類で判定する。退避の `document` と、生 HTML でまとめたブロックの中の表は含まない) で開始ジェスチャを行ったとき、システムは、頭の文の代わりに、次の (a)〜(c) に従うこと。(a) 対象が、描画が作った `table` 要素の `rows[r].cells[c]` のいずれか (要素の参照で判定する。入れ子の表の中のセルは含まない) のとき、システムは、対象のセルの編集を開くこと (INV-62)。(b) 対象が、描画が作った表のつまみの要素 (要素の参照で判定する。class では判定しない) のとき、システムは、表の原文の編集欄を開くこと。(c) 対象が (a) でも (b) でもないとき (表のブロックの余白)、システムは、何も開かないこと。(11) システムは、開いているセルの内側の押下を、開始ジェスチャとしないこと (カーソルの移動・選択として扱う)。(12) セルの開始ジェスチャの `pointerdown` の時点で、システムは、ブロック ID と行・列 (r, c) を記録すること。(13) セルの開始ジェスチャの `pointerup` の時点で、システムは、(12) の ID と (r, c) からセルの要素を解決し直すこと。 |
-| INV-30 | イベント駆動 | ブロック編集中に「外側」(ブロック編集欄、編集パレット、パレットのポップオーバー、以外の要素) で、マウスでは `pointerdown` が、タッチとペンでは `pointerdown` から `pointerup` までの移動が `CONFIG.pan.activationThresholdPx` 以下の `pointerup` が起きたとき (タッチでのスクロールの開始では確定しない)、システムは、編集中のブロックを確定すること。(1) ブロック編集中に `#editor` にフォーカスが入ったとき (キーボード操作を含む)、システムは、フォーカスが入った時点で編集中のブロックを確定すること (5.7 (5))。(2) 「外側」の押下の対象が別のブロックで、INV-29 のジェスチャが成立したとき、システムは、確定の後で、利用者がクリックしたブロックをブロック ID でモデル上の位置に解決し直すこと。(3) (2) の後で、システムは、利用者がクリックしたブロックの編集欄を開くこと。(3-a) (3) で、利用者がクリックしたブロックが確定で消えたとき、システムは、編集欄を開かないこと。**`click` で働く物の押下 (2026-12-21):** (4) 利用者が押した物が、プレビューの中のリンク・ボタン・`summary`・画像の代替表示 (INV-29 が編集の開始から除く物) のとき、マウスでもタッチでも、システムは、確定を、押下ではなく、押下に続く `click` (中クリックは `auxclick`) の時に行うこと。(5) (4) の `click` のとき、システムは、`click` が押した物に届くより先に確定すること。(6) (4) の `click` のとき、システムは、`click` をそのまま押した物に届けること。理由: 確定は下の配置を動かすので、押下で確定すると物が指の下からずれ、ブラウザは `click` を送らない。(7) マウスの押下が `click` にならなかったとき、システムは、編集中のブロックを確定すること。(8) 利用者が物の外で離したとき、システムは、(7) の確定を、離した時に行うこと。(9) ブラウザがリンクのドラッグを始めたとき、システムは、(7) の確定を、ドラッグの始まりの事象 (`pointercancel`、WebKit では `dragstart`) の直後に行うこと (事象の中で配置を変えると、Chromium のドラッグが止まる)。(10) 指が動いたとき (スクロール) と、利用者が Enter・Space で物を動かしたとき、システムは、編集中のブロックを確定しないこと。(11) システムは、Enter・Space の `click` を、`detail` が 0 か、`pointerType` が空であることで見分けること (`isPointerlessClick`。Firefox はリンクの Enter に `detail` の 1 を付ける)。(12) システムは、Enter・Space の `click` を止めないこと。**押していない物の `click`:** (13) 編集モードの間、プレビューの中の `click` で働く物に、利用者が押していないのに `click` が落ちたとき (タップが編集欄を開くか閉じて配置が変わり、ブラウザが同じ座標の物を選び直した)、システムは、落ちた `click` を止めること。(14) 押した物が、離すまでの描き直しで画面から外れているとき、システムは、同じ行き先のリンク (リンクでなければ同じ中身の物) を、押した物とみなすこと。(15) (14) で押した物とみなしたとき、システムは、`click` を止めないこと。(16) システムは、開いている編集欄とセルの中の `click` を止めないこと。(17) セルの編集の間、システムは、「外側」を、表の編集の対象の `table` 要素、編集パレット、ポップオーバー以外とすること。(18) セルの編集の間、システムは、同じ表の別のセルの押下を外側としないこと (`pointerup` の開始ジェスチャで `cellTapped` になる。11-c)。(19) セルの編集の間、システムは、表のブロックの余白と表のつまみの押下を外側とすること (W6 / M1)。 |
+| INV-30 | イベント駆動 | ブロック編集中に「外側」(ブロック編集欄、編集パレット、パレットのポップオーバー、以外の要素) で、マウスでは `pointerdown` が、タッチとペンでは `pointerdown` から `pointerup` までの移動が `CONFIG.pan.activationThresholdPx` 以下の `pointerup` が起きたとき (タッチでのスクロールの開始では確定しない)、システムは、編集中のブロックを確定すること。INV-124 の相対リンクの押下では INV-124 (6) に従って編集欄を保つこと。(1) ブロック編集中に `#editor` にフォーカスが入ったとき (キーボード操作を含む)、システムは、フォーカスが入った時点で編集中のブロックを確定すること (5.7 (5))。(2) 「外側」の押下の対象が別のブロックで、INV-29 のジェスチャが成立したとき、システムは、確定の後で、利用者がクリックしたブロックをブロック ID でモデル上の位置に解決し直すこと。(3) (2) の後で、システムは、利用者がクリックしたブロックの編集欄を開くこと。(3-a) (3) で、利用者がクリックしたブロックが確定で消えたとき、システムは、編集欄を開かないこと。**`click` で働く物の押下 (2026-12-21):** (4) 利用者が押した物が、プレビューの中のリンク・ボタン・`summary`・画像の代替表示 (INV-29 が編集の開始から除く物) のとき、マウスでもタッチでも、システムは、確定を、押下ではなく、押下に続く `click` (中クリックは `auxclick`) の時に行うこと。INV-124 の相対リンクの押下には (4)〜(9) の確定を行わないこと。(5) (4) の `click` のとき、システムは、`click` が押した物に届くより先に確定すること。(6) (4) の `click` のとき、システムは、`click` をそのまま押した物に届けること。理由: 確定は下の配置を動かすので、押下で確定すると物が指の下からずれ、ブラウザは `click` を送らない。(7) マウスの押下が `click` にならなかったとき、システムは、編集中のブロックを確定すること。(8) 利用者が物の外で離したとき、システムは、(7) の確定を、離した時に行うこと。(9) ブラウザがリンクのドラッグを始めたとき、システムは、(7) の確定を、ドラッグの始まりの事象 (`pointercancel`、WebKit では `dragstart`) の直後に行うこと (事象の中で配置を変えると、Chromium のドラッグが止まる)。(10) 指が動いたとき (スクロール) と、利用者が Enter・Space で物を動かしたとき、システムは、編集中のブロックを確定しないこと。(11) システムは、Enter・Space の `click` を、`detail` が 0 か、`pointerType` が空であることで見分けること (`isPointerlessClick`。Firefox はリンクの Enter に `detail` の 1 を付ける)。(12) システムは、Enter・Space の `click` を止めないこと。**押していない物の `click`:** (13) 編集モードの間、プレビューの中の `click` で働く物に、利用者が押していないのに `click` が落ちたとき (タップが編集欄を開くか閉じて配置が変わり、ブラウザが同じ座標の物を選び直した)、システムは、落ちた `click` を止めること。(14) 押した物が、離すまでの描き直しで画面から外れているとき、システムは、同じ行き先のリンク (リンクでなければ同じ中身の物) を、押した物とみなすこと。(15) (14) で押した物とみなしたとき、システムは、`click` を止めないこと。(16) システムは、開いている編集欄とセルの中の `click` を止めないこと。(17) セルの編集の間、システムは、「外側」を、表の編集の対象の `table` 要素、編集パレット、ポップオーバー以外とすること。(18) セルの編集の間、システムは、同じ表の別のセルの押下を外側としないこと (`pointerup` の開始ジェスチャで `cellTapped` になる。11-c)。(19) セルの編集の間、システムは、表のブロックの余白と表のつまみの押下を外側とすること (W6 / M1)。 |
 | INV-31 | イベント駆動 | 初期状態 (`_currentViewState === 'unrendered'`) で `#editor.value.trim() === ""` のときに、利用者がプレビューをマウスでダブルクリックしたとき (タッチとペンのダブルタップは扱わない。ペンはタッチと同じ。5.14.6、オーナーの裁定 AQ3・AQ13、2026-10-29)、または [Edit] を押したとき、システムは、空の文書を開始すること (`startEmptyDocument`)。(1) 空の文書を開始したとき、システムは、編集パレットを表示すること。(2) 空の文書を開始したとき、システムは、空の最初のブロックの編集欄を開くこと。(3) (2) の編集欄を開いたとき、システムは、フォーカスを編集欄へ移すこと。(4) 空の文書を開始したとき、システムは、`_currentViewState` を `"markdown"` にすること。(5) システムは、1 回目のクリックで FS-16 により `#editor` へ移ったフォーカスを、ブロック編集欄へ移し直すこと。(6) 初期状態で `#editor` が空でないときに、利用者が [Edit] または `e` を押したとき、システムは、`#editor` の内容をシステムテーマで描画すること (ダブルクリックは、`#editor` が空のときだけ扱う)。(7) (6) の描画の後に、システムは、編集パレットを表示すること。もし描画が終わる前に別の文書が来たか、利用者が Clear した場合、システムは、編集パレットを表示しないこと。(8) 空の文書の描画が終わる前に、文書が変わったとき、または `#editor` に入力があったとき、システムは、編集欄を開かないこと (11-k)。 |
 | INV-32 | イベント駆動 | システムが編集パレットを表示するとき、システムは、毎回ビューポートの右下 (`CONFIG.edit.paletteMarginPx` の余白) に表示すること。(1) 表示中に状態表示の文字が変わってパレットの大きさが変わったとき、システムは、パレットの右下の角の位置を保つこと (空の文書を始めた直後に状態表示が入るときを含む)。(2) システムは、移動後の位置を記憶しないこと (CON-13)。(3) システムがパレットを表示するとき、システムは、毎回、最小化していない状態で表示すること (11-f)。 |
 | INV-33 | イベント駆動 | 利用者が Save または Save as を押したとき、システムは、押下のハンドラの中で同期的に、次の (0)〜(2-a) を番号の順に行うこと。(0) INV-56 の確認が要るとき、システムは、INV-56 の確認を表示すること。(0-a) 利用者が (0) の確認で Cancel を選んだとき、システムは、以降を何も行わないこと。(1) (0) の後に、システムは、書き込み権限の要求 (`requestPermission`) または保存ダイアログ (`showSaveFilePicker`) を開始すること (INV-44 (8-b) のときは、(2-a) の後に開始する)。(2) (1) の後に、システムは、開いているブロック編集欄を確定してモデルを更新すること (INV-47 によりモデルの更新は同期)。(2-a) (2) に続けて、`#editor` に未描画の変更があるとき、システムは、`#editor` の内容 (改行の正規化だけを行った文字列。`splitMarkdownWrapper` はかけない。5.14.1) を同期的にモデルに取り込むこと (Markdown 表示中の `#editor` からの描画と同じ扱い)。(2-b) (2-a) の取り込みで、システムは、セッションを変えないこと。(2-c) (2-a) の取り込みの後に、システムは、全体描画をキューに入れること。(3) (2) と (2-a) の後で、システムは、権限またはダイアログの結果を待って書き込むこと。(4) 書き込み API が無いとき、システムは、ダウンロードを、(2) と (2-a) に続けて同じハンドラの中で同期的に始めること。(5) システムは、描画のキューの完了を待たないこと。 |
@@ -1383,6 +1384,7 @@ graph TB
             BLOCKDELETEFOCUS["blockDeleteFocus.ts<br/>(Focus for block deletion)"]:::framework
             DOCUMENTOPENING["DocumentOpening<br/>(Open, reload and clear)"]:::framework
             OPENLINKED["OpenLinkedDocument<br/>(Open a linked document, INV-149)"]:::usecase
+            DOMDOCUMENTLINKS["domDocumentLinks.ts<br/>(Preview link presses)"]:::adapter
             MATCHLINKED["matchLinkedDocument.ts<br/>(Verify the source in a folder)"]:::usecase
             LINKEDPATH["linkedFilePath.ts<br/>(Path inside the chosen folder)"]:::entity
             FOLDERACCESS["FolderAccess<br/>(Browser directory access)"]:::adapter
@@ -1565,6 +1567,8 @@ graph TB
     DOCUMENTOPENING -->|"asks if text would be lost"| UNSAVEDCHECK
     MAIN -->|"makes"| SWITCHDOCUMENT
     DOCUMENTOPENING -->|"gives the three stages"| SWITCHDOCUMENT
+    UI -->|"classifies a preview link with"| DOMDOCUMENTLINKS
+    BLOCKEDIT -->|"recognizes a relative link with"| DOMDOCUMENTLINKS
     UI -->|"hands on a relative link"| OPENLINKED
     OPENLINKED -->|"checks the source with"| MATCHLINKED
     OPENLINKED -->|"resolves names with"| LINKEDPATH
@@ -2720,6 +2724,7 @@ classDiagram
     class OpenLinkedDocument
     class matchLinkedDocument
     class linkedFilePath
+    class domDocumentLinks
     class FolderAccess
     class LocalFileAccess {
         +LocalFileAccess(win, traceEnvironment)
@@ -3024,6 +3029,7 @@ classDiagram
     style OpenLinkedDocument fill:#FFD700,stroke:#333,color:#000
     style matchLinkedDocument fill:#FFD700,stroke:#333,color:#000
     style linkedFilePath fill:#FF8C00,stroke:#333,color:#000
+    style domDocumentLinks fill:#90EE90,stroke:#333,color:#000
     style FolderAccess fill:#90EE90,stroke:#333,color:#000
     style SaveTrace fill:#90EE90,stroke:#333,color:#000
     style LoadedMarkdown fill:#FF8C00,stroke:#333,color:#000
@@ -3264,6 +3270,7 @@ classDiagram
 
     class OpenLinkedDocument
     class matchLinkedDocument
+    class domDocumentLinks
     class TabHandover
     class DocumentOpening {
         -change : SwitchDocument
@@ -3667,6 +3674,8 @@ classDiagram
     SwitchDocument ..> HoldMarkdownDocument : hands over the new session and file
     SwitchDocument ..> CurrentCodeDocument : hands over the new code document
     UIController --> DocumentOpening : owns
+    UIController ..> domDocumentLinks : classifies a preview link
+    BlockEditController ..> domDocumentLinks : recognizes a relative link
     UIController --> OpenLinkedDocument : hands on a relative link
     OpenLinkedDocument ..> matchLinkedDocument : verifies source position
     SwitchDocument ..> OpenLinkedDocument : reports the committed Markdown change through wiring
@@ -3876,6 +3885,7 @@ classDiagram
     style DocumentOpening fill:#87CEEB,stroke:#333,color:#000
     style OpenLinkedDocument fill:#FFD700,stroke:#333,color:#000
     style matchLinkedDocument fill:#FFD700,stroke:#333,color:#000
+    style domDocumentLinks fill:#90EE90,stroke:#333,color:#000
     style TabHandover fill:#87CEEB,stroke:#333,color:#000
     style DocumentSaving fill:#87CEEB,stroke:#333,color:#000
     style domFullPathLinkToast fill:#90EE90,stroke:#333,color:#000
@@ -4344,6 +4354,7 @@ classDiagram
 | `domTextRanges.ts` | Adapter | 描いた文字の範囲を探し、見える所へ動かす | `measureRevealGapPx`・`findTextRanges`・`revealSideways` | INV-80, INV-113 |
 | `domScrollDeparture.ts` | Adapter | ビューが覚えた位置からスクロールしたことを知らせる | `watchScrollDeparture` | INV-144 |
 | `documentAnchors.ts` | Adapter | `#` のリンクの行き先の要素を探す | `textWithTex`・`findAnchor`・`openDetailsAround` | INV-126 |
+| `domDocumentLinks.ts` | Adapter | プレビューの押下から文書内リンクと相対リンクを見分ける | `linkAddressOf`・`documentLinkOf` | INV-30, INV-124, INV-126, INV-149 |
 | `hiddenCharMarks.ts` | Adapter | 見えない文字の前に印の要素を入れる | `isHiddenMark`・`firstTextNode`・`markHiddenChars`・`unmarkHiddenChars` | INV-101 |
 | `imageReloadMark.ts` | Adapter | 画像の URL に Reload の印を付ける | `RELOAD_MARK_PARAM`・`isSignedUrl`・`isReloadable`・`markUrlForReload`・`markSrcsetForReload` | INV-110 |
 | `lazyMath.ts` | Adapter | KaTeX が届くまで、数式を TeX のまま出す | `KATEX_OPTIONS`・`MATH_PENDING_CLASS`・`formulaTree`・`lazyMath`・`KatexLike`・`LazyMath` | INV-81, INV-122, INV-138 |
@@ -12942,7 +12953,7 @@ INV-29・INV-30・INV-36 の内側の判定と INV-68 のグリップの判定�
 
 #### 5.32.1 押下とパス
 
-- `UIController` は INV-124 の相対リンクの既定の動作を止め、押下を `OpenLinkedDocument` に渡す。編集欄の確定を起こすマウスの処理でも、この押下を区別する。文書内の見出しは INV-126、Web や `mailto:` のリンクは INV-124 (1) に従う。GRSMD 独自の戻る・進むは設けない。
+- `UIController` は INV-124 の相対リンクの既定の動作を止め、対応環境では押下を `OpenLinkedDocument` に渡す。フォルダーを選べない環境では INV-124 (2) の alert を出す。`BlockEditController` は同じリンク判定を使い、どの場合も押下でブロック・セル・すき間の編集欄を確定しない。マウスの押下では `mousedown` の既定のフォーカス移動を止める。文書内の見出しは INV-126、Web や `mailto:` のリンクは INV-124 (1) に従う。GRSMD 独自の戻る・進むは設けない。
 - `linkedFilePath.ts` (Entity、純粋) は、選んだフォルダーから今の文書までの名前の列とリンクの行き先を受け取り、たどる名前の列か、範囲外・種類の対象外・安全でない名前・ルートからのパスのいずれかを返す。検索用の列は、alert 用の `linkedFileName()` から作らない。
 - 生の `?` と `#` から後ろを除き、`/` で分けた名前を 1 回ずつデコードする。`.` は進まず、`..` は 1 段戻る。`%2e%2e` も同じに扱う。選んだ範囲より上へ戻る場合は、確認と上位フォルダーの選択が済むまでファイルを読まない。壊れたエスケープ、デコード後の区切り文字、制御文字、Windows の機器名や別の名前とも読める名前、`file:` でのネットワークの場所を拒む。先頭が `/` 1 つのパスは TXT-284 の対象とする。
 - `.md`・`.markdown` は最後の名前の拡張子で判じる。例として work を選び、今の文書が `docs/a.md` なら、`b.md?raw=1#section` は `docs/b.md`、`../notes/c.markdown` は `notes/c.markdown` になる。空のパスやファイル名を持たない行き先は種類の対象外とする。
