@@ -30,7 +30,7 @@ describe("AT-PAN DiagramPanController", () => {
     const { pan, svg } = setup();
     mouse(svg, "mousedown", { x: 10, y: 100 });
     mouse(document, "mousemove", { x: 10, y: 60 });
-    expect(pan.panState?.active).toBe(true);
+    expect(pan._currentPanGestureState).toBe("panning");
     expect(preview.scrollTop).toBe(40);
     mouse(document, "mouseup", { x: 10, y: 60, buttons: 0 });
     expect(pan.panState).toBe(null);
@@ -41,7 +41,7 @@ describe("AT-PAN DiagramPanController", () => {
     const { pan, svg, diagram } = setup();
     mouse(svg, "mousedown", { x: 10, y: 100 });
     mouse(document, "mousemove", { x: 10, y: 60 });
-    expect(pan.panState?.active).toBe(true);
+    expect(pan._currentPanGestureState).toBe("panning");
     svg.remove(); // Why: WebKit sends no mouseup for an element that left the DOM.
     const before = { scrollTop: preview.scrollTop, cursor: diagram.style.cursor };
     expect(before.cursor).toBe("grabbing");
@@ -58,9 +58,9 @@ describe("AT-PAN DiagramPanController", () => {
     const { pan, svg } = setup();
     mouse(svg, "mousedown", { x: 10, y: 100 });
     mouse(document, "mousemove", { x: 13, y: 104 }); // Why: The 3-4-5 triangle makes exactly the threshold.
-    expect(pan.panState?.active).toBe(false);
+    expect(pan._currentPanGestureState).toBe("pressed");
     mouse(document, "mousemove", { x: 13, y: 105 });
-    expect(pan.panState?.active).toBe(true);
+    expect(pan._currentPanGestureState).toBe("panning");
   });
 
   it("AT-PAN-03 should end the pan at a pointerup or a pointercancel too", () => {

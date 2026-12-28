@@ -298,6 +298,23 @@ describe("AT-BSM 11-c block edit state machine: all 228 cells", () => {
   });
 });
 
+it("AT-BDEL-05 (INV-146, 11-c) should leave a stale cell open and its delete shortcut with the browser", async () => {
+  await inState(C);
+  const cell = s.bec._cells.openCellElement();
+  const body = s.drawing.body;
+  const replacement = body.prepareDocument("Replacement document.\n", 42);
+  body.takeDocument(replacement);
+  const spies = spyAll();
+  const key = new KeyboardEvent("keydown", { key: "d", ctrlKey: true, cancelable: true });
+
+  expect(s.bec.take("deleteBlockRequested", null, { accept: () => key.preventDefault() })).toBe(false);
+  expect(key.defaultPrevented).toBe(false);
+  expect(s.bec._currentBlockEditState).toBe(C);
+  expect(s.bec._cells.openCellElement()).toBe(cell);
+  expect(body.getModel()).toBe(replacement.model);
+  expect(calledNames(spies)).toEqual([]);
+});
+
 describe("AT-BSM-15 the blockEditStateMachine definition matches the spec", () => {
   it("should show exactly the transitions of the table in the spec diagram (11-c)", () => {
     expect(diagramTransitions("11-c")).toEqual(tableTransitions(blockEditStateMachine));

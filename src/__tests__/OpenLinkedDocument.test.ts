@@ -142,10 +142,9 @@ describe("opening a linked document", () => {
   it("AT-LKD-138 should reuse a folder for a launcher document with a matching name and original bytes", async () => {
     const { links, source, folders } = setup();
     await links.openLink("b.md");
-    const previous = source.location;
     source.location = { fileHandle: null, fileName: "launch.md", fullPath: "C:\\docs\\launch.md" };
     source.session = { documentId: 2, baselineFileBytes: bytes };
-    links.documentChanged(previous);
+    links.documentChanged();
     await links.openLink("next.md");
     expect(folders.matchesLaunch.mock.calls).toEqual([[docs, "launch.md", bytes]]);
     expect(folders.pickFolder.mock.calls).toEqual([[current]]);
@@ -157,10 +156,9 @@ describe("opening a linked document", () => {
     const { links, source, folders } = setup();
     folders.pickFolder.mockResolvedValueOnce(docs).mockResolvedValueOnce(work);
     await links.openLink("b.md");
-    const previous = source.location;
     source.location = { fileHandle: null, fileName: "launch.md", fullPath: "C:\\work\\launch.md" };
     source.session = { documentId: 2, baselineFileBytes: bytes };
-    links.documentChanged(previous);
+    links.documentChanged();
     if (failure === "different bytes") folders.matchesLaunch.mockResolvedValueOnce(false);
     else folders.matchesLaunch.mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
     await links.openLink("next.md");
@@ -180,10 +178,9 @@ describe("opening a linked document", () => {
     folders.resolveInside.mockReturnValueOnce(resolving.promise);
     const opening = links.openLink("next.md");
     expect(folders.resolveInside).toHaveBeenLastCalledWith(docs, second);
-    const previous = source.location;
     source.location = null;
     source.session = { documentId: 3, baselineFileBytes: null };
-    links.documentChanged(previous);
+    links.documentChanged();
     resolving.resolve(null);
     await opening;
     expect(folders.pickFolder).toHaveBeenCalledOnce();

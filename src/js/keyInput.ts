@@ -5,13 +5,13 @@ import { CONFIG } from "./config.ts";
 import type { PageDirection } from "./headingPager.ts";
 
 /** Spec: INV-14, INV-117. @purity semi-pure-immutable */
-export function zoomKeyStep(event: KeyboardEvent): -1 | 0 | 1 | null {
+export function zoomKeyStep(event: KeyboardEvent): "in" | "out" | "reset" | null {
   const isReserved = event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isImeKey(event);
   if (isReserved) return null;
   switch (event.key) {
-    case "+": return 1;
-    case "-": return -1;
-    case "0": return 0;
+    case "+": return "in";
+    case "-": return "out";
+    case "0": return "reset";
     default: return null;
   }
 }
@@ -78,23 +78,18 @@ export function isCellBelowKey(e: KeyboardEvent, isApple: boolean): boolean {
   return e.key === "Enter" && hasPrimaryAlone && !isImeKey(e);
 }
 
-/**
- * Spec: INV-144, 5.11.
- * Summary: The function shall give the direction of a paging key.
- * Why: The caller checks focus and Index availability.
- * @purity semi-pure-immutable
- */
-export function headingPageKey(e: KeyboardEvent, isApple: boolean): PageDirection | null {
+/** Spec: INV-144, 5.11. @purity pure */
+export function headingPageKey(e: KeyboardEvent, isApple: boolean): { direction: PageDirection; isPageKey: boolean } | null {
   if (e.shiftKey || isImeKey(e)) return null;
   const hasModifier = e.ctrlKey || e.altKey || e.metaKey;
   if (e.key === "PageUp" || e.key === "PageDown") {
-    return hasModifier ? null : e.key === "PageUp" ? -1 : 1;
+    return hasModifier ? null : { direction: e.key === "PageUp" ? -1 : 1, isPageKey: true };
   }
   const hasPagingModifier = !e.metaKey && (isApple ? e.altKey && !e.ctrlKey : e.ctrlKey && !e.altKey);
   const hasUnusablePagingModifier = !hasPagingModifier || (!isApple && e.getModifierState("AltGraph"));
   if (hasUnusablePagingModifier) return null;
-  if (e.key === "ArrowUp") return -1;
-  if (e.key === "ArrowDown") return 1;
+  if (e.key === "ArrowUp") return { direction: -1, isPageKey: false };
+  if (e.key === "ArrowDown") return { direction: 1, isPageKey: false };
   return null;
 }
 

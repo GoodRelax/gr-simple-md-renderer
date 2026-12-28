@@ -51,6 +51,7 @@ export default class TellColoringDisabled {
    * @purity non-pure
    */
   tellReason(reason: PlainReason | null) {
+    if (reason === "failed") return;
     if (reason === null || reason === "slow") return; // Why: whoever turned the colors off for the time they take tells it (INV-127 (2)(4)), through tellOnce.
     if (languageOrPlaintext(this._currentCodeDocument.fileName()) === "plaintext") return; // Why: no colors of this text can go (INV-86 (2), INV-130 (7)).
     const notice = reason === "jsonLength" ? "jsonColorsOff" : reason === "longLine" ? "colorsOffByLongLine" : "colorsOffByLength";

@@ -134,7 +134,10 @@ export default class WriteDocumentFile {
     const content = contentFor(null);
     if (content === null) return {};
     /** @purity non-pure */
-    const start = () => this._fileAccess.startDownload(fileName, content.data, mimeType);
+    const start = () => {
+      this._fileAccess.startDownload(fileName, content.data, mimeType);
+      return null;
+    };
     return { downloadOffer: { fileName, start } };
   }
 

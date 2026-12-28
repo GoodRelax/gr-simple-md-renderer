@@ -2,15 +2,15 @@
 // Summary: The module shall read JSON and JSON with comments from a recorded lexical state, without a page or a color library.
 
 import { firstIndexIn, indexRange, walkBackWhile, walkWhile } from "./ranges.ts";
-import { lineAt, lineEnd } from "./nearScreenRange.ts";
+import { changedLineStarts, lineAt, lineEnd } from "./nearScreenRange.ts";
 import { textChange } from "./textChanges.ts";
 import { escapeHtml } from "./textTransforms.ts";
 import { draftPieceEnd, hasBidirectionalText } from "./codeLineGeometry.ts";
 
 type Kind = "attr" | "string" | "number" | "literal" | "comment" | "punctuation";
-export type JsonToken = { kind: Kind; start: number; end: number; doctag?: true };
+export type JsonToken = { kind: Kind; start: number; end: number; isDoctag?: true };
 // Summary: The state shall record a same-line end offset or a negative offset for a block comment carried from the preceding line.
-export type JsonState = { kind: Kind; end: number; open: boolean } | null;
+export type JsonState = { kind: Kind; end: number; isOpen: boolean } | null;
 export type JsonHeads = { text: string; starts: readonly number[]; heads: Uint8Array | null };
 type ColorRun = { start: number; end: number; source: JsonPieces | null; offset: number; color: JsonToken | null };
 type Draft = { base: JsonPieces | null; runs: ColorRun[] };
@@ -18,12 +18,12 @@ export type JsonPieces = {
   value: string;
   cuts: number[];
   states: JsonState[];
-  x: number[];
-  whole: boolean;
+  xPx: number[];
+  isWhole: boolean;
   draft?: Draft;
 };
 
-const BLOCK: JsonState = { kind: "comment", end: -1, open: true };
+const BLOCK: JsonState = { kind: "comment", end: -1, isOpen: true };
 const SCAN_LINES = 512;
 const COMMENT_DOCTAG = /(?:TODO|FIXME|NOTE|BUG|OPTIMIZE|HACK|XXX):/g;
 const DOCTAG_OVERLAP = "OPTIMIZE".length;
@@ -46,13 +46,13 @@ function stringToken(line: string, start: number): NonNullable<JsonState> {
     return quote + 1;
   });
   const next = closed ? firstIndexIn(end, line.length, (at) => !/\s/.test(line[at])) : line.length;
-  return { kind: line[next] === ":" ? "attr" : "string", end, open: false };
+  return { kind: line[next] === ":" ? "attr" : "string", end, isOpen: false };
 }
 
 /** Spec: INV-148. @purity pure */
 function blockToken(line: string, from: number): NonNullable<JsonState> {
   const close = line.indexOf("*/", from);
-  return { kind: "comment", end: close < 0 ? line.length : close + 2, open: close < 0 };
+  return { kind: "comment", end: close < 0 ? line.length : close + 2, isOpen: close < 0 };
 }
 
 /**
@@ -70,7 +70,7 @@ function commentTokens(line: string, start: number, end: number, commentEnd: num
     const last = Math.min(end, base + match.index + match[0].length);
     if (first >= last) continue;
     if (at < first) tokens.push({ kind: "comment", start: at, end: first });
-    tokens.push({ kind: "comment", start: first, end: last, doctag: true });
+    tokens.push({ kind: "comment", start: first, end: last, isDoctag: true });
     at = last;
   }
   if (at < end) tokens.push({ kind: "comment", start: at, end });
@@ -93,14 +93,14 @@ export function jsonTokens(line: string, start = 0, end = line.length, initial: 
     if (!state) {
       const ch = line[at];
       if (ch === '"' || ch === "'") state = stringToken(line, at);
-      else if (line.startsWith("//", at)) state = { kind: "comment", end: line.length, open: false };
+      else if (line.startsWith("//", at)) state = { kind: "comment", end: line.length, isOpen: false };
       else if (line.startsWith("/*", at)) state = blockToken(line, at + 2);
-      else if ("{}[],:".includes(ch)) state = { kind: "punctuation", end: at + 1, open: false };
+      else if ("{}[],:".includes(ch)) state = { kind: "punctuation", end: at + 1, isOpen: false };
       else {
         number.lastIndex = at;
         literal.lastIndex = at;
-        if (number.test(line)) state = { kind: "number", end: number.lastIndex, open: false };
-        else if (line[at - 1] !== "." && literal.test(line)) state = { kind: "literal", end: literal.lastIndex, open: false };
+        if (number.test(line)) state = { kind: "number", end: number.lastIndex, isOpen: false };
+        else if (line[at - 1] !== "." && literal.test(line)) state = { kind: "literal", end: literal.lastIndex, isOpen: false };
         else return at + 1;
       }
     }
@@ -110,10 +110,10 @@ export function jsonTokens(line: string, start = 0, end = line.length, initial: 
         for (const token of commentTokens(line, at, stop, state.end)) tokens.push(token);
       } else tokens.push({ kind: state.kind, start: at, end: stop });
     }
-    if (stop === state.end) state = state.open ? BLOCK : null;
+    if (stop === state.end) state = state.isOpen ? BLOCK : null;
     return stop;
   });
-  if (end === line.length && state?.open) return { tokens, state: BLOCK };
+  if (end === line.length && state?.isOpen) return { tokens, state: BLOCK };
   return { tokens, state };
 }
 
@@ -121,7 +121,7 @@ export function jsonTokens(line: string, start = 0, end = line.length, initial: 
 export function jsonTokenHtml(line: string, token: JsonToken): string {
   const content = escapeHtml(line.slice(token.start, token.end));
   // Why: The bundled grammar nests keywords inside literals and doctags inside comments.
-  const inner = token.doctag ? "doctag" : token.kind === "literal" ? "keyword" : null;
+  const inner = token.isDoctag ? "doctag" : token.kind === "literal" ? "keyword" : null;
   const colored = inner ? `<span class="hljs-${inner}">${content}</span>` : content;
   return `<span class="hljs-${token.kind}">${colored}</span>`;
 }
@@ -200,7 +200,7 @@ export function jsonPieceHtml(parts: JsonPieces, index: number): string {
  */
 export function jsonDraft(
   value: string, left: JsonPieces | null, right: JsonPieces | null,
-  prefix: number, suffix: number, size: number, width: number,
+  prefix: number, suffix: number, size: number, widthPx: number,
 ): JsonPieces {
   const resume = (right?.value.length ?? 0) - suffix;
   const tail = value.length - suffix;
@@ -212,22 +212,22 @@ export function jsonDraft(
   }
   if (right) runs.push(...colorRuns(right, resume, right.value.length, tail - resume));
   const base = left && left === right ? (left.draft ? left.draft.base : left) : null;
-  const whole = hasBidirectionalText(value);
+  const isWhole = hasBidirectionalText(value);
   const draft = { base, runs };
-  if (whole || !value.length) return { value, cuts: [0, value.length], states: [], x: [0, value.length * width], whole, draft };
+  if (isWhole || !value.length) return { value, cuts: [0, value.length], states: [], xPx: [0, value.length * widthPx], isWhole, draft };
 
   const segments = /[^\x00-\x7f]/.test(value) && typeof Intl.Segmenter === "function"
     ? new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value)
     : null;
   // Why: Whole bidi rows have no measured cuts. A new grapheme can also cross either edge of the edit.
-  const canReuseLeftCuts = left && !segments && !left.whole && left.x.length === left.cuts.length;
-  const canReuseRightCuts = right && !segments && !right.whole && right.x.length === right.cuts.length;
+  const canReuseLeftCuts = left && !segments && !left.isWhole && left.xPx.length === left.cuts.length;
+  const canReuseRightCuts = right && !segments && !right.isWhole && right.xPx.length === right.cuts.length;
   const before = canReuseLeftCuts ? left : null;
   const after = canReuseRightCuts ? right : null;
   const first = before ? Math.min(before.cuts.length - 2, lineAt(before.cuts, prefix)) : 0;
   const last = after ? Math.min(after.cuts.length - 1, lineAt(after.cuts, resume) + 1) : 0;
   const cuts = before ? before.cuts.slice(0, first + 1) : [0];
-  const x = before ? before.x.slice(0, first + 1) : [0];
+  const xPx = before ? before.xPx.slice(0, first + 1) : [0];
   const end = after ? tail + after.cuts[last] - resume : value.length;
   /** Spec: INV-148. @purity non-pure */
   walkWhile(cuts[first], end, (at) => {
@@ -235,21 +235,71 @@ export function jsonDraft(
     const cluster = segments?.containing(wanted - 1);
     const cut = cluster ? cluster.index + cluster.segment.length : wanted;
     cuts.push(cut);
-    x.push(draftPieceEnd(value.slice(at, cut), x[x.length - 1], width));
+    xPx.push(draftPieceEnd(value.slice(at, cut), xPx[xPx.length - 1], widthPx));
     return cut;
   });
   if (after) {
-    const shifted = x[x.length - 1] - after.x[last];
+    const shiftedPx = xPx[xPx.length - 1] - after.xPx[last];
     const tabsInSuffix = value.indexOf("\t", end) >= 0;
     for (const index of indexRange(last + 1, after.cuts.length)) {
       const cut = after.cuts[index] + tail - resume;
       const at = cuts[cuts.length - 1];
       if (cut <= at) continue;
       cuts.push(cut);
-      x.push(tabsInSuffix ? draftPieceEnd(value.slice(at, cut), x[x.length - 1], width) : after.x[index] + shifted);
+      xPx.push(tabsInSuffix ? draftPieceEnd(value.slice(at, cut), xPx[xPx.length - 1], widthPx) : after.xPx[index] + shiftedPx);
     }
   }
-  return { value, cuts, states: [], x, whole, draft };
+  return { value, cuts, states: [], xPx, isWhole, draft };
+}
+
+/**
+ * Spec: INV-148, 11-w.
+ * Why: A bidirectional row can rule out the entire edit, so no draft may replace a mounted row before the last one passes.
+ * @purity semi-pure-immutable
+ */
+export function jsonEditDraft(
+  old: { text: string; starts: number[]; pieces: Map<number, JsonPieces>; heads: Uint8Array | null },
+  text: string, given: { at: number; removed: string; inserted: string } | null, widthPx: number,
+  settings: { highlightMaxChars: number; jsonColorMaxChars: number; jsonPieceChars: number; jsonLongLineChars: number; snapLineChars: number },
+) {
+  const { highlightMaxChars, jsonColorMaxChars, jsonPieceChars, jsonLongLineChars, snapLineChars } = settings;
+  const isWithin = text.length > highlightMaxChars && text.length <= jsonColorMaxChars;
+  if (!isWithin) return null;
+  const change = given ?? textChange(old.text, text);
+  const starts = changedLineStarts(old.starts, change);
+  const first = lineAt(old.starts, change.at);
+  const removedEnd = change.at + change.removed.length;
+  const last = lineAt(old.starts, removedEnd);
+  /** @purity pure */
+  const source = (line: number): JsonPieces => {
+    const known = old.pieces.get(line);
+    if (known) return known;
+    const value = old.text.slice(old.starts[line], lineEnd(old.starts, line, old.text.length));
+    const states = [jsonHead(old.heads?.[line] === 1)];
+    return { value, cuts: [0, value.length], states, xPx: [0, value.length * widthPx], isWhole: false };
+  };
+  const left = source(first);
+  const right = first === last ? left : source(last);
+  const prefix = change.at - old.starts[first];
+  const suffix = right.value.length - (removedEnd - old.starts[last]);
+  const shift = starts.length - old.starts.length;
+  const final = last + shift;
+  const drafts = new Map<number, JsonPieces>();
+  for (const line of indexRange(first, final + 1)) {
+    const start = starts[line];
+    const end = lineEnd(starts, line, text.length);
+    const isInterior = line !== first && line !== final;
+    if (isInterior && end - start <= jsonLongLineChars) continue;
+    const value = text.slice(start, end);
+    const size = value.length <= jsonLongLineChars ? Math.max(jsonPieceChars, value.length) : jsonPieceChars;
+    const parts = jsonDraft(
+      value, line === first ? left : null, line === final ? right : null,
+      line === first ? prefix : 0, line === final ? suffix : 0, size, widthPx,
+    );
+    if (parts.isWhole && value.length > snapLineChars) return null;
+    drafts.set(line, parts);
+  }
+  return { text, starts, change, first, last, shift, prefix, drafts };
 }
 
 /**
@@ -257,7 +307,7 @@ export function jsonDraft(
  * Why: Only comments cross line feeds. A line comment ends the scan of its line, and quoted delimiters have no effect.
  * @purity pure
  */
-function commentAfter(line: string, inside: boolean): boolean {
+function isCommentAfter(line: string, inside: boolean): boolean {
   let block = inside;
   const delimiter = /["'/]/g;
   /** Spec: INV-148. @purity non-pure */
@@ -311,7 +361,7 @@ export function* jsonCommentHeads(text: string, starts: readonly number[], previ
       if (line + 1 === starts.length) continue;
       const value = text.slice(starts[line], lineEnd(starts, line, text.length));
       if (value.length <= SCAN_LINES) {
-        inside = commentAfter(value, inside);
+        inside = isCommentAfter(value, inside);
         continue;
       }
       let state = jsonHead(inside);
@@ -320,7 +370,7 @@ export function* jsonCommentHeads(text: string, starts: readonly number[], previ
         state = jsonTokens(value, at, Math.min(value.length, at + SCAN_LINES), state, false).state;
         yield;
       }
-      inside = state?.open === true;
+      inside = state?.isOpen === true;
     }
     yield;
   }
@@ -333,8 +383,8 @@ export function jsonHead(inside: boolean): JsonState {
 }
 
 /** Spec: INV-148. @purity pure */
-function sameState(a: JsonState, b: JsonState): boolean {
-  return a?.kind === b?.kind && a?.end === b?.end && a?.open === b?.open;
+function hasSameState(a: JsonState, b: JsonState): boolean {
+  return a?.kind === b?.kind && a?.end === b?.end && a?.isOpen === b?.isOpen;
 }
 
 /**
@@ -370,12 +420,12 @@ function* changedPieces(line: string, old: JsonPieces, size: number): Generator<
   const first = restartPiece(old, change.at);
   let state = old.states[first];
   for (const i of indexRange(first, states.length)) {
-    if (i > index && sameState(state, states[i])) break;
+    if (i > index && hasSameState(state, states[i])) break;
     states[i] = state;
     state = jsonTokens(line, cuts[i], cuts[i + 1], state, false).state;
     yield;
   }
-  return { value: line, cuts, states, x: [], whole: false };
+  return { value: line, cuts, states, xPx: [], isWhole: false };
 }
 
 /**
@@ -386,11 +436,11 @@ function* changedPieces(line: string, old: JsonPieces, size: number): Generator<
 export function* jsonPieces(
   line: string, inside: boolean, size: number, previous: JsonPieces | null = null, snap = Infinity,
 ): Generator<void, JsonPieces> {
-  const whole = hasBidirectionalText(line);
+  const isWhole = hasBidirectionalText(line);
   const head = jsonHead(inside);
-  if (whole && line.length > snap) return { value: line, cuts: [0, line.length], states: [head], x: [], whole };
+  if (isWhole && line.length > snap) return { value: line, cuts: [0, line.length], states: [head], xPx: [], isWhole };
   const unicode = /[^\x00-\x7f]/.test(line);
-  const reusable = previous && !previous.whole && !previous.draft && !unicode && previous.states[0] === head;
+  const reusable = previous && !previous.isWhole && !previous.draft && !unicode && previous.states[0] === head;
   if (reusable) {
     const changed = yield* changedPieces(line, previous, size);
     if (changed) return changed;
@@ -412,5 +462,5 @@ export function* jsonPieces(
     state = jsonTokens(line, at, end, state, false).state;
     yield;
   }
-  return { value: line, cuts, states, x: [], whole };
+  return { value: line, cuts, states, xPx: [], isWhole };
 }

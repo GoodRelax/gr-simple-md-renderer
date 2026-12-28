@@ -68,8 +68,8 @@ export default class DiagramZoomController {
       const diagram = this._drawnDiagramOf(box);
       if (!diagram) return;
       event.preventDefault();
-      if (step === 0) this.resetZoom(diagram);
-      else this.zoom(diagram, step);
+      if (step === "reset") this.resetZoom(diagram);
+      else this.zoom(diagram, step === "in" ? 1 : -1);
     });
     /** Spec: INV-14, INV-117. @purity non-pure */
     this.preview.addEventListener("load", (event) => {

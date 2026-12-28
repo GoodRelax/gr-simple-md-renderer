@@ -36,7 +36,14 @@ import { libraryStateMachine } from "../js/classes/LibraryLoader.ts";
 import { pageStartupStateMachine } from "../js/pageStartupTransitions.ts";
 import { codeEditModeStateMachine } from "../js/codeEditTransitions.ts";
 import { backgroundTaskStateMachine } from "../js/classes/BackgroundTask.ts";
+import { documentDrawingStateMachine } from "../js/documentDrawingTransitions.ts";
+import { imageZoomStateMachine } from "../js/imageZoomTransitions.ts";
+import { panGestureStateMachine } from "../js/panGestureTransitions.ts";
+import { linkedOpeningStateMachine, linkedDeliveryStateMachine, linkedReceiptStateMachine } from "../js/runLinkedTransitions.ts";
+import { jsonLayerStateMachine } from "../js/nearScreenRange.ts";
+import { findReplaceStateMachine } from "../js/findReplaceTransitions.ts";
 import { eventTimerStateMachine } from "../js/classes/EventTimer.ts";
+import { indexStageStateMachine } from "../js/indexStageTransitions.ts";
 import { topEditorStateMachine } from "../js/classes/TopEditor.ts";
 import { helpPressStateMachine } from "../js/classes/HelpPress.ts";
 import { spellCheckStateMachine } from "../js/classes/SpellPanel.ts";
@@ -68,6 +75,15 @@ const CODE_TABLES: Record<string, Readonly<Record<string, Readonly<Record<string
   themeStateMachine,
   helpPressStateMachine,
   spellCheckStateMachine,
+  documentDrawingStateMachine,
+  indexStageStateMachine,
+  imageZoomStateMachine,
+  panGestureStateMachine,
+  linkedOpeningStateMachine,
+  linkedDeliveryStateMachine,
+  linkedReceiptStateMachine,
+  jsonLayerStateMachine,
+  findReplaceStateMachine,
   eventTimerStateMachine,
 };
 
@@ -294,6 +310,7 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
       }
       // Why: PRT-A01 puts section letters before the number (prefix PRT), and FR-L10 carries them in its prefix (FR-L).
       for (const m of text.matchAll(/(?<![\w-])([A-Z][A-Z0-9]*)-([A-Z]{1,2})\d+(?!\w)/g)) {
+        if (known.has(m[0])) continue;
         if (!known.has(`${m[1]}-${m[2]}`) && m[1] !== "PRT") unknown.add(`${m[1]}-${m[2]}`);
       }
     }

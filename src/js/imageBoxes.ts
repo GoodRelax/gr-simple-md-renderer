@@ -1,8 +1,8 @@
 // Spec: INV-117.
-// Summary: The module shall identify the image boxes that need a new Tab stop measurement.
+// Summary: The module shall create the size observer and identify the images affected by preview mutations.
 
- /** Spec: INV-117. @purity non-pure */
-export function imageBoxObserver(refresh: (images: HTMLImageElement[]) => void): ResizeObserver | null {
+/** Spec: INV-117. @purity non-pure */
+export function createImageBoxObserver(refresh: (images: HTMLImageElement[]) => void): ResizeObserver | null {
   if (typeof ResizeObserver !== "function") return null;
   return new ResizeObserver(
     /** Spec: INV-117. @purity non-pure */
@@ -21,7 +21,7 @@ function collectImages(nodes: NodeList, images: Set<HTMLImageElement>) {
 }
 
 /** Spec: INV-117. @purity semi-pure-mutable */
-export function changedImages(records: MutationRecord[]) {
+export function readChangedImages(records: MutationRecord[]) {
   const added = new Set<HTMLImageElement>();
   const removed = new Set<HTMLImageElement>();
   for (const { addedNodes, removedNodes } of records) {

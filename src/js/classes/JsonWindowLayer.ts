@@ -5,8 +5,13 @@ import { CONFIG } from "../config.ts";
 import { BLOCK_CLASS } from "../codeEditorText.ts";
 import { runEditStep } from "../editSteps.ts";
 import { fillJsonRow, patchJsonRow } from "../jsonRowDom.ts";
-import { jsonCommentHeads, jsonDraft, jsonHead, jsonPieces } from "../jsonTokens.ts";
-import { changedLineStarts, lineAt, lineEnd, lineStarts, nearScreenRange, recordedLinePositions } from "../nearScreenRange.ts";
+import { jsonCommentHeads, jsonEditDraft, jsonPieces } from "../jsonTokens.ts";
+import { changedLineStarts, jsonLayerStateMachine, lineAt, lineEnd, lineStarts, nearScreenRange, recordedLinePositions } from "../nearScreenRange.ts";
+import { shiftLineEntries } from "../codeLineGeometry.ts";
+import { selectCell } from "../stateTable.ts";
+import EventDispatcher from "./EventDispatcher.ts";
+import EventTimer from "./EventTimer.ts";
+import EventTurn from "./EventTurn.ts";
 import { indexRange } from "../ranges.ts";
 import { textChange } from "../textChanges.ts";
 import type { CodeEditorHost } from "../codeEditPorts.ts";
@@ -25,12 +30,17 @@ type Parts = {
   colors: LongLineSyntaxColors | null;
   meter: CaretGapMeter;
   host: CodeEditorHost;
-  checked: (off: boolean) => void;
+  checked: (reason: "longLine" | "failed" | null) => void;
   composition: () => void;
 };
-type Row = { el: HTMLElement; from: number; to: number; first: number; end: number };
+type Row = { el: HTMLElement; from: number; to: number; start: number; end: number };
 type Change = { at: number; removed: string; inserted: string };
-type PendingEdit = { change: Change; text: string; starts: number[] };
+type PendingEdit = { change: Change | null; text: string };
+type Layout = { read: (line: number) => number; heightPx: number; paddingPx: number };
+type Prepared = { heads: JsonHeads; pieces: Map<number, JsonPieces>; saved: Map<string, readonly [string, JsonPieces]> };
+type LayerInput = Layout | PendingEdit | Prepared;
+type LayerEvent = keyof typeof jsonLayerStateMachine;
+type JsonLayerState = "waitingForDraw" | "checking" | "windowed" | "alignmentOff" | "failed" | "stopped";
 type View = { top: number; bottom: number; left: number; right: number };
 type Work = Generator<void, void>;
 
@@ -38,16 +48,7 @@ const WINDOW_CLASS = "code-edit-json-window";
 const WAIT_CLASS = "code-edit-json-pending";
 const CHECK_CLASS = "code-edit-json-check";
 const TURN_MS = 8;
-
-/** Spec: INV-148. @purity semi-pure-immutable */
-function shiftLineEntries<T>(entries: ReadonlyMap<number, T>, first: number, last: number, shift: number): Map<number, T> {
-  const next = new Map<number, T>();
-  for (const [line, value] of entries) {
-    if (line < first) next.set(line, value);
-    if (line > last) next.set(line + shift, value);
-  }
-  return next;
-}
+const LINES_PER_BATCH = 1024;
 
 /**
  * Spec: INV-148.
@@ -55,42 +56,34 @@ function shiftLineEntries<T>(entries: ReadonlyMap<number, T>, first: number, las
  */
 export default class JsonWindowLayer {
   declare _parts: Parts;
-  declare _text: string;
-  declare _starts: number[];
-  declare _heads: JsonHeads | null;
-  declare _lineHeads: Uint8Array | null;
-  declare _pieces: Map<number, JsonPieces>;
-  declare _saved: Map<string, readonly [string, JsonPieces]>;
-  declare _rows: Map<number, Row>;
-  declare _positions: LinePositions | null;
-  declare _scale: number;
-  declare _padding: number;
-  declare _work: Work | null;
-  declare _timer: number;
-  declare _hintTimer: number;
-  declare _hint: HTMLElement | null;
-  declare _ready: boolean;
+  _text = "";
+  _starts = [0];
+  _heads: JsonHeads | null = null;
+  _lineHeads: Uint8Array | null = null;
+  _pieces = new Map<number, JsonPieces>();
+  _saved = new Map<string, readonly [string, JsonPieces]>();
+  _rows = new Map<number, Row>();
+  _positions: LinePositions | null = null;
+  _scale = 1;
+  _paddingPx = 0;
+  _currentJsonLayerState: JsonLayerState = "waitingForDraw";
+  _turn = new EventTurn();
+  _checkTimer: EventTimer | null = null;
+  _hintTimer = new EventTimer(this._turn, () => this._post("hintTimerElapsed"));
+  _paintTimer = new EventTimer(this._turn, () => this._post("paintTimerElapsed"));
+  _hint: HTMLElement | null = null;
+  declare _post: (event: LayerEvent, input?: LayerInput) => void;
   declare _scroll: () => void;
 
-  /** Spec: INV-148. @purity non-pure */
+  /** Spec: INV-148, 11-w. @purity non-pure */
   constructor(parts: Parts) {
     this._parts = parts;
-    this._text = "";
-    this._starts = [0];
-    this._heads = null;
-    this._lineHeads = null;
-    this._pieces = new Map();
-    this._saved = new Map();
-    this._rows = new Map();
-    this._positions = null;
-    this._scale = 1;
-    this._padding = 0;
-    this._work = null;
-    this._timer = 0;
-    this._hintTimer = 0;
-    this._hint = null;
-    this._ready = false;
-    this._scroll = () => this._onScroll();
+    /** @purity non-pure */
+    const events = new EventDispatcher<LayerEvent, LayerInput>(this._turn, (event, input) => {
+      if (!runEditStep("layer", () => this._step(event, input))) this._post("stepFailed");
+    });
+    this._post = this._turn.entry((event: LayerEvent, input?: LayerInput) => events.post(event, input));
+    this._scroll = () => this._post("viewScrolled");
     parts.colors?.clear();
     parts.code.replaceChildren();
     parts.code.classList.add(WINDOW_CLASS);
@@ -108,7 +101,7 @@ export default class JsonWindowLayer {
     return this._starts[line] ?? this._text.length;
   }
 
-  /** Spec: INV-148. @purity semi-pure-mutable */
+  /** Spec: INV-148. @purity non-pure */
   lineTop(line: number): number | null {
     return this._positions?.top(line) ?? null;
   }
@@ -117,7 +110,7 @@ export default class JsonWindowLayer {
   visibleLine(offset: number): { el: HTMLElement; start: number } | null {
     const line = this.lineOf(offset);
     const row = this._rows.get(line);
-    if (!row || !this._ready) return null;
+    if (!row || this._currentJsonLayerState !== "windowed") return null;
     return { el: row.el, start: this._starts[line] + row.from };
   }
 
@@ -134,57 +127,88 @@ export default class JsonWindowLayer {
     return this._starts.length;
   }
 
-  /**
-   * Spec: INV-148.
-   * Why: Selection and scrolling belong to the textarea. A new layout reveals its text until all the sampled positions agree.
-   * @purity non-pure
-   */
-  draw(read: (line: number) => number, height: number, padding: number) {
-    this._cancel();
-    this._ready = false;
-    this._padding = padding;
-    const { root, meter } = this._parts;
-    root.classList.add(WAIT_CLASS);
-    this._clearRows();
-    this._parts.fitWidth();
-    this._scale = meter.jsonScale();
-    this._positions = recordedLinePositions(this._starts.length, height, this._scale, read);
-    const work = this._prepare();
-    this._work = work;
-    this._timer = window.setTimeout(() => this._advance(work), 0);
+  /** Spec: 11-w. @purity non-pure */
+  draw(read: (line: number) => number, heightPx: number, paddingPx: number) {
+    this._post("drawRequested", { read, heightPx, paddingPx });
   }
 
-  /**
-   * Spec: INV-148.
-   * Why: A key patches the mounted text and records the colors of the surviving pieces. The next paint fills any newly exposed space.
-   * @purity non-pure
-   */
+  /** Spec: 11-w. @purity non-pure */
   edit(text: string, given: Change | null): boolean {
-    const within = text.length > CONFIG.codeEdit.highlightMaxChars && text.length <= CONFIG.codeEdit.jsonColorMaxChars;
-    if (!this._ready || !within) {
-      this._cancel();
-      this.index(text);
-      return this._wait();
-    }
-    if (text === this._text) return true;
-    const old = { change: given ?? textChange(this._text, text), text: this._text, starts: this._starts };
-    this._starts = changedLineStarts(old.starts, old.change);
-    this._text = text;
-    if (!this._applyEdit(old)) return this._wait();
-    clearTimeout(this._timer);
-    this._timer = window.setTimeout(this._scroll, 0);
-    return true;
+    if (text !== this._text) this._post("textEdited", { text, change: given });
+    return this._currentJsonLayerState === "windowed";
   }
 
-  /** Spec: INV-148. @purity non-pure */
-  invalidateCheck() {
-    if (this._work) this._cancel();
+  /** Spec: 11-w. @purity non-pure */
+  invalidateCheck(read: (line: number) => number, heightPx: number, paddingPx: number) {
+    this._post("layoutChanged", { read, heightPx, paddingPx });
   }
 
-  /** Spec: INV-148. @purity non-pure */
+  /** Spec: 11-w. @purity non-pure */
   stop() {
-    this._cancel();
-    this._ready = false;
+    this._post("layerStopped");
+  }
+
+  /** Spec: 11-w. @purity non-pure */
+  _step(event: LayerEvent, input: LayerInput | null) {
+    const state = this._currentJsonLayerState;
+    const edit = input as PendingEdit;
+    const patch = event === "textEdited" && state === "windowed" ? jsonEditDraft(
+      { text: this._text, starts: this._starts, pieces: this._pieces, heads: this._lineHeads },
+      edit.text, edit.change, this._parts.meter.jsonCharWidthPx, CONFIG.codeEdit,
+    ) : null;
+    const next = selectCell(jsonLayerStateMachine[event][state], () => patch !== null);
+    if (!next) {
+      const isError = event === "alignmentPassed" || event === "alignmentExceeded" || (event === "stepFailed" && state !== "failed");
+      if (isError && state !== "stopped") console.error(`Unexpected JSON layer event ${event} in ${state}`);
+      return;
+    }
+    this._currentJsonLayerState = next.to as JsonLayerState;
+    for (const action of next.actions) this._runTransitionAction(action, input, patch);
+  }
+
+  /** Spec: 11-w. @purity non-pure */
+  _runTransitionAction(action: string, input: LayerInput | null, patch: ReturnType<typeof jsonEditDraft>) {
+    const { root, checked } = this._parts;
+    switch (action) {
+      case "clearRows":
+        this._paintTimer.stop();
+        root.classList.add(WAIT_CLASS);
+        return this._clearRows();
+      case "startCheck":
+        this._parts.fitWidth();
+        this._renewPositions(input as Layout);
+        return this._startCheck();
+      case "cancelCheck": return this._cancel();
+      case "indexLines": return this.index((input as PendingEdit).text);
+      case "patchRows": return this._applyEdit(patch!);
+      case "schedulePaint": return this._paintTimer.start(0);
+      case "removeHint": return this._removeHint();
+      case "showHint": return this._showHint();
+      case "keepPieces": {
+        const { heads, pieces, saved } = input as Prepared;
+        this._heads = heads;
+        this._lineHeads = heads.heads;
+        this._pieces = pieces;
+        this._saved = saved;
+        return;
+      }
+      case "renewPositions": return this._renewPositions(input as Layout);
+      case "paintRows": return this._paint();
+      case "showPlainText": return root.classList.add(WAIT_CLASS);
+      case "showColors": return root.classList.remove(WAIT_CLASS);
+      case "dropLayer": return this._dropLayer();
+      case "tellColorsShown":
+        checked(null);
+        return this._parts.composition();
+      case "tellColorsOff": return checked("longLine");
+      case "tellColorsFailed": return checked("failed");
+      default: throw new Error(action);
+    }
+  }
+
+  /** Spec: INV-148. @purity non-pure */
+  _dropLayer() {
+    this._paintTimer.stop();
     document.removeEventListener("scroll", this._scroll, { capture: true });
     this._clearRows();
     const { root, code } = this._parts;
@@ -195,23 +219,30 @@ export default class JsonWindowLayer {
     this._pieces.clear();
   }
 
-  /** Spec: INV-148. @purity non-pure */
-  _wait(): false {
-    this._ready = false;
-    this._parts.root.classList.add(WAIT_CLASS);
-    return false;
+  /** Spec: 11-w. @purity non-pure */
+  _renewPositions({ read, heightPx, paddingPx }: Layout) {
+    this._paddingPx = paddingPx;
+    this._scale = this._parts.meter.measureJsonScale();
+    this._positions = recordedLinePositions(this._starts.length, heightPx, this._scale, read);
+  }
+
+  /** Spec: 11-w. @purity non-pure */
+  _startCheck() {
+    const work = this._prepare();
+    this._checkTimer = new EventTimer(this._turn, () => this._turn.add(() => this._advance(work)));
+    this._checkTimer.start(0);
   }
 
   /** Spec: INV-148. @purity non-pure */
   _cancel() {
-    clearTimeout(this._timer);
-    this._work = null;
+    this._checkTimer?.stop();
+    this._checkTimer = null;
     this._removeHint();
   }
 
   /** Spec: INV-148. @purity non-pure */
   _removeHint() {
-    clearTimeout(this._hintTimer);
+    this._hintTimer.stop();
     this._hint?.remove();
     this._hint = null;
   }
@@ -230,35 +261,30 @@ export default class JsonWindowLayer {
 
   /** Spec: INV-148. @purity non-pure */
   _advance(work: Work) {
-    if (work !== this._work) return;
-    const until = performance.now() + TURN_MS;
     /** Spec: INV-148. @purity non-pure */
     const step = () => {
+      const until = performance.now() + TURN_MS;
       let result = work.next();
       while (!result.done && performance.now() < until) result = work.next();
-      if (result.done) this._work = null;
-      else this._timer = window.setTimeout(() => this._advance(work), 0);
+      if (result.done) this._checkTimer = null;
+      else this._checkTimer?.start(0);
     };
-    if (!runEditStep("layer", step)) {
-      this._cancel();
-      this._wait();
-    }
+    if (!runEditStep("layer", step)) this._post("stepFailed");
   }
 
   /** Spec: INV-148. @purity non-pure */
   *_prepare(): Work {
-    const { meter, root, checked } = this._parts;
-    const { jsonLongLineChars, jsonPieceChars, snapLineChars, showAlignmentCheck, highlightPauseMs } = CONFIG.codeEdit;
+    const { meter, root } = this._parts;
+    const { jsonLongLineChars, jsonPieceChars, snapLineChars, isAlignmentCheckShown, highlightPauseMs } = CONFIG.codeEdit;
     const text = this._text;
     const starts = this._starts;
     const heads = yield* jsonCommentHeads(text, starts, this._heads);
     const saved = new Map<string, readonly [string, JsonPieces]>();
     const pieces = new Map<number, JsonPieces>();
-    let checking = false;
-    const batchSize = 1024;
-    for (const batch of indexRange(0, Math.ceil(starts.length / batchSize))) {
-      const from = batch * batchSize;
-      for (const line of indexRange(from, Math.min(starts.length, from + batchSize))) {
+    let isChecking = false;
+    for (const batch of indexRange(0, Math.ceil(starts.length / LINES_PER_BATCH))) {
+      const from = batch * LINES_PER_BATCH;
+      for (const line of indexRange(from, Math.min(starts.length, from + LINES_PER_BATCH))) {
         const end = lineEnd(starts, line, text.length);
         if (end - starts[line] <= jsonLongLineChars) continue;
         const value = text.slice(starts[line], end);
@@ -267,30 +293,19 @@ export default class JsonWindowLayer {
         const known = saved.get(key) ?? this._saved.get(key);
         const previous = this._pieces.get(line)?.draft?.base ?? null;
         const parts = known?.[1] ?? (yield* jsonPieces(value, inside, jsonPieceChars, previous, snapLineChars));
-        const isFirstCheckedLine = !checking && !parts.whole && value.length > snapLineChars;
-        if (showAlignmentCheck && isFirstCheckedLine) {
-          checking = true;
-          this._hintTimer = window.setTimeout(() => this._showHint(), highlightPauseMs);
+        const isFirstCheckedLine = !isChecking && !parts.isWhole && value.length > snapLineChars;
+        if (isAlignmentCheckShown && isFirstCheckedLine) {
+          isChecking = true;
+          this._hintTimer.start(highlightPauseMs);
         }
         pieces.set(line, parts);
         saved.set(key, known ?? [value, parts]);
       }
       yield;
     }
-    const off = yield* meter.checkJson([...saved.values()], root, this._scale);
-    this._removeHint();
-    this._heads = heads;
-    this._lineHeads = heads.heads;
-    this._saved = saved;
-    this._pieces = pieces;
+    const isOff = yield* meter.checkJson([...saved.values()], root, this._scale);
     this._parts.fitWidth();
-    this._ready = !off;
-    checked(off);
-    if (!off) {
-      this._paint();
-      root.classList.remove(WAIT_CLASS);
-      this._parts.composition();
-    }
+    this._post(isOff ? "alignmentExceeded" : "alignmentPassed", { heads, pieces, saved });
   }
 
   /** Spec: INV-148. @purity semi-pure-mutable */
@@ -298,77 +313,35 @@ export default class JsonWindowLayer {
     const { input, preview } = this._parts;
     const box = input.getBoundingClientRect();
     const clip = preview.getBoundingClientRect();
-    const { horizontal, vertical } = CONFIG.codeEdit.nearScreenPx;
-    const top = Math.max(0, clip.top);
-    const left = Math.max(0, clip.left);
-    const bottom = clip.height > 0 ? Math.min(window.innerHeight, clip.bottom) : window.innerHeight;
-    const right = clip.width > 0 ? Math.min(window.innerWidth, clip.right) : window.innerWidth;
+    const { horizontal: horizontalScreenPx, vertical: verticalScreenPx } = CONFIG.codeEdit.nearScreenPx;
+    const topScreenPx = Math.max(0, clip.top);
+    const leftScreenPx = Math.max(0, clip.left);
+    const bottomScreenPx = clip.height > 0 ? Math.min(window.innerHeight, clip.bottom) : window.innerHeight;
+    const rightScreenPx = clip.width > 0 ? Math.min(window.innerWidth, clip.right) : window.innerWidth;
     return {
-      top: (top - box.top - vertical) / this._scale - this._padding,
-      bottom: (bottom - box.top + vertical) / this._scale - this._padding,
-      left: (left - box.left - horizontal) / this._scale,
-      right: (right - box.left + horizontal) / this._scale,
+      top: (topScreenPx - box.top - verticalScreenPx) / this._scale - this._paddingPx,
+      bottom: (bottomScreenPx - box.top + verticalScreenPx) / this._scale - this._paddingPx,
+      left: (leftScreenPx - box.left - horizontalScreenPx) / this._scale,
+      right: (rightScreenPx - box.left + horizontalScreenPx) / this._scale,
     };
   }
 
-  /** Spec: INV-148. @purity non-pure */
-  _onScroll() {
-    if (!this._ready) return;
-    if (!runEditStep("layer", () => this._paint())) this._wait();
-  }
-
-  /** Spec: INV-148. @purity semi-pure-mutable */
-  _source(line: number, { text, starts }: PendingEdit): JsonPieces {
-    const known = this._pieces.get(line);
-    if (known) return known;
-    const value = text.slice(starts[line], lineEnd(starts, line, text.length));
-    const states = [jsonHead(this._lineHeads?.[line] === 1)];
-    return { value, cuts: [0, value.length], states, x: [0, value.length * this._parts.meter.jsonWidth], whole: false };
-  }
-
-  /**
-   * Spec: INV-148.
-   * Why: Only the two edges of a replacement can leave old text in the affected rows.
-   * @purity non-pure
-   */
-  _applyEdit(old: PendingEdit): boolean {
-    const { change, starts } = old;
-    const first = lineAt(starts, change.at);
-    const removedEnd = change.at + change.removed.length;
-    const last = lineAt(starts, removedEnd);
-    const left = this._source(first, old);
-    const right = first === last ? left : this._source(last, old);
-    const prefix = change.at - starts[first];
-    const suffix = right.value.length - (removedEnd - starts[last]);
-    const shift = this._starts.length - starts.length;
-    const final = last + shift;
-    const single = first === last && first === final;
+  /** Spec: INV-148, 11-w. @purity non-pure */
+  _applyEdit({ text, starts, change, first, last, shift, prefix, drafts }: NonNullable<ReturnType<typeof jsonEditDraft>>) {
+    this._starts = starts;
+    this._text = text;
+    const isSingle = first === last && shift === 0;
     const row = this._rows.get(first);
-    if (!single) this._shiftRows(first, last, shift);
-    const { jsonPieceChars, jsonLongLineChars, snapLineChars } = CONFIG.codeEdit;
-    for (const line of indexRange(first, final + 1)) {
-      const start = this._starts[line];
-      const end = lineEnd(this._starts, line, this._text.length);
-      const interior = line !== first && line !== final;
-      if (interior && end - start <= jsonLongLineChars) continue;
-      const value = this._text.slice(start, end);
-      const size = value.length <= jsonLongLineChars ? Math.max(jsonPieceChars, value.length) : jsonPieceChars;
-      const parts = jsonDraft(
-        value, line === first ? left : null, line === final ? right : null,
-        line === first ? prefix : 0, line === final ? suffix : 0, size, this._parts.meter.jsonWidth,
-      );
-      if (parts.whole && value.length > snapLineChars) return false;
-      this._pieces.set(line, parts);
-    }
-    if (!single || !row) return true;
-    const parts = this._pieces.get(first) as JsonPieces;
+    if (!isSingle) this._shiftRows(first, last, shift);
+    for (const [line, parts] of drafts) this._pieces.set(line, parts);
+    if (!isSingle || !row) return;
+    const parts = drafts.get(first)!;
     const delta = change.inserted.length - change.removed.length;
-    const covered = prefix >= row.from && prefix + change.removed.length <= row.to;
-    const sameCuts = parts.cuts[row.first] === row.from && parts.cuts[row.end] === row.to + delta;
-    const patched = covered && sameCuts && patchJsonRow(row.el, prefix - row.from, change, this._parts.colors);
-    if (patched) row.to += delta;
+    const isCovered = prefix >= row.from && prefix + change.removed.length <= row.to;
+    const hasSameCuts = parts.cuts[row.start] === row.from && parts.cuts[row.end] === row.to + delta;
+    const isPatched = isCovered && hasSameCuts && patchJsonRow(row.el, prefix - row.from, change, this._parts.colors);
+    if (isPatched) row.to += delta;
     else this._remove(first, row);
-    return true;
   }
 
   /** Spec: INV-148. @purity non-pure */
@@ -395,26 +368,26 @@ export default class JsonWindowLayer {
     // Why: While typing, the gutter still has its settled count. The recorded tops extrapolate past it.
     const bounds = positions.top(count) > 0
       ? nearScreenRange(count, positions.top, view.top, view.bottom)
-      : { first: 0, end: Math.min(count, CONFIG.codeEdit.layerBlockLines) };
+      : { start: 0, end: Math.min(count, CONFIG.codeEdit.layerBlockLines) };
     for (const [line, row] of this._rows) {
-      if (line < bounds.first || line >= bounds.end) this._remove(line, row);
+      if (line < bounds.start || line >= bounds.end) this._remove(line, row);
     }
     let changed = false;
-    for (const line of indexRange(bounds.first, bounds.end)) {
+    for (const line of indexRange(bounds.start, bounds.end)) {
       const pieces = this._pieces.get(line);
       const old = this._rows.get(line);
       const pieceCount = pieces ? pieces.cuts.length - 1 : 1;
-      const range = pieces && !pieces.whole
-        ? nearScreenRange(pieceCount, (index) => pieces.x[index], view.left, view.right)
-        : { first: 0, end: pieceCount };
-      const same = old && old.first === range.first && old.end === range.end;
+      const range = pieces && !pieces.isWhole
+        ? nearScreenRange(pieceCount, (index) => pieces.xPx[index], view.left, view.right)
+        : { start: 0, end: pieceCount };
+      const same = old && old.start === range.start && old.end === range.end;
       if (same) {
-        old.el.style.top = `${this._padding + positions.top(line)}px`;
+        old.el.style.top = `${this._paddingPx + positions.top(line)}px`;
         continue;
       }
       if (old) this._remove(line, old);
-      if (range.first === range.end) continue;
-      this._writeRow(line, range.first, range.end, positions.top(line), pieces ?? null);
+      if (range.start === range.end) continue;
+      this._writeRow(line, range.start, range.end, positions.top(line), pieces ?? null);
       changed = true;
     }
     if (changed) {
@@ -424,27 +397,18 @@ export default class JsonWindowLayer {
   }
 
   /** Spec: INV-148, INV-19. @purity non-pure */
-  _writeRow(line: number, first: number, end: number, top: number, pieces: JsonPieces | null) {
+  _writeRow(line: number, start: number, end: number, topPx: number, pieces: JsonPieces | null) {
     const value = this._text.slice(this._starts[line], lineEnd(this._starts, line, this._text.length));
     const el = document.createElement("span");
     el.className = `${BLOCK_CLASS} code-edit-json-row`;
-    el.style.top = `${this._padding + top}px`;
-    const from = pieces?.cuts[first] ?? 0;
+    el.style.top = `${this._paddingPx + topPx}px`;
+    const from = pieces?.cuts[start] ?? 0;
     const to = pieces?.cuts[end] ?? value.length;
-    if (pieces && !pieces.whole) el.style.textIndent = `${pieces.x[first]}px`;
-    this._fillRow(el, line, value, pieces, first, end);
-    this._rows.set(line, { el, from, to, first, end });
-    this._parts.code.append(el);
-  }
-
-  /**
-   * Spec: INV-148, INV-19.
-   * Summary: The method shall pass the row's draft and color state to the DOM writer.
-   * @purity non-pure
-   */
-  _fillRow(el: HTMLElement, line: number, value: string, pieces: JsonPieces | null, first: number, end: number) {
+    if (pieces && !pieces.isWhole) el.style.textIndent = `${pieces.xPx[start]}px`;
     const inside = this._lineHeads?.[line] === 1;
-    fillJsonRow(el, value, { pieces, first, end, inside }, this._parts);
+    fillJsonRow(el, value, { pieces, start, end, inside }, this._parts);
+    this._rows.set(line, { el, from, to, start, end });
+    this._parts.code.append(el);
   }
 
   /** Spec: INV-148. @purity non-pure */

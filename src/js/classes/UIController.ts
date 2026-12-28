@@ -27,6 +27,7 @@ import type { TextPlaces } from "./CheckUnsavedText.ts";
 import type SmoothScrollEngine from "./SmoothScrollEngine.ts";
 import type { FileDialog } from "../readFileText.ts";
 import type { CodeViewMeta, MarkdownLexers } from "../renderingPorts.ts";
+import type { DownloadOffer } from "../savingPorts.ts";
 import type CodeEditor from "./CodeEditor.ts";
 import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
 import type EditCodeText from "./EditCodeText.ts";
@@ -781,7 +782,7 @@ export default class UIController {
     return {
       turn: this.turn,
       documentId: (code: boolean) => code ? this.codeEdit.currentCodeDocument.generation : this.drawing.body.getDocumentId(),
-      selectionForOperation: () => this.codeEdit.currentCodeDocument.history.selectionForOperation(),
+      selectionForOperation: () => this.codeEdit.currentCodeDocument.history.takeSelectionReceiver(),
       /** @purity non-pure */
       beforeReplace: this.turn.entry((then: () => void, failed?: WorkFailed) => {
         if (!this.topEditor.confirmTypedText()) return false;
@@ -854,7 +855,7 @@ export default class UIController {
       // Spec: INV-108 (4).
       // Summary: A press on the toast with [Download] shall not count as outside either.
       isPaletteNode: (node: EventTarget | null) => this.palette.isPaletteNode(node as Node | null) || isInActionToast(node as Node | null),
-      keepsPointerPress: isDisabledPagerPress,
+      isPointerPressKept: isDisabledPagerPress,
       hasOpenSubPalette: () => this.palette.hasOpenSubPalette(),
       spelling: this._spelling, // Spec: INV-114.
       renderFromEditor: () => this.topEditor.renderFirst(),
@@ -928,7 +929,7 @@ export default class UIController {
       turn: this.turn,
       openFind: () => this.documentFind?.open(), // Spec: INV-80.
       toast: (message: string) => this._toast(message),
-      offerDownload: (offer: { fileName: string; start: () => void }) => this.saving.offerDownload(offer), // Spec: INV-108.
+      offerDownload: (offer: DownloadOffer) => this.saving.offerDownload(offer), // Spec: INV-108.
       confirmLossyWrite: () => this.saving.confirmLossyWrite(), // Spec: INV-89 (11).
       confirmOverwrite: (facts: Parameters<DocumentSaving["confirmOverwrite"]>[0]) => this.saving.confirmOverwrite(facts), // Spec: INV-111
       /** @purity non-pure */
@@ -959,7 +960,13 @@ export default class UIController {
       // Spec: INV-51.
       // Summary: While typing, the host shall update the button states once per frame and compare nothing on a key (G10).
       codeTextChanged: this.turn.entry(() => this.unsavedMark.askMark({ deferButtonStates: true, isCodeTyping: true })),
-      codeTextSettled: this.turn.entry((kind?: "layout") => this._codeTextSettled(kind)),
+      codeTextSettled: this.turn.entry(() => this._codeTextSettled()),
+      /** @purity non-pure */
+      codeLayoutChanged: this.turn.entry(() => {
+        this.documentFind?.refresh();
+        this.documentIndex?.refreshAfterLayout();
+        this.unsavedMark.askMark();
+      }),
     };
   }
 
@@ -996,9 +1003,9 @@ export default class UIController {
    * Summary: The method shall make Find, the Index, the unsaved mark and the buttons follow the code text shown when it changed for good (a fold, the view drawn again, a typing pause).
    * @purity non-pure
    */
-  _codeTextSettled(kind?: "layout") {
+  _codeTextSettled() {
     this.documentFind?.refresh();
-    this.documentIndex?.refresh(kind);
+    this.documentIndex?.refresh();
     this.unsavedMark.askMark(); // Summary: The host shall make the unsaved mark and the Undo button exact now (L17).
   }
 

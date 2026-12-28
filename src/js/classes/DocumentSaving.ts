@@ -137,8 +137,7 @@ export default class DocumentSaving implements DiskNoticePort, EditsToSavePort, 
   }
 
   /**
-   * Spec: INV-108, INV-26.
-   * Why: The save dialog ended with AbortError (a cancel, or a save the browser did not write), so the toast offers the same file as a download, and its button press starts it (still unsaved).
+   * Spec: INV-108, INV-26, INV-147 (5).
    * @purity non-pure
    */
   offerDownload(offer: DownloadOffer) {
@@ -146,9 +145,11 @@ export default class DocumentSaving implements DiskNoticePort, EditsToSavePort, 
     /** @purity non-pure */
     const download = this.parts.turn.entry(() => {
       const fullPathLinks = offer.start();
-      this.parts.toast(textOfEnd({ event: "downloadStarted", fileName: offer.fileName }));
-      if (offer.isMadeUtf8) this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8); // Spec: INV-89 (10).
-      if (fullPathLinks) this._tellFullPathLinks(fullPathLinks);
+      throwFirst(attemptEach([
+        () => this.parts.toast(textOfEnd({ event: "downloadStarted", fileName: offer.fileName })),
+        () => offer.isMadeUtf8 && this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8), // Spec: INV-89 (10).
+        () => fullPathLinks && this._tellFullPathLinks(fullPathLinks),
+      ]), "the start of a download");
     });
     showActionToast(messages.saveAborted, messages.saveAbortedDownload, download, CONFIG.edit.saveAbortedToastMs);
   }
@@ -225,6 +226,6 @@ export default class DocumentSaving implements DiskNoticePort, EditsToSavePort, 
    * @purity non-pure
    */
   _tellFullPathLinks(notice: FullPathLinkNotice) {
-    showFullPathLinkToast(notice);
+    if (showFullPathLinkToast(notice)) this.parts.saveMarkdownDocument.noteFullPathLinksTold(notice.documentId, notice.count);
   }
 }

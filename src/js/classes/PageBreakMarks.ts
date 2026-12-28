@@ -33,7 +33,7 @@ export default class PageBreakMarks {
    * Summary: The method shall tell whether a kept wrapper has the marker status of the incoming block.
    * @purity semi-pure-mutable
    */
-  matches(wrapper: Element, block: Pick<DocumentToken, "type" | "raw">): boolean {
+  isMatchOf(wrapper: Element, block: Pick<DocumentToken, "type" | "raw">): boolean {
     return this._marks.has(wrapper) === isPageBreakToken(block);
   }
 
@@ -42,14 +42,14 @@ export default class PageBreakMarks {
    * Summary: The method shall walk the preview's direct children once and update the trusted marker wrappers.
    * @purity non-pure
    */
-  refresh(preview: HTMLElement, wrappers: Pick<WeakMap<Element, number>, "has">, forPaper = false): void {
+  refresh(preview: HTMLElement, wrappers: Pick<WeakMap<Element, number>, "has">, isForPaper = false): void {
     const kinds: PageBreakKind[] = [];
     const marks = new Map<number, Element>();
     for (let wrapper = preview.firstElementChild; wrapper; wrapper = wrapper.nextElementSibling) {
       if (!wrappers.has(wrapper)) continue;
       if (this._marks.has(wrapper)) {
         marks.set(kinds.length, wrapper);
-        kinds.push(forPaper && wrapper.classList.contains("md-block-editing") ? "content" : "mark");
+        kinds.push(isForPaper && wrapper.classList.contains("md-block-editing") ? "content" : "mark");
       } else {
         kinds.push(wrapper.classList.contains("md-block-hidden") ? "hidden" : "content");
       }

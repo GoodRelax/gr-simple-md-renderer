@@ -19,6 +19,7 @@ const CHAR_WIDTH_MARGIN_PX = 1e-5;
 const EDITOR_SPACING = "var(--code-edit-spacing, normal)";
 // Why: two widths of one text can differ by this much through rounding to whole px.
 const WIDTH_ROUNDING_PX = 1;
+const JSON_PIECES_PER_SAMPLE = 8;
 
 /**
  * @purity semi-pure-mutable
@@ -46,8 +47,8 @@ export default class CaretGapMeter {
   declare _graphemes: Intl.Segmenter | null;
   declare _measured: Map<string, number>;
   declare _isDivAsTextarea: boolean;
-  declare _jsonGaps: WeakMap<JsonPieces, { spacing: number; gap: number }>;
-  declare jsonWidth: number;
+  declare _jsonGaps: WeakMap<JsonPieces, { spacingPx: number; gap: number }>;
+  declare jsonCharWidthPx: number;
 
   /**
    * @purity non-pure
@@ -61,7 +62,7 @@ export default class CaretGapMeter {
     this._measured = new Map(); // Summary: The field shall hold the gap of each long line of the last text (_measureCaretGap), so a key elsewhere measures none again.
     this._isDivAsTextarea = true; // Summary: The field shall be false once a div was not as wide as a textarea with the same text (Chromium).
     this._jsonGaps = new WeakMap();
-    this.jsonWidth = 1;
+    this.jsonCharWidthPx = 1;
   }
 
   /**
@@ -101,13 +102,16 @@ export default class CaretGapMeter {
    * Why: A rounded offsetHeight of a short editor gives too little precision for a line a million px wide.
    * @purity non-pure
    */
-  jsonScale(): number {
+  measureJsonScale(): number {
     const sample = this._addSample("div");
-    const length = 2 ** 20;
-    sample.style.width = `${length}px`;
-    const scale = sample.getBoundingClientRect().width / length;
-    sample.remove();
-    return scale > 0 ? scale : 1;
+    const lengthPx = 2 ** 20;
+    try {
+      sample.style.width = `${lengthPx}px`;
+      const scale = sample.getBoundingClientRect().width / lengthPx;
+      return scale > 0 ? scale : 1;
+    } finally {
+      sample.remove();
+    }
   }
 
   /**
@@ -122,36 +126,35 @@ export default class CaretGapMeter {
     let longest = 0;
     for (const [line, pieces] of lines) {
       // Why: Logical offsets do not give the visual positions of a bidirectional line.
-      if (pieces.whole && line.length > snapLineChars) {
+      if (pieces.isWhole && line.length > snapLineChars) {
         this._isOff = true;
         return true;
       }
-      if (!pieces.whole) longest = Math.max(longest, line.length);
+      if (!pieces.isWhole) longest = Math.max(longest, line.length);
     }
-    const width = this._readCharWidthPx(CHAR_SAMPLE_EXACT_CHARS) / scale;
-    const correction = longest > snapLineChars ? jsonSpacingPx(width, scale, longest, charWidthStepPx, jsonMaxWidthChange) : null;
-    const current = parseFloat(root.style.getPropertyValue("--code-edit-spacing")) || 0;
-    const canKeep = Math.abs(current) <= width * jsonMaxWidthChange;
-    const first = canKeep && longest > snapLineChars ? current : 0;
-    const attempts = correction !== null && correction !== first ? [first, correction] : [first];
+    const widthPx = this._readCharWidthPx(CHAR_SAMPLE_EXACT_CHARS) / scale;
+    const correctionPx = longest > snapLineChars ? jsonSpacingPx(widthPx, scale, longest, charWidthStepPx, jsonMaxWidthChange) : null;
+    const currentPx = parseFloat(root.style.getPropertyValue("--code-edit-spacing")) || 0;
+    const canKeep = Math.abs(currentPx) <= widthPx * jsonMaxWidthChange;
+    const firstPx = canKeep && longest > snapLineChars ? currentPx : 0;
+    const attempts = correctionPx !== null && correctionPx !== firstPx ? [firstPx, correctionPx] : [firstPx];
     let off = false;
-    for (const spacing of attempts) {
-      if (spacing === 0) root.style.removeProperty("--code-edit-spacing");
-      else root.style.setProperty("--code-edit-spacing", `${spacing}px`);
+    for (const spacingPx of attempts) {
+      if (spacingPx === 0) root.style.removeProperty("--code-edit-spacing");
+      else root.style.setProperty("--code-edit-spacing", `${spacingPx}px`);
       off = false;
       yield;
       for (const [line, pieces] of lines) {
-        if (pieces.whole) continue;
+        if (pieces.isWhole) continue;
         const known = this._jsonGaps.get(pieces);
-        const gap = known?.spacing === spacing ? known.gap : yield* this._jsonGap(line, pieces, width + spacing, scale);
-        this._jsonGaps.set(pieces, { spacing, gap });
+        const gap = known?.spacingPx === spacingPx ? known.gap : yield* this._jsonGap(line, pieces, widthPx + spacingPx, scale, spacingPx);
         if (gap > limit) {
           off = true;
           break;
         }
       }
       if (!off) {
-        this.jsonWidth = width > 0 ? width + spacing : 1;
+        this.jsonCharWidthPx = widthPx > 0 ? widthPx + spacingPx : 1;
         break;
       }
     }
@@ -165,45 +168,42 @@ export default class CaretGapMeter {
    * Why: A sample contains only a few pieces and is removed before yielding. No hidden line survives an edit.
    * @purity non-pure
    */
-  *_jsonGap(line: string, pieces: JsonPieces, width: number, scale: number): Generator<void, number> {
+  *_jsonGap(line: string, pieces: JsonPieces, widthPx: number, scale: number, spacingPx = 0): Generator<void, number> {
     const { cuts } = pieces;
     const count = cuts.length - 1;
-    const x = [0];
-    pieces.x = x;
-    if (!(width > 0)) {
-      for (const end of cuts.slice(1)) x.push(end);
-      return 0;
-    }
-    const batchSize = 8;
-    for (const batch of indexRange(0, Math.ceil(count / batchSize))) {
-      const from = batch * batchSize;
-      const to = Math.min(count, from + batchSize);
+    const xPx = widthPx > 0 ? [0] : cuts.slice();
+    const batches = widthPx > 0 ? Math.ceil(count / JSON_PIECES_PER_SAMPLE) : 0;
+    for (const batch of indexRange(0, batches)) {
+      const from = batch * JSON_PIECES_PER_SAMPLE;
+      const to = Math.min(count, from + JSON_PIECES_PER_SAMPLE);
       const sample = this._addSample("div");
-      sample.style.textIndent = `${x[from]}px`;
       try {
+        sample.style.textIndent = `${xPx[from]}px`;
         for (const index of indexRange(from, to)) {
           const part = document.createElement("span");
           part.textContent = line.slice(cuts[index], cuts[index + 1]);
           sample.append(part);
         }
-        const left = sample.getBoundingClientRect().left;
-        for (const part of sample.children) x.push((part.getBoundingClientRect().right - left) / scale);
+        const leftScreenPx = sample.getBoundingClientRect().left;
+        for (const part of sample.children) xPx.push((part.getBoundingClientRect().right - leftScreenPx) / scale);
       } finally {
         sample.remove();
       }
       yield;
     }
-    if (line.length <= CONFIG.codeEdit.snapLineChars) return 0;
     let gap = 0;
-    const places = CONFIG.codeEdit.standOffPlaces;
+    const places = widthPx > 0 && line.length > CONFIG.codeEdit.snapLineChars ? CONFIG.codeEdit.standOffPlaces : 0;
     for (const place of indexRange(1, places + 1).reverse()) {
       const index = Math.round((count - 1) * place / places);
       const before = line.slice(0, cuts[index]);
-      const caret = this.caretPlacePx(before);
-      gap = Math.max(gap, Math.abs(x[index] - caret) / width);
+      const caretPx = this.caretPlacePx(before);
+      gap = Math.max(gap, Math.abs(xPx[index] - caretPx) / widthPx);
       yield;
       if (gap > CONFIG.codeEdit.standOffLimitChars) break;
     }
+    // Why: A cancelled retry must leave the positions paired with the last completed measurement.
+    pieces.xPx = xPx;
+    this._jsonGaps.set(pieces, { spacingPx, gap });
     return gap;
   }
 

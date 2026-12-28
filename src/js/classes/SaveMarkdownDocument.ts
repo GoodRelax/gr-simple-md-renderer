@@ -238,13 +238,18 @@ export default class SaveMarkdownDocument {
       /** Spec: INV-147. @purity non-pure */
       const start = () => {
         downloadOffer.start();
-        return this._tellFullPathLinks.afterSave(documentId, bodyText);
+        return this._tellFullPathLinks.makeNoticeOfSave(documentId, bodyText);
       };
       return { ...result, downloadOffer: { ...downloadOffer, start } };
     }
     if (!told || told.event === "writeFailed") return result;
-    const fullPathLinks = this._tellFullPathLinks.afterSave(documentId, bodyText);
+    const fullPathLinks = this._tellFullPathLinks.makeNoticeOfSave(documentId, bodyText);
     return fullPathLinks ? { ...result, fullPathLinks } : result;
+  }
+
+  /** Spec: INV-147 (4). @purity non-pure */
+  noteFullPathLinksTold(documentId: number, count: number): void {
+    this._tellFullPathLinks.noteTold(documentId, count);
   }
 
   /**

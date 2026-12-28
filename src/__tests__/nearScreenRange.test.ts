@@ -38,13 +38,13 @@ describe("AT-JWC recorded positions (INV-148)", () => {
     [11, 29, 1, 3],
     [30, 100, 3, 4],
     [40, 100, 4, 4],
-  ])("AT-JWC-50 should find the half-open interval from %i to %i", (low, high, first, end) => {
-    expect(nearScreenRange(4, (index) => index * 10, low, high)).toEqual({ first, end });
+  ])("AT-JWC-50 should find the half-open interval from %i to %i", (low, high, start, end) => {
+    expect(nearScreenRange(4, (index) => index * 10, low, high)).toEqual({ start, end });
   });
 
   it("AT-JWC-17 should search recorded piece positions without reading every piece", () => {
     const at = vi.fn((index: number) => index * 4096);
-    expect(nearScreenRange(100000, at, 4096 * 70000 + 1, 4096 * 70003)).toEqual({ first: 70000, end: 70003 });
+    expect(nearScreenRange(100000, at, 4096 * 70000 + 1, 4096 * 70003)).toEqual({ start: 70000, end: 70003 });
     expect(at.mock.calls.length).toBeLessThan(40);
   });
 
@@ -65,7 +65,7 @@ describe("AT-JWC recorded positions (INV-148)", () => {
   it("AT-JWC-19 should find the last line by measured height even with a large accumulated difference", () => {
     const positions = recordedLinePositions(100000, 20.7506, 1, (line) => line * 20.733);
     const last = 99999 * 20.733;
-    expect(positions.near(last + 1, last + 200)).toEqual({ first: 99999, end: 100000 });
+    expect(positions.near(last + 1, last + 200)).toEqual({ start: 99999, end: 100000 });
     expect(positions.top(99999)).toBeCloseTo(last, 6);
   });
 

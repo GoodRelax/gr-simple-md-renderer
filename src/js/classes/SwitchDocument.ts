@@ -15,7 +15,7 @@ export type DocumentTexts = { body: MarkdownBody; currentCodeDocument: CurrentCo
 type SwitchParts = DocumentTexts & {
   turn: EventTurn;
   documents: HoldMarkdownDocument;
-  onMarkdownTaken?: (previous: OpenedDocument["location"]) => void;
+  onMarkdownTaken?: () => void;
 };
 
 /** Summary: The type shall hold what takes the place of the current document, made before anything changes: null for none, and left out for a part that stays. */
@@ -63,10 +63,9 @@ export default class SwitchDocument {
       return Promise.resolve();
     }
     const { next, show } = ready;
-    const previous = this.parts.onMarkdownTaken ? this.parts.documents.location : null;
     this._takeDocument(next);
     if (next.opened !== undefined && this.parts.onMarkdownTaken) {
-      this.runSteps(name, [() => this.parts.onMarkdownTaken?.(previous)]);
+      this.runSteps(name, [this.parts.onMarkdownTaken]);
     }
     if (taken) this.runSteps(name, [taken]);
     /** @purity non-pure */

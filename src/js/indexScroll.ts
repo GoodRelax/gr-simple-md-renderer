@@ -10,7 +10,7 @@ type EntryPlace = { entry: Element; offset: number };
  * Why: The sticky pager covers the first part of the panel. A binary search skips the entries above it even in a long document.
  * @purity semi-pure-mutable
  */
-function visibleEntries(panel: HTMLElement, pager: HTMLElement): EntryPlace[] {
+function readVisibleEntries(panel: HTMLElement, pager: HTMLElement): EntryPlace[] {
   const places: EntryPlace[] = [];
   if (panel.clientHeight === 0) return places;
   const top = panel.getBoundingClientRect().top;
@@ -37,7 +37,7 @@ function visibleEntries(panel: HTMLElement, pager: HTMLElement): EntryPlace[] {
  */
 export function keepIndexPlace(panel: HTMLElement, pager: HTMLElement, change: () => void): void {
   const scrollTop = panel.scrollTop;
-  const places = visibleEntries(panel, pager);
+  const places = readVisibleEntries(panel, pager);
   change();
   const kept = places.find(
     /** Spec: INV-77 (2). @purity semi-pure-mutable */

@@ -136,7 +136,7 @@ export default class ViewModeChrome {
     const language = mode === "code" && currentCodeDocument.document ? languageOrPlaintext(currentCodeDocument.fileName()) : null;
     const hasOutline = language !== null && hasCodeOutline(language);
     this.parts.documentIndex?.setAvailable(mode === "markdown" || hasOutline);
-    this.parts.documentIndex?.setCodeOutline(hasOutline ? this._codeOutline() : null, keepIndexEntries);
+    this.parts.documentIndex?.setCodeOutline(hasOutline ? this._codeOutline() : null, { hasKeptEntries: keepIndexEntries });
     this.parts.codeCommands?.setAvailable(language === "json");
   }
 

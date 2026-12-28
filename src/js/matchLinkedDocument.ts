@@ -23,13 +23,14 @@ export async function matchLinkedDocument<Folder>(
   folder: Folder,
   place: SourcePlace | null,
   bytes: Uint8Array | null,
+  hasChosenFolder = false,
 ): Promise<string[] | null> {
   if (place?.fileHandle) {
     const names = await folders.resolveInside(folder, place.fileHandle);
-    return names?.length ? names : null;
+    return names?.length ? names.slice(0, -1) : null;
   }
-  if (!place?.fullPath) return null;
+  if (!place?.fullPath) return hasChosenFolder ? [] : null;
   const { fileName } = place;
   if (!fileName || !bytes) return null;
-  return (await folders.matchesLaunch(folder, fileName, bytes)) ? [fileName] : null;
+  return (await folders.matchesLaunch(folder, fileName, bytes)) ? [] : null;
 }

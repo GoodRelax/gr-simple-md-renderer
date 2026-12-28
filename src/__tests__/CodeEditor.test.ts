@@ -22,6 +22,7 @@ let host: {
   onFold: Mock;
   onTextChanged: Mock;
   onTextSettled: Mock;
+  onLayoutChanged: Mock;
 };
 let history: CodeEditHistory;
 let clock: number;
@@ -40,6 +41,7 @@ beforeEach(() => {
     onFold: vi.fn(),
     onTextChanged: vi.fn(),
     onTextSettled: vi.fn(),
+    onLayoutChanged: vi.fn(),
   };
   clock = 0;
   history = new CodeEditHistory({ limit: CONFIG.edit.undoMaxSteps, pauseMs: CONFIG.codeEdit.undoPauseMs, now: () => clock });
@@ -231,6 +233,29 @@ describe("CodeEditor: the surface (INV-85, INV-86)", () => {
     expect(editor.isPlain).toBe(true);
     editor.stop();
     expect(editor.isPlain).toBe(false);
+  });
+
+  it("AT-NF6-11 (11-w) should clear a failed color reason when the same editor starts a second document", () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(CaretGapMeter.prototype, "checkJson").mockImplementationOnce(() => {
+      throw new Error("check failed");
+    });
+    const first = "0\n" + " ".repeat(CONFIG.codeEdit.highlightMaxChars);
+    editor = new CodeEditor(preview, { ...host, isJson: () => true });
+    history.reset(first, 0, 0);
+    editor.start(first, history);
+    vi.runAllTimers();
+    expect(editor.plainReason).toBe("failed");
+    expect(editor.stop()).toBe(first);
+
+    const second = "1" + first.slice(1);
+    const nextHistory = new CodeEditHistory({ now: () => clock, limit: CONFIG.edit.undoMaxSteps, pauseMs: CONFIG.codeEdit.undoPauseMs });
+    nextHistory.reset(second, 0, 0);
+    editor.start(second, nextHistory);
+    expect(editor.plainReason).toBeNull();
+    vi.runAllTimers();
+    expect(layer().querySelector(".code-edit-json-row")?.textContent).toBe("1");
   });
 
   it("AT-CED-59 (INV-127 (4)) should be plain at the start and at a pause when the host turns the colors off for a short text too, and bring the colors back when the host allows them", () => {
@@ -582,8 +607,8 @@ describe("CodeEditor: places (INV-80, INV-91)", () => {
   it("AT-CED-22 should give in linePlace / placeOf the textarea and the line's top below it (top padding + line x line height)", () => {
     start("a\nbc\nd");
     vi.spyOn(window, "getComputedStyle").mockReturnValue({ paddingTop: "8px", lineHeight: "20.8px" } as unknown as CSSStyleDeclaration);
-    expect(editor.linePlace(2)).toEqual({ element: input(), offset: 8 + 2 * 20.8, height: 20.8 });
-    expect(editor.placeOf(3)).toEqual({ element: input(), offset: 8 + 20.8, height: 20.8 });
+    expect(editor.linePlace(2)).toEqual({ element: input(), offset: 8 + 2 * 20.8, heightPx: 20.8 });
+    expect(editor.placeOf(3)).toEqual({ element: input(), offset: 8 + 20.8, heightPx: 20.8 });
   });
 
   it("AT-CED-62 (INV-80 (5)) should take in linePlace the line's top from the gutter, whose lines the browser rounds as the textarea's, at any zoom, and without it from the line height", () => {
@@ -1487,14 +1512,15 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
       window.dispatchEvent(new Event("resize"));
       expect(asked).toEqual([]);
       pause();
-      expect([plain(), host.onTextSettled.mock.calls.length]).toEqual([true, 1]);
+      expect([plain(), host.onLayoutChanged.mock.calls.length]).toEqual([true, 1]);
       window.dispatchEvent(new Event("resize"));
       pause();
-      expect(host.onTextSettled).toHaveBeenCalledTimes(1);
+      expect(host.onLayoutChanged).toHaveBeenCalledTimes(1);
       isOff = false;
       window.dispatchEvent(new Event("resize"));
       pause();
-      expect([plain(), host.onTextSettled.mock.calls.length]).toEqual([false, 2]);
+      expect([plain(), host.onLayoutChanged.mock.calls.length]).toEqual([false, 2]);
+      expect(host.onTextSettled).not.toHaveBeenCalled();
     });
 
     it("(d) should drop the check that waits on stop", () => {

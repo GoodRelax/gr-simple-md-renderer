@@ -4,6 +4,7 @@
 
 import { APP_ID_PREFIX } from "./libraryNames.ts";
 import { base64Bytes, textFromBase64 } from "./base64.ts";
+import { errorNameForLog } from "./textTransforms.ts";
 
 /** Spec: CON-01. */
 export const FILE_SYSTEM_HANDLE_SUPPORTED =
@@ -100,7 +101,8 @@ export function takeLinkedChannel(win: Window): BroadcastChannel | null {
     win.history.replaceState(win.history.state, "", win.location.href.split("#")[0]);
     win.opener = null;
     return new BroadcastChannel(fragment.slice(1));
-  } catch {
+  } catch (error) {
+    console.error("Linked channel opening failed", errorNameForLog(error));
     win.opener = null;
     return null;
   }

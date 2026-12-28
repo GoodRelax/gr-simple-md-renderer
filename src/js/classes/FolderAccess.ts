@@ -2,6 +2,10 @@
 // Summary: The adapter shall choose and walk a folder with read access only.
 
 import { isLinkedDocumentPath, isLinkedName } from "../linkedFilePath.ts";
+import { isMissingEntryError } from "../domLinkedFiles.ts";
+import type { SharedPlace } from "../domLinkedFiles.ts";
+import { areSameBytes } from "../ranges.ts";
+import { errorNameForLog } from "../textTransforms.ts";
 import { fileForLink } from "./LocalFileAccess.ts";
 import type { FileReference } from "../fileReference.ts";
 
@@ -9,11 +13,7 @@ type Picker = (options: { mode: "read"; startIn?: FileSystemHandle }) => Promise
 
 export type LinkedFile = { file: File; handle: FileSystemFileHandle };
 
-export type SharedPlace = {
-  folder: FileSystemDirectoryHandle;
-  handle: FileSystemFileHandle;
-  names: string[];
-};
+export type { SharedPlace };
 
 /**
  * Spec: INV-149.
@@ -37,7 +37,7 @@ export default class FolderAccess {
    * Spec: INV-149.
    * @purity semi-pure-immutable
    */
-  get supported(): boolean {
+  get isSupported(): boolean {
     return this._pick !== null;
   }
 
@@ -91,20 +91,11 @@ export default class FolderAccess {
       const file = await fileForLink(handle);
       if (file.name !== name || file.size !== bytes.length) return false;
       const content = new Uint8Array(await file.arrayBuffer());
-      return content.length === bytes.length && content.every((byte, at) => byte === bytes[at]);
+      return areSameBytes(content, bytes);
     } catch (error) {
-      if (this._missing(error)) return false;
+      if (isMissingEntryError(error)) return false;
       throw error;
     }
-  }
-
-  /**
-   * Spec: INV-149.
-   * @purity semi-pure-immutable
-   */
-  _missing(error: unknown): boolean {
-    const name = (error as { name?: string } | null)?.name;
-    return name === "NotFoundError" || name === "TypeMismatchError";
   }
 
   /**
@@ -113,16 +104,16 @@ export default class FolderAccess {
    * @purity semi-pure-mutable
    */
   async readTarget(folder: FileSystemDirectoryHandle, names: string[]): Promise<LinkedFile | "notFound"> {
-    if (!isLinkedDocumentPath(names)) throw new TypeError();
+    if (!isLinkedDocumentPath(names)) throw new TypeError("Invalid linked path");
     try {
       let parent = folder;
       for (const name of names.slice(0, -1)) parent = await parent.getDirectoryHandle(name);
       const handle = await parent.getFileHandle(names[names.length - 1]);
       const file = await fileForLink(handle);
-      if (!isLinkedDocumentPath([file.name])) throw new TypeError();
+      if (!isLinkedDocumentPath([file.name])) throw new TypeError("Invalid linked file name");
       return { file, handle };
     } catch (error) {
-      if (this._missing(error)) return "notFound";
+      if (isMissingEntryError(error)) return "notFound";
       throw error;
     }
   }
@@ -130,9 +121,9 @@ export default class FolderAccess {
   /**
    * Spec: INV-149.
    * Why: A cloned handle may be present without read access in this tab, so both the folder walk and the file read must work here.
-   * @purity semi-pure-mutable
+   * @purity non-pure
    */
-  async readablePlace(place: SharedPlace): Promise<SharedPlace | "inconsistent" | null> {
+  async readUsablePlace(place: SharedPlace): Promise<SharedPlace | "inconsistent" | null> {
     try {
       const { folder, handle, names } = place;
       const actual = await this.resolveInside(folder, handle);
@@ -142,7 +133,8 @@ export default class FolderAccess {
       if (found === "notFound") return null;
       await fileForLink(handle);
       return { folder, handle, names: actual };
-    } catch {
+    } catch (error) {
+      console.error("Linked folder check failed", errorNameForLog(error));
       return null;
     }
   }

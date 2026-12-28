@@ -13,13 +13,23 @@ export function hasBidirectionalText(value: string): boolean {
 }
 
 /** Spec: INV-148. @purity pure */
-export function draftPieceEnd(text: string, x: number, width: number): number {
+export function draftPieceEnd(text: string, xPx: number, widthPx: number): number {
   let from = 0;
-  let end = x;
+  let endPx = xPx;
   for (const tab of placesOf(text, "\t")) {
-    const column = Math.round(end / width) + tab - from;
-    end = (Math.floor(column / TAB_COLUMNS) + 1) * TAB_COLUMNS * width;
+    const column = Math.round(endPx / widthPx) + tab - from;
+    endPx = (Math.floor(column / TAB_COLUMNS) + 1) * TAB_COLUMNS * widthPx;
     from = tab + 1;
   }
-  return end + (text.length - from) * width;
+  return endPx + (text.length - from) * widthPx;
+}
+
+/** Spec: INV-148. @purity pure */
+export function shiftLineEntries<T>(entries: Map<number, T>, first: number, last: number, shift: number): Map<number, T> {
+  const next = new Map<number, T>();
+  for (const [line, value] of entries) {
+    if (line < first) next.set(line, value);
+    if (line > last) next.set(line + shift, value);
+  }
+  return next;
 }

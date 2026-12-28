@@ -83,7 +83,8 @@ describe("AT-ELN errorNameForLog: a console line names an error and leaves its m
 describe("AT-ELN a console line of an error names its step and the item it was at (CON-03, RVF-51)", () => {
   const FILES = listFiles(srcJs, /\.ts$/).map((file) => relative(srcJs, file).replace(/\\/g, "/")).filter((file) => /console\.error\(/.test(readFileSync(resolve(srcJs, file), "utf8")));
   // Summary: These lines shall name an item that is there once, so they have no number.
-  const ONLY_ONE = ["Markdown parse of the whole document failed:", "Markdown block split failed: the document is edited as one block.", "Loading highlight.js for the code view failed:", "Preparing the print failed:"];
+  const ONLY_ONE = ["Markdown parse of the whole document failed:", "Markdown block split failed: the document is edited as one block.", "Loading highlight.js for the code view failed:", "Preparing the print failed:",
+    "Linked folder check failed", "Linked receipt check failed", "Linked channel opening failed", "Linked document receipt failed"];
 
   /** Summary: The function shall run work and return the console lines it left. */
   async function linesOf(work: () => unknown): Promise<unknown[][]> {
@@ -186,6 +187,12 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/DiagramCopyController.ts": ["place"],
   "classes/SwitchDocument.ts": ["name", "documentId"],
   "classes/EditCodeText.ts": ["openedOn", "now"],
+  "classes/DocumentFind.ts": ["event", "state", "documentId"],
+  "classes/OpenLinkedDocument.ts": ["openingNumber"],
+  "classes/TabHandover.ts": ["sendFailure", "tabNumber"],
+  "classes/TellFullPathLinks.ts": ["documentId"],
+  "classes/JsonWindowLayer.ts": ["event", "state"],
+  "runLinkedTransitions.ts": ["event", "state"],
   "classes/LibraryLoader.ts": ["name", "action"],
   "classes/MarkdownRenderer.ts": ["id", "blockId", "place"],
   "classes/MermaidRenderer.ts": ["place"],
@@ -194,7 +201,7 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/PlantUMLRenderer.ts": ["where"],
   "classes/RenderQueue.ts": ["step", "generation"],
   "classes/DrawDiagrams.ts": ["generation"],
-  "classes/RenderDocument.ts": ["generation", "id"],
+  "classes/RenderDocument.ts": ["generation", "id", "event", "state"],
   "classes/SaveCodeDocument.ts": ["generation"],
   "classes/SaveMarkdownDocument.ts": ["documentId"],
   "classes/SaveTrace.ts": ["line"],

@@ -132,7 +132,7 @@ function rangeIn(root: Element, start: number, end: number): Range | null {
  * Summary: In the port CodeEditorHost (codeEditWiring.ts), highlight shall give highlight.js HTML in a language (the file's by default) or null when not colored, canFold whether the fold keys are taken (JSON), and onTextSettled comes when typing stopped for CONFIG.codeEdit.highlightPauseMs (the pause).
  */
 export default class CodeEditor {
-  declare _previewEl: HTMLElement;
+  declare _page: { preview: HTMLElement; info: HTMLElement | null };
   declare _host: CodeEditorHost;
   declare _isApple: boolean;
   declare _root: HTMLDivElement | null;
@@ -157,7 +157,7 @@ export default class CodeEditor {
   declare _standOff: CaretGapMeter | null;
   declare _settleTimer: number;
   declare _viewTimer: number;
-  declare _layers: { json: JsonWindowLayer | null; paper: Text | HTMLElement | null; info: HTMLElement | null };
+  declare _layers: { json: JsonWindowLayer | null; paper: Text | HTMLElement | null };
   declare _match: { line: HTMLElement; start: number; needsIndent: boolean } | null;
   declare _onViewChanged: () => void;
   declare _isLayerForPrint: boolean;
@@ -172,7 +172,7 @@ export default class CodeEditor {
    *   fold keys are Cmd+Option+[ / ] (INV-14, INV-92)
    */
   constructor(previewEl: HTMLElement, host: CodeEditorHost, { isApple = false, fileInfo = null }: { isApple?: boolean; fileInfo?: HTMLElement | null } = {}) {
-    this._previewEl = previewEl;
+    this._page = { preview: previewEl, info: fileInfo };
     this._host = host;
     this._isApple = isApple;
     this._root = null; // Summary: The field shall hold #codeEditBody while editing.
@@ -197,7 +197,7 @@ export default class CodeEditor {
     this._standOff = null; // Summary: The field shall be null when not editing.
     this._settleTimer = 0;
     this._viewTimer = 0;
-    this._layers = { json: null, paper: null, info: fileInfo };
+    this._layers = { json: null, paper: null };
     this._isLayerForPrint = false;
     this._match = null; // Summary: The field shall hold the match put into the empty layer (_putMatch) and its place in the text, or null when the layer was written since.
     this._onViewChanged = () => this._scheduleViewCheck();
@@ -286,17 +286,17 @@ export default class CodeEditor {
 
   /**
    * Summary: The method shall return where a line is: the textarea, and how far below its top the line's top is (for ScrollMemento.scrollTargetTo).
-   * @purity semi-pure-mutable
+   * @purity non-pure
    * @param line - 0-based
    */
-  linePlace(line: number): { element: HTMLElement; offset: number; height: number } | null {
+  linePlace(line: number): { element: HTMLElement; offset: number; heightPx: number } | null {
     if (!this._root) return null;
     const { top, lineHeight } = this._metrics();
     const offset = this._layers.json?.lineTop(line) ?? this._readLineTops()(line);
-    return { element: this._input as HTMLTextAreaElement, offset: top + offset, height: lineHeight };
+    return { element: this._input as HTMLTextAreaElement, offset: top + offset, heightPx: lineHeight };
   }
 
-  /** @purity semi-pure-mutable */
+  /** @purity non-pure */
   placeOf(offset: number): { element: HTMLElement; offset: number } | null {
     if (!this._root) return null;
     return this.linePlace(this._layers.json?.lineOf(offset) ?? lineOfOffset((this._input as HTMLTextAreaElement).value, offset));
@@ -412,18 +412,18 @@ export default class CodeEditor {
 
   /**
    * Why: The caret goes to the first line shown at the top of the preview when editing starts, so the view does not move.
-   * @purity semi-pure-mutable
+   * @purity non-pure
    */
   _firstShownLine(): number {
     const { top, lineHeight } = this._metrics();
     if (lineHeight <= 0) return 0;
-    const shownTop = Math.max(0, this._previewEl.getBoundingClientRect().top);
+    const shownTopScreenPx = Math.max(0, this._page.preview.getBoundingClientRect().top);
     const input = this._input as HTMLTextAreaElement;
     const box = input.getBoundingClientRect();
     const json = this._layers.json;
-    const height = json ? input.offsetHeight : 0;
-    const scale = height > 0 ? box.height / height : 1;
-    const below = (shownTop - box.top) / (scale || 1) - top;
+    const heightPx = json ? input.offsetHeight : 0;
+    const scale = heightPx > 0 ? box.height / heightPx : 1;
+    const below = (shownTopScreenPx - box.top) / (scale || 1) - top;
     const read = this._readLineTops();
     const topOf = (line: number) => json?.lineTop(line) ?? read(line);
     return firstInOrder(0, this._lineCount, (line) => !(topOf(line) < below));
@@ -474,8 +474,8 @@ export default class CodeEditor {
     input.value = text;
     this._lineCount = 0;
     const scrollY = window.scrollY;
-    releaseCodeView(this._previewEl);
-    this._previewEl.replaceChildren(this._root as HTMLDivElement);
+    releaseCodeView(this._page.preview);
+    this._page.preview.replaceChildren(this._root as HTMLDivElement);
     this._drawLayer(text);
     if (window.scrollY !== scrollY) window.scrollTo(0, scrollY);
     const first = this._firstShownLine();
@@ -523,6 +523,7 @@ export default class CodeEditor {
     this._input = null;
     this._isTyping = false;
     this._isLayerHidden = false;
+    this._plainReason = null;
     this._shown = "";
     this._lines = [];
     this._carried = [];
@@ -605,8 +606,8 @@ export default class CodeEditor {
    */
   rangeOf(start: number, end: number): Range | null {
     if (!this._root || this._isTyping) return null;
-    const separate = this._layers.json !== null || this._isLayerEmpty();
-    return separate ? this._putMatch(start, end) : rangeIn(this._code as HTMLElement, start, end);
+    const isSeparate = this._layers.json !== null || this._isLayerEmpty();
+    return isSeparate ? this._putMatch(start, end) : rangeIn(this._code as HTMLElement, start, end);
   }
 
   /**
@@ -1195,13 +1196,13 @@ export default class CodeEditor {
   /** Spec: INV-148. @purity non-pure */
   _followJson(text: string, change: { at: number; removed: string; inserted: string } | null) {
     const json = this._layers.json as JsonWindowLayer;
-    const follows = json.edit(text, change);
+    const isFollowed = json.edit(text, change);
     this._isTyping = true;
     this._match?.line.remove();
     this._match = null;
     const count = json.index(text);
     this._addRoomForLines(count - this._lineCount - this._extraLines);
-    if (!follows) this._hideLayer();
+    if (!isFollowed) this._hideLayer();
     this._markComposition();
   }
 
@@ -1256,8 +1257,9 @@ export default class CodeEditor {
   _scheduleViewCheck() {
     clearTimeout(this._viewTimer);
     if (this._layers.json) {
-      this._layers.json.invalidateCheck();
       this._standOff?.forgetMeasures(true);
+      const { top, lineHeight } = this._metrics();
+      this._layers.json.invalidateCheck(this._readLineTops(), lineHeight, top);
     }
     /** @purity non-pure */
     this._viewTimer = setTimeout(() => {
@@ -1271,7 +1273,7 @@ export default class CodeEditor {
         return;
       }
       this._settleNow();
-      this._host.onTextSettled("layout");
+      this._host.onLayoutChanged();
     }, CONFIG.codeEdit.highlightPauseMs);
   }
 
@@ -1352,7 +1354,7 @@ export default class CodeEditor {
     if (text.length > CONFIG.codeEdit.highlightMaxChars) {
       if (!this._host.isJson?.()) return "length";
       if (text.length > CONFIG.codeEdit.jsonColorMaxChars) return "jsonLength";
-      if (!CONFIG.codeEdit.jsonColorsAfterGiveUp && this._host.isColoringOff?.(text)) return "slow";
+      if (!CONFIG.codeEdit.hasJsonColorsAfterGiveUp && this._host.isColoringOff?.(text)) return "slow";
       return null;
     }
     this._keepLongLineInPlace(text);
@@ -1378,14 +1380,14 @@ export default class CodeEditor {
   _fitWidth() {
     const input = this._input as HTMLTextAreaElement;
     const stack = this._stack as HTMLElement;
-    const left = this._previewEl.scrollLeft;
+    const left = this._page.preview.scrollLeft;
     const pageLeft = window.scrollX;
     const width = input.style.width;
     input.style.width = "0px";
     const needed = input.scrollWidth;
     input.style.width = width;
     stack.style.minWidth = `${needed}px`;
-    if (this._previewEl.scrollLeft !== left) this._previewEl.scrollLeft = left;
+    if (this._page.preview.scrollLeft !== left) this._page.preview.scrollLeft = left;
     if (window.scrollX !== pageLeft) window.scrollTo(pageLeft, window.scrollY);
   }
 
@@ -1396,16 +1398,16 @@ export default class CodeEditor {
       fitWidth: () => this._fitWidth(),
       code: this._code as HTMLElement,
       input: this._input as HTMLTextAreaElement,
-      preview: this._previewEl,
-      info: this._layers.info,
+      preview: this._page.preview,
+      info: this._page.info,
       colors: this._colors,
       meter: this._standOff as CaretGapMeter,
       host: this._host,
       composition: () => this._markComposition(),
       /** Spec: INV-148. @purity non-pure */
-      checked: (off) => {
-        this._plainReason = off ? "longLine" : null;
-        this._root?.classList.toggle(PLAIN_CLASS, off);
+      checked: (reason) => {
+        this._plainReason = reason;
+        this._root?.classList.toggle(PLAIN_CLASS, reason !== null);
         this._placeMatch();
         this._host.onAlignmentChanged?.();
       },
@@ -1417,26 +1419,26 @@ export default class CodeEditor {
    * @purity non-pure
    */
   _writeLayer(text: string) {
-    const largeJson = this._isLargeJson(text);
-    if (largeJson) this._host.stopWholeColoring?.();
-    const canWindow = largeJson && text.length <= CONFIG.codeEdit.jsonColorMaxChars;
+    const isLargeJson = this._isLargeJson(text);
+    if (isLargeJson) this._host.stopWholeColoring?.();
+    const canWindow = isLargeJson && text.length <= CONFIG.codeEdit.jsonColorMaxChars;
     if (!canWindow && this._layers.json) {
       this._layers.json.stop();
       this._layers.json = null;
       (this._standOff as CaretGapMeter).forgetMeasures();
     }
     const reason = this._readPlainReason(text);
-    const plain = reason !== null;
-    if (canWindow && !plain) this._layers.json ??= this._jsonLayer();
-    if (plain && this._layers.json) {
+    const isPlain = reason !== null;
+    if (canWindow && !isPlain) this._layers.json ??= this._jsonLayer();
+    if (isPlain && this._layers.json) {
       this._layers.json.stop();
       this._layers.json = null;
     }
     const style = (this._stack as HTMLDivElement).style;
-    this._plainReason = reason;
+    if (!this._layers.json || this._plainReason !== "failed") this._plainReason = reason;
     this._match?.line.remove();
     this._match = null;
-    (this._root as HTMLDivElement).classList.toggle(PLAIN_CLASS, plain);
+    (this._root as HTMLDivElement).classList.toggle(PLAIN_CLASS, this._plainReason !== null);
     const count = this._layers.json?.index(text) ?? lineFeedsIn(text) + 1;
     if (count !== this._lineCount) {
       this._lineCount = count;
@@ -1453,7 +1455,7 @@ export default class CodeEditor {
       this._blocks = [];
       const { top, lineHeight } = this._metrics();
       this._layers.json.draw(this._readLineTops(), lineHeight, top);
-    } else if (plain) {
+    } else if (isPlain) {
       // Why: The spacing stays in a long line (_readPlainReason set it), so no character jumps when the colors go or come back.
       if (reason === "length" || reason === "jsonLength") (this._root as HTMLDivElement).style.removeProperty("--code-edit-spacing");
       this._fitWidth();

@@ -36,6 +36,7 @@ beforeEach(() => {
     onFold: vi.fn(),
     onTextChanged: vi.fn(),
     onTextSettled: vi.fn(),
+    onLayoutChanged: vi.fn(),
     onAlignmentChanged: vi.fn(),
   };
   editor = new CodeEditor(preview, host, { fileInfo: info });
@@ -376,7 +377,7 @@ describe("AT-JWC the JSON window (INV-148)", () => {
 
   it("AT-JWC-56 should fill the horizontal window after undo removes most of a piece", () => {
     vi.stubGlobal("innerWidth", 1024);
-    vi.spyOn(CaretGapMeter.prototype, "jsonScale").mockReturnValue(4);
+    vi.spyOn(CaretGapMeter.prototype, "measureJsonScale").mockReturnValue(4);
     // Why: At scale 4, the viewport and horizontal margin reach into the second piece.
     const mountedChars = 2 * CONFIG.codeEdit.jsonPieceChars;
     const line = '"' + "x".repeat(600) + "y".repeat(59400) + '"';
@@ -493,6 +494,36 @@ describe("AT-JWC the JSON window (INV-148)", () => {
     input().setSelectionRange(2, 2);
     input().dispatchEvent(new InputEvent("input", { data: "\u3042", inputType: "insertCompositionText" }));
     finish();
+    const mark = highlights.get("grsmd-code-composing");
+    expect([...mark ?? []].map((range) => range.toString())).toEqual(["\u3042"]);
+  });
+
+  it("AT-NF6-10 (11-w) should restore the IME underline when a retry brings back colors", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(CaretGapMeter.prototype, "checkJson").mockImplementationOnce(() => {
+      throw new Error("check failed");
+    });
+    const text = large(small + 1);
+    start(text);
+    finish();
+    expect(editor.plainReason).toBe("failed");
+
+    const highlights = new Map<string, Set<Range>>();
+    vi.stubGlobal("CSS", { highlights });
+    vi.stubGlobal("Highlight", class extends Set<Range> {
+      constructor(...ranges: Range[]) {
+        super(ranges);
+      }
+    });
+    input().setSelectionRange(0, 0);
+    input().dispatchEvent(new CompositionEvent("compositionstart"));
+    input().value = "\u3042" + text;
+    input().setSelectionRange(1, 1);
+    input().dispatchEvent(new InputEvent("input", { data: "\u3042", inputType: "insertCompositionText" }));
+    editor.recolor();
+    expect(highlights.has("grsmd-code-composing")).toBe(false);
+    finish();
+    expect(editor.plainReason).toBeNull();
     const mark = highlights.get("grsmd-code-composing");
     expect([...mark ?? []].map((range) => range.toString())).toEqual(["\u3042"]);
   });

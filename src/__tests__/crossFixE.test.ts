@@ -23,6 +23,7 @@ beforeEach(() => {
     onFold: vi.fn(),
     onTextChanged: vi.fn(),
     onTextSettled: vi.fn(),
+    onLayoutChanged: vi.fn(),
   };
   editor = new CodeEditor(preview, host);
 });
@@ -194,11 +195,11 @@ describe("AT-XFE editing large JSON (INV-148, INV-85)", () => {
   it("AT-XFE-08 should keep tab stops and the surviving suffix at their horizontal positions during an edit", () => {
     const line = "\t".repeat(512) + '"' + "x".repeat(2000) + '"';
     const old = finish(jsonPieces(line, false, jsonPieceChars)).value;
-    old.x = old.cuts.map(/** @purity pure */ (cut) => cut + 3 * Math.min(cut, 512));
+    old.xPx = old.cuts.map(/** @purity pure */ (cut) => cut + 3 * Math.min(cut, 512));
     const value = line.slice(0, 511) + " " + line.slice(511);
     const draft = jsonDraft(value, old, old, 511, line.length - 511, jsonPieceChars, 1);
-    expect(draft.x[draft.cuts.indexOf(513)]).toBe(2048);
-    expect(draft.x.at(-1)).toBe(old.x.at(-1));
+    expect(draft.xPx[draft.cuts.indexOf(513)]).toBe(2048);
+    expect(draft.xPx.at(-1)).toBe(old.xPx.at(-1));
   });
 
   /** Spec: INV-80, INV-148. @purity non-pure */
@@ -227,7 +228,7 @@ describe("AT-XFE editing large JSON (INV-148, INV-85)", () => {
   it("AT-XFE-11 should keep a combining mark and its base in the same draft piece", () => {
     const line = '"' + "x".repeat(2500) + '"';
     const old = finish(jsonPieces(line, false, jsonPieceChars)).value;
-    old.x = [...old.cuts];
+    old.xPx = [...old.cuts];
     const cut = old.cuts[1];
     const value = line.slice(0, cut) + "\u0301" + line.slice(cut);
     const draft = jsonDraft(value, old, old, cut, line.length - cut, jsonPieceChars, 1);

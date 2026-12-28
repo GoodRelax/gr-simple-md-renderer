@@ -5,7 +5,7 @@ import type { DocumentToken } from "./documentTokens.ts";
 import { tableLinkExample } from "./fullPathLinkExamples.ts";
 import { firstIndexIn, sameTextStart, walkWhile } from "./ranges.ts";
 
-export type FullPathLinkNotice = { count: number; path: string };
+export type FullPathLinkNotice = { documentId: number; count: number; path: string };
 
 const FULL_PATH = /^(?:[a-zA-Z]:[\\/]|[fF][iI][lL][eE]:\/\/\/[a-zA-Z]:[\\/]|\\\\[^\\/\s]+\\[^\\/]+\\|\/(?:Users|home)\/[^/]+\/)/;
 const DESTINATION_SPACE = /[\s\x00-\x1f]/;
@@ -47,21 +47,27 @@ function writtenDestination(raw: string, from: number, end = raw.length): string
  * Why: Reading each definition once keeps repeated uses of a long destination cheap. The first definition wins.
  * @purity pure
  */
-function collectReferencePaths(tokens: readonly DocumentToken[], paths: Map<string, string | null>): void {
-  for (const token of tokens) {
-    const isFirstDefinition = token.type === "def" && "tag" in token && typeof token.tag === "string" && !paths.has(token.tag);
-    if (isFirstDefinition) {
-      const raw = token.raw;
-      const close = walkWhile(raw.indexOf("[") + 1, raw.length, /** @purity pure */ (at) => {
-        const character = raw[at];
-        if (character === "]") return at;
-        return at + (character === "\\" ? 2 : 1);
-      });
-      paths.set(token.tag as string, asFullPath(writtenDestination(raw, close + 2)));
+function collectReferencePaths(tokens: readonly DocumentToken[]): Map<string, string | null> {
+  const paths = new Map<string, string | null>();
+  /** @purity non-pure */
+  const indexReferencePaths = (items: readonly DocumentToken[]) => {
+    for (const token of items) {
+      const isFirstDefinition = token.type === "def" && "tag" in token && typeof token.tag === "string" && !paths.has(token.tag);
+      if (isFirstDefinition) {
+        const raw = token.raw;
+        const close = walkWhile(raw.indexOf("[") + 1, raw.length, /** @purity pure */ (at) => {
+          const character = raw[at];
+          if (character === "]") return at;
+          return at + (character === "\\" ? 2 : 1);
+        });
+        paths.set(token.tag as string, asFullPath(writtenDestination(raw, close + 2)));
+      }
+      const children = token.tokens ?? token.items;
+      if (children) indexReferencePaths(children);
     }
-    const children = token.tokens ?? token.items;
-    if (children) collectReferencePaths(children, paths);
-  }
+  };
+  indexReferencePaths(tokens);
+  return paths;
 }
 
 /**
@@ -72,7 +78,7 @@ function collectReferencePaths(tokens: readonly DocumentToken[], paths: Map<stri
  */
 function writtenLabelEnd(raw: string, start: number, text: string): number | null {
   let remaining = text;
-  const close = walkWhile(start, raw.length, /** @purity pure */ (at) => {
+  const close = walkWhile(start, raw.length, /** @purity non-pure */ (at) => {
     if (remaining.length === 0) return at;
     const matched = sameTextStart(raw.slice(at, at + remaining.length), remaining);
     const afterMatch = at + matched;
@@ -127,7 +133,7 @@ function markdownTarget(token: DocumentToken, references: Map<string, string | n
  * Summary: The function shall read the attributes of one HTML tag and return the first value of the requested attribute.
  * @purity pure
  */
-function readTag(raw: string, from: number, attribute: string | null): { end: number; path: string | null; complete: boolean; selfClosing: boolean } {
+function readTag(raw: string, from: number, attribute: string | null): { end: number; path: string | null; isComplete: boolean; isSelfClosing: boolean } {
   const parts = new RegExp(HTML_ATTRIBUTE);
   parts.lastIndex = from;
   let end = from;
@@ -135,69 +141,70 @@ function readTag(raw: string, from: number, attribute: string | null): { end: nu
   for (let part = parts.exec(raw); part !== null; part = parts.exec(raw)) {
     end = parts.lastIndex;
     const terminator = part[0] === ">" || part[0] === "/>";
-    if (terminator) return { end, path, complete: true, selfClosing: part[0] === "/>" };
+    if (terminator) return { end, path, isComplete: true, isSelfClosing: part[0] === "/>" };
     if (path === null && part[1]?.toLowerCase() === attribute) path = part[2] ?? part[3] ?? part[4] ?? "";
   }
   // Why: Continue from the unread part of a malformed tag to avoid rescanning its attributes.
-  return { end, path: null, complete: false, selfClosing: false };
+  return { end, path: null, isComplete: false, isSelfClosing: false };
 }
 
 /**
  * Spec: INV-147.
- * Summary: The function shall yield href and src values from HTML links and images in source order.
  * Why: Reading a complete tag keeps tags written inside its quoted attributes out of the count.
- * @purity semi-pure-mutable
+ * @purity pure
  */
-function* htmlTargets(raw: string, state: HtmlState): Generator<string> {
+function* htmlTargets(raw: string, state: HtmlState): Generator<string, HtmlState> {
+  let { rawTextTag, svgDepth } = state;
   const starts = new RegExp(HTML_START);
   for (let start = starts.exec(raw); start !== null; start = starts.exec(raw)) {
     const name = start[1]?.toLowerCase();
     if (name === undefined) {
-      if (state.rawTextTag !== null) continue;
+      if (rawTextTag !== null) continue;
       const close = start[0] === "<!--" ? /-->/g : /\]\]>/g;
       close.lastIndex = starts.lastIndex;
-      if (close.exec(raw) === null) return;
+      if (close.exec(raw) === null) break;
       starts.lastIndex = close.lastIndex;
       continue;
     }
     const isClosing = start[0].startsWith("</");
-    const isRawTextEnd = isClosing && name === state.rawTextTag;
-    if (state.rawTextTag !== null && !isRawTextEnd) continue;
+    const isRawTextEnd = isClosing && name === rawTextTag;
+    if (rawTextTag !== null && !isRawTextEnd) continue;
     const attribute = isClosing ? null : name === "a" ? "href" : name === "img" ? "src" : null;
     const tag = readTag(raw, starts.lastIndex, attribute);
     starts.lastIndex = tag.end;
-    if (!tag.complete) continue;
-    if (name === "svg" && !tag.selfClosing) state.svgDepth = Math.max(0, state.svgDepth + (isClosing ? -1 : 1));
-    const closesItself = tag.selfClosing && state.svgDepth > 0;
+    if (!tag.isComplete) continue;
+    if (name === "svg" && !tag.isSelfClosing) svgDepth = Math.max(0, svgDepth + (isClosing ? -1 : 1));
+    const closesItself = tag.isSelfClosing && svgDepth > 0;
     const startsRawText = !isClosing && !closesItself && RAW_TEXT_TAGS.has(name);
-    if (isRawTextEnd) state.rawTextTag = null;
-    else if (startsRawText) state.rawTextTag = name;
+    if (isRawTextEnd) rawTextTag = null;
+    else if (startsRawText) rawTextTag = name;
     const path = tag.path === null ? null : asFullPath(tag.path);
     if (path !== null) yield path;
   }
+  return { rawTextTag, svgDepth };
 }
 
 /**
  * Spec: INV-147.
  * Summary: The function shall yield full-path targets in source order, with reference targets at their uses.
- * @purity semi-pure-mutable
+ * @purity pure
  */
 function* targetsOf(
   tokens: readonly DocumentToken[],
   references: Map<string, string | null>,
   html: HtmlState = { rawTextTag: null, svgDepth: 0 },
   inTableCell = false,
-): Generator<string> {
+): Generator<string, HtmlState> {
   for (const token of tokens) {
     if (token.type === "code" || token.type === "codespan") continue;
-    if (token.type === "html") yield* htmlTargets(token.raw, html);
+    if (token.type === "html") html = yield* htmlTargets(token.raw, html);
 
     const inRawText = html.rawTextTag !== null;
     const children = token.tokens ?? token.items;
-    if (children && token.type !== "image") yield* targetsOf(children, references, html, inTableCell);
+    if (children && token.type !== "image") html = yield* targetsOf(children, references, html, inTableCell);
     if (token.type === "table") {
       const cells = [...(token.header ?? []), ...(token.rows ?? []).flat()];
-      for (const cell of cells) yield* targetsOf(cell.tokens, references, html, true);
+      for (const cell of cells) html = yield* targetsOf(cell.tokens, references, html, true);
     }
     const isVisibleMarkdownTarget = !inRawText && (token.type === "link" || token.type === "image");
     if (isVisibleMarkdownTarget) {
@@ -205,6 +212,7 @@ function* targetsOf(
       if (path !== null) yield path;
     }
   }
+  return html;
 }
 
 /**
@@ -213,9 +221,8 @@ function* targetsOf(
  * @param tokens - Markdown tokens from the preview lexer, including reference definitions
  * @purity pure
  */
-export function findFullPathLinks(tokens: readonly DocumentToken[]): FullPathLinkNotice | null {
-  const references = new Map<string, string | null>();
-  collectReferencePaths(tokens, references);
+export function findFullPathLinks(tokens: readonly DocumentToken[]): Pick<FullPathLinkNotice, "count" | "path"> | null {
+  const references = collectReferencePaths(tokens);
   let count = 0;
   let first: string | null = null;
   for (const path of targetsOf(tokens, references)) {

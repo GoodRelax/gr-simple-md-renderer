@@ -5,11 +5,11 @@
 export function joinTableRow(
   row: { segments: string[]; start: number; end: number },
   cells: string[],
-  keepsEmptyLastCell = false,
+  isEmptyLastCellKept = false,
 ): string {
   const head = row.start === 1 ? [row.segments[0]] : [];
   const tail = row.segments.slice(row.end);
-  const needsClosingPipe = keepsEmptyLastCell && tail.length === 0 && cells.at(-1)?.trim() === "";
+  const needsClosingPipe = isEmptyLastCellKept && tail.length === 0 && cells.at(-1)?.trim() === "";
   if (needsClosingPipe) tail.push("");
   return [...head, ...cells, ...tail].join("|");
 }

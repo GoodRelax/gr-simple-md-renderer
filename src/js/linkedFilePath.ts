@@ -6,6 +6,10 @@ import { trimUrlWhitespace } from "./urlEnds.ts";
 
 export type LinkedPath = { names: string[] } | { reason: "outside" | "unsupportedType" | "unsafeName" | "rootPath" };
 
+// Why: Lowercasing in isMarkdownFileName also maps the Kelvin sign to k.
+/** @purity pure */
+const isLinkedMarkdown = (name: string) => /\.(?:md|markdown)$/i.test(name);
+
 /**
  * Spec: INV-149.
  * Summary: The function shall accept one unambiguous file or folder name, already decoded.
@@ -25,17 +29,17 @@ export function isLinkedDocumentPath(names: unknown): names is string[] {
   for (const name of names) {
     if (!isLinkedName(name)) return false;
   }
-  return /\.(?:md|markdown)$/i.test(names[names.length - 1]);
+  return isLinkedMarkdown(names[names.length - 1]);
 }
 
 /**
  * Spec: INV-149.
  * Summary: The function shall resolve the path from the current document, dropping the query and fragment, and stop at the first step outside the chosen folder.
  * Why: Splitting before decoding keeps an encoded separator from turning one name into several.
- * @param current - names from the chosen folder through the current file, or an empty list for an unknown place
+ * @param current - the folder names alone or the full path through the current file
  * @purity pure
  */
-export function linkedFilePath(current: readonly string[], href: string): LinkedPath {
+export function linkedFilePath(current: readonly string[] | { folderNames: readonly string[] }, href: string): LinkedPath {
   const path = trimUrlWhitespace(href).split(/[?#]/)[0];
   if (path.startsWith("//") || path.includes("\\")) return { reason: "unsafeName" };
   if (path.startsWith("/")) return { reason: "rootPath" };
@@ -51,8 +55,8 @@ export function linkedFilePath(current: readonly string[], href: string): Linked
     if (!isLinkedName(part)) return { reason: "unsafeName" };
   }
   const leaf = parts[parts.length - 1];
-  if (!/\.(?:md|markdown)$/i.test(leaf)) return { reason: "unsupportedType" };
-  const names = current.slice(0, -1);
+  if (!isLinkedMarkdown(leaf)) return { reason: "unsupportedType" };
+  const names = "folderNames" in current ? current.folderNames.slice() : current.slice(0, -1);
   if (!names.every(isLinkedName)) return { reason: "unsafeName" };
   for (const part of parts) {
     if (part === ".") continue;

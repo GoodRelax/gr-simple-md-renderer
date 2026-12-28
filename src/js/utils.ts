@@ -63,12 +63,12 @@ export function queryAllIn(roots: ParentNode | ParentNode[], selector: string): 
  * Why: The role is checked only outside the preview, where the bars of the app stand, because a document can write any role.
  * @purity semi-pure-mutable
  * @param el - the focused element
- * @param includePageControls - also count toolbar contents and all fields outside the preview
+ * @param hasPageControls - also count toolbar contents and all fields outside the preview
  */
-export function isTypingTarget(el: Element | null, includePageControls = true): boolean {
+export function isTypingTarget(el: Element | null, hasPageControls = true): boolean {
   if (!el) return false;
   const isInPreview = typeof el.closest === "function" && el.closest("#preview") !== null;
-  const countsPageControls = includePageControls && !isInPreview;
+  const countsPageControls = hasPageControls && !isInPreview;
   if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") return countsPageControls || canTakeText(el as HTMLInputElement);
   if ((el as HTMLElement).isContentEditable) return true;
   return countsPageControls && typeof el.closest === "function" && el.closest('[role="toolbar"]') !== null;
@@ -92,7 +92,7 @@ export function usesMoveKey(el: Element | null, key: string): boolean {
  * Why: A palette button can page even though the toolbar keeps the one-letter shortcuts.
  * @purity semi-pure-mutable
  */
-export function keepsPageKey(el: Element | null, key: string): boolean {
+export function isPageKeyKept(el: Element | null, key: string): boolean {
   if (usesMoveKey(el, key)) return true;
   if (el?.tagName === "INPUT" || el?.tagName === "TEXTAREA") return canTakeText(el as HTMLInputElement | HTMLTextAreaElement);
   return (el as HTMLElement | null)?.isContentEditable === true;

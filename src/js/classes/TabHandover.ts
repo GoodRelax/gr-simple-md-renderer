@@ -2,106 +2,73 @@
 // Summary: The framework shall pass one linked file through a private, short-lived channel between two tabs.
 
 import { CONFIG } from "../config.ts";
-import { isLinkedDocumentPath } from "../linkedFilePath.ts";
+import { deliveryOf } from "../domLinkedFiles.ts";
+import type { Delivery, Received } from "../domLinkedFiles.ts";
+import { linkedDeliveryStateMachine, linkedReceiptStateMachine, runLinkedTransition } from "../runLinkedTransitions.ts";
+import { errorNameForLog } from "../textTransforms.ts";
+import type { StateTable } from "../stateTable.ts";
+import EventDispatcher from "./EventDispatcher.ts";
+import EventTimer from "./EventTimer.ts";
+import EventTurn from "./EventTurn.ts";
 import type FolderAccess from "./FolderAccess.ts";
 import type { LinkedFile, SharedPlace } from "./FolderAccess.ts";
 
-type Delivery = { file: File; names: string[]; folder?: FileSystemDirectoryHandle; handle?: FileSystemFileHandle };
-type Received = { file: File; place: SharedPlace | null };
 type OpenReceived = (file: File, place: SharedPlace | null, stopWaiting: () => void) => Promise<void>;
 
-/**
- * Spec: INV-149.
- * Summary: The function shall accept a file with its relative names and either both handles or neither.
- * @purity semi-pure-immutable
- */
-function deliveryOf(value: unknown): Received | null {
-  if (!value || typeof value !== "object") return null;
-  const { file, names, folder, handle } = value as Partial<Delivery>;
-  if (!(file instanceof File) || !isLinkedDocumentPath(names)) return null;
-  if (names.at(-1) !== file.name) return null;
-  const keys = Object.keys(value);
-  if (keys.length === 2) return { file, place: null };
-  if (keys.length !== 4 || folder?.kind !== "directory") return null;
-  if (handle?.kind !== "file" || handle.name !== file.name) return null;
-  const hasMethods = typeof folder.resolve === "function" && typeof folder.getFileHandle === "function" && typeof handle.getFile === "function";
-  if (!hasMethods) return null;
-  return { file, place: { folder, handle, names } };
-}
+// Section: non-pure
 
 /**
- * Spec: INV-149.
- * Summary: The function shall close a channel on the first accepted answer, an error, or the deadline, including when a background timer ran late.
+ * Spec: 11-u, 11-v, 11-p.
+ * Why: A background tab can receive a message or finish a file read before its overdue timer runs.
  * @purity non-pure
  */
-function exchange<Answer>(
+function exchange<Answer, Input>(
+  turn: EventTurn,
   channel: BroadcastChannel,
-  accept: (value: unknown) => Answer | null | Promise<Answer | null>,
-  acknowledge?: (answer: Answer) => void,
+  table: StateTable,
+  initial: string,
+  sendFailure: string,
+  isGuardTrue: (guard: string, input: Input | null) => boolean,
+  runAction: (action: string, input: Input | null) => void,
 ) {
-  const timeout = CONFIG.linkedDocuments.handoverTimeoutMs;
-  const until = performance.now() + timeout;
-  let stop!: () => void;
+  const timeoutMs = CONFIG.linkedDocuments.handoverTimeoutMs;
+  const deadlineMs = performance.now() + timeoutMs;
+  const owner = { currentLinkedState: initial };
+  let settle!: (value: Answer) => void;
   /** @purity non-pure */
-  const answer = new Promise<Answer | null>((resolve) => {
-    let ended = false;
-    let retried = false;
-    let pending: Promise<void> | null = null;
-    /** @purity non-pure */
-    const finish = (value: Answer | null) => {
-      if (ended) return;
-      ended = true;
-      clearTimeout(timer);
-      channel.onmessage = null;
-      channel.onmessageerror = null;
-      channel.close();
-      resolve(value);
-    };
-    const timer = setTimeout(() => finish(null), timeout);
-    stop = () => finish(null);
-    /** @purity non-pure */
-    const take = (value: Answer | null) => {
-      if (ended) return;
-      if (performance.now() >= until) return finish(null);
-      if (value === null) return;
-      acknowledge?.(value);
-      finish(value);
-    };
-    /** @purity non-pure */
-    const check = (data: unknown) => {
-      if (ended) return;
-      if (performance.now() >= until) return finish(null);
-      try {
-        const value = accept(data);
-        if (value instanceof Promise) return value.then(take).catch(stop);
-        take(value);
-      } catch {
-        stop();
-      }
-    };
-    /** @purity non-pure */
-    channel.onmessage = (event: MessageEvent<unknown>) => {
-      pending = pending ? pending.then(() => check(event.data)) : (check(event.data) ?? null);
-    };
-    if (!acknowledge) return;
-    /** @purity non-pure */
-    channel.onmessageerror = () => {
-      if (ended || retried) return;
-      if (performance.now() >= until) return finish(null);
-      retried = true;
-      try {
-        channel.postMessage("fileOnly");
-      } catch {
-        finish(null);
-      }
-    };
-    try {
-      channel.postMessage("ready");
-    } catch {
-      finish(null);
-    }
+  const answer = new Promise<Answer>((resolve) => { settle = resolve; });
+  /** @purity non-pure */
+  const events = new EventDispatcher<string, Input>(turn, (event, input) =>
+    runLinkedTransition(table, owner, event, (guard) => isGuardTrue(guard, input), (action) => runAction(action, input)));
+  /** @purity non-pure */
+  const post = turn.entry((event: string, input: Input | null = null) => {
+    if (performance.now() >= deadlineMs) events.post("handoverTimerElapsed");
+    else events.post(event, input);
   });
-  return { answer, stop };
+  const timer = new EventTimer(turn, () => post("handoverTimerElapsed"));
+  turn.run(() => timer.start(timeoutMs));
+
+  /** @purity non-pure */
+  const sendMessage = (message: unknown, hasHandles = false): boolean => {
+    try {
+      channel.postMessage(message);
+      return true;
+    } catch (error) {
+      console.error(`Linked ${sendFailure}`, errorNameForLog(error));
+      post(hasHandles ? "handlesRefused" : "channelFailed");
+      return false;
+    }
+  };
+
+  /** @purity non-pure */
+  const finish = (value: Answer) => {
+    timer.stop();
+    channel.onmessage = null;
+    channel.onmessageerror = null;
+    channel.close();
+    settle(value);
+  };
+  return { answer, post, sendMessage, finish };
 }
 
 /**
@@ -110,13 +77,13 @@ function exchange<Answer>(
  */
 export default class TabHandover {
   declare _original: string | null;
+  declare _turn: EventTurn;
+  _lastTabNumber = 0;
 
-  /**
-   * Spec: INV-149.
-   * @purity non-pure
-   */
-  constructor(original: string | null) {
+  /** Spec: INV-149, 11-u, 11-v. @purity non-pure */
+  constructor(original: string | null, turn = new EventTurn()) {
     this._original = original;
+    this._turn = turn;
   }
 
   /**
@@ -134,6 +101,7 @@ export default class TabHandover {
    */
   openLinkedTab() {
     if (!this._original) return null;
+    const tabNumber = ++this._lastTabNumber;
     let channel: BroadcastChannel | null = null;
     try {
       const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -141,10 +109,11 @@ export default class TabHandover {
       const address = new URL(this._original);
       address.hash = name;
       channel = new BroadcastChannel(name);
-      if (window.open(address.href, "_blank")) return this._sendOnce(channel);
+      if (window.open(address.href, "_blank")) return this._sendOnce(channel, tabNumber);
       channel.close();
       return null;
-    } catch {
+    } catch (error) {
+      console.error(`Linked tab ${tabNumber} opening failed`, errorNameForLog(error));
       channel?.close();
       return null;
     }
@@ -155,73 +124,47 @@ export default class TabHandover {
    * Why: A browser may reject the handles at the send or at the receiving end, so the channel stays alive until the acknowledgement.
    * @purity non-pure
    */
-  _sendOnce(channel: BroadcastChannel) {
+  _sendOnce(channel: BroadcastChannel, tabNumber: number) {
     type PendingDelivery = { delivery: Delivery; isCurrent: (() => boolean) | null };
-    let stage: "waiting" | "ready" | "sent" | "plain" = "waiting";
-    let plain: Pick<Delivery, "file" | "names"> | null = null;
-    let canRetry: (() => boolean) | null = null;
-    let finished = false;
-    let submit!: (pending: PendingDelivery | null) => void;
+    let pending: PendingDelivery | null = null;
+    const { answer: delivered, post, sendMessage, finish } = exchange<boolean, PendingDelivery>(
+      this._turn, channel, linkedDeliveryStateMachine, "waitingForReceiver", `channel send for tab ${tabNumber} failed`,
+      (_guard, input) => (input ?? pending)?.isCurrent?.() !== false,
+      /** @purity non-pure */
+      (action, input): void => {
+        switch (action) {
+          case "keepDelivery": pending = input; return;
+          case "sendWithHandles": sendMessage(pending!.delivery, true); return;
+          case "sendFileOnly": {
+            const { file, names } = pending!.delivery;
+            sendMessage({ file, names });
+            return;
+          }
+          case "sendCanceled": sendMessage("cancelled"); return;
+          case "finishDelivered":
+          case "finishUndelivered":
+            pending = null;
+            finish(action === "finishDelivered");
+            return;
+          default: throw new Error("Unknown linked delivery action");
+        }
+      },
+    );
     /** @purity non-pure */
-    const prepared = new Promise<PendingDelivery | null>((resolve) => { submit = resolve; });
-    /** Spec: INV-149. @purity non-pure */
-    const post = (pending: PendingDelivery | null) => {
-      if (finished) return;
-      try {
-        if (!pending || pending.isCurrent?.() === false) {
-          channel.postMessage("cancelled");
-          stop();
-          return;
-        }
-        const { delivery, isCurrent } = pending;
-        canRetry = isCurrent;
-        const { file, names } = delivery;
-        plain = { file, names };
-        stage = "sent";
-        try {
-          channel.postMessage(delivery);
-        } catch {
-          stage = "plain";
-          channel.postMessage(plain);
-        }
-      } catch {
-        stop();
-      }
+    channel.onmessage = ({ data }: MessageEvent<unknown>) => {
+      if (data === "ready") post("receiverReadied");
+      if (data === "fileOnly") post("fileOnlyRequested");
+      if (data === "received") post("receiptConfirmed");
     };
-    /** @purity non-pure */
-    const accept = (message: unknown): boolean | null => {
-      if (message === "ready" && stage === "waiting") {
-        stage = "ready";
-        void prepared.then(post);
-        return null;
-      }
-      if (message === "fileOnly" && stage === "sent") {
-        if (canRetry?.() === false) {
-          post(null);
-          return null;
-        }
-        stage = "plain";
-        channel.postMessage(plain);
-        return null;
-      }
-      const sent = stage === "sent" || stage === "plain";
-      return message === "received" && sent ? true : null;
-    };
-    const { answer, stop } = exchange(channel, accept);
-    /** @purity non-pure */
-    const delivered = answer.then((value) => {
-      finished = true;
-      plain = null;
-      return value === true;
-    });
     return {
+      delivered,
       /** Spec: INV-149. @purity non-pure */
       handOver: (folder: FileSystemDirectoryHandle, names: string[], { file, handle }: LinkedFile, isCurrent: (() => boolean) | null = null) => {
         const delivery = { file, names: [...names.slice(0, -1), file.name], folder, handle };
-        submit({ delivery, isCurrent });
+        post("deliveryRequested", { delivery, isCurrent });
         return delivered;
       },
-      cancel: () => submit(null),
+      cancel: () => post("openingCanceled"),
     };
   }
 
@@ -243,21 +186,8 @@ export default class TabHandover {
     waiting.textContent = CONFIG.messages.linkedDocuments.opening;
     toasts?.appendChild(waiting);
     try {
-      /** @purity non-pure */
-      const accept = async (message: unknown): Promise<Received | "cancelled" | null> => {
-        if (message === "cancelled") return message;
-        const received = deliveryOf(message);
-        if (!received?.place) return received;
-        const place = await folders.readablePlace(received.place);
-        return place === "inconsistent" ? null : { file: received.file, place };
-      };
-      /** @purity non-pure */
-      const acknowledge = (received: Received | "cancelled") => {
-        if (received !== "cancelled") channel.postMessage("received");
-      };
-      const { answer } = exchange(channel, accept, acknowledge);
-      const received = await answer;
-      if (!received || received === "cancelled") {
+      const received = await this._receiveOnce(channel, folders);
+      if (!received) {
         if (canClose()) window.close();
         return;
       }
@@ -265,5 +195,63 @@ export default class TabHandover {
     } finally {
       waiting.remove();
     }
+  }
+
+  /** Spec: 11-v. @purity non-pure */
+  _receiveOnce(channel: BroadcastChannel, folders: FolderAccess): Promise<Received | null> {
+    type Message = Received | "cancelled";
+    type Input = Message | "inconsistent";
+    const held: Message[] = [];
+    let candidate: Received | null = null;
+
+    /** @purity pure */
+    const isGuardTrue = (guard: string, input: Input | null) => {
+      if (!input || typeof input === "string") return false;
+      const hasPlace = input.place !== null;
+      return guard === "hasPlace" || guard === "isPlaceUsable" ? hasPlace : !hasPlace;
+    };
+
+    const { answer, post, sendMessage, finish } = exchange<Received | null, Input>(
+      this._turn, channel, linkedReceiptStateMachine, "waitingForDelivery", "receipt send failed", isGuardTrue,
+      /** @purity non-pure */
+      (action, input): void => {
+        switch (action) {
+          case "checkPlace": {
+            const { file, place } = input as Received;
+            folders.readUsablePlace(place!).then((checked) =>
+              post("placeChecked", checked === "inconsistent" ? checked : { file, place: checked }),
+            ).catch(/** @purity non-pure */ (error) => {
+              console.error("Linked receipt check failed", errorNameForLog(error));
+              post("channelFailed");
+            });
+            return;
+          }
+          case "holdMessage":
+            if (input && input !== "inconsistent") held.push(input);
+            return;
+          case "takeHeldMessage":
+            if (held.length) take(held.shift()!);
+            return;
+          case "requestFileOnly": sendMessage("fileOnly"); return;
+          case "forgetPlace": candidate = { file: (input as Received).file, place: null }; return;
+          case "confirmReceipt":
+            candidate ??= input as Received;
+            if (sendMessage("received")) post("receiptSent");
+            return;
+          case "finishReceived":
+          case "finishUnreceived":
+            held.length = 0;
+            finish(action === "finishReceived" ? candidate : null);
+            candidate = null;
+            return;
+          default: throw new Error("Unknown linked receipt action");
+        }
+      },
+    );
+    const take = (message: Message | null): void => post(message === "cancelled" ? "openingCanceled" : "deliveryArrived", message);
+    channel.onmessage = ({ data }: MessageEvent<unknown>) => take(data === "cancelled" ? data : deliveryOf(data));
+    channel.onmessageerror = () => post("messageUnreadable");
+    sendMessage("ready");
+    return answer;
   }
 }

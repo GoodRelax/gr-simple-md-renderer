@@ -97,6 +97,12 @@ export default class EditMarkdownBody {
     return this._unfinished?.change.model === this._body.getModel() ? (this._unfinished?.before ?? null) : this._body.getModel();
   }
 
+  /** Spec: 11-c, INV-47, INV-144. @purity semi-pure-mutable */
+  blockChangeOf(model: MarkdownBlockModel, place: number | InsertPlace, raw: string): BlockChange {
+    if (typeof place !== "number") return this._insertChange(model, raw, place);
+    return model.replaceBlock(place, raw, this._body.lexBlocks, CONFIG.edit.diffMaxCells);
+  }
+
   /** @purity semi-pure-mutable */
   _insertChange(model: MarkdownBlockModel, raw: string, at: InsertPlace): BlockInsertChange {
     const maxCells = CONFIG.edit.diffMaxCells;
@@ -129,29 +135,24 @@ export default class EditMarkdownBody {
 
   /**
    * Spec: 11-c, INV-47.
-   * Summary: The method shall make the model that commitBlock() with the same arguments takes, and change nothing yet.
    * Why: The caller closes its editor only when the text can go into the document.
    * @purity non-pure
    */
-  prepareBlock(blockId: number, newRaw: string, remember = true): MarkdownBlockModel | null {
+  prepareBlock(blockId: number, newRaw: string): MarkdownBlockModel | null {
     const model = this._body.getModel();
     if (!model || model.findIndexById(blockId) < 0) return model;
-    if (remember) markCommitStart();
-    const change = model.replaceBlock(blockId, newRaw, this._body.lexBlocks, CONFIG.edit.diffMaxCells);
-    if (remember) this._prepared = { place: `block ${blockId}`, raw: newRaw, model, change };
+    markCommitStart();
+    const change = this.blockChangeOf(model, blockId, newRaw);
+    this._prepared = { place: `block ${blockId}`, raw: newRaw, model, change };
     return change.model;
   }
 
-  /**
-   * Spec: 11-c, INV-47.
-   * Summary: The method shall make the model that insertBlock() with the same text and place takes, and change nothing yet.
-   * @purity non-pure
-   */
-  prepareInsert(raw: string, at: InsertPlace, remember = true): MarkdownBlockModel | null {
+  /** Spec: 11-c, INV-47. @purity non-pure */
+  prepareInsert(raw: string, at: InsertPlace): MarkdownBlockModel | null {
     const model = this._body.getModel();
     if (!model) return null;
     const change = this._insertChange(model, raw, at);
-    if (remember) this._prepared = { place: placeOfInsert(at), raw, model, change };
+    this._prepared = { place: placeOfInsert(at), raw, model, change };
     return change.model;
   }
 
@@ -206,7 +207,7 @@ export default class EditMarkdownBody {
     const prepared = this._takePrepared(`block ${blockId}`, newRaw, model);
     if (!prepared) markCommitStart();
     const scroll = anchor !== undefined ? anchor : this._place.captureElementAnchor(this.markdownRenderer.getBlockElement(blockId));
-    const change = prepared ?? model.replaceBlock(blockId, newRaw, this._body.lexBlocks, CONFIG.edit.diffMaxCells);
+    const change = prepared ?? this.blockChangeOf(model, blockId, newRaw);
     if (!change.isChanged) {
       clearCommitMark();
       return Promise.resolve();

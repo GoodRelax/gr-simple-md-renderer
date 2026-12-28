@@ -4,6 +4,11 @@
 import { attemptEach } from "../attemptEach.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import { measureCommit } from "../commitMeasure.ts";
+import { documentDrawingStateMachine } from "../documentDrawingTransitions.ts";
+import type { DocumentDrawingState } from "../documentDrawingTransitions.ts";
+import type { Transition } from "../stateTable.ts";
+import EventDispatcher from "./EventDispatcher.ts";
+import EventTurn from "./EventTurn.ts";
 import { isSameDocument } from "./MarkdownBlockModel.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type ChangeTheme from "./ChangeTheme.ts";
@@ -31,6 +36,13 @@ type DrawingPorts = {
 /** Summary: The type shall hold the parts of the drawing side that a drawing uses. */
 type DrawingParts = { theme: ChangeTheme; body: MarkdownBody; queue: RenderQueue; place: KeepReadingPlace; diagrams: DrawDiagrams; sending: AskToSendDiagrams };
 
+type DrawingTrigger = keyof typeof documentDrawingStateMachine;
+type DrawingEvents = {
+  turn: EventTurn;
+  events: EventDispatcher<DrawingTrigger, DrawnBlock[]>;
+  pagingBlockIds: Set<number> | null;
+};
+
 /**
  * Spec: 5.14.3, 5.14.4, INV-47, INV-121.
  * Summary: The class shall draw the Markdown document of now on screen, the whole or only the blocks that changed, one drawing after the other.
@@ -52,10 +64,10 @@ export default class RenderDocument {
   declare _sending: AskToSendDiagrams;
   declare _listener: DrawingListener | null;
   declare _renderedModel: MarkdownBlockModel | null;
-  declare _renderedGeneration: { value: number; blocksDrawnForPaging: { generation: number; blocks: DrawnBlock[] } | null };
+  declare _renderedGeneration: number | null;
   declare _heldBlockId: number | null;
-  declare _isFullRedrawDue: boolean;
-  declare _hasFullRenderFailed: boolean;
+  declare _currentDocumentDrawingState: DocumentDrawingState;
+  declare _drawing: DrawingEvents;
   declare _isFromElsewhere: boolean;
 
   /** @purity non-pure */
@@ -75,12 +87,13 @@ export default class RenderDocument {
     this._sending = parts.sending;
     this._listener = null;
     this._renderedModel = null;
-    this._renderedGeneration = { value: -1, blocksDrawnForPaging: null };
+    this._renderedGeneration = null;
     this._heldBlockId = null; // Summary: The field shall hold the block with an open editor, whose wrapper is kept (Q-d1), or null.
-    // Spec: INV-121 (1).
-    // Summary: The field shall be true from a partial render that failed until the next render that does not, which draws every block again.
-    this._isFullRedrawDue = false;
-    this._hasFullRenderFailed = false; // Summary: The field shall be true from a full render whose blocks could not be drawn until one whose blocks could, so that the next change draws the whole document.
+    this._currentDocumentDrawingState = "nothingShown";
+    const turn = new EventTurn();
+    /** @purity non-pure */
+    const events = new EventDispatcher<DrawingTrigger, DrawnBlock[]>(turn, (event, blocks) => this._step(event, blocks ?? []));
+    this._drawing = { turn, events, pagingBlockIds: null };
     this._isFromElsewhere = false; // Summary: The field shall be true from the opening of another document until its full render (INV-120 (2)).
   }
 
@@ -93,6 +106,11 @@ export default class RenderDocument {
    */
   getRenderedModel(): MarkdownBlockModel | null {
     return this._renderedModel;
+  }
+
+  /** Spec: 11-y. @purity semi-pure-mutable */
+  isCurrentDocumentShown(): boolean {
+    return this._currentDocumentDrawingState !== "nothingShown" && this._renderedGeneration === this._body.getGeneration();
   }
 
   /**
@@ -163,16 +181,19 @@ export default class RenderDocument {
     const before = this._renderedModel;
     const target = this._body.getModel();
     const generation = this._body.getGeneration();
-    if (!target || target === before) return true;
-    const canDraw = before !== null && generation === this._renderedGeneration.value && !this._hasFullRenderFailed;
-    if (!canDraw) return false;
-
-    const oldBlocks = this.markdownRenderer.keepShownBlocks();
-    const replaced = this._drawPartialBlocks(before, target, oldBlocks);
-    const waiting = this._renderedGeneration.blocksDrawnForPaging;
-    const blocks = waiting?.generation === generation ? [...waiting.blocks, ...replaced] : replaced;
-    this._renderedGeneration.blocksDrawnForPaging = { generation, blocks };
-    return true;
+    const canDraw = this.isCurrentDocumentShown() && this._currentDocumentDrawingState !== "fullDrawFailed";
+    if (!canDraw || !before) return false;
+    if (!target) return false;
+    if (target === before && this._currentDocumentDrawingState !== "redrawDue") return true;
+    try {
+      const drawn = this._drawPartialBlocks(before, target, this.markdownRenderer.keepShownBlocks(), true);
+      if (!this._postDrawing(generation, "pagingBlocksDrawn", drawn)) return false;
+      this._renderedModel = target;
+      return true;
+    } catch (error) {
+      this._postDrawing(generation, "pagingDrawFailed");
+      throw error;
+    }
   }
 
   /**
@@ -229,7 +250,8 @@ export default class RenderDocument {
    */
   forgetRendered() {
     this._renderedModel = null;
-    this._renderedGeneration.blocksDrawnForPaging = null;
+    this._renderedGeneration = null;
+    this._postDrawing(this._body.getGeneration(), "documentLeft");
     this.sourceFileRenderer.stopColoring?.();
   }
 
@@ -250,7 +272,7 @@ export default class RenderDocument {
    * @purity non-pure
    */
   noticeRedraw() {
-    if (this._renderedGeneration.value !== this._body.getGeneration()) return;
+    if (!this.isCurrentDocumentShown()) return;
     if (!this._renderedModel || this._renderedModel !== this._body.getModel()) return;
     this.logBesideDrawing(attemptEach([() => this._listener?.onMarkdownDrawn?.()]));
   }
@@ -267,6 +289,51 @@ export default class RenderDocument {
 
   // Section: non-pure: internals
 
+  /** Spec: 11-y. @purity non-pure */
+  _postDrawing(generation: number, event: DrawingTrigger, blocks: DrawnBlock[] = []): boolean {
+    if (generation !== this._body.getGeneration()) return false;
+    const { turn, events } = this._drawing;
+    turn.run(() => events.post(event, blocks));
+    return true;
+  }
+
+  /** Spec: 11-y. @purity non-pure */
+  _step(event: DrawingTrigger, blocks: DrawnBlock[]) {
+    const state = this._currentDocumentDrawingState;
+    const next = documentDrawingStateMachine[event][state] as Transition | null;
+    if (!next) {
+      if (event === "pagingBlocksDrawn" || event === "pagingDrawFailed") console.error(`Unexpected drawing event ${event} in ${state}`);
+      return;
+    }
+    this._currentDocumentDrawingState = next.to as DocumentDrawingState;
+    for (const action of next.actions) this._runDrawingAction(action, blocks);
+  }
+
+  /** Spec: 11-y, INV-23. @purity non-pure */
+  _runDrawingAction(action: string, blocks: DrawnBlock[]) {
+    const drawing = this._drawing;
+    if (action === "tellDrawFailed") {
+      this._listener?.onDrawFailed();
+      return;
+    }
+    if (action === "keepPagingBlocks" || action === "addPagingBlocks") {
+      // Why: A library can replace a wrapper before the queued change takes its diagrams.
+      if (action === "keepPagingBlocks") drawing.pagingBlockIds = new Set();
+      for (const block of blocks) {
+        const id = this.markdownRenderer.findBlockIdAt(block);
+        if (id !== null) drawing.pagingBlockIds?.add(id);
+      }
+      return;
+    }
+    const ids = drawing.pagingBlockIds;
+    drawing.pagingBlockIds = null;
+    if (action !== "takePagingBlocks") return;
+    for (const id of ids ?? []) {
+      const block = this.markdownRenderer.getBlockElement(id);
+      if (block) blocks.push(block);
+    }
+  }
+
   /**
    * Spec: INV-121.
    * Summary: The method shall do a full render, do it once more when its blocks could not be drawn, and tell the listener when that fails too.
@@ -278,15 +345,14 @@ export default class RenderDocument {
     try {
       await this._renderFull(generation, onShown);
     } catch (error) {
-      if (generation === this._body.getGeneration() && this._renderedModel === this._body.getModel()) throw error;
+      if (this._renderedGeneration === generation) throw error;
       console.error(`Drawing the document of render generation ${generation} failed:`, errorNameForLog(error));
-      if (generation !== this._body.getGeneration()) return;
-      this._hasFullRenderFailed = true;
+      if (!this._postDrawing(generation, "documentDrawFailed")) return;
       try {
         await this._renderFull(generation, onShown);
       } catch (again) {
         console.error(`Drawing the document of render generation ${generation} again failed:`, errorNameForLog(again));
-        if (this._hasFullRenderFailed && generation === this._body.getGeneration()) this._listener?.onDrawFailed();
+        if (this._renderedGeneration !== generation) this._postDrawing(generation, "documentRedrawFailed");
       }
     }
   }
@@ -332,14 +398,13 @@ export default class RenderDocument {
     };
     try {
       this.markdownRenderer.renderBlocks(model, isSame);
+      if (!this._postDrawing(generation, "documentDrawn")) return;
       this._isFromElsewhere = false;
       this._renderedModel = model;
-      this._renderedGeneration.value = generation;
-      this._renderedGeneration.blocksDrawnForPaging = null;
-      onShown?.();
+      this._renderedGeneration = generation;
+      this.logBesideDrawing(attemptEach([() => onShown?.()]));
+      if (!isCurrent()) return;
       this._sending.noteShown(generation);
-      this._isFullRedrawDue = false;
-      this._hasFullRenderFailed = false;
       hold = this.scrollManager.holdPlace(kept);
       const beforeDiagrams = await this._diagrams.requestMissingLibraries("full");
       if (!isCurrent()) return;
@@ -349,7 +414,13 @@ export default class RenderDocument {
       const afterDiagrams = await this._diagrams.requestMissingLibraries("full");
       if (!isCurrent()) return;
       if (afterDiagrams) hold.follow();
-      await this._sending.takePlantUmlStep(this.state.currentThemeState, "consent");
+      // Spec: INV-02, INV-23, 11-y.
+      const paging = this._drawing.pagingBlockIds;
+      // Why: A failed paging draw can restore earlier paging blocks after their IDs were dropped.
+      const roots = paging
+        ? this.markdownRenderer.keepShownBlocks().filter((block) => !paging.has(this.markdownRenderer.findBlockIdAt(block) as number))
+        : this._renderedModel === model ? undefined : [];
+      await this._sending.takePlantUmlStep(this.state.currentThemeState, "consent", roots);
       if (!isCurrent()) return;
       await this.view.waitForStable();
       if (!isCurrent()) return;
@@ -373,15 +444,15 @@ export default class RenderDocument {
    * @purity non-pure
    */
   async _renderChange(generation: number, force: boolean, blockId: number | null): Promise<void> {
-    if (this._hasFullRenderFailed) return this._renderDocument(generation);
+    if (generation !== this._body.getGeneration()) return;
+    if (this._currentDocumentDrawingState === "fullDrawFailed") return this._renderDocument(generation);
     const oldBlocks = this.markdownRenderer.keepShownBlocks();
     try {
       await this._renderPartial(generation, force);
     } catch (error) {
       const id = blockId ?? 0;
       console.error(`Drawing a change of render generation ${generation} at block ${id} failed:`, errorNameForLog(error));
-      if (generation !== this._body.getGeneration()) return;
-      this._isFullRedrawDue = true;
+      if (!this._postDrawing(generation, "changeDrawFailed")) return;
       const scrollTop = this.scrollManager.readScrollTop();
       const hasAnchor = this._place.waitForSecondTry();
       try {
@@ -389,7 +460,7 @@ export default class RenderDocument {
         if (!hasAnchor && generation === this._body.getGeneration()) this.scrollManager.restore(scrollTop);
       } catch (again) {
         console.error(`Drawing every block of render generation ${generation} again failed:`, errorNameForLog(again));
-        if (generation === this._body.getGeneration()) this._listener?.onDrawFailed();
+        this._postDrawing(generation, "changeRedrawFailed");
       }
     } finally {
       this._place.endRendering();
@@ -408,18 +479,20 @@ export default class RenderDocument {
     const target = this._body.getModel();
     const before = this._renderedModel;
     if (!target || !before) return;
-    const waiting = this._renderedGeneration.blocksDrawnForPaging;
-    const drawnForPaging = waiting?.generation === generation ? waiting.blocks : null;
-    const needsBlockDraw = target !== before || force || this._isFullRedrawDue;
-    if (!drawnForPaging && !needsBlockDraw) return;
+    const needsBlockDraw = target !== before || force || this._currentDocumentDrawingState === "redrawDue";
+    if (!needsBlockDraw && this._currentDocumentDrawingState !== "shownWithPagingBlocks") return;
 
-    this._renderedGeneration.blocksDrawnForPaging = null;
+    const drawnForPaging: DrawnBlock[] = [];
+    if (!this._postDrawing(generation, "changeDrawStarted", drawnForPaging)) return;
     this._place.beginRendering();
     const changed = needsBlockDraw ? this._drawPartialBlocks(before, target, oldBlocks) : [];
-    const replaced = drawnForPaging
+    if (!this._postDrawing(generation, "changedBlocksDrawn")) return;
+    this._renderedModel = target;
+    const replaced = drawnForPaging.length
       ? this.markdownRenderer.stillShown([...new Set([...drawnForPaging, ...changed])])
       : changed;
     const redrawn = await this._diagrams.requestMissingLibraries("partial");
+    if (generation !== this._body.getGeneration()) return;
     // Why: Nothing above the anchor block moved when it is the only block that changed and the number of blocks is the same: its top is where it was, so the correction can wait for the one after DOM stability (a correction here forces a layout of the whole preview). A caret line (INV-84) moves inside the block, so it is corrected now.
     const line = this._place.isCaretLineHeld();
     if (line || !this._place.isOnlyAnchorBlockReplaced(before, target, replaced)) this._place.restoreRenderingAnchor(generation, this._renderedModel);
@@ -428,32 +501,35 @@ export default class RenderDocument {
     if (shown.length > 0) {
       const theme = this.state.currentThemeState;
       await this.mermaidRenderer.render(theme, shown, [], () => this._place.restoreRenderingAnchor(generation, this._renderedModel));
+      if (generation !== this._body.getGeneration()) return;
       await this._diagrams.requestMissingLibraries("partial");
+      if (generation !== this._body.getGeneration()) return;
       await this._sending.takePlantUmlStep(theme, "placeholder", shown);
     }
     await this.view.waitForStable();
     this._place.restoreRenderingAnchor(generation, this._renderedModel);
-    this._isFullRedrawDue = false;
   }
 
   /**
-   * Spec: INV-47, INV-144.
-   * Summary: The method shall replace the preview blocks and record the model they display.
+   * Spec: INV-47, INV-144, 11-y.
    * @purity non-pure
    */
-  _drawPartialBlocks(before: MarkdownBlockModel, target: MarkdownBlockModel, oldBlocks: DrawnBlock[] | null): DrawnBlock[] {
-    let replaced: DrawnBlock[];
+  _drawPartialBlocks(before: MarkdownBlockModel, target: MarkdownBlockModel, oldBlocks: DrawnBlock[] | null, isForPaging = false): DrawnBlock[] {
+    let drawn: DrawnBlock[];
     try {
-      replaced = this._isFullRedrawDue
-        ? this.markdownRenderer.redrawBlocks(target, this._heldBlockId)
-        : this.markdownRenderer.replaceBlocks(before, target, this._heldBlockId);
+      if (this._currentDocumentDrawingState === "redrawDue") {
+        drawn = this.markdownRenderer.redrawBlocks(target, this._heldBlockId);
+      } else if (isForPaging) {
+        drawn = this.markdownRenderer.replaceBlocks(before, target, this._heldBlockId, false, true);
+      } else {
+        drawn = this.markdownRenderer.replaceBlocks(before, target, this._heldBlockId);
+      }
     } catch (error) {
       // Why: The old blocks are taken away before the new ones are in place, so without this the view would have holes or be empty.
       if (oldBlocks) this.markdownRenderer.putBackBlocks(oldBlocks);
       throw error;
     }
     measureCommit();
-    this._renderedModel = target;
-    return replaced;
+    return drawn;
   }
 }

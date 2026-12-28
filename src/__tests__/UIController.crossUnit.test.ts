@@ -663,7 +663,7 @@ describe("AT-UI-116 / 117 quick presses while the render before an opening block
     await drawFirst();
     tap(app.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement);
     const editor = app.blockEditor();
-    expect(app.ui.blockEdit.takeOneKey()).toBe(true);
+    expect(app.ui.blockEdit.takeOneKey()).toBe(false);
     expect(keydown(editor, "c").defaultPrevented).toBe(false);
     await drawnAll();
     expect(app.blockEditor()).toBe(editor);

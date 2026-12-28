@@ -38,7 +38,7 @@ const bytesOf = (data: Uint8Array | string | null) => [...(data as Uint8Array)];
 let access: FakeFileAccess;
 let dialog: Mocked<Pick<CodeFileDialog, "askOpen" | "askSaveEncoding" | "askSaveUtf8">>;
 let host: Record<
-  "toast" | "offerDownload" | "codeFileSaved" | "codeLanguageChanged" | "codeEditModeChanged" | "showCodeText" | "codeTextChanged" | "codeTextSettled",
+  "toast" | "offerDownload" | "codeFileSaved" | "codeLanguageChanged" | "codeEditModeChanged" | "showCodeText" | "codeTextChanged" | "codeTextSettled" | "codeLayoutChanged",
   Mock
 > & { turn: EventTurn; openFind: Mock<() => void>; confirmOverwrite: Mock<() => Promise<boolean>>; confirmLossyWrite: Mock<() => boolean>; reopenAsMarkdown: Mock<(file: File, fileHandle: FileSystemFileHandle) => Promise<void>> };
 let oneSave: RunOneSave;
@@ -58,6 +58,7 @@ beforeEach(() => {
     codeFileSaved: vi.fn(),
     codeLanguageChanged: vi.fn(),
     codeTextChanged: vi.fn(),
+    codeLayoutChanged: vi.fn(),
     reopenAsMarkdown: vi.fn(async () => {}),
   } as unknown as typeof host;
   codeEdit = codeInTurn(createCodeEdit(access, dialog as unknown as CodeFileDialog, host, oneSave), turn);
@@ -889,6 +890,28 @@ describe("The parts of the code document: edit mode (INV-85, INV-88) and the JSO
     leaveCode(codeEdit);
     preview?.remove();
     preview = null as unknown as HTMLDivElement;
+  });
+
+  it("AT-NF6-07 (INV-148) should deliver a layout change without settling the text or spending the notice on a failure", async () => {
+    withEditor();
+    await open(utf8("true\n".repeat(12000)), { name: "data.json" });
+    vi.useFakeTimers();
+    try {
+      codeEdit.switchCodeEditMode.toggleEdit();
+      vi.runAllTimers();
+      host.codeTextSettled.mockClear();
+      host.toast.mockClear();
+      codeEdit.tellColoringDisabled.tellReason("failed");
+      expect(host.toast).not.toHaveBeenCalled();
+      window.dispatchEvent(new Event("resize"));
+      vi.runAllTimers();
+      expect(host.codeLayoutChanged.mock.calls).toEqual([[]]);
+      expect(host.codeTextSettled).not.toHaveBeenCalled();
+      codeEdit.tellColoringDisabled.tellReason("longLine");
+      expect(host.toast).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each(["data.json", "data.jsonc"])("AT-JWC-41 should keep the large-file warning alone for %s within the JSON limit", async (name) => {

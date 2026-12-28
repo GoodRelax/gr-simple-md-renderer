@@ -38,6 +38,7 @@ function setup() {
   document.body.append(els.column);
   memento = new ScrollMemento(preview);
   index = new DocumentIndex(els as unknown as ConstructorParameters<typeof DocumentIndex>[0], memento, { emptyText: EMPTY }, () => codeViewOf(preview).readCodeLineElements());
+  index.setAvailable(true);
 }
 
 function render(body: string) {
@@ -169,13 +170,14 @@ describe("DocumentIndex (INV-77)", () => {
 
     // Why: A commit replaces the block of "C" by "C2" and adds a new block after "D".
     const blocks = [...preview.children];
-    const entriesOf = vi.spyOn(index, "_headingEntriesOf");
+    const makeElement = vi.spyOn(document, "createElement");
+    const madeEntries = () => makeElement.mock.calls.filter(([name]) => name === "button");
     blocks[2].replaceWith(blockWith(2, "C2"));
     preview.append(blockWith(3, "E"));
     blocks[0].before(blockWith(1, "Top"));
     await frame();
     expect(texts()).toEqual(["Top", "A", "B", "C2", "D", "E"]);
-    expect(entriesOf).toHaveBeenCalledTimes(3); // Why: Reading every block again would cost time that grows with the document.
+    expect(madeEntries()).toHaveLength(3); // Why: Making the entries of every block again would cost time that grows with the document.
     const after = entries();
     expect(after[1]).toBe(before[0]);
     expect(after[2]).toBe(before[1]);
@@ -189,10 +191,11 @@ describe("DocumentIndex (INV-77)", () => {
     expect(els.panel.scrollTop).toBe(5);
 
     index.hide();
-    entriesOf.mockClear();
+    makeElement.mockClear();
     render("# Other\n");
     await frame();
-    expect(entriesOf).not.toHaveBeenCalled();
+    expect(madeEntries()).toEqual([]);
+    makeElement.mockRestore();
   });
 
   it.each([0, 25.5])("AT-IDX-15 (INV-77 (2)) should keep a visible entry through insertion and removal with %d px of browser anchoring", async (anchored) => {
@@ -315,6 +318,7 @@ describe("DocumentIndex code outline (INV-91)", () => {
 
   it("AT-IDX-11 should list a code outline as h1 / h2 entries, show the code empty text for none and the headings again for null", () => {
     index = new DocumentIndex(els as unknown as ConstructorParameters<typeof DocumentIndex>[0], memento, { emptyText: EMPTY, emptyCodeText: CONFIG.messages.index.emptyCode }, () => []);
+    index.setAvailable(true);
     const outline = { entries: vi.fn(() => OUTLINE), place: () => null };
     index.setCodeOutline(outline);
     index.show();
@@ -329,6 +333,21 @@ describe("DocumentIndex code outline (INV-91)", () => {
     render("# Head\n");
     index.setCodeOutline(null);
     expect(texts()).toEqual(["Head"]);
+  });
+
+  it("AT-IDX-17 (INV-77, INV-91) should release the cached code text and buttons on a switch to Markdown", () => {
+    const source = "class A:\n    pass\n";
+    index.setCodeOutline({ entries: () => OUTLINE, place: () => null, sourceText: () => source });
+    index.show();
+    expect(index._paging.headings._codeText).toBe(source);
+    expect(index._codeButtons).toHaveLength(OUTLINE.length);
+
+    render("# Head\n");
+    index.setCodeOutline(null);
+
+    expect(texts()).toEqual(["Head"]);
+    expect(index._paging.headings._codeText).toBeNull();
+    expect(index._codeButtons).toEqual([]);
   });
 
   it("AT-IDX-12 should build a shown code list again on refresh (and only then), not on the preview's changes", async () => {

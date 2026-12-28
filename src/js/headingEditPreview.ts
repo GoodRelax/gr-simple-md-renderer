@@ -33,7 +33,7 @@ export function withHeadingEditPreview(
     const shown = blockLocator.getBlockElement(block.id);
     const sameSource = old?.raw === block.raw && old.type === block.type && rendered?.links === model.links;
     const html = sameSource && shown ? null : blockLocator.cachedBlockHtml(block, model.links);
-    const canCopy = shown && (html === null || blockLocator.matchesShownHtml(block.id, html));
+    const canCopy = shown && (html === null || blockLocator.isShownHtml(block.id, html));
     const source = canCopy ? headingPreviewContents(preview, shown) : null;
     const copy = source && shown ? shown.cloneNode(false) as HTMLElement : document.createElement("div");
     copy.classList.remove("md-block-editing");

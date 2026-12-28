@@ -3,6 +3,10 @@ import { dropFile, expect, renderMarkdown, settled, test } from "./fixtures.js";
 // Spec: SC-45, INV-124, INV-149, FS-46, PRT-U40, PRT-U41, PRT-U42.
 
 test.skip(({ browserName }) => browserName !== "chromium", "opening linked documents with the folder picker is checked in Chromium");
+test.use({ allowPageProblems: { texts: [
+  /^console\.error: Linked channel send for tab \d+ failed DataCloneError$/,
+  /^console\.error: Linked opening \d+ failed NotAllowedError$/,
+] } });
 
 const PARAGRAPHS = Array.from({ length: 35 }, (_, i) => `Paragraph ${i + 1}`).join("\n\n");
 const SOURCE = [

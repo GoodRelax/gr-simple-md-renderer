@@ -77,6 +77,7 @@ describe("AT-FPL Markdown save notices (INV-147, FS-42)", () => {
     const toasts = document.createElement("div");
     const saving = new DocumentSaving({
       turn: new EventTurn(),
+      saveMarkdownDocument,
       refreshDirtyMark: vi.fn(),
       toast: (message: string) => showToast(message, CONFIG.codeView.toastDurationMs),
     } as unknown as ConstructorParameters<typeof DocumentSaving>[0]);
@@ -115,7 +116,10 @@ describe("AT-FPL Markdown save notices (INV-147, FS-42)", () => {
     const save = async (text: string) => {
       const steps = fakePorts(shown, access.calls, { body: text });
       await saveMarkdownDocument.save("saveAsRequested", steps);
-      return (steps.outcomes.saveFinished.mock.calls[0][0] as SaveResult).fullPathLinks;
+      const notice = (steps.outcomes.saveFinished.mock.calls[0][0] as SaveResult).fullPathLinks;
+      if (!notice) return undefined;
+      saveMarkdownDocument.noteFullPathLinksTold(notice.documentId, notice.count);
+      return { count: notice.count, path: notice.path };
     };
 
     const empty = await save("[relative](img/a.png)");
@@ -160,7 +164,7 @@ describe("AT-FPL Markdown save notices (INV-147, FS-42)", () => {
     expect(written.outcomes.saveFinished).toHaveBeenCalledWith({
       isApplied: true,
       told: savedAs("picked.md"),
-      fullPathLinks: { count: 2, path },
+      fullPathLinks: { documentId: documents.session?.documentId, count: 2, path },
     });
   });
 
@@ -176,7 +180,7 @@ describe("AT-FPL Markdown save notices (INV-147, FS-42)", () => {
     expect(steps.outcomes.saveFinished).toHaveBeenCalledWith({
       isApplied: false,
       told: { event: "downloadStarted", fileName: NAME },
-      fullPathLinks: { count: 2, path },
+      fullPathLinks: { documentId: documents.session?.documentId, count: 2, path },
     });
   });
 
@@ -194,7 +198,8 @@ describe("AT-FPL Markdown save notices (INV-147, FS-42)", () => {
     const notice = result.downloadOffer?.start();
 
     expect(access.downloads).toEqual([{ name: NAME, text: body }]);
-    expect(notice).toEqual({ count: 2, path });
+    expect(notice).toEqual({ documentId: documents.session?.documentId, count: 2, path });
+    saveMarkdownDocument.noteFullPathLinksTold(notice!.documentId, notice!.count);
 
     const written = fakePorts(shown, access.calls, { body });
     await saveMarkdownDocument.save("saveAsRequested", written);
@@ -204,8 +209,10 @@ describe("AT-FPL Markdown save notices (INV-147, FS-42)", () => {
   it("AT-FPL-119 should keep consecutive spaces visible only in the full-path toast", () => {
     const spacedPath = String.raw`C:\my   folder\notes.md`;
     const toasts = document.createElement("div");
+    const { saveMarkdownDocument } = setup();
     const saving = new DocumentSaving({
       turn: new EventTurn(),
+      saveMarkdownDocument,
       refreshDirtyMark: vi.fn(),
       toast: (message: string) => showToast(message, CONFIG.codeView.toastDurationMs),
     } as unknown as ConstructorParameters<typeof DocumentSaving>[0]);
@@ -216,7 +223,7 @@ describe("AT-FPL Markdown save notices (INV-147, FS-42)", () => {
       saving.saveFinished({
         isApplied: true,
         told: { event: "fileWritten", fileName: "picked.md" },
-        fullPathLinks: { count: 1, path: spacedPath },
+        fullPathLinks: { documentId: 1, count: 1, path: spacedPath },
       });
 
       const [saved, example] = toasts.querySelectorAll<HTMLElement>(".toast");

@@ -39,8 +39,8 @@ export interface MarkdownDrawingPort {
   lexInline(src: string, links?: BlockLinks): DocumentToken[];
   lexFull(src: string): DocumentTokens;
   walkTokens(tokens: DocumentToken[], fn: (token: DocumentToken) => void): void;
-  renderBlocks(model: MarkdownBlockModel, keepMediaHeights?: boolean): void;
-  replaceBlocks(renderedModel: MarkdownBlockModel, currentModel: MarkdownBlockModel, keepBlockId?: number | null, carryMediaHeights?: boolean): DrawnBlock[];
+  renderBlocks(model: MarkdownBlockModel, isMediaHeightKept?: boolean): void;
+  replaceBlocks(renderedModel: MarkdownBlockModel, currentModel: MarkdownBlockModel, keepBlockId?: number | null, isMediaHeightKept?: boolean, isForPaging?: boolean): DrawnBlock[];
   redrawBlocks(model: MarkdownBlockModel, keepBlockId?: number | null): DrawnBlock[];
   keepShownBlocks(): DrawnBlock[];
   putBackBlocks(blocks: DrawnBlock[]): void;
@@ -124,7 +124,7 @@ export type PlaceHold = { follow: () => void; stop: () => void };
 /** Summary: ScrollMemento shall implement the port. */
 export interface ScrollPort {
   readScrollTop(): number;
-  restore(pos: number, resetHorizontal?: boolean): void;
+  restore(pos: number, isHorizontalReset?: boolean): void;
   isPulledBackFrom(pos: number): boolean;
   shownTopEdge(): number;
   watchUserMoves(onMoved?: (block: DrawnBlock, blockTop: number) => void, isCurrent?: () => boolean): { place: () => ReadPlace | null; stop: () => void };

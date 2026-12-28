@@ -1,0 +1,153 @@
+// Spec: 11-x, INV-80, INV-128.
+
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it, vi } from "vitest";
+import { readOriginal, stateMachineDiagram } from "../../tools/specTables.mjs";
+import type { StateMachine } from "../../tools/specTables.mjs";
+import DocumentFind from "../js/classes/DocumentFind.ts";
+import EventTurn from "../js/classes/EventTurn.ts";
+import { findReplaceStateMachine } from "../js/findReplaceTransitions.ts";
+import type { FindReplaceInput, FindReplaceState } from "../js/findReplaceTransitions.ts";
+import { tableTransitions } from "./helpers/specDiagram.ts";
+
+type Branch = { guard: string; target: FindReplaceState | "ignore" | "error"; actions: string[] };
+type Crossing = Branch | Branch[];
+const branch = (guard: string, target: Branch["target"], ...actions: string[]): Branch => ({ guard, target, actions });
+const ignore = branch("", "ignore");
+const error = branch("", "error");
+const count = branch("", "idle", "showCount");
+const drop = branch("", "idle", "dropWork");
+const done = branch("", "idle");
+const repeat = [
+  branch("isPlainPress", "awaitingCommit", "takePress", "commitOpenEdits"),
+  branch("isRegexPress", "ignore"),
+];
+const step = [branch("isSearchStale", "idle", "dropWork", "navigateMatches"), branch("isSearchCurrent", "ignore")];
+const plainStep = (state: FindReplaceState) => [
+  branch("isPlainPress", state, "queueStep"),
+  branch("isRegexPress", "ignore"),
+];
+const states: FindReplaceState[] = [
+  "idle", "awaitingCommit", "searching", "computing", "awaitingWriteCommit", "awaitingRedraw", "findingNextMatch",
+];
+const rows: Record<FindReplaceInput, Crossing[]> = {
+  replacePressed: [
+    [branch("canReplace", "awaitingCommit", "takePress", "commitOpenEdits"), branch("cannotReplace", "ignore")],
+    ignore, ignore, ignore, ignore, repeat, repeat,
+  ],
+  editsCommitted: [
+    ignore, branch("", "searching", "findMatches"), error, error,
+    [branch("isPlaceCurrent", "awaitingRedraw", "writeText"), branch("isPlaceChanged", "idle", "leaveStale")],
+    ignore, ignore,
+  ],
+  commitRefused: [
+    ignore, branch("", "idle", "leaveStaleIfUnsearched"), error, error, count, ignore, ignore,
+  ],
+  matchesFound: [
+    ignore, ignore,
+    [
+      branch("hasMatchToReplace", "computing", "computeReplacement"),
+      branch("hasOnlyNextMatch", "idle", "goToFirstMatch"),
+      branch("hasNoMatch", "idle", "showCount"),
+    ],
+    ignore, ignore, ignore, branch("", "idle", "goToNextMatch"),
+  ],
+  searchStopped: [ignore, ignore, count, ignore, ignore, ignore, count],
+  replacementComputed: [
+    ignore, ignore, ignore,
+    [
+      branch("isPlaceChanged", "idle", "leaveStale"),
+      branch("isPlaceCurrent&&isCommitDue", "awaitingWriteCommit", "commitOpenEdits"),
+      branch("", "awaitingRedraw", "writeText"),
+    ],
+    ignore, ignore, ignore,
+  ],
+  computingStopped: [
+    ignore, ignore, ignore, branch("", "idle", "tellReplaceStopped", "showCount"), ignore, ignore, ignore,
+  ],
+  replacedTextDrawn: [
+    ignore, ignore, ignore, ignore, ignore,
+    [branch("isMoveDue", "findingNextMatch", "findMatches"), branch("isNoMoveDue", "idle")],
+    ignore,
+  ],
+  stepPressed: [
+    branch("", "idle", "queueStep"),
+    plainStep("awaitingCommit"),
+    plainStep("searching"),
+    plainStep("computing"),
+    plainStep("awaitingWriteCommit"),
+    plainStep("awaitingRedraw"),
+    plainStep("findingNextMatch"),
+  ],
+  stepRequested: [branch("", "idle", "navigateMatches"), step, step, step, step, step, step],
+  findChanged: [ignore, drop, drop, drop, drop, done, drop],
+  documentReplaced: [ignore, drop, drop, drop, drop, done, drop],
+  stepFailed: [ignore, drop, drop, drop, drop, drop, drop],
+};
+
+const cases = (Object.keys(rows) as FindReplaceInput[]).flatMap((event) =>
+  states.flatMap((state, index) => [rows[event][index]].flat().map((expected) => ({ event, state, ...expected }))),
+);
+
+describe("Find replacement (11-x)", () => {
+  it.each(cases)("AT-NF7-01 should handle $event in $state for $guard", ({ event, state, guard, target, actions }) => {
+    const search = Object.create(DocumentFind.prototype) as DocumentFind;
+    const conditions = { query: "cat", isRegex: guard === "isRegexPress" || guard === "isPlaceCurrent&&isCommitDue", matchesCase: false };
+    const press = { conditions, template: "dog", editor: null, documentId: null, isAll: guard === "isNoMoveDue" };
+    const incoming = { ...press, conditions: { ...conditions, isRegex: !conditions.isRegex } };
+    const write = { original: "cat", offset: 0, after: 3, replaced: { text: "dog", count: 1, moved: 0 } };
+    Object.assign(search, {
+      host: { turn: new EventTurn() },
+      el: { panel: { hidden: false }, replaceOne: { disabled: guard === "cannotReplace" } },
+      _mode: "markdown",
+      _codeEditor: null,
+      _currentFindReplaceState: state,
+      _press: state === "idle" ? null : press,
+      _current: guard === "hasOnlyNextMatch" ? -1 : 0,
+      _matches: guard === "hasNoMatch" ? [] : [{ index: 0, 0: "cat" }],
+      _conditions: () => conditions,
+      _documentText: () => guard === "isPlaceChanged" ? "edited" : "cat",
+      _isTypingElsewhere: () => false,
+    });
+    const ran: string[] = [];
+    const expectedState = target === "ignore" || target === "error" ? state : target;
+    vi.spyOn(search, "_runReplaceAction").mockImplementation((action) => {
+      expect(search._currentFindReplaceState).toBe(expectedState);
+      ran.push(action);
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      search._postReplace(event, { incoming, write, isSearchStale: guard === "isSearchStale" });
+      expect(search._currentFindReplaceState).toBe(expectedState);
+      expect(ran).toEqual(actions);
+      expect(logged.mock.calls).toEqual(target === "error" ? [[`Unexpected replacement event ${event} in ${state}`]] : []);
+      if (expectedState === "idle") expect(search._press).toBeNull();
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("AT-NF7-02 should match the original and cover all 112 alternatives of the 91 crossings", () => {
+    const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+    const { doc } = readOriginal(root, "states");
+    const original = (doc.stateMachines as StateMachine[]).find(({ xSection }) => xSection === "11-x")!;
+    const diagram = stateMachineDiagram(original).slice(2).map((line) => line.trim()).sort();
+    expect(tableTransitions(findReplaceStateMachine)).toEqual(diagram);
+    expect(Object.keys(findReplaceStateMachine).sort()).toEqual(Object.keys(rows).sort());
+    expect(Object.values(rows).map((row) => row.length)).toEqual(Array(13).fill(7));
+    expect(cases).toHaveLength(112);
+  });
+
+  it("AT-NF7-13 (11-x) should drop a late result of a press whose editor closed before any refresh", () => {
+    const conditions = { query: "cat", isRegex: true, matchesCase: false };
+    const press = { conditions, template: "dog", editor: {}, documentId: null, isAll: false };
+    const search = Object.create(DocumentFind.prototype) as DocumentFind;
+    Object.assign(search, { host: { turn: new EventTurn() }, _codeEditor: null, _currentFindReplaceState: "findingNextMatch", _press: press, _leaveStale: () => {} });
+    const ran: string[] = [];
+    vi.spyOn(search, "_runReplaceAction").mockImplementation((action) => void ran.push(action));
+    search._postReplace("matchesFound", { press: press as unknown as NonNullable<DocumentFind["_press"]>, after: 0 });
+    expect(ran).toEqual(["dropWork"]);
+    expect(search._currentFindReplaceState).toBe("idle");
+  });
+});

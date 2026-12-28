@@ -45,10 +45,10 @@ export default class JsonPrintLayer {
   static _writeLine(row: HTMLElement, line: string, inside: boolean): boolean {
     const size = CONFIG.codeEdit.jsonPieceChars;
     let state: JsonState = jsonHead(inside);
-    const html: string[] = [];
     let at = 0;
-    const ends = line.matchAll(/[^\n]{1,512}/gu);
-    for (const match of ends) {
+    const matches = line.matchAll(new RegExp(`.{1,${size}}`, "gsu"));
+    for (const match of matches) {
+      const html: string[] = [];
       const end = match.index + match[0].length;
       const result = jsonTokens(line, at, end, state);
       for (const token of result.tokens) {
@@ -61,12 +61,9 @@ export default class JsonPrintLayer {
       if (at < end) html.push(escapeHtml(line.slice(at, end)));
       at = end;
       state = result.state;
-      if (html.length > size) {
-        row.insertAdjacentHTML("beforeend", html.join(""));
-        html.length = 0;
-      }
+      row.insertAdjacentHTML("beforeend", html.join(""));
     }
-    row.insertAdjacentHTML("beforeend", html.join("") + "\n");
-    return state?.open === true;
+    row.append("\n");
+    return state?.isOpen === true;
   }
 }

@@ -168,7 +168,7 @@ describe("AT-EVQ the queue of events: entries", () => {
 
   // Summary: The files shall be those whose parts post events to the queue of the page.
   // Why: The parts of the code document come with their own step.
-  const PARTS = ["UIController", "ViewModeChrome", "BlockClipboard", "UnsavedMark", "PaletteButtonRefresh", "PaletteCommands", "DocumentSaving", "SwitchDocument", "DocumentOpening", "KeyboardShortcuts", "TopEditor", "BlockEditController", "BlockTextarea", "BlockTextareaSpellMarks", "TableCellEditor", "BlockRangeSelection", "BlockGapInsert", "EditPalette", "DocumentFind", "HelpPress", "SpellPanel"];
+  const PARTS = ["UIController", "ViewModeChrome", "BlockClipboard", "UnsavedMark", "PaletteButtonRefresh", "PaletteCommands", "DocumentSaving", "SwitchDocument", "DocumentOpening", "KeyboardShortcuts", "TopEditor", "BlockEditController", "BlockTextarea", "BlockTextareaSpellMarks", "TableCellEditor", "BlockRangeSelection", "BlockGapInsert", "EditPalette", "DocumentFind", "OpenLinkedDocument", "HelpPress", "SpellPanel"];
   // Summary: The map shall give the arguments that are handlers, by the name of the function that takes them.
   const TAKES_HANDLER: Record<string, number[]> = { addEventListener: [1], setTimeout: [0], nextFrame: [0], requestFrame: [0], then: [0, 1], catch: [0], finally: [0] };
 
@@ -278,6 +278,7 @@ describe("AT-EVQ the queue of events: what follows a work that fails", () => {
       "showGap": "no gap line shows, and the next press shows it",
       "noteOpened": "nothing opened",
     },
+    DiagramPanController: { then: "click suppression depends on ending the pan successfully, and the turn reports a failure" },
     EventTurn: { "() => resolve(follow())": "answerAfter leaves the error to run()" },
     KeyboardShortcuts: { pageAfterCommit: "a failed commit drops the jump, and the event turn reports the error" },
     TopEditor: { render: "nothing is rendered, and the text stays in #editor with its mark" },

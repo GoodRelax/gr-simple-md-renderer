@@ -18,6 +18,7 @@ import type { TestApp } from "./helpers/appStack.ts";
 import type { Mock } from "vitest";
 import { anchorOfLink, isRelativeLink, linkedFileName } from "../js/linkAddresses.ts";
 import { alertLinkedDocument } from "../js/documentNotices.ts";
+import { canCloseTab } from "../js/domLinkedFiles.ts";
 import OpenLinkedDocument from "../js/classes/OpenLinkedDocument.ts";
 import type { FileReference } from "../js/fileReference.ts";
 import { deferred, fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
@@ -433,7 +434,7 @@ describe("a press on a link of the document (INV-124)", () => {
     app = await setupApp({
       fileAccess: fakeFileAccess(),
       openLink: (href) => links.openLink(href),
-      onMarkdownTaken: (previous) => links.documentChanged(previous),
+      onMarkdownTaken: () => links.documentChanged(),
     });
     links = new OpenLinkedDocument(app.documents, {
       pickFolder, resolveInside, readTarget,
@@ -613,8 +614,8 @@ describe("a press on a link of the document (INV-124)", () => {
   });
 
   it("INV-149 should keep the receiving tab after the reader starts a document", async () => {
-    const { links } = await withLinkedFolders();
-    const canClose = () => links.canCloseTab(app.ui.opening.hasOpeningRequested, app.ui.checkUnsavedText.hasTextToLose());
+    await withLinkedFolders();
+    const canClose = () => canCloseTab(app.ui.opening.hasOpeningRequested, app.ui.checkUnsavedText.hasTextToLose());
     expect(canClose()).toBe(true);
     app.elements.editor.value = "# Typed";
     expect(canClose()).toBe(false);

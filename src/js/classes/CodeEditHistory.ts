@@ -158,7 +158,7 @@ export default class CodeEditHistory {
    * @returns a receiver for the final selection of this operation alone
    * @purity semi-pure-mutable
    */
-  selectionForOperation(): ((start: number, end: number) => void) | null {
+  takeSelectionReceiver(): ((start: number, end: number) => void) | null {
     const step = this._undo.at(-1);
     if (!step?.change || step.afterSel !== this._sel) return null;
     const initial = step.afterSel;

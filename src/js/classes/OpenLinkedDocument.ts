@@ -5,6 +5,10 @@ import { launchFolderPath, linkedFilePath } from "../linkedFilePath.ts";
 import { linkedFileName } from "../linkAddresses.ts";
 import type { FileReference } from "../fileReference.ts";
 import { matchLinkedDocument } from "../matchLinkedDocument.ts";
+import { linkedOpeningStateMachine, runLinkedTransition } from "../runLinkedTransitions.ts";
+import { errorNameForLog } from "../textTransforms.ts";
+import EventDispatcher from "./EventDispatcher.ts";
+import EventTurn from "./EventTurn.ts";
 import type { FolderProofPort, SourcePlace } from "../matchLinkedDocument.ts";
 
 export type LinkNotice = "wrongFolder" | "noFolderAccess" | "rootPath" | "copyFailed" | "unsupportedType" | "notFound" | "noFolderSelected" | "cannotRead" | "noNewTab" | "noOriginal" | "unsafeName";
@@ -21,6 +25,7 @@ type FolderPort<Folder, Target> = FolderProofPort<Folder> & {
 };
 
 type LinkedTab<Folder, Target> = {
+  readonly delivered?: Promise<boolean>;
   handOver: (folder: Folder, names: string[], target: Target, isCurrent: () => boolean) => Promise<boolean>;
   cancel: () => void;
 };
@@ -30,7 +35,7 @@ type TabPort<Folder, Target> = {
   openLinkedTab: () => LinkedTab<Folder, Target> | null;
 };
 
-type StartTab = () => boolean;
+type OpeningInput = keyof typeof linkedOpeningStateMachine;
 
 type Questions = {
   askHigher: (name: string) => boolean;
@@ -39,8 +44,9 @@ type Questions = {
 
 type Base<Folder> = {
   folder: Folder;
-  names: string[];
+  folderNames: string[];
   key: SourcePlace | number | null;
+  choice: number;
 };
 
 type Origin = {
@@ -61,12 +67,17 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
   declare _questions: Questions;
   declare _base: Base<Folder> | null;
   declare _documentVersion: number;
+  declare _turn: EventTurn;
+  _openings = new Set<() => void>();
+  _lastOpeningNumber = 0;
+  _lastChoice = 0;
+  _lastRemembered = 0;
 
-  /**
-   * Spec: INV-149.
-   * @purity non-pure
-   */
-  constructor(source: Source, folders: FolderPort<Folder, Target>, tabs: TabPort<Folder, Target>, questions: Questions) {
+  // Section: non-pure
+
+  /** Spec: INV-149, 11-t. @purity non-pure */
+  constructor(source: Source, folders: FolderPort<Folder, Target>, tabs: TabPort<Folder, Target>, questions: Questions, turn = new EventTurn()) {
+    this._turn = turn;
     this._source = source;
     this._folders = folders;
     this._tabs = tabs;
@@ -82,7 +93,7 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
    */
   remember(folder: Folder, names: string[], reference: FileReference) {
     const place = this._source.location;
-    if (place?.fileHandle === reference) this._base = { folder, names: names.slice(), key: place };
+    if (place?.fileHandle === reference) this._keep({ folder, folderNames: names.slice(0, -1), key: place, choice: ++this._lastChoice });
   }
 
   /**
@@ -90,8 +101,9 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
    * Summary: The method shall invalidate openings started before the document was replaced.
    * @purity non-pure
    */
-  documentChanged(_previous: SourcePlace | null) {
+  documentChanged() {
     this._documentVersion++;
+    for (const stop of this._openings) stop();
   }
 
   /**
@@ -105,20 +117,11 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
   }
 
   /**
-   * Spec: INV-149, 5.32.3.
-   * Summary: The method shall allow a failed handover to close a tab that has received no reader input.
-   * @purity semi-pure-immutable
-   */
-  canCloseTab(hasOpeningRequested: boolean, hasTextToLose: boolean): boolean {
-    return !hasOpeningRequested && !hasTextToLose;
-  }
-
-  /**
    * Spec: INV-149.
    * Why: Reload keeps the file location, Save As supplies the saved location, and a pasted document is identified by its number.
    * @purity semi-pure-mutable
    */
-  _origin(): Origin {
+  _readOrigin(): Origin {
     const place = this._source.location;
     const session = this._source.session;
     const documentId = session?.documentId;
@@ -136,7 +139,8 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
    * Summary: The method shall reject an unusable address before asking for any access.
    * @purity non-pure
    */
-  async openLink(href: string): Promise<void> {
+  async openLink(href: string, isCurrentDocumentShown = true): Promise<void> {
+    if (!isCurrentDocumentShown) return;
     const name = linkedFileName(href);
     const first = linkedFilePath([], href);
     if ("reason" in first && first.reason !== "outside") {
@@ -147,149 +151,205 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
       this._questions.tell("noOriginal", name);
       return;
     }
-    const origin = this._origin();
-    const provisional: { tab: LinkedTab<Folder, Target> | null } = { tab: null };
-    /** @purity non-pure */
-    const startTab = () => {
-      provisional.tab ??= this._tabs.openLinkedTab();
-      if (provisional.tab) return true;
-      this._questions.tell("noNewTab", name);
-      return false;
-    };
-    try {
-      const kept = this._base;
-      const base = kept?.key === origin.key ? kept : await this._baseFor(origin, name, startTab);
-      if (!base || !origin.isCurrent()) return;
-      await this._follow(base, origin, href, name, startTab, provisional);
-    } catch {
-      provisional.tab?.cancel();
-      provisional.tab = null;
-      if (origin.isCurrent()) this._questions.tell("cannotRead", name);
-    } finally {
-      provisional.tab?.cancel();
-    }
+    return this._follow(this._readOrigin(), href, name);
   }
 
-  /**
-   * Spec: INV-149.
-   * Summary: The method shall verify the document in the kept folder before asking for a new choice.
-   * @purity non-pure
-   */
-  async _baseFor(origin: Origin, name: string, startTab: StartTab): Promise<Base<Folder> | null> {
-    const kept = this._base;
-    if (kept) {
-      const names = await matchLinkedDocument(this._folders, kept.folder, origin.place, origin.bytes).catch(
-        /** Spec: INV-149. @purity pure */
-        () => null,
-      );
-      if (!origin.isCurrent()) return null;
-      if (names) {
-        const base = { folder: kept.folder, names, key: origin.key };
-        // Why: A second link may have acquired a new folder during the check.
-        return this._base === kept ? this._keep(base, origin) : base;
-      }
-    }
-    const chosen = await this._choose(origin, name, null, startTab);
-    return chosen && this._keep(chosen, origin);
-  }
-
-  /**
-   * Spec: INV-149.
-   * Why: Another drop or save may have replaced the current file while the picker was open.
-   * @purity non-pure
-   */
-  _keep(base: Base<Folder>, origin: Origin): Base<Folder> | null {
-    if (!origin.isCurrent()) return null;
+  /** Spec: 11-t. @purity non-pure */
+  _keep(base: Base<Folder>) {
+    if (base.choice < this._lastRemembered) return;
+    this._lastRemembered = base.choice;
     this._base = base;
-    return base;
   }
 
-  /**
-   * Spec: INV-149.
-   * Summary: The method shall ask for a folder and accept it only after checking the current file or the previous folder.
-   * @purity non-pure
-   */
-  async _choose(origin: Origin, name: string, previous: Base<Folder> | null, startTab: StartTab): Promise<Base<Folder> | null> {
-    const { place, key } = origin;
-    if (place?.fullPath) {
-      const path = launchFolderPath(place.fullPath);
-      const copied = path ? await this._folders.copyFolder(path) : false;
-      if (!origin.isCurrent()) return null;
-      if (!copied) this._questions.tell("copyFailed", name);
-    }
-    if (!origin.isCurrent()) return null;
-    const folder = await this._folders.pickFolder(place?.fileHandle ?? previous?.folder ?? null);
-    if (!origin.isCurrent()) return null;
-    if (!folder) {
-      this._questions.tell("noFolderSelected", name);
-      return null;
-    }
-    if (!startTab()) return null;
-    const names = await this._locate(folder, origin, previous);
-    if (!origin.isCurrent()) return null;
-    if (!names) {
-      this._questions.tell("wrongFolder", name);
-      return null;
-    }
-    return { folder, names, key };
-  }
+  /** Spec: 11-t. @purity non-pure */
+  _follow(origin: Origin, href: string, name: string): Promise<void> {
+    const { _folders: folders, _questions: questions, _turn: turn } = this;
+    const openingNumber = ++this._lastOpeningNumber;
+    const kept = this._base;
+    const opening = { currentLinkedState: "starting" };
+    let base = kept;
+    let chosen: Folder | null = null;
+    let choice = 0;
+    let higher: Base<Folder> | null = null;
+    let path = linkedFilePath(base ?? [], href);
+    let tab: LinkedTab<Folder, Target> | null = null;
+    let target: Target | null = null;
+    let isDelivered = false;
+    let finish!: () => void;
+    /** @purity non-pure */
+    const done = new Promise<void>((resolve) => { finish = resolve; });
 
-  /**
-   * Spec: INV-149.
-   * Why: The empty last name of an unknown document lets a higher folder add its prefix without losing the starting folder.
-   * @purity semi-pure-mutable
-   */
-  async _locate(folder: Folder, origin: Origin, previous: Base<Folder> | null): Promise<string[] | null> {
-    if (previous) {
-      const prefix = await this._folders.resolveInside(folder, previous.folder);
-      return prefix?.length ? [...prefix, ...previous.names] : null;
-    }
-    const { place, bytes } = origin;
-    if (!place?.fileHandle && !place?.fullPath) return [""];
-    return matchLinkedDocument(this._folders, folder, place, bytes);
-  }
+    /** @purity non-pure */
+    const post = turn.entry((event: OpeningInput, take?: () => void) => {
+      if (opening.currentLinkedState === "ended") return;
+      if (!origin.isCurrent()) events.post("sourceDocumentReplaced");
+      else events.post(event, take ?? null);
+    });
+    const stop = () => post("sourceDocumentReplaced");
+    const tell = (reason: LinkNotice) => questions.tell(reason, name);
 
-  /**
-   * Spec: INV-149.
-   * Summary: The method shall allow one higher choice and keep it when the target can be read there.
-   * @purity non-pure
-   */
-  async _follow(
-    initial: Base<Folder>,
-    origin: Origin,
-    href: string,
-    name: string,
-    startTab: StartTab,
-    provisional: { tab: LinkedTab<Folder, Target> | null },
-  ): Promise<void> {
-    let base = initial;
-    let path = linkedFilePath(base.names, href);
-    if ("reason" in path && path.reason === "outside") {
-      if (!this._questions.askHigher(name)) return;
-      const higher = await this._choose(origin, name, base, startTab);
-      if (!higher) return;
-      base = higher;
-      path = linkedFilePath(base.names, href);
-    }
-    if ("reason" in path) {
-      this._questions.tell(path.reason === "outside" ? "cannotRead" : path.reason, name);
-      return;
-    }
-    if (!startTab() || !provisional.tab) return;
-    let target: Target | "notFound";
-    try {
-      target = await this._folders.readTarget(base.folder, path.names);
-    } catch (error) {
-      if (this._base === base && origin.isCurrent()) this._base = null;
-      throw error;
-    }
-    if (!origin.isCurrent()) return;
-    if (target === "notFound") {
-      this._questions.tell("notFound", name);
-      return;
-    }
-    if (base !== initial && this._base === initial) this._keep(base, origin);
-    const sent = await provisional.tab.handOver(base.folder, path.names, target, origin.isCurrent);
-    if (!sent && origin.isCurrent()) this._questions.tell("noNewTab", name);
+    /** @purity non-pure */
+    const failed = turn.entry((error: unknown) => {
+      console.error(`Linked opening ${openingNumber} failed`, errorNameForLog(error));
+      post("accessFailed");
+    });
+
+    /** @purity non-pure */
+    const cancelTab = () => {
+      const previous = tab;
+      tab = null;
+      previous?.cancel();
+    };
+
+    /** @purity non-pure */
+    const stepFailed = (error: unknown) => {
+      console.error(`Linked opening ${openingNumber} failed`, errorNameForLog(error));
+      cancelTab(); // Why: A notice can throw after the opening has entered its final state.
+      post("stepFailed");
+      return true;
+    };
+
+    /** @purity non-pure */
+    const watch = (opened: LinkedTab<Folder, Target>, result: Promise<boolean>) => {
+      /** @purity non-pure */
+      result.then(turn.entry((sent) => {
+        if (opened === tab) post("deliveryEnded", () => void (isDelivered = sent));
+      })).catch(turn.entry(/** @purity non-pure */ (error) => {
+        console.error(`Linked delivery for opening ${openingNumber} failed`, errorNameForLog(error));
+        if (opened === tab) post("deliveryEnded");
+      }));
+    };
+
+    /** @purity non-pure */
+    const openTab = (): false | void => {
+      if (tab) return;
+      tab = this._tabs.openLinkedTab();
+      if (!tab) {
+        post("tabBlocked");
+        return false;
+      }
+      if (tab.delivered) watch(tab, tab.delivered);
+    };
+
+    /** @purity non-pure */
+    const pickFolder = () => {
+      const start = origin.place?.fileHandle ?? (opening.currentLinkedState === "choosingHigherFolder" ? base?.folder : null);
+      /** @purity non-pure */
+      folders.pickFolder(start ?? null).then(turn.entry((folder) => {
+        if (!folder) return post("folderDeclined");
+        /** @purity non-pure */
+        post("folderChosen", () => {
+          chosen = folder;
+          choice = ++this._lastChoice;
+        });
+      })).catch(failed);
+    };
+
+    /** @purity non-pure */
+    const chooseFolder = () => {
+      const fullPath = origin.place?.fullPath;
+      if (!fullPath) return pickFolder();
+      const parent = launchFolderPath(fullPath);
+      const copied = parent ? folders.copyFolder(parent) : Promise.resolve(false);
+      /** @purity non-pure */
+      copied.then(turn.entry((hasCopied) => post(hasCopied ? "folderPathCopied" : "folderPathNotCopied"))).catch(failed);
+    };
+
+    /** @purity non-pure */
+    const located = turn.entry((folderNames: string[] | null) => {
+      if (!folderNames) return post("sourceMissing");
+      /** @purity non-pure */
+      post("sourceLocated", () => {
+        base = { folder: chosen ?? kept!.folder, folderNames, key: origin.key, choice: choice || kept!.choice };
+        if (opening.currentLinkedState === "locatingKeptFolder") higher = base;
+        path = linkedFilePath(base, href);
+      });
+    });
+
+    /** @purity semi-pure-mutable */
+    const isGuardTrue = (guard: string) => {
+      if (guard === "isDelivered") return isDelivered;
+      if (guard === "hasBaseOfOther") return kept !== null && kept.key !== origin.key;
+      const route = "names" in path ? "isInside" : path.reason === "outside" ? "isOutside" : "isUnsafe";
+      return guard === route || (kept?.key === origin.key && guard === `hasBaseOfSource&&${route}`);
+    };
+
+    /** @purity non-pure */
+    const runAction = (action: string): void | false => {
+      switch (action) {
+        case "openTab": return openTab();
+        case "cancelTab": return cancelTab();
+        case "chooseFolder": return chooseFolder();
+        case "pickFolder": return pickFolder();
+        case "tellCopyFailed": return tell("copyFailed");
+        case "askHigher":
+          // Why: The blocking question must wait for the delivery machine to send the cancellation.
+          turn.add(/** @purity non-pure */ () => {
+            if (!origin.isCurrent()) return stop();
+            post(questions.askHigher(name) ? "higherAccepted" : "higherDeclined");
+          }, undefined, stepFailed);
+          return;
+        case "matchSource":
+          matchLinkedDocument(folders, chosen ?? kept!.folder, origin.place, origin.bytes, chosen !== null).then(located).catch(failed);
+          return;
+        case "resolveKeptFolder":
+          folders.resolveInside(chosen!, base!.folder).then(turn.entry((prefix) => located(prefix?.length ? [...prefix, ...base!.folderNames] : null))).catch(failed);
+          return;
+        case "keepCheckedBase":
+          if (this._base === kept) this._keep(base!);
+          return;
+        case "keepChosenBase": return this._keep(base!);
+        case "keepHigherBase":
+          if (higher) this._keep(higher);
+          return;
+        case "forgetBase":
+          if (this._base === base) this._base = null;
+          return;
+        case "readTarget":
+          if ("names" in path) {
+            /** @purity non-pure */
+            folders.readTarget(base!.folder, path.names).then(turn.entry((file) => {
+              if (file === "notFound") return post("targetMissing");
+              post("targetRead", () => void (target = file));
+            })).catch(failed);
+          }
+          return;
+        case "sendFile":
+          if ("names" in path) {
+            const result = tab!.handOver(base!.folder, path.names, target!, origin.isCurrent);
+            if (result !== tab!.delivered) watch(tab!, result);
+          }
+          return;
+        case "tellPathProblem":
+          if ("reason" in path && path.reason !== "outside") tell(path.reason);
+          return;
+        case "tellWrongFolder": return tell("wrongFolder");
+        case "tellCannotRead": return tell("cannotRead");
+        case "tellNoNewTab": return tell("noNewTab");
+        case "tellNotFound": return tell("notFound");
+        case "tellNoFolderSelected": return tell("noFolderSelected");
+        default: throw new Error("Unknown linked opening action");
+      }
+    };
+
+    /** @purity non-pure */
+    const events = new EventDispatcher<OpeningInput, () => void>(turn, (event, take) => {
+      if (opening.currentLinkedState === "ended") return;
+      try {
+        const current = origin.isCurrent() ? event : "sourceDocumentReplaced";
+        if (current === event) take?.();
+        runLinkedTransition(linkedOpeningStateMachine, opening, current, isGuardTrue, runAction);
+      } catch (error) {
+        stepFailed(error);
+      }
+      if (String(opening.currentLinkedState) === "ended") {
+        this._openings.delete(stop);
+        tab = null;
+        finish();
+      }
+    });
+    this._openings.add(stop);
+    post("linkFollowed");
+    return done;
   }
 }

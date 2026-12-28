@@ -34,7 +34,7 @@ let lexer: (src: string) => TokensList;
 let model: MarkdownBlockModel;
 let search: DocumentFind;
 let els: { button: HTMLElement; column: HTMLElement; panel: HTMLElement; input: HTMLElement; matchCase: HTMLElement; regex: HTMLElement; count: HTMLElement; prev: HTMLElement; next: HTMLElement; close: HTMLElement; replaceRow: HTMLElement; replaceInput: HTMLElement; replaceOne: HTMLElement; replaceAll: HTMLElement };
-let host: { turn: EventTurn; beforeReplace: Mock<(then: () => void) => boolean>; toast: Mock };
+let host: { turn: EventTurn; beforeReplace: Mock<(then: () => void, failed?: () => void) => boolean>; toast: Mock };
 let replaced: { body: string; offset: number; newOffset: number }[];
 let memento: ScrollMemento;
 
@@ -323,6 +323,141 @@ describe("DocumentFind (INV-80)", () => {
     expect(els.count.textContent).toBe(M.count(2, "2"));
   });
 
+  it.each(["query", "template", "case", "regex", "close"])("AT-NF7-03 (11-x) should discard the old commit after a change of %s and accept the new press", async (change) => {
+    render("cat sat\n");
+    search.open();
+    type("cat");
+    search.el.replaceInput.value = "dog";
+    const commits: (() => void)[] = [];
+    host.beforeReplace.mockImplementation((then) => {
+      commits.push(then);
+      return true;
+    });
+    els.replaceAll.click();
+    expect(search._currentFindReplaceState).toBe("awaitingCommit");
+    els.replaceAll.click();
+    expect(commits).toHaveLength(1);
+    if (change === "query") type("sat");
+    if (change === "template") {
+      search.el.replaceInput.value = "fox";
+      els.replaceInput.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    if (change === "case") els.matchCase.click();
+    if (change === "regex") {
+      els.regex.click();
+      els.regex.click();
+    }
+    if (change === "close") {
+      search.hide();
+      search.open();
+    }
+    expect(search._currentFindReplaceState).toBe("idle");
+    expect(search._press).toBeNull();
+    els.replaceAll.click();
+    expect(commits).toHaveLength(2);
+    commits[0]();
+    expect(replaced).toEqual([]);
+    expect(search._currentFindReplaceState).toBe("awaitingCommit");
+    commits[1]();
+    expect(replaced.map(({ body }) => body)).toEqual([change === "query" ? "cat dog\n" : change === "template" ? "fox sat\n" : "dog sat\n"]);
+    await Promise.resolve();
+    expect(search._currentFindReplaceState).toBe("idle");
+    expect(search._press).toBeNull();
+  });
+
+  it("AT-NF7-04 (11-x) should write twice and move once when a second plain Replace precedes the first redraw", async () => {
+    render("cat cat cat\n");
+    search.open();
+    search.el.input.value = "cat";
+    search._search();
+    search.el.replaceInput.value = "dog";
+    const draws: (() => void)[] = [];
+    const bodies: string[] = [];
+    search.documents.replaceBody = (body) => {
+      bodies.push(body);
+      render(body);
+      search.refresh();
+      return new Promise<void>((resolve) => draws.push(resolve));
+    };
+    const go = vi.spyOn(search, "_go");
+    els.replaceOne.click();
+    expect(search._currentFindReplaceState).toBe("awaitingRedraw");
+    els.replaceOne.click();
+    expect(bodies).toEqual(["dog cat cat\n", "dog dog cat\n"]);
+    draws[0]();
+    await Promise.resolve();
+    expect(go).not.toHaveBeenCalled();
+    expect(search._currentFindReplaceState).toBe("awaitingRedraw");
+    draws[1]();
+    await Promise.resolve();
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(go.mock.calls[0][0].index).toBe(8);
+    expect(search._press).toBeNull();
+  });
+
+  it("AT-NF7-06 (11-x) should reject a late commit in another document with identical text", () => {
+    let documentId = 1;
+    search.host.documentId = () => documentId;
+    render("cat\n");
+    search.open();
+    type("cat");
+    search.el.replaceInput.value = "dog";
+    let committed!: () => void;
+    host.beforeReplace.mockImplementationOnce((then) => {
+      committed = then;
+      return true;
+    });
+    els.replaceAll.click();
+    documentId++;
+    search.refresh();
+    committed();
+    expect(replaced).toEqual([]);
+    expect(search._currentFindReplaceState).toBe("idle");
+    expect(search._press).toBeNull();
+    expect(els.count.textContent).toBe("1");
+  });
+
+  it("AT-NF7-08 (11-x) should release a failed commit and accept another press", () => {
+    render("cat\n");
+    search.open();
+    type("cat");
+    search.el.replaceInput.value = "dog";
+    let refuse!: () => void;
+    host.beforeReplace.mockImplementationOnce((_then, failed) => {
+      refuse = failed!;
+      return true;
+    });
+    els.replaceAll.click();
+    refuse();
+    expect(search._currentFindReplaceState).toBe("idle");
+    expect(replaced).toEqual([]);
+    els.replaceAll.click();
+    expect(replaced.map(({ body }) => body)).toEqual(["dog\n"]);
+  });
+
+  it("AT-NF7-11 (11-x) should release a failed write and keep handling queued work", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    search.host.documentId = () => 17;
+    render("cat\n");
+    search.open();
+    type("cat");
+    search.el.replaceInput.value = "dog";
+    vi.spyOn(search.documents, "replaceBody").mockImplementationOnce(() => {
+      throw new RangeError("private text");
+    });
+    const later = vi.fn();
+    host.turn.run(() => {
+      search._replace(true);
+      host.turn.add(later);
+    });
+    expect(later).toHaveBeenCalledOnce();
+    expect(search._currentFindReplaceState).toBe("idle");
+    expect(search._press).toBeNull();
+    expect(logged.mock.calls).toEqual([["Find replacement of document 17 failed:", "RangeError"]]);
+    els.replaceAll.click();
+    expect(replaced.map(({ body }) => body)).toEqual(["dog\n"]);
+  });
+
   it("AT-SRCH-10 should be off and closed in the initial state and have no replace row in the code view, which searches its lines, with Esc in the panel closing it and nothing stored (setMode) (S11)", async () => {
     const stored = localStorage.length;
     render(DOC);
@@ -567,6 +702,28 @@ describe("DocumentFind in the code editor (SC-27, INV-80, INV-88)", () => {
     expect(search.documents.replaceBody).not.toHaveBeenCalled();
   });
 
+  it("AT-NF7-05 (11-x, INV-88) should write in the same turn and give history the next selection after moving", async () => {
+    const editor = fakeEditor("cat cat");
+    const finish = vi.fn();
+    search.host.selectionForOperation = vi.fn(() => finish);
+    search.setCodeEditor(editor);
+    search.setReplaceEnabled(true);
+    search.open();
+    search.el.input.value = "cat";
+    search._search();
+    search.el.replaceInput.value = "dogs";
+    editor.select.mockClear();
+    els.replaceOne.click();
+    expect(editor.setText.mock.calls).toEqual([["dogs cat", 0, 0]]);
+    expect(search.host.selectionForOperation).toHaveBeenCalledTimes(1);
+    expect(finish).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(editor.select.mock.calls).toEqual([[5, 8]]);
+    expect(finish.mock.calls).toEqual([[5, 8]]);
+    expect(finish.mock.invocationCallOrder[0]).toBeGreaterThan(editor.select.mock.invocationCallOrder[0]);
+    expect(search._currentFindReplaceState).toBe("idle");
+  });
+
   it("AT-SRCH-23 should search the code view's lines in the view (no editor) and do nothing on Replace", async () => {
     search.setReplaceEnabled(true);
     search.open();
@@ -796,6 +953,62 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     return { box, editor, draw };
   }
 
+  it("AT-NF7-09 (11-x) should leave the view and history alone when the editor closes during the next match search", async () => {
+    over(fakeBackground("waits"));
+    const { box, editor } = codeEditor("cat cat");
+    const finish = vi.fn();
+    search.host.documentId = () => 17;
+    search.host.selectionForOperation = () => finish;
+    vi.spyOn(search.documents, "readShownCode").mockImplementation(() => editor.text());
+    await typeRegex("c.t");
+    await answer();
+    search.el.replaceInput.value = "dog";
+    els.replaceOne.click();
+    workers.at(-1)?.send({ kind: "started" });
+    await answer();
+    expect(search._currentFindReplaceState).toBe("findingNextMatch");
+    expect(editor.setText).toHaveBeenCalledWith("dog cat", 0, 0);
+    const go = vi.spyOn(search, "_go");
+    const nextSearch = workers.at(-1)!;
+    nextSearch.send({ kind: "started" });
+    search.setCodeEditor(null);
+    nextSearch.answer();
+    await frame();
+    expect(go).not.toHaveBeenCalled();
+    expect(finish).not.toHaveBeenCalled();
+    expect(search._currentFindReplaceState).toBe("idle");
+    box.remove();
+  });
+
+  it("AT-NF7-10 (11-x) should end the press silently when refreshed text cancels replacement", async () => {
+    render(DOC);
+    over(fakeBackground("waits"));
+    await typeRegex("c.t");
+    await answer();
+    els.replaceAll.click();
+    workers.at(-1)?.send({ kind: "started" });
+    expect(search._currentFindReplaceState).toBe("computing");
+    render(`${DOC}\nEdited.\n`);
+    search.refresh();
+    await frame();
+    expect(search._currentFindReplaceState).toBe("idle");
+    expect(host.toast).not.toHaveBeenCalled();
+    expect(replaced).toEqual([]);
+  });
+
+  it("AT-NF7-12 (11-x) should match only the changed-place guard for a stale Markdown regex replacement", async () => {
+    render("cat");
+    over(fakeBackground("waits"));
+    await typeRegex("c.t");
+    await answer();
+    els.replaceAll.click();
+    expect(search._currentFindReplaceState).toBe("computing");
+    render("edited cat");
+    const write = { original: "cat", offset: 0, after: 3, replaced: { text: "dog", count: 1, moved: 0 } };
+    const guards = ["isPlaceChanged", "isPlaceCurrent&&isCommitDue"];
+    expect(guards.filter((guard) => search._isReplaceGuardTrue(guard, { write }))).toEqual(["isPlaceChanged"]);
+  });
+
   it("AT-SRCH-32 (INV-128 (4)) should select nothing on the answer after typing in the code editor while it searches, so that the next key deletes nothing, and ask in the count to search again", async () => {
     over(fakeBackground("waits"));
     const { box, editor } = codeEditor("KEEPME cat");
@@ -893,6 +1106,44 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     expect(els.count.textContent).toBe(M.count(2, "4"));
   });
 
+  it.each(["Next", "ArrowDown"])("AT-NF7-14 (11-x) should advance only once when replacement finishes before the frame for %s", async (input) => {
+    render(DOC);
+    over(fakeBackground("waits"));
+    vi.useFakeTimers();
+    const answerWorker = async () => {
+      const worker = workers.at(-1)!;
+      worker.send({ kind: "started" });
+      worker.answer();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    try {
+      els.regex.click();
+      type("c.t");
+      await vi.advanceTimersByTimeAsync(REGEX_TYPING_PAUSE_MS);
+      await answerWorker();
+      expect(els.count.textContent).toBe(M.count(1, "4"));
+
+      search.el.replaceInput.value = "dog";
+      els.replaceOne.click();
+      expect(search._currentFindReplaceState).toBe("computing");
+      if (input === "Next") els.next.click();
+      else key("ArrowDown");
+      await answerWorker();
+      expect(search._currentFindReplaceState).toBe("findingNextMatch");
+      await answerWorker();
+      expect(search._currentFindReplaceState).toBe("idle");
+      expect(els.count.textContent).toBe(M.count(1, "3"));
+
+      await vi.advanceTimersByTimeAsync(40);
+      expect(els.count.textContent).toBe(M.count(1, "3"));
+      els.next.click();
+      await vi.advanceTimersByTimeAsync(40);
+      expect(els.count.textContent).toBe(M.count(2, "3"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("AT-SRCH-37 (INV-128 (3)) should give the replace the places of the matches, and none when the search stopped at its limit", async () => {
     render(DOC);
     over(fakeBackground("waits"));
@@ -928,11 +1179,36 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
         search.setCodeEditor(null);
         search.setReplaceEnabled(false);
       }
-      expect(els.count.textContent, next).toBe("");
+      expect(els.count.textContent, next).toBe(M.stale);
       await answer();
       expect([editor.setText.mock.calls.length, host.toast.mock.calls, els.count.textContent], next).toEqual([0, [], M.stale]);
       box.remove();
     }
+  });
+
+  it.each(["text", "query", "disabled"])("AT-NF7-07 (11-x) should skip the write when %s changes during the second commit", async (change) => {
+    render(DOC);
+    over(fakeBackground("waits"));
+    await typeRegex("c.t");
+    await answer();
+    let committed!: () => void;
+    host.beforeReplace.mockImplementationOnce((then) => (then(), true)).mockImplementationOnce((then) => {
+      committed = then;
+      return true;
+    });
+    els.replaceAll.click();
+    workers[1].send({ kind: "started" });
+    await answer();
+    expect(search._currentFindReplaceState).toBe("awaitingWriteCommit");
+    if (change === "text") render(`${DOC}\nEdited.\n`);
+    if (change === "query") type("sat");
+    if (change === "disabled") search.setReplaceEnabled(false);
+    committed();
+    expect(replaced).toEqual([]);
+    expect(host.toast).not.toHaveBeenCalled();
+    expect(search._currentFindReplaceState).toBe("idle");
+    expect(search._press).toBeNull();
+    if (change !== "query") expect(els.count.textContent).toBe(M.stale);
   });
 
   it("AT-SRCH-42 (INV-80 (5-v)) should replace nothing and keep the count when the user refuses the question of INV-56 after the search or the replace of a press", async () => {

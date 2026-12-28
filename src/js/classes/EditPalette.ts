@@ -8,7 +8,7 @@ import EventTimer from "./EventTimer.ts";
 import type EventTurn from "./EventTurn.ts";
 import { isBeyondDragThreshold, isPointerlessClick } from "../pointerInput.ts";
 import { isImeKey } from "../keyInput.ts";
-import { paletteViewport, placeSubPalette } from "../subPalettePlacement.ts";
+import { readPaletteViewport, placeSubPalette } from "../subPalettePlacement.ts";
 
 /** Summary: The type shall hold one button of the palette, a sub-palette or a menu (stateKey: the key of setButtonStates(); null = always enabled; without an icon the button shows its label). */
 type PaletteItem = {
@@ -22,7 +22,7 @@ type PaletteItem = {
 };
 
 /** Summary: The type shall hold what a palette button does when it is pressed and released. */
-type PaletteButtonInfo = { command: string; arg: string | undefined; stateKey: string | null; popover: string | null; enabled: boolean };
+type PaletteButtonInfo = { command: string; arg: string | undefined; stateKey: string | null; popover: string | null; isEnabled: boolean };
 
 /** Summary: The type shall hold which buttons can work now, by their state key, and the alignment of the column of now (5.15.5). */
 export type PaletteButtonStates = {
@@ -116,10 +116,13 @@ const END = "[*]";
 // Spec: 11-f.
 const HIDDEN = "hidden";
 const EXPANDED = "expanded";
-const MERMAID_OPEN = "mermaidMenuOpen";
-const FORMAT_OPEN = "formatMenuOpen";
-const TABLE_OPEN = "tableMenuOpen";
+const MERMAID_OPEN = "mermaidPaletteOpen";
+const FORMAT_OPEN = "formatPaletteOpen";
+const TABLE_OPEN = "tablePaletteOpen";
 const MINIMIZED = "minimized";
+const MINIMIZED_WITH_MERMAID = "minimizedWithMermaid";
+const MINIMIZED_WITH_FORMAT = "minimizedWithFormat";
+const MINIMIZED_WITH_TABLE = "minimizedWithTable";
 const SAVE_AS_OPEN = "saveAsMenuOpen";
 const PAPER_OPEN = "paperMenuOpen";
 
@@ -304,22 +307,35 @@ export const paletteGestureStateMachine: PaletteStateMachine = Object.freeze({
   ),
 });
 
-const DISPLAY_STATES = [HIDDEN, EXPANDED, MERMAID_OPEN, FORMAT_OPEN, TABLE_OPEN, MINIMIZED, SAVE_AS_OPEN, PAPER_OPEN];
+const DISPLAY_STATES = [
+  HIDDEN, EXPANDED, MERMAID_OPEN, FORMAT_OPEN, TABLE_OPEN,
+  MINIMIZED, MINIMIZED_WITH_MERMAID, MINIMIZED_WITH_FORMAT, MINIMIZED_WITH_TABLE,
+  SAVE_AS_OPEN, PAPER_OPEN,
+];
 /** @purity pure */
 const displayTransitions = (...cells: (TableEntry | null)[]) => row(DISPLAY_STATES, cells);
 /** @purity pure */
 const popoverSwitchTransition = (state: string) => cell(state, ["closePopover", "openPopover"]);
 /** @purity pure */
-const popoverCloseTransition = (actions: string[] = []) => cell(EXPANDED, ["closePopover", ...actions]);
-const minimize = cell(MINIMIZED, ["closePopover", "keepGripPosition"]);
-const minimizeSubPalette = cell(MINIMIZED, ["rememberSubPalette", "closePopover", "keepGripPosition"]);
+const minimizeSubPalette = (state: string) => cell(state, ["closePopover", "keepGripPosition"]);
+/** @purity pure */
+const expandWithSubPalette = (state: string) => cell(state, ["keepGripPosition", "openPopover", "clampIntoViewport"]);
+const minimize = minimizeSubPalette(MINIMIZED);
 const hideWithMenu = cell(HIDDEN, ["endEditLook", "closePopover", "sendDisplayHidden"]);
-const menuClosed = popoverCloseTransition();
-const menuItemRun = popoverCloseTransition(["runItemCommand"]);
+const hideMinimized = cell(HIDDEN, ["endEditLook", "restoreExpandedLayout", "sendDisplayHidden"]);
+const menuClosed = cell(EXPANDED, ["closePopover"]);
+const menuItemRun = cell(EXPANDED, ["closePopover", "runItemCommand"]);
+const minimizedWithoutPanel = cell(MINIMIZED, []);
+const withoutMinimized = [null, null, null, null];
+const switchToMermaid = popoverSwitchTransition(MERMAID_OPEN);
+const switchToFormat = popoverSwitchTransition(FORMAT_OPEN);
+const switchToTable = popoverSwitchTransition(TABLE_OPEN);
+const switchToSaveAs = popoverSwitchTransition(SAVE_AS_OPEN);
 /** Spec: INV-145. @purity pure */
 const subPaletteItemRun = (state: string) => cell(state, ["runItemCommand"]);
 /** @purity pure */
 const resizeTransition = (state: string) => cell(state, ["clampIntoViewport"]);
+const closeOpenMenu = displayTransitions(null, null, null, null, null, ...withoutMinimized, menuClosed, menuClosed);
 
 /** Spec: 11-f. */
 export const paletteDisplayStateMachine: PaletteStateMachine = Object.freeze({
@@ -327,39 +343,60 @@ export const paletteDisplayStateMachine: PaletteStateMachine = Object.freeze({
   paletteHidden: displayTransitions(
     null,
     cell(HIDDEN, ["endEditLook", "sendDisplayHidden"]),
-    hideWithMenu,
-    hideWithMenu,
-    hideWithMenu,
-    cell(HIDDEN, ["endEditLook", "restoreExpandedLayout", "forgetSubPalette", "sendDisplayHidden"]),
-    hideWithMenu,
-    hideWithMenu,
+    hideWithMenu, hideWithMenu, hideWithMenu,
+    hideMinimized, hideMinimized, hideMinimized, hideMinimized,
+    hideWithMenu, hideWithMenu,
   ),
   minimizeToggled: displayTransitions(
     null,
     cell(MINIMIZED, ["keepGripPosition"]),
-    minimizeSubPalette,
-    minimizeSubPalette,
-    minimizeSubPalette,
-    cell(EXPANDED, ["keepGripPosition", "clampIntoViewport", "restoreSubPalette"]),
-    minimize,
-    minimize,
+    minimizeSubPalette(MINIMIZED_WITH_MERMAID),
+    minimizeSubPalette(MINIMIZED_WITH_FORMAT),
+    minimizeSubPalette(MINIMIZED_WITH_TABLE),
+    cell(EXPANDED, ["keepGripPosition", "clampIntoViewport"]),
+    expandWithSubPalette(MERMAID_OPEN),
+    expandWithSubPalette(FORMAT_OPEN),
+    expandWithSubPalette(TABLE_OPEN),
+    minimize, minimize,
   ),
-  mermaidButtonRun: displayTransitions(null, cell(MERMAID_OPEN, ["openPopover"]), popoverCloseTransition(), popoverSwitchTransition(MERMAID_OPEN), popoverSwitchTransition(MERMAID_OPEN), null, popoverSwitchTransition(MERMAID_OPEN), popoverSwitchTransition(MERMAID_OPEN)),
-  formatButtonRun: displayTransitions(null, cell(FORMAT_OPEN, ["openPopover"]), popoverSwitchTransition(FORMAT_OPEN), popoverCloseTransition(), popoverSwitchTransition(FORMAT_OPEN), null, popoverSwitchTransition(FORMAT_OPEN), popoverSwitchTransition(FORMAT_OPEN)),
-  tableButtonRun: displayTransitions(null, cell(TABLE_OPEN, ["openPopover"]), popoverSwitchTransition(TABLE_OPEN), popoverSwitchTransition(TABLE_OPEN), popoverCloseTransition(), null, popoverSwitchTransition(TABLE_OPEN), popoverSwitchTransition(TABLE_OPEN)),
-  saveAsButtonRun: displayTransitions(null, cell(SAVE_AS_OPEN, ["openPopover"]), popoverSwitchTransition(SAVE_AS_OPEN), popoverSwitchTransition(SAVE_AS_OPEN), popoverSwitchTransition(SAVE_AS_OPEN), null, popoverCloseTransition(), popoverCloseTransition()),
-  pdfButtonRun: displayTransitions(null, null, null, null, null, null, popoverSwitchTransition(PAPER_OPEN)),
-  popoverItemRun: displayTransitions(null, null, subPaletteItemRun(MERMAID_OPEN), subPaletteItemRun(FORMAT_OPEN), subPaletteItemRun(TABLE_OPEN), null, menuItemRun, menuItemRun),
-  popoverEscapePressed: displayTransitions(null, null, null, null, null, null, menuClosed, menuClosed),
-  pointerPressedOutsidePalette: displayTransitions(null, null, null, null, null, null, menuClosed, menuClosed),
-  closePanelRequested: displayTransitions(null, null, menuClosed, menuClosed, menuClosed, null, menuClosed, menuClosed),
-  viewportResized: displayTransitions(
+  mermaidButtonRun: displayTransitions(
+    null, cell(MERMAID_OPEN, ["openPopover"]), menuClosed, switchToMermaid, switchToMermaid,
+    ...withoutMinimized, switchToMermaid, switchToMermaid,
+  ),
+  formatButtonRun: displayTransitions(
+    null, cell(FORMAT_OPEN, ["openPopover"]), switchToFormat, menuClosed, switchToFormat,
+    ...withoutMinimized, switchToFormat, switchToFormat,
+  ),
+  tableButtonRun: displayTransitions(
+    null, cell(TABLE_OPEN, ["openPopover"]), switchToTable, switchToTable, menuClosed,
+    ...withoutMinimized, switchToTable, switchToTable,
+  ),
+  saveAsButtonRun: displayTransitions(
+    null, cell(SAVE_AS_OPEN, ["openPopover"]), switchToSaveAs, switchToSaveAs, switchToSaveAs,
+    ...withoutMinimized, menuClosed, menuClosed,
+  ),
+  pdfButtonRun: displayTransitions(null, null, null, null, null, ...withoutMinimized, popoverSwitchTransition(PAPER_OPEN)),
+  popoverItemRun: displayTransitions(
+    null, null, subPaletteItemRun(MERMAID_OPEN), subPaletteItemRun(FORMAT_OPEN), subPaletteItemRun(TABLE_OPEN),
+    ...withoutMinimized, menuItemRun, menuItemRun,
+  ),
+  popoverEscapePressed: closeOpenMenu,
+  pointerPressedOutsidePalette: closeOpenMenu,
+  closePanelRequested: displayTransitions(
+    null, null, menuClosed, menuClosed, menuClosed,
+    null, minimizedWithoutPanel, minimizedWithoutPanel, minimizedWithoutPanel,
+    menuClosed, menuClosed,
+  ),
+  visibleAreaChanged: displayTransitions(
     null,
-    cell(EXPANDED, ["clampIntoViewport"]),
+    resizeTransition(EXPANDED),
     resizeTransition(MERMAID_OPEN),
     resizeTransition(FORMAT_OPEN),
     resizeTransition(TABLE_OPEN),
-    cell(MINIMIZED, ["clampIntoViewport"]),
+    resizeTransition(MINIMIZED),
+    resizeTransition(MINIMIZED_WITH_MERMAID),
+    resizeTransition(MINIMIZED_WITH_FORMAT),
+    resizeTransition(MINIMIZED_WITH_TABLE),
     resizeTransition(SAVE_AS_OPEN),
     resizeTransition(PAPER_OPEN),
   ),
@@ -468,7 +505,6 @@ export default class EditPalette {
   declare _onDocumentClick: (e: MouseEvent) => void;
   declare _onDocumentKeyDown: (e: KeyboardEvent) => void;
   declare _onResize: () => void;
-  declare _subPaletteToRestore: string | null;
   declare _cornerFrame: number;
   declare _dueButtonStates: (() => PaletteButtonStates) | null;
   declare _lastBox: { width: number; height: number; right: number; bottom: number } | null;
@@ -493,7 +529,6 @@ export default class EditPalette {
     this._dueButtonStates = null; // Summary: The field shall hold how to work out the button states that were asked for while the palette was hidden, or null.
     this._lastBox = null;
     this._grip = null;
-    this._subPaletteToRestore = null;
     this._buttons = new Map();
     this._openers = {}; // Summary: The field shall hold the opener button of each popover key.
     this._popovers = {};
@@ -520,7 +555,7 @@ export default class EditPalette {
       if (isPointerlessClick(e)) this._closeSubPaletteForOutsideButton(e.target);
     });
     this._onDocumentKeyDown = turn.entry((e: KeyboardEvent) => this._handleDocumentKeyDown(e));
-    this._onResize = turn.entry(() => this.dispatchDisplay("viewportResized"));
+    this._onResize = turn.entry(() => this.dispatchDisplay("visibleAreaChanged"));
     const onPointerDown = turn.entry((e: PointerEvent) => this._handlePointerDown(e));
     const onContextMenu = turn.entry((e: Event) => e.preventDefault()); // Spec: INV-68.
     for (const el of this._containers()) {
@@ -550,10 +585,15 @@ export default class EditPalette {
     return this._findOpenPopoverKey();
   }
 
-  /** Spec: INV-145. @purity semi-pure-mutable */
+  /** Spec: INV-145 (9). @purity semi-pure-mutable */
   hasOpenSubPalette(): boolean {
-    const key = this._findOpenPopoverKey() ?? this._subPaletteToRestore;
+    const key = this._findOpenPopoverKey();
     return key !== null && POPOVERS[key].isSubPalette === true;
+  }
+
+  /** Spec: 11-f. @purity semi-pure-mutable */
+  isSubPaletteKept(): boolean {
+    return this.hasOpenSubPalette() || this._currentPaletteDisplayState.startsWith("minimizedWith");
   }
 
   /**
@@ -561,7 +601,7 @@ export default class EditPalette {
    * @purity semi-pure-mutable
    */
   isMinimized(): boolean {
-    return this._currentPaletteDisplayState === MINIMIZED;
+    return this._currentPaletteDisplayState.startsWith(MINIMIZED);
   }
 
   /**
@@ -672,9 +712,9 @@ export default class EditPalette {
   setButtonStates(states: PaletteButtonStates) {
     this._dueButtonStates = null;
     for (const [button, info] of this._buttons) {
-      info.enabled = info.stateKey === null || Boolean((states as Record<string, unknown>)[info.stateKey]);
+      info.isEnabled = info.stateKey === null || Boolean((states as Record<string, unknown>)[info.stateKey]);
       const canClose = button.getAttribute("aria-expanded") === "true";
-      setAttributeIfChanged(button, "aria-disabled", String(!info.enabled && !canClose));
+      setAttributeIfChanged(button, "aria-disabled", String(!info.isEnabled && !canClose));
       if (info.command === "alignColumn") setAttributeIfChanged(button, "aria-pressed", String(states.alignment === info.arg));
     }
   }
@@ -733,34 +773,33 @@ export default class EditPalette {
   }
 
   /**
-   * Spec: INV-85 (4).
+   * Spec: INV-85 (4), 11-f.
    * Why: Owner ruling NE-2 decided the buttons of the code editor's palette.
-   * Summary: When the mode changes, the method shall close an open popover.
    * @purity non-pure
    */
   setMode(mode: "markdown" | "code") {
     const isCode = mode === "code";
     if (isCode === this._root.classList.contains(CODE_CLASS)) return;
-    this._subPaletteToRestore = null;
-    if (this._findOpenPopoverKey()) this.dispatchDisplay("closePanelRequested");
+    this.dispatchDisplay("closePanelRequested");
     this._root.classList.toggle(CODE_CLASS, isCode);
     // Spec: INV-116 (5).
     // Why: The code editor's [Save as] opens nothing, so it does not say that it could.
     if (isCode) this._openers.saveAs.removeAttribute("aria-expanded");
     else this._openers.saveAs.setAttribute("aria-expanded", "false");
-    // Why: Only the buttons of the palette itself are hidden, because a popover opens from one of them only.
-    for (const [button, info] of this._buttons) {
-      if (this._root.contains(button)) button.hidden = isCode && !CODE_COMMANDS.has(info.command);
+    let save: HTMLElement | null = null;
+    let undo: HTMLElement | null = null;
+    for (const [button, { command }] of this._buttons) {
+      if (!this._root.contains(button)) continue;
+      button.hidden = isCode && !CODE_COMMANDS.has(command);
+      if (command === "save") save = button;
+      if (command === "undo") undo = button;
     }
     const [firstRow, secondRow] = this._rows;
-    const from = isCode ? secondRow : firstRow;
-    const save = from.querySelector(":scope > #paletteSave") as HTMLElement;
-    const undo = from.querySelector(":scope > #paletteUndo") as HTMLElement;
     const saveAs = this._openers.saveAs;
     if (isCode) {
-      firstRow.append(save, saveAs, undo, ...this._codeButtons);
+      firstRow.append(save!, saveAs, undo!, ...this._codeButtons);
     } else {
-      secondRow.append(undo, save, saveAs);
+      secondRow.append(undo!, save!, saveAs);
       for (const button of this._codeButtons) button.remove();
     }
   }
@@ -960,7 +999,7 @@ export default class EditPalette {
       case "placeAtBottomRight": {
         const rect = this._root.getBoundingClientRect();
         const margin = CONFIG.edit.paletteMarginPx;
-        const view = paletteViewport();
+        const view = readPaletteViewport();
         this._placeAt(view.right - rect.width - margin, view.bottom - rect.height - margin);
         break;
       }
@@ -970,18 +1009,6 @@ export default class EditPalette {
       case "openPopover":
         this._setPopoverOpen(this._popoverKeyOf(to), true);
         break;
-      case "rememberSubPalette":
-        this._subPaletteToRestore = this._popoverKeyOf(from);
-        break;
-      case "forgetSubPalette":
-        this._subPaletteToRestore = null;
-        break;
-      case "restoreSubPalette": {
-        const key = this._subPaletteToRestore;
-        this._subPaletteToRestore = null;
-        if (key) this.dispatchDisplay(POPOVERS[key].runEvent);
-        break;
-      }
       case "restoreExpandedLayout":
         this._root.classList.remove(MINIMIZED_CLASS);
         break;
@@ -989,7 +1016,7 @@ export default class EditPalette {
         // Why: The layout switches between the minimized and the expanded one of the
         // next state, then the palette moves so that the grip stays where it was.
         const gripBefore = (this._grip as HTMLElement).getBoundingClientRect();
-        this._root.classList.toggle(MINIMIZED_CLASS, to === MINIMIZED);
+        this._root.classList.toggle(MINIMIZED_CLASS, this.isMinimized());
         const after = (this._grip as HTMLElement).getBoundingClientRect();
         const position = this._position();
         this._placeAt(position.left + gripBefore.left - after.left, position.top + gripBefore.top - after.top);
@@ -1058,7 +1085,7 @@ export default class EditPalette {
     for (const opener of openers) opener.setAttribute("aria-expanded", String(open));
     if (POPOVERS[key].isSubPalette) {
       const opener = this._openers[key];
-      const wasDisabled = this._buttons.get(opener)?.enabled === false;
+      const wasDisabled = this._buttons.get(opener)?.isEnabled === false;
       setAttributeIfChanged(opener, "aria-disabled", String(wasDisabled && !open));
       if (open) {
         const { left, top } = this._position();
@@ -1130,12 +1157,10 @@ export default class EditPalette {
 
   /** Spec: INV-145. @purity non-pure */
   _closeSubPaletteForOutsideButton(target: EventTarget | null) {
-    if (!this.hasOpenSubPalette()) return;
+    if (!this.isSubPaletteKept()) return;
     const button = target instanceof Element ? target.closest("button") : null;
     const isOutsideButton = button && !this.isPaletteNode(button) && !button.closest("#preview");
-    if (!isOutsideButton) return;
-    this._subPaletteToRestore = null;
-    this.dispatchDisplay("closePanelRequested");
+    if (isOutsideButton) this.dispatchDisplay("closePanelRequested");
   }
 
   /**
@@ -1171,7 +1196,7 @@ export default class EditPalette {
   /** @purity non-pure */
   _placeAt(left: number, top: number) {
     const rect = this._root.getBoundingClientRect();
-    const view = paletteViewport();
+    const view = readPaletteViewport();
     const x = clamp(left, view.left, view.right - rect.width);
     const y = clamp(top, view.top, view.bottom - rect.height);
     this._root.style.left = `${x}px`;
@@ -1182,6 +1207,7 @@ export default class EditPalette {
     const key = this._findOpenPopoverKey();
     if (!key) return;
     const panel = this._popovers[key];
+    if (panel.hidden) return;
     if (POPOVERS[key].isSubPalette) {
       placeSubPalette(panel, { left: x, top: y, right, bottom }, view, POPOVER_GAP_PX);
     } else this._placePopover(panel);
@@ -1260,10 +1286,10 @@ export default class EditPalette {
   _buildButton(item: PaletteItem, popover: string | null): HTMLButtonElement {
     const button = createButton(item.id, item.label, item.icon ? ICONS[item.icon] : item.label);
     if (!item.icon) button.classList.add("edit-palette-text");
-    const enabled = item.stateKey === null;
-    button.setAttribute("aria-disabled", String(!enabled));
+    const isEnabled = item.stateKey === null;
+    button.setAttribute("aria-disabled", String(!isEnabled));
     if (item.command === "alignColumn") button.setAttribute("aria-pressed", "false");
-    this._buttons.set(button, { command: item.command, arg: item.arg, stateKey: item.stateKey, popover: item.popover ?? popover, enabled });
+    this._buttons.set(button, { command: item.command, arg: item.arg, stateKey: item.stateKey, popover: item.popover ?? popover, isEnabled });
     if (item.popover) {
       this._openers[item.popover] = button;
       button.insertAdjacentHTML("beforeend", ICONS.submenu);

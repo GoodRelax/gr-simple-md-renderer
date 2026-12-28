@@ -340,7 +340,8 @@ export default class ScrollMemento implements ScrollPort {
     while (node && node.parentNode !== this.container) node = node.parentNode;
     if (!element || !node) return null;
     const indices = this._childIndices ??= new ChildElementIndices(this.container);
-    const block = this._blockPlace(indices.indexOf(node as Element));
+    const index = indices.indexOf(node as Element);
+    const block = index === null ? null : this._blockPlace(index);
     if (!block) return null;
     const moved = offsetTop - target.getBoundingClientRect().top;
     return { element, edge: "top", offsetTop: element.getBoundingClientRect().top + moved, block: { ...block, offsetTop: block.offsetTop + moved }, isJump: true, at: this.readScrollTop() };
@@ -422,13 +423,13 @@ export default class ScrollMemento implements ScrollPort {
    * Why: A request can land a step below pos (see _scrollDocumentNear), and where it lands depends on the request alone, so going back to the nearest one lands where it did.
    * @purity non-pure
    */
-  restore(pos: number, resetHorizontal = false) {
-    if (resetHorizontal) this.container.scrollLeft = 0;
+  restore(pos: number, isHorizontalReset = false) {
+    if (isHorizontalReset) this.container.scrollLeft = 0;
     if (!this.isDocumentScrollUsed) {
       this.container.scrollTop = pos;
       return;
     }
-    const left = resetHorizontal ? 0 : window.scrollX;
+    const left = isHorizontalReset ? 0 : window.scrollX;
     window.scrollTo(left, pos);
     const span = ScrollMemento._scrollSearchSpanPx();
     let best = pos;

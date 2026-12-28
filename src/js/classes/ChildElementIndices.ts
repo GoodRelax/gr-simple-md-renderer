@@ -22,12 +22,12 @@ export default class ChildElementIndices {
    * Why: A jump can follow a redraw in the same turn, before the observer callback.
    * @purity non-pure
    */
-  indexOf(child: Element): number {
+  indexOf(child: Element): number | null {
     if (this._observer.takeRecords().length) this._indices = null;
     if (!this._indices) {
       this._indices = new WeakMap();
       for (const [index, element] of [...this._parent.children].entries()) this._indices.set(element, index);
     }
-    return this._indices.get(child) ?? -1;
+    return this._indices.get(child) ?? null;
   }
 }

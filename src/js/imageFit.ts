@@ -4,8 +4,8 @@
 type ZoomLimits = { min: number; max: number; step: number; imageSteps: number };
 
 type ImageZoomRange = {
-  baseWidth: number;
-  upperWidth: number;
+  baseWidthPx: number;
+  upperWidthPx: number;
   upperStep: number;
   lowerStep: number;
   lowerScale: number;
@@ -19,15 +19,15 @@ export function drawnImageWidth(boxWidth: number, boxHeight: number, naturalWidt
 }
 
 /** Spec: INV-117. @purity pure */
-export function isImageFitLimited(drawnWidth: number, writtenWidth: number, naturalWidth: number): boolean {
-  return drawnWidth > 0 && drawnWidth + 1 < Math.min(writtenWidth, naturalWidth);
+export function isImageFitLimited(drawnWidthPx: number, uncappedWidthPx: number, naturalWidthPx: number): boolean {
+  return drawnWidthPx > 0 && drawnWidthPx + 1 < Math.min(uncappedWidthPx, naturalWidthPx);
 }
 
 /** Spec: INV-117. @purity pure */
-export function imageZoomRange(baseWidth: number, naturalWidth: number, limits: ZoomLimits): ImageZoomRange {
+export function imageZoomRange(baseWidthPx: number, naturalWidthPx: number, limits: ZoomLimits): ImageZoomRange {
   return {
-    baseWidth,
-    upperWidth: Math.max(baseWidth * limits.max, naturalWidth),
+    baseWidthPx,
+    upperWidthPx: Math.max(baseWidthPx * limits.max, naturalWidthPx),
     upperStep: limits.imageSteps,
     lowerStep: -Math.round((1 - limits.min) / limits.step),
     lowerScale: limits.min,
@@ -42,8 +42,8 @@ export function nextImageZoomStep(step: number, direction: -1 | 1, range: ImageZ
 
 /** Spec: INV-117. @purity pure */
 export function imageWidthAtStep(step: number, range: ImageZoomRange): number {
-  if (step === range.lowerStep) return range.baseWidth * range.lowerScale;
-  if (step === range.upperStep) return range.upperWidth;
-  if (step < 0) return range.baseWidth * (1 + step * range.lowerScaleStep);
-  return range.baseWidth + (range.upperWidth - range.baseWidth) * step / range.upperStep;
+  if (step === range.lowerStep) return range.baseWidthPx * range.lowerScale;
+  if (step === range.upperStep) return range.upperWidthPx;
+  if (step < 0) return range.baseWidthPx * (1 + step * range.lowerScaleStep);
+  return range.baseWidthPx + (range.upperWidthPx - range.baseWidthPx) * step / range.upperStep;
 }

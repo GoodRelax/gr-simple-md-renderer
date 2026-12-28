@@ -11,10 +11,12 @@ import type MatchHighlight from "./MatchHighlight.ts";
 import type { MarkedEditor, MatchPlace } from "./MatchHighlight.ts";
 import { CONFIG } from "../config.ts";
 import type BackgroundTask from "./BackgroundTask.ts";
-import type { WorkOutcome } from "../backgroundWorkPorts.ts";
-import type { ResultOf, WorkerTask } from "../backgroundTasks.ts";
+import { findReplaceStateMachine } from "../findReplaceTransitions.ts";
+import type { FindReplaceInput, FindReplaceState } from "../findReplaceTransitions.ts";
+import { selectCell } from "../stateTable.ts";
 import type { FindConditions, FindTask, ReplaceResult, ReplaceTask, TextMatch } from "../textSearch.ts";
 import { isImeKey } from "../keyInput.ts";
+import { errorNameForLog } from "../textTransforms.ts";
 
 type FindElements = {
   button: HTMLButtonElement;
@@ -47,15 +49,32 @@ type FindHost = {
   turn: EventTurn;
   beforeReplace: (then: () => void, failed?: () => void) => boolean;
   toast: (message: string) => void;
-  documentId?: (code: boolean) => number | null;
+  documentId?: (isCode: boolean) => number | null;
   selectionForOperation?: () => FinishSelection | null;
 };
 type FindCodeEditor = MarkedEditor & {
   text: () => string;
   setText: (text: string, selStart: number, selEnd: number) => void;
 };
-type ReplacePress = FindConditions & { template: string; editor: FindCodeEditor | null; documentId: number | null; movement: number };
-type PendingReveal = { match: TextMatch; editor: FindCodeEditor; generation: number | null };
+type ReplacePress = {
+  conditions: FindConditions;
+  template: string;
+  isAll: boolean;
+  editor: FindCodeEditor | null;
+  documentId: number | null;
+};
+type ReplaceWrite = { original: string; offset: number; after: number; replaced: ReplaceResult };
+type ReplaceInput = {
+  incoming?: ReplacePress;
+  press?: ReplacePress;
+  current?: number;
+  write?: ReplaceWrite;
+  after?: number;
+  finish?: FinishSelection | null;
+  steps?: number;
+  isSearchStale?: boolean;
+};
+type PendingReveal = { match: TextMatch; editor: FindCodeEditor; documentId: number | null };
 /** Spec: INV-80 (2), INV-128. */
 type FindProblem = "invalid" | "tooSlow" | "unavailable";
 
@@ -76,16 +95,16 @@ export default class DocumentFind {
   declare _mode: string;
   declare _codeEditor: FindCodeEditor | null;
   declare _regexTask: Pick<BackgroundTask, "run" | "cancel" | "isBusy">;
-  declare _pattern: RegExp | null;
-  declare _problem: FindProblem | null;
-  declare _searched: FindConditions | null;
-  declare _isStale: boolean;
+  declare _query: { pattern: RegExp | null; problem: FindProblem | null; searched: FindConditions | null; isStale: boolean };
   declare _text: string;
   declare _matches: TextMatch[];
   declare _current: number;
-  declare _motion: { timer: number; steps: number; frame: number; reveal: PendingReveal | null; generation: number };
+  declare _typingTimer: number;
+  declare _stepFrame: { steps: number; frame: number };
+  declare _pendingReveal: PendingReveal | null;
   declare _stepsWhileSearching: number;
-  declare _replacement: ReplacePress | null;
+  declare _currentFindReplaceState: FindReplaceState;
+  declare _press: ReplacePress | null;
   declare _onResize: () => void;
 
   /**
@@ -120,17 +139,16 @@ export default class DocumentFind {
     this._mode = "unrendered";
     this._codeEditor = null; // Summary: The field shall hold the code editor while the code view is in edit mode (setCodeEditor).
     this._regexTask = regexTask;
-    this._pattern = null; // Summary: The field shall hold the pattern of the matches, or null for none (an empty query, or an invalid one: _problem).
-    this._problem = null; // Summary: The field shall hold why the search has no matches to show, or null.
-    this._searched = null; // Summary: The field shall hold the conditions of the matches ({query, isRegex, matchesCase}), or null when not searched for this text.
-    this._isStale = false; // Summary: The field shall be true when the text changed after a regular expression search, which is not run again by itself (M2).
+    this._query = { pattern: null, problem: null, searched: null, isStale: false };
     this._text = "";
     this._matches = [];
     this._current = -1; // Summary: The field shall hold the index of the match gone to, or -1 for none yet.
-    // Summary: The field shall hold the typing timer, the signed number of moves due next frame, that frame and a move waiting for the editor's range.
-    this._motion = { timer: 0, steps: 0, frame: 0, reveal: null, generation: 0 };
-    this._stepsWhileSearching = 0; // Summary: The field shall hold the count of the steps asked for while the matches were searched.
-    this._replacement = null; // Summary: The field shall hold the press whose regular expression is still being worked on.
+    this._typingTimer = 0;
+    this._stepFrame = { steps: 0, frame: 0 };
+    this._pendingReveal = null;
+    this._stepsWhileSearching = 0;
+    this._currentFindReplaceState = "idle";
+    this._press = null;
     this._onResize = this.host.turn.entry(() => placeSidePanels(this.el.column, this.scrollMemento));
     this._wire();
   }
@@ -158,7 +176,7 @@ export default class DocumentFind {
    * @purity semi-pure-mutable
    */
   _isSearched() {
-    return this._searched !== null && isSameSearch(this._searched, this._conditions());
+    return this._query.searched !== null && isSameSearch(this._query.searched, this._conditions());
   }
 
   /**
@@ -188,16 +206,52 @@ export default class DocumentFind {
     return this._codeEditor !== null && this._codeEditor.text() !== this._text;
   }
 
-  /** Spec: INV-55, INV-128 (3). @purity semi-pure-mutable */
-  _sameDocument(pressed: ReplacePress): boolean {
-    return pressed.documentId === (this.host.documentId?.(pressed.editor !== null) ?? null);
+  /** Spec: 11-x, INV-55, INV-128 (3). @purity semi-pure-mutable */
+  _hasSameReplaceTarget(pressed: ReplacePress): boolean {
+    return pressed.editor === this._codeEditor && pressed.documentId === (this.host.documentId?.(pressed.editor !== null) ?? null);
+  }
+
+  /** Spec: 11-x, INV-128 (3). @purity semi-pure-mutable */
+  _isPlaceCurrent(pressed: ReplacePress, original: string): boolean {
+    const canReplace = !this.el.replaceOne.disabled && (pressed.editor !== null || this._mode === "markdown");
+    const canWriteHere = this._hasSameReplaceTarget(pressed) && canReplace && !this._isTypingElsewhere();
+    return canWriteHere && this._documentText() === original;
+  }
+
+  /** Spec: 11-x. @purity semi-pure-mutable */
+  _isReplaceGuardTrue(guard: string, input: ReplaceInput): boolean {
+    const pressed = this._press as ReplacePress;
+    switch (guard) {
+      case "canReplace":
+        return !this.el.replaceOne.disabled && (this._mode === "markdown" || this._codeEditor !== null);
+      case "isPlainPress":
+        return !pressed.conditions.isRegex;
+      case "isSearchStale":
+        return input.isSearchStale === true;
+      case "hasMatchToReplace":
+        return this._matches.length > 0 && (pressed.isAll || this._current >= 0);
+      case "hasOnlyNextMatch":
+        return this._matches.length > 0 && !pressed.isAll && this._current < 0;
+      case "isPlaceCurrent":
+        return this._isPlaceCurrent(pressed, input.write!.original);
+      case "isPlaceChanged":
+        return !this._isPlaceCurrent(pressed, input.write!.original);
+      case "isPlaceCurrent&&isCommitDue": {
+        const isCommitDue = pressed.editor === null && pressed.conditions.isRegex;
+        return isCommitDue && this._isPlaceCurrent(pressed, input.write!.original);
+      }
+      case "isMoveDue":
+        return !pressed.isAll && this.isShown() && pressed.editor === this._codeEditor && isSameSearch(pressed.conditions, this._conditions());
+      default:
+        throw new Error(`Unknown Find guard: ${guard}`);
+    }
   }
 
   /** Spec: INV-80 (4), INV-148 (1). @purity semi-pure-mutable */
   _canFinishReveal(pending: PendingReveal, current: TextMatch): boolean {
-    const sameMatch = pending.match === current && pending.editor === this._codeEditor;
-    const sameDocument = pending.generation === (this.host.documentId?.(true) ?? null);
-    const canMove = sameMatch && sameDocument && this._isSearched() && !this._isTypingElsewhere();
+    const isSameMatch = pending.match === current && pending.editor === this._codeEditor;
+    const isSameDocument = pending.documentId === (this.host.documentId?.(true) ?? null);
+    const canMove = isSameMatch && isSameDocument && this._isSearched() && !this._isTypingElsewhere();
     if (!canMove) return false;
     const input = pending.editor.input;
     if (!input) return true;
@@ -243,7 +297,7 @@ export default class DocumentFind {
    * @purity non-pure
    */
   setCodeEditor(editor: FindCodeEditor | null) {
-    this._motion.reveal = null;
+    this._pendingReveal = null;
     this._codeEditor = editor;
     this._showReplaceRow();
     if (this.isShown()) this.refresh();
@@ -277,6 +331,7 @@ export default class DocumentFind {
   hide() {
     if (!this.isShown()) return;
     if (this.el.panel.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    this._postReplace("findChanged");
     this._cancelPending();
     this.matchHighlight.clearMarks();
     window.removeEventListener("resize", this._onResize);
@@ -293,21 +348,17 @@ export default class DocumentFind {
    */
   refresh() {
     // Spec: INV-55, INV-128 (3).
-    // Why: Identical text lets Find reuse completed matches, but the old press belongs to the previous document.
-    if (this._replacement && !this._sameDocument(this._replacement)) {
-      this._replacement = null;
-      this._regexTask.cancel();
-      if (this._matches.length === 0) return this._leaveStale();
-    }
-    const pending = this._motion.reveal;
-    this._motion.reveal = null;
-    const searched = this.isShown() && this._problem !== "invalid" ? this._searched : null;
+    // Why: Identical text can preserve matches even when a press has lost the target it was meant to edit.
+    if (this._press && !this._hasSameReplaceTarget(this._press)) return this._postDocumentReplaced(this._press);
+    const pending = this._pendingReveal;
+    this._pendingReveal = null;
+    const searched = this.isShown() && this._query.problem !== "invalid" ? this._query.searched : null;
     if (searched === null) return this._showCount();
     if (this._documentText() === this._text) {
       const current = this._matches[this._current];
       const finishReveal = current && pending && this._canFinishReveal(pending, current);
       if (finishReveal) {
-        if (!this.matchHighlight.revealMatch(this._readMatchPlace(current), false)) this._motion.reveal = pending;
+        if (!this.matchHighlight.revealMatch(this._readMatchPlace(current), { isSelected: true })) this._pendingReveal = pending;
       } else if (current) this.matchHighlight.markMatch(this._readMatchPlace(current));
       return this._showCount();
     }
@@ -321,37 +372,39 @@ export default class DocumentFind {
     const el = this.el;
     el.button.addEventListener("click", this.host.turn.entry(() => (this.isShown() ? this.hide() : this.open())));
     el.close.addEventListener("click", this.host.turn.entry(() => this.hide()));
-    el.prev.addEventListener("click", this.host.turn.entry(() => this._queueStep(-1)));
-    el.next.addEventListener("click", this.host.turn.entry(() => this._queueStep(1)));
+    el.prev.addEventListener("click", this.host.turn.entry(() => this._postReplace("stepPressed", { steps: -1 })));
+    el.next.addEventListener("click", this.host.turn.entry(() => this._postReplace("stepPressed", { steps: 1 })));
     el.replaceOne.addEventListener("click", this.host.turn.entry(() => this._replace(false)));
     el.replaceAll.addEventListener("click", this.host.turn.entry(() => this._replace(true)));
+    el.replaceInput.addEventListener("input", this.host.turn.entry(() => this._postReplace("findChanged")));
     for (const toggle of [el.matchCase, el.regex]) {
       /** @purity non-pure */
       toggle.addEventListener("click", this.host.turn.entry(() => {
         toggle.setAttribute("aria-pressed", String(!this._isTogglePressed(toggle)));
-        this._cancelPending();
-        this._search();
+        this._postReplace("findChanged", {}, /** @purity non-pure */ () => {
+          this._cancelPending();
+          this._search();
+        });
       }));
     }
     // Why: A key costs only the search (G10); the view moves when typing stops.
     // Why: A regular expression is searched only then (owner ruling S13): a slow
     // one does not block each key typed.
-    /** @purity non-pure */
-    el.input.addEventListener("input", this.host.turn.entry(() => {
+    el.input.addEventListener("input", this.host.turn.entry(() => this._postReplace("findChanged", {}, /** @purity non-pure */ () => {
       this._cancelPending();
-      this._isStale = false;
+      this._query.isStale = false;
       const mode = this._mode;
       const documentId = this.host.documentId?.(mode === "code");
       const isRegex = this._isTogglePressed(el.regex);
       if (!isRegex) void this._searchDocument();
       this._showCount();
       /** Spec: INV-80, INV-144. @purity non-pure */
-      this._motion.timer = setTimeout(this.host.turn.entry(() => {
+      this._typingTimer = setTimeout(this.host.turn.entry(() => {
         if (mode !== this._mode || documentId !== this.host.documentId?.(mode === "code")) return;
         if (isRegex) this._search();
         else this._step(1);
       }), isRegex ? REGEX_TYPING_PAUSE_MS : TYPING_PAUSE_MS);
-    }));
+    })));
     // Why: Down / Up: next / previous (owner ruling S7). Enter does nothing in
     // either field (S7, S12: it is pressed by mistake); Esc closes the panel
     // at once (S11).
@@ -365,7 +418,7 @@ export default class DocumentFind {
         if (!e.repeat) this.hide(); // Spec: INV-14 (3), INV-80 (6).
       } else if (isStepKey) {
         e.preventDefault();
-        this._queueStep(e.key === "ArrowDown" ? 1 : -1);
+        this._postReplace("stepPressed", { steps: e.key === "ArrowDown" ? 1 : -1 });
       }
     }));
   }
@@ -383,59 +436,46 @@ export default class DocumentFind {
   /**
    * Spec: INV-80 (3), INV-128.
    * Summary: The method shall search a plain query here and now, and a regular expression in the background.
-   * @param next - called when the search ended (the matches are there, or _problem says why not), and never when it was canceled
-   * @returns settles after next, or when the search was canceled
+   * @param next - called after a completed search, including an invalid expression
+   * @param stopped - called after cancellation or a change of the searched text
    * @purity non-pure
    */
-  _searchDocument(next: () => void | Promise<void> = () => {}): Promise<void> {
-    this._motion.reveal = null;
+  _searchDocument(next: () => void = () => {}, stopped?: () => void): Promise<void> {
+    this._pendingReveal = null;
     this.matchHighlight.clearMarks();
     const conditions = this._conditions();
-    this._searched = conditions;
-    this._isStale = false;
+    this._query = { searched: conditions, isStale: false, pattern: null, problem: null };
     this._text = this._documentText();
     this._current = -1;
-    this._problem = null;
     this._matches = [];
     this._stepsWhileSearching = 0;
     try {
-      this._pattern = searchPattern(conditions.query, conditions);
+      this._query.pattern = searchPattern(conditions.query, conditions);
     } catch {
-      this._pattern = null;
-      this._problem = "invalid";
+      this._query.problem = "invalid";
     }
-    if (!this._pattern || !conditions.isRegex) {
+    const pattern = this._query.pattern;
+    if (!pattern || !conditions.isRegex) {
       this._regexTask.cancel();
-      if (this._pattern) this._matches = findMatches(this._text, this._pattern, MAX_MATCHES);
+      if (pattern) this._matches = findMatches(this._text, pattern, MAX_MATCHES);
       return Promise.resolve(next());
     }
-    const { source, flags } = this._pattern;
+    const { source, flags } = pattern;
     const task: FindTask = { kind: "find", text: this._text, source, flags, limit: MAX_MATCHES };
     /** @purity non-pure */
-    const work = this._inBackground(task, (outcome) => {
-      // Why: The code editor tells a change only at the typing pause, so the text typed during the search is seen here first, and its matches would be at wrong places.
-      if (this._documentText() !== this._text) return this._leaveStale();
+    const work = this._regexTask.run(task, CONFIG.find.regexLimitMs).then(this.host.turn.entry((outcome) => {
+      if (outcome.kind === "canceled" || conditions !== this._query.searched) return stopped?.();
+      // Why: The code editor reports typing only at the pause.
+      if (this._documentText() !== task.text) {
+        this._leaveStale();
+        return stopped?.();
+      }
       if (outcome.kind === "done") this._matches = outcome.value;
-      else this._problem = outcome.kind === "unavailable" ? "unavailable" : "tooSlow"; // Why: A pattern that throws while it runs asks too much of the browser too (Firefox: too much recursion).
-      return next();
-    });
+      else this._query.problem = outcome.kind === "unavailable" ? "unavailable" : "tooSlow";
+      next();
+    }));
     this._showCount();
     return work;
-  }
-
-  /**
-   * Spec: INV-128.
-   * @param ended - not called when the task was canceled
-   * @purity non-pure
-   */
-  _inBackground<T extends WorkerTask>(task: T, ended: (outcome: WorkOutcome<ResultOf<T>>) => void | Promise<void>): Promise<void> {
-    const pressed = this._replacement;
-    /** Spec: INV-128 (3)(4). @purity non-pure */
-    return this._regexTask.run(task, CONFIG.find.regexLimitMs).then(this.host.turn.entry((outcome) => {
-      if (outcome.kind === "canceled" || pressed !== this._replacement) return;
-      if (pressed && !this._sameDocument(pressed)) return this.refresh();
-      return ended(outcome);
-    }));
   }
 
   /**
@@ -450,12 +490,10 @@ export default class DocumentFind {
 
   /** @purity non-pure */
   _dropMatches() {
-    this._motion.reveal = null;
+    this._pendingReveal = null;
     this._regexTask.cancel();
     this.matchHighlight.clearMarks();
-    this._searched = null;
-    this._pattern = null;
-    this._problem = null;
+    this._query = { searched: null, pattern: null, problem: null, isStale: false };
     this._matches = [];
     this._current = -1;
     this._stepsWhileSearching = 0;
@@ -467,7 +505,7 @@ export default class DocumentFind {
    */
   _leaveStale() {
     this._dropMatches();
-    this._isStale = true;
+    this._query.isStale = true;
     this._showCount();
   }
 
@@ -480,10 +518,10 @@ export default class DocumentFind {
   _showCount() {
     const total = this._matches.length;
     const count = this.el.count;
-    if (!this._isSearched()) count.textContent = this._isStale ? this.messages.stale : "";
-    else if (this._problem) count.textContent = this.messages[this._problem];
+    if (!this._isSearched()) count.textContent = this._query.isStale ? this.messages.stale : "";
+    else if (this._query.problem) count.textContent = this.messages[this._query.problem];
     else if (this._regexTask.isBusy()) count.textContent = ""; // Why: A count before the search ended would be a partial one.
-    else if (!this._pattern) count.textContent = "";
+    else if (!this._query.pattern) count.textContent = "";
     else if (total === 0) count.textContent = this.messages.none;
     else count.textContent = this.messages.count(this._current + 1, total >= MAX_MATCHES ? `${total}+` : `${total}`) as string;
   }
@@ -494,14 +532,15 @@ export default class DocumentFind {
    * @purity non-pure
    */
   _queueStep(direction: number) {
-    clearTimeout(this._motion.timer);
-    this._motion.steps += direction;
-    if (this._motion.frame) return;
+    clearTimeout(this._typingTimer);
+    const pending = this._stepFrame;
+    pending.steps += direction;
+    if (pending.frame) return;
     /** @purity non-pure */
-    this._motion.frame = nextFrame(this.host.turn.entry(() => {
-      this._motion.frame = 0;
-      const steps = this._motion.steps;
-      this._motion.steps = 0;
+    pending.frame = nextFrame(this.host.turn.entry(() => {
+      pending.frame = 0;
+      const steps = pending.steps;
+      pending.steps = 0;
       if (steps !== 0) this._step(steps);
     }));
   }
@@ -511,35 +550,24 @@ export default class DocumentFind {
    * @purity non-pure
    */
   _cancelPending() {
-    this._motion.generation++;
     if (this._regexTask.isBusy()) {
       this._regexTask.cancel();
-      this._searched = null;
+      this._query.searched = null;
     }
-    this._replacement = null;
-    clearTimeout(this._motion.timer);
-    cancelFrame(this._motion.frame);
-    this._motion.frame = 0;
-    this._motion.steps = 0;
-    this._motion.reveal = null;
+    clearTimeout(this._typingTimer);
+    cancelFrame(this._stepFrame.frame);
+    this._stepFrame = { frame: 0, steps: 0 };
+    this._pendingReveal = null;
   }
 
-  /**
-   * Summary: When no match is chosen yet, the method shall start at the first going forward and at the last going back, and stay where it is while the user types elsewhere.
-   * @purity non-pure
-   */
-  _step(steps: number, finish: FinishSelection | null = null): void {
-    if (!this._isSearched() || this._isEditedSince()) {
-      // Why: This search belongs to the new text. The canceled replacement's completion must not own it.
-      this._replacement = null;
-      /** @purity non-pure */
-      void this._searchDocument(() => this._step(steps, finish));
-      return;
-    }
-    if (this._regexTask.isBusy()) {
-      if (!this._replacement) this._stepsWhileSearching += steps; // Why: A replace moves on by itself, and a press kept past it would move the next one too far.
-      return;
-    }
+  /** Spec: 11-x, INV-80 (4). @purity non-pure */
+  _step(steps: number): void {
+    const isSearchStale = !this._isSearched() || this._isEditedSince();
+    this._postReplace("stepRequested", { steps, isSearchStale });
+  }
+
+  /** Spec: INV-80 (4), INV-88 (3). @purity non-pure */
+  _move(steps: number, finish: FinishSelection | null = null) {
     const moves = steps + this._stepsWhileSearching;
     this._stepsWhileSearching = 0;
     const total = this._matches.length;
@@ -557,7 +585,7 @@ export default class DocumentFind {
   _go(match: TextMatch) {
     const editor = this._codeEditor;
     const shown = this.matchHighlight.revealMatch(this._readMatchPlace(match));
-    this._motion.reveal = editor && !shown ? { match, editor, generation: this.host.documentId?.(true) ?? null } : null;
+    this._pendingReveal = editor && !shown ? { match, editor, documentId: this.host.documentId?.(true) ?? null } : null;
     void this._goIntoDiagram(match);
   }
 
@@ -576,135 +604,183 @@ export default class DocumentFind {
     });
   }
 
-  /**
-   * Spec: INV-80 (5), INV-88.
-   * Why: The open block editor or cell is committed first, so the replace works on the committed text.
-   * Why: A second press while a regular expression replaces would cancel the first one halfway, so it does nothing.
-   * @purity non-pure
-   */
-  _replace(all: boolean) {
+  /** Spec: 11-x, INV-80 (5). @purity non-pure */
+  _replace(isAll: boolean) {
     const editor = this._codeEditor;
-    const isReplaceOff = (this._mode !== "markdown" && !editor) || this.el.replaceOne.disabled || this._replacement !== null;
-    if (isReplaceOff) return;
-    this._cancelPending();
     const documentId = this.host.documentId?.(editor !== null) ?? null;
-    const pressed: ReplacePress = { ...this._conditions(), template: this.el.replaceInput.value, editor, documentId, movement: this._motion.generation };
-    const current = this._isSearched() ? this._current : -1;
-    /** @purity non-pure */
-    const replace = () => this._replaceNow(all, pressed, current);
-    if (editor) {
-      replace();
-      return;
-    }
-    if (this.host.beforeReplace(replace)) return;
-    // Why: The press stopped a search, or the wait for one, and without its matches the count would stay empty.
-    if (pressed.query !== "" && !this._isSearched()) this._leaveStale();
+    const incoming = { conditions: this._conditions(), template: this.el.replaceInput.value, isAll, editor, documentId };
+    this._postReplace("replacePressed", { incoming });
   }
 
-  /**
-   * Spec: INV-80 (5).
-   * Summary: The method shall replace in the text as it is once the open edits are in it.
-   * @param current - the place gone to at the press
-   * @purity non-pure
-   */
-  _replaceNow(all: boolean, pressed: ReplacePress, current: number) {
-    // Why: The commit may have changed the text; a regular expression is then
-    // not searched again by itself (M2), so the press searches it.
-    if (!this._sameDocument(pressed)) return;
-    this._replacement = pressed.isRegex ? pressed : null;
+  /** Spec: 11-x, 3.3. @purity non-pure */
+  _postReplace(event: FindReplaceInput, input: ReplaceInput = {}, then?: () => void): void {
+    const { turn } = this.host;
     /** @purity non-pure */
-    const searchThenReplace = () => {
-      this._current = Math.min(current, this._matches.length - 1);
-      return this._replaceFound(all, pressed);
-    };
-    const isFound = this._isSearched() && this._documentText() === this._text;
-    const work = isFound ? this._replaceFound(all, pressed) : this._searchDocument(searchThenReplace);
-    /** @purity non-pure */
-    void work.finally(this.host.turn.entry(() => {
-      if (this._replacement === pressed) this._replacement = null;
-    }));
-  }
-
-  /**
-   * @param pressed - the conditions and the replacement at the press
-   * @purity non-pure
-   */
-  async _replaceFound(all: boolean, pressed: ReplacePress): Promise<void> {
-    const pattern = this._pattern;
-    if (!pattern || this._matches.length === 0) return this._showCount();
-    if (!all && this._current < 0) return this._step(1);
-    const { template, editor } = pressed;
-    const match = this._matches[Math.max(this._current, 0)];
-    const offset = all && !editor ? this._offsetToHold(match) : match.index;
-    const places = all ? this._matches.map((m) => m.index) : [];
-    const before = places.filter((index) => index < offset);
-    if (!pressed.isRegex) {
-      const replaced = all
-        ? { ...replaceAll(this._text, pattern, template), moved: before.length * (template.length - match[0].length) } // Why: A plain query has one length at every match.
-        : { text: replaceOne(this._text, match, template), count: 1, moved: 0 };
-      return this._showReplaced(all, pressed, match, offset, replaced);
-    }
-    const { source, flags } = pattern;
-    // Why: With starts null the search stopped at MAX_MATCHES, so the replace looks for the rest itself.
-    const starts = !all ? [match.index] : places.length < MAX_MATCHES ? places.slice(before.length) : null;
-    const task: ReplaceTask = { kind: "replace", text: this._text, source, flags, template, starts, before };
-    /** @purity non-pure */
-    return this._inBackground(task, (outcome) => {
-      if (outcome.kind !== "done") {
-        this.host.toast(this.messages.replaceStopped);
-        return this._showCount();
-      }
-      // Why: The document stays usable during the work, so the text, the editor or the edit mode may be another now, and the new text would undo what was typed since.
-      // Why: beforeReplace closes the open block editor, so for someone who types in it by now the next keys would act as shortcuts.
-      // Spec: INV-128 (3).
-      const isPlaceChanged = this._isTypingElsewhere() || this.el.replaceOne.disabled || this._codeEditor !== editor;
-      if (isPlaceChanged) return this._leaveStale();
-      /** @purity non-pure */
-      const show = () => {
-        if (this._replacement !== pressed || !this._sameDocument(pressed)) return this._showCount();
-        return this._documentText() === task.text ? this._showReplaced(all, pressed, match, offset, outcome.value) : this._leaveStale();
-      };
-      if (editor) return show();
-      /** @purity non-pure */
-      return new Promise((settle) => {
-        /** @purity non-pure */
-        const stop = () => settle(this._showCount());
-        if (!this.host.beforeReplace(() => settle(show()), stop)) stop();
+    turn.run(() => {
+      turn.add(() => turn.transit(() => this._advanceReplace(event, input)), undefined, /** @purity non-pure */ (error) => {
+        // Why: The queue gives no error here when a step inside this one told it already.
+        if (error !== undefined) this._replaceStepFailed(error, this._press ?? input.press ?? input.incoming ?? null);
+        return true;
       });
+      if (then) turn.add(then);
     });
   }
 
-  /** @purity non-pure */
-  _showReplaced(all: boolean, pressed: ReplacePress, match: TextMatch, offset: number, { text, count, moved }: ReplaceResult): Promise<void> {
-    if (!this._sameDocument(pressed) || pressed.editor !== this._codeEditor) return Promise.resolve();
-    if (all) {
-      const shown = this._replaceText(text, offset, offset + moved);
-      this.host.toast(this.messages.replaced(count));
-      return shown;
+  /** Spec: 11-x, CON-03. @purity non-pure */
+  _replaceStepFailed(error: unknown, press: ReplacePress | null) {
+    const documentId = press?.documentId ?? 0;
+    console.error(`Find replacement of document ${documentId} failed:`, errorNameForLog(error));
+    this._postReplace("stepFailed", press ? { press } : {});
+  }
+
+  /** Spec: 11-x. @purity non-pure */
+  _postDocumentReplaced(press: ReplacePress) {
+    this._postReplace("documentReplaced", { press }, /** @purity non-pure */ () => {
+      if (press.editor !== this._codeEditor && press.conditions.isRegex) this._leaveStale();
+      else this.refresh();
+    });
+  }
+
+  /** Spec: 11-x. @purity non-pure */
+  _advanceReplace(event: FindReplaceInput, input: ReplaceInput) {
+    const { press } = input;
+    if (press && press !== this._press) return;
+    const isTargetCheckDue = event !== "documentReplaced" && event !== "stepFailed";
+    const hasReplaceTargetChanged = press && isTargetCheckDue && !this._hasSameReplaceTarget(press);
+    if (hasReplaceTargetChanged) return this._postDocumentReplaced(press);
+    const state = this._currentFindReplaceState;
+    const next = selectCell(findReplaceStateMachine[event][state], (guard) => this._isReplaceGuardTrue(guard, input));
+    if (!next) {
+      const isCommitResult = event === "editsCommitted" || event === "commitRefused";
+      const isUnexpected = isCommitResult && (state === "searching" || state === "computing");
+      if (isUnexpected) console.error(`Unexpected replacement event ${event} in ${state}`);
+      return;
     }
-    // Why: The next match starts after the replacement, because the replacement may match again.
-    const after = match.index + text.length - this._text.length + match[0].length;
-    const shown = this._replaceText(text, match.index);
-    // Spec: INV-88 (3).
-    // Why: The editor records the operation synchronously, before Find knows the next selection.
-    const finish = pressed.editor ? this.host.selectionForOperation?.() ?? null : null;
+    this._currentFindReplaceState = next.to as FindReplaceState;
+    if (next.to === "idle") this._press = null;
+    for (const action of next.actions) this._runReplaceAction(action, input);
+  }
+
+  /** Spec: 11-x. @purity non-pure */
+  _runReplaceAction(action: string, input: ReplaceInput) {
+    switch (action) {
+      case "takePress":
+        this._press = input.incoming!;
+        this._cancelPending();
+        return;
+      case "commitOpenEdits": {
+        const press = this._press!;
+        const current = this._isSearched() ? this._current : -1;
+        const committed = () => this._postReplace("editsCommitted", { press, current, write: input.write });
+        const refused = () => this._postReplace("commitRefused", { press });
+        if (press.editor) committed();
+        else if (!this.host.beforeReplace(committed, refused)) refused();
+        return;
+      }
+      case "leaveStaleIfUnsearched":
+        if (input.press!.conditions.query !== "" && !this._isSearched()) this._leaveStale();
+        return;
+      case "findMatches":
+        return this._replaceNow(input);
+      case "computeReplacement":
+        return this._replaceFound(input.press!);
+      case "writeText":
+        this._showReplaced(input.press!, input.write!);
+        return;
+      case "queueStep":
+        this._queueStep(input.steps!);
+        return;
+      case "navigateMatches": {
+        const steps = input.steps!;
+        if (input.isSearchStale) {
+          void this._searchDocument(() => this._step(steps));
+        } else if (this._regexTask.isBusy()) this._stepsWhileSearching += steps;
+        else this._move(steps);
+        return;
+      }
+      case "goToFirstMatch":
+        this._move(1);
+        return;
+      case "goToNextMatch": {
+        const next = this._matches.findIndex((match) => match.index >= input.after!);
+        this._current = Math.max(0, next) - 1;
+        this._move(1, input.finish);
+        return;
+      }
+      case "dropWork":
+        this._regexTask.cancel();
+        if (this._matches.length === 0 && this._query.pattern) this._leaveStale();
+        else this._showCount();
+        return;
+      case "leaveStale":
+        this._leaveStale();
+        return;
+      case "tellReplaceStopped":
+        this.host.toast(this.messages.replaceStopped);
+        return;
+      case "showCount":
+        this._showCount();
+        return;
+      default:
+        throw new Error(`Unknown Find action: ${action}`);
+    }
+  }
+
+  /** Spec: 11-x, INV-80 (5). @purity non-pure */
+  _replaceNow(input: ReplaceInput) {
+    const stopped = () => this._postReplace("searchStopped", input);
     /** @purity non-pure */
-    return shown.then(this.host.turn.entry(() => {
-      const stillInDocument = this._sameDocument(pressed) && pressed.editor === this._codeEditor;
-      const canMove = stillInDocument && this.isShown() && pressed.movement === this._motion.generation && isSameSearch(pressed, this._conditions());
-      if (!canMove) return;
-      // Why: refresh() (the model changed) has searched a plain query again by now, so _searchDocument() is skipped when the query is searched and the text equals this._text.
-      /** @purity non-pure */
-      const goOn = () => {
-        const isCurrent = this._sameDocument(pressed) && pressed.editor === this._codeEditor && pressed.movement === this._motion.generation;
-        if (!isCurrent) return;
-        const next = this._matches.findIndex((m) => m.index >= after);
-        this._current = (next < 0 ? 0 : next) - 1;
-        this._step(1, finish);
-      };
-      if (this._isSearched() && this._documentText() === this._text) return goOn();
-      return this._searchDocument(goOn);
-    }));
+    const found = () => {
+      if (this._query.problem) return stopped();
+      if (input.current !== undefined) this._current = Math.min(input.current, this._matches.length - 1);
+      this._postReplace("matchesFound", input);
+    };
+    if (this._isSearched() && this._documentText() === this._text) return found();
+    return this._searchDocument(found, stopped).catch(this.host.turn.entry((error) => this._replaceStepFailed(error, input.press!)));
+  }
+
+  /** Spec: 11-x, INV-46 (20), INV-128 (3). @purity non-pure */
+  _replaceFound(press: ReplacePress) {
+    const { template, editor, isAll } = press;
+    const original = this._text;
+    const pattern = this._query.pattern!;
+    const match = this._matches[Math.max(this._current, 0)];
+    const offset = isAll && !editor ? this._offsetToHold(match) : match.index;
+    const places = isAll ? this._matches.map((m) => m.index) : [];
+    const before = places.filter((index) => index < offset);
+    /** @purity non-pure */
+    const computed = (replaced: ReplaceResult) => {
+      // Why: The replacement itself can match the query.
+      const after = match.index + replaced.text.length - original.length + match[0].length;
+      this._postReplace("replacementComputed", { press, write: { original, offset, after, replaced } });
+    };
+    if (!press.conditions.isRegex) {
+      computed(isAll
+        ? { ...replaceAll(original, pattern, template), moved: before.length * (template.length - match[0].length) }
+        : { text: replaceOne(original, match, template), count: 1, moved: 0 });
+      return;
+    }
+    const { source, flags } = pattern;
+    // Why: At MAX_MATCHES the worker must find the remaining matches itself.
+    const starts = !isAll ? [match.index] : places.length < MAX_MATCHES ? places.slice(before.length) : null;
+    const task: ReplaceTask = { kind: "replace", text: original, source, flags, template, starts, before };
+    /** @purity non-pure */
+    return this._regexTask.run(task, CONFIG.find.regexLimitMs).then(this.host.turn.entry((outcome) => {
+      if (outcome.kind === "done") computed(outcome.value);
+      else this._postReplace(outcome.kind === "canceled" ? "findChanged" : "computingStopped", { press });
+    })).catch(this.host.turn.entry((error) => this._replaceStepFailed(error, press)));
+  }
+
+  /** Spec: 11-x, INV-88 (3). @purity non-pure */
+  _showReplaced(press: ReplacePress, { offset, after, replaced: { text, count, moved } }: ReplaceWrite) {
+    const shown = this._replaceText(text, offset, press.isAll ? offset + moved : undefined);
+    if (press.isAll) this.host.toast(this.messages.replaced(count));
+    // Why: The editor records the operation synchronously, before Find knows the next selection.
+    const finish = press.editor && !press.isAll ? this.host.selectionForOperation?.() ?? null : null;
+    void shown.then(
+      this.host.turn.entry(() => this._postReplace("replacedTextDrawn", { press, after, finish })),
+      this.host.turn.entry((error) => this._replaceStepFailed(error, press)),
+    );
   }
 
   /**

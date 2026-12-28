@@ -1,5 +1,5 @@
 // Spec: INV-77 (2).
-// Summary: The module shall update existing Index entries and find the blocks that need new entries.
+// Summary: The module shall make and update Index entries and find the blocks that need new entries.
 
 import { indexBlockWithChangedHeading, isIndexBlock } from "./indexHeadingDom.ts";
 import type { MarkdownHeading } from "./indexHeadingDom.ts";
@@ -15,7 +15,7 @@ export function indexBlocksToInsert(
   preview: HTMLElement,
   entriesByBlock: Map<Node, HTMLButtonElement[]>,
   headingOf: WeakMap<Element, HTMLElement>,
-  headingsOfBlock: (block: HTMLElement) => readonly MarkdownHeading[],
+  readHeadingsOfBlock: (block: HTMLElement) => readonly MarkdownHeading[],
 ): HTMLElement[] | null {
   const added = new Set<HTMLElement>();
   const changed = new Set<HTMLElement>();
@@ -33,13 +33,56 @@ export function indexBlocksToInsert(
   for (const block of changed) {
     if (added.has(block)) continue;
     const entries = entriesByBlock.get(block) ?? [];
-    if (updateIndexLabels(entries, headingsOfBlock(block), headingOf)) continue;
+    if (updateIndexLabels(entries, readHeadingsOfBlock(block), headingOf)) continue;
     removeBlockEntries(block, entriesByBlock);
     added.add(block);
   }
 
   const blocks = [...added].filter((block) => block.parentNode === preview);
   return blocks.sort(laterFirst);
+}
+
+/** @purity non-pure */
+function createIndexEntry(kind: string, label: string): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = `index-entry index-${kind}`;
+  button.textContent = label;
+  return button;
+}
+
+/** Spec: INV-91. @purity non-pure */
+export function createOutlineEntry({ level, label }: { level: number; label: string }): HTMLButtonElement {
+  return createIndexEntry(`h${level}`, label);
+}
+
+/** Spec: INV-77. @purity non-pure */
+export function createHeadingEntries(headings: readonly MarkdownHeading[], headingOf: WeakMap<Element, HTMLElement>): HTMLButtonElement[] {
+  /** @purity non-pure */
+  return headings.map(({ element, label }) => {
+    const entry = createIndexEntry(element.tagName.toLowerCase(), label);
+    headingOf.set(entry, element);
+    return entry;
+  });
+}
+
+/** @purity non-pure */
+export function fragmentOf(nodes: readonly HTMLElement[]): DocumentFragment {
+  const fragment = document.createDocumentFragment();
+  for (const node of nodes) fragment.append(node);
+  return fragment;
+}
+
+/**
+ * Summary: The function shall return null when no later block has entries.
+ * @purity semi-pure-mutable
+ */
+export function firstEntryAfter(block: HTMLElement, entriesByBlock: Map<Node, HTMLButtonElement[]>): HTMLButtonElement | null {
+  for (let next = block.nextElementSibling; next; next = next.nextElementSibling) {
+    const entries = entriesByBlock.get(next);
+    if (entries) return entries[0];
+  }
+  return null;
 }
 
 /** Spec: INV-77 (2). @purity non-pure */

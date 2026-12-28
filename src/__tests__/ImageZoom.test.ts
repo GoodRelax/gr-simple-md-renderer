@@ -9,7 +9,7 @@ import { keydown } from "./helpers/editDom.ts";
 
 let preview: HTMLElement | null = null;
 let zoom: ImageZoom | null = null;
-let controls: ImageZoomControls | null = null;
+let finePointer: PointerQuery | null = null;
 const imageLayouts = new WeakMap<Element, [number, number]>();
 
 beforeEach(
@@ -31,10 +31,10 @@ beforeEach(
 afterEach(
   /** Spec: INV-117. @purity non-pure */
   () => {
-    controls?.dispose();
+    finePointer?.change(false);
     zoom?.dispose();
     preview?.remove();
-    controls = null;
+    finePointer = null;
     zoom = null;
     preview = null;
     vi.restoreAllMocks();
@@ -122,6 +122,7 @@ class PointerQuery extends EventTarget {
 function pointerQueries(fineMatches: boolean, coarseMatches: boolean) {
   const fine = new PointerQuery(fineMatches);
   const coarse = new PointerQuery(coarseMatches);
+  finePointer = fine;
   const queries = new Map([["(pointer: fine)", fine], ["(any-pointer: coarse)", coarse]]);
   vi.stubGlobal("matchMedia", (query: string) => queries.get(query));
   return { fine, coarse };
@@ -251,12 +252,14 @@ describe("Image zoom gestures", () => {
     const image = picture(link);
     const imageZoom = new ImageZoom(root);
     zoom = imageZoom;
-    const pan = new DiagramPanController(root, (target) => imageZoom.findScrollContainerAt(target));
+    const pan = new DiagramPanController(root, (target) => imageZoom.findScrollContainerAt(target), undefined, {
+      canScrollBoxVertically: false,
+    });
     wheel(image);
     const frame = imageZoom.findScrollContainerAt(image) as HTMLElement;
     mouse(image, "mousedown", 20, 20, 1);
     mouse(document, "mousemove", 17, 16, 1);
-    expect(pan.panState?.active).toBe(false);
+    expect(pan._currentPanGestureState).toBe("pressed");
     mouse(document, "mousemove", 9, 10, 1);
     expect(frame.scrollLeft).toBe(11);
     expect(root.scrollTop).toBe(10);
@@ -347,7 +350,7 @@ describe("Image zoom availability", () => {
       const written = picture(root);
       written.tabIndex = 4;
       const listeners = vi.spyOn(root, "addEventListener");
-      controls = new ImageZoomControls(root);
+      new ImageZoomControls(root);
       expect(listeners).not.toHaveBeenCalled();
       expect(image.hasAttribute("tabindex")).toBe(false);
       expect(wheel(image)).toBe(false);
@@ -391,7 +394,7 @@ describe("Image zoom availability", () => {
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       diagram.append(svg);
       root.append(diagram);
-      controls = new ImageZoomControls(root);
+      new ImageZoomControls(root);
       new DiagramZoomController(root);
       const diagramListeners = new window.AbortController();
       new DiagramPanController(root, undefined, diagramListeners.signal);
@@ -405,6 +408,9 @@ describe("Image zoom availability", () => {
         coarse.change(true);
         expect(frame.style.cursor).toBe("");
         expect(frameWidth(image)).toBe("1056px");
+        mouse(document, "mouseup", 9, 10, 0);
+        expect(mouse(image, "click", 9, 10, 0)).toBe(false);
+        expect(mouse(image, "click", 9, 10, 0)).toBe(true);
         expect(mouse(image, "mousedown", 20, 20, 1)).toBe(true);
         mouse(document, "mousemove", 6, 6, 1);
         expect(frame.scrollLeft).toBe(11);
@@ -422,6 +428,52 @@ describe("Image zoom availability", () => {
       }
     },
   );
+});
+
+it.each(["render", "reset", "disable"])("AT-NF4-03 (11-s) should end the drag and consume its click after %s removes the image frame", async (removal) => {
+  const { fine } = pointerQueries(true, false);
+  const root = mount();
+  const link = document.createElement("a");
+  root.append(link);
+  const image = picture(link);
+  new ImageZoomControls(root);
+  wheel(image);
+  const frame = image.parentElement as HTMLElement;
+  mouse(image, "mousedown", 20, 20, 1);
+  mouse(document, "mousemove", 9, 10, 1);
+  expect(frame.style.cursor).toBe("grabbing");
+  expect(root.scrollTop).toBe(10);
+
+  if (removal === "render") link.replaceChildren();
+  else if (removal === "reset") doubleClick(image);
+  else fine.change(false);
+  await Promise.resolve();
+
+  expect(frame.isConnected).toBe(false);
+  expect(frame.style.cursor).toBe("");
+  expect(document.body.style.cursor).toBe("");
+  mouse(document, "mousemove", 0, 0, 1);
+  expect(root.scrollTop).toBe(10);
+  mouse(document, "mouseup", 0, 0, 0);
+  expect(mouse(link, "click", 0, 0, 0)).toBe(false);
+  mouse(link, "mousedown", 0, 0, 1);
+  expect(mouse(link, "click", 0, 0, 0)).toBe(true);
+});
+
+it("AT-NF4-04 (11-r) should keep focus outside the Tab order while the fit is free", () => {
+  const sizes = imageResizeEvents();
+  const root = mount();
+  const image = picture(root);
+  const other = picture(root);
+  zoom = new ImageZoom(root);
+  image.focus();
+  imageLayouts.set(image, [2400, 1200]);
+  sizes.notify(image);
+  expect(document.activeElement).toBe(image);
+  expect(image.getAttribute("tabindex")).toBe("-1");
+  expect(wheel(image)).toBe(false);
+  other.focus();
+  expect(image.hasAttribute("tabindex")).toBe(false);
 });
 
 describe("Diagram zoom keys", () => {

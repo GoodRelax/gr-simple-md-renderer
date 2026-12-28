@@ -6,7 +6,7 @@ import type { TableEntry, Transition } from "./stateTable.ts";
 
 /** Summary: The type shall name the inputs that the block editor takes (5.11). */
 export type BlockEditInputKind =
-  | "pointerPressedOutside"
+  | "commitRequested"
   | "escapePressed"
   | "findKeyPressed"
   | "undoRequested"
@@ -36,6 +36,7 @@ export const IDLE_STATES = new Set([IDLE, IDLE_UNRENDERED]);
 const STATES = [BROWSING, IDLE, EDITING, CELL, BROWSING_UNRENDERED, IDLE_UNRENDERED];
 /** @purity pure */
 const transitions = (...cells: (TableEntry | null)[]) => row(STATES, cells);
+const COMMIT_CELLS = transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"]), null, null);
 
 // Spec: 11-c, 11-k.
 // Summary: The map shall give for each guard that is the opposite of another the guard it is the opposite of.
@@ -45,6 +46,7 @@ export const OPPOSITE_GUARDS: Readonly<Record<string, string>> = Object.freeze({
   isInOtherTable: "isInSessionTable",
   isTableIdLost: "canKeepTableId",
   isAwaitedBlockGone: "isAwaitedBlockCurrent",
+  isNoEditorAwaited: "isEditorAwaited",
   hasNoChange: "hasUncommittedChange",
   isInLastSourceRow: "hasSourceRowBelow",
   hasNoBlockRange: "hasBlockRange",
@@ -160,7 +162,7 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
     null,
     null,
   ),
-  pointerPressedOutside: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"]), null, null),
+  pointerPressedOutside: COMMIT_CELLS,
   // Spec: INV-28, INV-74, INV-145.
   // Why: Esc applies and closes (owner ruling D1) and Ctrl+Z then takes it back; a block range is taken away first (owner ruling D14).
   escapePressed: transitions(
@@ -211,9 +213,8 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
     null,
     cell(IDLE_UNRENDERED, ["renderFromEditor", "showToast"]),
   ),
-  // Spec: INV-33, INV-80, INV-113.
-  // Why: A save, a replace of Find and a suggestion of Spelling read the document right after it.
-  commitRequested: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"]), null, null),
+  // Spec: INV-33, INV-80, INV-113, INV-144, 5.11.
+  commitRequested: COMMIT_CELLS,
   // Spec: 11-k.
   // Why: The document is left in every state, so a render of it that something waits for opens nothing any more.
   documentReplaced: transitions(

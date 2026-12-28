@@ -20,7 +20,7 @@ export function isIndexHeading(node: Node): node is HTMLElement {
 }
 
 /** Spec: INV-77 (1). @purity semi-pure-mutable */
-export function headingLabel(element: HTMLElement): string {
+export function readHeadingLabel(element: HTMLElement): string {
   return textWithTex(element, ".external-image-placeholder").replace(/\s+/g, " ").trim();
 }
 
@@ -47,7 +47,7 @@ export function indexBlockWithChangedHeading(
 }
 
 /** Spec: INV-144 (3). @purity semi-pure-mutable */
-export function samePagingHeadings(
+export function hasSamePagingHeadings(
   before: readonly PagingHeading[],
   after: readonly PagingHeading[],
   originalOf?: (element: HTMLElement) => Element | null,

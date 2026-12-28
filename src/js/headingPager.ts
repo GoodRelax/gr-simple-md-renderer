@@ -18,11 +18,11 @@ export function currentHeadingAt(
   count: number,
   line: number,
   topAt: (index: number) => number,
-  atStart: boolean,
-  startsWithHeading: boolean,
+  isAtStart: boolean,
+  isHeadingFirst: boolean,
 ): number {
   if (count === 0) return DOCUMENT_TOP;
-  if (atStart) return startsWithHeading ? 0 : DOCUMENT_TOP;
+  if (isAtStart) return isHeadingFirst ? 0 : DOCUMENT_TOP;
   return firstInOrder(0, count, (index) => topAt(index) > line + HEADING_TOLERANCE_PX) - 1;
 }
 
@@ -40,8 +40,13 @@ export function nextHeading(current: number, count: number): number | null {
  * Summary: The function shall return the current heading when reading past its head, or the earlier destination when at its head.
  * @purity pure
  */
-export function previousHeading(current: number, top: number, line: number, atTitleStart: boolean): number | null {
-  const isAtDocumentStart = current === DOCUMENT_TOP || (current === 0 && atTitleStart);
+export function previousHeading(current: number, top: number, line: number, isAtTitleStart: boolean): number | null {
+  const isAtDocumentStart = current === DOCUMENT_TOP || (current === 0 && isAtTitleStart);
   if (isAtDocumentStart) return null;
   return top < line - HEADING_TOLERANCE_PX ? current : current - 1;
+}
+
+/** Spec: INV-144 (3). @purity pure */
+export function _stillAtJump(jump: { top: number; height: number }, position: { top: number; height: number }): boolean {
+  return position.top === jump.top && position.height === jump.height;
 }

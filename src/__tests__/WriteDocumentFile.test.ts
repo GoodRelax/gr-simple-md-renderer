@@ -126,7 +126,10 @@ describe("WriteDocumentFile: the picked file", () => {
     const canceled = setup({ picker: picker.promise });
     const ending = canceled.writeDocumentFile.execute(canceled.request(true));
     picker.reject(domError("AbortError"));
-    expect(await ending).toMatchObject({ event: "saveCanceled", downloadOffer: { fileName: "a.txt" } });
+    const outcome = await ending;
+    expect(outcome).toMatchObject({ event: "saveCanceled", downloadOffer: { fileName: "a.txt" } });
+    if (outcome.event === "saveCanceled") expect(outcome.downloadOffer?.start()).toBeNull();
+    expect(canceled.access.downloads).toEqual([{ name: "a.txt", text: "new\n" }]);
     const refused = setup({ writeError: domError("AbortError") });
     expect(await refused.writeDocumentFile.execute(refused.request(true))).toEqual({ event: "writeFailed", reason: "failed" });
   });

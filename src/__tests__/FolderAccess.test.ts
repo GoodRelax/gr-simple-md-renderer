@@ -33,7 +33,7 @@ describe("folder access for a link", () => {
     expect(pick).toHaveBeenCalledWith({ mode: "read", startIn: handle });
     expect(await access.pickFolder(null)).toBe(folder);
     expect(pick).toHaveBeenLastCalledWith({ mode: "read" });
-    expect(new FolderAccess(null, null).supported).toBe(false);
+    expect(new FolderAccess(null, null).isSupported).toBe(false);
   });
 
   it("AT-LKD-118 should distinguish a canceled picker from a denied read", async () => {
@@ -77,10 +77,10 @@ describe("folder access for a link", () => {
     const folder = directory(handle);
     const place = { folder, handle, names: ["a.md"] };
     const access = new FolderAccess(null, null);
-    expect(await access.readablePlace(place)).toEqual(place);
+    expect(await access.readUsablePlace(place)).toEqual(place);
     vi.mocked(folder.resolve).mockResolvedValueOnce(null);
-    expect(await access.readablePlace(place)).toBe("inconsistent");
+    expect(await access.readUsablePlace(place)).toBe("inconsistent");
     vi.mocked(handle.getFile).mockRejectedValue(new DOMException("", "NotAllowedError"));
-    expect(await access.readablePlace(place)).toBeNull();
+    expect(await access.readUsablePlace(place)).toBeNull();
   });
 });

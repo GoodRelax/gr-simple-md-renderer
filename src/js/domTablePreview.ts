@@ -1,7 +1,5 @@
 // Spec: INV-47, INV-62, INV-65.
-// Summary: The module shall check displayed table content and read sanitized table markup.
-
-export { isCurrentTablePreview } from "./tablePreviewKey.ts";
+// Summary: The module shall read sanitized table markup and check table dimensions.
 
 /**
  * Spec: INV-47, INV-65.
@@ -15,7 +13,7 @@ export function readPreviewTable(html: string): HTMLTableElement | null {
 }
 
 /** Spec: INV-62 (1). @purity semi-pure-mutable */
-export function tableHasDimensions(table: HTMLTableElement, rows: number, columns: number): boolean {
+export function hasTableDimensions(table: HTMLTableElement, rows: number, columns: number): boolean {
   if (table.rows.length !== rows) return false;
   for (const row of table.rows) if (row.cells.length !== columns) return false;
   return true;

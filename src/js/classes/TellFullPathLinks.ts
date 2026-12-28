@@ -5,6 +5,7 @@ import { shortenFullPathExample } from "../fullPathLinkExamples.ts";
 import { findFullPathLinks } from "../fullPathLinks.ts";
 import type { FullPathLinkNotice } from "../fullPathLinks.ts";
 import type { DocumentToken } from "../documentTokens.ts";
+import { errorNameForLog } from "../textTransforms.ts";
 
 /** Summary: The type shall read the same Markdown tokens as the preview. */
 type ReadTokens = (body: string) => readonly DocumentToken[];
@@ -21,21 +22,23 @@ export default class TellFullPathLinks {
 
   /**
    * Spec: INV-147.
-   * Summary: After a write or download, the method shall return a notice if the count is above the last count told for this document.
    * Why: A download offer can outlive its document, so the counts belong to document IDs.
    * @purity non-pure
    */
-  afterSave(documentId: number, body: string): FullPathLinkNotice | null {
-    let notice: FullPathLinkNotice | null;
+  makeNoticeOfSave(documentId: number, body: string): FullPathLinkNotice | null {
     try {
-      notice = findFullPathLinks(this._readTokens(body));
-    } catch {
-      // Why: A read for the notice cannot change the outcome of a completed save.
+      const notice = findFullPathLinks(this._readTokens(body));
+      const previousCount = this._toldCounts.get(documentId) ?? 0;
+      if (notice === null || notice.count <= previousCount) return null;
+      return { documentId, count: notice.count, path: shortenFullPathExample(notice.path) };
+    } catch (error) {
+      console.error(`Counting the full-path links of document ${documentId} failed:`, errorNameForLog(error));
       return null;
     }
-    const previousCount = this._toldCounts.get(documentId) ?? 0;
-    if (notice === null || notice.count <= previousCount) return null;
-    this._toldCounts.set(documentId, notice.count);
-    return { count: notice.count, path: shortenFullPathExample(notice.path) };
+  }
+
+  /** Spec: INV-147 (4). @purity non-pure */
+  noteTold(documentId: number, count: number): void {
+    if (count > (this._toldCounts.get(documentId) ?? 0)) this._toldCounts.set(documentId, count);
   }
 }

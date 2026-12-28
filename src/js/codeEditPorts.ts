@@ -7,13 +7,14 @@ import type { SavedCodeFile, ToldEnd } from "./savingPorts.ts";
 import type { FileReference } from "./fileReference.ts";
 
 // Spec: INV-86 (2), INV-127 (4), INV-130.
-// Summary: The type shall name why an edited text has no colors: "length" over the length limit, "longLine" where the colors stand off the characters of a long line, "slow" where the host turned them off for the time they take.
-export type PlainReason = "length" | "jsonLength" | "longLine" | "slow";
+// Spec: 11-w.
+export type PlainReason = "length" | "jsonLength" | "longLine" | "slow" | "failed";
 
 /** Summary: The port shall be what the editor tells of its text: a change at each key, and the pause after typing. */
 export interface EditedTextListener {
   onTextChanged: (text: string) => void;
-  onTextSettled: (kind?: "layout") => void;
+  onTextSettled: () => void;
+  onLayoutChanged: () => void;
   /** Spec: INV-148. */
   onAlignmentChanged?: () => void;
 }
@@ -54,7 +55,8 @@ export type CreateEditor = (listener: EditedTextListener) => CodeEditorPort;
 /** Summary: The port shall be what the screen does when the text of the code document changed, and when typing stopped or a fold ran, so that the mark, Find and the Index follow. */
 export interface CodeTextPort {
   codeTextChanged(): void;
-  codeTextSettled(kind?: "layout"): void;
+  codeTextSettled(): void;
+  codeLayoutChanged(): void;
 }
 
 /** Summary: The port shall let the screen follow the edit mode: its palette and buttons, and the find window over the editor (INV-80). */

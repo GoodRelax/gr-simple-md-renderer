@@ -63,9 +63,12 @@ async function renderFinished(index = -1) {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-async function inState(name: string) {
+async function inState(name: string, opens: "cell" | "none" = "cell") {
   await setup();
-  if (name === INSERTED) insertRenderStarted();
+  if (name === INSERTED) {
+    if (opens === "cell") insertRenderStarted();
+    else s.bec.dispatch("blockInsertRequested", { kind: "insert", raw: CONFIG.edit.mathBoxesTemplate, opens });
+  }
   if (name === EMPTY) emptyRenderStarted();
   expect(state()).toBe(name);
 }
@@ -147,12 +150,13 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     expect(sent).toEqual([]);
   });
 
-  it("AT-RWM-04 should keep the other editor and stop one-key shortcuts until the pending render finishes (D5)", async () => {
+  it("AT-RWM-04 should keep the other editor and release one-key shortcuts as soon as the wait ends", async () => {
     await inState(INSERTED);
     vi.mocked(s.bec.dispatch).mockRestore();
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild as HTMLElement);
+    expect(state()).toBe(NOT);
     s.bec.dispatch("escapePressed");
-    expect(s.bec.takeOneKey()).toBe(true);
+    expect(s.bec.takeOneKey()).toBe(false);
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild as HTMLElement);
     const dispatch = vi.spyOn(s.bec, "dispatch");
     await renderFinished();
@@ -207,6 +211,53 @@ describe("AT-RWM 11-k the render wait state machine", () => {
       }
     },
   );
+
+  it.each([
+    ["focusMoved", NOT, "cell", NOT],
+    ["focusMoved", INSERTED, "cell", NOT],
+    ["focusMoved", INSERTED, "none", INSERTED],
+    ["focusMoved", EMPTY, "cell", EMPTY],
+    ["readerPaged", NOT, "cell", NOT],
+    ["readerPaged", INSERTED, "cell", NOT],
+    ["readerPaged", INSERTED, "none", NOT],
+    ["readerPaged", EMPTY, "cell", EMPTY],
+  ] as const)("AT-RWM-08 (11-k) should reach the specified state and run its actions for %s in %s with opens %s", async (event, from, opens, to) => {
+    await inState(from, opens);
+    const before = s.bec._latestWait;
+    const focus = s.bec._waitFocus;
+    s.host.turn.run(() => s.bec._waitEvents.post(event));
+    const isDropped = from !== NOT && to === NOT;
+    expect(state()).toBe(to);
+    expect(s.bec._latestWait).toBe(isDropped ? null : before);
+    expect(s.bec._waitFocus).toBe(isDropped ? null : focus);
+    if (focus) expect(focus.signal.aborted).toBe(isDropped);
+    expect(sent).toEqual([]);
+    expect(s.bec.takeOneKey()).toBe(to !== NOT);
+    if (isDropped) {
+      await renderFinished();
+      expect(state()).toBe(NOT);
+      expect(sent).toEqual([]);
+    }
+  });
+
+  it.each([
+    ["another insert", insertRenderStarted, true],
+    ["an empty document", emptyRenderStarted, false],
+    ["render completion", renderFinished, false],
+    ["document exit", documentLeft, false],
+    ["opening Find", () => s.bec.dispatch("findKeyPressed"), false],
+    ["a focus transfer", () => document.body.dispatchEvent(new FocusEvent("focusin", { bubbles: true })), false],
+    ["paging", () => s.bec.readerPaged(), false],
+  ] as const)("AT-RWM-09 (11-k) should remove the old focus listener after %s", async (_name, endWait, isStillWatching) => {
+    await inState(INSERTED);
+    const focus = s.bec._waitFocus;
+    expect(focus?.signal.aborted).toBe(false);
+    await endWait();
+    expect(focus?.signal.aborted).toBe(true);
+    const post = vi.spyOn(s.bec._waitEvents, "post");
+    document.body.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    expect(post.mock.calls).toEqual(isStillWatching ? [["focusMoved"]] : []);
+  });
 
   it.each(WAITS)("AT-RWM-07b should report no block about to open outside edit mode after %s and then Esc, and one that opens back in edit mode", async (_name, start) => {
     await setup();

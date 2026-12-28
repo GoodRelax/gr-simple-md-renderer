@@ -118,8 +118,8 @@ it("AT-XFF-05 should ignore raw-text contents across Markdown blocks and warn fo
   const path = "C:/Users/alice/photo.png";
   const image = `![photo](${path})`;
 
-  expect(notice.afterSave(1, example)).toBeNull();
-  expect(notice.afterSave(1, image)).toEqual({ count: 1, path });
+  expect(notice.makeNoticeOfSave(1, example)).toBeNull();
+  expect(notice.makeNoticeOfSave(1, image)).toEqual({ documentId: 1, count: 1, path });
   expect(findFullPathLinks(parser.lexFull(`${example}\n\n${image}`))).toEqual({ count: 1, path });
 });
 

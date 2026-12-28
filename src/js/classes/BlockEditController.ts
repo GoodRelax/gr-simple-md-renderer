@@ -21,6 +21,7 @@ import type EventTurn from "./EventTurn.ts";
 import type { Press, WorkFailed } from "./EventTurn.ts";
 import type { DrawingSide } from "../drawingSide.ts";
 import type { CapturedAnchor } from "./KeepReadingPlace.ts";
+import type { InsertPlace } from "./EditMarkdownBody.ts";
 import { watchInsertedEditorFocus } from "../insertedEditorFocus.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
@@ -43,7 +44,7 @@ type BlockLinkTarget = { kind: "block"; blockId: number | null; generation: numb
 
 /** Summary: The type shall hold what opens once a render is done, an inserted block or the empty first block, and the model it is in. */
 type RenderWait =
-  | { kind: "insertedBlock"; blockId: number; model: MarkdownBlockModel; target: InsertTarget; focus: AbortController | null }
+  | { kind: "insertedBlock"; blockId: number; model: MarkdownBlockModel; target: InsertTarget }
   | { kind: "emptyBlock"; model: MarkdownBlockModel };
 
 type OpenEditor = { block: OpenedBlock; entry: BlockTextEntryPort };
@@ -69,7 +70,7 @@ type BlockEditHost = {
   showPalette: (failed: () => void) => void;
   hidePalette: (failed: () => void) => void;
   isPaletteNode: (node: EventTarget | null) => boolean;
-  keepsPointerPress?: (node: Node | null) => boolean;
+  isPointerPressKept?: (node: Node | null) => boolean;
   hasOpenSubPalette?: () => boolean;
   renderFromEditor: () => void;
   onEditorInput: () => void;
@@ -118,6 +119,9 @@ const WAITING_FOR_EMPTY = "waitingForEmptyBlock";
 const WAIT_STATES = [NOT_WAITING, WAITING_FOR_INSERTED, WAITING_FOR_EMPTY];
 /** @purity pure */
 const waitTransitions = (...cells: (TableEntry | null)[]) => row(WAIT_STATES, cells);
+const KEEP_INSERTED_WAIT = cell(WAITING_FOR_INSERTED, ["keepWait"]);
+const KEEP_EMPTY_WAIT = cell(WAITING_FOR_EMPTY, ["keepWait"]);
+const DROP_WAIT = cell(NOT_WAITING, ["dropWait"]);
 
 /**
  * Spec: 11-k, INV-52, INV-31.
@@ -125,16 +129,8 @@ const waitTransitions = (...cells: (TableEntry | null)[]) => row(WAIT_STATES, ce
  * Why: No event stands for a failed render, because RenderQueue settles all the same (INV-121).
  */
 export const renderWaitStateMachine: Readonly<Record<string, Readonly<Record<string, TableEntry | null>>>> = Object.freeze({
-  insertRenderStarted: waitTransitions(
-    cell(WAITING_FOR_INSERTED, ["keepWait"]),
-    cell(WAITING_FOR_INSERTED, ["keepWait"]),
-    cell(WAITING_FOR_INSERTED, ["keepWait"]),
-  ),
-  emptyRenderStarted: waitTransitions(
-    cell(WAITING_FOR_EMPTY, ["keepWait"]),
-    cell(WAITING_FOR_EMPTY, ["keepWait"]),
-    cell(WAITING_FOR_EMPTY, ["keepWait"]),
-  ),
+  insertRenderStarted: waitTransitions(KEEP_INSERTED_WAIT, KEEP_INSERTED_WAIT, KEEP_INSERTED_WAIT),
+  emptyRenderStarted: waitTransitions(KEEP_EMPTY_WAIT, KEEP_EMPTY_WAIT, KEEP_EMPTY_WAIT),
   renderFinished: waitTransitions(
     null,
     choice(
@@ -147,7 +143,9 @@ export const renderWaitStateMachine: Readonly<Record<string, Readonly<Record<str
     ),
   ),
   // Why: The old render can take seconds, and the one-key shortcuts must not wait for it.
-  documentLeft: waitTransitions(null, cell(NOT_WAITING, ["dropWait"]), cell(NOT_WAITING, ["dropWait"])),
+  documentLeft: waitTransitions(null, DROP_WAIT, DROP_WAIT),
+  focusMoved: waitTransitions(null, cell(NOT_WAITING, ["dropWait"], "isEditorAwaited"), null),
+  readerPaged: waitTransitions(null, DROP_WAIT, null),
   // Spec: INV-52, 5.11.
   // Why: The cell, the source or the empty block opens only after the render, so a letter typed for it before that must not run a one-key shortcut of the page (owner ruling D5).
   // Why: Outside edit mode nothing opens; the wait itself stays, because [Edit] can come back before the render ends.
@@ -201,6 +199,7 @@ export default class BlockEditController {
   declare _insertPlans: WeakMap<object, ReturnType<typeof MarkdownTextOps.planBlockInsert>>;
   declare _currentRenderWaitState: string;
   declare _latestWait: RenderWait | null;
+  declare _waitFocus: AbortController | null;
   declare editGeneration: number;
   declare _onPointerDown: (e: PointerEvent) => void;
   declare _onPointerUp: (e: PointerEvent) => void;
@@ -250,7 +249,8 @@ export default class BlockEditController {
     this._waitEvents = new EventDispatcher(host.turn, (event: string, wait: RenderWait | null) => this._stepRenderWait(event, wait)); // Spec: 11-k.
     this._insertPlans = new WeakMap(); // Spec: INV-52.
     this._currentRenderWaitState = NOT_WAITING; // Spec: 11-k.
-    this._latestWait = null; // Summary: The field shall hold what the latest render opens, or null when none is waited for.
+    this._latestWait = null;
+    this._waitFocus = null;
     this.editGeneration = 0; // Spec: INV-69.
     this._isOpenedByTap = false; // Spec: INV-131.
     this._pressedControl = null; // Summary: The field shall hold what the last press was on, when it works by a click (CLICK_CONTROL_SELECTOR), or null.
@@ -341,9 +341,9 @@ export default class BlockEditController {
     return this._editor !== null || this._cells.isOpen();
   }
 
-  /** Spec: INV-52, INV-144. @purity non-pure */
-  cancelPendingInsertedEditor() {
-    if (this._latestWait?.kind === "insertedBlock") this._latestWait.focus?.abort();
+  /** Spec: INV-52, INV-144, 11-k. @purity non-pure */
+  readerPaged() {
+    this.host.turn.run(() => this._waitEvents.post("readerPaged"));
   }
 
   /** Spec: INV-144. @purity non-pure */
@@ -355,7 +355,11 @@ export default class BlockEditController {
     const planned = this._tellWhenKept(/** @purity non-pure */ () => {
       const model = this.drawing.body.getModel();
       const open = this._editor;
-      if (open && !this._isEditorLeft()) return this._planCommit(open, false).model;
+      if (open && !this._isEditorLeft()) {
+        const planned = this._planCommit(open, model);
+        if (!model || planned.text === null) return model;
+        return this.drawing.editing.blockChangeOf(model, planned.place, planned.text).model;
+      }
       return this._cells.isLeft() ? model : this._cells.planCommit()?.model ?? model;
     });
     if (planned !== null) pagePlanned(planned);
@@ -522,6 +526,10 @@ export default class BlockEditController {
     const isTrue = (name: string): boolean => {
       if (name in OPPOSITE_GUARDS) return !isTrue(OPPOSITE_GUARDS[name]);
       if (name === "isInEditMode") return !BROWSING_STATES.has(this._currentBlockEditState);
+      if (name === "isEditorAwaited") {
+        const latest = this._latestWait;
+        return latest?.kind === "insertedBlock" && latest.target.opens !== "none";
+      }
       return name === "isLatestWait" ? wait === this._latestWait : this._isAwaitedBlockCurrent(wait);
     };
     return selectCell(renderWaitStateMachine[event][this._currentRenderWaitState], (guard) => guard.split("&&").every(isTrue));
@@ -529,13 +537,11 @@ export default class BlockEditController {
 
   /**
    * Spec: INV-52, 11-k.
-   * Summary: The method shall check the model, the kind of any inserted block, and whether another operation took focus.
    * @purity semi-pure-mutable
    */
   _isAwaitedBlockCurrent(wait: RenderWait | null): boolean {
     if (!wait || this.drawing.body.getModel() !== wait.model) return false;
     if (wait.kind === "emptyBlock") return true;
-    if (wait.focus?.signal.aborted) return false;
     const { opens } = wait.target;
     if (opens === "none") return true;
     const block = wait.model.getBlocks()[wait.model.findIndexById(wait.blockId)];
@@ -1009,15 +1015,15 @@ export default class BlockEditController {
     const next = this._nextWait(event, wait);
     if (!next) return;
     this._currentRenderWaitState = next.to;
-    const isReplacingWait = next.actions.includes("keepWait") || next.actions.includes("dropWait");
-    if (isReplacingWait && this._latestWait?.kind === "insertedBlock") this._latestWait.focus?.abort();
     for (const action of next.actions) {
       switch (action) {
         case "keepWait":
-          this._latestWait = wait;
-          break;
         case "dropWait":
-          this._latestWait = null; // Why: The wait holds a model, which the page would keep in memory.
+          this._waitFocus?.abort();
+          this._latestWait = action === "keepWait" ? wait : null;
+          this._waitFocus = this._latestWait?.kind === "insertedBlock"
+            ? watchInsertedEditorFocus(this.host.turn.entry(() => this._waitEvents.post("focusMoved")))
+            : null;
           break;
         case "sendInsertedBlockRendered":
           if (wait?.kind === "insertedBlock") this.dispatch("insertedBlockRendered", INSERTED_TARGETS[wait.target.opens](wait.blockId));
@@ -1148,8 +1154,8 @@ export default class BlockEditController {
 
   /** Spec: 11-c, INV-52 (64). @purity non-pure */
   _performTransition(next: Transition, target: BlockEditTarget | null, event: string) {
-    const takesFocus = next.actions.some((action) => OPENING_ACTIONS.has(action) || action === "openFind");
-    if (takesFocus) this.cancelPendingInsertedEditor();
+    const isTakingFocus = next.actions.some((action) => OPENING_ACTIONS.has(action) || action === "openFind");
+    if (isTakingFocus) this._waitEvents.post("focusMoved");
     const crossing = this._startCrossing(next, target, event);
     const following: (() => void)[] = []; // Why: They are queued at the end, so a transition that fails moves no other state machine.
     for (const action of next.actions) {
@@ -1400,7 +1406,6 @@ export default class BlockEditController {
       blockId,
       model: this.drawing.body.getModel() as MarkdownBlockModel,
       target,
-      focus: target.opens === "none" ? null : watchInsertedEditorFocus(this.host.turn),
     });
   }
 
@@ -1562,9 +1567,14 @@ export default class BlockEditController {
       return null;
     }
     const { anchor, line } = open.entry.measurePlace();
-    const planned = this._planCommit(open);
+    const planned = this._planCommit(open, this.drawing.body.getModel());
     let committed = { start: planned.start, text: blockId === null ? "" : original, anchor };
-    if (planned.text !== null) this.drawing.editing.takePreparedBody();
+    if (planned.text !== null) {
+      const editing = this.drawing.editing;
+      if (typeof planned.place === "number") editing.prepareBlock(planned.place, planned.text);
+      else editing.prepareInsert(planned.text, planned.place);
+      editing.takePreparedBody();
+    }
     const errors: unknown[] = [];
     /** @purity non-pure */
     const takeText = () => {
@@ -1577,22 +1587,15 @@ export default class BlockEditController {
     return committed;
   }
 
-  /**
-   * Spec: INV-31, INV-49, INV-73, 11-c.
-   * Summary: The method shall work out where the open editor's text goes in the body and what text is committed (null: nothing changes), and have the new model made.
-   * @purity non-pure
-   */
-  _planCommit(open: OpenEditor, remember = true): { start: number; text: string | null; model: MarkdownBlockModel | null } {
-    const model = this.drawing.body.getModel();
+  /** Spec: INV-31, INV-49, INV-73, 11-c. @purity semi-pure-mutable */
+  _planCommit(open: OpenEditor, model: MarkdownBlockModel | null): { start: number; text: null } | { start: number; text: string; place: number | InsertPlace } {
     const { block } = open;
     const start = this._startOfText(block, model);
-    const editing = this.drawing.editing;
-    const text = block.textToCommit(open.entry.readSelection().text, editing.textLexers());
+    const text = block.textToCommit(open.entry.readSelection().text, this.drawing.editing.textLexers());
     const hasNoPlace = block.gap !== null && !model;
-    if (text === null || hasNoPlace) return { start, text: null, model };
-    if (block.gap) return { start, text, model: editing.prepareInsert(text, { offset: start }, remember) };
-    if (block.blockId === null) return { start, text, model: editing.prepareInsert(text, { afterBlockId: null }, remember) };
-    return { start, text, model: editing.prepareBlock(block.blockId, text, remember) };
+    if (text === null || hasNoPlace) return { start, text: null };
+    const place = block.gap ? { offset: start } : block.blockId ?? { afterBlockId: null };
+    return { start, text, place };
   }
 
   /**
@@ -1642,7 +1645,7 @@ export default class BlockEditController {
     // Spec: INV-30.
     // Why: While a cell is open, its table is not outside, so a press on another of its cells is a cell tap at pointerup.
     const inSessionTable = !inEditor && this._cells.isInSessionTable(node);
-    const outside = !inEditor && !inPalette && !onScrollbar && !inSessionTable && !this.host.keepsPointerPress?.(node);
+    const outside = !inEditor && !inPalette && !onScrollbar && !inSessionTable && !this.host.isPointerPressKept?.(node);
     // Spec: INV-73.
     // Summary: A touch on a gap between blocks, in the preview and not on the top bar over it, shall show its line at pointerup and open no block.
     const onPreview = node instanceof Node && this.preview.contains(node);

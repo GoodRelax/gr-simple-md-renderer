@@ -1,7 +1,7 @@
-import { allowsBlockDeleteFocus } from "../blockDeleteFocus.ts";
+import { isBlockDeleteFocusAllowed } from "../blockDeleteFocus.ts";
 import { CONFIG } from "../config.ts";
 import type { RoutedInput } from "../inputRoutes.ts";
-import { isTypingTarget, keepsPageKey, usesMoveKey } from "../utils.ts";
+import { isTypingTarget, isPageKeyKept, usesMoveKey } from "../utils.ts";
 import ModalController from "./ModalController.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CodeCommandPalette from "./CodeCommandPalette.ts";
@@ -68,19 +68,19 @@ export default class KeyboardShortcuts {
     this._acceptedPagingKeys = new Set();
     /** @purity non-pure */
     const afterEdit = (run: () => void) => parts.turn.run(() => {
-      let committed = false;
+      let isCommitted = false;
       /** @purity non-pure */
       const commitOpenEdit = () => {
-        committed = parts.blockEdit.take("pointerPressedOutside");
+        isCommitted = parts.blockEdit.take("commitRequested");
       };
       /** @purity non-pure */
       const pageAfterCommit = () => {
-        if (committed && !parts.showCommittedBlocksForPaging()) return;
+        if (isCommitted && !parts.showCommittedBlocksForPaging()) return;
         run();
       };
       parts.turn.add(commitOpenEdit, pageAfterCommit);
     });
-    parts.documentIndex?.connectPaging(parts.isApple, () => parts.scrollEngine.destroy(), afterEdit);
+    parts.documentIndex?.connectPaging(parts.isApple, () => parts.scrollEngine.destroy(), afterEdit, () => parts.blockEdit.readerPaged());
   }
 
   // Section: pure
@@ -189,26 +189,24 @@ export default class KeyboardShortcuts {
    * @purity non-pure
    */
   _handleHeadingPageKey(e: KeyboardEvent): boolean {
-    const direction = headingPageKey(e, this.parts.isApple);
-    if (direction === null) return false;
+    const pagingKey = headingPageKey(e, this.parts.isApple);
+    if (pagingKey === null) return false;
+    const { direction, isPageKey } = pagingKey;
     const index = this.parts.documentIndex;
-    if (!index || index.button.disabled) return true;
+    if (!index?.isAvailable()) return true;
     if (ModalController.isAnyOpen()) return true;
-    const isPageKey = e.key === "PageUp" || e.key === "PageDown";
-    const keepsKey = isPageKey && (keepsPageKey(document.activeElement, e.key) || keepsPageKey(e.target as Element | null, e.key));
+    const keepsKey = isPageKey && (isPageKeyKept(document.activeElement, e.key) || isPageKeyKept(e.target as Element | null, e.key));
     if (keepsKey) return true;
     if (e.repeat) {
       if (this._acceptedPagingKeys.has(e.key)) e.preventDefault();
       return true;
     }
-    const editor = this.parts.blockEdit;
     /** @purity non-pure */
     const accept = () => {
-      editor.cancelPendingInsertedEditor();
       this._acceptedPagingKeys.add(e.key);
       e.preventDefault();
     };
-    index.pageFromKey(direction, editor, accept);
+    index.pageFromKey(direction, this.parts.blockEdit, accept);
     return true;
   }
 
@@ -310,7 +308,7 @@ export default class KeyboardShortcuts {
    */
   _editByKey(letter: string, e: KeyboardEvent, press: Press) {
     if (letter === "d") {
-      if (allowsBlockDeleteFocus(e, this.parts.blockEdit)) {
+      if (isBlockDeleteFocusAllowed(e, this.parts.blockEdit)) {
         this.parts.offer("deleteBlockRequested", null, this._changePress(e)); // Spec: INV-146.
       }
       return;

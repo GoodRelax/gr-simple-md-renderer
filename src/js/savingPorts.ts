@@ -153,6 +153,6 @@ export type DownloadOffer = {
    * Spec: INV-147.
    * Summary: After starting the download, the function shall return a Markdown full-path notice if one is due.
    */
-  start: () => FullPathLinkNotice | null | void;
+  start: () => FullPathLinkNotice | null;
   isMadeUtf8?: boolean;
 };

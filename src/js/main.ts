@@ -53,6 +53,8 @@ import FolderAccess from "./classes/FolderAccess.ts";
 import OpenLinkedDocument from "./classes/OpenLinkedDocument.ts";
 import TabHandover from "./classes/TabHandover.ts";
 import { alertLinkedDocument } from "./documentNotices.ts";
+import { canCloseTab } from "./domLinkedFiles.ts";
+import { errorNameForLog } from "./textTransforms.ts";
 import RunOneSave from "./classes/RunOneSave.ts";
 import SaveMarkdownDocument from "./classes/SaveMarkdownDocument.ts";
 import TellFullPathLinks from "./classes/TellFullPathLinks.ts";
@@ -251,11 +253,11 @@ const oneSave = new RunOneSave(); // Spec: INV-54.
 const documents = new HoldMarkdownDocument(fileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
 // Spec: INV-149.
 const folders = new FolderAccess();
-const handover = new TabHandover(boot.isLaunchCopy ? boot.grsmdUrl : window.location.href);
+const handover = new TabHandover(boot.isLaunchCopy ? boot.grsmdUrl : window.location.href, turn);
 const linkedDocuments = new OpenLinkedDocument(documents, folders, handover, {
   askHigher: (name) => consentDialog.askHigher(name),
   tell: alertLinkedDocument,
-});
+}, turn);
 const checkFileChange = new CheckFileChange(fileAccess);
 const writeDocumentFile = new WriteDocumentFile(fileAccess, new ConfirmOverwrite(checkFileChange)); // Spec: INV-111 (9).
 const tellFullPathLinks = new TellFullPathLinks((body) => markdownParser.lexFull(body)); // Spec: INV-147.
@@ -306,7 +308,7 @@ const ui = new UIController(drawing, state, elements, scrollEngine, {
   saveMarkdownDocument,
   fileDialog: codeFileDialog, // Spec: INV-89 (10).
   grsmdUrl: boot.grsmdUrl,
-  openLink: folders.supported ? (href) => linkedDocuments.openLink(href) : undefined,
+  openLink: folders.isSupported ? (href) => linkedDocuments.openLink(href, drawing.rendering.isCurrentDocumentShown()) : undefined,
   // Spec: INV-111.
   saveConflict: new SaveConflictDialog(byId("saveConflictModal"), CONFIG.messages.edit.saveConflict),
   isApple,
@@ -316,7 +318,7 @@ const ui = new UIController(drawing, state, elements, scrollEngine, {
   createUnsavedCheck: (places) => new CheckUnsavedText(documents, places), // Spec: INV-21, INV-22.
   createSwitchDocument: (texts) => new SwitchDocument({
     turn, documents, ...texts,
-    onMarkdownTaken: (previous) => linkedDocuments.documentChanged(previous),
+    onMarkdownTaken: () => linkedDocuments.documentChanged(),
   }), // Spec: 5.14.11, INV-149.
   // Spec: INV-85.
   // Summary: The code view's highlight.js shall color the code editor.
@@ -476,7 +478,10 @@ if (boot.linkedChannel) {
       opened: () => linkedDocuments.acceptFolder(place, file.name),
       stopWaiting,
     }),
-  ), () => linkedDocuments.canCloseTab(ui.opening.hasOpeningRequested, ui.checkUnsavedText.hasTextToLose()))
-    .catch(() => alertLinkedDocument("cannotRead", ""));
+  ), () => canCloseTab(ui.opening.hasOpeningRequested, ui.checkUnsavedText.hasTextToLose()))
+    .catch(/** @purity non-pure */ (error) => {
+      console.error("Linked document receipt failed", errorNameForLog(error));
+      alertLinkedDocument("cannotRead", "");
+    });
 }
 performance.mark("grsmd-core-ready");

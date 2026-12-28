@@ -17,7 +17,8 @@ import type { CodeColorizerPort, DocumentSanitizerPort, MarkdownParserPort } fro
 import type { MarkdownDrawingPort } from "../renderingPorts.ts";
 import { hiddenKind } from "./MarkdownBlockModel.ts";
 import { indexRange } from "../ranges.ts";
-import { isCurrentTablePreview, readPreviewTable } from "../domTablePreview.ts";
+import { readPreviewTable } from "../domTablePreview.ts";
+import { isCurrentTablePreview } from "../tablePreviewKey.ts";
 
 /**
  * Spec: INV-107.
@@ -25,8 +26,8 @@ import { isCurrentTablePreview, readPreviewTable } from "../domTablePreview.ts";
  */
 type PageBreakMarksPort = {
   show(wrapper: HTMLElement, block: MarkdownBlock): boolean;
-  matches(wrapper: Element, block: MarkdownBlock): boolean;
-  refresh(preview: HTMLElement, wrappers: Pick<WeakMap<Element, number>, "has">, forPaper?: boolean): void;
+  isMatchOf(wrapper: Element, block: MarkdownBlock): boolean;
+  refresh(preview: HTMLElement, wrappers: Pick<WeakMap<Element, number>, "has">, isForPaper?: boolean): void;
 };
 
 const HIGHLIGHT_SELECTOR =
@@ -402,8 +403,8 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * Summary: The method shall start with an empty HTML cache and render every block of the model.
    * @purity non-pure
    */
-  renderBlocks(model: MarkdownBlockModel, keepMediaHeights = false) {
-    const heights = keepMediaHeights ? readMediaHeights(this.preview) : undefined;
+  renderBlocks(model: MarkdownBlockModel, isMediaHeightKept = false) {
+    const heights = isMediaHeightKept ? readMediaHeights(this.preview) : undefined;
     this._forgetBlocks();
     this._hasBomAtBodyStart = model.startsWithBom();
     const signature = linksIdOf(model.links);
@@ -421,27 +422,30 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   }
 
   /**
-   * Spec: 5.14.3 (step 6).
-   * Summary: The method shall match wrappers by block id, keep the element (and its diagrams, zoom state and images) of a block whose HTML did not change, give changed and new blocks new wrappers, remove the wrappers of removed blocks, and return the new wrappers only.
+   * Spec: 5.14.3 (step 6), 11-y.
    * Why: The kept block (an open editor, Q-d1) keeps its wrapper even when its HTML changed, and stays stale until a later call without keepBlockId.
    * @purity non-pure
-   * @param renderedModel - the model now on screen
+   * @param renderedModel - the last drawn model
    * @param currentModel - the model to show
-   * @param carryMediaHeights - a library redraw shall carry held heights and measure loaded media (INV-120 (6))
+   * @param isMediaHeightKept - a library redraw carries held heights and measures loaded media
    */
   replaceBlocks(
     renderedModel: MarkdownBlockModel,
     currentModel: MarkdownBlockModel,
     keepBlockId: number | null = null,
-    carryMediaHeights = false,
+    isMediaHeightKept = false,
+    isForPaging = false,
   ): HTMLElement[] {
-    void renderedModel; // Why: renderedModel is unused, because the wrappers on screen are tracked by id.
     this._hasBomAtBodyStart = currentModel.startsWithBom();
     const signature = linksIdOf(currentModel.links);
     const replaced: HTMLElement[] = [];
+    const writtenInPlace: HTMLElement[] = [];
+    const oldRawById = isForPaging && this._writtenKeys.size > 0
+      ? new Map(renderedModel.getBlocks().map((block) => [block.id, block.raw] as const))
+      : null;
     const order: HTMLElement[] = [];
     const keep = new Set<number>();
-    const heights = carryMediaHeights ? new Map<HTMLElement, ReturnType<typeof readMediaHeights>>() : null;
+    const heights = isMediaHeightKept ? new Map<HTMLElement, ReturnType<typeof readMediaHeights>>() : null;
     for (const block of currentModel.getBlocks()) {
       const shown = this._wrapperById.get(block.id);
       const previous = heights && shown ? readMediaHeights(shown) : undefined;
@@ -449,6 +453,9 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       if (el !== shown) {
         replaced.push(el);
         if (previous) heights?.set(el, previous);
+      } else {
+        const hasChangedInterior = oldRawById !== null && this._writtenKeys.has(block.id) && oldRawById.get(block.id) !== block.raw;
+        if (hasChangedInterior) writtenInPlace.push(el);
       }
       keep.add(block.id);
       order.push(el);
@@ -461,7 +468,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this._blockElements = null;
     for (const el of replaced) this._afterInsert(el, heights?.get(el));
     this._pageBreakMarks.refresh(this.preview, this._idByWrapper);
-    return replaced;
+    return writtenInPlace.length ? replaced.concat(writtenInPlace) : replaced;
   }
 
   /**
@@ -526,7 +533,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   _wrapperFor(block: MarkdownBlock, shown: HTMLElement | undefined, links: BlockLinks, signature: string, isKept: boolean): HTMLElement {
     if (shown && this._isWrittenInPlace(block, signature)) return shown;
     const html = this._cachedHtml(block, links, signature);
-    const canReuse = shown && this._htmlById.get(block.id) === html && this._pageBreakMarks.matches(shown, block);
+    const canReuse = shown && this.isShownHtml(block.id, html) && this._pageBreakMarks.isMatchOf(shown, block);
     if (canReuse) {
       this._staleIds.delete(block.id);
       return shown;
@@ -676,7 +683,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   }
 
   /** Spec: INV-144. @purity semi-pure-mutable */
-  matchesShownHtml(blockId: number, html: string): boolean {
+  isShownHtml(blockId: number, html: string): boolean {
     return this._htmlById.get(blockId) === html;
   }
 
@@ -685,7 +692,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * Why: Undo can change the model before its queued redraw while keeping the table's id.
    * @purity non-pure
    */
-  tableForEditing(block: MarkdownBlock, links: BlockLinks): HTMLTableElement | null {
+  refreshTableForEditing(block: MarkdownBlock, links: BlockLinks): HTMLTableElement | null {
     const table = this.getTableElement(block.id);
     if (!table) return null;
     const signature = linksIdOf(links);

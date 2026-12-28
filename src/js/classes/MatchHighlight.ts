@@ -98,13 +98,11 @@ export default class MatchHighlight {
 
   /**
    * Spec: INV-80 (4)(5), INV-148 (1).
-   * Summary: The method shall reveal the match and select it in the editor, leaving focus where it is.
-   * @param select - false when finishing a move whose selection was already made
    * @returns whether the match was available to reveal
    * @purity non-pure
    */
-  revealMatch(place: MatchPlace, select = true): boolean {
-    if (place.kind === "editor") return this._revealInEditor(place, place.editor, select);
+  revealMatch(place: MatchPlace, { isSelected = false }: { isSelected?: boolean } = {}): boolean {
+    if (place.kind === "editor") return this._revealInEditor(place, place.editor, isSelected);
     const mark = this._mark(place);
     if (!mark) return false;
     const gapPx = measureRevealGapPx(this.scrollMemento.shownTopEdge());
@@ -127,10 +125,10 @@ export default class MatchHighlight {
   // Section: non-pure: internals
 
   /** Spec: INV-80 (4)(5), INV-148 (1). @purity non-pure */
-  _revealInEditor(place: MatchPlace, editor: MarkedEditor, select: boolean): boolean {
-    if (select) editor.select(place.index, place.index + place.word.length);
+  _revealInEditor(place: MatchPlace, editor: MarkedEditor, isSelected: boolean): boolean {
+    if (!isSelected) editor.select(place.index, place.index + place.word.length);
     const mark = this._mark(place);
-    if (!select && !mark) return false;
+    if (isSelected && !mark) return false;
     const gapPx = measureRevealGapPx(this.scrollMemento.shownTopEdge());
     // Summary: Sideways, the method shall scroll the colored piece that holds the match (a long line), not a block of lines.
     const piece = mark?.box;

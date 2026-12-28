@@ -56,6 +56,7 @@ let host: {
   showCodeText: Mock;
   codeTextChanged: Mock;
   codeTextSettled: Mock;
+  codeLayoutChanged: Mock;
 };
 let codeEdit: CodeEditSide;
 let ran: string[];
@@ -74,6 +75,7 @@ function makeController({ withFactory = true } = {}) {
     showCodeText: vi.fn(),
     codeTextChanged: vi.fn(),
     codeTextSettled: vi.fn(),
+    codeLayoutChanged: vi.fn(),
   };
   const editing = withFactory ? { createEditor: (h: CodeEditorHost) => new CodeEditor(preview, h), highlight: () => null, now: () => 0 } : {};
   codeEdit = createCodeEdit(fakeFileAccess(), { askOpen: vi.fn(), askSaveEncoding: vi.fn() } as unknown as CodeFileDialog, { ...host, turn } as unknown as Parameters<typeof createCodeEdit>[2], new RunOneSave(), editing);

@@ -1,7 +1,7 @@
 // Spec: INV-147, FS-42.
 // Summary: The tests shall check which link and image targets count and how they are reported.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import markedKatex from "marked-katex-extension";
 import MarkedParser from "../js/classes/MarkedParser.ts";
 import TellFullPathLinks from "../js/classes/TellFullPathLinks.ts";
@@ -79,7 +79,7 @@ describe("AT-FPL full-path targets", () => {
     const path = "/home/alice/notes.md";
     const body = `[notes](${path})\n\n${"- ".repeat(5000)}x`;
     const notice = new TellFullPathLinks((text) => parser.lexFull(text));
-    expect(notice.afterSave(1, body)).toEqual({ count: 1, path });
+    expect(notice.makeNoticeOfSave(1, body)).toEqual({ documentId: 1, count: 1, path });
   });
 
   it("AT-FPL-108 should carry raw-text state across inline HTML tokens and resume after the closing tag", () => {
@@ -130,17 +130,30 @@ describe("AT-FPL full-path targets", () => {
     expect(find(body)).toEqual({ count: 1, path });
   });
 
+  it("AT-FPL-120 (CON-03) should identify the document when counting its full-path links fails", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const notice = new TellFullPathLinks(() => { throw new TypeError("private text"); });
+      expect(notice.makeNoticeOfSave(17, "[notes](C:/private.md)")).toBeNull();
+      expect(logged.mock.calls).toEqual([["Counting the full-path links of document 17 failed:", "TypeError"]]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it("AT-FPL-118 should keep the start and file name in an example of at most 80 characters", () => {
     const notice = new TellFullPathLinks((text) => parser.lexFull(text));
     const exact = `C:/${"x".repeat(77)}`;
     const directory = `C:/${"a".repeat(100)}/`;
     const longName = `${"b".repeat(100)}.md`;
-    expect(notice.afterSave(1, `[exact](${exact})`)).toEqual({ count: 1, path: exact });
-    expect(notice.afterSave(2, `[notes](${directory}notes.md)`)).toEqual({
+    expect(notice.makeNoticeOfSave(1, `[exact](${exact})`)).toEqual({ documentId: 1, count: 1, path: exact });
+    expect(notice.makeNoticeOfSave(2, `[notes](${directory}notes.md)`)).toEqual({
+      documentId: 2,
       count: 1,
       path: `C:/${"a".repeat(68)}\u2026notes.md`,
     });
-    expect(notice.afterSave(3, `[long](${directory}${longName})`)).toEqual({
+    expect(notice.makeNoticeOfSave(3, `[long](${directory}${longName})`)).toEqual({
+      documentId: 3,
       count: 1,
       path: `C\u2026${"b".repeat(75)}.md`,
     });

@@ -266,6 +266,18 @@ describe("palette wiring of unit A (5.15.5, INV-68)", () => {
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
+  it("AT-NF1-01 (INV-145) should leave edit mode on Esc when the Table Palette is hidden by minimizing", async () => {
+    await withDocument();
+    press(btn("paletteTable"));
+    expect(tablePalette().hidden).toBe(false);
+    app.ui.turn.run(() => app.ui.palette.dispatchDisplay("minimizeToggled"));
+    expect(tablePalette().hidden).toBe(true);
+    expect(app.ui.palette.isMinimized()).toBe(true);
+    keydown(document.body, "Escape");
+    expect(app.paletteRoot().hidden).toBe(true);
+    expect(document.body.classList.contains("edit-mode")).toBe(false);
+  });
+
   it("INV-68: should keep the open editor, its text and edit mode on minimizing, with the dot following unsaved (Esc, Undo, commit, Undo)", async () => {
     await withDocument();
     const root = app.paletteRoot();

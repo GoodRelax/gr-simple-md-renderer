@@ -104,14 +104,14 @@ export const CONFIG = {
     // Why: A longer text is plain while editing; measured on 2026-10-29: the recolor when typing stops, measured back to back in WebKit, takes about 43 ms (JS) and 90 ms to the next frame at 48 KB, and at 96 KB it took 83 to 186 ms (JS), over 100 ms.
     highlightMaxChars: 48 * 1024,
     // Spec: SC-44, INV-148.
-    // Why: PROVISIONAL until measured in WebKit and Chromium at all four candidate limits (5.31).
+    // Provisional: OPI-14.
     jsonColorMaxChars: 1048576,
     jsonLongLineChars: 2048,
     jsonPieceChars: 512,
     nearScreenPx: { vertical: 200, horizontal: 1500 },
     jsonMaxWidthChange: 0.025,
-    showAlignmentCheck: true,
-    jsonColorsAfterGiveUp: true,
+    isAlignmentCheckShown: true,
+    hasJsonColorsAfterGiveUp: true,
     // Spec: INV-86 (b), 5.19.12.
     // Why: owner ruling BI-26: typed characters never show without a color.
     // Summary: The key's own handler shall color the lines an edit touched again only up to this many characters in all.

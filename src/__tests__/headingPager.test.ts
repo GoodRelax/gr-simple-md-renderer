@@ -49,6 +49,7 @@ describe("INV-144 Index pager bar", () => {
     document.body.append(button, column, preview);
     memento = new ScrollMemento(preview);
     index = new DocumentIndex({ button, panel, column, preview }, memento, { emptyText: "No headings" }, () => []);
+    index.setAvailable(true);
   });
 
   afterEach(() => {

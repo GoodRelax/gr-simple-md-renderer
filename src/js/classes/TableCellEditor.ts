@@ -17,7 +17,7 @@ import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
 import type { TableOperation } from "../tableOperations.ts";
 import { cellPositionAfterOperation } from "../tableOperations.ts";
-import { readPreviewTable, tableHasDimensions } from "../domTablePreview.ts";
+import { readPreviewTable, hasTableDimensions } from "../domTablePreview.ts";
 import { HTML_COMMENT, hasOnlyFormatElements } from "../cellFormats.ts";
 import { isLinkableUrl, isSameHref } from "../linkAddresses.ts";
 import { segments } from "../overlaySegments.ts";
@@ -306,11 +306,11 @@ export default class TableCellEditor {
     const parsed = MarkdownTable.parse(block.raw);
     if (!parsed) return false;
     const { rows, aligns } = parsed;
-    if (tableHasDimensions(table, rows.length, aligns.length)) return true;
+    if (hasTableDimensions(table, rows.length, aligns.length)) return true;
     const links = this.drawing.body.getModel()?.links;
     if (!links) return false;
     const fresh = readPreviewTable(this.renderer.cachedBlockHtml(block, links));
-    return fresh !== null && tableHasDimensions(fresh, rows.length, aligns.length);
+    return fresh !== null && hasTableDimensions(fresh, rows.length, aligns.length);
   }
 
   /**
@@ -853,9 +853,9 @@ export default class TableCellEditor {
     if (!isModelTable) return false;
 
     const shown = this.renderer.getTableElement(blockId);
-    const table = this.renderer.tableForEditing(block, model.links);
+    const table = this.renderer.refreshTableForEditing(block, model.links);
     if (!table) return false;
-    if (table !== shown && !tableHasDimensions(table, parsed.rows.length, parsed.aligns.length)) return false;
+    if (table !== shown && !hasTableDimensions(table, parsed.rows.length, parsed.aligns.length)) return false;
     const element = table.rows[row]?.cells[col];
     if (!element) return false;
     const raw = parsed.rows[row][col];

@@ -260,8 +260,14 @@ async function start(isSpelled = false) {
   files = [];
   app = await setupApp({ fileAccess: access, clipboard: fakeClipboard(URL), withIndex: true, withSearch: true, codeDialog: dialog, codeEditor: true, openLink: (href) => links.openLink(href), ...(isSpelled ? { spelling: fakeSpelling() } : {}) });
   links = new OpenLinkedDocument(app.documents, {
-    pickFolder: async (start) => start === linkedFolder ? higherFolder : linkedFolder,
-    resolveInside: async (_folder, child) => child === linkedFolder ? ["docs"] : ["doc.md"],
+    pickFolder: async (start) => {
+      probe.hit("LinkedFolder.pickFolder");
+      return start === linkedFolder ? higherFolder : linkedFolder;
+    },
+    resolveInside: async (_folder, child) => {
+      probe.hit("LinkedFolder.resolveInside");
+      return child === linkedFolder ? ["docs"] : ["doc.md"];
+    },
     matchesLaunch: async () => true,
     readTarget: async () => ({ name: "other.md" }),
     copyFolder: async () => true,
@@ -269,7 +275,10 @@ async function start(isSpelled = false) {
     hasOriginal: true,
     openLinkedTab: () => ({ handOver: async () => true, cancel: () => {} }),
   }, {
-    askHigher: () => true,
+    askHigher: () => {
+      probe.hit("LinkedQuestions.askHigher");
+      return true;
+    },
     tell: () => {},
   });
   // Why: The app of the tests has a fake code view, so no class in STEP_CLASSES has these steps, which the page calls without a part between.
@@ -929,9 +938,9 @@ describe("the steps where the survey throws", () => {
     steps.push(...probe.state.counts.keys());
     close();
     expect(steps).toEqual(expect.arrayContaining([
-      "OpenLinkedDocument.openLink", "OpenLinkedDocument._origin", "OpenLinkedDocument._baseFor",
-      "OpenLinkedDocument._choose", "OpenLinkedDocument._locate", "OpenLinkedDocument._keep",
-      "OpenLinkedDocument._follow", "OpenLinkedDocument.remember",
+      "OpenLinkedDocument.openLink", "OpenLinkedDocument._readOrigin", "OpenLinkedDocument._follow",
+      "LinkedFolder.pickFolder", "LinkedFolder.resolveInside", "LinkedQuestions.askHigher",
+      "OpenLinkedDocument._keep", "OpenLinkedDocument.remember",
     ]));
   });
 

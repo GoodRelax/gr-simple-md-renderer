@@ -1,4 +1,5 @@
 import { CONFIG } from "../config.ts";
+import { attemptEach } from "../attemptEach.ts";
 import { placeIn, replaceCodeBlock, queryAllIn } from "../utils.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import { clearMediaHeight, movePlantUmlHeight, PLANTUML_BOX_SELECTOR, PLANTUML_SELECTOR } from "../domMediaHeights.ts";
@@ -197,9 +198,18 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort, LibraryTak
         clearTimeout(timer);
         img.onload = null;
         img.onerror = null;
-        if (message !== null) img.replaceWith(this._createErrorElement(message));
-        clearMediaHeight(box);
-        resolve(message === null);
+        try {
+          const errors = attemptEach([
+            () => message !== null && img.replaceWith(this._createErrorElement(message)),
+            () => clearMediaHeight(box),
+          ]);
+          for (const error of errors) {
+            const where = this.positionOf(box);
+            console.error(`PlantUML image completion at diagram ${where} failed:`, errorNameForLog(error));
+          }
+        } finally {
+          resolve(message === null);
+        }
       };
       const timer = setTimeout(() => finish(CONFIG.messages.plantuml.timeout(timeout / 1000)), timeout);
       img.onload = () => finish(null);

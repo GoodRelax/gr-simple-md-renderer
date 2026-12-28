@@ -489,7 +489,7 @@ describe("AT-PAL gestures (INV-34, INV-35, INV-36)", () => {
     expect(positionOf(root)).toEqual({ left: 500 - PALETTE_SIZE.width, top: 300 - PALETTE_SIZE.height });
   });
 
-  it("AT-PAL-16b should keep an open popover open and inside the viewport on a resize (11-f viewportResized)", () => {
+  it("AT-PAL-16b should keep an open popover inside the viewport when the visible area changes", () => {
     press(btn("paletteFormat"));
     setViewport(500, 300);
     window.dispatchEvent(new Event("resize"));

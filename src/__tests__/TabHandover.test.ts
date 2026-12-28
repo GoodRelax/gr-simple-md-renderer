@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TabHandover from "../js/classes/TabHandover.ts";
+import EventTurn from "../js/classes/EventTurn.ts";
 import FolderAccess from "../js/classes/FolderAccess.ts";
 import { takeLinkedChannel } from "../js/earlyInput.ts";
 import { CONFIG } from "../js/config.ts";
@@ -54,7 +55,7 @@ describe("the linked tab handover", () => {
   });
 
   it("AT-LKD-122 should use a fresh random fragment and send once after readiness", async () => {
-    const handover = new TabHandover(original);
+    const handover = new TabHandover(original, new EventTurn());
     const first = handover.openLinkedTab()?.handOver(folder, ["b.md"], target);
     const channel = Channel.made[0];
     expect(channel.name).toMatch(/^grsmd-link-[0-9a-f]{32}$/);

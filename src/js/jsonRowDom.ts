@@ -10,7 +10,7 @@ import type LongLineSyntaxColors from "./classes/LongLineSyntaxColors.ts";
 
 type RowContent = {
   pieces: JsonPieces | null;
-  first: number;
+  start: number;
   end: number;
   inside: boolean;
 };
@@ -43,9 +43,9 @@ function appendJsonPiece(el: HTMLElement, line: string, pieces: JsonPieces, inde
  * Summary: The function shall fill a row with the requested colored text.
  * @purity non-pure
  */
-export function fillJsonRow(el: HTMLElement, value: string, { pieces, first, end, inside }: RowContent, { host, colors }: RowColors) {
+export function fillJsonRow(el: HTMLElement, value: string, { pieces, start, end, inside }: RowContent, { host, colors }: RowColors) {
   if (pieces) {
-    for (const index of indexRange(first, end)) appendJsonPiece(el, value, pieces, index, colors);
+    for (const index of indexRange(start, end)) appendJsonPiece(el, value, pieces, index, colors);
   } else {
     const html = inside ? jsonHtml(value, 0, value.length, jsonHead(true)) : host.highlight(value, "json") ?? jsonHtml(value);
     el.innerHTML = colors ? colors.makeLayerLine(html) : html;

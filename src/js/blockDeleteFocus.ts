@@ -13,6 +13,6 @@ function isOtherTextEntry(target: EventTarget | null, editors: OpenEditors): boo
 }
 
 /** Spec: INV-14 (6), INV-146. @purity semi-pure-mutable */
-export function allowsBlockDeleteFocus(e: KeyboardEvent, editors: OpenEditors): boolean {
+export function isBlockDeleteFocusAllowed(e: KeyboardEvent, editors: OpenEditors): boolean {
   return !isOtherTextEntry(document.activeElement, editors) && !isOtherTextEntry(e.target, editors);
 }
