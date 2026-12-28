@@ -1,5 +1,5 @@
 import { CONFIG } from "../src/js/config.ts";
-import { test, expect, discardShownText, dropFile, fireClipboardEvent } from "./fixtures.js";
+import { test, expect, discardShownText, dropFile } from "./fixtures.js";
 import { installFakeFiles } from "./fakeFiles.js";
 
 // Spec: SC-44, INV-148, FS-45, PRT-AJ21, PRT-AJ22, PRT-AJ23.
@@ -65,7 +65,9 @@ function hasStringColor(page, text) {
     }
     const ranges = CSS.highlights?.get("grsmd-code-string") ?? [];
     for (const range of ranges) {
-      if (root.contains(range.startContainer) && range.toString().includes(word)) return true;
+      // Why: The app registers StaticRange objects, which have no text of their own.
+      const shown = range.startContainer.data.slice(range.startOffset, range.endOffset);
+      if (root.contains(range.startContainer) && shown.includes(word)) return true;
     }
     return false;
   }, text);
@@ -115,7 +117,12 @@ test("AT-JWC-11 INV-148 (4), INV-130 (5) should cross the configured limit in bo
   await expect(input(page)).toHaveValue(atLimit);
   await expect(body(page)).not.toHaveClass(PLAIN);
   await expect.poll(() => hasStringColor(page, "firstVisible"), { timeout: 10000 }).toBe(true);
-  await fireClipboardEvent(input(page), "paste", { "text/plain": " " });
+  // Why: A made-up ClipboardEvent inserts nothing. A space is copied and pasted by the browser's own keys.
+  const space = atLimit.indexOf(" ");
+  await input(page).evaluate((el, at) => el.setSelectionRange(at, at + 1), space);
+  await page.keyboard.press("ControlOrMeta+c");
+  await input(page).evaluate((el) => el.setSelectionRange(0, 0));
+  await page.keyboard.press("ControlOrMeta+v");
   await expect(body(page)).toHaveClass(PLAIN);
   await page.locator("#reloadBtn").click();
   await expect(input(page)).toHaveCount(0);
@@ -216,8 +223,21 @@ test("AT-JWC-14 INV-148 (1), INV-80 (5) should show only nearby pieces of a long
   await expect.poll(() => hasStringColor(page, "RIGHT_VALUE"), { timeout: 10000 }).toBe(true);
   await expect(layer(page)).not.toContainText("LEFT_VALUE");
   await expect.poll(() => page.locator("#preview").evaluate((preview) => preview.scrollLeft)).toBeGreaterThan(0);
-  await expect.poll(() => page.evaluate(() => [...(CSS.highlights?.get("grsmd-find-current") ?? [])].map(String))).toEqual(["RIGHT_VALUE"]);
+  await expect.poll(() => page.evaluate(() => [...(CSS.highlights?.get("grsmd-find-current") ?? [])].map((range) => range.startContainer.data.slice(range.startOffset, range.endOffset)))).toEqual(["RIGHT_VALUE"]);
 });
+
+/**
+ * Spec: INV-148 (3).
+ * Summary: The helper shall zoom the page and keep the app as tall as the window, as the browser's own zoom does.
+ * Why: CSS zoom also scales the body's 100vh, which puts the foot of the preview below the window, where nothing can be seen.
+ */
+function zoomPage(page, zoom) {
+  return page.evaluate((value) => {
+    document.documentElement.style.zoom = String(value);
+    document.body.style.height = `${window.innerHeight / value}px`;
+    dispatchEvent(new Event("resize"));
+  }, zoom);
+}
 
 /**
  * Spec: INV-148 (3).
@@ -231,9 +251,12 @@ async function showLine(page, line) {
     const range = document.createRange();
     range.setStart(node, at);
     range.setEnd(node, at + 1);
+    // Why: Under CSS zoom the focus can scroll the whole page sideways (Firefox at 200%), which the browser's own zoom does not.
+    window.scrollTo(0, 0);
     const preview = document.getElementById("preview");
     const rect = preview.getBoundingClientRect();
-    const zoom = rect.height / preview.offsetHeight;
+    // Why: offsetHeight is rounded to whole px, so a ratio of heights is off by hundreds of px over 100,000 lines.
+    const zoom = Number(document.documentElement.style.zoom) || 1;
     preview.scrollTop += (range.getBoundingClientRect().top - rect.top) / zoom - preview.clientHeight / 2;
   }, line);
 }
@@ -273,7 +296,7 @@ for (const zoom of [0.75, 1, 1.1, 1.15, 1.25, 1.5, 1.75, 2]) {
     };
 
     await page.goto("/");
-    await page.evaluate((value) => { document.documentElement.style.zoom = String(value); }, zoom);
+    await zoomPage(page, zoom);
     await editFile(page, "many.json", text, "line1");
     for (const line of checkpoints) await check(line);
     await expect(layer(page)).not.toContainText('"line1"');
@@ -287,10 +310,7 @@ for (const zoom of [0.75, 1, 1.1, 1.15, 1.25, 1.5, 1.75, 2]) {
     await expect(input(page)).toHaveValue(text);
     await check(100000);
 
-    await page.evaluate(() => {
-      document.documentElement.style.zoom = "1.25";
-      dispatchEvent(new Event("resize"));
-    });
+    await zoomPage(page, 1.25);
     await check(100000);
   });
 }
