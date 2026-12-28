@@ -7,6 +7,7 @@ import type DocumentSession from "./DocumentSession.ts";
 import type MarkdownBody from "./MarkdownBody.ts";
 import type RunOneSave from "./RunOneSave.ts";
 import type { SaveStart } from "./RunOneSave.ts";
+import type TellFullPathLinks from "./TellFullPathLinks.ts";
 import type WriteDocumentFile from "./WriteDocumentFile.ts";
 import type { EditsToSavePort, SaveAccess, SaveConfirmPort, SaveOutcomePort, SaveResult, ToldOutcome, WriteOutcome, WrittenFile } from "../savingPorts.ts";
 
@@ -50,6 +51,7 @@ export default class SaveMarkdownDocument {
   declare _writeDocumentFile: WriteDocumentFile;
   declare _oneSave: RunOneSave;
   declare _body: Pick<MarkdownBody, "getBody" | "getDocumentId">;
+  declare _tellFullPathLinks: TellFullPathLinks;
 
   /**
    * @purity non-pure
@@ -57,11 +59,20 @@ export default class SaveMarkdownDocument {
    * @param deps.oneSave - shared with the code document (SaveCodeDocument)
    * @param deps.body - the text to save, and the session that it belongs to
    */
-  constructor(documents: HoldMarkdownDocument, { writeDocumentFile, oneSave, body }: { writeDocumentFile: WriteDocumentFile; oneSave: RunOneSave; body: Pick<MarkdownBody, "getBody" | "getDocumentId"> }) {
+  constructor(
+    documents: HoldMarkdownDocument,
+    { writeDocumentFile, oneSave, body, tellFullPathLinks }: {
+      writeDocumentFile: WriteDocumentFile;
+      oneSave: RunOneSave;
+      body: Pick<MarkdownBody, "getBody" | "getDocumentId">;
+      tellFullPathLinks: TellFullPathLinks;
+    },
+  ) {
     this._documents = documents;
     this._writeDocumentFile = writeDocumentFile;
     this._oneSave = oneSave;
     this._body = body;
+    this._tellFullPathLinks = tellFullPathLinks;
   }
 
   // Section: non-pure
@@ -211,8 +222,29 @@ export default class SaveMarkdownDocument {
       const documentId = this._documents.session?.documentId ?? 0;
       console.error(`Ending the save of document ${documentId} failed:`, errorNameForLog(error));
     } finally {
-      if (result) outcomes.saveFinished(result);
+      if (result) outcomes.saveFinished(this._withFullPathNotice(source, result));
     }
+  }
+
+  /**
+   * Spec: INV-147.
+   * Summary: The method shall ask for the notice after the file was written or the download started.
+   * Why: The offered download uses the saved snapshot even if the user edits or opens a document before taking the offer.
+   * @purity non-pure
+   */
+  _withFullPathNotice({ session: { documentId }, bodyText }: MarkdownSource, result: SaveResult): SaveResult {
+    const { told, downloadOffer } = result;
+    if (downloadOffer) {
+      /** Spec: INV-147. @purity non-pure */
+      const start = () => {
+        downloadOffer.start();
+        return this._tellFullPathLinks.afterSave(documentId, bodyText);
+      };
+      return { ...result, downloadOffer: { ...downloadOffer, start } };
+    }
+    if (!told || told.event === "writeFailed") return result;
+    const fullPathLinks = this._tellFullPathLinks.afterSave(documentId, bodyText);
+    return fullPathLinks ? { ...result, fullPathLinks } : result;
   }
 
   /**

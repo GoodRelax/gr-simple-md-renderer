@@ -490,6 +490,18 @@
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
     {
+      "key": "fullPath",
+      "id": "TRM-93",
+      "label": {
+        "en": "Full Path",
+        "ja": "フルパス"
+      },
+      "definition": {
+        "en": "A path that gives the location on a computer or a share without using the document's folder as its starting point. The Markdown save notice counts the forms listed in INV-147. A full path can contain a user name or user ID.",
+        "ja": "文書のフォルダを起点にせず、コンピューターや共有上の場所を示すパス。Markdown の保存後の知らせは INV-147 に挙げる形を数える。利用者名や利用者 ID が含まれることがある"
+      }
+    },
+    {
       "key": "documentSession",
       "id": "TRM-32",
       "label": {

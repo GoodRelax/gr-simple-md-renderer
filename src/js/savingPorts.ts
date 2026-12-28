@@ -4,6 +4,7 @@
 
 import type { DiskBase } from "./fileStamps.ts";
 import type { FileReference } from "./fileReference.ts";
+import type { FullPathLinkNotice } from "./fullPathLinks.ts";
 
 export type OverwriteConfirmPort = {
   confirmOverwrite: (facts: { reason: "changed" | "unreadable"; baselineTime: number | null; diskTime: number | null }) => Promise<boolean>;
@@ -57,6 +58,7 @@ export type SaveResult = {
   told: ToldEnd | null;
   downloadOffer?: DownloadOffer;
   isMadeUtf8?: boolean;
+  fullPathLinks?: FullPathLinkNotice; // Spec: INV-147.
 };
 
 /** Summary: The type shall be the kind of a document to save, which decides the file types that the save dialog offers. */
@@ -145,4 +147,12 @@ export type ToldEnd = { event: "fileWritten" | "downloadStarted"; fileName: stri
 export type SavedCodeFile = { readonly name: string };
 
 /** Summary: The type shall be the download that a toast offers when the save dialog ended without a file (INV-108), with isMadeUtf8 for a file read in another encoding that it writes in UTF-8. */
-export type DownloadOffer = { fileName: string; start: () => void; isMadeUtf8?: boolean };
+export type DownloadOffer = {
+  fileName: string;
+  /**
+   * Spec: INV-147.
+   * Summary: After starting the download, the function shall return a Markdown full-path notice if one is due.
+   */
+  start: () => FullPathLinkNotice | null | void;
+  isMadeUtf8?: boolean;
+};

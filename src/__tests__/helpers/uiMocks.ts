@@ -1,4 +1,7 @@
 import { vi } from "vitest";
+import { Marked } from "marked";
+import MarkedParser from "../../js/classes/MarkedParser.ts";
+import TellFullPathLinks from "../../js/classes/TellFullPathLinks.ts";
 import { CONFIG } from "../../js/config.ts";
 import CheckFileChange from "../../js/classes/CheckFileChange.ts";
 import ConfirmOverwrite from "../../js/classes/ConfirmOverwrite.ts";
@@ -43,7 +46,15 @@ export type TestUiElements = UIElements & { _bar: HTMLElement };
 export function createSavingDocuments(fileAccess: Partial<LocalFileAccess>, oneSave: RunOneSave = new RunOneSave(), body?: Pick<MarkdownBody, "getBody" | "getDocumentId">) {
   const documents = new HoldMarkdownDocument(fileAccess as LocalFileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
   const writeDocumentFile = new WriteDocumentFile(fileAccess as LocalFileAccess, new ConfirmOverwrite(new CheckFileChange(fileAccess as LocalFileAccess)));
-  return { documents, saveMarkdownDocument: new SaveMarkdownDocument(documents, { writeDocumentFile, oneSave, body: body ?? { getBody: () => "", getDocumentId: () => documents.session?.documentId ?? null } }), writeDocumentFile, oneSave };
+  const parser = new MarkedParser(new Marked());
+  const tellFullPathLinks = new TellFullPathLinks((text) => parser.lexFull(text));
+  const saveMarkdownDocument = new SaveMarkdownDocument(documents, {
+    writeDocumentFile,
+    oneSave,
+    body: body ?? { getBody: () => "", getDocumentId: () => documents.session?.documentId ?? null },
+    tellFullPathLinks,
+  });
+  return { documents, saveMarkdownDocument, writeDocumentFile, oneSave };
 }
 
 /** Summary: The function shall compose the check on the return to the tab as main.ts does, without the events of the browser. */

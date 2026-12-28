@@ -1,6 +1,7 @@
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
 import { alertUnencodable, textOfEnd } from "../documentNotices.ts";
+import { showFullPathLinkToast } from "../domFullPathLinkToast.ts";
 import { showActionToast } from "../utils.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
@@ -10,6 +11,7 @@ import type EventTurn from "./EventTurn.ts";
 import type { WorkFailed } from "./EventTurn.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
 import type { DiskNoticePort, DownloadOffer, EditsToSavePort, SaveConfirmPort, SaveOutcomePort, SaveResult } from "../savingPorts.ts";
+import type { FullPathLinkNotice } from "../fullPathLinks.ts";
 import type TopEditor from "./TopEditor.ts";
 
 /** Summary: The type shall hold what UIController hands to the page's side of a save. */
@@ -143,9 +145,10 @@ export default class DocumentSaving implements DiskNoticePort, EditsToSavePort, 
     const messages = CONFIG.messages.edit;
     /** @purity non-pure */
     const download = this.parts.turn.entry(() => {
-      offer.start();
+      const fullPathLinks = offer.start();
       this.parts.toast(textOfEnd({ event: "downloadStarted", fileName: offer.fileName }));
       if (offer.isMadeUtf8) this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8); // Spec: INV-89 (10).
+      if (fullPathLinks) this._tellFullPathLinks(fullPathLinks);
     });
     showActionToast(messages.saveAborted, messages.saveAbortedDownload, download, CONFIG.edit.saveAbortedToastMs);
   }
@@ -209,9 +212,19 @@ export default class DocumentSaving implements DiskNoticePort, EditsToSavePort, 
         () => result.told && this.parts.toast(textOfEnd(result.told)),
         () => result.isMadeUtf8 && this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8), // Spec: INV-89 (10).
         () => result.downloadOffer && this.offerDownload(result.downloadOffer), // Spec: INV-108.
+        () => result.fullPathLinks && this._tellFullPathLinks(result.fullPathLinks),
         () => this.parts.refreshDirtyMark(), // Why: A save that failed committed the open edits before it, so the mark may be old then too.
       ]);
       throwFirst(errors, "the end of a save");
     });
+  }
+
+  /**
+   * Spec: INV-147.
+   * Summary: The method shall add the full-path notice after the outcome toast, with the usual toast duration.
+   * @purity non-pure
+   */
+  _tellFullPathLinks(notice: FullPathLinkNotice) {
+    showFullPathLinkToast(notice);
   }
 }

@@ -3,7 +3,7 @@
  * Why: No test can drive the native save dialog, and a drop made by a script brings no file handle.
  */
 export function installFakeFiles() {
-  const state = { files: {}, log: [], pick: null };
+  const state = { files: {}, log: [], pick: null, beforeClose: null };
   window.__files = state;
   const START = 1_000_000_000_000;
   const handleOf = (name) => ({
@@ -23,6 +23,7 @@ export function installFakeFiles() {
           written += typeof data === "string" ? data : new TextDecoder().decode(data);
         },
         async close() {
+          if (state.beforeClose) await state.beforeClose(name);
           state.files[name] = { text: written, at: (state.files[name]?.at ?? START) + 1000 };
           state.log.push(`write ${name}`);
         },

@@ -244,6 +244,31 @@ test("AT-LAUNCH-65 (SC-L11, INV-143) should show the pictures of the document's 
   await expect(held).toHaveCount(3);
   expect(asked).toEqual([]);
 
+  // Spec: INV-147, AT-FPL-15.
+  await page.locator('#preview img[alt="near"]').evaluate((image) => {
+    const range = document.createRange();
+    range.selectNode(image.parentElement);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await page.keyboard.press("Control+c");
+  // Why: A real paste exposes the browser's HTML clipboard format in the file page.
+  await page.evaluate(() => {
+    const receiver = document.createElement("div");
+    receiver.contentEditable = "true";
+    receiver.addEventListener("paste", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      window.__previewCopyHtml = event.clipboardData.getData("text/html");
+      receiver.remove();
+    }, { once: true });
+    document.body.appendChild(receiver);
+    receiver.focus({ preventScroll: true });
+  });
+  await page.keyboard.press("Control+v");
+  await expect.poll(() => page.evaluate(() => window.__previewCopyHtml)).toContain(pathToFileURL(join(dir, "doc/near.png")).href);
+
   // Spec: INV-143 (6).
   await drawAllDiagrams(page);
   await expect(page.locator("#preview .mermaid image")).toHaveAttribute("href", pathToFileURL(join(dir, "doc/near.png")).href);

@@ -64,6 +64,7 @@ import CodeEditor from "../js/classes/CodeEditor.ts";
 import CurrentCodeDocument from "../js/classes/CurrentCodeDocument.ts";
 import SwitchDocument from "../js/classes/SwitchDocument.ts";
 import TellFileChangedOnDisk from "../js/classes/TellFileChangedOnDisk.ts";
+import TellFullPathLinks from "../js/classes/TellFullPathLinks.ts";
 import DocumentFind from "../js/classes/DocumentFind.ts";
 import FoldOrUnfoldJson from "../js/classes/FoldOrUnfoldJson.ts";
 import HoldMarkdownDocument from "../js/classes/HoldMarkdownDocument.ts";
@@ -125,7 +126,7 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 /** Summary: The map shall hold each class whose methods are the steps of an operation. */
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   ApplicationState, AskToLoadImages, AskToSendDiagrams, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, BlockTextarea, BlockTextareaHeight, BlockTextareaSpellMarks, ChangeTheme, CheckFileChange, CheckUnsavedText, ClipboardLink, CodeDocument, ConfirmOverwrite,
-  CodeEditHistory, CodeEditor, CurrentCodeDocument, SwitchDocument, TellFileChangedOnDisk, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DomImagePlaceholder, DrawDiagrams, EditCodeText, EditMarkdownBody, EditPalette, EventDispatcher,
+  CodeEditHistory, CodeEditor, CurrentCodeDocument, SwitchDocument, TellFileChangedOnDisk, TellFullPathLinks, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DomImagePlaceholder, DrawDiagrams, EditCodeText, EditMarkdownBody, EditPalette, EventDispatcher,
   EventTurn, FoldOrUnfoldJson, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, OpenedBlock, PaletteButtonRefresh, PaletteCommands, RedrawWithLibraries,
   ReadCodeFile, RenderDocument, RenderQueue, RunOneSave, SaveCodeDocument, SaveMarkdownDocument, ScrollMemento, ShowCodeText, SpellPanel, SwitchCodeEditMode, SwitchViewKind, TableCellEditor, TellColoringDisabled, TopEditor, UIController, UnsavedMark, ViewModeChrome,
   WriteDocumentFile,

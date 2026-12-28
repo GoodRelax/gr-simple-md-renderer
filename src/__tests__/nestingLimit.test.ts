@@ -194,7 +194,8 @@ describe("AT-NST a line of very many marks (INV-122)", () => {
 
   it("AT-NST-08 should give in main.ts the limit to the marked that every path uses", () => {
     const main = readFileSync(resolve(ROOT, "src/js/main.ts"), "utf8");
-    expect(main.match(/new MarkdownRenderer\(\s*elements\.preview,\s*MarkedParser\.create\(math, CONFIG\.nesting\),/)).not.toBeNull();
+    expect(main).toMatch(/const markdownParser = MarkedParser\.create\(math, CONFIG\.nesting\);/);
+    expect(main).toMatch(/new MarkdownRenderer\(\s*elements\.preview,\s*markdownParser,/);
     const parser = readFileSync(resolve(ROOT, "src/js/classes/MarkedParser.ts"), "utf8");
     expect(parser).toContain("marked.use(createNestingLimiter(limits));");
     expect(parser.indexOf("marked.use(math.extension);")).toBeLessThan(parser.indexOf("marked.use(createNestingLimiter(limits));"));

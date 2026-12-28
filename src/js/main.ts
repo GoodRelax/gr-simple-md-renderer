@@ -51,6 +51,7 @@ import DiagramCopyController from "./classes/DiagramCopyController.ts";
 import LocalFileAccess from "./classes/LocalFileAccess.ts";
 import RunOneSave from "./classes/RunOneSave.ts";
 import SaveMarkdownDocument from "./classes/SaveMarkdownDocument.ts";
+import TellFullPathLinks from "./classes/TellFullPathLinks.ts";
 import SwitchDocument from "./classes/SwitchDocument.ts";
 import WriteDocumentFile from "./classes/WriteDocumentFile.ts";
 import HoldMarkdownDocument from "./classes/HoldMarkdownDocument.ts";
@@ -150,9 +151,10 @@ const scrollManager = new ScrollMemento(elements.preview, topbar);
 const consentDialog = new ConsentDialog();
 const images = new AskToLoadImages(consentDialog);
 const placeholders = new DomImagePlaceholder(elements.preview, images);
+const markdownParser = MarkedParser.create(math, CONFIG.nesting);
 const markdownRenderer = new MarkdownRenderer(
   elements.preview,
-  MarkedParser.create(math, CONFIG.nesting),
+  markdownParser,
   null,
   new DompurifyDocumentSanitizer(),
   { placeholders, images, appPartIds, pageBreakMarks: new PageBreakMarks() },
@@ -244,7 +246,8 @@ const oneSave = new RunOneSave(); // Spec: INV-54.
 const documents = new HoldMarkdownDocument(fileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
 const checkFileChange = new CheckFileChange(fileAccess);
 const writeDocumentFile = new WriteDocumentFile(fileAccess, new ConfirmOverwrite(checkFileChange)); // Spec: INV-111 (9).
-const saveMarkdownDocument = new SaveMarkdownDocument(documents, { writeDocumentFile, oneSave, body: drawing.body });
+const tellFullPathLinks = new TellFullPathLinks((body) => markdownParser.lexFull(body)); // Spec: INV-147.
+const saveMarkdownDocument = new SaveMarkdownDocument(documents, { writeDocumentFile, oneSave, body: drawing.body, tellFullPathLinks });
 
 // Spec: INV-14.
 // Summary: UIController shall own the in-place editing parts and be their host (BlockEditHost, EditPaletteHost).

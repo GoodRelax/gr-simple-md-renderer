@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import DocumentSession from "../js/classes/DocumentSession.ts";
+import DocumentSaving from "../js/classes/DocumentSaving.ts";
+import EventTurn from "../js/classes/EventTurn.ts";
+import { setToastContainer, showToast } from "../js/utils.ts";
+import type { SaveResult } from "../js/savingPorts.ts";
 import { CONFIG } from "../js/config.ts";
 import { fakeFileAccess, fakeFileHandle, loadedMarkdown, deferred, domError } from "./helpers/fakeFs.ts";
 import { createSavingDocuments, outcomeOf } from "./helpers/uiMocks.ts";
@@ -49,6 +53,182 @@ function fakePorts(shown: { text: string }, calls: string[], { confirm = true, b
     outcomes: { tellUnencodable: vi.fn(), offerDownload: vi.fn(), saveFinished: vi.fn() },
   };
 }
+
+describe("AT-FPL Markdown save notices (INV-147, FS-42)", () => {
+  const path = String.raw`C:\Users\name\a.png`;
+  const first = `![first](${path})`;
+  const second = String.raw`![second](C:\other\b.png)`;
+  const body = `${first}\n${second}\n`;
+
+  it("AT-FPL-111 should show the notice after writing the same text and keep the save toast visible", async () => {
+    const { access, shown, documents, saveMarkdownDocument } = setup();
+    documents.takeDocument(documents.documentOfPaste(body));
+    const started = deferred();
+    const finishWrite = deferred();
+    const write = access.writeFile.bind(access);
+    vi.spyOn(access, "writeFile").mockImplementationOnce(async (handle, data) => {
+      started.resolve();
+      await finishWrite.promise;
+      return write(handle, data);
+    });
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const steps = fakePorts(shown, access.calls, { body });
+    const toasts = document.createElement("div");
+    const saving = new DocumentSaving({
+      turn: new EventTurn(),
+      refreshDirtyMark: vi.fn(),
+      toast: (message: string) => showToast(message, CONFIG.codeView.toastDurationMs),
+    } as unknown as ConstructorParameters<typeof DocumentSaving>[0]);
+    steps.outcomes.saveFinished.mockImplementation((result: SaveResult) => saving.saveFinished(result));
+
+    setToastContainer(toasts);
+    vi.useFakeTimers();
+    try {
+      const pending = saveMarkdownDocument.save("saveAsRequested", steps);
+      await started.promise;
+      expect(toasts.children).toHaveLength(0);
+      finishWrite.resolve();
+      await pending;
+
+      expect(access.writes.map(({ text }) => text)).toEqual([body]);
+      expect(Array.from(toasts.children, (toast) => toast.textContent)).toEqual([
+        "Saved: picked.md",
+        `This file has 2 links with a full path (for example ${path}). A full path can contain your user name or user ID.`,
+      ]);
+      expect(alert).not.toHaveBeenCalled();
+      expect(confirm).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(CONFIG.codeView.toastDurationMs);
+      expect(toasts.children).toHaveLength(0);
+    } finally {
+      finishWrite.resolve();
+      setToastContainer(null);
+      vi.useRealTimers();
+    }
+  });
+
+  it("AT-FPL-112 should tell only above the previous reported count and start again for a new document", async () => {
+    const { access, shown, documents, saveMarkdownDocument } = setup();
+    documents.takeDocument(documents.documentOfPaste(first));
+
+    const save = async (text: string) => {
+      const steps = fakePorts(shown, access.calls, { body: text });
+      await saveMarkdownDocument.save("saveAsRequested", steps);
+      return (steps.outcomes.saveFinished.mock.calls[0][0] as SaveResult).fullPathLinks;
+    };
+
+    const empty = await save("[relative](img/a.png)");
+    const initial = await save(first);
+    const repeated = await save(first);
+    const grown = await save(body);
+    const reduced = await save(first);
+    const restored = await save(body);
+    documents.takeDocument(documents.documentOfPaste(body));
+    const opened = await save(body);
+
+    expect([empty, initial, repeated, grown, reduced, restored, opened]).toEqual([
+      undefined,
+      { count: 1, path },
+      undefined,
+      { count: 2, path },
+      undefined,
+      undefined,
+      { count: 2, path },
+    ]);
+  });
+
+  it("AT-FPL-113 should leave a canceled or failed save eligible for the next successful notice", async () => {
+    const { access, shown, documents, saveMarkdownDocument } = setup();
+    documents.takeDocument(documents.documentOfPaste(body));
+    vi.spyOn(access, "startSavePicker").mockResolvedValueOnce({ failure: "canceled" });
+    vi.spyOn(access, "writeFile").mockResolvedValueOnce({ failure: "denied" });
+    const canceled = fakePorts(shown, access.calls, { body });
+    const failed = fakePorts(shown, access.calls, { body });
+    const written = fakePorts(shown, access.calls, { body });
+
+    await saveMarkdownDocument.save("saveAsRequested", canceled);
+    await saveMarkdownDocument.save("saveAsRequested", failed);
+    await saveMarkdownDocument.save("saveAsRequested", written);
+
+    expect(canceled.outcomes.saveFinished).toHaveBeenCalledWith({
+      isApplied: false,
+      told: null,
+      downloadOffer: { fileName: NAME, start: expect.any(Function) },
+    });
+    expect(failed.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: false, told: { event: "writeFailed", reason: "denied" } });
+    expect(written.outcomes.saveFinished).toHaveBeenCalledWith({
+      isApplied: true,
+      told: savedAs("picked.md"),
+      fullPathLinks: { count: 2, path },
+    });
+  });
+
+  it("AT-FPL-114 should tell after a direct Markdown download starts", async () => {
+    const { access, shown, documents, saveMarkdownDocument } = setup({ canWrite: false });
+    documents.takeDocument(documents.documentOfPaste(body));
+    const steps = fakePorts(shown, access.calls, { body });
+    steps.outcomes.saveFinished.mockImplementation(() => {
+      expect(access.downloads).toEqual([{ name: NAME, text: body }]);
+    });
+
+    await saveMarkdownDocument.save("saveRequested", steps);
+    expect(steps.outcomes.saveFinished).toHaveBeenCalledWith({
+      isApplied: false,
+      told: { event: "downloadStarted", fileName: NAME },
+      fullPathLinks: { count: 2, path },
+    });
+  });
+
+  it("AT-FPL-115 should report an offered download only when it starts and use the offered text", async () => {
+    const { access, shown, documents, saveMarkdownDocument } = setup();
+    documents.takeDocument(documents.documentOfPaste(body));
+    vi.spyOn(access, "startSavePicker").mockResolvedValueOnce({ failure: "canceled" });
+    const steps = fakePorts(shown, access.calls, { body });
+    await saveMarkdownDocument.save("saveAsRequested", steps);
+
+    const result = steps.outcomes.saveFinished.mock.calls[0][0] as SaveResult;
+    expect(result.fullPathLinks).toBeUndefined();
+    expect(access.downloads).toEqual([]);
+    shown.text = "# Later edit";
+    const notice = result.downloadOffer?.start();
+
+    expect(access.downloads).toEqual([{ name: NAME, text: body }]);
+    expect(notice).toEqual({ count: 2, path });
+
+    const written = fakePorts(shown, access.calls, { body });
+    await saveMarkdownDocument.save("saveAsRequested", written);
+    expect(written.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: true, told: savedAs("picked.md") });
+  });
+
+  it("AT-FPL-119 should keep consecutive spaces visible only in the full-path toast", () => {
+    const spacedPath = String.raw`C:\my   folder\notes.md`;
+    const toasts = document.createElement("div");
+    const saving = new DocumentSaving({
+      turn: new EventTurn(),
+      refreshDirtyMark: vi.fn(),
+      toast: (message: string) => showToast(message, CONFIG.codeView.toastDurationMs),
+    } as unknown as ConstructorParameters<typeof DocumentSaving>[0]);
+
+    setToastContainer(toasts);
+    vi.useFakeTimers();
+    try {
+      saving.saveFinished({
+        isApplied: true,
+        told: { event: "fileWritten", fileName: "picked.md" },
+        fullPathLinks: { count: 1, path: spacedPath },
+      });
+
+      const [saved, example] = toasts.querySelectorAll<HTMLElement>(".toast");
+      expect(saved.style.whiteSpace).toBe("");
+      expect(example.style.whiteSpace).toBe("break-spaces");
+      expect(example.textContent).toContain(spacedPath);
+    } finally {
+      setToastContainer(null);
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
   it("AT-DLC-11 should run confirmStart -> getBody -> permission -> commitEdits -> getBody -> execute synchronously at Save with a target", () => {

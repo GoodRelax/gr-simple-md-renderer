@@ -33,7 +33,7 @@ export default class MarkedParser implements MarkdownParserPort {
     return lexer.tokens;
   }
 
-  /** @purity semi-pure-immutable */
+  /** Spec: INV-147. @purity semi-pure-immutable */
   lexFull(src: string): TokensList {
     return new this._marked.Lexer(this._marked.defaults).lex(src);
   }

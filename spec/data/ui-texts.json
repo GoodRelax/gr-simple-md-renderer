@@ -201,6 +201,7 @@
     {"id":"TXT-157","codeKey":"messages.edit.diskChanged","text":{"en":"This file changed on disk."},"roles":["message"],"shownIn":["toast"],"specs":["INV-112"],"note":"Owner ruling JGQA F6 = b."},
     {"id":"TXT-158","codeKey":"messages.edit.saved","text":{"en":"Saved: {name}"},"parameters":{"name":"string"},"roles":["message"],"shownIn":["toast"],"specs":["SC-24"]},
     {"id":"TXT-159","codeKey":"messages.edit.downloadStarted","text":{"en":"Downloading: {name}. It's still not saved."},"parameters":{"name":"string"},"roles":["message"],"shownIn":["toast"],"specs":["SC-24"]},
+    {"id":"TXT-262","codeKey":"messages.save.fullPathLinks","variants":[{"when":{"count":"one"},"text":{"en":"This file has 1 link with a full path (for example {path}). A full path can contain your user name or user ID."}},{"text":{"en":"This file has {count} links with a full path (for example {path}). A full path can contain your user name or user ID."}}],"parameters":{"count":"number","path":"string"},"roles":["message"],"shownIn":["toast"],"specs":["INV-147"]},
     {"id":"TXT-160","codeKey":"messages.edit.savingInProgress","text":{"en":"Still saving. Try again in a moment."},"roles":["message"],"shownIn":["toast"],"specs":["INV-54"]},
     {"id":"TXT-161","codeKey":"messages.edit.reloadFailed","text":{"en":"Reload failed."},"roles":["message"],"shownIn":["toast"],"specs":["FS-04"]},
     {"id":"TXT-162","codeKey":"messages.edit.reloadCanceled","text":{"en":"Reload stopped: the document changed."},"roles":["message"],"shownIn":["toast"],"specs":["FS-04"]},

@@ -8,6 +8,7 @@
 **2026-12-28 改訂:** Reload の印を付けた画像が読めないとき、書いたままの URL を 1 回だけ読み直す (INV-110 (8)、INV-19 (13))。
 **2026-12-28 改訂:** 同じ文書の描き直しで PlantUML の図と画像の高さを読み込みの間だけ保つ (INV-120 (6))。
 **改訂 (2026-12-28):** Markdown の画像を画面内に収め、画像と図にフォーカスしてズームできるようにする (SC-33、INV-117、FS-29)。
+**2026-12-28 改訂:** Markdown の保存後にフルパスへのリンクを知らせる (INV-147、FS-42)。ダブルクリックで開いた文書のプレビューのコピーに関する制限を記載する (1.9)。
 
 ---
 
@@ -35,6 +36,7 @@
 4. 機能シナリオ (Gherkin)
    - FS-14 印刷サポート
    - FS-27 Markdown の改ページ
+   - FS-42 保存後のフルパスの知らせ
 5. 実装仕様
    - 5.1 UI要素マップ
    - 5.2 CONFIG オブジェクト
@@ -118,6 +120,7 @@
 | 未保存 (dirty) | 導出値。セッションがあり、かつ (a) 確定済みの本文が、最後に読み込んだ時点または保存した時点の本文 (基準) と異なる、または (b) 開いているブロック編集欄の内容が、開いた時点の原文と異なる、または (b') 開いているセルの書き出し (INV-62 の変更の判定) が、開いた時点の書き出しと異なる、または (c) `#editor` に未描画の変更がある (`TopEditor.isChangedSinceRender()` が真。INV-45)、のどれかが真であること。セッションが無い (Clear の後、コードビュー) ときは偽 (INV-21 / INV-55)。コードビューでは、コードの文書の文字が、最後に読み込んだ時点または保存した時点の文字と異なることを未保存とする (INV-85 (5)。2026-10-29) |
 | 本文 (bodyText) | LF に正規化し、ラッパーを除いた原文。モデル・比較・描画はすべて本文で行う |
 | ファイル文字列 (fileText) | 保存するときの文字列。本文にラッパー・改行コード・BOM を戻したもの |
+| フルパス | 文書のフォルダを起点にせず、コンピューターや共有上の場所を示すパス。Markdown の保存後の知らせは INV-147 に挙げる形を数える。利用者名や利用者 ID が含まれることがある |
 | DocumentSession | JS クラス (Entity、不変の値)。編集中の文書の値を持つ: 文書 ID、ラッパー、改行コード、BOM の有無、基準の本文、基準の更新日時、基準のファイルのバイト列 (INV-111)。ブラウザの型 (fileHandle) は持たない |
 | DocumentLocation | 値 (UseCase 層)。保存先を表す: ファイル名と fileHandle (どちらも無い場合がある)。HoldMarkdownDocument が現在の値を 1 つだけ持つ (保存先の唯一の正。INV-55) |
 | HoldMarkdownDocument | クラス (UseCase 層)。今の Markdown の文書 (現在の DocumentSession と DocumentLocation) を持つ。文書 ID を振り、5.14.11 の表どおりに新しい文書を作り、Reload のファイルを読む。保存は SaveMarkdownDocument が行う。UI (`#editor`、表示、確認ダイアログ、トースト) には触れない。UIController が `services.documents` として受け取る |
@@ -298,6 +301,9 @@ gr-simple-md-renderer/
 │   │   ├── attributeRemoval.ts  # take off an element the attributes that make the browser fetch (INV-19)
 │   │   ├── domMediaHeights.ts   # hold PlantUML and document image heights during a redraw (INV-120)
 │   │   ├── documentFolder.ts    # tell where a picture stands: the folder of the document, another folder, or elsewhere (INV-143)
+│   │   ├── fullPathLinks.ts     # find links and images with full paths in Markdown (Entity, INV-147)
+│   │   ├── fullPathLinkExamples.ts # prepare the path shown in the notice (Entity, INV-147)
+│   │   ├── domFullPathLinkToast.ts # show the notice with spaces preserved (Adapter, INV-147)
 │   │   ├── overlaySegments.ts   # cut the text of an editor into the segments of the layer behind it (INV-70)
 │   │   ├── saveTraceText.ts     # make the words of the save log from values only (INV-109)
 │   │   ├── scrollMotion.ts      # compute the motion of a scroll from numbers only (SC-06)
@@ -466,6 +472,7 @@ gr-simple-md-renderer/
 │   │       ├── HoldMarkdownDocument.ts
 │   │       ├── RunOneSave.ts
 │   │       ├── SaveMarkdownDocument.ts
+│   │       ├── TellFullPathLinks.ts  # decide when to tell the writer about full paths (Use Case, INV-147)
 │   │       ├── CheckFileChange.ts
 │   │       ├── CheckUnsavedText.ts   # is there text that no file holds (INV-21, INV-22)
 │   │       ├── SwitchDocument.ts     # puts a new document in the place of the current one (5.14.11, INV-55)
@@ -577,7 +584,7 @@ gr-simple-md-renderer/
 | SC-21 | 初期状態のアフォーダンステキスト                                                        |
 | SC-22 | ブロック単位のその場編集: 編集モードの間、Markdown プレビュー上のブロックをクリック (タップ) すると原文の編集欄に切り替わる。表のセルをクリックすると、クリックしたセルを表示のまま編集する (INV-62)。編集モードでないときにプレビューをマウスでダブルクリックすると、編集モードに入ってその場所を開く (INV-57)。タッチとペンでは [Edit] を押してからブロックをタップする (ダブルタップはブラウザの既定の動作のまま。オーナーの裁定 AQ3・AQ13、2026-10-29)。外側のクリックでも Esc でも確定する (Esc の後の Undo 1 回で戻る)。確定すると変わったブロックだけを再描画する。変更の単位 (用語集) は 30 回まで Undo / Redo できる (INV-48)。ブロックのすき間の点線から新しいブロックを入れられる (INV-73)。プレビューの文字を選ぶと、選択がかかったブロックをまとめて削除・カット・コピーできる (INV-74) |
 | SC-23 | 編集パレット: 上部バーの [Edit] ボタン (`editBtn`) または `e` キーで表示・非表示を切り替える。アイコンのみ。ドラッグで移動できる (位置は記憶しない)。グリップの長押しまたはダブルクリック (タッチとペンはダブルタップ) で最小化・復活 (INV-68)。キーボードでは操作しない (INV-53)。表示中は編集モードになる |
-| SC-24 | 明示保存: Save (元ファイルへ上書き。Chrome/Edge) と Save as (保存ダイアログ。非対応ブラウザはダウンロード) |
+| SC-24 | 明示保存: Save (元ファイルへ上書き。Chrome/Edge) と Save as (保存ダイアログ。非対応ブラウザはダウンロード)。Markdown の保存後に、文書中のフルパスへのリンクを知らせる |
 | SC-25 | 目次 (Index): 上部バーの [Index] ボタン (`indexBtn`) または `i` キーで、Markdown ビューの見出し (h1〜h6) の一覧を表示・非表示する。一覧はプレビューの右端に重ねて浮かせ、項目を押すと押した項目の見出しへ飛ぶ (INV-77) |
 | SC-26 | 検索と置換: 上部バーの [Find] ボタン (`findBtn`)、`f`、編集モードでは主 + F で検索ボックスを出す。Markdown の原文 (コードビューではファイルの文字) を、通常の文字または正規表現で探す。編集モードの間は、1 件ずつ、またはすべてを置き換えられる (INV-80) |
 | SC-27 | .md 以外のファイルの編集: コードビューで [Edit] (`editBtn`) または `e` で、ファイル全体を 1 つの編集欄にする (色付き、行番号付き、折り返さない。Undo / Redo は自前で 30 回まで。INV-85〜88)。文字コード・BOM・改行コードを読み取り、UTF-8 として読めないときと改行が混ざるときだけダイアログで確かめる (INV-89)。Save / Save as で、元の文字コード (または UTF-8) と改行で書き、Save as では拡張子を変えられる (`.md` にすると UTF-8 で書いて Markdown のビューで開き直す。INV-90)。目次は 10 の言語 (INV-91)、JSON は 1 段ずつ畳む・開く (キーとコマンドパレット。INV-92)。検索と置換は編集欄の文字にも効く (INV-80)。オーナーの裁定 NE-1〜NE-30 (2026-10-27〜29) |
@@ -765,6 +772,8 @@ XML の個人の情報: vitest の reporter は、属性 `hostname` に機械の
 
 故障で保存を終えられなかった時の扱いは INV-25 が決める: システムは文書を変えず、未保存の印を残す。
 
+**既知の制限 (INV-147 (7)):** ダブルクリックで開いた文書で、画像を含むプレビューの一部をコピーすると、コピーした HTML にコンピューター上のフォルダのパスが含まれることがある。
+
 ---
 
 ## 2. 不変要件 (EARS)
@@ -930,6 +939,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-142 | 常時 | システムは、数式を、次のとおりに読むこと (オーナーの裁定 JGQA 問 MA1 = a・問 MA2 = a、2026-12-26。決まりの細目は 5.13.6)。**(1) ブロック:** `$$` だけの行と、後の `$$` だけの行の間に 1 字以上があるとき、システムは、2 つの行と、2 つの行の間を、1 つの数式のブロックとして描くこと。(1-a) `$$` だけの行のすぐ上の行に文があるときも、システムは、数式を、文と別のブロックとすること (リストの項目と引用の中も同じ)。(1-b) もし閉じの `$$` の行が無い場合、システムは、始めの `$$` の行を段落の字とすること。(1-c) システムは、文の途中の `$$` を、ブロックの始めとしないこと。**(2) 行の中:** `$` の対が 5.13.6 の表に当たらないとき、システムは、閉じの `$` のすぐ後の字によらず、対と、対の中の字を数式とすること。(2-a) システムは、数式を、始めの `$` の後の、初めの逃がしていない `$` で閉じること (`\text{...}` の中の `$` を除く)。(2-b) システムは、値段 (`$5 and $10`・`$ 5 and $ 10`・`$5/$10`・`US$5`)・シェルの変数 (`$HOME/$USER`)・逃がした `\$`・コードの中の `$`・URL の中の `$` を、字のまま出すこと。(2-c) 始めの `$` の後が空白の対 (`$ x $`) を読むとき、システムは、閉じの `$` の後が 5.13.6 の決まった字の時だけ、対とその間を数式とすること。**(3) 1 つの決まり:** 字句解析、編集の操作 (INV-52・INV-71)、図のラベル (INV-135 (9)) は、`formulaRules.ts` の同じ決まりを使うこと。**(4) 時間:** 100,000 個の `$` を持つ文書で数式が 1 つも無いとき、システムは、ページを 1.5 秒より長く止めないこと。 |
 | INV-143 | 状態駆動 | 起動役で開いた文書 (起動の塊の `data-path` がある。INV-104) が画面にある間、システムは、画像の場所を文書のフォルダと比べて、出すか聞くかを決めること (オーナーの裁定 JGQA 問 EX5 = b「他のフォルダの図は確認ダイアログをだせ」、2026-12-27)。**(1) 文書のフォルダ:** 利用者が起動役で `.md` を開いたとき、システムは、フルパスから文書のフォルダを決め、文書に結ぶこと。(1-a) 同意が失効するとき (INV-43 (2))、システムは、文書のフォルダも忘れること。(1-b) システムは、文書のフォルダを、画面にある文書だけに使うこと (INV-43 (5) と同じ)。(1-c) もしフルパスがドライブ (`C:\...`) でも共有 (`\\server\share\...`) でもない場合、または共有の PC の名を URL が違う名に変える場合 (例: `localhost`、全角の字)、システムは、フォルダを分からないものとし、全部の画像を INV-19 で扱うこと。(1-d) 別の場所へ保存した後と [Reload] の後も、システムは、開いた時のフォルダを使い続けること。**(2) 聞かずに出す:** 画像が文書のフォルダかその下にあるとき、システムは、同意を求めずに画像を出すこと。(2-a) システムは、書いてある字ではなく、解決した後の道のフォルダの名を 1 つずつ比べること。(2-b) もし名の大文字と小文字が違う場合、ほかのフォルダとも読める字が名に入る場合、または Windows が機器として開ける名 (例: `NUL`・`COM1`) の場合、システムは、ほかのフォルダとして扱うこと。**(3) ほかのフォルダ:** 画像が同じドライブ (共有では同じ共有) のほかのフォルダにあるとき、システムは、INV-19 の代替表示と確認ダイアログで聞くこと。文は "Is it OK to show images from other folders?" (`messages.otherFolderImage.consent`) とする。(3-a) システムは、ほかのフォルダの同意と、Web の画像の同意を、別々に持つこと。片方の同意で、もう片方の画像を読まないこと。(3-b) もし 1 つの画像が両方の同意を要る場合、システムは、2 つの確認ダイアログを順に出すこと。**(4) 代替表示:** システムは、代替表示に、alt と、画像があるフォルダの名を出すこと。(4-a) もし 1 つの代替表示が両方の同意を待つ場合、システムは、INV-19 の文に、まだ許されていない場所 (ホスト名とフォルダの名) を全部出すこと。(4-b) 利用者が確認ダイアログに答えたとき、システムは、残る代替表示の文を、まだ許されていない場所の文に替えること。**(5) ほかの画像:** システムは、Web・ほかの PC (`//name/...`)・別のドライブの画像を、INV-19 で扱うこと。(5-a) システムは、Mermaid の図の画像 (INV-135 (4)) を (1)〜(5) と同じに扱うこと。(5-b) システムは、画像以外の外部参照 (CON-12) を、文書のフォルダの物も取り除くこと。**(6) 図の写し:** 利用者が Mermaid の図の [Copy SVG] か [Copy PNG] を押したとき、システムは、図の画像の URL を、文書に書いたままの字で写すこと (INV-105 (6))。(6-a) もし書いたままの URL が分からない場合、システムは、画像を URL 無しで写すこと |
 | INV-107 | 状態駆動 | Markdown ビューで、最上位のブロック (INV-41) が、`*` で書いた水平線 (例 `***`・`* * *`・`****`) または前後の空白を除いた原文が `\newpage`・`\pagebreak`・`\clearpage` のいずれかと一致する段落である間、システムは、そのブロックを改ページの印として扱うこと。(1) システムは、`---` と `___` の水平線、リスト・引用・表・コードブロックの中の同じ書き方、およびほかの文字を含む段落を通常どおり表示し、印刷すること。(2) 画面でシステムは、印を本文の幅の 1 px の点線と、ページの地を持つ 12 px のラベル `Page break` (TXT-261) で示すこと。ライトの線は `#d1d9e0`、字は `#59636e`、ダークの線は `#3d444d`、字は `#9198a1` とすること。システムは、ラベルを選択・コピー・検索の結果に含めないこと。(3) 印刷と PDF では、システムは点線とラベルを隠すこと。表示ブロックの間に印があるとき、システムは最後の印で 1 回だけ紙を替え、次の表示ブロックを新しい紙の頭から出すこと。先頭と末尾にある印、および印だけの文書では、システムは空の紙を足さないこと。INV-41 の何も描かないブロックは、表示ブロックとして数えないこと。(4) システムは、全体描画と部分描画 (確定・挿入・削除・Undo・Redo・置換を含む) のたびに、描き終わった並びから改ページを 1 回決め直すこと。システムは、描き手が作った外枠を要素の参照で識別し、文書内の HTML が持つ class や属性を改ページの根拠にしないこと。システムは、1 MB の文書でも、外枠の数に比例する処理で改ページを決めること。(5) 利用者が編集モードで印のブロックを開いたとき、システムは INV-29 と同じ操作で原文を開くこと。システムは、印の表示のためにモデルと保存する原文を変えず、原文を変えずに閉じたときは未保存の状態を変えないこと。(6) 開いている印の編集欄を印刷するとき、システムは、確定前の字を全部印刷し、印刷後も欄と字を保つこと。この欄の位置では紙を替えないこと (暫定、OPI-13)。(7) システムは、ブラウザの印刷とパレットの PDF への出力で、同じ印の位置で紙を替えること。システムは、デスクトップの Chrome・Edge と iPad の Safari で、同じ印の位置で紙を替えること。紙の大きさ・向き・余白・フォント・色 (INV-139) とコードビューの印刷は従来どおりとすること。(8) 印の次が、前の紙に収まらない大きさの画像または図であるとき、システムは印による空の紙を足さないこと。印刷を始めたとき、システムは、同意で止まっている外部画像を読み込まず、図のサーバーへ送らないこと (INV-19、INV-02)。 |
+| INV-147 | イベント駆動 | Markdown の文書の保存が成功し、書いた本文のフルパスへのリンクの数がこの文書で最後に知らせた数 (初めは 0) より多いとき、システムは、書き込みが完了した後に TXT-262 を画面の隅のトーストに出すこと。**(1) 保存:** システムは、INV-105・INV-108・INV-111 の保存の手順と書く内容を保つこと。(1-a) システムは、フルパスの知らせにトーストだけを使うこと。**(2) 数える形:** システムは、`C:\…`、`file:///C:/…`、`\\server\share\…`、`/Users/name/…`、`/home/name/…` の形の行き先を持つリンクと画像を数えること。ドライブ文字は大文字でも小文字でもよく、ドライブのパスの区切りは `/` と `\` のどちらでもよい。(2-a) システムは、インライン形式・参照形式のリンクと画像、および原文に書いた HTML の `a[href]` と `img[src]` を、出現ごとに数えること。同じ行き先が 2 回出れば 2 件と数える。(2-b) システムは、Web URL、`mailto:`、`#anchor`、`img/a.png`、`../a.png`、`/a.png` を含む対象の形に当てはまらない行き先と、フェンス付き・インデント付きのコードブロック、コードスパン、HTML の生テキストを持つ要素 (例: `textarea`、`script`、`style`、`title`) の中の文字を数えないこと。**(3) 文:** システムは、今回の件数を `count`、本文の出現順で最初の対象の行き先の例を `path` として、`messages.save.fullPathLinks` に渡すこと。1 件は `1 link` とする。(3-a) 例は原文の字を使い、表のセルのインライン形式の行き先にあるエスケープした縦棒は描画と同じように解決し、パスのバックスラッシュを残すこと。(3-b) 例が 80 字を超えるときは、先頭とファイル名の間を 1 個の横三点リーダー `…` に替え、例全体を 80 字以内とすること。ファイル名を収めきれないときはその末尾を残すこと。(3-c) 例の連続するスペースを画面で見えるように保つこと。**(4) 記憶:** システムは、その文書で最後に出した知らせの件数を覚えること。(4-a) 新しい文書を開くか、今の文書を置き換えたとき、システムは、その文書の件数を 0 から始めること。(4-b) もし保存を取り消したか失敗した場合、システムは、フルパスの知らせを出さないこと。(4-c) システムは、Markdown の文書だけにこの知らせを出すこと。**(5) ダウンロード:** Markdown の文書をダウンロードする場合 (INV-26、INV-108 の [Download] を含む)、システムは、ダウンロードを始めた後、同じ条件で、ダウンロードする本文について知らせること。**(6) 表示時間:** システムは、元の保存結果のトーストを通常の表示時間の間読めるようにすること。(6-a) システムは、TXT-262 を既存のトーストの表示時間 (`CONFIG.codeView.toastDurationMs`) の間出すこと。**(7) ヘルプ:** システムは、ダブルクリックで開いた文書のコピーに関する既知の制限 (1.9) を、英語と日本語のヘルプの保存の説明の近くにそれぞれ 1 文で示すこと。(7-a) システムは、プレビューのコピーと画像の表示に既存の規則 (INV-143 を含む) を適用すること。 |
 
 INV-117 と既存の要求が同じ操作に当たるときは、次のように扱う。
 
@@ -1165,6 +1175,7 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | INV-140 | SC-01, SC-02 | TB1 |
 | INV-142 | SC-04 | MA1、MA2 |
 | INV-143 | G-01, SC-29 | EX5、DC1、DC2 |
+| INV-147 | SC-24 | — |
 
 **機能シナリオの親:** SC-16・SC-17 は INV を持たず、シナリオが直に確かめる。
 
@@ -1207,6 +1218,7 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | FS-37 | SC-39 |
 | FS-38 | SC-02, SC-14 |
 | FS-39 | SC-41 |
+| FS-42 | SC-24 |
 
 ### 2.2 目標と許容差の表 (2026-12-22 追記)
 
@@ -1347,6 +1359,10 @@ graph TB
             LIFECYCLE["HoldMarkdownDocument<br/>(Session, save target)"]:::usecase
             ONESAVE["RunOneSave<br/>(One save at a time, 11-e)"]:::usecase
             SAVEDOC["SaveMarkdownDocument<br/>(Saves the Markdown document)"]:::usecase
+            TELLFULLPATH["TellFullPathLinks<br/>(Decides when to tell the writer, INV-147)"]:::usecase
+            FULLPATHLINKS["fullPathLinks.ts<br/>(Finds full-path targets, INV-147)"]:::entity
+            FULLPATHLINKEXAMPLES["fullPathLinkExamples.ts<br/>(Prepares path examples, INV-147)"]:::entity
+            DOMFULLPATHLINKTOAST["domFullPathLinkToast.ts<br/>(Shows the notice with spaces preserved, INV-147)"]:::adapter
             WRITEFILE["WriteDocumentFile<br/>(Writes the file of a document)"]:::usecase
             PORTS["DrawingSideListener, OverwriteConfirmPort, FileAccessPort<br/>(Ports owned by use cases)"]:::usecase
             ASKIMAGES["AskToLoadImages<br/>(Loads images only when the user allows them, INV-19, INV-43, INV-143)"]:::usecase
@@ -1426,6 +1442,7 @@ graph TB
     UI -->|"owns (keys)"| KEYBOARDSHORTCUTS
     UI -->|"owns (saving)"| DOCUMENTSAVING
     DOCUMENTSAVING -->|"saves the Markdown document"| SAVEDOC
+    DOCUMENTSAVING -->|"shows the full-path notice through"| DOMFULLPATHLINKTOAST
     DOCUMENTSAVING -->|"implements"| PORTS
     UI -->|"owns (palette commands)"| PALETTECOMMANDS
     UI -->|"owns (unsaved mark)"| UNSAVEDMARK
@@ -1588,6 +1605,10 @@ graph TB
     CHANGETHEME -->|"shows the theme through"| DRAWPORTS
     SAVEDOC -->|"makes the next value of"| SESSION
     SAVEDOC -->|"writes the file with"| WRITEFILE
+    SAVEDOC -->|"asks about saved Markdown"| TELLFULLPATH
+    TELLFULLPATH -->|"finds links and images with"| FULLPATHLINKS
+    TELLFULLPATH -->|"shortens the example with"| FULLPATHLINKEXAMPLES
+    FULLPATHLINKS -->|"resolves table pipe escapes with"| FULLPATHLINKEXAMPLES
     WRITEFILE -->|"writes through"| PORTS
     UI -->|"implements"| PORTS
     SAVER -->|"implements FileAccessPort"| PORTS
@@ -2515,6 +2536,18 @@ classDiagram
         +save(event, ports) Promise
     }
 
+    class TellFullPathLinks
+
+    class fullPathLinks {
+        <<module>>
+    }
+
+    class fullPathLinkExamples {
+        <<module>>
+        +tableLinkExample(path) string
+        +shortenFullPathExample(path) string
+    }
+
     class SaveTrace {
         +SaveTrace(context, env)
         +environment()$ object
@@ -2703,6 +2736,10 @@ classDiagram
     SaveMarkdownDocument ..> EditsToSavePort : takes the open edits in through
     SaveMarkdownDocument ..> SaveConfirmPort : asks through
     SaveMarkdownDocument ..> SaveOutcomePort : tells the end through
+    SaveMarkdownDocument ..> TellFullPathLinks : checks the saved body
+    TellFullPathLinks ..> fullPathLinks : finds the targets
+    TellFullPathLinks ..> fullPathLinkExamples : shortens the example
+    fullPathLinks ..> fullPathLinkExamples : resolves table pipe escapes
     SaveConfirmPort --|> OverwriteConfirmPort : adds a question to
     MarkdownBody --> MarkdownBlockModel : owns the current one and the records
     RenderDocument --> MarkdownBlockModel : owns the rendered one
@@ -2799,6 +2836,9 @@ classDiagram
     style OverwriteConfirmPort fill:#FFD700,stroke:#333,color:#000
     style WriteDocumentFile fill:#FFD700,stroke:#333,color:#000
     style SaveMarkdownDocument fill:#FFD700,stroke:#333,color:#000
+    style TellFullPathLinks fill:#FFD700,stroke:#333,color:#000
+    style fullPathLinks fill:#FF8C00,stroke:#333,color:#000
+    style fullPathLinkExamples fill:#FF8C00,stroke:#333,color:#000
     style HoldMarkdownDocument fill:#FFD700,stroke:#333,color:#000
     style RunOneSave fill:#FFD700,stroke:#333,color:#000
     style LocalFileAccess fill:#90EE90,stroke:#333,color:#000
@@ -3030,6 +3070,11 @@ classDiagram
         -_isReloadToDraw() boolean
         -_resetToUnrendered(opening) void
         -_showBody(body, theme, options) Promise
+    }
+
+    class domFullPathLinkToast {
+        <<module>>
+        +showFullPathLinkToast(notice) void
     }
 
     class DocumentSaving {
@@ -3404,6 +3449,7 @@ classDiagram
     DocumentSaving ..> CurrentCodeDocument : reads the place
     DocumentSaving ..> TopEditor : asks before the typed text
     DocumentSaving ..> SaveConflictDialog : asks before overwriting
+    DocumentSaving ..> domFullPathLinkToast : shows the full-path notice
     UIController --> PaletteCommands : owns
     PaletteCommands ..> BlockEditController : formats, inserts
     PaletteCommands ..> EditCodeText : redo, undo state
@@ -3562,6 +3608,7 @@ classDiagram
     style KeyboardShortcuts fill:#87CEEB,stroke:#333,color:#000
     style DocumentOpening fill:#87CEEB,stroke:#333,color:#000
     style DocumentSaving fill:#87CEEB,stroke:#333,color:#000
+    style domFullPathLinkToast fill:#90EE90,stroke:#333,color:#000
     style PaletteCommands fill:#87CEEB,stroke:#333,color:#000
     style UnsavedMark fill:#87CEEB,stroke:#333,color:#000
     style PaletteButtonRefresh fill:#87CEEB,stroke:#333,color:#000
@@ -3662,6 +3709,7 @@ classDiagram
 | `ViewModeChrome` (Framework 層) | コンストラクタ `(elements, parts)` (`parts` は、ビューに従う部品 `{turn, isApple, codeEdit, codeCommands, documentIndex, documentFind, spellPanel}`)。`setViewMode(mode, metadata)` (`body` の class、上部バーのボタン、`#fileInfo`、`#editor`、初期状態の画面の文を切り替え、窓に知らせる。5.7) / `updateCodeTools(mode)` (目次とコマンドパレットを、コードの言語に合わせる。INV-91、INV-92) / `showCodeFileInfo(metadata)` (INV-89) / `showKeyHint(mode)` (5.7) / `showAffordance()` (FS-16)。責務: 画面の状態に合わせて、文書のまわりの飾りを切り替えることだけ |
 | `HoldMarkdownDocument` | `+session : DocumentSession` / `+location : DocumentLocation` / `+currentSaveOperationState : string` (読み取りだけ。`RunOneSave` の値) / `-_nextDocumentId : number` / `+isInNoFile() boolean` (文書が在り、保存先が無い。INV-21 (19)) / `+documentOfFile(loaded, fileName, fileHandle, fullPath) OpenedDocument` / `+reloadTarget() object\|null` / `+readFile(target, check) Promise` (`check(file)` は中身を読む前に呼ぶ確かめ。INV-18 (8)) / `+isStale(target) boolean` / `+documentOfReload(loaded) OpenedDocument` / `+documentOfPaste(bodyText) OpenedDocument` / `+takeDocument(next\|null) void` / `+noteFile() void` |
 | `SaveMarkdownDocument` | `+save(event, ports) Promise` |
+| `TellFullPathLinks` | 保存した本文について、文書 ID ごとに最後に知らせた件数と比べ、件数が増えた時に知らせる値を返す (INV-147、5.14.7) |
 
 **実装で確定したメンバと決めごと (その場編集):**
 
@@ -3795,6 +3843,7 @@ classDiagram
 | `RenderQueue` | Entity | 描画の仕事を、1 本の列で順に動かす | `rendered`・`enqueue` | INV-47, INV-121 |
 | `HoldMarkdownDocument` | Use Case | 今の Markdown の文書のセッションと保存先を持つ | `session`・`location`・`pathToOffer`・`isSavedByDownload`・`currentSaveOperationState`・`hasSession`・`isInNoFile`・`isBodyChanged`・`fileName`・`isSaving`・`reloadTarget`・`isStale`・`rejectReplace`・`documentOfFile`・`takeDocument`・`noteFile`・`readFile`・`documentOfReload`・`documentOfPaste`・`OpenedDocument`・`ReloadTarget` | INV-55 |
 | `SaveMarkdownDocument` | Use Case | Markdown の文書の保存を、押下から結果を文書へ入れる所まで進める | `save`・`SavePorts` | INV-24, INV-33, INV-54 |
+| `TellFullPathLinks` | Use Case | Markdown の保存後に文書ごとの件数を比べて知らせるかを決める | `afterSave` | INV-147 |
 | `DocumentLocation` | Entity | 保存先を表す値を持つ | 無い | INV-55 |
 | `CheckFileChange` | Use Case | ファイルが基準から変わったかを答える | `inspect`・`compareWithSeen`・`SeenAgain`・`InspectResult` | INV-111 |
 | `CheckUnsavedText` | Use Case | 保存していない字が今在るかを答える | `isUnsaved`・`hasTextToLose`・`TextPlaces` | INV-21, INV-22, INV-50, 11-e |
@@ -3962,6 +4011,8 @@ classDiagram
 | `spellWords.ts` | Entity | 調べる語を本文から切り出す | `isCheckedWord`・`spellWordsOf`・`isSpellCheckedType`・`suspectWordsIn`・`isWordChar` | INV-113 |
 | `srcset.ts` | Adapter | `srcset` の値を候補に分ける | `srcsetWithAddresses`・`srcsetCandidates` | INV-19, INV-110, INV-143 |
 | `documentFolder.ts` | Entity | 画像が、文書のフォルダ・ほかのフォルダ・そのほかのどこにあるかを判じる | `folderUrlOf`・`picturePlaceOf`・`shownFolderOf`・`PicturePlace` | INV-143 |
+| `fullPathLinks.ts` | Entity | Markdown のフルパスへのリンクと画像の件数と最初の行き先を返す純粋な関数を持つ | `findFullPathLinks`・`FullPathLinkNotice` | INV-147 |
+| `fullPathLinkExamples.ts` | Entity | 表の縦棒のエスケープを解決し、長いパスの例を短くする純粋な関数を持つ | `tableLinkExample`・`shortenFullPathExample` | INV-147 |
 | `inputRoutes.ts` | Use Case | 入力を部品へ差し出す順を、データとして持つ | `INPUT_ROUTES`・`InputPart`・`RoutedInput` | INV-14, 5.11 |
 | `stateTable.ts` | Entity | 状態遷移表の行と交点を作る | `cell`・`row`・`choice`・`selectCell`・`Transition`・`TableEntry`・`StateTable` | 3.3, 11-b |
 | `textEncoding.ts` | Entity | 文字コードと改行を変換する | `TEXT_ENCODINGS`・`BOMS`・`detectBom`・`hasNul`・`decodeStrict`・`UNREADABLE`・`hasTable`・`readAs`・`textBeforeUnreadable`・`decodeFileBytes`・`decodeAs`・`NOT_ENCODABLE`・`buildReverseTable`・`encodeWithList`・`loneSurrogateLines`・`encodeUtf16`・`countLineEndings`・`hasMixedLineEndings`・`lineEndingsOf`・`majorityLineEnding`・`applyLineEndings`・`utf8BytesOf`・`ReadText`・`TableEncoding` | INV-18, INV-89 |
@@ -4003,7 +4054,8 @@ classDiagram
 | `nestingLimit.ts` | Adapter | marked に、入れ子の上限を加える | `createNestingLimiter`・`NestingLimits` | INV-122, INV-123 |
 | `longTextRules.ts` | Adapter | marked に、とても長い文字を読む式を加える | `BLOCK_SETS`・`INLINE_SETS`・`useLongTextRules` | INV-136 |
 | `scriptWorker.ts` | Adapter | 確かめた文字から Worker を作る | `startScriptWorker`・`StartedWorker` | INV-20, INV-129 |
-| `utils.ts` | Adapter | DOM とブラウザの API の補助を持つ | `attributeBeforeCleaning`・`SVG_NAMESPACE`・`MATHML_NAMESPACE`・`isInActionToast`・`placeIn`・`systemTheme`・`queryAllIn`・`isTypingTarget`・`usesMoveKey`・`isInsideBox`・`setToastContainer`・`showToast`・`showActionToast`・`applyTheme`・`waitForDOMStability`・`replaceCodeBlock`・`nextFrame`・`cancelFrame` | CON-03, INV-108, INV-140 |
+| `utils.ts` | Adapter | DOM とブラウザの API の補助を持つ | `attributeBeforeCleaning`・`SVG_NAMESPACE`・`MATHML_NAMESPACE`・`isInActionToast`・`placeIn`・`systemTheme`・`queryAllIn`・`isTypingTarget`・`usesMoveKey`・`isInsideBox`・`setToastContainer`・`showToast`・`showActionToast`・`applyTheme`・`waitForDOMStability`・`replaceCodeBlock`・`nextFrame`・`cancelFrame` | CON-03, INV-108, INV-140, INV-147 |
+| `domFullPathLinkToast.ts` | Adapter | TXT-262 を連続するスペースが見えるトーストとして出す | `showFullPathLinkToast` | INV-147 |
 | `paperTables.ts` | Framework | 紙より広い表の列に、紙に合う幅を付ける | `PAPER_TABLE_CLASS`・`PAPER_COLUMN_PROPERTY`・`PAPER_LEVEL_PROPERTY`・`fitTablesToPaper` | FS-14 |
 | `paperEditors.ts` | Framework | 開いているブロック編集欄の字の全部を、紙の上だけに出す | `showEditorsOnPaper` | FS-14 |
 | `printEnd.ts` | Framework | 印刷が終わったと言える時に、後片付けを動かす | `whenPrintEnds` | INV-116 |
@@ -7956,6 +8008,41 @@ Feature: とても長い文字の表示
     And 画像は出たままである
 ```
 
+### FS-42: 保存後のフルパスの知らせ
+
+追跡 (要求 / 不変条件 / 自動の試験): SC-24 / INV-147 / AT-FPL
+
+```gherkin
+Feature: 保存後のフルパスの知らせ
+
+  Scenario: 2 つの画像を持つ文書の上書き保存
+    Given Markdown の文書に画像の行き先 C:\Users\writer\a.png と C:\Users\writer\b.png がこの順にある
+    And すでに上書きできるファイルを開いている
+    When 利用者が [Save] を押す
+    Then システムは確認を出さず、原文のままファイルに書く
+    And 書き終えてから "This file has 2 links with a full path (for example C:\Users\writer\a.png). A full path can contain your user name or user ID." と出す
+    And 保存結果のトーストも通常の表示時間の間読める
+
+  Scenario: 同じ文書を保存し直す
+    Given フルパスへのリンクを 2 件知らせた文書を編集中である
+    When 利用者がそのまま保存するか、1 件減らして保存する
+    Then フルパスの知らせは出ない
+    When 利用者がフルパスへのリンクを 3 件にして保存する
+    Then 書き終えてから今回の 3 件を知らせる
+
+  Scenario: 取り消しと再試行
+    Given フルパスへのリンクが 1 件ある Markdown の文書を開いている
+    When 利用者が保存を取り消すか、書き込みに失敗する
+    Then フルパスの知らせは出ない
+    When 次の保存に成功する
+    Then 書き終えてから 1 件を知らせる
+
+  Scenario: 別の文書を開いてダウンロードする
+    Given 前の文書でフルパスへのリンクを知らせた
+    When 利用者がフルパスへのリンクを 1 件持つ別の Markdown の文書を開いて保存し、ダウンロードが始まる
+    Then ダウンロードを始めた後に今回の 1 件を知らせる
+```
+
 ## 5. 実装仕様
 
 ### 5.1 UI要素マップ
@@ -8491,6 +8578,7 @@ CONFIGはすべてのマジックナンバーとユーザー向けメッセー�
 | TXT-157 | `This file changed on disk.` | メッセージ | トースト | `messages.edit.diskChanged` | INV-112 |
 | TXT-158 | `Saved: {name}` | メッセージ | トースト | `messages.edit.saved` | SC-24 |
 | TXT-159 | `Downloading: {name}. It's still not saved.` | メッセージ | トースト | `messages.edit.downloadStarted` | SC-24 |
+| TXT-262 | `count` が 1: `This file has 1 link with a full path (for example {path}). A full path can contain your user name or user ID.`<br>ほか: `This file has {count} links with a full path (for example {path}). A full path can contain your user name or user ID.` | メッセージ | トースト | `messages.save.fullPathLinks` | INV-147 |
 | TXT-160 | `Still saving. Try again in a moment.` | メッセージ | トースト | `messages.edit.savingInProgress` | INV-54 |
 | TXT-161 | `Reload failed.` | メッセージ | トースト | `messages.edit.reloadFailed` | FS-04 |
 | TXT-162 | `Reload stopped: the document changed.` | メッセージ | トースト | `messages.edit.reloadCanceled` | FS-04 |
@@ -10262,6 +10350,8 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 
 - 保存のダイアログの `AbortError` (INV-108。2026-11-01): `WriteDocumentFile` は、`saveCanceled` の結果に `downloadOffer` `{fileName, start()}` を付ける。`fileName` は保存のダイアログに出した名前 (保存先の名前か `defaultFileName`)、`start()` はその保存の `toFileText` の文字を `startDownload` でダウンロードする (文字はダイアログが終わった時に作る)。`SaveMarkdownDocument` は `downloadOffer` を結果に渡す (UTF-8 でないファイルなら `isMadeUtf8` を付ける)。DocumentSaving の `saveFinished` は `offerDownload(offer)` で `showActionToast(saveAborted, saveAbortedDownload, …, saveAbortedToastMs)` を出す。[Download] の押下で、DocumentSaving は `offer.start()` を呼び、トースト `downloadStarted` を出す (INV-26)。保存先の無い Save も、同じ口 (`pickedFile`) を通るので同じになる。上書きの確認の No と、保存先のある Save の権限の要求の失敗 (`writeFailed`) は、`downloadOffer` を持たない。
 - 保存のログ (INV-109。2026-11-01): `LocalFileAccess` が `SaveTrace` で行を出す (部品の表の `LocalFileAccess`・`SaveTrace` の行)。`SaveMarkdownDocument` と `WriteDocumentFile` は、ログのために何もしない (ファイルの読み書きの部品を通る保存は、すべて行を持つ)。`SaveCodeDocument` は、ログから除く文書の今の名前を `startSavePicker` に渡すだけである。書かずに終わった保存のトレースは、同じハンドルで次の保存を始めたときに、その開始が置き換える (INV-109 (5))。ログの失敗は保存を変えない (INV-109 (6))。
+
+**保存後のフルパスの知らせ (INV-147):** `fullPathLinks.ts` は Markdown の本文から件数と最初の対象の行き先を求める。`TellFullPathLinks` は、保存した本文とその文書 ID に対して、前回知らせた件数との比較を行う。判定には保存するために確定した本文を使う。書き込みの待ち時間に編集された文字やプレビューで解決した画像の場所は、今回の判定に入らない。`SaveOutcomePort` を通して知らせる値を渡し、画面の側は保存結果の文も読める形で TXT-262 を既存のトーストとして出す。ダウンロードを申し出ただけの段階は取り消しとして扱い、[Download] で実際に始めたときに申し出の本文を使って判定する。
 
 #### 5.14.8 未保存の判定とタブのタイトル
 
@@ -12524,6 +12614,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | AT-IRM | Image Reload Mark | imageReloadMark.ts と urlEnds.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-SRCSET | srcset | srcset.ts の srcsetCandidates | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-DFOLDER | document folder | documentFolder.ts の、画像の場所の判じ方 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-FPL | Full Path Links | Markdown の保存後のフルパスの知らせ | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-MMD | Mermaid | MermaidRenderer | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-MMF | Mermaid Figure | MermaidDrawer | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-ELN | Error Name | コンソールの行は例外の名前だけを出す (errorNameForLog) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |

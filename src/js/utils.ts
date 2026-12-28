@@ -115,12 +115,13 @@ export function setToastContainer(element: HTMLElement | null) {
   toastContainer = element;
 }
 
-/** @purity non-pure */
-export function showToast(msg: string, durationMs: number) {
+/** Spec: INV-147. @purity non-pure */
+export function showToast(msg: string, durationMs: number, prepare?: (toast: HTMLElement) => void) {
   if (!toastContainer) return;
   const toast = document.createElement("div");
   toast.className = "toast";
   toast.textContent = msg;
+  prepare?.(toast);
   toastContainer.appendChild(toast);
   setTimeout(() => toast.remove(), durationMs);
 }
