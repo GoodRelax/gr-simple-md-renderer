@@ -342,8 +342,17 @@ export default class SourceFileRenderer implements CodeDrawingPort {
       if (!isCurrent()) return;
     }
     // Why: Who started to edit during a wait keeps the editor, and its end draws the view.
-    this._show(text, this._file as File, !this._isEditorShown());
+    const drawsView = !this._isEditorShown();
+    this._show(text, this._file as File, drawsView);
+    if (drawsView) this._resetOpenScroll();
     onShown(this._meta as CodeViewMeta);
+  }
+
+  /** Spec: INV-144. @purity non-pure */
+  _resetOpenScroll() {
+    this._previewEl.scrollTop = 0;
+    this._previewEl.scrollLeft = 0;
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
   }
 
   /**
@@ -354,9 +363,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    */
   showText(text: string) {
     if (!this._file) return;
-    const scrollTop = window.scrollY;
-    this._show(text, this._file);
-    window.scrollTo(0, scrollTop);
+    this._showKeepingScroll(text, this._file);
   }
 
   /**
@@ -435,10 +442,18 @@ export default class SourceFileRenderer implements CodeDrawingPort {
       this._startColoring(text, language);
       return;
     }
-    const scrollTop = window.scrollY;
-    this._show(text, this._file as File);
-    window.scrollTo(0, scrollTop);
+    this._showKeepingScroll(text, this._file as File);
     this._listener?.viewRecolored(this._meta as CodeViewMeta);
+  }
+
+  /** Spec: INV-80, INV-144. @purity non-pure */
+  _showKeepingScroll(text: string, file: File) {
+    const { scrollX, scrollY } = window;
+    const { scrollLeft, scrollTop } = this._previewEl;
+    this._show(text, file);
+    this._previewEl.scrollLeft = scrollLeft;
+    this._previewEl.scrollTop = scrollTop;
+    window.scrollTo(scrollX, scrollY);
   }
 
   /**

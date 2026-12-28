@@ -293,10 +293,15 @@ export default class KeepReadingPlace {
    * @purity non-pure
    */
   async keepPlaceWhile(draw: (goBack: () => void) => Promise<boolean>): Promise<boolean> {
+    const generation = this._body.getGeneration();
+    /** Spec: INV-78, INV-144. @purity semi-pure-mutable */
+    const isCurrent = () => generation === this._body.getGeneration();
     const place = this.scrollManager.captureReadingAnchor();
-    const userMoves = this.scrollManager.watchUserMoves();
+    const userMoves = this.scrollManager.watchUserMoves(undefined, isCurrent);
     /** @purity non-pure */
-    const goBack = () => this.scrollManager.restoreReadingAnchor(userMoves.place() ?? place);
+    const goBack = () => {
+      if (isCurrent()) this.scrollManager.restoreReadingAnchor(userMoves.place() ?? place);
+    };
     try {
       if (!(await draw(goBack))) return false;
       await this.view.waitForStable();

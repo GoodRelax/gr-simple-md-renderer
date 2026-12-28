@@ -9,21 +9,18 @@ import { endOfRun, startOfRun } from "../ranges.ts";
 import { nextFrame, cancelFrame } from "../utils.ts";
 import { HEADING_GAP_PX } from "../headingPager.ts";
 import type { PageDirection } from "../headingPager.ts";
-import HeadingPaging, { indexBlockWithChangedHeading, isIndexBlock } from "./HeadingPaging.ts";
+import { indexBlockWithChangedHeading, isIndexBlock } from "../indexHeadingDom.ts";
+import { replacementCodeHeading } from "../codeHeadingMatch.ts";
+import { indexBlocksToInsert } from "../indexListChanges.ts";
+import { withHeadingEditPreview } from "../headingEditPreview.ts";
+import HeadingPaging from "./HeadingPaging.ts";
 import type { CodeOutline, OutlineEntry } from "./HeadingPaging.ts";
+import type BlockEditController from "./BlockEditController.ts";
 import IndexPagerBar from "./IndexPagerBar.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 
 type AfterEdit = (run: () => void) => void;
-type PagePress = { takeKey?: () => void };
-
-/**
- * Summary: The function shall put the later sibling first.
- * @purity semi-pure-mutable
- */
-function laterFirst(a: Node, b: Node): number {
-  return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : -1;
-}
+type PagePress = { takeKey?: () => void; destination?: number };
 
 // Section: non-pure
 
@@ -163,7 +160,7 @@ export default class DocumentIndex {
     this._paging.stopScroll();
     this._paging.headings.invalidate();
     this._paging.revealAt = null;
-    if (this.scrollMemento.readScrollTop() !== 0) this.scrollMemento.restore(0);
+    this.scrollMemento.restore(0, true);
   }
 
   /**
@@ -175,15 +172,16 @@ export default class DocumentIndex {
    *   picked(line): an entry was pressed (optional)
    * @purity non-pure
    */
-  setCodeOutline(outline: CodeOutline | null) {
+  setCodeOutline(outline: CodeOutline | null, keepEntries = false) {
+    const keepCodeEntries = keepEntries && this._code !== null && outline !== null;
+    if (!keepCodeEntries) this._codeItems = null;
     this._code = outline;
-    this._codeItems = null;
-    this._paging.headings.setCodeOutline(outline);
+    this._paging.headings.setCodeOutline(outline, keepCodeEntries);
     this._empty.textContent = outline ? this._emptyCodeText : this._emptyText;
     this._observer.disconnect();
     this._records = [];
     if (this._isFull()) {
-      if (!outline) this._observer.observe(this.preview, { childList: true, subtree: true });
+      if (!outline) this._observer.observe(this.preview, { childList: true, characterData: true, subtree: true });
       this._build();
     }
     this._syncSoon();
@@ -194,10 +192,12 @@ export default class DocumentIndex {
    * Summary: The method shall discard the code headings and refresh the open Index.
    * @purity non-pure
    */
-  refresh() {
+  refresh(kind?: "layout") {
     if (!this._code) return;
-    this._paging.headings.invalidate();
-    if (this._isFull()) this._build();
+    if (kind !== "layout") {
+      this._paging.headings.invalidate(true);
+      if (this._isFull()) this._build();
+    }
     this._syncSoon();
   }
 
@@ -224,7 +224,7 @@ export default class DocumentIndex {
     this.panel.hidden = false;
     this.button.setAttribute("aria-expanded", "true");
     placeSidePanels(this.column, this.scrollMemento);
-    if (!this._code) this._observer.observe(this.preview, { childList: true, subtree: true });
+    if (!this._code) this._observer.observe(this.preview, { childList: true, characterData: true, subtree: true });
     this._paging.headings.follow();
     window.addEventListener("resize", this._onResize);
     this._syncPager();
@@ -246,12 +246,28 @@ export default class DocumentIndex {
   }
 
   /** Spec: INV-144. @purity non-pure */
+  pageFromKey(direction: PageDirection, editor: BlockEditController, takeKey: () => void): void {
+    const { headings } = this._paging;
+    editor.withPagingModel(
+      () => this.page(direction, { takeKey }),
+      /** @purity non-pure */
+      (model) => {
+        const destination = withHeadingEditPreview(editor, model, () => headings.hasHeadings(), /** @purity non-pure */ (view) => {
+          const { previous, next } = headings.read(view);
+          return direction === -1 ? previous : next;
+        });
+        if (destination !== null) this.page(direction, { takeKey, destination });
+      },
+    );
+  }
+
+  /** Spec: INV-144. @purity non-pure */
   page(direction: PageDirection, press: PagePress = {}) {
     if (this.button.disabled) return;
     /** @purity non-pure */
     this._paging.afterEdit(() => {
       if (this.button.disabled) return;
-      const at = this._destination(direction);
+      const at = press.destination ?? this._destination(direction);
       if (at !== null && this._jump(at, true)) press.takeKey?.();
     });
   }
@@ -263,14 +279,21 @@ export default class DocumentIndex {
 
   /** Spec: INV-144 (4). @purity non-pure */
   _destination(direction: PageDirection): number | null {
+    this._syncCodeForJump();
     const { previous, next } = this._paging.headings.read();
     return direction === -1 ? previous : next;
+  }
+
+  /** Spec: INV-91 (3), INV-144 (9). @purity non-pure */
+  _syncCodeForJump() {
+    if (this._paging.headings.syncCodeForJump() && this._isFull()) this._buildCode();
   }
 
   /** Spec: INV-144. @purity non-pure */
   _goToCurrent() {
     /** @purity non-pure */
     this._paging.afterEdit(() => {
+      this._syncCodeForJump();
       const { current, count } = this._paging.headings.read();
       if (count > 0 && !this.button.disabled) this._jump(current, false);
     });
@@ -437,35 +460,13 @@ export default class DocumentIndex {
   _applyChanges() {
     const records = this._records;
     this._records = [];
-    const added: Set<HTMLElement> = new Set();
-    const changed: Set<HTMLElement> = new Set();
-    for (const record of records) {
-      if (record.target !== this.preview) {
-        const block = indexBlockWithChangedHeading(record, this.preview);
-        if (block) changed.add(block);
-        continue;
-      }
-      for (const node of record.removedNodes) {
-        for (const entry of this._entries.get(node) ?? []) entry.remove();
-        this._entries.delete(node);
-      }
-      for (const node of record.addedNodes) if (isIndexBlock(node)) added.add(node);
-    }
-    if (added.size > 0 && added.size >= this.preview.childElementCount) {
+    const blocks = indexBlocksToInsert(records, this.preview, this._entries, this._headingOf,
+      (block) => this._paging.headings.headingsOfBlock(block),
+    );
+    if (blocks === null) {
       this._build();
       return;
     }
-    for (const block of changed) {
-      if (added.has(block)) continue;
-      const entries = this._entries.get(block) ?? [];
-      const headings = this._paging.headings.headingsOfBlock(block);
-      if (entries.length === headings.length && entries.every((entry, i) => this._headingOf.get(entry) === headings[i].element)) continue;
-      for (const entry of entries) entry.remove();
-      this._entries.delete(block);
-      added.add(block);
-    }
-    const blocks = [...added].filter((block) => block.parentNode === this.preview);
-    blocks.sort(laterFirst);
     for (const block of blocks) {
       const entries = this._headingEntriesOf(block);
       if (entries.length === 0) continue;
@@ -521,9 +522,11 @@ export default class DocumentIndex {
   /** Spec: INV-77, INV-91, INV-144. @purity non-pure */
   _jumpToEntry(entry: HTMLButtonElement) {
     if (!this._isFull()) return;
-    let target: Element | number | undefined;
+    let target: Element | number | null | undefined;
     if (this._code) {
-      target = this._lineOf.get(entry);
+      const before = this._codeItems?.[this._codeButtons.indexOf(entry)] ?? null;
+      this._syncCodeForJump();
+      target = this.panel.contains(entry) ? this._lineOf.get(entry) : replacementCodeHeading(before, this._codeItems ?? []);
     } else {
       let heading = this._headingOf.get(entry);
       if (!heading?.isConnected) {
@@ -533,7 +536,7 @@ export default class DocumentIndex {
       }
       target = heading;
     }
-    if (target === undefined) return;
+    if (target == null) return;
     const at = this._paging.headings.indexOf(target);
     if (at !== null) this._jump(at, false);
   }

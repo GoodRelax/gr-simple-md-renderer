@@ -1,3 +1,6 @@
+// Spec: INV-46, INV-78, INV-80, INV-120, INV-144.
+// Summary: The class shall keep and restore the position of the preview.
+
 import { firstIndexIn, halveTo, indexRange, lastIndexIn } from "../ranges.ts";
 import { isTypingTarget, usesMoveKey } from "../utils.ts";
 import type { PlaceHold, ScrollPort } from "../renderingPorts.ts";
@@ -39,7 +42,7 @@ const CONTAINER_SELECTOR = "ul, ol, li, dl, dd, blockquote, details[open], secti
 const KEPT_PLACE_ENDERS = ["wheel", "touchmove", "pointerdown", "click", "keydown", "input", "focusin", "resize"];
 
 // Summary: The field top shall hold the scroll position when the user began to move the view, or at the last place noted.
-type ScrollWatch = { isMoving: boolean; top: number; place: ReadingPlace | null; block: BlockPlace | null };
+type ScrollWatch = { isMoving: boolean; top: number; place: ReadingPlace | null; block: BlockPlace | null; isCurrent: () => boolean };
 
 export default class ScrollMemento implements ScrollPort {
   declare container: HTMLElement;
@@ -419,12 +422,14 @@ export default class ScrollMemento implements ScrollPort {
    * Why: A request can land a step below pos (see _scrollDocumentNear), and where it lands depends on the request alone, so going back to the nearest one lands where it did.
    * @purity non-pure
    */
-  restore(pos: number) {
+  restore(pos: number, resetHorizontal = false) {
+    if (resetHorizontal) this.container.scrollLeft = 0;
     if (!this.isDocumentScrollUsed) {
       this.container.scrollTop = pos;
       return;
     }
-    window.scrollTo(0, pos);
+    const left = resetHorizontal ? 0 : window.scrollX;
+    window.scrollTo(left, pos);
     const span = ScrollMemento._scrollSearchSpanPx();
     let best = pos;
     let bestMiss = Math.abs(window.scrollY - pos);
@@ -432,14 +437,14 @@ export default class ScrollMemento implements ScrollPort {
     for (const k of indexRange(1, span + 1)) {
       if (window.scrollY >= pos) break;
       last = pos + k;
-      window.scrollTo(0, last);
+      window.scrollTo(left, last);
       const miss = Math.abs(window.scrollY - pos);
       if (miss < bestMiss) {
         best = last;
         bestMiss = miss;
       }
     }
-    if (last !== best) window.scrollTo(0, best);
+    if (last !== best) window.scrollTo(left, best);
   }
 
   /**
@@ -468,8 +473,11 @@ export default class ScrollMemento implements ScrollPort {
    * @param onMoved - is told, in place of a note, the block read after each move with its top; such a watch counts no editor that opens, because the editor gives the drawing of a change its own place
    * @purity non-pure
    */
-  watchUserMoves(onMoved: ((block: Element, blockTop: number) => void) | null = null): { place: () => ReadingPlace | null; stop: () => void } {
-    const watch: ScrollWatch = { isMoving: false, top: 0, place: null, block: null };
+  watchUserMoves(
+    onMoved: ((block: Element, blockTop: number) => void) | null = null,
+    isCurrent: () => boolean = () => true,
+  ): { place: () => ReadingPlace | null; stop: () => void } {
+    const watch: ScrollWatch = { isMoving: false, top: 0, place: null, block: null, isCurrent };
     /** @purity non-pure */
     const note = () => {
       if (!onMoved) return this._notePlace(watch);
@@ -571,6 +579,9 @@ export default class ScrollMemento implements ScrollPort {
     let isHeld = true;
     /** @purity non-pure */
     const restore = () => {
+      // Spec: INV-144 (3).
+      // Why: A superseded drawing must release its observer and padding without moving the new document.
+      if (watch && !watch.isCurrent()) return;
       const place = watch?.block ?? kept;
       const held = place && this._heldOf(place);
       if (!held) return;
@@ -650,7 +661,7 @@ export default class ScrollMemento implements ScrollPort {
     if (rect.top < top) delta = rect.top - top;
     else if (rect.bottom > bottom) delta = Math.min(rect.bottom - bottom, rect.top - top);
     if (delta === 0) return;
-    if (this.isDocumentScrollUsed) window.scrollTo(0, window.scrollY + delta);
+    if (this.isDocumentScrollUsed) window.scrollTo(window.scrollX, window.scrollY + delta);
     else this.container.scrollTop += delta;
   }
 
@@ -781,7 +792,7 @@ export default class ScrollMemento implements ScrollPort {
       }
       if (miss * toward < 0) break; // Why: The loop stops here, because the request is past the aim.
     }
-    if (last !== best) window.scrollTo(0, best);
+    if (last !== best) window.scrollTo(window.scrollX, best);
   }
 
   /**
@@ -789,7 +800,7 @@ export default class ScrollMemento implements ScrollPort {
    * @purity non-pure
    */
   _missAfterScroll(element: Element | Range, targetTop: number, y: number): number {
-    window.scrollTo(0, y);
+    window.scrollTo(window.scrollX, y);
     return element.getBoundingClientRect().top - targetTop;
   }
 }

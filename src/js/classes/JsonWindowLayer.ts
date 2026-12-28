@@ -4,9 +4,8 @@
 import { CONFIG } from "../config.ts";
 import { BLOCK_CLASS } from "../codeEditorText.ts";
 import { runEditStep } from "../editSteps.ts";
-import { splitHighlightedLines } from "../highlightedLines.ts";
 import { fillJsonRow, patchJsonRow } from "../jsonRowDom.ts";
-import { jsonCommentHeads, jsonPieces } from "../jsonTokens.ts";
+import { jsonCommentHeads, jsonDraft, jsonHead, jsonPieces } from "../jsonTokens.ts";
 import { changedLineStarts, lineAt, lineEnd, lineStarts, nearScreenRange, recordedLinePositions } from "../nearScreenRange.ts";
 import { indexRange } from "../ranges.ts";
 import { textChange } from "../textChanges.ts";
@@ -18,7 +17,7 @@ import type LongLineSyntaxColors from "./LongLineSyntaxColors.ts";
 
 type Parts = {
   root: HTMLElement;
-  stack: HTMLElement;
+  fitWidth: () => void;
   code: HTMLElement;
   input: HTMLTextAreaElement;
   preview: HTMLElement;
@@ -71,8 +70,6 @@ export default class JsonWindowLayer {
   declare _hintTimer: number;
   declare _hint: HTMLElement | null;
   declare _ready: boolean;
-  declare _draft: Map<number, string | HTMLElement>;
-  declare _edits: PendingEdit[];
   declare _scroll: () => void;
 
   /** Spec: INV-148. @purity non-pure */
@@ -93,8 +90,6 @@ export default class JsonWindowLayer {
     this._hintTimer = 0;
     this._hint = null;
     this._ready = false;
-    this._draft = new Map();
-    this._edits = [];
     this._scroll = () => this._onScroll();
     parts.colors?.clear();
     parts.code.replaceChildren();
@@ -122,8 +117,7 @@ export default class JsonWindowLayer {
   visibleLine(offset: number): { el: HTMLElement; start: number } | null {
     const line = this.lineOf(offset);
     const row = this._rows.get(line);
-    const available = row && this._ready && this._edits.length === 0;
-    if (!available) return null;
+    if (!row || !this._ready) return null;
     return { el: row.el, start: this._starts[line] + row.from };
   }
 
@@ -148,12 +142,11 @@ export default class JsonWindowLayer {
   draw(read: (line: number) => number, height: number, padding: number) {
     this._cancel();
     this._ready = false;
-    this._draft.clear();
     this._padding = padding;
     const { root, meter } = this._parts;
     root.classList.add(WAIT_CLASS);
     this._clearRows();
-    this._fitWidth();
+    this._parts.fitWidth();
     this._scale = meter.jsonScale();
     this._positions = recordedLinePositions(this._starts.length, height, this._scale, read);
     const work = this._prepare();
@@ -163,7 +156,7 @@ export default class JsonWindowLayer {
 
   /**
    * Spec: INV-148.
-   * Why: A key can patch a complete row in place. Splitting rows or filling in offscreen pieces runs in a separate task.
+   * Why: A key patches the mounted text and records the colors of the surviving pieces. The next paint fills any newly exposed space.
    * @purity non-pure
    */
   edit(text: string, given: Change | null): boolean {
@@ -175,46 +168,17 @@ export default class JsonWindowLayer {
     }
     if (text === this._text) return true;
     const old = { change: given ?? textChange(this._text, text), text: this._text, starts: this._starts };
-    const { change, starts } = old;
-    const line = lineAt(starts, change.at);
-    const row = this._rows.get(line);
-    const local = change.at - starts[line];
-    this._starts = changedLineStarts(starts, change);
+    this._starts = changedLineStarts(old.starts, old.change);
     this._text = text;
-    const oneLine = !change.removed.includes("\n") && !change.inserted.includes("\n");
-    const whole = row && row.from === 0 && row.to === lineEnd(starts, line, old.text.length) - starts[line];
-    const inPlace = this._edits.length === 0 && oneLine && whole;
-    const patched = row && inPlace && patchJsonRow(row.el, local, change, this._parts.colors);
-    if (patched) {
-      row.to += change.inserted.length - change.removed.length;
-      row.first = 0;
-      row.end = 1;
-      this._pieces.delete(line);
-      this._draft.set(line, row.el);
-    } else {
-      this._edits.push(old);
-      if (this._edits.length === 1) this._timer = window.setTimeout(() => this._onScroll(), 0);
-    }
+    if (!this._applyEdit(old)) return this._wait();
+    clearTimeout(this._timer);
+    this._timer = window.setTimeout(this._scroll, 0);
     return true;
   }
 
   /** Spec: INV-148. @purity non-pure */
   invalidateCheck() {
     if (this._work) this._cancel();
-  }
-
-  /**
-   * Spec: INV-148.
-   * Why: A textarea with the stack's old width reports at least that width. The stack keeps its size during the intrinsic measurement.
-   * @purity non-pure
-   */
-  _fitWidth() {
-    const { input, stack } = this._parts;
-    const width = input.style.width;
-    input.style.width = "0px";
-    const needed = input.scrollWidth;
-    input.style.width = width;
-    stack.style.minWidth = `${needed}px`;
   }
 
   /** Spec: INV-148. @purity non-pure */
@@ -242,7 +206,6 @@ export default class JsonWindowLayer {
   _cancel() {
     clearTimeout(this._timer);
     this._work = null;
-    this._edits = [];
     this._removeHint();
   }
 
@@ -302,7 +265,8 @@ export default class JsonWindowLayer {
         const inside = heads.heads?.[line] === 1;
         const key = (inside ? "1" : "0") + value;
         const known = saved.get(key) ?? this._saved.get(key);
-        const parts = known?.[1] ?? (yield* jsonPieces(value, inside, jsonPieceChars));
+        const previous = this._pieces.get(line)?.draft?.base ?? null;
+        const parts = known?.[1] ?? (yield* jsonPieces(value, inside, jsonPieceChars, previous, snapLineChars));
         const isFirstCheckedLine = !checking && !parts.whole && value.length > snapLineChars;
         if (showAlignmentCheck && isFirstCheckedLine) {
           checking = true;
@@ -319,7 +283,7 @@ export default class JsonWindowLayer {
     this._lineHeads = heads.heads;
     this._saved = saved;
     this._pieces = pieces;
-    this._fitWidth();
+    this._parts.fitWidth();
     this._ready = !off;
     checked(off);
     if (!off) {
@@ -350,19 +314,16 @@ export default class JsonWindowLayer {
   /** Spec: INV-148. @purity non-pure */
   _onScroll() {
     if (!this._ready) return;
-    /** Spec: INV-148. @purity non-pure */
-    const paint = () => {
-      if (this._edits.length > 0) {
-        clearTimeout(this._timer);
-        const edits = this._edits;
-        this._edits = [];
-        for (const [index, edit] of edits.entries()) {
-          this._applyEdit(edit, (edits[index + 1]?.starts ?? this._starts).length);
-        }
-      }
-      this._paint();
-    };
-    if (!runEditStep("layer", paint)) this._wait();
+    if (!runEditStep("layer", () => this._paint())) this._wait();
+  }
+
+  /** Spec: INV-148. @purity semi-pure-mutable */
+  _source(line: number, { text, starts }: PendingEdit): JsonPieces {
+    const known = this._pieces.get(line);
+    if (known) return known;
+    const value = text.slice(starts[line], lineEnd(starts, line, text.length));
+    const states = [jsonHead(this._lineHeads?.[line] === 1)];
+    return { value, cuts: [0, value.length], states, x: [0, value.length * this._parts.meter.jsonWidth], whole: false };
   }
 
   /**
@@ -370,48 +331,60 @@ export default class JsonWindowLayer {
    * Why: Only the two edges of a replacement can leave old text in the affected rows.
    * @purity non-pure
    */
-  _applyEdit({ change, text, starts }: PendingEdit, count: number) {
+  _applyEdit(old: PendingEdit): boolean {
+    const { change, starts } = old;
     const first = lineAt(starts, change.at);
-    const last = lineAt(starts, change.at + change.removed.length);
-    const local = change.at - starts[first];
-    const before = text.slice(starts[first], lineEnd(starts, first, text.length));
-    const el = document.createElement("span");
-    el.innerHTML = this._completeHtml(first, before);
-    let remove = change.removed.length;
-    if (first !== last) {
-      const after = text.slice(starts[last], lineEnd(starts, last, text.length));
-      el.insertAdjacentHTML("beforeend", this._completeHtml(last, after));
-      remove = before.length - local + change.at + change.removed.length - starts[last];
+    const removedEnd = change.at + change.removed.length;
+    const last = lineAt(starts, removedEnd);
+    const left = this._source(first, old);
+    const right = first === last ? left : this._source(last, old);
+    const prefix = change.at - starts[first];
+    const suffix = right.value.length - (removedEnd - starts[last]);
+    const shift = this._starts.length - starts.length;
+    const final = last + shift;
+    const single = first === last && first === final;
+    const row = this._rows.get(first);
+    if (!single) this._shiftRows(first, last, shift);
+    const { jsonPieceChars, jsonLongLineChars, snapLineChars } = CONFIG.codeEdit;
+    for (const line of indexRange(first, final + 1)) {
+      const start = this._starts[line];
+      const end = lineEnd(this._starts, line, this._text.length);
+      const interior = line !== first && line !== final;
+      if (interior && end - start <= jsonLongLineChars) continue;
+      const value = this._text.slice(start, end);
+      const size = value.length <= jsonLongLineChars ? Math.max(jsonPieceChars, value.length) : jsonPieceChars;
+      const parts = jsonDraft(
+        value, line === first ? left : null, line === final ? right : null,
+        line === first ? prefix : 0, line === final ? suffix : 0, size, this._parts.meter.jsonWidth,
+      );
+      if (parts.whole && value.length > snapLineChars) return false;
+      this._pieces.set(line, parts);
     }
-    patchJsonRow(el, local, { ...change, removed: change.removed.slice(0, remove) }, this._parts.colors);
+    if (!single || !row) return true;
+    const parts = this._pieces.get(first) as JsonPieces;
+    const delta = change.inserted.length - change.removed.length;
+    const covered = prefix >= row.from && prefix + change.removed.length <= row.to;
+    const sameCuts = parts.cuts[row.first] === row.from && parts.cuts[row.end] === row.to + delta;
+    const patched = covered && sameCuts && patchJsonRow(row.el, prefix - row.from, change, this._parts.colors);
+    if (patched) row.to += delta;
+    else this._remove(first, row);
+    return true;
+  }
 
-    const shift = count - starts.length;
+  /** Spec: INV-148. @purity non-pure */
+  _shiftRows(first: number, last: number, shift: number) {
     for (const [line, row] of this._rows) {
       if (line >= first && line <= last) this._remove(line, row);
     }
     this._rows = shiftLineEntries(this._rows, first, last, shift);
     this._pieces = shiftLineEntries(this._pieces, first, last, shift);
-    this._draft = shiftLineEntries(this._draft, first, last, shift);
     const heads = this._lineHeads;
     if (heads && shift !== 0) {
-      const moved = new Uint8Array(count);
+      const moved = new Uint8Array(this._starts.length);
       moved.set(heads.subarray(0, first + 1));
       moved.set(heads.subarray(last + 1), last + 1 + shift);
       this._lineHeads = moved;
     }
-    const { lines } = splitHighlightedLines(el.innerHTML);
-    for (const [offset, html] of lines.entries()) this._draft.set(first + offset, html);
-  }
-
-  /** Spec: INV-148, INV-19. @purity non-pure */
-  _completeHtml(line: number, value: string): string {
-    const row = this._rows.get(line);
-    const whole = row && row.from === 0 && row.to === value.length;
-    if (whole) return row.el.innerHTML;
-    const el = document.createElement("span");
-    const pieces = this._pieces.get(line);
-    this._fillRow(el, line, value, pieces ?? null, 0, pieces ? pieces.cuts.length - 1 : 1);
-    return el.innerHTML;
   }
 
   /** Spec: INV-148. @purity non-pure */
@@ -470,9 +443,8 @@ export default class JsonWindowLayer {
    * @purity non-pure
    */
   _fillRow(el: HTMLElement, line: number, value: string, pieces: JsonPieces | null, first: number, end: number) {
-    const draft = this._draft.get(line) ?? null;
     const inside = this._lineHeads?.[line] === 1;
-    fillJsonRow(el, value, { draft, pieces, first, end, inside }, this._parts);
+    fillJsonRow(el, value, { pieces, first, end, inside }, this._parts);
   }
 
   /** Spec: INV-148. @purity non-pure */

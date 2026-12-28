@@ -1,13 +1,14 @@
 // Spec: INV-120 (6).
 // Summary: The module shall keep the heights of PlantUML boxes and document images while a redraw replaces them.
 
+import { imagesOnLinesWithoutText } from "./domImageLines.ts";
+
 export const PLANTUML_SELECTOR = "code.language-plantuml, code.language-puml";
 // Why: A failed request leaves its error inside the wrapper, and the two count as one diagram.
 export const PLANTUML_BOX_SELECTOR = `${PLANTUML_SELECTOR}, .plantuml-loading, .plantuml-pending, .plantuml-wrapper, :not(.plantuml-wrapper) > .plantuml-error`;
 
 const HEIGHT_CLASS = "grsmd-media-height";
 const PAPER_HEIGHT = "--grsmd-media-paper-min-height";
-const BLOCK_ELEMENTS = "address, article, aside, blockquote, dd, details, div, dl, dt, figcaption, figure, footer, h1, h2, h3, h4, h5, h6, header, li, main, nav, ol, p, pre, section, summary, table, td, th, ul";
 
 type InlineValue = { value: string; priority: string };
 type HeldHeight = { height: number; minHeight: InlineValue; paperHeight: InlineValue };
@@ -95,46 +96,13 @@ export function readMediaHeights(root: ParentNode): MediaHeights {
 }
 
 /** Spec: INV-120 (6). @purity semi-pure-mutable */
-function isBlock(element: HTMLElement): boolean {
-  return element.matches(BLOCK_ELEMENTS) || getComputedStyle(element).display === "block";
-}
-
-type SiblingDirection = "previousSibling" | "nextSibling";
-
-/** Spec: INV-120 (6). @purity semi-pure-mutable */
-function nearestLineContent(start: Node | null, direction: SiblingDirection): "text" | "break" | null {
-  for (let node = start; node; node = node[direction]) {
-    if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) return "text";
-    if (!(node instanceof Element)) continue;
-    const isLineBoundary = node.matches("br") || (node instanceof HTMLElement && isBlock(node));
-    if (isLineBoundary) return "break";
-    const child = direction === "previousSibling" ? node.lastChild : node.firstChild;
-    const content = nearestLineContent(child, direction);
-    if (content) return content;
-  }
-  return null;
-}
-
-/** Spec: INV-120 (6). @purity semi-pure-mutable */
-function hasTextOnLine(img: HTMLImageElement, direction: SiblingDirection): boolean {
-  for (let element: HTMLElement | null = img; element?.parentElement; element = element.parentElement) {
-    if (isBlock(element)) return false;
-    const content = nearestLineContent(element[direction], direction);
-    if (content) return content === "text";
-  }
-  return false;
-}
-
-/** Spec: INV-120 (6). @purity semi-pure-mutable */
-function canHoldImage(img: HTMLImageElement): boolean {
-  return !hasTextOnLine(img, "previousSibling") && !hasTextOnLine(img, "nextSibling");
+function isWaitingImage(img: HTMLImageElement): boolean {
+  const hasSource = img.src || img.srcset || img.parentElement?.querySelector("source[srcset]");
+  return Boolean(hasSource) && !hasLoaded(img);
 }
 
 /** Spec: INV-120 (6), INV-110. @purity non-pure */
 function holdImageWhileLoading(img: HTMLImageElement, height: number) {
-  const hasSource = img.src || img.srcset || img.parentElement?.querySelector("source[srcset]");
-  const cannotHold = !hasSource || hasLoaded(img) || !canHoldImage(img);
-  if (cannotHold) return;
   holdHeight(img, height);
 
   let src = img.src;
@@ -168,17 +136,24 @@ function holdImageWhileLoading(img: HTMLImageElement, height: number) {
 /** Spec: INV-120 (6). @purity non-pure */
 export function applyMediaHeights(root: ParentNode, heights: MediaHeights) {
   const diagrams = [...root.querySelectorAll<HTMLElement>(PLANTUML_SELECTOR)];
+  const images = imageSlots(root);
+  const waiting = new Map<HTMLImageElement, number>();
+  if (images.length === heights.images.length) {
+    images.forEach(/** @purity non-pure */ (slot, index) => {
+      const height = heights.images[index];
+      const needsCheck = height > 0 && slot instanceof HTMLImageElement;
+      if (needsCheck && isWaitingImage(slot)) waiting.set(slot, height);
+    });
+  }
+  const imagesWithoutText = imagesOnLinesWithoutText(waiting.keys());
+
   if (diagrams.length === heights.diagrams.length) {
     diagrams.forEach(/** @purity non-pure */ (place, index) => {
       const height = heights.diagrams[index];
       if (height > 0) holdHeight(plantUmlBox(place), height);
     });
   }
-  const images = imageSlots(root);
-  if (images.length === heights.images.length) {
-    images.forEach(/** @purity non-pure */ (slot, index) => {
-      const height = heights.images[index];
-      if (height > 0 && slot instanceof HTMLImageElement) holdImageWhileLoading(slot, height);
-    });
+  for (const [image, height] of waiting) {
+    if (imagesWithoutText.has(image)) holdImageWhileLoading(image, height);
   }
 }

@@ -471,8 +471,11 @@ blockquote {
     --grsmd-image-screen-height: calc(100svh - var(--grsmd-image-topbar-height, 100px));
   }
 
-  #preview img:where(:not(td *, th *, .mermaid *, .plantuml-wrapper *, .plantuml-diagram, .external-image-placeholder *)) {
+  #preview img:where(:not(td *, th *, .mermaid *, .plantuml-wrapper *, .plantuml-diagram, .external-image-placeholder *, .grsmd-media-height)) {
     min-height: 0 !important;
+  }
+
+  #preview img:where(:not(td *, th *, .mermaid *, .plantuml-wrapper *, .plantuml-diagram, .external-image-placeholder *)) {
     max-height: min(var(--grsmd-image-screen-height), var(--grsmd-image-max-height, var(--grsmd-image-screen-height))) !important;
   }
 

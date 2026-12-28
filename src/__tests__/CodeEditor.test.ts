@@ -582,8 +582,8 @@ describe("CodeEditor: places (INV-80, INV-91)", () => {
   it("AT-CED-22 should give in linePlace / placeOf the textarea and the line's top below it (top padding + line x line height)", () => {
     start("a\nbc\nd");
     vi.spyOn(window, "getComputedStyle").mockReturnValue({ paddingTop: "8px", lineHeight: "20.8px" } as unknown as CSSStyleDeclaration);
-    expect(editor.linePlace(2)).toEqual({ element: input(), offset: 8 + 2 * 20.8 });
-    expect(editor.placeOf(3)).toEqual({ element: input(), offset: 8 + 20.8 });
+    expect(editor.linePlace(2)).toEqual({ element: input(), offset: 8 + 2 * 20.8, height: 20.8 });
+    expect(editor.placeOf(3)).toEqual({ element: input(), offset: 8 + 20.8, height: 20.8 });
   });
 
   it("AT-CED-62 (INV-80 (5)) should take in linePlace the line's top from the gutter, whose lines the browser rounds as the textarea's, at any zoom, and without it from the line height", () => {

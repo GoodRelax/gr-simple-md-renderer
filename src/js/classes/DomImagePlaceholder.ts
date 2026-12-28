@@ -40,6 +40,7 @@ function hostOf(url: string): string {
 export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageReloadMarkPort {
   declare preview: HTMLElement;
   declare _reloadMark: string | null;
+  declare _retryGeneration: number;
   declare _images: ImageConsent;
   declare _held: WeakMap<HTMLElement, HeldImage>;
   declare _writtenUrls: WeakMap<Element, string>;
@@ -50,6 +51,7 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
     this._images = images;
     /** Summary: The field shall hold the reload mark of the shown document (INV-110), or null. */
     this._reloadMark = null;
+    this._retryGeneration = 0;
     this._held = new WeakMap();
     /** Summary: The field shall hold the URL of each image of a diagram as the document writes it (INV-143 (6)). */
     this._writtenUrls = new WeakMap();
@@ -185,12 +187,13 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
   }
 
   /**
-   * Spec: INV-110 (1)(5).
-   * Summary: The method shall put this mark on the images loaded from now on, while null loads them as written.
+   * Spec: INV-110 (1)(5)(8).
+   * Summary: The method shall use the mark for new requests and end retries for the previous document when the mark is cleared.
    * @purity non-pure
    */
   setReloadMark(mark: string | null) {
     this._reloadMark = mark;
+    if (mark === null) this._retryGeneration++;
   }
 
   /**
@@ -293,6 +296,7 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
    * @purity non-pure
    */
   _retryOnce(image: Element, addresses: string[], restore: () => void) {
+    const generation = this._retryGeneration;
     const mayStillLoad = this._images.laterCheckFor(addresses);
     /** @purity non-pure */
     const forget = () => {
@@ -302,7 +306,7 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
     /** @purity non-pure */
     const onError = () => {
       forget();
-      if (mayStillLoad()) restore();
+      if (generation === this._retryGeneration && mayStillLoad()) restore();
     };
     image.addEventListener("load", forget);
     image.addEventListener("error", onError);

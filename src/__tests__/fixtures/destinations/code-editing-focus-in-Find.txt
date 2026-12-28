@@ -13,7 +13,7 @@ d: nothing
 [Clear]: question unsavedConfirm; palette hidden; edit mode off; code edit mode off; initial state drawn; view-unrendered; unsaved mark off; find hidden; code: ""; theme light
 c: nothing
 Esc (kept): find hidden
-Esc held (kept): find hidden
+Esc held (kept): nothing
 Esc in an IME: nothing
 ArrowUp (kept): nothing
 ArrowDown (kept): nothing

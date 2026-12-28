@@ -6,6 +6,7 @@ import MarkdownTextOps from "./MarkdownTextOps.ts";
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { sourceOffsetFor } from "../caretMatching.ts";
 import { matchedTextStyle } from "../editorTextStyle.ts";
+import { rememberHeadingPreviewContents } from "../headingPreviewContents.ts";
 import { isImeKey } from "../keyInput.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import { keepTextFromBrowser } from "../unkeptText.ts";
@@ -80,6 +81,7 @@ export default class BlockTextarea implements BlockTextEntryPort {
     // Why: A zoom frame can be unwrapped while this block is being edited.
     this._savedNodes = wrapper.ownerDocument.createDocumentFragment();
     this._savedNodes.append(...saved);
+    rememberHeadingPreviewContents(parts.preview, wrapper, this._savedNodes);
     wrapper.classList.add("md-block-editing");
     this._height = new BlockTextareaHeight(this._textarea, parts.scrollMemento, () => this._isComposing);
     const { turn } = parts;

@@ -20,6 +20,7 @@ import { textChange } from "../textChanges.ts";
 import { BLOCK_CLASS, lineOfOffset, textBeforeInLine, blockInnerHtml, blocksHtml, gutterText, lineNumberCharIndex } from "../codeEditorText.ts";
 import { splitHighlightedLines } from "../highlightedLines.ts";
 import { isImeKey, shortcutLetter } from "../keyInput.ts";
+import { hasBidirectionalText } from "../codeLineGeometry.ts";
 
 // Spec: INV-88.
 // Why: These keys move the caret without typing, so the next typing starts a new undo step (NE-18).
@@ -157,7 +158,7 @@ export default class CodeEditor {
   declare _settleTimer: number;
   declare _viewTimer: number;
   declare _layers: { json: JsonWindowLayer | null; paper: Text | HTMLElement | null; info: HTMLElement | null };
-  declare _match: { line: HTMLElement; start: number } | null;
+  declare _match: { line: HTMLElement; start: number; needsIndent: boolean } | null;
   declare _onViewChanged: () => void;
   declare _isLayerForPrint: boolean;
   declare _onBeforePrint: () => void;
@@ -288,10 +289,11 @@ export default class CodeEditor {
    * @purity semi-pure-mutable
    * @param line - 0-based
    */
-  linePlace(line: number): { element: HTMLElement; offset: number } | null {
+  linePlace(line: number): { element: HTMLElement; offset: number; height: number } | null {
     if (!this._root) return null;
+    const { top, lineHeight } = this._metrics();
     const offset = this._layers.json?.lineTop(line) ?? this._readLineTops()(line);
-    return { element: this._input as HTMLTextAreaElement, offset: this._metrics().top + offset };
+    return { element: this._input as HTMLTextAreaElement, offset: top + offset, height: lineHeight };
   }
 
   /** @purity semi-pure-mutable */
@@ -1263,12 +1265,13 @@ export default class CodeEditor {
       if (!this._layers.json) this._standOff?.forgetMeasures();
       if (this._settleTimer !== 0) return; // Why: the pause to come does the same work
       if (!this._layers.json && this._readPlainReason((this._input as HTMLTextAreaElement).value) === this._plainReason) {
+        if (this._plainReason !== null) this._fitWidth();
         this._placeMatch(); // Why: a zoom lays the lines out anew, and the match and the blocks stand by px.
         this._placeBlocks();
         return;
       }
       this._settleNow();
-      this._host.onTextSettled();
+      this._host.onTextSettled("layout");
     }, CONFIG.codeEdit.highlightPauseMs);
   }
 
@@ -1285,18 +1288,22 @@ export default class CodeEditor {
     const text = (this._input as HTMLTextAreaElement).value;
     if (end > text.length) return null;
     const before = textBeforeInLine(text, start);
-    const match = text.slice(start, Math.min(end, start + CONFIG.codeEdit.highlightMaxChars));
-    const isFar = before.length > CONFIG.codeEdit.snapLineChars;
+    const matchEnd = Math.min(end, start + CONFIG.codeEdit.highlightMaxChars);
+    const match = text.slice(start, matchEnd);
+    const nextBreak = text.indexOf("\n", matchEnd);
+    const after = text.slice(matchEnd, nextBreak < 0 ? text.length : nextBreak);
+    const hasBidi = hasBidirectionalText(before) || hasBidirectionalText(match) || hasBidirectionalText(after);
+    const needsIndent = !hasBidi && before.length > CONFIG.codeEdit.snapLineChars;
     const line = document.createElement("span");
     line.className = `${BLOCK_CLASS} ${MATCH_CLASS}`;
-    line.textContent = isFar ? match : before + match;
+    line.textContent = (needsIndent ? "" : before) + match + (hasBidi ? after : "");
     if (this._layers.json) {
       this._match?.line.remove();
       (this._code as HTMLElement).prepend(line);
     } else (this._code as HTMLElement).replaceChildren(line);
-    this._match = { line, start };
+    this._match = { line, start, needsIndent };
     this._placeMatch();
-    const from = isFar ? 0 : before.length;
+    const from = needsIndent ? 0 : before.length;
     return rangeIn(line, from, from + match.length);
   }
 
@@ -1308,10 +1315,11 @@ export default class CodeEditor {
    */
   _placeMatch() {
     if (!this._match) return;
-    const { line, start } = this._match;
-    const before = textBeforeInLine((this._input as HTMLTextAreaElement).value, start);
+    const { line, start, needsIndent } = this._match;
     line.style.top = `${(this.placeOf(start) as { offset: number }).offset}px`;
-    if (before.length > CONFIG.codeEdit.snapLineChars) line.style.textIndent = `${(this._standOff as CaretGapMeter).caretPlacePx(before)}px`;
+    if (!needsIndent) return;
+    const before = textBeforeInLine((this._input as HTMLTextAreaElement).value, start);
+    line.style.textIndent = `${(this._standOff as CaretGapMeter).caretPlacePx(before)}px`;
   }
 
   /**
@@ -1362,11 +1370,30 @@ export default class CodeEditor {
     return text.length <= CONFIG.codeEdit.jsonColorMaxChars && this._isLargeJson(text);
   }
 
+  /**
+   * Spec: INV-85, INV-148.
+   * Why: The stack keeps its old width until the textarea reports the width of the current text independently of that minimum.
+   * @purity non-pure
+   */
+  _fitWidth() {
+    const input = this._input as HTMLTextAreaElement;
+    const stack = this._stack as HTMLElement;
+    const left = this._previewEl.scrollLeft;
+    const pageLeft = window.scrollX;
+    const width = input.style.width;
+    input.style.width = "0px";
+    const needed = input.scrollWidth;
+    input.style.width = width;
+    stack.style.minWidth = `${needed}px`;
+    if (this._previewEl.scrollLeft !== left) this._previewEl.scrollLeft = left;
+    if (window.scrollX !== pageLeft) window.scrollTo(pageLeft, window.scrollY);
+  }
+
   /** Spec: INV-148. @purity non-pure */
   _jsonLayer(): JsonWindowLayer {
     return new JsonWindowLayer({
       root: this._root as HTMLElement,
-      stack: this._stack as HTMLElement,
+      fitWidth: () => this._fitWidth(),
       code: this._code as HTMLElement,
       input: this._input as HTMLTextAreaElement,
       preview: this._previewEl,
@@ -1429,7 +1456,7 @@ export default class CodeEditor {
     } else if (plain) {
       // Why: The spacing stays in a long line (_readPlainReason set it), so no character jumps when the colors go or come back.
       if (reason === "length" || reason === "jsonLength") (this._root as HTMLDivElement).style.removeProperty("--code-edit-spacing");
-      if (style.minWidth === "") style.minWidth = `${(this._input as HTMLTextAreaElement).scrollWidth}px`; // Why: before the layer is empty, or the view would lose its place sideways.
+      this._fitWidth();
       this._colors?.clear();
       // Why: One box a line, with no chunks, stands where the textarea's characters do in the browser that has such a line (spec 5.19.12).
       const plainLines = this._isLayerEmpty() ? [] : escapeHtml(text).split("\n");

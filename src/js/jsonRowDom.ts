@@ -1,7 +1,7 @@
 // Spec: INV-148, INV-19.
 // Summary: The module shall fill and patch the DOM of a JSON color layer row.
 
-import { jsonHead, jsonHtml } from "./jsonTokens.ts";
+import { jsonHead, jsonHtml, jsonPieceHtml } from "./jsonTokens.ts";
 import { CHUNK_CLASS, TOKENS_ATTRIBUTE, lineTokens, tokensJson } from "./longLineTokens.ts";
 import { indexRange } from "./ranges.ts";
 import type { CodeEditorHost } from "./codeEditPorts.ts";
@@ -9,7 +9,6 @@ import type { JsonPieces } from "./jsonTokens.ts";
 import type LongLineSyntaxColors from "./classes/LongLineSyntaxColors.ts";
 
 type RowContent = {
-  draft: string | HTMLElement | null;
   pieces: JsonPieces | null;
   first: number;
   end: number;
@@ -29,7 +28,7 @@ type RowColors = {
 function appendJsonPiece(el: HTMLElement, line: string, pieces: JsonPieces, index: number, colors: LongLineSyntaxColors | null) {
   const start = pieces.cuts[index];
   const end = pieces.cuts[index + 1];
-  const html = jsonHtml(line, start, end, pieces.states[index]);
+  const html = jsonPieceHtml(pieces, index);
   const span = document.createElement("span");
   if (colors) {
     span.className = CHUNK_CLASS;
@@ -41,13 +40,11 @@ function appendJsonPiece(el: HTMLElement, line: string, pieces: JsonPieces, inde
 
 /**
  * Spec: INV-148, INV-19.
- * Summary: The function shall fill a row with its draft or the requested colored text.
+ * Summary: The function shall fill a row with the requested colored text.
  * @purity non-pure
  */
-export function fillJsonRow(el: HTMLElement, value: string, { draft, pieces, first, end, inside }: RowContent, { host, colors }: RowColors) {
-  if (draft !== null) {
-    el.innerHTML = typeof draft === "string" ? draft : draft.innerHTML;
-  } else if (pieces) {
+export function fillJsonRow(el: HTMLElement, value: string, { pieces, first, end, inside }: RowContent, { host, colors }: RowColors) {
+  if (pieces) {
     for (const index of indexRange(first, end)) appendJsonPiece(el, value, pieces, index, colors);
   } else {
     const html = inside ? jsonHtml(value, 0, value.length, jsonHead(true)) : host.highlight(value, "json") ?? jsonHtml(value);

@@ -235,9 +235,9 @@ export default class EditCodeText {
         if (isTaken) runEditStep("mark", () => this._parts.screen.codeTextChanged());
       },
       /** @purity non-pure */
-      onTextSettled: () => {
+      onTextSettled: (kind) => {
         runEditStep("colors off toast", () => this._tellNoColors());
-        runEditStep("settled text", () => this._parts.screen.codeTextSettled());
+        runEditStep("settled text", () => this._parts.screen.codeTextSettled(kind));
       },
       // Spec: INV-148.
       // Why: A measurement does not change the text, the undo record or the search results.

@@ -81,8 +81,11 @@
   }
 
   /* Spec: INV-117, INV-139. */
-  #preview img:where(:not(.plantuml-wrapper *, .plantuml-diagram)) {
+  #preview img:where(:not(.plantuml-wrapper *, .plantuml-diagram)),
+  #preview img.grsmd-media-height {
     box-sizing: border-box !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
     max-width: min(100%, var(--grsmd-image-max-width, 100%)) !important;
     max-height: min(calc(100vh - 80px), var(--grsmd-image-max-height, 100vh)) !important;
     object-fit: contain !important;

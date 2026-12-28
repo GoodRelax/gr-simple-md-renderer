@@ -1,3 +1,6 @@
+// Spec: INV-88.
+// Summary: The history shall keep the text changes and selections of the code editor.
+
 import type { TextEdit } from "./MarkdownTextOps.ts";
 import { textChange } from "../textChanges.ts";
 
@@ -112,7 +115,7 @@ export default class CodeEditHistory {
   recordTyping(text: string, selStart: number | null, selEnd: number | null, before: number[] | null = null) {
     const now = this._now();
     if (this._open && now - this._open.lastTime >= this._pauseMs) this._closeOpen(before);
-    // Why: The steps are not trimmed here, because the limit is applied when the step closes, and every undo closes it first.
+    // Why: A typing step can still end with its original text, so it cannot evict a change yet.
     if (!this._open) this._open = { beforeText: this._text, beforeSel: before ?? this._selection(), lastTime: now, isChanged: null };
     this._open.lastTime = now;
     this._open.isChanged = null;
@@ -139,13 +142,31 @@ export default class CodeEditHistory {
   ) {
     this._closeOpen();
     const step = change ?? (text === this._text ? null : textChange(this._text, text));
+    const selection = [selStart, selEnd];
     if (step && step.removed !== step.inserted) {
-      this._undo.push({ change: step, beforeSel: before ?? this._selection(), afterSel: [selStart, selEnd] });
+      this._undo.push({ change: step, beforeSel: before ?? this._selection(), afterSel: selection });
       this._trim(this._limit);
       this._redo = [];
     }
     this._text = text;
-    this._sel = [selStart, selEnd];
+    this._sel = selection;
+  }
+
+  /**
+   * Spec: INV-88 (3), INV-80 (5).
+   * Why: Replace selects its next match after recording the text. A no-change operation has its own selection but no step.
+   * @returns a receiver for the final selection of this operation alone
+   * @purity semi-pure-mutable
+   */
+  selectionForOperation(): ((start: number, end: number) => void) | null {
+    const step = this._undo.at(-1);
+    if (!step?.change || step.afterSel !== this._sel) return null;
+    const initial = step.afterSel;
+    /** Spec: INV-88 (3). @purity non-pure */
+    return (start, end) => {
+      const isCurrent = !this._open && this._undo.at(-1) === step && step.afterSel === initial;
+      if (isCurrent) step.afterSel = [start, end];
+    };
   }
 
   /**
@@ -161,6 +182,7 @@ export default class CodeEditHistory {
    */
   shrinkClosedSteps() {
     this._undo = this._undo.filter((step) => this._shrinkStep(step));
+    this._trim(this._limit);
     if (this._open && this._open.isChanged === null) this._open.isChanged = this._open.beforeText !== this._text;
   }
 
@@ -175,6 +197,7 @@ export default class CodeEditHistory {
     edit: ((at: number, removed: string, inserted: string) => string) | null = null,
   ): TextEdit | null {
     this._closeOpen();
+    if (this._undo.length > this._limit) this.shrinkClosedSteps();
     let step = this._undo.pop();
     while (step && !this._shrinkStep(step)) step = this._undo.pop();
     if (!step) return null;
@@ -221,7 +244,7 @@ export default class CodeEditHistory {
   }
 
   /**
-   * Why: A key must not compare the texts, so the closed typing step keeps them until shrinkClosedSteps() or undo().
+   * Why: Keep the text snapshots until settlement or Undo, and check for no-op steps when the history reaches its limit.
    * @purity non-pure
    * @param afterSel - the selection after it; null: the last known
    */
@@ -248,8 +271,11 @@ export default class CodeEditHistory {
     return true;
   }
 
-  /** @purity non-pure */
+  /** Spec: INV-88 (1)(2). @purity non-pure */
   _trim(max: number) {
+    if (this._undo.length <= max) return;
+    // Why: A step that ended where it started must not evict a real change. Computing the diffs still waits for settlement.
+    this._undo = this._undo.filter(/** @purity pure */ (step) => step.change || step.beforeText !== step.afterText);
     if (this._undo.length > max) this._undo.splice(0, this._undo.length - max);
   }
 }

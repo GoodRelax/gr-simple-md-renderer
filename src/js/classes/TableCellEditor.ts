@@ -17,6 +17,7 @@ import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type { TextEdit } from "./MarkdownTextOps.ts";
 import type { TableOperation } from "../tableOperations.ts";
 import { cellPositionAfterOperation } from "../tableOperations.ts";
+import { readPreviewTable, tableHasDimensions } from "../domTablePreview.ts";
 import { HTML_COMMENT, hasOnlyFormatElements } from "../cellFormats.ts";
 import { isLinkableUrl, isSameHref } from "../linkAddresses.ts";
 import { segments } from "../overlaySegments.ts";
@@ -292,9 +293,10 @@ export default class TableCellEditor {
   }
 
   /**
-   * Spec: INV-62 (1).
-   * Summary: The guard isCellEditableTable shall hold when the rendered table has as many rows, and each row as many cells, as the table's text.
-   * @purity semi-pure-mutable
+   * Spec: INV-47, INV-48, INV-62.
+   * Summary: The guard shall accept a table when the HTML for its current text has the expected rows and columns.
+   * Why: Undo can change the dimensions before redraw. Check the replacement offscreen so the opened cell can refresh the table after the transition starts.
+   * @purity non-pure
    */
   isCellEditableTable(blockId: number): boolean {
     const block = this._modelBlock(blockId);
@@ -302,9 +304,13 @@ export default class TableCellEditor {
     const isTableOnScreen = block && block.type === "table" && table;
     if (!isTableOnScreen) return false;
     const parsed = MarkdownTable.parse(block.raw);
-    if (!parsed || table.rows.length !== parsed.rows.length) return false;
-    for (const row of table.rows) if (row.cells.length !== parsed.aligns.length) return false;
-    return true;
+    if (!parsed) return false;
+    const { rows, aligns } = parsed;
+    if (tableHasDimensions(table, rows.length, aligns.length)) return true;
+    const links = this.drawing.body.getModel()?.links;
+    if (!links) return false;
+    const fresh = readPreviewTable(this.renderer.cachedBlockHtml(block, links));
+    return fresh !== null && tableHasDimensions(fresh, rows.length, aligns.length);
   }
 
   /**
@@ -580,7 +586,7 @@ export default class TableCellEditor {
    * Summary: The method shall return null when the open cell did not change.
    * @purity semi-pure-mutable
    */
-  _planCommit(): TableReplacePlan | null {
+  planCommit(): TableReplacePlan | null {
     if (!this._cell || !this._session) return null;
     const text = this._textToCommit();
     if (text === this._cell.openedMarkdown) return null;
@@ -785,7 +791,7 @@ export default class TableCellEditor {
    * @param op - tableOperationRequested
    */
   canKeepTableId(op: TableOperation | null = null): boolean {
-    const commit = this._planCommit();
+    const commit = this.planCommit();
     let operation = null;
     if (op) {
       const base = commit ? commit.model : this.drawing.body.getModel();
@@ -839,10 +845,19 @@ export default class TableCellEditor {
     selectsAll = false,
   ): boolean {
     if (!this._session || this._cell) return false;
-    const table = this.renderer.getTableElement(this._session.blockId);
+    const { blockId } = this._session;
+    const model = this.drawing.body.getModel();
+    const block = this._modelBlock(blockId);
     const parsed = this._sessionTable();
-    const element = table?.rows[row]?.cells[col];
-    if (!element || !parsed) return false;
+    const isModelTable = model && block?.type === "table" && parsed;
+    if (!isModelTable) return false;
+
+    const shown = this.renderer.getTableElement(blockId);
+    const table = this.renderer.tableForEditing(block, model.links);
+    if (!table) return false;
+    if (table !== shown && !tableHasDimensions(table, parsed.rows.length, parsed.aligns.length)) return false;
+    const element = table.rows[row]?.cells[col];
+    if (!element) return false;
     const raw = parsed.rows[row][col];
     // Why: The cell moved since it was pressed, so the point moves with it.
     const point = caret && typeof caret.top === "number" ? { x: caret.x, y: caret.y + element.getBoundingClientRect().top - caret.top } : caret;
@@ -943,7 +958,7 @@ export default class TableCellEditor {
     this.drawing.rendering.writeHeldInterior(blockId, () => {
       const old = this.renderer.getTableElement(blockId);
       if (!old || this._writeRowChange(old, op, from)) return;
-      const table = this._parsedTable(this.renderer.cachedBlockHtml(block as NonNullable<ReturnType<TableCellEditor["_modelBlock"]>>, links));
+      const table = readPreviewTable(this.renderer.cachedBlockHtml(block as NonNullable<ReturnType<TableCellEditor["_modelBlock"]>>, links));
       if (!table) return;
       old.replaceWith(table);
       this.renderer.applyImageConsentIn(table);
@@ -1041,21 +1056,10 @@ export default class TableCellEditor {
   _createSampleCells(align: string, aligns: string[] = [align]): { head: Element; cell: Element; row: HTMLTableRowElement } | null {
     const empty = aligns.map(() => "");
     const raw = MarkdownTable.format({ aligns, rows: [empty, [...empty]], extras: [[], []] });
-    const table = this._parsedTable(this.renderer.blockHtml(raw, {}).html);
+    const table = readPreviewTable(this.renderer.blockHtml(raw, {}).html);
     const head = table?.rows[0]?.cells[0];
     const row = table?.tBodies[0]?.rows[0] ?? null;
     return head && row ? { head, cell: row.cells[0], row } : null;
-  }
-
-  /**
-   * Why: The HTML is parsed in an inert template, so nothing of it runs.
-   * @purity non-pure
-   * @param html - marked + DOMPurify output
-   */
-  _parsedTable(html: string): HTMLTableElement | null {
-    const template = document.createElement("template");
-    template.innerHTML = html;
-    return template.content.querySelector("table");
   }
 
   // Section: non-pure: formats (INV-66 / 67)
@@ -1312,7 +1316,7 @@ export default class TableCellEditor {
       this._plan = { ...plan, commit: null, generation: -1 };
       return plan;
     }
-    return { commit: this._planCommit() };
+    return { commit: this.planCommit() };
   }
 
   // Section: non-pure: internals: keys and input (INV-63, INV-64)

@@ -9,6 +9,7 @@ import type ScrollMemento from "./ScrollMemento.ts";
 
 /** Summary: The type shall be what the marks take from the code editor. */
 export type MarkedEditor = {
+  readonly input?: HTMLTextAreaElement | null;
   select: (start: number, end: number) => void;
   rangeOf: (start: number, end: number) => Range | null;
   placeOf: (offset: number) => { element: HTMLElement; offset: number } | null;
@@ -96,20 +97,21 @@ export default class MatchHighlight {
   }
 
   /**
-   * Summary: The method shall mark the match and scroll it to a quarter of the view (a wide table also scrolls sideways), and in the code editor also select it, with the focus left where it is.
+   * Spec: INV-80 (4)(5), INV-148 (1).
+   * Summary: The method shall reveal the match and select it in the editor, leaving focus where it is.
+   * @param select - false when finishing a move whose selection was already made
+   * @returns whether the match was available to reveal
    * @purity non-pure
    */
-  revealMatch(place: MatchPlace) {
-    if (place.kind === "editor") {
-      this._revealInEditor(place, place.editor);
-      return;
-    }
+  revealMatch(place: MatchPlace, select = true): boolean {
+    if (place.kind === "editor") return this._revealInEditor(place, place.editor, select);
     const mark = this._mark(place);
-    if (!mark) return;
+    if (!mark) return false;
     const gapPx = measureRevealGapPx(this.scrollMemento.shownTopEdge());
     mark.box.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     if (mark.target instanceof Range) revealSideways(mark.target);
     this.scrollMemento.scrollTargetTo(mark.target, gapPx);
+    return true;
   }
 
   /** @purity non-pure */
@@ -124,10 +126,11 @@ export default class MatchHighlight {
 
   // Section: non-pure: internals
 
-  /** @purity non-pure */
-  _revealInEditor(place: MatchPlace, editor: MarkedEditor) {
-    editor.select(place.index, place.index + place.word.length);
+  /** Spec: INV-80 (4)(5), INV-148 (1). @purity non-pure */
+  _revealInEditor(place: MatchPlace, editor: MarkedEditor, select: boolean): boolean {
+    if (select) editor.select(place.index, place.index + place.word.length);
     const mark = this._mark(place);
+    if (!select && !mark) return false;
     const gapPx = measureRevealGapPx(this.scrollMemento.shownTopEdge());
     // Summary: Sideways, the method shall scroll the colored piece that holds the match (a long line), not a block of lines.
     const piece = mark?.box;
@@ -137,6 +140,7 @@ export default class MatchHighlight {
     if (mark?.target instanceof Range) revealSideways(mark.target);
     const line = editor.placeOf(place.index);
     if (line) this.scrollMemento.scrollTargetTo(line.element, gapPx - line.offset);
+    return mark !== null;
   }
 
   /**

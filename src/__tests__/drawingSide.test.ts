@@ -370,7 +370,7 @@ describe("the drawing side", () => {
       scrollManager.watchUserMoves.mockImplementation(() => ({ place: () => place, stop }));
 
       await drawing.viewKind.loadMarkdown("# a", "light");
-      expect(scrollManager.restore).toHaveBeenCalledWith(120);
+      expect(scrollManager.restore).toHaveBeenCalledWith(0, true);
       expect(scrollManager.restoreReadingAnchor).not.toHaveBeenCalled();
       expect(stop).toHaveBeenCalledTimes(1);
 
@@ -469,7 +469,7 @@ describe("the drawing side", () => {
       expect(t.mermaidRenderer.render).toHaveBeenCalledWith("light", undefined, [], expect.any(Function));
     });
 
-    it("(f) should bring the scroll position back at the end when none of the blocks shown is there, or the document is from elsewhere", async () => {
+    it("(f) should restore the position on Reload with no shared block and start at the head for another document", async () => {
       const t = await loadedWith("# A\n\nB\n\nC\n");
       shows(t, [1]);
       await t.drawing.viewKind.loadMarkdown("# A\n\nX\n\nY\n\nC\n", "light", { isReload: true });
@@ -479,7 +479,7 @@ describe("the drawing side", () => {
       shows(other, [1, 2]);
       await other.drawing.viewKind.loadMarkdown("# New\n\n# A\n\nB\n\nC\n", "light");
       expect(other.scrollManager.holdPlace).toHaveBeenLastCalledWith(null);
-      expect(other.scrollManager.restore).toHaveBeenCalledTimes(1);
+      expect(other.scrollManager.restore).toHaveBeenCalledExactlyOnceWith(0, true);
     });
 
     it.each([
@@ -503,7 +503,7 @@ describe("the drawing side", () => {
         (args[3] as () => void)();
         steps.push("drawing");
       });
-      await t.drawing.viewKind.loadMarkdown("# X\n\nY\n\nZ\n", "light");
+      await t.drawing.viewKind.loadMarkdown("# X\n\nY\n\nZ\n", "light", { isReload: true });
       expect(steps).toEqual(expected);
       expect(t.scrollManager.restore).toHaveBeenCalledWith(500);
     });

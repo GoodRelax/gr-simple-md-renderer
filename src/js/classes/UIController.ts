@@ -243,7 +243,12 @@ export default class UIController {
     this.chrome = this._createChrome();
     this.opening = this._createOpening(services);
     this.keyboard = this._createKeyboard();
-    listenToDrawingSide(this.drawing, this);
+    listenToDrawingSide(this.drawing, {
+      onModelChanged: () => this.onModelChanged(),
+      onBlockSplitFailed: () => this.onBlockSplitFailed(),
+      onDrawFailed: () => this.onDrawFailed(),
+      onMarkdownDrawn: this.turn.entry(() => this.documentFind?.refresh()),
+    });
     this._takers = this._inputTakers();
     this.turn.setEndListener(() => this.unsavedMark.showAsked());
 
@@ -781,6 +786,8 @@ export default class UIController {
   _findHost() {
     return {
       turn: this.turn,
+      documentId: (code: boolean) => code ? this.codeEdit.currentCodeDocument.generation : this.drawing.body.getDocumentId(),
+      selectionForOperation: () => this.codeEdit.currentCodeDocument.history.selectionForOperation(),
       /** @purity non-pure */
       beforeReplace: this.turn.entry((then: () => void, failed?: WorkFailed) => {
         if (!this.topEditor.confirmTypedText()) return false;
@@ -942,7 +949,7 @@ export default class UIController {
           this.drawing.codeView.showText(this.codeEdit.showCodeText.shownText());
           this._followCodeFileInfo();
         }
-        this.chrome.updateCodeTools("code");
+        this.chrome.updateCodeTools("code", true);
         this.documentFind?.refresh(); // Why: the new language wrote the view or the editor's layer again, without the current match's mark (INV-80 (3)).
       }),
       // Summary: The host shall open a file saved as .md in the Markdown view (NE-19).
@@ -958,7 +965,7 @@ export default class UIController {
       // Spec: INV-51.
       // Summary: While typing, the host shall update the button states once per frame and compare nothing on a key (G10).
       codeTextChanged: this.turn.entry(() => this.unsavedMark.askMark({ deferButtonStates: true, isCodeTyping: true })),
-      codeTextSettled: this.turn.entry(() => this._codeTextSettled()),
+      codeTextSettled: this.turn.entry((kind?: "layout") => this._codeTextSettled(kind)),
     };
   }
 
@@ -995,9 +1002,9 @@ export default class UIController {
    * Summary: The method shall make Find, the Index, the unsaved mark and the buttons follow the code text shown when it changed for good (a fold, the view drawn again, a typing pause).
    * @purity non-pure
    */
-  _codeTextSettled() {
+  _codeTextSettled(kind?: "layout") {
     this.documentFind?.refresh();
-    this.documentIndex?.refresh();
+    this.documentIndex?.refresh(kind);
     this.unsavedMark.askMark(); // Summary: The host shall make the unsaved mark and the Undo button exact now (L17).
   }
 

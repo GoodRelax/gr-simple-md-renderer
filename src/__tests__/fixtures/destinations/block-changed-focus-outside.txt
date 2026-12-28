@@ -13,7 +13,7 @@ d: block editor closed; model: line 3, "Para one." -> "Para changed."; #editor g
 [Clear]: question unsavedConfirm; block editor closed; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered; unsaved mark off
 c: question unsavedConfirm; block editor closed; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered; unsaved mark off
 Esc: block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; drawn: 1 blocks out, 1 in
-Esc held: nothing
+Esc held (kept): nothing
 Esc in an IME: block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; drawn: 1 blocks out, 1 in
 ArrowUp (kept): scroll -1
 ArrowDown (kept): scroll 1

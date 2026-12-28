@@ -21,6 +21,7 @@ import type EventTurn from "./EventTurn.ts";
 import type { Press, WorkFailed } from "./EventTurn.ts";
 import type { DrawingSide } from "../drawingSide.ts";
 import type { CapturedAnchor } from "./KeepReadingPlace.ts";
+import { watchInsertedEditorFocus } from "../insertedEditorFocus.ts";
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
@@ -42,7 +43,7 @@ type BlockLinkTarget = { kind: "block"; blockId: number | null; generation: numb
 
 /** Summary: The type shall hold what opens once a render is done, an inserted block or the empty first block, and the model it is in. */
 type RenderWait =
-  | { kind: "insertedBlock"; blockId: number; model: MarkdownBlockModel; target: InsertTarget }
+  | { kind: "insertedBlock"; blockId: number; model: MarkdownBlockModel; target: InsertTarget; focus: AbortController | null }
   | { kind: "emptyBlock"; model: MarkdownBlockModel };
 
 type OpenEditor = { block: OpenedBlock; entry: BlockTextEntryPort };
@@ -348,6 +349,26 @@ export default class BlockEditController {
     return this._editor !== null || this._cells.isOpen();
   }
 
+  /** Spec: INV-52, INV-144. @purity non-pure */
+  cancelPendingInsertedEditor() {
+    if (this._latestWait?.kind === "insertedBlock") this._latestWait.focus?.abort();
+  }
+
+  /** Spec: INV-144. @purity non-pure */
+  withPagingModel(pageCurrent: () => void, pagePlanned: (model: MarkdownBlockModel) => void): void {
+    if (!this.isEditing()) {
+      pageCurrent();
+      return;
+    }
+    const planned = this._tellWhenKept(/** @purity non-pure */ () => {
+      const model = this.drawing.body.getModel();
+      const open = this._editor;
+      if (open && !this._isEditorLeft()) return this._planCommit(open, false).model;
+      return this._cells.isLeft() ? model : this._cells.planCommit()?.model ?? model;
+    });
+    if (planned !== null) pagePlanned(planned);
+  }
+
   /**
    * Spec: INV-146.
    * Summary: The method shall tell whether the current block or table can be deleted or an empty insertion editor can be closed.
@@ -516,12 +537,13 @@ export default class BlockEditController {
 
   /**
    * Spec: INV-52, 11-k.
-   * Summary: The method shall return true when the model is the one the wait began with, and an inserted block is of the inserted kind (a whole document that could not be split is not).
+   * Summary: The method shall check the model, the kind of any inserted block, and whether another operation took focus.
    * @purity semi-pure-mutable
    */
   _isAwaitedBlockCurrent(wait: RenderWait | null): boolean {
     if (!wait || this.drawing.body.getModel() !== wait.model) return false;
     if (wait.kind === "emptyBlock") return true;
+    if (wait.focus?.signal.aborted) return false;
     const { opens } = wait.target;
     if (opens === "none") return true;
     const block = wait.model.getBlocks()[wait.model.findIndexById(wait.blockId)];
@@ -618,9 +640,9 @@ export default class BlockEditController {
     /** @purity semi-pure-mutable */
     const gap = (index: number): GapTarget => ({ kind: "gap", afterBlockId: index < 0 ? null : blocks[index].id, beforeBlockId: blocks[index + 1]?.id ?? null });
     if (target.afterBlockId === null) return gap(-1);
+    if (target.beforeBlockId === null) return gap(blocks.length - 1);
     const after = (model as MarkdownBlockModel).findIndexById(target.afterBlockId);
     if (after >= 0) return gap(after);
-    if (target.beforeBlockId === null) return gap(blocks.length - 1);
     const before = (model as MarkdownBlockModel).findIndexById(target.beforeBlockId);
     return before >= 0 ? gap(before - 1) : null;
   }
@@ -995,6 +1017,8 @@ export default class BlockEditController {
     const next = this._nextWait(event, wait);
     if (!next) return;
     this._currentRenderWaitState = next.to;
+    const isReplacingWait = next.actions.includes("keepWait") || next.actions.includes("dropWait");
+    if (isReplacingWait && this._latestWait?.kind === "insertedBlock") this._latestWait.focus?.abort();
     for (const action of next.actions) {
       switch (action) {
         case "keepWait":
@@ -1130,8 +1154,10 @@ export default class BlockEditController {
     }
   }
 
-  /** @purity non-pure */
+  /** Spec: 11-c, INV-52 (64). @purity non-pure */
   _performTransition(next: Transition, target: BlockEditTarget | null, event: string) {
+    const takesFocus = next.actions.some((action) => OPENING_ACTIONS.has(action) || action === "openFind");
+    if (takesFocus) this.cancelPendingInsertedEditor();
     const crossing = this._startCrossing(next, target, event);
     const following: (() => void)[] = []; // Why: They are queued at the end, so a transition that fails moves no other state machine.
     for (const action of next.actions) {
@@ -1382,6 +1408,7 @@ export default class BlockEditController {
       blockId,
       model: this.drawing.body.getModel() as MarkdownBlockModel,
       target,
+      focus: target.opens === "none" ? null : watchInsertedEditorFocus(this.host.turn),
     });
   }
 
@@ -1563,18 +1590,17 @@ export default class BlockEditController {
    * Summary: The method shall work out where the open editor's text goes in the body and what text is committed (null: nothing changes), and have the new model made.
    * @purity non-pure
    */
-  _planCommit(open: OpenEditor): { start: number; text: string | null } {
+  _planCommit(open: OpenEditor, remember = true): { start: number; text: string | null; model: MarkdownBlockModel | null } {
     const model = this.drawing.body.getModel();
     const { block } = open;
     const start = this._startOfText(block, model);
-    // Why: The editor closes right after this, so its kept lexing (_textLexers) is not used for a text of one commit.
-    const text = block.textToCommit(open.entry.readSelection().text, this.drawing.editing.textLexers());
+    const editing = this.drawing.editing;
+    const text = block.textToCommit(open.entry.readSelection().text, editing.textLexers());
     const hasNoPlace = block.gap !== null && !model;
-    if (text === null || hasNoPlace) return { start, text: null };
-    if (block.gap) this.drawing.editing.prepareInsert(text, { offset: start });
-    else if (block.blockId === null) this.drawing.editing.prepareInsert(text, { afterBlockId: null });
-    else this.drawing.editing.prepareBlock(block.blockId, text);
-    return { start, text };
+    if (text === null || hasNoPlace) return { start, text: null, model };
+    if (block.gap) return { start, text, model: editing.prepareInsert(text, { offset: start }, remember) };
+    if (block.blockId === null) return { start, text, model: editing.prepareInsert(text, { afterBlockId: null }, remember) };
+    return { start, text, model: editing.prepareBlock(block.blockId, text, remember) };
   }
 
   /**

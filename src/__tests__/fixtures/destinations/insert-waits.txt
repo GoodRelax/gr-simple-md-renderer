@@ -13,7 +13,7 @@ d: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 [Clear]: question unsavedConfirm; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered; unsaved mark off
 c: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 Esc: palette hidden; edit mode off
-Esc held: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Esc held (kept): cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 Esc in an IME: palette hidden; edit mode off
 ArrowUp (kept): cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected; scroll -1
 ArrowDown (kept): cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected; scroll 1
@@ -23,7 +23,7 @@ n: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 p: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 Delete: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 Backspace held: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
-Ctrl+F (kept): focus: #findInput; cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; find shown; text selected
+Ctrl+F (kept): focus: #findInput; find shown
 Ctrl+Z (kept): model: line 11, "| Col1 | Col2 | Col3 | / |---|---|---| / |  |  |  | / |  |  ..." -> ""; #editor gets the document's text; unsaved mark off; drawn: 2 blocks out, 1 in
 Ctrl+Z held (kept): cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 Ctrl+Shift+Z (kept): cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
@@ -46,7 +46,7 @@ double click: block editor opened: "Para one."; focus: block editor
 closing the tab (kept): cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 palette: undo: model: line 11, "| Col1 | Col2 | Col3 | / |---|---|---| / |  |  |  | / |  |  ..." -> ""; #editor gets the document's text; unsaved mark off; drawn: 2 blocks out, 1 in
 palette: redo: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
-palette: find: focus: #findInput; cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; find shown; text selected
+palette: find: focus: #findInput; find shown
 palette: bold: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 palette: insertRow: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 palette: insertColumn: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected

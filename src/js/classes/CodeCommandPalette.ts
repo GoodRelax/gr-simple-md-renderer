@@ -129,7 +129,7 @@ export default class CodeCommandPalette {
   _handleKeyDown(e: KeyboardEvent) {
     if (e.key !== "Escape" || isImeKey(e)) return;
     e.preventDefault();
-    this.hide({ restoreFocus: true });
+    if (!e.repeat) this.hide({ restoreFocus: true });
   }
 
   /**

@@ -13,7 +13,7 @@ d: cell closed; drawn: 4 blocks out, 4 in; theme dark
 [Clear]: cell closed; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered
 c: cell closed; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered
 Esc: cell closed
-Esc held: nothing
+Esc held (kept): nothing
 Esc in an IME: cell closed
 ArrowUp (kept): scroll -1
 ArrowDown (kept): scroll 1

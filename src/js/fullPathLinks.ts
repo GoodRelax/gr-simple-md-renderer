@@ -13,7 +13,7 @@ const HTML_START = /<!--|<!\[CDATA\[|<\/?([a-z][a-z0-9:-]*)(?=[\t\n\f\r />])/gi;
 const HTML_ATTRIBUTE = /(?:[\t\n\f\r ]+|\/?>|([^\s"'<>/=][^\s"'<>/=]*)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?)/y;
 const RAW_TEXT_TAGS = new Set(["script", "style", "textarea", "title", "iframe", "xmp", "noembed", "noframes"]);
 
-type HtmlState = { rawTextTag: string | null };
+type HtmlState = { rawTextTag: string | null; svgDepth: number };
 
 /** @purity pure */
 function asFullPath(path: string): string | null {
@@ -127,18 +127,19 @@ function markdownTarget(token: DocumentToken, references: Map<string, string | n
  * Summary: The function shall read the attributes of one HTML tag and return the first value of the requested attribute.
  * @purity pure
  */
-function readTag(raw: string, from: number, attribute: string | null): { end: number; path: string | null; complete: boolean } {
+function readTag(raw: string, from: number, attribute: string | null): { end: number; path: string | null; complete: boolean; selfClosing: boolean } {
   const parts = new RegExp(HTML_ATTRIBUTE);
   parts.lastIndex = from;
   let end = from;
   let path: string | null = null;
   for (let part = parts.exec(raw); part !== null; part = parts.exec(raw)) {
     end = parts.lastIndex;
-    if (part[0].endsWith(">") && part[1] === undefined) return { end, path, complete: true };
+    const terminator = part[0] === ">" || part[0] === "/>";
+    if (terminator) return { end, path, complete: true, selfClosing: part[0] === "/>" };
     if (path === null && part[1]?.toLowerCase() === attribute) path = part[2] ?? part[3] ?? part[4] ?? "";
   }
   // Why: Continue from the unread part of a malformed tag to avoid rescanning its attributes.
-  return { end, path: null, complete: false };
+  return { end, path: null, complete: false, selfClosing: false };
 }
 
 /**
@@ -166,8 +167,11 @@ function* htmlTargets(raw: string, state: HtmlState): Generator<string> {
     const tag = readTag(raw, starts.lastIndex, attribute);
     starts.lastIndex = tag.end;
     if (!tag.complete) continue;
+    if (name === "svg" && !tag.selfClosing) state.svgDepth = Math.max(0, state.svgDepth + (isClosing ? -1 : 1));
+    const closesItself = tag.selfClosing && state.svgDepth > 0;
+    const startsRawText = !isClosing && !closesItself && RAW_TEXT_TAGS.has(name);
     if (isRawTextEnd) state.rawTextTag = null;
-    else if (!isClosing && RAW_TEXT_TAGS.has(name)) state.rawTextTag = name;
+    else if (startsRawText) state.rawTextTag = name;
     const path = tag.path === null ? null : asFullPath(tag.path);
     if (path !== null) yield path;
   }
@@ -181,23 +185,19 @@ function* htmlTargets(raw: string, state: HtmlState): Generator<string> {
 function* targetsOf(
   tokens: readonly DocumentToken[],
   references: Map<string, string | null>,
-  html?: HtmlState,
+  html: HtmlState = { rawTextTag: null, svgDepth: 0 },
   inTableCell = false,
 ): Generator<string> {
   for (const token of tokens) {
     if (token.type === "code" || token.type === "codespan") continue;
-    if (token.type === "html") yield* htmlTargets(token.raw, html ?? { rawTextTag: null });
+    if (token.type === "html") yield* htmlTargets(token.raw, html);
 
-    const inRawText = html?.rawTextTag != null;
+    const inRawText = html.rawTextTag !== null;
     const children = token.tokens ?? token.items;
-    if (children && token.type !== "image") {
-      const hasInlineChildren = token.type === "paragraph" || token.type === "heading" || token.type === "text";
-      const childHtml = html ?? (hasInlineChildren ? { rawTextTag: null } : undefined);
-      yield* targetsOf(children, references, childHtml, inTableCell);
-    }
+    if (children && token.type !== "image") yield* targetsOf(children, references, html, inTableCell);
     if (token.type === "table") {
       const cells = [...(token.header ?? []), ...(token.rows ?? []).flat()];
-      for (const cell of cells) yield* targetsOf(cell.tokens, references, { rawTextTag: null }, true);
+      for (const cell of cells) yield* targetsOf(cell.tokens, references, html, true);
     }
     const isVisibleMarkdownTarget = !inRawText && (token.type === "link" || token.type === "image");
     if (isVisibleMarkdownTarget) {

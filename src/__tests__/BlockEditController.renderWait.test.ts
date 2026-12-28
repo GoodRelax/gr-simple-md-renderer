@@ -147,7 +147,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     expect(sent).toEqual([]);
   });
 
-  it("AT-RWM-04 should send the event, let 11-c ignore it and keep the keys waiting until the render ends when another block opened meanwhile (D5)", async () => {
+  it("AT-RWM-04 should keep the other editor and stop one-key shortcuts until the pending render finishes (D5)", async () => {
     await inState(INSERTED);
     vi.mocked(s.bec.dispatch).mockRestore();
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild as HTMLElement);
@@ -156,7 +156,7 @@ describe("AT-RWM 11-k the render wait state machine", () => {
     tap(s.block((b) => b.raw.startsWith("Para")).el.firstElementChild as HTMLElement);
     const dispatch = vi.spyOn(s.bec, "dispatch");
     await renderFinished();
-    expect(dispatch.mock.calls.map(([event]) => event)).toEqual(["insertedBlockRendered"]);
+    expect(dispatch).not.toHaveBeenCalled();
     expect(s.bec.takeOneKey()).toBe(false);
     expect(s.editor().value).toBe("Para one.");
   });

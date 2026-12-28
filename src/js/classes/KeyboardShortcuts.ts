@@ -201,12 +201,14 @@ export default class KeyboardShortcuts {
       if (this._acceptedPagingKeys.has(e.key)) e.preventDefault();
       return true;
     }
+    const editor = this.parts.blockEdit;
     /** @purity non-pure */
     const accept = () => {
+      editor.cancelPendingInsertedEditor();
       this._acceptedPagingKeys.add(e.key);
       e.preventDefault();
     };
-    index.page(direction, { takeKey: accept });
+    index.pageFromKey(direction, editor, accept);
     return true;
   }
 

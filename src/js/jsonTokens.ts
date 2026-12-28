@@ -5,18 +5,26 @@ import { firstIndexIn, indexRange, walkBackWhile, walkWhile } from "./ranges.ts"
 import { lineAt, lineEnd } from "./nearScreenRange.ts";
 import { textChange } from "./textChanges.ts";
 import { escapeHtml } from "./textTransforms.ts";
+import { draftPieceEnd, hasBidirectionalText } from "./codeLineGeometry.ts";
 
 type Kind = "attr" | "string" | "number" | "literal" | "comment" | "punctuation";
 export type JsonToken = { kind: Kind; start: number; end: number; doctag?: true };
 // Summary: The state shall record a same-line end offset or a negative offset for a block comment carried from the preceding line.
 export type JsonState = { kind: Kind; end: number; open: boolean } | null;
 export type JsonHeads = { text: string; starts: readonly number[]; heads: Uint8Array | null };
-export type JsonPieces = { cuts: number[]; states: JsonState[]; x: number[]; whole: boolean };
+type ColorRun = { start: number; end: number; source: JsonPieces | null; offset: number; color: JsonToken | null };
+type Draft = { base: JsonPieces | null; runs: ColorRun[] };
+export type JsonPieces = {
+  value: string;
+  cuts: number[];
+  states: JsonState[];
+  x: number[];
+  whole: boolean;
+  draft?: Draft;
+};
 
 const BLOCK: JsonState = { kind: "comment", end: -1, open: true };
 const SCAN_LINES = 512;
-// Why: These ranges conservatively include strong right-to-left characters and explicit bidi controls.
-const BIDI = /[\u0590-\u08ff\u200f\u202a-\u202e\u2066-\u2069\ufb1d-\ufdff\ufe70-\ufeff\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
 const COMMENT_DOCTAG = /(?:TODO|FIXME|NOTE|BUG|OPTIMIZE|HACK|XXX):/g;
 const DOCTAG_OVERLAP = "OPTIMIZE".length;
 
@@ -124,7 +132,11 @@ export function jsonTokenHtml(line: string, token: JsonToken): string {
  * @purity pure
  */
 export function jsonHtml(line: string, start = 0, end = line.length, initial: JsonState = null): string {
-  const { tokens } = jsonTokens(line, start, end, initial);
+  return tokensHtml(line, start, end, jsonTokens(line, start, end, initial).tokens);
+}
+
+/** Spec: INV-148, INV-19. @purity pure */
+function tokensHtml(line: string, start: number, end: number, tokens: JsonToken[]): string {
   const html: string[] = [];
   let at = start;
   for (const token of tokens) {
@@ -134,6 +146,110 @@ export function jsonHtml(line: string, start = 0, end = line.length, initial: Js
   }
   if (at < end) html.push(escapeHtml(line.slice(at, end)));
   return html.join("");
+}
+
+/**
+ * Spec: INV-148.
+ * Why: A draft refers directly to the last colored text. Another key clips these references without copying the old text or nesting drafts.
+ * @purity pure
+ */
+function colorRuns(parts: JsonPieces, start: number, end: number, shift: number): ColorRun[] {
+  if (start >= end) return [];
+  if (!parts.draft) return [{ start: start + shift, end: end + shift, source: parts, offset: -shift, color: null }];
+  const runs: ColorRun[] = [];
+  for (const run of parts.draft.runs) {
+    const from = Math.max(start, run.start);
+    const to = Math.min(end, run.end);
+    if (from < to) runs.push({ ...run, start: from + shift, end: to + shift, offset: run.offset - shift });
+  }
+  return runs;
+}
+
+/** Spec: INV-148. @purity pure */
+function inheritedTokens(parts: JsonPieces, start: number, end: number): JsonToken[] {
+  const tokens: JsonToken[] = [];
+  for (const run of colorRuns(parts, start, end, 0)) {
+    const { source, offset, color } = run;
+    if (!source) {
+      if (color) tokens.push({ ...color, start: run.start, end: run.end });
+      continue;
+    }
+    const index = lineAt(source.cuts, run.start + offset);
+    const found = jsonTokens(source.value, source.cuts[index], run.end + offset, source.states[index]);
+    for (const token of found.tokens) {
+      const from = Math.max(run.start, token.start - offset);
+      const to = Math.min(run.end, token.end - offset);
+      if (from < to) tokens.push({ ...token, start: from, end: to });
+    }
+  }
+  return tokens;
+}
+
+/** Spec: INV-148, INV-19. @purity pure */
+export function jsonPieceHtml(parts: JsonPieces, index: number): string {
+  const start = parts.cuts[index];
+  const end = parts.cuts[index + 1];
+  if (!parts.draft) return jsonHtml(parts.value, start, end, parts.states[index]);
+  return tokensHtml(parts.value, start, end, inheritedTokens(parts, start, end));
+}
+
+/**
+ * Spec: INV-148.
+ * Why: Only the pieces touching the replacement need new cuts. The following pieces keep their measured widths until the next check.
+ * @purity semi-pure-immutable
+ */
+export function jsonDraft(
+  value: string, left: JsonPieces | null, right: JsonPieces | null,
+  prefix: number, suffix: number, size: number, width: number,
+): JsonPieces {
+  const resume = (right?.value.length ?? 0) - suffix;
+  const tail = value.length - suffix;
+  const runs = left ? colorRuns(left, 0, prefix, 0) : [];
+  if (prefix < tail) {
+    const before = left && prefix > 0 ? inheritedTokens(left, prefix - 1, prefix)[0] : null;
+    const after = right && suffix > 0 ? inheritedTokens(right, resume, resume + 1)[0] : null;
+    runs.push({ start: prefix, end: tail, source: null, offset: 0, color: before ?? after ?? null });
+  }
+  if (right) runs.push(...colorRuns(right, resume, right.value.length, tail - resume));
+  const base = left && left === right ? (left.draft ? left.draft.base : left) : null;
+  const whole = hasBidirectionalText(value);
+  const draft = { base, runs };
+  if (whole || !value.length) return { value, cuts: [0, value.length], states: [], x: [0, value.length * width], whole, draft };
+
+  const segments = /[^\x00-\x7f]/.test(value) && typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value)
+    : null;
+  // Why: Whole bidi rows have no measured cuts. A new grapheme can also cross either edge of the edit.
+  const canReuseLeftCuts = left && !segments && !left.whole && left.x.length === left.cuts.length;
+  const canReuseRightCuts = right && !segments && !right.whole && right.x.length === right.cuts.length;
+  const before = canReuseLeftCuts ? left : null;
+  const after = canReuseRightCuts ? right : null;
+  const first = before ? Math.min(before.cuts.length - 2, lineAt(before.cuts, prefix)) : 0;
+  const last = after ? Math.min(after.cuts.length - 1, lineAt(after.cuts, resume) + 1) : 0;
+  const cuts = before ? before.cuts.slice(0, first + 1) : [0];
+  const x = before ? before.x.slice(0, first + 1) : [0];
+  const end = after ? tail + after.cuts[last] - resume : value.length;
+  /** Spec: INV-148. @purity non-pure */
+  walkWhile(cuts[first], end, (at) => {
+    const wanted = end - at < 2 * size ? end : at + size;
+    const cluster = segments?.containing(wanted - 1);
+    const cut = cluster ? cluster.index + cluster.segment.length : wanted;
+    cuts.push(cut);
+    x.push(draftPieceEnd(value.slice(at, cut), x[x.length - 1], width));
+    return cut;
+  });
+  if (after) {
+    const shifted = x[x.length - 1] - after.x[last];
+    const tabsInSuffix = value.indexOf("\t", end) >= 0;
+    for (const index of indexRange(last + 1, after.cuts.length)) {
+      const cut = after.cuts[index] + tail - resume;
+      const at = cuts[cuts.length - 1];
+      if (cut <= at) continue;
+      cuts.push(cut);
+      x.push(tabsInSuffix ? draftPieceEnd(value.slice(at, cut), x[x.length - 1], width) : after.x[index] + shifted);
+    }
+  }
+  return { value, cuts, states: [], x, whole, draft };
 }
 
 /**
@@ -192,7 +308,19 @@ export function* jsonCommentHeads(text: string, starts: readonly number[], previ
         return { text, starts, heads };
       }
       heads[line] = Number(inside);
-      inside = commentAfter(text.slice(starts[line], lineEnd(starts, line, text.length)), inside);
+      if (line + 1 === starts.length) continue;
+      const value = text.slice(starts[line], lineEnd(starts, line, text.length));
+      if (value.length <= SCAN_LINES) {
+        inside = commentAfter(value, inside);
+        continue;
+      }
+      let state = jsonHead(inside);
+      for (const piece of indexRange(0, Math.ceil(value.length / SCAN_LINES))) {
+        const at = piece * SCAN_LINES;
+        state = jsonTokens(value, at, Math.min(value.length, at + SCAN_LINES), state, false).state;
+        yield;
+      }
+      inside = state?.open === true;
     }
     yield;
   }
@@ -204,30 +332,85 @@ export function jsonHead(inside: boolean): JsonState {
   return inside ? BLOCK : null;
 }
 
+/** Spec: INV-148. @purity pure */
+function sameState(a: JsonState, b: JsonState): boolean {
+  return a?.kind === b?.kind && a?.end === b?.end && a?.open === b?.open;
+}
+
+/**
+ * Spec: INV-148.
+ * Why: A colon can change the color of a preceding quoted key across whitespace. A split token must be read again from its opening piece.
+ * @purity pure
+ */
+function restartPiece(old: JsonPieces, at: number): number {
+  const before = walkBackWhile(0, at, (i) => /\s/.test(old.value[i - 1]) ? i - 1 : i);
+  const probe = Math.max(0, before - "Infinity".length - 1);
+  const index = lineAt(old.cuts, probe);
+  const split = old.states[index];
+  if (!split || split.end < probe) return index;
+  return walkBackWhile(0, index, (i) => old.states[i]?.end === split.end ? i - 1 : i);
+}
+
+/**
+ * Spec: INV-148.
+ * Why: Once the state agrees at an unchanged cut, the remaining states need only their token ends shifted.
+ * @purity pure
+ */
+function* changedPieces(line: string, old: JsonPieces, size: number): Generator<void, JsonPieces | null> {
+  const change = textChange(old.value, line);
+  const delta = line.length - old.value.length;
+  const index = Math.min(old.cuts.length - 2, lineAt(old.cuts, change.at));
+  const end = old.cuts[index + 1];
+  const length = end + delta - old.cuts[index];
+  const resize = Math.abs(delta) > 1 && Math.ceil(line.length / size) !== Math.ceil(old.value.length / size);
+  const recut = resize || length <= 0 || length >= 2 * size || change.at + change.removed.length > end;
+  if (recut) return null;
+  const cuts = old.cuts.map((cut, i) => i <= index ? cut : cut + delta);
+  const states = old.states.map((state) => state && state.end > change.at ? { ...state, end: state.end + delta } : state);
+  const first = restartPiece(old, change.at);
+  let state = old.states[first];
+  for (const i of indexRange(first, states.length)) {
+    if (i > index && sameState(state, states[i])) break;
+    states[i] = state;
+    state = jsonTokens(line, cuts[i], cuts[i + 1], state, false).state;
+    yield;
+  }
+  return { value: line, cuts, states, x: [], whole: false };
+}
+
 /**
  * Spec: INV-148.
  * Why: The segment containing a proposed cut can extend past a flag, a skin tone or a sequence joined by zero-width joiners.
  * @purity semi-pure-immutable
  */
-export function* jsonPieces(line: string, inside: boolean, size: number): Generator<void, JsonPieces> {
+export function* jsonPieces(
+  line: string, inside: boolean, size: number, previous: JsonPieces | null = null, snap = Infinity,
+): Generator<void, JsonPieces> {
+  const whole = hasBidirectionalText(line);
+  const head = jsonHead(inside);
+  if (whole && line.length > snap) return { value: line, cuts: [0, line.length], states: [head], x: [], whole };
+  const unicode = /[^\x00-\x7f]/.test(line);
+  const reusable = previous && !previous.whole && !previous.draft && !unicode && previous.states[0] === head;
+  if (reusable) {
+    const changed = yield* changedPieces(line, previous, size);
+    if (changed) return changed;
+  }
   const cuts = [0];
   const states: JsonState[] = [];
-  const segments = /[^\x00-\x7f]/.test(line) && typeof Intl.Segmenter === "function"
+  const segments = unicode && typeof Intl.Segmenter === "function"
     ? new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(line)
     : null;
-  /** Spec: INV-148. @purity non-pure */
-  walkWhile(0, line.length, (at) => {
+  let state = head;
+  for (const index of indexRange(0, Math.ceil(line.length / size))) {
+    const at = cuts[index];
+    if (at >= line.length) break;
     const wanted = Math.min(line.length, at + size);
     const cluster = segments?.containing(wanted - 1);
     const end = cluster ? cluster.index + cluster.segment.length : wanted;
     cuts.push(end);
-    return end;
-  });
-  let state = jsonHead(inside);
-  for (const index of indexRange(0, cuts.length - 1)) {
     states.push(state);
-    state = jsonTokens(line, cuts[index], cuts[index + 1], state, false).state;
+    state = jsonTokens(line, at, end, state, false).state;
     yield;
   }
-  return { cuts, states, x: [], whole: BIDI.test(line) };
+  return { value: line, cuts, states, x: [], whole };
 }

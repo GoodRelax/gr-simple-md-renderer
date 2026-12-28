@@ -133,11 +133,13 @@ export default class EditMarkdownBody {
    * Why: The caller closes its editor only when the text can go into the document.
    * @purity non-pure
    */
-  prepareBlock(blockId: number, newRaw: string) {
+  prepareBlock(blockId: number, newRaw: string, remember = true): MarkdownBlockModel | null {
     const model = this._body.getModel();
-    if (!model || model.findIndexById(blockId) < 0) return;
-    markCommitStart();
-    this._prepared = { place: `block ${blockId}`, raw: newRaw, model, change: model.replaceBlock(blockId, newRaw, this._body.lexBlocks, CONFIG.edit.diffMaxCells) };
+    if (!model || model.findIndexById(blockId) < 0) return model;
+    if (remember) markCommitStart();
+    const change = model.replaceBlock(blockId, newRaw, this._body.lexBlocks, CONFIG.edit.diffMaxCells);
+    if (remember) this._prepared = { place: `block ${blockId}`, raw: newRaw, model, change };
+    return change.model;
   }
 
   /**
@@ -145,9 +147,12 @@ export default class EditMarkdownBody {
    * Summary: The method shall make the model that insertBlock() with the same text and place takes, and change nothing yet.
    * @purity non-pure
    */
-  prepareInsert(raw: string, at: InsertPlace) {
+  prepareInsert(raw: string, at: InsertPlace, remember = true): MarkdownBlockModel | null {
     const model = this._body.getModel();
-    if (model) this._prepared = { place: placeOfInsert(at), raw, model, change: this._insertChange(model, raw, at) };
+    if (!model) return null;
+    const change = this._insertChange(model, raw, at);
+    if (remember) this._prepared = { place: placeOfInsert(at), raw, model, change };
+    return change.model;
   }
 
   /**

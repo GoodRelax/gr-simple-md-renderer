@@ -44,7 +44,7 @@ const viewInput = (...actions: (ViewInputAction | null)[]) => row(VIEW_STATES, V
 export const viewStateMachine: StateTable = Object.freeze({
   markdownLoadRequested: view(MARKDOWN, ["setReloadMark", "keepTextAndTheme", "renderAll"]),
   emptyDocumentRequested: view(MARKDOWN, ["clearReloadMark", "keepEmptyText", "renderAll"]),
-  codeViewRequested: view(CODE, ["clearDocument", "applyCodeTheme", "renderCodeFile", "settleCodeView"]),
+  codeViewRequested: view(CODE, ["clearReloadMark", "clearDocument", "applyCodeTheme", "renderCodeFile", "settleCodeView"]),
   viewClearRequested: view(UNRENDERED, ["clearDocument", "resetImageConsent", "clearReloadMark", "destroyCodeView"]),
   // Spec: 5.11.
   scrollKeyPressed: viewInput(null, "startScroll", "startScroll"),

@@ -1139,18 +1139,19 @@ export default class EditPalette {
   }
 
   /**
-   * Spec: INV-53.
+   * Spec: INV-14 (3), INV-53, 5.11.
    * Why: Esc is left alone during IME composition, because it cancels the conversion there.
+   * Why: The repeat must be consumed even after the menu closes, so it cannot dismiss the next layer.
    * @purity non-pure
    */
   _handleDocumentKeyDown(e: KeyboardEvent) {
+    if (e.key !== "Escape" || isImeKey(e)) return;
     const key = this._findOpenPopoverKey();
     const isMenuOpen = key !== null && !POPOVERS[key].isSubPalette;
-    if (e.key !== "Escape" || !isMenuOpen) return;
-    if (isImeKey(e)) return;
+    if (!e.repeat && !isMenuOpen) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!e.repeat) this.dispatchDisplay("popoverEscapePressed"); // Why: A held Esc acts once (ruling Q-a).
+    if (!e.repeat) this.dispatchDisplay("popoverEscapePressed");
   }
 
   // Section: non-pure: layout

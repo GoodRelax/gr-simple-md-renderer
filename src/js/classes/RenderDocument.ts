@@ -1,3 +1,6 @@
+// Spec: INV-47, INV-80, INV-120, INV-121, INV-144.
+// Summary: The class shall draw the current Markdown model in the render queue.
+
 import { attemptEach } from "../attemptEach.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import { measureCommit } from "../commitMeasure.ts";
@@ -13,7 +16,7 @@ import type RenderQueue from "./RenderQueue.ts";
 import type { CodeDrawingPort, DrawnBlock, LibraryPort, MarkdownDrawingPort, MermaidDrawingPort, PlaceHold, ScrollPort, ViewPort } from "../renderingPorts.ts";
 
 /** Summary: The type shall hold who tells the user what happened to a drawing. */
-export type DrawingListener = { onBlockSplitFailed: () => void; onDrawFailed: () => void };
+export type DrawingListener = { onBlockSplitFailed: () => void; onDrawFailed: () => void; onMarkdownDrawn?: () => void };
 
 /** Summary: The type shall hold the outer parts that a drawing uses. */
 type DrawingPorts = {
@@ -242,6 +245,17 @@ export default class RenderDocument {
   }
 
   /**
+   * Spec: INV-80 (3)(4).
+   * Summary: The method shall tell the listener when the current model has its new blocks on screen.
+   * @purity non-pure
+   */
+  noticeRedraw() {
+    if (this._renderedGeneration.value !== this._body.getGeneration()) return;
+    if (!this._renderedModel || this._renderedModel !== this._body.getModel()) return;
+    this.logBesideDrawing(attemptEach([() => this._listener?.onMarkdownDrawn?.()]));
+  }
+
+  /**
    * Spec: CON-03.
    * Why: The document is the new one and its drawing goes on, so the caller must not take such an error as a document that did not change.
    * @purity non-pure
@@ -290,18 +304,21 @@ export default class RenderDocument {
     if (!model) return;
     // Spec: INV-144.
     const isFromElsewhere = this._isFromElsewhere;
-    const scrollTop = this.scrollManager.readScrollTop();
-    // Spec: INV-78.
-    const userMoves = this.scrollManager.watchUserMoves();
+    const scrollTop = isFromElsewhere ? 0 : this.scrollManager.readScrollTop();
+    if (isFromElsewhere) this.scrollManager.restore(0, true);
+    /** Spec: INV-78, INV-144 (3). @purity semi-pure-mutable */
+    const isCurrent = () => generation === this._body.getGeneration();
+    const userMoves = this.scrollManager.watchUserMoves(undefined, isCurrent);
     // Spec: INV-120.
     const isSame = !isFromElsewhere && isSameDocument(this._renderedModel, model);
     const kept = isSame ? this.scrollManager.captureBlockPlace() : this._place.shownBlockIn(model, this._renderedModel, isFromElsewhere);
     const heights = isSame && kept ? this.mermaidRenderer.diagramHeights() : [];
     let hold: PlaceHold | null = null;
-    let isBack = kept !== null;
+    let isBack = isFromElsewhere || kept !== null;
     // Why: The diagrams on screen are chosen right after this, so the view must be where it stays.
     /** @purity non-pure */
     const goToPlace = () => {
+      if (!isCurrent()) return;
       if (!isBack && !userMoves.place()) {
         this.scrollManager.restore(scrollTop);
         isBack = !this.scrollManager.isPulledBackFrom(scrollTop);
@@ -324,15 +341,23 @@ export default class RenderDocument {
       this._isFullRedrawDue = false;
       this._hasFullRenderFailed = false;
       hold = this.scrollManager.holdPlace(kept);
-      if (await this._diagrams.requestMissingLibraries("full")) hold.follow();
+      const beforeDiagrams = await this._diagrams.requestMissingLibraries("full");
+      if (!isCurrent()) return;
+      if (beforeDiagrams) hold.follow();
       await this.mermaidRenderer.render(this.state.currentThemeState, undefined, heights, goToPlace);
-      if (await this._diagrams.requestMissingLibraries("full")) hold.follow();
+      if (!isCurrent()) return;
+      const afterDiagrams = await this._diagrams.requestMissingLibraries("full");
+      if (!isCurrent()) return;
+      if (afterDiagrams) hold.follow();
       await this._sending.takePlantUmlStep(this.state.currentThemeState, "consent");
+      if (!isCurrent()) return;
       await this.view.waitForStable();
+      if (!isCurrent()) return;
       hold.stop();
       const place = userMoves.place();
       if (place) this.scrollManager.restoreReadingAnchor(place);
       else if (!isBack) this.scrollManager.restore(scrollTop);
+      this.noticeRedraw();
     } finally {
       hold?.stop();
       userMoves.stop();

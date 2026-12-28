@@ -47,6 +47,7 @@ export default class CaretGapMeter {
   declare _measured: Map<string, number>;
   declare _isDivAsTextarea: boolean;
   declare _jsonGaps: WeakMap<JsonPieces, { spacing: number; gap: number }>;
+  declare jsonWidth: number;
 
   /**
    * @purity non-pure
@@ -60,6 +61,7 @@ export default class CaretGapMeter {
     this._measured = new Map(); // Summary: The field shall hold the gap of each long line of the last text (_measureCaretGap), so a key elsewhere measures none again.
     this._isDivAsTextarea = true; // Summary: The field shall be false once a div was not as wide as a textarea with the same text (Chromium).
     this._jsonGaps = new WeakMap();
+    this.jsonWidth = 1;
   }
 
   /**
@@ -119,6 +121,11 @@ export default class CaretGapMeter {
     const limit = this._isOff ? standOffLimitChars * standOffReturnShare : standOffLimitChars;
     let longest = 0;
     for (const [line, pieces] of lines) {
+      // Why: Logical offsets do not give the visual positions of a bidirectional line.
+      if (pieces.whole && line.length > snapLineChars) {
+        this._isOff = true;
+        return true;
+      }
       if (!pieces.whole) longest = Math.max(longest, line.length);
     }
     const width = this._readCharWidthPx(CHAR_SAMPLE_EXACT_CHARS) / scale;
@@ -143,7 +150,10 @@ export default class CaretGapMeter {
           break;
         }
       }
-      if (!off) break;
+      if (!off) {
+        this.jsonWidth = width > 0 ? width + spacing : 1;
+        break;
+      }
     }
     this._isOff = off;
     return off;

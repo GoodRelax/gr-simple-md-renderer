@@ -13,7 +13,7 @@ export type PlainReason = "length" | "jsonLength" | "longLine" | "slow";
 /** Summary: The port shall be what the editor tells of its text: a change at each key, and the pause after typing. */
 export interface EditedTextListener {
   onTextChanged: (text: string) => void;
-  onTextSettled: () => void;
+  onTextSettled: (kind?: "layout") => void;
   /** Spec: INV-148. */
   onAlignmentChanged?: () => void;
 }
@@ -54,7 +54,7 @@ export type CreateEditor = (listener: EditedTextListener) => CodeEditorPort;
 /** Summary: The port shall be what the screen does when the text of the code document changed, and when typing stopped or a fold ran, so that the mark, Find and the Index follow. */
 export interface CodeTextPort {
   codeTextChanged(): void;
-  codeTextSettled(): void;
+  codeTextSettled(kind?: "layout"): void;
 }
 
 /** Summary: The port shall let the screen follow the edit mode: its palette and buttons, and the find window over the editor (INV-80). */

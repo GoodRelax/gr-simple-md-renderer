@@ -57,11 +57,15 @@ export default class ModalController {
       if (!ModalController.isOpen(modal) || openModals.at(-1) !== modal) return;
       const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
       if (hasModifier) return;
-      event.stopPropagation();
       if (event.key === "Escape") {
+        // Why: Hiding the top modal can expose another before its document listener runs.
+        event.stopImmediatePropagation();
         event.preventDefault();
-        ModalController.hide(modal);
-      } else if (event.key === "Tab") {
+        if (!event.repeat) ModalController.hide(modal);
+        return;
+      }
+      event.stopPropagation();
+      if (event.key === "Tab") {
         event.preventDefault();
         ModalController.moveFocus(modal, event.shiftKey ? -1 : 1);
       }

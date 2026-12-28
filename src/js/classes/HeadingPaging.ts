@@ -1,49 +1,26 @@
 // Spec: INV-144, INV-77, INV-91.
 // Summary: The class shall cache the headings, measure the ones needed for paging, and take the view to a heading or to the start.
 
-import { textWithTex } from "../documentAnchors.ts";
 import { watchScrollDeparture } from "../domScrollDeparture.ts";
 import { currentHeadingAt, DOCUMENT_TOP, HEADING_GAP_PX, nextHeading, previousHeading } from "../headingPager.ts";
+import { headingLabel, indexBlockWithChangedHeading, isIndexBlock, isIndexHeading, samePagingHeadings, watchHeadingSize } from "../indexHeadingDom.ts";
+import type { MarkdownHeading, PagingHeading } from "../indexHeadingDom.ts";
+import type { HeadingEditPreview } from "../headingEditPreview.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 
-export type OutlineEntry = { line: number; level: number; label: string };
-type HeadingPlace = { element: Element; offset: number };
+export type OutlineEntry = Extract<PagingHeading, { line: number }>;
+type HeadingPlace = { element: Element; offset: number; height?: number };
 export type CodeOutline = {
   entries: () => OutlineEntry[];
   place: (line: number) => HeadingPlace | null;
   picked?: (line: number) => void;
+  sourceText?: () => string;
 };
-type MarkdownHeading = { element: HTMLElement; label: string };
-type PagingHeading = MarkdownHeading | OutlineEntry;
 type Outline =
   | { kind: "markdown"; items: MarkdownHeading[]; start: Element | null; startsWithHeading: boolean }
   | { kind: "code"; items: OutlineEntry[] };
 type HeadingPosition = { top: number; height: number };
 type JumpPosition = HeadingPosition & { index: number; scrollTop: number; items: Outline["items"]; stopWatching: () => void };
-
-const HEADING_TAG = /^H[1-6]$/;
-
-/**
- * Spec: INV-77 (1).
- * Why: Only callers walking the direct children of the preview can identify its renderer blocks this way.
- * @purity semi-pure-mutable
- */
-export function isIndexBlock(node: Node): node is HTMLElement {
-  return node.nodeType === Node.ELEMENT_NODE && (node as HTMLElement).classList.contains("md-block");
-}
-
-/**
- * Spec: INV-77, INV-144.
- * Summary: The function shall identify a preview block whose direct headings were removed or restored.
- * @purity semi-pure-mutable
- */
-export function indexBlockWithChangedHeading(record: MutationRecord, preview: HTMLElement): HTMLElement | null {
-  const block = record.target;
-  if (block.parentNode !== preview || !isIndexBlock(block)) return null;
-  return [...record.addedNodes, ...record.removedNodes].some(
-    (node) => node instanceof HTMLElement && HEADING_TAG.test(node.tagName),
-  ) ? block : null;
-}
 
 /**
  * Spec: INV-144.
@@ -67,7 +44,7 @@ function firstBlockContent(block: HTMLElement): Node | null {
  */
 function positionOf(place: HeadingPlace, edge: number): HeadingPosition {
   const rect = place.element.getBoundingClientRect();
-  return { top: rect.top + place.offset - edge, height: rect.height };
+  return { top: rect.top + place.offset - edge, height: place.height ?? rect.height };
 }
 
 export default class HeadingPaging {
@@ -76,6 +53,7 @@ export default class HeadingPaging {
   declare _readCodeLines: () => ArrayLike<Element>;
   declare _changed: () => void;
   declare _code: CodeOutline | null;
+  declare _codeText: string | undefined;
   declare _outline: Outline | null;
   declare _jump: JumpPosition | null;
   declare _headingsByElement: WeakMap<HTMLElement, MarkdownHeading | null>;
@@ -117,16 +95,23 @@ export default class HeadingPaging {
   }
 
   /** Spec: INV-144. @purity non-pure */
-  setCodeOutline(outline: CodeOutline | null) {
+  setCodeOutline(outline: CodeOutline | null, keepJump = false) {
     this._observer.disconnect();
     this._code = outline;
-    this.invalidate();
+    this.invalidate(keepJump);
   }
 
   /** Spec: INV-144. @purity non-pure */
-  invalidate() {
+  invalidate(keepJump = false) {
     this._outline = null;
-    this._clearJump();
+    if (!keepJump) this._clearJump();
+  }
+
+  /** Spec: INV-91 (3), INV-144 (9). @purity non-pure */
+  syncCodeForJump(): boolean {
+    if (this._outline?.kind !== "code" || this._code?.sourceText?.() === this._codeText) return false;
+    this.invalidate(true);
+    return true;
   }
 
   /** Spec: INV-144 (3). @purity non-pure */
@@ -141,18 +126,29 @@ export default class HeadingPaging {
    * @purity non-pure
    */
   headingsOfBlock(block: HTMLElement): readonly MarkdownHeading[] {
+    this._noteChanges(this._observer.takeRecords());
+    return this._headingsOfBlock(block);
+  }
+
+  /** Spec: INV-77, INV-144. @purity non-pure */
+  _headingsOfBlock(block: HTMLElement): readonly MarkdownHeading[] {
     const headings: MarkdownHeading[] = [];
-    for (const element of block.children as HTMLCollectionOf<HTMLElement>) {
-      if (!HEADING_TAG.test(element.tagName)) continue;
+    for (const element of block.children) {
+      if (!isIndexHeading(element)) continue;
       let heading = this._headingsByElement.get(element);
       if (heading === undefined) {
-        const label = textWithTex(element).replace(/\s+/g, " ").trim();
+        const label = headingLabel(element);
         heading = label ? { element, label } : null;
         this._headingsByElement.set(element, heading);
       }
       if (heading) headings.push(heading);
     }
     return headings;
+  }
+
+  /** Spec: INV-144. @purity non-pure */
+  hasHeadings(): boolean {
+    return this._readOutline().items.length > 0;
   }
 
   /** Spec: INV-91, INV-144. @purity non-pure */
@@ -166,10 +162,10 @@ export default class HeadingPaging {
    * Why: The binary search reads positions as needed. The same read also serves the jump check and the previous-heading rule.
    * @purity non-pure
    */
-  read() {
-    const outline = this._readOutline();
+  read(prospective?: HeadingEditPreview) {
+    const outline = prospective ? this._readMarkdown(prospective.root) : this._readOutline();
     const { items } = outline;
-    const scrollTop = this._scroll.readScrollTop();
+    const scrollTop = prospective?.scrollTop ?? this._scroll.readScrollTop();
     const edge = this._scroll.shownTopEdge();
     const atStart = scrollTop <= 0;
     const startsWithHeading = outline.kind === "markdown" ? outline.startsWithHeading : outline.items[0]?.line === 0;
@@ -180,14 +176,20 @@ export default class HeadingPaging {
     const positionAt = (index: number): HeadingPosition => {
       const kept = positions.get(index);
       if (kept) return kept;
-      const place = this._placeOf(items[index], () => (codeLines ??= this._readCodeLines()));
+      const item = items[index];
+      const element = prospective && "element" in item ? prospective.measureAt(item.element) : null;
+      const place = element ? { element, offset: 0 } : this._placeOf(item, () => (codeLines ??= this._readCodeLines()));
       const position = place ? positionOf(place, edge) : { top: Infinity, height: 0 };
       positions.set(index, position);
       return position;
     };
     const jump = this._jump;
-    if (jump && !this._stillAtJump(jump, scrollTop, positionAt)) this._clearJump();
-    const current = this._jump?.index ?? currentHeadingAt(items.length, HEADING_GAP_PX, (index) => positionAt(index).top, atStart, startsWithHeading);
+    const orderMatches = jump && (!prospective || samePagingHeadings(jump.items, items, prospective.originalOf));
+    const canKeepJump = jump && orderMatches && this._stillAtJump(jump, scrollTop, positionAt);
+    const keptJump = canKeepJump ? jump : null;
+    const shouldClearJump = !prospective && jump && !keptJump;
+    if (shouldClearJump) this._clearJump();
+    const current = keptJump?.index ?? currentHeadingAt(items.length, HEADING_GAP_PX, (index) => positionAt(index).top, atStart, startsWithHeading);
     const top = current === DOCUMENT_TOP || atTitleStart ? HEADING_GAP_PX : positionAt(current).top;
     return {
       current,
@@ -221,7 +223,13 @@ export default class HeadingPaging {
     const position = positionOf(place, this._scroll.shownTopEdge());
     const scrollTop = this._scroll.readScrollTop();
     this._clearJump();
-    const stopWatching = watchScrollDeparture(this._scroll, scrollTop, () => this._clearJump());
+    const stopScroll = watchScrollDeparture(this._scroll, scrollTop, () => this._clearJump());
+    const stopSize = "element" in item ? watchHeadingSize(item.element, this._changed) : null;
+    /** @purity non-pure */
+    const stopWatching = () => {
+      stopScroll();
+      stopSize?.();
+    };
     this._jump = { ...position, index, scrollTop, items: outline.items, stopWatching };
     return true;
   }
@@ -269,35 +277,40 @@ export default class HeadingPaging {
   _readOutline(): Outline {
     this._noteChanges(this._observer.takeRecords());
     if (this._outline) return this._outline;
-    const outline = this._code ? { kind: "code" as const, items: this._code.entries() } : this._readMarkdown();
+    this._codeText = this._code?.sourceText?.();
+    const outline = this._code ? { kind: "code" as const, items: this._code.entries() } : this._readMarkdown(this._preview);
     const jump = this._jump;
-    const jumpOutlineChanged = jump && (jump.items.length !== outline.items.length || jump.items.some((item, i) => item !== outline.items[i]));
-    if (jumpOutlineChanged) this._clearJump();
+    if (jump && !samePagingHeadings(jump.items, outline.items)) this._clearJump();
     this._outline = outline;
     return outline;
   }
 
   /** Spec: INV-144. @purity non-pure */
   _noteChanges(records: MutationRecord[]) {
-    const relevant = records.some((record) => record.target === this._preview || indexBlockWithChangedHeading(record, this._preview));
+    let relevant = false;
+    /** @purity non-pure */
+    const forgetLabel = (heading: HTMLElement) => this._headingsByElement.delete(heading);
+    for (const record of records) {
+      if (record.target === this._preview || indexBlockWithChangedHeading(record, this._preview, forgetLabel)) relevant = true;
+    }
     if (!relevant) return;
     this._outline = null;
     this._changed();
   }
 
   /** Spec: INV-77, INV-144. @purity non-pure */
-  _readMarkdown(): Outline {
-    this._observer.observe(this._preview, { childList: true, subtree: true });
+  _readMarkdown(root: HTMLElement): Outline {
+    if (root === this._preview) this._observer.observe(root, { childList: true, characterData: true, subtree: true });
     const items: MarkdownHeading[] = [];
     let start: HTMLElement | null = null;
     let first: Node | null = null;
-    for (let block = this._preview.firstElementChild; block; block = block.nextElementSibling) {
+    for (let block = root.firstElementChild; block; block = block.nextElementSibling) {
       if (!isIndexBlock(block)) continue;
       if (!first) {
         first = firstBlockContent(block);
         if (first) start = block;
       }
-      for (const heading of this.headingsOfBlock(block)) items.push(heading);
+      for (const heading of this._headingsOfBlock(block)) items.push(heading);
     }
     return { kind: "markdown", items, start, startsWithHeading: items[0]?.element === first };
   }

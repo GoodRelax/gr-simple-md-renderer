@@ -17,6 +17,7 @@ import type { CodeColorizerPort, DocumentSanitizerPort, MarkdownParserPort } fro
 import type { MarkdownDrawingPort } from "../renderingPorts.ts";
 import { hiddenKind } from "./MarkdownBlockModel.ts";
 import { indexRange } from "../ranges.ts";
+import { isCurrentTablePreview, readPreviewTable } from "../domTablePreview.ts";
 
 /**
  * Spec: INV-107.
@@ -672,6 +673,36 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    */
   cachedBlockHtml(block: { id: number; raw: string }, links: BlockLinks): string {
     return this._cachedHtml(block, links, linksIdOf(links));
+  }
+
+  /** Spec: INV-144. @purity semi-pure-mutable */
+  matchesShownHtml(blockId: number, html: string): boolean {
+    return this._htmlById.get(blockId) === html;
+  }
+
+  /**
+   * Spec: INV-47 (27), INV-48 (11).
+   * Why: Undo can change the model before its queued redraw while keeping the table's id.
+   * @purity non-pure
+   */
+  tableForEditing(block: MarkdownBlock, links: BlockLinks): HTMLTableElement | null {
+    const table = this.getTableElement(block.id);
+    if (!table) return null;
+    const signature = linksIdOf(links);
+    const key = `${block.raw}\u0000${signature}`;
+    const isCurrent = isCurrentTablePreview(key, this._writtenKeys.get(block.id), this._htmlById.get(block.id), this._htmlCache.get(key));
+    if (isCurrent) return table;
+
+    const html = this._cachedHtml(block, links, signature);
+    const fresh = readPreviewTable(html);
+    if (!fresh) return null;
+    table.replaceWith(fresh);
+    this.applyImageConsentIn(fresh);
+    this.markHiddenChars(fresh);
+    this._htmlById.set(block.id, html);
+    this._writtenKeys.delete(block.id);
+    this._staleIds.delete(block.id);
+    return fresh;
   }
 
   // Section: non-pure: Libraries that run on demand (INV-81)

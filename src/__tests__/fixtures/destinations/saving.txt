@@ -13,7 +13,7 @@ d: drawn: 4 blocks out, 4 in; file: getFile; file: writeFile:doc.md; toast Saved
 [Clear]: toast savingInProgress; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
 c: toast savingInProgress; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
 Esc: palette hidden; edit mode off; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
-Esc held: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Esc held (kept): file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
 Esc in an IME: palette hidden; edit mode off; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
 ArrowUp (kept): file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off; scroll -1
 ArrowDown (kept): file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off; scroll 1

@@ -1,3 +1,6 @@
+// Spec: INV-23, INV-80, INV-81, 11-g.
+// Summary: The class shall redraw content that was waiting for a library.
+
 import type ApplicationState from "./ApplicationState.ts";
 import type AskToSendDiagrams from "./AskToSendDiagrams.ts";
 import type DrawDiagrams from "./DrawDiagrams.ts";
@@ -118,8 +121,16 @@ export default class RedrawWithLibraries implements LibraryHost {
    * @returns true when blocks were replaced (the math)
    * @purity non-pure
    */
-  _redrawShownWithout(name: string, step: RedrawStep): Promise<boolean> {
-    return this._libraryUses.get(name)?.redraw(step) ?? Promise.resolve(false);
+  async _redrawShownWithout(name: string, step: RedrawStep): Promise<boolean> {
+    const use = this._libraryUses.get(name);
+    if (!use) return false;
+    const model = this._rendering.getRenderedModel();
+    const replaced = await use.redraw(step);
+    // Spec: INV-80 (4).
+    // Why: A full render tells its listener after all its libraries and diagrams have finished.
+    const needsMarks = step !== "full" && model !== null && model === this._rendering.getRenderedModel();
+    if (needsMarks) this._rendering.noticeRedraw();
+    return replaced;
   }
 
   /**

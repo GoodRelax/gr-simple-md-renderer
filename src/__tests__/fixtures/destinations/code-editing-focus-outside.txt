@@ -13,7 +13,7 @@ d: nothing
 [Clear]: question unsavedConfirm; palette hidden; edit mode off; code edit mode off; initial state drawn; view-unrendered; unsaved mark off; code: ""; theme light
 c: question unsavedConfirm; palette hidden; edit mode off; code edit mode off; initial state drawn; view-unrendered; unsaved mark off; code: ""; theme light
 Esc: nothing
-Esc held: nothing
+Esc held (kept): nothing
 Esc in an IME: nothing
 ArrowUp (kept): scroll -1
 ArrowDown (kept): scroll 1

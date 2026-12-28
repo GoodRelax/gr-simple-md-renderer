@@ -311,12 +311,14 @@ gr-simple-md-renderer/
 │   │   ├── caretMatching.ts      # rendered text matched to a block's source (pure, INV-84)
 │   │   ├── blockEditPorts.ts    # what the events of the block editor point at, and the ports of the block editor (types only, SC-22, 5.16.7)
 │   │   ├── blockEditTransitions.ts # the state machine of the block editor (11-c)
+│   │   ├── insertedEditorFocus.ts # detect a focus transfer while an inserted editor waits (INV-52)
 │   │   ├── matchTapToEditEvent.ts # which event of the block editor a press stands for (pure, 11-c)
 │   │   ├── linkMarkdown.ts      # write a URL as the destination of a link (INV-69)
 │   │   ├── codeEditorText.ts    # make the lines, the line numbers and the blocks of the code editor as text (SC-27)
 │   │   ├── attributeFetches.ts  # tell whether an attribute of an element makes the browser fetch (INV-19)
 │   │   ├── attributeRemoval.ts  # take off an element the attributes that make the browser fetch (INV-19)
 │   │   ├── domMediaHeights.ts   # hold PlantUML and document image heights during a redraw (INV-120)
+│   │   ├── domImageLines.ts     # find images on logical lines without text (Adapter, INV-120)
 │   │   ├── documentFolder.ts    # tell where a picture stands: the folder of the document, another folder, or elsewhere (INV-143)
 │   │   ├── fullPathLinks.ts     # find links and images with full paths in Markdown (Entity, INV-147)
 │   │   ├── fullPathLinkExamples.ts # prepare the path shown in the notice (Entity, INV-147)
@@ -332,6 +334,10 @@ gr-simple-md-renderer/
 │   │   ├── helpLanguage.ts      # choose the first language of the help (SC-16)
 │   │   ├── textChanges.ts       # find what changed between two texts, and where a place or a mark is after the change (SC-22)
 │   │   ├── tableOperations.ts   # name the operations on a table and tell where the cell is after one (INV-65)
+│   │   ├── tableRowText.ts      # write a table row with its outer separators (INV-52)
+│   │   ├── tableHeader.ts       # recognize a table header and delimiter (INV-52)
+│   │   ├── domTablePreview.ts   # check and read displayed table content (INV-47, INV-62)
+│   │   ├── tablePreviewKey.ts   # compare the displayed table with the requested content (INV-47)
 │   │   ├── cellFormats.ts       # tell whether the HTML of a table cell holds texts and the elements of the formats only (INV-62)
 │   │   ├── diagramZoom.ts       # compute the scale of a diagram and the styles for it (SC-11)
 │   │   ├── imageFit.ts          # compute fitted widths and image zoom steps (INV-117)
@@ -358,6 +364,7 @@ gr-simple-md-renderer/
 │   │   ├── wordForms.ts         # write a word in the form of the dictionary, and count the edits between two words (INV-113)
 │   │   ├── longLineTokens.ts     # the tokens and chunks of a long line (pure, INV-86 (e))
 │   │   ├── jsonTokens.ts         # JSON tokens and the state at line and piece boundaries (Entity, INV-148)
+│   │   ├── codeLineGeometry.ts   # Bidi detection and draft tab stops (Entity, INV-80, INV-148)
 │   │   ├── jsonRowDom.ts         # fills and patches JSON color layer rows (Framework, INV-148, INV-19)
 │   │   ├── nearScreenRange.ts    # finds lines and pieces from recorded positions (Entity, INV-148)
 │   │   ├── editorTextStyle.ts    # what a block editor takes from its block (INV-83)
@@ -415,7 +422,12 @@ gr-simple-md-renderer/
 │   │   ├── indentText.ts         # indent unit, Tab / Shift+Tab, Enter's indent (pure, INV-87)
 │   │   ├── jsonFold.ts           # JSON fold / unfold one level (pure, INV-92)
 │   │   ├── codeOutline.ts        # the Index of a code file (pure, INV-91)
+│   │   ├── codeHeadingMatch.ts   # match a code heading after an edit (Entity, INV-91)
 │   │   ├── headingPager.ts       # current heading and paging destinations (pure, INV-144)
+│   │   ├── indexHeadingDom.ts   # Index labels and heading observations (INV-77, INV-144)
+│   │   ├── indexListChanges.ts  # update and collect changed Index entries (INV-77)
+│   │   ├── headingEditPreview.ts # prospective Markdown layout for paging (INV-144)
+│   │   ├── headingPreviewContents.ts # saved and isolated contents for paging measurements (INV-144)
 │   │   ├── hiddenChars.ts        # hidden character runs and their labels (pure, INV-101)
 │   │   ├── hiddenCharMarks.ts    # the marks before the runs in the preview and the code view (INV-101)
 │   │   ├── readFileText.ts       # the text of a file from its bytes, asking for the encoding (INV-89, INV-44)
@@ -1405,6 +1417,7 @@ graph TB
             MERM["MermaidRenderer<br/>(Mermaid diagrams, waiting boxes)"]:::adapter
             PUML["PlantUMLRenderer<br/>(PlantUML diagrams and the boxes in their place)"]:::adapter
             MEDIAHEIGHTS["domMediaHeights.ts<br/>(PlantUML and image heights during a redraw, INV-120)"]:::adapter
+            IMAGELINES["domImageLines.ts<br/>(Logical lines for document images, INV-120)"]:::adapter
             PUMLTEXT["PlantUmlTextEncoder<br/>(The only caller of plantuml-encoder, 5.16.7)"]:::adapter
             SRC["SourceFileRenderer<br/>(Code View)"]:::adapter
             COLORIZER["HljsColorizer<br/>(The only caller of highlight.js, 5.16.7)"]:::adapter
@@ -1418,9 +1431,14 @@ graph TB
             HELPLANG["HelpLanguageSwitch<br/>(Help language, memory only)"]:::framework
             INDEX["DocumentIndex<br/>(Index stages and list, INV-77, INV-144)"]:::framework
             HEADINGPAGING["HeadingPaging<br/>(Heading positions and jumps, INV-144)"]:::framework
+            INDEXHEADINGDOM["indexHeadingDom.ts<br/>(Index labels and heading observations, INV-77)"]:::framework
+            INDEXLISTCHANGES["indexListChanges.ts<br/>(Incremental Index entry changes, INV-77)"]:::framework
+            HEADINGEDITPREVIEW["headingEditPreview.ts<br/>(Prospective paging layout, INV-144)"]:::framework
+            HEADINGPREVIEWCONTENTS["headingPreviewContents.ts<br/>(Saved block contents for paging, INV-144)"]:::framework
             INDEXPAGERBAR["IndexPagerBar<br/>(Paging controls, INV-144)"]:::framework
             INDEXSCROLL["indexScroll.ts<br/>(Visible Index entries, INV-77)"]:::framework
             HEADINGPAGER["headingPager.ts<br/>(Paging destinations, INV-144)"]:::entity
+            CODEHEADINGMATCH["codeHeadingMatch.ts<br/>(Code heading matching, INV-91)"]:::entity
             FIND["DocumentFind<br/>(Search and replace, INV-80)"]:::framework
             MATCHMARK["MatchHighlight<br/>(Shows a match on the screen, INV-80)"]:::framework
             SPELL["SpellPanel<br/>(Spelling panel, INV-113)"]:::framework
@@ -1434,6 +1452,7 @@ graph TB
             PAN["DiagramPanController<br/>(Drag)"]:::framework
             COPY["DiagramCopyController<br/>(SVG and PNG)"]:::framework
             BLOCKEDIT["BlockEditController<br/>(In-place block editing)"]:::framework
+            INSERTEDFOCUS["insertedEditorFocus.ts<br/>(Focus transfer during insertion, INV-52)"]:::framework
             PALETTE["EditPalette<br/>(Palette and gestures)"]:::framework
             SUBPALETTEPLACEMENT["subPalettePlacement.ts<br/>(Sub-palette position, INV-145)"]:::framework
             RANGE["BlockRangeSelection<br/>(Block range: frame and bar, INV-74)"]:::framework
@@ -1460,6 +1479,10 @@ graph TB
             MAIN["main.ts<br/>(Wires the parts, outside the layers)"]
             BLOCKMODEL["MarkdownBlockModel<br/>(Source as blocks)"]:::entity
             TEXTOPS["MarkdownTextOps<br/>(Pure text edits)"]:::entity
+            TABLEROWTEXT["tableRowText.ts<br/>(Table row separators, INV-52)"]:::entity
+            TABLEHEADER["tableHeader.ts<br/>(Table header and delimiter, INV-52)"]:::entity
+            DOMTABLEPREVIEW["domTablePreview.ts<br/>(Displayed table content, INV-47)"]:::adapter
+            TABLEPREVIEWKEY["tablePreviewKey.ts<br/>(Table preview content comparison, INV-47)"]:::entity
             TABLE["MarkdownTable and textWidth<br/>(Pure table format, INV-61)"]:::entity
             INLINE["InlineRuns<br/>(Pure inline formats, INV-67)"]:::entity
             MARKS["InvisibleCharOverlay<br/>(Marks behind the editor, INV-70)"]:::framework
@@ -1481,6 +1504,7 @@ graph TB
             JSONROWDOM["jsonRowDom.ts<br/>(JSON row contents, INV-148, INV-19)"]:::framework
             JSONPRINT["JsonPrintLayer<br/>(Edited JSON on paper, INV-148)"]:::framework
             JSONTOKENS["jsonTokens.ts<br/>(JSON tokens and states, INV-148)"]:::entity
+            CODELINEGEOMETRY["codeLineGeometry.ts<br/>(Bidi detection and draft tab stops, INV-80, INV-148)"]:::entity
             NEARSCREEN["nearScreenRange.ts<br/>(Lines and pieces, INV-148)"]:::entity
             WORKERTASK["BackgroundTask<br/>(One Worker job with a time limit, INV-127, INV-128)"]:::adapter
             CHANGECHECK["CheckFileChange<br/>(Did the file change, INV-111)"]:::usecase
@@ -1577,6 +1601,13 @@ graph TB
     HEADINGPAGING -->|"chooses a destination with"| HEADINGPAGER
     HEADINGPAGING -->|"reads the code lines of"| SRC
     HEADINGPAGING -->|"watches the jump with"| SCROLLDEPARTURE
+    HEADINGPAGING -->|"reads labels and watches heading changes with"| INDEXHEADINGDOM
+    INDEX -->|"updates entries with"| INDEXLISTCHANGES
+    INDEX -->|"matches a code heading after an edit with"| CODEHEADINGMATCH
+    INDEXLISTCHANGES -->|"identifies changed heading blocks with"| INDEXHEADINGDOM
+    INDEX -->|"checks a destination before committing with"| HEADINGEDITPREVIEW
+    INDEX -->|"pages with the editor's planned model through"| BLOCKEDIT
+    HEADINGEDITPREVIEW -->|"copies saved block contents through"| HEADINGPREVIEWCONTENTS
     SMGR -->|"looks up the jump block with"| CHILDINDICES
     CODEUI -->|"takes the names of the marks from"| MATCHMARK
     FIND -->|"replaces the body with"| EDITBODY
@@ -1606,6 +1637,7 @@ graph TB
     DIAGSAN -->|"calls (own instance)"| PURIFY
     MD -->|"puts placeholders of images with"| IMAGEPLACES
     MD -->|"reads and applies heights with"| MEDIAHEIGHTS
+    MEDIAHEIGHTS -->|"checks logical lines with"| IMAGELINES
     PUML -->|"moves and clears a held height with"| MEDIAHEIGHTS
     IMAGEPLACES -->|"identifies document image placeholders to"| MEDIAHEIGHTS
     MD -->|"colors code through CodeColorizerPort, once run"| COLORIZER
@@ -1648,6 +1680,7 @@ graph TB
     BLOCKEDIT -->|"moves the place with"| KEEPPLACE
     BLOCKEDIT -->|"reads the model of"| MARKDOWNBODY
     BLOCKEDIT -->|"starts an empty document with"| SWITCHVIEW
+    BLOCKEDIT -->|"detects a focus transfer with"| INSERTEDFOCUS
     EDITBODY -->|"tells the change through"| PORTS
     RENDERDOC -->|"tells a failed drawing through"| PORTS
     BLOCKEDIT -->|"takes the events with what they point at from"| BLOCKPORTS
@@ -1667,6 +1700,8 @@ graph TB
     OPENEDBLOCK -->|"aligns tables (INV-61) with"| TABLE
     TABLE -->|"split cells"| TEXTOPS
     TEXTOPS -->|"rewrites formats (INV-67)"| INLINE
+    TEXTOPS -->|"writes table rows with"| TABLEROWTEXT
+    TEXTOPS -->|"recognizes the table header with"| TABLEHEADER
     BLOCKTEXT -->|"marks layer (INV-70)"| MARKS
     BLOCKEDIT -->|"owns the block range (INV-74)"| RANGE
     PALETTE -->|"invokes commands"| UI
@@ -1730,6 +1765,9 @@ graph TB
     SAVECODE -->|"holds the save state in"| ONESAVE
     FIND -->|"searches and replaces in the editor"| CODEUI
     BLOCKEDIT -->|"edits table cells"| CELL
+    MD -->|"checks and refreshes tables with"| DOMTABLEPREVIEW
+    CELL -->|"checks and reads tables with"| DOMTABLEPREVIEW
+    DOMTABLEPREVIEW -->|"compares table content with"| TABLEPREVIEWKEY
     BLOCKEDIT -->|"gap line"| BLOCKAIDS
     BLOCKEDIT -->|"place of a press"| BLOCKREADERS
     BLOCKMODEL -->|"matches blocks"| BLOCKDIFF
@@ -1739,6 +1777,8 @@ graph TB
     CODEUI -->|"shows nearby JSON"| JSONWINDOW
     CODEUI -->|"prints edited JSON"| JSONPRINT
     JSONWINDOW --> JSONTOKENS
+    JSONTOKENS --> CODELINEGEOMETRY
+    CODEUI --> CODELINEGEOMETRY
     JSONWINDOW --> NEARSCREEN
     JSONWINDOW -->|"fills and patches rows"| JSONROWDOM
     JSONROWDOM --> JSONTOKENS
@@ -1861,6 +1901,7 @@ classDiagram
         +applyImageConsentIn(root) void
         +markWrittenInPlace(block, links) void
         +cachedBlockHtml(block, links) string
+        +tableForEditing(block, links) HTMLTableElement
         +useLibrary(name, library) void
         +missingLibraries() string[]
         +forgetMissingLibraries() void
@@ -2000,6 +2041,11 @@ classDiagram
         +movePlantUmlHeight(place, next)$
         +clearMediaHeight(box)$
         +noteImagePlaceholder(placeholder)$
+    }
+
+    class domImageLines {
+        <<module>>
+        +imagesOnLinesWithoutText(images)$
     }
 
     class PlantUMLRenderer {
@@ -2809,6 +2855,12 @@ classDiagram
     SourceFileRenderer ..> CodeViewMeta : creates
     MarkdownRenderer --> DomImagePlaceholder : puts placeholders with
     MarkdownRenderer --> domMediaHeights : reads and applies heights
+    MarkdownRenderer ..> domTablePreview : checks and reads the displayed table
+    class TablePreviewKey["tablePreviewKey.ts"]
+    TablePreviewKey : +isCurrentTablePreview(key, writtenKey, shownHtml, cachedHtml)
+    domTablePreview ..> TablePreviewKey : exposes the content comparison
+    style TablePreviewKey fill:#FFD700,stroke:#333,color:#000
+    domMediaHeights --> domImageLines : checks logical lines
     PlantUMLRenderer --> domMediaHeights : moves and clears a held height
     DomImagePlaceholder --> domMediaHeights : identifies document image placeholders
     MarkdownRenderer --> AskToLoadImages : tells that the document is shown
@@ -2818,6 +2870,9 @@ classDiagram
     MarkdownBlockModel ..> BlockDiff : uses to keep ids
     BlockDiff ..> BlockMatch : returns
     MarkdownTextOps ..> TextEdit : returns
+    MarkdownTextOps ..> tableRowText : writes table rows
+    class TableHeader["tableHeader.ts"]
+    MarkdownTextOps ..> TableHeader : recognizes the table header
     WriteDocumentFile --> FileAccessPort : writes through
     LocalFileAccess ..|> FileAccessPort : implements
     OpenLinkedDocument ..> matchLinkedDocument : verifies source position
@@ -2938,6 +2993,7 @@ classDiagram
     style NearView fill:#90EE90,stroke:#333,color:#000
     style PlantUMLRenderer fill:#90EE90,stroke:#333,color:#000
     style domMediaHeights fill:#90EE90,stroke:#333,color:#000
+    style domImageLines fill:#90EE90,stroke:#333,color:#000
     style SourceFileRenderer fill:#90EE90,stroke:#333,color:#000
     style ScrollMemento fill:#90EE90,stroke:#333,color:#000
     style ChildElementIndices fill:#90EE90,stroke:#333,color:#000
@@ -3006,6 +3062,7 @@ classDiagram
         +show() : void
         +hide() : void
         +page(direction, press) : void
+        +pageFromKey(direction, editor, takeKey) : void
         +connectPaging(isApple, stopScroll, afterEdit) : void
         +resetForOpen() : void
     }
@@ -3018,6 +3075,19 @@ classDiagram
 
     class DomScrollDeparture["domScrollDeparture.ts"]
     DomScrollDeparture : +watchScrollDeparture(scroll, scrollTop, departed)
+    class IndexHeadingDom["indexHeadingDom.ts"]
+    IndexHeadingDom : +headingLabel(element)
+    IndexHeadingDom : +watchHeadingSize(element, changed)
+    class CodeHeadingMatch["codeHeadingMatch.ts"]
+    CodeHeadingMatch : +replacementCodeHeading(before, after)
+    class IndexListChanges["indexListChanges.ts"]
+    IndexListChanges : +indexBlocksToInsert(records, preview, entriesByBlock, headingOf, headingsOfBlock)
+    class HeadingEditPreview["headingEditPreview.ts"]
+    HeadingEditPreview : +withHeadingEditPreview(editor, model, hasHeadings, read)
+    class HeadingPreviewContents["headingPreviewContents.ts"]
+    HeadingPreviewContents : +rememberHeadingPreviewContents(preview, wrapper, contents)
+    HeadingPreviewContents : +headingPreviewContents(preview, wrapper)
+    HeadingEditPreview --> HeadingPreviewContents
 
     class IndexPagerBar {
         +update(label, canGoBack, canGoNext, entry) : void
@@ -3301,6 +3371,7 @@ classDiagram
     class BlockEditController {
         -_currentBlockEditState : string
         +isEditing() boolean
+        +withPagingModel(pageCurrent, pagePlanned) void
         +canDeleteOpenBlock() boolean
         +readSelectedBlockRange() object
         +hasUncommittedChange() boolean
@@ -3584,7 +3655,13 @@ classDiagram
     DocumentIndex --> HeadingPaging : owns
     DocumentIndex --> IndexPagerBar : owns
     DocumentIndex ..> IndexScroll : preserves visible entries
+    DocumentIndex ..> IndexListChanges : updates entries
+    DocumentIndex ..> CodeHeadingMatch : matches a code heading after an edit
+    IndexListChanges ..> IndexHeadingDom : identifies changed heading blocks
     HeadingPaging ..> DomScrollDeparture : watches the jump
+    HeadingPaging ..> IndexHeadingDom : reads and watches headings
+    DocumentIndex ..> HeadingEditPreview : checks prospective destinations
+    DocumentIndex ..> BlockEditController : pages with the editor's planned model
     KeyboardShortcuts ..> CodeCommandPalette : toggles
     SwitchDocument ..> MarkdownBody : hands over the new body
     SwitchDocument ..> HoldMarkdownDocument : hands over the new session and file
@@ -3714,6 +3791,7 @@ classDiagram
     BlockEditController --> MarkdownRenderer : finds block wrappers
     BlockEditController --> ScrollMemento : keeps the place of a tapped block
     BlockEditController --> BlockEditHost : calls back
+    BlockEditController ..> insertedEditorFocus : detects focus transfers
     BlockEditController --> TableCellEditor : owns, drives by 11-c
     BlockEditController --> BlockGapInsert : owns (INV-73)
     BlockGapInsert --> MarkdownRenderer : block wrappers
@@ -3725,6 +3803,7 @@ classDiagram
     TableCellEditor --> RenderDocument : writes inside its table
     TableCellEditor --> MarkdownBody : reads the model
     TableCellEditor --> MarkdownRenderer : tables, cell HTML, placeholders of images
+    TableCellEditor ..> domTablePreview : checks dimensions and reads table HTML
     TableCellEditor ..> InlineRuns : DOM copy to Markdown
     TableCellEditor ..> MarkdownTable : parses and operates
     TableCellEditor ..> ClipboardLink : URL condition, Ctrl+V link
@@ -3807,6 +3886,9 @@ classDiagram
     style ViewModeChrome fill:#87CEEB,stroke:#333,color:#000
     style DocumentIndex fill:#87CEEB,stroke:#333,color:#000
     style HeadingPaging fill:#87CEEB,stroke:#333,color:#000
+    style IndexHeadingDom fill:#87CEEB,stroke:#333,color:#000
+    style IndexListChanges fill:#87CEEB,stroke:#333,color:#000
+    style HeadingEditPreview fill:#87CEEB,stroke:#333,color:#000
     style DomScrollDeparture fill:#90EE90,stroke:#333,color:#000
     style IndexPagerBar fill:#87CEEB,stroke:#333,color:#000
     style IndexScroll fill:#87CEEB,stroke:#333,color:#000
@@ -3978,7 +4060,7 @@ classDiagram
 | `SourceFileRenderer` (2026-10-29、SC-27) | `readCodeLineElements()` (表示の行の要素) / `readDrawnLinesText()` (表示の行の文字。折りたたみの表示なら、その文字)。検索が使う (INV-80 (1)) / `render(file, isCurrent, text, onShown)` (読んだ文字を受ける。自分では読まない。`onShown(metadata)` は、描いたその場で 1 度だけ呼ぶ (待つ間に利用者が編集を始めていれば、`render` は編集欄を残し、描かずに呼ぶ)。待つ間に別の文書が来れば呼ばない。`render` と `reload` は何も返さない (型 `CodeViewShown`)) / `reload(fileHandle, isCurrent, readText, onShown)` (`fileHandle` は、コードの文書の保存先。自分では持たない。INV-89 (6) のとおりに読む関数を受ける。`readText` は、読んで確かめた後に呼び手の問い (INV-21) を行い、null を返せば何も描かず、`onShown` も呼ばない) / `showText(text)` (同じファイルの別の文字を同じ所に描く。名前・大きさ・日時は保ち、行数は従う) / `takeSavedFile(file)` (保存の後: 書いたファイルの名前を取る。描き直さない。色を待つ間なら、待ちの後の描画も新しい名前と言語に従う。INV-90 (7-g)) / `currentMeta()` (今のファイルのファイル情報。`showText`・`takeSavedFile` は何も返さず、呼ぶ側は、すぐ後にこの問い合わせを読む。描けなかった文書を残す時にも使う。INV-21 (16-m)) / `highlightText(text, language)` (編集欄の色。highlight.js の HTML、無ければ null。INV-86) / `fileNames.ts` の関数 `languageOfFileName(fileName)` (5.4 の表の言語か null)。highlight.js が遅れて届いたときの色付け (INV-81 (3)) は `#codeViewBody` があるときだけ |
 | `SwitchViewKind` (2026-10-29、SC-27) | `renderCodeView(file, text, onShown)` / `reloadCodeView(fileHandle, readText, canReplace, onShown)` (`onShown` は、描き手へそのまま渡す。`DocumentOpening` は、受けたファイル情報を覚え、完了を待った後に見る。覚えた物が無ければ、何も描かなかったと分かる) / `createCodeViewCheck()` (今のコードビューがまだ見えているかを答える関数を返す。Reload は、読んだ後、尋ねる前に見る。INV-21)。編集した文字と保存したファイルは、`UIController` が `SourceFileRenderer.showText`・`takeSavedFile` に直に渡す。ファイル情報に出す値は、`UIController` と `DocumentOpening` が `SourceFileRenderer.currentMeta` から直に読む |
 | `CodeDocument` (Entity、不変の値。2026-10-29) | `fromDecoded({fileName, lastModified, text, encoding, hasBom, lineEndingMode, fileBytes, diskBytes})` (静的。文字を LF にして文字と基準に入れる。`keep` なら元の行と改行を持つ。`diskBytes` は読んだファイルのバイト列で、INV-111 の基準。無ければ null) / `isDirty()` / `withText(text)` / `withSaveEncoding(choice)` (`"original"`) / `withReloaded({text, isLossy, lineEndingMode}, lastModified, hasBom, fileBytes, diskBytes)` (文字コードは保つ。`fileRereading.ts` の `readCodeAsBefore` の答えを受ける。INV-89 (6)) / `withSaved(text, fileName, lastModified, encoding, fileBytes, diskBytes)` (大きさは書いたバイト数 (NE-32)。`diskBytes` は書いたバイト列で、次の比べの基準 (INV-111)。別の文字コードで書いたらその文字コードにし、BOM なし、覚えた答えを消す。`keep` は書いた文字を新しい元にする) / `toBytes(text, encoding)` → `{bytes, unencodableLines}` (`@purity semi-pure-immutable`: 逆引きの表をモジュールに持つ)。ほかは `@purity pure`。モジュール関数 `singleLineEnding(counts)` (1 種類の改行。無ければ LF)。fileHandle とブラウザの型は持たない (AT-STA の Entity の検査の対象) |
-| `CodeEditHistory` (2026-10-29) | コンストラクタ `({limit = 30, pauseMs = 1000, now})` (`now` は時計で、無ければ投げる。`codeEditWiring.ts` が `CONFIG.edit.undoMaxSteps` と `CONFIG.codeEdit.undoPauseMs` と単調時計 `performance.now` を渡す。経過時間を壁時計で測らない。2026-12-17、RVF-56)。`reset(text, selStart, selEnd)` / `recordTyping(...)` / `recordOperation(...)` / `noteCaretMove()` / `canUndo()` / `canRedo()` (`@purity semi-pure-mutable`) / `undo()` / `redo()` (→ `{text, selStart, selEnd}` か null)。閉じた手順は差分 `{at, removed, inserted}` だけを持つ (共通の前と後ろを除く。線形)。開いている打つ手順は、その前の文字を持ち、閉じるときに差分にする。上限は手順が閉じるときに当てる。DOM と CONFIG を使わない (INV-88) |
+| `CodeEditHistory` (2026-10-29) | コンストラクタ `({limit = 30, pauseMs = 1000, now})` (`now` は時計で、無ければ投げる。`codeEditWiring.ts` が `CONFIG.edit.undoMaxSteps` と `CONFIG.codeEdit.undoPauseMs` と単調時計 `performance.now` を渡す。経過時間を壁時計で測らない。2026-12-17、RVF-56)。`reset(text, selStart, selEnd)` / `recordTyping(...)` / `recordOperation(...)` / `selectionForOperation()` (直前の操作の後の選択を確定する受け手) / `noteCaretMove()` / `canUndo()` / `canRedo()` (`@purity semi-pure-mutable`) / `undo()` / `redo()` (→ `{text, selStart, selEnd}` か null)。閉じた手順は差分 `{at, removed, inserted}` だけを持つ (共通の前と後ろを除く。線形)。打つ手順は、打つのが止まるか Undo で必要になるまで前と後の文字を持つ。上限は文字が変わった手順だけに当てる。DOM と CONFIG を使わない (INV-88) |
 | `textEncoding.ts` (2026-10-29) | `TEXT_ENCODINGS` / `detectBom(bytes)` / `decodeFileBytes(bytes)` → `{text, encoding, hasBom, valid}` / `decodeStrict(bytes, encoding)` (読めなければ null) / `decodeAs(bytes, encoding)` / `readAs(bytes, encoding)` → `{text, isLossy}` (`isLossy` は、読めないバイトがあった印。INV-89 (11)) / `textBeforeUnreadable(bytes, encoding)` (初めの読めないバイトより前の文字) / `loneSurrogateLines(text)` (対の無いサロゲートのある行。1 から) / `buildReverseTable(encoding)` (試験も使う) / `countLineEndings(text)` → `{crlf, lf, cr}` / `hasMixedLineEndings(counts)` / `lineEndingsOf(text)` / `majorityLineEnding(counts)` (最も多い改行。同数なら LF、CRLF、CR の順で選ぶ。`detectLineEnding`・`singleLineEnding`・`applyLineEndings` が使う) / `applyLineEndings(lfText, mode, original)`。どれも `@purity pure`。5.19.2・5.19.3 |
 | `textWriting.ts` (2026-12-26) | `encodeText(text, encoding, hasBom)` → `{bytes, unencodableLines}` (`@purity semi-pure-immutable`)。逆引きの表を作って持つ内部の `bytesByCodePoint` は `non-pure`。5.19.2 |
 | `fileRereading.ts` / `unencodableText.ts` (2026-12-24。INV-89・INV-90・INV-44) | `readAsBefore(bytes, {encoding, bytes})` → `{text, isLossy, encoding}`、または利用者に聞くべきときは null (Reload で、前の文字コードのまま読んでよいかの、ただ 1 つの判断。Markdown とコードの文書が使う。INV-89 (6-j)・(6-p)) / `readCodeAsBefore(bytes, {encoding, lineEndingMode, diskBytes})` → 同じ値に `lineEndingMode` を足した物、または開くときと同じに読み直すべきときは null (INV-89 (6))。どちらも `@purity semi-pure-immutable` (逆引きの表を使う)。`listedLines(lines)` / `unencodableMessage(encoding, lines)` (書けない行を知らせる文。Markdown とコードの文書が使う。`@purity semi-pure-immutable`) |
@@ -4030,7 +4112,7 @@ classDiagram
 | `ApplicationState` | Entity | 今のテーマと原文を持つ | `setTheme`・`setMarkdownText` | SC-08 |
 | `BlockDiff` | Entity | 2 つのブロックの列を対応付ける | `diffBlocks` | INV-42 |
 | `CodeDocument` | Entity | コードの文書 1 つの値を持つ | `fromDecoded`・`isDirty`・`withText`・`withSaveEncoding`・`withLossAccepted`・`withReloaded`・`withSaved`・`toBytes`・`singleLineEnding`・`knownEncoding` | SC-27 |
-| `CodeEditHistory` | Entity | コードの編集の Undo と Redo の記録を持つ | `isNextTypingNewStep`・`canUndo`・`canRedo`・`readSelectionWith`・`reset`・`noteSelection`・`recordTyping`・`recordOperation`・`noteCaretMove`・`shrinkClosedSteps`・`undo`・`redo` | INV-88 |
+| `CodeEditHistory` | Entity | コードの編集の Undo と Redo の記録を持つ | `isNextTypingNewStep`・`canUndo`・`canRedo`・`readSelectionWith`・`reset`・`noteSelection`・`recordTyping`・`recordOperation`・`selectionForOperation`・`noteCaretMove`・`shrinkClosedSteps`・`undo`・`redo` | INV-88 |
 | `CurrentCodeDocument` | Entity | 今のコードの文書を、履歴・保存先・ファイルの基準と組で持つ | `document`・`history`・`generation`・`fileName`・`currentText`・`fileHandle`・`pathToOffer`・`offeredName`・`diskBase`・`writeMark`・`hasNewLanguage`・`isUnsaved`・`prepareDocument`・`takeDocument`・`updateText`・`acceptLoss`・`rememberEncoding`・`noteWritten`・`takeWritten`・`followLanguage`・`CodeFilePlace`・`NewCodeDocument`・`RememberedEncoding` | SC-27, INV-55, INV-111, INV-137 |
 | `DocumentSession` | Entity | 編集中の文書の値を持つ | `fromFile`・`fromPastedText`・`getBaselineBodyText`・`isBodyChanged`・`withLossAccepted`・`withSaved`・`withUnknownFile`・`withWrittenFile`・`toFileText`・`LoadedMarkdown` | INV-55 |
 | `EventDispatcher` | Entity | 部品のイベントを列に入れ、1 つずつ遷移として渡す | `post` | SC-22, SC-23 |
@@ -4054,7 +4136,7 @@ classDiagram
 | `ChangeTheme` | Use Case | テーマを替える | `requestTheme`・`themeStateMachine` | 11-m |
 | `KeepReadingPlace` | Use Case | 読んでいる所を、画面の同じ所に保つ | `offsetsToHold`・`shownBlockIds`・`blockIdToHold`・`shownBlockIn`・`isOnlyAnchorBlockReplaced`・`isCaretLineHeld`・`captureElementAnchor`・`waitWith`・`keepWaitingAnchor`・`letGoOfPlace`・`beginRendering`・`waitForSecondTry`・`endRendering`・`retargetPendingAnchor`・`keepJump`・`holdReadingPosition`・`keepPlaceWhile`・`restoreRenderingAnchor`・`CapturedAnchor` | INV-46, INV-78, INV-84, INV-120 |
 | `DrawDiagrams` | Use Case | 図を描く | `drawNearDiagrams`・`drawAllDiagrams`・`showDiagramsForPaper`・`drawDiagramsIn`・`requestMissingLibraries` | INV-132, INV-139, 11-g |
-| `RenderDocument` | Use Case | 今の本文を画面に描く | `getRenderedModel`・`getHeldBlockId`・`setListener`・`renderAll`・`reRender`・`drawChange`・`showCommittedBlocksForPaging`・`holdBlock`・`releaseBlock`・`writeHeldInterior`・`noteFromElsewhere`・`forgetRendered`・`noticeWholeDocument`・`logBesideDrawing`・`DrawingListener` | SC-01, INV-47, INV-121 |
+| `RenderDocument` | Use Case | 今の本文を画面に描く | `getRenderedModel`・`getHeldBlockId`・`setListener`・`renderAll`・`reRender`・`drawChange`・`showCommittedBlocksForPaging`・`holdBlock`・`releaseBlock`・`writeHeldInterior`・`noteFromElsewhere`・`forgetRendered`・`noticeWholeDocument`・`noticeRedraw`・`logBesideDrawing`・`DrawingListener` | SC-01, INV-47, INV-80, INV-121 |
 | `EditMarkdownBody` | Use Case | 本文を、元に戻せる 1 つの単位で変える | `planTableReplace`・`textLexers`・`setListener`・`prepareBlock`・`prepareInsert`・`takePreparedBody`・`takeTableBody`・`finishTakenBody`・`commitBlock`・`deleteBlocks`・`replaceBody`・`replaceTableBlock`・`insertBlock`・`undoLastCommit`・`redoLastCommit`・`TablePlan`・`InsertPlace`・`TextChangeListener` | INV-47, INV-48, 11-c |
 | `RedrawWithLibraries` | Use Case | ライブラリが届いたら、それを待っていた所を描き直す | `isShownWithout`・`handToRenderers`・`redrawShownWithout`・`showFailure` | INV-23, INV-81, 11-g |
 | `EditCodeText` | Use Case | コードの編集欄の字を、開いてから文書へ入れるまで進める | `canStart`・`isShown`・`isEditing`・`editedText`・`undoState`・`indentUnit`・`caret`・`isUnsaved`・`start`・`stop`・`forgetStuckEditor`・`takeEditedText`・`undo`・`redo`・`replaceText`・`recolor` | INV-55, INV-85, INV-137 |
@@ -4078,7 +4160,7 @@ classDiagram
 | `LibraryLoader` | Adapter | 遅れて届くライブラリと辞書を動かす | `currentPageStartupState`・`isSettled`・`libraryState`・`peek`・`workerLibraryText`・`isArrived`・`isFailed`・`connect`・`get`・`dispatch`・`dispatchPage`・`runDictionary`・`libraryStateMachine`・`EarlyInput`・`LibrarySourcePort` | INV-81, INV-115 |
 | `LocalFileAccess` | Adapter | ブラウザのファイルの API を呼ぶ | `canWriteInPlace`・`readFile`・`openFile`・`readLastModified`・`noteFile`・`startPermissionRequest`・`startSavePicker`・`isSameFile`・`writeFile`・`startDownload`・`pickerTypesOf`・`createFile`・`fileForLink` | SC-24 |
 | `FolderAccess` | Adapter | フォルダー選択と、ハンドルによる範囲の照合・読み取りを行う | `supported`・`copyFolder`・`pickFolder`・`resolveInside`・`matchesLaunch`・`readTarget`・`readablePlace`・`LinkedFile`・`SharedPlace` | INV-149 |
-| `MarkdownRenderer` | Adapter | Markdown をサニタイズした HTML にする | `lex`・`lexInline`・`lexFull`・`walkTokens`・`documentHtml`・`blockHtml`・`inlineHtml`・`uncleanedInlineHtml`・`keepShownBlocks`・`stillShown`・`findBlockIdAt`・`getBlockElement`・`getBlockElements`・`getEmptyBlockElement`・`getTableElement`・`isTableTab`・`isStale`・`hasPendingMath`・`hasPendingHighlight`・`missingLibraries`・`render`・`renderBlocks`・`replaceBlocks`・`preparePageBreaksForPaper`・`redrawBlocks`・`putBackBlocks`・`placeGapEditor`・`removeGapEditor`・`applyImageConsentIn`・`markHiddenChars`・`unmarkHiddenChars`・`markWrittenInPlace`・`cachedBlockHtml`・`useLibrary`・`forgetMissingLibraries`・`highlightPending` | SC-01 |
+| `MarkdownRenderer` | Adapter | Markdown をサニタイズした HTML にする | `lex`・`lexInline`・`lexFull`・`walkTokens`・`documentHtml`・`blockHtml`・`inlineHtml`・`uncleanedInlineHtml`・`keepShownBlocks`・`stillShown`・`findBlockIdAt`・`getBlockElement`・`getBlockElements`・`getEmptyBlockElement`・`getTableElement`・`isTableTab`・`isStale`・`hasPendingMath`・`hasPendingHighlight`・`missingLibraries`・`render`・`renderBlocks`・`replaceBlocks`・`preparePageBreaksForPaper`・`redrawBlocks`・`putBackBlocks`・`placeGapEditor`・`removeGapEditor`・`applyImageConsentIn`・`markHiddenChars`・`unmarkHiddenChars`・`markWrittenInPlace`・`cachedBlockHtml`・`matchesShownHtml`・`tableForEditing`・`useLibrary`・`forgetMissingLibraries`・`highlightPending` | SC-01 |
 | `MarkedParser` | Adapter | marked を呼び、Markdown をトークンと HTML にする | `lexBlocks`・`lexFull`・`lexInline`・`walkTokens`・`documentHtml`・`blockHtml`・`inlineHtml`・`create` | SC-01, INV-122, INV-136 |
 | `MermaidDrawer` | Adapter | Mermaid で描き、本体に入れる前に図を掃除する | `draw` | INV-135, INV-19, INV-143, 5.28 |
 | `MermaidRenderer` | Adapter | Mermaid の図を描く | `hasLoadingBoxes`・`diagramHeights`・`missingLibraries`・`useLibrary`・`forgetMissingLibraries`・`renderLoading`・`showLoadFailed`・`render`・`drawNearest`・`drawIn`・`drawAll`・`showOnPaper`・`convertCodeBlockToContainer` | SC-02 |
@@ -4097,7 +4179,8 @@ classDiagram
 | `BlockTextarea` | Framework | 開いたブロックの入力欄の文字とカーソルを、キー・日本語入力・貼り付けに合わせて変える | `readSelection`・`isComposing`・`shownElement`・`open`・`letTypeIn`・`replaceText`・`moveCaret`・`measurePlace`・`keepCaretLine`・`stopListening`・`closingSteps` | INV-27, INV-28, INV-40, INV-69, INV-71 |
 | `BlockTextareaHeight` | Framework | 入力欄の高さを文字に合わせ、見ている所を動かさない | `fit`・`fitKeepingView`・`refit`・`noteScrolls`・`stop` | INV-40 |
 | `BlockTextareaSpellMarks` | Framework | 入力欄の、辞書に無い語に波線を引く | `watch`・`checkSoon`・`refresh`・`stop`・`BlockEditSpelling` | INV-114 |
-| `BlockEditController` | Framework | ブロックの編集の開始と確定を決める | `doubleClickTarget`・`isEditorElement`・`isCellElement`・`readSelectedBlockRange`・`isEditing`・`canDeleteOpenBlock`・`cellState`・`isEditingTable`・`getLastOpenedBlockId`・`hasUncommittedChange`・`openText`・`getSelectionRange`・`canFormatSelection`・`linkPasteTarget`・`canPasteLink`・`canRemoveLink`・`canInsertInlineMath`・`isHugeBlock`・`dispatch`・`take`・`takeOneKey`・`focusOpenEdit`・`letLeftEditorGo`・`formatSelection`・`pasteLink`・`removeLink`・`insertInlineMath`・`applyTextEdit`・`refreshSpelling`・`renderWaitStateMachine` | SC-22 |
+| `BlockEditController` | Framework | ブロックの編集の開始と確定を決める | `doubleClickTarget`・`isEditorElement`・`isCellElement`・`readSelectedBlockRange`・`isEditing`・`cancelPendingInsertedEditor`・`withPagingModel`・`canDeleteOpenBlock`・`cellState`・`isEditingTable`・`getLastOpenedBlockId`・`hasUncommittedChange`・`openText`・`getSelectionRange`・`canFormatSelection`・`linkPasteTarget`・`canPasteLink`・`canRemoveLink`・`canInsertInlineMath`・`isHugeBlock`・`dispatch`・`take`・`takeOneKey`・`focusOpenEdit`・`letLeftEditorGo`・`formatSelection`・`pasteLink`・`removeLink`・`insertInlineMath`・`applyTextEdit`・`refreshSpelling`・`renderWaitStateMachine` | SC-22 |
+| `insertedEditorFocus.ts` | Framework | 挿入した編集欄が開くまでにフォーカスが移ったかを監視する | `watchInsertedEditorFocus` | INV-52, 11-k |
 | `BlockGapInsert` | Framework | すき間の線を出し、挿入を頼む | `isLineNode`・`gapAt`・`shownGap`・`enable`・`disable`・`show`・`hide`・`BlockGapHost`・`GapShown` | INV-73 |
 | `BlockRangeSelection` | Framework | ブロックの範囲を選ばせる | `readRange`・`hasRange`・`isBarNode`・`enable`・`disable`・`update`・`reset`・`clearSelection`・`showCopied`・`BlockRangeHost` | INV-74 |
 | `PageBreakMarks` | Framework | 改ページの印を作り、描画済みの外枠に改ページを反映する | `show`・`matches`・`refresh` | INV-107 |
@@ -4115,8 +4198,12 @@ classDiagram
 | `ImageZoom` | Framework | 画像を測り、ホイール・キー・ダブルクリックに応じて、枠とフォーカスと倍率を扱う | `dispose`・`findScrollContainerAt` | INV-117 |
 | `ImageZoomControls` | Framework | 現在のポインターに合わせて画像のズームとドラッグを開始・終了する | `dispose` | INV-16, INV-117 |
 | `TabReturnListener` | Framework | 利用者がタブへ戻った時を受けて、伝える | 無い | INV-112 |
-| `DocumentIndex` | Framework | 目次の段と一覧を扱う | `isShown`・`setAvailable`・`connectPaging`・`resetForOpen`・`setCodeOutline`・`refresh`・`cycle`・`show`・`hide`・`page`・`jumpTo` | SC-25, INV-144 |
-| `HeadingPaging` | Framework | 見出しの並びと位置を読み、めくりの先へ飛ぶ | `follow`・`stopFollowing`・`setCodeOutline`・`invalidate`・`headingsOfBlock`・`codeEntries`・`read`・`indexOf`・`jumpTo`・`isIndexBlock`・`indexBlockWithChangedHeading`・`OutlineEntry`・`CodeOutline` | INV-144 |
+| `DocumentIndex` | Framework | 目次の段と一覧を扱う | `isShown`・`setAvailable`・`connectPaging`・`resetForOpen`・`setCodeOutline`・`refresh`・`cycle`・`show`・`hide`・`pageFromKey`・`page`・`jumpTo` | SC-25, INV-144 |
+| `HeadingPaging` | Framework | 見出しの並びと位置を読み、めくりの先へ飛ぶ | `follow`・`stopFollowing`・`setCodeOutline`・`invalidate`・`syncCodeForJump`・`headingsOfBlock`・`hasHeadings`・`codeEntries`・`read`・`indexOf`・`jumpTo`・`OutlineEntry`・`CodeOutline` | INV-144 |
+| `indexHeadingDom.ts` | Framework | 目次の見出しの字を読み、見出しと大きさの変化を見つける | `isIndexBlock`・`isIndexHeading`・`headingLabel`・`indexBlockWithChangedHeading`・`samePagingHeadings`・`watchHeadingSize`・`MarkdownHeading`・`PagingHeading` | INV-77, INV-144 |
+| `indexListChanges.ts` | Framework | 目次の既存の項目を更新し、新しい項目が要るブロックを文書の後ろから並べる | `indexBlocksToInsert` | INV-77 |
+| `headingEditPreview.ts` | Framework | 欄を開いたまま、確定後の文書のめくり先を測るための表示を組み立てる | `withHeadingEditPreview`・`HeadingEditPreview` | INV-144 |
+| `headingPreviewContents.ts` | Framework | 欄を開く前の表示を保持し、めくり先を測るための複製を整える | `rememberHeadingPreviewContents`・`savedBlockHasHeading`・`headingPreviewContents`・`prepareHeadingPreviewContents` | INV-144 |
 | `IndexPagerBar` | Framework | 目次の帯と今の見出しを出す | `setPlatform`・`showCurrent`・`update`・`mark`・`reveal` | INV-144 |
 | `PaperLayout` | Framework | 印刷の前にページを紙に合わせ、後で戻す | 無い | FS-14 |
 | `PdfOutput` | Framework | 選んだ紙で、ブラウザの印刷の窓を開く | `textWidthPx`・`print` | INV-116 |
@@ -4139,7 +4226,7 @@ classDiagram
 | `SaveConflictDialog` | Framework | 上書きの前に利用者に聞く | `ask` | INV-111 |
 | `ConsentDialog` | Framework | 外の画像を読む前と、図を送る前に利用者に聞く | `askHigher`・`confirmImageLoading`・`confirmDiagramSending` | INV-02, INV-19 |
 | `SpellPanel` | Framework | 怪しい語の一覧を出す | `isShown`・`ignoredWords`・`setMode`・`setReplaceEnabled`・`open`・`hide`・`refresh`・`spellCheckStateMachine`・`suspectEntries` | SC-30 |
-| `TableCellEditor` | Framework | 表のセルを編集させる | `sessionBlockId`・`openCellElement`・`isOpen`・`isComposing`・`isInOpenCell`・`isInSessionTable`・`isCellEditableTable`・`hasUncommittedChange`・`cellState`・`neighbour`・`canApplyOperation`・`isLeft`・`cellPositionOf`・`canFormatSelection`・`linkPasteTarget`・`canPasteLink`・`canRemoveLink`・`canKeepTableId`・`startSession`・`endSession`・`openCell`・`commitCell`・`discardCell`・`applyTableOperation`・`applyFormat`・`pasteLink`・`removeLink`・`fixRawCellText`・`snapshotNodes` | INV-62 |
+| `TableCellEditor` | Framework | 表のセルを編集させる | `sessionBlockId`・`openCellElement`・`isOpen`・`isComposing`・`isInOpenCell`・`isInSessionTable`・`isCellEditableTable`・`hasUncommittedChange`・`cellState`・`neighbour`・`canApplyOperation`・`isLeft`・`cellPositionOf`・`canFormatSelection`・`linkPasteTarget`・`canPasteLink`・`canRemoveLink`・`planCommit`・`canKeepTableId`・`startSession`・`endSession`・`openCell`・`commitCell`・`discardCell`・`applyTableOperation`・`applyFormat`・`pasteLink`・`removeLink`・`fixRawCellText`・`snapshotNodes` | INV-62 |
 | `TopEditor` | Framework | 文書全体の編集欄 `#editor` の文字と本文を合わせる | `isChangedSinceRender`・`hasUnopenedText`・`text`・`listen`・`stayBehind`・`followModel`・`renderIntoDocument`・`takeIntoModel`・`renderFirst`・`confirmTypedText`・`takeTypedText`・`setText`・`addPastedText`・`confirmIntoDocument`・`topEditorStateMachine`・`BlockEditEventOfTopEditor` | INV-45, INV-47, INV-56 |
 | `UIController` | Framework | 画面の出来事を各部品へ渡す | `setupEventListeners`・`setupTouchPasteAssist`・`setupRenderButtons`・`setupUtilityButtons`・`setupDocumentLinks`・`renderWithTheme`・`reloadDocument`・`setupFileDrop`・`receiveEarlyInput`・`onCodeViewRecolored`・`setupAutoRenderOnPaste`・`toggleEditPalette`・`onModelChanged`・`onBlockSplitFailed`・`onDrawFailed`・`setupDoubleClickGestures`・`setupUnloadGuard`・`requestSave`・`requestSaveAs`・`setupModals`・`UIElements`・`CodeEditSide` | SC-06, SC-15 |
 | `UnsavedMark` | Framework | 未保存の印を、操作の終わりに今の文書に合わせる | `askMark`・`showAsked` | INV-50 |
@@ -4160,6 +4247,7 @@ classDiagram
 | `attributeFetches.ts` | Adapter | 画像の属性が通信を起こすかを判じる | `FETCHING_ATTRS`・`CSS_ATTRS`・`HREFS`・`isLocalUrl`・`srcsetUrls`・`approximateSrcsetUrls`・`isLocalSrcset`・`canAttributeFetch` | INV-19, INV-110 |
 | `attributeRemoval.ts` | Adapter | 通信を起こす属性を要素から外し、画像の属性を同意まで退避する | `PENDING_SRC`・`PENDING_SRCSET`・`removeFetchingAttributes` | INV-19 |
 | `domMediaHeights.ts` | Adapter | 描き直しで PlantUML の図と文書の画像の高さを読み、読み込みが終わるまで保つ | `PLANTUML_SELECTOR`・`PLANTUML_BOX_SELECTOR`・`clearMediaHeight`・`movePlantUmlHeight`・`noteImagePlaceholder`・`readMediaHeights`・`applyMediaHeights` | INV-120 |
+| `domImageLines.ts` | Adapter | 文のない論理行にある画像を見つける | `imagesOnLinesWithoutText` | INV-120 |
 | `overlaySegments.ts` | Framework | 編集欄の裏の層の字の区切りを作る | `segments`・`withSpellMarks` | INV-70, INV-101, INV-114 |
 | `saveTraceText.ts` | Adapter | 保存のログの字を作る | `browserOf`・`fileTypeOf`・`errorNameOf`・`cleanMessage`・`silentTrace`・`SaveTraceLike` | INV-109 |
 | `scrollMotion.ts` | Adapter | スクロールの速度と距離を計算する | `frameStepMs`・`nextVelocity`・`isMotionContinued`・`ScrollConfig` | SC-06 |
@@ -4172,6 +4260,10 @@ classDiagram
 | `helpLanguage.ts` | Entity | ヘルプの最初の言語を決める | `initialLanguage` | SC-16 |
 | `textChanges.ts` | Entity | 2 つの文字の違いと、違いの後の位置を計算する | `textChange`・`placeAfterChange`・`isOnlyInsertion`・`shiftMarks` | SC-22, INV-114 |
 | `tableOperations.ts` | Entity | 表の操作の種類と、操作の後のセルの位置を決める | `cellPositionAfterOperation`・`TableOperation` | INV-65 |
+| `tableRowText.ts` | Entity | 表の行を外側の縦棒も含めて書く | `joinTableRow` | INV-52, INV-65 |
+| `tableHeader.ts` | Entity | 表の見出し行と区切り行の組を判じる | `DELIMITER_CELL`・`hasTableHeader` | INV-52, INV-65 |
+| `tablePreviewKey.ts` | Entity | 表の描画が必要な版と合うかを文字列の比較で判じる | `isCurrentTablePreview` | INV-47 |
+| `domTablePreview.ts` | Adapter | 表の描画の版と寸法を確かめ、サニタイズ済みの HTML から表を読む | `isCurrentTablePreview`・`readPreviewTable`・`tableHasDimensions` | INV-47, INV-62, INV-65 |
 | `cellFormats.ts` | Adapter | 表のセルの HTML が、文字と書式の要素だけかを判じる | `HTML_COMMENT`・`hasOnlyFormatElements` | INV-62 |
 | `diagramZoom.ts` | Adapter | 図の拡大の倍率と、その CSS の値を計算する | `nextZoomScale`・`zoomStyle` | SC-11 |
 | `imageFit.ts` | Entity | 数値だけから、収めた幅、上限で縮んでいるか、段に対応する倍率と幅を求める | `drawnImageWidth`・`isImageFitLimited`・`imageZoomRange`・`nextImageZoomStep`・`imageWidthAtStep` | INV-117 |
@@ -4187,7 +4279,8 @@ classDiagram
 | `drawingSide.ts` | Use Case | 描く側の 10 の部品を作ってつなぐ | `createDrawingSide`・`listenToDrawingSide`・`DrawingSide`・`DrawingSideListener` | SC-01, 5.14.3 |
 | `wheelTurns.ts` | Adapter | ホイールの回転を、スクロールの画素に直す | `WHEEL_LINE_PX`・`wheelScrollDelta` | INV-73 |
 | `pasteChecks.ts` | Entity | 貼った文字が文書を始めるかを判じる | `canPasteStartDocument` | INV-81 |
-| `jsonTokens.ts` | Entity | コメントを含む JSON の字句と、行頭・断片の切れ目での読みの状態を求める | `jsonTokens`・`jsonTokenHtml`・`jsonHtml`・`jsonCommentHeads`・`jsonHead`・`jsonPieces`・`JsonToken`・`JsonState`・`JsonHeads`・`JsonPieces` | INV-148 |
+| `jsonTokens.ts` | Entity | コメントを含む JSON の字句と、行頭・断片の切れ目での読みの状態を求める | `jsonTokens`・`jsonTokenHtml`・`jsonHtml`・`jsonPieceHtml`・`jsonDraft`・`jsonCommentHeads`・`jsonHead`・`jsonPieces`・`JsonToken`・`JsonState`・`JsonHeads`・`JsonPieces` | INV-148 |
+| `codeLineGeometry.ts` | Entity | 双方向の文字の有無と、編集中のタブを含む断片の終端位置を求める | `hasBidirectionalText`・`draftPieceEnd` | INV-80, INV-148 |
 | `nearScreenRange.ts` | Entity | 記録した座標から画面の近くの行と断片を求める | `lineStarts`・`lineAt`・`lineEnd`・`changedLineStarts`・`nearScreenRange`・`recordedLinePositions`・`jsonSpacingPx`・`NearRange`・`LinePositions` | INV-148 |
 | `base64.ts` | Adapter | Base64 をバイトと文字に戻す | `base64Bytes`・`textFromBase64` | INV-81 |
 | `patternRuns.ts` | Entity | 正規表現の繰り返しに、文字の並びをまとめて取らせる | `takeRuns` | INV-136 |
@@ -4206,6 +4299,7 @@ classDiagram
 | `textOwner.ts` | Entity | 編集欄の文字が今の文書の物かを答える | `isTextOfDocument` | INV-55 |
 | `clamp.ts` | Entity | 値を 2 つの端の間に収める | `clamp` | INV-37, INV-74 |
 | `codeOutline.ts` | Entity | コードから目次の項目を拾う | `hasCodeOutline`・`buildCodeOutline` | INV-91, 5.19.9 |
+| `codeHeadingMatch.ts` | Entity | コードの編集前の見出しに対応する編集後の行を求める | `replacementCodeHeading`・`CodeHeading` | INV-91 |
 | `headingPager.ts` | Entity | 今の見出しとめくる先を数で求める | `HEADING_GAP_PX`・`DOCUMENT_TOP`・`currentHeadingAt`・`nextHeading`・`previousHeading`・`PageDirection` | INV-144 |
 | `config.ts` | Entity | 定数を持ち、画面の文を `uiTexts.ts` から受けて渡す | `CONFIG`・`FILE_TYPES`・`FILE_TYPE_BY_MATCH` | 5.2, 5.8.1 |
 | `cssFetch.ts` | Adapter | CSS の値が通信を起こすかを判じる | `canCssValueFetch` | INV-19 |
@@ -4968,7 +5062,7 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | markdownLoadRequested (`loadMarkdown`。ペーストで描き始める、`.md` のドロップ、初期状態からの `#editor` の描画、Reload で `.md` を読み直す) | → markdown / setReloadMark, keepTextAndTheme, renderAll | → markdown / setReloadMark, keepTextAndTheme, renderAll | → markdown / setReloadMark, keepTextAndTheme, renderAll |
 | emptyDocumentRequested (`startEmptyDocument`。空のプレビューのダブルクリック、[Edit]。INV-31) | → markdown / clearReloadMark, keepEmptyText, renderAll | → markdown / clearReloadMark, keepEmptyText, renderAll | → markdown / clearReloadMark, keepEmptyText, renderAll |
-| codeViewRequested (`renderCodeView`。ファイルの種類の表にある非 `.md` のドロップ) | → code / clearDocument, applyCodeTheme, renderCodeFile, settleCodeView | → code / clearDocument, applyCodeTheme, renderCodeFile, settleCodeView | → code / clearDocument, applyCodeTheme, renderCodeFile, settleCodeView |
+| codeViewRequested (`renderCodeView`。ファイルの種類の表にある非 `.md` のドロップ) | → code / clearReloadMark, clearDocument, applyCodeTheme, renderCodeFile, settleCodeView | → code / clearReloadMark, clearDocument, applyCodeTheme, renderCodeFile, settleCodeView | → code / clearReloadMark, clearDocument, applyCodeTheme, renderCodeFile, settleCodeView |
 | viewClearRequested (`clear`。`c` / [Clear]) | → unrendered / clearDocument, resetImageConsent, clearReloadMark, destroyCodeView | → unrendered / clearDocument, resetImageConsent, clearReloadMark, destroyCodeView | → unrendered / clearDocument, resetImageConsent, clearReloadMark, destroyCodeView |
 | scrollKeyPressed (↑ / ↓) | — | → markdown / startScroll | → code / startScroll |
 | renderRequested ([Light] / [Dark] / `l` / `d`。5.8) | → unrendered / startDocumentFromTopEditor | → markdown / renderTopEditor | → code / changeCodeTheme |
@@ -4980,7 +5074,7 @@ stateDiagram-v2
 | pageDoubleClicked (プレビューのマウスのダブルクリック。INV-31、INV-57) | → unrendered / startEmptyDocument | → markdown / openDoubleClicked | — |
 
 - 交点は 36。上の 4 行は、行き先が今の状態に依らず、出来事だけで決まり、`—` は無い。下の 8 行は入力 (5.11) で、状態を変えず、その種類での意味を 1 つの処理で書く。`—` は、その種類では意味が無く、ブラウザか次の部品に任せる。ガードは無い。
-- 処理: `setReloadMark` は画像の読み直しの印を決める (Reload なら新しい印、ほかは無し。INV-110)。`clearReloadMark` は印を無しにする (INV-110 (5))。`keepTextAndTheme` は本文を `ApplicationState` に入れ、テーマを `requestTheme` で頼み (11-m)、Reload でなければ、ほかの文書から来た印を付ける (INV-120 (2))。`keepEmptyText` は空の本文を入れる。`renderAll` は全体の描画 (5.14.4)。`clearDocument` は Markdown の文書を捨てる (モデル、Undo と Redo の記録、待っている部分の描画。世代を進める。INV-47)。`applyCodeTheme` は `CONFIG.codeView.defaultTheme` を `requestTheme` で頼む (11-m、FS-06)。`renderCodeFile` は `SourceFileRenderer.render` でコードビューを描く。`settleCodeView` は、色を付けずに描いたとき highlight.js へ `libraryRequested` を送る (11-g)。`resetImageConsent` は外部の画像の同意を取り消す (INV-43)。`destroyCodeView` は `SourceFileRenderer.destroy`。
+- 処理: `setReloadMark` は画像の読み直しの印を決める (Reload なら新しい印、ほかは無し。INV-110)。`clearReloadMark` は印を無しにする。印を無しにするとき、前の文書の画像の再試行を失効させる (INV-110 (5)(8-c))。`keepTextAndTheme` は本文を `ApplicationState` に入れ、テーマを `requestTheme` で頼み (11-m)、Reload でなければ、ほかの文書から来た印を付ける (INV-120 (2))。`keepEmptyText` は空の本文を入れる。`renderAll` は全体の描画 (5.14.4)。`clearDocument` は Markdown の文書を捨てる (モデル、Undo と Redo の記録、待っている部分の描画。世代を進める。INV-47)。`applyCodeTheme` は `CONFIG.codeView.defaultTheme` を `requestTheme` で頼む (11-m、FS-06)。`renderCodeFile` は `SourceFileRenderer.render` でコードビューを描く。`settleCodeView` は、色を付けずに描いたとき highlight.js へ `libraryRequested` を送る (11-g)。`resetImageConsent` は外部の画像の同意を取り消す (INV-43)。`destroyCodeView` は `SourceFileRenderer.destroy`。
 - 入力の処理 (`startScroll`・`startDocumentFromTopEditor`・`renderTopEditor`・`changeCodeTheme`・`startEditing`・`toggleEditMode`・`toggleCodeEditMode`・`saveMarkdown`・`saveCode`・`reloadMarkdownFile`・`reloadCodeFile`・`startPastedDocument`・`focusTopEditor`・`startEmptyDocument`・`openDoubleClicked`) は、UIController が行う。`takeInput(name, press, run)` は、遷移の後に、処理の名を `run` に渡す (処理が、ほかの部品と、この表の別の出来事を動かすため)。
 - 順序: `_dispatchView` は、状態を次の状態に変えてから、処理を表の順に行う。間に `await` は無い。`settleCodeView` だけは、`renderCodeFile` の描画が終わった後に行う。
 - 状態を変えない呼び出し: テーマの切り替え (`l` / `d`。Markdown は `reRender`、コードビューは `requestTheme`)、新しいタブ (`n`)、断ったドロップ (大きさの上限を超える、ファイルの種類の表に無い、U+0000 を含む。INV-11、INV-18) は表に載せない (この表の出来事ではない)。
@@ -5062,13 +5156,13 @@ stateDiagram-v2
 | documentLeft (11-c の `sendDocumentLeft`。文書を離れた) | — | → notWaiting / dropWait | → notWaiting / dropWait |
 | oneKeyPressed (1 文字のショートカット。INV-52、オーナーの裁定 D5) | — | [isInEditMode] → waitingForInsertedBlock・[else] — | [isInEditMode] → waitingForEmptyBlock・[else] — |
 
-- ガード: `isLatestWait` は、終わった描画が、いちばん新しく覚えた待ちの描画である時に真。前の描画の終わりは何も変えない。`isAwaitedBlockCurrent` は、モデルが待ちを始めた時のままで、挿入ならそのブロックがその種類のまま (表なら `table`、Mermaid なら `code`。数式ボックスは種類を見ない) の時に真。`isAwaitedBlockGone` はその逆。どちらも値を比べるだけで、ほかのステートマシンの状態を読まない。
+- ガード: `isLatestWait` は、終わった描画が、いちばん新しく覚えた待ちの描画である時に真。前の描画の終わりは何も変えない。`isAwaitedBlockCurrent` は、モデルが待ちを始めた時のままで、挿入ならそのブロックがその種類のまま (表なら `table`、Mermaid なら `code`。数式ボックスは種類を見ない) の時に真。表と Mermaid の挿入では、その間に検索を開く操作、別の編集欄やセルを開く操作、またはフォーカスの移動があれば偽とする (INV-52 (64))。`isAwaitedBlockGone` はその逆。
 - 処理: `keepWait` は、描画の後に開く物を覚える。`dropWait` は、それを忘れる (覚えたままだと、待ちを始めた時のモデルがメモリに残る)。`sendInsertedBlockRendered` は 11-c の `insertedBlockRendered` を、`sendEmptyBlockRendered` は 11-c の `emptyBlockRendered` を起こす。状態は、処理より先に次の状態へ移る (開く途中で例外が出ても、待ちは終わる)。
 - 開くかどうかは 11-c が決める: 編集欄やセルが開いているか、編集モードを抜けていれば、11-c の `—` で何も開かない。`#editor` に未描画の文字があれば (11-c の `editModeIdleWithUnrenderedEditor`)、挿入したブロックも空の文書のブロックも、同じく `—` で開かない。
 - 文書を離れたら (`documentLeft`: Clear、Reload、`.md` のドロップ、コードビューへの切り替え)、挿入の待ちも空の文書の待ちも終わる。その描画が長くかかっても、1 文字のショートカットはすぐ効く。
 - 描画の失敗は、この表の出来事にしない。`RenderDocument` の描画の約束は、失敗しても解決する (INV-121)。
 - 開く途中の例外は、`Opening the inserted block failed:` か `Opening the empty block failed:` と例外の名前だけをコンソールに書く (CON-03)。
-- `oneKeyPressed` (1 文字のショートカット) は、状態が `waitingForInsertedBlock` か `waitingForEmptyBlock` で、編集モードの間だけ (ガード `isInEditMode`) 受け取り、何もしない。編集モードを抜けても待ちは続き、描画が終わる前に編集モードへ戻れば、ブロックが開く。ほかの時は受け取らず、ショートカットが動く (5.11、INV-52、オーナーの裁定 D5)。フォーカスが入力欄に無ければ、打った文字は捨てる。すでに開いている編集欄に打つ文字は、その欄に入る。
+- `oneKeyPressed` (1 文字のショートカット) は、状態が `waitingForInsertedBlock` か `waitingForEmptyBlock` で、編集モードの間だけ (ガード `isInEditMode`) 受け取り、何もしない。編集モードを抜けても待ちは続き、描画が終わる前に編集モードへ戻ったときも、開く条件は同じとする。ほかの時は受け取らず、ショートカットが動く (5.11、INV-52、オーナーの裁定 D5)。フォーカスが入力欄に無ければ、打った文字は捨てる。すでに開いている編集欄に打つ文字は、その欄に入る。
 - 試験: AT-RWM (`BlockEditController.renderWait.test.ts`。12 の交点のすべて、図と表の一致、続けて 2 回の挿入、開く途中の例外、待つ間に文書を離れること)。
 
 **11-l 上部入力欄のステートマシン (2026-12-22、INV-45・INV-47)**
@@ -5410,7 +5504,7 @@ sequenceDiagram
     DocumentOpening->>SaveCodeDocument : noteFile()
     DocumentOpening->>DocumentOpening : editor.value = "" (RTC2-07)
     DocumentOpening->>SwitchViewKind : renderCodeView(file, document.text, onShown)
-    SwitchViewKind->>SwitchViewKind : _dispatchView("codeViewRequested") (11-i), _clearDocument()
+    SwitchViewKind->>SwitchViewKind : _dispatchView("codeViewRequested") (11-i), clearReloadMark, _clearDocument()
     SwitchViewKind->>ChangeTheme : requestTheme("dark") (11-m)
     SwitchViewKind->>SourceFileRenderer : render(file, isCurrent, text, onShown)
     SourceFileRenderer->>SourceFileRenderer : the decoded text given (INV-89)
@@ -8305,6 +8399,16 @@ Feature: 目次をめくる
     When Ctrl+↓ を押す
     Then 書き換えたブロックが確定し、本文は次の見出しへ飛ぶ
 
+  Scenario: 見出しの画像の高さが変わる
+    Given 目次は Full か Current で、画像を含む見出しへめくった
+    When 本文をスクロールせずに画像の倍率を変え、飛んだ先の見出しの高さが変わる
+    Then 今の見出しとめくるボタンの状態を位置から求め直す
+
+  Scenario: 外部画像だけの見出し
+    Given 外部画像だけを含む見出しのある文書を表示している
+    When 目次を開くか、画像を許可する
+    Then 画像の許可の文言を見出しの文字に含めず、文字の無い見出しを一覧とめくる先から外す
+
   Scenario: Full の印
     Given 目次は Full で、一覧は目次の中がスクロールするほど長い
     When Ctrl+↓ を何度か押す
@@ -8316,6 +8420,8 @@ Feature: 目次をめくる
     Given .py のファイルをコード編集モードにしている
     When 編集欄の中で Ctrl+↓ を押す
     Then 次の項目の行が上端に来て、カーソルは項目の行の頭に移る
+    And 打った直後にめくるときも、編集欄の今の行を使う
+    And 色付けや窓の大きさの見直しの後も、見出しの並びと飛んだ先の位置と高さとスクロールが同じなら、飛んだ先が今の見出しのままになる
 ```
 
 ### FS-42: 保存後のフルパスの知らせ
@@ -10192,15 +10298,15 @@ setupTouchPasteAssist() {
 | フォーカスの場所か状態 | Ctrl+↑↓ | PageUp / PageDown |
 | --- | --- | --- |
 | 本文、上部バー、目次、パレットのボタン | めくる (開いている欄は先に確定する) | めくる (同じ) |
-| ブロック編集欄、セル | 確定して閉じてからめくる | ブラウザ既定 (カーソル) |
+| ブロック編集欄、セル | 確定後の文書にめくる先があれば、確定して閉じてからめくる | ブラウザ既定 (カーソル) |
 | `#editor`、検索欄と置換欄、パレットの中の入力欄 | めくる | ブラウザ既定 |
 | コードの編集欄 (目次のある言語) | めくる (カーソルも動く) | ブラウザ既定 (カーソル) |
 | 値を変える部品 (`range`・SELECT) | めくる | ブラウザ既定 (部品の値) |
 | 押し続けた繰り返し | 何もしない (既定の動作も止める) | 何もしない (同じ) |
-| めくる先が無い (最後の見出しの後、Top の前、見出しの無い文書) | ブラウザ既定 | ブラウザ既定 (1 画面のスクロール) |
+| めくる先が無い (最後の見出しの後、Top の前、見出しの無い文書) | ブラウザ既定 (開いている欄はそのまま) | ブラウザ既定 (欄の外では 1 画面のスクロール) |
 | 初期状態、目次の無い言語のコードビュー、モーダルの中、IME の変換中 | ブラウザ既定 | ブラウザ既定 |
 
-**モーダルを開いている間 (2026-10-23 追加):** ヘルプ (`helpModal`)、その上に開く詳しい使い方の窓 (`guideModal`)、またはプロンプト (`promptModal`) を開いている間は、Ctrl / Meta / Alt を伴わないキーをアプリのショートカット (この表と下の編集機能の表の 1 キーの操作。`Esc` を含む) に渡さない。`Esc` はそのモーダルを閉じる (既定の動作も止める)。`Tab` / `Shift+Tab` は既定の動作を止め、モーダルの中の、隠れていない (`[hidden]` の中でない) リンク・ボタン・入力欄・`details` の見出し (`summary`。ヘルプの折りたたんだライセンス。HT-1) を順に回す (最後の次は最初。フォーカスがモーダルの外にあれば最初 (Shift なら最後) へ)。それ以外のキーは既定の動作を止めないので、Enter・Space はモーダルの中のボタンで働く。**フォーカス:** 開くとき (`ModalController.show(modal, opener)`)、押されている (`aria-pressed="true"`) ボタン (ヘルプの表示中の言語) へ、無ければ × へフォーカスを移す。閉じるとき (×・背景・Esc・コピーの後)、フォーカスがモーダルの中 (または無い) なら、開いたボタン (`opener`。UIController は [?] を渡す) へ戻す (レビューの M1、調整役の裁定 2026-10-23)。開いているモーダルをもう一度 `show` で見せたとき (開くダイアログが次の問いに替わるとき。INV-21 (16-g))、戻す先は、初めに開いた時のままとする。Ctrl / Meta / Alt を伴うキーは従来どおり (主 + S など)。`ModalController.setupModal` が document の capture の段で `keydown` を受け、伝播だけを止める (`KeyboardShortcuts` の `keydown` は bubble の段なので届かない)。 **重なったモーダル (2026-10-30):** モーダルの上にモーダルを開いたとき (ヘルプの上の詳しい使い方の窓 (HT-3。2026-10-31))、キーは一番上のモーダルだけが受ける。Esc の 1 回目で上の層が閉じてフォーカスは入口へ、2 回目でヘルプが閉じてフォーカスは [?] へ戻る。
+**モーダルを開いている間 (2026-10-23 追加):** アプリのモーダルを開いている間は、Ctrl / Meta / Alt を伴わないキーをアプリのショートカット (この表と下の編集機能の表の 1 キーの操作。`Esc` を含む) に渡さない。この決まりはヘルプ (`helpModal`)、その上に開く詳しい使い方の窓 (`guideModal`)、プロンプト (`promptModal`)、保存の変化の窓 (`saveConflictModal`) にも当てはまる。`Esc` は既定の動作を止め、繰り返し (`event.repeat`) でなければそのモーダルを閉じる。`Tab` / `Shift+Tab` は既定の動作を止め、モーダルの中の、隠れていない (`[hidden]` の中でない) リンク・ボタン・入力欄・`details` の見出し (`summary`。ヘルプの折りたたんだライセンス。HT-1) を順に回す (最後の次は最初。フォーカスがモーダルの外にあれば最初 (Shift なら最後) へ)。それ以外のキーは既定の動作を止めないので、Enter・Space はモーダルの中のボタンで働く。**フォーカス:** 開くとき (`ModalController.show(modal, opener)`)、押されている (`aria-pressed="true"`) ボタン (ヘルプの表示中の言語) へ、無ければ × へフォーカスを移す。閉じるとき (×・背景・Esc・コピーの後)、フォーカスがモーダルの中 (または無い) なら、開いたボタン (`opener`。UIController は [?] を渡す) へ戻す (レビューの M1、調整役の裁定 2026-10-23)。開いているモーダルをもう一度 `show` で見せたとき (開くダイアログが次の問いに替わるとき。INV-21 (16-g))、戻す先は、初めに開いた時のままとする。Ctrl / Meta / Alt を伴うキーは主 + S を含めて従来どおりとする。`ModalController.setupModal` が document の capture の段で `keydown` を受け、伝播を止める (`KeyboardShortcuts` の `keydown` は bubble の段なので届かない)。`Esc` は同じ document の後続のリスナーにも渡さない。 **重なったモーダル (2026-10-30):** モーダルの上にモーダルを開いたとき (ヘルプの上の詳しい使い方の窓 (HT-3。2026-10-31) や保存の変化の窓 (INV-111))、キーは一番上のモーダルだけが受ける。Esc の 1 回目で上の層が閉じてフォーカスは入口へ、押し直すとヘルプが閉じてフォーカスは [?] へ戻る。
 
 **編集機能のキー (SC-22〜24。2026-10-10 追加):**
 
@@ -10771,7 +10877,7 @@ AI 用プロンプトは、利用者が AI のチャットに貼る文 (`CONFIG.
 
 `RenderDocument` は同じ文書の全体描画で `MarkdownRenderer.renderBlocks` に高さを保つよう渡す (INV-120 (6))。`domMediaHeights.ts` は古い枠を外す前に、PlantUML の図と文書の画像をそれぞれ出現順に読む。描き直しの途中ですでに保っている高さがあればそれを読み、読み込んでいない枠や失敗した枠の高さは使わない。画像の代替表示と PlantUML のエラーは順番を数える枠に含める。
 
-ブロックを置いて画像の同意を適用した後、対応する種類の数が合うときに、待つ枠へ高さを当てる。PlantUML は原文の枠から待ちの枠と送信した図の枠へ値を渡す。ライブラリが届いてブロックを差し替えるときも、そのブロックで保っている高さと、読み込みを終えた図と画像の高さを、全体描画と同じように読む。画像と文が同じ行にあるかは、`<br>` で区切って確かめる。画像の高さは余白 (`padding`) と境界線を含み、画面で高さを保つ間は `box-sizing: border-box` を当てる。読み込みの結果が決まったときに高さを外し、画像の再試行の間は保つ。差し替わった画像が小さくなったときも、読み込みを終えれば新しい高さで出す。`print.css` は、画面で高さを保っている間も、印刷と PDF では文書自身の指定を使う。
+ブロックを置いて画像の同意を適用した後、対応する種類の数が合うときに、待つ枠へ高さを当てる。PlantUML は原文の枠から待ちの枠と送信した図の枠へ値を渡す。ライブラリが届いてブロックを差し替えるときも、そのブロックで保っている高さと、読み込みを終えた図と画像の高さを、全体描画と同じように読む。画像と文が同じ行にあるかは、ブロックの境界と `<br>` で区切り、論理行ごとに一度確かめる。配置の読み取りを終えてから、保つ高さを枠に当てる。画像の高さは余白 (`padding`) と境界線を含み、画面で高さを保つ間は `box-sizing: border-box` を当て、画面の収まりの規則は画像の `min-height` を上書きしない。読み込みの結果が決まったときに高さを外し、画像の再試行の間は保つ。差し替わった画像が小さくなったときも、読み込みを終えれば新しい高さで出す。印刷と PDF では、保った高さは使わず、画像を 5.24.1 の幅と高さに収める。
 
 全体描画 (初回、ドロップ、Reload、`l` / `d`、`#editor` からの描画) でも、ブロックごとに `.md-block` を作って描画する。同じ文書の描き直しでは、描画の前に `captureBlockPlace` と `diagramHeights` を読み、変わった文書の描き直しでは、`KeepReadingPlace.shownBlockIn` で、後の文書にもある見えていたブロックを探し (INV-120 (2))、`renderBlocks` の直後から `holdPlace` で位置を保つ (INV-120)。Mermaid の図は、枠の高さが決まった時に位置を合わせ直してから、見えている物だけを描いて先へ進む (INV-132)。生 HTML のまとめ (INV-41) によって、HTML の表示 (例: `<details>`) は従来の `marked.parse` と同じになる。PlantUML は従来どおり `mode: "consent"` で描画する。全体描画では HTML のキャッシュと Undo の記録を空にする。全体描画も、キューに入れた時点の描画の世代を持ち、実行の時点で世代が進んでいれば何もしない (続けて入った全体描画は最後の 1 回だけが描き、PlantUML の確認も 1 回だけ出る)。空の文書 (ブロックが 0 個) では、ID を持たない空のブロック (`.md-block.md-block-empty`) を 1 つ置く (INV-49)。編集モードで空のブロックを開いた編集欄の確定は、本文が空白だけでなければ `insertBlock(text, { afterBlockId: null })` で入れ、空白だけなら何もしない。
 
@@ -10834,7 +10940,7 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 - 保存のダイアログの `AbortError` (INV-108。2026-11-01): `WriteDocumentFile` は、`saveCanceled` の結果に `downloadOffer` `{fileName, start()}` を付ける。`fileName` は保存のダイアログに出した名前 (保存先の名前か `defaultFileName`)、`start()` はその保存の `toFileText` の文字を `startDownload` でダウンロードする (文字はダイアログが終わった時に作る)。`SaveMarkdownDocument` は `downloadOffer` を結果に渡す (UTF-8 でないファイルなら `isMadeUtf8` を付ける)。DocumentSaving の `saveFinished` は `offerDownload(offer)` で `showActionToast(saveAborted, saveAbortedDownload, …, saveAbortedToastMs)` を出す。[Download] の押下で、DocumentSaving は `offer.start()` を呼び、トースト `downloadStarted` を出す (INV-26)。保存先の無い Save も、同じ口 (`pickedFile`) を通るので同じになる。上書きの確認の No と、保存先のある Save の権限の要求の失敗 (`writeFailed`) は、`downloadOffer` を持たない。
 - 保存のログ (INV-109。2026-11-01): `LocalFileAccess` が `SaveTrace` で行を出す (部品の表の `LocalFileAccess`・`SaveTrace` の行)。`SaveMarkdownDocument` と `WriteDocumentFile` は、ログのために何もしない (ファイルの読み書きの部品を通る保存は、すべて行を持つ)。`SaveCodeDocument` は、ログから除く文書の今の名前を `startSavePicker` に渡すだけである。書かずに終わった保存のトレースは、同じハンドルで次の保存を始めたときに、その開始が置き換える (INV-109 (5))。ログの失敗は保存を変えない (INV-109 (6))。
 
-**保存後のフルパスの知らせ (INV-147):** `fullPathLinks.ts` は Markdown の本文から件数と最初の対象の行き先を求める。`TellFullPathLinks` は、保存した本文とその文書 ID に対して、前回知らせた件数との比較を行う。判定には保存するために確定した本文を使う。書き込みの待ち時間に編集された文字やプレビューで解決した画像の場所は、今回の判定に入らない。`SaveOutcomePort` を通して知らせる値を渡し、画面の側は保存結果の文も読める形で TXT-262 を既存のトーストとして出す。ダウンロードを申し出ただけの段階は取り消しとして扱い、[Download] で実際に始めたときに申し出の本文を使って判定する。
+**保存後のフルパスの知らせ (INV-147):** `fullPathLinks.ts` は Markdown の本文から件数と最初の対象の行き先を求める。HTML の生テキストを持つ要素では、空行でブロックが分かれても、対応する閉じタグまでの HTML と Markdown のリンク・画像を数えない。`TellFullPathLinks` は、保存した本文とその文書 ID に対して、前回知らせた件数との比較を行う。判定には保存するために確定した本文を使う。書き込みの待ち時間に編集された文字やプレビューで解決した画像の場所は、今回の判定に入らない。`SaveOutcomePort` を通して知らせる値を渡し、画面の側は保存結果の文も読める形で TXT-262 を既存のトーストとして出す。ダウンロードを申し出ただけの段階は取り消しとして扱い、[Download] で実際に始めたときに申し出の本文を使って判定する。
 
 #### 5.14.8 未保存の判定とタブのタイトル
 
@@ -10864,7 +10970,7 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 | Markdown 表示中の `#editor` からの描画 | 保つ (基準も保つ) | 保つ | 維持。前の本文の字が半分以下しか残らなければ失効 (INV-43 (6)) | 保つ | 空 | `#editor` の内容は同じ文書の編集とみなす  |
 | 空の文書の開始 (INV-31) | `fromPastedText("")` (新しい文書 ID) | 無し | 維持 | 消す | 空 |  |
 | Clear | 無し | 無し | 失効 | 消す | 空 | 未保存は偽になる  |
-| 非 `.md` のドロップ (コードビュー) | 無し | 無し | 維持 (CON-12) | 保つ (Markdown を描かない。次に Markdown を開く時に消す) | 空 | モデルを無しにし (INV-47)、`state.markdownText` を空にする。未保存は偽になる  |
+| 非 `.md` のドロップ (コードビュー) | 無し | 無し | 維持 (CON-12) | 消す (前の文書の画像の再試行を失効させる。INV-110 (8-c)) | 空 | モデルを無しにし (INV-47)、`state.markdownText` を空にする。未保存は偽になる  |
 | 保存の成功 | `withSaved` (文書 ID は同じ) | Save as なら新しい保存先 | 維持 | 保つ | 保つ | 同じ文書 ID のときだけ反映 (INV-54)  |
 | ダウンロード | 保つ | 保つ | 維持 | 保つ | 保つ | INV-26  |
 
@@ -10892,6 +10998,8 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 
 #### 5.14.12 表のセルの編集 (INV-62〜65、INV-72)
 
+- セルを開く前に、表の描画が今の原文と参照リンク定義に合うかを確かめる。Undo / Redo などで描画が古いときは、外枠の中の表を今のモデルから描き直して寸法を確かめる (INV-47 (27)、INV-48 (11))。
+- 表の原文で Insert column を使い、外側の縦棒が無い行の末尾に空のセルを足すときは、セルの右にも縦棒を付ける。見出しと区切り行の列数は、どちらも挿入前より 1 つ多くする (INV-52 (72)、INV-65 (16))。
 - セルの特定は、`MarkdownRenderer.getTableElement(blockId)` が返す `table` の `rows[r].cells[c]` の参照で行う (`TableCellEditor.cellPositionOf`)。`closest("td")` は使わない (入れ子の表のセルを拾うため)。表のつまみは `MarkdownRenderer.isTableTab` (参照)、それ以外の表のブロックの内側は余白 (INV-29 (c))。
 - 構造の確認の比較: `inlineHtml(raw)` の文字列を inert な `<template>` に入れて `innerHTML` を読み、セルの `innerHTML` と比べる (DOM には入れない)。開くセルだけを比べる (INV-51)。外部画像のあるセルは、代替表示と描画が一致しないので原文のセルになる。
 - 書き戻せるかの比較 (INV-62 (6)(8)(8-a)、2026-12-25): 原文と書き出しの、掃除の前の HTML (`uncleanedInlineHtml`) を比べる。手元の表 14,916 個のセル 1,000,669 個で数えると、掃除の前の HTML の比較で新しく原文のセルになるのは 101 種で、全部、`<character name>` のような字を持つ。前は、`<character name>` のような字を持つセルの字を変えると、`<` から `>` までが黙って消えた。
@@ -11540,7 +11648,7 @@ should の形を選ぶ理由:
 | AT-ARC-04 | `classes/BlockEditController.ts` | `lines`・`methods`・`fields` | RVF-233 (K1) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `classes/BlockRangeSelection.ts` | `fields` | RVF-233 (K1) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `classes/CodeEditor.ts` | `lines`・`fields` | RVF-246 (N4) | JGQA 問 SW1 | 正式版の前 |
-| AT-ARC-04 | `classes/DocumentFind.ts` | `lines`・`fields` | RVF-247 (N5) | JGQA 問 SW1 | 正式版の前 |
+| AT-ARC-04 | `classes/DocumentFind.ts` | `lines` | RVF-247 (N5) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `classes/DocumentOpening.ts` | `lines` | RVF-239 (N1) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `classes/EditPalette.ts` | `lines`・`fields` | RVF-251 (N9) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `classes/InlineRuns.ts` | `lines`・`methods` | RVF-252 (N10) | JGQA 問 SW1 | 正式版の前 |
@@ -11835,7 +11943,7 @@ UIController は道を分けるだけ (ドロップ・Reload・保存・[Edit] /
 - インデント (`indentLines` / `outdentLines`): 触れる行は、選択の始まりの行から終わりの行まで (選択が行の頭で終わるなら、終わりの行は含めない。カーソルだけならカーソルの行)。深くするとき、複数の行なら空の行には足さない。浅くするときは、1 段、無ければタブ 1 つ、無ければ 1 段の幅までの空白を除く。選択は同じ行の上に保ち (複数の行なら最初の行の頭から)、カーソルは自分の字と一緒に動く。何も変わらなければ記録しない。
 - Enter (`leadingIndentAt`): カーソルの行の頭の空白とタブのうち、カーソルより前の分。
 - 押し続けた折りたたみのキーと Undo / Redo のキー (`repeat`) は 1 回だけ働く (既定の動作は止める。INV-14 (2))。
-- **Undo** (`CodeEditHistory`): 打つ手順は、前の打つ記録から `pauseMs` (1 s) 以上たって次の記録が来たとき、またはカーソルを動かした (`noteCaretMove`: 矢印・Home・End・PageUp・PageDown のキー、編集欄の中の `pointerdown`、`select`・`moveCaretToLine`) 後に、新しい手順になる (時間はタイマーではなく、次の記録の時に比べる)。手順の前の選択は、打つ手順はその最初の入力の直前の選択 (`beforeinput` で読む)、操作はその操作の直前の選択で、Undo はそれを戻す。Redo は手順の後の選択にする (レビュー 1 回目の M2)。コード編集モードを終えると、開いている打つ手順を閉じる。操作 (`recordOperation`: インデント・折りたたみ・置換・すべて置換) は、直前の打つ手順を閉じて、それだけで 1 回。編集欄は操作の変わった部分 (`change`) を渡すので、文字は比べない (渡されなければ `textChange` で比べる)。Undo / Redo は、差分を編集欄に書き戻させ (`undo(edit)` / `redo(edit)`: `edit(at, removed, inserted)` が書いた後の文字を返す)、全体の文字を作らない (レビュー 2 回目の N1)。`textChange` は、前と後ろの共通の部分を、256 字から倍々に大きくするブロックを文字列として比べて求め (合わなければ半分に戻す)、1 字ずつ比べるのは最後の 256 字まで (5 MB の文字の真ん中の 1 字の違いで、字の読みは数回)。文字が変わらない記録は手順を足さない (1 打鍵では比べず、打つのが止まったとき (`settle`) に比べる。それまでは、何も変えなかった打つ手順でも Undo は有効)。閉じた手順は差分 `{at, removed, inserted}` だけを持つ (打っている間に閉じた手順は、止まったときに差分にする)。開いている打つ手順は、その前の文字を持つ (1 キーごとに差分を作らない)。選択は 1 打鍵では読まず、手順の始まりと貼り付けのときだけ読む (WebKit では、選択を読む時間が文字の長さとともに増える)。時計 (`now`) は `codeEditWiring.ts` が渡す。上限 (`undoMaxSteps` = 30) は手順が閉じるときに当て、古いものから捨てる。新しい記録で Redo は消える。 記録か Undo / Redo が例外を投げた時は、編集欄が `reset` で今の文字から始め直す (INV-137 (7))。
+- **Undo** (`CodeEditHistory`): 打つ手順は、前の打つ記録から `pauseMs` (1 s) 以上たって次の記録が来たとき、またはカーソルを動かした (`noteCaretMove`: 矢印・Home・End・PageUp・PageDown のキー、編集欄の中の `pointerdown`、`select`・`moveCaretToLine`) 後に、新しい手順になる (時間はタイマーではなく、次の記録の時に比べる)。手順の前の選択は、打つ手順はその最初の入力の直前の選択 (`beforeinput` で読む)、操作はその操作の直前の選択で、Undo はそれを戻す。Redo は手順の後の選択にする (レビュー 1 回目の M2)。[Replace] の後の選択には、次の一致への移動を含める。その後の利用者の選択では記録を変えない。コード編集モードを終えると、開いている打つ手順を閉じる。操作 (`recordOperation`: インデント・折りたたみ・置換・すべて置換) は、直前の打つ手順を閉じて、それだけで 1 回。編集欄は操作の変わった部分 (`change`) を渡すので、文字は比べない (渡されなければ `textChange` で比べる)。Undo / Redo は、差分を編集欄に書き戻させ (`undo(edit)` / `redo(edit)`: `edit(at, removed, inserted)` が書いた後の文字を返す)、全体の文字を作らない (レビュー 2 回目の N1)。`textChange` は、前と後ろの共通の部分を、256 字から倍々に大きくするブロックを文字列として比べて求め (合わなければ半分に戻す)、1 字ずつ比べるのは最後の 256 字まで (5 MB の文字の真ん中の 1 字の違いで、字の読みは数回)。文字が変わらない記録は手順を足さない (1 打鍵では比べず、打つのが止まったとき (`settle`) に比べる。それまでは、何も変えなかった打つ手順でも Undo は有効)。閉じた手順は差分 `{at, removed, inserted}` だけを持つ (打っている間に閉じた手順は、止まったときに差分にする)。開いている打つ手順は、その前の文字を持つ (1 キーごとに差分を作らない)。選択は 1 打鍵では読まず、手順の始まりと貼り付けのときだけ読む (WebKit では、選択を読む時間が文字の長さとともに増える)。時計 (`now`) は `codeEditWiring.ts` が渡す。上限 (`undoMaxSteps` = 30) は文字の変わった手順だけに当て、古いものから捨てる。未確認の打つ手順があれば、打つのが止まったときか Undo の前に、文字が変わらない手順を除いてから上限を当てる。新しい記録で Redo は消える。 記録か Undo / Redo が例外を投げた時は、編集欄が `reset` で今の文字から始め直す (INV-137 (7))。
 - ブラウザのメニューの元に戻す / やり直し (`beforeinput` の `historyUndo` / `historyRedo`) は止めて、自前の Undo / Redo にする。
 
 #### 5.19.8 JSON の折りたたみ (`jsonFold.ts`)
@@ -11873,7 +11981,7 @@ C の仲間の決まり:
 #### 5.19.10 コマンドパレット・目次・検索
 
 - **コマンドパレット** (`CodeCommandPalette`): [Commands] (`commandsBtn`) の下 4 px に、右端をボタンにそろえて出す (ウィンドウの端から 8 px 内側に収める。ウィンドウの大きさが変わったら置き直す)。ボタンはコードビューでだけ見え (CSS)、`setAvailable` (`ViewModeChrome.updateCodeTools`: コードビューで言語が `json`) で有効になる。`p` は `KeyboardShortcuts._toggleCodeCommands` (JSON でなければトースト)。命令は `host.runCommand("fold" | "unfold")` = `FoldOrUnfoldJson.fold`。押しても閉じない。
-- **目次** (INV-91): `DocumentIndex.setCodeOutline({entries, place, picked})`。`entries()` は `buildCodeOutline(shownText, language)` (字は `ShowCodeText.shownText()`、言語はファイルの名から)、`place(line)` は編集欄の `linePlace` (表示では null で、n 番目の `.code-line`)、`picked(line)` は編集欄の `moveCaretToLine`。作り直しは `refresh()` (表示の折りたたみ・コード編集モードの出入り・打つのが止まったとき。コード編集モードの折りたたみは、折りたたみの後に打つのが止まったとき)。作り直しは、前と後ろの変わらない項目 (段と文字が同じもの) の DOM を残して行だけを付け替え、変わった項目だけを作る (目次の DOM を全部作り直すと、1 MB の JS で約 5,500 項目を作ることになり、打つのを止めるたびに 200 ms を超えていた。レビュー 2 回目の N2)。残すときは目次のスクロールを読まない (layout を強いない)。目次を隠すと残した項目を捨て、次に出すときは全部作る。言語は保存の後にも見直す (Save as で拡張子が変わることがある)。
+- **目次** (INV-91): `DocumentIndex.setCodeOutline({entries, place, picked, sourceText})`。`entries()` は `buildCodeOutline(shownText, language)` (字は `ShowCodeText.shownText()`、言語はファイルの名から)、`place(line)` は編集欄の `linePlace` (表示では null で、n 番目の `.code-line`)、`picked(line)` は編集欄の `moveCaretToLine`。飛ぶときに `sourceText()` が目次を作ったときの文字と違えば、飛ぶ前に行を求め直す。作り直しは `refresh()` (表示の折りたたみ・コード編集モードの出入り・打つのが止まったとき。コード編集モードの折りたたみは、折りたたみの後に打つのが止まったとき)。窓の大きさの見直しで文字が変わらなければ、めくる位置だけを見直す。作り直しは、前と後ろの変わらない項目 (段と文字が同じもの) の DOM を残して行だけを付け替え、変わった項目だけを作る (目次の DOM を全部作り直すと、1 MB の JS で約 5,500 項目を作ることになり、打つのを止めるたびに 200 ms を超えていた。レビュー 2 回目の N2)。残すときは目次のスクロールを読まない (layout を強いない)。目次を隠すと残した項目を捨て、次に出すときは全部作る。言語は保存の後にも見直す (Save as で拡張子が変わることがある)。目次のある言語どうしの変更にも、同じ項目の残し方を使う。
 - **検索** (INV-80): 表示では今までどおり `#codeViewBody` の行の文字を探す (折りたたみの表示ならその文字)。コード編集モードの間は `DocumentFind.setCodeEditor(editor)` と `setReplaceEnabled(true)` で、編集欄の文字を探して置き換える。一致は `editor.select` で選び、`editor.rangeOf` の範囲に今の一致の色 (CSS Custom Highlight) を付け (打っている間 (止まって層の全体を書き直すまで) は `rangeOf` が null で、新しい色は付けない。文字が変わって打つのが止まったときは、INV-80 (3) のとおり件数だけを直し、色は次に一致へ行ったときに付く。文字が同じまま層を書き直したとき (倍率の変化で色が消える・戻る、言語の変わる Save as) は、今の一致に色を付け直す。打つ前に付けた今の一致の色は、層の文字のノードを指す範囲なので、一致の行を持たない塊で打つと、その色は一致の字とともに動いて残り、一致の行を持つ塊を書き直すと消える。長い行の文字のノードに字を書き込んだとき (`_writeEditInLayer`) は、書いた文字のノードに端のある一致の色を外す (残すと、値の入れ替えで端が動き、違う字に付く)。編集のために塊をつなぐとき (`_joinBlocks`) も、動かす塊に端のある一致の色を外す (上の「打つ」の項)。どちらも、色は次に一致へ行ったときに付く (INV-80 (3))。PRT-AJ04 の手順 6)、色の付いた `span` を横にも見せ (塊 `code-edit-block` は見せない。長い行で行の頭へ飛ばないように)、`editor.placeOf` の行を見えている範囲の上端から 1/4 (8 px 以上) の所へスクロールする。置換は `editor.setText(text, offset, offset)` (Undo 1 回。`offset` は、新しい文字の中の、今の一致のあった所)。選択を置く前に、`CodeEditor._putSelection` は、フォーカスが編集欄の外にあってページの選択が編集欄に残っていれば、ページの選択を消す。Chromium は、マウスでボタンを押した後もページの選択を編集欄に残し、後でカーソルを元の所 (書き込みの後は先頭) へ戻すため (2026-12-22 の実測)。
 
 #### 5.19.11 コード編集モードの状態
@@ -12364,7 +12472,7 @@ PDF の見た目は、印刷の見た目と同じである。`src/css/print.css`
 | 紙の端 | `@page` の余白の箱に、下の中央の `counter(page) " / " counter(pages)` と、空の 5 つを置く。余白の大きさは決めない | PF4、PB-8 |
 | 本文の左右 | 紙の余白だけを取る。画面の `#preview` の余白 (20 px) は取らない (語のまま入る表を増やすため) | PF5 |
 | 図・画像・別行の数式・表の行 | `break-inside: avoid`。図と画像の高さは `calc(100vh - 80px)` まで。拡大した図も紙の幅まで縮める | PB-6 |
-| 文書の画像の大きさ | 画面の倍率とスクロール枠を紙の配置に使わない。縦横比を保ち、文書の指定 (画像に書いた `max-width` を含む) と紙の本文幅・高さの両方に収める。印刷が終わっても画面の倍率を保つ | INV-117、INV-139 |
+| 文書の画像の大きさ | 画面の倍率とスクロール枠を紙の配置に使わない。縦横比を保ち、文書の指定 (画像に書いた `max-width` を含む) と紙の本文幅・高さの両方に収める。画像の最小幅と最小高さは 0 として扱う。画面で読み込みを待つ画像にも同じ規則を当てる。印刷が終わっても画面の倍率を保つ | INV-117、INV-139 |
 | 見出し | `break-after: avoid` | PB-6 |
 | 表の見出しの行 | `thead` の初めの値 `table-header-group` のまま | PB-6 |
 | コードブロックの行 | `pre-wrap` と `overflow-wrap: anywhere` | PF6 |
@@ -12808,14 +12916,14 @@ INV-29・INV-30・INV-36 の内側の判定と INV-68 のグリップの判定�
 - `JsonWindowLayer` は、画面の上下 `nearScreenPx.vertical` (200 px) までの行を置く。長い行では、左右 `nearScreenPx.horizontal` (1,500 px) までにかかる断片だけを置く。`nearScreenRange.ts` は実測から記録した順序付きの位置と窓の座標を受け、交わる範囲を計算する。スクロールでは、入った範囲を足し、外れた範囲の要素と色の範囲を外す。毎回、全行・全断片の DOM の位置を読まない。移動先の色が間に合うまで、その位置で読める字を保つ。
 - `jsonLongLineChars` (2,048 字) 以下の行は、行頭のコメント状態を含めて同梱の highlight.js で色付けする。それを超える行は `jsonTokens.ts` で字句に分ける。キー、文字列、エスケープ、指数を含む数、真偽値、`null`、コメント、編集中の未完成の字句を、同梱の `json` の色と範囲にそろえる。`jsonPieceChars` (512 字) を目安とする断片の切れ目に、読みの状態と横の位置を記録する。切れ目は絵文字の連結や結合文字を含む書記素の途中に置かない。横に移動するたびに行頭から読み直さない。
 - `.jsonc` の本文に `/*` がある場合は、文字列とそのエスケープ、`//` とブロックコメントを見分け、各行頭がブロックコメント内かを 1 回の走査で記録する。`/*` の無い本文では行頭のコメント状態を求める走査は 0 回。編集の後は影響のある状態を更新し、以後の未変更部分の状態が一致した所から控えを使う。
-- 打鍵では触れた字に色を引き継ぐ。200 ms 入力が止まった後に、今の画面付近を正しい色に直す。折りたたみ・展開、貼り付け、置換、Undo、Redo も変更の範囲を渡す。検索と目次の移動では、画面外の移動先を置いてから必要な色と検索の範囲を付ける。IME の下線と検索の印は、表示する字と位置に追随する。
+- 打鍵では触れた字に色を引き継ぐ。長い行では変更の前後の断片と色の範囲を引き継ぎ、入力中も画面付近の断片だけを層に置く。200 ms 入力が止まった後に、変更の影響が及ぶ断片の読みの状態を更新し、今の画面付近を正しい色に直す。折りたたみ・展開、貼り付け、置換、Undo、Redo も変更の範囲を渡す。検索と目次の移動では、画面外の移動先を置いてから必要な色と検索の範囲を付ける。IME の下線と検索の印は、表示する字と位置に追随する。
 - 色・字句・位置の確認を小分けにし、文書・本文・配置に対応する結果だけを使う。文書の入れ替え、編集の終了、本文や倍率の変更で古くなった仕事と通知を捨てる。`CodeEditor` は既存の編集、検索、スクロール、印刷の口から層を動かす。2 つの Entity は文字、状態、数の位置を処理し、DOM と配置の実測は Framework が持つ。
 
 #### 5.31.3 行の位置ととても長い行
 
 - CSS の行高 (13 px の字に `1.5962`、狙いは 20.75 px) を継ぐ。行番号欄から行の位置を実測し、窓と編集欄の座標を同じ倍率にそろえる。JSON の窓を使うときは、`_firstShownLine` による最初の行の判定も同じ座標を使う。塊の中央と両端を確かめ、差が 2 px に収まらない区間は塊を短くする。位置は記録し、入力中は測り直さない。改行・削除・倍率変更で位置が変わったときは、記録の該当箇所を更新する。textarea の高さと幅は全文から確保し、右端・最終行までスクロールできるようにする。
 - **要検証の位置ずれ。** `13 × 1.5962` を行ごとの実測の代わりに使うと、20.75 px との差だけで 10 万行目に約 60 px が積み上がる。WebKit は textarea と行番号欄の連続した行の丸めを積み上げ、層の塊は別に丸められる。5.19.12 の旧行高 20.8 px の実測では、WebKit の 10 万行目と計算値の差が −1,735 px だった。64 行の中央だけが合う塊でも端は 2 px を超えうる。5.19.12 の 10 万行の記録は色なしの検索印である。色付きの各行、行番号、textarea の選択位置を 3 ブラウザで 10 万行まで確かめる (PRT-AJ22)。
-- `snapLineChars` を超える行があるときは、[Edit] の直後から確認が済むまで textarea の字を見せる。確認中は色なし確定の通知を消費しない。200 ms を超えて確認を続けているときだけファイル情報の横に TXT-266 を出し、確認・取消し・文書の入れ替えで外す (問 1 = a、仮決め)。
+- `snapLineChars` を超える行があるときは、[Edit] の直後から確認が済むまで textarea の字を見せる。この長さを超える行に右から左に並ぶ文字または双方向の制御文字がある間は、断片の位置を確認できないため、色を消して textarea の字を見せる。確認中は色なし確定の通知を消費しない。200 ms を超えて確認を続けているときだけファイル情報の横に TXT-266 を出し、確認・取消し・文書の入れ替えで外す (問 1 = a、仮決め)。
 - Safari では約 130,000 字より長い行で、従来の 1/16 px の刻みでは幅の加算がずれるおそれがある。ブラウザ名による分岐の代わりに、実際の字幅、倍率、測った差から刻みを選ぶ。元の字幅の 2.5 % 以内で、textarea と層に同じ補正を施して再測定する。補正後も差が半角 1 字の幅の半分を超える行があれば色を消す。色を消した後は差が 4 分の 1 以下に戻ったときに色を戻す (INV-130 (3))。選択・カーソル・検索の印の位置も同じ補正を使う。
 - Firefox では非常に幅の広い行の textarea 自身の字がカーソルから離れる既知の制限がある (5.19.12)。自動の DOM の位置比較に加え、見える字と textarea の選択の箱を画面で直接比べ、色付きと色なしの結果を記録する (PRT-AJ22)。
 
@@ -13288,6 +13396,12 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | AT-PRC | Prompt Copy | PromptCopy | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-VSM | View State Machine | 閲覧の種類のステートマシン (11-i) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-CCP | Code Command Palette | CodeCommandPalette | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-XFA | Cross Fix A | 目次と見出しのめくり | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-XFB | Cross Fix B | 画像の読み直し・高さ・印刷 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-XFC | Cross Fix C | モーダルとメニューの Esc | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-XFD | Cross Fix D | 検索・描画・コード編集の履歴 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-XFE | Cross Fix E | 大きな JSON の編集 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-XFF | Cross Fix F | 表の挿入と編集、すき間、フルパスの知らせ | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-FT | File Type | ファイルの種類の判定と開くときの確かめ | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-HID | Hidden characters | 見えない文字の知らせ | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-GEN | Generator | ファイルの種類の表の生成器 tools/fileTypes.mjs | `spec/gen2_prerelease_test_spec_ja.md AT.2` |

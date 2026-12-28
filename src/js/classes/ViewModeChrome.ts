@@ -131,12 +131,12 @@ export default class ViewModeChrome {
    * Summary: The method shall let the Index and the command palette follow the view and the code document's language.
    * @purity non-pure
    */
-  updateCodeTools(mode: ViewMode) {
+  updateCodeTools(mode: ViewMode, keepIndexEntries = false) {
     const { currentCodeDocument } = this.parts;
     const language = mode === "code" && currentCodeDocument.document ? languageOrPlaintext(currentCodeDocument.fileName()) : null;
     const hasOutline = language !== null && hasCodeOutline(language);
     this.parts.documentIndex?.setAvailable(mode === "markdown" || hasOutline);
-    this.parts.documentIndex?.setCodeOutline(hasOutline ? this._codeOutline() : null);
+    this.parts.documentIndex?.setCodeOutline(hasOutline ? this._codeOutline() : null, keepIndexEntries);
     this.parts.codeCommands?.setAvailable(language === "json");
   }
 
@@ -220,8 +220,10 @@ export default class ViewModeChrome {
     entries: () => ReturnType<typeof buildCodeOutline>;
     place: (line: number) => { element: HTMLElement; offset: number } | null;
     picked: (line: number) => void;
+    sourceText: () => string;
   } {
     return {
+      sourceText: () => this.parts.showCodeText.shownText(),
       entries: () => buildCodeOutline(this.parts.showCodeText.shownText(), languageOrPlaintext(this.parts.currentCodeDocument.fileName())),
       place: (line: number) => this.parts.openCodeEditor()?.linePlace(line) ?? null,
       picked: (line: number) => this.parts.openCodeEditor()?.moveCaretToLine(line),

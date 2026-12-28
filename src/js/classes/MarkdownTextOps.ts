@@ -3,7 +3,11 @@ import { countBefore, endOfRun, firstInOrder, indexRange, placesOf, sameTextEnd,
 import { canOpenAfter, fenceOf, isClearAfter } from "../formulaRules.ts";
 import { normalizeLineEndings, trailingRunLength, trimTrailingRun } from "../textTransforms.ts";
 import type { DocumentToken, LinkToken } from "../documentTokens.ts";
+import { DELIMITER_CELL, hasTableHeader } from "../tableHeader.ts";
+import { joinTableRow } from "../tableRowText.ts";
 import type { InlineLink, InlineMarks, InlineOp, InlineRun } from "./InlineRuns.ts";
+
+export { DELIMITER_CELL };
 
 // Spec: INV-67 (6).
 const INLINE_LEAVES = new Set(["paragraph", "text", "heading", "table"]);
@@ -18,8 +22,6 @@ const QUOTE_MARKS = /^[ \t]*(?:>[ \t]*)+/;
 const LIST_MARK = /(?:[-+*]|\d{1,9}[.)])(?=[ \t])/g;
 const TASK_BOX = /\[[ xX]\][ \t]*$/;
 const TASK_BOX_ALONE = /^\[[ xX]\][ \t]*$/;
-// Spec: INV-118 (6).
-export const DELIMITER_CELL = /^:?-+:?$/;
 // Why: Runs at the end of a text are counted from the end (trailingRunLength), because a pattern like /[ \t]+$/ is quadratic in a long run that is not at the end.
 const BLANKS = " \t";
 // Spec: INV-52.
@@ -137,7 +139,7 @@ export default class MarkdownTextOps {
     const after = Math.max(caretLine, 1);
     const header = MarkdownTextOps.splitTableRow(lines[0]);
     const cells = header.segments.slice(header.start, header.end).map(() => "  ");
-    const row = MarkdownTextOps._joinRow(header, cells);
+    const row = joinTableRow(header, cells);
     lines.splice(after + 1, 0, row);
     const text = lines.join("\n");
     const end = MarkdownTextOps._lineStart(lines, after + 1) + row.length;
@@ -151,6 +153,7 @@ export default class MarkdownTextOps {
    */
   static insertTableColumn(tableRaw: string, caretOffset: number): TextEdit {
     const lines = tableRaw.split("\n");
+    const keepsEmptyLastCell = hasTableHeader(lines, MarkdownTextOps.splitTableRow);
     const offset = MarkdownTextOps._clamp(caretOffset, tableRaw);
     const caretLine = MarkdownTextOps._lineIndexAt(tableRaw, offset);
     const caretCol = offset - MarkdownTextOps._lineStart(lines, caretLine);
@@ -171,8 +174,11 @@ export default class MarkdownTextOps {
       }
       const row = MarkdownTextOps.splitTableRow(line);
       const cells = row.segments.slice(row.start, row.end);
-      const upToNew = [...cells.slice(0, leftCount), i === 1 ? "---" : "  "];
-      const joined = MarkdownTextOps._joinRow(row, [...upToNew, ...cells.slice(leftCount)]);
+      const before = cells.slice(0, leftCount);
+      const last = before.at(-1);
+      if (last?.endsWith("\\")) before[before.length - 1] = `${last} `;
+      const upToNew = [...before, i === 1 ? "---" : "  "];
+      const joined = joinTableRow(row, [...upToNew, ...cells.slice(leftCount)], keepsEmptyLastCell);
       if (i === caretLine) {
         const head = row.start === 1 ? [row.segments[0]] : [];
         caretEnd = pos + [...head, ...upToNew].join("|").length;
@@ -1296,13 +1302,6 @@ export default class MarkdownTextOps {
    */
   static _pipePositions(line: string): number[] {
     return placesOf(line, "|").filter((pipe) => (pipe - startOfRun(line, pipe, (character) => character === "\\")) % 2 === 0);
-  }
-
-  /** @purity pure */
-  static _joinRow(row: { segments: string[]; start: number; end: number }, cells: string[]): string {
-    const head = row.start === 1 ? [row.segments[0]] : [];
-    const tail = row.end < row.segments.length ? [row.segments[row.segments.length - 1]] : [];
-    return [...head, ...cells, ...tail].join("|");
   }
 
   /**

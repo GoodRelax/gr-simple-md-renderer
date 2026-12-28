@@ -124,10 +124,10 @@ export type PlaceHold = { follow: () => void; stop: () => void };
 /** Summary: ScrollMemento shall implement the port. */
 export interface ScrollPort {
   readScrollTop(): number;
-  restore(pos: number): void;
+  restore(pos: number, resetHorizontal?: boolean): void;
   isPulledBackFrom(pos: number): boolean;
   shownTopEdge(): number;
-  watchUserMoves(onMoved?: (block: DrawnBlock, blockTop: number) => void): { place: () => ReadPlace | null; stop: () => void };
+  watchUserMoves(onMoved?: (block: DrawnBlock, blockTop: number) => void, isCurrent?: () => boolean): { place: () => ReadPlace | null; stop: () => void };
   captureBlockPlace(): ShownPlace | null;
   captureShownBlocks(): ShownPlace[];
   holdPlace(kept: ShownPlace | null): PlaceHold;
