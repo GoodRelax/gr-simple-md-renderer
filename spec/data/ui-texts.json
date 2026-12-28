@@ -309,6 +309,18 @@
     {"id":"TXT-256","codeKey":"messages.edit.pdfFailed","text":{"en":"PDF creation failed."},"roles":["message"],"shownIn":["toast"],"specs":["INV-116"],"note":"Owner rulings JGQA FW1 to FW3 (2026-12-25): the words when a mistake of the program stops the making of a PDF."},
     {"id":"TXT-249","codeKey":"messages.math.tooLarge","text":{"en":"This formula has too many parts to draw. Split it into smaller formulas."},"roles":["tooltip"],"shownIn":["preview"],"specs":["INV-138"],"provisional":"The owner has not seen the text yet."},
     {"id":"TXT-250","codeKey":"messages.math.tooDeep","text":{"en":"This formula is nested too deeply to draw. Split it into smaller formulas."},"roles":["tooltip"],"shownIn":["preview"],"specs":["INV-138"],"provisional":"The owner has not seen the text yet."},
-    {"id":"TXT-251","codeKey":"messages.edit.lossyWrite","text":{"en":"Reading some characters of this file failed. Saving replaces them for good. Save anyway?"},"roles":["message"],"shownIn":["confirm"],"specs":["INV-89"],"provisional":"JGQA EN2"}
+    {"id":"TXT-251","codeKey":"messages.edit.lossyWrite","text":{"en":"Reading some characters of this file failed. Saving replaces them for good. Save anyway?"},"roles":["message"],"shownIn":["confirm"],"specs":["INV-89"],"provisional":"JGQA EN2"},
+    {"id":"TXT-280","codeKey":"messages.linkedDocuments.opening","text":{"en":"Opening..."},"roles":["message"],"shownIn":["toast"],"specs":["INV-149","5.32"]},
+    {"id":"TXT-281","codeKey":"messages.linkedDocuments.outsideFolder","text":{"en":"{name} is outside the folder you chose. Choose a higher folder and open it?"},"parameters":{"name":"string"},"roles":["message"],"shownIn":["confirm"],"specs":["INV-149","5.32"]},
+    {"id":"TXT-282","codeKey":"messages.linkedDocuments.wrongFolder","text":{"en":"This folder doesn't contain the file you opened. Choose its folder and try again."},"roles":["message"],"shownIn":["alert"],"specs":["INV-149","5.32"]},
+    {"id":"TXT-283","codeKey":"messages.linkedDocuments.noFolderAccess","text":{"en":"Folder access couldn't be shared. Choose a folder when you open the next link."},"roles":["message"],"shownIn":["toast"],"specs":["INV-149","5.32"]},
+    {"id":"TXT-284","codeKey":"messages.linkedDocuments.rootPath","text":{"en":"Use a relative path such as ./{name}."},"parameters":{"name":"string"},"roles":["message"],"shownIn":["alert"],"specs":["INV-149","5.32"]},
+    {"id":"TXT-285","codeKey":"messages.linkedDocuments.copyFailed","text":{"en":"GRSMD couldn't copy the folder path. Choose the document's folder manually."},"roles":["message"],"shownIn":["alert"],"specs":["INV-149","5.32"]},
+    {"id":"TXT-286","codeKey":"messages.linkedDocuments.unsupportedType","text":{"en":"GRSMD can only open .md and .markdown files from links."},"roles":["message"],"shownIn":["alert"],"specs":["INV-149","5.32"]},
+    {"id":"TXT-287","codeKey":"messages.linkedDocuments.notFound","text":{"en":"GRSMD can't find {name}."},"parameters":{"name":"string"},"roles":["message"],"shownIn":["alert"],"specs":["INV-149","5.32"]},
+    {"id":"TXT-288","codeKey":"messages.linkedDocuments.noFolderSelected","text":{"en":"No folder was selected."},"roles":["message"],"shownIn":["alert"],"specs":["INV-149","5.32"]},
+    {"id":"TXT-289","codeKey":"messages.linkedDocuments.cannotRead","text":{"en":"GRSMD can't read {name}."},"parameters":{"name":"string"},"roles":["message"],"shownIn":["alert"],"specs":["INV-149","5.32"]},
+    {"id":"TXT-290","codeKey":"messages.linkedDocuments.noNewTab","text":{"en":"GRSMD couldn't open a new tab. Allow pop-ups and try again."},"roles":["message"],"shownIn":["alert"],"specs":["INV-149","5.32"]},
+    {"id":"TXT-291","codeKey":"messages.linkedDocuments.noOriginal","text":{"en":"GRSMD can't find the original GRSMD.html."},"roles":["message"],"shownIn":["alert"],"specs":["INV-149","5.32"]}
   ]
 }

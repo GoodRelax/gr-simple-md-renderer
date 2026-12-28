@@ -16,7 +16,7 @@ import type { CodeDrawingPort, CodeViewShown, LibraryPort, Theme } from "../rend
 import type { FileReference } from "../fileReference.ts";
 
 /** Summary: The type shall hold what the events of 11-i carry (a Markdown text or a code file). */
-type ViewInput = { text?: string; theme?: Theme; isReload?: boolean; file?: File; onShown?: CodeViewShown };
+type ViewInput = { text?: string; theme?: Theme; isReload?: boolean; file?: File; onShown?: CodeViewShown; onMarkdownShown?: () => void };
 
 /** Summary: The type shall hold the outer parts that a change of the view uses. */
 type ViewKindPorts = {
@@ -119,8 +119,8 @@ export default class SwitchViewKind {
    * @param options - isReload: [Reload] read the text again
    * @purity non-pure
    */
-  async loadMarkdown(text: string, theme: string, { isReload = false }: { isReload?: boolean } = {}) {
-    await this._dispatchView("markdownLoadRequested", { text, theme: theme as Theme, isReload });
+  async loadMarkdown(text: string, theme: string, { isReload = false, onShown }: { isReload?: boolean; onShown?: () => void } = {}) {
+    await this._dispatchView("markdownLoadRequested", { text, theme: theme as Theme, isReload, onMarkdownShown: onShown });
   }
 
   /**
@@ -131,9 +131,9 @@ export default class SwitchViewKind {
    * @returns settles when the full render is done, or null when the document is drawn already or is another one
    * @purity non-pure
    */
-  showUndrawnMarkdown(text: string, theme: Theme, isReload: boolean): Promise<void> | null {
+  showUndrawnMarkdown(text: string, theme: Theme, isReload: boolean, onMarkdownShown?: () => void): Promise<void> | null {
     if (this._body.takenBody() !== text) return null;
-    return this._changeView("markdownLoadRequested", { text, theme, isReload }) as Promise<void>;
+    return this._changeView("markdownLoadRequested", { text, theme, isReload, onMarkdownShown }) as Promise<void>;
   }
 
   /**
@@ -277,7 +277,7 @@ export default class SwitchViewKind {
         this.state.setMarkdownText("");
         break;
       case "renderAll":
-        return this._rendering.renderAll(text ?? "");
+        return this._rendering.renderAll(text ?? "", input.onMarkdownShown);
       case "clearDocument":
         this._clearDocument();
         break;

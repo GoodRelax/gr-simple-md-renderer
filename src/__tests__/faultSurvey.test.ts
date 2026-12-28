@@ -89,6 +89,7 @@ import MarkdownTable from "../js/classes/MarkdownTable.ts";
 import MarkdownTextOps from "../js/classes/MarkdownTextOps.ts";
 import PaletteButtonRefresh from "../js/classes/PaletteButtonRefresh.ts";
 import OpenedBlock from "../js/classes/OpenedBlock.ts";
+import OpenLinkedDocument from "../js/classes/OpenLinkedDocument.ts";
 import PaletteCommands from "../js/classes/PaletteCommands.ts";
 import RedrawWithLibraries from "../js/classes/RedrawWithLibraries.ts";
 import RenderDocument from "../js/classes/RenderDocument.ts";
@@ -127,7 +128,7 @@ import type { FakeFileAccess, FakeFileHandle } from "./helpers/fakeFs.ts";
 const STEP_CLASSES: Readonly<Record<string, unknown>> = {
   ApplicationState, AskToLoadImages, AskToSendDiagrams, BlockCaretMap, BlockClipboard, BlockEditController, BlockGapInsert, BlockRangeSelection, BlockTextarea, BlockTextareaHeight, BlockTextareaSpellMarks, ChangeTheme, CheckFileChange, CheckUnsavedText, ClipboardLink, CodeDocument, ConfirmOverwrite,
   CodeEditHistory, CodeEditor, CurrentCodeDocument, SwitchDocument, TellFileChangedOnDisk, TellFullPathLinks, DocumentFind, HoldMarkdownDocument, DocumentOpening, DocumentSaving, DocumentSession, DomImagePlaceholder, DrawDiagrams, EditCodeText, EditMarkdownBody, EditPalette, EventDispatcher,
-  EventTurn, FoldOrUnfoldJson, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, OpenedBlock, PaletteButtonRefresh, PaletteCommands, RedrawWithLibraries,
+  EventTurn, FoldOrUnfoldJson, InlineRuns, InvisibleCharOverlay, KeepReadingPlace, KeyboardShortcuts, MarkdownBlockModel, MarkdownBody, MarkdownRenderer, MarkdownTable, MarkdownTextOps, OpenedBlock, OpenLinkedDocument, PaletteButtonRefresh, PaletteCommands, RedrawWithLibraries,
   ReadCodeFile, RenderDocument, RenderQueue, RunOneSave, SaveCodeDocument, SaveMarkdownDocument, ScrollMemento, ShowCodeText, SpellPanel, SwitchCodeEditMode, SwitchViewKind, TableCellEditor, TellColoringDisabled, TopEditor, UIController, UnsavedMark, ViewModeChrome,
   WriteDocumentFile,
 };
@@ -221,6 +222,9 @@ const OWN_WORDS: Readonly<Record<string, string>> = { "doc.md": "Title", "other.
 let app: TestApp;
 let access: FakeFileAccess;
 let files: FakeFileHandle[];
+let links: OpenLinkedDocument<{ name: string }, { name: string }>;
+const linkedFolder = { name: "docs" };
+const higherFolder = { name: "work" };
 
 const immediate = () => new Promise<void>((resolve) => void setImmediate(resolve));
 const frame = () => new Promise<void>((resolve) => void setTimeout(resolve, 2));
@@ -254,7 +258,20 @@ function fakeSpelling() {
 async function start(isSpelled = false) {
   access = fakeFileAccess();
   files = [];
-  app = await setupApp({ fileAccess: access, clipboard: fakeClipboard(URL), withIndex: true, withSearch: true, codeDialog: dialog, codeEditor: true, ...(isSpelled ? { spelling: fakeSpelling() } : {}) });
+  app = await setupApp({ fileAccess: access, clipboard: fakeClipboard(URL), withIndex: true, withSearch: true, codeDialog: dialog, codeEditor: true, openLink: (href) => links.openLink(href), ...(isSpelled ? { spelling: fakeSpelling() } : {}) });
+  links = new OpenLinkedDocument(app.documents, {
+    pickFolder: async (start) => start === linkedFolder ? higherFolder : linkedFolder,
+    resolveInside: async (_folder, child) => child === linkedFolder ? ["docs"] : ["doc.md"],
+    matchesLaunch: async () => true,
+    readTarget: async () => ({ name: "other.md" }),
+    copyFolder: async () => true,
+  }, {
+    hasOriginal: true,
+    openLinkedTab: () => ({ send: async () => true, cancel: () => {} }),
+  }, {
+    askHigher: () => true,
+    tell: () => {},
+  });
   // Why: The app of the tests has a fake code view, so no class in STEP_CLASSES has these steps, which the page calls without a part between.
   for (const name of ["showText", "takeSavedFile", "currentMeta"] as const) {
     const run = app.sourceFileRenderer[name].getMockImplementation();
@@ -451,6 +468,18 @@ const selectTypedInBlock = async () => {
 };
 
 const OPERATIONS: Operation[] = [
+  {
+    name: "document: open a link outside the chosen folder",
+    before: async () => { await openMarkdown({ md: `${DOC}\n[Linked](../other.md)\n` }); await typeInBlock(); },
+    act: () => (app.preview.querySelector('a[href="../other.md"]') as HTMLElement).click(),
+    ...typed,
+  },
+  {
+    name: "document: receive a linked folder",
+    before: inTypedBlock,
+    act: () => links.remember(linkedFolder, ["doc.md"], files[0]),
+    ...typed,
+  },
   { name: "cell: type", before: async () => { await openMarkdown(); tap(cellAt(1, 0)); await rest(); openedCell().textContent = TYPED; }, act: () => fireInput(openedCell()), ...typed },
   { name: "cell: Tab", before: inTypedCell, act: key("Tab"), ...typed },
   { name: "cell: Shift+Tab", before: inTypedCell, act: key("Tab", { shiftKey: true }), ...typed },
@@ -890,6 +919,20 @@ describe("the steps where the survey throws", () => {
     const useCases = partRows(spec).filter(({ path, layer }) => layer === "Use Case" && path.startsWith("classes/")).map(({ path }) => path.slice("classes/".length, -".ts".length));
     expect(useCases.length).toBeGreaterThan(10);
     expect(useCases.filter((name) => !(name in STEP_CLASSES))).toEqual([]);
+  });
+
+  it("should count the linked document steps when a link is opened and a folder is received (INV-149)", async () => {
+    await measure(OPERATIONS.find(({ name }) => name === "document: open a link outside the chosen folder") as Operation, NO_STEP, 1);
+    const steps = [...probe.state.counts.keys()];
+    close();
+    await measure(OPERATIONS.find(({ name }) => name === "document: receive a linked folder") as Operation, NO_STEP, 1);
+    steps.push(...probe.state.counts.keys());
+    close();
+    expect(steps).toEqual(expect.arrayContaining([
+      "OpenLinkedDocument.openLink", "OpenLinkedDocument._origin", "OpenLinkedDocument._baseFor",
+      "OpenLinkedDocument._choose", "OpenLinkedDocument._locate", "OpenLinkedDocument._keep",
+      "OpenLinkedDocument._follow", "OpenLinkedDocument.remember",
+    ]));
   });
 
   it("should count the end of the consent for the images and the reload mark when a document is dropped (INV-43, INV-110)", async () => {

@@ -149,6 +149,30 @@
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
     {
+      "key": "linkedDocumentFolder",
+      "id": "TRM-103",
+      "label": {
+        "en": "Chosen folder",
+        "ja": "選んだフォルダー"
+      },
+      "definition": {
+        "en": "The directory the reader grants GRSMD access to for relative Markdown links. Its handle and the current document's position inside it are kept in tab memory (INV-149).",
+        "ja": "相対リンクから Markdown を開くために、利用者が読み取りを許したフォルダー。そのハンドルと範囲内の文書の位置をタブのメモリに持つ (INV-149)"
+      }
+    },
+    {
+      "key": "tabHandover",
+      "id": "TRM-104",
+      "label": {
+        "en": "Tab handover",
+        "ja": "タブ間の受け渡し"
+      },
+      "definition": {
+        "en": "A one-time transfer of a linked file and, when usable, its file and directory handles to the new GRSMD tab (INV-149).",
+        "ja": "リンク先のファイルと、利用できるときはファイルとフォルダーのハンドルを、新しい GRSMD のタブへ渡す 1 回限りの処理 (INV-149)"
+      }
+    },
+    {
       "key": "sourceFileRenderer",
       "id": "TRM-6",
       "label": {

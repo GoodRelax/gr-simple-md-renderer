@@ -49,6 +49,10 @@ import ImageZoomControls from "./classes/ImageZoomControls.ts";
 import DiagramPanController from "./classes/DiagramPanController.ts";
 import DiagramCopyController from "./classes/DiagramCopyController.ts";
 import LocalFileAccess from "./classes/LocalFileAccess.ts";
+import FolderAccess from "./classes/FolderAccess.ts";
+import OpenLinkedDocument from "./classes/OpenLinkedDocument.ts";
+import TabHandover from "./classes/TabHandover.ts";
+import { alertLinkedDocument } from "./documentNotices.ts";
 import RunOneSave from "./classes/RunOneSave.ts";
 import SaveMarkdownDocument from "./classes/SaveMarkdownDocument.ts";
 import TellFullPathLinks from "./classes/TellFullPathLinks.ts";
@@ -113,7 +117,8 @@ const elements = {
 } as UIElements;
 
 // Spec: INV-140 (2)(4).
-setToastContainer(document.getElementById("toastContainer"));
+const toastContainer = document.getElementById("toastContainer");
+setToastContainer(toastContainer);
 const appPartIds = new Set([...document.querySelectorAll("[id]")].map((part) => part.id)); // Why: No document is on the page yet, so each id is one of the app.
 keepLabelPressesInside(elements.preview);
 
@@ -244,6 +249,13 @@ const scrollEngine = new SmoothScrollEngine(CONFIG.scroll, elements.preview, () 
 const fileAccess = new LocalFileAccess(window);
 const oneSave = new RunOneSave(); // Spec: INV-54.
 const documents = new HoldMarkdownDocument(fileAccess, { oneSave, defaultFileName: CONFIG.edit.defaultFileName });
+// Spec: INV-149.
+const folders = new FolderAccess();
+const handover = new TabHandover(boot.isLaunchCopy ? boot.grsmdUrl : window.location.href);
+const linkedDocuments = new OpenLinkedDocument(documents, folders, handover, {
+  askHigher: (name) => consentDialog.askHigher(name),
+  tell: alertLinkedDocument,
+});
 const checkFileChange = new CheckFileChange(fileAccess);
 const writeDocumentFile = new WriteDocumentFile(fileAccess, new ConfirmOverwrite(checkFileChange)); // Spec: INV-111 (9).
 const tellFullPathLinks = new TellFullPathLinks((body) => markdownParser.lexFull(body)); // Spec: INV-147.
@@ -294,6 +306,7 @@ const ui = new UIController(drawing, state, elements, scrollEngine, {
   saveMarkdownDocument,
   fileDialog: codeFileDialog, // Spec: INV-89 (10).
   grsmdUrl: boot.grsmdUrl,
+  openLink: folders.supported ? (href) => linkedDocuments.openLink(href) : undefined,
   // Spec: INV-111.
   saveConflict: new SaveConflictDialog(byId("saveConflictModal"), CONFIG.messages.edit.saveConflict),
   isApple,
@@ -301,7 +314,10 @@ const ui = new UIController(drawing, state, elements, scrollEngine, {
   printPdf: (size) => void pdfOutput.print(size),
   documentIndex,
   createUnsavedCheck: (places) => new CheckUnsavedText(documents, places), // Spec: INV-21, INV-22.
-  createSwitchDocument: (texts) => new SwitchDocument({ turn, documents, ...texts }), // Spec: 5.14.11.
+  createSwitchDocument: (texts) => new SwitchDocument({
+    turn, documents, ...texts,
+    onMarkdownTaken: (previous) => linkedDocuments.documentChanged(previous),
+  }), // Spec: 5.14.11, INV-149.
   // Spec: INV-85.
   // Summary: The code view's highlight.js shall color the code editor.
   createCodeEdit: (host) =>
@@ -450,4 +466,17 @@ if (diagramControllers.pan) {
 // dialog answers all the boxes held until then.
 libraries.connect(drawing.redrawing, drawing.sending);
 libraries.dispatchPage("coreStarted", { receiveEarlyInput: turn.entry((early) => ui.receiveEarlyInput(early)) });
+if (boot.linkedChannel) {
+  // Spec: INV-149.
+  // Why: The core takes the early drop or paste first, so it wins even if the linked file arrives at once.
+  const channel = boot.linkedChannel;
+  boot.linkedChannel = null;
+  handover.receive(channel, folders, toastContainer, turn.entry((file, place, stopWaiting) =>
+    ui.opening.openDroppedFile(file, place ? Promise.resolve(place.handle) : null, null, file.lastModified, {
+      opened: () => linkedDocuments.acceptFolder(place, file.name),
+      stopWaiting,
+    }),
+  ), () => linkedDocuments.canCloseTab(ui.opening.hasOpeningRequested, ui.checkUnsavedText.hasTextToLose()))
+    .catch(() => alertLinkedDocument("cannotRead", ""));
+}
 performance.mark("grsmd-core-ready");

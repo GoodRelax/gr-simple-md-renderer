@@ -261,6 +261,20 @@ export const UI_TEXTS = {
       tooLarge: "This formula has too many parts to draw. Split it into smaller formulas.", // TXT-249, INV-138
       tooDeep: "This formula is nested too deeply to draw. Split it into smaller formulas.", // TXT-250, INV-138
     },
+    linkedDocuments: {
+      opening: "Opening...", // TXT-280, INV-149, 5.32
+      outsideFolder: (name: string) => `${name} is outside the folder you chose. Choose a higher folder and open it?`, // TXT-281, INV-149, 5.32
+      wrongFolder: "This folder doesn't contain the file you opened. Choose its folder and try again.", // TXT-282, INV-149, 5.32
+      noFolderAccess: "Folder access couldn't be shared. Choose a folder when you open the next link.", // TXT-283, INV-149, 5.32
+      rootPath: (name: string) => `Use a relative path such as ./${name}.`, // TXT-284, INV-149, 5.32
+      copyFailed: "GRSMD couldn't copy the folder path. Choose the document's folder manually.", // TXT-285, INV-149, 5.32
+      unsupportedType: "GRSMD can only open .md and .markdown files from links.", // TXT-286, INV-149, 5.32
+      notFound: (name: string) => `GRSMD can't find ${name}.`, // TXT-287, INV-149, 5.32
+      noFolderSelected: "No folder was selected.", // TXT-288, INV-149, 5.32
+      cannotRead: (name: string) => `GRSMD can't read ${name}.`, // TXT-289, INV-149, 5.32
+      noNewTab: "GRSMD couldn't open a new tab. Allow pop-ups and try again.", // TXT-290, INV-149, 5.32
+      noOriginal: "GRSMD can't find the original GRSMD.html.", // TXT-291, INV-149, 5.32
+    },
   },
   fileDrop: {
     messages: {

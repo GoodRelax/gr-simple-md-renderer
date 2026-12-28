@@ -2,8 +2,10 @@
 // Summary: The module shall hold what the user is told about the code document and about the save of either document: the text of a notice, the text of each end of a save, and the lines that an encoding cannot write.
 import { CONFIG } from "./config.ts";
 import { unencodableMessage } from "./unencodableText.ts";
+import { showToast } from "./utils.ts";
 import type { CodeNotice } from "./codeEditPorts.ts";
 import type { ToldEnd } from "./savingPorts.ts";
+import type { LinkNotice } from "./classes/OpenLinkedDocument.ts";
 
 /**
  * Summary: The function shall return the toast of an end of a save.
@@ -60,4 +62,23 @@ export function textOfNotice(notice: CodeNotice): string {
  */
 export function alertUnencodable(encoding: string, lines: readonly number[]) {
   window.alert(unencodableMessage(encoding, lines));
+}
+
+/**
+ * Spec: INV-149.
+ * Summary: The function shall show one notice for a linked document, using the existing unnamed notice when there is no name to show.
+ * @purity non-pure
+ */
+export function alertLinkedDocument(reason: LinkNotice, name: string) {
+  const texts = CONFIG.messages.linkedDocuments;
+  if (reason === "noFolderAccess") {
+    showToast(texts.noFolderAccess, CONFIG.codeView.toastDurationMs);
+    return;
+  }
+  if (reason === "unsafeName") {
+    window.alert(name ? texts.cannotRead(name) : CONFIG.messages.link.notOpened(""));
+    return;
+  }
+  const message = texts[reason];
+  window.alert(typeof message === "function" ? message(name) : message);
 }

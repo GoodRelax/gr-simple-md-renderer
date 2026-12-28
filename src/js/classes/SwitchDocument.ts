@@ -12,7 +12,11 @@ import type { NewDocument } from "./MarkdownBody.ts";
 export type DocumentTexts = { body: MarkdownBody; currentCodeDocument: CurrentCodeDocument };
 
 /** Summary: The type shall hold the queue of events of the page and the three parts that take the new document. */
-type SwitchParts = DocumentTexts & { turn: EventTurn; documents: HoldMarkdownDocument };
+type SwitchParts = DocumentTexts & {
+  turn: EventTurn;
+  documents: HoldMarkdownDocument;
+  onMarkdownTaken?: (previous: OpenedDocument["location"]) => void;
+};
 
 /** Summary: The type shall hold what takes the place of the current document, made before anything changes: null for none, and left out for a part that stays. */
 type NewDocuments = { body?: NewDocument | null; opened?: OpenedDocument | null; code?: NewCodeDocument };
@@ -26,6 +30,7 @@ export type DocumentChangeStages = {
   prepare: () => { next: NewDocuments; show: () => Promise<void> };
   leave: readonly (() => void)[];
   tell?: () => void;
+  taken?: () => void;
 };
 
 /**
@@ -49,7 +54,7 @@ export default class SwitchDocument {
    * @returns settles as show() does, or at once when the document before was kept
    * @purity non-pure
    */
-  changeDocument({ name, prepare, leave, tell }: DocumentChangeStages): Promise<void> {
+  changeDocument({ name, prepare, leave, tell, taken }: DocumentChangeStages): Promise<void> {
     let ready: ReturnType<typeof prepare>;
     try {
       ready = prepare();
@@ -58,7 +63,12 @@ export default class SwitchDocument {
       return Promise.resolve();
     }
     const { next, show } = ready;
+    const previous = this.parts.onMarkdownTaken ? this.parts.documents.location : null;
     this._takeDocument(next);
+    if (next.opened !== undefined && this.parts.onMarkdownTaken) {
+      this.runSteps(name, [() => this.parts.onMarkdownTaken?.(previous)]);
+    }
+    if (taken) this.runSteps(name, [taken]);
     /** @purity non-pure */
     return new Promise((settle) => {
       const left = [...leave];

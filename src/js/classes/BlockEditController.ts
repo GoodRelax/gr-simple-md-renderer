@@ -29,6 +29,7 @@ import type { BlockRangeHost } from "./BlockRangeSelection.ts";
 import type { LeafTableReader, TextEdit } from "./MarkdownTextOps.ts";
 import type { TappedPlace, TextPlace, BlockTarget, CellTarget, TableSourceTarget, TableMarginTarget, GapTarget, InsertTarget, ShowOnlyTarget, BlockRange, TableOperationTarget, FormatTarget, BlockEditTarget, BlockTextEntryNeeds, BlockTextEntryPort, OpenBlockTextEntry, TextEditContext } from "../blockEditPorts.ts";
 import { isBeyondDragThreshold, isPointerlessClick, CLICK_CONTROL_SELECTOR, OPEN_EXCLUDED_SELECTOR } from "../pointerInput.ts";
+import { isRelativeLink } from "../linkAddresses.ts";
 import { linkOp } from "./InlineRuns.ts";
 import { BROWSING, IDLE, EDITING, CELL, BROWSING_UNRENDERED, IDLE_UNRENDERED, BROWSING_STATES, IDLE_STATES, OPPOSITE_GUARDS, blockEditStateMachine } from "../blockEditTransitions.ts";
 import type { BlockEditInputKind } from "../blockEditTransitions.ts";
@@ -1627,6 +1628,18 @@ export default class BlockEditController {
     // Spec: INV-73.
     // Summary: A touch on a gap between blocks, in the preview and not on the top bar over it, shall show its line at pointerup and open no block.
     const onPreview = node instanceof Node && this.preview.contains(node);
+    // Spec: INV-149.
+    // Why: The linked document opens elsewhere, so this press must leave the editor, its selection and the layout in place.
+    const canFollow = onPreview && !inEditor && e.button < 2 && typeof window.showDirectoryPicker === "function";
+    const link = canFollow && node instanceof Element ? node.closest("a, area") : null;
+    const href = link && linkAddressOf(link);
+    if (href !== null && isRelativeLink(href, (link as Element).baseURI)) {
+      this._press = null;
+      this._pressedControl = (node as Element).closest(CLICK_CONTROL_SELECTOR);
+      this._isCommitDueAtClick = false;
+      e.preventDefault();
+      return;
+    }
     const isGapTouch = outside && onPreview && !onGapLine && e.pointerType !== "mouse" && e.button === 0;
     const gap = isGapTouch ? this._gaps.gapAt(e.clientX, e.clientY) : null;
     const isMainPressOnPage = (outside || inSessionTable) && e.button === 0;

@@ -11,8 +11,11 @@ const TEXT = [
   "para",
 ].join("\n\n");
 
-/** Summary: The function shall open the document and return the list that collects the dialogs. */
+/** Summary: The function shall open the document without folder picking and collect the dialogs. */
 async function open(page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "showDirectoryPicker", { configurable: true, value: undefined });
+  });
   const dialogs = [];
   page.on("dialog", (dialog) => {
     dialogs.push([dialog.type(), dialog.message()]);
@@ -59,7 +62,7 @@ test("AT-LNK-14 (INV-124) should keep unsaved changes and edit mode", async ({ p
   await editor.pressSequentially("EDITED");
   await link(page, "rel").click();
   await expectStayed(page, dialogs, ["b c.md"]);
-  await expect(page.locator("#preview")).toContainText("EDITED");
+  await expect(editor).toHaveValue(/EDITED/);
   await expect(page).toHaveTitle(/^\* /);
   await expect(page.locator(".edit-palette")).toBeVisible();
 });

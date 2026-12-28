@@ -9,7 +9,7 @@ const SHARE_PATH = /^\/\/[^/?.][^/]*\/[^/]+\//;
 
 // Why: Windows drops a dot or a space at the end of a name, and a browser can read an encoded separator as one, so such a name can stand for another folder than the one it shows.
 // Why: Windows can open a device for a name such as NUL or COM1, in whatever folder it stands.
-const UNCLEAR_NAME = /[\\/:\u0000-\u001f]|[. ]$|^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9\u00b9\u00b2\u00b3]) *(?:\.|$)/i;
+export const UNCLEAR_NAME = /[\\/:\u0000-\u001f]|[. ]$|^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9\u00b9\u00b2\u00b3]) *(?:\.|$)/i;
 
 /** @purity pure */
 function urlOrNull(address: string, baseUrl?: string): URL | null {

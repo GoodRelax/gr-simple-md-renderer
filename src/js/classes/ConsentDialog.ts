@@ -7,6 +7,14 @@ import type { AskedPlace, DiagramConsentPort, ImageConsentPort } from "../consen
  */
 export default class ConsentDialog implements ImageConsentPort, DiagramConsentPort {
   /**
+   * Spec: INV-149.
+   * @purity non-pure
+   */
+  askHigher(name: string): boolean {
+    return window.confirm(CONFIG.messages.linkedDocuments.outsideFolder(name));
+  }
+
+  /**
    * Spec: INV-19, INV-143 (3).
    * Why: Each sentence is fixed (owner ruling R14), so the placeholders name the hosts and the folders.
    * @purity non-pure

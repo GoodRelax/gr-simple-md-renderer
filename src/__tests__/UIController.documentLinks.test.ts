@@ -17,6 +17,10 @@ import { tap } from "./helpers/editDom.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { Mock } from "vitest";
 import { anchorOfLink, isRelativeLink, linkedFileName } from "../js/linkAddresses.ts";
+import { alertLinkedDocument } from "../js/documentNotices.ts";
+import OpenLinkedDocument from "../js/classes/OpenLinkedDocument.ts";
+import type { FileReference } from "../js/fileReference.ts";
+import { deferred, fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
 
 // Spec: INV-124, INV-125, INV-126.
 
@@ -222,10 +226,12 @@ describe("a press on a link of the document (INV-124)", () => {
     expect(alertSpy.mock.calls).toEqual([[notOpened("pic.svg")], [notOpened("area.md")]]);
   });
 
-  it("AT-LNK-08 should ask for the image only when an external image inside a relative link is pressed (INV-19)", async () => {
-    await open("[![badge](https://example.com/i.png)](b.md)\n");
-    expect(press(".external-image-placeholder")).toBe(true);
+  it.each([["click", 0], ["auxclick", 1]] as const)("AT-LNK-08 should ask for image consent only on %s inside a relative link (INV-19)", async (type, button) => {
+    const openLink = vi.fn(async (_href: string) => {});
+    await open("[![badge](https://example.com/i.png)](b.md)\n", { openLink });
+    expect(press(".external-image-placeholder", { button }, type)).toBe(true);
     expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(openLink).not.toHaveBeenCalled();
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
@@ -248,6 +254,262 @@ describe("a press on a link of the document (INV-124)", () => {
     expect(document.title.startsWith(CONFIG.edit.titleUnsavedPrefix)).toBe(true);
     expect(app.ui.palette.isShown()).toBe(true);
     expect(window.confirm).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["click", {}],
+    ["click", { ctrlKey: true }],
+    ["click", { metaKey: true }],
+    ["click", { shiftKey: true }],
+    ["click", { detail: 0 }],
+    ["auxclick", { button: 1 }],
+  ] as const)("AT-LKD-129 should give a relative link to the use case on %s", async (type, init) => {
+    const openLink = vi.fn(async (_href: string) => {});
+    await open("[b](docs/b.md?raw=1#far)\n", { openLink });
+    expect(press("a", init, type)).toBe(true);
+    expect(openLink.mock.calls).toEqual([["docs/b.md?raw=1#far"]]);
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it("AT-LKD-130 should keep the open editor and unsaved text through a mouse press on a linked document", async () => {
+    vi.stubGlobal("showDirectoryPicker", vi.fn());
+    const openLink = vi.fn(async (_href: string) => {});
+    await open("[b](b.md)\n\npara\n", { openLink });
+    app.ui.toggleEditPalette();
+    tap(app.block((b) => b.raw.startsWith("para")).el.firstElementChild as HTMLElement);
+    const editor = app.blockEditor();
+    editor.value = "EDITED";
+    const link = app.preview.querySelector("a") as HTMLElement;
+    const top = app.preview.scrollTop;
+    tap(link);
+    expect(press("a", { detail: 1 })).toBe(true);
+    await settle();
+    expect(openLink.mock.calls).toEqual([["b.md"]]);
+    expect(app.blockEditor()).toBe(editor);
+    expect(editor.value).toBe("EDITED");
+    expect(app.preview.scrollTop).toBe(top);
+  });
+
+  it("AT-LKD-131 should leave a prior document in place when a linked file arrives late", async () => {
+    await open("# My document\n");
+    const before = app.preview.innerHTML;
+    const opened = vi.fn();
+    await app.ui.opening.openDroppedFile(new File(["# Late\n"], "late.md"), null, null, 1, { opened, stopWaiting: vi.fn() });
+    expect(opened).not.toHaveBeenCalled();
+    expect(app.preview.innerHTML).toBe(before);
+  });
+
+  it("AT-LKD-132 should run the drop checks before announcing lost folder access", async () => {
+    app = await setupApp();
+    const opened = vi.fn();
+    await app.ui.opening.openDroppedFile(new File(["a\u0000b"], "binary.md"), null, null, 1, { opened, stopWaiting: vi.fn() });
+    expect(opened).not.toHaveBeenCalled();
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a refused file", new File(["MZ"], "tool.exe")],
+    ["a canceled encoding question", new File([Uint8Array.of(0x82, 0xa0)], "later.md")],
+  ])("INV-149 should finish opening the linked document after %s", async (_reason, later) => {
+    app = await setupApp();
+    const data = deferred<ArrayBuffer>();
+    const file = new File(["# Linked\n"], "b.md");
+    vi.spyOn(file, "arrayBuffer").mockReturnValue(data.promise);
+    const opened = vi.fn();
+    const opening = app.ui.opening.openDroppedFile(file, null, null, 1, { opened, stopWaiting: vi.fn() });
+    document.dispatchEvent(dropEvent(later));
+    await settle();
+    data.resolve(new TextEncoder().encode("# Linked\n").buffer);
+    await opening;
+    expect(app.preview.querySelector("h1")?.textContent).toBe("Linked");
+    expect(opened).toHaveBeenCalledOnce();
+  });
+
+  it("INV-149 should end the opening notice when the encoding question appears", async () => {
+    const choice = deferred<null>();
+    const askOpen = vi.fn(() => choice.promise);
+    app = await setupApp({ codeDialog: { askOpen } });
+    const stopWaiting = vi.fn();
+    const file = new File([Uint8Array.of(0x82, 0xa0)], "b.md");
+    const opening = app.ui.opening.openDroppedFile(file, null, null, 1, { opened: vi.fn(), stopWaiting });
+    await settle();
+    expect(askOpen).toHaveBeenCalledOnce();
+    expect(stopWaiting).toHaveBeenCalledOnce();
+    choice.resolve(null);
+    await opening;
+  });
+
+  it("INV-149 should tell the reader about unavailable shared access in a toast", () => {
+    vi.mocked(showToast).mockClear();
+    alertLinkedDocument("noFolderAccess", "b.md");
+    expect(vi.mocked(showToast).mock.calls).toEqual([[CONFIG.messages.linkedDocuments.noFolderAccess, CONFIG.codeView.toastDurationMs]]);
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  /** Summary: The function shall connect folder selection to the document changes made by the page. */
+  async function withLinkedFolders() {
+    const folder = { name: "work" };
+    const target = { name: "next.md" };
+    const pickFolder = vi.fn(async (_start: FileReference | typeof folder | null) => folder);
+    const resolveInside = vi.fn(async (_folder: typeof folder, _child: FileReference | typeof folder): Promise<string[] | null> => ["docs", "a.md"]);
+    const readTarget = vi.fn(async (_folder: typeof folder, _names: string[]) => target);
+    const send = vi.fn(async () => true);
+    let links: OpenLinkedDocument<typeof folder, typeof target>;
+    app = await setupApp({
+      fileAccess: fakeFileAccess(),
+      openLink: (href) => links.openLink(href),
+      onMarkdownTaken: (previous) => links.documentChanged(previous),
+    });
+    links = new OpenLinkedDocument(app.documents, {
+      pickFolder, resolveInside, readTarget,
+      matchesLaunch: async () => true, copyFolder: async () => true,
+    }, {
+      hasOriginal: true, openLinkedTab: () => ({ send, cancel: () => {} }),
+    }, {
+      askHigher: () => false, tell: alertLinkedDocument,
+    });
+    return { folder, links, pickFolder, resolveInside, readTarget, send };
+  }
+
+  /** Spec: INV-149. @purity non-pure */
+  async function openFileWithLink(name: string, href = "next.md") {
+    const text = `[Next](${href})\n`;
+    const handle = fakeFileHandle({ name, content: [text] });
+    await app.ui.opening.openDroppedFile(new File([text], name), Promise.resolve(handle));
+    return handle;
+  }
+
+  it.each(["replacement", "Clear then replacement"])("AT-LKD-133 should reuse the folder after %s with a file inside it", async (way) => {
+    const { folder, pickFolder, resolveInside, send } = await withLinkedFolders();
+    const a = await openFileWithLink("a.md");
+    expect(press("a")).toBe(true);
+    await settle();
+    if (way === "Clear then replacement") {
+      app.elements.clearBtn.click();
+      await settle();
+      expect(app.documents.session).toBeNull();
+    }
+    resolveInside.mockResolvedValueOnce(["docs", "b.md"]);
+    const b = await openFileWithLink("b.md");
+    expect(press("a")).toBe(true);
+    await settle();
+    expect(resolveInside.mock.calls).toEqual([[folder, a], [folder, b]]);
+    expect(pickFolder.mock.calls).toEqual([[a]]);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("AT-LKD-134 should choose and keep a new folder for a file outside the old one", async () => {
+    const { folder, pickFolder, resolveInside, readTarget } = await withLinkedFolders();
+    const a = await openFileWithLink("a.md");
+    press("a");
+    await settle();
+    const other = { name: "other" };
+    pickFolder.mockResolvedValueOnce(other);
+    resolveInside.mockResolvedValueOnce(null).mockResolvedValueOnce(["b.md"]);
+    const b = await openFileWithLink("b.md");
+    press("a");
+    await settle();
+    press("a");
+    await settle();
+    expect(resolveInside.mock.calls).toEqual([[folder, a], [folder, b], [other, b]]);
+    expect(pickFolder.mock.calls).toEqual([[a], [b]]);
+    expect(readTarget.mock.calls).toEqual([[folder, ["docs", "next.md"]], [other, ["next.md"]], [other, ["next.md"]]]);
+  });
+
+  it("AT-LKD-135 should ask for a pasted document and keep its chosen folder through Clear", async () => {
+    const { links, pickFolder, readTarget } = await withLinkedFolders();
+    vi.mocked(window.confirm).mockReturnValue(true);
+    const a = await openFileWithLink("a.md");
+    press("a");
+    await settle();
+    const pastedFolder = { name: "paste" };
+    pickFolder.mockResolvedValueOnce(pastedFolder);
+    await app.ui.opening.openPastedDocument("# Pasted\n\n[Next](next.md)\n", "light", true);
+    expect(press("a")).toBe(true);
+    await settle();
+    expect(pickFolder.mock.calls).toEqual([[a], [null]]);
+    expect(readTarget).toHaveBeenLastCalledWith(pastedFolder, ["next.md"]);
+    expect(links._base?.key).toBe(app.documents.session?.documentId);
+    app.elements.clearBtn.click();
+    await settle();
+    expect(app.documents.session).toBeNull();
+    expect(links._base?.folder).toBe(pastedFolder);
+  });
+
+  it("AT-LKD-136 should reuse the folder after Reload and stop the previous opening", async () => {
+    const { pickFolder, readTarget, send } = await withLinkedFolders();
+    const a = await openFileWithLink("a.md");
+    press("a");
+    await settle();
+    const pending = deferred<{ name: string }>();
+    readTarget.mockReturnValueOnce(pending.promise);
+    press("a");
+    await settle();
+    expect(readTarget).toHaveBeenCalledTimes(2);
+    app.elements.reloadBtn.click();
+    await settle();
+    expect(a.calls).toContain("getFile");
+    pending.resolve({ name: "next.md" });
+    await settle();
+    expect(send).toHaveBeenCalledOnce();
+    press("a");
+    await settle();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(pickFolder.mock.calls).toEqual([[a]]);
+  });
+
+  it("AT-LKD-137 should resolve from the replacement file's directory inside the kept folder", async () => {
+    const { folder, pickFolder, resolveInside, readTarget } = await withLinkedFolders();
+    const a = await openFileWithLink("a.md");
+    press("a");
+    await settle();
+    resolveInside.mockResolvedValueOnce(["other", "nested", "b.md"]);
+    await openFileWithLink("b.md", "../next.md");
+    press("a");
+    await settle();
+    expect(pickFolder.mock.calls).toEqual([[a]]);
+    expect(readTarget.mock.calls).toEqual([[folder, ["docs", "next.md"]], [folder, ["other", "next.md"]]]);
+  });
+
+  it.each([false, true])("INV-149 should use the shared folder with Reload during the first drawing set to %s", async (reload) => {
+    const { folder, links, pickFolder, readTarget } = await withLinkedFolders();
+    const text = "# Linked\n\n[Next](next.md)\n";
+    const handle = fakeFileHandle({ name: "b.md", content: [text] });
+    const drawing = deferred();
+    vi.spyOn(app.drawing.rendering.view, "waitForStable").mockReturnValueOnce(drawing.promise);
+    const stopWaiting = vi.fn();
+    const opening = app.ui.opening.openDroppedFile(new File([text], "b.md"), Promise.resolve(handle), null, 1, {
+      opened: () => links.remember(folder, ["docs", "b.md"], handle),
+      stopWaiting,
+    });
+    await settle();
+    expect(app.preview.querySelector("a")?.textContent).toBe("Next");
+    if (reload) {
+      const reloading = app.ui.reloadDocument();
+      await settle();
+      drawing.resolve();
+      await Promise.all([opening, reloading]);
+      expect(handle.calls).toContain("getFile");
+    }
+    expect(press("a")).toBe(true);
+    await settle();
+    expect(stopWaiting).toHaveBeenCalledOnce();
+    expect(pickFolder).not.toHaveBeenCalled();
+    expect(readTarget.mock.calls).toEqual([[folder, ["docs", "next.md"]]]);
+    drawing.resolve();
+    await opening;
+  });
+
+  it("INV-149 should keep the receiving tab after the reader starts a document", async () => {
+    const { links } = await withLinkedFolders();
+    const canClose = () => links.canCloseTab(app.ui.opening.hasOpeningRequested, app.ui.checkUnsavedText.hasTextToLose());
+    expect(canClose()).toBe(true);
+    app.elements.editor.value = "# Typed";
+    expect(canClose()).toBe(false);
+    app.elements.editor.value = "";
+    await app.ui.opening.openDroppedFile(new File(["# My file\n"], "mine.md"), null);
+    expect(app.ui.checkUnsavedText.hasTextToLose()).toBe(false);
+    expect(canClose()).toBe(false);
   });
 
   it("AT-LNK-11 should write nothing of the link to the console", async () => {

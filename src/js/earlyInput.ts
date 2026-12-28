@@ -88,6 +88,25 @@ export function readGrsmdUrl(block: Element): string | null {
 // Section: non-pure
 
 /**
+ * Spec: INV-149.
+ * Summary: The function shall take the one-use channel name out of the address before the core runs and cut the connection to the opening window.
+ * Why: A normal page fragment belongs to the page and must stay there.
+ * @purity non-pure
+ */
+export function takeLinkedChannel(win: Window): BroadcastChannel | null {
+  const fragment = win.location.hash;
+  if (!/^#grsmd-link-[0-9a-f]{32}$/.test(fragment)) return null;
+  try {
+    win.history.replaceState(win.history.state, "", win.location.href.split("#")[0]);
+    win.opener = null;
+    return new BroadcastChannel(fragment.slice(1));
+  } catch {
+    win.opener = null;
+    return null;
+  }
+}
+
+/**
  * Spec: CON-01.
  * Why: The handle is asked for at once, inside the drop, and a handle that cannot be had is caught here, so
  * that the awaits before it is used leave no rejection unhandled.

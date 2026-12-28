@@ -4,7 +4,7 @@
 // Summary: The core and the on-demand libraries shall share one global, window.__grsmdBoot, where the script after a data block calls arrive(name, data), a library's own script calls provide(name, lib), and the core calls takeEarlyInput().
 // Summary: Until the core takes over, the receiver shall keep the browser from opening a dropped file (which would leave the page), and keep the last file dropped or text pasted in memory only, for the core to use as if it came now.
 
-import { FILE_SYSTEM_HANDLE_SUPPORTED, LAUNCH_BLOCK_ID, requestDroppedHandle, isLaunchBlock, isOtherField, isTextDragOverField, readGrsmdUrl, readLaunchBlock } from "./earlyInput.ts";
+import { FILE_SYSTEM_HANDLE_SUPPORTED, LAUNCH_BLOCK_ID, requestDroppedHandle, isLaunchBlock, isOtherField, isTextDragOverField, readGrsmdUrl, readLaunchBlock, takeLinkedChannel } from "./earlyInput.ts";
 import { DATA_ID_PREFIX } from "./libraryNames.ts";
 import type { Library } from "./libraryNames.ts";
 import type { EarlyInput, LibrarySourcePort } from "./classes/LibraryLoader.ts";
@@ -15,6 +15,8 @@ export interface GrsmdBoot extends LibrarySourcePort {
   early: EarlyInput | null;
   /** Summary: The field shall hold the URL of the GRSMD.html that the launcher copied, or null (INV-125). */
   grsmdUrl: string | null;
+  isLaunchCopy: boolean;
+  linkedChannel: BroadcastChannel | null;
   arrive: (name: string, data: Element | null) => void;
 }
 
@@ -89,6 +91,8 @@ export function installBoot(win: Window) {
     onArrive: null,
     early: null,
     grsmdUrl: null,
+    isLaunchCopy: false,
+    linkedChannel: takeLinkedChannel(win),
     /**
      * @param data - the element right before the note
      * @purity non-pure
@@ -124,10 +128,11 @@ export function installBoot(win: Window) {
  * Why: The URL of the GRSMD.html belongs to the page, not to the file, so it stays when another drop replaces the file.
  * @purity non-pure
  */
-function takeLaunchBlock(win: Window, boot: Pick<GrsmdBoot, "early" | "grsmdUrl">) {
+function takeLaunchBlock(win: Window, boot: Pick<GrsmdBoot, "early" | "grsmdUrl" | "isLaunchCopy">) {
   const doc = win.document;
   const block = doc.getElementById(LAUNCH_BLOCK_ID);
   if (!isLaunchBlock(block, doc.head)) return;
+  boot.isLaunchCopy = true;
   const launched = readLaunchBlock(block);
   boot.grsmdUrl = readGrsmdUrl(block);
   block.remove();

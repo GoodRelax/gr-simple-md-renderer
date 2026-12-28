@@ -114,7 +114,7 @@ export default class RenderDocument {
    * @returns settles when the render is done
    * @purity non-pure
    */
-  renderAll(body: string = this._body.takenBody() ?? this.state.markdownText): Promise<void> {
+  renderAll(body: string = this._body.takenBody() ?? this.state.markdownText, onShown?: () => void): Promise<void> {
     if (this._body.takenBody() !== body) this._body.takeDocument(this._body.prepareDocument(body, this._body.getDocumentId()));
     const { next, previous } = this._body.letGoOfTaken() as NonNullable<ReturnType<MarkdownBody["letGoOfTaken"]>>;
     const errors = attemptEach([
@@ -122,7 +122,7 @@ export default class RenderDocument {
       () => this.noticeWholeDocument(previous, next.model),
     ]);
     const generation = this._body.getGeneration();
-    const rendering = this._queue.enqueue("full render", () => this._renderDocument(generation));
+    const rendering = this._queue.enqueue("full render", () => this._renderDocument(generation, onShown));
     this.logBesideDrawing(errors);
     return rendering;
   }
@@ -260,16 +260,16 @@ export default class RenderDocument {
    * Why: After the blocks are drawn only diagrams are left, which show their own failure, and a second try would ask for PlantUML twice.
    * @purity non-pure
    */
-  async _renderDocument(generation: number): Promise<void> {
+  async _renderDocument(generation: number, onShown?: () => void): Promise<void> {
     try {
-      await this._renderFull(generation);
+      await this._renderFull(generation, onShown);
     } catch (error) {
       if (generation === this._body.getGeneration() && this._renderedModel === this._body.getModel()) throw error;
       console.error(`Drawing the document of render generation ${generation} failed:`, errorNameForLog(error));
       if (generation !== this._body.getGeneration()) return;
       this._hasFullRenderFailed = true;
       try {
-        await this._renderFull(generation);
+        await this._renderFull(generation, onShown);
       } catch (again) {
         console.error(`Drawing the document of render generation ${generation} again failed:`, errorNameForLog(again));
         if (this._hasFullRenderFailed && generation === this._body.getGeneration()) this._listener?.onDrawFailed();
@@ -284,7 +284,7 @@ export default class RenderDocument {
    * Summary: The method shall hold the view at the block being read from the first frame on when the new document has it too (INV-120), and put the scroll position back when it has none of the blocks shown: as soon as the diagrams have their heights, or at the end when the document has no diagram or is too short until then.
    * @purity non-pure
    */
-  async _renderFull(generation: number): Promise<void> {
+  async _renderFull(generation: number, onShown?: () => void): Promise<void> {
     if (generation !== this._body.getGeneration()) return;
     const model = this._body.getModel();
     if (!model) return;
@@ -319,6 +319,7 @@ export default class RenderDocument {
       this._renderedModel = model;
       this._renderedGeneration.value = generation;
       this._renderedGeneration.blocksDrawnForPaging = null;
+      onShown?.();
       this._sending.noteShown(generation);
       this._isFullRedrawDue = false;
       this._hasFullRenderFailed = false;

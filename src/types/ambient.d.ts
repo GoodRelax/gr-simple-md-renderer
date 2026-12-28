@@ -42,6 +42,7 @@ interface Window {
   File: typeof File;
   // Why: the File System Access API is Chromium only; the app checks for it before use.
   showSaveFilePicker?(options?: SaveFilePickerOptions): Promise<FileSystemFileHandle>;
+  showDirectoryPicker?(options: { mode: "read"; startIn?: FileSystemHandle }): Promise<FileSystemDirectoryHandle>;
 }
 
 // Why: the options of showSaveFilePicker that LocalFileAccess passes (File System Access API).

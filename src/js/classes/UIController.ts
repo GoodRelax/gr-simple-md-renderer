@@ -118,6 +118,7 @@ interface UIServices {
   documentIndex?: DocumentIndex;
   isApple?: boolean;
   grsmdUrl?: string | null;
+  openLink?: (href: string) => Promise<void>;
   clipboard?: Clipboard | null;
   spelling?: SpellingService;
   fileDialog: FileDialog;
@@ -246,7 +247,7 @@ export default class UIController {
     this._takers = this._inputTakers();
     this.turn.setEndListener(() => this.unsavedMark.showAsked());
 
-    this.setupEventListeners();
+    this.setupEventListeners(services.openLink);
     this.setupModals();
     this.promptCopy.fillPromptText();
 
@@ -268,7 +269,7 @@ export default class UIController {
   // Section: non-pure
 
   /** @purity non-pure */
-  setupEventListeners() {
+  setupEventListeners(openLink?: (href: string) => Promise<void>) {
     this.setupRenderButtons();
     this.setupUtilityButtons();
     this.helpPress.listen();
@@ -281,7 +282,7 @@ export default class UIController {
     this.topEditor.listen();
     this.paletteButtons.listen();
     this.setupDoubleClickGestures();
-    this.setupDocumentLinks();
+    this.setupDocumentLinks(openLink);
     this.setupUnloadGuard();
     this.drawing.theme.requestTheme(systemTheme());
   }
@@ -349,14 +350,14 @@ export default class UIController {
   }
 
   /**
-   * Spec: INV-124, INV-126.
-   * Summary: The method shall take a press on a link of the preview to its place in the document, or, for a relative link, keep it from leaving the page and say why in one alert; every other link stays with the browser.
+   * Spec: INV-124, INV-126, INV-149.
+   * Summary: The method shall follow a place in the document, offer a relative address to the linked document use case, and leave other links to the browser.
    * Why: The browser's own jump would change the address and the history, and a new tab would open an empty GRSMD.
    * Why: Enter and Ctrl+click come as click, and a middle click as auxclick.
    * Why: The browser follows no link inside an open table cell (contenteditable), so a press there only moves the caret.
    * @purity non-pure
    */
-  setupDocumentLinks() {
+  setupDocumentLinks(openLink?: (href: string) => Promise<void>) {
     /** @purity non-pure */
     const onPress = this.turn.entry((e: MouseEvent) => {
       if (e.defaultPrevented || e.button > 1) return;
@@ -372,6 +373,7 @@ export default class UIController {
       }
       if (!isRelativeLink(href, link.baseURI)) return;
       e.preventDefault();
+      if (openLink) return openLink(href);
       alert(CONFIG.messages.link.notOpened(linkedFileName(href)));
     });
     this.elements.preview.addEventListener("click", onPress);

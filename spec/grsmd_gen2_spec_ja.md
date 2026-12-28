@@ -76,6 +76,7 @@
    - 5.29 Markdown の改ページ
    - 5.30 サブパレットと編集中のブロックの削除
    - 5.31 大きな JSON を編集するときの色付け
+   - 5.32 リンク先の Markdown を開く
 
 付録 A: バンドル依存ライブラリ
    - A.1 直接の依存
@@ -100,6 +101,8 @@
 | Markdownプレビュー | Markdown の表示モード。.mdファイルまたは利用者がペーストしたMarkdownテキストをmarked.js経由でHTMLとしてレンダリングする。 |
 | 初期状態 | ページを開いた直後か、Clear の後の状態。プレビューに何も描画していない。上部入力欄 (`#editor`) に文字があってもよい (ペーストで自動に描くのは、入力欄が空のときだけ。INV-08)。コードの値は `unrendered` で、「プレビューにまだ何も描いていない」を指す。11-c の状態 `browsingWithUnrenderedEditor` と `editModeIdleWithUnrenderedEditor` の「`#editor` に未描画の文字がある」とは別である。 |
 | fileHandle | FileSystemFileHandle インスタンス（Chrome/Edge 86+）。ドロップの事象 (CON-01) か、保存のダイアログ (`showSaveFilePicker`。SC-24、INV-79) から取る。再ドロップなしの Reload と上書き保存に使う。メモリだけに持つ (CON-13)。 |
+| 選んだフォルダー | 相対リンクから Markdown を開くために、利用者が読み取りを許したフォルダー。そのハンドルと範囲内の文書の位置をタブのメモリに持つ (INV-149) |
+| タブ間の受け渡し | リンク先のファイルと、利用できるときはファイルとフォルダーのハンドルを、新しい GRSMD のタブへ渡す 1 回限りの処理 (INV-149) |
 | SourceFileRenderer | JS クラス。コードビューのコード本体レンダリングを担当: シンタックスハイライト、行番号。表示した物のファイル情報を CodeViewMeta で知らせる。UI chrome (ヘッダー、ステータスバー、キーヒント) は UIController が管理する。 |
 | CodeViewMeta | SourceFileRenderer が返すデータ転送オブジェクト (DTO)。型は `renderingPorts.ts` が持つ。fileName, fileSize, lineCount, language, updatedAtStr を含む。updatedAtStr は file.lastModified を formatDateTime() で整形した文字列。 |
 | setViewMode | ViewModeChrome のメソッド。ビュー状態に応じた UI chrome (body クラス、#fileInfo、#editor 状態) を一元管理する。 |
@@ -324,6 +327,8 @@ gr-simple-md-renderer/
 │   │   ├── highlightedLines.ts  # cut colored HTML into lines (SC-05)
 │   │   ├── headingSlugs.ts      # make the ids of headings as GitHub does (INV-126)
 │   │   ├── linkAddresses.ts     # tell what kind of address a link has, and whether a URL can be one (INV-124)
+│   │   ├── linkedFilePath.ts    # resolve names inside a chosen folder (pure, INV-149)
+│   │   ├── matchLinkedDocument.ts # verify the source document in a folder (INV-149)
 │   │   ├── helpLanguage.ts      # choose the first language of the help (SC-16)
 │   │   ├── textChanges.ts       # find what changed between two texts, and where a place or a mark is after the change (SC-22)
 │   │   ├── tableOperations.ts   # name the operations on a table and tell where the cell is after one (INV-65)
@@ -476,6 +481,8 @@ gr-simple-md-renderer/
 │   │       ├── PromptCopy.ts
 │   │       ├── KeyboardShortcuts.ts
 │   │       ├── DocumentOpening.ts
+│   │       ├── OpenLinkedDocument.ts
+│   │       ├── TabHandover.ts
 │   │       ├── DocumentSaving.ts
 │   │       ├── PaletteCommands.ts
 │   │       ├── UnsavedMark.ts
@@ -507,6 +514,7 @@ gr-simple-md-renderer/
 │   │       ├── TellFileChangedOnDisk.ts # tells once that the file of the document changed (INV-112)
 │   │       ├── TabReturnListener.ts  # hears that the user comes back to the tab (INV-112)
 │   │       ├── LocalFileAccess.ts
+│   │       ├── FolderAccess.ts
 │   │       ├── SaveTrace.ts
 │   │       ├── BlockEditController.ts
 │   │       ├── OpenedBlock.ts
@@ -624,7 +632,7 @@ gr-simple-md-renderer/
 | SC-34 | 改行のキー: 通常の文と表のセルで Enter を押すと、画面でも改行する。Shift+Enter は、通常の文では原文だけを改行し、表ではセルの中で改行する。Ctrl+Enter (Mac は Cmd+Enter) は、表で下のセルへ移る (INV-118、FS-30、5.26) |
 | SC-35 | 変更の描画の失敗からの回復: 確定・挿入・削除・Undo・Redo の後の描画が失敗したら、全部のブロックを 1 回描き直す。描き直しも失敗したら、トーストで知らせる (INV-121) |
 | SC-36 | とても深い入れ子の表示: 引用・リスト・強調・取り消し線・リンク・画像の入れ子が上限 (200 段) を超える文書も、エラーにせずに表示する。上限より深い記号は文字のまま出す (INV-122・INV-123) |
-| SC-37 | 文書の中の相対リンク: ブラウザがページを別の場所へ移すリンクのうち、GRSMD が開けない相対リンク (`b.md`、`../a/`、`/a.md`) を押すと、ページを移さず、開けないことと開き方を alert で示す (INV-124。2026-12-20。オーナーの裁定 RL-11。文はオーナーの裁定 JGQA 問 KD8、2026-12-21) |
+| SC-37 | 文書の中の相対リンク: 元のページを移さず、開けないときは理由を alert で示す。フォルダー選択で開けない環境では、従来の文で直接開くよう案内する (INV-124、INV-149。オーナーの裁定 RL-11、JGQA 問 KD8) |
 | SC-38 | 裏の仕事: 大きなコードの色付けと、正規表現の検索・置換を、Web Worker で動かし、時間で止める。ページは、仕事の間も操作に答える (INV-127〜INV-129。2026-12-20。オーナーの裁定 JGQA 問 KD1・問 KD6) |
 | SC-39 | とても長い行の編集: 色の付いた字がカーソルから離れる行があるファイルは、編集の間だけ色を出さず、見える字をカーソルの所に保つ。ずれなくなれば色を戻す (INV-130。オーナーの裁定 JGQA 問 KD2 = a、2026-12-20) |
 | SC-40 | 見出しへのリンク: 文書の中の `[x](#chapter-2)` を押すと、GitHub と同じ決まりの名前の見出し、または HTML で書いた `id`・`name` の場所へ、目次と同じに飛ぶ (INV-126。2026-12-20。オーナーの裁定 JGQA 問 KD7 = a) |
@@ -632,6 +640,7 @@ gr-simple-md-renderer/
 | SC-42 | 目次をめくる: 上部バーの [Index] と `i` で、目次を Full → Current → 無し の順に切り替える。目次の [▲] [▼]、Ctrl+↑↓ (Mac は Option+↑↓)、PageUp / PageDown で、前か次の見出しへめくる。.md をスライドのように使う (INV-144) |
 | SC-43 | 編集パレットのサブパレットと編集中のブロックの削除: 表・書式・Mermaid の操作を、編集パレットに隣接するサブパレットから行う (INV-145)。編集中のブロックは [Delete block] または Ctrl+D (Mac は Cmd+D) で削除できる (INV-146) |
 | SC-44 | 大きな JSON の編集: `.json`・`.jsonc` の画面の近くに色を付け、編集中の全文を色付きで印刷する (INV-148、FS-45、5.31) |
+| SC-45 | リンク先の Markdown を開く: Chrome / Edge で、利用者が選んだフォルダー内の `.md`・`.markdown` をプレビューの相対リンクから新しいタブに開く。元の文書と未保存の編集を保つ (SC-37、INV-149、FS-46) |
 
 #### スコープ外
 
@@ -951,7 +960,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-121 | イベント駆動 | もし確定・挿入・削除・置換・Undo・Redo の後の部分描画 (INV-42) が失敗した場合、システムは、今のモデルの全部のブロックをその場で 1 回描き直すこと (レビューの台帳の RVF-72)。**(1) 描き直し:** 失敗の後に描き直すとき、システムは、HTML のキャッシュと、画面のブロックの記録を使わないこと。(1-a) 失敗の後に描き直すとき、システムは、編集欄が開いているブロックの外枠を残すこと (INV-47)。(1-b) 失敗の後に描き直すとき、システムは、PlantUML の図を [Render] の枠にすること。(1-c) 失敗の後に描き直すとき、システムは、PlantUML の図の確認を出さないこと (INV-02、INV-23)。(1-d) 失敗の後に描き直すとき、システムは、PlantUML の図を送らないこと (INV-02、INV-23)。(1-e) 失敗の後に描き直すとき、システムは、基準のブロックの位置を INV-46 に従って戻すこと。**(2) 知らせ:** もし描き直しも失敗した場合、システムは、変更の描画の前に画面に在ったブロックを画面に戻すこと。(2-a) もし描き直しも失敗した場合、システムは、「Displaying the change failed. Save the file.」(`CONFIG.messages.edit.drawFailed`) をトーストで 1 回出すこと。(2-b) ブロックを画面に戻すとき、システムは、戻したブロックの番号の記録も戻すこと。(2-c) 利用者が戻したブロックを押したとき、システムは、押したブロックの編集欄を開くこと (変更の前と後で番号の変わったブロックは、今のモデルに無いので開かない。INV-29)。(2-d) 描き直しも失敗した後に次の変更を描画するとき、システムは、全部のブロックを描き直すこと (図が原文の文字のまま残らない)。**(3) 文書の置き換え:** もし失敗した時に文書が置き換わっていた場合、システムは、描き直しも知らせも行わないこと (新しい文書の全体描画がキューにある)。(4) もし部分描画が失敗した場合、システムは、モデル・`#editor`・未保存の印を変えないこと (描画の前に変更を持つ (INV-47) ため)。**(5) 全体の描画:** もし全体の描画 (INV-09) がブロックを描けなかった場合、システムは、全体をもう 1 回描くこと (レビューの台帳の RVF-101)。(5-a) もし 2 回目も失敗した場合、システムは、(2-a) のトーストを 1 回出すこと。(5-b) もし 2 回目も失敗した場合、システムは、次の変更で全体を描くこと。(5-c) もしブロックを描いた後の図の描画だけが失敗した場合、システムは、全体を描き直さないこと (PlantUML の確認を 2 回出さない。INV-02)。 |
 | INV-122 | 望ましくない動作 | もし原文の引用とリストの入れ子が `CONFIG.nesting.maxLevels` 段を超える場合、または 1 つの段落・見出し・セルの中の強調・取り消し線・リンク・画像の入れ子が同じ段数を超える場合、システムは、上限より深い記号を文字のまま表示すること (レビューの台帳の RVF-53。前は、marked が 1 段ごとに自分を呼んでスタックを使い切り、文書の全体がエラーになった)。**(1) 数え方:** システムは、引用 1 つとリスト 1 つを、それぞれ 1 段と数えること (`> - ` は 2 段)。(1-a) システムは、引用とリストの段を、一番外のブロックから数えること。(1-b) システムは、強調・取り消し線・リンク・画像の段を、段の文字を持つ段落・見出し・セルの中で別に数えること。**(2) 原文:** システムは、原文を 1 字も変えないこと。(2-a) システムは、編集欄・保存・検索に、利用者が書いた記号をすべて持たせること。**(3) 範囲:** システムは、上限を、Markdown を字句解析するすべての道 (全体の描画、編集の後の部分の描画、ブロックの分割、ブロック編集欄とセルの編集、検索、目次、スペルの語の切り出し) に同じに効かせること。**(4) 普通の文書:** システムは、上限を超えない文書の字句と HTML を、上限が無いときと同じにすること。**(5) 数式:** もし KaTeX が数式を描けずに例外を投げた場合 (例: `{` の入れ子が数千段で、KaTeX がスタックを使い切る)、システムは、描けない数式だけを、誤った数式と同じ見た目 (赤い TeX の原文) で表示すること。(5-a) もし KaTeX が数式を描けずに例外を投げた場合、システムは、同じブロックの残りの文字と、ほかのブロックを、ふだんどおりに描くこと。作りは 5.13.1。(6) もし入れ子が上限を超える場合、システムは、上限までの記号を入れ子として表示すること。 |
 | INV-123 | 望ましくない動作 | もし 1 つの一番外のブロックの中で、入れ子の引用とリストを読み直した字数の合計が、`CONFIG.nesting.maxRereadChars` と、同じブロックで一番長い読み直しの `CONFIG.nesting.maxRereadTimes` 倍との和を超えた場合、または同じブロックで一番長い読み直し (`MIN_REREAD_CHARS` (2.2) より短ければ `MIN_REREAD_CHARS`) の `CONFIG.nesting.maxShortRereadTimes` 倍を超えた場合、システムは、同じブロックの残りの入れ子の引用とリストの記号を、文字のまま表示すること。**(1) 理由:** marked は、記号の少ない行が内側の引用を続けると、内側を読み直す。深さが行ごとに浅くなる引用では、読む回数が 1 段ごとに 2 倍になる。**(2) 数え方:** システムは、短い読み直しも `MIN_REREAD_CHARS` と数えること。(2-a) システムは、数えを、一番外のブロックごとに 0 から始めること (ブロックを単独で読んでも、文書の中と同じ字句になる)。**(3) 範囲:** 11 段までの浅くなる引用は、短ければ上限以下である。8 段のメールの引用は、1 段に 200 行あっても (約 8,600,000 字)、上限以下である。2 つめの上限はブロックの長さに比例するので、短い引用をいくつ並べても、読む時間は文書の長さに比例する。**(4) 原文:** システムは、INV-122 (2) と同じく、原文を変えないこと。作りは 5.13.1。 |
-| INV-124 | イベント駆動 | 利用者がプレビューの中の相対リンクを押したとき、システムは、GRSMD がリンク先を開けないことと開き方を alert で示すこと (オーナーの裁定 RL-11、不具合 R8。文はオーナーの裁定 JGQA 問 KD8、2026-12-21)。**(1) 相対リンク:** システムは、行き先がページの場所によって決まるリンク (`a` と `area`。図と SVG の中の `a` の `xlink:href` を含む) を、相対リンクとすること (`b.md`、`../a/`、`/a.md`、`?q`、空の行き先)。(1-a) システムは、行き先が `#` で始まるリンク (文書の中の場所) を、相対リンクに含めないこと。(1-b) 利用者が、行き先が `#` で始まるリンクを押したとき、システムは、INV-126 に従うこと。(1-c) システムは、行き先がスキームを持つリンク (`https:`・`mailto:`) と、別のサイトを指す `//host/x` のリンクを、相対リンクに含めないこと。(1-d) 利用者が (1-c) のリンクを押したとき、システムは、ブラウザの既定の動きに任せること。(1-e) `file:` のページの間、システムは、`//host/x` を相対リンクに含めること (`//host/x` はネットワークのフォルダを指して開けないため)。(1-f) システムは、行き先の両端の空白を、`trimUrlWhitespace` に従って扱うこと。(1-g) システムは、数式の MathML の要素から、リンクの行き先 (`href`・`xlink:href`) を除くこと (従うブラウザと従わないブラウザがあり、押下が (1) の判定を通らないため。2026-12-24)。**(2) alert:** システムは、alert の文を `CONFIG.messages.link.notOpened(name)` とすること。(2-a) システムは、`name` を、行き先のパスの最後の名前とすること。(2-b) システムは、`name` の中の `%` の並びを字に戻すこと。(2-c) システムは、`name` から、見えない文字と改行を除くこと。(2-d) 名前が無いとき、システムは、alert の文を "GRSMD can't open this link. Open the file in GRSMD directly." とすること (オーナーの裁定 JGQA 問 KD8 = b、文は a、2026-12-21)。名前がある時の例: "GRSMD can't open b.md from a link. Open b.md in GRSMD directly."。(2-e) システムは、リンク先の名前を、alert のほか (コンソール・storage) に出さないこと (CON-03)。**(3) 押し方:** システムは、クリック、主 + クリック、Shift + クリック、中クリック、フォーカスしたリンクの Enter を、リンクの押下とすること。(3-a) システムは、右クリックのメニューの「新しいタブで開く」を、範囲の外とすること (ページに知らせが来ないため)。**(4) ほかの操作との交わり:** 利用者が相対リンクの中の外部画像の代替表示を押したとき、システムは、同意の確認だけを行うこと (INV-19)。(4-a) 利用者が開いているセル (`contenteditable`) の中のリンクを押したとき、システムは、カーソルだけを動かすこと (ブラウザがリンクを追わないため)。(5) 利用者がプレビューの中の相対リンクを押したとき、システムは、ページを移さないこと。(6) 利用者がプレビューの中の相対リンクを押したとき、システムは、文書・開いている編集欄・未保存の変更・編集モード・スクロールの位置を変えないこと。 |
+| INV-124 | イベント駆動 | 利用者がプレビューの中の相対リンクを押したとき、システムは、ブラウザの既定の移動を止め、INV-149 に従って扱うこと。フォルダーを選んで開く機能が使えない環境では、(2) の alert を 1 回出すこと (オーナーの裁定 RL-11、不具合 R8。文はオーナーの裁定 JGQA 問 KD8、2026-12-21)。**(1) 相対リンク:** システムは、行き先がページの場所によって決まるリンク (`a` と `area`。図と SVG の中の `a` の `xlink:href` を含む) を、相対リンクとすること (`b.md`、`../a/`、`/a.md`、`?q`、空の行き先)。(1-a) システムは、行き先が `#` で始まるリンク (文書の中の場所) を、相対リンクに含めないこと。(1-b) 利用者が、行き先が `#` で始まるリンクを押したとき、システムは、INV-126 に従うこと。(1-c) システムは、行き先がスキームを持つリンク (`https:`・`mailto:`) と、別のサイトを指す `//host/x` のリンクを、相対リンクに含めないこと。(1-d) 利用者が (1-c) のリンクを押したとき、システムは、ブラウザの既定の動きに任せること。(1-e) `file:` のページの間、システムは、`//host/x` を相対リンクに含めること (`//host/x` はネットワークのフォルダを指して開けないため)。(1-f) システムは、行き先の両端の空白を、`trimUrlWhitespace` に従って扱うこと。(1-g) システムは、数式の MathML の要素から、リンクの行き先 (`href`・`xlink:href`) を除くこと (従うブラウザと従わないブラウザがあり、押下が (1) の判定を通らないため。2026-12-24)。**(2) alert:** システムは、従来の alert の文を `CONFIG.messages.link.notOpened(name)` (TXT-195) とすること。(2-a) システムは、`name` を、行き先のパスの最後の名前とすること。(2-b) システムは、`name` の中の `%` の並びを字に戻すこと。(2-c) システムは、`name` から、見えない文字と改行を除くこと。(2-d) 名前が無いとき、システムは、alert の文を "GRSMD can't open this link. Open the file in GRSMD directly." とすること (オーナーの裁定 JGQA 問 KD8 = b、文は a、2026-12-21)。名前がある時の例: "GRSMD can't open b.md from a link. Open b.md in GRSMD directly."。(2-e) システムは、リンク先の名前をコンソールやブラウザのストレージに出さないこと (CON-03)。**(3) 押し方:** システムは、クリック、主 + クリック、Shift + クリック、中クリック、フォーカスしたリンクの Enter を、リンクの押下とすること。(3-a) システムは、右クリックのメニューの「新しいタブで開く」を、範囲の外とすること (ページに知らせが来ないため)。**(4) ほかの操作との交わり:** 利用者が相対リンクの中の外部画像の代替表示を押したとき、システムは、同意の確認だけを行うこと (INV-19)。(4-a) 利用者が開いているセル (`contenteditable`) の中のリンクを押したとき、システムは、カーソルだけを動かすこと (ブラウザがリンクを追わないため)。(5) 利用者がプレビューの中の相対リンクを押したとき、システムは、ページを移さないこと。(6) 利用者がプレビューの中の相対リンクを押したとき、システムは、文書・開いている編集欄・未保存の変更・編集モード・スクロールの位置を変えないこと。 |
 | INV-125 | イベント駆動 | 起動役で開いたタブで利用者が [New Tab] (`newTabBtn`) か `n` を押したとき、システムは、起動役が写した元の `GRSMD.html` を新しいタブで開くこと (オーナーの裁定 RL-12、不具合 R7。オーナーの裁定 JGQA 問 KD9 = a、2026-12-21)。**(1) 場所:** 起動役は、元の `GRSMD.html` の `file:` の URL を、起動の塊 (INV-104) の `data-grsmd-url` に UTF-8 の Base64 で書くこと。(1-a) 受け口は、塊を DOM から外す前に、URL を読むこと。**(2) 期間:** システムは、URL を、別の文書のドロップ・[Clear]・保存の後も、読めないファイルの塊 (INV-104 (3)) でも保つこと (URL は文書でなくページに付くため)。**(3) 場所が分からないとき:** もし `data-grsmd-url` が、無い (前の起動役)、Base64 か UTF-8 でない、`file:` の URL でない、のどれかである場合、システムは、今のページの URL を開くこと。(3-a) もし場所が分からない場合も、システムは、ファイルを開くこと。**(4) 今のタブ:** 利用者が [New Tab] か `n` を押したとき、システムは、今のタブの文書・編集欄・未保存の変更を変えないこと。(4-a) システムは、新しいタブを `noopener` で開くこと (指摘の台帳の RVF-117)。Chromium は、新しいタブを別のプロセスで動かすので、新しいタブが 2,000 ms 止まっても、今のタブの止まりは 22 ms までだった (`http:` と `file:`。2026-12-24 に測った)。既知の制限: Playwright の Firefox と WebKit では、`noopener` でも、今のタブが同じだけ止まる。**(5) 外へ出さない:** URL は利用者の名前を含みうる。システムは、URL をメモリだけに持つこと。(5-a) システムは、URL を、新しいタブの場所としてだけ使うこと。(5-b) システムは、URL を、コンソール・DOM・storage・保存するファイル・外への通信に出さないこと (CON-03)。 |
 | INV-126 | イベント駆動 | 利用者が、プレビューの中の、文書の中の場所へのリンク (行き先が `#` で始まる。または、行き先がページ自身のアドレスに `#` を続けた形。2026-12-24) を押したとき、システムは、リンクの指す名前の場所へビューを動かすこと (オーナーの裁定 JGQA 問 KD7 = a)。**(1) 見出しの名前:** システムは、見出しの名前を GitHub と同じ決まりで作ること。(1-a) 見出しの名前を作るとき、システムは、見出しの文字を小文字にすること。(1-b) (1-a) の後に、システムは、文字・結合記号・十進の数字・連結の記号 (`_` の類)・ハイフン・空白 (U+0020) のほかを除くこと (絵文字と句読点と全角の空白は消える)。(1-c) (1-b) の後に、システムは、空白 1 つを `-` 1 つに替えること。(1-d) システムは、同じ名前の 2 つめからは `-1`、`-2` を付けること (引用・リスト・HTML の中の見出しも、文書の順に数える)。(1-e) システムは、コード・強調・リンクを中の文字で、数式を TeX の原文で数えること。(1-f) システムは、画像を数えないこと。**(2) 探す順:** システムは、場所を、要素の `id` と見出しの名前 (文書で先の物)、次に `a` の `name` の順に探すこと。(2-a) システムは、行き先を、書いたまま、`%` の並びを字に戻した形、小文字にした形の順に比べること。(2-b) ほかに `top` という場所が無いとき、システムは、`#` と `#top` の場所を、文書の初め (編集モードだけが見せるブロックを除く最初のブロック) とすること。(2-c) システムは、サニタイザが落とす `id` と `name` (`links`・`title` のようにブラウザの `document` が持つ名前と、`grsmd-` で始まる名前) と、描いた図の中の `id` を、場所に数えないこと。**(3) 動き:** 場所へビューを動かすとき、システムは、目次の項目と同じ道 (`DocumentIndex.jumpTo`。INV-77 (3)) で、場所を、見えている範囲の上端から 8 px 下へ、アニメーションせずに動かすこと。(3-a) 全体の描画の途中でも、システムは、INV-78 に従うこと。(3-b) 場所へビューを動かすとき、システムは、フォーカスをリンクに残すこと。(3-c) 場所が閉じた `details` の中にあるとき、システムは、先に `details` を開くこと。(3-d) 場所が画面に出ない要素 (`hidden` や `display: none`) のとき、システムは、ブラウザと同じくビューを動かさないこと。**(4) アドレスと履歴:** システムは、アドレスと履歴を変えないこと。(4-a) 利用者がリンクを主 + クリック・Shift + クリック・中クリックで押したときも、システムは、同じタブの中でビューを動かすこと (新しいタブは文書を持たないため)。**(5) 編集中:** 利用者がリンクをクリックしたとき、システムは、開いているブロックとセルを、目次と同じに先に確定すること (クリックは編集欄の外側の押下なので。INV-30。確定で配置が動いても、押したリンクへの `click` は届く)。(5-a) 利用者がフォーカスしたリンクで Enter を押したとき、システムは、ブロックとセルを開いたままビューを動かすこと。(5-b) 編集が終わるまでの間、システムは、開いているブロックの見出しを場所に数えないこと。(5-c) 利用者が開いているセルの中のリンクを押したとき、システムは、カーソルだけを動かすこと (INV-124 (4))。**(6) 行き先が無いとき:** もし行き先の場所が無い場合、システムは、ビューを動かさないこと。(6-a) もし行き先の場所が無い場合、システムは、何も出さないこと。**(7) 名前を置かない:** 利用者がリンクを押したとき、システムは、見出しの名前を作ること。(7-a) システムは、見出しに `id` を付けないこと (アプリの `id` と CSS に当たらない。打鍵と描画の仕事は増えない)。**(8) 図の中のリンク:** 利用者が Mermaid の図の中の `#` のリンク (`click A href "#chapter-2"`) を押したときも、システムは、同じにビューを動かすこと。 |
 | INV-127 | イベント駆動 | `CONFIG.codeView.backgroundColorChars` を超える文字のコードを、highlight.js の持つ言語でコードビューに出すとき、システムは、コードの文字の全体を Web Worker で 1 回で色付けすること (オーナーの裁定 JGQA 問 KD1 = a、2026-12-20。台帳の RVF-74)。**(1) 出し方:** Worker で色付けするコードを出すとき、システムは、色を最大 `colorWaitMs` 待ってから 1 回で出すこと。(1-a) システムは、色の待ちを、Worker で色付けするコードだけに当てること。(1-b) highlight.js そのものを待ったとき (INV-81 (3)、最大 `highlightWaitMs`)、システムは、2 つの待ちの合計を `highlightWaitMs` までにすること (色の待ちは、`colorWaitMs` と、`highlightWaitMs` の残りの、短い方)。ゆえに、文字の出ない待ちの最大は、前と同じ `highlightWaitMs` である。(1-c) 色の待ちが過ぎたとき、システムは、コードを色なしで出すこと。(1-d) 色なしで出した後に色が来たとき、システムは、今のスクロールの位置のまま色を付けること。(1-e) 色なしで出した後に色が来たとき、システムは、上の欄 (`#fileInfo`) を書き直すこと。(1-f) システムは、色を、主スレッドの highlight.js が付ける色と同じにすること。**(2) あきらめる:** Worker が色付けを始めてから `colorLimitMs` で終わらないとき、システムは、Worker を止めること。(2-a) (2) のとき、システムは、コードを色なしのままにすること。(2-b) (2) のとき、システムは、トースト (`colorTooSlowMsg`) を 1 回出すこと。(2-c) もし色付けが途中で失敗した場合、システムは、(2)〜(2-b) と同じに扱うこと (Firefox は、時間のかかる式を約 5 秒で誤りとして終え、highlight.js は Firefox の誤りを受けて色の無い文字を返す。`errorRaised`)。(2-d) もし Worker を使えない (ブラウザが断る、動き出さない) 場合も、システムは、コードを色なしのままにすること。(2-e) もし Worker を使えない場合、システムは、トースト (`colorUnavailableMsg`) を 1 回出すこと。(2-f) もし Worker を使えない場合、システムは、コードの文字を主スレッドで色付けしないこと (固まる不具合を戻さないため)。(2-g) あきらめた文書では、ファイルを開き直す・Reload・Save as での言語の変更までの間、システムは、裏の色付けをくり返さないこと。**(3) 止める:** 別の文書を開く、Reload が読み終える、[Clear]、表示の文字が変わる、コード編集モードを始める (編集欄が同じ文字の色を待つときを除く) のどれかが起きたとき、システムは、Worker を止めること。(3-a) (3) のとき、システムは、古い色とトーストを出さないこと。(3-b) 利用者がテーマを切り替えたとき、システムは、Worker を止めないこと (色は CSS のクラスで付くので、来た色は今のテーマで出る)。(3-c) システムは、色を待つ間に利用者が選んだテーマを戻さないこと。(3-d) Reload の待ち (highlight.js の到着か色) の間に利用者がコード編集モードを始めたとき、システムは、Reload をやめること。(3-e) (3-d) のとき、システムは、編集を残すこと。(3-f) ファイルを開く待ちの間に利用者がコード編集モードを始めたとき、システムは、編集欄を残すこと。(3-g) (3-f) のとき、システムは、表示を描かないこと。(3-h) システムは、(3-d)〜(3-g) を、文字の長さによらず行うこと。**(4) 編集欄:** 文書の色付けを (2) であきらめたとき、または、編集欄で色を付けられる長さ (`CONFIG.codeEdit.highlightMaxChars` 以下) の文字の全体の色付けが `editingColorMaxMs` を超えたとき (打つのが止まるたびに主スレッドで全体を色付けするため) の 2 つのどちらかのとき、システムは、コード編集モードの編集欄を色なしにすること (INV-86 (2) の見え方)。(4-a) 文字の全体の色付けが `editingColorMaxMs` を超えたことで編集欄を色なしにしたとき、システムは、トースト (`editingColorsOffMsg`) を文書ごとに 1 回出すこと。(4-b) `backgroundColorChars` 以下の書き足しの間、システムは、`editingColorMaxMs` 以下と分かった言語の文字を、編集欄で、今までどおり主スレッドで色付けすること。(4-c) `backgroundColorChars` より大きな書き足し (貼り付け) の後、システムは、編集欄の色を、裏で付けてから出すこと。(4-d) システムは、`backgroundColorChars` 以下の文字と、文字の一部の色付けには、(4)〜(4-c) を当てないこと。(5) `CONFIG.codeView.backgroundColorChars` を超える文字のコードを、highlight.js の持つ言語でコードビューに出すとき、システムは、ページの主スレッドで色付けしないこと。(6) システムは、`CONFIG.codeView.backgroundColorChars` 以下の文字と、色の無い言語 `plaintext` (`.txt`) の文字を、今までどおり主スレッドで扱うこと。(7) Worker で色付けする文字の編集を利用者が始めて `highlightPauseMs` が過ぎたとき、システムは、文字の始め (`typedColorMaxChars` 字まで) を主スレッドで 1 回だけ色付けし、highlight.js を打鍵に備えること (言語ごとに 1 回。初めの 1 打鍵に備えの時間を払わせないため。台帳の RVF-135)。(7-a) システムは、利用者が読むだけの文字と、編集欄を色なしにした文字には、(7) を行わないこと。 |
@@ -974,6 +983,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-144 | 状態 / イベント駆動 | 目次が使える間 (INV-77 (5)、INV-91 (5))、利用者が前か次の見出しへめくる操作をしたとき、システムは、本文を前か次の見出しへ動かすこと (オーナーの裁定 IP-0〜IP-23、2026-10-31)。(1) **段:** 利用者が [Index] (`indexBtn`) か `i` を押したとき、システムは、目次の段を Full → Current → 無し → Full の順に 1 つ進めること。(1-a) Full の間、システムは、見出しの一覧 (INV-77 (1)〜(3)) を出すこと。(1-b) Current の間、システムは、今の見出しの 1 行だけを出すこと。(1-c) システムは、段をページのメモリだけに持つこと (ページを読み込み直すと、無しから始まる。IP-16)。(1-d) 描き直し、Reload、テーマの切り替え、別の文書を開く操作の後も、目次が使える間は、システムは、段を保つこと。(2) **[Index] の色:** Full の間、システムは、[Index] の地を緑 (編集中の [Edit] と同じ色) にすること。(2-a) Current の間、システムは、[Index] の地を青にすること。(2-b) Full か Current の間、システムは、[Index] の字を白にすること (色の値は 5.8.1、IP-8・IP-20)。(3) **今の見出し:** システムは、見えている範囲の上端の 8 px 下の線 (INV-77 (3) の飛ぶ先) より上にある、文書の順で最後の見出しを、今の見出しとすること (1 px までの下のずれは、線の上と数える)。見出しの並びは、INV-77 (1) の項目と同じである。(3-a) 線より上に見出しが無いとき、システムは、今の見出しを Top (最初の見出しより前) とすること。ただし、文書の頭では、線の位置によらず、(3-d) に従うこと。(3-b) 利用者が目次の項目・Current の行・[▲] [▼]・めくるキーで飛んだとき、システムは、飛んだ先を今の見出しとすること (文書の終わりの近くで、見出しが線まで上がらない時も)。(3-c) 飛んだ後に、ビューのスクロールの位置か飛んだ先の見出しの高さが変わったとき、または見出しの並びが変わったとき、システムは、今の見出しを (3)(3-a) に従って求め直すこと。目次の段によらず、システムは、飛んだ先を覚えている間だけビューのスクロールを見張り、飛んだ直後と異なる位置を受けた時点で飛んだ先を忘れること (元の位置に戻っても忘れたまま。同じ位置を受けたときは飛んだ先を保つ)。(3-d) 文書を開いたとき、システムは、どの文書も最初の 1 字から表示し、スクロールしないこと。文書の頭では、システムは、見出し (題名) から始まり、その前に何も表示されない文書なら、その題名を初めから今の見出しとし、最初の見出しの前に文章か YAML フロントマターがある文書なら、今の見出しを Top とすること。(4) **めくる先:** 利用者が次の見出しへめくったとき、システムは、今の見出しの次の見出しへ飛ぶこと (Top なら最初の見出しへ、文書の頭で題名が今の見出しなら 2 つ目の見出しへ)。(4-a) 今の見出しの頭が線より 1 px を超えて上にある間 (途中まで読んだ時)、利用者が前の見出しへめくったとき、システムは、今の見出しの頭へ戻ること (IP-4)。(4-b) 今の見出しの頭にいる間、利用者が前の見出しへめくったとき、システムは、前の見出しへ飛ぶこと。(4-c) 最初の見出しの頭にいる間、利用者が前の見出しへめくったとき、システムは、文書の頭 (スクロールの位置 0) を表示し、今の見出しを (3-d) に従って決めること。(4-d) システムは、めくりの飛び方を INV-77 (3) と同じにすること (動きを付けず、描画の途中でも、描き終えた後は飛んだ所に留まる)。(5) **帯:** Full か Current の間、システムは、目次の先頭の帯 (`#indexPager`) に、左から [▲] (`#indexPrevBtn`)、[▼] (`#indexNextBtn`) の順に、2 つのボタンを右端に寄せて出すこと (IP-9・IP-21)。(5-a) 利用者が目次の中をスクロールしたとき、システムは、帯を目次の上に留めること。(5-b) 利用者が [▲] か [▼] を押したとき、システムは、前か次の見出しへめくること。(5-c) めくる先が無い間 (Top の [▲]、最後の見出しの [▼]、見出しの無い文書)、システムは、[▲] か [▼] を薄く出し、`aria-disabled="true"` を持たせ、押下に何もしないこと (反対の端へは回らない。`disabled` を使わないのは、押したボタンからフォーカスが消えて、次のキーが届かなくなる事を防ぐため)。(5-d) システムは、[▲] と [▼] に、読み上げの名 (`Previous heading` / `Next heading`) と、キーの書いてある札 (`title`。`Previous heading (Ctrl+Up)` / `Next heading (Ctrl+Down)`。Mac は `Option`) を持たせること (IP-23)。(5-e) タッチ端末 (`any-pointer: coarse`) では、システムは、[▲] と [▼] を 44 px 角以上にすること (IP-11)。(6) **今の見出しを示す:** Current の間、システムは、帯の左の行 (`#indexCurrentBtn`) に、今の見出しの文字 (INV-77 (1-c)) を、段を下げずに、折り返して出すこと (IP-1・IP-16)。(6-a) 今の見出しが Top のとき、システムは、行に `(Top)` を出すこと (IP-2)。(6-b) 見出しが 1 つも無いとき、システムは、行に INV-77 (1-e) か INV-91 (1-g) の文を出すこと。(6-c) 利用者が行を押したとき、システムは、行の見出しへ飛ぶこと (Top なら文書の頭へ)。(6-d) 行の見出しが変わったとき、システムは、行を読み上げに知らせること (`aria-live="polite"`)。(6-e) Full の間、システムは、今の見出しの項目に `aria-current="true"` を付け、地をホバーの色にすること (IP-10)。(6-f) Full の間に利用者がめくったとき、システムは、今の見出しの項目が帯の下に全部見えるように、目次の中だけをスクロールすること。(6-g) Full か Current の間に利用者が本文を動かしたとき、ウィンドウの大きさが変わったとき、または見出しの並びが変わったとき、システムは、1 フレームに 1 回まで、行・印・ボタンの薄さを今の見出しに合わせること。(6-h) 利用者が本文を手で動かしたとき、システムは、目次の中のスクロールの位置を変えないこと。(7) **めくるキー:** 利用者が Ctrl+↑ / Ctrl+↓ (INV-14 (2-a) の Mac では Option+↑ / Option+↓) か、PageUp / PageDown (修飾キーなし) を押したとき、システムは、目次の段によらず、表示モードでも編集モードでも、前か次の見出しへめくること (IP-5・IP-7・IP-18・IP-19)。(7-a) システムは、めくるとき、キーの既定の動作を止めること。(7-b) 利用者がめくるキーを押し続けた繰り返し (`event.repeat`) のとき、システムは、既定の動作だけを止めること (押し続けても 1 つだけめくる。IP-6)。(7-c) ブロック編集欄かセルが開いている間、利用者がめくるキーを押したとき、システムは、開いている欄を INV-30 の外側の押下と同じに確定して閉じてから、確定した文書でめくること。(7-d) 字を打つ欄 (`#editor`・ブロック編集欄・セル・検索欄・コードの編集欄ほか) にフォーカスがある間、利用者が PageUp / PageDown を押したとき、システムは、キーを欄に残すこと。(7-e) 自分の値を PageUp / PageDown で変える部品 (INV-14 (8) の `range` と SELECT) にフォーカスがある間、利用者が PageUp / PageDown を押したとき、システムは、キーを部品に残すこと。(7-f) めくる先が無い間、目次が使えない間、モーダルが開いている間、または IME の変換中に、利用者がめくるキーを押したとき、システムは、ブラウザの既定の動作に任せること (最後の見出しの後の長い節も、PageDown で読める)。(7-g) ↑↓ の惰性のスクロール (5.11) の間に利用者がめくったとき、システムは、惰性を止めてからめくること。(8) **(性能)** システムは、1 回のめくりと 1 回の (6-g) で位置を読む見出しを、`ceil(log2(n + 1)) + 2` 個までにすること (n は見出しの数)。(8-a) システムは、見出しの並びを、初めてめくるときか目次を出したときに作り、プレビューの最上位のブロックが変わるまで持つこと。プレビューの直下の子要素の並びが変わらない間、システムは、めくりのために全ての子要素を再び辿らないこと。(8-b) 1 MB の文書で、見出しの並びを作り直すめくりを含めて、システムは、1 回のめくりの処理を `longTaskBudgetMs` (2.2) 以下とすること (AT-PERF-16、GRSMD_PERF=1)。(9) **コードビュー:** 目次のある言語のコードビュー (INV-91) でも、システムは、(1)〜(8) を、INV-91 (1) の項目と項目の指す行に当てること (IP-13)。(9-a) コード編集モードで利用者がめくったとき、システムは、INV-91 (3-a)(3-b) のとおりに飛ぶこと (IP-22)。(9-b) INV-91 (2) の時に、システムは、コードの見出しの並びを捨てること (次のめくりか (6-g) で作り直す)。(10) 利用者が印刷するとき、システムは、目次と帯を出さないこと (IP-12)。 |
 | INV-147 | イベント駆動 | Markdown の文書の保存が成功し、書いた本文のフルパスへのリンクの数がこの文書で最後に知らせた数 (初めは 0) より多いとき、システムは、書き込みが完了した後に TXT-262 を画面の隅のトーストに出すこと。**(1) 保存:** システムは、INV-105・INV-108・INV-111 の保存の手順と書く内容を保つこと。(1-a) システムは、フルパスの知らせにトーストだけを使うこと。**(2) 数える形:** システムは、`C:\…`、`file:///C:/…`、`\\server\share\…`、`/Users/name/…`、`/home/name/…` の形の行き先を持つリンクと画像を数えること。ドライブ文字は大文字でも小文字でもよく、ドライブのパスの区切りは `/` と `\` のどちらでもよい。(2-a) システムは、インライン形式・参照形式のリンクと画像、および原文に書いた HTML の `a[href]` と `img[src]` を、出現ごとに数えること。同じ行き先が 2 回出れば 2 件と数える。(2-b) システムは、Web URL、`mailto:`、`#anchor`、`img/a.png`、`../a.png`、`/a.png` を含む対象の形に当てはまらない行き先と、フェンス付き・インデント付きのコードブロック、コードスパン、HTML の生テキストを持つ要素 (例: `textarea`、`script`、`style`、`title`) の中の文字を数えないこと。**(3) 文:** システムは、今回の件数を `count`、本文の出現順で最初の対象の行き先の例を `path` として、`messages.save.fullPathLinks` に渡すこと。1 件は `1 link` とする。(3-a) 例は原文の字を使い、表のセルのインライン形式の行き先にあるエスケープした縦棒は描画と同じように解決し、パスのバックスラッシュを残すこと。(3-b) 例が 80 字を超えるときは、先頭とファイル名の間を 1 個の横三点リーダー `…` に替え、例全体を 80 字以内とすること。ファイル名を収めきれないときはその末尾を残すこと。(3-c) 例の連続するスペースを画面で見えるように保つこと。**(4) 記憶:** システムは、その文書で最後に出した知らせの件数を覚えること。(4-a) 新しい文書を開くか、今の文書を置き換えたとき、システムは、その文書の件数を 0 から始めること。(4-b) もし保存を取り消したか失敗した場合、システムは、フルパスの知らせを出さないこと。(4-c) システムは、Markdown の文書だけにこの知らせを出すこと。**(5) ダウンロード:** Markdown の文書をダウンロードする場合 (INV-26、INV-108 の [Download] を含む)、システムは、ダウンロードを始めた後、同じ条件で、ダウンロードする本文について知らせること。**(6) 表示時間:** システムは、元の保存結果のトーストを通常の表示時間の間読めるようにすること。(6-a) システムは、TXT-262 を既存のトーストの表示時間 (`CONFIG.codeView.toastDurationMs`) の間出すこと。**(7) ヘルプ:** システムは、ダブルクリックで開いた文書のコピーに関する既知の制限 (1.9) を、英語と日本語のヘルプの保存の説明の近くにそれぞれ 1 文で示すこと。(7-a) システムは、プレビューのコピーと画像の表示に既存の規則 (INV-143 を含む) を適用すること。 |
 | INV-148 | 状態 / イベント駆動 | コード編集モードで `.json` または `.jsonc` の本文が `highlightMaxChars` を超え `jsonColorMaxChars` 以下の間、システムは、画面の近くの行と長い行の断片だけを色付きの層に置くこと (5.31)。**(1) 範囲:** 利用者がスクロールまたは検索・目次で移動したとき、システムは、行と断片を今の範囲に入れ替えること。(1-a) システムは、`jsonLongLineChars` 以下の行を同梱の highlight.js で色付けすること。(1-b) それより長い行では、システムは、JSON の字句の色と範囲を同梱の highlight.js にそろえること。(1-c) システムは、複数行コメントの途中の行を、行頭の状態に従って色付けすること。**(2) 編集:** 本文が変わったとき、システムは、触れた所に色を引き継ぐこと。(2-a) `highlightPauseMs` の間入力が止まったとき、システムは、画面付近を今の本文で色付けし直すこと。(2-b) 本文・文書・編集状態が変わったとき、システムは、古い仕事の結果と通知を捨てること。(2-c) 表示用の全文色付けをあきらめた場合も、システムは、画面付近の編集用色付けを行うこと。**(3) 配置:** システムは、行ごとの色の位置を行番号から `redrawTolerancePx` 以内に置くこと。(3-a) とても長い行のある JSON で編集を始めたとき、システムは、字とカーソルの位置を確かめる間、textarea の字を見せること。(3-b) 位置の確認が 2.2 の待ち時間を超えて続いている間、システムは、ファイル情報の横に TXT-266 を出すこと。(3-c) 字の幅の補正で差を縮められる場合、システムは、2.2 の補正上限の範囲で層と textarea を同じように補正して測り直すこと。(3-d) 確認の後も差が INV-130 の上限を超える場合、システムは、同要求に従って色を消し、復帰の条件を満たしたときに戻すこと。(3-e) システムは、これらの切り替えの前後で、本文・選択・カーソル・Undo 履歴・縦横の位置を保つこと。**(4) 長さ:** 本文が `jsonColorMaxChars` を超える間、システムは、画面に textarea の字を見せること。(4-a) 長さで初めて色なしになるときは、システムは、INV-130 (5) の回数で TXT-265 を出すこと。(4-b) 本文の長さまたは Save as の拡張子が変わったとき、システムは、新しい条件で色付けを選び直すこと。**(5) 印刷:** 利用者が大きな JSON を編集中に印刷するとき、システムは、印刷の時点の本文の全文を色付きで紙と PDF に出すこと。(5-a) システムは、紙幅で長い行を折り返すこと。(5-b) 印刷の終了または取消しの後、システムは、編集画面の表示を元に戻すこと。**(6) 性能:** システムは、WebKit・Chromium の各ブラウザで、スクロール 1 回と打鍵 1 回のアプリの処理をそれぞれ中央値で `repeatedWorkBudgetMs` 以内にすること。(6-a) システムは、裏の仕事の各タスクを `longTaskBudgetMs` 以内にすること。(6-b) システムは、編集開始から入力可能になるまでを 2.2 の時間比以内にすること。 |
+| INV-149 | イベント駆動 / 望ましくない動作 | 利用者が対応環境でプレビューの相対リンクを押したとき、システムは、選んだフォルダーの範囲内で `.md` または `.markdown` のファイルを探し、新しいタブで文書の先頭を表示すること (SC-45、INV-124、5.32)。**(1) 対象:** システムは、拡張子の大文字と小文字を区別せず、クエリとフラグメントを使わずにファイルを探すこと。Firefox・iPad・必要なブラウザ API が使えない環境では INV-124 (2) に従うこと。**(2) 選択:** システムは、選んだフォルダーを、文書の入れ替えや [Clear]・[Reload] の後もタブのメモリに保つこと。別の文書では、ファイルハンドルを `resolve()` するか、起動役の文書を 5.32.2 の同名・同一バイト列の照合に通して、その範囲内の位置を確かめた場合に限り再利用すること。今の文書で利用できるフォルダーが無い場合は、読み取り用の選択を開き、選択が有効ならそのフォルダーを覚えること。今のファイルのハンドルがあれば、そのファイルのフォルダーから開くこと。起動役で開いたときと、場所が分からないときは 5.32.2 に従うこと。**(3) 範囲外:** もし行き先が選んだ範囲を出る場合、システムは、TXT-281 で尋ねること。OK なら今の文書のフォルダーを開始位置として選択を開き、前の範囲を含む上位のフォルダーで解決し直すこと。Cancel なら元の範囲を保つこと。選び直した範囲内の次のリンクでは再確認も選択も行わないこと。**(4) 開く:** システムは、待つ間に TXT-280 を出し、受け取った文書をドロップと同じ大きさ・バイナリ・文字コードの確かめに通すこと (INV-18、INV-21、INV-89)。受け取ったハンドルが使える間、新しいタブでも範囲内の次のリンク・[Reload]・[Save] に使うこと。受け渡しの前に元の文書が入れ替わった場合は、その文書からの処理を打ち切ること。**(5) 失敗:** もし開けない場合、システムは、5.32.4 の理由を alert で 1 回出すこと。(3) の確認の Cancel はその場で終了すること。ハンドルだけを渡せない場合は `File` と名前だけで開き、新しいタブに TXT-283 を出し、次のリンクと最初の保存で改めて場所を尋ねること。**(6) 分離:** システムは、元のタブの文書や未保存の字、画像の同意を渡さず、新しいタブでは接続を終えて元のタブから独立して使えるようにすること。フォルダーの状態と受け渡しの情報はメモリに限り、外部サーバーへの通信・ブラウザのストレージ・追加の一時ファイルを使わないこと (CON-03、CON-12、CON-13)。 |
 
 INV-117 と既存の要求が同じ操作に当たるときは、次のように扱う。
 
@@ -1062,6 +1072,7 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | SC-42 | G-07 |
 | SC-43 | G-10 |
 | SC-44 | G-06, G-10 |
+| SC-45 | G-01, G-05 |
 
 **制約の親:**
 
@@ -1224,6 +1235,7 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | INV-146 | SC-43 | — |
 | INV-147 | SC-24 | — |
 | INV-148 | SC-44 | — |
+| INV-149 | SC-37, SC-45 | 5.32、FS-46 |
 
 **機能シナリオの親:** SC-16・SC-17 は INV を持たず、シナリオが直に確かめる。
 
@@ -1271,6 +1283,7 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | FS-43 | SC-43 |
 | FS-44 | SC-43 |
 | FS-45 | SC-44 |
+| FS-46 | SC-45 |
 
 ### 2.2 目標と許容差の表 (2026-12-22 追記)
 
@@ -1357,6 +1370,11 @@ graph TB
             KEYBOARDSHORTCUTS["KeyboardShortcuts<br/>(The shortcut keys)"]:::framework
             BLOCKDELETEFOCUS["blockDeleteFocus.ts<br/>(Focus for block deletion)"]:::framework
             DOCUMENTOPENING["DocumentOpening<br/>(Open, reload and clear)"]:::framework
+            OPENLINKED["OpenLinkedDocument<br/>(Open a linked document, INV-149)"]:::usecase
+            MATCHLINKED["matchLinkedDocument.ts<br/>(Verify the source in a folder)"]:::usecase
+            LINKEDPATH["linkedFilePath.ts<br/>(Path inside the chosen folder)"]:::entity
+            FOLDERACCESS["FolderAccess<br/>(Browser directory access)"]:::adapter
+            TABHANDOVER["TabHandover<br/>(One transfer between tabs)"]:::framework
             DOCUMENTSAVING["DocumentSaving<br/>(The page's side of a save)"]:::framework
             PALETTECOMMANDS["PaletteCommands<br/>(The palette's commands)"]:::framework
             UNSAVEDMARK["UnsavedMark<br/>(The unsaved mark)"]:::framework
@@ -1493,7 +1511,7 @@ graph TB
         end
     end
     PUML_SERVER["PlantUML Server<br/>(External, consent required)"]
-    LOCALFS["Local File System<br/>(user permission per file)"]
+    LOCALFS["Local File System<br/>(user permission for files and folders)"]
 
     UI -->|"hands on the parts of"| DRAWINGSIDE
     UI -->|"takes the inputs by the kind of view with"| SWITCHVIEW
@@ -1523,6 +1541,14 @@ graph TB
     DOCUMENTOPENING -->|"asks if text would be lost"| UNSAVEDCHECK
     MAIN -->|"makes"| SWITCHDOCUMENT
     DOCUMENTOPENING -->|"gives the three stages"| SWITCHDOCUMENT
+    UI -->|"hands on a relative link"| OPENLINKED
+    OPENLINKED -->|"checks the source with"| MATCHLINKED
+    OPENLINKED -->|"resolves names with"| LINKEDPATH
+    FOLDERACCESS -.->|"implements a port of"| OPENLINKED
+    FOLDERACCESS -->|"reads within a chosen folder"| LOCALFS
+    TABHANDOVER -.->|"implements a port of"| OPENLINKED
+    BOOT -->|"receives a linked file at startup with"| TABHANDOVER
+    TABHANDOVER -->|"supplies the linked file to"| DOCUMENTOPENING
     UI -->|"owns (clipboard)"| BLOCKCLIPBOARD
     UI -->|"owns (view mode)"| VIEWMODECHROME
     HELPPRESS -->|"opens the help and the prompt"| MODAL
@@ -2645,6 +2671,10 @@ classDiagram
         +permission(state) void
     }
 
+    class OpenLinkedDocument
+    class matchLinkedDocument
+    class linkedFilePath
+    class FolderAccess
     class LocalFileAccess {
         +LocalFileAccess(win, traceEnvironment)
         +startPermissionRequest(fileHandle) Promise~string~
@@ -2790,6 +2820,9 @@ classDiagram
     MarkdownTextOps ..> TextEdit : returns
     WriteDocumentFile --> FileAccessPort : writes through
     LocalFileAccess ..|> FileAccessPort : implements
+    OpenLinkedDocument ..> matchLinkedDocument : verifies source position
+    OpenLinkedDocument ..> linkedFilePath : resolves destination
+    FolderAccess ..> OpenLinkedDocument : implements its folder port
     SaveMarkdownDocument --> WriteDocumentFile : writes the file with
     DocumentSession ..> LoadedMarkdown : is made from
     LocalFileAccess --> SaveTrace : logs each save step
@@ -2932,6 +2965,10 @@ classDiagram
     style HoldMarkdownDocument fill:#FFD700,stroke:#333,color:#000
     style RunOneSave fill:#FFD700,stroke:#333,color:#000
     style LocalFileAccess fill:#90EE90,stroke:#333,color:#000
+    style OpenLinkedDocument fill:#FFD700,stroke:#333,color:#000
+    style matchLinkedDocument fill:#FFD700,stroke:#333,color:#000
+    style linkedFilePath fill:#FF8C00,stroke:#333,color:#000
+    style FolderAccess fill:#90EE90,stroke:#333,color:#000
     style SaveTrace fill:#90EE90,stroke:#333,color:#000
     style LoadedMarkdown fill:#FF8C00,stroke:#333,color:#000
     style LibraryLoader fill:#90EE90,stroke:#333,color:#000
@@ -3155,6 +3192,9 @@ classDiagram
         -_insertBlock(blockText, opens) void
     }
 
+    class OpenLinkedDocument
+    class matchLinkedDocument
+    class TabHandover
     class DocumentOpening {
         -change : SwitchDocument
         -parts : OpeningParts
@@ -3550,6 +3590,11 @@ classDiagram
     SwitchDocument ..> HoldMarkdownDocument : hands over the new session and file
     SwitchDocument ..> CurrentCodeDocument : hands over the new code document
     UIController --> DocumentOpening : owns
+    UIController --> OpenLinkedDocument : hands on a relative link
+    OpenLinkedDocument ..> matchLinkedDocument : verifies source position
+    SwitchDocument ..> OpenLinkedDocument : reports the committed Markdown change through wiring
+    TabHandover ..> OpenLinkedDocument : implements its tab port
+    TabHandover ..> DocumentOpening : hands over the file through startup or wiring
     DocumentOpening --> SwitchDocument : the three stages
     DocumentOpening ..> HoldMarkdownDocument : reads files, makes sessions
     DocumentOpening ..> MarkdownBody : makes the model
@@ -3750,6 +3795,9 @@ classDiagram
     style KeyboardShortcuts fill:#87CEEB,stroke:#333,color:#000
     style blockDeleteFocus fill:#87CEEB,stroke:#333,color:#000
     style DocumentOpening fill:#87CEEB,stroke:#333,color:#000
+    style OpenLinkedDocument fill:#FFD700,stroke:#333,color:#000
+    style matchLinkedDocument fill:#FFD700,stroke:#333,color:#000
+    style TabHandover fill:#87CEEB,stroke:#333,color:#000
     style DocumentSaving fill:#87CEEB,stroke:#333,color:#000
     style domFullPathLinkToast fill:#90EE90,stroke:#333,color:#000
     style PaletteCommands fill:#87CEEB,stroke:#333,color:#000
@@ -4019,6 +4067,7 @@ classDiagram
 | `SwitchViewKind` | Use Case | 閲覧の種類を切り替える | `isInitialState`・`isCodeViewActive`・`createCodeViewCheck`・`takeInput`・`loadMarkdown`・`showUndrawnMarkdown`・`startEmptyDocument`・`renderCodeView`・`reloadCodeView`・`clear`・`finishRefusedClear`・`holdReadingPosition` | 11-i |
 | `RunOneSave` | Use Case | 保存を、同時に 1 つだけ進める | `currentSaveOperationState`・`isSaving`・`listenToSaveState`・`dispatch`・`saveOperationStateMachine`・`SaveOperationState`・`SaveStart`・`SaveEnd` | INV-54, 11-e |
 | `WriteDocumentFile` | Use Case | 文書の中身を、文書のファイル・選んだファイル・ダウンロードのどれかへ書く | `canReplaceFile`・`asksForFile`・`startAccess`・`execute` | INV-33, INV-111 |
+| `OpenLinkedDocument` | Use Case | フォルダーの選択・照合から、リンク先の読み取りと受け渡しまでをポートで進める | `remember`・`documentChanged`・`acceptFolder`・`canCloseTab`・`openLink`・`LinkNotice` | SC-45, INV-149 |
 | `BackgroundTask` | Adapter | Worker の仕事 1 つを動かし、時間で止める | `isBusy`・`run`・`cancel`・`BACKGROUND_TASK_STATES`・`backgroundTaskStateMachine` | SC-38 |
 | `DompurifyDiagramSanitizer` | Adapter | DOMPurify を呼び、Mermaid の図を掃除する | `sanitize` | INV-19, CON-12, 5.28 |
 | `DompurifyDocumentSanitizer` | Adapter | DOMPurify を呼び、文書の HTML を掃除する | `sanitize`・`checkElements`・`PURIFY_CONFIG` | OS-14, INV-19 |
@@ -4027,7 +4076,8 @@ classDiagram
 | `DomImagePlaceholder` | Adapter | 外部画像の代わりに代替表示を置き、同意の後に画像へ戻す | `addressOf`・`writtenUrlOf`・`placeholders`・`addressesOf`・`applyImageConsentIn`・`showImages`・`setReloadMark`・`noteWrittenUrl`・`createPlaceholder` | INV-19, INV-143 |
 | `HljsColorizer` | Adapter | highlight.js を呼び、コードに色を付ける | `isKnownLanguage`・`detect`・`color`・`hasLanguageName`・`prepare`・`colorBlock` | INV-127, INV-129, 5.8.1 |
 | `LibraryLoader` | Adapter | 遅れて届くライブラリと辞書を動かす | `currentPageStartupState`・`isSettled`・`libraryState`・`peek`・`workerLibraryText`・`isArrived`・`isFailed`・`connect`・`get`・`dispatch`・`dispatchPage`・`runDictionary`・`libraryStateMachine`・`EarlyInput`・`LibrarySourcePort` | INV-81, INV-115 |
-| `LocalFileAccess` | Adapter | ブラウザのファイルの API を呼ぶ | `canWriteInPlace`・`readFile`・`openFile`・`readLastModified`・`noteFile`・`startPermissionRequest`・`startSavePicker`・`isSameFile`・`writeFile`・`startDownload`・`pickerTypesOf`・`createFile` | SC-24 |
+| `LocalFileAccess` | Adapter | ブラウザのファイルの API を呼ぶ | `canWriteInPlace`・`readFile`・`openFile`・`readLastModified`・`noteFile`・`startPermissionRequest`・`startSavePicker`・`isSameFile`・`writeFile`・`startDownload`・`pickerTypesOf`・`createFile`・`fileForLink` | SC-24 |
+| `FolderAccess` | Adapter | フォルダー選択と、ハンドルによる範囲の照合・読み取りを行う | `supported`・`copyFolder`・`pickFolder`・`resolveInside`・`matchesLaunch`・`readTarget`・`readablePlace`・`LinkedFile`・`SharedPlace` | INV-149 |
 | `MarkdownRenderer` | Adapter | Markdown をサニタイズした HTML にする | `lex`・`lexInline`・`lexFull`・`walkTokens`・`documentHtml`・`blockHtml`・`inlineHtml`・`uncleanedInlineHtml`・`keepShownBlocks`・`stillShown`・`findBlockIdAt`・`getBlockElement`・`getBlockElements`・`getEmptyBlockElement`・`getTableElement`・`isTableTab`・`isStale`・`hasPendingMath`・`hasPendingHighlight`・`missingLibraries`・`render`・`renderBlocks`・`replaceBlocks`・`preparePageBreaksForPaper`・`redrawBlocks`・`putBackBlocks`・`placeGapEditor`・`removeGapEditor`・`applyImageConsentIn`・`markHiddenChars`・`unmarkHiddenChars`・`markWrittenInPlace`・`cachedBlockHtml`・`useLibrary`・`forgetMissingLibraries`・`highlightPending` | SC-01 |
 | `MarkedParser` | Adapter | marked を呼び、Markdown をトークンと HTML にする | `lexBlocks`・`lexFull`・`lexInline`・`walkTokens`・`documentHtml`・`blockHtml`・`inlineHtml`・`create` | SC-01, INV-122, INV-136 |
 | `MermaidDrawer` | Adapter | Mermaid で描き、本体に入れる前に図を掃除する | `draw` | INV-135, INV-19, INV-143, 5.28 |
@@ -4053,7 +4103,7 @@ classDiagram
 | `PageBreakMarks` | Framework | 改ページの印を作り、描画済みの外枠に改ページを反映する | `show`・`matches`・`refresh` | INV-107 |
 | `ClipboardLink` | Adapter | クリップボードからリンク先を読む | `urlOptions`・`urlFromPasteEvent`・`linkTextOf`・`readUrlAndText` | INV-69 |
 | `CodeCommandPalette` | Framework | コードの命令の箱を出す | `isShown`・`setAvailable`・`toggle`・`show`・`hide` | INV-92 |
-| `documentNotices.ts` | Framework | コードの文書と、2 つの文書の保存の終わりについて、利用者に知らせる文を選び、`alert` を出す | `textOfEnd`・`textOfNotice`・`alertUnencodable` | 5.16.7, INV-25, INV-26, INV-90 |
+| `documentNotices.ts` | Framework | コードの文書と、2 つの文書の保存の終わりについて、利用者に知らせる文を選び、`alert` を出す | `textOfEnd`・`textOfNotice`・`alertUnencodable`・`alertLinkedDocument` | 5.16.7, INV-25, INV-26, INV-90 |
 | `CodeEditor` | Framework | コードの編集欄を出す | `isActive`・`indentUnit`・`plainReason`・`isPlain`・`text`・`caret`・`input`・`canUndo`・`canRedo`・`linePlace`・`placeOf`・`start`・`stop`・`undo`・`redo`・`setText`・`recolor`・`select`・`moveCaretToLine`・`rangeOf` | INV-86 |
 | `CodeFileDialog` | Framework | 文字コードと改行を利用者に聞く | `askOpen`・`closeOpen`・`askSaveEncoding`・`askSaveUtf8` | INV-89 |
 | `CaretGapMeter` | Framework | 色の層の字がカーソルから離れるかを答える | `checkGapOverLimit`・`forgetMeasures`・`jsonScale`・`checkJson`・`spacingPx`・`caretPlacePx` | INV-130 |
@@ -4073,7 +4123,8 @@ classDiagram
 | `PrintTitle` | Framework | 印刷の間、題をファイルの名前にする | 無い | INV-116 |
 | `DocumentFind` | Framework | 文書を検索し、置き換える | `isShown`・`setMode`・`setCodeEditor`・`setReplaceEnabled`・`open`・`hide`・`refresh`・`TYPING_PAUSE_MS`・`REGEX_TYPING_PAUSE_MS` | SC-26 |
 | `MatchHighlight` | Framework | 検索の一致に、画面の上で枠と色を付けて見せる | `markedBlock`・`markMatch`・`revealMatch`・`clearMarks`・`FIND_HIGHLIGHTS`・`MarkedEditor`・`MatchPlace` | INV-80, INV-86 |
-| `DocumentOpening` | Framework | 文書を開く・読み直す・消す道ごとに、読んで確かめ、尋ね、段を用意する | `noteChosenTheme`・`reloadMarkdownFile`・`reloadCodeFile`・`clearDocument`・`openDroppedFile`・`reopenSavedFile`・`openEmptyDocument`・`openPastedDocument` | SC-07, SC-09, SC-10, INV-21, INV-55 |
+| `DocumentOpening` | Framework | 文書を開く・読み直す・消す道ごとに、読んで確かめ、尋ね、段を用意する | `hasOpeningRequested`・`noteChosenTheme`・`reloadMarkdownFile`・`reloadCodeFile`・`clearDocument`・`openDroppedFile`・`reopenSavedFile`・`openEmptyDocument`・`openPastedDocument` | SC-07, SC-09, SC-10, INV-21, INV-55, INV-149 |
+| `TabHandover` | Framework | 新しいタブを開き、押下ごとの通信路でファイルを送り、受け取る | `hasOriginal`・`openLinkedTab`・`receive` | INV-149 |
 | `DocumentSaving` | Framework | 保存の押下から知らせまでの、画面側の手順を進める | `buttonTitle`・`openTexts`・`saveFromButton`・`startSave`・`confirmStart`・`commitEdits`・`takeEditsIn`・`offerDownload`・`confirmLossyWrite`・`confirmOverwrite`・`notifyDiskChanged`・`tellUnencodable`・`saveFinished` | SC-23, INV-111 |
 | `EditPalette` | Framework | 編集パレットを出す | `isShown`・`openPopoverKey`・`hasOpenSubPalette`・`isMinimized`・`isPaletteNode`・`show`・`hide`・`setButtonStates`・`followButtonStates`・`setStatusText`・`setUnsaved`・`showWaiting`・`setMode`・`dispatch`・`dispatchDisplay`・`paletteGestureStateMachine`・`paletteDisplayStateMachine`・`isQuickSecondGripTap`・`PaletteButtonStates` | SC-23 |
 | `FileRefusal` | Entity | ファイルを断る理由を運ぶ | 無い | INV-18 |
@@ -4086,7 +4137,7 @@ classDiagram
 | `PaletteCommands` | Framework | パレットのボタンの有効・無効と実行を決める | `buttonStates`・`runCommand` | INV-51, INV-52 |
 | `PromptCopy` | Framework | プロンプトの文をクリップボードへ写す | `listen`・`fillPromptText`・`showCopySuccess` | SC-17 |
 | `SaveConflictDialog` | Framework | 上書きの前に利用者に聞く | `ask` | INV-111 |
-| `ConsentDialog` | Framework | 外の画像を読む前と、図を送る前に利用者に聞く | `confirmImageLoading`・`confirmDiagramSending` | INV-02, INV-19 |
+| `ConsentDialog` | Framework | 外の画像を読む前と、図を送る前に利用者に聞く | `askHigher`・`confirmImageLoading`・`confirmDiagramSending` | INV-02, INV-19 |
 | `SpellPanel` | Framework | 怪しい語の一覧を出す | `isShown`・`ignoredWords`・`setMode`・`setReplaceEnabled`・`open`・`hide`・`refresh`・`spellCheckStateMachine`・`suspectEntries` | SC-30 |
 | `TableCellEditor` | Framework | 表のセルを編集させる | `sessionBlockId`・`openCellElement`・`isOpen`・`isComposing`・`isInOpenCell`・`isInSessionTable`・`isCellEditableTable`・`hasUncommittedChange`・`cellState`・`neighbour`・`canApplyOperation`・`isLeft`・`cellPositionOf`・`canFormatSelection`・`linkPasteTarget`・`canPasteLink`・`canRemoveLink`・`canKeepTableId`・`startSession`・`endSession`・`openCell`・`commitCell`・`discardCell`・`applyTableOperation`・`applyFormat`・`pasteLink`・`removeLink`・`fixRawCellText`・`snapshotNodes` | INV-62 |
 | `TopEditor` | Framework | 文書全体の編集欄 `#editor` の文字と本文を合わせる | `isChangedSinceRender`・`hasUnopenedText`・`text`・`listen`・`stayBehind`・`followModel`・`renderIntoDocument`・`takeIntoModel`・`renderFirst`・`confirmTypedText`・`takeTypedText`・`setText`・`addPastedText`・`confirmIntoDocument`・`topEditorStateMachine`・`BlockEditEventOfTopEditor` | INV-45, INV-47, INV-56 |
@@ -4115,6 +4166,8 @@ classDiagram
 | `highlightedLines.ts` | Adapter | 色の付いた HTML を行に分ける | `splitHighlightedLines` | SC-05, INV-86 |
 | `headingSlugs.ts` | Entity | 見出しの ID の字を作る | `headingSlug`・`numberRepeated`・`decodedOrAsWritten` | INV-126 |
 | `linkAddresses.ts` | Entity | リンクの行き先の種類と、リンクにできる URL かを判じる | `isLinkableUrl`・`anchorOfLink`・`isRelativeLink`・`linkedFileName`・`isSameHref`・`isSameUrl` | INV-69, INV-124 |
+| `linkedFilePath.ts` | Entity | 範囲内の文書の位置とリンクから、たどる名前または開けない理由を計算する (純粋) | `isLinkedName`・`isLinkedDocumentPath`・`linkedFilePath`・`launchFolderPath`・`LinkedPath` | INV-149 |
+| `matchLinkedDocument.ts` | Use Case | ファイルハンドルか起動役の照合で、フォルダー内の文書の位置を確かめる | `matchLinkedDocument`・`SourcePlace`・`FolderProofPort` | INV-149 |
 | `lazy/mermaidSizes.ts` | Adapter | 図の原文・図形・絵の大きさを量り、大きすぎる物の誤りを作る | `SLOW_DIAGRAM_LIMITS`・`longestWord`・`pictureTooLong`・`lengthOfElement`・`isSlowJson`・`isSlowYaml`・`refuseSlowJson`・`withoutAliasTargets`・`outlineLength`・`filledWidthPlusHeight`・`Attributes` | INV-135 |
 | `helpLanguage.ts` | Entity | ヘルプの最初の言語を決める | `initialLanguage` | SC-16 |
 | `textChanges.ts` | Entity | 2 つの文字の違いと、違いの後の位置を計算する | `textChange`・`placeAfterChange`・`isOnlyInsertion`・`shiftMarks` | SC-22, INV-114 |
@@ -4172,7 +4225,7 @@ classDiagram
 | `spellPack.ts` | Entity | 詰めた辞書を解く | `FLAG_CHARS`・`MAX_SHARED_PREFIX`・`forms`・`rankGroupOf`・`unpackDictionary`・`PackedDictionary` | INV-115 |
 | `spellWords.ts` | Entity | 調べる語を本文から切り出す | `isCheckedWord`・`spellWordsOf`・`isSpellCheckedType`・`suspectWordsIn`・`isWordChar` | INV-113 |
 | `srcset.ts` | Adapter | `srcset` の値を候補に分ける | `srcsetWithAddresses`・`srcsetCandidates` | INV-19, INV-110, INV-143 |
-| `documentFolder.ts` | Entity | 画像が、文書のフォルダ・ほかのフォルダ・そのほかのどこにあるかを判じる | `folderUrlOf`・`picturePlaceOf`・`shownFolderOf`・`PicturePlace` | INV-143 |
+| `documentFolder.ts` | Entity | 画像が、文書のフォルダ・ほかのフォルダ・そのほかのどこにあるかを判じる | `UNCLEAR_NAME`・`folderUrlOf`・`picturePlaceOf`・`shownFolderOf`・`PicturePlace` | INV-143 |
 | `fullPathLinks.ts` | Entity | Markdown のフルパスへのリンクと画像の件数と最初の行き先を返す純粋な関数を持つ | `findFullPathLinks`・`FullPathLinkNotice` | INV-147 |
 | `fullPathLinkExamples.ts` | Entity | 表の縦棒のエスケープを解決し、長いパスの例を短くする純粋な関数を持つ | `tableLinkExample`・`shortenFullPathExample` | INV-147 |
 | `inputRoutes.ts` | Use Case | 入力を部品へ差し出す順を、データとして持つ | `INPUT_ROUTES`・`InputPart`・`RoutedInput` | INV-14, 5.11 |
@@ -4226,7 +4279,7 @@ classDiagram
 | `unkeptText.ts` | Framework | 入力欄の文字を、ブラウザに覚えさせない | `keepTextFromBrowser` | INV-21 |
 | `boot.ts` | Framework | 中核より前に、ドロップ・ペースト・ライブラリの到着を受ける | `installBoot`・`GrsmdBoot` | INV-81, INV-104 |
 | `bootScript.ts` | Framework | 受け口をビルドする時の入口になる | 無い | INV-81 |
-| `earlyInput.ts` | Framework | ドロップとペーストの決まりを持つ | `FILE_SYSTEM_HANDLE_SUPPORTED`・`LAUNCH_BLOCK_ID`・`isOtherField`・`isTextDragOverField`・`isLaunchBlock`・`readLaunchBlock`・`readGrsmdUrl`・`requestDroppedHandle` | INV-81, INV-104 |
+| `earlyInput.ts` | Framework | ドロップとペーストの決まりを持つ | `FILE_SYSTEM_HANDLE_SUPPORTED`・`LAUNCH_BLOCK_ID`・`isOtherField`・`isTextDragOverField`・`isLaunchBlock`・`readLaunchBlock`・`readGrsmdUrl`・`takeLinkedChannel`・`requestDroppedHandle` | INV-81, INV-104 |
 | `editorTextStyle.ts` | Framework | 編集欄がブロックから写す見た目を読む | `EDITOR_TEXT_PROPS`・`EDITOR_PADDING_PROPS`・`matchedTextStyle` | INV-70, INV-83 |
 | `fileOpenChecks.ts` | Entity | 開くファイルを確かめ、断る | `checkFileToReload`・`checkTextToOpen`・`classifyDroppedFile`・`isMarkdownFileName`・`checkFileToOpen` | INV-11, INV-18 |
 | `unencodableText.ts` | Entity | 文字コードで書けない行を知らせる文を作る | `listedLines`・`unencodableMessage` | INV-44, INV-90 |
@@ -7909,8 +7962,8 @@ Feature: 文書の中の相対リンク
   文書を読む人として
   GRSMD が開けないリンクを押しても、読んでいる文書を失いたくない
 
-  Scenario Outline: 相対リンクを押す
-    Given 「[b](docs/b.md)」のある文書を表示し、未保存の変更がある
+  Scenario Outline: フォルダーを選んで開けない環境で相対リンクを押す
+    Given Firefox または iPad で「[b](docs/b.md)」のある文書を表示し、未保存の変更がある
     When ユーザーがリンクを<押し方>で押す
     Then GRSMD はページを移さず、新しいタブも開かない
     And GRSMD は alert "GRSMD can't open b.md from a link. Open b.md in GRSMD directly." を 1 回出す
@@ -7923,8 +7976,8 @@ Feature: 文書の中の相対リンク
       | 中クリック |
       | Enter |
 
-  Scenario: 名前の無い行き先
-    Given 「[x]()」のある文書を表示している
+  Scenario: フォルダーを選んで開けない環境で名前の無い行き先
+    Given Firefox または iPad で「[x]()」のある文書を表示している
     When ユーザーがリンクを押す
     Then GRSMD はページを読み直さず、alert "GRSMD can't open this link. Open the file in GRSMD directly." を出す
 
@@ -8382,6 +8435,46 @@ Feature: 大きな JSON の編集の色
     And 印刷を閉じた後も、選択と画面の位置が残る
 ```
 
+### FS-46: リンク先の Markdown を開く
+
+追跡 (要求 / 不変条件 / 手で行う試験 / 自動の試験): SC-45 / INV-149 / PRT-U40〜U42 / AT-LKD
+
+```gherkin
+Feature: リンク先の Markdown を開く
+  文書を読む人として
+  編集中の文書を残したまま、リンク先の文書を別のタブで読みたい
+
+  Scenario: 最初のリンクと、同じ範囲内の次のリンク
+    Given Chrome または Edge で work/docs/a.md を表示している
+    And 元のタブに開いている編集欄と未保存の字がある
+    When 「[B](b.md?raw=1#section)」を押して work を選ぶ
+    Then work/docs/b.md が新しいタブの先頭から出る
+    And 元の文書、編集欄、未保存の字、編集モード、スクロールの位置はそのままである
+    When 元のタブで「[C](../notes/c.MARKDOWN)」を押す
+    Then フォルダー選択なしで work/notes/c.MARKDOWN が別のタブに出る
+
+  Scenario: 選んだ範囲を広げる
+    Given work/docs/a.md を表示し、work/docs を選んである
+    When 「[C](../notes/c.markdown)」を押して範囲外の確認を Cancel する
+    Then タブは増えず、次に同じリンクを押すとまた確認が出る
+    When 確認を OK にして work を選ぶ
+    Then 新しいタブに work/notes/c.markdown が出る
+    And 次の work 内のリンクでは確認もフォルダー選択も出ない
+
+  Scenario: 起動役で開いた文書のフォルダーが違う
+    Given 起動役で work/docs/a.md を開いている
+    When リンクを押す
+    Then フォルダー選択の前に work/docs のフルパスがクリップボードに入る
+    When 直下に同じ名前と同じバイト列の a.md が無いフォルダーを選ぶ
+    Then 元のタブに TXT-282 が 1 回出て、リンク先は開かない
+
+  Scenario: ファイルだけが新しいタブに届く
+    Given 対応環境で選んだフォルダー内のリンクを押す
+    When 新しいタブにハンドルを渡せない
+    Then 新しいタブに文書と TXT-283 が出る
+    And 次のリンクはフォルダーを選び、最初の [Save] は保存先を尋ねる
+```
+
 ## 5. 実装仕様
 
 ### 5.1 UI要素マップ
@@ -8671,6 +8764,7 @@ const CONFIG = {
     maxSuggestions: 5, // INV-113 (6)
     squigglePauseMs: 500, // a typing pause before a block editor is checked (INV-114 (1))
   },
+  linkedDocuments: { handoverTimeoutMs: 10000 }, // INV-149, 5.32
   // Every text the user sees from JS (R15)
   messages: UI_TEXTS.messages, // 5.2.1
   // INV-55, INV-116, INV-134: the text for each scene that a mistake of the program can stop (JGQA FW1 to FW3)
@@ -9033,6 +9127,18 @@ CONFIGはすべてのマジックナンバーとユーザー向けメッセー�
 | TXT-249 | `This formula has too many parts to draw. Split it into smaller formulas.` | ツールチップ | プレビュー | `messages.math.tooLarge` | INV-138 |
 | TXT-250 | `This formula is nested too deeply to draw. Split it into smaller formulas.` | ツールチップ | プレビュー | `messages.math.tooDeep` | INV-138 |
 | TXT-251 | `Reading some characters of this file failed. Saving replaces them for good. Save anyway?` | メッセージ | ブラウザの確認の窓 | `messages.edit.lossyWrite` | INV-89 |
+| TXT-280 | `Opening...` | メッセージ | トースト | `messages.linkedDocuments.opening` | INV-149・5.32 |
+| TXT-281 | `{name} is outside the folder you chose. Choose a higher folder and open it?` | メッセージ | ブラウザの確認の窓 | `messages.linkedDocuments.outsideFolder` | INV-149・5.32 |
+| TXT-282 | `This folder doesn't contain the file you opened. Choose its folder and try again.` | メッセージ | ブラウザの知らせの窓 | `messages.linkedDocuments.wrongFolder` | INV-149・5.32 |
+| TXT-283 | `Folder access couldn't be shared. Choose a folder when you open the next link.` | メッセージ | トースト | `messages.linkedDocuments.noFolderAccess` | INV-149・5.32 |
+| TXT-284 | `Use a relative path such as ./{name}.` | メッセージ | ブラウザの知らせの窓 | `messages.linkedDocuments.rootPath` | INV-149・5.32 |
+| TXT-285 | `GRSMD couldn't copy the folder path. Choose the document's folder manually.` | メッセージ | ブラウザの知らせの窓 | `messages.linkedDocuments.copyFailed` | INV-149・5.32 |
+| TXT-286 | `GRSMD can only open .md and .markdown files from links.` | メッセージ | ブラウザの知らせの窓 | `messages.linkedDocuments.unsupportedType` | INV-149・5.32 |
+| TXT-287 | `GRSMD can't find {name}.` | メッセージ | ブラウザの知らせの窓 | `messages.linkedDocuments.notFound` | INV-149・5.32 |
+| TXT-288 | `No folder was selected.` | メッセージ | ブラウザの知らせの窓 | `messages.linkedDocuments.noFolderSelected` | INV-149・5.32 |
+| TXT-289 | `GRSMD can't read {name}.` | メッセージ | ブラウザの知らせの窓 | `messages.linkedDocuments.cannotRead` | INV-149・5.32 |
+| TXT-290 | `GRSMD couldn't open a new tab. Allow pop-ups and try again.` | メッセージ | ブラウザの知らせの窓 | `messages.linkedDocuments.noNewTab` | INV-149・5.32 |
+| TXT-291 | `GRSMD can't find the original GRSMD.html.` | メッセージ | ブラウザの知らせの窓 | `messages.linkedDocuments.noOriginal` | INV-149・5.32 |
 
 <!-- ui-texts:end -->
 
@@ -12724,6 +12830,58 @@ INV-29・INV-30・INV-36 の内側の判定と INV-68 のグリップの判定�
 - 同じ本文・ブラウザ・倍率で [Edit] から実際に入力可能になるまでを、色なしの場合の 1.5 倍以内とする。最初の正しい色が出るまでの時間も記録する。両ブラウザで全条件を満たす最大の候補を採る。該当が無ければ上限は確定せず設計を見直す (PRT-AJ24、OPI-14)。
 - 字句、画面の範囲、入力と通知、印刷の組み立ては AT-JWC。操作と配置のブラウザ試験は `e2e/jsonColors.e2e.js` と `e2e/codeEditor.e2e.js`、実機と性能は PRT-AJ21〜AJ24 による。
 
+### 5.32 リンク先の Markdown を開く (SC-45、INV-149、FS-46)
+
+#### 5.32.1 押下とパス
+
+- `UIController` は INV-124 の相対リンクの既定の動作を止め、押下を `OpenLinkedDocument` に渡す。編集欄の確定を起こすマウスの処理でも、この押下を区別する。文書内の見出しは INV-126、Web や `mailto:` のリンクは INV-124 (1) に従う。GRSMD 独自の戻る・進むは設けない。
+- `linkedFilePath.ts` (Entity、純粋) は、選んだフォルダーから今の文書までの名前の列とリンクの行き先を受け取り、たどる名前の列か、範囲外・種類の対象外・安全でない名前・ルートからのパスのいずれかを返す。検索用の列は、alert 用の `linkedFileName()` から作らない。
+- 生の `?` と `#` から後ろを除き、`/` で分けた名前を 1 回ずつデコードする。`.` は進まず、`..` は 1 段戻る。`%2e%2e` も同じに扱う。選んだ範囲より上へ戻る場合は、確認と上位フォルダーの選択が済むまでファイルを読まない。壊れたエスケープ、デコード後の区切り文字、制御文字、Windows の機器名や別の名前とも読める名前、`file:` でのネットワークの場所を拒む。先頭が `/` 1 つのパスは TXT-284 の対象とする。
+- `.md`・`.markdown` は最後の名前の拡張子で判じる。例として work を選び、今の文書が `docs/a.md` なら、`b.md?raw=1#section` は `docs/b.md`、`../notes/c.markdown` は `notes/c.markdown` になる。空のパスやファイル名を持たない行き先は種類の対象外とする。
+
+#### 5.32.2 フォルダーと文書の位置
+
+1. `OpenLinkedDocument` (Use Case) はフォルダーの選択、今の文書の位置の確認、パスの解決、別タブへの受け渡しを順に進める。ブラウザと画面の操作はポートに頼む。
+2. `FolderAccess` (Adapter) は `showDirectoryPicker` を読み取り用で呼ぶ。今の文書のファイルハンドルを `startIn` に使う。保存画面用の最後のファイル (`LocalFileAccess` の `_lastFile`) は使わない。フォルダーの `resolve()` で選んだ範囲から今のファイルまでの道を得る。今のファイルが範囲外なら TXT-282。
+3. 起動役の文書 (INV-104) では、選択画面より先に `data-path` から得た文書のフォルダーのフルパスをクリップボードに書く。ブラウザはフルパスの文字列を `startIn` に取らないので、利用者は選択画面で貼り付けて移る。コピーできなければ TXT-285 を出して選択画面へ進む。選択後は、そのフォルダーの直下に今の文書と同名で、開いたときのバイト列と一致するファイルがあることを確かめる。サブフォルダーや編集中の字は照合に使わない。一致しなければ TXT-282。起動役の処理、INV-105 の保存時のクリップボード操作、INV-143 の画像の場所はそれぞれ既存の決まりに従う。
+4. 貼り付けや、場所の情報を持たない文書で今の文書の場所が分からない場合は、事前の案内なしで選択画面を出し、選んだフォルダーをリンクを探し始める場所にする。
+5. 選んだフォルダーのハンドルと、そこから今の文書までの道を組にして覚える。範囲外の確認を承諾したら、今のファイルのハンドル、または前のフォルダーのハンドルで選択画面を開く。新しいフォルダーの `resolve()` で、前のフォルダーがその下にあることを確かめ、今の文書とリンクの位置を計算し直す。選び直しても範囲外なら TXT-289 を 1 回出す。不適切な選択や取り消しの後は、前の範囲を使い続ける。
+6. 範囲内と決まったら、許された名前だけを `getDirectoryHandle()` と `getFileHandle()` でたどり、`getFile()` で読む。ファイルやフォルダーの作成・一覧の収集は行わない。書き込み許可は明示の [Save] の時だけ求める。
+7. 選んだフォルダーはタブのメモリに持ち、[Clear] や文書の入れ替えの後も保つ。ブラウザでの再読み込みやタブを閉じたときに手放す。[Reload] で同じファイルを読み直した後は確認済みの位置を使う。別の文書や別の場所への [Save as] の後は、次の押下で `matchLinkedDocument.ts` (Use Case) が `resolve()` または手順 3 と同じ照合で今の文書の位置を確かめる。確かめられた場合はその位置からリンクを解決する。確かめられない場合は手順 2〜4 に従って選択を開き、選択が有効なら新しいフォルダーを覚える。覚えた範囲でリンク先の読み取りに失敗したら、次の押下でフォルダーを選択できるようにする。画像の場所や同意は INV-143・INV-19 に従う。
+
+#### 5.32.3 タブ間の受け渡し
+
+1. `TabHandover` (Framework) は、確認済みの位置があれば押下の時、覚えたフォルダーで位置を確かめ直すときは確認の直後、選択が要るときは選択の直後に、リンク先の長い読み込みに先立ってタブを開く。Web または直接開いた `file:` のページでは現在の GRSMD の URL を使う。起動役の写しでは `data-grsmd-url` が示す元の `GRSMD.html` を開く (INV-104、INV-125)。元の URL が分からなければ TXT-291。待つ間は既存のトーストで TXT-280 を出す。新しい DOM の ID は設けない。
+2. 押下ごとに `crypto.getRandomValues` で 128 bit 以上の乱数を作り、通信路の名前にする。元のタブはその名前の `BroadcastChannel` を聞き、名前を URL のフラグメントに付けて `window.open` する。`null` で遮断を判じるため、この操作だけ `noopener` を指定しない。[New Tab] と `n` は INV-125 の `noopener` を使い続ける。
+3. 新しいタブは起動時に名前を読み、直ちに `history.replaceState` でフラグメントを除き、`window.opener` を切り、その通信路で準備完了を知らせる。元のタブはその手順で有効な準備完了を 1 回だけ受け、用意した `File`、そのファイルとフォルダーのハンドル、範囲内の相対位置を送る。新しいタブは有効な受信を 1 回だけ確定し、受領を知らせる。両側は受け渡しが終われば通信路を閉じる。型や順が違う知らせ、2 回目の要求、別の押下の名前、期限後の知らせには応じない。
+4. `file:` でハンドルが届くのは Chrome / Edge の実測による。`postMessage` と `MessageChannel` では `File` は届いたが、ハンドルは `messageerror` になった。`BroadcastChannel` の送信が例外を投げるか、受け手で `messageerror` になる場合は、同じ受け渡しの回復として `File` と名前だけを 1 回送る。受け手でハンドルの読み取り許可を使えない場合も、受け取った `File` と名前で開く。届かないハンドルは保存先やリンクの範囲にせず、新しいタブで TXT-283 を出す。
+5. `boot.ts`・`earlyInput.ts` の起動時の入力と、起動後の `DocumentOpening` の入口で受ける。利用者が先にドロップやペーストを行った場合はそちらを優先する。ファイルの確かめと文字コードの確認はドロップと同じとし、表示は先頭から始める。読み取りに使えるハンドルは新しいタブ自身が持つので、元のタブを閉じた後もリンク・[Reload]・[Save] に使える。
+6. 応答を待つ上限は `CONFIG.linkedDocuments.handoverTimeoutMs` (10,000 ms)。受け渡しの応答が期限までに無い場合は通信路を閉じ、元のタブで TXT-290 を 1 回出す。失敗で文書を受け取れなかった新しいタブは、利用者の入力が無ければ自分で閉じる。利用者が入力を始めたタブは保つ。受け取ったファイルを読む間は、本文の表示、開くための確認、または失敗まで TXT-280 を出す。
+7. 各通信路はメモリだけにあり、固定の名前や永続ストレージを使わない。文書の名前・フルパス・中身・未保存の字を URL・履歴・コンソールへ書かない。画像の同意は渡さない。受け渡しのためのサーバー通信や追加の一時ファイルは作らない (CON-03、CON-12、CON-13)。
+8. 位置の確認・選択・リンク先の読み取り・送信を待つ間に元の文書が入れ替わった場合は、その押下からの処理を打ち切る。[Reload] による入れ替えも同じとする。
+
+#### 5.32.4 確認、通知、開けない理由
+
+| 条件 | 表示 |
+| --- | --- |
+| 対応していない環境 | 元のタブで TXT-195 の alert |
+| 許された範囲の外 | TXT-281 の確認。Cancel は追加の表示なし |
+| 選んだ範囲に今の文書がない、または選び直した範囲が前の範囲より上にない | TXT-282 |
+| ハンドルの共有が使えず、ファイルは開けた | 新しいタブで TXT-283 のトースト |
+| ルートからのパス | TXT-284 |
+| 起動役のフォルダーのパスをコピーできない | TXT-285 を表示した後に選択へ進む |
+| ファイルの種類の対象外 | TXT-286 |
+| 範囲内でフォルダーかファイルが見つからない | TXT-287 |
+| フォルダー選択を取り消した | TXT-288 |
+| 読み取り拒否、安全でない名前、選び直した後も範囲外 | TXT-289 |
+| タブの遮断、受け渡しの応答の期限切れ | TXT-290 |
+| 起動役の元の GRSMD.html の URL が分からない | TXT-291 |
+| 受け取ったファイルを開く段の失敗 | ドロップと同じ知らせを新しいタブで 1 回 (INV-18、INV-21、INV-89) |
+
+開けなかったとき、受け渡しより前なら元のタブで理由の alert を 1 回出す。受け渡しの後なら新しいタブで 1 回出す。`{name}` は利用者に出す名前で、INV-124 (2) と同じ扱いにする。元のタブのアドレスとビューは移さない。
+
+[要検証] Chrome / Edge それぞれで Web 版、直接開いた `file:` の HTML、起動役の写しを PRT-U40〜U41 で確かめ、タブを開く・通信路をつなぐ・受け取ったハンドルで読む、のどの段で止まったかを記録する。Chrome が `file:` からタブを開けないと判明したらオーナーに再相談する。
+
 ## 付録 A: バンドル依存ライブラリ
 
 ### A.1 直接の依存
@@ -13137,6 +13295,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | AT-UPERF | Unit Performance | tools/unitPerf.mjs が時間の単体試験だけを流すこと | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-LAUNCH | Launcher | PowerShell の起動役の自動の試験 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-LNK | Link | 文書の中のリンク (INV-124) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-LKD | Linked Document | リンク先の Markdown を開く (INV-149) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-SPW | Spell Words | spellWords.ts の語の切り出し | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-SPK | Spell Pack | 辞書の詰め方 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-SPC | Spell Check | spellCheck.ts の判定と候補 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |

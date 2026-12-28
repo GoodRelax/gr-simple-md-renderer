@@ -59,12 +59,16 @@ type OpeningParts = {
 /** Summary: The type shall hold what was read from a dropped file: a Markdown document or a code document. */
 type DroppedDocument = { markdown: LoadedMarkdown } | { code: CodeDocument };
 
-/** Summary: The type shall hold what came with a dropped file, and for a file that GRSMD opens by itself, whether it is still wanted. */
+/** Summary: The type shall hold the callbacks for taking a linked document and ending its opening notice. */
+type LinkedOpening = { opened: () => void; stopWaiting: () => void };
+
+/** Summary: The type shall hold what came with a dropped file and the callbacks for an opening that GRSMD starts. */
 type Drop = {
   handlePromise: Promise<FileSystemHandle | FileReference | null> | null;
   fullPath: string | null;
   lastModified: number | null;
   isWanted?: () => boolean;
+  linked?: LinkedOpening;
 };
 
 /** Summary: The type shall hold the number of an opening that waits for a file, holdOlder, which makes the files that the user asked for before it wait for its end, and whether a later Reload of the same file does its work. */
@@ -111,6 +115,15 @@ export default class DocumentOpening {
   }
 
   // Section: semi-pure-mutable
+
+  /**
+   * Spec: INV-149.
+   * Summary: The property shall tell whether an opening has been requested in this tab.
+   * @purity semi-pure-mutable
+   */
+  get hasOpeningRequested(): boolean {
+    return this._lastOpening !== 0;
+  }
 
   /**
    * Spec: INV-21 (16).
@@ -224,8 +237,12 @@ export default class DocumentOpening {
     handlePromise: Promise<FileSystemHandle | null> | null,
     fullPath: string | null = null,
     lastModified: number | null = file.lastModified,
+    linked?: LinkedOpening,
   ) {
-    await this._runOpening((opening) => this._openDropped(file, { handlePromise, fullPath, lastModified }, opening));
+    // Spec: INV-149.
+    // Why: The reader's prior opening takes precedence over the handover.
+    if (linked && this.hasOpeningRequested) return;
+    await this._runOpening((opening) => this._openDropped(file, { handlePromise, fullPath, lastModified, linked }, opening));
   }
 
   /**
@@ -602,6 +619,7 @@ export default class DocumentOpening {
     try {
       dropped = await this._readDropped(file, drop, opening);
     } catch (error) {
+      drop.linked?.stopWaiting();
       if (!this._isUnwanted(drop, opening) && !this._alertRefusal(error)) alert(CONFIG.fileDrop.messages.readError);
       return;
     }
@@ -612,9 +630,9 @@ export default class DocumentOpening {
     /** @purity non-pure */
     await this.parts.turn.run(() => {
       if (this._isUnwanted(drop, opening)) return;
-      if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty()) return;
+      if (this._rejectWhileSaving() || !this._confirmDiscardIfDirty(drop.linked?.stopWaiting)) return;
       const theme = this._chosenTheme === before ? null : (this._chosenTheme?.theme ?? null);
-      if ("markdown" in read) return this._showDroppedMarkdown(file, place, read.markdown, theme, opening.number);
+      if ("markdown" in read) return this._showDroppedMarkdown(file, place, read.markdown, theme, opening.number, drop.linked);
       return this._showDroppedCode(file, place, read.code, theme, opening.number);
     });
   }
@@ -633,7 +651,13 @@ export default class DocumentOpening {
     /** @purity semi-pure-mutable */
     const isGone = () => this._isUnwanted(drop, opening);
     if (kind === "markdown") {
-      const markdown = await this._readInTurn(opening, () => readMarkdown(this.parts.fileDialog, file.name, bytes, lastModified), isGone);
+      /** @purity non-pure */
+      const read = () => {
+        const loaded = readMarkdown(this.parts.fileDialog, file.name, bytes, lastModified);
+        if (loaded instanceof Promise) drop.linked?.stopWaiting();
+        return loaded;
+      };
+      const markdown = await this._readInTurn(opening, read, isGone);
       return markdown && { markdown };
     }
     // Summary: When the text is not UTF-8 or mixes line endings, the open dialog shall ask (Cancel changes nothing), after a text with U+0000 was refused (FileRefusal).
@@ -649,7 +673,7 @@ export default class DocumentOpening {
    * @param opening - the number of the drop
    * @purity non-pure
    */
-  _showDroppedMarkdown(file: File, place: CodeFilePlace, loaded: LoadedMarkdown, theme: "light" | "dark" | null, opening: number) {
+  _showDroppedMarkdown(file: File, place: CodeFilePlace, loaded: LoadedMarkdown, theme: "light" | "dark" | null, opening: number, linked?: LinkedOpening) {
     const name = "the opening of a Markdown file";
     /** @purity non-pure */
     const prepare = () => {
@@ -661,15 +685,20 @@ export default class DocumentOpening {
           () => this.parts.documents.noteFile(), // Spec: INV-79.
           () => this.parts.drawing.images.endConsent(place.fullPath), // Spec: INV-43, INV-143 (1).
         ]);
-        return this._showOpenedBody(next.body.body, shownTheme);
+        return this._showOpenedBody(next.body.body, shownTheme, { onShown: linked?.stopWaiting });
       };
       return { next: { ...next, code: this._noCode() }, show };
     };
     return this._open({
       name,
       prepare,
+      taken: linked?.opened,
       leave: [() => this.parts.blockEdit.dispatch("documentReplaced"), () => this.parts.blockEdit.letLeftEditorGo(), () => this.parts.switchCodeEditMode.letEditorGo()],
-      tell: () => alert(CONFIG.fileDrop.messages.readError),
+      /** @purity non-pure */
+      tell: () => {
+        linked?.stopWaiting();
+        alert(CONFIG.fileDrop.messages.readError);
+      },
     }, opening);
   }
 
@@ -774,10 +803,10 @@ export default class DocumentOpening {
    * @param options - isReload: [Reload] read the text again
    * @purity non-pure
    */
-  async _showOpenedBody(body: string, theme: 'light' | 'dark', { isReload = false }: { isReload?: boolean } = {}) {
+  async _showOpenedBody(body: string, theme: 'light' | 'dark', options: { isReload?: boolean; onShown?: () => void } = {}) {
     const { session } = this.parts.documents;
-    if (!isReload) this.parts.chrome.startDocument();
-    await this._showBody(body, theme, { isReload });
+    if (!options.isReload) this.parts.chrome.startDocument();
+    await this._showBody(body, theme, options);
     if (this.parts.documents.session === session) this._announceHiddenChars(body);
   }
 
@@ -800,11 +829,11 @@ export default class DocumentOpening {
    * @param options - isReload: [Reload] read the text again
    * @purity non-pure
    */
-  async _showBody(body: string, theme: 'light' | 'dark', { isReload = false }: { isReload?: boolean } = {}) {
+  async _showBody(body: string, theme: 'light' | 'dark', { isReload = false, onShown }: { isReload?: boolean; onShown?: () => void } = {}) {
     let rendering: Promise<void> = Promise.resolve();
     /** @purity non-pure */
     const draw = () => {
-      rendering = this.parts.drawing.viewKind.loadMarkdown(body, theme, { isReload });
+      rendering = this.parts.drawing.viewKind.loadMarkdown(body, theme, onShown ? { isReload, onShown } : { isReload });
     };
     const name = "the showing of a new document";
     this.change.runSteps(name, [
@@ -819,7 +848,7 @@ export default class DocumentOpening {
     } catch (error) {
       let redrawing: Promise<void> | null;
       try {
-        redrawing = this.parts.drawing.viewKind.showUndrawnMarkdown(body, theme, isReload);
+        redrawing = this.parts.drawing.viewKind.showUndrawnMarkdown(body, theme, isReload, onShown);
       } catch (redrawError) {
         this.change.noteDocumentFailure(name, error); // Why: redrawError goes on to the caller, and the name of the refusal must not be lost.
         throw redrawError;
@@ -835,8 +864,10 @@ export default class DocumentOpening {
    * @purity non-pure
    * @returns true to go on
    */
-  _confirmDiscardIfDirty(): boolean {
-    return !this.parts.checkUnsavedText.hasTextToLose() || window.confirm(CONFIG.messages.edit.unsavedConfirm);
+  _confirmDiscardIfDirty(onAsk?: () => void): boolean {
+    if (!this.parts.checkUnsavedText.hasTextToLose()) return true;
+    onAsk?.();
+    return window.confirm(CONFIG.messages.edit.unsavedConfirm);
   }
 
   /**

@@ -2,6 +2,7 @@ import { FILE_TYPES } from "./fileTypes.ts";
 import { UI_TEXTS } from "./uiTexts.ts";
 
 export const CONFIG = {
+  linkedDocuments: { handoverTimeoutMs: 10000 }, // Spec: INV-149.
   rendering: {
     stabilityTimeout: 1000,
     stabilityDebounce: 50,

@@ -62,6 +62,15 @@ export function createFile(bytes: Uint8Array, name: string, lastModified: number
 }
 
 /**
+ * Spec: INV-149.
+ * Summary: The function shall obtain the readable file for a link without changing the save picker's starting place.
+ * @purity semi-pure-mutable
+ */
+export function fileForLink(reference: FileSystemFileHandle): Promise<File> {
+  return reference.getFile();
+}
+
+/**
  * Spec: 5.14.7, INV-90, CON-14, CON-13, INV-109.
  * Summary: The class shall use only the File System Access API and blob: downloads (no network and no browser storage), and write one line to the console for each step of a save (SaveTrace).
  */

@@ -55,12 +55,17 @@ export default class DomImagePlaceholder implements ImagePlaceholderPort, ImageR
     this._writtenUrls = new WeakMap();
 
     /** @purity non-pure */
-    preview.addEventListener("click", (e) => {
+    const press = (e: MouseEvent) => {
       const pressed = this._findPlaceholderOf(e.target);
       if (!pressed) return;
-      // Why: The image may sit inside a link (badges), and the click must not follow it.
+      // Spec: INV-124 (4).
       e.preventDefault();
       this._askAbout(pressed);
+    };
+    preview.addEventListener("click", press);
+    /** @purity non-pure */
+    preview.addEventListener("auxclick", (e) => {
+      if (e.button === 1) press(e);
     });
     /** @purity non-pure */
     preview.addEventListener("keydown", (e) => {
