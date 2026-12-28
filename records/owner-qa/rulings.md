@@ -312,6 +312,7 @@
 | 2026-12-29 | all-features | 問 EX13: 裏の `.exe` をどう配るか | 元のコードだけを配る。初めて使う時に、使う人の PC の中で、Windows に付いている道具が 1 回だけ `.exe` を作る。作れない PC では、今と同じ保存の窓に戻る。できたら、Hyper-V の Windows で試す | 「a でやれ。 できたら、 Hyper-V で試す。」2026-12-29（チャット） | - |
 | 2026-12-29 | all-features | 問 EX13 の足し: `.exe` を作る前の確認 | `.exe` を作る前に、使う人に聞く。使う人が OK した時だけ作る | 「あ、ただし、exeを作る際は、ユーザに問え」2026-12-29（チャット） | - |
 | 2026-12-29 | all-features | 問 EX14: `.exe` を作ってよいかを、いつ聞くか | 設定の台本（`Register-Grsmd.ps1`）を流した時に、ターミナルで聞く。元のコードが新しくなった時は、設定をもう 1 回流すと、作り直す前に聞く。流すまでは、今と同じ保存の窓を出す | 「OK」「a」2026-12-29（チャット） | - |
+| 2026-12-29 | all-features | 問 EX15: 設定の台本が、答えの後にターミナルに出す文 | 作れた = `Direct saving is ready.`、断った = `Not built. Save will ask where to save, as before.`、作れなかった = `Could not prepare direct saving: <理由>. Save will ask where to save.` | 「a おすすめの文言でOK」2026-12-29（チャット） | - |
 
 ## JGQA の前の記録（形を変えずに移した）
 
