@@ -1,4 +1,4 @@
-import { test, expect, renderMarkdown, settled } from "./fixtures.js";
+import { test, expect, renderMarkdown, settled, pressInsertTable } from "./fixtures.js";
 
 // Spec: INV-52.
 
@@ -40,7 +40,7 @@ test("INV-52 should insert the table only, with Col1 open and selected so that t
   await page.goto("/");
   await page.locator("#editBtn").click();
   await expect(page.locator("textarea.md-block-editor")).toBeVisible();
-  await page.locator("#paletteTable").click();
+  await pressInsertTable(page);
   await expect(editingCell(page)).toHaveText("Col1");
   await expect.poll(() => selected(page)).toBe("Col1");
   await page.keyboard.type("Name");
@@ -67,7 +67,7 @@ test.describe("while editing a block: cut at a line boundary", () => {
     test(`INV-52 should insert the table and ${name}`, async ({ page }) => {
       await openEditMode(page, DOC);
       await editBlock(page, "Para one.", text, caret);
-      await page.locator("#paletteTable").click();
+      await pressInsertTable(page);
       await expect(editingCell(page)).toHaveText("Col1");
       await expect.poll(() => selected(page)).toBe("Col1");
       await expectBody(page, expected);
@@ -77,7 +77,7 @@ test.describe("while editing a block: cut at a line boundary", () => {
   test("INV-52 should put the table below an underlined heading, and not cut the heading", async ({ page }) => {
     await openEditMode(page, "Title\n=====\n\nEnd.\n");
     await editBlock(page, "Title", null, 3);
-    await page.locator("#paletteTable").click();
+    await pressInsertTable(page);
     await expect(editingCell(page)).toHaveText("Col1");
     await expectBody(page, `Title\n=====\n\n${TABLE}\n\nEnd.\n`);
   });
@@ -85,7 +85,7 @@ test.describe("while editing a block: cut at a line boundary", () => {
   test("INV-52, INV-71 (6) should drop the line end spaces that no longer break a line after a cut", async ({ page }) => {
     await openEditMode(page, DOC);
     await editBlock(page, "Para one.", "x  \ny", 1);
-    await page.locator("#paletteTable").click();
+    await pressInsertTable(page);
     await expect(editingCell(page)).toHaveText("Col1");
     await expectBody(page, `# Doc\n\nx\n\n${TABLE}\n\ny\n\nEnd.\n`);
   });
@@ -98,7 +98,7 @@ test.describe("while editing a block: cut at a line boundary", () => {
       void dialog.dismiss();
     });
     await editBlock(page, "Para one.", null, 3);
-    await page.locator("#paletteTable").click();
+    await pressInsertTable(page);
     const popup = page.waitForEvent("popup", { timeout: 1000 }).then(
       () => true,
       () => false,
@@ -115,7 +115,7 @@ test.describe("while editing a block: cut at a line boundary", () => {
   test("INV-52, INV-48 should take away only the table at the first Undo, and the edit made before it at the next Undo", async ({ page }) => {
     await openEditMode(page, DOC);
     await editBlock(page, "Para one.", "Line one\nLine two", 4);
-    await page.locator("#paletteTable").click();
+    await pressInsertTable(page);
     await expect(editingCell(page)).toHaveText("Col1");
     await page.keyboard.press("Escape");
     await page.locator("#paletteUndo").click();
@@ -132,7 +132,7 @@ test.describe("while editing a block: cut at a line boundary", () => {
     await openEditMode(page, DOC);
     await editBlock(page, "Para one.", null, 3);
     await page.locator("#paletteMermaid").click();
-    await page.locator(".edit-palette-popover button[aria-label='Flowchart']").click();
+    await page.locator("#paletteMermaidMenu").getByRole("button", { name: "Flowchart", exact: true }).click();
     const ta = page.locator("textarea.md-block-editor");
     await expect(ta).toHaveValue(/^```mermaid\nflowchart TD\n/);
     const caret = await ta.evaluate((el) => [el.selectionStart, el.selectionEnd]);
@@ -207,7 +207,7 @@ test.describe("refused with a toast: nothing changes, the editor stays", () => {
         await page.locator("textarea.md-block-editor").evaluate((el, c) => el.setSelectionRange(c, c), caret);
       }
       const before = await page.locator("textarea.md-block-editor").inputValue();
-      await page.locator("#paletteTable").click();
+      await pressInsertTable(page);
       await expect(page.locator("#toastContainer")).toContainText(REFUSED);
       await expect(page.locator("textarea.md-block-editor")).toHaveValue(before);
       await expectBody(page, DOC);
@@ -221,7 +221,7 @@ test.describe("refused with a toast: nothing changes, the editor stays", () => {
     const ta = page.locator("textarea.md-block-editor");
     await expect(ta).toHaveValue(/^```mermaid/);
     await ta.evaluate((el) => el.setSelectionRange(15, 15));
-    await page.locator("#paletteTable").click();
+    await pressInsertTable(page);
     await expect(page.locator("#toastContainer")).toContainText(REFUSED);
     await expect(ta).toHaveValue(/^```mermaid/);
     await expectBody(page, DOC);
@@ -241,7 +241,7 @@ test.describe("refused with a toast: nothing changes, the editor stays", () => {
     const ta = page.locator("textarea.md-block-editor");
     await expect(ta).toHaveValue(/^```plantuml/);
     await ta.evaluate((el) => el.setSelectionRange(15, 15));
-    await page.locator("#paletteTable").click();
+    await pressInsertTable(page);
     await expect(page.locator("#toastContainer")).toContainText(REFUSED);
     await expect(ta).toHaveValue(/^```plantuml/);
     await expectBody(page, markdown);
@@ -252,7 +252,7 @@ test.describe("refused with a toast: nothing changes, the editor stays", () => {
     await openEditMode(page, DOC);
     await page.locator("#preview > .md-block-table .grsmd-table-tab").click();
     await page.locator("textarea.md-block-editor").evaluate((el) => el.setSelectionRange(3, 3));
-    await page.locator("#paletteTable").click();
+    await pressInsertTable(page);
     await expect(page.locator("#toastContainer")).toContainText(REFUSED);
     await expect(page.locator("textarea.md-block-editor")).toHaveValue(/^\| A \| B \|/);
     await expectBody(page, DOC);
@@ -265,7 +265,7 @@ test("INV-52, INV-46 should scroll the opened cell into view the least, and not 
   const top = await page.locator("#preview > .md-block", { hasText: /^Paragraph 2 of/ }).evaluate((el) => el.getBoundingClientRect().top);
   const scroll = await page.locator("#preview").evaluate((el) => el.scrollTop);
   await editBlock(page, /^Paragraph 2 of/, null, 5);
-  await page.locator("#paletteTable").click();
+  await pressInsertTable(page);
   await expect(editingCell(page)).toHaveText("Col1");
   // Why: The view has moved by the time the cell is open, and a view that comes back later would hide the move.
   expect(await page.locator("#preview").evaluate((el) => el.scrollTop)).toBe(scroll);
@@ -282,7 +282,7 @@ test("INV-52, INV-46 should scroll the opened cell into view the least, and not 
     preview.scrollTop += r.bottom - (p.top + preview.clientHeight) + 2;
   }, await target.elementHandle());
   await settled(page);
-  await page.locator("#paletteTable").click();
+  await pressInsertTable(page);
   await expect(editingCell(page)).toHaveText("Col1");
   const place = await editingCell(page).evaluate((cell) => {
     const preview = document.querySelector("#preview");

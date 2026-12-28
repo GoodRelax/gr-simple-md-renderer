@@ -1,3 +1,4 @@
+import { allowsBlockDeleteFocus } from "../blockDeleteFocus.ts";
 import { CONFIG } from "../config.ts";
 import type { RoutedInput } from "../inputRoutes.ts";
 import { isTypingTarget, keepsPageKey, usesMoveKey } from "../utils.ts";
@@ -306,6 +307,12 @@ export default class KeyboardShortcuts {
    * @purity non-pure
    */
   _editByKey(letter: string, e: KeyboardEvent, press: Press) {
+    if (letter === "d") {
+      if (allowsBlockDeleteFocus(e, this.parts.blockEdit)) {
+        this.parts.offer("deleteBlockRequested", null, this._changePress(e)); // Spec: INV-146.
+      }
+      return;
+    }
     if (letter === "b" || letter === "i") {
       const active = document.activeElement;
       const isInEdit = this.parts.blockEdit.isEditorElement(active) || this.parts.blockEdit.isCellElement(active);

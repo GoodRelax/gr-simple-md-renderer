@@ -701,10 +701,10 @@ describe("style.css for in-place editing", () => {
     }
   });
 
-  it("should make the palette a 7-column grid with no separators, with minimized and swatch rules (5.15.1, INV-68)", () => {
+  it("should make the palette a 5-column grid with no separators, with minimized and swatch rules (5.15.1, INV-68)", () => {
     expect(css).not.toContain("edit-palette-sep");
     expect(ruleBody(css, ".edit-palette-popover")).toMatch(/--grsmd-palette-button:\s*28px;/);
-    expect(ruleBody(css, ".edit-palette-row")).toMatch(/grid-template-columns:\s*repeat\(7, var\(--grsmd-palette-button\)\)/);
+    expect(ruleBody(css, ".edit-palette-row")).toMatch(/grid-template-columns:\s*repeat\(5, var\(--grsmd-palette-button\)\)/);
     expect(css).toMatch(/\.edit-palette\.edit-palette-minimized\.edit-palette-unsaved \.edit-palette-grip::after/);
     // Why: Minimized, everything but the grip is hidden (the other buttons, the second row, the status).
     const hiding = ruleBody(css, ".edit-palette.edit-palette-minimized .edit-palette-row > :not(.edit-palette-grip)");

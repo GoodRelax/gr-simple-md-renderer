@@ -20,7 +20,7 @@ export const INPUT_ROUTES = Object.freeze({
   textPasted: ["view"],
   pagePressed: ["view"],
   pageDoubleClicked: ["view"],
-  // Why: The owner ruled on 2026-10-25 that Esc acts in this order: the block editor, the popover, the block range and the palette (11-c), then Find, then the Index.
+  // Why: The palette handles its menus before the page routes Esc. Sub-palettes stay open (INV-145).
   escapePressed: ["commandWindow", "blockEdit", "findWindow", "spellWindow", "indexWindow"],
   findKeyPressed: ["codeEdit", "blockEdit"],
   undoRequested: ["codeEdit", "blockEdit"],
@@ -29,6 +29,7 @@ export const INPUT_ROUTES = Object.freeze({
   formatKeyPressed: ["blockEdit"],
   cellBelowRequested: ["blockEdit"],
   tableOperationRequested: ["blockEdit"],
+  deleteBlockRequested: ["blockEdit"],
   blockRangeCopyRequested: ["blockEdit"],
   blockRangeCutRequested: ["blockEdit"],
   blockRangeDeleteRequested: ["blockEdit"],

@@ -225,6 +225,7 @@ test("INV-46, INV-132 (3) should keep rows added to a table above the match on s
   const topOf = (selector) => page.locator(selector).first().evaluate((el) => el.getBoundingClientRect().top);
   const match = "#preview > .md-block:has(> p:text-is('NEEDLE here.'))";
   await page.locator("#preview td").first().click();
+  await page.locator("#paletteTable").click();
   for (let i = 0; i < 8; i++) await page.locator("#paletteRow").click();
   await expect(page.locator("#preview tr")).toHaveCount(10);
   await settled(page);

@@ -1,4 +1,4 @@
-[the palette] palette shown, menu open: none; buttons on: Format Mermaid Table Undo MathBox
+[the palette] palette shown, menu open: none; buttons on: Format Mermaid Table DeleteBlock Undo MathBox InsertTable
 [Edit]: block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; palette hidden; edit mode off; drawn: 1 blocks out, 1 in
 e: block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; palette hidden; edit mode off; drawn: 1 blocks out, 1 in
 [Save]: file: startPermissionRequest; block editor closed; model: line 3, "Para one." -> "Para changed."; #editor gets the document's text; drawn: 1 blocks out, 1 in; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off

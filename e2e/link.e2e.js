@@ -108,7 +108,7 @@ test("INV-69 should read the clipboard when the Paste link button is pressed, ta
   await expect(editor(page)).toHaveValue("[Example site](https://example.com/)See the example here.");
   await expect.poll(() => page.evaluate(() => window.__e2eClipboardReads)).toBe(1);
   await expect.poll(() => editor(page).evaluate((ta) => ta.value.slice(ta.selectionStart, ta.selectionEnd))).toBe("Example site");
-  await page.locator("#paletteFormat").click();
+  await expect(page.locator("#paletteFormatMenu")).toBeVisible();
   await page.locator('button[aria-label="Remove link"]').click();
   await expect(editor(page)).toHaveValue("Example siteSee the example here.");
 });

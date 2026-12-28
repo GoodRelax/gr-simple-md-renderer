@@ -1,4 +1,4 @@
-[the palette] palette shown, menu open: none; buttons on: Mermaid Table Undo MathBox
+[the palette] palette shown, menu open: none; buttons on: Mermaid Table Undo MathBox InsertTable
 [Edit]: palette hidden; edit mode off; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
 e: palette hidden; edit mode off; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
 [Save]: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off

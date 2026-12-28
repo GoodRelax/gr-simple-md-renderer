@@ -17,7 +17,7 @@ type CommandParts = {
   editCodeText: EditCodeText;
   documentFind: DocumentFind | null;
   palette: EditPalette;
-  offer: (event: "undoRequested" | "tableOperationRequested", input?: BlockEditTarget | null, press?: Press) => void;
+  offer: (event: "undoRequested" | "tableOperationRequested" | "deleteBlockRequested", input?: BlockEditTarget | null, press?: Press) => void;
   isPastingLink: () => boolean;
   pasteLink: () => Promise<void>;
   save: () => void;
@@ -61,20 +61,21 @@ export default class PaletteCommands {
     const canFormat = isEditing && this.parts.blockEdit.canFormatSelection();
     const isInTableSource = isEditing && this.parts.blockEdit.isEditingTable();
     const cell = this.parts.blockEdit.cellState(); // Summary: The value shall be null unless a cell is open.
-    const isLinkMenuOpen = isEditing && this.parts.palette.openPopoverKey() === "format";
+    const isFormatOpen = isEditing && this.parts.palette.openPopoverKey() === "format";
     // Spec: INV-69, INV-51.
-    // Why: Lexing the inline range costs time, so it runs only while the format popover is open, and it is off while a read of the clipboard waits (one at a time).
-    const canPasteLink = isLinkMenuOpen && !this.parts.isPastingLink() && this.parts.blockEdit.canPasteLink();
+    // Why: Lexing the inline range costs time, so it runs only while the Format Palette is open, and it is off while a read of the clipboard waits.
+    const canPasteLink = isFormatOpen && !this.parts.isPastingLink() && this.parts.blockEdit.canPasteLink();
     return {
       bold: canFormat,
       italic: canFormat,
       textColor: canFormat,
       linkPaste: canPasteLink,
-      linkRemove: isLinkMenuOpen && this.parts.blockEdit.canRemoveLink(),
+      linkRemove: isFormatOpen && this.parts.blockEdit.canRemoveLink(),
       // Spec: INV-51.
-      // Why: The place of inline math is lexed only while the format popover is open, as the links.
-      insertInlineMath: isLinkMenuOpen && this.parts.blockEdit.canInsertInlineMath(),
+      // Why: The place of inline math is lexed only while the Format Palette is open, as the links.
+      insertInlineMath: isFormatOpen && this.parts.blockEdit.canInsertInlineMath(),
       format: isEditing,
+      deleteBlock: isEditing && this.parts.blockEdit.canDeleteOpenBlock(), // Spec: INV-146.
       insertTable: cell === null, // Why: No insert while a cell is open (W7).
       insertMermaid: cell === null,
       insertMathBox: cell === null,
@@ -105,10 +106,13 @@ export default class PaletteCommands {
    */
   _createRuns(): Record<string, CommandRun> {
     const { parts } = this;
-    return {
+    const saveCommands: Record<string, CommandRun> = {
       save: () => void parts.save(),
       saveAs: () => void parts.saveAs(),
       savePdf: (size) => parts.savePdf(size as string),
+    };
+    return {
+      ...saveCommands,
       bold: () => this._formatInBlock({ kind: "strong" }), // Spec: INV-67.
       italic: () => this._formatInBlock({ kind: "em" }),
       textColor: (name) => this._colorInBlock(name as string),
@@ -119,6 +123,7 @@ export default class PaletteCommands {
       rowDelete: () => this._tableOperation({ kind: "deleteRow" }),
       columnDelete: () => this._tableOperation({ kind: "deleteColumn" }),
       alignColumn: (value) => this._tableOperation({ kind: "align", value }),
+      deleteBlock: () => parts.offer("deleteBlockRequested", null, { handled: parts.refreshDirtyMark }),
       undo: () => this._undo(),
       redo: () => this._redo(),
       find: () => parts.documentFind?.open(),

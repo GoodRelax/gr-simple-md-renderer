@@ -94,7 +94,7 @@ test("PRT-V21 should put inline math in at the caret, and draw it with KaTeX whe
   const ta = await editBlock(page, "Para one.", null, 4); // Why: The caret stands at "Para| one."
   await pressInFormat(page, "paletteInlineMath");
   await expect(ta).toHaveValue(`Para ${MATH} one.`);
-  await expect(page.locator("#paletteFormatMenu")).toBeHidden();
+  await expect(page.locator("#paletteFormatMenu")).toBeVisible();
   await expect(ta).toHaveJSProperty("selectionStart", 5 + MATH.length);
   await expect(ta).toHaveJSProperty("selectionEnd", 5 + MATH.length);
   await expect(ta).toBeFocused();

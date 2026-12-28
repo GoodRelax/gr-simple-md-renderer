@@ -97,10 +97,12 @@ for (const [name, buttons] of [
 
 test("INV-36, INV-131 should end with the focus in a cell at a tap on Insert table, and on Insert row in a cell", async ({ page, browserName }) => {
   await tapAndWait(page, browserName, page.locator("#preview td", { hasText: "y" }));
+  await tapAndWait(page, browserName, page.locator("#paletteTable"));
   await tapAndWait(page, browserName, page.locator("#paletteRow"));
   await expectTypingInCell(page);
   await page.keyboard.press("Escape");
   await tapAndWait(page, browserName, para(page, "First para"));
-  await tapAndWait(page, browserName, page.locator("#paletteTable"));
+  const insertTable = page.locator("#paletteTableMenu").getByRole("button", { name: "Insert table", exact: true });
+  await tapAndWait(page, browserName, insertTable);
   await expectTypingInCell(page);
 });

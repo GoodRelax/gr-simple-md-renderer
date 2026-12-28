@@ -57,7 +57,8 @@ async function withDocument(doc = DOC, options: { withSearch?: boolean } = {}) {
   return app;
 }
 
-const btn = (id: string) => app.paletteRoot().querySelector(`#${id}`) as Element;
+const tablePalette = () => document.getElementById("paletteTableMenu") as HTMLElement;
+const btn = (id: string) => (app.paletteRoot().querySelector(`#${id}`) ?? tablePalette().querySelector(`#${id}`)) as Element;
 const popoverButton = (label: string) =>
   document.body.querySelector(`:scope > div.edit-palette-popover button[aria-label="${label}"]`) as HTMLElement;
 const tableEl = () => app.block((b) => b.type === "table").el.querySelector(":scope > table") as HTMLTableElement;
@@ -69,6 +70,12 @@ const openCellEl = () => app.preview.querySelector(".grsmd-cell-editing") as HTM
 function press(el: Element) {
   pointer(el, "pointerdown", { x: 0, y: 0 });
   pointer(el, "pointerup", { x: 0, y: 0 });
+}
+
+/** Summary: The function shall open the Table Palette before pressing Insert table. */
+function insertTable() {
+  if (tablePalette().hidden) press(btn("paletteTable"));
+  press(btn("paletteInsertTable"));
 }
 
 /** Summary: The function shall select all the text of the open cell, as the user does. */
@@ -101,9 +108,9 @@ function typeInCell(text: string) {
   return cell;
 }
 
-describe("AT-UI-51 K-1 an open popover stays open while the cell moves or the table changes (5.15.1, 11-f)", () => {
+describe("AT-UI-51 K-1 a sub-palette stays open while editing moves between cells (5.15.1, 11-f)", () => {
   const cases = [
-    ["Align column", "paletteTableOptions", "paletteTableMenu"],
+    ["Table", "paletteTable", "paletteTableMenu"],
     ["Format", "paletteFormat", "paletteFormatMenu"],
   ];
   for (const [name, opener, menuId] of cases) {
@@ -123,26 +130,28 @@ describe("AT-UI-51 K-1 an open popover stays open while the cell moves or the ta
       expect(tableRaw()).toContain("y1");
       expect(openCellEl()).toBe(cellEl(2, 1));
       expect(menu.hidden, "Ctrl+Enter").toBe(false);
+      if (tablePalette().hidden) press(btn("paletteTable"));
       press(btn("paletteRow"));
       expect(tableEl().rows.length).toBe(4);
-      expect(menu.hidden, "Insert row").toBe(false);
+      expect(tablePalette().hidden, "Insert row").toBe(false);
       press(btn("paletteColumn"));
       expect(tableEl().rows[0].cells.length).toBe(3);
-      expect(menu.hidden, "Insert column").toBe(false);
+      expect(tablePalette().hidden, "Insert column").toBe(false);
+      expect(menu.hidden).toBe(opener === "paletteFormat");
     });
   }
 
-  it("should close it on the Ctrl+Enter of the last row, through the real setButtonStates (T-3 (8), 11-f openerDisabled)", async () => {
+  it("should leave the Table Palette open when Ctrl+Enter closes the last cell", async () => {
     await withDocument();
     tap(cellEl(2, 1));
-    press(btn("paletteTableOptions"));
-    const menu = document.getElementById("paletteTableMenu") as HTMLElement;
-    expect(menu.hidden).toBe(false);
+    press(btn("paletteTable"));
+    expect(tablePalette().hidden).toBe(false);
     typeInCell("q1");
     keydown(openCellEl(), "Enter", { ctrlKey: true });
-    expect(app.ui.blockEdit.cellState() !== null).toBe(false);
-    expect(btn("paletteTableOptions").getAttribute("aria-disabled")).toBe("true");
-    expect(menu.hidden).toBe(true);
+    expect(app.ui.blockEdit.cellState()).toBeNull();
+    expect(btn("paletteTable").getAttribute("aria-disabled")).toBe("false");
+    expect(btn("paletteAlignLeft").getAttribute("aria-disabled")).toBe("true");
+    expect(tablePalette().hidden).toBe(false);
   });
 });
 
@@ -171,18 +180,16 @@ describe("AT-UI-52 K-2 a held Esc acts once (owner ruling Q-a, INV-14, 5.11)", (
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
-  it("should close an open popover on the first Esc and keep the editor and the palette on the repeats", async () => {
+  it("should close the editor on the first Esc and keep the sub-palette open through the repeats", async () => {
     await withDocument();
     tap(app.block((b) => b.type === "paragraph").el.firstElementChild as HTMLElement);
     const ta = app.blockEditor();
     press(btn("paletteFormat"));
     const menu = document.getElementById("paletteFormatMenu") as HTMLElement;
     keydown(ta, "Escape");
-    expect(menu.hidden).toBe(true);
-    const repeat = repeatEsc(ta);
-    expect(repeat.defaultPrevented).toBe(true);
-    expect(app.blockEditor()).toBe(ta);
+    expect(app.blockEditor()).toBeNull();
     repeatEsc(document.body);
+    expect(menu.hidden).toBe(false);
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
@@ -244,12 +251,12 @@ describe("AT-UI-53 T-3 (1) Ctrl+B in a WYSIWYG cell, then Ctrl+Z (INV-48, INV-59
   });
 });
 
-describe("AT-UI-54 T-3 (2) Esc with a popover open while a cell is open (INV-53, INV-64)", () => {
+describe("AT-UI-54 T-3 (2) Esc with a sub-palette and a cell open (INV-64, INV-145)", () => {
   for (const [name, opener, menuId] of [
     ["Format", "paletteFormat", "paletteFormatMenu"],
-    ["Align column", "paletteTableOptions", "paletteTableMenu"],
+    ["Table", "paletteTable", "paletteTableMenu"],
   ]) {
-    it(`should close the popover only on the first Esc, apply the cell on the second and keep the palette, for ${name}`, async () => {
+    it(`should apply the cell on Esc and keep the ${name} Palette open`, async () => {
       await withDocument();
       tap(cellEl(1, 0));
       typeInCell("changed");
@@ -258,12 +265,11 @@ describe("AT-UI-54 T-3 (2) Esc with a popover open while a cell is open (INV-53,
       expect(menu.hidden).toBe(false);
       const first = keydown(openCellEl(), "Escape");
       expect(first.defaultPrevented).toBe(true);
-      expect(menu.hidden).toBe(true);
-      expect(app.ui.blockEdit.cellState() !== null).toBe(true);
-      expect(openCellEl().textContent).toBe("changed");
-      keydown(openCellEl(), "Escape");
-      expect(app.ui.blockEdit.cellState() !== null).toBe(false);
-      expect(tableRaw()).toContain("changed"); // Why: The second Esc applied the cell (D1).
+      expect(menu.hidden).toBe(false);
+      expect(app.ui.blockEdit.cellState()).toBeNull();
+      expect(tableRaw()).toContain("changed");
+      keydown(document.body, "Escape");
+      expect(menu.hidden).toBe(false);
       expect(app.ui.palette.isShown()).toBe(true);
     });
   }
@@ -396,18 +402,17 @@ describe("AT-UI-59 T-3 (7) Ctrl+S / Ctrl+Shift+S with a changed cell open (INV-5
   }
 });
 
-describe("AT-UI-60 T-3 (8) an opener that the crossing disables closes its popover (11-f openerDisabled, real setButtonStates)", () => {
-  it("should close the cell, disable Align column and close its popover on Ctrl+S with Align column open", async () => {
+describe("AT-UI-60 T-3 (8) saving with the Table Palette open", () => {
+  it("should close the Table Palette on the Save button and disable alignment when the cell closes", async () => {
     await withDocument();
     tap(cellEl(1, 0));
-    press(btn("paletteTableOptions"));
-    const menu = document.getElementById("paletteTableMenu") as HTMLElement;
-    expect(menu.hidden).toBe(false);
+    press(btn("paletteTable"));
+    expect(tablePalette().hidden).toBe(false);
     typeInCell("s1");
-    ctrl(openCellEl(), "s");
+    press(btn("paletteSave"));
     await settle();
-    expect(btn("paletteTableOptions").getAttribute("aria-disabled")).toBe("true");
-    expect(menu.hidden).toBe(true);
+    expect(btn("paletteAlignLeft").getAttribute("aria-disabled")).toBe("true");
+    expect(tablePalette().hidden).toBe(true);
   });
 });
 
@@ -454,7 +459,7 @@ describe("AT-UI-66 review L3 / L4 / L5", () => {
   it("should still update the deferred button states when an action of the crossing throws (L4)", async () => {
     await withDocument();
     tap(cellEl(1, 0));
-    expect(btn("paletteTableOptions").getAttribute("aria-disabled")).toBe("false");
+    expect(btn("paletteAlignLeft").getAttribute("aria-disabled")).toBe("false");
     vi.spyOn(app.ui.blockEdit._cells, "openCell").mockImplementation(() => {
       throw new Error("boom");
     });
@@ -462,12 +467,16 @@ describe("AT-UI-66 review L3 / L4 / L5", () => {
     expect(() => app.ui.blockEdit.dispatch("nextCellRequested")).toThrow("boom"); // Why: This is the Tab's crossing.
     expect(() => app.ui.turn.checkBetweenTransitions("after the error")).not.toThrow();
     // Why: The cell closed, and the states were not left as they were inside the crossing.
-    expect(btn("paletteTableOptions").getAttribute("aria-disabled")).toBe("true");
+    expect(btn("paletteAlignLeft").getAttribute("aria-disabled")).toBe("true");
   });
 
   it.each([
     ["the e key", () => keydown(document.body, "e")],
-    ["Esc (the editor closed first)", () => keydown(document.body, "Escape")],
+    ["Esc (the editor and Format Palette closed first)", () => {
+      expect(app.ui.palette.openPopoverKey()).toBe("format");
+      press(btn("paletteFormat"));
+      keydown(document.body, "Escape");
+    }],
   ])("should keep Paste link off, after a clipboard read that never settles, only until edit mode ends by %s (L5)", async (_name, leave) => {
     const pending = { read: vi.fn(() => new Promise<ClipboardItems>(() => {})), readText: vi.fn(() => new Promise<string>(() => {})) };
     access = fakeFileAccess();
@@ -606,7 +615,7 @@ describe("AT-UI-116 / 117 quick presses while the render before an opening block
   it("AT-UI-116a should open the first cell of the table on the page on [Edit] in the initial state and then Insert table at once", async () => {
     app = await setupApp();
     await startEmpty();
-    press(btn("paletteTable"));
+    insertTable();
     await drawnAll();
     expect(app.ui.blockEdit.cellState() !== null).toBe(true);
     expect(openCellEl().textContent).toBe("Col1");
@@ -630,7 +639,7 @@ describe("AT-UI-116 / 117 quick presses while the render before an opening block
     ["Insert table, [Clear], [Edit]", async () => {
       await withDocument();
       await drawnAll();
-      press(btn("paletteTable"));
+      insertTable();
       await drawFirst();
       app.elements.clearBtn.click();
       app.elements.editBtn.click();
@@ -650,7 +659,7 @@ describe("AT-UI-116 / 117 quick presses while the render before an opening block
   it("AT-UI-117b should not take c typed in the editor of another block opened after Insert table as a shortcut, and keep that editor", async () => {
     await withDocument();
     await drawnAll();
-    press(btn("paletteTable"));
+    insertTable();
     await drawFirst();
     tap(app.block((b) => b.raw.startsWith("Hello")).el.firstElementChild as HTMLElement);
     const editor = app.blockEditor();

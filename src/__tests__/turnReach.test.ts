@@ -20,8 +20,6 @@ const SOURCES: Source[] = listFiles(jsDir, /\.ts$/).map((path) => ({ name: basen
 const NOT_REACHED: Record<string, string> = {
   "CodeCommandPalette.constructor -> CodeCommandPalette._handleClick":
     "The host of the box is the object that UIController writes in place, whose runCommand only folds code in the editor; the search takes PaletteCommands and UIController for it, which have a runCommand too.",
-  "EditPalette.constructor -> EditPalette.setButtonStates":
-    "The method tells the queue only when the opener of an open popover is switched off, and no popover is open while the palette is made.",
   "LibraryLoader._runPageAction -> UIController.receiveEarlyInput":
     "The function comes from main.ts, which gives turn.entry(...) under the same name; the search reports that place by itself when the entry is missing (AT-EVQ-27g).",
 };

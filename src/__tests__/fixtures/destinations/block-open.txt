@@ -1,4 +1,4 @@
-[the palette] palette shown, menu open: none; buttons on: Format Mermaid Table MathBox
+[the palette] palette shown, menu open: none; buttons on: Format Mermaid Table DeleteBlock MathBox InsertTable
 [Edit]: block editor closed; palette hidden; edit mode off
 e: nothing
 [Save]: file: startPermissionRequest; block editor closed; file: getFile; file: writeFile:doc.md; toast Saved: doc.md

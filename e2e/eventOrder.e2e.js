@@ -6,6 +6,7 @@ import { test, expect, renderMarkdown, settled } from "./fixtures.js";
 const DOC = ["# Title", "Para one.", "| A | B |\n| --- | --- |\n| x | y |", "End.", ""].join("\n\n");
 const FILLER = Array.from({ length: 40 }, (_, i) => `<!-- note ${i} -->\n\nFiller ${i}.\n\n| C${i} | D |\n| --- | --- |\n| c | d |`).join("\n\n");
 const EDGE_PX = 1;
+const INSERT_TABLE = '#paletteTableMenu button[aria-label="Insert table"]';
 
 const cell = (page, text) => page.locator("#preview td", { hasText: new RegExp(`^${text}$`) });
 const openCell = (page) => page.locator("#preview .grsmd-cell-editing");
@@ -129,7 +130,9 @@ test.describe("something else while the render of an insert waits", () => {
   test("INV-52 should end edit mode, and open nothing after the render, at Insert table followed by [Edit] at once", async ({ page }) => {
     await openForEditing(page);
 
-    await pressInOneTask(page, ["#paletteTable", "#editBtn"]);
+    await page.locator("#paletteTable").click();
+    await expect(page.locator(INSERT_TABLE)).toBeVisible();
+    await pressInOneTask(page, [INSERT_TABLE, "#editBtn"]);
     await expect(page.locator("#preview table")).toHaveCount(2);
     await settled(page);
 
@@ -152,7 +155,9 @@ test.describe("something else while the render of an insert waits", () => {
       }).observe(document.querySelector("#preview"), { subtree: true, attributes: true, attributeFilter: ["class"], attributeOldValue: true });
     });
 
-    await pressInOneTask(page, ["#paletteTable", "#paletteTable"]);
+    await page.locator("#paletteTable").click();
+    await expect(page.locator(INSERT_TABLE)).toBeVisible();
+    await pressInOneTask(page, [INSERT_TABLE, INSERT_TABLE]);
     await expect(openCell(page)).toHaveText("Col1");
     await settled(page);
 

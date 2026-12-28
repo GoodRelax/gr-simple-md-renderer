@@ -5,7 +5,7 @@ vi.mock("../js/utils.ts", async () => {
   return { ...actual, applyTheme: vi.fn(), waitForDOMStability: vi.fn().mockResolvedValue(true) };
 });
 
-import { blockEditStateMachine } from "../js/blockEditTransitions.ts";
+import { blockEditStateMachine, OPPOSITE_GUARDS } from "../js/blockEditTransitions.ts";
 import BlockTextarea from "../js/classes/BlockTextarea.ts";
 import BlockTextareaHeight from "../js/classes/BlockTextareaHeight.ts";
 import { CONFIG } from "../js/config.ts";
@@ -189,6 +189,7 @@ const TABLE: Record<string, Record<string, ExpectedCell | null>> = {
   cellBelowRequested: { [B]: null, [I]: null, [E]: null, [C]: [I, ["replaceTableBlock"]], [BU]: null, [IU]: null },
   tableOperationRequested: { [B]: null, [I]: null, [E]: null, [C]: [C, ["replaceTableBlock"]], [BU]: null, [IU]: null },
   pointerPressedOutside: { [B]: null, [I]: null, [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]], [BU]: null, [IU]: null },
+  deleteBlockRequested: { [B]: null, [I]: null, [E]: [I, ["deleteBlocks"]], [C]: [I, ["deleteBlocks"]], [BU]: null, [IU]: null },
   // Why: Esc applies and closes (owner ruling D1).
   escapePressed: { [B]: null, [I]: [B, ["hidePalette"]], [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]], [BU]: null, [IU]: [BU, ["hidePalette"]] },
   // Why: E and C have a change, which Ctrl+Z in the editor leaves to the browser; the unchanged editor is AT-BSM-41a.
@@ -248,6 +249,7 @@ const IDS: Record<string, string> = {
   insertedBlockRendered: "AT-BSM-27",
   redoRequested: "AT-BSM-28",
   gapInsertRequested: "AT-BSM-29",
+  deleteBlockRequested: "AT-BDEL-05",
   blockRangeDeleteRequested: "AT-BSM-30",
   blockRangeCutRequested: "AT-BSM-31",
   blockRangeCopyRequested: "AT-BSM-32",
@@ -267,9 +269,9 @@ const CELLS = Object.entries(TABLE).flatMap(([event, row]) =>
   STATES.map((state): [id: string, event: string, state: string, cell: ExpectedCell | null] => [idOf(event, state), event, state, row[state]]),
 );
 
-describe("AT-BSM 11-c block edit state machine: all 222 cells", () => {
-  it("should cover 37 events x 6 states", () => {
-    expect(CELLS).toHaveLength(222);
+describe("AT-BSM 11-c block edit state machine: all 228 cells", () => {
+  it("should cover 38 events x 6 states", () => {
+    expect(CELLS).toHaveLength(228);
   });
 
   it.each(CELLS)("should follow the 11-c table (next state and side effects) for %s %s in %s", async (_id, event, state, cell) => {
@@ -370,11 +372,8 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the spec", () =
 describe("AT-BSM-15 the guards of one pair do not overlap", () => {
   // Summary: Of each group at most one guard shall be true at a time.
   const EXCLUSIVE = [
-    ["isCellEditableTable", "isSourceOnlyTable"],
-    ["isInSessionTable", "isInOtherTable"],
-    ["canKeepTableId", "isTableIdLost"],
+    ...Object.entries(OPPOSITE_GUARDS),
     ["isCellTarget", "isShowOnlyTarget"],
-    ["hasSourceRowBelow", "isInLastSourceRow"],
   ];
   const excludes = (a: string, b: string) => {
     const [inA, inB] = [a.split("&&"), b.split("&&")];
@@ -689,8 +688,8 @@ describe("AT-BSM cell details", () => {
 });
 
 describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () => {
-  it("should have the same 37 events as the table, and the same next state in all 222 cells (the first alternative of a choice)", () => {
-    expect(Object.keys(TABLE)).toHaveLength(37);
+  it("should have the same 38 events as the table, and the same next state in all 228 cells", () => {
+    expect(Object.keys(TABLE)).toHaveLength(38);
     expect(Object.keys(blockEditStateMachine).sort()).toEqual(Object.keys(TABLE).sort());
     for (const [event, row] of Object.entries(TABLE)) {
       for (const state of STATES) {
@@ -727,12 +726,14 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () 
     expect(act("blockRangeCopyRequested", IU)).toEqual(["copyBlockRange"]);
     expect((blockEditStateMachine.escapePressed[IU] as Transition[]).map((c) => [c.to, c.guard ?? "else", c.actions])).toEqual([
       [IU, "hasBlockRange", ["clearBlockRange"]],
+      [IU, "hasNoBlockRange&&hasOpenSubPalette", []],
       [BU, "else", ["hidePalette"]],
     ]);
     expect(act("otherBlockTapped", E)).toEqual(["commitBlock", "resolveBlockById", "openBlockEditor"]);
     // Why: A block range goes first, then the palette (INV-74, D14).
     expect((blockEditStateMachine.escapePressed[I] as Transition[]).map((c) => [c.to, c.guard ?? "else", c.actions])).toEqual([
       [I, "hasBlockRange", ["clearBlockRange"]],
+      [I, "hasNoBlockRange&&hasOpenSubPalette", []],
       [B, "else", ["hidePalette"]],
     ]);
     expect(act("blockRangeDeleteRequested", I)).toEqual(["deleteBlockRange"]);

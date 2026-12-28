@@ -15,6 +15,7 @@ export type BlockEditInputKind =
   | "formatKeyPressed"
   | "cellBelowRequested"
   | "tableOperationRequested"
+  | "deleteBlockRequested"
   | "blockRangeCopyRequested"
   | "blockRangeCutRequested"
   | "blockRangeDeleteRequested"
@@ -46,6 +47,7 @@ export const OPPOSITE_GUARDS: Readonly<Record<string, string>> = Object.freeze({
   isAwaitedBlockGone: "isAwaitedBlockCurrent",
   hasNoChange: "hasUncommittedChange",
   isInLastSourceRow: "hasSourceRowBelow",
+  hasNoBlockRange: "hasBlockRange",
 });
 
 /**
@@ -149,17 +151,34 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
     null,
     null,
   ),
+  // Spec: INV-146.
+  deleteBlockRequested: transitions(
+    null,
+    null,
+    cell(IDLE, ["deleteOpenBlock"], "canDeleteOpenBlock"),
+    cell(IDLE, ["deleteOpenBlock"], "canDeleteOpenBlock"),
+    null,
+    null,
+  ),
   pointerPressedOutside: transitions(null, null, cell(IDLE, ["commitBlock"]), cell(IDLE, ["commitCell", "endTableSession"]), null, null),
-  // Spec: INV-28, INV-74.
+  // Spec: INV-28, INV-74, INV-145.
   // Why: Esc applies and closes (owner ruling D1) and Ctrl+Z then takes it back; a block range is taken away first (owner ruling D14).
   escapePressed: transitions(
     null,
-    choice(cell(IDLE, ["clearBlockRange"], "hasBlockRange"), cell(BROWSING, ["hidePalette"])),
+    choice(
+      cell(IDLE, ["clearBlockRange"], "hasBlockRange"),
+      cell(IDLE, [], "hasNoBlockRange&&hasOpenSubPalette"),
+      cell(BROWSING, ["hidePalette"]),
+    ),
     // Why: An Esc that ends a conversion is taken too, so that it closes no window of the page.
     choice(cell(IDLE, ["commitBlock"], "isImeIdle"), cell(EDITING, [])),
     choice(cell(IDLE, ["commitCell", "endTableSession"], "isImeIdle"), cell(CELL, [])),
     null,
-    choice(cell(IDLE_UNRENDERED, ["clearBlockRange"], "hasBlockRange"), cell(BROWSING_UNRENDERED, ["hidePalette"])),
+    choice(
+      cell(IDLE_UNRENDERED, ["clearBlockRange"], "hasBlockRange"),
+      cell(IDLE_UNRENDERED, [], "hasNoBlockRange&&hasOpenSubPalette"),
+      cell(BROWSING_UNRENDERED, ["hidePalette"]),
+    ),
   ),
   // Spec: INV-48 (1).
   // Summary: On an undo request, the machine shall apply a changed editor or cell and undo that unit (Redo brings it back), and undo nothing when the commit made no unit (R1).

@@ -1,13 +1,13 @@
 import { vi } from "vitest";
 
-// Why: jsdom has no layout, so the palette and the popovers stand where their style.left and style.top put them: the grip and the buttons in a grid of 7 columns, 28 px square every 32 px, 4 px from the corner, and a popover's buttons in one line.
+// Why: jsdom has no layout, so toolbars stand where their style.left and style.top put them, with 28 px buttons every 32 px.
 // Why: The grip of the minimized palette is 6 px from the corner, so keeping it in place moves the palette by 2 px.
-export const PALETTE_SIZE = { width: 232, height: 80 };
+export const PALETTE_SIZE = { width: 168, height: 80 };
 export const POPOVER_SIZE = { width: 200, height: 150 };
 export const MINIMIZED_SIZE = { width: 40, height: 40 };
 const BUTTON_SIZE = 28;
 const BUTTON_STEP = 32;
-const COLUMNS = 7;
+const COLUMNS = 5;
 
 /**
  * Summary: The function shall return the palette root and the popovers, which EditPalette appends to body.

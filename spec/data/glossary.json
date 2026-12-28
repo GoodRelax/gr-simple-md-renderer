@@ -448,6 +448,54 @@
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
     {
+      "key": "subPalette",
+      "id": "TRM-99",
+      "label": {
+        "en": "Sub-palette",
+        "ja": "サブパレット"
+      },
+      "definition": {
+        "en": "A panel opened by one button of the edit palette that stays beside it and holds the buttons for one topic (INV-145).",
+        "ja": "編集パレットの 1 つのボタンで開き、編集パレットに隣接して表示し続ける、1 つの話題のボタンをまとめた操作盤 (INV-145)"
+      }
+    },
+    {
+      "key": "tablePalette",
+      "id": "TRM-100",
+      "label": {
+        "en": "Table Palette",
+        "ja": "表パレット"
+      },
+      "definition": {
+        "en": "The sub-palette opened by [{{TXT-263 Table}}]. It holds table insertion, row and column operations, and column alignment (INV-145).",
+        "ja": "[{{TXT-263 Table}}] で開くサブパレット。表の挿入、行と列の操作、列の配置のボタンを持つ (INV-145)"
+      }
+    },
+    {
+      "key": "formatPalette",
+      "id": "TRM-101",
+      "label": {
+        "en": "Format Palette",
+        "ja": "書式パレット"
+      },
+      "definition": {
+        "en": "The sub-palette opened by [Format]. It holds text color, link, and math buttons (INV-145).",
+        "ja": "[Format] で開くサブパレット。文字色、リンク、数式のボタンを持つ (INV-145)"
+      }
+    },
+    {
+      "key": "mermaidPalette",
+      "id": "TRM-102",
+      "label": {
+        "en": "Mermaid Palette",
+        "ja": "Mermaid パレット"
+      },
+      "definition": {
+        "en": "The sub-palette opened by [Mermaid]. It holds the Mermaid sample buttons (INV-145).",
+        "ja": "[Mermaid] で開くサブパレット。Mermaid の雛形のボタンを持つ (INV-145)"
+      }
+    },
+    {
       "key": "dirty",
       "id": "TRM-29",
       "label": {

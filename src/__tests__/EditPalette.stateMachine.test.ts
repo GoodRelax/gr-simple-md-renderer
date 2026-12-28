@@ -86,7 +86,7 @@ afterEach(() => {
 });
 
 const el = {
-  enabled: () => root.querySelector("#paletteTable"),
+  enabled: () => root.querySelector("#paletteSave"),
   disabled: () => root.querySelector("#paletteBold"),
   grip: () => root.querySelector(".edit-palette-grip"),
   popoverEnabled: () => formatMenu.querySelector("#paletteLinkPaste"),
@@ -270,7 +270,7 @@ describe("AT-PSM guards and the popover variant", () => {
     pointer(b as HTMLElement, "pointerup", { x: c.x, y: c.y });
     expect(observedState()).toBe(IDLE);
     expect(host.runCommand).toHaveBeenCalledWith("linkPaste", undefined);
-    expect(formatMenu.hidden).toBe(true);
+    expect(formatMenu.hidden).toBe(false);
   });
 
   it("should cancel the long press timer on pressingGrip x displayHidden", () => {
@@ -474,9 +474,9 @@ describe("AT-PSM-11 grip double click and double tap (INV-68, PD1-PD3)", () => {
 });
 
 describe("AT-PSM-12 an action that throws ends the gesture (RVF-72)", () => {
-  /** Summary: The function shall press the Table button with a finger of its own, and lift it. */
-  const touchTable = (pointerId: number) => {
-    const button = document.getElementById("paletteTable") as HTMLElement;
+  /** Summary: The function shall press Save with a finger of its own, and lift it. */
+  const touchSave = (pointerId: number) => {
+    const button = el.enabled() as HTMLElement;
     const { x, y } = centerOf(button);
     pointer(button, "pointerdown", { x, y, pointerId, pointerType: "touch" });
     pointer(button, "pointerup", { x, y, pointerId, pointerType: "touch" });
@@ -498,11 +498,11 @@ describe("AT-PSM-12 an action that throws ends the gesture (RVF-72)", () => {
     host.runCommand.mockImplementationOnce(() => {
       throw new Error("insert failed");
     });
-    touchTable(11);
+    touchSave(11);
     window.removeEventListener("error", onError);
     expect(errors).toEqual(["insert failed"]);
     expect(observedState()).toBe(IDLE);
-    touchTable(12);
+    touchSave(12);
     expect(host.runCommand).toHaveBeenCalledTimes(2);
     expect(observedState()).toBe(IDLE);
   });

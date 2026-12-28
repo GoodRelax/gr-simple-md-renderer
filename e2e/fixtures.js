@@ -218,6 +218,17 @@ export function discardShownText(page) {
 }
 
 /**
+ * Spec: INV-52, INV-145.
+ * Summary: The function shall open the Table Palette if needed and press Insert table.
+ * @param {import("@playwright/test").Page} page
+ */
+export async function pressInsertTable(page) {
+  const table = page.locator("#paletteTable");
+  if ((await table.getAttribute("aria-expanded")) !== "true") await table.click();
+  await page.locator("#paletteTableMenu").getByRole("button", { name: "Insert table", exact: true }).click();
+}
+
+/**
  * Spec: INV-116 (3).
  * Summary: The function shall press [Save as] in the palette and choose .md.
  * @param {import("@playwright/test").Page} page

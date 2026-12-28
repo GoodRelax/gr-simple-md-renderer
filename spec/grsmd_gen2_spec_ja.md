@@ -11,6 +11,7 @@
 **2026-12-28 改訂:** Markdown の保存後にフルパスへのリンクを知らせる (INV-147、FS-42)。ダブルクリックで開いた文書のプレビューのコピーに関する制限を記載する (1.9)。
 
 **2026-12-28 追記:** 大きな JSON の編集と印刷の色付け (SC-44、INV-148、FS-45、5.31)。
+**改訂 (2026-12-28):** 編集パレットのサブパレットと、編集中のブロックの削除を追加 (SC-43)。
 
 ---
 
@@ -73,6 +74,7 @@
    - 5.27 画面の近くの図から描く
    - 5.28 Mermaid で描き、掃除して入れる
    - 5.29 Markdown の改ページ
+   - 5.30 サブパレットと編集中のブロックの削除
    - 5.31 大きな JSON を編集するときの色付け
 
 付録 A: バンドル依存ライブラリ
@@ -120,6 +122,10 @@
 | その場編集 | 表示した場所のまま、ブロックか表のセルを編集すること (SC-22) |
 | ブロック編集欄 | ブロックの描画結果の位置に表示する textarea (`.md-block-editor`)。描画結果の元のブロックの原文を編集する |
 | 編集パレット | 上部バーの [Edit] または `e` キーで表示する、アイコンだけの小さな操作盤 (`#editPalette`) |
+| サブパレット | 編集パレットの 1 つのボタンで開き、編集パレットに隣接して表示し続ける、1 つの話題のボタンをまとめた操作盤 (INV-145) |
+| 表パレット | [Table] で開くサブパレット。表の挿入、行と列の操作、列の配置のボタンを持つ (INV-145) |
+| 書式パレット | [Format] で開くサブパレット。文字色、リンク、数式のボタンを持つ (INV-145) |
+| Mermaid パレット | [Mermaid] で開くサブパレット。Mermaid の雛形のボタンを持つ (INV-145) |
 | 未保存 (dirty) | 導出値。セッションがあり、かつ (a) 確定済みの本文が、最後に読み込んだ時点または保存した時点の本文 (基準) と異なる、または (b) 開いているブロック編集欄の内容が、開いた時点の原文と異なる、または (b') 開いているセルの書き出し (INV-62 の変更の判定) が、開いた時点の書き出しと異なる、または (c) `#editor` に未描画の変更がある (`TopEditor.isChangedSinceRender()` が真。INV-45)、のどれかが真であること。セッションが無い (Clear の後、コードビュー) ときは偽 (INV-21 / INV-55)。コードビューでは、コードの文書の文字が、最後に読み込んだ時点または保存した時点の文字と異なることを未保存とする (INV-85 (5)。2026-10-29) |
 | 本文 (bodyText) | LF に正規化し、ラッパーを除いた原文。モデル・比較・描画はすべて本文で行う |
 | ファイル文字列 (fileText) | 保存するときの文字列。本文にラッパー・改行コード・BOM を戻したもの |
@@ -335,6 +341,7 @@ gr-simple-md-renderer/
 │   │   ├── patternRuns.ts       # make a pattern take a run of characters at once (INV-136)
 │   │   ├── pointerInput.ts      # tell a press from a drag, a click without a pointer, what keeps a press for itself, and what the pointers of the device allow (INV-29)
 │   │   ├── keyInput.ts          # tell what a pressed key or an input event means on each platform (INV-14)
+│   │   ├── blockDeleteFocus.ts  # check focus and key target for the block deletion shortcut (INV-146)
 │   │   ├── formulaSize.ts       # measure the HTML of a formula and compare it with the limits (INV-138)
 │   │   ├── outlineShapes.ts     # make the outlines of simple shapes, and place an outline in its box (5.28.6)
 │   │   ├── formulaParts.ts      # read the lines, the frames and the faces of letters out of the nodes that KaTeX makes (5.28.6)
@@ -350,6 +357,7 @@ gr-simple-md-renderer/
 │   │   ├── nearScreenRange.ts    # finds lines and pieces from recorded positions (Entity, INV-148)
 │   │   ├── editorTextStyle.ts    # what a block editor takes from its block (INV-83)
 │   │   ├── sidePanels.ts         # the right-edge column (#sidePanels) (INV-77)
+│   │   ├── subPalettePlacement.ts # positioning sub-palettes (INV-145)
 │   │   ├── textSearch.ts         # search and replace in a text (pure, INV-80)
 │   │   ├── domTextRanges.ts      # the ranges of a text in what is drawn, and the scroll to them (INV-80, INV-113)
 │   │   ├── domScrollDeparture.ts # reports a scroll away from a remembered position (INV-144)
@@ -621,7 +629,7 @@ gr-simple-md-renderer/
 | SC-40 | 見出しへのリンク: 文書の中の `[x](#chapter-2)` を押すと、GitHub と同じ決まりの名前の見出し、または HTML で書いた `id`・`name` の場所へ、目次と同じに飛ぶ (INV-126。2026-12-20。オーナーの裁定 JGQA 問 KD7 = a) |
 | SC-41 | とても長い文字の表示: 1 つの段落・見出し・項目・セルが、数百万字の続いた文字 (例: 文書に埋め込んだ大きな画像) を持つ文書も、エラーにせずに表示し、編集できる (INV-136) |
 | SC-42 | 目次をめくる: 上部バーの [Index] と `i` で、目次を Full → Current → 無し の順に切り替える。目次の [▲] [▼]、Ctrl+↑↓ (Mac は Option+↑↓)、PageUp / PageDown で、前か次の見出しへめくる。.md をスライドのように使う (INV-144) |
-
+| SC-43 | 編集パレットのサブパレットと編集中のブロックの削除: 表・書式・Mermaid の操作を、編集パレットに隣接するサブパレットから行う (INV-145)。編集中のブロックは [Delete block] または Ctrl+D (Mac は Cmd+D) で削除できる (INV-146) |
 | SC-44 | 大きな JSON の編集: `.json`・`.jsonc` の画面の近くに色を付け、編集中の全文を色付きで印刷する (INV-148、FS-45、5.31) |
 
 #### スコープ外
@@ -854,10 +862,10 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-31 | イベント駆動 | 初期状態 (`_currentViewState === 'unrendered'`) で `#editor.value.trim() === ""` のときに、利用者がプレビューをマウスでダブルクリックしたとき (タッチとペンのダブルタップは扱わない。ペンはタッチと同じ。5.14.6、オーナーの裁定 AQ3・AQ13、2026-10-29)、または [Edit] を押したとき、システムは、空の文書を開始すること (`startEmptyDocument`)。(1) 空の文書を開始したとき、システムは、編集パレットを表示すること。(2) 空の文書を開始したとき、システムは、空の最初のブロックの編集欄を開くこと。(3) (2) の編集欄を開いたとき、システムは、フォーカスを編集欄へ移すこと。(4) 空の文書を開始したとき、システムは、`_currentViewState` を `"markdown"` にすること。(5) システムは、1 回目のクリックで FS-16 により `#editor` へ移ったフォーカスを、ブロック編集欄へ移し直すこと。(6) 初期状態で `#editor` が空でないときに、利用者が [Edit] または `e` を押したとき、システムは、`#editor` の内容をシステムテーマで描画すること (ダブルクリックは、`#editor` が空のときだけ扱う)。(7) (6) の描画の後に、システムは、編集パレットを表示すること。もし描画が終わる前に別の文書が来たか、利用者が Clear した場合、システムは、編集パレットを表示しないこと。(8) 空の文書の描画が終わる前に、文書が変わったとき、または `#editor` に入力があったとき、システムは、編集欄を開かないこと (11-k)。 |
 | INV-32 | イベント駆動 | システムが編集パレットを表示するとき、システムは、毎回ビューポートの右下 (`CONFIG.edit.paletteMarginPx` の余白) に表示すること。(1) 表示中に状態表示の文字が変わってパレットの大きさが変わったとき、システムは、パレットの右下の角の位置を保つこと (空の文書を始めた直後に状態表示が入るときを含む)。(2) システムは、移動後の位置を記憶しないこと (CON-13)。(3) システムがパレットを表示するとき、システムは、毎回、最小化していない状態で表示すること (11-f)。 |
 | INV-33 | イベント駆動 | 利用者が Save または Save as を押したとき、システムは、押下のハンドラの中で同期的に、次の (0)〜(2-a) を番号の順に行うこと。(0) INV-56 の確認が要るとき、システムは、INV-56 の確認を表示すること。(0-a) 利用者が (0) の確認で Cancel を選んだとき、システムは、以降を何も行わないこと。(1) (0) の後に、システムは、書き込み権限の要求 (`requestPermission`) または保存ダイアログ (`showSaveFilePicker`) を開始すること (INV-44 (8-b) のときは、(2-a) の後に開始する)。(2) (1) の後に、システムは、開いているブロック編集欄を確定してモデルを更新すること (INV-47 によりモデルの更新は同期)。(2-a) (2) に続けて、`#editor` に未描画の変更があるとき、システムは、`#editor` の内容 (改行の正規化だけを行った文字列。`splitMarkdownWrapper` はかけない。5.14.1) を同期的にモデルに取り込むこと (Markdown 表示中の `#editor` からの描画と同じ扱い)。(2-b) (2-a) の取り込みで、システムは、セッションを変えないこと。(2-c) (2-a) の取り込みの後に、システムは、全体描画をキューに入れること。(3) (2) と (2-a) の後で、システムは、権限またはダイアログの結果を待って書き込むこと。(4) 書き込み API が無いとき、システムは、ダウンロードを、(2) と (2-a) に続けて同じハンドラの中で同期的に始めること。(5) システムは、描画のキューの完了を待たないこと。 |
-| INV-34 | イベント駆動 | 利用者が編集パレット (ポップオーバーを含む) のボタンを押したとき、システムは、押した時点では機能を実行しないこと。(1) 利用者がボタンを押してから離すまでの間、ポインタが一度も押したボタンの外に出なかったときに限り、システムは、離した時点で機能を実行すること。(2) システムは、ブラウザ標準の `click` イベントで機能を実行しないこと。(3) パレットのボタンは、キーボードのフォーカスを受けないこと (INV-53)。(4) 利用者がパレット本体の無効なボタンを押したとき、システムは、機能を実行しないこと。(5) 利用者がパレット本体の無効なボタンを押したとき、システムは、押下をパレットの移動として扱うこと (INV-35)。(6) 利用者がポップオーバーの無効なボタンを押したとき、システムは、何もしないこと。 |
-| INV-35 | イベント駆動 | 利用者が編集パレット本体の有効なボタンを押したまま、ポインタをボタンの外に出したとき、システムは、パレットの移動に切り替えること。(1) パレットの移動に切り替えたとき、システムは、利用者が離すまでパレットをポインタに追従させること。(2) パレットの移動に切り替えた後に利用者が離したとき、システムは、離した時点で機能を実行しないこと (元のボタンの上に戻ってから離したときも実行しない)。(3) 利用者がポップオーバーの有効なボタンを押したまま、ポインタをボタンの外に出したとき、システムは、移動に切り替えないこと (11-d)。(4) (3) の後に利用者が離したとき、システムは、離した時点で機能を実行しないこと (11-d)。(5) 利用者がグリップ (長押しは INV-68)、パレット本体の無効なボタン、またはボタン以外の部分 (隙間・枠) を押したとき、システムは、押下を最初から移動として扱うこと。(6) システムは、ポップオーバーの無効なボタンと隙間の押下を移動にしないこと。 |
-| INV-36 | 常時 | システムは、編集パレットとポップオーバーの操作 (押す・離す・移動) を、ブロック編集の「外側」として扱わないこと。(1) システムは、編集欄のフォーカスと選択範囲を保ったまま機能を適用すること。 |
-| INV-37 | 常時 | システムは、編集パレットとポップオーバーをビューポートの外に出さないこと。(1) システムは、編集パレットとポップオーバーの移動をビューポートの端で止めること。(2) ビューポートの大きさが変わったときも、システムは、編集パレットとポップオーバーがビューポート内に収まるよう位置を補正すること。(3) システムは、ポップオーバーを、パレットの左右のうちビューポートに収まる側に開くこと。(3-a) もし左右のどちらにも収まらない場合、システムは、ポップオーバーをパレットの上に、上に収まらなければ下に開くこと (狭い画面で、パレットのボタンを覆わないため)。 |
+| INV-34 | イベント駆動 | 利用者が編集パレット (サブパレットと [Save as]・紙のメニューを含む) のボタンを押したとき、システムは、押した時点では機能を実行しないこと。(1) 利用者がボタンを押してから離すまでの間、ポインタが一度も押したボタンの外に出なかったときに限り、システムは、離した時点で機能を実行すること。(2) システムは、ブラウザ標準の `click` イベントで機能を実行しないこと。(3) パレットのボタンは、キーボードのフォーカスを受けないこと (INV-53)。(4) 利用者がパレット本体の無効なボタンを押したとき、システムは、機能を実行しないこと。(5) 利用者がパレット本体の無効なボタンを押したとき、システムは、押下をパレットの移動として扱うこと (INV-35)。(6) 利用者がサブパレットまたはメニューの無効なボタンを押したとき、システムは、何もしないこと。 |
+| INV-35 | イベント駆動 | 利用者が編集パレット本体の有効なボタンを押したまま、ポインタをボタンの外に出したとき、システムは、パレットの移動に切り替えること。(1) パレットの移動に切り替えたとき、システムは、利用者が離すまでパレットをポインタに追従させること。(2) パレットの移動に切り替えた後に利用者が離したとき、システムは、離した時点で機能を実行しないこと (元のボタンの上に戻ってから離したときも実行しない)。(3) 利用者がサブパレットまたはメニューの有効なボタンを押したまま、ポインタをボタンの外に出したとき、システムは、移動に切り替えないこと (11-d)。(4) (3) の後に利用者が離したとき、システムは、離した時点で機能を実行しないこと (11-d)。(5) 利用者がグリップ (長押しは INV-68)、パレット本体の無効なボタン、またはボタン以外の部分 (隙間・枠) を押したとき、システムは、押下を最初から移動として扱うこと。(6) システムは、サブパレットとメニューの無効なボタンや隙間の押下を移動にしないこと。 |
+| INV-36 | 常時 | システムは、編集パレット・サブパレット・[Save as] と紙のメニューの操作 (押す・離す・移動) を、ブロック編集の「外側」として扱わないこと。(1) システムは、編集欄のフォーカスと選択範囲を保ったまま機能を適用すること。 |
+| INV-37 | 常時 | システムは、編集パレット・サブパレット・[Save as] と紙のメニューをビューポートの外に出さないこと。(1) システムは、編集パレットの移動をビューポートの端で止めること。(2) ビューポートの大きさが変わったときも、システムは、各部品がビューポート内に収まるよう位置を補正すること。(3) システムは、[Save as] と紙のメニューを、パレットの左右のうちビューポートに収まる側に開くこと。(3-a) 左右のどちらにも収まらない場合、システムは、メニューをパレットの上に、上に収まらなければ下に開くこと。(4) システムは、サブパレットの位置を INV-145 (12)〜(14) の順で決めること。 |
 | INV-38 | イベント駆動 | システムが保存するとき、システムは、ファイルから読み込んだ文書 (`.md` のドロップと Reload) について、読み込み時に `splitMarkdownWrapper` が除去した `prefix` と `suffix` を、本文の前後に元どおりに付け直して書き込むこと (5.13)。(1) システムは、初期状態からのペーストと初期状態の `#editor` からの描画で除去したラッパーを戻さないこと (保存するのは本文だけ。ペーストした AI 出力をラッパー無しで保存できる。Markdown 表示中の `#editor` からの描画ではラッパーを残す。5.14.1)。(2) システムが Markdown 表示中に `#editor` から描画するとき、システムは、セッションのラッパー (ファイルから読み込んだもの) を変えないこと。 |
 | INV-39 | イベント駆動 | システムが上書き保存をするとき、システムは、上書き保存の直前に、ファイルが基準 (読み込み時、Reload 時、または前回の保存時) から変わったかを確かめること。(1) ファイルが基準から変わっているとき、システムは、書く前に利用者に聞くこと。(2) 利用者が [Cancel] を選んだとき、システムは、書かないこと。(3) 利用者が [Cancel] を選んだとき、システムは、文書を未保存のままにすること。(4) システムは、比べ方 (中身のバイト列。更新日時は窓の表示と、時刻だけの変化の分けにだけ使う)、窓、ボタンについて INV-111 に従うこと (2026-12-12 から。前は更新日時だけを比べ、`window.confirm` で聞いた。オーナーの裁定 JGQA 問 F1 = a)。 |
 | INV-40 | 常時 | システムは、ブロック編集欄の高さを、内容の行数に合わせて自動で伸縮させること。**(1) 測り方:** 字を足しただけの入力 (打った字・改行・貼り付けで、何も消えていない。IME の変換の途中と、文が変わらないときも) で、編集欄の幅が前に測ったときと同じとき、システムは、編集欄を縮めずに、編集欄そのものの `scrollHeight` で伸びた分を測ること (文は短くならないため)。(1-a) 編集欄の幅が変わったとき (iPad を回す、窓を広げる。折り返す行が減る)、システムは、編集欄を縮めて測ること (レビュー 1 回目の M1)。(1-b) 編集欄を開くとき (カーソルはまだ無い) と、字が消えた入力 (削除・選択の置き換え・取り消し) の後と、IME の変換が終わったときだけ、システムは、高さを一時的に `auto` にして測ること (短くなった文は、縮めないと測れない)。(iPad の beta2 の確かめ 3-02 と PRT-AG04、2026-10-31: [Edit] の後に段落で打つと、1 字目でカーソルがブロックの先頭へずれ、次の字で戻った。オーナーの言葉「これは受け入れられないバグ」。前は打つたびに `auto` (1 行) にして測っていた。縮んだ一瞬に、WebKit が縮んだ欄の中のカーソルを見せようとして、ビューをブロックの先頭の方へ送ることがある) **(2) ビュー:** システムは、打った字でビューのスクロールの位置 (`#preview`、タッチ端末 (FS-15) では文書) を変えないこと。(2-a) 入力の後にビューが動いていたとき、システムは、ビューを入力の前の位置へ戻すこと。(2-b) (2-a) の後に、システムは、入力の前の位置から、カーソルの行が見えるだけ最小にビューを動かすこと。(2-c) カーソルの行を変えうる入力 (編集欄の高さが変わった、字が消えた、カーソルの直前が改行) の後に、編集欄が見えている範囲からはみ出しているとき、ビューが動いていなくても、システムは、カーソルの行が見えるだけ最小にビューを動かすこと (見えている範囲は `ScrollMemento.shownTopEdge` から `shownBottomEdge` まで。タッチ端末では画面のキーボードの上まで)。(2-o) (2-c) の入力の後に、編集欄が見えている範囲に収まっているとき、システムは、ビューを動かさないこと。WebKit は挿入でビューを遠くへ飛ばすことがあり (2026-10-31 の PC の WebKit の実測: 長い段落の途中の改行で 1,085 px。最後に見えている行で改行すると 2,772 px で、カーソルが表示の外に出た)、Chromium のスクロールアンカーは段落の途中の改行で 1 行 (18 px) 動かす。最後に見えている行で改行しても、ブラウザがビューを動かさないことがある (2026-12-20 の PC の実測、直す前: 長い段落で改行 3 回で、カーソルの行が表示の下へ Firefox と Chromium で 23・49・75 px、WebKit で 24・49・75 px はみ出し、待っても戻らない。Firefox の e2e が見つけた。台帳の RVF-2)。(2-d) カーソルの行を測れない長い文 (カーソルより前に `CONFIG.edit.caretLineMaxChars` を超える字がある、INV-84) のとき、システムは、ブラウザの動きのままにすること (ブラウザがビューを動かさなければ、この長い文の最後に見えている行で改行すると、カーソルの行がはみ出したままになる。既知の制限)。(2-e) ただし、編集欄を縮めて測る間に、文書の終わりの近くでブラウザがビューを終わりへ詰めた (入力の前より上で、かつ終わりにある。`ScrollMemento.isPulledBackFrom`。測る配置の中で読む) とき、システムは、ビューを入力の前の位置へ戻すこと (オーナーの指摘と裁定 ESF-1・ESF-8。レビュー 1 回目の M2)。(2-f) システムは、入力の前の位置に、編集欄を開いている間、スクロールのたびに覚えた位置 (`ScrollMemento.noteScrolls`) を使うこと。(2-g) システムは、入力の前の位置を、打つたびには読まないこと (読むと、文書全体の配置を、測る前にもう 1 回することになる。レビュー基準 G10)。(2-h) システムは、入力の後の位置を、高さを測る配置の中で 1 キーに 1 回読むこと。(2-i) ビューが動いていたときと、カーソルの行を変えうる入力の後に編集欄が見えている範囲からはみ出しているときだけ、システムは、カーソルの行を測ること (折り返しの所の改行と削除は、高さを変えずにカーソルを 1 行動かすことがある)。(2-j) システムは、高さが変わらない字の入力には、測りを足さないこと (G10)。(2-k) GRSMD が字を入れた後にカーソルを別の所へ置くとき (2 回目の改行は、前の行の改行の印も直すので、カーソルの最後の行は `input` の事象の時より 1 行下になる)、システムは、カーソルを置いた後にもう一度測ること。(2-l) 編集欄の高さが変わったとき、または編集欄を縮めて測ったとき、システムは、高さを戻した後の配置でビューの位置をもう一度読むこと (縮めた編集欄が伸びると、Chromium のスクロールアンカーがその高さだけビューを動かすことがある。2026-12-20 の実測、直す前: 高いコードブロックの途中の Undo で約 2,300 px、Backspace で約 670 px)。(2-m) システムは、カーソルの行を、カーソルが居る行そのものとすること (`BlockCaretMap.caretLineTopIn`)。(2-n) システムは、カーソルの行に INV-84 の決まり (空行は次の字の行) を使わないこと (空行の続くブロックで遠い行を指すため)。前の決まり (オーナーの指摘と裁定 ESF-1、2026-10-27、ESF-8、2026-10-29: 測る間に文書の終わりの近くでブラウザがスクロールの位置を詰めたら戻す (`ScrollMemento.isPulledBackFrom`)) は、(2) に含めた (カーソルの行を測れるときは、行き先の計算が詰められた分も戻す。測れないときは、上の例外で戻す)。(3) システムは、編集欄の内部にスクロールバーを出さないこと。**1 キーの時間** (2026-10-31、Chromium、入力から次の配置の読みまで、15 回の中央値、直す前 (develop 3e1126d) と直した後を交互に 2 回、ms): 約 1 MB (3,000 ブロック) の文書の段落の中ほどで 6.9・5.9 → 4.6・3.4、終わりの近くで 5.9・4.9 → 4.6・3.5。5,000 行のコードブロックで、字を足すとき 32.4・31.5 → 31.4・32.8、Backspace で 31.2・30.5 → 31.6・32.9 (編集欄の 200 KB の配置がほとんど。前から)。開く時間 (INV-84 (7)) は 41.1・39.8 → 40.8・39.2。直した後は直す前と同じか短い。G10 の 4 ms を超えることがあるのは、直す前から (高さを測るときの文書の配置 1 回の分)。仕様には数値の目標を置かない (調整役の裁定 2026-10-29)。e2e `editScrollFont.e2e.js` (GRSMD_PERF=1、記録だけ)、`typingView.e2e.js`。**既知の制限 (オーナーの裁定 JGQA 問 KD4 = a、2026-12-21。台帳の RVF-5):** 5,000 行ほどのコードブロックを開いて打つと、1 字の処理に 26.3〜27.4 ms かかり、G10 の 4 ms を超える (2026-12-21 の実測。1 MB の文書の段落の字は 2.4〜2.6 ms)。時間のほとんどは、ブラウザが大きな編集欄を並べ直す所である。システムはこの処理の時間をブラウザの限界として受け入れる。(4) ヘルプは、5,000 行ほどのコードブロックの既知の制限を 1 文で書くこと (5.19.13)。 |
@@ -873,7 +881,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-50 | 状態駆動 | 未保存の間、システムは、`document.title` の先頭に `* ` を付けること。(1) 文書が未保存でなくなったとき、システムは、`document.title` の先頭の `* ` を外すこと。(2) ブラウザが印刷する間 (INV-116) を除き、システムは、`document.title` にファイル名を入れないこと (CON-13)。(3) システムは、パレット下端の状態表示 (`paletteStatus`) も、未保存の同じ判定で更新すること。(3-a) 未保存でない Markdown の文書に保存先のファイル (DocumentLocation) がある間、システムは、`<ファイル名> - saved` を出すこと。(3-b) 未保存でない Markdown の文書に保存先のファイルが無い間 (ペースト・空の文書・`#editor` から始めた文書で、まだ 1 度も保存していない)、システムは、`<ファイル名> - not saved` を出すこと (指摘の台帳の RVF-116。文は JGQA UN1 の答えを待つ、仮の物)。 |
 | INV-51 | 常時 | システムは、1 MB の文書で、ブロックの確定から DOM の差し替えの完了までを `CONFIG.edit.commitBudgetMs` 以内とすること (Mermaid と PlantUML の描画を除く。最新の Chrome、一般的な PC で計測する)。(1) 1 MB の文書で、文書の中に 1,000 行 × 5 列の表があるとき、システムは、次の時間も頭の文と同じ時間以内とすること: 表のセルの開始ジェスチャ (表の編集を始める時点。INV-62 の構造の確認を含む) から最初のセルが開くまで、セルの確定 (Tab・Enter・外側の押下) から次のセルが開くまで、INV-65 の操作から次のセルが開くまで、書式 (INV-66 / 67 / 69) の適用から表示の更新まで。(2) システムは、パレットのボタンの可否の判定 (5.15.5) のうち、選択と入力の変化によるものを `requestAnimationFrame` で 1 フレームに 1 回にまとめること。(2-a) 編集欄の開閉と確定のとき、システムは、パレットのボタンの可否の判定を、フレームを待たずに行うこと。(3) システムは、インラインの字句解析を、リンクのボタンの判定で、選択を含むインラインの範囲だけに行うこと (Bold / Italic / 文字色の判定はブロックの字句解析だけ)。(4) 1 MB の文書で、システムは、ブロック編集中の Insert table の押下 (編集欄の確定・雛形の挿入・部分描画を含む。INV-52) から、表の最初のセルが開くまでも、頭の文と同じ時間以内とすること (オーナーの裁定 2026-10-23)。 |
 | INV-52 | イベント駆動 | パレットの各機能は、次のとおり振る舞うこと。**(判定の順)** (1) ブロック編集中に利用者が Insert table / Mermaid の雛形 / 数式ボックスを押したとき、システムは、最初に、編集欄を開いたブロックの種類で断るかを判定すること ((46) の前半)。(2) (1) で断らず、編集欄が空白だけのとき、システムは、編集欄のブロックを雛形に置き換えること。(3) (1) で断らず、(2) にも当たらず、行を数えられないとき、システムは、雛形を編集欄のブロックの下に入れること。(4) (1) で断らず、(2) にも (3) にも当たらないとき、システムは、カーソルの行のブロックで断るかを判定すること ((46) の後半。(3) は (4) より先。カーソルの行がどのブロックにあるかが分からないため)。(5) 利用者が Bold / Italic / 書式 (色・リンク) を押したとき、システムは、INV-66 / 67 / 69 に従うこと (選択の条件は 5.15.5)。(6) 利用者が行内の数式 (Text format の 2 段目の `Insert inline math`。オーナーの裁定 2026-10-25) を押したとき、システムは、ブロック編集欄のカーソル (範囲を選んでいれば選択の終わり。選んだ文字は消さない) に `CONFIG.edit.inlineMathTemplate` を入れること (`MarkdownTextOps.insertInlineMath`)。(7) システムは、行内の数式を入れてよい所を、リンクを貼るの F-R1 と同じとすること (1 つの行内の範囲の文字の中で、コードスパン・行内の HTML・リンク・画像・行内の数式・実体参照・エスケープ・強調の記号の中でない。表の行は縦棒の外でない)。(8) カーソルがどのブロックにも属さない空白だけの行 (空の編集欄、すき間の編集欄を含む) にあるとき、システムは、行内の数式を新しい段落として入れること。(8-a) (8) のとき、システムは、空白だけの行の空白を除くこと。(8-b) (8) の行の前後にブロックがあるとき、システムは、空行を 1 つ置くこと。(9) 開きの `$` の直前が半角の英数字か `$` のとき、システムは、開きの `$` の前に半角空白を 1 つ足すこと。(10) 閉じの `$` の直後が半角の英数字のとき、システムは、閉じの `$` の後に半角空白を 1 つ足すこと (日本語の字の間には足さない。数式の読み方は INV-142 と 5.13.6)。(11) システムは、強調 (太字・斜体・取り消し線。入れ子を含む) の記号のすぐ内側を、行内の範囲の先頭・末尾と同じに扱うこと (marked が強調の記号の内側を別に字句解析するため)。(12) システムは、強調の記号のすぐ内側の側には空白を足さないこと (例: `**Note**` の `Note` の末尾で `**Note $…$**`、`**` の直後で `**$…$ Note**`。厳格なレビューの L1、調整役の裁定 2026-10-25)。(13) 行内の数式を入れるとき、システムは、書き換えた行内の範囲を字句解析し直すこと。(14) 入れた所が原文がテンプレそのものの行内の数式 1 つで、入れた所以外が元のとおりに読める (INV-67 (8) と同じ照合) ときだけ、システムは、行内の数式を入れること。(15) (14) のとおりに読めないとき (例: `f($x)` の後ろでは `$x)$` が 1 つの数式になる)、システムは、何も変えないこと。(16) (14) のとおりに読めないとき、システムは、トースト `messages.edit.mathNotInsertable` で知らせること。(17) 行内の数式を入れたとき、システムは、カーソルを入れた `$…$` の直後に置くこと。(18) システムは、行内の数式の挿入を、編集欄の変更とすること (確定しない)。(19) 行内の数式を入れた後に利用者が編集欄の Undo を 1 歩行ったとき、システムは、入れた行内の数式を消すこと。(20) セルの編集の間、システムは、行内の数式を無効とすること (オーナーの裁定 2026-10-25)。**(位置)** (21) ブロック編集中に利用者が Insert table / Mermaid の雛形 / 数式ボックス (11-c の `blockInsertRequested`。数式ボックスは Text format の 2 段目の `Insert math boxes` で、`CONFIG.edit.mathBoxesTemplate` の 6 ブロック (3 つの数式の箱 (`$$` ブロック) と、それぞれの上の名前の段落。README とヘルプ (詳しい使い方の窓) では「3 つの数式の箱を、それぞれ名前の下に」と書く) を 1 回で入れる。オーナーの裁定 2026-10-25) を押したとき、システムは、雛形を、編集欄の文字列の行の境目に挿入すること。(22) システムは、境目を、カーソル (範囲を選んでいれば選択の終わり。オーナーの裁定 2026-10-23) のある行の後ろ、カーソルが行頭にあればカーソルのある行の前とすること。(23) 境目で割った片方が空白だけになるとき、システムは、空白だけの片方を作らないこと (上または下に入れたのと同じになる。編集欄の先頭なら上、最後の行なら下)。(24) 編集欄が空白だけのとき、システムは、編集欄のブロックを雛形に置き換えること (空の文書の空のブロック (INV-31) を含む)。(25) カーソルの行を含む最上位のブロックが段落・リスト・引用のときだけ、システムは、カーソルの行を含む最上位のブロックを割ること。(26) システムは、リストや引用を、最上位で 2 つに割ること (雛形はリストや引用の外側に置く)。(27) システムは、リストを、カーソルのある最上位の項目の境目で割ること (カーソルのある項目の後ろ。カーソルが項目の最初の行の行頭にあれば、カーソルのある項目の前。項目の続きの行がリストの外に出ないため。オーナーの裁定 D6)。(28) システムは、引用を行で割ること。(29) システムは、段落・リスト・引用以外のブロック (下線の見出し、`#` の見出し、区切り線など) を割らないこと。(30) (29) の割らないブロックで、カーソルがブロックの最初の行の行頭にあるとき、システムは、雛形をブロックの上に入れること。(31) (29) の割らないブロックで、カーソルがブロックの最初の行の行頭に無いとき、システムは、雛形をブロックの下に入れること。(32) 割る境目が、段落の中の行内のトークン (太字・斜体・取り消し線・リンク・コードスパン・行内の数式、または境目の後ろで閉じる行内の HTML の開きタグ。例: 2 行を選んで Bold を押した `alpha **beta` / `gamma** delta`、2 行にまたがる文字色の `<span>`) の中にあるとき、システムは、段落を割らないこと。(33) (32) か (36) のとき、システムは、雛形を、割らない段落の下に入れること (引用なら割らない段落の下で引用を割る。リストは項目の境目で割るので当たらない)。(34) (32) の判定のとき、システムは、段落の文字列をインラインの字句解析に 1 回だけかけること。(35) (32) の判定のとき、システムは、各トークンの原文の行の範囲が境目をまたぐかで見ること (厳格なレビューの M1、調整役の裁定 2026-10-23)。(36) システムは、画像 (代替の文字が 2 行にまたがるもの) と、原文そのものが境目をまたぐ行内の HTML (2 行にまたがるコメント `<!-- … -->`、改行を含むタグ) も割らないこと (確かめ直しの N3)。(37) 段落の文字数が `CONFIG.edit.invisibleMarkMaxChars` を超えるとき、システムは、インラインの字句解析をしないこと (INV-71 の大きなブロックと同じ)。(38) (37) のとき、システムは、(32) の判定を飛ばして行で割ること (行をまたぐ行内の書式も割れる。Undo で戻る。確かめ直しの N2)。(39) システムは、2 行にまたがる `$...$` を割ること (marked-katex-extension が行内の数式と読まない (ただの文字) ため)。行を数えるのは、marked がリストのインデントと引用の `>` を除いて中を字句解析するが、行の数は変えないため。(40) トークンの原文の行の数が編集欄の文字列の行の数と合わないとき (marked が、同じ名前の参照リンクの定義の 2 つ目を、次の行のタイトルごと落とすとき)、システムは、ブロックを割らないこと (行を数えられないため)。(41) (40) のとき、システムは、雛形を編集欄のブロックの下に入れること (オーナーの裁定 D8)。判定の順は (1)〜(4) のとおり。(42) 編集中でないときに利用者が雛形の挿入のボタンを押したとき、システムは、雛形を、最後に開いたブロックの後ろに挿入すること。(43) (42) で、最後に開いたブロックが無いとき、システムは、雛形を文書の末尾に挿入すること。(44) ブロック編集中の挿入でも編集中でないときの挿入でも、雛形の前後に空行が無いとき、システムは、空行を補うこと。(45) 本文が改行で終わっていて雛形を末尾に入れるとき、システムは、入れた後の本文も改行で終えること (ファイルの最後の改行を保つ。UI の直しのレビューの L1、2026-10-24)。**(断る)** (46) ブロック編集中で、コードブロック (Mermaid / PlantUML / インデントのコードを含む)・数式のブロック (`$$`)・HTML のブロック・表 (Markdown のつまみで開いた原文) のブロックで利用者が編集欄を開いているとき、または、編集欄の文字列のブロックの字句解析で、カーソルの行が、最上位か、リスト・引用の中 (深さによらない) の、コード・数式・HTML・表のブロックの中にあるとき (リスト・引用の中の表も断る。オーナーの裁定 D7)、システムは、雛形を挿入しないこと。(47) (46) で断るとき、システムは、トースト (`messages.edit.insertNotPossible`) で知らせること。(48) (46) で断るとき、システムは、編集欄を開いたままとすること。(49) (46) で断るとき、システムは、編集欄の文字も変えないこと。(50) 大きなブロック (文字数が `CONFIG.edit.invisibleMarkMaxChars` を超えるもの) でも、システムは、断るかの判定を同じとすること (ブロックだけの字句解析で、確定の字句解析より軽い。オーナーの裁定 D3。行内の書式の判定は、(37) のとおり大きな段落では行わない)。**(変更の単位)** (51) ブロック編集中の挿入のとき、システムは、まず編集欄を今までどおり確定すること (INV-61 の縦棒の整列と INV-71 (6) の行末の空白の除去を含む。どちらも行の数を変えないので、境目の行はそのまま使える。変更の単位 1)。(52) (51) に続けて、システムは、確定の後のモデルで、境目に雛形を挿入すること (変更の単位 2。境目がブロックの中なら、境目のあるブロックを割る)。(53) (52) でブロックを割るとき、システムは、割った上の部分の最後の行の、行末の空白 2 つ以上と、`\` の改行 (行末の `\` の連なりが奇数個のときの最後の `\`。偶数個は逃がした `\` なので文字。`\` は、その行が改行だったとき (境目の上下が同じ段落のとき) だけ。リストの項目の末尾、空行の前の段落の末尾、見出しの末尾の `\` は文字として見えているので残す。確かめ直しの N1) を、INV-71 (6) と同じく、同じ変更の中で除くこと (改行でなくなるため。厳格なレビューの L1。Undo では元に戻る)。(53-a) 割った上の部分の最後の行がコード・HTML・数式の中 (深さによらない) にあるとき、システムは、行末の空白と `\` を残すこと (内容であるため)。(54) システムは、挿入したブロック (数式ボックスのように原文が複数のブロックのときは、その最後のブロック。`MarkdownBlockModel.insertAt` / `insertAfter` の `lastInsertedBlockId`。1 ブロックなら `insertedBlockId` と同じ) を、最後に開いたブロックとすること (続けて編集中でないときに挿入すると、その後ろに入る)。(55) システムは、変更の単位 1 と変更の単位 2 を、どちらも 1 回のモデルの変更とすること。(56) システムは、変更の単位 1 と変更の単位 2 を、どちらも部分描画とすること。(57) 雛形の挿入の後に利用者が Undo を 1 回押したとき、システムは、雛形だけを消すこと。(58) (57) のとき、システムは、割ったブロックを 1 つに戻すこと。(59) (57) のとき、システムは、確定した書き換えを残すこと (もう 1 回押すと、確定した書き換えも戻る。INV-48)。**(挿入の後)** (60) 描画が終わった時点で (11-c の `insertedBlockRendered`)、状態が editModeIdle のままで、ブロック編集欄もセルも開いておらず、モデルが挿入の時のままで、`#editor` に未描画の変更が無く、挿入したブロックがその種類 (表は `table`、Mermaid は `code`) のままのとき (分割できない文書で、文書全体が 1 つのブロックになったときは何も開かない)、挿入したブロックが表なら、システムは、見出しの最初のセル (`Col1`) を開くこと。(61) (60) でセルを開いたとき、システムは、セルの文字を全部選ぶこと (打てば置き換わる)。(62) (60) の条件で、挿入したブロックが Mermaid のとき、システムは、Mermaid のブロックの原文の編集欄を開くこと。(63) (62) で編集欄を開いたとき、システムは、カーソルを図の 1 行目の末尾 (例: `flowchart TD` の後ろ) に置くこと。(64) 挿入から描画が終わるまでの間に別の操作があったとき、システムは、何も開かないこと。(65) 数式ボックスを挿入したとき、システムは、何も開かないこと (描いた式を見せるため。`insertedBlockRendered` は起こるが、入れた先頭のブロックを見えるようにスクロールするだけ)。(66) 数式ボックスを挿入して、(60) と同じ条件のときだけ、入れた先頭のブロック (Maxwell's Equations の段落) が画面の外にあるとき、システムは、画面の端に入るだけスクロールすること (`ScrollMemento.reveal`。調整役の裁定 2026-10-25)。(67) 利用者が雛形の挿入のボタンを押してからセルか編集欄が開くまで (または開かないと決まるまで) と、空の文書の最初のブロックが開くまで (INV-31) の間、編集モードのとき、システムは、利用者が入力欄の外で押した 1 文字のショートカット (`i` / `f` / `l` / `d` / `r` / `n` / `c` / `e`。5.11) を無視すること (打った文字は捨てる。オーナーの裁定 D5)。(68) 文書を離れたとき、または編集モードを抜けたとき、システムは、1 文字のショートカットをすぐ受けること (11-k)。(69) 開いたセルまたは編集欄が画面の中にあるとき、システムは、スクロールしないこと。(70) 開いたセルまたは編集欄が画面の外にあるとき、システムは、画面の端に入るだけスクロールすること (`ScrollMemento.reveal`。滑らかなスクロールはしない)。(71) セルの編集の間、システムは、Insert table / Mermaid の雛形 / 数式ボックスを無効とすること (コードの中などでは有効のままとし、押下を断る。無効なボタンの押下はパレットの移動になり (INV-35)、トーストを出せないため。5.15.5)。(72) 表のブロックの原文の編集欄の中で利用者が Insert row / Insert column を押したとき、システムは、カーソルのある行の下・列の右に空のセルを挿入すること (列はバックスラッシュの付かない縦棒だけで区切る)。(73) セルの編集中に利用者が Insert row / Insert column を押したとき、システムは、INV-65 に従うこと。(74) 表のブロックの原文の編集欄の中でもセルの編集中でもないとき、システムは、Insert row / Insert column を無効とすること。(75) システムは、Delete row / Delete column / Align column (列の配置) を、セルの編集中だけ有効とすること (有効の条件は 5.15.5)。(76) セルの編集中に利用者が Delete row / Delete column / Align column を押したとき、システムは、INV-65 に従うこと。(77) システムは、表の原文の編集欄の中の Insert row / Insert column を、編集欄の文字列の変更とすること (確定しない。編集欄の Ctrl+Z の対象)。(78) システムは、Insert table / Mermaid の雛形 / 数式ボックスの挿入を、ブロック編集中でも、そうでなくても、1 回のモデルの変更として扱うこと (INV-48 の Undo の対象)。(79) ブロックもセルも編集中でなく、`#editor` に未描画の変更がある間、利用者が挿入の機能を押したとき、システムは、INV-45 に従い、挿入を行わないこと。 |
-| INV-53 | イベント駆動 | システムは、編集パレットの要素を、プレビューの外 (`body` の直下) に置くこと。(1) システムは、編集パレットの要素を移動しないこと (置いた場所は `body` の直下のまま)。(2) システムは、パレットとポップオーバーのボタンを `tabindex="-1"` とすること。(3) パレットとポップオーバーのボタンは、キーボードのフォーカスを受けないこと。(4) システムは、パレットとポップオーバーのボタンで、キーボードの操作を扱わないこと (Tab での移動、矢印キー、Enter / Space を扱わない)。(5) 利用者がブロック編集欄で Tab を押したとき、システムは、Tab を横取りしないこと (ブラウザの既定。セルの中の Tab は INV-64)。(6) ポップオーバーを開いている間に、利用者が IME の変換中 (`isComposing` または `keyCode === 229`) でなく Esc を押したとき、システムは、ポップオーバーだけを閉じること (11-f)。(7) (6) のとき、システムは、Esc の事象をブロック編集欄・セル・document に渡さないこと (document の capture で処理して `preventDefault()` と `stopPropagation()`)。(8) 利用者が IME の変換中に Esc を押したとき、システムは、Esc を横取りしないこと (変換の取消になる)。(9) 利用者が印刷するとき、システムは、パレット、ポップオーバー、ブロック編集欄の枠、不可視ブロックの帯と空のブロック、表のつまみ、セルの編集の枠と原文のセルの地、見えない文字の印 (INV-70) を表示しないこと。 |
+| INV-53 | イベント駆動 | システムは、編集パレットの要素を、プレビューの外 (`body` の直下) に置くこと。(1) システムは、編集パレットの要素を移動しないこと (置いた場所は `body` の直下のまま)。(2) システムは、パレット・サブパレット・メニューのボタンを `tabindex="-1"` とすること。(3) パレット・サブパレット・メニューのボタンは、キーボードのフォーカスを受けないこと。(4) システムは、パレット・サブパレット・メニューのボタンで、キーボードの操作を扱わないこと (Tab での移動、矢印キー、Enter / Space を扱わない)。(5) 利用者がブロック編集欄で Tab を押したとき、システムは、Tab を横取りしないこと (ブラウザの既定。セルの中の Tab は INV-64)。(6) [Save as] または紙のメニューを開いている間に、利用者が IME の変換中 (`isComposing` または `keyCode === 229`) でなく Esc を押したとき、システムは、そのメニューだけを閉じること (11-f)。(7) (6) のとき、システムは、Esc の事象をブロック編集欄・セル・document に渡さないこと (document の capture で処理して `preventDefault()` と `stopPropagation()`)。(8) 利用者が IME の変換中に Esc を押したとき、システムは、Esc を横取りしないこと (変換の取消になる)。(9) 利用者が印刷するとき、システムは、パレット、サブパレット、メニュー、ブロック編集欄の枠、不可視ブロックの帯と空のブロック、表のつまみ、セルの編集の枠と原文のセルの地、見えない文字の印 (INV-70) を表示しないこと。(10) サブパレットが開いている間の Esc は、INV-145 (9) と 5.11 に従うこと。 |
 | INV-54 | イベント駆動 | 保存処理中 (`currentSaveOperationState` が `preparing` か `writingFile`) に、文書を作り直す出来事 (5.14.11 で新しい文書 ID になるもの、または文書が無くなるもの: `.md` と非 `.md` のドロップ、Reload、初期状態からのペーストと `#editor` からの描画、空の文書の開始、Clear) を利用者が求めたとき (テーマの切り替えと、Markdown 表示中の `#editor` からの描画は対象外)、システムは、利用者が求めた出来事を実行しないこと。(1) 頭の文のとき、システムは、保存中である旨をトーストで表示すること。(2) システムは、保存の結果を、保存を始めたときの文書 ID が現在の文書 ID と一致するときに限り反映すること。(3) コードの文書の保存中 (INV-90。`RunOneSave.isSaving()`) も、システムは、頭の文と (1)・(2) の規則を同じに当てること (2026-10-29)。もし保存の結果を受け取る処理が例外を投げた場合、システムは、保存中の状態を終え、ファイルがどうなったかの知らせを出し、文書を未保存のままにすること (次の保存が動く。レビューの台帳の RVF-103)。 |
 | INV-55 | イベント駆動 | 文書を作り直す出来事 (`.md` のドロップ、Reload、初期状態からのペーストまたは `#editor` からの描画、空の文書の開始、Clear、非 `.md` のドロップ) が起きたとき、システムは、5.14.11 の表のとおりに `DocumentSession` と `DocumentLocation` を作り直す (または無しにする) こと。(1) システムは、`DocumentLocation` だけを保存先の正とすること。(2) システムは、ほかの場所に保存先としての fileHandle を持たないこと。コードの文書の `DocumentLocation` は `CurrentCodeDocument` が持ち、Save も Reload もそれを読む。INV-79 (2) の保存のダイアログを開くフォルダのための覚え (`LocalFileAccess` がメモリに持つハンドル) と、INV-81 (4) の受け口が中核に渡すまで預かるドロップのハンドルは、保存先ではない (保存はこれらに書かない)。(3) 文書を作り直すとき、システムは、モデルの本文と、`DocumentSession` と、`DocumentLocation` と、コードの文書とその保存先を、間に例外の起こり得ない 1 つの段で替えること (5.14.11 の「3 つの段」。レビューの台帳の RVF-97)。(4) もし (3) の段より前で例外が起きた場合、システムは、前の文書の本文・セッション・保存先・Undo の記録・画面をそのまま残すこと。(4-a) もし (3) の段より後で例外が起きた場合、システムは、残りの手順を行い、新しい文書を見せること。(4-b) もし (3) の段より後の仕事を、イベントの列が受け取らないか、Markdown 表示への遷移を `transit` が断った場合、システムは、列と `transit` を通さずに残りの手順を行い、新しい文書を見せること。Clear と、コードのファイルを開けなかった時に初期状態へ戻す手順も、同じにすること。(4-c) もし (3) の段の後に、前の文書のブロック編集欄またはセルが開いたまま残っている場合、システムは、列と `transit` を通さずに、その編集欄またはセルを閉じること (残すと、そこに打った字は、どの文書にも入らず、離れる時も尋ねられない)。(5) もし本文の文書 ID が `DocumentSession` の文書 ID と違う場合、システムは、保存で何も書かず、トースト `CONFIG.messages.edit.saveFailed` を出すこと。(6) もし編集欄 (ブロック・すき間・セル・コード・`#editor`) を開いた文書が今の文書でない場合、システムは、その編集欄の文字をどの道でも受け取らずに捨て、編集欄の名前だけをコンソールに書くこと。(7) もし初期状態でのペースト、[Light] / [Dark]、[Edit] で、新しい文書の用意が例外を投げた場合、システムは、場面の名 (`paste`・`showDocument`・`startEdit`) で `CONFIG.failureMessages` から引いた文 (TXT-253〜TXT-255) をトーストに出すこと (オーナーの裁定 JGQA FW1・FW3)。`showDocument` の文は、文字が残ることも伝えるので、システムは、`#editor` の文字をそのまま残すこと。(7-a) もし Clear の用意が例外を投げた場合、システムは、トーストを出さないこと。 |
 | INV-56 | イベント駆動 | `#editor` の内容をモデルに取り込む操作 (Markdown 表示中の [Light] / [Dark] / `l` / `d`、INV-45 で全体を描き直すすべてのとき、検索の置換 (INV-80 (5))、Save / Save as での取り込み (INV-33)) の前に、`#editor` が空 (空白文字だけを含むときを含む) で、現在の本文が空でない (空白文字以外を含む) とき、システムは、何かを変える前に確認ダイアログ (`messages.edit.emptyEditorConfirm`) を表示すること。(1) 利用者が OK を選んだとき、システムは、取り込む操作を従来どおり行うこと (本文は空になる)。(2) 利用者が Cancel を選んだとき、システムは、`#editor` を現在の本文に戻すこと (値の代入。`input` イベントは起きない)。(3) (2) のとき、システムは、`#editor` の未描画の変更の印を下ろすこと。(4) (2) のとき、システムは、未保存の印を再計算すること。(5) (2) のとき、システムは、(2)〜(4) のほかは何も変えないこと (モデル、開いているブロック編集欄、テーマ、保存の状態を変えず、トーストも出さず、権限の要求も保存ダイアログも始めない)。(6) Cancel の後に利用者が同じ操作をもう一度行ったとき、システムは、確認なしに操作を進めること (Cancel の後は `#editor` に未描画の変更が無い)。(7) `#editor` が空で、本文も空のとき、システムは、確認を表示しないこと。(8) Save / Save as で `#editor` を取り込まないとき (未描画の変更が無いとき)、システムは、確認を表示しないこと。 |
@@ -976,6 +984,13 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | INV-57 | 編集モードの外で、上限で縮んだ画像とズーム中の画像をダブルクリックによる編集の対象から除く。画像ズームの解除は INV-117 (5) に従う。 |
 | INV-62 | 表のセルにある画像には画面の収まりと画像ズームを適用しない。表の横スクロールとセルの編集開始はそのまま使う。 |
 
+### 編集中のサブパレットと削除
+
+| ID | 種類 | 要求 |
+| --- | --- | --- |
+| INV-145 | イベント駆動 | 利用者が編集パレットの [Table]、[Format]、[Mermaid] のいずれかを押したとき、システムは、対応するサブパレットを編集パレットに隣接して表示すること。**(1) 並び:** システムは、編集パレットを 5 列 × 2 段とし、ボタンを 5.15.1 の順に置くこと。(2) システムは、表パレットの 9 個のボタンを 5.30 の順に 1 段で置くこと。(2-a) サブパレットが見える範囲より広いとき、システムは、ボタンを次の段に折り返すこと。(3) 開いているサブパレットの開き手を利用者がもう一度押したとき、システムは、そのサブパレットを閉じること。(4) 別の開き手を利用者が押したとき、システムは、前のサブパレットを閉じること。(5) 利用者がサブパレットの外のボタンを押したとき (Undo、Save、Save as を含む)、システムは、サブパレットを閉じること。(6) 利用者がサブパレットのボタンを押したとき、システムは、そのサブパレットを開いたままにすること。(7) 利用者が文書の本文をクリックしたとき、システムは、サブパレットを開いたままにすること。(8) 利用者がセルを開くか閉じたとき、システムは、サブパレットを開いたままにすること。(9) 利用者が Esc を押したとき、システムは、サブパレットを開いたままにすること。(10) 利用者が編集パレットを最小化したとき、システムは、開いているサブパレットを隠すこと。(11) 利用者が編集パレットを復活させたとき、システムは、最小化の直前に開いていたサブパレットを再び表示すること。(12) システムは、サブパレットを、見える範囲に収まる最初の側 (下、上、右、左の順) に付けること。(13) どの側にも収まらないとき、システムは、サブパレットを、最も空きの広い側に文書と重ねて付けること。(14) 編集パレットの位置か見える範囲が変わったとき、システムは、(12) と (13) でサブパレットの位置を決め直すこと。スマートフォン、タブレット、スクロール中、画面の大きさや向きの変更、画面キーボードの出入りも含む。(15) システムは、[Table] を常に有効にすること。 |
+| INV-146 | イベント駆動 | ブロック編集欄、表のセル、または空の挿入用編集欄を開いている間、利用者が [Delete block] (`paletteDeleteBlock`) または主 + D (Ctrl+D、Mac は Cmd+D、(10) に従う) を押したとき、システムは、`deleteBlock` を実行すること。**(1) ブロック:** ブロック編集中に `deleteBlock` を実行したとき、システムは、編集中のブロックを削除すること。(2) 表のセルの編集中に `deleteBlock` を実行したとき、システムは、表全体を削除すること。(3) 空の挿入用編集欄で `deleteBlock` を実行したとき、システムは、その編集欄を閉じること。(3-a) (3) で、システムは、文書の原文を変えないこと。(3-b) (3) で、システムは、未保存の印を変えないこと。(4) (1) または (2) で、システムは、確認を出さずに削除すること。(5) (1) または (2) の直後に利用者が Undo を 1 回行ったとき、システムは、削除前の文書の原文をそのまま復元すること。(6) (1)〜(3) のどの対象も開いていない間、システムは、[Delete block] を無効にすること。(7) (6) の間、システムは、主 + D をブラウザの既定のブックマーク操作に渡すこと。(8) システムは、ボタンのツールチップに主 + D を示すこと (TXT-264)。(9) システムは、英語と日本語のヘルプに、ボタンと Ctrl+D / Cmd+D による削除を 1 行ずつ示すこと。(10) 主 + D は、フォーカスが開いている編集欄やセルの中、または文字入力を受けない場所 (例: パレットのボタン) にあるときに扱う。検索欄、上部の Markdown 入力欄のような、別の文字入力を受ける要素にあるときはブラウザの既定の動作に渡す。キーの事象の対象も同様に判定する (INV-14 (6))。 |
+
 ### 2.1 親の対応表 (2026-12-22 追記)
 
 子は、下の表で親の ID を引く。親の行は、子の ID を持たない。子を探す人は、親の ID を 2.1 で検索する。要求 (INV と CON) を足す人は、同じ差分で 2.1 の表に 1 行を足す。「根拠」の列は、要求を決めた記録の ID (オーナーの裁定、JGQA の問、指摘の台帳の `RVF`) を持つ。記録の無い要求は「—」を書く。要求を変える人は、先に根拠の記録を読む。
@@ -1044,7 +1059,7 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | SC-40 | G-05 |
 | SC-41 | G-05 |
 | SC-42 | G-07 |
-
+| SC-43 | G-10 |
 | SC-44 | G-06, G-10 |
 
 **制約の親:**
@@ -1204,8 +1219,9 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | INV-142 | SC-04 | MA1、MA2 |
 | INV-143 | G-01, SC-29 | EX5、DC1、DC2 |
 | INV-144 | SC-42 | IP-0〜IP-23 |
+| INV-145 | SC-43 | — |
+| INV-146 | SC-43 | — |
 | INV-147 | SC-24 | — |
-
 | INV-148 | SC-44 | — |
 
 **機能シナリオの親:** SC-16・SC-17 は INV を持たず、シナリオが直に確かめる。
@@ -1251,6 +1267,8 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | FS-39 | SC-41 |
 | FS-40 | SC-42 |
 | FS-42 | SC-24 |
+| FS-43 | SC-43 |
+| FS-44 | SC-43 |
 | FS-45 | SC-44 |
 
 ### 2.2 目標と許容差の表 (2026-12-22 追記)
@@ -1336,6 +1354,7 @@ graph TB
             HELPPRESS["HelpPress<br/>(Short and long press of the help button)"]:::framework
             PROMPTCOPY["PromptCopy<br/>(Prompt to the clipboard)"]:::framework
             KEYBOARDSHORTCUTS["KeyboardShortcuts<br/>(The shortcut keys)"]:::framework
+            BLOCKDELETEFOCUS["blockDeleteFocus.ts<br/>(Focus for block deletion)"]:::framework
             DOCUMENTOPENING["DocumentOpening<br/>(Open, reload and clear)"]:::framework
             DOCUMENTSAVING["DocumentSaving<br/>(The page's side of a save)"]:::framework
             PALETTECOMMANDS["PaletteCommands<br/>(The palette's commands)"]:::framework
@@ -1396,6 +1415,7 @@ graph TB
             COPY["DiagramCopyController<br/>(SVG and PNG)"]:::framework
             BLOCKEDIT["BlockEditController<br/>(In-place block editing)"]:::framework
             PALETTE["EditPalette<br/>(Palette and gestures)"]:::framework
+            SUBPALETTEPLACEMENT["subPalettePlacement.ts<br/>(Sub-palette position, INV-145)"]:::framework
             RANGE["BlockRangeSelection<br/>(Block range: frame and bar, INV-74)"]:::framework
             LIFECYCLE["HoldMarkdownDocument<br/>(Session, save target)"]:::usecase
             ONESAVE["RunOneSave<br/>(One save at a time, 11-e)"]:::usecase
@@ -1486,6 +1506,7 @@ graph TB
     UI -->|"owns (help button)"| HELPPRESS
     UI -->|"owns (prompt)"| PROMPTCOPY
     UI -->|"owns (keys)"| KEYBOARDSHORTCUTS
+    KEYBOARDSHORTCUTS -->|"checks focus for block deletion"| BLOCKDELETEFOCUS
     UI -->|"owns (saving)"| DOCUMENTSAVING
     DOCUMENTSAVING -->|"saves the Markdown document"| SAVEDOC
     DOCUMENTSAVING -->|"shows the full-path notice through"| DOMFULLPATHLINKTOAST
@@ -1620,6 +1641,7 @@ graph TB
     BLOCKTEXT -->|"marks layer (INV-70)"| MARKS
     BLOCKEDIT -->|"owns the block range (INV-74)"| RANGE
     PALETTE -->|"invokes commands"| UI
+    PALETTE -->|"places sub-palettes with"| SUBPALETTEPLACEMENT
     MARKDOWNBODY -->|"owns"| BLOCKMODEL
     RENDERQUEUE -->|"reads the generation from"| MARKDOWNBODY
     SWITCHVIEW -->|"draws all with"| RENDERDOC
@@ -3176,6 +3198,10 @@ classDiagram
         -_savePathToOffer() string
     }
 
+    class blockDeleteFocus {
+        +allowsBlockDeleteFocus(e, editors) boolean
+    }
+
     class KeyboardShortcuts {
         -parts : ShortcutParts
         +listen() void
@@ -3229,6 +3255,7 @@ classDiagram
     class BlockEditController {
         -_currentBlockEditState : string
         +isEditing() boolean
+        +canDeleteOpenBlock() boolean
         +readSelectedBlockRange() object
         +hasUncommittedChange() boolean
         +getSelectionRange() TextEdit
@@ -3373,6 +3400,11 @@ classDiagram
         +turn : EventTurn
     }
 
+    class subPalettePlacement {
+        +paletteViewport() Box
+        +placeSubPalette(panel, palette, view, gap) void
+    }
+
     class EditPalette {
         -_currentPaletteGestureState : string
         -_currentPaletteDisplayState : string
@@ -3494,6 +3526,8 @@ classDiagram
     UIController --> HelpPress : owns
     UIController --> PromptCopy : owns
     UIController --> KeyboardShortcuts : owns
+    KeyboardShortcuts ..> blockDeleteFocus : checks focus for block deletion
+    blockDeleteFocus ..> BlockEditController : identifies the open editor or cell
     KeyboardShortcuts ..> BlockEditController : reads the block range
     KeyboardShortcuts ..> FoldOrUnfoldJson : folds
     KeyboardShortcuts ..> CurrentCodeDocument : asks for a code document
@@ -3621,6 +3655,7 @@ classDiagram
     DocumentSaving ..|> SaveConfirmPort : implements
     DocumentSaving ..|> SaveOutcomePort : implements
     EditPalette ..> UIController : calls back commands
+    EditPalette ..> subPalettePlacement : positions sub-palettes
     UIController --> BlockEditController : owns
     UIController --> EditPalette : owns
     UIController --> HoldMarkdownDocument : document lifecycle
@@ -3706,6 +3741,7 @@ classDiagram
     style HelpPress fill:#87CEEB,stroke:#333,color:#000
     style PromptCopy fill:#87CEEB,stroke:#333,color:#000
     style KeyboardShortcuts fill:#87CEEB,stroke:#333,color:#000
+    style blockDeleteFocus fill:#87CEEB,stroke:#333,color:#000
     style DocumentOpening fill:#87CEEB,stroke:#333,color:#000
     style DocumentSaving fill:#87CEEB,stroke:#333,color:#000
     style domFullPathLinkToast fill:#90EE90,stroke:#333,color:#000
@@ -3831,6 +3867,7 @@ classDiagram
 | `EventTimer` (Adapter) | コンストラクタ `(turn, onElapsed, {yieldsToMessages})`。11-p の表を持つ。`start(limitMs)` (今から数える。動いている時計は忘れる) / `stop()`。どちらも出来事を列に入れて、すぐ戻るので、遷移の処理から呼べる。時間が過ぎたら、列の新しい入口として `onElapsed` を 1 回呼ぶ。`onElapsed` は、持ち主の出来事を列に入れるだけにする。`yieldsToMessages` が真なら、もう届いている知らせを先に通す |
 | `stateTable.ts` | 状態遷移表 (11-c / 11-d / 11-e / 11-f / 11-g / 11-h) をデータとして作る補助 (すべて `@purity pure`。凍結した値だけを作る)。`cell(to, actions, guard)` (表の 1 つの交点 `{to, actions, guard?}`) / `row(states, cells)` (1 つの出来事の行。状態ごとの交点。`null` は変化なし) / `choice(...cells)` (ガード付きの選択肢を上から順に試す 1 つの交点。11-b。最後はガードなし (else) でよい) / `selectCell(entry, isGuardTrue)` (交点から、ガードが真の最初の選択肢を選ぶ。無ければ `null`) |
 | `sidePanels.ts` | `placeSidePanels(column, scrollMemento)` (右端の列 `#sidePanels` の `top` / `right` / `max-height`。見えている範囲の上端と右端は `ScrollMemento.shownTopEdge()` / `shownRightEdge()` から読む)。INV-77 (6)、INV-80 (8) |
+| `subPalettePlacement.ts` | `paletteViewport()` は見えている範囲を読む。`placeSubPalette(panel, palette, view, gap)` はサブパレットを置く側と座標を決め、見えている範囲に収める。INV-145 (12)〜(14) |
 | `DocumentIndex` (Framework 層) | コンストラクタ `({button, panel, column, preview}, scrollMemento, {emptyText, emptyCodeText}, readCodeLineElements)` (main.ts が組み立てる)。`isShown()` / `setAvailable(isAvailable)` / `cycle()` (Full → Current → 無し → Full) / `show()` / `hide()`。Full の一覧は `MutationObserver` の記録から、変わったブロックの分だけ `utils.nextFrame` で作り直す (INV-77)。`setCodeOutline({entries, place, picked} \| null)` / `refresh()` はコードの項目を更新する (INV-91)。`page(direction, press)` は段によらずめくる。`connectPaging(isApple, stopScroll, afterEdit)` でキーの側から停止と確定の処理を受け取る。`resetForOpen()` は新しい文書の描画の前に位置を 0 にする (INV-144)。`jumpTo(element)` は文書内リンクを見えている範囲の上端から 8 px 下へ動かす (INV-126) |
 | `HeadingPaging` (Framework 層) | 最初に必要な時に見出しの並びを読み、ブロックの変化かコードの目次の更新まで持つ。`read()` は `headingPager.ts` に測った位置を渡し、今の見出しとめくる先を求める。`jumpTo(index)` は `ScrollMemento.scrollTargetTo` で動かし、コード編集欄では `picked(line)` でカーソルを置く。飛んだ先を覚えている間、`watchScrollDeparture` でビューのスクロールを見張り、位置が変われば飛んだ先を忘れる (INV-144) |
 | `IndexPagerBar` (Framework 層) | 帯を目次の先頭に置く。`update(label, canGoBack, canGoNext, entry)` で Current の行、帯のボタンと Full の印を更新する。`reveal(panel, entry)` は必要な分だけ目次の中をスクロールする (INV-144 (5)(6)) |
@@ -4001,7 +4038,7 @@ classDiagram
 | `BlockTextarea` | Framework | 開いたブロックの入力欄の文字とカーソルを、キー・日本語入力・貼り付けに合わせて変える | `readSelection`・`isComposing`・`shownElement`・`open`・`letTypeIn`・`replaceText`・`moveCaret`・`measurePlace`・`keepCaretLine`・`stopListening`・`closingSteps` | INV-27, INV-28, INV-40, INV-69, INV-71 |
 | `BlockTextareaHeight` | Framework | 入力欄の高さを文字に合わせ、見ている所を動かさない | `fit`・`fitKeepingView`・`refit`・`noteScrolls`・`stop` | INV-40 |
 | `BlockTextareaSpellMarks` | Framework | 入力欄の、辞書に無い語に波線を引く | `watch`・`checkSoon`・`refresh`・`stop`・`BlockEditSpelling` | INV-114 |
-| `BlockEditController` | Framework | ブロックの編集の開始と確定を決める | `doubleClickTarget`・`isEditorElement`・`isCellElement`・`readSelectedBlockRange`・`isEditing`・`cellState`・`isEditingTable`・`getLastOpenedBlockId`・`hasUncommittedChange`・`openText`・`getSelectionRange`・`canFormatSelection`・`linkPasteTarget`・`canPasteLink`・`canRemoveLink`・`canInsertInlineMath`・`isHugeBlock`・`dispatch`・`take`・`takeOneKey`・`focusOpenEdit`・`letLeftEditorGo`・`formatSelection`・`pasteLink`・`removeLink`・`insertInlineMath`・`applyTextEdit`・`refreshSpelling`・`renderWaitStateMachine` | SC-22 |
+| `BlockEditController` | Framework | ブロックの編集の開始と確定を決める | `doubleClickTarget`・`isEditorElement`・`isCellElement`・`readSelectedBlockRange`・`isEditing`・`canDeleteOpenBlock`・`cellState`・`isEditingTable`・`getLastOpenedBlockId`・`hasUncommittedChange`・`openText`・`getSelectionRange`・`canFormatSelection`・`linkPasteTarget`・`canPasteLink`・`canRemoveLink`・`canInsertInlineMath`・`isHugeBlock`・`dispatch`・`take`・`takeOneKey`・`focusOpenEdit`・`letLeftEditorGo`・`formatSelection`・`pasteLink`・`removeLink`・`insertInlineMath`・`applyTextEdit`・`refreshSpelling`・`renderWaitStateMachine` | SC-22 |
 | `BlockGapInsert` | Framework | すき間の線を出し、挿入を頼む | `isLineNode`・`gapAt`・`shownGap`・`enable`・`disable`・`show`・`hide`・`BlockGapHost`・`GapShown` | INV-73 |
 | `BlockRangeSelection` | Framework | ブロックの範囲を選ばせる | `readRange`・`hasRange`・`isBarNode`・`enable`・`disable`・`update`・`reset`・`clearSelection`・`showCopied`・`BlockRangeHost` | INV-74 |
 | `PageBreakMarks` | Framework | 改ページの印を作り、描画済みの外枠に改ページを反映する | `show`・`matches`・`refresh` | INV-107 |
@@ -4029,7 +4066,7 @@ classDiagram
 | `MatchHighlight` | Framework | 検索の一致に、画面の上で枠と色を付けて見せる | `markedBlock`・`markMatch`・`revealMatch`・`clearMarks`・`FIND_HIGHLIGHTS`・`MarkedEditor`・`MatchPlace` | INV-80, INV-86 |
 | `DocumentOpening` | Framework | 文書を開く・読み直す・消す道ごとに、読んで確かめ、尋ね、段を用意する | `noteChosenTheme`・`reloadMarkdownFile`・`reloadCodeFile`・`clearDocument`・`openDroppedFile`・`reopenSavedFile`・`openEmptyDocument`・`openPastedDocument` | SC-07, SC-09, SC-10, INV-21, INV-55 |
 | `DocumentSaving` | Framework | 保存の押下から知らせまでの、画面側の手順を進める | `buttonTitle`・`openTexts`・`saveFromButton`・`startSave`・`confirmStart`・`commitEdits`・`takeEditsIn`・`offerDownload`・`confirmLossyWrite`・`confirmOverwrite`・`notifyDiskChanged`・`tellUnencodable`・`saveFinished` | SC-23, INV-111 |
-| `EditPalette` | Framework | 編集パレットを出す | `isShown`・`openPopoverKey`・`isMinimized`・`isPaletteNode`・`show`・`hide`・`setButtonStates`・`followButtonStates`・`setStatusText`・`setUnsaved`・`showWaiting`・`setMode`・`dispatch`・`dispatchDisplay`・`paletteGestureStateMachine`・`paletteDisplayStateMachine`・`isQuickSecondGripTap`・`PaletteButtonStates` | SC-23 |
+| `EditPalette` | Framework | 編集パレットを出す | `isShown`・`openPopoverKey`・`hasOpenSubPalette`・`isMinimized`・`isPaletteNode`・`show`・`hide`・`setButtonStates`・`followButtonStates`・`setStatusText`・`setUnsaved`・`showWaiting`・`setMode`・`dispatch`・`dispatchDisplay`・`paletteGestureStateMachine`・`paletteDisplayStateMachine`・`isQuickSecondGripTap`・`PaletteButtonStates` | SC-23 |
 | `FileRefusal` | Entity | ファイルを断る理由を運ぶ | 無い | INV-18 |
 | `QuestionReplaced` | Framework | 別の問いがダイアログの席を取ったことを運ぶ | 無い | INV-21, INV-89 |
 | `HelpLanguageSwitch` | Framework | ヘルプの言語を切り替える | `language`・`setLanguage`・`HELP_LANGUAGES` | SC-16 |
@@ -4185,7 +4222,9 @@ classDiagram
 | `fileOpenChecks.ts` | Entity | 開くファイルを確かめ、断る | `checkFileToReload`・`checkTextToOpen`・`classifyDroppedFile`・`isMarkdownFileName`・`checkFileToOpen` | INV-11, INV-18 |
 | `unencodableText.ts` | Entity | 文字コードで書けない行を知らせる文を作る | `listedLines`・`unencodableMessage` | INV-44, INV-90 |
 | `editSteps.ts` | Entity | コードの編集欄の処理を 1 つずつ動かし、例外を記録して先へ進める | `runEditStep` | INV-137 |
+| `blockDeleteFocus.ts` | Framework | ブロック削除のキーを、フォーカスとキーの事象の対象から扱えるか判じる | `allowsBlockDeleteFocus` | INV-14, INV-146 |
 | `sidePanels.ts` | Framework | 右端の列の位置を決める | `placeSidePanels` | INV-77, INV-80, FS-15 |
+| `subPalettePlacement.ts` | Framework | 見えている範囲にサブパレットを置く | `paletteViewport`・`placeSubPalette` | INV-145, 5.30 |
 | `wheelForwarding.ts` | Framework | 帯と線の上のホイールをプレビューに渡す | `forwardWheel` | INV-73, INV-74 |
 | `workerScript.ts` | Framework | Worker のスクリプトをビルドする時の入口になる | 無い | INV-129 |
 | `lazy/dev.ts` | Framework | 開発用のサーバーで、遅れて届くライブラリを始めから渡す | 無い | INV-81 |
@@ -4292,15 +4331,19 @@ stateDiagram-v2
     editingCell --> editModeIdle : cellBelowRequested else
     editingCell --> editingCell : tableOperationRequested if canApplyTableOperation and canKeepTableId
     editingCell --> editModeIdle : tableOperationRequested if canApplyTableOperation and isTableIdLost
+    editingBlock --> editModeIdle : deleteBlockRequested if canDeleteOpenBlock
+    editingCell --> editModeIdle : deleteBlockRequested if canDeleteOpenBlock
     editingBlock --> editModeIdle : pointerPressedOutside
     editingCell --> editModeIdle : pointerPressedOutside
     editModeIdle --> editModeIdle : escapePressed if hasBlockRange
+    editModeIdle --> editModeIdle : escapePressed if hasNoBlockRange and hasOpenSubPalette
     editModeIdle --> browsingPreview : escapePressed else
     editingBlock --> editModeIdle : escapePressed if isImeIdle
     editingBlock --> editingBlock : escapePressed else
     editingCell --> editModeIdle : escapePressed if isImeIdle
     editingCell --> editingCell : escapePressed else
     editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : escapePressed if hasBlockRange
+    editModeIdleWithUnrenderedEditor --> editModeIdleWithUnrenderedEditor : escapePressed if hasNoBlockRange and hasOpenSubPalette
     editModeIdleWithUnrenderedEditor --> browsingWithUnrenderedEditor : escapePressed else
     browsingPreview --> browsingPreview : documentReplaced
     editModeIdle --> editModeIdle : documentReplaced
@@ -4403,8 +4446,9 @@ stateDiagram-v2
 | previousCellRequested (Shift+Tab) | — | — | — | [hasPreviousCell かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasPreviousCell かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[else] — | — | — |
 | cellBelowRequested (主 + Enter。INV-64、INV-118) | — | — | [isTableSource かつ hasSourceRowBelow] → editingBlock / moveCaretToCellBelow・[isTableSource かつ isInLastSourceRow] → editModeIdle / commitBlock・[else] — | [hasCellBelow かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasCellBelow かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[else] → editModeIdle / commitCell, endTableSession | — | — |
 | tableOperationRequested (INV-65) | — | — | — | [canApplyTableOperation かつ canKeepTableId] → editingCell / commitCell, applyTableOperation, openCell・[canApplyTableOperation かつ isTableIdLost] → editModeIdle / commitCell, applyTableOperation, endTableSession, showTableEditEndedToast・[else] — | — | — |
+| deleteBlockRequested ([Delete block] または主 + D。INV-146) | — | — | [canDeleteOpenBlock] → editModeIdle / deleteOpenBlock・[else] — | [canDeleteOpenBlock] → editModeIdle / deleteOpenBlock・[else] — | — | — |
 | pointerPressedOutside | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
-| escapePressed | — | [hasBlockRange] → editModeIdle / clearBlockRange (ブロックの範囲の選択を先に解く。INV-74、オーナーの裁定 D14)・[else] → browsingPreview [`#editor` にフォーカスが無い] / hidePalette (5.11、INV-53。`#editor` にフォーカスがある場合は INV-14 のガードで届かない) | [isImeIdle] → editModeIdle / commitBlock (反映して閉じる。INV-28、オーナーの裁定 D1)・[else] → editingBlock | [isImeIdle] → editModeIdle / commitCell, endTableSession (反映して表の編集を終える。ID を引き継げなくても同じ。R5)・[else] → editingCell | — | [hasBlockRange] → editModeIdleWithUnrenderedEditor / clearBlockRange・[else] → browsingWithUnrenderedEditor / hidePalette |
+| escapePressed | — | [hasBlockRange] → editModeIdle / clearBlockRange (ブロックの範囲の選択を先に解く。INV-74、オーナーの裁定 D14)・[hasNoBlockRange かつ hasOpenSubPalette] → editModeIdle (サブパレットを保つ。INV-145 (9))・[else] → browsingPreview [`#editor` にフォーカスが無い] / hidePalette (5.11、INV-53。`#editor` にフォーカスがある場合は INV-14 のガードで届かない) | [isImeIdle] → editModeIdle / commitBlock (反映して閉じる。INV-28、オーナーの裁定 D1)・[else] → editingBlock | [isImeIdle] → editModeIdle / commitCell, endTableSession (反映して表の編集を終える。ID を引き継げなくても同じ。R5)・[else] → editingCell | — | [hasBlockRange] → editModeIdleWithUnrenderedEditor / clearBlockRange・[hasNoBlockRange かつ hasOpenSubPalette] → editModeIdleWithUnrenderedEditor・[else] → browsingWithUnrenderedEditor / hidePalette |
 | commitRequested (保存、検索と置換の [Replace] / [All]、スペルの候補の前の確定。INV-33、INV-80、INV-113) | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
 | documentReplaced (Reload、`.md` ドロップ) | → browsingPreview / sendDocumentLeft | → editModeIdle / sendDocumentLeft | → editModeIdle / sendDocumentLeft, discardBlockEditor | → editModeIdle / sendDocumentLeft, discardCell, endTableSession | → browsingWithUnrenderedEditor / sendDocumentLeft | → editModeIdleWithUnrenderedEditor / sendDocumentLeft |
 | documentCleared | → browsingPreview / sendDocumentLeft | → browsingPreview / sendDocumentLeft, hidePalette | → browsingPreview / sendDocumentLeft, discardBlockEditor, hidePalette | → browsingPreview / sendDocumentLeft, discardCell, endTableSession, hidePalette | → browsingWithUnrenderedEditor / sendDocumentLeft | → browsingWithUnrenderedEditor / sendDocumentLeft, hidePalette |
@@ -4433,7 +4477,7 @@ stateDiagram-v2
 
 注: 閲覧中 (`browsingPreview`。パレットが出ていない) の Esc は、`escapePressed` を送らない (表の `—`)。UIController がその前に、検索ボックスが出ていれば検索を閉じ、出ていなければ目次を閉じる (INV-80 (6)、INV-77 (4)。5.11)。パレットが出ているときの Esc は `escapePressed` だけを送り、検索と目次は閉じない (調整役の裁定 2026-10-25、レビュー 1 回目の Q2)。
 
-通知の契約: 編集欄・セルを閉じる処理 (`commitBlock`、`discardBlockEditor`、`commitCell`、`discardCell`、`endTableSession`) は、`dispatch` の処理の途中で `BlockEditHost.onEditStateChanged()` と、確定でモデルが変わった場合の `onModelChanged` を呼ぶ。これらの通知は、`currentBlockEditState` を表の次の状態に更新する **前** に出る。通知の受け手は `currentBlockEditState` を読まず、編集欄・セルが開いているかどうか (`isEditing()`。編集欄・セルを閉じた時点で偽になる。セルはその確定のモデルの更新より前に閉じる) だけを読むこと。パレットのボタンの状態 (5.15.5) と、未保存の印と状態の文字は、操作の途中では更新せず、列が空になった後に、UnsavedMark が終わりの受け手で 1 回だけ更新する (「イベントの列」)。セルを閉じてから次のセルを開くまでの間の状態で開き手を無効と判定して、開いているポップオーバーを閉じないためである (11-f の `openerDisabled` は、遷移の後の状態で判定する)。
+通知の契約: 編集欄・セルを閉じる処理 (`commitBlock`、`discardBlockEditor`、`commitCell`、`discardCell`、`endTableSession`、`deleteOpenBlock`) は、`dispatch` の処理の途中で `BlockEditHost.onEditStateChanged()` と、モデルが変わった場合の `onModelChanged` を呼ぶ。これらの通知は、`currentBlockEditState` を表の次の状態に更新する **前** に出る。通知の受け手は `currentBlockEditState` を読まず、編集欄・セルが開いているかどうか (`isEditing()`。編集欄・セルを閉じた時点で偽になる。セルはその確定のモデルの更新より前に閉じる) だけを読むこと。パレットのボタンの状態 (5.15.5) と、未保存の印と状態の文字は、操作の途中では更新せず、列が空になった後に、UnsavedMark が終わりの受け手で 1 回だけ更新する (「イベントの列」)。この更新は、次のセルを開いた後の状態を示す。
 
 注: 描画の失敗は、この表の出来事にしない。`RenderDocument` の描画の約束は、失敗しても解決し、拒否しない (INV-121)。`commitBlock`・`insertBlock`・`deleteBlockRange`・`undoLastUnit`・`redoLastUnit` の後、状態は描画を待たずに表の次の状態へ移るので、描画が失敗しても `editingBlock` に留まらない。挿入したブロックが画面に無ければ、`insertedBlockRendered` の後の状態は `editModeIdle` のままになる。
 
@@ -4594,9 +4638,9 @@ stateDiagram-v2
 
 交点は 3 つの状態 × 8 の出来事で 24 (AT-SSM-08・10・11・13)。`isSaving()` は `replaceRequested` の交点が有るか (preparing と writingFile で真)。実装では、この表を `RunOneSave.ts` の `saveOperationStateMachine` というデータとして持つ。`RunOneSave.dispatch(event)` は、交点が無ければ偽を返し、呼んだ側は何もしない。`RunOneSave.listenToSaveState(受け手)` は、状態が別の状態に替わったその場で、新しい状態を受け手へ、足した順に知らせる (AT-SSM-12・13)。イベントの列 (3.3) の後ろには積まない。積むと、押下の中の確かめに間に合わない。受け手は、聞いた事を覚えるだけにする (始めの値は「保存していない」)。受け手を結ぶのは、`main.ts` のような層の外の結線だけである。2026-12-12 に `pushing` の状態と `pushRequested`・`pushFinished` の出来事を外した (JGQA PT-4)。2026-12-23 に `preparing` の状態と `editsCommitted` の出来事を足し、コードの文書の保存 (前は、別の真偽値 `_saving`) をこの表に入れた (指摘の台帳の RVF-66)。
 
-**11-f パレットの表示とポップオーバーのステートマシン**
+**11-f パレットの表示のステートマシン**
 
-定義の名前は `paletteDisplayStateMachine`、今の状態を持つ変数は `currentPaletteDisplayState` (`EditPalette` の `_currentPaletteDisplayState`)。表示の状態とポップオーバーを 1 つの列挙にする (最小化中と非表示ではポップオーバーは開かない)。状態: `hidden` / `expanded` (ポップオーバーなし) / `mermaidMenuOpen` / `formatMenuOpen` / `tableMenuOpen` / `minimized` / `saveAsMenuOpen` ([.md] と [.pdf]) / `paperMenuOpen` (紙の 4 つ。INV-116)。
+定義の名前は `paletteDisplayStateMachine`、今の状態を持つ変数は `currentPaletteDisplayState` (`EditPalette` の `_currentPaletteDisplayState`)。`hidden` と `expanded` はパレットの非表示と展開、`minimized` はグリップだけの表示を表す。`mermaidMenuOpen` / `formatMenuOpen` / `tableMenuOpen` はサブパレット、`saveAsMenuOpen` ([.md] と [.pdf]) / `paperMenuOpen` (紙の 4 つ。INV-116) はメニューを表す。サブパレットを開いたまま最小化した場合は復活のためにその種類を覚える (5.30)。
 
 **Palette display state machine:**
 
@@ -4630,12 +4674,12 @@ stateDiagram-v2
     tableMenuOpen --> formatMenuOpen : formatButtonRun
     saveAsMenuOpen --> formatMenuOpen : formatButtonRun
     paperMenuOpen --> formatMenuOpen : formatButtonRun
-    expanded --> tableMenuOpen : tableOptionsButtonRun
-    mermaidMenuOpen --> tableMenuOpen : tableOptionsButtonRun
-    formatMenuOpen --> tableMenuOpen : tableOptionsButtonRun
-    tableMenuOpen --> expanded : tableOptionsButtonRun
-    saveAsMenuOpen --> tableMenuOpen : tableOptionsButtonRun
-    paperMenuOpen --> tableMenuOpen : tableOptionsButtonRun
+    expanded --> tableMenuOpen : tableButtonRun
+    mermaidMenuOpen --> tableMenuOpen : tableButtonRun
+    formatMenuOpen --> tableMenuOpen : tableButtonRun
+    tableMenuOpen --> expanded : tableButtonRun
+    saveAsMenuOpen --> tableMenuOpen : tableButtonRun
+    paperMenuOpen --> tableMenuOpen : tableButtonRun
     expanded --> saveAsMenuOpen : saveAsButtonRun
     mermaidMenuOpen --> saveAsMenuOpen : saveAsButtonRun
     formatMenuOpen --> saveAsMenuOpen : saveAsButtonRun
@@ -4643,26 +4687,20 @@ stateDiagram-v2
     saveAsMenuOpen --> expanded : saveAsButtonRun
     paperMenuOpen --> expanded : saveAsButtonRun
     saveAsMenuOpen --> paperMenuOpen : pdfButtonRun
-    mermaidMenuOpen --> expanded : popoverItemRun
-    formatMenuOpen --> expanded : popoverItemRun
-    tableMenuOpen --> expanded : popoverItemRun
+    mermaidMenuOpen --> mermaidMenuOpen : popoverItemRun
+    formatMenuOpen --> formatMenuOpen : popoverItemRun
+    tableMenuOpen --> tableMenuOpen : popoverItemRun
     saveAsMenuOpen --> expanded : popoverItemRun
     paperMenuOpen --> expanded : popoverItemRun
-    mermaidMenuOpen --> expanded : popoverEscapePressed
-    formatMenuOpen --> expanded : popoverEscapePressed
-    tableMenuOpen --> expanded : popoverEscapePressed
     saveAsMenuOpen --> expanded : popoverEscapePressed
     paperMenuOpen --> expanded : popoverEscapePressed
-    mermaidMenuOpen --> expanded : pointerPressedOutsidePalette
-    formatMenuOpen --> expanded : pointerPressedOutsidePalette
-    tableMenuOpen --> expanded : pointerPressedOutsidePalette
     saveAsMenuOpen --> expanded : pointerPressedOutsidePalette
     paperMenuOpen --> expanded : pointerPressedOutsidePalette
-    mermaidMenuOpen --> expanded : openerDisabled
-    formatMenuOpen --> expanded : openerDisabled
-    tableMenuOpen --> expanded : openerDisabled
-    saveAsMenuOpen --> expanded : openerDisabled
-    paperMenuOpen --> expanded : openerDisabled
+    mermaidMenuOpen --> expanded : closePanelRequested
+    formatMenuOpen --> expanded : closePanelRequested
+    tableMenuOpen --> expanded : closePanelRequested
+    saveAsMenuOpen --> expanded : closePanelRequested
+    paperMenuOpen --> expanded : closePanelRequested
     expanded --> expanded : viewportResized
     mermaidMenuOpen --> mermaidMenuOpen : viewportResized
     formatMenuOpen --> formatMenuOpen : viewportResized
@@ -4675,28 +4713,28 @@ stateDiagram-v2
 | 出来事 \ 今の状態 | hidden | expanded | mermaidMenuOpen | formatMenuOpen | tableMenuOpen | minimized | saveAsMenuOpen | paperMenuOpen |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | paletteShown | → expanded / startEditLook, placeAtBottomRight | — | — | — | — | — | — | — |
-| paletteHidden | — | → hidden / endEditLook, sendDisplayHidden | → hidden / endEditLook, closePopover, sendDisplayHidden | → hidden / endEditLook, closePopover, sendDisplayHidden | → hidden / endEditLook, closePopover, sendDisplayHidden | → hidden / endEditLook, restoreExpandedLayout, sendDisplayHidden | → hidden / endEditLook, closePopover, sendDisplayHidden | → hidden / endEditLook, closePopover, sendDisplayHidden |
-| minimizeToggled | — | → minimized / keepGripPosition | → minimized / closePopover, keepGripPosition | → minimized / closePopover, keepGripPosition | → minimized / closePopover, keepGripPosition | → expanded / keepGripPosition, clampIntoViewport | → minimized / closePopover, keepGripPosition | → minimized / closePopover, keepGripPosition |
+| paletteHidden | — | → hidden / endEditLook, sendDisplayHidden | → hidden / endEditLook, closePopover, sendDisplayHidden | → hidden / endEditLook, closePopover, sendDisplayHidden | → hidden / endEditLook, closePopover, sendDisplayHidden | → hidden / endEditLook, restoreExpandedLayout, forgetSubPalette, sendDisplayHidden | → hidden / endEditLook, closePopover, sendDisplayHidden | → hidden / endEditLook, closePopover, sendDisplayHidden |
+| minimizeToggled | — | → minimized / keepGripPosition | → minimized / rememberSubPalette, closePopover, keepGripPosition | → minimized / rememberSubPalette, closePopover, keepGripPosition | → minimized / rememberSubPalette, closePopover, keepGripPosition | → expanded / keepGripPosition, clampIntoViewport, restoreSubPalette | → minimized / closePopover, keepGripPosition | → minimized / closePopover, keepGripPosition |
 | mermaidButtonRun | — | → mermaidMenuOpen / openPopover | → expanded / closePopover | → mermaidMenuOpen / closePopover, openPopover | → mermaidMenuOpen / closePopover, openPopover | — | → mermaidMenuOpen / closePopover, openPopover | → mermaidMenuOpen / closePopover, openPopover |
 | formatButtonRun | — | → formatMenuOpen / openPopover | → formatMenuOpen / closePopover, openPopover | → expanded / closePopover | → formatMenuOpen / closePopover, openPopover | — | → formatMenuOpen / closePopover, openPopover | → formatMenuOpen / closePopover, openPopover |
-| tableOptionsButtonRun | — | → tableMenuOpen / openPopover | → tableMenuOpen / closePopover, openPopover | → tableMenuOpen / closePopover, openPopover | → expanded / closePopover | — | → tableMenuOpen / closePopover, openPopover | → tableMenuOpen / closePopover, openPopover |
+| tableButtonRun | — | → tableMenuOpen / openPopover | → tableMenuOpen / closePopover, openPopover | → tableMenuOpen / closePopover, openPopover | → expanded / closePopover | — | → tableMenuOpen / closePopover, openPopover | → tableMenuOpen / closePopover, openPopover |
 | saveAsButtonRun ([Save as] の押下。INV-116) | — | → saveAsMenuOpen / openPopover | → saveAsMenuOpen / closePopover, openPopover | → saveAsMenuOpen / closePopover, openPopover | → saveAsMenuOpen / closePopover, openPopover | — | → expanded / closePopover | → expanded / closePopover |
 | pdfButtonRun ([.pdf] の押下。INV-116) | — | — | — | — | — | — | → paperMenuOpen / closePopover, openPopover | — |
-| popoverItemRun | — | — | → expanded / closePopover, runItemCommand | → expanded / closePopover, runItemCommand | → expanded / closePopover, runItemCommand | — | → expanded / closePopover, runItemCommand | → expanded / closePopover, runItemCommand |
-| popoverEscapePressed | — | — | → expanded / closePopover | → expanded / closePopover | → expanded / closePopover | — | → expanded / closePopover | → expanded / closePopover |
-| pointerPressedOutsidePalette | — | — | → expanded / closePopover | → expanded / closePopover | → expanded / closePopover | — | → expanded / closePopover | → expanded / closePopover |
-| openerDisabled (開いているポップオーバーの開き手のボタンが無効になった) | — | — | → expanded / closePopover | → expanded / closePopover | → expanded / closePopover | — | → expanded / closePopover | → expanded / closePopover |
-| viewportResized | — | → expanded / clampIntoViewport | → mermaidMenuOpen / clampIntoViewport, placePopover | → formatMenuOpen / clampIntoViewport, placePopover | → tableMenuOpen / clampIntoViewport, placePopover | → minimized / clampIntoViewport | → saveAsMenuOpen / clampIntoViewport, placePopover | → paperMenuOpen / clampIntoViewport, placePopover |
+| popoverItemRun | — | — | → mermaidMenuOpen / runItemCommand | → formatMenuOpen / runItemCommand | → tableMenuOpen / runItemCommand | — | → expanded / closePopover, runItemCommand | → expanded / closePopover, runItemCommand |
+| popoverEscapePressed | — | — | — | — | — | — | → expanded / closePopover | → expanded / closePopover |
+| pointerPressedOutsidePalette | — | — | — | — | — | — | → expanded / closePopover | → expanded / closePopover |
+| closePanelRequested (外のボタンの操作でサブパレットを閉じる。表示モードの変更では開いているパネルを閉じる。INV-145 (5)、INV-85 (4)) | — | — | → expanded / closePopover | → expanded / closePopover | → expanded / closePopover | — | → expanded / closePopover | → expanded / closePopover |
+| viewportResized | — | → expanded / clampIntoViewport | → mermaidMenuOpen / clampIntoViewport | → formatMenuOpen / clampIntoViewport | → tableMenuOpen / clampIntoViewport | → minimized / clampIntoViewport | → saveAsMenuOpen / clampIntoViewport | → paperMenuOpen / clampIntoViewport |
 
 故障の扱い (2026-12-22 追記): 11-f は故障の出来事を持たない。11-f の処理は画面の部品を出し入れし、ほかに項目の命令を呼ぶ。命令の結果は待たない。ファイル・通信・ライブラリも待たない。11-f は処理の前に状態を変えるので、処理が例外を投げても、状態は表の次の状態になる (試験 AT-PDS-11)。ただし、`paletteShown` と `paletteHidden` の処理が例外を投げた時は、`EditPalette` は、前の状態と前の表示に戻る (試験 AT-PDS-12)。11-c が、`paletteShowFailed` と `paletteHideFailed` で同じ側に戻るためである。
 
 注: `startEditLook` は、`body` に class `edit-mode` を付け、パレットを出し、document と window のリスナーを付ける。`endEditLook` は、パレットを隠し、その class を外し、待っている位置の直しを取り消す。`sendDisplayHidden` は、11-d の `displayHidden` を列に入れる。`runItemCommand` と 11-d の `runButtonCommand` は、`EditPaletteHost.runCommand` を列に入れるので、命令は遷移の後に、同じ `pointerup` の中で動く (INV-69)。`pointerPressedOutsidePalette` だけは、11-d と 11-f の両方が受ける。どちらを先に動かしても結果は同じである (試験 AT-PDS-13)。
 
-注: `popoverEscapePressed` は INV-53 の Esc (document の capture。IME の変換中を除く)。`viewportResized` では、ポップオーバーを閉じずに、パレットとポップオーバーの位置を INV-37 のとおり補正する (スマートフォンのアドレスバーや画面のキーボードの出し入れで閉じないため)。`openerDisabled` は、例えば書式のポップオーバーを開いたまま Ctrl+S で編集欄が確定して閉じ、書式のボタン (編集中だけ有効。5.15.5) が無効になった場合や、Align column のポップオーバーを開いたまま、最後の行の Enter や Ctrl+S で表の編集が終わり、Align column のボタンが無効になった場合 (`setButtonStates` が起こす)。ポップオーバーの中の各ボタン (色・リンクを貼る・リンクを外す・配置) の無効は、ポップオーバーを閉じない (押しても何もしない。INV-34)。ポップオーバーが開いた遷移の後、`EditPalette` は表の actions の外で `EditPaletteHost.onPopoverOpened(key)` を呼び、UIController は、開いたのが書式のポップオーバーなら、その時点でボタンの状態を判定し直す (リンクのボタンの判定は書式のポップオーバーが開いている間だけ行うため。5.15.5、INV-51)。状態の遷移は変えない。クリップボードの読み取りを待つ間は、11-f の状態を変えず、`PaletteCommands.buttonStates` が「Paste copied link」を無効にし (5.15.5)、その間の押下を無視する (読み取りは 1 回に 1 つ)。読み終えた時点の対象の照合は INV-69 の `linkPasteTarget` で行う。`*ButtonRun` は開き手のボタン (Mermaid / Format / Align column) の 11-d の `runButtonCommand`、`popoverItemRun` はポップオーバーの中のボタンの `runButtonCommand` で起きる。`minimizeToggled` は 11-d の `longPressElapsed`、グリップのダブルクリック (`gripDoubleClicked` [isSecondMouseGripTap])、タッチとペンのダブルタップ (pressingGrip × `pointerReleased` [isQuickSecondGripTap]) で起きる。
+注: `popoverEscapePressed` は [Save as] と紙のメニューを閉じる (INV-53)。`viewportResized` は、開いたままパレットとサブパレットまたはメニューの位置を補正する (INV-37、INV-145)。本文の押下とボタンの有効・無効の変化ではサブパレットの表示を保つ。書式パレットを開いた時点で書式のボタンの状態を判定し直す (INV-51、5.15.5)。クリップボードの読み取り中は「Paste copied link」を無効にし、読み終えた時点で INV-69 の `linkPasteTarget` を照合する。開き手、サブパレットやメニューの項目、ほかのボタンの機能は INV-34 に従って実行する。`minimizeToggled` は、グリップの長押し、ダブルクリック、タッチやペンのダブルタップで起きる (11-d、INV-68)。
 
-**コード編集モード (2026-10-29、INV-85 (4)):** `EditPalette.setMode("code")` は、ポップオーバーが開いていれば先に `popoverEscapePressed` で閉じてから、ボタンを入れ替える。コードのモードの [Save as] はポップオーバーを開かずに保存を始め (INV-116 (5))、ほかの開き手のボタンは無いので、`hidden` / `expanded` / `minimized` だけを通る。新しい出来事・状態は無く、この表は変えない。コード編集モードの出入りは 11-h。
+**コード編集モード (2026-10-29、INV-85 (4)):** `EditPalette.setMode("code")` は、開いているポップオーバーを `closePanelRequested` で閉じるように頼み、ボタンを入れ替える。コードのモードの [Save as] はポップオーバーを開かずに保存を始め (INV-116 (5))、ほかの開き手のボタンは無いので、`hidden` / `expanded` / `minimized` だけを通る。コード編集モードの出入りは 11-h。
 
-表示は状態だけで決める: `hidden` ではパレットを隠し、`minimized` ではグリップだけを表示し (class `edit-palette-minimized`。`keepGripPosition` が付け外しする)、`*MenuOpen` ではその状態のポップオーバーだけを開く。`keepGripPosition` は、次の状態の配置 (最小化か、元の大きさか) に切り替え、その前と後でグリップの画面上の位置が同じになるようにパレットを動かす (ビューポートの中に収める。INV-37)。`restoreExpandedLayout` は、最小化の配置を外す (次に表示するときに元の大きさで出すため)。`closePopover` は前の状態のポップオーバーを、`openPopover` と `placePopover` は次の状態のポップオーバーを扱う。実装では、この表を `paletteDisplayStateMachine` というデータとして持つ。
+表示は状態だけで決める: `hidden` ではパレットを隠し、`minimized` ではグリップだけを表示し (class `edit-palette-minimized`。`keepGripPosition` が付け外しする)、`*MenuOpen` ではその状態のポップオーバーだけを開く。`keepGripPosition` は、次の状態の配置 (最小化か、元の大きさか) に切り替え、その前と後でグリップの画面上の位置が同じになるようにパレットを動かす (ビューポートの中に収める。INV-37)。`restoreExpandedLayout` は、最小化の配置を外す (次に表示するときに元の大きさで出すため)。`restoreSubPalette` は、覚えていたサブパレットがあれば、その開き手の出来事を列に入れる。`closePopover` は前の状態のポップオーバーを閉じ、`openPopover` は次の状態のポップオーバーを開く。`clampIntoViewport` は、パレットと開いているポップオーバーの位置を補正する。実装では、この表を `paletteDisplayStateMachine` というデータとして持つ。
 
 **11-g 起動とライブラリのステートマシン (INV-81。オーナーの裁定 AQ2・AQ7、2026-10-29)**
 
@@ -7060,10 +7098,10 @@ Feature: 編集パレット
     When ユーザーがグリップでパレットを動かし、すぐにグリップをクリックする
     Then パレットは最小化しない
 
-  Scenario: ポップオーバーを開いたままの Esc
-    Given ブロックを編集中で、書式のポップオーバーを開いている
+  Scenario: [Save as] のメニューを開いたままの Esc
+    Given ブロックを編集中で、[Save as] のメニューを開いている
     When ユーザーが Esc を押す
-    Then ポップオーバーだけが閉じ、編集欄の内容は残る
+    Then メニューだけが閉じ、編集欄の内容は残る
 
   Scenario: 押したまま外に出るとパレットの移動になる
     Given パレットが出ている
@@ -7105,7 +7143,7 @@ Feature: 編集パレット
 
   Scenario: 数式を入れる (INV-52)
     Given 段落ブロックを編集中で、カーソルが文の途中にある
-    When ユーザーが書式のポップオーバーの 2 段目で Insert inline math を押す
+    When ユーザーが書式パレットの 2 段目で Insert inline math を押す
     Then カーソルの位置に行内の数式 (CONFIG.edit.inlineMathTemplate) が入り、編集欄は開いたままである
     When ユーザーが Insert math boxes を押す
     Then GRSMD は編集欄を確定し、カーソルの行の境目に、3 つの数式の箱がそれぞれ名前の下に入る
@@ -7113,9 +7151,9 @@ Feature: 編集パレット
 
   Scenario: Mermaidの雛形を挿入する
     Given 編集パレットが出ている
-    When ユーザーがMermaidボタンを押し、ポップオーバーでSequence diagramを選ぶ
+    When ユーザーが [Mermaid] を押し、Mermaid パレットで Sequence diagram を選ぶ
     Then シーケンス図の雛形が挿入される
-    And ポップオーバーはビューポートの中に開き、選んだ後に閉じる
+    And Mermaid パレットはビューポートの中に開いたままである
 ```
 
 ### FS-19: 保存
@@ -8252,6 +8290,51 @@ Feature: 保存後のフルパスの知らせ
     Then ダウンロードを始めた後に今回の 1 件を知らせる
 ```
 
+### FS-43: 編集パレットのサブパレット
+
+追跡 (要求 / 不変条件 / 自動の試験) — SC-43 / INV-145・INV-36・INV-37 / AT-SUBP、`e2e/subPalette.e2e.js`
+
+```gherkin
+Feature: 編集パレットのサブパレット
+  Scenario: 1 つずつ開き、編集を続ける
+    Given 編集パレットを表示し、表のセルを開いている
+    When ユーザーが [Table] を押し、表パレットの行の挿入と列の配置を続けて押す
+    Then 表パレットは開いたままである
+    When ユーザーが Esc でセルを閉じる
+    Then 表パレットは開いたままである
+    When ユーザーが段落を開き、[Format] を押す
+    Then 表パレットが閉じ、書式パレットが開く
+    When ユーザーがパレットを最小化してから復活させる
+    Then 最小化の間はグリップだけが見え、復活すると書式パレットも見える
+    When ユーザーが [Save as] を押す
+    Then 書式パレットが閉じ、[Save as] のメニューが開く
+```
+
+### FS-44: 編集中のブロックの削除
+
+追跡 (要求 / 不変条件 / 自動の試験) — SC-43 / INV-146・INV-48・INV-73 / AT-BDEL、`e2e/subPalette.e2e.js`
+
+```gherkin
+Feature: 編集中のブロックの削除
+  Scenario: 段落を削除して戻す
+    Given 段落を編集中である
+    When ユーザーが [Delete block] を押す
+    Then 段落が消え、確認は出ない
+    When ユーザーが Undo を 1 回押す
+    Then 段落を含む文書の原文が削除前と同じになる
+
+  Scenario: セルから表全体を削除する
+    Given 表のセルを編集中である
+    When ユーザーが Ctrl+D (Mac は Cmd+D) を押す
+    Then 表全体が消える
+
+  Scenario: 空のすき間の編集欄を取り消す
+    Given すき間の空の編集欄を開いている
+    When ユーザーが [Delete block] を押す
+    Then 編集欄が閉じる
+    And 原文と未保存の印は変わらない
+```
+
 ### FS-45: 大きな JSON を色付きで編集する
 
 追跡 (要求 / 不変条件 / 手で行う試験): SC-44 / INV-148・INV-85・INV-86・INV-127・INV-130 / PRT-AJ21〜AJ24
@@ -8331,10 +8414,10 @@ Feature: 大きな JSON の編集の色
 | `toastContainer` | div  | トースト通知用の固定コンテナ (ビューポート上部中央, top: 60px)。幅は画面を超えず、長いトーストは折り返す (5.12)                                  |
 | `editPalette` | div | 編集パレット。`position: fixed`。毎回ビューポートの右下に表示する (INV-32)。`role="toolbar"`、`aria-label="Edit palette"`。`body` の直下に置き、プレビューの中へは移さない (INV-53)。表示・最小化・ポップオーバーは 11-f。印刷では表示しない。EditPalette が生成・管理する。`role="toolbar"` は残す (INV-14 のガードが参照する)。フォーカスできる要素の無い toolbar は ARIA の型に合わないが、OS-16 の後退として受け入れる |
 | `paletteGrip` | div | グリップ (移動できることを示すアフォーダンス)。押して動かすと移動 (INV-35)、長押しまたはダブルクリック (タッチとペンはダブルタップ) で最小化・復活 (INV-68) |
-| `paletteBold` / `paletteItalic` / `paletteFormat` / `paletteMermaid` / `paletteSave` / `paletteSaveAs` / `paletteTable` / `paletteRow` / `paletteRowDelete` / `paletteColumn` / `paletteColumnDelete` / `paletteTableOptions` / `paletteUndo` | button | パレットのボタン。アイコン (インライン SVG) のみ。`title` と `aria-label` を必ず持つ。`tabindex="-1"` (INV-53)。機能は INV-34 の判定で実行する |
-| `paletteMermaidMenu` | div | Mermaid の雛形のポップオーバー。Flowchart / Sequence diagram / State diagram / Class diagram の 4 ボタン |
-| `paletteFormatMenu` | div | 書式のポップオーバー。1 段目: `paletteColorRed` / `paletteColorBlue` / `paletteColorGreen` / `paletteColorNone` / `paletteLinkPaste` / `paletteLinkRemove`。2 段目: `paletteInlineMath` (Insert inline math) / `paletteMathBox` (Insert math boxes) (INV-52。オーナーの裁定 2026-10-25) |
-| `paletteTableMenu` | div | Align column のポップオーバー: `paletteAlignLeft` / `paletteAlignCenter` / `paletteAlignRight` / `paletteAlignNone`。今の列の配置に `aria-pressed="true"` |
+| `paletteBold` / `paletteItalic` / `paletteFormat` / `paletteMermaid` / `paletteTable` / `paletteDeleteBlock` / `paletteUndo` / `paletteSave` / `paletteSaveAs` | button | パレット本体のボタン。アイコン (インライン SVG) のみ。`title` と `aria-label` を必ず持つ。`tabindex="-1"` (INV-53)。機能は INV-34 の判定で実行する |
+| `paletteMermaidMenu` | div | Mermaid パレット。Flowchart / Sequence diagram / State diagram / Class diagram の 4 ボタン |
+| `paletteFormatMenu` | div | 書式パレット。1 段目は `paletteColorRed` / `paletteColorBlue` / `paletteColorGreen` / `paletteColorNone` / `paletteLinkPaste` / `paletteLinkRemove`。2 段目は `paletteInlineMath` (Insert inline math) / `paletteMathBox` (Insert math boxes) (INV-52。オーナーの裁定 2026-10-25) |
+| `paletteTableMenu` | div | 表パレット。Insert table に続けて、`paletteRow` / `paletteRowDelete` / `paletteColumn` / `paletteColumnDelete` / `paletteAlignLeft` / `paletteAlignCenter` / `paletteAlignRight` / `paletteAlignNone`。今の列の配置に `aria-pressed="true"` |
 | `paletteSaveAsMenu` | div | [Save as] のポップオーバー (Markdown の編集モードだけ): `.md` / `.pdf` の 2 ボタン (INV-116 (3)) |
 | `palettePaperMenu` | div | [.pdf] の後の紙のポップオーバー: A4 portrait / A4 landscape / A3 portrait / A3 landscape の 4 ボタン (INV-116 (3-b)) |
 | `paletteStatus` | div | パレット下端の状態表示。`<file name> * unsaved` / `<file name> - saved` / `<file name> - not saved` (ASCII。INV-50 (3)) |
@@ -8900,6 +8983,8 @@ CONFIGはすべてのマジックナンバーとユーザー向けメッセー�
 | TXT-215 | `Insert column` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.insertColumn` | 5.15.3 |
 | TXT-216 | `Delete column` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.columnDelete` | 5.15.3 |
 | TXT-217 | `Align column` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.tableOptions` | 5.15.3 |
+| TXT-263 | `Table` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.table` | INV-145・5.15.3 |
+| TXT-264 | `Delete block ({mod}+D)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.deleteBlock` | INV-146・5.15.3 |
 | TXT-218 | `Undo ({mod}+Z)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.undo` | 5.15.3 |
 | TXT-219 | `Redo ({mod}+Shift+Z)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.redo` | 5.15.3 |
 | TXT-220 | `Find ({mod}+F)` | ツールチップ・読み上げの名 | 編集パレット | `messages.palette.find` | 5.15.3 |
@@ -10006,8 +10091,9 @@ setupTouchPasteAssist() {
 | キー | 初期状態 | Markdownプレビュー | ブロック編集中 | セルの編集中 | コードビュー |
 | --- | --- | --- | --- | --- | --- |
 | `e` / [Edit] | `#editor` が空なら空の文書を開始、空でなければ `#editor` の内容を描画して編集モードにする (INV-31) | 編集パレットの表示 / 非表示 | (文字入力。[Edit] ボタンは有効) | (文字入力) | コード編集モードの出入り (INV-85。編集欄の中の `e` は文字) |
-| `Esc` | 無動作 | ブロックの範囲があれば選択を解く (INV-74 (5))、無ければ編集パレットを閉じる。パレットが出ていなければ検索ボックス、検索ボックスも無ければ目次を閉じる (INV-80 (6)、INV-77 (4))。検索ボックスの中ではすぐ検索を閉じる (パレットのポップオーバーが開いていれば、最初の Esc はポップオーバーだけを閉じる。INV-53、INV-80 (6)) | 反映して閉じる (IME の変換中を除く。INV-28。すき間の空の編集欄は何も変えない。INV-73) | セルを反映して表の編集を終える (INV-64。パレットは開いたまま) | コマンドパレット、検索ボックス、目次の順に閉じる (INV-80 (6))。コードの編集欄の中では、編集欄から抜ける (INV-87 (3)。コード編集モードは続く) |
-| `Esc` (ポップオーバーを開いている) | — | ポップオーバーだけを閉じる (INV-53) | ポップオーバーだけを閉じる (INV-53) | ポップオーバーだけを閉じる (INV-53) | — |
+| `Esc` | 無動作 | ブロックの範囲があれば選択を解く (INV-74 (5))。範囲も開いているサブパレットも無ければ編集パレットを閉じる。パレットが出ていなければ検索ボックス、検索ボックスも無ければ目次を閉じる (INV-80 (6)、INV-77 (4))。検索ボックスの中では検索を閉じる | 反映して閉じる (IME の変換中を除く。INV-28。すき間の空の編集欄は何も変えない。INV-73)。サブパレットは開いたまま (INV-145) | セルを反映して表の編集を終える (INV-64)。サブパレットは開いたまま (INV-145) | コマンドパレット、検索ボックス、目次の順に閉じる (INV-80 (6))。コードの編集欄の中では、編集欄から抜ける (INV-87 (3)。コード編集モードは続く) |
+| `Esc` ([Save as] または紙のメニューを開いている) | — | 開いているメニューを閉じる (INV-53) | 開いているメニューを閉じる (INV-53) | 開いているメニューを閉じる (INV-53) | — |
+| 主 + D (Ctrl+D、Mac は Cmd+D) | ブラウザ既定 | ブラウザ既定 | ブロックを削除する。空の挿入用編集欄は閉じる。文字が入った挿入用編集欄や、別の文字入力欄にフォーカスがあるときはブラウザ既定 (INV-146) | 表全体を削除する。別の文字入力欄にフォーカスがあるときはブラウザ既定 (INV-146) | ブラウザ既定 |
 | `Tab` / `Shift+Tab` | — | — | ブラウザ既定 (INV-53) | 右 / 左のセル (INV-64) | コードの編集欄の中: 選んだ行のインデント (INV-87 (1)。何も変わらなくてもフォーカスは移らない)。外: ブラウザ既定 |
 | Delete / Backspace (Shift と一緒でも) | ブラウザ既定 | 編集モードでブロックの範囲があれば、範囲のブロックを消す (INV-74 (3)。Shift+Delete も同じ。押し続けても 1 回)。ほかはブラウザ既定 | ブラウザ既定 (文字の削除) | セルの文字の削除 (INV-63) | ブラウザ既定 |
 | 主 + C / 主 + X (Shift なし)。メニュー・吹き出しのコピー | ブラウザ既定 | 編集モードでブロックの範囲があれば、範囲のブロックの原文を丸ごとコピー / カット (INV-74 (4)。メニューと吹き出しはコピーだけ)。ほかはブラウザ既定 | ブラウザ既定 | ブラウザ既定 | ブラウザ既定 |
@@ -10760,9 +10846,13 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 
 #### 5.15.1 配置
 
-7 列 × 2 段の格子。1 段目は [grip][Bold][Italic][Format][Mermaid][Save][Save as]、2 段目は [Insert table][Insert row][Delete row][Insert column][Delete column][Align column][Undo]。区切りは置かない。グリップもボタンと同じ 28px の枠に置く。ボタンは 28px 角、角丸 6px、アイコン 17px、線幅 1.7 前後のアウトライン。下端に状態表示 (`paletteStatus`)。Mermaid / Format / Align column / Save as のボタンには右下に小さな三角 (サブメニューの印) を付け、押すとポップオーバー (`paletteMermaidMenu` / `paletteFormatMenu` / `paletteTableMenu` / `paletteSaveAsMenu`) を、パレットの左右のうちビューポートに収まる側に開く (INV-37)。開閉は 11-f。ポップオーバーは、項目を選んだとき、開き手をもう一度押したとき、別の開き手を押したとき、Esc、ポップオーバーとパレットの外での `pointerdown`、開き手が無効になったとき、最小化したとき、パレットを閉じたときに閉じる。ポップオーバーのボタンにも INV-34 / INV-36 を適用する (INV-35 の移動はしない)。Text format のポップオーバーは 2 段とし、1 段目に文字色の 4 つとリンクの 2 つ、2 段目に `Insert inline math` (`paletteInlineMath`) と `Insert math boxes` (`paletteMathBox`) を置く (オーナーの裁定 2026-10-25。どちらも 1 回の押下で入れ、入れ子のポップオーバーは作らない。三角の印も付けない)。段は `edit-palette-popover-row` (横に並べる)、2 段のポップオーバーには `edit-palette-popover-rows` (段を縦に積む) を付ける。Mermaid と Align column のポップオーバーは 1 段のまま。Save as のポップオーバー (`paletteSaveAsMenu`。INV-116) は、字のボタン (class `edit-palette-text`。アイコンを持たない) の `.md` と `.pdf` を 1 段に置く。`.pdf` を押すと、同じ場所に紙のポップオーバー (`palettePaperMenu`) が代わりに開き、1 段目に A4、2 段目に A3 の、縦と横の字のボタンを置く。最小化の間はグリップだけを表示し (class `edit-palette-minimized`)、未保存なら右上に点を付ける (class `edit-palette-unsaved`)。
+Markdown の編集パレットは 5 列 × 2 段の格子にする。1 段目は [grip][Bold][Italic][Format][Mermaid]、2 段目は [Table][Delete block][Undo][Save][Save as]。区切りは置かない。グリップもボタンと同じ 28px の枠に置く。ボタンは 28px 角、角丸 6px、アイコン 17px、線幅 1.7 前後のアウトライン。下端に状態表示 (`paletteStatus`)。サブパレットの開き手と [Save as] には右下に小さな三角の印を付ける。最小化の間はグリップだけを表示し (class `edit-palette-minimized`)、未保存なら右上に点を付ける (class `edit-palette-unsaved`)。
++
++サブパレットの開閉・配置・ボタンの順は 5.30 に従う。書式パレットは、1 段目に文字色の 4 つとリンクの 2 つ、2 段目に `Insert inline math` と `Insert math boxes` を置く (オーナーの裁定 2026-10-25)。Mermaid パレットは雛形の 4 ボタンを 1 段に置く。
++
++[Save as] のメニュー (`paletteSaveAsMenu`。INV-116) は `.md` と `.pdf` の字のボタン (class `edit-palette-text`) を 1 段に置く。`.pdf` を押すと、紙のメニュー (`palettePaperMenu`) が代わりに開き、1 段目に A4、2 段目に A3 の、縦と横の字のボタンを置く。メニューの開閉は 11-f に従う。
 
-ポップオーバーも `role="toolbar"` (`aria-label` は `Mermaid samples` / `Text format` / `Align column` / `Save as` / `PDF paper`) とし、フォーカスがある間は INV-14 のガードを効かせる。開き手のボタンは `aria-expanded` (開いていれば `true`) だけを持ち、`aria-haspopup` は付けない (`aria-haspopup="true"` は menu を意味し、ポップオーバーは toolbar のため)。ポップオーバーはパレットの右に 4 px の間隔で開き、ビューポートに収まらなければ左に開く。縦はパレットの上端にそろえ、ビューポートの中に収める。CSS の class は `edit-palette` / `edit-palette-row` / `edit-palette-btn` / `edit-palette-grip` / `edit-palette-status` / `edit-palette-popover` / `edit-palette-submenu` / `edit-palette-swatch` (`edit-palette-swatch-red` / `-blue` / `-green`) / `edit-palette-minimized` / `edit-palette-unsaved` / `edit-palette-popover-rows` / `edit-palette-popover-row`。
+サブパレットとメニューも `role="toolbar"` を持ち、フォーカスがある間は INV-14 のガードを効かせる。開き手のボタンには `aria-expanded` (開いていれば `true`) を付ける。[Save as] と紙のメニューは INV-37 (3) の順に置く。サブパレットは INV-145 (12)〜(14) の順に置く。
 
 **[要検証]** ボタンの 28px は、タッチ端末の操作の目安 (一般に 44px 前後 [一般知識]) より小さい。タッチ端末 (`any-pointer: coarse`) では 36px 以上に広げるかを PRT-V09 で確認して決める。大きさは、CSS の変数 `--grsmd-palette-button` の 1 か所が持つ。（仮: OPI-7）
 
@@ -10781,13 +10871,13 @@ CONFIG を読まず、必要な値は引数で受け取る。`formatRange(text, 
 | 最小化中の未保存の点 | `#1f6feb` | `#0969da` |
 | 文字色の見本 | 5.14.14 (`CONFIG.edit.textColors`) のダークの値 | 同 ライトの値 |
 
-「有効中」の色は、`aria-pressed="true"` のボタン (Align column のポップオーバーの、今の列の配置のボタン) に当てる。ホバーの色は、無効なボタンと有効中のボタンには当てない (有効中の地を保つ)。
+「有効中」の色は、表パレットで今の列の配置を示す `aria-pressed="true"` のボタンに当てる。ホバーの色は、無効なボタンと有効中のボタンには当てない (有効中の地を保つ)。
 
 #### 5.15.3 アイコン
 
 次の SVG シンボル (`viewBox="0 0 24 24"` (`i-submenu` だけは `0 0 6 6`)、`stroke="currentColor"`。色はテーマ側の CSS で決める) を用いる。各ボタンの中にインラインで書く (`<use>` は使わない)。最小化のシンボル (`i-min`) は使わない。Flowchart のアイコンは `i-mermaid` を兼ねる。
 
-tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Undo (Ctrl+Z)`、`Save (Ctrl+S)`、`Save as (Ctrl+Shift+S or Ctrl+Alt+S)`、`Insert table`、`Insert row`、`Delete row`、`Insert column`、`Delete column`、`Align column`、`Insert Mermaid sample`、`Move palette (double-click or long press: minimize / restore)` (グリップ。オーナーの裁定 PD3)。ポップオーバーは、Mermaid が `Flowchart` / `Sequence diagram` / `State diagram` / `Class diagram`、書式が `Text color: Red` / `Text color: Blue` / `Text color: Green` / `Remove text color` / `Paste copied link` / `Remove link` / `Insert inline math: Euler's number (Napier's constant)` / `Insert math boxes: Maxwell, Einstein, Schroedinger` (オーナーの裁定 2026-10-25。行内の数式は文書に式だけを入れ、名前は tooltip だけに出す。数式ボックスは名前も入れる)、Align column が `Align left` / `Align center` / `Align right` / `Remove alignment`。Mac (INV-14 の判定式) では `Ctrl` を `Cmd` と表示し、Save as は `Save as (Cmd+Shift+S)` とする (INV-58)。
+ツールチップと `aria-label` の文は 5.2.1 の原本に従う。[Table] は TXT-263、[Delete block] は TXT-264 を使う。主の修飾キーは INV-14 の判定に従い、`Ctrl` または `Cmd` と表示する。Save as の 2 つ目のキーは INV-58 に従う。行内の数式の名前はツールチップに出し、数式ボックスの名前は文書にも入れる (オーナーの裁定 2026-10-25)。
 
 ```xml
 <symbol id="i-bold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"><path d="M7 5h5.5a3.5 3.5 0 0 1 0 7H7zM7 12h6.5a3.5 3.5 0 0 1 0 7H7z"/></symbol>
@@ -10831,17 +10921,20 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | ボタン | 有効になる条件 |
 | --- | --- |
 | Bold / Italic / 文字色 / 色を外す | 編集中 (ブロック編集欄、セル) で、選択範囲があり、INV-67 の (6) の条件を満たす |
-| Format (書式のポップオーバーの開き手) | 編集中 |
+| Format (書式パレットの開き手) | 編集中、または書式パレットを開いている間 |
 | リンクを貼る | 編集中で、選択があって INV-67 の (6) の条件を満たすか、選択が無く、カーソルがリンクを入れられる位置にある (INV-69 (b)。オーナーの裁定 F-R1)。クリップボードの読み取りを待つ間は無効 (読み取りは 1 回ずつ。待つ間の押下は無視する。編集モードを出ると待ちを解き、待っていた読み取りの結果は捨てる (何も変えず、トーストも出さない)) |
 | リンクを外す | 編集中で、カーソルまたは選択がリンクの上にあり、外せる (ブロック編集欄と原文のセルでは、外した結果を marked で読み直して意図と合う。WYSIWYG のセルでは、選択がリンクに触れるか、カーソルがリンクの文字の上にあるか (`InlineRuns.hasLinkAt`) だけで判定する。適用の時点で INV-67 (8) の照合に落ちれば何も変えない) |
 | Insert inline math | ブロック編集欄を編集中 (セルの編集中は無効。オーナーの裁定 2026-10-25) で、カーソル (選択があれば選択の終わり) が行内の数式を入れられる位置にある (INV-52 の行内の数式。判定は位置だけで、入れた結果の照合は押した時点で行い、合わなければトースト `mathNotInsertable`)。大きなブロックでは無効 (字句解析しない) |
-| Mermaid / Insert table / Insert math boxes | セルの編集中でない (コード・数式・HTML・表の原文の中でも有効とし、押下を断ってトーストで知らせる。INV-52、INV-35) |
+| Table (表パレットの開き手) | 常に有効 (INV-145) |
+| Mermaid (Mermaid パレットの開き手) | セルの編集中でない、または Mermaid パレットを開いている間 |
+| Mermaid の雛形 / Insert table / Insert math boxes | セルの編集中でない (コード・数式・HTML・表の原文の中でも有効とし、押下を断ってトーストで知らせる。INV-52、INV-35) |
+| Delete block | ブロック編集欄、表のセル、または空の挿入用編集欄が開いている (`canDeleteOpenBlock`、INV-146) |
 | Save / Save as | 常に有効 (処理中の二重押しは 11-e で無視する) |
 | Undo | Undo の記録があるか、開いている編集欄・セルに変更がある (INV-48) |
 | Insert row / Insert column | 表のブロックの原文を編集中、またはセルの編集中 |
 | Delete row | セルの編集中で、今の行が見出しの行でない |
 | Delete column | セルの編集中で、列が 2 つ以上 |
-| Align column (と列の配置) | セルの編集中 |
+| Align left / Align center / Align right / Remove alignment | セルの編集中 |
 
 リンクを貼る・外すと行内の数式の判定は、書式のポップオーバーが開いている間だけ行う (5.14.15。INV-51)。編集欄の文字数が `CONFIG.edit.invisibleMarkMaxChars` を超えるブロックでは、Bold / Italic / 文字色 / 色を外す / リンクを貼る / リンクを外すは、選択があれば有効とし (字句解析しない)、押した時点で確かめる。カーソルだけでは、リンクを貼る・外すとも無効 (INV-71 の上限。オーナーの裁定 2026-10-23)。Bold / Italic / 文字色 (ボタンと Ctrl+B / Ctrl+I。大きなブロックでは色を外すも) を押して付けられなかった場合は、ブロックとセルの大きさによらず `messages.edit.formatNotApplicable`、リンクを外すで外すリンクが無かった場合は `messages.edit.linkNotRemovable` をトーストで出す (裁定 Q-f。リンクを貼るで付けられなかった場合は INV-69 の `linkNotPastable`)。
 
@@ -10849,7 +10942,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 
 #### 5.15.6 キーボード操作とタブ順
 
-パレット (`role="toolbar"`) は `body` の直下に置き、プレビューの中へは移さない (確定でブロックの要素が外れても影響を受けず、プレビューに委譲したリスナーもパレットの操作を受け取らない)。パレットとポップオーバーのボタンは `tabindex="-1"` とし、キーボードでは操作しない (INV-53、OS-16)。ロービングタブインデックス、矢印キー、Enter / Space は扱わない。ポップオーバーを開いている間の Esc は 11-f の `popoverEscapePressed` (document の capture。IME の変換中を除く)。INV-14 の `role="toolbar"` のガードは残す。`@media print` でパレット・ポップオーバー・不可視ブロックの帯と空のブロック・表のつまみ・セルの編集の枠と原文のセルの地・見えない文字の印を隠す (INV-53)。
+パレット (`role="toolbar"`) は `body` の直下に置き、プレビューの中へは移さない (確定でブロックの要素が外れても影響を受けず、プレビューに委譲したリスナーもパレットの操作を受け取らない)。パレット・サブパレット・メニューのボタンは `tabindex="-1"` とし、キーボードでは操作しない (INV-53、OS-16)。ロービングタブインデックス、矢印キー、Enter / Space は扱わない。Esc の処理は 5.11 に従う。INV-14 の `role="toolbar"` のガードは残す。`@media print` でパレット・サブパレット・メニュー・不可視ブロックの帯と空のブロック・表のつまみ・セルの編集の枠と原文のセルの地・見えない文字の印を隠す (INV-53)。
 
 #### 5.15.7 資源の生存期間
 
@@ -10918,7 +11011,7 @@ tooltip / aria-label: `Bold (Ctrl+B)`、`Italic (Ctrl+I)`、`Text format`、`Und
 | 採用した構成 | 部分再描画 (変わらないブロック ID、LCS による対応付け、HTML のキャッシュ、直列のキュー、スクロールのアンカー) | 採用。増えた要素と増やした理由: ブロック ID と、前後を除いた区間の LCS (確定でブロック数が変わっても、次に開くブロックと残す DOM を正しく決める。計算量は 5.14.2 で上限を置く。INV-30 / INV-42)、同期のモデル更新と描画のキューの分離 (INV-47。`#editor` との同期の遅れによる消失を防ぐ)、HTML のキャッシュ (INV-51)、直列のキュー (非同期の描画と操作の競合を防ぐ。INV-47)、アンカー (INV-46)、生 HTML のまとめ (ブロック単位の sanitize で構造が壊れるのを防ぐ。INV-41) |
 | 最小構成 (表) | 表もセルの原文を編集欄で編集する (WYSIWYG にしない)。縦棒そろえだけを足す | 不採用 (裁定 8 / W1)。オーナーが「Excel・PowerPoint・Confluence のようにセルを編集したい」とした。増えた要素とその理由: `TableCellEditor` (セルの開閉・キー・退避と戻し)、`InlineRuns` (DOM と Markdown の往復。正規形と表記の保持で、逆変換による表記の喪失を抑える。OS-13)、`MarkdownTable` (整形と行・列の操作)、`textWidth` (全角の幅)、`replaceTableBlock` と INV-47 の例外 (セルを続けて確定しても DOM を保つ)、11-c の `editingCell` |
 | 最小構成 (書式) | Bold / Italic を `**` で囲むだけ (前の `toggleWrap`) | 不採用 (裁定 10 / F1〜F4 / E1 / L3)。文字色とリンクの追加、入れ子にしない分割・結合、約物の前後の扱いのため、書式の並び (`InlineRuns`) を原文の編集欄にも使う |
-| 最小構成 (パレット) | 2 段のまま、ボタンを足す | 不採用 (裁定 D1 / M2)。7 × 2 の格子と、最小化とポップオーバーの開閉を 11-f のステートマシンで持つ |
+| 最小構成 (パレット) | すべての編集ボタンを本体に置く | 5 列 × 2 段の本体と 3 つのサブパレットにする。表示と最小化は 11-f、サブパレットの配置と開閉は 5.30 に従う |
 | 最小構成 (複数ブロック) | キー (Delete) だけで消し、帯も枠も無い | 不採用 (D1・D5・D10・D11)。タッチにはキーが無く、どのブロックが消えるかを枠で示す必要がある。増えた要素とその理由: `BlockRangeSelection` (選択をブロックの範囲に解決し、枠と帯を出す。枠は増減した分だけ、ビューポートの近くだけに付ける (1 MB の Ctrl+A の 1 フレームを 50 ms 以内にするため。INV-74 (性能))。ボタンを押している間は帯を出さない (帯がポインタの先に来て選択を止めないため))、`floatingPlacement.placementNearLine` (帯の位置の決まりを純粋に試すため)、書き込みの 2 つの口 `writeClipboardNow` / `writeClipboardAsync` (読み取りの権限を使わずに書き、ブラウザが断ったときだけ予備を使う。裁定 2)、ブラウザの `copy` の事象を受ける口 (メニュー・吹き出しのコピーも原文にする。オーナーの裁定 2026-10-25) |
 | 最小構成 (検索) | ブラウザの検索 (Ctrl+F) に任せ、置換だけを原文の欄で行う | 不採用 (裁定 S1〜S3)。ブラウザの検索は図の原文・数式の原文・リンク先を探せず、正規表現も置換も無い。原文を探し、描画した文字の n 番目に色を付ける (DOM を変えない Custom Highlight)。行く所を数えるのを 10,000 件で止め、移動を 1 フレームに 1 回にまとめて、1 MB でも 1 キーを 4 ms 以下にする |
 | 最小構成 (目次) | 見出しに ID を付けて `<a href="#...">` の一覧にし、開いたら閉じない固定の欄にする | 不採用 (裁定 T1〜T8)。ID は利用者の ID とぶつかり、DOMPurify の clobbering の対策にもかかる。要素を直接持ち、押下でスクロールする。重ねて浮かせ (要望)、開いている間だけ `MutationObserver` で作り直す (閉じている間の費用は 0) |
@@ -12545,6 +12638,37 @@ mermaid 13 は、ラベルの `$$...$$` を、数式の部品 (`@mermaid-js/plug
 5. **紙での表示。** `print.css` は閉じている印の外枠の高さを 0 とし、点線とラベルを隠す。改ページを担う外枠には箱を残す (`display: none` では改ページが効かない)。印の外枠でブロック編集欄が開いている時は、さきほどの高さ 0 と `break-after: page` を当てず、`paperEditors.ts` が用意する字を出す。パレットから印刷窓を開くときの確定の順は INV-116 (4) に従う。図・画像・数式・表の配置と色は 5.24.1 の規則に従う。
 6. **確かめ方。** AT-PBK で、字句と印の並びの判定、外枠の参照、変更後の全体描画との一致、1 MB での走査回数を確かめる。`print.e2e.js` は印刷の表示と Chromium の PDF を確かめる。PRT-AO01〜AO06 は、利用者の印刷窓、実機、コピー、保存も含めて確かめる。
 
+### 5.30 サブパレットと編集中のブロックの削除 (SC-43)
+
+#### 5.30.1 サブパレット (INV-145)
+
+| 開き手 | サブパレット | 並び |
+| --- | --- | --- |
+| Table (`paletteTable`) | 表パレット | Insert table、Insert row、Delete row、Insert column、Delete column、Align left、Align center、Align right、Remove alignment |
+| Format (`paletteFormat`) | 書式パレット | 文字色 4 個とリンク 2 個、次の段に行内の数式と数式ボックス (5.15.1) |
+| Mermaid (`paletteMermaid`) | Mermaid パレット | Flowchart、Sequence diagram、State diagram、Class diagram |
+
+最初に、ボタンの幅が見える範囲に収まるように必要な段数に折り返す。パレットの外辺から見える範囲の端までの空きと、折り返し後の大きさを比べる。下、上、右、左の順で最初に収まる側に付ける。どの側にも収まらなければ空きが最も広い側に付け、その側の空きに幅または高さを制限する。ボタンを必要に応じて折り返し、それでも収まらない場合はサブパレット内をスクロールできるようにする。サブパレットは本文の上に重ねてよいが、編集パレットには重ねない。パレットが動いたとき、または見える範囲の位置か大きさが変わったとき、サブパレットの位置を求め直す。
+
+| 操作 | サブパレットの状態 |
+| --- | --- |
+| 開き手を押す | 押した開き手のサブパレットを表示する。同じサブパレットが開いていた場合は閉じる |
+| サブパレットのボタンを押す | 項目の機能を適用し、表示を保つ (INV-34・INV-36) |
+| 外のボタンを押す (Enter または Space での起動を含む) | 開いているサブパレットを閉じ、押したボタンの機能を適用する。[Save as] ではメニューを開く |
+| 本文の押下、セルへの出入り、Esc | 表示を保つ。Esc による編集欄の確定や範囲の選択解除は 5.11 のとおり |
+| グリップで最小化して復活する | 最小化中は隠し、復活時に直前のサブパレットを現在の位置に付ける (INV-68) |
+| 編集モードを終了する | パレットとともに隠し、開いていたサブパレットを忘れる |
+
+INV-29・INV-30・INV-36 の内側の判定と INV-68 のグリップの判定には、サブパレットとメニューを含める。[Save as] と紙のメニューを開いている間の Esc の優先は INV-53 に従う。INV-74 (5-b) と INV-80 (6-d)・(6-e) の最初の Esc による閉じ動作も、この 2 つのメニューで行う。
+
+#### 5.30.2 編集中のブロックの削除 (INV-146)
+
+ボタンとキーは同じ `deleteBlock` を通る。キーの入口では INV-14 の主の修飾キーの判定を使い、`allowsBlockDeleteFocus` で INV-146 (10) を確かめる。フォーカスの条件を満たし、対象の編集セッションがあるときだけ既定の動作を止める。キーを押し続けても別のブロックを削除しない。
+
+開いているセッションのブロック ID を対象とし、セルでは所属する表のブロック ID を使う。削除は確定済みのモデルに対する 1 つの変更の単位とし、部分描画の前に編集欄やセルを閉じる (INV-48)。削除前の未確定の入力は破棄する。部分描画、上部入力欄、未保存の判定、Undo は既存のブロック削除と同じ処理を使う (INV-47・INV-74)。空白だけの挿入用編集欄は閉じ、削除の単位を作らない (INV-73)。文字が入った挿入用編集欄ではボタンを無効にし、主 + D はブラウザに渡す。ブロックの範囲を選択しているときの削除は INV-74 に従う。
+
+ヘルプは日英それぞれ 1 行で、編集中に Ctrl+D / Cmd+D または [Delete block] を押す操作を説明する。
+
 ### 5.31 大きな JSON を編集するときの色付け (SC-44、INV-148、FS-45)
 
 #### 5.31.1 経路と知らせ
@@ -12924,7 +13048,9 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | AT-ICO | Invisible Character Overlay | InvisibleCharOverlay | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-PAL | Palette | EditPalette | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-PSM | Palette gesture State Machine | パレットのジェスチャのステートマシン (11-d) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
-| AT-PDS | Palette Display State machine | パレットの表示とポップオーバーのステートマシン (11-f) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PDS | Palette Display State machine | パレットの表示のステートマシン (11-f) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-SUBP | Sub-palette | 編集パレットのサブパレット | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-BDEL | Block Delete | 編集中のブロックの削除 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-SRCH | Search | 検索と置換 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-FA | File Access | LocalFileAccess | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-STR | Save Trace | SaveTrace | `spec/gen2_prerelease_test_spec_ja.md AT.2` |

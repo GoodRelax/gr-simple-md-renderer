@@ -37,6 +37,7 @@ const ALL_ON = {
   linkRemove: true,
   insertTable: true,
   insertMermaid: true,
+  deleteBlock: true,
   undo: true,
   insertRow: true,
   insertColumn: true,
@@ -194,20 +195,12 @@ describe("AT-PAL show and layout (INV-32, 5.15.1)", () => {
     expect(setItem).not.toHaveBeenCalled();
   });
 
-  it("AT-PAL-03a should show 7 x 2: the grip and 13 buttons in two rows, no separators, with labels and inline SVG only", () => {
+  it("AT-PAL-03a should show the grip and nine buttons in two rows of five, with labels and inline SVG", () => {
     const rows = [...root.querySelectorAll(".edit-palette-row")];
     expect(rows).toHaveLength(2);
     const ids = (r: Element) => [...r.children].map((el) => el.id);
-    expect(ids(rows[0])).toEqual(["paletteGrip", "paletteBold", "paletteItalic", "paletteFormat", "paletteMermaid", "paletteSave", "paletteSaveAs"]);
-    expect(ids(rows[1])).toEqual([
-      "paletteTable",
-      "paletteRow",
-      "paletteRowDelete",
-      "paletteColumn",
-      "paletteColumnDelete",
-      "paletteTableOptions",
-      "paletteUndo",
-    ]);
+    expect(ids(rows[0])).toEqual(["paletteGrip", "paletteBold", "paletteItalic", "paletteFormat", "paletteMermaid"]);
+    expect(ids(rows[1])).toEqual(["paletteTable", "paletteDeleteBlock", "paletteUndo", "paletteSave", "paletteSaveAs"]);
     expect(root.querySelector(".edit-palette-sep")).toBeNull();
     expect(root.querySelector("#paletteStatus")).not.toBeNull();
     const labels = {
@@ -218,12 +211,8 @@ describe("AT-PAL show and layout (INV-32, 5.15.1)", () => {
       paletteMermaid: "Insert Mermaid sample",
       paletteSave: "Save (Ctrl+S)",
       paletteSaveAs: "Save as (Ctrl+Shift+S or Ctrl+Alt+S)",
-      paletteTable: "Insert table",
-      paletteRow: "Insert row",
-      paletteRowDelete: "Delete row",
-      paletteColumn: "Insert column",
-      paletteColumnDelete: "Delete column",
-      paletteTableOptions: "Align column",
+      paletteTable: "Table",
+      paletteDeleteBlock: "Delete block (Ctrl+D)",
       paletteUndo: "Undo (Ctrl+Z)",
     };
     for (const [id, label] of Object.entries(labels)) {
@@ -232,7 +221,7 @@ describe("AT-PAL show and layout (INV-32, 5.15.1)", () => {
       expect(el.getAttribute("aria-label"), id).toBe(label);
       expect(el.querySelector("svg"), id).not.toBeNull();
     }
-    for (const id of ["paletteMermaid", "paletteFormat", "paletteTableOptions", "paletteSaveAs"]) {
+    for (const id of ["paletteMermaid", "paletteFormat", "paletteTable", "paletteSaveAs"]) {
       expect(btn(id).querySelectorAll("svg"), id).toHaveLength(2); // Why: These are the icon and the submenu mark.
       expect(btn(id).hasAttribute("aria-haspopup"), id).toBe(false); // Why: The popover is a toolbar, not a menu.
       expect(btn(id).getAttribute("aria-expanded"), id).toBe("false");
@@ -248,10 +237,10 @@ describe("AT-PAL show and layout (INV-32, 5.15.1)", () => {
     }
   });
 
-  it("AT-PAL-03b should give the three popovers their ids, labels and buttons (5.1, 5.15.3)", () => {
+  it("AT-PAL-03b should give the three sub-palettes their ids, labels and buttons (5.1, 5.15.3)", () => {
     expect(popover.getAttribute("aria-label")).toBe("Mermaid samples");
     expect(formatMenu.getAttribute("aria-label")).toBe("Text format");
-    expect(tableMenu.getAttribute("aria-label")).toBe("Align column");
+    expect(tableMenu.getAttribute("aria-label")).toBe("Table");
     for (const el of [popover, formatMenu, tableMenu]) {
       expect(el.parentNode).toBe(document.body);
       expect(el.getAttribute("role")).toBe("toolbar");
@@ -272,6 +261,11 @@ describe("AT-PAL show and layout (INV-32, 5.15.1)", () => {
       ["paletteMathBox", "Insert math boxes: Maxwell, Einstein, Schroedinger"],
     ]);
     expect(items(tableMenu)).toEqual([
+      ["paletteInsertTable", "Insert table"],
+      ["paletteRow", "Insert row"],
+      ["paletteRowDelete", "Delete row"],
+      ["paletteColumn", "Insert column"],
+      ["paletteColumnDelete", "Delete column"],
       ["paletteAlignLeft", "Align left"],
       ["paletteAlignCenter", "Align center"],
       ["paletteAlignRight", "Align right"],
@@ -314,6 +308,7 @@ describe("AT-PAL show and layout (INV-32, 5.15.1)", () => {
     palette = inTurn(new EditPalette(host, { isApple: true }), host.turn);
     ({ root } = paletteElements());
     expect(btn("paletteBold").title).toBe("Bold (Cmd+B)");
+    expect(btn("paletteDeleteBlock").title).toBe("Delete block (Cmd+D)");
     expect(btn("paletteSaveAs").title).toBe("Save as (Cmd+Shift+S)");
     expect(btn("paletteUndo").getAttribute("aria-label")).toBe("Undo (Cmd+Z)");
   });
@@ -332,13 +327,13 @@ describe("AT-PAL gestures (INV-34, INV-35, INV-36)", () => {
   });
 
   it("AT-PAL-05 should run the command once, on release, for a press and release inside an enabled button", () => {
-    const b = btn("paletteTable");
+    const b = btn("paletteDeleteBlock");
     const c = centerOf(b);
     pointer(b, "pointerdown", { x: c.x, y: c.y });
     expect(host.runCommand).not.toHaveBeenCalled();
     pointer(b, "pointerup", { x: c.x + 3, y: c.y + 3 });
     expect(host.runCommand).toHaveBeenCalledTimes(1);
-    expect(host.runCommand).toHaveBeenCalledWith("insertTable");
+    expect(host.runCommand).toHaveBeenCalledWith("deleteBlock");
   });
 
   it("AT-PAL-06 should run nothing on a click event alone", () => {
@@ -521,12 +516,12 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
     pointer(grip(), "pointerup", { x: c.x + left - p.left, y: c.y + top - p.top });
   }
 
-  it("AT-PAL-17 should open the popover on the left at the right edge and on the right at the left edge, always inside", () => {
+  it("AT-PAL-17 should open the sub-palette above at the bottom and below at the top, always inside", () => {
     press(btn("paletteMermaid"));
     expect(popover.hidden).toBe(false);
     const p = positionOf(root);
     const pop = positionOf(popover);
-    expect(pop.left + POPOVER_SIZE.width).toBeLessThanOrEqual(p.left);
+    expect(pop.top + POPOVER_SIZE.height).toBeLessThanOrEqual(p.top);
     expect(pop.top).toBeGreaterThanOrEqual(0);
     expect(pop.top + POPOVER_SIZE.height).toBeLessThanOrEqual(H);
     press(btn("paletteMermaid")); // Why: This press toggles the popover closed.
@@ -536,18 +531,19 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
     press(btn("paletteMermaid"));
     const p2 = positionOf(root);
     const pop2 = positionOf(popover);
-    expect(pop2.left).toBeGreaterThanOrEqual(p2.left + PALETTE_SIZE.width);
+    expect(pop2.top).toBeGreaterThanOrEqual(p2.top + PALETTE_SIZE.height);
     expect(pop2.left + POPOVER_SIZE.width).toBeLessThanOrEqual(W);
     expect(pop2.top).toBeGreaterThanOrEqual(0);
     expect(pop2.top + POPOVER_SIZE.height).toBeLessThanOrEqual(H);
   });
 
   it.each([
-    ["choosing a sample", () => press(popBtn("Flowchart"))],
-    ["Esc (document capture, INV-53)", () => keydown(document.body, "Escape")],
-    ["a pointerdown outside palette and popover", () => pointer(document.body, "pointerdown")],
+    ["the opener", () => press(btn("paletteMermaid"))],
+    ["Bold", () => press(btn("paletteBold"))],
+    ["Undo", () => press(btn("paletteUndo"))],
+    ["Save", () => press(btn("paletteSave"))],
+    ["Save as", () => press(btn("paletteSaveAs"))],
     ["hiding the palette", () => palette.hide()],
-    ["the opener becoming disabled", () => palette.setButtonStates({ ...ALL_ON, insertMermaid: false })],
   ])("AT-PAL-18a should close on %s", (_name, act) => {
     press(btn("paletteMermaid"));
     expect(popover.hidden).toBe(false);
@@ -555,6 +551,27 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
     act();
     expect(popover.hidden).toBe(true);
     expect(btn("paletteMermaid").getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("should close the sub-palette when an outside button is activated without a pointer press", () => {
+    const outside = document.createElement("button");
+    const onClick = vi.fn(() => expect(tableMenu.hidden).toBe(true));
+    outside.addEventListener("click", onClick);
+    document.body.appendChild(outside);
+    try {
+      press(btn("paletteTable"));
+      expect(tableMenu.hidden).toBe(false);
+
+      tableMenu.querySelector<HTMLButtonElement>("#paletteInsertTable")?.click();
+      expect(tableMenu.hidden).toBe(false);
+
+      outside.click();
+      expect(onClick).toHaveBeenCalledOnce();
+      expect(tableMenu.hidden).toBe(true);
+      expect(btn("paletteTable").getAttribute("aria-expanded")).toBe("false");
+    } finally {
+      outside.remove();
+    }
   });
 
   it("AT-PAL-18b should keep it open on a pointerdown on the palette or the popover", () => {
@@ -575,16 +592,16 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
     press(formatMenu.querySelector("#paletteColorRed") as HTMLElement);
     expect(formatMenu.hidden, "a disabled item").toBe(false);
     enableAll();
-    press(btn("paletteTableOptions"));
+    press(btn("paletteTable"));
     expect(formatMenu.hidden).toBe(true);
     expect(tableMenu.hidden).toBe(false);
-    palette.setButtonStates({ ...ALL_ON, alignment: "left" }); // Why: The items stay enabled.
+    palette.setButtonStates({ ...ALL_ON, alignment: "left" });
     expect(tableMenu.hidden).toBe(false);
-    press(btn("paletteTableOptions"));
+    press(btn("paletteTable"));
     expect(tableMenu.hidden).toBe(true);
   });
 
-  it("AT-PAL-18d should let Esc in a popover go no further, not to an editor or the document, and leave IME Esc alone", () => {
+  it("AT-PAL-18d should pass Esc and IME Esc through to the editor while the sub-palette stays open", () => {
     const ta = document.createElement("textarea");
     document.body.appendChild(ta);
     ta.focus();
@@ -600,12 +617,9 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
     expect(seen).toHaveBeenCalledTimes(4);
     seen.mockClear();
     const e = keydown(ta, "Escape");
-    expect(e.defaultPrevented).toBe(true);
-    expect(seen).not.toHaveBeenCalled();
-    expect(formatMenu.hidden).toBe(true);
-    const next = keydown(ta, "Escape"); // Why: The block editor needs this Esc to close itself.
-    expect(next.defaultPrevented).toBe(false);
+    expect(e.defaultPrevented).toBe(false);
     expect(seen).toHaveBeenCalledTimes(2);
+    expect(formatMenu.hidden).toBe(false);
     document.removeEventListener("keydown", seen);
     ta.remove();
   });
@@ -621,8 +635,8 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
     const down = press(popBtn("State diagram"));
     expect(down.defaultPrevented).toBe(true);
     expect(host.runCommand).toHaveBeenCalledWith("insertMermaid", "state");
+    expect(popover.hidden).toBe(false);
 
-    press(btn("paletteMermaid"));
     const b = popBtn("Class diagram") as HTMLButtonElement;
     const c = centerOf(b);
     const before = positionOf(root);
@@ -649,7 +663,7 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
     expect(host.runCommand).toHaveBeenCalledWith("insertMermaid", key);
   });
 
-  it("AT-PAL-19c should run the format and table items with their command and argument, and close the popover", () => {
+  it("AT-PAL-19c should run consecutive Format and Table Palette items with their command and argument", () => {
     const cases: [opener: string, menu: HTMLElement, id: string, args: (string | undefined)[]][] = [
       ["paletteFormat", formatMenu, "paletteColorRed", ["textColor", "red"]],
       ["paletteFormat", formatMenu, "paletteColorBlue", ["textColor", "blue"]],
@@ -659,19 +673,24 @@ describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
       ["paletteFormat", formatMenu, "paletteLinkRemove", ["linkRemove", undefined]],
       ["paletteFormat", formatMenu, "paletteInlineMath", ["insertInlineMath", undefined]], // Spec: AT-PAL-36.
       ["paletteFormat", formatMenu, "paletteMathBox", ["insertMathBox", undefined]],
-      ["paletteTableOptions", tableMenu, "paletteAlignLeft", ["alignColumn", "left"]],
-      ["paletteTableOptions", tableMenu, "paletteAlignCenter", ["alignColumn", "center"]],
-      ["paletteTableOptions", tableMenu, "paletteAlignRight", ["alignColumn", "right"]],
-      ["paletteTableOptions", tableMenu, "paletteAlignNone", ["alignColumn", "none"]],
+      ["paletteTable", tableMenu, "paletteInsertTable", ["insertTable", undefined]],
+      ["paletteTable", tableMenu, "paletteRow", ["insertRow", undefined]],
+      ["paletteTable", tableMenu, "paletteRowDelete", ["rowDelete", undefined]],
+      ["paletteTable", tableMenu, "paletteColumn", ["insertColumn", undefined]],
+      ["paletteTable", tableMenu, "paletteColumnDelete", ["columnDelete", undefined]],
+      ["paletteTable", tableMenu, "paletteAlignLeft", ["alignColumn", "left"]],
+      ["paletteTable", tableMenu, "paletteAlignCenter", ["alignColumn", "center"]],
+      ["paletteTable", tableMenu, "paletteAlignRight", ["alignColumn", "right"]],
+      ["paletteTable", tableMenu, "paletteAlignNone", ["alignColumn", "none"]],
     ];
     for (const [opener, menu, id, args] of cases) {
       host.runCommand.mockClear();
-      press(btn(opener));
+      if (menu.hidden) press(btn(opener));
       expect(menu.hidden, id).toBe(false);
       press(menu.querySelector(`#${id}`) as HTMLElement);
       expect(host.runCommand, id).toHaveBeenCalledTimes(1);
       expect(host.runCommand, id).toHaveBeenCalledWith(...args);
-      expect(menu.hidden, id).toBe(true);
+      expect(menu.hidden, id).toBe(false);
     }
   });
 });
@@ -753,12 +772,16 @@ describe("AT-PAL minimize (INV-68, 11-f)", () => {
     expect(palette.isMinimized()).toBe(false);
   });
 
-  it("AT-PAL-33 should close an open popover on minimizing, keep the unsaved dot as a class, and show again not minimized, bottom-right", () => {
+  it("AT-PAL-33 should hide and restore the same sub-palette, keep the unsaved dot, and reset on hiding the palette", () => {
     press(btn("paletteFormat"));
     expect(formatMenu.hidden).toBe(false);
     longPressGrip();
     expect(formatMenu.hidden).toBe(true);
     expect(btn("paletteFormat").getAttribute("aria-expanded")).toBe("false");
+    longPressGrip();
+    expect(formatMenu.hidden).toBe(false);
+    expect(btn("paletteFormat").getAttribute("aria-expanded")).toBe("true");
+    longPressGrip();
     palette.setUnsaved(true);
     expect(root.classList.contains("edit-palette-unsaved")).toBe(true);
     palette.setUnsaved(false);
@@ -829,14 +852,17 @@ describe("AT-PAL minimize (INV-68, 11-f)", () => {
   it("AT-PAL-38 should not minimize on a double click on a button or the gap, or a dblclick while hidden", () => {
     const b = btn("paletteTable") as Element;
     const c = centerOf(b);
+    const expanded: (string | null)[] = [];
     for (let i = 0; i < 2; i++) {
       pointer(b, "pointerdown", { x: c.x, y: c.y });
       pointer(b, "pointerup", { x: c.x, y: c.y });
+      expanded.push(b.getAttribute("aria-expanded"));
     }
     b.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, detail: 2 }));
     root.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, detail: 2 }));
     expect(palette.isMinimized()).toBe(false);
-    expect(host.runCommand).toHaveBeenCalledTimes(2);
+    expect(expanded).toEqual(["true", "false"]);
+    expect(host.runCommand).not.toHaveBeenCalled();
     const g = centerOf(grip());
     for (let i = 0; i < 2; i++) {
       pointer(grip(), "pointerdown", { x: g.x, y: g.y });
@@ -861,16 +887,17 @@ describe("AT-PAL states, status, life cycle, security", () => {
       linkRemove: ["paletteLinkRemove"],
       insertInlineMath: ["paletteInlineMath"],
       insertMathBox: ["paletteMathBox"],
-      insertTable: ["paletteTable"],
+      insertTable: ["paletteInsertTable"],
       insertMermaid: ["paletteMermaid"],
+      deleteBlock: ["paletteDeleteBlock"],
       undo: ["paletteUndo"],
       insertRow: ["paletteRow"],
       insertColumn: ["paletteColumn"],
       rowDelete: ["paletteRowDelete"],
       columnDelete: ["paletteColumnDelete"],
-      tableOptions: ["paletteTableOptions", "paletteAlignLeft", "paletteAlignCenter", "paletteAlignRight", "paletteAlignNone"],
+      tableOptions: ["paletteAlignLeft", "paletteAlignCenter", "paletteAlignRight", "paletteAlignNone"],
     };
-    const ALWAYS = ["paletteSave", "paletteSaveAs"];
+    const ALWAYS = ["paletteTable", "paletteSave", "paletteSaveAs"];
     const any = (id: string) => document.getElementById(id) as HTMLElement;
     for (const key of Object.keys(BUTTONS)) {
       palette.setButtonStates({ [key]: true });
@@ -878,7 +905,7 @@ describe("AT-PAL states, status, life cycle, security", () => {
         for (const id of otherIds) expect(off(any(id)), `${key}: ${id}`).toBe(otherKey !== key);
       }
       for (const id of ALWAYS) expect(off(any(id)), `${key}: ${id}`).toBe(false);
-      for (const b of popover.querySelectorAll("button")) expect(off(b), `${key}: sample`).toBe(false);
+      for (const b of popover.querySelectorAll("button")) expect(off(b), `${key}: sample`).toBe(key !== "insertMermaid");
       expect(Object.keys(BUTTONS).flatMap((k) => BUTTONS[k as keyof typeof BUTTONS]).length + ALWAYS.length).toBe(
         root.querySelectorAll("button").length + formatMenu.querySelectorAll("button").length + tableMenu.querySelectorAll("button").length,
       );
@@ -907,7 +934,9 @@ describe("AT-PAL states, status, life cycle, security", () => {
   it("AT-PAL-23c should run nothing for a press on a disabled button, and run Save, which is never disabled", () => {
     palette.show();
     palette.setButtonStates({});
-    for (const id of ["paletteBold", "paletteUndo", "paletteRowDelete"]) press(btn(id));
+    for (const id of ["paletteBold", "paletteUndo", "paletteDeleteBlock"]) press(btn(id));
+    press(btn("paletteTable"));
+    press(tableMenu.querySelector("#paletteRowDelete") as HTMLElement);
     expect(host.runCommand).not.toHaveBeenCalled();
     press(btn("paletteSave"));
     expect(host.runCommand).toHaveBeenCalledWith("save");
@@ -952,14 +981,14 @@ describe("AT-PAL states, status, life cycle, security", () => {
     expect((root.querySelector("#paletteStatus") as Element).textContent).toBe("notes.md - saved");
   });
 
-  it("AT-PAL-25 should add the move / up / cancel / down / key / resize listeners on show and remove them on hide, and none over 10 cycles", () => {
+  it("AT-PAL-25 should add the move / up / cancel / down / click / key / resize listeners on show and remove them on hide, and none over 10 cycles", () => {
     const tracker = trackListeners();
     const onGlobal = (t: unknown) => t === document || t === window;
     const before = tracker.active(onGlobal);
     const onWindow = () => tracker.active((t) => t === window);
     palette.show();
     expect(onWindow()).toBe(1); // Why: The one on the window is for resize.
-    expect(tracker.active(onGlobal)).toBeGreaterThanOrEqual(before + 5); // Why: The five are the document listeners for move, up, cancel, down and key.
+    expect(tracker.active(onGlobal)).toBeGreaterThanOrEqual(before + 7);
     palette.hide();
     expect(tracker.active(onGlobal)).toBe(before);
     expect(onWindow()).toBe(0);
@@ -1060,8 +1089,8 @@ describe("EditPalette code mode (SC-27, INV-85)", () => {
     palette.setMode("markdown");
     expect(root.classList.contains("edit-palette-code")).toBe(false);
     expect(visible()).toEqual([
-      ["paletteGrip", "paletteBold", "paletteItalic", "paletteFormat", "paletteMermaid", "paletteSave", "paletteSaveAs"],
-      ["paletteTable", "paletteRow", "paletteRowDelete", "paletteColumn", "paletteColumnDelete", "paletteTableOptions", "paletteUndo"],
+      ["paletteGrip", "paletteBold", "paletteItalic", "paletteFormat", "paletteMermaid"],
+      ["paletteTable", "paletteDeleteBlock", "paletteUndo", "paletteSave", "paletteSaveAs"],
     ]);
   });
 

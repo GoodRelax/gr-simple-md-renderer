@@ -226,6 +226,8 @@ export const UI_TEXTS = {
       insertColumn: "Insert column", // TXT-215, 5.15.3
       columnDelete: "Delete column", // TXT-216, 5.15.3
       tableOptions: "Align column", // TXT-217, 5.15.3
+      table: "Table", // TXT-263, INV-145, 5.15.3
+      deleteBlock: (mod: string) => `Delete block (${mod}+D)`, // TXT-264, INV-146, 5.15.3
       undo: (mod: string) => `Undo (${mod}+Z)`, // TXT-218, 5.15.3
       redo: (mod: string) => `Redo (${mod}+Shift+Z)`, // TXT-219, 5.15.3
       find: (mod: string) => `Find (${mod}+F)`, // TXT-220, 5.15.3

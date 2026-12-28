@@ -18,7 +18,8 @@ test("5.12 should keep a real toast and a long file name toast inside the screen
   await renderMarkdown(page, "```js\nconst a = 1;\n```\n");
   await page.locator("#editBtn").click();
   await page.locator("#preview > .md-block").first().click();
-  await page.locator("#paletteTable").click(); // Why: The refusal in a code block shows the 42-character toast (INV-52).
+  await page.locator("#paletteTable").click();
+  await page.locator("#paletteTableMenu").getByRole("button", { name: "Insert table", exact: true }).click(); // Why: The refusal in a code block shows the 42-character toast (INV-52).
   await expect(page.locator("#toastContainer")).toContainText("Can't insert here.");
   // Why: This is the element that utils.showToast makes, with a file name as long as a Saved: toast can carry.
   await page.evaluate(() => {

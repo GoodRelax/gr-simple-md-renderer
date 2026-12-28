@@ -56,7 +56,8 @@ async function withDocument({ withIndex = false, withSearch = false, canWrite = 
   return app;
 }
 
-const btn = (id: string) => app.paletteRoot().querySelector(`#${id}`) as HTMLElement;
+const tablePalette = () => document.getElementById("paletteTableMenu") as HTMLElement;
+const btn = (id: string) => (app.paletteRoot().querySelector(`#${id}`) ?? tablePalette().querySelector(`#${id}`)) as HTMLElement;
 const off = (el: Element) => el.getAttribute("aria-disabled") === "true";
 const popoverButton = (label: string) =>
   document.body.querySelector(`:scope > div.edit-palette-popover button[aria-label="${label}"]`) as Element;
@@ -66,6 +67,11 @@ function press(el: Element) {
   const down = pointer(el, "pointerdown", { x: 0, y: 0 });
   pointer(el, "pointerup", { x: 0, y: 0 });
   return down;
+}
+
+function pressTableItem(id: string) {
+  if (tablePalette().hidden) press(btn("paletteTable"));
+  press(btn(id));
 }
 
 function open(pred: (block: MarkdownBlock) => boolean) {
@@ -216,7 +222,7 @@ describe("Bold / Italic / Insert row / column (INV-52, INV-36)", () => {
     expect(ta.value).toBe(`Hello <span style="color: ${CONFIG.edit.textColors.red.light}">word</span> here.`);
     expect(document.activeElement).toBe(ta);
     await selectInEditor(ta, ta.selectionStart, ta.selectionEnd);
-    press(btn("paletteFormat"));
+    expect(app.ui.palette.openPopoverKey()).toBe("format");
     press(popoverButton("Remove text color"));
     expect(ta.value).toBe("Hello word here.");
   });
@@ -226,9 +232,9 @@ describe("Bold / Italic / Insert row / column (INV-52, INV-36)", () => {
     const ta = open((b: MarkdownBlock) => b.type === "table");
     const caret = ta.value.indexOf("x") + 1;
     await selectInEditor(ta, caret, caret);
-    press(btn("paletteRow"));
+    pressTableItem("paletteRow");
     expect(ta.value.split("\n")).toHaveLength(4);
-    press(btn("paletteColumn"));
+    pressTableItem("paletteColumn");
     expect(ta.value.split("\n")[0].split("|").length).toBe(5);
     expect(app.drawing.body.getBody()).toBe(DOC);
   });
@@ -240,10 +246,10 @@ describe("palette wiring of unit A (5.15.5, INV-68)", () => {
     expect(off(btn("paletteFormat"))).toBe(true);
     open(isPara("Hello"));
     expect(off(btn("paletteFormat"))).toBe(false);
-    for (const id of ["paletteRowDelete", "paletteColumnDelete", "paletteTableOptions"]) expect(off(btn(id)), id).toBe(true);
+    for (const id of ["paletteRowDelete", "paletteColumnDelete", "paletteAlignLeft"]) expect(off(btn(id)), id).toBe(true);
   });
 
-  it("should close only the Format popover on Esc while it is open, and apply and close the editor on the next Esc (INV-53, PRT-V12, D9)", async () => {
+  it("AT-SUBP-03 should apply and close the editor on Esc and keep the Format Palette open", async () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     ta.value = "Changed.";
@@ -253,13 +259,10 @@ describe("palette wiring of unit A (5.15.5, INV-68)", () => {
     expect(menu.hidden).toBe(false);
     const first = keydown(ta, "Escape");
     expect(first.defaultPrevented).toBe(true);
-    expect(menu.hidden).toBe(true);
-    expect(app.blockEditor()).toBe(ta);
-    expect(ta.value).toBe("Changed.");
-    expect(app.ui.palette.isShown()).toBe(true);
-    keydown(ta, "Escape");
     expect(app.blockEditor()).toBeNull();
     expect(app.drawing.body.getBody()).toBe(DOC.replace("Hello word here.", "Changed."));
+    keydown(document.body, "Escape");
+    expect(menu.hidden).toBe(false);
     expect(app.ui.palette.isShown()).toBe(true);
   });
 
@@ -391,7 +394,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     const ta = open(isPara("Second"));
     typeInBlock(ta, "Line one\nLine two");
     await selectInEditor(ta, 4, 4); // Why: Offset 4 stands after "Line" in "Line one".
-    press(btn("paletteTable"));
+    pressTableItem("paletteInsertTable");
     expect(app.blockEditor()).toBeNull(); // Why: The commit runs synchronously.
     expect(app.drawing.body.getBody()).toContain(`Line one\n\n${T}\n\nLine two`);
     await settle();
@@ -406,7 +409,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     const ta = open(isPara("Second"));
     typeInBlock(ta, "Line one\nLine two");
     await selectInEditor(ta, 4, 4);
-    press(btn("paletteTable"));
+    pressTableItem("paletteInsertTable");
     await settle();
     keydown(openCellEl(), "Escape"); // Why: The cell is unchanged, so there is nothing more.
     press(btn("paletteUndo"));
@@ -426,7 +429,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     const ta = open(isPara("Second"));
     typeInBlock(ta, text);
     await selectInEditor(ta, caret, caret);
-    press(btn("paletteTable"));
+    pressTableItem("paletteInsertTable");
     expect(showToast).toHaveBeenCalledWith(M.insertNotPossible, TOAST_MS);
     expect(app.blockEditor()).toBe(ta);
     expect(ta.value).toBe(text);
@@ -438,8 +441,8 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
   it("AT-UI-36d should refuse in the table's source editor too (Insert table stays on there, INV-35)", async () => {
     await withDocument();
     const ta = open((b: MarkdownBlock) => b.type === "table");
-    expect(off(btn("paletteTable"))).toBe(false);
-    press(btn("paletteTable"));
+    expect(off(btn("paletteInsertTable"))).toBe(false);
+    pressTableItem("paletteInsertTable");
     expect(showToast).toHaveBeenCalledWith(M.insertNotPossible, TOAST_MS);
     expect(app.blockEditor()).toBe(ta);
   });
@@ -449,7 +452,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     keydown(document.body, "e"); // Spec: INV-31.
     await settle();
     expect(app.blockEditor()).not.toBeNull();
-    press(btn("paletteTable"));
+    pressTableItem("paletteInsertTable");
     await settle();
     expect(app.drawing.body.getBody()).toBe(T);
     expect(app.ui.blockEdit.cellState() !== null).toBe(true);
@@ -460,7 +463,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     keydown(ta, "Escape");
-    press(btn("paletteTable"));
+    pressTableItem("paletteInsertTable");
     expect(app.ui.blockEdit.cellState() !== null).toBe(false);
     await settle();
     expect(app.ui.blockEdit.cellState() !== null).toBe(true);
@@ -476,7 +479,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     const clear = vi.spyOn(app.ui.opening, "clearDocument");
     const render = vi.spyOn(app.ui, "renderWithTheme");
     const reload = vi.spyOn(app.ui, "reloadDocument");
-    press(btn("paletteTable"));
+    pressTableItem("paletteInsertTable");
     for (const key of ["i", "f", "n", "c", "l", "d", "r", "e"]) keydown(document.body, key);
     expect(app.index.isShown()).toBe(false);
     expect(app.search.isShown()).toBe(false);
@@ -497,7 +500,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     const ta = open(isPara("Second"));
     typeInBlock(ta, "Line one\nLine two");
     await selectInEditor(ta, 4, 13); // Why: The offsets select from "Line one" into "Line two".
-    press(btn("paletteTable"));
+    pressTableItem("paletteInsertTable");
     expect(app.drawing.body.getBody()).toContain(`Line one\nLine two\n\n${T}`);
   });
 
@@ -505,7 +508,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     await withDocument();
     const ta = open(isPara("Second"));
     await selectInEditor(ta, 3, 3);
-    press(btn("paletteTable"));
+    pressTableItem("paletteInsertTable");
     await settle();
     keydown(openCellEl(), "Escape");
     press(btn("paletteUndo"));
@@ -516,7 +519,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
 
   it("AT-UI-36g should open nothing after another operation before the render (11-c insertedBlockRendered)", async () => {
     await withDocument();
-    press(btn("paletteTable"));
+    pressTableItem("paletteInsertTable");
     open(isPara("Hello"));
     await settle();
     expect(app.ui.blockEdit.cellState() !== null).toBe(false);
@@ -542,7 +545,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     await withDocument();
     const ta = open(isPara("Hello"));
     keydown(ta, "Escape");
-    press(btn("paletteTable"));
+    pressTableItem("paletteInsertTable");
     const body = app.drawing.body.getBody();
     expect(body.indexOf(CONFIG.edit.tableTemplate)).toBeGreaterThan(body.indexOf("Hello word here."));
     expect(body.indexOf(CONFIG.edit.tableTemplate)).toBeLessThan(body.indexOf("Second para."));
@@ -552,7 +555,7 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
 
   it("should insert at the end of the document when not editing and nothing is opened yet", async () => {
     await withDocument();
-    press(btn("paletteTable"));
+    pressTableItem("paletteInsertTable");
     expect(app.drawing.body.getBody().trimEnd().endsWith(CONFIG.edit.tableTemplate)).toBe(true);
   });
 
@@ -560,19 +563,19 @@ describe("AT-UI-36 / 37 Insert table and Mermaid samples", () => {
     await withDocument();
     typeInEditor(DOC + "Typed\n");
     const insert = vi.spyOn(app.drawing.editing, "insertBlock");
-    press(btn("paletteTable"));
+    pressTableItem("paletteInsertTable");
     expect(insert).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith(M.editorRenderedFirst, TOAST_MS);
     expect(app.drawing.body.getBody()).toContain("Typed");
   });
 
-  it("AT-UI-37 should insert the sequence sample from the popover Sequence diagram and close the popover", async () => {
+  it("AT-UI-37 should insert the sequence sample and keep the Mermaid Palette open", async () => {
     await withDocument();
     const insert = vi.spyOn(app.drawing.editing, "insertBlock");
     press(btn("paletteMermaid"));
     press(popoverButton("Sequence diagram"));
     expect(insert.mock.calls[0][0]).toBe(CONFIG.edit.mermaidSamples.sequence);
-    expect((popoverButton("Sequence diagram").closest(".edit-palette-popover") as HTMLElement).hidden).toBe(true);
+    expect((popoverButton("Sequence diagram").closest(".edit-palette-sub-palette") as HTMLElement).hidden).toBe(false);
   });
 });
 
@@ -612,8 +615,8 @@ describe("AT-UI-61 an open table cell (5.15.5, INV-65, W7)", () => {
     await withDocument();
     tap(cellEl(1, 0));
     expect(app.ui.blockEdit.cellState() !== null).toBe(true);
-    for (const id of ["paletteTable", "paletteMermaid"]) expect(off(btn(id)), id).toBe(true);
-    for (const id of ["paletteRow", "paletteColumn", "paletteRowDelete", "paletteColumnDelete", "paletteTableOptions", "paletteFormat"]) {
+    for (const id of ["paletteInsertTable", "paletteMermaid"]) expect(off(btn(id)), id).toBe(true);
+    for (const id of ["paletteTable", "paletteRow", "paletteColumn", "paletteRowDelete", "paletteColumnDelete", "paletteAlignLeft", "paletteFormat"]) {
       expect(off(btn(id)), id).toBe(false);
     }
     expect(popoverButton("Remove alignment").getAttribute("aria-pressed")).toBe("true");
@@ -634,21 +637,21 @@ describe("AT-UI-61 an open table cell (5.15.5, INV-65, W7)", () => {
 
   it("should keep Delete row / column and Align column off outside a cell (also in the table's source)", async () => {
     await withDocument();
-    for (const id of ["paletteRowDelete", "paletteColumnDelete", "paletteTableOptions"]) expect(off(btn(id)), id).toBe(true);
+    for (const id of ["paletteRowDelete", "paletteColumnDelete", "paletteAlignLeft"]) expect(off(btn(id)), id).toBe(true);
     open((b: MarkdownBlock) => b.type === "table");
-    for (const id of ["paletteRowDelete", "paletteColumnDelete", "paletteTableOptions"]) expect(off(btn(id)), id).toBe(true);
+    for (const id of ["paletteRowDelete", "paletteColumnDelete", "paletteAlignLeft"]) expect(off(btn(id)), id).toBe(true);
     expect(off(btn("paletteRow"))).toBe(false);
   });
 
   it("should run INV-65 on the cell's table with the buttons: Insert row, Delete column, an alignment", async () => {
     await withDocument();
     tap(cellEl(1, 0));
-    press(btn("paletteRow"));
+    pressTableItem("paletteRow");
     expect(tableEl().rows.length).toBe(3);
     expect(cellEl(2, 0).classList.contains("grsmd-cell-editing")).toBe(true);
     press(btn("paletteColumnDelete"));
     expect(tableEl().rows[0].cells.length).toBe(1);
-    press(btn("paletteTableOptions"));
+    expect(tablePalette().hidden).toBe(false);
     press(popoverButton("Align right"));
     expect(tableRaw().split("\n")[1]).toMatch(/^\| -+: \|$/);
     expect(popoverButton("Align right").getAttribute("aria-pressed")).toBe("true");

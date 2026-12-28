@@ -68,6 +68,7 @@ type BlockEditHost = {
   hidePalette: (failed: () => void) => void;
   isPaletteNode: (node: EventTarget | null) => boolean;
   keepsPointerPress?: (node: Node | null) => boolean;
+  hasOpenSubPalette?: () => boolean;
   renderFromEditor: () => void;
   onEditorInput: () => void;
   onEditStateChanged: () => void;
@@ -88,7 +89,7 @@ const MOVE_EVENTS: Readonly<Record<string, "next" | "previous" | "below" | undef
 // Summary: PLACED_KINDS shall list the taps whose block keeps its place on screen when an editor above it closes first, and OPENING_ACTIONS the actions that open that block or its table.
 const PLACED_KINDS: Set<string | undefined> = new Set(["block", "cell", "tableSource"]);
 const OPENING_ACTIONS = new Set(["openBlockEditor", "startTableSession", "openTableSourceWithToast", "sendTargetTapped"]);
-const CELL_ACTIONS = new Set(["openCell", "commitCell", "discardCell", "endTableSession"]);
+const CELL_ACTIONS = new Set(["openCell", "commitCell", "discardCell", "endTableSession", "deleteOpenBlock"]);
 // Spec: INV-74.
 const RANGE_MESSAGES = CONFIG.messages.blockRange;
 // Spec: INV-52.
@@ -344,6 +345,20 @@ export default class BlockEditController {
   isEditing(): boolean {
     // Why: The editor itself decides, so a commit's onModelChanged (inside the transition) already sees the editor closed; a cell closes before its commit too.
     return this._editor !== null || this._cells.isOpen();
+  }
+
+  /**
+   * Spec: INV-146.
+   * Summary: The method shall tell whether the current block or table can be deleted or an empty insertion editor can be closed.
+   * @purity semi-pure-mutable
+   */
+  canDeleteOpenBlock(): boolean {
+    const editor = this._editor;
+    if (editor) {
+      if (this._isEditorLeft()) return false;
+      return editor.block.blockId !== null || editor.entry.readSelection().text.trim() === "";
+    }
+    return this._cells.isOpen() && !this._cells.isLeft();
   }
 
   /**
@@ -1055,6 +1070,10 @@ export default class BlockEditController {
     switch (guard) {
       case "isImeIdle":
         return !this._editor?.entry.isComposing() && !this._cells.isComposing();
+      case "hasOpenSubPalette":
+        return this.host.hasOpenSubPalette?.() === true;
+      case "canDeleteOpenBlock":
+        return this.canDeleteOpenBlock();
       case "hasUncommittedChange":
         return this.hasUncommittedChange();
       case "hasDocument":
@@ -1172,6 +1191,7 @@ export default class BlockEditController {
       copyBlockRange: ({ target }) => this._copyBlockRange(target),
       cutBlockRange: ({ target }) => this._cutBlockRange(target),
       deleteBlockRange: ({ target }) => this._deleteBlockRange(target),
+      deleteOpenBlock: () => this._deleteOpenBlock(),
     };
   }
 
@@ -1291,6 +1311,20 @@ export default class BlockEditController {
   _deleteBlockRange(target: BlockEditTarget | null) {
     if (target?.kind === "blockRange") void this.drawing.editing.deleteBlocks(target.firstId, target.lastId);
     this._ranges.clearSelection();
+  }
+
+  /** Spec: INV-146. @purity non-pure */
+  _deleteOpenBlock() {
+    const editor = this._editor;
+    const opened = editor ? editor.block.blockId : this._cells.sessionBlockId();
+    /** @purity non-pure */
+    const close = () => editor ? this._discardEditor() : this._cells.endSession();
+    if (opened === null) {
+      close();
+      return;
+    }
+    this.drawing.editing.deleteBlocks(opened, opened, close)
+      .catch(this.host.turn.entry((error) => console.error(`Rendering after deleting block ${opened} failed:`, errorNameForLog(error)))); // Spec: CON-03.
   }
 
   // Section: non-pure: internals: insert (INV-52)

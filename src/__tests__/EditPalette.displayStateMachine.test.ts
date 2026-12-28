@@ -41,13 +41,18 @@ const TABLE: Record<string, Record<string, ExpectedCell>> = {
   minimizeToggled: { [EXPANDED]: [MIN, []], ...menuRow(MIN), [MIN]: [EXPANDED, []] },
   mermaidButtonRun: { [EXPANDED]: [MERMAID, []], ...menuRow(MERMAID), [MERMAID]: [EXPANDED, []] },
   formatButtonRun: { [EXPANDED]: [FORMAT, []], ...menuRow(FORMAT), [FORMAT]: [EXPANDED, []] },
-  tableOptionsButtonRun: { [EXPANDED]: [TABLE_OPEN, []], ...menuRow(TABLE_OPEN), [TABLE_OPEN]: [EXPANDED, []] },
+  tableButtonRun: { [EXPANDED]: [TABLE_OPEN, []], ...menuRow(TABLE_OPEN), [TABLE_OPEN]: [EXPANDED, []] },
   saveAsButtonRun: { [EXPANDED]: [SAVE_AS, []], ...menuRow(SAVE_AS), [SAVE_AS]: [EXPANDED, []], [PAPER]: [EXPANDED, []] },
   pdfButtonRun: { [SAVE_AS]: [PAPER, []] },
-  popoverItemRun: menuRow(EXPANDED, ["runCommand"]),
-  popoverEscapePressed: menuRow(EXPANDED),
-  pointerPressedOutsidePalette: menuRow(EXPANDED),
-  openerDisabled: menuRow(EXPANDED),
+  popoverItemRun: {
+    ...menuRow(EXPANDED, ["runCommand"]),
+    [MERMAID]: [MERMAID, ["runCommand"]],
+    [FORMAT]: [FORMAT, ["runCommand"]],
+    [TABLE_OPEN]: [TABLE_OPEN, ["runCommand"]],
+  },
+  popoverEscapePressed: { [SAVE_AS]: [EXPANDED, []], [PAPER]: [EXPANDED, []] },
+  pointerPressedOutsidePalette: { [SAVE_AS]: [EXPANDED, []], [PAPER]: [EXPANDED, []] },
+  closePanelRequested: menuRow(EXPANDED),
   viewportResized: {
     [EXPANDED]: [EXPANDED, []],
     [MERMAID]: [MERMAID, []],
@@ -59,9 +64,9 @@ const TABLE: Record<string, Record<string, ExpectedCell>> = {
   },
 };
 
-const ALL_ON = { format: true, insertMermaid: true, tableOptions: true, textColor: true, linkPaste: true, linkRemove: true };
-const OPENER: Record<string, string> = { [MERMAID]: "paletteMermaid", [FORMAT]: "paletteFormat", [TABLE_OPEN]: "paletteTableOptions", [SAVE_AS]: "paletteSaveAs" };
-const STATE_KEY: Record<string, string> = { [MERMAID]: "insertMermaid", [FORMAT]: "format", [TABLE_OPEN]: "tableOptions" };
+const ALL_ON = { bold: true, format: true, insertMermaid: true, insertTable: true, tableOptions: true, textColor: true, linkPaste: true, linkRemove: true };
+const OPENER: Record<string, string> = { [MERMAID]: "paletteMermaid", [FORMAT]: "paletteFormat", [TABLE_OPEN]: "paletteTable", [SAVE_AS]: "paletteSaveAs" };
+const SUB_PALETTES = [MERMAID, FORMAT, TABLE_OPEN];
 
 let palette: EditPalette;
 let host: { turn: EventTurn; runCommand: Mock };
@@ -130,8 +135,8 @@ function stimulus(event: string, state: string) {
       return state === HIDDEN || state === MIN ? null : () => press(btn("paletteMermaid"));
     case "formatButtonRun":
       return state === HIDDEN || state === MIN ? null : () => press(btn("paletteFormat"));
-    case "tableOptionsButtonRun":
-      return state === HIDDEN || state === MIN ? null : () => press(btn("paletteTableOptions"));
+    case "tableButtonRun":
+      return state === HIDDEN || state === MIN ? null : () => press(btn("paletteTable"));
     case "saveAsButtonRun":
       return state === HIDDEN || state === MIN ? null : () => press(btn("paletteSaveAs"));
     case "pdfButtonRun":
@@ -142,8 +147,8 @@ function stimulus(event: string, state: string) {
       return state === HIDDEN ? null : () => keydown(document.body, "Escape");
     case "pointerPressedOutsidePalette":
       return state === HIDDEN ? null : () => pointer(document.body, "pointerdown");
-    case "openerDisabled":
-      return STATE_KEY[state] ? () => palette.setButtonStates({ ...ALL_ON, [STATE_KEY[state]]: false }) : null;
+    case "closePanelRequested":
+      return null;
     case "viewportResized":
       return state === HIDDEN ? null : () => window.dispatchEvent(new Event("resize"));
     default:
@@ -236,12 +241,22 @@ describe("AT-PDS actions", () => {
     expect(host.runCommand).toHaveBeenCalledWith("alignColumn", "right");
   });
 
-  it("should close on openerDisabled only for the open popover's opener, and stay open when other buttons become disabled", () => {
+  it("AT-SUBP-02 should let the open Format Palette be closed by its opener after editing ends", () => {
     inState(FORMAT);
-    palette.setButtonStates({ ...ALL_ON, insertMermaid: false, tableOptions: false, textColor: false });
+    palette.setButtonStates({ ...ALL_ON, format: false, textColor: false });
     expect(observedState()).toBe(FORMAT);
-    palette.setButtonStates({ ...ALL_ON, format: false });
+    expect(btn("paletteFormat").getAttribute("aria-disabled")).toBe("false");
+    press(btn("paletteFormat"));
     expect(observedState()).toBe(EXPANDED);
+    expect(btn("paletteFormat").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("AT-SUBP-05 should hide the selected sub-palette on minimize and restore the same one", () => {
+    inState(TABLE_OPEN);
+    longPressGrip();
+    expect(observedState()).toBe(MIN);
+    longPressGrip();
+    expect(observedState()).toBe(TABLE_OPEN);
   });
 
   it("should throw for an unknown event", () => {
@@ -250,16 +265,16 @@ describe("AT-PDS actions", () => {
 });
 
 describe("AT-PDS-11 an action that throws leaves the next state of the table (RVF-72)", () => {
-  it("should close the popover when the command of a popover item throws, and let its opener open it again", () => {
+  it("should keep the Mermaid Palette open when an item command throws, and let its opener close it", () => {
     palette.show();
     palette.dispatchDisplay("mermaidButtonRun");
     host.runCommand.mockImplementationOnce(() => {
       throw new Error("insert failed");
     });
     expect(() => palette.dispatchDisplay("popoverItemRun", { command: "insertMermaid", arg: "flowchart" })).toThrow("insert failed");
-    expect(observedState()).toBe(EXPANDED);
-    palette.dispatchDisplay("mermaidButtonRun");
     expect(observedState()).toBe(MERMAID);
+    palette.dispatchDisplay("mermaidButtonRun");
+    expect(observedState()).toBe(EXPANDED);
   });
 });
 
@@ -281,17 +296,24 @@ describe("AT-PDS-10 the paletteDisplayStateMachine definition matches the spec",
     expect(act("paletteHidden", EXPANDED)).toEqual(["endEditLook", "sendDisplayHidden"]);
     for (const m of MENUS) {
       expect(act("paletteHidden", m)).toEqual(["endEditLook", "closePopover", "sendDisplayHidden"]);
-      expect(act("minimizeToggled", m)).toEqual(["closePopover", "keepGripPosition"]);
-      expect(act("popoverItemRun", m)).toEqual(["closePopover", "runItemCommand"]);
-      expect(act("popoverEscapePressed", m)).toEqual(["closePopover"]);
-      expect(act("pointerPressedOutsidePalette", m)).toEqual(["closePopover"]);
-      expect(act("openerDisabled", m)).toEqual(["closePopover"]);
-      expect(act("viewportResized", m)).toEqual(["clampIntoViewport", "placePopover"]);
+      expect(act("closePanelRequested", m)).toEqual(["closePopover"]);
+      expect(act("viewportResized", m)).toEqual(["clampIntoViewport"]);
+      if (SUB_PALETTES.includes(m)) {
+        expect(act("minimizeToggled", m)).toEqual(["rememberSubPalette", "closePopover", "keepGripPosition"]);
+        expect(act("popoverItemRun", m)).toEqual(["runItemCommand"]);
+        expect(paletteDisplayStateMachine.popoverEscapePressed[m]).toBeNull();
+        expect(paletteDisplayStateMachine.pointerPressedOutsidePalette[m]).toBeNull();
+      } else {
+        expect(act("minimizeToggled", m)).toEqual(["closePopover", "keepGripPosition"]);
+        expect(act("popoverItemRun", m)).toEqual(["closePopover", "runItemCommand"]);
+        expect(act("popoverEscapePressed", m)).toEqual(["closePopover"]);
+        expect(act("pointerPressedOutsidePalette", m)).toEqual(["closePopover"]);
+      }
     }
-    expect(act("paletteHidden", MIN)).toEqual(["endEditLook", "restoreExpandedLayout", "sendDisplayHidden"]);
+    expect(act("paletteHidden", MIN)).toEqual(["endEditLook", "restoreExpandedLayout", "forgetSubPalette", "sendDisplayHidden"]);
     expect(act("minimizeToggled", EXPANDED)).toEqual(["keepGripPosition"]);
-    expect(act("minimizeToggled", MIN)).toEqual(["keepGripPosition", "clampIntoViewport"]);
-    const runs = { mermaidButtonRun: [MERMAID], formatButtonRun: [FORMAT], tableOptionsButtonRun: [TABLE_OPEN], saveAsButtonRun: [SAVE_AS, PAPER] };
+    expect(act("minimizeToggled", MIN)).toEqual(["keepGripPosition", "clampIntoViewport", "restoreSubPalette"]);
+    const runs = { mermaidButtonRun: [MERMAID], formatButtonRun: [FORMAT], tableButtonRun: [TABLE_OPEN], saveAsButtonRun: [SAVE_AS, PAPER] };
     for (const [event, own] of Object.entries(runs)) {
       expect(act(event, EXPANDED)).toEqual(["openPopover"]);
       for (const m of MENUS) expect(act(event, m)).toEqual(own.includes(m) ? ["closePopover"] : ["closePopover", "openPopover"]);
@@ -336,12 +358,12 @@ describe("AT-PDS-13 a press outside the palette is one event of two state machin
   it.each([
     ["the gesture first", ["dispatch", "dispatchDisplay"]],
     ["the display first", ["dispatchDisplay", "dispatch"]],
-  ] as const)("AT-PDS-13a (11-d, 11-f) should close the menu and forget the grip tap with %s", (_name, order) => {
+  ] as const)("AT-PDS-13a (11-d, 11-f) should keep the sub-palette and forget the grip tap with %s", (_name, order) => {
     inState(FORMAT);
     palette._gripTap = { pointerType: "mouse", time: 0, count: 1 };
     host.turn.run(() => {
       for (const method of order) palette[method]("pointerPressedOutsidePalette");
     });
-    expect([observedState(), palette._gripTap, palette._currentPaletteGestureState]).toEqual([EXPANDED, null, "idle"]);
+    expect([observedState(), palette._gripTap, palette._currentPaletteGestureState]).toEqual([FORMAT, null, "idle"]);
   });
 });

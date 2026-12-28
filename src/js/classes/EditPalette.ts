@@ -6,10 +6,11 @@ import type { TableEntry, Transition } from "../stateTable.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import EventTimer from "./EventTimer.ts";
 import type EventTurn from "./EventTurn.ts";
-import { isBeyondDragThreshold } from "../pointerInput.ts";
+import { isBeyondDragThreshold, isPointerlessClick } from "../pointerInput.ts";
 import { isImeKey } from "../keyInput.ts";
+import { paletteViewport, placeSubPalette } from "../subPalettePlacement.ts";
 
-/** Summary: The type shall hold one button of the palette or of a popover (stateKey: the key of setButtonStates(); null = always enabled; without an icon the button shows its label). */
+/** Summary: The type shall hold one button of the palette, a sub-palette or a menu (stateKey: the key of setButtonStates(); null = always enabled; without an icon the button shows its label). */
 type PaletteItem = {
   id?: string;
   command: string;
@@ -21,7 +22,7 @@ type PaletteItem = {
 };
 
 /** Summary: The type shall hold what a palette button does when it is pressed and released. */
-type PaletteButtonInfo = { command: string; arg: string | undefined; stateKey: string | null; popover: string | null };
+type PaletteButtonInfo = { command: string; arg: string | undefined; stateKey: string | null; popover: string | null; enabled: boolean };
 
 /** Summary: The type shall hold which buttons can work now, by their state key, and the alignment of the column of now (5.15.5). */
 export type PaletteButtonStates = {
@@ -33,6 +34,7 @@ export type PaletteButtonStates = {
   linkRemove?: boolean;
   insertTable?: boolean;
   insertMermaid?: boolean;
+  deleteBlock?: boolean;
   undo?: boolean;
   insertRow?: boolean;
   insertColumn?: boolean;
@@ -47,6 +49,7 @@ export type PaletteButtonStates = {
 type PopoverDef = {
   id: string;
   label: string;
+  isSubPalette?: boolean;
   openState: string;
   runEvent: string;
   items?: PaletteItem[];
@@ -145,7 +148,7 @@ const ICONS: Record<string, string> = {
   rowDelete: `<svg viewBox="0 0 24 24" ${STROKE}><rect x="3.5" y="3" width="17" height="10" rx="1.5"/><path d="M3.5 8h17M9.2 3v10M14.8 3v10M8.5 18.5h7"/></svg>`,
   col: `<svg viewBox="0 0 24 24" ${STROKE}><rect x="3" y="3.5" width="10" height="17" rx="1.5"/><path d="M8 3.5v17M3 9.2h10M3 14.8h10M15.5 12h6M18.5 9v6"/></svg>`,
   colDelete: `<svg viewBox="0 0 24 24" ${STROKE}><rect x="3" y="3.5" width="10" height="17" rx="1.5"/><path d="M8 3.5v17M3 9.2h10M3 14.8h10M15 12h7"/></svg>`,
-  tableOptions: `<svg viewBox="0 0 24 24" ${STROKE}><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg>`,
+  deleteBlock: `<svg viewBox="0 0 24 24" ${STROKE}><path d="M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6M14 10v6"/></svg>`,
   mermaid: `<svg viewBox="0 0 24 24" ${STROKE}><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg>`,
   save: `<svg viewBox="0 0 24 24" ${STROKE}><path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>`,
   saveas: `<svg viewBox="0 0 24 24" ${STROKE}><path d="M11.5 20H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h10l3 3v3.5"/><path d="M8 4v5h7V4M8 20v-6h4"/><path d="M14 21l.7-2.8 4.8-4.8a1.4 1.4 0 0 1 2 2l-4.8 4.8z"/></svg>`,
@@ -173,7 +176,7 @@ const ICONS: Record<string, string> = {
 const paper = (size: string, label: string): PaletteItem => ({ command: "savePdf", arg: size, label, stateKey: null });
 
 // Spec: 5.15.1, 11-f.
-// Summary: A popover of more rows (Text format: the formats, then the math) shall have rows instead of items.
+// Summary: Panels with separate rows shall have rows instead of items.
 const POPOVERS: Record<string, PopoverDef> = {
   // Spec: INV-116.
   saveAs: {
@@ -199,18 +202,20 @@ const POPOVERS: Record<string, PopoverDef> = {
   mermaid: {
     id: "paletteMermaidMenu",
     label: L.mermaidMenu,
+    isSubPalette: true,
     openState: MERMAID_OPEN,
     runEvent: "mermaidButtonRun",
     items: [
-      { command: "insertMermaid", arg: "flowchart", label: L.flowchart, icon: "mermaid", stateKey: null },
-      { command: "insertMermaid", arg: "sequence", label: L.sequence, icon: "seq", stateKey: null },
-      { command: "insertMermaid", arg: "state", label: L.state, icon: "state", stateKey: null },
-      { command: "insertMermaid", arg: "class", label: L.class, icon: "class", stateKey: null },
+      { command: "insertMermaid", arg: "flowchart", label: L.flowchart, icon: "mermaid", stateKey: "insertMermaid" },
+      { command: "insertMermaid", arg: "sequence", label: L.sequence, icon: "seq", stateKey: "insertMermaid" },
+      { command: "insertMermaid", arg: "state", label: L.state, icon: "state", stateKey: "insertMermaid" },
+      { command: "insertMermaid", arg: "class", label: L.class, icon: "class", stateKey: "insertMermaid" },
     ],
   },
   format: {
     id: "paletteFormatMenu",
     label: L.format,
+    isSubPalette: true,
     openState: FORMAT_OPEN,
     runEvent: "formatButtonRun",
     rows: [
@@ -231,10 +236,16 @@ const POPOVERS: Record<string, PopoverDef> = {
   },
   table: {
     id: "paletteTableMenu",
-    label: L.tableOptions,
+    label: L.table,
+    isSubPalette: true,
     openState: TABLE_OPEN,
-    runEvent: "tableOptionsButtonRun",
+    runEvent: "tableButtonRun",
     items: [
+      { id: "paletteInsertTable", command: "insertTable", label: L.insertTable, icon: "table", stateKey: "insertTable" },
+      { id: "paletteRow", command: "insertRow", label: L.insertRow, icon: "row", stateKey: "insertRow" },
+      { id: "paletteRowDelete", command: "rowDelete", label: L.rowDelete, icon: "rowDelete", stateKey: "rowDelete" },
+      { id: "paletteColumn", command: "insertColumn", label: L.insertColumn, icon: "col", stateKey: "insertColumn" },
+      { id: "paletteColumnDelete", command: "columnDelete", label: L.columnDelete, icon: "colDelete", stateKey: "columnDelete" },
       { id: "paletteAlignLeft", command: "alignColumn", arg: "left", label: L.alignLeft, icon: "alignLeft", stateKey: "tableOptions" },
       { id: "paletteAlignCenter", command: "alignColumn", arg: "center", label: L.alignCenter, icon: "alignCenter", stateKey: "tableOptions" },
       { id: "paletteAlignRight", command: "alignColumn", arg: "right", label: L.alignRight, icon: "alignRight", stateKey: "tableOptions" },
@@ -301,11 +312,14 @@ const popoverSwitchTransition = (state: string) => cell(state, ["closePopover", 
 /** @purity pure */
 const popoverCloseTransition = (actions: string[] = []) => cell(EXPANDED, ["closePopover", ...actions]);
 const minimize = cell(MINIMIZED, ["closePopover", "keepGripPosition"]);
+const minimizeSubPalette = cell(MINIMIZED, ["rememberSubPalette", "closePopover", "keepGripPosition"]);
 const hideWithMenu = cell(HIDDEN, ["endEditLook", "closePopover", "sendDisplayHidden"]);
+const menuClosed = popoverCloseTransition();
+const menuItemRun = popoverCloseTransition(["runItemCommand"]);
+/** Spec: INV-145. @purity pure */
+const subPaletteItemRun = (state: string) => cell(state, ["runItemCommand"]);
 /** @purity pure */
-const withMenuOpen = (each: TableEntry) => DISPLAY_STATES.map((state) => (state.endsWith("MenuOpen") ? each : null));
-/** @purity pure */
-const resizeTransition = (state: string) => cell(state, ["clampIntoViewport", "placePopover"]);
+const resizeTransition = (state: string) => cell(state, ["clampIntoViewport"]);
 
 /** Spec: 11-f. */
 export const paletteDisplayStateMachine: PaletteStateMachine = Object.freeze({
@@ -316,29 +330,29 @@ export const paletteDisplayStateMachine: PaletteStateMachine = Object.freeze({
     hideWithMenu,
     hideWithMenu,
     hideWithMenu,
-    cell(HIDDEN, ["endEditLook", "restoreExpandedLayout", "sendDisplayHidden"]),
+    cell(HIDDEN, ["endEditLook", "restoreExpandedLayout", "forgetSubPalette", "sendDisplayHidden"]),
     hideWithMenu,
     hideWithMenu,
   ),
   minimizeToggled: displayTransitions(
     null,
     cell(MINIMIZED, ["keepGripPosition"]),
-    minimize,
-    minimize,
-    minimize,
-    cell(EXPANDED, ["keepGripPosition", "clampIntoViewport"]),
+    minimizeSubPalette,
+    minimizeSubPalette,
+    minimizeSubPalette,
+    cell(EXPANDED, ["keepGripPosition", "clampIntoViewport", "restoreSubPalette"]),
     minimize,
     minimize,
   ),
   mermaidButtonRun: displayTransitions(null, cell(MERMAID_OPEN, ["openPopover"]), popoverCloseTransition(), popoverSwitchTransition(MERMAID_OPEN), popoverSwitchTransition(MERMAID_OPEN), null, popoverSwitchTransition(MERMAID_OPEN), popoverSwitchTransition(MERMAID_OPEN)),
   formatButtonRun: displayTransitions(null, cell(FORMAT_OPEN, ["openPopover"]), popoverSwitchTransition(FORMAT_OPEN), popoverCloseTransition(), popoverSwitchTransition(FORMAT_OPEN), null, popoverSwitchTransition(FORMAT_OPEN), popoverSwitchTransition(FORMAT_OPEN)),
-  tableOptionsButtonRun: displayTransitions(null, cell(TABLE_OPEN, ["openPopover"]), popoverSwitchTransition(TABLE_OPEN), popoverSwitchTransition(TABLE_OPEN), popoverCloseTransition(), null, popoverSwitchTransition(TABLE_OPEN), popoverSwitchTransition(TABLE_OPEN)),
+  tableButtonRun: displayTransitions(null, cell(TABLE_OPEN, ["openPopover"]), popoverSwitchTransition(TABLE_OPEN), popoverSwitchTransition(TABLE_OPEN), popoverCloseTransition(), null, popoverSwitchTransition(TABLE_OPEN), popoverSwitchTransition(TABLE_OPEN)),
   saveAsButtonRun: displayTransitions(null, cell(SAVE_AS_OPEN, ["openPopover"]), popoverSwitchTransition(SAVE_AS_OPEN), popoverSwitchTransition(SAVE_AS_OPEN), popoverSwitchTransition(SAVE_AS_OPEN), null, popoverCloseTransition(), popoverCloseTransition()),
   pdfButtonRun: displayTransitions(null, null, null, null, null, null, popoverSwitchTransition(PAPER_OPEN)),
-  popoverItemRun: displayTransitions(...withMenuOpen(popoverCloseTransition(["runItemCommand"]))),
-  popoverEscapePressed: displayTransitions(...withMenuOpen(popoverCloseTransition())),
-  pointerPressedOutsidePalette: displayTransitions(...withMenuOpen(popoverCloseTransition())),
-  openerDisabled: displayTransitions(...withMenuOpen(popoverCloseTransition())),
+  popoverItemRun: displayTransitions(null, null, subPaletteItemRun(MERMAID_OPEN), subPaletteItemRun(FORMAT_OPEN), subPaletteItemRun(TABLE_OPEN), null, menuItemRun, menuItemRun),
+  popoverEscapePressed: displayTransitions(null, null, null, null, null, null, menuClosed, menuClosed),
+  pointerPressedOutsidePalette: displayTransitions(null, null, null, null, null, null, menuClosed, menuClosed),
+  closePanelRequested: displayTransitions(null, null, menuClosed, menuClosed, menuClosed, null, menuClosed, menuClosed),
   viewportResized: displayTransitions(
     null,
     cell(EXPANDED, ["clampIntoViewport"]),
@@ -380,17 +394,13 @@ function paletteRows(mod: string, secondSaveAs: string | null): Array<Array<Pale
       { id: "paletteItalic", command: "italic", label: L.italic(mod), icon: "italic", stateKey: "italic" },
       { id: "paletteFormat", command: "openPopover", popover: "format", label: L.format, icon: "format", stateKey: "format" },
       { id: "paletteMermaid", command: "openPopover", popover: "mermaid", label: L.mermaid, icon: "mermaid", stateKey: "insertMermaid" },
-      { id: "paletteSave", command: "save", label: L.save(mod), icon: "save", stateKey: null },
-      { id: "paletteSaveAs", command: "saveAs", popover: "saveAs", label: L.saveAs(mod, secondSaveAs), icon: "saveas", stateKey: null },
     ],
     [
-      { id: "paletteTable", command: "insertTable", label: L.insertTable, icon: "table", stateKey: "insertTable" },
-      { id: "paletteRow", command: "insertRow", label: L.insertRow, icon: "row", stateKey: "insertRow" },
-      { id: "paletteRowDelete", command: "rowDelete", label: L.rowDelete, icon: "rowDelete", stateKey: "rowDelete" },
-      { id: "paletteColumn", command: "insertColumn", label: L.insertColumn, icon: "col", stateKey: "insertColumn" },
-      { id: "paletteColumnDelete", command: "columnDelete", label: L.columnDelete, icon: "colDelete", stateKey: "columnDelete" },
-      { id: "paletteTableOptions", command: "openPopover", popover: "table", label: L.tableOptions, icon: "tableOptions", stateKey: "tableOptions" },
+      { id: "paletteTable", command: "openPopover", popover: "table", label: L.table, icon: "table", stateKey: null },
+      { id: "paletteDeleteBlock", command: "deleteBlock", label: L.deleteBlock(mod), icon: "deleteBlock", stateKey: "deleteBlock" },
       { id: "paletteUndo", command: "undo", label: L.undo(mod), icon: "undo", stateKey: "undo" },
+      { id: "paletteSave", command: "save", label: L.save(mod), icon: "save", stateKey: null },
+      { id: "paletteSaveAs", command: "saveAs", popover: "saveAs", label: L.saveAs(mod, secondSaveAs), icon: "saveas", stateKey: null },
     ],
   ];
 }
@@ -433,7 +443,7 @@ function createButton(id: string | null | undefined, label: string, iconHtml: st
  * Spec: 5.15, 11-d, 11-f, INV-53.
  * Why: The elements are known by reference only, never looked up by id, because the user's HTML in the preview can hold the same id.
  * Summary: runCommand() shall get an arg only for insertMermaid (a CONFIG.edit.mermaidSamples key), textColor (red / blue / green / none) and alignColumn (left / center / right / none).
- * Summary: When a popover (format / mermaid / table) is open, the palette shall call onPopoverOpened(key), so that the host can set its button states.
+ * Summary: When a panel opens, the palette shall notify the host so that it can set its button states.
  */
 export default class EditPalette {
   declare host: EditPaletteHost;
@@ -448,17 +458,17 @@ export default class EditPalette {
   declare _openers: Record<string, HTMLElement>;
   declare _popovers: Record<string, HTMLElement>;
   declare _root: HTMLDivElement;
+  declare _rows: HTMLElement[];
   declare _status: HTMLDivElement;
   declare _codeButtons: HTMLButtonElement[];
-  declare _onPointerDown: (e: PointerEvent) => void;
   declare _onPointerMove: (e: PointerEvent) => void;
   declare _onPointerUp: (e: PointerEvent) => void;
   declare _onPointerCancel: (e: PointerEvent) => void;
-  declare _onPaletteDoubleClick: () => void;
   declare _onDocumentPointerDown: (e: PointerEvent) => void;
+  declare _onDocumentClick: (e: MouseEvent) => void;
   declare _onDocumentKeyDown: (e: KeyboardEvent) => void;
   declare _onResize: () => void;
-  declare _onContextMenu: (e: Event) => void;
+  declare _subPaletteToRestore: string | null;
   declare _cornerFrame: number;
   declare _dueButtonStates: (() => PaletteButtonStates) | null;
   declare _lastBox: { width: number; height: number; right: number; bottom: number } | null;
@@ -483,6 +493,7 @@ export default class EditPalette {
     this._dueButtonStates = null; // Summary: The field shall hold how to work out the button states that were asked for while the palette was hidden, or null.
     this._lastBox = null;
     this._grip = null;
+    this._subPaletteToRestore = null;
     this._buttons = new Map();
     this._openers = {}; // Summary: The field shall hold the opener button of each popover key.
     this._popovers = {};
@@ -495,22 +506,33 @@ export default class EditPalette {
     this._codeButtons = [
       { id: "paletteRedo", command: "redo", label: L.redo(mod), icon: "redo", stateKey: "redo" },
       { id: "paletteFind", command: "find", label: L.find(mod), icon: "find", stateKey: null },
-    ].map((item) => this._codeButton(item));
+    ].map((item) => this._buildButton(item, null));
 
     for (const [key, def] of Object.entries(POPOVERS)) this._popovers[key] = this._buildPopover(def);
 
-    this._createListeners();
+    const { turn } = host;
+    this._onPointerMove = turn.entry((e: PointerEvent) => this._handlePointerMove(e));
+    this._onPointerUp = turn.entry((e: PointerEvent) => this._handlePointerUp(e));
+    this._onPointerCancel = turn.entry((e: PointerEvent) => this._handlePointerCancel(e));
+    this._onDocumentPointerDown = turn.entry((e: PointerEvent) => this._handleDocumentPointerDown(e));
+    /** Spec: INV-145. @purity non-pure */
+    this._onDocumentClick = turn.entry((e: MouseEvent) => {
+      if (isPointerlessClick(e)) this._closeSubPaletteForOutsideButton(e.target);
+    });
+    this._onDocumentKeyDown = turn.entry((e: KeyboardEvent) => this._handleDocumentKeyDown(e));
+    this._onResize = turn.entry(() => this.dispatchDisplay("viewportResized"));
+    const onPointerDown = turn.entry((e: PointerEvent) => this._handlePointerDown(e));
+    const onContextMenu = turn.entry((e: Event) => e.preventDefault()); // Spec: INV-68.
     for (const el of this._containers()) {
-      el.addEventListener("pointerdown", this._onPointerDown);
-      el.addEventListener("contextmenu", this._onContextMenu);
+      el.addEventListener("pointerdown", onPointerDown);
+      el.addEventListener("contextmenu", onContextMenu);
     }
     // Spec: INV-68.
     // Why: The listener sits on the palette, not the grip: the grip press captures
     // the pointer on the palette, so the browser sends the dblclick there.
-    this._root.addEventListener("dblclick", this._onPaletteDoubleClick);
+    this._root.addEventListener("dblclick", turn.entry(() => this.dispatch("gripDoubleClicked")));
 
     document.body.append(...this._containers());
-    this.setButtonStates({});
   }
 
   // Section: semi-pure-mutable: public API (spec 3.2)
@@ -526,6 +548,12 @@ export default class EditPalette {
    */
   openPopoverKey(): string | null {
     return this._findOpenPopoverKey();
+  }
+
+  /** Spec: INV-145. @purity semi-pure-mutable */
+  hasOpenSubPalette(): boolean {
+    const key = this._findOpenPopoverKey() ?? this._subPaletteToRestore;
+    return key !== null && POPOVERS[key].isSubPalette === true;
   }
 
   /**
@@ -614,28 +642,6 @@ export default class EditPalette {
     return { left: rect.left, top: rect.top };
   }
 
-  // Section: non-pure
-
-  /** @purity non-pure */
-  _createListeners() {
-    /** @purity non-pure */
-    this._onPointerDown = this.host.turn.entry((e: PointerEvent) => this._handlePointerDown(e));
-    /** @purity non-pure */
-    this._onPointerMove = this.host.turn.entry((e: PointerEvent) => this._handlePointerMove(e));
-    /** @purity non-pure */
-    this._onPointerUp = this.host.turn.entry((e: PointerEvent) => this._handlePointerUp(e));
-    /** @purity non-pure */
-    this._onPointerCancel = this.host.turn.entry((e: PointerEvent) => this._handlePointerCancel(e));
-    this._onPaletteDoubleClick = this.host.turn.entry(() => this.dispatch("gripDoubleClicked"));
-    /** @purity non-pure */
-    this._onDocumentPointerDown = this.host.turn.entry((e: PointerEvent) => this._handleDocumentPointerDown(e));
-    /** @purity non-pure */
-    this._onDocumentKeyDown = this.host.turn.entry((e: KeyboardEvent) => this._handleDocumentKeyDown(e));
-    this._onResize = this.host.turn.entry(() => this.dispatchDisplay("viewportResized"));
-    /** @purity non-pure */
-    this._onContextMenu = this.host.turn.entry((e: Event) => e.preventDefault()); // Spec: INV-68.
-  }
-
   // Section: non-pure: public API (spec 3.2)
 
   /**
@@ -666,12 +672,11 @@ export default class EditPalette {
   setButtonStates(states: PaletteButtonStates) {
     this._dueButtonStates = null;
     for (const [button, info] of this._buttons) {
-      const enabled = info.stateKey === null || Boolean((states as Record<string, unknown>)[info.stateKey]);
-      setAttributeIfChanged(button, "aria-disabled", String(!enabled));
+      info.enabled = info.stateKey === null || Boolean((states as Record<string, unknown>)[info.stateKey]);
+      const canClose = button.getAttribute("aria-expanded") === "true";
+      setAttributeIfChanged(button, "aria-disabled", String(!info.enabled && !canClose));
       if (info.command === "alignColumn") setAttributeIfChanged(button, "aria-pressed", String(states.alignment === info.arg));
     }
-    const key = this._findOpenPopoverKey();
-    if (key && isPaletteButtonDisabled(this._openers[key])) this.dispatchDisplay("openerDisabled");
   }
 
   /**
@@ -736,7 +741,8 @@ export default class EditPalette {
   setMode(mode: "markdown" | "code") {
     const isCode = mode === "code";
     if (isCode === this._root.classList.contains(CODE_CLASS)) return;
-    if (this._findOpenPopoverKey()) this.dispatchDisplay("popoverEscapePressed");
+    this._subPaletteToRestore = null;
+    if (this._findOpenPopoverKey()) this.dispatchDisplay("closePanelRequested");
     this._root.classList.toggle(CODE_CLASS, isCode);
     // Spec: INV-116 (5).
     // Why: The code editor's [Save as] opens nothing, so it does not say that it could.
@@ -746,12 +752,15 @@ export default class EditPalette {
     for (const [button, info] of this._buttons) {
       if (this._root.contains(button)) button.hidden = isCode && !CODE_COMMANDS.has(info.command);
     }
-    const undo = ([...this._buttons].find(([, info]) => info.command === "undo") as [HTMLElement, PaletteButtonInfo])[0];
-    const rows = this._root.querySelectorAll(":scope > .edit-palette-row");
+    const [firstRow, secondRow] = this._rows;
+    const from = isCode ? secondRow : firstRow;
+    const save = from.querySelector(":scope > #paletteSave") as HTMLElement;
+    const undo = from.querySelector(":scope > #paletteUndo") as HTMLElement;
+    const saveAs = this._openers.saveAs;
     if (isCode) {
-      rows[0].append(undo, ...this._codeButtons);
+      firstRow.append(save, saveAs, undo, ...this._codeButtons);
     } else {
-      rows[1].append(undo);
+      secondRow.append(undo, save, saveAs);
       for (const button of this._codeButtons) button.remove();
     }
   }
@@ -778,16 +787,6 @@ export default class EditPalette {
   dispatchDisplay(event: string, input: PaletteDisplayInput = {}) {
     if (!paletteDisplayStateMachine[event]) throw new Error(`Unknown palette display event: ${event}`);
     this._displayEvents.post(event, input);
-  }
-
-  /**
-   * Summary: The method shall make the button once, for setMode("code") to put in the palette (NE-2).
-   * @purity non-pure
-   */
-  _codeButton(item: { id: string; command: string; label: string; icon: string; stateKey: string | null }): HTMLButtonElement {
-    const button = createButton(item.id, item.label, ICONS[item.icon]);
-    this._buttons.set(button, { command: item.command, arg: undefined, stateKey: item.stateKey, popover: null });
-    return button;
   }
 
   /**
@@ -931,9 +930,12 @@ export default class EditPalette {
     if (!info || isPaletteButtonDisabled(button)) return;
     if (this._opensPopover(button, info)) {
       this.dispatchDisplay(POPOVERS[info.popover as string].runEvent);
-    } else if (info.popover && !this._root.contains(button)) {
-      this.dispatchDisplay("popoverItemRun", { command: info.command, arg: info.arg });
+    } else if (!this._root.contains(button)) {
+      if (info.popover === this._findOpenPopoverKey()) {
+        this.dispatchDisplay("popoverItemRun", { command: info.command, arg: info.arg });
+      }
     } else {
+      if (this.hasOpenSubPalette()) this.dispatchDisplay("closePanelRequested");
       this.host.turn.add(() => this.host.runCommand(info.command));
     }
   }
@@ -958,7 +960,8 @@ export default class EditPalette {
       case "placeAtBottomRight": {
         const rect = this._root.getBoundingClientRect();
         const margin = CONFIG.edit.paletteMarginPx;
-        this._placeAt(window.innerWidth - rect.width - margin, window.innerHeight - rect.height - margin);
+        const view = paletteViewport();
+        this._placeAt(view.right - rect.width - margin, view.bottom - rect.height - margin);
         break;
       }
       case "closePopover":
@@ -967,9 +970,18 @@ export default class EditPalette {
       case "openPopover":
         this._setPopoverOpen(this._popoverKeyOf(to), true);
         break;
-      case "placePopover":
-        this._placePopover(this._popovers[this._popoverKeyOf(to) as string]);
+      case "rememberSubPalette":
+        this._subPaletteToRestore = this._popoverKeyOf(from);
         break;
+      case "forgetSubPalette":
+        this._subPaletteToRestore = null;
+        break;
+      case "restoreSubPalette": {
+        const key = this._subPaletteToRestore;
+        this._subPaletteToRestore = null;
+        if (key) this.dispatchDisplay(POPOVERS[key].runEvent);
+        break;
+      }
       case "restoreExpandedLayout":
         this._root.classList.remove(MINIMIZED_CLASS);
         break;
@@ -1008,8 +1020,11 @@ export default class EditPalette {
     document.addEventListener("pointerup", this._onPointerUp);
     document.addEventListener("pointercancel", this._onPointerCancel);
     document.addEventListener("pointerdown", this._onDocumentPointerDown, true);
+    document.addEventListener("click", this._onDocumentClick, true);
     document.addEventListener("keydown", this._onDocumentKeyDown, true);
     window.addEventListener("resize", this._onResize);
+    window.visualViewport?.addEventListener("resize", this._onResize);
+    window.visualViewport?.addEventListener("scroll", this._onResize);
   }
 
   /** @purity non-pure */
@@ -1026,8 +1041,11 @@ export default class EditPalette {
     document.removeEventListener("pointerup", this._onPointerUp);
     document.removeEventListener("pointercancel", this._onPointerCancel);
     document.removeEventListener("pointerdown", this._onDocumentPointerDown, true);
+    document.removeEventListener("click", this._onDocumentClick, true);
     document.removeEventListener("keydown", this._onDocumentKeyDown, true);
     window.removeEventListener("resize", this._onResize);
+    window.visualViewport?.removeEventListener("resize", this._onResize);
+    window.visualViewport?.removeEventListener("scroll", this._onResize);
   }
 
   /** @purity non-pure */
@@ -1038,7 +1056,15 @@ export default class EditPalette {
     // Why: The papers open from .pdf, whose box is closed then, so [Save as] stands for both boxes.
     const openers = key === "paper" ? [this._openers.paper, this._openers.saveAs] : [this._openers[key]];
     for (const opener of openers) opener.setAttribute("aria-expanded", String(open));
-    if (open) this._placePopover(el);
+    if (POPOVERS[key].isSubPalette) {
+      const opener = this._openers[key];
+      const wasDisabled = this._buttons.get(opener)?.enabled === false;
+      setAttributeIfChanged(opener, "aria-disabled", String(wasDisabled && !open));
+      if (open) {
+        const { left, top } = this._position();
+        this._placeAt(left, top);
+      }
+    } else if (open) this._placePopover(el);
   }
 
   // Section: non-pure: pointer (11-d)
@@ -1099,6 +1125,17 @@ export default class EditPalette {
     // Why: The gesture machine gets the event too, because a press anywhere but the grip breaks a grip double tap.
     this.dispatch("pointerPressedOutsidePalette");
     this.dispatchDisplay("pointerPressedOutsidePalette");
+    if (e.button === 0) this._closeSubPaletteForOutsideButton(e.target);
+  }
+
+  /** Spec: INV-145. @purity non-pure */
+  _closeSubPaletteForOutsideButton(target: EventTarget | null) {
+    if (!this.hasOpenSubPalette()) return;
+    const button = target instanceof Element ? target.closest("button") : null;
+    const isOutsideButton = button && !this.isPaletteNode(button) && !button.closest("#preview");
+    if (!isOutsideButton) return;
+    this._subPaletteToRestore = null;
+    this.dispatchDisplay("closePanelRequested");
   }
 
   /**
@@ -1107,7 +1144,9 @@ export default class EditPalette {
    * @purity non-pure
    */
   _handleDocumentKeyDown(e: KeyboardEvent) {
-    if (e.key !== "Escape" || !this._findOpenPopoverKey()) return;
+    const key = this._findOpenPopoverKey();
+    const isMenuOpen = key !== null && !POPOVERS[key].isSubPalette;
+    if (e.key !== "Escape" || !isMenuOpen) return;
     if (isImeKey(e)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -1131,13 +1170,20 @@ export default class EditPalette {
   /** @purity non-pure */
   _placeAt(left: number, top: number) {
     const rect = this._root.getBoundingClientRect();
-    const x = clamp(left, 0, window.innerWidth - rect.width);
-    const y = clamp(top, 0, window.innerHeight - rect.height);
+    const view = paletteViewport();
+    const x = clamp(left, view.left, view.right - rect.width);
+    const y = clamp(top, view.top, view.bottom - rect.height);
     this._root.style.left = `${x}px`;
     this._root.style.top = `${y}px`;
-    this._lastBox = { width: rect.width, height: rect.height, right: x + rect.width, bottom: y + rect.height };
+    const right = x + rect.width;
+    const bottom = y + rect.height;
+    this._lastBox = { width: rect.width, height: rect.height, right, bottom };
     const key = this._findOpenPopoverKey();
-    if (key) this._placePopover(this._popovers[key]);
+    if (!key) return;
+    const panel = this._popovers[key];
+    if (POPOVERS[key].isSubPalette) {
+      placeSubPalette(panel, { left: x, top: y, right, bottom }, view, POPOVER_GAP_PX);
+    } else this._placePopover(panel);
   }
 
   /** @purity non-pure */
@@ -1171,8 +1217,8 @@ export default class EditPalette {
     root.setAttribute("aria-label", L.root);
     root.style.position = "fixed";
     root.hidden = true;
-    for (const items of rows) root.appendChild(this._buildRow(items));
-    root.appendChild(this._status);
+    this._rows = rows.map((items) => this._buildRow(items));
+    root.append(...this._rows, this._status);
     return root;
   }
 
@@ -1213,7 +1259,10 @@ export default class EditPalette {
   _buildButton(item: PaletteItem, popover: string | null): HTMLButtonElement {
     const button = createButton(item.id, item.label, item.icon ? ICONS[item.icon] : item.label);
     if (!item.icon) button.classList.add("edit-palette-text");
-    this._buttons.set(button, { command: item.command, arg: item.arg, stateKey: item.stateKey, popover: item.popover ?? popover });
+    const enabled = item.stateKey === null;
+    button.setAttribute("aria-disabled", String(!enabled));
+    if (item.command === "alignColumn") button.setAttribute("aria-pressed", "false");
+    this._buttons.set(button, { command: item.command, arg: item.arg, stateKey: item.stateKey, popover: item.popover ?? popover, enabled });
     if (item.popover) {
       this._openers[item.popover] = button;
       button.insertAdjacentHTML("beforeend", ICONS.submenu);
@@ -1229,6 +1278,7 @@ export default class EditPalette {
     const popover = document.createElement("div");
     popover.id = def.id;
     popover.className = "edit-palette-popover";
+    if (def.isSubPalette) popover.classList.add("edit-palette-sub-palette");
     popover.setAttribute("role", "toolbar"); // Spec: INV-14.
     popover.setAttribute("aria-label", def.label);
     popover.style.position = "fixed";

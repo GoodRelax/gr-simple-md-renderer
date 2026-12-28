@@ -156,6 +156,7 @@ const pressCtrl = (letter: string, target: Element = document.body) =>
   send(`Ctrl+${letter.toUpperCase()}`, () => keydown(target, letter, { ctrlKey: true, code: `Key${letter.toUpperCase()}` }));
 
 const paletteButton = (id: string) => app.paletteRoot().querySelector(`#${id}`) as HTMLElement;
+const tablePaletteButton = (id: string) => document.querySelector(`#paletteTableMenu #${id}`) as HTMLElement;
 const menuButton = (label: string) => document.querySelector(`.edit-palette-popover button[aria-label="${label}"]`) as HTMLElement;
 const grip = () => app.paletteRoot().querySelector(".edit-palette-grip") as HTMLElement;
 const paragraph = (start: string) => app.block((block) => block.raw.startsWith(start)).el.firstElementChild as HTMLElement;
@@ -230,7 +231,7 @@ describe("AT-ORD today's order: edit mode on and off (INV-31, INV-21, 11-c)", ()
         palette shown
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -352,7 +353,7 @@ describe("AT-ORD today's order: edit mode on and off (INV-31, INV-21, 11-c)", ()
         question: unsavedConfirm, answered Cancel
       [at the end]
         palette shown, menu open: none
-        buttons on: Format Mermaid Table Undo MathBox
+        buttons on: Format Mermaid Table DeleteBlock Undo MathBox InsertTable
     `);
   });
 
@@ -418,7 +419,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
         focus: cell "x"
       [at the end]
         palette shown, menu open: none
-        buttons on: Format Row RowDelete Column ColumnDelete TableOptions AlignLeft AlignCenter AlignRight AlignNone
+        buttons on: Format Table DeleteBlock Row RowDelete Column ColumnDelete AlignLeft AlignCenter AlignRight AlignNone
         buttons pressed: AlignNone
     `);
   });
@@ -436,7 +437,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
         focus: block editor
       [at the end]
         palette shown, menu open: none
-        buttons on: Format Mermaid Table MathBox
+        buttons on: Format Mermaid Table DeleteBlock MathBox InsertTable
     `);
   });
 
@@ -462,7 +463,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
         palette shown
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -482,7 +483,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
         drawn: 4 blocks out, 1 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -502,7 +503,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
         drawn: 4 blocks out, 1 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -522,7 +523,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
         unsaved mark off
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -544,7 +545,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
         focus: block editor
       [at the end]
         palette shown, menu open: none
-        buttons on: Format Mermaid Table Undo MathBox
+        buttons on: Format Mermaid Table DeleteBlock Undo MathBox InsertTable
     `);
   });
 
@@ -565,11 +566,11 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
         drawn: 1 blocks out, 1 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Format Mermaid Table Undo MathBox
+        buttons on: Format Mermaid Table DeleteBlock Undo MathBox InsertTable
     `);
   });
 
-  it("AT-ORD-19 should close the format menu first, then commit the block and open the cell, for a tap on a cell (INV-30, 11-f)", async () => {
+  it("AT-ORD-19 should keep the Format Palette open while committing the block and opening the cell on a tap (INV-30, INV-145, 11-f)", async () => {
     await openForEditing();
     await changeParagraph();
     await press(paletteButton("paletteFormat"));
@@ -577,8 +578,6 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
     const record = await recordOf(() => press(cell(1, 0), "touch"));
 
     expect(record).toMatchInlineSnapshot(`
-      [pointerdown]
-        #paletteFormatMenu closed
       [pointerup]
         block editor closed
         model: line 3, "Para one." -> "Para two."
@@ -588,8 +587,8 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
       [after pointerup]
         drawn: 1 blocks out, 1 in
       [at the end]
-        palette shown, menu open: none
-        buttons on: Format Row RowDelete Column ColumnDelete TableOptions Undo AlignLeft AlignCenter AlignRight AlignNone
+        palette shown, menu open: #paletteFormatMenu
+        buttons on: Format Table DeleteBlock Undo LinkPaste Row RowDelete Column ColumnDelete AlignLeft AlignCenter AlignRight AlignNone
         buttons pressed: AlignNone
     `);
   });
@@ -610,7 +609,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
         focus: block editor
       [at the end]
         palette shown, menu open: none
-        buttons on: Format Mermaid Table Undo MathBox
+        buttons on: Format Mermaid Table DeleteBlock Undo MathBox InsertTable
     `);
   });
 
@@ -634,7 +633,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
         cell closed
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table Undo MathBox
+        buttons on: Mermaid Table Undo MathBox InsertTable
     `);
   });
 
@@ -654,7 +653,7 @@ describe("AT-ORD today's order: a block or a cell opens (INV-57, INV-30)", () =>
         drawn: 1 blocks out, 1 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table Undo MathBox
+        buttons on: Mermaid Table Undo MathBox InsertTable
     `);
   });
 });
@@ -676,7 +675,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         unsaved mark off
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -698,7 +697,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         drawn: 1 blocks out, 1 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -716,7 +715,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         drawn: 4 blocks out, 1 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -735,7 +734,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         drawn: 4 blocks out, 1 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -752,7 +751,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         #editor gets the document's text
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table Undo MathBox
+        buttons on: Mermaid Table Undo MathBox InsertTable
     `);
   });
 
@@ -775,7 +774,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         unsaved mark off
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table Undo MathBox
+        buttons on: Mermaid Table Undo MathBox InsertTable
     `);
   });
 
@@ -800,7 +799,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         unsaved mark off
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table Undo MathBox
+        buttons on: Mermaid Table Undo MathBox InsertTable
     `);
   });
 
@@ -824,7 +823,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         unsaved mark off
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table Undo MathBox
+        buttons on: Mermaid Table Undo MathBox InsertTable
     `);
   });
 
@@ -846,7 +845,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         unsaved mark off
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -869,7 +868,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         unsaved mark off
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -887,7 +886,7 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         unsaved mark off
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -913,14 +912,14 @@ describe("AT-ORD today's order: Undo and Save (INV-48, INV-33, INV-45, INV-56)",
         drawn: 1 blocks out, 1 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table Undo MathBox
+        buttons on: Mermaid Table Undo MathBox InsertTable
     `);
     expect(error.mock.calls).toContainEqual([expect.stringMatching(/^Saving document \d+ failed:$/), "Error"]);
   });
 });
 
 describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-68, INV-69, 11-d, 11-f)", () => {
-  it("AT-ORD-35 should close the menu, read the clipboard in the press and put the link in later for Paste link on a selected word of an open block (INV-69)", async () => {
+  it("AT-ORD-35 should keep the Format Palette open, read the clipboard in the press and put the link in later for Paste link on a selected word of an open block (INV-69, INV-145)", async () => {
     const url = { text: async () => "https://example.com/" };
     const read = async () => {
       log.note("clipboard read");
@@ -939,22 +938,22 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
       [pointerup]
         #paletteFormatMenu opened
       [pointerup]
-        #paletteFormatMenu closed
         clipboard read
       [after pointerup]
         block editor: line 1, "Para one." -> "[Para](https://example.com/) one."
         unsaved mark on
       [at the end]
-        palette shown, menu open: none
-        buttons on: Bold Italic Format Mermaid Table Undo ColorRed ColorBlue ColorGreen ColorNone MathBox
+        palette shown, menu open: #paletteFormatMenu
+        buttons on: Bold Italic Format Mermaid Table DeleteBlock Undo ColorRed ColorBlue ColorGreen ColorNone LinkPaste LinkRemove MathBox InsertTable
     `);
   });
 
   it("AT-ORD-36 should make two changes and open the first cell after the render for Insert table with a changed block open (INV-52)", async () => {
     await openForEditing();
     await changeParagraph();
+    await press(paletteButton("paletteTable"));
 
-    const record = await recordOf(() => press(paletteButton("paletteTable")));
+    const record = await recordOf(() => press(tablePaletteButton("paletteInsertTable")));
 
     expect(record).toMatchInlineSnapshot(`
       [pointerup]
@@ -969,13 +968,13 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
         cell "Col1" of table 1 opened
         focus: cell "Col1" of table 1
       [at the end]
-        palette shown, menu open: none
-        buttons on: Bold Italic Format Row Column ColumnDelete TableOptions Undo ColorRed ColorBlue ColorGreen ColorNone AlignLeft AlignCenter AlignRight AlignNone
+        palette shown, menu open: #paletteTableMenu
+        buttons on: Bold Italic Format Table DeleteBlock Undo ColorRed ColorBlue ColorGreen ColorNone Row Column ColumnDelete AlignLeft AlignCenter AlignRight AlignNone
         buttons pressed: AlignNone
     `);
   });
 
-  it("AT-ORD-37 should close the menu, then insert, and open the source after the render for a flowchart from the Mermaid menu with nothing open (INV-52, 11-f)", async () => {
+  it("AT-ORD-37 should keep the Mermaid Palette open, insert a flowchart and open its source after the render with no editor open (INV-52, INV-145, 11-f)", async () => {
     await openForEditing();
 
     const record = await recordOf(async () => {
@@ -987,7 +986,6 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
       [pointerup]
         #paletteMermaidMenu opened
       [pointerup]
-        #paletteMermaidMenu closed
         model: line 11, "" -> "\`\`\`mermaid / flowchart TD /     Start([Start]) -->|input| Ch..."
         #editor gets the document's text
         unsaved mark on
@@ -997,25 +995,24 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
         block editor opened: "\`\`\`mermaid / flowchart TD /     Start([Start]) -->|input| Ch..."
         focus: block editor
       [at the end]
-        palette shown, menu open: none
-        buttons on: Format Mermaid Table Undo MathBox
+        palette shown, menu open: #paletteMermaidMenu
+        buttons on: Format Mermaid Table DeleteBlock Undo MathBox InsertTable
     `);
   });
 
-  it("AT-ORD-38 should close the menu, then commit, align the column and open the cell again for Align center with a changed cell open (INV-65, 11-f)", async () => {
+  it("AT-ORD-38 should keep the Table Palette open, commit, align the column and reopen the cell for Align center with a changed cell open (INV-65, INV-145, 11-f)", async () => {
     await openForEditing();
     await changeCell();
 
     const record = await recordOf(async () => {
-      await press(paletteButton("paletteTableOptions"));
-      await press(menuButton(LABELS.alignCenter));
+      await press(paletteButton("paletteTable"));
+      await press(tablePaletteButton("paletteAlignCenter"));
     });
 
     expect(record).toMatchInlineSnapshot(`
       [pointerup]
         #paletteTableMenu opened
       [pointerup]
-        #paletteTableMenu closed
         cell closed
         model: line 5, "| A | B | / |---|---| / | x | y |" -> "| A   | B   | / | --- | --- | / | x2  | y   |"
         #editor gets the document's text
@@ -1024,18 +1021,18 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
         cell "x2" opened
         focus: cell "x2"
       [at the end]
-        palette shown, menu open: none
-        buttons on: Format Row RowDelete Column ColumnDelete TableOptions Undo AlignLeft AlignCenter AlignRight AlignNone
+        palette shown, menu open: #paletteTableMenu
+        buttons on: Format Table DeleteBlock Undo Row RowDelete Column ColumnDelete AlignLeft AlignCenter AlignRight AlignNone
         buttons pressed: AlignCenter
     `);
   });
 
-  it("AT-ORD-39 should never close the column menu for Insert row with a changed cell open (INV-65, 11-f)", async () => {
+  it("AT-ORD-39 should keep the Table Palette open for Insert row with a changed cell open (INV-65, INV-145, 11-f)", async () => {
     await openForEditing();
     await changeCell();
-    await press(paletteButton("paletteTableOptions"));
+    await press(paletteButton("paletteTable"));
 
-    const record = await recordOf(() => press(paletteButton("paletteRow")));
+    const record = await recordOf(() => press(tablePaletteButton("paletteRow")));
 
     expect(record).toMatchInlineSnapshot(`
       [pointerup]
@@ -1048,7 +1045,7 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
         focus: cell ""
       [at the end]
         palette shown, menu open: #paletteTableMenu
-        buttons on: Format Row RowDelete Column ColumnDelete TableOptions Undo AlignLeft AlignCenter AlignRight AlignNone
+        buttons on: Format Table DeleteBlock Undo Row RowDelete Column ColumnDelete AlignLeft AlignCenter AlignRight AlignNone
         buttons pressed: AlignNone
     `);
   });
@@ -1071,7 +1068,7 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
         palette minimized
       [at the end]
         palette minimized, menu open: none
-        buttons on: Format Mermaid Table Undo LinkPaste InlineMath MathBox
+        buttons on: Format Mermaid Table DeleteBlock Undo LinkPaste InlineMath MathBox InsertTable
     `);
   });
 
@@ -1088,7 +1085,7 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
         palette minimized
       [at the end]
         palette minimized, menu open: none
-        buttons on: Format Mermaid Table Undo LinkPaste InlineMath MathBox
+        buttons on: Format Mermaid Table DeleteBlock Undo LinkPaste InlineMath MathBox InsertTable
     `);
   });
 
@@ -1105,7 +1102,7 @@ describe("AT-ORD today's order: what else the palette does (INV-52, INV-65, INV-
         palette minimized
       [at the end]
         palette minimized, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 });
@@ -1144,7 +1141,7 @@ describe("AT-ORD today's order: replace, cut and copy (INV-80, INV-113, INV-74)"
         drawn: 1 blocks out, 1 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table Undo MathBox
+        buttons on: Mermaid Table Undo MathBox InsertTable
     `);
   });
 
@@ -1183,7 +1180,7 @@ describe("AT-ORD today's order: replace, cut and copy (INV-80, INV-113, INV-74)"
         drawn: 1 blocks out, 1 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table Undo MathBox
+        buttons on: Mermaid Table Undo MathBox InsertTable
     `);
   });
 
@@ -1204,7 +1201,7 @@ describe("AT-ORD today's order: replace, cut and copy (INV-80, INV-113, INV-74)"
         drawn: 1 blocks out, 1 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table Undo MathBox
+        buttons on: Mermaid Table Undo MathBox InsertTable
     `);
   });
 
@@ -1225,7 +1222,7 @@ describe("AT-ORD today's order: replace, cut and copy (INV-80, INV-113, INV-74)"
         drawn: 2 blocks out, 0 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table Undo MathBox
+        buttons on: Mermaid Table Undo MathBox InsertTable
     `);
   });
 
@@ -1241,7 +1238,7 @@ describe("AT-ORD today's order: replace, cut and copy (INV-80, INV-113, INV-74)"
         toast: cutFailed
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -1257,18 +1254,19 @@ describe("AT-ORD today's order: replace, cut and copy (INV-80, INV-113, INV-74)"
         clipboard written
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 });
 
 describe("AT-ORD today's order: something else while a render waits (INV-52, INV-31)", () => {
-  it("AT-ORD-49 should open only a cell of the second insert for Insert table twice, quickly, with nothing open (INV-52)", async () => {
+  it("AT-ORD-49 should open only a cell of the second insert for Insert table twice, quickly, with no editor open (INV-52)", async () => {
     await openForEditing();
+    await press(paletteButton("paletteTable"));
 
     const record = await recordOf(async () => {
-      await press(paletteButton("paletteTable"));
-      await press(paletteButton("paletteTable"));
+      await press(tablePaletteButton("paletteInsertTable"));
+      await press(tablePaletteButton("paletteInsertTable"));
     });
 
     expect(record).toMatchInlineSnapshot(`
@@ -1286,18 +1284,21 @@ describe("AT-ORD today's order: something else while a render waits (INV-52, INV
         cell "Col1" of table 3 opened
         focus: cell "Col1" of table 3
       [at the end]
-        palette shown, menu open: none
-        buttons on: Bold Italic Format Row Column ColumnDelete TableOptions Undo ColorRed ColorBlue ColorGreen ColorNone AlignLeft AlignCenter AlignRight AlignNone
+        palette shown, menu open: #paletteTableMenu
+        buttons on: Bold Italic Format Table DeleteBlock Undo ColorRed ColorBlue ColorGreen ColorNone Row Column ColumnDelete AlignLeft AlignCenter AlignRight AlignNone
         buttons pressed: AlignNone
     `);
   });
 
-  it("AT-ORD-50 should hide the palette and open no cell for Insert table and then Esc at once (INV-52)", async () => {
+  it("AT-ORD-50 should keep Table open on Esc after Insert table and hide the palette without opening a cell when [Edit] follows at once (INV-52, INV-145)", async () => {
     await openForEditing();
+    await press(paletteButton("paletteTable"));
 
     const record = await recordOf(async () => {
-      await press(paletteButton("paletteTable"));
+      await press(tablePaletteButton("paletteInsertTable"));
       await pressKey("Escape");
+      expect(paletteButton("paletteTable").getAttribute("aria-expanded")).toBe("true");
+      await pressWithEnter(app.elements.editBtn);
     });
 
     expect(record).toMatchInlineSnapshot(`
@@ -1307,7 +1308,8 @@ describe("AT-ORD today's order: something else while a render waits (INV-52, INV
         unsaved mark on
       [after pointerup]
         drawn: 1 blocks out, 2 in
-      [Escape]
+      [click by Enter]
+        #paletteTableMenu closed
         palette hidden
         edit mode off
       [at the end]
@@ -1317,9 +1319,10 @@ describe("AT-ORD today's order: something else while a render waits (INV-52, INV
 
   it("AT-ORD-51 should open the cell, and do nothing for the key c, for Insert table and then c at once (INV-52)", async () => {
     await openForEditing();
+    await press(paletteButton("paletteTable"));
 
     const record = await recordOf(async () => {
-      await press(paletteButton("paletteTable"));
+      await press(tablePaletteButton("paletteInsertTable"));
       await pressKey("c");
     });
 
@@ -1334,8 +1337,8 @@ describe("AT-ORD today's order: something else while a render waits (INV-52, INV
         cell "Col1" of table 2 opened
         focus: cell "Col1" of table 2
       [at the end]
-        palette shown, menu open: none
-        buttons on: Bold Italic Format Row Column ColumnDelete TableOptions Undo ColorRed ColorBlue ColorGreen ColorNone AlignLeft AlignCenter AlignRight AlignNone
+        palette shown, menu open: #paletteTableMenu
+        buttons on: Bold Italic Format Table DeleteBlock Undo ColorRed ColorBlue ColorGreen ColorNone Row Column ColumnDelete AlignLeft AlignCenter AlignRight AlignNone
         buttons pressed: AlignNone
     `);
   });
@@ -1356,7 +1359,7 @@ describe("AT-ORD today's order: something else while a render waits (INV-52, INV
         focus: block editor
       [at the end]
         palette shown, menu open: none
-        buttons on: Format Mermaid Table MathBox
+        buttons on: Format Mermaid Table DeleteBlock MathBox InsertTable
     `);
   });
 
@@ -1411,7 +1414,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
         focus: cell "n"
       [at the end]
         palette shown, menu open: none
-        buttons on: Format Row RowDelete Column ColumnDelete TableOptions AlignLeft AlignCenter AlignRight AlignNone
+        buttons on: Format Table DeleteBlock Row RowDelete Column ColumnDelete AlignLeft AlignCenter AlignRight AlignNone
         buttons pressed: AlignNone
     `);
   });
@@ -1438,7 +1441,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
         focus: cell "n"
       [at the end]
         palette shown, menu open: none
-        buttons on: Format Row RowDelete Column ColumnDelete TableOptions AlignLeft AlignCenter AlignRight AlignNone
+        buttons on: Format Table DeleteBlock Row RowDelete Column ColumnDelete AlignLeft AlignCenter AlignRight AlignNone
         buttons pressed: AlignNone
     `);
   });
@@ -1459,7 +1462,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
         drawn: 2 blocks out, 2 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -1480,7 +1483,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
         drawn: 4 blocks out, 2 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -1504,7 +1507,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
         focus: block editor
       [at the end]
         palette shown, menu open: none
-        buttons on: Format Mermaid Table MathBox
+        buttons on: Format Mermaid Table DeleteBlock MathBox InsertTable
     `);
   });
 
@@ -1533,15 +1536,16 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
         drawn: 4 blocks out, 2 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
   it("AT-ORD-60 should render the text of #editor and insert no table at a press on Insert table with #editor unrendered (INV-45, INV-52)", async () => {
     await openForEditing();
     await typeInTopEditor(TYPED_DOC);
+    await press(paletteButton("paletteTable"));
 
-    const record = await recordOf(() => press(paletteButton("paletteTable")));
+    const record = await recordOf(() => press(tablePaletteButton("paletteInsertTable")));
 
     expect(record).toMatchInlineSnapshot(`
       [pointerup]
@@ -1550,8 +1554,8 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
       [after pointerup]
         drawn: 4 blocks out, 2 in
       [at the end]
-        palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        palette shown, menu open: #paletteTableMenu
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 
@@ -1574,7 +1578,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
         focus: cell "n"
       [at the end]
         palette shown, menu open: none
-        buttons on: Format Row RowDelete Column ColumnDelete TableOptions AlignLeft AlignCenter AlignRight AlignNone
+        buttons on: Format Table DeleteBlock Row RowDelete Column ColumnDelete AlignLeft AlignCenter AlignRight AlignNone
         buttons pressed: AlignNone
     `);
   });
@@ -1600,7 +1604,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
         focus: block editor
       [at the end]
         palette shown, menu open: none
-        buttons on: Format Mermaid Table MathBox
+        buttons on: Format Mermaid Table DeleteBlock MathBox InsertTable
     `);
   });
 
@@ -1622,7 +1626,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
         unsaved mark off
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
     expect((app.fileAccess as FakeFileAccess).writes.map(({ text }) => text)).toEqual(["New text.\n"]);
   });
@@ -1656,7 +1660,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
         focus: block editor
       [at the end]
         palette shown, menu open: none
-        buttons on: Format Mermaid Table Undo MathBox
+        buttons on: Format Mermaid Table DeleteBlock Undo MathBox InsertTable
     `);
   });
 
@@ -1681,7 +1685,7 @@ describe("AT-ORD today's order: quick operations with text in #editor that is no
         drawn: 4 blocks out, 2 in
       [at the end]
         palette shown, menu open: none
-        buttons on: Mermaid Table MathBox
+        buttons on: Mermaid Table MathBox InsertTable
     `);
   });
 });

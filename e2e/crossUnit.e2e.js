@@ -19,9 +19,9 @@ async function openEditMode(page, markdown) {
 const cell = (page, r, c) => page.locator("#preview table").first().locator("tr").nth(r).locator("th, td").nth(c);
 const openCell = (page) => page.locator("#preview .grsmd-cell-editing");
 
-test("INV-64, INV-65 should keep Align column and Format open while a changed cell moves on with Tab and the key to the cell below, and on Insert row (T-3 (9), K-1)", async ({ page }) => {
+test("INV-64, INV-65, INV-145 should keep Table and Format open through cell navigation and keep Table open on Insert row", async ({ page }) => {
   await openEditMode(page, ["| A | B |", "| --- | --- |", "| x | y |", "| p | q |", ""].join("\n"));
-  for (const [opener, menu] of [["#paletteTableOptions", "#paletteTableMenu"], ["#paletteFormat", "#paletteFormatMenu"]]) {
+  for (const [opener, menu] of [["#paletteFormat", "#paletteFormatMenu"], ["#paletteTable", "#paletteTableMenu"]]) {
     await cell(page, 1, 0).click();
     await page.locator(opener).click();
     await expect(page.locator(menu)).toBeVisible();
@@ -35,12 +35,14 @@ test("INV-64, INV-65 should keep Align column and Format open while a changed ce
     await page.keyboard.press(process.platform === "darwin" ? "Meta+Enter" : "Control+Enter");
     await expect(cell(page, 2, 1)).toHaveClass(/grsmd-cell-editing/);
     await expect(page.locator(menu), `${opener} after the key to the cell below`).toBeVisible();
-    await page.locator("#paletteRow").click();
-    await expect(cell(page, 3, 1)).toHaveClass(/grsmd-cell-editing/);
-    await expect(page.locator(menu), `${opener} after Insert row`).toBeVisible();
+    if (opener === "#paletteTable") {
+      await page.locator("#paletteRow").click();
+      await expect(cell(page, 3, 1)).toHaveClass(/grsmd-cell-editing/);
+      await expect(page.locator(menu), "Table Palette after Insert row").toBeVisible();
+    }
     await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape"); // Why: An Esc closes only the popover while one is open, so the cell needs its own.
     await expect(openCell(page)).toHaveCount(0);
+    await expect(page.locator(menu), `${opener} after closing the cell`).toBeVisible();
   }
 });
 
@@ -58,6 +60,7 @@ test("INV-19, PRT-X04 should take HTML with an external image pasted into a cell
   await page.keyboard.type(` ![j](https://img.example/b.png)`);
   await page.keyboard.press("Tab");
   await expect(cell(page, 1, 0).locator(".external-image-placeholder")).toHaveCount(2);
+  await page.locator("#paletteTable").click();
   await page.locator("#paletteRow").click();
   await expect(page.locator("#preview table tr")).toHaveCount(3);
   await page.keyboard.press("Escape");

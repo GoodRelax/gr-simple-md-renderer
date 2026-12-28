@@ -107,7 +107,7 @@ describe("AT-UI-48 Paste link / Remove link button states (5.15.5, INV-51)", () 
     expect(off(popoverButton("Remove link"))).toBe(true);
     pointer(document.body, "pointerdown");
     await openAndSelect("A [link]", "link");
-    openFormat();
+    expect(app.ui.palette.openPopoverKey()).toBe("format");
     expect(off(popoverButton("Remove link"))).toBe(false);
     expect(ta).not.toBe(app.blockEditor());
   });
@@ -125,7 +125,9 @@ describe("AT-UI-48 Paste link / Remove link button states (5.15.5, INV-51)", () 
     pointer(document.body, "pointerdown");
     const tb = await openAndSelect("A [link]", "");
     tb.setSelectionRange(4, 4); // Why: The caret is in the link's text.
-    openFormat();
+    document.dispatchEvent(new Event("selectionchange"));
+    await nextFrame();
+    expect(app.ui.palette.openPopoverKey()).toBe("format");
     expect(off(popoverButton("Paste copied link"))).toBe(true);
   });
 
@@ -321,7 +323,7 @@ describe("AT-UI-64 one read of the clipboard at a time (review FX-1)", () => {
     const ta = await openAndSelect("See", "example");
     pressPasteLink();
     expect(clipboard.read).toHaveBeenCalledTimes(1);
-    press(btn("paletteFormat")); // Why: The popover is opened again while the read waits.
+    expect(document.getElementById("paletteFormatMenu")?.hidden).toBe(false);
     expect(off(popoverButton("Paste copied link"))).toBe(true);
     app.ui.paletteCommands.runCommand("linkPaste"); // Why: This stands for a press that gets through anyway.
     expect(clipboard.read).toHaveBeenCalledTimes(1);

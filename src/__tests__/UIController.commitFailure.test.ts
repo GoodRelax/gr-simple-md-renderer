@@ -74,7 +74,8 @@ async function openForEditing(md = DOC) {
 
 /** Why: Every element of jsdom is at 0,0. */
 function press(id: string) {
-  const button = app.paletteRoot().querySelector(`#${id}`) as HTMLElement;
+  const table = document.getElementById("paletteTableMenu") as HTMLElement;
+  const button = (app.paletteRoot().querySelector(`#${id}`) ?? table.querySelector(`#${id}`)) as HTMLElement;
   pointer(button, "pointerdown", { x: 0, y: 0 });
   pointer(button, "pointerup", { x: 0, y: 0 });
 }
@@ -229,7 +230,10 @@ describe("AT-BSM-39 a commit that throws loses no typed text (11-c, 11-e, INV-21
     ["Esc", () => keydown(app.blockEditor(), "Escape")],
     ["a tap on another block", () => tap(paragraph("Second"))],
     ["Undo of the palette", () => press("paletteUndo")],
-    ["Insert table", () => press("paletteTable")],
+    ["Insert table", () => {
+      press("paletteTable");
+      press("paletteInsertTable");
+    }],
     ["Save as", () => save(true)],
     ["a change of the theme", () => tryTo(() => app.ui.renderWithTheme("dark"))],
     ["a focus in #editor", () => app.elements.editor.focus()],

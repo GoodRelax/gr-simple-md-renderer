@@ -47,13 +47,13 @@ test("INV-28, INV-48, INV-59 should apply and close the open block at Esc, take 
   await expect(page.locator("#paletteSave")).toBeHidden();
 });
 
-test("INV-28 should close the open Format popover first, then apply the block, and then hide the palette at Esc (D9)", async ({ page }) => {
+test("INV-28, INV-53 should close the open Save as menu first, then apply the block, and then hide the palette at Esc", async ({ page }) => {
   await openEditMode(page, DOC);
   await page.locator("#preview p", { hasText: "First para." }).click();
   await page.keyboard.press("End");
   await page.keyboard.type("!");
-  await page.locator("#paletteFormat").click();
-  const menu = page.locator("#paletteFormatMenu");
+  await page.locator("#paletteSaveAs").click();
+  const menu = page.locator("#paletteSaveAsMenu");
   await expect(menu).toBeVisible();
   await editor(page).focus();
   await page.keyboard.press("Escape");

@@ -2669,10 +2669,10 @@ div.math-pending {
   display: none;
 }
 
-/* 7 columns x 2 rows, no separators (5.15.1) */
+/* 5 columns x 2 rows, no separators (5.15.1, INV-145) */
 .edit-palette-row {
   display: grid;
-  grid-template-columns: repeat(7, var(--grsmd-palette-button));
+  grid-template-columns: repeat(5, var(--grsmd-palette-button));
   align-items: center;
   gap: 4px;
 }
@@ -2815,6 +2815,27 @@ div.math-pending {
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* Sub-palettes wrap their buttons within their available space (INV-145). */
+.edit-palette-sub-palette {
+  width: max-content;
+  flex-wrap: wrap;
+  overflow: auto;
+  touch-action: pan-x pan-y;
+}
+
+.edit-palette-sub-palette.edit-palette-popover-rows {
+  flex-wrap: nowrap;
+}
+
+.edit-palette-sub-palette .edit-palette-popover-row {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+}
+
+.edit-palette-sub-palette .edit-palette-btn {
+  flex: 0 0 var(--grsmd-palette-button);
 }
 
 /* A button that shows words (INV-116) */

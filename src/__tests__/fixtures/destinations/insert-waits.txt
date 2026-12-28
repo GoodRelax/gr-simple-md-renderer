@@ -1,4 +1,4 @@
-[the palette] palette shown, menu open: none; buttons on: Mermaid Table Undo MathBox
+[the palette] palette shown, menu open: none; buttons on: Mermaid Table Undo MathBox InsertTable
 [Edit]: palette hidden; edit mode off
 e: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
 [Save]: file: startPermissionRequest; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off; cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected

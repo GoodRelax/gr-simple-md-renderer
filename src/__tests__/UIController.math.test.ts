@@ -92,7 +92,7 @@ function typeInBlock(ta: HTMLTextAreaElement, text: string) {
 }
 
 function pressInFormat(id: string) {
-  press(btn("paletteFormat"));
+  if (formatMenu().hidden) press(btn("paletteFormat"));
   expect(formatMenu().hidden).toBe(false);
   press(menuBtn(id));
 }
@@ -116,7 +116,7 @@ describe("AT-UI-68 Insert inline math (owner ruling 2026-10-25, INV-52)", () => 
     expect(ta.selectionEnd).toBe(6 + MATH.length);
     expect(document.activeElement).toBe(ta);
     expect(commit).not.toHaveBeenCalled();
-    expect(formatMenu().hidden).toBe(true); // Why: An item of a popover closes the popover (11-f).
+    expect(formatMenu().hidden).toBe(false);
     expect(showToast).not.toHaveBeenCalled();
   });
 

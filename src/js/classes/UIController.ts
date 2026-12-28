@@ -852,6 +852,7 @@ export default class UIController {
       // Summary: A press on the toast with [Download] shall not count as outside either.
       isPaletteNode: (node: EventTarget | null) => this.palette.isPaletteNode(node as Node | null) || isInActionToast(node as Node | null),
       keepsPointerPress: isDisabledPagerPress,
+      hasOpenSubPalette: () => this.palette.hasOpenSubPalette(),
       spelling: this._spelling, // Spec: INV-114.
       renderFromEditor: () => this.topEditor.renderFirst(),
       // Spec: INV-51.
@@ -879,7 +880,7 @@ export default class UIController {
       turn: this.turn,
       runCommand: (command: string, arg?: string) => this.paletteCommands.runCommand(command, arg),
       // Spec: INV-51.
-      // Summary: While their popover is open, and only then, the host shall work out the link buttons' states.
+      // Summary: While the Format Palette is open, the host shall work out the link buttons' states.
       /** @purity non-pure */
       onPopoverOpened: (key: string) => {
         if (key === "format") this.paletteButtons.ask();

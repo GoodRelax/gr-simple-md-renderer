@@ -126,6 +126,7 @@ test.describe("INV-121: a change that cannot be drawn", () => {
     await expect(page.locator("#paletteSave")).toBeVisible();
     await refuseInsertions(page, refusals);
     await page.locator("#paletteTable").click();
+    await page.locator("#paletteTableMenu").getByRole("button", { name: "Insert table", exact: true }).click();
   }
 
   test("should draw the blocks again, so that the new table shows and nothing is said", async ({ page }) => {

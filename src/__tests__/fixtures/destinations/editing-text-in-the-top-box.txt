@@ -1,4 +1,4 @@
-[the palette] palette shown, menu open: none; buttons on: Mermaid Table MathBox
+[the palette] palette shown, menu open: none; buttons on: Mermaid Table MathBox InsertTable
 [Edit]: palette hidden; edit mode off
 e: palette hidden; edit mode off
 [Save]: file: startPermissionRequest; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "# Top /  / Typed above."; drawn: 4 blocks out, 2 in; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off

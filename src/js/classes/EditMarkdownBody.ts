@@ -210,23 +210,28 @@ export default class EditMarkdownBody {
   }
 
   /**
-   * Spec: INV-74, INV-48, INV-46.
+   * Spec: INV-74, INV-48, INV-46, INV-146.
    * Summary: The method shall delete the blocks from firstId to lastId as one undoable change, and the block that comes into the place of the first one gone keeps that place on screen.
    * Why: Ids not in the current model (a newer render or an undo removed them) change nothing, so a stale range does no harm.
+   * @param closeEditor - releases an open block or table before the drawing starts
    * @returns settles when the render is done
    * @purity non-pure
    */
-  deleteBlocks(firstId: number, lastId: number): Promise<void> {
+  deleteBlocks(firstId: number, lastId: number, closeEditor?: () => void): Promise<void> {
     const model = this._body.getModel();
-    if (!model) return Promise.resolve();
+    if (!model) {
+      closeEditor?.();
+      return Promise.resolve();
+    }
     markCommitStart();
     const change = model.removeRange(firstId, lastId, this._body.lexBlocks, CONFIG.edit.diffMaxCells);
     if (!change.isChanged) {
       clearCommitMark();
+      closeEditor?.();
       return Promise.resolve();
     }
     const scroll = this._place.captureElementAnchor(this.markdownRenderer.getBlockElement(firstId));
-    return this._applyUnit(model, change, scroll, change.anchorBlockId);
+    return this._applyUnit(model, change, scroll, change.anchorBlockId, closeEditor);
   }
 
   /**
@@ -390,11 +395,11 @@ export default class EditMarkdownBody {
    * @param before - the model that the change was made on
    * @purity non-pure
    */
-  _applyUnit(before: MarkdownBlockModel, change: BlockChange, scroll: CapturedAnchor | null, anchorBlockId: number | null): Promise<void> {
-    if (this._body.getModel() === change.model) return this._applyChange(before, change, { scroll, anchorBlockId, record: () => this._body.record(before) });
+  _applyUnit(before: MarkdownBlockModel, change: BlockChange, scroll: CapturedAnchor | null, anchorBlockId: number | null, closeEditor?: () => void): Promise<void> {
+    if (this._body.getModel() === change.model) return this._applyChange(before, change, { scroll, anchorBlockId, closeEditor, record: () => this._body.record(before) });
     const whole = { ...change, body: change.body ?? change.model.toBody() }; // Why: What can throw comes before the record.
     this._body.record(before);
-    return this._applyChange(before, whole, { scroll, anchorBlockId });
+    return this._applyChange(before, whole, { scroll, anchorBlockId, closeEditor });
   }
 
   /**
@@ -409,13 +414,14 @@ export default class EditMarkdownBody {
   _applyChange(
     before: MarkdownBlockModel,
     change: BlockChange,
-    { scroll, anchorBlockId, record, force = false }: { scroll: CapturedAnchor | null; anchorBlockId: number | null; record?: () => void; force?: boolean },
+    { scroll, anchorBlockId, record, force = false, closeEditor }: { scroll: CapturedAnchor | null; anchorBlockId: number | null; record?: () => void; force?: boolean; closeEditor?: () => void },
   ): Promise<void> {
     this._unfinished = null; // Why: It holds a model, which the page would keep in memory.
     if (this._body.getModel() !== change.model) this._body.takeChange(change);
     this._place.waitWith(scroll, anchorBlockId);
     const errors = attemptEach([
       () => record?.(),
+      () => closeEditor?.(),
       () => this.state.setMarkdownText(this._body.getBody()),
       () => this._place.letGoOfPlace(),
       () => this._listener?.onModelChanged(change),

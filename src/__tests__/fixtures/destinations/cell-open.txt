@@ -1,4 +1,4 @@
-[the palette] palette shown, menu open: none; buttons on: Format Row RowDelete Column ColumnDelete TableOptions AlignLeft AlignCenter AlignRight AlignNone; buttons pressed: AlignNone
+[the palette] palette shown, menu open: none; buttons on: Format Table DeleteBlock Row RowDelete Column ColumnDelete AlignLeft AlignCenter AlignRight AlignNone; buttons pressed: AlignNone
 [Edit]: cell closed; palette hidden; edit mode off
 e: cell closed; palette hidden; edit mode off
 [Save]: file: startPermissionRequest; cell closed; file: getFile; file: writeFile:doc.md; toast Saved: doc.md

@@ -231,6 +231,9 @@ test("INV-51 (performance), PRT-X23 should keep each step on a 1,000 x 5 table i
     await shown();
     out.tap = t() - t0;
     out.tapped = td(498, 3).classList.contains("grsmd-cell-editing");
+    const tableOpener = document.querySelector("#paletteTable");
+    press(tableOpener, pointAt(tableOpener));
+    await shown();
     const row = document.querySelector("#paletteRow");
     at = pointAt(row);
     t0 = t();
@@ -243,8 +246,6 @@ test("INV-51 (performance), PRT-X23 should keep each step on a 1,000 x 5 table i
     press(column, at);
     await shown();
     out.column = t() - t0;
-    press(document.querySelector("#paletteTableOptions"), pointAt(document.querySelector("#paletteTableOptions")));
-    await shown();
     const center = document.querySelector('[aria-label="Align center"]');
     at = pointAt(center);
     t0 = t();

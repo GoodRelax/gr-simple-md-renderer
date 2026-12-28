@@ -59,17 +59,19 @@ export function queryAllIn(roots: ParentNode | ParentNode[], selector: string): 
 }
 
 /**
- * Spec: INV-14, INV-74 (1).
+ * Spec: INV-14, INV-74 (1), INV-146.
  * Why: The role is checked only outside the preview, where the bars of the app stand, because a document can write any role.
  * @purity semi-pure-mutable
  * @param el - the focused element
+ * @param includePageControls - also count toolbar contents and all fields outside the preview
  */
-export function isTypingTarget(el: Element | null): boolean {
+export function isTypingTarget(el: Element | null, includePageControls = true): boolean {
   if (!el) return false;
   const isInPreview = typeof el.closest === "function" && el.closest("#preview") !== null;
-  if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") return !isInPreview || canTakeText(el as HTMLInputElement);
+  const countsPageControls = includePageControls && !isInPreview;
+  if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") return countsPageControls || canTakeText(el as HTMLInputElement);
   if ((el as HTMLElement).isContentEditable) return true;
-  return !isInPreview && typeof el.closest === "function" && el.closest('[role="toolbar"]') !== null;
+  return countsPageControls && typeof el.closest === "function" && el.closest('[role="toolbar"]') !== null;
 }
 
 /**
