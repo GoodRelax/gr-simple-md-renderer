@@ -1,4 +1,5 @@
 // Spec: INV-110.
+// Summary: The module shall add the reload mark to eligible image URLs and srcset candidates.
 // Why: The reload mark on external image URLs is owner ruling JGQA W1, W2 = a, 2026-11-13.
 import { srcsetCandidates } from "./srcset.ts";
 import { trimUrlWhitespace } from "./urlEnds.ts";
@@ -40,7 +41,7 @@ const SIGNED_URL_PARAMS = new Set([
   "token",
 ]);
 
-const RELOADABLE_PROTOCOLS = new Set(["http:", "https:"]);
+const RELOADABLE_PROTOCOLS = new Set(["http:", "https:", "file:"]);
 
 /**
  * Spec: INV-110 (2).
@@ -86,7 +87,7 @@ export function isSignedUrl(url: string): boolean {
  * @purity pure
  * @param url - as written in the document
  * @param baseUrl - what a relative URL resolves against (document.baseURI)
- * @returns true when the URL resolves to http: or https: and is not signed
+ * @returns true when the URL resolves to http:, https:, or file: and is not signed
  */
 export function isReloadable(url: string, baseUrl: string): boolean {
   let protocol;

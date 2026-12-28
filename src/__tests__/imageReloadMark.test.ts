@@ -23,11 +23,27 @@ describe("AT-IRM imageReloadMark (INV-110)", () => {
     ["blob:", "blob:https://goodrelax.github.io/0f1e2d3c"],
     ["ftp:", "ftp://example.com/a.png"],
     ["javascript:", "javascript:alert(1)"],
-    ["a relative URL under file:", "img/a.png"],
   ])("AT-IRM-01b should leave %s as written", (_, url) => {
-    const base = url === "img/a.png" ? LOCAL_FILE : PAGES;
-    expect(markUrlForReload(url, MARK, base)).toBe(url);
-    expect(isReloadable(url, base)).toBe(false);
+    expect(markUrlForReload(url, MARK, PAGES)).toBe(url);
+    expect(isReloadable(url, PAGES)).toBe(false);
+  });
+
+  // Spec: INV-110 (2).
+  it("AT-EIG-20a should mark an absolute file URL and a relative URL resolved against a file URL", () => {
+    expect(markUrlForReload("file:///C:/docs/a.svg?v=2#icon", MARK, PAGES)).toBe(
+      `file:///C:/docs/a.svg?v=2&grsmd=${MARK}#icon`,
+    );
+    expect(markUrlForReload("img/a.png", MARK, LOCAL_FILE)).toBe(`img/a.png?grsmd=${MARK}`);
+  });
+
+  // Spec: INV-110 (2)(4).
+  it("AT-EIG-20b should mark file candidates in srcset and preserve data and blob candidates", () => {
+    const data = "data:image/png;base64,AAA=";
+    const blob = "blob:https://example.com/0f1e2d3c";
+    const srcset = `file:///C:/docs/a.png 1x, img/b.png 2x, ${data} 3x, ${blob} 4x`;
+    expect(markSrcsetForReload(srcset, MARK, LOCAL_FILE)).toBe(
+      `file:///C:/docs/a.png?grsmd=${MARK} 1x, img/b.png?grsmd=${MARK} 2x, ${data} 3x, ${blob} 4x`,
+    );
   });
 
   // Spec: INV-110 (2).
@@ -94,7 +110,7 @@ describe("AT-IRM imageReloadMark (INV-110)", () => {
   });
 
   // Spec: INV-110 (3)(4).
-  it("AT-IRM-04b should leave signed and non-http candidates as written, and split as the srcset parser does", () => {
+  it("AT-IRM-04b should leave signed and data candidates as written, and split as the srcset parser does", () => {
     expect(markSrcsetForReload("https://h/a.png?sig=1 1x, https://h/b.png 2x", MARK, PAGES)).toBe(
       `https://h/a.png?sig=1 1x, https://h/b.png?grsmd=${MARK} 2x`,
     );

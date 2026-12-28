@@ -19,7 +19,8 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 
 import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { tap, pointer, keydown } from "./helpers/editDom.ts";
-import { fakeFileHandle } from "./helpers/fakeFs.ts";
+import { fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
+import { CONFIG } from "../js/config.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type DocumentSession from "../js/classes/DocumentSession.ts";
 
@@ -66,6 +67,60 @@ async function reload() {
   await app.ui.reloadDocument();
   await settle();
 }
+
+// Spec: INV-110 (2)(6)(8), INV-143.
+it("AT-EIG-21 should reload pictures next to a launched document and keep the other folder waiting for consent", async () => {
+  const name = "doc.md";
+  const text = "<img src='pic.png' srcset='pic.png 1x, pic@2x.png 2x'>\n\n![up](../up.png)\n";
+  const handle = fakeFileHandle({ name, content: [text] });
+  app = await setupApp({ fileAccess: fakeFileAccess({ picker: Promise.resolve(handle) }) });
+  await app.ui.receiveEarlyInput({
+    kind: "drop",
+    file: new File([text], name),
+    handlePromise: null,
+    launchPath: "C:\\work\\doc\\doc.md",
+  });
+  await settle();
+
+  const src = "file:///C:/work/doc/pic.png";
+  const large = "file:///C:/work/doc/pic@2x.png";
+  expect(imageSources()).toEqual([src]);
+
+  // Why: A document from the launcher gets a handle for Reload when it is saved.
+  await app.ui.requestSaveAs();
+  await settle();
+  const ask = vi.mocked(window.confirm);
+  ask.mockClear();
+
+  app.elements.reloadBtn.click();
+  await settle();
+  const first = new URL(imageSources()[0] ?? "").searchParams.get("grsmd");
+  expect(first).toMatch(/^\d+$/);
+  expect(imageSources()).toEqual([`${src}?grsmd=${first}`]);
+
+  keydown(document.body, "r");
+  await settle();
+  const second = new URL(imageSources()[0] ?? "").searchParams.get("grsmd");
+  expect(second).toMatch(/^\d+$/);
+  expect(second).not.toBe(first);
+  expect(imageSources()).toEqual([`${src}?grsmd=${second}`]);
+
+  const img = app.elements.preview.querySelector<HTMLImageElement>("img")!;
+  expect(img.getAttribute("srcset")).toBe(`${src}?grsmd=${second} 1x, ${large}?grsmd=${second} 2x`);
+  const held = app.markdownRenderer.placeholders.placeholders();
+  expect(held).toHaveLength(1);
+  expect(held[0].textContent).toBe(CONFIG.messages.otherFolderImage.placeholder("up", "C:\\work"));
+  expect(app.markdownRenderer.placeholders.addressesOf(held[0])).toEqual(["../up.png"]);
+  expect(ask).not.toHaveBeenCalled();
+  expect(app.elements.editor.value).toBe(text);
+
+  img.dispatchEvent(new Event("error"));
+  expect(img.getAttribute("src")).toBe(src);
+  expect(img.getAttribute("srcset")).toBe(`${src} 1x, ${large} 2x`);
+  const write = vi.spyOn(img, "setAttribute");
+  img.dispatchEvent(new Event("error"));
+  expect(write).not.toHaveBeenCalled();
+});
 
 describe("AT-UI-111 Reload loads external images again (INV-110)", () => {
   // Spec: INV-110 (1)(2)(6).

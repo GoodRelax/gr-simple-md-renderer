@@ -267,8 +267,10 @@ describe("the copy of a diagram (FS-09)", () => {
 
     const { shown, copy } = await show();
     expect(hrefs(copy)).toEqual([...written.slice(0, -1), null]);
-    expect(hrefs(shown)[0]).toMatch(/^file:\/\/\/C:\/work\/doc\/a\.png/);
-    expect(new XMLSerializer().serializeToString(copy)).not.toContain("file:");
+    expect(hrefs(shown)[0]).toBe("file:///C:/work/doc/a.png?grsmd=1");
+    const serialized = new XMLSerializer().serializeToString(copy);
+    expect(serialized).not.toContain("file:");
+    expect(serialized).not.toContain("grsmd=");
   });
 
   it("AT-DCC-07 (INV-143 (6)) should copy an image without its address when the URL in the document is not known", () => {
