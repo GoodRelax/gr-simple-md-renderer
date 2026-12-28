@@ -1032,6 +1032,18 @@
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
     {
+      "key": "pageBreakMarker",
+      "id": "TRM-91",
+      "label": {
+        "en": "Page Break Marker",
+        "ja": "改ページの印"
+      },
+      "definition": {
+        "en": "A top-level Markdown block that requests a new printed page before the next visible block. It is a thematic break written with asterisks or a paragraph containing only `\\newpage`, `\\pagebreak`, or `\\clearpage` apart from surrounding whitespace. The Markdown view shows a dotted line with the label {{TXT-261 Page break}} (INV-107).",
+        "ja": "次に表示するブロックを新しい紙の頭から出すための Markdown の最上位ブロック。`*` で書いた水平線か、前後の空白を除くと `\\newpage`・`\\pagebreak`・`\\clearpage` のいずれかだけの段落。Markdown ビューでは {{TXT-261 Page break}} のラベルが付いた点線で示す (INV-107)"
+      }
+    },
+    {
       "key": "commandPalette",
       "id": "TRM-62",
       "label": {

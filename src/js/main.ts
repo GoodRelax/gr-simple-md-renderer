@@ -32,6 +32,7 @@ import AskToLoadImages from "./classes/AskToLoadImages.ts";
 import DomImagePlaceholder from "./classes/DomImagePlaceholder.ts";
 import MarkdownRenderer from "./classes/MarkdownRenderer.ts";
 import MarkedParser from "./classes/MarkedParser.ts";
+import PageBreakMarks from "./classes/PageBreakMarks.ts";
 import MermaidDrawer from "./classes/MermaidDrawer.ts";
 import MermaidRenderer from "./classes/MermaidRenderer.ts";
 import PaperLayout from "./classes/PaperLayout.ts";
@@ -152,7 +153,7 @@ const markdownRenderer = new MarkdownRenderer(
   MarkedParser.create(math, CONFIG.nesting),
   null,
   new DompurifyDocumentSanitizer(),
-  { placeholders, images, appPartIds },
+  { placeholders, images, appPartIds, pageBreakMarks: new PageBreakMarks() },
   math,
 );
 const nearView = NearView.create(scrollManager);
@@ -228,6 +229,7 @@ new PaperLayout(window, {
   "the diagrams": () => drawing.diagrams.showDiagramsForPaper(pdfOutput.textWidthPx()),
   "the tables": () => fitTablesToPaper(elements.preview),
   "the open editors": () => showEditorsOnPaper(elements.preview),
+  "the page breaks": () => markdownRenderer.preparePageBreaksForPaper(),
 });
 
 // Spec: INV-119.

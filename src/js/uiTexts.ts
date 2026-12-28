@@ -91,6 +91,9 @@ export const UI_TEXTS = {
       placeholder: (alt: string, folders: string) => (alt ? `Image from another folder: ${alt} (${folders}) - click to show` : `Image from another folder (${folders}) - click to show`), // TXT-259, INV-143
       placeholderTitle: "Click to show images from other folders (asks you first)", // TXT-260, INV-143
     },
+    print: {
+      pageBreak: "Page break", // TXT-261, INV-107
+    },
     diagram: {
       tooltip: "Ctrl+wheel: zoom | Double-click: reset | Drag: move", // TXT-83, FS-09
       copySvg: "Copy SVG", // TXT-84, FS-09

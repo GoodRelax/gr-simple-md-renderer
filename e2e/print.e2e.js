@@ -1,5 +1,6 @@
 import { test, expect, renderMarkdown, dropFile, settled, afterFullRender } from "./fixtures.js";
 import { lettersIn, printInFirefox } from "./firefoxPrint.js";
+import { fileLog, installFakeFiles, textOfFile } from "./fakeFiles.js";
 
 // Spec: FS-14, INV-116.
 // Why: What fits a paper needs a real layout. The window stands for the paper here: in the print layout the page is as wide as the window, and 100vw and 100vh are the paper's in a real print.
@@ -47,6 +48,278 @@ const tablesOnPaper = (page) =>
       }),
     })),
   );
+
+const PAGE_MARK_LABEL = "Page break";
+const PAGE_WORDS = ["\u03a9", "\u0416"];
+const PAGE_MARK_DOC = `${PAGE_WORDS[0]}\n\n***\n\n${PAGE_WORDS[1]}\n`;
+const A4_PDF = { format: "A4", preferCSSPageSize: true };
+const pageMarks = (page) => page.locator("#preview").getByRole("separator", { name: PAGE_MARK_LABEL, exact: true });
+
+/** Summary: The function shall count page objects in a PDF written by Chromium. */
+const pdfSheets = (pdf) => [...pdf.toString("latin1").matchAll(/\/Type\s*\/Page\b/g)].length;
+
+/** Summary: The function shall choose A4 portrait from the palette's PDF menu. */
+async function chooseA4Pdf(page) {
+  await page.locator("#paletteSaveAs").click();
+  await page.locator("#paletteSaveAsMenu").getByRole("button", { name: ".pdf" }).click();
+  await page.locator("#palettePaperMenu").getByRole("button", { name: "A4 portrait" }).click();
+}
+
+test("AT-PBK-10 (INV-107, FS-14) should put the two paragraphs on separate sheets and hide the mark", async ({ page, browserName }) => {
+  await page.goto("/");
+  await renderMarkdown(page, PAGE_MARK_DOC);
+  await expect(pageMarks(page)).toBeVisible();
+  await putOnPaper(page, PAPER.portrait);
+  await expect(pageMarks(page)).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+
+  if (browserName === "chromium") {
+    expect(pdfSheets(await page.pdf(A4_PDF))).toBe(2);
+    for (const [index, letter] of PAGE_WORDS.entries()) {
+      const sheet = await page.pdf({ ...A4_PDF, pageRanges: String(index + 1) });
+      expect(lettersIn(sheet, PAGE_WORDS)).toEqual([letter]);
+    }
+  }
+});
+
+for (const { name, markdown, lines } of [
+  { name: "hyphen and underscore rules", markdown: "A\n\n---\n\nB\n\n___\n\nC\n", lines: 2 },
+  {
+    name: "markers inside other blocks",
+    markdown: "text \\newpage text\n\n- List\n\n  ***\n\n  Tail\n\n> ***\n\n| A |\n|---|\n| \\pagebreak |\n\n```\n***\n\\clearpage\n```\n",
+    lines: 2,
+  },
+]) {
+  test(`AT-PBK-11a (INV-107) should keep ${name} on one sheet`, async ({ page, browserName }) => {
+    await page.goto("/");
+    await renderMarkdown(page, markdown);
+    await expect(page.locator("#preview hr")).toHaveCount(lines);
+    await expect(pageMarks(page)).toHaveCount(0);
+    await putOnPaper(page, PAPER.portrait);
+    for (const line of await page.locator("#preview hr").all()) await expect(line).toBeVisible();
+    if (browserName === "chromium") expect(pdfSheets(await page.pdf(A4_PDF))).toBe(1);
+  });
+}
+
+test("AT-PBK-11b (INV-107) should ignore the application's mark and wrapper classes written in Markdown HTML", async ({ page, browserName }) => {
+  await page.goto("/");
+  await renderMarkdown(page, PAGE_MARK_DOC);
+  const mark = pageMarks(page);
+  await expect(mark).toBeVisible();
+  const html = await mark.evaluate((el) => {
+    const wrapper = el.closest(".md-block");
+    const copy = wrapper.cloneNode(true);
+    copy.id = "author-mark";
+    return copy.outerHTML;
+  });
+
+  await page.goto("/");
+  await renderMarkdown(page, `First paragraph.\n\n${html}\n\nLast paragraph.\n`);
+  const authored = page.locator("#author-mark");
+  await expect(authored).toBeAttached();
+  await expect(authored.locator("[data-label]")).toHaveAttribute("data-label", PAGE_MARK_LABEL);
+  await expect(page.locator("#preview .md-block-page-break, #preview .md-block-break-after, #preview .grsmd-page-break-mark")).toHaveCount(0);
+  await expect(page.locator("#preview p").last()).toHaveText("Last paragraph.");
+  await page.emulateMedia({ media: "print" });
+  await expect(authored).not.toHaveCSS("break-after", "page");
+  if (browserName === "chromium") expect(pdfSheets(await page.pdf(A4_PDF))).toBe(1);
+});
+
+test("AT-PBK-12 (INV-107) should break at each asterisk rule and each standalone command", async ({ page, browserName }) => {
+  const markers = ["* * *", "****", " \\newpage ", "\\pagebreak", "\\clearpage"];
+  const paragraphs = markers.flatMap((marker, index) => [`Part ${index + 1}`, marker]);
+  await page.goto("/");
+  await renderMarkdown(page, [...paragraphs, "Last part."].join("\n\n"));
+  await expect(pageMarks(page)).toHaveCount(markers.length);
+  await expect(page.locator("#preview p").last()).toHaveText("Last part.");
+  if (browserName === "chromium") expect(pdfSheets(await page.pdf(A4_PDF))).toBe(markers.length + 1);
+});
+
+for (const { name, markdown, sheets } of [
+  { name: "edge and consecutive markers", markdown: "***\n\nA\n\n***\n\n\\newpage\n\nB\n\n***\n", sheets: 2 },
+  { name: "a hidden definition between markers", markdown: "A\n\n***\n\n[ref]: https://example.com/\n\n\\pagebreak\n\nB\n", sheets: 2 },
+  { name: "markers with no content", markdown: "***\n\n\\clearpage\n", sheets: 1 },
+  { name: "markers and only a hidden definition", markdown: "***\n\n[ref]: https://example.com/\n\n\\newpage\n", sheets: 1 },
+  { name: "a hidden definition before the first marker", markdown: "[ref]: https://example.com/\n\n***\n\nA\n", sheets: 1 },
+  { name: "a hidden definition after the last marker", markdown: "A\n\n***\n\n[ref]: https://example.com/\n", sheets: 1 },
+]) {
+  test(`AT-PBK-13 (INV-107) should print ${name} on ${sheets} sheet(s)`, async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "only Chromium can count PDF sheets here");
+    await page.goto("/");
+    await renderMarkdown(page, markdown);
+    await expect(pageMarks(page).first()).toBeVisible();
+    expect(pdfSheets(await page.pdf(A4_PDF))).toBe(sheets);
+  });
+}
+
+test("AT-PBK-14 (INV-107, FS-14) should print the typed words from an open mark editor and keep the editor open", async ({ page, browserName }) => {
+  await page.goto("/");
+  await renderMarkdown(page, PAGE_MARK_DOC);
+  await page.locator("#editBtn").click();
+  await pageMarks(page).click();
+  const editor = page.locator("#preview textarea.md-block-editor");
+  await expect(editor).toHaveValue("***");
+  const typed = "*** typed here \u0419";
+  await editor.fill(typed);
+
+  await putOnPaper(page, PAPER.portrait);
+  const paperText = page.locator("#preview .grsmd-paper-text");
+  await expect(paperText).toBeVisible();
+  await expect(paperText).toHaveText(typed);
+  await page.emulateMedia({ media: "screen" });
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+
+  if (browserName === "chromium") {
+    const pdf = await page.pdf(A4_PDF);
+    expect(pdfSheets(pdf)).toBe(1);
+    expect(lettersIn(pdf, [typed.at(-1)])).toEqual([typed.at(-1)]);
+  }
+  await expect(editor).toBeVisible();
+  await expect(editor).toHaveValue(typed);
+});
+
+test("AT-PBK-15 (INV-107, INV-116) should put the same paragraphs on the same sheets from the palette", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium can read PDF sheets here");
+  await page.addInitScript(() => {
+    window.__e2ePrintCalls = 0;
+    window.print = () => {
+      window.__e2ePrintCalls++;
+    };
+  });
+  await page.goto("/");
+  await renderMarkdown(page, PAGE_MARK_DOC);
+  await expect(pageMarks(page)).toBeVisible();
+  const browserPdf = await page.pdf(A4_PDF);
+  const lastBrowserSheet = await page.pdf({ ...A4_PDF, pageRanges: "2" });
+  expect(pdfSheets(browserPdf)).toBe(2);
+  expect(lettersIn(lastBrowserSheet, PAGE_WORDS)).toEqual([PAGE_WORDS[1]]);
+
+  await page.locator("#editBtn").click();
+  await chooseA4Pdf(page);
+  await expect.poll(() => page.evaluate(() => window.__e2ePrintCalls)).toBe(1);
+  // Why: The dialog stub leaves the palette's paper rule in place for Chromium to use on the next print.
+  const palettePdf = await page.pdf(A4_PDF);
+  expect(pdfSheets(palettePdf)).toBe(pdfSheets(browserPdf));
+
+  await chooseA4Pdf(page);
+  await expect.poll(() => page.evaluate(() => window.__e2ePrintCalls)).toBe(2);
+  const lastPaletteSheet = await page.pdf({ ...A4_PDF, pageRanges: "2" });
+  expect(lettersIn(lastPaletteSheet, PAGE_WORDS)).toEqual(lettersIn(lastBrowserSheet, PAGE_WORDS));
+});
+
+for (const { name, block, selector } of [
+  {
+    name: "a tall image",
+    block: `<img alt="Tall picture" width="300" height="900" src="data:image/png;base64,${ONE_PIXEL}">`,
+    selector: "img",
+  },
+  { name: "a tall Mermaid diagram", block: TALL_DIAGRAM, selector: ".mermaid > svg" },
+]) {
+  test(`AT-PBK-16 (INV-107, FS-14) should place ${name} after the break with no blank sheet`, async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "only Chromium can count PDF sheets here");
+    const before = Array.from({ length: 15 }, (_, index) => `Paragraph before the break ${index + 1}.`);
+    await page.goto("/");
+    await renderMarkdown(page, [...before, "***", block].join("\n\n"));
+    await expect(page.locator(`#preview ${selector}`)).toBeVisible();
+    expect(pdfSheets(await page.pdf(A4_PDF))).toBe(2);
+  });
+}
+
+test("AT-PBK-17 (INV-107) should show the label in both themes and leave it out of selection, copy and Find", async ({ page, browserName, context }) => {
+  await page.goto("/");
+  await renderMarkdown(page, "First paragraph.\n\n***\n\nLast paragraph.\n");
+  const mark = pageMarks(page);
+  const labelStyle = () => mark.evaluate((el) => {
+    const label = getComputedStyle(el, "::after");
+    return { content: label.content, color: label.color, fontSize: label.fontSize };
+  });
+  await expect(mark).toBeVisible();
+  await expect.poll(labelStyle).toEqual({ content: '"Page break"', color: "rgb(89, 99, 110)", fontSize: "12px" });
+  await afterFullRender(page, () => page.keyboard.press("d"));
+  await expect(mark).toBeVisible();
+  await expect.poll(labelStyle).toEqual({ content: '"Page break"', color: "rgb(145, 152, 161)", fontSize: "12px" });
+  await expect.poll(() => mark.textContent()).toBe("");
+
+  await page.locator("#preview p").first().click();
+  const selection = await page.locator("#preview").evaluate((el) => {
+    const selected = window.getSelection();
+    selected.selectAllChildren(el);
+    return selected.toString().trim().split(/\s*\n\s*/);
+  });
+  expect(selection).toEqual(["First paragraph.", "Last paragraph."]);
+  if (browserName === "chromium") {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.keyboard.press("ControlOrMeta+c");
+    const copied = () => page.evaluate(async () => (await navigator.clipboard.readText()).trim().split(/\s*\n\s*/));
+    await expect.poll(copied).toEqual(["First paragraph.", "Last paragraph."]);
+  }
+  await page.locator("#findBtn").click();
+  await page.locator("#findInput").fill(PAGE_MARK_LABEL);
+  await expect(page.locator("#findCount")).toHaveText("No results");
+});
+
+test("AT-PBK-18 (INV-107, INV-29) should open the marker source and save the same Markdown", async ({ page }) => {
+  await page.addInitScript(installFakeFiles);
+  await page.goto("/");
+  const name = "page-marks.md";
+  const text = "First paragraph.\n\n* * *\n\nLast paragraph.\n";
+  await dropFile(page, { name, text });
+  await expect(pageMarks(page)).toBeVisible();
+  await page.locator("#editBtn").click();
+  const status = page.locator("#paletteStatus");
+  await expect(status).toContainText(name);
+  const cleanStatus = await status.textContent();
+  await pageMarks(page).click();
+  const editor = page.locator("#preview textarea.md-block-editor");
+  await expect(editor).toHaveValue("* * *");
+  await editor.press("Escape");
+  await expect(editor).toHaveCount(0);
+  await expect(status).toHaveText(cleanStatus);
+  await page.locator("#saveBtn").click();
+  await expect.poll(() => fileLog(page)).toContain(`write ${name}`);
+  expect(await textOfFile(page, name)).toBe(text); // Why: The fake file logs the write after its contents have been committed.
+});
+
+test("AT-PBK-19 (INV-107, INV-19) should leave the blocked picture and diagram off the network in both print paths", async ({ page, browserName, externalRequests }) => {
+  await page.addInitScript(() => {
+    window.__e2ePrintCalled = false;
+    window.print = () => {
+      window.dispatchEvent(new Event("beforeprint"));
+      window.__e2ePrintCalled = true;
+      window.dispatchEvent(new Event("afterprint"));
+    };
+  });
+  page.on("dialog", (dialog) => dialog.dismiss());
+  await page.goto("/");
+  await renderMarkdown(page, "First paragraph.\n\n***\n\n![Blocked](https://example.com/blocked.png)\n\n```plantuml\n@startuml\nA -> B\n@enduml\n```\n");
+  await expect(page.locator("#preview .external-image-placeholder")).toBeVisible();
+  await expect(page.locator("#preview .plantuml-pending")).toBeAttached();
+  await expect(pageMarks(page)).toBeVisible();
+  if (browserName === "chromium") {
+    expect(pdfSheets(await page.pdf(A4_PDF))).toBe(2);
+  } else {
+    await putOnPaper(page, PAPER.portrait);
+    await page.emulateMedia({ media: "screen" });
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  }
+
+  await page.locator("#editBtn").click();
+  await chooseA4Pdf(page);
+  await expect.poll(() => page.evaluate(() => window.__e2ePrintCalled)).toBe(true);
+  expect(externalRequests).toEqual([]);
+});
+
+test("AT-PBK-20 (INV-107, FS-14) should print asterisks as code-view text on the same sheet", async ({ page, browserName }) => {
+  await page.goto("/");
+  await dropFile(page, { name: "page-break.txt", text: "A\n\n***\n\nB\n" });
+  await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
+  await putOnPaper(page, PAPER.portrait);
+  await expect(page.locator("#codeViewBody")).toBeVisible();
+  await expect(page.locator("#codeViewBody")).toContainText("***");
+  await expect(pageMarks(page)).toHaveCount(0);
+  if (browserName === "chromium") expect(pdfSheets(await page.pdf(A4_PDF))).toBe(1);
+});
 
 test("FS-14 should print every column of a wide table, and break words only where the paper is too narrow for them", async ({ page }) => {
   await page.goto("/");

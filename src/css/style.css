@@ -2091,6 +2091,43 @@ body.dark.edit-mode #preview > .md-block-table > .grsmd-table-tab {
   }
 }
 
+/* INV-107: the label has no text node to select or copy. */
+@media screen {
+  #preview > .md-block-page-break > .grsmd-page-break-mark {
+    display: grid;
+    align-items: center;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  #preview > .md-block-page-break > .grsmd-page-break-mark::before,
+  #preview > .md-block-page-break > .grsmd-page-break-mark::after {
+    grid-area: 1 / 1;
+  }
+
+  #preview > .md-block-page-break > .grsmd-page-break-mark::before {
+    content: "";
+    border-top: 1px dotted #d1d9e0;
+  }
+
+  #preview > .md-block-page-break > .grsmd-page-break-mark::after {
+    content: attr(data-label);
+    justify-self: center;
+    background-color: #fff;
+    color: #59636e;
+    font-size: 12px;
+  }
+
+  body.dark #preview > .md-block-page-break > .grsmd-page-break-mark::before {
+    border-color: #3d444d;
+  }
+
+  body.dark #preview > .md-block-page-break > .grsmd-page-break-mark::after {
+    background-color: #0d1117;
+    color: #9198a1;
+  }
+}
+
 /* In edit mode a block shows where a click opens it */
 body.edit-mode #preview > .md-block:hover {
   outline: 1px dashed #c4c7cb;

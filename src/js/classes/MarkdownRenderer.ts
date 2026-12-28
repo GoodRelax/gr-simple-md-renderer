@@ -17,6 +17,16 @@ import type { MarkdownDrawingPort } from "../renderingPorts.ts";
 import { hiddenKind } from "./MarkdownBlockModel.ts";
 import { indexRange } from "../ranges.ts";
 
+/**
+ * Spec: INV-107.
+ * Summary: The port shall let the renderer delegate drawing and paginating the marks.
+ */
+type PageBreakMarksPort = {
+  show(wrapper: HTMLElement, block: MarkdownBlock): boolean;
+  matches(wrapper: Element, block: MarkdownBlock): boolean;
+  refresh(preview: HTMLElement, wrappers: Pick<WeakMap<Element, number>, "has">, forPaper?: boolean): void;
+};
+
 const HIGHLIGHT_SELECTOR =
   "pre code:not(.language-mermaid):not(.language-plantuml):not(.language-puml)";
 
@@ -58,8 +68,8 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   declare _missing: Set<string>;
   declare _mathPendingHtml: Set<string>;
   declare _mathPendingWritten: Set<number>;
-  declare _mathCountAtWrite: number;
-  declare _mathCountSeen: number;
+  declare _mathPendingCounts: { atWrite: number; seen: number };
+  declare _pageBreakMarks: PageBreakMarksPort;
   declare sanitizer: DocumentSanitizerPort;
   declare placeholders: DomImagePlaceholder;
   declare images: Pick<AskToLoadImages, "noteDocumentShown">;
@@ -79,7 +89,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   /**
    * @param colorizer - null until highlight.js has run (useLibrary, INV-81)
    * @param sanitizer - for this renderer only, as it gets the renderer's check of each element (marked has no built-in sanitizer)
-   * @param guards - what checks each element of a document: the placeholders of the images, the consent for them, and the ids of the parts of the app that the page has from its start (INV-140 (4)). All are always given, because a check that is missing would not be noticed
+   * @param guards - the image placeholders and consent, app part ids (INV-140 (4)), and the part that draws page break marks (INV-107)
    * @param math - the lazyMath of marked's math extension, when KaTeX runs on demand
    * @purity non-pure
    */
@@ -88,7 +98,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     parser: MarkdownParserPort,
     colorizer: CodeColorizerPort | null,
     sanitizer: DocumentSanitizerPort,
-    { placeholders, images, appPartIds }: { placeholders: DomImagePlaceholder; images: Pick<AskToLoadImages, "noteDocumentShown">; appPartIds: ReadonlySet<string> },
+    { placeholders, images, appPartIds, pageBreakMarks }: { placeholders: DomImagePlaceholder; images: Pick<AskToLoadImages, "noteDocumentShown">; appPartIds: ReadonlySet<string>; pageBreakMarks: PageBreakMarksPort },
     math: LazyMath | null = null,
   ) {
     this.preview = preview;
@@ -100,8 +110,8 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     // Why: Math pending HTML is chosen by these sets, not by the text, because a document may write the same class.
     this._mathPendingHtml = new Set();
     this._mathPendingWritten = new Set(); // Summary: The field shall hold the ids of the blocks written in place with a formula shown pending.
-    this._mathCountAtWrite = 0; // Summary: The field shall hold math.pendingCount() at the last markWrittenInPlace.
-    this._mathCountSeen = 0; // Summary: The field shall hold math.pendingCount() at the last forgetMissingLibraries.
+    this._mathPendingCounts = { atWrite: 0, seen: 0 }; // Summary: The counts shall hold math.pendingCount() at the last markWrittenInPlace and forgetMissingLibraries, respectively.
+    this._pageBreakMarks = pageBreakMarks;
     this.sanitizer = sanitizer;
     this.placeholders = placeholders;
     this.images = images;
@@ -366,7 +376,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * @purity semi-pure-mutable
    */
   missingLibraries(): string[] {
-    const isKatexMissing = (this.math?.pendingCount() ?? 0) > this._mathCountSeen;
+    const isKatexMissing = (this.math?.pendingCount() ?? 0) > this._mathPendingCounts.seen;
     return isKatexMissing ? [...this._missing, "katex"] : [...this._missing];
   }
 
@@ -404,6 +414,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this.preview.replaceChildren(...elements);
     this.images.noteDocumentShown(); // Spec: INV-43 (5).
     this._afterInsert(this.preview);
+    this._pageBreakMarks.refresh(this.preview, this._idByWrapper);
   }
 
   /**
@@ -439,7 +450,18 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
     this._placeInOrder(order);
     this._blockElements = null;
     for (const el of replaced) this._afterInsert(el);
+    this._pageBreakMarks.refresh(this.preview, this._idByWrapper);
     return replaced;
+  }
+
+  /**
+   * Spec: INV-107
+   * Summary: The method shall count open markers as content on paper and return the step that restores normal pagination.
+   * @purity non-pure
+   */
+  preparePageBreaksForPaper(): () => void {
+    this._pageBreakMarks.refresh(this.preview, this._idByWrapper, true);
+    return () => this._pageBreakMarks.refresh(this.preview, this._idByWrapper);
   }
 
   /**
@@ -480,6 +502,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
       const tab = [...el.children].find((child) => this._tabs.has(child));
       if (tab) this._tabById.set(id, tab as HTMLElement);
     }
+    this._pageBreakMarks.refresh(this.preview, this._idByWrapper);
   }
 
   /**
@@ -493,7 +516,8 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   _wrapperFor(block: MarkdownBlock, shown: HTMLElement | undefined, links: BlockLinks, signature: string, isKept: boolean): HTMLElement {
     if (shown && this._isWrittenInPlace(block, signature)) return shown;
     const html = this._cachedHtml(block, links, signature);
-    if (shown && this._htmlById.get(block.id) === html) {
+    const canReuse = shown && this._htmlById.get(block.id) === html && this._pageBreakMarks.matches(shown, block);
+    if (canReuse) {
       this._staleIds.delete(block.id);
       return shown;
     }
@@ -625,8 +649,8 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   markWrittenInPlace(block: { id: number; raw: string }, links: BlockLinks) {
     // Why: A formula drawn pending since the last mark is in what was written.
     const count = this.math?.pendingCount() ?? 0;
-    if (count > this._mathCountAtWrite) this._mathPendingWritten.add(block.id);
-    this._mathCountAtWrite = count;
+    if (count > this._mathPendingCounts.atWrite) this._mathPendingWritten.add(block.id);
+    this._mathPendingCounts.atWrite = count;
     if (!this._wrapperById.has(block.id)) return;
     this._writtenKeys.set(block.id, `${block.raw}\u0000${linksIdOf(links)}`);
     this._staleIds.delete(block.id);
@@ -671,7 +695,7 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
    * @purity non-pure
    */
   forgetMissingLibraries() {
-    this._mathCountSeen = this.math?.pendingCount() ?? 0;
+    this._mathPendingCounts.seen = this.math?.pendingCount() ?? 0;
     this._missing.clear();
   }
 
@@ -718,14 +742,14 @@ export default class MarkdownRenderer implements MarkdownDrawingPort {
   }
 
   /**
-   * Summary: The method shall build the wrapper in code and put only the sanitized HTML of the document into it.
+   * Summary: The method shall build the wrapper and fill it with the page break mark or sanitized document HTML.
    * @purity non-pure
    */
   _createWrapper(block: MarkdownBlock, html: string): HTMLElement {
     const el = document.createElement("div");
     el.className = "md-block";
     el.dataset.blockId = String(block.id);
-    el.innerHTML = html;
+    if (!this._pageBreakMarks.show(el, block)) el.innerHTML = html;
     const kind = hiddenKind(block, html);
     if (kind) {
       el.classList.add("md-block-hidden");

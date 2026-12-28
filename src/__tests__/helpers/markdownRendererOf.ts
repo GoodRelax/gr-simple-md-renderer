@@ -1,6 +1,7 @@
 import DompurifyDocumentSanitizer from "../../js/classes/DompurifyDocumentSanitizer.ts";
 import HljsColorizer from "../../js/classes/HljsColorizer.ts";
 import MarkdownRenderer from "../../js/classes/MarkdownRenderer.ts";
+import PageBreakMarks from "../../js/classes/PageBreakMarks.ts";
 import { imagePartsOf } from "./consentParts.ts";
 import type MarkedParser from "../../js/classes/MarkedParser.ts";
 import type { LazyMath } from "../../js/lazyMath.ts";
@@ -15,5 +16,9 @@ export function markdownRendererOf(
   parser: MarkedParser,
   { colorizer = new HljsColorizer(), sanitizer = new DompurifyDocumentSanitizer(), math = null, appPartIds = [] }: { colorizer?: CodeColorizerPort | null; sanitizer?: DompurifyDocumentSanitizer; math?: LazyMath | null; appPartIds?: Iterable<string> } = {},
 ): MarkdownRenderer {
-  return new MarkdownRenderer(preview, parser, colorizer, sanitizer, { ...imagePartsOf(preview), appPartIds: new Set(appPartIds) }, math);
+  return new MarkdownRenderer(preview, parser, colorizer, sanitizer, {
+    ...imagePartsOf(preview),
+    appPartIds: new Set(appPartIds),
+    pageBreakMarks: new PageBreakMarks(),
+  }, math);
 }

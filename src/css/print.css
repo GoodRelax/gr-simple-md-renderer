@@ -95,6 +95,21 @@
     overflow-wrap: anywhere;
   }
 
+  /* INV-107: an empty wrapper carries the break. An open editor keeps
+     its normal paper box for the text supplied by paperEditors.ts. */
+  #preview > .md-block-page-break > .grsmd-page-break-mark {
+    display: none;
+  }
+
+  #preview > .md-block-page-break:not(.md-block-editing) {
+    height: 0;
+  }
+
+  #preview > .md-block-page-break.md-block-break-after:not(.md-block-editing) {
+    page-break-after: always;
+    break-after: page;
+  }
+
   /* The text of an open block editor, as a paragraph (paperEditors.ts). The
      editor itself keeps a box, because a browser takes the focus from an
      element without one, and the user goes on typing after the print */

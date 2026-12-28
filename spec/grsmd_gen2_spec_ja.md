@@ -4,6 +4,7 @@
 **日付:** 2026-12-28 (Gen2 v0.5: 2026-03-05)
 **ステータス:** 統合仕様書 (Spec①②③ 統合 + アーキテクチャレビュー反映 + UI改善 + Reload/テーマ分離 + preprocessInput/トースト修正)
 **変更の履歴:** [grsmd_gen2_spec_changelog_ja.md](grsmd_gen2_spec_changelog_ja.md)
+**改訂 (2026-12-28):** Markdown の改ページの印を追加 (SC-31、INV-107、FS-27、5.29)
 
 ---
 
@@ -29,6 +30,8 @@
    - 3.4 シーケンス図
    - 3.5 デバイス機能マトリクス
 4. 機能シナリオ (Gherkin)
+   - FS-14 印刷サポート
+   - FS-27 Markdown の改ページ
 5. 実装仕様
    - 5.1 UI要素マップ
    - 5.2 CONFIG オブジェクト
@@ -60,6 +63,8 @@
    - 5.25 (ほかの下書きのために空けた番号)
    - 5.26 改行のキー
    - 5.27 画面の近くの図から描く
+   - 5.28 Mermaid で描き、掃除して入れる
+   - 5.29 Markdown の改ページ
 
 付録 A: バンドル依存ライブラリ
    - A.1 直接の依存
@@ -142,6 +147,7 @@
 | 改行の混在 | 1 つのファイルに CRLF・LF・CR のうち 2 種類以上があること。開くときにだけ、そろえるか、そのままにするかを聞く (INV-89、NE-16・NE-25)。「そのまま」(`keep`) は 5.19.3 |
 | インデントの単位 | Tab / Shift+Tab と JSON を開くときに足し引きするインデントの文字。ファイルから推し量る (タブ、または空白 2・4・8 個。INV-87 (1)) |
 | 折りたたみ (JSON) | 何行にもわたる `{ }` / `[ ]` を、中身ごと 1 行にまとめること (畳む)、または逆の操作 (開く)。1 段ずつ行う。`{…}` で中身を隠すことではない (INV-92、NE-10) |
+| 改ページの印 | 次に表示するブロックを新しい紙の頭から出すための Markdown の最上位ブロック。`*` で書いた水平線か、前後の空白を除くと `\newpage`・`\pagebreak`・`\clearpage` のいずれかだけの段落。Markdown ビューでは Page break のラベルが付いた点線で示す (INV-107) |
 | コマンドパレット | コードビューの上部バーの [Commands] (`commandsBtn`) または `p` で出す小さな箱 (`#codeCommandPalette`)。今は JSON の折りたたみの 2 つの命令だけ (INV-92 (5)、NE-13) |
 
 **略語 (2026-12-22 追記):** 用語集の語でない、外の規格と技術の略語を、次の表で開く。
@@ -335,6 +341,7 @@ gr-simple-md-renderer/
 │   │   ├── lazyMath.ts           # math drawn when KaTeX has run (INV-81 (3))
 │   │   ├── formulaRules.ts       # what in a text is a formula: $...$, $$...$$ and a block (pure, INV-142)
 │   │   ├── detailsPairs.ts       # which token closes the <details> that another one opens (pure, INV-41 (5))
+│   │   ├── pageBreaks.ts         # page break tokens and which marks break a page (pure, INV-107)
 │   │   ├── formulaLimits.ts      # bounds what one formula makes: the text of its own commands (INV-138)
 │   │   ├── paperTables.ts        # tables that are wider than the paper (FS-14, 5.24.2)
 │   │   ├── paperEditors.ts       # the whole text of an open block editor on paper (FS-14)
@@ -392,6 +399,7 @@ gr-simple-md-renderer/
 │   │       ├── MermaidRenderer.ts
 │   │       ├── MermaidDrawer.ts      # draws with mermaid and cleans the pictures (5.28)
 │   │       ├── NearView.ts           # which waiting diagrams are near what is shown (INV-132)
+│   │       ├── PageBreakMarks.ts     # shows the marks and applies page breaks to drawn blocks (INV-107)
 │   │       ├── PaperLayout.ts        # makes the page ready for the paper, and takes that back (FS-14)
 │   │       ├── PdfOutput.ts          # the print window on the chosen paper (INV-116)
 │   │       ├── PrintTitle.ts         # the title while the browser prints (INV-116)
@@ -566,6 +574,7 @@ gr-simple-md-renderer/
 | SC-28 | (欠番) **2026-12-12 に外した (D40、JGQA PT-4)。** 番号は使い回さない |
 | SC-29 | PowerShell の起動役: `launcher/Open-Grsmd.ps1 <ファイル>` で、利用者の PC の `GRSMD.html` の写しを開き、`<ファイル>` のファイルをドロップと同じに開く。外への通信は無い。仕様は [grsmd_launcher_spec_en.md](grsmd_launcher_spec_en.md)、本体の側は INV-104 (2026-10-30。オーナーの裁定 PL-1〜PL-18)。2026-12-27 に、文書の横の画像 (INV-143) と、`launcher/Register-Grsmd.ps1` (ダブルクリックで開くための登録と取り消し。オーナーの裁定 JGQA 問 EX6 = a) を足した |
 | SC-30 | スペルチェッカー: 上部バーの [Spelling] (`spellBtn`) で、文書の怪しい英語の語の一覧の窓を出し、候補で置き換える (編集モードだけ)。[Ignore] はタブを閉じるまで。ブロックの編集中は怪しい語に波線 (打っている間は隠す。S7 = a・S8 = a)。辞書は配布ファイルの中に持ち、文を外へ送らない (INV-113〜INV-115。2026-12-13。オーナーの裁定 JGQA 問 S2〜S6) |
+| SC-31 | Markdown の改ページ。文書の最上位に改ページの印を書き、次の表示ブロックから新しい紙または PDF のページを始められる (INV-107、FS-27) |
 | SC-32 | PDF への出力: パレットの [Save as] から [.pdf] と紙 (A4・A3 の縦・横) を選ぶと、ブラウザの印刷の窓が開く。利用者は、窓の宛先で PDF を選ぶ。GRSMD は PDF を自分で書かない (INV-116) |
 | SC-34 | 改行のキー: 通常の文と表のセルで Enter を押すと、画面でも改行する。Shift+Enter は、通常の文では原文だけを改行し、表ではセルの中で改行する。Ctrl+Enter (Mac は Cmd+Enter) は、表で下のセルへ移る (INV-118、FS-30、5.26) |
 | SC-35 | 変更の描画の失敗からの回復: 確定・挿入・削除・Undo・Redo の後の描画が失敗したら、全部のブロックを 1 回描き直す。描き直しも失敗したら、トーストで知らせる (INV-121) |
@@ -908,6 +917,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-140 | 常時 | 文書の中の物は、プレビューの中だけに出ること。文書の中の物は、アプリの画面 (上部バー、パレット、窓、右端の箱、トースト) に重ならず、アプリの知らせを隠さず、アプリの部品を押さず、アプリの部品へ焦点を移さないこと (全体のレビューの番号 3、2026-12-24)。(1) **前に出ない、横に動ける:** 画面の間、システムは、アプリの部品を、文書の中の物の全体より上に置くこと。(1-a) 画面の間、システムは、文書の中の物の位置を、プレビューの箱から決めること (画面の全体からは決めない)。(1-b) システムは、画面の幅より広い物 (表・数式・画像・長い 1 語) の右の端まで、利用者が横に動けるようにすること。マウスの画面では `#preview` が、タッチの画面ではページそのものが動く。(1-c) システムは、要素をページの全体の上に開く属性と、開く相手を指す属性を、文書の要素から除くこと (属性の一覧は `PURIFY_CONFIG` に書く)。(2) **部品の取り方:** システムは、アプリの部品の要素を、文書を表示する前に 1 度だけ取り、後は取った要素を使うこと (文書の要素が、部品と同じ `id` やクラスを持ってよいため)。(2-a) システムは、アプリの部品が `id` で名指す部品 (`for`・`aria-controls`・`aria-labelledby`・`aria-describedby`) を、ページの中で `#preview` より前に置くこと (ブラウザは、同じ `id` の要素のうち初めの 1 つを選ぶため)。(2-b) システムは、プレビューの中に置いた自分の要素 (`codeViewBody`・`codeEditBody`) を、`#preview` の直下からだけ探すこと (文書の要素は、直下に来ないため)。(2-c) 利用者が Tab キーを押すとき、システムは、焦点を、上部バーのボタン、右端の列、文書の順に進めること (オーナーの裁定 JGQA 問 TB1 = a、2026-12-25)。(3) **位置:** システムは、文書の要素の `style` に、`position` の値のうち `static`・`relative`・`absolute` だけを残すこと。(3-a) (3) で `position` を除くとき、システムは、`style` のほかの宣言を残すこと。(3-b) システムは、`position` の値を、ブラウザが読んだ値で判定すること。(4) **部品を指さない:** 利用者が文書の中の物を押したとき、システムは、アプリの部品を押さず、アプリの部品へ焦点を移さないこと。(4-a) システムは、`id` で要素を指す属性 (一覧は `documentConfine.ts` に書く) の値から、始めからあるアプリの部品の `id` だけを除き、残りの `id` が無いとき、属性を文書の要素から除くこと。(4-a-1) システムは、`id` を 1 つだけ取る属性 (`label` の `for`・`form`・`list`・`aria-activedescendant`) の値の全体を、1 つの `id` として読むこと。(4-a-2) システムは、`id` を並べる属性の値を、HTML の空白 (スペース・タブ・LF・FF・CR) だけで割ること。(4-b) 利用者が文書の `label` を押し、`label` の相手がプレビューの外にあるとき、システムは、相手を押さないこと (アプリが後で作る部品のため)。(4-c) システムは、文書の中どうしの指し方 (脚注、見出しへのリンク、`label` とチェックボックス) を残すこと。(4-d) システムは、文書の要素から、表示と同時に焦点を取る属性と、キーを割り当てる属性を除くこと。(4-e) システムは、動きを付ける SVG の要素 (`animate` で始まる名前) から、動かす相手の指定を除くこと。(5) **部品の見た目:** システムは、アプリの部品のために書いた見た目の規則を、文書の要素に当てないこと (文書は、部品と同じ `id` とクラスを書けるため)。(5-a) ビルドは、CSS の中の `id` のそれぞれに、部品の在る場所を足すこと。(5-b) (5-a) で足す場所は、規則の強さを変えないこと (`:where()`)。(5-c) システムは、文書の要素と Mermaid の図の要素から、アプリの部品のクラスを外し、ほかのクラスを残すこと。(5-d) ビルドは、(5-c) のクラスの一覧を、`src/css` の CSS から作ること。(5-e) システムは、文書の中身のクラス (コードの色 `hljs`、数式 `katex` と `math-pending`) を残すこと。(5-f) システムは、GRSMD 自身が文書の中に作る物 (図、代替表示、コードの行) に、部品のクラスを付けたままにすること。(5-g) もし CSS の選択子が、エスケープか ASCII でない字を名に持つ場合、ビルドは止まること (名を正しく集められないため)。(6) **読めなくならない:** システムは、文書の `form` の欄がどの名を持っても、ブロックを読み、(3)〜(5) のとおりに掃除すること (ブラウザは、`form` の部品の代わりに、同じ名の欄を返すため)。 |
 | INV-142 | 常時 | システムは、数式を、次のとおりに読むこと (オーナーの裁定 JGQA 問 MA1 = a・問 MA2 = a、2026-12-26。決まりの細目は 5.13.6)。**(1) ブロック:** `$$` だけの行と、後の `$$` だけの行の間に 1 字以上があるとき、システムは、2 つの行と、2 つの行の間を、1 つの数式のブロックとして描くこと。(1-a) `$$` だけの行のすぐ上の行に文があるときも、システムは、数式を、文と別のブロックとすること (リストの項目と引用の中も同じ)。(1-b) もし閉じの `$$` の行が無い場合、システムは、始めの `$$` の行を段落の字とすること。(1-c) システムは、文の途中の `$$` を、ブロックの始めとしないこと。**(2) 行の中:** `$` の対が 5.13.6 の表に当たらないとき、システムは、閉じの `$` のすぐ後の字によらず、対と、対の中の字を数式とすること。(2-a) システムは、数式を、始めの `$` の後の、初めの逃がしていない `$` で閉じること (`\text{...}` の中の `$` を除く)。(2-b) システムは、値段 (`$5 and $10`・`$ 5 and $ 10`・`$5/$10`・`US$5`)・シェルの変数 (`$HOME/$USER`)・逃がした `\$`・コードの中の `$`・URL の中の `$` を、字のまま出すこと。(2-c) 始めの `$` の後が空白の対 (`$ x $`) を読むとき、システムは、閉じの `$` の後が 5.13.6 の決まった字の時だけ、対とその間を数式とすること。**(3) 1 つの決まり:** 字句解析、編集の操作 (INV-52・INV-71)、図のラベル (INV-135 (9)) は、`formulaRules.ts` の同じ決まりを使うこと。**(4) 時間:** 100,000 個の `$` を持つ文書で数式が 1 つも無いとき、システムは、ページを 1.5 秒より長く止めないこと。 |
 | INV-143 | 状態駆動 | 起動役で開いた文書 (起動の塊の `data-path` がある。INV-104) が画面にある間、システムは、画像の場所を文書のフォルダと比べて、出すか聞くかを決めること (オーナーの裁定 JGQA 問 EX5 = b「他のフォルダの図は確認ダイアログをだせ」、2026-12-27)。**(1) 文書のフォルダ:** 利用者が起動役で `.md` を開いたとき、システムは、フルパスから文書のフォルダを決め、文書に結ぶこと。(1-a) 同意が失効するとき (INV-43 (2))、システムは、文書のフォルダも忘れること。(1-b) システムは、文書のフォルダを、画面にある文書だけに使うこと (INV-43 (5) と同じ)。(1-c) もしフルパスがドライブ (`C:\...`) でも共有 (`\\server\share\...`) でもない場合、または共有の PC の名を URL が違う名に変える場合 (例: `localhost`、全角の字)、システムは、フォルダを分からないものとし、全部の画像を INV-19 で扱うこと。(1-d) 別の場所へ保存した後と [Reload] の後も、システムは、開いた時のフォルダを使い続けること。**(2) 聞かずに出す:** 画像が文書のフォルダかその下にあるとき、システムは、同意を求めずに画像を出すこと。(2-a) システムは、書いてある字ではなく、解決した後の道のフォルダの名を 1 つずつ比べること。(2-b) もし名の大文字と小文字が違う場合、ほかのフォルダとも読める字が名に入る場合、または Windows が機器として開ける名 (例: `NUL`・`COM1`) の場合、システムは、ほかのフォルダとして扱うこと。**(3) ほかのフォルダ:** 画像が同じドライブ (共有では同じ共有) のほかのフォルダにあるとき、システムは、INV-19 の代替表示と確認ダイアログで聞くこと。文は "Is it OK to show images from other folders?" (`messages.otherFolderImage.consent`) とする。(3-a) システムは、ほかのフォルダの同意と、Web の画像の同意を、別々に持つこと。片方の同意で、もう片方の画像を読まないこと。(3-b) もし 1 つの画像が両方の同意を要る場合、システムは、2 つの確認ダイアログを順に出すこと。**(4) 代替表示:** システムは、代替表示に、alt と、画像があるフォルダの名を出すこと。(4-a) もし 1 つの代替表示が両方の同意を待つ場合、システムは、INV-19 の文に、まだ許されていない場所 (ホスト名とフォルダの名) を全部出すこと。(4-b) 利用者が確認ダイアログに答えたとき、システムは、残る代替表示の文を、まだ許されていない場所の文に替えること。**(5) ほかの画像:** システムは、Web・ほかの PC (`//name/...`)・別のドライブの画像を、INV-19 で扱うこと。(5-a) システムは、Mermaid の図の画像 (INV-135 (4)) を (1)〜(5) と同じに扱うこと。(5-b) システムは、画像以外の外部参照 (CON-12) を、文書のフォルダの物も取り除くこと。**(6) 図の写し:** 利用者が Mermaid の図の [Copy SVG] か [Copy PNG] を押したとき、システムは、図の画像の URL を、文書に書いたままの字で写すこと (INV-105 (6))。(6-a) もし書いたままの URL が分からない場合、システムは、画像を URL 無しで写すこと |
+| INV-107 | 状態駆動 | Markdown ビューで、最上位のブロック (INV-41) が、`*` で書いた水平線 (例 `***`・`* * *`・`****`) または前後の空白を除いた原文が `\newpage`・`\pagebreak`・`\clearpage` のいずれかと一致する段落である間、システムは、そのブロックを改ページの印として扱うこと。(1) システムは、`---` と `___` の水平線、リスト・引用・表・コードブロックの中の同じ書き方、およびほかの文字を含む段落を通常どおり表示し、印刷すること。(2) 画面でシステムは、印を本文の幅の 1 px の点線と、ページの地を持つ 12 px のラベル `Page break` (TXT-261) で示すこと。ライトの線は `#d1d9e0`、字は `#59636e`、ダークの線は `#3d444d`、字は `#9198a1` とすること。システムは、ラベルを選択・コピー・検索の結果に含めないこと。(3) 印刷と PDF では、システムは点線とラベルを隠すこと。表示ブロックの間に印があるとき、システムは最後の印で 1 回だけ紙を替え、次の表示ブロックを新しい紙の頭から出すこと。先頭と末尾にある印、および印だけの文書では、システムは空の紙を足さないこと。INV-41 の何も描かないブロックは、表示ブロックとして数えないこと。(4) システムは、全体描画と部分描画 (確定・挿入・削除・Undo・Redo・置換を含む) のたびに、描き終わった並びから改ページを 1 回決め直すこと。システムは、描き手が作った外枠を要素の参照で識別し、文書内の HTML が持つ class や属性を改ページの根拠にしないこと。システムは、1 MB の文書でも、外枠の数に比例する処理で改ページを決めること。(5) 利用者が編集モードで印のブロックを開いたとき、システムは INV-29 と同じ操作で原文を開くこと。システムは、印の表示のためにモデルと保存する原文を変えず、原文を変えずに閉じたときは未保存の状態を変えないこと。(6) 開いている印の編集欄を印刷するとき、システムは、確定前の字を全部印刷し、印刷後も欄と字を保つこと。この欄の位置では紙を替えないこと (暫定、OPI-13)。(7) システムは、ブラウザの印刷とパレットの PDF への出力で、同じ印の位置で紙を替えること。システムは、デスクトップの Chrome・Edge と iPad の Safari で、同じ印の位置で紙を替えること。紙の大きさ・向き・余白・フォント・色 (INV-139) とコードビューの印刷は従来どおりとすること。(8) 印の次が、前の紙に収まらない大きさの画像または図であるとき、システムは印による空の紙を足さないこと。印刷を始めたとき、システムは、同意で止まっている外部画像を読み込まず、図のサーバーへ送らないこと (INV-19、INV-02)。 |
 
 ### 2.1 親の対応表 (2026-12-22 追記)
 
@@ -965,6 +975,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | SC-27 | G-06, G-10 |
 | SC-29 | G-02 |
 | SC-30 | G-10 |
+| SC-31 | G-05 |
 | SC-32 | G-05 |
 | SC-34 | G-10 |
 | SC-35 | G-10 |
@@ -1095,6 +1106,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-102 | SC-09 | AQ5、AQ12 |
 | INV-104 | SC-29 | — |
 | INV-105 | SC-24 | PL-19〜PL-21、PL-23 |
+| INV-107 | SC-31, SC-14 | — |
 | INV-108 | SC-24 | R-1、KD5 |
 | INV-109 | G-01, SC-24 | — |
 | INV-110 | SC-07 | W1、W2、W3 |
@@ -1147,7 +1159,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | FS-11 | SC-17 |
 | FS-12 | SC-19 |
 | FS-13 | SC-09 |
-| FS-14 | SC-14 |
+| FS-14 | SC-14, SC-31 |
 | FS-15 | SC-20 |
 | FS-16 | SC-10, SC-20 |
 | FS-17 | SC-22 |
@@ -1158,6 +1170,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | FS-22 | SC-26 |
 | FS-23 | SC-27 |
 | FS-26 | SC-30 |
+| FS-27 | SC-31 |
 | FS-28 | SC-32 |
 | FS-30 | SC-34 |
 | FS-31 | SC-18, SC-35 |
@@ -1275,6 +1288,8 @@ graph TB
             CHANGETHEME["ChangeTheme<br/>(Changes the theme, 11-m)"]:::usecase
             STATE["ApplicationState<br/>(Theme + Text)"]:::entity
             MD["MarkdownRenderer<br/>(Markdown to clean HTML)"]:::adapter
+            PAGEBREAKMARKS["PageBreakMarks<br/>(Shows the marks and sets the breaks)"]:::framework
+            PAGEBREAKS["pageBreaks.ts<br/>(Rules for page breaks)"]:::entity
             PARSER["MarkedParser<br/>(Reads Markdown with marked, 5.16.7)"]:::adapter
             MERM["MermaidRenderer<br/>(Mermaid diagrams, waiting boxes)"]:::adapter
             PUML["PlantUMLRenderer<br/>(PlantUML diagrams and the boxes in their place)"]:::adapter
@@ -1429,6 +1444,8 @@ graph TB
     LOADER -->|"implements (runs on demand, draws again on arrival)"| DRAWPORTS
     MAIN -->|"makes the view port, hands every port over"| DRAWPORTS
     MD -->|"reads Markdown through MarkdownParserPort"| PARSER
+    MD -.->|"calls for a mark and after drawing, through injected functions"| PAGEBREAKMARKS
+    PAGEBREAKMARKS -->|"uses the page break rules"| PAGEBREAKS
     PARSER -->|"calls"| MARKED
     MD -->|"sanitizes through DocumentSanitizerPort"| DOCSAN
     DOCSAN -->|"calls (own instance)"| PURIFY
@@ -1677,6 +1694,11 @@ classDiagram
         +highlightPending() void
         +hasPendingMath() boolean
         +hasPendingHighlight() boolean
+    }
+
+    class pageBreaks {
+        +isPageBreakToken(token)$ boolean
+        +breakingMarks(kinds)$ number[]
     }
 
     class LibraryLoader {
@@ -3103,6 +3125,9 @@ classDiagram
         +moveFocus(modal, step)$ : void
     }
 
+    class PageBreakMarks
+    class pageBreaks
+
     class BlockGapInsert {
         +enable() void
         +disable() void
@@ -3397,6 +3422,8 @@ classDiagram
     BlockEditController --> TableCellEditor : owns, drives by 11-c
     BlockEditController --> BlockGapInsert : owns (INV-73)
     BlockGapInsert --> MarkdownRenderer : block wrappers
+    MarkdownRenderer ..> PageBreakMarks : calls injected functions
+    PageBreakMarks --> pageBreaks : decides which marks break
     BlockEditController --> BlockRangeSelection : owns (INV-74)
     BlockRangeSelection --> MarkdownRenderer : block wrappers
     TableCellEditor --> EditMarkdownBody : plans and commits tables
@@ -3721,7 +3748,7 @@ classDiagram
 | `HljsColorizer` | Adapter | highlight.js を呼び、コードに色を付ける | `isKnownLanguage`・`detect`・`color`・`hasLanguageName`・`prepare`・`colorBlock` | INV-127, INV-129, 5.8.1 |
 | `LibraryLoader` | Adapter | 遅れて届くライブラリと辞書を動かす | `currentPageStartupState`・`isSettled`・`libraryState`・`peek`・`workerLibraryText`・`isArrived`・`isFailed`・`connect`・`get`・`dispatch`・`dispatchPage`・`runDictionary`・`libraryStateMachine`・`EarlyInput`・`LibrarySourcePort` | INV-81, INV-115 |
 | `LocalFileAccess` | Adapter | ブラウザのファイルの API を呼ぶ | `canWriteInPlace`・`readFile`・`openFile`・`readLastModified`・`noteFile`・`startPermissionRequest`・`startSavePicker`・`isSameFile`・`writeFile`・`startDownload`・`pickerTypesOf`・`createFile` | SC-24 |
-| `MarkdownRenderer` | Adapter | Markdown をサニタイズした HTML にする | `lex`・`lexInline`・`lexFull`・`walkTokens`・`documentHtml`・`blockHtml`・`inlineHtml`・`uncleanedInlineHtml`・`keepShownBlocks`・`stillShown`・`findBlockIdAt`・`getBlockElement`・`getBlockElements`・`getEmptyBlockElement`・`getTableElement`・`isTableTab`・`isStale`・`hasPendingMath`・`hasPendingHighlight`・`missingLibraries`・`render`・`renderBlocks`・`replaceBlocks`・`redrawBlocks`・`putBackBlocks`・`placeGapEditor`・`removeGapEditor`・`applyImageConsentIn`・`markHiddenChars`・`unmarkHiddenChars`・`markWrittenInPlace`・`cachedBlockHtml`・`useLibrary`・`forgetMissingLibraries`・`highlightPending` | SC-01 |
+| `MarkdownRenderer` | Adapter | Markdown をサニタイズした HTML にする | `lex`・`lexInline`・`lexFull`・`walkTokens`・`documentHtml`・`blockHtml`・`inlineHtml`・`uncleanedInlineHtml`・`keepShownBlocks`・`stillShown`・`findBlockIdAt`・`getBlockElement`・`getBlockElements`・`getEmptyBlockElement`・`getTableElement`・`isTableTab`・`isStale`・`hasPendingMath`・`hasPendingHighlight`・`missingLibraries`・`render`・`renderBlocks`・`replaceBlocks`・`preparePageBreaksForPaper`・`redrawBlocks`・`putBackBlocks`・`placeGapEditor`・`removeGapEditor`・`applyImageConsentIn`・`markHiddenChars`・`unmarkHiddenChars`・`markWrittenInPlace`・`cachedBlockHtml`・`useLibrary`・`forgetMissingLibraries`・`highlightPending` | SC-01 |
 | `MarkedParser` | Adapter | marked を呼び、Markdown をトークンと HTML にする | `lexBlocks`・`lexFull`・`lexInline`・`walkTokens`・`documentHtml`・`blockHtml`・`inlineHtml`・`create` | SC-01, INV-122, INV-136 |
 | `MermaidDrawer` | Adapter | Mermaid で描き、本体に入れる前に図を掃除する | `draw` | INV-135, INV-19, INV-143, 5.28 |
 | `MermaidRenderer` | Adapter | Mermaid の図を描く | `hasLoadingBoxes`・`diagramHeights`・`missingLibraries`・`useLibrary`・`forgetMissingLibraries`・`renderLoading`・`showLoadFailed`・`render`・`drawNearest`・`drawIn`・`drawAll`・`showOnPaper`・`convertCodeBlockToContainer` | SC-02 |
@@ -3742,6 +3769,7 @@ classDiagram
 | `BlockEditController` | Framework | ブロックの編集の開始と確定を決める | `doubleClickTarget`・`isEditorElement`・`isCellElement`・`readSelectedBlockRange`・`isEditing`・`cellState`・`isEditingTable`・`getLastOpenedBlockId`・`hasUncommittedChange`・`openText`・`getSelectionRange`・`canFormatSelection`・`linkPasteTarget`・`canPasteLink`・`canRemoveLink`・`canInsertInlineMath`・`isHugeBlock`・`dispatch`・`take`・`takeOneKey`・`focusOpenEdit`・`letLeftEditorGo`・`formatSelection`・`pasteLink`・`removeLink`・`insertInlineMath`・`applyTextEdit`・`refreshSpelling`・`renderWaitStateMachine` | SC-22 |
 | `BlockGapInsert` | Framework | すき間の線を出し、挿入を頼む | `isLineNode`・`gapAt`・`shownGap`・`enable`・`disable`・`show`・`hide`・`BlockGapHost`・`GapShown` | INV-73 |
 | `BlockRangeSelection` | Framework | ブロックの範囲を選ばせる | `readRange`・`hasRange`・`isBarNode`・`enable`・`disable`・`update`・`reset`・`clearSelection`・`showCopied`・`BlockRangeHost` | INV-74 |
+| `PageBreakMarks` | Framework | 改ページの印を作り、描画済みの外枠に改ページを反映する | `show`・`matches`・`refresh` | INV-107 |
 | `ClipboardLink` | Adapter | クリップボードからリンク先を読む | `urlOptions`・`urlFromPasteEvent`・`linkTextOf`・`readUrlAndText` | INV-69 |
 | `CodeCommandPalette` | Framework | コードの命令の箱を出す | `isShown`・`setAvailable`・`toggle`・`show`・`hide` | INV-92 |
 | `documentNotices.ts` | Framework | コードの文書と、2 つの文書の保存の終わりについて、利用者に知らせる文を選び、`alert` を出す | `textOfEnd`・`textOfNotice`・`alertUnencodable` | 5.16.7, INV-25, INV-26, INV-90 |
@@ -3836,6 +3864,7 @@ classDiagram
 | `cssFetch.ts` | Adapter | CSS の値が通信を起こすかを判じる | `canCssValueFetch` | INV-19 |
 | `documentConfine.ts` | Adapter | 文書の要素を、文書が書いた所に留め、アプリの部品の名を外す (INV-140) | `keepLabelPressesInside`・`dropOwnClasses`・`confineElement` | INV-140 |
 | `documentTokens.ts` | Entity | 内側の層が読む Markdown のトークンの形を持つ (型だけ) | `DocumentToken`・`LinkToken`・`LinkDefinitions`・`DocumentTokens` | INV-41, 5.16.7 |
+| `pageBreaks.ts` | Entity | 改ページの印になるトークンと、紙を替える印の位置を決める | `isPageBreakToken`・`breakingMarks`・`PageBreakKind` | INV-107 |
 | `fileTypes.ts` | Entity | ファイルの種類の表を持つ | `FILE_TYPES` | INV-102, INV-18 |
 | `floatingPlacement.ts` | Framework | 浮いた帯の位置を計算する | `placementNearLine` | INV-74 |
 | `hiddenChars.ts` | Entity | 見えない文字の並びを見つける | `ZWJ`・`HIDDEN_CHAR_NAMES`・`HIDDEN_CHAR_CLASS_NO_ZWJ`・`canHoldHiddenChars`・`isLowSurrogate`・`flagTagLength`・`hiddenRunLabel`・`findHiddenRuns`・`countHiddenRuns` | INV-101, INV-70 |
@@ -6151,7 +6180,7 @@ Feature: ファイルサイズ検証
 
 ### FS-14: 印刷サポート
 
-追跡 (要求 / 不変条件 / 手で行う試験): SC-14 / INV-53・INV-74・INV-80 (8) / PRT-V13・Z08・AB04・AD09・AH01
+追跡 (要求 / 不変条件 / 手で行う試験): SC-14・SC-31 / INV-53・INV-74・INV-80 (8)・INV-107 / PRT-V13・Z08・AB04・AD09・AH01・AO01〜AO03・AO05・AO06
 
 ```gherkin
 Feature: 印刷サポート
@@ -6183,6 +6212,12 @@ Feature: 印刷サポート
     And 列の多い表は、一番長い語を持つ列から、語の途中でも折り返して、全部の列を出す
     And 折り返さずに入る短い列の語は、途中で折り返さない
     And 紙に入る表の語は、途中で折り返さない
+
+  Scenario: 改ページの印がある文書を印刷する
+    Given Markdown の段落 A と段落 B の間に改ページの印がある
+    When ブラウザの印刷またはパレットの PDF への出力を行う
+    Then A は 1 枚目にあり、B は 2 枚目の頭にある
+    And 改ページの点線もラベルも紙には出ない
 
   Scenario: 紙の端
     When ユーザーが Chrome か Edge で印刷をトリガーする
@@ -7329,6 +7364,36 @@ Feature: スペルチェッカー
     Given コードビューで表示している
     Then [Spelling] は無効
 ```
+### FS-27: Markdown の改ページ
+
+追跡 (要求 / 不変条件 / 手で行う試験): SC-31 / INV-107 / PRT-AO01〜AO06
+
+```gherkin
+Feature: Markdown の改ページ
+  文書を書く人として、原文に印を書き、印刷した文書をページに分けたい
+
+  Scenario: 印で紙を替える
+    Given A と B の間に、最上位の「***」の行がある
+    Then Markdown ビューは、その位置に「Page break」の点線を出す
+    And ラベルは本文の選択とコピーに入らず、検索に一致しない
+    When 文書を印刷する
+    Then A が 1 枚目にあり、B が 2 枚目の頭にある
+    And 印の点線とラベルは紙に出ない
+
+  Scenario: 表示ブロックがない間では紙を増やさない
+    Given 改ページの印に続く A と末尾の印に先立つ B がある
+    And A と B の間には、複数の印と、何も描かない参照リンク定義だけがある
+    When 文書を印刷する
+    Then 紙は 2 枚で、それぞれ A と B から始まる
+
+  Scenario: 印の原文を編集する
+    Given 編集モードで、改ページの印を表示している
+    When 印を押す
+    Then ブロックの編集欄に原文が出る
+    When 原文を変えずに編集欄を閉じて保存する
+    Then 未保存の印は付かず、保存した原文は開いたときと同じである
+```
+
 ### FS-28: PDF への出力
 
 追跡 (要求 / 不変条件 / 手で行う試験): SC-32 / INV-116 / PRT-AH02
@@ -8216,6 +8281,7 @@ CONFIGはすべてのマジックナンバーとユーザー向けメッセー�
 | TXT-258 | `Is it OK to show images from other folders?` | メッセージ | ブラウザの確認の窓 | `messages.otherFolderImage.consent` | CON-12・INV-143 |
 | TXT-259 | `alt` がある: `Image from another folder: {alt} ({folders}) - click to show`<br>ほか: `Image from another folder ({folders}) - click to show` | 部品の名（札・見出し） | プレビュー | `messages.otherFolderImage.placeholder` | INV-143 |
 | TXT-260 | `Click to show images from other folders (asks you first)` | ツールチップ | プレビュー | `messages.otherFolderImage.placeholderTitle` | INV-143 |
+| TXT-261 | `Page break` | 部品の名（札・見出し）・読み上げの名 | プレビュー | `messages.print.pageBreak` | INV-107 |
 | TXT-83 | `Ctrl+wheel: zoom \| Double-click: reset \| Drag: move` | ツールチップ | プレビュー | `messages.diagram.tooltip` | FS-09 |
 | TXT-84 | `Copy SVG` | 部品の名（札・見出し） | プレビュー | `messages.diagram.copySvg` | FS-09 |
 | TXT-85 | `Copy PNG` | 部品の名（札・見出し） | プレビュー | `messages.diagram.copyPng` | FS-09 |
@@ -11582,6 +11648,7 @@ PDF の見た目は、印刷の見た目と同じである。`src/css/print.css`
 | 紙より長い語 (例: URL) | `overflow-wrap: break-word` | FS-14 |
 | 色 | 画面の配色に関わらず、ライト。Mermaid は描き直し、PlantUML は反転する (5.8.1) | PB-16-2、INV-139 |
 | 開いているブロック編集欄 | 欄を隠し、欄の字の全部を段落として出す (`paperEditors.ts`)。欄の高さは画面の幅で決まるので、欄のままでは、幅の狭い紙で終わりの行が切れる | FS-14 |
+| 改ページの印 | 点線とラベルを出さない。閉じている印の外枠は高さ 0 の箱とし、選んだ印だけに `break-after: page` を掛ける。開いている編集欄の字は、上の規則どおり段落で出す | INV-107、5.29 |
 | 図のコピーのボタン | 出さない | PF6 |
 | コードビュー | 保つ | PB-10 |
 
@@ -11617,6 +11684,7 @@ Ctrl+P では、ブラウザが待たせないので、`beforeprint` の中で�
 | ページ番号 (余白の箱) | 131 から | 無い | 無い |
 | 紙の端の URL・日付・題 | 出ない | 出る。利用者が印刷の窓の「ヘッダーとフッターを印刷」を切る | 利用者が印刷の窓で切る |
 | 見出しの直後で紙を替えない | 効く | 効かない | [要検証] |
+| Markdown の改ページの印 | デスクトップの両方で同じ位置で紙を替える (PRT-AO01) | `print.e2e.js` の印刷の表示を確かめる | iPad で同じ位置で紙を替える [要検証] (PRT-AO03) |
 
 版の番号は、MDN のブラウザの互換の表による (2026-12-24)。
 
@@ -11946,6 +12014,15 @@ mermaid 13 は、ラベルの `$$...$$` を、数式の部品 (`@mermaid-js/plug
 - 図形にする並べ方は、KaTeX の公開でない口 (`__renderToHTMLTree`) と、スタイルのクラスの名前を使う。KaTeX を上げて変わると、AT-DGM-04・05 が落ちて知らせる。
 
 
+### 5.29 Markdown の改ページ (SC-31、INV-107、FS-27)
+
+1. **印の判定 (Entity)。** `src/js/pageBreaks.ts` の `isPageBreakToken(token)` は、`hr` なら `raw` の先頭の空白を除いた最初の字が `*` か、`paragraph` なら `raw` の前後の空白を除いた文が 3 つの命令のいずれかと等しいかを答える。最上位のブロックだけに使う。HTML にまとめたブロック、文書全体の退避ブロック、子トークンを印として読み直さない。
+2. **改ページ位置 (Entity)。** `breakingMarks(kinds)` は、外枠の順の `mark`・`content`・`hidden` を受け、紙を替える印の添字を返す。`hidden` を読み飛ばし、直前に `content` を見た後は最後に見た `mark` を覚える。次の `content` に来た時だけ、その印を答えに足す。両端の印を除く規則も同じ走査で満たす。
+3. **印の表示 (Framework)。** `src/js/classes/PageBreakMarks.ts` は DOM の操作で空の要素を作り、`role="separator"` と `aria-label` を付ける。表示する字は `CONFIG.messages.print.pageBreak` (TXT-261) を `data-*` 属性に入れ、`style.css` の `::after` が読む (INV-101 (4) と同様)。ラベルの要素にテキストノードを作らず、ラベルを選択させない。テーマの線と字の色は INV-107 (2) に従う。
+4. **外枠の更新 (Adapter と Framework)。** `MarkdownRenderer` は、印を作る時と、外枠の並びを置いた後に、渡された関数を呼ぶ。Adapter から Framework のファイルを import しない。`PageBreakMarks` は `#preview` の直下を `firstElementChild` と `nextElementSibling` で 1 回歩き、描き手が知る外枠だけを参照で確かめて判定する。通常の外枠、何も描かない外枠 (INV-41)、印の外枠を分け、選ばれた印に class を付け、選ばれなくなった印から外す。すき間の編集欄と空の文書の補助の外枠は数えない。`renderBlocks` と `replaceBlocks` は描画ごとに 1 回反映し、`redrawBlocks` は呼び出した `replaceBlocks` で同じ反映を行う。失敗前の外枠を戻すときは、その並びの改ページ位置も戻る。この処理でレイアウトを測らない。
+5. **紙での表示。** `print.css` は閉じている印の外枠の高さを 0 とし、点線とラベルを隠す。改ページを担う外枠には箱を残す (`display: none` では改ページが効かない)。印の外枠でブロック編集欄が開いている時は、さきほどの高さ 0 と `break-after: page` を当てず、`paperEditors.ts` が用意する字を出す。パレットから印刷窓を開くときの確定の順は INV-116 (4) に従う。図・画像・数式・表の配置と色は 5.24.1 の規則に従う。
+6. **確かめ方。** AT-PBK で、字句と印の並びの判定、外枠の参照、変更後の全体描画との一致、1 MB での走査回数を確かめる。`print.e2e.js` は印刷の表示と Chromium の PDF を確かめる。PRT-AO01〜AO06 は、利用者の印刷窓、実機、コピー、保存も含めて確かめる。
+
 ## 付録 A: バンドル依存ライブラリ
 
 ### A.1 直接の依存
@@ -12051,6 +12128,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | --- | --- | --- | --- | --- | --- |
 | OPI-7 | タッチ端末での編集パレットのボタンの大きさ (今は 28 px) | 5.15.1、PRT-V09、`src/css/style.css` | オーナー (PRT-V09 の結果で決める) | マウスと同じ 28 px とする | PRT-V09 |
 | OPI-9 | すき間の点線が出る、すき間の線からの距離 (`gapHitPx`。今は 6 px) | INV-73 (1)、オーナーの裁定 B1 (距離の記録は見つからない)、PRT-Y05、`src/js/config.ts` | オーナー (PRT-Y05 の結果で決める) | 6 px とする。INV-73 (1-a) により、ブロックの中へ入る幅は 3 px に収まる | PRT-Y05 |
+| OPI-13 | 改ページの印の編集欄が開いたままのとき、その位置で紙を替えるか | INV-107 (6)、5.29 | オーナー | その欄の字を段落として出し、その位置で紙を替えない。普通のブロック編集欄と同じ印刷の扱いにする | AT-PBK-08、AT-PBK-14、PRT-AO05 |
 
 ## 付録 B: 機械が読む原本と言語ごとのヘルプ (2026-12-14、段階 U5)
 
@@ -12331,6 +12409,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | AT-SCD | Save Conflict Dialog | SaveConflictDialog と UIController の結線 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-DCN | Disk Change Notice | TellFileChangedOnDisk・TabReturnListener と DocumentSaving の結線 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-PPR | Paper | PaperLayout・paperTables.ts・print.css (FS-14) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-PBK | Page Break | Markdown の改ページの印と紙の区切り (INV-107) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-PTT | Print Title | PrintTitle (INV-116) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-PDF | PDF Output | PdfOutput とパレットの入口 (INV-116) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-CEC | Code Edit Controller | コードの文書の部品 (`createCodeEdit` が作る 8 つ) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
