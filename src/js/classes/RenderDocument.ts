@@ -290,7 +290,7 @@ export default class RenderDocument {
     if (!model) return;
     // Spec: INV-144.
     const isFromElsewhere = this._isFromElsewhere;
-    const scrollTop = isFromElsewhere ? 0 : this.scrollManager.readScrollTop();
+    const scrollTop = this.scrollManager.readScrollTop();
     // Spec: INV-78.
     const userMoves = this.scrollManager.watchUserMoves();
     // Spec: INV-120.
@@ -315,7 +315,6 @@ export default class RenderDocument {
     };
     try {
       this.markdownRenderer.renderBlocks(model, isSame);
-      if (isFromElsewhere && this.scrollManager.readScrollTop() !== 0) this.scrollManager.restore(0);
       this._isFromElsewhere = false;
       this._renderedModel = model;
       this._renderedGeneration.value = generation;

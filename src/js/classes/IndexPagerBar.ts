@@ -30,13 +30,13 @@ export default class IndexPagerBar {
     this._current.setAttribute("aria-live", "polite");
     this._current.addEventListener("click", goToCurrent);
     this._previous = makeButton("indexPrevBtn");
-    this._previous.textContent = TEXT.previousMark;
+    this._previous.textContent = "\u25b2";
     this._previous.setAttribute("aria-label", TEXT.previousHeading);
     this._previous.addEventListener("click", /** @purity non-pure */ () => {
       if (this._previous.getAttribute("aria-disabled") !== "true") page(-1);
     });
     this._next = makeButton("indexNextBtn");
-    this._next.textContent = TEXT.nextMark;
+    this._next.textContent = "\u25bc";
     this._next.setAttribute("aria-label", TEXT.nextHeading);
     this._next.addEventListener("click", /** @purity non-pure */ () => {
       if (this._next.getAttribute("aria-disabled") !== "true") page(1);

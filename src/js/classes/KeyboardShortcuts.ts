@@ -205,7 +205,7 @@ export default class KeyboardShortcuts {
       this._acceptedPagingKeys.add(e.key);
       e.preventDefault();
     };
-    index.page(direction, { accept });
+    index.page(direction, { takeKey: accept });
     return true;
   }
 

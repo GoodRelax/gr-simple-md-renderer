@@ -133,8 +133,6 @@
     {"id":"TXT-90","codeKey":"messages.diagram.drawFailed","text":{"en":"Drawing this diagram failed."},"roles":["message"],"shownIn":["preview"],"specs":["5.28"]},
     {"id":"TXT-91","codeKey":"messages.index.empty","text":{"en":"This document has no headings."},"roles":["message"],"shownIn":["indexPanel"],"specs":["INV-77"]},
     {"id":"TXT-92","codeKey":"messages.index.emptyCode","text":{"en":"Nothing to list in this file."},"roles":["message"],"shownIn":["indexPanel"],"specs":["INV-91"]},
-    {"id":"TXT-270","codeKey":"messages.index.previousMark","text":{"en":"▲"},"roles":["mark"],"shownIn":["indexPanel"],"specs":["INV-144"]},
-    {"id":"TXT-271","codeKey":"messages.index.nextMark","text":{"en":"▼"},"roles":["mark"],"shownIn":["indexPanel"],"specs":["INV-144"]},
     {"id":"TXT-272","codeKey":"messages.index.previousHeading","text":{"en":"Previous heading"},"roles":["accessibleName"],"shownIn":["indexPanel"],"specs":["INV-144"]},
     {"id":"TXT-273","codeKey":"messages.index.nextHeading","text":{"en":"Next heading"},"roles":["accessibleName"],"shownIn":["indexPanel"],"specs":["INV-144"]},
     {"id":"TXT-274","codeKey":"messages.index.previousTitle","text":{"en":"{{TXT-272 Previous heading}} (Ctrl+Up)"},"roles":["tooltip"],"shownIn":["indexPanel"],"specs":["INV-144"]},

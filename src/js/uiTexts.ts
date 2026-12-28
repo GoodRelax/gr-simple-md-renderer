@@ -107,8 +107,6 @@ export const UI_TEXTS = {
     index: {
       empty: "This document has no headings.", // TXT-91, INV-77
       emptyCode: "Nothing to list in this file.", // TXT-92, INV-91
-      previousMark: "\u25b2", // TXT-270, INV-144
-      nextMark: "\u25bc", // TXT-271, INV-144
       previousHeading: "Previous heading", // TXT-272, INV-144
       nextHeading: "Next heading", // TXT-273, INV-144
       previousTitle: "Previous heading (Ctrl+Up)", // TXT-274, INV-144

@@ -8763,8 +8763,6 @@ CONFIGはすべてのマジックナンバーとユーザー向けメッセー�
 | TXT-90 | `Drawing this diagram failed.` | メッセージ | プレビュー | `messages.diagram.drawFailed` | 5.28 |
 | TXT-91 | `This document has no headings.` | メッセージ | 目次 | `messages.index.empty` | INV-77 |
 | TXT-92 | `Nothing to list in this file.` | メッセージ | 目次 | `messages.index.emptyCode` | INV-91 |
-| TXT-270 | `▲` | 印 | 目次 | `messages.index.previousMark` | INV-144 |
-| TXT-271 | `▼` | 印 | 目次 | `messages.index.nextMark` | INV-144 |
 | TXT-272 | `Previous heading` | 読み上げの名 | 目次 | `messages.index.previousHeading` | INV-144 |
 | TXT-273 | `Next heading` | 読み上げの名 | 目次 | `messages.index.nextHeading` | INV-144 |
 | TXT-274 | `Previous heading (Ctrl+Up)` | ツールチップ | 目次 | `messages.index.previousTitle` | INV-144 |

@@ -14,7 +14,7 @@ import IndexPagerBar from "./IndexPagerBar.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 
 type AfterEdit = (run: () => void) => void;
-type PagePress = { accept?: () => void };
+type PagePress = { takeKey?: () => void };
 
 /**
  * Summary: The function shall put the later sibling first.
@@ -251,7 +251,7 @@ export default class DocumentIndex {
     this._paging.afterEdit(() => {
       if (this.button.disabled) return;
       const at = this._destination(direction);
-      if (at !== null && this._jump(at, true)) press.accept?.();
+      if (at !== null && this._jump(at, true)) press.takeKey?.();
     });
   }
 

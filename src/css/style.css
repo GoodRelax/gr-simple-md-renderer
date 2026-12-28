@@ -1596,8 +1596,11 @@ body.dark #keyHint {
 }
 
 /* Plain (over CONFIG.codeEdit.highlightMaxChars): the layer is empty, the
-   number of lines gives the height (the line height and the paddings) */
-.code-edit-plain .code-edit-stack {
+   number of lines gives the height (the line height and the paddings).
+   Spec: INV-148. The same for colored JSON rows, which have no place in
+   the flow. */
+.code-edit-plain .code-edit-stack,
+.code-edit-json .code-edit-stack {
   min-height: calc(var(--code-lines, 0) * var(--code-line-height) * 1em + 44px);
 }
 
@@ -1621,12 +1624,6 @@ body.dark #keyHint {
   overflow: visible;
   background: transparent;
   color: inherit;
-}
-
-/* Spec: INV-148. The stack gives the textarea the whole document's
-   extent even when its colored rows have no place in the flow. */
-.code-edit-json .code-edit-stack {
-  min-height: calc(var(--code-lines, 0) * var(--code-line-height) * 1em + 44px);
 }
 
 .code-edit-json-row {
