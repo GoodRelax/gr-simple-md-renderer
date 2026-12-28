@@ -309,6 +309,7 @@
 | 2026-12-29 | all-features | 問 EX10: 裏の `.exe` が途中で止まった時の知らせ方 | 止まった時に 1 回だけ、画面の下に短く出す。Chrome・Edge は `Direct saving stopped. Your changes are safe. Save will ask where to save.`、Firefox は `Direct saving stopped. Your changes are safe. Save will download the file.` | 「a」2026-12-29（チャット） | - |
 | 2026-12-29 | all-features | 問 EX11: 窓なしで保存できる事を、画面に出すか | 新しい表示は足さない。保存の後に、今と同じ `Saved: <ファイルの名>` を出す | 「a」2026-12-29（チャット） | - |
 | 2026-12-29 | all-features | 問 EX12: ターミナルや Claude などのツールから開いた時も、窓なしで保存できるようにするか | どこから開いても窓なしで保存できるようにする。待つ仕事は裏の `.exe` が受け持ち、ターミナルやツールはすぐ次へ進める | 「a」2026-12-29（チャット） | - |
+| 2026-12-29 | all-features | 問 EX13: 裏の `.exe` をどう配るか | 元のコードだけを配る。初めて使う時に、使う人の PC の中で、Windows に付いている道具が 1 回だけ `.exe` を作る。作れない PC では、今と同じ保存の窓に戻る。できたら、Hyper-V の Windows で試す | 「a でやれ。 できたら、 Hyper-V で試す。」2026-12-29（チャット） | - |
 
 ## JGQA の前の記録（形を変えずに移した）
 
