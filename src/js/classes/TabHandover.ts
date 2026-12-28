@@ -216,7 +216,7 @@ export default class TabHandover {
     });
     return {
       /** Spec: INV-149. @purity non-pure */
-      send: (folder: FileSystemDirectoryHandle, names: string[], { file, handle }: LinkedFile, isCurrent: (() => boolean) | null = null) => {
+      handOver: (folder: FileSystemDirectoryHandle, names: string[], { file, handle }: LinkedFile, isCurrent: (() => boolean) | null = null) => {
         const delivery = { file, names: [...names.slice(0, -1), file.name], folder, handle };
         submit({ delivery, isCurrent });
         return delivered;

@@ -29,7 +29,7 @@ function setup() {
     copyFolder: vi.fn(async (_path: string) => true),
   };
   const tab = {
-    send: vi.fn(async (_folder: typeof docs, _names: string[], _file: typeof target) => true),
+    handOver: vi.fn(async (_folder: typeof docs, _names: string[], _file: typeof target) => true),
     cancel: vi.fn(),
   };
   const tabs = { hasOriginal: true, openLinkedTab: vi.fn((): typeof tab | null => tab) };
@@ -59,7 +59,7 @@ describe("opening a linked document", () => {
     await links.openLink("../notes/c.md");
     expect(questions.askHigher).toHaveBeenCalledWith("c.md");
     expect(folders.readTarget).not.toHaveBeenCalled();
-    expect(tab.send).not.toHaveBeenCalled();
+    expect(tab.handOver).not.toHaveBeenCalled();
     expect(questions.tell).not.toHaveBeenCalled();
     await links.openLink("b.md");
     expect(folders.pickFolder).toHaveBeenCalledTimes(1);
@@ -96,7 +96,7 @@ describe("opening a linked document", () => {
     expect(folders.copyFolder.mock.invocationCallOrder[0]).toBeLessThan(folders.pickFolder.mock.invocationCallOrder[0]);
     expect(folders.matchesLaunch).toHaveBeenCalledWith(docs, "a.md", bytes);
     expect(questions.tell.mock.calls).toEqual([["copyFailed", "b.md"], ["wrongFolder", "b.md"]]);
-    expect(tab.send).not.toHaveBeenCalled();
+    expect(tab.handOver).not.toHaveBeenCalled();
   });
 
   it("INV-149 should open the tab before checking the launcher file and close it on a refused read", async () => {
@@ -110,7 +110,7 @@ describe("opening a linked document", () => {
     comparing.reject(new DOMException("", "NotAllowedError"));
     await opening;
     expect(tab.cancel).toHaveBeenCalledOnce();
-    expect(tab.send).not.toHaveBeenCalled();
+    expect(tab.handOver).not.toHaveBeenCalled();
     expect(questions.tell.mock.calls).toEqual([["cannotRead", "b.md"]]);
   });
 
@@ -188,7 +188,7 @@ describe("opening a linked document", () => {
     await opening;
     expect(folders.pickFolder).toHaveBeenCalledOnce();
     expect(folders.readTarget.mock.calls).toEqual([[docs, ["b.md"]]]);
-    expect(tab.send).toHaveBeenCalledOnce();
+    expect(tab.handOver).toHaveBeenCalledOnce();
   });
 
   it.each([

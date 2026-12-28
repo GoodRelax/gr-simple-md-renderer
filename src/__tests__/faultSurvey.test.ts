@@ -267,7 +267,7 @@ async function start(isSpelled = false) {
     copyFolder: async () => true,
   }, {
     hasOriginal: true,
-    openLinkedTab: () => ({ send: async () => true, cancel: () => {} }),
+    openLinkedTab: () => ({ handOver: async () => true, cancel: () => {} }),
   }, {
     askHigher: () => true,
     tell: () => {},

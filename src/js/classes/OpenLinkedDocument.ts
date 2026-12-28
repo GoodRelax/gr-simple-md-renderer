@@ -21,7 +21,7 @@ type FolderPort<Folder, Target> = FolderProofPort<Folder> & {
 };
 
 type LinkedTab<Folder, Target> = {
-  send: (folder: Folder, names: string[], target: Target, isCurrent: () => boolean) => Promise<boolean>;
+  handOver: (folder: Folder, names: string[], target: Target, isCurrent: () => boolean) => Promise<boolean>;
   cancel: () => void;
 };
 
@@ -289,7 +289,7 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
       return;
     }
     if (base !== initial && this._base === initial) this._keep(base, origin);
-    const sent = await provisional.tab.send(base.folder, path.names, target, origin.isCurrent);
+    const sent = await provisional.tab.handOver(base.folder, path.names, target, origin.isCurrent);
     if (!sent && origin.isCurrent()) this._questions.tell("noNewTab", name);
   }
 }

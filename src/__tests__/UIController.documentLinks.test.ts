@@ -364,7 +364,7 @@ describe("a press on a link of the document (INV-124)", () => {
       pickFolder, resolveInside, readTarget,
       matchesLaunch: async () => true, copyFolder: async () => true,
     }, {
-      hasOriginal: true, openLinkedTab: () => ({ send, cancel: () => {} }),
+      hasOriginal: true, openLinkedTab: () => ({ handOver: send, cancel: () => {} }),
     }, {
       askHigher: () => false, tell: alertLinkedDocument,
     });

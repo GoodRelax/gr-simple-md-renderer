@@ -55,7 +55,7 @@ describe("the linked tab handover", () => {
 
   it("AT-LKD-122 should use a fresh random fragment and send once after readiness", async () => {
     const handover = new TabHandover(original);
-    const first = handover.openLinkedTab()?.send(folder, ["b.md"], target);
+    const first = handover.openLinkedTab()?.handOver(folder, ["b.md"], target);
     const channel = Channel.made[0];
     expect(channel.name).toMatch(/^grsmd-link-[0-9a-f]{32}$/);
     expect(window.open).toHaveBeenCalledWith(`${original}#${channel.name}`, "_blank");
@@ -71,7 +71,7 @@ describe("the linked tab handover", () => {
     expect(channel.close).toHaveBeenCalledTimes(1);
     channel.message("ready");
     expect(channel.postMessage).toHaveBeenCalledTimes(1);
-    const second = handover.openLinkedTab()?.send(folder, ["b.md"], target);
+    const second = handover.openLinkedTab()?.handOver(folder, ["b.md"], target);
     const another = Channel.made[1];
     expect(another.name).not.toBe(channel.name);
     another.message("ready");
@@ -83,7 +83,7 @@ describe("the linked tab handover", () => {
 
   it.each(["throw", "messageerror"])("AT-LKD-123 should send the file alone once after %s", async (failure) => {
     const handover = new TabHandover(original);
-    const result = handover.openLinkedTab()?.send(folder, ["b.md"], target);
+    const result = handover.openLinkedTab()?.handOver(folder, ["b.md"], target);
     const channel = Channel.made[0];
     if (failure === "throw") channel.postMessage.mockImplementationOnce(() => { throw new DOMException("", "DataCloneError"); });
     channel.message("ready");
@@ -99,7 +99,7 @@ describe("the linked tab handover", () => {
   });
 
   it("AT-LKD-124 should end the unanswered handover and ignore a late request", async () => {
-    const result = new TabHandover(original).openLinkedTab()?.send(folder, ["b.md"], target);
+    const result = new TabHandover(original).openLinkedTab()?.handOver(folder, ["b.md"], target);
     const channel = Channel.made[0];
     const late = channel.onmessage;
     await vi.advanceTimersByTimeAsync(CONFIG.linkedDocuments.handoverTimeoutMs);
@@ -111,7 +111,7 @@ describe("the linked tab handover", () => {
   });
 
   it("INV-149 should leave a ready tab in charge of closing after the sender times out", async () => {
-    const result = new TabHandover(original).openLinkedTab()?.send(folder, ["b.md"], target);
+    const result = new TabHandover(original).openLinkedTab()?.handOver(folder, ["b.md"], target);
     const channel = Channel.made[0];
     channel.message("ready");
     await vi.advanceTimersByTimeAsync(CONFIG.linkedDocuments.handoverTimeoutMs);
@@ -134,7 +134,7 @@ describe("the linked tab handover", () => {
 
   it.each(["ready", "fileOnly"])("AT-LKD-141 should cancel delivery after a document change before %s", async (message) => {
     const isCurrent = vi.fn(() => true);
-    const result = new TabHandover(original).openLinkedTab()?.send(folder, ["b.md"], target, isCurrent);
+    const result = new TabHandover(original).openLinkedTab()?.handOver(folder, ["b.md"], target, isCurrent);
     const channel = Channel.made[0];
     if (message === "fileOnly") {
       channel.message("ready");
