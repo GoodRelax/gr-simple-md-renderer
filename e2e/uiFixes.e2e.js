@@ -565,7 +565,7 @@ test("INV-140 (2) should go with the Tab key through the buttons at the top, the
     await expect(page.locator(panel)).toBeVisible();
   }
   await expect(page.locator("#spellList button").first()).toBeVisible();
-  await expect(page.locator("#indexPanel button")).toHaveCount(2);
+  await expect(page.locator("#indexPanel .index-entry")).toHaveCount(2);
   /** Summary: The function shall number the buttons and the fields that show and can be used now, in the order of the page, and return the area of each, and the ones with a tabindex of their own. */
   const { areas, outOfOrder } = await page.evaluate(() => {
     const controls = [...document.querySelectorAll("#topbar, #sidePanels, body > #preview")].flatMap((area) =>

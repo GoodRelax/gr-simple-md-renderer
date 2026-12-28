@@ -77,9 +77,15 @@ test("INV-81 (3) should show TeX, plain code and a Loading box before the librar
     const preview = page.locator("#preview");
     // Spec: INV-77.
     // Why: The Index lists the math of the heading as TeX now, as it will after KaTeX.
+    // Why: The panel also holds the pager (INV-144), so the entries of the list are read.
+    const entries = page.locator("#indexPanel .index-entry:visible");
     await page.locator("#indexBtn").click();
-    await expect(page.locator("#indexPanel")).toHaveText("Fast a+b");
+    await expect(entries).toHaveText(["Fast a+b"]);
+    // Spec: INV-144 (1).
+    // Why: From the full list the button goes to Current, and then closes the Index.
     await page.locator("#indexBtn").click();
+    await page.locator("#indexBtn").click();
+    await expect(page.locator("#indexPanel")).toBeHidden();
     // Why: The hit is in the heading's block, which is drawn again when KaTeX comes.
     await page.keyboard.press("f");
     await page.locator("#findInput").fill("Fast");
@@ -95,14 +101,14 @@ test("INV-81 (3) should show TeX, plain code and a Loading box before the librar
     await expect(preview.locator(".katex")).toHaveCount(2, { timeout: 30000 });
     await expect(preview.locator("code .hljs-keyword").first()).toBeVisible({ timeout: 30000 });
     await expect(preview.locator(".math-pending, .mermaid-loading")).toHaveCount(0);
-    // Spec: 5.17.3.
-    // Why: The block of the hit was drawn again, so its mark comes with the next move.
-    await expect(preview.locator(".find-hit")).toHaveCount(0);
+    // Spec: INV-80 (3-n).
+    // Why: The block of the hit was drawn again with the same text, so its mark is put back without a move.
+    await expect(preview.locator(".find-hit")).toContainText("Fast");
     await page.locator("#findNext").click();
     await expect(preview.locator(".find-hit")).toContainText("Fast");
     await page.locator("#findClose").click();
     await page.locator("#indexBtn").click();
-    await expect(page.locator("#indexPanel")).toHaveText("Fast a+b");
+    await expect(page.locator("#indexPanel .index-entry:visible")).toHaveText(["Fast a+b"]);
   } finally {
     await server.close();
   }

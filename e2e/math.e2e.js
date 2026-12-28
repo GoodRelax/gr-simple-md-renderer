@@ -86,7 +86,11 @@ test("PRT-V21 should show two rows in Text format: the formats, then inline math
   const menu = await page.locator("#paletteFormatMenu").boundingBox();
   const viewport = page.viewportSize();
   expect(menu.x).toBeGreaterThanOrEqual(0);
-  expect(menu.x + menu.width).toBeLessThanOrEqual(viewport.width);
+  // Spec: INV-145.
+  // Why: The visible window is what the panel is placed in, and Firefox can give it a width that is a fraction more than the viewport (1280.1 for 1280).
+  const shownRight = await page.evaluate(() => window.visualViewport.offsetLeft + window.visualViewport.width);
+  expect(shownRight - viewport.width).toBeLessThan(1);
+  expect(menu.x + menu.width).toBeLessThanOrEqual(shownRight + 0.01); // Why: The two numbers come from floats of the layout.
 });
 
 test("PRT-V21 should put inline math in at the caret, and draw it with KaTeX when it is applied with Esc", async ({ page }) => {

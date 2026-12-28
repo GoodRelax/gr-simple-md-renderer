@@ -25,6 +25,8 @@ const expectAtHeading = (page) => expect.poll(async () => Math.abs((await belowT
 
 /** Summary: The function shall show the text, answer requests to the site, refuse to load images, and return the dialogs. */
 async function open(page, context, text = TEXT) {
+  // Why: Where a folder can be picked, a relative link opens a file (INV-149, checked in linkedDocument.e2e.js); without it every browser gives the alert of INV-124 (2).
+  await page.addInitScript(() => Object.defineProperty(window, "showDirectoryPicker", { configurable: true, value: undefined }));
   const dialogs = [];
   page.on("dialog", (dialog) => {
     dialogs.push([dialog.type(), dialog.message()]);
@@ -76,7 +78,11 @@ test.describe("a press while a changed block is open", () => {
     test(`INV-30, INV-124 should give one alert at ${how} on a relative link`, async ({ page, context }) => {
       await pressFor(page, link(page, "rel"), options);
       await expect.poll(() => page.dialogs).toEqual([["alert", CONFIG.messages.link.notOpened("b.md")]]);
-      await expectCommitted(page);
+      // Spec: INV-124 (6), INV-30.
+      // Why: A commit would come with the browser's later events, so the editor is looked at after them.
+      await lateEventsPassed(page);
+      await expect(editor(page)).toHaveValue("edit me\nmore");
+      await expect(editor(page)).toBeFocused();
       expect(context.pages()).toHaveLength(1);
     });
   }
