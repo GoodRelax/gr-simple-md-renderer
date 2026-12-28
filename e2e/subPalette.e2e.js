@@ -134,7 +134,8 @@ test("INV-145 should keep Table open through repeated items, document presses, c
     await button.click();
     await expect(button).toHaveAttribute("aria-pressed", "true");
     await expect(tablePalette(page)).toBeVisible();
-    await expect(cellEditor(page)).toHaveCSS("text-align", alignment);
+    // Why: The align attribute of a cell gives the prefixed value in some browsers, and it looks the same.
+    await expect(cellEditor(page)).toHaveCSS("text-align", new RegExp(`^(-webkit-|-moz-)?${alignment}$`));
   }
   await page.keyboard.press("Tab");
   await expect(cellEditor(page)).toHaveText("y");
