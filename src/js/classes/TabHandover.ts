@@ -191,7 +191,10 @@ export default class TabHandover {
         if (canClose()) window.close();
         return;
       }
-      await open(received.file, received.place, () => waiting.remove());
+      // Why: The document can be open already, so a word that the file cannot be read would be wrong.
+      await open(received.file, received.place, () => waiting.remove()).catch(/** @purity non-pure */ (error: unknown) => {
+        console.error("Opening the linked document failed:", errorNameForLog(error));
+      });
     } finally {
       waiting.remove();
     }

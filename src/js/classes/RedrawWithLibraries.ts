@@ -128,8 +128,8 @@ export default class RedrawWithLibraries implements LibraryHost {
     const replaced = await use.redraw(step);
     // Spec: INV-80 (4).
     // Why: A full render tells its listener after all its libraries and diagrams have finished.
-    const needsMarks = step !== "full" && model !== null && model === this._rendering.getRenderedModel();
-    if (needsMarks) this._rendering.noticeRedraw();
+    const isMarkDue = step !== "full" && model !== null && model === this._rendering.getRenderedModel();
+    if (isMarkDue) this._rendering.noticeRedraw();
     return replaced;
   }
 

@@ -421,6 +421,16 @@ describe("a press on a link of the document (INV-124)", () => {
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
+  it("AT-LKD-149 should tell the reader to open the file directly when the new tab did not answer", () => {
+    alertLinkedDocument("noAnswer", "b.md");
+    expect(alertSpy.mock.calls).toEqual([["GRSMD can't open b.md from a link. Open b.md in GRSMD directly."]]);
+  });
+
+  it("AT-LKD-148 should tell a failed receipt, which has no file name, with a text that needs none", () => {
+    alertLinkedDocument("receiptFailed", "");
+    expect(alertSpy.mock.calls).toEqual([["Reading the file failed."]]);
+  });
+
   /** Summary: The function shall connect folder selection to the document changes made by the page. */
   async function withLinkedFolders() {
     const folder = { name: "work" };

@@ -114,6 +114,13 @@ describe("AT-NF8 11-y document drawing", () => {
     else expect(ids).toEqual(new Set([firstBlock.block.id]));
   });
 
+  it("AT-NF8-14 should throw for an action that the class does not know", () => {
+    const pending = new Set([1]);
+    s.drawing.rendering._drawing.pagingBlockIds = pending;
+    expect(() => s.drawing.rendering._runDrawingAction("takePagingBlock", [])).toThrow("Unknown drawing action: takePagingBlock");
+    expect(s.drawing.rendering._drawing.pagingBlockIds).toBe(pending);
+  });
+
   it("AT-NF8-03 should restore the old picture and redraw every block after paging throws", async () => {
     const old = first().el;
     const redraw = vi.spyOn(s.markdownRenderer, "redrawBlocks");

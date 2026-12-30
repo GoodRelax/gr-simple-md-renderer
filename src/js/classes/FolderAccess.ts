@@ -50,7 +50,8 @@ export default class FolderAccess {
       if (!this._clipboard) return false;
       await this._clipboard.writeText(path);
       return true;
-    } catch {
+    } catch (error) {
+      console.error("Copying the path of the folder failed:", errorNameForLog(error));
       return false;
     }
   }

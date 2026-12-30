@@ -1,6 +1,6 @@
 // Spec: 11-x.
 
-import { cell, choice, row } from "./stateTable.ts";
+import { cell, choice, row, UNEXPECTED } from "./stateTable.ts";
 import type { TableEntry } from "./stateTable.ts";
 
 const IDLE = "idle";
@@ -31,9 +31,9 @@ const changed = replaceRow(null, drop, drop, drop, drop, done, drop);
 /** Spec: 11-x. */
 export const findReplaceStateMachine = Object.freeze({
   replacePressed: replaceRow(cell(COMMIT, start, "canReplace"), null, null, null, null, repeat, repeat),
-  editsCommitted: replaceRow(null, cell(SEARCH, ["findMatches"]), null, null,
+  editsCommitted: replaceRow(null, cell(SEARCH, ["findMatches"]), UNEXPECTED, UNEXPECTED,
     choice(cell(REDRAW, ["writeText"], "isPlaceCurrent"), stale)),
-  commitRefused: replaceRow(null, cell(IDLE, ["leaveStaleIfUnsearched"]), null, null, count),
+  commitRefused: replaceRow(null, cell(IDLE, ["leaveStaleIfUnsearched"]), UNEXPECTED, UNEXPECTED, count),
   matchesFound: replaceRow(null, null, choice(
     cell(COMPUTE, ["computeReplacement"], "hasMatchToReplace"),
     cell(IDLE, ["goToFirstMatch"], "hasOnlyNextMatch"),

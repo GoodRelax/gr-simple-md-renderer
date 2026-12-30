@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { UNEXPECTED } from "../../js/stateTable.ts";
 
 // Spec: 11-b.
 // Why: A state diagram shows every transition of its table, so both are listed in one form that a test can compare.
@@ -39,7 +40,7 @@ export function tableTransitions(machine: object): string[] {
   const out = [];
   for (const [event, byState] of Object.entries(machine)) {
     for (const [state, entry] of Object.entries(byState)) {
-      if (!entry) continue;
+      if (!entry || entry === UNEXPECTED) continue;
       const alternatives = Array.isArray(entry) ? entry : [entry];
       for (const alt of alternatives) {
         let guard = "";

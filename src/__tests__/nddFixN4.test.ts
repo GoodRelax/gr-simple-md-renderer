@@ -113,6 +113,15 @@ const panCrossings: PanCrossing[] = [
   ["clickCame", "panned", 0, "panned", "stopClick"],
 ];
 
+it("AT-NF4-05 (11-r, 11-s) should throw for an action that the class does not know", () => {
+  const image = document.createElement("img");
+  const state = { currentImageZoomState: "fitted", writtenTabIndex: null, frame: null, range: null, step: 0 };
+  const zoom = new ImageZoom(document.createElement("div"));
+  expect(() => zoom._runTransitionAction("addFrames", { image, drawnWidthPx: 0 }, state, 0, null)).toThrow("Unknown image zoom action: addFrames");
+  const pan = new DiagramPanController(document.createElement("div"), null, new window.AbortController().signal);
+  expect(() => pan._runTransitionAction("keepPresses", null)).toThrow("Unknown pan action: keepPresses");
+});
+
 it.each(panCrossings)("AT-NF4-02 (11-s) should handle %s in %s for pointer x %i", (name, state, x, expectedState, actions) => {
   const preview = document.createElement("div");
   const container = document.createElement("div");

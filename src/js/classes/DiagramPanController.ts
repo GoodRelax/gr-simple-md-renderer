@@ -185,6 +185,8 @@ export default class DiagramPanController {
       case "stopClick":
         input!.pointer.preventDefault();
         break;
+      default:
+        throw new Error(`Unknown pan action: ${action}`);
     }
   }
 

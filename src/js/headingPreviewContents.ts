@@ -18,7 +18,7 @@ export function savedBlockHasHeading(preview: HTMLElement): boolean {
 }
 
 /** Spec: INV-144. @purity semi-pure-mutable */
-export function headingPreviewContents(preview: HTMLElement, wrapper: HTMLElement): ParentNode | null {
+export function readHeadingPreviewContents(preview: HTMLElement, wrapper: HTMLElement): ParentNode | null {
   if (wrapper.querySelector(".grsmd-cell-editing")) return null;
   if (!wrapper.classList.contains("md-block-editing")) return wrapper;
   const saved = savedBlocks.get(preview);

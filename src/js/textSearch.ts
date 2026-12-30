@@ -200,6 +200,9 @@ export function replaceFound({ text, source, flags, template, starts, before = [
   return { text: text.replace(pattern, template), count: countMatches(text, pattern), moved };
 }
 
+/** Summary: The constant shall hold the most matches counted and visited, while Replace all replaces every one. */
+export const MAX_MATCHES = 10000;
+
 export type FindConditions = { query: string; isRegex: boolean; matchesCase: boolean };
 
 /** @purity pure */

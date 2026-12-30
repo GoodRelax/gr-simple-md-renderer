@@ -84,7 +84,7 @@ describe("AT-ELN a console line of an error names its step and the item it was a
   const FILES = listFiles(srcJs, /\.ts$/).map((file) => relative(srcJs, file).replace(/\\/g, "/")).filter((file) => /console\.error\(/.test(readFileSync(resolve(srcJs, file), "utf8")));
   // Summary: These lines shall name an item that is there once, so they have no number.
   const ONLY_ONE = ["Markdown parse of the whole document failed:", "Markdown block split failed: the document is edited as one block.", "Loading highlight.js for the code view failed:", "Preparing the print failed:",
-    "Linked folder check failed", "Linked receipt check failed", "Linked channel opening failed", "Linked document receipt failed"];
+    "Linked folder check failed", "Linked receipt check failed", "Linked channel opening failed", "Linked document receipt failed", "Copying the path of the folder failed:", "Opening the linked document failed:"];
 
   /** Summary: The function shall run work and return the console lines it left. */
   async function linesOf(work: () => unknown): Promise<unknown[][]> {
@@ -187,7 +187,8 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/DiagramCopyController.ts": ["place"],
   "classes/SwitchDocument.ts": ["name", "documentId"],
   "classes/EditCodeText.ts": ["openedOn", "now"],
-  "classes/DocumentFind.ts": ["event", "state", "documentId"],
+  "classes/FindReplacement.ts": ["event", "state", "documentId"],
+  "classes/DocumentIndex.ts": ["event", "state"],
   "classes/OpenLinkedDocument.ts": ["openingNumber"],
   "classes/TabHandover.ts": ["sendFailure", "tabNumber"],
   "classes/TellFullPathLinks.ts": ["documentId"],

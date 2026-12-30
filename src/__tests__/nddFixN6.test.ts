@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import JsonWindowLayer from "../js/classes/JsonWindowLayer.ts";
+import type { LayerInput } from "../js/classes/JsonWindowLayer.ts";
 import CaretGapMeter from "../js/classes/CaretGapMeter.ts";
 import CodeEditor from "../js/classes/CodeEditor.ts";
 import CodeEditHistory from "../js/classes/CodeEditHistory.ts";
@@ -10,7 +11,7 @@ import { jsonEditDraft, jsonPieces } from "../js/jsonTokens.ts";
 import { lineStarts } from "../js/nearScreenRange.ts";
 
 type State = JsonWindowLayer["_currentJsonLayerState"];
-type Trigger = Parameters<JsonWindowLayer["_post"]>[0];
+type Trigger = LayerInput["event"];
 type Crossing = [State, Trigger, State, string[], ("error" | "cannotFollowEdit")?];
 
 const crossings: Crossing[] = [
@@ -152,7 +153,7 @@ describe("AT-NF6 JSON layer transitions (11-w)", () => {
       });
       try {
         const edited = branch === "cannotFollowEdit" ? "0" : "1" + text.slice(1);
-        current._post(event, { text: edited, change: null });
+        current._post({ event, text: edited, change: null } as unknown as LayerInput);
         expect(current._currentJsonLayerState).toBe(target);
         expect(ran).toEqual(actions);
         expect(errors.mock.calls).toEqual(branch === "error" ? [[`Unexpected JSON layer event ${event} in ${source}`]] : []);
@@ -176,7 +177,7 @@ describe("AT-NF6 JSON layer transitions (11-w)", () => {
     expect(step).not.toHaveBeenCalled();
     expect(current._currentJsonLayerState).toBe("checking");
     current.stop();
-    expect(step.mock.calls.map(([event]) => event)).toEqual(["layerStopped"]);
+    expect(step.mock.calls.map(([{ event }]) => event)).toEqual(["layerStopped"]);
     step.mockClear();
     layer = null;
     vi.runAllTimers();
@@ -253,20 +254,20 @@ describe("AT-NF6 JSON layer transitions (11-w)", () => {
     vi.spyOn(current._parts.meter, "measureJsonScale").mockReturnValueOnce(2).mockReturnValue(1);
     current.draw((line) => line * lineHeightPx, lineHeightPx, 1);
     vi.runAllTimers();
-    expect(current.lineTop(1)).toBe(lineHeightPx);
-    expect(current.visibleLine(2)).toBeNull();
-    const row = current.visibleLine(0)?.el;
+    expect(current.readLineTop(1)).toBe(lineHeightPx);
+    expect(current.findVisibleLine(2)).toBeNull();
+    const row = current.findVisibleLine(0)?.el;
     const nextHeightPx = lineHeightPx + 1;
     const read = vi.fn((line: number) => line * nextHeightPx);
     current.invalidateCheck(read, nextHeightPx, 3);
     expect(read).not.toHaveBeenCalled();
     expect(current._scale).toBe(1);
-    expect(current.lineTop(1)).toBe(nextHeightPx);
-    expect(current.visibleLine(0)?.el).toBe(row);
+    expect(current.readLineTop(1)).toBe(nextHeightPx);
+    expect(current.findVisibleLine(0)?.el).toBe(row);
     expect(root.classList.contains("code-edit-json-pending")).toBe(false);
     vi.runAllTimers();
     expect(row?.style.top).toBe("3px");
-    expect(current.visibleLine(2)?.el.textContent).toBe("1");
+    expect(current.findVisibleLine(2)?.el.textContent).toBe("1");
     expect(current._parts.checked).toHaveBeenCalledTimes(1);
   });
 
@@ -276,11 +277,11 @@ describe("AT-NF6 JSON layer transitions (11-w)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     current._currentJsonLayerState = "checking";
     const step = current._step.bind(current);
-    vi.spyOn(current, "_step").mockImplementation((event, input) => {
+    vi.spyOn(current, "_step").mockImplementation((input) => {
       try {
-        step(event, input);
+        step(input);
       } finally {
-        ran.push(`left ${event}`);
+        ran.push(`left ${input.event}`);
       }
     });
     const runAction = vi.spyOn(current, "_runTransitionAction").mockImplementation((action) => {
@@ -288,7 +289,7 @@ describe("AT-NF6 JSON layer transitions (11-w)", () => {
       if (action === "paintRows") throw new Error("paint");
     });
     try {
-      current._post("alignmentPassed");
+      current._post({ event: "alignmentPassed" } as LayerInput);
     } finally {
       runAction.mockRestore();
     }
@@ -306,14 +307,14 @@ describe("AT-NF6 JSON layer transitions (11-w)", () => {
     const step = vi.spyOn(current, "_step");
     expect(current.edit("1" + text.slice(1), null)).toBe(true);
     vi.runAllTimers();
-    expect(step.mock.calls.map(([event]) => event)).toEqual(["textEdited", "paintTimerElapsed"]);
-    expect(current.visibleLine(0)?.el.textContent).toBe("1");
+    expect(step.mock.calls.map(([{ event }]) => event)).toEqual(["textEdited", "paintTimerElapsed"]);
+    expect(current.findVisibleLine(0)?.el.textContent).toBe("1");
 
     step.mockClear();
     expect(current.edit("2" + text.slice(1), null)).toBe(true);
     current.draw((line) => line * 20, 20, 0);
     vi.runAllTimers();
-    expect(step.mock.calls.map(([event]) => event)).toEqual(["textEdited", "drawRequested", "alignmentPassed"]);
-    expect(current.visibleLine(0)?.el.textContent).toBe("2");
+    expect(step.mock.calls.map(([{ event }]) => event)).toEqual(["textEdited", "drawRequested", "alignmentPassed"]);
+    expect(current.findVisibleLine(0)?.el.textContent).toBe("2");
   });
 });

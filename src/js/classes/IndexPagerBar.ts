@@ -54,8 +54,8 @@ export default class IndexPagerBar {
   }
 
   /** Spec: INV-144 (6). @purity non-pure */
-  showCurrent(show: boolean) {
-    this._current.hidden = !show;
+  showCurrent(isShown: boolean) {
+    this._current.hidden = !isShown;
   }
 
   /** Spec: INV-144. @purity non-pure */
@@ -89,8 +89,8 @@ export default class IndexPagerBar {
   }
 
   /** Spec: INV-144. @purity non-pure */
-  _setEnabled(button: HTMLButtonElement, enabled: boolean) {
-    if (enabled) button.removeAttribute("aria-disabled");
+  _setEnabled(button: HTMLButtonElement, isEnabled: boolean) {
+    if (isEnabled) button.removeAttribute("aria-disabled");
     else button.setAttribute("aria-disabled", "true");
   }
 }

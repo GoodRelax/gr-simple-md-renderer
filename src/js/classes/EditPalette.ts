@@ -1085,8 +1085,8 @@ export default class EditPalette {
     for (const opener of openers) opener.setAttribute("aria-expanded", String(open));
     if (POPOVERS[key].isSubPalette) {
       const opener = this._openers[key];
-      const wasDisabled = this._buttons.get(opener)?.isEnabled === false;
-      setAttributeIfChanged(opener, "aria-disabled", String(wasDisabled && !open));
+      const isDisabled = this._buttons.get(opener)?.isEnabled === false;
+      setAttributeIfChanged(opener, "aria-disabled", String(isDisabled && !open));
       if (open) {
         const { left, top } = this._position();
         this._placeAt(left, top);

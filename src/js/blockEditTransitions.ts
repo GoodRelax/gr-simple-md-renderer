@@ -157,8 +157,14 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
   deleteBlockRequested: transitions(
     null,
     null,
-    cell(IDLE, ["deleteOpenBlock"], "canDeleteOpenBlock"),
-    cell(IDLE, ["deleteOpenBlock"], "canDeleteOpenBlock"),
+    choice(
+      cell(IDLE, ["commitBlock", "deleteCommittedBlock"], "canDeleteOpenBlock&&hasUncommittedChange"),
+      cell(IDLE, ["deleteOpenBlock"], "canDeleteOpenBlock&&hasNoChange"),
+    ),
+    choice(
+      cell(IDLE, ["commitCell", "endTableSession", "deleteCommittedBlock"], "canDeleteOpenBlock&&hasUncommittedChange"),
+      cell(IDLE, ["deleteOpenBlock"], "canDeleteOpenBlock&&hasNoChange"),
+    ),
     null,
     null,
   ),

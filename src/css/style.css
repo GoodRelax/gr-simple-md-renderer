@@ -504,11 +504,15 @@ blockquote {
 }
 
 @media screen and (pointer: fine) and (not (any-pointer: coarse)) {
-  body:not(.view-code) #preview {
+  /* Only for a document with images (ImageZoom.ts sets the class; :has()
+     would look at every element again, RVF-144): in a size container each
+     style that a script asks for lays the document out first, which made each
+     opening and closing of a cell of a long table a third slower. */
+  body:not(.view-code) #preview.grsmd-with-images {
     container-type: size;
   }
 
-  body:not(.view-code) #preview > * {
+  body:not(.view-code) #preview.grsmd-with-images > * {
     --grsmd-image-screen-height: 100cqh;
   }
 

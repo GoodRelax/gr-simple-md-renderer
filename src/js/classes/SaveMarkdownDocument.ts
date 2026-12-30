@@ -228,23 +228,16 @@ export default class SaveMarkdownDocument {
 
   /**
    * Spec: INV-147.
-   * Summary: The method shall ask for the notice after the file was written or the download started.
+   * Summary: The method shall add how to make the notice to a save that wrote the file, and to a download that is started or offered.
    * Why: The offered download uses the saved snapshot even if the user edits or opens a document before taking the offer.
    * @purity non-pure
    */
   _withFullPathNotice({ session: { documentId }, bodyText }: MarkdownSource, result: SaveResult): SaveResult {
     const { told, downloadOffer } = result;
-    if (downloadOffer) {
-      /** Spec: INV-147. @purity non-pure */
-      const start = () => {
-        downloadOffer.start();
-        return this._tellFullPathLinks.makeNoticeOfSave(documentId, bodyText);
-      };
-      return { ...result, downloadOffer: { ...downloadOffer, start } };
-    }
+    const makeFullPathNotice = () => this._tellFullPathLinks.makeNoticeOfSave(documentId, bodyText);
+    if (downloadOffer) return { ...result, downloadOffer: { ...downloadOffer, makeFullPathNotice } };
     if (!told || told.event === "writeFailed") return result;
-    const fullPathLinks = this._tellFullPathLinks.makeNoticeOfSave(documentId, bodyText);
-    return fullPathLinks ? { ...result, fullPathLinks } : result;
+    return { ...result, makeFullPathNotice };
   }
 
   /** Spec: INV-147 (4). @purity non-pure */

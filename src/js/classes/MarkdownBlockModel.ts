@@ -432,14 +432,23 @@ export default class MarkdownBlockModel {
    * @purity pure
    */
   removeRange(firstId: number, lastId: number, lexer: BlockLexer, maxCells: number): BlockChange {
+    const body = this.bodyWithout(firstId, lastId);
+    if (body === null) return { model: this, isChanged: false, anchorBlockId: null };
+    const model = this._relex(body, lexer, maxCells);
+    return { model, body, isChanged: true, anchorBlockId: model._blockIdAt(this.startOffsetOf(firstId)) };
+  }
+
+  /**
+   * Spec: INV-74, INV-146.
+   * Summary: The method shall return the body without the blocks from firstId to lastId and their separators, or null when they are not there.
+   * @purity pure
+   */
+  bodyWithout(firstId: number, lastId: number): string | null {
     const first = this.findIndexById(firstId);
     const last = this.findIndexById(lastId);
-    if (first < 0 || last < first) return { model: this, isChanged: false, anchorBlockId: null };
-    const start = this._offsetOf(first);
-    const oldBody = this.toBody();
-    const body = oldBody.slice(0, start) + oldBody.slice(this._endOf(last));
-    const model = this._relex(body, lexer, maxCells);
-    return { model, body, isChanged: true, anchorBlockId: model._blockIdAt(start) };
+    if (first < 0 || last < first) return null;
+    const body = this.toBody();
+    return body.slice(0, this._offsetOf(first)) + body.slice(this._endOf(last));
   }
 
   /**

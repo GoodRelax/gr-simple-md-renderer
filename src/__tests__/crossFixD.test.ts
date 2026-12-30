@@ -206,7 +206,7 @@ describe("AT-XFD Find, drawing and code history", () => {
     await settle();
     const count = app.searchEl.count.textContent;
     const work = fakeBackground("waits");
-    app.search._regexTask = work.task;
+    app.search._regexTask = app.search._replacement._regexTask = work.task;
     app.searchEl.replaceInput.value = "dog";
     app.searchEl.replaceAll.click();
     await settle();
@@ -299,7 +299,7 @@ describe("AT-XFD Find, drawing and code history", () => {
     find("cat");
     await settle();
     const work = fakeBackground("waits");
-    app.search._regexTask = work.task;
+    app.search._regexTask = app.search._replacement._regexTask = work.task;
     app.searchEl.replaceAll.click();
     const old = work.workers[0];
     old.send({ kind: "started" });

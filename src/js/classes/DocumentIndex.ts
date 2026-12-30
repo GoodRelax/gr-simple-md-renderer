@@ -5,7 +5,8 @@
 
 import { placeSidePanels } from "../sidePanels.ts";
 import { keepIndexPlace } from "../indexScroll.ts";
-import { endOfRun, startOfRun } from "../ranges.ts";
+import { changedRange } from "../ranges.ts";
+import { errorNameForLog } from "../textTransforms.ts";
 import { nextFrame, cancelFrame } from "../utils.ts";
 import { HEADING_GAP_PX } from "../headingPager.ts";
 import type { PageDirection } from "../headingPager.ts";
@@ -194,12 +195,17 @@ export default class DocumentIndex {
 
   /** Spec: 11-q. @purity non-pure */
   _stepStage(event: IndexStageInput, replacement: OutlineReplacement | null) {
-    const source = this._currentIndexStageState;
-    const next = selectCell(indexStageStateMachine[event][source], () => false);
+    const state = this._currentIndexStageState;
+    const next = selectCell(indexStageStateMachine[event][state], () => false);
     if (!next) return;
     this._currentIndexStageState = next.to as IndexStageState;
-    for (const action of next.actions) this._runStageAction(action, replacement);
-    if (next.to !== source) this._writeStage();
+    try {
+      for (const action of next.actions) this._runStageAction(action, replacement);
+      if (next.to !== state) this._writeStage();
+    } catch (error) {
+      console.error(`The Index failed at ${event} in ${state}:`, errorNameForLog(error));
+      if (event !== "stepFailed") this._postStage("stepFailed");
+    }
   }
 
   /** Spec: 11-q. @purity non-pure */
@@ -233,6 +239,7 @@ export default class DocumentIndex {
         this._paging.revealAt = this.scrollMemento.readScrollTop();
         return;
       case "askSync": return this._syncSoon();
+      default: throw new Error(`Unknown Index stage action: ${action}`);
     }
   }
 
@@ -288,7 +295,7 @@ export default class DocumentIndex {
     /** @purity non-pure */
     this._paging.afterEdit(() => {
       if (!this.isAvailable()) return;
-      const at = press.destination ?? this._destination(direction);
+      const at = press.destination ?? this._findDestination(direction);
       if (at !== null && this._jump(at, { isPaged: true })) press.takeKey?.();
     });
   }
@@ -299,7 +306,7 @@ export default class DocumentIndex {
   }
 
   /** Spec: INV-144 (4). @purity non-pure */
-  _destination(direction: PageDirection): number | null {
+  _findDestination(direction: PageDirection): number | null {
     this._syncCodeForJump();
     const { headings } = this._paging;
     const { previous, next } = headings.read(headings.syncOutline({ isPaging: true }));
@@ -368,14 +375,14 @@ export default class DocumentIndex {
     const { headings } = this._paging;
     const state = headings.read(headings.syncOutline({ isPaging: true }));
     const label = state.count === 0 ? this._empty.textContent : state.heading?.label ?? null;
-    const entry = this._isFull() ? this._currentEntry(state) : null;
+    const entry = this._isFull() ? this._findCurrentEntry(state) : null;
     this._paging.bar.update(label, state.previous !== null, state.next !== null, entry);
     if (entry && this._paging.revealAt === state.scrollTop) this._paging.bar.reveal(this.panel, entry);
     this._paging.revealAt = null;
   }
 
   /** Spec: INV-144. @purity semi-pure-mutable */
-  _currentEntry({ current, heading }: ReturnType<HeadingPaging["read"]>): HTMLButtonElement | null {
+  _findCurrentEntry({ current, heading }: ReturnType<HeadingPaging["read"]>): HTMLButtonElement | null {
     if (!heading) return null;
     if ("line" in heading) return this._codeButtons[current] ?? null;
     const block = heading.element.parentNode;
@@ -444,14 +451,7 @@ export default class DocumentIndex {
     const buttons = this._codeButtons;
     let kept: HTMLButtonElement[];
     if (old) {
-      /** @purity semi-pure-immutable */
-      const isSame = (a: { level: number; label: string } | undefined, b: { level: number; label: string }) => a?.level === b.level && a.label === b.label;
-      const longer = old.length - entries.length;
-      const head = endOfRun(entries, 0, (entry, index) => isSame(old[index], entry));
-      /** @purity semi-pure-immutable */
-      const isSameFromEnd = (entry: { level: number; label: string }, index: number) => index >= head && index + longer >= head && isSame(old[index + longer], entry);
-      const tail = startOfRun(entries, entries.length, isSameFromEnd);
-      const oldTail = tail + longer;
+      const { head, tail, oldTail } = changedRange(old, entries, (a, b) => a.level === b.level && a.label === b.label);
       for (const button of buttons.slice(head, oldTail)) button.remove();
       const made = entries.slice(head, tail).map(createOutlineEntry);
       this.panel.insertBefore(fragmentOf(made), buttons[oldTail] ?? null);

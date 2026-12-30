@@ -241,6 +241,28 @@ export default class EditMarkdownBody {
   }
 
   /**
+   * Spec: INV-146 (5), INV-48, INV-46.
+   * Summary: After a commit, the method shall delete what the block of the model before it became, as one undoable change of its own.
+   * Why: The typed text can have made more blocks, or one with its neighbours, so what stays is the body before the commit without the block.
+   * @param before - the model that the commit was made on
+   * @returns settles when the render is done
+   * @purity non-pure
+   */
+  deleteCommittedBlock(before: MarkdownBlockModel, blockId: number): Promise<void> {
+    const model = this._body.getModel();
+    const body = before.bodyWithout(blockId, blockId);
+    if (!model || body === null) return Promise.resolve();
+    markCommitStart();
+    const change = model.withBody(body, this._body.lexBlocks, CONFIG.edit.diffMaxCells);
+    if (!change.isChanged) {
+      clearCommitMark();
+      return Promise.resolve();
+    }
+    const scroll = this._place.captureElementAnchor(this.markdownRenderer.getBlockElement(blockId));
+    return this._applyUnit(model, change, scroll, change.model.blockIdAt(before.startOffsetOf(blockId)));
+  }
+
+  /**
    * Spec: INV-80, INV-42, INV-46.
    * Summary: The method shall replace the whole body as one undoable change (search and replace), where blocks whose text did not change keep their ids, so the render is partial, and the block at offset keeps its place on screen.
    * @param offset - a body offset in that block

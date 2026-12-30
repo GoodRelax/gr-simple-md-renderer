@@ -21,13 +21,13 @@ export default class JsonPrintLayer {
     const paper = document.createElement("pre");
     paper.className = "code-edit-json-paper";
     paper.setAttribute("aria-hidden", "true");
-    let inside = false;
+    let isInComment = false;
     let start = 0;
     /** Spec: INV-148. @purity non-pure */
     const appendLine = (end: number) => {
       const row = document.createElement("span");
       row.className = "code-edit-json-paper-line";
-      inside = JsonPrintLayer._writeLine(row, text.slice(start, end), inside);
+      isInComment = JsonPrintLayer._writeLine(row, text.slice(start, end), isInComment);
       paper.append(row);
       start = end + 1;
     };
@@ -42,9 +42,9 @@ export default class JsonPrintLayer {
    * Why: The input can be many MB on paper. A bounded string of escaped text avoids one large HTML string and one array of tokens for the entire file.
    * @purity non-pure
    */
-  static _writeLine(row: HTMLElement, line: string, inside: boolean): boolean {
+  static _writeLine(row: HTMLElement, line: string, isInComment: boolean): boolean {
     const size = CONFIG.codeEdit.jsonPieceChars;
-    let state: JsonState = jsonHead(inside);
+    let state: JsonState = jsonHead(isInComment);
     let at = 0;
     const matches = line.matchAll(new RegExp(`.{1,${size}}`, "gsu"));
     for (const match of matches) {

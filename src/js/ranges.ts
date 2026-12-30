@@ -335,3 +335,16 @@ export function lineStartIn(text: string, line: number): number {
   }
   return start;
 }
+
+/**
+ * Spec: INV-91.
+ * Summary: The function shall return the part of a list that changed: [head, tail) of the new items in the place of [head, oldTail) of the old ones.
+ * @purity pure
+ */
+export function changedRange<Item>(old: readonly Item[], next: readonly Item[], isSame: (a: Item, b: Item) => boolean): { head: number; tail: number; oldTail: number } {
+  const longer = old.length - next.length;
+  const head = endOfRun(next, 0, (item, index) => index < old.length && isSame(old[index], item));
+  const first = Math.max(head, head - longer);
+  const tail = startOfRun(next, next.length, (item, index) => index >= first && isSame(old[index + longer], item));
+  return { head, tail, oldTail: tail + longer };
+}

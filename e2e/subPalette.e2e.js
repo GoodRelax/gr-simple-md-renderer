@@ -354,6 +354,45 @@ test("INV-146 should delete the entire table from an open cell", async ({ page }
   await expect(page.locator("#preview table")).toBeVisible();
 });
 
+test("INV-146 should bring a deleted paragraph back with its typed text at the first Undo and as it was at the second", async ({ page }) => {
+  await openPalette(page);
+  const { key } = await deleteKey(page);
+  await page.locator("#preview p", { hasText: "Remove" }).click();
+  await blockEditor(page).fill("Typed text.");
+  await page.keyboard.press(key);
+  await expect(blockEditor(page)).toHaveCount(0);
+  await expect(source(page)).toHaveValue(SOURCE.replace("Remove *this*.\n\n", ""));
+  await expect(page.locator("#preview p", { hasText: /Remove|Typed/ })).toHaveCount(0);
+  await page.locator("#paletteUndo").click();
+  await expect(source(page)).toHaveValue(SOURCE.replace("Remove *this*.", "Typed text."));
+  await expect(page.locator("#preview p", { hasText: "Typed text." })).toBeVisible();
+  await page.locator("#paletteUndo").click();
+  await expect(source(page)).toHaveValue(SOURCE);
+  await expect(page.locator("#preview p", { hasText: "Remove" }).locator("em")).toHaveText("this");
+  await expect(page.locator("#paletteUndo")).toBeDisabled();
+});
+
+test("INV-146 should bring a deleted table back with its typed cell at the first Undo and as it was at the second", async ({ page }) => {
+  await openPalette(page);
+  const { key } = await deleteKey(page);
+  const firstCell = page.locator("#preview td").first();
+  await firstCell.click();
+  await expect(cellEditor(page)).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.type("1");
+  await expect(cellEditor(page)).toHaveText("x1");
+  await page.keyboard.press(key);
+  await expect(page.locator("#preview table")).toHaveCount(0);
+  await expect(source(page)).toHaveValue(SOURCE.replace(`${TABLE}\n\n`, ""));
+  await page.locator("#paletteUndo").click();
+  await expect(source(page)).toHaveValue(/\| x1 +\| y/);
+  await expect(firstCell).toHaveText("x1");
+  await page.locator("#paletteUndo").click();
+  await expect(source(page)).toHaveValue(SOURCE);
+  await expect(firstCell).toHaveText("x");
+  await expect(page.locator("#paletteUndo")).toBeDisabled();
+});
+
 test("INV-146 should preserve a draft in a gap and close the empty gap without an Undo entry", async ({ page }) => {
   await page.goto("/");
   await dropFile(page, { name: "note.md", text: SOURCE });

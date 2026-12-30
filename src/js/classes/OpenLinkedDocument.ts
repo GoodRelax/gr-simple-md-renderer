@@ -11,7 +11,7 @@ import EventDispatcher from "./EventDispatcher.ts";
 import EventTurn from "./EventTurn.ts";
 import type { FolderProofPort, SourcePlace } from "../matchLinkedDocument.ts";
 
-export type LinkNotice = "wrongFolder" | "noFolderAccess" | "rootPath" | "copyFailed" | "unsupportedType" | "notFound" | "noFolderSelected" | "cannotRead" | "noNewTab" | "noOriginal" | "unsafeName";
+export type LinkNotice = "wrongFolder" | "noFolderAccess" | "rootPath" | "copyFailed" | "unsupportedType" | "notFound" | "noFolderSelected" | "cannotRead" | "noNewTab" | "noAnswer" | "receiptFailed" | "noOriginal" | "unsafeName";
 
 type Source = {
   readonly location: SourcePlace | null;
@@ -326,6 +326,7 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
         case "tellWrongFolder": return tell("wrongFolder");
         case "tellCannotRead": return tell("cannotRead");
         case "tellNoNewTab": return tell("noNewTab");
+        case "tellNoAnswer": return tell("noAnswer");
         case "tellNotFound": return tell("notFound");
         case "tellNoFolderSelected": return tell("noFolderSelected");
         default: throw new Error("Unknown linked opening action");

@@ -35,17 +35,17 @@ const DOCTAG_OVERLAP = "OPTIMIZE".length;
  */
 function stringToken(line: string, start: number): NonNullable<JsonState> {
   const delimiter = line[start];
-  let closed = false;
+  let isClosed = false;
   /** Spec: INV-148. @purity non-pure */
   const end = walkWhile(start + 1, line.length, (at) => {
-    if (closed) return at;
+    if (isClosed) return at;
     const quote = line.indexOf(delimiter, at);
     if (quote < 0) return line.length;
     const slash = walkBackWhile(at, quote, (before) => line[before - 1] === "\\" ? before - 1 : before);
-    closed = (quote - slash) % 2 === 0;
+    isClosed = (quote - slash) % 2 === 0;
     return quote + 1;
   });
-  const next = closed ? firstIndexIn(end, line.length, (at) => !/\s/.test(line[at])) : line.length;
+  const next = isClosed ? firstIndexIn(end, line.length, (at) => !/\s/.test(line[at])) : line.length;
   return { kind: line[next] === ":" ? "attr" : "string", end, isOpen: false };
 }
 
@@ -83,7 +83,7 @@ function commentTokens(line: string, start: number, end: number, commentEnd: num
  * Why: The number pattern follows the bundled JSON grammar, including its extensions to C numbers.
  * @purity pure
  */
-export function jsonTokens(line: string, start = 0, end = line.length, initial: JsonState = null, collect = true): { tokens: JsonToken[]; state: JsonState } {
+export function jsonTokens(line: string, start = 0, end = line.length, initial: JsonState = null, isCollecting = true): { tokens: JsonToken[]; state: JsonState } {
   const tokens: JsonToken[] = [];
   const number = /[-+]?(?:\b0[xX][a-fA-F0-9]+|(?:\b\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)|NaN|[-+]?Infinity/y;
   const literal = /\b(?:true|false|null)\b(?!\.)/y;
@@ -105,7 +105,7 @@ export function jsonTokens(line: string, start = 0, end = line.length, initial: 
       }
     }
     const stop = Math.min(end, state.end);
-    if (collect) {
+    if (isCollecting) {
       if (state.kind === "comment") {
         for (const token of commentTokens(line, at, stop, state.end)) tokens.push(token);
       } else tokens.push({ kind: state.kind, start: at, end: stop });
@@ -240,13 +240,13 @@ export function jsonDraft(
   });
   if (after) {
     const shiftedPx = xPx[xPx.length - 1] - after.xPx[last];
-    const tabsInSuffix = value.indexOf("\t", end) >= 0;
+    const hasTabsInSuffix = value.indexOf("\t", end) >= 0;
     for (const index of indexRange(last + 1, after.cuts.length)) {
       const cut = after.cuts[index] + tail - resume;
       const at = cuts[cuts.length - 1];
       if (cut <= at) continue;
       cuts.push(cut);
-      xPx.push(tabsInSuffix ? draftPieceEnd(value.slice(at, cut), xPx[xPx.length - 1], widthPx) : after.xPx[index] + shiftedPx);
+      xPx.push(hasTabsInSuffix ? draftPieceEnd(value.slice(at, cut), xPx[xPx.length - 1], widthPx) : after.xPx[index] + shiftedPx);
     }
   }
   return { value, cuts, states: [], xPx, isWhole, draft };
@@ -307,15 +307,15 @@ export function jsonEditDraft(
  * Why: Only comments cross line feeds. A line comment ends the scan of its line, and quoted delimiters have no effect.
  * @purity pure
  */
-function isCommentAfter(line: string, inside: boolean): boolean {
-  let block = inside;
+function isCommentAfter(line: string, isInComment: boolean): boolean {
+  let isInBlockComment = isInComment;
   const delimiter = /["'/]/g;
   /** Spec: INV-148. @purity non-pure */
   walkWhile(0, line.length, (at) => {
-    if (block) {
+    if (isInBlockComment) {
       const close = line.indexOf("*/", at);
       if (close < 0) return line.length;
-      block = false;
+      isInBlockComment = false;
       return close + 2;
     }
     delimiter.lastIndex = at;
@@ -324,10 +324,10 @@ function isCommentAfter(line: string, inside: boolean): boolean {
     const place = next.index;
     if (next[0] !== "/") return stringToken(line, place).end;
     if (line[place + 1] === "/") return line.length;
-    block = line[place + 1] === "*";
-    return place + (block ? 2 : 1);
+    isInBlockComment = line[place + 1] === "*";
+    return place + (isInBlockComment ? 2 : 1);
   });
-  return block;
+  return isInBlockComment;
 }
 
 /**
@@ -345,32 +345,32 @@ export function* jsonCommentHeads(text: string, starts: readonly number[], previ
   const suffix = change ? lineAt(starts, change.at + change.inserted.length) + 1 : starts.length;
   const shift = (previous?.starts.length ?? 0) - starts.length;
   if (previous?.heads) heads.set(previous.heads.subarray(0, first + 1));
-  let inside = heads[first] === 1;
+  let isInComment = heads[first] === 1;
   const batches = Math.ceil((starts.length - first) / SCAN_LINES);
   for (const batch of indexRange(0, batches)) {
     const from = first + batch * SCAN_LINES;
     const to = Math.min(starts.length, from + SCAN_LINES);
     for (const line of indexRange(from, to)) {
       const old = line + shift;
-      const agrees = previous && line >= suffix && Number(inside) === (previous.heads?.[old] ?? 0);
-      if (agrees) {
+      const isSameState = previous && line >= suffix && Number(isInComment) === (previous.heads?.[old] ?? 0);
+      if (isSameState) {
         heads.set(previous.heads?.subarray(old) ?? [], line);
         return { text, starts, heads };
       }
-      heads[line] = Number(inside);
+      heads[line] = Number(isInComment);
       if (line + 1 === starts.length) continue;
       const value = text.slice(starts[line], lineEnd(starts, line, text.length));
       if (value.length <= SCAN_LINES) {
-        inside = isCommentAfter(value, inside);
+        isInComment = isCommentAfter(value, isInComment);
         continue;
       }
-      let state = jsonHead(inside);
+      let state = jsonHead(isInComment);
       for (const piece of indexRange(0, Math.ceil(value.length / SCAN_LINES))) {
         const at = piece * SCAN_LINES;
         state = jsonTokens(value, at, Math.min(value.length, at + SCAN_LINES), state, false).state;
         yield;
       }
-      inside = state?.isOpen === true;
+      isInComment = state?.isOpen === true;
     }
     yield;
   }
@@ -378,8 +378,8 @@ export function* jsonCommentHeads(text: string, starts: readonly number[], previ
 }
 
 /** Spec: INV-148. @purity pure */
-export function jsonHead(inside: boolean): JsonState {
-  return inside ? BLOCK : null;
+export function jsonHead(isInComment: boolean): JsonState {
+  return isInComment ? BLOCK : null;
 }
 
 /** Spec: INV-148. @purity pure */
@@ -412,9 +412,9 @@ function* changedPieces(line: string, old: JsonPieces, size: number): Generator<
   const index = Math.min(old.cuts.length - 2, lineAt(old.cuts, change.at));
   const end = old.cuts[index + 1];
   const length = end + delta - old.cuts[index];
-  const resize = Math.abs(delta) > 1 && Math.ceil(line.length / size) !== Math.ceil(old.value.length / size);
-  const recut = resize || length <= 0 || length >= 2 * size || change.at + change.removed.length > end;
-  if (recut) return null;
+  const isResizeDue = Math.abs(delta) > 1 && Math.ceil(line.length / size) !== Math.ceil(old.value.length / size);
+  const isRecutDue = isResizeDue || length <= 0 || length >= 2 * size || change.at + change.removed.length > end;
+  if (isRecutDue) return null;
   const cuts = old.cuts.map((cut, i) => i <= index ? cut : cut + delta);
   const states = old.states.map((state) => state && state.end > change.at ? { ...state, end: state.end + delta } : state);
   const first = restartPiece(old, change.at);
@@ -434,14 +434,14 @@ function* changedPieces(line: string, old: JsonPieces, size: number): Generator<
  * @purity semi-pure-immutable
  */
 export function* jsonPieces(
-  line: string, inside: boolean, size: number, previous: JsonPieces | null = null, snap = Infinity,
+  line: string, isInComment: boolean, size: number, previous: JsonPieces | null = null, snap = Infinity,
 ): Generator<void, JsonPieces> {
   const isWhole = hasBidirectionalText(line);
-  const head = jsonHead(inside);
+  const head = jsonHead(isInComment);
   if (isWhole && line.length > snap) return { value: line, cuts: [0, line.length], states: [head], xPx: [], isWhole };
   const unicode = /[^\x00-\x7f]/.test(line);
-  const reusable = previous && !previous.isWhole && !previous.draft && !unicode && previous.states[0] === head;
-  if (reusable) {
+  const canReuse = previous && !previous.isWhole && !previous.draft && !unicode && previous.states[0] === head;
+  if (canReuse) {
     const changed = yield* changedPieces(line, previous, size);
     if (changed) return changed;
   }

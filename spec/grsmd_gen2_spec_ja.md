@@ -1,7 +1,7 @@
 # GRSMD Gen2 ソフトウェア仕様書
 
 **バージョン:** Gen2 (製品のバージョンは 1.7 の規則による。最初のリリースより前なので、まだバージョンは無い。前の「Gen2 v0.5」は 1.7 より前の呼び名)
-**日付:** 2026-12-28 (Gen2 v0.5: 2026-03-05)
+**日付:** 2026-12-29 (Gen2 v0.5: 2026-03-05)
 **ステータス:** 統合仕様書 (Spec①②③ 統合 + アーキテクチャレビュー反映 + UI改善 + Reload/テーマ分離 + preprocessInput/トースト修正)
 **変更の履歴:** [grsmd_gen2_spec_changelog_ja.md](grsmd_gen2_spec_changelog_ja.md)
 **改訂 (2026-12-28):** Markdown の改ページの印を追加 (SC-31、INV-107、FS-27、5.29)
@@ -491,6 +491,7 @@ gr-simple-md-renderer/
 │   │       ├── HeadingPaging.ts
 │   │       ├── IndexPagerBar.ts
 │   │       ├── DocumentFind.ts
+│   │       ├── FindReplacement.ts
 │   │       ├── MatchHighlight.ts
 │   │       ├── SpellPanel.ts
 │   │       ├── UIController.ts
@@ -1018,7 +1019,7 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | ID | 種類 | 要求 |
 | --- | --- | --- |
 | INV-145 | イベント駆動 | 利用者が編集パレットの [Table]、[Format]、[Mermaid] のいずれかを押したとき、システムは、対応するサブパレットを編集パレットに隣接して表示すること。**(1) 並び:** システムは、編集パレットを 5 列 × 2 段とし、ボタンを 5.15.1 の順に置くこと。(2) システムは、表パレットの 9 個のボタンを 5.30 の順に 1 段で置くこと。(2-a) サブパレットが見える範囲より広いとき、システムは、ボタンを次の段に折り返すこと。(3) 開いているサブパレットの開き手を利用者がもう一度押したとき、システムは、そのサブパレットを閉じること。(4) 別の開き手を利用者が押したとき、システムは、前のサブパレットを閉じること。(5) 利用者がサブパレットの外のボタンを押したとき (Undo、Save、Save as を含む)、システムは、サブパレットを閉じること。(6) 利用者がサブパレットのボタンを押したとき、システムは、そのサブパレットを開いたままにすること。(7) 利用者が文書の本文をクリックしたとき、システムは、サブパレットを開いたままにすること。(8) 利用者がセルを開くか閉じたとき、システムは、サブパレットを開いたままにすること。(9) 利用者が Esc を押したとき、システムは、表示中のサブパレットを開いたままにすること。最小化中はサブパレットが開いていない場合と同じく 5.11 に従い、開いている編集欄もブロックの範囲も無ければ編集モードを抜けること。(10) 利用者が編集パレットを最小化したとき、システムは、開いているサブパレットを隠すこと。(11) 利用者が編集パレットを復活させたとき、システムは、最小化の直前に開いていたサブパレットを再び表示すること。最小化中にパレットの外かつプレビューの外のボタンを押すか、表示モードを変えた場合は、サブパレットを閉じた状態で復活すること。(12) システムは、サブパレットを、見える範囲に収まる最初の側 (下、上、右、左の順) に付けること。(13) どの側にも収まらないとき、システムは、サブパレットを、最も空きの広い側に文書と重ねて付けること。(14) 編集パレットの位置か見える範囲が変わったとき、システムは、(12) と (13) でサブパレットの位置を決め直すこと。スマートフォン、タブレット、スクロール中、画面の大きさや向きの変更、画面キーボードの出入りも含む。(15) システムは、[Table] を常に有効にすること。 |
-| INV-146 | イベント駆動 | ブロック編集欄、表のセル、または空の挿入用編集欄を開いている間、利用者が [Delete block] (`paletteDeleteBlock`) または主 + D (Ctrl+D、Mac は Cmd+D、(10) に従う) を押したとき、システムは、`deleteBlock` を実行すること。**(1) ブロック:** ブロック編集中に `deleteBlock` を実行したとき、システムは、編集中のブロックを削除すること。(2) 表のセルの編集中に `deleteBlock` を実行したとき、システムは、表全体を削除すること。(3) 空の挿入用編集欄で `deleteBlock` を実行したとき、システムは、その編集欄を閉じること。(3-a) (3) で、システムは、文書の原文を変えないこと。(3-b) (3) で、システムは、未保存の印を変えないこと。(4) (1) または (2) で、システムは、確認を出さずに削除すること。(5) (1) または (2) の直後に利用者が Undo を 1 回行ったとき、システムは、削除前の文書の原文をそのまま復元すること。(6) (1)〜(3) のどの対象も開いていない間、システムは、[Delete block] を無効にすること。(7) (6) の間、システムは、主 + D をブラウザの既定のブックマーク操作に渡すこと。(8) システムは、ボタンのツールチップに主 + D を示すこと (TXT-264)。(9) システムは、英語と日本語のヘルプに、ボタンと Ctrl+D / Cmd+D による削除を 1 行ずつ示すこと。(10) 主 + D は、フォーカスが開いている編集欄やセルの中、または文字入力を受けない場所 (例: パレットのボタン) にあるときに扱う。検索欄、上部の Markdown 入力欄のような、別の文字入力を受ける要素にあるときはブラウザの既定の動作に渡す。キーの事象の対象も同様に判定する (INV-14 (6))。 |
+| INV-146 | イベント駆動 | ブロック編集欄、表のセル、または空の挿入用編集欄を開いている間、利用者が [Delete block] (`paletteDeleteBlock`) または主 + D (Ctrl+D、Mac は Cmd+D、(10) に従う) を押したとき、システムは、`deleteBlock` を実行すること。**(1) ブロック:** ブロック編集中に `deleteBlock` を実行したとき、システムは、編集中のブロックを削除すること。(2) 表のセルの編集中に `deleteBlock` を実行したとき、システムは、表全体を削除すること。(3) 空の挿入用編集欄で `deleteBlock` を実行したとき、システムは、その編集欄を閉じること。(3-a) (3) で、システムは、文書の原文を変えないこと。(3-b) (3) で、システムは、未保存の印を変えないこと。(4) (1) または (2) で、システムは、確認を出さずに削除すること。(5) (1) または (2) の直後に利用者が Undo を 1 回行ったとき、システムは、編集欄またはセルに打った字も入った、削除前の文書の原文を復元すること (オーナーの裁定 JGQA 問 DB1 = a、2026-12-29)。(5-a) 打った字があったとき、システムは、2 回目の Undo で打つ前の原文を復元すること。(5-b) 打った字が 2 つ以上のブロックになるとき、システムは、編集欄から生まれたブロックを全部削除すること。(6) (1)〜(3) のどの対象も開いていない間、システムは、[Delete block] を無効にすること。(7) (6) の間、システムは、主 + D をブラウザの既定のブックマーク操作に渡すこと。(8) システムは、ボタンのツールチップに主 + D を示すこと (TXT-264)。(9) システムは、英語と日本語のヘルプに、ボタンと Ctrl+D / Cmd+D による削除を 1 行ずつ示すこと。(10) 主 + D は、フォーカスが開いている編集欄やセルの中、または文字入力を受けない場所 (例: パレットのボタン) にあるときに扱う。検索欄、上部の Markdown 入力欄のような、別の文字入力を受ける要素にあるときはブラウザの既定の動作に渡す。キーの事象の対象も同様に判定する (INV-14 (6))。(11) (1)〜(3) に使った D のキーを離すまで、システムは、そのキーの繰り返しをブラウザと 1 文字のショートカットに渡さないこと。 |
 
 ### 2.1 親の対応表 (2026-12-22 追記)
 
@@ -1325,7 +1326,7 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | `typingPaintGapBudgetMs` | 8 ms | 波線の有る時と無い時の、打鍵から画面までの差の上限 |
 | `TYPING_PAUSE_MS` | 150 ms | 通常の文字の検索で、最初の一致へ行くまでの休み (`DocumentFind.ts` の定数) |
 | `REGEX_TYPING_PAUSE_MS` | 300 ms | 正規表現の検索を始めるまでの休み (`DocumentFind.ts` の定数) |
-| `MAX_MATCHES` | 10,000 件 | 検索が場所を持つ一致の数の上限 (`DocumentFind.ts` の定数) |
+| `MAX_MATCHES` | 10,000 件 | 検索が場所を持つ一致の数の上限 (`textSearch.ts` の定数) |
 | `MESSAGE_MAX_CHARS` | 200 字 | 保存のログに書くエラーの文の長さの上限 (`saveTraceText.ts` の定数) |
 | `MIN_REREAD_CHARS` | 200 字 | 入れ子の読み直し 1 回を数える時の、最小の字数 (`nestingLimit.ts` の定数) |
 | `ELEMENTS_LONG` | 1,300 個と、1 字に 10 個 | 数式がページに出せる要素の数。長い数式 (60 字から) に効く (`formulaSize.ts` の定数。INV-138 (2)) |
@@ -1446,7 +1447,8 @@ graph TB
             INDEXSCROLL["indexScroll.ts<br/>(Visible Index entries, INV-77)"]:::framework
             HEADINGPAGER["headingPager.ts<br/>(Paging destinations, INV-144)"]:::entity
             CODEHEADINGMATCH["codeHeadingMatch.ts<br/>(Code heading matching, INV-91)"]:::entity
-            FIND["DocumentFind<br/>(Search and replace, INV-80)"]:::framework
+            FIND["DocumentFind<br/>(Search, INV-80)"]:::framework
+            FINDREPLACEMENT["FindReplacement<br/>(Replacements of the search, INV-80)"]:::framework
             MATCHMARK["MatchHighlight<br/>(Shows a match on the screen, INV-80)"]:::framework
             SPELL["SpellPanel<br/>(Spelling panel, INV-113)"]:::framework
             TEXTRANGES["domTextRanges.ts<br/>(Places of a text in what is drawn, INV-80, INV-113)"]:::adapter
@@ -3107,7 +3109,7 @@ classDiagram
     HeadingEditPreview : +withHeadingEditPreview(editor, model, hasHeadings, read)
     class HeadingPreviewContents["headingPreviewContents.ts"]
     HeadingPreviewContents : +rememberHeadingPreviewContents(preview, wrapper, contents)
-    HeadingPreviewContents : +headingPreviewContents(preview, wrapper)
+    HeadingPreviewContents : +readHeadingPreviewContents(preview, wrapper)
     HeadingEditPreview --> HeadingPreviewContents
 
     class IndexPagerBar {
@@ -3774,6 +3776,8 @@ classDiagram
     DocumentFind --> EditMarkdownBody : replaceBody (through main.ts)
     DocumentFind --> DrawDiagrams : drawDiagramsIn (through main.ts)
     DocumentFind --> MatchHighlight : shows matches with
+    class FindReplacement
+    DocumentFind --> FindReplacement : owns
     UIController --> SpellPanel : owns (opens, hides, modes)
     SpellPanel --> EditMarkdownBody : replaceBody (through main.ts)
     UIController ..> CodeViewMeta : consumes
@@ -3919,6 +3923,7 @@ classDiagram
     style IndexPagerBar fill:#87CEEB,stroke:#333,color:#000
     style IndexScroll fill:#87CEEB,stroke:#333,color:#000
     style DocumentFind fill:#87CEEB,stroke:#333,color:#000
+    style FindReplacement fill:#87CEEB,stroke:#333,color:#000
     style MatchHighlight fill:#87CEEB,stroke:#333,color:#000
     style SpellPanel fill:#87CEEB,stroke:#333,color:#000
     style UIController fill:#87CEEB,stroke:#333,color:#000
@@ -4029,7 +4034,7 @@ classDiagram
 | `EventTurn` (Entity) | `run(handler)` (入口だけが呼ぶ。`handler` を動かし、列を空にし、終わりの受け手を 1 回呼び、最初の例外を投げる。`handler` の答えを返す) / `entry(handler, failed)` (`handler` を `run` の中で動かす関数を返す。ブラウザに渡す受け手は、すべてこの形にする。`handler` かそこから生まれた仕事が例外を投げた時は、`failed` を次の 1 回の `run` で動かし、初めの例外を投げる) / `add(work, then, failed)` (遷移でない仕事を列に入れて、すぐ戻る。`run` の外なら例外) / `answerAfter(work, follow)` (仕事を列に入れ、`then` の `follow` の答えで解決する Promise を返す。仕事が例外を投げたら、この Promise は解決せず、例外は `run` が投げる) / `take(find, press)` (受け取った入力を、1 つの部品の表で引く。交点があれば `press.accept` を呼んでから行い、行い終えたら (例外の時も) `press.handled` を呼び、真を返す) / `offer(takers, press)` (入力を、受け取る部品が出るまで順に差し出す仕事を列に入れる。誰も受け取らなければ `press.left`。5.11) / `transit(transition)` (1 つの遷移を動かす。遷移の途中なら例外) / `checkBetweenTransitions(what)` (遷移の途中なら例外。表示の値を返すメソッドが先頭で呼ぶ) / `setEndListener(listener)`。決まりは 3.3 の「イベントの列」 |
 | `EventDispatcher` (Entity) | コンストラクタ `(turn, step)` (`step(event, input)` は、部品の表を引いて交点を動かす)。`post(event, input, then, failed)` (イベントを列に入れて、すぐ戻る。`step` は列が `transit` で呼ぶ)。部品 1 つに 1 つ置く |
 | `EventTimer` (Adapter) | コンストラクタ `(turn, onElapsed, {yieldsToMessages})`。11-p の表を持つ。`start(limitMs)` (今から数える。動いている時計は忘れる) / `stop()`。どちらも出来事を列に入れて、すぐ戻るので、遷移の処理から呼べる。時間が過ぎたら、列の新しい入口として `onElapsed` を 1 回呼ぶ。`onElapsed` は、持ち主の出来事を列に入れるだけにする。`yieldsToMessages` が真なら、もう届いている知らせを先に通す |
-| `stateTable.ts` | 状態遷移表 (11-c / 11-d / 11-e / 11-f / 11-g / 11-h) をデータとして作る補助 (すべて `@purity pure`。凍結した値だけを作る)。`cell(to, actions, guard)` (表の 1 つの交点 `{to, actions, guard?}`) / `row(states, cells)` (1 つの出来事の行。状態ごとの交点。`null` は変化なし) / `choice(...cells)` (ガード付きの選択肢を上から順に試す 1 つの交点。11-b。最後はガードなし (else) でよい) / `selectCell(entry, isGuardTrue)` (交点から、ガードが真の最初の選択肢を選ぶ。無ければ `null`) |
+| `stateTable.ts` | 状態遷移表 (11-c / 11-d / 11-e / 11-f / 11-g / 11-h) をデータとして作る補助 (すべて `@purity pure`。凍結した値だけを作る)。`cell(to, actions, guard)` (表の 1 つの交点 `{to, actions, guard?}`) / `row(states, cells)` (1 つの出来事の行。状態ごとの交点。`null` は無視、`UNEXPECTED` は異常で、どちらも変化なし) / `choice(...cells)` (ガード付きの選択肢を上から順に試す 1 つの交点。11-b。最後はガードなし (else) でよい) / `selectCell(entry, isGuardTrue)` (交点から、ガードが真の最初の選択肢を選ぶ。無ければ `null`)。`inputOf(input, ...events)` は、処理が受け取った入力を、その処理が動く出来事の入力として返す (ほかの出来事なら例外) |
 | `sidePanels.ts` | `placeSidePanels(column, scrollMemento)` (右端の列 `#sidePanels` の `top` / `right` / `max-height`。見えている範囲の上端と右端は `ScrollMemento.shownTopEdge()` / `shownRightEdge()` から読む)。INV-77 (6)、INV-80 (8) |
 | `subPalettePlacement.ts` | `readPaletteViewport()` は見えている範囲を読む。`placeSubPalette(panel, palette, view, gap)` はサブパレットを測り、選んだ側に収まらなければ上限を設定して再び測り、座標を適用する。INV-145 (12)〜(14) |
 | `subPaletteSide.ts` | `subPaletteSide(palette, view, size, gap)` は寸法から置く側を返す。`subPalettePosition(palette, view, size, side)` は選んだ側と測った寸法から座標を返す。INV-145 (12)〜(14) |
@@ -4114,7 +4119,7 @@ classDiagram
 | `FileRefusal` (2026-10-31。INV-18) | `Error` の子 (`classes/FileRefusal.ts`。CON-09 の 1 ファイル 1 クラス)。コンストラクタ `(reason)`。`reason` は `CONFIG.fileDrop.messages` のキー `"tooLarge"` / `"notAllowed"` / `"binaryFile"`。`fileOpenChecks.ts` の確かめが投げ、UIController が受ける |
 | `QuestionReplaced` (2026-12-25。INV-21 (16-g)、INV-89 (3-d)) | `Error` の子 (`classes/QuestionReplaced.ts`)。`CodeFileDialog.askOpen` の約束は、別の問いが席を取ると、これで断られる。`DocumentOpening` が受け、後のファイルが開かなければ、もう一度尋ねる |
 | `LongLineSyntaxColors` (UI 層。2026-11-07) | コンストラクタ `(layer)`。`+isSupported()$` / `+colorNearScreen()` / `+colorNearScreenSoon()` / `+makeLayerLine(html)` / `+readColoredPlaces(elements)` / `+releaseChunks(elements)` / `+recolorChunks(elements, coloredPlaces, edit)` / `+noteEdit(node, at, removed, inserted)` / `+colorAll()` / `+clear()` / `+stop()`。純粋な関数は `longLineTokens.ts` に置く: `lineTokens(html)`、`layerLineHtml(html, graphemes)`、`isChunkedLine(html)`、`editedTokens(tokens, at, removed, inserted)`、`tokensByLine(tokens, starts, ends)`、`tokensFromJson(value)`、`tokensJson(tokens)`、`charSpacingPx(widthPx, stepPx, marginPx)` (`pure`。字の幅を step のすぐ下にそろえる `letter-spacing` の px を返す)、`linesOver(text, length)` (`length` より長い行)、`blockCounts(lines, size)`。編集欄の長い行の色 (INV-86 (e)。5.19.12) |
-| `CaretGapMeter` (UI 層。2026-12-20) | コンストラクタ `(host)` (見本を入れる要素。編集欄の字の設定を継ぐ)。`+checkGapOverLimit(text)` → 真偽 (INV-130 の 1 か所の判定。文字の長さによらない。1 打鍵の処理の中では呼ばない) / `+spacingPx(text)` → px か null (INV-86 (e) の `letter-spacing`) / `+caretPlacePx(before)` → 行の初めから `before` を並べた所のカーソルの左の位置、px (INV-86 (2)。2026-12-21) / `+forgetMeasures()` (幅の足し算の誤差の有無と、覚えた行の差を捨てる)。`CodeEditor` が編集の開始に 1 つ作り、終わりに捨てる |
+| `CaretGapMeter` (UI 層。2026-12-20) | コンストラクタ `(host)` (見本を入れる要素。編集欄の字の設定を継ぐ)。`+checkGapOverLimit(text)` → 真偽 (INV-130 の 1 か所の判定。文字の長さによらない。1 打鍵の処理の中では呼ばない) / `+spacingPx(text)` → px か null (INV-86 (e) の `letter-spacing`) / `+caretPlacePx(before)` → 行の初めから `before` を並べた所のカーソルの左の位置、px (INV-86 (2)。2026-12-21) / `+textWidthPx(lines)` → 編集欄がその行を並べた時の、一番広い行の幅、px (INV-85。2026-12-29) / `+forgetMeasures()` (幅の足し算の誤差の有無と、覚えた行の差を捨てる)。`CodeEditor` が編集の開始に 1 つ作り、終わりに捨てる |
 | `jsonRowDom.ts` (Framework 層) | `fillJsonRow(el, value, content, rowColors)` は、編集中の控えか指定された範囲の色付きの字を行の要素に置く。`patchJsonRow(el, offset, change, colors)` は、行の字と色の範囲をその場で更新し、変更を収められたかを返す (INV-148, INV-19) |
 | `CodeFileDialog` (UI 層。2026-10-29) | コンストラクタ `(openModal, saveModal, messages, sampleLines)` (main.ts: `#codeOpenModal`・`#codeSaveModal`・`CONFIG.messages.codeEdit`・`CONFIG.codeEdit.sampleLines`)。`askOpen({fileName, bytes, decoded, asksLineEnding})` (`asksLineEnding` は省けば真。偽なら改行を聞かない。INV-89 (10-b)) → `Promise<{encoding, lineEndingMode}\|null>` / `askSaveEncoding(encoding)` → `Promise<"original"\|"utf-8"\|null>` / `closeOpen()` (出ている開くダイアログを、null の答えで閉じる。INV-89 (3-c))。どちらも ModalController のモーダルで、ボタンは答えを記録してから閉じ、`setupModal` の `onHide` が記録した答え (無ければ null) で約束を果たす。前の問いが残っていれば、開くダイアログは `QuestionReplaced` で断り、保存の問いは null で終える。ファイルの部分は `textContent` だけ (INV-19) |
 | `SaveConflictDialog` (UI 層。2026-12-12) | コンストラクタ `(modal, messages)` (main.ts: `#saveConflictModal`・`CONFIG.messages.edit.saveConflict`)。`ask({reason, baselineTime, diskTime})` → `Promise<boolean>` (真は [Overwrite])。題と本文は `reason` で選び (`"changed"` / `"unreadable"`)、時刻は `formatDateTime` (null は `unknown`)。ModalController のモーダルで、開くと [Cancel] にフォーカスを置く。[Overwrite] は答えを記録してから閉じ、`setupModal` の `onHide` が記録した答え (無ければ偽) で約束を果たす ([Cancel]・Esc・外の押下は偽)。前の問いが残っていれば偽で終える。文は `textContent` だけ (INV-111) |
@@ -4146,7 +4151,7 @@ classDiagram
 | `EventTimer` | Adapter | ステートマシンの時計を持ち、時間が過ぎたら持ち主に 1 回知らせる | `start`・`stop`・`EVENT_TIMER_STATES`・`eventTimerStateMachine` | SC-17, SC-23, SC-30, SC-38 |
 | `EventTurn` | Entity | 1 回の操作で起きる仕事を、1 本の列で順に動かす | `run`・`entry`・`add`・`answerAfter`・`transit`・`take`・`offer`・`checkBetweenTransitions`・`setEndListener`・`handlePress`・`WorkFailed`・`Press` | SC-22, SC-23 |
 | `InlineRuns` | Entity | 書式の並びを原文と行き来させる | `fromTokens`・`fromNodes`・`linkOf`・`linksOf`・`apply`・`hasLinkAt`・`inlineLink`・`insertLinkAt`・`canInsertLinkAt`・`runIndexAt`・`applyUnits`・`expandRange`・`serialize`・`writeReadable`・`withWritableCodes`・`layout`・`signature`・`unitRangeOfSource`・`textAround`・`textParts`・`isBlank`・`escapeCellPipes`・`isBareBackslash`・`COLOR_OPEN`・`SPAN_OPEN`・`SPAN_CLOSE`・`rawOf`・`linkOp`・`pastedLinkOp`・`InlineLink`・`InlineMarks`・`InlineRun`・`InlineNode`・`InlineContext`・`InlineEdit`・`InlineOp` | INV-67, INV-72 |
-| `MarkdownBlockModel` | Entity | 本文とブロックの対応を持つ | `fromBody`・`toEditableText`・`getBlocks`・`getNextBlockId`・`withNextBlockId`・`findIndexById`・`toBody`・`startsWithBom`・`withBody`・`replaceBlock`・`planTableReplace`・`insertAfter`・`insertAt`・`removeRange`・`rangeSource`・`gapOffset`・`blockIdAt`・`blockIdAfterChange`・`startOffsetOf`・`hiddenKind`・`isSameDocument`・`MarkdownBlock`・`BlockLinks`・`BlockLexer`・`BlockChange`・`TableReplacePlan`・`BlockInsertChange` | INV-41 |
+| `MarkdownBlockModel` | Entity | 本文とブロックの対応を持つ | `fromBody`・`toEditableText`・`getBlocks`・`getNextBlockId`・`withNextBlockId`・`findIndexById`・`toBody`・`startsWithBom`・`withBody`・`replaceBlock`・`planTableReplace`・`insertAfter`・`insertAt`・`removeRange`・`bodyWithout`・`rangeSource`・`gapOffset`・`blockIdAt`・`blockIdAfterChange`・`startOffsetOf`・`hiddenKind`・`isSameDocument`・`MarkdownBlock`・`BlockLinks`・`BlockLexer`・`BlockChange`・`TableReplacePlan`・`BlockInsertChange` | INV-41 |
 | `MarkdownBody` | Entity | 今の Markdown の本文と、元に戻す記録を持つ | `getModel`・`getBody`・`getBodyRevision`・`getDocumentId`・`canUndo`・`canRedo`・`getGeneration`・`lastUndoModel`・`lastRedoModel`・`renumbered`・`takenBody`・`prepareDocument`・`takeDocument`・`letGoOfTaken`・`takeChange`・`record`・`moveUndoToRedo`・`moveRedoToUndo`・`NewDocument` | INV-47, INV-48, INV-55 |
 | `MarkdownTable` | Entity | 表を解析し、整える | `parse`・`format`・`formatTablesIn`・`insertRow`・`deleteRow`・`insertColumn`・`deleteColumn`・`setAlignment`・`trimCell`・`TableData` | INV-61 |
 | `MarkdownTextOps` | Entity | 原文の文字列に書式の操作を当てる | `insertTableRow`・`insertTableColumn`・`insertBlockText`・`planBlockInsert`・`insertOffset`・`lineEndBreakLength`・`insertTextAt`・`changedRange`・`isMostlyReplaced`・`formatRange`・`insertLink`・`canInsertLink`・`insertInlineMath`・`canInsertInlineMath`・`removeLink`・`canRemoveLink`・`canFormatRange`・`insertHardBreak`・`insertSoftBreak`・`editForEnter`・`hardBreakMarksFor`・`editForPastedUrl`・`cellBelowInSource`・`stripMeaninglessHardBreaks`・`lineBreakSpaceCount`・`hardBreakLines`・`splitTableRow`・`leafTable`・`canHoldHardBreaks`・`DELIMITER_CELL`・`Lexer`・`TextEdit`・`LeafTableReader` | INV-52 |
@@ -4164,7 +4169,7 @@ classDiagram
 | `KeepReadingPlace` | Use Case | 読んでいる所を、画面の同じ所に保つ | `offsetsToHold`・`shownBlockIds`・`blockIdToHold`・`shownBlockIn`・`isOnlyAnchorBlockReplaced`・`isCaretLineHeld`・`captureElementAnchor`・`waitWith`・`keepWaitingAnchor`・`letGoOfPlace`・`beginRendering`・`waitForSecondTry`・`endRendering`・`retargetPendingAnchor`・`keepJump`・`holdReadingPosition`・`keepPlaceWhile`・`restoreRenderingAnchor`・`CapturedAnchor` | INV-46, INV-78, INV-84, INV-120 |
 | `DrawDiagrams` | Use Case | 図を描く | `drawNearDiagrams`・`drawAllDiagrams`・`showDiagramsForPaper`・`drawDiagramsIn`・`requestMissingLibraries` | INV-132, INV-139, 11-g |
 | `RenderDocument` | Use Case | 今の本文を画面に描く | `getRenderedModel`・`isCurrentDocumentShown`・`getHeldBlockId`・`setListener`・`renderAll`・`reRender`・`drawChange`・`showCommittedBlocksForPaging`・`holdBlock`・`releaseBlock`・`writeHeldInterior`・`noteFromElsewhere`・`forgetRendered`・`noticeWholeDocument`・`noticeRedraw`・`logBesideDrawing`・`DrawingListener` | SC-01, INV-47, INV-80, INV-121, 11-y |
-| `EditMarkdownBody` | Use Case | 本文を、元に戻せる 1 つの単位で変える | `planTableReplace`・`textLexers`・`blockChangeOf`・`setListener`・`prepareBlock`・`prepareInsert`・`takePreparedBody`・`takeTableBody`・`finishTakenBody`・`commitBlock`・`deleteBlocks`・`replaceBody`・`replaceTableBlock`・`insertBlock`・`undoLastCommit`・`redoLastCommit`・`TablePlan`・`InsertPlace`・`TextChangeListener` | INV-47, INV-48, 11-c |
+| `EditMarkdownBody` | Use Case | 本文を、元に戻せる 1 つの単位で変える | `planTableReplace`・`textLexers`・`blockChangeOf`・`setListener`・`prepareBlock`・`prepareInsert`・`takePreparedBody`・`takeTableBody`・`finishTakenBody`・`commitBlock`・`deleteBlocks`・`deleteCommittedBlock`・`replaceBody`・`replaceTableBlock`・`insertBlock`・`undoLastCommit`・`redoLastCommit`・`TablePlan`・`InsertPlace`・`TextChangeListener` | INV-47, INV-48, 11-c |
 | `RedrawWithLibraries` | Use Case | ライブラリが届いたら、それを待っていた所を描き直す | `isShownWithout`・`handToRenderers`・`redrawShownWithout`・`showFailure` | INV-23, INV-81, 11-g |
 | `EditCodeText` | Use Case | コードの編集欄の字を、開いてから文書へ入れるまで進める | `canStart`・`isShown`・`isEditing`・`editedText`・`undoState`・`indentUnit`・`caret`・`isUnsaved`・`start`・`stop`・`forgetStuckEditor`・`takeEditedText`・`undo`・`redo`・`replaceText`・`recolor` | INV-55, INV-85, INV-137 |
 | `TellColoringDisabled` | Use Case | コードの編集欄に色が無い理由を、文書ごとに 1 度だけ知らせる | `tellOnce`・`noteGivenUp`・`tellReason` | INV-86, INV-130 |
@@ -4216,8 +4221,8 @@ classDiagram
 | `documentNotices.ts` | Framework | コードの文書と、2 つの文書の保存の終わりについて、利用者に知らせる文を選び、`alert` を出す | `textOfEnd`・`textOfNotice`・`alertUnencodable`・`alertLinkedDocument` | 5.16.7, INV-25, INV-26, INV-90 |
 | `CodeEditor` | Framework | コードの編集欄を出す | `isActive`・`indentUnit`・`plainReason`・`isPlain`・`text`・`caret`・`input`・`canUndo`・`canRedo`・`linePlace`・`placeOf`・`start`・`stop`・`undo`・`redo`・`setText`・`recolor`・`select`・`moveCaretToLine`・`rangeOf` | INV-86 |
 | `CodeFileDialog` | Framework | 文字コードと改行を利用者に聞く | `askOpen`・`closeOpen`・`askSaveEncoding`・`askSaveUtf8` | INV-89 |
-| `CaretGapMeter` | Framework | 色の層の字がカーソルから離れるかを答える | `checkGapOverLimit`・`forgetMeasures`・`measureJsonScale`・`checkJson`・`spacingPx`・`caretPlacePx` | INV-130 |
-| `JsonWindowLayer` | Framework | 画面の近くの JSON の行と断片の DOM、色の範囲、配置を持つ | `lineOf`・`startOf`・`lineTop`・`visibleLine`・`index`・`draw`・`edit`・`invalidateCheck`・`stop` | INV-148 |
+| `CaretGapMeter` | Framework | 色の層の字がカーソルから離れるかを答える | `checkGapOverLimit`・`forgetMeasures`・`measureJsonScale`・`checkJson`・`spacingPx`・`textWidthPx`・`caretPlacePx`・`WIDTH_ROUNDING_PX` | INV-130 |
+| `JsonWindowLayer` | Framework | 画面の近くの JSON の行と断片の DOM、色の範囲、配置を持つ | `lineOf`・`startOf`・`readLineTop`・`findVisibleLine`・`index`・`draw`・`edit`・`invalidateCheck`・`stop`・`LayerInput` | INV-148 |
 | `JsonPrintLayer` | Framework | 編集中の JSON のスナップショットを色付きの印刷用 DOM にする | `append` | INV-148 |
 | `DiagramCopyController` | Framework | 図をクリップボードへ写す | `prepareSvg`・`dispose`・`attachBarsIn`・`attachBar`・`showFeedback`・`copyAsSvg`・`copyAsPng` | SC-13, INV-143 |
 | `DiagramPanController` | Framework | 図と画像をドラッグで動かす | `findScrollContainerAt`・`setupListeners`・`endPan`・`scrollBoxRemoved`・`setCursor` | SC-12, INV-16, 11-s |
@@ -4230,12 +4235,13 @@ classDiagram
 | `indexHeadingDom.ts` | Framework | 目次の見出しの字を読み、見出しと大きさの変化を見つける | `isIndexBlock`・`isIndexHeading`・`readHeadingLabel`・`indexBlockWithChangedHeading`・`hasSamePagingHeadings`・`watchHeadingSize`・`MarkdownHeading`・`PagingHeading` | INV-77, INV-144 |
 | `indexListChanges.ts` | Framework | 目次の項目を作って更新し、新しい項目が要るブロックを文書の後ろから並べる | `indexBlocksToInsert`・`createOutlineEntry`・`createHeadingEntries`・`fragmentOf`・`firstEntryAfter` | INV-77 |
 | `headingEditPreview.ts` | Framework | 欄を開いたまま、確定後の文書のめくり先を測るための表示を組み立てる | `withHeadingEditPreview`・`HeadingEditPreview` | INV-144 |
-| `headingPreviewContents.ts` | Framework | 欄を開く前の表示を保持し、めくり先を測るための複製を整える | `rememberHeadingPreviewContents`・`savedBlockHasHeading`・`headingPreviewContents`・`prepareHeadingPreviewContents` | INV-144 |
+| `headingPreviewContents.ts` | Framework | 欄を開く前の表示を保持し、めくり先を測るための複製を整える | `rememberHeadingPreviewContents`・`savedBlockHasHeading`・`readHeadingPreviewContents`・`prepareHeadingPreviewContents` | INV-144 |
 | `IndexPagerBar` | Framework | 目次の帯と今の見出しを出す | `setPlatform`・`showCurrent`・`update`・`mark`・`reveal` | INV-144 |
 | `PaperLayout` | Framework | 印刷の前にページを紙に合わせ、後で戻す | 無い | FS-14 |
 | `PdfOutput` | Framework | 選んだ紙で、ブラウザの印刷の窓を開く | `textWidthPx`・`print` | INV-116 |
 | `PrintTitle` | Framework | 印刷の間、題をファイルの名前にする | 無い | INV-116 |
-| `DocumentFind` | Framework | 文書を検索し、置き換える | `isShown`・`setMode`・`setCodeEditor`・`setReplaceEnabled`・`open`・`hide`・`refresh`・`TYPING_PAUSE_MS`・`REGEX_TYPING_PAUSE_MS` | SC-26 |
+| `FindReplacement` | Framework | 検索の置換を、押下から次の一致まで進める (11-x) | `start`・`endLost`・`post`・`FinishSelection`・`ReplaceTarget`・`ReplaceEvent`・`SearchToReplace` | SC-26, 11-x |
+| `DocumentFind` | Framework | 文書を検索する | `isShown`・`setMode`・`setCodeEditor`・`setReplaceEnabled`・`open`・`hide`・`refresh`・`TYPING_PAUSE_MS`・`REGEX_TYPING_PAUSE_MS` | SC-26 |
 | `MatchHighlight` | Framework | 検索の一致に、画面の上で枠と色を付けて見せる | `markedBlock`・`markMatch`・`revealMatch`・`clearMarks`・`FIND_HIGHLIGHTS`・`MarkedEditor`・`MatchPlace` | INV-80, INV-86 |
 | `DocumentOpening` | Framework | 文書を開く・読み直す・消す道ごとに、読んで確かめ、尋ね、段を用意する | `hasOpeningRequested`・`noteChosenTheme`・`reloadMarkdownFile`・`reloadCodeFile`・`clearDocument`・`openDroppedFile`・`reopenSavedFile`・`openEmptyDocument`・`openPastedDocument` | SC-07, SC-09, SC-10, INV-21, INV-55, INV-149 |
 | `TabHandover` | Framework | 新しいタブを開き、押下ごとの通信路でファイルを送り、受け取る | `hasOriginal`・`openLinkedTab`・`receive` | INV-149 |
@@ -4334,7 +4340,7 @@ classDiagram
 | `clamp.ts` | Entity | 値を 2 つの端の間に収める | `clamp` | INV-37, INV-74 |
 | `codeOutline.ts` | Entity | コードから目次の項目を拾う | `hasCodeOutline`・`buildCodeOutline` | INV-91, 5.19.9 |
 | `codeHeadingMatch.ts` | Entity | コードの編集前の見出しに対応する編集後の行を求める | `replacementCodeHeading`・`CodeHeading` | INV-91 |
-| `headingPager.ts` | Entity | 今の見出しとめくる先を数で求める | `HEADING_GAP_PX`・`DOCUMENT_TOP`・`currentHeadingAt`・`nextHeading`・`previousHeading`・`_stillAtJump`・`PageDirection` | INV-144 |
+| `headingPager.ts` | Entity | 今の見出しとめくる先を数で求める | `HEADING_GAP_PX`・`DOCUMENT_TOP`・`currentHeadingAt`・`nextHeading`・`previousHeading`・`isStillAtJump`・`PageDirection` | INV-144 |
 | `config.ts` | Entity | 定数を持ち、画面の文を `uiTexts.ts` から受けて渡す | `CONFIG`・`FILE_TYPES`・`FILE_TYPE_BY_MATCH` | 5.2, 5.8.1 |
 | `cssFetch.ts` | Adapter | CSS の値が通信を起こすかを判じる | `canCssValueFetch` | INV-19 |
 | `documentConfine.ts` | Adapter | 文書の要素を、文書が書いた所に留め、アプリの部品の名を外す (INV-140) | `keepLabelPressesInside`・`dropOwnClasses`・`confineElement` | INV-140 |
@@ -4346,7 +4352,7 @@ classDiagram
 | `indentText.ts` | Entity | インデントの変化を計算する | `inferIndentUnit`・`indentLines`・`outdentLines`・`indentChange`・`leadingIndentAt` | INV-87 |
 | `jsonFold.ts` | Entity | JSON を 1 段たたみ、広げる | `foldJsonOnce`・`unfoldJsonOnce` | INV-92 |
 | `longLineTokens.ts` | Framework | 長い行の字句と断片の HTML を作る | `CHUNK_CLASS`・`TOKENS_ATTRIBUTE`・`COLOR_GROUPS`・`charSpacingPx`・`linesOver`・`editedTokens`・`tokensByLine`・`tokensFromJson`・`tokensJson`・`lineTokens`・`layerLineHtml`・`isChunkedLine`・`blockCounts` | INV-86 |
-| `ranges.ts` | Entity | 添字の範囲を作り、その上を歩く | `indexRange`・`forEachIndex`・`firstIndexIn`・`lastIndexIn`・`halveTo`・`firstInOrder`・`walkWhile`・`walkBackWhile`・`endOfRun`・`startOfRun`・`sizeBefore`・`sameStartLength`・`areSameBytes`・`sameEndLength`・`sameTextStart`・`sameTextEnd`・`charCodesOf`・`mixedCodesOf`・`swappedBytesOf`・`forEachCodePoint`・`occurrences`・`placesOf`・`countBefore`・`marksOf`・`nextMarkIn`・`endOfMarksIn`・`lineStartIn` | 5.16.10 |
+| `ranges.ts` | Entity | 添字の範囲を作り、その上を歩く | `indexRange`・`forEachIndex`・`firstIndexIn`・`lastIndexIn`・`halveTo`・`firstInOrder`・`walkWhile`・`walkBackWhile`・`endOfRun`・`startOfRun`・`sizeBefore`・`sameStartLength`・`areSameBytes`・`sameEndLength`・`sameTextStart`・`sameTextEnd`・`charCodesOf`・`mixedCodesOf`・`swappedBytesOf`・`forEachCodePoint`・`occurrences`・`placesOf`・`countBefore`・`marksOf`・`nextMarkIn`・`endOfMarksIn`・`lineStartIn`・`changedRange` | 5.16.10 |
 | `detailsPairs.ts` | Entity | `<details>` を開くトークンと閉じるトークンを組にする | `pairDetails` | INV-41, 5.14.2 |
 | `formulaRules.ts` | Entity | 文字の中のどこが数式かを答える (INV-142) | `displayFormulasIn`・`canOpenAfter`・`isClearAfter`・`characterBefore`・`formulaAt`・`firstFormulaIn`・`blockDelimiterAt`・`blockFormulaAt`・`paragraphStop`・`fenceOf`・`Formula`・`LineFormula` | INV-142, 5.13.6 |
 | `spellCheck.ts` | Entity | 語のつづりを判じ、候補を出す | `size`・`isKnown`・`suggest` | INV-113 |
@@ -4357,10 +4363,10 @@ classDiagram
 | `fullPathLinks.ts` | Entity | Markdown のフルパスへのリンクと画像の件数と最初の行き先を返す純粋な関数を持つ | `findFullPathLinks`・`FullPathLinkNotice` | INV-147 |
 | `fullPathLinkExamples.ts` | Entity | 表の縦棒のエスケープを解決し、長いパスの例を短くする純粋な関数を持つ | `tableLinkExample`・`shortenFullPathExample` | INV-147 |
 | `inputRoutes.ts` | Use Case | 入力を部品へ差し出す順を、データとして持つ | `INPUT_ROUTES`・`InputPart`・`RoutedInput` | INV-14, 5.11 |
-| `stateTable.ts` | Entity | 状態遷移表の行と交点を作る | `cell`・`row`・`choice`・`selectCell`・`Transition`・`TableEntry`・`StateTable` | 3.3, 11-b |
+| `stateTable.ts` | Entity | 状態遷移表の行と交点を作る | `UNEXPECTED`・`cell`・`row`・`choice`・`selectCell`・`inputOf`・`Transition`・`TableEntry`・`StateTable` | 3.3, 11-b |
 | `textEncoding.ts` | Entity | 文字コードと改行を変換する | `TEXT_ENCODINGS`・`BOMS`・`detectBom`・`hasNul`・`decodeStrict`・`UNREADABLE`・`hasTable`・`readAs`・`textBeforeUnreadable`・`decodeFileBytes`・`decodeAs`・`NOT_ENCODABLE`・`buildReverseTable`・`encodeWithList`・`loneSurrogateLines`・`encodeUtf16`・`countLineEndings`・`hasMixedLineEndings`・`lineEndingsOf`・`majorityLineEnding`・`applyLineEndings`・`utf8BytesOf`・`ReadText`・`TableEncoding` | INV-18, INV-89 |
 | `fileRereading.ts` | Entity | 読み直したファイルが、文字コードと改行の扱いを保てるかを答える | `readAsBefore`・`readCodeAsBefore`・`ReadBefore` | INV-89 |
-| `textSearch.ts` | Entity | 文字を探し、置き換えた文字列を作る | `searchPattern`・`findMatches`・`countMatches`・`countOccurrences`・`replaceOne`・`replaceAll`・`replaceFound`・`isSameSearch`・`TextMatch`・`FindTask`・`ReplaceTask`・`ReplaceResult`・`RunExpression`・`FindConditions` | INV-80, INV-128 |
+| `textSearch.ts` | Entity | 文字を探し、置き換えた文字列を作る | `searchPattern`・`findMatches`・`countMatches`・`countOccurrences`・`replaceOne`・`replaceAll`・`replaceFound`・`MAX_MATCHES`・`isSameSearch`・`TextMatch`・`FindTask`・`ReplaceTask`・`ReplaceResult`・`RunExpression`・`FindConditions` | INV-80, INV-128 |
 | `textSample.ts` | Entity | 開くダイアログの見本の行を選ぶ | `sampleOfText` | INV-89 |
 | `textTransforms.ts` | Entity | 文字列と日時を、書き出しの形に変える | `splitMarkdownWrapper`・`detectLineEnding`・`normalizeLineEndings`・`convertLineEndings`・`trailingRunLength`・`trimTrailingRun`・`trailingRun`・`errorNameForLog`・`escapeHtml`・`gapText`・`formatDateTime` | SC-19, 5.13 |
 | `textWidth.ts` | Entity | 文字列の表示の幅を数える | `unpackRanges`・`codePointWidth`・`displayWidth` | INV-61 |
@@ -4368,7 +4374,7 @@ classDiagram
 | `urlEnds.ts` | Entity | URL の両端の、ブラウザが読まない文字を除く | `trimUrlWhitespace` | INV-19, INV-110 |
 | `renderingPorts.ts` | Use Case | 描画の use case のポートの型を持つ (型だけ) | `DrawnBlock`・`OpaqueLibrary`・`Theme`・`PlantUmlMode`・`KeptForRender`・`MarkdownLexers`・`MarkdownDrawingPort`・`MermaidDrawingPort`・`LibraryTakerPort`・`CodeViewMeta`・`CodeViewShown`・`CodeDrawingPort`・`ShownPlace`・`PlaceHold`・`ScrollPort`・`LinePlace`・`ViewPort`・`PlantUmlStepInput`・`LibraryPort`・`LibraryHost`・`DiagramSendingPort` | SC-01, 5.16.7 |
 | `consentPorts.ts` | Use Case | 同意の use case のポートの型を持つ (型だけ) | `AskedPlace`・`DiagramSource`・`SentDiagram`・`DiagramFormat`・`ImageConsentPort`・`ImagePlaceholderPort`・`ImageReloadMarkPort`・`DiagramConsentPort`・`PlantUmlDrawingPort` | INV-02, INV-19, INV-143 |
-| `savingPorts.ts` | Use Case | 保存の use case のポートと値の型を持つ (型だけ) | `OverwriteConfirmPort`・`OverwriteAnswer`・`SaveConfirmPort`・`EditsToSavePort`・`UncommittedTextPort`・`TopEditorTextPort`・`SaveOutcomePort`・`DiskNoticePort`・`SaveResult`・`SavedKind`・`FileFailure`・`PickedFile`・`FileOnDisk`・`FileAccessPort`・`SaveAccess`・`OwnFileAccess`・`PickedFileAccess`・`OfferedFile`・`FileContent`・`WriteRequest`・`FileToWrite`・`WrittenFile`・`WriteOutcome`・`ToldOutcome`・`WrittenOutcome`・`UnwrittenOutcome`・`ToldEnd`・`SavedCodeFile`・`DownloadOffer` | SC-24, 5.16.7 |
+| `savingPorts.ts` | Use Case | 保存の use case のポートと値の型を持つ (型だけ) | `OverwriteConfirmPort`・`OverwriteAnswer`・`SaveConfirmPort`・`EditsToSavePort`・`UncommittedTextPort`・`TopEditorTextPort`・`SaveOutcomePort`・`DiskNoticePort`・`MakeFullPathNotice`・`SaveResult`・`SavedKind`・`FileFailure`・`PickedFile`・`FileOnDisk`・`FileAccessPort`・`SaveAccess`・`OwnFileAccess`・`PickedFileAccess`・`OfferedFile`・`FileContent`・`WriteRequest`・`FileToWrite`・`WrittenFile`・`WriteOutcome`・`ToldOutcome`・`WrittenOutcome`・`UnwrittenOutcome`・`ToldEnd`・`SavedCodeFile`・`DownloadOffer` | SC-24, 5.16.7 |
 | `codeEditPorts.ts` | Use Case | コードの編集のポートの型を持つ (型だけ)。配置の変更は `EditedTextListener.onLayoutChanged()` と `CodeTextPort.codeLayoutChanged()` で伝える。`PlainReason` の `"failed"` は色の層の処理の失敗を表す (11-w) | `PlainReason`・`EditedTextListener`・`CodeEditorHost`・`CodeEditorPort`・`CreateEditor`・`CodeTextPort`・`CodeEditModePort`・`CodeViewPort`・`CodeNotice`・`CodeNoticePort`・`SaveEncodingQuestionPort`・`CodeSaveFollowUpPort`・`ColoringPort` | SC-27, 5.16.7 |
 | `readFileText.ts` | Use Case | ファイルのバイト列から文字を読み解き、要る時に文字コードを聞く | `readCodeText`・`readMarkdown`・`EncodingQuestion`・`FileDialog` | INV-44, INV-89 |
 | `backgroundWorkPorts.ts` | Use Case | 裏で動かす仕事のポートと、答えの型、色付けの仕事と答えの型を持つ (型だけ) | `ColorTask`・`ColorResult`・`WorkOutcome`・`BackgroundWorkPort` | INV-127, INV-128 |
@@ -4524,8 +4530,10 @@ stateDiagram-v2
     editingCell --> editModeIdle : cellBelowRequested else
     editingCell --> editingCell : tableOperationRequested if canApplyTableOperation and canKeepTableId
     editingCell --> editModeIdle : tableOperationRequested if canApplyTableOperation and isTableIdLost
-    editingBlock --> editModeIdle : deleteBlockRequested if canDeleteOpenBlock
-    editingCell --> editModeIdle : deleteBlockRequested if canDeleteOpenBlock
+    editingBlock --> editModeIdle : deleteBlockRequested if canDeleteOpenBlock and hasUncommittedChange
+    editingBlock --> editModeIdle : deleteBlockRequested if canDeleteOpenBlock and hasNoChange
+    editingCell --> editModeIdle : deleteBlockRequested if canDeleteOpenBlock and hasUncommittedChange
+    editingCell --> editModeIdle : deleteBlockRequested if canDeleteOpenBlock and hasNoChange
     editingBlock --> editModeIdle : pointerPressedOutside
     editingCell --> editModeIdle : pointerPressedOutside
     editModeIdle --> editModeIdle : escapePressed if hasBlockRange
@@ -4639,7 +4647,7 @@ stateDiagram-v2
 | previousCellRequested (Shift+Tab) | — | — | — | [hasPreviousCell かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasPreviousCell かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[else] — | — | — |
 | cellBelowRequested (主 + Enter。INV-64、INV-118) | — | — | [isTableSource かつ hasSourceRowBelow] → editingBlock / moveCaretToCellBelow・[isTableSource かつ isInLastSourceRow] → editModeIdle / commitBlock・[else] — | [hasCellBelow かつ canKeepTableId] → editingCell / commitCell, moveToCell, openCell・[hasCellBelow かつ isTableIdLost] → editModeIdle / commitCell, endTableSession, showTableEditEndedToast・[else] → editModeIdle / commitCell, endTableSession | — | — |
 | tableOperationRequested (INV-65) | — | — | — | [canApplyTableOperation かつ canKeepTableId] → editingCell / commitCell, applyTableOperation, openCell・[canApplyTableOperation かつ isTableIdLost] → editModeIdle / commitCell, applyTableOperation, endTableSession, showTableEditEndedToast・[else] — | — | — |
-| deleteBlockRequested ([Delete block] または主 + D。INV-146) | — | — | [canDeleteOpenBlock] → editModeIdle / deleteOpenBlock・[else] — | [canDeleteOpenBlock] → editModeIdle / deleteOpenBlock・[else] — | — | — |
+| deleteBlockRequested ([Delete block] または主 + D。INV-146) | — | — | [canDeleteOpenBlock かつ hasUncommittedChange] → editModeIdle / commitBlock, deleteCommittedBlock・[canDeleteOpenBlock かつ hasNoChange] → editModeIdle / deleteOpenBlock・[else] — | [canDeleteOpenBlock かつ hasUncommittedChange] → editModeIdle / commitCell, endTableSession, deleteCommittedBlock・[canDeleteOpenBlock かつ hasNoChange] → editModeIdle / deleteOpenBlock・[else] — | — | — |
 | pointerPressedOutside | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
 | escapePressed | — | [hasBlockRange] → editModeIdle / clearBlockRange (ブロックの範囲の選択を先に解く。INV-74、オーナーの裁定 D14)・[hasNoBlockRange かつ hasOpenSubPalette] → editModeIdle (サブパレットを保つ。INV-145 (9))・[else] → browsingPreview [`#editor` にフォーカスが無い] / hidePalette (5.11、INV-53。`#editor` にフォーカスがある場合は INV-14 のガードで届かない) | [isImeIdle] → editModeIdle / commitBlock (反映して閉じる。INV-28、オーナーの裁定 D1)・[else] → editingBlock | [isImeIdle] → editModeIdle / commitCell, endTableSession (反映して表の編集を終える。ID を引き継げなくても同じ。R5)・[else] → editingCell | — | [hasBlockRange] → editModeIdleWithUnrenderedEditor / clearBlockRange・[hasNoBlockRange かつ hasOpenSubPalette] → editModeIdleWithUnrenderedEditor・[else] → browsingWithUnrenderedEditor / hidePalette |
 | commitRequested (保存、検索と置換の [Replace] / [All]、スペルの候補、目次をめくる前の確定。INV-33、INV-80、INV-113、INV-144) | — | — | → editModeIdle / commitBlock | → editModeIdle / commitCell, endTableSession | — | — |
@@ -4670,7 +4678,7 @@ stateDiagram-v2
 
 注: 閲覧中 (`browsingPreview`。パレットが出ていない) の Esc は、`escapePressed` を送らない (表の `—`)。UIController がその前に、検索ボックスが出ていれば検索を閉じ、出ていなければ目次を閉じる (INV-80 (6)、INV-77 (4)。5.11)。パレットが出ているときの Esc は `escapePressed` だけを送り、検索と目次は閉じない (調整役の裁定 2026-10-25、レビュー 1 回目の Q2)。
 
-通知の契約: 編集欄・セルを閉じる処理 (`commitBlock`、`discardBlockEditor`、`commitCell`、`discardCell`、`endTableSession`、`deleteOpenBlock`) は、`dispatch` の処理の途中で `BlockEditHost.onEditStateChanged()` と、モデルが変わった場合の `onModelChanged` を呼ぶ。これらの通知は、`currentBlockEditState` を表の次の状態に更新する **前** に出る。通知の受け手は `currentBlockEditState` を読まず、編集欄・セルが開いているかどうか (`isEditing()`。編集欄・セルを閉じた時点で偽になる。セルはその確定のモデルの更新より前に閉じる) だけを読むこと。パレットのボタンの状態 (5.15.5) と、未保存の印と状態の文字は、操作の途中では更新せず、列が空になった後に、UnsavedMark が終わりの受け手で 1 回だけ更新する (「イベントの列」)。この更新は、次のセルを開いた後の状態を示す。
+通知の契約: 編集欄・セルを閉じる処理 (`commitBlock`、`discardBlockEditor`、`commitCell`、`discardCell`、`endTableSession`、`deleteOpenBlock`、`deleteCommittedBlock` の前の確定) は、`dispatch` の処理の途中で `BlockEditHost.onEditStateChanged()` と、モデルが変わった場合の `onModelChanged` を呼ぶ。これらの通知は、`currentBlockEditState` を表の次の状態に更新する **前** に出る。通知の受け手は `currentBlockEditState` を読まず、編集欄・セルが開いているかどうか (`isEditing()`。編集欄・セルを閉じた時点で偽になる。セルはその確定のモデルの更新より前に閉じる) だけを読むこと。パレットのボタンの状態 (5.15.5) と、未保存の印と状態の文字は、操作の途中では更新せず、列が空になった後に、UnsavedMark が終わりの受け手で 1 回だけ更新する (「イベントの列」)。この更新は、次のセルを開いた後の状態を示す。
 
 注: 描画の失敗は、この表の出来事にしない。`RenderDocument` の描画の約束は、失敗しても解決し、拒否しない (INV-121)。`commitBlock`・`insertBlock`・`deleteBlockRange`・`undoLastUnit`・`redoLastUnit` の後、状態は描画を待たずに表の次の状態へ移るので、描画が失敗しても `editingBlock` に留まらない。挿入したブロックが画面に無ければ、`insertedBlockRendered` の後の状態は `editModeIdle` のままになる。
 
@@ -5470,6 +5478,10 @@ stateDiagram-v2
     current --> current : codeTextChanged
     full --> full : layoutChanged
     current --> current : layoutChanged
+    unavailable --> unavailable : stepFailed
+    off --> off : stepFailed
+    full --> off : stepFailed
+    current --> off : stepFailed
     full --> full : headingPaged
     current --> current : headingPaged
 ```
@@ -5483,14 +5495,16 @@ stateDiagram-v2
 | outlineReplaced (文書、再読み込み、ビューの変更) | → unavailable / keepOutline | → off / keepOutline | → full / keepOutline, buildList, watchPreview, askSync | → current / keepOutline, askSync |
 | codeTextChanged (コード文書の字が変わった) | — | → off / forgetPlaces | → full / forgetPlaces, buildList, askSync | → current / forgetPlaces, askSync |
 | layoutChanged | — | — | → full / askSync | → current / askSync |
+| stepFailed (処理が例外を投げた) | → unavailable / hidePanel | → off / hidePanel | → off / hidePanel, stopFollowing, forgetList | → off / hidePanel, stopFollowing, forgetList |
 | headingPaged (前か次の見出しへ飛んだ) | — | — | → full / markEntryToReveal, askSync | → current / askSync |
 
 - 凡例は 11-b のとおり。`—` は無視、`error` は異常。この表にガードと異常の交点は無い。
 - `keepOutline` は古い一覧の監視を先に外し、行き先の印と古い変更の記録を捨て、空の一覧の文言と `HeadingPaging` の目次を取り替える。`forgetOutline` はコードの目次を捨てる。`forgetPlaces` はコードの見出しの並びを無効にし、飛んだ先は次の照合まで覚える。`refresh()` はコードの目次がある時だけ `codeTextChanged` を送る。
 - `buildList` は一覧を作る。`showPanel` は段を画面に反映して列を置く。`watchPreview` は Markdown のプレビューだけを監視する。`forgetList` は一覧と監視と、まだ一覧で見せていない行き先を捨てる。
 - `startFollowing` はスクロールと窓の大きさの変化を受け取る。`stopFollowing` は受け取りを止め、予約したフレームを取り消す。`showCurrentLine` と `hidePanel` は次の段を画面に反映する。`disabled`・`hidden`・`data-stage`・`aria-expanded` は現在の段から一か所で書く。
+- 故障の扱い: 処理が例外を投げたら、出来事と状態の名と例外の名をコンソールに書き、`stepFailed` を列に入れる。`stepFailed` は目次を閉じる。失敗した処理がもう一度失敗しても画面と段が食い違わないように、`hidePanel` を先に行う。`stepFailed` の処理の失敗では、もう一度は送らない。次の [Index] で開き直す。
 - `syncPager` は帯を更新する。`askSync` は次のフレームに更新を予約する。`markEntryToReveal` は Full で一覧内に見せる行き先を覚える。Current の行を押した時は、飛んだ後に更新を予約する。遷移の処理から来た出来事は `EventTurn` の列で受け、進行中の処理が終わってから扱う。
-- 試験: AT-NF3 (`nddFixN3.test.ts`。32 交点の次の状態と処理の順、Full の行き先、見出しと位置の読み取り、遷移中に届いた出来事)。図と表の一致は AT-MRO が確かめる。
+- 試験: AT-NF3 (`nddFixN3.test.ts`。36 交点の次の状態と処理の順、処理の失敗、Full の行き先、見出しと位置の読み取り、遷移中に届いた出来事)。図と表の一致は AT-MRO が確かめる。
 
 **11-r 画像のズームとフォーカスのステートマシン (INV-14・INV-16・INV-117)**
 
@@ -5661,7 +5675,7 @@ stateDiagram-v2
 | targetRead | — | — | — | — | — | — | — | → deliveringFile / keepHigherBase, sendFile | — | — |
 | targetMissing | — | — | — | — | — | — | — | → ended / tellNotFound, cancelTab | — | — |
 | accessFailed | — | → choosingFolder / chooseFolder | → ended / tellCannotRead | → ended / tellCannotRead, cancelTab | — | → ended / tellCannotRead | → ended / tellCannotRead, cancelTab | → ended / forgetBase, tellCannotRead, cancelTab | — | — |
-| deliveryEnded | — | — | — | → ended / tellNoNewTab | — | — | → ended / tellNoNewTab | → ended / tellNoNewTab | [isDelivered] → ended・[else] → ended / tellNoNewTab | — |
+| deliveryEnded | — | — | — | → ended / tellNoAnswer | — | — | → ended / tellNoAnswer | → ended / tellNoAnswer | [isDelivered] → ended・[else] → ended / tellNoAnswer | — |
 | sourceDocumentReplaced | → ended | → ended | → ended | → ended / cancelTab | → ended | → ended | → ended / cancelTab | → ended / cancelTab | → ended / cancelTab | — |
 | folderPathCopied | — | — | → choosingFolder / pickFolder | — | — | → choosingHigherFolder / pickFolder | — | — | — | — |
 | folderPathNotCopied | — | — | → choosingFolder / tellCopyFailed, pickFolder | — | — | → choosingHigherFolder / tellCopyFailed, pickFolder | — | — | — | — |
@@ -5845,7 +5859,7 @@ stateDiagram-v2
 
 **11-x 検索の置換のステートマシン (2026-12-28、INV-80・INV-88・INV-128)**
 
-定義の名前は `findReplaceStateMachine`、今の状態を持つ変数は `DocumentFind` の `_currentFindReplaceState`。はじめの状態は `idle` (置換の仕事が無い)。`awaitingCommit` は開いている編集の確定待ち、`searching` は一致を探す間、`computing` は置き換えた文字を求める間、`awaitingWriteCommit` はその間の編集の確定待ち、`awaitingRedraw` は書いた文字の描画待ち、`findingNextMatch` は置換の後の一致を探す間である。
+定義の名前は `findReplaceStateMachine`、今の状態を持つ変数は `FindReplacement` の `_currentFindReplaceState`。はじめの状態は `idle` (置換の仕事が無い)。`awaitingCommit` は開いている編集の確定待ち、`searching` は一致を探す間、`computing` は置き換えた文字を求める間、`awaitingWriteCommit` はその間の編集の確定待ち、`awaitingRedraw` は書いた文字の描画待ち、`findingNextMatch` は置換の後の一致を探す間である。
 
 **Find replace state machine:**
 
@@ -5925,7 +5939,7 @@ stateDiagram-v2
 - 凡例は 11-b に従う。`—` は無視、異常は状態を変えず、出来事と状態の名前だけをコンソールに書く。`else` は、その交点のそれまでのガードがすべて偽の時を表す。
 - `canReplace` は Markdown かコード編集欄で置換が有効な時。逆は `cannotReplace`。`isPlainPress` は処理中の押下が通常の文字の時、逆は `isRegexPress`。次の押下の条件では判じない。
 - `hasMatchToReplace` は一致が有り、[All] か今の一致が選ばれた時。`hasOnlyNextMatch` は一致が有り、1 件の置換でまだ選んでいない時。残りは `hasNoMatch`。
-- `isPlaceCurrent` は同じ文書と編集欄で、検索時の文字のまま、ほかの欄で打っておらず、置換が有効な時。逆は `isPlaceChanged`。`isCommitDue` は Markdown の正規表現の時で、逆は `isNoCommitDue`。`replacementComputed` の最後の枝は `isPlaceCurrent` かつ `isNoCommitDue`。
+- `isPlaceCurrent` は同じ文書と編集欄で、検索時の文字のまま、置換が有効な時。正規表現の時は、ほかの欄で打っていないことも要る。通常の文字は押した時と同じ列で書き終わるので、フォーカスの場所を見ない。逆は `isPlaceChanged`。`isCommitDue` は Markdown の正規表現の時で、逆は `isNoCommitDue`。`replacementComputed` の最後の枝は `isPlaceCurrent` かつ `isNoCommitDue`。
 - `isMoveDue` は 1 件の置換で、同じ編集欄のまま、検索の箱が開き、同じ検索条件の時。逆は `isNoMoveDue`。`isSearchStale` は今の条件で探していないか、検索の後にコード編集欄の文字が変わった時。逆は `isSearchCurrent`。
 - `takePress` は検索条件、置換欄の文字、[All] かどうか、コード編集欄、文書の ID を押下ごとに 1 つの物にして覚える。`idle` で忘れる。終わった仕事の押下が今の押下と違えば、出来事を渡さない。
 - `commitOpenEdits` は開いた編集を確定する。コード編集欄ではすぐに `editsCommitted` を送る。`findMatches` は同じ文字を同じ条件で探した済みならすぐ結果を送り、ほかは探してから送る。`computeReplacement` は置き換えた文字と位置を求める。通常の文字では同じイベントの列の中で計算と書き込みまで進む。
@@ -12138,6 +12152,7 @@ should の形を選ぶ理由:
 | 順に並ぶ物を 2 分探索で探す | `firstInOrder`、1 回の読みで先まで飛ばせる時は `halveTo` |
 | 長さの違う歩幅で字を読む (例: エスケープ) | `walkWhile`、終わりから戻る時は `walkBackWhile`。意味の無い字を飛ばすには `marksOf` と `nextMarkIn`・`endOfMarksIn` |
 | 条件が続く並びの端を求める | `endOfRun`・`startOfRun` |
+| 並びの、変わった部分を求める | `changedRange` |
 | 2 つの並びの同じ所の長さを測る | `sameStartLength`・`sameEndLength`、文字は `sameTextStart`・`sameTextEnd`、バイト列は `areSameBytes` |
 | 前にある物の長さを足す | `sizeBefore` |
 | 文字の符号を読む | `charCodesOf`・`swappedBytesOf`・`forEachCodePoint`・`mixedCodesOf` |
@@ -12218,6 +12233,7 @@ should の形を選ぶ理由:
 | AT-ARC-06 | `classes/DocumentSaving.ts` | `confirm` | 保存が何かを失う前の問いのポート (`SaveConfirmPort`) を満たす |
 | AT-ARC-07 | `classes/LocalFileAccess.ts` | `createWritable`・`getFile`・`requestPermission`・`showSaveFilePicker` | ファイルの API を呼ぶ、ただ 1 つの部品である |
 | AT-ARC-09 | `backgroundTasks.ts` | `none` | ページと Worker がやり取りする仕事と知らせの形を持ち、仕事を種類ごとの関数へ渡す |
+| AT-ARC-09 | `classes/FindReplacement.ts` | `none` | 検索の画面の部品 `DocumentFind` が作って持つ部分で、画面と検索をポート (`SearchToReplace`) を通して扱う |
 | AT-ARC-09 | `brotli.ts` | `none` | KaTeX の字のファイルの圧縮の形 (Brotli) を読む |
 | AT-ARC-09 | `codeEditorText.ts` | `none` | コードの編集欄の HTML と CSS のクラスを作る |
 | AT-ARC-09 | `cssFetch.ts` | `none` | CSS の値の形を読む |
@@ -12266,7 +12282,6 @@ should の形を選ぶ理由:
 | AT-ARC-04 | `classes/BlockEditController.ts` | `lines`・`methods`・`fields` | RVF-233 (K1) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `classes/BlockRangeSelection.ts` | `fields` | RVF-233 (K1) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `classes/CodeEditor.ts` | `lines`・`fields` | RVF-246 (N4) | JGQA 問 SW1 | 正式版の前 |
-| AT-ARC-04 | `classes/DocumentFind.ts` | `lines` | RVF-247 (N5) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `classes/DocumentOpening.ts` | `lines` | RVF-239 (N1) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `classes/EditPalette.ts` | `lines`・`fields` | RVF-251 (N9) | JGQA 問 SW1 | 正式版の前 |
 | AT-ARC-04 | `classes/InlineRuns.ts` | `lines`・`methods` | RVF-252 (N10) | JGQA 問 SW1 | 正式版の前 |
@@ -12523,7 +12538,7 @@ UIController は道を分けるだけ (ドロップ・Reload・保存・[Edit] /
 - 操作・Undo・Redo (インデント・`setText`・`undo()`・`redo()`): 変わった部分だけを textarea に書く (`setRangeText`。値の全体を入れ替えない。レビュー 2 回目の N1、調整役の裁定 Q7)。インデントは触れる行だけを切り出して作り (`indentChange`)、Undo / Redo は履歴の差分 `{at, removed, inserted}` をそのまま書き戻し (`undo(edit)` / `redo(edit)`)、置換・折りたたみ (全体の新しい文字を渡す `setText`) は前と後ろの共通の部分をブロックの比べで求めて (`textChange`。5.19.7)、変わった部分だけを書く。履歴には変わった部分を渡し、文字は比べない (`recordOperation(text, selStart, selEnd, before, change)`)。足した改行は変わった部分だけで数え、操作で消した改行の分の場所は戻す (打って消した改行は数えないので、場所が足りなくなることはない)。`setRangeText` は入力の事象を出さないので、打つ手順にも 1 打鍵の処理にもならず、ブラウザ自身の Undo の記録も使わない (INV-88)。`setText` の後は打つのと同じく、色付きの間は変わった部分 (`{at, removed, inserted}`。比べずにそのまま使う) の行を色付けし直して行のある塊を書き (層の文字の長さと変わった部分が合わないときは、層を隠す。INV-86 (d))、色なしの間は textarea の字を見せる。止まったときに層の全体・行番号・検索・目次・未保存の印を合わせる。textarea の書き換えそのもの (ブラウザの処理) は、変わる部分が数行でも、Chromium・WebKit とも値の全体の入れ替えとほぼ同じ時間がかかる (同じ textarea で 3 行を書き換えて測った。1 MB で Chromium 約 33 ms (次のフレームまで約 220 ms)、WebKit 約 6 ms (同 約 100 ms)。`execCommand("insertText")` は Chromium で約 140 ms、WebKit で約 350 ms と遅い)。
 - 打つのが止まる (`highlightPauseMs` = 200 ms。1 つのタイマー): 履歴を整え (`settle`。打つ手順を比べ、閉じた手順を差分にする)、層を書き直し (`host.highlight(text)` = `SourceFileRenderer.highlightText(text, language)`。highlight.js の `highlight(text, {language})` の HTML。言語が無い・その言語が highlight.js に無い・まだ届いていないときは null で、`escapeHtml` の色の無い文字)。層は行に切り (`splitHighlightedLines`。`highlightedLines.ts` の関数で、コードビューの表示も使う: HTML を改行で切り、行の終わりで開いている `span` を閉じ、次の行の頭で開き直す。行の頭で開いていた `span` を `carried` に返す)、`layerBlockLines` 行ずつの塊にして書く。行の数が変わっていたら行番号を書き直し、足した場所を戻して、`code-edit-typing` が付いていれば外す。その後に `onTextSettled` (検索・目次・未保存の印・パレットのボタンを合わせる)。Undo・Redo・操作 (`setText`) も、打つのと同じく止まったときに層の全体を書く。
 - 色付けし直す (`recolor()`): 止まるのを待たずに、止まったときの処理をすぐ行う (Save as で言語が変わったとき。INV-90 (7))。
-- 色なし (`highlightMaxChars` を超える。INV-86 (2)): `#codeEditBody.code-edit-plain`。textarea の字を見せ (`color: inherit`)、画面の層は、検索の今の一致だけを持つ (無ければ空。`_putMatch`。INV-86 (2))。印刷の前 `beforeprint` に文字の全体を一致の隣に足し、後 `afterprint` に外す (印刷では一致の字を出さない。一致の範囲は切れずに残る)。高さは行の数 (`--code-lines`) から CSS で決め、幅は止まったときに stack の最小の幅を textarea の `scrollWidth` に合わせる (長い行が切れないように。1 回読む)。
+- 色なし (`highlightMaxChars` を超える。INV-86 (2)): `#codeEditBody.code-edit-plain`。textarea の字を見せ (`color: inherit`)、画面の層は、検索の今の一致だけを持つ (無ければ空。`_putMatch`。INV-86 (2))。印刷の前 `beforeprint` に文字の全体を一致の隣に足し、後 `afterprint` に外す (印刷では一致の字を出さない。一致の範囲は切れずに残る)。高さは行の数 (`--code-lines`) から CSS で決め、幅は止まったときに stack の最小の幅を textarea の `scrollWidth` に合わせる (長い行が切れないように)。幅を測り直すのは、一番広い行が短くなるか切れたかもしれない編集、拡大の変化、字の間隔の変化の後だけとする。編集が触れた行だけを測って決め (`_canBeNarrower`)、窓が文字より広い間は測らない。字が今の幅からはみ出した時は広げ、はみ出しが `GROW_PX` までなら余り (`GROW_PX`) も付ける (打ち足すたびに広げないため。textarea の幅を変えると、ブラウザは文字の全体を並べ直す。5 MB で 1 回に約 0.2 秒、2026-12-29 の実測)。
 - 止める (`stop()`): タイマーを止め、開いている打つ手順を閉じ (Undo の区切り)、履歴を整え、DOM を外し、文字を返す (表示は呼ぶ側が描く)。
 - 印刷: textarea を隠し、層を出す (表示と同じ字)。色付けを待っていれば、印刷の前に済ませる。画面だけの色 (ダーク) は `@media screen` に置く。
 
@@ -13167,7 +13182,7 @@ Ctrl+P では、ブラウザが待たせないので、`beforeprint` の中で�
 
 ### 5.25 画像の収まりとズーム (SC-33、INV-117、FS-29)
 
-1. **収まり。** 画面の CSS で Markdown ビューの `#preview` 内の対象画像に `max-width: 100%` を効かせる。幅と高さを書いた画像も固有の比率で出し、高さだけを書いた画像はその高さを使う。マウスだけの Markdown ビューで `#preview` をサイズコンテナとし、高さの上限を本文領域の高さ (`100cqh`) にする。タッチもある端末ではサイズコンテナにせず、`pointer: fine` であればウィンドウから上部バーを引いた高さを使う。コードビューの配置とリサイズ時の読み位置は従来どおりとする。
+1. **収まり。** 画面の CSS で Markdown ビューの `#preview` 内の対象画像に `max-width: 100%` を効かせる。幅と高さを書いた画像も固有の比率で出し、高さだけを書いた画像はその高さを使う。画像のある文書では、マウスだけの Markdown ビューで `#preview` をサイズコンテナとし (`ImageZoom` が `#preview` に付けるクラス `grsmd-with-images`)、高さの上限を本文領域の高さ (`100cqh`) にする。画像の無い文書ではサイズコンテナにしない (サイズコンテナの中では、スクリプトが見た目を問うたびにブラウザが全体を並べ直し、長い表のセルの操作が遅くなる)。タッチもある端末ではサイズコンテナにせず、`pointer: fine` であればウィンドウから上部バーを引いた高さを使う。コードビューの配置とリサイズ時の読み位置は従来どおりとする。
 2. **判定。** 上限で縮んだ画像とは、操作時に、固有幅より狭く描かれており、かつ本文幅または高さの上限が文書の指定 (指定が無ければ固有の大きさ) より描画幅を狭くしているものをいう。`src/js/imageFit.ts` は、数値から、幅と高さによる上限 `min(本文幅, 高さ上限 × 固有幅 / 固有高)`、この上限が効いたかどうか、ズームの上下限と段ごとの幅を求める。高さ上限が無いときは本文幅だけを使う。描画幅の比較には 1 CSS px の許容差を置く。
 3. **操作と状態。** `src/js/classes/ImageZoom.ts` は、描画された幅をズーム開始時の基準として持ち、倍率を整数の段番号で管理する。1.0 以外では横スクロールする `span` を付け、`picture` があれば `picture` ごと囲む。枠は要素参照で識別する。幅は画面用の CSS 変数で渡す。1.0 に戻すと枠を外し、収まり直す。印刷では枠を `display: contents` として紙に合わせる (`print.css`)。
 4. **キー。** 画像ズームが有効な間は `ResizeObserver` で対象画像の箱を監視し、寸法が変わった画像の Tab 停止位置を判定し直す。図のキーは `DiagramZoomController` が扱い、図の既存のズーム刻みを使う。新しいボタンや画面文言は設けない。
@@ -13507,7 +13522,7 @@ INV-29・INV-30・INV-36 の内側の判定と INV-68 のグリップの判定�
 
 ボタンとキーは同じ `deleteBlock` を通る。キーの入口では INV-14 の主の修飾キーの判定を使い、`isBlockDeleteFocusAllowed` で INV-146 (10) を確かめる。フォーカスの条件を満たし、対象の編集セッションが今の文書に属するときだけ既定の動作を止める。キーを押し続けても別のブロックを削除しない。
 
-開いているセッションのブロック ID を対象とし、セルでは所属する表のブロック ID を使う。削除は確定済みのモデルに対する 1 つの変更の単位とし、部分描画の前に編集欄やセルを閉じる (INV-48)。削除前の未確定の入力は破棄する。部分描画、上部入力欄、未保存の判定、Undo は既存のブロック削除と同じ処理を使う (INV-47・INV-74)。空白だけの挿入用編集欄は閉じ、削除の単位を作らない (INV-73)。文字が入った挿入用編集欄ではボタンを無効にし、主 + D はブラウザに渡す。ブロックの範囲を選択しているときの削除は INV-74 に従う。
+開いているセッションのブロック ID を対象とし、セルでは所属する表のブロック ID を使う。削除は確定済みのモデルに対する 1 つの変更の単位とし、部分描画の前に編集欄やセルを閉じる (INV-48)。未確定の字がある時は、先に確定して 1 つの Undo の単位とし、続けて削除をもう 1 つの単位とする (`deleteCommittedBlock`)。削除の後の原文は、確定の前の原文からそのブロックを除いた物とする。打った字が 2 つ以上のブロックになる時も、下のブロックとつながる時も、編集欄の字だけが消える。字を全部消してあった時は、確定でブロックが無くなるので、単位は 1 つである。確定に失敗した時は削除せず、編集欄と字を保つ。未確定の字が無い時は、削除だけを 1 つの単位とする。部分描画、上部入力欄、未保存の判定、Undo は既存のブロック削除と同じ処理を使う (INV-47・INV-74)。空白だけの挿入用編集欄は閉じ、削除の単位を作らない (INV-73)。文字が入った挿入用編集欄ではボタンを無効にし、主 + D はブラウザに渡す。ブロックの範囲を選択しているときの削除は INV-74 に従う。
 
 ヘルプは日英それぞれ 1 行で、編集中に Ctrl+D / Cmd+D または [Delete block] を押す操作を説明する。
 
@@ -13582,7 +13597,7 @@ INV-29・INV-30・INV-36 の内側の判定と INV-68 のグリップの判定�
 3. 新しいタブは起動時に名前を読み、直ちに `history.replaceState` でフラグメントを除き、`window.opener` を切り、その通信路で準備完了を知らせる。元のタブはその手順で有効な準備完了を 1 回だけ受け、用意した `File`、そのファイルとフォルダーのハンドル、範囲内の相対位置を送る。新しいタブは有効な受信を 1 回だけ確定し、受領を知らせる。両側は受け渡しが終われば通信路を閉じる。型や順が違う知らせ、2 回目の要求、別の押下の名前、期限後の知らせには応じない。
 4. `file:` でハンドルが届くのは Chrome / Edge の実測による。`postMessage` と `MessageChannel` では `File` は届いたが、ハンドルは `messageerror` になった。`BroadcastChannel` の送信が例外を投げるか、受け手で `messageerror` になる場合は、同じ受け渡しの回復として `File` と名前だけを 1 回送る。受け手でハンドルの読み取り許可を使えない場合も、受け取った `File` と名前で開く。届かないハンドルは保存先やリンクの範囲にせず、新しいタブで TXT-283 を出す。
 5. `boot.ts`・`earlyInput.ts` の起動時の入力と、起動後の `DocumentOpening` の入口で受ける。利用者が先にドロップやペーストを行った場合はそちらを優先する。ファイルの確かめと文字コードの確認はドロップと同じとし、表示は先頭から始める。読み取りに使えるハンドルは新しいタブ自身が持つので、元のタブを閉じた後もリンク・[Reload]・[Save] に使える。
-6. 応答を待つ上限は `CONFIG.linkedDocuments.handoverTimeoutMs` (10,000 ms)。受け渡しの応答が期限までに無い場合は通信路を閉じ、元のタブで TXT-290 を 1 回出す。失敗で文書を受け取れなかった新しいタブは、利用者の入力が無ければ自分で閉じる。利用者が入力を始めたタブは保つ。受け取ったファイルを読む間は、本文の表示、開くための確認、または失敗まで TXT-280 を出す。
+6. 応答を待つ上限は `CONFIG.linkedDocuments.handoverTimeoutMs` (10,000 ms)。受け渡しの応答が期限までに無い場合は通信路を閉じ、元のタブで TXT-195 を 1 回出す。受け取りの失敗には、名前の要らない TXT-60 を出す。受け取った後の、開く処理の失敗は、ドロップと同じくコンソールにだけ残す。失敗で文書を受け取れなかった新しいタブは、利用者の入力が無ければ自分で閉じる。利用者が入力を始めたタブは保つ。受け取ったファイルを読む間は、本文の表示、開くための確認、または失敗まで TXT-280 を出す。
 7. 各通信路はメモリだけにあり、固定の名前や永続ストレージを使わない。文書の名前・フルパス・中身・未保存の字を URL・履歴・コンソールへ書かない。画像の同意は渡さない。受け渡しのためのサーバー通信や追加の一時ファイルは作らない (CON-03、CON-12、CON-13)。
 8. 位置の確認・選択・リンク先の読み取り・送信を待つ間に元の文書が入れ替わった場合は、その押下からの処理を打ち切る。[Reload] による入れ替えも同じとする。
 
@@ -13600,7 +13615,9 @@ INV-29・INV-30・INV-36 の内側の判定と INV-68 のグリップの判定�
 | 範囲内でフォルダーかファイルが見つからない | TXT-287 |
 | フォルダー選択を取り消した | TXT-288 |
 | 読み取り拒否、安全でない名前、選び直した後も範囲外 | TXT-289 |
-| タブの遮断、受け渡しの応答の期限切れ | TXT-290 |
+| タブの遮断 | TXT-290 |
+| 受け渡しの応答の期限切れ | TXT-195 (`noAnswer`) |
+| 文書の受け取りの失敗 (名前が分からない) | TXT-60 (`receiptFailed`) |
 | 起動役の元の GRSMD.html の URL が分からない | TXT-291 |
 | 受け取ったファイルを開く段の失敗 | ドロップと同じ知らせを新しいタブで 1 回 (INV-18、INV-21、INV-89) |
 

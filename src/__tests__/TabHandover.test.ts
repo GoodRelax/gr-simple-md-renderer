@@ -295,4 +295,16 @@ describe("the linked tab handover", () => {
     await receiving;
     expect(toasts.childElementCount).toBe(0);
   });
+
+  it("AT-LKD-145 should only log an error of the opening after the receipt, as a drop does", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const channel = new Channel("private");
+    const receiving = new TabHandover(original).receive(
+      channel as unknown as BroadcastChannel, new FolderAccess(null, null), null, async () => { throw new TypeError("# Linked"); }, () => true,
+    );
+    channel.message({ file, names: ["b.md"] });
+    await receiving;
+    expect(logged.mock.calls).toEqual([["Opening the linked document failed:", "TypeError"]]);
+    expect(close).not.toHaveBeenCalled();
+  });
 });

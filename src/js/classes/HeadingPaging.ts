@@ -2,7 +2,7 @@
 // Summary: The class shall cache the headings, measure the ones needed for paging, and take the view to a heading or to the start.
 
 import { watchScrollDeparture } from "../domScrollDeparture.ts";
-import { _stillAtJump, currentHeadingAt, DOCUMENT_TOP, HEADING_GAP_PX, nextHeading, previousHeading } from "../headingPager.ts";
+import { isStillAtJump, currentHeadingAt, DOCUMENT_TOP, HEADING_GAP_PX, nextHeading, previousHeading } from "../headingPager.ts";
 import { readHeadingLabel, indexBlockWithChangedHeading, isIndexBlock, isIndexHeading, hasSamePagingHeadings, watchHeadingSize } from "../indexHeadingDom.ts";
 import type { MarkdownHeading, PagingHeading } from "../indexHeadingDom.ts";
 import type { HeadingEditPreview } from "../headingEditPreview.ts";
@@ -139,11 +139,11 @@ export default class HeadingPaging {
    */
   readHeadingsOfBlock(block: HTMLElement): readonly MarkdownHeading[] {
     this._noteChanges(this._observer.takeRecords());
-    return this._headingsOfBlock(block);
+    return this._readBlockHeadings(block);
   }
 
   /** Spec: INV-77, INV-144. @purity non-pure */
-  _headingsOfBlock(block: HTMLElement, labels: WeakMap<HTMLElement, MarkdownHeading | null> | null = this._headingsByElement): readonly MarkdownHeading[] {
+  _readBlockHeadings(block: HTMLElement, labels: WeakMap<HTMLElement, MarkdownHeading | null> | null = this._headingsByElement): readonly MarkdownHeading[] {
     const headings: MarkdownHeading[] = [];
     for (const element of block.children) {
       if (!isIndexHeading(element)) continue;
@@ -213,7 +213,7 @@ export default class HeadingPaging {
     const isSameOrder = !prospective || (jump !== null && hasSamePagingHeadings(jump.items, items, prospective.originalOf));
     const canReadJump = jump !== null && isSameOrder && jump.scrollTop === scrollTop;
     const position = canReadJump ? positionAt(jump.index) : null;
-    const canKeepJump = jump !== null && position !== null && _stillAtJump(jump, position);
+    const canKeepJump = jump !== null && position !== null && isStillAtJump(jump, position);
     const keptJump = canKeepJump ? jump.index : null;
     return { scrollTop, positionAt, keptJump };
   }
@@ -326,7 +326,7 @@ export default class HeadingPaging {
         first = findFirstBlockContent(block);
         if (first) start = block;
       }
-      for (const heading of this._headingsOfBlock(block, labels)) items.push(heading);
+      for (const heading of this._readBlockHeadings(block, labels)) items.push(heading);
     }
     return { kind: "markdown", items, start, isHeadingFirst: items[0]?.element === first };
   }

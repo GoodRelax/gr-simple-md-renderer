@@ -78,8 +78,8 @@ function hasLoaded(img: HTMLImageElement | null): boolean {
 }
 
 /** Spec: INV-120 (6). @purity semi-pure-mutable */
-function readHeight(box: HTMLElement, loaded: boolean): number {
-  return held.get(box)?.height ?? (loaded ? box.getBoundingClientRect().height : 0);
+function readHeight(box: HTMLElement, isLoaded: boolean): number {
+  return held.get(box)?.height ?? (isLoaded ? box.getBoundingClientRect().height : 0);
 }
 
 /** Spec: INV-120 (6). @purity semi-pure-mutable */

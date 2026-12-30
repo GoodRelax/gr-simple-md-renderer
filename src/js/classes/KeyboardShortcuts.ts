@@ -61,11 +61,17 @@ function isTextEntry(el: Element | null): boolean {
 export default class KeyboardShortcuts {
   declare parts: ShortcutParts;
   declare _acceptedPagingKeys: Set<string>;
+  /**
+   * Spec: INV-146 (11).
+   * Summary: The field shall hold the key that deleted a block, until it is let go.
+   */
+  declare _acceptedDeleteKey: string | null;
 
   /** @purity non-pure */
   constructor(parts: ShortcutParts) {
     this.parts = parts;
     this._acceptedPagingKeys = new Set();
+    this._acceptedDeleteKey = null;
     /** @purity non-pure */
     const afterEdit = (run: () => void) => parts.turn.run(() => {
       let isCommitted = false;
@@ -104,7 +110,8 @@ export default class KeyboardShortcuts {
   listen() {
     /** @purity non-pure */
     document.addEventListener("keydown", this.parts.turn.entry((e) => {
-      if (!e.repeat) this._acceptedPagingKeys.delete(e.key);
+      if (!e.repeat) this._forgetAcceptedKey(e.key);
+      else if (e.key === this._acceptedDeleteKey) return e.preventDefault(); // Why: The first press closed the editor, so the browser would bookmark the page.
       // Spec: INV-14 (1).
       if (e.defaultPrevented) return;
       // Spec: INV-14 (2).
@@ -122,10 +129,16 @@ export default class KeyboardShortcuts {
 
     /** @purity non-pure */
     document.addEventListener("keyup", this.parts.turn.entry((e) => {
-      this._acceptedPagingKeys.delete(e.key);
+      this._forgetAcceptedKey(e.key);
       if (e.key === "ArrowUp" || e.key === "ArrowDown")
         this.parts.scrollEngine.stopScroll();
     }));
+  }
+
+  /** @purity non-pure */
+  _forgetAcceptedKey(key: string) {
+    this._acceptedPagingKeys.delete(key);
+    if (key === this._acceptedDeleteKey) this._acceptedDeleteKey = null;
   }
 
   /**
@@ -309,7 +322,13 @@ export default class KeyboardShortcuts {
   _editByKey(letter: string, e: KeyboardEvent, press: Press) {
     if (letter === "d") {
       if (isBlockDeleteFocusAllowed(e, this.parts.blockEdit)) {
-        this.parts.offer("deleteBlockRequested", null, this._changePress(e)); // Spec: INV-146.
+        const press = this._changePress(e);
+        /** @purity non-pure */
+        const accept = () => {
+          this._acceptedDeleteKey = e.key;
+          press.accept?.();
+        };
+        this.parts.offer("deleteBlockRequested", null, { ...press, accept }); // Spec: INV-146.
       }
       return;
     }

@@ -1,6 +1,6 @@
 // Spec: 11-t, 11-u, 11-v.
 
-import { cell, choice, row, selectCell } from "./stateTable.ts";
+import { cell, choice, row, selectCell, UNEXPECTED } from "./stateTable.ts";
 import type { StateTable, TableEntry } from "./stateTable.ts";
 
 type Cells = (TableEntry | null)[];
@@ -8,6 +8,7 @@ type Cells = (TableEntry | null)[];
 const end = cell("ended", []);
 const cancel = cell("ended", ["cancelTab"]);
 const blocked = cell("ended", ["tellNoNewTab"]);
+const unanswered = cell("ended", ["tellNoAnswer"]);
 const refused = cell("ended", ["tellNoFolderSelected"]);
 const wrong = cell("ended", ["tellWrongFolder", "cancelTab"]);
 const unreadable = cell("ended", ["tellCannotRead"]);
@@ -51,8 +52,8 @@ export const linkedOpeningStateMachine = Object.freeze({
   targetMissing: opening(null, null, null, null, null, null, null, cell("ended", ["tellNotFound", "cancelTab"])),
   accessFailed: opening(null, choose, unreadable, failed, null, unreadable, failed,
     cell("ended", ["forgetBase", "tellCannotRead", "cancelTab"])),
-  deliveryEnded: opening(null, null, null, blocked, null, null, blocked, blocked,
-    choice(cell("ended", [], "isDelivered"), blocked)),
+  deliveryEnded: opening(null, null, null, unanswered, null, null, unanswered, unanswered,
+    choice(cell("ended", [], "isDelivered"), unanswered)),
   folderPathCopied: opening(null, null, cell("choosingFolder", ["pickFolder"]), null, null, cell("choosingHigherFolder", ["pickFolder"])),
   folderPathNotCopied: opening(null, null, cell("choosingFolder", ["tellCopyFailed", "pickFolder"]), null, null,
     cell("choosingHigherFolder", ["tellCopyFailed", "pickFolder"])),
@@ -65,7 +66,6 @@ const delivered = cell("ended", ["finishDelivered"]);
 const canceled = cell("ended", ["sendCanceled", "finishUndelivered"]);
 const waiting = cell("canceledBeforeReady", []);
 const retry = cell("sentFileOnly", ["sendFileOnly"]);
-const error = null;
 
 /** @purity pure */
 const delivery = (...cells: Cells) => row([
@@ -79,7 +79,7 @@ export const linkedDeliveryStateMachine = Object.freeze({
   deliveryRequested: delivery(cell("filePrepared", ["keepDelivery"]),
     choice(cell("sentWithHandles", ["keepDelivery", "sendWithHandles"], "isSourceCurrent"), canceled)),
   openingCanceled: delivery(waiting, canceled, waiting),
-  handlesRefused: delivery(error, error, error, error, retry),
+  handlesRefused: delivery(UNEXPECTED, UNEXPECTED, UNEXPECTED, UNEXPECTED, retry),
   fileOnlyRequested: delivery(null, null, null, null, choice(cell("sentFileOnly", ["sendFileOnly"], "isSourceCurrent"), canceled)),
   receiptConfirmed: delivery(null, null, null, null, delivered, delivered),
   handoverTimerElapsed: stopDelivery,
@@ -109,7 +109,7 @@ export const linkedReceiptStateMachine = Object.freeze({
   messageUnreadable: receipt(cell("waitingForFileOnly", ["requestFileOnly"]), null,
     cell("checkingPlaceAfterRetry", ["requestFileOnly"])),
   openingCanceled: receipt(unreceived, unreceived, hold, holdAfterRetry),
-  receiptSent: receipt(error, error, error, error, cell("ended", ["finishReceived"])),
+  receiptSent: receipt(UNEXPECTED, UNEXPECTED, UNEXPECTED, UNEXPECTED, cell("ended", ["finishReceived"])),
   handoverTimerElapsed: stopReceipt,
   channelFailed: stopReceipt,
 });
@@ -125,10 +125,10 @@ export function runLinkedTransition(
   runAction: (action: string) => void | false,
 ) {
   const state = owner.currentLinkedState;
-  const next = selectCell(table[event][state], isGuardTrue);
+  const entry = table[event][state];
+  const next = selectCell(entry, isGuardTrue);
   if (!next) {
-    const isImpossible = event === "receiptSent" || (event === "handlesRefused" && state !== "sentFileOnly");
-    if (state !== "ended" && isImpossible) console.error(`Unexpected linked event ${event} in ${state}`);
+    if (entry === UNEXPECTED) console.error(`Unexpected linked event ${event} in ${state}`);
     return;
   }
   owner.currentLinkedState = next.to;

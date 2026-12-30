@@ -27,6 +27,7 @@ const receiptStates = [
 ];
 
 const blocked = "ended tellNoNewTab";
+const unanswered = "ended tellNoAnswer";
 const cancel = "ended cancelTab";
 const refused = "ended tellNoFolderSelected";
 const wrong = "ended tellWrongFolder cancelTab";
@@ -55,7 +56,7 @@ const openingRows: Expected = {
   targetRead: ["-", "-", "-", "-", "-", "-", "-", "deliveringFile keepHigherBase sendFile", "-", "-"],
   targetMissing: ["-", "-", "-", "-", "-", "-", "-", "ended tellNotFound cancelTab", "-", "-"],
   accessFailed: ["-", choose, "ended tellCannotRead", failed, "-", "ended tellCannotRead", failed, "ended forgetBase tellCannotRead cancelTab", "-", "-"],
-  deliveryEnded: ["-", "-", "-", blocked, "-", "-", blocked, blocked, "isDelivered:ended|isUndelivered:ended tellNoNewTab", "-"],
+  deliveryEnded: ["-", "-", "-", unanswered, "-", "-", unanswered, unanswered, "isDelivered:ended|isUndelivered:ended tellNoAnswer", "-"],
   folderPathCopied: ["-", "-", "choosingFolder pickFolder", "-", "-", "choosingHigherFolder pickFolder", "-", "-", "-", "-"],
   folderPathNotCopied: ["-", "-", "choosingFolder tellCopyFailed pickFolder", "-", "-", "choosingHigherFolder tellCopyFailed pickFolder", "-", "-", "-", "-"],
   stepFailed: [failed, failed, failed, failed, failed, failed, failed, failed, failed, "-"],
@@ -297,7 +298,7 @@ describe("AT-NF5 linked documents", () => {
     proof.resolve([name]);
     await vi.advanceTimersByTimeAsync(0);
     expect(folders.readTarget).not.toHaveBeenCalled();
-    expect(questions.tell.mock.calls).toEqual([["noNewTab", "next.md"]]);
+    expect(questions.tell.mock.calls).toEqual([["noAnswer", "next.md"]]);
   });
 
   it("AT-NF5-10 should cancel immediately on replacement during a read", async () => {

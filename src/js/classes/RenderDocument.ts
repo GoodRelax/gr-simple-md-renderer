@@ -6,7 +6,7 @@ import { errorNameForLog } from "../textTransforms.ts";
 import { measureCommit } from "../commitMeasure.ts";
 import { documentDrawingStateMachine } from "../documentDrawingTransitions.ts";
 import type { DocumentDrawingState } from "../documentDrawingTransitions.ts";
-import type { Transition } from "../stateTable.ts";
+import { selectCell, UNEXPECTED } from "../stateTable.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import EventTurn from "./EventTurn.ts";
 import { isSameDocument } from "./MarkdownBlockModel.ts";
@@ -300,9 +300,10 @@ export default class RenderDocument {
   /** Spec: 11-y. @purity non-pure */
   _step(event: DrawingTrigger, blocks: DrawnBlock[]) {
     const state = this._currentDocumentDrawingState;
-    const next = documentDrawingStateMachine[event][state] as Transition | null;
+    const entry = documentDrawingStateMachine[event][state];
+    const next = selectCell(entry, () => false);
     if (!next) {
-      if (event === "pagingBlocksDrawn" || event === "pagingDrawFailed") console.error(`Unexpected drawing event ${event} in ${state}`);
+      if (entry === UNEXPECTED) console.error(`Unexpected drawing event ${event} in ${state}`);
       return;
     }
     this._currentDocumentDrawingState = next.to as DocumentDrawingState;
@@ -325,9 +326,10 @@ export default class RenderDocument {
       }
       return;
     }
+    if (action !== "dropPagingBlocks" && action !== "takePagingBlocks") throw new Error(`Unknown drawing action: ${action}`);
     const ids = drawing.pagingBlockIds;
     drawing.pagingBlockIds = null;
-    if (action !== "takePagingBlocks") return;
+    if (action === "dropPagingBlocks") return;
     for (const id of ids ?? []) {
       const block = this.markdownRenderer.getBlockElement(id);
       if (block) blocks.push(block);
@@ -479,13 +481,13 @@ export default class RenderDocument {
     const target = this._body.getModel();
     const before = this._renderedModel;
     if (!target || !before) return;
-    const needsBlockDraw = target !== before || force || this._currentDocumentDrawingState === "redrawDue";
-    if (!needsBlockDraw && this._currentDocumentDrawingState !== "shownWithPagingBlocks") return;
+    const isBlockDrawDue = target !== before || force || this._currentDocumentDrawingState === "redrawDue";
+    if (!isBlockDrawDue && this._currentDocumentDrawingState !== "shownWithPagingBlocks") return;
 
     const drawnForPaging: DrawnBlock[] = [];
     if (!this._postDrawing(generation, "changeDrawStarted", drawnForPaging)) return;
     this._place.beginRendering();
-    const changed = needsBlockDraw ? this._drawPartialBlocks(before, target, oldBlocks) : [];
+    const changed = isBlockDrawDue ? this._drawPartialBlocks(before, target, oldBlocks) : [];
     if (!this._postDrawing(generation, "changedBlocksDrawn")) return;
     this._renderedModel = target;
     const replaced = drawnForPaging.length

@@ -27,14 +27,14 @@ function asFullPath(path: string): string | null {
  */
 function writtenDestination(raw: string, from: number, end = raw.length): string {
   const first = firstIndexIn(from, end, (at) => !/\s/.test(raw[at]));
-  const angled = raw[first] === "<";
-  const start = angled ? first + 1 : first;
+  const isAngled = raw[first] === "<";
+  const start = isAngled ? first + 1 : first;
   const stop = walkWhile(start, end, /** @purity pure */ (at) => {
     const character = raw[at];
-    if (angled ? character === ">" : DESTINATION_SPACE.test(character)) return at;
+    if (isAngled ? character === ">" : DESTINATION_SPACE.test(character)) return at;
     if (character === "\\" && at + 1 < end) {
       const next = raw[at + 1];
-      if (angled ? next !== "\n" : !DESTINATION_SPACE.test(next)) return at + 2;
+      if (isAngled ? next !== "\n" : !DESTINATION_SPACE.test(next)) return at + 2;
     }
     return at + 1;
   });
@@ -101,7 +101,7 @@ function writtenLabelEnd(raw: string, start: number, text: string): number | nul
  * Summary: The function shall find the written destination of an inline link or image, or look up its reference.
  * @purity pure
  */
-function markdownTarget(token: DocumentToken, references: Map<string, string | null>, inTableCell: boolean): string | null {
+function markdownTarget(token: DocumentToken, references: Map<string, string | null>, isInTableCell: boolean): string | null {
   const { raw, text, href } = token;
   if (href === undefined) return null;
   const open = raw.startsWith("![") ? 1 : 0;
@@ -113,7 +113,7 @@ function markdownTarget(token: DocumentToken, references: Map<string, string | n
   if (close === null) return asFullPath(href);
   if (raw[close + 1] === "(") {
     const path = asFullPath(writtenDestination(raw, close + 2, raw.length - 1));
-    return inTableCell && path !== null ? tableLinkExample(path) : path;
+    return isInTableCell && path !== null ? tableLinkExample(path) : path;
   }
 
   const suffix = raw.slice(close + 1).trimStart();
@@ -174,10 +174,10 @@ function* htmlTargets(raw: string, state: HtmlState): Generator<string, HtmlStat
     starts.lastIndex = tag.end;
     if (!tag.isComplete) continue;
     if (name === "svg" && !tag.isSelfClosing) svgDepth = Math.max(0, svgDepth + (isClosing ? -1 : 1));
-    const closesItself = tag.isSelfClosing && svgDepth > 0;
-    const startsRawText = !isClosing && !closesItself && RAW_TEXT_TAGS.has(name);
+    const isSelfClosed = tag.isSelfClosing && svgDepth > 0;
+    const isRawTextStart = !isClosing && !isSelfClosed && RAW_TEXT_TAGS.has(name);
     if (isRawTextEnd) rawTextTag = null;
-    else if (startsRawText) rawTextTag = name;
+    else if (isRawTextStart) rawTextTag = name;
     const path = tag.path === null ? null : asFullPath(tag.path);
     if (path !== null) yield path;
   }
@@ -193,7 +193,7 @@ function* targetsOf(
   tokens: readonly DocumentToken[],
   references: Map<string, string | null>,
   html: HtmlState = { rawTextTag: null, svgDepth: 0 },
-  inTableCell = false,
+  isInTableCell = false,
 ): Generator<string, HtmlState> {
   for (const token of tokens) {
     if (token.type === "code" || token.type === "codespan") continue;
@@ -201,14 +201,14 @@ function* targetsOf(
 
     const inRawText = html.rawTextTag !== null;
     const children = token.tokens ?? token.items;
-    if (children && token.type !== "image") html = yield* targetsOf(children, references, html, inTableCell);
+    if (children && token.type !== "image") html = yield* targetsOf(children, references, html, isInTableCell);
     if (token.type === "table") {
       const cells = [...(token.header ?? []), ...(token.rows ?? []).flat()];
       for (const cell of cells) html = yield* targetsOf(cell.tokens, references, html, true);
     }
     const isVisibleMarkdownTarget = !inRawText && (token.type === "link" || token.type === "image");
     if (isVisibleMarkdownTarget) {
-      const path = markdownTarget(token, references, inTableCell);
+      const path = markdownTarget(token, references, isInTableCell);
       if (path !== null) yield path;
     }
   }

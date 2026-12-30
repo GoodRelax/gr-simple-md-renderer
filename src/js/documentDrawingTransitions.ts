@@ -1,13 +1,13 @@
 // Spec: 11-y, INV-121, INV-144.
 
-import { cell, row } from "./stateTable.ts";
-import type { Transition } from "./stateTable.ts";
+import { cell, row, UNEXPECTED } from "./stateTable.ts";
+import type { TableEntry } from "./stateTable.ts";
 
 const STATES = ["nothingShown", "shown", "shownWithPagingBlocks", "redrawDue", "fullDrawFailed"] as const;
 export type DocumentDrawingState = typeof STATES[number];
 
 /** @purity semi-pure-immutable */
-const drawingRow = (...cells: (Transition | null)[]) => row([...STATES], cells);
+const drawingRow = (...cells: (TableEntry | null)[]) => row([...STATES], cells);
 
 const shown = cell("shown", []);
 const failed = cell("fullDrawFailed", []);
@@ -23,8 +23,8 @@ export const documentDrawingStateMachine = Object.freeze({
   documentDrawn: drawingRow(shown, shown, cell("shown", ["dropPagingBlocks"]), shown, shown),
   documentDrawFailed: drawingRow(failed, failed, cell("fullDrawFailed", ["dropPagingBlocks"]), failed, failed),
   documentRedrawFailed: drawingRow(null, null, null, null, tellFull),
-  pagingBlocksDrawn: drawingRow(null, keep, cell("shownWithPagingBlocks", ["addPagingBlocks"]), keep, null),
-  pagingDrawFailed: drawingRow(null, due, dropAndRedraw, due, null),
+  pagingBlocksDrawn: drawingRow(UNEXPECTED, keep, cell("shownWithPagingBlocks", ["addPagingBlocks"]), keep, UNEXPECTED),
+  pagingDrawFailed: drawingRow(UNEXPECTED, due, dropAndRedraw, due, UNEXPECTED),
   changeDrawStarted: drawingRow(null, null, cell("shown", ["takePagingBlocks"]), null, null),
   changedBlocksDrawn: drawingRow(null, null, null, shown, null),
   changeDrawFailed: drawingRow(null, due, dropAndRedraw, due, null),

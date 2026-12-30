@@ -435,13 +435,15 @@ describe("AT-JWC the JSON window (INV-148)", () => {
   it("AT-JWC-59 should shrink width after the widest line is deleted", () => {
     const wide = '"' + "x".repeat(100000) + '"\n';
     const rest = large(small + 1);
+    const floorOf = (ta: HTMLTextAreaElement) => (ta.style.width === "0px" ? 0 : parseFloat(ta.parentElement!.style.minWidth) || 0);
+    vi.spyOn(HTMLTextAreaElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLTextAreaElement) {
+      return floorOf(this);
+    });
+    vi.spyOn(HTMLTextAreaElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLTextAreaElement) {
+      return Math.max(this.value.startsWith(wide) ? 100016 : 120, floorOf(this));
+    });
     start(wide + rest);
     const stack = root().querySelector<HTMLElement>(".code-edit-stack")!;
-    vi.spyOn(input(), "scrollWidth", "get").mockImplementation(() => {
-      const content = input().value.startsWith(wide) ? 100016 : 120;
-      const floor = input().style.width === "0px" ? 0 : parseFloat(stack.style.minWidth) || 0;
-      return Math.max(content, floor);
-    });
     finish();
     expect(stack.style.minWidth).toBe("100016px");
     type(rest, 0);

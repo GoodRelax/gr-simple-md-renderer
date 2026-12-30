@@ -59,6 +59,7 @@ type Crossing = {
   resolved: BlockEditTarget | null;
   readonly move: CellTarget | null;
   readonly modelBefore: MarkdownBlockModel | null;
+  readonly openBlockId: number | null;
   readonly tapped: TappedPlace | null;
   committed: ReturnType<BlockEditController["_commitBlock"]>;
 };
@@ -582,6 +583,7 @@ export default class BlockEditController {
       // Why: The next cell is found before the open cell closes, because neighbour() starts from the open cell.
       move: direction ? this._cellTarget(this._cells.neighbour(direction)) : null,
       modelBefore: this.drawing.body.getModel(),
+      openBlockId: this._editor ? this._editor.block.blockId : this._cells.sessionBlockId(),
       tapped: this._tappedPlace(next, target), // Spec: INV-46, PRT-U07.
       committed: null,
     };
@@ -1217,6 +1219,7 @@ export default class BlockEditController {
       cutBlockRange: ({ target }) => this._cutBlockRange(target),
       deleteBlockRange: ({ target }) => this._deleteBlockRange(target),
       deleteOpenBlock: () => this._deleteOpenBlock(),
+      deleteCommittedBlock: (crossing) => this._deleteCommittedBlock(crossing),
     };
   }
 
@@ -1348,8 +1351,18 @@ export default class BlockEditController {
       close();
       return;
     }
-    this.drawing.editing.deleteBlocks(opened, opened, close)
-      .catch(this.host.turn.entry((error) => console.error(`Rendering after deleting block ${opened} failed:`, errorNameForLog(error)))); // Spec: CON-03.
+    this._logDeletionFailure(opened, this.drawing.editing.deleteBlocks(opened, opened, close));
+  }
+
+  /** Spec: INV-146 (5). @purity non-pure */
+  _deleteCommittedBlock({ modelBefore, openBlockId }: Crossing) {
+    if (modelBefore === null || openBlockId === null) return;
+    this._logDeletionFailure(openBlockId, this.drawing.editing.deleteCommittedBlock(modelBefore, openBlockId));
+  }
+
+  /** Spec: CON-03. @purity non-pure */
+  _logDeletionFailure(opened: number, rendering: Promise<void>) {
+    rendering.catch(this.host.turn.entry((error) => console.error(`Rendering after deleting block ${opened} failed:`, errorNameForLog(error))));
   }
 
   // Section: non-pure: internals: insert (INV-52)
@@ -1732,8 +1745,8 @@ export default class BlockEditController {
    */
   _handleMouseDown(e: MouseEvent) {
     const hasOpenEdit = this._editor !== null || this._cells.isOpen();
-    const keepsEditFocus = hasOpenEdit && documentLinkOf(this.preview, e)?.kind === "relative";
-    if (!this._isOpenedByTap && !keepsEditFocus) return;
+    const isEditFocusKept = hasOpenEdit && documentLinkOf(this.preview, e)?.kind === "relative";
+    if (!this._isOpenedByTap && !isEditFocusKept) return;
     this._isOpenedByTap = false;
     const node = e.target as Node | null;
     const isBesideEditing = !this._isInEditor(node) && !this._cells.isInOpenCell(node) && !this.host.isPaletteNode(node);

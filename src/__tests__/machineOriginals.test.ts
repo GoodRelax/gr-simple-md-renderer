@@ -49,6 +49,7 @@ import { helpPressStateMachine } from "../js/classes/HelpPress.ts";
 import { spellCheckStateMachine } from "../js/classes/SpellPanel.ts";
 import { themeStateMachine } from "../js/classes/ChangeTheme.ts";
 import { viewStateMachine } from "../js/viewKindTransitions.ts";
+import { UNEXPECTED } from "../js/stateTable.ts";
 import type { TableEntry, Transition } from "../js/stateTable.ts";
 import type { IdRegistry, MachineTransition, StateMachine } from "../../tools/specTables.mjs";
 
@@ -97,7 +98,7 @@ type LooseMachine = { name: string; xSection?: string; states: string[]; transit
 function codeAlternatives(
   entry: TableEntry | null,
 ): { guard: string | null; to: string; actions: string[] }[] {
-  if (!entry) return [];
+  if (!entry || entry === UNEXPECTED) return [];
   return ((Array.isArray(entry) ? entry : [entry]) as Transition[]).map((c) => ({ guard: c.guard ?? null, to: c.to, actions: [...c.actions] }));
 }
 
@@ -236,6 +237,8 @@ describe("AT-MRO the JSON originals and tools/specTables.mjs (NDD machine-readab
         expect(Object.keys(table[trigger]), `${name} ${trigger}: the states of the code row`).toEqual(m.states);
         for (const state of m.states) {
           expect(originalAlternatives(m, state, trigger), `${name} ${trigger} x ${state}`).toEqual(codeAlternatives(table[trigger][state]));
+          const isError = m.unhandled?.some((entry) => entry.source === state && entry.trigger === trigger && entry.handling === "error") === true;
+          expect(table[trigger][state] === UNEXPECTED, `${name} ${trigger} x ${state}: unexpected`).toBe(isError);
         }
       }
     }

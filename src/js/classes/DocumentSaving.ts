@@ -2,7 +2,7 @@ import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { CONFIG } from "../config.ts";
 import { alertUnencodable, textOfEnd } from "../documentNotices.ts";
 import { showFullPathLinkToast } from "../domFullPathLinkToast.ts";
-import { showActionToast } from "../utils.ts";
+import { nextFrame, showActionToast } from "../utils.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
@@ -10,8 +10,7 @@ import type SaveMarkdownDocument from "./SaveMarkdownDocument.ts";
 import type EventTurn from "./EventTurn.ts";
 import type { WorkFailed } from "./EventTurn.ts";
 import type SaveConflictDialog from "./SaveConflictDialog.ts";
-import type { DiskNoticePort, DownloadOffer, EditsToSavePort, SaveConfirmPort, SaveOutcomePort, SaveResult } from "../savingPorts.ts";
-import type { FullPathLinkNotice } from "../fullPathLinks.ts";
+import type { DiskNoticePort, DownloadOffer, EditsToSavePort, MakeFullPathNotice, SaveConfirmPort, SaveOutcomePort, SaveResult } from "../savingPorts.ts";
 import type TopEditor from "./TopEditor.ts";
 
 /** Summary: The type shall hold what UIController hands to the page's side of a save. */
@@ -144,11 +143,11 @@ export default class DocumentSaving implements DiskNoticePort, EditsToSavePort, 
     const messages = CONFIG.messages.edit;
     /** @purity non-pure */
     const download = this.parts.turn.entry(() => {
-      const fullPathLinks = offer.start();
+      offer.start();
       throwFirst(attemptEach([
         () => this.parts.toast(textOfEnd({ event: "downloadStarted", fileName: offer.fileName })),
         () => offer.isMadeUtf8 && this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8), // Spec: INV-89 (10).
-        () => fullPathLinks && this._tellFullPathLinks(fullPathLinks),
+        () => offer.makeFullPathNotice && this._tellFullPathLinks(offer.makeFullPathNotice),
       ]), "the start of a download");
     });
     showActionToast(messages.saveAborted, messages.saveAbortedDownload, download, CONFIG.edit.saveAbortedToastMs);
@@ -213,7 +212,7 @@ export default class DocumentSaving implements DiskNoticePort, EditsToSavePort, 
         () => result.told && this.parts.toast(textOfEnd(result.told)),
         () => result.isMadeUtf8 && this.parts.toast(CONFIG.messages.codeEdit.savedMarkdownUtf8), // Spec: INV-89 (10).
         () => result.downloadOffer && this.offerDownload(result.downloadOffer), // Spec: INV-108.
-        () => result.fullPathLinks && this._tellFullPathLinks(result.fullPathLinks),
+        () => result.makeFullPathNotice && this._tellFullPathLinks(result.makeFullPathNotice),
         () => this.parts.refreshDirtyMark(), // Why: A save that failed committed the open edits before it, so the mark may be old then too.
       ]);
       throwFirst(errors, "the end of a save");
@@ -223,9 +222,16 @@ export default class DocumentSaving implements DiskNoticePort, EditsToSavePort, 
   /**
    * Spec: INV-147.
    * Summary: The method shall add the full-path notice after the outcome toast, with the usual toast duration.
+   * Why: Counting reads the whole text again, so it waits until the outcome toast is on the screen: a timer that a frame starts runs after the picture of that frame.
    * @purity non-pure
    */
-  _tellFullPathLinks(notice: FullPathLinkNotice) {
-    if (showFullPathLinkToast(notice)) this.parts.saveMarkdownDocument.noteFullPathLinksTold(notice.documentId, notice.count);
+  _tellFullPathLinks(makeNotice: MakeFullPathNotice) {
+    /** @purity non-pure */
+    const tell = this.parts.turn.entry(() => {
+      const notice = makeNotice();
+      const isTold = notice !== null && showFullPathLinkToast(notice);
+      if (isTold) this.parts.saveMarkdownDocument.noteFullPathLinksTold(notice.documentId, notice.count);
+    });
+    nextFrame(this.parts.turn.entry(() => void setTimeout(tell)));
   }
 }

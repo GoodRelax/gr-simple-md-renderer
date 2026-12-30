@@ -12,7 +12,7 @@ type RowContent = {
   pieces: JsonPieces | null;
   start: number;
   end: number;
-  inside: boolean;
+  isInComment: boolean;
 };
 
 type RowColors = {
@@ -43,11 +43,11 @@ function appendJsonPiece(el: HTMLElement, line: string, pieces: JsonPieces, inde
  * Summary: The function shall fill a row with the requested colored text.
  * @purity non-pure
  */
-export function fillJsonRow(el: HTMLElement, value: string, { pieces, start, end, inside }: RowContent, { host, colors }: RowColors) {
+export function fillJsonRow(el: HTMLElement, value: string, { pieces, start, end, isInComment }: RowContent, { host, colors }: RowColors) {
   if (pieces) {
     for (const index of indexRange(start, end)) appendJsonPiece(el, value, pieces, index, colors);
   } else {
-    const html = inside ? jsonHtml(value, 0, value.length, jsonHead(true)) : host.highlight(value, "json") ?? jsonHtml(value);
+    const html = isInComment ? jsonHtml(value, 0, value.length, jsonHead(true)) : host.highlight(value, "json") ?? jsonHtml(value);
     el.innerHTML = colors ? colors.makeLayerLine(html) : html;
   }
 }
@@ -61,7 +61,7 @@ export function patchJsonRow(el: HTMLElement, offset: number, change: { removed:
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   let at = 0;
   const removedEnd = offset + change.removed.length;
-  let inserted = false;
+  let isInserted = false;
   let next = walker.nextNode() as Text | null;
   while (next) {
     const node = next;
@@ -74,13 +74,13 @@ export function patchJsonRow(el: HTMLElement, offset: number, change: { removed:
     }
     const local = Math.max(0, offset - at);
     const remove = Math.min(removedEnd - at, length) - local;
-    const add = inserted ? "" : change.inserted;
+    const add = isInserted ? "" : change.inserted;
     node.data = node.data.slice(0, local) + add + node.data.slice(local + remove);
     colors?.noteEdit(node, local, remove, add.length);
-    inserted = true;
+    isInserted = true;
     if (removedEnd <= at + length) return true;
     at += length;
   }
-  if (!inserted && offset === 0) el.textContent = change.inserted;
+  if (!isInserted && offset === 0) el.textContent = change.inserted;
   return change.removed.length === 0;
 }

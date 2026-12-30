@@ -15,6 +15,7 @@ const ZOOM_WIDTH = "--grsmd-image-zoom-width";
 const TOPBAR_HEIGHT = "--grsmd-image-topbar-height";
 const MEASURING = "grsmd-image-measuring";
 const FRAME = "grsmd-image-zoom-frame";
+const WITH_IMAGES = "grsmd-with-images";
 
 type ImageZoomEvent = keyof typeof imageZoomStateMachine;
 type ImageZoomRange = ReturnType<typeof imageZoomRange>;
@@ -71,6 +72,7 @@ export default class ImageZoom {
     this._mutations = new MutationObserver((records) => this._refreshChangedImages(records));
     this._mutations.observe(preview, { childList: true, subtree: true });
     this._listen();
+    this._markWithImages();
     this._barSize = this._watchTopbar(topbar);
     this._refreshAll();
   }
@@ -142,8 +144,11 @@ export default class ImageZoom {
       this._preview.style.setProperty(TOPBAR_HEIGHT, height);
       this._refreshAll();
     };
-    update();
-    if (typeof ResizeObserver !== "function") return null;
+    if (typeof ResizeObserver !== "function") {
+      update();
+      return null;
+    }
+    // Why: The observer tells the size once before the first paint, and to read it here would lay the page out in the middle of the start (INV-81).
     const observer = new ResizeObserver(update);
     observer.observe(topbar, { box: "border-box" });
     return observer;
@@ -165,9 +170,19 @@ export default class ImageZoom {
     }
   }
 
+  /**
+   * Spec: INV-117, 5.25.
+   * Why: The preview is a size container for the height of its images, and that costs each reading of a style a layout, so a document without images goes without (style.css).
+   * @purity non-pure
+   */
+  _markWithImages() {
+    this._preview.classList.toggle(WITH_IMAGES, this._preview.querySelector("img") !== null);
+  }
+
   /** Spec: INV-29, INV-117. @purity non-pure */
   _refreshChangedImages(records: MutationRecord[]) {
     const { added, removed } = readChangedImages(records);
+    if (added.size + removed.size > 0) this._markWithImages();
     for (const image of removed) {
       if (this._preview.contains(image)) continue;
       added.delete(image);
@@ -348,6 +363,8 @@ export default class ImageZoom {
       case "measureSize":
         this._turn.add(() => this._refreshTabStops([image]));
         break;
+      default:
+        throw new Error(`Unknown image zoom action: ${action}`);
     }
   }
 

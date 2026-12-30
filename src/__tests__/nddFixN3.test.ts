@@ -39,6 +39,10 @@ const crossings: [IndexStageState, IndexStageInput, IndexStageState, string[]][]
   ["off", "headingPaged", "off", []],
   ["full", "headingPaged", "full", ["markEntryToReveal", "askSync"]],
   ["current", "headingPaged", "current", ["askSync"]],
+  ["unavailable", "stepFailed", "unavailable", ["hidePanel"]],
+  ["off", "stepFailed", "off", ["hidePanel"]],
+  ["full", "stepFailed", "off", ["hidePanel", "stopFollowing", "forgetList"]],
+  ["current", "stepFailed", "off", ["hidePanel", "stopFollowing", "forgetList"]],
 ];
 
 function createIndex() {
@@ -91,6 +95,33 @@ it("AT-NF3-01 (11-q) should select the next stage and run the ordered actions fo
     }
   }
   expect(report).not.toHaveBeenCalled();
+});
+
+it("AT-NF3-05 (11-q) should close the Index when a step throws, and open it at the next press", () => {
+  const report = vi.spyOn(console, "error").mockImplementation(() => {});
+  const index = createIndex();
+  try {
+    index.preview.innerHTML = '<div class="md-block"><h1>Title</h1></div>';
+    index.setAvailable(true);
+    vi.spyOn(index, "_build").mockImplementationOnce(() => { throw new TypeError("Title"); });
+    index.cycle();
+    expect([index._currentIndexStageState, index.isShown(), index.panel.hidden, index.button.getAttribute("aria-expanded")]).toEqual(["off", false, true, "false"]);
+    expect(report.mock.calls).toEqual([["The Index failed at stageAdvanceRequested in off:", "TypeError"]]);
+    index.cycle();
+    expect([index._currentIndexStageState, index.panel.hidden, index.panel.querySelectorAll(".index-entry").length]).toEqual(["full", false, 1]);
+
+    vi.spyOn(index, "_forgetList").mockImplementation(() => { throw new RangeError("Title"); });
+    index.cycle();
+    expect([index._currentIndexStageState, index.panel.hidden]).toEqual(["off", true]);
+    expect(report.mock.calls.slice(1)).toEqual([["The Index failed at stageAdvanceRequested in full:", "RangeError"], ["The Index failed at stepFailed in current:", "RangeError"]]);
+  } finally {
+    vi.restoreAllMocks();
+    index.setAvailable(false);
+  }
+});
+
+it("AT-NF3-06 (11-q) should throw for an action that the class does not know", () => {
+  expect(() => createIndex()._runStageAction("buildLists", null)).toThrow("Unknown Index stage action: buildLists");
 });
 
 it("AT-NF3-02 (INV-144 (6)) should keep pending entry reveals only in Full and discard them on outline replacement", () => {

@@ -47,6 +47,6 @@ export function previousHeading(current: number, top: number, line: number, isAt
 }
 
 /** Spec: INV-144 (3). @purity pure */
-export function _stillAtJump(jump: { top: number; height: number }, position: { top: number; height: number }): boolean {
+export function isStillAtJump(jump: { top: number; height: number }, position: { top: number; height: number }): boolean {
   return position.top === jump.top && position.height === jump.height;
 }

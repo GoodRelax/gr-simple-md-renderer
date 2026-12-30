@@ -97,8 +97,8 @@ function updateIndexLabels(
   headings: readonly MarkdownHeading[],
   headingOf: WeakMap<Element, HTMLElement>,
 ): boolean {
-  const sameHeadings = entries.length === headings.length && entries.every((entry, i) => headingOf.get(entry) === headings[i].element);
-  if (!sameHeadings) return false;
+  const hasSameHeadings = entries.length === headings.length && entries.every((entry, i) => headingOf.get(entry) === headings[i].element);
+  if (!hasSameHeadings) return false;
   for (const [i, entry] of entries.entries()) {
     const label = headings[i].label;
     if (entry.textContent !== label) entry.textContent = label;

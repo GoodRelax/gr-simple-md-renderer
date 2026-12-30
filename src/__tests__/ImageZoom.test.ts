@@ -144,6 +144,30 @@ describe("Image zoom gestures", () => {
     expect(image.parentElement).toBe(root);
   });
 
+  it("AT-IFT-39 should take the height of the top bar when the browser tells it, and read no layout in the middle of the start (INV-81)", () => {
+    const { observed, notify } = imageResizeEvents();
+    const root = mount();
+    const topbar = document.createElement("div");
+    const measured = vi.spyOn(topbar, "getBoundingClientRect").mockReturnValue({ height: 60 } as DOMRect);
+    zoom = new ImageZoom(root, topbar);
+    expect([measured.mock.calls.length, observed.has(topbar)]).toEqual([0, true]);
+    notify(topbar);
+    expect(root.style.getPropertyValue("--grsmd-image-topbar-height")).toBe("60px");
+  });
+
+  it("AT-IFT-40 should make the preview a size container only while the document has an image", async () => {
+    const root = mount();
+    zoom = new ImageZoom(root);
+    const isMarked = () => root.classList.contains("grsmd-with-images");
+    expect(isMarked()).toBe(false);
+    const image = picture(root);
+    await Promise.resolve();
+    expect(isMarked()).toBe(true);
+    image.remove();
+    await Promise.resolve();
+    expect(isMarked()).toBe(false);
+  });
+
   it("AT-IFT-24 should leave ordinary images and excluded content to their existing gestures", () => {
     const root = mount();
     const small = picture(root, [300, 200], [300, 200]);

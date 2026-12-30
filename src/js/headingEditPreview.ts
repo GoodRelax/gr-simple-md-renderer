@@ -3,7 +3,7 @@
 
 import { hiddenKind } from "./classes/MarkdownBlockModel.ts";
 import type MarkdownBlockModel from "./classes/MarkdownBlockModel.ts";
-import { headingPreviewContents, prepareHeadingPreviewContents, savedBlockHasHeading } from "./headingPreviewContents.ts";
+import { readHeadingPreviewContents, prepareHeadingPreviewContents, savedBlockHasHeading } from "./headingPreviewContents.ts";
 import type BlockEditController from "./classes/BlockEditController.ts";
 
 export type HeadingEditPreview = {
@@ -31,10 +31,10 @@ export function withHeadingEditPreview(
   for (const block of model.getBlocks()) {
     const old = oldBlocks.get(block.id);
     const shown = blockLocator.getBlockElement(block.id);
-    const sameSource = old?.raw === block.raw && old.type === block.type && rendered?.links === model.links;
-    const html = sameSource && shown ? null : blockLocator.cachedBlockHtml(block, model.links);
+    const hasSameSource = old?.raw === block.raw && old.type === block.type && rendered?.links === model.links;
+    const html = hasSameSource && shown ? null : blockLocator.cachedBlockHtml(block, model.links);
     const canCopy = shown && (html === null || blockLocator.isShownHtml(block.id, html));
-    const source = canCopy ? headingPreviewContents(preview, shown) : null;
+    const source = canCopy ? readHeadingPreviewContents(preview, shown) : null;
     const copy = source && shown ? shown.cloneNode(false) as HTMLElement : document.createElement("div");
     copy.classList.remove("md-block-editing");
     copy.classList.add("md-block");

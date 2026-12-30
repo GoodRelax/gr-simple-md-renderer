@@ -18,7 +18,7 @@ const CHAR_WIDTH_MARGIN_PX = 1e-5;
 // Why: the samples take the editor's own spacing, whatever it is now
 const EDITOR_SPACING = "var(--code-edit-spacing, normal)";
 // Why: two widths of one text can differ by this much through rounding to whole px.
-const WIDTH_ROUNDING_PX = 1;
+export const WIDTH_ROUNDING_PX = 1;
 const JSON_PIECES_PER_SAMPLE = 8;
 
 /**
@@ -90,11 +90,11 @@ export default class CaretGapMeter {
    * Why: A zoom changes every width, so nothing measured before it counts.
    * @purity non-pure
    */
-  forgetMeasures(jsonWindow = false) {
+  forgetMeasures(isJsonWindow = false) {
     this._hasWidthError = null;
     this._measured.clear();
     this._jsonGaps = new WeakMap();
-    if (jsonWindow) this._isDivAsTextarea = true;
+    if (isJsonWindow) this._isDivAsTextarea = true;
   }
 
   /**
@@ -138,28 +138,28 @@ export default class CaretGapMeter {
     const canKeep = Math.abs(currentPx) <= widthPx * jsonMaxWidthChange;
     const firstPx = canKeep && longest > snapLineChars ? currentPx : 0;
     const attempts = correctionPx !== null && correctionPx !== firstPx ? [firstPx, correctionPx] : [firstPx];
-    let off = false;
+    let isOff = false;
     for (const spacingPx of attempts) {
       if (spacingPx === 0) root.style.removeProperty("--code-edit-spacing");
       else root.style.setProperty("--code-edit-spacing", `${spacingPx}px`);
-      off = false;
+      isOff = false;
       yield;
       for (const [line, pieces] of lines) {
         if (pieces.isWhole) continue;
         const known = this._jsonGaps.get(pieces);
         const gap = known?.spacingPx === spacingPx ? known.gap : yield* this._jsonGap(line, pieces, widthPx + spacingPx, scale, spacingPx);
         if (gap > limit) {
-          off = true;
+          isOff = true;
           break;
         }
       }
-      if (!off) {
+      if (!isOff) {
         this.jsonCharWidthPx = widthPx > 0 ? widthPx + spacingPx : 1;
         break;
       }
     }
-    this._isOff = off;
-    return off;
+    this._isOff = isOff;
+    return isOff;
   }
 
   /**
@@ -216,6 +216,20 @@ export default class CaretGapMeter {
   spacingPx(text: string): number | null {
     if (this._hasWidthError === false || linesOver(text, CONFIG.codeEdit.snapLineChars).length === 0) return null;
     return this._checkWidthErrorExists() ? this._stepSpacingPx() : null;
+  }
+
+  /**
+   * Spec: INV-85.
+   * @purity non-pure
+   * @returns how wide the editor lays out the widest of these lines, in px
+   */
+  textWidthPx(lines: string): number {
+    const input = this._addSample("textarea") as HTMLTextAreaElement;
+    input.wrap = "off";
+    input.value = lines;
+    const widthPx = input.scrollWidth;
+    input.remove();
+    return widthPx;
   }
 
   /**

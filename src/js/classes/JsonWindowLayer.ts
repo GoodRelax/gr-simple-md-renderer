@@ -8,7 +8,7 @@ import { fillJsonRow, patchJsonRow } from "../jsonRowDom.ts";
 import { jsonCommentHeads, jsonEditDraft, jsonPieces } from "../jsonTokens.ts";
 import { changedLineStarts, jsonLayerStateMachine, lineAt, lineEnd, lineStarts, nearScreenRange, recordedLinePositions } from "../nearScreenRange.ts";
 import { shiftLineEntries } from "../codeLineGeometry.ts";
-import { selectCell } from "../stateTable.ts";
+import { inputOf, selectCell, UNEXPECTED } from "../stateTable.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import EventTimer from "./EventTimer.ts";
 import EventTurn from "./EventTurn.ts";
@@ -38,8 +38,16 @@ type Change = { at: number; removed: string; inserted: string };
 type PendingEdit = { change: Change | null; text: string };
 type Layout = { read: (line: number) => number; heightPx: number; paddingPx: number };
 type Prepared = { heads: JsonHeads; pieces: Map<number, JsonPieces>; saved: Map<string, readonly [string, JsonPieces]> };
-type LayerInput = Layout | PendingEdit | Prepared;
-type LayerEvent = keyof typeof jsonLayerStateMachine;
+/**
+ * Spec: 11-w.
+ * Why: Each event has its own input, so the type check finds an event that is sent without what its actions read.
+ */
+export type LayerInput =
+  | ({ event: "drawRequested" | "layoutChanged" } & Layout)
+  | ({ event: "textEdited" } & PendingEdit)
+  | ({ event: "alignmentPassed" | "alignmentExceeded" } & Prepared)
+  | { event: "hintTimerElapsed" | "paintTimerElapsed" | "viewScrolled" | "stepFailed" | "layerStopped" };
+type LayerEvent = LayerInput["event"];
 type JsonLayerState = "waitingForDraw" | "checking" | "windowed" | "alignmentOff" | "failed" | "stopped";
 type View = { top: number; bottom: number; left: number; right: number };
 type Work = Generator<void, void>;
@@ -69,21 +77,21 @@ export default class JsonWindowLayer {
   _currentJsonLayerState: JsonLayerState = "waitingForDraw";
   _turn = new EventTurn();
   _checkTimer: EventTimer | null = null;
-  _hintTimer = new EventTimer(this._turn, () => this._post("hintTimerElapsed"));
-  _paintTimer = new EventTimer(this._turn, () => this._post("paintTimerElapsed"));
+  _hintTimer = new EventTimer(this._turn, () => this._post({ event: "hintTimerElapsed" }));
+  _paintTimer = new EventTimer(this._turn, () => this._post({ event: "paintTimerElapsed" }));
   _hint: HTMLElement | null = null;
-  declare _post: (event: LayerEvent, input?: LayerInput) => void;
+  declare _post: (input: LayerInput) => void;
   declare _scroll: () => void;
 
   /** Spec: INV-148, 11-w. @purity non-pure */
   constructor(parts: Parts) {
     this._parts = parts;
     /** @purity non-pure */
-    const events = new EventDispatcher<LayerEvent, LayerInput>(this._turn, (event, input) => {
-      if (!runEditStep("layer", () => this._step(event, input))) this._post("stepFailed");
+    const events = new EventDispatcher<LayerEvent, LayerInput>(this._turn, (_event, input) => {
+      if (input && !runEditStep("layer", () => this._step(input))) this._post({ event: "stepFailed" });
     });
-    this._post = this._turn.entry((event: LayerEvent, input?: LayerInput) => events.post(event, input));
-    this._scroll = () => this._post("viewScrolled");
+    this._post = this._turn.entry((input: LayerInput) => events.post(input.event, input));
+    this._scroll = () => this._post({ event: "viewScrolled" });
     parts.colors?.clear();
     parts.code.replaceChildren();
     parts.code.classList.add(WINDOW_CLASS);
@@ -102,12 +110,12 @@ export default class JsonWindowLayer {
   }
 
   /** Spec: INV-148. @purity non-pure */
-  lineTop(line: number): number | null {
+  readLineTop(line: number): number | null {
     return this._positions?.top(line) ?? null;
   }
 
   /** Spec: INV-148. @purity semi-pure-mutable */
-  visibleLine(offset: number): { el: HTMLElement; start: number } | null {
+  findVisibleLine(offset: number): { el: HTMLElement; start: number } | null {
     const line = this.lineOf(offset);
     const row = this._rows.get(line);
     if (!row || this._currentJsonLayerState !== "windowed") return null;
@@ -129,37 +137,37 @@ export default class JsonWindowLayer {
 
   /** Spec: 11-w. @purity non-pure */
   draw(read: (line: number) => number, heightPx: number, paddingPx: number) {
-    this._post("drawRequested", { read, heightPx, paddingPx });
+    this._post({ event: "drawRequested", read, heightPx, paddingPx });
   }
 
   /** Spec: 11-w. @purity non-pure */
   edit(text: string, given: Change | null): boolean {
-    if (text !== this._text) this._post("textEdited", { text, change: given });
+    if (text !== this._text) this._post({ event: "textEdited", text, change: given });
     return this._currentJsonLayerState === "windowed";
   }
 
   /** Spec: 11-w. @purity non-pure */
   invalidateCheck(read: (line: number) => number, heightPx: number, paddingPx: number) {
-    this._post("layoutChanged", { read, heightPx, paddingPx });
+    this._post({ event: "layoutChanged", read, heightPx, paddingPx });
   }
 
   /** Spec: 11-w. @purity non-pure */
   stop() {
-    this._post("layerStopped");
+    this._post({ event: "layerStopped" });
   }
 
   /** Spec: 11-w. @purity non-pure */
-  _step(event: LayerEvent, input: LayerInput | null) {
+  _step(input: LayerInput) {
+    const { event } = input;
     const state = this._currentJsonLayerState;
-    const edit = input as PendingEdit;
-    const patch = event === "textEdited" && state === "windowed" ? jsonEditDraft(
+    const patch = input.event === "textEdited" && state === "windowed" ? jsonEditDraft(
       { text: this._text, starts: this._starts, pieces: this._pieces, heads: this._lineHeads },
-      edit.text, edit.change, this._parts.meter.jsonCharWidthPx, CONFIG.codeEdit,
+      input.text, input.change, this._parts.meter.jsonCharWidthPx, CONFIG.codeEdit,
     ) : null;
-    const next = selectCell(jsonLayerStateMachine[event][state], () => patch !== null);
+    const entry = jsonLayerStateMachine[event][state];
+    const next = selectCell(entry, () => patch !== null);
     if (!next) {
-      const isError = event === "alignmentPassed" || event === "alignmentExceeded" || (event === "stepFailed" && state !== "failed");
-      if (isError && state !== "stopped") console.error(`Unexpected JSON layer event ${event} in ${state}`);
+      if (entry === UNEXPECTED) console.error(`Unexpected JSON layer event ${event} in ${state}`);
       return;
     }
     this._currentJsonLayerState = next.to as JsonLayerState;
@@ -167,7 +175,7 @@ export default class JsonWindowLayer {
   }
 
   /** Spec: 11-w. @purity non-pure */
-  _runTransitionAction(action: string, input: LayerInput | null, patch: ReturnType<typeof jsonEditDraft>) {
+  _runTransitionAction(action: string, input: LayerInput, patch: ReturnType<typeof jsonEditDraft>) {
     const { root, checked } = this._parts;
     switch (action) {
       case "clearRows":
@@ -176,23 +184,23 @@ export default class JsonWindowLayer {
         return this._clearRows();
       case "startCheck":
         this._parts.fitWidth();
-        this._renewPositions(input as Layout);
+        this._renewPositions(inputOf(input, "drawRequested"));
         return this._startCheck();
       case "cancelCheck": return this._cancel();
-      case "indexLines": return this.index((input as PendingEdit).text);
+      case "indexLines": return this.index(inputOf(input, "textEdited").text);
       case "patchRows": return this._applyEdit(patch!);
       case "schedulePaint": return this._paintTimer.start(0);
       case "removeHint": return this._removeHint();
       case "showHint": return this._showHint();
       case "keepPieces": {
-        const { heads, pieces, saved } = input as Prepared;
+        const { heads, pieces, saved } = inputOf(input, "alignmentPassed", "alignmentExceeded");
         this._heads = heads;
         this._lineHeads = heads.heads;
         this._pieces = pieces;
         this._saved = saved;
         return;
       }
-      case "renewPositions": return this._renewPositions(input as Layout);
+      case "renewPositions": return this._renewPositions(inputOf(input, "layoutChanged"));
       case "paintRows": return this._paint();
       case "showPlainText": return root.classList.add(WAIT_CLASS);
       case "showColors": return root.classList.remove(WAIT_CLASS);
@@ -269,7 +277,7 @@ export default class JsonWindowLayer {
       if (result.done) this._checkTimer = null;
       else this._checkTimer?.start(0);
     };
-    if (!runEditStep("layer", step)) this._post("stepFailed");
+    if (!runEditStep("layer", step)) this._post({ event: "stepFailed" });
   }
 
   /** Spec: INV-148. @purity non-pure */
@@ -288,11 +296,11 @@ export default class JsonWindowLayer {
         const end = lineEnd(starts, line, text.length);
         if (end - starts[line] <= jsonLongLineChars) continue;
         const value = text.slice(starts[line], end);
-        const inside = heads.heads?.[line] === 1;
-        const key = (inside ? "1" : "0") + value;
+        const isInComment = heads.heads?.[line] === 1;
+        const key = (isInComment ? "1" : "0") + value;
         const known = saved.get(key) ?? this._saved.get(key);
         const previous = this._pieces.get(line)?.draft?.base ?? null;
-        const parts = known?.[1] ?? (yield* jsonPieces(value, inside, jsonPieceChars, previous, snapLineChars));
+        const parts = known?.[1] ?? (yield* jsonPieces(value, isInComment, jsonPieceChars, previous, snapLineChars));
         const isFirstCheckedLine = !isChecking && !parts.isWhole && value.length > snapLineChars;
         if (isAlignmentCheckShown && isFirstCheckedLine) {
           isChecking = true;
@@ -305,11 +313,11 @@ export default class JsonWindowLayer {
     }
     const isOff = yield* meter.checkJson([...saved.values()], root, this._scale);
     this._parts.fitWidth();
-    this._post(isOff ? "alignmentExceeded" : "alignmentPassed", { heads, pieces, saved });
+    this._post({ event: isOff ? "alignmentExceeded" : "alignmentPassed", heads, pieces, saved });
   }
 
   /** Spec: INV-148. @purity semi-pure-mutable */
-  _view(): View {
+  _measureView(): View {
     const { input, preview } = this._parts;
     const box = input.getBoundingClientRect();
     const clip = preview.getBoundingClientRect();
@@ -363,7 +371,7 @@ export default class JsonWindowLayer {
   /** Spec: INV-148. @purity non-pure */
   _paint() {
     const positions = this._positions as LinePositions;
-    const view = this._view();
+    const view = this._measureView();
     const count = this._starts.length;
     // Why: While typing, the gutter still has its settled count. The recorded tops extrapolate past it.
     const bounds = positions.top(count) > 0
@@ -372,7 +380,7 @@ export default class JsonWindowLayer {
     for (const [line, row] of this._rows) {
       if (line < bounds.start || line >= bounds.end) this._remove(line, row);
     }
-    let changed = false;
+    let isChanged = false;
     for (const line of indexRange(bounds.start, bounds.end)) {
       const pieces = this._pieces.get(line);
       const old = this._rows.get(line);
@@ -380,17 +388,17 @@ export default class JsonWindowLayer {
       const range = pieces && !pieces.isWhole
         ? nearScreenRange(pieceCount, (index) => pieces.xPx[index], view.left, view.right)
         : { start: 0, end: pieceCount };
-      const same = old && old.start === range.start && old.end === range.end;
-      if (same) {
+      const isSame = old && old.start === range.start && old.end === range.end;
+      if (isSame) {
         old.el.style.top = `${this._paddingPx + positions.top(line)}px`;
         continue;
       }
       if (old) this._remove(line, old);
       if (range.start === range.end) continue;
       this._writeRow(line, range.start, range.end, positions.top(line), pieces ?? null);
-      changed = true;
+      isChanged = true;
     }
-    if (changed) {
+    if (isChanged) {
       this._parts.colors?.colorAll();
       this._parts.composition();
     }
@@ -405,8 +413,8 @@ export default class JsonWindowLayer {
     const from = pieces?.cuts[start] ?? 0;
     const to = pieces?.cuts[end] ?? value.length;
     if (pieces && !pieces.isWhole) el.style.textIndent = `${pieces.xPx[start]}px`;
-    const inside = this._lineHeads?.[line] === 1;
-    fillJsonRow(el, value, { pieces, start, end, inside }, this._parts);
+    const isInComment = this._lineHeads?.[line] === 1;
+    fillJsonRow(el, value, { pieces, start, end, isInComment }, this._parts);
     this._rows.set(line, { el, from, to, start, end });
     this._parts.code.append(el);
   }

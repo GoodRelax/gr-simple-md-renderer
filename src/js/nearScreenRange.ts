@@ -2,7 +2,7 @@
 // Summary: The module shall find the lines and pieces near the screen from recorded positions.
 
 import { firstInOrder, forEachIndex, placesOf } from "./ranges.ts";
-import { cell, choice, row } from "./stateTable.ts";
+import { cell, choice, row, UNEXPECTED } from "./stateTable.ts";
 import type { TableEntry } from "./stateTable.ts";
 
 // Spec: 11-w.
@@ -25,13 +25,13 @@ export const jsonLayerStateMachine = Object.freeze({
     cell(WINDOWED, ["patchRows", "schedulePaint"], "canFollowEdit"),
     cell(WAITING, ["indexLines", "showPlainText"]),
   ), index, index),
-  alignmentPassed: layer(null, cell(WINDOWED, [...checked, "paintRows", "showColors", "tellColorsShown"]), null, null, null),
-  alignmentExceeded: layer(null, cell("alignmentOff", [...checked, "tellColorsOff"]), null, null, null),
+  alignmentPassed: layer(UNEXPECTED, cell(WINDOWED, [...checked, "paintRows", "showColors", "tellColorsShown"]), UNEXPECTED, UNEXPECTED, UNEXPECTED),
+  alignmentExceeded: layer(UNEXPECTED, cell("alignmentOff", [...checked, "tellColorsOff"]), UNEXPECTED, UNEXPECTED, UNEXPECTED),
   hintTimerElapsed: layer(null, cell(CHECKING, ["showHint"]), null, null, null),
   layoutChanged: layer(null, cell(WAITING, ["cancelCheck"]), cell(WINDOWED, ["renewPositions", "schedulePaint"]), null, null),
   viewScrolled: paint,
   paintTimerElapsed: paint,
-  stepFailed: layer(null, cell(FAILED, ["cancelCheck", ...failed]), cell(FAILED, failed), null, null),
+  stepFailed: layer(UNEXPECTED, cell(FAILED, ["cancelCheck", ...failed]), cell(FAILED, failed), UNEXPECTED, null),
   layerStopped: layer(stopped, stopped, stopped, stopped, stopped),
 });
 

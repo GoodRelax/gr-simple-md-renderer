@@ -44,6 +44,17 @@ describe("folder access for a link", () => {
     expect(await access.copyFolder("C:\\docs")).toBe(false);
   });
 
+  it("AT-LKD-146 should log only the name of the error of a refused copy", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const writeText = vi.fn().mockRejectedValue(new DOMException("C:\\docs", "NotAllowedError"));
+      expect(await new FolderAccess(null, { writeText }).copyFolder("C:\\docs")).toBe(false);
+      expect(logged.mock.calls).toEqual([["Copying the path of the folder failed:", "NotAllowedError"]]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it("AT-LKD-119 should walk only the names of the target and create nothing", async () => {
     const handle = fileHandle("b.md");
     const root = directory(handle);

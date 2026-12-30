@@ -80,6 +80,7 @@ function spyAll() {
     undoLastCommit: vi.spyOn(s.drawing.editing, "undoLastCommit"),
     redoLastCommit: vi.spyOn(s.drawing.editing, "redoLastCommit"),
     deleteBlocks: vi.spyOn(s.drawing.editing, "deleteBlocks"),
+    deleteCommittedBlock: vi.spyOn(s.drawing.editing, "deleteCommittedBlock"),
   };
   for (const name of ["showPalette", "hidePalette", "openFind", "runFormat", "renderFromEditor", "onEditorInput", "showToast", "writeClipboardNow"] as const) {
     s.host[name].mockClear();
@@ -189,7 +190,7 @@ const TABLE: Record<string, Record<string, ExpectedCell | null>> = {
   cellBelowRequested: { [B]: null, [I]: null, [E]: null, [C]: [I, ["replaceTableBlock"]], [BU]: null, [IU]: null },
   tableOperationRequested: { [B]: null, [I]: null, [E]: null, [C]: [C, ["replaceTableBlock"]], [BU]: null, [IU]: null },
   pointerPressedOutside: { [B]: null, [I]: null, [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]], [BU]: null, [IU]: null },
-  deleteBlockRequested: { [B]: null, [I]: null, [E]: [I, ["deleteBlocks"]], [C]: [I, ["deleteBlocks"]], [BU]: null, [IU]: null },
+  deleteBlockRequested: { [B]: null, [I]: null, [E]: [I, ["commitBlock", "deleteCommittedBlock"]], [C]: [I, ["deleteCommittedBlock", "replaceTableBlock"]], [BU]: null, [IU]: null },
   // Why: Esc applies and closes (owner ruling D1).
   escapePressed: { [B]: null, [I]: [B, ["hidePalette"]], [E]: [I, ["commitBlock"]], [C]: [I, ["replaceTableBlock"]], [BU]: null, [IU]: [BU, ["hidePalette"]] },
   // Why: E and C have a change, which Ctrl+Z in the editor leaves to the browser; the unchanged editor is AT-BSM-41a.
@@ -330,6 +331,11 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the spec", () =
     expect(uc.map((c) => [c.to, c.guard ?? "else", c.actions])).toEqual([
       [I, "hasUncommittedChange", ["commitCell", "endTableSession", "undoJustCommitted"]],
       [I, "else", ["commitCell", "endTableSession", "undoLastUnit"]],
+    ]);
+    const d = [blockEditStateMachine.deleteBlockRequested[E], blockEditStateMachine.deleteBlockRequested[C]] as Transition[][];
+    expect(d.map((cells) => cells.map((c) => [c.to, c.guard ?? "else", c.actions]))).toEqual([
+      [[I, "canDeleteOpenBlock&&hasUncommittedChange", ["commitBlock", "deleteCommittedBlock"]], [I, "canDeleteOpenBlock&&hasNoChange", ["deleteOpenBlock"]]],
+      [[I, "canDeleteOpenBlock&&hasUncommittedChange", ["commitCell", "endTableSession", "deleteCommittedBlock"]], [I, "canDeleteOpenBlock&&hasNoChange", ["deleteOpenBlock"]]],
     ]);
     const r = blockEditStateMachine.redoRequested[E] as Transition[];
     expect(r.map((c) => [c.to, c.guard ?? "else", c.actions])).toEqual([

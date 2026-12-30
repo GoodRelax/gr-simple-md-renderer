@@ -227,6 +227,13 @@ describe("opening a linked document", () => {
     expect(tabs.openLinkedTab).toHaveBeenCalledTimes(3);
   });
 
+  it("AT-LKD-147 should tell a missing answer of the new tab apart from a blocked tab", async () => {
+    const { links, tab, questions } = setup();
+    tab.handOver.mockResolvedValueOnce(false);
+    await links.openLink("b.md");
+    expect(questions.tell.mock.calls).toEqual([["noAnswer", "b.md"]]);
+  });
+
   it("INV-149 should permit another folder choice after read access is lost", async () => {
     const { links, folders, questions } = setup();
     folders.pickFolder.mockResolvedValueOnce(docs).mockResolvedValueOnce(work);

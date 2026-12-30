@@ -79,6 +79,14 @@ export function alertLinkedDocument(reason: LinkNotice, name: string) {
     window.alert(name ? texts.cannotRead(name) : CONFIG.messages.link.notOpened(""));
     return;
   }
+  if (reason === "noAnswer") {
+    window.alert(CONFIG.messages.link.notOpened(name));
+    return;
+  }
+  if (reason === "receiptFailed") {
+    window.alert(CONFIG.fileDrop.messages.readError);
+    return;
+  }
   const message = texts[reason];
   window.alert(typeof message === "function" ? message(name) : message);
 }

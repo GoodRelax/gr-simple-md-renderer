@@ -3,7 +3,7 @@ import { escapeHtml } from "../textTransforms.ts";
 import { runEditStep } from "../editSteps.ts";
 import { inferIndentUnit, indentChange, leadingIndentAt } from "../indentText.ts";
 import { FIND_HIGHLIGHTS } from "./MatchHighlight.ts";
-import CaretGapMeter from "./CaretGapMeter.ts";
+import CaretGapMeter, { WIDTH_ROUNDING_PX } from "./CaretGapMeter.ts";
 import LongLineSyntaxColors from "./LongLineSyntaxColors.ts";
 import JsonWindowLayer from "./JsonWindowLayer.ts";
 import JsonPrintLayer from "./JsonPrintLayer.ts";
@@ -158,6 +158,7 @@ export default class CodeEditor {
   declare _settleTimer: number;
   declare _viewTimer: number;
   declare _layers: { json: JsonWindowLayer | null; paper: Text | HTMLElement | null };
+  declare _fitted: { text: string; spacing: string; widthPx: number; roomPx: number } | null;
   declare _match: { line: HTMLElement; start: number; needsIndent: boolean } | null;
   declare _onViewChanged: () => void;
   declare _isLayerForPrint: boolean;
@@ -199,6 +200,7 @@ export default class CodeEditor {
     this._viewTimer = 0;
     this._layers = { json: null, paper: null };
     this._isLayerForPrint = false;
+    this._fitted = null; // Summary: The field shall hold the text whose width the stack has now, its letter spacing, how wide its widest line was at least, and the room given to it, or null when the width is not known (_fitWidth).
     this._match = null; // Summary: The field shall hold the match put into the empty layer (_putMatch) and its place in the text, or null when the layer was written since.
     this._onViewChanged = () => this._scheduleViewCheck();
     this._onBeforePrint = () => this._fillLayerForPrint();
@@ -292,7 +294,7 @@ export default class CodeEditor {
   linePlace(line: number): { element: HTMLElement; offset: number; heightPx: number } | null {
     if (!this._root) return null;
     const { top, lineHeight } = this._metrics();
-    const offset = this._layers.json?.lineTop(line) ?? this._readLineTops()(line);
+    const offset = this._layers.json?.readLineTop(line) ?? this._readLineTops()(line);
     return { element: this._input as HTMLTextAreaElement, offset: top + offset, heightPx: lineHeight };
   }
 
@@ -361,7 +363,7 @@ export default class CodeEditor {
    */
   _lineRange(start: number, end: number): Range | null {
     if (this._layers.json) {
-      const row = this._layers.json.visibleLine(start);
+      const row = this._layers.json.findVisibleLine(start);
       if (!row || row.start > start) return null;
       return rangeIn(row.el, start - row.start, end - row.start);
     }
@@ -425,7 +427,7 @@ export default class CodeEditor {
     const scale = heightPx > 0 ? box.height / heightPx : 1;
     const below = (shownTopScreenPx - box.top) / (scale || 1) - top;
     const read = this._readLineTops();
-    const topOf = (line: number) => json?.lineTop(line) ?? read(line);
+    const topOf = (line: number) => json?.readLineTop(line) ?? read(line);
     return firstInOrder(0, this._lineCount, (line) => !(topOf(line) < below));
   }
 
@@ -531,6 +533,7 @@ export default class CodeEditor {
     this._extraLines = 0;
     this._before = null;
     this._match = null;
+    this._fitted = null;
     return text;
   }
 
@@ -1218,7 +1221,7 @@ export default class CodeEditor {
     if (dx === 0 && dy === 0) return;
     const rect = input.getBoundingClientRect();
     if (dy !== 0) (this._stack as HTMLDivElement).style.minHeight = `${input.scrollHeight + GROW_PX}px`;
-    if (dx !== 0) (this._stack as HTMLDivElement).style.minWidth = `${input.scrollWidth + GROW_PX}px`;
+    if (dx !== 0) this._widen(GROW_PX);
     input.scrollTop = 0;
     input.scrollLeft = 0;
     const right = rect.right + dx - window.innerWidth;
@@ -1256,6 +1259,7 @@ export default class CodeEditor {
    */
   _scheduleViewCheck() {
     clearTimeout(this._viewTimer);
+    this._fitted = null; // Why: A zoom changes the widths of the characters.
     if (this._layers.json) {
       this._standOff?.forgetMeasures(true);
       const { top, lineHeight } = this._metrics();
@@ -1267,7 +1271,7 @@ export default class CodeEditor {
       if (!this._layers.json) this._standOff?.forgetMeasures();
       if (this._settleTimer !== 0) return; // Why: the pause to come does the same work
       if (!this._layers.json && this._readPlainReason((this._input as HTMLTextAreaElement).value) === this._plainReason) {
-        if (this._plainReason !== null) this._fitWidth();
+        if (this._plainReason !== null) this._fitWidth(this.text());
         this._placeMatch(); // Why: a zoom lays the lines out anew, and the match and the blocks stand by px.
         this._placeBlocks();
         return;
@@ -1374,12 +1378,60 @@ export default class CodeEditor {
 
   /**
    * Spec: INV-85, INV-148.
-   * Why: The stack keeps its old width until the textarea reports the width of the current text independently of that minimum.
+   * Summary: The method shall return whether the text can be narrower than the one the stack was fitted to: an edit took characters or a line's end away from a line that may have been the widest.
+   * Why: Only the lines the edit touched are measured. While the window gives the textarea more room than the text needs, no text narrows it.
    * @purity non-pure
    */
-  _fitWidth() {
+  _canBeNarrower(fitted: { text: string; widthPx: number; roomPx: number }, text: string): boolean {
+    const input = this._input as HTMLTextAreaElement;
+    const isWindowWider = input.clientWidth > fitted.roomPx;
+    if (isWindowWider || fitted.text === text) return false;
+    const { at, removed, inserted } = textChange(fitted.text, text);
+    if (removed === "" && !inserted.includes("\n")) return false;
+    const end = fitted.text.indexOf("\n", at + removed.length);
+    const touched = textBeforeInLine(fitted.text, at) + fitted.text.slice(at, end < 0 ? fitted.text.length : end);
+    if (touched.length > CONFIG.codeEdit.highlightMaxChars) return true;
+    const { paddingLeft, paddingRight } = window.getComputedStyle(input);
+    const paddingPx = (parseFloat(paddingLeft) || 0) + (parseFloat(paddingRight) || 0);
+    return (this._standOff as CaretGapMeter).textWidthPx(touched) + paddingPx + WIDTH_ROUNDING_PX >= fitted.widthPx;
+  }
+
+  /** Spec: INV-85. @purity non-pure */
+  _widen(extraPx: number) {
+    const widthPx = (this._input as HTMLTextAreaElement).scrollWidth;
+    const roomPx = widthPx + extraPx;
+    (this._stack as HTMLDivElement).style.minWidth = `${roomPx}px`;
+    if (this._fitted) this._fitted = { ...this._fitted, widthPx, roomPx };
+  }
+
+  /**
+   * Spec: INV-85, INV-148.
+   * Summary: The method shall make the stack as wide as the text, and only wider when no edit can have made the text narrower.
+   * Why: The stack keeps its old width until the textarea reports the width of the current text independently of that minimum.
+   * Why: Each new width of the textarea lays the whole text out again (about 0.2 s for 5 MB, measured 2026-12-29), and this runs at each typing pause.
+   * @purity non-pure
+   */
+  _fitWidth(text: string) {
     const input = this._input as HTMLTextAreaElement;
     const stack = this._stack as HTMLElement;
+    const spacing = (this._root as HTMLDivElement).style.getPropertyValue("--code-edit-spacing");
+    const fitted = this._fitted;
+    if (fitted?.spacing === spacing && !this._canBeNarrower(fitted, text)) {
+      this._fitted = { ...fitted, text };
+      const grownPx = input.scrollWidth - input.clientWidth;
+      // Why: Typing at the end of the widest line grows it by a character or two at each pause, and room past it spares most of them a new layout.
+      if (grownPx > 0) this._widen(grownPx <= GROW_PX ? GROW_PX : 0);
+      return;
+    }
+    const isLayerFlat = [...(this._code as HTMLElement).childNodes].every((node) => node === this._match?.line);
+    if (stack.style.minWidth === "" && isLayerFlat) {
+      // Why: Nothing but the window gives the textarea its width here, so it tells the text's as it is.
+      const widthPx = input.scrollWidth;
+      const isWiderThanWindow = widthPx > input.clientWidth;
+      if (isWiderThanWindow) stack.style.minWidth = `${widthPx}px`;
+      this._fitted = { text, spacing, widthPx, roomPx: isWiderThanWindow ? widthPx : 0 };
+      return;
+    }
     const left = this._page.preview.scrollLeft;
     const pageLeft = window.scrollX;
     const width = input.style.width;
@@ -1387,15 +1439,16 @@ export default class CodeEditor {
     const needed = input.scrollWidth;
     input.style.width = width;
     stack.style.minWidth = `${needed}px`;
+    this._fitted = { text, spacing, widthPx: needed, roomPx: needed };
     if (this._page.preview.scrollLeft !== left) this._page.preview.scrollLeft = left;
     if (window.scrollX !== pageLeft) window.scrollTo(pageLeft, window.scrollY);
   }
 
   /** Spec: INV-148. @purity non-pure */
-  _jsonLayer(): JsonWindowLayer {
+  _createJsonLayer(): JsonWindowLayer {
     return new JsonWindowLayer({
       root: this._root as HTMLElement,
-      fitWidth: () => this._fitWidth(),
+      fitWidth: () => this._fitWidth(this.text()),
       code: this._code as HTMLElement,
       input: this._input as HTMLTextAreaElement,
       preview: this._page.preview,
@@ -1429,7 +1482,7 @@ export default class CodeEditor {
     }
     const reason = this._readPlainReason(text);
     const isPlain = reason !== null;
-    if (canWindow && !isPlain) this._layers.json ??= this._jsonLayer();
+    if (canWindow && !isPlain) this._layers.json ??= this._createJsonLayer();
     if (isPlain && this._layers.json) {
       this._layers.json.stop();
       this._layers.json = null;
@@ -1458,7 +1511,7 @@ export default class CodeEditor {
     } else if (isPlain) {
       // Why: The spacing stays in a long line (_readPlainReason set it), so no character jumps when the colors go or come back.
       if (reason === "length" || reason === "jsonLength") (this._root as HTMLDivElement).style.removeProperty("--code-edit-spacing");
-      this._fitWidth();
+      this._fitWidth(text);
       this._colors?.clear();
       // Why: One box a line, with no chunks, stands where the textarea's characters do in the browser that has such a line (spec 5.19.12).
       const plainLines = this._isLayerEmpty() ? [] : escapeHtml(text).split("\n");
@@ -1480,6 +1533,7 @@ export default class CodeEditor {
       this._carried = carried;
       this._blocks = [...(this._code as HTMLElement).children].map((el, i) => ({ el, count: counts[i] }));
       style.minWidth = "";
+      this._fitted = null;
       this._placeBlocks();
       this._colors?.colorNearScreen();
     }

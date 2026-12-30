@@ -52,13 +52,20 @@ export interface DiskNoticePort {
   notifyDiskChanged(isStillTarget: () => boolean): void;
 }
 
+/**
+ * Spec: INV-147.
+ * Summary: The function shall count the links with a full path in the text that was written, and return the notice when one is due.
+ * Why: It reads the whole text, so the user hears of the save before it runs.
+ */
+export type MakeFullPathNotice = () => FullPathLinkNotice | null;
+
 /** Summary: The type shall be what became of a save: isApplied tells that the document took what was written as its base, told is the end to tell the user, or null after a cancel, and isMadeUtf8 tells that a file read in another encoding was written in UTF-8. */
 export type SaveResult = {
   isApplied: boolean;
   told: ToldEnd | null;
   downloadOffer?: DownloadOffer;
   isMadeUtf8?: boolean;
-  fullPathLinks?: FullPathLinkNotice; // Spec: INV-147.
+  makeFullPathNotice?: MakeFullPathNotice;
 };
 
 /** Summary: The type shall be the kind of a document to save, which decides the file types that the save dialog offers. */
@@ -149,10 +156,7 @@ export type SavedCodeFile = { readonly name: string };
 /** Summary: The type shall be the download that a toast offers when the save dialog ended without a file (INV-108), with isMadeUtf8 for a file read in another encoding that it writes in UTF-8. */
 export type DownloadOffer = {
   fileName: string;
-  /**
-   * Spec: INV-147.
-   * Summary: After starting the download, the function shall return a Markdown full-path notice if one is due.
-   */
-  start: () => FullPathLinkNotice | null;
+  start: () => void;
   isMadeUtf8?: boolean;
+  makeFullPathNotice?: MakeFullPathNotice;
 };

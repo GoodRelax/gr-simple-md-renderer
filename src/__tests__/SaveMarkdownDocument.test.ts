@@ -34,6 +34,9 @@ function setup(opts = {}) {
   return { access, shown, ...made };
 }
 
+/** Summary: The constant shall be what a save that wrote or started a download adds for the notice of full-path links (INV-147). */
+const COUNTED = { makeFullPathNotice: expect.any(Function) };
+
 /**
  * Summary: The function shall return fake ports of a save whose calls go into `calls`, and put the text to save into the body.
  * Why: The file access and the body share `calls`, so one list holds the order of all.
@@ -91,6 +94,8 @@ describe("AT-FPL Markdown save notices (INV-147, FS-42)", () => {
       expect(toasts.children).toHaveLength(0);
       finishWrite.resolve();
       await pending;
+      expect(Array.from(toasts.children, (toast) => toast.textContent)).toEqual(["Saved: picked.md"]);
+      vi.advanceTimersByTime(20);
 
       expect(access.writes.map(({ text }) => text)).toEqual([body]);
       expect(Array.from(toasts.children, (toast) => toast.textContent)).toEqual([
@@ -116,7 +121,7 @@ describe("AT-FPL Markdown save notices (INV-147, FS-42)", () => {
     const save = async (text: string) => {
       const steps = fakePorts(shown, access.calls, { body: text });
       await saveMarkdownDocument.save("saveAsRequested", steps);
-      const notice = (steps.outcomes.saveFinished.mock.calls[0][0] as SaveResult).fullPathLinks;
+      const notice = (steps.outcomes.saveFinished.mock.calls[0][0] as SaveResult).makeFullPathNotice?.();
       if (!notice) return undefined;
       saveMarkdownDocument.noteFullPathLinksTold(notice.documentId, notice.count);
       return { count: notice.count, path: notice.path };
@@ -158,14 +163,16 @@ describe("AT-FPL Markdown save notices (INV-147, FS-42)", () => {
     expect(canceled.outcomes.saveFinished).toHaveBeenCalledWith({
       isApplied: false,
       told: null,
-      downloadOffer: { fileName: NAME, start: expect.any(Function) },
+      downloadOffer: { fileName: NAME, start: expect.any(Function), ...COUNTED },
     });
     expect(failed.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: false, told: { event: "writeFailed", reason: "denied" } });
     expect(written.outcomes.saveFinished).toHaveBeenCalledWith({
       isApplied: true,
       told: savedAs("picked.md"),
-      fullPathLinks: { documentId: documents.session?.documentId, count: 2, path },
+      ...COUNTED,
     });
+    const notice = (written.outcomes.saveFinished.mock.calls[0][0] as SaveResult).makeFullPathNotice?.();
+    expect(notice).toEqual({ documentId: documents.session?.documentId, count: 2, path });
   });
 
   it("AT-FPL-114 should tell after a direct Markdown download starts", async () => {
@@ -180,8 +187,10 @@ describe("AT-FPL Markdown save notices (INV-147, FS-42)", () => {
     expect(steps.outcomes.saveFinished).toHaveBeenCalledWith({
       isApplied: false,
       told: { event: "downloadStarted", fileName: NAME },
-      fullPathLinks: { documentId: documents.session?.documentId, count: 2, path },
+      ...COUNTED,
     });
+    const notice = (steps.outcomes.saveFinished.mock.calls[0][0] as SaveResult).makeFullPathNotice?.();
+    expect(notice).toEqual({ documentId: documents.session?.documentId, count: 2, path });
   });
 
   it("AT-FPL-115 should report an offered download only when it starts and use the offered text", async () => {
@@ -192,10 +201,11 @@ describe("AT-FPL Markdown save notices (INV-147, FS-42)", () => {
     await saveMarkdownDocument.save("saveAsRequested", steps);
 
     const result = steps.outcomes.saveFinished.mock.calls[0][0] as SaveResult;
-    expect(result.fullPathLinks).toBeUndefined();
+    expect(result.makeFullPathNotice).toBeUndefined();
     expect(access.downloads).toEqual([]);
     shown.text = "# Later edit";
-    const notice = result.downloadOffer?.start();
+    result.downloadOffer?.start();
+    const notice = result.downloadOffer?.makeFullPathNotice?.();
 
     expect(access.downloads).toEqual([{ name: NAME, text: body }]);
     expect(notice).toEqual({ documentId: documents.session?.documentId, count: 2, path });
@@ -203,7 +213,7 @@ describe("AT-FPL Markdown save notices (INV-147, FS-42)", () => {
 
     const written = fakePorts(shown, access.calls, { body });
     await saveMarkdownDocument.save("saveAsRequested", written);
-    expect(written.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: true, told: savedAs("picked.md") });
+    expect((written.outcomes.saveFinished.mock.calls[0][0] as SaveResult).makeFullPathNotice?.()).toBeNull();
   });
 
   it("AT-FPL-119 should keep consecutive spaces visible only in the full-path toast", () => {
@@ -223,8 +233,9 @@ describe("AT-FPL Markdown save notices (INV-147, FS-42)", () => {
       saving.saveFinished({
         isApplied: true,
         told: { event: "fileWritten", fileName: "picked.md" },
-        fullPathLinks: { documentId: 1, count: 1, path: spacedPath },
+        makeFullPathNotice: () => ({ documentId: 1, count: 1, path: spacedPath }),
       });
+      vi.advanceTimersByTime(20);
 
       const [saved, example] = toasts.querySelectorAll<HTMLElement>(".toast");
       expect(saved.style.whiteSpace).toBe("");
@@ -312,7 +323,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     const steps = fakePorts(shown, access.calls);
     await saveMarkdownDocument.save("saveRequested", steps);
     expect(access.calls).toEqual(["confirmStart", "getBody", "commitEdits", "getBody", `startDownload:${NAME}`]);
-    expect(steps.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: false, told: { event: "downloadStarted", fileName: NAME } });
+    expect(steps.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: false, told: { event: "downloadStarted", fileName: NAME }, ...COUNTED });
     expect(documents.currentSaveOperationState).toBe("idle");
   });
 
@@ -350,7 +361,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     const steps = fakePorts(shown, access.calls, { body: "# A2\n" });
     await saveMarkdownDocument.save("saveRequested", steps);
     expect(steps.outcomes.saveFinished).toHaveBeenCalledTimes(1);
-    expect(steps.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: true, told: savedAs("a.md") });
+    expect(steps.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: true, told: savedAs("a.md"), ...COUNTED });
     expect((documents.session as DocumentSession).documentId).toBe(id);
     expect((documents.session as DocumentSession).baselineLastModified).toBe(2000);
     expect(documents.isBodyChanged("# A2\n")).toBe(false);
@@ -390,7 +401,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     await saving;
     expect(documents.session).toBe(other);
     expect(documents.location).toBeNull();
-    expect(steps.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: false, told: savedAs("a.md") });
+    expect(steps.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: false, told: savedAs("a.md"), ...COUNTED });
   });
 
   it("AT-DLC-19 should end as failed with saveFailed and go back to idle when a use case throws", async () => {
@@ -413,7 +424,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     documents.takeDocument(documents.documentOfPaste("# P\n"));
     const steps = fakePorts(shown, access.calls);
     await saveMarkdownDocument.save("saveAsRequested", steps);
-    expect(steps.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: false, told: null, downloadOffer: { fileName: NAME, start: expect.any(Function) } });
+    expect(steps.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: false, told: null, downloadOffer: { fileName: NAME, start: expect.any(Function), ...COUNTED } });
     expect(documents.currentSaveOperationState).toBe("idle");
     expect(access.downloads).toEqual([]);
     steps.outcomes.saveFinished.mock.calls[0][0].downloadOffer.start();
@@ -490,7 +501,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     expect([documents.session, documents.currentSaveOperationState]).toEqual([session, "idle"]);
     const again = fakePorts(shown, access.calls);
     await saveMarkdownDocument.save("saveRequested", again);
-    expect(again.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: true, told: savedAs("a.md") });
+    expect(again.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: true, told: savedAs("a.md"), ...COUNTED });
   });
 
   it.each<[string, (picker: { resolve: (handle: FileSystemFileHandle) => void; reject: (error: Error) => void }) => void]>([
@@ -526,7 +537,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     const steps = fakePorts(shown, access.calls, { body: "# B\n" });
     await saveMarkdownDocument.save(event, steps);
     expect(access.writes).toHaveLength(1);
-    expect(steps.outcomes.saveFinished.mock.calls).toEqual([[{ isApplied: true, told: savedAs(event === "saveRequested" ? "a.md" : "picked.md") }]]);
+    expect(steps.outcomes.saveFinished.mock.calls).toEqual([[{ isApplied: true, told: savedAs(event === "saveRequested" ? "a.md" : "picked.md"), ...COUNTED }]]);
     expect(error.mock.calls).toEqual([[`Taking the written text of document ${session.documentId} as the base failed:`, "RangeError"]]);
     expect([documents.isBodyChanged("# B\n"), documents.isBodyChanged("# A\n"), documents.currentSaveOperationState]).toEqual([true, true, "idle"]);
   });
@@ -565,7 +576,7 @@ describe("AT-DLC SaveMarkdownDocument (11-e, INV-33, INV-54)", () => {
     await saveMarkdownDocument.save("saveRequested", first);
     vi.unstubAllGlobals();
     expect(breaking).toHaveBeenCalled();
-    expect(first.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: true, told: savedAs("a.md") });
+    expect(first.outcomes.saveFinished).toHaveBeenCalledWith({ isApplied: true, told: savedAs("a.md"), ...COUNTED });
     expect(["# A\n", "# B\n"].map((body) => documents.isBodyChanged(body))).toEqual([true, true]);
     expect(documents.session?.baselineFileBytes).toBeNull();
     const again = fakePorts(shown, access.calls, { body: "# C\n" });
@@ -600,7 +611,7 @@ describe("AT-DLC-34 an end of a save that throws (11-e, INV-54)", () => {
     breakIt(documents);
     await saveMarkdownDocument.save(event, steps);
     const name = event === "saveRequested" ? "a.md" : "picked.md";
-    expect([documents.currentSaveOperationState, steps.outcomes.saveFinished.mock.calls]).toEqual(["idle", [[{ isApplied: false, told: savedAs(name) }]]]);
+    expect([documents.currentSaveOperationState, steps.outcomes.saveFinished.mock.calls]).toEqual(["idle", [[{ isApplied: false, told: savedAs(name), ...COUNTED }]]]);
     expect(documents.isBodyChanged("# Saved\n")).toBe(true);
     await saveMarkdownDocument.save(event, steps);
     expect(steps.outcomes.saveFinished.mock.calls[1][0].isApplied).toBe(true);
@@ -613,7 +624,7 @@ describe("AT-DLC-34 an end of a save that throws (11-e, INV-54)", () => {
     const steps = fakePorts(shown, access.calls);
     breakIt(documents);
     await saveMarkdownDocument.save("saveRequested", steps);
-    expect(steps.outcomes.saveFinished.mock.calls).toEqual([[{ isApplied: false, told: savedAs("a.md"), isMadeUtf8: true }]]);
+    expect(steps.outcomes.saveFinished.mock.calls).toEqual([[{ isApplied: false, told: savedAs("a.md"), ...COUNTED, isMadeUtf8: true }]]);
   });
 });
 
@@ -631,9 +642,9 @@ describe("AT-DLC-41 a console that throws at every line (11-e, INV-54)", () => {
     breakIt(made);
     await expect(saveMarkdownDocument.save("saveRequested", steps)).rejects.toThrow("console replaced");
     expect(heard).toHaveBeenCalled();
-    expect([documents.currentSaveOperationState, steps.outcomes.saveFinished.mock.calls]).toEqual(["idle", [[{ isApplied: false, told }]]]);
+    expect([documents.currentSaveOperationState, steps.outcomes.saveFinished.mock.calls]).toEqual(["idle", [[{ isApplied: false, told, ...(told.event === "fileWritten" ? COUNTED : {}) }]]]);
     await saveMarkdownDocument.save("saveRequested", steps);
-    expect(steps.outcomes.saveFinished.mock.calls[1][0]).toEqual({ isApplied: true, told: savedAs("a.md") });
+    expect(steps.outcomes.saveFinished.mock.calls[1][0]).toEqual({ isApplied: true, told: savedAs("a.md"), ...COUNTED });
   });
 });
 

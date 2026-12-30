@@ -481,7 +481,7 @@ if (boot.linkedChannel) {
   ), () => canCloseTab(ui.opening.hasOpeningRequested, ui.checkUnsavedText.hasTextToLose()))
     .catch(/** @purity non-pure */ (error) => {
       console.error("Linked document receipt failed", errorNameForLog(error));
-      alertLinkedDocument("cannotRead", "");
+      alertLinkedDocument("receiptFailed", "");
     });
 }
 performance.mark("grsmd-core-ready");

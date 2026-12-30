@@ -1876,3 +1876,94 @@ describe("CodeEditor: the layer follows each edit at once (INV-86, BI-26)", () =
     });
   });
 });
+
+describe("AT-CED-67 (INV-85, INV-148) the width of a text with no colors", () => {
+  const CHAR_PX = 8;
+  const WINDOW_PX = 800;
+  const widthOf = (text: string) => Math.max(...text.split("\n").map((line) => line.length)) * CHAR_PX;
+  /** Summary: The array shall hold each width given to the textarea, by which the browser lays the whole text out again. */
+  let layouts: string[];
+
+  const room = () => (input().parentElement as HTMLElement).style.minWidth;
+  const pause = () => vi.advanceTimersByTime(PAUSE);
+  /** Why: The text goes over the plain limit by its number of lines, so only the lines given first can be wide. */
+  const large = (...lines: string[]) => [...lines, ..."short line\n".repeat(CONFIG.codeEdit.highlightMaxChars / 10).split("\n")].join("\n");
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    layouts = [];
+    const givenPx = (ta: HTMLTextAreaElement) => {
+      if (ta.style.width === "0px") return 0;
+      return Math.max(WINDOW_PX, parseFloat((ta.parentElement as HTMLElement).style.minWidth) || 0);
+    };
+    const isEditor = (ta: HTMLTextAreaElement) => ta.classList.contains("code-edit-input");
+    vi.spyOn(HTMLTextAreaElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLTextAreaElement) {
+      return isEditor(this) ? givenPx(this) : 0;
+    });
+    vi.spyOn(HTMLTextAreaElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLTextAreaElement) {
+      if (!isEditor(this)) return widthOf(this.value);
+      if (layouts.at(-1) !== `${givenPx(this)}`) layouts.push(`${givenPx(this)}`);
+      return Math.max(widthOf(this.value), givenPx(this));
+    });
+  });
+
+  it("(a) should give the textarea no other width at the start and at the pauses while the window is wider than the text", () => {
+    const text = large("first");
+    start(text);
+    type(`x${text}`, 1);
+    pause();
+    type(text, 0);
+    pause();
+    expect(editor.plainReason).toBe("length");
+    expect([room(), layouts]).toEqual(["", [`${WINDOW_PX}`]]);
+  });
+
+  it("(b) should give no other width at the pause after an edit of a line that is not the widest", () => {
+    const wide = "w".repeat(300);
+    start(large("first", wide));
+    expect(room()).toBe("2400px");
+    layouts = [];
+    type(large("firstly", wide), 7);
+    pause();
+    type(large("fir", wide), 3);
+    pause();
+    type(large("fi\nr", wide), 4);
+    pause();
+    expect([room(), layouts.filter((px) => px !== "2400")]).toEqual(["2400px", []]);
+  });
+
+  it("(c) should make room past the text when a line grew over the width, and not again until it is used up", () => {
+    const wide = "w".repeat(300);
+    start(large(wide));
+    type(large(`${wide}x`), 301);
+    pause();
+    expect(room()).toBe("2472px");
+    type(large(`${wide}xx`), 302);
+    pause();
+    expect(room()).toBe("2472px");
+    type(large("w".repeat(400)), 400);
+    pause();
+    expect(room()).toBe("3200px");
+  });
+
+  it("(d) should follow the text down after the widest line lost characters or was cut, also after it grew", () => {
+    const wide = "w".repeat(300);
+    start(large(wide));
+    type(large("w".repeat(200)), 200);
+    pause();
+    expect(room()).toBe("1600px");
+    type(large("w".repeat(201)), 201);
+    pause();
+    type(large(`${"w".repeat(101)}\n${"w".repeat(100)}`), 102);
+    pause();
+    expect(room()).toBe("808px");
+  });
+
+  it("(e) should read the width again after a zoom", () => {
+    start(large("w".repeat(300)));
+    layouts = [];
+    window.dispatchEvent(new Event("resize"));
+    pause();
+    expect(layouts).toContain("0");
+  });
+});
