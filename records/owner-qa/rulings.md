@@ -314,6 +314,7 @@
 | 2026-12-29 | all-features | 問 EX14: `.exe` を作ってよいかを、いつ聞くか | 設定の台本（`Register-Grsmd.ps1`）を流した時に、ターミナルで聞く。元のコードが新しくなった時は、設定をもう 1 回流すと、作り直す前に聞く。流すまでは、今と同じ保存の窓を出す | 「OK」「a」2026-12-29（チャット） | - |
 | 2026-12-29 | all-features | 問 EX15: 設定の台本が、答えの後にターミナルに出す文 | 作れた = `Direct saving is ready.`、断った = `Not built. Save will ask where to save, as before.`、作れなかった = `Could not prepare direct saving: <理由>. Save will ask where to save.` | 「a おすすめの文言でOK」2026-12-29（チャット） | - |
 | 2026-12-30 | gqa-skill | プラグインの名 | 短い名 = `gr-simple-md`（リポジトリの名と同じ。役割が在る物は `-役割` を付ける）、表示名 = `GoodRelax Simple Markdown`（略さない）。問 GP3 の `grsmd-qa` を替える | 「短い名前はリポジトリ名と同じ(-役割)でOK。 表示名はGoodRelax で始めよう。 略さずだ。 CLIも略しない。」2026-12-30（BOSSBOSS を通して） | - |
+| 2026-12-30 | all-features | 問 MG1: 機能を `develop` に合わせて push し、beta の PR を作ってよいか | a = よい。ブラウザの試験の赤が片づき、速さの測りが通った後に行う。PR の merge はオーナーが行う | 「beta の PR を作ってよい」2026-12-30（チャット） | - |
 
 ## JGQA の前の記録（形を変えずに移した）
 
