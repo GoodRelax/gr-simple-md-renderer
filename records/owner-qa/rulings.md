@@ -333,6 +333,11 @@
 | 2026-12-31 | external-editor | 問 LG1: GRSMD のロゴ | `.exe` のアイコンに使うロゴの案を出させる。GRSMD の文字だけを正方形に収める。1 行目に `GR`、2 行目に `SMD` を置き、`GR` は左上に、やや小さくする。色は、ダークモードの濃い青の地に白い字。GRWB・GRS などへ続けられるよう、一貫した形にする。シンプルを一番に置く | 「俺の希望はシンプルにGRSMDの文字だけを正方形に収める」「GRを左上にやや小さく。 この後、GRWB, GRSなども続くので一貫性があるようにしたい。 色は ダークモードの濃い青に白かな。 シンプル一番。」2026-12-31（チャット） | - |
 | 2026-12-31 | external-editor | 問 LG1-2: ロゴの字の形、小さいアイコン、色 | 字の形は B 案（細めの丸い字）。16 px と 24 px は、マス目に合わせて描き直した形を使う。色は、地が青 `#0B2A5B`、字が白 `#FFFFFF`。256 × 256 のマスで、余白 32、角の丸み 32、行の間 24、`GR` は幅 96・高さ 60・線 12・字の間 12、2 行目は幅 192・高さ 108・線 16・字の間 13。GRS・GRWB・GRCG の形は見本で、まだ決めていない | 「字の形: B案 小さいの: 升目に合わせる。 色、おすすめ。」2026-12-31（チャット、ロゴの SUB の席） | - |
 | 2027-01-01 | external-editor | 問 EX18: `.exe` を作る順を替えるか | 替える。1 つの `.exe` が、開く事と、窓を出さない保存の両方を受け持つ。今から作る。問 EX16 の「窓を出さない保存を先に仕上げ、開く仕事は次の版」の順を、これで替える。PowerShell は最初の設定の 1 回だけにする事と、PowerShell で開く形を残す事は、問 EX16 のまま | 「よし、1 つの .exe で作れ」2027-01-01（チャット） | - |
+| 2027-01-01 | external-editor | 問 EX19: 安全の点検の前に、試し版を触るか | 触る。`.exe` が動いたら、安全の点検の前に、オーナーの PC で、文書の写しだけを開いて試す。本物の文書は、点検の後にする | 「a」2027-01-01 | - |
+| 2027-01-01 | external-editor | 問 EX20: 正式版の公開は、`.exe` を待つか | 待つ。公開の時から、ダブルクリックで速く開き、Ctrl+S も窓なしで効くようにする。その分、公開が遅れる | 「b  ※使い勝手がすべて。今のままだとイライラして使う気になれん。」2027-01-01 | - |
+| 2027-01-01 | external-editor | 問 EX21: エクスプローラーの `.md` に出す絵 | GRSMD のロゴを出す。GRSMD を選んだ PC の全部の `.md` に付く | 「a」2027-01-01 | - |
+| 2027-01-01 | external-editor | 問 EX22: 文書の中のリンクから開いた `.md` も、窓なしで保存するか | 同じフォルダーとその下の `.md` は、聞かずに開き、窓なしで保存する。`.exe` が書ける範囲が広がる分、作る物と安全の点検を増やす。ほかのフォルダーの `.md` は、今のまま | 「b  面倒なのは使う気になれん。」2027-01-01 | - |
+| 2027-01-01 | external-editor | 問 EX23: 設定の台本が、ターミナルに出す文 | 4 つの文を使う。聞く文 = `Build a small program on this PC? It opens .md files faster and lets Save write to your file without a dialog. It is made from Grsmd.cs by the C# compiler of Windows and is kept in <folder>. Nothing is downloaded. [y/N]`、作れた = `Ready: GRSMD opens .md files with the new program and saves without a dialog.`、断った = `Not built. PowerShell opens .md files, and Save will ask where to save, as before.`、作れなかった = `Could not prepare the program: <reason>. PowerShell opens .md files, and Save will ask where to save.` 問 EX14 の問の文と、問 EX15 の文を、これで替える | 「a」2027-01-01 | - |
 
 ## JGQA の前の記録（形を変えずに移した）
 
