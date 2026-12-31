@@ -1,7 +1,7 @@
 # GRSMD 計画（GRS JSON）
 
 - `grsmd-plan.json` が生きた計画。GoodRelax Scheduler（GRS）の JSON。形式は GRS JSON 2.0.0（`grsJsonVersion`、版 204 から）。版は `scheduleData.project.revision` と `changeLogEntries` と git の履歴で追う。
-- 書く者は GRSMD PMO。コミットと push は GRSMD BOSS。
+- 書く者は GRSMD PMO。コミットと push も GRSMD PMO が行う。枝は `develop` だけで、個人情報の数えが 0 件の時だけ。
 - 個人名・個人の絶対パス・メール・秘密を入れない（公開リポジトリ）。
 
 ## 形式の履歴
@@ -32,7 +32,7 @@
 
 gr-scheduler の checkout を `<gs>`（読むだけ。書き換えない）、上の節の schema を `<schema>` とする。
 
-1. `node tools/check-plan.cjs <gs>/node_modules/ajv <schema> grsmd-plan.json`（schema と構造の確かめ）
+1. `node tools/check-plan.cjs <ajv> <schema> grsmd-plan.json`（schema と構造の確かめ）。`<ajv>` は `dist/2020.js` を持つ ajv のフォルダ。`<gs>/node_modules/ajv` に無い時は、別の checkout の物を読むだけで使う。
 2. `python -I <gs>/tools/schema-only-writer/validate.py <schema> grsmd-plan.json`
 3. `node tools/delays.cjs grsmd-plan.json`（遅れの数え）
 4. 個人情報の数え（名前・絶対パス・メール・秘密 = 0 件）
@@ -47,5 +47,5 @@ gr-scheduler の checkout を `<gs>`（読むだけ。書き換えない）、�
 ## Change rule (owner ruling 2026-12-25)
 
 - Before any plan change (dates, order, adding or removing tasks), copy the current tasks into `scheduleData.baselineTasks` (the previous record).
-- After a plan change, or when a milestone is reached, raise `project.revision`, run the four checks, and hand the file to the BOSS, who counts private information, then commits it to develop and pushes.
+- After a plan change, or when a milestone is reached, raise `project.revision`, run the four checks (including the private information count), and, only when the count is 0, commit to develop and push.
 - A progress-only update (actual dates, percent) needs no new revision and no commit.
