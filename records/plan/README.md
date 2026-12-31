@@ -41,7 +41,7 @@ gr-scheduler の checkout を `<gs>`（読むだけ。書き換えない）、�
 
 ## 決まり
 
-- ベースライン（`baselineTasks`、版 41）は上書きしない。新しくするのは、オーナーか BOSSBOSS が求めた時だけ。
+- ベースライン（`baselineTasks`）は前回記録。予定を変える前に、今のタスクを写して置き換える（下の Change rule）。
 - 日時が仮置きの行は、注に「日時は仮置き」と書く。
 
 ## Change rule (owner ruling 2026-12-25)

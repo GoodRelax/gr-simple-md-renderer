@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "grsJsonVersion": "2.0.0",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2026-12-31T14:39:19Z",
-    "documentUpdatedAt": "2026-12-31T14:39:19Z",
-    "fileSavedAt": "2026-12-31T14:39:19Z",
+    "scheduleDataUpdatedAt": "2026-12-31T17:05:47Z",
+    "documentUpdatedAt": "2026-12-31T17:05:47Z",
+    "fileSavedAt": "2026-12-31T17:05:47Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "PMO"
@@ -72,14 +72,14 @@
     "sourceFormat": "grs",
     "importedTopTaskOutlineLevel": 1,
     "mspdiImportCount": 0,
-    "highestIssuedUid": 758,
+    "highestIssuedUid": 760,
     "project": {
       "uid": "GRSMD-PLAN",
       "name": "GRSMD plan",
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 209,
+      "revision": 210,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2026-12-31T23:39:19"
+      "statusDate": "2027-01-01T02:05:46"
     },
     "calendars": [
       {
@@ -25379,15 +25379,15 @@
       },
       {
         "uid": 735,
-        "name": "🌖 窓を出さない保存を作る（裏は C# の .exe。使う人の PC で作る）",
+        "name": "🌖 1 つの .exe を作る（開く事と、窓を出さない保存。裏は C#。使う人の PC で作る）",
         "start": "2026-12-29T05:45:00",
-        "finish": "2027-01-03T18:00:00",
-        "stop": "2026-12-31T18:55:00",
+        "finish": "2027-01-12T18:00:00",
+        "stop": "2027-01-01T02:05:46",
         "resumeValid": true,
         "milestone": false,
-        "percentComplete": 46,
+        "percentComplete": 20,
         "actualStart": "2026-12-29T05:45:00",
-        "notes": "700〜2,200 行の見積もり。日時は仮置き（実績なしの見積もり）。版 202。 版 203: 作る量の見積もりは 1,390〜1,870 行に増えた。時刻は仮。 版 204: Codex が組 1〜3 を書いている。登録の台本の文は JGQA EX15 の答え待ち。時刻は仮。 版 205: 途中。残りは答え AD1・NW1・RM1 の反映とブラウザの試験。終わりの時刻は未確認・仮。",
+        "notes": "700〜2,200 行の見積もり。日時は仮置き（実績なしの見積もり）。版 202。 版 203: 作る量の見積もりは 1,390〜1,870 行に増えた。時刻は仮。 版 204: Codex が組 1〜3 を書いている。登録の台本の文は JGQA EX15 の答え待ち。時刻は仮。 版 205: 途中。残りは答え AD1・NW1・RM1 の反映とブラウザの試験。終わりの時刻は未確認・仮。 版 210: オーナーの答え EX18 で、「ダブルクリックで開く仕事を .exe に移す」の行（uid 753）をこの行にまとめた。仕様の検討とロゴは済み。PowerShell は最初の設定の 1 回だけ。PowerShell で開く形は残す。段: 0 今の develop に載せる、1 開く側を作る（オーナーの試し版）、1b オーナーが試し版で開いて保存する、2 守りを C# に移す、3 登録の台本、4 仕様・README・ヘルプ・試験の表、5 別の目の安全の点検、6 全部の試験、7 まっさらな Windows と本物の窓。段 0・1 は進行中（始め 01-01 02:05）。段 1b はオーナーの問 EX19 の答え待ち。段 2〜7 の日と行の終わりは仮。",
         "siblingIndex": 720,
         "grs": {
           "style": {
@@ -26091,61 +26091,6 @@
         ]
       },
       {
-        "uid": 753,
-        "name": "🌑 ダブルクリックで開く仕事を .exe に移す",
-        "start": "2027-01-11T09:00:00",
-        "finish": "2027-01-12T18:00:00",
-        "milestone": false,
-        "percentComplete": 0,
-        "notes": "版 206 で足した。オーナーの答え EX16。窓を出さない保存（EX4）を入れる版の、次の版で行う。いまは始めない。中身: C# で作り直す、安全の点検、試験、PowerShell で開く形を残す（.exe を作れない PC と、作る事を断った人のため）、設定の画面のアイコン。日と工数は見込み（工数は約 2 日の見込み。実績なしの推測）。SP1（起動を分ける）と同じ版になるときは、2 つの順を決めない。 版 209: 先行に .exe の仕様の検討とロゴを足した。日と順は、検討の結果をオーナーが決めた後に見直す。",
-        "siblingIndex": 738,
-        "grs": {
-          "style": {
-            "taskShape": "rectangle",
-            "fill": {
-              "color": {
-                "type": "theme"
-              },
-              "opacityPercent": 100
-            },
-            "stroke": {
-              "color": {
-                "type": "theme"
-              },
-              "opacityPercent": 100,
-              "widthPx": 1
-            }
-          },
-          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
-        },
-        "predecessorLinks": [
-          {
-            "predecessorUid": 735,
-            "type": 1,
-            "linkLag": 0,
-            "lagFormat": 7
-          },
-          {
-            "predecessorUid": 326,
-            "type": 1,
-            "linkLag": 0,
-            "lagFormat": 7
-          },
-          {
-            "predecessorUid": 757,
-            "type": 1,
-            "linkLag": 0,
-            "lagFormat": 7
-          },
-          {
-            "predecessorUid": 758,
-            "type": 1,
-            "linkLag": 0,
-            "lagFormat": 7
-          }
-        ]
-      },
-      {
         "uid": 754,
         "name": "🌕 beta の頁だけの PR を作る（beta11）",
         "start": "2026-12-31T22:49:00",
@@ -26225,15 +26170,14 @@
       },
       {
         "uid": 756,
-        "name": "🌖 見出しの ▲▼ のツールチップを PgUp / PgDn に直す",
+        "name": "🌕 見出しの ▲▼ のツールチップを PgUp / PgDn に直す",
         "start": "2026-12-31T23:37:00",
-        "finish": "2027-01-01T12:00:00",
-        "stop": "2026-12-31T23:39:19",
-        "resumeValid": true,
+        "finish": "2026-12-31T23:50:00",
         "milestone": false,
-        "percentComplete": 0,
+        "percentComplete": 100,
         "actualStart": "2026-12-31T23:37:00",
-        "notes": "版 209 で足した。始めの時刻は、オーナーの答えを記録した 12-31 23:37 とした（仮）。終わりは仮。 オーナーの答え IP-24。",
+        "actualFinish": "2026-12-31T23:50:00",
+        "notes": "版 209 で足した。始めの時刻は、オーナーの答えを記録した 12-31 23:37 とした（仮）。終わりは仮。 オーナーの答え IP-24。 版 210: 済み（ee73683）。",
         "siblingIndex": 741,
         "grs": {
           "style": {
@@ -26257,15 +26201,14 @@
       },
       {
         "uid": 757,
-        "name": "🌖 .exe の仕様を検討する（速く開く、Ctrl+S で保存できる）",
+        "name": "🌕 .exe の仕様を検討する（速く開く、Ctrl+S で保存できる）",
         "start": "2026-12-31T23:37:00",
-        "finish": "2027-01-01T12:00:00",
-        "stop": "2026-12-31T23:39:19",
-        "resumeValid": true,
+        "finish": "2027-01-01T00:05:00",
         "milestone": false,
-        "percentComplete": 0,
+        "percentComplete": 100,
         "actualStart": "2026-12-31T23:37:00",
-        "notes": "版 209 で足した。始めの時刻は、オーナーの答えを記録した 12-31 23:37 とした（仮）。終わりは仮。 オーナーの答え EX17。作るのは次の版（EX16）。",
+        "actualFinish": "2027-01-01T00:05:00",
+        "notes": "版 209 で足した。始めの時刻は、オーナーの答えを記録した 12-31 23:37 とした（仮）。終わりは仮。 オーナーの答え EX17。作るのは次の版（EX16）。 版 210: 済み。",
         "siblingIndex": 742,
         "grs": {
           "style": {
@@ -26289,15 +26232,14 @@
       },
       {
         "uid": 758,
-        "name": "🌖 GRSMD のロゴの案を出す（.exe のアイコン）",
+        "name": "🌕 GRSMD のロゴの案を出す（.exe のアイコン）",
         "start": "2026-12-31T23:37:00",
-        "finish": "2027-01-01T12:00:00",
-        "stop": "2026-12-31T23:39:19",
-        "resumeValid": true,
+        "finish": "2026-12-31T23:45:00",
         "milestone": false,
-        "percentComplete": 0,
+        "percentComplete": 100,
         "actualStart": "2026-12-31T23:37:00",
-        "notes": "版 209 で足した。始めの時刻は、オーナーの答えを記録した 12-31 23:37 とした（仮）。終わりは仮。 オーナーの答え LG1。",
+        "actualFinish": "2026-12-31T23:45:00",
+        "notes": "版 209 で足した。始めの時刻は、オーナーの答えを記録した 12-31 23:37 とした（仮）。終わりは仮。 オーナーの答え LG1。 版 210: 済み。オーナーの答え LG1-2。",
         "siblingIndex": 743,
         "grs": {
           "style": {
@@ -26318,6 +26260,75 @@
           },
           "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
         }
+      },
+      {
+        "uid": 759,
+        "name": "🌖 オーナーが不具合を打ち上げる（記録だけ）",
+        "start": "2027-01-01T02:05:00",
+        "finish": "2027-01-03T18:00:00",
+        "stop": "2027-01-01T02:06:00",
+        "resumeValid": true,
+        "milestone": false,
+        "percentComplete": 0,
+        "actualStart": "2027-01-01T02:05:00",
+        "notes": "版 210 で足した。始めの時刻と終わりは仮。",
+        "siblingIndex": 744,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        }
+      },
+      {
+        "uid": 760,
+        "name": "🌑 打ち上げた不具合をまとめて直す",
+        "start": "2027-01-04T09:00:00",
+        "finish": "2027-01-05T18:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "版 210 で足した。件数がまだ分からないので、日は仮。",
+        "siblingIndex": 745,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        },
+        "predecessorLinks": [
+          {
+            "predecessorUid": 759,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ]
       }
     ],
     "taskGroups": [
@@ -27402,8 +27413,8 @@
       {
         "uid": 85,
         "name": "🌑 前からの揺れ 2 件（あとで・未定）",
-        "start": "2026-12-31T18:55:00",
-        "finish": "2027-01-01T00:55:00",
+        "start": "2027-01-03T09:00:00",
+        "finish": "2027-01-03T15:00:00",
         "milestone": false
       },
       {
@@ -27507,8 +27518,8 @@
       {
         "uid": 100,
         "name": "🌑 テーマの切り替えの途中のビューの一時的なずれ（あとで・未定）",
-        "start": "2026-12-31T18:55:00",
-        "finish": "2026-12-31T21:55:00",
+        "start": "2027-01-03T09:00:00",
+        "finish": "2027-01-03T12:00:00",
         "milestone": false
       },
       {
@@ -28312,8 +28323,8 @@
       {
         "uid": 222,
         "name": "🌑 AT-PERF-12 が落ちる（全部のブロックを消す。上限 300 ms に対して 334 ms。あとで・未定）",
-        "start": "2026-12-31T20:45:00",
-        "finish": "2027-01-01T02:45:00",
+        "start": "2027-01-03T09:00:00",
+        "finish": "2027-01-03T15:00:00",
         "milestone": false
       },
       {
@@ -31696,6 +31707,27 @@
         "start": "2026-12-31T22:53:00",
         "finish": "2026-12-31T22:55:00",
         "milestone": false
+      },
+      {
+        "uid": 756,
+        "name": "🌖 見出しの ▲▼ のツールチップを PgUp / PgDn に直す",
+        "start": "2026-12-31T23:37:00",
+        "finish": "2027-01-01T12:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 757,
+        "name": "🌖 .exe の仕様を検討する（速く開く、Ctrl+S で保存できる）",
+        "start": "2026-12-31T23:37:00",
+        "finish": "2027-01-01T12:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 758,
+        "name": "🌖 GRSMD のロゴの案を出す（.exe のアイコン）",
+        "start": "2026-12-31T23:37:00",
+        "finish": "2027-01-01T12:00:00",
+        "milestone": false
       }
     ],
     "commentBoxes": [
@@ -33149,6 +33181,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 209: 版 208 を前回記録へ保存した。オーナーの答え IP-24・EX17・LG1 で、進行中の仕事 3 つ（ツールチップ、.exe の仕様の検討、ロゴ）を足し、後の 2 つを .exe に移す仕事の先行にした。あとで・未定の 3 行は、GRS の beta の後の仮の日へ動かした。"
+    },
+    {
+      "changedAt": "2026-12-31T17:05:46Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 210: 版 209 を前回記録へ保存した。ツールチップの直し、ロゴ、.exe の仕様の検討を完了にした。オーナーの答え EX18 で、.exe の 2 行を「1 つの .exe を作る」の 1 行にまとめた。不具合の打ち上げと、まとめての直しの 2 行を足した。"
     }
   ]
 }
