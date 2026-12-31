@@ -506,6 +506,7 @@ describe("AT-UI replacing the document (INV-21, INV-43, INV-55)", () => {
     app = await setupApp();
     const gate = deferred();
     const handle = {
+      kind: "file",
       name: "doc.md",
       getFile: async () => {
         await gate.promise;

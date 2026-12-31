@@ -38,7 +38,7 @@ afterEach(() => {
 
 describe("UIController.receiveEarlyInput (INV-81 (4))", () => {
   it("AT-FAST-40 should open a .md file dropped early as a dropped file, with the handle asked for in the drop", async () => {
-    const handle = { name: "early.md" } as FileSystemFileHandle;
+    const handle = { kind: "file", name: "early.md" } as FileSystemFileHandle;
     const file = new File(["# Early\n\nText.\n"], "early.md", { lastModified: 0 });
     await app.ui.receiveEarlyInput({ kind: "drop", file, handlePromise: Promise.resolve(handle) });
     await settle();
