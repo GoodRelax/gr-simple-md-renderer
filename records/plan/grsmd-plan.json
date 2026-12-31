@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "grsJsonVersion": "2.0.0",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2026-12-31T13:48:53Z",
-    "documentUpdatedAt": "2026-12-31T13:48:53Z",
-    "fileSavedAt": "2026-12-31T13:48:53Z",
+    "scheduleDataUpdatedAt": "2026-12-31T13:53:47Z",
+    "documentUpdatedAt": "2026-12-31T13:53:47Z",
+    "fileSavedAt": "2026-12-31T13:53:47Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "PMO"
@@ -72,14 +72,14 @@
     "sourceFormat": "grs",
     "importedTopTaskOutlineLevel": 1,
     "mspdiImportCount": 0,
-    "highestIssuedUid": 753,
+    "highestIssuedUid": 755,
     "project": {
       "uid": "GRSMD-PLAN",
       "name": "GRSMD plan",
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 206,
+      "revision": 207,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2026-12-31T22:48:53"
+      "statusDate": "2026-12-31T22:53:47"
     },
     "calendars": [
       {
@@ -25336,12 +25336,12 @@
       },
       {
         "uid": 734,
-        "name": "🌑 beta（grsmd-beta.html）を出す（main への PR、merge はオーナー）",
+        "name": "🌑 プラグインの PR（その時に beta の頁を新しくするなら一緒に。main へ、merge はオーナー）",
         "start": "2027-01-03T12:00:00",
         "finish": "2027-01-03T12:30:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "オーナーの答え UD2: 切れのよいところで beta を出す。日時は見積もり（仮置き）。版 201。 日時は仮置き（実績なしの見積もり）。版 202。 窓を出さない保存の無しで先に 1 回出すかは、BOSS がオーナーに聞いて決める。 版 204: 直し、ブラウザの全件、測り直しの後にした。時刻は仮。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。",
+        "notes": "オーナーの答え UD2: 切れのよいところで beta を出す。日時は見積もり（仮置き）。版 201。 日時は仮置き（実績なしの見積もり）。版 202。 窓を出さない保存の無しで先に 1 回出すかは、BOSS がオーナーに聞いて決める。 版 204: 直し、ブラウザの全件、測り直しの後にした。時刻は仮。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: beta の頁だけの PR は先に出した（別の行）。この行はプラグイン（と、その時に新しくする頁）だけ。",
         "siblingIndex": 719,
         "grs": {
           "style": {
@@ -25789,7 +25789,7 @@
         "finish": "2027-01-03T09:30:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 205 で足した。beta の PR の前に行う。色なしの 1.5 倍を超えたら、オーナーにもう 1 度聞く。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。",
+        "notes": "版 205 で足した。beta の PR の前に行う。色なしの 1.5 倍を超えたら、オーナーにもう 1 度聞く。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: MG2-2 で beta の頁の PR を先に出した。この仕事は、後のプラグインの PR の前に行う。",
         "siblingIndex": 730,
         "grs": {
           "style": {
@@ -25826,7 +25826,7 @@
         "finish": "2027-01-03T10:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 205 で足した。オーナーは SP3 の遅れを受け入れた。beta の PR の前に行う。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。",
+        "notes": "版 205 で足した。オーナーは SP3 の遅れを受け入れた。beta の PR の前に行う。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: MG2-2 で beta の頁の PR を先に出した。この仕事は、後のプラグインの PR の前に行う。",
         "siblingIndex": 731,
         "grs": {
           "style": {
@@ -25858,12 +25858,12 @@
       },
       {
         "uid": 747,
-        "name": "🌑 beta の頁とプラグインの用意",
+        "name": "🌑 プラグインの用意（と、その時に新しくする beta の頁）",
         "start": "2027-01-03T10:00:00",
         "finish": "2027-01-03T12:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 205 で足した。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。",
+        "notes": "版 205 で足した。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: beta の頁の 1 回目の PR は先に出した（別の行）。",
         "siblingIndex": 732,
         "grs": {
           "style": {
@@ -26127,6 +26127,82 @@
           },
           {
             "predecessorUid": 326,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ]
+      },
+      {
+        "uid": 754,
+        "name": "🌕 beta の頁だけの PR を作る（beta11）",
+        "start": "2026-12-31T22:49:00",
+        "finish": "2026-12-31T22:53:00",
+        "milestone": false,
+        "percentComplete": 100,
+        "notes": "版 207 で足した。オーナーの答え MG2-2。済み。https://github.com/GoodRelax/gr-simple-md-renderer/pull/16",
+        "siblingIndex": 739,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        },
+        "predecessorLinks": [
+          {
+            "predecessorUid": 744,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ],
+        "actualStart": "2026-12-31T22:49:00",
+        "actualFinish": "2026-12-31T22:53:00"
+      },
+      {
+        "uid": 755,
+        "name": "🌑 beta の頁の PR を merge する（オーナー）",
+        "start": "2026-12-31T22:53:00",
+        "finish": "2027-01-01T12:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "版 207 で足した。オーナーの merge 待ち。時刻は未確認・仮。",
+        "siblingIndex": 740,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        },
+        "predecessorLinks": [
+          {
+            "predecessorUid": 754,
             "type": 1,
             "linkLag": 0,
             "lagFormat": 7
@@ -31489,6 +31565,13 @@
         "start": "2027-01-11T09:00:00",
         "finish": "2027-01-11T17:00:00",
         "milestone": false
+      },
+      {
+        "uid": 753,
+        "name": "🌑 ダブルクリックで開く仕事を .exe に移す",
+        "start": "2027-01-11T09:00:00",
+        "finish": "2027-01-12T18:00:00",
+        "milestone": false
       }
     ],
     "commentBoxes": [
@@ -32918,6 +33001,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 206: 版 205 を前回記録へ保存した。オーナーの答え EX16 で「ダブルクリックで開く仕事を .exe に移す」を、窓を出さない保存の次の版に足した。古い手元のファイルの道を消した。ほかの日と順は変えていない。"
+    },
+    {
+      "changedAt": "2026-12-31T13:53:47Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 207: 版 206 を前回記録へ保存した。オーナーの答え MG2-2 で、beta の頁だけの PR を先に出した（作成は済み、merge はオーナー待ち）。01-03 の PR の仕事はプラグインに書き換えた。ほかの日と順は変えていない。"
     }
   ]
 }
