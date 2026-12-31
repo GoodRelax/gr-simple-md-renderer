@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "grsJsonVersion": "2.0.0",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2026-12-31T13:53:47Z",
-    "documentUpdatedAt": "2026-12-31T13:53:47Z",
-    "fileSavedAt": "2026-12-31T13:53:47Z",
+    "scheduleDataUpdatedAt": "2026-12-31T13:56:23Z",
+    "documentUpdatedAt": "2026-12-31T13:56:23Z",
+    "fileSavedAt": "2026-12-31T13:56:23Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "PMO"
@@ -79,7 +79,7 @@
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 207,
+      "revision": 208,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2026-12-31T22:53:47"
+      "statusDate": "2026-12-31T22:56:23"
     },
     "calendars": [
       {
@@ -26174,12 +26174,12 @@
       },
       {
         "uid": 755,
-        "name": "🌑 beta の頁の PR を merge する（オーナー）",
+        "name": "🌕 beta の頁の PR を merge する（オーナー）",
         "start": "2026-12-31T22:53:00",
-        "finish": "2027-01-01T12:00:00",
+        "finish": "2026-12-31T22:55:00",
         "milestone": false,
-        "percentComplete": 0,
-        "notes": "版 207 で足した。オーナーの merge 待ち。時刻は未確認・仮。",
+        "percentComplete": 100,
+        "notes": "版 207 で足した。版 208: 済み。オーナーが 22:55 に merge し、22:56 に beta の頁が新しい版になった。",
         "siblingIndex": 740,
         "grs": {
           "style": {
@@ -26207,7 +26207,9 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualStart": "2026-12-31T22:53:00",
+        "actualFinish": "2026-12-31T22:55:00"
       }
     ],
     "taskGroups": [
@@ -31435,7 +31437,7 @@
       },
       {
         "uid": 734,
-        "name": "🌑 beta（grsmd-beta.html）を出す（main への PR、merge はオーナー）",
+        "name": "🌑 プラグインの PR（その時に beta の頁を新しくするなら一緒に。main へ、merge はオーナー）",
         "start": "2027-01-03T12:00:00",
         "finish": "2027-01-03T12:30:00",
         "milestone": false
@@ -31526,7 +31528,7 @@
       },
       {
         "uid": 747,
-        "name": "🌑 beta の頁とプラグインの用意",
+        "name": "🌑 プラグインの用意（と、その時に新しくする beta の頁）",
         "start": "2027-01-03T10:00:00",
         "finish": "2027-01-03T12:00:00",
         "milestone": false
@@ -31571,6 +31573,20 @@
         "name": "🌑 ダブルクリックで開く仕事を .exe に移す",
         "start": "2027-01-11T09:00:00",
         "finish": "2027-01-12T18:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 754,
+        "name": "🌕 beta の頁だけの PR を作る（beta11）",
+        "start": "2026-12-31T22:49:00",
+        "finish": "2026-12-31T22:53:00",
+        "milestone": false
+      },
+      {
+        "uid": 755,
+        "name": "🌑 beta の頁の PR を merge する（オーナー）",
+        "start": "2026-12-31T22:53:00",
+        "finish": "2027-01-01T12:00:00",
         "milestone": false
       }
     ],
@@ -33009,6 +33025,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 207: 版 206 を前回記録へ保存した。オーナーの答え MG2-2 で、beta の頁だけの PR を先に出した（作成は済み、merge はオーナー待ち）。01-03 の PR の仕事はプラグインに書き換えた。ほかの日と順は変えていない。"
+    },
+    {
+      "changedAt": "2026-12-31T13:56:23Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 208: 版 207 を前回記録へ保存した。beta の頁の PR はオーナーが merge した。ほかは変えていない。"
     }
   ]
 }
