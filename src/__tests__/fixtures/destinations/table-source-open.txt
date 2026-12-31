@@ -1,0 +1,58 @@
+[the palette] palette shown, menu open: none; buttons on: Format Mermaid Table DeleteBlock MathBox InsertTable Row Column
+[Edit]: block editor closed; palette hidden; edit mode off
+e: nothing
+[Save]: file: startPermissionRequest; block editor closed; file: getFile; file: writeFile:doc.md; toast Saved: doc.md
+Ctrl+S (kept): file: startPermissionRequest; block editor closed; file: getFile; file: writeFile:doc.md; toast Saved: doc.md
+Ctrl+Shift+S (kept): file: startSavePicker:doc.md; block editor closed; file: writeFile:picked.md; toast Saved: picked.md
+[Reload]: file: readFile; block editor closed; drawn: 4 blocks out, 4 in
+r: nothing
+[Light]: block editor closed; drawn: 4 blocks out, 4 in
+[Dark]: block editor closed; drawn: 4 blocks out, 4 in; theme dark
+l: nothing
+d: nothing
+[Clear]: block editor closed; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered
+c: nothing
+Esc (kept): block editor closed
+Esc held (kept): nothing
+Esc in an IME: nothing
+ArrowUp: nothing
+ArrowDown: nothing
+i: nothing
+f: nothing
+n: nothing
+p: nothing
+Delete: nothing
+Backspace held: nothing
+Ctrl+F (kept): focus: #findInput; find shown
+Ctrl+Z (kept): block editor closed
+Ctrl+Z held (kept): nothing
+Ctrl+Shift+Z: nothing
+Ctrl+Y: nothing
+Ctrl+C: nothing
+Ctrl+X: nothing
+Ctrl+B (kept): nothing
+Ctrl+I (kept): nothing
+Ctrl+Left: nothing
+Ctrl+Right: nothing
+Enter: nothing
+Shift+Enter (kept): block editor: line 3, "| x | y |" -> "| x<br> | y |"; text "| A | B |\n|---|---|\n| x<br> | y |", caret at 27; unsaved mark on
+Ctrl+Enter (kept): block editor closed
+Alt+Enter: nothing
+Enter in an IME: nothing
+copy event: nothing
+paste event: nothing
+click on the page: nothing
+double click: block editor closed; block editor opened: "Para one."; focus: block editor
+closing the tab: nothing
+palette: undo: block editor closed
+palette: redo: nothing
+palette: find: focus: #findInput; find shown
+palette: bold: nothing
+palette: insertRow: block editor: line 4, "" -> "|  |  |"; unsaved mark on
+palette: insertColumn: block editor: line 1, "| A | B | / |---|---| / | x | y |" -> "| A | B |  | / |---|---|---| / | x | y |  |"; unsaved mark on
+palette: rowDelete: nothing
+palette: columnDelete: nothing
+palette: alignColumn: nothing
+palette: insertTable: toast insertNotPossible
+palette: insertMermaid: toast insertNotPossible
+palette: insertMathBox: toast insertNotPossible

@@ -98,6 +98,18 @@ body {
   outline-offset: 1px;
 }
 
+#controls #indexBtn[data-stage="full"] {
+  background: #1f883d;
+  border-color: #1a7f37;
+  color: #ffffff;
+}
+
+#controls #indexBtn[data-stage="current"] {
+  background: #0969da;
+  border-color: #0969da;
+  color: #ffffff;
+}
+
 /* R1 (owner rulings BI-1, BI-2): [Edit] is green while editing: the
    Markdown edit mode or the code edit mode, the palette minimized too
    (EditPalette puts edit-mode on body while it is shown) */
@@ -149,6 +161,29 @@ body.edit-mode #controls #editBtn {
   background-color: #fff;
   color: #1f2328;
   line-height: 1.6;
+}
+
+/* INV-140 (1): what a document holds stays inside the preview, whatever its
+   place, and under every part of the app: the preview is the box that a
+   fixed element is placed in, and one layer of its own. On paper there are
+   no parts of the app, and a containment can keep a page from breaking.
+   The z-index makes the layer in a browser too that does not know the rest. */
+@media screen {
+  #preview {
+    z-index: 0;
+    contain: layout;
+  }
+}
+
+/* Where the page itself scrolls, layout containment would leave out of the
+   scrolling what is wider than the screen; the announcement of a containment
+   makes the same box and layer and leaves the scrolling as it is. A transform
+   would do so too, but makes each key slower in a long document. */
+@media screen and (any-pointer: coarse) {
+  #preview {
+    contain: none;
+    will-change: contain;
+  }
 }
 
 #preview a {
@@ -409,6 +444,83 @@ blockquote {
   vertical-align: top;
 }
 
+/* Spec: INV-117. Resolve the preview's height before descendants can
+   introduce their own size containers. */
+@property --grsmd-image-screen-height {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@media screen {
+  #preview img:where(:not(td *, th *, .mermaid *, .plantuml-wrapper *, .plantuml-diagram, .external-image-placeholder *)) {
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    max-width: min(100%, var(--grsmd-image-max-width, 100%)) !important;
+    object-fit: contain !important;
+  }
+
+  #preview img:where([width][height], .grsmd-image-width-set):where(:not(td *, th *, .mermaid *, .plantuml-wrapper *, .plantuml-diagram, .external-image-placeholder *)) {
+    height: auto !important;
+    max-height: var(--grsmd-image-max-height, none) !important;
+  }
+}
+
+@media screen and (pointer: fine) {
+  #preview {
+    --grsmd-image-screen-height: calc(100svh - var(--grsmd-image-topbar-height, 100px));
+  }
+
+  #preview img:where(:not(td *, th *, .mermaid *, .plantuml-wrapper *, .plantuml-diagram, .external-image-placeholder *, .grsmd-media-height)) {
+    min-height: 0 !important;
+  }
+
+  #preview img:where(:not(td *, th *, .mermaid *, .plantuml-wrapper *, .plantuml-diagram, .external-image-placeholder *)) {
+    max-height: min(var(--grsmd-image-screen-height), var(--grsmd-image-max-height, var(--grsmd-image-screen-height))) !important;
+  }
+
+  #preview img.grsmd-image-measuring {
+    max-width: var(--grsmd-image-max-width, none) !important;
+    max-height: var(--grsmd-image-max-height, none) !important;
+  }
+
+  #preview .grsmd-image-zoom-frame {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    vertical-align: middle;
+  }
+
+  #preview .grsmd-image-zoom-frame > img,
+  #preview .grsmd-image-zoom-frame > picture > img {
+    display: block;
+    box-sizing: content-box !important;
+    width: var(--grsmd-image-zoom-width) !important;
+    height: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+  }
+}
+
+@media screen and (pointer: fine) and (not (any-pointer: coarse)) {
+  /* Only for a document with images (ImageZoom.ts sets the class; :has()
+     would look at every element again, RVF-144): in a size container each
+     style that a script asks for lays the document out first, which made each
+     opening and closing of a cell of a long table a third slower. */
+  body:not(.view-code) #preview.grsmd-with-images {
+    container-type: size;
+  }
+
+  body:not(.view-code) #preview.grsmd-with-images > * {
+    --grsmd-image-screen-height: 100cqh;
+  }
+
+  #preview .grsmd-image-pannable {
+    cursor: grab;
+  }
+}
+
 .mermaid {
   display: flex;
   justify-content: flex-start;
@@ -510,8 +622,8 @@ blockquote {
     display: none !important;
   }
 
-  /* Search's marks are not printed (INV-80 (8)), nor the spelling window's (INV-113 (11)) */
-  .search-hit,
+  /* Find's marks are not printed (INV-80 (8)), nor the spelling panel's (INV-113 (11)) */
+  .find-hit,
   .spell-hit {
     outline: none !important;
   }
@@ -521,8 +633,8 @@ blockquote {
     color: inherit;
   }
 
-  ::highlight(grsmd-search),
-  ::highlight(grsmd-search-current) {
+  ::highlight(grsmd-find),
+  ::highlight(grsmd-find-current) {
     background-color: transparent;
     color: inherit;
   }
@@ -754,7 +866,7 @@ blockquote {
 .code-file-modal .code-file-preview {
   margin: 8px 0;
   padding: 8px;
-  max-height: 8.5em;
+  max-height: 14em;
   overflow: auto;
   white-space: pre;
   font-family: monospace;
@@ -814,6 +926,18 @@ blockquote {
 
   .dark #controls button:focus-visible {
     outline-color: #1f6feb;
+  }
+
+  body.dark #controls #indexBtn[data-stage="full"] {
+    background: #238636;
+    border-color: #2ea043;
+    color: #ffffff;
+  }
+
+  body.dark #controls #indexBtn[data-stage="current"] {
+    background: #1f6feb;
+    border-color: #1f6feb;
+    color: #ffffff;
   }
 
   body.dark.edit-mode #controls #editBtn {
@@ -1010,10 +1134,17 @@ body.dark #keyHint {
   color: #ffffff;
 }
 
+/* Less motion asked for: the hint goes at once, without the fade (INV-119). */
+@media (prefers-reduced-motion: reduce) {
+  #keyHint {
+    transition: none;
+  }
+}
+
 /* ============================================================
    Index (DocumentIndex): a column of floating panels over the
    preview at its right edge; 75 % opaque so the text behind shows
-   through (owner rulings 2026-10-25, INV-77). sidePanels.js sets
+   through (owner rulings 2026-10-25, INV-77). sidePanels.ts sets
    the column's top, right and max-height.
    ============================================================ */
 #sidePanels {
@@ -1026,7 +1157,7 @@ body.dark #keyHint {
   pointer-events: none; /* only the panels take presses */
 }
 
-#searchPanel,
+#findPanel,
 #spellPanel,
 #indexPanel {
   pointer-events: auto;
@@ -1042,15 +1173,56 @@ body.dark #keyHint {
   min-height: 0; /* shrinks in the column, then scrolls itself */
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 6px 0;
+  padding: 0 0 6px;
 }
 
-#searchPanel {
+#indexPager {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px;
+  overflow-anchor: none;
+  background: #ffffff;
+}
+
+#indexPrevBtn {
+  margin-inline-start: auto;
+}
+
+#indexPrevBtn,
+#indexNextBtn {
+  flex: none;
+}
+
+#indexPager button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#indexCurrentBtn {
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (any-pointer: coarse) {
+  #indexPrevBtn,
+  #indexNextBtn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+#findPanel {
   flex: none;
   padding: 4px;
 }
 
-#searchPanel[hidden],
+#findPanel[hidden],
 #spellPanel[hidden],
 #spellStatus[hidden],
 #indexPanel[hidden],
@@ -1058,35 +1230,35 @@ body.dark #keyHint {
   display: none;
 }
 
-.search-row {
+.find-row {
   display: flex;
   align-items: center;
   gap: 2px;
 }
 
-.search-row + .search-row {
+.find-row + .find-row {
   margin-top: 4px;
 }
 
-.search-row input {
+.find-row input {
   flex: 1;
   min-width: 0;
   font-size: 13px;
   padding: 2px 4px;
 }
 
-.search-row button {
+.find-row button {
   font-size: 12px;
   padding: 1px 5px;
 }
 
-#searchCase[aria-pressed="true"],
-#searchRegex[aria-pressed="true"] {
+#findCase[aria-pressed="true"],
+#findRegex[aria-pressed="true"] {
   background: #0969da;
   color: #fff;
 }
 
-#searchCount {
+#findCount {
   min-width: 4em;
   font-size: 12px;
   text-align: center;
@@ -1094,17 +1266,17 @@ body.dark #keyHint {
 }
 
 /* The block or code line of the current match, and its text (INV-80) */
-.search-hit {
+.find-hit {
   outline: 2px solid #bf8700;
   outline-offset: 2px;
 }
 
-::highlight(grsmd-search) {
+::highlight(grsmd-find) {
   background-color: #ffd33d;
   color: #1f2328;
 }
 
-::highlight(grsmd-search-current) {
+::highlight(grsmd-find-current) {
   background-color: #ffa657;
   color: #1f2328;
 }
@@ -1125,6 +1297,10 @@ body.dark #keyHint {
 
 .index-entry:hover,
 .index-entry:focus-visible {
+  background: rgba(9, 105, 218, 0.15);
+}
+
+.index-entry[aria-current="true"] {
   background: rgba(9, 105, 218, 0.15);
 }
 
@@ -1165,7 +1341,7 @@ body.dark #keyHint {
 }
 
 /* ============================================================
-   The spelling window (INV-113): under Find, above the Index. Its
+   The spelling panel (INV-113): under Find, above the Index. Its
    list scrolls inside it when the column is short.
    ============================================================ */
 #spellPanel {
@@ -1273,7 +1449,7 @@ body.dark #keyHint {
     color: #f0f6fc;
   }
 
-  body.dark #searchPanel,
+  body.dark #findPanel,
   body.dark #spellPanel,
   body.dark #indexPanel {
     background: rgba(21, 27, 35, 0.85);
@@ -1281,21 +1457,29 @@ body.dark #keyHint {
     border-color: #3d444d;
   }
 
+  body.dark #indexPager {
+    background: #151b23;
+  }
+
   body.dark .index-entry:hover,
   body.dark .index-entry:focus-visible {
     background: rgba(56, 139, 253, 0.25);
   }
 
-  body.dark .search-hit {
+  body.dark .index-entry[aria-current="true"] {
+    background: rgba(56, 139, 253, 0.25);
+  }
+
+  body.dark .find-hit {
     outline-color: #d29922;
   }
 
-  body.dark ::highlight(grsmd-search) {
+  body.dark ::highlight(grsmd-find) {
     background-color: #9e6a03;
     color: #f0f6fc;
   }
 
-  body.dark ::highlight(grsmd-search-current) {
+  body.dark ::highlight(grsmd-find-current) {
     background-color: #bd561d;
     color: #f0f6fc;
   }
@@ -1304,11 +1488,23 @@ body.dark #keyHint {
 /* ============================================================
    Code View: Body with line numbers via CSS counter
    ============================================================ */
+/* The height of a line of code, in the view and in the editor: 20.75 px, a
+   multiple of 1/4 px. WebKit adds up the lines of one text in 32-bit floats,
+   which hold such a height exactly far down; with 20.8 px (1.6) the colored
+   layer stood off the textarea from about line 12,600 on. A number and not
+   px: WebKit cuts only a number to its layout steps, so with px the lines
+   part at a zoom of 1.1 from the first line on.
+   Spec: INV-85 (1-j) */
+#codeViewBody,
+#codeEditBody {
+  --code-line-height: 1.5962;
+}
+
 #codeViewBody {
   counter-reset: line;
   font-family: monospace;
   font-size: 13px;
-  line-height: 1.6;
+  line-height: var(--code-line-height);
   white-space: pre;
   background: #ffffff;
   color: #1f2328;
@@ -1381,7 +1577,7 @@ body.dark #keyHint {
   min-height: 100%;
   font-family: monospace;
   font-size: 13px;
-  line-height: 1.6;
+  line-height: var(--code-line-height);
   tab-size: 4;
   background: #ffffff;
   color: #1f2328;
@@ -1402,14 +1598,17 @@ body.dark #keyHint {
 .code-edit-stack {
   position: relative;
   flex: 1 0 auto;
-  /* room for the lines typed since the layer was written (1.6em: the line height) */
-  padding-bottom: calc(var(--code-extra-lines, 0) * 1.6em);
+  /* room for the lines typed since the layer was written */
+  padding-bottom: calc(var(--code-extra-lines, 0) * var(--code-line-height) * 1em);
 }
 
 /* Plain (over CONFIG.codeEdit.highlightMaxChars): the layer is empty, the
-   number of lines gives the height (the line height and the paddings) */
-.code-edit-plain .code-edit-stack {
-  min-height: calc(var(--code-lines, 0) * 1.6em + 44px);
+   number of lines gives the height (the line height and the paddings).
+   Spec: INV-148. The same for colored JSON rows, which have no place in
+   the flow. */
+.code-edit-plain .code-edit-stack,
+.code-edit-json .code-edit-stack {
+  min-height: calc(var(--code-lines, 0) * var(--code-line-height) * 1em + 44px);
 }
 
 /* #codeEditBody: over the pre rules of the Markdown view (light and dark) */
@@ -1434,18 +1633,74 @@ body.dark #keyHint {
   color: inherit;
 }
 
+.code-edit-json-row {
+  position: absolute;
+  left: 0;
+  width: max-content;
+  white-space: pre;
+}
+
+.code-edit-json-pending .code-edit-input {
+  color: inherit;
+}
+
+.code-edit-json-check {
+  align-self: center;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.code-edit-json-paper {
+  display: none;
+}
+
+@media screen {
+  #codeEditBody.code-edit-json-pending .code-edit-json-row {
+    visibility: hidden;
+  }
+
+  #codeEditBody .code-edit-json-window .code-edit-match,
+  #codeEditBody .code-edit-json-window .code-edit-match::highlight(grsmd-find),
+  #codeEditBody .code-edit-json-window .code-edit-match::highlight(grsmd-find-current) {
+    color: transparent;
+  }
+}
+
 /* Spec: INV-86 (e). */
 .code-edit-char-sample {
   position: absolute;
+  top: 0;
+  left: 0;
   visibility: hidden;
   letter-spacing: normal;
   white-space: pre;
+}
+
+/* Spec: INV-130. A textarea laid out as the editor's, as small as it can be, so its scroll width is its text's */
+textarea.code-edit-char-sample {
+  box-sizing: border-box;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  resize: none;
+  font: inherit;
+  line-height: inherit;
+  tab-size: inherit;
 }
 
 /* A block of lines (INV-86 (a)): a block box, so WebKit lays out only the
    block a key writes (inline blocks: about 12 ms a key among 32,000 spans) */
 .code-edit-block {
   display: block;
+}
+
+/* Spec: INV-86 (2). Find's match, alone in an empty layer */
+.code-edit-match {
+  position: absolute;
+  left: 0;
 }
 
 .code-edit-input {
@@ -1592,16 +1847,22 @@ body.dark #keyHint {
 }
 
 /* Plain, or the layer could not follow an edit (INV-86): the textarea's
-   own text shows; the layer is hidden on the screen. */
+   own text shows; the layer shows no text on the screen. */
 .code-edit-plain .code-edit-input,
 .code-edit-typing .code-edit-input {
   color: inherit;
 }
 
 @media screen {
-  #codeEditBody.code-edit-plain .code-edit-layer,
   #codeEditBody.code-edit-typing .code-edit-layer {
     visibility: hidden;
+  }
+
+  /* Spec: INV-86 (2), INV-130 (6). The layer holds the marks only; the textarea shows the text */
+  #codeEditBody.code-edit-plain .code-edit-layer,
+  #codeEditBody.code-edit-plain .code-edit-block::highlight(grsmd-find),
+  #codeEditBody.code-edit-plain .code-edit-block::highlight(grsmd-find-current) {
+    color: transparent;
   }
 
   body.dark #codeEditBody {
@@ -1624,8 +1885,14 @@ body.dark #keyHint {
 
 /* Print shows the text as the view does: the layer, not the textarea */
 @media print {
-  .code-edit-input {
+  .code-edit-input,
+  .code-edit-match {
     display: none;
+  }
+
+  /* Spec: INV-85 (1). The shift belongs to the screen's zoom */
+  .code-edit-block {
+    top: auto !important;
   }
 }
 
@@ -1790,6 +2057,9 @@ body.view-code.dark #editor {
    the monospace below is for the other types. */
 .md-block-editor {
   display: block;
+  /* Always, not only over the marks' layer: Firefox throws the typed text's
+     undo history away when the position of a textarea changes. */
+  position: relative;
   box-sizing: border-box;
   width: 100%;
   margin: 4px 0;
@@ -1828,7 +2098,7 @@ body.view-code.dark #editor {
   }
 }
 
-/* Invisible character marks (INV-70): a layer right behind the block
+/* Hidden character marks (INV-70): a layer right behind the block
    editor with the same text box (font, size, padding, border width,
    wrapping; the text style the editor takes from its block (INV-83) is
    copied by InvisibleCharOverlay); its text is transparent, only the marks
@@ -1871,7 +2141,6 @@ body.view-code.dark #editor {
 }
 
 .md-block-editor.md-block-editor-overlaid {
-  position: relative;
   z-index: 1;
   background: transparent;
 }
@@ -2009,6 +2278,43 @@ body.dark.edit-mode #preview > .md-block-table > .grsmd-table-tab {
 
   body.dark #preview span[style*="#1A7F37" i] {
     color: #3FB950 !important;
+  }
+}
+
+/* INV-107: the label has no text node to select or copy. */
+@media screen {
+  #preview > .md-block-page-break > .grsmd-page-break-mark {
+    display: grid;
+    align-items: center;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  #preview > .md-block-page-break > .grsmd-page-break-mark::before,
+  #preview > .md-block-page-break > .grsmd-page-break-mark::after {
+    grid-area: 1 / 1;
+  }
+
+  #preview > .md-block-page-break > .grsmd-page-break-mark::before {
+    content: "";
+    border-top: 1px dotted #d1d9e0;
+  }
+
+  #preview > .md-block-page-break > .grsmd-page-break-mark::after {
+    content: attr(data-label);
+    justify-self: center;
+    background-color: #fff;
+    color: #59636e;
+    font-size: 12px;
+  }
+
+  body.dark #preview > .md-block-page-break > .grsmd-page-break-mark::before {
+    border-color: #3d444d;
+  }
+
+  body.dark #preview > .md-block-page-break > .grsmd-page-break-mark::after {
+    background-color: #0d1117;
+    color: #9198a1;
   }
 }
 
@@ -2270,6 +2576,48 @@ body.dark.edit-mode #preview > .md-block-empty.md-block-editing {
   cursor: default;
 }
 
+/* the height kept for the diagram is the whole box (INV-132 (2)); a box whose
+   diagram could not be drawn shows its source (5.28 (6)) */
+.mermaid.mermaid-loading {
+  box-sizing: border-box;
+  white-space: pre-wrap;
+}
+
+@media screen {
+  /* The saved PlantUML height includes the padding of the box (INV-120 (6)). */
+  pre.grsmd-media-height,
+  .plantuml-loading.grsmd-media-height {
+    box-sizing: border-box;
+  }
+}
+
+@media screen {
+  /* The saved image height includes padding and borders (INV-120 (6)). */
+  #preview img.grsmd-media-height {
+    box-sizing: border-box !important;
+  }
+}
+
+/* a browser that lays out the paper before the diagrams are drawn prints the
+   source of a diagram, not "Loading diagram..." (INV-132 (6)) */
+@media print {
+  .mermaid[data-waiting-source] {
+    min-height: 0 !important;
+    height: auto !important;
+    font-size: 0;
+  }
+
+  .mermaid[data-waiting-source] > * {
+    display: none;
+  }
+
+  .mermaid[data-waiting-source]::before {
+    content: attr(data-waiting-source);
+    font-size: 13px;
+    white-space: pre-wrap;
+  }
+}
+
 /* nothing to copy yet: the bar keeps its room and shows once it is drawn */
 .diagram-copy-bar:has(+ .mermaid-loading) {
   visibility: hidden;
@@ -2319,6 +2667,7 @@ div.math-pending {
 
 .edit-palette,
 .edit-palette-popover {
+  --grsmd-palette-button: 28px; /* Provisional: OPI-7 */
   -webkit-touch-callout: none; /* INV-68: no callout on a touch long press */
 }
 
@@ -2327,22 +2676,22 @@ div.math-pending {
   display: none;
 }
 
-/* 7 columns x 2 rows, no separators (5.15.1) */
+/* 5 columns x 2 rows, no separators (5.15.1, INV-145) */
 .edit-palette-row {
   display: grid;
-  grid-template-columns: repeat(7, 28px);
+  grid-template-columns: repeat(5, var(--grsmd-palette-button));
   align-items: center;
   gap: 4px;
 }
 
 /* The code editor's palette (INV-85, NE-2): grip, Save, Save as, Undo, Redo
-   and Search in one row */
+   and Find in one row */
 .edit-palette-btn[hidden] {
   display: none;
 }
 
 .edit-palette.edit-palette-code .edit-palette-row {
-  grid-template-columns: repeat(6, 28px);
+  grid-template-columns: repeat(6, var(--grsmd-palette-button));
 }
 
 .edit-palette.edit-palette-code .edit-palette-row + .edit-palette-row {
@@ -2351,8 +2700,8 @@ div.math-pending {
 
 .edit-palette-btn {
   box-sizing: border-box;
-  width: 28px;
-  height: 28px;
+  width: var(--grsmd-palette-button);
+  height: var(--grsmd-palette-button);
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -2413,8 +2762,8 @@ div.math-pending {
 
 .edit-palette-grip {
   position: relative;
-  width: 28px;
-  height: 28px;
+  width: var(--grsmd-palette-button);
+  height: var(--grsmd-palette-button);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2429,7 +2778,7 @@ div.math-pending {
 
 /* Minimized (INV-68, 11-f): the grip only; a dot while unsaved */
 .edit-palette.edit-palette-minimized .edit-palette-row:first-child {
-  grid-template-columns: 28px;
+  grid-template-columns: var(--grsmd-palette-button);
 }
 
 .edit-palette.edit-palette-minimized .edit-palette-row > :not(.edit-palette-grip),
@@ -2473,6 +2822,48 @@ div.math-pending {
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* Sub-palettes wrap their buttons within their available space (INV-145). */
+.edit-palette-sub-palette {
+  width: max-content;
+  flex-wrap: wrap;
+  overflow: auto;
+  touch-action: pan-x pan-y;
+}
+
+.edit-palette-sub-palette.edit-palette-popover-rows {
+  flex-wrap: nowrap;
+}
+
+.edit-palette-sub-palette .edit-palette-popover-row {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+}
+
+.edit-palette-sub-palette .edit-palette-btn {
+  flex: 0 0 var(--grsmd-palette-button);
+}
+
+/* A button that shows words (INV-116) */
+.edit-palette-btn.edit-palette-text {
+  width: auto;
+  flex: 1 0 auto;
+  padding: 0 10px;
+  font: 12px system-ui, sans-serif;
+}
+
+/* the print window is still to come (INV-116 (4-d)). A class and no :has():
+   a :has() on the body makes Chromium look at every element of the preview
+   again at each change of the page (RVF-144) */
+body.is-print-awaited :is(#preview, .edit-palette, .edit-palette-popover),
+body.is-print-awaited :is(#preview, .edit-palette, .edit-palette-popover) * {
+  cursor: progress !important;
+}
+
+/* the code editor's [Save as] opens no menu */
+.edit-palette-code .edit-palette-submenu {
+  display: none;
 }
 
 /* Text format: its rows, one under the other (the formats, then the math) */
@@ -2537,23 +2928,23 @@ div.math-pending {
   color: #9198a1;
 }
 
-/* Touch: larger buttons are a PRT-V09 decision (spec 5.15.1); 28 px for now. */
-
 @media print {
   .edit-palette,
   .edit-palette-popover,
   .grsmd-gap-insert,
   .grsmd-block-range-bar,
-  #preview > .md-block-hidden,
-  #preview > .md-block-empty,
+  #preview > .md-block-hidden:not(.md-block-editing),
+  #preview > .md-block-empty:not(.md-block-editing),
   .md-invisible-overlay,
   #preview > .md-block-table > .grsmd-table-tab {
     display: none !important;
   }
 
-  /* INV-53: no cell frame and no marks in print; no block range frame (INV-74) */
+  /* INV-53: no cell frame, no frame of the block under the mouse and no
+     marks in print; no block range frame (INV-74) */
   #preview td.grsmd-cell-editing,
   #preview th.grsmd-cell-editing,
+  body.edit-mode #preview > .md-block:hover,
   body.edit-mode #preview > .md-block.md-block-range {
     outline: none;
   }

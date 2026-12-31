@@ -1,0 +1,58 @@
+[the palette] palette hidden
+[Edit]: edit mode on; palette shown
+e: edit mode on; palette shown
+[Save]: file: startPermissionRequest; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "# Top /  / Typed above."; drawn: 4 blocks out, 2 in; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+S (kept): file: startPermissionRequest; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "# Top /  / Typed above."; drawn: 4 blocks out, 2 in; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+Shift+S (kept): file: startSavePicker:doc.md; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "# Top /  / Typed above."; drawn: 4 blocks out, 2 in; file: writeFile:picked.md; toast Saved: picked.md; unsaved mark off
+[Reload]: file: readFile; question unsavedConfirm; #editor gets the document's text; drawn: 4 blocks out, 4 in; unsaved mark off
+r: file: readFile; question unsavedConfirm; #editor gets the document's text; drawn: 4 blocks out, 4 in; unsaved mark off
+[Light]: model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "# Top /  / Typed above."; drawn: 4 blocks out, 2 in
+[Dark]: model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "# Top /  / Typed above."; drawn: 4 blocks out, 2 in; theme dark
+l: model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "# Top /  / Typed above."; drawn: 4 blocks out, 2 in
+d: model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "# Top /  / Typed above."; drawn: 4 blocks out, 2 in; theme dark
+[Clear]: question unsavedConfirm; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered; unsaved mark off
+c: question unsavedConfirm; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered; unsaved mark off
+Esc: nothing
+Esc held: nothing
+Esc in an IME: nothing
+ArrowUp (kept): scroll -1
+ArrowDown (kept): scroll 1
+i: index shown
+f (kept): focus: #findInput; find shown
+n: new tab
+p: nothing
+Delete: nothing
+Backspace held: nothing
+Ctrl+F: nothing
+Ctrl+Z: nothing
+Ctrl+Z held: nothing
+Ctrl+Shift+Z: nothing
+Ctrl+Y: nothing
+Ctrl+C: nothing
+Ctrl+X: nothing
+Ctrl+B: nothing
+Ctrl+I: nothing
+Ctrl+Left: nothing
+Ctrl+Right: nothing
+Enter: nothing
+Shift+Enter: nothing
+Ctrl+Enter: nothing
+Alt+Enter: nothing
+Enter in an IME: nothing
+copy event: nothing
+paste event: nothing
+click on the page: nothing
+double click: edit mode on; palette shown; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> "# Top /  / Typed above."; toast editorRenderedFirst; drawn: 4 blocks out, 2 in
+closing the tab (kept): nothing
+palette: undo: nothing
+palette: redo: nothing
+palette: find: focus: #findInput; find shown
+palette: bold: nothing
+palette: insertRow: nothing
+palette: insertColumn: nothing
+palette: rowDelete: nothing
+palette: columnDelete: nothing
+palette: alignColumn: nothing
+palette: insertTable: nothing
+palette: insertMermaid: nothing
+palette: insertMathBox: nothing

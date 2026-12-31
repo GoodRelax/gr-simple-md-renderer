@@ -1,10 +1,6 @@
-import { test, expect, renderMarkdown, settled } from "./fixtures.js";
+import { test, expect, renderMarkdown, settled, touchDevice, pressOnTouchDevice } from "./fixtures.js";
 
-// A block editor shows its text as the rendered block does (INV-83), opens
-// with the caret where the block was double-clicked, and keeps that line
-// where it was on screen when it opens and when it is committed (INV-84).
-// Fitting its height while typing does not move the view (INV-40). Owner
-// rulings ESF-1 to ESF-8 (2026-10-27 to 2026-10-29).
+// Spec: INV-40, INV-83, INV-84.
 
 test.beforeEach(() => test.slow());
 
@@ -19,7 +15,7 @@ const DOC = [
   "Last paragraph " + "tail words here ".repeat(80),
 ].join("\n");
 
-/** The first rendered character of text in the preview: its centre and top. */
+/** Summary: The function shall return the centre and the top of the first character of the nth place where the preview shows the text. */
 async function renderedChar(page, text, nth = 1) {
   return page.evaluate(
     ({ text, nth }) => {
@@ -41,7 +37,7 @@ async function renderedChar(page, text, nth = 1) {
   );
 }
 
-/** In the open editor: the top on screen of the first character of text, and the text around the caret. */
+/** Summary: The function shall return, for the open editor, the top on screen of the first character of text, and the text around the caret. */
 async function editorState(page, text) {
   return page.evaluate((text) => {
     const ta = document.querySelector("#preview textarea.md-block-editor");
@@ -61,7 +57,7 @@ async function editorState(page, text) {
   }, text);
 }
 
-/** Scroll the preview so that text is at the given top. */
+/** Summary: The function shall scroll the preview so that text stands at the given top. */
 async function scrollTextTo(page, text, top) {
   await page.evaluate(
     ({ text, top }) => {
@@ -87,9 +83,9 @@ async function open(page) {
   await settled(page);
 }
 
-test("a code block opens with the caret on the double-clicked line, which stays where it was; typing and Esc keep it there (INV-84)", async ({ page, browserName }) => {
+test("INV-84 should open a code block with the caret on the double-clicked line, which stays where it was, and keep it there while typing and at Esc", async ({ page, browserName }) => {
   await open(page);
-  // line 30 well inside the block, whose top is above what is shown
+  // Why: Line 30 is well inside the block, whose top is above what is shown.
   await scrollTextTo(page, "line30 ", 300);
   const before = await renderedChar(page, "line30 ");
   await page.mouse.dblclick(before.x + 20, before.y);
@@ -109,10 +105,10 @@ test("a code block opens with the caret on the double-clicked line, which stays 
   expect(Math.abs(committed.top - before.top)).toBeLessThanOrEqual(1);
 });
 
-test("a paragraph with links before the double-clicked word: the caret is at that word, and its line stays (INV-84)", async ({ page, browserName }) => {
+test("INV-84 should put the caret at the double-clicked word of a paragraph with links before it, and keep its line in place", async ({ page, browserName }) => {
   await open(page);
   await scrollTextTo(page, "Paragraph 3 ", 200);
-  // the fifth " text " of paragraph 3: five links come before it
+  // Why: Five links come before the fifth " text " of paragraph 3.
   const word = await page.evaluate(() => {
     const p = [...document.querySelectorAll("#preview p")].find((el) => el.textContent.startsWith("Paragraph 3 "));
     const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
@@ -135,7 +131,7 @@ test("a paragraph with links before the double-clicked word: the caret is at tha
     const ta = document.querySelector("#preview textarea.md-block-editor");
     return { before: ta.value.slice(0, ta.selectionStart) };
   });
-  // five links and their destinations before it; the caret right before "text"
+  // Why: Five links and their destinations stand before the caret, which is right before "text".
   expect(state.before.split("](https://").length - 1).toBe(5);
   expect(state.before).toMatch(/\*\*bold\*\* $/);
   await page.keyboard.press("Escape");
@@ -159,9 +155,7 @@ test("a paragraph with links before the double-clicked word: the caret is at tha
   expect(Math.abs(after - word.top)).toBeLessThanOrEqual(1);
 });
 
-// A list, a quote and a paragraph, each long enough to wrap, with text
-// above and below: the view can scroll both ways to keep a line (the
-// editor may wrap a line where the rendered block does not).
+// Why: Each block is long enough to wrap and has text above and below, so the view can scroll both ways to keep a line (the editor may wrap a line where the rendered block does not).
 const FILLER = (from, count) => Array.from({ length: count }, (_, i) => `Filler ${from + i} ` + "lorem ipsum dolor sit amet ".repeat(6));
 const KINDS_DOC = [
   ...FILLER(0, 20),
@@ -171,7 +165,7 @@ const KINDS_DOC = [
   ...FILLER(20, 20),
 ].join("\n\n");
 
-test("edit mode: one press on a list item, a quote, a paragraph opens with the caret at the pressed word, and its line stays (INV-84)", async ({ page, browserName }) => {
+test("INV-84 should open a list item, a quote and a paragraph at one press in edit mode with the caret at the pressed word, and keep its line in place", async ({ page, browserName }) => {
   await page.goto("/");
   await renderMarkdown(page, KINDS_DOC);
   await settled(page);
@@ -186,7 +180,7 @@ test("edit mode: one press on a list item, a quote, a paragraph opens with the c
   ]) {
     await scrollTextTo(page, word, 300);
     const before = await renderedChar(page, word);
-    // the left edge of the word's first character: the caret goes before it
+    // Why: The press is at the left edge of the word's first character, so the caret goes before it.
     await page.mouse.click(before.x - 2, before.y);
     await expect(editor).toBeFocused();
     const opened = await editorState(page, word);
@@ -202,7 +196,7 @@ test("edit mode: one press on a list item, a quote, a paragraph opens with the c
   }
 });
 
-test("the editor shows its text as the rendered block does: paragraph, heading, code (INV-83)", async ({ page }) => {
+test("INV-83 should show its text in the editor as the rendered block does: paragraph, heading, code", async ({ page }) => {
   await open(page);
   const cases = [
     { selector: "#preview p", pick: "Paragraph 2 ", text: "p" },
@@ -234,9 +228,10 @@ test("the editor shows its text as the rendered block does: paragraph, heading, 
 
 for (const touch of [false, true]) {
   test.describe(touch ? "touch: the document scrolls" : "mouse: the preview scrolls", () => {
-    if (touch) test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+    if (touch) test.use(touchDevice({ width: 390, height: 844 }));
 
-    test("typing at the end of the last block, scrolled to the end, does not move the view (INV-40)", async ({ page, browserName }) => {
+    test("INV-40 should not move the view while typing at the end of the last block, scrolled to the end", async ({ page, browserName }) => {
+      const press = (target, options) => (touch ? pressOnTouchDevice(browserName, target, options) : target.click(options));
       await open(page);
       const scrollPos = () => page.evaluate((t) => (t ? window.scrollY : document.querySelector("#preview").scrollTop), touch);
       await page.evaluate((t) => {
@@ -246,11 +241,11 @@ for (const touch of [false, true]) {
           preview.scrollTop = preview.scrollHeight;
         }
       }, touch);
-      await page.locator("#editBtn").click();
+      await press(page.locator("#editBtn"));
       await expect(page.locator("body")).toHaveClass(/\bedit-mode\b/);
       await settled(page);
       const last = await renderedChar(page, "Last paragraph");
-      await page.locator("#preview p", { hasText: "Last paragraph" }).click({ position: { x: 5, y: 5 } });
+      await press(page.locator("#preview p", { hasText: "Last paragraph" }), { position: { x: 5, y: 5 } });
       const editor = page.locator("#preview textarea.md-block-editor");
       await expect(editor).toBeFocused();
       const start = await scrollPos();
@@ -265,16 +260,14 @@ for (const touch of [false, true]) {
   });
 }
 
-// The owner's case (ESF-8, 2026-10-29, Edge): the last block is a tall code block,
-// mostly blank lines, typed into in its middle. Fitting the height shrank the
-// editor for a moment, so Chromium too clamped the scroll: before the fix the
-// view moved 351 px at the first key and 21 px more at each Enter.
+// Why: This is the owner's case (ESF-8, 2026-10-29, Edge): the last block is a tall code block, mostly blank lines, typed into in its middle.
+// Why: Fitting the height shrank the editor for a moment, so Chromium too clamped the scroll: before the fix the view moved 351 px at the first key and 21 px more at each Enter.
 const TALL_CODE_DOC = [
   ...Array.from({ length: 20 }, (_, i) => `Paragraph ${i} ` + "lorem ipsum dolor sit amet ".repeat(8)),
   ["```text", "first", ...Array(22).fill(""), "marker", "edit1", ...Array(20).fill(""), "edit2", ...Array(40).fill(""), "last", "```"].join("\n"),
 ].join("\n\n");
 
-test("typing in the middle of a tall code block at the end of the document does not move the view (INV-40)", async ({ page, browserName }) => {
+test("INV-40 should not move the view while typing in the middle of a tall code block at the end of the document", async ({ page, browserName }) => {
   await page.goto("/");
   await renderMarkdown(page, TALL_CODE_DOC);
   await settled(page);
@@ -301,28 +294,22 @@ test("typing in the middle of a tall code block at the end of the document does 
   expect(Math.abs(committed.top - before.top)).toBeLessThanOrEqual(1);
 });
 
-test("the Index and Search panels let 15% of what is behind show through (INV-77, INV-80)", async ({ page }) => {
+test("INV-77, INV-80 should let 15% of what is behind show through the Index and the find box", async ({ page }) => {
   await open(page);
   await page.locator("#indexBtn").click();
-  await page.locator("#searchBtn").click();
-  for (const id of ["#indexPanel", "#searchPanel"]) {
+  await page.locator("#findBtn").click();
+  for (const id of ["#indexPanel", "#findPanel"]) {
     await expect(page.locator(id)).toBeVisible();
-    expect(await page.locator(id).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(255, 255, 255, 0.85)");
+    await expect(page.locator(id)).toHaveCSS("background-color", "rgba(255, 255, 255, 0.85)");
   }
 });
 
-// Timing depends on the machine: only with GRSMD_PERF=1, as the other timing
-// checks. INV-84 (performance): finding the double-clicked character in the
-// rendered block and in its source, placing the caret and keeping its line
-// must not make opening a large block slow: from the double click to the
-// open editor laid out, within a browser's long task (50 ms, as INV-74).
-// Measured 2026-10-28, develop before INV-84 / with it, three runs each
-// (ms): 5,000 lines 45, 42, 55 / 49, 55, 51; highlighted 11, 14, 12 / 16,
-// 27, 17; 100 KB paragraph 18, 17, 24 / 36, 41, 33. The 5,000 lines took
-// about 45 ms before (laying out the editor's 200 KB is most of it), so
-// their budget is 80 ms. Esc to the committed block drawn again is logged
-// only: it is the block's render (85 to 95 ms for the 100 KB paragraph,
-// before and with INV-84 alike).
+// Spec: INV-84, INV-51.
+// Why: Timing depends on the machine, so the timing checks run only with GRSMD_PERF=1.
+// Why: Finding the double-clicked character in the rendered block and in its source, placing the caret and keeping its line must not make the opening of a large block slow, so the time from the double click to the open editor laid out stays within a browser's long task (50 ms, as INV-74).
+// Why: Measured 2026-10-28, develop before INV-84 / with it, three runs each (ms): 5,000 lines 45, 42, 55 / 49, 55, 51; highlighted 11, 14, 12 / 16, 27, 17; 100 KB paragraph 18, 17, 24 / 36, 41, 33.
+// Why: The 5,000 lines took about 45 ms before (laying out the editor's 200 KB is most of it), so their budget is 80 ms.
+// Why: The time from Esc to the committed block drawn again is only logged, because it is the block's render (85 to 95 ms for the 100 KB paragraph, before and with INV-84 alike).
 const PERF_CASES = [
   {
     name: "a code block of 5,000 lines (no highlighting)",
@@ -345,7 +332,7 @@ const PERF_CASES = [
 ];
 
 for (const c of PERF_CASES) {
-  test(`INV-84 (performance): ${c.name}: double click to open within ${c.budget} ms`, async ({ page, browserName }) => {
+  test(`INV-84 (performance) should open ${c.name} within ${c.budget} ms of a double click`, async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "measured in Chrome (INV-51)");
     test.skip(process.env.GRSMD_PERF !== "1", "timing: GRSMD_PERF=1 only");
     test.setTimeout(180000);
@@ -386,13 +373,9 @@ for (const c of PERF_CASES) {
   });
 }
 
-// INV-40 (performance, logged only): one key in a paragraph of a 1 MB
-// document, from the input to the layout read after it. Fitting the editor's
-// height lays out the whole document once; before review M1 (2026-10-29) the
-// scroll was read before that too, which laid it out once more at each key.
-// The budget is the review standard's G10 (a quarter of a frame, 4 ms); no
-// number is set in the spec, so this logs the median (coordinator ruling
-// 2026-10-29). The measures are in the spec at INV-40.
+// Spec: INV-40.
+// Why: The time runs from the input of one key to the layout read after it, because fitting the editor's height lays out the whole document once; before review M1 (2026-10-29) the scroll was read before that too, which laid it out once more at each key.
+// Why: The budget of the review standard's G10 (a quarter of a frame, 4 ms) is no number of the spec, so this only logs the median (coordinator ruling 2026-10-29), and the measures are in the spec at INV-40.
 const BIG_DOC = Array.from({ length: 3000 }, (_, i) => {
   if (i % 10 === 0) return `## Section ${i}`;
   if (i % 10 === 5) return `- item ${i} one\n- item ${i} two\n- item ${i} three`;
@@ -403,7 +386,7 @@ for (const where of [
   { name: "in the middle", pick: "Para 1501 " },
   { name: "near the end", pick: "Para 2991 " },
 ]) {
-  test(`INV-40 (performance): one key in a paragraph ${where.name} of a 1 MB document (logged)`, async ({ page, browserName }) => {
+  test(`INV-40 (performance) should log the time of one key in a paragraph ${where.name} of a 1 MB document`, async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "measured in Chrome (INV-51)");
     test.skip(process.env.GRSMD_PERF !== "1", "timing: GRSMD_PERF=1 only");
     test.setTimeout(180000);
@@ -419,8 +402,7 @@ for (const where of [
       const ta = document.querySelector("#preview textarea.md-block-editor");
       const out = [];
       for (let k = 0; k < 15; k++) {
-        // a frame between keys, as when typing: the layout is current and
-        // the scroll events of the last key have come
+        // Why: A frame lies between the keys, as when typing, so the layout is current and the scroll events of the last key have come.
         await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
         const t0 = performance.now();
         ta.setRangeText(k % 5 === 4 ? "\n" : "x", ta.selectionStart, ta.selectionStart, "end");
@@ -437,13 +419,12 @@ for (const where of [
   });
 }
 
-// INV-40 (performance, logged only): in a code block of 5,000 lines, one key
-// that adds a letter (the editor is measured as it is) and one Backspace
-// (measured short), from the input to the layout read after it. Laying out
-// the editor's 200 KB is most of it, before the iPad fix (2026-10-31) too.
+// Spec: INV-40.
+// Why: A key that adds a letter measures the editor as it is, and a Backspace measures it short.
+// Why: Laying out the editor's 200 KB is most of the time, before the iPad fix (2026-10-31) too.
 const LONG_CODE = ["Intro.", "", "```", ...Array.from({ length: 5000 }, (_, n) => `value_${n} = compute(${n}) + offset; // line ${n}`), "```", "", "Outro."].join("\n");
 
-test("INV-40 (performance): a letter and a Backspace in a code block of 5,000 lines (logged)", async ({ page, browserName }) => {
+test("INV-40 (performance) should log the time of a letter and of a Backspace in a code block of 5,000 lines", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "measured in Chrome (INV-51)");
   test.skip(process.env.GRSMD_PERF !== "1", "timing: GRSMD_PERF=1 only");
   test.setTimeout(180000);

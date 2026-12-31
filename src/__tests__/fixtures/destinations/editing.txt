@@ -1,0 +1,58 @@
+[the palette] palette shown, menu open: none; buttons on: Mermaid Table MathBox InsertTable
+[Edit]: palette hidden; edit mode off
+e: palette hidden; edit mode off
+[Save]: file: startPermissionRequest; file: getFile; file: writeFile:doc.md; toast Saved: doc.md
+Ctrl+S (kept): file: startPermissionRequest; file: getFile; file: writeFile:doc.md; toast Saved: doc.md
+Ctrl+Shift+S (kept): file: startSavePicker:doc.md; file: writeFile:picked.md; toast Saved: picked.md
+[Reload]: file: readFile; drawn: 4 blocks out, 4 in
+r: file: readFile; drawn: 4 blocks out, 4 in
+[Light]: drawn: 4 blocks out, 4 in
+[Dark]: drawn: 4 blocks out, 4 in; theme dark
+l: drawn: 4 blocks out, 4 in
+d: drawn: 4 blocks out, 4 in; theme dark
+[Clear]: palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered
+c: palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered
+Esc: palette hidden; edit mode off
+Esc held (kept): nothing
+Esc in an IME: palette hidden; edit mode off
+ArrowUp (kept): scroll -1
+ArrowDown (kept): scroll 1
+i: index shown
+f (kept): focus: #findInput; find shown
+n: new tab
+p: nothing
+Delete: nothing
+Backspace held: nothing
+Ctrl+F (kept): focus: #findInput; find shown
+Ctrl+Z (kept): nothing
+Ctrl+Z held (kept): nothing
+Ctrl+Shift+Z (kept): nothing
+Ctrl+Y (kept): nothing
+Ctrl+C: nothing
+Ctrl+X: nothing
+Ctrl+B: nothing
+Ctrl+I: nothing
+Ctrl+Left: nothing
+Ctrl+Right: nothing
+Enter: nothing
+Shift+Enter: nothing
+Ctrl+Enter: nothing
+Alt+Enter: nothing
+Enter in an IME: nothing
+copy event: nothing
+paste event: nothing
+click on the page: nothing
+double click: block editor opened: "Para one."; focus: block editor
+closing the tab: nothing
+palette: undo: nothing
+palette: redo: nothing
+palette: find: focus: #findInput; find shown
+palette: bold: nothing
+palette: insertRow: nothing
+palette: insertColumn: nothing
+palette: rowDelete: nothing
+palette: columnDelete: nothing
+palette: alignColumn: nothing
+palette: insertTable: model: line 11, "" -> "| Col1 | Col2 | Col3 | / |---|---|---| / |  |  |  | / |  |  ..."; #editor gets the document's text; drawn: 1 blocks out, 2 in; unsaved mark on; cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+palette: insertMermaid: model: line 11, "" -> "```mermaid / flowchart TD /     Start([Start]) -->|input| Ch..."; #editor gets the document's text; drawn: 1 blocks out, 2 in; unsaved mark on; block editor opened: "```mermaid / flowchart TD /     Start([Start]) -->|input| Ch..."; focus: block editor
+palette: insertMathBox: model: line 11, "" -> "Maxwell's Equations /  / $$ / \begin{aligned} / \nabla \cdot..."; #editor gets the document's text; drawn: 1 blocks out, 7 in; unsaved mark on

@@ -1,6 +1,6 @@
 // Spec: INV-82, 5.18.
-// Summary: npm run build:beta builds production (the same vite build as npm run build, mode "production") into output/beta/, then runs this tool (node tools/buildBeta.mjs <production index.html> <.../grsmd-beta.html>), which writes docs/grsmd-beta.html: that file with only its robots meta set to "noindex".
-// Why: The owner decided so on 2026-10-25, with no BETA mark and the same help (owner's ruling 2026-10-26).
+// Summary: node tools/buildBeta.mjs <production index.html> <.../grsmd-beta.html> shall write the beta file, which is the production file with only its robots meta set to "noindex".
+// Why: The owner decided on "noindex" on 2026-10-25, and on no BETA mark and the same help on 2026-10-26.
 // Why: The beta is never built on its own, so its scripts and CSP are those of production by construction; docs/index.html is never written.
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -12,11 +12,11 @@ import { scriptElementsOf } from "../vite.config.js";
 export const BETA_FILE = "grsmd-beta.html";
 export const PRODUCTION_ROBOTS = '<meta name="robots" content="index, follow" />';
 export const BETA_ROBOTS = '<meta name="robots" content="noindex" />';
-// Why: Attribute order, case and quotes vary between builds, so the pattern accepts any of them.
+// Why: The file must hold exactly one robots meta, so the pattern finds one in any order, case or quotes of its attributes.
 const ROBOTS_META = /<meta\b[^>]*\bname\s*=\s*["']?robots(?=["'\s/>])[^>]*>/gi;
 
 /**
- * Summary: Two texts of different line counts differ in every line of the longer one.
+ * Summary: For two texts of different line counts, the function shall return every line of the longer one.
  * @param {string} a
  * @param {string} b
  * @returns {number[]}
@@ -82,7 +82,7 @@ export function main(args) {
   try {
     writeBeta(args[0], args[1]);
   } catch (error) {
-    process.stderr.write(`build-beta: ${error.message}\n`);
+    process.stderr.write(`build-beta: ${/** @type {Error} */ (error).message}\n`);
     return 1;
   }
   process.stdout.write(`build-beta: wrote ${args[1]} from ${args[0]}\n`);

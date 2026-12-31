@@ -17,9 +17,9 @@ So that you can find that folder, the script keeps its full path in
 grsmd-launcher-personal-help.md next to this script (nothing of the files
 you open goes there).
 
-GRSMD.html is a GRSMD build (the index.html of a release, saved under the
-name GRSMD.html). Put it next to this script, or pass -GrsmdPath. An older
-build without the launch slot is refused.
+GRSMD.html is a GRSMD build (the file of that name of a release). Put it
+next to this script, or pass -GrsmdPath. An older build without the launch
+slot is refused.
 
 Saving: GRSMD has no handle to the file, so the first save asks where to
 save (Chrome and Edge) or downloads (Firefox). Press [Save] in GRSMD: it
@@ -50,6 +50,10 @@ Write the temporary copy and print its path, but do not start a browser.
 The copy is still deleted after -KeepSeconds.
 -Browser is not checked.
 
+.PARAMETER ErrorWindow
+Show an error in a small window too. Register-Grsmd.ps1 uses it for the
+double-click, which has no console window.
+
 .EXAMPLE
 .\Open-Grsmd.ps1 .\notes\plan.md
 
@@ -68,6 +72,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Tools\grsmd\Open-Grs
 A desktop shortcut: create a shortcut whose target is the line above (with
 the folder of this script). Drop a file on the shortcut's icon to open it in
 GRSMD: Windows adds the file's path to the line.
+
+.EXAMPLE
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Tools\grsmd\Register-Grsmd.ps1"
+
+A double-click: run this line once, and choose GRSMD for .md files in the
+Windows Settings. "Get-Help .\Register-Grsmd.ps1 -Full" tells the rest.
 
 .NOTES
 A script downloaded from the internet may be blocked by the execution
@@ -94,11 +104,17 @@ param(
     [ValidateRange(0, 3600)]
     [int]$KeepSeconds = 30,
 
-    [switch]$NoStart
+    [switch]$NoStart,
+
+    [switch]$ErrorWindow
 )
 
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
+
+# An error that no check below names ends the run in the same way: one line,
+# and a window for a double-click (spec FR-L49).
+trap { Stop-Launch $_.Exception.GetBaseException().Message }
 
 # The contract with the GRSMD build (spec 5.3, main spec INV-104).
 $LaunchSlot = '<!--grsmd-launch-slot-->'
@@ -119,11 +135,16 @@ $PersonalHelpName = 'grsmd-launcher-personal-help.md'
 
 <#
 .SYNOPSIS
-Ends the run with one error line and exit code 1 (spec 5.2).
+Ends the run with one error line, a window with the same message when
+-ErrorWindow asks for it, and exit code 1 (spec 5.2, FR-L38).
 @purity non-pure
 #>
 function Stop-Launch([string]$Message) {
     [Console]::Error.WriteLine("Open-Grsmd: $Message")
+    if ($ErrorWindow) {
+        Add-Type -AssemblyName PresentationFramework
+        [System.Windows.MessageBox]::Show($Message, 'GRSMD', 'OK', 'Error') | Out-Null
+    }
     exit 1
 }
 
@@ -144,14 +165,32 @@ function Find-LaunchSlot([byte[]]$Html) {
 <#
 .SYNOPSIS
 The launch block for a file: its leaf name, its full path (for GRSMD's
-[Save], main spec INV-105) and its bytes, all in Base64 (spec 5.3).
+[Save], main spec INV-105), its last write time (the milliseconds since
+1970-01-01 UTC, for the file information of GRSMD, main spec INV-104), the URL
+of GRSMD.html (for GRSMD's [New Tab], main spec INV-125; left out when empty)
+and its bytes. The name, the path, the URL and the bytes are in Base64 (spec
+5.3).
 @purity pure
 #>
-function New-LaunchBlock([string]$Name, [string]$FullPath, [byte[]]$Bytes) {
+function New-LaunchBlock([string]$Name, [string]$FullPath, [long]$LastModified, [string]$GrsmdUrl, [byte[]]$Bytes) {
     $nameBase64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($Name))
     $pathBase64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($FullPath))
     $bytesBase64 = [Convert]::ToBase64String($Bytes)
-    return "<script type=`"text/plain`" id=`"$LaunchBlockId`" data-name=`"$nameBase64`" data-path=`"$pathBase64`">$bytesBase64</script>"
+    $urlAttribute = ''
+    if ($GrsmdUrl) {
+        $urlAttribute = " data-grsmd-url=`"$([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($GrsmdUrl)))`""
+    }
+    return "<script type=`"text/plain`" id=`"$LaunchBlockId`" data-name=`"$nameBase64`" data-path=`"$pathBase64`" data-last-modified=`"$LastModified`"$urlAttribute>$bytesBase64</script>"
+}
+
+<#
+.SYNOPSIS
+The file: URL of a full path, or an empty text for a path that has none
+(\\wsl$\..., \\?\...) (spec FR-L33, FR-L34).
+@purity pure
+#>
+function Get-FileUrl([string]$FullPath) {
+    try { return ([Uri]$FullPath).AbsoluteUri } catch { return '' }
 }
 
 <#
@@ -284,7 +323,10 @@ if (-not $NoStart -and $KeepSeconds -lt $MinBrowserKeepSeconds) {
 $targetPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
 if (Test-Path -LiteralPath $targetPath -PathType Container) { Stop-Launch "Not a file: $targetPath" }
 if (-not (Test-Path -LiteralPath $targetPath -PathType Leaf)) { Stop-Launch "File not found: $targetPath" }
-$targetSize = (Get-Item -LiteralPath $targetPath).Length
+$targetItem = Get-Item -LiteralPath $targetPath -Force # Get-Item finds a hidden file with -Force only.
+$targetSize = $targetItem.Length
+# Read before the bytes: a file written in between shows an older time, not a newer one.
+$targetTime = [DateTimeOffset]::new($targetItem.LastWriteTimeUtc).ToUnixTimeMilliseconds()
 if ($targetSize -gt $MaxBytes) { Stop-Launch "The file is larger than 5 MB ($targetSize bytes): $targetPath" }
 try {
     $targetBytes = [System.IO.File]::ReadAllBytes($targetPath)
@@ -333,7 +375,7 @@ try {
         }
         $deleteAt = [DateTime]::UtcNow.AddSeconds($KeepSeconds)
         $candidate = Join-Path $tempFolder (New-CopyName $deleteAt ([Guid]::NewGuid().ToString('N')))
-        $block = New-LaunchBlock ([System.IO.Path]::GetFileName($targetPath)) $targetPath $targetBytes
+        $block = New-LaunchBlock ([System.IO.Path]::GetFileName($targetPath)) $targetPath $targetTime (Get-FileUrl $grsmdFile) $targetBytes
         Write-LaunchCopy $candidate $grsmdBytes $slotAt $block
         $copyPath = $candidate
     } catch {

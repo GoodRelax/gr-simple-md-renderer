@@ -1,22 +1,47 @@
-// Spec: 11-b, AT-MRO-01, AT-MRO-02, AT-MRO-05, AT-MRO-06, AT-MRO-08.
-// Why: The upstream review standard (NDD machine-readable sources, appendix A.6) makes the JSON files the originals and the spec tables their output; this tool checks the originals and makes the tables, with no dependencies and no network.
+// Spec: 11-b, AT-MRO-01, AT-MRO-02, AT-MRO-04, AT-MRO-05, AT-MRO-06, AT-MRO-08, AT-MRO-11.
+// Summary: The tool shall check the originals and write from them the glossary table, the ID tables (B.2), and the diagram and the table of each state machine (the section its xSection names) into the spec.
+// Why: The upstream review standard (NDD machine-readable sources, appendix A.6) makes the JSON files the originals and the spec tables their output.
 //
-//   node tools/specTables.mjs --check                 exit 1 when an original breaks a rule
+//   node tools/specTables.mjs                         write the tables and diagrams into the spec
+//   node tools/specTables.mjs --check                 exit 1 when an original breaks a rule or the spec differs
 //   node tools/specTables.mjs glossary                print the glossary table
-//   node tools/specTables.mjs ids                     print the ID registry table
-//   node tools/specTables.mjs states [name]           print the state transition tables (or one) and the legend
+//   node tools/specTables.mjs ids                     print the ID tables
+//   node tools/specTables.mjs states [name]           print the diagrams and the state transition tables (or one of each)
 //
 // A rule of this project, outside A.6: the target "final" is the end of a state machine (the diagram's [*] as a target), as "initial" is its start.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readMarks } from "./textMarks.mjs";
+
+/**
+ * Summary: The types shall hold the rows of the originals, as the tables read them once the checks pass, where the x keys are the project keys.
+ * @typedef {Record<string, string>} TextByLanguage
+ * @typedef {{key: string, label: TextByLanguage, definition: TextByLanguage, xSpecTerm?: string}} GlossaryTerm
+ * @typedef {{terms: GlossaryTerm[]}} Glossary
+ * @typedef {{prefix: string, standsFor: string, meaning: TextByLanguage, section: string}} IdPrefix
+ * @typedef {{prefixes: IdPrefix[], xRecordTags: {tag: string, meaning: TextByLanguage, source: string, standsFor?: string}[], xNotIds: string[]}} IdRegistry
+ * @typedef {{source: string, trigger: string, guard?: string, xNote?: TextByLanguage, xGuardNote?: TextByLanguage}} MachineRow
+ * @typedef {MachineRow & {target: string, effect?: string[], handling?: undefined}} MachineTransition
+ * @typedef {MachineRow & {handling: string, target?: undefined, effect?: undefined}} UnhandledEntry
+ * @typedef {MachineTransition|UnhandledEntry} Alternative
+ * @typedef {{name: string, states: string[], transitions: MachineTransition[], unhandled?: UnhandledEntry[], finalStates?: string[], xTriggers?: {trigger: string, note?: TextByLanguage}[], xSection: string}} StateMachine
+ * @typedef {{stateMachines: StateMachine[]}} StateMachines
+ * @typedef {{glossary: Glossary, ids: IdRegistry, states: StateMachines}} Originals
+ */
 
 export const SOURCES = Object.freeze({
   glossary: "spec/data/glossary.json",
   ids: "spec/data/id-registry.json",
   states: "spec/data/state-machines.json",
 });
+export const SPEC_OUTPUT = "spec/grsmd_gen2_spec_ja.md";
+// Summary: The headings shall be those of the spec's sections "Glossary" and "B.2 ID prefixes".
+const GLOSSARY_HEADING = /^## \u7528\u8a9e\u96c6$/;
+const IDS_HEADING = /^### B\.2 /;
+const ANY_HEADING = /^#{1,6} /;
+const MACHINE_TITLE = /^\*\*\d+-[a-z] /;
 
 // Why: The spec is Japanese and this file stays ASCII, so the table words are escapes.
 const JA = Object.freeze({
@@ -25,21 +50,20 @@ const JA = Object.freeze({
   separator: "\u30fb",
   and: " \u304b\u3064 ",
   end: "(\u7d42\u4e86)",
+  ignore: "\u2014",
+  error: "\u7570\u5e38",
   glossaryHead: "| \u7528\u8a9e | \u5b9a\u7fa9 |",
   idHead: "| \u982d\u6587\u5b57 | \u8868\u3059\u82f1\u8a9e | \u610f\u5473 | \u4f7f\u3046\u7bc0 |",
+  tagHead: "| \u8a18\u9332\u306e\u672d | \u8868\u3059\u82f1\u8a9e | \u610f\u5473 | \u51fa\u6240 |",
+  none: "\u2014",
 });
-
-// Summary: The legend of a table made from JSON shall explain ignore and error (A.6).
-export const STATE_TABLE_LEGEND = Object.freeze([
-  "\u51e1\u4f8b: `\u2192 \u72b6\u614b` \u306f\u6b21\u306e\u72b6\u614b\u3001`[\u30ac\u30fc\u30c9]` \u306f\u4e0a\u304b\u3089\u9806\u306b\u8a66\u3059\u30ac\u30fc\u30c9 (`\u304b\u3064` \u306f\u4e21\u65b9)\u3001`/` \u306e\u5f8c\u306f\u51e6\u7406\u3001`(\u7d42\u4e86)` \u306f\u7d42\u308f\u308a\u3002`ignore` \u306f\u4f55\u3082\u3057\u306a\u3044 (\u7121\u8996)\u3001`error` \u306f\u7570\u5e38\u3068\u3057\u3066\u6271\u3046\u3002",
-]);
 
 const CAMEL = /^[a-z][A-Za-z0-9]*$/;
 const PROJECT_KEY = /^x[A-Z][A-Za-z0-9]*$/;
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 const GUARD = /^(?:else|[a-z]\w*(?:&&[a-z]\w*)*)$/;
 const PREFIX = /^[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*$/;
-// Summary: A language tag is a BCP 47 tag: a language, then optional subtags (e.g. en, ja, en-US, zh-Hans).
+// Summary: A language tag shall be a BCP 47 tag: a language, then optional subtags (e.g. en, ja, en-US, zh-Hans).
 const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const VERSION = /^(?:\d{8}T\d{6}Z|unreleased)$/;
 const PSEUDO_STATES = Object.freeze(["initial", "final"]);
@@ -51,23 +75,23 @@ const BOTH = Object.freeze(["en", "ja"]);
 /**
  * Summary: The function shall tell whether a value is a plain object (not null, not an array).
  * @param {unknown} value
- * @returns {boolean}
+ * @returns {value is Record<string, unknown>}
  * @purity pure
  */
-function isObject(value) {
+export function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 /**
  * Summary: The function shall return the problems of the keys of one object: a missing required key, or a key that is neither allowed nor a project key.
- * @param {object} object
+ * @param {unknown} object
  * @param {string[]} required
  * @param {string[]} optional
  * @param {string} at where the object is, for the messages
  * @returns {string[]}
  * @purity pure
  */
-function keyProblems(object, required, optional, at) {
+export function keyProblems(object, required, optional, at) {
   if (!isObject(object)) return [`${at}: not an object`];
   const problems = required.filter((key) => !(key in object)).map((key) => `${at}: missing key "${key}"`);
   for (const key of Object.keys(object)) {
@@ -84,7 +108,7 @@ function keyProblems(object, required, optional, at) {
  * @returns {string[]}
  * @purity pure
  */
-function textProblems(value, at, needed) {
+export function textProblems(value, at, needed) {
   if (!isObject(value)) return [`${at}: not a text by language`];
   const problems = needed.filter((tag) => !(tag in value)).map((tag) => `${at}: no "${tag}" text`);
   for (const [tag, text] of Object.entries(value)) {
@@ -101,7 +125,7 @@ function textProblems(value, at, needed) {
  * @returns {string[]}
  * @purity pure
  */
-function cellTextProblems(text, at) {
+export function cellTextProblems(text, at) {
   if (typeof text !== "string" || text.trim() === "") return [`${at}: empty or not a string`];
   return /[|\n]/.test(text) ? [`${at}: holds "|" or a line break, which a table cell cannot`] : [];
 }
@@ -112,7 +136,7 @@ function cellTextProblems(text, at) {
  * @returns {unknown[]}
  * @purity pure
  */
-function duplicates(values) {
+export function duplicates(values) {
   const seen = new Set();
   const twice = new Set();
   for (const value of values) (seen.has(value) ? twice : seen).add(value);
@@ -121,22 +145,50 @@ function duplicates(values) {
 
 /**
  * Summary: The function shall return the array of a key, or an empty array when it is missing, and a problem when it is there but not an array.
- * @param {object} object
+ * @param {Record<string, unknown>} object
  * @param {string} key
  * @param {string} at
  * @returns {{list: unknown[], problems: string[]}}
  * @purity pure
  */
-function arrayOf(object, key, at) {
+export function arrayOf(object, key, at) {
   if (!(key in object)) return { list: [], problems: [] };
-  return Array.isArray(object[key]) ? { list: object[key], problems: [] } : { list: [], problems: [`${at}: ${key} is not an array`] };
+  const list = object[key];
+  return Array.isArray(list) ? { list, problems: [] } : { list: [], problems: [`${at}: ${key} is not an array`] };
 }
 
 // Section: glossary
 
 /**
+ * Summary: The function shall return the problems of the old names of one row (A.6 "renames[]").
+ * @param {unknown} renames
+ * @param {string} at
+ * @returns {string[]}
+ * @purity pure
+ */
+export function renameProblems(renames, at) {
+  if (!Array.isArray(renames)) return [`${at}: renames is not an array`];
+  /** @type {string[]} */
+  const problems = [];
+  /** @purity non-pure */
+  renames.forEach((entry, i) => {
+    const where = `${at}.renames[${i}]`;
+    const own = keyProblems(entry, ["from", "version", "reason", "basis"], [], where);
+    problems.push(...own);
+    if (!isObject(entry)) return;
+    if ("xTo" in entry && (typeof entry.xTo !== "string" || entry.xTo === "")) problems.push(`${where}: xTo is not a name`);
+    if ("xIsDone" in entry && typeof entry.xIsDone !== "boolean") problems.push(`${where}: xIsDone is not a boolean`);
+    if (typeof entry.from !== "string" || entry.from === "") problems.push(`${where}: from is not a name`);
+    if (typeof entry.version !== "string" || !VERSION.test(entry.version)) problems.push(`${where}: version is neither YYYYMMDDTHHMMSSZ nor unreleased`);
+    if ("reason" in entry) problems.push(...textProblems(entry.reason, `${where}.reason`, BOTH));
+    if (typeof entry.basis !== "string" || entry.basis.trim() === "") problems.push(`${where}: basis is not a non-empty string`);
+  });
+  return problems;
+}
+
+/**
  * Summary: The function shall return the problems of the optional keys of one term (A.6: id, avoid, renames, checkedBasis, provisional).
- * @param {object} term
+ * @param {Record<string, unknown>} term
  * @param {string} at
  * @returns {string[]}
  * @purity pure
@@ -144,23 +196,13 @@ function arrayOf(object, key, at) {
 function optionalTermProblems(term, at) {
   const problems = [];
   for (const key of ["id", "checkedBasis", "provisional"]) {
-    if (key in term && (typeof term[key] !== "string" || term[key].trim() === "")) problems.push(`${at}: ${key} is not a non-empty string`);
+    const value = term[key];
+    if (key in term && (typeof value !== "string" || value.trim() === "")) problems.push(`${at}: ${key} is not a non-empty string`);
   }
   if ("avoid" in term && !(Array.isArray(term.avoid) && term.avoid.every((word) => typeof word === "string" && word.trim() !== ""))) {
     problems.push(`${at}: avoid is not an array of words`);
   }
-  const renames = arrayOf(term, "renames", at);
-  problems.push(...renames.problems);
-  renames.list.forEach((entry, i) => {
-    const where = `${at}.renames[${i}]`;
-    const own = keyProblems(entry, ["from", "version", "reason", "basis"], [], where);
-    problems.push(...own);
-    if (!isObject(entry)) return;
-    if (typeof entry.from !== "string" || entry.from === "") problems.push(`${where}: from is not a name`);
-    if (typeof entry.version !== "string" || !VERSION.test(entry.version)) problems.push(`${where}: version is neither YYYYMMDDTHHMMSSZ nor unreleased`);
-    if ("reason" in entry) problems.push(...textProblems(entry.reason, `${where}.reason`, BOTH));
-    if (typeof entry.basis !== "string" || entry.basis.trim() === "") problems.push(`${where}: basis is not a non-empty string`);
-  });
+  if ("renames" in term) problems.push(...renameProblems(term.renames, at));
   return problems;
 }
 
@@ -172,9 +214,11 @@ function optionalTermProblems(term, at) {
  */
 export function glossaryProblems(doc) {
   const top = keyProblems(doc, ["terms"], [], "glossary");
-  if (top.length > 0) return top;
+  if (top.length > 0 || !isObject(doc)) return top;
   if (!Array.isArray(doc.terms)) return ["glossary: terms is not an array"];
+  /** @type {string[]} */
   const problems = [];
+  /** @purity non-pure */
   doc.terms.forEach((term, i) => {
     const at = `terms[${i}]`;
     const own = keyProblems(term, ["key", "label", "definition"], ["id", "avoid", "renames", "checkedBasis", "provisional"], at);
@@ -193,12 +237,12 @@ export function glossaryProblems(doc) {
 
 /**
  * Summary: The function shall return the glossary table of the spec: the term as the spec writes it and the Japanese definition.
- * @param {{terms: object[]}} doc
+ * @param {Glossary} doc
  * @returns {string[]} the lines of the table
  * @purity pure
  */
 export function glossaryTable(doc) {
-  return [JA.glossaryHead, "| --- | --- |", ...doc.terms.map((t) => `| ${t.xSpecTerm ?? t.label.ja} | ${t.definition.ja} |`)];
+  return [JA.glossaryHead, "| --- | --- |", ...doc.terms.map((t) => `| ${t.xSpecTerm ?? t.label.ja} | ${readMarks(t.definition.ja)} |`)];
 }
 
 // Section: ID registry
@@ -211,9 +255,11 @@ export function glossaryTable(doc) {
  */
 export function idRegistryProblems(doc) {
   const top = keyProblems(doc, ["prefixes"], [], "registry");
-  if (top.length > 0) return top;
+  if (top.length > 0 || !isObject(doc)) return top;
   if (!Array.isArray(doc.prefixes)) return ["registry: prefixes is not an array"];
+  /** @type {string[]} */
   const problems = [];
+  /** @purity non-pure */
   doc.prefixes.forEach((row, i) => {
     const at = `prefixes[${i}]`;
     problems.push(...keyProblems(row, ["prefix", "standsFor", "meaning", "section"], [], at));
@@ -224,6 +270,7 @@ export function idRegistryProblems(doc) {
   });
   const tags = arrayOf(doc, "xRecordTags", "registry");
   problems.push(...tags.problems);
+  /** @purity non-pure */
   tags.list.forEach((row, i) => {
     const at = `xRecordTags[${i}]`;
     problems.push(...keyProblems(row, ["tag", "meaning", "source"], ["standsFor"], at));
@@ -235,26 +282,35 @@ export function idRegistryProblems(doc) {
   const notIds = arrayOf(doc, "xNotIds", "registry");
   problems.push(...notIds.problems);
   if (!notIds.list.every((w) => typeof w === "string" && PREFIX.test(w))) problems.push("registry: xNotIds is not an array of words");
-  const all = [...doc.prefixes.map((r) => r?.prefix), ...tags.list.map((r) => r?.tag), ...notIds.list];
+  const all = [...doc.prefixes.map((r) => r?.prefix), ...tags.list.map((r) => /** @type {{tag?: unknown}|null} */ (r)?.tag), ...notIds.list];
   for (const word of duplicates(all)) problems.push(`registry: ${word} is there twice (prefixes, xRecordTags and xNotIds together)`);
   return problems;
 }
 
 /**
- * Summary: The function shall return the ID registry table: the prefix, what it stands for, its Japanese meaning and the section that uses it.
- * @param {{prefixes: object[]}} doc
+ * Summary: The function shall return the two ID tables: of the prefixes, with the section that uses each, and of the record tags, with their source.
+ * @param {IdRegistry} doc
  * @returns {string[]}
  * @purity pure
  */
-export function idRegistryTable(doc) {
-  return [JA.idHead, "| --- | --- | --- | --- |", ...doc.prefixes.map((r) => `| ${r.prefix} | ${r.standsFor} | ${r.meaning.ja} | ${r.section} |`)];
+export function idRegistryTables(doc) {
+  const rule = "| --- | --- | --- | --- |";
+  return [
+    JA.idHead,
+    rule,
+    ...doc.prefixes.map((r) => `| ${r.prefix} | ${r.standsFor} | ${r.meaning.ja} | \`${r.section}\` |`),
+    "",
+    JA.tagHead,
+    rule,
+    ...doc.xRecordTags.map((r) => `| ${r.tag} | ${r.standsFor ?? JA.none} | ${r.meaning.ja} | ${r.source} |`),
+  ];
 }
 
 // Section: state transition tables
 
 /**
  * Summary: The function shall return the triggers of a state machine in table order: the xTriggers order, else the order of first use.
- * @param {object} machine
+ * @param {StateMachine} machine
  * @returns {string[]}
  * @purity pure
  */
@@ -266,20 +322,21 @@ export function triggersOf(machine) {
 
 /**
  * Summary: The function shall return the alternatives of one state and trigger in the order they are tried: the transitions, then the unhandled entries.
- * @param {object} machine
+ * @param {StateMachine} machine
  * @param {string} source
  * @param {string} trigger
- * @returns {object[]}
+ * @returns {Alternative[]}
  * @purity pure
  */
 export function alternativesOf(machine, source, trigger) {
+  /** @param {Alternative} t */
   const same = (t) => isObject(t) && t.source === source && t.trigger === trigger;
   return [...machine.transitions.filter(same), ...(machine.unhandled ?? []).filter(same)];
 }
 
 /**
  * Summary: The function shall return the problems of the guards of one pair: one unguarded alternative alone, or distinct guards that end with "else".
- * @param {object[]} alternatives
+ * @param {Alternative[]} alternatives
  * @param {string} at
  * @returns {string[]}
  * @purity pure
@@ -299,7 +356,7 @@ function guardOrderProblems(alternatives, at) {
 
 /**
  * Summary: The function shall return the problems of the project notes of a row (xNote, xGuardNote: one-line Japanese texts).
- * @param {object} row a transition, an unhandled entry or an xTriggers entry
+ * @param {Record<string, unknown>} row a transition, an unhandled entry or an xTriggers entry
  * @param {string} at
  * @returns {string[]}
  * @purity pure
@@ -310,7 +367,7 @@ function noteProblems(row, at) {
 
 /**
  * Summary: The function shall return the problems of the transitions of a machine, one by one.
- * @param {object} m
+ * @param {StateMachine} m
  * @param {string} at
  * @param {string[]} triggers
  * @returns {string[]}
@@ -318,6 +375,7 @@ function noteProblems(row, at) {
  */
 function transitionProblems(m, at, triggers) {
   const finals = Array.isArray(m.finalStates) ? m.finalStates : [];
+  /** @purity pure */
   return m.transitions.flatMap((t, i) => {
     const where = `${at}.transitions[${i}]`;
     const problems = keyProblems(t, ["source", "target", "trigger"], ["guard", "effect"], where);
@@ -337,14 +395,15 @@ function transitionProblems(m, at, triggers) {
 
 /**
  * Summary: The function shall return the problems of the unhandled entries of a machine, one by one.
- * @param {object[]} unhandled
- * @param {object} m
+ * @param {UnhandledEntry[]} unhandled
+ * @param {StateMachine} m
  * @param {string} at
  * @param {string[]} triggers
  * @returns {string[]}
  * @purity pure
  */
 function unhandledProblems(unhandled, m, at, triggers) {
+  /** @purity pure */
   return unhandled.flatMap((u, i) => {
     const where = `${at}.unhandled[${i}]`;
     const problems = keyProblems(u, ["source", "trigger", "handling"], ["guard"], where);
@@ -359,13 +418,14 @@ function unhandledProblems(unhandled, m, at, triggers) {
 
 /**
  * Summary: The function shall return every problem of one state machine of the original against A.6 and the rules of this tool.
- * @param {object} m
+ * @param {unknown} value
  * @param {string} at
  * @returns {string[]}
  * @purity pure
  */
-function machineProblems(m, at) {
-  const own = keyProblems(m, ["name", "states", "transitions"], ["unhandled", "finalStates"], at);
+function machineProblems(value, at) {
+  const m = /** @type {StateMachine & Record<string, unknown>} */ (value);
+  const own = keyProblems(m, ["name", "xSection", "states", "transitions"], ["unhandled", "finalStates"], at);
   if (!isObject(m) || !Array.isArray(m.states) || !Array.isArray(m.transitions)) return own.length > 0 ? own : [`${at}: states or transitions is not an array`];
   const problems = [...own];
   if (typeof m.name !== "string" || !/^[a-z]\w*StateMachine$/.test(m.name)) problems.push(`${at}: name ${JSON.stringify(m.name)} is not a value name ending in StateMachine`);
@@ -376,11 +436,12 @@ function machineProblems(m, at) {
   for (const s of duplicates(m.states)) problems.push(`${at}: duplicate state ${s}`);
   const finals = arrayOf(m, "finalStates", at);
   problems.push(...finals.problems);
-  for (const s of finals.list) if (!m.states.includes(s)) problems.push(`${at}: final state ${s} is not in states`);
+  for (const s of finals.list) if (!m.states.includes(/** @type {string} */ (s))) problems.push(`${at}: final state ${s} is not in states`);
   const unhandled = arrayOf(m, "unhandled", at);
   problems.push(...unhandled.problems);
   const xTriggers = arrayOf(m, "xTriggers", at);
   problems.push(...xTriggers.problems);
+  /** @purity non-pure */
   xTriggers.list.forEach((t, i) => {
     const where = `${at}.xTriggers[${i}]`;
     if (!isObject(t) || typeof t.trigger !== "string" || !CAMEL.test(t.trigger)) problems.push(`${where}: not an object with a camelCase trigger`);
@@ -410,22 +471,28 @@ function machineProblems(m, at) {
  */
 export function stateMachineProblems(doc) {
   const top = keyProblems(doc, ["stateMachines"], [], "stateMachines");
-  if (top.length > 0) return top;
+  if (top.length > 0 || !isObject(doc)) return top;
   if (!Array.isArray(doc.stateMachines)) return ["stateMachines is not an array"];
   const problems = doc.stateMachines.flatMap((m, i) => machineProblems(m, `stateMachines[${i}]${m?.name ? ` ${m.name}` : ""}`));
   for (const name of duplicates(doc.stateMachines.map((m) => m?.name))) problems.push(`stateMachines: duplicate name ${name}`);
+  // Why: Two machines at one place would write over each other's table, and "11-g (1)" is the place of "11-g".
+  const places = doc.stateMachines.flatMap((m) => (typeof m?.xSection === "string" ? [m.xSection.replace(/ \(1\)$/, "")] : []));
+  for (const place of duplicates(places)) {
+    const names = doc.stateMachines.filter((m) => typeof m?.xSection === "string" && m.xSection.replace(/ \(1\)$/, "") === place).map((m) => m.name);
+    problems.push(`stateMachines: ${names.join(" and ")} have the same xSection ${place}`);
+  }
   return problems;
 }
 
 /**
  * Summary: The function shall return the text of one alternative of a cell: the guard, the next state or the handling, the effects and the notes.
- * @param {object} alternative a transition or an unhandled entry
+ * @param {Alternative} alternative a transition or an unhandled entry
  * @returns {string}
  * @purity pure
  */
 function alternativeText(alternative) {
   const guard = alternative.guard ? `[${alternative.guard.split("&&").join(JA.and)}] ` : "";
-  const move = "handling" in alternative ? alternative.handling : `${JA.arrow} ${alternative.target === "final" ? JA.end : alternative.target}`;
+  const move = "handling" in alternative ? JA[/** @type {"ignore"|"error"} */ (alternative.handling)] : `${JA.arrow} ${alternative.target === "final" ? JA.end : alternative.target}`;
   const guardNote = alternative.xGuardNote ? ` [${alternative.xGuardNote.ja}]` : "";
   const effect = alternative.effect ? ` / ${alternative.effect.join(", ")}` : "";
   const note = alternative.xNote ? ` (${alternative.xNote.ja})` : "";
@@ -434,13 +501,14 @@ function alternativeText(alternative) {
 
 /**
  * Summary: The function shall return the transition table of one state machine in the form of spec 11-b: a row per trigger, a column per state.
- * @param {object} machine
+ * @param {StateMachine} machine
  * @returns {string[]}
  * @purity pure
  */
 export function stateMachineTable(machine) {
   const notes = new Map((machine.xTriggers ?? []).map((t) => [t.trigger, t.note?.ja ?? null]));
   const states = machine.states.filter((s) => !(machine.finalStates ?? []).includes(s));
+  /** @purity pure */
   const rows = triggersOf(machine).map((trigger) => {
     const head = notes.get(trigger) ? `${trigger} (${notes.get(trigger)})` : trigger;
     const cells = states.map((source) => alternativesOf(machine, source, trigger).map(alternativeText).join(JA.separator));
@@ -449,13 +517,121 @@ export function stateMachineTable(machine) {
   return [`| ${JA.stateHead} | ${states.join(" | ")} |`, `| --- |${" --- |".repeat(states.length)}`, ...rows];
 }
 
+/**
+ * Summary: The function shall return the Mermaid state diagram of one state machine: a line per transition, in the order of the original.
+ * @param {StateMachine} machine
+ * @returns {string[]}
+ * @purity pure
+ */
+export function stateMachineDiagram(machine) {
+  /** @purity pure */
+  const guardOf = (/** @type {MachineTransition} */ { guard }) => {
+    if (!guard) return "";
+    return guard === "else" ? " else" : ` if ${guard.split("&&").join(" and ")}`;
+  };
+  /** @purity pure */
+  const nameOf = (/** @type {string} */ state) => (PSEUDO_STATES.includes(state) ? "[*]" : state);
+  return ["stateDiagram-v2", ...machine.transitions.map((t) => `    ${nameOf(t.source)} --> ${nameOf(t.target)} : ${t.trigger}${guardOf(t)}`)];
+}
+
+// Section: writing into the spec
+
+/**
+ * Summary: The function shall return the lines with the ones from the start to before the end replaced.
+ * @param {string[]} lines
+ * @param {number} start
+ * @param {number} end
+ * @param {string[]} replacement
+ * @returns {string[]}
+ * @purity pure
+ */
+function replaced(lines, start, end, replacement) {
+  return [...lines.slice(0, start), ...replacement, ...lines.slice(end)];
+}
+
+/**
+ * Summary: The function shall return the index range of a section: from the first line that the title matches to before the next line that the end matches.
+ * @param {string[]} lines
+ * @param {RegExp} title
+ * @param {RegExp} nextTitle
+ * @param {string} [path] of the document, for the messages
+ * @returns {{start: number, end: number}}
+ * @purity pure
+ */
+function sectionOf(lines, title, nextTitle, path = SPEC_OUTPUT) {
+  const start = lines.findIndex((line) => title.test(line));
+  if (start < 0) throw new Error(`${path}: no section ${title.source}`);
+  const next = lines.findIndex((line, i) => i > start && nextTitle.test(line));
+  return { start, end: next < 0 ? lines.length : next };
+}
+
+/**
+ * Summary: The function shall return the lines with the run of tables of a section (from its first table line to its last one before a line of prose) replaced.
+ * @param {string[]} lines
+ * @param {RegExp} title
+ * @param {string[]} table
+ * @param {string} [path] of the document, for the messages
+ * @returns {string[]}
+ * @purity pure
+ */
+export function withSectionTables(lines, title, table, path = SPEC_OUTPUT) {
+  const { start, end } = sectionOf(lines, title, ANY_HEADING, path);
+  const first = lines.findIndex((line, i) => i > start && i < end && line.startsWith("|"));
+  if (first < 0) throw new Error(`${path}: no table in section ${title.source}`);
+  const prose = lines.findIndex((line, i) => i > first && line !== "" && !line.startsWith("|"));
+  let last = prose < 0 || prose > end ? end : prose;
+  while (lines[last - 1] === "") last--;
+  return replaced(lines, first, last, table);
+}
+
+/**
+ * Summary: The function shall return the lines with the diagram and the table of one state machine replaced: the ones at the place its xSection names, e.g. "11-g (2)" for the second of each in 11-g.
+ * @param {string[]} lines
+ * @param {StateMachine} machine
+ * @returns {string[]}
+ * @purity pure
+ */
+function withStateMachine(lines, machine) {
+  const [section, order] = machine.xSection.split(" ");
+  const index = order ? Number(order.slice(1, -1)) - 1 : 0;
+  const title = new RegExp(`^\\*\\*${section} `);
+  /** @purity pure */
+  const placeOf = (/** @type {string[]} */ from, /** @type {(line: string) => boolean} */ isStart) => {
+    const { start, end } = sectionOf(from, title, new RegExp(`${MACHINE_TITLE.source}|${ANY_HEADING.source}`));
+    const place = from.flatMap((line, i) => (i > start && i < end && isStart(line) ? [i] : []))[index];
+    if (place === undefined) throw new Error(`${SPEC_OUTPUT}: ${machine.name}: no diagram or no table at ${machine.xSection}`);
+    return place;
+  };
+  const fence = placeOf(lines, (line) => line === "```mermaid");
+  const drawn = replaced(lines, fence + 1, lines.indexOf("```", fence), stateMachineDiagram(machine));
+  const head = placeOf(drawn, (line) => line.startsWith(`| ${JA.stateHead} |`));
+  const end = drawn.findIndex((line, i) => i > head && !line.startsWith("|"));
+  return replaced(drawn, head, end < 0 ? drawn.length : end, stateMachineTable(machine));
+}
+
+/**
+ * Summary: The function shall return the spec with every table and diagram made from the originals, and throw when a place is missing or a state transition table of the spec has no original.
+ * @param {string} specText
+ * @param {Originals} originals
+ * @returns {string}
+ * @purity pure
+ */
+export function specWithOriginals(specText, { glossary, ids, states }) {
+  const eol = specText.includes("\r\n") ? "\r\n" : "\n";
+  const lines = withSectionTables(withSectionTables(specText.split(eol), GLOSSARY_HEADING, glossaryTable(glossary)), IDS_HEADING, idRegistryTables(ids));
+  const tables = lines.filter((line) => line.startsWith(`| ${JA.stateHead} |`)).length;
+  if (tables !== states.stateMachines.length) throw new Error(`${SPEC_OUTPUT}: ${tables} state transition tables, and ${SOURCES.states} has ${states.stateMachines.length} state machines`);
+  return states.stateMachines.reduce(withStateMachine, lines).join(eol);
+}
+
 // Section: reading the originals
 
 /**
  * Summary: The function shall return the parsed original of a kind (glossary, ids or states) and its problems; a file that cannot be read or parsed is one problem.
+ * @template {keyof Originals} K
  * @param {string} root the repository folder
- * @param {"glossary"|"ids"|"states"} kind
- * @returns {{doc: object|null, problems: string[]}}
+ * @param {K} kind
+ * @returns {{doc: Originals[K], problems: string[]}} doc is null when the file cannot be read or parsed
  * @purity non-pure
  */
 export function readOriginal(root, kind) {
@@ -463,7 +639,7 @@ export function readOriginal(root, kind) {
   try {
     doc = JSON.parse(readFileSync(resolve(root, SOURCES[kind]), "utf8"));
   } catch (error) {
-    return { doc: null, problems: [`cannot read the JSON: ${error.message}`] };
+    return { doc: /** @type {Originals[K]} */ (/** @type {unknown} */ (null)), problems: [`cannot read the JSON: ${/** @type {Error} */ (error).message}`] };
   }
   const check = { glossary: glossaryProblems, ids: idRegistryProblems, states: stateMachineProblems }[kind];
   return { doc, problems: check(doc) };
@@ -476,46 +652,71 @@ export function readOriginal(root, kind) {
  * @purity non-pure
  */
 export function checkOriginals(root) {
-  return Object.keys(SOURCES).flatMap((k) => readOriginal(root, k).problems.map((p) => `${SOURCES[k]}: ${p}`));
+  return /** @type {(keyof Originals)[]} */ (Object.keys(SOURCES)).flatMap((k) => readOriginal(root, k).problems.map((p) => `${SOURCES[k]}: ${p}`));
 }
 
 /**
- * Summary: The function shall run the command line: check the originals, or print one kind of table.
+ * Summary: The function shall return the spec as it is and as the originals make it.
+ * @param {string} root
+ * @returns {{actual: string, expected: string}}
  * @purity non-pure
  */
-function main() {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const args = process.argv.slice(2);
+export function specOutputOf(root) {
+  const actual = readFileSync(resolve(root, SPEC_OUTPUT), "utf8");
+  const originals = { glossary: readOriginal(root, "glossary").doc, ids: readOriginal(root, "ids").doc, states: readOriginal(root, "states").doc };
+  return { actual, expected: specWithOriginals(actual, originals) };
+}
+
+/**
+ * Summary: The function shall return the lines that print one kind of table, or null when there is no such state machine.
+ * @param {string} root
+ * @param {keyof Originals} kind
+ * @param {string} [name] of a state machine
+ * @returns {string[]|null}
+ * @purity non-pure
+ */
+function printedTable(root, kind, name) {
+  if (kind === "glossary") return glossaryTable(readOriginal(root, kind).doc);
+  if (kind === "ids") return idRegistryTables(readOriginal(root, kind).doc);
+  const machines = readOriginal(root, kind).doc.stateMachines.filter((m) => !name || m.name === name);
+  return machines.length === 0 ? null : machines.flatMap((m) => [`**${m.name}**`, "", "```mermaid", ...stateMachineDiagram(m), "```", "", ...stateMachineTable(m), ""]);
+}
+
+/**
+ * Summary: The function shall run the command line and return the exit code and the lines to print.
+ * @param {string} root
+ * @param {string[]} args
+ * @returns {{code: number, lines: string[]}}
+ * @purity non-pure
+ */
+export function run(root, args) {
   const [kind, name] = args;
-  const allowed = kind === "states" ? 2 : 1;
-  if (args.length > allowed) {
-    console.error(`unexpected arguments: ${args.slice(allowed).join(" ")}`);
-    process.exit(2);
+  const isPrint = Object.hasOwn(SOURCES, kind ?? "");
+  if (args.length > (kind === "states" ? 2 : 1) || (kind !== undefined && kind !== "--check" && !isPrint)) {
+    return { code: 2, lines: ["usage: node tools/specTables.mjs [--check | glossary | ids | states [name]]"] };
   }
-  if (kind === "--check") {
-    const problems = checkOriginals(root);
-    for (const p of problems) console.error(p);
-    process.exit(problems.length > 0 ? 1 : 0);
+  const problems = checkOriginals(root);
+  if (problems.length > 0) return { code: 1, lines: problems };
+  if (isPrint) {
+    const lines = printedTable(root, /** @type {keyof Originals} */ (kind), name);
+    return lines ? { code: 0, lines } : { code: 2, lines: [`no state machine named ${name}`] };
   }
-  if (!Object.hasOwn(SOURCES, kind ?? "")) {
-    console.error("usage: node tools/specTables.mjs --check | glossary | ids | states [name]");
-    process.exit(2);
+  try {
+    const { actual, expected } = specOutputOf(root);
+    if (actual === expected) return { code: 0, lines: [] };
+    if (kind === "--check") return { code: 1, lines: [`${SPEC_OUTPUT}: differs from the originals in spec/data (run node tools/specTables.mjs)`] };
+    writeFileSync(resolve(root, SPEC_OUTPUT), expected);
+    return { code: 0, lines: [`written: ${SPEC_OUTPUT}`] };
+  } catch (error) {
+    return { code: 1, lines: [/** @type {Error} */ (error).message] };
   }
-  const { doc, problems } = readOriginal(root, kind);
-  if (problems.length > 0) {
-    for (const p of problems) console.error(`${SOURCES[kind]}: ${p}`);
-    process.exit(1);
-  }
-  if (kind === "glossary") console.log(glossaryTable(doc).join("\n"));
-  if (kind === "ids") console.log(idRegistryTable(doc).join("\n"));
-  if (kind === "states") {
-    const machines = doc.stateMachines.filter((m) => !name || m.name === name);
-    if (machines.length === 0) {
-      console.error(`no state machine named ${name}`);
-      process.exit(2);
-    }
-    console.log(machines.map((m) => [`**${m.name}**`, "", ...stateMachineTable(m), "", ...STATE_TABLE_LEGEND].join("\n")).join("\n\n"));
-  }
+}
+
+/** @purity non-pure */
+function main() {
+  const { code, lines } = run(resolve(dirname(fileURLToPath(import.meta.url)), ".."), process.argv.slice(2));
+  for (const line of lines) (code === 0 ? console.log : console.error)(line);
+  process.exitCode = code;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

@@ -25,6 +25,9 @@ npx playwright install chromium webkit
 npm run test:e2e
 ```
 
+The tests with the tag `@alone` measure how long the page stands still. `npm run test:e2e` runs them
+after all others, one after another (`playwright.alone.config.js`); a plain `playwright test` leaves them out.
+
 Firefox is opt-in and never part of the default run. It needs its own browser download:
 
 ```bash
@@ -51,9 +54,31 @@ run in Chromium only), for example in a POSIX shell:
 GRSMD_PERF=1 npm run test:e2e
 ```
 
+The timed unit tests (vitest) run alone, one file after the other, with `npm run test:perf`.
+
+The key times of the code editor run alone too. The whole e2e run skips them, so it cannot see
+a page that got slow (RVF-144). Run the short set after each group of merges, and all of them
+before a release (spec 1.8.1):
+
+```bash
+npm run test:e2e:perf -- --project=chromium
+```
+
+```bash
+npm run test:e2e:perf
+```
+
 ## Helpers
 
 - `fixtures.js`: the guards below, used by every test file.
+  It also holds three helpers for what Playwright's Firefox does its own way (measured with
+  Firefox 153, 2026-12-20): `fireClipboardEvent` (a paste or copy event a script makes has an
+  empty `clipboardData` there), `touchDevice` (its phone emulation does not lay the page out
+  980 px wide) and `pressOnTouchDevice` (a click in that emulation sends no pointer events).
+  Use them for a new paste, copy or phone test. `tapOn` makes a real tap in every browser: the
+  browser itself sends the mouse events and the click after it, which `click()` does not show.
+  After a tap in a text field, Firefox shows its own handle at the caret, and a tap on that
+  handle sends the page no event: tap somewhere else.
 - `pausedServer.js`: a small server on `127.0.0.1` (a free port) for `fastStartup.e2e.js`. It
   sends the built file up to a given point (before the core, or before the first library's
   data) and holds the rest until the test resumes it, so a test sees the page while the file
@@ -63,17 +88,32 @@ GRSMD_PERF=1 npm run test:e2e
 ## Guards in every test (`fixtures.js`)
 
 Both guards are automatic fixtures: they run for every test, whether or not the test names
-them, and are set up before any `beforeEach`. At teardown each list must be empty.
+them, and are set up before any `beforeEach`. At teardown each list may
+hold only what the test allows (nothing by default).
 
 - `externalRequests`: any request to an origin other than the local server is aborted inside
   the browser and recorded. Nothing reaches a real external host.
-- `pageProblems`: console errors, uncaught errors and CSP violations. The page CSP stays on
-  (`bypassCSP: false`).
+- `pageProblems`: console errors, uncaught errors and CSP violations of every page of the
+  test's context (a second tab and a popup too). The page CSP stays on (`bypassCSP: false`).
 
-A test that checks a guard itself opts out with
-`test.use({ allowExternalRequests: true, allowPageProblems: true })` inside a
-`guard check` describe and asserts on the lists on its own. `guards.e2e.js` holds the
-self-tests that prove each guard records what it should.
+A third automatic fixture, `framesWatched`, works in WebKit only and changes nothing. On a busy
+machine Playwright's WebKit on Windows can stop the frames of a page while its timers go on, and
+a click then waits for "visible, enabled and stable" until the test ends. This happens also on a
+page without any script of the app, and no way to prevent it is known (RVF-228). Every 4 s the
+fixture asks the page for a frame; when none comes in 2 s and the page's timers run, it notes
+that in the report (the annotation `frames stopped`) and on the console. The test still fails, and
+nothing runs it again (`retries: 0`). A page that the app itself holds up gets no such note.
+
+A test that causes an error lists the patterns of the texts it expects, for example
+`test.use({ allowPageProblems: { texts: [/^console\.error: Mermaid drawing of diagram .* failed: \w+$/] } })`.
+Any other error still fails the test. Keep each pattern as narrow as the text allows, and never
+list a pattern that every text matches.
+
+A test that makes an external request on purpose opts out of the other guard with
+`test.use({ allowExternalRequests: true })` inside a `guard check` describe and asserts on that
+list on its own; Chromium writes each aborted load to the console, so it also lists
+`BLOCKED_LOAD` of `fixtures.js`. `guards.e2e.js` holds the self-tests that prove each guard
+records what it should.
 
 The route of `externalRequests` turns the browser's HTTP cache off (Playwright does this while a
 route is set). `imageReload.e2e.js` needs that cache (INV-110), so its two tests open their own context with

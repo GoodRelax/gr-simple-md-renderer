@@ -1,0 +1,58 @@
+[the palette] palette shown, menu open: none; buttons on: Undo Find
+[Edit]: code view drawn; palette hidden; edit mode off; code edit mode off; file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off; code: "{  \"a\": [    12  ]}"
+e: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+[Save]: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+S (kept): file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+Shift+S (kept): file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+[Reload]: file: getFile; toast savingInProgress; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+r: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+[Light]: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off; theme light
+[Dark]: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+l: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+d: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+[Clear]: toast savingInProgress; file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+c: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Esc (kept): file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Esc held (kept): file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Esc in an IME: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+ArrowUp: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+ArrowDown: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+i: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+f: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+n: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+p: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Delete: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Backspace held: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+F (kept): focus: #findInput; file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off; find shown
+Ctrl+Z (kept): file: getFile; file: writeFile:a.json; toast Saved: a.json; code: "{\n  \"a\": [\n    1\n  ]\n}\n"
+Ctrl+Z held (kept): file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+Shift+Z (kept): file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+Y (kept): file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+C: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+X: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+B: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+I: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+Left: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+Right: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Enter (kept): file: getFile; file: writeFile:a.json; toast Saved: a.json; code: "{\n  \"a\": [\n    12\n  ]\n}\n\n"
+Shift+Enter: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+Enter: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Alt+Enter: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Enter in an IME: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+copy event: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+paste event: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+click on the page: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+double click: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+closing the tab (kept): file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+palette: undo: unsaved mark off; file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark on; code: "{\n  \"a\": [\n    1\n  ]\n}\n"
+palette: redo: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+palette: find: focus: #findInput; file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off; find shown
+palette: bold: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+palette: insertRow: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+palette: insertColumn: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+palette: rowDelete: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+palette: columnDelete: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+palette: alignColumn: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+palette: insertTable: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+palette: insertMermaid: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+palette: insertMathBox: file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off

@@ -1,0 +1,58 @@
+[the palette] palette hidden
+[Edit]: focus: code-edit-input; edit mode on; palette shown; code edit mode on; code: "a = 1\n"
+e (kept): focus: code-edit-input; edit mode on; palette shown; code edit mode on; code: "a = 1\n"
+[Save]: file: startPermissionRequest; file: getFile; file: writeFile:a.py; toast Saved: a.py
+Ctrl+S (kept): file: startPermissionRequest; file: getFile; file: writeFile:a.py; toast Saved: a.py
+Ctrl+Shift+S (kept): file: startSavePicker:a.py; file: writeFile:picked.md; toast Saved: picked.md; #editor gets the document's text; model: line 1, "" -> "a = 1"; view-markdown; drawn: 0 blocks out, 1 in; code: ""; theme light
+[Reload]: nothing
+r: nothing
+[Light]: theme light
+[Dark]: nothing
+l: theme light
+d: nothing
+[Clear]: initial state drawn; view-unrendered; theme light
+c: initial state drawn; view-unrendered; theme light
+Esc: nothing
+Esc held: nothing
+Esc in an IME: nothing
+ArrowUp (kept): scroll -1
+ArrowDown (kept): scroll 1
+i: index shown
+f (kept): focus: #findInput; find shown
+n: new tab
+p: toast foldJsonOnly
+Delete: nothing
+Backspace held: nothing
+Ctrl+F: nothing
+Ctrl+Z: nothing
+Ctrl+Z held: nothing
+Ctrl+Shift+Z: nothing
+Ctrl+Y: nothing
+Ctrl+C: nothing
+Ctrl+X: nothing
+Ctrl+B: nothing
+Ctrl+I: nothing
+Ctrl+Left: nothing
+Ctrl+Right: nothing
+Enter: nothing
+Shift+Enter: nothing
+Ctrl+Enter: nothing
+Alt+Enter: nothing
+Enter in an IME: nothing
+copy event: nothing
+paste event: nothing
+click on the page: nothing
+double click: nothing
+closing the tab: nothing
+palette: undo: nothing
+palette: redo: nothing
+palette: find: focus: #findInput; find shown
+palette: bold: nothing
+palette: insertRow: nothing
+palette: insertColumn: nothing
+palette: rowDelete: nothing
+palette: columnDelete: nothing
+palette: alignColumn: nothing
+palette: insertTable: nothing
+palette: insertMermaid: nothing
+palette: insertMathBox: nothing

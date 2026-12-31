@@ -3,11 +3,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 /**
- * The built file served from 127.0.0.1, stopped just before the text `cut`
- * until resume(): the page as it is while the rest of the file is on its
- * way (INV-81). No network throttling is needed, so it works in every
- * browser. The test lets the page reach this origin with
- * extraOrigins.allow(origin) (fixtures.js; loopback only, this test only).
+ * Spec: INV-81.
+ * Summary: The function shall serve the built file from 127.0.0.1 and stop just before the text `cut` until resume(), so that the page is as it is while the rest of the file is on its way.
+ * Why: A server that stops works in every browser, where a network throttle does not; the test lets the page reach this origin with extraOrigins.allow(origin).
  * @param {string} cut - e.g. the first library data block's start tag
  * @returns {Promise<{url: string, origin: string, resume: Function, close: Function}>}
  */
@@ -41,6 +39,6 @@ export async function pausedServer(cut) {
   };
 }
 
-/** Where the core starts and where the first library's data starts (tools/fastStartup.mjs). */
+/** Why: tools/fastStartup.mjs writes these texts where the core and the data of the first library start. */
 export const BEFORE_CORE = '<script>(()=>{"use strict";';
 export const BEFORE_LIBRARIES = '<script type="text/plain"';

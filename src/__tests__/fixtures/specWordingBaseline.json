@@ -1,15 +1,9 @@
 {
   "spec/gen2_prerelease_test_spec_ja.md": {
-    "nado": 46,
-    "tou": 3
+    "nado": 5
   },
   "spec/grsmd_gen2_spec_ja.md": {
-    "demonstrative-en": 1,
-    "nado": 173,
-    "shite-wa-naranai": 19,
-    "tou": 7
-  },
-  "spec/grsmd_launcher_spec_en.md": {
-    "demonstrative-en": 101
+    "nado": 70,
+    "tou": 2
   }
 }

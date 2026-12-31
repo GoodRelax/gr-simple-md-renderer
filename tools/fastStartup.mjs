@@ -1,12 +1,12 @@
-// Spec: INV-81, 5.17.1. Fast startup: the layout of the built single file.
-// vite-plugin-singlefile puts the whole module script and the CSS in <head>,
+// Spec: INV-81, 5.17.1.
+// Why: vite-plugin-singlefile puts the whole module script and the CSS in <head>,
 // so nothing shows and nothing works until the file has all arrived. Here
 // the file is laid out so that the page is usable after the first tens of
 // kilobytes (order O2, owner decision 2026-10-21):
 //   1 <meta charset>, the CSP (added later by the CSP plugin), the head
 //   2 <style>: the CSS without the KaTeX @font-face rules
 //   3 the markup
-//   4 the receiver (src/js/boot.js), a classic script
+//   4 the receiver (src/js/boot.ts), a classic script
 //   5 the core, a classic script (the module code in a strict function)
 //   6 mermaid, 7 highlight.js, 8 KaTeX: each a data block
 //     <script type="text/plain" id="grsmd-lib-NAME"> and a one-line script
@@ -18,24 +18,36 @@
 //     (INV-115 (2), spec 5.22.4)
 // The functions here are pure; vite.config.js runs them on the build output.
 
-import { DATA_ID_PREFIX, DICTIONARY_NAMES, LIBRARY_NAMES } from "../src/js/libraryNames.js";
+import { parseAst } from "vite";
+import { DATA_ID_PREFIX, DICTIONARY_NAMES, LIBRARY_NAMES } from "../src/js/libraryNames.ts";
 
 export { DATA_ID_PREFIX };
 
 /**
- * Summary: The on-demand libraries in the order they are put in the file (O2), with their entries (src/js/lazy/NAME.js); mermaid's "dompurify" is the core's.
+ * Summary: The constant shall hold the on-demand libraries in the order they are put in the file (O2), with their entries (src/js/lazy/NAME.ts).
  */
 export const LAZY_LIBRARIES = Object.freeze(
-  LIBRARY_NAMES.map((name) => Object.freeze({ name, entry: `src/js/lazy/${name}.js`, sharesDompurify: name === "mermaid" })),
+  LIBRARY_NAMES.map((name) => Object.freeze({ name, entry: `src/js/lazy/${name}.ts` })),
 );
 
 /**
- * Spec: INV-115 (2), 5.22.4. The data that runs only when first needed, put after
- * the libraries, with its entry (src/js/lazy/NAME.js).
+ * Spec: INV-115 (2), 5.22.4.
+ * Summary: The constant shall hold the data that runs only when first needed, put after the libraries, with its entry (src/js/lazy/NAME.ts).
  */
-export const LAZY_DICTIONARIES = Object.freeze(DICTIONARY_NAMES.map((name) => Object.freeze({ name, entry: `src/js/lazy/${name}.js` })));
+export const LAZY_DICTIONARIES = Object.freeze(DICTIONARY_NAMES.map((name) => Object.freeze({ name, entry: `src/js/lazy/${name}.ts` })));
 
-/** Summary: The KaTeX fonts come right after this library. */
+/**
+ * Spec: CON-03.
+ * Why: The libraries write text of the document to the console (KaTeX does so for a character that math does not take) and not all of them have a setting for it, so each on-demand script runs with a console that writes nothing. An error still reaches GRSMD, which logs its name.
+ * @purity pure
+ * @param {string} code - the script of one library
+ * @returns {string}
+ */
+export function withSilentConsole(code) {
+  return `((console)=>{${code}\n})(new Proxy({},{get:()=>()=>{}}));`;
+}
+
+/** Summary: The KaTeX fonts shall come right after this library. */
 export const FONTS_AFTER = "katex";
 
 /**
@@ -59,7 +71,7 @@ export function endsAtItsEndTag(text) {
   const lower = text.toLowerCase();
   let escaped = false;
   let double = false;
-  let dashes = 0; // Summary: The count of "-" in a row just before, in an escaped state.
+  let dashes = 0; // Summary: The variable shall count the "-" in a row just before, in an escaped state.
   for (let i = 0; i < lower.length; i++) {
     const c = lower[i];
     if (!escaped) {
@@ -86,16 +98,49 @@ export function endsAtItsEndTag(text) {
   return !double;
 }
 
+/** Summary: The pattern shall find the text of a script that escapeScriptData writes another way. */
+const NEEDS_ESCAPE_RE = /<\/script|\0/i;
+
+/**
+ * Summary: The function shall return the texts, as written, of all tagged templates in a syntax tree.
+ * @purity pure
+ * @param {any} tree
+ * @returns {string[]}
+ */
+function taggedTexts(tree) {
+  const texts = [];
+  const nodes = [tree];
+  while (nodes.length > 0) {
+    const node = nodes.pop();
+    if (node.type === "TaggedTemplateExpression") {
+      for (const part of node.quasi.quasis) texts.push(part.value.raw);
+    }
+    for (const value of Object.values(node)) {
+      if (value && typeof value === "object") nodes.push(value);
+    }
+  }
+  return texts;
+}
+
 /**
  * Summary: The function shall return a script's code as the text of a <script> element, with every "</script" written "<\/script" (the same code in a string, a template, a regular expression or a comment, where it can only be).
- * Why: Text the parser would not end at the element's end tag fails the build.
+ * Summary: The function shall write a NUL character of the code as "\x00".
+ * Why: The minifier writes "\0" in a string as the character itself, and the HTML parser puts U+FFFD in its place, so the script would be another one than the build hashed for the CSP and the browser would not run it.
+ * Why: A backslash before the character has no meaning of its own, so it goes with it.
+ * Why: Only a tagged template (String.raw) reads its text as written, so there the escape would change the value; such a template fails the build.
+ * Why: Text that the parser would not end at the element's end tag would take the rest of the page with it, so it fails the build.
  * @purity pure
  * @param {string} code
  * @param {string} name - for the error
  * @returns {string}
  */
 export function escapeScriptData(code, name) {
-  const text = code.replace(/<\/(script)/gi, "<\\/$1");
+  if (NEEDS_ESCAPE_RE.test(code) && taggedTexts(parseAst(code)).some((text) => NEEDS_ESCAPE_RE.test(text))) {
+    throw new Error(`${name}: a tagged template (String.raw) holds "</script" or a NUL character, and its escape would change the text`);
+  }
+  const text = code
+    .replace(/<\/(script)/gi, "<\\/$1")
+    .replace(/(\\*)\0/g, (_match, slashes) => `${slashes.slice(slashes.length % 2)}\\x00`);
   if (!endsAtItsEndTag(text)) {
     throw new Error(`${name}: its text would not end at </script> ("<!--" and "<script" in it)`);
   }

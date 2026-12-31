@@ -1,10 +1,8 @@
-import { test, expect, renderMarkdown, settled } from "./fixtures.js";
+import { CONFIG } from "../src/js/config.ts";
+import { test, expect, dropFile, renderMarkdown, settled, drawAllDiagrams, discardShownText } from "./fixtures.js";
 
-// The Index (INV-77, owner rulings T1 to T8, 2026-10-25) in a real browser:
-// it floats at the right edge, 25 % see-through, scrolls by itself, and a
-// pressed entry brings its heading to 8 px below the top of the preview. A
-// jump made while the diagrams are still drawn stays (INV-78): the full
-// render used to put the view back where it was when the render began.
+// Spec: INV-77, INV-78, INV-144.
+// Why: The full render used to put the view back where it was when the render began, which lost a jump made while the diagrams were still drawn.
 
 test.beforeEach(async ({ page }) => {
   test.slow();
@@ -20,7 +18,7 @@ function sections(count) {
 const DIAGRAM_COUNT = 40;
 const DIAGRAMS = Array.from({ length: DIAGRAM_COUNT }, (_, i) => `\`\`\`mermaid\nflowchart TD\n  A${i} --> B${i}\n  B${i} --> C${i}\n\`\`\`\n`).join("\n");
 
-/** The heading's top below the top of the preview, in CSS px. */
+/** Summary: The function shall return how far the top of the heading is below the top of the preview, in CSS px. */
 async function headingTop(page, text) {
   return page.evaluate((t) => {
     const heading = [...document.querySelectorAll("#preview h1, #preview h2, #preview h3")].find((h) => h.textContent === t);
@@ -28,7 +26,9 @@ async function headingTop(page, text) {
   }, text);
 }
 
-test("INV-77 (1)(3)(4)(6): shows the headings over the preview, scrolls by itself, jumps and stays open", async ({ page }) => {
+const expectAtTop = (page, text) => expect.poll(async () => Math.abs((await headingTop(page, text)) - 8)).toBeLessThanOrEqual(1);
+
+test("INV-77 (1)(3)(4)(6) should show the headings over the preview, scroll by itself, jump and stay open", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await renderMarkdown(page, sections(60));
   await settled(page);
@@ -40,37 +40,55 @@ test("INV-77 (1)(3)(4)(6): shows the headings over the preview, scrolls by itsel
   await expect(button).toHaveAttribute("aria-expanded", "true");
   await expect(panel.locator(".index-entry")).toHaveCount(121);
 
-  // 25 % see-through ground, at the right edge left of the scroll bar, its own scroll
   const look = await panel.evaluate((el) => {
     const box = el.getBoundingClientRect();
     const preview = document.querySelector("#preview");
     const right = preview.getBoundingClientRect().left + preview.clientWidth;
     return { background: getComputedStyle(el).backgroundColor, gap: right - box.right, scrolls: el.scrollHeight > el.clientHeight };
   });
-  expect(look.background).toBe("rgba(255, 255, 255, 0.85)"); // 15% shows through (owner ruling 2026-10-27)
+  expect(look.background).toBe("rgba(255, 255, 255, 0.85)"); // Why: 15 % of the text shows through (owner ruling 2026-10-27).
   expect(Math.abs(look.gap - 8)).toBeLessThanOrEqual(1);
   expect(look.scrolls).toBe(true);
 
   await panel.getByRole("button", { name: "Section 40", exact: true }).click();
-  expect(Math.abs((await headingTop(page, "Section 40")) - 8)).toBeLessThanOrEqual(1);
+  await expectAtTop(page, "Section 40");
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "Sub 3.1", exact: true }).click();
-  expect(Math.abs((await headingTop(page, "Sub 3.1")) - 8)).toBeLessThanOrEqual(1);
+  await expectAtTop(page, "Sub 3.1");
+  await expect(panel.locator('.index-entry[aria-current="true"]')).toHaveText("Sub 3.1");
 
-  await button.click();
-  await expect(panel).toBeHidden();
-  await page.keyboard.press("i");
-  await expect(panel).toBeVisible();
+  // Spec: INV-144 (1)(3)(5)(6).
+  const current = panel.locator("#indexCurrentBtn");
+  for (const advance of [() => button.click(), () => page.keyboard.press("i")]) {
+    await advance();
+    await expect(panel).toBeVisible();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(button).toHaveAttribute("data-stage", "current");
+    await expect(panel.locator(".index-entry")).toHaveCount(0);
+    await expect(current).toBeVisible();
+    await expect(current).toHaveText("Sub 3.1");
+    await expect(panel.locator("#indexPrevBtn")).toBeVisible();
+    await expect(panel.locator("#indexNextBtn")).toBeVisible();
+
+    await advance();
+    await expect(panel).toBeHidden();
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+
+    await page.keyboard.press("i");
+    await expect(panel).toBeVisible();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(button).toHaveAttribute("data-stage", "full");
+    await expect(current).toBeHidden();
+    await expect(panel.locator(".index-entry")).toHaveCount(121);
+    await expect(panel.locator('.index-entry[aria-current="true"]')).toHaveText("Sub 3.1");
+  }
 });
 
-test("INV-78: a jump made while the diagrams are drawn is kept", async ({ page }) => {
+test("INV-78 should keep a jump made while the diagrams are drawn", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  // The press comes the moment the headings are in the preview, before any
-  // diagram is drawn (a MutationObserver callback runs before the render
-  // goes on to Mermaid); a press from Playwright arrives after the render
-  // has ended, too late for the case. The diagrams are below the target, so
-  // their growth cannot move it (WebKit has no scroll anchoring). The press
-  // is what the browser sends for a click (pointerdown first).
+  // Why: The press comes the moment the headings are in the preview, because a MutationObserver callback runs before the render goes on to Mermaid; a press from Playwright arrives after the render has ended, too late for the case.
+  // Why: The diagrams are below the target, so their growth cannot move it (WebKit has no scroll anchoring).
+  // Why: The press sends what a browser sends for a click, with pointerdown first.
   const drawnAtPress = await page.evaluate(
     (markdown) =>
       new Promise((resolve) => {
@@ -97,11 +115,12 @@ ${DIAGRAMS}`,
   );
   expect(drawnAtPress, "the press came before the diagrams were drawn").toBe(0);
   await settled(page);
+  await drawAllDiagrams(page);
   await expect(page.locator("#preview .mermaid > svg")).toHaveCount(DIAGRAM_COUNT);
-  expect(Math.abs((await headingTop(page, "Section 30")) - 8)).toBeLessThanOrEqual(1);
+  await expectAtTop(page, "Section 30");
 });
 
-test("INV-77 (4), INV-30: Esc closes the palette first and the Index last; a block edit is applied by the press", async ({ page }) => {
+test("INV-77 (4), INV-30, INV-46 should apply a block edit at a press on an entry and stay at its heading, and close the palette first and the Index last at Esc", async ({ page }) => {
   await renderMarkdown(page, sections(10));
   await settled(page);
   await page.locator("#indexBtn").click();
@@ -111,11 +130,14 @@ test("INV-77 (4), INV-30: Esc closes the palette first and the Index last; a blo
   const editor = page.locator("textarea.md-block-editor");
   await expect(editor).toBeVisible();
 
-  // pressing an entry is outside the editor: it commits, then jumps
-  await editor.fill("Changed text.");
-  await page.locator("#indexPanel").getByRole("button", { name: "Section 9", exact: true }).click();
+  // Why: A press on an entry is a press outside the editor, so it commits before it jumps.
+  await editor.fill("Changed text.\n\nOne more.\n\nAnd one more.");
+  await page.locator("#indexPanel").getByRole("button", { name: "Section 5", exact: true }).click();
   await expect(editor).toHaveCount(0);
   await expect(page.locator("#preview p").first()).toHaveText("Changed text.");
+  await expectAtTop(page, "Section 5");
+  await page.waitForTimeout(CONFIG.rendering.stabilityTimeout + 100); // Why: The render of the commit puts its place back at most stabilityTimeout later, and nothing tells that it did.
+  await expectAtTop(page, "Section 5");
 
   await page.keyboard.press("Escape");
   await expect(page.locator(".edit-palette")).toBeHidden();
@@ -124,7 +146,8 @@ test("INV-77 (4), INV-30: Esc closes the palette first and the Index last; a blo
   await expect(page.locator("#indexPanel")).toBeHidden();
 });
 
-test("INV-77 (5)(6): dark colors, nothing in print, off after Clear", async ({ page }) => {
+test("INV-77 (5)(6) should show dark colors, print nothing, and go off after Clear", async ({ page }) => {
+  discardShownText(page);
   await renderMarkdown(page, sections(3));
   await settled(page);
   await page.keyboard.press("d");
@@ -135,13 +158,13 @@ test("INV-77 (5)(6): dark colors, nothing in print, off after Clear", async ({ p
   await expect(page.locator("#sidePanels")).toBeHidden();
   await page.emulateMedia({ media: "screen" });
 
-  await page.locator("#preview").click({ position: { x: 5, y: 5 } }); // the focus out of #editor
+  await page.locator("#preview").click({ position: { x: 5, y: 5 } }); // Why: The click takes the focus out of #editor, where "c" is a letter.
   await page.keyboard.press("c");
   await expect(page.locator("#indexBtn")).toBeDisabled();
   await expect(page.locator("#indexPanel")).toBeHidden();
 });
 
-test("INV-77 (6)(7): placed again on a resize; opening keeps the focus on [Index]; Tab goes through the entries, Enter and Space jump", async ({ page, browserName }) => {
+test("INV-77 (6)(7) should place the Index again on a resize, keep the focus on [Index] when it opens, go through the entries with Tab, and jump with Enter and Space", async ({ page, browserName }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await renderMarkdown(page, sections(30));
   await settled(page);
@@ -149,7 +172,7 @@ test("INV-77 (6)(7): placed again on a resize; opening keeps the focus on [Index
   await page.locator("#indexBtn").focus();
   await page.keyboard.press("Enter");
   await expect(panel).toBeVisible();
-  expect(await page.evaluate(() => document.activeElement.id)).toBe("indexBtn");
+  await expect(page.locator("#indexBtn")).toBeFocused();
 
   const place = () =>
     page.evaluate(() => {
@@ -159,12 +182,11 @@ test("INV-77 (6)(7): placed again on a resize; opening keeps the focus on [Index
       return { gap: right - column.right, below: window.innerHeight - column.bottom };
     });
   await page.setViewportSize({ width: 900, height: 500 });
-  // the gap at the right reads 8 even before the resize event (the column is
-  // placed from the window's right): wait for the height, which needs it
+  // Why: The gap at the right reads 8 even before the resize event, because the column is placed from the window's right, so the wait is for the height, which needs the event.
   await expect.poll(async () => (await place()).below).toBeGreaterThanOrEqual(7);
-  expect(Math.abs((await place()).gap - 8)).toBeLessThanOrEqual(1);
+  await expect.poll(async () => Math.abs((await place()).gap - 8)).toBeLessThanOrEqual(1);
 
-  // WebKit moves the focus with Tab to text fields only (Safari's default)
+  // Why: WebKit moves the focus with Tab to text fields only (Safari's default).
   const first = panel.getByRole("button", { name: "Section 20", exact: true });
   await first.focus();
   if (browserName === "chromium") {
@@ -174,30 +196,31 @@ test("INV-77 (6)(7): placed again on a resize; opening keeps the focus on [Index
   }
   await expect(first).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect.poll(async () => Math.abs((await headingTop(page, "Section 20")) - 8)).toBeLessThanOrEqual(1);
+  await expectAtTop(page, "Section 20");
   await panel.getByRole("button", { name: "Section 5", exact: true }).focus();
   await page.keyboard.press(" ");
-  await expect.poll(async () => Math.abs((await headingTop(page, "Section 5")) - 8)).toBeLessThanOrEqual(1);
+  await expectAtTop(page, "Section 5");
 });
 
-test("INV-77 (2): a commit builds the entries of its block only; the entries shown stay where they are", async ({ page }) => {
+test("INV-77 (2) should build the entries of its block only at a commit, and keep the shown entries where they are", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await renderMarkdown(page, sections(60));
   await settled(page);
   await page.locator("#indexBtn").click();
   const panel = page.locator("#indexPanel");
-  // the first entry shown, and how far below the top of the panel it is
+  // Why: The first shown entry and its distance from the top of the panel tell later whether the list moved.
   await panel.evaluate((el) => {
     el.scrollTop = 300;
     const top = el.getBoundingClientRect().top;
-    const entry = [...el.querySelectorAll(".index-entry")].find((e) => e.getBoundingClientRect().top >= top);
+    const belowPager = el.querySelector("#indexPager").getBoundingClientRect().bottom;
+    const entry = [...el.querySelectorAll(".index-entry")].find((e) => e.getBoundingClientRect().top >= belowPager);
     window.__e2eShown = { entry, offset: entry.getBoundingClientRect().top - top };
   });
   await page.locator("#editBtn").click();
   await page.locator("#preview p").first().click();
   const editor = page.locator("textarea.md-block-editor");
   await editor.fill("Changed text.\n\n## New heading");
-  await page.keyboard.press("Escape"); // applies and closes (INV-28)
+  await page.keyboard.press("Escape"); // Spec: INV-28.
   await expect(editor).toHaveCount(0);
   await settled(page);
   const after = await panel.evaluate((el) => {
@@ -209,20 +232,17 @@ test("INV-77 (2): a commit builds the entries of its block only; the entries sho
     };
   });
   expect(after.texts).toEqual(["Index test", "Section 1", "New heading", "Sub 1.1"]);
-  // the same entry (not built again), at the same place: the entry put above it does not push it down
+  // Why: An entry that is built again would be another element, and the entry put above it must not push it down.
   expect(after.kept).toBe(true);
   expect(Math.abs(after.moved)).toBeLessThanOrEqual(1);
 });
 
-// INV-78 (review round 1, M1): the three cases of the review, during a theme
-// switch. The diagrams are above the text: while they are drawn again they
-// are short code blocks, so what is below them moves up and back. The view
-// starts inside the diagrams: there the browsers' scroll anchoring does not
-// hold the view (at the end of the document, or on plain text, it does, and
-// the old code passed there too).
+// Spec: INV-78.
+// Why: While the diagrams above the text are drawn again they are short code blocks, so what is below them moves up and back (review round 1, M1).
+// Why: The view starts inside the diagrams, because there the browsers' scroll anchoring does not hold it; at the end of the document or on plain text it does, and the old code passed there too.
 const MOVED_DOC = `${DIAGRAMS}\n${sections(60)}`;
 
-/** Bring diagram n (from 0) to the top of the preview; resolves with scrollTop. */
+/** Summary: The function shall bring diagram n (from 0) to the top of the preview and return the scrollTop. */
 function toDiagram(page, n) {
   return page.evaluate((at) => {
     const preview = document.querySelector("#preview");
@@ -233,12 +253,9 @@ function toDiagram(page, n) {
 }
 
 /**
- * Switch to dark and, the moment the blocks are in the preview (before any
- * diagram is drawn), do act: "wheel" (a wheel turn and 100 px of scroll),
- * "shift" (Shift pressed) or "press" (a press on the key hint, outside the
- * text). For "wheel", window.__e2eMark is the reader's place after the
- * scroll: the first block below the top of the preview and how far below.
- * Resolves with the number of diagrams drawn at the act.
+ * Summary: The function shall switch to dark, do the act the moment the blocks are in the preview and before any diagram is drawn, and return the number of diagrams drawn at the act.
+ * Why: The act "wheel" is a wheel turn and 100 px of scroll, "shift" is Shift pressed, and "press" is a press on the key hint, outside the text.
+ * Why: For "wheel", window.__e2eMark holds the reader's place after the scroll: the first block below the top of the preview and how far below it is.
  */
 function switchThemeWith(page, act) {
   return page.evaluate(
@@ -257,8 +274,7 @@ function switchThemeWith(page, act) {
                 const block = [...preview.children].find((b) => b.getBoundingClientRect().bottom > top);
                 const el = block.firstElementChild;
                 window.__e2eMark = { el, top: el.getBoundingClientRect().top - top };
-                // something above grows after the move, before the render
-                // ends (as a late image would): the place must come back
+                // Why: Something above grows after the move and before the render ends, as a late image would, so the place must come back.
                 preview.querySelector(".mermaid").style.minHeight = "3000px";
                 resolve(drawn);
               },
@@ -279,19 +295,20 @@ function switchThemeWith(page, act) {
   );
 }
 
-test("INV-78 (M1): a wheel turn of 100 px during a theme switch is kept at the reader's place", async ({ page }) => {
+test("INV-78 should keep a wheel turn of 100 px during a theme switch at the reader's place (M1)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await renderMarkdown(page, MOVED_DOC);
   await settled(page);
+  await drawAllDiagrams(page);
   await expect(page.locator("#preview .mermaid > svg")).toHaveCount(DIAGRAM_COUNT);
-  // The browser's scroll anchoring off: the place must come back by INV-78
-  // itself (not every browser anchors, and anchoring gives up when its
-  // anchor node is replaced). With it on, the old code passed by luck.
+  // Why: The place must come back by INV-78 itself: not every browser anchors, anchoring gives up when its anchor node is replaced, and with it on the old code passed by luck.
   await page.evaluate(() => (document.querySelector("#preview").style.overflowAnchor = "none"));
-  // while the diagrams are short, 100 px more lands among them
+  // Why: While the diagrams are short, 100 px more lands among them.
   await toDiagram(page, 5);
+  // Why: The call itself switches the theme, so it runs once.
   expect(await switchThemeWith(page, "wheel"), "the act came before the diagrams were drawn").toBe(0);
   await settled(page);
+  await drawAllDiagrams(page);
   await expect(page.locator("#preview .mermaid > svg")).toHaveCount(DIAGRAM_COUNT);
   const mark = await page.evaluate(() => {
     const { el, top } = window.__e2eMark;
@@ -306,16 +323,29 @@ for (const [act, name] of [
   ["shift", "Shift"],
   ["press", "a press on the key hint (outside the text)"],
 ]) {
-  test(`INV-78 (M1): ${name} during a theme switch does not move the view: it goes back where it was`, async ({ page }) => {
+  test(`INV-78 should leave the view where it was for ${name} during a theme switch (M1)`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await renderMarkdown(page, MOVED_DOC);
     await settled(page);
+    await drawAllDiagrams(page);
     await expect(page.locator("#preview .mermaid > svg")).toHaveCount(DIAGRAM_COUNT);
     const before = await toDiagram(page, 30);
+    // Why: The call itself switches the theme, so it runs once.
     expect(await switchThemeWith(page, act), "the act came before the diagrams were drawn").toBe(0);
     await settled(page);
+    await drawAllDiagrams(page);
     await expect(page.locator("#preview .mermaid > svg")).toHaveCount(DIAGRAM_COUNT);
     const after = await page.evaluate(() => document.querySelector("#preview").scrollTop);
     expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
   });
 }
+
+test("INV-91 (1-h)(1-i) should list no line inside a text in backquotes that goes on over the lines, and keep the code after a backquote that never ends in the list", async ({ page }) => {
+  const names = () => page.locator("#indexPanel .index-entry").allTextContents();
+  await dropFile(page, { name: "a.ts", text: "const page = `\nfunction no() {\n${items.map(() => `}`)}\nclass Bad {\n`;\nfunction yes() {}\n" });
+  await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
+  await page.locator("#indexBtn").click();
+  await expect.poll(names).toEqual(["function yes()"]);
+  await dropFile(page, { name: "b.ts", text: "const page = `\nfunction one() {}\nfunction two() {}\n" });
+  await expect.poll(names).toEqual(["function one()", "function two()"]);
+});

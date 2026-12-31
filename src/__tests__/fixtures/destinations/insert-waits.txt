@@ -1,0 +1,58 @@
+[the palette] palette shown, menu open: none; buttons on: Mermaid Table Undo MathBox InsertTable
+[Edit]: palette hidden; edit mode off
+e: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+[Save]: file: startPermissionRequest; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off; cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Ctrl+S (kept): file: startPermissionRequest; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off; cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Ctrl+Shift+S (kept): file: startSavePicker:doc.md; file: writeFile:picked.md; toast Saved: picked.md; unsaved mark off; cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+[Reload]: file: readFile; question unsavedConfirm; #editor gets the document's text; model: line 11, "| Col1 | Col2 | Col3 | / |---|---|---| / |  |  |  | / |  |  ..." -> ""; unsaved mark off; drawn: 5 blocks out, 4 in
+r: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+[Light]: drawn: 5 blocks out, 5 in
+[Dark]: drawn: 5 blocks out, 5 in; theme dark
+l: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+d: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+[Clear]: question unsavedConfirm; palette hidden; edit mode off; model: line 1, "# Title /  / Para one. /  / | A | B | / |---|---| / | x | y ..." -> ""; #editor gets the document's text; initial state drawn; view-unrendered; unsaved mark off
+c: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Esc: palette hidden; edit mode off
+Esc held (kept): cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Esc in an IME: palette hidden; edit mode off
+ArrowUp (kept): cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected; scroll -1
+ArrowDown (kept): cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected; scroll 1
+i: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+f: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+n: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+p: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Delete: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Backspace held: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Ctrl+F (kept): focus: #findInput; find shown
+Ctrl+Z (kept): model: line 11, "| Col1 | Col2 | Col3 | / |---|---|---| / |  |  |  | / |  |  ..." -> ""; #editor gets the document's text; unsaved mark off; drawn: 2 blocks out, 1 in
+Ctrl+Z held (kept): cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Ctrl+Shift+Z (kept): cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Ctrl+Y (kept): cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Ctrl+C: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Ctrl+X: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Ctrl+B: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Ctrl+I: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Ctrl+Left: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Ctrl+Right: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Enter: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Shift+Enter: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Ctrl+Enter: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Alt+Enter: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+Enter in an IME: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+copy event: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+paste event: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+click on the page: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+double click: block editor opened: "Para one."; focus: block editor
+closing the tab (kept): cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+palette: undo: model: line 11, "| Col1 | Col2 | Col3 | / |---|---|---| / |  |  |  | / |  |  ..." -> ""; #editor gets the document's text; unsaved mark off; drawn: 2 blocks out, 1 in
+palette: redo: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+palette: find: focus: #findInput; find shown
+palette: bold: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+palette: insertRow: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+palette: insertColumn: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+palette: rowDelete: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+palette: columnDelete: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+palette: alignColumn: cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+palette: insertTable: model: line 17, "" -> "| Col1 | Col2 | Col3 | / |---|---|---| / |  |  |  | / |  |  ..."; #editor gets the document's text; drawn: 0 blocks out, 1 in; cell "Col1" of table 3 opened; focus: cell "Col1" of table 3; text selected
+palette: insertMermaid: model: line 17, "" -> "```mermaid / flowchart TD /     Start([Start]) -->|input| Ch..."; #editor gets the document's text; drawn: 1 blocks out, 2 in; block editor opened: "```mermaid / flowchart TD /     Start([Start]) -->|input| Ch..."; focus: block editor
+palette: insertMathBox: model: line 17, "" -> "Maxwell's Equations /  / $$ / \begin{aligned} / \nabla \cdot..."; #editor gets the document's text; drawn: 1 blocks out, 7 in

@@ -1,5 +1,6 @@
 <!-- The help in Japanese: it follows src/help/help-en.html, part by part.
-     The build (tools/helpFiles.mjs) puts each part at its mark in src/index.html. -->
+     The build (tools/helpFiles.mjs) puts each part at its mark in src/index.html, and the name of a screen part at its mark
+     "{ {TXT-n name} }" (without the spaces; the names are in spec/data/ui-texts.json). -->
 <!-- help-part: modal -->
         <div class="help-body" lang="ja" hidden>
           <div class="help-download" data-help-section="download">
@@ -22,7 +23,7 @@
           <div class="modal-section" data-help-section="about">
             <h3>概要</h3>
             <p>
-              GR Simple Markdown（GRSMD）は、ブラウザの中だけで動く Markdown の WYSIWYG エディターです。Markdown・数式・Mermaid・PlantUML を表示します。GRSMD は、あなたが許可したときのみ、編集中の内容を外部に送信します。
+              {{TXT-1 GR Simple Markdown}}（GRSMD）は、ブラウザの中だけで動く Markdown の WYSIWYG エディターです。Markdown・数式・Mermaid・PlantUML を表示します。GRSMD は、あなたが許可したときのみ、編集中の内容を外部に送信します。
             </p>
           </div>
 
@@ -33,24 +34,25 @@
               <li>ページにテキストを貼る（Ctrl+V / Cmd+V）</li>
               <li><code>.md</code> か <code>.markdown</code> のファイルをページにドラッグ&amp;ドロップする</li>
               <li>ほかのテキストのファイル（<code>.py</code>、<code>.json</code>、<code>.txt</code> など）をドラッグ&amp;ドロップすると、コードビューで開く</li>
-              <li>上の <code>[Paste Markdown...]</code> の欄に貼る</li>
+              <li>上の <code>[{{TXT-4 Paste Markdown...}}]</code> の欄に貼る</li>
             </ol>
-            <p>スマートフォンやタブレットでは、空の画面をタップしてから、上の欄を長押しして貼ります。</p>
+            <p>スマートフォンやタブレットでは、空の画面をタップしてから、上部入力欄を長押しして貼ります。</p>
           </div>
 
           <div class="modal-section" data-help-section="details">
             <h3>ボタンとキー</h3>
             <ul>
-              <li><code>[Index]</code> / <code>I</code> : 見出しの一覧</li>
-              <li><code>[Find]</code> / <code>F</code> : 文字を探す・置き換える</li>
-              <li><code>[Spelling]</code> : 英語の語のつづりを調べる</li>
-              <li><code>[Light]</code> / <code>L</code>、<code>[Dark]</code> / <code>D</code> : ライトモード / ダークモードで表示する</li>
-              <li><code>[Reload]</code> / <code>R</code> : ファイルを読み直す</li>
-              <li><code>[New Tab]</code> / <code>N</code> : 新しいタブで GRSMD を開く</li>
-              <li><code>[Edit]</code> / <code>E</code> : 編集パレットを出す。マウスでは、プレビューのダブルクリックでも編集を始める</li>
-              <li><code>[Save]</code> / <code>Ctrl+S</code> : 保存する（<code>Ctrl+Shift+S</code> で名前を付けて保存）</li>
-              <li><code>[Clear]</code> / <code>C</code> : 初期化する</li>
-              <li><code>[?]</code> : このヘルプ。長押しで AI 向けのプロンプト</li>
+              <li><code>[{{TXT-5 Index}}]</code> / <code>I</code> : 見出しの一覧</li>
+              <li><code>[{{TXT-6 Find}}]</code> / <code>F</code> : 文字を探す・置き換える</li>
+              <li><code>[{{TXT-7 Spelling}}]</code> : 英語の語のつづりを調べる</li>
+              <li><code>[{{TXT-10 Light}}]</code> / <code>L</code>、<code>[{{TXT-11 Dark}}]</code> / <code>D</code> : ライトモード / ダークモードで表示する</li>
+              <li><code>[{{TXT-12 Reload}}]</code> / <code>R</code> : ファイルを読み直す</li>
+              <li><code>[{{TXT-14 New Tab}}]</code> / <code>N</code> : 新しいタブで GRSMD を開く</li>
+              <li><code>[{{TXT-16 Edit}}]</code> / <code>E</code> : 編集パレットを出す。マウスでは、プレビューのダブルクリックでも編集を始める</li>
+              <li><code>[{{TXT-17 Save}}]</code> / <code>Ctrl+S</code> : 保存する（<code>Ctrl+Shift+S</code> か <code>Ctrl+Alt+S</code> で名前を付けて保存）</li>
+              <li><code>[{{TXT-19 Clear}}]</code> / <code>C</code> : 初期化する</li>
+              <li><code>[{{TXT-20 ?}}]</code> : このヘルプ。長押しで AI 向けのプロンプト</li>
+              <li><code>Enter</code> : 改行する（表のセルの中でも）。<code>Ctrl+Enter</code> で下のセルへ</li>
               <li><code>Esc</code> : 開いているブロックを閉じる</li>
               <li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> : 元に戻す / やり直す</li>
             </ul>
@@ -64,7 +66,7 @@
               <li>外部の画像: あなたが読み込みを許可したら、GRSMD は外部の画像を読み込みます。</li>
               <li>ダウンロードのボタン: あなたがダウンロードのボタンを押したら、GRSMD は github.com を新しいタブで開きます。</li>
               <li>スクリプト: GRSMD は、DOMPurify と CSP を使って、文書の中のスクリプトの実行を防ぎます。</li>
-              <li>「リンクを貼る」: ブラウザがクリップボードの許可を求めることがあります。</li>
+              <li>{{TXT-230 Paste copied link}}: ブラウザがクリップボードの許可を求めることがあります。</li>
             </ul>
           </div>
 
@@ -104,10 +106,10 @@
                 ほかの決まった種類のテキスト系ファイル（<code>.py</code>、<code>.js</code>、<code>.json</code>、<code>.txt</code> 等）をドロップするとコードビューで表示。ほかの種類のファイルは断ります。シンタックスハイライトは highlight.js common バンドルを使用。一部の言語（Dockerfile, Scala, PowerShell 等）はハイライトされない場合があります。
               </li>
               <li>
-                ペーストでプレビューが始まるのは、最初の画面で、上部のボックスが空のときだけです。文書を表示しているときは、先に <code>[Clear]</code> を押します。ドロップできるファイルは 5 MB までです。
+                ペーストでプレビューが始まるのは、最初の画面で、上部のボックスが空のときだけです。文書を表示しているときは、先に <code>[{{TXT-19 Clear}}]</code> を押します。ドロップできるファイルは 5 MB までです。
               </li>
               <li>
-                Markdown の表示（ペースト・ドロップ・[Light] / [Dark]・その場の編集）では、20,480 文字（約 20 KB）を超えるコードブロックは、シンタックスハイライトをせずに表示します。
+                Markdown の表示（ペースト・ドロップ・[{{TXT-10 Light}}] / [{{TXT-11 Dark}}]・その場の編集）では、20,480 文字（約 20 KB）を超えるコードブロックは、シンタックスハイライトをせずに表示します。
               </li>
             </ul>
           </div>
@@ -115,43 +117,55 @@
           <div class="modal-section" data-guide-section="details">
             <h3>詳細</h3>
             <ul>
-              <li><code>[Index]</code> / <code>I</code> : 見出しの一覧（目次）の表示・非表示。見出しを押すと、そこへ飛びます。コードビューでは、クラスや関数の一覧（Python、JS / TS、JSON、YAML、C、C++、C#、Java、Go）</li>
+              <li><code>[{{TXT-5 Index}}]</code> / <code>I</code> : 見出しの一覧（目次）の表示・非表示。見出しを押すと、そこへ飛びます。コードビューでは、クラスや関数の一覧（Python、JS / TS、JSON、YAML、C、C++、C#、Java、Go）</li>
               <li>
-                コードビュー: <code>[Edit]</code> / <code>E</code> でファイル全体を編集します。<code>Tab</code> / <code>Shift+Tab</code> で字下げ、
-                <code>Enter</code> は字下げを引き継ぎ、<code>Esc</code> で入力欄から抜けます。Save は文字コード・BOM・改行を保ち（UTF-8 でなければ保存の文字コードを聞き、書けない字があれば UTF-8 で保存するか聞きます）、Save as では拡張子を変えられます
-                （<code>.md</code> の名前は UTF-8 で保存し、Markdown で開き直します）。UTF-8 でないファイルや改行が混ざったファイルは、開くときに読み方を聞きます。200 KB 以上のファイルは、表示や編集に時間がかかります（編集を始めるときにトーストで知らせます）。Safari では、全角の字（日本語など）を含むとても長い行の先のほうで、色が字からずれることがあります。打った字と保存する文字は正しいです（避けるには長い行を改行で分けます）。
+                コードビュー: <code>[{{TXT-16 Edit}}]</code> / <code>E</code> でファイル全体を編集します。<code>Tab</code> / <code>Shift+Tab</code> でインデント、
+                <code>Enter</code> はインデントを引き継ぎ、<code>Esc</code> で入力欄から抜けます。{{TXT-17 Save}} は文字コード・BOM・改行を保ち（UTF-8 でなければ保存の文字コードを聞き、書けない字があれば UTF-8 で保存するか聞きます）、{{TXT-18 Save as}} では拡張子を変えられます
+                （<code>.md</code> の名前は UTF-8 で保存し、Markdown で開き直します）。UTF-8 でないファイル（<code>.md</code> も）や、改行が混ざったコードのファイルは、開くときに読み方を聞きます。200 KB 以上のファイルは、表示や編集に時間がかかります（編集を始めるときにトーストで知らせます）。色付けに 10 秒を超えるファイルは、色なしで出します（トーストで知らせます）。とても長い行があるファイルでは、字をカーソルの所に保つために、編集の間だけ色を出さないことがあります（主に Safari。トーストで知らせます）。
                 JSON: <code>Ctrl+&larr;</code> / <code>Ctrl+&rarr;</code>（Mac は <code>Option</code>。入力欄の中では <code>Ctrl+Shift+[</code> / <code>]</code>、Mac は
-                <code>Cmd+Option+[</code> / <code>]</code>）か <code>[Commands]</code> / <code>P</code> で、1 段ずつ 1 行にまとめる / 開く
+                <code>Cmd+Option+[</code> / <code>]</code>）か <code>[{{TXT-9 Commands}}]</code> / <code>P</code> で、1 段ずつ 1 行にまとめる / 開く
               </li>
               <li>
-                <code>[Find]</code> / <code>F</code> : Markdown の原文（コードビューではファイル）から文字を探します。<code>Aa</code> で大文字と小文字を区別し、<code>.*</code> で正規表現にします。検索欄の <code>&darr;</code> / <code>&uarr;</code> で次 / 前へ移ります。編集モードでは <code>Ctrl+F</code>（Mac は <code>Cmd+F</code>）でも開け、<code>Replace</code> / <code>All</code> で置き換えます（<code>Ctrl+Z</code> 1 回で戻ります）。検索欄の <code>Esc</code> で閉じます。時間のかかる正規表現（長い行に当てる、繰り返しの入れ子など）では、ページが固まることがあります。正規表現で置き換える前に保存してください。
+                <code>[{{TXT-6 Find}}]</code> / <code>F</code> : Markdown の原文（コードビューではファイル）から文字を探します。<code>{{TXT-22 Aa}}</code> で大文字と小文字を区別し、<code>{{TXT-24 .*}}</code> で正規表現にします。検索欄の <code>&darr;</code> / <code>&uarr;</code> で次 / 前へ移ります。編集モードでは <code>Ctrl+F</code>（Mac は <code>Cmd+F</code>）でも開け、<code>{{TXT-35 Replace}}</code> / <code>{{TXT-37 All}}</code> で置き換えます（<code>Ctrl+Z</code> 1 回で戻ります）。検索欄の <code>Esc</code> で閉じます。2 秒で終わらない正規表現（長い行に当てる、繰り返しの入れ子など）は止め、そのことを検索ボックスに出します。
               </li>
               <li>
-                <code>[Spelling]</code> : つづりの怪しい英語の語の一覧を、検索の下に出す・消す（同じ語は 1 行）。行を押すと、その語の所へ行き（もう一度押すと次の所）、候補を 5 つまで出します。編集モードでは、候補を押すと、その所の語を置き換えます（<code>Ctrl+Z</code> 1 回で戻ります）。<code>Ignore</code> を押すと、その語をタブを閉じるまで出しません（何も保存しません）。コード・HTML・URL・画像・数式・3 字以下の語・大文字だけの語（<code>HTML</code>）・<code>fooBar</code> の形の名前は調べません。日本語も調べません。正しい名前や専門の語も出ることがあります。そのときは <code>Ignore</code> を押します。辞書（米と英のつづり。SCOWL を元にした物）は GRSMD の中にあり、文はどこにも送りません。
+                <code>[{{TXT-7 Spelling}}]</code> : つづりの怪しい英語の語の一覧を、検索の下に出す・消す（同じ語は 1 行）。行を押すと、その語の所へ行き（もう一度押すと次の所）、候補を 5 つまで出します。編集モードでは、候補を押すと、その所の語を置き換えます（<code>Ctrl+Z</code> 1 回で戻ります）。<code>{{TXT-107 Ignore}}</code> を押すと、その語をタブを閉じるまで出しません（何も保存しません）。コード・HTML・URL・画像・数式・3 字以下の語・大文字だけの語（<code>HTML</code>）・<code>fooBar</code> の形の名前は調べません。日本語も調べません。正しい名前や専門の語も出ることがあります。そのときは <code>{{TXT-107 Ignore}}</code> を押します。辞書（米と英のつづり。SCOWL を元にした物）は GRSMD の中にあり、文はどこにも送りません。
               </li>
-              <li><code>[Light]</code> / <code>L</code> : レンダリング/ライトモード切替</li>
-              <li><code>[Dark]</code> / <code>D</code> : レンダリング/ダークモード切替</li>
-              <li><code>[Reload]</code> / <code>R</code> : 現在のファイルをディスクからリロード（Chrome / Edge）</li>
-              <li><code>[New Tab]</code> / <code>N</code> : 新しいタブでGRSMDを開く</li>
-              <li><code>[Edit]</code> / <code>E</code> : 編集パレットの表示・非表示</li>
+              <li><code>[{{TXT-10 Light}}]</code> / <code>L</code> : レンダリング/ライトモード切替</li>
+              <li><code>[{{TXT-11 Dark}}]</code> / <code>D</code> : レンダリング/ダークモード切替</li>
+              <li><code>[{{TXT-12 Reload}}]</code> / <code>R</code> : 現在のファイルをディスクからリロード（Chrome / Edge）</li>
+              <li><code>[{{TXT-14 New Tab}}]</code> / <code>N</code> : 新しいタブでGRSMDを開く</li>
+              <li>Chrome と Edge では、手元の <code>.md</code> や <code>.markdown</code> ファイルへの相対リンクを押すと、新しいタブで開きます。最初は、開いている文書が入っているフォルダーを選びます。</li>
+              <li><code>[{{TXT-16 Edit}}]</code> / <code>E</code> : 編集パレットの表示・非表示</li>
               <li>
-                マウスでは、プレビューをダブルクリックすると、編集モードに入り、そのブロックを開きます。タッチやペンでは、<code>[Edit]</code> を押してからブロックをタップします。
+                マウスでは、プレビューをダブルクリックすると、編集モードに入り、そのブロックを開きます。タッチやペンでは、<code>[{{TXT-16 Edit}}]</code> を押してからブロックをタップします。
               </li>
               <li>
-                <code>[Save]</code> : <code>Ctrl+S</code> と同じ。GRSMD がファイルの場所を知っているときは、そのパスをクリップボードに入れます。保存の画面のファイル名の欄に <code>Ctrl+V</code> で貼ります
+                <code>[{{TXT-17 Save}}]</code> : <code>Ctrl+S</code> と同じ。GRSMD がファイルの場所を知っているときは、そのパスをクリップボードに入れます。保存の画面のファイル名の欄に <code>Ctrl+V</code> で貼ります
               </li>
               <li>保存の前に、GRSMD はファイルがほかのアプリやタブで変わったかを確かめます。変わっていれば、上書きの前に聞きます。</li>
+              <li>ファイルをダブルクリックして開いた文書では、画像を含むプレビューの一部をコピーすると、コピーした HTML にコンピューター上のフォルダーのパスが含まれることがあります。</li>
+              <li><code>[Delete block]</code> または <code>Ctrl+D</code>（Mac は <code>Cmd+D</code>）で編集中のブロックを削除します。セルの編集中は表全体を削除し、ブロック間の空の入力欄は閉じます。</li>
               <li>
-                <code>Esc</code> : 開いているブロックやセルを、反映して閉じます。ブロックを選んでいれば、まず選択を解きます。何も開いていなければ、編集パレットを隠します。編集パレットも出ていなければ、検索、スペルの窓、目次の順に隠します。スペルの窓の中では、Esc ですぐ閉じます。コードビューの入力欄の中では入力欄から抜けるだけで、外では [Commands]、検索、目次の順に隠します。
+                <code>Esc</code> : 開いているブロックやセルを、反映して閉じます。ブロックを選んでいれば、まず選択を解きます。何も開いていなければ、編集パレットを隠します。編集パレットも出ていなければ、検索、スペルの窓、目次の順に隠します。スペルの窓の中では、Esc ですぐ閉じます。コードビューの入力欄の中では入力欄から抜けるだけで、外では [{{TXT-9 Commands}}]、検索、目次の順に隠します。
               </li>
               <li>
                 <code>Ctrl+Z</code> / <code>Ctrl+Y</code>（または <code>Ctrl+Shift+Z</code>）: 編集パレットを表示している間の Undo / Redo（30 回まで。Mac は <code>Cmd+Z</code> / <code>Cmd+Shift+Z</code>）。開いたブロックの中では、Redo はいつも入力のやり直しです。Undo も、ブロックに変更があれば入力の取り消しです。コードビューの編集では、入力欄の中も自前の Undo / Redo です。
               </li>
               <li>
+                編集モードの改行: <code>Enter</code> は、画面でも改行します（原文の行末に空白 2 つを入れます）。<code>Shift+Enter</code> は、原文だけを改行します（画面では前の行とつながります）。表のセルでは、どちらもセルの中で改行し、<code>Ctrl+Enter</code>（Mac は <code>Cmd+Enter</code>）で下のセルへ移ります。表の原文では、<code>Enter</code> は普通の改行、<code>Shift+Enter</code> は <code>&lt;br&gt;</code>、<code>Ctrl+Enter</code> は下のセルへ移ります。コードでは、どちらも普通の改行です。表の最後の行の <code>Ctrl+Enter</code> は、表の編集を終えます。
+              </li>
+              <li>
+                <code>Enter</code> を押しても画面で改行しない所が 3 つあります。コードの記号・HTML のタグ・数式・URL・画像・<code>**</code> などの記号の中、ブロックの最初の行の先頭、50,000 字を超えるブロックです。
+              </li>
+              <li>
+                <code>Shift+Enter</code> の改行は、画面では空白 1 つになります（Chrome と Edge では、日本語の字の間でも）。行末の空白を消す設定のエディターで保存すると、<code>Enter</code> の改行も消えます。カーソルの後ろの文が <code>- </code>、<code>1. </code>、<code># </code>、<code>&gt; </code> のような印で始まるときは、改行した後の行が箇条書き・見出し・引用になります。
+              </li>
+              <li>
                 編集モードで、ブロックとブロックのすき間、最初のブロックの上、最後のブロックの下にマウスを置く（スマートフォンではタップする）と、点線と <code>+</code> が出ます。押すと、そこに新しいブロックを入れます。
               </li>
               <li>
-                編集モードで、ブロックを開いているとき、編集パレットの Text format の 2 段目で数式を入れられます。Insert inline math は、カーソルの位置に式を入れます。Insert math boxes は、3 つの数式の箱（Maxwell、Einstein、Schroedinger）を、それぞれの名前の下に入れます。
+                ブロックの編集中に、編集パレットの {{TXT-208 Text format}} を開くと数式を入れられます。{{TXT-236 Insert inline math}} は、カーソルの位置に式を入れます。{{TXT-238 Insert math boxes}} は、3 つの数式の箱（Maxwell、Einstein、Schroedinger）を、それぞれの名前の下に入れます。
               </li>
               <li>
                 編集モードで、文のブロック（コード・数式・図・HTML 以外）を開いている間、開いた時と、打つのを止めた時に、つづりの怪しい語の下に波線を引きます。表のセルの編集では引きません。
@@ -162,26 +176,31 @@
               <li>
                 編集モードで、ブロックの文字をドラッグで選ぶ（スマートフォンでは長押ししてつまみを動かす）と、選択がかかったブロックが丸ごと選ばれ、選択の下に帯が出ます。<code>Delete</code> / <code>Backspace</code> で削除、<code>Ctrl+X</code> でカット、<code>Ctrl+C</code> でその Markdown をコピー（Mac は <code>Cmd</code>。メニューのコピーも同じ）。消したブロックは Undo 1 回で戻ります。見えている文字の一部だけをコピーするときは、編集モードを抜けてから選びます。
               </li>
-              <li><code>Ctrl+S</code> / <code>Ctrl+Shift+S</code> : Save / Save as（Mac は <code>Cmd</code>）</li>
-              <li><code>[Clear]</code> / <code>C</code> : 初期化</li>
-              <li><code>[?]</code> : 本ヘルプを表示（<code>Esc</code> で閉じる）</li>
+              <li>編集モードで、とても長いコードブロックを編集すると、打った字が少し遅れて出ることがあります。</li>
+              <li><code>Ctrl+S</code> / <code>Ctrl+Shift+S</code>（または <code>Ctrl+Alt+S</code>） : {{TXT-17 Save}} / {{TXT-18 Save as}}（Mac は <code>Cmd+S</code> / <code>Cmd+Shift+S</code>）</li>
+              <li><code>[{{TXT-19 Clear}}]</code> / <code>C</code> : 初期化</li>
+              <li><code>[{{TXT-20 ?}}]</code> : 本ヘルプを表示（<code>Esc</code> で閉じる）</li>
               <li>
-                <code>[?]</code> 長押し :
+                <code>[{{TXT-20 ?}}]</code> 長押し :
                 AIに綺麗なMarkdownを生成させるためのプロンプトテンプレートを表示。
               </li>
               <li>
                 上下矢印キー: スムーズスクロール（Markdownプレビュー・コードビュー共通）
               </li>
               <li>
-                図の拡大 (PC): Ctrl +
-                マウスホイール。ダブルクリックでリセット。Macピンチも可。
+                図と、画面に合わせて縮めた画像の拡大 (PC): Ctrl + マウスホイール。ダブルクリックでリセット。Macピンチも可。
+                <code>Tab</code> で図や縮めた画像に移り、<code>+</code> で拡大、<code>-</code> で縮小、<code>0</code> で元に戻します。
               </li>
-              <li>図の表示位置を移動 (PC): 図の上でクリック＆ドラッグ。</li>
+              <li>図と、拡大した画像の表示位置を移動 (PC): 図か画像の上でクリック＆ドラッグ。</li>
               <li>
-                図の上の <code>Copy SVG</code> / <code>Copy PNG</code>（PC）: 図をクリップボードにコピーします。
+                図の上の <code>{{TXT-84 Copy SVG}}</code> / <code>{{TXT-85 Copy PNG}}</code>（PC）: 図をクリップボードにコピーします。
               </li>
               <li>
-                印刷（<code>Ctrl+P</code>、Mac は <code>Cmd+P</code>）: 文書だけを、ライトの色で印刷します。上部のバーとパレットは印刷しません。
+                印刷（<code>Ctrl+P</code>、Mac は <code>Cmd+P</code>）: 文書だけを、ライトの色で印刷します。上部のバーとパレットは印刷しません。編集欄を開いたまま印刷すると、そのブロックは Markdown の原文のまま紙に出ます。
+                ブロックの間に <code>***</code>、<code>\newpage</code>、<code>\pagebreak</code>、<code>\clearpage</code> のどれかだけの行を置くと、印刷と PDF で次のページに移り、<code>---</code> は横線のままです。
+              </li>
+              <li>
+                PDF: 編集モードで <code>{{TXT-18 Save as}}</code> → <code>{{TXT-242 .pdf}}</code> を押して紙を選び、印刷の窓の宛先（送信先）で「PDF に保存」を選びます。Firefox と Safari は紙の端にページの場所も印刷します。印刷の窓の「ヘッダーとフッター」を切ってください。
               </li>
             </ul>
           </div>
@@ -191,11 +210,11 @@
             <ul>
               <li>
                 PlantUML:
-                クライアントサイド動作の例外。公式サーバーにPlantUMLデータを送信する前に、文書を描くたびに確認ダイアログを表示します (編集で変えた図は、その [Render] を押したとき)。送るのは、ダイアログで許した図だけです。許した図の Copy SVG / PNG は、確認なしにその図をもう一度取りに行きます。ページの読み込みの途中は、図の所に「Loading diagram...」と出し、読み込みが終わってから確認します。
+                クライアントサイド動作の例外。公式サーバーにPlantUMLデータを送信する前に、文書を描くたびに確認ダイアログを表示します (編集で変えた図は、その [{{TXT-174 Render}}] を押したとき)。送るのは、ダイアログで許した図だけです。許した図の Copy SVG / PNG は、確認なしにその図をもう一度取りに行きます。ページの読み込みの途中は、図の所に「{{TXT-88 Loading diagram...}}」と出し、読み込みが終わってから確認します。
               </li>
               <li>
-                外部画像 (<code>![](https://...)</code>、<code>&lt;img src="https://..."&gt;</code>):
-                プレースホルダーをクリックして確認するまで読み込みません。読み込むと、画像サーバーにIPアドレスと文書を開いたことが伝わります。同意は <code>[Clear]</code> または新しいファイルのドロップまで有効で、保存はしません。その他の外部参照 (動画・音声・CSSの <code>url()</code>・<code>&lt;style&gt;</code>) は除去します。
+                外部画像 (<code>![](https://...)</code>、<code>&lt;img src="https://..."&gt;</code>、Mermaid の図の中の画像):
+                プレースホルダーをクリックして確認するまで読み込みません。読み込むと、画像サーバーにIPアドレスと文書を開いたことが伝わります。同意は <code>[{{TXT-19 Clear}}]</code>、新しいファイルのドロップ、上部入力欄での別の文書への入れ替えまで有効で、保存はしません。同じ文書を編集している間は、中身を全部入れ替えても同意は続きます。その他の外部参照 (動画・音声・CSSの <code>url()</code>・<code>&lt;style&gt;</code>) は除去します。
               </li>
               <li>
                 Markdown内のHTMLはDOMPurifyでサニタイズします (スクリプトとイベント属性を除去)。さらにContent-Security-Policyで、本アプリ以外のスクリプトの実行を禁止します。
@@ -204,7 +223,7 @@
                 ダウンロードのボタンは、最新のリリースを取りに GitHub（github.com）を開きます。押すまでは何も送りません。
               </li>
               <li>
-                編集パレットの「リンクを貼る」はクリップボードを読むので、ブラウザが許可を求めることがあります。goodrelax.github.io で開いているとき、Chrome と Edge では、一度許可すると、goodrelax.github.io の他のページも確認なしにクリップボードを読めるようになります。取り消すには、アドレスバーの左のアイコンからサイトの設定を開き、「クリップボード」を「確認する」か「ブロック」にします。
+                編集パレットの{{TXT-230 Paste copied link}}はクリップボードを読むので、ブラウザが許可を求めることがあります。goodrelax.github.io で開いているとき、Chrome と Edge では、一度許可すると、goodrelax.github.io の他のページも確認なしにクリップボードを読めるようになります。取り消すには、アドレスバーの左のアイコンからサイトの設定を開き、「クリップボード」を「確認する」か「ブロック」にします。
               </li>
             </ul>
           </div>

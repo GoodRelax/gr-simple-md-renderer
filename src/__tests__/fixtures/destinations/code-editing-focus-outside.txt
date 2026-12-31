@@ -1,0 +1,58 @@
+[the palette] palette shown, menu open: none; buttons on: Undo Find
+[Edit]: code view drawn; palette hidden; edit mode off; code edit mode off; code: "{  \"a\": [    12  ]}"
+e (kept): code view drawn; palette hidden; edit mode off; code edit mode off; code: "{  \"a\": [    12  ]}"
+[Save]: file: startPermissionRequest; file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+S (kept): file: startPermissionRequest; file: getFile; file: writeFile:a.json; toast Saved: a.json; unsaved mark off
+Ctrl+Shift+S (kept): file: startSavePicker:a.json; file: writeFile:picked.md; toast Saved: picked.md; unsaved mark off; palette hidden; edit mode off; code edit mode off; #editor gets the document's text; model: line 1, "" -> "{ /   "a": [ /     12 /   ] / }"; view-markdown; drawn: 0 blocks out, 1 in; code: ""; theme light
+[Reload]: question unsavedConfirm; palette hidden; edit mode off; code edit mode off; unsaved mark off; code: ""
+r: question unsavedConfirm; palette hidden; edit mode off; code edit mode off; unsaved mark off; code: ""
+[Light]: theme light
+[Dark]: nothing
+l: theme light
+d: nothing
+[Clear]: question unsavedConfirm; palette hidden; edit mode off; code edit mode off; initial state drawn; view-unrendered; unsaved mark off; code: ""; theme light
+c: question unsavedConfirm; palette hidden; edit mode off; code edit mode off; initial state drawn; view-unrendered; unsaved mark off; code: ""; theme light
+Esc: nothing
+Esc held (kept): nothing
+Esc in an IME: nothing
+ArrowUp (kept): scroll -1
+ArrowDown (kept): scroll 1
+i: index shown
+f (kept): focus: #findInput; find shown
+n: new tab
+p: focus: code-command; commands shown
+Delete: nothing
+Backspace held: nothing
+Ctrl+F (kept): focus: #findInput; find shown
+Ctrl+Z (kept): unsaved mark off; code: "{\n  \"a\": [\n    1\n  ]\n}\n"
+Ctrl+Z held (kept): nothing
+Ctrl+Shift+Z (kept): nothing
+Ctrl+Y (kept): nothing
+Ctrl+C: nothing
+Ctrl+X: nothing
+Ctrl+B: nothing
+Ctrl+I: nothing
+Ctrl+Left (kept): code: "{\n  \"a\": [ 12 ]\n}\n"
+Ctrl+Right (kept): toast nothingToUnfold
+Enter: nothing
+Shift+Enter: nothing
+Ctrl+Enter: nothing
+Alt+Enter: nothing
+Enter in an IME: nothing
+copy event: nothing
+paste event: nothing
+click on the page: nothing
+double click: nothing
+closing the tab (kept): nothing
+palette: undo: unsaved mark off; code: "{\n  \"a\": [\n    1\n  ]\n}\n"
+palette: redo: nothing
+palette: find: focus: #findInput; find shown
+palette: bold: nothing
+palette: insertRow: nothing
+palette: insertColumn: nothing
+palette: rowDelete: nothing
+palette: columnDelete: nothing
+palette: alignColumn: nothing
+palette: insertTable: nothing
+palette: insertMermaid: nothing
+palette: insertMathBox: nothing

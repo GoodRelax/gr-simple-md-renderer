@@ -1,0 +1,58 @@
+[the palette] palette shown, menu open: none; buttons on: Mermaid Table Undo MathBox InsertTable
+[Edit]: palette hidden; edit mode off; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+e: palette hidden; edit mode off; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+[Save]: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+S (kept): file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+Shift+S (kept): file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+[Reload]: file: readFile; file: getFile; toast savingInProgress; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+r: file: readFile; file: getFile; toast savingInProgress; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+[Light]: drawn: 4 blocks out, 4 in; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+[Dark]: drawn: 4 blocks out, 4 in; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off; theme dark
+l: drawn: 4 blocks out, 4 in; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+d: drawn: 4 blocks out, 4 in; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off; theme dark
+[Clear]: toast savingInProgress; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+c: toast savingInProgress; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Esc: palette hidden; edit mode off; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Esc held (kept): file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Esc in an IME: palette hidden; edit mode off; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+ArrowUp (kept): file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off; scroll -1
+ArrowDown (kept): file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off; scroll 1
+i: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off; index shown
+f (kept): focus: #findInput; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off; find shown
+n: new tab; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+p: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Delete: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Backspace held: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+F (kept): focus: #findInput; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off; find shown
+Ctrl+Z (kept): model: line 3, "Para changed." -> "Para one."; #editor gets the document's text; drawn: 1 blocks out, 1 in; unsaved mark off; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark on
+Ctrl+Z held (kept): file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+Shift+Z (kept): file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+Y (kept): file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+C: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+X: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+B: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+I: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+Left: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+Right: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Enter: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Shift+Enter: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Ctrl+Enter: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Alt+Enter: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+Enter in an IME: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+copy event: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+paste event: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+click on the page: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+double click: block editor opened: "Para changed."; focus: block editor; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+closing the tab (kept): file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+palette: undo: model: line 3, "Para changed." -> "Para one."; #editor gets the document's text; drawn: 1 blocks out, 1 in; unsaved mark off; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark on
+palette: redo: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+palette: find: focus: #findInput; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off; find shown
+palette: bold: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+palette: insertRow: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+palette: insertColumn: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+palette: rowDelete: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+palette: columnDelete: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+palette: alignColumn: file: getFile; file: writeFile:doc.md; toast Saved: doc.md; unsaved mark off
+palette: insertTable: model: line 11, "" -> "| Col1 | Col2 | Col3 | / |---|---|---| / |  |  |  | / |  |  ..."; #editor gets the document's text; drawn: 1 blocks out, 2 in; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; cell "Col1" of table 2 opened; focus: cell "Col1" of table 2; text selected
+palette: insertMermaid: model: line 11, "" -> "```mermaid / flowchart TD /     Start([Start]) -->|input| Ch..."; #editor gets the document's text; drawn: 1 blocks out, 2 in; file: getFile; file: writeFile:doc.md; toast Saved: doc.md; block editor opened: "```mermaid / flowchart TD /     Start([Start]) -->|input| Ch..."; focus: block editor
+palette: insertMathBox: model: line 11, "" -> "Maxwell's Equations /  / $$ / \begin{aligned} / \nabla \cdot..."; #editor gets the document's text; drawn: 1 blocks out, 7 in; file: getFile; file: writeFile:doc.md; toast Saved: doc.md

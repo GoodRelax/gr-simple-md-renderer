@@ -1,0 +1,39 @@
+{
+  "prefixes": [
+    {"prefix": "BG", "standsFor": "Background", "meaning": {"en": "A fact of the domain"}, "section": "1.1"},
+    {"prefix": "PUR", "standsFor": "Purpose", "meaning": {"en": "A reason for the project"}, "section": "1.2"},
+    {"prefix": "AN", "standsFor": "Analysis", "meaning": {"en": "An observation that leads to the Issues"}, "section": "1.3"},
+    {"prefix": "ISS", "standsFor": "Issue", "meaning": {"en": "The question worth answering"}, "section": "1.4"},
+    {"prefix": "CH", "standsFor": "Challenge", "meaning": {"en": "What to take on for the Issue"}, "section": "1.5"},
+    {"prefix": "GL", "standsFor": "Goal", "meaning": {"en": "The state after the Challenge"}, "section": "1.6"},
+    {"prefix": "APR", "standsFor": "Approach", "meaning": {"en": "A choice that affects the whole launcher"}, "section": "1.7"},
+    {"xMainPrefix": "SC-L", "section": "1.8, 6.2", "xNote": {"en": "The items have one digit (SC-L1 to SC-L7). The scenarios use the same letters with two digits (SC-L01 to SC-L12)"}},
+    {"prefix": "OS-L", "standsFor": "Out of Scope, Launcher", "meaning": {"en": "An out-of-scope item"}, "section": "1.8"},
+    {"prefix": "CON-L", "standsFor": "Constraint, Launcher", "meaning": {"en": "A constraint"}, "section": "1.9"},
+    {"xMainPrefix": "L", "section": "1.10"},
+    {"prefix": "NTN", "standsFor": "Notation", "meaning": {"en": "A notation rule"}, "section": "1.12"},
+    {"prefix": "UC", "standsFor": "Use Case", "meaning": {"en": "A use case"}, "section": "2.1"},
+    {"prefix": "UCF", "standsFor": "Use Case Flow", "meaning": {"en": "A flow of linked use cases"}, "section": "2.2"},
+    {"xMainPrefix": "FR-L", "section": "3.1"},
+    {"xMainPrefix": "FR-G", "section": "3.1", "xNote": {"en": "The GRSMD side is the receiver, the build, and [Save]"}},
+    {"prefix": "NFR-L", "standsFor": "Non-Functional Requirement, Launcher", "meaning": {"en": "A non-functional requirement"}, "section": "3.2"},
+    {"xMainPrefix": "ADR-L", "section": "4.6", "xNote": {"en": "ADR-L0 is the comparison with the minimum configuration"}},
+    {"prefix": "LMSG", "standsFor": "Launcher Message", "meaning": {"en": "The wording ID of a message"}, "section": "5.2"},
+    {"xMainPrefix": "AT-LAUNCH", "section": "6.1 (`src/__tests__`, `e2e`)"},
+    {"prefix": "T-L-PERF", "standsFor": "Test, Launcher, Performance", "meaning": {"en": "The performance test"}, "section": "6.1"},
+    {"xMainPrefix": "M-L", "section": "6.1", "xNote": {"en": "The cases are in [gen2_prerelease_test_spec_ja.md](gen2_prerelease_test_spec_ja.md)"}},
+    {"xMainPrefix": "OPI", "section": "A.3"},
+    {"xMainPrefix": "PL", "section": "Records outside the spec (the Q&A sheets of 2026-10-30)", "xNote": {"en": "The rulings are of 2026-10-30. PL-1 to PL-13: the Q&A sheet of the branch `feature/ps1-launcher`; PL-14 to PL-18: the Q&A sheet of the review; PL-19 to PL-23: the Q&A sheet of the save path. PL-14 replaces the place of PL-6; PL-22 replaces the clipboard of PL-5"}},
+    {"xMainPrefix": "RL", "section": "Records outside the spec (`records/owner-qa/goodrelax-qa-j-grsmd.md`)", "xNote": {"en": "RL-12: the launcher writes the place of the original `GRSMD.html`"}},
+    {"xMainPrefix": "RVF", "section": "Records outside the spec ([review_findings_ja.md](review_findings_ja.md))"},
+    {"xMainPrefix": "INV", "section": "Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md))", "xNote": {"en": "The launcher spec cites the ones of the main spec"}},
+    {"xMainPrefix": "CON", "section": "Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md))", "xNote": {"en": "The launcher spec cites the ones of the main spec"}},
+    {"xMainPrefix": "SC", "section": "Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md))", "xNote": {"en": "The launcher spec cites the ones of the main spec"}},
+    {"xMainPrefix": "OS", "section": "Records outside the spec ([grsmd_gen2_spec_ja.md](grsmd_gen2_spec_ja.md))", "xNote": {"en": "The launcher spec cites the ones of the main spec"}},
+    {"xMainPrefix": "PRT", "section": "Records outside the spec ([gen2_prerelease_test_spec_ja.md](gen2_prerelease_test_spec_ja.md))", "xNote": {"en": "The launcher spec cites the ones of the pre-release test spec"}}
+  ],
+  "xRecordTags": [
+    {"tag": "JGQA question", "standsFor": "J-team GoodRelax Q&A, question", "meaning": {"en": "A question of the owner's Q&A sheet of GRSMD, with the owner's answer (example: V5)"}, "source": "Records outside the spec (`records/owner-qa/goodrelax-qa-j-grsmd.md` on the branch `develop`)"},
+    {"tag": "Review n (letter and number)", "standsFor": "Review finding of the launcher branch", "meaning": {"en": "A finding of the reviews 1 to 4 of 2026-10-30 and 2026-10-31 (example: Review 1 (M2)); the earlier changelog names the findings"}, "source": "Records outside the spec (the review reports of the branch `feature/ps1-launcher`)"}
+  ]
+}

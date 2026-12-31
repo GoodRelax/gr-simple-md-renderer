@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "emitDeclarationOnly": false,
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": true,
+    "rootDir": ".",
+    "tsBuildInfoFile": "output/types/tsconfig.node.tsbuildinfo",
+    "types": ["node"]
+  },
+  "include": ["src/__tests__/**/*.ts", "src/types/**/*.d.ts", "tools/**/*.mjs", "vite.config.js"],
+  "references": [{ "path": "./tsconfig.json" }]
+}

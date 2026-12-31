@@ -1,20 +1,15 @@
 import { test, expect, renderMarkdown, settled } from "./fixtures.js";
 
-// The beta build (INV-82, spec 5.18): grsmd-beta.html next to index.html.
-// npm run build:e2e makes it from that index.html with tools/buildBeta.mjs,
-// as npm run build:beta does. It differs from production only in its robots
-// meta ("noindex"); it has no BETA mark and the same help (owner's ruling
-// 2026-10-26), and it runs the same as production under the same CSP. Every
-// test also checks (fixtures) that no request leaves for an external host and
-// that nothing is logged as an error or a CSP violation.
+// Spec: INV-82, 5.18.
+// Why: npm run build:e2e makes the beta file from the index.html beside it with tools/buildBeta.mjs, as npm run build:beta does.
+// Why: Every test also checks in the fixtures that no request leaves for an external host and that nothing is logged as an error or a CSP violation.
 
 const BETA = "/grsmd-beta.html";
 const PRODUCTION_ROBOTS = '<meta name="robots" content="index, follow" />';
 const BETA_ROBOTS = '<meta name="robots" content="noindex" />';
 const LIBRARIES = ["mermaid", "hljs", "katex", "plantuml"];
 
-// No Mermaid here: its SVG carries ids made per render, so two pages never
-// give the same HTML for it. Mermaid is checked on its own below.
+// Why: The SVG of Mermaid carries ids made per render, so two pages never give the same HTML for it, and it has a check of its own below.
 const SAME_MARKDOWN = [
   "# Beta heading",
   "",
@@ -41,14 +36,14 @@ async function allLibrariesRan(page) {
   );
 }
 
-test("INV-82, PRT-AF01: the beta file is the production file with noindex, byte for byte otherwise", async ({ request }) => {
+test("INV-82, PRT-AF01 should make the beta file from the production file with noindex, byte for byte the same otherwise", async ({ request }) => {
   const production = await (await request.get("/")).text();
   const beta = await (await request.get(BETA)).text();
   expect(production.split(PRODUCTION_ROBOTS)).toHaveLength(2);
   expect(beta).toBe(production.replace(PRODUCTION_ROBOTS, BETA_ROBOTS));
 });
 
-test("INV-82 (4), PRT-AF02: the beta has noindex, the production CSP and help, and no BETA mark", async ({ page }) => {
+test("INV-82 (4), PRT-AF02 should give the beta noindex, the production CSP and help, and no BETA mark", async ({ page }) => {
   await page.goto("/");
   const productionCsp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
   const productionVersion = await page.locator("#helpModal .help-body[lang='en'] .help-version").textContent();
@@ -63,12 +58,12 @@ test("INV-82 (4), PRT-AF02: the beta has noindex, the production CSP and help, a
   expect(csp).toBe(productionCsp);
   expect(csp).not.toContain("unsafe-eval");
   await expect(page.locator("#helpModal .help-body[lang='en'] .help-version")).toHaveText(productionVersion);
-  expect(await page.locator("body").innerText()).not.toMatch(/\bBETA\b/i);
-  // the on-demand libraries run from their data blocks under the CSP
+  await expect(page.locator("body")).not.toContainText(/\bBETA\b/i, { useInnerText: true });
+  // Why: The on-demand libraries run from their data blocks under the CSP.
   await allLibrariesRan(page);
 });
 
-test("INV-82, PRT-AF02: the beta renders Markdown, math, code and Mermaid as production does", async ({ page }) => {
+test("INV-82, PRT-AF02 should render Markdown, math, code and Mermaid in the beta as production does", async ({ page }) => {
   const renderedHtml = async (path) => {
     await page.goto(path);
     await allLibrariesRan(page);

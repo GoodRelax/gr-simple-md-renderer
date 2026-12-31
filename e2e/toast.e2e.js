@@ -1,8 +1,6 @@
 import { test, expect, renderMarkdown } from "./fixtures.js";
 
-// Toasts wrap inside a narrow screen (owner ruling R11, spec 5.12): at
-// 375 px no toast runs off either side, and a long file name with no spaces
-// breaks onto more lines.
+// Spec: 5.12.
 
 test.use({ viewport: { width: 375, height: 700 } });
 
@@ -15,15 +13,15 @@ const inScreen = (page) =>
     }),
   );
 
-test("at 375 px a real toast and a long file name toast stay inside the screen and wrap", async ({ page }) => {
+test("5.12 should keep a real toast and a long file name toast inside the screen at 375 px, and wrap the long name (owner ruling R11)", async ({ page }) => {
   await page.goto("/");
   await renderMarkdown(page, "```js\nconst a = 1;\n```\n");
   await page.locator("#editBtn").click();
   await page.locator("#preview > .md-block").first().click();
-  await page.locator("#paletteTable").click(); // refused: the 42-character toast (INV-52)
+  await page.locator("#paletteTable").click();
+  await page.locator("#paletteTableMenu").getByRole("button", { name: "Insert table", exact: true }).click(); // Why: The refusal in a code block shows the 42-character toast (INV-52).
   await expect(page.locator("#toastContainer")).toContainText("Can't insert here.");
-  // A toast as utils.showToast makes one (the element only), with a file name
-  // as long as a Saved: toast can carry.
+  // Why: This is the element that utils.showToast makes, with a file name as long as a Saved: toast can carry.
   await page.evaluate(() => {
     const toast = document.createElement("div");
     toast.className = "toast";
@@ -36,5 +34,5 @@ test("at 375 px a real toast and a long file name toast stay inside the screen a
     expect(box.left).toBeGreaterThanOrEqual(0);
     expect(box.right).toBeLessThanOrEqual(375);
   }
-  expect(boxes[1].lines).toBeGreaterThan(1); // the long name wraps
+  expect(boxes[1].lines).toBeGreaterThan(1);
 });

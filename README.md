@@ -28,18 +28,24 @@ This tool was built to provide a **transparent, minimal, and privacy-respecting 
 - Mermaid diagrams
 - PlantUML diagrams, with a consent prompt before data is sent (only the diagrams you allow are sent)
 - Syntax highlighting for code blocks
-- Code View: drop a text file of a known type (.py, .js, .c, .json, .txt, ...; files of other types are refused) to view it with syntax highlighting and line numbers; press Edit to edit it and save it back in its own encoding (UTF-8, Shift_JIS, EUC-JP, UTF-16) and line endings
+- Code View: drop a text file of a known type (.py, .js, .c, .json, .txt, ...; files of other types are refused) to view it with syntax highlighting and line numbers; press Edit to edit it and save it back in its own encoding (UTF-8, Shift_JIS, EUC-JP, Windows-1252, UTF-16) and line endings
 - In Code View: an Index of classes and functions (Python, JavaScript / TypeScript, JSON, YAML, C, C++, C#, Java, Go), and JSON folding one level at a time
 - Auto-render on paste (Ctrl+V / Cmd+V anywhere on the start screen) or file drop
 - Reload the current file from disk (browsers with the File System Access API)
+- Open Markdown files in older encodings too (Shift_JIS, EUC-JP, Windows-1252, UTF-16): GRSMD asks for the encoding with its best guess, and saves in UTF-8
 - Edit the preview block by block and save to a file (no autosave; Save as / download where writing files is not supported)
 - Edit table cells as they are shown, and double-click the preview to start editing what you clicked (on a touch screen, press [Edit], then tap a block)
 - Text color (red, blue, green), and links: paste a URL onto selected text, or remove a link
+- Relative links to local `.md` and `.markdown` files open in a new tab in Chrome and Edge
+- Table tools, text formatting, and Mermaid templates in separate panels next to the edit palette
 - Index of the headings, floating at the right edge: press one to jump to it
 - Search the Markdown source (plain text or a regular expression), and replace one or all in edit mode
 - English spell check: a list of the words that may be misspelled, with suggestions; replace one place at a time in edit mode, and a wavy underline under such words while you edit a text block. The dictionary is inside the file: no text is sent
+- Print, or save as PDF: Save as > .pdf in the edit palette (A4 or A3, portrait or landscape) opens the browser's print window; always in light colors
+- A line of `***` between blocks starts a new page in print and PDF
 - Dark / Light theme rendering
 - Keyboard shortcuts and smooth arrow-key scrolling
+- Large images fit the screen; zoom (Ctrl+Scroll) and pan (drag) them on PC
 - Diagram zoom (Ctrl+Scroll), pan (drag), and copy as SVG / PNG on PC
 - Scroll position preservation during re-rendering
 - A single self-contained HTML file: all libraries are bundled, no CDN, works offline after loading
@@ -50,7 +56,7 @@ This tool was built to provide a **transparent, minimal, and privacy-respecting 
 
 🔗 **Live Demo:** https://goodrelax.github.io/gr-simple-md-renderer/
 
-To use it locally, download [`docs/index.html`](docs/index.html) and open it in your browser. No server is needed.
+To use it locally, download [`GRSMD.html`](https://github.com/GoodRelax/gr-simple-md-renderer/releases/latest/download/GRSMD.html) and open it in your browser. No server is needed. To update, replace that file.
 
 ---
 
@@ -81,21 +87,23 @@ To use it locally, download [`docs/index.html`](docs/index.html) and open it in 
    | Save | | Save, as `Ctrl+S` does. For a file opened by the PowerShell launcher, the button (not `Ctrl+S`) first puts the file's full path on the clipboard: paste it as the file name in the save dialog |
    | Clear | `C` | Clear and reset |
    | ? | | Show help (long press: a prompt template for AI-generated Markdown) |
-   | | `Ctrl+S` / `Ctrl+Shift+S` | Save / Save as while a Markdown document or a Code View file is shown (a file that is not UTF-8 asks for the encoding to save in; if that encoding cannot hold some characters, it shows their line numbers and asks whether to save in UTF-8) |
+   | | `Ctrl+S` / `Ctrl+Shift+S` (or `Ctrl+Alt+S`) | Save / Save as while a Markdown document or a Code View file is shown (a Code View file that is not UTF-8 asks for the encoding to save in; if that encoding cannot hold some characters, it shows their line numbers and asks whether to save in UTF-8. A Markdown document is always saved in UTF-8) |
    | | `Tab` / `Shift+Tab` | In the Code View editor: indent / outdent the selected lines (`Esc` leaves the editor) |
    | | `Ctrl+Left` / `Ctrl+Right` | In Code View of a JSON file: fold / unfold one level (in the editor: `Ctrl+Shift+[` / `Ctrl+Shift+]`) |
-   | | `Esc` | Apply the open block or cell and close it; with blocks selected, clear the selection; with nothing open, hide the edit palette; then Find (in the search box: close it at once); then Spelling (in its window: close it at once); then the Index. In the Code View editor: leave the editor; outside it: the Commands box, then Find, then the Index (edit mode stays) |
+   | | `Esc` | Apply the open block or cell and close it; with blocks selected, clear the selection; with nothing open, hide the edit palette; then Find (in the find box: close it at once); then Spelling (in its window: close it at once); then the Index. In the Code View editor: leave the editor; outside it: the Commands box, then Find, then the Index (edit mode stays) |
    | | `Delete` / `Backspace` | In edit mode, delete the selected blocks, also with `Shift` (one Undo brings them back) |
    | | `Ctrl+X` / `Ctrl+C` | In edit mode with blocks selected, cut / copy their Markdown whole (a menu's Copy copies it too) |
    | | `Ctrl+Z` | Undo while the edit palette is shown, up to 30 changes (in a block you have changed, the browser undoes your typing). Editing in Code View: GRSMD's own Undo, also in the editor (a step ends when you stop typing for 1 s or move the caret) |
    | | `Ctrl+Y` / `Ctrl+Shift+Z` | Redo while the edit palette is shown, up to 30 changes (in an open block, the browser redoes your typing). Editing in Code View: GRSMD's own Redo |
    | | `Ctrl+B` / `Ctrl+I` | Bold / Italic while editing |
+   | | `Enter` / `Shift+Enter` | While editing text: a new line in the preview too / in the Markdown only. In a table cell: both break the line inside the cell. In a table's Markdown: a new line / `<br>` |
+   | | `Ctrl+Enter` | In a table cell or a table's Markdown: go to the cell below (on the last row: finish the table) |
 
-   On a Mac, use `Cmd` instead of `Ctrl` (Redo is `Cmd+Shift+Z`); the fold keys are `Option+Left` / `Option+Right` and, in the editor, `Cmd+Option+[` / `Cmd+Option+]`.
+   On a Mac, use `Cmd` instead of `Ctrl` (Redo is `Cmd+Shift+Z`, Save as is `Cmd+Shift+S`); the fold keys are `Option+Left` / `Option+Right` and, in the editor, `Cmd+Option+[` / `Cmd+Option+]`.
 
    In edit mode, point between two blocks, above the first one or below the last one (on a phone, tap there) to show a dashed line with `+`; click it to add a new block there.
 
-   In an open block, the second row of the edit palette's Text format adds math: Insert inline math puts a formula at the cursor, and Insert math boxes adds three math boxes (Maxwell, Einstein, Schroedinger), each under its name.
+   While editing a block, open Text format in the edit palette to add math. Insert inline math puts a formula at the cursor. Insert math boxes adds three math boxes (Maxwell, Einstein, Schroedinger), each under its name.
 
    Double-click the edit palette's grip (`::`; on a phone or tablet, double tap it) or press and hold it to shrink the palette to the grip; do it again to bring it back.
 
@@ -105,7 +113,7 @@ To use it locally, download [`docs/index.html`](docs/index.html) and open it in 
 
 ### Open a file from PowerShell (Windows)
 
-Keep GRSMD on your PC: save the release `index.html` as `GRSMD.html` next to [`launcher/Open-Grsmd.ps1`](launcher/Open-Grsmd.ps1). Then
+Keep GRSMD on your PC: save the `GRSMD.html` of the latest release (the Download GRSMD button of the help) next to [`launcher/Open-Grsmd.ps1`](launcher/Open-Grsmd.ps1). Then
 
 ```powershell
 .\Open-Grsmd.ps1 .\notes\plan.md
@@ -113,10 +121,23 @@ Keep GRSMD on your PC: save the release `index.html` as `GRSMD.html` next to [`l
 
 opens the file in GRSMD as if you had dropped it. The script writes a temporary copy of `GRSMD.html` that carries the file into `%TEMP%\grsmd-launcher` (your temporary folder, outside folders that OneDrive or another cloud service syncs), opens the copy in your browser and deletes it after 30 seconds (Ctrl+C deletes it at once; if you close the window first, the copy stays there until a later run deletes it). To find that folder, the script keeps its full path in `grsmd-launcher-personal-help.md` next to itself. The script sends nothing over the network. GRSMD has no handle to the file, so the first save asks where to save: press [Save] in GRSMD, which puts the file's full path on the clipboard, and paste it as the file name with Ctrl+V. Later saves write to the file. `Get-Help .\Open-Grsmd.ps1 -Full` shows every option (browser, wait time, a desktop shortcut you can drop files on).
 
+To open `.md` files with a double-click, put [`launcher/Register-Grsmd.ps1`](launcher/Register-Grsmd.ps1) next to the two files and run it once:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Register-Grsmd.ps1
+```
+
+It adds GRSMD to the programs that Windows offers for `.md` and `.markdown` files, for your account only, and opens the Windows Settings, where you choose GRSMD. `-Plan` only prints what it would change, and `-Remove` undoes it.
+
+In a file opened by the launcher, images in the folder of the file and below it show at once. For images in another folder, GRSMD asks you first.
+
 ### Known limitations
 
-- Code editor in Safari (WebKit): far along a very long line with full-width characters (Japanese, for example), the colored text stands off the characters: 8 px at character 29,000 when a tenth of the line is full-width, 78.5 px when most of it is. What you type and save is right. To avoid it, break the long line.
+- Code editor: in a file with a very long line (over 3,000 characters) whose colored text would stand off the cursor, the colors are off while you edit, and a toast says so once. It happens mostly in Safari: in lines with many full-width characters (Japanese, for example), and at a zoom other than 100 %. The view keeps its colors. To edit with colors, break the long line.
+- The code editor has a 48 KB size limit for colors. JSON (`.json` and `.jsonc`) keeps its colors while you edit up to 1 MB. A toast tells you once if the editor turns colors off because of the file size. The view keeps its colors.
+- Code editor in Firefox: in a file over 48 KB with colors off, far along a line wider than about 280,000 px (about 39,000 half-width characters at 100 %), the characters stand off the cursor: 146 px at character 48,000, 330 px at character 59,000. What you type and save is right. To avoid it, break the long line.
 - Spell check: correct words that are not in the dictionary (names and technical words, such as Firefox or gzip) are listed too; press Ignore. Words of 3 letters or fewer are not checked, so a short typo such as "teh" is not found. Japanese and grammar are not checked.
+- Line breaks: the preview shows a `Shift+Enter` line as one space (in Chrome and Edge, between Japanese characters too). An editor that removes spaces at line ends when it saves also removes the line breaks that `Enter` wrote.
 
 ---
 
@@ -124,11 +145,11 @@ opens the file in GRSMD as if you had dropped it. The script writes a temporary 
 
 - **Nothing is sent without consent.** The only external requests are:
   - PlantUML: the diagram source is sent to the official PlantUML server, only after a confirmation dialog when the document renders (a diagram you changed while editing: when you press its [Render] button). Only the diagrams you allowed in the dialog are sent; Copy SVG / PNG of such a diagram fetches it again without asking. While the page is still loading, a diagram shows "Loading diagram..." and the dialog comes when loading is done.
-  - External images (`![](https://...)`): shown as placeholders until you click one and confirm. The consent lasts until `[Clear]` or a new file drop.
+  - External images (`![](https://...)`, `<img src="https://...">`, and pictures in Mermaid diagrams): shown as placeholders until you click one and confirm. The consent is for the document on the screen, and lasts until `[Clear]`, a new file drop, or another document in the top box. While you edit the same document, the consent stays, even if you replace all of its content. In a file opened by the PowerShell launcher, images in the folder of the file and below it show without a question, and images in other folders have a consent of their own.
 - **Nothing is stored.** Your content is never written to localStorage, sessionStorage, or cookies.
 - **Edits are not stored in the browser either.** They live only in the open page until you save them to a file.
 - **Spell check runs in the page.** The dictionary is part of the file and runs only when first needed. The words checked, the suggestions and the words you ignore are not sent and not stored.
-- **The PowerShell launcher** (Windows) writes the file you open into a temporary copy of `GRSMD.html` in `%TEMP%\grsmd-launcher` (outside synced folders), and deletes it after 30 seconds (a copy left by a closed window is deleted by a later run). The page keeps the file's full path in memory, and [Save] puts it on the clipboard (only until the first save); Windows clipboard history (Win+V), when on, keeps it. It sends nothing over the network.
+- **The PowerShell launcher** (Windows) writes the file you open into a temporary copy of `GRSMD.html` in `%TEMP%\grsmd-launcher` (outside synced folders), and deletes it after 30 seconds (a copy left by a closed window is deleted by a later run). The page keeps in memory the place of the original `GRSMD.html`, which only [New Tab] uses, and the file's full path, which [Save] puts on the clipboard (only until the first save); Windows clipboard history (Win+V), when on, keeps it. It sends nothing over the network.
 - **Clipboard.** The "Paste copied link" button reads the clipboard only when you press it, so the browser may ask you to allow it. When GRSMD is opened from goodrelax.github.io, in Chrome and Edge, once you allow it, other pages on goodrelax.github.io can also read your clipboard without asking. To withdraw it, open the site settings for goodrelax.github.io (the icon at the left of the address bar) and set Clipboard to Ask or Block. Pasting a URL onto selected text with Ctrl+V / Cmd+V makes a link without any permission. Nothing read from the clipboard is sent anywhere.
 - **HTML in Markdown is sanitized** with DOMPurify. Scripts and event handlers are removed. Other remote references (video, audio, CSS `url()`, `<style>`) are removed.
 - **Content-Security-Policy:** the built file only runs its own scripts (each allowed by its hash, the libraries that run on demand included), and it can fetch data only from the PlantUML server. Images from other sites are allowed by the policy, but GRSMD loads them only after your consent (above).
@@ -137,7 +158,9 @@ opens the file in GRSMD as if you had dropped it. The script writes a temporary 
 
 ## Development
 
-The source lives in `src/` (multiple files). Vite and vite-plugin-singlefile build it into one file, `docs/index.html`, which GitHub Pages serves. For a fast start, the file puts the app first; mermaid, highlight.js, KaTeX and the PlantUML encoder are built apart and placed after it, to run on demand (`tools/fastStartup.mjs`, spec 5.17).
+The source lives in `src/` (multiple files, TypeScript). Vite and vite-plugin-singlefile build it into one file, `docs/index.html`, which GitHub Pages serves. For a fast start, the file puts the app first; mermaid, highlight.js, KaTeX and the PlantUML encoder are built apart and placed after it, to run on demand (`tools/fastStartup.mjs`, spec 5.17).
+
+It needs Node.js 22.18 or later (22, 24, or 26 and up), because the tools read the TypeScript files as they are.
 
 ```bash
 npm ci
@@ -152,16 +175,20 @@ npm test
 ```
 
 ```bash
+npm run typecheck
+```
+
+```bash
 npm run build
 ```
 
-A beta of the same build, written to `docs/grsmd-beta.html`. The only difference from `docs/index.html` is its robots meta, `noindex` for search engines (no BETA mark, the same help). `docs/index.html` is not touched:
+A beta of the same build, written to `docs/grsmd-beta.html`. The only difference from `docs/index.html` is its robots meta, `noindex` for search engines (no BETA mark, the same help). `docs/index.html` is not touched. Each release makes this page again from the same build, so it holds the same fixes:
 
 ```bash
 npm run build:beta
 ```
 
-Browser tests of the built file (Playwright, Chromium and WebKit). They need a one-time browser download; see [`e2e/README.md`](e2e/README.md).
+Browser tests of the built file (Playwright, Chromium and WebKit; Firefox with `npm run test:e2e:firefox`). They need a one-time browser download; see [`e2e/README.md`](e2e/README.md).
 
 ```bash
 npm run test:e2e
@@ -181,8 +208,8 @@ Version rule: `spec/grsmd_gen2_spec_ja.md` section 1.7.
 
 - Markdown rendering is handled by a dedicated `MarkdownRenderer`
 - Diagram rendering is separated into Mermaid and PlantUML renderers
-- Code View is handled by `SourceFileRenderer`; editing, encodings and saving of code files by `CodeEditController`
-- A central orchestrator coordinates rendering and scroll stability
+- Code View is handled by `SourceFileRenderer`; editing, encodings and saving of code files by the parts that `codeEditWiring.ts` connects (`SwitchCodeEditMode`, `EditCodeText`, `ReadCodeFile`, `SaveCodeDocument`)
+- Nine small parts hold the Markdown text, change it, draw it and keep the scroll position stable; `drawingSide.ts` makes and connects them
 - Privacy and UX are treated as first-class design concerns
 
 ---
@@ -236,18 +263,24 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
 - Mermaid 図のサポート
 - PlantUML 図のサポート（送信前に許可を確認。許した図だけを送る）
 - コードブロックのシンタックスハイライト
-- コードビュー: 決まった種類のテキスト系ファイル（.py、.js、.c、.json、.txt など。ほかの種類のファイルは断る）をドロップすると、ハイライトと行番号付きで表示。Edit で編集し、元の文字コード（UTF-8、Shift_JIS、EUC-JP、UTF-16）と改行コードのまま保存
+- コードビュー: 決まった種類のテキスト系ファイル（.py、.js、.c、.json、.txt など。ほかの種類のファイルは断る）をドロップすると、ハイライトと行番号付きで表示。Edit で編集し、元の文字コード（UTF-8、Shift_JIS、EUC-JP、Windows-1252、UTF-16）と改行コードのまま保存
 - コードビューの目次（Python、JavaScript / TypeScript、JSON、YAML、C、C++、C#、Java、Go のクラスや関数）と、JSON の 1 段ずつの折りたたみ
 - 最初の画面ではページ上どこでも貼り付け（Ctrl+V / Cmd+V）、またはファイルのドロップで自動プレビュー
 - 表示中のファイルをディスクからリロード（File System Access API 対応ブラウザ）
+- 古い文字コードの Markdown も開ける（Shift_JIS、EUC-JP、Windows-1252、UTF-16）。推し量った文字コードを示して聞き、UTF-8 で保存する
 - プレビュー上でのブロック単位の編集と、ファイルへの保存（自動保存はしない。ファイルを書き込めないブラウザではダウンロード）
 - 表のセルを見たままの形で編集。プレビューのダブルクリックで、押した所の編集を始める（タッチ画面では [Edit] を押してからブロックをタップ）
 - 文字色（赤・青・緑）と、リンク（選んだ文字に URL を貼る、リンクを外す）
+- Chrome と Edge では、手元の `.md` や `.markdown` ファイルへの相対リンクを新しいタブで開く
+- 編集パレットの隣に、表の操作、書式、Mermaid のひな形のパレット
 - 見出しの目次（右端に浮かせて出し、押すとその見出しへ飛ぶ）
 - Markdown の原文の検索（文字または正規表現）と、編集モードでの置換（1 件ずつ、またはすべて）
 - 英語のスペルチェック（つづりの怪しい語の一覧と候補。編集モードで 1 か所ずつ置き換え。文のブロックの編集中は、怪しい語の下に波線）。辞書はファイルの中にあり、文を送らない
+- 印刷と PDF: 編集パレットの Save as → .pdf で紙（A4 か A3、縦か横）を選ぶと、ブラウザの印刷の窓が開く。いつもライトの色で出す
+- ブロックの間の `***` だけの行で、印刷と PDF のページを分ける
 - ダーク / ライトテーマ
 - キーボードショートカットと矢印キーのスムーズスクロール
+- 大きな画像を画面に収めて表示。PC では Zoom（Ctrl+Scroll）/ Pan（ドラッグ）
 - PC: ダイアグラムの Zoom（Ctrl+Scroll）/ Pan（ドラッグ）/ SVG・PNG コピー
 - 再レンダリング時のスクロール位置保持
 - 単一の自己完結 HTML ファイル: 全ライブラリを同梱、CDN 不使用、読み込み後はオフラインでも動作
@@ -258,7 +291,7 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
 
 🔗 **Live Demo:** https://goodrelax.github.io/gr-simple-md-renderer/
 
-ローカルで使う場合は、[`docs/index.html`](docs/index.html) をダウンロードしてブラウザで開くだけです。サーバーは不要です。
+ローカルで使う場合は、[`GRSMD.html`](https://github.com/GoodRelax/gr-simple-md-renderer/releases/latest/download/GRSMD.html) をダウンロードしてブラウザで開くだけです。サーバーは不要です。新しい版にする時は、このファイルを置き換えます。
 
 ---
 
@@ -289,8 +322,8 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
    | Save | | `Ctrl+S` と同じに保存。PowerShell の起動役で開いたファイルでは、このボタン（`Ctrl+S` ではなく）が先にそのフルパスをクリップボードに入れるので、保存の画面のファイル名の欄に貼る |
    | Clear | `C` | 初期化 |
    | ? | | ヘルプを表示（長押し: AI に Markdown を書かせるためのプロンプト） |
-   | | `Ctrl+S` / `Ctrl+Shift+S` | Markdown の文書かコードビューのファイルを表示している間、保存 / 名前を付けて保存（UTF-8 以外のファイルは、保存する文字コードを聞く。その文字コードで書けない字があれば、その行を示して UTF-8 で保存するかを聞く） |
-   | | `Tab` / `Shift+Tab` | コードビューの編集欄で、選んだ行の字下げを深く / 浅く（`Esc` で編集欄から抜ける） |
+   | | `Ctrl+S` / `Ctrl+Shift+S`（または `Ctrl+Alt+S`） | Markdown の文書かコードビューのファイルを表示している間、保存 / 名前を付けて保存（コードビューの UTF-8 以外のファイルは、保存する文字コードを聞く。その文字コードで書けない字があれば、その行を示して UTF-8 で保存するかを聞く。Markdown の文書は、いつも UTF-8 で保存する） |
+   | | `Tab` / `Shift+Tab` | コードビューの編集欄で、選んだ行のインデントを深く / 浅く（`Esc` で編集欄から抜ける） |
    | | `Ctrl+←` / `Ctrl+→` | コードビューの JSON のファイルで、1 段畳む / 開く（編集欄の中では `Ctrl+Shift+[` / `Ctrl+Shift+]`） |
    | | `Esc` | 開いているブロックやセルを反映して閉じる。ブロックを選んでいれば選択を解く。何も開いていなければ編集パレットを隠し、その次は検索を閉じ（検索欄の中ではすぐ閉じる）、その次はスペルの窓を閉じ（窓の中ではすぐ閉じる）、その次は目次を消す。コードビューの編集欄の中では編集欄から抜け、外では Commands の箱、検索、目次の順に閉じる（編集は続く） |
    | | `Delete` / `Backspace` | 編集モードで、選んだブロックを削除（`Shift` を押していても同じ。Undo 1 回で戻る） |
@@ -298,12 +331,14 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
    | | `Ctrl+Z` | 編集パレットを表示している間、元に戻す（30 回まで。変更したブロックの中では、ブラウザが入力を元に戻す）。コードビューの編集では、編集欄の中も GRSMD の Undo（打つのを 1 秒止めるか、カーソルを動かすと区切る） |
    | | `Ctrl+Y` / `Ctrl+Shift+Z` | 編集パレットを表示している間、やり直す（30 回まで。開いているブロックの中では、ブラウザが入力をやり直す）。コードビューの編集では、GRSMD のやり直し |
    | | `Ctrl+B` / `Ctrl+I` | 編集中に太字 / 斜体 |
+   | | `Enter` / `Shift+Enter` | 文の編集中: 画面でも改行 / 原文だけを改行。表のセルの中: どちらもセルの中で改行。表の原文: 改行 / `<br>` |
+   | | `Ctrl+Enter` | 表のセルか表の原文の中で、下のセルへ移る（最後の行では表の編集を終える） |
 
-   Mac では `Ctrl` の代わりに `Cmd` を使います（やり直しは `Cmd+Shift+Z`）。折りたたみのキーは `Option+←` / `Option+→`、編集欄の中では `Cmd+Option+[` / `Cmd+Option+]` です。
+   Mac では `Ctrl` の代わりに `Cmd` を使います（やり直しは `Cmd+Shift+Z`、名前を付けて保存は `Cmd+Shift+S`）。折りたたみのキーは `Option+←` / `Option+→`、編集欄の中では `Cmd+Option+[` / `Cmd+Option+]` です。
 
    編集モードで、ブロックとブロックのすき間、最初のブロックの上、最後のブロックの下にマウスを置く（スマートフォンではタップする）と、点線と `+` が出ます。押すと、そこに新しいブロックを入れます。
 
-   ブロックを開いているとき、編集パレットの Text format の 2 段目で数式を入れられます。Insert inline math は、カーソルの位置に式を入れます。Insert math boxes は、3 つの数式の箱（Maxwell、Einstein、Schroedinger）を、それぞれの名前の下に入れます。
+   ブロックの編集中に、編集パレットの Text format を開くと数式を入れられます。Insert inline math は、カーソルの位置に式を入れます。Insert math boxes は、3 つの数式の箱（Maxwell、Einstein、Schroedinger）を、それぞれの名前の下に入れます。
 
    編集パレットのグリップ（`::`）をダブルクリック（スマートフォンやタブレットではダブルタップ）するか長押しすると、パレットはグリップだけになります。もう一度で元に戻ります。
 
@@ -313,7 +348,7 @@ Mermaid・PlantUML・数式・シンタックスハイライトに対応した�
 
 ### PowerShell からファイルを開く (Windows)
 
-GRSMD を PC に置きます。リリースの `index.html` を `GRSMD.html` という名前で、[`launcher/Open-Grsmd.ps1`](launcher/Open-Grsmd.ps1) の横に保存します。それから
+GRSMD を PC に置きます。最新のリリースの `GRSMD.html`（ヘルプの「GRSMD をダウンロード」のボタン）を、[`launcher/Open-Grsmd.ps1`](launcher/Open-Grsmd.ps1) の横に保存します。それから
 
 ```powershell
 .\Open-Grsmd.ps1 .\notes\plan.md
@@ -321,10 +356,23 @@ GRSMD を PC に置きます。リリースの `index.html` を `GRSMD.html` と
 
 で、そのファイルをドロップしたときと同じに GRSMD で開きます。スクリプトは、ファイルを入れた `GRSMD.html` の一時的な写しを `%TEMP%\grsmd-launcher`（一時フォルダ。OneDrive などが同期するフォルダの外）に書き、ブラウザで開き、30 秒後に消します (Ctrl+C ですぐ消えます。先に窓を閉じると、写しは後の実行が消すまでそこに残ります)。そのフォルダを見つけられるよう、スクリプトはフルパスを横の `grsmd-launcher-personal-help.md` に書きます。スクリプトはネットワークに何も送りません。GRSMD はファイルのハンドルを持たないので、最初の保存では保存先を聞かれます。GRSMD の [Save] を押すと、ファイルのフルパスがクリップボードに入るので、ファイル名の欄に Ctrl+V で貼ってください。次からはそのファイルに保存します。`Get-Help .\Open-Grsmd.ps1 -Full` ですべての使い方 (ブラウザ、待つ時間、ファイルをドロップできるデスクトップのショートカット) を見られます。
 
+`.md` をダブルクリックで開くには、[`launcher/Register-Grsmd.ps1`](launcher/Register-Grsmd.ps1) を 2 つのファイルの横に置き、1 回だけ動かします。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Register-Grsmd.ps1
+```
+
+スクリプトは、Windows が `.md` と `.markdown` に勧めるアプリに GRSMD を足し（今の利用者だけ）、Windows の設定を開きます。そこで GRSMD を選んでください。`-Plan` は変える物の一覧だけを出し、`-Remove` は元に戻します。
+
+起動役で開いたファイルでは、ファイルのフォルダとその下の画像がすぐに出ます。ほかのフォルダの画像は、出す前に確認します。
+
 ### 既知の制限
 
-- Safari (WebKit) のコードの編集: 全角の字（日本語など）を含むとても長い行の先のほうで、色の付いた字が字からずれます。字の位置 29,000 で、全角が 1 割の行は 8 px、ほとんど全角の行は 78.5 px です。打った字と保存する文字は正しいです。避けるには、長い行を改行で分けてください。
+- コードの編集: 色の付いた字がカーソルからずれる、とても長い行（3,000 字を超える行）があるファイルでは、編集の間だけ色を出しません（トーストで 1 回知らせます）。主に Safari で、全角の字（日本語など）の多い行と、拡大率が 100 % でないときに起きます。表示では色が付きます。色を付けて編集するには、長い行を改行で分けてください。
+- コードの編集中に色が付く大きさの上限は 48 KB です。JSON（`.json` と `.jsonc`）は 1 MB まで編集中も色が付きます。ファイルが大きくて編集中に色を出さないときは、トーストで 1 回知らせます。表示では色が付きます。
+- Firefox のコードの編集: 48 KB を超えて色が付かないファイルで、幅が約 28 万 px を超える行（100 % で半角の約 39,000 字）の先のほうで、字がカーソルからずれます。字の位置 48,000 で 146 px、59,000 で 330 px です。打った字と保存する文字は正しいです。避けるには、長い行を改行で分けてください。
 - スペルチェック: 辞書に無い正しい語（名前や専門の語。Firefox、gzip など）も一覧に出ます。Ignore で消します。3 字以下の語は調べないので、「teh」のような短い誤字は出ません。日本語と文法は調べません。
+- 改行: `Shift+Enter` の改行は、画面では空白 1 つになります（Chrome と Edge では、日本語の字の間でも）。行末の空白を消す設定のエディターで保存すると、`Enter` で入れた改行も消えます。
 
 ---
 
@@ -332,12 +380,12 @@ GRSMD を PC に置きます。リリースの `index.html` を `GRSMD.html` と
 
 - **同意なしには何も送信しません。** 外部への通信は次の 2 つだけです。
   - PlantUML: 文書を描くときに (編集で変えた図は、その [Render] を押したときに) 確認ダイアログを出し、その後にだけ、図のソースを公式 PlantUML サーバーへ送信します。送るのは、ダイアログで許した図だけです。許した図の Copy SVG / PNG は、確認なしにその図をもう一度取りに行きます。ページの読み込みの途中は、図の所に「Loading diagram...」と出し、読み込みが終わってから確認します。
-  - 外部画像（`![](https://...)`）: クリックして確認するまでプレースホルダーを表示します。同意は `[Clear]` または新しいファイルのドロップまで有効です。
+  - 外部画像（`![](https://...)`、`<img src="https://...">`、Mermaid の図の中の画像）: クリックして確認するまでプレースホルダーを表示します。同意は画面に出ている文書だけに効き、`[Clear]`、新しいファイルのドロップ、上部入力欄での別の文書への入れ替えまで有効です。同じ文書を編集している間は、中身を全部入れ替えても同意は続きます。PowerShell の起動役で開いたファイルでは、ファイルのフォルダとその下の画像を聞かずに出し、ほかのフォルダの画像は別に確認します。
 - **何も保存しません。** 入力内容を localStorage・sessionStorage・Cookie に書き込みません。
 - **編集内容もブラウザに保存しません。** ファイルに保存するまでは、開いているページの中にだけあります。
 - **スペルチェックはページの中で行います。** 辞書はファイルの一部で、初めて要る時にだけ動かします。調べた語・候補・Ignore した語は、送らず、保存もしません。
-- **PowerShell の起動役**（Windows）は、開くファイルを、`%TEMP%\grsmd-launcher`（同期するフォルダの外）にある `GRSMD.html` の一時的な写しに入れ、30 秒後に消します（閉じた窓が残した写しは、後の実行が消します）。ページはファイルのフルパスをメモリにだけ持ち、[Save] がそれをクリップボードに入れます（最初の保存まで）。Windows のクリップボードの履歴（Win+V）が有効なら、そこに残ります。ネットワークには何も送りません。
-- **クリップボード。** 「リンクを貼る」（Paste copied link）のボタンは、押したときだけクリップボードを読むので、ブラウザが許可を求めることがあります。goodrelax.github.io で開いているとき、Chrome と Edge では、一度許可すると、goodrelax.github.io の他のページも確認なしにクリップボードを読めるようになります。取り消すには、アドレスバーの左のアイコンからサイトの設定を開き、「クリップボード」を「確認する」か「ブロック」にします。選んだ文字に URL を Ctrl+V / Cmd+V で貼ってリンクにする方法には、許可が要りません。クリップボードから読んだものは、どこにも送りません。
+- **PowerShell の起動役**（Windows）は、開くファイルを、`%TEMP%\grsmd-launcher`（同期するフォルダの外）にある `GRSMD.html` の一時的な写しに入れ、30 秒後に消します（閉じた窓が残した写しは、後の実行が消します）。ページは、元の `GRSMD.html` の場所（[New Tab] だけが使います）とファイルのフルパスをメモリにだけ持ち、[Save] がフルパスをクリップボードに入れます（最初の保存まで）。Windows のクリップボードの履歴（Win+V）が有効なら、そこに残ります。ネットワークには何も送りません。
+- **クリップボード。** 「Paste copied link」のボタンは、押したときだけクリップボードを読むので、ブラウザが許可を求めることがあります。goodrelax.github.io で開いているとき、Chrome と Edge では、一度許可すると、goodrelax.github.io の他のページも確認なしにクリップボードを読めるようになります。取り消すには、アドレスバーの左のアイコンからサイトの設定を開き、「クリップボード」を「確認する」か「ブロック」にします。選んだ文字に URL を Ctrl+V / Cmd+V で貼ってリンクにする方法には、許可が要りません。クリップボードから読んだものは、どこにも送りません。
 - **Markdown 内の HTML は DOMPurify でサニタイズ**します。スクリプトとイベント属性を除去し、その他の外部参照（動画・音声・CSS の `url()`・`<style>`）も除去します。
 - **Content-Security-Policy:** ビルド成果物は自身のスクリプト (要るときに動かすライブラリも含め、それぞれハッシュで許したもの) しか実行せず、データを取りに行ける先は PlantUML サーバーだけです。ほかのサイトの画像はポリシーでは許していますが、GRSMD は同意（上記）の後にだけ読み込みます。
 
@@ -345,7 +393,9 @@ GRSMD を PC に置きます。リリースの `index.html` を `GRSMD.html` と
 
 ## 開発
 
-ソースは `src/`（複数ファイル）にあります。Vite と vite-plugin-singlefile で 1 ファイルの `docs/index.html` にビルドし、GitHub Pages で配信します。起動を速くするため、ファイルの先頭にアプリを置き、mermaid・highlight.js・KaTeX・PlantUML のエンコーダーは別にまとめて後ろに置き、要るときに動かします (`tools/fastStartup.mjs`、仕様 5.17)。
+ソースは `src/`（TypeScript の複数ファイル）にあります。Vite と vite-plugin-singlefile で 1 ファイルの `docs/index.html` にビルドし、GitHub Pages で配信します。起動を速くするため、ファイルの先頭にアプリを置き、mermaid・highlight.js・KaTeX・PlantUML のエンコーダーは別にまとめて後ろに置き、要るときに動かします (`tools/fastStartup.mjs`、仕様 5.17)。
+
+Node.js 22.18 以上が要ります (22、24、26 以上)。道具が TypeScript のファイルをそのまま読むためです。
 
 ```bash
 npm ci
@@ -360,16 +410,20 @@ npm test
 ```
 
 ```bash
+npm run typecheck
+```
+
+```bash
 npm run build
 ```
 
-同じビルドのベータ版を `docs/grsmd-beta.html` に書きます。`docs/index.html` との違いは、検索エンジンに載せない robots の meta（`noindex`）だけです（BETA の印は出さず、ヘルプも同じ）。`docs/index.html` は変えません。
+同じビルドのベータ版を `docs/grsmd-beta.html` に書きます。`docs/index.html` との違いは、検索エンジンに載せない robots の meta（`noindex`）だけです（BETA の印は出さず、ヘルプも同じ）。`docs/index.html` は変えません。正式版を出すたびに、このページも同じビルドから作り直すので、同じ直しが入ります。
 
 ```bash
 npm run build:beta
 ```
 
-ビルドしたファイルのブラウザでの試験（Playwright、Chromium と WebKit）。初めにブラウザのダウンロードが 1 回要ります。[`e2e/README.md`](e2e/README.md) を見てください。
+ビルドしたファイルのブラウザでの試験（Playwright、Chromium と WebKit。Firefox は `npm run test:e2e:firefox`）。初めにブラウザのダウンロードが 1 回要ります。[`e2e/README.md`](e2e/README.md) を見てください。
 
 ```bash
 npm run test:e2e
@@ -389,7 +443,7 @@ npm run test:e2e
 
 - Markdown は専用の `MarkdownRenderer` で処理
 - 図表レンダリングは Mermaid / PlantUML で分離
-- コードビューは `SourceFileRenderer` で処理し、コードのファイルの編集・文字コード・保存は `CodeEditController` が受け持つ
+- コードビューは `SourceFileRenderer` で処理し、コードのファイルの編集・文字コード・保存は、`codeEditWiring.ts` がつなぐ部品 (`SwitchCodeEditMode`・`EditCodeText`・`ReadCodeFile`・`SaveCodeDocument`) が受け持つ
 - 中央のオーケストレーターが描画とスクロール安定性を制御
 - プライバシーと UX を最重要設計要素として扱っています
 

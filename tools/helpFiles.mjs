@@ -6,9 +6,11 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { originalProblems } from "./originals.mjs";
+import { withUiTexts } from "./uiTexts.mjs";
 
 export const HELP_DIR = "src/help";
-// Why: The original (English) comes first, so the other languages follow it as translations.
+// Summary: The original (English) shall come first.
 export const HELP_LANGUAGES = Object.freeze(["en", "ja"]);
 // Summary: A help file shall hold the body of the help modal and the body of the More details layer.
 export const HELP_PARTS = Object.freeze(["modal", "guide"]);
@@ -35,8 +37,11 @@ export function helpFileOf(language) {
  */
 export function helpPartsOf(text, name = "help file") {
   const parts = new Map();
+  /** @type {string|null} */
   let current = null;
+  /** @type {string[]} */
   let lines = [];
+  /** @purity non-pure */
   const close = () => {
     if (current !== null) parts.set(current, lines.join("\n"));
   };
@@ -68,6 +73,7 @@ export function expandHelp(html, readHelp) {
   const eol = html.includes("\r\n") ? "\r\n" : "\n";
   const files = new Map(HELP_LANGUAGES.map((lang) => [lang, helpPartsOf(readHelp(lang).replace(/\r\n/g, "\n"), helpFileOf(lang))]));
   const seen = new Set();
+  /** @purity non-pure */
   const lines = html.split(eol).map((line) => {
     const mark = MARK_LINE.exec(line);
     if (!mark) return line;
@@ -76,47 +82,57 @@ export function expandHelp(html, readHelp) {
     if (!files.has(lang) || !HELP_PARTS.includes(part)) throw new Error(`src/index.html: unknown help mark "${key}"`);
     if (seen.has(key)) throw new Error(`src/index.html: help mark "${key}" twice`);
     seen.add(key);
-    return files.get(lang).get(part).split("\n").join(eol);
+    return /** @type {string} */ (files.get(lang)?.get(part)).split("\n").join(eol);
   });
   for (const lang of HELP_LANGUAGES) for (const part of HELP_PARTS) if (!seen.has(`${lang} ${part}`)) throw new Error(`src/index.html: no help mark "${lang} ${part}"`);
   return lines.join(eol);
 }
 
 /**
- * Summary: The function shall return src/index.html with the help put back, as the build sees it.
+ * Summary: The function shall return the page with the help put back and each mark of a screen text (spec 5.2.1) replaced by its words.
+ * @param {string} root the repository folder
+ * @param {string} html src/index.html
+ * @returns {string}
+ * @purity non-pure
+ */
+function pageOf(root, html) {
+  return withUiTexts(root, expandHelp(html, (lang) => readFileSync(join(root, helpFileOf(lang)), "utf8")));
+}
+
+/**
+ * Summary: The function shall return src/index.html as the build sees it: with the help and the screen texts.
  * @param {string} root the repository folder
  * @returns {string}
  * @purity non-pure
  */
 export function readExpandedIndexHtml(root) {
-  const html = readFileSync(join(root, "src/index.html"), "utf8");
-  return expandHelp(html, (lang) => readFileSync(join(root, helpFileOf(lang)), "utf8"));
+  return pageOf(root, readFileSync(join(root, "src/index.html"), "utf8"));
 }
 
 /**
- * Summary: The function shall return the Vite plugin that puts the help files into the page before any other plugin reads it.
+ * Summary: The function shall return the Vite plugin that puts the help files and the screen texts into the page before any other plugin reads it, and stops the build when an original of spec/data is broken or an output of one is old.
  * @param {string} root the repository folder
- * @returns {object}
  * @purity non-pure
  */
 export function helpFiles(root) {
-  return {
+  return /** @type {import("vite").Plugin} */ ({
     name: "help-files",
     transformIndexHtml: {
       order: "pre",
       /**
-       * Summary: The handler shall return the page with the help put back.
        * @param {string} html
        * @returns {string}
        * @purity non-pure
        */
       handler(html) {
         try {
-          return expandHelp(html, (lang) => readFileSync(join(root, helpFileOf(lang)), "utf8"));
+          const problems = originalProblems(root);
+          if (problems.length > 0) throw new Error(problems.join("\n"));
+          return pageOf(root, html);
         } catch (error) {
-          throw new Error(`help-files: ${error.message}`);
+          throw new Error(`help-files: ${/** @type {Error} */ (error).message}`);
         }
       },
     },
-  };
+  });
 }

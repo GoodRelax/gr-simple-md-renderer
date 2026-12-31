@@ -1,9 +1,9 @@
 // Spec: 1.7.
-// Summary: This file shall hold the version helpers shared by the build (vite.config.js: buildVersion), the version test (src/__tests__/versions.test.js) and the release tool (tools/release.mjs).
+// Summary: This file shall hold the version helpers shared by the build (vite.config.js: buildVersion), the version test (src/__tests__/versions.test.ts) and the release tool (tools/release.mjs).
 
-/** Summary: The compact form, e.g. 20261022T013000Z. */
+/** Summary: The pattern shall match the compact form, e.g. 20261022T013000Z. */
 export const COMPACT = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/;
-/** Summary: The separated form, e.g. 2026-10-22T01:30:00Z. */
+/** Summary: The pattern shall match the separated form, e.g. 2026-10-22T01:30:00Z. */
 export const SEPARATED = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/;
 
 /**
@@ -75,7 +75,7 @@ export function separatedOfEpochSeconds(epochSeconds) {
 }
 
 const SLOT = /<p\b[^>]*\bdata-build-version\b[^>]*>([\s\S]*?)<\/p>/g;
-const KIND_SPAN = (kind) =>
+const KIND_SPAN = (/** @type {string} */ kind) =>
   new RegExp(`<span\\b[^>]*\\bdata-build-kind="${kind}"[^>]*>[\\s\\S]*?<\\/span>`, "g");
 const EMPTY_TIME = /<time><\/time>/g;
 export const BUILD_KINDS = ["release", "dev"];
@@ -94,6 +94,7 @@ export function stampBuildVersion(html, { kind, instant }) {
   if (slots.length !== 2) {
     throw new Error(`the help needs 2 version slots (data-build-version), found ${slots.length}`);
   }
+  /** @purity pure */
   return html.replace(SLOT, (whole, inner) => {
     for (const each of BUILD_KINDS) {
       const count = (inner.match(KIND_SPAN(each)) ?? []).length;
@@ -101,7 +102,7 @@ export function stampBuildVersion(html, { kind, instant }) {
     }
     const times = (inner.match(EMPTY_TIME) ?? []).length;
     if (times !== 1) throw new Error(`a version slot needs one empty <time></time>, found ${times}`);
-    const other = BUILD_KINDS.find((each) => each !== kind);
+    const other = /** @type {string} */ (BUILD_KINDS.find((each) => each !== kind));
     const stamped = inner
       .replace(KIND_SPAN(other), "")
       .replace(EMPTY_TIME, `<time datetime="${instant}">${instant}</time>`);
