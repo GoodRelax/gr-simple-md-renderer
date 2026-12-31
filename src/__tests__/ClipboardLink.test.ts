@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import ClipboardLink from "../js/classes/ClipboardLink.ts";
+import { CONFIG } from "../js/config.ts";
 import { toDestination } from "../js/linkMarkdown.ts";
 import { isLinkableUrl } from "../js/linkAddresses.ts";
 import { linkOp } from "../js/classes/InlineRuns.ts";
@@ -117,7 +118,10 @@ describe("AT-CL-03 toDestination: the user's string as a link destination (pure)
 function item(types: Record<string, string>) {
   return {
     types: Object.keys(types),
-    getType: vi.fn(async (type) => ({ text: async () => types[type] })),
+    getType: vi.fn(async (type: string) => ({
+      size: new TextEncoder().encode(types[type]).byteLength,
+      text: async () => types[type],
+    })),
   };
 }
 
@@ -187,5 +191,30 @@ describe("AT-CL-04 readUrlAndText: the button's clipboard read (INV-69, ruling V
       },
     };
     expect(await ClipboardLink.readUrlAndText(clipboard as unknown as Clipboard, OPTIONS)).toBeNull();
+  });
+
+  it("AT-CL-05 should stop at either clipboard blob above the read limit and read either blob exactly at the limit", async () => {
+    const url = "https://example.com/";
+    const html = `<a href="${url}">Example</a>`;
+    const maxBytes = CONFIG.fileDrop.maxBytes;
+
+    for (const [type, value] of [["text/plain", url], ["text/html", html]]) {
+      const blob = { size: maxBytes + 1, text: vi.fn(async () => value) };
+      const first = { types: [type], getType: async () => blob };
+      const later = item({ "text/plain": url, "text/html": html });
+      const clipboard = {
+        read: async () => [first, later],
+        readText: vi.fn(),
+      };
+
+      expect(await ClipboardLink.readUrlAndText(clipboard as unknown as Clipboard, OPTIONS)).toBeNull();
+      expect(blob.text).not.toHaveBeenCalled();
+      expect(later.getType).not.toHaveBeenCalled();
+      expect(clipboard.readText).not.toHaveBeenCalled();
+
+      blob.size = maxBytes;
+      expect(await ClipboardLink.readUrlAndText(clipboard as unknown as Clipboard, OPTIONS)).toEqual({ url, text: "Example" });
+      expect(blob.text).toHaveBeenCalledTimes(1);
+    }
   });
 });

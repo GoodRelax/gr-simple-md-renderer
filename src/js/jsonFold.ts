@@ -158,8 +158,13 @@ export function unfoldJsonOnce(
 
   const parts = [];
   let from = 0;
+  let indentedLine: number | null = null;
+  let indent = "";
   for (const p of chosen) {
-    const indent = lineIndentAt(text, p.open);
+    if (p.openLine !== indentedLine) {
+      indent = lineIndentAt(text, p.open);
+      indentedLine = p.openLine;
+    }
     const members = membersInBrackets(text, p.open, p.close);
     parts.push(text.slice(from, p.open + 1), "\n");
     members.forEach((m, i) => parts.push(indent, unit, m, i < members.length - 1 ? ",\n" : "\n"));

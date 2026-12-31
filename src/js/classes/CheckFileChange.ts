@@ -1,3 +1,4 @@
+import { CONFIG } from "../config.ts";
 import { areSameBytes } from "../ranges.ts";
 import type { FileAccessPort } from "../savingPorts.ts";
 import { isSameStamp } from "../fileStamps.ts";
@@ -30,11 +31,11 @@ export default class CheckFileChange {
   }
 
   /**
-   * Summary: The method shall read the file and compare it with the baseline bytes, and take a size that differs as a change without reading the content.
+   * Summary: If the size differs from the baseline, then the method shall report a change, with bytes included only when `readAll` is set and the file is within the read limit.
    * Why: A file that is gone is told apart, because a save has its own toast for it (INV-25); any other failure, and a document without baseline bytes, is "unreadable".
-   * Spec: INV-111 (1)-(3).
+   * Spec: INV-111 (1)-(3), (13).
    * @purity non-pure
-   * @param options - readAll: read the content also when the size differs, and return it (the version the modal shows)
+   * @param options - readAll: read the content also when the size differs and is within the limit, and return it (the version the modal shows)
    */
   async inspect(
     fileHandle: FileReference,
@@ -46,7 +47,10 @@ export default class CheckFileChange {
     const stamp = { size: file.size, lastModified: file.lastModified };
     const seen: (state: InspectResult["state"], bytes?: Uint8Array | null) => InspectResult = (state, bytes = null) => ({ state, diskTime: file.lastModified, stamp, bytes });
     if (!baselineBytes) return seen("unreadable");
-    if (file.size !== baselineBytes.length) return seen("changed", readAll ? await file.readBytes() : null);
+    if (file.size !== baselineBytes.length) {
+      const canReadChangedFile = readAll && file.size <= CONFIG.fileDrop.maxBytes;
+      return seen("changed", canReadChangedFile ? await file.readBytes() : null);
+    }
     const bytes = await file.readBytes();
     if (!bytes) return seen("unreadable");
     return seen(areSameBytes(bytes, baselineBytes) ? "same" : "changed", bytes);

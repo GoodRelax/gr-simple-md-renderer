@@ -4,6 +4,7 @@ import { CONFIG } from "../js/config.ts";
 import DompurifyDiagramSanitizer from "../js/classes/DompurifyDiagramSanitizer.ts";
 import MermaidDrawer from "../js/classes/MermaidDrawer.ts";
 import { imagePartsOf, plantUmlPartsOf } from "./helpers/consentParts.ts";
+import { deferred } from "./helpers/fakeFs.ts";
 
 // Spec: FS-09.
 // Why: Only the added nodes are searched, because a scan of the whole preview on every change cost about 9 ms per commit on a 1 MB document.
@@ -14,6 +15,8 @@ let preview: HTMLDivElement;
 afterEach(() => {
   preview?.remove();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 function setup(paragraphs = 200) {
@@ -30,7 +33,31 @@ function setup(paragraphs = 200) {
   return Object.assign(ctrl, { sending, placeholders, images });
 }
 
+async function renderAllowedPlantUml(ctrl: ReturnType<typeof setup>) {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  preview.innerHTML = '<pre><code class="language-plantuml">@startuml</code></pre>';
+  const sent = ctrl.sending.runPlantUmlStep({ theme: "light", mode: "consent" });
+  const wrapper = preview.querySelector(".plantuml-wrapper") as HTMLElement;
+  wrapper.querySelector("img")?.dispatchEvent(new Event("load"));
+  await sent;
+  return wrapper;
+}
+
 const hasBar = (container: HTMLDivElement) => container.previousElementSibling?.classList.contains("diagram-copy-bar") === true;
+
+function clipboardWrites() {
+  const written: Record<string, Blob>[] = [];
+  vi.stubGlobal("ClipboardItem", class {
+    constructor(items: Record<string, Blob>) {
+      return items;
+    }
+  });
+  const write = async ([item]: Record<string, Blob>[]) => {
+    written.push(item);
+  };
+  vi.stubGlobal("navigator", { clipboard: { write } });
+  return written;
+}
 
 describe("AT-DCC-01 DiagramCopyController attaches bars to added diagram containers only (FS-09)", () => {
   it("should give a bar to a container added directly", async () => {
@@ -137,17 +164,13 @@ describe("AT-DCC-02 INV-02, FS-09 (owner ruling AQ7, review L9): Copy SVG / PNG 
     await tick();
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const fetched: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (url) => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       fetched.push(url);
-      return { text: async () => "<svg></svg>", blob: async () => new Blob(["png"], { type: "image/png" }) };
+      return url.includes("/plantuml/png/")
+        ? new Response("png", { headers: { "content-type": "image/png" } })
+        : new Response("<svg></svg>", { headers: { "content-type": "image/svg+xml" } });
     }));
-    const written: Record<string, Blob>[] = [];
-    vi.stubGlobal("ClipboardItem", class {
-      constructor(items: Record<string, Blob>) {
-        return items;
-      }
-    });
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write: vi.fn(async ([item]) => written.push(item)) } });
+    const written = clipboardWrites();
     preview.innerHTML = '<pre><code class="language-plantuml">@startuml</code></pre>';
     void sending.runPlantUmlStep({ theme: "light", mode: "consent" });
     expect(confirm).toHaveBeenCalledTimes(1);
@@ -173,8 +196,130 @@ describe("AT-DCC-02 INV-02, FS-09 (owner ruling AQ7, review L9): Copy SVG / PNG 
     await press(wrapper);
     expect([fetched.length, written.length]).toEqual([2, 2]);
     expect(confirm).toHaveBeenCalledTimes(1);
-    vi.unstubAllGlobals();
-    delete (navigator as { clipboard?: Clipboard }).clipboard;
+  });
+
+  it.each([
+    ["SVG", "copyAsSvg", "image/svg+xml", "<svg></svg>"],
+    ["PNG", "copyAsPng", "image/png", "png"],
+  ] as const)("AT-DCC-08 should reject HTML and copy a 400 image response for %s", async (_format, method, type, image) => {
+    const ctrl = setup(0);
+    const written = clipboardWrites();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>) => {
+      controller.enqueue(new TextEncoder().encode("<html>Unavailable</html>"));
+      controller.close();
+    });
+    const cancel = vi.fn();
+    const body = new ReadableStream({ pull, cancel }, { highWaterMark: 0 });
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response(body, { headers: { "content-type": "text/html" } }))
+      .mockResolvedValueOnce(new Response(image, { status: 400, headers: { "content-type": type.replace("image/", "Image/") } })));
+    const wrapper = await renderAllowedPlantUml(ctrl);
+
+    const button = document.createElement("button");
+    await ctrl[method](wrapper, button);
+    expect(pull).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(written).toEqual([]);
+    expect(button.textContent).toBe(CONFIG.messages.diagram.copyFailed);
+
+    await ctrl[method](wrapper, button);
+    expect(written).toEqual([{ [type]: expect.objectContaining({ type, size: image.length }) }]);
+    expect(button.textContent).toBe(CONFIG.messages.diagram.copied);
+  });
+
+  it("AT-DCC-14 should cancel the unread response and show Copy failed when content-length exceeds the limit", async () => {
+    const ctrl = setup(0);
+    const written = clipboardWrites();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>) => {
+      controller.enqueue(new Uint8Array([1]));
+      controller.close();
+    });
+    const cancel = vi.fn();
+    const body = new ReadableStream({ pull, cancel }, { highWaterMark: 0 });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, {
+      headers: {
+        "content-type": "image/svg+xml",
+        "content-length": String(CONFIG.fileDrop.maxBytes + 1),
+      },
+    })));
+    const wrapper = await renderAllowedPlantUml(ctrl);
+    const button = document.createElement("button");
+
+    await ctrl.copyAsSvg(wrapper, button);
+
+    expect(pull).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(written).toHaveLength(0);
+    expect(button.textContent).toBe(CONFIG.messages.diagram.copyFailed);
+  });
+
+  it("AT-DCC-15 should cancel an oversized stream before its end and copy a stream exactly at the limit", async () => {
+    const ctrl = setup(0);
+    const written = clipboardWrites();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const bytesAtLimit = new Uint8Array(CONFIG.fileDrop.maxBytes);
+    const chunks = [bytesAtLimit, new Uint8Array([1]), new Uint8Array([2])];
+    const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>) => {
+      const chunk = chunks.shift();
+      if (chunk) controller.enqueue(chunk);
+      else controller.close();
+    });
+    const cancel = vi.fn();
+    const oversized = new ReadableStream({ pull, cancel }, { highWaterMark: 0 });
+    const atLimit = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytesAtLimit);
+        controller.close();
+      },
+    });
+    const headers = { "content-type": "image/png" };
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response(oversized, { headers }))
+      .mockResolvedValueOnce(new Response(atLimit, { headers })));
+    const wrapper = await renderAllowedPlantUml(ctrl);
+    const button = document.createElement("button");
+
+    await ctrl.copyAsPng(wrapper, button);
+
+    expect(pull).toHaveBeenCalledTimes(2);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(written).toHaveLength(0);
+    expect(button.textContent).toBe(CONFIG.messages.diagram.copyFailed);
+
+    await ctrl.copyAsPng(wrapper, button);
+
+    expect(written).toHaveLength(1);
+    expect(written[0]?.["image/png"]?.size).toBe(CONFIG.fileDrop.maxBytes);
+    expect(button.textContent).toBe(CONFIG.messages.diagram.copied);
+  });
+
+  it.each([
+    ["SVG", "copyAsSvg", "copyAsPng", "image/png"],
+    ["PNG", "copyAsPng", "copyAsSvg", "image/svg+xml"],
+  ] as const)("AT-DCC-09 should write only the newer copy when an older %s answer arrives last", async (format, olderMethod, newerMethod, newerType) => {
+    const ctrl = setup(0);
+    const written = clipboardWrites();
+    const older = deferred<Blob>();
+    const newer = new Blob(["newer diagram"], { type: newerType });
+    vi.spyOn(ctrl.sending, "refetchDiagram").mockReturnValueOnce(older.promise).mockResolvedValueOnce(newer);
+    const diagram = document.createElement("div");
+    diagram.className = "plantuml-wrapper";
+    preview.append(diagram);
+    ctrl.attachBar(diagram);
+    const [svgButton, pngButton] = preview.querySelectorAll("button");
+    const [olderButton, newerButton] = format === "SVG" ? [svgButton, pngButton] : [pngButton, svgButton];
+    const olderLabel = olderButton.textContent;
+
+    const first = ctrl[olderMethod](diagram, olderButton);
+    await ctrl[newerMethod](diagram, newerButton);
+    older.resolve(new Blob(["older diagram"]));
+    await first;
+
+    expect(written).toEqual([{ [newerType]: newer }]);
+    expect(olderButton.textContent).toBe(olderLabel);
+    expect(newerButton.textContent).toBe(CONFIG.messages.diagram.copied);
   });
 });
 
@@ -227,6 +372,137 @@ describe("AT-DCC-04 R3 Resource Lifecycle (RVF-55): dispose() disconnects the ob
 });
 
 describe("the copy of a diagram (FS-09)", () => {
+  it("AT-DCC-10 should keep the full failure feedback on a button after a quick second copy while resetting the other button on time", async () => {
+    vi.useFakeTimers();
+    const ctrl = setup(0);
+    clipboardWrites();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(ctrl.sending, "refetchDiagram")
+      .mockResolvedValueOnce(new Blob(["svg"], { type: "image/svg+xml" }))
+      .mockResolvedValueOnce(new Blob(["png"], { type: "image/png" }))
+      .mockRejectedValueOnce(new TypeError("copy failed"));
+    const diagram = preview.appendChild(document.createElement("div"));
+    diagram.className = "plantuml-wrapper";
+    const svgButton = document.createElement("button");
+    const pngButton = document.createElement("button");
+    const feedbackMs = CONFIG.ui.copyFeedbackDuration;
+    const labels = CONFIG.messages.diagram;
+
+    await ctrl.copyAsSvg(diagram, svgButton);
+    await ctrl.copyAsPng(diagram, pngButton);
+    expect([svgButton.textContent, pngButton.textContent]).toEqual([labels.copied, labels.copied]);
+
+    vi.advanceTimersByTime(1);
+    await ctrl.copyAsSvg(diagram, svgButton);
+    vi.advanceTimersByTime(feedbackMs - 1);
+    expect([svgButton.textContent, pngButton.textContent]).toEqual([labels.copyFailed, labels.copyPng]);
+
+    vi.advanceTimersByTime(feedbackMs * 3);
+    expect(svgButton.textContent).toBe(labels.copyFailed);
+    vi.advanceTimersByTime(1);
+    expect(svgButton.textContent).toBe(labels.copySvg);
+  });
+
+  it.each([
+    ["SVG", "copyAsSvg"],
+    ["PNG", "copyAsPng"],
+  ] as const)("AT-DCC-11 should log a rejected %s refetch without changing its button after a newer copy", async (format, method) => {
+    const ctrl = setup(0);
+    const written = clipboardWrites();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const olderAnswer = deferred<Blob>();
+    const newerSvg = new Blob(["newer"], { type: "image/svg+xml" });
+    vi.spyOn(ctrl.sending, "refetchDiagram").mockReturnValueOnce(olderAnswer.promise).mockResolvedValueOnce(newerSvg);
+    preview.innerHTML = '<div data-block-id="7"><div class="plantuml-wrapper"></div></div>';
+    const diagram = preview.querySelector(".plantuml-wrapper") as HTMLElement;
+    const olderButton = document.createElement("button");
+    const newerButton = document.createElement("button");
+    const label = format === "SVG" ? CONFIG.messages.diagram.copySvg : CONFIG.messages.diagram.copyPng;
+    olderButton.textContent = label;
+
+    const olderCopy = ctrl[method](diagram, olderButton);
+    await ctrl.copyAsSvg(diagram, newerButton);
+    olderAnswer.reject(new TypeError("refetch failed"));
+    await olderCopy;
+
+    expect(logged).toHaveBeenCalledExactlyOnceWith(`${format} copy of diagram 1 in block 7 failed:`, "TypeError");
+    expect(written).toEqual([{ "image/svg+xml": newerSvg }]);
+    expect(olderButton.textContent).toBe(label);
+    expect(newerButton.textContent).toBe(CONFIG.messages.diagram.copied);
+  });
+
+  it.each([
+    ["SVG", "resolves", "copyAsSvg", "image/svg+xml"],
+    ["SVG", "rejects", "copyAsSvg", "image/svg+xml"],
+    ["PNG", "resolves", "copyAsPng", "image/png"],
+    ["PNG", "rejects", "copyAsPng", "image/png"],
+  ] as const)("AT-DCC-12 should leave the older %s button unchanged when its clipboard write %s after a newer copy", async (format, outcome, method, type) => {
+    const ctrl = setup(0);
+    const written = clipboardWrites();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const olderWrite = deferred();
+    const write = vi.spyOn(navigator.clipboard, "write").mockReturnValueOnce(olderWrite.promise);
+    const olderImage = new Blob(["older"], { type });
+    const newerSvg = new Blob(["newer"], { type: "image/svg+xml" });
+    vi.spyOn(ctrl.sending, "refetchDiagram").mockResolvedValueOnce(olderImage).mockResolvedValueOnce(newerSvg);
+    preview.innerHTML = '<div data-block-id="7"><div class="plantuml-wrapper"></div></div>';
+    const diagram = preview.querySelector(".plantuml-wrapper") as HTMLElement;
+    const olderButton = document.createElement("button");
+    const newerButton = document.createElement("button");
+    const label = format === "SVG" ? CONFIG.messages.diagram.copySvg : CONFIG.messages.diagram.copyPng;
+    olderButton.textContent = label;
+
+    const olderCopy = ctrl[method](diagram, olderButton);
+    await Promise.resolve();
+    expect(write).toHaveBeenCalledExactlyOnceWith([{ [type]: olderImage }]);
+    await ctrl.copyAsSvg(diagram, newerButton);
+
+    const isRejected = outcome === "rejects";
+    if (isRejected) olderWrite.reject(new TypeError("clipboard write failed"));
+    else olderWrite.resolve();
+    await olderCopy;
+
+    expect(logged.mock.calls).toEqual(isRejected ? [[`${format} copy of diagram 1 in block 7 failed:`, "TypeError"]] : []);
+    expect(written).toEqual([{ "image/svg+xml": newerSvg }]);
+    expect(olderButton.textContent).toBe(label);
+    expect(newerButton.textContent).toBe(CONFIG.messages.diagram.copied);
+  });
+
+  it("AT-DCC-13 should free the image URL and skip writing the older Mermaid PNG when its image loads after a newer copy", async () => {
+    const ctrl = setup(0);
+    const written = clipboardWrites();
+    const url = "blob:test/mermaid";
+    vi.spyOn(URL, "createObjectURL").mockReturnValue(url);
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    let finishLoading: () => void = () => { throw new Error("The image was not requested."); };
+    vi.stubGlobal("Image", class {
+      declare onload: () => void;
+
+      set src(_url: string) {
+        finishLoading = this.onload;
+      }
+    });
+    const diagram = preview.appendChild(document.createElement("div"));
+    diagram.className = "mermaid";
+    diagram.innerHTML = "<svg><text>diagram</text></svg>";
+    const pngButton = document.createElement("button");
+    const svgButton = document.createElement("button");
+    pngButton.textContent = CONFIG.messages.diagram.copyPng;
+
+    const olderCopy = ctrl.copyAsPng(diagram, pngButton);
+    await ctrl.copyAsSvg(diagram, svgButton);
+    const create = vi.spyOn(document, "createElement");
+    expect(revoke).not.toHaveBeenCalled();
+    finishLoading();
+    await olderCopy;
+
+    expect(revoke).toHaveBeenCalledExactlyOnceWith(url);
+    expect(create).not.toHaveBeenCalledWith("canvas");
+    expect(written).toEqual([{ "image/svg+xml": expect.any(Blob) }]);
+    expect(pngButton.textContent).toBe(CONFIG.messages.diagram.copyPng);
+    expect(svgButton.textContent).toBe(CONFIG.messages.diagram.copied);
+  });
+
   it("AT-DCC-05 (INV-14) should copy the picture as mermaid wrote it, with its size on the page", () => {
     const ctrl = setup(0);
     const host = document.createElement("div");

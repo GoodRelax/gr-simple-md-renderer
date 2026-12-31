@@ -1,8 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import CheckFileChange from "../js/classes/CheckFileChange.ts";
 import ConfirmOverwrite from "../js/classes/ConfirmOverwrite.ts";
+import WriteDocumentFile from "../js/classes/WriteDocumentFile.ts";
+import { CONFIG } from "../js/config.ts";
 import { areSameBytes } from "../js/ranges.ts";
-import { fakeFileHandle } from "./helpers/fakeFs.ts";
+import { fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
 import { isSameStamp } from "../js/fileStamps.ts";
 import type { FileOnDisk } from "../js/savingPorts.ts";
 
@@ -31,6 +33,12 @@ function access(...files: (FileOnDisk | "gone" | "unreadable")[]) {
 const confirming = (fileAccess: ReturnType<typeof access>) => new ConfirmOverwrite(new CheckFileChange(fileAccess));
 
 const handle = fakeFileHandle({ name: "doc.md" });
+const oversizedBytes = new Uint8Array(CONFIG.fileDrop.maxBytes + 1);
+const oversizedFile = () => ({
+  size: oversizedBytes.length,
+  lastModified: 2000,
+  readBytes: vi.fn(async () => oversizedBytes),
+});
 
 describe("CheckFileChange and ConfirmOverwrite (INV-111)", () => {
   it("AT-FCC-01 should give same for the same content and time, and let ConfirmOverwrite write without asking", async () => {
@@ -162,5 +170,86 @@ describe("CheckFileChange and ConfirmOverwrite (INV-111)", () => {
     const answer = await confirming(fa).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
     expect(answer).toBe("canceled");
     expect(confirmer.confirmOverwrite.mock.calls.map(([facts]) => facts.diskTime)).toEqual([2000, 2600]);
+  });
+
+  it("AT-FCC-16 should skip a changed file above the read limit and read a changed file exactly at the limit", async () => {
+    const oversized = oversizedFile();
+    const bytesAtLimit = oversizedBytes.subarray(0, CONFIG.fileDrop.maxBytes);
+    const atLimit = {
+      size: bytesAtLimit.length,
+      lastModified: 2000,
+      readBytes: vi.fn(async () => bytesAtLimit),
+    };
+    const check = new CheckFileChange(access(oversized, atLimit, oversized));
+    const baselineBytes = utf8("# Doc\n");
+
+    const skipped = await check.inspect(handle, baselineBytes, { readAll: true });
+    expect(skipped.state).toBe("changed");
+    expect(skipped.bytes).toBeNull();
+    expect(oversized.readBytes).not.toHaveBeenCalled();
+
+    const seen = await check.inspect(handle, baselineBytes, { readAll: true });
+    expect(seen.state).toBe("changed");
+    expect(seen.bytes).toBe(bytesAtLimit);
+    expect(atLimit.readBytes).toHaveBeenCalledTimes(1);
+
+    expect(await check.compareWithSeen(handle, seen)).toBe("moved");
+    expect(oversized.readBytes).not.toHaveBeenCalled();
+  });
+
+  it("AT-FCC-17 should ask once and write only on Overwrite for a changed file above the read limit", async () => {
+    for (const isConfirmed of [true, false]) {
+      const file = oversizedFile();
+      const fileAccess = fakeFileAccess();
+      vi.spyOn(fileAccess, "openFile").mockResolvedValue(file);
+      const writer = new WriteDocumentFile(fileAccess, new ConfirmOverwrite(new CheckFileChange(fileAccess)));
+      const fileHandle = fakeFileHandle({ name: "doc.md" });
+      const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(isConfirmed) };
+      const outcome = await writer.execute({
+        access: writer.startAccess(fileHandle, false, { fileName: fileHandle.name, kind: "markdown" }),
+        fileName: fileHandle.name,
+        fileToRecognize: null,
+        diskBase: { baselineBytes: utf8("# Doc\n"), baselineTime: 1000 },
+        contentFor: () => ({ data: "# Saved\n" }),
+        confirmer,
+      });
+
+      expect(confirmer.confirmOverwrite).toHaveBeenCalledExactlyOnceWith({ reason: "changed", baselineTime: 1000, diskTime: 2000 });
+      expect(outcome.event).toBe(isConfirmed ? "fileWritten" : "saveCanceled");
+      expect(fileAccess.writes.map(({ text }) => text)).toEqual(isConfirmed ? ["# Saved\n"] : []);
+      expect(file.readBytes).not.toHaveBeenCalled();
+    }
+  });
+
+  it("AT-FCC-18 should ask only for changed bytes when the file and baseline have the same size above the read limit", async () => {
+    const file = oversizedFile();
+    const overwrite = confirming(access(file));
+    const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(false) };
+    const request = { fileHandle: handle, baselineBytes: oversizedBytes, baselineTime: 1000, confirmer };
+
+    expect(await overwrite.confirm(request)).toBe("mayWrite");
+    expect(confirmer.confirmOverwrite).not.toHaveBeenCalled();
+    expect(file.readBytes).toHaveBeenCalledTimes(1);
+
+    const changedBytes = oversizedBytes.slice();
+    changedBytes[0] = 1;
+    file.readBytes.mockResolvedValueOnce(changedBytes);
+
+    expect(await overwrite.confirm(request)).toBe("canceled");
+    expect(confirmer.confirmOverwrite).toHaveBeenCalledExactlyOnceWith({ reason: "changed", baselineTime: 1000, diskTime: 2000 });
+    expect(file.readBytes).toHaveBeenCalledTimes(2);
+  });
+
+  it("AT-FCC-19 (INV-111 (13-b)) should ask again when only the time changes for an oversized file whose bytes were skipped", async () => {
+    const file = oversizedFile();
+    const moved = { ...file, lastModified: 2600 };
+    const overwrite = confirming(access(file, moved));
+    const confirmer = { confirmOverwrite: vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false) };
+
+    const answer = await overwrite.confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
+
+    expect(answer).toBe("canceled");
+    expect(confirmer.confirmOverwrite.mock.calls.map(([facts]) => facts.diskTime)).toEqual([file.lastModified, moved.lastModified]);
+    expect(file.readBytes).not.toHaveBeenCalled();
   });
 });

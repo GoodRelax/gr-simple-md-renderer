@@ -141,7 +141,7 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort, LibraryTak
   }
 
   /**
-   * Spec: INV-02 (4), FS-09.
+   * Spec: INV-02 (4) and (8), FS-09.
    * @purity non-pure
    */
   async refetchDiagram(box: HTMLElement, format: DiagramFormat): Promise<Blob | null> {
@@ -149,10 +149,51 @@ export default class PlantUMLRenderer implements PlantUmlDrawingPort, LibraryTak
     if (!img) return null;
     const url = format === "png" ? img.src.replace("/plantuml/svg/", "/plantuml/png/") : img.src;
     const answer = await fetch(url);
-    return format === "png" ? answer.blob() : new Blob([await answer.text()], { type: "image/svg+xml" });
+    const contentType = answer.headers.get("content-type");
+    // Why: The server returns a syntax-error image with HTTP 400.
+    if (contentType === null || !contentType.toLowerCase().startsWith("image/")) {
+      await answer.body?.cancel();
+      throw new TypeError("The answer is no picture.");
+    }
+    const maxBytes = CONFIG.fileDrop.maxBytes;
+    if (Number(answer.headers.get("content-length")) > maxBytes) {
+      await answer.body?.cancel();
+      throw new RangeError(`PlantUML copy response exceeds ${maxBytes} bytes.`);
+    }
+
+    const chunks = await this._readDiagramChunks(answer.body, maxBytes);
+    if (format === "png") return new Blob(chunks, { type: contentType });
+
+    const decoder = new TextDecoder("utf-8");
+    const svg = chunks.map((chunk) => decoder.decode(chunk, { stream: true })).join("") + decoder.decode();
+    return new Blob([svg], { type: "image/svg+xml" });
   }
 
   // Section: non-pure: internals
+
+  /** @purity non-pure */
+  async _readDiagramChunks(body: ReadableStream<Uint8Array> | null, maxBytes: number): Promise<Uint8Array<ArrayBuffer>[]> {
+    if (body === null) return [];
+
+    const reader = body.getReader();
+    const chunks: Uint8Array<ArrayBuffer>[] = [];
+    let sizeBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) return chunks;
+
+        sizeBytes += value.byteLength;
+        if (sizeBytes > maxBytes) {
+          await reader.cancel();
+          throw new RangeError(`PlantUML copy response exceeds ${maxBytes} bytes.`);
+        }
+        chunks.push(new Uint8Array(value));
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
 
   /**
    * Summary: The method shall put an element in place of a code block (with its <pre>) or of a box.

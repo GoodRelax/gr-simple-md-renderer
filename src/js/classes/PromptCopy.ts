@@ -9,12 +9,15 @@ export default class PromptCopy {
   declare copyBtn: HTMLButtonElement;
   declare promptText: HTMLTextAreaElement;
   declare promptModal: HTMLElement;
+  declare readonly _copyLabel: string | null;
+  declare _resetTimer: number | undefined;
 
   /** @purity non-pure */
   constructor(copyBtn: HTMLButtonElement, promptText: HTMLTextAreaElement, promptModal: HTMLElement) {
     this.copyBtn = copyBtn;
     this.promptText = promptText;
     this.promptModal = promptModal;
+    this._copyLabel = copyBtn.textContent;
   }
 
   /** @purity non-pure */
@@ -53,11 +56,11 @@ export default class PromptCopy {
 
   /** @purity non-pure */
   showCopySuccess() {
-    const original = this.copyBtn.textContent;
+    clearTimeout(this._resetTimer);
     this.copyBtn.textContent = CONFIG.messages.prompt.copied;
     /** @purity non-pure */
-    setTimeout(() => {
-      this.copyBtn.textContent = original;
+    this._resetTimer = window.setTimeout(() => {
+      this.copyBtn.textContent = this._copyLabel;
       ModalController.hide(this.promptModal);
     }, CONFIG.ui.copyFeedbackDuration);
   }

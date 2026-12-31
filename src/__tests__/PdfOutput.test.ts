@@ -90,11 +90,20 @@ describe("PdfOutput (INV-116)", () => {
 
   it.each(["mermaid-loading", "plantuml-loading"])("AT-PDF-02 should wait for a box of the class %s, and open the window without it when the time is over", async (className) => {
     preview.innerHTML = `<div class="${className}"></div>`;
+    if (className === "mermaid-loading") preview.firstElementChild?.setAttribute("data-waiting-source", "graph TD");
     void output.print("A3 landscape");
     await vi.advanceTimersByTimeAsync(LIMIT_MS - 100);
     expect(papers).toEqual([]);
     await vi.advanceTimersByTimeAsync(200);
     expect(papers).toEqual([A3]);
+  });
+
+  it("AT-PDF-22 should open the print window without delay for a failed Mermaid box", async () => {
+    preview.innerHTML = '<div class="mermaid-loading"></div>';
+    const printed = output.print("A3 landscape");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(papers).toEqual([A3]);
+    await printed;
   });
 
   it.each(["afterprint", "pointerdown", "keydown", "beforeprint"])("AT-PDF-03 should leave the paper to the user again at the next %s (PB-8)", async (type) => {
@@ -150,6 +159,50 @@ describe("PdfOutput (INV-116)", () => {
     expect(papers).toEqual([A3]);
     await vi.advanceTimersByTimeAsync(LIMIT_MS * 3);
     expect(papers).toEqual([A3]);
+  });
+
+  it.each([
+    ["the time limit", "rendered"],
+    ["a document change", "rendered"],
+    ["the time limit", "drawAllDiagrams"],
+    ["a document change", "drawAllDiagrams"],
+  ] as const)("AT-PDF-23 should skip the remaining preparation after %s while %s is pending", async (cause, step) => {
+    const pending = deferred<void>();
+    steps[step].mockReturnValueOnce(pending.promise);
+    const lazy = imageToCome("lazy");
+    const setLoading = vi.spyOn(lazy.img, "setAttribute");
+    const printed = output.print("A3 landscape");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(steps[step]).toHaveBeenCalledTimes(1);
+
+    const isTimedOut = cause === "the time limit";
+    if (isTimedOut) {
+      await vi.advanceTimersByTimeAsync(LIMIT_MS);
+      expect(papers).toEqual([A3]);
+    } else {
+      steps.shownDocument.mockReturnValue(2);
+    }
+
+    pending.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(steps.drawAllDiagrams).toHaveBeenCalledTimes(step === "rendered" ? 0 : 1);
+    expect(setLoading).not.toHaveBeenCalled();
+    expect(steps.rendered).toHaveBeenCalledTimes(1);
+    await printed;
+    expect(papers).toEqual(isTimedOut ? [A3] : []);
+  });
+
+  it("AT-PDF-24 should open no window when the document changes while taking in edits", async () => {
+    const edits = deferred<boolean>();
+    steps.takeEditsIn.mockReturnValueOnce(edits.promise);
+
+    const printed = output.print("A3 landscape");
+    expect(steps.takeEditsIn).toHaveBeenCalledTimes(1);
+    steps.shownDocument.mockReturnValue(2);
+    edits.resolve(true);
+    await printed;
+
+    expect(papers).toEqual([]);
   });
 
   it("AT-PDF-11 should open no window when an edit stays open, tell a failure to the user and its name only to the console, and take the next press (CON-03)", async () => {

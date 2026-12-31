@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { foldJsonOnce, unfoldJsonOnce } from "../js/jsonFold.ts";
 
 // Spec: INV-92.
@@ -76,6 +76,25 @@ describe("jsonFold (INV-92; NE-10, NE-22)", () => {
   it("AT-JFO-10 should unfold two pairs of the same depth on one line in one call", () => {
     const text = '{\n  "p": [1], "q": {"r": 2}\n}';
     expect(unfoldJsonOnce(text, "  ")).toEqual({ text: '{\n  "p": [\n    1\n  ], "q": {\n    "r": 2\n  }\n}', changed: true });
+  });
+
+  it("AT-JFO-16 should preserve indentation while searching for each line start at most once when unfolding many pairs", () => {
+    const lines = [
+      { indent: "  ", pairs: 2000 },
+      { indent: "\t", pairs: 2 },
+    ];
+    const before = lines.map(({ indent, pairs }) => indent + Array(pairs).fill("[1,2]").join(", "));
+    const after = lines.map(({ indent, pairs }) => indent + Array(pairs).fill(`[\n${indent}  1,\n${indent}  2\n${indent}]`).join(", "));
+    const text = `[\n${before.join(",\n")}\n]`;
+    const lastIndexOf = vi.spyOn(String.prototype, "lastIndexOf");
+    try {
+      const unfolded = unfoldJsonOnce(text, "  ");
+      const lineSearches = lastIndexOf.mock.calls.filter(([search]) => search === "\n").length;
+      expect(lineSearches).toBeLessThanOrEqual(lines.length);
+      expect(unfolded).toEqual({ text: `[\n${after.join(",\n")}\n]`, changed: true });
+    } finally {
+      lastIndexOf.mockRestore();
+    }
   });
 
   it("AT-JFO-11 should drop empty lines and trailing blanks inside a pair at a fold, and keep text after the close bracket", () => {

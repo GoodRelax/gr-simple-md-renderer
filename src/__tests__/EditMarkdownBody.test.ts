@@ -442,6 +442,37 @@ describe("EditMarkdownBody (INV-47, INV-48, spec 5.14.3)", () => {
     expect(t.drawing.body.getBody()).toBe("A\n\nB\n\nC\n\nE\n"); // Why: The last newline stays (L1).
   });
 
+  it("AT-ORC-56 (INV-48) should undo and redo an insertion at the end with a lookup count independent of document size", async () => {
+    async function lookupsFor(blockCount: number) {
+      const body = Array.from({ length: blockCount }, (_, index) => `Block ${index}`).join("\n\n") + "\n";
+      const t = await loaded(body);
+      await t.drawing.editing.insertBlock("New tail", { afterBlockId: null }).rendering;
+      const edited = `${body}\nNew tail\n`;
+      expect(t.drawing.body.getBody()).toBe(edited);
+
+      const findIndexById = vi.spyOn(MarkdownBlockModel.prototype, "findIndexById");
+      try {
+        // Why: The rendering mock adds a lookup per block after the synchronous anchor selection.
+        const undone = t.drawing.editing.undoLastCommit();
+        const undoLookups = findIndexById.mock.calls.length;
+        await undone;
+        expect(t.drawing.body.getBody()).toBe(body);
+
+        findIndexById.mockClear();
+        const redone = t.drawing.editing.redoLastCommit();
+        const redoLookups = findIndexById.mock.calls.length;
+        await redone;
+        expect(t.drawing.body.getBody()).toBe(edited);
+        return [undoLookups, redoLookups];
+      } finally {
+        findIndexById.mockRestore();
+      }
+    }
+
+    const shortDocumentLookups = await lookupsFor(8);
+    expect(await lookupsFor(256)).toEqual(shortDocumentLookups);
+  });
+
   it("AT-ORC-14 should let pending and running partial renders drop their anchors after a new document, and run one full render", async () => {
     const t = await loaded("A\n\nB\n\nC\n");
     const gate = deferred();

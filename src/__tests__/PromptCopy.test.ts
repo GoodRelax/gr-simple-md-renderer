@@ -11,7 +11,7 @@ let hide: ReturnType<typeof vi.spyOn>;
 let modal: HTMLElement;
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   modal = document.createElement("div");
   button = document.createElement("button");
   button.textContent = LABEL;
@@ -54,6 +54,17 @@ describe("AT-PRC the copy of the prompt (SC-17)", () => {
     useClipboard(writeText);
     await press();
     expect(writeText).toHaveBeenCalledExactlyOnceWith(CONFIG.messages.prompt.body);
+    expectCopied();
+  });
+
+  it("AT-PRC-07 should restore the label and close the prompt once after the last of two quick copies", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    useClipboard(writeText);
+    await press();
+    vi.advanceTimersByTime(CONFIG.ui.copyFeedbackDuration - 1);
+    await press();
+    expect(writeText).toHaveBeenCalledTimes(2);
+
     expectCopied();
   });
 

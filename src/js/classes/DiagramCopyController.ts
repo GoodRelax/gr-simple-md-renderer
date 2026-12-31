@@ -15,14 +15,18 @@ export default class DiagramCopyController {
   declare preview: HTMLElement;
   declare observer: MutationObserver;
   declare _bars: WeakMap<Element, HTMLElement>;
+  declare _resetTimers: WeakMap<HTMLButtonElement, number>;
   declare _refetchDiagram: RefetchDiagram;
   declare _writtenUrlOf: WrittenUrlOf;
+  declare _latestCopyId: number;
 
   /** @purity non-pure */
   constructor(preview: HTMLElement, refetchDiagram: RefetchDiagram, writtenUrlOf: WrittenUrlOf) {
     this.preview = preview;
     this._refetchDiagram = refetchDiagram;
     this._writtenUrlOf = writtenUrlOf;
+    this._latestCopyId = 0;
+    this._resetTimers = new WeakMap();
     this._bars = new WeakMap(); // Summary: The field shall hold the bar of each diagram container.
     // Why: Only the added nodes are searched, because a scan of the whole preview on every change of a large document (a commit, highlighting) costs ~10 ms.
     this.observer = new MutationObserver((records) => this.attachBarsIn(records));
@@ -114,13 +118,15 @@ export default class DiagramCopyController {
 
   /** @purity non-pure */
   showFeedback(btn: HTMLButtonElement, msg: string, reset: string, ms: number = CONFIG.ui.copyFeedbackDuration) {
+    clearTimeout(this._resetTimers.get(btn));
     btn.textContent = msg;
     /** @purity non-pure */
-    setTimeout(() => { btn.textContent = reset; }, ms);
+    this._resetTimers.set(btn, window.setTimeout(() => { btn.textContent = reset; }, ms));
   }
 
   /** @purity non-pure */
   async copyAsSvg(container: Element, btn: HTMLButtonElement) {
+    const copyId = ++this._latestCopyId;
     try {
       let svgBlob: Blob | null;
       if (container.classList.contains("mermaid")) {
@@ -130,19 +136,22 @@ export default class DiagramCopyController {
         svgBlob = new Blob([svgText], { type: "image/svg+xml" });
       } else {
         svgBlob = (await this._refetchDiagram(container, "svg")) as Blob | null;
-        if (!svgBlob) return;
+        if (copyId !== this._latestCopyId || !svgBlob) return;
       }
       await navigator.clipboard.write([new ClipboardItem({ "image/svg+xml": svgBlob })]);
+      if (copyId !== this._latestCopyId) return;
       this.showFeedback(btn, D.copied, D.copySvg);
     } catch (err) {
       const place = placeIn(this.preview, DIAGRAM_SELECTOR, container);
       console.error(`SVG copy of diagram ${place} failed:`, errorNameForLog(err));
+      if (copyId !== this._latestCopyId) return;
       this.showFeedback(btn, D.copyFailed, D.copySvg, CONFIG.ui.copyFeedbackDuration * 4);
     }
   }
 
   /** @purity non-pure */
   async copyAsPng(container: Element, btn: HTMLButtonElement) {
+    const copyId = ++this._latestCopyId;
     try {
       let pngBlob: Blob | null;
       if (container.classList.contains("mermaid")) {
@@ -161,6 +170,7 @@ export default class DiagramCopyController {
         } finally {
           URL.revokeObjectURL(url); // Why: An image that fails to load must not keep the blob URL alive.
         }
+        if (copyId !== this._latestCopyId) return;
         const canvas = document.createElement("canvas");
         canvas.width = w;
         canvas.height = h;
@@ -172,11 +182,14 @@ export default class DiagramCopyController {
         pngBlob = (await this._refetchDiagram(container, "png")) as Blob | null;
         if (!pngBlob) return;
       }
+      if (copyId !== this._latestCopyId) return;
       await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob as Blob })]);
+      if (copyId !== this._latestCopyId) return;
       this.showFeedback(btn, D.copied, D.copyPng);
     } catch (err) {
       const place = placeIn(this.preview, DIAGRAM_SELECTOR, container);
       console.error(`PNG copy of diagram ${place} failed:`, errorNameForLog(err));
+      if (copyId !== this._latestCopyId) return;
       this.showFeedback(btn, D.copyFailed, D.copyPng, CONFIG.ui.copyFeedbackDuration * 4);
     }
   }

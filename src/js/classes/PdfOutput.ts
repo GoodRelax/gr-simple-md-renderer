@@ -5,8 +5,8 @@ import { errorNameForLog } from "../textTransforms.ts";
 import NearView from "./NearView.ts";
 
 const LOOK_EVERY_MS = 50;
-// Why: A diagram that waits here needs its library or an answer of the PlantUML server; one that waits for the user's consent has another class.
-const LOADING_SELECTOR = ".mermaid-loading, .plantuml-loading";
+// Why: A failed Mermaid box keeps its loading class to hide the copy bar.
+const LOADING_SELECTOR = ".mermaid-loading[data-waiting-source], .plantuml-loading";
 
 /** @purity pure */
 const pageRule = (size: string) => `@page { size: ${size}; }`;
@@ -111,18 +111,26 @@ export default class PdfOutput {
    */
   async _prepare(): Promise<boolean> {
     const end = performance.now() + this._waitLimitMs;
-    if (!(await this._steps.takeEditsIn())) return false;
     const chosen = this._steps.shownDocument();
+    if (!(await this._steps.takeEditsIn())) return false;
     const timeOver = new Promise((go) => setTimeout(go, end - performance.now()));
-    await Promise.race([this._documentReady(end), timeOver]);
+    await Promise.race([this._documentReady(end, chosen), timeOver]);
     return this._steps.shownDocument() === chosen;
   }
 
-  /** @purity non-pure */
-  async _documentReady(end: number): Promise<void> {
+  /**
+   * Summary: The method shall start no further step when the time is over or another document came.
+   * @purity non-pure
+   */
+  async _documentReady(end: number, chosen: unknown): Promise<void> {
+    /** @purity semi-pure-mutable */
+    const isStale = () => performance.now() >= end || this._steps.shownDocument() !== chosen;
     await this._steps.rendered();
+    if (isStale()) return;
     await this._steps.drawAllDiagrams();
-    await this._picturesArrived(end);
+    if (isStale()) return;
+    await this._picturesArrived(isStale);
+    if (isStale()) return;
     await this._steps.rendered(); // Why: The user can close an editor during the wait, and its block is drawn after that.
   }
 
@@ -142,15 +150,15 @@ export default class PdfOutput {
   }
 
   /**
-   * Summary: The method shall settle when every picture that the paper shows has arrived or failed, or at the time given.
+   * Summary: The method shall settle when every picture that the paper shows has arrived or failed, or when the wait is stale.
    * Why: The browser gets a lazy image only when it comes near the screen, so the ones far away are asked for here.
    * @purity non-pure
    */
-  async _picturesArrived(end: number): Promise<void> {
+  async _picturesArrived(isStale: () => boolean): Promise<void> {
     const lazy = this._missingImages().filter((img) => img.loading === "lazy");
     const back = lazy.map((img) => holdAttribute(img, "loading"));
     for (const img of lazy) img.loading = "eager";
-    while (this._arePicturesMissing() && performance.now() < end) await new Promise((go) => setTimeout(go, LOOK_EVERY_MS));
+    while (!isStale() && this._arePicturesMissing()) await new Promise((go) => setTimeout(go, LOOK_EVERY_MS));
     for (const step of back) step();
   }
 }

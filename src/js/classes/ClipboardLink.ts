@@ -88,21 +88,36 @@ export default class ClipboardLink {
   }
 
   /**
-   * Summary: The method shall read the first text/plain and the first text/html of the clipboard, and return null for a clipboard that cannot be read.
+   * Summary: The method shall read the first text/plain and the first text/html of the clipboard, and return null for a clipboard that cannot be read or holds one over the size limit.
+   * Spec: INV-69 (43).
    * @purity non-pure
    */
   static async _readPlainAndHtml(clipboard: Clipboard): Promise<{ plainText: string | null; html: string | null } | null> {
-    if (typeof clipboard.read === "function") {
-      let plainText = null;
-      let html = null;
-      for (const item of (await clipboard.read()) ?? []) {
-        const types = [...(item.types ?? [])];
-        if (plainText === null && types.includes("text/plain")) plainText = await (await item.getType("text/plain")).text();
-        if (html === null && types.includes("text/html")) html = await (await item.getType("text/html")).text();
-      }
-      return { plainText, html };
+    if (typeof clipboard.read !== "function") {
+      if (typeof clipboard.readText === "function") return { plainText: await clipboard.readText(), html: null };
+      return null;
     }
-    if (typeof clipboard.readText === "function") return { plainText: await clipboard.readText(), html: null };
-    return null;
+
+    let plainText = null;
+    let html = null;
+    for (const item of (await clipboard.read()) ?? []) {
+      const types = [...(item.types ?? [])];
+      if (plainText === null && types.includes("text/plain")) {
+        plainText = await ClipboardLink._readItemText(item, "text/plain");
+        if (plainText === null) return null;
+      }
+      if (html === null && types.includes("text/html")) {
+        html = await ClipboardLink._readItemText(item, "text/html");
+        if (html === null) return null;
+      }
+    }
+    return { plainText, html };
+  }
+
+  /** @purity non-pure */
+  static async _readItemText(item: ClipboardItem, type: string): Promise<string | null> {
+    const blob = await item.getType(type);
+    if (blob.size > CONFIG.fileDrop.maxBytes) return null;
+    return blob.text();
   }
 }

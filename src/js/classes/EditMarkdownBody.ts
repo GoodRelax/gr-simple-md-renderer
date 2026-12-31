@@ -397,9 +397,12 @@ export default class EditMarkdownBody {
       const scroll = this._place.captureElementAnchor(this.markdownRenderer.getBlockElement(shownId) ?? this.markdownRenderer.getBlockElement(comingId));
       return this._applyChange(current, { model: restored, isChanged: true, anchorBlockId: comingId }, { scroll, anchorBlockId: comingId, record, force: true });
     }
-    let index = restoredBlocks.findIndex((b) => current.findIndexById(b.id) < 0);
+    const currentBlocks = current.getBlocks();
+    const currentIds = new Set(currentBlocks.map((block) => block.id));
+    let index = restoredBlocks.findIndex((block) => !currentIds.has(block.id));
     if (index < 0) {
-      const removed = current.getBlocks().findIndex((b) => restored.findIndexById(b.id) < 0);
+      const restoredIds = new Set(restoredBlocks.map((block) => block.id));
+      const removed = currentBlocks.findIndex((block) => !restoredIds.has(block.id));
       index = Math.min(Math.max(removed, 0), restoredBlocks.length - 1);
     }
     const anchorBlockId = restoredBlocks.length === 0 ? null : restoredBlocks[index].id;
@@ -407,7 +410,7 @@ export default class EditMarkdownBody {
     if (anchorBlockId !== null) {
       element = this.markdownRenderer.getBlockElement(anchorBlockId);
       if (!element) {
-        const same = current.getBlocks()[index];
+        const same = currentBlocks[index];
         element = same ? this.markdownRenderer.getBlockElement(same.id) : null;
       }
     }
