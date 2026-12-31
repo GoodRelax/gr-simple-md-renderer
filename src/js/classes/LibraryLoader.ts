@@ -228,8 +228,8 @@ export default class LibraryLoader implements LibraryPort {
    * @purity semi-pure-mutable
    */
   isArrived(name: string): boolean {
-    const state = this._currentLibraryStateByName.get(name);
-    return state === ARRIVED || state === READY;
+    const currentLibraryState = this._currentLibraryStateByName.get(name);
+    return currentLibraryState === ARRIVED || currentLibraryState === READY;
   }
 
   /**
@@ -508,9 +508,9 @@ export default class LibraryLoader implements LibraryPort {
   _settleWaiter(name: string) {
     const waiter = this._waiters.get(name);
     if (!waiter) return;
-    const state = this._currentLibraryStateByName.get(name);
-    if (state === READY) waiter.resolve(this.peek(name) as Library);
-    else if (state === FAILED) waiter.reject(new Error(`Library ${name} could not run`));
+    const currentLibraryState = this._currentLibraryStateByName.get(name);
+    if (currentLibraryState === READY) waiter.resolve(this.peek(name) as Library);
+    else if (currentLibraryState === FAILED) waiter.reject(new Error(`Library ${name} could not run`));
   }
 
   /**

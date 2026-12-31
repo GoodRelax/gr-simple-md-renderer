@@ -312,15 +312,21 @@ export default class LocalFileAccess implements FileAccessPort {
    */
   startDownload(suggestedName: string, data: string | Uint8Array, mimeType = "text/markdown;charset=utf-8") {
     const blob = new Blob([data as BlobPart], { type: mimeType });
-    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.href = url;
-    link.download = suggestedName;
-    link.style.display = "none";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_LIFETIME_MS);
+    const url = URL.createObjectURL(blob);
+    try {
+      link.href = url;
+      link.download = suggestedName;
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+    } finally {
+      try {
+        link.remove();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_LIFETIME_MS);
+      }
+    }
   }
 
   /**

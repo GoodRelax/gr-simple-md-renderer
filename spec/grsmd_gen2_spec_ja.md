@@ -4180,7 +4180,7 @@ classDiagram
 | `FoldOrUnfoldJson` | Use Case | JSON を 1 段畳み、開く | `canFold`・`fold` | INV-86, INV-92 |
 | `SwitchViewKind` | Use Case | 閲覧の種類を切り替える | `isInitialState`・`isCodeViewActive`・`createCodeViewCheck`・`takeInput`・`loadMarkdown`・`showUndrawnMarkdown`・`startEmptyDocument`・`renderCodeView`・`reloadCodeView`・`clear`・`finishRefusedClear`・`holdReadingPosition` | 11-i |
 | `RunOneSave` | Use Case | 保存を、同時に 1 つだけ進める | `currentSaveOperationState`・`isSaving`・`listenToSaveState`・`dispatch`・`saveOperationStateMachine`・`SaveOperationState`・`SaveStart`・`SaveEnd` | INV-54, 11-e |
-| `WriteDocumentFile` | Use Case | 文書の中身を、文書のファイル・選んだファイル・ダウンロードのどれかへ書く | `canReplaceFile`・`asksForFile`・`startAccess`・`execute` | INV-33, INV-111 |
+| `WriteDocumentFile` | Use Case | 文書の中身を、文書のファイル・選んだファイル・ダウンロードのどれかへ書く | `canReplaceFile`・`asksForFile`・`startAccess`・`execute`・`confirmLossySave` | INV-33, INV-111 |
 | `OpenLinkedDocument` | Use Case | フォルダーの選択・照合から、リンク先の読み取りと受け渡しまでをポートで進める | `remember`・`documentChanged`・`acceptFolder`・`openLink`・`LinkNotice` | SC-45, INV-149, 11-t |
 | `BackgroundTask` | Adapter | Worker の仕事 1 つを動かし、時間で止める | `isBusy`・`run`・`cancel`・`BACKGROUND_TASK_STATES`・`backgroundTaskStateMachine` | SC-38 |
 | `DompurifyDiagramSanitizer` | Adapter | DOMPurify を呼び、Mermaid の図を掃除する | `sanitize` | INV-19, CON-12, 5.28 |
@@ -5932,7 +5932,7 @@ stateDiagram-v2
 | replacedTextDrawn (書いた文字を描いた) | — | — | — | — | — | [isMoveDue] → findingNextMatch / findMatches・[else] → idle | — |
 | stepPressed (次か前のボタンかキーを押した) | → idle / queueStep | [isPlainPress] → awaitingCommit / queueStep・[else] — [isRegexPress] | [isPlainPress] → searching / queueStep・[else] — [isRegexPress] | [isPlainPress] → computing / queueStep・[else] — [isRegexPress] | [isPlainPress] → awaitingWriteCommit / queueStep・[else] — [isRegexPress] | [isPlainPress] → awaitingRedraw / queueStep・[else] — [isRegexPress] | [isPlainPress] → findingNextMatch / queueStep・[else] — [isRegexPress] |
 | stepRequested (移動を行う時が来た) | → idle / navigateMatches | [isSearchStale] → idle / dropWork, navigateMatches・[else] — | [isSearchStale] → idle / dropWork, navigateMatches・[else] — | [isSearchStale] → idle / dropWork, navigateMatches・[else] — | [isSearchStale] → idle / dropWork, navigateMatches・[else] — | [isSearchStale] → idle / dropWork, navigateMatches・[else] — | [isSearchStale] → idle / dropWork, navigateMatches・[else] — |
-| findChanged (問い、検索条件、置換欄の変更、検索の箱を閉じた、または計算を取り消した) | — | → idle / dropWork | → idle / dropWork | → idle / dropWork | → idle / dropWork | → idle | → idle / dropWork |
+| findChanged (問い、検索条件、置換欄の変更、検索ボックスを閉じた、または計算を取り消した) | — | → idle / dropWork | → idle / dropWork | → idle / dropWork | → idle / dropWork | → idle | → idle / dropWork |
 | documentReplaced (文書またはコード編集欄が替わった) | — | → idle / dropWork | → idle / dropWork | → idle / dropWork | → idle / dropWork | → idle | → idle / dropWork |
 | stepFailed (処理が例外を投げた) | — | → idle / dropWork | → idle / dropWork | → idle / dropWork | → idle / dropWork | → idle / dropWork | → idle / dropWork |
 

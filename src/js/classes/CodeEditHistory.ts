@@ -120,7 +120,7 @@ export default class CodeEditHistory {
     this._open.lastTime = now;
     this._open.isChanged = null;
     this._text = text;
-    this._sel = selStart === null ? null : ([selStart, selEnd] as number[]);
+    this._sel = typeof selStart === "number" && typeof selEnd === "number" ? [selStart, selEnd] : null;
     this._redo = [];
   }
 

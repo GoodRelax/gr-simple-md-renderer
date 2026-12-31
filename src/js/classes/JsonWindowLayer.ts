@@ -159,15 +159,15 @@ export default class JsonWindowLayer {
   /** Spec: 11-w. @purity non-pure */
   _step(input: LayerInput) {
     const { event } = input;
-    const state = this._currentJsonLayerState;
-    const patch = input.event === "textEdited" && state === "windowed" ? jsonEditDraft(
+    const currentJsonLayerState = this._currentJsonLayerState;
+    const patch = input.event === "textEdited" && currentJsonLayerState === "windowed" ? jsonEditDraft(
       { text: this._text, starts: this._starts, pieces: this._pieces, heads: this._lineHeads },
       input.text, input.change, this._parts.meter.jsonCharWidthPx, CONFIG.codeEdit,
     ) : null;
-    const entry = jsonLayerStateMachine[event][state];
+    const entry = jsonLayerStateMachine[event][currentJsonLayerState];
     const next = selectCell(entry, () => patch !== null);
     if (!next) {
-      if (entry === UNEXPECTED) console.error(`Unexpected JSON layer event ${event} in ${state}`);
+      if (entry === UNEXPECTED) console.error(`Unexpected JSON layer event ${event} in ${currentJsonLayerState}`);
       return;
     }
     this._currentJsonLayerState = next.to as JsonLayerState;

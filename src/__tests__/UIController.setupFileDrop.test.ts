@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 import { inTurn } from "./helpers/inTurn.ts";
-import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
+import { fakeEditServices, trackGlobalListeners, withEditMethods } from "./helpers/uiMocks.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type { Mock, MockInstance } from "vitest";
 import { drawingSideOf } from "./helpers/uiMocks.ts";
@@ -8,7 +8,6 @@ import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type SmoothScrollEngine from "../js/classes/SmoothScrollEngine.ts";
 import type { CodeViewShown } from "../js/renderingPorts.ts";
 
-/** Why: jsdom keeps the document-level listeners of every UIController from test to test, so each test makes one controller, and clears the spies right before it dispatches to leave out the calls of earlier listeners. */
 describe("UIController.setupFileDrop", () => {
   let UIController: typeof import("../js/classes/UIController.ts").default;
   let createCodeEditAgain: typeof import("../js/codeEditWiring.ts").createCodeEdit;
@@ -118,7 +117,14 @@ describe("UIController.setupFileDrop", () => {
 
   function createController() {
     const services = fakeEditServices({ createCodeEditAgain });
-    return inTurn(new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services), services.turn);
+    const { result, dispose } = trackGlobalListeners(
+      () => new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services),
+    );
+    onTestFinished(() => {
+      result.chrome._clearKeyHintDismiss();
+      dispose();
+    });
+    return inTurn(result, services.turn);
   }
 
   function createDropEvent(fileName: string, fileSize = 100) {
@@ -141,7 +147,32 @@ describe("UIController.setupFileDrop", () => {
     return { event, file };
   }
 
+  it("AT-UI-74j (5.16.8) should remove document and window listeners when fixture construction throws", () => {
+    const failure = new Error("fixture construction failed");
+    const eventType = "fixture-event";
+    const listener = vi.fn();
+    onTestFinished(() => {
+      document.removeEventListener(eventType, listener);
+      window.removeEventListener(eventType, listener);
+    });
+
+    expect(() => trackGlobalListeners(() => {
+      document.addEventListener(eventType, listener);
+      window.addEventListener(eventType, listener);
+      throw failure;
+    })).toThrow(failure);
+
+    document.dispatchEvent(new Event(eventType));
+    window.dispatchEvent(new Event(eventType));
+    expect(listener).not.toHaveBeenCalled();
+  });
+
   it("AT-UI-74a (INV-17, INV-18 (3)) should route .md files to loadMarkdown", async () => {
+    const { keyHint } = mockElements;
+    onTestFinished(() => {
+      document.dispatchEvent(new MouseEvent("click"));
+      expect(keyHint.style.opacity).toBe("1");
+    });
     createController();
 
     const file = new File(["# Hello"], "test.md", { type: "text/markdown" });
@@ -158,6 +189,7 @@ describe("UIController.setupFileDrop", () => {
 
     await vi.waitFor(() => {
       expect(mockDrawing.loadMarkdown).toHaveBeenCalled();
+      expect(keyHint.style.opacity).toBe("1");
     });
   });
 
@@ -171,8 +203,6 @@ describe("UIController.setupFileDrop", () => {
     Object.defineProperty(event, "dataTransfer", {
       value: { files: [file], items: [{}] },
     });
-
-    mockDrawing.loadMarkdown.mockClear();
 
     document.dispatchEvent(event);
 
@@ -191,9 +221,6 @@ describe("UIController.setupFileDrop", () => {
 
     const { event } = createDropEvent("script.py");
 
-    alertSpy.mockClear();
-    mockDrawing.renderCodeView.mockClear();
-
     document.dispatchEvent(event);
 
     await vi.waitFor(() => {
@@ -211,9 +238,6 @@ describe("UIController.setupFileDrop", () => {
       value: { files: [file], items: [{}] },
     });
 
-    alertSpy.mockClear();
-    mockDrawing.renderCodeView.mockClear();
-
     document.dispatchEvent(event);
 
     await vi.waitFor(() => {
@@ -230,9 +254,6 @@ describe("UIController.setupFileDrop", () => {
     // Why: The content is ASCII only, so its bytes would pass a look at them.
     const { event, file } = createDropEvent("data.xyz");
     const reads = [vi.spyOn(file, "arrayBuffer"), vi.spyOn(file, "text"), vi.spyOn(file, "slice")];
-
-    alertSpy.mockClear();
-    mockDrawing.renderCodeView.mockClear();
 
     document.dispatchEvent(event);
 
@@ -256,9 +277,6 @@ describe("UIController.setupFileDrop", () => {
     Object.defineProperty(event, "dataTransfer", {
       value: { files: [file], items: [{}] },
     });
-
-    alertSpy.mockClear();
-    mockDrawing.renderCodeView.mockClear();
 
     document.dispatchEvent(event);
 
@@ -286,9 +304,6 @@ describe("UIController.setupFileDrop", () => {
       },
     });
 
-    alertSpy.mockClear();
-    mockDrawing.renderCodeView.mockClear();
-
     document.dispatchEvent(event);
 
     await vi.waitFor(() => {
@@ -304,9 +319,6 @@ describe("UIController.setupFileDrop", () => {
 
     const { event } = createDropEvent("Dockerfile");
 
-    alertSpy.mockClear();
-    mockDrawing.renderCodeView.mockClear();
-
     document.dispatchEvent(event);
 
     await vi.waitFor(() => {
@@ -316,13 +328,13 @@ describe("UIController.setupFileDrop", () => {
     expect(alertSpy.mock.calls).toEqual([]); // Why: Each refusal has an alert of its own (CONFIG.fileDrop.messages), so an accepted file shows none of them.
   });
 
-  describe("AT-UI-63 a file that cannot be read is told, not left as an unhandled rejection (release test N4)", () => {
-    it("should show the read error and go back to the initial state for a code view file whose reading fails", async () => {
+  describe("File drop and reload recovery (INV-18, INV-21)", () => {
+    // Spec: INV-21.
+    it("AT-UI-63 should show the failure alert and restore the initial view when drawing a dropped code file fails", async () => {
       const controller = createController();
       const { event } = createDropEvent("script.py");
-      mockDrawing.renderCodeView.mockRejectedValue(new DOMException("could not be read", "NotReadableError"));
+      mockDrawing.renderCodeView.mockRejectedValue(new Error("could not draw the code view"));
       const setView = vi.spyOn(controller.chrome, "setViewMode");
-      alertSpy.mockClear();
       document.dispatchEvent(event);
       await vi.waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Reading the file failed."));
       expect(mockDrawing.clear).toHaveBeenCalled();
@@ -342,11 +354,20 @@ describe("UIController.setupFileDrop", () => {
       Object.defineProperty(event, "dataTransfer", {
         value: { files: [file], items: [{ getAsFileSystemHandle: () => Promise.reject(new DOMException("no", "NotAllowedError")) }] },
       });
-      mockDrawing.renderCodeView.mockClear();
-      alertSpy.mockClear();
       document.dispatchEvent(event);
       await vi.waitFor(() => expect(mockDrawing.renderCodeView).toHaveBeenCalled());
       expect(controller.codeEdit.currentCodeDocument.fileHandle).toBe(null);
+    });
+
+    it("AT-UI-74i (INV-55) should open a dropped code file without storing its directory handle", async () => {
+      const controller = createController();
+      const file = new File(["print(1)"], "script.py");
+      const directory: FileSystemHandle = { kind: "directory", name: "folder", isSameEntry: async () => false };
+
+      await controller.receiveEarlyInput({ kind: "drop", file, handlePromise: Promise.resolve(directory) });
+
+      expect(mockDrawing.renderCodeView).toHaveBeenCalled();
+      expect(controller.codeEdit.currentCodeDocument.fileHandle).toBeNull();
     });
 
     it("should leave no unhandled rejection while the file is read, for a .md drop whose handle is refused at once (review L1)", async () => {
@@ -366,7 +387,6 @@ describe("UIController.setupFileDrop", () => {
       Object.defineProperty(event, "dataTransfer", {
         value: { files: [file], items: [{ getAsFileSystemHandle: () => Promise.reject(new DOMException("no", "NotAllowedError")) }] },
       });
-      mockDrawing.loadMarkdown.mockClear();
       document.dispatchEvent(event);
       await vi.waitFor(() => expect(mockDrawing.loadMarkdown).toHaveBeenCalled());
       await new Promise((r) => setTimeout(r, 20));

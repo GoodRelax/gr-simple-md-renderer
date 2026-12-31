@@ -194,15 +194,15 @@ export default class DocumentIndex {
 
   /** Spec: 11-q. @purity non-pure */
   _stepStage(event: IndexStageInput, replacement: OutlineReplacement | null) {
-    const state = this._currentIndexStageState;
-    const next = selectCell(indexStageStateMachine[event][state], () => false);
+    const currentIndexStageState = this._currentIndexStageState;
+    const next = selectCell(indexStageStateMachine[event][currentIndexStageState], () => false);
     if (!next) return;
     this._currentIndexStageState = next.to as IndexStageState;
     try {
       for (const action of next.actions) this._runStageAction(action, replacement);
-      if (next.to !== state) this._writeStage();
+      if (next.to !== currentIndexStageState) this._writeStage();
     } catch (error) {
-      console.error(`The Index failed at ${event} in ${state}:`, errorNameForLog(error));
+      console.error(`The Index failed at ${event} in ${currentIndexStageState}:`, errorNameForLog(error));
       if (event !== "stepFailed") this._postStage("stepFailed");
     }
   }

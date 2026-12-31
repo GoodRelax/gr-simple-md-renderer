@@ -19,19 +19,13 @@ export type SentDiagram = { box: DrawnBlock | null; hasImage: Promise<boolean> }
 /** Spec: FS-09. */
 export type DiagramFormat = "svg" | "png";
 
-/**
- * Spec: INV-19.
- * Summary: ConsentDialog shall implement the port.
- */
+/** Spec: INV-19. */
 export interface ImageConsentPort {
   /** Summary: The method shall return true when the user allows the images from this place. */
   confirmImageLoading(place: AskedPlace): boolean;
 }
 
-/**
- * Spec: INV-19.
- * Summary: DomImagePlaceholder shall implement the port.
- */
+/** Spec: INV-19. */
 export interface ImagePlaceholderPort {
   /** Summary: The method shall return the placeholders of the images that wait on the page. */
   placeholders(): DrawnBlock[];
@@ -41,28 +35,19 @@ export interface ImagePlaceholderPort {
   showImages(placeholders: DrawnBlock[]): void;
 }
 
-/**
- * Spec: INV-110.
- * Summary: DomImagePlaceholder shall implement the port.
- */
+/** Spec: INV-110. */
 export interface ImageReloadMarkPort {
   /** Summary: The method shall put this mark on the images loaded from now on, while null loads them as written. */
   setReloadMark(mark: string | null): void;
 }
 
-/**
- * Spec: INV-02.
- * Summary: ConsentDialog shall implement the port.
- */
+/** Spec: INV-02. */
 export interface DiagramConsentPort {
   /** Summary: The method shall return true when the user allows sending the sources of the diagrams to the PlantUML server. */
   confirmDiagramSending(): boolean;
 }
 
-/**
- * Spec: INV-02, INV-23.
- * Summary: PlantUMLRenderer shall implement the port, which shows one state of a diagram in the place of the code block or the box before it.
- */
+/** Spec: INV-02, INV-23. */
 export interface PlantUmlDrawingPort {
   /** Summary: The method shall return true when the encoder has run, so a diagram can be sent. */
   canEncode(): boolean;

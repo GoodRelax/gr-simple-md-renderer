@@ -279,9 +279,9 @@ export default class InlineRuns {
     const added = Array.from(label).map(run);
     const out = [...runs.slice(0, i).map(copy), ...added, ...runs.slice(i).map(copy)];
     InlineRuns._escapeBeforeLink(out, i);
-    InlineRuns._normalize(out, context);
-    const after = InlineRuns._offsets(out);
-    return { runs: out, start: after[i], end: after[i + added.length] };
+    const normalized = InlineRuns._normalizedRuns(out, context);
+    const after = InlineRuns._offsets(normalized);
+    return { runs: normalized, start: after[i], end: after[i + added.length] };
   }
 
   /**
@@ -337,19 +337,18 @@ export default class InlineRuns {
       if (shown.length === 0) return null;
       const on = !shown.every((r) => r.marks[kind]);
       for (const run of out.slice(i, j)) run.marks[kind] = on;
-      InlineRuns._normalize(out, context);
+      const normalized = InlineRuns._normalizedRuns(out, context);
       // Spec: INV-67 (5).
       // Why: On punctuation alone the marker may work nowhere, and then the other formats must not change either.
-      const isNothingOn = on && !out.slice(i, j).some((r) => r.marks[kind]);
-      return isNothingOn ? null : { runs: out, from: i, to: j };
+      const isNothingOn = on && !normalized.slice(i, j).some((r) => r.marks[kind]);
+      return isNothingOn ? null : { runs: normalized, from: i, to: j };
     }
     if (op.kind === "color") {
       for (const run of out.slice(i, j)) run.marks.color = op.value ?? null;
     } else {
       throw new Error(`Unknown inline format: ${op.kind}`);
     }
-    InlineRuns._normalize(out, context);
-    return { runs: out, from: i, to: j };
+    return { runs: InlineRuns._normalizedRuns(out, context), from: i, to: j };
   }
 
   /**
@@ -640,8 +639,7 @@ export default class InlineRuns {
     /** @purity pure */
     const readable = (part: InlineRun[]) => {
       if (!part.some(({ marks }) => InlineRuns._hasEmphasis(marks))) return part;
-      const written = InlineRuns._copyOf(part);
-      InlineRuns._normalize(written, options);
+      const written = InlineRuns._normalizedRuns(part, options);
       return InlineRuns._withReadableFormats(InlineRuns.withWritableCodes(written), options, read);
     };
     return parts.flatMap(readable);
@@ -690,8 +688,7 @@ export default class InlineRuns {
   ): { next: InlineRun[]; readTo: number; kept: number } {
     const written = InlineRuns._copyOf(runs);
     for (const { kind, ranges } of formats) for (const { from, to } of ranges) for (const run of written.slice(from, to)) run.marks[kind] = false;
-    InlineRuns._normalize(written, options);
-    const next = InlineRuns.withWritableCodes(written);
+    const next = InlineRuns.withWritableCodes(InlineRuns._normalizedRuns(written, options));
     const at = InlineRuns._misreadAt(next, options, read);
     return { next, readTo: at < 0 ? next.length + 1 : at, kept: EMPHASIS_KINDS.reduce((count, kind) => count + InlineRuns._formatCount(next, kind), 0) };
   }
@@ -769,8 +766,7 @@ export default class InlineRuns {
     }
     const runs = [...out.slice(0, i), ...middle, ...out.slice(j)];
     InlineRuns._escapeBeforeLink(runs, i);
-    InlineRuns._normalize(runs, context);
-    return { runs, from: i, to: i + middle.length };
+    return { runs: InlineRuns._normalizedRuns(runs, context), from: i, to: i + middle.length };
   }
 
   /**
@@ -807,8 +803,7 @@ export default class InlineRuns {
       const around = InlineRuns.textAround(out, from, to);
       InlineRuns._breakAutolinks(out, around.from, around.to);
     }
-    InlineRuns._normalize(out, context);
-    return { runs: out, from: i, to: j };
+    return { runs: InlineRuns._normalizedRuns(out, context), from: i, to: j };
   }
 
   /**
@@ -1232,28 +1227,36 @@ export default class InlineRuns {
   /**
    * Spec: INV-67 (4), INV-67 (5).
    * @purity pure
-   * @param runs - copies owned by the caller, changed in place
    */
-  static _normalize(runs: InlineRun[], context: InlineContext) {
-    firstIndexIn(0, runs.length * 3 + 1, () => !InlineRuns._dropOneEnd(runs, InlineRuns.layout(runs, context), context));
-  }
+  static _normalizedRuns(runs: InlineRun[], context: InlineContext): InlineRun[] {
+    let normalized: InlineRun[] | null = null;
 
-  /**
-   * @purity pure
-   * @returns true when one run was taken off a marker
-   */
-  static _dropOneEnd(runs: InlineRun[], layout: InlineLayout, context: InlineContext): boolean {
-    for (const d of layout.delimiters) {
-      const first = runs[d.from];
-      const last = runs[d.to - 1];
-      if (InlineRuns.isBlank(first)) first.marks[d.kind] = false;
-      else if (InlineRuns.isBlank(last)) last.marks[d.kind] = false;
-      else if (d.kind !== "del" && !InlineRuns._isFlankingDelimiter(layout.text, d.open, d.length, context, isLeftFlanking)) first.marks[d.kind] = false;
-      else if (d.kind !== "del" && !InlineRuns._isFlankingDelimiter(layout.text, d.close, d.length, context, isRightFlanking)) last.marks[d.kind] = false;
-      else continue;
-      return true;
-    }
-    return false;
+    /** @purity non-pure */
+    const _dropOneEnd = (currentRuns: InlineRun[], layout: InlineLayout): boolean => {
+      for (const d of layout.delimiters) {
+        const first = d.from;
+        const last = d.to - 1;
+        let at: number;
+        if (InlineRuns.isBlank(currentRuns[first])) at = first;
+        else if (InlineRuns.isBlank(currentRuns[last])) at = last;
+        else if (d.kind !== "del" && !InlineRuns._isFlankingDelimiter(layout.text, d.open, d.length, context, isLeftFlanking)) at = first;
+        else if (d.kind !== "del" && !InlineRuns._isFlankingDelimiter(layout.text, d.close, d.length, context, isRightFlanking)) at = last;
+        else continue;
+        const run = currentRuns[at];
+        normalized ??= runs.slice();
+        normalized[at] = { ...run, marks: { ...run.marks, [d.kind]: false } };
+        return true;
+      }
+      return false;
+    };
+
+    /** @purity non-pure */
+    const isDone = () => {
+      const currentRuns = normalized ?? runs;
+      return !_dropOneEnd(currentRuns, InlineRuns.layout(currentRuns, context));
+    };
+    firstIndexIn(0, runs.length * 3 + 1, isDone);
+    return normalized ?? runs;
   }
 
   /**

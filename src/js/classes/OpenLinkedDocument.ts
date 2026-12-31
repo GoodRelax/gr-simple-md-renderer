@@ -73,6 +73,26 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
   _lastChoice = 0;
   _lastRemembered = 0;
 
+  // Section: semi-pure-mutable
+
+  /**
+   * Spec: INV-149.
+   * Why: Reload keeps the file location, Save As supplies the saved location, and a pasted document is identified by its number.
+   * @purity semi-pure-mutable
+   */
+  _readOrigin(): Origin {
+    const place = this._source.location;
+    const session = this._source.session;
+    const documentId = session?.documentId;
+    const version = this._documentVersion;
+    /** Spec: INV-149. @purity semi-pure-mutable */
+    const isCurrent = () => {
+      if (version !== this._documentVersion) return false;
+      return this._source.location === place && this._source.session?.documentId === documentId;
+    };
+    return { key: place ?? documentId ?? null, place, bytes: session?.baselineFileBytes ?? null, isCurrent };
+  }
+
   // Section: non-pure
 
   /** Spec: INV-149, 11-t. @purity non-pure */
@@ -114,24 +134,6 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
   acceptFolder(place: { folder: Folder; names: string[]; handle: FileReference } | null, name: string) {
     if (place) this.remember(place.folder, place.names, place.handle);
     else this._questions.tell("noFolderAccess", name);
-  }
-
-  /**
-   * Spec: INV-149.
-   * Why: Reload keeps the file location, Save As supplies the saved location, and a pasted document is identified by its number.
-   * @purity semi-pure-mutable
-   */
-  _readOrigin(): Origin {
-    const place = this._source.location;
-    const session = this._source.session;
-    const documentId = session?.documentId;
-    const version = this._documentVersion;
-    /** Spec: INV-149. @purity semi-pure-mutable */
-    const isCurrent = () => {
-      if (this._documentVersion !== version) return false;
-      return this._source.location === place && this._source.session?.documentId === documentId;
-    };
-    return { key: place ?? documentId ?? null, place, bytes: session?.baselineFileBytes ?? null, isCurrent };
   }
 
   /**

@@ -2776,7 +2776,7 @@ div.math-pending {
   height: 17px;
 }
 
-/* Minimized (INV-68, 11-f): the grip only; a dot while unsaved */
+/* Minimization (INV-68, 11-f): the grip only; a dot while unsaved */
 .edit-palette.edit-palette-minimized .edit-palette-row:first-child {
   grid-template-columns: var(--grsmd-palette-button);
 }

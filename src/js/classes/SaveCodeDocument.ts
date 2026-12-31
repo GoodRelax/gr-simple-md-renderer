@@ -5,6 +5,7 @@ import type CodeDocument from "./CodeDocument.ts";
 import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
 import type EditCodeText from "./EditCodeText.ts";
 import type RunOneSave from "./RunOneSave.ts";
+import { confirmLossySave } from "./WriteDocumentFile.ts";
 import type WriteDocumentFile from "./WriteDocumentFile.ts";
 import type { RememberedEncoding } from "./CurrentCodeDocument.ts";
 import type { SaveEnd } from "./RunOneSave.ts";
@@ -147,10 +148,8 @@ export default class SaveCodeDocument {
    * @returns false: nothing is written
    */
   _mayWriteLossy(doc: CodeDocument, isSaveAs: boolean): boolean {
-    if (!doc.isLossy || !this._parts.writeDocumentFile.canReplaceFile(isSaveAs)) return true;
-    if (!this._parts.confirm.confirmLossyWrite()) return false;
-    this._parts.currentCodeDocument.acceptLoss();
-    return true;
+    const { writeDocumentFile, confirm: confirmPort, currentCodeDocument } = this._parts;
+    return confirmLossySave(doc.isLossy, isSaveAs, writeDocumentFile, confirmPort, () => currentCodeDocument.acceptLoss());
   }
 
   /**

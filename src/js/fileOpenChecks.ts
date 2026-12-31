@@ -7,6 +7,9 @@ import { fileTypeOfName } from "./fileNames.ts";
 import { hasNul } from "./textEncoding.ts";
 import FileRefusal from "./classes/FileRefusal.ts";
 
+/** Spec: INV-18 (1). */
+const isFileTooLarge = (sizeBytes: number) => sizeBytes > CONFIG.fileDrop.maxBytes;
+
 /**
  * Spec: INV-18 (8).
  * Summary: The function shall check only the size of a file that a Reload reads again.
@@ -15,7 +18,7 @@ import FileRefusal from "./classes/FileRefusal.ts";
  * @throws {FileRefusal} too large
  */
 export function checkFileToReload(file: { size: number }) {
-  if (file.size > CONFIG.fileDrop.maxBytes) throw new FileRefusal("tooLarge");
+  if (isFileTooLarge(file.size)) throw new FileRefusal("tooLarge");
 }
 
 /**
@@ -37,7 +40,7 @@ export function checkTextToOpen(text: string): string {
  * @purity semi-pure-immutable
  */
 export function classifyDroppedFile(fileName: string, fileSize: number): "tooLarge" | "markdown" | "code" | "notAllowed" {
-  if (fileSize > CONFIG.fileDrop.maxBytes) return "tooLarge";
+  if (isFileTooLarge(fileSize)) return "tooLarge";
   return fileTypeOfName(fileName)?.open ?? "notAllowed";
 }
 

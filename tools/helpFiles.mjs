@@ -10,16 +10,13 @@ import { originalProblems } from "./originals.mjs";
 import { withUiTexts } from "./uiTexts.mjs";
 
 export const HELP_DIR = "src/help";
-// Summary: The original (English) shall come first.
 export const HELP_LANGUAGES = Object.freeze(["en", "ja"]);
-// Summary: A help file shall hold the body of the help modal and the body of the More details layer.
 export const HELP_PARTS = Object.freeze(["modal", "guide"]);
 
 const PART_LINE = /^<!-- help-part: ([a-z]+) -->$/;
 const MARK_LINE = /^[ \t]*<!-- help: ([a-z]{2}) ([a-z]+) -->$/;
 
 /**
- * Summary: The function shall return the path of the help file of a language, from the repository root.
  * @param {string} language
  * @returns {string}
  * @purity pure
@@ -89,7 +86,6 @@ export function expandHelp(html, readHelp) {
 }
 
 /**
- * Summary: The function shall return the page with the help put back and each mark of a screen text (spec 5.2.1) replaced by its words.
  * @param {string} root the repository folder
  * @param {string} html src/index.html
  * @returns {string}
@@ -100,7 +96,6 @@ function pageOf(root, html) {
 }
 
 /**
- * Summary: The function shall return src/index.html as the build sees it: with the help and the screen texts.
  * @param {string} root the repository folder
  * @returns {string}
  * @purity non-pure

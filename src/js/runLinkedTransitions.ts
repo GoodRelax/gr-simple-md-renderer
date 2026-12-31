@@ -124,11 +124,11 @@ export function runLinkedTransition(
   isGuardTrue: (guard: string) => boolean,
   runAction: (action: string) => void | false,
 ) {
-  const state = owner.currentLinkedState;
-  const entry = table[event][state];
+  const currentLinkedState = owner.currentLinkedState;
+  const entry = table[event][currentLinkedState];
   const next = selectCell(entry, isGuardTrue);
   if (!next) {
-    if (entry === UNEXPECTED) console.error(`Unexpected linked event ${event} in ${state}`);
+    if (entry === UNEXPECTED) console.error(`Unexpected linked event ${event} in ${currentLinkedState}`);
     return;
   }
   owner.currentLinkedState = next.to;

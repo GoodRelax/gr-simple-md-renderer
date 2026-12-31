@@ -66,6 +66,13 @@ type ReplaceHost = {
   selectionForOperation?: () => FinishSelection | null;
 };
 
+/** @purity pure */
+const writeOf = (input: ReplaceEvent): ReplaceWrite => {
+  const { write } = inputOf(input, "editsCommitted", "replacementComputed");
+  if (!write) throw new Error("No replaced text to write");
+  return write;
+};
+
 export default class FindReplacement {
   declare _search: SearchToReplace;
   declare _host: ReplaceHost;
@@ -73,19 +80,6 @@ export default class FindReplacement {
   declare _regexTask: Pick<BackgroundTask, "run" | "cancel">;
   declare _currentFindReplaceState: FindReplaceState;
   declare _press: ReplacePress | null;
-
-  /**
-   * @param regexTask - the one of the search, so a new search stops the replacement of the last one
-   * @purity non-pure
-   */
-  constructor(search: SearchToReplace, host: ReplaceHost, messages: typeof CONFIG.messages.find, regexTask: Pick<BackgroundTask, "run" | "cancel">) {
-    this._search = search;
-    this._host = host;
-    this._messages = messages;
-    this._regexTask = regexTask;
-    this._currentFindReplaceState = "idle";
-    this._press = null;
-  }
 
   // Section: semi-pure-mutable: internals
 
@@ -120,12 +114,12 @@ export default class FindReplacement {
         return matches.length > 0 && !pressed.isAll && current < 0;
       }
       case "isPlaceCurrent":
-        return this._isPlaceCurrent(pressed, this._writeOf(input).original);
+        return this._isPlaceCurrent(pressed, writeOf(input).original);
       case "isPlaceChanged":
-        return !this._isPlaceCurrent(pressed, this._writeOf(input).original);
+        return !this._isPlaceCurrent(pressed, writeOf(input).original);
       case "isPlaceCurrent&&isCommitDue": {
         const isCommitDue = pressed.editor === null && pressed.conditions.isRegex;
-        return isCommitDue && this._isPlaceCurrent(pressed, this._writeOf(input).original);
+        return isCommitDue && this._isPlaceCurrent(pressed, writeOf(input).original);
       }
       case "isMoveDue": {
         const isSearchKept = pressed.editor === this._search.readTarget().editor && isSameSearch(pressed.conditions, this._search.readConditions());
@@ -156,6 +150,19 @@ export default class FindReplacement {
   }
 
   // Section: non-pure
+
+  /**
+   * @param regexTask - the one of the search, so a new search stops the replacement of the last one
+   * @purity non-pure
+   */
+  constructor(search: SearchToReplace, host: ReplaceHost, messages: typeof CONFIG.messages.find, regexTask: Pick<BackgroundTask, "run" | "cancel">) {
+    this._search = search;
+    this._host = host;
+    this._messages = messages;
+    this._regexTask = regexTask;
+    this._currentFindReplaceState = "idle";
+    this._press = null;
+  }
 
   /** Spec: 11-x, INV-80 (5). @purity non-pure */
   start(isAll: boolean) {
@@ -216,11 +223,11 @@ export default class FindReplacement {
     const isTargetCheckDue = event !== "documentReplaced" && event !== "stepFailed";
     const hasTargetChanged = press && isTargetCheckDue && !this._hasSameTarget(press);
     if (hasTargetChanged) return this._postDocumentReplaced(press);
-    const state = this._currentFindReplaceState;
-    const entry = findReplaceStateMachine[event satisfies FindReplaceInput][state];
+    const currentFindReplaceState = this._currentFindReplaceState;
+    const entry = findReplaceStateMachine[event satisfies FindReplaceInput][currentFindReplaceState];
     const next = selectCell(entry, (guard) => this._isGuardTrue(guard, input));
     if (!next) {
-      if (entry === UNEXPECTED) console.error(`Unexpected replacement event ${event} in ${state}`);
+      if (entry === UNEXPECTED) console.error(`Unexpected replacement event ${event} in ${currentFindReplaceState}`);
       return;
     }
     this._currentFindReplaceState = next.to as FindReplaceState;
@@ -241,7 +248,7 @@ export default class FindReplacement {
         return;
       case "findMatches": return this._findMatches(input);
       case "computeReplacement": return this._computeReplacement(inputOf(input, "matchesFound").press);
-      case "writeText": return this._writeText(inputOf(input, "editsCommitted", "replacementComputed").press, this._writeOf(input));
+      case "writeText": return this._writeText(inputOf(input, "editsCommitted", "replacementComputed").press, writeOf(input));
       case "queueStep": return search.queueStep(inputOf(input, "stepPressed").steps);
       case "navigateMatches": {
         const { steps, isSearchStale } = inputOf(input, "stepRequested");
@@ -262,13 +269,6 @@ export default class FindReplacement {
       default:
         throw new Error(`Unknown Find action: ${action}`);
     }
-  }
-
-  /** @purity semi-pure-immutable */
-  _writeOf(input: ReplaceEvent): ReplaceWrite {
-    const { write } = inputOf(input, "editsCommitted", "replacementComputed");
-    if (!write) throw new Error("No replaced text to write");
-    return write;
   }
 
   /** Spec: 11-x. @purity non-pure */

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, onTestFinished } from "vitest";
 
 // Why: utils.ts is mocked to avoid DOM side effects during import.
 vi.mock("../js/utils.ts", async () => ({
@@ -390,6 +390,25 @@ describe("the drawing side", () => {
       await drawing.rendering.reRender("light");
       expect(stop).toHaveBeenCalledTimes(3);
       consoleError.mockRestore();
+    });
+
+    it("AT-ORC-28b (INV-78, INV-120) should stop each movement watch when reading the block position throws", async () => {
+      const { drawing, scrollManager } = createDrawing();
+      await drawing.viewKind.loadMarkdown("# a", "light");
+      scrollManager.watchUserMoves.mockClear();
+      scrollManager.captureBlockPlace.mockClear().mockImplementation(() => {
+        throw new Error("could not read the block position");
+      });
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      onTestFinished(() => void consoleError.mockRestore());
+
+      await drawing.rendering.reRender("light");
+
+      expect(scrollManager.captureBlockPlace).toHaveBeenCalled();
+      expect(scrollManager.watchUserMoves).toHaveBeenCalled();
+      for (const { value } of scrollManager.watchUserMoves.mock.results) {
+        expect(value.stop).toHaveBeenCalledOnce();
+      }
     });
   });
 

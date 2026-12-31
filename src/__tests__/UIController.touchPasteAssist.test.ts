@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
+import { fakeEditServices, trackGlobalListeners, withEditMethods } from "./helpers/uiMocks.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type { Mock } from "vitest";
 import { drawingSideOf } from "./helpers/uiMocks.ts";
@@ -20,7 +20,7 @@ describe("AT-TPA-01 FS-16: Touch paste assist via editor.focus()", () => {
   };
   let mockScrollEngine: { startScroll: Mock; stopScroll: Mock; destroy: Mock };
   let mockElements: UIElements;
-  let mockState;
+  let mockState: object;
 
   beforeEach(async () => {
     vi.resetModules();
@@ -91,17 +91,31 @@ describe("AT-TPA-01 FS-16: Touch paste assist via editor.focus()", () => {
       promptText: document.createElement("textarea"),
       copyPromptBtn: document.createElement("button"),
     } as unknown as UIElements;
-    document.body.appendChild(mockElements.preview);
-    document.body.appendChild(mockElements.editor);
+    const { preview, editor } = mockElements;
+    onTestFinished(() => {
+      preview.remove();
+      editor.remove();
+    });
+    document.body.append(preview, editor);
     mockState = {
       setTheme: vi.fn(),
       setMarkdownText: vi.fn(),
     };
-    return new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices());
+    const { result, dispose } = trackGlobalListeners(
+      () => new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices()),
+    );
+    onTestFinished(dispose);
+    return result;
   }
 
   it("should focus the editor at a click on the preview in the initial state", () => {
+    onTestFinished(() => {
+      expect(mockElements.preview.isConnected).toBe(false);
+      expect(mockElements.editor.isConnected).toBe(false);
+    });
     createController();
+    expect(mockElements.preview.isConnected).toBe(true);
+    expect(mockElements.editor.isConnected).toBe(true);
     mockDrawing.isInitialState.mockReturnValue(true);
     mockElements.editor.value = "";
     const focusSpy = vi.spyOn(mockElements.editor, "focus");

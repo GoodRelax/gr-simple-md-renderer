@@ -33,7 +33,6 @@ export interface MarkdownLexers {
   walkTokens: (tokens: DocumentToken[], fn: (token: DocumentToken) => void) => void;
 }
 
-/** Summary: MarkdownRenderer shall implement the port. */
 export interface MarkdownDrawingPort {
   lex(src: string): DocumentTokens;
   lexInline(src: string, links?: BlockLinks): DocumentToken[];
@@ -57,11 +56,8 @@ export interface MarkdownDrawingPort {
   useLibrary(name: string, library: OpaqueLibrary | null): void;
 }
 
-/**
- * Summary: MermaidRenderer shall implement the port.
- * Summary: A root that is left out shall be the whole preview.
- */
 export interface MermaidDrawingPort {
+  /** Summary: The renderer shall draw the whole preview when the caller omits the root. */
   render(theme: string, root?: DrawnBlock | DrawnBlock[], heights?: number[], onPlaced?: () => void): Promise<void>;
   renderLoading(theme: string): Promise<void>;
   drawNearest(theme: string): Promise<boolean>;
@@ -76,10 +72,7 @@ export interface MermaidDrawingPort {
   useLibrary(name: string, library: OpaqueLibrary | null): void;
 }
 
-/**
- * Spec: 11-g.
- * Summary: PlantUMLRenderer shall implement the port.
- */
+/** Spec: 11-g. */
 export interface LibraryTakerPort {
   /** Summary: The method shall take a library that has run, and leave alone one that the renderer does not use. */
   useLibrary(name: string, library: OpaqueLibrary | null): void;
@@ -100,7 +93,6 @@ export interface CodeViewMeta {
  */
 export type CodeViewShown = (metadata: CodeViewMeta) => void;
 
-/** Summary: SourceFileRenderer shall implement the port. */
 export interface CodeDrawingPort {
   render(file: File, isCurrent: () => boolean, text: string, onShown: CodeViewShown): Promise<void>;
   reload(fileHandle: FileReference | null, isCurrent: () => boolean, readText: (file: File) => Promise<string | null>, onShown: CodeViewShown): Promise<void>;
@@ -121,7 +113,6 @@ export type ShownPlace = { element: DrawnBlock; index: number; count: number; of
 
 export type PlaceHold = { follow: () => void; stop: () => void };
 
-/** Summary: ScrollMemento shall implement the port. */
 export interface ScrollPort {
   readScrollTop(): number;
   restore(pos: number, isHorizontalReset?: boolean): void;
@@ -162,10 +153,7 @@ export type PlantUmlStepInput = {
   keepRender?: KeptForRender | null;
 };
 
-/**
- * Spec: 11-g.
- * Summary: LibraryLoader shall implement the port.
- */
+/** Spec: 11-g. */
 export interface LibraryPort {
   dispatch(name: string, event: string, input?: { step?: "full" | "partial" | null }): Promise<boolean>;
   dispatchPage(event: string, input?: Partial<PlantUmlStepInput>): Promise<boolean>;

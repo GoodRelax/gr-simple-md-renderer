@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
+import { fakeEditServices, trackGlobalListeners, withEditMethods } from "./helpers/uiMocks.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type { Mock } from "vitest";
 import { drawingSideOf } from "./helpers/uiMocks.ts";
@@ -90,18 +90,34 @@ describe("AT-UI-73 ViewModeChrome.showKeyHint dismiss on scroll (FS-03, spec 5.7
       promptText: document.createElement("textarea"),
       copyPromptBtn: document.createElement("button"),
     } as unknown as UIElements;
-    document.body.appendChild(mockElements.preview);
+    const { preview, editor } = mockElements;
+    onTestFinished(() => {
+      preview.remove();
+      editor.remove();
+    });
+    document.body.appendChild(preview);
     const mockState = {
       setTheme: vi.fn(),
       setMarkdownText: vi.fn(),
     };
-    return new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices());
+    const { result, dispose } = trackGlobalListeners(
+      () => new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices()),
+    );
+    onTestFinished(() => {
+      result.chrome._clearKeyHintDismiss();
+      dispose();
+    });
+    return result;
   }
 
   it("should dismiss keyHint on preview scroll (PC)", () => {
+    onTestFinished(() => {
+      expect(mockElements.preview.isConnected).toBe(false);
+    });
     const ctrl = createController();
     ctrl.chrome.showKeyHint("markdown");
 
+    expect(mockElements.preview.isConnected).toBe(true);
     expect(mockElements.keyHint.style.opacity).toBe("1");
 
     mockElements.preview.dispatchEvent(new Event("scroll"));
@@ -134,13 +150,13 @@ describe("AT-UI-73 ViewModeChrome.showKeyHint dismiss on scroll (FS-03, spec 5.7
   it("PRT-D01 should not dismiss the hint on the click that shows it (a button's handler), and dismiss it on the next click", () => {
     const ctrl = createController();
     const button = document.createElement("button");
+    onTestFinished(() => button.remove());
     document.body.appendChild(button);
     button.addEventListener("click", () => ctrl.chrome.showKeyHint("markdown"));
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(mockElements.keyHint.style.opacity).toBe("1");
     document.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(mockElements.keyHint.style.opacity).toBe("0");
-    button.remove();
   });
 
   it("PRT-D01 should not dismiss the hint on a key handled on an element that shows it, and dismiss it on the next key", () => {
@@ -151,7 +167,6 @@ describe("AT-UI-73 ViewModeChrome.showKeyHint dismiss on scroll (FS-03, spec 5.7
     expect(mockElements.keyHint.style.opacity).toBe("1");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
     expect(mockElements.keyHint.style.opacity).toBe("0");
-    mockElements.editor.remove();
   });
 
   it("should dismiss keyHint on keydown", () => {

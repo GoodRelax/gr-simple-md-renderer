@@ -151,12 +151,14 @@ export default class CurrentCodeDocument {
     return languageOfFileName(this.fileName()) !== this._followedLanguage;
   }
 
+  // Section: non-pure
+
   /**
    * Spec: INV-21, INV-137 (4).
    * Why: A key does no comparison of the texts (G10), so while typing a text not compared yet counts as unsaved, and it is compared when typing stops or when asked otherwise.
    * Why: Asked otherwise, the text on the screen decides, because the document can be behind it after a failure.
    * Why: When the saved text did not follow a write, no text is known to be the file's, not even the one the document was opened with, so the document counts as unsaved until the next save or document, and nothing reads the editor for that answer.
-   * @purity semi-pure-mutable
+   * @purity non-pure
    * @param readEditedText - gives the text of the editor of this document, or null when it has none
    * @param isTyping - asked for the mark while typing
    */
@@ -171,8 +173,6 @@ export default class CurrentCodeDocument {
     }
     return this._isUnsaved;
   }
-
-  // Section: non-pure
 
   /**
    * Spec: 5.14.11, INV-88.

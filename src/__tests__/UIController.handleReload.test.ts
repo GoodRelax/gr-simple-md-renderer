@@ -1,8 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, onTestFinished } from "vitest";
 import { inTurn } from "./helpers/inTurn.ts";
 import { openCode } from "./helpers/codeDocuments.ts";
 import CodeDocument from "../js/classes/CodeDocument.ts";
-import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
+import { fakeEditServices, trackGlobalListeners, withEditMethods } from "./helpers/uiMocks.ts";
 import { deferred, loadedMarkdown } from "./helpers/fakeFs.ts";
 import { CONFIG } from "../js/config.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
@@ -113,7 +113,14 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
   }
 
   function createController() {
-    return inTurn(new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services), services.turn);
+    const { result, dispose } = trackGlobalListeners(
+      () => new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services),
+    );
+    onTestFinished(() => {
+      result.chrome._clearKeyHintDismiss();
+      dispose();
+    });
+    return inTurn(result, services.turn);
   }
 
   it("should do nothing when in the initial state", async () => {
@@ -170,6 +177,11 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
       bytes: new TextEncoder().encode("```markdown\n# Hello\n```"),
       lastModified: 5,
     });
+    const { keyHint } = mockElements;
+    onTestFinished(() => {
+      document.dispatchEvent(new MouseEvent("click"));
+      expect(keyHint.style.opacity).toBe("1");
+    });
     const ctrl = createController();
     withSaveTarget(ctrl, handle);
 
@@ -179,6 +191,7 @@ describe("AT-RLD-01 UIController.reloadDocument (FS-04, FS-20)", () => {
     expect(services.fileAccess.readFile).toHaveBeenCalledWith(handle, expect.any(Function));
     expect(mockDrawing.loadMarkdown).toHaveBeenCalledWith("# Hello", "light", { isReload: true });
     expect(mockElements.editor.value).toBe("# Hello");
+    expect(keyHint.style.opacity).toBe("1");
   });
 
   it("should show a toast and read or load nothing in the markdown view without a save target (INV-55, Q7)", async () => {

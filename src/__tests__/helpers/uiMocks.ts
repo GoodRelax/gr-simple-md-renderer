@@ -240,15 +240,16 @@ export function trackGlobalListeners<T>(fn: () => T): { result: T; dispose: () =
     added.push([window, ...args]);
     return windowOriginal.apply(window, args as Parameters<typeof windowOriginal>);
   });
-  let result: T;
+  const dispose = () => {
+    for (const [target, type, listener, options] of added) target.removeEventListener(type, listener, options);
+  };
   try {
-    result = fn();
+    return { result: fn(), dispose };
+  } catch (error) {
+    dispose();
+    throw error;
   } finally {
     spy.mockRestore();
     windowSpy.mockRestore();
   }
-  const dispose = () => {
-    for (const [target, type, listener, options] of added) target.removeEventListener(type, listener, options);
-  };
-  return { result, dispose };
 }

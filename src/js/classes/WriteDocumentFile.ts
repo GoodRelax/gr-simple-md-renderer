@@ -1,6 +1,20 @@
 import type ConfirmOverwrite from "./ConfirmOverwrite.ts";
-import type { DownloadOffer, FileAccessPort, FileContent, FileToWrite, OfferedFile, OwnFileAccess, PickedFileAccess, SaveAccess, WriteOutcome, WriteRequest } from "../savingPorts.ts";
+import type { DownloadOffer, FileAccessPort, FileContent, FileToWrite, OfferedFile, OwnFileAccess, PickedFileAccess, SaveAccess, SaveConfirmPort, WriteOutcome, WriteRequest } from "../savingPorts.ts";
 import type { FileReference } from "../fileReference.ts";
+
+/** Spec: INV-89 (11). @purity non-pure */
+export function confirmLossySave(
+  isLossy: boolean,
+  isSaveAs: boolean,
+  writer: Pick<WriteDocumentFile, "canReplaceFile">,
+  confirmPort: Pick<SaveConfirmPort, "confirmLossyWrite">,
+  acceptLoss: () => void,
+): boolean {
+  if (!isLossy || !writer.canReplaceFile(isSaveAs)) return true;
+  if (!confirmPort.confirmLossyWrite()) return false;
+  acceptLoss();
+  return true;
+}
 
 /**
  * Spec: 5.14.7, INV-24, INV-25, INV-26, INV-33, INV-39, INV-90, INV-108, INV-111.

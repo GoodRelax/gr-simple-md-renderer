@@ -1733,7 +1733,7 @@
         {"trigger": "replacedTextDrawn", "note": {"ja": "書いた文字を描いた"}},
         {"trigger": "stepPressed", "note": {"ja": "次か前のボタンかキーを押した"}},
         {"trigger": "stepRequested", "note": {"ja": "移動を行う時が来た"}},
-        {"trigger": "findChanged", "note": {"ja": "問い、検索条件、置換欄の変更、検索の箱を閉じた、または計算を取り消した"}},
+        {"trigger": "findChanged", "note": {"ja": "問い、検索条件、置換欄の変更、検索ボックスを閉じた、または計算を取り消した"}},
         {"trigger": "documentReplaced", "note": {"ja": "文書またはコード編集欄が替わった"}},
         {"trigger": "stepFailed", "note": {"ja": "処理が例外を投げた"}}
       ],

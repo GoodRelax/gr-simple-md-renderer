@@ -4,21 +4,34 @@
 
 import type { DocumentToken, DocumentTokens, LinkDefinitions } from "./documentTokens.ts";
 
-/** Summary: MarkedParser shall implement the port, whose HTML is not sanitized yet and whose methods throw what the library throws. */
+/** Summary: The parser shall return unsanitized HTML. */
 export interface MarkdownParserPort {
-  /** Summary: The method shall return the blocks of a text without the tokens inside them, with the link definitions found (INV-41). */
+  /**
+   * Summary: The method shall return the blocks of a text without the tokens inside them, with the link definitions found (INV-41).
+   * @throws Errors from the Markdown library.
+   */
   lexBlocks(src: string): DocumentTokens;
+  /** @throws Errors from the Markdown library. */
   lexFull(src: string): DocumentTokens;
+  /** @throws Errors from the Markdown library. */
   lexInline(src: string, links?: LinkDefinitions): DocumentToken[];
+  /** @throws Errors from the Markdown library or token visitor. */
   walkTokens(tokens: DocumentToken[], fn: (token: DocumentToken) => void): void;
+  /** @throws Errors from the Markdown library. */
   documentHtml(src: string): string;
-  /** Summary: The method shall return the HTML of one block, with the reference links of the whole document. */
+  /**
+   * Summary: The method shall return the HTML of one block, with the reference links of the whole document.
+   * @throws Errors from the Markdown library.
+   */
   blockHtml(raw: string, links?: LinkDefinitions): string;
-  /** Summary: The method shall return the HTML of an inline text, as a table cell holds one. */
+  /**
+   * Summary: The method shall return the HTML of an inline text, as a table cell holds one.
+   * @throws Errors from the Markdown library.
+   */
   inlineHtml(src: string, links?: LinkDefinitions): string;
 }
 
-/** Summary: HljsColorizer shall implement the port, in the page and in the Worker (INV-129). */
+/** Spec: INV-129. */
 export interface CodeColorizerPort {
   /** Summary: The method shall tell whether the library colors this language, by its name or by another name of it. */
   isKnownLanguage(language: string): boolean;
@@ -34,7 +47,6 @@ export interface CodeColorizerPort {
   colorBlock(block: HTMLElement): void;
 }
 
-/** Summary: DompurifyDocumentSanitizer shall implement the port. */
 export interface DocumentSanitizerPort {
   /** Summary: The method shall have the function called for each element that stays, after its attributes were cleaned (INV-19). */
   checkElements(check: (element: Element) => void): void;
@@ -42,7 +54,6 @@ export interface DocumentSanitizerPort {
   sanitize(html: string): string;
 }
 
-/** Summary: DompurifyDiagramSanitizer shall implement the port. */
 export interface DiagramSanitizerPort {
   /** Summary: The method shall return the drawing of a diagram as a fragment of SVG only, without what could run (5.28). */
   sanitize(markup: string): DocumentFragment;
@@ -56,7 +67,6 @@ export type Drawing = {
   error?: unknown;
 };
 
-/** Summary: MermaidDrawer shall implement the port, which MermaidRenderer draws with. */
 export interface DiagramDrawer {
   /** Why: What is drawn at once needs no wait, so a print can take it (INV-132 (6)). */
   draw(source: string, box: HTMLElement, width: number, theme: string): Drawing | Promise<Drawing>;
@@ -105,7 +115,6 @@ export interface MermaidLibrary {
   useFormulas(formulas: FormulaPort): void;
 }
 
-/** Summary: PlantUmlTextEncoder shall implement the port. */
 export interface PlantUmlEncoderPort {
   /** Summary: The method shall return the source of a diagram as the PlantUML server reads it in a URL. */
   encode(text: string): string;

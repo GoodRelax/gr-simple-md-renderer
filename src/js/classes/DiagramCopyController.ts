@@ -135,8 +135,10 @@ export default class DiagramCopyController {
         const svgText = new XMLSerializer().serializeToString(this.prepareSvg(svg));
         svgBlob = new Blob([svgText], { type: "image/svg+xml" });
       } else {
-        svgBlob = (await this._refetchDiagram(container, "svg")) as Blob | null;
-        if (copyId !== this._latestCopyId || !svgBlob) return;
+        const picture = await this._refetchDiagram(container, "svg");
+        if (copyId !== this._latestCopyId || !picture) return;
+        if (!(picture instanceof Blob)) throw new TypeError("The SVG refetch did not return a Blob");
+        svgBlob = picture;
       }
       await navigator.clipboard.write([new ClipboardItem({ "image/svg+xml": svgBlob })]);
       if (copyId !== this._latestCopyId) return;
@@ -159,11 +161,12 @@ export default class DiagramCopyController {
         if (!svg) return;
         const prepared = this.prepareSvg(svg);
         const svgText = new XMLSerializer().serializeToString(prepared);
-        const url = URL.createObjectURL(new Blob([svgText], { type: "image/svg+xml" }));
         const scale = 2;
-        const w = parseFloat(prepared.getAttribute("width") as string) * scale;
-        const h = parseFloat(prepared.getAttribute("height") as string) * scale;
+        const widthPx = parseFloat(prepared.getAttribute("width") ?? "") * scale;
+        const heightPx = parseFloat(prepared.getAttribute("height") ?? "") * scale;
+        if (!Number.isFinite(widthPx) || !Number.isFinite(heightPx)) throw new TypeError("The SVG has invalid dimensions");
         const img = new Image();
+        const url = URL.createObjectURL(new Blob([svgText], { type: "image/svg+xml" }));
         try {
           /** @purity non-pure */
           await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
@@ -172,18 +175,22 @@ export default class DiagramCopyController {
         }
         if (copyId !== this._latestCopyId) return;
         const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+        canvas.width = widthPx;
+        canvas.height = heightPx;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("Could not get a 2D context for diagram copy");
         ctx.scale(scale, scale);
         ctx.drawImage(img, 0, 0);
         pngBlob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
       } else {
-        pngBlob = (await this._refetchDiagram(container, "png")) as Blob | null;
-        if (!pngBlob) return;
+        const picture = await this._refetchDiagram(container, "png");
+        if (copyId !== this._latestCopyId || !picture) return;
+        if (!(picture instanceof Blob)) throw new TypeError("The PNG refetch did not return a Blob");
+        pngBlob = picture;
       }
       if (copyId !== this._latestCopyId) return;
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob as Blob })]);
+      if (!pngBlob) throw new Error("Could not encode the diagram canvas as PNG");
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
       if (copyId !== this._latestCopyId) return;
       this.showFeedback(btn, D.copied, D.copyPng);
     } catch (err) {

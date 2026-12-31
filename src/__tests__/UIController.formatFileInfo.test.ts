@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
+import { describe, it, expect, vi, beforeEach, onTestFinished } from "vitest";
+import { fakeEditServices, trackGlobalListeners, withEditMethods } from "./helpers/uiMocks.ts";
 import { drawingSideOf } from "./helpers/uiMocks.ts";
 import type ApplicationState from "../js/classes/ApplicationState.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
@@ -76,7 +76,11 @@ describe("AT-UI-72 ViewModeChrome._formatFileInfo (FS-03)", () => {
       stopScroll: vi.fn(),
       destroy: vi.fn(),
     };
-    return new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements as unknown as UIElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices());
+    const { result, dispose } = trackGlobalListeners(
+      () => new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements as unknown as UIElements, mockScrollEngine as unknown as SmoothScrollEngine, fakeEditServices()),
+    );
+    onTestFinished(dispose);
+    return result;
   }
 
   it("should return an empty string when metadata is null", () => {

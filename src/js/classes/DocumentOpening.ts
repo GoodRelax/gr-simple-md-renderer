@@ -625,7 +625,9 @@ export default class DocumentOpening {
     }
     if (!dropped) return;
     const read = dropped;
-    const place = { fileHandle: (drop.handlePromise ? await drop.handlePromise : null) as FileReference | null, fullPath: drop.fullPath };
+    const handle = drop.handlePromise ? await drop.handlePromise : null;
+    const isFileReference = (given: typeof handle): given is FileReference => given?.kind === "file";
+    const place = { fileHandle: isFileReference(handle) ? handle : null, fullPath: drop.fullPath };
     if (this._laterHolding(opening.number).length) await this._waitForLater(opening.number); // Why: A Reload can have begun while the user was asked or the handle came.
     /** @purity non-pure */
     await this.parts.turn.run(() => {

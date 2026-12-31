@@ -299,11 +299,11 @@ export default class RenderDocument {
 
   /** Spec: 11-y. @purity non-pure */
   _step(event: DrawingTrigger, blocks: DrawnBlock[]) {
-    const state = this._currentDocumentDrawingState;
-    const entry = documentDrawingStateMachine[event][state];
+    const currentDocumentDrawingState = this._currentDocumentDrawingState;
+    const entry = documentDrawingStateMachine[event][currentDocumentDrawingState];
     const next = selectCell(entry, () => false);
     if (!next) {
-      if (entry === UNEXPECTED) console.error(`Unexpected drawing event ${event} in ${state}`);
+      if (entry === UNEXPECTED) console.error(`Unexpected drawing event ${event} in ${currentDocumentDrawingState}`);
       return;
     }
     this._currentDocumentDrawingState = next.to as DocumentDrawingState;
@@ -376,29 +376,31 @@ export default class RenderDocument {
     if (isFromElsewhere) this.scrollManager.restore(0, true);
     /** Spec: INV-78, INV-144 (3). @purity semi-pure-mutable */
     const isCurrent = () => generation === this._body.getGeneration();
-    const userMoves = this.scrollManager.watchUserMoves(undefined, isCurrent);
-    // Spec: INV-120.
-    const isSame = !isFromElsewhere && isSameDocument(this._renderedModel, model);
-    const kept = isSame ? this.scrollManager.captureBlockPlace() : this._place.shownBlockIn(model, this._renderedModel, isFromElsewhere);
-    const heights = isSame && kept ? this.mermaidRenderer.diagramHeights() : [];
     let hold: PlaceHold | null = null;
-    let isBack = isFromElsewhere || kept !== null;
-    // Why: The diagrams on screen are chosen right after this, so the view must be where it stays.
-    /** @purity non-pure */
-    const goToPlace = () => {
-      if (!isCurrent()) return;
-      if (!isBack && !userMoves.place()) {
-        this.scrollManager.restore(scrollTop);
-        isBack = !this.scrollManager.isPulledBackFrom(scrollTop);
-        // Why: At the head nothing is above the view, so it stays without a hold, and a read of the blocks makes jsdom slow down each removal after it (AT-PERF-12).
-        if (isBack && scrollTop > 0) {
-          hold?.stop();
-          hold = this.scrollManager.holdPlace(this.scrollManager.captureBlockPlace());
-        }
-      }
-      hold?.follow();
-    };
+    const userMoves = this.scrollManager.watchUserMoves(undefined, isCurrent);
     try {
+      // Spec: INV-120.
+      const isSame = !isFromElsewhere && isSameDocument(this._renderedModel, model);
+      const kept = isSame ? this.scrollManager.captureBlockPlace() : this._place.shownBlockIn(model, this._renderedModel, isFromElsewhere);
+      const heights = isSame && kept ? this.mermaidRenderer.diagramHeights() : [];
+      let isBack = isFromElsewhere || kept !== null;
+      /**
+       * Why: The diagrams on screen are chosen right after this, so the view must be where it stays.
+       * @purity non-pure
+       */
+      const goToPlace = () => {
+        if (!isCurrent()) return;
+        if (!isBack && !userMoves.place()) {
+          this.scrollManager.restore(scrollTop);
+          isBack = !this.scrollManager.isPulledBackFrom(scrollTop);
+          // Why: At the head nothing is above the view, so it stays without a hold, and a read of the blocks makes jsdom slow down each removal after it (AT-PERF-12).
+          if (isBack && scrollTop > 0) {
+            hold?.stop();
+            hold = this.scrollManager.holdPlace(this.scrollManager.captureBlockPlace());
+          }
+        }
+        hold?.follow();
+      };
       this.markdownRenderer.renderBlocks(model, isSame);
       if (!this._postDrawing(generation, "documentDrawn")) return;
       this._isFromElsewhere = false;
@@ -432,8 +434,11 @@ export default class RenderDocument {
       else if (!isBack) this.scrollManager.restore(scrollTop);
       this.noticeRedraw();
     } finally {
-      hold?.stop();
-      userMoves.stop();
+      try {
+        hold?.stop();
+      } finally {
+        userMoves.stop();
+      }
     }
   }
 

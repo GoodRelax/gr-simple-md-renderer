@@ -8,6 +8,7 @@ import type MarkdownBody from "./MarkdownBody.ts";
 import type RunOneSave from "./RunOneSave.ts";
 import type { SaveStart } from "./RunOneSave.ts";
 import type TellFullPathLinks from "./TellFullPathLinks.ts";
+import { confirmLossySave } from "./WriteDocumentFile.ts";
 import type WriteDocumentFile from "./WriteDocumentFile.ts";
 import type { EditsToSavePort, SaveAccess, SaveConfirmPort, SaveOutcomePort, SaveResult, ToldOutcome, WriteOutcome, WrittenFile } from "../savingPorts.ts";
 
@@ -159,10 +160,14 @@ export default class SaveMarkdownDocument {
    */
   _mayWriteLossy(event: SaveStart, ports: SavePorts): boolean {
     const { session } = this._documents;
-    if (!session?.isLossy || !this._writeDocumentFile.canReplaceFile(event === "saveAsRequested")) return true;
-    if (!ports.confirm.confirmLossyWrite()) return false;
-    this._documents.takeDocument({ session: session.withLossAccepted(), location: this._documents.location });
-    return true;
+    if (!session) return true;
+    return confirmLossySave(
+      session.isLossy,
+      event === "saveAsRequested",
+      this._writeDocumentFile,
+      ports.confirm,
+      () => this._documents.takeDocument({ session: session.withLossAccepted(), location: this._documents.location }),
+    );
   }
 
   /** @purity non-pure */

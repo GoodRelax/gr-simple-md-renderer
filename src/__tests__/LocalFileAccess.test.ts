@@ -224,6 +224,26 @@ describe("LocalFileAccess (Adapter: local file read/write, no network)", () => {
     expect(revoke).toHaveBeenCalledWith("blob:fake-1");
   });
 
+  it("AT-FA-07b (INV-90) should remove the download link and revoke its URL after a minute when the click throws", () => {
+    vi.useFakeTimers();
+    const url = "blob:failed-download";
+    const failure = new Error("download click failed");
+    vi.spyOn(URL, "createObjectURL").mockReturnValue(url);
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {
+      throw failure;
+    });
+
+    expect(() => new LocalFileAccess(window).startDownload("notes.md", "# A")).toThrow(failure);
+
+    expect(click).toHaveBeenCalledOnce();
+    expect(document.querySelector(`a[href="${url}"]`)).toBeNull();
+    vi.advanceTimersByTime(59999);
+    expect(revoke).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(revoke).toHaveBeenCalledWith(url);
+  });
+
   it("AT-FA-08 should not use the network in any operation", async () => {
     const fetchSpy = vi.fn();
     const sendBeacon = vi.fn();

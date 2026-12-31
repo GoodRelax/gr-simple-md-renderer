@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, onTestFinished } from "vitest";
 import { inTurn } from "./helpers/inTurn.ts";
-import { fakeEditServices, withEditMethods } from "./helpers/uiMocks.ts";
+import { fakeEditServices, trackGlobalListeners, withEditMethods } from "./helpers/uiMocks.ts";
 import type { UIElements } from "../js/classes/UIController.ts";
 import type { Mock } from "vitest";
 import { drawingSideOf } from "./helpers/uiMocks.ts";
@@ -106,7 +106,14 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
 
   function createController() {
     const services = fakeEditServices();
-    return inTurn(new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services), services.turn);
+    const { result, dispose } = trackGlobalListeners(
+      () => new UIController(drawingSideOf(withEditMethods(mockDrawing)), mockState as unknown as ApplicationState, mockElements, mockScrollEngine as unknown as SmoothScrollEngine, services),
+    );
+    onTestFinished(() => {
+      result.chrome._clearKeyHintDismiss();
+      dispose();
+    });
+    return inTurn(result, services.turn);
   }
 
   it("should switch only the CSS of the theme when the code view is active (no DOM rebuild)", async () => {
@@ -153,11 +160,17 @@ describe("UIController.renderWithTheme (FS-06, spec 5.8)", () => {
     mockDrawing.isInitialState.mockReturnValue(true);
     mockElements.editor.value = "# Hello";
 
+    const { keyHint } = mockElements;
+    onTestFinished(() => {
+      document.dispatchEvent(new MouseEvent("click"));
+      expect(keyHint.style.opacity).toBe("1");
+    });
     const ctrl = createController();
     await ctrl.renderWithTheme("light");
 
     expect(mockDrawing.loadMarkdown).toHaveBeenCalledWith("# Hello", "light", { isReload: false });
     expect(mockDrawing.reRender).not.toHaveBeenCalled();
+    expect(keyHint.style.opacity).toBe("1");
   });
 
   it("should not call applyTheme directly (LOD compliance)", async () => {
