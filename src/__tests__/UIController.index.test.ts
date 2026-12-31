@@ -153,7 +153,7 @@ describe("INV-144 (1)(3)(7) Index paging in UIController", () => {
     const next = app.indexPanel.querySelector<HTMLButtonElement>("#indexNextBtn");
     const scroll = vi.spyOn(app.index.scrollMemento, "scrollTargetTo").mockImplementation(() => {});
 
-    expect(next?.title).toBe("Next heading (Option+Down)");
+    expect(next?.title).toBe("Next heading (PgDn)");
     expect(keydown(input, "PageDown").defaultPrevented).toBe(false);
     expect(keydown(input, "ArrowDown", { ctrlKey: true }).defaultPrevented).toBe(false);
     expect(keydown(input, "ArrowDown", { metaKey: true }).defaultPrevented).toBe(false);

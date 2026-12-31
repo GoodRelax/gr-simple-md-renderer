@@ -86,7 +86,7 @@ export default class KeyboardShortcuts {
       };
       parts.turn.add(commitOpenEdit, pageAfterCommit);
     });
-    parts.documentIndex?.connectPaging(parts.isApple, () => parts.scrollEngine.destroy(), afterEdit, () => parts.blockEdit.readerPaged());
+    parts.documentIndex?.connectPaging(() => parts.scrollEngine.destroy(), afterEdit, () => parts.blockEdit.readerPaged());
   }
 
   // Section: pure

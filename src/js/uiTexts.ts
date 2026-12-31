@@ -109,10 +109,8 @@ export const UI_TEXTS = {
       emptyCode: "Nothing to list in this file.", // TXT-92, INV-91
       previousHeading: "Previous heading", // TXT-272, INV-144
       nextHeading: "Next heading", // TXT-273, INV-144
-      previousTitle: "Previous heading (Ctrl+Up)", // TXT-274, INV-144
-      nextTitle: "Next heading (Ctrl+Down)", // TXT-275, INV-144
-      previousAppleTitle: "Previous heading (Option+Up)", // TXT-276, INV-144
-      nextAppleTitle: "Next heading (Option+Down)", // TXT-277, INV-144
+      previousTitle: "Previous heading (PgUp)", // TXT-274, INV-144
+      nextTitle: "Next heading (PgDn)", // TXT-275, INV-144
       top: "(Top)", // TXT-278, INV-144
     },
     find: {

@@ -32,25 +32,20 @@ export default class IndexPagerBar {
     this._previous = makeButton("indexPrevBtn");
     this._previous.textContent = "\u25b2";
     this._previous.setAttribute("aria-label", TEXT.previousHeading);
+    this._previous.title = TEXT.previousTitle;
     this._previous.addEventListener("click", /** @purity non-pure */ () => {
       if (this._previous.getAttribute("aria-disabled") !== "true") page(-1);
     });
     this._next = makeButton("indexNextBtn");
     this._next.textContent = "\u25bc";
     this._next.setAttribute("aria-label", TEXT.nextHeading);
+    this._next.title = TEXT.nextTitle;
     this._next.addEventListener("click", /** @purity non-pure */ () => {
       if (this._next.getAttribute("aria-disabled") !== "true") page(1);
     });
     this._marked = null;
-    this.setPlatform(false);
     this.element.append(this._current, this._previous, this._next);
     panel.prepend(this.element);
-  }
-
-  /** Spec: INV-144. @purity non-pure */
-  setPlatform(isApple: boolean) {
-    this._previous.title = isApple ? TEXT.previousAppleTitle : TEXT.previousTitle;
-    this._next.title = isApple ? TEXT.nextAppleTitle : TEXT.nextTitle;
   }
 
   /** Spec: INV-144 (6). @purity non-pure */

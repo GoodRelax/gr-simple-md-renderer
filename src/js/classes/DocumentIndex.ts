@@ -144,8 +144,7 @@ export default class DocumentIndex {
   }
 
   /** Spec: INV-144. @purity non-pure */
-  connectPaging(isApple: boolean, stopScroll: () => void, afterEdit: AfterEdit, readerPaged: () => void) {
-    this._paging.bar.setPlatform(isApple);
+  connectPaging(stopScroll: () => void, afterEdit: AfterEdit, readerPaged: () => void) {
     this._paging.stopScroll = stopScroll;
     this._paging.afterEdit = afterEdit;
     this._paging.readerPaged = readerPaged;

@@ -208,7 +208,7 @@
     {"tag": "UIR", "standsFor": "UI Review", "meaning": {"en": "A finding of the review of the UI improvements (UIR-01 to UIR-47)", "ja": "UI 改善のレビューの指摘 (UIR-01〜UIR-47)"}, "source": "records (owner rulings, reviews)"},
     {"tag": "FX", "meaning": {"en": "A finding of the overall review on pasting links (FX-1, FX-2)", "ja": "全体のレビューのリンクの貼り付けの指摘 (FX-1、FX-2)"}, "source": "records (owner rulings, reviews)"},
     {"tag": "CR", "meaning": {"en": "A finding of the overall review on the phone layout (CR-10)", "ja": "全体のレビューの携帯の配置の指摘 (CR-10)"}, "source": "records (owner rulings, reviews)"},
-    {"tag": "IP", "meaning": {"en": "An owner ruling on paging with the Index (IP-0 to IP-23)", "ja": "目次をめくる機能のオーナーの裁定 (IP-0〜IP-23)"}, "source": "records (owner rulings, reviews)"},
+    {"tag": "IP", "meaning": {"en": "An owner ruling on paging with the Index (IP-0 to IP-24)", "ja": "目次をめくる機能のオーナーの裁定 (IP-0〜IP-24)"}, "source": "records (owner rulings, reviews)"},
     {"tag": "K", "meaning": {"en": "A finding of the overall review on crossing units (K-1, K-2)", "ja": "全体のレビューの単位をまたぐ指摘 (K-1、K-2)"}, "source": "records (owner rulings, reviews)"},
     {"tag": "T", "meaning": {"en": "A finding of the overall review on tests (T-3, T-4)", "ja": "全体のレビューの試験の指摘 (T-3、T-4)"}, "source": "records (owner rulings, reviews)"},
     {"tag": "S", "meaning": {"en": "A finding of the overall review on security (S-2)", "ja": "全体のレビューのセキュリティの指摘 (S-2)"}, "source": "records (owner rulings, reviews)"},

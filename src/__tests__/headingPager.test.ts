@@ -79,7 +79,7 @@ describe("INV-144 Index pager bar", () => {
     expect(line.getAttribute("aria-live")).toBe("polite");
     expect(line.textContent).toBe("Title");
     expect(next.getAttribute("aria-label")).toBe("Next heading");
-    expect(next.title).toBe("Next heading (Ctrl+Down)");
+    expect(next.title).toBe("Next heading (PgDn)");
 
     next.focus();
     next.click();
