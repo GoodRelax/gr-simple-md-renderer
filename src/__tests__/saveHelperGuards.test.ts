@@ -274,6 +274,27 @@ $p = $env:GRSMD_TEST_FILE
     expect(rules).toEqual([`Allow ${userSid}`]);
   }, RUN_TIMEOUT);
 
+  it.each([["an exchange", "held", SHARING_VIOLATION, "200 3"], ["a partial replacement", "gone", NEW_FILE_NOT_MOVED, "200 1"]] as const)("AT-LAUNCH-143 should keep the rules that the document has from its folder as rules of the folder after %s (FR-L52)", (_name, scenario, code, answer) => {
+    const dir = buildFolder();
+    const folder = join(dir, "docs");
+    mkdirSync(folder);
+    changeFolderAccess(dir, folder, "/grant", `*${USERS_SID}:(OI)(CI)RX`);
+    const path = join(folder, "a.md");
+    writeFileSync(path, "before");
+    const access = () => powershell(dir, `
+$acl = [IO.File]::GetAccessControl($env:GRSMD_TEST_FILE, [Security.AccessControl.AccessControlSections]::Access)
+"protected $($acl.AreAccessRulesProtected)"
+$acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
+    ForEach-Object { "$($_.AccessControlType) $($_.IdentityReference.Value) $([int]$_.FileSystemRights) inherited $($_.IsInherited)" }
+`, { GRSMD_TEST_FILE: path }).split(/\r?\n/);
+    const before = access();
+    expect(before[0]).toBe("protected False");
+    expect(before.some((rule) => rule.includes(USERS_SID) && rule.endsWith("inherited True"))).toBe(true);
+    expect(runHelperCheck(checks, dir, [scenario, path, String(code)])).toBe(answer);
+    expect(readFileSync(path, "utf8")).toBe("after");
+    expect(access()).toEqual(before);
+  }, RUN_TIMEOUT);
+
   it("AT-LAUNCH-75i should serialize saves through the long and short names of one file", ({ skip }) => {
     const dir = buildFolder();
     const path = join(dir, "a long document name.md");

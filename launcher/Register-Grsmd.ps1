@@ -296,7 +296,8 @@ function Get-BuiltFiles([string]$KeptPath, [string]$PairedProgramPath, [switch]$
     if (-not $env:LOCALAPPDATA) { return }
     $folder = Join-Path $env:LOCALAPPDATA 'grsmd-launcher'
     if (-not (Test-Path -LiteralPath $folder -PathType Container)) { return }
-    if (Test-RedirectedPath $folder) { return }
+    # Why: The user chose the place of the folders above.
+    if (Test-RedirectedPath $folder $env:LOCALAPPDATA) { return }
     Get-ChildItem -LiteralPath $folder -Filter '*.exe' -File -Force | Where-Object {
         $isObsoleteProgram = $_.FullName -notin $KeptPath, $PairedProgramPath -and
             $_.Name -cmatch '\Agrsmd-(save-helper-)?[0-9a-f]{64}\.exe\z'
@@ -358,7 +359,7 @@ function Remove-MadeFiles {
     foreach ($parent in $env:LOCALAPPDATA, [System.IO.Path]::GetTempPath()) {
         if (-not $parent) { continue }
         $folder = Join-Path $parent 'grsmd-launcher'
-        if ($parent -eq $env:LOCALAPPDATA -and (Test-RedirectedPath $folder)) { continue }
+        if ($parent -eq $env:LOCALAPPDATA -and (Test-RedirectedPath $folder $parent)) { continue }
         # Why: Windows deletes an empty folder only, so a file that is not ours stays with its folder.
         try { [System.IO.Directory]::Delete($folder) } catch { }
     }
@@ -370,6 +371,15 @@ Why: The text of Windows ends with the full stop of its language, and the messag
 #>
 function Get-Reason($ErrorRecord) {
     return ($ErrorRecord.Exception.GetBaseException().Message -replace '\s+', ' ').Trim().TrimEnd('.', [char]0x3002)
+}
+
+<#
+Spec: FR-L79.
+@purity semi-pure-mutable
+#>
+function Test-NetworkPath([string]$Path) {
+    if ($Path -notmatch '\A[A-Z]:\\') { return $true }
+    return [System.IO.DriveInfo]::new($Path.Substring(0, 3)).DriveType -eq 'Network'
 }
 
 <#
@@ -389,9 +399,9 @@ function Test-OpenToOthers([string]$Path) {
     } | ForEach-Object { $_.IdentityReference })
     foreach ($holder in $holders) {
         if ($holder.Value -eq $user -or $holder.Value -match $TrustedSids) { continue }
-        # Why: Nobody can sign in with a right that belongs to no account. A former Windows and some tools leave such rights in ordinary folders.
+        # Why: Nobody can sign in with a right that belongs to no account. A former Windows and some tools leave such rights in ordinary folders. In a network place the right can belong to an account of the other PC.
         try { [void]$holder.Translate([System.Security.Principal.NTAccount]) }
-        catch { if ($_.Exception.GetBaseException() -is [System.Security.Principal.IdentityNotMappedException]) { continue } }
+        catch { if ($_.Exception.GetBaseException() -is [System.Security.Principal.IdentityNotMappedException] -and -not (Test-NetworkPath $Path)) { continue } }
         return $true
     }
     return $false
@@ -441,10 +451,11 @@ public static bool ReadRedirect(string path)
 
 <#
 Spec: 5.3.
+Summary: The function shall tell whether the path, or a folder on the way from the top folder (the drive without one), stands for another place.
 @purity non-pure
 #>
-function Test-RedirectedPath([string]$Path) {
-    $root = [IO.Path]::GetPathRoot($Path)
+function Test-RedirectedPath([string]$Path, [string]$TopFolder) {
+    $root = if ($TopFolder) { $TopFolder } else { [IO.Path]::GetPathRoot($Path) }
     for ($part = $Path; $part.Length -gt $root.Length; $part = [IO.Path]::GetDirectoryName($part)) {
         try {
             $item = Get-Item -LiteralPath $part -Force
@@ -612,7 +623,12 @@ function Test-InstalledProgram([string]$ProgramPath) {
         Assert-ProgramWorks $ProgramPath
         return $true
     } catch {
-        [System.IO.File]::Delete($ProgramPath)
+        try { [System.IO.File]::Delete($ProgramPath) }
+        catch {
+            # Why: A tab can still use the program. The tab goes on under the name of a stage, and a later run deletes the file.
+            $stage = ".grsmd-build-$([Guid]::NewGuid().ToString('N')).exe"
+            [System.IO.File]::Move($ProgramPath, (Join-Path ([System.IO.Path]::GetDirectoryName($ProgramPath)) $stage))
+        }
         return $false
     }
 }

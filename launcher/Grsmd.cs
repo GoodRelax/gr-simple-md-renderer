@@ -460,6 +460,11 @@ internal static class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(string text, uint revision, out IntPtr descriptor, IntPtr size);
 
+    /// @purity non-pure
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool SetKernelObjectSecurity(SafeFileHandle file, uint information, byte[] descriptor);
+
     /// @purity semi-pure-mutable
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -619,6 +624,30 @@ internal static class PathLinks
         if (search == NoSearch) return null;
         NativeMethods.FindClose(search);
         return ((FileAttributes)found.Attributes & FileAttributes.ReparsePoint) == 0 ? 0 : found.ReparseTag;
+    }
+}
+
+/// Spec: FR-L52.
+internal static class InheritedAccess
+{
+    private const uint ReadAttributes = 0x80;
+    private const uint ChangeAccessRules = 0x00040000;
+    private const uint OpenReparsePoint = 0x00200000;
+    private const uint AccessRules = 4;
+
+    /// Summary: The method shall give a saved file the access rules with the marks of inheritance that the target had.
+    /// Why: The drive takes the rules as they are given and adds none of the folder. Without the marks the file has the same rules, so a failure leaves the save as it is.
+    /// @purity non-pure
+    public static void TryRestore(string path, FileInformation expected, byte[] descriptor)
+    {
+        using (SafeFileHandle file = NativeMethods.CreateFile(path, ReadAttributes | ChangeAccessRules, FileShare.ReadWrite | FileShare.Delete,
+            IntPtr.Zero, FileMode.Open, OpenReparsePoint, IntPtr.Zero))
+        {
+            if (file.IsInvalid) return;
+            try { if (!OpenedPlace.InformationOf(file).IsSameFileAs(expected)) return; }
+            catch (IOException) { return; }
+            NativeMethods.SetKernelObjectSecurity(file, AccessRules, descriptor);
+        }
     }
 }
 
@@ -933,13 +962,14 @@ internal sealed class TargetFile
         string ready = Path.ChangeExtension(temp, ".new");
         string oldPath = Path.ChangeExtension(temp, ".old");
         FileSecurity access = null;
+        byte[] inheritedAccess = null;
         SaveVersion original = attempts.RunBeforeDeadline<SaveVersion>(delegate
         {
             using (FileStream target = Open())
             {
                 SaveVersion version = ReadTargetVersion(target);
                 if (version.Fingerprint == baseFingerprint && CanBeReplaced(version.Identity))
-                    access = ReadSaveAccess(target);
+                    access = ReadSaveAccess(target, out inheritedAccess);
                 return version;
             }
         });
@@ -992,7 +1022,7 @@ internal sealed class TargetFile
         {
             if (ownsNew) Discard(ready, submitted, attempts);
         }
-        return Publish(ready, oldPath, original, submitted, wasExchanged, attempts);
+        return Publish(ready, oldPath, original, submitted, wasExchanged, inheritedAccess, attempts);
     }
 
     /// @purity pure
@@ -1004,10 +1034,17 @@ internal sealed class TargetFile
     /// Spec: FR-L52, FR-L53 and FR-L72.
     /// Why: Another program can put a file of its own in the place of the target after the comparison.
     /// @purity non-pure
-    private Answer Publish(string newPath, string oldPath, SaveVersion original, SaveVersion submitted, bool wasExchanged, SaveAttempts attempts)
+    /// @param inheritedAccess - the access rules of the target when some can come from the folder, or null
+    private Answer Publish(string newPath, string oldPath, SaveVersion original, SaveVersion submitted, bool wasExchanged,
+        byte[] inheritedAccess, SaveAttempts attempts)
     {
-        if (!wasExchanged && !TryTakeFreeName(newPath, submitted, attempts, true))
-            return RecoverDisplaced(oldPath, original, newPath, submitted, true, attempts);
+        if (!wasExchanged)
+        {
+            if (!TryTakeFreeName(newPath, submitted, attempts, true))
+                return RecoverDisplaced(oldPath, original, newPath, submitted, true, attempts);
+            // Why: Only the exchange of Windows carries the marks of inheritance over.
+            if (inheritedAccess != null) InheritedAccess.TryRestore(path, submitted.Identity, inheritedAccess);
+        }
 
         SaveVersion current = ReadVersionInTries(path, attempts);
         bool isSubmitted = submitted.IsSameAs(current);
@@ -1152,14 +1189,18 @@ internal sealed class TargetFile
 
     /// Why: The submitted text needs protection before Windows runs the exchange and during recovery without an exchange.
     /// @purity semi-pure-mutable
-    private static FileSecurity ReadSaveAccess(FileStream target)
+    /// @param inherited - the rules as the target has them when some can come from the folder, or null
+    private static FileSecurity ReadSaveAccess(FileStream target, out byte[] inherited)
     {
+        inherited = null;
         try
         {
+            FileSecurity found = target.GetAccessControl();
+            byte[] descriptor = found.GetSecurityDescriptorBinaryForm();
             var access = new FileSecurity();
-            access.SetSecurityDescriptorBinaryForm(
-                target.GetAccessControl().GetSecurityDescriptorBinaryForm(), AccessControlSections.Access);
+            access.SetSecurityDescriptorBinaryForm(descriptor, AccessControlSections.Access);
             access.SetAccessRuleProtection(true, true);
+            if (!found.AreAccessRulesProtected) inherited = descriptor;
             return access;
         }
         catch (IOException) { return null; }
@@ -2325,6 +2366,9 @@ internal static class CopyFolder
     }
 
     /// @purity pure
+    public static bool IsCopyName(string name) { return CopyName.IsMatch(name); }
+
+    /// @purity pure
     private static DateTime? DeleteTimeOf(string name)
     {
         Match match = CopyName.Match(name);
@@ -2628,6 +2672,7 @@ internal sealed class OpenFileInGrsmd
 {
     private const int MinBrowserKeepSeconds = 5;
     private const string LauncherName = "Open-Grsmd.ps1";
+    private const string ConsoleHost = "conhost.exe";
     private const string PersonalHelpName = "grsmd-launcher-personal-help.md";
     private const string PersonalHelpStart = "Temporary folder of Open-Grsmd.ps1: `";
     private const string PersonalHelpEnd = "`\n\nTo open it, paste the path into the address bar of File Explorer.\n\n"
@@ -2756,13 +2801,14 @@ internal sealed class OpenFileInGrsmd
             + ". Close other programs that use the file, then try again.");
     }
 
-    /// Spec: FR-L09 and FR-L16.
+    /// Spec: FR-L09, FR-L16 and FR-L89.
     /// @purity semi-pure-mutable
     private string ReadBrowserPath()
     {
         if (order.BrowserName == "Default")
         {
-            if (!OpenWithOpener.IsGrsmdExecutable(ReadDefaultHtmlExecutable())) return null;
+            // Why: The default action has handed a copy back when the copy is the target.
+            if (!CopyFolder.IsCopyName(Path.GetFileName(order.TargetPath)) && !CheckOpensHtml()) return null;
             foreach (string name in new[] { "Edge", "Chrome", "Firefox" })
             {
                 string browser = ReadNamedBrowserPath(BrowserPrograms[name]);
@@ -2776,17 +2822,32 @@ internal sealed class OpenFileInGrsmd
         throw new LaunchFailure(order.BrowserName + " was not found. Install it, or choose another browser with -Browser.");
     }
 
+    /// Spec: FR-L89.
+    /// Summary: The method shall tell whether GRSMD is the default app of Windows for HTML.
+    /// Why: The console host of Windows runs the command of the script, so the command is read for that executable only.
     /// @purity semi-pure-mutable
-    private static string ReadDefaultHtmlExecutable()
+    private static bool CheckOpensHtml()
     {
-        const uint Executable = 2, NoTruncate = 0x20;
-        var path = new StringBuilder(260);
-        uint length = (uint)path.Capacity;
+        const uint Command = 1, Executable = 2;
+        string executable = ReadHtmlDefault(Executable);
+        if (OpenWithOpener.IsGrsmdExecutable(executable)) return true;
+        if (executable == null || !executable.EndsWith("\\" + ConsoleHost, StringComparison.OrdinalIgnoreCase)) return false;
+        string command = ReadHtmlDefault(Command);
+        return command != null && command.IndexOf("\\" + LauncherName + "\"", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    /// @purity semi-pure-mutable
+    /// @param field - what Windows tells of the default action
+    private static string ReadHtmlDefault(uint field)
+    {
+        const uint NoTruncate = 0x20;
+        var value = new StringBuilder(260);
+        uint length = (uint)value.Capacity;
         // Why: ShellExecute uses the default verb when ProcessStartInfo leaves Verb empty.
-        if (NativeMethods.AssocQueryString(NoTruncate, Executable, ".html", null, path, ref length) == 0) return path.ToString();
-        if (length <= path.Capacity || length > 32768) return null;
-        path = new StringBuilder((int)length);
-        return NativeMethods.AssocQueryString(NoTruncate, Executable, ".html", null, path, ref length) == 0 ? path.ToString() : null;
+        if (NativeMethods.AssocQueryString(NoTruncate, field, ".html", null, value, ref length) == 0) return value.ToString();
+        if (length <= value.Capacity || length > 32768) return null;
+        value = new StringBuilder((int)length);
+        return NativeMethods.AssocQueryString(NoTruncate, field, ".html", null, value, ref length) == 0 ? value.ToString() : null;
     }
 
     /// @purity semi-pure-mutable

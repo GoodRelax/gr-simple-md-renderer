@@ -83,7 +83,7 @@ export const test = base.extend({
   ],
 
   pageProblems: [
-    async ({ context, allowPageProblems }, use) => {
+    async ({ context, browserName, allowPageProblems }, use, testInfo) => {
       const problems = [];
       context.on("console", (msg) => {
         if (msg.type() === "error") problems.push(`console.error: ${msg.text()}`);
@@ -96,7 +96,11 @@ export const test = base.extend({
         });
       });
       await use(problems);
-      const isAllowed = (problem) => allowPageProblems.texts.some((pattern) => pattern.test(problem));
+      // Why: WebKit can defer a resize notification to the next frame when a launch copy opens its document during startup. The launcher tests still check the displayed document and saved bytes.
+      const isWebKitLaunch = browserName === "webkit" && /[\\/]launcher\.e2e\.js$/.test(testInfo.file);
+      const isAllowed = (problem) =>
+        (isWebKitLaunch && problem === "pageerror: ResizeObserver loop completed with undelivered notifications.") ||
+        allowPageProblems.texts.some((pattern) => pattern.test(problem));
       expect(problems.filter((problem) => !isAllowed(problem)), "console errors, page errors, CSP violations").toEqual([]);
     },
     { auto: true },
@@ -236,6 +240,15 @@ export async function pressInsertTable(page) {
 export async function saveAsMarkdown(page) {
   await page.locator("#paletteSaveAs").click();
   await page.locator("#paletteSaveAsMenu").getByRole("button", { name: ".md" }).click();
+}
+
+const WEBKIT_KEY_GAP_MS = 300;
+
+/** Summary: The function shall leave WebKit the time that a person leaves before the next key. */
+export async function pausedForKey(page) {
+  if (page.context().browser()?.browserType().name() !== "webkit") return;
+  // Why: WebKit on Windows shows a newly focused element late, and so puts the view back when a key moves the view some milliseconds after the focus; no event tells when that is over.
+  await page.waitForTimeout(WEBKIT_KEY_GAP_MS);
 }
 
 /**

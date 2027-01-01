@@ -166,11 +166,11 @@ export function useOpenWithRegistration() {
       [/\[DllImport\("shlwapi.dll", CharSet = CharSet.Unicode\)\]\n    internal static extern int AssocQueryString\([\s\S]*?\);/,
         `internal static int AssocQueryString(uint flags, uint field, string association, string verb, StringBuilder value, ref uint length)
     {
-        string path = Environment.GetEnvironmentVariable("GRSMD_TEST_HTML_APP");
-        if (verb != null || association != ".html" || field != 2 || path == null) return 1;
-        uint required = (uint)path.Length + 1;
+        string told = Environment.GetEnvironmentVariable(field == 1 ? "GRSMD_TEST_HTML_COMMAND" : "GRSMD_TEST_HTML_APP");
+        if (verb != null || association != ".html" || (field != 1 && field != 2) || told == null) return 1;
+        uint required = (uint)told.Length + 1;
         if (length < required) { length = required; return unchecked((int)0x80004003); }
-        value.Append(path);
+        value.Append(told);
         return 0;
     }`],
       ["string location = ReadLocation();", 'string location = Environment.GetEnvironmentVariable("GRSMD_TEST_STALE_PAIR") ?? ReadLocation();'],

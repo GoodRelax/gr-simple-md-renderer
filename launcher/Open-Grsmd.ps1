@@ -41,6 +41,7 @@ The GRSMD build to copy. Default: GRSMD.html in the folder of this script.
 
 .PARAMETER Browser
 Default (the program that opens .html files), Edge, Chrome or Firefox.
+If GRSMD is the default, the script tries Edge, Chrome and Firefox in order.
 
 .PARAMETER KeepSeconds
 How long to wait before the temporary copy is deleted (default 30). When a
@@ -213,21 +214,75 @@ function Get-FileUrl([string]$FullPath) {
 }
 
 <#
-.SYNOPSIS
-The full path of a browser registered under App Paths, or $null.
 @purity semi-pure-mutable
 #>
-function Get-BrowserPath([string]$ExeName) {
+function Read-RegistryValue([string]$Path, [string]$Name) {
+    $key = Get-Item -LiteralPath $Path -ErrorAction Stop
+    try {
+        # Why: A one-element REG_MULTI_SZ must keep its registry value type.
+        return ,($key.GetValue($Name))
+    } finally {
+        $key.Dispose()
+    }
+}
+
+<#
+Spec: FR-L16, FR-L88.
+@purity non-pure
+#>
+function Get-BrowserPath([string]$ExeName, [switch]$ForHtmlFallback) {
     foreach ($root in 'HKCU:', 'HKLM:') {
         $key = "$root\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$ExeName"
-        if (-not (Test-Path -LiteralPath $key)) { continue }
-        $value = (Get-Item -LiteralPath $key).GetValue('')
-        if ($value) {
-            $exe = ([string]$value).Trim('"')
-            if (Test-Path -LiteralPath $exe -PathType Leaf) { return $exe }
+        try {
+            if (-not (Test-Path -LiteralPath $key)) { continue }
+            $value = Read-RegistryValue $key ''
+            if ($ForHtmlFallback -and $value -isnot [string]) { continue }
+            if ($value) {
+                $exe = ([string]$value).Trim('"')
+                if ($ForHtmlFallback -and (Test-GrsmdExecutable $exe)) { continue }
+                if (Test-Path -LiteralPath $exe -PathType Leaf) { return $exe }
+            }
+        } catch {
+            if (-not $ForHtmlFallback) { throw }
+            Write-Verbose "Skipping App Paths entry ${key}: $($_.FullyQualifiedErrorId)"
         }
     }
     return $null
+}
+
+<#
+Spec: FR-L88.
+@purity pure
+#>
+function Test-GrsmdExecutable([string]$Path) {
+    return $Path -match '(?:\A|[\\/])(?:grsmd(?:-[0-9a-f]{64})?\.exe|Open-Grsmd\.ps1)\z'
+}
+
+<#
+Spec: FR-L88.
+@purity semi-pure-mutable
+#>
+function Test-GrsmdHtmlAssociation {
+    try {
+        $classesRoot = 'Registry::HKEY_CLASSES_ROOT'
+        $progId = try {
+            Read-RegistryValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.html\UserChoice' 'ProgId'
+        } catch [System.Management.Automation.ItemNotFoundException] {
+            $null
+        }
+        if ($null -eq $progId) {
+            $progId = Read-RegistryValue "$classesRoot\.html" ''
+        }
+        if ($progId -isnot [string] -or $progId -notmatch '\A(?:Applications\\[^\\/:]+\.exe|[^\\/:]+)\z') { return $false }
+
+        $command = Read-RegistryValue "$classesRoot\$progId\shell\open\command" ''
+        if ($command -isnot [string]) { return $false }
+        $exe = [regex]::Match($command, '\A\s*(?:"(?<exe>[^"]+)"|(?<exe>[^"\s]+))(?=\s|\z)').Groups['exe'].Value
+        if (Test-GrsmdExecutable $exe) { return $true }
+        return $command -match '\A\s*"(?:[^"]*\\)?conhost\.exe"\s+--headless\s+"(?:[^"]*\\)?powershell\.exe"\s+-NoProfile\s+-ExecutionPolicy\s+Bypass\s+-File\s+"(?:[^"]*\\)?Open-Grsmd\.ps1"(?=\s|\z)'
+    } catch {
+        return $false
+    }
 }
 
 <#
@@ -540,6 +595,15 @@ $browserExePath = $null
 if (-not $NoStart -and $Browser -ne 'Default') {
     $browserExePath = Get-BrowserPath $BrowserExe[$Browser]
     if (-not $browserExePath) { Stop-Launch "$Browser was not found. Install it, or choose another browser with -Browser." }
+} elseif (-not $NoStart -and ($null -ne (Get-CopyDeleteTime ([System.IO.Path]::GetFileName($targetPath))) -or (Test-GrsmdHtmlAssociation))) {
+    # Why: The default action has handed a copy back when the copy is the target (spec FR-L89).
+    foreach ($name in 'Edge', 'Chrome', 'Firefox') {
+        $browserExePath = Get-BrowserPath $BrowserExe[$name] -ForHtmlFallback
+        if ($browserExePath) { break }
+    }
+    if (-not $browserExePath) {
+        Stop-Launch 'Could not start the browser: GRSMD is the default app for HTML and Edge, Chrome and Firefox were not found. Choose a default browser in the Windows Settings, then try again.'
+    }
 }
 
 # --- Writing, starting and waiting. The copy is deleted in "finally": after

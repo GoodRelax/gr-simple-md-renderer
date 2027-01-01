@@ -155,6 +155,28 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the installed opener under %s
     const [copy] = copies(dir).filter((name) => !prior.has(name));
     expect(linkOf(readFileSync(join(tempOf(dir), copy), "utf8"))).toBeNull();
   }, 2 * RUN_TIMEOUT);
+
+  it("AT-LAUNCH-139 should use a named browser where the registered script opens HTML or the target is a temporary copy", async () => {
+    const fixture = openWithRegistration(shell);
+    const { dir } = fixture;
+    fixture.register();
+    const target = join(dir, "a.md");
+    writeFileSync(target, "before");
+    const edge = join(envOf(dir).TEMP, "msedge.exe");
+    writeFileSync(edge, "");
+    const host = join(process.env.SystemRoot ?? "", "System32", "conhost.exe");
+    const commandOf = (script: string) => ({
+      GRSMD_TEST_HTML_APP: host,
+      GRSMD_TEST_HTML_COMMAND: `"${host}" --headless "powershell.exe" -NoProfile -File "${join(dir, "d".repeat(120), "e".repeat(120), script)}" "%1" -ErrorWindow`,
+    });
+    expect((await fixture.takeCopy(target, commandOf("Open-Grsmd.ps1"))).browser).toBe(edge);
+    expect(basename((await fixture.takeCopy(target, commandOf("Other.ps1"))).browser)).toMatch(COPY_NAME);
+
+    const copy = join(dir, copyName(new Date()));
+    writeFileSync(copy, "before");
+    const opened = await fixture.takeCopy(copy);
+    expect([opened.browser, blockOf(opened.text)[2]]).toEqual([edge, copy]);
+  }, 2 * RUN_TIMEOUT);
 });
 
 /** Summary: The function shall make a folder with GRSMD.html and one file. */

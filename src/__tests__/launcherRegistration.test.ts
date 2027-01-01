@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { buildFolder, builtHelper, compileHelper, copyName, envOf, fingerprint, isolatedRegistrationScript, linkOf, LINKED_BUILD, copies, openerPathOf, PROGRAM_ICON, PROGRAM_SOURCE, programPathOf, RANDOM, REGISTER, run, RUN_TIMEOUT, SCRIPT, SHELLS, tempOf, useSaveHelper } from "./helpers/launcherRuns.ts";
+import { buildFolder, builtHelper, compileHelper, copyName, envOf, fingerprint, isolatedRegistrationScript, linkOf, LINKED_BUILD, copies, openerPathOf, PROGRAM_ICON, PROGRAM_SOURCE, programPathOf, RANDOM, REGISTER, run, RUN_TIMEOUT, SCRIPT, SHELLS, tempOf, useSaveHelper, writeThrough } from "./helpers/launcherRuns.ts";
 
 // Spec: SC-L12.
 
@@ -116,6 +116,15 @@ function partsOf(...names: string[]) {
     if (!match) throw new Error(`Missing registration function ${name}`);
     return match[0];
   })].join("\n");
+}
+
+/** Why: icacls takes no identifier that belongs to no account. */
+function allowUnknownAccount(dir: string) {
+  powershell(dir, `
+$rights = [IO.Directory]::GetAccessControl($env:FOLDER)
+$nobody = [Security.Principal.SecurityIdentifier]'S-1-5-21-1-2-3-4000000000'
+$rights.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($nobody, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))
+[IO.Directory]::SetAccessControl($env:FOLDER, $rights)`, { FOLDER: dir });
 }
 
 describe("the registration of the double-click (Register-Grsmd.ps1)", () => {
@@ -251,12 +260,7 @@ describe("the registration of the double-click (Register-Grsmd.ps1)", () => {
       const change = (path: string, ...args: string[]) => expect(spawnSync("icacls.exe", [path, ...args], { stdio: "ignore", windowsHide: true }).status, args.join(" ")).toBe(0);
       const outcome = (rights: string[], file = "") => {
         const dir = registerIn("my tools", WHOLE);
-        // Why: icacls takes no identifier that belongs to no account.
-        powershell(dir, `
-$rights = [IO.Directory]::GetAccessControl($env:FOLDER)
-$nobody = [Security.Principal.SecurityIdentifier]'S-1-5-21-1-2-3-4000000000'
-$rights.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($nobody, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))
-[IO.Directory]::SetAccessControl($env:FOLDER, $rights)`, { FOLDER: dir });
+        allowUnknownAccount(dir);
         change(join(dir, file), ...rights);
         const { status, stderr, lines } = plan(shell, dir);
         if (status === 0) return stderr === "" && lines.at(-1) === PLANNED ? "goes on" : stderr;
@@ -271,6 +275,21 @@ $rights.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($nobody
       for (const file of WHOLE) expect(outcome(["/grant", `${users}:(W)`], file), file).toBe("stops");
       expect(outcome(["/grant", `${users}:(WDAC)`], "Register-Grsmd.ps1")).toBe("stops");
       expect(outcome(["/grant", `${users}:(OI)(CI)RX`, "/grant", `${users}:(CI)(IO)F`, "/grant", "*S-1-15-3-1:(OI)(CI)F"])).toBe("goes on");
+    });
+
+    it.each(SHELLS)("AT-LAUNCH-140 should count the right of an identifier without an account in a network place, in %s (FR-L79)", { timeout: RUN_TIMEOUT }, (shell) => {
+      const dir = registerIn("my tools", WHOLE);
+      allowUnknownAccount(dir);
+      expect(plan(shell, dir).lines.at(-1)).toBe(PLANNED);
+      const script = join(dir, "Register-Grsmd.ps1");
+      writeFileSync(script, replaceOnce(readFileSync(script, "utf8"), /^function Test-NetworkPath\b[\s\S]*?^}/m, "function Test-NetworkPath { return $true }"));
+      const { status, stderr, lines } = plan(shell, dir);
+      expect([status, lines]).toEqual([1, [""]]);
+      expect(stderr).toContain("Register-Grsmd: Other people may be able to change the files in ");
+      const { stdout } = spawnSync(shell, ["-NoProfile", "-Command",
+        `${partsOf("Test-NetworkPath")}\nforeach ($path in "$env:SystemDrive\\notes", '\\\\server\\share\\notes') { Test-NetworkPath $path }`,
+      ], { env: envOf(dir), encoding: "utf8", timeout: 20_000 });
+      expect(stdout.trim().split(/\r?\n/)).toEqual(["False", "True"]);
     });
 
     // Why: The function runs alone here, without the rest of the script, because a registration would change this PC.
@@ -556,6 +575,56 @@ try {
     expect([dirname(program), tempOf(dir)].map((path) => existsSync(path))).toEqual([false, false]);
   });
 
+  it.each(SHELLS)("AT-LAUNCH-141 should remove the programs where a folder above the launcher folder stands for another place, and leave a launcher folder that does so, in %s (FR-L42)", { timeout: RUN_TIMEOUT }, (shell) => {
+    const { dir } = registration(NEEDED);
+    const local = join(dir, "moved");
+    symlinkSync(join(dir, "local"), local, "junction");
+    const env = { LOCALAPPDATA: local };
+    const folder = join(local, "grsmd-launcher");
+    const removal = { status: 0, stderr: "", lines: [REMOVED, CHOICE_REMAINS] };
+    const plannedPrograms = () => runScript(shell, dir, ["-Remove", "-Plan"], "", env).lines.filter((line) => line.startsWith("Delete the program"));
+    mkdirSync(folder);
+    const programs = [basename(programPathOf(dir)), "GRSMD.exe", `.grsmd-build-${RANDOM}.exe`].map((name) => join(folder, name));
+    for (const path of programs) writeFileSync(path, "");
+    expect(plannedPrograms().sort()).toEqual(programs.map((path) => `Delete the program  ${path}`).sort());
+    expect(runScript(shell, dir, ["-Remove"], "", env)).toEqual(removal);
+    expect(existsSync(folder)).toBe(false);
+
+    const other = join(dir, "other");
+    mkdirSync(other);
+    writeFileSync(join(other, "GRSMD.exe"), "other");
+    symlinkSync(other, folder, "junction");
+    expect(plannedPrograms()).toEqual([]);
+    expect(runScript(shell, dir, ["-Remove"], "", env)).toEqual(removal);
+    expect(readFileSync(join(folder, "GRSMD.exe"), "utf8")).toBe("other");
+  });
+
+  it.each(SHELLS)("AT-LAUNCH-142 should take the name from a program that fails its check while a tab uses the program, and let the tab save, in %s (FR-L71)", { timeout: 2 * RUN_TIMEOUT }, async (shell) => {
+    const { dir, command, program } = registration(WHOLE, (script) => replaceOnce(script, "function Assert-ProgramWorks([string]$ProgramPath) {",
+      "function Assert-ProgramWorks([string]$ProgramPath) {\n    throw 'test check'"));
+    mkdirSync(dirname(program));
+    copyFileSync(builtHelper().path, program);
+    const target = join(dir, "a.md");
+    writeFileSync(target, "before");
+    const running = spawn(program, [target, "-NoStart", "-KeepSeconds", "300", "-GrsmdPath", join(dir, "GRSMD.html")], { env: envOf(dir), windowsHide: true });
+    const ended = once(running, "exit");
+    try {
+      await expect.poll(() => copies(dir).length, { timeout: 10_000 }).toBe(1);
+      expect(runScript(shell, dir, [], "n\n").lines.at(-1)).toBe(REFUSED);
+      expect(readdirSync(dirname(program))).toEqual([expect.stringMatching(/^\.grsmd-build-[0-9a-f]{32}\.exe$/)]);
+      expect(command()).toBe(scriptCommandOf(dir).replace(/system32/gi, "System32"));
+      const link = linkOf(readFileSync(join(tempOf(dir), copies(dir)[0]), "utf8"));
+      if (link === null) throw new Error("The copy has no link");
+      expect((await writeThrough(link, Buffer.from("before"), Buffer.from("after"))).status).toBe(200);
+      expect(readFileSync(target, "utf8")).toBe("after");
+    } finally {
+      running.kill();
+      await ended;
+    }
+    expect(runScript(shell, dir, ["-Remove"])).toEqual({ status: 0, stderr: "", lines: [REMOVED, CHOICE_REMAINS] });
+    expect(existsSync(dirname(program))).toBe(false);
+  });
+
   it.each(SHELLS)("AT-LAUNCH-130 (5.3) should check both executable roles and advertise exactly two extensions in %s", { timeout: RUN_TIMEOUT }, (shell) => {
     const { dir, lastKeys, valueOf, program, command } = registration(WHOLE, (script) => {
       const rights = replaceOnce(script, "function Test-OpenToOthers([string]$Path) {", `function Test-OpenToOthers([string]$Path) {
@@ -794,7 +863,7 @@ Find-FrameworkCompiler
   it("AT-LAUNCH-83e should leave no build files when the source changes after the consent", () => {
     const dir = registerIn("tools", WHOLE);
     const message = powershell(dir, `
-${partsOf("Find-FrameworkCompiler", "Get-ProgramPath", "Test-OpenToOthers", "Assert-LaunchRights", "Assert-ProgramWorks", "Build-Program")}
+${partsOf("Find-FrameworkCompiler", "Get-ProgramPath", "Test-NetworkPath", "Test-OpenToOthers", "Assert-LaunchRights", "Assert-ProgramWorks", "Build-Program")}
 $path = Get-ProgramPath $env:GRSMD_TEST_FOLDER
 [IO.File]::AppendAllText((Join-Path $env:GRSMD_TEST_FOLDER 'Grsmd.cs'), ' ')
 try { Build-Program $env:GRSMD_TEST_FOLDER $path } catch { $_.Exception.GetBaseException().Message; return }

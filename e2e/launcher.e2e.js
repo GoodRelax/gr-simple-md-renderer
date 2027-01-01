@@ -378,19 +378,20 @@ function writeSource(root, name, text) {
   return path;
 }
 
-/** Summary: The function shall open the file with the program, and return the path of the copy when the program has closed its output. */
 async function launchFile(root, executable, path, { keepSeconds = 90 } = {}) {
   const temp = mkdtempSync(join(root, "copy-"));
   const program = spawn(executable, ["-GrsmdPath", join(root, "GRSMD.html"), path, "-NoStart", "-KeepSeconds", String(keepSeconds)], {
     env: { ...process.env, TEMP: temp, TMP: temp }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
   });
+  const pid = program.pid;
   let output = "";
   for (const stream of [program.stdout, program.stderr]) stream.on("data", (chunk) => (output += chunk));
+  // Why: The helper keeps serving browser requests after closing its output.
   await Promise.all([program.stdout, program.stderr].map((stream) => new Promise((resolve) => stream.once("close", resolve))));
   program.unref();
   const copy = /^Temporary copy: (.+\.html)\r?$/m.exec(output)?.[1];
   if (!copy) throw new Error(`The program did not prepare the copy: ${output}`);
-  return copy;
+  return { copy, pid };
 }
 
 function policyOf(html) {
@@ -549,7 +550,8 @@ test.describe("Opening and saving through the Windows program (INV-150)", () => 
   });
 
   async function opened(page, extraOrigins, path, keepSeconds) {
-    const link = await openLinkedCopy(page, extraOrigins, await launchFile(root, helper, path, { keepSeconds }));
+    const { copy } = await launchFile(root, helper, path, { keepSeconds });
+    const link = await openLinkedCopy(page, extraOrigins, copy);
     processes.add(link.pid);
     await expect(page.locator("#saveBtn")).toBeEnabled();
     return link;
@@ -667,6 +669,9 @@ test.describe("Opening and saving through the Windows program (INV-150)", () => 
     test.use({ allowPageProblems: { texts: [
       /^console\.error: Failed to load resource: the server responded with a status of (?:409 \(Conflict\)|500 \(Internal Server Error\))$/,
       /^console\.error: Failed to load resource: (?:net::ERR_CONNECTION_REFUSED|Could not connect to the server\.)$/,
+      // Why: WebKit on Windows names the ended helper in its own words when AT-LAUNCH-90 stops it before or during a write.
+      /^console\.error: (?:Failed to load resource: )?(?:Could not connect to server|Failure when receiving data from the peer)$/,
+      /^pageerror: \/127\.0\.0\.1:\d+\/write due to access control checks\.$/,
       // Why: AT-LAUNCH-90 ends the helper while its /link answer is open, and Windows then resets that connection.
       /^console\.error: Failed to load resource: net::ERR_CONNECTION_RESET$/,
       /^console\.error: (?:\[JavaScript Error: ")?Cross-Origin Request Blocked: .*http:\/\/127\.0\.0\.1:\d+\/(?:link|write)\. \(Reason: CORS request did not succeed\)\. Status code: \(null\)\.?(?:"\])?$/,
@@ -1036,7 +1041,7 @@ test.describe("Opening and saving through the Windows program (INV-150)", () => 
     const hasPicker = browserName === "chromium";
     await watchSaveEffects(page, hasPicker);
     const path = writeSource(root, "note.md", BEFORE);
-    const copy = await launchFile(root, helper, path);
+    const { copy } = await launchFile(root, helper, path);
     const port = Number(/data-link-port="(\d+)"/.exec(diskText(copy))?.[1]);
     process.kill(loopbackProcessId(port));
     await expect.poll(() => loopbackProcessId(port)).toBeNull();
@@ -1073,11 +1078,35 @@ test.describe("Opening and saving through the Windows program (INV-150)", () => 
       messages.push(dialog.message());
       await dialog.accept();
     });
+    const keepSeconds = 5;
     const path = writeSource(root, "note.txt", "binary\0text");
-    const { pid } = await openLinkedCopy(page, extraOrigins, await launchFile(root, helper, path, { keepSeconds: 5 }));
+    const { copy, pid } = await launchFile(root, helper, path, { keepSeconds });
     processes.add(pid);
+    const port = /data-link-port="(\d+)"/.exec(diskText(copy))?.[1];
+    if (!port) throw new Error("The launch block has no save helper");
+
+    const origin = `http://127.0.0.1:${port}`;
+    extraOrigins.allow(origin);
+    const [request] = await Promise.all([
+      page.waitForRequest((request) => request.url() === `${origin}/link` && request.method() === "GET"),
+      openCopy(page, copy),
+    ]);
     await expect.poll(() => messages).toEqual([CONFIG.fileDrop.messages.binaryFile]);
-    await expect.poll(() => isProcessRunning(pid), { timeout: HELPER_EXIT_MS }).toBe(false);
+    const response = await request.response();
+    if (response) {
+      expect(response.status()).toBe(200);
+    } else {
+      await expect.poll(() => request.failure()?.errorText ?? "")
+        .toMatch(/^(?:net::ERR_ABORTED|NS_BINDING_ABORTED|(?:Load request )?cancell?ed)$/i);
+    }
+
+    const linkEndGraceMs = 5_000;
+    const linkAnswerTimeoutMs = 30_000;
+    const processExitMarginMs = 5_000;
+    // Why: The browser can cancel before seeing headers even if the helper finishes sending and starts its grace period.
+    const exitTimeoutMs = Math.max(keepSeconds * 1_000, linkEndGraceMs + (response ? 0 : linkAnswerTimeoutMs))
+      + processExitMarginMs;
+    await expect.poll(() => isProcessRunning(pid), { timeout: exitTimeoutMs }).toBe(false);
   });
 
   test("AT-LAUNCH-93 (INV-104, INV-105) should keep the ordinary save path without link attributes", async ({ page, browserName }) => {
