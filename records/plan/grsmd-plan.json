@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "grsJsonVersion": "2.0.0",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2027-01-01T10:09:57Z",
-    "documentUpdatedAt": "2027-01-01T10:09:57Z",
-    "fileSavedAt": "2027-01-01T10:09:57Z",
+    "scheduleDataUpdatedAt": "2027-01-01T10:10:45Z",
+    "documentUpdatedAt": "2027-01-01T10:10:45Z",
+    "fileSavedAt": "2027-01-01T10:10:45Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "PMO"
@@ -79,7 +79,7 @@
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 216,
+      "revision": 217,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2027-01-01T19:09:57"
+      "statusDate": "2027-01-01T19:10:45"
     },
     "calendars": [
       {
@@ -11157,12 +11157,12 @@
       },
       {
         "uid": 183,
-        "name": "🌑 SKILL 化（BOSSBOSS が担当）",
+        "name": "🌑 SKILL 化（担当と見込みは未確認）",
         "start": "2026-12-28T19:41:00",
         "finish": "2027-01-01T04:41:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "BOSSBOSS が受け持つ。中身・始めた時刻・終わりの見込みは、PMO はまだ聞いていない。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 期限なし（BOSS の知らせ 11-02）。BOSSBOSS の目標に合わせる。日付は仮置き。 状況は BOSS が持たない（11-06）。BOSSBOSS に確かめる。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。 日時は仮置きへ直した（12-17、前は過ぎた）。",
+        "notes": "BOSSBOSS が受け持つ。中身・始めた時刻・終わりの見込みは、PMO はまだ聞いていない。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 期限なし（BOSS の知らせ 11-02）。BOSSBOSS の目標に合わせる。日付は仮置き。 状況は BOSS が持たない（11-06）。BOSSBOSS に確かめる。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。 日時は仮置きへ直した（12-17、前は過ぎた）。 版 217: 担当と見込みは未確認（BOSSBOSS と GRSMD の記録に見つからない）。日時は仮置きのまま。残すか消すかは、次にオーナーと計画を見る時に BOSS が聞く。",
         "siblingIndex": 291,
         "grs": {
           "style": {
@@ -27167,6 +27167,27 @@
         "milestone": false
       },
       {
+        "uid": 31,
+        "name": "🌕 指摘の直し（N1〜N3）",
+        "start": "2026-10-23T18:18:00",
+        "finish": "2026-10-23T18:21:00",
+        "milestone": false
+      },
+      {
+        "uid": 32,
+        "name": "🌕 確かめ直し 2（合格）",
+        "start": "2026-10-23T18:21:00",
+        "finish": "2026-10-23T19:04:00",
+        "milestone": false
+      },
+      {
+        "uid": 33,
+        "name": "🌕 言葉の直しと確かめ（PRT-V16 の手順 11）",
+        "start": "2026-10-23T19:04:00",
+        "finish": "2026-10-23T19:15:00",
+        "milestone": false
+      },
+      {
         "uid": 19,
         "name": "🌕 コミット（0b7a701）",
         "start": "2026-10-23T19:23:00",
@@ -27195,116 +27216,11 @@
         "milestone": true
       },
       {
-        "uid": 23,
-        "name": "🌕 ⑧ ベータ版で確かめる（G4。iPad の実機は中断のまま）",
-        "start": "2026-11-01T14:35:00",
-        "finish": "2026-11-01T14:45:00",
-        "milestone": false
-      },
-      {
-        "uid": 24,
-        "name": "🌕 G3: 正式版とベータ版を作り、develop → main の PR を出す（BOSS）",
-        "start": "2026-11-01T05:00:00",
-        "finish": "2026-11-01T13:34:00",
-        "milestone": false
-      },
-      {
-        "uid": 25,
-        "name": "🌕 G4: 正式版を main に入れる（公開・オーナーがマージ）",
-        "start": "2026-11-01T14:47:00",
-        "finish": "2026-11-01T14:47:00",
-        "milestone": true
-      },
-      {
-        "uid": 27,
-        "name": "🌕 高速起動（案 D'）: 設計と実装",
-        "start": "2026-10-25T23:21:00",
-        "finish": "2026-10-26T00:20:00",
-        "milestone": false
-      },
-      {
-        "uid": 28,
-        "name": "🌕 ヘルプの改善: 実装",
-        "start": "2026-10-23T22:32:00",
-        "finish": "2026-10-23T22:48:00",
-        "milestone": false
-      },
-      {
         "uid": 29,
         "name": "🌕 UIController の分割: 実装",
         "start": "2026-10-23T20:58:00",
         "finish": "2026-10-23T21:17:00",
         "milestone": false
-      },
-      {
-        "uid": 30,
-        "name": "🌕 実装（本体とヘルプ）",
-        "start": "2026-10-29T01:55:00",
-        "finish": "2026-10-29T02:14:00",
-        "milestone": false
-      },
-      {
-        "uid": 31,
-        "name": "🌕 指摘の直し（N1〜N3）",
-        "start": "2026-10-23T18:18:00",
-        "finish": "2026-10-23T18:21:00",
-        "milestone": false
-      },
-      {
-        "uid": 32,
-        "name": "🌕 確かめ直し 2（合格）",
-        "start": "2026-10-23T18:21:00",
-        "finish": "2026-10-23T19:04:00",
-        "milestone": false
-      },
-      {
-        "uid": 33,
-        "name": "🌕 言葉の直しと確かめ（PRT-V16 の手順 11）",
-        "start": "2026-10-23T19:04:00",
-        "finish": "2026-10-23T19:15:00",
-        "milestone": false
-      },
-      {
-        "uid": 34,
-        "name": "🌕 高速起動（案 D'）: 別のセッションのレビュー 1 回目（不合格）",
-        "start": "2026-10-26T00:22:00",
-        "finish": "2026-10-26T00:46:00",
-        "milestone": false
-      },
-      {
-        "uid": 35,
-        "name": "🌕 高速起動（案 D'）: 指摘の直しと確かめ直し 2 回目（往復）",
-        "start": "2026-10-26T00:46:00",
-        "finish": "2026-10-26T01:31:00",
-        "milestone": false
-      },
-      {
-        "uid": 36,
-        "name": "🌕 高速起動（案 D'）: コミット・develop へ push（0e47d9e）",
-        "start": "2026-10-26T01:42:00",
-        "finish": "2026-10-26T01:42:00",
-        "milestone": true
-      },
-      {
-        "uid": 38,
-        "name": "🌕 ヘルプの改善: 別のセッションのレビュー（条件付き）",
-        "start": "2026-10-23T22:48:00",
-        "finish": "2026-10-23T23:01:00",
-        "milestone": false
-      },
-      {
-        "uid": 39,
-        "name": "🌕 ヘルプの改善: 指摘の直し（M1・M2・L1〜L8）",
-        "start": "2026-10-23T23:01:00",
-        "finish": "2026-10-23T23:07:00",
-        "milestone": false
-      },
-      {
-        "uid": 40,
-        "name": "🌕 ヘルプの改善: コミット・develop へ push（ff00d07）",
-        "start": "2026-10-23T23:12:00",
-        "finish": "2026-10-23T23:12:00",
-        "milestone": true
       },
       {
         "uid": 42,
@@ -27321,18 +27237,18 @@
         "milestone": false
       },
       {
-        "uid": 44,
-        "name": "🌕 UIController の分割: コミット・develop へ push（84e3e46）",
-        "start": "2026-10-23T21:59:00",
-        "finish": "2026-10-23T21:59:00",
-        "milestone": true
-      },
-      {
         "uid": 46,
         "name": "🌕 UIController の分割: 確かめ直し（合格）",
         "start": "2026-10-23T21:53:00",
         "finish": "2026-10-23T21:58:00",
         "milestone": false
+      },
+      {
+        "uid": 44,
+        "name": "🌕 UIController の分割: コミット・develop へ push（84e3e46）",
+        "start": "2026-10-23T21:59:00",
+        "finish": "2026-10-23T21:59:00",
+        "milestone": true
       },
       {
         "uid": 47,
@@ -27342,11 +27258,39 @@
         "milestone": false
       },
       {
+        "uid": 28,
+        "name": "🌕 ヘルプの改善: 実装",
+        "start": "2026-10-23T22:32:00",
+        "finish": "2026-10-23T22:48:00",
+        "milestone": false
+      },
+      {
+        "uid": 38,
+        "name": "🌕 ヘルプの改善: 別のセッションのレビュー（条件付き）",
+        "start": "2026-10-23T22:48:00",
+        "finish": "2026-10-23T23:01:00",
+        "milestone": false
+      },
+      {
+        "uid": 39,
+        "name": "🌕 ヘルプの改善: 指摘の直し（M1・M2・L1〜L8）",
+        "start": "2026-10-23T23:01:00",
+        "finish": "2026-10-23T23:07:00",
+        "milestone": false
+      },
+      {
         "uid": 48,
         "name": "🌕 ヘルプの改善: 確かめ直し（合格）",
         "start": "2026-10-23T23:07:00",
         "finish": "2026-10-23T23:11:00",
         "milestone": false
+      },
+      {
+        "uid": 40,
+        "name": "🌕 ヘルプの改善: コミット・develop へ push（ff00d07）",
+        "start": "2026-10-23T23:12:00",
+        "finish": "2026-10-23T23:12:00",
+        "milestone": true
       },
       {
         "uid": 49,
@@ -27587,27 +27531,6 @@
         "milestone": true
       },
       {
-        "uid": 83,
-        "name": "🌕 ベータ版の作り（noindex だけ）",
-        "start": "2026-10-26T07:32:00",
-        "finish": "2026-10-26T07:50:00",
-        "milestone": false
-      },
-      {
-        "uid": 84,
-        "name": "🌕 main に docs/grsmd-beta.html を置いた（0f8397f）",
-        "start": "2026-10-26T08:29:00",
-        "finish": "2026-10-26T08:29:00",
-        "milestone": true
-      },
-      {
-        "uid": 85,
-        "name": "🌑 前からの揺れ 2 件（あとで・未定）",
-        "start": "2027-01-03T09:00:00",
-        "finish": "2027-01-03T15:00:00",
-        "milestone": false
-      },
-      {
         "uid": 86,
         "name": "🌕 目次（Index）: 検討",
         "start": "2026-10-25T17:32:00",
@@ -27699,17 +27622,24 @@
         "milestone": true
       },
       {
-        "uid": 99,
-        "name": "🌕 Firefox の e2e の 8 件（あとで・未定）",
-        "start": "2026-12-26T20:25:00",
-        "finish": "2026-12-26T20:25:00",
+        "uid": 27,
+        "name": "🌕 高速起動（案 D'）: 設計と実装",
+        "start": "2026-10-25T23:21:00",
+        "finish": "2026-10-26T00:20:00",
         "milestone": false
       },
       {
-        "uid": 100,
-        "name": "🌑 テーマの切り替えの途中のビューの一時的なずれ（あとで・未定）",
-        "start": "2027-01-03T09:00:00",
-        "finish": "2027-01-03T12:00:00",
+        "uid": 34,
+        "name": "🌕 高速起動（案 D'）: 別のセッションのレビュー 1 回目（不合格）",
+        "start": "2026-10-26T00:22:00",
+        "finish": "2026-10-26T00:46:00",
+        "milestone": false
+      },
+      {
+        "uid": 35,
+        "name": "🌕 高速起動（案 D'）: 指摘の直しと確かめ直し 2 回目（往復）",
+        "start": "2026-10-26T00:46:00",
+        "finish": "2026-10-26T01:31:00",
         "milestone": false
       },
       {
@@ -27717,6 +27647,20 @@
         "name": "🌕 高速起動（案 D'）: 確かめ直し 3 回目（合格）",
         "start": "2026-10-26T01:31:00",
         "finish": "2026-10-26T01:40:00",
+        "milestone": false
+      },
+      {
+        "uid": 36,
+        "name": "🌕 高速起動（案 D'）: コミット・develop へ push（0e47d9e）",
+        "start": "2026-10-26T01:42:00",
+        "finish": "2026-10-26T01:42:00",
+        "milestone": true
+      },
+      {
+        "uid": 83,
+        "name": "🌕 ベータ版の作り（noindex だけ）",
+        "start": "2026-10-26T07:32:00",
+        "finish": "2026-10-26T07:50:00",
         "milestone": false
       },
       {
@@ -27734,38 +27678,10 @@
         "milestone": true
       },
       {
-        "uid": 104,
-        "name": "🌕 詳細の検討（仕様の案と試作まで）",
-        "start": "2026-10-26T08:37:00",
-        "finish": "2026-10-26T21:56:00",
-        "milestone": false
-      },
-      {
-        "uid": 105,
-        "name": "🌕 ヘルプの検討（全画面の層と SVG の図）",
-        "start": "2026-10-26T08:37:00",
-        "finish": "2026-10-26T21:26:00",
-        "milestone": false
-      },
-      {
-        "uid": 106,
-        "name": "🌕 レビュー 1 回目（不合格・12 件）",
-        "start": "2026-10-29T02:14:00",
-        "finish": "2026-10-29T02:34:00",
-        "milestone": false
-      },
-      {
-        "uid": 107,
-        "name": "🌕 1 回目の指摘の直し（12 件）",
-        "start": "2026-10-29T02:34:00",
-        "finish": "2026-10-29T02:58:00",
-        "milestone": false
-      },
-      {
-        "uid": 108,
-        "name": "🌕 develop へ push（30c3ccc）",
-        "start": "2026-10-30T07:29:00",
-        "finish": "2026-10-30T07:29:00",
+        "uid": 84,
+        "name": "🌕 main に docs/grsmd-beta.html を置いた（0f8397f）",
+        "start": "2026-10-26T08:29:00",
+        "finish": "2026-10-26T08:29:00",
         "milestone": true
       },
       {
@@ -27776,46 +27692,11 @@
         "milestone": false
       },
       {
-        "uid": 110,
-        "name": "🌕 測定",
-        "start": "2026-10-28T21:27:00",
-        "finish": "2026-10-28T21:54:00",
+        "uid": 131,
+        "name": "🌕 オーナーへの問い（AQ1〜AQ8 に決まった）",
+        "start": "2026-10-28T21:30:00",
+        "finish": "2026-10-29T02:31:00",
         "milestone": false
-      },
-      {
-        "uid": 111,
-        "name": "🌕 仕様書（実装と並べて書いた）",
-        "start": "2026-10-29T01:55:00",
-        "finish": "2026-10-29T03:53:00",
-        "milestone": false
-      },
-      {
-        "uid": 112,
-        "name": "🌕 build:beta と main への PR #4（BOSS）",
-        "start": "2026-10-30T02:00:00",
-        "finish": "2026-10-30T02:02:00",
-        "milestone": false
-      },
-      {
-        "uid": 113,
-        "name": "🌕 beta2 を main に（オーナーが PR #4 をマージ）",
-        "start": "2026-10-31T04:26:00",
-        "finish": "2026-10-31T04:26:00",
-        "milestone": true
-      },
-      {
-        "uid": 114,
-        "name": "🌕 build:beta と main への PR #5（BOSS）",
-        "start": "2026-10-31T08:30:00",
-        "finish": "2026-10-31T08:30:00",
-        "milestone": true
-      },
-      {
-        "uid": 115,
-        "name": "🌕 grsmd-qa スキル（develop 0f6e49c・main ee81056）",
-        "start": "2026-10-28T05:15:00",
-        "finish": "2026-10-28T05:15:00",
-        "milestone": true
       },
       {
         "uid": 116,
@@ -27839,6 +27720,13 @@
         "milestone": true
       },
       {
+        "uid": 110,
+        "name": "🌕 測定",
+        "start": "2026-10-28T21:27:00",
+        "finish": "2026-10-28T21:54:00",
+        "milestone": false
+      },
+      {
         "uid": 119,
         "name": "🌕 実装",
         "start": "2026-10-28T21:54:00",
@@ -27860,80 +27748,31 @@
         "milestone": true
       },
       {
-        "uid": 122,
-        "name": "🌕 実装",
-        "start": "2026-10-29T01:55:00",
-        "finish": "2026-10-29T03:53:00",
+        "uid": 146,
+        "name": "🌕 済: .md 以外の編集の問 18・19 に答えた（NE-31・NE-32）",
+        "start": "2026-10-29T03:54:00",
+        "finish": "2026-10-29T06:43:00",
         "milestone": false
       },
       {
-        "uid": 123,
-        "name": "🌕 レビューと直し（5 回目で合格）",
-        "start": "2026-10-29T03:53:00",
-        "finish": "2026-10-30T01:58:00",
+        "uid": 147,
+        "name": "🌕 済: パレットの「::」ダブルクリックの 3 問に答えた（PD1〜PD3）",
+        "start": "2026-10-29T04:06:00",
+        "finish": "2026-10-29T06:45:00",
         "milestone": false
       },
       {
-        "uid": 124,
-        "name": "🌕 develop へ push（250192d）",
-        "start": "2026-10-30T02:00:00",
-        "finish": "2026-10-30T02:00:00",
-        "milestone": true
+        "uid": 149,
+        "name": "🌕 済: .md 以外の編集の問 20 に答えた（NE-33: gzip の上限 1,490 kB）",
+        "start": "2026-10-29T08:31:00",
+        "finish": "2026-10-29T21:46:00",
+        "milestone": false
       },
       {
         "uid": 125,
         "name": "🌕 検討と実装",
         "start": "2026-10-29T04:04:00",
         "finish": "2026-10-29T07:15:00",
-        "milestone": false
-      },
-      {
-        "uid": 126,
-        "name": "🌕 ② オーナーの iPad での確認（beta2。中断中。再開の時期はオーナーが決める）",
-        "start": "2026-10-31T04:33:00",
-        "finish": "2026-12-26T20:25:00",
-        "milestone": false
-      },
-      {
-        "uid": 127,
-        "name": "🌕 済: GitHub 連携のヘルプの聞き直しに答えた（GHH-1〜9）",
-        "start": "2026-10-29T01:05:00",
-        "finish": "2026-10-29T08:04:00",
-        "milestone": false
-      },
-      {
-        "uid": 128,
-        "name": "🌕 Chrome と Edge の「パスワードを保存」の吹き出しの確認",
-        "start": "2026-10-28T21:30:00",
-        "finish": "2026-10-29T01:55:00",
-        "milestone": false
-      },
-      {
-        "uid": 129,
-        "name": "🌕 仕様の裁定（D1〜D37。オーナーの OK）",
-        "start": "2026-10-26T21:56:00",
-        "finish": "2026-10-29T01:55:00",
-        "milestone": false
-      },
-      {
-        "uid": 130,
-        "name": "🌕 gzip の上限の判断（NE-29: 1,480 kB）",
-        "start": "2026-10-28T21:30:00",
-        "finish": "2026-10-29T00:58:00",
-        "milestone": false
-      },
-      {
-        "uid": 131,
-        "name": "🌕 オーナーへの問い（AQ1〜AQ8 に決まった）",
-        "start": "2026-10-28T21:30:00",
-        "finish": "2026-10-29T02:31:00",
-        "milestone": false
-      },
-      {
-        "uid": 132,
-        "name": "🌕 どの beta に入れるか（NE-28: beta2）",
-        "start": "2026-10-28T21:30:00",
-        "finish": "2026-10-29T00:58:00",
         "milestone": false
       },
       {
@@ -27951,18 +27790,32 @@
         "milestone": true
       },
       {
-        "uid": 135,
-        "name": "🌕 済: beta3 の PR #5 をマージした（beta3 を main に）",
-        "start": "2026-10-31T08:40:00",
-        "finish": "2026-10-31T08:40:00",
-        "milestone": true
+        "uid": 132,
+        "name": "🌕 どの beta に入れるか（NE-28: beta2）",
+        "start": "2026-10-28T21:30:00",
+        "finish": "2026-10-29T00:58:00",
+        "milestone": false
       },
       {
-        "uid": 136,
-        "name": "🌕 gzip を測る（1,482.59 kB。上限 1,490 kB の内）",
-        "start": "2026-10-30T02:00:00",
-        "finish": "2026-10-30T02:00:00",
-        "milestone": true
+        "uid": 130,
+        "name": "🌕 gzip の上限の判断（NE-29: 1,480 kB）",
+        "start": "2026-10-28T21:30:00",
+        "finish": "2026-10-29T00:58:00",
+        "milestone": false
+      },
+      {
+        "uid": 111,
+        "name": "🌕 仕様書（実装と並べて書いた）",
+        "start": "2026-10-29T01:55:00",
+        "finish": "2026-10-29T03:53:00",
+        "milestone": false
+      },
+      {
+        "uid": 122,
+        "name": "🌕 実装",
+        "start": "2026-10-29T01:55:00",
+        "finish": "2026-10-29T03:53:00",
+        "milestone": false
       },
       {
         "uid": 137,
@@ -27972,38 +27825,185 @@
         "milestone": false
       },
       {
-        "uid": 138,
-        "name": "🌕 AQ1・AQ5・AQ6・AQ9〜AQ17・D29・.markdown の直し",
-        "start": "2026-10-30T02:02:00",
-        "finish": "2026-10-30T05:00:00",
+        "uid": 123,
+        "name": "🌕 レビューと直し（5 回目で合格）",
+        "start": "2026-10-29T03:53:00",
+        "finish": "2026-10-30T01:58:00",
         "milestone": false
       },
       {
-        "uid": 139,
-        "name": "🌕 レビュー 2・3 回目と直し（3 回目で合格）",
-        "start": "2026-10-31T04:57:00",
-        "finish": "2026-10-31T05:51:00",
-        "milestone": false
-      },
-      {
-        "uid": 140,
-        "name": "🌕 develop へ push（3e1126d）",
-        "start": "2026-10-31T06:00:00",
-        "finish": "2026-10-31T06:00:00",
+        "uid": 136,
+        "name": "🌕 gzip を測る（1,482.59 kB。上限 1,490 kB の内）",
+        "start": "2026-10-30T02:00:00",
+        "finish": "2026-10-30T02:00:00",
         "milestone": true
       },
       {
-        "uid": 141,
-        "name": "🌕 済: 照合の GQA 問 2-4〜2-8 に答えた（AQ9〜AQ13）",
-        "start": "2026-10-29T02:35:00",
-        "finish": "2026-10-29T07:00:00",
+        "uid": 124,
+        "name": "🌕 develop へ push（250192d）",
+        "start": "2026-10-30T02:00:00",
+        "finish": "2026-10-30T02:00:00",
+        "milestone": true
+      },
+      {
+        "uid": 153,
+        "name": "🌕 調べ（担当 fix-render-hang-on-large）",
+        "start": "2026-10-29T08:30:00",
+        "finish": "2026-10-29T08:53:00",
         "milestone": false
       },
       {
-        "uid": 142,
-        "name": "🌕 develop を取り込み、番号を振り直す",
-        "start": "2026-10-30T02:02:00",
-        "finish": "2026-10-30T02:17:00",
+        "uid": 154,
+        "name": "🌕 決めた: アプリは直さない（案 A）",
+        "start": "2026-10-29T08:53:00",
+        "finish": "2026-10-29T08:53:00",
+        "milestone": true
+      },
+      {
+        "uid": 112,
+        "name": "🌕 build:beta と main への PR #4（BOSS）",
+        "start": "2026-10-30T02:00:00",
+        "finish": "2026-10-30T02:02:00",
+        "milestone": false
+      },
+      {
+        "uid": 113,
+        "name": "🌕 beta2 を main に（オーナーが PR #4 をマージ）",
+        "start": "2026-10-31T04:26:00",
+        "finish": "2026-10-31T04:26:00",
+        "milestone": true
+      },
+      {
+        "uid": 175,
+        "name": "🌕 済: マージの後のブランチ beta2 を消してよいと答えた",
+        "start": "2026-10-31T07:26:00",
+        "finish": "2026-10-31T07:26:00",
+        "milestone": true
+      },
+      {
+        "uid": 176,
+        "name": "🌕 ブランチ beta2 を消した（BOSS）",
+        "start": "2026-10-31T07:26:00",
+        "finish": "2026-10-31T07:26:00",
+        "milestone": true
+      },
+      {
+        "uid": 126,
+        "name": "🌕 ② オーナーの iPad での確認（beta2。中断中。再開の時期はオーナーが決める）",
+        "start": "2026-10-31T04:33:00",
+        "finish": "2026-12-26T20:25:00",
+        "milestone": false
+      },
+      {
+        "uid": 178,
+        "name": "🌕 済: iPad の不合格の直しを「始めてよい」と言った",
+        "start": "2026-10-31T08:28:00",
+        "finish": "2026-10-31T08:28:00",
+        "milestone": true
+      },
+      {
+        "uid": 177,
+        "name": "🌕 iPad の直しと R1・R6: 実装（ダブルタップ・[Edit] の後のカーソル・JSON の上部バー・[?] の切れ・R1 [Edit] を緑・R6 ボタンの形）",
+        "start": "2026-10-31T08:28:00",
+        "finish": "2026-10-31T10:53:00",
+        "milestone": false
+      },
+      {
+        "uid": 202,
+        "name": "🌕 済: iPad の直しの GQA（問 1 ダブルタップの拡大・問 2 [?] の切れ）に答えた",
+        "start": "2026-10-31T09:12:00",
+        "finish": "2026-10-31T09:43:00",
+        "milestone": false
+      },
+      {
+        "uid": 206,
+        "name": "🌕 済: iPad の直しと R1・R6 の commit を OK した",
+        "start": "2026-10-31T10:53:00",
+        "finish": "2026-10-31T10:53:00",
+        "milestone": true
+      },
+      {
+        "uid": 187,
+        "name": "🌕 iPad の直しと R1・R6: レビュー（別の SUB）",
+        "start": "2026-10-31T10:55:00",
+        "finish": "2026-10-31T11:56:00",
+        "milestone": false
+      },
+      {
+        "uid": 215,
+        "name": "🌕 iPad の直しと R1・R6: レビュー 1 回目の指摘の直し（Medium 2・Low 5）",
+        "start": "2026-10-31T11:05:00",
+        "finish": "2026-10-31T11:26:00",
+        "milestone": false
+      },
+      {
+        "uid": 217,
+        "name": "🌕 済: iPad の直し（指摘の直しと表の縦の上寄せ）の commit を OK した",
+        "start": "2026-10-31T11:26:00",
+        "finish": "2026-10-31T11:26:00",
+        "milestone": true
+      },
+      {
+        "uid": 188,
+        "name": "🌕 iPad の直しと R1・R6: develop へ push（BOSS）",
+        "start": "2026-10-31T11:57:00",
+        "finish": "2026-10-31T11:57:00",
+        "milestone": true
+      },
+      {
+        "uid": 104,
+        "name": "🌕 詳細の検討（仕様の案と試作まで）",
+        "start": "2026-10-26T08:37:00",
+        "finish": "2026-10-26T21:56:00",
+        "milestone": false
+      },
+      {
+        "uid": 128,
+        "name": "🌕 Chrome と Edge の「パスワードを保存」の吹き出しの確認",
+        "start": "2026-10-28T21:30:00",
+        "finish": "2026-10-29T01:55:00",
+        "milestone": false
+      },
+      {
+        "uid": 129,
+        "name": "🌕 仕様の裁定（D1〜D37。オーナーの OK）",
+        "start": "2026-10-26T21:56:00",
+        "finish": "2026-10-29T01:55:00",
+        "milestone": false
+      },
+      {
+        "uid": 105,
+        "name": "🌕 ヘルプの検討（全画面の層と SVG の図）",
+        "start": "2026-10-26T08:37:00",
+        "finish": "2026-10-26T21:26:00",
+        "milestone": false
+      },
+      {
+        "uid": 127,
+        "name": "🌕 済: GitHub 連携のヘルプの聞き直しに答えた（GHH-1〜9）",
+        "start": "2026-10-29T01:05:00",
+        "finish": "2026-10-29T08:04:00",
+        "milestone": false
+      },
+      {
+        "uid": 30,
+        "name": "🌕 実装（本体とヘルプ）",
+        "start": "2026-10-29T01:55:00",
+        "finish": "2026-10-29T02:14:00",
+        "milestone": false
+      },
+      {
+        "uid": 106,
+        "name": "🌕 レビュー 1 回目（不合格・12 件）",
+        "start": "2026-10-29T02:14:00",
+        "finish": "2026-10-29T02:34:00",
+        "milestone": false
+      },
+      {
+        "uid": 107,
+        "name": "🌕 1 回目の指摘の直し（12 件）",
+        "start": "2026-10-29T02:34:00",
+        "finish": "2026-10-29T02:58:00",
         "milestone": false
       },
       {
@@ -28014,45 +28014,10 @@
         "milestone": false
       },
       {
-        "uid": 144,
-        "name": "🌖 ⑥ gr-scheduler: 用語集の問 5-2-3（rowId の呼び名）と、問 5 の OK",
-        "start": "2027-01-03T09:00:00",
-        "finish": "2027-01-03T10:00:00",
-        "milestone": false
-      },
-      {
-        "uid": 145,
-        "name": "🌕 ⑦ gr-scheduler: CR-851 の行レビュー（締め 11-01 18:00）",
-        "start": "2026-12-03T00:00:00",
-        "finish": "2026-12-04T23:59:00",
-        "milestone": false
-      },
-      {
-        "uid": 146,
-        "name": "🌕 済: .md 以外の編集の問 18・19 に答えた（NE-31・NE-32）",
-        "start": "2026-10-29T03:54:00",
-        "finish": "2026-10-29T06:43:00",
-        "milestone": false
-      },
-      {
-        "uid": 147,
-        "name": "🌕 済: パレットの「::」ダブルクリックの 3 問に答えた（PD1〜PD3）",
-        "start": "2026-10-29T04:06:00",
-        "finish": "2026-10-29T06:45:00",
-        "milestone": false
-      },
-      {
-        "uid": 148,
-        "name": "🌕 済: 照合の GQA 問 2-5-2 に答えた（AQ14: タグ文字の見せ方）",
-        "start": "2026-10-29T07:00:00",
-        "finish": "2026-10-29T21:47:00",
-        "milestone": false
-      },
-      {
-        "uid": 149,
-        "name": "🌕 済: .md 以外の編集の問 20 に答えた（NE-33: gzip の上限 1,490 kB）",
-        "start": "2026-10-29T08:31:00",
-        "finish": "2026-10-29T21:46:00",
+        "uid": 142,
+        "name": "🌕 develop を取り込み、番号を振り直す",
+        "start": "2026-10-30T02:02:00",
+        "finish": "2026-10-30T02:17:00",
         "milestone": false
       },
       {
@@ -28060,6 +28025,13 @@
         "name": "🌕 ヘルプを feature/github-edit に入れる",
         "start": "2026-10-30T02:17:00",
         "finish": "2026-10-30T05:32:00",
+        "milestone": false
+      },
+      {
+        "uid": 158,
+        "name": "🌕 済: GitHub 編集の問 8 に答えた（D38: beta3 の gzip の上限 1,510 kB）",
+        "start": "2026-10-30T02:20:00",
+        "finish": "2026-10-30T04:49:00",
         "milestone": false
       },
       {
@@ -28077,24 +28049,38 @@
         "milestone": false
       },
       {
-        "uid": 153,
-        "name": "🌕 調べ（担当 fix-render-hang-on-large）",
-        "start": "2026-10-29T08:30:00",
-        "finish": "2026-10-29T08:53:00",
+        "uid": 108,
+        "name": "🌕 develop へ push（30c3ccc）",
+        "start": "2026-10-30T07:29:00",
+        "finish": "2026-10-30T07:29:00",
+        "milestone": true
+      },
+      {
+        "uid": 141,
+        "name": "🌕 済: 照合の GQA 問 2-4〜2-8 に答えた（AQ9〜AQ13）",
+        "start": "2026-10-29T02:35:00",
+        "finish": "2026-10-29T07:00:00",
         "milestone": false
       },
       {
-        "uid": 154,
-        "name": "🌕 決めた: アプリは直さない（案 A）",
-        "start": "2026-10-29T08:53:00",
-        "finish": "2026-10-29T08:53:00",
-        "milestone": true
+        "uid": 148,
+        "name": "🌕 済: 照合の GQA 問 2-5-2 に答えた（AQ14: タグ文字の見せ方）",
+        "start": "2026-10-29T07:00:00",
+        "finish": "2026-10-29T21:47:00",
+        "milestone": false
       },
       {
         "uid": 156,
         "name": "🌕 済: 照合の問 5〜7 に答えた（AQ15〜AQ17。AQ14 の見本の見た目は OK）",
         "start": "2026-10-30T02:06:00",
         "finish": "2026-10-30T04:49:00",
+        "milestone": false
+      },
+      {
+        "uid": 159,
+        "name": "🌕 済: 照合の問 8 に答えた（AQ18: 見えない文字のことは仕様書にだけ書く）",
+        "start": "2026-10-30T05:39:00",
+        "finish": "2026-10-30T07:39:00",
         "milestone": false
       },
       {
@@ -28105,17 +28091,24 @@
         "milestone": false
       },
       {
-        "uid": 158,
-        "name": "🌕 済: GitHub 編集の問 8 に答えた（D38: beta3 の gzip の上限 1,510 kB）",
-        "start": "2026-10-30T02:20:00",
-        "finish": "2026-10-30T04:49:00",
+        "uid": 144,
+        "name": "🌖 ⑥ gr-scheduler: 用語集の問 5-2-3（rowId の呼び名）と、問 5 の OK",
+        "start": "2027-01-03T09:00:00",
+        "finish": "2027-01-03T10:00:00",
         "milestone": false
       },
       {
-        "uid": 159,
-        "name": "🌕 済: 照合の問 8 に答えた（AQ18: 見えない文字のことは仕様書にだけ書く）",
-        "start": "2026-10-30T05:39:00",
-        "finish": "2026-10-30T07:39:00",
+        "uid": 145,
+        "name": "🌕 ⑦ gr-scheduler: CR-851 の行レビュー（締め 11-01 18:00）",
+        "start": "2026-12-03T00:00:00",
+        "finish": "2026-12-04T23:59:00",
+        "milestone": false
+      },
+      {
+        "uid": 138,
+        "name": "🌕 AQ1・AQ5・AQ6・AQ9〜AQ17・D29・.markdown の直し",
+        "start": "2026-10-30T02:02:00",
+        "finish": "2026-10-30T05:00:00",
         "milestone": false
       },
       {
@@ -28131,6 +28124,20 @@
         "start": "2026-10-30T05:38:00",
         "finish": "2026-10-31T04:57:00",
         "milestone": false
+      },
+      {
+        "uid": 139,
+        "name": "🌕 レビュー 2・3 回目と直し（3 回目で合格）",
+        "start": "2026-10-31T04:57:00",
+        "finish": "2026-10-31T05:51:00",
+        "milestone": false
+      },
+      {
+        "uid": 140,
+        "name": "🌕 develop へ push（3e1126d）",
+        "start": "2026-10-31T06:00:00",
+        "finish": "2026-10-31T06:00:00",
+        "milestone": true
       },
       {
         "uid": 162,
@@ -28151,6 +28158,83 @@
         "name": "🌕 develop へ push（e650b28）",
         "start": "2026-10-31T04:24:00",
         "finish": "2026-10-31T04:24:00",
+        "milestone": true
+      },
+      {
+        "uid": 114,
+        "name": "🌕 build:beta と main への PR #5（BOSS）",
+        "start": "2026-10-31T08:30:00",
+        "finish": "2026-10-31T08:30:00",
+        "milestone": true
+      },
+      {
+        "uid": 135,
+        "name": "🌕 済: beta3 の PR #5 をマージした（beta3 を main に）",
+        "start": "2026-10-31T08:40:00",
+        "finish": "2026-10-31T08:40:00",
+        "milestone": true
+      },
+      {
+        "uid": 23,
+        "name": "🌕 ⑧ ベータ版で確かめる（G4。iPad の実機は中断のまま）",
+        "start": "2026-11-01T14:35:00",
+        "finish": "2026-11-01T14:45:00",
+        "milestone": false
+      },
+      {
+        "uid": 190,
+        "name": "🌕 ライセンスを Apache 2.0 に変える: 案・GQA・実装（LIC-1〜LIC-8）",
+        "start": "2026-10-31T08:44:00",
+        "finish": "2026-10-31T10:53:00",
+        "milestone": false
+      },
+      {
+        "uid": 191,
+        "name": "🌕 済: ライセンスを Apache 2.0 に変える案の GQA に答えた（6 問）",
+        "start": "2026-10-31T08:47:00",
+        "finish": "2026-10-31T09:26:00",
+        "milestone": false
+      },
+      {
+        "uid": 196,
+        "name": "🌕 済: ライセンスの 2 回目の GQA（問 2-2・3-2・5-2）に答えた",
+        "start": "2026-10-31T09:30:00",
+        "finish": "2026-10-31T09:44:00",
+        "milestone": false
+      },
+      {
+        "uid": 204,
+        "name": "🌕 済: ライセンスの変更の commit を OK した",
+        "start": "2026-10-31T10:53:00",
+        "finish": "2026-10-31T10:53:00",
+        "milestone": true
+      },
+      {
+        "uid": 194,
+        "name": "🌕 ライセンスの変更: レビュー（別の SUB）",
+        "start": "2026-10-31T10:55:00",
+        "finish": "2026-10-31T11:28:00",
+        "milestone": false
+      },
+      {
+        "uid": 216,
+        "name": "🌕 ライセンスの変更: レビュー 1 回目の指摘の直し（Low 2）",
+        "start": "2026-10-31T11:21:00",
+        "finish": "2026-10-31T11:26:00",
+        "milestone": false
+      },
+      {
+        "uid": 221,
+        "name": "🌕 ライセンスの変更: develop を取り込み、ぶつかりを解く",
+        "start": "2026-10-31T11:55:00",
+        "finish": "2026-10-31T12:04:00",
+        "milestone": false
+      },
+      {
+        "uid": 195,
+        "name": "🌕 ライセンスの変更: develop へ push（BOSS）",
+        "start": "2026-10-31T12:05:00",
+        "finish": "2026-10-31T12:05:00",
         "milestone": true
       },
       {
@@ -28196,6 +28280,13 @@
         "milestone": false
       },
       {
+        "uid": 208,
+        "name": "🌕 済: gr-handoverの GQA（実地の試験・settings.json の移し替え。問 3）に答えた",
+        "start": "2026-10-31T09:44:00",
+        "finish": "2026-10-31T10:35:00",
+        "milestone": false
+      },
+      {
         "uid": 172,
         "name": "🌑 ⑤ gr-handoverの実地の試験を「始めてよい」と言う（SUB が答えを読んだ後）",
         "start": "2027-01-03T09:00:00",
@@ -28217,164 +28308,10 @@
         "milestone": false
       },
       {
-        "uid": 175,
-        "name": "🌕 済: マージの後のブランチ beta2 を消してよいと答えた",
-        "start": "2026-10-31T07:26:00",
-        "finish": "2026-10-31T07:26:00",
-        "milestone": true
-      },
-      {
-        "uid": 176,
-        "name": "🌕 ブランチ beta2 を消した（BOSS）",
-        "start": "2026-10-31T07:26:00",
-        "finish": "2026-10-31T07:26:00",
-        "milestone": true
-      },
-      {
-        "uid": 177,
-        "name": "🌕 iPad の直しと R1・R6: 実装（ダブルタップ・[Edit] の後のカーソル・JSON の上部バー・[?] の切れ・R1 [Edit] を緑・R6 ボタンの形）",
-        "start": "2026-10-31T08:28:00",
-        "finish": "2026-10-31T10:53:00",
-        "milestone": false
-      },
-      {
-        "uid": 178,
-        "name": "🌕 済: iPad の不合格の直しを「始めてよい」と言った",
-        "start": "2026-10-31T08:28:00",
-        "finish": "2026-10-31T08:28:00",
-        "milestone": true
-      },
-      {
-        "uid": 179,
-        "name": "🌕 検討（測った数と案 a〜d）",
-        "start": "2026-10-31T05:01:00",
-        "finish": "2026-10-31T05:08:00",
-        "milestone": false
-      },
-      {
-        "uid": 180,
-        "name": "🌕 済: ヘルプを短くする GQA（問 1〜3）に答えた",
-        "start": "2026-10-31T05:08:00",
-        "finish": "2026-10-31T09:36:00",
-        "milestone": false
-      },
-      {
-        "uid": 181,
-        "name": "🌕 ヘルプを短くする: 実装（HT-1〜HT-6）",
-        "start": "2026-10-31T10:05:00",
-        "finish": "2026-10-31T11:03:00",
-        "milestone": false
-      },
-      {
-        "uid": 183,
-        "name": "🌑 SKILL 化（BOSSBOSS が担当）",
-        "start": "2026-12-28T19:41:00",
-        "finish": "2027-01-01T04:41:00",
-        "milestone": false
-      },
-      {
-        "uid": 186,
-        "name": "🌕 GQA の SKILL の直し（grsmd-qa を GQA の名と BOSS・SUB の呼び名にそろえる）",
-        "start": "2026-10-31T08:28:00",
-        "finish": "2026-10-31T11:26:00",
-        "milestone": false
-      },
-      {
-        "uid": 187,
-        "name": "🌕 iPad の直しと R1・R6: レビュー（別の SUB）",
-        "start": "2026-10-31T10:55:00",
-        "finish": "2026-10-31T11:56:00",
-        "milestone": false
-      },
-      {
-        "uid": 188,
-        "name": "🌕 iPad の直しと R1・R6: develop へ push（BOSS）",
-        "start": "2026-10-31T11:57:00",
-        "finish": "2026-10-31T11:57:00",
-        "milestone": true
-      },
-      {
-        "uid": 189,
-        "name": "🌕 済: GQA の SKILL の直しの範囲を GQA で答えた",
-        "start": "2026-10-31T08:32:00",
-        "finish": "2026-10-31T09:23:00",
-        "milestone": false
-      },
-      {
-        "uid": 190,
-        "name": "🌕 ライセンスを Apache 2.0 に変える: 案・GQA・実装（LIC-1〜LIC-8）",
-        "start": "2026-10-31T08:44:00",
-        "finish": "2026-10-31T10:53:00",
-        "milestone": false
-      },
-      {
-        "uid": 191,
-        "name": "🌕 済: ライセンスを Apache 2.0 に変える案の GQA に答えた（6 問）",
-        "start": "2026-10-31T08:47:00",
-        "finish": "2026-10-31T09:26:00",
-        "milestone": false
-      },
-      {
-        "uid": 192,
-        "name": "🌕 ヘルプを短くする: レビュー（別の SUB）",
-        "start": "2026-10-31T11:37:00",
-        "finish": "2026-10-31T12:09:00",
-        "milestone": false
-      },
-      {
-        "uid": 194,
-        "name": "🌕 ライセンスの変更: レビュー（別の SUB）",
-        "start": "2026-10-31T10:55:00",
-        "finish": "2026-10-31T11:28:00",
-        "milestone": false
-      },
-      {
-        "uid": 195,
-        "name": "🌕 ライセンスの変更: develop へ push（BOSS）",
-        "start": "2026-10-31T12:05:00",
-        "finish": "2026-10-31T12:05:00",
-        "milestone": true
-      },
-      {
-        "uid": 196,
-        "name": "🌕 済: ライセンスの 2 回目の GQA（問 2-2・3-2・5-2）に答えた",
-        "start": "2026-10-31T09:30:00",
-        "finish": "2026-10-31T09:44:00",
-        "milestone": false
-      },
-      {
-        "uid": 197,
-        "name": "🌕 済: GQA の SKILL の 2 回目の GQA（問 3 description・問 6 文の決まり）に答えた",
-        "start": "2026-10-31T09:31:00",
-        "finish": "2026-10-31T11:15:00",
-        "milestone": false
-      },
-      {
         "uid": 198,
         "name": "🌕 済: 聞き取りの 6 回目の GQA（問 7 R5・問 8 R6）に答えた",
         "start": "2026-10-31T09:37:00",
         "finish": "2026-10-31T09:48:00",
-        "milestone": false
-      },
-      {
-        "uid": 200,
-        "name": "🌕 済: ヘルプを短くする 2 回目の GQA（問 1-2・問 1-3）に答えた",
-        "start": "2026-10-31T09:39:00",
-        "finish": "2026-10-31T10:04:00",
-        "milestone": false
-      },
-      {
-        "uid": 201,
-        "name": "🌕 ヘルプを短くする: develop へ push（BOSS）",
-        "start": "2026-10-31T12:22:00",
-        "finish": "2026-10-31T12:22:00",
-        "milestone": true
-      },
-      {
-        "uid": 202,
-        "name": "🌕 済: iPad の直しの GQA（問 1 ダブルタップの拡大・問 2 [?] の切れ）に答えた",
-        "start": "2026-10-31T09:12:00",
-        "finish": "2026-10-31T09:43:00",
         "milestone": false
       },
       {
@@ -28385,67 +28322,11 @@
         "milestone": false
       },
       {
-        "uid": 204,
-        "name": "🌕 済: ライセンスの変更の commit を OK した",
-        "start": "2026-10-31T10:53:00",
-        "finish": "2026-10-31T10:53:00",
-        "milestone": true
-      },
-      {
         "uid": 205,
         "name": "🌕 済: 聞き取りの 7 回目の GQA（問 7-2・7-3・9 R5）に答えた",
         "start": "2026-10-31T09:52:00",
         "finish": "2026-10-31T10:54:00",
         "milestone": false
-      },
-      {
-        "uid": 206,
-        "name": "🌕 済: iPad の直しと R1・R6 の commit を OK した",
-        "start": "2026-10-31T10:53:00",
-        "finish": "2026-10-31T10:53:00",
-        "milestone": true
-      },
-      {
-        "uid": 207,
-        "name": "🌕 済: ヘルプの問 1-4（Search → Find と呼び替えるか）に答えた",
-        "start": "2026-10-31T10:25:00",
-        "finish": "2026-10-31T10:57:00",
-        "milestone": false
-      },
-      {
-        "uid": 208,
-        "name": "🌕 済: gr-handoverの GQA（実地の試験・settings.json の移し替え。問 3）に答えた",
-        "start": "2026-10-31T09:44:00",
-        "finish": "2026-10-31T10:35:00",
-        "milestone": false
-      },
-      {
-        "uid": 209,
-        "name": "🌕 GQA の SKILL の直し: レビュー（別の SUB）",
-        "start": "2026-10-31T11:36:00",
-        "finish": "2026-10-31T12:29:00",
-        "milestone": false
-      },
-      {
-        "uid": 210,
-        "name": "🌕 GQA の SKILL の直し: develop へ push（BOSS）",
-        "start": "2026-10-31T12:29:00",
-        "finish": "2026-10-31T12:29:00",
-        "milestone": true
-      },
-      {
-        "uid": 211,
-        "name": "🌕 G1: iPad の直し（R1・R6 込み）とライセンスが develop に入る",
-        "start": "2026-10-31T12:05:00",
-        "finish": "2026-10-31T12:05:00",
-        "milestone": true
-      },
-      {
-        "uid": 212,
-        "name": "🌕 G2: ヘルプの削減と GQA の SKILL の直しが develop に入る（機能を締める）",
-        "start": "2026-10-31T12:29:00",
-        "finish": "2026-10-31T12:29:00",
-        "milestone": true
       },
       {
         "uid": 213,
@@ -28462,59 +28343,10 @@
         "milestone": true
       },
       {
-        "uid": 215,
-        "name": "🌕 iPad の直しと R1・R6: レビュー 1 回目の指摘の直し（Medium 2・Low 5）",
-        "start": "2026-10-31T11:05:00",
-        "finish": "2026-10-31T11:26:00",
-        "milestone": false
-      },
-      {
-        "uid": 216,
-        "name": "🌕 ライセンスの変更: レビュー 1 回目の指摘の直し（Low 2）",
-        "start": "2026-10-31T11:21:00",
-        "finish": "2026-10-31T11:26:00",
-        "milestone": false
-      },
-      {
-        "uid": 217,
-        "name": "🌕 済: iPad の直し（指摘の直しと表の縦の上寄せ）の commit を OK した",
-        "start": "2026-10-31T11:26:00",
-        "finish": "2026-10-31T11:26:00",
-        "milestone": true
-      },
-      {
-        "uid": 218,
-        "name": "🌕 GQA の SKILL の直し: レビュー 1 回目の指摘の直し（Medium 1・Low 4）",
-        "start": "2026-10-31T11:36:00",
-        "finish": "2026-10-31T12:23:00",
-        "milestone": false
-      },
-      {
-        "uid": 219,
-        "name": "🌕 ヘルプを短くする: レビュー 1 回目の指摘の直し（Medium 1・Low 2）",
-        "start": "2026-10-31T11:37:00",
-        "finish": "2026-10-31T11:40:00",
-        "milestone": false
-      },
-      {
         "uid": 220,
         "name": "🌕 ⑳ 聞き取りの 9 回目の GQA（R5: a 手で試す・b 試さず対策・c 試さず閉じる）に答える（急がない）",
         "start": "2026-10-31T15:10:00",
         "finish": "2026-10-31T15:35:00",
-        "milestone": false
-      },
-      {
-        "uid": 221,
-        "name": "🌕 ライセンスの変更: develop を取り込み、ぶつかりを解く",
-        "start": "2026-10-31T11:55:00",
-        "finish": "2026-10-31T12:04:00",
-        "milestone": false
-      },
-      {
-        "uid": 222,
-        "name": "🌑 AT-PERF-12 が落ちる（全部のブロックを消す。上限 300 ms に対して 334 ms。あとで・未定）",
-        "start": "2027-01-03T09:00:00",
-        "finish": "2027-01-03T15:00:00",
         "milestone": false
       },
       {
@@ -28525,13 +28357,6 @@
         "milestone": true
       },
       {
-        "uid": 224,
-        "name": "🌕 ⑳' GitHub 連携を試す（beta3 のベータ版。PRT-AK01〜AK06）",
-        "start": "2026-10-31T13:30:00",
-        "finish": "2026-10-31T14:24:00",
-        "milestone": false
-      },
-      {
         "uid": 225,
         "name": "🌕 GitHub 連携の試験の手順の GQA を作る（PRT-AK01〜AK06）",
         "start": "2026-10-31T12:00:00",
@@ -28539,17 +28364,10 @@
         "milestone": false
       },
       {
-        "uid": 227,
-        "name": "🌕 ヘルプを短くする: develop を取り込み、ぶつかりを解く",
-        "start": "2026-10-31T12:09:00",
-        "finish": "2026-10-31T12:13:00",
-        "milestone": false
-      },
-      {
-        "uid": 228,
-        "name": "🌕 GQA の SKILL の直し: レビュー 2 回目の指摘の直し（Medium 1）",
-        "start": "2026-10-31T12:26:00",
-        "finish": "2026-10-31T12:29:00",
+        "uid": 224,
+        "name": "🌕 ⑳' GitHub 連携を試す（beta3 のベータ版。PRT-AK01〜AK06）",
+        "start": "2026-10-31T13:30:00",
+        "finish": "2026-10-31T14:24:00",
         "milestone": false
       },
       {
@@ -28578,6 +28396,90 @@
         "name": "🌕 ㉒ 印刷と --- の改ページの GQA に答える",
         "start": "2026-10-31T19:32:00",
         "finish": "2026-10-31T22:31:00",
+        "milestone": false
+      },
+      {
+        "uid": 179,
+        "name": "🌕 検討（測った数と案 a〜d）",
+        "start": "2026-10-31T05:01:00",
+        "finish": "2026-10-31T05:08:00",
+        "milestone": false
+      },
+      {
+        "uid": 180,
+        "name": "🌕 済: ヘルプを短くする GQA（問 1〜3）に答えた",
+        "start": "2026-10-31T05:08:00",
+        "finish": "2026-10-31T09:36:00",
+        "milestone": false
+      },
+      {
+        "uid": 200,
+        "name": "🌕 済: ヘルプを短くする 2 回目の GQA（問 1-2・問 1-3）に答えた",
+        "start": "2026-10-31T09:39:00",
+        "finish": "2026-10-31T10:04:00",
+        "milestone": false
+      },
+      {
+        "uid": 181,
+        "name": "🌕 ヘルプを短くする: 実装（HT-1〜HT-6）",
+        "start": "2026-10-31T10:05:00",
+        "finish": "2026-10-31T11:03:00",
+        "milestone": false
+      },
+      {
+        "uid": 207,
+        "name": "🌕 済: ヘルプの問 1-4（Search → Find と呼び替えるか）に答えた",
+        "start": "2026-10-31T10:25:00",
+        "finish": "2026-10-31T10:57:00",
+        "milestone": false
+      },
+      {
+        "uid": 219,
+        "name": "🌕 ヘルプを短くする: レビュー 1 回目の指摘の直し（Medium 1・Low 2）",
+        "start": "2026-10-31T11:37:00",
+        "finish": "2026-10-31T11:40:00",
+        "milestone": false
+      },
+      {
+        "uid": 227,
+        "name": "🌕 ヘルプを短くする: develop を取り込み、ぶつかりを解く",
+        "start": "2026-10-31T12:09:00",
+        "finish": "2026-10-31T12:13:00",
+        "milestone": false
+      },
+      {
+        "uid": 192,
+        "name": "🌕 ヘルプを短くする: レビュー（別の SUB）",
+        "start": "2026-10-31T11:37:00",
+        "finish": "2026-10-31T12:09:00",
+        "milestone": false
+      },
+      {
+        "uid": 201,
+        "name": "🌕 ヘルプを短くする: develop へ push（BOSS）",
+        "start": "2026-10-31T12:22:00",
+        "finish": "2026-10-31T12:22:00",
+        "milestone": true
+      },
+      {
+        "uid": 209,
+        "name": "🌕 GQA の SKILL の直し: レビュー（別の SUB）",
+        "start": "2026-10-31T11:36:00",
+        "finish": "2026-10-31T12:29:00",
+        "milestone": false
+      },
+      {
+        "uid": 218,
+        "name": "🌕 GQA の SKILL の直し: レビュー 1 回目の指摘の直し（Medium 1・Low 4）",
+        "start": "2026-10-31T11:36:00",
+        "finish": "2026-10-31T12:23:00",
+        "milestone": false
+      },
+      {
+        "uid": 228,
+        "name": "🌕 GQA の SKILL の直し: レビュー 2 回目の指摘の直し（Medium 1）",
+        "start": "2026-10-31T12:26:00",
+        "finish": "2026-10-31T12:29:00",
         "milestone": false
       },
       {
@@ -28672,13 +28574,6 @@
         "milestone": false
       },
       {
-        "uid": 251,
-        "name": "🌕 聞き取り: 不具合の候補 2 件（起動役の New Tab、Pages の相対 .md リンク）",
-        "start": "2026-10-31T20:53:00",
-        "finish": "2026-10-31T21:00:00",
-        "milestone": false
-      },
-      {
         "uid": 252,
         "name": "🌕 正式版のベータ版の確かめの手順を書く（JGQA の「正式版に効く」の章）",
         "start": "2026-10-31T23:09:00",
@@ -28760,13 +28655,6 @@
         "name": "🌕 GQA の SKILL: WB-19・WB-20 に合わせる（区切りを *** に、分野に [xx] の id を付ける）",
         "start": "2026-11-01T10:00:00",
         "finish": "2026-11-01T11:31:00",
-        "milestone": false
-      },
-      {
-        "uid": 267,
-        "name": "🌕 ⑯ ベータ版の PR をマージする（オーナー）",
-        "start": "2026-11-01T14:30:00",
-        "finish": "2026-11-01T14:35:00",
         "milestone": false
       },
       {
@@ -29061,6 +28949,118 @@
         "name": "🌑 K gr-handover の BOSS（4 代目）へ知らせる（workflow が main に入った時、F1 が入った時）",
         "start": "2027-01-03T09:00:00",
         "finish": "2027-01-03T10:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 267,
+        "name": "🌕 ⑯ ベータ版の PR をマージする（オーナー）",
+        "start": "2026-11-01T14:30:00",
+        "finish": "2026-11-01T14:35:00",
+        "milestone": false
+      },
+      {
+        "uid": 251,
+        "name": "🌕 聞き取り: 不具合の候補 2 件（起動役の New Tab、Pages の相対 .md リンク）",
+        "start": "2026-10-31T20:53:00",
+        "finish": "2026-10-31T21:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 210,
+        "name": "🌕 GQA の SKILL の直し: develop へ push（BOSS）",
+        "start": "2026-10-31T12:29:00",
+        "finish": "2026-10-31T12:29:00",
+        "milestone": true
+      },
+      {
+        "uid": 211,
+        "name": "🌕 G1: iPad の直し（R1・R6 込み）とライセンスが develop に入る",
+        "start": "2026-10-31T12:05:00",
+        "finish": "2026-10-31T12:05:00",
+        "milestone": true
+      },
+      {
+        "uid": 212,
+        "name": "🌕 G2: ヘルプの削減と GQA の SKILL の直しが develop に入る（機能を締める）",
+        "start": "2026-10-31T12:29:00",
+        "finish": "2026-10-31T12:29:00",
+        "milestone": true
+      },
+      {
+        "uid": 24,
+        "name": "🌕 G3: 正式版とベータ版を作り、develop → main の PR を出す（BOSS）",
+        "start": "2026-11-01T05:00:00",
+        "finish": "2026-11-01T13:34:00",
+        "milestone": false
+      },
+      {
+        "uid": 25,
+        "name": "🌕 G4: 正式版を main に入れる（公開・オーナーがマージ）",
+        "start": "2026-11-01T14:47:00",
+        "finish": "2026-11-01T14:47:00",
+        "milestone": true
+      },
+      {
+        "uid": 115,
+        "name": "🌕 grsmd-qa スキル（develop 0f6e49c・main ee81056）",
+        "start": "2026-10-28T05:15:00",
+        "finish": "2026-10-28T05:15:00",
+        "milestone": true
+      },
+      {
+        "uid": 186,
+        "name": "🌕 GQA の SKILL の直し（grsmd-qa を GQA の名と BOSS・SUB の呼び名にそろえる）",
+        "start": "2026-10-31T08:28:00",
+        "finish": "2026-10-31T11:26:00",
+        "milestone": false
+      },
+      {
+        "uid": 197,
+        "name": "🌕 済: GQA の SKILL の 2 回目の GQA（問 3 description・問 6 文の決まり）に答えた",
+        "start": "2026-10-31T09:31:00",
+        "finish": "2026-10-31T11:15:00",
+        "milestone": false
+      },
+      {
+        "uid": 189,
+        "name": "🌕 済: GQA の SKILL の直しの範囲を GQA で答えた",
+        "start": "2026-10-31T08:32:00",
+        "finish": "2026-10-31T09:23:00",
+        "milestone": false
+      },
+      {
+        "uid": 183,
+        "name": "🌑 SKILL 化（BOSSBOSS が担当）",
+        "start": "2026-12-28T19:41:00",
+        "finish": "2027-01-01T04:41:00",
+        "milestone": false
+      },
+      {
+        "uid": 85,
+        "name": "🌑 前からの揺れ 2 件（あとで・未定）",
+        "start": "2027-01-03T09:00:00",
+        "finish": "2027-01-03T15:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 222,
+        "name": "🌑 AT-PERF-12 が落ちる（全部のブロックを消す。上限 300 ms に対して 334 ms。あとで・未定）",
+        "start": "2027-01-03T09:00:00",
+        "finish": "2027-01-03T15:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 99,
+        "name": "🌕 Firefox の e2e の 8 件（あとで・未定）",
+        "start": "2026-12-26T20:25:00",
+        "finish": "2026-12-26T20:25:00",
+        "milestone": false
+      },
+      {
+        "uid": 100,
+        "name": "🌑 テーマの切り替えの途中のビューの一時的なずれ（あとで・未定）",
+        "start": "2027-01-03T09:00:00",
+        "finish": "2027-01-03T12:00:00",
         "milestone": false
       },
       {
@@ -30452,8 +30452,8 @@
       {
         "uid": 519,
         "name": "節約の After の測定（1 回目）",
-        "start": "2027-01-01T09:00:00",
-        "finish": "2027-01-01T11:00:00",
+        "start": "2027-01-05T09:00:00",
+        "finish": "2027-01-05T11:00:00",
         "milestone": false
       },
       {
@@ -31830,9 +31830,9 @@
       },
       {
         "uid": 746,
-        "name": "🌑 SP3: 仕様とヘルプの既知の制限に、大きな JSON の遅さ 2 つ（編集中の打鍵、印刷の用意）を書く",
-        "start": "2027-01-01T09:00:00",
-        "finish": "2027-01-01T18:00:00",
+        "name": "🌕 SP3: 仕様とヘルプの既知の制限に、大きな JSON の遅さ 2 つ（編集中の打鍵、印刷の用意）を書く",
+        "start": "2027-01-01T08:17:00",
+        "finish": "2027-01-01T08:17:00",
         "milestone": false
       },
       {
@@ -31860,7 +31860,7 @@
         "uid": 750,
         "name": "🌖 SP2: 行をまとめて速く開く直しを仕上げる（大きな JSON）",
         "start": "2027-01-01T08:05:00",
-        "finish": "2027-01-01T18:00:00",
+        "finish": "2027-01-02T10:00:00",
         "milestone": false
       },
       {
@@ -33469,6 +33469,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 216: 版 215 を前回記録へ保存した。SP3 の既知の制限を完了にした。速く開く直しの終わりを 01-02 に、節約の測定を 01-05 に動かした（仮）。"
+    },
+    {
+      "changedAt": "2027-01-01T10:10:45Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 217: 版 216 を前回記録へ保存した。SKILL 化の行を、担当と見込みは未確認とした。日は変えていない。"
     }
   ]
 }
