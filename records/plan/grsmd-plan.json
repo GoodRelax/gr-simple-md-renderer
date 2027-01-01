@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "grsJsonVersion": "2.0.0",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2027-01-01T12:59:20Z",
-    "documentUpdatedAt": "2027-01-01T12:59:20Z",
-    "fileSavedAt": "2027-01-01T12:59:20Z",
+    "scheduleDataUpdatedAt": "2027-01-01T13:12:27Z",
+    "documentUpdatedAt": "2027-01-01T13:12:27Z",
+    "fileSavedAt": "2027-01-01T13:12:27Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "PMO"
@@ -72,14 +72,14 @@
     "sourceFormat": "grs",
     "importedTopTaskOutlineLevel": 1,
     "mspdiImportCount": 0,
-    "highestIssuedUid": 775,
+    "highestIssuedUid": 780,
     "project": {
       "uid": "GRSMD-PLAN",
       "name": "GRSMD plan",
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 221,
+      "revision": 222,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2027-01-01T21:59:18"
+      "statusDate": "2027-01-01T22:12:27"
     },
     "calendars": [
       {
@@ -23188,6 +23188,24 @@
             "type": 1,
             "linkLag": 0,
             "lagFormat": 7
+          },
+          {
+            "predecessorUid": 779,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          },
+          {
+            "predecessorUid": 780,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          },
+          {
+            "predecessorUid": 773,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
           }
         ]
       },
@@ -25343,11 +25361,11 @@
       {
         "uid": 734,
         "name": "🌑 プラグインの PR（その時に beta の頁を新しくするなら一緒に。main へ、merge はオーナー）",
-        "start": "2027-01-03T18:00:00",
-        "finish": "2027-01-03T20:00:00",
+        "start": "2027-01-03T19:00:00",
+        "finish": "2027-01-03T21:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "オーナーの答え UD2: 切れのよいところで beta を出す。日時は見積もり（仮置き）。版 201。 日時は仮置き（実績なしの見積もり）。版 202。 窓を出さない保存の無しで先に 1 回出すかは、BOSS がオーナーに聞いて決める。 版 204: 直し、ブラウザの全件、測り直しの後にした。時刻は仮。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: beta の頁だけの PR は先に出した（別の行）。この行はプラグイン（と、その時に新しくする頁）だけ。 版 221: 01-03 中に PR を出す。日時は仮。",
+        "notes": "オーナーの答え UD2: 切れのよいところで beta を出す。日時は見積もり（仮置き）。版 201。 日時は仮置き（実績なしの見積もり）。版 202。 窓を出さない保存の無しで先に 1 回出すかは、BOSS がオーナーに聞いて決める。 版 204: 直し、ブラウザの全件、測り直しの後にした。時刻は仮。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: beta の頁だけの PR は先に出した（別の行）。この行はプラグイン（と、その時に新しくする頁）だけ。 版 221: 01-03 中に PR を出す。日時は仮。 版 222: 01-03 の夜に PR。プラグインは β 版として main で出す。日時は仮。",
         "siblingIndex": 719,
         "grs": {
           "style": {
@@ -25393,7 +25411,7 @@
         "milestone": false,
         "percentComplete": 38,
         "actualStart": "2026-12-29T05:45:00",
-        "notes": "700〜2,200 行の見積もり。日時は仮置き（実績なしの見積もり）。版 202。 版 203: 作る量の見積もりは 1,390〜1,870 行に増えた。時刻は仮。 版 204: Codex が組 1〜3 を書いている。登録の台本の文は JGQA EX15 の答え待ち。時刻は仮。 版 205: 途中。残りは答え AD1・NW1・RM1 の反映とブラウザの試験。終わりの時刻は未確認・仮。 版 210: オーナーの答え EX18 で、「ダブルクリックで開く仕事を .exe に移す」の行（uid 753）をこの行にまとめた。仕様の検討とロゴは済み。PowerShell は最初の設定の 1 回だけ。PowerShell で開く形は残す。段: 0 今の develop に載せる、1 開く側を作る（オーナーの試し版）、1b オーナーが試し版で開いて保存する、2 守りを C# に移す、3 登録の台本、4 仕様・README・ヘルプ・試験の表、5 別の目の安全の点検、6 全部の試験、7 まっさらな Windows と本物の窓。段 0・1 は進行中（始め 01-01 02:05）。段 1b はオーナーの問 EX19 の答え待ち。段 2〜7 の日と行の終わりは仮。 版 211: 段を足す: 同じフォルダーとその下の、リンク先の .md も窓なしで保存する（オーナーの答え EX22）。正式版の公開はこの行を待つ（EX20）。段 1b は、試し版を安全の点検の前に触る、と決まった（EX19）。終わりは仮（足した段の分は見直していない）。 版 212: 段 0・1・2・2b・3・4 は 01-01 08:00 に済んだ。残りは段 5（別の目の安全の点検）、段 6（全部のブラウザ、WebKit）、段 7（Hyper-V と本物の窓）、オーナーの試し。終わりの仮の日を 01-06 にした。 版 213: 残りのうち、オーナーの試しは済んだ（uid 761）。 版 214: 12:10 に develop へ入れた（uid 764）。残りは、段 6（WebKit）、段 7（Hyper-V の本物の窓。オーナーの許可が要る）、安全の 2 回目の見直し（GRS の beta の後、正式版の前）、短い文の一覧のオーナーのレビュー（uid 763）。",
+        "notes": "700〜2,200 行の見積もり。日時は仮置き（実績なしの見積もり）。版 202。 版 203: 作る量の見積もりは 1,390〜1,870 行に増えた。時刻は仮。 版 204: Codex が組 1〜3 を書いている。登録の台本の文は JGQA EX15 の答え待ち。時刻は仮。 版 205: 途中。残りは答え AD1・NW1・RM1 の反映とブラウザの試験。終わりの時刻は未確認・仮。 版 210: オーナーの答え EX18 で、「ダブルクリックで開く仕事を .exe に移す」の行（uid 753）をこの行にまとめた。仕様の検討とロゴは済み。PowerShell は最初の設定の 1 回だけ。PowerShell で開く形は残す。段: 0 今の develop に載せる、1 開く側を作る（オーナーの試し版）、1b オーナーが試し版で開いて保存する、2 守りを C# に移す、3 登録の台本、4 仕様・README・ヘルプ・試験の表、5 別の目の安全の点検、6 全部の試験、7 まっさらな Windows と本物の窓。段 0・1 は進行中（始め 01-01 02:05）。段 1b はオーナーの問 EX19 の答え待ち。段 2〜7 の日と行の終わりは仮。 版 211: 段を足す: 同じフォルダーとその下の、リンク先の .md も窓なしで保存する（オーナーの答え EX22）。正式版の公開はこの行を待つ（EX20）。段 1b は、試し版を安全の点検の前に触る、と決まった（EX19）。終わりは仮（足した段の分は見直していない）。 版 212: 段 0・1・2・2b・3・4 は 01-01 08:00 に済んだ。残りは段 5（別の目の安全の点検）、段 6（全部のブラウザ、WebKit）、段 7（Hyper-V と本物の窓）、オーナーの試し。終わりの仮の日を 01-06 にした。 版 213: 残りのうち、オーナーの試しは済んだ（uid 761）。 版 214: 12:10 に develop へ入れた（uid 764）。残りは、段 6（WebKit）、段 7（Hyper-V の本物の窓。オーナーの許可が要る）、安全の 2 回目の見直し（GRS の beta の後、正式版の前）、短い文の一覧のオーナーのレビュー（uid 763）。 版 222: β に入れるのは条件付き（安全の見直しとオーナーの確かめ。締め切り 01-03 12:00）。入らない時、β は PowerShell の形で出す。行の終わりは残りの段を含むので 01-06 の仮のまま。",
         "siblingIndex": 720,
         "grs": {
           "style": {
@@ -25868,12 +25886,12 @@
       },
       {
         "uid": 747,
-        "name": "🌑 プラグインに beta12 の頁と GQA の直しを入れ、通しの試験と入れる試しをする",
-        "start": "2027-01-03T13:00:00",
+        "name": "🌑 プラグイン（GRSMD・GQA・MCBSMD）に β の頁を入れ、通しの試験と入れる試しをする",
+        "start": "2027-01-03T15:00:00",
         "finish": "2027-01-03T18:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 205 で足した。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: beta の頁の 1 回目の PR は先に出した（別の行）。 版 220: 183 をまとめた（「SKILL 化」の行は、GQA と GRSMD を入れたプラグインの仕事の事だった。オーナーの答え PL8）。 版 221: 公開の目標は 01-04 の午前（オーナーの希望）。日時は仮。",
+        "notes": "版 205 で足した。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: beta の頁の 1 回目の PR は先に出した（別の行）。 版 220: 183 をまとめた（「SKILL 化」の行は、GQA と GRSMD を入れたプラグインの仕事の事だった。オーナーの答え PL8）。 版 221: 公開の目標は 01-04 の午前（オーナーの希望）。日時は仮。 版 222: 通しの試験と入れる試し。日時は仮。",
         "siblingIndex": 732,
         "grs": {
           "style": {
@@ -26313,11 +26331,11 @@
       {
         "uid": 760,
         "name": "🌑 打ち上げた不具合をまとめて直す",
-        "start": "2027-01-04T09:00:00",
-        "finish": "2027-01-05T18:00:00",
+        "start": "2027-01-05T09:00:00",
+        "finish": "2027-01-06T18:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 210 で足した。件数がまだ分からないので、日は仮。",
+        "notes": "版 210 で足した。件数がまだ分からないので、日は仮。 版 222: 01-04 の後、UAT の前。データが消えるような重い物だけは 01-04 の前に直す。日時は仮。",
         "siblingIndex": 745,
         "grs": {
           "style": {
@@ -26381,11 +26399,11 @@
       {
         "uid": 762,
         "name": "🌑 BOSS が .exe と設定の台本の短い文を整えて一覧にする",
-        "start": "2027-01-03T09:00:00",
-        "finish": "2027-01-03T12:00:00",
+        "start": "2027-01-02T13:00:00",
+        "finish": "2027-01-02T18:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 212 で足した。オーナーの答え ET1。日は仮。",
+        "notes": "版 212 で足した。オーナーの答え ET1。日は仮。 版 222: 条件付きの物（.exe）と一緒。日時は仮。",
         "siblingIndex": 747,
         "grs": {
           "style": {
@@ -26410,11 +26428,11 @@
       {
         "uid": 763,
         "name": "🌑 オーナーが、.exe と設定の台本が出す短い文の一覧をレビューする",
-        "start": "2027-01-05T10:00:00",
-        "finish": "2027-01-05T11:00:00",
+        "start": "2027-01-03T09:00:00",
+        "finish": "2027-01-03T10:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 212 で足した。オーナーの答え ET1。UAT の前。日は仮。",
+        "notes": "版 212 で足した。オーナーの答え ET1。UAT の前。日は仮。 版 222: 条件付きの物（.exe）と一緒。締め切り 01-03 12:00。日時は仮。",
         "siblingIndex": 748,
         "grs": {
           "style": {
@@ -26479,13 +26497,13 @@
         "uid": 765,
         "name": "🌖 .exe を手で選ぶだけで、どの種類のファイルも GRSMD で開けるようにする",
         "start": "2027-01-01T19:08:51",
-        "finish": "2027-01-06T18:00:00",
+        "finish": "2027-01-03T12:00:00",
         "stop": "2027-01-01T21:29:34",
         "resumeValid": true,
         "milestone": false,
-        "percentComplete": 2,
+        "percentComplete": 6,
         "actualStart": "2027-01-01T19:08:51",
-        "notes": "版 215 で足した。オーナーの裁定 2027-01-01（チャット）。正式版の前に直す。.json などの自動の紐づけはしない。担当は Codex、いま設計の途中。始めの時刻は足した時、終わりは仮（設計が出たら知らせが来る）。 版 218: 進行中。コードと仕様はできた。単体の試験は 1 ファイルの流し直しが残る。その後に develop へ入れ、オーナーの画面での確かめと、安全の見直し（GRS の beta の後）を行う。終わりの仮の日 01-06 はそのまま。 版 219: コードと仕様は develop に入った（730a1e9b）。残りはブラウザの試験、新しい試し版、オーナーの画面での確かめ。進み具合は約 70 %（PMO の見積もり。GRS は開く時に時間の割合で数え直すので、画面の値は違う）。",
+        "notes": "版 215 で足した。オーナーの裁定 2027-01-01（チャット）。正式版の前に直す。.json などの自動の紐づけはしない。担当は Codex、いま設計の途中。始めの時刻は足した時、終わりは仮（設計が出たら知らせが来る）。 版 218: 進行中。コードと仕様はできた。単体の試験は 1 ファイルの流し直しが残る。その後に develop へ入れ、オーナーの画面での確かめと、安全の見直し（GRS の beta の後）を行う。終わりの仮の日 01-06 はそのまま。 版 219: コードと仕様は develop に入った（730a1e9b）。残りはブラウザの試験、新しい試し版、オーナーの画面での確かめ。進み具合は約 70 %（PMO の見積もり。GRS は開く時に時間の割合で数え直すので、画面の値は違う）。 版 222: β に入れるのは条件付き。締め切り 01-03 12:00。日時は仮。",
         "siblingIndex": 750,
         "grs": {
           "style": {
@@ -26509,12 +26527,15 @@
       },
       {
         "uid": 766,
-        "name": "🌑 RVF-256: .html の既定が GRSMD の時に文書が開かない不具合を直す（設定の台本の形）",
-        "start": "2027-01-05T09:00:00",
-        "finish": "2027-01-05T18:00:00",
+        "name": "🌖 RVF-256: .html の既定が GRSMD の時に文書が開かない不具合を直す（設定の台本の形）",
+        "start": "2027-01-01T22:12:27",
+        "finish": "2027-01-02T18:00:00",
+        "stop": "2027-01-01T22:13:00",
+        "resumeValid": true,
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 220 で足した。オーナーの答え EX24 = a。正式版の前に直す。Edge、Chrome、Firefox の順に探して開く。担当は BOSS と Codex。日時は仮。",
+        "actualStart": "2027-01-01T22:12:27",
+        "notes": "版 220 で足した。オーナーの答え EX24 = a。正式版の前に直す。Edge、Chrome、Firefox の順に探して開く。担当は BOSS と Codex。日時は仮。 版 222: 01-04 に必ず出す。直しは書けて、別の AI が見直し中。日時は仮。",
         "siblingIndex": 751,
         "grs": {
           "style": {
@@ -26540,13 +26561,13 @@
         "uid": 767,
         "name": "🌖 UB1: パレットの右の余白を直す（次の試し版と beta12）",
         "start": "2027-01-01T21:59:18",
-        "finish": "2027-01-02T12:00:00",
+        "finish": "2027-01-02T18:00:00",
         "stop": "2027-01-01T22:00:00",
         "resumeValid": true,
         "milestone": false,
         "percentComplete": 0,
         "actualStart": "2027-01-01T21:59:18",
-        "notes": "版 221 で足した。直しは書けた。試験はこれから。 日時は仮。",
+        "notes": "版 221 で足した。直しは書けた。試験はこれから。 日時は仮。 版 222: 01-04 に必ず出す。ブラウザの試験中。日時は仮。",
         "siblingIndex": 752,
         "grs": {
           "style": {
@@ -26570,15 +26591,14 @@
       },
       {
         "uid": 768,
-        "name": "🌖 GQA の 1 行目の決まりを直す（AI が書くと JGQA、オーナーが答えると JGQAU）。プラグインに入れる",
+        "name": "🌕 GQA の 1 行目の決まりを直す（AI が書くと JGQA、オーナーが答えると JGQAU）。プラグインに入れる",
         "start": "2027-01-01T21:59:18",
-        "finish": "2027-01-02T12:00:00",
-        "stop": "2027-01-01T22:00:00",
-        "resumeValid": true,
+        "finish": "2027-01-01T22:12:27",
         "milestone": false,
-        "percentComplete": 0,
+        "percentComplete": 100,
         "actualStart": "2027-01-01T21:59:18",
-        "notes": "版 221 で足した。今夜。 日時は仮。",
+        "actualFinish": "2027-01-01T22:12:27",
+        "notes": "版 221 で足した。今夜。 日時は仮。 版 222: 済み。JGQA で使い始めた。",
         "siblingIndex": 753,
         "grs": {
           "style": {
@@ -26602,12 +26622,12 @@
       },
       {
         "uid": 769,
-        "name": "🌑 基準の直し 2 つを develop へ入れ、全部のブラウザの試験を流す",
+        "name": "🌑 全部のブラウザの試験を流す（GRS の beta の後）",
         "start": "2027-01-02T22:00:00",
         "finish": "2027-01-03T10:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 221 で足した。GRS の beta（01-02 21:30 見込み）の後。 日時は仮。",
+        "notes": "版 221 で足した。GRS の beta（01-02 21:30 見込み）の後。 日時は仮。 版 222: 基準の直し 2 つは公開の後へ分けた。ここは全部のブラウザの試験だけ。日時は仮。",
         "siblingIndex": 754,
         "grs": {
           "style": {
@@ -26631,12 +26651,12 @@
       },
       {
         "uid": 770,
-        "name": "🌑 beta12 の頁を作る",
-        "start": "2027-01-03T10:00:00",
-        "finish": "2027-01-03T12:00:00",
+        "name": "🌑 プラグインの β の頁を作る",
+        "start": "2027-01-03T13:00:00",
+        "finish": "2027-01-03T15:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 221 で足した。UB1 の直しを含む。 日時は仮。",
+        "notes": "版 221 で足した。UB1 の直しを含む。 日時は仮。 版 222: 01-03 の午後。日時は仮。",
         "siblingIndex": 755,
         "grs": {
           "style": {
@@ -26669,17 +26689,29 @@
             "type": 1,
             "linkLag": 0,
             "lagFormat": 7
+          },
+          {
+            "predecessorUid": 774,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          },
+          {
+            "predecessorUid": 766,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
           }
         ]
       },
       {
         "uid": 771,
-        "name": "🌑 オーナーがプラグインの PR を merge する（公開）",
+        "name": "🌑 オーナーがプラグインの PR を merge する（β 版の公開）",
         "start": "2027-01-04T09:00:00",
         "finish": "2027-01-04T12:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 221 で足した。目標は 01-04 の午前。 日時は仮。",
+        "notes": "版 221 で足した。目標は 01-04 の午前。 日時は仮。 版 222: β 版として公開する。日時は仮。",
         "siblingIndex": 756,
         "grs": {
           "style": {
@@ -26749,11 +26781,11 @@
       {
         "uid": 773,
         "name": "🌑 仕様とコードの一致と、NDD 基準との一致を確かめる（証拠の報告付き）",
-        "start": "2027-01-03T10:00:00",
-        "finish": "2027-01-03T18:00:00",
+        "start": "2027-01-05T09:00:00",
+        "finish": "2027-01-05T18:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 221 で足した。基準の直しの後、01-03 まで。 日時は仮。",
+        "notes": "版 221 で足した。基準の直しの後、01-03 まで。 日時は仮。 版 222: 01-04 の後、UAT の前。公開は待たせない。日時は仮。",
         "siblingIndex": 758,
         "grs": {
           "style": {
@@ -26776,7 +26808,7 @@
         },
         "predecessorLinks": [
           {
-            "predecessorUid": 769,
+            "predecessorUid": 780,
             "type": 1,
             "linkLag": 0,
             "lagFormat": 7
@@ -26785,12 +26817,15 @@
       },
       {
         "uid": 774,
-        "name": "🌑 目次に [Top] と [Bottom] を足す（仕様と時期は未定）",
-        "start": "2027-01-31T09:00:00",
-        "finish": "2027-01-31T18:00:00",
+        "name": "🌖 目次に [Top] と [Bottom] を足す（プラグインに入れる）",
+        "start": "2027-01-01T22:12:27",
+        "finish": "2027-01-02T18:00:00",
+        "stop": "2027-01-01T22:13:00",
+        "resumeValid": true,
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 221 で足した。JGQA で聞く所。時期は未定。 日時は仮。",
+        "actualStart": "2027-01-01T22:12:27",
+        "notes": "版 221 で足した。JGQA で聞く所。時期は未定。 日時は仮。 版 222: トリアージで、01-04 に必ず出す。並びは問 IP-25 の答えで決める。日時は仮。",
         "siblingIndex": 759,
         "grs": {
           "style": {
@@ -26814,12 +26849,12 @@
       },
       {
         "uid": 775,
-        "name": "🌑 クリップボードの画像の貼り付け（仕様と時期は未定）",
-        "start": "2027-01-31T09:00:00",
-        "finish": "2027-01-31T18:00:00",
+        "name": "🌑 貼った画像を、文書の中に埋め込む（条件付き）",
+        "start": "2027-01-02T09:00:00",
+        "finish": "2027-01-03T12:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 221 で足した。JGQA で聞く所。時期は未定。 日時は仮。",
+        "notes": "版 221 で足した。JGQA で聞く所。時期は未定。 日時は仮。 版 222:  条件付き。01-03 12:00 に条件がそろわなければ次の β に回し、公開は遅らせない。 問 IC1 の答えと、全部のブラウザの試験が条件。日時は仮。",
         "siblingIndex": 760,
         "grs": {
           "style": {
@@ -26840,6 +26875,201 @@
           },
           "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
         }
+      },
+      {
+        "uid": 776,
+        "name": "🌑 .exe の安全の見直し（GRS の beta の後）",
+        "start": "2027-01-02T22:00:00",
+        "finish": "2027-01-03T10:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "版 222 で足した。 条件付き。01-03 12:00 に条件がそろわなければ次の β に回し、公開は遅らせない。 日時は仮。",
+        "siblingIndex": 761,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        }
+      },
+      {
+        "uid": 777,
+        "name": "🌑 オーナーが .exe の試し版で確かめる",
+        "start": "2027-01-03T10:00:00",
+        "finish": "2027-01-03T12:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "版 222 で足した。 条件付き。01-03 12:00 に条件がそろわなければ次の β に回し、公開は遅らせない。 日時は仮。",
+        "siblingIndex": 762,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        },
+        "predecessorLinks": [
+          {
+            "predecessorUid": 776,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ]
+      },
+      {
+        "uid": 778,
+        "name": "🌑 締め切り: 条件付きの物（.exe・短い文・画像の埋め込み）を β に入れるか決める",
+        "start": "2027-01-03T12:00:00",
+        "finish": "2027-01-03T12:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "版 222 で足した。 条件付き。01-03 12:00 に条件がそろわなければ次の β に回し、公開は遅らせない。 日時は仮。",
+        "siblingIndex": 763,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        },
+        "predecessorLinks": [
+          {
+            "predecessorUid": 777,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          },
+          {
+            "predecessorUid": 763,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          },
+          {
+            "predecessorUid": 775,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          },
+          {
+            "predecessorUid": 765,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ]
+      },
+      {
+        "uid": 779,
+        "name": "🌑 貼った画像を、.md の横のフォルダーに保存する",
+        "start": "2027-01-06T09:00:00",
+        "finish": "2027-01-06T18:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "版 222 で足した。01-04 の後、UAT の前。書ける場所が増えるので、安全の見直しが要る。 日時は仮。",
+        "siblingIndex": 764,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        },
+        "predecessorLinks": [
+          {
+            "predecessorUid": 771,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ]
+      },
+      {
+        "uid": 780,
+        "name": "🌑 基準の直し 2 つを develop へ入れる（公開の後）",
+        "start": "2027-01-04T13:00:00",
+        "finish": "2027-01-04T18:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "版 222 で足した。01-04 の後、UAT の前。 日時は仮。",
+        "siblingIndex": 765,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        },
+        "predecessorLinks": [
+          {
+            "predecessorUid": 771,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ]
       }
     ],
     "taskGroups": [
@@ -32061,8 +32291,8 @@
       {
         "uid": 734,
         "name": "🌑 プラグインの PR（その時に beta の頁を新しくするなら一緒に。main へ、merge はオーナー）",
-        "start": "2027-01-03T12:00:00",
-        "finish": "2027-01-03T12:30:00",
+        "start": "2027-01-03T18:00:00",
+        "finish": "2027-01-03T20:00:00",
         "milestone": false
       },
       {
@@ -32151,9 +32381,9 @@
       },
       {
         "uid": 747,
-        "name": "🌑 プラグインの用意（と、その時に新しくする beta の頁）",
-        "start": "2027-01-03T10:00:00",
-        "finish": "2027-01-03T12:00:00",
+        "name": "🌑 プラグインに beta12 の頁と GQA の直しを入れ、通しの試験と入れる試しをする",
+        "start": "2027-01-03T13:00:00",
+        "finish": "2027-01-03T18:00:00",
         "milestone": false
       },
       {
@@ -32280,6 +32510,69 @@
         "name": "🌑 RVF-256: .html の既定が GRSMD の時に文書が開かない不具合を直す（設定の台本の形）",
         "start": "2027-01-05T09:00:00",
         "finish": "2027-01-05T18:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 767,
+        "name": "🌖 UB1: パレットの右の余白を直す（次の試し版と beta12）",
+        "start": "2027-01-01T21:59:18",
+        "finish": "2027-01-02T12:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 768,
+        "name": "🌖 GQA の 1 行目の決まりを直す（AI が書くと JGQA、オーナーが答えると JGQAU）。プラグインに入れる",
+        "start": "2027-01-01T21:59:18",
+        "finish": "2027-01-02T12:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 769,
+        "name": "🌑 基準の直し 2 つを develop へ入れ、全部のブラウザの試験を流す",
+        "start": "2027-01-02T22:00:00",
+        "finish": "2027-01-03T10:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 770,
+        "name": "🌑 beta12 の頁を作る",
+        "start": "2027-01-03T10:00:00",
+        "finish": "2027-01-03T12:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 771,
+        "name": "🌑 オーナーがプラグインの PR を merge する（公開）",
+        "start": "2027-01-04T09:00:00",
+        "finish": "2027-01-04T12:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 772,
+        "name": "🌑 新しい GQA のスキルを全部のチームへ入れる",
+        "start": "2027-01-04T13:00:00",
+        "finish": "2027-01-04T14:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 773,
+        "name": "🌑 仕様とコードの一致と、NDD 基準との一致を確かめる（証拠の報告付き）",
+        "start": "2027-01-03T10:00:00",
+        "finish": "2027-01-03T18:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 774,
+        "name": "🌑 目次に [Top] と [Bottom] を足す（仕様と時期は未定）",
+        "start": "2027-01-31T09:00:00",
+        "finish": "2027-01-31T18:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 775,
+        "name": "🌑 クリップボードの画像の貼り付け（仕様と時期は未定）",
+        "start": "2027-01-31T09:00:00",
+        "finish": "2027-01-31T18:00:00",
         "milestone": false
       }
     ],
@@ -33830,6 +34123,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 221: 版 220 を前回記録へ保存した。今日増えた仕事（UB1、GQA の 1 行目、プラグインの公開までの段、確かめ、目次の 2 つのボタン、画像の貼り付け）を足した。正式版と UAT の日は変えていない。日時は仮。"
+    },
+    {
+      "changedAt": "2027-01-01T13:12:27Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 222: 版 221 を前回記録へ保存した。01-04 午前の β の公開に向けたトリアージの案に合わせた（必ず入れる物、締め切り 01-03 12:00 の条件付きの物、公開の後の物）。正式版と UAT の日は変えていない。日時は仮。オーナーの返事待ちの案。"
     }
   ]
 }
