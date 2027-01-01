@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "grsJsonVersion": "2.0.0",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2027-01-01T10:08:51Z",
-    "documentUpdatedAt": "2027-01-01T10:08:51Z",
-    "fileSavedAt": "2027-01-01T10:08:51Z",
+    "scheduleDataUpdatedAt": "2027-01-01T10:09:57Z",
+    "documentUpdatedAt": "2027-01-01T10:09:57Z",
+    "fileSavedAt": "2027-01-01T10:09:57Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "PMO"
@@ -79,7 +79,7 @@
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 215,
+      "revision": 216,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2027-01-01T19:08:51"
+      "statusDate": "2027-01-01T19:09:57"
     },
     "calendars": [
       {
@@ -18281,11 +18281,11 @@
       {
         "uid": 519,
         "name": "節約の After の測定（1 回目）",
-        "start": "2027-01-01T09:00:00",
-        "finish": "2027-01-01T11:00:00",
+        "start": "2027-01-05T09:00:00",
+        "finish": "2027-01-05T11:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "年明けの予定（BOSS 知らせ 12-25 12:0x）。 【見積もり】PMO が予定の日時を見積もった（推測）。",
+        "notes": "年明けの予定（BOSS 知らせ 12-25 12:0x）。 【見積もり】PMO が予定の日時を見積もった（推測）。 版 216: 正式版の仕事を先にするので、仮の日へ動かした。",
         "siblingIndex": 504,
         "grs": {
           "style": {
@@ -25853,12 +25853,14 @@
       },
       {
         "uid": 746,
-        "name": "🌑 SP3: 仕様とヘルプの既知の制限に、大きな JSON の遅さ 2 つ（編集中の打鍵、印刷の用意）を書く",
-        "start": "2027-01-01T09:00:00",
-        "finish": "2027-01-01T18:00:00",
+        "name": "🌕 SP3: 仕様とヘルプの既知の制限に、大きな JSON の遅さ 2 つ（編集中の打鍵、印刷の用意）を書く",
+        "start": "2027-01-01T08:17:00",
+        "finish": "2027-01-01T08:17:00",
         "milestone": false,
-        "percentComplete": 0,
-        "notes": "版 205 で足した。オーナーは SP3 の遅れを受け入れた。beta の PR の前に行う。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: MG2-2 で beta の頁の PR を先に出した。この仕事は、後のプラグインの PR の前に行う。 版 212: 今日入れる。オーナーの答え HL3 で、大きさの数は書かない。日は仮。",
+        "percentComplete": 100,
+        "actualStart": "2027-01-01T08:17:00",
+        "actualFinish": "2027-01-01T08:17:00",
+        "notes": "版 205 で足した。オーナーは SP3 の遅れを受け入れた。beta の PR の前に行う。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: MG2-2 で beta の頁の PR を先に出した。この仕事は、後のプラグインの PR の前に行う。 版 212: 今日入れる。オーナーの答え HL3 で、大きさの数は書かない。日は仮。 版 216: 済み（9335dded、仕様とヘルプの日本語と英語）。始めの時刻は分からないので、終わりと同じにした。",
         "siblingIndex": 731,
         "grs": {
           "style": {
@@ -26005,13 +26007,13 @@
         "uid": 750,
         "name": "🌖 SP2: 行をまとめて速く開く直しを仕上げる（大きな JSON）",
         "start": "2027-01-01T08:05:00",
-        "finish": "2027-01-01T18:00:00",
-        "stop": "2027-01-01T12:11:50",
+        "finish": "2027-01-02T10:00:00",
+        "stop": "2027-01-01T19:09:57",
         "resumeValid": true,
         "milestone": false,
-        "percentComplete": 41,
+        "percentComplete": 43,
         "actualStart": "2027-01-01T08:05:00",
-        "notes": "版 205 で足した。直すかと長さは、オーナーの答えで決まる。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 212: オーナーの答え SP2-2 = a。正式版に入れる。見えない行の計算を後にし、検索・コピー・印刷などの試験も行う。進行中。始めの時刻（答えを記録した時）と終わりは仮。 版 214: 新しい試験 7 件は 3 つのブラウザで緑。残りのブラウザの試験（約 12 分）は、仮想 PC の試験の後の GO 待ち。今日の午後に develop へ入れる見込み（仮）。",
+        "notes": "版 205 で足した。直すかと長さは、オーナーの答えで決まる。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 212: オーナーの答え SP2-2 = a。正式版に入れる。見えない行の計算を後にし、検索・コピー・印刷などの試験も行う。進行中。始めの時刻（答えを記録した時）と終わりは仮。 版 214: 新しい試験 7 件は 3 つのブラウザで緑。残りのブラウザの試験（約 12 分）は、仮想 PC の試験の後の GO 待ち。今日の午後に develop へ入れる見込み（仮）。 版 216: 残りはブラウザの試験（約 15 分）と develop への取り込み。GRS の全体の試験の後の GO 待ち。終わりは仮。",
         "siblingIndex": 735,
         "grs": {
           "style": {
@@ -31951,6 +31953,13 @@
         "start": "2027-01-01T12:10:00",
         "finish": "2027-01-01T12:10:00",
         "milestone": false
+      },
+      {
+        "uid": 765,
+        "name": "🌖 .exe を手で選ぶだけで、どの種類のファイルも GRSMD で開けるようにする",
+        "start": "2027-01-01T19:08:51",
+        "finish": "2027-01-06T18:00:00",
+        "milestone": false
       }
     ],
     "commentBoxes": [
@@ -33452,6 +33461,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 215: 版 214 を前回記録へ保存した。.exe を手で選んでどの種類のファイルも開けるようにする行を足し、正式版の先行にした。ほかの日と順は変えていない。"
+    },
+    {
+      "changedAt": "2027-01-01T10:09:57Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 216: 版 215 を前回記録へ保存した。SP3 の既知の制限を完了にした。速く開く直しの終わりを 01-02 に、節約の測定を 01-05 に動かした（仮）。"
     }
   ]
 }
