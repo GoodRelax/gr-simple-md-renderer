@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "grsJsonVersion": "2.0.0",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2027-01-01T03:11:50Z",
-    "documentUpdatedAt": "2027-01-01T03:11:50Z",
-    "fileSavedAt": "2027-01-01T03:11:50Z",
+    "scheduleDataUpdatedAt": "2027-01-01T10:08:51Z",
+    "documentUpdatedAt": "2027-01-01T10:08:51Z",
+    "fileSavedAt": "2027-01-01T10:08:51Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "PMO"
@@ -72,14 +72,14 @@
     "sourceFormat": "grs",
     "importedTopTaskOutlineLevel": 1,
     "mspdiImportCount": 0,
-    "highestIssuedUid": 764,
+    "highestIssuedUid": 765,
     "project": {
       "uid": "GRSMD-PLAN",
       "name": "GRSMD plan",
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 214,
+      "revision": 215,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2027-01-01T12:11:50"
+      "statusDate": "2027-01-01T19:08:51"
     },
     "calendars": [
       {
@@ -11928,6 +11928,12 @@
           },
           {
             "predecessorUid": 735,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          },
+          {
+            "predecessorUid": 765,
             "type": 1,
             "linkLag": 0,
             "lagFormat": 7
@@ -26479,6 +26485,38 @@
           },
           "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
         }
+      },
+      {
+        "uid": 765,
+        "name": "🌖 .exe を手で選ぶだけで、どの種類のファイルも GRSMD で開けるようにする",
+        "start": "2027-01-01T19:08:51",
+        "finish": "2027-01-06T18:00:00",
+        "stop": "2027-01-01T19:09:00",
+        "resumeValid": true,
+        "milestone": false,
+        "percentComplete": 0,
+        "actualStart": "2027-01-01T19:08:51",
+        "notes": "版 215 で足した。オーナーの裁定 2027-01-01（チャット）。正式版の前に直す。.json などの自動の紐づけはしない。担当は Codex、いま設計の途中。始めの時刻は足した時、終わりは仮（設計が出たら知らせが来る）。",
+        "siblingIndex": 750,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        }
       }
     ],
     "taskGroups": [
@@ -31820,7 +31858,7 @@
         "uid": 750,
         "name": "🌖 SP2: 行をまとめて速く開く直しを仕上げる（大きな JSON）",
         "start": "2027-01-01T08:05:00",
-        "finish": "2027-01-03T18:00:00",
+        "finish": "2027-01-01T18:00:00",
         "milestone": false
       },
       {
@@ -31905,6 +31943,13 @@
         "name": "🌑 オーナーが、.exe と設定の台本が出す短い文の一覧をレビューする",
         "start": "2027-01-05T10:00:00",
         "finish": "2027-01-05T11:00:00",
+        "milestone": false
+      },
+      {
+        "uid": 764,
+        "name": "🌕 .exe（開くと保存を 1 つのプログラムで行う）を develop へ入れる",
+        "start": "2027-01-01T12:10:00",
+        "finish": "2027-01-01T12:10:00",
         "milestone": false
       }
     ],
@@ -33399,6 +33444,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 214: 版 213 を前回記録へ保存した。.exe を develop へ入れた行を足し、残りを書いた。速く開く直しの終わりを今日にした（仮）。"
+    },
+    {
+      "changedAt": "2027-01-01T10:08:51Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 215: 版 214 を前回記録へ保存した。.exe を手で選んでどの種類のファイルも開けるようにする行を足し、正式版の先行にした。ほかの日と順は変えていない。"
     }
   ]
 }
