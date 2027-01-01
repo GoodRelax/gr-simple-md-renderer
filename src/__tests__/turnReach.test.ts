@@ -121,7 +121,7 @@ describe("AT-EVQ-27 (3.3) the calls outside a turn of the queue in src/js", () =
   });
 
   it("AT-EVQ-27g should report the early drop and paste when main.ts gives them without an entry", () => {
-    const sources = withChange("main", "turn.entry((early) => ui.receiveEarlyInput(early))", "(early) => ui.receiveEarlyInput(early)");
+    const sources = withChange("main", "turn.entry((early) => ui.receiveEarlyInput(early).finally(() => launcherLink.noteOpeningEnded()))", "(early) => ui.receiveEarlyInput(early)");
     expect(keysOf(sources)).toContain("LibraryLoader._runPageAction -> main.receiveEarlyInput");
   });
 

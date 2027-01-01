@@ -4,14 +4,15 @@
 import { launchFolderPath, linkedFilePath } from "../linkedFilePath.ts";
 import { linkedFileName } from "../linkAddresses.ts";
 import type { FileReference } from "../fileReference.ts";
-import { matchLinkedDocument } from "../matchLinkedDocument.ts";
+import type { LinkedCopy } from "../launcherLink.ts";
+import { browserHandleOf, matchLinkedDocument } from "../matchLinkedDocument.ts";
 import { linkedOpeningStateMachine, runLinkedTransition } from "../runLinkedTransitions.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import EventDispatcher from "./EventDispatcher.ts";
 import EventTurn from "./EventTurn.ts";
 import type { FolderProofPort, SourcePlace } from "../matchLinkedDocument.ts";
 
-export type LinkNotice = "wrongFolder" | "noFolderAccess" | "rootPath" | "copyFailed" | "unsupportedType" | "notFound" | "noFolderSelected" | "cannotRead" | "noNewTab" | "noAnswer" | "receiptFailed" | "noOriginal" | "unsafeName";
+export type LinkNotice = "wrongFolder" | "noFolderAccess" | "rootPath" | "copyFailed" | "unsupportedType" | "notFound" | "noFolderSelected" | "cannotRead" | "noNewTab" | "noAnswer" | "receiptFailed" | "noOriginal" | "unsafeName" | "notOpened";
 
 type Source = {
   readonly location: SourcePlace | null;
@@ -35,6 +36,17 @@ type TabPort<Folder, Target> = {
   openLinkedTab: () => LinkedTab<Folder, Target> | null;
 };
 
+/**
+ * Spec: INV-149 (7).
+ * Summary: The port shall let the launcher open a linked file in the folder of the document that the launcher opened.
+ */
+type LauncherPort = {
+  readonly hasFolderChoice: boolean; // Summary: The field shall tell that the browser can let the reader choose a folder.
+  folderNames: () => readonly string[] | null; // Summary: The method shall return the way to the document's folder, or null when the launcher opens no links of the document.
+  requestCopy: (names: readonly string[]) => Promise<LinkedCopy>;
+  openCopy: (url: string) => boolean;
+};
+
 type OpeningInput = keyof typeof linkedOpeningStateMachine;
 
 type Questions = {
@@ -45,7 +57,7 @@ type Questions = {
 type Base<Folder> = {
   folder: Folder;
   folderNames: string[];
-  key: SourcePlace | number | null;
+  key: object | number | null;
   choice: number;
 };
 
@@ -65,6 +77,7 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
   declare _folders: FolderPort<Folder, Target>;
   declare _tabs: TabPort<Folder, Target>;
   declare _questions: Questions;
+  declare _launcher: LauncherPort | null;
   declare _base: Base<Folder> | null;
   declare _documentVersion: number;
   declare _turn: EventTurn;
@@ -85,23 +98,38 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
     const session = this._source.session;
     const documentId = session?.documentId;
     const version = this._documentVersion;
+    const source = place?.linkSource ?? place;
     /** Spec: INV-149. @purity semi-pure-mutable */
     const isCurrent = () => {
       if (version !== this._documentVersion) return false;
-      return this._source.location === place && this._source.session?.documentId === documentId;
+      const current = this._source.location;
+      return (current?.linkSource ?? current) === source && this._source.session?.documentId === documentId;
     };
-    return { key: place ?? documentId ?? null, place, bytes: session?.baselineFileBytes ?? null, isCurrent };
+    return { key: source ?? documentId ?? null, place, bytes: session?.baselineFileBytes ?? null, isCurrent };
+  }
+
+  /**
+   * Spec: INV-149 (7).
+   * Summary: The method shall return the names on the way to a linked file that the launcher can open, or null.
+   * @purity semi-pure-mutable
+   */
+  _launcherNames(href: string): string[] | null {
+    const folderNames = this._launcher?.folderNames() ?? null;
+    if (folderNames === null) return null;
+    const path = linkedFilePath({ folderNames }, href);
+    return "names" in path ? path.names : null;
   }
 
   // Section: non-pure
 
   /** Spec: INV-149, 11-t. @purity non-pure */
-  constructor(source: Source, folders: FolderPort<Folder, Target>, tabs: TabPort<Folder, Target>, questions: Questions, turn = new EventTurn()) {
+  constructor(source: Source, folders: FolderPort<Folder, Target>, tabs: TabPort<Folder, Target>, questions: Questions, turn = new EventTurn(), launcher: LauncherPort | null = null) {
     this._turn = turn;
     this._source = source;
     this._folders = folders;
     this._tabs = tabs;
     this._questions = questions;
+    this._launcher = launcher;
     this._base = null;
     this._documentVersion = 0;
   }
@@ -113,7 +141,7 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
    */
   remember(folder: Folder, names: string[], reference: FileReference) {
     const place = this._source.location;
-    if (place?.fileHandle === reference) this._keep({ folder, folderNames: names.slice(0, -1), key: place, choice: ++this._lastChoice });
+    if (browserHandleOf(place) === reference) this._keep({ folder, folderNames: names.slice(0, -1), key: place?.linkSource ?? place, choice: ++this._lastChoice });
   }
 
   /**
@@ -144,6 +172,11 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
   async openLink(href: string, isCurrentDocumentShown = true): Promise<void> {
     if (!isCurrentDocumentShown) return;
     const name = linkedFileName(href);
+    const launcherNames = this._launcherNames(href);
+    if (launcherNames === null && this._launcher?.hasFolderChoice === false) {
+      this._questions.tell("notOpened", name);
+      return;
+    }
     const first = linkedFilePath([], href);
     if ("reason" in first && first.reason !== "outside") {
       this._questions.tell(first.reason, name);
@@ -153,7 +186,7 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
       this._questions.tell("noOriginal", name);
       return;
     }
-    return this._follow(this._readOrigin(), href, name);
+    return this._follow(this._readOrigin(), href, name, launcherNames);
   }
 
   /** Spec: 11-t. @purity non-pure */
@@ -164,7 +197,7 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
   }
 
   /** Spec: 11-t. @purity non-pure */
-  _follow(origin: Origin, href: string, name: string): Promise<void> {
+  _follow(origin: Origin, href: string, name: string, launcherNames: string[] | null): Promise<void> {
     const { _folders: folders, _questions: questions, _turn: turn } = this;
     const openingNumber = ++this._lastOpeningNumber;
     const kept = this._base;
@@ -177,6 +210,7 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
     let tab: LinkedTab<Folder, Target> | null = null;
     let target: Target | null = null;
     let isDelivered = false;
+    let copyUrl = "";
     let finish!: () => void;
     /** @purity non-pure */
     const done = new Promise<void>((resolve) => { finish = resolve; });
@@ -223,6 +257,16 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
     };
 
     /** @purity non-pure */
+    const askLauncher = () => {
+      /** @purity non-pure */
+      this._launcher!.requestCopy(launcherNames!).then(turn.entry((copy) => {
+        if (copy === "notFound") return post("targetMissing");
+        if (copy === "refused") return post("copyRefused");
+        post("copyMade", () => void (copyUrl = copy.url));
+      })).catch(failed);
+    };
+
+    /** @purity non-pure */
     const openTab = (): false | void => {
       if (tab) return;
       tab = this._tabs.openLinkedTab();
@@ -235,7 +279,7 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
 
     /** @purity non-pure */
     const pickFolder = () => {
-      const start = origin.place?.fileHandle ?? (opening.currentLinkedState === "choosingHigherFolder" ? base?.folder : null);
+      const start = browserHandleOf(origin.place) ?? (opening.currentLinkedState === "choosingHigherFolder" ? base?.folder : null);
       /** @purity non-pure */
       folders.pickFolder(start ?? null).then(turn.entry((folder) => {
         if (!folder) return post("folderDeclined");
@@ -269,16 +313,26 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
     });
 
     /** @purity semi-pure-mutable */
-    const isGuardTrue = (guard: string) => {
-      if (guard === "isDelivered") return isDelivered;
-      if (guard === "hasBaseOfOther") return kept !== null && kept.key !== origin.key;
+    const isConditionTrue = (condition: string) => {
+      if (condition === "isDelivered") return isDelivered;
+      if (condition === "isInLauncherFolder") return launcherNames !== null;
+      if (condition === "isOutsideLauncherFolder") return launcherNames === null;
+      const hasFolderChoice = this._launcher?.hasFolderChoice !== false;
+      if (condition === "hasNoFolderChoice") return !hasFolderChoice;
+      if (condition === "hasBaseOfSource") return hasFolderChoice && kept?.key === origin.key;
+      if (condition === "hasBaseOfOther") return hasFolderChoice && kept !== null && kept.key !== origin.key;
       const route = "names" in path ? "isInside" : path.reason === "outside" ? "isOutside" : "isUnsafe";
-      return guard === route || (kept?.key === origin.key && guard === `hasBaseOfSource&&${route}`);
+      return condition === route;
     };
+    const isGuardTrue = (guard: string) => guard.split("&&").every(isConditionTrue);
 
     /** @purity non-pure */
     const runAction = (action: string): void | false => {
       switch (action) {
+        case "askLauncher": return askLauncher();
+        case "openCopy":
+          if (!this._launcher!.openCopy(copyUrl)) tell("noNewTab");
+          return;
         case "openTab": return openTab();
         case "cancelTab": return cancelTab();
         case "chooseFolder": return chooseFolder();
@@ -328,6 +382,7 @@ export default class OpenLinkedDocument<Folder extends object, Target extends ob
         case "tellWrongFolder": return tell("wrongFolder");
         case "tellCannotRead": return tell("cannotRead");
         case "tellNoNewTab": return tell("noNewTab");
+        case "tellNotOpened": return tell("notOpened");
         case "tellNoAnswer": return tell("noAnswer");
         case "tellNotFound": return tell("notFound");
         case "tellNoFolderSelected": return tell("noFolderSelected");

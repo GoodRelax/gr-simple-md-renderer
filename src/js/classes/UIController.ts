@@ -58,6 +58,8 @@ import { linkedFileName } from "../linkAddresses.ts";
 import { documentLinkOf } from "../domDocumentLinks.ts";
 import { canPasteStartDocument } from "../pasteChecks.ts";
 import type { FileReference } from "../fileReference.ts";
+import type { LaunchedFile, LauncherAddress } from "../launcherLink.ts";
+import type { EarlyInput } from "./LibraryLoader.ts";
 
 /** Summary: main.ts shall look up these elements of index.html for UIController to wire. */
 export interface UIElements {
@@ -120,6 +122,7 @@ interface UIServices {
   documentIndex?: DocumentIndex;
   isApple?: boolean;
   grsmdUrl?: string | null;
+  createLauncherFile?: (link: LauncherAddress, name: string) => LaunchedFile;
   openLink?: (href: string) => Promise<void>;
   clipboard?: Clipboard | null;
   spelling?: SpellingService;
@@ -157,6 +160,7 @@ function closeWindow(shown: { isShown: () => boolean; hide: () => void } | null 
  */
 export default class UIController {
   declare turn: EventTurn;
+  declare _createLauncherFile: NonNullable<UIServices["createLauncherFile"]> | null;
   declare _takers: Readonly<Record<InputPart, Taker>>;
   declare drawing: DrawingSide;
   declare state: ApplicationState;
@@ -219,6 +223,7 @@ export default class UIController {
 
     // Spec: INV-55, 11-e.
     this.documents = services.documents;
+    this._createLauncherFile = services.createLauncherFile ?? null;
     this.documentIndex = services.documentIndex ?? null;
     this._isApple = Boolean(services.isApple);
     this._grsmdUrl = services.grsmdUrl ?? null; // Summary: The field shall hold the URL of the GRSMD.html that the launcher copied, or null (INV-125).
@@ -238,7 +243,7 @@ export default class UIController {
       ? services.createCodeCommands({ runCommand: (command) => this.codeEdit.foldOrUnfoldJson.fold(command as "fold" | "unfold") })
       : null;
     this.paletteCommands = this._createPaletteCommands(services);
-    this.checkUnsavedText = services.createUnsavedCheck({ body: drawing.body, editCodeText: this.codeEdit.editCodeText, openEdit: this.blockEdit, topEditor: this.topEditor });
+    this.checkUnsavedText = services.createUnsavedCheck({ body: drawing.body, currentCodeDocument: this.codeEdit.currentCodeDocument, editCodeText: this.codeEdit.editCodeText, openEdit: this.blockEdit, topEditor: this.topEditor });
     this.paletteButtons = new PaletteButtonRefresh({ turn: this.turn, palette: this.palette, createStates: () => this.paletteCommands.buttonStates() });
     this.unsavedMark = this._createUnsavedMark();
     this.saving = this._createSaving(services);
@@ -428,19 +433,14 @@ export default class UIController {
   }
 
   /**
-   * Spec: INV-81 (4), CON-01.
-   * Summary: The method shall handle the last drop or paste made before the core ran as if it came now, with the same rules (earlyInput.ts, boot.ts), and the file handle was asked for inside the drop.
+   * Spec: INV-81 (4), CON-01, INV-104, INV-150.
    * @purity non-pure
    */
-  async receiveEarlyInput(early: {
-    kind: "drop";
-    file: File;
-    handlePromise: Promise<FileSystemHandle | null> | null;
-    launchPath?: string | null;
-    lastModified?: number | null;
-  } | { kind: "paste"; text: string }): Promise<void> {
+  async receiveEarlyInput(early: EarlyInput): Promise<void> {
     if (early.kind === "drop") {
-      await this.opening.openDroppedFile(early.file, early.handlePromise, early.launchPath ?? null, early.lastModified);
+      const launchedFile = early.launchLink ? this._createLauncherFile?.(early.launchLink, early.file.name) : null;
+      const handlePromise = launchedFile ? Promise.resolve(launchedFile) : early.handlePromise;
+      await this.opening.openDroppedFile(early.file, handlePromise, early.launchPath ?? null, early.lastModified);
       return;
     }
     await this._askView("textPasted", { text: early.text });

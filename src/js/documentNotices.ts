@@ -21,8 +21,9 @@ export function textOfEnd(end: ToldEnd): string {
       return texts.saveNotFound;
     case "denied":
       return texts.saveDenied;
+    case "writeUnanswered":
     case "failed":
-      return texts.saveFailed;
+      return end.keptIn === undefined ? texts.saveFailed : texts.saveKeptIn(end.keptIn);
   }
 }
 
@@ -79,7 +80,7 @@ export function alertLinkedDocument(reason: LinkNotice, name: string) {
     window.alert(name ? texts.cannotRead(name) : CONFIG.messages.link.notOpened(""));
     return;
   }
-  if (reason === "noAnswer") {
+  if (reason === "noAnswer" || reason === "notOpened") {
     window.alert(CONFIG.messages.link.notOpened(name));
     return;
   }

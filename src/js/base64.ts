@@ -16,5 +16,5 @@ export function base64Bytes(base64: string): Uint8Array<ArrayBuffer> {
  * @purity pure
  */
 export function textFromBase64(base64: string): string {
-  return new TextDecoder("utf-8", { fatal: true }).decode(base64Bytes(base64));
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(base64Bytes(base64));
 }

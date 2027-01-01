@@ -6,6 +6,8 @@ import { trimUrlWhitespace } from "./urlEnds.ts";
 
 export type LinkedPath = { names: string[] } | { reason: "outside" | "unsupportedType" | "unsafeName" | "rootPath" };
 
+const COPY_URL = /^(file:\/\/.*\/)grsmd-launch-\d{8}T\d{6}Z-[0-9a-f]{32}\.html$/;
+
 // Why: Lowercasing in isMarkdownFileName also maps the Kelvin sign to k.
 /** @purity pure */
 const isLinkedMarkdown = (name: string) => /\.(?:md|markdown)$/i.test(name);
@@ -68,6 +70,29 @@ export function linkedFilePath(current: readonly string[] | { folderNames: reado
     }
   }
   return { names };
+}
+
+/**
+ * Why: The launcher and the browser can write one letter of a folder in two ways.
+ * @purity pure
+ */
+function copyFolderOf(url: string): string | null {
+  const folder = COPY_URL.exec(url)?.[1];
+  try {
+    return folder === undefined ? null : decodeURIComponent(folder).toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Spec: INV-149 (7), 5.32.5.
+ * Summary: The function shall tell whether the address is a page of the launcher in the same folder as the page of the launcher that asks.
+ * @purity pure
+ */
+export function isCopyBeside(url: string, pageUrl: string): boolean {
+  const folder = copyFolderOf(url);
+  return folder !== null && folder === copyFolderOf(pageUrl);
 }
 
 /**

@@ -121,6 +121,7 @@ const NEW_FILES = [
   "classes/SaveCodeDocument.ts",
   "classes/SwitchCodeEditMode.ts",
   "codeEditWiring.ts",
+  "launcherLinkWiring.ts",
   "documentNotices.ts",
   "codeEditTransitions.ts",
   "codeEditPorts.ts",
@@ -171,15 +172,18 @@ describe("AT-STA static checks of src/js and src/index.html", () => {
     for (const f of FILES) expect(stripComments(read(f)), rel(f)).not.toMatch(pattern);
   });
 
-  it("AT-STA-02 should call fetch( only in PlantUMLRenderer.ts (1) and use no XMLHttpRequest / sendBeacon / WebSocket / EventSource (CON-14)", () => {
+  it("AT-STA-02 (CON-14) should allow fetch only in PlantUMLRenderer.ts and LauncherFile.ts", () => {
     const counts: Record<string, number> = {};
+    const permitted = ["classes/PlantUMLRenderer.ts", "classes/LauncherFile.ts"];
     for (const f of FILES) {
       const src = stripComments(read(f));
-      const n = (src.match(/\bfetch\(/g) || []).length;
-      if (n) counts[rel(f)] = n;
-      expect(src, rel(f)).not.toMatch(/\bXMLHttpRequest\b|\bsendBeacon\b|\bWebSocket\b|\bEventSource\b/);
+      const path = rel(f);
+      const calls = (src.match(/\bfetch\s*\(/g) || []).length;
+      if (calls) counts[path] = calls;
+      if (!permitted.includes(path)) expect(src, path).not.toMatch(/\bfetch\b/);
+      expect(src, path).not.toMatch(/\bXMLHttpRequest\b|\bsendBeacon\b|\bWebSocket\b|\bEventSource\b/);
     }
-    expect(counts).toEqual({ "classes/PlantUMLRenderer.ts": 1 });
+    expect(counts).toEqual({ "classes/PlantUMLRenderer.ts": 1, "classes/LauncherFile.ts": 1 });
   });
 
   it("AT-STA-03a should keep every file ASCII only (CON-06)", () => {
@@ -1145,6 +1149,7 @@ const EXPECTED_DROPPED: string[] = [
   "RedrawWithLibraries.ts enqueue",
   "RenderDocument.ts dispatchPage",
   "RenderDocument.ts enqueue",
+  "RenderDocument.ts write", // Why: Its write is a function of its own that gives no promise, with the name of LauncherFile.write.
   "SourceFileRenderer.ts _startColoring",
   "SourceFileRenderer.ts _startColoring",
   "SourceFileRenderer.ts _startColoring",

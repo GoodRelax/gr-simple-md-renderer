@@ -80,6 +80,7 @@ import { SpellDictionary } from "./spellCheck.ts";
 import { unpackDictionary } from "./spellPack.ts";
 import CodeFileDialog from "./classes/CodeFileDialog.ts";
 import { createCodeEdit } from "./codeEditWiring.ts";
+import { createLauncherLink } from "./launcherLinkWiring.ts";
 import CodeEditor from "./classes/CodeEditor.ts";
 import CodeCommandPalette from "./classes/CodeCommandPalette.ts";
 import EventTurn from "./classes/EventTurn.ts";
@@ -257,7 +258,8 @@ const handover = new TabHandover(boot.isLaunchCopy ? boot.grsmdUrl : window.loca
 const linkedDocuments = new OpenLinkedDocument(documents, folders, handover, {
   askHigher: (name) => consentDialog.askHigher(name),
   tell: alertLinkedDocument,
-}, turn);
+}, turn, { hasFolderChoice: folders.isSupported, folderNames: () => launcherLink.folderNames(), requestCopy: (names) => launcherLink.requestCopy(names), openCopy: (url) => handover.openCopy(url) });
+const canFollowLinks = folders.isSupported || (boot.early?.kind === "drop" && boot.early.launchLink?.folderNames !== undefined);
 const checkFileChange = new CheckFileChange(fileAccess);
 const writeDocumentFile = new WriteDocumentFile(fileAccess, new ConfirmOverwrite(checkFileChange)); // Spec: INV-111 (9).
 const tellFullPathLinks = new TellFullPathLinks((body) => markdownParser.lexFull(body)); // Spec: INV-147.
@@ -301,6 +303,8 @@ const spelling = {
     })),
 };
 
+const launcherLink = createLauncherLink({ turn, fileAccess, documents, codeDocument: () => ui.codeEdit.currentCodeDocument, showSaveTitle: () => (elements.saveBtn.title = ui.saving.buttonTitle()) });
+
 const ui = new UIController(drawing, state, elements, scrollEngine, {
   turn,
   spelling,
@@ -308,7 +312,8 @@ const ui = new UIController(drawing, state, elements, scrollEngine, {
   saveMarkdownDocument,
   fileDialog: codeFileDialog, // Spec: INV-89 (10).
   grsmdUrl: boot.grsmdUrl,
-  openLink: folders.isSupported ? (href) => linkedDocuments.openLink(href, drawing.rendering.isCurrentDocumentShown()) : undefined,
+  createLauncherFile: (link, name) => launcherLink.openFile(link, name), // Spec: INV-150.
+  openLink: canFollowLinks ? (href) => linkedDocuments.openLink(href, drawing.rendering.isCurrentDocumentShown()) : undefined,
   // Spec: INV-111.
   saveConflict: new SaveConflictDialog(byId("saveConflictModal"), CONFIG.messages.edit.saveConflict),
   isApple,
@@ -319,7 +324,8 @@ const ui = new UIController(drawing, state, elements, scrollEngine, {
   createSwitchDocument: (texts) => new SwitchDocument({
     turn, documents, ...texts,
     onMarkdownTaken: () => linkedDocuments.documentChanged(),
-  }), // Spec: 5.14.11, INV-149.
+    onDocumentTaken: () => launcherLink.noteDocumentTaken(),
+  }), // Spec: 5.14.11, INV-149, INV-150.
   // Spec: INV-85.
   // Summary: The code view's highlight.js shall color the code editor.
   createCodeEdit: (host) =>
@@ -432,6 +438,7 @@ const tellFileChangedOnDisk = new TellFileChangedOnDisk({
   notice: { notifyDiskChanged: turn.entry((isStillTarget) => ui.saving.notifyDiskChanged(isStillTarget)) },
 });
 oneSave.listenToSaveState((state) => tellFileChangedOnDisk.noteSaving(state !== "idle"));
+oneSave.listenToSaveState((state) => launcherLink.noteSaveState(state)); // Spec: INV-150, 11-z.
 new TabReturnListener(window, document, () => void tellFileChangedOnDisk.checkFile());
 
 // Spec: SC-16.
@@ -467,7 +474,7 @@ if (diagramControllers.pan) {
 // Why: PlantUML asks and sends only after the four libraries are ready or failed (AQ7), so one
 // dialog answers all the boxes held until then.
 libraries.connect(drawing.redrawing, drawing.sending);
-libraries.dispatchPage("coreStarted", { receiveEarlyInput: turn.entry((early) => ui.receiveEarlyInput(early)) });
+libraries.dispatchPage("coreStarted", { receiveEarlyInput: turn.entry((early) => ui.receiveEarlyInput(early).finally(() => launcherLink.noteOpeningEnded())) });
 if (boot.linkedChannel) {
   // Spec: INV-149.
   // Why: The core takes the early drop or paste first, so it wins even if the linked file arrives at once.

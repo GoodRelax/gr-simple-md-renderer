@@ -5,6 +5,7 @@
 import { APP_ID_PREFIX } from "./libraryNames.ts";
 import { base64Bytes, textFromBase64 } from "./base64.ts";
 import { errorNameForLog } from "./textTransforms.ts";
+import type { LauncherAddress } from "./launcherLink.ts";
 
 /** Spec: CON-01. */
 export const FILE_SYSTEM_HANDLE_SUPPORTED =
@@ -52,12 +53,33 @@ export function isLaunchBlock(element: Element | null, head: HTMLHeadElement | n
 }
 
 /**
- * Spec: INV-105.
- * Summary: The function shall return the name (data-name), the full path on the PC (data-path, for [Save]) and the bytes (the text), all Base64, and the time of the file (data-last-modified, in ms), or null when one cannot be decoded or the name is empty.
- * Why: A block without data-path or data-last-modified comes from an older launcher and gives null for it.
+ * Spec: INV-149 (7).
+ * Summary: The function shall return the way from the folder of the links to the folder of the file (data-link-folder, Base64), or undefined when the launcher opens no links.
+ * Why: An older launcher gives none, and the file itself opens without it.
  * @purity semi-pure-immutable
  */
-export function readLaunchBlock(block: Element): { name: string; path: string | null; bytes: Uint8Array<ArrayBuffer>; lastModified: number | null } | null {
+function linkedFolderNames(block: Element): string[] | undefined {
+  const value = block.getAttribute("data-link-folder");
+  if (value === null) return undefined;
+  try {
+    const way = textFromBase64(value);
+    return way === "" ? [] : way.split("/");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Spec: INV-105, INV-150.
+ * @purity semi-pure-immutable
+ */
+export function readLaunchBlock(block: Element): {
+  name: string;
+  path: string | null;
+  bytes: Uint8Array<ArrayBuffer>;
+  lastModified: number | null;
+  launchLink: LauncherAddress | null;
+} | null {
   try {
     const name = textFromBase64(block.getAttribute("data-name") ?? "");
     if (name === "") return null;
@@ -65,7 +87,13 @@ export function readLaunchBlock(block: Element): { name: string; path: string | 
     const path = pathText === null ? null : textFromBase64(pathText) || null;
     const time = block.getAttribute("data-last-modified") ?? "";
     const lastModified = /^\d{1,15}$/.test(time) ? Number(time) : null;
-    return { name, path, bytes: base64Bytes(block.textContent ?? ""), lastModified };
+    const portText = block.getAttribute("data-link-port") ?? "";
+    const port = /^\d+$/.test(portText) ? Number(portText) : 0;
+    const key = block.getAttribute("data-link-key") ?? "";
+    const proof = block.getAttribute("data-link-proof") ?? "";
+    const isLinkValid = port >= 1 && port <= 65535 && [key, proof].every((text) => /^[0-9a-f]{64}$/.test(text));
+    const launchLink = isLinkValid ? { port, key, proof, folderNames: linkedFolderNames(block) } : null;
+    return { name, path, bytes: base64Bytes(block.textContent ?? ""), lastModified, launchLink };
   } catch {
     return null;
   }

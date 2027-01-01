@@ -1,3 +1,4 @@
+import { webcrypto } from "node:crypto";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("../js/utils.ts", async () => {
@@ -21,6 +22,7 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 import { showToast, showActionToast } from "../js/utils.ts";
 import { CONFIG } from "../js/config.ts";
 import DocumentSession from "../js/classes/DocumentSession.ts";
+import LauncherFile from "../js/classes/LauncherFile.ts";
 import { saveOperationStateMachine } from "../js/classes/RunOneSave.ts";
 import WriteDocumentFile from "../js/classes/WriteDocumentFile.ts";
 import { setupApp, dropEvent, settle, BASE_TITLE } from "./helpers/appStack.ts";
@@ -228,6 +230,77 @@ describe("AT-UI-44 unrendered #editor changes are taken in before saving", () =>
     typeInEditor(app.elements.editor.value.replace(/^Text\n\n/, ""));
     await app.ui.requestSave();
     expect((access.writes[0].text as string).startsWith("```markdown\n# ex\n```")).toBe(true);
+  });
+});
+
+// Spec: INV-22, INV-150 (4), INV-150 (5), 5.33.
+describe.each(["launch.md", "launch.txt"])("Unloading during a launcher save of %s", (name) => {
+  const address = { port: 45812, key: "ab".repeat(32), proof: "cd".repeat(32) };
+  const opened = "original\n";
+  const edited = "replacement\n";
+
+  async function changeText(text: string) {
+    if (name.endsWith(".md")) await app.ui.turn.run(() => app.drawing.editing.replaceBody(text, 0));
+    else app.codeEdit.currentCodeDocument.updateText(text);
+  }
+
+  async function saveWithAnswer(status: number, keptIn?: string) {
+    vi.stubGlobal("crypto", webcrypto);
+    app = await setupApp();
+    const sent = deferred<string>();
+    const reply = deferred<Response>();
+    const proof = new ReadableStream<Uint8Array>({ start: (controller) => controller.enqueue(new TextEncoder().encode(address.proof)) });
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(proof))
+      .mockResolvedValueOnce(new Response(opened, { headers: { "X-Grsmd-Last-Modified": "1000" } }))
+      .mockImplementationOnce((url) => {
+        sent.resolve(String(url));
+        return reply.promise;
+      });
+    const file = new LauncherFile(app.ui.turn, address, name, fetcher);
+    file.openLink();
+    try {
+      await app.ui.opening.openDroppedFile(new File([opened], name, { lastModified: 1000 }), Promise.resolve(file));
+      expect(beforeUnloadPrevented()).toBe(false);
+      await changeText(edited);
+      const saving = app.ui.requestSave();
+      const url = await Promise.race([sent.promise, saving]);
+      expect(url).toBe(`http://127.0.0.1:${address.port}/write`);
+      await changeText(opened);
+      expect(app.ui.checkUnsavedText.isUnsaved()).toBe(false);
+      expect(beforeUnloadPrevented()).toBe(true);
+      expect(confirmSpy).not.toHaveBeenCalled();
+      const headers = new Headers({ "X-Grsmd-Last-Modified": "2000" });
+      if (keptIn) headers.set("X-Grsmd-Kept-In", keptIn);
+      reply.resolve(new Response(null, { status, headers }));
+      await saving;
+      return file;
+    } finally {
+      reply.resolve(new Response(null, { status: 500 }));
+      file.closeLink();
+    }
+  }
+
+  it.each([null, `.grsmd-${"0a".repeat(16)}.new`])("AT-LFL-22 should keep the original text protected after status 500 with recovery name %j", async (keptIn) => {
+    const file = await saveWithAnswer(500, keptIn ?? undefined);
+    app.documents.releaseFile(file);
+    app.codeEdit.currentCodeDocument.releaseFile(file);
+    expect(app.ui.checkUnsavedText.isUnsaved()).toBe(true);
+    expect(beforeUnloadPrevented()).toBe(true);
+    expect(showToast).toHaveBeenCalledWith(keptIn === null ? M.saveFailed : M.saveKeptIn(keptIn), TOAST_MS);
+    expect(showToast).not.toHaveBeenCalledWith(M.saved(name), TOAST_MS);
+  });
+
+  it.each([200, 403, 404])("AT-LFL-23 should guard the outstanding write and resume normal comparisons after status %i", async (status) => {
+    const file = await saveWithAnswer(status);
+    expect(file.hasUnconfirmedWrite).toBe(false);
+    expect(beforeUnloadPrevented()).toBe(status === 200);
+    if (status === 200) {
+      expect(showToast).toHaveBeenCalledWith(M.saved(name), TOAST_MS);
+      await changeText(edited);
+      expect(beforeUnloadPrevented()).toBe(false);
+    }
+    expect(confirmSpy).not.toHaveBeenCalled();
   });
 });
 

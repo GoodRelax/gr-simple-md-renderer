@@ -6,7 +6,7 @@ import {
 } from "../textTransforms.ts";
 
 const BOM = "\uFEFF";
-const WRITTEN = Object.freeze({ fileEncoding: "utf-8", isLossy: false }); // Why: Every Markdown file is written in UTF-8 (NE-30), so the file that a save wrote holds the whole text.
+const WRITTEN = Object.freeze({ fileEncoding: "utf-8", isLossy: false, hasUnansweredWrite: false }); // Why: Every Markdown file is written in UTF-8 (NE-30), so the file that a save wrote holds the whole text.
 
 /** Summary: The type shall hold a Markdown file as it was read: the text without its BOM, the encoding it was read in, whether bytes were lost in it (INV-89 (11)), its bytes and its time (null: not known). */
 export type LoadedMarkdown = { text: string; encoding: string; isLossy: boolean; hasBom: boolean; bytes: Uint8Array | null; lastModified: number | null };
@@ -24,6 +24,7 @@ export default class DocumentSession {
   declare hasBom: boolean;
   declare fileEncoding: string;
   declare isLossy: boolean;
+  declare hasUnansweredWrite: boolean;
   declare baselineBodyText: string | null;
   declare baselineLastModified: number | null;
   declare baselineFileBytes: Uint8Array<ArrayBufferLike> | null;
@@ -44,6 +45,7 @@ export default class DocumentSession {
     hasBom: boolean;
     fileEncoding?: string;
     isLossy?: boolean;
+    hasUnansweredWrite?: boolean;
     baselineBodyText: string | null;
     baselineLastModified: number | null;
     baselineFileBytes?: Uint8Array | null;
@@ -55,6 +57,7 @@ export default class DocumentSession {
     this.hasBom = v.hasBom;
     this.fileEncoding = v.fileEncoding ?? "utf-8";
     this.isLossy = v.isLossy ?? false;
+    this.hasUnansweredWrite = v.hasUnansweredWrite ?? false;
     this.baselineBodyText = v.baselineBodyText;
     this.baselineLastModified = v.baselineLastModified;
     this.baselineFileBytes = v.baselineFileBytes ?? null;
@@ -110,12 +113,12 @@ export default class DocumentSession {
   }
 
   /**
+   * Spec: INV-150 (4), 5.33.
+   * Why: The helper may have replaced the file before the answer was lost, so Undo cannot establish that the old body is on disk.
    * @purity pure
-   * @param bodyText - the current body
-   * @returns true when it differs from the baseline
    */
   isBodyChanged(bodyText: string): boolean {
-    return bodyText !== this.baselineBodyText;
+    return this.hasUnansweredWrite || bodyText !== this.baselineBodyText;
   }
 
   /** @purity pure */

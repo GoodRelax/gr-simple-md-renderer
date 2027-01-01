@@ -147,6 +147,45 @@
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
     {
+      "key": "program",
+      "id": "TRM-105",
+      "label": {
+        "en": "Program",
+        "ja": "プログラム"
+      },
+      "definition": {
+        "en": "The program `grsmd-<fingerprint>.exe` that the registration builds on the PC from `launcher/Grsmd.cs`. The program opens the target file and holds the save helper",
+        "ja": "登録のときに、その PC で `launcher/Grsmd.cs` から作る `grsmd-<指紋>.exe`。対象のファイルを開き、書き役を持つ"
+      },
+      "provisional": "OPI-17"
+    },
+    {
+      "key": "saveHelper",
+      "id": "TRM-106",
+      "label": {
+        "en": "Save helper",
+        "ja": "書き役"
+      },
+      "definition": {
+        "en": "The side of the program that answers the page on `127.0.0.1`: reads and writes one target file, and opens linked files",
+        "ja": "プログラムのうち、`127.0.0.1` でページに答える側。対象のファイル 1 つを読み書きし、リンク先のファイルを開く"
+      },
+      "provisional": "OPI-17"
+    },
+    {
+      "key": "linkedFile",
+      "id": "TRM-107",
+      "label": {
+        "en": "Linked file",
+        "ja": "リンク先のファイル"
+      },
+      "definition": {
+        "en": "A `.md` or `.markdown` file that a document links to, in the folder of the first opened file or below the folder (FR-L75)",
+        "ja": "文書がリンクする `.md` か `.markdown` のファイルで、始めに開いたファイルのフォルダーか、その下に在る物 (FR-L75)"
+      },
+      "provisional": "OPI-17"
+    },
+    {
       "key": "path",
       "id": "TRM-74",
       "label": {

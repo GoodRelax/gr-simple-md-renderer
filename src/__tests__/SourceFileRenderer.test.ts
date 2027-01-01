@@ -39,7 +39,7 @@ describe("SourceFileRenderer", () => {
         defaultTheme: "dark",
         keyHintDurationMs: 3000,
         toastDurationMs: 3000,
-        reloadUnavailableMsg: "Reload works only in Chrome and Edge.",
+        reloadUnavailableMsg: "Reload needs access to the file.",
         reloadNoFileMsg: "No file to reload. Drop a file first.",
       },
     };

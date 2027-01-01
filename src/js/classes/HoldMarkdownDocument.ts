@@ -52,11 +52,11 @@ export default class HoldMarkdownDocument {
 
   /**
    * Spec: INV-105.
-   * Summary: The property shall give a path only for a file the launcher opened, until it is saved to a file (a new location with a file handle and no full path), while a download keeps the location and so the path.
    * @purity semi-pure-mutable
    */
   get pathToOffer(): string | null {
-    return this._location?.fullPath ?? null;
+    const place = this._location;
+    return place?.fileHandle ? null : (place?.fullPath ?? null);
   }
 
   /**
@@ -171,6 +171,16 @@ export default class HoldMarkdownDocument {
   takeDocument(next: OpenedDocument | null) {
     this._session = next?.session ?? null;
     this._location = next?.location ?? null;
+  }
+
+  /**
+   * Spec: INV-150.
+   * @purity non-pure
+   */
+  releaseFile(file: FileReference): void {
+    const place = this._location;
+    if (place?.fileHandle !== file) return;
+    this._location = new DocumentLocation(place.fileName, null, place.fullPath, place.linkSource);
   }
 
   /**

@@ -5,11 +5,14 @@ Opens a file in GRSMD (GR Simple Markdown), the copy of GRSMD that you keep on t
 .DESCRIPTION
 Open-Grsmd.ps1 writes a temporary copy of GRSMD.html that carries the file,
 opens the copy in a browser, and deletes the copy after a short wait.
+When the GRSMD program (built from Grsmd.cs on this PC) is there, the script
+hands the file over to it and ends at once.
 GRSMD opens the file as if you had dropped it on the page: a .md file is
 rendered, another text file is shown in the code view, and a binary file is
 refused.
 
-Nothing is sent over the network. The file goes into the temporary copy
+Nothing is sent over the network. The program talks to the page inside this
+PC only (127.0.0.1). The file goes into the temporary copy
 only, in the folder "grsmd-launcher" of your temporary folder
 (%TEMP%\grsmd-launcher), outside folders that a cloud service such as
 OneDrive syncs. GRSMD reads it from the page and removes it from the page.
@@ -21,7 +24,8 @@ GRSMD.html is a GRSMD build (the file of that name of a release). Put it
 next to this script, or pass -GrsmdPath. An older build without the launch
 slot is refused.
 
-Saving: GRSMD has no handle to the file, so the first save asks where to
+Saving: With the program, [Save] and Ctrl+S write to the opened file.
+Without it, GRSMD has no handle to the file, so the first save asks where to
 save (Chrome and Edge) or downloads (Firefox). Press [Save] in GRSMD: it
 puts the full path of the file on the clipboard and opens the save dialog.
 Paste the path as the file name with Ctrl+V and confirm the overwrite.
@@ -47,7 +51,8 @@ next run once that time has passed.
 
 .PARAMETER NoStart
 Write the temporary copy and print its path, but do not start a browser.
-The copy is still deleted after -KeepSeconds.
+The copy is still deleted after -KeepSeconds. With the program, the script
+returns as soon as it has printed the path and the waiting line.
 -Browser is not checked.
 
 .PARAMETER ErrorWindow
@@ -67,14 +72,15 @@ If you close the window before that, the copy stays in
 %TEMP%\grsmd-launcher until a later run deletes it.
 
 .EXAMPLE
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Tools\grsmd\Open-Grsmd.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\you\AppData\Local\Programs\grsmd\Open-Grsmd.ps1"
 
 A desktop shortcut: create a shortcut whose target is the line above (with
-the folder of this script). Drop a file on the shortcut's icon to open it in
+the folder of this script). Keep the files of GRSMD in a folder of your own,
+which no other person can change. Drop a file on the shortcut's icon to open it in
 GRSMD: Windows adds the file's path to the line.
 
 .EXAMPLE
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Tools\grsmd\Register-Grsmd.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\you\AppData\Local\Programs\grsmd\Register-Grsmd.ps1"
 
 A double-click: run this line once, and choose GRSMD for .md files in the
 Windows Settings. "Get-Help .\Register-Grsmd.ps1 -Full" tells the rest.
@@ -114,7 +120,7 @@ $ErrorActionPreference = 'Stop'
 
 # An error that no check below names ends the run in the same way: one line,
 # and a window for a double-click (spec FR-L49).
-trap { Stop-Launch $_.Exception.GetBaseException().Message }
+trap { Stop-Launch "Could not open the file: $(Get-Reason $_). Try again." }
 
 # The contract with the GRSMD build (spec 5.3, main spec INV-104).
 $LaunchSlot = '<!--grsmd-launch-slot-->'
@@ -132,6 +138,11 @@ $BrowserExe = @{ Edge = 'msedge.exe'; Chrome = 'chrome.exe'; Firefox = 'firefox.
 # The note next to this script that keeps the temp folder's full path, so the
 # user can find it (owner rulings PL-16 to PL-18; spec FR-L27, 5.3).
 $PersonalHelpName = 'grsmd-launcher-personal-help.md'
+# The files that the program is built from; their bytes give its name (spec 5.3).
+$ProgramSources = 'Grsmd.cs', 'grsmd.ico'
+# Why: The first read of a new GRSMD.html took up to 12 s on a busy PC, while the antivirus scanned it.
+$ReportTimeoutMs = 30000
+$ReportPollMs = 20
 
 <#
 .SYNOPSIS
@@ -146,6 +157,14 @@ function Stop-Launch([string]$Message) {
         [System.Windows.MessageBox]::Show($Message, 'GRSMD', 'OK', 'Error') | Out-Null
     }
     exit 1
+}
+
+<#
+Why: The text of Windows ends with the full stop of its language, and the message goes on after it.
+@purity pure
+#>
+function Get-Reason($ErrorRecord) {
+    return ($ErrorRecord.Exception.GetBaseException().Message -replace '\s+', ' ').Trim().TrimEnd('.', [char]0x3002)
 }
 
 <#
@@ -255,7 +274,7 @@ function Remove-OldCopies([string]$Folder) {
             Remove-Item -LiteralPath $old.FullName -Force
             Write-Output "Deleted an old temporary copy: $($old.FullName)"
         } catch {
-            Write-Warning "Could not delete an old temporary copy: $($old.FullName)"
+            Write-Warning "Could not delete an old temporary copy: $($old.FullName). GRSMD tries again the next time you open a file."
         }
     }
 }
@@ -280,7 +299,8 @@ function New-PersonalHelp([string]$TempFolder) {
 <#
 .SYNOPSIS
 Writes the personal help next to this script, unless it already holds the
-same text; warns and goes on when it cannot (spec FR-L27 to FR-L29).
+same text or a text that the launcher did not write; warns and goes on when
+it cannot (spec FR-L27 to FR-L29).
 @purity non-pure
 #>
 function Write-PersonalHelp([string]$HelpPath, [string]$Text) {
@@ -289,10 +309,28 @@ function Write-PersonalHelp([string]$HelpPath, [string]$Text) {
         if (Test-Path -LiteralPath $HelpPath -PathType Leaf) {
             $old = [System.IO.File]::ReadAllBytes($HelpPath)
             if ([Convert]::ToBase64String($old) -eq [Convert]::ToBase64String($bytes)) { return }
+            # Why: A file with this name can hold notes of the user, or be the opened document itself.
+            $anyHelp = '\A' + [regex]::Escape((New-PersonalHelp '*')).Replace('\*', '(?<folder>[^\r\n]+)') + '\z'
+            $help = [regex]::Match([System.Text.Encoding]::UTF8.GetString($old), $anyHelp)
+            if (-not $help.Success) { return }
+            $folder = $help.Groups['folder'].Value
+            $isDrivePath = $folder -cmatch '\A[A-Za-z]:\\'
+            $isSharePath = $folder.StartsWith('\\', [StringComparison]::Ordinal)
+            if (-not $isDrivePath -and -not $isSharePath) { return }
+            $rootLength = if ($isDrivePath) { 3 } else { 2 }
+            $names = $folder.Substring($rootLength).Split([char]'\')
+            if ($isSharePath -and $names.Length -lt 3) { return }
+            if (-not [string]::Equals($names[-1], 'grsmd-launcher', [StringComparison]::Ordinal)) { return }
+            $plainName = '\A[^\x00-\x1F<>:"/\\|?*]*[^\x00-\x1F<>:"/\\|?*. ]\z'
+            $reservedName = '\A(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(COM|LPT)[0-9\u00B9\u00B2\u00B3]) *(\.|\z)'
+            $options = [Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::CultureInvariant
+            foreach ($name in $names) {
+                if ($name -cnotmatch $plainName -or [regex]::IsMatch($name, $reservedName, $options)) { return }
+            }
         }
         [System.IO.File]::WriteAllBytes($HelpPath, $bytes)
     } catch {
-        Write-Warning "Could not write ${HelpPath}: $($_.Exception.Message)"
+        Write-Warning "Could not write ${HelpPath}: $(Get-Reason $_). Your file opens anyway."
     }
 }
 
@@ -314,55 +352,200 @@ function Write-LaunchCopy([string]$CopyPath, [byte[]]$Html, [int]$SlotAt, [strin
     }
 }
 
-# --- Checking: every input is read before anything is written (spec 4.4).
-
-if (-not $NoStart -and $KeepSeconds -lt $MinBrowserKeepSeconds) {
-    Stop-Launch "-KeepSeconds must be $MinBrowserKeepSeconds or more when a browser is started (0 to $($MinBrowserKeepSeconds - 1) only with -NoStart)."
+<#
+Spec: 5.3.
+Why: Get-FileHash is missing when a PowerShell 7 program starts Windows PowerShell with its own module path.
+@purity semi-pure-mutable
+#>
+function Get-ProgramPath([string]$SourceFolder) {
+    if (-not $env:LOCALAPPDATA) { return $null }
+    $sources = $ProgramSources | ForEach-Object { Join-Path $SourceFolder $_ }
+    foreach ($source in $sources) {
+        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { return $null }
+    }
+    $content = New-Object System.IO.MemoryStream
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        foreach ($source in $sources) {
+            $bytes = [System.IO.File]::ReadAllBytes($source)
+            $content.Write($bytes, 0, $bytes.Length)
+        }
+        $fingerprint = [BitConverter]::ToString($sha256.ComputeHash($content.ToArray())).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $sha256.Dispose()
+        $content.Dispose()
+    }
+    $program = Join-Path (Join-Path $env:LOCALAPPDATA 'grsmd-launcher') "grsmd-$fingerprint.exe"
+    if (Test-Path -LiteralPath $program -PathType Leaf) { return $program }
+    return $null
 }
 
+<#
+Spec: FR-L68.
+@purity semi-pure-mutable
+#>
+function Test-Elevated {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    try {
+        return ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    } finally {
+        $identity.Dispose()
+    }
+}
+
+<#
+Why: Windows reads a backslash before a quotation mark as a part of the mark.
+@purity pure
+#>
+function ConvertTo-Argument([string]$Text) {
+    return '"' + ($Text -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
+}
+
+<#
+Spec: FR-L70.
+Summary: The function shall return the lines of the report, or $null while the report is missing or another program holds it.
+@purity semi-pure-mutable
+#>
+function Read-Report([string]$ReportPath) {
+    try {
+        return , [System.IO.File]::ReadAllLines($ReportPath)
+    } catch [System.IO.IOException], [System.UnauthorizedAccessException] {
+        return $null
+    }
+}
+
+<#
+Spec: FR-L69.
+Summary: The function shall start the program and return the lines of its report, or throw when no report comes in time.
+@purity non-pure
+#>
+function Invoke-Program([string]$ProgramPath, [string]$TargetFile, [string]$GrsmdFile) {
+    $reportId = [Guid]::NewGuid().ToString('N')
+    $reportPath = Join-Path ([System.IO.Path]::GetTempPath()) "grsmd-report-$reportId.txt"
+    $arguments = @('-Path', (ConvertTo-Argument $TargetFile), '-GrsmdPath', (ConvertTo-Argument $GrsmdFile),
+        '-Browser', $Browser, '-KeepSeconds', $KeepSeconds, '-ReportId', $reportId)
+    if ($NoStart) { $arguments += '-NoStart' }
+    $lines = $null
+    # Why: Windows closes the marker even when the waiting script is stopped.
+    $activeReport = [System.Threading.Mutex]::new($false, "Global\grsmd-report-$reportId")
+    try {
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        # Why: The shell starts the program without the output handles of this script, so a caller that waits for their end goes on.
+        $program = Start-Process -FilePath $ProgramPath -ArgumentList $arguments -WorkingDirectory ([Environment]::SystemDirectory) -PassThru
+        try {
+            while ($null -eq $lines) {
+                $isOver = $watch.ElapsedMilliseconds -gt $ReportTimeoutMs -or ($program.HasExited -and -not [System.IO.File]::Exists($reportPath))
+                $lines = Read-Report $reportPath
+                if ($null -eq $lines) {
+                    if ($isOver) { throw 'the program did not answer' }
+                    Start-Sleep -Milliseconds $ReportPollMs
+                }
+            }
+            return $lines
+        } finally {
+            # Why: A program whose report did not arrive must not open the file beside this script.
+            try {
+                if ($null -eq $lines -and -not $program.HasExited) {
+                    $program.Kill()
+                    [void]$program.WaitForExit(1000)
+                }
+            } finally {
+                $program.Dispose()
+                # Why: A scanner can hold the report, and the file is open by then.
+                try { [System.IO.File]::Delete($reportPath) } catch [System.IO.IOException], [System.UnauthorizedAccessException] { }
+            }
+        }
+    } finally {
+        $activeReport.Dispose()
+    }
+}
+
+<#
+Spec: 5.2.
+@purity non-pure
+#>
+function Write-Report([string[]]$Lines) {
+    foreach ($line in $Lines) {
+        $kind, $text = $line -split ' ', 2
+        switch ($kind) {
+            'output' { Write-Output $text }
+            'warning' { Write-Warning $text }
+            'error' { Stop-Launch $text }
+            default { throw "Unknown report line: $line" }
+        }
+    }
+}
+
+# Why: Windows drops a dot or a space at the end of a name, and the path then leads to another file.
+if (-not $Path.StartsWith('\\?\') -and $Path -match '(\A|[\\/])[^\\/]*[^\\/.][^\\/]*\.([\\/]|\z)| \z') {
+    Stop-Launch "Could not read ${Path}: a name in it ends with a dot or a space. Rename it, then try again."
+}
 $targetPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
-if (Test-Path -LiteralPath $targetPath -PathType Container) { Stop-Launch "Not a file: $targetPath" }
-if (-not (Test-Path -LiteralPath $targetPath -PathType Leaf)) { Stop-Launch "File not found: $targetPath" }
-$targetItem = Get-Item -LiteralPath $targetPath -Force # Get-Item finds a hidden file with -Force only.
-$targetSize = $targetItem.Length
-# Read before the bytes: a file written in between shows an older time, not a newer one.
-$targetTime = [DateTimeOffset]::new($targetItem.LastWriteTimeUtc).ToUnixTimeMilliseconds()
-if ($targetSize -gt $MaxBytes) { Stop-Launch "The file is larger than 5 MB ($targetSize bytes): $targetPath" }
-try {
-    $targetBytes = [System.IO.File]::ReadAllBytes($targetPath)
-} catch {
-    Stop-Launch "Cannot read ${targetPath}: $($_.Exception.Message)"
-}
-
 if ($GrsmdPath) {
     $grsmdFile = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($GrsmdPath)
 } else {
     $grsmdFile = Join-Path $PSScriptRoot 'GRSMD.html'
 }
+# The user's temporary folder, not the script's: a script kept under a synced
+# folder (OneDrive) would send the copy to the cloud (owner ruling PL-14).
+$tempFolder = Join-Path ([System.IO.Path]::GetTempPath()) 'grsmd-launcher'
+
+# --- Handing over to the program, which checks, writes, starts and waits (spec FR-L66).
+
+$report = $null
+if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT -and -not (Test-Elevated)) {
+    try {
+        $programPath = Get-ProgramPath $PSScriptRoot
+        if ($programPath) { $report = Invoke-Program $programPath $targetPath $grsmdFile }
+    } catch {
+        Write-Warning "Could not connect Save to the file: $(Get-Reason $_). Save will ask where to save."
+    }
+}
+if ($report) {
+    Write-Report $report
+    Write-PersonalHelp (Join-Path $PSScriptRoot $PersonalHelpName) (New-PersonalHelp $tempFolder)
+    return
+}
+
+# --- Checking: every input is read before anything is written (spec 4.4).
+
+if (-not $NoStart -and $KeepSeconds -lt $MinBrowserKeepSeconds) {
+    Stop-Launch "-KeepSeconds is too small. Give $MinBrowserKeepSeconds or more, or add -NoStart."
+}
+
+if (Test-Path -LiteralPath $targetPath -PathType Container) { Stop-Launch "This is a folder: $targetPath. Open a file in it." }
+if (-not (Test-Path -LiteralPath $targetPath -PathType Leaf)) { Stop-Launch "File not found: $targetPath. Check the name and the folder." }
+$targetItem = Get-Item -LiteralPath $targetPath -Force # Get-Item finds a hidden file with -Force only.
+# Read before the bytes: a file written in between shows an older time, not a newer one.
+$targetTime = [DateTimeOffset]::new($targetItem.LastWriteTimeUtc).ToUnixTimeMilliseconds()
+if ($targetItem.Length -gt $MaxBytes) { Stop-Launch "The file is too large: $targetPath. GRSMD opens files up to 5 MB." }
+try {
+    $targetBytes = [System.IO.File]::ReadAllBytes($targetPath)
+} catch {
+    Stop-Launch "Could not read ${targetPath}: $(Get-Reason $_). Close other programs that use the file, then try again."
+}
+
 if (-not (Test-Path -LiteralPath $grsmdFile -PathType Leaf)) {
-    Stop-Launch "GRSMD.html not found: $grsmdFile. Put GRSMD.html next to this script or pass -GrsmdPath."
+    Stop-Launch "GRSMD.html not found: $grsmdFile. Put it back, or run Register-Grsmd.ps1 again from its new folder."
 }
 try {
     $grsmdBytes = [System.IO.File]::ReadAllBytes($grsmdFile)
 } catch {
-    Stop-Launch "Cannot read ${grsmdFile}: $($_.Exception.Message)"
+    Stop-Launch "Could not read ${grsmdFile}: $(Get-Reason $_). Close other programs that use the file, then try again."
 }
 $slotAt = Find-LaunchSlot $grsmdBytes
-if ($slotAt -lt 0) { Stop-Launch "$grsmdFile has no launch slot. Use a newer GRSMD.html." }
+if ($slotAt -lt 0) { Stop-Launch "This GRSMD.html is too old: $grsmdFile. Download the newest one." }
 
 $browserExePath = $null
 if (-not $NoStart -and $Browser -ne 'Default') {
     $browserExePath = Get-BrowserPath $BrowserExe[$Browser]
-    if (-not $browserExePath) { Stop-Launch "$Browser was not found." }
+    if (-not $browserExePath) { Stop-Launch "$Browser was not found. Install it, or choose another browser with -Browser." }
 }
 
 # --- Writing, starting and waiting. The copy is deleted in "finally": after
 # the wait, on an error, and on Ctrl+C. Only a closed window leaves it, for
 # the next run's sweep.
 
-# The user's temporary folder, not the script's: a script kept under a synced
-# folder (OneDrive) would send the copy to the cloud (owner ruling PL-14).
-$tempFolder = Join-Path ([System.IO.Path]::GetTempPath()) 'grsmd-launcher'
 Write-PersonalHelp (Join-Path $PSScriptRoot $PersonalHelpName) (New-PersonalHelp $tempFolder)
 
 $copyPath = $null
@@ -380,7 +563,7 @@ try {
         $copyPath = $candidate
     } catch {
         if ($candidate -and (Test-Path -LiteralPath $candidate)) { $copyPath = $candidate }
-        Stop-Launch "Cannot write the temporary copy in ${tempFolder}: $($_.Exception.Message)"
+        Stop-Launch "Could not write the temporary copy in ${tempFolder}: $(Get-Reason $_). Check the folder and the free space, then try again."
     }
 
     if ($NoStart) {
@@ -393,7 +576,7 @@ try {
                 Start-Process -FilePath $copyPath
             }
         } catch {
-            Stop-Launch "Cannot start the browser: $($_.Exception.Message)"
+            Stop-Launch "Could not start the browser: $(Get-Reason $_). Choose a default browser in the Windows Settings, then try again."
         }
         Write-Output "Opened in GRSMD: $targetPath"
         # The clipboard is left alone (owner ruling PL-22): GRSMD's [Save]
@@ -411,7 +594,7 @@ try {
             # and Write-Output would not show (owner request 2026-10-30).
             [Console]::Out.WriteLine("Deleted the temporary copy: $copyPath")
         } catch {
-            Write-Warning "Could not delete the temporary copy: $copyPath"
+            Write-Warning "Could not delete the temporary copy: ${copyPath}. GRSMD tries again the next time you open a file."
         }
     }
 }

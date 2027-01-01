@@ -5,12 +5,11 @@ import type { FileReference } from "../fileReference.ts";
 /** Spec: INV-89 (11). @purity non-pure */
 export function confirmLossySave(
   isLossy: boolean,
-  isSaveAs: boolean,
-  writer: Pick<WriteDocumentFile, "canReplaceFile">,
+  canReplaceFile: boolean,
   confirmPort: Pick<SaveConfirmPort, "confirmLossyWrite">,
   acceptLoss: () => void,
 ): boolean {
-  if (!isLossy || !writer.canReplaceFile(isSaveAs)) return true;
+  if (!isLossy || !canReplaceFile) return true;
   if (!confirmPort.confirmLossyWrite()) return false;
   acceptLoss();
   return true;
@@ -40,8 +39,8 @@ export default class WriteDocumentFile {
    * Why: A download and Save as write another file.
    * @purity semi-pure-mutable
    */
-  canReplaceFile(isSaveAs: boolean): boolean {
-    return !isSaveAs && this._fileAccess.canWriteInPlace();
+  canReplaceFile(ownFile: FileReference | null, isSaveAs: boolean): boolean {
+    return !isSaveAs && (ownFile?.isLaunched === true || this._fileAccess.canWriteInPlace());
   }
 
   /**
@@ -50,7 +49,7 @@ export default class WriteDocumentFile {
    * @purity semi-pure-mutable
    */
   asksForFile(ownFile: FileReference | null, isSaveAs: boolean): boolean {
-    return this._fileAccess.canWriteInPlace() && (isSaveAs || ownFile === null);
+    return (isSaveAs || ownFile === null) && this._fileAccess.canWriteInPlace();
   }
 
   // Section: non-pure
@@ -63,7 +62,8 @@ export default class WriteDocumentFile {
    * @param offered - what the save dialog offers
    */
   startAccess(ownFile: FileReference | null, isSaveAs: boolean, offered: OfferedFile): SaveAccess {
-    if (!this._fileAccess.canWriteInPlace()) return { way: "download" };
+    const isLaunchedSave = !isSaveAs && ownFile?.isLaunched === true;
+    if (!isLaunchedSave && !this._fileAccess.canWriteInPlace()) return { way: "download" };
     if (!isSaveAs && ownFile) return { way: "ownFile", fileHandle: ownFile, permission: this._fileAccess.startPermissionRequest(ownFile) };
     return { way: "pickedFile", picked: this._fileAccess.startSavePicker(offered.fileName, offered.kind, offered.otherNames) };
   }
@@ -92,8 +92,7 @@ export default class WriteDocumentFile {
   }
 
   /**
-   * Spec: INV-24, INV-39, INV-111.
-   * Summary: The method shall overwrite the document's own file in the order permission, content check, write.
+   * Spec: INV-24, INV-39, INV-111, INV-150.
    * @purity non-pure
    */
   async _writeOwnFile<Content extends FileContent>(
@@ -102,16 +101,24 @@ export default class WriteDocumentFile {
   ): Promise<WriteOutcome<Content>> {
     const allowed = await permission;
     if (allowed !== "granted") return { event: "writeFailed", reason: allowed };
-    let answer;
-    try {
-      answer = await this._confirmOverwrite.confirm({ fileHandle, ...diskBase, confirmer });
-    } catch {
-      return { event: "writeFailed", reason: "failed" }; // Why: Only the modal can throw here, and without an answer of the user nothing may be written.
+    let target: FileToWrite<Content> | null = null;
+    for (;;) {
+      let confirmation;
+      try {
+        confirmation = await this._confirmOverwrite.confirm({ fileHandle, ...diskBase, confirmer });
+      } catch {
+        return { event: "writeFailed", reason: "failed" }; // Why: Only the modal can throw here, and without an answer of the user nothing may be written.
+      }
+      if (confirmation.answer === "canceled") return { event: "saveCanceled" };
+      if (confirmation.answer === "gone") return { event: "writeFailed", reason: "fileGone" };
+      if (target === null) {
+        const content = contentFor(null);
+        if (content === null) return { event: "saveCanceled" };
+        target = { fileHandle, fileName, isRecognized: true, content };
+      }
+      const outcome = await this._writeTo(target, confirmation.seenBytes);
+      if (outcome !== "changed") return outcome;
     }
-    if (answer === "canceled") return { event: "saveCanceled" };
-    if (answer === "gone") return { event: "writeFailed", reason: "fileGone" };
-    const content = contentFor(null);
-    return content === null ? { event: "saveCanceled" } : this._writeTo({ fileHandle, fileName, isRecognized: true, content });
   }
 
   /**
@@ -135,7 +142,8 @@ export default class WriteDocumentFile {
     const content = contentFor(fileName);
     if (content === null) return { event: "saveCanceled" };
     const isRecognized = fileToRecognize !== null && (await this._fileAccess.isSameFile(fileHandle, fileToRecognize));
-    return this._writeTo({ fileHandle, fileName, isRecognized, content });
+    const outcome = await this._writeTo({ fileHandle, fileName, isRecognized, content });
+    return outcome === "changed" ? { event: "writeFailed", reason: "failed" } : outcome;
   }
 
   /**
@@ -153,9 +161,13 @@ export default class WriteDocumentFile {
   }
 
   /** @purity non-pure */
-  async _writeTo<Content extends FileContent>(target: FileToWrite<Content>): Promise<WriteOutcome<Content>> {
-    const answer = await this._fileAccess.writeFile(target.fileHandle, target.content.data);
-    if ("failure" in answer) return { event: "writeFailed", reason: answer.failure };
+  async _writeTo<Content extends FileContent>(target: FileToWrite<Content>, seenBytes: Uint8Array | null = null): Promise<WriteOutcome<Content> | "changed"> {
+    const { fileHandle, content: { data } } = target;
+    const answer = await (fileHandle.isLaunched
+      ? this._fileAccess.writeFile(fileHandle, data, seenBytes)
+      : this._fileAccess.writeFile(fileHandle, data));
+    if (answer === "changed") return answer;
+    if ("failure" in answer) return { event: "writeFailed", reason: answer.failure, ...(answer.keptIn === undefined ? {} : { keptIn: answer.keptIn }) };
     return { event: "fileWritten", written: { ...target, lastModified: answer.lastModified } };
   }
 }

@@ -217,8 +217,16 @@ describe("help markup in src/index.html (AT-HLP-05, AT-HLP-06, AT-HLP-14)", () =
     expect(ja).toContain("\u6642\u9593\u304c\u304b\u304b\u308a\u307e\u3059");
   });
 
-  it("AT-HLP-20 INV-105 should hold in More details the [Save] line after the start of editing, with Ctrl+V and no word of the launcher (PL-15, PL-19, PL-23, HT-3)", () => {
+  it("AT-HLP-20 (INV-105, INV-150) should explain the save dialog and direct saving after the start of editing in More details", () => {
     const modal = guideModal();
+    const dialogCondition: Record<string, string> = {
+      en: "When the save dialog opens, paste it with Ctrl+V",
+      ja: "\u4fdd\u5b58\u306e\u753b\u9762\u304c\u958b\u3044\u305f\u3068\u304d\u306f",
+    };
+    const directSave: Record<string, string> = {
+      en: "built during registration.",
+      ja: "\u767b\u9332\u306e\u3068\u304d\u306b\u4f5c\u3063\u305f\u5c0f\u3055\u306a\u30d7\u30ed\u30b0\u30e9\u30e0",
+    };
     for (const lang of ["en", "ja"]) {
       const items = [...body(modal, lang).querySelectorAll('[data-guide-section="details"] li')];
       const at = items.findIndex((li) => li.textContent.trim().startsWith("[Save]"));
@@ -228,12 +236,9 @@ describe("help markup in src/index.html (AT-HLP-05, AT-HLP-06, AT-HLP-14)", () =
       expect(text, lang).toContain("Ctrl+S");
       expect(text, lang).toContain("Ctrl+V");
       expect(text, lang).toContain("GRSMD");
-      // Why: The last word is "<kidouyaku>" (the launcher) in Japanese.
-      for (const word of ["launcher", "PowerShell", "Open-Grsmd", "\u8d77\u52d5\u5f79"]) expect(text.includes(word), `${lang} ${word}`).toBe(false);
+      expect(text, lang).toContain(dialogCondition[lang]);
+      expect(text, lang).toContain(directSave[lang]);
     }
-    expect(body(modal, "en").textContent.replace(/\s+/g, " ")).toContain(
-      "[Save] : Same as Ctrl+S. When GRSMD knows where the file is, it puts that path on the clipboard: paste it with Ctrl+V as the file name",
-    );
   });
 
   it("AT-HLP-27 INV-111 should hold in More details the line on the check before a save right after the [Save] line, one line in each language (JGQA F7 = a)", () => {

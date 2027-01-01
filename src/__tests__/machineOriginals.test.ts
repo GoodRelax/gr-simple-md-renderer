@@ -40,6 +40,7 @@ import { documentDrawingStateMachine } from "../js/documentDrawingTransitions.ts
 import { imageZoomStateMachine } from "../js/imageZoomTransitions.ts";
 import { panGestureStateMachine } from "../js/panGestureTransitions.ts";
 import { linkedOpeningStateMachine, linkedDeliveryStateMachine, linkedReceiptStateMachine } from "../js/runLinkedTransitions.ts";
+import { launcherLinkStateMachine } from "../js/launcherLinkTransitions.ts";
 import { jsonLayerStateMachine } from "../js/nearScreenRange.ts";
 import { findReplaceStateMachine } from "../js/findReplaceTransitions.ts";
 import { eventTimerStateMachine } from "../js/classes/EventTimer.ts";
@@ -83,6 +84,7 @@ const CODE_TABLES: Record<string, Readonly<Record<string, Readonly<Record<string
   linkedOpeningStateMachine,
   linkedDeliveryStateMachine,
   linkedReceiptStateMachine,
+  launcherLinkStateMachine,
   jsonLayerStateMachine,
   findReplaceStateMachine,
   eventTimerStateMachine,

@@ -47,6 +47,8 @@ One browser only (after `npm run build:e2e`): `npx playwright test --project=web
 
 Files are named `*.e2e.js` so vitest (`npm test`) does not collect them.
 
+On Windows, `launcher.e2e.js` tests direct saving in Chromium, WebKit, and the opt-in Firefox run. It uses Windows PowerShell and the Windows .NET Framework C# compiler. The test builds the helper into its own `LOCALAPPDATA` and runs `Open-Grsmd.ps1 -NoStart`. PRT-AM07 and PRT-AM08 cover native permission prompts, a tab left in the background for 30 minutes, and opening from Explorer.
+
 Timing tests depend on the machine, so they are skipped unless `GRSMD_PERF=1` is set (they
 run in Chromium only), for example in a POSIX shell:
 

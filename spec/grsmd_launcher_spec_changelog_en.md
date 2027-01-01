@@ -1,6 +1,6 @@
 # GRSMD Launcher Specification: Changelog
 
-The changelog of [grsmd_launcher_spec_en.md](grsmd_launcher_spec_en.md). One change per row. The version of the last row equals the version in the Spec Header.
+Earlier revisions of [grsmd_launcher_spec_en.md](grsmd_launcher_spec_en.md). One change per row. The specification holds the current revision.
 
 | Version | Change | Changed IDs | Basis |
 | --- | --- | --- | --- |
@@ -20,3 +20,5 @@ The changelog of [grsmd_launcher_spec_en.md](grsmd_launcher_spec_en.md). One cha
 | 20261227T020000Z | The user wants to open a `.md` file with a double-click, and the pictures next to the file asked for a consent as the pictures of the web do. The user can now register GRSMD for a double-click, and GRSMD shows the pictures in the folder of the file at once | Added: SC-L6, SC-L7, FR-L38 to FR-L47, ADR-L12, LMSG-21 to LMSG-28, SC-L11, SC-L12, M-L6. Changed: OS-L2, CON-L5, 4.3, 5.1, 5.3, 6.1 | Rulings of the owner on JGQA questions EX4, EX5 and EX6 (2026-12-27) |
 | 20261227T080000Z | The registration said that it cannot change the registry when only the message to the Explorer failed, `-Plan` listed the changes for a folder that the registration refuses, and the launcher did not open a hidden file. The three now do what the user expects | Added: FR-L48, LMSG-29. Changed: FR-L41, 4.3, 5.2, 6.1 | Review of the double-click (2026-12-27) |
 | 20261227T083000Z | An error that the spec did not name ended the launcher without a window, so a double-click showed nothing. Each error now shows the reason. 5.3 now tells what the page does with the full path | Added: FR-L49, LMSG-30. Changed: 4.3, 5.2 (LMSG-21), 5.3, 6.1, SC-L11 | Review of the double-click (2026-12-27) |
+| 20261228T210156Z | Add an optional, locally built save helper for direct saving and Reload from the temporary copy. Transfer copy cleanup to the helper after handover. | Added: FR-L50 to FR-L65, LMSG-31 to LMSG-34, CON-L8, ADR-L13, L-9, AT-LAUNCH-71 to 84c. Updated: GL-3, GL-4, OS-L1, CON-L1, CON-L3 to CON-L5, L-1 to L-4, FR-L07, FR-L11, FR-L15, FR-L30, FR-L41, FR-L42, NFR-L02, NFR-L03, LMSG-2, LMSG-4. | Direct saving decision |
+| 20261230T000000Z | Describe recovery of whole new content after interrupted replacement, the save deadline, write cleanup, shared reads, access rules, and save ordering across names. Describe compiler lookup and helper build cleanup. The page opens the link before taking the document. | Added: L-10. Changed: CON-L5, CON-L8, FR-L07, FR-L41, FR-L42, FR-L51, FR-L52, FR-L57, FR-L59, 4.3, 4.5, 5.3, 5.4, 6.1. | Save helper safeguards and AT-LLK-08 |

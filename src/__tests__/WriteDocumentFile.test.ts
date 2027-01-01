@@ -5,7 +5,7 @@ import WriteDocumentFile from "../js/classes/WriteDocumentFile.ts";
 import { textOfEnd } from "../js/documentNotices.ts";
 import { CONFIG } from "../js/config.ts";
 import { deferred, domError, fakeFileAccess, fakeFileHandle } from "./helpers/fakeFs.ts";
-import type { FileContent, ToldEnd, WriteRequest } from "../js/savingPorts.ts";
+import type { FileAccessPort, FileContent, ToldEnd, WriteRequest } from "../js/savingPorts.ts";
 import type { FakeFileAccessOptions } from "./helpers/fakeFs.ts";
 
 // Spec: 5.14.7, INV-24, INV-33, INV-90, INV-108, INV-111, INV-137 (4).
@@ -46,8 +46,12 @@ describe("WriteDocumentFile: the way to the file (INV-33)", () => {
   });
 
   it("AT-WDF-02 should tell that only Save with a write API can replace the file (INV-89 (11))", () => {
-    const { writeDocumentFile } = setup();
-    expect([writeDocumentFile.canReplaceFile(false), writeDocumentFile.canReplaceFile(true), setup({ canWrite: false }).writeDocumentFile.canReplaceFile(false)]).toEqual([true, false, false]);
+    const { own, writeDocumentFile } = setup();
+    expect([
+      writeDocumentFile.canReplaceFile(own, false),
+      writeDocumentFile.canReplaceFile(own, true),
+      setup({ canWrite: false }).writeDocumentFile.canReplaceFile(own, false),
+    ]).toEqual([true, false, false]);
   });
 
   it("AT-WDF-10 (INV-90 (4-d)) should tell that the user picks the file at Save as and without a file, and never for a download", () => {
@@ -69,6 +73,83 @@ describe("WriteDocumentFile: the way to the file (INV-33)", () => {
     const { access, writeDocumentFile, request } = setup({ canWrite: false });
     void writeDocumentFile.execute(request(false, { mimeType: "application/octet-stream" }));
     expect([access.downloads, access.downloadTypes]).toEqual([[{ name: "a.txt", text: "new\n" }], ["application/octet-stream"]]);
+  });
+});
+
+describe("WriteDocumentFile with a launched file (INV-111)", () => {
+  it("INV-150 should use the helper for Save in a download browser and offer a download on Save as or after release", async () => {
+    const { access, own, writeDocumentFile, request } = setup({ canWrite: false });
+    const launched = Object.assign(own, { isLaunched: true as const });
+    const canWrite = vi.spyOn(access, "canWriteInPlace");
+    expect(writeDocumentFile.canReplaceFile(launched, false)).toBe(true);
+    expect(writeDocumentFile.asksForFile(launched, false)).toBe(false);
+    const write = request(false);
+    expect(write.access).toMatchObject({ way: "ownFile", fileHandle: launched });
+    expect(canWrite).not.toHaveBeenCalled();
+    await expect(writeDocumentFile.execute(write)).resolves.toMatchObject({ event: "fileWritten" });
+    expect(writeDocumentFile.canReplaceFile(launched, true)).toBe(false);
+    expect(writeDocumentFile.startAccess(launched, true, OFFERED)).toEqual({ way: "download" });
+    expect(writeDocumentFile.startAccess(null, false, OFFERED)).toEqual({ way: "download" });
+    const picker = setup().writeDocumentFile;
+    expect(picker.startAccess(launched, true, OFFERED).way).toBe("pickedFile");
+    expect(picker.startAccess(null, false, OFFERED).way).toBe("pickedFile");
+  });
+
+  it("INV-150 should stop after the first rejected write when the user cancels the overwrite", async () => {
+    const { access, own, writeDocumentFile, request } = setup();
+    Object.assign(own, { isLaunched: true });
+    const port: FileAccessPort = access;
+    const writeFile = vi.spyOn(port, "writeFile").mockImplementationOnce(async () => {
+      own.state.content = ["another edit\n"];
+      own.state.lastModified = 2300;
+      return "changed";
+    });
+    const confirmOverwrite = vi.fn(async () => false);
+    const save = request(false, { confirmer: { confirmOverwrite } });
+    await expect(writeDocumentFile.execute(save)).resolves.toEqual({ event: "saveCanceled" });
+    expect(confirmOverwrite).toHaveBeenCalledExactlyOnceWith({ reason: "changed", baselineTime: 1000, diskTime: 2300 });
+    expect(writeFile).toHaveBeenCalledExactlyOnceWith(own, "new\n", save.diskBase.baselineBytes);
+    expect(writeFile.mock.calls[0][2]).toBe(save.diskBase.baselineBytes);
+    expect(access.writes).toEqual([]);
+  });
+
+  it("INV-150 should retry with each confirmed version when the helper rejects two writes", async () => {
+    const { access, own, writeDocumentFile, request } = setup();
+    Object.assign(own, { isLaunched: true });
+    const port: FileAccessPort = access;
+    const writeFile = vi.spyOn(port, "writeFile");
+    for (const [text, time] of [["second version\n", 2300], ["third version\n", 2400]] as const) {
+      writeFile.mockImplementationOnce(async () => {
+        own.state.content = [text];
+        own.state.lastModified = time;
+        return "changed";
+      });
+    }
+    const confirmOverwrite = vi.fn(async () => true);
+    await expect(writeDocumentFile.execute(request(false, { confirmer: { confirmOverwrite } }))).resolves.toMatchObject({ event: "fileWritten" });
+    expect(confirmOverwrite.mock.calls).toEqual([
+      [{ reason: "changed", baselineTime: 1000, diskTime: 2300 }],
+      [{ reason: "changed", baselineTime: 1000, diskTime: 2400 }],
+    ]);
+    expect(writeFile.mock.calls.map(([, , seenBytes]) => new TextDecoder().decode(seenBytes as Uint8Array))).toEqual(["old\n", "second version\n", "third version\n"]);
+    for (const [file, data] of writeFile.mock.calls) expect([file, data]).toEqual([own, "new\n"]);
+    expect(access.writes).toEqual([{ handle: own, text: "new\n" }]);
+  });
+
+  it("INV-150 should pass null for the disk bytes, and end as a failure, when the user confirms an unreadable file", async () => {
+    const options: FakeFileAccessOptions = { getFileError: domError("NotReadableError") };
+    const { access, own, writeDocumentFile, request } = setup(options);
+    Object.assign(own, { isLaunched: true });
+    const port: FileAccessPort = access;
+    // Why: The launcher refuses a write without seen bytes, and the file can be read again while the question is open.
+    const writeFile = vi.spyOn(port, "writeFile").mockResolvedValue({ failure: "failed" });
+    const confirmOverwrite = vi.fn(async () => {
+      delete options.getFileError;
+      return true;
+    });
+    await expect(writeDocumentFile.execute(request(false, { confirmer: { confirmOverwrite } }))).resolves.toEqual({ event: "writeFailed", reason: "failed" });
+    expect(confirmOverwrite).toHaveBeenCalledExactlyOnceWith({ reason: "unreadable", baselineTime: 1000, diskTime: null });
+    expect(writeFile).toHaveBeenCalledExactlyOnceWith(own, "new\n", null);
   });
 });
 
@@ -143,6 +224,7 @@ describe("documentNotices: the text of each end of a save (INV-25, INV-26)", () 
     [{ event: "writeFailed", reason: "fileGone" }, M.saveNotFound],
     [{ event: "writeFailed", reason: "denied" }, M.saveDenied],
     [{ event: "writeFailed", reason: "failed" }, M.saveFailed],
+    [{ event: "writeFailed", reason: "failed", keptIn: ".grsmd-1.new" }, "Save failed. Your document is now in .grsmd-1.new, in the same folder."],
   ])("AT-WDF-12 should tell %j as: %s", (end, text) => {
     expect(textOfEnd(end)).toBe(text);
   });

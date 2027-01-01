@@ -48,6 +48,17 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Added
 
+- Windows launcher: a small program now opens Markdown, text and code files
+  from a double-click in about 0.1 s (the PowerShell script alone needed
+  about 0.6 s), and `Ctrl+S` saves into the same file without a dialog.
+  `launcher/Register-Grsmd.ps1` builds the program on your PC from
+  `launcher/Grsmd.cs` with the C# compiler of Windows, after it asked you.
+  Nothing is downloaded, and without the program the script works as before.
+- Windows launcher: a link to another document in the same folder (or in a
+  folder below it) opens that document in a new tab, and `Ctrl+S` there
+  saves into that file.
+- Windows launcher: GRSMD asks before you lose text after a save whose
+  result it does not know.
 - PDF: [Save as] in the edit palette now asks for the kind, .md or .pdf.
   For .pdf you choose the paper (A4 or A3, portrait or landscape) and the
   browser's print window opens with every diagram drawn; choose "Save as

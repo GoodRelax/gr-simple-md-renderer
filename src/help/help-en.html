@@ -161,17 +161,19 @@
               </li>
               <li><code>[{{TXT-10 Light}}]</code> / <code>L</code> : Render / switch to light mode</li>
               <li><code>[{{TXT-11 Dark}}]</code> / <code>D</code> : Render / switch to dark mode</li>
-              <li><code>[{{TXT-12 Reload}}]</code> / <code>R</code> : Reload the current file from disk (Chrome / Edge)</li>
+              <li><code>[{{TXT-12 Reload}}]</code> / <code>R</code> : Reload the current file from disk (Chrome / Edge or a connected launcher)</li>
               <li><code>[{{TXT-14 New Tab}}]</code> / <code>N</code> : Open GRSMD in a new tab</li>
-              <li>In Chrome and Edge, follow a relative link to a local <code>.md</code> or <code>.markdown</code> file to open it in a new tab. The first time, choose the folder that contains the open document.</li>
+              <li>In Chrome and Edge, follow a relative link to a local <code>.md</code> or <code>.markdown</code> file to open it in a new tab. The first time, choose the folder that contains the open document. In a document that you opened by double-click, links to <code>.md</code> files in the same folder or below open without asking for a folder, and Save writes to them. This needs the small program that the setup can build.</li>
               <li><code>[{{TXT-16 Edit}}]</code> / <code>E</code> : Show or hide the edit palette</li>
               <li>
                 With a mouse, double-click the preview to enter edit mode and open that block. With touch or a
                 pen, press <code>[{{TXT-16 Edit}}]</code>, then tap a block.
               </li>
               <li>
-                <code>[{{TXT-17 Save}}]</code> : Same as <code>Ctrl+S</code>. When GRSMD knows where the file is, it puts that
-                path on the clipboard: paste it with <code>Ctrl+V</code> as the file name
+                <code>[{{TXT-17 Save}}]</code> : Same as <code>Ctrl+S</code>. When GRSMD knows the file path and needs a save
+                location, it puts that path on the clipboard. When the save dialog opens, paste it with <code>Ctrl+V</code> as
+                the file name. A file opened by the launcher saves without a dialog while connected to the small program
+                built during registration.
               </li>
               <li>Before it saves, GRSMD checks whether another app or tab changed the file. If so, it asks before it overwrites.</li>
               <li>For a document opened by double-clicking its file, copying part of the preview that contains images can include the computer's folder path in the copied HTML.</li>

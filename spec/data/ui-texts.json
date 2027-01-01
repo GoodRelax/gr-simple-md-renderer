@@ -99,7 +99,7 @@
     {"id":"TXT-60","codeKey":"fileDrop.messages.readError","text":{"en":"Reading the file failed."},"roles":["message"],"shownIn":["alert"],"specs":["INV-11"]},
     {"id":"TXT-61","codeKey":"fileDrop.messages.binaryFile","text":{"en":"GRSMD can only open text files."},"roles":["message"],"shownIn":["alert"],"specs":["INV-18"],"note":"The decoded text holds U+0000."},
     {"id":"TXT-62","codeKey":"fileDrop.messages.notAllowed","text":{"en":"GRSMD can't open this type of file. It opens only known text file types."},"roles":["message"],"shownIn":["alert"],"specs":["INV-18"],"note":"The file is not in the table of file types (spec 5.4)."},
-    {"id":"TXT-63","codeKey":"codeView.reloadUnavailableMsg","text":{"en":"Reload works only in Chrome and Edge."},"roles":["message"],"shownIn":["toast"],"specs":["SC-07"]},
+    {"id":"TXT-63","codeKey":"codeView.reloadUnavailableMsg","text":{"en":"Reload needs access to the file."},"roles":["message"],"shownIn":["toast"],"specs":["SC-07"]},
     {"id":"TXT-64","codeKey":"codeView.reloadNoFileMsg","text":{"en":"No file to reload. Drop a file first."},"roles":["message"],"shownIn":["toast"],"specs":["FS-04"]},
     {"id":"TXT-65","codeKey":"codeView.colorTooSlowMsg","text":{"en":"Colors are off: coloring this file takes too long."},"roles":["message"],"shownIn":["toast"],"specs":["INV-127"]},
     {"id":"TXT-66","codeKey":"codeView.colorUnavailableMsg","text":{"en":"Colors are off: this browser can't color large files."},"roles":["message"],"shownIn":["toast"],"specs":["INV-127"]},
@@ -319,6 +319,9 @@
     {"id":"TXT-288","codeKey":"messages.linkedDocuments.noFolderSelected","text":{"en":"No folder was selected."},"roles":["message"],"shownIn":["alert"],"specs":["INV-149","5.32"]},
     {"id":"TXT-289","codeKey":"messages.linkedDocuments.cannotRead","text":{"en":"GRSMD can't read {name}."},"parameters":{"name":"string"},"roles":["message"],"shownIn":["alert"],"specs":["INV-149","5.32"]},
     {"id":"TXT-290","codeKey":"messages.linkedDocuments.noNewTab","text":{"en":"GRSMD couldn't open a new tab. Allow pop-ups and try again."},"roles":["message"],"shownIn":["alert"],"specs":["INV-149","5.32"]},
-    {"id":"TXT-291","codeKey":"messages.linkedDocuments.noOriginal","text":{"en":"GRSMD can't find the original GRSMD.html."},"roles":["message"],"shownIn":["alert"],"specs":["INV-149","5.32"]}
+    {"id":"TXT-291","codeKey":"messages.linkedDocuments.noOriginal","text":{"en":"GRSMD can't find the original GRSMD.html."},"roles":["message"],"shownIn":["alert"],"specs":["INV-149","5.32"]},
+    {"id":"TXT-292","codeKey":"messages.edit.directSavingStoppedPick","text":{"en":"Direct saving stopped. Your changes are safe. Save will ask where to save."},"roles":["message"],"shownIn":["toast"],"specs":["INV-150","FS-47"]},
+    {"id":"TXT-293","codeKey":"messages.edit.directSavingStoppedDownload","text":{"en":"Direct saving stopped. Your changes are safe. Save will download the file."},"roles":["message"],"shownIn":["toast"],"specs":["INV-150","FS-47"]},
+    {"id":"TXT-294","codeKey":"messages.edit.saveKeptIn","text":{"en":"Save failed. Your document is now in {name}, in the same folder."},"parameters":{"name":"string"},"roles":["message"],"shownIn":["toast"],"specs":["INV-150","FS-47"],"note":"Owner ruling JGQA NW1 = a."}
   ]
 }

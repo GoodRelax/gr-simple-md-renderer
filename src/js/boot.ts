@@ -123,9 +123,8 @@ export function installBoot(win: Window) {
 }
 
 /**
- * Spec: INV-104, INV-125.
- * Summary: The function shall read the launch block, remove it from the page, and keep its file as the early drop (no file handle), or leave no early input and one console warning when the block cannot be read.
- * Why: The URL of the GRSMD.html belongs to the page, not to the file, so it stays when another drop replaces the file.
+ * Spec: INV-104, INV-125, INV-150.
+ * Why: The URL identifies the copy's source page even when another input replaces the launched file.
  * @purity non-pure
  */
 function takeLaunchBlock(win: Window, boot: Pick<GrsmdBoot, "early" | "grsmdUrl" | "isLaunchCopy">) {
@@ -133,6 +132,7 @@ function takeLaunchBlock(win: Window, boot: Pick<GrsmdBoot, "early" | "grsmdUrl"
   const block = doc.getElementById(LAUNCH_BLOCK_ID);
   if (!isLaunchBlock(block, doc.head)) return;
   boot.isLaunchCopy = true;
+  win.opener = null; // Why: The page of a linked file must not hold the window of the page that opened it (INV-149 (6)).
   const launched = readLaunchBlock(block);
   boot.grsmdUrl = readGrsmdUrl(block);
   block.remove();
@@ -140,7 +140,7 @@ function takeLaunchBlock(win: Window, boot: Pick<GrsmdBoot, "early" | "grsmdUrl"
     console.warn("GRSMD: the launch file could not be read.");
     return;
   }
-  const { bytes, name, path, lastModified } = launched;
+  const { bytes, name, path, lastModified, launchLink } = launched;
   const file = new win.File([bytes], name, lastModified === null ? {} : { lastModified });
-  boot.early = { kind: "drop", file, handlePromise: null, launchPath: path, lastModified }; // Spec: INV-105, INV-104 (1).
+  boot.early = { kind: "drop", file, handlePromise: null, launchPath: path, lastModified, launchLink }; // Spec: INV-105, INV-104 (1), INV-150.
 }

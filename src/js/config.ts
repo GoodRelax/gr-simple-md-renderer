@@ -3,6 +3,7 @@ import { UI_TEXTS } from "./uiTexts.ts";
 
 export const CONFIG = {
   linkedDocuments: { handoverTimeoutMs: 10000 }, // Spec: INV-149.
+  launcherLink: { requestTimeoutMs: 30000 }, // Spec: INV-150.
   rendering: {
     stabilityTimeout: 1000,
     stabilityDebounce: 50,

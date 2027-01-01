@@ -296,6 +296,22 @@ describe("the linked tab handover", () => {
     expect(toasts.childElementCount).toBe(0);
   });
 
+  it.each([
+    [{} as Window, true, 0],
+    [null, false, 0],
+    [new TypeError("file:///C:/private/copy.html"), false, 1],
+  ])("AT-LKD-156 should open the page of a linked file and tell a blocked tab (%#)", (answer, expected, logged) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const open = vi.spyOn(window, "open").mockImplementation(() => {
+      if (answer instanceof Error) throw answer;
+      return answer;
+    });
+    expect(new TabHandover(original).openCopy("file:///C:/private/copy.html")).toBe(expected);
+    expect(open.mock.calls).toEqual([["file:///C:/private/copy.html", "_blank"]]);
+    expect(log).toHaveBeenCalledTimes(logged);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("private");
+  });
+
   it("AT-LKD-145 should only log an error of the opening after the receipt, as a drop does", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const channel = new Channel("private");

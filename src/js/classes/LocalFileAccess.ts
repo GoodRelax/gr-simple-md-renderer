@@ -2,7 +2,9 @@ import { CONFIG } from "../config.ts";
 import { extensionOf, PICKER_EXTENSION } from "../fileNames.ts";
 import SaveTrace from "./SaveTrace.ts";
 import type { SaveTraceContext, SaveTraceEnv } from "./SaveTrace.ts";
-import type { FileAccessPort, FileFailure, FileOnDisk, PickedFile, SavedKind } from "../savingPorts.ts";
+import type { FileAccessPort, FileFailure, FileOnDisk, PickedFile, SavedKind, WriteFailure } from "../savingPorts.ts";
+import type { FileReference } from "../fileReference.ts";
+import type LauncherFile from "./LauncherFile.ts";
 import { fileTypeOf, silentTrace } from "../saveTraceText.ts";
 import type { SaveTraceLike } from "../saveTraceText.ts";
 
@@ -70,10 +72,7 @@ export function fileForLink(reference: FileSystemFileHandle): Promise<File> {
   return reference.getFile();
 }
 
-/**
- * Spec: 5.14.7, INV-90, CON-14, CON-13, INV-109.
- * Summary: The class shall use only the File System Access API and blob: downloads (no network and no browser storage), and write one line to the console for each step of a save (SaveTrace).
- */
+/** Spec: 5.14.7, INV-90, CON-14, CON-13, INV-109, INV-150. */
 export default class LocalFileAccess implements FileAccessPort {
   declare _win: { showSaveFilePicker?: (options?: SaveFilePickerOptions) => Promise<FileSystemFileHandle> };
   declare _lastFile: FileSystemFileHandle | null;
@@ -105,19 +104,19 @@ export default class LocalFileAccess implements FileAccessPort {
     return typeof this._win.showSaveFilePicker === "function";
   }
 
-  // Section: semi-pure-mutable
+  // Section: non-pure
 
   /**
    * Summary: The method shall read a file for Reload: all its bytes (the baseline of the check before a save, and what the text is decoded from) and lastModified.
    * Why: check(file) runs before anything is read (the open checks by name and size, INV-18 (1) (4)), and what it throws rejects the read.
    * Spec: INV-18, INV-111 (6).
-   * @purity semi-pure-mutable
+   * @purity non-pure
    */
   async readFile(
-    fileHandle: FileSystemFileHandle,
+    fileHandle: FileReference,
     check: (file: { readonly size: number }) => void = () => undefined,
   ): Promise<{ bytes: Uint8Array; lastModified: number }> {
-    const file = await fileHandle.getFile();
+    const file = await (fileHandle as FileSystemFileHandle | LauncherFile).getFile();
     check(file);
     const bytes = new Uint8Array(await file.arrayBuffer());
     return { bytes, lastModified: file.lastModified };
@@ -127,12 +126,12 @@ export default class LocalFileAccess implements FileAccessPort {
    * Summary: The method shall return the file a handle points to now, for the check before a save: gone when it is not there any more, unreadable for any other failure.
    * Why: A SecurityError here is no lost press, because reading needs none.
    * Spec: INV-111, INV-112.
-   * @purity semi-pure-mutable
+   * @purity non-pure
    */
-  async openFile(fileHandle: FileSystemFileHandle): Promise<FileOnDisk | "gone" | "unreadable"> {
+  async openFile(fileHandle: FileReference): Promise<FileOnDisk | "gone" | "unreadable"> {
     let file: File;
     try {
-      file = await fileHandle.getFile();
+      file = await (fileHandle as FileSystemFileHandle | LauncherFile).getFile();
     } catch (error) {
       return failureOf(error) === "fileGone" ? "gone" : "unreadable";
     }
@@ -148,23 +147,21 @@ export default class LocalFileAccess implements FileAccessPort {
   }
 
   /**
-   * @purity semi-pure-mutable
+   * @purity non-pure
    * @returns lastModified of the file on disk (NotFoundError passes through)
    */
-  async readLastModified(fileHandle: FileSystemFileHandle): Promise<number> {
-    const file = await fileHandle.getFile();
+  async readLastModified(fileHandle: FileReference): Promise<number> {
+    const file = await (fileHandle as FileSystemFileHandle | LauncherFile).getFile();
     return file.lastModified;
   }
-
-  // Section: non-pure
 
   /**
    * Spec: INV-79.
    * Why: The next save dialog starts in the folder of the user's file, and nothing is stored (memory only).
    * @purity non-pure
    */
-  noteFile(fileHandle: FileSystemFileHandle | null) {
-    if (fileHandle) this._lastFile = fileHandle;
+  noteFile(fileHandle: FileReference | null) {
+    if (fileHandle && !fileHandle.isLaunched) this._lastFile = fileHandle as FileSystemFileHandle;
   }
 
   /**
@@ -173,13 +170,15 @@ export default class LocalFileAccess implements FileAccessPort {
    * @purity non-pure
    * @returns denied: also when the user closed the question of the browser
    */
-  startPermissionRequest(fileHandle: FileSystemFileHandle): Promise<"granted" | FileFailure> {
+  startPermissionRequest(fileHandle: FileReference): Promise<"granted" | FileFailure> {
     let trace: SaveTraceLike | null = null;
     try {
-      trace = this._startTrace({ hasPickerId: null, hasStartIn: null, type: fileTypeOf(fileHandle.name ?? ""), names: [fileHandle.name ?? ""] });
+      trace = this._startFileTrace(fileHandle);
       this._traces.set(fileHandle, trace);
-      if (typeof fileHandle.requestPermission !== "function") return Promise.resolve("granted");
-      return Promise.resolve(fileHandle.requestPermission({ mode: "readwrite" })).then(
+      if (fileHandle.isLaunched) return Promise.resolve("granted");
+      const handle = fileHandle as FileSystemFileHandle;
+      if (typeof handle.requestPermission !== "function") return Promise.resolve("granted");
+      return Promise.resolve(handle.requestPermission({ mode: "readwrite" })).then(
         /** @purity non-pure */
         (state) => {
           (trace as SaveTraceLike).permission(state);
@@ -256,25 +255,29 @@ export default class LocalFileAccess implements FileAccessPort {
     }
   }
 
+  writeFile(fileHandle: FileReference, data: string | Uint8Array): Promise<{ lastModified: number | null } | { failure: FileFailure }>;
+  writeFile(fileHandle: FileReference, data: string | Uint8Array, seenBytes?: Uint8Array | null): Promise<{ lastModified: number | null } | WriteFailure | "changed">;
+
   /**
-   * Spec: INV-39, INV-109.
+   * Spec: INV-39, INV-109, INV-150.
    * Why: On a failed write or close the writable is aborted before the failure is
    * answered, so no partial file is left open, and an abort that fails too does not hide that failure.
    * Why: Once the file is written, a failure to read its new lastModified gives
    * null instead of an error, because the save itself succeeded (the baseline becomes unknown).
-   * Summary: The method shall log a line for each of createWritable, write and close, in the trace of the save that started this write (a new one without it).
    * @purity non-pure
-   * @param data - the text, or the encoded bytes of a code file (INV-90)
-   * @returns lastModified after the write, or null for not known, or why nothing was written whole
    */
-  async writeFile(fileHandle: FileSystemFileHandle, data: string | Uint8Array): Promise<{ lastModified: number | null } | { failure: FileFailure }> {
-    const trace =
-      this._traces.get(fileHandle) ??
-      this._startTrace({ hasPickerId: null, hasStartIn: null, type: fileTypeOf(fileHandle.name ?? ""), names: [fileHandle.name ?? ""] });
+  async writeFile(
+    fileHandle: FileReference,
+    data: string | Uint8Array,
+    seenBytes?: Uint8Array | null,
+  ): Promise<{ lastModified: number | null } | WriteFailure | "changed"> {
+    const trace = this._traces.get(fileHandle) ?? this._startFileTrace(fileHandle);
     this._traces.delete(fileHandle);
+    if (fileHandle.isLaunched) return this._writeLaunchedFile(fileHandle as LauncherFile, data, seenBytes ?? null, trace);
+
     let writable: FileSystemWritableFileStream;
     try {
-      writable = await fileHandle.createWritable();
+      writable = await (fileHandle as FileSystemFileHandle).createWritable();
     } catch (error) {
       trace.fail("createWritable", error);
       return { failure: failureOf(error) };
@@ -303,6 +306,21 @@ export default class LocalFileAccess implements FileAccessPort {
     }
   }
 
+  /** @purity non-pure */
+  async _writeLaunchedFile(
+    file: LauncherFile,
+    data: string | Uint8Array,
+    seenBytes: Uint8Array | null,
+    trace: SaveTraceLike,
+  ): Promise<{ lastModified: number | null } | WriteFailure | "changed"> {
+    const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+    const answer = await file.write(bytes, seenBytes);
+    if (answer === "changed") trace.fail("write", { name: "LauncherFileChanged" });
+    else if ("failure" in answer) trace.fail("write", { name: "LauncherWriteFailed" });
+    else trace.ok("write");
+    return answer;
+  }
+
   /**
    * Spec: INV-90, INV-33.
    * Summary: The method shall download a .md text by default, or the bytes of a code file with their own type.
@@ -327,6 +345,12 @@ export default class LocalFileAccess implements FileAccessPort {
         setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_LIFETIME_MS);
       }
     }
+  }
+
+  /** @purity non-pure */
+  _startFileTrace(fileHandle: FileReference): SaveTraceLike {
+    const name = (fileHandle as FileSystemFileHandle | LauncherFile).name ?? "";
+    return this._startTrace({ hasPickerId: null, hasStartIn: null, type: fileTypeOf(name), names: [name] });
   }
 
   /**

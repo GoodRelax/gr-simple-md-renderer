@@ -38,6 +38,7 @@ function partOver(open: (typeof DOCUMENTS)[number][1], { code, block, top, unope
   }
   return new CheckUnsavedText(documents, {
     body: { getBody: () => open?.now ?? TEXT },
+    currentCodeDocument: { fileHandle: null },
     editCodeText: { isUnsaved: (isTyping = false) => (askedAs.push(isTyping), code) },
     openEdit: { hasUncommittedChange: () => block },
     topEditor: { isChangedSinceRender: () => top, hasUnopenedText: () => unopened },

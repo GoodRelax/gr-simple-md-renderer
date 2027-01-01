@@ -26,16 +26,23 @@ const located = (keep: string) => choice(
 /** @purity pure */
 const opening = (...cells: Cells) => row([
   "starting", "checkingKeptFolder", "choosingFolder", "locatingSource", "askingHigherFolder",
-  "choosingHigherFolder", "locatingKeptFolder", "readingTarget", "deliveringFile", "ended"], cells);
+  "choosingHigherFolder", "locatingKeptFolder", "readingTarget", "deliveringFile", "askingLauncher", "ended"], cells);
+
+const byFolder = [
+  cell("readingTarget", inside, "hasBaseOfSource&&isInside"),
+  cell("askingHigherFolder", outside, "hasBaseOfSource&&isOutside"),
+  cell("ended", [...unsafe.actions], "hasBaseOfSource&&isUnsafe"),
+  cell("checkingKeptFolder", ["matchSource"], "hasBaseOfOther"),
+  choose,
+];
+const outsideLauncher = byFolder.map(({ to, actions, guard }) =>
+  guard ? cell(to, [...actions], `isOutsideLauncherFolder&&${guard}`) : choose);
+const withoutLauncher = choice(cell("ended", ["tellNotOpened"], "hasNoFolderChoice"), ...byFolder);
 
 export const linkedOpeningStateMachine = Object.freeze({
-  linkFollowed: opening(choice(
-    cell("readingTarget", inside, "hasBaseOfSource&&isInside"),
-    cell("askingHigherFolder", outside, "hasBaseOfSource&&isOutside"),
-    cell("ended", [...unsafe.actions], "hasBaseOfSource&&isUnsafe"),
-    cell("checkingKeptFolder", ["matchSource"], "hasBaseOfOther"),
-    choose,
-  )),
+  linkFollowed: opening(choice(cell("askingLauncher", ["askLauncher"], "isInLauncherFolder"), ...outsideLauncher)),
+  copyMade: opening(null, null, null, null, null, null, null, null, null, cell("ended", ["openCopy"])),
+  copyRefused: opening(null, null, null, null, null, null, null, null, null, withoutLauncher),
   sourceLocated: opening(null, located("keepCheckedBase"), null, located("keepChosenBase"), null, null, choice(
     cell("readingTarget", ["readTarget"], "isInside"),
     cell("ended", [...failed.actions], "isOutside"),
@@ -49,16 +56,17 @@ export const linkedOpeningStateMachine = Object.freeze({
   folderDeclined: opening(null, null, refused, null, null, refused),
   tabBlocked: opening(null, null, null, blocked, null, null, blocked, blocked),
   targetRead: opening(null, null, null, null, null, null, null, cell("deliveringFile", ["keepHigherBase", "sendFile"])),
-  targetMissing: opening(null, null, null, null, null, null, null, cell("ended", ["tellNotFound", "cancelTab"])),
+  targetMissing: opening(null, null, null, null, null, null, null, cell("ended", ["tellNotFound", "cancelTab"]), null,
+    cell("ended", ["tellNotFound"])),
   accessFailed: opening(null, choose, unreadable, failed, null, unreadable, failed,
-    cell("ended", ["forgetBase", "tellCannotRead", "cancelTab"])),
+    cell("ended", ["forgetBase", "tellCannotRead", "cancelTab"]), null, withoutLauncher),
   deliveryEnded: opening(null, null, null, unanswered, null, null, unanswered, unanswered,
     choice(cell("ended", [], "isDelivered"), unanswered)),
   folderPathCopied: opening(null, null, cell("choosingFolder", ["pickFolder"]), null, null, cell("choosingHigherFolder", ["pickFolder"])),
   folderPathNotCopied: opening(null, null, cell("choosingFolder", ["tellCopyFailed", "pickFolder"]), null, null,
     cell("choosingHigherFolder", ["tellCopyFailed", "pickFolder"])),
-  stepFailed: opening(failed, failed, failed, failed, failed, failed, failed, failed, failed),
-  sourceDocumentReplaced: opening(end, end, end, cancel, end, end, cancel, cancel, cancel),
+  stepFailed: opening(failed, failed, failed, failed, failed, failed, failed, failed, failed, failed),
+  sourceDocumentReplaced: opening(end, end, end, cancel, end, end, cancel, cancel, cancel, end),
 });
 
 const undelivered = cell("ended", ["finishUndelivered"]);

@@ -15,10 +15,12 @@ export type NewCodeDocument = { document: CodeDocument | null; history: CodeEdit
 type WrittenFile = { fileHandle: FileReference; bytes: Uint8Array; lastModified: number | null };
 
 /**
- * Summary: The type shall hold what a save put into a file, while the document of that generation could not take it as its base.
- * Why: It is remembered by one assignment right after the write, before any step that can throw.
+ * Spec: INV-137 (4), INV-150 (4).
+ * Why: An unanswered write invalidates the comparison with the saved text but supplies no new disk baseline.
  */
-type UnfollowedWrite = WrittenFile & { generation: number };
+type UnfollowedWrite =
+  | { fileHandle: FileReference | null; bytes: Uint8Array; lastModified: number | null; generation: number }
+  | { generation: number; fileHandle?: undefined };
 
 /** Summary: The type shall be the answer to the encoding question that the next Save takes again, or null for none. */
 export type RememberedEncoding = CodeDocument["saveEncoding"];
@@ -54,7 +56,7 @@ export default class CurrentCodeDocument {
     this._location = null; // Summary: The field shall hold where the code document is saved, the only place that tells it, or null without a document (INV-55 (1)).
     this._openedExtension = ""; // Summary: The field shall hold the extension of the file opened, e.g. ".txt" (NE-8).
     this._generation = 0; // Why: A new document (open, close, reload) since a save started makes that save stale, and what a part holds with the generation of a document before counts as none.
-    this._unfollowedWrite = null; // Summary: The field shall hold the last write until the document has taken it as its base, or null.
+    this._unfollowedWrite = null;
     this._followedLanguage = null; // Summary: The field shall hold the language (languageOfFileName) that the colors and the tools followed last.
   }
 
@@ -126,29 +128,18 @@ export default class CurrentCodeDocument {
    */
   diskBase(): DiskBase {
     const write = this._unfollowedWrite;
-    const isOwnFileWritten = write !== null && write.generation === this._generation && write.fileHandle === this.fileHandle;
+    const isOwnFileWritten = write !== null && write.fileHandle !== undefined && write.generation === this._generation && write.fileHandle === this.fileHandle;
     if (isOwnFileWritten) return { baselineBytes: write.bytes, baselineTime: write.lastModified };
     return { baselineBytes: this._document?.diskBytes ?? null, baselineTime: this._document?.lastModified ?? null };
   }
 
   /**
-   * Spec: INV-21 (14), INV-137 (4).
-   * Summary: The field shall give an object that another one replaces when a save wrote a file or the document took a new base, and that typed text keeps.
-   * Why: diskBase() tells nothing of a write into another file (Save as) that the document could not take, so a Reload compares this field.
+   * Spec: INV-21 (14), INV-137 (4), INV-150 (4).
+   * Why: A confirmed or uncertain write can invalidate a Reload even when diskBase() still gives the same bytes.
    * @purity semi-pure-mutable
    */
   get writeMark(): object | null {
     return this._unfollowedWrite ?? this._document?.diskBytes ?? null;
-  }
-
-  /**
-   * Spec: INV-90 (8).
-   * Summary: The method shall return true when the name of the document has another language than the colors and the tools show.
-   * Why: After a save as .md they follow only when the opening as Markdown ended, and another save can give another .md name before that.
-   * @purity semi-pure-mutable
-   */
-  hasNewLanguage(): boolean {
-    return languageOfFileName(this.fileName()) !== this._followedLanguage;
   }
 
   // Section: non-pure
@@ -208,6 +199,19 @@ export default class CurrentCodeDocument {
   }
 
   /**
+   * Spec: INV-150.
+   * @purity non-pure
+   */
+  releaseFile(file: FileReference): void {
+    const place = this._location;
+    if (place?.fileHandle !== file) return;
+    this._location = new DocumentLocation(place.fileName, null, place.fullPath);
+    // Why: A write that the document could not take still supplies its last disk baseline.
+    const write = this._unfollowedWrite;
+    if (write?.fileHandle === file) this._unfollowedWrite = { ...write, fileHandle: null };
+  }
+
+  /**
    * Spec: INV-137 (4).
    * Why: Until the document has the text, the text counts as unsaved, so the old answer is forgotten first.
    * Why: A key does no comparison of the texts (G10), so another length counts as unsaved for sure and the same length is compared when asked (isUnsaved).
@@ -242,13 +246,19 @@ export default class CurrentCodeDocument {
   }
 
   /**
-   * Spec: INV-137 (4).
-   * Summary: The method shall note what a save put into a file, right after the write, until takeWritten().
-   * @param written.fileHandle - for the document's own file its own handle, because diskBase() compares handles and the save dialog gives a new one
+   * Spec: INV-137 (4), INV-150 (4), 5.33.
+   * Why: An uncertain result invalidates a pending Reload but supplies no replacement for the last confirmed bytes and time.
+   * @param result - the confirmed file with the document's own handle when recognized, or "unconfirmed" when the disk result is uncertain
    * @purity non-pure
    */
-  noteWritten({ fileHandle, bytes, lastModified }: WrittenFile) {
-    this._unfollowedWrite = { generation: this._generation, fileHandle, bytes, lastModified };
+  noteWriteResult(result: WrittenFile | "unconfirmed") {
+    const generation = this._generation;
+    if (result !== "unconfirmed") {
+      this._unfollowedWrite = { generation, ...result };
+      return;
+    }
+    const previous = this._unfollowedWrite;
+    this._unfollowedWrite = previous?.generation === generation ? { ...previous } : { generation };
   }
 
   /**
@@ -264,16 +274,19 @@ export default class CurrentCodeDocument {
     const saved = before.withSaved(text, savedName, lastModified, encoding, bytes.length, bytes);
     this._document = remember === "original" && isEncodingKept ? saved.withSaveEncoding("original") : saved;
     this._isUnsaved = null;
-    this._location = new DocumentLocation(savedName, fileHandle);
+    const fullPath = this._location?.fileHandle === fileHandle ? this._location.fullPath : null;
+    this._location = new DocumentLocation(savedName, fileHandle, fullPath);
     this._unfollowedWrite = null;
   }
 
   /**
    * Spec: INV-90 (7), INV-90 (8).
-   * Summary: The method shall note that the colors and the tools follow the language of the name now.
    * @purity non-pure
    */
-  followLanguage() {
-    this._followedLanguage = languageOfFileName(this.fileName());
+  takeLanguageChange(): boolean {
+    const language = languageOfFileName(this.fileName());
+    if (language === this._followedLanguage) return false;
+    this._followedLanguage = language;
+    return true;
   }
 }

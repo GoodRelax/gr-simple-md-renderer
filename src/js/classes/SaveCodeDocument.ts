@@ -138,7 +138,7 @@ export default class SaveCodeDocument {
     if (!reopen) return;
     await this._parts.followUp.reopenAsMarkdown(reopen.file, reopen.fileHandle, reopen.lastModified);
     const isStillShown = generation === this._parts.currentCodeDocument.generation && this._parts.currentCodeDocument.fileName() === reopen.file.name;
-    if (isStillShown && this._parts.currentCodeDocument.hasNewLanguage()) this._followLanguage(generation);
+    if (isStillShown) this._followLanguage(generation);
   }
 
   /**
@@ -149,7 +149,8 @@ export default class SaveCodeDocument {
    */
   _mayWriteLossy(doc: CodeDocument, isSaveAs: boolean): boolean {
     const { writeDocumentFile, confirm: confirmPort, currentCodeDocument } = this._parts;
-    return confirmLossySave(doc.isLossy, isSaveAs, writeDocumentFile, confirmPort, () => currentCodeDocument.acceptLoss());
+    const canReplaceFile = writeDocumentFile.canReplaceFile(currentCodeDocument.fileHandle, isSaveAs);
+    return confirmLossySave(doc.isLossy, canReplaceFile, confirmPort, () => currentCodeDocument.acceptLoss());
   }
 
   /**
@@ -206,7 +207,7 @@ export default class SaveCodeDocument {
 
   /**
    * Spec: INV-26, INV-108.
-   * Summary: The method shall do what follows a save that wrote no file: tell it, offer the download, and after a download remember the answer to the encoding question.
+   * Spec: INV-150 (4).
    * Why: A download changes no base, so the document stays unsaved; the answer is kept for the next Save.
    * @purity non-pure
    * @param generation - of the document the save started from
@@ -216,10 +217,14 @@ export default class SaveCodeDocument {
       if (outcome.downloadOffer) this._parts.outcomes.offerDownload(outcome.downloadOffer);
       return;
     }
+    const isCurrent = generation === this._parts.currentCodeDocument.generation;
+    const hasUnansweredWrite = outcome.event === "writeFailed" && outcome.reason === "writeUnanswered";
+    if (isCurrent && hasUnansweredWrite) this._parts.currentCodeDocument.noteWriteResult("unconfirmed");
     const isDownloaded = outcome.event === "downloadStarted";
-    const answer = isDownloaded && generation === this._parts.currentCodeDocument.generation ? remember : null;
+    const answer = isDownloaded && isCurrent ? remember : null;
     if (answer) this._parts.currentCodeDocument.rememberEncoding(answer);
     this._parts.notices.tellWriteEnded(outcome);
+    if (isCurrent && hasUnansweredWrite) this._refreshMark();
     if (isDownloaded) this._toastIfMadeUtf8(chosen, encoded.encoding);
   }
 
@@ -245,12 +250,11 @@ export default class SaveCodeDocument {
   _followWritten({ text, ownFile, generation }: SavedSource, { chosen, remember }: SavedContent, { written: { fileHandle, isRecognized, fileName: savedName, content: encoded, lastModified } }: WrittenOutcome<EncodedText>): CodeSaveEnd["reopen"] {
     const isCurrent = generation === this._parts.currentCodeDocument.generation;
     // Why: The save dialog gives a new handle, also for the document's own file, and diskBase() compares handles.
-    if (isCurrent) this._parts.currentCodeDocument.noteWritten({ fileHandle: isRecognized ? (ownFile as FileReference) : fileHandle, bytes: encoded.data, lastModified });
+    if (isCurrent) this._parts.currentCodeDocument.noteWriteResult({ fileHandle: isRecognized ? (ownFile as FileReference) : fileHandle, bytes: encoded.data, lastModified });
     const isBaseTaken = isCurrent && this._followWrite(generation, () => this._parts.currentCodeDocument.takeWritten({ text, savedName, lastModified, encoding: encoded.encoding, bytes: encoded.data, fileHandle, remember }));
     this._followWrite(generation, () => this._parts.notices.tellWriteEnded({ event: "fileWritten", fileName: savedName }));
     this._followWrite(generation, () => this._toastIfMadeUtf8(chosen, encoded.encoding));
     if (!isCurrent) return null;
-    const hasNewLanguage = isBaseTaken && this._parts.currentCodeDocument.hasNewLanguage();
     let reopen: CodeSaveEnd["reopen"] = null;
     /** @purity non-pure */
     const isTold = this._followWrite(generation, () => {
@@ -262,7 +266,7 @@ export default class SaveCodeDocument {
     });
     const isMarkSet = isBaseTaken && isTold;
     if (!isMarkSet) this._followWrite(generation, () => this._refreshMark());
-    if (hasNewLanguage && !reopen) this._followLanguage(generation); // Why: A .md file leaves the code view at once, so its colors and tools follow only when it stays there after all (_save).
+    if (isBaseTaken && !reopen) this._followLanguage(generation); // Why: The Markdown opening can replace the code view before it needs new colors or tools.
     return reopen;
   }
 
@@ -302,7 +306,8 @@ export default class SaveCodeDocument {
    * @param generation - of the document the save started from
    */
   _followLanguage(generation: number) {
-    this._parts.currentCodeDocument.followLanguage();
+    const { currentCodeDocument } = this._parts;
+    if (generation !== currentCodeDocument.generation || !currentCodeDocument.takeLanguageChange()) return;
     this._followWrite(generation, () => this._parts.editCodeText.recolor());
     this._followWrite(generation, () => this._parts.followUp.codeLanguageChanged(!this._parts.editCodeText.isEditing())); // Why: The editor colors its text itself, and the view does not.
   }

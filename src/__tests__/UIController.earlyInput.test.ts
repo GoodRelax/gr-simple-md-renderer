@@ -20,6 +20,8 @@ vi.mock("../js/classes/ModalController.ts", () => ({
 import { setupApp, settle } from "./helpers/appStack.ts";
 import type { TestApp } from "./helpers/appStack.ts";
 import type { ReloadTarget } from "../js/classes/HoldMarkdownDocument.ts";
+import FollowLauncherLink from "../js/classes/FollowLauncherLink.ts";
+import type { LaunchedFile } from "../js/launcherLink.ts";
 
 // Spec: INV-81.
 // Why: boot.ts keeps the last drop or paste made before the core ran, and main.ts hands it over to UIController as if it came now.
@@ -45,6 +47,37 @@ describe("UIController.receiveEarlyInput (INV-81 (4))", () => {
     expect((app.preview.querySelector("h1") as HTMLHeadingElement).textContent).toBe("Early");
     expect(app.documents.fileName()).toBe("early.md");
     expect((app.documents.reloadTarget() as ReloadTarget).location.fileHandle).toBe(handle);
+  });
+
+  it.each(["launch.md", "launch.txt"])("AT-LLK-06b (INV-150) should open the link once before taking %s and close it when a code drop replaces the document", async (name) => {
+    const { ui, documents } = app;
+    const code = ui.codeEdit.currentCodeDocument;
+    const holdsFile = () => documents.location?.fileHandle === launched || code.fileHandle === launched;
+    const openLink = vi.fn(() => expect(holdsFile()).toBe(false));
+    const closeLink = vi.fn(() => expect(holdsFile()).toBe(false));
+    const launched: LaunchedFile = { kind: "file", isLaunched: true, name, folderNames: null, requestCopy: vi.fn(), openLink, closeLink, listen: vi.fn() };
+    const link = new FollowLauncherLink(ui.turn, launched, { holdsFile, releaseFile: vi.fn(), tellLost: vi.fn() });
+    const createLauncherFile = vi.fn(() => launched);
+    ui._createLauncherFile = createLauncherFile;
+    ui.opening.change.parts.onDocumentTaken = () => link.noteDocumentTaken();
+
+    const launchLink = { port: 45812, key: "ab".repeat(32), proof: "cd".repeat(32) };
+    const launchPath = `C:\\docs\\${name}`;
+    await ui.receiveEarlyInput({ kind: "drop", file: new File(["opened\n"], name), handlePromise: null, launchPath, launchLink });
+    await settle();
+
+    expect(createLauncherFile).toHaveBeenCalledExactlyOnceWith(launchLink, name);
+    expect(holdsFile()).toBe(true);
+    expect(openLink).toHaveBeenCalledTimes(1);
+    expect(closeLink).not.toHaveBeenCalled();
+    if (name.endsWith(".md")) expect(documents.location?.fullPath).toBe(launchPath);
+
+    await ui.opening.openDroppedFile(new File(["replacement\n"], "other.txt"), null);
+    await settle();
+
+    expect(code.fileName()).toBe("other.txt");
+    expect(openLink).toHaveBeenCalledTimes(1);
+    expect(closeLink).toHaveBeenCalledTimes(1);
   });
 
   it("AT-FAST-41 should start a document from text pasted early when the view is still initial and the editor empty", async () => {

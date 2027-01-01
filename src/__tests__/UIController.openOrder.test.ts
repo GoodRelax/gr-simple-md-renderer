@@ -389,6 +389,16 @@ describe("AT-UI-145 a file dropped before never takes the place of the question 
       expect([toasts(), textShown()]).toEqual([[CONFIG.messages.edit.reloadFailed], "old\n"]);
     });
 
+    it.each(["old.md", "old.js"])("AT-LFL-20 (INV-21 (9-h)) should report only cancellation when the read of %s fails after another document opens", async (name) => {
+      const reload = await openToReload(name);
+      await reload.press();
+      await drop("later.md", utf8("# Later\n"));
+      await reload.fail();
+      expect([nameShown(), textShown(), toasts()]).toEqual(["later.md", "# Later\n", [CONFIG.messages.edit.reloadCanceled]]);
+      expect(window.alert).not.toHaveBeenCalled();
+      expect(window.confirm).not.toHaveBeenCalled();
+    });
+
     it.each(["old.md", "old.js"])("AT-UI-145y should tell that a Reload of %s stopped when another file opened, also when that one is reloaded too", async (name) => {
       const reload = await openToReload(name);
       await reload.press();

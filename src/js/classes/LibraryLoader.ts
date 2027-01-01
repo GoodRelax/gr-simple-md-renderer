@@ -14,6 +14,7 @@ import { RECEIVING, SETTLED, pageStartupStateMachine } from "../pageStartupTrans
 import type { TableEntry, Transition } from "../stateTable.ts";
 import type { Library } from "../libraryNames.ts";
 import type { DiagramSendingPort, LibraryHost, LibraryPort, PlantUmlStepInput } from "../renderingPorts.ts";
+import type { LauncherAddress } from "../launcherLink.ts";
 import { NOT_ARRIVED, ARRIVED, READY, FAILED, LIBRARY_STATES, isFinal } from "../libraryStates.ts";
 
 type TransitionRow = Readonly<Record<string, TableEntry | null>>;
@@ -39,6 +40,7 @@ export type EarlyInput = {
   handlePromise: Promise<FileSystemHandle | null> | null;
   launchPath?: string | null;
   lastModified?: number | null;
+  launchLink?: LauncherAddress | null;
 } | { kind: "paste"; text: string };
 
 /**

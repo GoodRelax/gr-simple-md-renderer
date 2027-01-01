@@ -69,6 +69,9 @@ export const UI_TEXTS = {
       applyFailed: "Applying your edit failed. Your text is safe.", // TXT-248, INV-134
       pdfFailed: "PDF creation failed.", // TXT-256, INV-116
       lossyWrite: "Reading some characters of this file failed. Saving replaces them for good. Save anyway?", // TXT-251, INV-89
+      directSavingStoppedPick: "Direct saving stopped. Your changes are safe. Save will ask where to save.", // TXT-292, INV-150, FS-47
+      directSavingStoppedDownload: "Direct saving stopped. Your changes are safe. Save will download the file.", // TXT-293, INV-150, FS-47
+      saveKeptIn: (name: string) => `Save failed. Your document is now in ${name}, in the same folder.`, // TXT-294, INV-150, FS-47
     },
     plantuml: {
       consent: "Is it OK to send your PlantUML diagram data to the official PlantUML server (www.plantuml.com)?", // TXT-73, CON-04, INV-02
@@ -283,7 +286,7 @@ export const UI_TEXTS = {
     },
   },
   codeView: {
-    reloadUnavailableMsg: "Reload works only in Chrome and Edge.", // TXT-63, SC-07
+    reloadUnavailableMsg: "Reload needs access to the file.", // TXT-63, SC-07
     reloadNoFileMsg: "No file to reload. Drop a file first.", // TXT-64, FS-04
     colorTooSlowMsg: "Colors are off: coloring this file takes too long.", // TXT-65, INV-127
     colorUnavailableMsg: "Colors are off: this browser can't color large files.", // TXT-66, INV-127

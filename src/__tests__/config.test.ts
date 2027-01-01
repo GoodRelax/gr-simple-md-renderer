@@ -62,7 +62,7 @@ describe("CONFIG UI texts in plain English", () => {
     expect(E.formatNotApplicable).toBe("You can't use this format here.");
     expect(E.linkNotRemovable).toBe("There's no link to remove here.");
     expect(E.insertNotPossible).toBe("Can't insert here. Try outside this block.");
-    expect(CONFIG.codeView.reloadUnavailableMsg).toBe("Reload works only in Chrome and Edge.");
+    expect(CONFIG.codeView.reloadUnavailableMsg).toBe("Reload needs access to the file.");
     expect(CONFIG.codeView.reloadNoFileMsg).toBe("No file to reload. Drop a file first.");
   });
 

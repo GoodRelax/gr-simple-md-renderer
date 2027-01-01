@@ -9,6 +9,8 @@ import type { EarlyInput } from "../js/classes/LibraryLoader.ts";
 
 const NAME_JA = `${String.fromCharCode(0x30e1, 0x30e2)}.md`; // Why: A non-ASCII file name is written in ASCII.
 const BYTES = Uint8Array.from([0xef, 0xbb, 0xbf, 0x23, 0x20, 0x41, 0x0d, 0x0a, 0x00, 0xff]);
+const LINK_KEY = "ab".repeat(32);
+const LINK_PROOF = "cd".repeat(32);
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -17,11 +19,19 @@ const b64 = (bytes: Uint8Array<ArrayBuffer> | number[]) => Buffer.from(bytes).to
 const b64Name = (name: string) => Buffer.from(name, "utf8").toString("base64");
 
 /** Spec: 4.4. */
-function blockHtml({ name = b64Name("note.md"), text = b64(BYTES), type = "text/plain", id = LAUNCH_BLOCK_ID, path, time, url }: { name?: string; text?: string; type?: string; id?: string; path?: string; time?: string; url?: string } = {}) {
+function blockHtml({
+  name = b64Name("note.md"), text = b64(BYTES), type = "text/plain", id = LAUNCH_BLOCK_ID, path, time, url, port, key, proof = key && LINK_PROOF, folder,
+}: {
+  name?: string; text?: string; type?: string; id?: string; path?: string; time?: string; url?: string; port?: string; key?: string; proof?: string; folder?: string;
+} = {}) {
   const pathAttr = path === undefined ? "" : ` data-path="${path}"`;
   const timeAttr = time === undefined ? "" : ` data-last-modified="${time}"`;
   const urlAttr = url === undefined ? "" : ` data-grsmd-url="${url}"`;
-  return `<script type="${type}" id="${id}" data-name="${name}"${pathAttr}${timeAttr}${urlAttr}>${text}</script>`;
+  const portAttr = port === undefined ? "" : ` data-link-port="${port}"`;
+  const keyAttr = key === undefined ? "" : ` data-link-key="${key}"`;
+  const proofAttr = proof === undefined ? "" : ` data-link-proof="${proof}"`;
+  const folderAttr = folder === undefined ? "" : ` data-link-folder="${folder}"`;
+  return `<script type="${type}" id="${id}" data-name="${name}"${pathAttr}${timeAttr}${urlAttr}${portAttr}${keyAttr}${proofAttr}${folderAttr}>${text}</script>`;
 }
 
 const FULL_PATH = ["D:", "work", String.fromCharCode(0x30e1, 0x30e2), "note.md"].join("\\");
@@ -150,8 +160,9 @@ describe("the receiver takes the launch block (INV-104 (1)(2)(3), SC-L08, SC-L09
   });
 
   it("AT-LAUNCH-29 should let a drop before the core runs win over the launch file (the last input)", () => {
-    const win = page({ head: blockHtml() });
+    const win = page({ head: blockHtml({ port: "45812", key: LINK_KEY }) });
     installBoot(win);
+    expect(win.__grsmdBoot.early).toMatchObject({ launchLink: { port: 45812, key: LINK_KEY, proof: LINK_PROOF } });
     const dropped = new win.File(["# B"], "b.md");
     const event = new win.Event("drop", { bubbles: true, cancelable: true });
     Object.defineProperty(event, "dataTransfer", { value: { files: [dropped], items: [] } });
@@ -159,6 +170,69 @@ describe("the receiver takes the launch block (INV-104 (1)(2)(3), SC-L08, SC-L09
     const early = win.__grsmdBoot.takeEarlyInput() as Extract<EarlyInput, { kind: "drop" }>;
     expect(early.kind).toBe("drop");
     expect(early.file).toBe(dropped);
+    expect(early).not.toHaveProperty("launchLink");
+  });
+
+  it("AT-LFL-11 (INV-150) should replace the launched file and its link with an early paste", () => {
+    const win = page({ head: blockHtml({ port: "45812", key: LINK_KEY }) });
+    installBoot(win);
+    expect(win.__grsmdBoot.early).toMatchObject({ launchLink: { port: 45812, key: LINK_KEY, proof: LINK_PROOF } });
+    const event = new win.Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: { getData: () => "# Pasted" } });
+    win.document.body.dispatchEvent(event);
+    expect(win.__grsmdBoot.takeEarlyInput()).toEqual({ kind: "paste", text: "# Pasted" });
+    expect(win.__grsmdBoot.early).toBeNull();
+  });
+});
+
+describe("Launch block save link (INV-150)", () => {
+  it.each([1, 45812, 65535])("AT-LFL-10 should keep the link in early input and remove the block for port %i", (port) => {
+    const win = page({ head: blockHtml({ port: String(port), key: LINK_KEY }) });
+    const block = win.document.getElementById(LAUNCH_BLOCK_ID) as HTMLElement;
+    expect(readLaunchBlock(block)?.launchLink).toEqual({ port, key: LINK_KEY, proof: LINK_PROOF });
+    installBoot(win);
+    expect(win.__grsmdBoot.takeEarlyInput()).toMatchObject({ kind: "drop", file: { name: "note.md" }, launchLink: { port, key: LINK_KEY, proof: LINK_PROOF } });
+    expect(win.document.getElementById(LAUNCH_BLOCK_ID)).toBeNull();
+    expect(win.document.documentElement.outerHTML).not.toContain(LINK_KEY);
+  });
+
+  it.each([
+    [undefined, undefined],
+    ["", []],
+    [b64Name("sub/\u8cc7\u6599"), ["sub", "\u8cc7\u6599"]],
+    ["%", undefined],
+  ])("AT-LFL-14 (INV-149) should read the way to the folder from the attribute %j and cut the window that opened the page", (folder, expected) => {
+    const win = page({ head: blockHtml({ port: "45812", key: LINK_KEY, folder }) });
+    win.opener = {} as Window;
+    installBoot(win);
+    const early = win.__grsmdBoot.takeEarlyInput() as Extract<EarlyInput, { kind: "drop" }>;
+    expect(early.launchLink).toEqual({ port: 45812, key: LINK_KEY, proof: LINK_PROOF, folderNames: expected });
+    expect(early.file.name).toBe("note.md");
+    expect(win.opener).toBeNull();
+  });
+
+  it.each([
+    [undefined, undefined],
+    [undefined, LINK_KEY],
+    ["80", undefined],
+    ["0", LINK_KEY],
+    ["65536", LINK_KEY],
+    ["80a", LINK_KEY],
+    [" 80", LINK_KEY],
+    ["80", LINK_KEY.slice(1)],
+    ["80", LINK_KEY.toUpperCase()],
+    ["80", LINK_KEY, ""],
+    ["80", LINK_KEY, LINK_PROOF.slice(1)],
+  ])("AT-LFL-10a should open the file without a link or a warning for attributes %j, %j and %j", async (port, key, proof?) => {
+    const win = page({ head: blockHtml({ port, key, ...(proof === undefined ? {} : { proof }) }) });
+    const warn = vi.spyOn(console, "warn");
+    installBoot(win);
+    const early = win.__grsmdBoot.takeEarlyInput() as Extract<EarlyInput, { kind: "drop" }>;
+    expect(early.file.name).toBe("note.md");
+    expect(await bytesOf(win, early.file)).toEqual(BYTES);
+    expect(early.launchLink).toBeNull();
+    expect(win.document.getElementById(LAUNCH_BLOCK_ID)).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 

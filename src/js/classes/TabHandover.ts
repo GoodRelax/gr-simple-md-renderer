@@ -120,6 +120,21 @@ export default class TabHandover {
   }
 
   /**
+   * Spec: INV-149 (7).
+   * Summary: The method shall open the page that the launcher made for a linked file, and return false when the browser blocked the tab.
+   * @purity non-pure
+   */
+  openCopy(url: string): boolean {
+    const tabNumber = ++this._lastTabNumber;
+    try {
+      return window.open(url, "_blank") !== null;
+    } catch (error) {
+      console.error(`Linked tab ${tabNumber} opening of the copy failed`, errorNameForLog(error));
+      return false;
+    }
+  }
+
+  /**
    * Spec: INV-149.
    * Why: A browser may reject the handles at the send or at the receiving end, so the channel stays alive until the acknowledgement.
    * @purity non-pure

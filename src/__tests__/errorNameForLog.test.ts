@@ -187,6 +187,7 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/DiagramCopyController.ts": ["place"],
   "classes/SwitchDocument.ts": ["name", "documentId"],
   "classes/EditCodeText.ts": ["openedOn", "now"],
+  "classes/FollowLauncherLink.ts": ["trigger", "source"],
   "classes/FindReplacement.ts": ["event", "currentFindReplaceState", "documentId"],
   "classes/DocumentIndex.ts": ["event", "currentIndexStageState"],
   "classes/OpenLinkedDocument.ts": ["openingNumber"],

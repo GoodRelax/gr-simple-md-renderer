@@ -29,13 +29,14 @@ export default class ConfirmOverwrite {
   } & DiskBase): Promise<OverwriteAnswer> {
     for (;;) {
       const seen = await this._checkFileChange.inspect(fileHandle, baselineBytes, { readAll: true });
-      if (seen.state === "same") return "mayWrite";
-      if (seen.state === "gone") return "gone";
+      if (seen.state === "same") return { answer: "mayWrite", seenBytes: baselineBytes };
+      if (seen.state === "gone") return { answer: "gone" };
       const isConfirmed = await confirmer.confirmOverwrite({ reason: seen.state, baselineTime, diskTime: seen.diskTime });
-      if (!isConfirmed) return "canceled";
+      if (!isConfirmed) return { answer: "canceled" };
+      if (fileHandle.isLaunched && seen.state === "unreadable") return { answer: "mayWrite", seenBytes: null }; // Why: The launcher writes only over content that was seen, so nothing is sent and the save fails (INV-111 (13-a)).
       const again = await this._checkFileChange.compareWithSeen(fileHandle, seen);
-      if (again === "gone") return "gone";
-      if (again === "asSeen") return "mayWrite";
+      if (again === "gone") return { answer: "gone" };
+      if (again === "asSeen") return { answer: "mayWrite", seenBytes: seen.bytes };
     }
   }
 }

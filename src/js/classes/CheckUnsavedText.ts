@@ -1,3 +1,4 @@
+import type CurrentCodeDocument from "./CurrentCodeDocument.ts";
 import type EditCodeText from "./EditCodeText.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type MarkdownBody from "./MarkdownBody.ts";
@@ -6,6 +7,7 @@ import type { TopEditorTextPort, UncommittedTextPort } from "../savingPorts.ts";
 /** Summary: The type shall hold where text can stand beside the Markdown document: its body, the code document, the open edit and #editor. */
 export type TextPlaces = {
   body: Pick<MarkdownBody, "getBody">;
+  currentCodeDocument: Pick<CurrentCodeDocument, "fileHandle">;
   editCodeText: Pick<EditCodeText, "isUnsaved">;
   openEdit: UncommittedTextPort;
   topEditor: TopEditorTextPort;
@@ -47,12 +49,13 @@ export default class CheckUnsavedText {
   }
 
   /**
-   * Spec: INV-21 (18)(19), INV-22 (2)(3).
-   * Summary: The method shall return true when the user can lose text now: unsaved changes, text of a document that no file holds, or text of the initial state that is not a document yet.
-   * Why: The last two show no unsaved mark: the palette says "not saved" of the one, and there is no document to save for the other. So every question before a loss asks this method, not isUnsaved.
+   * Spec: INV-21 (18)(19), INV-22, INV-150 (4), 5.33.
+   * Why: A dispatched write can replace the file before the answer arrives. The risk matters when leaving the page even while the ordinary unsaved mark stays unchanged.
    * @purity semi-pure-mutable
    */
   hasTextToLose(): boolean {
+    const file = this._documents.location?.fileHandle ?? this._places.currentCodeDocument.fileHandle;
+    if (file?.hasUnconfirmedWrite) return true;
     return this.isUnsaved() || this._hasTextInNoFile() || this._places.topEditor.hasUnopenedText();
   }
 

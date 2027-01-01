@@ -48,7 +48,7 @@ describe("CheckFileChange and ConfirmOverwrite (INV-111)", () => {
     expect(seen).toMatchObject({ state: "same", diskTime: 1000, stamp: { size: 6, lastModified: 1000 } });
     expect([...(seen.bytes as Uint8Array)]).toEqual([...utf8("# Doc\n")]); // Why: the content read is kept as the version a modal would show (INV-111 (5))
     const confirmer = { confirmOverwrite: vi.fn() };
-    expect(await new ConfirmOverwrite(check).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer })).toBe("mayWrite");
+    expect(await new ConfirmOverwrite(check).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer })).toMatchObject({ answer: "mayWrite" });
     expect(confirmer.confirmOverwrite).not.toHaveBeenCalled();
   });
 
@@ -76,7 +76,7 @@ describe("CheckFileChange and ConfirmOverwrite (INV-111)", () => {
     const check = new CheckFileChange(access("gone"));
     expect(await check.inspect(handle, utf8("x"))).toEqual({ state: "gone", diskTime: null, stamp: null, bytes: null });
     const confirmer = { confirmOverwrite: vi.fn() };
-    expect(await new ConfirmOverwrite(check).confirm({ fileHandle: handle, baselineBytes: utf8("x"), baselineTime: 1, confirmer })).toBe("gone");
+    expect(await new ConfirmOverwrite(check).confirm({ fileHandle: handle, baselineBytes: utf8("x"), baselineTime: 1, confirmer })).toMatchObject({ answer: "gone" });
     expect(confirmer.confirmOverwrite).not.toHaveBeenCalled();
   });
 
@@ -94,7 +94,7 @@ describe("CheckFileChange and ConfirmOverwrite (INV-111)", () => {
     const fa = access(diskFile("# Other\n", 2000));
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(false) };
     const answer = await confirming(fa).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
-    expect(answer).toBe("canceled");
+    expect(answer).toMatchObject({ answer: "canceled" });
     expect(fa.openFile).toHaveBeenCalledTimes(1);
   });
 
@@ -103,7 +103,7 @@ describe("CheckFileChange and ConfirmOverwrite (INV-111)", () => {
     const fa = access(changed);
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(true) };
     const answer = await confirming(fa).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
-    expect(answer).toBe("mayWrite");
+    expect(answer).toMatchObject({ answer: "mayWrite" });
     expect(confirmer.confirmOverwrite).toHaveBeenCalledTimes(1);
     expect(fa.openFile).toHaveBeenCalledTimes(2);
   });
@@ -114,7 +114,7 @@ describe("CheckFileChange and ConfirmOverwrite (INV-111)", () => {
     const fa = access(first, moved);
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(true) };
     const answer = await confirming(fa).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
-    expect(answer).toBe("mayWrite");
+    expect(answer).toMatchObject({ answer: "mayWrite" });
     expect(confirmer.confirmOverwrite.mock.calls.map(([facts]) => facts.diskTime)).toEqual([2000, 2500]);
   });
 
@@ -130,7 +130,7 @@ describe("CheckFileChange and ConfirmOverwrite (INV-111)", () => {
   it("AT-FCC-14 (INV-25, INV-111 (5)) should answer gone, and not ask again, when the file went away while the modal was open", async () => {
     const fa = access(diskFile("# Other\n", 2000), "gone");
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(true) };
-    expect(await confirming(fa).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer })).toBe("gone");
+    expect(await confirming(fa).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer })).toMatchObject({ answer: "gone" });
     expect(confirmer.confirmOverwrite).toHaveBeenCalledTimes(1);
   });
 
@@ -139,7 +139,7 @@ describe("CheckFileChange and ConfirmOverwrite (INV-111)", () => {
     ["another question when it was read before", [diskFile("# Other\n", 2000), "unreadable"] as const, "canceled", 2],
   ])("AT-FCC-15 (INV-111 (5)) should answer for a file that cannot be opened after Overwrite: %s", async (_name, files, expected, asked) => {
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false) };
-    expect(await confirming(access(...files)).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer })).toBe(expected);
+    expect(await confirming(access(...files)).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer })).toMatchObject({ answer: expected });
     expect(confirmer.confirmOverwrite).toHaveBeenCalledTimes(asked);
   });
 
@@ -160,7 +160,7 @@ describe("CheckFileChange and ConfirmOverwrite (INV-111)", () => {
     const fa = access(diskFile(text, 2000), diskFile(text, 2600));
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(true) };
     const answer = await confirming(fa).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
-    expect(answer).toBe("mayWrite");
+    expect(answer).toMatchObject({ answer: "mayWrite" });
     expect(confirmer.confirmOverwrite).toHaveBeenCalledTimes(1);
   });
 
@@ -168,7 +168,7 @@ describe("CheckFileChange and ConfirmOverwrite (INV-111)", () => {
     const fa = access(diskFile("# Oth\n", 2000), diskFile("# Otx\n", 2600));
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false) };
     const answer = await confirming(fa).confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
-    expect(answer).toBe("canceled");
+    expect(answer).toMatchObject({ answer: "canceled" });
     expect(confirmer.confirmOverwrite.mock.calls.map(([facts]) => facts.diskTime)).toEqual([2000, 2600]);
   });
 
@@ -227,7 +227,7 @@ describe("CheckFileChange and ConfirmOverwrite (INV-111)", () => {
     const confirmer = { confirmOverwrite: vi.fn().mockResolvedValue(false) };
     const request = { fileHandle: handle, baselineBytes: oversizedBytes, baselineTime: 1000, confirmer };
 
-    expect(await overwrite.confirm(request)).toBe("mayWrite");
+    expect(await overwrite.confirm(request)).toMatchObject({ answer: "mayWrite" });
     expect(confirmer.confirmOverwrite).not.toHaveBeenCalled();
     expect(file.readBytes).toHaveBeenCalledTimes(1);
 
@@ -235,7 +235,7 @@ describe("CheckFileChange and ConfirmOverwrite (INV-111)", () => {
     changedBytes[0] = 1;
     file.readBytes.mockResolvedValueOnce(changedBytes);
 
-    expect(await overwrite.confirm(request)).toBe("canceled");
+    expect(await overwrite.confirm(request)).toMatchObject({ answer: "canceled" });
     expect(confirmer.confirmOverwrite).toHaveBeenCalledExactlyOnceWith({ reason: "changed", baselineTime: 1000, diskTime: 2000 });
     expect(file.readBytes).toHaveBeenCalledTimes(2);
   });
@@ -248,7 +248,7 @@ describe("CheckFileChange and ConfirmOverwrite (INV-111)", () => {
 
     const answer = await overwrite.confirm({ fileHandle: handle, baselineBytes: utf8("# Doc\n"), baselineTime: 1000, confirmer });
 
-    expect(answer).toBe("canceled");
+    expect(answer).toMatchObject({ answer: "canceled" });
     expect(confirmer.confirmOverwrite.mock.calls.map(([facts]) => facts.diskTime)).toEqual([file.lastModified, moved.lastModified]);
     expect(file.readBytes).not.toHaveBeenCalled();
   });

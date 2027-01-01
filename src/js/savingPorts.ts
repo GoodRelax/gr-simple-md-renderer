@@ -10,8 +10,10 @@ export type OverwriteConfirmPort = {
   confirmOverwrite: (facts: { reason: "changed" | "unreadable"; baselineTime: number | null; diskTime: number | null }) => Promise<boolean>;
 };
 
-/** Summary: The type shall be the answer to the question whether a save may overwrite its file. */
-export type OverwriteAnswer = "mayWrite" | "canceled" | "gone";
+export type OverwriteAnswer =
+  | { answer: "mayWrite"; seenBytes: Uint8Array | null }
+  | { answer: "canceled" }
+  | { answer: "gone" };
 
 /** Summary: The port shall ask before a save writes over what it would lose: a file that changed, or one whose text could not be read whole (INV-89 (11)). */
 export interface SaveConfirmPort extends OverwriteConfirmPort {
@@ -74,6 +76,12 @@ export type SavedKind = "markdown" | "code";
 /** Summary: The type shall be why the browser did not open or write a file: the press was over (INV-33), the file is not there any more, the user did not allow it, or anything else. */
 export type FileFailure = "activationLost" | "fileGone" | "denied" | "failed";
 
+/**
+ * Spec: INV-150.
+ * Summary: The type shall be a write that failed, with the name of the file that holds the new content when the document lost its own name.
+ */
+export type WriteFailure = { readonly failure: FileFailure | "writeUnanswered"; readonly keptIn?: string };
+
 /** Summary: The type shall be the file that the user picked in the save dialog, with its name. */
 export type PickedFile = { fileHandle: FileReference; fileName: string };
 
@@ -93,7 +101,7 @@ export interface FileAccessPort {
   noteFile(fileHandle: FileReference | null): void;
   openFile(fileHandle: FileReference): Promise<FileOnDisk | "gone" | "unreadable">;
   readFile(fileHandle: FileReference, check?: (file: { readonly size: number }) => void): Promise<{ bytes: Uint8Array; lastModified: number }>;
-  writeFile(fileHandle: FileReference, data: string | Uint8Array): Promise<{ lastModified: number | null } | { failure: FileFailure }>;
+  writeFile(fileHandle: FileReference, data: string | Uint8Array, seenBytes?: Uint8Array | null): Promise<{ lastModified: number | null } | WriteFailure | "changed">;
   startPermissionRequest(fileHandle: FileReference): Promise<"granted" | FileFailure>;
   startSavePicker(suggestedName: string, kind?: SavedKind, otherNames?: string[]): Promise<PickedFile | { failure: FileFailure | "canceled" }>;
   isSameFile(one: FileReference, other: FileReference): Promise<boolean>;
@@ -142,7 +150,7 @@ export type ToldOutcome<Content extends FileContent> = WrittenOutcome<Content> |
 export type WrittenOutcome<Content extends FileContent> = { event: "fileWritten"; written: WrittenFile<Content> };
 export type UnwrittenOutcome = DownloadOutcome | FailedOutcome | { event: "saveCanceled"; downloadOffer?: DownloadOffer };
 type DownloadOutcome = { event: "downloadStarted"; fileName: string };
-type FailedOutcome = { event: "writeFailed"; reason: FileFailure };
+type FailedOutcome = { event: "writeFailed"; reason: WriteFailure["failure"]; keptIn?: string };
 
 /** Summary: The type shall be the end of a save as the user is told it (documentNotices.ts holds the texts); nothing is told of a canceled one. */
 export type ToldEnd = { event: "fileWritten" | "downloadStarted"; fileName: string } | FailedOutcome;

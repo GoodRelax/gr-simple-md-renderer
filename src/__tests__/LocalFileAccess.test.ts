@@ -2,6 +2,8 @@ import { describe, it, expect, vi, afterEach, onTestFinished } from "vitest";
 import CheckFileChange from "../js/classes/CheckFileChange.ts";
 import ConfirmOverwrite from "../js/classes/ConfirmOverwrite.ts";
 import LocalFileAccess from "../js/classes/LocalFileAccess.ts";
+import EventTurn from "../js/classes/EventTurn.ts";
+import LauncherFile from "../js/classes/LauncherFile.ts";
 import { CONFIG } from "../js/config.ts";
 import { fakeFileHandle, domError } from "./helpers/fakeFs.ts";
 import { withBom, toCrlf } from "./helpers/samples.ts";
@@ -358,6 +360,66 @@ function traceEnv(
   env.make = () => ({ now: () => env.t, log: (line: string) => env.lines.push(line), userAgent, buildDate: "2026-11-01" });
   return env;
 }
+
+describe("LocalFileAccess for launched files (INV-150, INV-109)", () => {
+  const LINK = { port: 45812, key: "ab".repeat(32), proof: "cd".repeat(32) };
+
+  it("AT-LFL-12 should grant permission and trace only the launched write when it succeeds or conflicts", async () => {
+    const env = traceEnv();
+    const fetcher = vi.fn<typeof fetch>();
+    const file = new LauncherFile(new EventTurn(), LINK, "private-notes.md", fetcher);
+    const write = vi.spyOn(file, "write").mockResolvedValueOnce({ lastModified: 42 }).mockResolvedValueOnce("changed");
+    const access = new LocalFileAccess({}, env.make);
+    const seenBytes = Uint8Array.of(0, 255);
+    const bytes = Uint8Array.of(1, 254);
+    const events: string[] = [];
+    const permission = access.startPermissionRequest(file).then((result) => events.push(result));
+    await Promise.resolve();
+    expect(events).toEqual(["granted"]);
+    await permission;
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(env.lines).toEqual([]);
+
+    await expect(access.writeFile(file, "new", seenBytes)).resolves.toEqual({ lastModified: 42 });
+    await expect(access.writeFile(file, bytes, seenBytes)).resolves.toBe("changed");
+    expect(write).toHaveBeenNthCalledWith(1, new TextEncoder().encode("new"), seenBytes);
+    expect(write).toHaveBeenNthCalledWith(2, bytes, seenBytes);
+    expect(env.lines.map((line) => line.split(" 0 ms")[0])).toEqual([
+      "GRSMD save: write ok",
+      'GRSMD save: write fail LauncherFileChanged ""',
+    ]);
+    for (const line of env.lines) expect(line).toContain(" type=.md ");
+    expect(env.lines.join("\n")).not.toContain(file.name);
+  });
+
+  it("AT-LFL-12a should keep the native write calls and trace when the caller supplies observed bytes", async () => {
+    const env = traceEnv();
+    const handle = fakeFileHandle({ name: "native.md" });
+    const access = new LocalFileAccess({}, env.make);
+    await expect(access.writeFile(handle, "new", Uint8Array.of(1))).resolves.toEqual({ lastModified: 2000 });
+    expect(handle.calls).toEqual(["createWritable", "write", "close", "getFile"]);
+    expect(handle.state.written).toEqual(["new"]);
+    expect(env.lines.map((line) => line.split(" 0 ms")[0])).toEqual([
+      "GRSMD save: createWritable ok",
+      "GRSMD save: write ok",
+      "GRSMD save: close ok",
+    ]);
+  });
+
+  it("AT-LFL-12b should keep the native startIn after a launched file is noted", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const file = new LauncherFile(new EventTurn(), LINK, "private-notes.md", fetcher);
+    const native = fakeFileHandle({ name: "native.md" });
+    const picker = vi.fn((_options?: SaveFilePickerOptions) => Promise.resolve(native));
+    const access = new LocalFileAccess({ showSaveFilePicker: picker }, traceEnv().make);
+
+    access.noteFile(native);
+    access.noteFile(file);
+    await access.startSavePicker("next.md");
+    expect(picker.mock.calls[0][0]?.startIn).toBe(native);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
 
 describe("LocalFileAccess: the save log (INV-109)", () => {
   const TAIL = "Edg/156.0.4314.58 build=2026-11-01";

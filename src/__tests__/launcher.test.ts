@@ -1,129 +1,20 @@
 // @vitest-environment node
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { LAUNCH_SLOT } from "../../vite.config.js";
 import { CONFIG } from "../js/config.ts";
 import { LAUNCH_BLOCK_ID } from "../js/earlyInput.ts";
+import { useLauncherFolder, SCRIPT, MAX_BYTES, RUN_TIMEOUT, COPY_NAME, RANDOM, SHELLS, GRSMD, INVALID_HELP_PATHS, setUp, envOf, tempOf, run, copies, helpOf, helpText, copyName, runAndTakeCopy, blockOf } from "./helpers/launcherRuns.ts";
 
 // Spec: SC-L03 to SC-L06.
 // Why: Each test copies the script (launcher/Open-Grsmd.ps1, spec grsmd_launcher_spec_en.md chapter 3) into its own temporary folder with a small GRSMD.html and runs it with -NoStart (no browser, no clipboard) under Windows PowerShell 5.1 and, when installed, PowerShell 7.
 // Why: The execution policy is bypassed for that one process only (no setting changes), and the only runs without -NoStart are refused in the checks, before a browser could start.
 // Why: The launcher writes its copy under the user's temporary folder (PL-14), so each run gets TEMP and TMP of its own test folder and the real one is never touched.
 
-const SCRIPT = join(process.cwd(), "launcher", "Open-Grsmd.ps1");
-const MAX_BYTES = CONFIG.fileDrop.maxBytes; // Why: The launcher's limit is GRSMD's (AT-LAUNCH-04).
-const RUN_TIMEOUT = 60_000;
-const COPY_NAME = /^grsmd-launch-\d{8}T\d{6}Z-[0-9a-f]{32}\.html$/;
-const RANDOM = "0123456789abcdef0123456789abcdef";
-
-/** Summary: The function shall give the PowerShell programs on this machine (Windows only). */
-function shells() {
-  if (process.platform !== "win32") return [];
-  return ["powershell.exe", "pwsh.exe"].filter(
-    (exe) => spawnSync(exe, ["-NoProfile", "-Command", "exit 0"], { stdio: "ignore" }).status === 0,
-  );
-}
-const SHELLS = shells();
-
-/** Why: This small GRSMD build has the slot in <head> and "</head>" again in a script. */
-const GRSMD = `<!doctype html><html><head><meta charset="UTF-8">\n${LAUNCH_SLOT}\n</head><body><script>var s = "</head>";</script></body></html>`;
-
-let root: string;
-beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), "grsmd-launcher-"));
-});
-afterAll(() => {
-  rmSync(root, { recursive: true, force: true });
-});
-
-/** Summary: The function shall make a folder with the launcher and (unless grsmd is null) GRSMD.html. */
-function setUp(grsmd: string | null = GRSMD) {
-  const dir = mkdtempSync(join(root, "run-"));
-  copyFileSync(SCRIPT, join(dir, "Open-Grsmd.ps1"));
-  if (grsmd !== null) writeFileSync(join(dir, "GRSMD.html"), grsmd);
-  mkdirSync(join(dir, "tmp"));
-  return dir;
-}
-
-/** Summary: The function shall give the environment of a run, with TEMP and TMP pointing into the test folder. */
-function envOf(dir: string) {
-  return { ...process.env, TEMP: join(dir, "tmp"), TMP: join(dir, "tmp") };
-}
-
-/** Summary: The function shall give the launcher's folder for its copies, under that TEMP. */
-function tempOf(dir: string) {
-  return join(dir, "tmp", "grsmd-launcher");
-}
-
-/** Summary: The function shall run the launcher to its end. */
-function run(shell: string, dir: string, args: string[], cwd = dir) {
-  const result = spawnSync(shell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(dir, "Open-Grsmd.ps1"), ...args], {
-    cwd,
-    env: envOf(dir),
-    encoding: "utf8",
-  });
-  return { status: result.status, stdout: result.stdout.trim(), stderr: result.stderr.trim() };
-}
-
-/** Summary: The function shall give the files in the launcher's temp folder. */
-function copies(dir: string) {
-  const temp = tempOf(dir);
-  return existsSync(temp) ? readdirSync(temp).filter((n) => n.endsWith(".html")) : [];
-}
-
-/** Summary: The function shall give the path of the personal help the launcher writes next to itself (PL-16 to PL-18). */
-function helpOf(dir: string) {
-  return join(dir, "grsmd-launcher-personal-help.md");
-}
-
-/** Summary: The function shall give the exact text of the personal help for a temp folder (spec 4.4). */
-function helpText(tempFolder: string) {
-  return [
-    `Temporary folder of Open-Grsmd.ps1: \`${tempFolder}\``,
-    "",
-    "To open it, paste the path into the address bar of File Explorer.",
-    "",
-    "How to use the launcher: `Get-Help .\\Open-Grsmd.ps1 -Full`",
-    "",
-  ].join("\n");
-}
-
-/** Summary: The function shall give a copy's name for a delete time (UTC). */
-function copyName(date: Date) {
-  const stamp = date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
-  return `grsmd-launch-${stamp}-${RANDOM}.html`;
-}
-
-/**
- * Summary: The function shall run with -NoStart and a wait and read the copy while it exists.
- * Why: The process is ended once the copy is read, as kill does not run "finally".
- */
-async function runAndTakeCopy(shell: string, dir: string, args: string[], cwd = dir) {
-  const child = spawn(shell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(dir, "Open-Grsmd.ps1"), ...args, "-NoStart", "-KeepSeconds", "30"], { cwd, env: envOf(dir) });
-  let stdout = "";
-  child.stdout.on("data", (d) => (stdout += d));
-  const ended = new Promise((resolve) => child.on("exit", resolve));
-  let names: string[] = [];
-  for (let i = 0; i < 300 && names.length === 0; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    names = copies(dir);
-  }
-  await new Promise((resolve) => setTimeout(resolve, 300)); // Why: The wait lets the file be closed.
-  const copy = readFileSync(join(tempOf(dir), names[0]));
-  child.kill();
-  await ended;
-  return { name: names[0], copy, stdout };
-}
-
-/** Summary: The function shall give the launch block of a copy as [name, bytes, full path, URL of GRSMD.html, time of the file]. */
-function blockOf(copyText: string) {
-  const m = new RegExp(`<script type="text/plain" id="${LAUNCH_BLOCK_ID}" data-name="([A-Za-z0-9+/=]*)" data-path="([A-Za-z0-9+/=]*)" data-last-modified="(\\d+)"(?: data-grsmd-url="([A-Za-z0-9+/=]*)")?>([A-Za-z0-9+/=]*)</script>`).exec(copyText) as RegExpExecArray;
-  return [Buffer.from(m[1], "base64").toString("utf8"), Buffer.from(m[5], "base64"), Buffer.from(m[2], "base64").toString("utf8"), m[4] === undefined ? null : Buffer.from(m[4], "base64").toString("utf8"), Number(m[3])] as const;
-}
+useLauncherFolder();
 
 describe("the launcher file (NFR-L02, NFR-L05, FR-L14, FR-L37, spec 4.4)", () => {
   const text = readFileSync(SCRIPT);
@@ -280,7 +171,7 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
       const result = run(shell, dir, ["a.md", "-NoStart", "-KeepSeconds", "0"]);
       expect(result.status).toBe(0);
       // Why: The host wraps a long warning, and its "WARNING:" word is in the language of Windows.
-      expect(`${result.stdout}${result.stderr}`.replace(/\r?\n/g, "")).toContain(`Could not delete an old temporary copy: ${locked}`);
+      expect(`${result.stdout}${result.stderr}`.replace(/\r?\n/g, "")).toContain(`Could not delete an old temporary copy: ${locked}. GRSMD tries again the next time you open a file.`);
       expect(existsSync(locked)).toBe(true);
     } finally {
       holder.kill();
@@ -374,33 +265,33 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
   }, RUN_TIMEOUT);
 
   it.each([
-    ["the file is missing", (dir: string) => [["nope.md", "-NoStart"], `Open-Grsmd: File not found: ${join(dir, "nope.md")}`]],
-    ["the path is a folder", (dir: string) => (mkdirSync(join(dir, "sub")), [["sub", "-NoStart"], `Open-Grsmd: Not a file: ${join(dir, "sub")}`])],
+    ["the file is missing", (dir: string) => [["nope.md", "-NoStart"], `Open-Grsmd: File not found: ${join(dir, "nope.md")}. Check the name and the folder.`]],
+    ["the path is a folder", (dir: string) => (mkdirSync(join(dir, "sub")), [["sub", "-NoStart"], `Open-Grsmd: This is a folder: ${join(dir, "sub")}. Open a file in it.`])],
     [
       "the file is 1 byte over the limit",
       (dir: string) => (
         writeFileSync(join(dir, "big.md"), Buffer.alloc(MAX_BYTES + 1, 0x41)),
-        [["big.md", "-NoStart"], `Open-Grsmd: The file is larger than 5 MB (${MAX_BYTES + 1} bytes): ${join(dir, "big.md")}`]
+        [["big.md", "-NoStart"], `Open-Grsmd: The file is too large: ${join(dir, "big.md")}. GRSMD opens files up to 5 MB.`]
       ),
     ],
     [
       "-GrsmdPath names no file",
-      (dir: string) => [["a.md", "-GrsmdPath", "none.html", "-NoStart"], `Open-Grsmd: GRSMD.html not found: ${join(dir, "none.html")}. Put GRSMD.html next to this script or pass -GrsmdPath.`],
+      (dir: string) => [["a.md", "-GrsmdPath", "none.html", "-NoStart"], `Open-Grsmd: GRSMD.html not found: ${join(dir, "none.html")}. Put it back, or run Register-Grsmd.ps1 again from its new folder.`],
     ],
     [
       "GRSMD.html has no slot",
-      (dir: string) => (writeFileSync(join(dir, "GRSMD.html"), GRSMD.replace(LAUNCH_SLOT, "")), [["a.md", "-NoStart"], `Open-Grsmd: ${join(dir, "GRSMD.html")} has no launch slot. Use a newer GRSMD.html.`]),
+      (dir: string) => (writeFileSync(join(dir, "GRSMD.html"), GRSMD.replace(LAUNCH_SLOT, "")), [["a.md", "-NoStart"], `Open-Grsmd: This GRSMD.html is too old: ${join(dir, "GRSMD.html")}. Download the newest one.`]),
     ],
     [
       "the slot is after </head>",
       (dir: string) => (
         writeFileSync(join(dir, "GRSMD.html"), GRSMD.replace(LAUNCH_SLOT, "").replace("<body>", `<body>${LAUNCH_SLOT}`)),
-        [["a.md", "-NoStart"], `Open-Grsmd: ${join(dir, "GRSMD.html")} has no launch slot. Use a newer GRSMD.html.`]
+        [["a.md", "-NoStart"], `Open-Grsmd: This GRSMD.html is too old: ${join(dir, "GRSMD.html")}. Download the newest one.`]
       ),
     ],
     [
       "a browser would start with KeepSeconds under 5",
-      () => [["a.md"], "Open-Grsmd: -KeepSeconds must be 5 or more when a browser is started (0 to 4 only with -NoStart)."],
+      () => [["a.md"], "Open-Grsmd: -KeepSeconds is too small. Give 5 or more, or add -NoStart."],
     ],
   ])("AT-LAUNCH-11 should stop with exit 1 before writing anything when %s (FR-L03 to FR-L06, FR-L18, SC-L05)", (_label, arrange) => {
     const dir = setUp();
@@ -424,7 +315,7 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
     try {
       const result = run(shell, dir, ["a.md", "-NoStart", "-KeepSeconds", "0"]);
       expect([result.status, result.stdout]).toEqual([1, ""]);
-      expect(result.stderr).toContain(`Open-Grsmd: Cannot read ${locked}: `); // Why: The reason after it is in the language of Windows.
+      expect(result.stderr).toContain(`Open-Grsmd: Could not read ${locked}: `); // Why: The reason after it is in the language of Windows.
       expect([existsSync(tempOf(dir)), existsSync(helpOf(dir))]).toEqual([false, false]);
     } finally {
       holder.kill();
@@ -432,12 +323,25 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
     }
   }, RUN_TIMEOUT);
 
+  it("AT-LAUNCH-11a should refuse a path that Windows leads to another file, because a name in it ends with a dot or a space", () => {
+    const dir = setUp();
+    mkdirSync(join(dir, "sub"));
+    for (const path of ["note.md", join("sub", "a.md")]) writeFileSync(join(dir, path), "other");
+    for (const path of [join(dir, "note.md."), "note.md ", ".\\note.md..", "sub.\\a.md"]) {
+      expect(run(shell, dir, [path, "-NoStart", "-KeepSeconds", "0"])).toEqual({
+        status: 1, stdout: "", stderr: `Open-Grsmd: Could not read ${path}: a name in it ends with a dot or a space. Rename it, then try again.`,
+      });
+    }
+    expect(existsSync(tempOf(dir))).toBe(false);
+    expect(run(shell, dir, [".\\sub\\..\\note.md", "-NoStart", "-KeepSeconds", "0"]).status).toBe(0);
+  }, RUN_TIMEOUT);
+
   it("AT-LAUNCH-12 should stop when GRSMD.html is not next to the script (FR-L05)", () => {
     const dir = setUp(null);
     writeFileSync(join(dir, "a.md"), "# A\n");
     const result = run(shell, dir, ["a.md", "-NoStart", "-KeepSeconds", "0"]);
     expect(result.status).toBe(1);
-    expect(result.stderr).toBe(`Open-Grsmd: GRSMD.html not found: ${join(dir, "GRSMD.html")}. Put GRSMD.html next to this script or pass -GrsmdPath.`);
+    expect(result.stderr).toBe(`Open-Grsmd: GRSMD.html not found: ${join(dir, "GRSMD.html")}. Put it back, or run Register-Grsmd.ps1 again from its new folder.`);
   }, RUN_TIMEOUT);
 
   it("AT-LAUNCH-15 should stop with exit 1 and leave no copy when the copy cannot be written (FR-L13)", () => {
@@ -447,7 +351,8 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
     const result = run(shell, dir, ["a.md", "-NoStart", "-KeepSeconds", "0"]);
     expect(result.status).toBe(1);
     // Why: The reason after the folder is Windows' own text, in its language (spec 4.3).
-    expect(result.stderr.startsWith(`Open-Grsmd: Cannot write the temporary copy in ${tempOf(dir)}: `)).toBe(true);
+    expect(result.stderr.startsWith(`Open-Grsmd: Could not write the temporary copy in ${tempOf(dir)}: `)).toBe(true);
+    expect(result.stderr).toMatch(/[^.\u3002]\. Check the folder and the free space, then try again\.$/);
     expect(result.stderr.split(/\r?\n/)).toHaveLength(1);
     expect(result.stdout).toBe("");
     expect(readFileSync(tempOf(dir), "utf8")).toBe("a file where the temp folder should be");
@@ -471,8 +376,41 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
     utimesSync(helpOf(dir), old, old);
     expect(run(shell, dir, ["a.md", "-NoStart", "-KeepSeconds", "0"]).status).toBe(0);
     expect(Math.abs(statSync(helpOf(dir)).mtimeMs - old.getTime())).toBeLessThan(2000);
-    writeFileSync(helpOf(dir), "old text");
+    writeFileSync(helpOf(dir), helpText("C:\\old\\grsmd-launcher"));
     expect(run(shell, dir, ["a.md", "-NoStart", "-KeepSeconds", "0"]).status).toBe(0);
+    expect(readFileSync(helpOf(dir), "utf8")).toBe(helpText(tempOf(dir)));
+  }, RUN_TIMEOUT);
+
+  it("AT-LAUNCH-19a should leave a file of the user that has the name of the personal help, also when it is the opened document (FR-L28)", () => {
+    const dir = setUp();
+    const notes = helpText("C:\\old\\grsmd-launcher");
+    for (const own of ["# My notes\n", `${notes}My line\n`, `My line\n${notes}`, notes.replace("\n\n", "\nMy line\n\n")]) {
+      writeFileSync(helpOf(dir), own);
+      expect(run(shell, dir, [helpOf(dir), "-NoStart", "-KeepSeconds", "0"])).toMatchObject({ status: 0, stderr: "" });
+      expect(readFileSync(helpOf(dir), "utf8")).toBe(own);
+    }
+  }, RUN_TIMEOUT);
+
+  it("AT-LAUNCH-120 should keep personal help when its path has been replaced with a note or an invalid path", () => {
+    const dir = setUp();
+    writeFileSync(join(dir, "a.md"), "# A\n");
+    const args = ["a.md", "-NoStart", "-KeepSeconds", "0"];
+    for (const replacement of [
+      "Back up the archive before Friday",
+      "notes\\grsmd-launcher",
+      "C:notes\\grsmd-launcher",
+      "\\notes\\grsmd-launcher",
+      "C:\\notes?\\grsmd-launcher",
+      "C:\\notes\\another-folder",
+      ...INVALID_HELP_PATHS,
+    ]) {
+      const notes = helpText(replacement);
+      writeFileSync(helpOf(dir), notes);
+      expect(run(shell, dir, args)).toMatchObject({ status: 0, stderr: "" });
+      expect(readFileSync(helpOf(dir), "utf8"), replacement).toBe(notes);
+    }
+    writeFileSync(helpOf(dir), helpText("\\\\server\\share\\old temp\\grsmd-launcher"));
+    expect(run(shell, dir, args)).toMatchObject({ status: 0, stderr: "" });
     expect(readFileSync(helpOf(dir), "utf8")).toBe(helpText(tempOf(dir)));
   }, RUN_TIMEOUT);
 
@@ -486,148 +424,30 @@ describe.skipIf(SHELLS.length === 0).each(SHELLS)("the launcher under %s", (shel
     expect(result.stdout).toContain("Temporary copy: ");
   }, RUN_TIMEOUT);
 
-  const firefoxRegistered = ["HKCU", "HKLM"].some(
-    (hive) => spawnSync("reg", ["query", `${hive}\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\firefox.exe`], { stdio: "ignore" }).status === 0,
-  );
-  it.skipIf(firefoxRegistered)("AT-LAUNCH-13 should stop when the chosen browser is not installed (FR-L09, FR-L16, SC-L06)", () => {
+  function standInForBrowserLookup(dir: string, body: string) {
+    const path = join(dir, "Open-Grsmd.ps1");
+    const source = readFileSync(path, "utf8");
+    const changed = source.replace(/^function Get-BrowserPath\b[\s\S]*?^}/m, () => `function Get-BrowserPath { ${body} }`);
+    expect(changed).not.toBe(source);
+    writeFileSync(path, changed);
+  }
+
+  it("AT-LAUNCH-13 should stop when the chosen browser is not installed (FR-L09, FR-L16, SC-L06)", () => {
     const dir = setUp();
+    standInForBrowserLookup(dir, "return $null");
     writeFileSync(join(dir, "a.md"), "# A\n");
     const result = run(shell, dir, ["a.md", "-Browser", "Firefox", "-KeepSeconds", "5"]);
     expect(result.status).toBe(1);
-    expect(result.stderr).toBe("Open-Grsmd: Firefox was not found.");
+    expect(result.stderr).toBe("Open-Grsmd: Firefox was not found. Install it, or choose another browser with -Browser.");
     expect(existsSync(tempOf(dir))).toBe(false);
   }, RUN_TIMEOUT);
 
-  it.skipIf(firefoxRegistered)("AT-LAUNCH-16 should not look the browser up with -NoStart (FR-L16)", () => {
+  it("AT-LAUNCH-16 should not look the browser up with -NoStart (FR-L16)", () => {
     const dir = setUp();
+    standInForBrowserLookup(dir, "throw 'Unexpected browser lookup'");
     writeFileSync(join(dir, "a.md"), "# A\n");
     const result = run(shell, dir, ["a.md", "-Browser", "Firefox", "-NoStart", "-KeepSeconds", "0"]);
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
   }, RUN_TIMEOUT);
-});
-
-// Spec: SC-L12.
-// Why: A real registration would change the PC of whoever runs the tests, so only -Plan runs here; the owner checks the rest by hand (SC-L12).
-describe("the registration of the double-click (Register-Grsmd.ps1)", () => {
-  const REGISTER = join(process.cwd(), "launcher", "Register-Grsmd.ps1");
-  const source = readFileSync(REGISTER, "utf8");
-  const plan = (shell: string, args: string[], script = REGISTER) => {
-    const { status, stdout, stderr } = spawnSync(shell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Plan", ...args], { encoding: "utf8" });
-    return { status, stderr, lines: stdout.trim().split(/\r?\n/).map((line) => line.trimEnd()) };
-  };
-  /** Summary: The function shall make a folder with the script and these files next to it, and return the path of the script. */
-  const registerIn = (name: string, files: string[]) => {
-    const dir = join(mkdtempSync(join(root, "r-")), name);
-    mkdirSync(dir);
-    for (const file of files) writeFileSync(join(dir, file), "");
-    copyFileSync(REGISTER, join(dir, "Register-Grsmd.ps1"));
-    return join(dir, "Register-Grsmd.ps1");
-  };
-  const registered = () => ["HKCU\\Software\\GRSMD", "HKCU\\Software\\Classes\\GRSMD.Markdown"].map((key) => spawnSync("reg.exe", ["query", key, "/s"], { encoding: "utf8" }).stdout);
-
-  it("AT-LAUNCH-60 should be ASCII only, use no network, and name no key outside the current user (FR-L40, CON-L1)", () => {
-    expect(source).not.toMatch(/[^\t\r\n\x20-\x7e]/);
-    expect(source).not.toMatch(/Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|WebClient|HttpClient|curl|wget/i);
-    expect(source).not.toMatch(/HKLM|HKEY_LOCAL_MACHINE|HKCR|HKEY_CLASSES_ROOT|UserChoice|RunAs/i);
-  });
-
-  it("AT-LAUNCH-64 should have a help that names each parameter and the choice in the Windows Settings (FR-L46)", () => {
-    for (const part of [".SYNOPSIS", ".DESCRIPTION", ".PARAMETER Remove", ".PARAMETER Plan", ".EXAMPLE", "Windows Settings", "Exit code"]) expect(source.includes(part), part).toBe(true);
-  });
-
-  it("AT-LAUNCH-61 should show an error window only when -ErrorWindow asks for it (FR-L38)", () => {
-    const launcher = readFileSync(SCRIPT, "utf8");
-    expect(launcher).toMatch(/if \(\$ErrorWindow\) \{\s+Add-Type -AssemblyName PresentationFramework\s+\[System\.Windows\.MessageBox\]::Show\(\$Message,/);
-    expect(launcher.split("MessageBox").length - 1).toBe(1);
-  });
-
-  describe.skipIf(SHELLS.length === 0)("with -Plan", () => {
-    it.each(SHELLS)("AT-LAUNCH-62 should list the values it would set, and change nothing, in %s (FR-L39, FR-L41, FR-L45)", { timeout: RUN_TIMEOUT }, (shell) => {
-      const before = registered();
-      const script = registerIn("tools", ["Open-Grsmd.ps1", "GRSMD.html"]);
-      const { status, stderr, lines } = plan(shell, [], script);
-      const system = join(process.env.SystemRoot ?? "", "System32");
-      const command = `"${system}\\conhost.exe" --headless "${system}\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "${join(dirname(script), "Open-Grsmd.ps1")}" "%1" -ErrorWindow`;
-      expect([status, stderr]).toEqual([0, ""]);
-      expect(lines.map((line) => line.toLowerCase())).toEqual([
-        "Set  HKCU:\\Software\\Classes\\GRSMD.Markdown [] = Markdown document (GRSMD)",
-        "Set  HKCU:\\Software\\Classes\\GRSMD.Markdown\\Application [ApplicationName] = GRSMD",
-        `Set  HKCU:\\Software\\Classes\\GRSMD.Markdown\\shell\\open\\command [] = ${command}`,
-        "Set  HKCU:\\Software\\GRSMD\\Capabilities [ApplicationName] = GRSMD",
-        "Set  HKCU:\\Software\\GRSMD\\Capabilities [ApplicationDescription] = GR Simple Markdown, the copy on this PC",
-        "Set  HKCU:\\Software\\GRSMD\\Capabilities\\FileAssociations [.md] = GRSMD.Markdown",
-        "Set  HKCU:\\Software\\GRSMD\\Capabilities\\FileAssociations [.markdown] = GRSMD.Markdown",
-        "Set  HKCU:\\Software\\RegisteredApplications [GRSMD] = Software\\GRSMD\\Capabilities",
-        "Set  HKCU:\\Software\\Classes\\.md\\OpenWithProgids [GRSMD.Markdown] =",
-        "Set  HKCU:\\Software\\Classes\\.markdown\\OpenWithProgids [GRSMD.Markdown] =",
-        "Open  ms-settings:defaultapps?registeredAppUser=GRSMD",
-        "Nothing was changed.",
-      ].map((line) => line.toLowerCase()));
-      expect(registered()).toEqual(before);
-    });
-
-    // Why: Windows puts the path of the file in the place of %1, and the command then runs without a shell, so this test does the same with a stand-in for the launcher.
-    it.each([
-      ["spaces", "my tools", "my plan.md"],
-      ["signs that a shell reads", "R&D it's (1) $x `n;", "50% %1 & it's $home `t [a-b]^!.md"],
-      ["Japanese", "\u9053\u5177 \u56f3", "\u8a08\u753b\u3000\u8868.md"],
-      ["long names", `${"d".repeat(60)} ${"e".repeat(20)}`, `${"f".repeat(80)}.md`],
-    ])("AT-LAUNCH-66 should register a command that hands the whole path to the launcher (%s) (FR-L39)", { timeout: RUN_TIMEOUT }, async (_name, folder, file) => {
-      const dir = dirname(registerIn(folder, ["GRSMD.html"]));
-      writeFileSync(join(dir, "Open-Grsmd.ps1"), "param([string]$Path, [switch]$ErrorWindow)\r\n[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'got.txt'), \"$Path|$ErrorWindow\")\r\n");
-      // Why: Windows PowerShell writes to a pipe in the code page of the PC, so the plan goes through a file with all letters.
-      const read = "[IO.File]::WriteAllLines($env:PLAN_FILE, [string[]](& $env:REGISTER -Plan))";
-      const planFile = join(dir, "plan.txt");
-      spawnSync(SHELLS[0], ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", read], { env: { ...process.env, PLAN_FILE: planFile, REGISTER: join(dir, "Register-Grsmd.ps1") } });
-      const command = /\\command \[\] = "([^"]+)" (.*)$/m.exec(readFileSync(planFile, "utf8").replaceAll("\r\n", "\n"));
-      const [program, args] = [command?.[1] ?? "", command?.[2] ?? ""];
-      // Why: The console host ends the run at the end of its input, so the input stays open, as it does for a double-click.
-      const child = spawn(program, [args.replace("%1", () => join(dir, file))], { windowsVerbatimArguments: true });
-      child.stdout.resume();
-      expect(await new Promise((resolve) => void child.on("close", resolve))).toBe(0);
-      expect(readFileSync(join(dir, "got.txt"), "utf8")).toBe(`${join(dir, file)}|True`);
-    });
-
-    it.each(SHELLS)("AT-LAUNCH-67 should end with the error of a registration, and list nothing, where a registration would end so, in %s (FR-L41, FR-L43, FR-L44)", { timeout: RUN_TIMEOUT }, (shell) => {
-      const [LAUNCHER, BUILD] = ["Open-Grsmd.ps1", "GRSMD.html"];
-      const wrong: [string, string[], RegExp][] = [
-        ["no launcher", [BUILD], /^Register-Grsmd: Not found: .*Open-Grsmd\.ps1\. Put /],
-        ["no build", [LAUNCHER], /^Register-Grsmd: Not found: .*GRSMD\.html\. Put /],
-        ["50% off", [LAUNCHER, BUILD], /^Register-Grsmd: The path of the folder has a % sign: .*50% off\. Use another folder\./],
-      ];
-      for (const [name, files, message] of wrong) {
-        const script = registerIn(name, files);
-        const { status, stderr, lines } = plan(shell, [], script);
-        expect([status, lines], name).toEqual([1, [""]]);
-        expect(stderr, name).toMatch(message);
-        expect(plan(shell, ["-Remove"], script).status, name).toBe(0);
-      }
-    });
-
-    // Why: The function runs alone here, without the rest of the script, because a registration would change this PC.
-    it.each(SHELLS)("AT-LAUNCH-68 should warn and go on when it cannot tell the Explorer, in %s (FR-L48)", { timeout: RUN_TIMEOUT }, (shell) => {
-      const tell = /^function Send-AssociationChange \{[\s\S]*?^\}/m.exec(source.replaceAll("\r\n", "\n"))?.[0] ?? "";
-      const run = `$ErrorActionPreference = 'Stop'\nfunction Add-Type { throw 'no compiler' }\n${tell}\nSend-AssociationChange\nWrite-Output 'went on'`;
-      const { status, stdout } = spawnSync(shell, ["-NoProfile", "-Command", run], { encoding: "utf8" });
-      expect(tell).not.toBe("");
-      expect(status).toBe(0);
-      expect(stdout).toMatch(/Could not tell the Explorer about the change: no compiler\S*\s+went on/);
-    });
-
-    it.each(SHELLS)("AT-LAUNCH-63 should list for -Remove the two keys of GRSMD and its values alone in the shared keys, in %s (FR-L41, FR-L42)", { timeout: RUN_TIMEOUT }, (shell) => {
-      expect(plan(shell, ["-Remove"])).toEqual({
-        status: 0,
-        stderr: "",
-        lines: [
-          "Delete the key    HKCU:\\Software\\Classes\\GRSMD.Markdown",
-          "Delete the key    HKCU:\\Software\\GRSMD",
-          "Delete the value  HKCU:\\Software\\RegisteredApplications [GRSMD]",
-          "Delete the value  HKCU:\\Software\\Classes\\.md\\OpenWithProgids [GRSMD.Markdown]",
-          "Delete the value  HKCU:\\Software\\Classes\\.markdown\\OpenWithProgids [GRSMD.Markdown]",
-          "Nothing was changed.",
-        ],
-      });
-    });
-  });
 });

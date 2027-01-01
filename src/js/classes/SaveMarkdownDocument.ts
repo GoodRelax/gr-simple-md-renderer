@@ -3,7 +3,7 @@ import { loneSurrogateLines, utf8BytesOf } from "../textEncoding.ts";
 import { errorNameForLog } from "../textTransforms.ts";
 import type HoldMarkdownDocument from "./HoldMarkdownDocument.ts";
 import type { OpenedDocument } from "./HoldMarkdownDocument.ts";
-import type DocumentSession from "./DocumentSession.ts";
+import DocumentSession from "./DocumentSession.ts";
 import type MarkdownBody from "./MarkdownBody.ts";
 import type RunOneSave from "./RunOneSave.ts";
 import type { SaveStart } from "./RunOneSave.ts";
@@ -144,8 +144,14 @@ export default class SaveMarkdownDocument {
   _finishSave(source: MarkdownSource, outcome: WriteOutcome<TextContent>): SaveResult | null {
     const taken = outcome.event === "fileWritten" ? this._documentOfWritten(source, outcome.written) : null;
     if (!this._oneSave.dispatch(outcome.event)) return null;
-    const isApplied = taken !== null && source.session.documentId === this._documents.session?.documentId;
+    const session = this._documents.session;
+    const isCurrent = session !== null && source.session.documentId === session.documentId;
+    const isApplied = taken !== null && isCurrent;
     if (isApplied) this._documents.takeDocument(taken);
+    const hasUnansweredWrite = outcome.event === "writeFailed" && outcome.reason === "writeUnanswered";
+    if (isCurrent && hasUnansweredWrite) {
+      this._documents.takeDocument({ session: new DocumentSession({ ...session, hasUnansweredWrite: true }), location: this._documents.location });
+    }
     if (outcome.event !== "saveCanceled") return { isApplied, ...toldOf(source, outcome) };
     const { downloadOffer } = outcome;
     return { isApplied, told: null, ...(downloadOffer ? { downloadOffer: { ...downloadOffer, ...madeUtf8(source) } } : {}) };
@@ -154,17 +160,17 @@ export default class SaveMarkdownDocument {
   /**
    * Spec: INV-89 (11).
    * Summary: Before the first Save over a file that could not be read whole, the method shall ask once, inside the press.
-   * Why: A document from the launcher has no handle, but the user can choose its own file in the save dialog, so it asks too; a download writes a new file, so it does not.
+   * Why: With only a path from the launcher, the user can still choose the original file in the save dialog.
    * @purity non-pure
    * @returns false: nothing is written
    */
   _mayWriteLossy(event: SaveStart, ports: SavePorts): boolean {
     const { session } = this._documents;
     if (!session) return true;
+    const ownFile = this._documents.location?.fileHandle ?? null;
     return confirmLossySave(
       session.isLossy,
-      event === "saveAsRequested",
-      this._writeDocumentFile,
+      this._writeDocumentFile.canReplaceFile(ownFile, event === "saveAsRequested"),
       ports.confirm,
       () => this._documents.takeDocument({ session: session.withLossAccepted(), location: this._documents.location }),
     );

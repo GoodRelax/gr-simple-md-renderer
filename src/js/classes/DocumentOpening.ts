@@ -234,7 +234,7 @@ export default class DocumentOpening {
    */
   async openDroppedFile(
     file: File,
-    handlePromise: Promise<FileSystemHandle | null> | null,
+    handlePromise: Drop["handlePromise"],
     fullPath: string | null = null,
     lastModified: number | null = file.lastModified,
     linked?: LinkedOpening,
@@ -417,7 +417,7 @@ export default class DocumentOpening {
       const reading = this._readInTurn(opening, read, isGone); // Why: No dialog asks about the file of a document that is gone.
       loaded = reading instanceof Promise ? await reading : reading;
     } catch (error) {
-      if (!opening.isReplaced && !this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
+      if (!isGone() && !this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
       return;
     }
     if (!loaded) return;
@@ -491,8 +491,7 @@ export default class DocumentOpening {
       await this.parts.drawing.viewKind.reloadCodeView(fileHandle, readText, () => !opening.isReplaced && canReplace(), note.keepShown);
     } catch (error) {
       if (text !== null) showOldText();
-      // Summary: A refusal shall get the alert of a drop, and any other error the toast that the file could not be read (N4).
-      if (!opening.isReplaced && !this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
+      if (!isGone() && !this._alertRefusal(error)) this.parts.toast(CONFIG.messages.edit.reloadFailed);
       return;
     }
     const shown = note.readShown();

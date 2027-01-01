@@ -17,7 +17,7 @@ type Expected = Record<string, string[]>;
 
 const openingStates = [
   "starting", "checkingKeptFolder", "choosingFolder", "locatingSource", "askingHigherFolder",
-  "choosingHigherFolder", "locatingKeptFolder", "readingTarget", "deliveringFile", "ended",
+  "choosingHigherFolder", "locatingKeptFolder", "readingTarget", "deliveringFile", "askingLauncher", "ended",
 ];
 const deliveryStates = [
   "waitingForReceiver", "receiverReady", "filePrepared", "canceledBeforeReady", "sentWithHandles", "sentFileOnly", "ended",
@@ -33,11 +33,15 @@ const refused = "ended tellNoFolderSelected";
 const wrong = "ended tellWrongFolder cancelTab";
 const failed = "ended tellCannotRead cancelTab";
 const choose = "choosingFolder chooseFolder";
+const byFolder = "hasBaseOfSource&&isInside:readingTarget openTab readTarget|hasBaseOfSource&&isOutside:askingHigherFolder cancelTab askHigher|hasBaseOfSource&&isUnsafe:ended tellPathProblem cancelTab|hasBaseOfOther:checkingKeptFolder matchSource|hasNoBase:choosingFolder chooseFolder";
+const withoutLauncher = `hasNoFolderChoice:ended tellNotOpened|${byFolder}`;
 const openingRows: Expected = {
   linkFollowed: [
-    "hasBaseOfSource&&isInside:readingTarget openTab readTarget|hasBaseOfSource&&isOutside:askingHigherFolder cancelTab askHigher|hasBaseOfSource&&isUnsafe:ended tellPathProblem cancelTab|hasBaseOfOther:checkingKeptFolder matchSource|hasNoBase:choosingFolder chooseFolder",
-    "-", "-", "-", "-", "-", "-", "-", "-", "-",
+    `isInLauncherFolder:askingLauncher askLauncher|${byFolder.replaceAll("hasBaseOf", "isOutsideLauncherFolder&&hasBaseOf")}`,
+    "-", "-", "-", "-", "-", "-", "-", "-", "-", "-",
   ],
+  copyMade: ["-", "-", "-", "-", "-", "-", "-", "-", "-", "ended openCopy", "-"],
+  copyRefused: ["-", "-", "-", "-", "-", "-", "-", "-", "-", withoutLauncher, "-"],
   sourceLocated: [
     "-",
     "isInside:readingTarget keepCheckedBase openTab readTarget|isOutside:askingHigherFolder keepCheckedBase cancelTab askHigher|isUnsafe:ended keepCheckedBase tellPathProblem cancelTab",
@@ -45,22 +49,22 @@ const openingRows: Expected = {
     "isInside:readingTarget keepChosenBase openTab readTarget|isOutside:askingHigherFolder keepChosenBase cancelTab askHigher|isUnsafe:ended keepChosenBase tellPathProblem cancelTab",
     "-", "-",
     "isInside:readingTarget readTarget|isOutside:ended tellCannotRead cancelTab|isUnsafe:ended tellPathProblem cancelTab",
-    "-", "-", "-",
+    "-", "-", "-", "-",
   ],
-  sourceMissing: ["-", choose, "-", wrong, "-", "-", wrong, "-", "-", "-"],
-  higherAccepted: ["-", "-", "-", "-", "choosingHigherFolder chooseFolder", "-", "-", "-", "-", "-"],
-  higherDeclined: ["-", "-", "-", "-", "ended", "-", "-", "-", "-", "-"],
-  folderChosen: ["-", "-", "locatingSource openTab matchSource", "-", "-", "locatingKeptFolder openTab resolveKeptFolder", "-", "-", "-", "-"],
-  folderDeclined: ["-", "-", refused, "-", "-", refused, "-", "-", "-", "-"],
-  tabBlocked: ["-", "-", "-", blocked, "-", "-", blocked, blocked, "-", "-"],
-  targetRead: ["-", "-", "-", "-", "-", "-", "-", "deliveringFile keepHigherBase sendFile", "-", "-"],
-  targetMissing: ["-", "-", "-", "-", "-", "-", "-", "ended tellNotFound cancelTab", "-", "-"],
-  accessFailed: ["-", choose, "ended tellCannotRead", failed, "-", "ended tellCannotRead", failed, "ended forgetBase tellCannotRead cancelTab", "-", "-"],
-  deliveryEnded: ["-", "-", "-", unanswered, "-", "-", unanswered, unanswered, "isDelivered:ended|isUndelivered:ended tellNoAnswer", "-"],
-  folderPathCopied: ["-", "-", "choosingFolder pickFolder", "-", "-", "choosingHigherFolder pickFolder", "-", "-", "-", "-"],
-  folderPathNotCopied: ["-", "-", "choosingFolder tellCopyFailed pickFolder", "-", "-", "choosingHigherFolder tellCopyFailed pickFolder", "-", "-", "-", "-"],
-  stepFailed: [failed, failed, failed, failed, failed, failed, failed, failed, failed, "-"],
-  sourceDocumentReplaced: ["ended", "ended", "ended", cancel, "ended", "ended", cancel, cancel, cancel, "-"],
+  sourceMissing: ["-", choose, "-", wrong, "-", "-", wrong, "-", "-", "-", "-"],
+  higherAccepted: ["-", "-", "-", "-", "choosingHigherFolder chooseFolder", "-", "-", "-", "-", "-", "-"],
+  higherDeclined: ["-", "-", "-", "-", "ended", "-", "-", "-", "-", "-", "-"],
+  folderChosen: ["-", "-", "locatingSource openTab matchSource", "-", "-", "locatingKeptFolder openTab resolveKeptFolder", "-", "-", "-", "-", "-"],
+  folderDeclined: ["-", "-", refused, "-", "-", refused, "-", "-", "-", "-", "-"],
+  tabBlocked: ["-", "-", "-", blocked, "-", "-", blocked, blocked, "-", "-", "-"],
+  targetRead: ["-", "-", "-", "-", "-", "-", "-", "deliveringFile keepHigherBase sendFile", "-", "-", "-"],
+  targetMissing: ["-", "-", "-", "-", "-", "-", "-", "ended tellNotFound cancelTab", "-", "ended tellNotFound", "-"],
+  accessFailed: ["-", choose, "ended tellCannotRead", failed, "-", "ended tellCannotRead", failed, "ended forgetBase tellCannotRead cancelTab", "-", withoutLauncher, "-"],
+  deliveryEnded: ["-", "-", "-", unanswered, "-", "-", unanswered, unanswered, "isDelivered:ended|isUndelivered:ended tellNoAnswer", "-", "-"],
+  folderPathCopied: ["-", "-", "choosingFolder pickFolder", "-", "-", "choosingHigherFolder pickFolder", "-", "-", "-", "-", "-"],
+  folderPathNotCopied: ["-", "-", "choosingFolder tellCopyFailed pickFolder", "-", "-", "choosingHigherFolder tellCopyFailed pickFolder", "-", "-", "-", "-", "-"],
+  stepFailed: [failed, failed, failed, failed, failed, failed, failed, failed, failed, failed, "-"],
+  sourceDocumentReplaced: ["ended", "ended", "ended", cancel, "ended", "ended", cancel, cancel, cancel, "ended", "-"],
 };
 
 const undo = "ended sendCanceled finishUndelivered";
