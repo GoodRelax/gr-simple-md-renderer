@@ -1,4 +1,4 @@
-import { test, expect, renderMarkdown, settled } from "./fixtures.js";
+import { test, expect, pausedForKey, renderMarkdown, settled } from "./fixtures.js";
 
 // Spec: INV-119.
 // Why: How far a key moves the view frame by frame, and the setting changed while the page is open, need a real browser; the steps themselves are AT-SSE-07.
@@ -10,6 +10,7 @@ const HELD_MS = 300;
 
 /** Summary: The function shall press ArrowDown once and return how far the view is from its start in each frame of the next WATCHED_MS. */
 async function movesAfterOneKey(page) {
+  await pausedForKey(page);
   await page.evaluate((watchedMs) => {
     const preview = document.querySelector("#preview");
     const start = preview.scrollTop;

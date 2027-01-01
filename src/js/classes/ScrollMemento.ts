@@ -623,7 +623,7 @@ export default class ScrollMemento implements ScrollPort {
   /**
    * Spec: INV-77 (3), INV-80 (4), INV-113 (5), INV-126 (3), INV-78, INV-46, INV-132 (3).
    * Summary: The method shall put the target's top offsetPx below the top of what is shown, and during a full render make that the place where the view goes back to.
-   * Why: Every jump the user asks for comes here, and the press may have committed an open block, whose partial render puts that block back where it was once the page is stable, so the listener gives that render the new place.
+   * Why: The press may have committed an open block whose partial render would move the view back without the listener.
    * Why: Near the end of a document the target can be out of reach until a diagram below it is drawn, so its block is kept with the top it is wanted at.
    * @purity non-pure
    */
@@ -633,6 +633,18 @@ export default class ScrollMemento implements ScrollPort {
     const kept = this._keep(this._placeOfTarget(target, offsetTop));
     if (this._watch) this._notePlace(this._watch);
     this._onJump?.(target, kept?.block.offsetTop);
+  }
+
+  /** Spec: INV-144. @purity non-pure */
+  scrollToDocumentEdge(edge: "top" | "bottom") {
+    const scroller = this.isDocumentScrollUsed ? document.documentElement : this.container;
+    const top = edge === "top" ? 0 : scroller.scrollHeight;
+    if (this.isDocumentScrollUsed) window.scrollTo({ left: window.scrollX, top, behavior: "instant" });
+    else scroller.scrollTop = top;
+    this.letGoOfPlace();
+    if (this._watch) this._notePlace(this._watch);
+    const block = this._blockPlace(this._placeIndex(this.shownTopEdge()));
+    if (block?.element.classList.contains("md-block")) this._onJump?.(block.element, block.offsetTop);
   }
 
   /**

@@ -19,6 +19,7 @@ import { FILE_SYSTEM_HANDLE_SUPPORTED } from "./earlyInput.ts";
 import { katexFont } from "./katexFonts.ts";
 import { KATEX_OPTIONS, formulaTree, lazyMath } from "./lazyMath.ts";
 import { showEditorsOnPaper } from "./paperEditors.ts";
+import { markdownFindDocuments } from "./markdownFindWiring.ts";
 import { fitTablesToPaper } from "./paperTables.ts";
 import { startScriptWorker } from "./scriptWorker.ts";
 import LibraryLoader from "./classes/LibraryLoader.ts";
@@ -240,7 +241,7 @@ const pdfOutput = new PdfOutput(window, elements.preview, CONFIG.plantuml.imageL
 new PaperLayout(window, {
   "the diagrams": () => drawing.diagrams.showDiagramsForPaper(pdfOutput.textWidthPx()),
   "the tables": () => fitTablesToPaper(elements.preview),
-  "the open editors": () => showEditorsOnPaper(elements.preview),
+  "the open editors": () => showEditorsOnPaper(elements.preview, drawing.body.getModel(), drawing.body.lexBlocks),
   "the page breaks": () => markdownRenderer.preparePageBreaksForPaper(),
 });
 
@@ -375,13 +376,7 @@ const ui = new UIController(drawing, state, elements, scrollEngine, {
         blockElement: (id: number | null) => markdownRenderer.getBlockElement(id),
         readCodeLineElements: () => sourceFileRenderer.readCodeLineElements(),
       }),
-      {
-        getBody: () => drawing.body.getBody(),
-        readShownCode: () => sourceFileRenderer.readDrawnLinesText(),
-        replaceBody: (body: string, offset: number, newOffset?: number) => drawing.editing.replaceBody(body, offset, newOffset),
-        offsetsToHold: (offset: number) => drawing.place.offsetsToHold(offset),
-        drawDiagramsIn: (element: Element) => drawing.diagrams.drawDiagramsIn(element),
-      },
+      { ...markdownFindDocuments(drawing), readShownCode: () => sourceFileRenderer.readDrawnLinesText() },
       host,
       CONFIG.messages.find,
       regexSearch,

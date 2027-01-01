@@ -17,6 +17,7 @@ import { setupApp, dropEvent, settle } from "./helpers/appStack.ts";
 import { keydown, tap } from "./helpers/editDom.ts";
 import ModalController from "../js/classes/ModalController.ts";
 import type { TestApp } from "./helpers/appStack.ts";
+import { scrollTopUpTo } from "./helpers/scrollLimit.ts";
 
 // Spec: INV-77 (4) (5), 5.11.
 // Why: The Index's key, Esc order and availability are tested as UIController wires them (owner rulings T4, T7, T8, 2026-10-25).
@@ -184,6 +185,30 @@ describe("INV-144 (1)(3)(7) Index paging in UIController", () => {
     expect(second?.textContent).toBe("New second");
     expect(app.blockEditor()).toBeNull();
     expect(scroll).toHaveBeenCalledExactlyOnceWith(second, 8);
+  });
+
+  it("AT-IPG-21 should commit an open Markdown block before jumping to the document end", async () => {
+    await withFile("doc.md", "# Title\n\nText to edit\n\nLast paragraph.\n");
+    app.index.show();
+    app.ui.toggleEditPalette();
+    tap(app.preview.querySelector("p") as HTMLElement);
+    app.blockEditor().value = "Committed text";
+    Object.defineProperties(app.preview, {
+      scrollHeight: { value: 900 },
+      clientHeight: { value: 200 },
+      scrollTop: scrollTopUpTo(700),
+    });
+    const bottom = app.indexPanel.querySelector<HTMLButtonElement>("#indexBottomBtn")!;
+    vi.mocked(app.scrollEngine.destroy).mockClear();
+
+    bottom.click();
+
+    expect(app.blockEditor()).toBeNull();
+    expect(app.preview.querySelector("p")?.textContent).toBe("Committed text");
+    expect(app.scrollEngine.destroy).toHaveBeenCalledOnce();
+    expect(app.preview.scrollTop).toBe(700);
+    await settle();
+    expect(app.preview.scrollTop).toBe(700);
   });
 
   it("AT-IPG-09 should keep the Current stage when opening another document and start at the top", async () => {

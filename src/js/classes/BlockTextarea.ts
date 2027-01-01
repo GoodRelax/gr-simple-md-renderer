@@ -27,6 +27,7 @@ type BlockTextareaParts = {
   scrollMemento: ScrollMemento;
   turn: EventTurn;
   spellMarks: BlockTextareaSpellMarks;
+  onPicturePaste: (event: ClipboardEvent) => boolean;
   createOverlay: (textarea: HTMLTextAreaElement, options: ConstructorParameters<typeof InvisibleCharOverlay>[1]) => InvisibleCharOverlay;
 };
 
@@ -351,9 +352,9 @@ export default class BlockTextarea implements BlockTextEntryPort {
    * @purity non-pure
    */
   _handlePaste(e: ClipboardEvent) {
+    if (this._isComposing || this._parts.onPicturePaste(e)) return;
     const selection = this.readSelection();
-    if (this._isComposing) return;
-    // Why: A paste without a selection is the browser's, so the pasted text, which can be long, is not read here.
+    // Why: At a caret, the browser can insert even a long text paste directly.
     if (selection.selStart === selection.selEnd) return;
     const limits = ClipboardLink.urlOptions();
     const url = ClipboardLink.urlFromPasteEvent(e, limits);

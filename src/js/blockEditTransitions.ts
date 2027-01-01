@@ -168,6 +168,25 @@ export const blockEditStateMachine: Readonly<Record<string, Readonly<Record<stri
     null,
     null,
   ),
+  // Spec: INV-151 (3).
+  embeddedImagePrepared: transitions(
+    null, null,
+    choice(cell(IDLE, ["finishEmbeddedImage"], "canApplyEmbeddedImage"), cell(EDITING, ["finishEmbeddedImage"])),
+    null, null, null,
+  ),
+  embeddedImagePreparationFailed: transitions(
+    null, null,
+    choice(cell(EDITING, ["showPictureReadFailure"], "isCurrentPictureTarget"), cell(EDITING, ["showPictureTargetChanged"])),
+    null, null, null,
+  ),
+  pictureGuidanceRequested: transitions(
+    null,
+    cell(IDLE, ["showPictureGuidance"]),
+    cell(EDITING, ["showPictureGuidance"]),
+    cell(CELL, ["showPictureGuidance"]),
+    null,
+    cell(IDLE_UNRENDERED, ["showPictureGuidance"]),
+  ),
   pointerPressedOutside: COMMIT_CELLS,
   // Spec: INV-28, INV-74, INV-145.
   // Why: Esc applies and closes (owner ruling D1) and Ctrl+Z then takes it back; a block range is taken away first (owner ruling D14).

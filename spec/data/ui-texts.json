@@ -322,6 +322,17 @@
     {"id":"TXT-291","codeKey":"messages.linkedDocuments.noOriginal","text":{"en":"GRSMD can't find the original GRSMD.html."},"roles":["message"],"shownIn":["alert"],"specs":["INV-149","5.32"]},
     {"id":"TXT-292","codeKey":"messages.edit.directSavingStoppedPick","text":{"en":"Direct saving stopped. Your changes are safe. Save will ask where to save."},"roles":["message"],"shownIn":["toast"],"specs":["INV-150","FS-47"]},
     {"id":"TXT-293","codeKey":"messages.edit.directSavingStoppedDownload","text":{"en":"Direct saving stopped. Your changes are safe. Save will download the file."},"roles":["message"],"shownIn":["toast"],"specs":["INV-150","FS-47"]},
-    {"id":"TXT-294","codeKey":"messages.edit.saveKeptIn","text":{"en":"Save failed. Your document is now in {name}, in the same folder."},"parameters":{"name":"string"},"roles":["message"],"shownIn":["toast"],"specs":["INV-150","FS-47"],"note":"Owner ruling JGQA NW1 = a."}
+    {"id":"TXT-294","codeKey":"messages.edit.saveKeptIn","text":{"en":"Save failed. Your document is now in {name}, in the same folder."},"parameters":{"name":"string"},"roles":["message"],"shownIn":["toast"],"specs":["INV-150","FS-47"],"note":"Owner ruling JGQA NW1 = a."},
+    {"id":"TXT-295","codeKey":"messages.picturePaste.openBlock","text":{"en":"Open a Markdown block to paste a picture."},"roles":["message"],"shownIn":["toast"],"specs":["INV-151"]},
+    {"id":"TXT-296","codeKey":"messages.picturePaste.wrongFormat","text":{"en":"Please paste a PNG picture."},"roles":["message"],"shownIn":["toast"],"specs":["INV-151"]},
+    {"id":"TXT-297","codeKey":"messages.picturePaste.multiple","text":{"en":"Paste one picture at a time."},"roles":["message"],"shownIn":["toast"],"specs":["INV-151"]},
+    {"id":"TXT-298","codeKey":"messages.picturePaste.busy","text":{"en":"A picture is being added."},"roles":["message"],"shownIn":["toast"],"specs":["INV-151"]},
+    {"id":"TXT-299","codeKey":"messages.picturePaste.tooLarge","text":{"en":"This picture is too large. Try a smaller one."},"roles":["message"],"shownIn":["toast"],"specs":["INV-151"]},
+    {"id":"TXT-300","codeKey":"messages.picturePaste.fileTooLarge","text":{"en":"This picture would make the file larger than 5 MB."},"roles":["message"],"shownIn":["toast"],"specs":["INV-151"]},
+    {"id":"TXT-301","codeKey":"messages.picturePaste.targetChanged","text":{"en":"The text changed. Please paste the picture again."},"roles":["message"],"shownIn":["toast"],"specs":["INV-151"]},
+    {"id":"TXT-302","codeKey":"messages.picturePaste.invalidPlace","text":{"en":"You can't add a picture here."},"roles":["message"],"shownIn":["toast"],"specs":["INV-151"]},
+    {"id":"TXT-303","codeKey":"messages.picturePaste.unreadable","text":{"en":"Could not read the picture."},"roles":["message"],"shownIn":["toast"],"specs":["INV-151"]},
+    {"id":"TXT-304","codeKey":"messages.index.topOfDocument","text":{"en":"Top of document"},"roles":["accessibleName","tooltip"],"shownIn":["indexPanel"],"specs":["INV-144"]},
+    {"id":"TXT-305","codeKey":"messages.index.bottomOfDocument","text":{"en":"Bottom of document"},"roles":["accessibleName","tooltip"],"shownIn":["indexPanel"],"specs":["INV-144"]}
   ]
 }

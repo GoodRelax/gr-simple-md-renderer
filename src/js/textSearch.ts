@@ -1,18 +1,19 @@
-import { countBefore } from "./ranges.ts";
+import { countBefore, firstInOrder } from "./ranges.ts";
 
 // Why: Owner ruling 2026-10-25 wants a plain search or a JavaScript regular expression with ^ and $ at each line.
 
 /** Summary: The type shall be what the search reads of a match, which the worker can send (a RegExpExecArray is one too). */
 export type TextMatch = { index: number; 0: string };
-export type FindTask = { kind: "find"; text: string; source: string; flags: string; limit: number };
+export type SearchPart = Readonly<{ start: number; text: string }>;
+export type FindTask = { kind: "find"; text: string; source: string; flags: string; limit: number; parts?: readonly SearchPart[] };
 /**
  * Summary: The starts shall be the places of the matches to replace, or null for every match when the search did not count them all.
  * Summary: The before shall be the places of the matches to replace that come before the place to keep; starts does not list them again.
  */
-export type ReplaceTask = { kind: "replace"; text: string; source: string; flags: string; template: string; starts: number[] | null; before?: number[] };
+export type ReplaceTask = { kind: "replace"; text: string; source: string; flags: string; template: string; starts: number[] | null; before?: number[]; parts?: readonly SearchPart[] };
 type ReplacedText = { text: string; count: number };
 /** Summary: The moved shall say how far the replacements in before moved the place to keep. */
-export type ReplaceResult = ReplacedText & { moved: number };
+export type ReplaceResult = ReplacedText & { moved: number; parts?: string[] };
 /** Summary: The function shall run an expression once, from its lastIndex on. */
 export type RunExpression = (re: RegExp) => RegExpExecArray | null;
 
@@ -86,6 +87,19 @@ export function findMatches(
   while (matches.length < limit && (m = exec(re)) !== null) {
     matches.push(m);
     if (m[0] === "") re.lastIndex = placeAfterEmpty(text, re);
+  }
+  return matches;
+}
+
+/** Spec: INV-80, INV-151. @purity pure */
+export function findInParts(parts: readonly SearchPart[], pattern: RegExp, limit: number, watch: (text: string) => RunExpression | null = () => null): TextMatch[] {
+  const matches: TextMatch[] = [];
+  for (const { start, text } of parts) {
+    const left = limit - matches.length;
+    if (left <= 0) break;
+    for (const match of findMatches(text, pattern, left, watch(text) ?? undefined)) {
+      matches.push({ index: start + match.index, 0: match[0] });
+    }
   }
   return matches;
 }
@@ -198,6 +212,45 @@ export function replaceFound({ text, source, flags, template, starts, before = [
   }
   if (watchedExec) return { ...replaceAllChecked(text, pattern, template, watchedExec), moved };
   return { text: text.replace(pattern, template), count: countMatches(text, pattern), moved };
+}
+
+/** @purity pure */
+function placesInPart(places: readonly number[], start: number, end: number): number[] {
+  const first = firstInOrder(0, places.length, (index) => places[index] >= start);
+  const after = firstInOrder(first, places.length, (index) => places[index] > end);
+  return places.slice(first, after).map((place) => place - start);
+}
+
+/** Spec: INV-80, INV-151. @purity pure */
+export function replaceInParts(
+  parts: readonly SearchPart[],
+  starts: readonly number[] | null,
+  before: readonly number[],
+  replace: (text: string, starts: number[] | null, before: number[]) => ReplaceResult,
+): ReplaceResult {
+  const texts: string[] = [];
+  let count = 0;
+  let moved = 0;
+  for (const { start, text } of parts) {
+    const end = start + text.length;
+    const result = replace(text, starts === null ? null : placesInPart(starts, start, end), placesInPart(before, start, end));
+    texts.push(result.text);
+    count += result.count;
+    moved += result.moved;
+  }
+  return { text: "", parts: texts, count, moved };
+}
+
+/** Spec: INV-80, INV-151. @purity pure */
+export function joinReplacedParts(original: string, parts: readonly SearchPart[], texts: readonly string[]): string {
+  let at = 0;
+  const pieces: string[] = [];
+  for (const [index, part] of parts.entries()) {
+    pieces.push(original.slice(at, part.start), texts[index]);
+    at = part.start + part.text.length;
+  }
+  pieces.push(original.slice(at));
+  return pieces.join("");
 }
 
 /** Summary: The constant shall hold the most matches counted and visited, while Replace all replaces every one. */

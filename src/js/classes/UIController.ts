@@ -11,6 +11,7 @@ import PromptCopy from "./PromptCopy.ts";
 import KeyboardShortcuts from "./KeyboardShortcuts.ts";
 import PaletteCommands from "./PaletteCommands.ts";
 import BlockClipboard from "./BlockClipboard.ts";
+import BrowserImagePaste from "./BrowserImagePaste.ts";
 import { FILE_SYSTEM_HANDLE_SUPPORTED, requestDroppedHandle, isOtherField, isTextDragOverField } from "../earlyInput.ts";
 import { findAnchor, openDetailsAround } from "../documentAnchors.ts";
 import { INPUT_ROUTES } from "../inputRoutes.ts";
@@ -466,7 +467,10 @@ export default class UIController {
   setupAutoRenderOnPaste() {
     /** @purity non-pure */
     document.addEventListener("paste", this.turn.entry((e) => {
-      if (!isOtherField(e.target, this.elements.editor)) this._offer("textPasted", { event: e });
+      if (isOtherField(e.target, this.elements.editor)) return;
+      const isContentEditable = e.target instanceof Element && e.target.closest("[contenteditable]") !== null;
+      const isPictureOutsideBlock = !isContentEditable && BrowserImagePaste.readClipboardPicture(e) !== null;
+      this._offer(isPictureOutsideBlock ? "picturePastedOutsideBlock" : "textPasted", { event: e });
     }));
   }
 
@@ -592,6 +596,10 @@ export default class UIController {
         }
         event?.preventDefault();
         return this.opening.openPastedDocument(pasted, systemTheme(), true);
+      },
+      /** @purity non-pure */
+      sendPictureGuidanceRequest: ({ event }) => {
+        if (event) this.blockEdit.dispatch("pictureGuidanceRequested", { kind: "pictureGuidance", preventPaste: () => event.preventDefault() });
       },
       /** @purity non-pure */
       focusTopEditor: () => {
@@ -858,6 +866,7 @@ export default class UIController {
       isPointerPressKept: isDisabledPagerPress,
       hasOpenSubPalette: () => this.palette.hasOpenSubPalette(),
       spelling: this._spelling, // Spec: INV-114.
+      readPictureSession: () => this.documents.session,
       renderFromEditor: () => this.topEditor.renderFirst(),
       // Spec: INV-51.
       // Summary: While typing, the host shall update the button states once per frame.

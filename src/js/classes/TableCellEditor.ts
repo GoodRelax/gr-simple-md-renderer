@@ -24,6 +24,13 @@ import { segments } from "../overlaySegments.ts";
 import { isCellBelowKey, isImeKey, shortcutLetter } from "../keyInput.ts";
 import { linkOp, pastedLinkOp } from "./InlineRuns.ts";
 
+type TableCellEditHost = {
+  turn: EventTurn;
+  dispatch: (event: string) => void;
+  onCellInput: () => void;
+  onPicturePaste?: (event: ClipboardEvent) => boolean;
+};
+
 // Spec: INV-63, INV-64.
 // Summary: A cell shall take only these input types, while a line break goes in through INV-64 and a paste through the paste event.
 const ALLOWED_INPUT_TYPES = new Set([
@@ -161,7 +168,7 @@ export function snapshotNodes(
 export default class TableCellEditor {
   declare drawing: Pick<DrawingSide, "body" | "editing" | "rendering">;
   declare renderer: MarkdownRenderer;
-  declare host: { turn: EventTurn; dispatch: (event: string) => void; onCellInput: () => void };
+  declare host: TableCellEditHost;
   declare isApple: boolean;
   declare _session: { blockId: number; documentId: number | null } | null;
   declare _cell: TableCellState | null;
@@ -189,7 +196,7 @@ export default class TableCellEditor {
   constructor(
     drawing: Pick<DrawingSide, "body" | "editing" | "rendering">,
     renderer: MarkdownRenderer,
-    host: { turn: EventTurn; dispatch: (event: string) => void; onCellInput: () => void },
+    host: TableCellEditHost,
     options: { isApple?: boolean } = {},
   ) {
     this.drawing = drawing;
@@ -1391,6 +1398,7 @@ export default class TableCellEditor {
    * @purity non-pure
    */
   _handlePaste(e: ClipboardEvent) {
+    if (!this._isComposing && this.host.onPicturePaste?.(e)) return;
     e.preventDefault();
     if (this._pasteAsLink(e)) return;
     const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r\n?|\n/g, " ");

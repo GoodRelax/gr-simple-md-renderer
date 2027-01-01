@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentHeadingAt, DOCUMENT_TOP, nextHeading, previousHeading } from "../js/headingPager.ts";
 import DocumentIndex from "../js/classes/DocumentIndex.ts";
 import ScrollMemento from "../js/classes/ScrollMemento.ts";
+import { scrollTopUpTo } from "./helpers/scrollLimit.ts";
 
 describe("INV-144 heading destinations", () => {
   it("AT-IPG-01 should find the last heading within one pixel of the line using logarithmically many positions", () => {
@@ -62,6 +63,110 @@ describe("INV-144 Index pager bar", () => {
   function control(id: string): HTMLButtonElement {
     return panel.querySelector<HTMLButtonElement>(`#${id}`) as HTMLButtonElement;
   }
+
+  it("AT-IPG-19 should show ordered and named edge controls that jump even while dimmed", async () => {
+    Object.defineProperties(preview, {
+      scrollHeight: { value: 900 },
+      clientHeight: { value: 200 },
+      scrollTop: scrollTopUpTo(700),
+    });
+    index.show();
+    const top = control("indexTopBtn");
+    const bottom = control("indexBottomBtn");
+    const buttons = panel.querySelectorAll("#indexPager > button:not(#indexCurrentBtn)");
+    expect([...buttons].map((button) => button.id)).toEqual(["indexTopBtn", "indexPrevBtn", "indexNextBtn", "indexBottomBtn"]);
+    for (const [button, label] of [[top, "Top of document"], [bottom, "Bottom of document"]] as const) {
+      expect(button.getAttribute("aria-label")).toBe(label);
+      expect(button.title).toBe(label);
+      expect(button.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+      expect(button.textContent).toBe("");
+      expect(button.hasAttribute("aria-disabled")).toBe(false);
+    }
+
+    expect(top.classList.contains("index-edge-dimmed")).toBe(true);
+    preview.scrollTop = 250;
+    top.click();
+    expect(preview.scrollTop).toBe(0);
+
+    index.cycle();
+    bottom.click();
+    expect(preview.scrollTop).toBe(700);
+    await vi.waitFor(() => expect(bottom.classList.contains("index-edge-dimmed")).toBe(true));
+    expect(top.classList.contains("index-edge-dimmed")).toBe(false);
+    preview.scrollTop = 500;
+    bottom.click();
+    expect(preview.scrollTop).toBe(700);
+
+    preview.scrollTop = 300;
+    preview.dispatchEvent(new Event("scroll"));
+    await vi.waitFor(() => expect(bottom.classList.contains("index-edge-dimmed")).toBe(false));
+  });
+
+  function deferredCode() {
+    Object.defineProperties(preview, {
+      scrollHeight: { value: 900 },
+      clientHeight: { value: 200 },
+      scrollTop: scrollTopUpTo(700),
+    });
+    let documentId = 1;
+    const setOutline = () => index.setCodeOutline({ entries: () => [], place: () => null, readDocumentId: () => documentId });
+    setOutline();
+    index.show();
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
+    const runFrame = () => {
+      for (const run of frames.splice(0)) run(0);
+    };
+    const showCode = () => {
+      preview.innerHTML = '<div id="codeViewBody" class="code-view-with-blocks"><div class="code-line-block"><span class="code-line">Last</span></div><div class="code-width-probe"></div></div>';
+      const reveal = vi.fn(() => { preview.scrollTop = 660; });
+      Object.defineProperty(preview.querySelector(".code-line")!, "scrollIntoView", { value: reveal });
+      return reveal;
+    };
+    const openAnotherDocument = () => {
+      documentId++;
+      setOutline();
+      return showCode();
+    };
+    return { runFrame, setOutline, showCode, openAnotherDocument };
+  }
+
+  it("AT-IPG-20 should finish the deferred code jump only for the same document and scroll position", () => {
+    const { runFrame, showCode, openAnotherDocument } = deferredCode();
+    const reveal = showCode();
+    const bottom = control("indexBottomBtn");
+    bottom.click();
+    expect(reveal).toHaveBeenCalledExactlyOnceWith({ block: "nearest", inline: "nearest", behavior: "instant" });
+    expect(preview.scrollTop).toBe(660);
+    runFrame();
+    expect(preview.scrollTop).toBe(700);
+
+    bottom.click();
+    preview.scrollTop = 300;
+    runFrame();
+    expect(preview.scrollTop).toBe(300);
+
+    bottom.click();
+    const replacement = openAnotherDocument();
+    runFrame();
+    expect(preview.scrollTop).toBe(660);
+    expect(replacement).not.toHaveBeenCalled();
+  });
+
+  it("AT-IPG-20a should reach the code bottom after a redraw of the same document", () => {
+    const { runFrame, setOutline, showCode } = deferredCode();
+    showCode();
+    control("indexBottomBtn").click();
+    expect(preview.scrollTop).toBe(660);
+    const redrawn = showCode();
+    setOutline();
+    runFrame();
+    expect(preview.scrollTop).toBe(700);
+    expect(redrawn).not.toHaveBeenCalled();
+    preview.scrollTop = 680;
+    runFrame();
+    expect(preview.scrollTop).toBe(680);
+  });
 
   it("AT-IPG-03 should track clamped jumps in Current until the view moves and keep end buttons focusable", async () => {
     preview.innerHTML = '<div class="md-block"><h1>Title</h1></div><div class="md-block"><h2>Second</h2></div><div class="md-block"><h2>Third</h2></div>';

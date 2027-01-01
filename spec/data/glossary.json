@@ -892,8 +892,8 @@
         "ja": "目次"
       },
       "definition": {
-        "en": "The panel for the document's headings, cycled by [{{TXT-5 Index}}] on the top bar or `i`. Its Full stage shows the list, and its Current stage shows the current heading. Both show paging buttons (`#indexPanel`, INV-77, INV-144).",
-        "ja": "上部バーの [{{TXT-5 Index}}] または `i` で段を進める、文書の見出しの窓。Full の段で一覧、Current の段で今の見出しを出す。どちらの段もめくるボタンを出す (`#indexPanel`。INV-77、INV-144)"
+        "en": "The panel for the document's headings, cycled by [{{TXT-5 Index}}] on the top bar or `i`. Its Full stage shows the list, and its Current stage shows the current heading. Both show buttons for paging and for jumping to the start or end of the document (`#indexPanel`, INV-77, INV-144).",
+        "ja": "上部バーの [{{TXT-5 Index}}] または `i` で段を進める、文書の見出しの窓。Full の段で一覧、Current の段で今の見出しを出す。どちらの段も、見出しをめくるボタンと文書の頭・終わりへ飛ぶボタンを出す (`#indexPanel`。INV-77、INV-144)"
       },
       "xSpecTerm": "目次 (Index)",
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"

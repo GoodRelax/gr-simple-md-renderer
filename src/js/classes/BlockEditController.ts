@@ -9,6 +9,10 @@ import BlockGapInsert from "./BlockGapInsert.ts";
 import BlockRangeSelection from "./BlockRangeSelection.ts";
 import BlockCaretMap from "./BlockCaretMap.ts";
 import BlockTextarea from "./BlockTextarea.ts";
+import BrowserImagePaste from "./BrowserImagePaste.ts";
+import type { PicturePasteTarget } from "./BrowserImagePaste.ts";
+import type DocumentSession from "./DocumentSession.ts";
+import type { EmbeddedImageOutcome } from "../blockEditPorts.ts";
 import BlockTextareaSpellMarks from "./BlockTextareaSpellMarks.ts";
 import type { BlockEditSpelling } from "./BlockTextareaSpellMarks.ts";
 import { attemptEach, throwFirst } from "../attemptEach.ts";
@@ -78,6 +82,7 @@ type BlockEditHost = {
   onEditStateChanged: () => void;
   onCommitFailed: () => void;
   showToast: (message: string) => void;
+  readPictureSession?: () => DocumentSession | null;
   openFind: () => void;
   runFormat: (command: "bold" | "italic") => void;
   writeClipboardNow: (text: string, copyEvent?: ClipboardEvent | null) => boolean;
@@ -193,6 +198,7 @@ export default class BlockEditController {
   declare _isCommitDueAtClick: boolean;
   declare _onClick: (e: MouseEvent) => void;
   declare _spellMarks: BlockTextareaSpellMarks;
+  declare _picturePaste: BrowserImagePaste;
   declare _openTextEntry: OpenBlockTextEntry;
   declare _lastOpenedBlockId: number | null;
   declare _editEvents: EventDispatcher<string, BlockEditTarget>;
@@ -242,7 +248,11 @@ export default class BlockEditController {
     this._lexers = null;
     this._press = null;
     this._spellMarks = new BlockTextareaSpellMarks(host.turn, host.spelling ?? null); // Spec: INV-114.
-    const textareaParts = { preview, blocks: blockLocator, scrollMemento, turn: host.turn, spellMarks: this._spellMarks, createOverlay };
+    this._picturePaste = new BrowserImagePaste(host.turn, host.showToast);
+    const textareaParts = {
+      preview, blocks: blockLocator, scrollMemento, turn: host.turn, spellMarks: this._spellMarks, createOverlay,
+      onPicturePaste: (event: ClipboardEvent) => this._picturePaste.pastePicture(event, () => this._capturePictureTarget()),
+    };
     /** @purity non-pure */
     this._openTextEntry = (target, block, tapped, needs) => BlockTextarea.open(textareaParts, target, block, tapped, needs);
     this._lastOpenedBlockId = null;
@@ -262,7 +272,17 @@ export default class BlockEditController {
     this._cells = new TableCellEditor(
       drawing,
       blockLocator,
-      { turn: host.turn, dispatch: (event) => this.dispatch(event), onCellInput: () => this.host.onEditorInput() },
+      {
+        turn: host.turn,
+        dispatch: (event) => this.dispatch(event),
+        onCellInput: () => this.host.onEditorInput(),
+        /** Spec: INV-151, 11-c. @purity non-pure */
+        onPicturePaste: (event) => {
+          if (BrowserImagePaste.readClipboardPicture(event) === null) return false;
+          this.dispatch("pictureGuidanceRequested", { kind: "pictureGuidance", preventPaste: () => event.preventDefault() });
+          return true;
+        },
+      },
       { isApple: Boolean(host.isApple) },
     );
     this._gaps = createGaps(this._createGapHost());
@@ -1127,6 +1147,12 @@ export default class BlockEditController {
         return Boolean((target as TableOperationTarget | null)?.op) && this._cells.canApplyOperation((target as TableOperationTarget).op);
       case "canInsertBlock":
         return this._insertPlan(target as InsertTarget).kind !== "refuse";
+      case "canApplyEmbeddedImage":
+        if (target?.kind !== "embeddedImage") return false;
+        target.outcome = target.prepare();
+        return target.outcome.canApply;
+      case "isCurrentPictureTarget":
+        return target?.kind === "pictureFailure" && target.isCurrent();
       case "hasBlockRange":
         return this._ranges.readRange() !== null;
       default:
@@ -1211,6 +1237,21 @@ export default class BlockEditController {
       openTableSourceWithToast: (crossing) => this._openTableSource(crossing),
       showTableEditEndedToast: () => this.host.showToast(CONFIG.messages.edit.tableEditEnded),
       insertBlock: ({ target, committed }) => this._insertBlock(target as InsertTarget, committed),
+      /** @purity non-pure */
+      finishEmbeddedImage: ({ target }) => {
+        if (target?.kind === "embeddedImage") target.outcome?.run();
+      },
+      /** @purity non-pure */
+      showPictureReadFailure: ({ target }) => {
+        if (target?.kind === "pictureFailure") this.host.showToast(CONFIG.messages.picturePaste[target.reason]);
+      },
+      showPictureTargetChanged: () => this.host.showToast(CONFIG.messages.picturePaste.targetChanged),
+      /** @purity non-pure */
+      showPictureGuidance: ({ target }) => {
+        if (target?.kind !== "pictureGuidance") return;
+        target.preventPaste();
+        this.host.showToast(CONFIG.messages.picturePaste.openBlock);
+      },
       revealInsertedBlock: ({ target }) => this.scrollMemento.reveal(this.blockLocator.getBlockElement((target as ShowOnlyTarget).id)),
       revealOpened: () => this.scrollMemento.reveal(this._openElement()),
       showInsertRefusedToast: () => this.host.showToast(CONFIG.messages.edit.insertNotPossible),
@@ -1548,6 +1589,7 @@ export default class BlockEditController {
     this.editGeneration++;
     this._lexers = null; // Why: The kept block lexing belongs to the editor, so it is dropped when the editor closes.
     return attemptEach([
+      () => this._picturePaste.leaveTarget(),
       () => open.entry.stopListening(),
       ...open.entry.closingSteps(),
       () => this.drawing.rendering.releaseBlock(),
@@ -1607,8 +1649,68 @@ export default class BlockEditController {
     const text = block.textToCommit(open.entry.readSelection().text, this.drawing.editing.textLexers());
     const hasNoPlace = block.gap !== null && !model;
     if (text === null || hasNoPlace) return { start, text: null };
-    const place = block.gap ? { offset: start } : block.blockId ?? { afterBlockId: null };
-    return { start, text, place };
+    return { start, text, place: block.commitPlace(start) };
+  }
+
+  /** Spec: INV-151 (2)-(3). @purity semi-pure-mutable */
+  _capturePictureTarget(): PicturePasteTarget | null {
+    const open = this._editor;
+    if (!open || this._isEditorLeft()) return null;
+    const body = this.drawing.body;
+    const documentId = body.getDocumentId();
+    const revision = body.getBodyRevision();
+    const model = body.getModel();
+    const generation = this.editGeneration;
+    const selection = open.entry.readSelection();
+
+    /** @purity semi-pure-mutable */
+    const isCurrent = () => {
+      const isSameDocument = documentId === body.getDocumentId() && revision === body.getBodyRevision() && model === body.getModel();
+      const isSameEditor = this._editor === open && this.editGeneration === generation;
+      const isSameTarget = isSameDocument && isSameEditor;
+      if (!isSameTarget || open.entry.isComposing()) return false;
+      if (open.entry.shownElement() !== this.preview.ownerDocument.activeElement) return false;
+      const current = open.entry.readSelection();
+      const isSameSelection = selection.selStart === current.selStart && selection.selEnd === current.selEnd;
+      return isSameSelection && selection.text === current.text;
+    };
+    return {
+      sendPreparedPicture: (dataUrl) => this.dispatch("embeddedImagePrepared", {
+        kind: "embeddedImage",
+        prepare: () => this._prepareEmbeddedPicture(open, selection, dataUrl, isCurrent),
+        outcome: null,
+      }),
+      sendPreparationFailure: (reason) => this.dispatch("embeddedImagePreparationFailed", {
+        kind: "pictureFailure",
+        isCurrent,
+        reason,
+      }),
+    };
+  }
+
+  /** Spec: INV-151 (3). @purity non-pure */
+  _prepareEmbeddedPicture(open: OpenEditor, selection: TextEdit, dataUrl: string, isCurrent: () => boolean): EmbeddedImageOutcome {
+    const messages = CONFIG.messages.picturePaste;
+    const session = this.host.readPictureSession?.() ?? null;
+    if (!session || !isCurrent()) return { canApply: false, run: () => this.host.showToast(messages.targetChanged) };
+
+    const { editing, body } = this.drawing;
+    const place = open.block.commitPlace(this._startOfText(open.block, body.getModel()));
+    const plan = editing.planEmbeddedImage(open.block, place, selection, this._formatContext(), dataUrl, session);
+    if (plan.kind !== "ready") return { canApply: false, run: () => this.host.showToast(messages[plan.kind]) };
+    return {
+      canApply: true,
+      /** @purity non-pure */
+      run: () => {
+        const { anchor } = open.entry.measurePlace();
+        const closed = () => this._discardEditor();
+        const openedOn = session.documentId;
+        void editing.insertEmbeddedImage(plan, anchor, closed).catch(this.host.turn.entry(/** @purity non-pure */ (error: unknown) => {
+          console.error(`Drawing the pasted picture in document ${openedOn} failed:`, errorNameForLog(error));
+          this.host.showToast(CONFIG.messages.edit.drawFailed);
+        }));
+      },
+    };
   }
 
   /**

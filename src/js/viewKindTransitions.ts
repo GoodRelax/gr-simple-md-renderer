@@ -5,7 +5,7 @@ import { cell, row } from "./stateTable.ts";
 import type { StateTable } from "./stateTable.ts";
 
 /** Summary: The type shall name the inputs whose meaning depends on the kind of view (11-i). */
-export type ViewInputName = "scrollKeyPressed" | "renderRequested" | "editRequested" | "fileSaveRequested" | "reloadRequested" | "textPasted" | "pagePressed" | "pageDoubleClicked";
+export type ViewInputName = "scrollKeyPressed" | "renderRequested" | "editRequested" | "fileSaveRequested" | "reloadRequested" | "textPasted" | "picturePastedOutsideBlock" | "pagePressed" | "pageDoubleClicked";
 /** Summary: The type shall name what an input means in the kind of view that takes it. */
 export type ViewInputAction =
   | "startScroll"
@@ -20,6 +20,7 @@ export type ViewInputAction =
   | "reloadMarkdownFile"
   | "reloadCodeFile"
   | "startPastedDocument"
+  | "sendPictureGuidanceRequest"
   | "focusTopEditor"
   | "startEmptyDocument"
   | "openDoubleClicked";
@@ -53,6 +54,7 @@ export const viewStateMachine: StateTable = Object.freeze({
   fileSaveRequested: viewInput(null, "saveMarkdown", "saveCode"),
   reloadRequested: viewInput(null, "reloadMarkdownFile", "reloadCodeFile"),
   textPasted: viewInput("startPastedDocument", null, null),
+  picturePastedOutsideBlock: viewInput(null, "sendPictureGuidanceRequest", null),
   pagePressed: viewInput("focusTopEditor", null, null),
   pageDoubleClicked: viewInput("startEmptyDocument", "openDoubleClicked", null),
 });

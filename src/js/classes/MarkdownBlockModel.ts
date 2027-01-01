@@ -3,6 +3,8 @@ import MarkdownTextOps from "./MarkdownTextOps.ts";
 import { pairDetails } from "../detailsPairs.ts";
 import { sizeBefore, walkWhile, firstIndexIn } from "../ranges.ts";
 import { trailingRun, trimTrailingRun } from "../textTransforms.ts";
+import { pictureDefinitionRanges } from "../embeddedImages.ts";
+import type { PictureRange } from "../embeddedImages.ts";
 import type { DocumentToken, DocumentTokens, LinkDefinitions } from "../documentTokens.ts";
 
 /** Summary: The type shall be a block before it gets an id. */
@@ -177,20 +179,21 @@ function lexAligned(body: string, lexer: BlockLexer): { tokens: DocumentToken[];
 function splitBody(
   body: string,
   lexer: BlockLexer,
-): { leading: string; blocks: RawBlock[]; links: BlockLinks; isWholeDocument: boolean } {
+): { leading: string; blocks: RawBlock[]; links: BlockLinks; isWholeDocument: boolean; pictureRanges: readonly PictureRange[] } {
   let aligned = null;
   try {
     aligned = lexAligned(body, lexer);
   } catch {
     aligned = null;
   }
+  const pictureRanges = aligned ? pictureDefinitionRanges(aligned.tokens) : [];
   if (aligned) {
     const { leading, blocks } = tokensToBlocks(aligned.tokens);
     const joined = leading + blocks.map((b) => b.raw + b.separatorAfter).join("");
-    if (joined === body) return { leading, blocks, links: aligned.links, isWholeDocument: false };
+    if (joined === body) return { leading, blocks, links: aligned.links, isWholeDocument: false, pictureRanges };
   }
   const whole = body === "" ? [] : [{ type: "document", raw: body, separatorAfter: "" }];
-  return { leading: "", blocks: whole, links: aligned ? aligned.links : {}, isWholeDocument: body !== "" };
+  return { leading: "", blocks: whole, links: aligned ? aligned.links : {}, isWholeDocument: body !== "", pictureRanges };
 }
 
 /** @purity pure */
@@ -244,6 +247,7 @@ export default class MarkdownBlockModel {
   declare _nextBlockId: number;
   declare links: BlockLinks;
   declare isWholeDocument: boolean;
+  declare pictureRanges: readonly PictureRange[];
 
   /**
    * @purity pure
@@ -257,6 +261,7 @@ export default class MarkdownBlockModel {
     nextBlockId: number,
     links: BlockLinks,
     isWholeDocument = false,
+    pictureRanges: readonly PictureRange[] = [],
   ) {
     this._leading = leading;
     // Spec: INV-48.
@@ -265,6 +270,7 @@ export default class MarkdownBlockModel {
     this._nextBlockId = nextBlockId;
     this.links = freezeLinks(links);
     this.isWholeDocument = isWholeDocument;
+    this.pictureRanges = Object.freeze(pictureRanges.map((range) => Object.freeze({ ...range })));
     Object.freeze(this);
   }
 
@@ -274,10 +280,10 @@ export default class MarkdownBlockModel {
    * @param lexer - marked.lexer
    */
   static fromBody(bodyText: string, lexer: BlockLexer, firstBlockId = 1): MarkdownBlockModel {
-    const { leading, blocks, links, isWholeDocument } = splitBody(bodyText, lexer);
+    const { leading, blocks, links, isWholeDocument, pictureRanges } = splitBody(bodyText, lexer);
     let id = firstBlockId;
     const numbered = blocks.map((b) => ({ id: id++, ...b }));
-    return new MarkdownBlockModel(leading, numbered, id, links, isWholeDocument);
+    return new MarkdownBlockModel(leading, numbered, id, links, isWholeDocument, pictureRanges);
   }
 
   /**
@@ -309,7 +315,7 @@ export default class MarkdownBlockModel {
    * @purity pure
    */
   withNextBlockId(n: number): MarkdownBlockModel {
-    return new MarkdownBlockModel(this._leading, this._blocks, Math.max(n, this._nextBlockId), this.links, this.isWholeDocument);
+    return new MarkdownBlockModel(this._leading, this._blocks, Math.max(n, this._nextBlockId), this.links, this.isWholeDocument, this.pictureRanges);
   }
 
   /**
@@ -387,6 +393,7 @@ export default class MarkdownBlockModel {
       this._nextBlockId,
       keptOrFreshLinks(this.links, split.links),
       split.isWholeDocument,
+      split.pictureRanges,
     );
     return { model, body, isChanged: true, anchorBlockId: blockId, isIdKept: true };
   }
@@ -532,6 +539,7 @@ export default class MarkdownBlockModel {
    * @param newRaw - its editor text
    */
   _localTableModel(index: number, newRaw: string, lexer: BlockLexer): MarkdownBlockModel | null {
+    if (this.pictureRanges.length !== 0) return null;
     const block = this._blocks[index];
     const text = MarkdownBlockModel.toEditableText(newRaw);
     if (block.type !== "table" || text === "") return null;
@@ -597,12 +605,12 @@ export default class MarkdownBlockModel {
 
   /** @purity pure */
   _relex(bodyText: string, lexer: BlockLexer, maxCells: number): MarkdownBlockModel {
-    const { leading, blocks, links, isWholeDocument } = splitBody(bodyText, lexer);
+    const { leading, blocks, links, isWholeDocument, pictureRanges } = splitBody(bodyText, lexer);
     const matches = BlockDiff.diffBlocks(this._blocks, blocks, maxCells);
     const keep = new Map(matches.map((m) => [m.newIndex, this._blocks[m.oldIndex].id]));
     let next = this._nextBlockId;
     const numbered = blocks.map((b, i) => ({ id: keep.has(i) ? (keep.get(i) as number) : next++, ...b }));
-    return new MarkdownBlockModel(ownString(leading), this._sharedBlocks(numbered), next, keptOrFreshLinks(this.links, links), isWholeDocument);
+    return new MarkdownBlockModel(ownString(leading), this._sharedBlocks(numbered), next, keptOrFreshLinks(this.links, links), isWholeDocument, pictureRanges);
   }
 
   /**

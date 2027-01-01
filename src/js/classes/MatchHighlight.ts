@@ -3,6 +3,7 @@
 
 import { findTextRanges, measureRevealGapPx, revealSideways } from "../domTextRanges.ts";
 import { countBefore, lineStartIn } from "../ranges.ts";
+import { textOutsidePictures } from "../embeddedImages.ts";
 import { countMatches, countOccurrences, searchPattern } from "../textSearch.ts";
 import type MarkdownBlockModel from "./MarkdownBlockModel.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
@@ -162,8 +163,10 @@ export default class MatchHighlight {
     element.classList.add("find-hit");
     this._markedBlock = element;
     const before = text.slice(start, index);
+    const rangesBefore = place.kind === "body" ? this.drawnParts.getModel()?.pictureRanges ?? [] : [];
+    const partsBefore = rangesBefore.length ? textOutsidePictures(before, rangesBefore, start) : [{ start: 0, text: before }];
     const sameText = searchPattern(word, { isRegex: false, matchesCase });
-    const nth = sameText ? countMatches(before, sameText) : 0;
+    const nth = sameText ? partsBefore.reduce((count, part) => count + countMatches(part.text, sameText), 0) : 0;
     const ranges = findTextRanges(element, word, matchesCase, nth + 1);
     const current = ranges[nth] ?? null;
     if (typeof Highlight === "function") {

@@ -2,6 +2,7 @@
 // Summary: The class shall cache the headings, measure the ones needed for paging, and take the view to a heading or to the start.
 
 import { watchScrollDeparture } from "../domScrollDeparture.ts";
+import { nextFrame } from "../utils.ts";
 import { isStillAtJump, currentHeadingAt, DOCUMENT_TOP, HEADING_GAP_PX, nextHeading, previousHeading } from "../headingPager.ts";
 import { readHeadingLabel, indexBlockWithChangedHeading, isIndexBlock, isIndexHeading, hasSamePagingHeadings, watchHeadingSize } from "../indexHeadingDom.ts";
 import type { MarkdownHeading, PagingHeading } from "../indexHeadingDom.ts";
@@ -15,6 +16,15 @@ export type CodeOutline = {
   place: (line: number) => HeadingPlace | null;
   picked?: (line: number) => void;
   sourceText?: () => string;
+  readDocumentId?: () => number;
+};
+export type EdgePagingHost = {
+  afterEdit: (run: () => void) => void;
+  isAvailable: () => boolean;
+  stopScroll: () => void;
+  readerPaged: () => void;
+  revealAt: number | null;
+  refreshAfterLayout: () => void;
 };
 type Outline =
   | { kind: "markdown"; items: MarkdownHeading[]; start: Element | null; isHeadingFirst: boolean }
@@ -251,6 +261,46 @@ export default class HeadingPaging {
     };
     this._jump = { ...position, index, scrollTop, items: outline.items, stopWatching };
     return true;
+  }
+
+  /** Spec: INV-144. @purity semi-pure-mutable */
+  readDocumentEdges(scrollTop: number) {
+    const scroller = this._scroll.isDocumentScrollUsed ? this._preview.ownerDocument.documentElement : this._preview;
+    return {
+      isAtStart: scrollTop <= 0,
+      isAtEnd: scroller.scrollHeight - scroller.clientHeight - scrollTop <= 1,
+    };
+  }
+
+  /** Spec: INV-144. @purity non-pure */
+  takeEdgePress(edge: "top" | "bottom", host: EdgePagingHost) {
+    host.afterEdit(/** @purity non-pure */ () => {
+      if (!host.isAvailable()) return;
+      host.stopScroll();
+      this.jumpToEdge(edge);
+      host.readerPaged();
+      host.revealAt = null;
+      host.refreshAfterLayout();
+    });
+  }
+
+  /** Spec: INV-144. @purity non-pure */
+  jumpToEdge(edge: "top" | "bottom") {
+    this._clearJump();
+    const codeBody = this._preview.firstElementChild;
+    if (edge === "top" || !codeBody?.classList.contains("code-view-with-blocks")) return this._scroll.scrollToDocumentEdge(edge);
+
+    const widthProbe = codeBody.lastElementChild;
+    const lastLine = widthProbe?.previousElementSibling?.lastElementChild;
+    if (!lastLine) return this._scroll.scrollToDocumentEdge(edge);
+    const documentId = this._code?.readDocumentId?.() ?? this._code;
+    lastLine.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    const reachedTop = this._scroll.readScrollTop();
+    // Why: The skipped block can still contribute its intrinsic size in the click handler.
+    nextFrame(/** @purity non-pure */ () => {
+      const isSameDocument = documentId === (this._code?.readDocumentId?.() ?? this._code);
+      if (isSameDocument && this._scroll.readScrollTop() === reachedTop) this._scroll.scrollToDocumentEdge("bottom");
+    });
   }
 
   /**

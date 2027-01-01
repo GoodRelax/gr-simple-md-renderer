@@ -172,6 +172,63 @@ test("AT-LFO-01 (INV-152) should defer distant layout and reach the final JSON l
   await expect(last).toBeInViewport();
 });
 
+test("AT-LFO-09 (INV-144) (INV-152) should reach the document edges in illustrated Markdown and at the deferred end of large JSON", async ({ page }) => {
+  await page.goto("/");
+  const picture = encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120"><rect width="160" height="120" fill="navy"/></svg>');
+  const paragraphs = Array.from({ length: 80 }, (_, index) => `Paragraph ${index + 1}.`);
+  await dropFile(page, {
+    name: "edges.md",
+    text: ["# Opening", `![First picture](data:image/svg+xml,${picture})`, ...paragraphs, `![Last picture](data:image/svg+xml,${picture})`, "Last paragraph."].join("\n\n"),
+  });
+
+  const index = page.locator("#indexBtn");
+  const panel = page.locator("#indexPanel");
+  const top = panel.getByRole("button", { name: "Top of document", exact: true });
+  const bottom = panel.getByRole("button", { name: "Bottom of document", exact: true });
+  const expectEnd = () => expect.poll(() => preview(page).evaluate((el) =>
+    Math.abs(el.scrollHeight - el.clientHeight - el.scrollTop),
+  )).toBeLessThanOrEqual(1);
+  const expectStart = () => expect.poll(() => preview(page).evaluate((el) => el.scrollTop)).toBe(0);
+  await expect.poll(() => preview(page).locator("img").evaluateAll((images) => images.map((image) => image.naturalWidth))).toEqual([160, 160]);
+
+  await index.click();
+  await expect(index).toHaveAttribute("data-stage", "full");
+  await bottom.click();
+  await expectEnd();
+  await expect(preview(page).getByText("Last paragraph.", { exact: true })).toBeInViewport();
+  await index.click();
+  await expect(index).toHaveAttribute("data-stage", "current");
+  await top.click();
+  await expectStart();
+  await expect(preview(page).getByRole("heading", { name: "Opening" })).toBeInViewport();
+  await bottom.click();
+  await expectEnd();
+
+  await dropFile(page, { name: "edges.json", text: jsonLines.join("\n") });
+  await expect(page.locator("body")).toHaveClass(/\bview-code\b/);
+  await expectLineCount(page, JSON_LINE_COUNT);
+  await expectStart();
+  await expect(lineAt(page, 0)).toBeInViewport();
+  await expect(index).toHaveAttribute("data-stage", "current");
+
+  const last = lastLine(page);
+  await expect(last).toHaveText(/lastEntry/);
+  await expect.poll(() => blocks(page).last().evaluate((el) => getComputedStyle(el).contentVisibility)).toBe("auto");
+  await expect(last).not.toBeInViewport();
+  const canReadSkippedLayout = await page.evaluate(() =>
+    typeof ContentVisibilityAutoStateChangeEvent === "function" && typeof Element.prototype.checkVisibility === "function",
+  );
+  const hasLayout = () => last.evaluate((el) => el.checkVisibility({ contentVisibilityAuto: true }));
+  if (canReadSkippedLayout) await expect.poll(hasLayout).toBe(false);
+
+  await bottom.click();
+  await expect(last).toBeInViewport();
+  if (canReadSkippedLayout) await expect.poll(hasLayout).toBe(true);
+  await expectEnd();
+  await top.click();
+  await expectStart();
+});
+
 test("AT-LFO-02 (INV-152) should bring a far Find match into view and highlight the matching word", async ({ page }) => {
   await openCode(page, "large.json", jsonLines);
   const matchIndex = jsonLines.findIndex((line) => line.includes(FAR_MATCH));

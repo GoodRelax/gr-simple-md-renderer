@@ -18,6 +18,7 @@ export const INPUT_ROUTES = Object.freeze({
   fileSaveRequested: ["view"],
   reloadRequested: ["view"],
   textPasted: ["view"],
+  picturePastedOutsideBlock: ["view"],
   pagePressed: ["view"],
   pageDoubleClicked: ["view"],
   // Why: The palette handles its menus before the page routes Esc. Sub-palettes stay open (INV-145).

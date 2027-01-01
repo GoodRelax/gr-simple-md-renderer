@@ -1,5 +1,5 @@
 import { CONFIG } from "../src/js/config.ts";
-import { test, expect, renderMarkdown, settled, touchDevice, tapOn } from "./fixtures.js";
+import { test, expect, pausedForKey, renderMarkdown, settled, touchDevice, tapOn } from "./fixtures.js";
 
 // Spec: INV-30, INV-124, INV-126 (5), INV-29, 3.5.
 // Why: Where a click lands after the page moved under the pointer is the browser's choice, so only real presses show it.
@@ -150,9 +150,11 @@ test("INV-30, INV-124, INV-126 (5) should follow a link at Enter in edit mode, a
   const dialogs = await open(page, context);
   const enterBoth = async () => {
     await link(page, "rel").focus();
+    await pausedForKey(page);
     await page.keyboard.press("Enter");
     await expect.poll(() => dialogs.splice(0)).toEqual([["alert", CONFIG.messages.link.notOpened("b.md")]]);
     await link(page, "jump").focus();
+    await pausedForKey(page);
     await page.keyboard.press("Enter");
     await expectAtHeading(page);
   };

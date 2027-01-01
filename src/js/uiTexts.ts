@@ -115,6 +115,8 @@ export const UI_TEXTS = {
       previousTitle: "Previous heading (PgUp)", // TXT-274, INV-144
       nextTitle: "Next heading (PgDn)", // TXT-275, INV-144
       top: "(Top)", // TXT-278, INV-144
+      topOfDocument: "Top of document", // TXT-304, INV-144
+      bottomOfDocument: "Bottom of document", // TXT-305, INV-144
     },
     find: {
       count: (current: number, total: number | string) => (current > 0 ? `${current} / ${total}` : `${total}`), // TXT-93, INV-80
@@ -275,6 +277,17 @@ export const UI_TEXTS = {
       cannotRead: (name: string) => `GRSMD can't read ${name}.`, // TXT-289, INV-149, 5.32
       noNewTab: "GRSMD couldn't open a new tab. Allow pop-ups and try again.", // TXT-290, INV-149, 5.32
       noOriginal: "GRSMD can't find the original GRSMD.html.", // TXT-291, INV-149, 5.32
+    },
+    picturePaste: {
+      openBlock: "Open a Markdown block to paste a picture.", // TXT-295, INV-151
+      wrongFormat: "Please paste a PNG picture.", // TXT-296, INV-151
+      multiple: "Paste one picture at a time.", // TXT-297, INV-151
+      busy: "A picture is being added.", // TXT-298, INV-151
+      tooLarge: "This picture is too large. Try a smaller one.", // TXT-299, INV-151
+      fileTooLarge: "This picture would make the file larger than 5 MB.", // TXT-300, INV-151
+      targetChanged: "The text changed. Please paste the picture again.", // TXT-301, INV-151
+      invalidPlace: "You can't add a picture here.", // TXT-302, INV-151
+      unreadable: "Could not read the picture.", // TXT-303, INV-151
     },
   },
   fileDrop: {

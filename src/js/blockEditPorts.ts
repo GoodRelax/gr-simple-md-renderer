@@ -59,6 +59,23 @@ export type TableOperationTarget = { op: TableOperation; kind?: undefined; id?: 
 
 export type FormatTarget = { kind: "format"; command: "bold" | "italic"; id?: undefined };
 
+export type EmbeddedImageOutcome = { canApply: boolean; run: () => void };
+export type PicturePreparationFailure = "unreadable" | "tooLarge";
+
+type EmbeddedImageTarget = {
+  kind: "embeddedImage";
+  id?: undefined;
+  prepare: () => EmbeddedImageOutcome;
+  outcome: EmbeddedImageOutcome | null;
+};
+type PictureFailureTarget = {
+  kind: "pictureFailure";
+  id?: undefined;
+  isCurrent: () => boolean;
+  reason: PicturePreparationFailure;
+};
+type PictureGuidanceTarget = { kind: "pictureGuidance"; id?: undefined; preventPaste: () => void };
+
 export type BlockEditTarget =
   | EmptyTarget
   | NoneTarget
@@ -71,6 +88,9 @@ export type BlockEditTarget =
   | ShowOnlyTarget
   | RangeTarget
   | FormatTarget
+  | EmbeddedImageTarget
+  | PictureFailureTarget
+  | PictureGuidanceTarget
   | TableOperationTarget;
 
 /** Summary: The type shall hold what a format and a line break of a text are worked out with. */

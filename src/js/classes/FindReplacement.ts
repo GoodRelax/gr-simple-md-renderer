@@ -6,8 +6,8 @@ import { errorNameForLog } from "../textTransforms.ts";
 import { findReplaceStateMachine } from "../findReplaceTransitions.ts";
 import type { FindReplaceInput, FindReplaceState } from "../findReplaceTransitions.ts";
 import { inputOf, selectCell, UNEXPECTED } from "../stateTable.ts";
-import { isSameSearch, MAX_MATCHES, replaceAll, replaceOne } from "../textSearch.ts";
-import type { FindConditions, ReplaceResult, ReplaceTask, TextMatch } from "../textSearch.ts";
+import { isSameSearch, joinReplacedParts, MAX_MATCHES, replaceAll, replaceInParts, replaceOne } from "../textSearch.ts";
+import type { FindConditions, ReplaceResult, ReplaceTask, SearchPart, TextMatch } from "../textSearch.ts";
 import type BackgroundTask from "./BackgroundTask.ts";
 import type EventTurn from "./EventTurn.ts";
 
@@ -15,7 +15,7 @@ export type FinishSelection = (start: number, end: number) => void;
 /** Summary: The type shall be where a replacement writes: an open code editor (known by its identity), or the document. */
 export type ReplaceTarget = { editor: object | null; documentId: number | null };
 type ReplacePress = ReplaceTarget & { conditions: FindConditions; template: string; isAll: boolean };
-type ReplaceWrite = { original: string; offset: number; after: number; replaced: ReplaceResult };
+type ReplaceWrite = { original: string; revision?: number | null; offset: number; after: number; replaced: ReplaceResult };
 /** Summary: The type shall be the match to go to after a replacement: the first at or after a place, with what follows its selection. */
 type NextMatch = { after: number; finish: FinishSelection | null };
 
@@ -26,7 +26,7 @@ type NextMatch = { after: number; finish: FinishSelection | null };
 export type ReplaceEvent =
   | { event: "replacePressed"; incoming: ReplacePress }
   | { event: "editsCommitted"; press: ReplacePress; current: number; write: ReplaceWrite | null }
-  | { event: "matchesFound"; press: ReplacePress; next: NextMatch | null }
+  | { event: "matchesFound"; press: ReplacePress; next: NextMatch | null; revision: number | null }
   | { event: "replacementComputed"; press: ReplacePress; write: ReplaceWrite }
   | { event: "replacedTextDrawn"; press: ReplacePress; next: NextMatch }
   | { event: "commitRefused" | "searchStopped" | "computingStopped" | "documentReplaced"; press: ReplacePress }
@@ -39,13 +39,15 @@ export interface SearchToReplace {
   canReplace(): boolean;
   isShown(): boolean;
   isSearched(): boolean;
+  isSearchCurrent(): boolean;
   isTypingElsewhere(): boolean;
   readConditions(): FindConditions;
   readTemplate(): string;
   readTarget(): ReplaceTarget;
   readText(): string;
+  readRevision?(): number | null;
   /** Summary: The method shall give the last search: its text, its matches, its pattern (null for none) and the match gone to, or -1. */
-  readSearch(): { text: string; matches: readonly TextMatch[]; pattern: RegExp | null; hasProblem: boolean; current: number };
+  readSearch(): { text: string; parts?: readonly SearchPart[] | null; matches: readonly TextMatch[]; pattern: RegExp | null; hasProblem: boolean; current: number };
   setCurrent(index: number): void;
   search(next: () => void, stopped: () => void): Promise<void>;
   cancelPending(): void;
@@ -90,11 +92,12 @@ export default class FindReplacement {
   }
 
   /** Spec: 11-x, INV-80 (5), INV-128 (3). @purity semi-pure-mutable */
-  _isPlaceCurrent(pressed: ReplacePress, original: string): boolean {
+  _isPlaceCurrent(pressed: ReplacePress, { original, revision }: ReplaceWrite): boolean {
     // Why: Only a regular expression leaves the user time to type elsewhere before the text is written.
     const isTypingAfterPress = pressed.conditions.isRegex && this._search.isTypingElsewhere();
     const canWriteHere = this._hasSameTarget(pressed) && this._search.canReplace() && !isTypingAfterPress;
-    return canWriteHere && this._search.readText() === original;
+    const isSameRevision = (this._search.readRevision?.() ?? null) === (revision ?? null);
+    return canWriteHere && isSameRevision && this._search.readText() === original;
   }
 
   /** Spec: 11-x. @purity semi-pure-mutable */
@@ -114,12 +117,12 @@ export default class FindReplacement {
         return matches.length > 0 && !pressed.isAll && current < 0;
       }
       case "isPlaceCurrent":
-        return this._isPlaceCurrent(pressed, writeOf(input).original);
+        return this._isPlaceCurrent(pressed, writeOf(input));
       case "isPlaceChanged":
-        return !this._isPlaceCurrent(pressed, writeOf(input).original);
+        return !this._isPlaceCurrent(pressed, writeOf(input));
       case "isPlaceCurrent&&isCommitDue": {
         const isCommitDue = pressed.editor === null && pressed.conditions.isRegex;
-        return isCommitDue && this._isPlaceCurrent(pressed, writeOf(input).original);
+        return isCommitDue && this._isPlaceCurrent(pressed, writeOf(input));
       }
       case "isMoveDue": {
         const isSearchKept = pressed.editor === this._search.readTarget().editor && isSameSearch(pressed.conditions, this._search.readConditions());
@@ -247,7 +250,7 @@ export default class FindReplacement {
         if (inputOf(input, "commitRefused").press.conditions.query !== "" && !search.isSearched()) search.leaveStale();
         return;
       case "findMatches": return this._findMatches(input);
-      case "computeReplacement": return this._computeReplacement(inputOf(input, "matchesFound").press);
+      case "computeReplacement": return this._computeReplacement(inputOf(input, "matchesFound"));
       case "writeText": return this._writeText(inputOf(input, "editsCommitted", "replacementComputed").press, writeOf(input));
       case "queueStep": return search.queueStep(inputOf(input, "stepPressed").steps);
       case "navigateMatches": {
@@ -287,43 +290,48 @@ export default class FindReplacement {
     const given = inputOf(input, "editsCommitted", "replacedTextDrawn");
     const { press } = given;
     const next = given.event === "replacedTextDrawn" ? given.next : null;
+    // Why: A commit confined to the picture definitions can leave the searchable text identical.
+    const revision = given.event === "editsCommitted" ? this._search.readRevision?.() ?? null : null;
     const stopped = () => this.post({ event: "searchStopped", press });
     /** @purity non-pure */
     const found = () => {
       const { matches, hasProblem } = this._search.readSearch();
       if (hasProblem) return stopped();
       if (given.event === "editsCommitted") this._search.setCurrent(Math.min(given.current, matches.length - 1));
-      this.post({ event: "matchesFound", press, next });
+      this.post({ event: "matchesFound", press, next, revision });
     };
-    if (this._search.isSearched() && this._search.readText() === this._search.readSearch().text) return found();
+    if (this._search.isSearched() && this._search.isSearchCurrent()) return found();
     this._search.search(found, stopped).catch(this._host.turn.entry((error) => this._stepFailed(error, press)));
   }
 
   /** Spec: 11-x, INV-46 (20), INV-128 (3). @purity non-pure */
-  _computeReplacement(press: ReplacePress) {
+  _computeReplacement({ press, revision }: Extract<ReplaceEvent, { event: "matchesFound" }>) {
     const { template, editor, isAll } = press;
-    const { text: original, matches, pattern, current } = this._search.readSearch();
+    const { text: original, parts, matches, pattern, current } = this._search.readSearch();
     if (!pattern) throw new Error("No pattern to replace");
     const match = matches[Math.max(current, 0)];
     const offset = isAll && !editor ? this._offsetToHold(match) : match.index;
     const places = isAll ? matches.map((m) => m.index) : [];
     const before = places.filter((index) => index < offset);
     /** @purity non-pure */
-    const computed = (replaced: ReplaceResult) => {
+    const computed = ({ text, parts: replacedParts, count, moved }: ReplaceResult) => {
+      const body = parts && replacedParts ? joinReplacedParts(original, parts, replacedParts) : text;
       // Why: The replacement itself can match the query.
-      const after = match.index + replaced.text.length - original.length + match[0].length;
-      this.post({ event: "replacementComputed", press, write: { original, offset, after, replaced } });
+      const after = match.index + body.length - original.length + match[0].length;
+      this.post({ event: "replacementComputed", press, write: { original, revision, offset, after, replaced: { text: body, count, moved } } });
     };
     if (!press.conditions.isRegex) {
-      computed(isAll
-        ? { ...replaceAll(original, pattern, template), moved: before.length * (template.length - match[0].length) }
-        : { text: replaceOne(original, match, template), count: 1, moved: 0 });
+      const movedPerMatch = template.length - match[0].length;
+      if (!isAll) computed({ text: replaceOne(original, match, template), count: 1, moved: 0 });
+      else if (parts) computed(replaceInParts(parts, null, before, (text, _starts, earlier) =>
+        ({ ...replaceAll(text, pattern, template), moved: earlier.length * movedPerMatch })));
+      else computed({ ...replaceAll(original, pattern, template), moved: before.length * movedPerMatch });
       return;
     }
     const { source, flags } = pattern;
     // Why: At MAX_MATCHES the worker must find the remaining matches itself.
     const starts = !isAll ? [match.index] : places.length < MAX_MATCHES ? places.slice(before.length) : null;
-    const task: ReplaceTask = { kind: "replace", text: original, source, flags, template, starts, before };
+    const task: ReplaceTask = { kind: "replace", text: parts ? "" : original, source, flags, template, starts, before, ...(parts ? { parts } : {}) };
     /** @purity non-pure */
     this._regexTask.run(task, CONFIG.find.regexLimitMs).then(this._host.turn.entry((outcome) => {
       if (outcome.kind === "done") computed(outcome.value);

@@ -186,6 +186,8 @@ export const CONFIG = {
     editorSyncMaxChars: 100000,
     diffMaxCells: 250000, // Spec: INV-42.
     undoMaxSteps: 30, // Spec: INV-48.
+    picturePasteMaxBytes: 2 * 1024 * 1024, // Spec: INV-151.
+    picturePasteMaxPixels: 16_000_000, // Spec: INV-151.
     // Provisional: OPI-9
     gapHitPx: 6, // Spec: INV-73.
     blockRangeBarGapPx: 6, // Spec: INV-74.

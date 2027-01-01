@@ -73,6 +73,11 @@ export default class OpenedBlock {
   }
 
   /** @purity pure */
+  commitPlace(start: number): number | { offset: number } | { afterBlockId: null } {
+    return this.gap ? { offset: start } : this.blockId ?? { afterBlockId: null };
+  }
+
+  /** @purity pure */
   _tidied(text: string, { lexBlocks, lexFull, walkTokens }: TidyLexers): string {
     if (this.blockType === "table") return MarkdownTable.formatTablesIn(text, lexBlocks);
     if (!MarkdownTextOps.canHoldHardBreaks(this.blockType)) return text;

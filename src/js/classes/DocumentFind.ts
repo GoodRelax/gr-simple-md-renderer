@@ -3,18 +3,21 @@
 // Summary: In the Markdown view the search shall look through the document's source (the model's body) and in the code view through the file's text, and it replaces in the edit modes only.
 
 import { placeSidePanels } from "../sidePanels.ts";
-import { searchPattern, findMatches, isSameSearch, MAX_MATCHES } from "../textSearch.ts";
+import { searchPattern, findInParts, isSameSearch, MAX_MATCHES } from "../textSearch.ts";
+import { pictureTailStart, protectedSearchRanges, textOutsidePictures, type PictureRange } from "../embeddedImages.ts";
 import { nextFrame, cancelFrame } from "../utils.ts";
 import type EventTurn from "./EventTurn.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
 import type MatchHighlight from "./MatchHighlight.ts";
-import type { MarkedEditor, MatchPlace } from "./MatchHighlight.ts";
+import type { MatchPlace } from "./MatchHighlight.ts";
 import { CONFIG } from "../config.ts";
 import type BackgroundTask from "./BackgroundTask.ts";
-import type { FindConditions, FindTask, TextMatch } from "../textSearch.ts";
+import type { FindConditions, FindTask, SearchPart, TextMatch } from "../textSearch.ts";
 import { isImeKey } from "../keyInput.ts";
 import FindReplacement from "./FindReplacement.ts";
-import type { FinishSelection, SearchToReplace } from "./FindReplacement.ts";
+import type { FinishSelection } from "./FindReplacement.ts";
+import { isTypingElsewhere, replaceFindText } from "../documentFindReplacement.ts";
+import type { FindCodeEditor, FindDocuments } from "../documentFindReplacement.ts";
 
 type FindElements = {
   button: HTMLButtonElement;
@@ -32,26 +35,12 @@ type FindElements = {
   replaceOne: HTMLButtonElement;
   replaceAll: HTMLButtonElement;
 };
-type FindDocuments = {
-  getBody: () => string;
-  /** Spec: INV-80 (1). */
-  readShownCode: () => string;
-  replaceBody: (text: string, offset: number, newOffset?: number) => Promise<void>;
-  /** Spec: INV-46 (20). */
-  offsetsToHold: (offset: number) => number[];
-  /** Spec: INV-132 (5). */
-  drawDiagramsIn?: (element: Element) => Promise<boolean>;
-};
 type FindHost = {
   turn: EventTurn;
   beforeReplace: (then: () => void, failed?: () => void) => boolean;
   toast: (message: string) => void;
   documentId?: (isCode: boolean) => number | null;
   selectionForOperation?: () => FinishSelection | null;
-};
-type FindCodeEditor = MarkedEditor & {
-  text: () => string;
-  setText: (text: string, selStart: number, selEnd: number) => void;
 };
 type PendingReveal = { match: TextMatch; editor: FindCodeEditor; documentId: number | null };
 /** Spec: INV-80 (2), INV-128. */
@@ -72,8 +61,9 @@ export default class DocumentFind {
   declare _mode: string;
   declare _codeEditor: FindCodeEditor | null;
   declare _regexTask: Pick<BackgroundTask, "run" | "cancel" | "isBusy">;
-  declare _query: { pattern: RegExp | null; problem: FindProblem | null; searched: FindConditions | null; isStale: boolean };
+  declare _query: { pattern: RegExp | null; problem: FindProblem | null; searched: (FindConditions & { ranges: readonly PictureRange[] | null }) | null; isStale: boolean };
   declare _text: string;
+  declare _parts: readonly SearchPart[] | null;
   declare _matches: TextMatch[];
   declare _current: number;
   declare _typingTimer: number;
@@ -117,13 +107,38 @@ export default class DocumentFind {
     this._regexTask = regexTask;
     this._query = { pattern: null, problem: null, searched: null, isStale: false };
     this._text = "";
+    this._parts = null;
     this._matches = [];
     this._current = -1; // Summary: The field shall hold the index of the match gone to, or -1 for none yet.
     this._typingTimer = 0;
     this._stepFrame = { steps: 0, frame: 0 };
     this._pendingReveal = null;
     this._stepsWhileSearching = 0;
-    this._replacement = new FindReplacement(this._createSearchToReplace(), this.host, this.messages, this._regexTask);
+    const readRevision = () => this._mode === "markdown" ? this.documents.getBodyRevision?.() ?? null : null;
+    this._replacement = new FindReplacement({
+      canReplace: () => this._canReplace(),
+      isShown: () => this.isShown(),
+      isSearched: () => this._isSearched(),
+      isSearchCurrent: this._isSearchCurrent.bind(this),
+      isTypingElsewhere: () => this._isTypingElsewhere(),
+      readConditions: () => this._conditions(),
+      readTemplate: () => this.el.replaceInput.value,
+      readTarget: () => ({ editor: this._codeEditor, documentId: this.host.documentId?.(this._codeEditor !== null) ?? null }),
+      readText: () => this._documentText(),
+      readRevision,
+      readSearch: () => ({ text: this._text, parts: this._parts, matches: this._matches, pattern: this._query.pattern, hasProblem: this._query.problem !== null, current: this._current }),
+      setCurrent: (index) => void (this._current = index),
+      search: (next, stopped) => this._searchDocument(next, stopped),
+      cancelPending: () => this._cancelPending(),
+      leaveStale: () => this._leaveStale(),
+      refresh: () => this.refresh(),
+      showCount: () => this._showCount(),
+      move: (steps, finish) => this._move(steps, finish),
+      queueStep: (steps) => this._queueStep(steps),
+      navigate: (steps, isSearchStale) => this._navigate(steps, isSearchStale),
+      offsetsToHold: (offset) => this.documents.offsetsToHold(offset),
+      replaceText: (text, offset, newOffset) => replaceFindText(this.documents, this._codeEditor, text, offset, newOffset),
+    }, this.host, this.messages, this._regexTask);
     this._onResize = this.host.turn.entry(() => placeSidePanels(this.el.column, this.scrollMemento));
     this._wire();
   }
@@ -154,23 +169,28 @@ export default class DocumentFind {
     return this._query.searched !== null && isSameSearch(this._query.searched, this._conditions());
   }
 
-  /**
-   * @purity semi-pure-mutable
-   */
-  _documentText() {
-    if (this._codeEditor) return this._codeEditor.text();
-    if (this._mode === "markdown") return this.documents.getBody();
-    return this.documents.readShownCode();
+  /** @purity semi-pure-mutable */
+  _pictureRanges() {
+    return this._mode === "markdown" && this._codeEditor === null ? this.documents.pictureRanges?.() ?? null : null;
   }
 
-  /**
-   * Spec: INV-80 (4), INV-128 (4).
-   * Why: A search can end after the user has gone on to type elsewhere, and a selection or a scroll then would take the place typed at away, with the next key deleting the match.
-   * @purity semi-pure-mutable
-   */
+  /** @purity semi-pure-mutable */
+  _documentText(ranges = this._pictureRanges()) {
+    if (this._codeEditor) return this._codeEditor.text();
+    if (this._mode !== "markdown") return this.documents.readShownCode();
+    const body = this.documents.getBody();
+    return ranges?.length ? body.slice(0, pictureTailStart(ranges, body.length)) : body;
+  }
+
+  /** @purity semi-pure-mutable */
+  _isSearchCurrent() {
+    const ranges = this._pictureRanges();
+    return (this._query.searched?.ranges ?? null) === protectedSearchRanges(ranges, this._text) && this._documentText(ranges) === this._text;
+  }
+
+  /** @purity semi-pure-mutable */
   _isTypingElsewhere(): boolean {
-    const active = document.activeElement;
-    return active !== null && active.matches("input, textarea, [contenteditable]") && !this.el.panel.contains(active);
+    return isTypingElsewhere(this.el.panel);
   }
 
   /**
@@ -279,7 +299,7 @@ export default class DocumentFind {
     this._pendingReveal = null;
     const searched = this.isShown() && this._query.problem !== "invalid" ? this._query.searched : null;
     if (searched === null) return this._showCount();
-    if (this._documentText() === this._text) {
+    if (this._isSearchCurrent()) {
       const current = this._matches[this._current];
       const canFinishReveal = current && pending && this._canFinishReveal(pending, current);
       if (canFinishReveal) {
@@ -370,9 +390,13 @@ export default class DocumentFind {
   _searchDocument(next: () => void = () => {}, stopped?: () => void): Promise<void> {
     this._pendingReveal = null;
     this.matchHighlight.clearMarks();
-    const conditions = this._conditions();
+    const ranges = this._pictureRanges();
+    const text = this._documentText(ranges);
+    const conditions = { ...this._conditions(), ranges: protectedSearchRanges(ranges, text) };
     this._query = { searched: conditions, isStale: false, pattern: null, problem: null };
-    this._text = this._documentText();
+    const parts = conditions.ranges ? textOutsidePictures(text, conditions.ranges) : null;
+    this._text = text;
+    this._parts = parts;
     this._current = -1;
     this._matches = [];
     this._stepsWhileSearching = 0;
@@ -384,16 +408,16 @@ export default class DocumentFind {
     const pattern = this._query.pattern;
     if (!pattern || !conditions.isRegex) {
       this._regexTask.cancel();
-      if (pattern) this._matches = findMatches(this._text, pattern, MAX_MATCHES);
+      if (pattern) this._matches = findInParts(parts ?? [{ start: 0, text }], pattern, MAX_MATCHES);
       return Promise.resolve(next());
     }
     const { source, flags } = pattern;
-    const task: FindTask = { kind: "find", text: this._text, source, flags, limit: MAX_MATCHES };
+    const task: FindTask = { kind: "find", text: parts ? "" : text, source, flags, limit: MAX_MATCHES, ...(parts ? { parts } : {}) };
     /** @purity non-pure */
     const work = this._regexTask.run(task, CONFIG.find.regexLimitMs).then(this.host.turn.entry((outcome) => {
       if (outcome.kind === "canceled" || conditions !== this._query.searched) return stopped?.();
       // Why: The code editor reports typing only at the pause.
-      if (this._documentText() !== task.text) {
+      if (!this._isSearchCurrent()) {
         this._leaveStale();
         return stopped?.();
       }
@@ -526,44 +550,5 @@ export default class DocumentFind {
     if (isSearchStale) void this._searchDocument(() => this._step(steps));
     else if (this._regexTask.isBusy()) this._stepsWhileSearching += steps;
     else this._move(steps);
-  }
-
-  /** Spec: 11-x. @purity non-pure */
-  _createSearchToReplace(): SearchToReplace {
-    return {
-      canReplace: () => this._canReplace(),
-      isShown: () => this.isShown(),
-      isSearched: () => this._isSearched(),
-      isTypingElsewhere: () => this._isTypingElsewhere(),
-      readConditions: () => this._conditions(),
-      readTemplate: () => this.el.replaceInput.value,
-      readTarget: () => ({ editor: this._codeEditor, documentId: this.host.documentId?.(this._codeEditor !== null) ?? null }),
-      readText: () => this._documentText(),
-      readSearch: () => ({ text: this._text, matches: this._matches, pattern: this._query.pattern, hasProblem: this._query.problem !== null, current: this._current }),
-      setCurrent: (index) => void (this._current = index),
-      search: (next, stopped) => this._searchDocument(next, stopped),
-      cancelPending: () => this._cancelPending(),
-      leaveStale: () => this._leaveStale(),
-      refresh: () => this.refresh(),
-      showCount: () => this._showCount(),
-      move: (steps, finish) => this._move(steps, finish),
-      queueStep: (steps) => this._queueStep(steps),
-      navigate: (steps, isSearchStale) => this._navigate(steps, isSearchStale),
-      offsetsToHold: (offset) => this.documents.offsetsToHold(offset),
-      replaceText: (text, offset, newOffset) => this._replaceText(text, offset, newOffset),
-    };
-  }
-
-  /**
-   * Summary: The method shall make the text after a replace the document's (the Markdown body, a full render queued) or the code editor's (one undo step, the caret at newOffset, else at offset).
-   * @param offset - where the current match, or the block to keep in place, was
-   * @param newOffset - for a replace of all: where it is in text
-   * @purity non-pure
-   */
-  _replaceText(text: string, offset: number, newOffset?: number): Promise<void> {
-    if (!this._codeEditor) return this.documents.replaceBody(text, offset, newOffset);
-    const caret = newOffset ?? offset;
-    this._codeEditor.setText(text, caret, caret);
-    return Promise.resolve();
   }
 }

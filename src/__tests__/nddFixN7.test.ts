@@ -147,7 +147,7 @@ describe("Find replacement (11-x)", () => {
     Object.assign(replacement, { _currentFindReplaceState: "findingNextMatch", _press: press });
     const ran: string[] = [];
     vi.spyOn(replacement, "_runAction").mockImplementation((action) => void ran.push(action));
-    replacement.post({ event: "matchesFound", press, next: { after: 0, finish: null } });
+    replacement.post({ event: "matchesFound", press, next: { after: 0, finish: null }, revision: null });
     expect(ran).toEqual(["dropWork"]);
     expect(replacement._currentFindReplaceState).toBe("idle");
   });

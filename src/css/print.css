@@ -205,6 +205,16 @@
     opacity: 0;
   }
 
+  /* INV-151: Keep the focused editor's box without painting its data. */
+  #preview > .grsmd-paper-picture-definition {
+    position: absolute;
+    width: 0;
+    height: 0;
+    min-height: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
+
   .grsmd-paper-text {
     display: block;
     margin: 1em 0;

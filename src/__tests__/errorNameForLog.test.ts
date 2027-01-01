@@ -184,6 +184,7 @@ const LISTED_VALUES: Record<string, string[]> = {
   "classes/BackgroundTask.ts": ["kind"],
   "classes/BlockEditController.ts": ["opened", "openedOn", "now"],
   "classes/BlockTextarea.ts": ["blockId"],
+  "classes/BrowserImagePaste.ts": ["requestNumber"],
   "classes/DiagramCopyController.ts": ["place"],
   "classes/SwitchDocument.ts": ["name", "documentId"],
   "classes/EditCodeText.ts": ["openedOn", "now"],

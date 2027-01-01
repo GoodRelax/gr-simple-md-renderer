@@ -51,6 +51,14 @@ function render(body: string) {
   renderer.renderBlocks(model);
 }
 
+const SWITCH_PICTURE = "![][p]\n\n[p]: data:image/png;base64,AAAA\n\nAfter AAAA";
+
+function renderSwitchPicture() {
+  render(SWITCH_PICTURE);
+  search.documents.pictureRanges = () => model.pictureRanges;
+  search.documents.readShownCode = () => SWITCH_PICTURE;
+}
+
 function setup(regexTask: BackgroundTask = fakeBackground().task) {
   const make = (tag: string, id: string, attrs = {}) => Object.assign(document.createElement(tag), { id }, attrs);
   els = {
@@ -149,6 +157,65 @@ afterEach(() => {
 const DOC = "# Alpha\n\nThe cat sat.\n\n## Beta\n\nA cat and a cat.\n\n```js\nconst cat = 1;\n```\n";
 
 describe("DocumentFind (INV-80)", () => {
+  it("AT-PIC-11e (INV-151) should preserve the picture on replace all after switching from code to Markdown with Find open", async () => {
+    renderSwitchPicture();
+    search.setMode("code");
+    search.open();
+    type("AAAA");
+    expect(els.count.textContent).toBe("2");
+
+    search.setMode("markdown");
+    expect(els.count.textContent).toBe("1");
+    search.el.replaceInput.value = "BBBB";
+    els.replaceAll.click();
+    await frame();
+    expect(replaced[0]?.body).toBe(SWITCH_PICTURE.replace("After AAAA", "After BBBB"));
+  });
+
+  it("AT-PIC-11f (INV-151) should count the picture payload after switching from Markdown to code with Find open", () => {
+    renderSwitchPicture();
+    search.open();
+    type("AAAA");
+    expect(els.count.textContent).toBe("1");
+
+    search.setMode("code");
+    expect(els.count.textContent).toBe("2");
+  });
+
+  async function replaceBesidePicture(body: string) {
+    render(body);
+    search.documents.pictureRanges = () => model.pictureRanges;
+    search.open();
+    type("AAAA");
+    expect(els.count.textContent).toBe("1");
+    search.el.replaceInput.value = "BBBB";
+    els.replaceAll.click();
+    await frame();
+    expect(replaced[0]?.body).toBe(body.replace("Ordinary AAAA", "Ordinary BBBB"));
+  }
+
+  it("AT-PIC-11h (INV-151) should preserve a quoted picture definition after duplicate labels", async () => {
+    await replaceBesidePicture("> [a]: /first\n> [a]: /second\n> [a]: /third\n> [p]: data:image/png;base64,AAAA\n>\n> Ordinary AAAA");
+  });
+
+  it("AT-PIC-11i (INV-151) should preserve a list picture definition after duplicate labels", async () => {
+    await replaceBesidePicture("- [a]: /first\n  [a]: /second\n  [a]: /third\n  [p]: data:image/png;base64,AAAA\n\n  Ordinary AAAA");
+  });
+
+  it("AT-PIC-11d (INV-151) should replace ordinary plain text on both sides of a nested picture definition", async () => {
+    const definition = "> [p]: <data:image/png;base64,AAAA>";
+    render(`![][p]\n\n> Before base64\n>\n${definition}\n>\n> After base64`);
+    search.documents.pictureRanges = () => model.pictureRanges;
+    search.setReplaceEnabled(true);
+    search.open();
+    type("base64");
+    expect(els.count.textContent).toBe("2");
+    search.el.replaceInput.value = "broken";
+    els.replaceAll.click();
+    await frame();
+    expect(replaced[0]?.body).toBe(`![][p]\n\n> Before broken\n>\n${definition}\n>\n> After broken`);
+  });
+
   it("AT-SRCH-06 should search a plain query at each key and move the view when typing stops, search a regular expression only then, and say so for an invalid one (S13)", async () => {
     render(DOC);
     search.open();
@@ -881,6 +948,106 @@ describe("DocumentFind: regular expressions in the background (INV-128)", () => 
     await answer();
     expect(replaced[0].body).toBe(DOC.replace(/c(a)t/gi, "[$1]"));
     expect(host.toast).toHaveBeenLastCalledWith(M.replaced(4));
+  });
+
+  it("AT-PIC-11g (INV-151) should discard a code search result delivered after switching to Markdown", async () => {
+    over(fakeBackground("waits"));
+    renderSwitchPicture();
+    search.setMode("code");
+    await typeRegex("A{4}");
+    expect(workers).toHaveLength(1);
+
+    search.setMode("markdown");
+    await answer();
+    expect(els.count.textContent).toBe(M.stale);
+  });
+
+  it("AT-PIC-11 (INV-151) should exclude a multiline picture definition from regular expressions and preserve it on replace all", async () => {
+    const tail = "\n\n   [image-1]:\n  <data:image/png;base64,Y2F0Y2F0>\n";
+    render("Y2F0\n\nY2F0" + tail);
+    over(fakeBackground("waits"));
+    search.documents.pictureRanges = () => model.pictureRanges;
+    await typeRegex("Y2F[0]");
+    await answer();
+    expect(els.count.textContent).toBe(M.count(1, "2"));
+    (els.replaceInput as HTMLInputElement).value = "dog";
+    els.replaceAll.click();
+    await frame();
+    workers[1].send({ kind: "started" });
+    await answer();
+    expect(replaced[0]?.body).toBe("dog\n\ndog" + tail);
+    expect(host.toast).toHaveBeenLastCalledWith(M.replaced(2));
+  });
+
+  it("AT-PIC-11a (INV-151) should refuse a pending replacement when only the protected tail changed", async () => {
+    let revision = 1;
+    const tail = "\n\n[image-1]: data:image/png;base64,Y2F0\n";
+    render("cat" + tail);
+    over(fakeBackground("waits"));
+    search.documents.pictureRanges = () => model.pictureRanges;
+    search.documents.getBodyRevision = () => revision;
+    await typeRegex("c.t");
+    await answer();
+    (els.replaceInput as HTMLInputElement).value = "dog";
+    els.replaceAll.click();
+    await frame();
+    workers[1].send({ kind: "started" });
+    const edited = "cat" + tail.replace("Y2F0", "ZG9n");
+    render(edited);
+    revision++;
+    await answer();
+    expect(replaced).toEqual([]);
+    expect(search.documents.getBody()).toBe(edited);
+  });
+
+  it("AT-PIC-11b (INV-151) should refuse replace all when the picture tail changes during its initial regex search", async () => {
+    let revision = 1;
+    const tail = "\n\n[image-1]: data:image/png;base64,Y2F0\n";
+    render("cat" + tail);
+    over(fakeBackground("waits"));
+    search.documents.pictureRanges = () => model.pictureRanges;
+    search.documents.getBodyRevision = () => revision;
+    els.regex.click();
+    type("c.t");
+    (els.replaceInput as HTMLInputElement).value = "dog";
+    els.replaceAll.click();
+    await frame();
+    expect(workers).toHaveLength(1);
+    workers[0].send({ kind: "started" });
+
+    const edited = "cat" + tail.replace("Y2F0", "ZG9n");
+    render(edited);
+    revision++;
+    await answer();
+    expect(workers).toHaveLength(2);
+    workers[1].send({ kind: "started" });
+    await answer();
+    expect(replaced).toEqual([]);
+    expect(search.documents.getBody()).toBe(edited);
+  });
+
+  it.each([
+    ["a quote", '> [p]: <data:image/png;base64,AAAA> "Title"\n>\n> Ordinary base64'],
+    ["a list", "- [p]:\n  <data:image/png;base64,AAAA>"],
+    ["grouped HTML", "<div>\nopen\n\n[p]: <data:image/png;base64,AAAA>"],
+    ["an escaped destination", '[p]: <data\\:image\\/png;base64,AAAA> "Title"'],
+  ])("AT-PIC-11c (INV-151) should preserve %s during regex replacement", async (_name, definition) => {
+    const body = `![][p]\n\n${definition}\n\nAfter base64`;
+    render(body);
+    over(fakeBackground("waits"));
+    search.documents.pictureRanges = () => model.pictureRanges;
+    await typeRegex("base(64)");
+    await answer();
+    const count = definition.includes("Ordinary") ? 2 : 1;
+    expect(els.count.textContent).toBe(M.count(1, String(count)));
+    search.el.replaceInput.value = "broken$1";
+    els.replaceAll.click();
+    await frame();
+    workers[1].send({ kind: "started" });
+    await answer();
+    const expected = body.replace("Ordinary base64", "Ordinary broken64").replace("After base64", "After broken64");
+    expect(replaced[0]?.body).toBe(expected);
+    expect(host.toast).toHaveBeenLastCalledWith(M.replaced(count));
   });
 
   it("AT-SRCH-30 should write nothing over the text when it changed, or edit mode ended, while it replaces", async () => {

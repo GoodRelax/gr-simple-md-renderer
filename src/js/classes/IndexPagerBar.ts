@@ -14,15 +14,26 @@ function makeButton(id: string): HTMLButtonElement {
   return button;
 }
 
+/** Spec: INV-144 (5). @purity non-pure */
+function makeEdgeButton(id: string, label: string, path: string): HTMLButtonElement {
+  const button = makeButton(id);
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.innerHTML = `<svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 16 16" fill="currentColor"><path d="${path}"/></svg>`;
+  return button;
+}
+
 export default class IndexPagerBar {
   declare element: HTMLDivElement;
   declare _current: HTMLButtonElement;
   declare _previous: HTMLButtonElement;
   declare _next: HTMLButtonElement;
+  declare _top: HTMLButtonElement;
+  declare _bottom: HTMLButtonElement;
   declare _marked: HTMLButtonElement | null;
 
   /** Spec: INV-144 (5)(6). @purity non-pure */
-  constructor(panel: HTMLElement, page: (direction: PageDirection) => void, goToCurrent: () => void) {
+  constructor(panel: HTMLElement, page: (direction: PageDirection) => void, goToCurrent: () => void, goToEdge: (edge: "top" | "bottom") => void) {
     this.element = document.createElement("div");
     this.element.id = "indexPager";
     this._current = makeButton("indexCurrentBtn");
@@ -43,8 +54,12 @@ export default class IndexPagerBar {
     this._next.addEventListener("click", /** @purity non-pure */ () => {
       if (this._next.getAttribute("aria-disabled") !== "true") page(1);
     });
+    this._top = makeEdgeButton("indexTopBtn", TEXT.topOfDocument, "M1 2h14v2H1z M1 14l7-8 7 8z");
+    this._bottom = makeEdgeButton("indexBottomBtn", TEXT.bottomOfDocument, "M1 2h14l-7 8z M1 12h14v2H1z");
+    this._top.addEventListener("click", () => goToEdge("top"));
+    this._bottom.addEventListener("click", () => goToEdge("bottom"));
     this._marked = null;
-    this.element.append(this._current, this._previous, this._next);
+    this.element.append(this._current, this._top, this._previous, this._next, this._bottom);
     panel.prepend(this.element);
   }
 
@@ -54,11 +69,13 @@ export default class IndexPagerBar {
   }
 
   /** Spec: INV-144. @purity non-pure */
-  update(label: string | null, canGoBack: boolean, canGoNext: boolean, entry: HTMLButtonElement | null) {
+  update(label: string | null, canGoBack: boolean, canGoNext: boolean, entry: HTMLButtonElement | null, edges: { isAtStart: boolean; isAtEnd: boolean }) {
     const currentText = label ?? TEXT.top;
     if (!this._current.hidden && this._current.textContent !== currentText) this._current.textContent = currentText;
     this._setEnabled(this._previous, canGoBack);
     this._setEnabled(this._next, canGoNext);
+    this._top.classList.toggle("index-edge-dimmed", edges.isAtStart);
+    this._bottom.classList.toggle("index-edge-dimmed", edges.isAtEnd);
     this.mark(entry);
   }
 

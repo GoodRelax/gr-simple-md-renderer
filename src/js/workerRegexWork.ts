@@ -1,7 +1,7 @@
 // Spec: INV-128, 5.23.4.
 // Why: The rules of a search and a replace are in textSearch.ts; this file holds only what a browser asks for that ends an expression by itself.
 
-import { findMatches, replaceFound } from "./textSearch.ts";
+import { findInParts, replaceFound, replaceInParts } from "./textSearch.ts";
 import type { FindTask, ReplaceResult, ReplaceTask, RunExpression, TextMatch } from "./textSearch.ts";
 
 /**
@@ -43,12 +43,13 @@ function chooseWatchedExec(text: string): RunExpression | null {
 }
 
 /** @purity semi-pure-mutable */
-export function runFindTask({ text, source, flags, limit }: FindTask): TextMatch[] {
-  // Why: A match array of RegExp also holds the whole text as its input, which would be copied back with every match.
-  return findMatches(text, new RegExp(source, flags), limit, chooseWatchedExec(text) ?? undefined).map((m) => ({ index: m.index, 0: m[0] }));
+export function runFindTask({ text, source, flags, limit, parts }: FindTask): TextMatch[] {
+  return findInParts(parts ?? [{ start: 0, text }], new RegExp(source, flags), limit, chooseWatchedExec);
 }
 
 /** @purity semi-pure-mutable */
 export function runReplaceTask(task: ReplaceTask): ReplaceResult {
-  return replaceFound(task, chooseWatchedExec(task.text));
+  if (!task.parts) return replaceFound(task, chooseWatchedExec(task.text));
+  return replaceInParts(task.parts, task.starts, task.before ?? [], (text, starts, before) =>
+    replaceFound({ ...task, text, starts, before }, chooseWatchedExec(text)));
 }

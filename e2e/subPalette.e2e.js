@@ -3,6 +3,59 @@ import { test, expect, dropFile, renderMarkdown, settled, tapOn } from "./fixtur
 // Spec: INV-36, INV-37, INV-53, INV-68, INV-116, INV-145, INV-146.
 // Summary: The tests shall exercise the edit sub-palettes and Delete block in a browser.
 
+test("INV-50, INV-68, INV-145 should keep the palette as wide as its buttons and truncate a long name in both editors", async ({ page }) => {
+  for (const extension of [".md", ".json"]) {
+    const name = "a".repeat(80 - extension.length) + extension;
+    await page.goto("/");
+    await dropFile(page, { name, text: extension === ".md" ? "# Document" : "{}" });
+    await expect(page.locator("body")).toHaveClass(
+      extension === ".md" ? /\bview-markdown\b/ : /\bview-code\b/,
+    );
+    await page.locator("#editBtn").click();
+    const panel = page.locator("#editPalette");
+    const status = page.locator("#paletteStatus");
+    await expect(panel).toBeVisible();
+    await expect(status).toContainText(name);
+
+    const layout = () => panel.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const row = element.querySelector(".edit-palette-row");
+      const items = [...row.children].filter((item) => item.getClientRects().length > 0);
+      const status = element.querySelector(".edit-palette-status");
+      return {
+        contentWidth: element.getBoundingClientRect().width
+          - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth)
+          - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        itemsWidth: items.at(-1).getBoundingClientRect().right - items[0].getBoundingClientRect().left,
+        statusWidth: status.getBoundingClientRect().width,
+        hasOverflow: status.scrollWidth > status.clientWidth,
+        textOverflow: getComputedStyle(status).textOverflow,
+      };
+    });
+
+    async function expectStatusToFit() {
+      await expect(async () => {
+        const { contentWidth, itemsWidth, statusWidth, hasOverflow, textOverflow } = await layout();
+        expect(Math.abs(contentWidth - itemsWidth), "palette content width versus grid items").toBeLessThan(EDGE_TOLERANCE);
+        expect(Math.abs(statusWidth - itemsWidth), "status width versus grid items").toBeLessThan(EDGE_TOLERANCE);
+        expect(hasOverflow).toBe(true);
+        expect(textOverflow).toBe("ellipsis");
+      }).toPass({ timeout: 5_000 });
+    }
+
+    await expectStatusToFit();
+    await page.locator("#paletteGrip").dblclick();
+    await expect(panel).toHaveClass(/edit-palette-minimized/);
+    await expect(status).toBeHidden();
+    await page.locator("#paletteGrip").dblclick();
+    await expect(panel).not.toHaveClass(/edit-palette-minimized/);
+    await expectStatusToFit();
+
+    await status.evaluate((element) => { element.textContent = "Status ".repeat(40); });
+    await expectStatusToFit();
+  }
+});
+
 const TABLE = "| A | B |\n| --- | --- |\n| x | y |";
 const SOURCE = `Keep **this**.\n\nRemove *this*.\n\n${TABLE}\n\nEnd.\n`;
 const MAIN_ROWS = [
@@ -56,6 +109,8 @@ function paletteBounds(page) {
 
 /** Summary: The function shall drag the palette so that its top left is at the specified point. */
 async function dragPalette(page, x, y) {
+  // Why: The palette moves into a smaller viewport one frame after the resize, so a box read before that lies outside.
+  await expect(page.locator("#paletteGrip")).toBeInViewport({ ratio: 0.9 });
   const main = await palette(page).boundingBox();
   const grip = await page.locator("#paletteGrip").boundingBox();
   const gripX = grip.x + grip.width / 2;

@@ -471,6 +471,17 @@ export default class MarkdownTextOps {
     return MarkdownTextOps._inlineInsertPlace(text, MarkdownTextOps._clamp(caret, text), context) !== null;
   }
 
+  /** Spec: INV-151 (3). @purity pure */
+  static textWithEmbeddedPicture(text: string, start: number, end: number, marker: string, context: LexContext): string | null {
+    const place = MarkdownTextOps._inlineInsertPlace(text, start, context);
+    if (!place) return null;
+    if (start !== end && !MarkdownTextOps._inlineInsertPlace(text, end, context)) return null;
+    if (start === end && place.lexed === null) {
+      return MarkdownTextOps._paragraphOnBlankLine(text, start, marker, context.lexBlocks)?.text ?? null;
+    }
+    return text.slice(0, start) + marker + text.slice(end);
+  }
+
   /**
    * Spec: INV-69.
    * Summary: The method shall remove every link the selection touches, or the link the caret is on (its text, edges included, or anywhere in its source), keeping its text and other formats, and return null when there is none.

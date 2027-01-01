@@ -1,6 +1,14 @@
 import { CONFIG } from "../config.ts";
 import { attemptEach, throwFirst } from "../attemptEach.ts";
 import { clearCommitMark, markCommitStart } from "../commitMeasure.ts";
+import { pictureLabel } from "../embeddedImages.ts";
+import { utf8BytesOf } from "../textEncoding.ts";
+import type { DocumentToken } from "../documentTokens.ts";
+import type { TextEditContext } from "../blockEditPorts.ts";
+import type DocumentSession from "./DocumentSession.ts";
+import type OpenedBlock from "./OpenedBlock.ts";
+import type { TextEdit } from "./MarkdownTextOps.ts";
+import MarkdownTextOps from "./MarkdownTextOps.ts";
 import type ApplicationState from "./ApplicationState.ts";
 import type KeepReadingPlace from "./KeepReadingPlace.ts";
 import type { CapturedAnchor } from "./KeepReadingPlace.ts";
@@ -12,6 +20,14 @@ import type { MarkdownDrawingPort, MarkdownLexers } from "../renderingPorts.ts";
 
 /** Summary: The type shall hold a change of a table block that is planned, and the model that it is for. */
 export type TablePlan = TableReplacePlan & { base: MarkdownBlockModel };
+
+type ReadyEmbeddedImage = {
+  kind: "ready";
+  before: MarkdownBlockModel;
+  typed: MarkdownBlockModel;
+  change: BlockChange;
+};
+type EmbeddedImagePlan = ReadyEmbeddedImage | { kind: "invalidPlace" | "fileTooLarge" };
 /** Summary: The type shall hold the id of the block on screen and the id of the block that comes back for it (null: none is left). */
 type HeldPair = [shownId: number | null, comingId: number | null];
 /** Summary: The type shall be where a block goes in: after a block (null: at the end), or at a body offset. */
@@ -111,6 +127,56 @@ export default class EditMarkdownBody {
     return model.insertAfter(isKnown ? at.afterBlockId : null, raw, this._body.lexBlocks, maxCells);
   }
 
+  /** Spec: INV-151 (3). @purity semi-pure-mutable */
+  planEmbeddedImage(
+    opened: OpenedBlock,
+    place: number | InsertPlace,
+    draft: TextEdit,
+    context: TextEditContext,
+    dataUrl: string,
+    session: DocumentSession,
+  ): EmbeddedImagePlan {
+    const before = this._body.getModel();
+    if (!before) return { kind: "invalidPlace" };
+
+    const { text, selStart, selEnd } = draft;
+    const label = pictureLabel(this._body.getBody(), text, Object.keys(before.links));
+    const marker = `![][${label}]`;
+    const markedText = MarkdownTextOps.textWithEmbeddedPicture(text, selStart, selEnd, marker, context);
+    if (markedText === null) return { kind: "invalidPlace" };
+
+    const lexers = this.textLexers();
+    const raw = opened.textToCommit(markedText, lexers);
+    if (raw === null) return { kind: "invalidPlace" };
+    const marked = this.blockChangeOf(before, place, raw);
+    const markedBody = marked.body ?? marked.model.toBody();
+    const markerAt = markedBody.indexOf(marker);
+    if (markerAt < 0) return { kind: "invalidPlace" };
+
+    const definition = `[${label}]: ${dataUrl}`;
+    const candidate = MarkdownTextOps.insertBlockText(markedBody, markedBody.length, definition).text;
+    if (utf8BytesOf(session.toFileText(candidate)).byteLength > CONFIG.fileDrop.maxBytes) return { kind: "fileTooLarge" };
+
+    const typedRaw = opened.textToCommit(text, lexers);
+    const typedChange = typedRaw === null ? null : this.blockChangeOf(before, place, typedRaw);
+    const typed = typedChange?.isChanged ? typedChange.model : before;
+    const change = typed.withBody(candidate, lexers.lexBlocks, CONFIG.edit.diffMaxCells);
+    const last = change.model.getBlocks().at(-1);
+    const hasDefinition = last?.type === "def" && last.raw.trimEnd() === definition;
+    const isDefinitionRead = hasDefinition && change.model.links[label]?.href === dataUrl;
+    if (change.model.isWholeDocument || !isDefinitionRead) return { kind: "invalidPlace" };
+
+    let hasImage = false;
+    /** @purity non-pure */
+    const checkImage = (token: DocumentToken) => {
+      const isInsertedImage = token.type === "image" && token.raw === marker && token.href === dataUrl;
+      if (isInsertedImage) hasImage = true;
+    };
+    lexers.walkTokens(lexers.lexFull(candidate), checkImage);
+    if (!hasImage) return { kind: "invalidPlace" };
+    return { kind: "ready", before, typed, change: { ...change, anchorBlockId: change.model.blockIdAt(markerAt) } };
+  }
+
   /**
    * Spec: INV-46 (21).
    * Summary: The method shall return the block to keep in place over the Undo or the Redo of a replace, as it is shown and as it comes back: the one the replace kept when it starts in what is shown, else the first that starts there and comes back as it is, else the first that starts there when the number of blocks stays, else the one the replace kept.
@@ -131,6 +197,17 @@ export default class EditMarkdownBody {
   /** @purity non-pure */
   setListener(listener: TextChangeListener | null) {
     this._listener = listener;
+  }
+
+  /** Spec: INV-47, INV-48, INV-151 (3). @purity non-pure */
+  insertEmbeddedImage(
+    { before, typed, change }: ReadyEmbeddedImage,
+    scroll: CapturedAnchor | null,
+    closeEditor: () => void,
+  ): Promise<void> {
+    if (this._body.getModel() !== before) throw new Error("The picture plan is for an earlier Markdown body");
+    this._body.takeChangeWithHistory(change, before === typed ? [typed] : [before, typed]);
+    return this._applyChange(before, change, { scroll, anchorBlockId: change.anchorBlockId, closeEditor });
   }
 
   /**
@@ -449,8 +526,8 @@ export default class EditMarkdownBody {
   ): Promise<void> {
     this._unfinished = null; // Why: It holds a model, which the page would keep in memory.
     if (this._body.getModel() !== change.model) this._body.takeChange(change);
-    this._place.waitWith(scroll, anchorBlockId);
     const errors = attemptEach([
+      () => this._place.waitWith(scroll, anchorBlockId),
       () => record?.(),
       () => closeEditor?.(),
       () => this.state.setMarkdownText(this._body.getBody()),

@@ -221,9 +221,11 @@ export default class ViewModeChrome {
     place: (line: number) => { element: HTMLElement; offset: number } | null;
     picked: (line: number) => void;
     sourceText: () => string;
+    readDocumentId: () => number;
   } {
     return {
       sourceText: () => this.parts.showCodeText.shownText(),
+      readDocumentId: () => this.parts.currentCodeDocument.generation,
       entries: () => buildCodeOutline(this.parts.showCodeText.shownText(), languageOrPlaintext(this.parts.currentCodeDocument.fileName())),
       place: (line: number) => this.parts.openCodeEditor()?.linePlace(line) ?? null,
       picked: (line: number) => this.parts.openCodeEditor()?.moveCaretToLine(line),

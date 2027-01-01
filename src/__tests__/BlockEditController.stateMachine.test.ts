@@ -136,6 +136,13 @@ const TARGETS: Record<string, () => BlockEditTarget> = {
   otherBlockTapped: () => ({ kind: "block", id: s.block((b) => b.raw.startsWith("Second")).block.id }),
   tableOperationRequested: () => ({ op: { kind: "insertRow" } }),
   formatKeyPressed: () => ({ kind: "format", command: "bold" }),
+  embeddedImagePrepared: () => ({
+    kind: "embeddedImage",
+    prepare: () => ({ canApply: false, run: () => s.host.showToast(CONFIG.messages.picturePaste.targetChanged) }),
+    outcome: null,
+  }),
+  embeddedImagePreparationFailed: () => ({ kind: "pictureFailure", isCurrent: () => true, reason: "unreadable" }),
+  pictureGuidanceRequested: () => ({ kind: "pictureGuidance", preventPaste: vi.fn() }),
   blockInsertRequested: () => ({ kind: "insert", raw: CONFIG.edit.tableTemplate, opens: "cell" }),
   insertedBlockRendered: () => ({ ...cellTarget(0, 0), selectsAll: true }),
   // Why: DOC has no empty block, so another element stands for it
@@ -222,6 +229,9 @@ const TABLE: Record<string, Record<string, ExpectedCell | null>> = {
   // Why: E and C have a change, which is committed first; with the real TopEditor the commit writes #editor and topEditorMatched follows (AT-TEM-06)
   topEditorChanged: { [B]: [BU, []], [I]: [IU, []], [E]: [IU, ["commitBlock"]], [C]: [IU, ["replaceTableBlock"]], [BU]: null, [IU]: null },
   topEditorMatched: { [B]: null, [I]: null, [E]: null, [C]: null, [BU]: [B, []], [IU]: [I, []] },
+  embeddedImagePrepared: { [B]: null, [I]: null, [E]: [E, ["showToast"]], [C]: null, [BU]: null, [IU]: null },
+  embeddedImagePreparationFailed: { [B]: null, [I]: null, [E]: [E, ["showToast"]], [C]: null, [BU]: null, [IU]: null },
+  pictureGuidanceRequested: { [B]: null, [I]: [I, ["showToast"]], [E]: [E, ["showToast"]], [C]: [C, ["showToast"]], [BU]: null, [IU]: [IU, ["showToast"]] },
 };
 
 const IDS: Record<string, string> = {
@@ -261,6 +271,9 @@ const IDS: Record<string, string> = {
   emptyBlockRendered: "AT-BSM-34",
   topEditorChanged: "AT-BSM-35",
   topEditorMatched: "AT-BSM-36",
+  embeddedImagePrepared: "AT-PIC-04",
+  embeddedImagePreparationFailed: "AT-PIC-04a",
+  pictureGuidanceRequested: "AT-PIC-04b",
 };
 // Summary: The map shall give the taps with unrendered text in #editor an ID of their own.
 const UNRENDERED_TAP_IDS: Record<string, string> = { blockTapped: "AT-BSM-05", cellTapped: "AT-BSM-20", tableSourceTapped: "AT-BSM-22" };
@@ -270,9 +283,9 @@ const CELLS = Object.entries(TABLE).flatMap(([event, row]) =>
   STATES.map((state): [id: string, event: string, state: string, cell: ExpectedCell | null] => [idOf(event, state), event, state, row[state]]),
 );
 
-describe("AT-BSM 11-c block edit state machine: all 228 cells", () => {
-  it("should cover 38 events x 6 states", () => {
-    expect(CELLS).toHaveLength(228);
+describe("AT-BSM 11-c block edit state machine: all 246 cells", () => {
+  it("should cover 41 events x 6 states", () => {
+    expect(CELLS).toHaveLength(246);
   });
 
   it.each(CELLS)("should follow the 11-c table (next state and side effects) for %s %s in %s", async (_id, event, state, cell) => {
@@ -282,9 +295,14 @@ describe("AT-BSM 11-c block edit state machine: all 228 cells", () => {
     if (event === "emptyDocumentStarted") spies.startEmptyDocument.mockReturnValue(new Promise(() => {}));
     const body = s.drawing.body.getBody();
     const stimulus = DOM_STIMULI[event]?.[state];
+    const target = TARGETS[event]?.() ?? null;
     if (stimulus) stimulus();
-    else s.bec.dispatch(event, TARGETS[event]?.() ?? null);
+    else s.bec.dispatch(event, target);
 
+    if (target?.kind === "pictureGuidance") {
+      expect(vi.mocked(target.preventPaste).mock.calls).toEqual(cell === null ? [] : [[]]);
+      expect(s.host.showToast.mock.calls).toEqual(cell === null ? [] : [[CONFIG.messages.picturePaste.openBlock]]);
+    }
     if (cell === null) {
       // Why: "-" means no state change and no side effect at all.
       expect(calledNames(spies)).toEqual([]);
@@ -711,8 +729,8 @@ describe("AT-BSM cell details", () => {
 });
 
 describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () => {
-  it("should have the same 38 events as the table, and the same next state in all 228 cells", () => {
-    expect(Object.keys(TABLE)).toHaveLength(38);
+  it("should have the same 41 events as the table, and the same next state in all 246 cells", () => {
+    expect(Object.keys(TABLE)).toHaveLength(41);
     expect(Object.keys(blockEditStateMachine).sort()).toEqual(Object.keys(TABLE).sort());
     for (const [event, row] of Object.entries(TABLE)) {
       for (const state of STATES) {
@@ -726,7 +744,7 @@ describe("AT-BSM-15 the blockEditStateMachine definition matches the table", () 
           const cells: Transition[] = Array.isArray(def) ? def : [def];
           // Why: The TABLE above expects the else of a double click without a target and the [else] of Enter on the last row, and the first cell elsewhere.
           let expected = cells[0];
-          const lastOnes = ["previewDoubleClicked", "cellBelowRequested", "escapePressed"];
+          const lastOnes = ["previewDoubleClicked", "cellBelowRequested", "escapePressed", "embeddedImagePrepared"];
           if (lastOnes.includes(event)) expected = cells[cells.length - 1];
           if (event === "escapePressed" && (state === E || state === C)) expected = cells[0]; // Why: The else is an Esc of an IME.
           if (event === "cellTapped" && state !== C) expected = cells[0];

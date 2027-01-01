@@ -485,6 +485,7 @@ function hasNestedQuantifier(pattern: string): boolean {
 const LINEAR_NESTED = new Map([
   ["textTransforms.ts", ["^(?:[^\\S\\n]*\\n)*(`{3,})markdown\\s*\\n", "^(?:[ \\t]*\\n)*"]], // Why: These are WRAPPER_OPEN_RE, rule 1 of 5.13, and gapText's pattern for leading blank lines.
   ["classes/MarkdownTextOps.ts", ["^[ \\t]*(?:>[ \\t]*)+", "^[ \\t]*(?:>[ \\t]*)*", "^[ \\t]*(?:>[ \\t]*)*$"]], // Why: These patterns read quote marks.
+  ["embeddedImages.ts", ["^(?:[ \\t>]|(?:[-+*]|\\d{1,9}[.)])(?=[ \\t]))*", "^[ \\t]*(\\[(?:\\\\.|[^\\[\\]\\\\])+\\]:)\\s*<?\\S{1,40}"]], // Why: The branches of each group start with different characters.
   ["diagramFormulaMarks.ts", ["^[ \\t]*mermaid\\b.*\\{\\s*(?:%%.*\\n\\s*)*(?:json|yaml)\\b"]], // Why: This is DATA_INSIDE, in which each note ends at the end of its line.
 ]);
 
@@ -715,7 +716,7 @@ describe("style.css for in-place editing", () => {
     expect(hiding).toMatch(/display:\s*none/);
     expect(ruleBody(css, ".edit-palette.edit-palette-minimized .edit-palette-row + .edit-palette-row")).toBe(hiding);
     expect(ruleBody(css, ".edit-palette.edit-palette-minimized .edit-palette-status")).toBe(hiding);
-    expect(ruleBody(css, ".edit-palette-status")).toMatch(/max-width:\s*220px/);
+    expect(ruleBody(css, ".edit-palette-status")).toMatch(/width:\s*0;\s*min-width:\s*100%;/);
     expect(css).toMatch(/\.edit-palette-btn\[aria-disabled="true"\]/);
     expect(css).not.toMatch(/edit-palette-btn:disabled|edit-palette-btn:focus-visible/);
     for (const [color, light, dark] of [["red", "#CF222E", "#F85149"], ["blue", "#0550AE", "#58A6FF"], ["green", "#1A7F37", "#3FB950"]]) {

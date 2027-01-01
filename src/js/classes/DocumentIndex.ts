@@ -15,7 +15,7 @@ import { replacementCodeHeading } from "../codeHeadingMatch.ts";
 import { createHeadingEntries, createOutlineEntry, firstEntryAfter, fragmentOf, indexBlocksToInsert } from "../indexListChanges.ts";
 import { withHeadingEditPreview } from "../headingEditPreview.ts";
 import HeadingPaging from "./HeadingPaging.ts";
-import type { CodeOutline, OutlineEntry } from "./HeadingPaging.ts";
+import type { CodeOutline, EdgePagingHost, OutlineEntry } from "./HeadingPaging.ts";
 import type BlockEditController from "./BlockEditController.ts";
 import IndexPagerBar from "./IndexPagerBar.ts";
 import type ScrollMemento from "./ScrollMemento.ts";
@@ -51,13 +51,9 @@ export default class DocumentIndex {
   declare _buildFrame: number;
   declare _observer: MutationObserver;
   declare _onResize: () => void;
-  declare _paging: {
+  declare _paging: EdgePagingHost & {
     headings: HeadingPaging;
     bar: IndexPagerBar;
-    afterEdit: AfterEdit;
-    stopScroll: () => void;
-    readerPaged: () => void;
-    revealAt: number | null;
   };
 
   /**
@@ -100,7 +96,9 @@ export default class DocumentIndex {
     this._buildFrame = 0; // Summary: The field shall hold the frame that applies the block changes and updates the pager, or 0 when none is asked for.
     this._paging = {
       headings: new HeadingPaging(this.preview, scrollMemento, readCodeLineElements, () => this.refreshAfterLayout()),
-      bar: new IndexPagerBar(this.panel, (direction) => this.page(direction), () => this._goToCurrent()),
+      bar: new IndexPagerBar(this.panel, (direction) => this.page(direction), () => this._goToCurrent(), (edge) => this._paging.headings.takeEdgePress(edge, this._paging)),
+      isAvailable: () => this.isAvailable(),
+      refreshAfterLayout: () => this.refreshAfterLayout(),
       afterEdit: (run) => run(),
       stopScroll: () => void 0,
       readerPaged: () => void 0,
@@ -375,7 +373,7 @@ export default class DocumentIndex {
     const state = headings.read(headings.syncOutline({ isPaging: true }));
     const label = state.count === 0 ? this._empty.textContent : state.heading?.label ?? null;
     const entry = this._isFull() ? this._findCurrentEntry(state) : null;
-    this._paging.bar.update(label, state.previous !== null, state.next !== null, entry);
+    this._paging.bar.update(label, state.previous !== null, state.next !== null, entry, headings.readDocumentEdges(state.scrollTop));
     if (entry && this._paging.revealAt === state.scrollTop) this._paging.bar.reveal(this.panel, entry);
     this._paging.revealAt = null;
   }

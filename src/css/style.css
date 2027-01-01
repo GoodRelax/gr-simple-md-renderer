@@ -1188,17 +1188,24 @@ body.dark #keyHint {
   background: #ffffff;
 }
 
-#indexPrevBtn {
+#indexCurrentBtn + button {
   margin-inline-start: auto;
 }
 
-#indexPrevBtn,
-#indexNextBtn {
+#indexPager > button:not(#indexCurrentBtn) {
   flex: none;
 }
 
-#indexPager button[aria-disabled="true"] {
+#indexPager svg {
+  vertical-align: -0.125em;
+}
+
+#indexPager button[aria-disabled="true"],
+#indexPager .index-edge-dimmed {
   opacity: 0.5;
+}
+
+#indexPager button[aria-disabled="true"] {
   cursor: default;
 }
 
@@ -1210,8 +1217,7 @@ body.dark #keyHint {
 }
 
 @media (any-pointer: coarse) {
-  #indexPrevBtn,
-  #indexNextBtn {
+  #indexPager > button:not(#indexCurrentBtn) {
     min-width: 44px;
     min-height: 44px;
   }
@@ -2848,7 +2854,8 @@ div.math-pending {
 }
 
 .edit-palette-status {
-  max-width: 220px; /* the 7-column grid: 7 x 28 px + 6 x 4 px */
+  width: 0;
+  min-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

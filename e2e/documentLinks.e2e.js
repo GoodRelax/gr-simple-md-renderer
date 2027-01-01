@@ -1,5 +1,5 @@
 import { CONFIG } from "../src/js/config.ts";
-import { test, expect, dropFile } from "./fixtures.js";
+import { test, expect, dropFile, pausedForKey } from "./fixtures.js";
 
 // Spec: INV-124, INV-126, FS-33, FS-34, PRT-U38, PRT-U39.
 
@@ -161,6 +161,7 @@ test("AT-LNK-33 (INV-126 (5), INV-77 (3)) should leave an open block open at Ent
   await page.locator("#preview p", { hasText: /^edit me$/ }).click();
   await editor.pressSequentially("EDITED");
   await link(page, "two").focus();
+  await pausedForKey(page);
   await page.keyboard.press("Enter");
   await expectJumpedTo(heading);
   await expect(editor).toHaveValue(/EDITED/);

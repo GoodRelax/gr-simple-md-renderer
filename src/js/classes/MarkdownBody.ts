@@ -209,6 +209,19 @@ export default class MarkdownBody {
   }
 
   /**
+   * Spec: INV-48, INV-151 (3).
+   * Why: Preparing the replacement history before taking the body keeps both intact if preparation throws.
+   * @purity non-pure
+   */
+  takeChangeWithHistory(change: BlockChange, previous: readonly MarkdownBlockModel[]) {
+    const history = this._undoModels.concat(previous);
+    const kept = history.slice(Math.max(0, history.length - this._undoMaxSteps));
+    this.takeChange(change);
+    this._undoModels = kept;
+    this._redoModels = [];
+  }
+
+  /**
    * Spec: INV-48.
    * Summary: The method shall move the last model of the undo record away, and put the model that goes on the redo record.
    * @purity non-pure
