@@ -1,6 +1,6 @@
 # GRSMD Gen2 プレリリース総合テスト仕様書
 
-**バージョン:** 2.283
+**バージョン:** 2.284
 **日付:** 2027-01-01 (v2.0: 2026-03-07)
 **対象:** `docs/index.html` (Vite ビルド出力, GitHub Pages HTTPS)
 **目的:** 全機能の正常動作を確認し、公開品質であることを保証する
@@ -5104,6 +5104,24 @@ SC-27・INV-85〜INV-92、INV-80 (1)(5)(6)、FS-23、仕様 5.19。オーナー�
 
 ---
 
+### PRT-AJ25: 大きなコードファイルの表示と操作
+
+`@manual`
+
+| 項目 | 詳細 |
+| --- | --- |
+| **前提条件** | Chromium、WebKit、Firefox。20,000 行の JSON と、日本語文字列を含む 5,000 行の Python ファイルを用意する。先頭から離れた行に検索用の語と横に長い行を置く。JSON の末尾に目次に出るキーを置く |
+| **手順** | 1. 各ファイルを落とす。End とスクロールバーで末尾へ移動する。JSON の末尾のキーへ [Index] で移動する |
+|  | 2. 画面外の語を [Find] とブラウザのページ内検索で探す。256 行目から 257 行目までを選んでコピーし、テキスト欄へ貼る |
+|  | 3. 長い行の末尾まで横にスクロールする。横の位置を保ったまま、縦に全体をスクロールする。途中の行でテーマと倍率を変え、窓の幅も変える |
+|  | 4. JSON を折りたたんで展開する。印刷プレビューで先頭、ブロックの境と末尾を見る |
+| **期待結果** | - システムは先頭の画面を先に出す。各移動操作で目的の行へ届く。どちらの検索も画面外の語へ移動し、アプリは一致を印で示す |
+|  | - 貼った文字と改行は選択した範囲と一致する。長い行の末尾まで読める。縦に動かしても横の位置と範囲の変化は 2 px 以内とする。テーマ、倍率と窓の幅を変えても、同じ行を読み続けられる |
+|  | - システムは折りたたみと展開の後に表示順で行番号を振る。印刷は全行を含み、行番号はブロックの境で続く。言語に色があり、色が遅れて届いたときも、色付けの前後で読む位置と行番号を保つ |
+| **備考** | INV-152、5.5、5.9。自動では AT-SFR-38〜49、AT-LFO-01〜08。ブラウザのページ内検索、スクロールバーのドラッグ、倍率と印刷プレビューは手で確かめる |
+
+---
+
 ## セクション AK: (欠番)
 
 **2026-12-12 に外した (オーナーの裁定 D40、JGQA PT-4)。** PRT-AK01〜AK12 は番号を使い回さない。
@@ -5977,7 +5995,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-KEY | 主の修飾キーのショートカット (02: コードビューの主 + S はコードのファイルを保存する (INV-90)。04 (G49): 検索ボックスなどの入力要素では、ブロック編集欄を開いたままでも主 + B / I を横取りせず、書式を付けない。08: Redo のキー。09: 1 文字のショートカットと修飾キーのガード (`c`・`l`・`d`・`r`・ArrowDown に Ctrl / Meta / Alt)。10: Save as の 2 つ目のキーの判定 `isSecondSaveAsKey` (AltGr・ほかの字・IME・Mac は当たらない)。11: Ctrl+Alt+S は、どの画面でも主 + Shift + S と同じに動く。12: ヘルプと README のキーの表記が `CONFIG.secondSaveAsKey` と同じ。13: 押し続けた Ctrl+Z の繰り返しでは、未保存の印を計算し直さない。14: 主 + Enter は、セルと表の原文で下のセルへ移り、ほかの所ではブラウザの物) | INV-13 (試験 09)、INV-14、INV-118 (試験 14)、INV-58〜60、INV-59 (a)、INV-80 (7)、INV-90 (試験 02) | UIController.shortcuts.test.ts、UIController.keyboard.test.ts (09)、UIController.document.test.ts (13) | 01〜14 |
 | AT-DBL | 編集モードでないときのダブルクリック (裁定 AQ3: 08: タッチと空の pointerType のダブルタップでは編集を始めない、13: タッチのダブルタップの後のブラウザの dblclick では何も開かない、15: タッチの押下の後でもマウスのダブルクリックは開く (最後の押下で決める)、16: タッチで [Edit] の後のブロックのタップで開く、17: 初期状態で `#editor` が空のとき、タッチのダブルタップで空の文書を始めない。ペンはタッチと同じ (裁定 AQ13): 18: ペンのダブルタップで編集を始めず、[Edit] の後のペンのタップで開く、19: 初期状態でペンのダブルタップで空の文書を始めない) | INV-29 (試験 16)、INV-31、INV-57 | UIController.doubleClick.test.ts | 01〜19 |
 | AT-PAN | `DiagramPanController` (図のパンの終わり 01〜03、始まりは閾値を超えたとき (5px ちょうどでは始まらない。`utils.isBeyondDragThreshold`) 04)。04 の閾値の決まりそのもの (INV-29・INV-68・INV-74 (2)・3.5 の図のパンに共通) は 07 (utils.test.ts)。05: パンを作るのは `pointer: fine` かつ `any-pointer: coarse` でないときだけ、ズームとコピーは `pointer: fine` のとき (`utils.enabledDiagramControls`。`main.ts` が使う) | INV-16 (試験 05)、INV-16b (試験 05)、FS-09、INV-29、INV-68、INV-74 | DiagramPanController.test.ts (06: パンの終わりの `click` だけを止め、次の押下と Enter は止めない)、utils.test.ts (05、07) | 01〜07 |
-| AT-SFR | `SourceFileRenderer` (01・07: コードビューの Reload。02: コンストラクタ、03: `destroy` (Clear)、04: 色付け (束に無い言語と表に無い拡張子は plaintext)、05: 外からの import が無い、06: 色付けの HTML を行に分ける。08〜13: 読んだ文字の受け取り、`readText`、`showText`、`takeSavedFile`、`highlightText`、編集欄の上に色付けし直さない。14: 表示の行を最後の行から外す (WebKit の 2 乗の時間。レビュー 1 回目の M1))。15〜27: 長いコードの裏の色付け (INV-127): 15: 長い文字だけが Worker へ行く、16: 遅れた色、17: 10 秒であきらめる、18: Worker を使えない、19・20: 別の文書・[Clear] で止める、21: 待つ間のテーマ、22: Reload と、待つ間に始めた編集、23: 編集欄の色、24: 遅い文字の編集欄は色なし、25: 編集の出入り、26: highlight.js の待ちと合わせて 3 秒まで、27: 途中の失敗、28: 編集欄のための色付けをあきらめたときは、知らせる文を渡すだけで自分ではトーストを出さない。表示のためのときは出す (INV-130 (5))、29: highlight.js を待つ間に始めた編集、30: `releaseCodeView` は、最後の行から 256 行ずつ外し、遅い塊が 2 つ続くたびにもう一方の端を 4 行で測って、速ければ替える。最後の行から速いときと、遅い塊が 1 つだけのときは、もう一方の端を測らない (5.19.5)、31: 編集を始めて打つ間が過ぎたら、言語ごとに 1 回だけ、文字の始めを主スレッドで色付けする (31a)。短い文字・色の無い言語・あきらめた文字では何もしない (31b)、32: 編集欄と同じ `id` の要素を持つ文書の後でも、コードを描く、33: highlight.js か裏の色を待つ間に別の名で保存すると、待ちの後も新しい名と言語のまま、35: コードビューは、文書の同じ `id` の要素を空にせず、色も付けない。34: Reload の後の描き直しも、読み直したファイルの大きさと日時を出す、36: 描いた事の知らせ `onShown` は、描いたその場で 1 度だけ来て、highlight.js か裏の色を待つ間に別の文書が来れば来ない、37: 検索に渡す表示の行と文字は、コードビューの物だけで、文書の同じ `id` の要素を含まない | INV-15 (試験 01・07)、FS-04 (試験 07)、FS-03・5.5 (試験 02・06)、FS-07・INV-13 (試験 03)、FS-03・INV-05・5.3 (試験 04)、INV-07 (試験 05)、INV-86・INV-89・INV-90 (試験 08〜14)、INV-140 (2) (試験 32・35)、INV-90 (7-g) (試験 33)、INV-89 (6) (試験 34)、INV-81 (3)・INV-127 (1) (試験 36)、INV-80 (1) (試験 37) | SourceFileRenderer.test.ts (01〜14、30、34、37)、SourceFileRenderer.background.test.ts (15〜29、31〜33、35、36) | 01〜37 |
+| AT-SFR | `SourceFileRenderer` (01・07: コードビューの Reload。02: コンストラクタ、03: `destroy` (Clear)、04: 色付け (束に無い言語と表に無い拡張子は plaintext)、05: 外からの import が無い、06: 色付けの HTML を行に分ける。08〜13: 読んだ文字の受け取り、`readText`、`showText`、`takeSavedFile`、`highlightText`、編集欄の上に色付けし直さない。14: 表示の行を最後の行から外す (WebKit の 2 乗の時間。レビュー 1 回目の M1))。15〜27: 長いコードの裏の色付け (INV-127): 15: 長い文字だけが Worker へ行く、16: 遅れた色、17: 10 秒であきらめる、18: Worker を使えない、19・20: 別の文書・[Clear] で止める、21: 待つ間のテーマ、22: Reload と、待つ間に始めた編集、23: 編集欄の色、24: 遅い文字の編集欄は色なし、25: 編集の出入り、26: highlight.js の待ちと合わせて 3 秒まで、27: 途中の失敗、28: 編集欄のための色付けをあきらめたときは、知らせる文を渡すだけで自分ではトーストを出さない。表示のためのときは出す (INV-130 (5))、29: highlight.js を待つ間に始めた編集、30: 平らなビューの `releaseCodeView` は、最後の行から 256 行ずつ外し、遅い塊が 2 つ続くたびにもう一方の端を 4 行で測って、速ければ替える。最後の行から速いときと、遅い塊が 1 つだけのときは、もう一方の端を測らない (5.19.5)、31: 編集を始めて打つ間が過ぎたら、言語ごとに 1 回だけ、文字の始めを主スレッドで色付けする (31a)。短い文字・色の無い言語・あきらめた文字では何もしない (31b)、32: 編集欄と同じ `id` の要素を持つ文書の後でも、コードを描く、33: highlight.js か裏の色を待つ間に別の名で保存すると、待ちの後も新しい名と言語のまま、35: コードビューは、文書の同じ `id` の要素を空にせず、色も付けない。34: Reload の後の描き直しも、読み直したファイルの大きさと日時を出す、36: 描いた事の知らせ `onShown` は、描いたその場で 1 度だけ来て、highlight.js か裏の色を待つ間に別の文書が来れば来ない、37: 検索に渡す表示の行と文字は、コードビューの物だけで、文書の同じ `id` の要素を含まない。38〜49: 大きなコードビュー (AT.3) | INV-15 (試験 01・07)、FS-04 (試験 07)、FS-03・5.5 (試験 02・06)、FS-07・INV-13 (試験 03)、FS-03・INV-05・5.3 (試験 04)、INV-07 (試験 05)、INV-86・INV-89・INV-90 (試験 08〜14)、INV-140 (2) (試験 32・35)、INV-90 (7-g) (試験 33)、INV-89 (6) (試験 34)、INV-81 (3)・INV-127 (1) (試験 36)、INV-80 (1) (試験 37)、INV-152 (試験 38〜49) | SourceFileRenderer.test.ts (01〜14、30、34、37〜45、47〜49)、SourceFileRenderer.background.test.ts (15〜29、31〜33、35、36、46) | 01〜49 |
 | AT-UTL | `utils.ts` の関数 (01: `escapeHtml`、02: `formatDateTime`、03 は欠番、04: `applyTheme`、05: `systemTheme`、06: `isApplePlatform`、07: `isTypingTarget`、08: `showActionToast` (ボタンは 1 回動いてトーストを消す、時間で消える、`.toast-action` は押下を受ける) と `isInActionToast`、09: `isPointerlessClick`、10: `placeIn`、11: `isImeKey`、12: トーストは、始めに渡した要素に出る、13: 画面を動かすキーで値を変える部品)。`isBeyondDragThreshold` は AT-PAN-07 | FS-01・FS-03 (試験 01)、FS-03・5.9 (試験 02)、5.12 (試験 03)、FS-06 (試験 04・05)、INV-12 (試験 05)、INV-14 (試験 06・07)、INV-74 (1) (試験 07)、INV-108・5.12 (試験 08)、INV-30・3.5 (試験 09)、CON-03 (試験 10)、INV-27・INV-28・INV-64 (試験 11)、INV-140 (2) (試験 12)、INV-14 (8)・INV-78 (2-a) (試験 13) | utils.test.ts | 01・02・04〜13 |
 | AT-RLD | `UIController.reloadDocument` と `DocumentOpening` の Reload (各ビューの Reload、保存先が無いときのトースト、読み込みの失敗) | FS-04、FS-20、INV-55 | UIController.handleReload.test.ts | 01・02 |
 | AT-TPA | タッチのペーストの助け: 初期状態で `#editor` が空のときだけ、プレビューの押下で `#editor` にフォーカスを移す | FS-16 | UIController.touchPasteAssist.test.ts | 01 |
@@ -6019,6 +6037,7 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 | AT-IND | `indentText.ts` (1 段の推し量り、Tab / Shift+Tab と選択、Enter のインデント。14: `indentChange` は全体へのインデントと同じ結果を、触れる行の変わった部分として返す。15: 5 MB の文字で触れる行だけを読む (回数で数える。N1)) | INV-87 | indentText.test.ts | 01〜15 |
 | AT-JFO | `jsonFold.ts` (オーナーの例 (01・02)、深い順、一番外、読めない JSON、文字列の中、1 行の JSON、空の組。13: 1 MB (時間は `GRSMD_PERF=1` のときだけ)。14: 畳む組の外の行末の空白を保つ。15: 要素を `, ` でつなぐ (カンマが行頭でも)) | INV-92 | jsonFold.test.ts | 01〜15 |
 | AT-JWC | 大きな JSON の色付け。単体・結合は AT.3、ブラウザの操作・位置・通知・印刷は AT.4 | INV-148、5.31 | jsonTokens.test.ts、nearScreenRange.test.ts、JsonWindowLayer.test.ts、CodeEditor.test.ts、CaretGapMeter.test.ts、codeEditWiring.test.ts、jsonColors.e2e.js | 01〜52 |
+| AT-LFO | 大きなコードファイルを開いた後の表示と操作 (AT.4) | INV-152、5.5、5.9 | largeFileOpen.e2e.js | 01〜08 |
 | AT-NF6 | 大きな JSON の色の層の遷移、計測とコード編集欄の出来事 | 11-w、INV-148、5.31 | nddFixN6.test.ts、codeEditWiring.test.ts、JsonWindowLayer.test.ts、CodeEditor.test.ts | 01〜11 |
 | AT-XFE | 大きな JSON の編集 (01: 長い文字列の途中の入力と横移動、02: 数が並ぶ行の部分更新、03: 読みの状態が一致した後の再利用、04: とても長い双方向の行の色なし表示と復帰、05: 上限を超えた後の幅の更新、06: 改行後の両側の断片と色) | INV-148、INV-85、5.31 | crossFixE.test.ts | 01〜06 |
 | AT-COL | `codeOutline.ts` (10 の言語、import のまとめ (16)、投げない (17)、1 MB (18。時間は `GRSMD_PERF=1` のときだけ)。11・15・20: `package` は import ではない。19: C# の `#` の行は並びを切らない。21: JavaScript / TypeScript の、行をまたぐテンプレート文字列と `${ }` の中。22: 正規表現・文字列・コメントの中のバッククォート。23: 閉じないバッククォートの後の見出しは残る。24: Go の raw 文字列) | INV-91 | codeOutline.test.ts | 01〜24 |
@@ -6084,6 +6103,13 @@ SC-29、INV-104 (仕様)。起動役の仕様 `spec/grsmd_launcher_spec_en.md` �
 AT の ID の無い試験も `npm test` の全件に含まれる。2026-10-29 の時点で、それは次の 18 ファイルの 97 件 (`it.each` などは 1 件と数える。多くは名前か外側の `describe` に INV や仕様の節を書く): `BlockEditController.gap.test.ts` (4)、`BlockEditController.test.ts` (8)、`DocumentSession.test.ts` (1)、`MarkdownBlockModel.planTableReplace.test.ts` (3)、`LocalFileAccess.test.ts` (4)、`MarkdownRenderer.blocks.test.ts` (1)、`MarkdownRenderer.purifyConfig.test.ts` (5。設定を 1 度だけ与えることの試験)、`MarkdownTextOps.test.ts` (1)、`EditMarkdownBody.test.ts` (1)、`drawingSide.test.ts` (14)、`SaveMarkdownDocument.file.test.ts` (4)、`UIController.editMode.test.ts` (9)、`UIController.handleRender.test.ts` (6)、`UIController.palette.test.ts` (14)、`UIController.save.test.ts` (1)、`preprocessInput.test.ts` (12)、`stateTable.test.ts` (4。ファイルの全部)、`staticChecks.test.ts` (5。「style.css for in-place editing」の一部)。族に番号を足すまでは、ここに挙げて残す (監査の Medium 46、監査の直しのレビュー (1 回目) の L32。`SourceFileRenderer.test.ts`・`utils.test.ts`・`MarkdownRenderer.test.ts`・`config.test.ts` には番号を足した)。
 
 ### AT.3 個別に定める試験
+
+| ID | 大きなコードビューの単体試験 (INV-152。46 は `SourceFileRenderer.background.test.ts`、ほかは `SourceFileRenderer.test.ts`) |
+| --- | --- |
+| AT-SFR-38〜40 | 38 は新しい DOM を入れる前に縦と横の位置を戻す。39 は 2,000 行を平らな構造にする。40 は 2,001 行と 100,000 行で 256 行ずつに分け、最後のブロックの行数と末尾の空行を確かめる |
+| AT-SFR-41・42 | 41 はブロックをまたいで原文の順に行を読み、横幅の見本を外す。42 は遅れて色が届いたとき、ブロックの境をまたぐ色と行数を確かめる |
+| AT-SFR-43〜45 | 43 は長さの異なる 5,000 行の日本語を使い、最も幅の広い見本と 64 行の上限を確かめる。44 は字数の少ないタブの行を幅で選ぶ。45 は半角と全角を混ぜた字数の多い候補と比べ、先頭から離れた幅の広い行を選んで原文を保つ |
+| AT-SFR-46〜49 | 46 は遅れて色が届いても、ブロックをまたぐ逆向きの選択を保つ。47 は色のトークンや見えない文字の印が多い行で、横幅の見本の要素数を抑え、原文の行の色と印を保つ。48 はビューが替わるまで同じ行の一覧を使う。49 はブロックと見本を、時間を測らずに外す |
 
 | ID | 大きな JSON の単体・結合試験 (INV-148) |
 | --- | --- |
@@ -6514,5 +6540,6 @@ Windows の `launcher.e2e.js` は、試験専用の `LOCALAPPDATA` に書き役�
 | codeEditorTyping.e2e.js | PRT-AJ19 の手順 (INV-86): `.js` のダークとライト、Enter と Backspace、ブロックコメント、[Light] と [Edit]、`.json` の変換 (Chromium は DevTools protocol と合成の事象、WebKit は合成の事象)、Safari 17.2 より前の模擬 (短い行と長い行)、30 KB の 1 行の色、画面の近くの範囲、開始とジャンプのフレーム、Enter の直後の打鍵、Search と変換、ASCII とタブの字の位置、見える字とカーソルの所の差 (INV-130。48 KB の 1 行、かな、かなが大部分、CSS の `zoom` 6 つ。色が消えるのは WebKit のかなと `zoom` だけ)、長い行の貼り付け・Undo・Redo で色が消え、戻り、トーストが 1 回だけ出ること (WebKit)、色の無い `.txt` の長い行 (INV-130 (7)。トーストは出ない)、色のある時も消した時も検索の印が一致の字の所にあること (INV-130 (6))、打鍵の途中の字の位置、3,000 字の前後と打鍵で 3,000 字をまたぐ行、タッチの端末、iPad の横の模擬、256 字をまたぐ打鍵、上の行を消して画面に入る長い行、マウスのホイールのスクロール、長い行への 46,000 行の貼り付け、48 KB を超える文字の検索の印と選択の帯の所 (100 KB の 1 行、30,000 行。倍率を変えた後も。INV-80 (5)、INV-86 (2))。打鍵とフレームごとの層と色の範囲 (各キーの後に読んだフレームが 1 つ以上あること)、画面の画素を見る。「止まる前」の試験は、Playwright の時計を止めるか、ページの 200 ms の timer を止める (フレームは本物のまま走る) か、各キーで行番号が変わっていないことで、止まる前であることを確かめる。打鍵の時間の試験は全件の実行で走らせず、`npm run test:e2e:perf` (1 並列、`GRSMD_PERF=1`、P コアへ固定 (Chromium の GPU プロセスは外れる)。固定できない機械では、固定しなかったことを出力に書く。仕様 5.19.12) だけで基準を確かめる (キーからフレームの上限は中央値で Chromium 50 ms、WebKit 250 ms。仕様 5.19.12) | PRT-AJ19 |
 | codeEditor.e2e.js | コード編集モード: `.json` で `e`・打つ・Tab・主 + Z・Ctrl+Shift+[、表示の Ctrl+← / → (未保存にならない)、`p` のコマンドパレット、目次の JSON のキー、編集中の [All] と主 + Z、Shift_JIS のファイルを `x.md` に Save as (UTF-8 とトーストと Markdown のビュー)、40 KB の色付きのファイルを、ダークとライトで、続けてと 0.3 秒おきに打つ: どの打鍵の後も層が見え、textarea の字が透明で、層の文字が編集欄の文字と同じ。1 打鍵は層の 1〜2 か所だけを書き、行番号を書かない。打った行に highlight.js の色。止まった後に行番号が合い、層の高さが行の数に合う (INV-86、BI-26)。IME の変換中の字が層に下線 (CSS Custom Highlight) 付きで出て、変換中の字の行は 1 回で色付けし、確定で下線が消える (INV-86 (c)。Chromium だけ: DevTools の `Input.imeSetComposition`)。`.html`・`.vue`・`.svelte` の `<script>`・`<style>` で 0.3 秒おきに打っても、どの打鍵の後も打った行に highlight.js の色がある (INV-86 (b))。20 KB の 1 行の JSON で 0.3 秒おきに字・Enter・Backspace を打つと、どの打鍵の後も (打鍵の処理の中で) 行が色付きのまま字を持ち、止まると打った名前が 1 つの文字列の色になる (INV-86 (b-1)(b-2))。100 KB の JSON を表示と編集で畳む前後で色が付き、48 KB の色なし通知が出ない (INV-148、INV-92)。30,000 行の短い行のファイルで、色の層の行が、画面でも紙でも、拡大しても (110・125 %) 行番号の横にあり、表示の時と同じ所にある (INV-85 (1-j))。115・175 % では、色の層の行が、行番号から 2 px より近くにあり、下の方で 1 行を足した後も同じ (INV-85 (1-k))。試験の名前に要求の ID | PRT-AJ03〜AJ05、PRT-AJ08、PRT-AJ11〜AJ15、PRT-AJ19、PRT-AJ21 |
 | jsonColors.e2e.js | AT-JWC-10: `.json`・`.jsonc` の 49,152/49,153 字と縦の範囲。11: 新上限の両側、打鍵と貼り付け、通知回数と Reload。12: 350 KB の折りたたみ・展開と Undo・Redo。13: `.jsonc` のコメント途中への検索移動。14: 長い行の横の範囲と検索の印。15: 100,000 行で 8 倍率、桁の境目と最終行、改行・削除・倍率変更後の高さ (Chromium・WebKit・Firefox)。16: 画面外と未保存の印刷、画面上限を超えた場合と片付け。表示側の Worker を断った場合も AT-JWC-13 で確認する | PRT-AJ21〜AJ23 |
+| largeFileOpen.e2e.js | AT-LFO-01: 20,000 行の JSON を先頭から表示し、画面外のブロックの配置を遅らせる設定と仮の高さを確かめる。対応するブラウザでは、末尾が最初は配置されず、移動後に配置されることも確かめる。End、スクロールバーの末端に相当する位置、目次で最終行へ移動する。02: [Find] で離れた行へ移動し、一致した語の範囲に色を付ける。03: ブロックの境をまたぐ選択を実際のクリップボードでコピーして貼る (`@alone`)。04: 色付きの日本語の Python ファイルで、長い行の原文を保ち、末尾の印の左右両端まで横に移動する。05: 印刷の全行の配置、ブロックの境と連続する行番号を確かめる。06: ダークからライトへ切り替え、窓の幅を変えても読む行の位置を保つ。07: JSON の折りたたみと展開の後に、境の両側と末尾の行番号を調べ、境の描画を数字の参照画像と比べる (`@alone`。混むと Windows の WebKit がフレームを止める。RVF-228)。08: 日本語と見えない文字の印を含むファイルの全ブロックを通って縦に移動し、横の位置と範囲を 2 px 以内に保つ | PRT-AJ25 |
 | paletteDoubleClick.e2e.js | パレットのグリップのダブルクリック (INV-68、PD1〜PD3): マウスのダブルクリックで最小化・復活し、グリップの位置・開いた編集欄のフォーカスと選択を保ち、文字を選ばず、ブロックを開かず本文を変えない。移動や長押しの後のクリックをブラウザがダブルクリックと数えても切り替えない。ボタンのダブルクリックでは最小化しない。touch: すばやい 2 回のタップで 1 回だけ切り替え、拡大しない (タップは pointerType touch で届く)。間をあけた 2 回では切り替えない | PRT-AI01、PRT-AI02 |
 | eventOrder.e2e.js | 変えたセルを開いたままのパレットの [保存] と Ctrl+S (INV-33、INV-58) と、「Paste copied link」(INV-69): 保存の窓とクリップボードの読み取りを、押下の処理が終わる前に呼び、呼ぶ時に `navigator.userActivation.isActive` が真で、書いた中身に変更が入る。表の挿入の直後の [Edit] は何も開かず、続けた 2 回の挿入は後の表の最初のセルだけを開く (INV-52)。編集モードでないときのセルのダブルクリックは、パレットの出た後のどのフレームでも、セルを ±1 px に残す (INV-46、INV-57)。[?] のマウスの長押し・外へずらす・Enter と、長押しの窓を Esc で閉じた後の Enter (1 回目でヘルプが開く) (SC-16、SC-17)。Chromium・WebKit・Firefox | — |

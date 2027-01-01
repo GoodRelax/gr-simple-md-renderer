@@ -105,6 +105,26 @@ describe("SourceFileRenderer: long code in the background (INV-127)", () => {
     expect(toasts()).toEqual([]);
   });
 
+  it("AT-SFR-46 (INV-152) should preserve a backward selection across blocks when colors arrive", async () => {
+    const { renderer, workers } = setup();
+    const text = `${"const old = 0;\n".repeat(255)}const before = 1;\nconst after = 2;${"\nconst next = 3;".repeat(1_744)}`;
+    const meta = await open(renderer, text);
+    expect(meta.language).toBe("plaintext");
+
+    const lines = renderer.readCodeLineElements();
+    const selection = document.getSelection()!;
+    selection.setBaseAndExtent(lines[256].firstChild!, 2, lines[255].firstChild!, 8);
+    expect(selection.toString()).toBe("fore = 1;co");
+
+    await finish(workers);
+
+    expect(recolored.map((metadata) => metadata.language)).toEqual(["javascript"]);
+    const coloredLines = renderer.readCodeLineElements();
+    expect(coloredLines[256].contains(selection.anchorNode)).toBe(true);
+    expect(coloredLines[255].contains(selection.focusNode)).toBe(true);
+    expect(selection.toString()).toBe("fore = 1;co");
+  });
+
   it("AT-SFR-26 (1) should end the two waits together at highlightWaitMs when highlight.js is late, and never make a short text wait for a worker", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     /** Summary: The function shall open a text with highlight.js coming after ms, and return when the view showed it. */

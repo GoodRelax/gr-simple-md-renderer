@@ -262,6 +262,24 @@ describe("SourceFileRenderer", () => {
       expect([meta.fileName, meta.fileSize, meta.lineCount]).toEqual(["a.txt", 4, 2]);
     });
 
+    it("AT-SFR-38 (INV-144) should reset both preview scroll axes before inserting a new code view", async () => {
+      const { renderer, previewEl } = createRenderer();
+      previewEl.innerHTML = '<div id="codeViewBody"><span class="code-line">old</span></div>';
+      previewEl.scrollTop = 420;
+      previewEl.scrollLeft = 120;
+      const resetOpenScroll = renderer._resetOpenScroll.bind(renderer);
+      const reset = vi.spyOn(renderer, "_resetOpenScroll").mockImplementation(() => {
+        expect(previewEl.firstElementChild).toBeNull();
+        resetOpenScroll();
+        expect([previewEl.scrollTop, previewEl.scrollLeft]).toEqual([0, 0]);
+      });
+
+      await renderer.render(new File(["new"], "new.txt"), () => true, "new", () => {});
+
+      expect(reset).toHaveBeenCalledTimes(1);
+      expect(lines(previewEl)).toEqual(["new"]);
+    });
+
     it("AT-SFR-09 should read through readText (the opened encoding) on reload", async () => {
       const { renderer, previewEl } = createRenderer();
       const handle = { getFile: async () => sjisFile() };
@@ -352,6 +370,170 @@ describe("SourceFileRenderer", () => {
       renderer.recolor(); // Why: The second showing is colored already.
       expect(viewRecolored).not.toHaveBeenCalled();
       expect((previewEl.querySelector("#codeViewBody") as Element).innerHTML).toContain("hljs-keyword");
+    });
+  });
+
+  describe("Large code views (FS-03)", () => {
+    it("AT-SFR-39 (FS-03) should preserve the flat markup for 2,000 lines", async () => {
+      const { renderer, previewEl } = createRenderer();
+      const text = "<&\n".repeat(1_999);
+      await renderer.render(new File([text], "small.txt"), () => true, text, () => {});
+      const expected = '<span class="code-line">&lt;&amp;</span>'.repeat(1_999) + '<span class="code-line"></span>';
+      expect(previewEl.innerHTML).toBe(`<div id="codeViewBody">${expected}</div>`);
+    });
+
+    it.each([
+      [2_001, 8, 209],
+      [100_000, 391, 160],
+    ])("AT-SFR-40 (FS-03) should group %s lines into numbered blocks and include the empty last line", async (lineCount, blockCount, lastBlockLines) => {
+      const { renderer, previewEl } = createRenderer();
+      const text = "x\n".repeat(lineCount - 1);
+      await renderer.render(new File([text], "large.txt"), () => true, text, () => {});
+
+      const blocks = Array.from(previewEl.querySelectorAll<HTMLElement>("#codeViewBody > .code-line-block"));
+      expect(blocks).toHaveLength(blockCount);
+      expect(blocks.map((block) => [
+        block.style.getPropertyValue("--code-block-start").trim(),
+        block.style.getPropertyValue("--code-block-lines").trim(),
+        block.childElementCount,
+      ])).toEqual(Array.from({ length: blockCount }, (_, index) => {
+        const count = index === blockCount - 1 ? lastBlockLines : 256;
+        return [String(index * 256), String(count), count];
+      }));
+      const lines = renderer.readCodeLineElements();
+      expect(lines).toHaveLength(lineCount);
+      expect(lines[lineCount - 1].textContent).toBe("");
+    }, 20_000);
+
+    it("AT-SFR-41 (INV-80) should read the lines in order across blocks and exclude width samples", async () => {
+      const { renderer, previewEl } = createRenderer();
+      const sourceLines = Array.from({ length: 2_001 }, (_, index) => `line ${index}`);
+      const wideLine = `\t${"wide".repeat(300)}`;
+      sourceLines[1_900] = wideLine;
+      const text = sourceLines.join("\n");
+      await renderer.render(new File([text], "ordered.txt"), () => true, text, () => {});
+
+      expect(previewEl.querySelector(".code-width-probe")?.textContent).toContain(wideLine);
+      expect(Array.from(renderer.readCodeLineElements(), (line) => line.textContent)).toEqual(sourceLines);
+      expect(renderer.readDrawnLinesText()).toBe(text);
+    });
+
+    it("AT-SFR-43 (INV-152) should keep at most 64 width samples for 5,000 distinct Japanese lines", async () => {
+      const { renderer, previewEl } = createRenderer();
+      const sourceLines = Array.from({ length: 5_000 }, (_, index) => `${"\u65e5".repeat(1 + index % 80)} ${index}`);
+      const widest = "\u754c".repeat(100);
+      sourceLines[4_999] = widest;
+      const text = sourceLines.join("\n");
+      await renderer.render(new File([text], "japanese.txt"), () => true, text, () => {});
+
+      const samples = Array.from(previewEl.querySelectorAll(".code-width-line"), (line) => line.textContent);
+      expect(samples.length).toBeLessThanOrEqual(64);
+      expect(samples).toContain(widest);
+      expect(samples).not.toContain(sourceLines[0]);
+    });
+
+    it("AT-SFR-44 (INV-152) should keep a wide tabbed line with fewer characters than its rivals", async () => {
+      const { renderer, previewEl } = createRenderer();
+      const sourceLines = Array.from({ length: 2_001 }, (_, index) => `${" ".repeat(index % 96)}\tx`);
+      const widest = `${"\t".repeat(30)}end`;
+      sourceLines[1_901] = widest;
+      const text = sourceLines.join("\n");
+      await renderer.render(new File([text], "tabs.txt"), () => true, text, () => {});
+
+      const samples = Array.from(previewEl.querySelectorAll(".code-width-line"), (line) => line.textContent);
+      expect(samples.length).toBeLessThanOrEqual(64);
+      expect(samples).toContain(widest);
+    });
+
+    it("AT-SFR-45 (INV-152) should sample a far line whose wide glyphs outrank longer mixed text", async () => {
+      const { renderer, previewEl } = createRenderer();
+      const widest = `${"\u754c".repeat(550)}<&`;
+      const sourceLines = Array.from({ length: 5_000 }, (_, index) =>
+        index < 60 ? `${"x".repeat(600)}\u65e5${index}` : `row ${index}`,
+      );
+      sourceLines[4_800] = widest;
+      const text = sourceLines.join("\n");
+      await renderer.render(new File([text], "far.txt"), () => true, text, () => {});
+
+      const samples = Array.from(previewEl.querySelectorAll(".code-width-line"), (line) => line.textContent);
+      expect(samples).toContain(widest);
+      expect(renderer.readCodeLineElements()[4_800].textContent).toBe(widest);
+    });
+
+    it("AT-SFR-47 (INV-152) should bound probe elements for distant lines with dense syntax and hidden marks", async () => {
+      const { renderer, previewEl } = createRenderer();
+      const tokenLine = "7,".repeat(3_000);
+      const coloredLine = '<span class="hljs-number">7</span>,'.repeat(3_000);
+      const prefix = `[\n${"0,\n".repeat(1_998)}`;
+      const suffix = `\n"${"a\u200b".repeat(1_025)}"\n]`;
+      const text = prefix + tokenLine + suffix;
+      colorizerMock.isKnownLanguage.mockReturnValue(true);
+      colorizerMock.color.mockReturnValue({ html: prefix + coloredLine + suffix, isFailed: false });
+
+      await renderer.render(new File([text], "dense.json"), () => true, text, () => {});
+
+      const probe = previewEl.querySelector(".code-width-probe");
+      expect(probe?.textContent).toContain(tokenLine);
+      expect(probe?.querySelectorAll("*").length).toBeLessThanOrEqual(66);
+      expect(previewEl.querySelectorAll(".code-line .hljs-number")).toHaveLength(3_000);
+      expect(previewEl.querySelectorAll(".code-line .grsmd-hidden-mark")).toHaveLength(1_025);
+    });
+
+    it("AT-SFR-48 (INV-152) should reuse grouped line lookups until the body is replaced", async () => {
+      const { renderer } = createRenderer();
+      const text = "x\n".repeat(2_000) + "old";
+      await renderer.render(new File([text], "lines.txt"), () => true, text, () => {});
+
+      const first = renderer.readCodeLineElements();
+      expect(renderer.readCodeLineElements()).toBe(first);
+
+      renderer.showText("x\n".repeat(2_000) + "new");
+      const next = renderer.readCodeLineElements();
+      expect(next[2_000].textContent).toBe("new");
+      expect(renderer.readCodeLineElements()).toBe(next);
+      renderer.destroy();
+      expect(renderer.readCodeLineElements()).toHaveLength(0);
+    });
+
+    it("AT-SFR-49 (INV-152) should release whole blocks and the probe without timing line removal", async () => {
+      const { releaseCodeView } = await import("../js/classes/SourceFileRenderer.ts");
+      const { renderer, previewEl } = createRenderer();
+      const text = "x\n".repeat(2_000) + "last";
+      await renderer.render(new File([text], "grouped.txt"), () => true, text, () => {});
+      const body = previewEl.querySelector("#codeViewBody")!;
+      const firstBlock = body.firstElementChild!;
+      const probe = body.lastElementChild!;
+      const now = vi.fn(() => 0);
+
+      releaseCodeView(previewEl, now);
+
+      expect(now).not.toHaveBeenCalled();
+      expect(previewEl.children).toHaveLength(0);
+      expect(body.children).toHaveLength(0);
+      expect(firstBlock.children).toHaveLength(256);
+      expect(probe.matches(".code-width-probe")).toBe(true);
+      expect(probe.children).toHaveLength(1);
+    });
+
+    it("AT-SFR-42 (INV-81, INV-86) should keep the blocks when late color spans cross their borders", async () => {
+      const config = { codeView: { highlightWaitMs: 10 } };
+      const previewEl = document.createElement("div");
+      const renderer = new SourceFileRenderer(config as unknown as ConstructorParameters<typeof SourceFileRenderer>[0], previewEl, null, false, vi.fn(), async () => null);
+      const text = `${"x\n".repeat(255)}before\nafter${"\nx".repeat(1_744)}`;
+      const blockSizes = () => Array.from(previewEl.querySelectorAll("#codeViewBody > .code-line-block"), (block) => block.childElementCount);
+      await renderer.render(new File([text], "large.py"), () => true, text, () => {});
+      const before = blockSizes();
+      expect(before).toEqual([256, 256, 256, 256, 256, 256, 256, 209]);
+      expect(renderer.readCodeLineElements()[255].innerHTML).toBe("before");
+
+      renderer.useLibrary("hljs", colorizerMock as unknown as Library);
+      renderer.recolor();
+
+      expect(blockSizes()).toEqual(before);
+      const lines = renderer.readCodeLineElements();
+      expect(lines[255].innerHTML).toBe('<span class="hljs-keyword">before</span>');
+      expect(lines[256].innerHTML).toBe('<span class="hljs-keyword">after</span>');
+      expect(renderer.readDrawnLinesText()).toBe(text);
     });
   });
 

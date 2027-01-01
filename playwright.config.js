@@ -62,7 +62,7 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+    { name: "webkit", use: { ...devices["Desktop Safari"], trace: "off" } }, // Why: The trace copies the page at each step, which takes WebKit over a minute for a file of 100,000 lines.
   ],
   webServer: {
     command: `npx --no-install vite preview --outDir ../output/e2e --host 127.0.0.1 --port ${PORT} --strictPort`,

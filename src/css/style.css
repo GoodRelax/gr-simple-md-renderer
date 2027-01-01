@@ -1513,10 +1513,51 @@ body.dark #keyHint {
   tab-size: 4;
 }
 
-.code-line {
+.code-line,
+#preview > #codeViewBody .code-width-line {
   display: block;
-  counter-increment: line;
   padding-right: 16px;
+}
+
+.code-line {
+  counter-increment: line;
+}
+
+/* Why: The containment of a block (content-visibility) hides a counter reset of the block itself from the lines, so the first line resets the counter for itself and the lines after it. */
+.code-line-block > .code-line:first-child {
+  counter-reset: line var(--code-block-start);
+}
+
+@media screen {
+  /* Spec: INV-152. */
+  #preview > #codeViewBody.code-view-with-blocks {
+    width: max-content;
+    min-width: 100%;
+  }
+
+  #preview > #codeViewBody > .code-line-block {
+    /* Why: With contain: inline-size, Firefox 153 gives a skipped block no height. */
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto calc(var(--code-block-lines) * 1lh);
+  }
+
+  #preview > #codeViewBody > .code-line-block > .find-hit {
+    outline-offset: -2px;
+  }
+
+  /* Why: The width probe supplies intrinsic width and has no box of its
+     own for scroll anchoring or selection. */
+  #preview > #codeViewBody > .code-width-probe {
+    display: contents;
+    visibility: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  #preview > #codeViewBody > .code-width-probe > div {
+    block-size: 0;
+    overflow: clip;
+  }
 }
 
 .code-line:hover {
@@ -1528,16 +1569,24 @@ body.dark #keyHint {
   pointer-events: none;
 }
 
-.code-line::before {
-  content: counter(line);
+.code-line::before,
+#preview > #codeViewBody .code-width-line::before {
   display: inline-block;
   width: 4em;
-  text-align: right;
   margin-right: 1.5em;
+}
+
+.code-line::before {
+  content: counter(line);
+  text-align: right;
   color: #59636e;
   user-select: none;
   -webkit-user-select: none;
   flex-shrink: 0;
+}
+
+#preview > #codeViewBody .code-width-line::before {
+  content: "";
 }
 
 /* Dark, screen only: print keeps the light colors (spec 5.8.1) */

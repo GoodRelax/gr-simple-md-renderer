@@ -374,6 +374,7 @@ gr-simple-md-renderer/
 │   │   ├── longLineTokens.ts     # the tokens and chunks of a long line (pure, INV-86 (e))
 │   │   ├── jsonTokens.ts         # JSON tokens and the state at line and piece boundaries (Entity, INV-148)
 │   │   ├── codeLineGeometry.ts   # Bidi detection and draft tab stops (Entity, INV-80, INV-148)
+│   │   ├── codeWidthSamples.ts   # width samples for skipped code blocks (pure, INV-152)
 │   │   ├── jsonRowDom.ts         # fills and patches JSON color layer rows (Framework, INV-148, INV-19)
 │   │   ├── nearScreenRange.ts    # finds lines and pieces from recorded positions (Entity, INV-148)
 │   │   ├── editorTextStyle.ts    # what a block editor takes from its block (INV-83)
@@ -1017,6 +1018,7 @@ INV の頭の文は、レビュー基準の「R1 要求の記法（EARS）」の
 | INV-148 | 状態 / イベント駆動 | コード編集モードで `.json` または `.jsonc` の本文が `highlightMaxChars` を超え `jsonColorMaxChars` 以下の間、システムは、画面の近くの行と長い行の断片だけを色付きの層に置くこと (5.31)。**(1) 範囲:** 利用者がスクロールまたは検索・目次で移動したとき、システムは、行と断片を今の範囲に入れ替えること。(1-a) システムは、`jsonLongLineChars` 以下の行を同梱の highlight.js で色付けすること。(1-b) それより長い行では、システムは、JSON の字句の色と範囲を同梱の highlight.js にそろえること。(1-c) システムは、複数行コメントの途中の行を、行頭の状態に従って色付けすること。**(2) 編集:** 本文が変わったとき、システムは、触れた所に色を引き継ぐこと。(2-a) `highlightPauseMs` の間入力が止まったとき、システムは、画面付近を今の本文で色付けし直すこと。(2-b) 本文・文書・編集状態が変わったとき、システムは、古い仕事の結果と通知を捨てること。(2-c) 表示用の全文色付けをあきらめた場合も、システムは、画面付近の編集用色付けを行うこと。**(3) 配置:** システムは、行ごとの色の位置を行番号から `redrawTolerancePx` 以内に置くこと。(3-a) とても長い行のある JSON で編集を始めたとき、システムは、字とカーソルの位置を確かめる間、textarea の字を見せること。(3-b) 位置の確認が 2.2 の待ち時間を超えて続いている間、システムは、ファイル情報の横に TXT-266 を出すこと。(3-c) 字の幅の補正で差を縮められる場合、システムは、2.2 の補正上限の範囲で層と textarea を同じように補正して測り直すこと。(3-d) 確認の後も差が INV-130 の上限を超える場合、システムは、同要求に従って色を消し、復帰の条件を満たしたときに戻すこと。(3-e) システムは、これらの切り替えの前後で、本文・選択・カーソル・Undo 履歴・縦横の位置を保つこと。**(4) 長さ:** 本文が `jsonColorMaxChars` を超える間、システムは、画面に textarea の字を見せること。(4-a) 長さで初めて色なしになるときは、システムは、INV-130 (5) の回数で TXT-265 を出すこと。(4-b) 本文の長さまたは Save as の拡張子が変わったとき、システムは、新しい条件で色付けを選び直すこと。**(5) 印刷:** 利用者が大きな JSON を編集中に印刷するとき、システムは、印刷の時点の本文の全文を色付きで紙と PDF に出すこと。(5-a) システムは、紙幅で長い行を折り返すこと。(5-b) 印刷の終了または取消しの後、システムは、編集画面の表示を元に戻すこと。**(6) 性能:** システムは、WebKit・Chromium の各ブラウザで、スクロール 1 回と打鍵 1 回のアプリの処理をそれぞれ中央値で `repeatedWorkBudgetMs` 以内にすること。(6-a) システムは、裏の仕事の各タスクを `longTaskBudgetMs` 以内にすること。(6-b) システムは、編集開始から入力可能になるまでを 2.2 の時間比以内にすること。 |
 | INV-149 | イベント駆動 / 望ましくない動作 | 利用者が対応環境でプレビューの相対リンクを押したとき、システムは、選んだフォルダーの範囲内で `.md` または `.markdown` のファイルを探し、新しいタブで文書の先頭を表示すること (SC-45、INV-124、5.32)。**(1) 対象:** システムは、拡張子の大文字と小文字を区別せず、クエリとフラグメントを使わずにファイルを探すこと。Firefox・iPad・必要なブラウザ API が使えない環境では、(7) の場合を除いて INV-124 (2) に従うこと。**(2) 選択:** システムは、選んだフォルダーを、文書の入れ替えや [Clear]・[Reload] の後もタブのメモリに保つこと。別の文書では、ファイルハンドルを `resolve()` するか、起動役の文書を 5.32.2 の同名・同一バイト列の照合に通して、その範囲内の位置を確かめた場合に限り再利用すること。今の文書で利用できるフォルダーが無い場合は、読み取り用の選択を開き、選択が有効ならそのフォルダーを覚えること。今のブラウザのファイルハンドルがあれば、そのファイルのフォルダーから開くこと。起動役の文書では、つながりの有無によらず 5.32.2 の手順 3 を使うこと。場所が分からないときは同節の手順 4 に従うこと。**(3) 範囲外:** もし行き先が選んだ範囲を出る場合、システムは、TXT-281 で尋ねること。OK なら今の文書のフォルダーを開始位置として選択を開き、前の範囲を含む上位のフォルダーで解決し直すこと。Cancel なら元の範囲を保つこと。選び直した範囲内の次のリンクでは再確認も選択も行わないこと。**(4) 開く:** システムは、待つ間に TXT-280 を出し、受け取った文書をドロップと同じ大きさ・バイナリ・文字コードの確かめに通すこと (INV-18、INV-21、INV-89)。受け取ったハンドルが使える間、新しいタブでも範囲内の次のリンク・[Reload]・[Save] に使うこと。受け渡しの前に元の文書が入れ替わった場合は、その文書からの処理を打ち切ること。**(5) 失敗:** もし開けない場合、システムは、5.32.4 の理由を alert で 1 回出すこと。(3) の確認の Cancel はその場で終了すること。ハンドルだけを渡せない場合は `File` と名前だけで開き、新しいタブに TXT-283 を出し、次のリンクと最初の保存で改めて場所を尋ねること。**(6) 分離:** システムは、元のタブの文書や未保存の字、画像の同意を渡さず、新しいタブでは接続を終えて元のタブから独立して使えるようにすること。フォルダーの状態と受け渡しの情報はメモリに限り、外部サーバーへの通信・ブラウザのストレージ・追加の一時ファイルを使わないこと (CON-03、CON-12、CON-13)。(7) の写しは例外とする。**(7) 起動役のフォルダー:** 起動役につながっている間、利用者が、起動役で開いた Markdown の文書のリンクを押し、リンク先が、利用者の開いた最初の文書のフォルダーかその下にあるとき、システムは、書き役にリンク先の写しを頼み、写しを新しいタブで開くこと。このとき、システムは、フォルダーを尋ねないこと (ヘルプの文はオーナーの裁定 HL4)。(7-a) システムは、利用者がリンクを押したときだけ、写しを頼むこと。(7-b) もし書き役が、ファイルが無いと答えた場合、システムは、TXT-287 を出すこと。(7-c) もし書き役が写しを断るか答えない場合、システムは、(2) に従うこと。(2) を使えない環境では、システムは、INV-124 (2) に従うこと。(7-d) 新しいタブは、自分のファイルのつながりを持ち、INV-150 に従うこと。 |
 | INV-150 | 状態駆動 / 望ましくない動作 | 起動役につながっている間、利用者が Save ([Save] または主 + S) を押したとき、システムは、今のタブの 1 つのファイルに、保存の画面を出さずに書くこと。つながりを保つ間の「起動役」は書き役を指す。(1) システムは、起動役が書けたと答えたときだけ、従来の `Saved: <name>` を伝えること。(2) 起動役の参照を持つ文書が別の文書か別の保存先に替わったとき、システムは、つながりを閉じること。(2-a) もし、起動した文書を開く処理が、どの文書も取らずに終わった場合 (断ったファイル、取り消した質問)、システムは、つながりを閉じること。(3) もしつながりが切れた場合、システムは、保存先を手放し、書き込み API の有無に応じて TXT-292 か TXT-293 を 1 回出すこと。(3-a) もし起動役からの文書が参照を取る前につながりが切れた場合、システムは、その文書が参照を取ったときに (3) を行うこと。(4) もし保存の間につながりが切れた場合、システムは、保存が終わった後に (3) を行うこと。起動役への保存の成功の答えが無ければ、システムは、保存の失敗を知らせること。(5) もし起動役が書き込みの失敗を返した場合、または確かめたバイト列が無くて安全に書けない場合、システムは、(3) と同じに保存先を手放すこと。(5-a) もし起動役が、文書が元の名前を失ったことと、中身を持つファイルの名前を返した場合、システムは、TXT-163 の代わりに TXT-294 を出すこと (オーナーの裁定 NW1)。(6) システムは、番号・鍵・`data-link-proof` の字を、タブのメモリだけに持ち、鍵とその字をコンソール、URL や保存するファイルに入れないこと。(7) システムは、失ったつながりを開き直さないこと。(7-a) システムは、つながりが切れたか閉じた後、新しい読み書きの要求を送らないこと。切れる前に送った書き込みは、答えか期限まで待つこと。(8) Save as で書き込んだファイルが次の保存先になる。取り消しかダウンロードでは今の保存先を保つ。(9) 起動役が起動の塊の `data-link-proof` と同じ字を返すまで、システムは、読み書きとリンク先の要求を送らないこと。(9-a) もし相手が違う字を返した場合、システムは、つながりを閉じ、(3) を行うこと。状態は 11-z、順は 5.33。 |
+| INV-152 | イベント駆動 / 状態駆動 | 利用者が 2,000 行を超えるコードファイルを開いたとき、システムは、画面外の行の配置を後に回し、先頭の画面を先に表示すること (5.5、5.9)。**(1) 検索:** 表示の間、システムは、すべての行をアプリの検索 (INV-80) とブラウザのページ内検索の対象にすること。**(2) 選択:** 利用者がブロックの境をまたいで行を選び、コピーしたとき、システムは、選んだ文字と改行をコピーできるようにすること。**(3) 行と移動:** システムは、先頭から続く行番号を表示すること。利用者がキーまたはスクロールバーで移動したとき、システムは、末尾を含む各行を表示すること。利用者が目次の項目を押したとき、システムは、その項目の行へ移動すること (INV-91)。**(4) 折りたたみ:** 利用者が JSON を折りたたみ、または展開したとき、システムは、表示した行に行番号を振り直すこと (INV-92)。**(5) 印刷:** 利用者が印刷したとき、システムは、画面外を含むビューの全行を行番号とともに印刷すること (FS-14)。**(6) 横の移動:** 利用者が横にスクロールしたとき、システムは、最も幅の広い行の末尾まで表示できるようにすること。**(7) 読む位置:** 利用者が倍率またはテーマを変えたとき、システムは、読んでいた行を画面内に保つこと。**(8) 遅れた色:** 色が後から届いたとき、システムは、行の順序、行番号と読む位置を保って色を付けること (INV-81、INV-127)。コードの中に両端がある選択は、範囲と向きを保つこと。 |
 
 **起動役のつながりがある場合の追加の項 (INV-150):**
 
@@ -1276,6 +1278,7 @@ INV-117 と既存の要求が同じ操作に当たるときは、次のように
 | INV-148 | SC-44 | — |
 | INV-149 | SC-37, SC-45 | 5.32、FS-46 |
 | INV-150 | SC-24, SC-29 | 11-z、5.33、FS-47、TXT-292、TXT-293 |
+| INV-152 | SC-27 | 5.5、5.9、FS-03、FS-14 |
 
 **機能シナリオの親:** SC-16・SC-17 は INV を持たず、シナリオが直に確かめる。
 
@@ -4351,6 +4354,7 @@ classDiagram
 | `pasteChecks.ts` | Entity | 貼った文字が文書を始めるかを判じる | `canPasteStartDocument` | INV-81 |
 | `jsonTokens.ts` | Entity | コメントを含む JSON の字句と、行頭・断片の切れ目での読みの状態を求める | `jsonTokens`・`jsonTokenHtml`・`jsonHtml`・`jsonPieceHtml`・`jsonDraft`・`jsonEditDraft`・`jsonCommentHeads`・`jsonHead`・`jsonPieces`・`JsonToken`・`JsonState`・`JsonHeads`・`JsonPieces` | INV-148 |
 | `codeLineGeometry.ts` | Entity | 双方向の文字の有無と、編集中のタブを含む断片の終端位置、変更後の行の位置を求める | `hasBidirectionalText`・`draftPieceEnd`・`shiftLineEntries` | INV-80, INV-148 |
+| `codeWidthSamples.ts` | Entity | 文字の幅とタブ位置から、コードビューの横幅を測る行を選ぶ | `codeWidthSamples` | INV-152 |
 | `nearScreenRange.ts` | Entity | 記録した座標から画面の近くの行と断片を求め、色の層の遷移を定める | `jsonLayerStateMachine`・`lineStarts`・`lineAt`・`lineEnd`・`changedLineStarts`・`nearScreenRange`・`recordedLinePositions`・`jsonSpacingPx`・`NearRange`・`LinePositions` | INV-148, 11-w |
 | `base64.ts` | Adapter | Base64 をバイトと文字に戻す | `base64Bytes`・`textFromBase64` | INV-81 |
 | `patternRuns.ts` | Entity | 正規表現の繰り返しに、文字の並びをまとめて取らせる | `takeRuns` | INV-136 |
@@ -10344,15 +10348,20 @@ class SourceFileRenderer {
   }
 
   _show(text, file) {
-    const { html, lineCount, language } = this._buildCodeBody(text, file);
+    const { html, language } = this._buildCodeBody(text, file);
+    releaseCodeView(this._previewEl);
     this._previewEl.innerHTML = html;
     const plain = !this._colorizer && this._loadColorizer !== null;
-    this._shown = plain ? { text, file } : null;
+    this._shown = plain ? { text } : null;
     if (plain) this._isLibraryMissing = true;
-    this._meta = {
+    this._meta = this._metaOf(file, text, language);
+  }
+
+  _metaOf(file, text, language) {
+    return {
       fileName: file.name,
       fileSize: file.size,
-      lineCount,
+      lineCount: text.split("\n").length,
       language,
       updatedAtStr: formatDateTime(file.lastModified),
     };
@@ -10367,9 +10376,31 @@ public は `render` / `reload` / `recolor` / `missingLibraries` / `forgetMissing
 1. 拡張子を抽出: `fileName.slice(fileName.lastIndexOf('.')).toLowerCase()`
 2. 言語を解決: `languageOfFileName(file.name)` (5.3)
 3. ハイライト: 言語が決まり、かつ `CodeColorizerPort` の `isKnownLanguage(lang)` が真の場合のみ `color(text, lang)` を使用。表の言語が無いファイル (INV-18 (3)) と、commonビルドに無い言語は `escapeHtml(text)` によるplaintext表示とし、`language` は `"plaintext"` を返す (INV-18 (3))。`hljs.highlightAuto()` は使用しない
-4. ハイライト済みHTMLを行に分割し、各行を `<span class="code-line">` で囲む。行境界をまたぐspanタグは閉じて再度開く処理を行う。
-5. `#codeViewBody` のみを含むHTML文字列を返す (ヘッダー、ステータスバー、キーヒントは生成しない)
-6. `{ html, lineCount, language }` オブジェクトを返す
+4. 色付きの HTML を行に分ける。行の境で `span` タグを閉じ、次の行で開き直す。システムは各行を `<span class="code-line">` で囲む。
+5. システムは `#codeViewBody` の HTML と言語を `{ html, language }` で返す。2,000 行以下では、行を `#codeViewBody` の直下に置く。2,000 行を超える場合は、下の構造を使う (INV-152)。
+
+**大きなコードビューの DOM (INV-152):**
+
+```html
+<div id="codeViewBody" class="code-view-with-blocks">
+  <div class="code-line-block" style="--code-block-start: 0; --code-block-lines: 256">
+    <span class="code-line">...</span>
+  </div>
+  <div class="code-line-block" style="--code-block-start: 256; --code-block-lines: 256">
+    <span class="code-line">...</span>
+  </div>
+  ...
+  <div class="code-width-probe" aria-hidden="true">
+    <div><span class="code-width-line">...</span></div>
+  </div>
+</div>
+```
+
+- システムは、先頭から 256 行ごとにブロックを作る。最後のブロックでは実際の行数を `--code-block-lines` に入れる。各ブロックは、前にある行の数から行番号を数える。システムは、その数を `--code-block-start` に入れ、ブロックの最初の行で `counter-reset` する。画面外の配置を後に回すブロックでは、ブロック自身に付けた `counter-reset` が中の行に届かないためである。
+- システムは、前のビューを外し、縦と横のスクロール位置を先頭へ戻してから、新しいコードの DOM を入れる。システムは、遅れた色で描き直すときにスクロール位置を保つ。選択の両端がコードにあれば、先に両端の行と行内の文字位置を読み、描き直した後に元の向きで選択を置き直す。
+- 検索と目次に渡す表示行の一覧は、本体ごとに初回だけ集める。本体を外すときにその一覧を捨てる。
+- 横幅の測定には、ASCII の行からタブなしと最初のタブ位置の各組で幅が最大の行を選ぶ。ほかの行からは、文字幅 (全角 2 桁)、タブ位置と見えない文字の印の幅で見積もった幅が大きい行を選ぶ。システムは、エスケープした原文で見本を合わせて 64 行まで置く。色のタグは字の幅を変えないので見本に入れない。見本に付ける印は全体で 1,024 個までとし、残りの枠を超える行は見積もり幅だけを置く。見積もりから外れた行も、そのブロックを表示するときに実際の横幅を取る。
+- システムは、見本の行をアプリの検索、ブラウザのページ内検索、選択、コピー、行番号と印刷から外す。
 
 **色付けの時間 (オーナーの裁定 2026-10-25 と、JGQA 問 KD1 = a、2026-12-20):**
 
@@ -10982,6 +11013,46 @@ body.view-code[data-theme="dark"] #editor {
   -webkit-user-select: none;
 }
 ```
+
+**大きなコードビューの CSS (INV-152):**
+
+```css
+@media screen {
+  #preview > #codeViewBody.code-view-with-blocks {
+    width: max-content;
+    min-width: 100%;
+  }
+
+  #preview > #codeViewBody > .code-line-block {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto calc(var(--code-block-lines) * 1lh);
+  }
+
+  #preview > #codeViewBody > .code-width-probe {
+    display: contents;
+    visibility: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  #preview > #codeViewBody > .code-width-probe > div {
+    block-size: 0;
+    overflow: clip;
+  }
+}
+
+@media print {
+  #preview > #codeViewBody > .code-line-block {
+    content-visibility: visible;
+  }
+
+  #preview > #codeViewBody > .code-width-probe {
+    display: none;
+  }
+}
+```
+
+システムは、見本の行に本文と同じ行番号欄の幅と右の余白を与える。Firefox 153 では `contain: inline-size` を付けると画面外のブロックの高さが無くなるため、システムは行数と行高で高さを確保する。
 
 **#fileInfo:** `#editor` の直後に配置。コードビュー時にファイルメタデータを2行で表示する。フォーマット: `<filename>  |  <lines> lines  |  <KB> KB\nUpdated: <YYYY-MM-DD HH:MM:SS>` (文字は `CONFIG.messages.fileInfo`)。日時は、コードの文書の更新日時で、分からなければ `unknown` (INV-89 (5-b))。コードの文書 (INV-89) では 2 行目に文字コードと改行を足す: `Updated: <YYYY-MM-DD HH:MM:SS>  |  <文字コード>  |  <改行>` (例 `UTF-8 BOM`・`Shift_JIS`、`CRLF`・`Mixed (kept)`。2026-10-29)。`white-space: pre-line` で改行を反映。setViewMode("code", metadata) で表示、他モードで非表示。コードビュー時の背景色は `#editor` と同じ寒色系 (Light: #F0F4FF, Dark: #1A1E2E) を適用する。
 
@@ -12690,7 +12761,8 @@ UIController は道を分けるだけ (ドロップ・Reload・保存・[Edit] /
 
 - 編集欄は、表示の本体 (`#codeViewBody`) と入れ替わる (`#preview` の子)。字・大きさ・行の高さ・上の余白 (8 px)・下の余白 (36 px) は表示と同じで、最初の行が表示の最初の行と同じ所に来る。層と textarea は同じ字・余白・`tab-size` を持ち、層の色付きの字が透明な textarea の字の真下に来る。長い行の層は `span.code-edit-chunk` の断片で、断片は 1 つの文字のノードと `data-tokens` (JSON の `[[色の組, 始まり, 終わり], ...]`) を持つ (INV-86 (e)。`LongLineSyntaxColors`)。層に入れる HTML は、highlight.js の出力、エスケープした文字、この断片 (文字は `escapeHtml`、`data-tokens` は数) である。字の幅の足し算がずれるブラウザでは、`--code-edit-spacing` の `letter-spacing` を層と textarea に付ける (判定は `span.code-edit-char-sample` の 1,024 字と 4,096 字の差で 1 回行い、幅は 256 字から読む)。このとき、3,000 字より長い行のある文字は、表示の字より横に長くなる (1 字 最大 1/16 px。字の位置 29,000 で 約 1,800 px)。編集に入ると、表示の見えている字と編集欄の見えている字が横にずれる。
 - textarea は自分ではスクロールしない (`overflow: hidden`)。打つ間に足した場所より長い行・多い行で textarea がスクロールしたら (`scroll` の事象)、stack の最小の大きさを textarea の `scrollHeight` / `scrollWidth` + 64 px にし、スクロールを 0 に戻し、カーソルが窓の外に出る分だけページをスクロールする。大きさは層 (文字) が決め、ページ (`#preview`) がスクロールする。打った所を見せるスクロールはブラウザに任せる (Enter も `execCommand("insertText")` でブラウザの入力として入れる。使えないブラウザでは `setRangeText`)。
-- 始める (`start(text, history)`): DOM を作り、`#preview` の中身と替え (表示の行は、そのブラウザで速く外せる端から外す。`releaseCodeView`。WebKit では最初の行から外すと行の数の 2 乗の時間がかかり、1 MB で約 40 s かかった (レビュー 1 回目の M1)。Firefox では逆に、最後の行から外すと 2 乗の時間がかかり、100,000 行で 10〜45 s かかった (2026-12-21 の実測)。そのため、システムは、ブラウザの名前を読まずに、最後の行から 256 行ずつ外して塊ごとに時間を測る。256 行に 8 ms 以上かかった塊が 2 つ続くたびに、もう一方の端を 4 行で測り、1 行あたりで 4 倍より速ければ、残りをその端から外す (最後の行から速く外せるブラウザは、もう一方の端を測らない。遅い塊が 1 つだけなのは、ブラウザ自身の一時の止まり (ゴミ集め) であることが多い。ほかの仕事が重なって一度測り違えても、次に遅い塊が 2 つ続けば直る)。表示を描き直すとき (`SourceFileRenderer`) も同じ関数で外す)、`window.scrollY` を保つ。色付けをすぐ行い、1 段の文字を推し量り (INV-87 (1))、カーソルを見えている範囲の上端の行の頭に置いて、フォーカスを移す (`preventScroll`)。ファイルの大きさ (`CodeDocument.fileBytes`。読み込み・Reload では読んだバイト数、Save の後は書いたバイト数 (`withSaved`) で、ファイル情報の行に出す大きさと同じ。レビュー 3 回目の P4) が `CONFIG.codeEdit.slowEditBytes` (200 × 1024) 以上なら、トースト `messages.codeEdit.slowEdit` ("This file is 200 KB or larger. Showing and editing it may take time.") を 1 回出す (オーナーの裁定 NE-32。文書ごとに 1 回: 同じ文書でコード編集モードを出入りしても出さず、別のファイル・Reload の後はまた出す。Save で 200 KB 以上になり、まだ出していなければ、次に入るときに出す。`EditCodeText` の処理)。編集できる大きさの上限は置かない (読み込みの上限 (CON-08) まで)。
+- 表示の取り外し (`releaseCodeView`): ブロックで組んだビュー (INV-152) では、横幅の見本と各ブロックを末尾から外し、本体を外す。平らなビューでは、行を速く外せる端から外す。WebKit では最初の行から外すと行の数の 2 乗の時間がかかり、1 MB で約 40 s かかった (レビュー 1 回目の M1)。Firefox では逆に、最後の行から外すと 2 乗の時間がかかり、100,000 行で 10〜45 s かかった (2026-12-21 の実測)。そのため、平らなビューでは、ブラウザの名前を読まずに、最後の行から 256 行ずつ外して塊ごとに時間を測る。256 行に 8 ms 以上かかった塊が 2 つ続くたびに、もう一方の端を 4 行で測り、1 行あたりで 4 倍より速ければ、残りをその端から外す (最後の行から速く外せるブラウザは、もう一方の端を測らない。遅い塊が 1 つだけなのは、ブラウザ自身の一時の止まり (ゴミ集め) であることが多い。ほかの仕事が重なって一度測り違えても、次に遅い塊が 2 つ続けば直る)。表示を描き直すとき (`SourceFileRenderer`) も同じ関数で外す。
+- 始める (`start(text, history)`): DOM を作り、`releaseCodeView` で表示を外してから `#preview` の中身と替え、`window.scrollY` を保つ。色付けをすぐ行い、1 段の文字を推し量り (INV-87 (1))、カーソルを見えている範囲の上端の行の頭に置いて、フォーカスを移す (`preventScroll`)。ファイルの大きさ (`CodeDocument.fileBytes`。読み込み・Reload では読んだバイト数、Save の後は書いたバイト数 (`withSaved`) で、ファイル情報の行に出す大きさと同じ。レビュー 3 回目の P4) が `CONFIG.codeEdit.slowEditBytes` (200 × 1024) 以上なら、トースト `messages.codeEdit.slowEdit` ("This file is 200 KB or larger. Showing and editing it may take time.") を 1 回出す (オーナーの裁定 NE-32。文書ごとに 1 回: 同じ文書でコード編集モードを出入りしても出さず、別のファイル・Reload の後はまた出す。Save で 200 KB 以上になり、まだ出ていなければ、次に入るときに出す。`EditCodeText` の処理)。編集できる大きさの上限は置かない (読み込みの上限 (CON-08) まで)。
 - **順番 (INV-137 (1)(2)):** 文字が変わったら、(a) `host.onTextChanged(text)` で文書に入れて未保存の印を直す、(b) 履歴、(c) 層、(d) 待ちのタイマーの順に進める。編集欄が自分で書く時は、`_writePart` が書いた直後に (a) を行い、選択の置き直しは (a) と (b) の間に入る。(b)〜(d) と選択は `editSteps.ts` の `runEditStep` で包むので、1 つが例外を投げても次へ進む。履歴が投げたら `_restartHistory` が今の文字から始め直し、層が投げたら `_hideLayer` が層を隠す。
 - 打つ (`input`): 履歴に打つ手順として記録する (文字は比べない。INV-88)。色付きの間は、層が付いていく (INV-86 (b)。BI-26): 今の文字と層の文字 (`_shown`) を `textChange` で比べて変わった部分を求め、その部分を含む行を 1 行ずつ色付けし直し、行ごとの HTML (`_lines`) と行の頭で開いている `span` (`_carried`) を入れ替え、その行を持つ塊 (`_blocks`: `{el, count}`) だけを書く (`_writeBlocks`)。塊の行が `layerBlockLines` 以下なら、その塊の中身だけを書く。超えたら、またはいくつかの塊にまたがるなら、その並びを `layerBlockLines` 行ずつの新しい塊に書き直す。行の色付け (`_lineHtml`): 行の頭で開いている `span` が無ければ `host.highlight(行)` (null なら `escapeHtml`)。いちばん内側が `textScopeClasses` の scope なら、highlight.js を呼ばずにその `span` の中に字を入れる。ほかの `span` なら、いちばん内側の `language-X` の言語 X (無ければファイルの言語) で `host.highlight(行, X)` し、その `span` で包む。変わった行の文字の合計 (改行を含む) が `typedColorMaxChars` を超えるときは、層の文字のノードを、塊の頭からたどって、消した字 (改行も) を除き、足した字 (改行も) を書き込む (`_writeEditInLayer`。編集がいくつかの塊にまたがるときは、先に塊を 1 つにする: `_joinBlocks`。文字のノードの値を丸ごと入れ替える。`insertData` は Chromium で長い行に約 0.9 s かかる。5.19.12。highlight.js は呼ばない)。書く場所が文字のノードの終わりで、そのノードが改行で終わるとき (行の頭) は、次の文字のノードの頭に書く。書いた行の `_lines` は null にし (行を足した・消した分も入れ替える)、その塊を次に書くときに、層の HTML を `splitHighlightedLines` で行に切って取り戻す (`_takeLinesFromLayer`。行の頭で開いている `span` も `_carried` に取り戻す。塊だけを切ると、塊の前から続く文脈 (ブロックコメントの中など) は見えないので、切って得た値が空のときは今の `_carried` を残す)。書く場所の文字のノードが見つからないときは、層を隠す (INV-86 (d))。書いた文字のノードと、つなぐために動かす塊に端のある検索の色 (MatchHighlight が export する `FIND_HIGHLIGHTS`: `grsmd-find`・`grsmd-find-current`) は外す (`_dropFindMarks`。値の入れ替えやノードの移動で範囲の端が動き、違う字に付くので)。層は見せたまま、textarea の字は透明のまま。色なしの間と、この打鍵で文字が `highlightMaxChars` を超えたとき・層が編集の前の文字を持っていないとき (INV-86 (d)) は、打った改行の数 (入力の事象の `data`・`inputType`、貼り付けは前の選択からカーソルまでの文字。全体は数えない) だけ stack の下に場所を足し (CSS の `--code-extra-lines`)、class `code-edit-typing` で textarea の字を見せて層を隠す (止まるまで)。どちらの間も、1 打鍵では行番号を書かず、layout を読まない。行の数・未保存・Undo のために全体の文字を数える・比べる処理もしない (INV-86 の性能)。
 - IME (`compositionstart` / `compositionend`): 色付きの間は、変換の始まりに選択の始まりを 1 回読み (色なしの間は読まない)、変換中の字の範囲 (始まり + 入力の事象の `data` の長さ) を覚える。層を書いた後に、変換中の字の範囲を含む塊の中に DOM の範囲を作り、CSS Custom Highlight `grsmd-code-composing` (`::highlight(grsmd-code-composing)` の下線) に置く。変換中の行も 1 回の `host.highlight` で色付けする。範囲の長さが 0 のとき・層が隠れているとき・色なしのときは下線を外す。変換の終わりに範囲を忘れ、下線を外す。止まったときの層の書き直しの後にも、変換の途中なら下線を付け直す。CSS Custom Highlight の無いブラウザ (`CSS.highlights` が無い) では、何もしない (下線は出ない)。
@@ -13717,6 +13789,17 @@ INV-29・INV-30・INV-36 の内側の判定と INV-68 のグリップの判定�
 - **要検証の位置ずれ。** `13 × 1.5962` を行ごとの実測の代わりに使うと、20.75 px との差だけで 10 万行目に約 60 px が積み上がる。WebKit は textarea と行番号欄の連続した行の丸めを積み上げ、層の塊は別に丸められる。5.19.12 の旧行高 20.8 px の実測では、WebKit の 10 万行目と計算値の差が −1,735 px だった。64 行の中央だけが合う塊でも端は 2 px を超えうる。5.19.12 の 10 万行の記録は色なしの検索印である。色付きの各行、行番号、textarea の選択位置を 3 ブラウザで 10 万行まで確かめる (PRT-AJ22)。
 - `snapLineChars` を超える行があるときは、[Edit] の直後から確認が済むまで textarea の字を見せる。この長さを超える行に右から左に並ぶ文字または双方向の制御文字がある間は、断片の位置を確認できないため、色を消して textarea の字を見せる。確認中は色なし確定の通知を消費しない。200 ms を超えて確認を続けているときだけファイル情報の横に TXT-266 を出し、確認・取消し・文書の入れ替えで外す (問 1 = a、仮決め)。
 - Safari では約 130,000 字より長い行で、従来の 1/16 px の刻みでは幅の加算がずれるおそれがある。ブラウザ名による分岐の代わりに、実際の字幅、倍率、測った差から刻みを選ぶ。元の字幅の 2.5 % 以内で、textarea と層に同じ補正を施して再測定する。補正後も差が半角 1 字の幅の半分を超える行があれば色を消す。色を消した後は差が 4 分の 1 以下に戻ったときに色を戻す (INV-130 (3))。選択・カーソル・検索の印の位置も同じ補正を使う。
+- **既知の制限 (INV-148、INV-130、オーナーの裁定 2027-01-01):** WebKit (Safari の仕組み) では、JSON の 1 行がとても長いと、編集中の文書全体を色なしで表示する。編集と保存はできる。条件は 1 行の長さである。ファイルの大きさと行の数は条件に入らない。
+  - 境目は、字の幅で決まる。「1 行の字数 × 字の幅」が 4,194,304 px (2 の 22 乗) を超えると、補正の刻みが 0.25 px から 0.5 px に広がる。0.5 px の倍数へそろえる補正が字の幅の 2.5 % を超えるとき、システムは色を消す。字の幅が 0.5 px の倍数に近い環境では、1,048,576 字の行にも色が付く。
+  - 実測 (2027-01-01、Playwright の WebKit 26.5、Windows、字の幅 7.80 px)。計算の境目は約 537,640 字である。本物の iPhone と iPad では測っていない。字体と拡大率が違えば、境目も変わる。
+
+| JSON の形 | 1 行の字数 | 編集中の色 |
+| --- | --- | --- |
+| 1 行だけ | 200,000、400,000、530,000、536,000 | 付く |
+| 1 行だけ | 539,000、545,000、700,000、1,048,576 | 付かない |
+| 全体が 1,048,576 字で、短い行に分かれる | 11 以下 | 付く |
+
+- Chromium は、1 行だけで 1,048,576 字の JSON にも色を付ける (同じ日の実測)。
 - Firefox では非常に幅の広い行の textarea 自身の字がカーソルから離れる既知の制限がある (5.19.12)。自動の DOM の位置比較に加え、見える字と textarea の選択の箱を画面で直接比べ、色付きと色なしの結果を記録する (PRT-AJ22)。
 
 #### 5.31.4 紙と PDF
@@ -14203,6 +14286,7 @@ GRSMD が規格から外す物は、生の HTML のうち、サニタイズが�
 | AT-IND | Indent | indentText.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-JFO | JSON Fold | jsonFold.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-JWC | JSON Window Colors | 大きな JSON の編集と印刷の色付け | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
+| AT-LFO | Large File Open | 大きなコードファイルを開いた後の表示と操作 (INV-152) | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-NF6 | NDD Fix 6 | JSON の色の層の遷移、計測とコード編集欄の出来事 | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-COL | Code Outline | codeOutline.ts | `spec/gen2_prerelease_test_spec_ja.md AT.2` |
 | AT-CEH | Code Edit History | CodeEditHistory | `spec/gen2_prerelease_test_spec_ja.md AT.2` |

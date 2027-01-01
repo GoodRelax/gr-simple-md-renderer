@@ -126,6 +126,7 @@
     {"prefix": "AT-IND", "standsFor": "Indent", "meaning": {"en": "indentText.ts", "ja": "indentText.ts"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-JFO", "standsFor": "JSON Fold", "meaning": {"en": "jsonFold.ts", "ja": "jsonFold.ts"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-JWC", "standsFor": "JSON Window Colors", "meaning": {"en": "Colors for large JSON in the editor and on paper", "ja": "大きな JSON の編集と印刷の色付け"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
+    {"prefix": "AT-LFO", "standsFor": "Large File Open", "meaning": {"en": "Opening and using a large code file (INV-152)", "ja": "大きなコードファイルを開いた後の表示と操作 (INV-152)"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-NF6", "standsFor": "NDD Fix 6", "meaning": {"en": "JSON layer transitions, measurements and code editor events", "ja": "JSON の色の層の遷移、計測とコード編集欄の出来事"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-COL", "standsFor": "Code Outline", "meaning": {"en": "codeOutline.ts", "ja": "codeOutline.ts"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},
     {"prefix": "AT-CEH", "standsFor": "Code Edit History", "meaning": {"en": "CodeEditHistory", "ja": "CodeEditHistory"}, "section": "spec/gen2_prerelease_test_spec_ja.md AT.2"},

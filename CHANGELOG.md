@@ -366,6 +366,9 @@ Versions and their headings follow the version rule in spec/grsmd_gen2_spec_ja.m
 
 ### Changed
 
+- Code View: a file of more than 2,000 lines shows its first screen sooner.
+  Find, selecting, copying, printing and the line numbers still cover the
+  whole file.
 - AI prompt (long press [?]): eight sentences are clearer, so that the answer
   of an AI shows as it should: nothing before or after the six backticks,
   line breaks in diagrams are allowed, block formulas get an empty line before

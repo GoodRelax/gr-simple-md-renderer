@@ -103,6 +103,15 @@
     display: none;
   }
 
+  /* Spec: INV-152. */
+  #preview > #codeViewBody > .code-line-block {
+    content-visibility: visible;
+  }
+
+  #preview > #codeViewBody > .code-width-probe {
+    display: none;
+  }
+
   #preview pre,
   #preview pre code {
     white-space: pre-wrap;

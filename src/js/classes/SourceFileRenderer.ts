@@ -1,5 +1,7 @@
+import { codeWidthSamples } from "../codeWidthSamples.ts";
 import { languageOfFileName } from "../fileNames.ts";
 import { markHiddenChars, firstTextNode } from "../hiddenCharMarks.ts";
+import { canHoldHiddenChars } from "../hiddenChars.ts";
 import { indexRange } from "../ranges.ts";
 import { errorNameForLog, escapeHtml, formatDateTime } from "../textTransforms.ts";
 import type { CONFIG } from "../config.ts";
@@ -9,6 +11,9 @@ import type { BackgroundWorkPort, ColorResult, ColorTask, WorkOutcome } from "..
 import type { CodeDrawingPort, CodeViewMeta, CodeViewShown } from "../renderingPorts.ts";
 import { textChange } from "../textChanges.ts";
 import { splitHighlightedLines } from "../highlightedLines.ts";
+
+const CODE_BLOCK_THRESHOLD_LINES = 2_000;
+const CODE_BLOCK_LINES = 256;
 
 // Spec: 5.19.5.
 // Summary: The lines shall be removed in pieces of this many, each one timed.
@@ -31,12 +36,71 @@ interface CodeColoringListener {
 }
 
 type ColoringJob = { text: string; language: string; isForEditor: boolean };
+type CodeSelectionPoint = { lineIndex: number; offset: number };
+
+const codeLinesByBody = new WeakMap<Element, readonly Element[]>();
+
+// Section: semi-pure-mutable
+
+/** @purity semi-pure-mutable */
+function codeTextPoint(line: Element, offset: number): [Node, number] {
+  const walker = line.ownerDocument.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  let remaining = offset;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text;
+    if (remaining <= text.length) return [text, remaining];
+    remaining -= text.length;
+  }
+  return [line, line.childNodes.length];
+}
 
 // Section: non-pure
 
 /**
+ * Spec: INV-152 (3).
+ * Why: The Index asks for line positions on every scroll refresh.
+ * @purity non-pure
+ */
+function groupedCodeLines(body: Element): readonly Element[] {
+  const cached = codeLinesByBody.get(body);
+  if (cached) return cached;
+  const lines: Element[] = [];
+  for (const block of body.children) {
+    if (block.classList.contains("code-line-block")) lines.push(...block.children);
+  }
+  const snapshot = Object.freeze(lines);
+  codeLinesByBody.set(body, snapshot);
+  return snapshot;
+}
+
+/** Spec: INV-152 (8). @purity non-pure */
+function codeSelectionPoint(body: Element, node: Node, offset: number): CodeSelectionPoint | null {
+  if (!body.contains(node)) return null;
+  const element = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement;
+  if (!element) return null;
+
+  const lines = groupedCodeLines(body);
+  const line = element.closest(".code-line");
+  if (line) {
+    const prefix = body.ownerDocument.createRange();
+    prefix.setStart(line, 0);
+    prefix.setEnd(node, offset);
+    return { lineIndex: lines.indexOf(line), offset: prefix.toString().length };
+  }
+
+  const isBody = element === body;
+  const isBlock = element.parentElement === body && element.classList.contains("code-line-block");
+  if (!isBody && !isBlock) return null;
+  const next = element.children.item(offset);
+  const nextLine = isBody ? next?.querySelector(":scope > .code-line") : next;
+  if (nextLine) return { lineIndex: lines.indexOf(nextLine), offset: 0 };
+  const lastLine = isBody ? lines.at(-1) : element.lastElementChild;
+  return lastLine ? { lineIndex: lines.indexOf(lastLine), offset: lastLine.textContent?.length ?? 0 } : null;
+}
+
+/**
  * Spec: 5.19.5.
- * Summary: The function shall remove the code view's lines from the last up in timed pieces, and turn to the first down when a piece is slow and the first down is faster there.
+ * Summary: The function shall remove a grouped view by blocks and a flat view by timed pieces from the faster end.
  * Why: Each end takes time growing with the square of the number of lines in one browser and not in another: WebKit from the first down (a 1 MB file: about 40 s, M1), Firefox from the last up (100,000 lines: 10 to 45 s, measured 2026-12-21). The body removed at once is slow in WebKit too.
  * Why: The other end is timed only after slow pieces in a row, so the browser that is fast from the last up pays nothing; another task can slow down one timing, so every such run times the other end again, and a wrong choice costs two pieces.
  * @purity non-pure
@@ -45,6 +109,12 @@ type ColoringJob = { text: string; language: string; isForEditor: boolean };
 export function releaseCodeView(previewEl: HTMLElement, now: () => number = () => performance.now()) {
   const body = previewEl.querySelector(":scope > #codeViewBody");
   if (!body) return;
+  if (body.classList.contains("code-view-with-blocks")) {
+    codeLinesByBody.delete(body);
+    while (body.lastChild) body.lastChild.remove();
+    body.remove();
+    return;
+  }
   /** @purity non-pure */
   const msPerLine = (isFromEnd: boolean, lines: number): number => {
     const start = now();
@@ -168,7 +238,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     };
   }
 
-  /** @purity semi-pure-immutable */
+  /** Spec: INV-152. @purity semi-pure-mutable */
   _buildCodeBody(text: string, file: File): { html: string; language: string } {
     const mapped = languageOfFileName(file.name);
 
@@ -177,16 +247,27 @@ export default class SourceFileRenderer implements CodeDrawingPort {
     let lang = mapped && this._colorizer?.isKnownLanguage(mapped) ? mapped : null;
     const highlighted = lang && (this._isForBackground(text, lang) ? this._storedColorHtml(text, lang) : this._highlightNow(text, lang));
     if (highlighted === null) lang = null;
+    const language = lang || "plaintext";
 
     const { lines } = splitHighlightedLines(highlighted ?? escapeHtml(text));
+    const lineHtml = lines.map((line) => `<span class="code-line">${line}</span>`);
+    if (lines.length <= CODE_BLOCK_THRESHOLD_LINES) {
+      return { html: `<div id="codeViewBody">${lineHtml.join("")}</div>`, language };
+    }
 
-    const lineHtml = lines
-      .map((line) => `<span class="code-line">${line}</span>`)
-      .join("");
+    const blocks = [];
+    for (const block of indexRange(0, Math.ceil(lines.length / CODE_BLOCK_LINES))) {
+      const start = block * CODE_BLOCK_LINES;
+      const end = Math.min(start + CODE_BLOCK_LINES, lines.length);
+      const startAndHeight = `--code-block-start: ${start}; --code-block-lines: ${end - start}`;
+      blocks.push(`<div class="code-line-block" style="${startAndHeight}">${lineHtml.slice(start, end).join("")}</div>`);
+    }
 
+    const samplesHtml = codeWidthSamples(text).map((line) => `<span class="code-width-line">${line}</span>`).join("");
+    const widthProbe = `<div class="code-width-probe" aria-hidden="true"><div>${samplesHtml}</div></div>`;
     return {
-      html: `<div id="codeViewBody">${lineHtml}</div>`,
-      language: lang || "plaintext",
+      html: `<div id="codeViewBody" class="code-view-with-blocks">${blocks.join("")}${widthProbe}</div>`,
+      language,
     };
   }
 
@@ -242,18 +323,20 @@ export default class SourceFileRenderer implements CodeDrawingPort {
   }
 
   /**
-   * Spec: INV-80 (1).
+   * Spec: INV-80 (1), INV-152 (3).
    * @returns the elements of the shown lines in order; none while no code view is shown
-   * @purity semi-pure-mutable
+   * @purity non-pure
    */
   readCodeLineElements(): ArrayLike<Element> {
-    return this._previewEl.querySelector(":scope > #codeViewBody")?.children ?? [];
+    const body = this._previewEl.querySelector(":scope > #codeViewBody");
+    if (!body) return [];
+    return body.classList.contains("code-view-with-blocks") ? groupedCodeLines(body) : body.children;
   }
 
   /**
    * Spec: INV-80 (1), INV-92.
    * Summary: The method shall return the text as the lines show it, folded when they are.
-   * @purity semi-pure-mutable
+   * @purity non-pure
    */
   readDrawnLinesText(): string {
     return Array.from(this.readCodeLineElements(), (line) => line.textContent).join("\n");
@@ -342,13 +425,12 @@ export default class SourceFileRenderer implements CodeDrawingPort {
       if (!isCurrent()) return;
     }
     // Why: Who started to edit during a wait keeps the editor, and its end draws the view.
-    const drawsView = !this._isEditorShown();
-    this._show(text, this._file as File, drawsView);
-    if (drawsView) this._resetOpenScroll();
+    const drawing = this._isEditorShown() ? "metadata" : "open";
+    this._show(text, this._file as File, drawing);
     onShown(this._meta as CodeViewMeta);
   }
 
-  /** Spec: INV-144. @purity non-pure */
+  /** Spec: INV-144, INV-152. @purity non-pure */
   _resetOpenScroll() {
     this._previewEl.scrollTop = 0;
     this._previewEl.scrollLeft = 0;
@@ -442,15 +524,35 @@ export default class SourceFileRenderer implements CodeDrawingPort {
       this._startColoring(text, language);
       return;
     }
-    this._showKeepingScroll(text, this._file as File);
+    this._showKeepingScroll(text, this._file as File, true);
     this._listener?.viewRecolored(this._meta as CodeViewMeta);
   }
 
-  /** Spec: INV-80, INV-144. @purity non-pure */
-  _showKeepingScroll(text: string, file: File) {
+  /** Spec: INV-80, INV-144, INV-152 (8). @purity non-pure */
+  _showKeepingScroll(text: string, file: File, keepsSelection = false) {
     const { scrollX, scrollY } = window;
     const { scrollLeft, scrollTop } = this._previewEl;
+    const body = keepsSelection
+      ? Array.from(this._previewEl.querySelectorAll(":scope > #codeViewBody")).find((element) => element.classList.contains("code-view-with-blocks")) ?? null
+      : null;
+    const selection = body?.ownerDocument.getSelection();
+    const canSaveAnchor = body && selection?.anchorNode && !selection.isCollapsed;
+    const anchor = canSaveAnchor
+      ? codeSelectionPoint(body, selection.anchorNode, selection.anchorOffset) : null;
+    const canSaveFocus = body && selection?.focusNode && anchor;
+    const focus = canSaveFocus
+      ? codeSelectionPoint(body, selection.focusNode, selection.focusOffset) : null;
+
     this._show(text, file);
+    const canRestoreSelection = selection && anchor && focus;
+    if (canRestoreSelection) {
+      const lines = this.readCodeLineElements();
+      const anchorLine = lines[anchor.lineIndex];
+      const focusLine = lines[focus.lineIndex];
+      if (anchorLine && focusLine) {
+        selection.setBaseAndExtent(...codeTextPoint(anchorLine, anchor.offset), ...codeTextPoint(focusLine, focus.offset));
+      }
+    }
     this._previewEl.scrollLeft = scrollLeft;
     this._previewEl.scrollTop = scrollTop;
     window.scrollTo(scrollX, scrollY);
@@ -645,14 +747,16 @@ export default class SourceFileRenderer implements CodeDrawingPort {
 
   // Section: non-pure: private helpers
 
-  /**
-   * @param isDrawn - false: the screen stays, and only the metadata follows the file
-   * @purity non-pure
-   */
-  _show(text: string, file: File, isDrawn = true) {
+  /** @purity non-pure */
+  _show(text: string, file: File, drawing: "open" | "redraw" | "metadata" = "redraw") {
     const { html, language } = this._buildCodeBody(text, file);
-    if (isDrawn) {
+    if (drawing !== "metadata") {
       releaseCodeView(this._previewEl);
+      if (drawing === "open") {
+        // Why: Changing scroll offsets can force layout even before the first paint.
+        this._previewEl.replaceChildren();
+        this._resetOpenScroll();
+      }
       this._previewEl.innerHTML = html;
       this._markHiddenChars(text);
       const plain = !this._colorizer && this._loadColorizer !== null;
@@ -669,6 +773,7 @@ export default class SourceFileRenderer implements CodeDrawingPort {
    * @purity non-pure
    */
   _markHiddenChars(text: string) {
+    if (!canHoldHiddenChars(text)) return;
     const body = this._previewEl.querySelector(":scope > #codeViewBody");
     if (!body) return;
     // Spec: 5.21.1.
