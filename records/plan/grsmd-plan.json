@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "grsJsonVersion": "2.0.0",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2027-01-01T12:29:34Z",
-    "documentUpdatedAt": "2027-01-01T12:29:34Z",
-    "fileSavedAt": "2027-01-01T12:29:34Z",
+    "scheduleDataUpdatedAt": "2027-01-01T12:42:34Z",
+    "documentUpdatedAt": "2027-01-01T12:42:34Z",
+    "fileSavedAt": "2027-01-01T12:42:34Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "PMO"
@@ -72,14 +72,14 @@
     "sourceFormat": "grs",
     "importedTopTaskOutlineLevel": 1,
     "mspdiImportCount": 0,
-    "highestIssuedUid": 765,
+    "highestIssuedUid": 766,
     "project": {
       "uid": "GRSMD-PLAN",
       "name": "GRSMD plan",
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 219,
+      "revision": 220,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2027-01-01T21:29:34"
+      "statusDate": "2027-01-01T21:42:34"
     },
     "calendars": [
       {
@@ -11156,36 +11156,6 @@
         ]
       },
       {
-        "uid": 183,
-        "name": "🌑 SKILL 化（担当と見込みは未確認）",
-        "start": "2026-12-28T19:41:00",
-        "finish": "2027-01-01T04:41:00",
-        "milestone": false,
-        "percentComplete": 0,
-        "notes": "BOSSBOSS が受け持つ。中身・始めた時刻・終わりの見込みは、PMO はまだ聞いていない。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 期限なし（BOSS の知らせ 11-02）。BOSSBOSS の目標に合わせる。日付は仮置き。 状況は BOSS が持たない（11-06）。BOSSBOSS に確かめる。 仮置きの日付が過ぎたので、11-22 の新しい順（F1 → L1 → 段階 E → GitHub コードの除去 → D1 → F → ca-ports → TypeScript …）に合わせて動かした（PMO）。 日時は仮置きへ直した（12-17、前は過ぎた）。 版 217: 担当と見込みは未確認（BOSSBOSS と GRSMD の記録に見つからない）。日時は仮置きのまま。残すか消すかは、次にオーナーと計画を見る時に BOSS が聞く。",
-        "siblingIndex": 291,
-        "grs": {
-          "style": {
-            "taskShape": "rectangle",
-            "fill": {
-              "color": {
-                "type": "palette",
-                "name": "lightGray"
-              },
-              "opacityPercent": 100
-            },
-            "stroke": {
-              "color": {
-                "type": "theme"
-              },
-              "opacityPercent": 100,
-              "widthPx": 1
-            }
-          },
-          "taskGroupId": "6b0d0000-0000-4000-8000-000000000015"
-        }
-      },
-      {
         "uid": 85,
         "name": "🌑 前からの揺れ 2 件（あとで・未定）",
         "start": "2027-01-03T09:00:00",
@@ -11934,6 +11904,12 @@
           },
           {
             "predecessorUid": 765,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          },
+          {
+            "predecessorUid": 766,
             "type": 1,
             "linkLag": 0,
             "lagFormat": 7
@@ -25897,7 +25873,7 @@
         "finish": "2027-01-03T12:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 205 で足した。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: beta の頁の 1 回目の PR は先に出した（別の行）。",
+        "notes": "版 205 で足した。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: beta の頁の 1 回目の PR は先に出した（別の行）。 版 220: 183 をまとめた（「SKILL 化」の行は、GQA と GRSMD を入れたプラグインの仕事の事だった。オーナーの答え PL8）。",
         "siblingIndex": 732,
         "grs": {
           "style": {
@@ -26499,6 +26475,35 @@
         "actualStart": "2027-01-01T19:08:51",
         "notes": "版 215 で足した。オーナーの裁定 2027-01-01（チャット）。正式版の前に直す。.json などの自動の紐づけはしない。担当は Codex、いま設計の途中。始めの時刻は足した時、終わりは仮（設計が出たら知らせが来る）。 版 218: 進行中。コードと仕様はできた。単体の試験は 1 ファイルの流し直しが残る。その後に develop へ入れ、オーナーの画面での確かめと、安全の見直し（GRS の beta の後）を行う。終わりの仮の日 01-06 はそのまま。 版 219: コードと仕様は develop に入った（730a1e9b）。残りはブラウザの試験、新しい試し版、オーナーの画面での確かめ。進み具合は約 70 %（PMO の見積もり。GRS は開く時に時間の割合で数え直すので、画面の値は違う）。",
         "siblingIndex": 750,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        }
+      },
+      {
+        "uid": 766,
+        "name": "🌑 RVF-256: .html の既定が GRSMD の時に文書が開かない不具合を直す（設定の台本の形）",
+        "start": "2027-01-05T09:00:00",
+        "finish": "2027-01-05T18:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "版 220 で足した。オーナーの答え EX24 = a。正式版の前に直す。Edge、Chrome、Firefox の順に探して開く。担当は BOSS と Codex。日時は仮。",
+        "siblingIndex": 751,
         "grs": {
           "style": {
             "taskShape": "rectangle",
@@ -33492,6 +33497,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 219: 版 218 を前回記録へ保存した。.exe を手で選んで開く仕事の進み具合を約 70 % とした。日は変えていない。"
+    },
+    {
+      "changedAt": "2027-01-01T12:42:34Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 220: 版 219 を前回記録へ保存した。オーナーの答え PL8 で SKILL 化の行をプラグインの仕事にまとめて消した。EX24 で RVF-256 の直しの行を足し、正式版の先行にした。"
     }
   ]
 }
