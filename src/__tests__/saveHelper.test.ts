@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { describe, it, expect, beforeAll } from "vitest";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { copies, useSaveHelper, SCRIPT, REGISTER, PROGRAM_SOURCE, PROGRAM_NAME, MAX_BYTES, RUN_TIMEOUT, SHELLS, GRSMD, buildFolder, builtHelper, setUp, envOf, fingerprint, compileHelperChecks, runHelperCheck, LINKED_BUILD, helperProcesses, openLinkedCopy, replyFrom, writeThrough, malformedRequest, whileFileHeld, filesIn, installHelper, openLinkedFile, helperPidOf } from "./helpers/launcherRuns.ts";
+import { copies, useSaveHelper, SCRIPT, REGISTER, PROGRAM_SOURCE, PROGRAM_NAME, MAX_BYTES, RUN_TIMEOUT, SHELLS, GRSMD, buildFolder, builtHelper, setUp, envOf, fingerprint, compileHelperChecks, runHelperCheck, LINKED_BUILD, helperProcesses, openLinkedCopy, replyFrom, writeThrough, malformedRequest, whileFileHeld, filesIn, installHelper, openLinkedFile, helperPidOf, openerPathOf } from "./helpers/launcherRuns.ts";
 
 // Spec: 5.3.
 // Why: The tests of the life of the helper have a file of their own (saveHelperLife.test.ts), because they wait for its times.
@@ -21,16 +21,28 @@ describe("the source of the program (spec 5.3)", () => {
     expect([...source.matchAll(/\bDateTime(?:Offset)?\.(?:Utc)?Now\b/g)].map(({ index }) => index > openingSide)).toEqual([true]);
     expect(source.match(/\bnew\s+TcpListener\b/g)).toEqual(["new TcpListener"]);
     expect(source).toContain("new TcpListener(IPAddress.Loopback, 0)");
+    const opener = source.slice(source.indexOf("internal static class OpenWithOpener"), source.indexOf("internal static class Program\n"));
+    expect(opener).not.toMatch(/\b(?:TcpListener|TcpClient|Socket|Process\.Start|PowerShell)\b/i);
+    expect(opener).toMatch(/CreateProcess\(executable, command, IntPtr\.Zero, IntPtr\.Zero, false,/);
     for (const file of [SCRIPT, REGISTER, PROGRAM_SOURCE]) {
       expect(readFileSync(file, "utf8")).not.toMatch(/\b(?:Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|WebClient|HttpClient|curl|wget|iwr|irm)\b/i);
     }
   });
 
   it.skipIf(SHELLS.length === 0)("AT-LAUNCH-84a should compile the program with the Windows C# compiler without warnings", () => {
-    expect(builtHelper()).toMatchObject({ status: 0, stdout: "", stderr: "", error: undefined });
+    expect(builtHelper()).toMatchObject({ status: 0, stdout: "", stderr: "" });
     expect(existsSync(builtHelper().path)).toBe(true);
     expect(basename(builtHelper().path)).toBe(PROGRAM_NAME);
-  });
+    const dir = buildFolder();
+    const opener = openerPathOf(dir);
+    mkdirSync(dirname(opener));
+    copyFileSync(builtHelper().path, opener);
+    for (const executable of [builtHelper().path, opener]) {
+      const result = spawnSync(executable, ["-SelfCheck"], { env: envOf(dir), encoding: "utf8", timeout: 20_000, windowsHide: true });
+      expect(result).toMatchObject({ status: 0, stdout: "", stderr: "" });
+    }
+    expect(readdirSync(envOf(dir).TEMP)).toEqual([]);
+  }, RUN_TIMEOUT);
 });
 
 

@@ -23,6 +23,10 @@ window when there is no program. An error shows in a small window. The images
 in the folder of the file, and in the folders below it, show without a
 question.
 
+When registration prints a GRSMD.exe path, choose that path in Open with
+for another file type. Choose Always to keep your choice. Updates keep
+the opener at the same path.
+
 .PARAMETER Remove
 Takes GRSMD off the programs that Windows offers and deletes the programs
 that this script built, also those of an earlier version. The next
@@ -71,6 +75,8 @@ $ProgId = 'GRSMD.Markdown'
 $Extensions = '.md', '.markdown'
 $ClassesKey = 'HKCU:\Software\Classes'
 $AppKey = 'HKCU:\Software\GRSMD'
+$OpenWithValue = [pscustomobject]@{ Key = $AppKey; Name = 'OpenWithLaunch'; Text = '' }
+$ExplorerCommandKey = "$ClassesKey\Applications\GRSMD.exe\shell\open\command"
 $CapabilitiesPath = 'Software\GRSMD\Capabilities'
 $SettingsPage = 'ms-settings:defaultapps?registeredAppUser=GRSMD'
 # The files that the program is built from; their bytes give its name (spec 5.3).
@@ -169,7 +175,11 @@ function Set-RegistryValue($Value) {
     # New-Item -Force empties a key that is there, so it runs for a missing key only.
     if (-not (Test-Path -LiteralPath $Value.Key)) { New-Item -Path $Value.Key -Force | Out-Null }
     $name = if ($Value.Name) { $Value.Name } else { '(default)' }
-    Set-ItemProperty -LiteralPath $Value.Key -Name $name -Value $Value.Text
+    if ($Value.Name -eq $OpenWithValue.Name -and $Value.Key -eq $AppKey) {
+        New-ItemProperty -LiteralPath $Value.Key -Name $name -Value $Value.Text -PropertyType String -Force | Out-Null
+    } else {
+        Set-ItemProperty -LiteralPath $Value.Key -Name $name -Value $Value.Text
+    }
 }
 
 <#
@@ -280,16 +290,19 @@ function Find-FrameworkCompiler {
 
 <#
 Spec: 5.3.
-Summary: The function shall return the files that this registration or an earlier one built, except the program to keep.
 @purity semi-pure-mutable
 #>
-function Get-BuiltFiles([string]$KeptPath) {
+function Get-BuiltFiles([string]$KeptPath, [string]$PairedProgramPath, [switch]$KeepsStages) {
     if (-not $env:LOCALAPPDATA) { return }
     $folder = Join-Path $env:LOCALAPPDATA 'grsmd-launcher'
     if (-not (Test-Path -LiteralPath $folder -PathType Container)) { return }
+    if (Test-RedirectedPath $folder) { return }
     Get-ChildItem -LiteralPath $folder -Filter '*.exe' -File -Force | Where-Object {
-        $_.FullName -ine $KeptPath -and
-        $_.Name -cmatch '\A(grsmd-(save-helper-)?[0-9a-f]{64}|\.grsmd-build-[0-9a-f]{32})\.exe\z'
+        $isObsoleteProgram = $_.FullName -notin $KeptPath, $PairedProgramPath -and
+            $_.Name -cmatch '\Agrsmd-(save-helper-)?[0-9a-f]{64}\.exe\z'
+        $isRemovableStage = -not $KeepsStages -and $_.Name -cmatch '\A\.grsmd-build-[0-9a-f]{32}\.exe\z'
+        $isRemovableOpener = -not $KeptPath -and $_.Name -ieq 'GRSMD.exe'
+        $isObsoleteProgram -or $isRemovableStage -or $isRemovableOpener
     }
 }
 
@@ -343,8 +356,11 @@ function Remove-MadeFiles {
         catch { Write-Warning "$(Get-Reason $_). Close all GRSMD tabs, then run this command again." }
     }
     foreach ($parent in $env:LOCALAPPDATA, [System.IO.Path]::GetTempPath()) {
+        if (-not $parent) { continue }
+        $folder = Join-Path $parent 'grsmd-launcher'
+        if ($parent -eq $env:LOCALAPPDATA -and (Test-RedirectedPath $folder)) { continue }
         # Why: Windows deletes an empty folder only, so a file that is not ours stays with its folder.
-        if ($parent) { try { [System.IO.Directory]::Delete((Join-Path $parent 'grsmd-launcher')) } catch { } }
+        try { [System.IO.Directory]::Delete($folder) } catch { }
     }
 }
 
@@ -379,6 +395,108 @@ function Test-OpenToOthers([string]$Path) {
         return $true
     }
     return $false
+}
+
+<#
+Spec: 5.3.
+Why: A reparse point can be a cloud placeholder, so use the name-surrogate bit as PathLinks does.
+@purity non-pure
+#>
+function Read-PathRedirect([string]$Path) {
+    if (-not ('Grsmd.LaunchPath' -as [type])) {
+        Add-Type -Namespace Grsmd -Name LaunchPath -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+private struct FoundFile
+{
+    public uint Attributes;
+    public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime, LastAccessTime, LastWriteTime;
+    public uint SizeHigh, SizeLow, ReparseTag, Reserved;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string ShortName;
+}
+
+/// @purity non-pure
+[DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+private static extern IntPtr FindFirstFile(string path, out FoundFile found);
+
+/// @purity non-pure
+[DllImport("kernel32.dll")]
+private static extern bool FindClose(IntPtr search);
+
+/// @purity non-pure
+public static bool ReadRedirect(string path)
+{
+    FoundFile found;
+    IntPtr search = FindFirstFile(path, out found);
+    if (search == new IntPtr(-1))
+        throw new System.IO.IOException("Cannot read the reparse tag: " + path);
+    try { return (found.Attributes & 0x400) != 0 && (found.ReparseTag & 0x20000000) != 0; }
+    finally { FindClose(search); }
+}
+'@
+    }
+    $devicePath = if ($Path.StartsWith('\\')) { '\\?\UNC\' + $Path.Substring(2) } else { '\\?\' + $Path }
+    return [Grsmd.LaunchPath]::ReadRedirect($devicePath)
+}
+
+<#
+Spec: 5.3.
+@purity non-pure
+#>
+function Test-RedirectedPath([string]$Path) {
+    $root = [IO.Path]::GetPathRoot($Path)
+    for ($part = $Path; $part.Length -gt $root.Length; $part = [IO.Path]::GetDirectoryName($part)) {
+        try {
+            $item = Get-Item -LiteralPath $part -Force
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                # Why: Windows PowerShell needs a compiler to load the tag query, and a plan starts no process.
+                if ($Plan -or (Read-PathRedirect $part)) { return $true }
+            }
+        } catch [System.Management.Automation.ItemNotFoundException] {
+            continue
+        } catch {
+            Write-Verbose "Could not check the launch path ${part}: $(Get-Reason $_)"
+            return $true
+        }
+    }
+    return $false
+}
+
+<#
+Spec: FR-L81 and FR-L83.
+@purity non-pure
+#>
+function Test-LocalLaunchPath([string]$Path) {
+    if ($Path -notmatch '\A[A-Z]:\\[^:*?"<>|/]+\z') { return $false }
+    try {
+        if ([IO.Path]::GetFullPath($Path) -ine $Path) { return $false }
+        $drive = [IO.DriveInfo]::new($Path.Substring(0, 3))
+        if ($drive.DriveType -notin 'Fixed', 'Removable', 'Ram') { return $false }
+        foreach ($part in $Path.Substring(3).Split('\')) {
+            if ($part.EndsWith('.') -or $part.EndsWith(' ')) { return $false }
+        }
+        return -not (Test-RedirectedPath $Path)
+    } catch {
+        return $false
+    }
+}
+
+<#
+Spec: FR-L79 and FR-L83.
+@purity semi-pure-mutable
+#>
+function Assert-LaunchRights([string]$Path) {
+    if (Test-OpenToOthers $Path) { throw "the launch path is not safe: $Path" }
+}
+
+<#
+Spec: FR-L81 and FR-L83.
+@purity non-pure
+#>
+function Test-OpenWithPaths([string]$ProgramPath, [string]$OpenerPath, [string]$GrsmdFile) {
+    return (Test-LocalLaunchPath $GrsmdFile) -and
+        (Test-LocalLaunchPath $ProgramPath) -and
+        (Test-LocalLaunchPath $OpenerPath)
 }
 
 <#
@@ -431,6 +549,7 @@ function Build-Program([string]$SourceFolder, [string]$ProgramPath) {
         }
         & $compiler @options @references "/out:$stage" $sources[0].Name 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'the C# compiler failed' }
+        Assert-LaunchRights $stage
         Assert-ProgramWorks $stage
         [System.IO.File]::Delete($ProgramPath)
         [System.IO.File]::Move($stage, $ProgramPath)
@@ -483,12 +602,13 @@ function Initialize-Program([string]$SourceFolder) {
 
 <#
 Spec: FR-L71.
-Why: Open-Grsmd.ps1 uses a program by its name alone, so one that no longer works must go.
+Why: Open-Grsmd.ps1 uses a program by its name alone.
 @purity non-pure
 #>
 function Test-InstalledProgram([string]$ProgramPath) {
     if (-not (Test-Path -LiteralPath $ProgramPath -PathType Leaf)) { return $false }
     try {
+        Assert-LaunchRights $ProgramPath
         Assert-ProgramWorks $ProgramPath
         return $true
     } catch {
@@ -507,6 +627,149 @@ function Test-Elevated {
         return ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     } finally {
         $identity.Dispose()
+    }
+}
+
+<#
+Why: Explorer can briefly hold the opener while a launch is forwarded.
+@purity non-pure
+#>
+function Install-OpenerFile([string]$Source, [string]$Destination, $Backup, [switch]$InstallsFirstOpener) {
+    foreach ($attempt in 1..5) {
+        try {
+            if ($InstallsFirstOpener) {
+                [System.IO.File]::Move($Source, $Destination)
+            } else {
+                [System.IO.File]::Replace($Source, $Destination, $Backup)
+            }
+            return
+        } catch {
+            $code = $_.Exception.GetBaseException().HResult -band 0xffff
+            if ($attempt -eq 5 -or $code -notin 32, 33) { throw }
+            [Threading.Thread]::Sleep(100)
+        }
+    }
+}
+
+<#
+Spec: FR-L59, FR-L81 and FR-L86.
+@purity non-pure
+#>
+function Publish-Opener([string]$ProgramPath, [string]$OpenerPath, [string]$GrsmdFile) {
+    $folder = [IO.Path]::GetDirectoryName($OpenerPath)
+    Assert-LaunchRights $folder
+    $programBytes = [Convert]::ToBase64String([IO.File]::ReadAllBytes($ProgramPath))
+    $hasOpener = [IO.File]::Exists($OpenerPath)
+    if ($hasOpener) {
+        Assert-LaunchRights $OpenerPath
+        if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($OpenerPath)) -ceq $programBytes) {
+            Assert-ProgramWorks $OpenerPath
+            Set-RegistryValue (Get-OpenWithValue $ProgramPath $GrsmdFile)
+            return
+        }
+    }
+
+    $stage = Join-Path $folder ".grsmd-build-$([Guid]::NewGuid().ToString('N')).exe"
+    $backup = Join-Path $folder ".grsmd-build-$([Guid]::NewGuid().ToString('N')).exe"
+    $isOpenerInstalled = $false
+    try {
+        [IO.File]::Copy($ProgramPath, $stage)
+        Assert-LaunchRights $stage
+        if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($stage)) -cne $programBytes) {
+            throw 'the Open with copy differs from the checked program'
+        }
+        Assert-ProgramWorks $stage
+
+        Install-OpenerFile $stage $OpenerPath $backup -InstallsFirstOpener:(-not $hasOpener)
+        $isOpenerInstalled = $true
+        Set-RegistryValue (Get-OpenWithValue $ProgramPath $GrsmdFile)
+    } catch {
+        if ([IO.File]::Exists($backup)) {
+            Install-OpenerFile $backup $OpenerPath ([System.Management.Automation.Language.NullString]::Value)
+        } elseif ($isOpenerInstalled -and -not $hasOpener) {
+            [IO.File]::Delete($OpenerPath)
+        }
+        throw
+    } finally {
+        # Why: An antivirus scan can keep a stage locked until the next sweep.
+        try { [IO.File]::Delete($stage) } catch { }
+    }
+    try { [IO.File]::Delete($backup) } catch { } # Why: The next sweep can delete a backup still in use.
+}
+
+<#
+Spec: FR-L81 and FR-L84.
+@purity pure
+#>
+function Get-OpenWithValue([string]$ProgramPath, [string]$GrsmdFile) {
+    $fingerprint = [IO.Path]::GetFileNameWithoutExtension($ProgramPath).Substring('grsmd-'.Length)
+    New-RegistryValue $AppKey $OpenWithValue.Name "$fingerprint|$GrsmdFile"
+}
+
+<#
+Spec: FR-L83 and FR-L87.
+@purity semi-pure-mutable
+#>
+function Read-RegistryValue($Value, [switch]$RequiresString) {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey(($Value.Key -replace '\A\w+:\\', ''))
+    if (-not $key) { return $null }
+    try {
+        if ($Value.Name -notin $key.GetValueNames()) { return $null }
+        if ($RequiresString -and $key.GetValueKind($Value.Name) -ne [Microsoft.Win32.RegistryValueKind]::String) { return $null }
+        return ,($key.GetValue($Value.Name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames))
+    } finally {
+        $key.Dispose()
+    }
+}
+
+<#
+Spec: FR-L86.
+@purity pure
+#>
+function Get-PairedProgramPath([string]$OpenerPath, [string]$Location) {
+    if (-not $OpenerPath -or $Location -cnotmatch '\A[0-9a-f]{64}\|[^|]+\z') { return $null }
+    return [IO.Path]::Combine([IO.Path]::GetDirectoryName($OpenerPath), "grsmd-$($Location.Substring(0, 64)).exe")
+}
+
+<#
+Spec: FR-L42 and FR-L87.
+@purity semi-pure-mutable
+#>
+function Read-OwnedExplorerCommand([string]$OpenerPath) {
+    if (-not $OpenerPath) { return $null }
+    $value = New-RegistryValue $ExplorerCommandKey '' ''
+    $command = Read-RegistryValue $value -RequiresString
+    $executable = [regex]::Escape($OpenerPath)
+    $name = '"' + $executable + '"'
+    if ($OpenerPath -notmatch '\s') { $name = "(?:$name|$executable)" }
+    if ($command -match ('\A\s*' + $name + '(?:[ \t]+(?:"%[1L]"|%[1L]))?\s*\z')) { return $value }
+    return $null
+}
+
+<#
+Spec: FR-L42 and FR-L87.
+@purity non-pure
+#>
+function Remove-EmptyRegistryKey([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    $key = Get-Item -LiteralPath $Path
+    try { $isEmpty = $key.SubKeyCount -eq 0 -and $key.ValueCount -eq 0 }
+    finally { $key.Dispose() }
+    if ($isEmpty) { Remove-Item -LiteralPath $Path -Confirm:$false }
+}
+
+<#
+Spec: FR-L42 and FR-L87.
+@purity non-pure
+#>
+function Remove-OwnedExplorerCommand([string]$OpenerPath) {
+    $command = Read-OwnedExplorerCommand $OpenerPath
+    if (-not $command) { return }
+    Remove-RegistryValue $command
+    $key = $command.Key
+    foreach ($part in 'command', 'open', 'shell', 'GRSMD.exe') {
+        Remove-EmptyRegistryKey $key
+        $key = Split-Path -LiteralPath $key
     }
 }
 
@@ -551,21 +814,43 @@ function Format-Setting($Value) {
 Spec: FR-L41.
 @purity non-pure
 #>
-function Write-RegistrationPlan([string]$ProgramPath, $ProgramValues, $ScriptValues, $SharedValues) {
-    if ($ProgramPath) {
-        if (-not (Test-Path -LiteralPath $ProgramPath -PathType Leaf)) { Write-Output "Ask, then build  $ProgramPath" }
-        $values = $ProgramValues
-    } else {
-        $values = $ScriptValues
+function Write-RegistrationPlan([string]$ProgramPath, [string]$OpenerPath, [string]$GrsmdFile, $ProgramValues, $ScriptValues, $SharedValues) {
+    $previous = Read-RegistryValue $OpenWithValue -RequiresString
+    $pairedProgram = Get-PairedProgramPath $OpenerPath $previous
+    $canPublishOpener = $ProgramPath -and (Test-OpenWithPaths $ProgramPath $OpenerPath $GrsmdFile)
+    if ($ProgramPath -and -not (Test-Path -LiteralPath $ProgramPath -PathType Leaf)) {
+        Write-Output "Ask, then build  $ProgramPath"
     }
+    if ($canPublishOpener) {
+        Write-Output "Keep an identical checked opener or stage and check a copy for  $OpenerPath"
+        Write-Output 'Use .grsmd-build-<32 hex>.exe names for the opener stage and backup.'
+        Write-Output 'Replace an installed opener with a backup, then publish OpenWithLaunch.'
+    }
+
+    $values = if ($ProgramPath) { $ProgramValues } else { $ScriptValues }
     $settings = @(@($values) + $SharedValues | ForEach-Object { Format-Setting $_ })
     Write-Output $settings
     foreach ($value in Get-StaleValues $values) { Write-Output "Delete the value  $($value.Key) [$($value.Name)]" }
-    if (-not $ProgramPath) { return }
-    foreach ($old in Get-BuiltFiles $ProgramPath) { Write-Output "Delete the program  $($old.FullName)" }
-    foreach ($value in $ScriptValues) {
-        $setting = Format-Setting $value
-        if ($settings -cnotcontains $setting) { Write-Output "Without the program: $setting" }
+    if ($canPublishOpener) {
+        Format-Setting (Get-OpenWithValue $ProgramPath $GrsmdFile)
+        Write-Output 'Delete the opener backup after publishing OpenWithLaunch.'
+    }
+    if ($ProgramPath) {
+        $keptPair = if (-not $canPublishOpener) { $pairedProgram }
+        foreach ($old in Get-BuiltFiles $ProgramPath $keptPair -KeepsStages:(-not $canPublishOpener)) {
+            Write-Output "Delete the program  $($old.FullName)"
+        }
+        foreach ($value in $ScriptValues) {
+            $setting = Format-Setting $value
+            if ($settings -cnotcontains $setting) { Write-Output "Without the program: $setting" }
+        }
+        foreach ($value in Get-StaleValues $ScriptValues) { Write-Output "Without the program: Delete the value  $($value.Key) [$($value.Name)]" }
+    }
+    if ($canPublishOpener) { Write-Output 'If opener publication fails, restore the opener backup and keep the Markdown registration.' }
+    if ([IO.File]::Exists($pairedProgram) -and [IO.File]::Exists($OpenerPath)) {
+        Write-Output "Without a new opener: Keep  $pairedProgram and $OpenerPath and $AppKey [$($OpenWithValue.Name)] = $previous"
+    } else {
+        Write-Output "Without a new opener: Leave the opener and $AppKey [$($OpenWithValue.Name)] unchanged."
     }
 }
 
@@ -573,9 +858,15 @@ function Write-RegistrationPlan([string]$ProgramPath, $ProgramValues, $ScriptVal
 Spec: FR-L41.
 @purity non-pure
 #>
-function Write-RemovalPlan($OwnKeys, $SharedValues) {
+function Write-RemovalPlan($OwnKeys, $SharedValues, [string]$OpenerPath) {
     foreach ($key in $OwnKeys) { Write-Output "Delete the key    $key" }
-    foreach ($value in $SharedValues) { Write-Output "Delete the value  $($value.Key) [$($value.Name)]" }
+    foreach ($value in @($OpenWithValue) + $SharedValues) { Write-Output "Delete the value  $($value.Key) [$($value.Name)]" }
+    Write-Output "Delete if empty   $AppKey"
+    $command = Read-OwnedExplorerCommand $OpenerPath
+    if ($command) {
+        Write-Output "Delete the value  $($command.Key) []"
+        Write-Output 'Delete its empty parents up to Applications\GRSMD.exe.'
+    }
     foreach ($program in Get-BuiltFiles) { Write-Output "Delete the program  $($program.FullName)" }
     foreach ($report in Get-LeftReports) { Write-Output "Delete the report  $($report.FullName)" }
     foreach ($copy in Get-LeftCopies) { Write-Output "Delete the temporary copy  $($copy.FullName)" }
@@ -602,9 +893,10 @@ function Enter-RegistrationTurn {
 
 $launcherPath = Join-Path $PSScriptRoot 'Open-Grsmd.ps1'
 $grsmdFile = Join-Path $PSScriptRoot 'GRSMD.html'
-$ownKeys = "$ClassesKey\$ProgId", $AppKey
+$ownKeys = "$ClassesKey\$ProgId", "$AppKey\Capabilities"
 $sharedValues = @(Get-SharedValues)
 $scriptValues = @(Get-ScriptValues $launcherPath (Join-Path $PSScriptRoot 'grsmd.ico'))
+$openerPath = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'grsmd-launcher\GRSMD.exe' }
 
 if (-not $Remove) {
     foreach ($needed in $launcherPath, $grsmdFile) {
@@ -623,13 +915,17 @@ if (-not $Remove) {
 
 if ($Plan) {
     if ($Remove) {
-        Write-RemovalPlan $ownKeys $sharedValues
+        Write-RemovalPlan $ownKeys $sharedValues $openerPath
     } else {
         $plannedPath = if (-not (Test-Elevated)) {
             $path = Get-ProgramPath $PSScriptRoot
             if ($path -and -not (Get-ProgramPathProblem $path)) { $path }
         }
-        Write-RegistrationPlan $plannedPath @(Get-ProgramValues $plannedPath $grsmdFile) $scriptValues $sharedValues
+        if ($plannedPath -and -not (Test-Path -LiteralPath $plannedPath -PathType Leaf)) {
+            try { $null = Find-FrameworkCompiler }
+            catch { $plannedPath = $null }
+        }
+        Write-RegistrationPlan $plannedPath $openerPath $grsmdFile @(Get-ProgramValues $plannedPath $grsmdFile) $scriptValues $sharedValues
         Write-Output "Open  $SettingsPage"
     }
     Write-Output 'Nothing was changed. To make the changes, run the command without -Plan.'
@@ -646,10 +942,12 @@ try {
 try {
     if ($Remove) {
         try {
-            foreach ($value in $sharedValues) { Remove-RegistryValue $value }
+            foreach ($value in @($OpenWithValue) + $sharedValues) { Remove-RegistryValue $value }
             foreach ($key in $ownKeys) {
                 if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse }
             }
+            Remove-EmptyRegistryKey $AppKey
+            Remove-OwnedExplorerCommand $openerPath
         } catch {
             Stop-Registration "Could not change the settings of your Windows account: $(Get-Reason $_). Run the command again."
         }
@@ -664,12 +962,30 @@ try {
         } catch {
             Stop-Registration "Could not change the settings of your Windows account: $(Get-Reason $_). Run the command again."
         }
+
+        $isOpenerPublished = $false
+        try {
+            if ($program.Path -and (Test-OpenWithPaths $program.Path $openerPath $grsmdFile)) {
+                Publish-Opener $program.Path $openerPath $grsmdFile
+                $isOpenerPublished = $true
+            }
+        } catch {
+            Write-Verbose "Could not publish the Open with installation: $(Get-Reason $_)"
+        }
         Send-AssociationChange
 
-        if ($program.Path) {
-            foreach ($old in Get-BuiltFiles $program.Path) {
-                try { [System.IO.File]::Delete($old.FullName) } catch { } # Why: An open document still uses it, and the next run tries again.
+        $hasPreviousOpenWith = $false
+        try {
+            $pairedProgram = Get-PairedProgramPath $openerPath (Read-RegistryValue $OpenWithValue -RequiresString)
+            $hasPreviousOpenWith = [IO.File]::Exists($pairedProgram) -and [IO.File]::Exists($openerPath)
+            if ($program.Path) {
+                # Why: A backup can be the only copy of the earlier opener after a failed restoration.
+                foreach ($old in Get-BuiltFiles $program.Path $pairedProgram -KeepsStages:(-not $isOpenerPublished)) {
+                    try { [System.IO.File]::Delete($old.FullName) } catch { } # Why: An open document still uses it, and the next run tries again.
+                }
             }
+        } catch {
+            Write-Verbose "Could not check or clean up the Open with installation: $(Get-Reason $_)"
         }
     }
 } finally {
@@ -678,11 +994,14 @@ try {
 
 if ($Remove) {
     Write-Output 'Windows no longer offers GRSMD for .md and .markdown files. To add GRSMD again, run the script without -Remove.'
+    Write-Output 'Windows may remember file types you chose yourself. Choose another app for them in Windows Settings.'
     exit 0
 }
 Write-Output 'Windows now offers GRSMD for .md and .markdown files. Choose GRSMD for .md in the Windows Settings.'
 if ($program.IsFailure) { Write-Warning $program.Line }
 elseif ($program.Line) { Write-Output $program.Line }
+if ($isOpenerPublished) { Write-Output "For other file types, choose $openerPath in Open with, then choose Always." }
+elseif ($hasPreviousOpenWith) { Write-Output 'Open with still uses the previous installation of GRSMD.' }
 try {
     Start-Process $SettingsPage
 } catch {

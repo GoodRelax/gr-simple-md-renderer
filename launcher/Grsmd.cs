@@ -401,8 +401,37 @@ internal struct SecurityAttributes
     public int IsInheritable;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+internal struct ChildStartup
+{
+    public int Size;
+    public IntPtr Reserved, Desktop, Title;
+    public uint X, Y, Width, Height, Columns, Rows, Fill, Flags;
+    public ushort ShowWindow, ReservedSize;
+    public IntPtr ReservedBytes, Input, Output, Error;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct ChildProcess
+{
+    public IntPtr Process, Thread;
+    public uint ProcessId, ThreadId;
+}
+
 internal static class NativeMethods
 {
+    /// @purity non-pure
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CreateProcess(string executable, StringBuilder command, IntPtr processSecurity,
+        IntPtr threadSecurity, bool inheritsHandles, uint flags, IntPtr environment, string directory,
+        ref ChildStartup startup, out ChildProcess child);
+
+    /// @purity semi-pure-mutable
+    [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
+    internal static extern int AssocQueryString(uint flags, uint field, string association, string verb,
+        StringBuilder value, ref uint length);
+
     /// @purity non-pure
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -1991,6 +2020,13 @@ internal sealed class LaunchFailure : Exception
     /// @purity pure
     public LaunchFailure(string message) : base(message) { }
 
+    /// Spec: FR-L19.
+    /// @purity pure
+    public static LaunchFailure MissingPage(string path)
+    {
+        return new LaunchFailure("GRSMD.html not found: " + path + ". Put it back, or run Register-Grsmd.ps1 again from its new folder.");
+    }
+
     /// Why: The text of Windows ends with the full stop of its language, and the message goes on after it.
     /// @purity pure
     public static string ReasonOf(Exception error)
@@ -2699,8 +2735,7 @@ internal sealed class OpenFileInGrsmd
     private LaunchPage ReadPage()
     {
         string path = DevicePath.Of(order.GrsmdPath);
-        if (!File.Exists(path))
-            throw new LaunchFailure("GRSMD.html not found: " + order.GrsmdPath + ". Put it back, or run Register-Grsmd.ps1 again from its new folder.");
+        if (!File.Exists(path)) throw LaunchFailure.MissingPage(order.GrsmdPath);
         var page = new LaunchPage(ReadOrFail(order.GrsmdPath, delegate { return File.ReadAllBytes(path); }));
         if (!page.HasSlot) throw new LaunchFailure("This GRSMD.html is too old: " + order.GrsmdPath + ". Download the newest one.");
         return page;
@@ -2721,12 +2756,42 @@ internal sealed class OpenFileInGrsmd
             + ". Close other programs that use the file, then try again.");
     }
 
-    /// Spec: FR-L16.
+    /// Spec: FR-L09 and FR-L16.
     /// @purity semi-pure-mutable
     private string ReadBrowserPath()
     {
-        string program;
-        if (!BrowserPrograms.TryGetValue(order.BrowserName, out program)) return null;
+        if (order.BrowserName == "Default")
+        {
+            if (!OpenWithOpener.IsGrsmdExecutable(ReadDefaultHtmlExecutable())) return null;
+            foreach (string name in new[] { "Edge", "Chrome", "Firefox" })
+            {
+                string browser = ReadNamedBrowserPath(BrowserPrograms[name]);
+                if (browser != null && !OpenWithOpener.IsGrsmdExecutable(browser)) return browser;
+            }
+            throw BrowserStartFailure("GRSMD is the default app for HTML and Edge, Chrome and Firefox were not found");
+        }
+
+        string path = ReadNamedBrowserPath(BrowserPrograms[order.BrowserName]);
+        if (path != null) return path;
+        throw new LaunchFailure(order.BrowserName + " was not found. Install it, or choose another browser with -Browser.");
+    }
+
+    /// @purity semi-pure-mutable
+    private static string ReadDefaultHtmlExecutable()
+    {
+        const uint Executable = 2, NoTruncate = 0x20;
+        var path = new StringBuilder(260);
+        uint length = (uint)path.Capacity;
+        // Why: ShellExecute uses the default verb when ProcessStartInfo leaves Verb empty.
+        if (NativeMethods.AssocQueryString(NoTruncate, Executable, ".html", null, path, ref length) == 0) return path.ToString();
+        if (length <= path.Capacity || length > 32768) return null;
+        path = new StringBuilder((int)length);
+        return NativeMethods.AssocQueryString(NoTruncate, Executable, ".html", null, path, ref length) == 0 ? path.ToString() : null;
+    }
+
+    /// @purity semi-pure-mutable
+    private static string ReadNamedBrowserPath(string program)
+    {
         foreach (RegistryKey root in new[] { Registry.CurrentUser, Registry.LocalMachine })
         {
             using (RegistryKey key = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" + program))
@@ -2736,7 +2801,7 @@ internal sealed class OpenFileInGrsmd
                 if (File.Exists(path)) return path;
             }
         }
-        throw new LaunchFailure(order.BrowserName + " was not found. Install it, or choose another browser with -Browser.");
+        return null;
     }
 
     /// Spec: FR-L57.
@@ -2887,9 +2952,15 @@ internal sealed class OpenFileInGrsmd
         try { using (Process.Start(start)) { } }
         catch (System.ComponentModel.Win32Exception error)
         {
-            throw new LaunchFailure("Could not start the browser: " + LaunchFailure.ReasonOf(error)
-                + ". Choose a default browser in the Windows Settings, then try again.");
+            throw BrowserStartFailure(LaunchFailure.ReasonOf(error));
         }
+    }
+
+    /// @purity pure
+    private static LaunchFailure BrowserStartFailure(string reason)
+    {
+        return new LaunchFailure("Could not start the browser: " + reason
+            + ". Choose a default browser in the Windows Settings, then try again.");
     }
 
     /// @purity non-pure
@@ -2904,6 +2975,124 @@ internal sealed class OpenFileInGrsmd
                 : "To save over the file, press [Save] in GRSMD and paste the path with Ctrl+V as the file name.");
         }
         report.AddOutput("The temporary copy is deleted in " + order.KeepSeconds.ToString(CultureInfo.InvariantCulture) + " s.");
+    }
+}
+
+/// Spec: FR-L81 to FR-L86.
+internal static class OpenWithOpener
+{
+    private const string OpenerName = "GRSMD.exe";
+    private const string ApplicationKey = @"Software\GRSMD";
+    private const string LaunchValue = "OpenWithLaunch";
+    private const string NotReady = "GRSMD is not ready for Open with. Run Register-Grsmd.ps1 again from your GRSMD folder.";
+    private static readonly Regex Location = new Regex(@"\A([0-9a-f]{64})\|([^|]+)\z");
+    private static readonly Regex DrivePath = new Regex(@"\A[A-Za-z]:\\[^:*?""<>|/]+\z");
+    private static readonly Regex ProgramName = new Regex(@"\Agrsmd-[0-9a-f]{64}\.exe\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// @purity semi-pure-mutable
+    public static bool IsInvocation(string[] args)
+    {
+        if (args.Length != 1 || args[0].StartsWith("-", StringComparison.Ordinal)) return false;
+        string folder = ReadProgramFolder();
+        return folder != null && string.Equals(Assembly.GetExecutingAssembly().Location,
+            Path.Combine(folder, OpenerName), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// @purity semi-pure-mutable
+    public static bool IsGrsmdExecutable(string executable)
+    {
+        if (string.IsNullOrEmpty(executable)) return false;
+        string name = Path.GetFileName(executable);
+        return string.Equals(name, OpenerName, StringComparison.OrdinalIgnoreCase) || ProgramName.IsMatch(name)
+            || string.Equals(executable, Assembly.GetExecutingAssembly().Location, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// @purity semi-pure-mutable
+    private static string ReadProgramFolder()
+    {
+        string local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+        return string.IsNullOrEmpty(local) ? null : Path.Combine(local, "grsmd-launcher");
+    }
+
+    /// @purity semi-pure-mutable
+    private static string ReadLocation()
+    {
+        try
+        {
+            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(ApplicationKey))
+            {
+                if (key == null || key.GetValueKind(LaunchValue) != RegistryValueKind.String) return null;
+                return key.GetValue(LaunchValue, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+            }
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+        catch (System.Security.SecurityException) { return null; }
+    }
+
+    /// @purity semi-pure-mutable
+    private static bool IsLocalPath(string path)
+    {
+        if (!DrivePath.IsMatch(path)) return false;
+        try
+        {
+            if (!string.Equals(Path.GetFullPath(path), path, StringComparison.OrdinalIgnoreCase)) return false;
+            if (Array.Exists(path.Split('\\'), part => part.EndsWith(".") || part.EndsWith(" "))) return false;
+            DriveType drive = new DriveInfo(Path.GetPathRoot(path)).DriveType;
+            if (drive != DriveType.Fixed && drive != DriveType.Removable && drive != DriveType.Ram) return false;
+            return !PathLinks.HasOther(DevicePath.Of(path), new List<int>());
+        }
+        catch (ArgumentException) { return false; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    /// @purity non-pure
+    public static void ForwardFile(string target, bool isElevated)
+    {
+        if (isElevated) throw new LaunchFailure(NotReady);
+        string folder = ReadProgramFolder();
+        string location = ReadLocation();
+        int error = StartProgram(folder, location, target);
+        if (error == 0) return;
+
+        // Why: A registration can publish a new pair and sweep the old program between the read and CreateProcess.
+        if (error == 2 || error == 3)
+        {
+            string updated = ReadLocation();
+            if (updated != location && StartProgram(folder, updated, target) == 0) return;
+        }
+        throw new LaunchFailure(NotReady);
+    }
+
+    /// @purity non-pure
+    private static int StartProgram(string folder, string location, string target)
+    {
+        Match pair = Location.Match(location ?? "");
+        if (!pair.Success || folder == null) throw new LaunchFailure(NotReady);
+        string page = pair.Groups[2].Value;
+        if (!IsLocalPath(page) || !string.Equals(Path.GetFileName(page), "GRSMD.html", StringComparison.OrdinalIgnoreCase))
+            throw new LaunchFailure(NotReady);
+        if (!File.Exists(DevicePath.Of(page))) throw LaunchFailure.MissingPage(page);
+
+        string executable = Path.Combine(folder, "grsmd-" + pair.Groups[1].Value + ".exe");
+        if (!IsLocalPath(executable)) throw new LaunchFailure(NotReady);
+        var command = new StringBuilder(ArgumentOf(executable) + " -GrsmdPath " + ArgumentOf(page) + " " + ArgumentOf(target));
+        var startup = new ChildStartup { Size = Marshal.SizeOf(typeof(ChildStartup)) };
+        ChildProcess child;
+        if (!NativeMethods.CreateProcess(executable, command, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero,
+            Environment.SystemDirectory, ref startup, out child)) return Marshal.GetLastWin32Error();
+        NativeMethods.CloseHandle(child.Thread);
+        NativeMethods.CloseHandle(child.Process);
+        return 0;
+    }
+
+    /// Why: The Windows argument parser counts the backslashes before each quote, including the closing quote.
+    /// @purity pure
+    private static string ArgumentOf(string text)
+    {
+        string escaped = Regex.Replace(text, @"\\+\z", "$0$0");
+        return "\"" + Regex.Replace(escaped, @"(\\*)""", "$1$1\\\"") + "\"";
     }
 }
 
@@ -2923,7 +3112,13 @@ internal static class Program
             LaunchOrder order = LaunchOrder.Read(args);
             // Why: The program can stay for hours, and a current directory cannot be deleted or renamed.
             Environment.CurrentDirectory = Environment.SystemDirectory;
-            opened = new OpenFileInGrsmd(order, CheckIsElevated(), report, new LinkedCopies()).Open();
+            bool isElevated = CheckIsElevated();
+            if (OpenWithOpener.IsInvocation(args))
+            {
+                OpenWithOpener.ForwardFile(order.TargetPath, isElevated);
+                return 0;
+            }
+            opened = new OpenFileInGrsmd(order, isElevated, report, new LinkedCopies()).Open();
             report.TellResult();
         }
         catch (Exception error)

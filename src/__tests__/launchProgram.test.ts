@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { beforeAll, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { LAUNCH_SLOT } from "../../vite.config.js";
 import {
   COPY_NAME, CSP_RULE, GRSMD, INVALID_HELP_PATHS, LINKED_BUILD, MAX_BYTES, RANDOM, RUN_TIMEOUT, SHELLS, blockOf, compileHelperChecks, copies, copyName, envOf,
-  helperProcesses, helpOf, helpText, holdLink, installHelper, installStandIn, linkOf, programPathOf, replyFrom, run, runHelperCheck, runProgram, setUp, tempOf, useSaveHelper, whileFileHeld, writeThrough,
+  helperProcesses, helpOf, helpText, holdLink, installHelper, installStandIn, linkOf, programPathOf, replyFrom, run, runHelperCheck, runProgram, setUp, tempOf, useOpenWithRegistration, useSaveHelper, whileFileHeld, writeThrough,
 } from "./helpers/launcherRuns.ts";
 
 // Spec: 5.1, 5.3.
@@ -17,6 +17,145 @@ useSaveHelper();
 
 const DAY_MS = 86_400_000;
 const WINDOWS_POWERSHELL = "powershell.exe";
+const openWithRegistration = useOpenWithRegistration();
+const NOT_READY = "Grsmd: GRSMD is not ready for Open with. Run Register-Grsmd.ps1 again from your GRSMD folder.";
+
+describe.skipIf(SHELLS.length === 0).each(SHELLS)("the installed opener under %s (5.3)", (shell) => {
+  it("AT-LAUNCH-133 (5.3) should resolve the installed, explicit and adjacent invocations and refuse an invalid location", async () => {
+    const fixture = openWithRegistration(shell);
+    const { dir, opener } = fixture;
+    const { page, program, location } = fixture.register();
+    const target = join(dir, "a.md");
+    writeFileSync(target, "before");
+    const { text } = await fixture.takeCopy(target);
+    expect(blockOf(text)[3]).toBe(pathToFileURL(page).href);
+    const selfCheck = await runProgram(dir, ["-SelfCheck"], { program: opener, grsmdPath: null });
+    expect([await selfCheck.ended, selfCheck.stdout, selfCheck.stderr]).toEqual([0, "", ""]);
+
+    const second = setUp(LINKED_BUILD);
+    const standalone = join(second, "GRSMD.exe");
+    copyFileSync(opener, standalone);
+    const adjacent = await runProgram(second, [target], { program: standalone, grsmdPath: null });
+    expect(adjacent.stderr).toBe("");
+    expect(blockOf(readFileSync(join(tempOf(second), copies(second)[0]), "utf8"))[3]).toBe(pathToFileURL(join(second, "GRSMD.html")).href);
+    const explicit = await runProgram(second, [target, "-NoStart"], { program, grsmdPath: page });
+    expect(explicit.stderr).toBe("");
+    const decodedPages = copies(second).map((name) => blockOf(readFileSync(join(tempOf(second), name), "utf8"))[3]);
+    expect(decodedPages).toContain(pathToFileURL(page).href);
+
+    const forwarded = join(envOf(dir).TEMP, "forwarded.txt");
+    const window = join(envOf(dir).TEMP, "window.txt");
+    const stale = `${"0".repeat(64)}|${page}`;
+    expect((await fixture.takeCopy(target, { GRSMD_TEST_STALE_PAIR: stale })).program).toBe(program);
+    expect(readFileSync(forwarded, "utf8").trim().split(/\r?\n/)).toEqual([program, program]);
+
+    const refused = async (message: string) => {
+      rmSync(forwarded);
+      const result = await runProgram(dir, [target], { program: opener, grsmdPath: null });
+      expect([await result.ended, result.stderr]).toEqual([1, message]);
+      expect(readFileSync(window, "utf8")).toBe(message.slice("Grsmd: ".length));
+      expect(existsSync(forwarded)).toBe(false);
+      writeFileSync(forwarded, "");
+    };
+    fixture.setLocation(null);
+    await refused(NOT_READY);
+    for (const value of ["0".repeat(64), `${"A".repeat(64)}|${page}`, `${"0".repeat(64)}|GRSMD.html`,
+      `${"0".repeat(64)}|\\\\server\\share\\GRSMD.html`, `${"0".repeat(64)}|${page}`]) {
+      fixture.setLocation(value);
+      await refused(NOT_READY);
+    }
+    fixture.setLocation(location, "REG_EXPAND_SZ");
+    await refused(NOT_READY);
+    const redirect = join(dir, "redirect");
+    symlinkSync(second, redirect, "junction");
+    fixture.setLocation(location.slice(0, 65) + join(redirect, "GRSMD.html"));
+    await refused(NOT_READY);
+    fixture.setLocation(location);
+    rmSync(page);
+    await refused(`Grsmd: GRSMD.html not found: ${page}. Put it back, or run Register-Grsmd.ps1 again from its new folder.`);
+  }, 2 * RUN_TIMEOUT);
+
+  it("AT-LAUNCH-134 (5.3) should forward to the last registered folder and preserve literal file paths", async () => {
+    const fixture = openWithRegistration(shell);
+    const first = fixture.register();
+    const folder = join(fixture.dir, "\u9053\u5177 & O'Brien (2) [b]");
+    mkdirSync(folder);
+    const second = fixture.register(folder, "\n");
+    const longFolder = join(fixture.dir, "d".repeat(120), "e".repeat(120));
+    mkdirSync(longFolder, { recursive: true });
+    const target = join(longFolder, "\u8a08\u753b 100% & 'x' ^[1].json");
+    const bytes = Buffer.from('{"n":1}');
+    writeFileSync(target, bytes);
+    const { text } = await fixture.takeCopy(target);
+    const [name, content, path, pageUrl] = blockOf(text);
+    // Why: Node and .NET write the brackets of one file URL in two ways.
+    expect([name, content, path, fileURLToPath(pageUrl ?? "")]).toEqual([basename(target), bytes, target, second.page]);
+    expect(existsSync(first.program)).toBe(false);
+    expect(readFileSync(fixture.opener)).toEqual(readFileSync(second.program));
+
+    // Why: Windows file names cannot contain quotes, so the child records the forwarded argument before validating it.
+    const quotedTarget = `${target} \\"quoted"\\`;
+    const log = join(fixture.dir, "arguments.txt");
+    const forwarded = await runProgram(fixture.dir, [target], {
+      program: fixture.opener, grsmdPath: null,
+      env: { ...envOf(fixture.dir), GRSMD_TEST_ARGS_LOG: log, GRSMD_TEST_FORWARD_TARGET: quotedTarget },
+    });
+    expect([await forwarded.ended, forwarded.stderr]).toEqual([0, ""]);
+    await expect.poll(() => existsSync(log) ? readFileSync(log, "utf8").split("\n") : []).toEqual([
+      second.program, "-GrsmdPath", second.page, quotedTarget,
+    ]);
+  }, 2 * RUN_TIMEOUT);
+
+  it("AT-LAUNCH-134a should keep the identical opener when registration moves only the page (FR-L84)", async () => {
+    const fixture = openWithRegistration(shell);
+    const first = fixture.register();
+    const recordedTime = new Date("2020-01-01T00:00:00Z");
+    utimesSync(fixture.opener, recordedTime, recordedTime);
+    const folder = join(fixture.dir, "moved page");
+    mkdirSync(folder);
+    const second = fixture.register(folder);
+    expect(second.program).toBe(first.program);
+    expect(statSync(fixture.opener).mtimeMs).toBe(recordedTime.getTime());
+    rmSync(first.page);
+    const target = join(fixture.dir, "a.md");
+    writeFileSync(target, "before");
+    const { text, program } = await fixture.takeCopy(target);
+    expect(program).toBe(first.program);
+    expect(blockOf(text)[3]).toBe(pathToFileURL(second.page).href);
+  }, 2 * RUN_TIMEOUT);
+
+  it("AT-LAUNCH-135 (5.3) should use the named browser order for a GRSMD association and refuse elevated forwarding", async () => {
+    const fixture = openWithRegistration(shell);
+    const { dir, opener } = fixture;
+    const { program, page } = fixture.register();
+    const target = join(dir, "a.md");
+    writeFileSync(target, "before");
+    const names = ["msedge.exe", "chrome.exe", "firefox.exe"].map((name) => join(envOf(dir).TEMP, name));
+    for (const name of names) writeFileSync(name, "");
+    expect(basename((await fixture.takeCopy(target)).browser)).toMatch(COPY_NAME);
+    const association = { GRSMD_TEST_HTML_APP: join(dir, "d".repeat(120), "e".repeat(120), basename(opener)) };
+    for (const name of names) {
+      expect((await fixture.takeCopy(target, association)).browser).toBe(name);
+      rmSync(name);
+    }
+
+    const runElevated = { ...envOf(dir), GRSMD_TEST_ELEVATED: "1" };
+    const refused = await runProgram(dir, [target], { program: opener, grsmdPath: null, env: runElevated });
+    expect([await refused.ended, refused.stderr]).toEqual([1, NOT_READY]);
+
+    const noBrowser = await runProgram(dir, [target], {
+      program, grsmdPath: page, env: { ...envOf(dir), GRSMD_TEST_HTML_APP: program },
+    });
+    expect(await noBrowser.ended).toBe(1);
+    expect(noBrowser.stderr).toBe("Grsmd: Could not start the browser: GRSMD is the default app for HTML and Edge, Chrome and Firefox were not found. Choose a default browser in the Windows Settings, then try again.");
+
+    const prior = new Set(copies(dir));
+    const direct = await runProgram(dir, [target, "-NoStart"], { program, grsmdPath: page, env: runElevated });
+    expect(direct.stderr).toBe("");
+    const [copy] = copies(dir).filter((name) => !prior.has(name));
+    expect(linkOf(readFileSync(join(tempOf(dir), copy), "utf8"))).toBeNull();
+  }, 2 * RUN_TIMEOUT);
+});
 
 /** Summary: The function shall make a folder with GRSMD.html and one file. */
 function folderWith(name: string, bytes: Buffer | string = "# A\n", build: string | null = LINKED_BUILD) {

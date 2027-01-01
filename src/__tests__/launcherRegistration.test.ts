@@ -3,9 +3,9 @@ import { describe, it, expect, beforeAll, afterEach } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { buildFolder, builtHelper, compileHelper, copyName, envOf, linkOf, LINKED_BUILD, copies, PROGRAM_ICON, PROGRAM_SOURCE, programPathOf, RANDOM, REGISTER, run, RUN_TIMEOUT, SCRIPT, SHELLS, tempOf, useSaveHelper } from "./helpers/launcherRuns.ts";
+import { buildFolder, builtHelper, compileHelper, copyName, envOf, fingerprint, isolatedRegistrationScript, linkOf, LINKED_BUILD, copies, openerPathOf, PROGRAM_ICON, PROGRAM_SOURCE, programPathOf, RANDOM, REGISTER, run, RUN_TIMEOUT, SCRIPT, SHELLS, tempOf, useSaveHelper } from "./helpers/launcherRuns.ts";
 
 // Spec: SC-L12.
 
@@ -15,6 +15,12 @@ const REFUSED = "Not built. PowerShell opens .md files, and Save will ask where 
 const READY = "Ready: GRSMD opens .md files with the new program and saves without a dialog.";
 const OFFERED = "Windows now offers GRSMD for .md and .markdown files. Choose GRSMD for .md in the Windows Settings.";
 const REMOVED = "Windows no longer offers GRSMD for .md and .markdown files. To add GRSMD again, run the script without -Remove.";
+const CHOICE_REMAINS = "Windows may remember file types you chose yourself. Choose another app for them in Windows Settings.";
+const PREVIOUS = "Open with still uses the previous installation of GRSMD.";
+const PAIR_PLAN = "Without a new opener: Leave the opener and HKCU:\\Software\\GRSMD [OpenWithLaunch] unchanged.";
+const EXPLORER_COMMAND = "Classes\\Applications\\GRSMD.exe\\shell\\open\\command";
+const pickOpener = (dir: string) => `For other file types, choose ${openerPathOf(dir)} in Open with, then choose Always.`;
+const locationOf = (dir: string) => `${basename(programPathOf(dir)).slice("grsmd-".length, -".exe".length)}|${join(dir, "GRSMD.html")}`;
 const PLANNED = "Nothing was changed. To make the changes, run the command without -Plan.";
 const FAILED_START = "Could not prepare the program: ";
 const FAILED_END = ". PowerShell opens .md files, and Save will ask where to save.";
@@ -33,10 +39,14 @@ function replaceOnce(text: string, part: string | RegExp, next: string) {
   return changed;
 }
 
-/** Summary: The function shall make a folder with the registration script and the named files, which holds the temporary folder and the program folder of the run too. */
-function registerIn(name: string, files: string[], script = replaceOnce(replaceOnce(source,
+/** Summary: The function shall make a folder for an isolated run of the registration script. */
+function registerIn(name: string, files: string[], script = replaceOnce(replaceOnce(replaceOnce(source,
   /^function Set-RegistryValue\b[\s\S]*?^}/m, "function Set-RegistryValue { throw 'Unexpected registration' }"),
-  /^function Remove-RegistryValue\b[\s\S]*?^}/m, "function Remove-RegistryValue { throw 'Unexpected removal' }")) {
+  /^function Remove-RegistryValue\b[\s\S]*?^}/m, "function Remove-RegistryValue { throw 'Unexpected removal' }"),
+  /^function Read-RegistryValue\b[\s\S]*?^}/m, `function Read-RegistryValue($Value) {
+    if ($Value.Name -eq 'OpenWithLaunch') { return $env:GRSMD_TEST_PAIR }
+    return $env:GRSMD_TEST_EXPLORER_COMMAND
+}`)) {
   const dir = join(buildFolder(), name);
   for (const folder of [dir, join(dir, "tmp"), join(dir, "local")]) mkdirSync(folder);
   const originals: Record<string, string> = { "Open-Grsmd.ps1": SCRIPT, "Grsmd.cs": PROGRAM_SOURCE, "grsmd.ico": PROGRAM_ICON };
@@ -59,6 +69,15 @@ function runScript(shell: string, dir: string, args: string[] = [], input = "", 
   return { status, stderr, lines: stdout.trim().split(/\r?\n/).map((line) => line.trimEnd()) };
 }
 const plan = (shell: string, dir: string, args: string[] = []) => runScript(shell, dir, ["-Plan", ...args]);
+
+// Why: PowerShell 7 of the Microsoft Store does not see a key that a program of another app package made, so the shell under test makes the key.
+function setRegistryValue(shell: string, key: string, name: string, text: string) {
+  const command = "$key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($env:GRSMD_TEST_KEY); $key.SetValue([string]$env:GRSMD_TEST_NAME, $env:GRSMD_TEST_TEXT); $key.Dispose()";
+  const { status, stderr } = spawnSync(shell, ["-NoProfile", "-Command", command], {
+    env: { ...process.env, GRSMD_TEST_KEY: key.replace(/^HKCU\\/, ""), GRSMD_TEST_NAME: name, GRSMD_TEST_TEXT: text }, encoding: "utf8", windowsHide: true,
+  });
+  expect({ status, stderr }).toEqual({ status: 0, stderr: "" });
+}
 
 function scriptCommandOf(dir: string) {
   const system = join(process.env.SystemRoot ?? "", "System32");
@@ -91,7 +110,7 @@ function powershell(dir: string, script: string, extraEnv: Record<string, string
 
 /** Summary: The function shall return the constants and the named functions of the registration script. */
 function partsOf(...names: string[]) {
-  const constants = source.match(/^\$ProgramSources = .*$|^\$CheckTimeoutMs = .*$/gm) ?? [];
+  const constants = source.match(/^\$(?:ProgramSources|CheckTimeoutMs|TrustedSids|ChangeRights) = .*$/gm) ?? [];
   return [...constants, ...names.map((name) => {
     const match = new RegExp(`^function ${name}\\b[\\s\\S]*?^}`, "m").exec(source);
     if (!match) throw new Error(`Missing registration function ${name}`);
@@ -122,7 +141,7 @@ describe("the registration of the double-click (Register-Grsmd.ps1)", () => {
       const { status, stderr, lines } = plan(shell, dir);
       expect([status, stderr]).toEqual([0, ""]);
       expect(lower(lines)).toEqual(lower([
-        ...settingLines(scriptCommandOf(dir), null), ...ICON_VALUES.map((value) => `Delete the value  ${value}`), SETTINGS_LINE, PLANNED,
+        ...settingLines(scriptCommandOf(dir), null), ...ICON_VALUES.map((value) => `Delete the value  ${value}`), PAIR_PLAN, SETTINGS_LINE, PLANNED,
       ]));
       // Why: PowerShell keeps files of its own in this folder.
       expect(readdirSync(join(dir, "local"))).not.toContain("grsmd-launcher");
@@ -131,17 +150,47 @@ describe("the registration of the double-click (Register-Grsmd.ps1)", () => {
     it.each(SHELLS)("AT-LAUNCH-62a should list the question, the values with and without the program, and the programs to delete, in %s (FR-L39, FR-L41, FR-L59)", { timeout: RUN_TIMEOUT }, (shell) => {
       const dir = registerIn("my tools", WHOLE);
       const program = programPathOf(dir);
+      const opener = openerPathOf(dir);
       const withProgram = settingLines(programCommandOf(dir), `${program},0`);
       const without = settingLines(scriptCommandOf(dir), join(dir, "grsmd.ico")).filter((line) => !withProgram.includes(line)).map((line) => `Without the program: ${line}`);
+      const publication = [
+        `Keep an identical checked opener or stage and check a copy for  ${opener}`,
+        "Use .grsmd-build-<32 hex>.exe names for the opener stage and backup.",
+        "Replace an installed opener with a backup, then publish OpenWithLaunch.",
+        ...withProgram,
+        `Set  HKCU:\\Software\\GRSMD [OpenWithLaunch] = ${locationOf(dir)}`,
+        "Delete the opener backup after publishing OpenWithLaunch.",
+      ];
+      const fallback = [...without, "If opener publication fails, restore the opener backup and keep the Markdown registration."];
       expect(without).toHaveLength(4);
-      expect(lower(plan(shell, dir).lines)).toEqual(lower([`Ask, then build  ${program}`, ...withProgram, ...without, SETTINGS_LINE, PLANNED]));
+      expect(lower(plan(shell, dir).lines)).toEqual(lower([
+        `Ask, then build  ${program}`, ...publication, ...fallback, PAIR_PLAN, SETTINGS_LINE, PLANNED,
+      ]));
       expect(existsSync(dirname(program))).toBe(false);
 
       mkdirSync(dirname(program));
       const old = join(dirname(program), `grsmd-save-helper-${"0".repeat(64)}.exe`);
-      for (const path of [program, old]) writeFileSync(path, "");
-      expect(lower(plan(shell, dir).lines)).toEqual(lower([...withProgram, `Delete the program  ${old}`, ...without, SETTINGS_LINE, PLANNED]));
-      expect(readdirSync(dirname(program)).sort()).toEqual([basename(program), basename(old)].sort());
+      for (const path of [program, old, opener]) writeFileSync(path, "");
+      const previousPair = locationOf(dir);
+      const existing = runScript(shell, dir, ["-Plan"], "", { GRSMD_TEST_PAIR: previousPair });
+      expect(lower(existing.lines)).toEqual(lower([
+        ...publication, `Delete the program  ${old}`, ...fallback,
+        `Without a new opener: Keep  ${program} and ${opener} and HKCU:\\Software\\GRSMD [OpenWithLaunch] = ${previousPair}`,
+        SETTINGS_LINE, PLANNED,
+      ]));
+      expect(readdirSync(dirname(program)).sort()).toEqual([basename(program), basename(old), basename(opener)].sort());
+    });
+
+    it.each(SHELLS)("AT-LAUNCH-62b should plan script registration when a build needs an unavailable compiler in %s (FR-L41)", { timeout: RUN_TIMEOUT }, (shell) => {
+      const dir = registerIn("tools", WHOLE);
+      const script = join(dir, "Register-Grsmd.ps1");
+      writeFileSync(script, replaceOnce(readFileSync(script, "utf8"), /^function Find-FrameworkCompiler\b[\s\S]*?^}/m,
+        "function Find-FrameworkCompiler { throw 'the C# compiler of Windows was not found' }"));
+      const { status, stderr, lines } = plan(shell, dir);
+      expect([status, stderr]).toEqual([0, ""]);
+      expect(lower(lines)).toEqual(lower([
+        ...settingLines(scriptCommandOf(dir), join(dir, "grsmd.ico")), PAIR_PLAN, SETTINGS_LINE, PLANNED,
+      ]));
     });
 
     it.each(SHELLS)("AT-LAUNCH-123 should plan only script registration when the program path contains a percent sign in %s", { timeout: RUN_TIMEOUT }, (shell) => {
@@ -154,7 +203,7 @@ describe("the registration of the double-click (Register-Grsmd.ps1)", () => {
       const result = runScript(shell, dir, ["-Plan"], "", { LOCALAPPDATA: localAppData });
       expect([result.status, result.stderr]).toEqual([0, ""]);
       expect(lower(result.lines)).toEqual(lower([
-        ...settingLines(scriptCommandOf(dir), join(dir, "grsmd.ico")), SETTINGS_LINE, PLANNED,
+        ...settingLines(scriptCommandOf(dir), join(dir, "grsmd.ico")), PAIR_PLAN, SETTINGS_LINE, PLANNED,
       ]));
       expect(readdirSync(folder)).toEqual([old]);
     });
@@ -238,18 +287,29 @@ $rights.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($nobody
       const dir = registerIn("tools", []);
       const keyLines = [
         "Delete the key    HKCU:\\Software\\Classes\\GRSMD.Markdown",
-        "Delete the key    HKCU:\\Software\\GRSMD",
+        "Delete the key    HKCU:\\Software\\GRSMD\\Capabilities",
+        "Delete the value  HKCU:\\Software\\GRSMD [OpenWithLaunch]",
         "Delete the value  HKCU:\\Software\\RegisteredApplications [GRSMD]",
         "Delete the value  HKCU:\\Software\\Classes\\.md\\OpenWithProgids [GRSMD.Markdown]",
         "Delete the value  HKCU:\\Software\\Classes\\.markdown\\OpenWithProgids [GRSMD.Markdown]",
+        "Delete if empty   HKCU:\\Software\\GRSMD",
       ];
       expect(plan(shell, dir, ["-Remove"])).toEqual({ status: 0, stderr: "", lines: [...keyLines, PLANNED] });
       const report = join(dir, "tmp", `grsmd-report-${RANDOM}.txt`);
       const copy = join(tempOf(dir), copyName(new Date()));
+      const programs = [programPathOf(dir), openerPathOf(dir), join(dirname(openerPathOf(dir)), `.grsmd-build-${RANDOM}.exe`)];
       for (const path of [programPathOf(dir), copy]) mkdirSync(dirname(path));
-      for (const path of [programPathOf(dir), report, copy]) writeFileSync(path, "");
-      expect(plan(shell, dir, ["-Remove"]).lines).toEqual([...keyLines, `Delete the program  ${programPathOf(dir)}`, `Delete the report  ${report}`, `Delete the temporary copy  ${copy}`, PLANNED]);
-      expect([programPathOf(dir), report, copy].every((path) => existsSync(path))).toBe(true);
+      for (const path of [...programs, report, copy]) writeFileSync(path, "");
+      const ownedLines = [...keyLines, `Delete the value  HKCU:\\Software\\${EXPLORER_COMMAND} []`,
+        "Delete its empty parents up to Applications\\GRSMD.exe."];
+      const { lines, status, stderr } = runScript(shell, dir, ["-Remove", "-Plan"], "", {
+        GRSMD_TEST_EXPLORER_COMMAND: `"${openerPathOf(dir)}" "%1"`,
+      });
+      expect([status, stderr]).toEqual([0, ""]);
+      expect(lines.slice(0, ownedLines.length)).toEqual(ownedLines);
+      expect(lines.slice(ownedLines.length, -3).sort()).toEqual(programs.map((path) => `Delete the program  ${path}`).sort());
+      expect(lines.slice(-3)).toEqual([`Delete the report  ${report}`, `Delete the temporary copy  ${copy}`, PLANNED]);
+      expect([...programs, report, copy].map((path) => existsSync(path))).toEqual([true, true, true, true, true]);
     });
   });
 });
@@ -297,22 +357,21 @@ describe.skipIf(SHELLS.length === 0)("a whole registration and its removal below
   /** Summary: The function shall make a folder whose registration writes below a test key, with an answer that comes through a pipe. */
   function registration(files = WHOLE, change = (script: string) => script) {
     const name = `GRSMD-Test-${randomUUID()}`;
-    let script = source.replaceAll("HKCU:\\Software\\", `HKCU:\\Software\\${name}\\`);
-    script = replaceOnce(script, /^function Test-Terminal\b[\s\S]*?^}/m, "function Test-Terminal { return $true }");
-    script = replaceOnce(script, /^ *Send-AssociationChange$/gm, "");
-    script = replaceOnce(script, "    Start-Process $SettingsPage", "");
-    script = change(script);
+    const script = change(isolatedRegistrationScript(source, name));
     // Why: A replacement that no longer matches would change the settings of whoever runs the tests.
     expect(script.split("HKCU:").length).toBe(source.split("HKCU:").length);
     expect(script.replaceAll(`HKCU:\\Software\\${name}\\`, "")).not.toMatch(/HKCU:|HKEY_CURRENT_USER\\|^ *Send-AssociationChange|Start-Process/m);
     testKeys.push(`HKCU\\Software\\${name}`);
     const dir = registerIn("my tools", files, script);
     const valueOf = (key: string, value: string) => {
-      const { status, stdout } = spawnSync("reg.exe", ["query", `HKCU\\Software\\${name}\\${key}`, ...(value ? ["/v", value] : ["/ve"])], { encoding: "utf8" });
-      return status === 0 ? (/REG_SZ *(.*?)\r?\n/.exec(stdout)?.[1] ?? "").trimStart() : null;
+      // Why: With /ve, reg.exe gives a text in the language of Windows for a default value that is not there, so the list of the key tells it.
+      const { status, stdout } = spawnSync("reg.exe", ["query", `HKCU\\Software\\${name}\\${key}`, ...(value ? ["/v", value] : [])], { encoding: "utf8" });
+      const line = value ? /REG_SZ *(.*?)\r?\n/ : /^ {4}\([^\r\n]*?\) {4}REG_SZ *(.*?)\r?$/m;
+      const found = status === 0 ? line.exec(stdout) : null;
+      return found ? found[1].trimStart() : null;
     };
     const lastKeys = () => spawnSync("reg.exe", ["query", `HKCU\\Software\\${name}`, "/s"], { encoding: "utf8" }).stdout;
-    return { dir, valueOf, lastKeys, program: programPathOf(dir), command: () => valueOf("Classes\\GRSMD.Markdown\\shell\\open\\command", "") };
+    return { dir, valueOf, lastKeys, root: `HKCU\\Software\\${name}`, program: programPathOf(dir), command: () => valueOf("Classes\\GRSMD.Markdown\\shell\\open\\command", "") };
   }
 
   it.each(SHELLS)("AT-LAUNCH-83b should build and register the program after a yes only, ask once for one source, and use the program from the script too, in %s", { timeout: 2 * RUN_TIMEOUT }, async (shell) => {
@@ -329,17 +388,21 @@ describe.skipIf(SHELLS.length === 0)("a whole registration and its removal below
       expect(command()).toBe(scriptCommandOf(dir).replace(/system32/gi, "System32"));
       expect(valueOf("Classes\\GRSMD.Markdown\\DefaultIcon", "")).toBe(join(dir, "grsmd.ico"));
       expect([program, old, oldHelper, kept].map((path) => existsSync(path))).toEqual([false, true, true, true]);
+      expect([existsSync(openerPathOf(dir)), valueOf("GRSMD", "OpenWithLaunch")]).toEqual([false, null]);
     }
     const built = runScript(shell, dir, [], "y\n");
     expect(built).toMatchObject({ status: 0, stderr: "" });
-    expect(built.lines.at(-1)).toBe(READY);
+    expect(built.lines.slice(-2)).toEqual([READY, pickOpener(dir)]);
     expect(command()).toBe(programCommandOf(dir));
     for (const [key, value] of [["Classes\\GRSMD.Markdown\\DefaultIcon", ""], ["Classes\\GRSMD.Markdown\\Application", "ApplicationIcon"], ["GRSMD\\Capabilities", "ApplicationIcon"]]) expect(valueOf(key, value)).toBe(`${program},0`);
-    expect(readdirSync(folder).sort()).toEqual([basename(program), basename(kept)].sort());
+    const opener = openerPathOf(dir);
+    expect(readFileSync(opener)).toEqual(readFileSync(program));
+    expect(valueOf("GRSMD", "OpenWithLaunch")).toBe(locationOf(dir));
+    expect(readdirSync(folder).sort()).toEqual([basename(program), basename(kept), basename(opener)].sort());
 
     const again = runScript(shell, dir);
     expect(again.lines.join("\n")).not.toContain("Build a small program");
-    expect(again.lines.at(-1)).toBe(READY);
+    expect(again.lines.slice(-2)).toEqual([READY, pickOpener(dir)]);
     writeFileSync(join(dir, "a.md"), "before");
     expect(run(shell, dir, ["a.md", "-NoStart", "-KeepSeconds", "1"])).toMatchObject({ status: 0, stderr: "" });
     expect(linkOf(readFileSync(join(tempOf(dir), copies(dir)[0]), "utf8"))).not.toBeNull();
@@ -354,8 +417,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Another process could take the registration tu
     const { dir, command, program } = registration(WHOLE, (script) => {
       for (const checkpoint of [
         "[System.IO.File]::Move($stage, $ProgramPath)",
-        "foreach ($old in Get-BuiltFiles $program.Path) {",
-        "foreach ($value in $sharedValues) { Remove-RegistryValue $value }",
+        "[System.IO.File]::Move($Source, $Destination)",
+        "[System.IO.File]::Replace($Source, $Destination, $Backup)",
+        "        Set-RegistryValue (Get-OpenWithValue $ProgramPath $GrsmdFile)\n    } catch {",
+        "foreach ($old in Get-BuiltFiles $program.Path $pairedProgram -KeepsStages:(-not $isOpenerPublished)) {",
+        "foreach ($value in @($OpenWithValue) + $sharedValues) { Remove-RegistryValue $value }",
         "\n        Remove-MadeFiles",
       ]) {
         script = replaceOnce(script, checkpoint, checkTurn + checkpoint);
@@ -382,12 +448,16 @@ try {
     const old = join(dirname(program), `grsmd-${"0".repeat(64)}.exe`);
     mkdirSync(dirname(program));
     writeFileSync(old, "");
-    expect(runScript(shell, dir, [], "y\n", env).lines.at(-1)).toBe(READY);
+    expect(runScript(shell, dir, [], "y\n", env).lines.slice(-2)).toEqual([READY, pickOpener(dir)]);
     expect(command()).toBe(programCommandOf(dir));
-    expect([existsSync(program), existsSync(old)]).toEqual([true, false]);
-    expect(runScript(shell, dir, ["-Remove"], "", env)).toEqual({ status: 0, stderr: "", lines: [REMOVED] });
-    expect(command()).toBeNull();
+    expect([program, openerPathOf(dir), old].map((path) => existsSync(path))).toEqual([true, true, false]);
+    appendFileSync(join(dir, "Grsmd.cs"), "\n");
+    expect(runScript(shell, dir, [], "y\n", env).lines.slice(-2)).toEqual([READY, pickOpener(dir)]);
+    expect(command()).not.toBe(programCommandOf(dir));
     expect(existsSync(program)).toBe(false);
+    expect(runScript(shell, dir, ["-Remove"], "", env)).toEqual({ status: 0, stderr: "", lines: [REMOVED, CHOICE_REMAINS] });
+    expect(command()).toBeNull();
+    expect([program, openerPathOf(dir)].map((path) => existsSync(path))).toEqual([false, false]);
   });
 
   it.each(SHELLS)("AT-LAUNCH-83f should register the script and tell the reason when the program cannot be built, does not pass its check, or has a path that Windows changes, in %s", { timeout: 2 * RUN_TIMEOUT }, (shell) => {
@@ -422,6 +492,18 @@ try {
     expect(command()).toMatch(/Open-Grsmd\.ps1" "%1" -ErrorWindow$/);
   });
 
+  it.each(SHELLS)("AT-LAUNCH-131a should rebuild a failed candidate named by the published pair in %s (FR-L71)", { timeout: 2 * RUN_TIMEOUT }, (shell) => {
+    const { dir, command, program, valueOf } = registration();
+    expect(runScript(shell, dir, [], "y\n").lines.slice(-2)).toEqual([READY, pickOpener(dir)]);
+    writeFileSync(program, "not a program");
+    const rebuilt = runScript(shell, dir, [], "y\n");
+    expect(rebuilt.lines.join("\n")).toContain("Build a small program");
+    expect(rebuilt.lines.slice(-2)).toEqual([READY, pickOpener(dir)]);
+    expect(command()).toBe(programCommandOf(dir));
+    expect(valueOf("GRSMD", "OpenWithLaunch")).toBe(locationOf(dir));
+    expect(readFileSync(program)).toEqual(readFileSync(openerPathOf(dir)));
+  });
+
   it.each(SHELLS)("AT-LAUNCH-83i should neither ask nor run a program with administrator rights, and tell so, in %s", { timeout: RUN_TIMEOUT }, (shell) => {
     const { dir, command, program } = registration(WHOLE, (script) => replaceOnce(script, /^function Test-Elevated\b[\s\S]*?^}/m, "function Test-Elevated { return $true }"));
     mkdirSync(dirname(program));
@@ -430,23 +512,26 @@ try {
     expect(lines.join(" ").replace(/\u001b\[[\d;]*m/g, "")).toContain(`${FAILED_START}this window has administrator rights${FAILED_END}`);
     expect(lines.join(" ")).not.toContain("Build a small program");
     expect(readFileSync(program, "utf8")).toBe("not a program");
-    expect(command()).toMatch(/Open-Grsmd\.ps1" "%1" -ErrorWindow$/);
+    expect(command()).toBe(scriptCommandOf(dir).replace(/system32/gi, "System32"));
+    expect(plan(shell, dir).lines).toContain(`Set  HKCU:\\Software\\${basename(testKeys[0])}\\Classes\\GRSMD.Markdown\\shell\\open\\command [] = ${command()}`);
   });
 
   it.each(SHELLS)("AT-LAUNCH-83g should take away all that this version and the earlier one registered and built, keep what is not ours, and tell what to do about a program in use, in %s", { timeout: 2 * RUN_TIMEOUT }, async (shell) => {
     const { dir, valueOf, lastKeys, program } = registration();
-    expect(runScript(shell, dir, [], "y\n").lines.at(-1)).toBe(READY);
+    expect(runScript(shell, dir, [], "y\n").lines.slice(-2)).toEqual([READY, pickOpener(dir)]);
     const root = testKeys[0];
+    setRegistryValue(shell, `${root}\\${EXPLORER_COMMAND}`, "", `"${openerPathOf(dir)}" "%1"`);
     for (const [key, name] of [["RegisteredApplications", "Other"], ["Classes\\.md\\OpenWithProgids", "Other.Markdown"]]) {
-      expect(spawnSync("reg.exe", ["add", `${root}\\${key}`, "/v", name, "/d", "x", "/f"]).status).toBe(0);
+      setRegistryValue(shell, `${root}\\${key}`, name, "x");
     }
     const helper = join(dirname(program), `grsmd-save-helper-${"0".repeat(64)}.exe`);
     const unfinished = join(dirname(program), `.grsmd-build-${RANDOM}.exe`);
+    const openerStage = join(dirname(program), `.grsmd-build-${randomUUID().replaceAll("-", "")}.exe`);
     const reports = [`grsmd-report-${RANDOM}.txt`, `grsmd-report-${RANDOM}.txt.part`].map((name) => join(dir, "tmp", name));
     const left = join(tempOf(dir), copyName(new Date(Date.now() + 600_000)));
     const others = ["grsmd-launch-notes.html", `${basename(left)}.bak`].map((name) => join(tempOf(dir), name));
     mkdirSync(tempOf(dir));
-    for (const path of [helper, unfinished, ...reports, left, ...others]) writeFileSync(path, "");
+    for (const path of [helper, unfinished, openerStage, ...reports, left, ...others]) writeFileSync(path, "");
     writeFileSync(join(dir, "a.md"), "before");
     const running = spawn(program, [join(dir, "a.md"), "-NoStart", "-KeepSeconds", "300", "-GrsmdPath", join(dir, "GRSMD.html")], { env: envOf(dir), windowsHide: true });
     const ended = once(running, "exit");
@@ -455,8 +540,10 @@ try {
       const first = runScript(shell, dir, ["-Remove"]);
       expect(first.status).toBe(0);
       expect(first.lines.join(" ").replace(/\u001b\[[\d;]*m/g, "").replace(/ +/g, " ")).toContain(". Close all GRSMD tabs, then run this command again.");
-      expect(first.lines.at(-1)).toBe(REMOVED);
-      expect([program, helper, unfinished, ...reports, left, ...others].map((path) => existsSync(path))).toEqual([true, false, false, false, false, false, true, true]);
+      expect(first.lines.slice(-2)).toEqual([REMOVED, CHOICE_REMAINS]);
+      expect([program, openerPathOf(dir), helper, unfinished, openerStage, ...reports, left, ...others].map((path) => existsSync(path))).toEqual([true, false, false, false, false, false, false, false, true, true]);
+      expect(valueOf("GRSMD", "OpenWithLaunch")).toBeNull();
+      expect(lastKeys()).not.toContain("\\Applications\\GRSMD.exe");
     } finally {
       running.kill();
       await ended;
@@ -465,11 +552,160 @@ try {
     expect(copies(dir)).toHaveLength(1); // Why: The program that was ended could not delete its copy.
     expect(lastKeys()).not.toMatch(/GRSMD\.Markdown|\\GRSMD\\|Capabilities/);
     expect([valueOf("RegisteredApplications", "Other"), valueOf("Classes\\.md\\OpenWithProgids", "Other.Markdown")]).toEqual(["x", "x"]);
-    expect(runScript(shell, dir, ["-Remove"])).toEqual({ status: 0, stderr: "", lines: [REMOVED] });
+    expect(runScript(shell, dir, ["-Remove"])).toEqual({ status: 0, stderr: "", lines: [REMOVED, CHOICE_REMAINS] });
     expect([dirname(program), tempOf(dir)].map((path) => existsSync(path))).toEqual([false, false]);
   });
 
-  it.each(SHELLS)("AT-LAUNCH-122 should keep the active report during removal and its plan in %s", { timeout: RUN_TIMEOUT }, (shell) => {
+  it.each(SHELLS)("AT-LAUNCH-130 (5.3) should check both executable roles and advertise exactly two extensions in %s", { timeout: RUN_TIMEOUT }, (shell) => {
+    const { dir, lastKeys, valueOf, program, command } = registration(WHOLE, (script) => {
+      const rights = replaceOnce(script, "function Test-OpenToOthers([string]$Path) {", `function Test-OpenToOthers([string]$Path) {
+    $name = [IO.Path]::GetFileName($Path)
+    if ($name.StartsWith('.grsmd-build-')) { [IO.File]::AppendAllText($env:CHECK_LOG, "rights $name\`n") }`);
+      const checks = replaceOnce(rights, "function Assert-ProgramWorks([string]$ProgramPath) {", `function Assert-ProgramWorks([string]$ProgramPath) {
+    [IO.File]::AppendAllText($env:CHECK_LOG, "check $([IO.Path]::GetFileName($ProgramPath))\`n")`);
+      return replaceOnce(checks, "function Set-RegistryValue($Value) {", `function Set-RegistryValue($Value) {
+    if (-not [IO.File]::Exists($env:TEST_PROGRAM)) { throw 'Registered Markdown before installing the program' }
+    if ($Value.Name -eq 'OpenWithLaunch' -and -not [IO.File]::Exists($env:TEST_OPENER)) { throw 'Published the pair before installing the opener' }
+    [IO.File]::AppendAllText($env:CHECK_LOG, "set $($Value.Name)\`n")`);
+    });
+    const log = join(dir, "checks.txt");
+    const opener = openerPathOf(dir);
+    const result = runScript(shell, dir, [], "y\n", { CHECK_LOG: log, TEST_PROGRAM: program, TEST_OPENER: opener });
+    expect([result.status, result.stderr, result.lines.slice(-2)]).toEqual([0, "", [READY, pickOpener(dir)]]);
+    const events = readFileSync(log, "utf8").trim().split(/\r?\n/);
+    const [programRights, programCheck] = events;
+    const [openerRights, openerCheck] = events.slice(-3);
+    expect([programRights, openerRights]).toEqual([
+      expect.stringMatching(/^rights \.grsmd-build-[a-f0-9]{32}\.exe$/),
+      expect.stringMatching(/^rights \.grsmd-build-[a-f0-9]{32}\.exe$/),
+    ]);
+    expect(programRights).not.toBe(openerRights);
+    expect([programCheck, openerCheck]).toEqual([programRights, openerRights].map((event) => event.replace("rights ", "check ")));
+    const markdownWrites = events.slice(2, -3);
+    expect(markdownWrites).toContain("set ApplicationName");
+    expect(markdownWrites.every((event) => event.startsWith("set ") && event !== "set OpenWithLaunch")).toBe(true);
+    expect(events.at(-1)).toBe("set OpenWithLaunch");
+    expect(readFileSync(opener)).toEqual(readFileSync(program));
+    expect(command()).toBe(programCommandOf(dir));
+    expect(valueOf("GRSMD", "OpenWithLaunch")).toBe(locationOf(dir));
+    const keys = lastKeys();
+    expect([...keys.matchAll(/^\s+(\.\S+)\s+REG_SZ\s+GRSMD\.Markdown\s*$/gm)].map((entry) => entry[1]).sort()).toEqual([".markdown", ".md"]);
+    expect([...keys.matchAll(/\\Classes\\(\.[^\\\r\n]+)\\OpenWithProgids\r?$/gm)].map((entry) => entry[1]).sort()).toEqual([".markdown", ".md"]);
+    expect(keys).not.toMatch(/\\Applications\\GRSMD\.exe|\\FileExts\\/i);
+  });
+
+  it.each(SHELLS)("AT-LAUNCH-130a should refuse publication when the opener stage fails the rights check in %s (FR-L71, FR-L81)", { timeout: RUN_TIMEOUT }, (shell) => {
+    const { dir, program, command, valueOf } = registration(WHOLE, (script) =>
+      replaceOnce(script, "function Test-OpenToOthers([string]$Path) {", `function Test-OpenToOthers([string]$Path) {
+    if ([IO.File]::Exists($env:TEST_PROGRAM) -and [IO.Path]::GetFileName($Path).StartsWith('.grsmd-build-')) { return $true }`));
+    const result = runScript(shell, dir, [], "y\n", { TEST_PROGRAM: program });
+    expect([result.status, result.stderr, result.lines.at(-1)]).toEqual([0, "", READY]);
+    expect(command()).toBe(programCommandOf(dir));
+    expect([existsSync(openerPathOf(dir)), valueOf("GRSMD", "OpenWithLaunch")]).toEqual([false, null]);
+  });
+
+  it.each(SHELLS)("AT-LAUNCH-131b should keep the previous pair while registering Markdown from a redirected page in %s (FR-L81, FR-L86)", { timeout: 2 * RUN_TIMEOUT }, (shell) => {
+    const { dir, command, program, valueOf } = registration();
+    expect(runScript(shell, dir, [], "y\n").lines.slice(-2)).toEqual([READY, pickOpener(dir)]);
+    const previousLocation = locationOf(dir);
+    const opener = openerPathOf(dir);
+    const previousOpener = readFileSync(opener);
+    appendFileSync(join(dir, "Grsmd.cs"), "\n");
+    const redirect = join(dirname(dir), "redirect");
+    symlinkSync(dir, redirect, "junction");
+    const obsolete = join(dirname(program), `grsmd-${"0".repeat(64)}.exe`);
+    writeFileSync(obsolete, "");
+    const result = runScript(shell, redirect, [], "y\n", envOf(dir));
+    expect([result.status, result.stderr, result.lines.slice(-2)]).toEqual([0, "", [READY, PREVIOUS]]);
+    expect(command()).toContain(` -GrsmdPath "${join(redirect, "GRSMD.html")}" "%1"`);
+    expect(command()).not.toContain(`"${program}"`);
+    expect(valueOf("GRSMD", "OpenWithLaunch")).toBe(previousLocation);
+    expect(readFileSync(opener)).toEqual(previousOpener);
+    expect([existsSync(program), existsSync(obsolete)]).toEqual([true, false]);
+  });
+
+  it.each(SHELLS)("AT-LAUNCH-131 (5.3) should keep the previous pair across preparation and publication failures in %s", { timeout: 3 * RUN_TIMEOUT }, (shell) => {
+    const { dir, command, program, valueOf } = registration(WHOLE, (original) => {
+      const points = [
+        ["compiler", "    $compiler = Find-FrameworkCompiler"],
+        ["build check", "        Assert-ProgramWorks $stage\n        [System.IO.File]::Delete($ProgramPath)"],
+        ["copy", "        [IO.File]::Copy($ProgramPath, $stage)"],
+        ["opener check", "        Assert-ProgramWorks $stage\n\n        Install-OpenerFile"],
+        ["replace", "        Install-OpenerFile $stage $OpenerPath $backup"],
+        ["pair", "        Set-RegistryValue (Get-OpenWithValue $ProgramPath $GrsmdFile)\n    } catch {"],
+      ];
+      const checks = replaceOnce(original, "function Assert-ProgramWorks([string]$ProgramPath) {", `function Assert-ProgramWorks([string]$ProgramPath) {
+    if ($env:CHECK_LOG) { [IO.File]::AppendAllLines($env:CHECK_LOG, [string[]]@($ProgramPath)) }`);
+      return points.reduce((script, [failure, at]) =>
+        replaceOnce(script, at, `    if ($env:FAIL_STEP -eq '${failure}') { throw 'test ${failure}' }\n${at}`), checks);
+    });
+    expect(runScript(shell, dir, [], "y\n").lines.slice(-2)).toEqual([READY, pickOpener(dir)]);
+    const opener = openerPathOf(dir);
+    const original = readFileSync(opener);
+    const log = join(dir, "checks.txt");
+    const failures = ["refuse", "compiler", "build check", "copy", "opener check", "replace", "pair"];
+    const openerFailures = ["copy", "opener check", "replace", "pair"];
+    appendFileSync(join(dir, "Grsmd.cs"), "\ninternal sealed class UpdatedProgram { }\n");
+    const updatedFingerprint = fingerprint(Buffer.concat([readFileSync(join(dir, "Grsmd.cs")), readFileSync(join(dir, "grsmd.ico"))]));
+    const updatedProgram = join(dirname(program), `grsmd-${updatedFingerprint}.exe`);
+    for (const failure of failures) {
+      writeFileSync(log, "");
+      const result = runScript(shell, dir, [], failure === "refuse" ? "n\n" : "y\n", { FAIL_STEP: failure, CHECK_LOG: log });
+      const hasProgram = openerFailures.includes(failure);
+      expect([result.status, result.stderr, result.lines.at(-1)], failure).toEqual([0, "", PREVIOUS]);
+      expect(result.lines.join(" "), failure).toContain(hasProgram ? READY : failure === "refuse" ? REFUSED : FAILED_START);
+      expect(valueOf("GRSMD", "OpenWithLaunch"), failure).toBe(locationOf(dir));
+      expect(command(), failure).toBe(hasProgram
+        ? `"${updatedProgram}" -GrsmdPath "${join(dir, "GRSMD.html")}" "%1"`
+        : scriptCommandOf(dir).replace(/system32/gi, "System32"));
+      expect([readFileSync(program), readFileSync(opener)], failure).toEqual([original, original]);
+      const installedFiles = hasProgram ? [opener, program, updatedProgram] : [opener, program];
+      expect(readdirSync(dirname(program)).sort(), failure).toEqual(installedFiles.map((path) => basename(path)).sort());
+      const checks = readFileSync(log, "utf8").trim().split(/\r?\n/).filter(Boolean);
+      expect(checks, failure).toHaveLength(failure === "replace" || failure === "pair" ? 2 : hasProgram ? 1 : 0);
+      expect(checks, failure).not.toContain(program);
+      expect(checks, failure).not.toContain(opener);
+      if (hasProgram) rmSync(updatedProgram);
+    }
+    writeFileSync(join(dir, "GRSMD.html"), "<head></head><!--grsmd-launch-slot-->");
+    expect(runScript(shell, dir, [], "n\n").lines.at(-1)).toBe(PREVIOUS);
+    expect(valueOf("GRSMD", "OpenWithLaunch")).toBe(locationOf(dir));
+  });
+
+  it.each(SHELLS)("AT-LAUNCH-132 (5.3) should remove legacy files and only the owned Explorer command in %s", { timeout: 2 * RUN_TIMEOUT }, (shell) => {
+    const { dir, root, valueOf, program } = registration();
+    mkdirSync(dirname(program));
+    const old = join(dirname(program), `grsmd-save-helper-${"0".repeat(64)}.exe`);
+    const other = join(dirname(program), "other.exe");
+    for (const path of [old, other]) writeFileSync(path, "other");
+    const key = EXPLORER_COMMAND;
+    const set = (path: string, name: string, text: string) => {
+      setRegistryValue(shell, `${root}\\${path}`, name, text);
+    };
+    const history = "Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.json";
+    set(`${history}\\UserChoice`, "ProgId", "Other.Json");
+    set(`${history}\\OpenWithList`, "a", "GRSMD.exe");
+    set(`${history}\\OpenWithProgids`, "Other.Json", "preserved");
+    expect(runScript(shell, dir, [], "y\n").lines.slice(-2)).toEqual([READY, pickOpener(dir)]);
+    expect(existsSync(old)).toBe(false);
+    set("GRSMD", "Other", "preserved");
+    set(key, "Other", "preserved");
+    set(key, "", `"${openerPathOf(dir)}" "%1"`);
+    expect(runScript(shell, dir, ["-Remove", "-Plan"]).lines.some((line) => line.includes(`${key} []`))).toBe(true);
+    expect(runScript(shell, dir, ["-Remove"]).lines).toEqual([REMOVED, CHOICE_REMAINS]);
+    expect(valueOf(key, "")).toBeNull();
+    expect([valueOf(key, "Other"), valueOf("GRSMD", "Other")]).toEqual(["preserved", "preserved"]);
+    const foreign = `"${join(dir, "other folder", "GRSMD.exe")}" "%1"`;
+    set(key, "", foreign);
+    expect(runScript(shell, dir, ["-Remove"]).lines).toEqual([REMOVED, CHOICE_REMAINS]);
+    expect(valueOf(key, "")).toBe(foreign);
+    expect(readFileSync(other, "utf8")).toBe("other");
+    expect([
+      valueOf(`${history}\\UserChoice`, "ProgId"), valueOf(`${history}\\OpenWithList`, "a"), valueOf(`${history}\\OpenWithProgids`, "Other.Json"),
+    ]).toEqual(["Other.Json", "GRSMD.exe", "preserved"]);
+  });
+
+  it.each(SHELLS)("AT-LAUNCH-122 should keep the active report during removal and its plan in %s", { timeout: 2 * RUN_TIMEOUT }, (shell) => {
     const { dir } = registration(NEEDED);
     const launcher = join(dir, "Open-Grsmd.ps1");
     const tmp = join(dir, "tmp");
@@ -502,7 +738,7 @@ try {
     const active = join(tmp, `grsmd-report-${reportId}.txt`);
     expect(existsSync(active)).toBe(false);
     expect(readFileSync(`${active}.part`, "utf8")).toBe("unfinished report");
-    expect(runScript(shell, dir, ["-Remove"])).toEqual({ status: 0, stderr: "", lines: [REMOVED] });
+    expect(runScript(shell, dir, ["-Remove"])).toEqual({ status: 0, stderr: "", lines: [REMOVED, CHOICE_REMAINS] });
     expect(existsSync(`${active}.part`)).toBe(false);
   });
 
@@ -558,7 +794,7 @@ Find-FrameworkCompiler
   it("AT-LAUNCH-83e should leave no build files when the source changes after the consent", () => {
     const dir = registerIn("tools", WHOLE);
     const message = powershell(dir, `
-${partsOf("Find-FrameworkCompiler", "Get-ProgramPath", "Assert-ProgramWorks", "Build-Program")}
+${partsOf("Find-FrameworkCompiler", "Get-ProgramPath", "Test-OpenToOthers", "Assert-LaunchRights", "Assert-ProgramWorks", "Build-Program")}
 $path = Get-ProgramPath $env:GRSMD_TEST_FOLDER
 [IO.File]::AppendAllText((Join-Path $env:GRSMD_TEST_FOLDER 'Grsmd.cs'), ' ')
 try { Build-Program $env:GRSMD_TEST_FOLDER $path } catch { $_.Exception.GetBaseException().Message; return }

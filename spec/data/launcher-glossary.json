@@ -34,8 +34,8 @@
         "ja": "対象のファイル"
       },
       "definition": {
-        "en": "The file that the user names on the command line",
-        "ja": "利用者がコマンドラインで指すファイル"
+        "en": "The file that the user names on the command line or opens through Explorer",
+        "ja": "利用者がコマンドラインで指すか、エクスプローラーで開くファイル"
       },
       "checkedBasis": "JGQA GL11, GL12 2026-12-24"
     },
@@ -158,6 +158,19 @@
         "ja": "登録のときに、その PC で `launcher/Grsmd.cs` から作る `grsmd-<指紋>.exe`。対象のファイルを開き、書き役を持つ"
       },
       "provisional": "OPI-17"
+    },
+    {
+      "key": "opener",
+      "id": "TRM-108",
+      "label": {
+        "en": "Opener",
+        "ja": "開き役"
+      },
+      "definition": {
+        "en": "`%LOCALAPPDATA%\\grsmd-launcher\\GRSMD.exe`, the executable the user picks in Open with to start the program for the target file",
+        "ja": "`%LOCALAPPDATA%\\grsmd-launcher\\GRSMD.exe`。利用者が「プログラムから開く」で選ぶと、対象のファイルを渡してプログラムを起動する"
+      },
+      "checkedBasis": "Owner ruling 2027-01-01"
     },
     {
       "key": "saveHelper",

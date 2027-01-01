@@ -11,7 +11,7 @@
     {"prefix": "FS", "standsFor": "Functional Scenario", "meaning": {"en": "A functional scenario (Gherkin)", "ja": "機能シナリオ (Gherkin)"}, "section": "spec/grsmd_gen2_spec_ja.md 4"},
     {"prefix": "FT", "standsFor": "File Type", "meaning": {"en": "A row of the file type table", "ja": "ファイルの種類の表の行"}, "section": "spec/grsmd_gen2_spec_ja.md 5.4"},
     {"prefix": "TXT", "standsFor": "Text", "meaning": {"en": "A name or a text of the screen (its wording ID)", "ja": "画面の名か文 (文言 ID)"}, "section": "spec/grsmd_gen2_spec_ja.md 5.2.1"},
-    {"prefix": "TRM", "standsFor": "Term", "meaning": {"en": "A term of the glossary (its wording ID)", "ja": "用語集の語 (文言 ID)"}, "section": "spec/grsmd_gen2_spec_ja.md 5.2.1"},
+    {"prefix": "TRM", "standsFor": "Term", "meaning": {"en": "The wording ID of a glossary term", "ja": "用語集の語 (文言 ID)"}, "section": "spec/grsmd_gen2_spec_ja.md 5.2.1"},
     {"prefix": "P", "standsFor": "Precondition", "meaning": {"en": "A precondition of the pre-release test", "ja": "プレリリース総合テストの前提条件"}, "section": "spec/gen2_prerelease_test_spec_ja.md 前提条件"},
     {"prefix": "PRT", "standsFor": "Pre-Release Test", "meaning": {"en": "A manual pre-release test case (example: PRT-A01; the letters name the section)", "ja": "手で行うプレリリースの試験のケース (例: PRT-A01。英字はセクションを表す)"}, "section": "spec/gen2_prerelease_test_spec_ja.md セクション A〜AN"},
     {"prefix": "SC-L", "standsFor": "Scope, Launcher", "meaning": {"en": "An in-scope item of the launcher spec", "ja": "起動役の仕様のスコープ内の項目"}, "section": "spec/grsmd_launcher_spec_en.md A.4 (its own ID registry)"},

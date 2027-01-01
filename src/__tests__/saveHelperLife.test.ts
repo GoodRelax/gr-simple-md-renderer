@@ -5,9 +5,10 @@ import { once } from "node:events";
 import { existsSync, linkSync, mkdirSync, readFileSync, realpathSync, rmdirSync, utimesSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { LAUNCH_SLOT } from "../../vite.config.js";
 import { LAUNCH_BLOCK_ID } from "../js/earlyInput.ts";
-import { compileHelperChecks, whileFileStalled, useSaveHelper, whileFileHeld, envOf, CSP_RULE, MAX_BYTES, RUN_TIMEOUT, RANDOM, SHELLS, setUp, fingerprint, run, copies, tempOf, linkOf, helperProcesses, LINKED_BUILD, openLinkedCopy, replyFrom, writeThrough, holdLink, installHelper, openLinkedFile } from "./helpers/launcherRuns.ts";
+import { blockOf, compileHelperChecks, whileFileStalled, useOpenWithRegistration, useSaveHelper, whileFileHeld, envOf, CSP_RULE, MAX_BYTES, RUN_TIMEOUT, RANDOM, SHELLS, setUp, fingerprint, run, copies, tempOf, linkOf, helperProcesses, LINKED_BUILD, openLinkedCopy, replyFrom, writeThrough, holdLink, installHelper, openLinkedFile } from "./helpers/launcherRuns.ts";
 import type { SaveLink } from "./helpers/launcherRuns.ts";
 
 // Spec: 5.3.
@@ -21,8 +22,43 @@ beforeAll(() => {
 }, RUN_TIMEOUT);
 
 const isThere = (link: SaveLink) => replyFrom(link, "/unknown").then(() => true, () => false);
+const openWithRegistration = useOpenWithRegistration();
 
 describe.skipIf(SHELLS.length === 0).each(SHELLS)("the life of the save helper under %s (spec 5.3)", (shell) => {
+  it("AT-LAUNCH-137 (5.3) should keep the old tab saving while the new version opens and saves JSON", async () => {
+    const fixture = openWithRegistration(shell);
+    const old = fixture.register();
+    const markdown = join(fixture.dir, "old.md");
+    const json = join(fixture.dir, "new.json");
+    const oldBytes = Buffer.from("before");
+    const jsonBytes = Buffer.from('{"value":1}');
+    writeFileSync(markdown, oldBytes);
+    writeFileSync(json, jsonBytes);
+
+    const oldCopy = await fixture.takeCopy(markdown);
+    const oldLink = linkOf(oldCopy.text);
+    if (!oldLink) throw new Error("The old copy has no Save link");
+    const connection = await holdLink(oldLink);
+    try {
+      const folder = join(fixture.dir, "updated");
+      mkdirSync(folder);
+      const updated = fixture.register(folder, "\n");
+      expect(updated.program).not.toBe(old.program);
+      expect(existsSync(old.program)).toBe(true);
+      const jsonCopy = await fixture.takeCopy(json);
+      expect(jsonCopy.program).toBe(updated.program);
+      expect(blockOf(jsonCopy.text)[3]).toBe(pathToFileURL(updated.page).href);
+      const newLink = linkOf(jsonCopy.text);
+      if (!newLink) throw new Error("The JSON copy has no Save link");
+      expect((await writeThrough(oldLink, oldBytes, Buffer.from("after"))).status).toBe(200);
+      expect((await writeThrough(newLink, jsonBytes, Buffer.from('{"value":2}'))).status).toBe(200);
+      expect(readFileSync(markdown, "utf8")).toBe("after");
+      expect(readFileSync(json, "utf8")).toBe('{"value":2}');
+    } finally {
+      connection.destroy();
+    }
+  }, 2 * RUN_TIMEOUT);
+
   it("AT-LAUNCH-77 should change only the launch slot and the single connect-src rule, and open without a link where the build has no single rule", async () => {
     const file = openLinkedFile(shell);
     const block = new RegExp(`<script type="text/plain" id="${LAUNCH_BLOCK_ID}"[^>]*>[^<]*</script>`);

@@ -1,6 +1,6 @@
 import { it, expect, beforeAll, afterAll } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
@@ -89,7 +89,7 @@ export const builtHelper = () => compiledHelper;
 function endHelpers() {
   const script = `
 $ErrorActionPreference = 'Stop'
-$filter = "Name = '$env:GRSMD_TEST_NAME'"
+$filter = "Name LIKE 'grsmd-%.exe' OR Name = 'GRSMD.exe'"
 $ours = { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($env:GRSMD_TEST_ROOT, [StringComparison]::OrdinalIgnoreCase) }
 Get-CimInstance Win32_Process -Filter $filter | Where-Object $ours | ForEach-Object {
     $process = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue
@@ -100,7 +100,7 @@ Get-CimInstance Win32_Process -Filter $filter | Where-Object $ours | ForEach-Obj
 }
 @(Get-CimInstance Win32_Process -Filter $filter | Where-Object $ours).Count`;
   const { status, stdout, stderr, error } = spawnSync(SHELLS[0], ["-NoProfile", "-Command", script], {
-    env: { ...envOf(dirname(compiledHelper.path)), GRSMD_TEST_ROOT: root, GRSMD_TEST_NAME: PROGRAM_NAME }, encoding: "utf8", timeout: 30_000,
+    env: { ...envOf(dirname(compiledHelper.path)), GRSMD_TEST_ROOT: root + "\\\\".slice(0, 1) }, encoding: "utf8", timeout: 30_000,
   });
   expect({ status, stdout: stdout.trim(), stderr, error }).toEqual({ status: 0, stdout: "0", stderr: "", error: undefined });
 }
@@ -118,6 +118,119 @@ export function setUp(grsmd: string | null = GRSMD) {
 export function envOf(dir: string) {
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(TEMP|TMP|LOCALAPPDATA)$/i.test(name)));
   return { ...inherited, TEMP: join(dir, "tmp"), TMP: join(dir, "tmp"), LOCALAPPDATA: join(dir, "local") };
+}
+
+export function openerPathOf(dir: string) {
+  return join(envOf(dir).LOCALAPPDATA, "grsmd-launcher", "GRSMD.exe");
+}
+
+export function isolatedRegistrationScript(source: string, name: string) {
+  const prefix = `HKCU:\\Software\\${name}\\`;
+  const script = source.replaceAll("HKCU:\\Software\\", prefix)
+    .replace(/^function Test-Terminal\b[\s\S]*?^}/m, "function Test-Terminal { return $true }")
+    .replace(/^ *Send-AssociationChange$/gm, "")
+    .replace("    Start-Process $SettingsPage", "");
+  expect(script).toContain("function Test-Terminal { return $true }");
+  expect(script.split("HKCU:")).toHaveLength(source.split("HKCU:").length);
+  expect(script.replaceAll(prefix, "")).not.toMatch(/HKCU:|HKEY_CURRENT_USER\\|^ *Send-AssociationChange|Start-Process/m);
+  return script;
+}
+
+export function useOpenWithRegistration() {
+  const keys: string[] = [];
+  afterAll(() => {
+    for (const key of keys) {
+      spawnSync("reg.exe", ["delete", key, "/f"], { stdio: "ignore", windowsHide: true });
+      expect(spawnSync("reg.exe", ["query", key], { stdio: "ignore", windowsHide: true }).status).toBe(1);
+    }
+  });
+
+  return (shell: string) => {
+    const dir = setUp(LINKED_BUILD);
+    const name = `GRSMD-Test-${randomUUID()}`;
+    const rootKey = `Software\\${name}`;
+    const appKey = `HKCU\\${rootKey}\\GRSMD`;
+    keys.push(`HKCU\\${rootKey}`);
+    const script = isolatedRegistrationScript(readFileSync(REGISTER, "utf8").replaceAll("\r\n", "\n"), name);
+    const source = readFileSync(PROGRAM_SOURCE, "utf8").replaceAll("\r\n", "\n");
+    const replacements: [string | RegExp, string][] = [
+      ['@"Software\\GRSMD"', `@"${rootKey}\\GRSMD"`],
+      ['NativeMethods.MessageBox(IntPtr.Zero, message, "GRSMD", ErrorIconInFront);',
+        '{ GC.KeepAlive(ErrorIconInFront); File.WriteAllText(Path.Combine(Path.GetTempPath(), "window.txt"), message); }'],
+      ["try { using (Process.Start(start)) { } }", `try
+        {
+            string record = Path.Combine(Path.GetTempPath(), "browser.txt");
+            File.WriteAllLines(record + ".part", new[] { start.FileName, Assembly.GetExecutingAssembly().Location });
+            File.Move(record + ".part", record);
+        }`],
+      [/\[DllImport\("shlwapi.dll", CharSet = CharSet.Unicode\)\]\n    internal static extern int AssocQueryString\([\s\S]*?\);/,
+        `internal static int AssocQueryString(uint flags, uint field, string association, string verb, StringBuilder value, ref uint length)
+    {
+        string path = Environment.GetEnvironmentVariable("GRSMD_TEST_HTML_APP");
+        if (verb != null || association != ".html" || field != 2 || path == null) return 1;
+        uint required = (uint)path.Length + 1;
+        if (length < required) { length = required; return unchecked((int)0x80004003); }
+        value.Append(path);
+        return 0;
+    }`],
+      ["string location = ReadLocation();", 'string location = Environment.GetEnvironmentVariable("GRSMD_TEST_STALE_PAIR") ?? ReadLocation();'],
+      ["NativeMethods.CloseHandle(child.Process);",
+        'NativeMethods.CloseHandle(child.Process);\n        File.AppendAllLines(Path.Combine(Path.GetTempPath(), "forwarded.txt"), new[] { executable });'],
+      ["OpenWithOpener.ForwardFile(order.TargetPath, isElevated);",
+        'OpenWithOpener.ForwardFile(Environment.GetEnvironmentVariable("GRSMD_TEST_FORWARD_TARGET") ?? order.TargetPath, isElevated);'],
+      ["if (LaunchOrder.IsSelfCheck(args)) return CheckSelf();", `if (LaunchOrder.IsSelfCheck(args)) return CheckSelf();
+        string argsLog = Environment.GetEnvironmentVariable("GRSMD_TEST_ARGS_LOG");
+        if (argsLog != null && args.Length > 1)
+        {
+            File.WriteAllText(argsLog, Assembly.GetExecutingAssembly().Location + "\\n" + string.Join("\\n", args));
+            if (Environment.GetEnvironmentVariable("GRSMD_TEST_FORWARD_TARGET") != null) return 0;
+        }`],
+      [/private static string ReadNamedBrowserPath\(string program\)\n    \{[\s\S]*?\n    }/,
+        'private static string ReadNamedBrowserPath(string program) { string path = Path.Combine(Path.GetTempPath(), program); return File.Exists(path) ? path : null; }'],
+      ["bool isElevated = CheckIsElevated();", 'bool isElevated = CheckIsElevated() || Environment.GetEnvironmentVariable("GRSMD_TEST_ELEVATED") == "1";'],
+      ["private const int DefaultKeepSeconds = 30;", "private const int DefaultKeepSeconds = 5;"],
+    ];
+    const testSource = replacements.reduce((text, [part, replacement]) => {
+      const next = text.replace(part, () => replacement);
+      expect(next, String(part)).not.toBe(text);
+      return next;
+    }, source);
+    const opener = openerPathOf(dir);
+    const register = (folder = dir, revision = "") => {
+      const version = testSource + revision;
+      const page = join(folder, "GRSMD.html");
+      writeFileSync(page, LINKED_BUILD);
+      writeFileSync(join(folder, "Grsmd.cs"), version);
+      writeFileSync(join(folder, "Register-Grsmd.ps1"), script);
+      copyFileSync(PROGRAM_ICON, join(folder, "grsmd.ico"));
+      copyFileSync(SCRIPT, join(folder, "Open-Grsmd.ps1"));
+      const result = spawnSync(shell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(folder, "Register-Grsmd.ps1")], {
+        env: envOf(dir), input: "y\n", encoding: "utf8", timeout: RUN_TIMEOUT, windowsHide: true,
+      });
+      expect(result).toMatchObject({ status: 0, stderr: "" });
+      expect(result.stdout).toContain("For other file types, choose ");
+      const id = fingerprint(Buffer.concat([Buffer.from(version), readFileSync(PROGRAM_ICON)]));
+      return { page, program: join(dirname(opener), `grsmd-${id}.exe`), location: `${id}|${page}` };
+    };
+    const setLocation = (value: string | null, kind = "REG_SZ") => {
+      const args = value === null ? ["delete", appKey, "/v", "OpenWithLaunch", "/f"]
+        : ["add", appKey, "/v", "OpenWithLaunch", "/t", kind, "/d", value, "/f"];
+      expect(spawnSync("reg.exe", args, { windowsHide: true }).status).toBe(0);
+    };
+    const takeCopy = async (target: string, extraEnv: Record<string, string> = {}) => {
+      const before = new Set(copies(dir));
+      const browser = join(envOf(dir).TEMP, "browser.txt");
+      rmSync(browser, { force: true });
+      const result = await runProgram(dir, [target], { grsmdPath: null, program: opener, env: { ...envOf(dir), ...extraEnv } });
+      expect(result.stderr).toBe("");
+      expect(await result.ended).toBe(0);
+      await expect.poll(() => existsSync(browser), { timeout: 10_000 }).toBe(true);
+      const [copy] = copies(dir).filter((name) => !before.has(name));
+      const [browserPath, program] = readFileSync(browser, "utf8").trimEnd().split(/\r?\n/);
+      return { text: readFileSync(join(tempOf(dir), copy), "utf8"), browser: browserPath, program };
+    };
+    return { dir, opener, register, setLocation, takeCopy };
+  };
 }
 
 export function fingerprint(bytes: Buffer) {
@@ -145,7 +258,7 @@ export function compileHelper(dir: string, sources: string[], name: string, opti
 
 export function compileHelperChecks() {
   const build = compileHelper(buildFolder(), [PROGRAM_SOURCE, join(process.cwd(), "src/__tests__/helpers/HelperChecks.cs")], "checks.exe", ["/main:HelperChecks"]);
-  expect(build).toMatchObject({ status: 0, stdout: "", stderr: "", error: undefined });
+  expect(build).toMatchObject({ status: 0, stdout: "", stderr: "" });
   return build.path;
 }
 
@@ -163,10 +276,10 @@ export function tempOf(dir: string) {
 }
 
 /** Summary: The function shall run the launcher to its end. */
-export function run(shell: string, dir: string, args: string[], cwd = dir, timeout = RUN_TIMEOUT) {
+export function run(shell: string, dir: string, args: string[], cwd = dir, timeout = RUN_TIMEOUT, env = envOf(dir)) {
   const result = spawnSync(shell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(dir, "Open-Grsmd.ps1"), ...args], {
     cwd,
-    env: envOf(dir),
+    env,
     encoding: "utf8",
     timeout,
   });
@@ -430,8 +543,10 @@ export function helperPidOf(link: SaveLink) {
  * Summary: The function shall start the program itself, and return its output when the program has closed its streams, and the end of the program.
  * Why: The program goes on without its streams while a page can be linked, so nobody waits for its end here.
  */
-export async function runProgram(dir: string, args: string[], { cwd = dir, grsmdPath = join(dir, "GRSMD.html"), program = builtHelper().path }: { cwd?: string; grsmdPath?: string | null; program?: string } = {}) {
-  const child = spawn(program, [...args, ...(grsmdPath === null ? [] : ["-GrsmdPath", grsmdPath])], { cwd, env: envOf(dir), windowsHide: true });
+export async function runProgram(dir: string, args: string[], {
+  cwd = dir, grsmdPath = join(dir, "GRSMD.html"), program = builtHelper().path, env = envOf(dir),
+}: { cwd?: string; grsmdPath?: string | null; program?: string; env?: NodeJS.ProcessEnv } = {}) {
+  const child = spawn(program, [...args, ...(grsmdPath === null ? [] : ["-GrsmdPath", grsmdPath])], { cwd, env, windowsHide: true });
   const ended = once(child, "exit").then(([status]) => status as number | null);
   const textOf = async (stream: NodeJS.ReadableStream) => {
     const chunks: Buffer[] = [];

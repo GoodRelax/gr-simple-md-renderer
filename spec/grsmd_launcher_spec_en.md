@@ -1,6 +1,6 @@
-**Version:** 20270101T000000Z
+**Version:** 20270101T000001Z
 **Template:** ANMS v0.36
-**Changelog:** [Current revision](#revision-20270101t000000z), [earlier revisions](grsmd_launcher_spec_changelog_en.md)
+**Changelog:** [Current revision](#revision-20270101t000001z), [earlier revisions](grsmd_launcher_spec_changelog_en.md)
 
 # GRSMD Launcher (Open-Grsmd.ps1 and Grsmd.cs) Specification
 
@@ -69,7 +69,7 @@ The decisions of the launcher stay in 4.6 (ADR-L0 to ADR-L13), and 4.1 gives the
 
 | ID | Text |
 | --- | --- |
-| APR-1 | The launcher code is one script (`launcher/Open-Grsmd.ps1`), one program (`launcher/Grsmd.cs`) and one registration script (`launcher/Register-Grsmd.ps1`), and one reading of the launcher spec takes about 35,000 to 40,000 tokens (about 4 % of the window). The window of the AI in use holds about 1,000,000 tokens. The project keeps the glossary and the ID registry of the launcher spec in JSON (`spec/data/launcher-glossary.json`, `spec/data/launcher-id-registry.json`), and a tool makes the tables of 1.11 and A.4 from the JSON. The spec has no state transition table (4.4). The owner decided on JSON on 2026-12-22 (JGQA question LO4). |
+| APR-1 | The launcher code is one script (`launcher/Open-Grsmd.ps1`), one C# source for the program and the opener (`launcher/Grsmd.cs`) and one registration script (`launcher/Register-Grsmd.ps1`), and one reading of the launcher spec takes about 35,000 to 40,000 tokens (about 4 % of the window). The window of the AI in use holds about 1,000,000 tokens. The project keeps the glossary and the ID registry of the launcher spec in JSON (`spec/data/launcher-glossary.json`, `spec/data/launcher-id-registry.json`), and a tool makes the tables of 1.11 and A.4 from the JSON. The owner decided on JSON on 2026-12-22 (JGQA question LO4). |
 
 ### 1.8 Scope
 
@@ -82,16 +82,16 @@ The decisions of the launcher stay in 4.6 (ADR-L0 to ADR-L13), and 4.1 gives the
 | SC-L3 | The receiver's reading of the launch block (main spec INV-104) |
 | SC-L4 | The script's built-in help (`Get-Help`), with examples for a terminal and a desktop shortcut (PL-12) |
 | SC-L5 | Tests: Vitest (unit and script runs), one Playwright e2e (PL-11) |
-| SC-L6 | `launcher/Register-Grsmd.ps1`: the registration of GRSMD for a double-click on `.md` and `.markdown`, and the removal of the registration (JGQA EX6 = a) |
+| SC-L6 | `launcher/Register-Grsmd.ps1`: registration for a double-click on `.md` and `.markdown`, installation of the opener for manual selection in Open with, and removal (JGQA EX6 = a, owner ruling 2027-01-01) |
 | SC-L7 | The pictures next to the target file (main spec INV-143) |
-| SC-L8 | `launcher/Grsmd.cs`: the program that opens the target file and serves the page of the target file with local reading and writing (FR-L50 to FR-L78 and FR-L80, the rulings EX18 and EX22). The save helper is the serving side of the program |
+| SC-L8 | `launcher/Grsmd.cs`: source of the program that opens the target file and serves the page with local reading and writing, and of the opener that starts the program for a file chosen in Explorer (FR-L50 to FR-L78, FR-L80, FR-L82, FR-L83). The save helper is the serving side of the program |
 
 **Out of scope**
 
 | ID | Item | Reason |
 | --- | --- | --- |
 | OS-L1 | Withdrawn. See FR-L51. | - |
-| OS-L2 | Explorer integration other than the double-click of SC-L6 (Send to, context menu) | PL-12 |
+| OS-L2 | Explorer integration beyond the Markdown registration and manual Open with selection of SC-L6 (Send to, custom context-menu commands, or advertising further extensions) | PL-12, owner ruling 2027-01-01 |
 | OS-L3 | GitHub Pages GRSMD | PL-1. Taking the page from the web would be a network request |
 | OS-L4 | macOS and Linux | The launcher does not target PowerShell on those systems. The browser start is a Windows way |
 | OS-L5 | Attaching the script to a GitHub Release | Not asked. A user takes the script from the repository |
@@ -106,7 +106,7 @@ The decisions of the launcher stay in 4.6 (ADR-L0 to ADR-L13), and 4.1 gives the
 | CON-L2 | Nothing of the document goes into browser storage (main spec CON-03, CON-13). The receiver removes the launch block from the page after the receiver reads the launch block |
 | CON-L3 | The CSP of the build stays the same (main spec INV-20). The launcher adds only `http://127.0.0.1:<port>` to `connect-src` of the temporary copy. |
 | CON-L4 | The scripts and the save helper source use English and ASCII for code, comments, messages and help (main spec CON-06). |
-| CON-L5 | The scripts and the save helper write only the temporary copies (one for each opened file), the personal help, the report of FR-L69 in the user's temporary folder, the program in `%LOCALAPPDATA%\grsmd-launcher` (including the staging name during a build), the target file, and the `.tmp`, `.new` and `.old` files next to the target file (FR-L52). `Open-Grsmd.ps1` leaves the execution policy, settings and clipboard alone. `Register-Grsmd.ps1` alone changes the registry, under `HKEY_CURRENT_USER` (FR-L40). |
+| CON-L5 | The scripts and the save helper write only the temporary copies (one for each opened file), the personal help, the report of FR-L69 in the user's temporary folder, the program and the opener in `%LOCALAPPDATA%\grsmd-launcher` (including staging files), the target file, and the `.tmp`, `.new` and `.old` files next to the target file (FR-L52). `Open-Grsmd.ps1` leaves the execution policy, settings and clipboard alone. The opener reads `OpenWithLaunch`. `Register-Grsmd.ps1` alone changes the registry, under `HKEY_CURRENT_USER` (FR-L40, FR-L87). |
 | CON-L6 | No new dependency (npm or other). No `npx` in the tests or the tools |
 | CON-L7 | The size limit is the one of GRSMD: the "Maximum Target Size" of the 5.1 Configuration table (main spec CON-08, `CONFIG.fileDrop.maxBytes`) |
 | CON-L8 | The registration script shall build the save helper with the `csc.exe` of the .NET Framework 4.x that is a part of Windows, using the Windows folder that Windows reports independently of `WINDIR`. The scripts download nothing. The source uses C# 5 only. |
@@ -130,11 +130,11 @@ The decisions of the launcher stay in 4.6 (ADR-L0 to ADR-L13), and 4.1 gives the
 | L-13 | Another program can write to the `.new` file, or to the target, in the moment between the last comparison and the end of the exchange. | The helper answers 409 and leaves the content in place, because the content can be the newest save of another program. The content of before stays in the `.old` file. | GRSMD asks before the next save. The user can open the `.old` file. |
 | L-14 | The program opens no linked file in the folders of FR-L77, above the folder of the opened file, or behind a folder that is a link. | GRSMD asks for a folder as before (Chrome, Edge), or tells that the link cannot be opened (Firefox). | Move the documents into a separate folder, or open the linked file by a double-click. |
 | L-15 | Windows can take minutes to give up a write to a share that does not answer. The program cannot stop a replacement that Windows has begun. | The page tells after 30 s that the save failed, and Windows can still finish the replacement later. The program stays until the replacement ends. A read that waits does not keep the program. | GRSMD keeps the text and asks where to save. The user can compare the file after the share is back. |
-| L-16 | Windows gives the rights of an administrator to the registered program when a program with the rights of an administrator opens a `.md` file. The registration cannot prevent the start. | The program opens the file without a link (FR-L68). The browser starts with the same rights if the browser does not run yet. | Open documents without administrator rights: from the Explorer or a normal terminal. |
+| L-16 | Windows can start the registered program or opener with administrator rights when the caller has those rights. | A direct program launch opens the file without a link (FR-L68). The browser starts with the same rights if the browser does not run yet. The opener refuses to forward a manual launch with administrator rights (FR-L83). | Open documents without administrator rights: from the Explorer or a normal terminal. |
 | L-17 | Windows lets each program of the PC connect to a loopback port, and a browser asks the port before the browser hands the key over. | Another program or a page can find out that a program answers. The answer tells no name, no path and no content. Many connections at a time can delay a save or make the save fail. | GRSMD keeps the text and asks where to save. |
 | L-18 | Another program of the PC can keep the turn of the saves of a file. | Each save of the file waits 10 s and then goes on without the turn, as on two PCs (L-12). | - |
 | L-19 | A link can take the place of a folder in the moment between the look at the path and the opening of the file. A browser follows a folder that is a link when the browser loads a picture of a document. | The program compares the place of the opened file and refuses the file, but Windows has opened the file by then. | Keep the documents in a folder that only trusted people can change. |
-| L-20 | The registration script looks at the folder of GRSMD and at the files of GRSMD in the folder, and only while the script runs. | The script notices neither a later change of the rights nor the rights of the folders above. | Keep GRSMD in the folder of the user, for example `%LOCALAPPDATA%\Programs\grsmd`. |
+| L-20 | The registration script checks access rights during registration for the source folder and files and for the installation paths of 5.3. | The script notices neither a later change of the rights nor the rights of the folders above. | Keep GRSMD in the folder of the user, for example `%LOCALAPPDATA%\Programs\grsmd`. |
 | L-24 | `File.Replace` uses paths. Another program can take the `.new` name between the last check and the exchange. | The helper checks the displaced file after every exchange and keeps another writer's text. | Keep documents in a folder that only trusted people can change. |
 
 ### 1.11 Glossary
@@ -145,7 +145,7 @@ The tool `tools/launcherTables.mjs` makes the table from the original `spec/data
 | --- | --- | --- | --- | --- | --- |
 | launcher | Launcher | The script `launcher/Open-Grsmd.ps1` | — | — | JGQA GL11, GL12 2026-12-24 |
 | grsmdHtml | GRSMD.html | A GRSMD build (the file named GRSMD.html of a release) that the user keeps on the PC (PL-1) | — | — | JGQA GL11, GL12 2026-12-24 |
-| targetFile | Target file | The file that the user names on the command line | — | — | JGQA GL11, GL12 2026-12-24 |
+| targetFile | Target file | The file that the user names on the command line or opens through Explorer | — | — | JGQA GL11, GL12 2026-12-24 |
 | launchSlot | Launch slot | The HTML comment `<!--grsmd-launch-slot-->` in the `<head>` of the build. The launcher replaces the comment | — | — | JGQA GL11, GL12 2026-12-24 |
 | launchBlock | Launch block | `<script type="text/plain" id="grsmd-launch-file" data-name="..." data-path="..." data-last-modified="..." data-grsmd-url="...">...</script>`: the target file's name, full path, last write time and bytes, and the URL of `GRSMD.html` (5.3) | — | — | JGQA GL11, GL12 2026-12-24 |
 | temporaryCopy | Temporary copy | A copy of `GRSMD.html` with the launch block in place of the launch slot: `%TEMP%\grsmd-launcher\grsmd-launch-<delete time>-<32 hex>.html` (FR-L07) | — | — | JGQA GL11, GL12 2026-12-24 |
@@ -156,6 +156,7 @@ The tool `tools/launcherTables.mjs` makes the table from the original `spec/data
 | personalHelp | Personal help | `grsmd-launcher-personal-help.md` next to the launcher: the temp folder's full path, how to open the folder, and where the usage is (5.3, PL-16 to PL-18) | — | — | JGQA GL11, GL12 2026-12-24 |
 | referencePc | Reference PC | The development PC of 2026-10-30: Windows 11 Pro, PowerShell 7.6.9 and Windows PowerShell 5.1, Edge 156, Chrome 156 | — | — | JGQA GL11, GL12 2026-12-24 |
 | program | Program | The program `grsmd-<fingerprint>.exe` that the registration builds on the PC from `launcher/Grsmd.cs`. The program opens the target file and holds the save helper | — | — | (provisional: OPI-17) |
+| opener | Opener | `%LOCALAPPDATA%\grsmd-launcher\GRSMD.exe`, the executable the user picks in Open with to start the program for the target file | — | — | Owner ruling 2027-01-01 |
 | saveHelper | Save helper | The side of the program that answers the page on `127.0.0.1`: reads and writes one target file, and opens linked files | — | — | (provisional: OPI-17) |
 | linkedFile | Linked file | A `.md` or `.markdown` file that a document links to, in the folder of the first opened file or below the folder (FR-L75) | — | — | (provisional: OPI-17) |
 | path | `-Path` | The parameter that names the target file (5.1) | — | — | JGQA GL11, GL12 2026-12-24 |
@@ -187,7 +188,7 @@ The tool `tools/launcherTables.mjs` makes the table from the original `spec/data
 | Field | Content |
 | -- | ---- |
 | intent | The user opens a local file in the GRSMD on the PC with one command. (provisional: OPI-1) traces: UCF-1 |
-| trigger | When the user starts the launcher with a target file |
+| trigger | When the user starts the launcher with a target file, double-clicks a registered Markdown file, or opens a file with the opener chosen in Explorer |
 | precondition | — |
 | postcondition | The system holds the target file as a dropped file, together with the full path and any save link. The temporary copy is due for deletion after `KeepSeconds`. |
 
@@ -199,9 +200,10 @@ The tool `tools/launcherTables.mjs` makes the table from the original `spec/data
 **rejection**
 
 - RJ1 (step 1) If the system finds the target file missing, unreadable, a folder, or over the size limit, or finds `GRSMD.html` missing, unreadable, or without the launch slot, or finds `KeepSeconds` under the floor for a browser start, the system shows the error and ends before the system writes anything.
-- RJ2 (step 1) If the browser that the user names is missing, the system shows the error and ends before the system writes anything.
+- RJ2 (step 1) If the browser that the user names is missing, or the program finds that GRSMD handles `.html` and finds no browser through the lookup of 5.1, the system shows the error and ends before the system writes a copy.
 - RJ3 (step 1) If the system refuses the target file by the rules of a drop (main spec INV-11, INV-18, INV-21), the system shows the message of the refusal.
 - RJ4 (step 1) If the system fails to decode the target file from the launch block, the system starts GRSMD empty and writes one warning to the console.
+- RJ5 (step 1) If the opener cannot hand the target file to the program under 5.1, the opener shows the error and ends without a copy.
 
 #### UC-2 Save the document over the target file (SaveOverTargetFile)
 
@@ -256,7 +258,7 @@ Each row has one response. "Before the launcher writes anything" means before th
 | FR-L73 | If a name in the given path ends with a dot, or the path ends with a space, and the path has no `\\?\` prefix, then the launcher and the program shall end with exit code 1 and LMSG-36 before writing anything. The names `.` and `..` are allowed. | UC-1.RJ1 | Windows drops the dot or the space, and the path then leads to another file |
 | FR-L04 | If the target file is larger than the "Maximum Target Size" of the 5.1 Configuration table, then the launcher shall end with exit code 1 and the error of 5.2 before the launcher writes anything. | UC-1.RJ1 | — |
 | FR-L17 | The launcher shall accept a target file from 0 bytes up to the "Maximum Target Size" of the 5.1 Configuration table, whatever the content of the target file is (GRSMD decides on the content as on a drop). | UC-1.OK, GL-2 | — |
-| FR-L05 | The launcher shall take `GRSMD.html` from the path of `-GrsmdPath` (5.1; the default is `GRSMD.html` in the folder of the launcher). | UC-1.OK | PL-4 |
+| FR-L05 | The launcher and the program shall take `GRSMD.html` from `-GrsmdPath` when the caller supplies the argument or from the applicable default of 5.1 otherwise. | UC-1.OK; AT-LAUNCH-133, AT-LAUNCH-136 | PL-4, owner ruling 2027-01-01 |
 | FR-L19 | If the `GRSMD.html` of FR-L05 is missing, then the launcher shall end with exit code 1 and the error of 5.2 that names the tried path, before the launcher writes anything. | UC-1.RJ1 | — |
 | FR-L35 | If the launcher fails to read the target file or the `GRSMD.html` of FR-L05, then the launcher shall end with exit code 1 and the error of 5.2 that names the path and the reason, before the launcher writes anything. | UC-1.RJ1 | Review of the whole product, 2026-12-24 |
 | FR-L06 | If `GRSMD.html` has no launch slot before the first `</head>`, then the launcher shall end with exit code 1 and the error of 5.2 before the launcher writes anything. | UC-1.RJ1 | ADR-L4 |
@@ -269,7 +271,7 @@ Each row has one response. "Before the launcher writes anything" means before th
 | FR-L29 | If the launcher fails to write the personal help, then the launcher shall print the warning of 5.2 without ending the run. | UC-1.OK | PL-16, PL-17, PL-18 |
 | FR-L07 | The launcher (the script or the program) shall write `grsmd-launch-<delete time>-<32 hex>.html` in the temp folder with the bytes of `GRSMD.html`, the launch block in place of the first launch slot, and the `connect-src` addition of CON-L3 if linked. The program shall give only the current user and SYSTEM access to the copy. Where the drive keeps the integrity label of Windows, the program shall mark the copy as unreadable for programs that run with fewer rights than the user normally has. From the writing to the deletion of the copy, the program shall keep the copy open so that no other program can replace, rename or delete the copy. The name uses UTC `yyyyMMddTHHmmssZ` for the time from which a later run may sweep the copy. The sweep time of a copy of the program includes the "Sweep Margin" of the 5.1 Configuration table, so a later launch cannot sweep the copy before the wait of the program ends. | UC-1.OK | ADR-L8, ADR-L13 |
 | FR-L32 | While the temp folder is missing, when the checks have passed, the launcher shall create the temp folder before the launcher writes the temporary copy (FR-L07). | UC-1.OK | — |
-| FR-L09 | Where the `-NoStart` switch is off, the launcher shall open the temporary copy with the browser that `-Browser` chooses: `Default` = the program that Windows associates with `.html`; `Edge` / `Chrome` / `Firefox` = the program of FR-L16, with the `file:///` URL of the copy. | UC-1.OK | PL-7 |
+| FR-L09 | Where the `-NoStart` switch is off, the launcher and the program shall open the temporary copy through the browser selection of 5.1 or report the browser failure of 5.4. | UC-1.OK, UC-1.RJ2; AT-LAUNCH-135 | PL-7, owner ruling 2027-01-01 |
 | FR-L23 | When the launcher has started the browser, the launcher shall print the line "Opened in GRSMD" of 5.2. | UC-1.OK | — |
 | FR-L10 | The launcher shall put the full path of the target file in the launch block (`data-path`, 5.3), for the [Save] of GRSMD (main spec INV-105). | UC-2.OK | PL-19, PL-22 |
 | FR-L36 | The launcher shall put the last write time of the target file in the launch block (`data-last-modified`, 5.3), for the file information of GRSMD (main spec INV-104). | UC-1.OK | RVF-119 |
@@ -288,15 +290,15 @@ Each row has one response. "Before the launcher writes anything" means before th
 | FR-L14 | The launcher shall carry a comment-based help (`Get-Help Open-Grsmd.ps1 -Full`) with the synopsis, every parameter, examples for a terminal and for a desktop shortcut, the [Save] and Ctrl+V tip (L-1), and the way to run a downloaded script without a change of the execution policy. | UC-1.OK | PL-12 |
 | FR-L37 | When another program or a shortcut runs the launcher with `-Path`, `-GrsmdPath`, `-Browser`, `-KeepSeconds`, or `-NoStart`, the launcher shall give the parameter the meaning that 5.1 of version 20261226T092000Z states, also after a later version replaces the parameter with another form. | UC-1.OK | Owner ruling JGQA EX2 = a, 2026-12-26: the names and the meanings are a promise to other tools. The promise stands until the owner decides the new form of the external editor (JGQA EX1, EX3-2); the owner then decides the end of the promise again |
 | FR-L38 | Where the `-ErrorWindow` switch is on, when the launcher ends with an error of 5.2, the launcher shall show the message in a window before the launcher ends. | UC-1.RJ1, UC-1.RJ2 | A double-click has no console window |
-| FR-L39 | When the user runs `Register-Grsmd.ps1`, the registration script shall write the registry values of 5.3: with the command of the program if the program is ready (FR-L59, FR-L71), and with the command of the script otherwise. | UC-1.OK | JGQA EX6 = a, owner rulings EX18 and EX21 |
+| FR-L39 | When the user registers GRSMD, the registration script shall advertise only `.md` and `.markdown` through the registry values and command selection of 5.3. | UC-1.OK; AT-LAUNCH-130 | JGQA EX6 = a, owner rulings EX18 and EX21, owner ruling 2027-01-01 |
 | FR-L40 | The registration script shall write and delete under `HKEY_CURRENT_USER` only. | GL-3 | JGQA EX6 = a |
-| FR-L41 | Where `-Plan` is on, the registration script shall list the registry changes and the files to build or delete. If the sources are present, the registration lacks administrator rights and the program path has no `%` sign, then the plan lists `Ask, then build  <path of the program>` when the program is missing and lists each value that differs without the program after `Without the program: `. Otherwise, a registration plan uses the script command and lists no program builds or deletions. A plan for removal lists the files of FR-L42. A plan asks no question, starts no program and changes nothing. FR-L43, FR-L44 and FR-L79 also apply to a plan. | UC-1.OK | JGQA EX6 = a, ADR-L14 |
-| FR-L42 | Where `-Remove` is on, the registration script shall delete the keys of GRSMD, the values of GRSMD in the shared keys of 5.3, the programs `grsmd-<64 hex>.exe`, the save helpers `grsmd-save-helper-<64 hex>.exe` of the version before the program and leftover `.grsmd-build-<32 hex>.exe` files in `%LOCALAPPDATA%\grsmd-launcher`, leftover reports (5.3) in the temporary folder of the user, and all temporary copies with a name of FR-L07 in the temp folder. If the program folder or the temp folder is empty after those deletions, then the registration script shall remove the folder. If the registration script fails to delete a file, then the registration script shall print LMSG-37. | UC-1.OK | JGQA EX6 = a, ADR-L14, owner ruling RM1 = a |
+| FR-L41 | Where `-Plan` is on, the registration script shall list the applicable registration or removal changes of 5.1 and 5.3 without prompting, starting a program or making changes. | UC-1.OK; AT-LAUNCH-62a, AT-LAUNCH-63 | JGQA EX6 = a, ADR-L14, owner ruling 2027-01-01 |
+| FR-L42 | Where `-Remove` is on and `-Plan` is off, the registration script shall remove the identifiable GRSMD registration and launch artifacts according to 5.3 and 5.4. | UC-1.OK; AT-LAUNCH-83g, AT-LAUNCH-132, PRT-AM06 | JGQA EX6 = a, ADR-L14, owner ruling RM1 = a, owner ruling 2027-01-01 |
 | FR-L43 | If `Open-Grsmd.ps1` or `GRSMD.html` is missing next to the registration script, then the registration script shall end with exit code 1 and the error of 5.2 before the registration script writes anything. | UC-1.RJ1 | — |
 | FR-L44 | If the path of the folder has a `%` sign, then the registration script shall end with exit code 1 and the error of 5.2 before the registration script writes anything. | UC-1.RJ1 | Windows replaces `%1` in the command |
 | FR-L79 | If a user other than the current user, SYSTEM, TrustedInstaller and the administrators can write, append, delete, change the rights or take the ownership of the folder of the registration script or of a file of GRSMD in the folder, or if Windows does not tell the rights, then the registration script shall end with exit code 1 and LMSG-39 before the registration script writes anything. The rights of an app package, and the rights of an identifier that Windows matches to no account, do not count. `-Remove` runs in every folder. | GL-3 | A double-click runs the files with the rights of the user. The script refuses instead of warning, because the way out is one copy of the folder |
 | FR-L45 | When the registration script has written the values, the registration script shall tell the Explorer and shall open the page of the Windows Settings where the user chooses the default app. | UC-1.OK | Windows lets no program make the choice |
-| FR-L46 | The registration script shall carry a comment-based help with the synopsis, every parameter and examples. | UC-1.OK | — |
+| FR-L46 | The registration script shall carry comment-based help with the synopsis, every parameter, examples, and instructions for choosing the opener in Open with, updating the installation and removing GRSMD. | UC-1.OK; AT-LAUNCH-64 | Owner ruling 2027-01-01 |
 | FR-L47 | If the registration script fails to change the registry, then the registration script shall end with exit code 1 and the error of 5.2. | UC-1.RJ1 | — |
 | FR-L48 | If the registration script cannot tell the Explorer about the change, then the registration script shall print the warning of 5.2 and shall go on. | UC-1.OK | The registry holds the change by then |
 | FR-L49 | If an error that no other requirement names stops the launcher, then the launcher shall end with exit code 1 and the error of 5.2 that gives the reason. | UC-1.RJ1 | A double-click shows only the errors of 5.2 (FR-L38) |
@@ -314,7 +316,7 @@ Each row has one response. "Before the launcher writes anything" means before th
 | FR-L56 | Where the target is a symbolic link or a hard link, the program shall open the file without a link. | GL-3 | ADR-L13 |
 | FR-L57 | When the checks pass, the program shall delete only `.grsmd-<32 hex>.tmp` files next to the target that are older than one day, except the target. The sweep shall leave `.grsmd-<32 hex>.new` and `.grsmd-<32 hex>.old` files for recovery. | UC-1.OK | ADR-L13 |
 | FR-L58 | The scripts and the save helper shall write neither the key nor the content of the target file to a command line, the terminal, a report, a log or an error. | GL-3 | ADR-L13 |
-| FR-L59 | When the user agrees to the question of FR-L61, the registration script shall build the program with the icon under a temporary name, run the check of FR-L71 and rename the program to the name of 5.3. If the build or the check fails, then the registration script shall remove the temporary build file, register the command of the script and print LMSG-38. When the program is ready, the registration script shall delete the other programs and save helpers of FR-L42 and leave one in use without a message. | UC-1.OK | ADR-L14, owner ruling EX23 |
+| FR-L59 | When program and opener preparation succeeds, the registration script shall publish the checked installation and matching page location before cleaning up obsolete files, as 5.3 describes. | UC-1.OK; AT-LAUNCH-83b, AT-LAUNCH-121, AT-LAUNCH-130, AT-LAUNCH-131 | ADR-L14, owner ruling EX23, owner ruling 2027-01-01 |
 | FR-L60 | When the program has given the result, the program shall hold neither the standard streams of the caller nor the directory in which the caller started the program. | UC-1.OK | Owner ruling EX12, ADR-L14 |
 | FR-L61 | When the program of the present sources is missing and a user can answer in the terminal, the registration script shall ask LMSG-32 before building and before writing to the registry. | UC-1.OK | ADR-L14, owner ruling EX23 |
 | FR-L62 | If the user does not agree or cannot answer, then the registration script shall build no program and register the command of the script. Only `y` or `yes`, in any case, means agreement. Redirected input, a non-interactive session or a read failure prevents building. | GL-3 | ADR-L14 |
@@ -336,9 +338,21 @@ Each row has one response. "Before the launcher writes anything" means before th
 | FR-L68 | While the launcher or the program runs with administrator rights, the launcher shall open the file by the script and the program shall open the file without a link. | GL-3 | Owner ruling AD1 = a |
 | FR-L69 | Where the caller passes `-ReportId`, the program shall write the lines or the error of the run into one report (5.3), whole under the name of the report, and show no window. Where the caller passes neither `-ReportId` nor `-NoStart`, if the program ends with an error, then the program shall show the message in a window. | UC-1.OK, UC-1.RJ1 | ADR-L14 |
 | FR-L70 | While a program of the present sources (5.3) exists, when the user runs the script without administrator rights, the script shall hand the parameters over to the program and print the report of the program. While another program holds the report, the script shall try the reading again. If the script cannot read a report within the "Report Time Limit" of the 5.1 Configuration table, then the script shall end the program, print LMSG-31 and open the file by the script. | UC-1.OK | Owner rulings EX2 and EX12, ADR-L14 |
-| FR-L71 | When the caller starts the program with `-SelfCheck` alone, the program shall listen on loopback, open the own file, stop listening and end with exit code 0, without a document, a copy, an output or a window. If a step fails, then the program shall write the reason to the standard error and end with exit code 1. The registration script shall run the check before the registration of the program. If a program that is already there fails the check, then the registration script shall delete the program and act as for a missing program (FR-L61). While the registration script runs with administrator rights, the registration script shall start no program, register the command of the script and print LMSG-38. | GL-3, UC-1.OK | Another program can stop or replace the file in the folder of the user, owner ruling AD1 = a |
+| FR-L71 | Before publishing or reusing either executable, the registration script shall verify the executable through the `-SelfCheck` procedure of 5.3. | GL-3, UC-1.OK; AT-LAUNCH-83f, AT-LAUNCH-130, AT-LAUNCH-131, AT-LAUNCH-133 | Owner ruling AD1 = a, owner ruling 2027-01-01 |
 | FR-L72 | If the file that leaves the place of the target has another fingerprint than the comparison found, then the save helper shall put the file back in the place of the target and answer 409. If the content in the place differs from the new content after the exchange, then the save helper shall answer 409 and leave both the content and the `.old` file. | UC-2.OK, GL-3 | Another program can put a file in the place after the comparison |
 | FR-L74 | The registration script shall read `GRSMD.html` once before the registration ends. | UC-1.OK | The antivirus made the first reading of a new `GRSMD.html` 4 to 5 s long, trial of 2027-01-01 |
+
+**Open with**
+
+| ID | Requirement sentence | traces | Basis |
+| --- | --- | --- | --- |
+| FR-L81 | When Markdown program registration succeeds and the launch paths meet 5.3, the registration script shall publish the opener at `%LOCALAPPDATA%\grsmd-launcher\GRSMD.exe` for the user's selection in Open with, subject to the checks of 5.3. | UC-1.OK; AT-LAUNCH-130, PRT-AM06 | Owner ruling 2027-01-01 |
+| FR-L82 | When Windows passes one file to the installed opener, the opener shall start the program for that file with the matching `-GrsmdPath` according to 5.1. | UC-1.OK; AT-LAUNCH-133, AT-LAUNCH-134, AT-LAUNCH-137, PRT-AM06 | Owner ruling 2027-01-01 |
+| FR-L83 | If the registered pair is absent, invalid or unsafe, or the opener runs with administrator rights, then the opener shall report the failure without starting a child. | UC-1.RJ5; AT-LAUNCH-133, AT-LAUNCH-135 | Owner ruling 2027-01-01 |
+| FR-L84 | When registration from another folder publishes `OpenWithLaunch`, the opener shall use the newly registered program and page for subsequent manual launches. | UC-1.OK; AT-LAUNCH-134, AT-LAUNCH-136, PRT-AM06 | Owner ruling 2027-01-01 |
+| FR-L85 | While an earlier program serves a tab, the registration script shall allow a newer program to serve subsequent launches without interrupting the earlier tab. | UC-1.OK, UC-2.OK; AT-LAUNCH-137, PRT-AM06 | Owner ruling 2027-01-01 |
+| FR-L86 | If registration cannot publish a new opener and value, then the registration script shall retain the previous value, retain or restore the previous opener under 5.3, and protect the program named by the value from the sweep. Markdown registration shall follow the result of program preparation. | UC-1.OK; AT-LAUNCH-131 | Owner ruling 2027-01-01 |
+| FR-L87 | The registration script shall leave Windows-managed default choices and Explorer application history unchanged. | GL-3; AT-LAUNCH-130, AT-LAUNCH-132, PRT-AM06 | Owner ruling 2027-01-01 |
 
 **GRSMD (receiver and build). The normative text is main spec INV-104, INV-105, INV-125 and INV-150. The rows here trace the main spec.**
 
@@ -388,7 +402,8 @@ Overview of the approach (the decisions: 4.6):
 - A PowerShell script `launcher/Open-Grsmd.ps1` (PL-9) writes a temporary copy of `GRSMD.html` into the temp folder `%TEMP%\grsmd-launcher` (PL-14; the temp folder replaces the folder next to the script of PL-6, which a cloud service may sync). In the copy, the script replaces the **launch slot** (one HTML comment in `<head>`) with the **launch block**: a `<script type="text/plain">` element that holds the file's name, full path and bytes, and the URL of `GRSMD.html`, in Base64. The script opens the copy in a browser (PL-3).
 - The receiver of GRSMD (`src/js/boot.ts`, main spec INV-81 (4)) reads the launch block when the receiver starts, removes the block from the page, and hands the file to the core as an early drop. The core opens the file on the drop path.
 - The launch block never executes. The CSP hashes stay unchanged. A linked copy adds one loopback address to `connect-src`.
-- One program (`launcher/Grsmd.cs`, built on the PC) opens the file and serves the page over loopback (ADR-L14). The script hands the parameters over to the program while the program exists, and opens the file by the steps above while the program is missing.
+- The program (`grsmd-<fingerprint>.exe`, built on the PC) opens the file and serves the page over loopback (ADR-L14). The script hands the parameters over to the program of the script's own sources while that program exists, and opens the file by the steps above while that program is missing. Markdown double-click starts the registered program directly when available.
+- The user can pick the opener (`GRSMD.exe`) in Explorer for another file type. The opener starts the program for the registered fingerprint and page path, then exits. The program applies the usual file checks and save rules.
 - A launched document is always an early input: the document opens while the browser still parses the rest of the page (the on-demand libraries). The early opening needs the receiver fix of main spec INV-81 (2) (2026-10-30): an element that the page adds at the end of `<body>` during parsing (Mermaid's tooltip) no longer hides a library's data block from the block's arrival note.
 - GRSMD uses the helper for [Save], Ctrl+S and Reload while linked. Without a link or file handle, [Save] puts the file's full path on the clipboard for the save dialog (main spec INV-105).
 - The launch block also holds the `file:` URL of `GRSMD.html`, so that GRSMD's [New Tab] works after the copy is gone (ADR-L11).
@@ -423,6 +438,11 @@ graph LR
     Core -->|"[Save] pressed"| Save["SaveOverTargetFile<br/>UIController.saveFromButton"]:::usecase
     Save -->|"puts the path when a save dialog is needed"| Clip["Clipboard"]:::framework
     Main -->|"hands over the parameters, reads the report"| Helper["Program with the save helper<br/>Grsmd.cs"]:::framework
+    Explorer["Explorer"]:::framework -->|"registered Markdown command"| Helper
+    Explorer -->|"user picks executable in Open with"| Opener["Opener<br/>Grsmd.cs"]:::framework
+    Opener -->|"reads the fingerprint and page path"| Reg["OpenWithLaunch<br/>Per-user registry"]:::framework
+    Opener -->|"starts with target and explicit page path"| Helper
+    Register["Register-Grsmd.ps1"]:::framework -->|"publishes the registered pair"| Reg
     Save -->|"uses the loopback link"| Helper
     Helper -->|"writes and deletes the copy, reads and replaces the target"| Fs
     Helper -->|"starts"| Browser
@@ -437,6 +457,8 @@ graph LR
 | --- | --- | --- | --- | --- |
 | OpenFileInGrsmd: the launcher main flow (`Open-Grsmd.ps1`) | Hand the parameters over to the program. Without the program, check inputs, write the copy, start the browser, wait and delete. | The command line of 5.1 | UC-1 | non-pure |
 | `OpenFileInGrsmd` (`Grsmd.cs`) | Check inputs, start the save helper when the target is eligible, write the copy and start the browser | The command line of the program (5.1) and the report (5.3) | UC-1 | non-pure |
+| Opener (`Grsmd.cs`) | Resolve the registered pair, start the program for the target and exit | `GRSMD.exe <file>` at the installed path (5.1), `OpenWithLaunch` (5.3) | FR-L82, FR-L83 | non-pure |
+| Registration script (`Register-Grsmd.ps1`) | Register Markdown, publish the program and opener, list planned changes and remove launch artifacts | `-Plan`, `-Remove` and the per-user registration of 5.3 | FR-L39, FR-L41, FR-L42, FR-L59, FR-L81, FR-L84 to FR-L87 | non-pure |
 | `LaunchPage` (`Grsmd.cs`) | Find the launch slot and the `connect-src` rule in a build; make the launch block; write the copy | `HasSlot`, `CanLink`, `BlockOf`, `LinkedFolderAttributeOf`, `WriteTo` | FR-L06, FR-L07, FR-L10 | pure except `WriteTo` |
 | Save helper (`SaveServer` and `TargetFile` in `Grsmd.cs`) | Serve the one target file and delete the copy at the end of the wait | The loopback HTTP of 5.3 | UC-1, UC-2 | non-pure |
 | `PathLinks` (`Grsmd.cs`) | Identify links from parent folders and from handles opened without following reparse points | `On`, `HasOther`, `ReadTag`, `IsLinkTag`, `CheckIsLink` | FR-L64, FR-L76 | semi-pure-mutable |
@@ -456,16 +478,17 @@ graph LR
 ```text
 launcher/
   Open-Grsmd.ps1          the launcher (FR-L01 to FR-L38, FR-L49, FR-L68, FR-L70)
-  Register-Grsmd.ps1      the double-click registration and optional build (FR-L39 to FR-L48, FR-L59, FR-L61 to FR-L63, FR-L71, FR-L74)
-  Grsmd.cs                the source of the program (FR-L50 to FR-L58, FR-L60, FR-L64 to FR-L69, FR-L71 to FR-L73, FR-L75 to FR-L78)
-  grsmd.ico               the icon of the program
+  Register-Grsmd.ps1      Markdown registration, optional build, opener installation and removal (FR-L39 to FR-L48, FR-L59, FR-L61 to FR-L63, FR-L71, FR-L74, FR-L81, FR-L84 to FR-L87)
+  Grsmd.cs                source of the program and opener (FR-L50 to FR-L58, FR-L60, FR-L64 to FR-L69, FR-L71 to FR-L73, FR-L75 to FR-L78, FR-L80, FR-L82, FR-L83)
+  grsmd.ico               the icon of the program and the opener
   logo/                   the drawings of the icon (not delivered)
   GRSMD.html              placed by the user (ignored by git)
   grsmd-launcher-personal-help.md   written by the launcher (ignored by git, PL-16 to PL-18)
 %LOCALAPPDATA%\grsmd-launcher\
   grsmd-<fingerprint>.exe   the program (5.3)
+  GRSMD.exe               the opener (5.3)
   grsmd-save-helper-<source hash>.exe   built by the registration of the version before the program
-  .grsmd-build-<32 hex>.exe            temporary helper build file
+  .grsmd-build-<32 hex>.exe            installation stage for the program or the opener (5.3)
 %TEMP%\grsmd-launcher\     temporary copies (outside the repository, PL-14)
 %TEMP%\grsmd-report-<32 hex>.txt   the report of the program for the script (FR-L69)
 <target folder>\
@@ -478,13 +501,14 @@ src/js/boot.ts            the receiver takes the block (FR-G02 to FR-G05, FR-G08
 src/js/classes/UIController.ts   [Save] (FR-G09, FR-G10, main spec INV-105), [New Tab] (FR-G12, main spec INV-125)
 src/js/classes/HoldMarkdownDocument.ts, CodeEditController.ts   pathToOffer, isSavedByDownload (FR-G09, FR-G10)
 vite.config.js            LAUNCH_SLOT, launchSlotError, the launch-slot plugin (FR-G01)
-src/__tests__/launcher.test.ts       AT-LAUNCH-01 to 19, 33 to 35, 43, 52, 53, 56, 58 to 64, 66 to 70, 83 to 83e: static checks and script runs
-src/__tests__/launchProgram.test.ts  AT-LAUNCH-94 to 98b: the opening side of the program and the hand-over of the script
+src/__tests__/launcher.test.ts       AT-LAUNCH-01 to 19, 33 to 35, 43, 52, 53, 56, 58 to 64, 66 to 70, 83 to 83e, 136: static checks and script runs
+src/__tests__/launcherRegistration.test.ts  registration, planning, removal and AT-LAUNCH-130 to 132
+src/__tests__/launchProgram.test.ts  AT-LAUNCH-94 to 98b, 133 to 135: opening, script handover and opener dispatch
 src/__tests__/launcherLinkedFiles.test.ts  AT-LAUNCH-99 to 99g: the linked files
 src/__tests__/saveHelper.test.ts     the requests, the state tables and the replacement of the save helper
 src/__tests__/saveHelperGuards.test.ts   request and replacement safeguards
-src/__tests__/saveHelperLife.test.ts the life of the save helper and the start without the program
-src/__tests__/helpers/launcherRuns.ts, HelperChecks.cs   shared test support and the program that steps the state tables
+src/__tests__/saveHelperLife.test.ts the life of the save helper, the start without the program and AT-LAUNCH-137
+src/__tests__/helpers/launcherRuns.ts, HelperChecks.cs   shared test support, isolated installation fixtures and the program that steps the state tables
 src/__tests__/launcherLinkWiring.test.ts   AT-LLK-07, AT-LLK-08: the page's link to the save helper
 src/__tests__/launchBlock.test.ts    AT-LAUNCH-20 to 32, 36, 47 to 49: the block, the receiver, the slot
 src/__tests__/UIController.saveButton.test.ts   AT-LAUNCH-37 to 39, 45, 46: [Save]
@@ -506,6 +530,8 @@ e2e/launcher.e2e.js       AT-LAUNCH-40 to 42, 44, 44b, 54, 55, 65, 85 to 93, 100
 | port | attribute `data-link-port` | Decimal integer from 1 to 65535 | Loopback port of the save helper | FR-L50 |
 | key | attribute `data-link-key` | 64 lower case hexadecimal digits | Capability for the port and the one target file | FR-L50, FR-L58 |
 | folder | attribute `data-link-folder` | Base64 of the UTF-8 names from the folder of the first file to the folder of the target file, with `/` between the names. Empty in the first file | Tells the page that the program opens links, and from where the names of a request start | FR-L75 |
+
+**Registered launch pair** (5.3): a source fingerprint selects the program in the private program folder, and the full path selects the original `GRSMD.html` of that registration. `OpenWithLaunch` holds both values in one snapshot. The opener uses a second snapshot only for the process-start retry of 5.1.
 
 **Launcher run** (a straight sequence, no loops back):
 
@@ -535,7 +561,7 @@ stateDiagram-v2
 | Failed | Print the error and end with exit code 1 | FR-L13, FR-L15 |
 | Stopped | End without the deletion (a closed window); a later run sweeps the copy | FR-L08 |
 
-The diagram holds for the script and for the program. In the program, the state machine of the save helper (5.3) takes the place of `Waiting` for a linked launch. While the program exists, the script only starts the program and prints the report. The launcher run is a straight sequence in the script and in the program, and the code holds no state machine for the run. The spec keeps no state transition table (5.x State Management) for the run.
+The diagram holds for the script and for the program. In the program, the state machine of the save helper (5.3) takes the place of `Waiting` for a linked launch. While the program of the script's sources exists, the script only starts that program and prints the report. The opener finishes at process creation or at a reported failure and never reaches the copy-writing or waiting steps. The script, program and opener use straight sequences for launch, with the single bounded retry of 5.1 for the opener.
 
 The receiver passes the optional link with the existing early input (main spec 3.3 11-g). The page follows the link through the state machine of main spec 11-z. A lost link has no reconnection.
 
@@ -585,6 +611,10 @@ sequenceDiagram
     end
 ```
 
+For a registered Markdown double-click, Explorer starts the program with the target and the explicit page path from the Markdown command of 5.3, or starts the existing script command when registration uses the fallback. A normal program double-click starts no opener or PowerShell process and produces the same launch messages.
+
+For manual Open with, Explorer passes the target to the opener. The opener reads the registered pair, starts the program with the target and explicit page path, and exits. The program joins the launch flow at the input checks. An eligible `.json` opens through the existing code-document path and Ctrl+S saves to the original while linked, as for Markdown. The usual file-type and binary refusals, 5 MiB limit, linked-file rules and save-conflict checks apply. The save helper's `/open` route remains limited to `.md` and `.markdown`.
+
 ### 4.6 Decisions
 
 **Compared with the smallest launcher (ADR-L0).** The smallest launcher checks the file, writes the copy, opens the copy and deletes the copy after a wait. What the launcher adds, and why:
@@ -620,8 +650,10 @@ sequenceDiagram
 | ADR-L12 | Accepted | A double-click starts a program without a console, and PowerShell alone shows a black window for the whole wait | Without the program (ADR-L14), the registered command runs the launcher under `conhost.exe --headless`, a part of Windows, so the launcher needs no further file | The launcher shows an error in a window (`-ErrorWindow`). If a later Windows drops the switch, a small program takes the place of `conhost.exe` | Session, trial of 2026-12-26 |
 | ADR-L7 | Accepted | The core already opens a dropped file with all the core's checks | The receiver hands the launch file over as an early drop | GL-2 holds by construction. No second open path | Session |
 | ADR-L13 | Accepted | A page has no right to write a file the user has not given the page. | A loopback save helper writes the one file that the launcher opened. Registration builds the helper locally after consent. | A waiting PowerShell would use more memory per document and keep the caller waiting. Delivering the page from a server would lose the pictures next to the document and [New Tab]. A remembered handle could reach other local pages. Delivering a built program would bring a Windows warning for each version. | Direct saving decision |
-| ADR-L14 | Accepted | The start of PowerShell takes about half of the time of a launch, and handing a key from PowerShell to the save helper made a launch 0.3 s longer. The user wants a fast double-click and saving without a dialog at once | One program opens the file and saves the file. The script stays as the way back and hands over to the program | The key stays inside one process, so the named pipe is gone. The program repeats the checks of the script, and the tests run the same cases on both. The script gets the lines through a report file, because a program that takes the output handles of the caller would keep the caller waiting | Owner, EX18, 2027-01-01 |
+| ADR-L14 | Accepted | The start of PowerShell takes about half of the time of a launch, and handing a key from PowerShell to the save helper made a launch 0.3 s longer. The user wants a fast double-click and saving without a dialog at once | The program opens and saves the file in one process. The script stays as the way back and hands over to the program | The key stays inside one process, so the named pipe is gone. The program repeats the checks of the script, and the tests run the same cases on both. The script gets the lines through a report file, because a program that takes the output handles of the caller would keep the caller waiting | Owner, EX18, 2027-01-01 |
 | ADR-L15 | Accepted | A linked `.md` file asked for a folder, although the program can already read next to the opened file. A page that could read and write every file of a folder would be worth more to an attacker than a page with one file | The page can only ask the program to open a file. The program makes a separate page for the file, with a new key, as for a double-click. The place that Windows reports for the opened file decides, not the text of the path | A key stays good for one file. A file that the program refuses goes the former way, so no link gets worse than before. Each linked file costs one copy of `GRSMD.html` in the temp folder until the deletion of the copy | Owner, EX22, 2027-01-01 (the form: session) |
+
+**Permanent Open with path (FR-L81 to FR-L87).** The owner chose a checked copy of the program as the opener on 2027-01-01 ("the user opens a file by picking the .exe by hand"). Explorer can keep the same executable path across updates. A full program at that path would hold the executable open for the life of a tab and complicate replacement. Keeping a private copy of `GRSMD.html` beside the executable would also change the original page used for New Tab and personal help. The opener adds one process start to manual Open with. The Markdown command keeps the direct path of ADR-L14.
 
 ---
 
@@ -637,8 +669,8 @@ Open-Grsmd.ps1 [-Path] <string> [-GrsmdPath <string>] [-Browser Default|Edge|Chr
 | Name | Type | Default | Range | Meaning |
 | --- | --- | --- | --- | --- |
 | `-Path` (position 0, mandatory) | string | - | - | The target file (FR-L02) |
-| `-GrsmdPath` | string | `GRSMD.html` in the launcher's folder | - | The GRSMD build to copy (FR-L05) |
-| `-Browser` | `Default`, `Edge`, `Chrome`, `Firefox` | `Default` | The four values | The browser (FR-L09) |
+| `-GrsmdPath` | string | Adjacent `GRSMD.html` for the script and the direct program | - | The GRSMD build to copy (FR-L05); the opener supplies the registered page path explicitly |
+| `-Browser` | `Default`, `Edge`, `Chrome`, `Firefox` | `Default` | The four values | The browser selection below (FR-L09, FR-L16) |
 | `-KeepSeconds` | int | 30 | 0 to 3600; at least the "Minimum KeepSeconds With a Browser" unless `-NoStart` (FR-L18) | The time before the launcher or save helper deletes the copy (FR-L07, FR-L11, FR-L15). Zero opens the file without a link. |
 | `-NoStart` | switch | off | on, off | Do not start a browser, do not look `-Browser` up (FR-L12, FR-L16) |
 | `-ErrorWindow` | switch | off | on, off | Show an error in a window too (FR-L38). The parameter is not a part of the promise of FR-L37 |
@@ -664,11 +696,23 @@ grsmd-<fingerprint>.exe [-Path] <string> [-GrsmdPath <string>] [-Browser Default
                         [-KeepSeconds <0..3600>] [-NoStart] [-ReportId <32 lower case hex digits>]
 ```
 
-The default of `-GrsmdPath` is `GRSMD.html` in the folder of the program. The script always passes the path. `-ReportId` names the report of FR-L69 and is not a part of the promise of FR-L37. The program ignores a `-ReportId` of another form. If the command line is wrong, then the program ends with LMSG-35. `-SelfCheck` stands alone and starts the check of FR-L71.
+| Invocation | Page and execution |
+| --- | --- |
+| Either executable with `-SelfCheck` alone | Run the check of FR-L71 before resolving the role, reading registration or processing a document. |
+| Installed `GRSMD.exe` with one ordinary positional file argument | Use the opener role and pass the registered page as explicit `-GrsmdPath`. |
+| Direct program launch with `-GrsmdPath` | Use the supplied page path. |
+| Direct program launch without `-GrsmdPath` | Use `GRSMD.html` adjacent to the executable (AT-LAUNCH-94g). |
+| `Open-Grsmd.ps1` | Use the supplied page or `GRSMD.html` adjacent to the script, and pass the path explicitly when handing over to the program (FR-L70). |
 
-`Register-Grsmd.ps1` has two switches: `-Remove` (FR-L42) and `-Plan` (FR-L41).
+The opener role requires both the installed directory and the name `GRSMD.exe`. Explicit launches keep the program's command line. `-ReportId` names the report of FR-L69 and falls outside the promise of FR-L37. The program ignores a `-ReportId` of another form. For an incorrect command line, the program ends with LMSG-35.
 
-Exit codes of both scripts: 0 = done; 1 = any error of 5.2.
+**Opener dispatch.** For a manual launch the opener first refuses administrator rights, then reads and validates one snapshot of `OpenWithLaunch` under 5.3. The opener starts the fingerprinted executable by full path with literal Windows argument quoting for `-GrsmdPath` and the target. Process creation uses no shell, PowerShell, inherited caller handles or caller working directory. If cleanup removes the selected executable before process creation, the opener reads the value once more and retries only if the pair changed and the new pair passes validation. The opener exits as soon as process creation succeeds. The program handles the document, the page, New Tab, personal help and browser startup.
+
+**Browser selection.** With `-NoStart` the launcher and program skip browser lookup and startup. `Default` uses the Windows `.html` default action, and an explicit browser uses FR-L16 with the `file:///` URL of the copy. The program asks Windows for the executable for that same default action. If the lookup gives no answer, the program tries the Windows default action. If the lookup names GRSMD, including the opener, the program uses the first installed browser from the existing named-browser lookup in Edge, Chrome, Firefox order. If no browser qualifies, the program reports LMSG-19 with the reason. The PowerShell launcher's browser selection stays as before.
+
+**Registration switches.** `Register-Grsmd.ps1` takes `-Remove` (FR-L42) and `-Plan` (FR-L41). FR-L43, FR-L44 and FR-L79 also apply to a registration plan. With sources and a compiler available, without administrator rights and with no `%` in the program path, the plan lists `Ask, then build  <path of the program>` when the program is missing. The plan shows the opener stage, backup, registered pair, retained files and cleanup. For Open with and program-folder cleanup, the plan treats reparse points conservatively because the tag query can require a compiler process. Each differing fallback value follows `Without the program: `. When the build cannot run and no candidate exists, the plan shows the script command and the handling of any previous manual installation, with no proposed builds or obsolete-program sweep. A removal plan lists the files, values and conditional application-key removal of 5.3. The plan asks no question, starts no process and makes no change.
+
+**Exit codes.** Both scripts and both executable roles use 0 for success and 1 for a fatal error. The opener reports process-creation success independently of the document launch outcome. The registration script treats an applied Markdown fallback and a removal with locked files as completed operations (5.4).
 
 ### 5.2 UI Elements Map
 
@@ -696,7 +740,7 @@ The launcher's own words are English ASCII. The program gives the same words as 
 | LMSG-18 | Terminal | Standard error | `Open-Grsmd: <Edge or Chrome or Firefox> was not found. Install it, or choose another browser with -Browser.` |  | FR-L16 |
 | LMSG-19 | Terminal | Standard error | `Open-Grsmd: Could not start the browser: <reason>. Choose a default browser in the Windows Settings, then try again.` |  | FR-L13 |
 | LMSG-20 | Browser | Console of GRSMD | `GRSMD: the launch file could not be read.` |  | FR-G07 |
-| LMSG-21 | Window | Message, with the title `GRSMD` | `<the error of LMSG-10 to LMSG-19 or LMSG-30 without "Open-Grsmd: ">` |  | FR-L38 |
+| LMSG-21 | Window | Message, with the title `GRSMD` | `<the error of LMSG-10 to LMSG-19, LMSG-30 or LMSG-41 without "Open-Grsmd: " or "Grsmd: ">` |  | FR-L38, FR-L69, FR-L83 |
 | LMSG-22 | Terminal | Output stream | `Windows now offers GRSMD for .md and .markdown files. Choose GRSMD for .md in the Windows Settings.` |  | FR-L45 |
 | LMSG-23 | Terminal | Output stream | `Windows no longer offers GRSMD for .md and .markdown files. To add GRSMD again, run the script without -Remove.` |  | FR-L42 |
 | LMSG-24 | Terminal | Output stream | `Nothing was changed. To make the changes, run the command without -Plan.` |  | FR-L41 |
@@ -715,6 +759,12 @@ The launcher's own words are English ASCII. The program gives the same words as 
 | LMSG-37 | Terminal | Warning stream | `<reason>. Close all GRSMD tabs, then run this command again.` |  | FR-L42 |
 | LMSG-38 | Terminal | Warning stream | `Could not prepare the program: <reason>. PowerShell opens .md files, and Save will ask where to save.` |  | FR-L59, FR-L71 |
 | LMSG-39 | Terminal | Standard error | `Register-Grsmd: Other people may be able to change the files in <folder>. Copy the folder into your user folder, then run the script there.` |  | FR-L79 |
+| LMSG-40 | Terminal | Output stream | `For other file types, choose <full path to GRSMD.exe> in Open with, then choose Always.` | Owner ruling 2027-01-01 | FR-L81; AT-LAUNCH-130, PRT-AM06 |
+| LMSG-41 | Window, terminal | Message and standard error | `GRSMD is not ready for Open with. Run Register-Grsmd.ps1 again from your GRSMD folder.` | Owner ruling 2027-01-01 | FR-L83; AT-LAUNCH-133, AT-LAUNCH-135 |
+| LMSG-42 | Terminal | Output stream | `Windows may remember file types you chose yourself. Choose another app for them in Windows Settings.` | Owner ruling 2027-01-01 | FR-L42, FR-L87; AT-LAUNCH-132, PRT-AM06 |
+| LMSG-43 | Terminal | Output stream | `Open with still uses the previous installation of GRSMD.` | Owner ruling 2027-01-01 | FR-L86; AT-LAUNCH-131 |
+
+Registration prints LMSG-40 on a separate line after LMSG-33 when opener publication succeeds. Removal prints LMSG-42 after LMSG-23. When opener publication cannot proceed and the previous opener and program named by `OpenWithLaunch` still exist, registration prints LMSG-43 after the applicable Markdown message. The opener uses the window of LMSG-21 even when Explorer provides no console.
 
 ### 5.3 Data Schema
 
@@ -723,10 +773,12 @@ The launcher's own words are English ASCII. The program gives the same words as 
 | Launch slot | The build, once, inside `<head>` | FR-G01, FR-G06, FR-L06 |
 | Launch block | The temporary copy, in place of the launch slot | FR-L07, FR-L10, FR-L33, FR-G02, FR-G04, FR-G08, FR-G13 |
 | Personal help | `grsmd-launcher-personal-help.md` next to the launcher | FR-L27 |
-| Registry values | `HKEY_CURRENT_USER`, written by `Register-Grsmd.ps1` | FR-L39, FR-L42 |
+| Registry values | `HKEY_CURRENT_USER`, written by `Register-Grsmd.ps1` | FR-L39, FR-L42, FR-L87 |
+| Open with launch pair | `HKCU\Software\GRSMD`, `OpenWithLaunch` (`REG_SZ`) | FR-L81 to FR-L86 |
 | Report | `%TEMP%\grsmd-report-<report ID>.txt` | FR-L69, FR-L70 |
 | Save requests | `http://127.0.0.1:<port>` | FR-L51 to FR-L54, FR-L64, FR-L65 |
 | Program | `%LOCALAPPDATA%\grsmd-launcher\grsmd-<fingerprint>.exe` | FR-L50, FR-L59, FR-L66, FR-L70 |
+| Opener | `%LOCALAPPDATA%\grsmd-launcher\GRSMD.exe` | FR-L59, FR-L71, FR-L81 to FR-L83 |
 
 **Launch slot** (in the build, once, inside `<head>`):
 
@@ -891,20 +943,36 @@ stateDiagram-v2
 | timerStopped | ignore | stopped |
 | timerElapsed | error | stopped / tellOwner |
 
-**Build by the registration.** Without `Grsmd.cs` or `grsmd.ico` next to the script, the registration asks nothing and registers the command of the script. The registration asks Windows for the Windows folder, independently of `WINDIR`, and looks for `csc.exe` there under `Microsoft.NET\Framework64\v4.0.30319` first and then `Microsoft.NET\Framework\v4.0.30319`. The options are `/nologo /noconfig /nostdlib+ /target:winexe /optimize+ /debug- /warn:4 /platform:anycpu` and `/win32icon` with `grsmd.ico`, with full-path references to `mscorlib.dll`, `System.dll` and `System.Core.dll` from the compiler directory. The two sources stay open against other writers from the comparison of the fingerprint to the end of the compiler. The registration builds `.grsmd-build-<32 hex>.exe` in the program folder, runs the check of FR-L71 for at most 60 s, and then gives the program the name with the fingerprint. The registration writes the registry after the answer and the build, and exits 0 and opens the Settings whatever the answer or the end of the build is.
+**Build by the registration.** Without `Grsmd.cs` or `grsmd.ico` next to the script, the registration asks nothing and registers the command of the script. If the registration needs to build, only `y` or `yes` in any case means agreement to LMSG-32. Redirected input, a non-interactive session or a read failure prevents building. The registration asks Windows for the Windows folder, independently of `WINDIR`, and looks for `csc.exe` there under `Microsoft.NET\Framework64\v4.0.30319` first and then `Microsoft.NET\Framework\v4.0.30319`. The options are `/nologo /noconfig /nostdlib+ /target:winexe /optimize+ /debug- /warn:4 /platform:anycpu` and `/win32icon` with `grsmd.ico`, with full-path references to `mscorlib.dll`, `System.dll` and `System.Core.dll` from the compiler directory. The two sources stay open against other writers from the comparison of the fingerprint to the end of the compiler. The registration compiles the program once to `.grsmd-build-<32 hex>.exe` in the program folder. The opener comes from the same build and consent. For the destination folder and executable files, the registration calls the existing `Test-OpenToOthers` check of FR-L79.
 
-Registration and removal for one Windows account take turns through a named mutex shared across Windows sessions, held from program preparation or the start of removal through registry changes and file cleanup.
+**Executable check.** With `-SelfCheck` alone, either executable listens on loopback, opens the running executable file, stops listening and exits 0 without a document, copy, output or window. If a step fails, the executable writes the reason to standard error and exits 1. Registration waits at most 60 s for each check. If the candidate for the current sources fails the rights check or `-SelfCheck`, then registration deletes the candidate and follows the procedure for a missing program, including when `OpenWithLaunch` names the candidate. An elevated registration starts no GRSMD executable and follows the fallback of 5.4.
+
+**Publication.** Registration and removal for one Windows account take turns through `Global\grsmd-registration-<SID>`. The script holds the mutex from program preparation or the start of removal through registry changes and file cleanup.
+
+1. Check a newly built program at the stage path and give the program the fingerprinted name, or check and reuse the installed program of the current sources. Write the Markdown values using the resulting program or script command.
+2. Publish Open with only when the page and executable paths are local and free of redirects. Reuse an identical opener after the rights and executable checks. Otherwise, stage a copy under a `.grsmd-build-<32 hex>.exe` name, verify byte equality and check the staged opener. Apply the existing rights check before running each stage.
+3. Move the staged opener into place on first installation. Replace an installed opener with `File.Replace` and a same-directory backup with the naming form of a stage. Retry a sharing violation within a bounded interval.
+4. Publish `OpenWithLaunch` last. On failure, restore a displaced opener with `File.Replace` or remove an opener from a failed first installation. Preserve the previous value and keep any backup whose restoration could not finish. Keep the Markdown values.
+5. After Markdown program registration, sweep obsolete programs and legacy save helpers while keeping the current Markdown program and the program named by `OpenWithLaunch`. Sweep leftover stages and backups after successful opener publication. Skip program-folder cleanup through a redirect. Leave an in-use program for a later sweep without a message. An earlier tab continues to use the program and page from the original launch.
 
 **Registry values** (under `HKEY_CURRENT_USER\Software`; `-Plan` prints the values with the full texts):
 
 | Key | Value | Removal |
 | --- | --- | --- |
 | `Classes\GRSMD.Markdown` and the keys below the key | The name of the file type, the name and the icon of the app, the icon of the files (`DefaultIcon`, owner ruling EX21), and the command of a double-click | The whole key |
-| `GRSMD\Capabilities` and the key below the key | The name, the description and the icon of the app, and the file types `.md` and `.markdown` | The whole key `GRSMD` |
+| `GRSMD\Capabilities` and the key below the key | The name, the description and the icon of the app, and the file types `.md` and `.markdown` | The whole `Capabilities` key |
 | `RegisteredApplications` | `GRSMD` = the place of `GRSMD\Capabilities` | The value alone |
 | `Classes\.md\OpenWithProgids`, `Classes\.markdown\OpenWithProgids` | `GRSMD.Markdown` | The value alone |
+| `GRSMD` | `OpenWithLaunch` (`REG_SZ`), `<64 lower case hex>\|<full path of GRSMD.html>` | The value alone, then the key if empty |
+| `Classes\Applications\GRSMD.exe\shell\open\command` | Windows may record the command after the user chooses the opener | Remove the matching command and prune empty parents only when the executable in the command names exactly the installed opener |
 
-The command with the program is `"<path of the program>" -GrsmdPath "<folder>\GRSMD.html" "%1"`. The command of the script is the command of ADR-L12. The icon is `<path of the program>,0`, or `<folder>\grsmd.ico` without the program. If `grsmd.ico` is missing too, then the registration deletes the three icon values of an earlier registration. The names of the keys are the names of the earlier versions, so a new registration replaces the values of an earlier version, and a removal takes the values away.
+The command with the program is `"<path of the program>" -GrsmdPath "<folder>\GRSMD.html" "%1"`. The command of the script is the command of ADR-L12. The icon is `<path of the program>,0`, or `<folder>\grsmd.ico` without the program. If `grsmd.ico` is missing too, then the registration deletes the three icon values of an earlier registration. The names of the Markdown keys are the names of the earlier versions, so a new registration replaces the values of an earlier version, and a removal takes the values away. Registration advertises only `.md` and `.markdown` and leaves the `Applications\GRSMD.exe` entry for Windows to create when applicable.
+
+**Registered pair.** The opener accepts only one `REG_SZ` with exactly 64 lower case hex digits, one literal `|` separator and a full local path to `GRSMD.html` in the trusted registration location. The opener derives the executable path solely from the fingerprint and the private program folder. The opener rejects malformed values, unexpected paths and redirects on either path, using the existing path checks. The opener takes no executable command from the registry and searches neither the caller's working directory nor the document folder. A valid location whose page has disappeared gives LMSG-14 with that page path.
+
+**Removal.** In addition to the registry entries above, `-Remove` deletes `GRSMD.exe`, `grsmd-<64 hex>.exe`, legacy `grsmd-save-helper-<64 hex>.exe`, and `.grsmd-build-<32 hex>.exe` stages in the private program folder. Removal also deletes inactive reports, the corresponding `.part` files, and temporary copies with the names of FR-L07. Removal keeps unrelated files and deletes the program and temp folders when empty. For `Classes\Applications\GRSMD.exe`, the test of ownership uses the full executable path parsed from the command, with Windows path case rules. A missing or ambiguous command or a command for another executable or folder leaves that entry alone. When the command matches, removal preserves unrelated values and subkeys and deletes the `GRSMD.exe` key only if empty. Removal notifies Explorer as before.
+
+Windows owns the user's extension defaults and history. Registration and removal never write `UserChoice`, the `UserChoice` hash, `OpenWithList`, or `OpenWithProgids` in Explorer's `FileExts` history. The Windows keys, value types, ProgID, quoting and reuse of commands by basename after choosing once or Always require measurement on Windows 10 and 11 in PRT-AM06. A remembered choice for an old fingerprinted executable needs one new selection of `GRSMD.exe`. Windows can retain a manual choice after removal.
 
 **Personal help** (`grsmd-launcher-personal-help.md`, written by the launcher next to the launcher, UTF-8 without BOM, LF, three paragraphs, nothing else)
 
@@ -925,14 +993,19 @@ How to use the launcher: `Get-Help .\Open-Grsmd.ps1 -Full`
 | Target missing, folder, too large, unreadable | Launcher, Checking | Message, exit 1 | No | FR-L03, FR-L04, FR-L35 |
 | GRSMD.html missing, unreadable, or no slot | Launcher, Checking | Message, exit 1 | No | FR-L06, FR-L19, FR-L35 |
 | Named browser not registered | Launcher, Checking | Message, exit 1 | No | FR-L16 |
+| The `.html` default action would start GRSMD and none of Edge, Chrome or Firefox qualifies | Program | LMSG-19 with the reason `GRSMD is the default app for HTML and Edge, Chrome and Firefox were not found`, exit 1 | No | FR-L09, FR-L13 |
 | `KeepSeconds` under the "Minimum KeepSeconds With a Browser" (5.1) with a browser | Launcher, Checking | Message, exit 1 | No | FR-L18 |
 | Temp folder not writable (or a file named `grsmd-launcher` in the folder's place) | Launcher, Writing | Message, exit 1 | No (partial file deleted) | FR-L13, FR-L15 |
 | The launcher cannot delete an old copy | Launcher, Writing | Warning, go on | - | FR-L20 |
 | Browser start fails | Launcher, Starting | Stop the save helper if started, delete the copy, message, exit 1 | Deleted | FR-L13, FR-L15 |
 | The save helper cannot listen | Program, Writing | LMSG-31 and continue without a link | Yes | FR-L55 |
 | The program does not start or gives no report in time, or another program holds the report for the whole time | Script | End the program, LMSG-31, open the file by the script | Yes | FR-L70 |
-| The build or the check of the program fails, the compiler is missing, the path of the program has a `%` sign, or the registration has administrator rights | Registration | Remove any temporary file of the build, register the command of the script, print LMSG-38 and continue to Settings | - | FR-L59, FR-L71 |
-| A program, a report or a copy is in use during a removal | Registration | LMSG-37, go on | - | FR-L42 |
+| The opener finds a valid pair but the registered page is missing | Opener | LMSG-14 and LMSG-21, exit 1 without a child | No | FR-L19, FR-L83 |
+| The registered pair is absent, invalid or unsafe, the opener runs elevated, or the program fails to start after the applicable retry | Opener | LMSG-41 and LMSG-21, exit 1 | No | FR-L82, FR-L83 |
+| Program preparation fails, the compiler is missing for a required build, the program path has a `%` sign, or the registration has administrator rights | Registration | Apply the Markdown script fallback, print LMSG-38, and continue to Settings if the fallback succeeds | - | FR-L47, FR-L59, FR-L71, FR-L86 |
+| Open with paths are ineligible or opener publication fails after Markdown program registration | Registration | Keep the Markdown program command, retain the previous pair under 5.3 and omit LMSG-40 | - | FR-L59, FR-L81, FR-L86 |
+| The sources are absent or the user declines or cannot give consent | Registration | Apply the existing script fallback and keep the existing message behavior | - | FR-L39, FR-L61, FR-L62, FR-L86 |
+| A program, opener, stage, report or copy is in use during removal | Registration | LMSG-37, continue the removal and retry the file on the next removal | - | FR-L42 |
 | Other people may be able to change the files of GRSMD | Registration | LMSG-39, exit 1 | - | FR-L79 |
 | Another program answers at the port | Page | Send no content, end the link, and save as without a link (main spec INV-150 (9)) | - | FR-L51 |
 | A name in the path ends with a dot, or the path with a space | Launcher and program, Checking | LMSG-36, exit 1 | No | FR-L73 |
@@ -947,6 +1020,8 @@ How to use the launcher: `Get-Help .\Open-Grsmd.ps1 -Full`
 | Window closed while waiting | - (the process has ended) | The next run sweeps the copy (FR-L08) | Left (L-2) | FR-L08 |
 | Block not decodable | Receiver | Remove block, console warning, start empty | - | FR-G03, FR-G04, FR-G07 |
 | File too large, of a type GRSMD does not open, holding U+0000, unsaved changes | GRSMD core (drop path) | As for a drop (main spec INV-11, INV-18, INV-21) | - | UC-1, FR-G11 |
+
+Fallback preserves the previous `OpenWithLaunch` and opener. The sweep protects the program named by the previous value, but the check of the current sources can delete a failed candidate even when the previous value names the candidate. A refusal of consent for a new build or an elevated run starts no GRSMD executable from the previous installation. At launch, the opener reports a missing page or unavailable program, and the program checks the launch slot. If registration cannot apply the Markdown registry values, FR-L47 applies with LMSG-27 and exit 1.
 
 ---
 
@@ -964,17 +1039,21 @@ How to use the launcher: `Get-Help .\Open-Grsmd.ps1 -Full`
 | Integration test (script) | The launcher, with `-NoStart` except for runs refused in the checks | Vitest starts `powershell.exe` and, when installed, `pwsh.exe`, each with `-NoProfile -ExecutionPolicy Bypass -File` (that process only; no setting changes), in a temporary folder with a copy of the launcher and a small `GRSMD.html`; each run gets a separate `TEMP` and `TMP` (the tests never touch the real temp folder). Checks: the temp folder made in an empty `TEMP` (FR-L32); the copy is the build with the slot replaced, the copy's name carries the delete time, and the copy's block decodes to the file's name (non-ASCII, a space) and bytes (FR-L07); the launcher keeps the copy for `KeepSeconds` and then deletes the copy, with the line of FR-L30 (SC-L03); the sweep by delete time, the sweep's line (FR-L31) and the sweep's warning (SC-L04, FR-L20); a literal relative path, checked by the block's name and bytes (FR-L02); the size limit and an empty file (FR-L17); `-GrsmdPath` (FR-L05); the URL of `GRSMD.html`, with characters that a URL escapes, and a path without a URL (FR-L33, FR-L34); each error of SC-L05 with the error's exact message, exit code 1 and no temp folder; a copy that the launcher cannot write (FR-L13); an error that no other requirement names, also with a stand-in for the window (FR-L49); SC-L06 and `-NoStart` with an unregistered browser when Firefox has no registration (skipped otherwise). The personal help: the help's exact text (and nothing of the opened file), which the launcher leaves untouched when unchanged, a warning when the launcher cannot write the help, and none written by a run that stops in the checks (FR-L27 to FR-L29). Each new check failed on a changed launcher (wildcards expanded, every copy swept, no wait, the personal help always rewritten, the deletion lines removed) | Vitest (`src/__tests__/launcher.test.ts`) | All pass on both PowerShell versions | AT-LAUNCH-05 to 19, 33, 52, 53, 56, 58, 69, 70 |
 | Integration test (opening side of the program) | The program with `-NoStart` or refused in the checks, and the hand-over of the script | The program built with the icon, in a folder with a separate `TEMP` and `LOCALAPPDATA`. The cases of the script (names, bytes, times, URL, sizes, errors, sweeps, personal help), a path over 260 characters, closed streams and directory, the report, administrator rights by a stand-in, a hard and a symbolic link, a missing module path of PowerShell, and changed sources | Vitest (`src/__tests__/launchProgram.test.ts`) | All pass | AT-LAUNCH-94 to 98b |
 | Integration test (save helper) | Loopback, target file and life | Windows PowerShell 5.1 and PowerShell 7 when installed. Each run has private `TEMP` and `LOCALAPPDATA`. Compile the program once for each test file with the Windows compiler. Check listener address, refusals and preflights including a disallowed origin or host, the connection limit, malformed requests, silent connections up to the limit, target isolation, a folder or a second name that became a link after the start, a link that the helper must not open, a turn that another program keeps, a copy that nobody can replace before the deletion, a read and a deletion that wait, and a request to `/open` for each kind of name, folder and link of 5.3 (`src/__tests__/launcherLinkedFiles.test.ts`). Check shared reads, fingerprints and write time, file metadata and access rules, serialization under a short 8.3 name, the standard reason phrases, whole `.new` content after failed recovery and a later sweep, a late save, a conflict with failed cleanup, and a folder that refuses creation. Check the exact copy changes, access for the current user and SYSTEM, fresh keys and key confinement, lifetime, a page that takes no answer, a save that waits past the end of the link, detached output and directory, and fallback. | Vitest (`src/__tests__/saveHelper.test.ts`, `src/__tests__/saveHelperGuards.test.ts`, `src/__tests__/saveHelperLife.test.ts`) | All pass | AT-LAUNCH-71 to 82b, 99 to 99i |
-| Integration test (registration) | The plan, the question, the build, the registration and the removal | The plans run with the writing functions replaced by an error. No program reads the test key, and each test deletes the test key. The whole registrations run with the keys moved below `HKEY_CURRENT_USER\Software\GRSMD-Test-<UUID>`, with a stand-in for the terminal, and without the notice to the Explorer and the Settings. The answers `n`, an empty line and the end of the input build nothing and register the script. `y` builds the program, registers the program and the logo and deletes the older programs. A rejected source, a program that fails the check, a damaged program and administrator rights end with the reason and the command of the script. A removal takes away the values and the files of the present and of the earlier version, keeps those of other programs, and tells the user to close the tabs while a program is in use. The registered command hands over whole paths. A folder or a file that other users can change stops the registration and the plan, and not the removal. | Vitest (`src/__tests__/launcherRegistration.test.ts`) | All pass | AT-LAUNCH-60 to 68, 83 to 83j |
+| Integration test (registration) | The plan, the question, the build, the registration and the removal | Run Windows PowerShell 5.1 and PowerShell 7 when installed. Use private `TEMP` and `LOCALAPPDATA` and redirect the scripts and the C# registry reader to a private test key below `HKEY_CURRENT_USER\Software\GRSMD-Test-<UUID>`. Clean the test key after each run. Replace registry writes and executable starts with errors for plan tests. Use a stand-in for the terminal and suppress notifications to Explorer and Settings for registration tests. Check consent, build and check failures, elevation, full paths, unsafe folders and files, obsolete files, active reports, locked files and both Markdown commands. Check plans for the opener, pair and removal, and the account mutex through check, publication, registry changes and cleanup. | Vitest (`src/__tests__/launcherRegistration.test.ts`) | All pass | AT-LAUNCH-60 to 68, 83 to 83j, 121 to 123 |
+| Integration test (Open with registration) | FR-L39, FR-L42, FR-L59, FR-L71, FR-L81, FR-L86, FR-L87 | Check rights before running either stage and refuse publication after an opener rights failure. Write the matching pair last, advertise exactly two extensions, and preserve the Markdown command and messages. Check program rebuild after a published candidate fails, opener rollback after registry failure, and retention across a Markdown registration from a redirected page. Migrate legacy files, remove both roles, stages and the pair, and keep other commands, files, default choices and history. Check LMSG-40, LMSG-42 and LMSG-43. | Vitest (`src/__tests__/launcherRegistration.test.ts`) | All pass | AT-LAUNCH-130 to 132 |
+| Integration test (opener and program) | FR-L05, FR-L09, FR-L71, FR-L82 to FR-L84 | Resolve the installed, explicit, adjacent and self-check invocations; reject missing, malformed and unsafe pairs and report a missing page. Check a start racing with cleanup, last successful registration, Unicode and special-character paths, elevated forwarding refusal, and the GRSMD `.html` association with the fallback browsers and with none. Check LMSG-14, LMSG-19, LMSG-21 and LMSG-41. | Vitest (`src/__tests__/launchProgram.test.ts`) | All pass | AT-LAUNCH-133 to 135 |
+| Integration test (script page selection) | FR-L05, FR-L70, FR-L84 | Open through a copied script while another folder owns the registered pair, and verify the copied script's page and source lookup. | Vitest (`src/__tests__/launcher.test.ts`) | All pass | AT-LAUNCH-136 |
+| Integration test (update with a tab open) | FR-L82, FR-L85 | Keep the earlier tab linked and saving while registration publishes a newer program, then open and save JSON through the same opener path. | Vitest (`src/__tests__/saveHelperLife.test.ts`) | All pass | AT-LAUNCH-137 |
 | Unit test | GRSMD's link to the helper | Open `/link` before the page takes the document. End the link while the document is still pending and check that the page releases the file and reports the loss once when the document takes the file. | Vitest (`src/__tests__/launcherLinkWiring.test.ts`) | All pass | AT-LLK-08 |
-| Static and compiler test | Helper and both scripts | ASCII source, one loopback listener, no prohibited network names, one read of the clock of the PC (for the names and the sweep of the copies), and no compiler warnings. The tests compile the program with `src/__tests__/helpers/HelperChecks.cs`: each crossing of the state tables of 5.3 with each guard, and the replacement that stops halfway, finds the target gone, held or taken, or finds the new file changed, the file of another program in the place of the target, or a file that cannot take the name back. | Vitest (`src/__tests__/saveHelper.test.ts`) | All pass | AT-LAUNCH-75c, 75d, 75k to 75m, 84 to 84c |
+| Static and compiler test | The program, the opener and both scripts | ASCII source, one loopback listener, no prohibited network names, one read of the clock of the PC (for the names and the sweep of the copies), and no compiler warnings in the shared source of both executable roles. The tests compile the program with `src/__tests__/helpers/HelperChecks.cs`: each crossing of the state tables of 5.3 with each guard, and the replacement that stops halfway, finds the target gone, held or taken, or finds the new file changed, the file of another program in the place of the target, or a file that cannot take the name back. | Vitest (`src/__tests__/saveHelper.test.ts`) | All pass | AT-LAUNCH-75c, 75d, 75k to 75m, 84 to 84c |
 | Integration test | Program, script and save helper | Displaced files, interrupted reversals, recovery identity, checked cleanup, document identity, personal help, queued requests, timers, deadlines, admissions, deletion retries and sweep failures | Vitest (`src/__tests__/saveHelper.test.ts`, `src/__tests__/launchProgram.test.ts`, `src/__tests__/launcher.test.ts`) | All pass | AT-LAUNCH-103 to 120 |
 | Integration test | Ordinary saves | Access rules, creation time, hidden attribute, named stream, cleanup and observation of the document name during 20 saves, with direct Windows replacement as the control for a missing name | Vitest (`src/__tests__/saveHelperGuards.test.ts`) | All pass | AT-LAUNCH-124 |
 | Integration test and source check | Ordinary saves through checked handles | Delete sharing, unreadable targets, cloud tags, bounded rename retries, verified backup cleanup and reuse of file information | Vitest (`src/__tests__/saveHelper.test.ts`) | All pass | AT-LAUNCH-125 to 129 |
 | Build test | The built HTML | The build fails without exactly one slot in `<head>` (the `launch-slot` plugin, FR-G01, FR-G06); the size limit (NFR-L06); the gzip limit (NFR-L7) | `npm run build`, `npm run build:e2e` | The build passes | (the build) |
 | E2E test | SC-L01, SC-L07 | Build to `output/e2e`, make a copy with the launcher (`-NoStart`), open the copy by `file:///` in Chromium (a page route lets through that one URL; the fixtures' guards stay on for everything else): a Markdown file with math and a diagram, a JavaScript file, a PNG file refused with GRSMD's message (FR-G11); [Save] on a launched file puts the file's full path on the clipboard (the copy event) and opens a fake save dialog, and after the save neither (FR-G08, FR-G09); [New Tab] and `n` after the launcher deletes the copy open `GRSMD.html` (FR-G12). Run only after the coordinator's OK | Playwright (`e2e/launcher.e2e.js`, `npm run test:e2e`) | All pass | AT-LAUNCH-40 to 42, 44, 54, 55 |
-| Performance test (T-L-PERF) | NFR-L8 | One run that the measurement discards, then 20 runs of the program with a 100 KiB file and `-NoStart`; the median of the time from the start of the process to the line of the copy | Manual | Within NFR-L8 | T-L-PERF |
+| Performance test (T-L-PERF) | NFR-L8 | One run that the measurement discards, then 20 runs of the program with a 100 KiB file and `-NoStart`; the median of the time from the start of the process to the line of the copy. Record separately the time from manual opener start to the copy, including the extra process start. | Manual | Program time within NFR-L8; opener time for the record | T-L-PERF |
 | Performance test (T-L-PERF) | NFR-L01 | For each PowerShell version and each size (100 KiB and 5 MiB), one run that the measurement discards (PowerShell warm), then 3 runs one after another; the median of the 3, on the reference PC | Manual with `Measure-Command` | Within NFR-L01 (the measured values up to version 0.8: the earlier changelog, versions 0.1 and 0.2) | T-L-PERF |
-| Manual test (`@manual`) | What the automatic tests cannot reach: the browser started by the `.html` association and by `-Browser`, [Save] and the save dialog with the pasted path, the desktop shortcut, Ctrl+C during the wait, [New Tab] after the wait | By the owner on the reference PC: PRT-AM01 to AM06 of the pre-release test spec (= M-L1 to M-L6); PRT-AM06 is the double-click with the registration and the removal | - | All pass | M-L1 to M-L6 |
+| Manual test (`@manual`) | Browser startup, the save dialog, desktop shortcut, Ctrl+C, New Tab, registered Markdown double-click and manual Open with | The owner runs PRT-AM01 to AM06 of the pre-release test spec (= M-L1 to M-L6). On real Windows 10 and 11 PCs, PRT-AM06 covers choosing the opener once and Always for JSON, Ctrl+S, update with a live tab, reopening after sign-in, moving the page, removal and reselection. Record Windows registry behavior at each applicable step. | - | Product checks pass; Windows observations go in the test record | M-L1 to M-L6, PRT-AM06 |
 
 **Test record:** The project writes the results of the tests before a release in `test-records/<version>/` (JGQA question V5 = a). The results up to version 0.8 of the launcher spec stay in the earlier changelog ([grsmd_launcher_spec_changelog_anms034_en.md](grsmd_launcher_spec_changelog_anms034_en.md)).
 
@@ -1162,6 +1241,7 @@ The tool `tools/launcherTables.mjs` makes the table from the original `spec/data
 | CH | Challenge | What to take on for the Issue | 1.5 |
 | GL | Goal | The state after the Challenge | 1.6 |
 | APR | Approach | A choice that affects the whole launcher | 1.7 |
+| TRM | Term | The wording ID of a glossary term | 1.11 |
 | SC-L | Scope, Launcher | An in-scope item of the launcher spec. The items have one digit (SC-L1 to SC-L8). The scenarios use the same letters with two digits (SC-L01 to SC-L13) | 1.8, 6.2 |
 | OS-L | Out of Scope, Launcher | An out-of-scope item | 1.8 |
 | CON-L | Constraint, Launcher | A constraint | 1.9 |
@@ -1174,7 +1254,7 @@ The tool `tools/launcherTables.mjs` makes the table from the original `spec/data
 | NFR-L | Non-Functional Requirement, Launcher | A non-functional requirement | 3.2 |
 | ADR-L | Architecture Decision Record, Launcher | A design decision of the launcher. ADR-L0 is the comparison with the minimum configuration | 4.6 |
 | LMSG | Launcher Message | The wording ID of a message | 5.2 |
-| AT-LAUNCH | Launcher | An automatic test of the PowerShell launcher | 6.1 (`src/__tests__`, `e2e`) |
+| AT-LAUNCH | Launcher | An automatic test of the PowerShell launcher. AT-LAUNCH-130 to AT-LAUNCH-137 cover Open with and updates | 6.1 (`src/__tests__`, `e2e`) |
 | AT-LLK | Launcher Link | The launcher link state machine and document wiring | 6.1 (`src/__tests__`) |
 | T-L-PERF | Test, Launcher, Performance | The performance test | 6.1 |
 | M-L | Manual test, Launcher | A manual test of the launcher (= PRT-AM01 to AM05). The cases are in [gen2_prerelease_test_spec_ja.md](gen2_prerelease_test_spec_ja.md) | 6.1 |
@@ -1211,8 +1291,8 @@ Measured on the reference PC, 2026-10-30, with Playwright on throwaway local pag
 
 Rejected before the comparison: the content in the URL (kept in history; about 32,000 characters on a command line), delivering the page from a local server (ADR-L13), browser remote debugging (opens a control port), the page reading a neighbor file (blocked by the browser and the CSP), the clipboard (PL-2).
 
-### Revision 20270101T000000Z
+### Revision 20270101T000001Z
 
 | Version | Change | Changed IDs | Basis |
 | --- | --- | --- | --- |
-| 20270101T000000Z | One program opens the file and saves the file. The script hands over to the program while the program exists. The named pipe between PowerShell and the save helper is gone. The registration builds, checks and registers the program with the logo. A save keeps the displaced file until the fingerprint of the file is known. The program opens the linked `.md` files in the folder of the opened file without a question, each with a page and a key apart. The answer to a save that lost the name of the document names the file with the content. The registration stops in a folder that other users can change. A removal deletes the temporary copies too. The page checks a proof of the program before the page asks for or sends content. The program opens no link that came after the start, saves without the turn that another program keeps, prefers a new connection to a silent one, and keeps the copy in the same place until the deletion. Each message says what the user can do. | Added: FR-L66 to FR-L80, NFR-L8, ADR-L14, ADR-L15, L-11 to L-20, SC-L13, LMSG-35 to LMSG-39, OPI-15 to OPI-17, AT-LAUNCH-11a, AT-LAUNCH-19a, AT-LAUNCH-62a, AT-LAUNCH-66a, AT-LAUNCH-67a, AT-LAUNCH-73c, AT-LAUNCH-73d, AT-LAUNCH-74b, AT-LAUNCH-75k to 75q, AT-LAUNCH-76b, AT-LAUNCH-78c, AT-LAUNCH-79c to 79e, AT-LAUNCH-82b, AT-LAUNCH-83f to 83j, AT-LAUNCH-85a, AT-LAUNCH-94 to 102. Changed: SC-L8, CON-L5, APR-1, L-2, L-4, L-9, L-10, FR-L07, FR-L11, FR-L15, FR-L28, FR-L30, FR-L39, FR-L41, FR-L42, FR-L50 to FR-L52, FR-L54 to FR-L62, FR-L64, LMSG-7 to LMSG-19, LMSG-22 to LMSG-34, ADR-L12, 4.1 to 4.5, 5.1 to 5.4, 6.1. Removed: AT-LAUNCH-80, AT-LAUNCH-80a, AT-LAUNCH-80b. | Owner rulings EX18, EX21, EX22, EX23, NW1, RM1, HL4 and ET1, and the reviews of 2027-01-01 |
+| 20270101T000001Z | Registration installs `GRSMD.exe` for manual selection in Open with and publishes `OpenWithLaunch` after both staged checks and the Markdown values. Failed publication restores the previous opener and keeps the previous value and program. Updates retain the opener path and allow earlier tabs to keep saving to the original files. Markdown double-click retains the existing command and saving behavior. Removal clears the identifiable installation and preserves Windows default choices and history. The program checks the Windows `.html` default action before starting the browser. | Added: FR-L81 to FR-L87, LMSG-40 to LMSG-43, TRM-108, AT-LAUNCH-130 to AT-LAUNCH-137. Changed: APR-1, SC-L6, SC-L8, OS-L2, CON-L5, L-16, L-20, UC-1, FR-L05, FR-L09, FR-L39, FR-L41, FR-L42, FR-L46, FR-L59, FR-L71, LMSG-21, ADR-L14, 4.1 to 4.6, 5.1 to 5.4, 6.1, A.4, PRT-AM06. | Owner ruling 2027-01-01: "the user opens a file by picking the .exe by hand" |

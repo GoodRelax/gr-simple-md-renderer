@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { LAUNCH_SLOT } from "../../vite.config.js";
 import { CONFIG } from "../js/config.ts";
 import { LAUNCH_BLOCK_ID } from "../js/earlyInput.ts";
-import { useLauncherFolder, SCRIPT, MAX_BYTES, RUN_TIMEOUT, COPY_NAME, RANDOM, SHELLS, GRSMD, INVALID_HELP_PATHS, setUp, envOf, tempOf, run, copies, helpOf, helpText, copyName, runAndTakeCopy, blockOf } from "./helpers/launcherRuns.ts";
+import { useLauncherFolder, SCRIPT, MAX_BYTES, RUN_TIMEOUT, COPY_NAME, RANDOM, SHELLS, GRSMD, INVALID_HELP_PATHS, LINKED_BUILD, setUp, envOf, tempOf, run, copies, helpOf, helpText, copyName, runAndTakeCopy, blockOf, linkOf, PROGRAM_SOURCE, PROGRAM_ICON, programPathOf, useOpenWithRegistration } from "./helpers/launcherRuns.ts";
 
 // Spec: SC-L03 to SC-L06.
 // Why: Each test copies the script (launcher/Open-Grsmd.ps1, spec grsmd_launcher_spec_en.md chapter 3) into its own temporary folder with a small GRSMD.html and runs it with -NoStart (no browser, no clipboard) under Windows PowerShell 5.1 and, when installed, PowerShell 7.
@@ -15,6 +15,28 @@ import { useLauncherFolder, SCRIPT, MAX_BYTES, RUN_TIMEOUT, COPY_NAME, RANDOM, S
 // Why: The launcher writes its copy under the user's temporary folder (PL-14), so each run gets TEMP and TMP of its own test folder and the real one is never touched.
 
 useLauncherFolder();
+
+const openWithRegistration = useOpenWithRegistration();
+
+it.skipIf(SHELLS.length === 0).each(SHELLS)("AT-LAUNCH-136 (5.3) should keep the copied script's own page under %s", { timeout: RUN_TIMEOUT }, async (shell) => {
+  const fixture = openWithRegistration(shell);
+  const registered = fixture.register();
+  const copy = setUp(LINKED_BUILD);
+  for (const path of [PROGRAM_SOURCE, PROGRAM_ICON]) copyFileSync(path, join(copy, basename(path)));
+  const ownProgram = join(dirname(registered.program), basename(programPathOf(copy)));
+  expect(ownProgram).not.toBe(registered.program);
+  copyFileSync(registered.program, ownProgram);
+  writeFileSync(join(copy, "a.md"), "before");
+  const log = join(copy, "arguments.txt");
+  const env = { ...envOf(copy), LOCALAPPDATA: envOf(fixture.dir).LOCALAPPDATA, GRSMD_TEST_ARGS_LOG: log };
+  const result = run(shell, copy, ["a.md", "-NoStart", "-KeepSeconds", "5"], copy, RUN_TIMEOUT, env);
+  expect([result.status, result.stderr]).toEqual([0, ""]);
+  expect(readFileSync(log, "utf8").split("\n")[0]).toBe(ownProgram);
+  const text = readFileSync(join(tempOf(copy), copies(copy)[0]), "utf8");
+  expect(linkOf(text)).not.toBeNull();
+  expect(blockOf(text)[3]).toBe(pathToFileURL(join(copy, "GRSMD.html")).href);
+  await expect.poll(() => copies(copy), { timeout: 10_000 }).toEqual([]);
+});
 
 describe("the launcher file (NFR-L02, NFR-L05, FR-L14, FR-L37, spec 4.4)", () => {
   const text = readFileSync(SCRIPT);

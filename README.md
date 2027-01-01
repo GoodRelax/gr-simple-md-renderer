@@ -129,6 +129,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Register-Grsmd.ps1
 
 It first asks whether it may build a small program on your PC from `Grsmd.cs`, with the C# compiler of Windows. Nothing is downloaded. The program opens files faster, and lets [Save] write to your file without a dialog. Links to `.md` files in the folder of the opened file, or below it, open in a new tab without a question, and [Save] writes to them too. For your safety this does not work for a file directly in a drive, a share or your user folder, or in the Windows folder or Program Files. If you answer no, PowerShell opens the files, and [Save] asks where to save. Then the script adds GRSMD to the programs that Windows offers for `.md` and `.markdown` files, for your account only, and opens the Windows Settings, where you choose GRSMD. `.md` files then have the GRSMD logo. `-Plan` only prints what it would change, and `-Remove` undoes it and deletes the temporary copies: close all GRSMD tabs first. Open your documents from the Explorer or a normal window, not from a program that runs as an administrator: the browser could get the same rights. After you get a new version or move the folder, run the script again.
 
+For other extensions, right-click a file in Explorer, choose **Open with**, then browse to `%LOCALAPPDATA%\grsmd-launcher\GRSMD.exe`. Choose **Always** if you want future double-clicks for that file type to use GRSMD. For example, a `.json` file opens in the code view and Ctrl+S writes to the original while the save connection is active. Registration adds only `.md` and `.markdown` to the file types Windows offers for GRSMD.
+
+After a successful registration of a newer version, the same `GRSMD.exe` path opens the new version and tabs from the previous version can still save. If you previously picked a `grsmd-<fingerprint>.exe`, choose `GRSMD.exe` once. `-Remove` removes the installed executables. If Windows remembers a manual choice, choose another default app for that file type in Windows Settings.
+
 In a file opened by the launcher, images in the folder of the file and below it show at once. For images in another folder, GRSMD asks you first.
 
 ### Known limitations
@@ -363,6 +367,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Register-Grsmd.ps1
 ```
 
 スクリプトは、始めに、小さなプログラムをこの PC で作ってよいかを聞きます。Windows に付いている C# のコンパイラーが、`Grsmd.cs` から作ります。何もダウンロードしません。このプログラムはファイルを速く開き、[Save] は保存の画面を出さずに同じファイルへ書きます。開いたファイルと同じフォルダーか、その下にある `.md` へのリンクは、聞かずに新しいタブで開き、[Save] はそのファイルにも書きます。安全のため、ドライブや共有の直下、利用者のフォルダーの直下、Windows のフォルダーと Program Files の中のファイルでは、この動きをしません。断ると、PowerShell がファイルを開き、[Save] は保存先を聞きます。次に、スクリプトは、Windows が `.md` と `.markdown` に勧めるアプリに GRSMD を足し（今の利用者だけ）、Windows の設定を開きます。そこで GRSMD を選んでください。`.md` のファイルに GRSMD のロゴが付きます。`-Plan` は変える物の一覧だけを出し、`-Remove` は元に戻し、一時的な写しも消します（先に GRSMD のタブを全部閉じてください）。文書は、エクスプローラーか普通の窓から開いてください。管理者として動くプログラムから開くと、ブラウザも同じ権限で動く事があります。新しい版を置いた後とフォルダを動かした後は、スクリプトをもう 1 回動かします。
+
+ほかの拡張子では、エクスプローラーでファイルを右クリックして「プログラムから開く」を選び、`%LOCALAPPDATA%\grsmd-launcher\GRSMD.exe` を指定します。次からその種類のファイルをダブルクリックで開くには「常に使う」を選びます。たとえば `.json` はコードビューで開き、保存のつながりがある間は Ctrl+S で元のファイルに書きます。登録が Windows の候補に追加する拡張子は `.md` と `.markdown` だけです。
+
+新版の登録が済むと、同じ場所の `GRSMD.exe` で新版を開けます。前の版で開いたタブも保存を続けられます。以前に `grsmd-<fingerprint>.exe` を選んだ場合は、`GRSMD.exe` を 1 回選び直してください。`-Remove` はインストールした実行ファイルを消します。Windows が手で選んだ設定を覚えているときは、Windows の設定でその種類の既定のアプリを選び直してください。
 
 起動役で開いたファイルでは、ファイルのフォルダとその下の画像がすぐに出ます。ほかのフォルダの画像は、出す前に確認します。
 
