@@ -342,6 +342,10 @@
 | 2027-01-01 | all-features | 問 HL3: 大きな JSON の遅さを書くヘルプの文 | ヘルプの英語 = `When you edit a large JSON file, what you type can take a moment to appear. Getting the file ready to print can take a moment too.`、日本語 =「サイズの大きな JSON ファイルを編集すると、打った字が少し遅れて出ることがあります。印刷の準備にも、少し時間がかかります。」大きさの数を書かない（大きいほど遅くなり、5 MB で急に変わるのではない）。仕様の既知の制限も同じ考えで書く | 「5MBじゃないだろ。 ファイルサイズの大きなJSONファイル だろ？ 4.9MBなら遅くならんのか？」、直した文に「a」2027-01-01（チャット） | - |
 | 2027-01-01 | external-editor | 問 HL4: リンク先の `.md` を開いて保存する事を書くヘルプの文 | ヘルプの英語 = `In a document that you opened by double-click, links to .md files in the same folder or below open without asking for a folder, and Save writes to them. This needs the small program that the setup can build.`、日本語 =「ダブルクリックで開いた文書では、同じフォルダーとその下にある `.md` へのリンクを、フォルダーを選ばずに開き、そのまま保存できます。設定の時に、小さなプログラムを作った場合だけです。」 | 「これでよい。」2027-01-01（チャット） | - |
 | 2027-01-01 | external-editor | 問 ET1: `.exe` と設定の台本が、失敗した時などに出す短い文 | BOSS が整える。後で一覧をオーナーに見せ、オーナーがレビューする。レビューを計画（GRS JSON）の仕事にする | 「あとは一旦任せる。 後でレビューするから、PMOにタスク化してもらっておけ」2027-01-01（チャット） | - |
+| 2027-01-01 | boss-works | 問 WP1: BOSS の席が自分の作業フォルダーの外へ書く事 | BOSS のメモ置き場、Codex の作業場、`develop` のフォルダーの 3 か所へ、Bash で書いてよい。次の代の BOSS も同じ。ほかの場所へは書かない。Codex の作業場は、ほかのプロジェクトも使うかもしれないので、先に BOSSBOSS を通して調整する | 「a ただし、(Codex の作業場) は他のプロジェクトが使うかもしれない。 事前にBOSSBOSS経由で調整しろ。」「Bashもやって良い。」JGQA3 2027-01-01 | - |
+| 2027-01-01 | boss-works | 問 WP2: BOSS の交代の時期 | いま替える。21 代目が 22 代目を始める | 「a」JGQA3 2027-01-01 | - |
+| 2027-01-01 | boss-works | 問 WP3: コードの基準の残り | 名前（C2・C5）と注釈（C3・C6）は UAT の前に直す。部品が別の部品の状態をじかに読む所（C16）は、正式版の後の最初の版で直す。それまで基準の外れとして残す | 「a」JGQA3 2027-01-01 | - |
+| 2027-01-01 | boss-works | 問 WP4: 用語集の 14 の名前（TRM-91〜TRM-104） | 14 個とも、日本語と英語の名前をこのまま決める | 「a」JGQA3 2027-01-01 | - |
 
 ## JGQA の前の記録（形を変えずに移した）
 
