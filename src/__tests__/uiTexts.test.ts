@@ -143,13 +143,22 @@ describe("AT-UIT CON-18: the original of the screen texts (spec/data/ui-texts.js
 
   it("AT-UIT-05 (CON-18 (2)) should name the screen parts and the product by marks in the help", () => {
     const originals = real();
-    const names = originals.doc.texts.filter((row) => row.roles.includes("label") && (row.text || row.term) && !row.parameters).map((row) => htmlOf(originals, row.id)).filter((name) => !name.startsWith("&")); // Why: The help writes an arrow as the key, which is no name of a button.
-    for (const path of ["src/help/help-en.html", "src/help/help-ja.html"]) {
-      const rest = withoutMarks(readText(path));
+    const names = originals.doc.texts.filter((row) => (row.text || row.term) && !row.parameters).map((row) => htmlOf(originals, row.id));
+    const controls = [
+      "TXT-5", "TXT-6", "TXT-7", "TXT-10", "TXT-11", "TXT-12", "TXT-16", "TXT-17", "TXT-19", "TXT-20",
+      "TXT-26", "TXT-29", "TXT-35", "TXT-37", "TXT-56", "TXT-84", "TXT-85", "TXT-177",
+      "TXT-241", "TXT-242", "TXT-245", "TXT-272", "TXT-273",
+    ];
+    for (const lang of ["en", "ja"]) {
+      const path = `src/help/help-${lang}.html`;
+      const source = readText(path);
+      const rest = withoutMarks(source);
       expect(names.filter((name) => rest.includes(`[${name}]`)), path).toEqual([]);
-      expect(names.filter((name) => rest.includes(`<code>${name}</code>`)), path).toEqual([]);
+      expect(names.filter((name) => /^[A-Za-z]/.test(name) && rest.includes(`<code>${name}</code>`)), path).toEqual([]);
       expect(rest, path).not.toContain("GR Simple Markdown");
-      expect(markedIds(readText(path)).length, path).toBeGreaterThan(40);
+      const expected = lang === "en" ? [...controls, "TXT-41"] : controls;
+      expect([...new Set(markedIds(source))].sort(), path).toEqual([...expected].sort());
+      expect(() => withUiTexts(root, source), path).not.toThrow();
     }
   });
 
@@ -270,6 +279,7 @@ describe("AT-UIT CON-18: the original of the screen texts (spec/data/ui-texts.js
   it("AT-UIT-11 (CON-18 (3)) should stop the build when the original changed and the outputs did not, and when a malformed mark would reach the page", () => {
     for (const mark of ["{{TXT-16Edit}}", "{{ TXT-16 Edit }}", "{{Edit}}"]) expect(() => withUiTexts(root, `<b>${mark}</b>`)).toThrow(`a malformed mark is left: ${mark}`);
     expect(() => withUiTexts(root, "<b>{{TXT-99999 x}}</b>")).toThrow("no text TXT-99999");
+    expect(() => withUiTexts(root, "<b>{{ICON-unknown}}</b>")).toThrow("unknown help icon {{ICON-unknown}}");
     onCopy((copy) => {
       expect(withUiTexts(copy, "<b>{{TXT-16 Edit}}</b>")).toBe("<b>Edit</b>");
       writeFileSync(join(copy, SOURCE), readFileSync(join(copy, SOURCE), "utf8").replace('"text":{"en":"Edit"}', '"text":{"en":"Modify"}'));

@@ -96,7 +96,7 @@ The decisions of the launcher stay in 4.6 (ADR-L0 to ADR-L13), and 4.1 gives the
 | OS-L4 | macOS and Linux | The launcher does not target PowerShell on those systems. The browser start is a Windows way |
 | OS-L5 | Attaching the script to a GitHub Release | Not asked. A user takes the script from the repository |
 | OS-L6 | Opening several files at once | One page holds one document (main spec OS-04) |
-| OS-L7 | The launcher in GRSMD's own help ([?]) | PL-15: the launcher is an option outside GRSMD; the launcher's help is the script's own (`Get-Help`, FR-L14) and the README only. GRSMD's help has one [Save] line that does not name the launcher (PL-23, main spec INV-105 (7)) |
+| OS-L7 | Launcher documentation | The launcher is an option outside GRSMD. The launcher's instructions are in the script's help (`Get-Help`, FR-L14) and the README. GRSMD's short help and guide show the ordinary [Save] action (main spec INV-105 (7)) |
 
 ### 1.9 Constraints
 

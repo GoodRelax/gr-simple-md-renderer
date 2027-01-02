@@ -7,22 +7,13 @@ import type EventTurn from "./EventTurn.ts";
 import type MarkdownRenderer from "./MarkdownRenderer.ts";
 import type { BlockRange } from "../blockEditPorts.ts";
 import { isDragFrom } from "../pointerInput.ts";
+import { blockRangeIcons as ICONS } from "../controlIcons.ts";
 
 const RANGE_MESSAGES = CONFIG.messages.blockRange;
 
 const RANGE_CLASS = "md-block-range";
 
-const STROKE = 'fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"';
-
-// Why: Icons are inlined in each button as the palette's (spec 5.15.3), with no <use>, because a user-written id in the preview must not change them.
-const ICONS: Record<string, string> = {
-  delete: `<svg viewBox="0 0 24 24" ${STROKE}><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>`,
-  cut: `<svg viewBox="0 0 24 24" ${STROKE}><circle cx="6.5" cy="17.5" r="3"/><circle cx="17.5" cy="17.5" r="3"/><path d="M8.6 15.4L19 3.5M15.4 15.4L5 3.5"/></svg>`,
-  copy: `<svg viewBox="0 0 24 24" ${STROKE}><rect x="8.5" y="8" width="11.5" height="13" rx="1.5"/><path d="M15.5 8V4.5A1.5 1.5 0 0 0 14 3H5.5A1.5 1.5 0 0 0 4 4.5V15a1.5 1.5 0 0 0 1.5 1.5h3"/></svg>`,
-  check: `<svg viewBox="0 0 24 24" ${STROKE}><path d="M5 12.5l4.5 4.5L19 7.5" stroke-width="2.2"/></svg>`,
-};
-
-const KINDS = ["delete", "cut", "copy"];
+const KINDS = ["delete", "cut", "copy"] as const;
 
 // Spec: INV-74 (1).
 // Summary: A selection end in one of these shall make no range (ruling U5): an editor, a cell, a gap editor or another text entry.

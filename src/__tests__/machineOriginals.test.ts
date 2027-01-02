@@ -486,7 +486,7 @@ describe("AT-MRO-09 the help in one file per language (src/help, English the ori
       expect(en.length, part).toBeGreaterThan(2);
       expect(sectionsOf((parts.get("ja") as Map<string, string>).get(part) as string), part).toEqual(en);
     }
-    expect(sectionsOf((parts.get("en") as Map<string, string>).get("modal") as string)).toEqual(["download", "about", "usage", "details", "privacy", "samples", "licenses"]);
+    expect(sectionsOf((parts.get("en") as Map<string, string>).get("modal") as string)).toEqual(["usage", "privacy", "download", "details"]);
   });
 
   it("should keep only the marks in src/index.html, and each part once at its place in the page as the build sees it", () => {

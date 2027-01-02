@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import HelpLanguageSwitch from "../js/classes/HelpLanguageSwitch.ts";
 import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 import { initialLanguage } from "../js/helpLanguage.ts";
+import { CONFIG } from "../js/config.ts";
+import { blockRangeIcons, indexEdgeIcons } from "../js/controlIcons.ts";
 
 // Spec: SC-16, FS-10.
 
@@ -12,6 +15,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const INDEX_HTML = readExpandedIndexHtml(resolve(here, "../.."));
 const DOWNLOAD_URL =
   "https://github.com/GoodRelax/gr-simple-md-renderer/releases/latest/download/GRSMD.html";
+const SAMPLE_URLS = [
+  "https://goodrelax.github.io/gr-simple-md-renderer/sample-data.txt",
+  "https://goodrelax.github.io/gr-simple-md-renderer/sample-data-2.txt",
+];
 
 /** Summary: The function shall attach the real #helpModal of src/index.html to the document and return it. */
 function helpModal() {
@@ -120,7 +127,7 @@ describe("help markup in src/index.html (AT-HLP-05, AT-HLP-06, AT-HLP-14)", () =
     const bodies = [...modal.querySelectorAll(".help-body")];
     expect(bodies.map((b) => b.getAttribute("lang"))).toEqual(["en", "ja"]);
     const sections = (b: Element) => [...b.querySelectorAll(":scope > [data-help-section]")].map((s) => (s as HTMLElement).dataset.helpSection);
-    expect(sections(bodies[0])).toEqual(["download", "about", "usage", "details", "privacy", "samples", "licenses"]);
+    expect(sections(bodies[0])).toEqual(["usage", "privacy", "download"]);
     expect(sections(bodies[1])).toEqual(sections(bodies[0]));
     expect((bodies[0] as HTMLElement).hidden).toBe(false);
     expect((bodies[1] as HTMLElement).hidden).toBe(true);
@@ -159,11 +166,11 @@ describe("help markup in src/index.html (AT-HLP-05, AT-HLP-06, AT-HLP-14)", () =
     expect(close.getAttribute("aria-label")).toBe("Close");
   });
 
-  it("AT-HLP-05d should start each body with the download box holding the latest release's GRSMD.html, a new tab, no opener or referrer and one version slot", () => {
+  it("AT-HLP-05d should put the latest release link and one version slot beside the guide entry in each language", () => {
     const modal = helpModal() as Element;
     for (const lang of ["en", "ja"]) {
-      const box = body(modal, lang).firstElementChild as HTMLElement;
-      expect(box.dataset.helpSection).toBe("download");
+      const box = body(modal, lang).querySelector(':scope > .help-download[data-help-section="download"]') as HTMLElement;
+      expect(box.querySelectorAll(".help-guide-btn[data-open-guide]")).toHaveLength(1);
       const links = box.querySelectorAll("a");
       expect(links).toHaveLength(1);
       expect(links[0].getAttribute("href")).toBe(DOWNLOAD_URL);
@@ -179,13 +186,18 @@ describe("help markup in src/index.html (AT-HLP-05, AT-HLP-06, AT-HLP-14)", () =
     expect(modal.querySelectorAll("[data-build-version]")).toHaveLength(2);
   });
 
-  it("AT-HLP-06a should open every link in the help in a new tab without opener or referrer", () => {
-    const modal = helpModal() as Element;
-    const links = [...modal.querySelectorAll("a")];
-    expect(links.length).toBe(6); // Why: The count is download x2 and samples x2 x2.
-    for (const a of links) {
-      expect(a.getAttribute("target"), a.href).toBe("_blank");
-      expect(a.getAttribute("rel"), a.href).toBe("noopener noreferrer");
+  it("AT-HLP-06a should open the download and both samples in a new tab without opener or referrer in each language", () => {
+    const modal = helpModal();
+    const guide = guideModal();
+    for (const lang of ["en", "ja"]) {
+      const downloads = [...body(modal, lang).querySelectorAll<HTMLAnchorElement>("a")];
+      const samples = [...body(guide, lang).querySelectorAll<HTMLAnchorElement>('[data-help-section="samples"] a')];
+      expect(downloads.map((a) => a.href), lang).toEqual([DOWNLOAD_URL]);
+      expect(samples.map((a) => a.href), lang).toEqual(SAMPLE_URLS);
+      for (const a of [...downloads, ...samples]) {
+        expect(a.getAttribute("target"), a.href).toBe("_blank");
+        expect(a.getAttribute("rel"), a.href).toBe("noopener noreferrer");
+      }
     }
   });
 
@@ -206,53 +218,34 @@ describe("help markup in src/index.html (AT-HLP-05, AT-HLP-06, AT-HLP-14)", () =
     expect(doc.querySelector('meta[name="viewport"]')).toBeNull();
   });
 
-  it("AT-HLP-14 INV-85 should say in the code view item of More details, in both languages, that a file of 200 KB or more takes time to show and edit (NE-32, HT-3)", () => {
-    const modal = guideModal();
-    const codeItem = (lang: string) => [...body(modal, lang).querySelectorAll("li")].find((li) => li.textContent.includes("Cmd+Option+[")) as HTMLLIElement;
-    const en = codeItem("en").textContent.replace(/\s+/g, " ");
-    expect(en).toContain("A file of 200 KB or more may take time to show and edit (a toast says so when you start editing).");
-    // Why: The Japanese words are "200 KB <ijou>" (200 KB or more) and "<jikan ga kakarimasu>" (takes time), as in the owner's words (NE-32).
-    const ja = codeItem("ja").textContent.replace(/\s+/g, " ");
-    expect(ja).toContain("200 KB \u4ee5\u4e0a");
-    expect(ja).toContain("\u6642\u9593\u304c\u304b\u304b\u308a\u307e\u3059");
+  it("AT-HLP-14 (INV-85, INV-127) should document the large file warning and the coloring timeout in both README languages", () => {
+    const readme = readFileSync(resolve(here, "../../README.md"), "utf8");
+    expect(readme).toContain("A file of 200 KB or more may take time to show and edit.");
+    expect(readme).toContain("If coloring takes more than 10 seconds, the file stays without colors and a toast says so.");
+    expect(readme).toContain("200 KB \u4ee5\u4e0a\u306e\u30d5\u30a1\u30a4\u30eb\u306f\u3001\u8868\u793a\u3084\u7de8\u96c6\u306b\u6642\u9593\u304c\u304b\u304b\u308a\u307e\u3059\u3002");
+    expect(readme).toContain("10 \u79d2\u3092\u8d85\u3048\u308b\u3068\u3001\u8272\u306a\u3057\u3067\u8868\u793a");
   });
 
-  it("AT-HLP-20 (INV-105, INV-150) should explain the save dialog and direct saving after the start of editing in More details", () => {
+  it.each([
+    ["en", "downloads a copy"],
+    ["ja", "\u30c0\u30a6\u30f3\u30ed\u30fc\u30c9\u306b\u306a\u308b"],
+  ])("AT-HLP-20 (INV-105) should explain how to save and when it downloads a copy in %s", (lang, fallback) => {
     const modal = guideModal();
-    const dialogCondition: Record<string, string> = {
-      en: "When the save dialog opens, paste it with Ctrl+V",
-      ja: "\u4fdd\u5b58\u306e\u753b\u9762\u304c\u958b\u3044\u305f\u3068\u304d\u306f",
-    };
-    const directSave: Record<string, string> = {
-      en: "built during registration.",
-      ja: "\u767b\u9332\u306e\u3068\u304d\u306b\u4f5c\u3063\u305f\u5c0f\u3055\u306a\u30d7\u30ed\u30b0\u30e9\u30e0",
-    };
-    for (const lang of ["en", "ja"]) {
-      const items = [...body(modal, lang).querySelectorAll('[data-guide-section="details"] li')];
-      const at = items.findIndex((li) => li.textContent.trim().startsWith("[Save]"));
-      expect(at, lang).toBeGreaterThan(0);
-      expect(items[at - 1].textContent, lang).toContain("[Edit]"); // Why: The start of editing stays right after [Edit] (the help scenario of SC-16).
-      const text = items[at].textContent.replace(/\s+/g, " ");
-      expect(text, lang).toContain("Ctrl+S");
-      expect(text, lang).toContain("Ctrl+V");
-      expect(text, lang).toContain("GRSMD");
-      expect(text, lang).toContain(dialogCondition[lang]);
-      expect(text, lang).toContain(directSave[lang]);
-    }
+    const save = body(modal, lang).querySelector('[data-guide-section="save"] li') as HTMLLIElement;
+    expect(save.textContent).toContain("[Save]");
+    expect(save.textContent).toContain("Ctrl+S");
+    expect(save.textContent).toContain(fallback);
   });
 
-  it("AT-HLP-27 INV-111 should hold in More details the line on the check before a save right after the [Save] line, one line in each language (JGQA F7 = a)", () => {
+  it.each([
+    ["en", "The file may have changed elsewhere.", "Press [Cancel] to leave it as it is."],
+    ["ja", "\u307b\u304b\u3067\u5909\u308f\u3063\u305f\u304b\u3082\u3057\u308c\u306a\u3044", "\u4e0a\u66f8\u304d\u3057\u306a\u3044\u306a\u3089 [Cancel]"],
+  ])("AT-HLP-27 (INV-111) should explain the overwrite check and how to cancel in %s", (lang, reason, action) => {
     const modal = guideModal();
-    const lines: Record<string, string> = {
-      en: "Before it saves, GRSMD checks whether another app or tab changed the file. If so, it asks before it overwrites.",
-      // Why: the Japanese line as the owner ruled it ("before a save, GRSMD checks whether the file changed in another app or tab; if so, it asks before it overwrites")
-      ja: "\u4fdd\u5b58\u306e\u524d\u306b\u3001GRSMD \u306f\u30d5\u30a1\u30a4\u30eb\u304c\u307b\u304b\u306e\u30a2\u30d7\u30ea\u3084\u30bf\u30d6\u3067\u5909\u308f\u3063\u305f\u304b\u3092\u78ba\u304b\u3081\u307e\u3059\u3002\u5909\u308f\u3063\u3066\u3044\u308c\u3070\u3001\u4e0a\u66f8\u304d\u306e\u524d\u306b\u805e\u304d\u307e\u3059\u3002",
-    };
-    for (const lang of ["en", "ja"]) {
-      const items = [...body(modal, lang).querySelectorAll('[data-guide-section="details"] li')];
-      const at = items.findIndex((li) => li.textContent.trim().startsWith("[Save]"));
-      expect(items[at + 1].textContent.replace(/\s+/g, " ").trim(), lang).toBe(lines[lang]);
-    }
+    const items = [...body(modal, lang).querySelectorAll('[data-guide-section="save"] li')];
+    const conflict = items.find((li) => li.textContent.includes("[Cancel]"));
+    expect(conflict?.textContent).toContain(reason);
+    expect(conflict?.textContent).toContain(action);
   });
 });
 
@@ -261,54 +254,48 @@ describe("the short help and More details in src/index.html (AT-HLP-21, AT-HLP-2
   // Why: The word is "kuwashii tsukaikata" (More details; HT-3).
   const JA_ENTRY = "\u8a73\u3057\u3044\u4f7f\u3044\u65b9";
 
-  it("AT-HLP-21a should give the short help 4 ways to start, 13 lines of buttons and keys with the entry to More details last, and 5 privacy lines (HT-1, HT-4, D40)", () => {
+  it("AT-HLP-21a should show three named actions, one consent notice and the guide and download controls in each short help", () => {
     const modal = helpModal();
+    const privacy: Record<string, string> = {
+      en: "Your document stays on your device. GRSMD contacts other sites for PlantUML diagrams and external images only if you allow it.",
+      ja: "\u6587\u66f8\u306f\u3001\u5916\u90e8\u3078\u9001\u308a\u307e\u305b\u3093\u3002PlantUML \u306e\u56f3\u3068\u5916\u90e8\u306e\u753b\u50cf\u306f\u3001\u8a31\u53ef\u3057\u305f\u6642\u3060\u3051\u901a\u4fe1\u3057\u307e\u3059\u3002",
+    };
     for (const lang of ["en", "ja"]) {
-      const section = (name: string) => body(modal, lang).querySelector(`[data-help-section="${name}"]`) as Element;
-      expect(section("usage").querySelectorAll("ol > li"), lang).toHaveLength(4);
-      const keys = [...section("details").querySelectorAll("ul > li")].map((li) => text(li).split(" : ")[0]);
-      expect(keys, lang).toEqual([
-        "[Index] / I",
-        "[Find] / F",
-        "[Spelling]",
-        "[Light] / L, [Dark] / D".replace(", ", lang === "ja" ? "\u3001" : ", "),
-        "[Reload] / R",
-        "[New Tab] / N",
-        "[Edit] / E",
-        "[Save] / Ctrl+S",
-        "[Clear] / C",
-        "[?]",
-        "Enter",
-        "Esc",
-        "Ctrl+Z / Ctrl+Y",
-      ]);
-      const entry = section("details").lastElementChild as Element;
-      expect(entry.matches("button[type='button'][data-open-guide]"), lang).toBe(true);
-      expect(text(entry), lang).toBe(lang === "en" ? "More Details" : JA_ENTRY);
-      expect(section("privacy").querySelectorAll("ul > li"), lang).toHaveLength(5);
-      // Why: The privacy lines name each place GRSMD may send to or open.
-      for (const word of ["PlantUML", "github.com", "DOMPurify", "CSP"]) {
-        expect(text(section("privacy")), `${lang} ${word}`).toContain(word);
-      }
+      const shortHelp = body(modal, lang);
+      const actions = [...shortHelp.querySelectorAll('[data-help-section="usage"] li')];
+      expect(actions.map((row) => row.firstElementChild?.tagName), lang).toEqual(["STRONG", "STRONG", "STRONG"]);
+      expect(actions[0].textContent).toContain("Ctrl+V");
+      expect(actions[1].textContent).toContain("[Edit]");
+      expect(actions[2].textContent).toContain("[Save]");
+      expect(actions[2].textContent).toContain("Ctrl+S");
+      const notices = [...shortHelp.querySelectorAll('[data-help-section="privacy"] li')];
+      expect(notices.map(text), lang).toEqual([privacy[lang]]);
+      const entries = [...shortHelp.querySelectorAll('button[type="button"].help-guide-btn[data-open-guide]')];
+      expect(entries.map(text), lang).toEqual([lang === "en" ? "More Details" : JA_ENTRY]);
+      expect(entries[0].nextElementSibling?.matches("a.help-download-btn"), lang).toBe(true);
     }
-    // Why: The owner's ruling HT-4 settled the English lines.
-    const en = text(body(modal, "en"));
-    expect(en).toContain("GRSMD sends what you edit outside only when you allow it.");
   });
 
-  it("AT-HLP-21b should fold only Licenses into a closed <details> with the heading as its summary, holding the list slot (HT-1)", () => {
-    const modal = helpModal() as Element;
-    expect(modal.querySelectorAll("details")).toHaveLength(2);
+  it("AT-HLP-21b should fold only the last guide section and keep a license notice and list slot in each language", () => {
+    const guide = guideModal();
+    expect(helpModal().querySelectorAll("details")).toHaveLength(0);
+    expect(guide.querySelectorAll("details")).toHaveLength(2);
     for (const lang of ["en", "ja"]) {
-      const fold = body(modal, lang).querySelector('[data-help-section="licenses"] > details.help-fold') as HTMLDetailsElement;
-      expect(fold, lang).not.toBeNull();
+      const licenses = body(guide, lang).lastElementChild as HTMLElement;
+      expect(licenses.dataset.guideSection, lang).toBe("licenses");
+      const fold = licenses.querySelector(":scope > details.help-fold") as HTMLDetailsElement;
       expect(fold.open, lang).toBe(false);
       expect(fold.querySelector(":scope > summary > h3"), lang).not.toBeNull();
-      expect(fold.querySelectorAll("[data-third-party-list]"), lang).toHaveLength(1);
+      expect(fold.querySelectorAll("p[data-third-party-list]"), lang).toHaveLength(1);
+      expect(fold.querySelector("p")?.textContent, lang).toContain("GRSMD");
+      expect(fold.querySelector("p")?.textContent, lang).toContain("Apache License 2.0");
+      expect(fold.querySelector("p")?.textContent, lang).toContain(lang === "en"
+        ? "the end of the page source"
+        : "\u30da\u30fc\u30b8\u306e\u30bd\u30fc\u30b9\u306e\u672b\u5c3e");
     }
   });
 
-  it("AT-HLP-22 should give More details a layer with the title row and two bodies holding the same sections, moved from the help (HT-3)", () => {
+  it("AT-HLP-22 should give the guide parallel sections with matching row counts, local contents links and accessible edit marks", () => {
     const guide = guideModal() as Element;
     expect(guide.classList.contains("modal")).toBe(true);
     expect((guide.querySelector(".help-head h2") as Element).textContent).toBe("More Details");
@@ -318,23 +305,108 @@ describe("the short help and More details in src/index.html (AT-HLP-21, AT-HLP-2
       ["en", false],
       ["ja", true],
     ]);
-    const sections = (lang: string) => [...body(guide, lang).querySelectorAll(":scope > [data-guide-section]")];
-    expect(sections("en").map((el) => (el as HTMLElement).dataset.guideSection)).toEqual(["usage", "details", "privacy"]);
-    expect(sections("ja").map((el) => (el as HTMLElement).dataset.guideSection)).toEqual(["usage", "details", "privacy"]);
-    for (const [i, el] of sections("en").entries()) {
-      expect(sections("ja")[i].querySelectorAll("li").length, (el as HTMLElement).dataset.guideSection).toBe(el.querySelectorAll("li").length);
+    const sectionNames = ["usage", "details", "selection", "tables", "diagrams", "find", "view", "save", "privacy", "ai", "licenses"];
+    const namesByLanguage: Record<string, string> = { en: "Edit mode only", ja: "\u7de8\u96c6\u4e2d\u3060\u3051" };
+    for (const lang of ["en", "ja"]) {
+      const guideBody = body(guide, lang);
+      const sections = [...guideBody.querySelectorAll<HTMLElement>(":scope > section[data-guide-section]")];
+      expect(sections.map((section) => section.dataset.guideSection), lang).toEqual(sectionNames);
+      expect(sections.map((section) => section.className), lang).toEqual(sectionNames.map(() => "modal-section"));
+      expect(sections.map((section) => section.querySelectorAll("li").length), lang).toEqual([6, 9, 5, 9, 4, 3, 4, 5, 6, 1, 0]);
+      expect(guideBody.firstElementChild?.tagName, lang).toBe("NAV");
+      const links = [...guideBody.querySelectorAll("nav a")];
+      expect(links.map((link) => link.getAttribute("href")), lang).toEqual(sectionNames.map((name) => `#guide-${lang}-${name}`));
+      expect(links.map(text), lang).toEqual(sections.map((section) => text(section.querySelector("h3") as Element)));
+      for (const [index, section] of sections.entries()) {
+        expect(links[index].getAttribute("href")).toBe(`#${section.id}`);
+        expect(guide.querySelectorAll(`#${section.id}`)).toHaveLength(1);
+        for (const row of section.querySelectorAll("li")) expect(row.firstElementChild?.tagName).toBe("STRONG");
+      }
+      const markersBySection = sections.map((section) => [...section.querySelectorAll('span[role="img"]')]
+        .filter((mark) => mark.textContent === "\u270e"));
+      expect(markersBySection.map((markers) => markers.length), lang).toEqual([0, 8, 4, 9, 1, 1, 0, 2, 0, 0, 0]);
+      for (const mark of markersBySection.flat()) expect(mark.getAttribute("aria-label"), lang).toBe(namesByLanguage[lang]);
+      expect(guideBody.querySelectorAll("a"), lang).toHaveLength(sectionNames.length + SAMPLE_URLS.length);
     }
-    // Spec: 5.19.13, CON-12, INV-02, INV-80, INV-127, INV-128.
-    // Summary: The detailed text shall keep what the spec asks the help to say.
-    const en = text(body(guide, "en"));
-    expect(en).toContain("Copy SVG / PNG of such a diagram fetches it again without asking.");
-    expect(en).toContain("To withdraw it, open the site settings for goodrelax.github.io");
-    expect(en).toContain("A dropped file can be up to 5 MB.");
-    expect(en).toContain("A regular expression that takes over 2 seconds (such as nested repeats on a long line) is stopped, and the box says so.");
-    expect(en).toContain("When coloring a file takes over 10 seconds, it stays without colors (a toast says so).");
-    expect(en).not.toMatch(/can freeze the page/);
-    // Why: The layer is text only, with nothing to fetch and no links.
-    expect(guide.querySelectorAll("a, img, svg, iframe, object, embed, script, link")).toHaveLength(0);
+    expect(guide.querySelectorAll("img, video, audio, iframe, object, embed, script, link")).toHaveLength(0);
+    expect(guide.querySelectorAll("svg:not(.help-icon > svg), .help-icon :is(use, image, foreignObject, [href], [xlink\\:href])")).toHaveLength(0);
+  });
+
+  it("AT-HLP-29a (FS-10) should render the same named control icons in order in both guides", () => {
+    const guide = guideModal();
+    const { blockRange, index, palette } = CONFIG.messages;
+    const mod = palette.modifier.other;
+    const expected = [
+      ["bold", palette.bold(mod)],
+      ["rangeCopy", blockRange.copy(mod)],
+      ["rangeCut", blockRange.cut(mod)],
+      ["rangeDelete", blockRange.delete],
+      ["table", palette.table],
+      ["tableInsert", palette.insertTable],
+      ["table", palette.table],
+      ["row", palette.insertRow],
+      ["col", palette.insertColumn],
+      ["table", palette.table],
+      ["rowDelete", palette.rowDelete],
+      ["colDelete", palette.columnDelete],
+      ["indexTop", index.topOfDocument],
+      ["indexBottom", index.bottomOfDocument],
+      ["saveas", palette.saveAsMenu],
+      ["saveas", palette.saveAsMenu],
+      ["format", palette.format],
+      ["linkPaste", palette.linkPaste],
+    ];
+    const icons = (lang: string) => [...body(guide, lang).querySelectorAll<HTMLElement>(".help-icon")];
+    for (const lang of ["en", "ja"]) {
+      const marks = icons(lang);
+      expect(marks.map((icon) => [icon.dataset.helpIcon, icon.getAttribute("aria-label")]), lang).toEqual(expected);
+      for (const icon of marks) {
+        expect(icon.getAttribute("role")).toBe("img");
+        expect(icon.title).toBe(icon.getAttribute("aria-label"));
+        expect(icon.querySelectorAll(":scope > svg:not(.edit-palette-submenu)")).toHaveLength(1);
+      }
+    }
+    expect(icons("ja").map((icon) => icon.innerHTML)).toEqual(icons("en").map((icon) => icon.innerHTML));
+
+    const controls = document.createElement("div");
+    controls.innerHTML = [blockRangeIcons.copy, blockRangeIcons.cut, blockRangeIcons.delete, indexEdgeIcons.top, indexEdgeIcons.bottom].join("");
+    const keys = ["rangeCopy", "rangeCut", "rangeDelete", "indexTop", "indexBottom"];
+    expect(keys.map((key) => guide.querySelector(`[data-help-icon="${key}"] > svg`)?.outerHTML))
+      .toEqual([...controls.children].map((svg) => svg.outerHTML));
+  });
+
+  it("AT-HLP-22a (CON-12, INV-02, INV-69, INV-147) should explain what can leave the device and how to revoke permission in both guides", () => {
+    const guide = guideModal();
+    const facts = {
+      en: [
+        ["If you allow it", "diagram source", "official PlantUML server", "sends it again"],
+        ["placeholder", "all external images", "IP address", "[Clear]", "ends that permission"],
+        ["paste a copied link", "ask for permission", "other pages of the same site", "revoke it", "site settings"],
+        ["opens GitHub", "only when you press it"],
+        ["blocks them", "external video and audio"],
+        ["double-clicking", "with images", "folder path"],
+      ],
+      ja: [
+        ["\u8a31\u53ef", "\u539f\u6587", "\u516c\u5f0f\u30b5\u30fc\u30d0\u30fc", "\u30b3\u30d4\u30fc\u306e\u6642\u306b\u3082\u9001\u308b"],
+        ["\u67a0", "\u753b\u50cf\u3092\u5168\u90e8\u8aad\u3080", "IP \u30a2\u30c9\u30ec\u30b9", "[Clear]", "\u8a31\u53ef\u304c\u5207\u308c\u308b"],
+        ["\u30b3\u30d4\u30fc\u3057\u305f\u30ea\u30f3\u30af\u3092\u8cbc\u308b", "\u8a31\u53ef\u3092\u6c42\u3081", "\u540c\u3058\u30b5\u30a4\u30c8\u306e\u307b\u304b\u306e\u30da\u30fc\u30b8", "\u30b5\u30a4\u30c8\u306e\u8a2d\u5b9a", "\u53d6\u308a\u6d88\u305b\u308b"],
+        ["\u62bc\u3057\u305f\u6642\u3060\u3051", "GitHub"],
+        ["\u52d5\u304b\u3055\u306a\u3044", "\u52d5\u753b\u3084\u97f3\u58f0\u3082\u8aad\u307e\u306a\u3044"],
+        ["\u30c0\u30d6\u30eb\u30af\u30ea\u30c3\u30af", "\u753b\u50cf\u3054\u3068", "\u30d5\u30a9\u30eb\u30c0\u30fc"],
+      ],
+    };
+    for (const lang of ["en", "ja"] as const) {
+      const rows = [...body(guide, lang).querySelectorAll('[data-guide-section="privacy"] li')];
+      expect(rows, lang).toHaveLength(facts[lang].length);
+      for (const [index, words] of facts[lang].entries()) {
+        for (const word of words) expect(text(rows[index]), lang).toContain(word);
+      }
+    }
+    const readme = readFileSync(resolve(here, "../../README.md"), "utf8");
+    expect(readme).toContain("other pages on goodrelax.github.io can also read your clipboard without asking");
+    expect(readme).toContain("set Clipboard to Ask or Block");
+    expect(readme).toContain("goodrelax.github.io \u306e\u4ed6\u306e\u30da\u30fc\u30b8\u3082\u78ba\u8a8d\u306a\u3057\u306b\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3092\u8aad\u3081\u308b");
++    expect(readme).toContain("\u300c\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u300d\u3092\u300c\u78ba\u8a8d\u3059\u308b\u300d\u304b\u300c\u30d6\u30ed\u30c3\u30af\u300d");
   });
 });
 

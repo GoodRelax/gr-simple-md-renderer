@@ -2,6 +2,7 @@
 // Summary: The class shall show the Index paging controls and mark or reveal the current Full entry.
 
 import { CONFIG } from "../config.ts";
+import { indexEdgeIcons } from "../controlIcons.ts";
 import type { PageDirection } from "../headingPager.ts";
 
 const TEXT = CONFIG.messages.index;
@@ -15,11 +16,11 @@ function makeButton(id: string): HTMLButtonElement {
 }
 
 /** Spec: INV-144 (5). @purity non-pure */
-function makeEdgeButton(id: string, label: string, path: string): HTMLButtonElement {
+function makeEdgeButton(id: string, label: string, edge: keyof typeof indexEdgeIcons): HTMLButtonElement {
   const button = makeButton(id);
   button.setAttribute("aria-label", label);
   button.title = label;
-  button.innerHTML = `<svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 16 16" fill="currentColor"><path d="${path}"/></svg>`;
+  button.innerHTML = indexEdgeIcons[edge];
   return button;
 }
 
@@ -54,8 +55,8 @@ export default class IndexPagerBar {
     this._next.addEventListener("click", /** @purity non-pure */ () => {
       if (this._next.getAttribute("aria-disabled") !== "true") page(1);
     });
-    this._top = makeEdgeButton("indexTopBtn", TEXT.topOfDocument, "M1 2h14v2H1z M1 14l7-8 7 8z");
-    this._bottom = makeEdgeButton("indexBottomBtn", TEXT.bottomOfDocument, "M1 2h14l-7 8z M1 12h14v2H1z");
+    this._top = makeEdgeButton("indexTopBtn", TEXT.topOfDocument, "top");
+    this._bottom = makeEdgeButton("indexBottomBtn", TEXT.bottomOfDocument, "bottom");
     this._top.addEventListener("click", () => goToEdge("top"));
     this._bottom.addEventListener("click", () => goToEdge("bottom"));
     this._marked = null;

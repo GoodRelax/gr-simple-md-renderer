@@ -161,8 +161,8 @@ describe("ModalController keys and focus (AT-HLP-07..11)", () => {
     new HelpLanguageSwitch(help, "en-US");
     ModalController.show(help, helpBtn);
     const shown = [...help.querySelectorAll("button, a[href], details > summary")].filter((el) => !el.closest("[hidden]"));
-    // Why: The heading of the folded Licenses takes the focus too (HT-1), and it is the last one in the English body.
-    expect((shown.at(-1) as Element).tagName).toBe("SUMMARY");
+    // Why: The short help ends with the download (FS-10), so the round must pass a link too.
+    expect((shown.at(-1) as Element).tagName).toBe("A");
     // Why: The order is English, Japanese, close, and then the links of the English body.
     expect(shown.slice(0, 3).map((el) => (el as HTMLElement).dataset.helpLang ?? el.className)).toEqual(["en", "ja", "close-btn"]);
     const visited = [];

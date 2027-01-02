@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { specWithTable, withEolOf } from "./fileTypes.mjs";
 import { duplicates, keyProblems, renameProblems, SOURCES } from "./specTables.mjs";
 import { expandMarks, markedIds, refreshMarks } from "./textMarks.mjs";
+import { blockRangeIcons, indexEdgeIcons, paletteIcons } from "../src/js/controlIcons.ts";
 
 /**
  * @typedef {{en: string}} Words
@@ -38,6 +39,29 @@ const HTML_FILES = Object.freeze(["src/index.html", "src/help/help-en.html", "sr
 export const MARKED_FILES = Object.freeze([SOURCE, SOURCES.glossary, ...HTML_FILES]);
 // Why: A Markdown document is read as it is, so it cannot hold marks; an old name left in one is found by the row's renames.
 export const PROSE_FILES = Object.freeze([SPEC_OUTPUT, "spec/gen2_prerelease_test_spec_ja.md", "spec/grsmd_launcher_spec_en.md", "README.md", "src/help/help-en.html", "src/help/help-ja.html"]);
+
+const HELP_ICON_MARK = /\{\{ICON-([A-Za-z][A-Za-z0-9-]*)\}\}/g;
+
+// Why: The screen marks these buttons with a corner, and only the corner tells Table from Insert table.
+const MENU_HELP_ICONS = new Set(["table", "saveas", "format"]);
+/** @type {ReadonlyMap<string, readonly [string, string]>} */
+const HELP_ICONS = new Map([
+  ["bold", [paletteIcons.bold, "TXT-206"]],
+  ["rangeCopy", [blockRangeIcons.copy, "TXT-199"]],
+  ["rangeCut", [blockRangeIcons.cut, "TXT-198"]],
+  ["rangeDelete", [blockRangeIcons.delete, "TXT-197"]],
+  ["table", [paletteIcons.table, "TXT-263"]],
+  ["tableInsert", [paletteIcons.table, "TXT-212"]],
+  ["row", [paletteIcons.row, "TXT-213"]],
+  ["col", [paletteIcons.col, "TXT-215"]],
+  ["rowDelete", [paletteIcons.rowDelete, "TXT-214"]],
+  ["colDelete", [paletteIcons.colDelete, "TXT-216"]],
+  ["indexTop", [indexEdgeIcons.top, "TXT-304"]],
+  ["indexBottom", [indexEdgeIcons.bottom, "TXT-305"]],
+  ["saveas", [paletteIcons.saveas, "TXT-18"]],
+  ["format", [paletteIcons.format, "TXT-208"]],
+  ["linkPaste", [paletteIcons.linkPaste, "TXT-230"]],
+]);
 
 const TEXT_ID = /^TXT-[1-9]\d*$/;
 const TERM_ID = /^TRM-[1-9]\d*$/;
@@ -158,7 +182,16 @@ export function withUiTexts(root, html) {
   const problems = outputProblems(root);
   if (problems.length > 0) throw new Error(problems.join("\n"));
   const originals = readOriginals(root);
-  const page = expandMarks(html, (id, index) => htmlOf(originals, id, placeInHtml(html, index)));
+  const withNames = expandMarks(html, (id, index) => htmlOf(originals, id, placeInHtml(html, index)));
+  const page = withNames.replace(HELP_ICON_MARK, /** @purity pure */ (mark, name) => {
+    const icon = HELP_ICONS.get(name);
+    if (!icon) throw new Error(`unknown help icon ${mark}`);
+    const [svg, id] = icon;
+    const corner = MENU_HELP_ICONS.has(name) ? paletteIcons.submenu : "";
+    const label = htmlOf(originals, id, "attribute")
+      .replace("{mod}", () => htmlOf(originals, "TXT-203", "attribute"));
+    return `<span class="help-icon" data-help-icon="${name}" role="img" lang="en" aria-label="${label}" title="${label}">${svg}${corner}</span>`;
+  });
   const left = page.indexOf("{{");
   if (left >= 0) throw new Error(`a malformed mark is left: ${page.slice(left, left + 40).split("\n")[0]}`);
   return page;

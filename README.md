@@ -137,6 +137,7 @@ In a file opened by the launcher, images in the folder of the file and below it 
 
 ### Known limitations
 
+- A file of 200 KB or more may take time to show and edit. A toast tells you when you start editing. If coloring takes more than 10 seconds, the file stays without colors and a toast says so.
 - Code editor: in a file with a very long line (over 3,000 characters) whose colored text would stand off the cursor, the colors are off while you edit, and a toast says so once. It happens mostly in Safari: in lines with many full-width characters (Japanese, for example), and at a zoom other than 100 %. The view keeps its colors. To edit with colors, break the long line.
 - The code editor has a 48 KB size limit for colors. JSON (`.json` and `.jsonc`) keeps its colors while you edit up to 1 MB. A toast tells you once if the editor turns colors off because of the file size. The view keeps its colors.
 - Code editor in Firefox: in a file over 48 KB with colors off, far along a line wider than about 280,000 px (about 39,000 half-width characters at 100 %), the characters stand off the cursor: 146 px at character 48,000, 330 px at character 59,000. What you type and save is right. To avoid it, break the long line.
@@ -376,6 +377,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Register-Grsmd.ps1
 
 ### 既知の制限
 
+- 200 KB 以上のファイルは、表示や編集に時間がかかります。編集を始めるときにトーストで知らせます。色付けに 10 秒を超えると、色なしで表示し、トーストで知らせます。
 - コードの編集: 色の付いた字がカーソルからずれる、とても長い行（3,000 字を超える行）があるファイルでは、編集の間だけ色を出しません（トーストで 1 回知らせます）。主に Safari で、全角の字（日本語など）の多い行と、拡大率が 100 % でないときに起きます。表示では色が付きます。色を付けて編集するには、長い行を改行で分けてください。
 - コードの編集中に色が付く大きさの上限は 48 KB です。JSON（`.json` と `.jsonc`）は 1 MB まで編集中も色が付きます。ファイルが大きくて編集中に色を出さないときは、トーストで 1 回知らせます。表示では色が付きます。
 - Firefox のコードの編集: 48 KB を超えて色が付かないファイルで、幅が約 28 万 px を超える行（100 % で半角の約 39,000 字）の先のほうで、字がカーソルからずれます。字の位置 48,000 で 146 px、59,000 で 330 px です。打った字と保存する文字は正しいです。避けるには、長い行を改行で分けてください。

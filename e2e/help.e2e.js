@@ -165,13 +165,13 @@ test.describe("Japanese browser", () => {
     await expect(langButton(page, "ja")).toHaveAttribute("aria-pressed", "true");
     const sections = (lang) =>
       body(page, lang).locator(":scope > [data-help-section]").evaluateAll((els) => els.map((e) => e.dataset.helpSection));
-    await expect.poll(() => sections("ja")).toEqual(["download", "about", "usage", "details", "privacy", "samples", "licenses"]);
+    await expect.poll(() => sections("ja")).toEqual(["usage", "privacy", "download"]);
     await expect.poll(() => sections("en")).toEqual(await sections("ja"));
   });
 });
 
 test.describe("the help's title row and text size (B4, B6)", () => {
-  test.use({ locale: "ja-JP", viewport: { width: 900, height: 500 } });
+  test.use({ locale: "ja-JP", viewport: { width: 900, height: 200 } });
 
   test("PRT-L07 should keep the title row with the switch and the close button at the top while the help scrolls", async ({ page }) => {
     await page.goto("/");
@@ -181,7 +181,7 @@ test.describe("the help's title row and text size (B4, B6)", () => {
     await help(page).evaluate((modal) => {
       modal.scrollTop = modal.scrollHeight;
     });
-    await expect.poll(() => help(page).evaluate((modal) => modal.scrollTop)).toBeGreaterThan(100);
+    await expect.poll(() => help(page).evaluate((modal) => modal.scrollTop)).toBeGreaterThan(0);
     const after = await head.boundingBox();
     expect(after.y).toBeLessThanOrEqual(before.y);
     expect(after.y).toBeGreaterThanOrEqual(0);
@@ -210,41 +210,37 @@ test.describe("the help's title row and text size (B4, B6)", () => {
 });
 
 test.describe("the clipboard permission note (CON-12, INV-69)", () => {
-  test("should stand in Privacy & Security of More details in both languages, with no Editing chapter left (HT-3)", async ({ page }) => {
+  test("should show how to revoke clipboard permission in both guide languages", async ({ page }) => {
     await page.goto("/");
     await openHelp(page);
     await guideEntry(page, "en").click();
-    for (const [lang, words] of [["en", "Clipboard to Ask or Block"], ["ja", "\u300c\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u300d\u3092\u300c\u78ba\u8a8d\u3059\u308b\u300d\u304b\u300c\u30d6\u30ed\u30c3\u30af\u300d"]]) {
+    for (const [lang, words] of [["en", "revoke it in your browser's site settings"], ["ja", "\u30b5\u30a4\u30c8\u306e\u8a2d\u5b9a\u3067\u53d6\u308a\u6d88\u305b\u308b"]]) {
       if (lang === "ja") await page.locator('#guideModal [data-help-lang="ja"]').click();
-      const privacy = guideBody(page, lang).locator('[data-guide-section="privacy"]');
-      await expect(privacy).toContainText("goodrelax.github.io");
-      await expect(privacy).toContainText(words);
-      await expect(page.locator('[data-help-section="editing"], [data-guide-section="editing"]')).toHaveCount(0);
+      const clipboard = guideBody(page, lang).locator('[data-guide-section="privacy"] li', {
+        has: page.getByRole("img", { name: "Paste copied link" }),
+      });
+      await expect(clipboard).toContainText(words);
     }
   });
 });
 
 test.describe("how to start editing (owner rulings AQ4, AQ13, INV-57, INV-29)", () => {
   const LINES = {
-    en: "With a mouse, double-click the preview to enter edit mode and open that block. With touch or a pen, press [Edit], then tap a block.",
-    ja: "\u30de\u30a6\u30b9\u3067\u306f\u3001\u30d7\u30ec\u30d3\u30e5\u30fc\u3092\u30c0\u30d6\u30eb\u30af\u30ea\u30c3\u30af\u3059\u308b\u3068\u3001\u7de8\u96c6\u30e2\u30fc\u30c9\u306b\u5165\u308a\u3001\u305d\u306e\u30d6\u30ed\u30c3\u30af\u3092\u958b\u304d\u307e\u3059\u3002\u30bf\u30c3\u30c1\u3084\u30da\u30f3\u3067\u306f\u3001[Edit] \u3092\u62bc\u3057\u3066\u304b\u3089\u30d6\u30ed\u30c3\u30af\u3092\u30bf\u30c3\u30d7\u3057\u307e\u3059\u3002",
+    en: "Double-click where you want to edit. On a phone or with a pen, press [Edit], then tap.",
+    ja: "\u76f4\u3057\u305f\u3044\u6240\u3092\u30c0\u30d6\u30eb\u30af\u30ea\u30c3\u30af\u3059\u308b\u3002\u30b9\u30de\u30db\u3084\u30da\u30f3\u3067\u306f [Edit] \u3092\u62bc\u3057\u3066\u304b\u3089\u30bf\u30c3\u30d7\u3059\u308b\u3002",
   };
 
-  test("AT-HLP-12 (FS-10, INV-29, INV-57) should have the line right after the [Edit] row of More details in both languages, name the double-click in the short [Edit] row, and show the 4th step in the initial state (AQ4, AQ13: the pen is as touch; HT-3)", async ({ page }) => {
+  test("AT-HLP-12 (FS-10, INV-29, INV-57) should explain how to start editing with a mouse, phone or pen in both help languages and on the empty page", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("#affordanceText")).toContainText("4. Double-click a block     ->  Edit  (touch or pen: [Edit], tap)");
     await openHelp(page);
-    await expect(body(page, "en").locator('[data-help-section="details"] > ul > li', { hasText: "[Edit] / E" })).toContainText(
-      "With a mouse, a double-click on the preview also starts editing",
-    );
-    await guideEntry(page, "en").click();
     for (const lang of ["en", "ja"]) {
-      if (lang === "ja") await page.locator('#guideModal [data-help-lang="ja"]').click();
-      const rows = guideBody(page, lang).locator('[data-guide-section="details"] > ul > li');
-      const texts = (await rows.allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
-      const at = texts.findIndex((t) => t.startsWith("[Edit] / E"));
-      expect(at, lang).toBeGreaterThanOrEqual(0);
-      expect(texts[at + 1], lang).toBe(LINES[lang]);
+      if (lang === "ja") await langButton(page, "ja").click();
+      const shortHelp = body(page, lang).locator('[data-help-section="usage"] li', { hasText: "[Edit]" });
+      await expect(shortHelp).toContainText(LINES[lang]);
+      await guideEntry(page, lang).click();
+      await expect(guideBody(page, lang).locator('[data-guide-section="details"] li').first()).toContainText(LINES[lang]);
+      await page.keyboard.press("Escape");
     }
   });
 });
@@ -261,10 +257,15 @@ test.describe("the short help and More details (HT-1, HT-3)", () => {
     await expect(guideBody(page, "en")).toBeVisible();
     await expect(guideBody(page, "ja")).toBeHidden();
     const focusInGuide = guide(page).locator(":focus");
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 18; i++) {
       await page.keyboard.press("Tab");
       await expect(focusInGuide, `Tab ${i + 1}`).toHaveCount(1);
     }
+    const privacyLink = guideBody(page, "en").locator('nav a[href="#guide-en-privacy"]');
+    await privacyLink.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/#guide-en-privacy$/);
+    await expect(guideBody(page, "en").locator("#guide-en-privacy h3")).toBeInViewport();
     await page.keyboard.press("Escape");
     await expect(guide(page)).toBeHidden();
     await expect(help(page)).toBeVisible();
@@ -284,10 +285,11 @@ test.describe("the short help and More details (HT-1, HT-3)", () => {
     await expect(help(page)).toBeVisible();
   });
 
-  test("AT-HLP-25 should fold Licenses, and open it from its heading with a click and with Enter (HT-1)", async ({ page }) => {
+  test("AT-HLP-25 should fold Licenses in the guide and open it from its heading with a click and with Enter", async ({ page }) => {
     await page.goto("/");
     await openHelp(page);
-    const fold = body(page, "en").locator('[data-help-section="licenses"] details');
+    await guideEntry(page, "en").click();
+    const fold = guideBody(page, "en").locator('[data-help-section="licenses"] details');
     const list = fold.locator("[data-third-party-list]");
     await expect(list).toBeHidden();
     await fold.locator("summary").click();
@@ -298,7 +300,8 @@ test.describe("the short help and More details (HT-1, HT-3)", () => {
     await fold.locator("summary").focus();
     await page.keyboard.press("Enter");
     await expect(list).toBeVisible();
-    await expect(help(page)).toBeVisible(); // Why: Enter on the heading must not close the help.
+    await expect(guide(page)).toBeVisible();
+    await expect(help(page)).toBeVisible();
   });
 });
 

@@ -264,7 +264,7 @@ describe("AT-KEY-11 Ctrl+Alt+S does what Ctrl+Shift+S does, in every view (INV-5
 });
 
 describe("AT-KEY-12 the help and README name the second key of Save as that the app listens for (INV-58)", () => {
-  it.each([["../help/help-en.html", 2], ["../help/help-ja.html", 2], ["../../README.md", 2]])("should name the second key in %s beside each Ctrl+Shift+S", (file, count) => {
+  it.each([["../help/help-en.html", 1], ["../help/help-ja.html", 1], ["../../README.md", 2]])("should name the second key in %s beside each Ctrl+Shift+S", (file, count) => {
     const text = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), file), "utf8").replace(/<\/?code>|`/g, "");
     const lines = text.split("\n").filter((line) => line.includes("Ctrl+Shift+S"));
     expect(lines).toHaveLength(count);

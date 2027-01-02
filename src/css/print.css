@@ -45,6 +45,31 @@
     overflow-wrap: break-word;
   }
 
+  body:has(> #guideModal[style*="display: block"]) > :is(#helpModal, #preview) {
+    display: none !important;
+  }
+
+  #guideModal {
+    position: static;
+    height: auto;
+    overflow: visible;
+    background: none;
+  }
+
+  #guideModal .modal-content {
+    max-width: none;
+    min-height: 0;
+    border: 0;
+  }
+
+  #guideModal .help-head {
+    position: static;
+  }
+
+  #guideModal :is(.help-lang, .close-btn) {
+    display: none;
+  }
+
   #preview :is(h1, h2, h3, h4, h5, h6),
   #preview > .md-block:has(> :is(h1, h2, h3, h4, h5, h6)) {
     break-after: avoid;

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import EventTurn from "../js/classes/EventTurn.ts";
 import EditPalette from "../js/classes/EditPalette.ts";
+import { readExpandedIndexHtml } from "../../tools/helpFiles.mjs";
 import { CONFIG } from "../js/config.ts";
 import { inTurn } from "./helpers/inTurn.ts";
 import { pointer, keydown, trackListeners } from "./helpers/editDom.ts";
@@ -503,6 +504,31 @@ describe("AT-PAL gestures (INV-34, INV-35, INV-36)", () => {
 });
 
 describe("AT-PAL popovers (5.15.1, 11-f, INV-37, INV-53)", () => {
+  it("AT-HLP-29b (FS-10) should render the palette button drawings in the guide", () => {
+    const html = readExpandedIndexHtml(resolve(here, "../.."));
+    const page = new DOMParser().parseFromString(html, "text/html");
+    const screenButtons = {
+      bold: btn("paletteBold"),
+      table: btn("paletteTable"),
+      tableInsert: tableMenu.querySelector("#paletteInsertTable"),
+      row: tableMenu.querySelector("#paletteRow"),
+      col: tableMenu.querySelector("#paletteColumn"),
+      rowDelete: tableMenu.querySelector("#paletteRowDelete"),
+      colDelete: tableMenu.querySelector("#paletteColumnDelete"),
+      saveas: btn("paletteSaveAs"),
+      format: btn("paletteFormat"),
+      linkPaste: formatMenu.querySelector("#paletteLinkPaste"),
+    };
+    for (const [key, button] of Object.entries(screenButtons)) {
+      const drawing = button?.querySelector("svg");
+      expect(drawing, key).toBeInstanceOf(SVGElement);
+      const drawingsOf = (element: Element) => [...element.querySelectorAll("svg")].map((svg) => svg.outerHTML);
+      const guideIcons = [...page.querySelectorAll(`#guideModal [data-help-icon="${key}"]`)];
+      expect(guideIcons.length, key).toBeGreaterThanOrEqual(2);
+      for (const icon of guideIcons) expect(drawingsOf(icon), key).toEqual(drawingsOf(button as Element));
+    }
+  });
+
   beforeEach(() => {
     palette.show();
     enableAll();

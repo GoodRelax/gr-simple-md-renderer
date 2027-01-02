@@ -801,7 +801,7 @@ blockquote {
   color: #fff;
 }
 
-/* Help: download box at the top of each body (R2, R3) */
+/* Spec: FS-10. */
 .help-download {
   border: 1px solid #ccc;
   border-radius: 6px;
@@ -1404,6 +1404,16 @@ body.dark #keyHint {
   border: 1px solid transparent;
   color: inherit;
   cursor: pointer;
+}
+
+.spell-word-arrow {
+  margin-inline-start: 0.35em;
+  font-size: 0.8em;
+}
+
+.spell-word-arrow::after {
+  content: "\25BC";
+  content: "\25BC" / "";
 }
 
 .spell-word[aria-pressed="true"] {
@@ -3021,12 +3031,10 @@ body.is-print-awaited :is(#preview, .edit-palette, .edit-palette-popover) * {
   }
 }
 
-/* More details (HT-3): the entry under the short Buttons and Keys */
+/* Spec: FS-10. */
 .help-guide-btn {
-  display: block;
-  width: 100%;
-  margin: 8px 0 0;
-  padding: 8px 12px;
+  display: inline-block;
+  padding: 6px 14px;
   border: 1px solid #0969da;
   border-radius: 6px;
   background: transparent;
@@ -3060,6 +3068,38 @@ body.is-print-awaited :is(#preview, .edit-palette, .edit-palette-popover) * {
 
 #guideModal .close-btn {
   font-size: 1.75em;
+}
+
+/* Why: Fragment targets need clearance below the sticky title row. */
+#guideModal [data-guide-section] {
+  scroll-margin-top: 4rem;
+}
+
+#guideModal .help-body a {
+  color: inherit;
+}
+
+.help-icon {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 0.2em;
+  padding: 0.08em;
+}
+
+.help-icon > svg {
+  width: 1.2em;
+  height: 1.2em;
+}
+
+.help-icon > svg.edit-palette-submenu {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 5px;
+  height: 5px;
 }
 
 @media screen {
