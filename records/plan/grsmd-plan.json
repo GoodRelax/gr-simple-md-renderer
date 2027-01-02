@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "grsJsonVersion": "2.0.0",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2027-01-02T02:56:12Z",
-    "documentUpdatedAt": "2027-01-02T02:56:12Z",
-    "fileSavedAt": "2027-01-02T02:56:12Z",
+    "scheduleDataUpdatedAt": "2027-01-02T03:31:58Z",
+    "documentUpdatedAt": "2027-01-02T03:31:58Z",
+    "fileSavedAt": "2027-01-02T03:31:58Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "PMO"
@@ -72,14 +72,14 @@
     "sourceFormat": "grs",
     "importedTopTaskOutlineLevel": 1,
     "mspdiImportCount": 0,
-    "highestIssuedUid": 793,
+    "highestIssuedUid": 798,
     "project": {
       "uid": "GRSMD-PLAN",
       "name": "GRSMD plan",
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 227,
+      "revision": 228,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2027-01-02T11:56:12"
+      "statusDate": "2027-01-02T12:31:58"
     },
     "calendars": [
       {
@@ -11559,7 +11559,7 @@
         "percentComplete": 100,
         "actualStart": "2026-12-13T08:55:00",
         "actualFinish": "2026-12-13T14:26:00",
-        "notes": "決定: 英語の辞書を中に持ち（米英 6.3 万語、上限 gzip 1,610 kB）、自分で調べて候補を出す。文を外へ送らない（S2）。辞書は GPL 系を使わない（S3）。まず b を試す: [Spelling] の窓に加えて、編集中に怪しい語の下へ波線（S4）。[Ignore] で語を出さなくなり、タブを閉じると忘れる（S5）。試した後に、打つ速さへの影響などを BOSS が報告する。着手は GitHub のコードを外す段（243）の後（問 S6 = a）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【今すぐ始められる】243 は済んだ。基準に依らない。gzip の上限（行 328）の答えとは別に、辞書の上限 1,610 kB は問 S3 のまま。 12-13 08:55 に着手（SUB「GRSMD: スペルチェッカー本体」local_a693ac0f）。gzip の上限は、スペルチェッカーが入るまで 1,510 kB、入る時に 1,610 kB（問 Z1 = a）。 済み（develop へ merge ab362f9、12-13 14:26、push 済み 35fb4c5）。段 1〜4 は 12-13 午前に書き、11:34〜11:39 に試験。段 5 と 3 回のレビューの直しは 12:00〜14:30。14:08〜14:24 に全件試験が通過（npm test 4,567 件、e2e chromium 268）。残りは、波線を残すか（S7）・打っている間は隠すか（S8）のオーナーの答え待ち（行 330・331）。終わりは merge の時刻。",
+        "notes": "決定: 英語の辞書を中に持ち（米英 6.3 万語、上限 gzip 1,610 kB）、自分で調べて候補を出す。文を外へ送らない（S2）。辞書は GPL 系を使わない（S3）。まず b を試す: [Spelling] の窓に加えて、編集中に怪しい語の下へ波線（S4）。[Ignore] で語を出さなくなり、タブを閉じると忘れる（S5）。試した後に、打つ速さへの影響などを BOSS が報告する。着手は GitHub のコードを外す段（243）の後（問 S6 = a）。日時は仮置き。【見積もり】PMO が予定の日時を見積もった。 【今すぐ始められる】243 は済んだ。基準に依らない。gzip の上限（行 328）の答えとは別に、辞書の上限 1,610 kB は問 S3 のまま。 12-13 08:55 に着手（SUB「GRSMD: スペルチェッカー本体」）。gzip の上限は、スペルチェッカーが入るまで 1,510 kB、入る時に 1,610 kB（問 Z1 = a）。 済み（develop へ merge ab362f9、12-13 14:26、push 済み 35fb4c5）。段 1〜4 は 12-13 午前に書き、11:34〜11:39 に試験。段 5 と 3 回のレビューの直しは 12:00〜14:30。14:08〜14:24 に全件試験が通過（npm test 4,567 件、e2e chromium 268）。残りは、波線を残すか（S7）・打っている間は隠すか（S8）のオーナーの答え待ち（行 330・331）。終わりは merge の時刻。",
         "siblingIndex": 304,
         "grs": {
           "style": {
@@ -23142,7 +23142,7 @@
         "finish": "2027-01-10T11:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "日時は仮置き（見積もりどおり）。1.5 倍の時: 始め 01-01 09:00、終わり 01-01 09:45。担当: オーナー。 日付は仮（JGQA PL1 の答え待ち）。UAT 2 回目は 1 日後。 版 192: 日は JGQA PL5 = a（UAT 2027-01-03 09:00 の 1 回、公開と引っ越し 01-04）。 版 193:  版 194: 仮の日。GRS の状況で変わる。早ければ 12-31 の夜。 版 195: 仮の日。UAT の日は GRS の状況で決まる。GRS の UAT は 12-31 に決まった。GRS の UAT と同じ日にしないので、GRSMD は 1-1 か 1-2。早い候補は 1-1 09:00。 版 198: 版は 12-29 の夜にできる見込み。早い候補を 1-1 より前にするかは、GRS の UAT（12-31）と重ねない条件で、BOSS とオーナーが決める。 版 201: オーナーの答え UD2: UAT は機能が入ったらなるべく早く行う。1-2 の固定はやめた。時刻はオーナーの都合で決まる。GRS の UAT（12-31）とは重ねない。 版 202: 窓を出さない保存の試しの結果が出るまで仮。GRS の UAT（12-31）とは重ねない。 版 203: 時刻は仮。GRS の UAT（12-31）とは重ねない。 版 204: 時刻は仮。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 211: 正式版は .exe を待つ（オーナーの答え EX20）ので、9 日後ろへ動かした。日は仮。 版 212: .exe の残りに合わせて、6 日前へ動かした。日は仮。 版 225: 案は承認済み（オーナー 01-02「UATの案は提案通りでOK。」、records/plan/uat-plan-ja.md）。日時は仮のまま。",
+        "notes": "日時は仮置き（見積もりどおり）。1.5 倍の時: 始め 01-01 09:00、終わり 01-01 09:45。担当: オーナー。 日付は仮（JGQA PL1 の答え待ち）。UAT 2 回目は 1 日後。 版 192: 日は JGQA PL5 = a（UAT 2027-01-03 09:00 の 1 回、公開と引っ越し 01-04）。 版 193:  版 194: 仮の日。GRS の状況で変わる。早ければ 12-31 の夜。 版 195: 仮の日。UAT の日は GRS の状況で決まる。GRS の UAT は 12-31 に決まった。GRS の UAT と同じ日にしないので、GRSMD は 1-1 か 1-2。早い候補は 1-1 09:00。 版 198: 版は 12-29 の夜にできる見込み。早い候補を 1-1 より前にするかは、GRS の UAT（12-31）と重ねない条件で、BOSS とオーナーが決める。 版 201: オーナーの答え UD2: UAT は機能が入ったらなるべく早く行う。1-2 の固定はやめた。時刻はオーナーの都合で決まる。GRS の UAT（12-31）とは重ねない。 版 202: 窓を出さない保存の試しの結果が出るまで仮。GRS の UAT（12-31）とは重ねない。 版 203: 時刻は仮。GRS の UAT（12-31）とは重ねない。 版 204: 時刻は仮。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 211: 正式版は .exe を待つ（オーナーの答え EX20）ので、9 日後ろへ動かした。日は仮。 版 212: .exe の残りに合わせて、6 日前へ動かした。日は仮。 版 225: 案は承認済み（オーナー 01-02「UATの案は提案通りでOK。」、records/plan/uat-plan-ja.md）。日時は仮のまま。 版 228: 先行に β14 の merge（798）を足した。UAT の日は変えていない。",
         "siblingIndex": 645,
         "grs": {
           "style": {
@@ -23209,6 +23209,12 @@
           },
           {
             "predecessorUid": 793,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          },
+          {
+            "predecessorUid": 798,
             "type": 1,
             "linkLag": 0,
             "lagFormat": 7
@@ -27201,15 +27207,13 @@
       },
       {
         "uid": 784,
-        "name": "🌖 β13: 貼る時に保存の先を選ぶ画面（作り終えて点検中）",
+        "name": "🌕 β13: 貼る時に保存の先を選ぶ画面",
         "start": "2027-01-02T11:32:00",
         "finish": "2027-01-02T18:00:00",
-        "stop": "2027-01-02T11:48:31",
-        "resumeValid": true,
         "milestone": false,
-        "percentComplete": 4,
+        "percentComplete": 100,
         "actualStart": "2027-01-02T11:32:00",
-        "notes": "版 226 で足した。β13。日時は仮。",
+        "notes": "版 226 で足した。β13。日時は仮。 版 228: コードは 01-02 12:31 に全部そろった。",
         "siblingIndex": 769,
         "grs": {
           "style": {
@@ -27237,16 +27241,17 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualFinish": "2027-01-02T12:31:00"
       },
       {
         "uid": 785,
-        "name": "🌑 β13: Chrome・Edge だけでの書き込み",
+        "name": "🌕 β13: Chrome・Edge だけでの書き込み",
         "start": "2027-01-02T13:00:00",
         "finish": "2027-01-02T18:00:00",
         "milestone": false,
-        "percentComplete": 0,
-        "notes": "版 226 で足した。β13。日時は仮。",
+        "percentComplete": 100,
+        "notes": "版 226 で足した。β13。日時は仮。 版 228: コードは 01-02 12:31 に全部そろった。",
         "siblingIndex": 770,
         "grs": {
           "style": {
@@ -27274,19 +27279,19 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualStart": "2027-01-02T11:49:00",
+        "actualFinish": "2027-01-02T12:31:00"
       },
       {
         "uid": 786,
-        "name": "🌖 β13: 小さな直し 2 件と、コンパイラーのエラーの表示",
+        "name": "🌕 β13: 小さな直し 2 件と、コンパイラーのエラーの表示",
         "start": "2027-01-02T11:45:00",
         "finish": "2027-01-02T18:00:00",
-        "stop": "2027-01-02T11:48:31",
-        "resumeValid": true,
         "milestone": false,
-        "percentComplete": 1,
+        "percentComplete": 100,
         "actualStart": "2027-01-02T11:45:00",
-        "notes": "版 226 で足した。β13。日時は仮。",
+        "notes": "版 226 で足した。β13。日時は仮。 版 228: コードは 01-02 12:31 に全部そろった。",
         "siblingIndex": 771,
         "grs": {
           "style": {
@@ -27306,7 +27311,8 @@
             }
           },
           "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
-        }
+        },
+        "actualFinish": "2027-01-02T12:31:00"
       },
       {
         "uid": 787,
@@ -27346,7 +27352,7 @@
         "finish": "2027-01-02T23:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 226 で足した。β13。日時は仮。",
+        "notes": "版 226 で足した。β13。日時は仮。 版 228: 別の目の見直し 2 回は済み（重い指摘 0）。単体の全部は枠の GO 待ち。",
         "siblingIndex": 773,
         "grs": {
           "style": {
@@ -27573,6 +27579,192 @@
         "predecessorLinks": [
           {
             "predecessorUid": 792,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ]
+      },
+      {
+        "uid": 794,
+        "name": "🌖 β14: 画像の形とメタデータの設計",
+        "start": "2027-01-02T12:33:00",
+        "finish": "2027-01-02T23:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "版 228 で足した。β14（仮）。オーナー 01-02 に OK。貼れる画像を PNG・JPEG・SVG・GIF・WebP にし、人に渡すと困るメタデータは一覧を見せて聞く。2 MB を超えるファイルは断る。日時は仮。",
+        "siblingIndex": 779,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        },
+        "actualStart": "2027-01-02T12:33:00",
+        "stop": "2027-01-02T12:33:00",
+        "resumeValid": true
+      },
+      {
+        "uid": 795,
+        "name": "🌑 β14: 作る",
+        "start": "2027-01-04T13:00:00",
+        "finish": "2027-01-05T18:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "版 228 で足した。β14（仮）。基準の直し（780）と仕様とコードの違いの直し（773）と同じ期間。日時は仮。",
+        "siblingIndex": 780,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        },
+        "predecessorLinks": [
+          {
+            "predecessorUid": 794,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          },
+          {
+            "predecessorUid": 793,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ]
+      },
+      {
+        "uid": 796,
+        "name": "🌑 β14: 試験",
+        "start": "2027-01-06T09:00:00",
+        "finish": "2027-01-06T18:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "版 228 で足した。β14（仮）。重い試験の枠は BOSSBOSS が出す。日時は仮。",
+        "siblingIndex": 781,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        },
+        "predecessorLinks": [
+          {
+            "predecessorUid": 795,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ]
+      },
+      {
+        "uid": 797,
+        "name": "🌑 β14: PR を作る",
+        "start": "2027-01-07T09:00:00",
+        "finish": "2027-01-07T10:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "版 228 で足した。β14（仮）。日時は仮。",
+        "siblingIndex": 782,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        },
+        "predecessorLinks": [
+          {
+            "predecessorUid": 796,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ]
+      },
+      {
+        "uid": 798,
+        "name": "🌑 β14: オーナーが PR を merge する（main へ）",
+        "start": "2027-01-08T09:00:00",
+        "finish": "2027-01-08T12:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "版 228 で足した。β14（仮）。UAT の前に公開する。日時は仮。",
+        "siblingIndex": 783,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        },
+        "predecessorLinks": [
+          {
+            "predecessorUid": 797,
             "type": 1,
             "linkLag": 0,
             "lagFormat": 7
@@ -33010,7 +33202,7 @@
         "uid": 765,
         "name": "🌖 .exe を手で選ぶだけで、どの種類のファイルも GRSMD で開けるようにする",
         "start": "2027-01-01T19:08:51",
-        "finish": "2027-01-03T12:00:00",
+        "finish": "2027-01-03T22:30:00",
         "milestone": false
       },
       {
@@ -33093,8 +33285,8 @@
       {
         "uid": 777,
         "name": "🌑 オーナーが .exe の試し版で確かめる",
-        "start": "2027-01-03T10:00:00",
-        "finish": "2027-01-03T12:00:00",
+        "start": "2027-01-04T13:00:00",
+        "finish": "2027-01-04T15:00:00",
         "milestone": false
       },
       {
@@ -34196,7 +34388,7 @@
         "editorType": "agent",
         "name": "PMO"
       },
-      "changeDescription": "版 151: オーナーの答え Z1（gzip の上限は、スペルチェッカーが入るまで 1,510 kB、入る時に 1,610 kB）と Z2（「版」をバージョンに、開発版を開発ビルドに）を入れた（328・327 は済み）。Z2 の実装の行（329）を、スペルチェッカー本体（319）の後に足した。319 は 12-13 08:55 に着手した（SUB local_a693ac0f）。"
+      "changeDescription": "版 151: オーナーの答え Z1（gzip の上限は、スペルチェッカーが入るまで 1,510 kB、入る時に 1,610 kB）と Z2（「版」をバージョンに、開発版を開発ビルドに）を入れた（328・327 は済み）。Z2 の実装の行（329）を、スペルチェッカー本体（319）の後に足した。319 は 12-13 08:55 に着手した（SUB）。"
     },
     {
       "changedAt": "2026-12-13T05:30:00Z",
@@ -34805,6 +34997,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 227: 版 226 を前回記録へ保存した。.exe で開く行の終わりを 01-03 22:30 にし、オーナーの試し版の確かめを β13 の公開の後（01-04 午後）へ移した。β13・UAT・正式版の日は変えていない。"
+    },
+    {
+      "changedAt": "2027-01-02T03:31:58Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 228: 版 227 を前回記録へ保存した。β14（仮）の 5 行を足し、UAT の先行に置いた。β13 のコードの 3 行を完了にした。古い備考の作業役の番号 2 件を消した。β13・UAT・正式版の日は変えていない。"
     }
   ]
 }
