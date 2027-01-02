@@ -1,0 +1,3 @@
+__pycache__/
+# The note that the launcher writes next to itself (the full path of the temp folder)
+launcher/grsmd-launcher-personal-help.md
