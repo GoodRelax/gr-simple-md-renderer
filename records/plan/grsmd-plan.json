@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "grsJsonVersion": "2.0.0",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2027-01-02T06:27:50Z",
-    "documentUpdatedAt": "2027-01-02T06:27:50Z",
-    "fileSavedAt": "2027-01-02T06:27:50Z",
+    "scheduleDataUpdatedAt": "2027-01-02T09:36:43Z",
+    "documentUpdatedAt": "2027-01-02T09:36:43Z",
+    "fileSavedAt": "2027-01-02T09:36:43Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "PMO"
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2027-01-02T15:27:50"
+      "statusDate": "2027-01-02T18:36:43"
     },
     "calendars": [
       {
@@ -27352,7 +27352,7 @@
         "finish": "2027-01-02T23:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 226 で足した。β13。日時は仮。 版 228: 別の目の見直し 2 回は済み（重い指摘 0）。単体の全部は枠の GO 待ち。",
+        "notes": "版 226 で足した。β13。日時は仮。 版 228: 別の目の見直し 2 回は済み（重い指摘 0）。単体の全部は枠の GO 待ち。 進み: β13 の起動役・登録・書き役の単体 11 ファイルは 14 時台に緑（終わりの時刻は仮）。β14 の重い試験が緑なら β13 の残りは省く。",
         "siblingIndex": 773,
         "grs": {
           "style": {
@@ -27392,7 +27392,10 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualStart": "2027-01-02T14:01:48",
+        "stop": "2027-01-02T14:30:00",
+        "resumeValid": true
       },
       {
         "uid": 789,
@@ -27401,7 +27404,7 @@
         "finish": "2027-01-03T00:30:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 226 で足した。β13。日時は仮。 版 229: β13 は戻る線として今夜の枠で試験を終える。日時は仮。",
+        "notes": "版 226 で足した。β13。日時は仮。 版 229: β13 は戻る線として今夜の枠で試験を終える。日時は仮。 01-02: β14 の重い試験が緑なら省く。赤が直せない時だけ 01-03 の朝の枠で流す。",
         "siblingIndex": 774,
         "grs": {
           "style": {
@@ -27438,7 +27441,7 @@
         "finish": "2027-01-03T01:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 226 で足した。β13。日時は仮。 版 229: β13 は戻る線として今夜の枠で終える。日時は仮。",
+        "notes": "版 226 で足した。β13。日時は仮。 版 229: β13 は戻る線として今夜の枠で終える。日時は仮。 01-02: β14 の重い試験が緑なら省く。",
         "siblingIndex": 775,
         "grs": {
           "style": {
@@ -27668,7 +27671,7 @@
         "finish": "2027-01-03T12:30:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 228 で足した。β14（仮）。重い試験の枠は BOSSBOSS が出す。日時は仮。 版 229: 01-03 の枠は BOSSBOSS に相談中。日時は仮。 進み: 01-02 15:27 に軽い点検が全部緑（型 0、文書 560、画像の単体 845）。重い試験 105 分の GO 待ち。",
+        "notes": "版 228 で足した。β14（仮）。重い試験の枠は BOSSBOSS が出す。日時は仮。 版 229: 01-03 の枠は BOSSBOSS に相談中。日時は仮。 進み: 01-02 15:27 に軽い点検が全部緑（型 0、文書 560、画像の単体 845）。重い試験 105 分の GO 待ち。 進み: 01-02 18:25 に重い試験の GO が来て、流し始めた。20:50 に間に合わない部は 01-03 06:15〜08:00。",
         "siblingIndex": 781,
         "grs": {
           "style": {
@@ -27696,7 +27699,10 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualStart": "2027-01-02T18:25:00",
+        "stop": "2027-01-02T18:36:43",
+        "resumeValid": true
       },
       {
         "uid": 797,
@@ -27785,7 +27791,7 @@
         "finish": "2027-01-03T12:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 229 で足した。01-03 12:00 までに済めば β14 に入れ、済まなければ β15。日時は仮。 進み: SVG は β14 の形に入った。見直し 1 回目が走り中。",
+        "notes": "版 229 で足した。01-03 12:00 までに済めば β14 に入れ、済まなければ β15。日時は仮。 進み: SVG は β14 の形に入った。見直し 1 回目が走り中。 進み: 見直し 2 回目まで済み、直しを入れた。重い試験で確かめ中。",
         "siblingIndex": 784,
         "grs": {
           "style": {
@@ -27815,7 +27821,7 @@
           }
         ],
         "actualStart": "2027-01-02T13:29:00",
-        "stop": "2027-01-02T14:01:49",
+        "stop": "2027-01-02T18:36:43",
         "resumeValid": true
       },
       {
