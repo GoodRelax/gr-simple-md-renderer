@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "grsJsonVersion": "2.0.0",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2027-01-02T05:01:49Z",
-    "documentUpdatedAt": "2027-01-02T05:01:49Z",
-    "fileSavedAt": "2027-01-02T05:01:49Z",
+    "scheduleDataUpdatedAt": "2027-01-02T06:27:50Z",
+    "documentUpdatedAt": "2027-01-02T06:27:50Z",
+    "fileSavedAt": "2027-01-02T06:27:50Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "PMO"
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2027-01-02T14:01:49"
+      "statusDate": "2027-01-02T15:27:50"
     },
     "calendars": [
       {
@@ -26798,12 +26798,12 @@
       },
       {
         "uid": 773,
-        "name": "🌑 仕様とコードの一致と、NDD 基準との一致を確かめる（証拠の報告付き）",
+        "name": "🌖 仕様とコードの一致と、NDD 基準との一致を確かめる（証拠の報告付き）",
         "start": "2027-01-05T09:00:00",
         "finish": "2027-01-05T18:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 221 で足した。基準の直しの後、01-03 まで。 日時は仮。 版 222: 01-04 の後、UAT の前。公開は待たせない。日時は仮。 版 226: 仕様とコードの違いの残り 51 件は、β13 の後、UAT の前。",
+        "notes": "版 221 で足した。基準の直しの後、01-03 まで。 日時は仮。 版 222: 01-04 の後、UAT の前。公開は待たせない。日時は仮。 版 226: 仕様とコードの違いの残り 51 件は、β13 の後、UAT の前。 進み: 01-02 15:27 に仕様とコードの違い 51 件の直しの残りは 0、見直しの指摘 6 件も直した（始めの時刻は知らせの時刻で仮）。単体の全部とブラウザが残る。",
         "siblingIndex": 758,
         "grs": {
           "style": {
@@ -26831,7 +26831,10 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualStart": "2027-01-02T15:27:00",
+        "stop": "2027-01-02T15:27:50",
+        "resumeValid": true
       },
       {
         "uid": 774,
@@ -27665,7 +27668,7 @@
         "finish": "2027-01-03T12:30:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 228 で足した。β14（仮）。重い試験の枠は BOSSBOSS が出す。日時は仮。 版 229: 01-03 の枠は BOSSBOSS に相談中。日時は仮。",
+        "notes": "版 228 で足した。β14（仮）。重い試験の枠は BOSSBOSS が出す。日時は仮。 版 229: 01-03 の枠は BOSSBOSS に相談中。日時は仮。 進み: 01-02 15:27 に軽い点検が全部緑（型 0、文書 560、画像の単体 845）。重い試験 105 分の GO 待ち。",
         "siblingIndex": 781,
         "grs": {
           "style": {
@@ -27854,12 +27857,12 @@
       },
       {
         "uid": 801,
-        "name": "🌑 β15: 作る（残れば SVG）",
+        "name": "🌖 β15: 作る（残れば SVG）",
         "start": "2027-01-04T13:00:00",
         "finish": "2027-01-05T18:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 229 で足した。β15 = SVG（残れば）+ 基準の直し（780）+ 仕様とコードの違い 51 件（773）。日時は仮。",
+        "notes": "版 229 で足した。β15 = SVG（残れば）+ 基準の直し（780）+ 仕様とコードの違い 51 件（773）。日時は仮。 進み: 別の木で軽い点検が緑（型 0、文書 580、変えた所の単体 2,574）。単体の全部とブラウザが残る（仮の枠 01-04 21:00〜22:30）。始めの時刻は知らせの時刻で仮。",
         "siblingIndex": 786,
         "grs": {
           "style": {
@@ -27887,7 +27890,10 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualStart": "2027-01-02T15:27:00",
+        "stop": "2027-01-02T15:27:50",
+        "resumeValid": true
       },
       {
         "uid": 802,
