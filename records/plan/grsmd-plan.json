@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "grsJsonVersion": "2.0.0",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2027-01-02T04:42:58Z",
-    "documentUpdatedAt": "2027-01-02T04:42:58Z",
-    "fileSavedAt": "2027-01-02T04:42:58Z",
+    "scheduleDataUpdatedAt": "2027-01-02T05:01:49Z",
+    "documentUpdatedAt": "2027-01-02T05:01:49Z",
+    "fileSavedAt": "2027-01-02T05:01:49Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "PMO"
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2027-01-02T13:42:58"
+      "statusDate": "2027-01-02T14:01:49"
     },
     "calendars": [
       {
@@ -27059,12 +27059,12 @@
       },
       {
         "uid": 780,
-        "name": "🌑 基準の直し 2 つを develop へ入れる（公開の後）",
+        "name": "🌖 基準の直し 2 つを develop へ入れる（公開の後）",
         "start": "2027-01-04T13:00:00",
         "finish": "2027-01-04T18:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 222 で足した。01-04 の後、UAT の前。 日時は仮。 版 226: β13 の後。",
+        "notes": "版 222 で足した。01-04 の後、UAT の前。 日時は仮。 版 226: β13 の後。 進み: 別の木に当てて、ぶつかり 24 ファイルを解いている（始めの時刻は知らせの時刻で仮）。develop へは β14 の後。",
         "siblingIndex": 765,
         "grs": {
           "style": {
@@ -27098,7 +27098,10 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualStart": "2027-01-02T14:00:00",
+        "stop": "2027-01-02T14:01:49",
+        "resumeValid": true
       },
       {
         "uid": 781,
@@ -27618,12 +27621,12 @@
       },
       {
         "uid": 795,
-        "name": "🌖 β14: 作る（JPEG・GIF・WebP とメタデータの確認）",
+        "name": "🌕 β14: 作る（JPEG・GIF・WebP とメタデータの確認）",
         "start": "2027-01-02T13:29:00",
         "finish": "2027-01-03T06:00:00",
         "milestone": false,
-        "percentComplete": 0,
-        "notes": "版 228 で足した。β14（仮）。基準の直し（780）と仕様とコードの違いの直し（773）と同じ期間。日時は仮。 版 229: 01-04 の午前に β14（β13 の中身を含む）を出す形にした。日時は仮。",
+        "percentComplete": 100,
+        "notes": "版 228 で足した。β14（仮）。基準の直し（780）と仕様とコードの違いの直し（773）と同じ期間。日時は仮。 版 229: 01-04 の午前に β14（β13 の中身を含む）を出す形にした。日時は仮。 進み: 01-02 14:00 に型・文書・画像の単体が緑（SVG も入った形）。単体の全部は枠の後。見直しは 796 の中で続く。",
         "siblingIndex": 780,
         "grs": {
           "style": {
@@ -27652,9 +27655,8 @@
             "lagFormat": 7
           }
         ],
-        "stop": "2027-01-02T13:29:00",
         "actualStart": "2027-01-02T13:29:00",
-        "resumeValid": true
+        "actualFinish": "2027-01-02T14:00:00"
       },
       {
         "uid": 796,
@@ -27775,12 +27777,12 @@
       },
       {
         "uid": 799,
-        "name": "🌑 β14: SVG の安全の見直しと試験（条件付き）",
+        "name": "🌖 β14: SVG の安全の見直しと試験（条件付き）",
         "start": "2027-01-02T13:29:00",
         "finish": "2027-01-03T12:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 229 で足した。01-03 12:00 までに済めば β14 に入れ、済まなければ β15。日時は仮。",
+        "notes": "版 229 で足した。01-03 12:00 までに済めば β14 に入れ、済まなければ β15。日時は仮。 進み: SVG は β14 の形に入った。見直し 1 回目が走り中。",
         "siblingIndex": 784,
         "grs": {
           "style": {
@@ -27808,7 +27810,10 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualStart": "2027-01-02T13:29:00",
+        "stop": "2027-01-02T14:01:49",
+        "resumeValid": true
       },
       {
         "uid": 800,
