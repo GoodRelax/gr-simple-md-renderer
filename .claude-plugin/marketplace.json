@@ -1,0 +1,14 @@
+{
+  "name": "gr-simple-md",
+  "description": "GoodRelax Simple Markdown for Claude Code.",
+  "owner": {
+    "name": "GoodRelax"
+  },
+  "plugins": [
+    {
+      "name": "gr-simple-md",
+      "source": "./plugins/gr-simple-md",
+      "description": "GoodRelax Simple Markdown (GRSMD) with grsmd-qa (answer Claude's questions on one sheet), mcbsmd (documents as one Markdown block), and grsmd-setup (set up double-click opening on Windows)."
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+# Keep the bytes: tools/buildPlugin.mjs compares these with the repository.
+GRSMD.html -text
+launcher/* -text
+LICENSE -text

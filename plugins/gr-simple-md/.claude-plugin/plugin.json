@@ -1,0 +1,18 @@
+{
+  "name": "gr-simple-md",
+  "displayName": "GoodRelax Simple Markdown",
+  "version": "20270102T000127Z",
+  "description": "GoodRelax Simple Markdown (GRSMD) with grsmd-qa (answer Claude's questions on one sheet), mcbsmd (documents as one Markdown block), and grsmd-setup (set up double-click opening on Windows).",
+  "author": {
+    "name": "GoodRelax"
+  },
+  "homepage": "https://goodrelax.github.io/gr-simple-md-renderer/",
+  "repository": "https://github.com/GoodRelax/gr-simple-md-renderer",
+  "license": "Apache-2.0",
+  "keywords": [
+    "questions",
+    "decisions",
+    "markdown",
+    "grsmd"
+  ]
+}
