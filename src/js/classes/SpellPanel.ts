@@ -457,13 +457,20 @@ export default class SpellPanel {
         count.textContent = this.messages.count(entry.places.length);
         word.append(" ", count);
       }
-      word.setAttribute("aria-pressed", String(entry.key === this._selected));
+      const arrow = document.createElement("span");
+      arrow.className = "spell-word-arrow";
+      arrow.setAttribute("aria-hidden", "true");
+      word.append(arrow);
+      const isSelected = entry.key === this._selected;
+      const isExpanded = isSelected && dictionary !== null;
+      word.setAttribute("aria-pressed", String(isSelected));
+      word.setAttribute("aria-expanded", String(isExpanded));
       const ignore = document.createElement("button");
       ignore.type = "button";
       ignore.className = "spell-ignore";
       ignore.textContent = this.messages.ignore;
       row.append(word, ignore);
-      if (entry.key === this._selected && dictionary) row.append(this._suggestionsOf(entry, dictionary));
+      if (isExpanded) row.append(this._suggestionsOf(entry, dictionary));
       return row;
     });
     this.el.list.replaceChildren(...rows);

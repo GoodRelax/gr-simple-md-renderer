@@ -137,6 +137,27 @@ describe("SpellPanel (INV-113)", () => {
     expect((document.getElementById("spellStatus") as HTMLElement).textContent).toBe(CONFIG.messages.spell.none);
   });
 
+  it("AT-SPP-15 should give each word a decorative arrow and report whether its suggestions are shown", () => {
+    const { panel, rows } = setup("Some langauge here.\n\nRecieve this langauge.");
+    panel.open();
+    const buttons = () => [...document.querySelectorAll<HTMLButtonElement>(".spell-word")];
+    const expanded = () => buttons().map((button) => button.getAttribute("aria-expanded"));
+
+    expect(rows()).toEqual(["langauge (2)", "Recieve"]);
+    expect(expanded()).toEqual(["false", "false"]);
+    for (const button of buttons()) {
+      expect(button.lastElementChild?.matches('.spell-word-arrow[aria-hidden="true"]')).toBe(true);
+    }
+
+    buttons()[0].click();
+    expect(expanded()).toEqual(["true", "false"]);
+    expect(buttons()[0].closest(".spell-row")?.querySelector(".spell-suggestions")).not.toBeNull();
+    buttons()[1].click();
+    expect(expanded()).toEqual(["false", "true"]);
+    expect(buttons()[0].closest(".spell-row")?.querySelector(".spell-suggestions")).toBeNull();
+    expect(rows()).toEqual(["langauge (2)", "Recieve"]);
+  });
+
   it("AT-SPP-03 should go to the next place on each press of a row, round to the first, as Find goes", () => {
     const { panel, row, preview, scrollMemento } = setup("Some langauge text.\n\nThis langauge here.");
     panel.open();
