@@ -2,9 +2,9 @@
   "$schema": "https://goodrelax.github.io/gr-scheduler/spec/_source/grs-document.schema.json",
   "grsJsonVersion": "2.0.0",
   "documentStamp": {
-    "scheduleDataUpdatedAt": "2027-01-01T20:07:11Z",
-    "documentUpdatedAt": "2027-01-01T20:07:11Z",
-    "fileSavedAt": "2027-01-01T20:07:11Z",
+    "scheduleDataUpdatedAt": "2027-01-02T00:04:56Z",
+    "documentUpdatedAt": "2027-01-02T00:04:56Z",
+    "fileSavedAt": "2027-01-02T00:04:56Z",
     "lastEditedBy": {
       "type": "agent",
       "name": "PMO"
@@ -72,14 +72,14 @@
     "sourceFormat": "grs",
     "importedTopTaskOutlineLevel": 1,
     "mspdiImportCount": 0,
-    "highestIssuedUid": 780,
+    "highestIssuedUid": 782,
     "project": {
       "uid": "GRSMD-PLAN",
       "name": "GRSMD plan",
       "title": "GRSMD の計画",
       "subject": "GRSMD（gr-simple-md-renderer）の、済み・今・次・その後",
       "creationDate": "2026-11-22T10:40:00",
-      "revision": 223,
+      "revision": 224,
       "startDate": "2026-10-10T10:22:00",
       "calendarUid": 1,
       "defaultStartTime": "00:00:00",
@@ -88,7 +88,7 @@
       "minutesPerWeek": 10080,
       "daysPerMonth": 30,
       "weekStartDay": 1,
-      "statusDate": "2027-01-02T05:07:11"
+      "statusDate": "2027-01-02T09:04:56"
     },
     "calendars": [
       {
@@ -25360,12 +25360,12 @@
       },
       {
         "uid": 734,
-        "name": "🌑 プラグインの PR（その時に beta の頁を新しくするなら一緒に。main へ、merge はオーナー）",
-        "start": "2027-01-03T19:00:00",
-        "finish": "2027-01-03T21:00:00",
+        "name": "🌕 プラグインの PR（その時に beta の頁を新しくするなら一緒に。main へ、merge はオーナー）",
+        "start": "2027-01-02T09:04:00",
+        "finish": "2027-01-02T09:04:00",
         "milestone": false,
-        "percentComplete": 0,
-        "notes": "オーナーの答え UD2: 切れのよいところで beta を出す。日時は見積もり（仮置き）。版 201。 日時は仮置き（実績なしの見積もり）。版 202。 窓を出さない保存の無しで先に 1 回出すかは、BOSS がオーナーに聞いて決める。 版 204: 直し、ブラウザの全件、測り直しの後にした。時刻は仮。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: beta の頁だけの PR は先に出した（別の行）。この行はプラグイン（と、その時に新しくする頁）だけ。 版 221: 01-03 中に PR を出す。日時は仮。 版 222: 01-03 の夜に PR。プラグインは β 版として main で出す。日時は仮。",
+        "percentComplete": 100,
+        "notes": "オーナーの答え UD2: 切れのよいところで beta を出す。日時は見積もり（仮置き）。版 201。 日時は仮置き（実績なしの見積もり）。版 202。 窓を出さない保存の無しで先に 1 回出すかは、BOSS がオーナーに聞いて決める。 版 204: 直し、ブラウザの全件、測り直しの後にした。時刻は仮。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: beta の頁だけの PR は先に出した（別の行）。この行はプラグイン（と、その時に新しくする頁）だけ。 版 221: 01-03 中に PR を出す。日時は仮。 版 222: 01-03 の夜に PR。プラグインは β 版として main で出す。日時は仮。 版 224: 済み。β の頁とプラグインを 1 つの PR にした（https://github.com/GoodRelax/gr-simple-md-renderer/pull/17）。時刻は PR ができた時。",
         "siblingIndex": 719,
         "grs": {
           "style": {
@@ -25399,7 +25399,9 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualStart": "2027-01-02T09:04:00",
+        "actualFinish": "2027-01-02T09:04:00"
       },
       {
         "uid": 735,
@@ -25886,12 +25888,12 @@
       },
       {
         "uid": 747,
-        "name": "🌑 プラグイン（GRSMD・GQA・MCBSMD）に β の頁を入れ、通しの試験と入れる試しをする",
-        "start": "2027-01-03T15:00:00",
-        "finish": "2027-01-03T18:00:00",
+        "name": "🌕 プラグイン（GRSMD・GQA・MCBSMD）に β の頁を入れ、通しの試験と入れる試しをする",
+        "start": "2027-01-02T09:04:00",
+        "finish": "2027-01-02T09:04:00",
         "milestone": false,
-        "percentComplete": 0,
-        "notes": "版 205 で足した。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: beta の頁の 1 回目の PR は先に出した（別の行）。 版 220: 183 をまとめた（「SKILL 化」の行は、GQA と GRSMD を入れたプラグインの仕事の事だった。オーナーの答え PL8）。 版 221: 公開の目標は 01-04 の午前（オーナーの希望）。日時は仮。 版 222: 通しの試験と入れる試し。日時は仮。",
+        "percentComplete": 100,
+        "notes": "版 205 で足した。 版 205: 時刻は未確認・仮（UAT と公開の日は決めない。GRS の beta の後にオーナーに聞く）。 版 207: beta の頁の 1 回目の PR は先に出した（別の行）。 版 220: 183 をまとめた（「SKILL 化」の行は、GQA と GRSMD を入れたプラグインの仕事の事だった。オーナーの答え PL8）。 版 221: 公開の目標は 01-04 の午前（オーナーの希望）。日時は仮。 版 222: 通しの試験と入れる試し。日時は仮。 版 224: 済み。β の頁とプラグインを 1 つの PR にした（https://github.com/GoodRelax/gr-simple-md-renderer/pull/17）。時刻は PR ができた時。",
         "siblingIndex": 732,
         "grs": {
           "style": {
@@ -25937,7 +25939,9 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualStart": "2027-01-02T09:04:00",
+        "actualFinish": "2027-01-02T09:04:00"
       },
       {
         "uid": 748,
@@ -26651,12 +26655,12 @@
       },
       {
         "uid": 770,
-        "name": "🌑 プラグインの β の頁を作る",
-        "start": "2027-01-03T13:00:00",
-        "finish": "2027-01-03T15:00:00",
+        "name": "🌕 プラグインの β の頁を作る",
+        "start": "2027-01-02T09:04:00",
+        "finish": "2027-01-02T09:04:00",
         "milestone": false,
-        "percentComplete": 0,
-        "notes": "版 221 で足した。UB1 の直しを含む。 日時は仮。 版 222: 01-03 の午後。日時は仮。",
+        "percentComplete": 100,
+        "notes": "版 221 で足した。UB1 の直しを含む。 日時は仮。 版 222: 01-03 の午後。日時は仮。 版 224: 済み。β の頁とプラグインを 1 つの PR にした（https://github.com/GoodRelax/gr-simple-md-renderer/pull/17）。時刻は PR ができた時。",
         "siblingIndex": 755,
         "grs": {
           "style": {
@@ -26702,7 +26706,9 @@
             "linkLag": 0,
             "lagFormat": 7
           }
-        ]
+        ],
+        "actualStart": "2027-01-02T09:04:00",
+        "actualFinish": "2027-01-02T09:04:00"
       },
       {
         "uid": 771,
@@ -26711,7 +26717,7 @@
         "finish": "2027-01-04T12:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 221 で足した。目標は 01-04 の午前。 日時は仮。 版 222: β 版として公開する。日時は仮。",
+        "notes": "版 221 で足した。目標は 01-04 の午前。 日時は仮。 版 222: β 版として公開する。日時は仮。 版 224: PR 17 ができた。オーナーの merge 待ち。",
         "siblingIndex": 756,
         "grs": {
           "style": {
@@ -27005,7 +27011,7 @@
         "finish": "2027-01-06T18:00:00",
         "milestone": false,
         "percentComplete": 0,
-        "notes": "版 222 で足した。01-04 の後、UAT の前。書ける場所が増えるので、安全の見直しが要る。 日時は仮。",
+        "notes": "版 222 で足した。01-04 の後、UAT の前。書ける場所が増えるので、安全の見直しが要る。 日時は仮。 版 224: 次の β に回した（問 IC2）。日時は仮。",
         "siblingIndex": 764,
         "grs": {
           "style": {
@@ -27044,6 +27050,74 @@
         "percentComplete": 0,
         "notes": "版 222 で足した。01-04 の後、UAT の前。 日時は仮。",
         "siblingIndex": 765,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        },
+        "predecessorLinks": [
+          {
+            "predecessorUid": 771,
+            "type": 1,
+            "linkLag": 0,
+            "lagFormat": 7
+          }
+        ]
+      },
+      {
+        "uid": 781,
+        "name": "🌕 ヘルプを整理し、スペルの一覧に候補の印 ▼ を出す",
+        "start": "2027-01-02T09:01:00",
+        "finish": "2027-01-02T09:01:00",
+        "milestone": false,
+        "percentComplete": 100,
+        "notes": "版 224 で足した。済み（d4add921、b92350e7）。ヘルプはオーナーがレビューした。時刻はコミットの時刻。",
+        "siblingIndex": 766,
+        "grs": {
+          "style": {
+            "taskShape": "rectangle",
+            "fill": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100
+            },
+            "stroke": {
+              "color": {
+                "type": "theme"
+              },
+              "opacityPercent": 100,
+              "widthPx": 1
+            }
+          },
+          "taskGroupId": "6b0d0000-0000-4000-8000-000000000022"
+        },
+        "actualStart": "2027-01-02T09:01:00",
+        "actualFinish": "2027-01-02T09:01:00"
+      },
+      {
+        "uid": 782,
+        "name": "🌑 スペルの波線をクリックして候補を選ぶ（次の β）",
+        "start": "2027-01-06T09:00:00",
+        "finish": "2027-01-06T18:00:00",
+        "milestone": false,
+        "percentComplete": 0,
+        "notes": "版 224 で足した。オーナーの要望（01-02）。次の β に回した。日時は仮。",
+        "siblingIndex": 767,
         "grs": {
           "style": {
             "taskShape": "rectangle",
@@ -32508,16 +32582,16 @@
       },
       {
         "uid": 766,
-        "name": "🌖 RVF-256: .html の既定が GRSMD の時に文書が開かない不具合を直す（設定の台本の形）",
+        "name": "🌕 RVF-256: .html の既定が GRSMD の時に文書が開かない不具合を直す（設定の台本の形）",
         "start": "2027-01-01T22:12:27",
-        "finish": "2027-01-02T18:00:00",
+        "finish": "2027-01-02T05:06:00",
         "milestone": false
       },
       {
         "uid": 767,
-        "name": "🌖 UB1: パレットの右の余白を直す（次の試し版と beta12）",
+        "name": "🌕 UB1: パレットの右の余白を直す（次の試し版と beta12）",
         "start": "2027-01-01T21:59:18",
-        "finish": "2027-01-02T18:00:00",
+        "finish": "2027-01-02T05:06:00",
         "milestone": false
       },
       {
@@ -32529,9 +32603,9 @@
       },
       {
         "uid": 769,
-        "name": "🌑 全部のブラウザの試験を流す（GRS の beta の後）",
-        "start": "2027-01-02T22:00:00",
-        "finish": "2027-01-03T10:00:00",
+        "name": "🌕 全部のブラウザの試験を流す（GRS の beta の後）",
+        "start": "2027-01-02T05:06:00",
+        "finish": "2027-01-02T05:06:00",
         "milestone": false
       },
       {
@@ -32564,16 +32638,16 @@
       },
       {
         "uid": 774,
-        "name": "🌖 目次に [Top] と [Bottom] を足す（プラグインに入れる）",
+        "name": "🌕 目次に [Top] と [Bottom] を足す（プラグインに入れる）",
         "start": "2027-01-01T22:12:27",
-        "finish": "2027-01-02T18:00:00",
+        "finish": "2027-01-02T05:06:00",
         "milestone": false
       },
       {
         "uid": 775,
-        "name": "🌑 貼った画像を、文書の中に埋め込む（条件付き）",
-        "start": "2027-01-02T09:00:00",
-        "finish": "2027-01-03T12:00:00",
+        "name": "🌕 貼った画像を、文書の中に埋め込む",
+        "start": "2027-01-02T05:06:00",
+        "finish": "2027-01-02T05:06:00",
         "milestone": false
       },
       {
@@ -34175,6 +34249,14 @@
         "name": "PMO"
       },
       "changeDescription": "版 223: 版 222 を前回記録へ保存した。β の中身（画像の埋め込み、目次の Top と Bottom、起動役の直し、パレットの直し、全部のブラウザの試験）を完了にした。日は変えていない。"
+    },
+    {
+      "changedAt": "2027-01-02T00:04:56Z",
+      "changedBy": {
+        "editorType": "agent",
+        "name": "PMO"
+      },
+      "changeDescription": "版 224: 版 223 を前回記録へ保存した。β の頁とプラグインの PR（PR 17）を完了にした。ヘルプの整理とスペルの一覧の行を足し、次の β に回した 2 つを書いた。日は変えていない。"
     }
   ]
 }
